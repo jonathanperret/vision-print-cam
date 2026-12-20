@@ -36,7 +36,16 @@ jobs:
           echo "JOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
           mkdir -p "$WORK"; df -h "$WORK"
 
+      # The two compilers are cached, so that a re-run after a later failure starts from where it failed.
+      - name: Restore the C toolchain
+        id: ctc
+        uses: actions/cache/restore@v4
+        with:
+          path: appotech-sdk/toolchain/install
+          key: ctc-macos-arm64-${{ hashFiles('appotech-sdk/toolchain/sources.lock.json', 'appotech-sdk/toolchain/patches/**', 'appotech-sdk/toolchain/build.py', 'appotech-sdk/toolchain/picolibc-cross.ini') }}
+
       - name: C toolchain (binutils, gcc, picolibc, libgcc)
+        if: steps.ctc.outputs.cache-hit != 'true'
         run: |
           fetch() { mkdir -p "$1" && git -C "$1" init -q && git -C "$1" fetch -q --depth=1 "https://github.com/$2" "$3" && git -C "$1" checkout -q -b "$4" FETCH_HEAD; }
           fetch "$WORK/compilers/gcc" gcc-mirror/gcc 71b50793e1e2b12b36baff23c1211e43b8c86ecd gcc16-openrisc-appotech
@@ -53,11 +62,28 @@ jobs:
           toolchain/install/bin/or1k-appotech-elf-gcc --version | head -1
           rm -rf "$WORK/compilers" toolchain/build; df -h "$WORK"
 
-      - name: Cross libgccjit (rust-lang/gcc + AppoTech patch)
+      - uses: actions/cache/save@v4
+        if: steps.ctc.outputs.cache-hit != 'true'
+        with:
+          path: appotech-sdk/toolchain/install
+          key: ${{ steps.ctc.outputs.cache-primary-key }}
+
+      - name: rustc_codegen_gcc sources
         run: |
-          PREFIX=$PWD/appotech-sdk/toolchain/install
           git clone -q https://github.com/rust-lang/rustc_codegen_gcc "$WORK/rustc_codegen_gcc"
           git -C "$WORK/rustc_codegen_gcc" checkout -q $CG_COMMIT
+
+      - name: Restore libgccjit
+        id: jit
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ env.WORK }}/gcc-install
+          key: jit-macos-arm64-${{ env.CG_COMMIT }}-${{ steps.ctc.outputs.cache-primary-key }}-${{ hashFiles('rust-sdk/patches/gcc-or1k-appotech-no-msync.patch') }}
+
+      - name: Cross libgccjit (rust-lang/gcc + AppoTech patch)
+        if: steps.jit.outputs.cache-hit != 'true'
+        run: |
+          PREFIX=$PWD/appotech-sdk/toolchain/install
           V=$(cat "$WORK/rustc_codegen_gcc/libgccjit.version")
           mkdir -p "$WORK/gcc-rust" && cd "$WORK/gcc-rust" && git init -q && git fetch -q --depth=1 https://github.com/rust-lang/gcc "$V" && git checkout -q FETCH_HEAD
           git apply "$GITHUB_WORKSPACE/appotech-sdk/toolchain/patches/gcc-jt5295.patch"
@@ -72,6 +98,12 @@ jobs:
           make install-gcc > install.log 2>&1 || { tail -40 install.log; exit 1; }
           ls -la "$WORK/gcc-install/lib"
           cd .. && rm -rf gcc-rust gcc-rust-build; df -h "$WORK"
+
+      - uses: actions/cache/save@v4
+        if: steps.jit.outputs.cache-hit != 'true'
+        with:
+          path: ${{ env.WORK }}/gcc-install
+          key: ${{ steps.jit.outputs.cache-primary-key }}
 
       - name: rustc_codegen_gcc back end
         run: |
