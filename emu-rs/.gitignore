@@ -4,3 +4,5 @@
 # The DOOM image and its data file are copied here by copy-assets.sh. The WAD is id Software's: never commit it.
 /web/assets/
 /shots/
+# the camera picture comes from a third-party mock-up: not ours to publish
+/web/camera.png

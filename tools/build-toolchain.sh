@@ -1,8 +1,8 @@
 #!/bin/zsh
-# Builds the or1k-appotech-elf toolchain natively on macOS, into Action_Digital_Kids_Camera_DOOM/toolchain/install.
+# Builds the or1k-appotech-elf toolchain natively on macOS, into appotech-sdk/toolchain/install.
 set -e
 ROOT=${0:A:h:h}
-cd $ROOT/Action_Digital_Kids_Camera_DOOM
+cd $ROOT/appotech-sdk
 export APPOTECH_COMPILERS=$ROOT/compilers
 export PATH=/opt/homebrew/opt/texinfo/bin:$PATH
 B=/opt/homebrew/opt

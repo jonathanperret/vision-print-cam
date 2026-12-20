@@ -206,3 +206,10 @@ window.vpcemu = { get vpc() { return vpc; }, stats, files };    // for the conso
     catch (error) { console.info("assets not fetched:", error.message); files.clear(); show(NEEDED, { pick: true }); $("stats").textContent = "waiting for files"; return; }
     start();
 })();
+
+// ---- photo frame: if camera.png sits next to the page, lay the screen and the keys over it (style.css, .camera.photo)
+{
+    const picture = new Image();
+    picture.onload = () => document.getElementById("camera").classList.add("photo");
+    picture.src = "camera.png";
+}

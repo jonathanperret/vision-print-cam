@@ -22,7 +22,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent
-TOOLCHAIN = ROOT / 'Action_Digital_Kids_Camera_DOOM' / 'toolchain' / 'install' / 'bin'
+TOOLCHAIN = ROOT / 'appotech-sdk' / 'toolchain' / 'install' / 'bin'
 SENSOR_ELF = HERE / 'build' / 'sensorid.elf'
 DOOM_ELF = ROOT / 'Action_Digital_Kids_Camera_DOOM' / 'firmware' / 'build' / 'vision-211646' / 'doom.elf'
 

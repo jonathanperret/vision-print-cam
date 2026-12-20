@@ -1,4 +1,4 @@
-CROSS := ../Action_Digital_Kids_Camera_DOOM/toolchain/install/bin/or1k-appotech-elf-
+CROSS := ../appotech-sdk/toolchain/install/bin/or1k-appotech-elf-
 FLAGS := -Os -g -mappotech -fno-delayed-branch -ffreestanding -fno-builtin -fno-pic -fno-jump-tables -ffunction-sections -fdata-sections -Wall -Wextra -Werror
 build/lcdprobe.bin: entry.S lcdprobe.c probe.ld Makefile
 	mkdir -p build

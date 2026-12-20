@@ -11,7 +11,7 @@ import pickle, re, struct, subprocess, sys
 from pathlib import Path
 RE = Path(__file__).resolve().parent
 ROOT = RE.parent
-OBJDUMP = ROOT / 'Action_Digital_Kids_Camera_DOOM/toolchain/install/bin/or1k-appotech-elf-objdump'
+OBJDUMP = ROOT / 'appotech-sdk/toolchain/install/bin/or1k-appotech-elf-objdump'
 IMAGES = {'mine': ROOT / 'dumps/stock-flash.bin',
           'vision': ROOT / 'Action_Digital_Kids_Camera_DOOM/dumps/flash.bin',
           'silver': ROOT / 'Action_Digital_Kids_Camera_DOOM/dumps/stock-silvergear.bin'}

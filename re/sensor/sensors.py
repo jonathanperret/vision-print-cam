@@ -13,7 +13,7 @@ toff,tsize,esize=hdr[0],hdr[1],hdr[2]
 n=tsize//esize
 print('table at SPI 0x%x, %d bytes, record %d bytes -> %d records'%(root+toff,tsize,esize,n))
 def sdk_vision():
-    src=(ROOT/'Action_Digital_Kids_Camera_DOOM/firmware/sdk/src/camera.c').read_text()
+    src=(ROOT/'appotech-sdk/src/camera.c').read_text()
     body=src.split('static const uint8_t sensor_setup[]={')[1].split('};')[0]
     return bytes(int(x,16) for x in re.findall(r'0x([0-9a-f]{2})',body))
 ref=sdk_vision()

@@ -3,17 +3,16 @@
 #   PATH=$PWD/../.venv/bin:$PATH make        build/sensorid.elf + build/sensorid.manifest.json (same format as the DOOM build)
 #   make clean
 #
-# The SDK sources are compiled from where they are (../Action_Digital_Kids_Camera_DOOM/firmware/sdk), unchanged, with the flags the
+# The SDK sources are compiled from where they are (../appotech-sdk), unchanged, with the flags the
 # firmware Makefile uses for BOARD=vision-211646. Only the files this image needs are built. Deliberately NOT built:
 #   camera.c camera_files.c     the Action Vision path pulses PD0, a motor phase on this board
 #   printer*.c photo_prepare.c  the Silvergear's printer
 #   spi.c spi_boot.c spi_overlay.c   the flash driver (erase/program): no flash code in this image
 #   sd.c storage*.c fatfs, jpeg*, audio*, microphone*, battery.c   not needed
 ROOT    := $(abspath ..)
-FW      := $(ROOT)/Action_Digital_Kids_Camera_DOOM/firmware
-SDK     := $(FW)/sdk
-TOOLS   := $(ROOT)/Action_Digital_Kids_Camera_DOOM/tools
-PREFIX  ?= $(ROOT)/Action_Digital_Kids_Camera_DOOM/toolchain/install
+SDK     := $(ROOT)/appotech-sdk
+TOOLS   := $(SDK)/tools
+PREFIX  ?= $(SDK)/toolchain/install
 CROSS   ?= $(PREFIX)/bin/or1k-appotech-elf-
 CC      := $(CROSS)gcc
 AR      := $(CROSS)gcc-ar

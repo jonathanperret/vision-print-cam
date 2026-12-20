@@ -1,0 +1,42 @@
+#!/bin/bash
+# Publish the web emulator to GitHub Pages (branch gh-pages of origin). THIS PUBLISHES: run it only on the owner's say.
+#
+# What goes up: the page, the WebAssembly module, and our DOOM image for the camera (manifest and segments, GPL v2,
+# source in the DOOM submodule's branch vision-211646). The image contains the E1M1 and intro music scores and the
+# instrument table taken from the shareware DOOM data.
+# What does not go up: the game's data file. The published page fetches the upstream project's own trimmed E1M1 WAD
+# from GitHub at a pinned commit.
+set -eu
+cd "$(dirname "$0")"
+WAD_URL="https://raw.githubusercontent.com/matu6968/Action_Digital_Kids_Camera_DOOM/c3c8668/wad/doom1_e1m1.wad"
+./build-web.sh >/dev/null
+./copy-assets.sh >/dev/null
+out=$(mktemp -d)
+cp web/index.html web/style.css web/app.js web/vpc.js web/audio-worklet.js web/vpc.wasm "$out/"
+# the camera picture (from the Pocket Dimensional 1000 mock-up, published on the owner's say); without it the page draws its own frame
+[ -f web/camera.png ] && cp web/camera.png "$out/"
+mkdir "$out/assets"
+cp web/assets/doom.manifest.json web/assets/doom.segment*.bin "$out/assets/"
+python3 - "$out" "$WAD_URL" <<'P'
+import sys, pathlib
+out, wad = pathlib.Path(sys.argv[1]), sys.argv[2]
+app = out / 'app.js'; s = app.read_text()
+old = 'const WAD_URL = "assets/doom1_e1m1.wad"'
+assert old in s; app.write_text(s.replace(old, f'const WAD_URL = "{wad}"'))
+page = out / 'index.html'; s = page.read_text()
+note = ('<p class="about" style="max-width:60em;margin:1.5em auto;font-size:.85em;opacity:.8;line-height:1.5">'
+        'An emulator of the Vision print camera 211646 (a kids\' camera with a thermal printer) running, unmodified, the DOOM image '
+        'we load into the real camera\'s RAM. Source, notes and the real thing: '
+        '<a href="https://github.com/jonathanperret/vision-print-cam">github.com/jonathanperret/vision-print-cam</a>. '
+        'The engine is GBADoom by doomhack, ported to this camera family by matu6968 (GPL v2). '
+        'DOOM and its shareware data are &copy; id Software; the data file is fetched from the upstream port\'s repository. '
+        'The camera picture comes from the <a href="https://phasme-chasse-spectrale.juliendorra.chatgpt.site/">Pocket Dimensional 1000</a> mock-up.</p>')
+assert '</body>' in s; page.write_text(s.replace('</body>', note + '\n</body>'))
+P
+touch "$out/.nojekyll"
+remote=$(git -C .. remote get-url origin)
+git -C "$out" init -q -b gh-pages
+git -C "$out" add -A
+git -C "$out" -c user.name="$(git config user.name)" -c user.email="$(git config user.email)" commit -q -m "Web emulator, built from $(git -C .. rev-parse --short HEAD)"
+git -C "$out" push -q -f "$remote" gh-pages
+echo "pushed gh-pages from $out"

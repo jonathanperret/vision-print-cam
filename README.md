@@ -34,8 +34,9 @@ It is a close relative of two cameras that already have an SDK and a DOOM port, 
 - [tbelbek/luxorparts-kdc030d-re](https://github.com/tbelbek/luxorparts-kdc030d-re): USB dump tooling for another JT5295 print camera.
 
 They are submodules, along with [matu6968/apxtool](https://github.com/matu6968/apxtool), the USB host library.
-Our changes to the DOOM port (a third board, `vision-211646`) are on a branch of that name in
-[a fork](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/vision-211646).
+Our board, `vision-211646`, lives on a branch of that name in forks of
+[the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (which every image except DOOM builds on) and of
+[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/vision-211646) (which carries its own SDK copy).
 
 ## Layout
 
@@ -66,7 +67,8 @@ from your camera into a backup folder; copy it to `dumps/stock-flash.bin` (and t
 `dumps/bootrom.bin`). `re/prepare.py` then regenerates the disassemblies.
 
 **Toolchain.** `tools/build-toolchain.sh` builds the `or1k-appotech-elf` compiler. It expects the pinned GCC
-and binutils sources in `compilers/`, as described in the DOOM project's `docs/TOOLCHAIN.md`.
+and binutils sources in `compilers/`, as described in the DOOM project's `docs/TOOLCHAIN.md`, and installs into
+`appotech-sdk/toolchain/install`. Initialise TinyUSB inside the SDK: `git -C appotech-sdk submodule update --init third_party/tinyusb`.
 
 **DOOM.** Generate the music data, build, and launch:
 
@@ -80,7 +82,8 @@ sudo .venv/bin/python tools/camusb.py          # the USB broker, in its own term
 
 The camera must be plugged in with a FAT32 memory card in it; without a card it only appears as a webcam.
 
-**Emulator.** `make -C emu`, then `emu/vpcemu doom`. See [emu/README.md](emu/README.md).
+**Emulator.** `make -C emu`, then `emu/vpcemu doom`. See [emu/README.md](emu/README.md). The Rust version also runs in a
+browser: [try it](https://code.jonathanperret.net/vision-print-cam/), or see [emu-rs/README.md](emu-rs/README.md).
 
 ## Cautions
 
