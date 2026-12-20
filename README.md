@@ -1,0 +1,95 @@
+# Running our own code on the Vision print camera (211646)
+
+The "Vision instant camera en printer" is a kids' camera with a built-in thermal printer, sold by Action
+(article 3222538, label "Print Camera, Model No. 211646"). This repository holds the tools and notes used to
+run our own programs on it, loaded into RAM over USB. Nothing here writes to the camera's flash: a power
+cycle brings the original firmware back.
+
+What works on the real camera:
+
+- reading the flash and the BootROM over USB, read-only;
+- a first-light test that drives the screen from a 1.7 KB payload;
+- DOOM (the first map), with sound effects and FM music, at 35 frames per second.
+
+What exists only on paper so far: how the two image sensors and the printer are driven, read from the
+firmware and not yet tried on the device.
+
+[AGENTS.md](AGENTS.md) is the working document: hardware facts with how each was established, the rules we
+follow, the state of every part, and the open questions. Read it before running anything.
+
+## The camera
+
+| | |
+|---|---|
+| Processor | AppoTech/Buildwin JT5295 (AX3295B family), OpenRISC, about 144 MHz |
+| Memory | 4 MiB RAM, 2 MiB SPI flash |
+| Screen | NV3030B, 320 x 240 |
+| Keys | seven, on one resistor ladder |
+| Also | two image sensors, thermal printer, speaker, microphone, SD card slot, USB |
+
+It is a close relative of two cameras that already have an SDK and a DOOM port, which this work builds on:
+
+- [matu6968/Action_Digital_Kids_Camera_DOOM](https://github.com/matu6968/Action_Digital_Kids_Camera_DOOM): the DOOM port and its SDK;
+- [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk): the SDK with its research notes;
+- [tbelbek/luxorparts-kdc030d-re](https://github.com/tbelbek/luxorparts-kdc030d-re): USB dump tooling for another JT5295 print camera.
+
+All three are submodules. Our changes to the first one (a third board, `vision-211646`) are on a branch of
+that name.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `tools/` | Host side, Python: USB layer and root broker (`camusb.py`), read-only dump (`camdump.py`), screen test (`lcdprobe.py`), RAM launcher (`doomlaunch.py`), talking to a running image (`apxd.py`), toolchain build script |
+| `probe/` | The first-light payload |
+| `emu/` | An emulator of the camera that runs the unmodified RAM images, with the screen in a window |
+| `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |
+| `doom/music/` | A small FM synthesiser and the generator of its tables |
+| `doom/e1maps/` | Scripts that build one data file per map of episode 1 and measure them |
+| `logs/` | Records of the first screen tests |
+
+## Getting started
+
+You need macOS (the tools have only been used there), Python 3 with `pyusb`, and Homebrew packages for the
+toolchain (gmp, mpfr, libmpc, isl, texinfo, meson, ninja).
+
+```sh
+git clone --recurse-submodules <this repository>
+uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools
+```
+
+**Your own dump.** The stock firmware is not in this repository and will not be. `tools/camdump.py` reads it
+from your camera into a backup folder; copy it to `dumps/stock-flash.bin` (and the BootROM to
+`dumps/bootrom.bin`). `re/prepare.py` then regenerates the disassemblies.
+
+**Toolchain.** `tools/build-toolchain.sh` builds the `or1k-appotech-elf` compiler. It expects the pinned GCC
+and binutils sources in `compilers/`, as described in the DOOM project's `docs/TOOLCHAIN.md`.
+
+**DOOM.** Generate the music data, build, and launch:
+
+```sh
+python3 doom/music/gen_tables.py doom/music/shareware/doom1.wad doom/music
+cp doom/music/music_data.inc Action_Digital_Kids_Camera_DOOM/firmware/port/
+PATH=$PWD/.venv/bin:$PATH make -C Action_Digital_Kids_Camera_DOOM/firmware BOARD=vision-211646
+sudo .venv/bin/python tools/camusb.py          # the USB broker, in its own terminal
+.venv/bin/python tools/doomlaunch.py
+```
+
+The camera must be plugged in with a FAT32 memory card in it; without a card it only appears as a webcam.
+
+**Emulator.** `make -C emu`, then `emu/vpcemu doom`. See [emu/README.md](emu/README.md).
+
+## Cautions
+
+- This camera has a print head and a paper motor. A wrong pin can energise them. Do not run images built for
+  the other two cameras on it, and read the rules at the top of [AGENTS.md](AGENTS.md).
+- Everything here was done on one camera, bought in 2026. Another batch may differ.
+
+## Licences
+
+- Our own code and notes: MIT, see [LICENSE](LICENSE).
+- The DOOM port in the submodule is GPL v2, its SDK part MIT; our changes there follow the same split.
+- `doom/music/shareware/doom1.wad` is id Software's shareware DOOM data, included unmodified and not covered
+  by either licence. See the notice beside it.
+- The small configuration tables copied from the stock firmware (screen initialisation, for instance) are
+  facts about the hardware, published as the upstream projects publish theirs.

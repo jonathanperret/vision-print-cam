@@ -1,0 +1,35 @@
+# local environment
+.venv/
+run/
+__pycache__/
+.DS_Store
+*.dSYM/
+
+# compiler sources for the toolchain (2 GB): see README, "Toolchain"
+compilers/
+
+# the camera's own firmware and anything disassembled from it: never published
+dumps/
+re/*.dis
+re/*.pkl
+re/*-app.bin
+re/printer/region.txt
+
+# logs: only the screen first-light records are kept
+logs/*
+!logs/lcdprobe-*.json
+
+# build outputs
+probe/build/
+emu/vpcemu
+emu/shots/
+
+# DOOM: everything derived from the game data is regenerated
+doom/music/music_data.inc
+doom/music/host_render
+doom/music/*.wav
+doom/music/x
+doom/e1maps/src/
+doom/e1maps/out/
+doom/e1maps/seeds/
+doom/e1maps/trimmed/
