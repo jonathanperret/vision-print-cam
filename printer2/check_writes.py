@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Which registers does the printer2 image write? From the write trace of the emulator copy (emu-copy/vpcemu with VPCEMU_WTRACE). Host only.
+"""Which registers does the printer2 image write? From the write trace of the Rust emulator (../emu-rs/target/release/vpcemu-rs with VPCEMU_WTRACE). Host only.
 
-    VPCEMU_WTRACE=/dev/stdout emu-copy/vpcemu doom ... | python3 check_writes.py aggregate out.json window|refuse|abort
+    VPCEMU_WTRACE=/dev/stdout ../emu-rs/target/release/vpcemu-rs doom ... | python3 check_writes.py aggregate out.json window|refuse|abort
     python3 check_writes.py report --image emu-out/printer2-*.json --doom emu-out/doom-*.json
     python3 check_writes.py list emu-out/printer2-*.json          every write site with its PC
 
@@ -22,7 +22,7 @@ value written. `report` names the function of every PC with addr2line and checks
   * no write at all from main.c, stubs.c or stock_loops.S;
   * end of run against start of run, every pin register: only PA9 (this experiment), PA7 (the SDK's UART) and the screen's pins (PC5..PC12, PE1..PE4) differ.
 
-    VPCEMU_WTRACE=/dev/stdout emu-copy/vpcemu doom ... | python3 check_writes.py aggregate out.json [expect]
+    VPCEMU_WTRACE=/dev/stdout ../emu-rs/target/release/vpcemu-rs doom ... | python3 check_writes.py aggregate out.json [expect]
 expect = "window" (PB6 must rise), "refuse" (PB6 must not be written, bank A config writes allowed) or "abort" (no write at all from
 printer_stock.c).
 

@@ -1,8 +1,8 @@
 #!/bin/bash
-# Run the printer4 image in this folder's emulator copy (emu-copy/vpcemu: printer3's copy plus VPCEMU_ADC1_AT, a thermistor reading that
+# Run the printer4 image in the Rust emulator with its bench models (../emu-rs, lab.rs: printer3's plus VPCEMU_ADC1_AT, a thermistor reading that
 # changes at a given time, and VPCEMU_HEAD, an INVENTED model of the thermal head that logs every latch and strobe pulse) and check what it
 # writes and what reaches the head. Host only: no USB, no camera.
-#   (cd emu-copy && make) && PATH=$PWD/../.venv/bin:$PATH make && ./run_emu_checks.sh
+#   (cd ../emu-rs && cargo build --release -p vpcemu-rs) && PATH=$PWD/../.venv/bin:$PATH make && ./run_emu_checks.sh
 # Output in emu-out/: per run a log, an aggregated write list, a head log (.head), its check (.head.txt) and a screenshot; writes-report.txt,
 # writes-by-pc.txt, disasm-report.txt, phase-trace.txt, and the reconstructed print of the normal run (printer4-zero-printed.png and
 # printer4-zero-printed-compare.png, the intended pattern above it).
@@ -11,7 +11,8 @@ set -eu
 cd "$(dirname "$0")"
 mkdir -p emu-out
 rm -f emu-out/printer4-*.json emu-out/printer4-*.head emu-out/printer4-*.head.txt
-EMU=emu-copy/vpcemu
+EMU=../emu-rs/target/release/vpcemu-rs    # build: (cd ../emu-rs && cargo build --release -p vpcemu-rs)
+export VPCEMU_TIMER3=1
 IMAGE="--manifest build/printer4.manifest.json --no-wad"
 DOOM_JSON=$(ls ../printer1/emu-out/doom-*.json)
 python3 gen_pattern.py
@@ -36,11 +37,11 @@ run() {   # name, expect, lines, seconds, then emulator options, then "--", then
     local name=$1 expect=$2 lines=$3 seconds=$4; shift 4
     local options=()
     while [ "$1" != "--" ]; do options+=("$1"); shift; done; shift
-    env "$@" VPCEMU_WTRACE=/dev/stdout VPCEMU_HEAD=emu-out/"$name".head $EMU doom $IMAGE "${options[@]}" --headless --seconds "$seconds" \
+    env "$@" VPCEMU_WTRACE=/dev/stdout VPCEMU_HEAD=emu-out/"$name".head $EMU doom $IMAGE "${options[@]}" --paper emu-out/"$name"-paper.png --headless --seconds "$seconds" \
         --shot "$(python3 -c "print($seconds - 0.2)")":emu-out/"$name".png --scale 2 -v \
         2> emu-out/"$name".log | python3 check_writes.py aggregate emu-out/"$name".json "$expect"
     python3 check_head.py emu-out/"$name".head --expect-lines "$lines" --png emu-out/"$name"-printed.png > emu-out/"$name".head.txt || true
-    grep -E "^vpcemu:" emu-out/"$name".log | cut -c1-160
+    grep -E "^vpcemu(-rs)?:" emu-out/"$name".log | cut -c1-160
     grep -E "^  window .* print:|^problems" emu-out/"$name".head.txt | cut -c1-200
 }
 # PRINT held 1.3 s from 3 s: the job starts 1 s into the hold.

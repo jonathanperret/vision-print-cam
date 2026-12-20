@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""What did the head receive? Reads the emulator copy's head log (emu-copy/vpcemu with VPCEMU_HEAD=file: an INVENTED model of the thermal
-head, see emu-copy/src/soc.c), rebuilds every pass of every printed line, compares it with what the stock print loop 0x0204ab68 would send
+"""What did the head receive? Reads the Rust emulator's head log (../emu-rs/target/release/vpcemu-rs with VPCEMU_HEAD=file: an INVENTED model of the
+thermal head, see ../emu-rs/core/src/lab.rs), rebuilds every pass of every printed line, compares it with what the stock print loop 0x0204ab68 would send
 for the pattern (gen_pattern.py), and draws the "printed" result. Host only.
 
     python3 check_head.py emu-out/RUN.head [--expect-lines N] [--png emu-out/RUN-printed.png]

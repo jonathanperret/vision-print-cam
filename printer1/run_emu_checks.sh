@@ -1,11 +1,12 @@
 #!/bin/bash
-# Run the printer1 image and the DOOM image in the emulator copy and compare what they write. Host only: no USB, no camera.
-#   make && make -C emu-copy && ./run_emu_checks.sh
+# Run the printer1 image and the DOOM image in the Rust emulator with its bench models (../emu-rs, lab.rs) and compare what they write. Host only: no USB, no camera.
+#   make && (cd ../emu-rs && cargo build --release -p vpcemu-rs) && ./run_emu_checks.sh
 # Output in emu-out/: one log and one aggregated write list per run, screenshots, writes-report.txt, writes-by-pc.txt, disasm-report.txt.
 set -eu
 cd "$(dirname "$0")"
 mkdir -p emu-out
-EMU=emu-copy/vpcemu
+EMU=../emu-rs/target/release/vpcemu-rs    # build: (cd ../emu-rs && cargo build --release -p vpcemu-rs)
+export VPCEMU_TIMER3=1                   # timer 3, as the C emulator copy used before had it in every run
 IMAGE="--manifest build/printer1.manifest.json --no-wad"
 DOOM=""                                   # the emulator's defaults: the vision-211646 DOOM build and the E1M1 WAD
 
@@ -22,7 +23,7 @@ run() {   # name, seconds, image options, then environment assignments
     local name=$1 seconds=$2 image=$3; shift 3
     env "$@" VPCEMU_WTRACE=/dev/stdout $EMU doom $image --headless --seconds "$seconds" --shot "$(python3 -c "print($seconds - 0.2)")":emu-out/"$name".png --scale 2 -v \
         2> emu-out/"$name".log | python3 check_writes.py aggregate emu-out/"$name".json
-    grep -E "^vpcemu:" emu-out/"$name".log | cut -c1-160
+    grep -E "^vpcemu(-rs)?:" emu-out/"$name".log | cut -c1-160
 }
 run printer1-zero      6 "$IMAGE" A=1
 run printer1-stocklike 6 "$IMAGE" VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=612
@@ -31,14 +32,14 @@ run printer1-pb6high   4 "$IMAGE" VPCEMU_SPR="$STOCKLIKE,8004=00000062" VPCEMU_A
 # keys and the power-off path: UP at 4.5 s and DOWN at 5.5 s (one report page each), POWER held from 7 s, released at 11.5 s
 env VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=430 VPCEMU_WTRACE=/dev/stdout $EMU doom $IMAGE --headless --seconds 14 --key 4.5:UP:0.3 --key 5.5:DOWN:0.3 --key 7:POWER:4.5 -v \
     2> emu-out/printer1-poweroff.log | python3 check_writes.py aggregate emu-out/printer1-poweroff.json
-grep -E "^vpcemu:" emu-out/printer1-poweroff.log | cut -c1-160
+grep -E "^vpcemu(-rs)?:" emu-out/printer1-poweroff.log | cut -c1-160
 run doom-zero      8 "$DOOM" A=1
 run doom-stocklike 8 "$DOOM" VPCEMU_SPR="$STOCKLIKE"
 run doom-ones      8 "$DOOM" VPCEMU_SPR="$ONES"
 # DOOM's power-off path, for the comparison with ours
 env VPCEMU_SPR="$STOCKLIKE" VPCEMU_WTRACE=/dev/stdout $EMU doom $DOOM --headless --seconds 14 --key 5:POWER:5 -v \
     2> emu-out/doom-poweroff.log | python3 check_writes.py aggregate emu-out/doom-poweroff.json
-grep -E "^vpcemu:" emu-out/doom-poweroff.log | cut -c1-160
+grep -E "^vpcemu(-rs)?:" emu-out/doom-poweroff.log | cut -c1-160
 
 python3 check_writes.py list emu-out/printer1-*.json > emu-out/writes-by-pc.txt
 python3 check_disasm.py -v > emu-out/disasm-report.txt || echo "check_disasm.py: PROBLEMS, see emu-out/disasm-report.txt"

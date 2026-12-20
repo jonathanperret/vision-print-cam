@@ -1,13 +1,14 @@
 #!/bin/bash
-# Run the printer2 image in printer1's emulator copy (../printer1/emu-copy/vpcemu: VPCEMU_ADC1, timer 3) and check what it writes.
+# Run the printer2 image in the Rust emulator with its bench models (../emu-rs, lab.rs: VPCEMU_ADC1, timer 3) and check what it writes.
 # Host only: no USB, no camera.
-#   make && ./run_emu_checks.sh
+#   make && (cd ../emu-rs && cargo build --release -p vpcemu-rs) && ./run_emu_checks.sh
 # Output in emu-out/: one log, one aggregated write list and one screenshot per run, writes-report.txt, writes-by-pc.txt, disasm-report.txt.
 # The DOOM image's write lists are printer1's (../printer1/emu-out/doom-*.json, made by ../printer1/run_emu_checks.sh).
 set -eu
 cd "$(dirname "$0")"
 mkdir -p emu-out
-EMU=../printer1/emu-copy/vpcemu
+EMU=../emu-rs/target/release/vpcemu-rs    # build: (cd ../emu-rs && cargo build --release -p vpcemu-rs)
+export VPCEMU_TIMER3=1
 IMAGE="--manifest build/printer2.manifest.json --no-wad"
 DOOM_JSON=$(ls ../printer1/emu-out/doom-*.json)
 
@@ -29,7 +30,7 @@ run() {   # name, expect (window/refuse/abort), seconds, then emulator options, 
     env "$@" VPCEMU_WTRACE=/dev/stdout $EMU doom $IMAGE "${options[@]}" --headless --seconds "$seconds" \
         --shot "$(python3 -c "print($seconds - 0.2)")":emu-out/"$name".png --scale 2 -v \
         2> emu-out/"$name".log | python3 check_writes.py aggregate emu-out/"$name".json "$expect"
-    grep -E "^vpcemu:" emu-out/"$name".log | cut -c1-160
+    grep -E "^vpcemu(-rs)?:" emu-out/"$name".log | cut -c1-160
 }
 # PRINT held 1.3 s from 3 s: the run starts 1 s into the hold
 run printer2-zero      window 6   --key 3:PRINT:1.3 -- VPCEMU_ADC1=612
