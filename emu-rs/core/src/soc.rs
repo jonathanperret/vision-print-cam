@@ -16,7 +16,8 @@ fn clamp8(v: i32) -> u32 {
     }
 }
 
-fn known_storage(s: u32) -> bool {
+fn known_storage(s: u32, lab: bool) -> bool {
+    (lab && crate::lab::lab_storage(s)) ||
     s == 0x11 || s == 0x18 || s == 0x20 || s == 0x30 || s == 0x40 ||       // CPU status and exception registers
         (0x1800..=0x181c).contains(&s) || (0x2000..=0x2008).contains(&s) ||  // cache control and maintenance
         s == 0x4800 ||                                                       // interrupt mask
@@ -121,6 +122,7 @@ impl<H: Host> Emu<H> {
     fn adc_convert(&mut self, channel: u32) -> u32 {
         match channel {
             3 => self.key_adc,
+            1 if self.lab_adc1().is_some() => self.lab_adc1().unwrap_or(0), // bench model: the head thermistor
             // battery divider: invented value. Stock mode: 600, which the stock battery driver (0x02002a78, which
             // refuses to start below 3.25 V) and the SDK's formula with calibration 800 both read as about 3.9 V
             9 => if self.stock.is_some() { 600 } else { 500 },
@@ -144,6 +146,9 @@ impl<H: Host> Emu<H> {
             self.dma_busy = false;
             self.lcd_flags |= 8;
             self.sprv[0xc80c] |= 1;
+        }
+        if self.lab.is_some() {
+            self.lab_lcd_poll();
         }
     }
     fn region(&self, region: &Region) -> &[u8] {
@@ -377,6 +382,9 @@ impl<H: Host> Emu<H> {
     /// Call regularly (every emulated millisecond): audio.
     pub fn service(&mut self) {
         self.audio_run();
+        if self.lab.is_some() {
+            self.lab_service();
+        }
     }
     fn codec_rate(&mut self) -> u32 {
         let selector = (self.codec[0] >> 4) & 15; // board.h APX_AUDIO_SELECTOR_*: 144 MHz 10/6/2, 96 MHz 8/4/0
@@ -423,6 +431,11 @@ impl<H: Host> Emu<H> {
                 return v;
             }
         }
+        if self.lab.is_some() {
+            if let Some(v) = self.lab_spr_read(s) {
+                return v;
+            }
+        }
         match s {
             0x9804 => return ((self.now_ps() / TICK_PS) as u32) & 0x3fff,
             0xa804 => {
@@ -465,7 +478,7 @@ impl<H: Host> Emu<H> {
             let offset = (s - 0xa000) / 4;
             return if matches!(offset, 0 | 1 | 6 | 7 | 8 | 9 | 0xb | 0xe) { self.sprv[i] } else { 0 };
         }
-        if !known_storage(s) {
+        if !known_storage(s, self.lab.is_some()) {
             if self.log_once(1, s) {
                 elog!(self, "read of unmodelled SPR {:04x}: returns the last value written, {:08x}", s, self.sprv[i]);
             }
@@ -481,6 +494,9 @@ impl<H: Host> Emu<H> {
         let i = s as usize;
         let old = self.sprv[i];
         if self.stock.is_some() && self.stock_spr_write(s, v) {
+            return;
+        }
+        if self.lab.is_some() && self.lab_spr_write(s, old, v) {
             return;
         }
         match s {
@@ -633,7 +649,7 @@ impl<H: Host> Emu<H> {
             _ => {}
         }
         self.sprv[i] = v;
-        if !known_storage(s) {
+        if !known_storage(s, self.lab.is_some()) {
             if self.log_once(2, s) {
                 elog!(self, "write to unmodelled SPR {:04x} = {:08x}: stored only", s, v);
             }

@@ -1,9 +1,14 @@
 #!/usr/bin/env python3
-"""Compare two output folders of tools/run-session.sh (C emulator and Rust emulator, or two Rust runs):
-screenshots pixel by pixel, the WAV sample by sample, and the stderr text (UART console with its emulated
-timestamps, emulator log lines, trace lines) after removing what legitimately differs (program name, paths,
-host timing).   tools/compare.py DIR_A DIR_B        Standard library only."""
-import re, struct, sys, zlib
+"""Compare two output folders of tools/run-session.sh (two runs of the Rust emulator, native or not), or one folder
+with the reference recorded from the C emulator before it was retired (tools/doom-session.ref): screenshots pixel
+by pixel (sha256 of the pixels for the reference), the WAV sample by sample, and the stderr text (UART console with
+its emulated timestamps, emulator log lines, trace lines) after removing what legitimately differs (program name,
+paths, host timing).
+    tools/compare.py DIR_A DIR_B          two folders
+    tools/compare.py REF.ref DIR          a recorded reference against a folder
+    tools/compare.py --record DIR > REF   record a folder as a reference
+Standard library only."""
+import hashlib, re, struct, sys, zlib
 from pathlib import Path
 
 def png_pixels(path):
@@ -41,6 +46,48 @@ def normal(text):
             continue
         out.append(line)
     return out
+
+
+def summary(d):
+    """what a folder holds, in the form of a reference: one line per screenshot, one for the WAV, then the stderr lines"""
+    d = Path(d)
+    out = []
+    for name in sorted(p.name for p in d.glob("shot-*.png")):
+        size, px = png_pixels(d / name)
+        out.append(f"shot {name} {size[0]}x{size[1]} {len({px[i:i + 3] for i in range(0, len(px), 3)})} {hashlib.sha256(px).hexdigest()}")
+    h, w = wav_samples(d / "doom.wav")
+    loud = sum(1 for i in range(0, len(w), 2) if w[i:i + 2] != b"\0\0")
+    out.append(f"wav {len(w) // 2} {loud} {hashlib.sha256(h).hexdigest()} {hashlib.sha256(w).hexdigest()}")
+    return out, normal((d / "stderr.txt").read_text(errors="replace"))
+
+if sys.argv[1] == "--record":
+    head, lines = summary(sys.argv[2])
+    print("\n".join(head + ["stderr"] + lines))
+    sys.exit(0)
+if Path(sys.argv[1]).is_file():
+    ref = Path(sys.argv[1]).read_text().split("\n")
+    if ref and ref[-1] == "": ref.pop()
+    k = ref.index("stderr")
+    head_a, la = ref[:k], ref[k + 1:]
+    head_b, lb = summary(sys.argv[2])
+    bad = 0
+    for x, y in zip(head_a, head_b):
+        name = x.split()[1]
+        print(f"{name}: {'identical' if x == y else 'DIFFERS: ' + x + ' / ' + y}")
+        bad += x != y
+    if len(head_a) != len(head_b):
+        print("different sets of screenshots"); bad += 1
+    kinds = {k: sum(1 for l in la if l.startswith(k)) for k in ("[uart", "[emu", "[trace", "[shot")}
+    if la == lb:
+        print(f"stderr: {len(la)} lines identical ({kinds})")
+    else:
+        bad += 1
+        print(f"stderr DIFFERS: {len(la)} and {len(lb)} lines")
+        for i, (x, y) in enumerate(zip(la, lb)):
+            if x != y:
+                print(f"  first difference at line {i + 1}:\n   {x}\n   {y}"); break
+    print("RESULT:", "all identical" if not bad else f"{bad} DIFFERENCES")
+    sys.exit(1 if bad else 0)
 
 a, b = Path(sys.argv[1]), Path(sys.argv[2])
 bad = 0

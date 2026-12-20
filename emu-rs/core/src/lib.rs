@@ -12,6 +12,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 mod cpu;
+pub mod lab;
 pub mod launch;
 mod panel;
 mod soc;
@@ -72,6 +73,8 @@ pub trait Host {
     fn uart_line(&mut self, now_ps: u64, line: &[u8]);
     /// DAC output: 16-bit mono samples at `rate` Hz, a continuous stream from emulated time 0 (silence when idle).
     fn audio(&mut self, samples: &[i16], rate: u32);
+    /// A line of one of the bench models' traces (lab.rs), without the line end. Ignored unless a front end wants it.
+    fn lab_line(&mut self, _kind: lab::Trace, _line: &str) {}
 }
 
 /// Scripted and held keys: one ladder, one value. A scripted press wins, then the key held last.
@@ -190,6 +193,8 @@ pub struct Emu<H: Host> {
     pub(crate) extra: Vec<u8>,
     /// With the `watch` feature: stores into [lo, hi) are logged once per PC.
     pub watch: (u32, u32),
+    /// Bench models of the experiments (lab.rs). `None`: the plain emulator.
+    pub(crate) lab: Option<Box<lab::Lab>>,
 }
 
 fn boxed<T: Clone, const N: usize>(value: T) -> Box<[T; N]> {
@@ -264,6 +269,7 @@ impl<H: Host> Emu<H> {
             stock: None,
             extra: Vec::new(),
             watch: (0, 0),
+            lab: None,
         };
         emu.soc_init();
         emu

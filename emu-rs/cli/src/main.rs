@@ -1,10 +1,13 @@
-//! vpcemu-rs: headless command line for the emulator core, with the scripted options of the C emulator
-//! (`emu/vpcemu doom --headless ...`). Its output on stderr has the same form, so the two can be compared.
+//! vpcemu-rs: headless command line for the emulator core, with the scripted options of the retired C emulator
+//! (`vpcemu doom --headless ...`; its output on stderr has the same form), the bench models of the experiments
+//! (lab.rs; their C-era environment variables VPCEMU_* are accepted as aliases of the options) and the
+//! BootROM-loader pipe that tools/run_lcdprobe.py drives.
 use std::fs;
-use std::io::{Seek, SeekFrom, Write};
+use std::io::{BufRead, BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
-use vpc_core::{key_index, launch, Emu, Host, Keys, DDR_BASE, STOP_NAMES, VIEW_H, VIEW_W};
+use vpc_core::lab::{LabOptions, Trace, DOTS};
+use vpc_core::{key_index, launch, Emu, Host, Keys, DDR_BASE, STOP_NAMES, STOP_RETURN, VIEW_H, VIEW_W};
 
 mod png;
 
@@ -31,6 +34,15 @@ impl Wav {
 struct Cli {
     wav: Option<Wav>,
     pending: Vec<u8>,
+    /// Bench-model traces: register writes, head events, sensor writes (lab::Trace order).
+    traces: [Option<BufWriter<fs::File>>; 3],
+}
+fn trace_slot(kind: Trace) -> usize {
+    match kind {
+        Trace::Writes => 0,
+        Trace::Head => 1,
+        Trace::Sensor => 2,
+    }
 }
 impl Host for Cli {
     fn log(&mut self, now_ps: u64, pc: u32, message: std::fmt::Arguments) {
@@ -55,6 +67,12 @@ impl Host for Cli {
             wav.samples += samples.len() as u32;
         }
     }
+    fn lab_line(&mut self, kind: Trace, line: &str) {
+        if let Some(f) = &mut self.traces[trace_slot(kind)] {
+            let _ = f.write_all(line.as_bytes());
+            let _ = f.write_all(b"\n");
+        }
+    }
 }
 
 fn die(message: impl AsRef<str>) -> ! {
@@ -64,6 +82,9 @@ fn die(message: impl AsRef<str>) -> ! {
 fn usage() -> ! {
     eprint!(
         "usage: vpcemu-rs doom [options]   launch the DOOM build as tools/doomlaunch.py does, headless\n\
+         \x20      vpcemu-rs run MANIFEST [options]  launch any RAM image of ours (doom --manifest MANIFEST --no-wad)\n\
+         \x20      vpcemu-rs loader [options] a BootROM-loader session driven over stdin (tools/run_lcdprobe.py):\n\
+         \x20                                 w ADDR HEX, r ADDR LEN, call ENTRY PARAM, sleep MS (hex), shot FILE, quit\n\
          \x20      vpcemu-rs stock [options]  cold-boot the stock firmware: BootROM, then dumps/stock-flash.bin\n\
          \x20                                 (flash writes go to a copy in memory, logged; the file is never written)\n\
          \x20 --seconds N           emulated seconds to run (default 10)\n\
@@ -78,7 +99,22 @@ fn usage() -> ! {
          \x20 --ram-zero, --headless (accepted, always on), -v, -vv\n\
          \x20 --profile             sample the PC (VPC_PROFILE_OUT=FILE writes \"pc count\" lines)\n\
          \x20 --dump ADDR:LEN:FILE  write LEN bytes of memory at ADDR (hex) to FILE, raw, at the end of the run\n\
-         \x20 --watch LO:HI         log CPU stores in [LO, HI) (hex); needs a build with --features watch\n"
+         \x20 --watch LO:HI         log CPU stores in [LO, HI) (hex); needs a build with --features watch\n\
+         bench models (lab.rs; all off by default; the environment variable in brackets is an alias):\n\
+         \x20 --wtrace FILE         every register write: time pc register old new [VPCEMU_WTRACE]\n\
+         \x20 --spr A=V,...         register start values, hex [VPCEMU_SPR]\n\
+         \x20 --adc1 N              ADC channel 1 (head thermistor) reads N [VPCEMU_ADC1]\n\
+         \x20 --adc1-at T:N         ... and N from emulated time T on [VPCEMU_ADC1_AT]\n\
+         \x20 --timer3              timer 3 at 0x9830..0x9838 [VPCEMU_TIMER3=1]\n\
+         \x20 --paper-sensor MODE   paper sensor on PA7 powered by PB6: present, none, out:T [VPCEMU_PAPER]\n\
+         \x20 --head-log FILE       the invented thermal head's events (P M L S X lines) [VPCEMU_HEAD]\n\
+         \x20 --paper FILE.png      the printed paper strip at the end of the run (dot 383 left, first line on top; --scale)\n\
+         \x20 --i2c W:R:V           an invented I2C device at write address W answering V for register R [VPCEMU_I2C]\n\
+         \x20 --sensors             two invented ID 39 sensors at I2C 42 [VPCEMU_SENSOR=1]\n\
+         \x20 --sensor-log FILE     the register writes they receive [VPCEMU_SENSOR_LOG]\n\
+         \x20 --dvp, --dvp-ms MS, --dvp-stall N  the invented capture block [VPCEMU_DVP=1, VPCEMU_DVP_MS, VPCEMU_DVP_STALL]\n\
+         \x20 --te-ms MS            the panel's tearing-effect line, one event per MS (invented) [VPCEMU_TE_MS]\n\
+         \x20 (VPCEMU_DUMP=ADDR:LEN:FILE is --dump with LEN in decimal, as in the C copies)\n"
     );
     std::process::exit(2)
 }
@@ -158,11 +194,38 @@ impl Run {
 }
 
 fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    if args.len() < 2 || (args[1] != "doom" && args[1] != "stock") {
+    let mut args: Vec<String> = std::env::args().collect();
+    if args.len() < 2 || !matches!(args[1].as_str(), "doom" | "stock" | "run" | "loader") {
         usage();
     }
+    if args[1] == "run" {
+        if args.len() < 3 {
+            usage();
+        }
+        let manifest = args.remove(2);
+        args.splice(2..2, ["--manifest".to_string(), manifest, "--no-wad".to_string()]);
+    }
     let stock = args[1] == "stock";
+    let loader = args[1] == "loader";
+    let mut lab = LabOptions::default();
+    let mut lab_on = false;
+    let mut trace_files: [Option<String>; 3] = [None, None, None];
+    let mut paper_png: Option<String> = None;
+    // the C copies' environment variables
+    for (name, value) in std::env::vars() {
+        let Some(key) = name.strip_prefix("VPCEMU_") else { continue };
+        match key {
+            "DUMP" => {}
+            "WTRACE" => trace_files[0] = Some(value.clone()),
+            "HEAD" => trace_files[1] = Some(value.clone()),
+            "SENSOR_LOG" => trace_files[2] = Some(value.clone()),
+            _ => {}
+        }
+        if key != "DUMP" {
+            lab.set(key, &value).unwrap_or_else(|e| die(format!("{}: {}", name, e)));
+            lab_on = true;
+        }
+    }
     let mut root: Option<PathBuf> = None;
     let (mut manifest, mut wad, mut flash, mut bootrom): (Option<String>, Option<String>, Option<String>, Option<String>) = (None, None, None, None);
     let (mut no_wad, mut no_flash, mut no_bootrom, mut ram_zero, mut trace, mut profile) = (false, false, false, false, false, false);
@@ -242,6 +305,32 @@ fn main() {
             }
             "-v" => verbose = 1,
             "-vv" => verbose = 2,
+            "--paper" => {
+                paper_png = Some(value());
+                lab.paper = true;
+                lab_on = true;
+            }
+            "--wtrace" | "--spr" | "--adc1" | "--adc1-at" | "--paper-sensor" | "--head-log" | "--i2c" | "--sensor-log" | "--dvp-ms"
+            | "--dvp-stall" | "--te-ms" => {
+                let v = value();
+                let key = match a {
+                    "--paper-sensor" => "PAPER".to_string(),
+                    "--head-log" => "HEAD".to_string(),
+                    _ => a[2..].replace('-', "_").to_ascii_uppercase(),
+                };
+                match key.as_str() {
+                    "WTRACE" => trace_files[0] = Some(v.clone()),
+                    "HEAD" => trace_files[1] = Some(v.clone()),
+                    "SENSOR_LOG" => trace_files[2] = Some(v.clone()),
+                    _ => {}
+                }
+                lab.set(&key, &v).unwrap_or_else(|e| die(format!("{}: {}", a, e)));
+                lab_on = true;
+            }
+            "--timer3" | "--sensors" | "--dvp" => {
+                lab.set(if a == "--sensors" { "SENSOR" } else { &a[2..] }.to_ascii_uppercase().as_str(), "1").unwrap_or_else(|e| die(e));
+                lab_on = true;
+            }
             _ => usage(),
         }
         i += 1;
@@ -253,9 +342,27 @@ fn main() {
     let flash = path(flash, "dumps/stock-flash.bin");
     let bootrom = path(bootrom, "dumps/bootrom.bin");
 
+    if let Ok(spec) = std::env::var("VPCEMU_DUMP") {
+        // ADDR(hex):LEN(decimal):FILE, as the preview copy of the C emulator took it
+        let parts: Vec<&str> = spec.splitn(3, ':').collect();
+        if parts.len() == 3 {
+            if let (Ok(a), Ok(n)) = (u32::from_str_radix(parts[0], 16), parts[1].parse::<u32>()) {
+                dumps.push((a, n, parts[2].to_string()));
+            }
+        }
+    }
     let mut emu = Emu::new(Cli::default());
     emu.verbose = verbose;
     emu.watch = watch;
+    for (k, path) in trace_files.iter().enumerate() {
+        if let Some(path) = path {
+            let f = fs::File::create(path).unwrap_or_else(|_| die(format!("cannot write {}", path)));
+            emu.host.traces[k] = Some(BufWriter::new(f));
+        }
+    }
+    if lab_on {
+        emu.set_lab(lab);
+    }
     if !no_bootrom {
         match fs::read(&bootrom) {
             Ok(data) => emu.load_rom(&data),
@@ -285,12 +392,13 @@ fn main() {
         let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None } };
         finish(&mut run, seconds);
         eprintln!("vpcemu-rs: interrupts by line {:?}, enabled lines {:08x}", run.emu.stock_irq_counts(), run.emu.stock_irq_enabled());
-        for (a, n, file) in &dumps {
-            match run.emu.mem(*a, *n) {
-                Some(m) => fs::write(file, m).unwrap_or_else(|_| die(format!("cannot write {}", file))),
-                None => die(format!("{:08x}+{:x} is not memory", a, n)),
-            }
-        }
+        end_of_run(&mut run, &dumps, paper_png.as_deref());
+        return;
+    }
+    if loader {
+        let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: None };
+        loader_pipe(&mut run);
+        end_of_run(&mut run, &dumps, paper_png.as_deref());
         return;
     }
     eprintln!("launching {}", manifest);
@@ -304,6 +412,115 @@ fn main() {
 
     let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: None };
     finish(&mut run, seconds);
+    end_of_run(&mut run, &dumps, paper_png.as_deref());
+}
+
+/// After the run: the bench models' closing lines and files, memory dumps.
+fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&str>) {
+    let e = &mut run.emu;
+    e.lab_finish();
+    for f in e.host.traces.iter_mut().flatten() {
+        let _ = f.flush();
+    }
+    for (a, n, file) in dumps {
+        match e.mem(*a, *n) {
+            Some(m) => {
+                fs::write(file, m).unwrap_or_else(|_| die(format!("cannot write {}", file)));
+                eprintln!("vpcemu-rs: {} bytes at {:08x} written to {}", n, a, file);
+            }
+            None => die(format!("{:08x}+{:x} is not memory", a, n)),
+        }
+    }
+    if let Some((s0, s1, frames)) = e.lab_sensor_counts() {
+        eprintln!("vpcemu-rs: sensor register writes: sensor 0 {}, sensor 1 {} (since each last woke); {} frames sent", s0, s1, frames);
+    }
+    if let (Some(path), Some(paper)) = (paper_png, e.paper()) {
+        let rows = paper.rows.max(1);
+        let mut image = vec![0xffff_ffffu32; DOTS * rows];
+        let mut gray = [0u8; DOTS];
+        for r in 0..paper.rows {
+            paper.gray_row(r, &mut gray);
+            for x in 0..DOTS {
+                let g = gray[x] as u32;
+                image[r * DOTS + x] = 0xff00_0000 | g << 16 | g << 8 | g;
+            }
+        }
+        match png::write(path, &image, DOTS, rows, run.scale) {
+            Ok(()) => eprintln!("vpcemu-rs: paper: {} dot rows ({:.1} mm) written to {}", paper.rows, paper.rows as f64 / 8.0, path),
+            Err(_) => eprintln!("vpcemu-rs: cannot write {}", path),
+        }
+    }
+}
+
+/// The host side of a BootROM-loader session, one command per line on stdin, one reply line on stdout (the C
+/// emulator's `loader` mode, which tools/run_lcdprobe.py drives).
+fn loader_pipe(run: &mut Run) {
+    let stdin = std::io::stdin();
+    let mut out = std::io::stdout();
+    for line in stdin.lock().lines() {
+        let Ok(line) = line else { break };
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let hexarg = |k: usize| words.get(k).and_then(|w| u32::from_str_radix(w, 16).ok());
+        let reply = match words.first().copied().unwrap_or("") {
+            "w" => {
+                // w ADDRESS HEXBYTES
+                let (Some(mut address), Some(hex)) = (hexarg(1), words.get(2)) else {
+                    let _ = writeln!(out, "error");
+                    let _ = out.flush();
+                    continue;
+                };
+                let mut ok = true;
+                let bytes = hex.as_bytes();
+                for pair in bytes.chunks(2) {
+                    let Some(byte) = std::str::from_utf8(pair).ok().and_then(|t| u8::from_str_radix(t, 16).ok()) else { break };
+                    match run.emu.mem_mut(address, 1) {
+                        Some(p) => p[0] = byte,
+                        None => {
+                            ok = false;
+                            break;
+                        }
+                    }
+                    address = address.wrapping_add(1);
+                }
+                if ok { "ok".to_string() } else { "error".to_string() }
+            }
+            "r" => {
+                // r ADDRESS LENGTH
+                match (hexarg(1), hexarg(2)) {
+                    (Some(a), Some(n)) => match run.emu.mem(a, n) {
+                        Some(m) => m.iter().map(|b| format!("{:02x}", b)).collect(),
+                        None => "error".to_string(),
+                    },
+                    _ => "error".to_string(),
+                }
+            }
+            "call" => {
+                // call ENTRY PARAMETER: until it returns to the loader, at most 60 emulated seconds
+                run.emu.enter(hexarg(1).unwrap_or(0), hexarg(2).unwrap_or(0));
+                run.advance(60.0);
+                let r = run.emu.stop_reason;
+                if r == STOP_RETURN {
+                    run.emu.stop_reason = 0;
+                }
+                if r == STOP_RETURN { "ok".to_string() } else if r != 0 { STOP_NAMES[r as usize].to_string() } else { "timeout".to_string() }
+            }
+            "sleep" => {
+                // sleep MILLISECONDS (hex): time passes, no code runs
+                run.emu.cycles += hexarg(1).unwrap_or(0) as u64 * (run.emu.cpu_hz / 1000) as u64;
+                run.emu.service();
+                "ok".to_string()
+            }
+            "shot" => {
+                let path = line[4..].trim().to_string();
+                run.screenshot(&path);
+                "ok".to_string()
+            }
+            "quit" => break,
+            _ => "error".to_string(),
+        };
+        let _ = writeln!(out, "{}", reply);
+        let _ = out.flush();
+    }
 }
 
 fn finish(run: &mut Run, seconds: f64) {
