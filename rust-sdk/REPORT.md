@@ -62,6 +62,32 @@ followed by `l.nop`.
 `rust-sdk/build.sh` holds every command in order (toolchain, libgccjit, back end, example, emulator run). It was assembled from
 the commands run by hand; the script as a whole has not been re-run from a clean machine. The parts specific to Rust are below.
 
+## Using the macOS toolchain built by the workflow
+
+`.github/workflows/rust-toolchain-macos.yml` (run on GitHub's macOS arm64 runners) builds the toolchain; its artifact
+`toolchain-macos-arm64` holds `rust-jt5295-macos-arm64.tar.gz` (the cross libgccjit with its GCC 17 driver, 158 MB unpacked,
+and `librustc_codegen_gcc.dylib`) and `or1k-appotech-elf-macos-arm64.tar.gz` (the C toolchain, which a local
+`tools/build-toolchain.sh` also gives). Set up on the owner's Mac on 2026-12-21 from run 50691056771, and the example built and
+ran in `emu-rs` (picture as in the screenshots; bytes differ from the committed build only in a few places, build id and paths):
+
+```
+gh run download RUN -n toolchain-macos-arm64 -D DIR
+mkdir -p ~/rust-jt5295 && tar -C ~/rust-jt5295 -xzf DIR/rust-jt5295-macos-arm64.tar.gz
+mv ~/rust-jt5295/pkg/rustc_codegen_gcc ~/rust-jt5295/ && rmdir ~/rust-jt5295/pkg
+# libgccjit was configured on the runner with absolute paths to its assembler and linker; give it ours in its tool folder
+mkdir -p ~/rust-jt5295/gcc-install/or1k-appotech-elf/bin
+ln -sf $PWD/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-as ~/rust-jt5295/gcc-install/or1k-appotech-elf/bin/as
+ln -sf $PWD/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-ld ~/rust-jt5295/gcc-install/or1k-appotech-elf/bin/ld
+rustup toolchain install nightly-2026-12-20 --component rust-src,rustc-dev,llvm-tools-preview   # the channel in rust-toolchain.toml
+# build: the GCC 17 driver must be on PATH (libgccjit calls it by name to assemble)
+PATH=$HOME/rust-jt5295/gcc-install/bin:$PATH make -C rust-sdk/example \
+    GCCJIT=$HOME/rust-jt5295/gcc-install/lib/libgccjit.dylib \
+    BACKEND=$HOME/rust-jt5295/rustc_codegen_gcc/target/release/librustc_codegen_gcc.dylib
+```
+
+Without the PATH entry the build fails with "error invoking gcc driver"; without the two links, the driver runs the Mac's own
+assembler ("clang: error: unknown argument: '--traditional-format'").
+
 ## Second example: vpc-demo
 
 [demo/](demo/README.md) is a larger program built the same way: a menu and five screens (a fire effect, integer 3D wireframes over
