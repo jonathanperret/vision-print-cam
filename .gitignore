@@ -43,3 +43,6 @@ doom/e1maps/trimmed/
 */emu-out/
 */stock-listing.txt
 .vscode/
+
+# the Rust toolchain unpacked from the macOS workflow artifact (rust-sdk/REPORT.md)
+rust-sdk/toolchain/

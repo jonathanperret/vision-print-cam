@@ -24,10 +24,13 @@ BOARD   := vision-211646
 BUILD   := $(abspath build)
 
 # The Rust side.
-RUST_GCC  ?= $(HOME)/rust-jt5295/rustc_codegen_gcc
-GCCJIT    ?= $(HOME)/rust-jt5295/gcc-install/lib/libgccjit.so
+# Default: the toolchain unpacked into rust-sdk/toolchain (rust-sdk/REPORT.md, "Using the macOS toolchain built by the workflow").
+RUST_TC   ?= $(ROOT)/rust-sdk/toolchain
+DYLIB     := $(if $(filter Darwin,$(shell uname -s)),dylib,so)
+RUST_GCC  ?= $(RUST_TC)/rustc_codegen_gcc
+GCCJIT    ?= $(RUST_TC)/gcc-install/lib/libgccjit.$(DYLIB)
 TOOLCHAIN ?= $(shell sed -n 's/^channel *= *"\(.*\)"/\1/p' $(RUST_GCC)/rust-toolchain.toml)
-BACKEND   ?= $(RUST_GCC)/target/release/librustc_codegen_gcc.so
+BACKEND   ?= $(RUST_GCC)/target/release/librustc_codegen_gcc.$(DYLIB)
 TARGET_JSON := $(abspath ../or1k-appotech-none.json)
 TARGET_NAME := $(basename $(notdir $(TARGET_JSON)))
 PROFILE   ?= release
@@ -95,7 +98,7 @@ RUSTFLAGS := -Zcodegen-backend=$(BACKEND) -Cpanic=abort \
     -Cllvm-args=-mappotech -Cllvm-args=-fno-delayed-branch -Cllvm-args=-fno-pic
 
 $(RUST_LIB): $(RUST_SRCS)
-	APX_BUILD_ID=$(BUILD_ID) CG_GCCJIT_LIBRARY_PATH=$(GCCJIT) PATH=$(PREFIX)/bin:$$PATH RUSTFLAGS='$(RUSTFLAGS)' \
+	APX_BUILD_ID=$(BUILD_ID) CG_GCCJIT_LIBRARY_PATH=$(GCCJIT) PATH=$(abspath $(dir $(GCCJIT))../bin):$(PREFIX)/bin:$$PATH RUSTFLAGS='$(RUSTFLAGS)' \
 	    cargo +$(TOOLCHAIN) build $(if $(filter release,$(PROFILE)),--release) --target $(TARGET_JSON) \
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 

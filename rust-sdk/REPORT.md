@@ -72,20 +72,18 @@ ran in `emu-rs` (picture as in the screenshots; bytes differ from the committed 
 
 ```
 gh run download RUN -n toolchain-macos-arm64 -D DIR
-mkdir -p ~/rust-jt5295 && tar -C ~/rust-jt5295 -xzf DIR/rust-jt5295-macos-arm64.tar.gz
-mv ~/rust-jt5295/pkg/rustc_codegen_gcc ~/rust-jt5295/ && rmdir ~/rust-jt5295/pkg
+T=rust-sdk/toolchain          # ignored by Git; the Makefiles look here by default
+mkdir -p $T && tar -C $T -xzf DIR/rust-jt5295-macos-arm64.tar.gz
+mv $T/pkg/rustc_codegen_gcc $T/ && rmdir $T/pkg
 # libgccjit was configured on the runner with absolute paths to its assembler and linker; give it ours in its tool folder
-mkdir -p ~/rust-jt5295/gcc-install/or1k-appotech-elf/bin
-ln -sf $PWD/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-as ~/rust-jt5295/gcc-install/or1k-appotech-elf/bin/as
-ln -sf $PWD/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-ld ~/rust-jt5295/gcc-install/or1k-appotech-elf/bin/ld
+mkdir -p $T/gcc-install/or1k-appotech-elf/bin
+ln -sf $PWD/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-as $T/gcc-install/or1k-appotech-elf/bin/as
+ln -sf $PWD/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-ld $T/gcc-install/or1k-appotech-elf/bin/ld
 rustup toolchain install nightly-2026-12-20 --component rust-src,rustc-dev,llvm-tools-preview   # the channel in rust-toolchain.toml
-# build: the GCC 17 driver must be on PATH (libgccjit calls it by name to assemble)
-PATH=$HOME/rust-jt5295/gcc-install/bin:$PATH make -C rust-sdk/example \
-    GCCJIT=$HOME/rust-jt5295/gcc-install/lib/libgccjit.dylib \
-    BACKEND=$HOME/rust-jt5295/rustc_codegen_gcc/target/release/librustc_codegen_gcc.dylib
+make -C rust-sdk/example      # or rust-sdk/demo
 ```
 
-Without the PATH entry the build fails with "error invoking gcc driver"; without the two links, the driver runs the Mac's own
+The Makefiles put `gcc-install/bin` first on PATH, because libgccjit calls its GCC 17 driver by name; without it the build fails with "error invoking gcc driver"; without the two links, the driver runs the Mac's own
 assembler ("clang: error: unknown argument: '--traditional-format'").
 
 ## Second example: vpc-demo
