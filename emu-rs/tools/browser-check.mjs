@@ -146,6 +146,29 @@ if (existsSync(join(root, "web", "assets", "rust-demo", "vpc-demo.manifest.json"
     await shot("browser-9-demo-fire.png");
 } else console.log("skip the Rust demo: web/assets/rust-demo/ not there (copy-assets.sh)");
 
+// 6. the printer test (?prog=printer4, local only): not in the public menu; PRINT held 1.3 s prints its pattern, the paper strip
+//    appears above the camera with dark dots, "Tear off" empties it
+check(!(await evaluate(`[...document.getElementById("prog").options].map(o => o.value).join(",")`)).includes("printer4"), "the printer test is not listed in the menu of the normal page");
+if (existsSync(join(root, "web", "assets", "printer4", "printer4.manifest.json"))) {
+    await send("Page.navigate", { url: `http://127.0.0.1:${port}/?prog=printer4` });
+    await sleep(3000);
+    const paperState = () => evaluate(`(() => { const c = document.getElementById("paper"), box = document.getElementById("paperbox");
+        const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let dark = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 128) ++dark;
+        return { rows: window.vpcemu.vpc.paperRows, height: c.height, visible: !box.hidden && box.getBoundingClientRect().height > 20, dark,
+                 note: document.getElementById("note").hidden ? null : document.getElementById("note").textContent }; })()`);
+    let p = await paperState();
+    check(p.rows === 0 && !p.visible && p.note && p.note.includes("Printer test"), "?prog=printer4 runs, marked as a printer test, no paper before PRINT");
+    await key("Enter", 1300);
+    for (let i = 0; i < 40 && (await paperState()).rows < 128; ++i) await sleep(500);
+    await sleep(500);
+    p = await paperState(); s = await report("?prog=printer4 after PRINT:"); console.log("paper:", JSON.stringify({ ...p, note: undefined }));
+    check(p.rows === 128 && p.height === 128 && p.visible && p.dark > 3000, "the print appears as a paper strip above the camera (48 printed lines + 80 fed = 128 dot rows, dark dots drawn)");
+    await shot("browser-10-printer4-paper.png");
+    await evaluate(`document.getElementById("tear").click()`); await sleep(300);
+    p = await paperState();
+    check(p.rows === 0 && !p.visible, "Tear off empties the strip and hides it");
+} else console.log("skip the printer test: web/assets/printer4/ not there (copy-assets.sh with printer4 built)");
+
 console.log(problems.length ? "console problems:\n  " + problems.join("\n  ") : "console: no errors, no warnings, no exceptions");
 console.log("console.info lines:", consoleLines.filter(l => l.startsWith("info")).length);
 failures += problems.length;

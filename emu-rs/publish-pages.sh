@@ -27,6 +27,7 @@ if [ -f web/assets/rust-demo/vpc-demo.manifest.json ]; then
     mkdir "$out/assets/rust-demo"
     cp web/assets/rust-demo/vpc-demo.manifest.json web/assets/rust-demo/vpc-demo.segment*.bin "$out/assets/rust-demo/"
 fi
+# web/assets/printer4/ (the printer test image, ?prog=printer4) is deliberately not published: local page only
 python3 - "$out" "$WAD_URL" <<'P'
 import sys, pathlib
 out, wad = pathlib.Path(sys.argv[1]), sys.argv[2]

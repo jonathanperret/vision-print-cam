@@ -38,3 +38,15 @@ if [ -f "$demo/vpc-demo.manifest.json" ]; then
     done
     ls -l web/assets/rust-demo
 fi
+
+# The printer test image (../printer4), if built: into web/assets/printer4/, for the LOCAL page only (?prog=printer4, not in the
+# menu). publish-pages.sh does not copy it: the public page has no printer test.
+p4="$root/printer4/build"
+if [ -f "$p4/printer4.manifest.json" ]; then
+    mkdir -p web/assets/printer4
+    cp "$p4/printer4.manifest.json" web/assets/printer4/
+    for f in $(python3 -c 'import json,sys; print(" ".join(s["file"] for s in json.load(open(sys.argv[1]))["segments"]))' "$p4/printer4.manifest.json"); do
+        cp "$p4/$f" web/assets/printer4/
+    done
+    ls -l web/assets/printer4
+fi

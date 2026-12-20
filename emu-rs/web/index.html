@@ -9,6 +9,10 @@
 </head>
 <body>
 <main>
+  <div class="paperbox" id="paperbox" hidden>
+    <div class="paperscroll" id="paperscroll"><canvas id="paper" width="384" height="1" title="The printed paper (emulated): first line at the top"></canvas></div>
+    <div class="paperbar"><span id="paperinfo"></span><button id="tear" title="Tear the strip off: it is emptied, the next print starts a new one">Tear off</button><button id="savepaper" title="Download the strip as a PNG (one pixel per dot)">Save PNG</button></div>
+  </div>
   <div class="camera" id="camera">
     <div class="top"><button class="key shutter" data-key="2" title="Space, Ctrl: fire / enter">SHUTTER</button></div>
     <div class="side left">
@@ -31,6 +35,7 @@
       <button class="key" data-key="5" title="Return, E: use, open / value -">PRINT</button>
     </div>
   </div>
+  <p class="note" id="note" hidden></p>
   <div class="bar">
     <span id="stats">loading…</span>
     <span class="grow"></span>
@@ -53,6 +58,7 @@
     <p>On the title screen any key opens the menu. All seven keys are one resistor ladder, so one key at a time: the key pressed last wins.</p>
     <p>Rust hello (the menu next to the Restart button, or <a href="?prog=rust">?prog=rust</a>; <a href="?">DOOM</a>): a no_std Rust program linked with the camera's C SDK draws text and shapes, then waits; SHUTTER makes it panic on purpose (red band; the message is in the console below).</p>
     <p>Rust demo (<a href="?prog=demo">?prog=demo</a>): a larger Rust program over a safe layer on the same SDK, five screens behind a menu: a fire effect, turning 3D shapes, ROCKS (a small game with sound), a key tester, information. UP/DOWN (arrows up/down) pick, SHUTTER (Space) opens, BACK (left arrow) returns to the menu; in ROCKS UP/DOWN steer and SHUTTER held fires.</p>
+    <p>Paper: when an image drives the printer, the printed strip grows out of the top of the camera (an emulator model of the head and the paper: the stepper moves it 1/8 mm per 4 half-steps, darkness follows the heating time by an invented curve). "Tear off" empties it, "Save PNG" downloads it.</p>
   </details>
   <details id="logbox">
     <summary>Console of the image (UART) and emulator log</summary>

@@ -3,6 +3,7 @@
 //! Single-threaded by construction (wasm32-unknown-unknown without threads).
 use std::cell::UnsafeCell;
 use std::fmt::Write;
+use vpc_core::lab::{LabOptions, DOTS};
 use vpc_core::{launch, Emu, Host, Keys, KEYS, VIEW_H, VIEW_W};
 
 /// At most this much audio and log text is kept if the page does not collect it.
@@ -46,11 +47,12 @@ struct State {
     keys: Keys,
     files: Vec<(String, Vec<u8>)>,
     picture: Vec<u8>,
+    paper: Vec<u8>,
     message: String,
 }
 impl State {
     fn new() -> Self {
-        State { emu: Emu::new(Web::default()), keys: Keys::default(), files: Vec::new(), picture: vec![0; VIEW_W * VIEW_H * 4], message: String::new() }
+        State { emu: Emu::new(Web::default()), keys: Keys::default(), files: Vec::new(), picture: vec![0; VIEW_W * VIEW_H * 4], paper: Vec::new(), message: String::new() }
     }
 }
 struct Global(UnsafeCell<Option<State>>);
@@ -261,4 +263,60 @@ pub extern "C" fn vpc_hash(what: u32) -> u64 {
 pub extern "C" fn vpc_counter(what: u32) -> u64 {
     let e = &state().emu;
     if what == 0 { e.rom_reads } else { e.flash_bytes }
+}
+
+/// Bench models for the next image (lab.rs), as `NAME=value;...` with the names of the C-era environment variables
+/// (SPR, ADC1, PAPER, TIMER3, PAPER_STRIP...). Call after `vpc_reset`, before `vpc_launch`. 0 when done, 1 on an error
+/// (text through `vpc_message_*`).
+#[no_mangle]
+pub unsafe extern "C" fn vpc_set_lab(text: *const u8, length: usize) -> i32 {
+    let s = state();
+    let mut options = LabOptions::default();
+    match options.parse_list(&String::from_utf8_lossy(bytes(text, length))) {
+        Ok(()) => {
+            s.emu.set_lab(options);
+            0
+        }
+        Err(e) => {
+            s.message = e;
+            1
+        }
+    }
+}
+/// Dot rows of printed paper so far (0 without the paper model).
+#[no_mangle]
+pub extern "C" fn vpc_paper_rows() -> u32 {
+    state().emu.paper().map_or(0, |p| p.rows as u32)
+}
+/// The lowest row that changed since the last call, or -1.
+#[no_mangle]
+pub extern "C" fn vpc_paper_dirty() -> i32 {
+    state().emu.paper_mut().and_then(|p| p.take_dirty()).map_or(-1, |r| r as i32)
+}
+/// Rows [first, first + count) of the paper as 384 x count x 4 bytes R, G, B, A, as the paper lies: dot 383 on the
+/// left, row 0 (printed first) on top; thermal-paper white to dark gray by the model's (invented) darkness.
+#[no_mangle]
+pub extern "C" fn vpc_paper_rgba(first: u32, count: u32) -> *const u8 {
+    let s = state();
+    s.paper.clear();
+    if let Some(p) = s.emu.paper() {
+        let (first, end) = (first as usize, (first as usize + count as usize).min(p.rows));
+        let mut gray = [0u8; DOTS];
+        for r in first..end.max(first) {
+            p.gray_row(r, &mut gray);
+            for &g in gray.iter() {
+                let d = 255 - g as u32; // darkness
+                let mix = |paper: u32, ink: u32| ((paper * (255 - d) + ink * d) / 255) as u8;
+                s.paper.extend_from_slice(&[mix(246, 28), mix(244, 28), mix(236, 36), 255]);
+            }
+        }
+    }
+    s.paper.as_ptr()
+}
+/// Tear the paper off: the strip is emptied; what prints next starts a new one.
+#[no_mangle]
+pub extern "C" fn vpc_paper_clear() {
+    if let Some(p) = state().emu.paper_mut() {
+        p.clear();
+    }
 }

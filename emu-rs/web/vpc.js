@@ -4,7 +4,7 @@ export const KEY_NAMES = ["POWER", "UP", "SHUTTER", "BACK", "M", "PRINT", "DOWN"
 export const STOP_NAMES = ["running", "the payload returned to the BootROM loader", "the image jumped to the BootROM loader entry",
     "execution entered the BootROM (not emulated)", "CPU fault without a handler", "watchdog reset requested",
     "power-off sequence sent to the PM chip", "quit"];
-export const VIEW_W = 320, VIEW_H = 240;
+export const VIEW_W = 320, VIEW_H = 240, PAPER_DOTS = 384;
 
 export class Vpc {
     /** source: a Response (or a promise of one) for vpc.wasm, or its bytes. */
@@ -44,6 +44,17 @@ export class Vpc {
         if (failed) throw new Error(text);
         return text;
     }
+    /** Bench models for the next launch (emu-rs/core/src/lab.rs), "NAME=value;..."; call after reset(), before launch(). */
+    setLab(text) {
+        const t = this.encoder.encode(text), p = this.give(t);
+        const failed = this.x.vpc_set_lab(p, t.length); this.x.vpc_free(p, t.length);
+        if (failed) throw new Error(this.decoder.decode(this.bytes(this.x.vpc_message_ptr(), this.x.vpc_message_len()).slice()));
+    }
+    /** Printed paper: rows so far, lowest changed row since the last call (-1: none), RGBA rows (a copy), tear-off. */
+    get paperRows() { return this.x.vpc_paper_rows(); }
+    paperDirty() { return this.x.vpc_paper_dirty(); }
+    paperRgba(first, count) { const p = this.x.vpc_paper_rgba(first, count); return new Uint8ClampedArray(this.x.memory.buffer, p, PAPER_DOTS * count * 4).slice(); }
+    paperClear() { this.x.vpc_paper_clear(); }
     key(index, pressed) { this.x.vpc_key(index, pressed ? 1 : 0); }
     releaseAll() { this.x.vpc_release_all(); }
     scriptKey(at, duration, index) { this.x.vpc_script_key(at, duration, index); }

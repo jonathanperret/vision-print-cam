@@ -1,16 +1,26 @@
 // The page: screen on a canvas, keyboard and on-screen keys, sound, real-time pacing, fetching the image.
-import { Vpc, STOP_NAMES, VIEW_W, VIEW_H } from "./vpc.js";
+import { Vpc, STOP_NAMES, VIEW_W, VIEW_H, PAPER_DOTS } from "./vpc.js";
 
 const $ = id => document.getElementById(id);
 const canvas = $("screen"), context = canvas.getContext("2d", { alpha: false });
 const image = context.createImageData(VIEW_W, VIEW_H);
 const WAD_URL = "assets/doom1_e1m1.wad";
 /** The images the page can run, chosen with ?prog=NAME or the menu in the bar (DOOM by default). Each is fetched from its
- *  folder under assets/ (copy-assets.sh); `wad` is the data file loaded with it, null for an image that takes none. */
+ *  folder under assets/ (copy-assets.sh); `wad` is the data file loaded with it, null for an image that takes none. `lab`: the
+ *  emulator's bench models for it (emu-rs/core/src/lab.rs); every image gets the paper strip, so whatever drives the printer
+ *  shows its paper. `hidden`: not in the menu, only reachable by ?prog= (and its files are only copied for the local page). */
+const PAPER = "PAPER_STRIP=1";
+/** printer4 (../printer4): the camera's start state as its checks call it "stocklike", the thermistor at 812 as on the camera,
+ *  paper in, timer 3: what its image needs to print its test pattern. */
+const PRINTER4_LAB = "SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc," +
+    "838c=0000ffff,8868=0456da2e,8848=01014003,884c=80000001,8850=37010001,8348=00000b43,9094=00000080;ADC1=812;PAPER=present;TIMER3=1;" + PAPER;
 const PROGRAMS = {
-    doom: { label: "DOOM", dir: "assets/", manifest: "doom.manifest.json", wad: WAD_URL },
-    rust: { label: "Rust hello", dir: "assets/rust/", manifest: "hello-rust.manifest.json", wad: null },
-    demo: { label: "Rust demo", dir: "assets/rust-demo/", manifest: "vpc-demo.manifest.json", wad: null },
+    doom: { label: "DOOM", dir: "assets/", manifest: "doom.manifest.json", wad: WAD_URL, lab: PAPER },
+    rust: { label: "Rust hello", dir: "assets/rust/", manifest: "hello-rust.manifest.json", wad: null, lab: PAPER },
+    demo: { label: "Rust demo", dir: "assets/rust-demo/", manifest: "vpc-demo.manifest.json", wad: null, lab: PAPER },
+    printer4: { label: "printer4 (PRINTER TEST)", dir: "assets/printer4/", manifest: "printer4.manifest.json", wad: null, lab: PRINTER4_LAB, hidden: true,
+        note: "Printer test image (printer4), not a game: hold PRINT (Return) for 1.3 s to print its 48-line test pattern; " +
+              "DOWN held 1.3 s feeds 160 lines. The paper and the head are emulator models: the heat-to-darkness curve is invented." },
 };
 let programName = new URLSearchParams(location.search).get("prog");
 if (!(programName in PROGRAMS)) programName = "doom";
@@ -60,12 +70,14 @@ const needed = () => `${program().wad ? "The image and its data file were" : "Th
 function start() {
     try {
         vpc.reset(); vpc.clearFiles();
+        if (program().lab) vpc.setLab(program().lab);
         for (const [name, data] of files) vpc.addFile(name, data);
         log(vpc.launch(!!program().wad));
     } catch (error) {
         running = false; show(`Cannot launch: ${error.message}`); return;
     }
-    hide(); held.length = 0; applyKeys();
+    hide(); held.length = 0; applyKeys(); drawPaper(0);
+    $("note").textContent = program().note ?? ""; $("note").hidden = !program().note;
     running = true; stopShown = false; lag = 0; stats.dropped = 0;
     hostStart = statHost = performance.now(); emuStart = statEmu = vpc.now; statFrames = vpc.frames; statWork = 0; statCount = 0;
 }
@@ -82,6 +94,7 @@ function frame() {
     const audio = vpc.takeAudio();
     if (dac && audio.samples.length) dac.port.postMessage(audio, [audio.samples.buffer]);
     const text = vpc.takeLog(); if (text) log(text);
+    const dirty = vpc.paperDirty(); if (dirty >= 0) drawPaper(dirty);
     if (stop && !stopShown) { stopShown = true; show(`Stopped: ${STOP_NAMES[stop]}.`, { restart: true }); }
     if (now - statHost >= 1000) {
         const emu = vpc.now, frames = vpc.frames;
@@ -93,6 +106,26 @@ function frame() {
         statHost = now; statEmu = emu; statFrames = frames; statWork = 0; statCount = 0;
     }
 }
+
+// ---- the printed paper: a strip growing out of the top of the camera, row 0 (printed first) farthest from it. Where the paper
+// leaves the real camera is not established; the top edge is this page's choice.
+const paperCanvas = $("paper"), paperContext = paperCanvas.getContext("2d", { willReadFrequently: true });
+function drawPaper(from) {
+    const rows = vpc ? vpc.paperRows : 0;
+    $("paperbox").hidden = rows === 0;
+    if (!rows) return;
+    if (paperCanvas.height !== rows) { paperCanvas.height = rows; from = 0; }   // resizing clears the canvas: draw it all again
+    from = Math.min(from, rows - 1);
+    paperContext.putImageData(new ImageData(vpc.paperRgba(from, rows - from), PAPER_DOTS, rows - from), 0, from);
+    const scroller = $("paperscroll"); scroller.scrollTop = scroller.scrollHeight;
+    $("paperinfo").textContent = `${rows} dot rows, ${(rows / 8).toFixed(1)} mm`;
+}
+$("tear").addEventListener("click", () => { if (vpc) { vpc.paperClear(); drawPaper(0); } });
+$("savepaper").addEventListener("click", () => paperCanvas.toBlob(blob => {
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob);
+    a.download = `paper-${programName}-${new Date().toISOString().replace(/[:.]/g, "-")}.png`; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}, "image/png"));
 
 // ---- keys: POWER 0, UP 1, SHUTTER 2, BACK 3, M 4, PRINT 5, DOWN 6 (the same keyboard mapping as the C emulator's window)
 const KEYBOARD = {
@@ -178,7 +211,7 @@ try {
 
 // ---- program choice: the menu in the bar switches without reloading and keeps ?prog= in the address
 const choice = $("prog");
-for (const [name, { label }] of Object.entries(PROGRAMS)) choice.add(new Option(label, name, false, name === programName));
+for (const [name, { label, hidden }] of Object.entries(PROGRAMS)) if (!hidden || name === programName) choice.add(new Option(label, name, false, name === programName));
 let loads = 0;                      // a later choice wins over a fetch still in flight
 async function load() {
     const mine = ++loads;
