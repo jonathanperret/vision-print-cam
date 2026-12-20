@@ -1,0 +1,17 @@
+launching build/vpc-demo.manifest.json
+  clear window 0x02180000 + 131072
+  clear window 0x02200000 + 16384
+  clear window 0x02210000 + 65536
+  clear window 0x02220000 + 786432
+  segment 0x02180000 vpc-demo.segment0.bin 32236 bytes
+  segment 0x02220000 vpc-demo.segment3.bin 189624 bytes
+  entry 0x02180000
+[emu    0.0755s pc=02184704] PLL1: CPU clock 144000000 Hz
+[uart    0.1242s] UART console mirror enabled
+[emu    0.6706s pc=02181444] backlight ON (PM 0x54 = 61)
+[uart    0.7042s] VPC-DEMO: start (rustc 1.103.0-nightly via rustc_codegen_gcc, build 79fc7ee559d656f5); display ready, sound ready
+[uart    0.7044s] VPC-DEMO: MENU (heap 128 bytes in use)
+[uart    2.6618s] VPC-DEMO: KEYS (heap 128 bytes in use)
+[uart    7.6981s] VPC-DEMO: KEYS 30 fps, draw 14.5 ms, convert 6.4 ms, wait 0.4 ms; heap 400 B; sound blocks 111 underruns 0
+vpcemu-rs: 10.500 emulated seconds in 2.825 s (3.7x), still running; 295 DMA frames (28.1 per emulated second), 3954 PIO bytes, 22656000 panel pixels, pc=02220134
+vpcemu-rs: 0 bytes read from the BootROM area, 0 bytes exchanged with the SPI flash, 8322043 register reads, 1067340 register writes, 1508500696 cycles

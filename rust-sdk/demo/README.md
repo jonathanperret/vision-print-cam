@@ -10,7 +10,7 @@ Five screens behind a menu, with sound, written in Rust over the C SDK. It is al
 | FIRE | Heat cells (160 x 120) rise, drift and cool, drawn 2 x 2 through a 64-colour ramp; three colour sets; crackle | SHUTTER source, UP/DOWN wind, M colours |
 | SPACE | Cube, octahedron or icosahedron turning on three axes over 240 stars, integer 3D, edges sorted far to near | SHUTTER solid, UP/DOWN speed, M stop turning |
 | ROCKS | A small game: steer the ship, shoot, big rocks split, three ships, faster every 250 points; sound effects | UP/DOWN steer, SHUTTER (held) fire |
-| KEYS | The seven keys where they sit on the camera, lit while held, with counts; the ladder value against the stock centres; the last events; a note per key | any; BACK held 1 s leaves |
+| KEYS | The seven keys where they sit on the camera, lit while held, with counts; the ladder value against the stock centres; the last events; a continuous tone whose pitch is the ladder value itself | any; BACK held 1 s leaves |
 | INFO | Build, uptime, heap, memory layout, display, sound and UART counters, frame time per screen against 33 ms | PRINT held 2 s panics on purpose |
 
 Everywhere: BACK returns to the menu, POWER held 3 s turns the camera off (a progress bar from 0.3 s). Nothing touches the flash, the
@@ -24,8 +24,8 @@ memory card, the image sensors or the printer; no pin is driven by this program 
 
 `make RUST_GCC=… GCCJIT=…` as for [../example](../example): the same toolchain, target file and patches. Differences from that
 Makefile: the SDK's speaker driver (`audio.c`) is linked, the heap is 48 KiB, the build id reaches the Rust code, and the linker
-script ([demo.ld](demo.ld)) defines the symbols `apx::mem` reads. `./run-emu.sh` then runs three scripted sessions in `emu-rs`
-(a tour of every screen with the sound saved as WAV, the panic, power-off) and leaves screenshots and logs in `build/emu/`.
+script ([demo.ld](demo.ld)) defines the symbols `apx::mem` reads. `./run-emu.sh` then runs four scripted sessions in `emu-rs`
+(a tour of every screen with the sound saved as WAV, the panic, power-off, the KEYS tone per key) and leaves screenshots and logs in `build/emu/`.
 
 ## What `apx` gives a program
 
@@ -40,6 +40,25 @@ script ([demo.ld](demo.ld)) defines the symbols `apx::mem` reads. `./run-emu.sh`
 | `heap` | Global allocator over picolibc `malloc`/`memalign` with usage counters |
 | `mem` | Sizes of the image's regions from linker symbols |
 | panic handler | Message on the console and on a red screen, then keeps the debug link alive |
+
+## KEYS: the ladder as a pitch
+
+While the ladder reads anything below 990 (idle is 1023), KEYS holds a triangle tone whose pitch comes from the raw ladder value,
+not from the decoded key: 0..1023 maps to four octaves from 110 Hz to 1760 Hz, 48 semitones interpolated between them. It is read
+every frame and the pitch glides over one frame to the new value, so a value the key table does not know (two keys at once, a key
+half pressed) gives a pitch of its own. The sound fades out over 80 ms when the ladder returns to idle. `apx::sound` gained
+`hold`, `glide` and `release` for this.
+
+Measured in the emulator (`run-emu.sh`, session `keytone`, [../shots/demo/keytone.txt](../shots/demo/keytone.txt)): the seven keys
+give 118, 157, 210, 440, 740, 932 and 1312 Hz, against 111, 156, 210, 440, 740, 928 and 1312 Hz computed (counting zero crossings
+is coarse at low pitch), and silence in the 0.4 s between keys. The tone starts 50 to 130 ms after the key, mostly the two 64 ms
+audio blocks queued ahead.
+
+**Not tried: two keys at once.** The emulator gives one value per key (the key pressed last wins), and nobody has measured what this
+camera's ladder reads with two keys down; `logs/keys-165958.log` has single keys only. On the camera, a combination will give
+whatever the resistor network produces, and the tone will follow it.
+
+![KEYS with UP held: tone 156 Hz](../shots/demo/keytone-up.png) ![KEYS with PRINT held: tone 928 Hz](../shots/demo/keytone-print.png)
 
 ## Measured in the emulator
 

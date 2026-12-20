@@ -1,0 +1,14 @@
+key      ladder  level  pitch measured (zero crossings, 0.3 s)
+POWER         6   1570    118 Hz
+UP          131   1566    157 Hz
+SHUTTER     240   1571    210 Hz
+BACK        514   1570    440 Hz
+M           705   1572    740 Hz
+PRINT       788   1570    932 Hz
+DOWN        916   1571   1312 Hz
+between keys, 4.32..4.42 s: level 0
+between keys, 5.32..5.42 s: level 0
+between keys, 6.32..6.42 s: level 0
+between keys, 7.32..7.42 s: level 0
+between keys, 8.32..8.42 s: level 0
+between keys, 9.32..9.42 s: level 0

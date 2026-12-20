@@ -3,18 +3,18 @@ launching build/vpc-demo.manifest.json
   clear window 0x02200000 + 16384
   clear window 0x02210000 + 65536
   clear window 0x02220000 + 786432
-  segment 0x02180000 vpc-demo.segment0.bin 32220 bytes
-  segment 0x02220000 vpc-demo.segment3.bin 187900 bytes
+  segment 0x02180000 vpc-demo.segment0.bin 32236 bytes
+  segment 0x02220000 vpc-demo.segment3.bin 189624 bytes
   entry 0x02180000
 [emu    0.0755s pc=02184704] PLL1: CPU clock 144000000 Hz
 [uart    0.1242s] UART console mirror enabled
 [emu    0.6706s pc=02181444] backlight ON (PM 0x54 = 61)
-[uart    0.7040s] VPC-DEMO: start (rustc 1.103.0-nightly via rustc_codegen_gcc, build e58dd3bdfd83c40e); display ready, sound ready
-[uart    0.7042s] VPC-DEMO: MENU (heap 128 bytes in use)
+[uart    0.7042s] VPC-DEMO: start (rustc 1.103.0-nightly via rustc_codegen_gcc, build 79fc7ee559d656f5); display ready, sound ready
+[uart    0.7044s] VPC-DEMO: MENU (heap 128 bytes in use)
 [uart    5.4886s] apx: power off
-[emu    5.6209s pc=02181444] backlight off (PM 0x54 = 21)
-[emu    5.6209s pc=02184744] PLL1: CPU clock 96000000 Hz
-[emu    5.6209s pc=02181444] backlight ON (PM 0x54 = 41)
-[emu    5.6209s pc=02181444] PM 0x40 = 02: main power domain released
-vpcemu-rs: 5.621 emulated seconds in 1.416 s (4.0x), power-off sequence sent to the PM chip; 133 DMA frames (23.7 per emulated second), 1848 PIO bytes, 10214400 panel pixels, pc=02181448
-vpcemu-rs: 0 bytes read from the BootROM area, 0 bytes exchanged with the SPI flash, 3757886 register reads, 539968 register writes, 805836082 cycles
+[emu    5.6210s pc=02181444] backlight off (PM 0x54 = 21)
+[emu    5.6210s pc=02184744] PLL1: CPU clock 96000000 Hz
+[emu    5.6210s pc=02181444] backlight ON (PM 0x54 = 41)
+[emu    5.6210s pc=02181444] PM 0x40 = 02: main power domain released
+vpcemu-rs: 5.621 emulated seconds in 1.429 s (3.9x), power-off sequence sent to the PM chip; 133 DMA frames (23.7 per emulated second), 1848 PIO bytes, 10214400 panel pixels, pc=02181448
+vpcemu-rs: 0 bytes read from the BootROM area, 0 bytes exchanged with the SPI flash, 3757746 register reads, 540024 register writes, 805853987 cycles

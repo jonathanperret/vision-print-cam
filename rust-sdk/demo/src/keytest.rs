@@ -1,9 +1,13 @@
 //! KEYS: the seven keys drawn where they sit on the camera, lit while held, with a press count; the ladder value read now, against
-//! the stock key table's centres; the last events with their times. Each key plays its own note. BACK held 1 s leaves.
+//! the stock key table's centres; the last events with their times. BACK held 1 s leaves.
+//!
+//! Sound: while the ladder reads anything but idle, a continuous tone whose pitch is the ladder value itself (0..1023 over four
+//! octaves from 110 Hz). It follows the raw reading, not the decoded key, so a value the key table does not know (two keys at once,
+//! a key half pressed) gives a pitch of its own.
 use crate::{Shell, ui};
 use alloc::{collections::VecDeque, format, string::String};
 use apx::display::Rgb;
-use apx::sound::{self, Tone, Wave};
+use apx::sound::{self, Wave};
 use apx::time::Instant;
 use apx::Key;
 use embedded_graphics::{
@@ -25,16 +29,20 @@ fn place(k: Key) -> (i32, i32, u32) {
     }
 }
 
-fn note_of(k: Key) -> u32 {
-    match k {
-        Key::Power => 392,
-        Key::Up => 523,
-        Key::Down => 587,
-        Key::Back => 659,
-        Key::M => 784,
-        Key::Shutter => 880,
-        Key::Print => 1047,
-    }
+/// Above this the ladder is idle (it reads 1023 with no key; the highest key, DOWN, was measured at 916).
+const IDLE_ABOVE: u16 = 990;
+const VOICE: usize = 2;
+
+/// Ladder value to pitch: 0..1023 over four octaves from 110 Hz to 1760 Hz, 48 semitones, interpolated between them so that the
+/// pitch moves smoothly with the value.
+pub fn pitch(adc: u16) -> u32 {
+    // 2^(k/12) in 16.16
+    const SEMI: [u32; 13] = [65536, 69433, 73562, 77936, 82570, 87480, 92682, 98193, 104032, 110218, 116772, 123715, 131072];
+    let s = adc.min(1023) as u32 * 48 * 256 / 1023; // semitones, in 1/256
+    let (n, frac) = (s >> 8, s & 255);
+    let (octave, k) = (n / 12, (n % 12) as usize);
+    let ratio = SEMI[k] + (((SEMI[k + 1] - SEMI[k]) * frac) >> 8);
+    ((110 * ratio) >> 16) << octave
 }
 
 pub fn run(sh: &mut Shell) {
@@ -46,13 +54,13 @@ pub fn run(sh: &mut Shell) {
     let mut counts = [0u32; 7];
     let mut log: VecDeque<String> = VecDeque::new();
     let mut back_since: Option<Instant> = None;
+    let mut sounding = false;
     loop {
         let ev = sh.begin();
         for e in &ev {
             let i = Key::ALL.iter().position(|k| *k == e.key).unwrap_or(0);
             if e.pressed {
                 counts[i] += 1;
-                sound::play(1, Tone::new(Wave::Triangle, note_of(e.key), 180).volume(170));
             }
             let t = apx::time::ticks_to_us(e.ticks) / 1000;
             log.push_front(format!("{:4}.{:03} {} {}", t / 1000, t % 1000, e.key.name(), if e.pressed { "down" } else { "up" }));
@@ -61,6 +69,7 @@ pub fn run(sh: &mut Shell) {
         if sh.held(Key::Back) {
             let since = *back_since.get_or_insert_with(Instant::now);
             if since.ms_since() > 1000 {
+                sound::release(VOICE, 60);
                 return;
             }
         } else {
@@ -68,15 +77,28 @@ pub fn run(sh: &mut Shell) {
         }
 
         let info = sh.board.keys.info();
+        // The tone: on while the ladder is not idle, its pitch the value read, gliding over one frame to the new value.
+        let hz = pitch(info.adc);
+        if info.adc <= IDLE_ABOVE {
+            if !sounding {
+                sound::hold(VOICE, Wave::Triangle, hz, 170);
+                sounding = true;
+            } else {
+                sound::glide(VOICE, hz, 33);
+            }
+        } else if sounding {
+            sound::release(VOICE, 80);
+            sounding = false;
+        }
         let fps = sh.fps_text();
         let f = &mut sh.board.frame;
         let _ = f.clear(ui::INK);
         ui::header(f, "KEYS", &fps);
         // The camera.
-        let _ = RoundedRectangle::with_equal_corners(Rectangle::new(Point::new(70, 52), Size::new(180, 132)), Size::new(10, 10))
+        let _ = RoundedRectangle::with_equal_corners(Rectangle::new(Point::new(70, 52), Size::new(180, 124)), Size::new(10, 10))
             .into_styled(PrimitiveStyle::with_fill(apx::display::Idx(16)))
             .draw(f);
-        ui::fill(f, 82, 62, 156, 112, apx::display::Idx(17));
+        ui::fill(f, 82, 62, 156, 108, apx::display::Idx(17));
         for (n, line) in log.iter().enumerate() {
             ui::text(f, line, 88, 66 + 15 * n as i32, &FONT_6X10, if n == 0 { ui::TEXT } else { ui::DIM });
         }
@@ -90,7 +112,7 @@ pub fn run(sh: &mut Shell) {
             ui::text_center(f, &format!("{}", counts[i]), x + w as i32 / 2, y + 16, &FONT_6X10, if down { ui::BLACK } else { ui::DIM });
         }
         // The ladder: 0..1023 across, the stock centres marked.
-        let (bx, by, bw) = (20, 198, 280);
+        let (bx, by, bw) = (20, 200, 280);
         let xof = |v: u32| bx + (v.min(1023) * bw / 1023) as i32;
         ui::fill(f, bx, by, bw, 6, ui::PANEL);
         for k in Key::ALL {
@@ -100,7 +122,10 @@ pub fn run(sh: &mut Shell) {
         }
         let x = xof(info.adc as u32);
         let _ = Triangle::new(Point::new(x - 5, by - 9), Point::new(x + 5, by - 9), Point::new(x, by - 1)).into_styled(PrimitiveStyle::with_fill(ui::ACCENT)).draw(f);
-        ui::text(f, &format!("LADDER {:4}", info.adc), 20, 180, &FONT_7X13, ui::TEXT);
+        ui::text(f, &format!("LADDER {:4}", info.adc), 20, 177, &FONT_7X13, ui::TEXT);
+        if sounding {
+            ui::text_right(f, &format!("TONE {} HZ", hz), 300, 177, &FONT_7X13, ui::ACCENT);
+        }
         ui::text_right(f, &format!("ADC TIMEOUTS {}  DROPPED {}", info.adc_timeouts, info.events_dropped), 186, 34, &FONT_6X10, ui::DIM);
         ui::footer(f, "Press any key.  Hold BACK 1 s to leave.");
         sh.end();

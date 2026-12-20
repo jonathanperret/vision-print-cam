@@ -66,6 +66,7 @@ struct Voice {
     phase: u32,
     step: u32,
     step_delta: i32,
+    slide_left: u32, // samples during which step_delta still applies
     amp: u32, // 16.16, 0..255
     amp_delta: u32,
     left: u32, // samples
@@ -83,6 +84,7 @@ impl Voice {
         phase: 0,
         step: 0,
         step_delta: 0,
+        slide_left: 0,
         amp: 0,
         amp_delta: 0,
         left: 0,
@@ -101,6 +103,7 @@ impl Voice {
         self.wave = t.wave;
         self.step = s0 as u32;
         self.step_delta = ((s1 - s0) / samples as i64) as i32;
+        self.slide_left = samples;
         self.amp = (t.volume as u32) << 16;
         self.amp_delta = if t.sustain { 0 } else { self.amp / samples };
         self.left = samples;
@@ -146,7 +149,10 @@ impl Voice {
                 self.noise = if self.lfsr & 1 != 0 { AMPLITUDE } else { -AMPLITUDE };
             }
             self.phase = next;
-            self.step = self.step.wrapping_add_signed(self.step_delta);
+            if self.slide_left > 0 {
+                self.step = self.step.wrapping_add_signed(self.step_delta);
+                self.slide_left -= 1;
+            }
             self.amp = self.amp.saturating_sub(self.amp_delta);
             self.left -= 1;
         }
@@ -200,6 +206,42 @@ pub fn melody(voice: usize, notes: &'static [Note], wave: Wave, volume: u8) {
         v.melody_volume = volume;
         v.left = 0;
         v.advance_melody();
+    });
+}
+
+/// Starts a sound on `voice` that lasts until [`release`]: `wave` at `hz`. If the voice is already sounding, its phase is kept, so
+/// changing the wave or the level does not click.
+pub fn hold(voice: usize, wave: Wave, hz: u32, volume: u8) {
+    SYNTH.with(|s| {
+        let v = &mut s.voices[voice % VOICES];
+        v.melody = &[];
+        v.start(Tone::new(wave, hz, 1).volume(volume).sustained());
+        v.left = u32::MAX; // about 74 hours at 16 kHz
+    });
+}
+
+/// Moves the pitch of a sounding voice to `hz`, sliding over `ms` (no step, so following a changing value does not click).
+pub fn glide(voice: usize, hz: u32, ms: u32) {
+    SYNTH.with(|s| {
+        let v = &mut s.voices[voice % VOICES];
+        let samples = (ms * RATE / 1000).max(1);
+        let target = (((hz as u64) << 32) / RATE as u64) as i64;
+        v.step_delta = ((target - v.step as i64) / samples as i64) as i32;
+        v.slide_left = samples;
+    });
+}
+
+/// Fades `voice` out over `ms`.
+pub fn release(voice: usize, ms: u32) {
+    SYNTH.with(|s| {
+        let v = &mut s.voices[voice % VOICES];
+        if v.left == 0 {
+            return;
+        }
+        let samples = (ms * RATE / 1000).max(1);
+        v.melody = &[];
+        v.amp_delta = v.amp / samples;
+        v.left = v.left.min(samples);
     });
 }
 
