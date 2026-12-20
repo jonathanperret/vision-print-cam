@@ -62,6 +62,52 @@ followed by `l.nop`.
 `rust-sdk/build.sh` holds every command in order (toolchain, libgccjit, back end, example, emulator run). It was assembled from
 the commands run by hand; the script as a whole has not been re-run from a clean machine. The parts specific to Rust are below.
 
+## Installed size of the toolchain
+
+Measured on 2026-12-20 with `du -sh` in the cloud machine (x86-64 Linux), build directories not counted.
+
+| Piece | As installed | Needed to build an image | Needed only to build the toolchain |
+|---|---|---|---|
+| C toolchain, `appotech-sdk/toolchain/install` | 1.5G | all of it: 1.5G (167M once stripped) | - |
+| Cross libgccjit prefix | 1.7G | `lib/libgccjit.so` alone: 394M (29M stripped) | the rest (`bin` 457M, `libexec` 819M, `share`, `include`): a second copy of the compiler programs |
+| rustc_codegen_gcc | checkout 279M | `librustc_codegen_gcc.so`: 5.1M, nothing else from the checkout | the checkout and its `target/` (107M) |
+| Rust nightly-2026-12-20 under `~/.rustup` | 1.5G with rust-src, rustc-dev, llvm-tools | 673M: the minimal profile plus rust-src (87M of it) | rustc-dev, to compile the back end; llvm-tools is not used by anything here |
+| cargo's cache, `~/.cargo/registry` | 176M | 34M: 21 crates for `-Zbuild-std` and embedded-graphics | the other 142M: crates for the back end, bindgen and hyperfine |
+| **Total** | **5.2G** | **2.6G** as built, **0.9G** with both compilers stripped | |
+
+- "Needed to build an image" was tested, not deduced: with the libgccjit prefix and the rustc_codegen_gcc checkout renamed out of
+  the way, a fresh `RUSTUP_HOME` (minimal profile + rust-src) and a fresh `CARGO_HOME`, `make` built the example from nothing and
+  the image gave the same nine UART lines in the emulator. `rustc-dev` and `llvm-tools` can be dropped from an image-building
+  machine; `rust-src` cannot (`core` and `alloc` are compiled from it).
+- libgccjit calls the C toolchain's assembler by the absolute path given at configure time (`--with-as`), so the C toolchain
+  must stay where it was when libgccjit was built.
+- The compilers are installed with debug information. Stripped copies (`strip` on every host executable of a copy of the C
+  toolchain, and on a copy of `libgccjit.so`) built the same image: `segment3`, which holds all the Rust code, is byte-identical.
+- The machine's rustup also holds a stable toolchain (`~/.rustup` is 2.1G in all); it is not used.
+- For comparison, what can be deleted after the build: GCC and binutils sources 2.1G, the GCC fork's source 1.5G, the C toolchain's
+  build directory 2.8G, libgccjit's 3.1G.
+
+Commands:
+
+```sh
+du -sh appotech-sdk/toolchain/install $JIT $JIT/lib/libgccjit.so.0.0.1 $CG $CG/target $CG/target/release/librustc_codegen_gcc.so
+du -sh ~/.rustup/toolchains/nightly-2026-12-20-x86_64-unknown-linux-gnu ~/.cargo/registry
+rustup +nightly-2026-12-20 component list --installed
+# the minimal set, in a separate place
+export RUSTUP_HOME=$M/rustup CARGO_HOME=$M/cargo CARGO_TARGET_DIR=$M/target
+rustup toolchain install nightly-2026-12-20 --profile minimal -c rust-src
+cp $JIT/lib/libgccjit.so.0.0.1 $M/jit/libgccjit.so; cp $CG/target/release/librustc_codegen_gcc.so $M/backend/
+mv $JIT $JIT.hidden; mv $CG $CG.hidden          # put back afterwards
+make -C rust-sdk/example BUILD=$M/build RUST_LIB=$M/target/or1k-appotech-none/release/libhello_rust.a \
+    TOOLCHAIN=nightly-2026-12-20 BACKEND=$M/backend/librustc_codegen_gcc.so GCCJIT=$M/jit/libgccjit.so
+du -sh $M/rustup $M/cargo $M/jit $M/backend
+# stripped copies
+cp -a appotech-sdk/toolchain/install $M/ctool
+find $M/ctool -type f \( -perm -u+x -o -name "*.so*" \) -exec sh -c 'file "$1" | grep -q "ELF 64-bit.*x86-64" && strip "$1"' _ {} \;
+strip -o $M/jit/libgccjit-stripped.so $M/jit/libgccjit.so
+make -C rust-sdk/example ... PREFIX=$M/ctool GCCJIT=$M/jit/libgccjit-stripped.so
+```
+
 ## Remaining steps
 
 - Run the image on the camera (`doomlaunch.py` takes a manifest): minutes, the owner's decision.
