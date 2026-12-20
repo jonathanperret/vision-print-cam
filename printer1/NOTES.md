@@ -20,7 +20,7 @@ set up the *next* call.
 | [main.c](main.c) | Start-up as sensorid, the experiment, the report, key and power-off loop. No register write |
 | [stubs.c](stubs.c), [font.inc](font.inc), [printer1.ld](printer1.ld), [Makefile](Makefile) | As sensorid. SDK sources compiled unchanged from [appotech-sdk](../appotech-sdk) (branch `vision-211646`) |
 | [check_writes.py](check_writes.py), [check_disasm.py](check_disasm.py), [compare_sensorid.py](compare_sensorid.py), [run_emu_checks.sh](run_emu_checks.sh) | The checks below |
-| [emu-copy/](emu-copy/) | sensorid's emulator copy plus `VPCEMU_ADC1=n` (ADC channel 1) and timer 3 (`0x9830..0x9838`) |
+| [../emu-rs/core/src/lab.rs](../emu-rs/core/src/lab.rs) | The emulator's bench models used here: sensorid's plus `VPCEMU_ADC1=n` (ADC channel 1) and timer 3 (`0x9830..0x9838`, `VPCEMU_TIMER3=1`) (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu-rs`, whose bench models give the same traces, see [../emu-rs/core/src/lab.rs](../emu-rs/core/src/lab.rs)) |
 | `emu-out/` | Logs, screenshots, `writes-report.txt`, `writes-by-pc.txt`, `disasm-report.txt`, `compare-sensorid.txt` (git-ignored) |
 
 Build: `cd printer1 && PATH=$PWD/../.venv/bin:$PATH make -j4` gives `build/printer1.elf` and

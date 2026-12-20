@@ -1,5 +1,5 @@
 //! OpenRISC 1000 (ORBIS32) interpreter for the JT5295: little endian, no branch delay slots, `l.jal` links PC+4
-//! (port of emu/src/cpu.c). Peripherals are reached through `l.mfspr`/`l.mtspr` only (soc.rs).
+//! (port of the retired C emulator's emu/src/cpu.c). Peripherals are reached through `l.mfspr`/`l.mtspr` only (soc.rs).
 //! Time: one cycle per instruction, three more for a taken branch or jump, `l.mul` 3, `l.div` 5.
 use crate::{elog, Emu, Host, Region, DDR_BASE, DDR_SIZE, ROM_BASE, ROM_LOADER, ROM_RETURN, ROM_SIZE, SRAM_SIZE, STOP_FAULT, STOP_LOADER, STOP_RETURN, STOP_ROM};
 

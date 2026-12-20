@@ -1,4 +1,4 @@
-//! JT5295 peripherals, all in the SPR space (port of emu/src/soc.c). Register meanings come from the SDK sources
+//! JT5295 peripherals, all in the SPR space (port of the retired C emulator's emu/src/soc.c). Register meanings come from the SDK sources
 //! and the values tools/lcdprobe.py read from the real camera while the BootROM loader was running.
 use crate::{elog, Emu, Host, Region, FLASH_SIZE, STOP_POWER_OFF, STOP_WDT_RESET, TICK_PS};
 use alloc::vec;

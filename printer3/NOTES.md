@@ -16,10 +16,10 @@ Labels: **stock** = read from `re/mine.dis` at the address given (`sh re/printer
 | [printer_stock.c](printer_stock.c), [printer_stock.h](printer_stock.h) | Every register write, one stock address each; the half-step table; the limits |
 | [main.c](main.c) | Start-up, key handling (PRINT / DOWN held 1 s), screen, report pages. No register write |
 | [stock_loops.S](stock_loops.S) | Copies of the stock busy loops: `delay20` 0x020499c0, `delay_ms` 0x020272d8, and new `delay500` 0x02049984 |
-| [emu-copy/](emu-copy/) | printer1's emulator copy plus `VPCEMU_PAPER=present|none|out:T`: PA7, as an input, reads 0 only while PB6 is high and there is paper (the behaviour step 2 measured on the device) |
+| [../emu-rs/core/src/lab.rs](../emu-rs/core/src/lab.rs) | The emulator's bench models used here (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu-rs`, whose bench models give the same traces, see [../emu-rs/core/src/lab.rs](../emu-rs/core/src/lab.rs)): printer1's plus `VPCEMU_PAPER=present|none|out:T`: PA7, as an input, reads 0 only while PB6 is high and there is paper (the behaviour step 2 measured on the device) |
 | [check_writes.py](check_writes.py), [check_disasm.py](check_disasm.py), [run_emu_checks.sh](run_emu_checks.sh) | printer2's checks, extended for the motor (below) |
 
-Build: `cd printer3 && PATH=$PWD/../.venv/bin:$PATH make`; checks: `(cd emu-copy && make) && ./run_emu_checks.sh`.
+Build: `cd printer3 && PATH=$PWD/../.venv/bin:$PATH make`; checks: `(cd ../emu-rs && cargo build --release -p vpcemu-rs) && ./run_emu_checks.sh`.
 
 ## The stock motor (stock unless marked)
 

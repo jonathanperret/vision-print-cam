@@ -3,7 +3,8 @@
 # changes at a given time, and VPCEMU_HEAD, an INVENTED model of the thermal head that logs every latch and strobe pulse) and check what it
 # writes and what reaches the head. Host only: no USB, no camera.
 #   (cd ../emu-rs && cargo build --release -p vpcemu-rs) && PATH=$PWD/../.venv/bin:$PATH make && ./run_emu_checks.sh
-# Output in emu-out/: per run a log, an aggregated write list, a head log (.head), its check (.head.txt) and a screenshot; writes-report.txt,
+# Output in emu-out/: per run a log, an aggregated write list, a head log (.head), its check (.head.txt), a screenshot and the emulator's
+# paper strip (-paper.png: dot 383 left, first line on top; the darkness curve is invented); writes-report.txt,
 # writes-by-pc.txt, disasm-report.txt, phase-trace.txt, and the reconstructed print of the normal run (printer4-zero-printed.png and
 # printer4-zero-printed-compare.png, the intended pattern above it).
 # The DOOM image's write lists are printer1's (../printer1/emu-out/doom-*.json, made by ../printer1/run_emu_checks.sh).

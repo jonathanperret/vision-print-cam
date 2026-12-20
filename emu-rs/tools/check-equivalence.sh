@@ -1,20 +1,20 @@
 #!/bin/bash
-# The equivalence check: the scripted session of tools/session.sh in the C emulator, in the native Rust build and
-# in the wasm build under node, then the comparisons.
-#   tools/check-equivalence.sh C_VPCEMU OUTDIR
-# C_VPCEMU: a built vpcemu of ../emu. To compare cycle counts, PC and RAM hashes too, build a copy of ../emu with
-# tools/c-trace.patch applied and set VPC_TRACE=1. The C program finds the project from its own path, so a copy
-# built elsewhere needs links named dumps and Action_Digital_Kids_Camera_DOOM next to its folder.
+# The equivalence check: the scripted session of tools/session.sh in the native build and in the wasm build under
+# node, compared with tools/doom-session.ref and with each other.
+#   tools/check-equivalence.sh OUTDIR
+# tools/doom-session.ref was recorded on 2026-12-21 from the C emulator (emu/, now retired and removed; it is in the Git
+# history), built headless with a patch that printed the same [trace] lines as `vpcemu-rs --trace`: sha256 of the pixels of
+# each screenshot, of the WAV, and the normalised stderr (UART console with emulated timestamps, emulator log, trace lines with
+# cycle count, PC and hashes of picture, RAM and registers). Re-record it only on purpose: tools/compare.py --record DIR.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"; cd "$here/.."
-c="$1"; out="$2"
+out="$1"
 cargo build --release -p vpcemu-rs
 ./build-web.sh
-echo "== C emulator"; "$here/run-session.sh" "$out/c" "$c"
 echo "== Rust, native"; "$here/run-session.sh" "$out/rs" target/release/vpcemu-rs --trace
 echo "== Rust, wasm under node"; node "$here/node-run.mjs" > "$out/wasm.txt" 2> "$out/wasm-stderr.txt"; tail -n 1 "$out/wasm.txt"
 status=0
-echo "== C against native Rust"; python3 "$here/compare.py" "$out/c" "$out/rs" || status=1
+echo "== native Rust against the C emulator's recorded session"; python3 "$here/compare.py" "$here/doom-session.ref" "$out/rs" || status=1
 echo "== native Rust against wasm (cycle count, PC, picture, RAM and register hashes at each screenshot time)"
 if diff <(grep '^\[trace' "$out/rs/stderr.txt") <(grep '^\[trace' "$out/wasm.txt" | sed '$d'); then
     echo "RESULT: $(grep -c '^\[trace' "$out/rs/stderr.txt") trace lines identical"

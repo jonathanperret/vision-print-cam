@@ -72,7 +72,7 @@ if Path(sys.argv[1]).is_file():
     head_b, lb = summary(sys.argv[2])
     bad = 0
     for x, y in zip(head_a, head_b):
-        name = x.split()[1]
+        name = x.split()[1] if x.startswith("shot") else "doom.wav"
         print(f"{name}: {'identical' if x == y else 'DIFFERS: ' + x + ' / ' + y}")
         bad += x != y
     if len(head_a) != len(head_b):
@@ -106,7 +106,7 @@ bad += ha != hb or wa != wb
 la, lb = normal((a / "stderr.txt").read_text(errors="replace")), normal((b / "stderr.txt").read_text(errors="replace"))
 if sum(l.startswith("[trace") for l in la) == 0 or sum(l.startswith("[trace") for l in lb) == 0:
     if any(l.startswith("[trace") for l in la + lb):
-        print("note: only one side has [trace] lines (the C emulator needs tools/c-trace.patch and VPC_TRACE=1): they are left out")
+        print("note: only one side has [trace] lines (vpcemu-rs prints them with --trace): they are left out")
     la, lb = [l for l in la if not l.startswith("[trace")], [l for l in lb if not l.startswith("[trace")]
 kinds = {k: sum(1 for l in la if l.startswith(k)) for k in ("[uart", "[emu", "[trace", "[shot")}
 if la == lb:

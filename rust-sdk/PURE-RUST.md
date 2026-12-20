@@ -19,7 +19,7 @@ Compiler routes considered: rustc only (the owner's choice). gccrs was set aside
 **1. A pure-Rust SDK is feasible; no part is a real blocker.** The "leave in C" list of the earlier study does not survive a close
 look, for three reasons it did not weigh:
 
-- **The SDK has no interrupts.** It is polled throughout and keeps the interrupt mask closed (`emu/README.md`; `startup.S` clears
+- **The SDK has no interrupts.** It is polled throughout and keeps the interrupt mask closed (`emu-rs/README.md`; `startup.S` clears
   the vendor IRQ bit; `research/evidence.md`: SPR `0x4800` bit 15 "disabled during takeover"). So there is no vector table to
   write, no interrupt-safe driver design, and critical sections are trivially sound. This removes most of what makes a bare-metal
   runtime hard.

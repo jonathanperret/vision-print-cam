@@ -266,7 +266,7 @@ impl<H: Host> Emu<H> {
     /// The sensor I2C controller, as the stock transfer code (0x0202b68c..0x0202b7d4) uses it: 0x90a0 = command
     /// (0x80 start, 0x40 stop and wait, 0x10 send 0x909c, 0x20 receive into 0x9098, 0x28 receive without
     /// acknowledge, bit 0 clears "done"), 0x90a4 = status (bit 0 done, bit 7 no acknowledge). The meanings are a
-    /// guess that fits that code, taken over from sensorid/emu-copy (VPCEMU_I2C). Command bits read back as zero.
+    /// guess that fits that code, the same guess as the bench model in lab.rs (VPCEMU_I2C). Command bits read back as zero.
     /// The device: the image sensor the real camera answers with (AGENTS.md: ID 0x39 at 0x42/0x43, logs of
     /// 2026-12-20). Its ID register is 0x01 (sensor table at flash 0x7ec54, re/sensor/notes.md); INVENTED: it
     /// otherwise keeps what is written to it, 8-bit register addresses, and nothing else answers.

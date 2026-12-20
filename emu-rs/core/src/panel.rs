@@ -1,4 +1,4 @@
-//! NV3030B panel, 240 x 320, on the 8-bit MCU bus: the MIPI-DCS subset the images use (port of emu/src/panel.c).
+//! NV3030B panel, 240 x 320, on the 8-bit MCU bus: the MIPI-DCS subset the images use (port of the retired C emulator's emu/src/panel.c).
 //! Memory is kept in the panel's own coordinates. MADCTL as on the ST7789 the SDK driver was written for: MV
 //! exchanges column and row, then MX mirrors the 240 axis and MY the 320 axis.
 use crate::{elog, Emu, Host};

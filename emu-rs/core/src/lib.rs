@@ -1,6 +1,7 @@
-//! Emulator core for the Vision Print Camera 211646 (AppoTech JT5295): a port of the C emulator in `../emu/src`
-//! (cpu.c, soc.c, panel.c and the launch part of main.c). Behaviour, timing and log texts follow the C code line
-//! by line so that both can be compared; see `../emu/README.md` for where each modelled fact comes from.
+//! Emulator core for the Vision Print Camera 211646 (AppoTech JT5295): a port of the C emulator `emu/src` (cpu.c,
+//! soc.c, panel.c and the launch part of main.c; retired and removed on 2026-12-21, it is in the Git history).
+//! Behaviour, timing and log texts follow the C code line by line, which is how the two were compared; see
+//! `../README.md` for where each modelled fact comes from. The experiments' bench models are in lab.rs.
 //!
 //! No platform code: everything that leaves the core (log lines, UART lines, audio samples) goes through [`Host`].
 #![no_std]

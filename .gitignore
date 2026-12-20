@@ -24,8 +24,6 @@ logs/*
 
 # build outputs
 probe/build/
-emu/vpcemu
-emu/shots/
 
 # DOOM: everything derived from the game data is regenerated
 doom/music/music_data.inc
@@ -39,7 +37,6 @@ doom/e1maps/trimmed/
 
 # experiment images (sensorid/, preview/, printer1/): build outputs, emulator runs, and listings quoted from the stock firmware
 */build/
-*/emu-copy/vpcemu
 */emu-out/
 */stock-listing.txt
 .vscode/
