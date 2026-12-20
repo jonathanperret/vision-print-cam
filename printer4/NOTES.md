@@ -177,6 +177,6 @@ bytes 20, 80, 140, 200 (29, 22, 14, 6 passes). If E and L come out mirrored, dot
   807-808 just after with the supply off, paper 0 throughout. PA9 high = heat is therefore confirmed.
 - The mirror: `gen_pattern.py` now reverses the pattern across the dots (dot k gets what was drawn at dot 383 - k), nothing else
   changed. Build `689383b734e87531`, the 16 emulator runs again all "problems: none", launched 00:03 (`logs/printer4-mirror-*.log`):
-  printed, same figures (thermistor 810-813, 806 after).
+  printed, same figures (thermistor 810-813, 806 after). Owner: "HELLO printed perfectly".
 - Both runs end with "pins that must end as found: CHANGED" and 0 unexplained register differences; the rows seen on page 1 show no
   guarded pin moved, so it is most likely PA6's input level bit (as in printer1). Page 2 (UP) was not fetched to confirm.
