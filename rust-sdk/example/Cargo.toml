@@ -1,0 +1,28 @@
+[package]
+name = "hello-rust"
+version = "0.1.0"
+edition = "2024"
+
+# A static library, linked by the Makefile with the SDK's start-up code (which calls `main`).
+# As a [[bin]], rustc writes one small object itself (rustc_link_symbols), with the ELF machine of the stand-in
+# architecture named in the target file, and the or1k linker rejects it.
+[lib]
+name = "hello_rust"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+test = false
+bench = false
+
+[dependencies]
+# An unmodified no_std crate from crates.io, to see whether the GCC back end takes ordinary embedded Rust code.
+embedded-graphics = "0.8"
+
+[profile.dev]
+panic = "abort"
+opt-level = "s"
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+debug = true
+codegen-units = 1
