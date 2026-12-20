@@ -2,13 +2,13 @@
   "spi_entry": 35127308,
   "schema_version": 1,
   "entry": 35127296,
-  "build_id": "e58dd3bdfd83c40e",
+  "build_id": "79fc7ee559d656f5",
   "board": "vision-211646",
   "capabilities": {
     "cameras": 1,
     "printer": false
   },
-  "elf_sha256": "77f655d6c037580bbf2c90cb4cbdf09516bfb680d62050bae1cc1b46339f178e",
+  "elf_sha256": "b12e6929a1931eced9e26cc9cd409cdb179e42fb3abd3c0dfc69e044fdfea1c0",
   "reservations": [
     [
       35127296,
@@ -31,18 +31,18 @@
     {
       "address": 35127296,
       "file": "vpc-demo.segment0.bin",
-      "bytes": 32220,
-      "memory_bytes": 85088,
+      "bytes": 32236,
+      "memory_bytes": 85104,
       "flags": 7,
-      "sha256": "9d488fc6caec7ddcba17cd2e2f3c2a2b6fc09c72e0be6b55e037941c174f662d"
+      "sha256": "048c389538d5d26c373a5235bfe08444e168a70bec9e228dff364de633fda667"
     },
     {
       "address": 35782656,
       "file": "vpc-demo.segment3.bin",
-      "bytes": 187900,
-      "memory_bytes": 513472,
+      "bytes": 189624,
+      "memory_bytes": 515200,
       "flags": 7,
-      "sha256": "f75cc46c9d8b1a9922fb4279fb0ca07201bd968da9630cfc6af07bb4053807a4"
+      "sha256": "645bdb800c3ec390cacd4012e90d2439c49d7a2a279b98bb1e1c47c72d8ebcc8"
     }
   ],
   "clock_policy": "sdk-pll1-144",

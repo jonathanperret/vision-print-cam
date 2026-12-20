@@ -3,6 +3,7 @@
 #   tour      every screen in turn; screenshots and the sound as WAV
 #   panic     INFO, PRINT held 2.5 s: the deliberate panic and its screen
 #   poweroff  POWER held 3.5 s from the menu: the emulator must stop with "power off"
+#   keytone   KEYS, each key held 0.6 s in turn: the tone's pitch per key, measured in the WAV (keytone.txt)
 # Output in build/emu/.
 set -euo pipefail
 cd "$(dirname "$0")"
@@ -30,5 +31,28 @@ $EMU doom --manifest $M --no-wad --seconds 9 --scale 2 \
 # poweroff: POWER held from the menu
 $EMU doom --manifest $M --no-wad --seconds 8 --scale 2 \
     $(keys 2:POWER:3.5) $(shots 3.5:power-hold 5.3:goodbye) > $OUT/poweroff.log 2>&1 || true
+
+# keytone: the emulator gives one ladder value per key (the last key pressed wins), so only single keys can be tried here
+$EMU doom --manifest $M --no-wad --seconds 10.5 --scale 2 --wav $OUT/keytone.wav \
+    $(keys 1.5:DOWN:0.15 1.8:DOWN:0.15 2.1:DOWN:0.15 2.6:SHUTTER:0.15 \
+           3.5:POWER:0.6 4.5:UP:0.6 5.5:SHUTTER:0.6 6.5:BACK:0.6 7.5:M:0.6 8.5:PRINT:0.6 9.5:DOWN:0.6) \
+    $(shots 4.8:keytone-up 8.8:keytone-print) > $OUT/keytone.log 2>&1
+python3 - $OUT/keytone.wav > $OUT/keytone.txt <<'PY'
+import sys, wave, array
+w = wave.open(sys.argv[1]); r = w.getframerate(); a = array.array('h', w.readframes(w.getnframes()))
+def window(t0, t1):
+    s = a[int(t0 * r):int(t1 * r)]
+    rms = (sum(x * x for x in s) / len(s)) ** .5
+    crossings = sum(1 for i in range(1, len(s)) if (s[i - 1] < 0) != (s[i] < 0))
+    return rms, crossings / 2 / (t1 - t0)
+print("key      ladder  level  pitch measured (zero crossings, 0.3 s)")
+for name, adc, t in [("POWER", 6, 3.5), ("UP", 131, 4.5), ("SHUTTER", 240, 5.5), ("BACK", 514, 6.5), ("M", 705, 7.5), ("PRINT", 788, 8.5), ("DOWN", 916, 9.5)]:
+    rms, hz = window(t + 0.2, t + 0.5)
+    print(f"{name:8} {adc:6} {rms:6.0f}  {hz:5.0f} Hz")
+# each key is held 0.6 s, the next pressed 0.4 s after; the tone fades over 80 ms and starts 50..130 ms after its key
+for t in (4.32, 5.32, 6.32, 7.32, 8.32, 9.32):
+    print(f"between keys, {t:.2f}..{t + 0.1:.2f} s: level {window(t, t + 0.1)[0]:.0f}")
+PY
+cat $OUT/keytone.txt
 
 grep -h "uart\|power\|stop" $OUT/tour.log $OUT/panic.log $OUT/poweroff.log | grep -v "^\[shot" | cut -c1-170
