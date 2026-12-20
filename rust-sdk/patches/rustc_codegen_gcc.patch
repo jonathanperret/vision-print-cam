@@ -1,0 +1,35 @@
+diff --git a/src/abi.rs b/src/abi.rs
+index 39ef42c..3c3a18e 100644
+--- a/src/abi.rs
++++ b/src/abi.rs
+@@ -183,7 +183,13 @@ impl<'gcc, 'tcx> FnAbiGccExt<'gcc, 'tcx> for FnAbi<'tcx, Ty<'tcx>> {
+         #[cfg(not(feature = "master"))]
+         let apply_attrs = |ty: Type<'gcc>, _attrs: &ArgAttributes, _arg_index: usize| ty;
+ 
+-        for (source_arg_index, arg) in self.args.iter().enumerate() {
++        // A variadic function's type names its fixed parameters only (as cg_llvm does). With the
++        // arguments of one particular call counted as parameters, they are "named" for GCC, and
++        // targets that pass named and unnamed arguments differently (or1k passes the unnamed ones
++        // on the stack) put them in the wrong place.
++        let typed_args =
++            if self.c_variadic { &self.args[..self.fixed_count as usize] } else { &self.args[..] };
++        for (source_arg_index, arg) in typed_args.iter().enumerate() {
+             #[cfg(not(feature = "master"))]
+             let _ = source_arg_index;
+ 
+diff --git a/src/gcc_util.rs b/src/gcc_util.rs
+index 4efc96b..b2ec329 100644
+--- a/src/gcc_util.rs
++++ b/src/gcc_util.rs
+@@ -303,6 +303,11 @@ pub fn new_context<'gcc>(sess: &Session) -> Context<'gcc> {
+ 
+     for arg in &sess.opts.cg.llvm_args {
+         context.add_command_line_option(arg);
++        // Machine options also select what the driver passes to the assembler (for instance the
++        // endianness through ASM_SPEC), so the driver must see them too.
++        if arg.starts_with("-m") {
++            context.add_driver_option(arg);
++        }
+     }
+     // NOTE: This is needed to compile the file src/intrinsic/archs.rs during a bootstrap of rustc.
+     context.add_command_line_option("-fno-var-tracking-assignments");
