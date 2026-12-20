@@ -7,3 +7,6 @@
 [submodule "Action_Digital_Kids_Camera_DOOM"]
 	path = Action_Digital_Kids_Camera_DOOM
 	url = https://github.com/matu6968/Action_Digital_Kids_Camera_DOOM
+[submodule "apxtool"]
+	path = apxtool
+	url = https://github.com/matu6968/apxtool

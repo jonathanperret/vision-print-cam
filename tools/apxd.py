@@ -10,7 +10,7 @@ import json, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / 'Action_Digital_Kids_Camera_DOOM' / 'tools' / 'python'))
+sys.path.insert(0, str(ROOT / 'apxtool' / 'src'))
 import usb.core, usb.backend.libusb1
 
 _backend = usb.backend.libusb1.get_backend(find_library=lambda _: '/opt/homebrew/lib/libusb-1.0.dylib')
