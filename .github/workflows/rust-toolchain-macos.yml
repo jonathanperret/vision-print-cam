@@ -17,7 +17,7 @@ jobs:
     env:
       CG_COMMIT: 43c8b8dc57b474a066cad0e720065d67acd6d334   # rust-lang/rustc_codegen_gcc, as in rust-sdk/build.sh
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Submodules
         run: |
@@ -39,7 +39,7 @@ jobs:
       # The two compilers are cached, so that a re-run after a later failure starts from where it failed.
       - name: Restore the C toolchain
         id: ctc
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: appotech-sdk/toolchain/install
           key: ctc-macos-arm64-${{ hashFiles('appotech-sdk/toolchain/sources.lock.json', 'appotech-sdk/toolchain/patches/**', 'appotech-sdk/toolchain/build.py', 'appotech-sdk/toolchain/picolibc-cross.ini') }}
@@ -62,7 +62,7 @@ jobs:
           toolchain/install/bin/or1k-appotech-elf-gcc --version | head -1
           rm -rf "$WORK/compilers" toolchain/build; df -h "$WORK"
 
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: steps.ctc.outputs.cache-hit != 'true'
         with:
           path: appotech-sdk/toolchain/install
@@ -75,7 +75,7 @@ jobs:
 
       - name: Restore libgccjit
         id: jit
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         with:
           path: ${{ env.WORK }}/gcc-install
           key: jit-v2-macos-arm64-${{ env.CG_COMMIT }}-${{ steps.ctc.outputs.cache-primary-key }}-${{ hashFiles('rust-sdk/patches/gcc-or1k-appotech-no-msync.patch') }}
@@ -111,7 +111,7 @@ jobs:
           ls -la "$WORK/gcc-install/lib"
           cd .. && rm -rf gcc-rust gcc-rust-build; df -h "$WORK"
 
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@v6
         if: steps.jit.outputs.cache-hit != 'true'
         with:
           path: ${{ env.WORK }}/gcc-install
@@ -163,14 +163,14 @@ jobs:
           tar -C appotech-sdk/toolchain -czf "$WORK/or1k-appotech-elf-macos-arm64.tar.gz" install
           ls -la "$WORK"/*.tar.gz | tee -a "$GITHUB_STEP_SUMMARY"
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: toolchain-macos-arm64
           path: |
             ${{ env.WORK }}/rust-jt5295-macos-arm64.tar.gz
             ${{ env.WORK }}/or1k-appotech-elf-macos-arm64.tar.gz
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: hello-rust
