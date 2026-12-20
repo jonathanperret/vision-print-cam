@@ -6,3 +6,8 @@ edition.workspace = true
 
 [lib]
 path = "src/lib.rs"
+
+[features]
+# Debugging aid for stock-firmware work: log the first store from each PC into a watched address range
+# (Emu::watch). Off by default: the interpreter's store path is then exactly as without it.
+watch = []

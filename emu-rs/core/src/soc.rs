@@ -121,7 +121,9 @@ impl<H: Host> Emu<H> {
     fn adc_convert(&mut self, channel: u32) -> u32 {
         match channel {
             3 => self.key_adc,
-            9 => 500,  // battery divider: invented value
+            // battery divider: invented value. Stock mode: 600, which the stock battery driver (0x02002a78, which
+            // refuses to start below 3.25 V) and the SDK's formula with calibration 800 both read as about 3.9 V
+            9 => if self.stock.is_some() { 600 } else { 500 },
             11 => 246, // internal reference: the value research/battery-spi.md quotes
             _ => {
                 if self.log_once(11, channel) {
@@ -137,7 +139,7 @@ impl<H: Host> Emu<H> {
     fn rs_is_data(&self) -> bool {
         (self.sprv[0x8010] >> 2) & 1 != 0 // PE2
     }
-    fn lcd_poll(&mut self) {
+    pub(crate) fn lcd_poll(&mut self) {
         if self.dma_busy && self.now_ps() >= self.dma_done_ps {
             self.dma_busy = false;
             self.lcd_flags |= 8;
@@ -149,9 +151,10 @@ impl<H: Host> Emu<H> {
             Region::Ddr => &self.ddr[..],
             Region::Sram => &self.sram[..],
             Region::Rom => &self.rom[..],
+            Region::Extra => &self.extra[..],
         }
     }
-    fn lcd_frame(&mut self) {
+    pub(crate) fn lcd_frame(&mut self) {
         if self.sprv[0xc800] & 1 == 0 || self.sprv[0xc818] & 1 == 0 {
             if self.log_once(12, self.pc) {
                 elog!(self, "LCD frame trigger without the compositor's main plane (c800={:x} c818={:x}): not modelled", self.sprv[0xc800], self.sprv[0xc818]);
@@ -162,8 +165,8 @@ impl<H: Host> Emu<H> {
         let h = (self.sprv[0xc810] >> 16) + 1;
         let pitch = self.sprv[0xc82c].wrapping_mul(4);
         let cpitch = self.sprv[0xc834].wrapping_mul(4);
-        let luma = Self::locate(self.sprv[0xc828], pitch.wrapping_mul(h), false);
-        let chroma = Self::locate(self.sprv[0xc830], cpitch.wrapping_mul((h + 1) / 2), false);
+        let luma = self.locate(self.sprv[0xc828], pitch.wrapping_mul(h), false);
+        let chroma = self.locate(self.sprv[0xc830], cpitch.wrapping_mul((h + 1) / 2), false);
         let (luma, chroma) = match (luma, chroma) {
             (Some(l), Some(c)) if pitch >= w && w <= 1024 && h <= 1024 => (l, c),
             _ => {
@@ -207,6 +210,9 @@ impl<H: Host> Emu<H> {
                     sent = sent.wrapping_add(2);
                 }
             }
+            if self.stock.is_some() {
+                self.stock_overlay(y, &mut line[..n]);
+            }
             for &pixel in &line[..n] {
                 self.panel_byte(pixel as u32 >> 8, data);
                 self.panel_byte(pixel as u32 & 255, data);
@@ -233,7 +239,7 @@ impl<H: Host> Emu<H> {
         if n == 0 {
             self.flash_command = out;
             self.flash_address = 0;
-            if !matches!(out, 0x9f | 0x05 | 0x06 | 0x03 | 0x02 | 0x20) && self.log_once(16, out) {
+            if !matches!(out, 0x9f | 0x05 | 0x06 | 0x03 | 0x02 | 0x20) && !(self.stock.is_some() && matches!(out, 0xd8 | 0xc7 | 0x60)) && self.log_once(16, out) {
                 elog!(self, "SPI flash command {:02x} is not modelled", out);
             }
             if out == 0x06 {
@@ -275,7 +281,11 @@ impl<H: Host> Emu<H> {
                     elog!(self, "SPI flash sector {:06x} erased (in the emulator's memory copy only)", self.flash_address & !0xfff);
                 }
             }
+            0xd8 | 0xc7 | 0x60 if self.stock.is_some() => self.stock_flash_erase(n, out),
             _ => {}
+        }
+        if self.flash_command == 0x02 && n == 4 && self.stock.is_some() {
+            self.stock_flash_program_start();
         }
         input
     }
@@ -292,7 +302,7 @@ impl<H: Host> Emu<H> {
         if value & 2 != 0 {
             let length = self.sprv[0x9254].wrapping_add(1).wrapping_mul(4);
             let address = self.sprv[0x9258];
-            if Self::locate(address, length, true).is_none() {
+            if self.locate(address, length, true).is_none() {
                 if self.log_once(17, self.pc) {
                     elog!(self, "SPI DMA to {:08x} + {} outside memory: ignored", address, length);
                 }
@@ -347,6 +357,8 @@ impl<H: Host> Emu<H> {
                         self.aq.copy_within(1..1 + self.aq_count, 0);
                         if self.aq_count == 0 {
                             self.audio_stop_playing();
+                        } else if self.stock.is_some() {
+                            self.a_status |= 2; // stock mode: "queue slot free" event (stock.rs)
                         }
                     }
                 }
@@ -406,6 +418,11 @@ impl<H: Host> Emu<H> {
         self.spr_reads += 1;
         let s = s & 0xffff;
         let i = s as usize;
+        if self.stock.is_some() {
+            if let Some(v) = self.stock_spr_read(s) {
+                return v;
+            }
+        }
         match s {
             0x9804 => return ((self.now_ps() / TICK_PS) as u32) & 0x3fff,
             0xa804 => {
@@ -463,6 +480,9 @@ impl<H: Host> Emu<H> {
         let s = s & 0xffff;
         let i = s as usize;
         let old = self.sprv[i];
+        if self.stock.is_some() && self.stock_spr_write(s, v) {
+            return;
+        }
         match s {
             0x8858 => {
                 // PLL1 control, written after the coefficient (clock_pair.S)
@@ -523,7 +543,10 @@ impl<H: Host> Emu<H> {
                 return;
             }
             0x9244 => {
-                self.sprv[i] = v;
+                // The start bits (0 byte, 1 DMA) do not stay set: the BootROM starts transfers by read-modify-write
+                // of this register (0x104ce0..0x104cf8), which would start every transfer twice otherwise. Inferred
+                // from that code, not measured. The SDK never reads the register, so RAM launches are unaffected.
+                self.sprv[i] = v & !3;
                 self.spi_start(v);
                 return;
             }
@@ -534,6 +557,9 @@ impl<H: Host> Emu<H> {
             0x9000 => {
                 self.sprv[i] = v;
                 if (v ^ old) & 0x4000 != 0 {
+                    if self.stock.is_some() && v & 0x4000 != 0 {
+                        self.stock_flash_deselect();
+                    }
                     self.flash_count = 0;
                 }
                 return;

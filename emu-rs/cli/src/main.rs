@@ -64,6 +64,8 @@ fn die(message: impl AsRef<str>) -> ! {
 fn usage() -> ! {
     eprint!(
         "usage: vpcemu-rs doom [options]   launch the DOOM build as tools/doomlaunch.py does, headless\n\
+         \x20      vpcemu-rs stock [options]  cold-boot the stock firmware: BootROM, then dumps/stock-flash.bin\n\
+         \x20                                 (flash writes go to a copy in memory, logged; the file is never written)\n\
          \x20 --seconds N           emulated seconds to run (default 10)\n\
          \x20 --shot T:FILE.png     screenshot at emulated time T (repeatable)\n\
          \x20 --shot-every S:PREFIX a screenshot every S emulated seconds, PREFIX0000.png ...\n\
@@ -73,7 +75,10 @@ fn usage() -> ! {
          \x20 --trace               after each screenshot, print cycle count, PC and hashes of picture, RAM and registers\n\
          \x20 --root DIR            the project folder (default: found from the program's own path, else the current folder)\n\
          \x20 --manifest FILE, --wad FILE, --no-wad, --flash FILE, --no-flash, --bootrom FILE, --no-bootrom,\n\
-         \x20 --ram-zero, --headless (accepted, always on), -v, -vv\n"
+         \x20 --ram-zero, --headless (accepted, always on), -v, -vv\n\
+         \x20 --profile             sample the PC (VPC_PROFILE_OUT=FILE writes \"pc count\" lines)\n\
+         \x20 --dump ADDR:LEN:FILE  write LEN bytes of memory at ADDR (hex) to FILE, raw, at the end of the run\n\
+         \x20 --watch LO:HI         log CPU stores in [LO, HI) (hex); needs a build with --features watch\n"
     );
     std::process::exit(2)
 }
@@ -105,6 +110,7 @@ struct Run {
     shot_next: f64,
     scale: usize,
     trace: bool,
+    profile: Option<std::collections::HashMap<u32, u32>>,
 }
 impl Run {
     fn screenshot(&mut self, path: &str) {
@@ -143,23 +149,29 @@ impl Run {
         let end = self.emu.now_ps() + (seconds * 1e12) as u64;
         while self.emu.stop_reason == 0 && self.emu.now_ps() < end {
             self.schedule(self.emu.now());
-            self.emu.step_slice();
+            match &mut self.profile {
+                Some(profile) => self.emu.step_slice_sampled(50, |pc| *profile.entry(pc).or_insert(0) += 1),
+                None => self.emu.step_slice(),
+            }
         }
     }
 }
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
-    if args.len() < 2 || args[1] != "doom" {
+    if args.len() < 2 || (args[1] != "doom" && args[1] != "stock") {
         usage();
     }
+    let stock = args[1] == "stock";
     let mut root: Option<PathBuf> = None;
     let (mut manifest, mut wad, mut flash, mut bootrom): (Option<String>, Option<String>, Option<String>, Option<String>) = (None, None, None, None);
-    let (mut no_wad, mut no_flash, mut no_bootrom, mut ram_zero, mut trace) = (false, false, false, false, false);
+    let (mut no_wad, mut no_flash, mut no_bootrom, mut ram_zero, mut trace, mut profile) = (false, false, false, false, false, false);
     let (mut seconds, mut verbose, mut scale) = (0.0f64, 0u8, 1usize);
     let mut wav_path: Option<String> = None;
     let mut keys = Keys::default();
     let mut shots = Vec::new();
+    let mut dumps: Vec<(u32, u32, String)> = Vec::new();
+    let mut watch = (0u32, 0u32);
     let (mut shot_every, mut shot_prefix) = (0.0f64, String::new());
     let mut i = 2;
     while i < args.len() {
@@ -209,6 +221,25 @@ fn main() {
             "--no-bootrom" => no_bootrom = true,
             "--ram-zero" => ram_zero = true,
             "--trace" => trace = true,
+            "--profile" => profile = true,
+            "--watch" => {
+                // LO:HI, hex: log the first store from each PC into [LO, HI) (needs the `watch` feature)
+                let v = value();
+                let (lo, hi) = v.split_once(':').unwrap_or_else(|| usage());
+                let p = |t: &str| u32::from_str_radix(t.trim_start_matches("0x"), 16).unwrap_or_else(|_| usage());
+                watch = (p(lo), p(hi));
+            }
+            "--dump" => {
+                // ADDR:LEN:FILE, hex, written at the end of the run (stock-mode debugging)
+                let v = value();
+                let parts: Vec<&str> = v.splitn(3, ':').collect();
+                if parts.len() != 3 {
+                    usage();
+                }
+                let a = u32::from_str_radix(parts[0].trim_start_matches("0x"), 16).unwrap_or_else(|_| usage());
+                let n = u32::from_str_radix(parts[1].trim_start_matches("0x"), 16).unwrap_or_else(|_| usage());
+                dumps.push((a, n, parts[2].to_string()));
+            }
             "-v" => verbose = 1,
             "-vv" => verbose = 2,
             _ => usage(),
@@ -224,6 +255,7 @@ fn main() {
 
     let mut emu = Emu::new(Cli::default());
     emu.verbose = verbose;
+    emu.watch = watch;
     if !no_bootrom {
         match fs::read(&bootrom) {
             Ok(data) => emu.load_rom(&data),
@@ -243,6 +275,24 @@ fn main() {
         emu.host.wav = Some(wav);
     }
 
+    if stock {
+        // The camera's own firmware, from the BootROM's SPI boot routine on. Needs both dumps.
+        if no_bootrom || no_flash {
+            die("stock mode needs the BootROM and the flash image");
+        }
+        emu.stock_reset();
+        eprintln!("stock firmware from {}, BootROM {}", flash, bootrom);
+        let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None } };
+        finish(&mut run, seconds);
+        eprintln!("vpcemu-rs: interrupts by line {:?}, enabled lines {:08x}", run.emu.stock_irq_counts(), run.emu.stock_irq_enabled());
+        for (a, n, file) in &dumps {
+            match run.emu.mem(*a, *n) {
+                Some(m) => fs::write(file, m).unwrap_or_else(|_| die(format!("cannot write {}", file))),
+                None => die(format!("{:08x}+{:x} is not memory", a, n)),
+            }
+        }
+        return;
+    }
     eprintln!("launching {}", manifest);
     let text = fs::read_to_string(&manifest).unwrap_or_else(|_| die(format!("cannot open {}", manifest)));
     let dir = Path::new(&manifest).parent().map(Path::to_path_buf).unwrap_or_default();
@@ -252,7 +302,11 @@ fn main() {
     debug_assert_eq!(emu.r[3], DDR_BASE);
     eprintln!("  entry 0x{:08x}", entry);
 
-    let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace };
+    let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: None };
+    finish(&mut run, seconds);
+}
+
+fn finish(run: &mut Run, seconds: f64) {
     let t0 = Instant::now();
     run.advance(if seconds > 0.0 { seconds } else { 10.0 });
     run.schedule(run.emu.now());
@@ -270,5 +324,30 @@ fn main() {
     );
     if let Some(wav) = &mut run.emu.host.wav {
         wav.header();
+    }
+    if let Some(profile) = &run.profile {
+        // where the CPU was at each emulated millisecond, most frequent first
+        if let Ok(path) = std::env::var("VPC_PROFILE_OUT") {
+            let text: String = profile.iter().map(|(pc, n)| format!("{:08x} {}\n", pc, n)).collect();
+            let _ = fs::write(path, text);
+        }
+        let mut top: Vec<(&u32, &u32)> = profile.iter().collect();
+        top.sort_by(|a, b| b.1.cmp(a.1));
+        for (pc, n) in top.iter().take(25) {
+            eprintln!("[profile] pc={:08x} {} samples (50 per ms)", pc, n);
+        }
+        let e = &run.emu;
+        // likely return addresses on the stack (words pointing into the loaded application's code)
+        let mut ra = Vec::new();
+        for k in 0..256u32 {
+            if let Some(m) = e.mem(e.r[1].wrapping_add(k * 4), 4) {
+                let w = u32::from_le_bytes([m[0], m[1], m[2], m[3]]);
+                if (0x0200_0000..0x0207_c000).contains(&w) && w & 3 == 0 {
+                    ra.push(format!("{:08x}", w));
+                }
+            }
+        }
+        eprintln!("[stack] {}", ra.join(" "));
+        eprintln!("[regs] r1={:08x} r2={:08x} r3={:08x} r4={:08x} r5={:08x} r9={:08x} r11={:08x}", e.r[1], e.r[2], e.r[3], e.r[4], e.r[5], e.r[9], e.r[11]);
     }
 }

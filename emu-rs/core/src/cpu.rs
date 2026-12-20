@@ -37,6 +37,12 @@ impl<H: Host> Emu<H> {
         let v = vector as usize;
         let slot = u32::from_le_bytes([self.sram[v], self.sram[v + 1], self.sram[v + 2], self.sram[v + 3]]);
         elog!(self, "EXCEPTION 0x{:02x} ({}), address {:08x}, r1={:08x} r9={:08x}", vector, what, ea, self.r[1], self.r[9]);
+        if self.stock.is_some() {
+            let r = self.r;
+            elog!(self, "  r2..r8 {:08x} {:08x} {:08x} {:08x} {:08x} {:08x} {:08x}", r[2], r[3], r[4], r[5], r[6], r[7], r[8]);
+            elog!(self, "  r11..r15 {:08x} {:08x} {:08x} {:08x} {:08x}", r[11], r[12], r[13], r[14], r[15]);
+            elog!(self, "  r16..r31 {:08x?}", &r[16..32]);
+        }
         if slot == 0 {
             elog!(self, "no handler installed at 0x{:02x}: stopping", vector);
             self.stop_reason = STOP_FAULT;
@@ -53,10 +59,11 @@ impl<H: Host> Emu<H> {
     #[cold]
     #[inline(never)]
     fn slow_load(&mut self, a: u32, n: u32) -> Option<u32> {
-        let (region, o) = Self::locate(a, n, false)?;
+        let (region, o) = self.locate(a, n, false)?;
         let m: &[u8] = match region {
             Region::Ddr => &self.ddr[..],
             Region::Sram => &self.sram[..],
+            Region::Extra => &self.extra[..],
             Region::Rom => {
                 self.rom_reads += n as u64;
                 &self.rom[..]
@@ -164,6 +171,12 @@ impl<H: Host> Emu<H> {
         }
         macro_rules! store {
             ($l:lifetime, $ea:expr, $n:expr, $v:expr) => {{
+                #[cfg(feature = "watch")]
+                if $ea.wrapping_sub(self.watch.0) < self.watch.1.wrapping_sub(self.watch.0) && self.log_once(35, pc) {
+                    sync!();
+                    elog!(self, "watch: store {:08x} to {:08x} (r9={:08x})", $v, $ea, r[9]);
+                    reborrow!();
+                }
                 let o = $ea.wrapping_sub(DDR_BASE);
                 if o <= DDR_SIZE - $n {
                     // SAFETY: o + $n <= DDR_SIZE was just checked.
@@ -185,6 +198,21 @@ impl<H: Host> Emu<H> {
             } else if pc < SRAM_SIZE && pc & 3 == 0 {
                 let o = pc as usize;
                 u32::from_le_bytes([self.sram[o], self.sram[o + 1], self.sram[o + 2], self.sram[o + 3]])
+            } else if self.rom_exec && pc.wrapping_sub(ROM_BASE) < ROM_SIZE && pc & 3 == 0 {
+                // stock mode only: the BootROM is executed (the RAM launches never do this)
+                let o = (pc - ROM_BASE) as usize;
+                if o < 0x400 {
+                    // The first 0x400 bytes of the BootROM are missing from the dump (they read zero). INVENTED:
+                    // a call into them returns at once with r11 = 0.
+                    sync!();
+                    if self.log_once(30, pc) {
+                        elog!(self, "call into the undumped part of the BootROM at {:08x} from {:08x} (r3={:08x} r4={:08x}): returns 0 at once", pc, r[9].wrapping_sub(4), r[3], r[4]);
+                    }
+                    r[11] = 0;
+                    pc = r[9];
+                    continue 'run;
+                }
+                u32::from_le_bytes([self.rom[o], self.rom[o + 1], self.rom[o + 2], self.rom[o + 3]])
             } else {
                 sync!();
                 if pc == ROM_RETURN {
@@ -244,6 +272,13 @@ impl<H: Host> Emu<H> {
                     npc = self.sprv[0x20]; // l.rfe
                     self.sprv[0x11] = self.sprv[0x40];
                     cy += 3;
+                    if self.stock.is_some() {
+                        if let Some(saved) = self.stock_rfe() {
+                            let sp = r[1];
+                            r = saved;
+                            r[1] = sp;
+                        }
+                    }
                 }
                 0x11 => {
                     npc = r[rb!()]; // l.jr
@@ -319,6 +354,9 @@ impl<H: Host> Emu<H> {
                 },
                 0x30 => {
                     sync!(); // l.mtspr
+                    if self.stock.is_some() {
+                        self.r = r; // stock mode logs callers (flash writes)
+                    }
                     self.spr_write(r[ra!()] | (((insn >> 10) & 0xf800) | (insn & 0x7ff)), r[rb!()]);
                     reborrow!();
                     if self.stop_reason != 0 {

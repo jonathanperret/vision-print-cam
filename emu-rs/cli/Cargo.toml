@@ -6,3 +6,6 @@ edition.workspace = true
 
 [dependencies]
 vpc-core = { path = "../core" }
+
+[features]
+watch = ["vpc-core/watch"]

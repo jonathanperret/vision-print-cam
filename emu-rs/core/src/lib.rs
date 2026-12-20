@@ -15,6 +15,7 @@ mod cpu;
 pub mod launch;
 mod panel;
 mod soc;
+pub mod stock;
 
 pub use panel::{PANEL_H, PANEL_W, VIEW_H, VIEW_W};
 
@@ -114,6 +115,8 @@ pub(crate) enum Region {
     Ddr,
     Sram,
     Rom,
+    /// Stock mode only: on-chip addresses from SRAM_SIZE up (see stock.rs).
+    Extra,
 }
 
 pub struct Emu<H: Host> {
@@ -177,6 +180,16 @@ pub struct Emu<H: Host> {
 
     // panel.c
     pub(crate) panel: panel::Panel,
+
+    /// Stock-firmware mode (stock.rs): the BootROM is executable.
+    pub rom_exec: bool,
+    /// Stock-firmware mode: the extra peripheral models of stock.rs are consulted first. `None` for RAM launches,
+    /// which then behave exactly as the C emulator.
+    pub(crate) stock: Option<Box<stock::Stock>>,
+    /// Stock mode only: memory from SRAM_SIZE up to SRAM_SIZE + len. Empty for RAM launches.
+    pub(crate) extra: Vec<u8>,
+    /// With the `watch` feature: stores into [lo, hi) are logged once per PC.
+    pub watch: (u32, u32),
 }
 
 fn boxed<T: Clone, const N: usize>(value: T) -> Box<[T; N]> {
@@ -247,6 +260,10 @@ impl<H: Host> Emu<H> {
             uart_line: [0; 256],
             uart_n: 0,
             panel: panel::Panel::new(),
+            rom_exec: false,
+            stock: None,
+            extra: Vec::new(),
+            watch: (0, 0),
         };
         emu.soc_init();
         emu
@@ -270,7 +287,7 @@ impl<H: Host> Emu<H> {
     }
 
     /// `mem_ptr()`: where `n` bytes at `a` live, or `None` outside the modelled memory. The BootROM is read-only.
-    pub(crate) fn locate(a: u32, n: u32, writing: bool) -> Option<(Region, usize)> {
+    pub(crate) fn locate(&self, a: u32, n: u32, writing: bool) -> Option<(Region, usize)> {
         let o = a.wrapping_sub(DDR_BASE);
         if o < DDR_SIZE && n <= DDR_SIZE - o {
             return Some((Region::Ddr, o as usize));
@@ -282,26 +299,32 @@ impl<H: Host> Emu<H> {
         if !writing && o < ROM_SIZE && n <= ROM_SIZE - o {
             return Some((Region::Rom, o as usize));
         }
+        let o = a.wrapping_sub(SRAM_SIZE) as usize;
+        if o < self.extra.len() && n as usize <= self.extra.len() - o {
+            return Some((Region::Extra, o));
+        }
         None
     }
     /// Read access to `n` bytes of memory at `a`.
     pub fn mem(&self, a: u32, n: u32) -> Option<&[u8]> {
-        let (region, o) = Self::locate(a, n, false)?;
+        let (region, o) = self.locate(a, n, false)?;
         let n = n as usize;
         Some(match region {
             Region::Ddr => &self.ddr[o..o + n],
             Region::Sram => &self.sram[o..o + n],
             Region::Rom => &self.rom[o..o + n],
+            Region::Extra => &self.extra[o..o + n],
         })
     }
     /// Write access to `n` bytes of RAM at `a`.
     pub fn mem_mut(&mut self, a: u32, n: u32) -> Option<&mut [u8]> {
-        let (region, o) = Self::locate(a, n, true)?;
+        let (region, o) = self.locate(a, n, true)?;
         let n = n as usize;
         match region {
             Region::Ddr => Some(&mut self.ddr[o..o + n]),
             Region::Sram => Some(&mut self.sram[o..o + n]),
             Region::Rom => None,
+            Region::Extra => Some(&mut self.extra[o..o + n]),
         }
     }
     /// The whole 4 MiB of DDR RAM.
@@ -352,6 +375,23 @@ impl<H: Host> Emu<H> {
     pub fn step_slice(&mut self) {
         self.run(self.cycles + (self.cpu_hz / 1000) as u64);
         self.service();
+        if self.stock.is_some() {
+            self.stock_service();
+        }
+    }
+
+    /// [`Emu::step_slice`] in `parts` pieces, calling `sample` with the PC after each (profiling).
+    pub fn step_slice_sampled(&mut self, parts: u32, mut sample: impl FnMut(u32)) {
+        let start = self.cycles;
+        let total = (self.cpu_hz / 1000) as u64;
+        for k in 1..=parts as u64 {
+            self.run(start + total * k / parts as u64);
+            sample(self.pc);
+        }
+        self.service();
+        if self.stock.is_some() {
+            self.stock_service();
+        }
     }
 
     /// The picture as 0xAARRGGBB words, VIEW_W x VIEW_H, as seen with the camera held normally. Black unless the
