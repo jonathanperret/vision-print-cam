@@ -78,7 +78,7 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: ${{ env.WORK }}/gcc-install
-          key: jit-macos-arm64-${{ env.CG_COMMIT }}-${{ steps.ctc.outputs.cache-primary-key }}-${{ hashFiles('rust-sdk/patches/gcc-or1k-appotech-no-msync.patch') }}
+          key: jit-v2-macos-arm64-${{ env.CG_COMMIT }}-${{ steps.ctc.outputs.cache-primary-key }}-${{ hashFiles('rust-sdk/patches/gcc-or1k-appotech-no-msync.patch') }}
 
       - name: Cross libgccjit (rust-lang/gcc + AppoTech patch)
         if: steps.jit.outputs.cache-hit != 'true'
@@ -95,6 +95,10 @@ jobs:
           perl -0pi -e 's/(# include <type_traits>\n)/$1# include <string>\n# include <vector>\n# include <unordered_map>\n# include <unordered_set>\n/' gcc/system.h
           grep -q _Hash_bytes gcc/jit/jit-target.h && { echo "jit-target.h fix did not apply"; exit 1; }
           grep -q "include <unordered_set>" gcc/system.h || { echo "system.h fix did not apply"; exit 1; }
+          # On Darwin the exported symbols come from libgccjit.exports, not libgccjit.map, and the fork added its new entry
+          # points (gcc_jit_function_type_as_object ...) to the map only: add every symbol of the map that the list lacks.
+          grep -oE '^[[:space:]]+gcc_jit_[A-Za-z0-9_]+;' gcc/jit/libgccjit.map | tr -d ' \t;' | sort -u | sed 's/^/_/' > "$WORK/jit-syms"
+          grep -vxFf gcc/jit/libgccjit.exports "$WORK/jit-syms" | tee -a gcc/jit/libgccjit.exports | wc -l
           mkdir -p "$WORK/gcc-rust-build" && cd "$WORK/gcc-rust-build"
           "$WORK/gcc-rust/configure" --target=or1k-appotech-elf --prefix="$WORK/gcc-install" --enable-languages=jit --enable-host-shared \
               --enable-checking=release --disable-bootstrap --disable-multilib --disable-nls --disable-werror --without-headers \
@@ -103,6 +107,7 @@ jobs:
               || { tail -60 configure.log; exit 1; }
           make -j$JOBS all-gcc > make.log 2>&1 || { tail -80 make.log; exit 1; }
           make install-gcc > install.log 2>&1 || { tail -40 install.log; exit 1; }
+          nm -gU "$WORK/gcc-install/lib/libgccjit.dylib" | grep -q _gcc_jit_function_type_as_object || { echo "libgccjit misses exports"; exit 1; }
           ls -la "$WORK/gcc-install/lib"
           cd .. && rm -rf gcc-rust gcc-rust-build; df -h "$WORK"
 
