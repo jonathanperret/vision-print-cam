@@ -28,7 +28,6 @@ canvas {
 }
 .overlay[hidden] { display: none; }
 .overlay p { margin: 0; max-width: 46em; white-space: pre-line; }
-.camera.dragging .screen { outline: 3px dashed #fff; }
 .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 2px; }
 .grow { flex: 1; }
 #stats { font-variant-numeric: tabular-nums; color: var(--dim); }

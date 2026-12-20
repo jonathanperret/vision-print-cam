@@ -16,7 +16,7 @@ heard its sound yet.**
 | [core/](core/src/lib.rs) | `vpc-core`: CPU ([cpu.rs](core/src/cpu.rs)), SoC registers and peripherals ([soc.rs](core/src/soc.rs)), panel ([panel.rs](core/src/panel.rs)), RAM launch ([launch.rs](core/src/launch.rs)). `no_std` + `alloc`, no dependencies, no platform code: log lines, UART lines and audio samples leave through the `Host` trait |
 | [cli/](cli/src/main.rs) | `vpcemu-rs`: headless command line with the C emulator's scripted options; its own small PNG writer ([png.rs](cli/src/png.rs)) |
 | [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports. No wasm-bindgen, no imports |
-| [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, files), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
+| [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, fetching the image), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
 | [copy-assets.sh](copy-assets.sh) | Copies `doom.manifest.json`, the segment files it names and `doom1_e1m1.wad` from the firmware build outputs into `web/assets/`, and, when it has been built, the Rust example image (`hello-rust.manifest.json` and its segments, from `../rust-sdk/example/build/` or `$RUST_IMAGE_DIR`) into `web/assets/rust/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
@@ -60,8 +60,7 @@ The server binds to 127.0.0.1 only, sends `.wasm` as `application/wasm`, disable
 any file under `web/` changes** (also after `./build-web.sh`): `/__reload` is a server-sent event stream giving a fingerprint of the
 tree, and the page reloads when it changes. The page also works from any other static server (without the reload).
 
-If `web/assets/` is empty or the page is opened with `?pick`, it asks for the files instead: drop them on the page or use "Files…",
-all at once or one by one: `doom.manifest.json`, the `doom.segment*.bin` files it names, and a DOOM IWAD (`*.wad`).
+If `web/assets/` is empty, the page says so and asks for `./copy-assets.sh`.
 
 ### Keys
 
@@ -98,8 +97,7 @@ compares. The C side was a copy of `../emu` built in a scratch folder (headless,
 - **Page in headless Chrome** (`node tools/browser-check.mjs OUTDIR`, own throw-away profile, sound muted): the image starts by
   itself from the fetched assets; key presses sent to the page reach E1M1 and walk, turn and fire; the picture is on the canvas
   (screenshots in [shots/](shots)); sound start is reported after the first key (the worklet loaded and connected); an on-screen key goes
-  down and up with the mouse; touching `web/style.css` reloaded the page; with `?pick`, four files given through the file input
-  start the image; no console error, warning or exception.
+  down and up with the mouse; touching `web/style.css` reloaded the page; no console error, warning or exception.
 
 Speed on 2026-12-20, on an 8-core Apple Silicon Mac that other jobs kept heavily loaded (load average 20 to 170), so counted in
 CPU time, not wall time; wall-clock figures from that day mean nothing (0.1x to 1x for all three):

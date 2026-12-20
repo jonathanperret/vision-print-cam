@@ -1,4 +1,4 @@
-// The page: screen on a canvas, keyboard and on-screen keys, sound, real-time pacing, file loading.
+// The page: screen on a canvas, keyboard and on-screen keys, sound, real-time pacing, fetching the image.
 import { Vpc, STOP_NAMES, VIEW_W, VIEW_H } from "./vpc.js";
 
 const $ = id => document.getElementById(id);
@@ -18,15 +18,15 @@ const program = () => PROGRAMS[programName];
 const MAX_STEP = 0.05;
 
 let vpc = null;
-const files = new Map();            // name -> Uint8Array: manifest, segments, WAD
+const files = new Map();            // name -> Uint8Array: manifest, segments, WAD, as fetched from assets/
 let running = false, stopShown = false;
 let hostStart = 0, emuStart = 0, lag = 0;
 const stats = { fps: 0, speed: 0, workMs: 0, dropped: 0, text: "" };
 let statHost = 0, statEmu = 0, statFrames = 0, statWork = 0, statCount = 0;
 
 // ---- messages
-function show(message, { pick = false, restart = false } = {}) {
-    $("message").textContent = message; $("pick").hidden = !pick; $("restart").hidden = !restart; $("overlay").hidden = false;
+function show(message, { restart = false } = {}) {
+    $("message").textContent = message; $("restart").hidden = !restart; $("overlay").hidden = false;
 }
 function hide() { $("overlay").hidden = true; }
 const logLines = [];
@@ -37,58 +37,32 @@ function log(text) {
 }
 $("logbox").addEventListener("toggle", () => log(""));
 
-// ---- files: fetched from assets/ next to the page, or given by the user
-function manifestSegments() {
-    const name = [...files.keys()].find(n => n.toLowerCase().endsWith(".json"));
-    if (!name) return null;
-    try { return JSON.parse(new TextDecoder().decode(files.get(name))).segments.map(s => s.file); } catch { return []; }
-}
-function missingFiles() {
-    const missing = [], segments = manifestSegments();
-    if (!segments) missing.push(program().manifest);
-    else for (const s of segments) if (!files.has(s)) missing.push(s);
-    if (program().wad && !hasWad()) missing.push("a DOOM IWAD (doom1_e1m1.wad)");
-    return missing;
-}
+// ---- files: fetched from assets/ next to the page
 async function fetchBytes(url) {
     const response = await fetch(url, { cache: "no-store" });
     if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
     return new Uint8Array(await response.arrayBuffer());
 }
-const hasWad = () => [...files.keys()].some(n => n.toLowerCase().endsWith(".wad"));
 async function fetchAssets() {
     const { dir, manifest, wad } = program();
-    files.set(manifest, await fetchBytes(dir + manifest));
-    const segments = manifestSegments();
+    const json = await fetchBytes(dir + manifest);
+    files.set(manifest, json);
+    const segments = JSON.parse(new TextDecoder().decode(json)).segments.map(s => s.file);
     const data = await Promise.all([...segments.map(s => fetchBytes(dir + s)), ...(wad ? [fetchBytes(wad)] : [])]);
     segments.forEach((s, i) => files.set(s, data[i]));
     if (wad) files.set("doom1_e1m1.wad", data[segments.length]);
 }
-async function addUserFiles(list) {
-    for (const file of list) {
-        const lower = file.name.toLowerCase(), data = new Uint8Array(await file.arrayBuffer());
-        // one manifest and one WAD at a time: a new one replaces the old
-        for (const suffix of [".json", ".wad"]) if (lower.endsWith(suffix)) for (const n of [...files.keys()]) if (n.toLowerCase().endsWith(suffix)) files.delete(n);
-        files.set(file.name, data);
-    }
-    const missing = missingFiles();
-    if (missing.length) show(`Still needed: ${missing.join(", ")}.\nDrop the files here or choose them (several at once is fine).`, { pick: true });
-    else start();
-}
-const needed = () => program().wad
-    ? "The image and its data file were not found next to the page (assets/).\n" +
-      "Run emu-rs/copy-assets.sh, or drop these files here: doom.manifest.json, the doom.segment*.bin files it names, and a DOOM IWAD (doom1_e1m1.wad)."
-    : `The image was not found next to the page (${program().dir}).\n` +
-      `Run emu-rs/copy-assets.sh, or drop these files here: ${program().manifest} and the segment files it names.`;
+const needed = () => `${program().wad ? "The image and its data file were" : "The image was"} not found next to the page (${program().dir}).\n` +
+    "Run emu-rs/copy-assets.sh, then reload.";
 
 // ---- launch and pacing
 function start() {
     try {
         vpc.reset(); vpc.clearFiles();
         for (const [name, data] of files) vpc.addFile(name, data);
-        log(vpc.launch(hasWad()));
+        log(vpc.launch(!!program().wad));
     } catch (error) {
-        running = false; show(`Cannot launch: ${error.message}`, { pick: true }); return;
+        running = false; show(`Cannot launch: ${error.message}`); return;
     }
     hide(); held.length = 0; applyKeys();
     running = true; stopShown = false; lag = 0; stats.dropped = 0;
@@ -190,14 +164,8 @@ $("mute").addEventListener("click", () => {
 window.addEventListener("pointerdown", startAudio);
 showMute();
 
-// ---- buttons, file input, drag and drop
-for (const id of ["restart", "restart2"]) $(id).addEventListener("click", () => { if (vpc && !missingFiles().length) start(); });
-for (const id of ["pick", "pick2"]) $(id).addEventListener("click", () => $("files").click());
-$("files").addEventListener("change", event => { const list = [...event.target.files]; event.target.value = ""; addUserFiles(list); });
-const camera = $("camera");
-window.addEventListener("dragover", event => { event.preventDefault(); camera.classList.add("dragging"); });
-window.addEventListener("dragleave", () => camera.classList.remove("dragging"));
-window.addEventListener("drop", event => { event.preventDefault(); camera.classList.remove("dragging"); if (event.dataTransfer?.files.length) addUserFiles([...event.dataTransfer.files]); });
+// ---- buttons
+for (const id of ["restart", "restart2"]) $(id).addEventListener("click", () => { if (vpc && files.size) start(); });
 
 // ---- reload when a served file changes (serve.py); does nothing on a server without the endpoint
 try {
@@ -214,13 +182,10 @@ let loads = 0;                      // a later choice wins over a fetch still in
 async function load() {
     const mine = ++loads;
     running = false; files.clear(); releaseAll(); logLines.length = 0; log("");
-    try {
-        if (new URLSearchParams(location.search).has("pick")) throw new Error("?pick given: assets/ not used");
-        await fetchAssets();
-    }
+    try { await fetchAssets(); }
     catch (error) {
         if (mine !== loads) return;
-        console.info("assets not fetched:", error.message); files.clear(); show(needed(), { pick: true }); $("stats").textContent = "waiting for files"; return;
+        console.info("assets not fetched:", error.message); files.clear(); show(needed()); $("stats").textContent = "image not found"; return;
     }
     if (mine === loads) start();
 }

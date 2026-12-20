@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Headless check of the page: starts serve.py and a headless Chrome with its own throw-away profile (never the
 // user's browser session), loads the page, plays a few keys, takes screenshots, collects console errors, checks
-// the on-screen keys, the file-input path (?pick) and the auto-reload. Needs node 22+ (built-in WebSocket) and
+// the on-screen keys and the auto-reload. Needs node 22+ (built-in WebSocket) and
 // Google Chrome. Nothing is left running.     node tools/browser-check.mjs OUTDIR [--port 8643]
 import { spawn } from "node:child_process";
 import { mkdirSync, writeFileSync, utimesSync, existsSync, rmSync } from "node:fs";
@@ -106,22 +106,7 @@ await sleep(2500);
 const origin2 = await evaluate("performance.timeOrigin");
 check(navigations > before && origin2 !== origin, `touching web/style.css reloaded the page (navigations ${before} -> ${navigations})`);
 
-// 4. the file-input path: assets not fetched, files given through the file input
-await send("Page.navigate", { url: `http://127.0.0.1:${port}/?pick` });
-await sleep(1500);
-s = await report("?pick, before giving files:");
-check(typeof s.overlay === "string" && s.overlay.includes("doom.manifest.json"), "without assets the page asks for the files");
-await shot("browser-3-needs-files.png");
-const { root: { nodeId } } = await send("DOM.getDocument");
-const { nodeId: input } = await send("DOM.querySelector", { nodeId, selector: "#files" });
-const assets = join(root, "web", "assets");
-await send("DOM.setFileInputFiles", { nodeId: input, files: ["doom.manifest.json", "doom.segment0.bin", "doom.segment3.bin", "doom1_e1m1.wad"].map(f => join(assets, f)) });
-await sleep(4500);
-s = await report("?pick, 4.5 s after giving the four files:");
-check(s.now > 1 && s.overlay === null && s.lit > 60000, "the image runs from files given through the file input");
-await shot("browser-4-from-file-input.png");
-
-// 5. the Rust example (?prog=rust): runs without a WAD, SHUTTER makes it panic; then back to DOOM through the menu, without a reload
+// 4. the Rust example (?prog=rust): runs without a WAD, SHUTTER makes it panic; then back to DOOM through the menu, without a reload
 if (existsSync(join(root, "web", "assets", "rust", "hello-rust.manifest.json"))) {
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/?prog=rust` });
     await sleep(3000);
