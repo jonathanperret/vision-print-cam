@@ -1,0 +1,5 @@
+build/
+emu-out/
+emu-copy/vpcemu
+__pycache__/
+stock-listing.txt
