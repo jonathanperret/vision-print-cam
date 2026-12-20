@@ -8,8 +8,11 @@ __pycache__/
 # compiler sources for the toolchain (2 GB): see README, "Toolchain"
 compilers/
 
-# the camera's own firmware and anything disassembled from it: never published
-dumps/
+# the camera's firmware: the flash dump is published (see dumps/README.md); the BootROM copy stays local
+# (the same image is in apxtool/research/); the disassemblies are regenerated
+dumps/*
+!dumps/stock-flash.bin
+!dumps/README.md
 re/*.dis
 re/*.pkl
 re/*-app.bin

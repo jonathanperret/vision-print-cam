@@ -62,9 +62,9 @@ git clone --recurse-submodules https://github.com/jonathanperret/vision-print-ca
 uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools
 ```
 
-**Your own dump.** The stock firmware is not in this repository and will not be. `tools/camdump.py` reads it
-from your camera into a backup folder; copy it to `dumps/stock-flash.bin` (and the BootROM to
-`dumps/bootrom.bin`). `re/prepare.py` then regenerates the disassemblies.
+**The stock firmware.** `dumps/stock-flash.bin` is this camera's 2 MiB flash as read over USB (see
+[dumps/README.md](dumps/README.md)). `tools/camdump.py` reads your own camera's into a backup folder; the BootROM
+goes to `dumps/bootrom.bin` (the same image is in `apxtool/research/`). `re/prepare.py` then regenerates the disassemblies.
 
 **Toolchain.** `tools/build-toolchain.sh` builds the `or1k-appotech-elf` compiler. It expects the pinned GCC
 and binutils sources in `compilers/`, as described in the DOOM project's `docs/TOOLCHAIN.md`, and installs into
