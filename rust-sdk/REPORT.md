@@ -87,8 +87,8 @@ assertions; rustc_codegen_gcc's own test suite with the patches; `build.sh` end 
 
 ## Branch
 
-**Not pushed.** This session has no write access to the repository (`git push` answered 403). The folder is committed on a
-local branch `rust-sdk-study` in the session and was handed over as an archive (`rust-sdk-study.tar.gz`, plus a `git bundle`).
+**Pushed** as branch `rust-sdk-study` of github.com/jonathanperret/vision-print-cam (a first attempt was refused with a 403 until
+the session was given write access). Nothing went to `main`.
 
 ---
 
