@@ -27,7 +27,11 @@ if [ -f web/assets/rust-demo/vpc-demo.manifest.json ]; then
     mkdir "$out/assets/rust-demo"
     cp web/assets/rust-demo/vpc-demo.manifest.json web/assets/rust-demo/vpc-demo.segment*.bin "$out/assets/rust-demo/"
 fi
-# web/assets/printer4/ (the printer test image, ?prog=printer4) is deliberately not published: local page only
+# the printer test image (printer4, ?prog=printer4), when copy-assets.sh found it
+if [ -f web/assets/printer4/printer4.manifest.json ]; then
+    mkdir "$out/assets/printer4"
+    cp web/assets/printer4/printer4.manifest.json web/assets/printer4/printer4.segment*.bin "$out/assets/printer4/"
+fi
 python3 - "$out" "$WAD_URL" <<'P'
 import sys, pathlib
 out, wad = pathlib.Path(sys.argv[1]), sys.argv[2]
@@ -41,7 +45,7 @@ note = ('<p class="about" style="max-width:60em;margin:1.5em auto;font-size:.85e
         '<a href="https://github.com/jonathanperret/vision-print-cam">github.com/jonathanperret/vision-print-cam</a>. '
         'The engine is GBADoom by doomhack, ported to this camera family by matu6968 (GPL v2). '
         'DOOM and its shareware data are &copy; id Software; the data file is fetched from the upstream port\'s repository. '
-        'The menu also runs two no_std Rust programs (rust-sdk/ in the same repository) linked with the camera\'s C SDK: a small example, and a demo with a fire effect, 3D shapes, a little game with sound and a key tester. '
+        'The menu also runs two no_std Rust programs (rust-sdk/ in the same repository) linked with the camera\'s C SDK: a small example, and a demo with a fire effect, 3D shapes, a little game with sound and a key tester. The "Printer test" entry runs the image that made the camera\'s first print, and shows the paper coming out (the paper and print head are emulator models). '
         'The camera picture comes from the <a href="https://phasme-chasse-spectrale.juliendorra.chatgpt.site/">Pocket Dimensional 1000</a> mock-up.</p>')
 assert '</body>' in s; page.write_text(s.replace('</body>', note + '\n</body>'))
 P

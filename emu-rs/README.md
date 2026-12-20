@@ -91,7 +91,7 @@ length to the dots latched at its start, on the row under the head; a dot is bla
 orientation printer4's test pattern reads correctly, as the owner read the real print on 2026-12-20. Where the paper leaves the real
 camera is not established; the page draws it coming out of the top.
 
-The page (DOOM by default; the menu in the bar, or `?prog=rust`, runs the Rust example of [../rust-sdk](../rust-sdk/REPORT.md) instead, without a WAD; SHUTTER makes it panic on purpose; `?prog=demo` runs the larger Rust demo of [../rust-sdk/demo](../rust-sdk/demo/README.md); `?prog=printer4`, on the local page only and not in the menu, runs the printer test of [../printer4](../printer4/NOTES.md): hold PRINT 1.3 s and the paper comes out above the camera, with "Tear off" and "Save PNG"):
+The page (DOOM by default; the menu in the bar, or `?prog=rust`, runs the Rust example of [../rust-sdk](../rust-sdk/REPORT.md) instead, without a WAD; SHUTTER makes it panic on purpose; `?prog=demo` runs the larger Rust demo of [../rust-sdk/demo](../rust-sdk/demo/README.md); `?prog=printer4` ("Printer test" in the menu) runs the printer test of [../printer4](../printer4/NOTES.md): hold PRINT 1.3 s and the paper comes out above the camera, with "Tear off" and "Save PNG"):
 
     ./serve.py                             # then open http://127.0.0.1:8642/   (--port N for another port; Ctrl-C stops it)
 

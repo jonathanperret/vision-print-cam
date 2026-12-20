@@ -18,7 +18,7 @@ const PROGRAMS = {
     doom: { label: "DOOM", dir: "assets/", manifest: "doom.manifest.json", wad: WAD_URL, lab: PAPER },
     rust: { label: "Rust hello", dir: "assets/rust/", manifest: "hello-rust.manifest.json", wad: null, lab: PAPER },
     demo: { label: "Rust demo", dir: "assets/rust-demo/", manifest: "vpc-demo.manifest.json", wad: null, lab: PAPER },
-    printer4: { label: "printer4 (PRINTER TEST)", dir: "assets/printer4/", manifest: "printer4.manifest.json", wad: null, lab: PRINTER4_LAB, hidden: true,
+    printer4: { label: "Printer test", dir: "assets/printer4/", manifest: "printer4.manifest.json", wad: null, lab: PRINTER4_LAB,
         note: "Printer test image (printer4), not a game: hold PRINT (Return) for 1.3 s to print its 48-line test pattern; " +
               "DOWN held 1.3 s feeds 160 lines. The paper and the head are emulator models: the heat-to-darkness curve is invented." },
 };

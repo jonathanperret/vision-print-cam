@@ -39,8 +39,7 @@ if [ -f "$demo/vpc-demo.manifest.json" ]; then
     ls -l web/assets/rust-demo
 fi
 
-# The printer test image (../printer4), if built: into web/assets/printer4/, for the LOCAL page only (?prog=printer4, not in the
-# menu). publish-pages.sh does not copy it: the public page has no printer test.
+# The printer test image (../printer4), if built: into web/assets/printer4/ (?prog=printer4, "Printer test" in the menu).
 p4="$root/printer4/build"
 if [ -f "$p4/printer4.manifest.json" ]; then
     mkdir -p web/assets/printer4

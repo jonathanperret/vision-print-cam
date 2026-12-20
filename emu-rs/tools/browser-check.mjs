@@ -148,7 +148,7 @@ if (existsSync(join(root, "web", "assets", "rust-demo", "vpc-demo.manifest.json"
 
 // 6. the printer test (?prog=printer4, local only): not in the public menu; PRINT held 1.3 s prints its pattern, the paper strip
 //    appears above the camera with dark dots, "Tear off" empties it
-check(!(await evaluate(`[...document.getElementById("prog").options].map(o => o.value).join(",")`)).includes("printer4"), "the printer test is not listed in the menu of the normal page");
+check((await evaluate(`[...document.getElementById("prog").options].map(o => o.value).join(",")`)).includes("printer4"), "the printer test is listed in the menu");
 if (existsSync(join(root, "web", "assets", "printer4", "printer4.manifest.json"))) {
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/?prog=printer4` });
     await sleep(3000);
