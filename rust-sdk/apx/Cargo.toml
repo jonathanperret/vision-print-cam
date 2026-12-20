@@ -15,6 +15,9 @@ default = ["panic-handler", "global-allocator"]
 panic-handler = []
 # Rust's heap over picolibc's malloc (the SDK's sbrk heap, APX_HEAP_SIZE bytes).
 global-allocator = []
+# The panel's tearing-effect synchronisation (apx_display_set_te_sync, apx_display_get_te_info): only in the standalone SDK
+# (appotech-sdk, display_st7789.c with APX_LCD_TE_SYNC), not in the DOOM port's copy the demo links, hence opt-in.
+te-sync = []
 
 [dependencies]
 apx-sys = { path = "../apx-sys" }

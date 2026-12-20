@@ -310,6 +310,7 @@ impl Display {
 
 /// The panic screen: dark red, the message in white. Drawn straight into plane set 0 once no transfer is running, with only the
 /// SDK's own polls (the program's state may be half-updated).
+#[cfg(feature = "panic-handler")]
 pub(crate) fn show_panic(title: &str, lines: &[&str]) {
     use embedded_graphics::{
         mono_font::{MonoTextStyle, ascii::{FONT_10X20, FONT_7X13}},
@@ -359,5 +360,71 @@ pub(crate) fn show_panic(title: &str, lines: &[&str]) {
     }
     unsafe {
         sys::apx_display_blit_nv21(0, 0, WIDTH as u32, HEIGHT as u32, planes.y[0].as_ptr(), planes.vu[0].as_ptr(), WIDTH as u32);
+    }
+}
+
+/// The panel's tearing-effect synchronisation and the raw NV21 path of the SDK, for programs that bring their own planes (the
+/// preview). Feature `te-sync`: the two TE functions exist only in the standalone SDK (`appotech-sdk`, boards with `APX_LCD_TE_SYNC`).
+#[cfg(feature = "te-sync")]
+pub mod raw {
+    use crate::sys;
+
+    /// `struct apx_display_te_info` (appotech-sdk `include/appotech/display.h`). Times in ticks of 1/32768 s.
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, Default)]
+    pub struct TeInfo {
+        pub enabled: u32,
+        pub synced: u32,
+        pub timeouts: u32,
+        pub last_wait_ticks: u32,
+        pub max_wait_ticks: u32,
+        pub period_ticks: u32,
+    }
+    unsafe extern "C" {
+        fn apx_display_set_te_sync(enabled: i32) -> i32;
+        fn apx_display_get_te_info(info: *mut TeInfo);
+    }
+    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+    pub enum State {
+        Off,
+        Initializing,
+        Ready,
+        Busy,
+        Error,
+    }
+    pub fn init() {
+        unsafe { sys::apx_display_init() }
+    }
+    pub fn status() -> State {
+        match unsafe { sys::apx_display_status() } {
+            sys::apx_display_state_APX_DISPLAY_READY => State::Ready,
+            sys::apx_display_state_APX_DISPLAY_BUSY => State::Busy,
+            sys::apx_display_state_APX_DISPLAY_ERROR => State::Error,
+            sys::apx_display_state_APX_DISPLAY_INITIALIZING => State::Initializing,
+            _ => State::Off,
+        }
+    }
+    /// MADCTL 00: the panel's own 240 x 320 order. Returns whether the driver took it.
+    pub fn set_panel_order() -> bool {
+        unsafe { sys::apx_display_set_rotation(sys::apx_display_rotation_APX_DISPLAY_ROTATE_0) == 0 }
+    }
+    /// Returns whether the driver took it (it needs READY; it measures the TE period, blocking about five refreshes).
+    pub fn set_te_sync(on: bool) -> bool {
+        unsafe { apx_display_set_te_sync(on as i32) == 0 }
+    }
+    pub fn te_info() -> TeInfo {
+        let mut info = TeInfo::default();
+        unsafe { apx_display_get_te_info(&mut info) };
+        info
+    }
+    pub fn last_transfer_ticks() -> u32 {
+        unsafe { sys::apx_display_last_transfer_ticks() }
+    }
+    /// Queues one NV21 frame. The planes must stay untouched until the status leaves `Busy`, hence `'static` and unsafe.
+    ///
+    /// # Safety
+    /// The caller must not write `luma` or `chroma` before [`status`] is no longer `Busy`.
+    pub unsafe fn blit_nv21(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
+        unsafe { sys::apx_display_blit_nv21(x, y, width, height, luma, chroma, pitch) == 0 }
     }
 }
