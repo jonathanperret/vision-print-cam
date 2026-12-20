@@ -88,6 +88,12 @@ jobs:
           mkdir -p "$WORK/gcc-rust" && cd "$WORK/gcc-rust" && git init -q && git fetch -q --depth=1 https://github.com/rust-lang/gcc "$V" && git checkout -q FETCH_HEAD
           git apply "$GITHUB_WORKSPACE/appotech-sdk/toolchain/patches/gcc-jt5295.patch"
           git apply "$GITHUB_WORKSPACE/rust-sdk/patches/gcc-or1k-appotech-no-msync.patch"
+          # The fork's jit-target.h was only ever built with libstdc++: it calls std::_Hash_bytes (libstdc++ only; replaced by
+          # an FNV-1a hash) and includes <unordered_map>/<unordered_set> after system.h, whose safe-ctype macros (isprint ...)
+          # then break libc++'s <locale>. The C++ headers are force-included first, before system.h, for every C++ file.
+          perl -0pi -e 's/return std::_Hash_bytes \(s, std::strlen \(s\), seed\);/(void) seed; size_t h = 14695981039346656037ULL; for (; *s; s++) h = (h ^ (unsigned char) *s) * 1099511628211ULL; return h;/' gcc/jit/jit-target.h
+          grep -q _Hash_bytes gcc/jit/jit-target.h && { echo "jit-target.h fix did not apply"; exit 1; }
+          export CXXFLAGS="-g0 -O2 -include unordered_map -include unordered_set -include string -include vector -include utility"
           mkdir -p "$WORK/gcc-rust-build" && cd "$WORK/gcc-rust-build"
           "$WORK/gcc-rust/configure" --target=or1k-appotech-elf --prefix="$WORK/gcc-install" --enable-languages=jit --enable-host-shared \
               --enable-checking=release --disable-bootstrap --disable-multilib --disable-nls --disable-werror --without-headers \
