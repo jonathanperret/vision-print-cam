@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, user-scalable=no">
+<title>Vision Print Camera 211646 emulator</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+  <div class="camera" id="camera">
+    <div class="top"><button class="key shutter" data-key="2" title="Space, Ctrl: fire / enter">SHUTTER</button></div>
+    <div class="side left">
+      <button class="key" data-key="1" title="Arrow up, W: forward / up">UP</button>
+      <button class="key" data-key="6" title="Arrow down, S: backward / down">DOWN</button>
+      <button class="key power" data-key="0" title="Esc, P, Tab: tap = next weapon, hold 0.65 s = menu, hold 3 s = power off">POWER</button>
+    </div>
+    <div class="screen">
+      <canvas id="screen" width="320" height="240"></canvas>
+      <div class="overlay" id="overlay" hidden>
+        <p id="message"></p>
+        <p class="actions">
+          <button id="pick" hidden>Choose files…</button>
+          <button id="restart" hidden>Restart</button>
+        </p>
+      </div>
+    </div>
+    <div class="side right">
+      <button class="key" data-key="3" title="Arrow left, A: turn left / back">BACK</button>
+      <button class="key" data-key="4" title="Arrow right, D: turn right / enter">M</button>
+      <button class="key" data-key="5" title="Return, E: use, open / value -">PRINT</button>
+    </div>
+  </div>
+  <div class="bar">
+    <span id="stats">loading…</span>
+    <span class="grow"></span>
+    <button id="mute" aria-pressed="false" title="Sound starts at the first key press or click">Sound: waiting for a key</button>
+    <button id="restart2" title="Load the image again and start from its entry">Restart</button>
+    <button id="pick2" title="Use your own doom.manifest.json, its segment files and a .wad">Files…</button>
+    <input type="file" id="files" multiple hidden>
+  </div>
+  <details>
+    <summary>Keys</summary>
+    <table>
+      <tr><th>Keyboard</th><th>Camera key</th><th>In the game</th><th>In a menu</th></tr>
+      <tr><td>Up, W</td><td>UP</td><td>forward</td><td>up</td></tr>
+      <tr><td>Down, S</td><td>DOWN</td><td>backward</td><td>down</td></tr>
+      <tr><td>Left, A</td><td>BACK</td><td>turn left</td><td>back</td></tr>
+      <tr><td>Right, D</td><td>M</td><td>turn right</td><td>enter</td></tr>
+      <tr><td>Space, Ctrl</td><td>SHUTTER</td><td>fire</td><td>enter</td></tr>
+      <tr><td>Return, E</td><td>PRINT</td><td>use / open</td><td>value -</td></tr>
+      <tr><td>Esc, P, Tab</td><td>POWER</td><td colspan="2">tap: next weapon; hold 0.65 s: menu; hold 3 s: power off (the emulator stops)</td></tr>
+    </table>
+    <p>On the title screen any key opens the menu. All seven keys are one resistor ladder, so one key at a time: the key pressed last wins.</p>
+  </details>
+  <details id="logbox">
+    <summary>Console of the image (UART) and emulator log</summary>
+    <pre id="log"></pre>
+  </details>
+</main>
+<script type="module" src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,17 @@
+--- a/src/main.c	2026-12-20 20:48:11
++++ b/src/main.c	2026-12-20 21:04:28
+@@ -42,6 +42,14 @@
+     panel_render(image, soc_backlight());
+     if (png_write(path, image, VIEW_W, VIEW_H, scale)) fprintf(stderr, "vpcemu: cannot write %s\n", path);
+     else fprintf(stderr, "[shot %9.4fs] %s\n", (double)now_ps() / 1e12, path);
++    if (getenv("VPC_TRACE")) {
++        uint64_t h1 = 0xcbf29ce484222325ull, h2 = h1, h3 = h1; const uint8_t *q;
++        q = (const uint8_t *)image; for (size_t i = 0; i < sizeof image; ++i) { h1 ^= q[i]; h1 *= 0x100000001b3ull; }
++        q = ddr; for (size_t i = 0; i < DDR_SIZE; ++i) { h2 ^= q[i]; h2 *= 0x100000001b3ull; }
++        q = (const uint8_t *)R; for (size_t i = 0; i < sizeof R; ++i) { h3 ^= q[i]; h3 *= 0x100000001b3ull; }
++        fprintf(stderr, "[trace] t_ps=%llu cycles=%llu pc=%08x fb=%016llx ram=%016llx regs=%016llx frames=%llu pixels=%llu\n", (unsigned long long)now_ps(), (unsigned long long)cycles, PC,
++                (unsigned long long)h1, (unsigned long long)h2, (unsigned long long)h3, (unsigned long long)frames_dma, (unsigned long long)panel_pixels);
++    }
+ }
+ static void schedule(double t) {
+     int key = -1;

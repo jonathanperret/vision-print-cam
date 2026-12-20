@@ -1,0 +1,8 @@
+[package]
+name = "vpc-core"
+description = "Vision Print Camera 211646 (AppoTech JT5295) emulator core: CPU, SoC, panel, timing. No platform code, no dependencies."
+version.workspace = true
+edition.workspace = true
+
+[lib]
+path = "src/lib.rs"

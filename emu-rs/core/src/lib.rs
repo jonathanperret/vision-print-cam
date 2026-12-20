@@ -1,0 +1,402 @@
+//! Emulator core for the Vision Print Camera 211646 (AppoTech JT5295): a port of the C emulator in `../emu/src`
+//! (cpu.c, soc.c, panel.c and the launch part of main.c). Behaviour, timing and log texts follow the C code line
+//! by line so that both can be compared; see `../emu/README.md` for where each modelled fact comes from.
+//!
+//! No platform code: everything that leaves the core (log lines, UART lines, audio samples) goes through [`Host`].
+#![no_std]
+extern crate alloc;
+
+use alloc::boxed::Box;
+use alloc::vec;
+use alloc::vec::Vec;
+use core::fmt;
+
+mod cpu;
+pub mod launch;
+mod panel;
+mod soc;
+
+pub use panel::{PANEL_H, PANEL_W, VIEW_H, VIEW_W};
+
+pub const DDR_BASE: u32 = 0x0200_0000;
+pub const DDR_SIZE: u32 = 0x0040_0000;
+/// On-chip RAM from address 0; real size unverified (the loader's stack is at 0x4f6c).
+pub const SRAM_SIZE: u32 = 0x0001_0000;
+pub const ROM_BASE: u32 = 0x0010_0000;
+pub const ROM_SIZE: u32 = 0x0001_0000;
+/// BootROM 0xCB helper: the instruction after its `l.jalr r6`.
+pub const ROM_RETURN: u32 = 0x0010_2564;
+/// BootROM loader entry the SDK jumps to (apx_bootrom).
+pub const ROM_LOADER: u32 = 0x0010_385c;
+/// A little below the loader's initial stack 0x4f6c (BootROM 0x104864).
+pub const LOADER_SP: u32 = 0x0000_4f00;
+/// One 32768 Hz reference tick in picoseconds.
+pub const TICK_PS: u64 = 30_517_578;
+pub const FLASH_SIZE: u32 = 0x0020_0000;
+
+pub const RUNNING: u8 = 0;
+pub const STOP_RETURN: u8 = 1;
+pub const STOP_LOADER: u8 = 2;
+pub const STOP_ROM: u8 = 3;
+pub const STOP_FAULT: u8 = 4;
+pub const STOP_WDT_RESET: u8 = 5;
+pub const STOP_POWER_OFF: u8 = 6;
+pub const STOP_QUIT: u8 = 7;
+pub const STOP_NAMES: [&str; 8] = [
+    "running",
+    "the payload returned to the BootROM loader",
+    "the image jumped to the BootROM loader entry",
+    "execution entered the BootROM (not emulated)",
+    "CPU fault without a handler",
+    "watchdog reset requested",
+    "power-off sequence sent to the PM chip",
+    "quit",
+];
+
+/// The seven keys and the ladder values a running image read on the real camera (AGENTS.md, logs/keys-165958.log).
+pub const KEYS: [(&str, u32); 7] =
+    [("POWER", 6), ("UP", 131), ("SHUTTER", 240), ("BACK", 514), ("M", 705), ("PRINT", 788), ("DOWN", 916)];
+pub const ADC_IDLE: u32 = 1023;
+
+/// Index into [`KEYS`] for a camera key name, case ignored.
+pub fn key_index(name: &str) -> Option<usize> {
+    KEYS.iter().position(|(n, _)| n.eq_ignore_ascii_case(name))
+}
+
+/// What the core hands to its front end.
+pub trait Host {
+    /// A log line of the emulator itself (`[emu <time> pc=<pc>] <message>` in the C emulator).
+    fn log(&mut self, now_ps: u64, pc: u32, message: fmt::Arguments);
+    /// One line of the image's UART console, without the line end.
+    fn uart_line(&mut self, now_ps: u64, line: &[u8]);
+    /// DAC output: 16-bit mono samples at `rate` Hz, a continuous stream from emulated time 0 (silence when idle).
+    fn audio(&mut self, samples: &[i16], rate: u32);
+}
+
+/// Scripted and held keys: one ladder, one value. A scripted press wins, then the key held last.
+#[derive(Default)]
+pub struct Keys {
+    /// (from, until, key index), emulated seconds.
+    pub script: Vec<(f64, f64, usize)>,
+    pub held: Vec<usize>,
+}
+impl Keys {
+    pub fn press(&mut self, key: usize) {
+        self.release(key);
+        if self.held.len() < KEYS.len() {
+            self.held.push(key);
+        }
+    }
+    pub fn release(&mut self, key: usize) {
+        self.held.retain(|&k| k != key);
+    }
+    /// The ladder value at emulated time `t` (seconds), as `schedule()` of the C emulator picks it.
+    pub fn adc_at(&self, t: f64) -> u32 {
+        let mut key = None;
+        for &(at, until, k) in &self.script {
+            if t >= at && t < until {
+                key = Some(k);
+            }
+        }
+        if key.is_none() {
+            key = self.held.last().copied();
+        }
+        match key {
+            Some(k) => KEYS[k].1,
+            None => ADC_IDLE,
+        }
+    }
+}
+
+pub(crate) const ONCE_SLOTS: usize = 8192;
+
+pub(crate) enum Region {
+    Ddr,
+    Sram,
+    Rom,
+}
+
+pub struct Emu<H: Host> {
+    pub host: H,
+    /// 0 quiet, 1 `-v`, 2 `-vv` of the C emulator.
+    pub verbose: u8,
+
+    // cpu.c
+    pub r: [u32; 32],
+    pub pc: u32,
+    pub(crate) f: bool,
+    pub(crate) cy: bool,
+    pub cycles: u64,
+    pub(crate) ddr: Box<[u8; DDR_SIZE as usize]>,
+    pub(crate) sram: Box<[u8; SRAM_SIZE as usize]>,
+    pub(crate) rom: Box<[u8; ROM_SIZE as usize]>,
+    pub stop_reason: u8,
+    once: Box<[u64; ONCE_SLOTS]>,
+    /// Bytes read from the BootROM area by the image (the area reads zero unless `load_rom` was called).
+    pub rom_reads: u64,
+    /// How many times the image read and wrote a peripheral register.
+    pub spr_reads: u64,
+    pub spr_writes: u64,
+
+    // soc.c
+    pub(crate) sprv: Box<[u32; 0x10000]>,
+    pub cpu_hz: u32,
+    pub frames_dma: u64,
+    pub bytes_pio: u64,
+    pub(crate) base_ps: u64,
+    pub(crate) base_cycles: u64,
+    pub(crate) period_ps: u32,
+    pub(crate) pm: [u8; 256],
+    pub(crate) pm_address: u8,
+    pub(crate) pm_out: u8,
+    pub(crate) pm_phase: u32,
+    pub(crate) key_adc: u32,
+    pub(crate) lcd_flags: u32,
+    pub(crate) dma_busy: bool,
+    pub(crate) dma_done_ps: u64,
+    /// SPI flash contents. `None` reads as erased (ff) and is only allocated if the image programs or erases.
+    pub(crate) flash: Option<Vec<u8>>,
+    pub(crate) flash_address: u32,
+    pub(crate) spi_flags: u32,
+    pub(crate) flash_command: u32,
+    pub(crate) flash_count: u32,
+    pub(crate) flash_wel: bool,
+    /// Bytes exchanged with the SPI flash while it was selected.
+    pub flash_bytes: u64,
+    pub(crate) aq: [(u32, u32); 4],
+    pub(crate) aq_count: usize,
+    pub(crate) a_position: u32,
+    pub(crate) a_remaining: u32,
+    pub(crate) a_status: u32,
+    pub(crate) codec: [u32; 64],
+    pub(crate) a_rate: u32,
+    pub(crate) a_playing: bool,
+    pub(crate) a_time_ps: u64,
+    pub(crate) uart_line: [u8; 256],
+    pub(crate) uart_n: usize,
+
+    // panel.c
+    pub(crate) panel: panel::Panel,
+}
+
+fn boxed<T: Clone, const N: usize>(value: T) -> Box<[T; N]> {
+    match vec![value; N].into_boxed_slice().try_into() {
+        Ok(b) => b,
+        Err(_) => unreachable!(),
+    }
+}
+
+macro_rules! elog {
+    ($emu:expr, $($arg:tt)*) => {{
+        let (now, pc) = ($emu.now_ps(), $emu.pc);
+        $emu.host.log(now, pc, format_args!($($arg)*));
+    }};
+}
+pub(crate) use elog;
+
+impl<H: Host> Emu<H> {
+    /// `cpu_init()` followed by `soc_init()`: zeroed memory, the registers the BootROM loader hands over.
+    pub fn new(host: H) -> Self {
+        let mut emu = Emu {
+            host,
+            verbose: 0,
+            r: [0; 32],
+            pc: 0,
+            f: false,
+            cy: false,
+            cycles: 0,
+            ddr: boxed(0u8),
+            sram: boxed(0u8),
+            rom: boxed(0u8),
+            stop_reason: RUNNING,
+            once: boxed(0u64),
+            rom_reads: 0,
+            spr_reads: 0,
+            spr_writes: 0,
+            sprv: boxed(0u32),
+            cpu_hz: 0,
+            frames_dma: 0,
+            bytes_pio: 0,
+            base_ps: 0,
+            base_cycles: 0,
+            period_ps: 0,
+            pm: [0; 256],
+            pm_address: 0,
+            pm_out: 0,
+            pm_phase: 0,
+            key_adc: ADC_IDLE,
+            lcd_flags: 0x10,
+            dma_busy: false,
+            dma_done_ps: 0,
+            flash: None,
+            flash_address: 0,
+            spi_flags: 0,
+            flash_command: 0,
+            flash_count: 0,
+            flash_wel: false,
+            flash_bytes: 0,
+            aq: [(0, 0); 4],
+            aq_count: 0,
+            a_position: 0,
+            a_remaining: 0,
+            a_status: 0,
+            codec: [0; 64],
+            a_rate: 16000,
+            a_playing: false,
+            a_time_ps: 0,
+            uart_line: [0; 256],
+            uart_n: 0,
+            panel: panel::Panel::new(),
+        };
+        emu.soc_init();
+        emu
+    }
+
+    /// 1 the first time this (kind, address) is seen. Same fixed table as the C emulator: silent once it is full.
+    pub(crate) fn log_once(&mut self, kind: u32, address: u32) -> bool {
+        let key = ((kind as u64 + 1) << 32) | address as u64;
+        let mut i = ((key.wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 51) as usize) % ONCE_SLOTS;
+        for _ in 0..ONCE_SLOTS {
+            if self.once[i] == key {
+                return false;
+            }
+            if self.once[i] == 0 {
+                self.once[i] = key;
+                return true;
+            }
+            i = (i + 1) % ONCE_SLOTS;
+        }
+        false
+    }
+
+    /// `mem_ptr()`: where `n` bytes at `a` live, or `None` outside the modelled memory. The BootROM is read-only.
+    pub(crate) fn locate(a: u32, n: u32, writing: bool) -> Option<(Region, usize)> {
+        let o = a.wrapping_sub(DDR_BASE);
+        if o < DDR_SIZE && n <= DDR_SIZE - o {
+            return Some((Region::Ddr, o as usize));
+        }
+        if a < SRAM_SIZE && n <= SRAM_SIZE - a {
+            return Some((Region::Sram, a as usize));
+        }
+        let o = a.wrapping_sub(ROM_BASE);
+        if !writing && o < ROM_SIZE && n <= ROM_SIZE - o {
+            return Some((Region::Rom, o as usize));
+        }
+        None
+    }
+    /// Read access to `n` bytes of memory at `a`.
+    pub fn mem(&self, a: u32, n: u32) -> Option<&[u8]> {
+        let (region, o) = Self::locate(a, n, false)?;
+        let n = n as usize;
+        Some(match region {
+            Region::Ddr => &self.ddr[o..o + n],
+            Region::Sram => &self.sram[o..o + n],
+            Region::Rom => &self.rom[o..o + n],
+        })
+    }
+    /// Write access to `n` bytes of RAM at `a`.
+    pub fn mem_mut(&mut self, a: u32, n: u32) -> Option<&mut [u8]> {
+        let (region, o) = Self::locate(a, n, true)?;
+        let n = n as usize;
+        match region {
+            Region::Ddr => Some(&mut self.ddr[o..o + n]),
+            Region::Sram => Some(&mut self.sram[o..o + n]),
+            Region::Rom => None,
+        }
+    }
+    /// The whole 4 MiB of DDR RAM.
+    pub fn ddr(&self) -> &[u8] {
+        &self.ddr[..]
+    }
+    pub fn ddr_mut(&mut self) -> &mut [u8] {
+        &mut self.ddr[..]
+    }
+
+    /// The BootROM contents (64 KiB at 0x100000, readable, never executed). Without it the area reads zero.
+    pub fn load_rom(&mut self, data: &[u8]) {
+        let n = data.len().min(ROM_SIZE as usize);
+        self.rom[..n].copy_from_slice(&data[..n]);
+    }
+    /// The SPI flash contents (2 MiB). Without it the flash reads ff. Never written back anywhere.
+    pub fn load_flash(&mut self, data: &[u8]) {
+        let mut flash = vec![0xffu8; FLASH_SIZE as usize];
+        let n = data.len().min(flash.len());
+        flash[..n].copy_from_slice(&data[..n]);
+        self.flash = Some(flash);
+    }
+
+    /// The BootROM's 0xCB helper (0x102530): r3 = the command's address argument, r9 = the instruction after its
+    /// `l.jalr`, on the loader's stack.
+    pub fn enter(&mut self, entry: u32, parameter: u32) {
+        self.r = [0; 32];
+        self.r[1] = LOADER_SP;
+        self.r[3] = parameter;
+        self.r[6] = entry;
+        self.r[9] = ROM_RETURN;
+        self.pc = entry;
+        self.stop_reason = RUNNING;
+    }
+
+    /// Emulated time since the start, in picoseconds.
+    #[inline]
+    pub fn now_ps(&self) -> u64 {
+        self.base_ps + (self.cycles - self.base_cycles) * self.period_ps as u64
+    }
+    /// Emulated time since the start, in seconds.
+    pub fn now(&self) -> f64 {
+        self.now_ps() as f64 / 1e12
+    }
+
+    /// One slice of the C emulator's `advance()`: a millisecond of CPU at the current clock, then the audio service.
+    /// Set the key with [`Emu::set_key_adc`] before each slice.
+    pub fn step_slice(&mut self) {
+        self.run(self.cycles + (self.cpu_hz / 1000) as u64);
+        self.service();
+    }
+
+    /// The picture as 0xAARRGGBB words, VIEW_W x VIEW_H, as seen with the camera held normally. Black unless the
+    /// panel is awake, on and lit.
+    pub fn render_argb(&self, out: &mut [u32]) {
+        self.panel.render(self.backlight(), |i, r, g, b| out[i] = 0xff00_0000 | r << 16 | g << 8 | b);
+    }
+    /// The same picture as bytes R, G, B, A (what a canvas `ImageData` wants).
+    pub fn render_rgba(&self, out: &mut [u8]) {
+        self.panel.render(self.backlight(), |i, r, g, b| {
+            out[i * 4..i * 4 + 4].copy_from_slice(&[r as u8, g as u8, b as u8, 255]);
+        });
+    }
+
+    /// FNV-1a over the DDR RAM, for comparing runs.
+    pub fn hash_ram(&self) -> u64 {
+        fnv1a(&self.ddr[..])
+    }
+    /// FNV-1a over the 32 registers as little-endian words.
+    pub fn hash_regs(&self) -> u64 {
+        let mut h = FNV_INIT;
+        for r in self.r {
+            h = fnv1a_more(h, &r.to_le_bytes());
+        }
+        h
+    }
+    /// FNV-1a over the rendered picture as little-endian 0xAARRGGBB words.
+    pub fn hash_picture(&self) -> u64 {
+        let mut h = FNV_INIT;
+        self.panel.render(self.backlight(), |_, r, g, b| h = fnv1a_more(h, &[b as u8, g as u8, r as u8, 255]));
+        h
+    }
+    pub fn panel_pixels(&self) -> u64 {
+        self.panel.pixels
+    }
+}
+
+pub const FNV_INIT: u64 = 0xcbf2_9ce4_8422_2325;
+pub fn fnv1a_more(mut h: u64, data: &[u8]) -> u64 {
+    for &b in data {
+        h ^= b as u64;
+        h = h.wrapping_mul(0x0000_0100_0000_01b3);
+    }
+    h
+}
+pub fn fnv1a(data: &[u8]) -> u64 {
+    fnv1a_more(FNV_INIT, data)
+}

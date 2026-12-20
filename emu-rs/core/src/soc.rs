@@ -1,0 +1,618 @@
+//! JT5295 peripherals, all in the SPR space (port of emu/src/soc.c). Register meanings come from the SDK sources
+//! and the values tools/lcdprobe.py read from the real camera while the BootROM loader was running.
+use crate::{elog, Emu, Host, Region, FLASH_SIZE, STOP_POWER_OFF, STOP_WDT_RESET, TICK_PS};
+use alloc::vec;
+
+const JEDEC: [u8; 3] = [0x5e, 0x40, 0x15];
+
+#[inline]
+fn clamp8(v: i32) -> u32 {
+    if v < 0 {
+        0
+    } else if v > 255 {
+        255
+    } else {
+        v as u32
+    }
+}
+
+fn known_storage(s: u32) -> bool {
+    s == 0x11 || s == 0x18 || s == 0x20 || s == 0x30 || s == 0x40 ||       // CPU status and exception registers
+        (0x1800..=0x181c).contains(&s) || (0x2000..=0x2008).contains(&s) ||  // cache control and maintenance
+        s == 0x4800 ||                                                       // interrupt mask
+        (0x8000..=0x83fc).contains(&s) ||                                    // GPIO latches, direction, pulls, pin mux
+        (0x8840..=0x887c).contains(&s) ||                                    // clock gates, dividers, analog control
+        (0x9000..=0x900c).contains(&s) || (0x9244..=0x927c).contains(&s) ||  // SPI
+        (0x9080..=0x908c).contains(&s) || (0x9140..=0x9160).contains(&s) || (0x9170..=0x9178).contains(&s) ||
+        (0x9800..=0x9808).contains(&s) || (0x9840..=0x9870).contains(&s) ||  // timer; USB vendor registers
+        (0xa000..=0xa0fc).contains(&s) ||                                    // USB core
+        (0xa800..=0xa86c).contains(&s) || (0xc800..=0xc92c).contains(&s) ||  // LCD and compositor
+        (0xd800..=0xd840).contains(&s) || s == 0x880c || s == 0x88e0 || s == 0x88ec
+}
+
+impl<H: Host> Emu<H> {
+    fn set_cpu_hz(&mut self, hz: u32) {
+        self.base_ps = self.now_ps();
+        self.base_cycles = self.cycles;
+        self.cpu_hz = hz;
+        self.period_ps = (1_000_000_000_000u64 / hz as u64) as u32;
+    }
+
+    pub(crate) fn soc_init(&mut self) {
+        self.sprv.fill(0);
+        self.base_ps = 0;
+        self.base_cycles = self.cycles;
+        self.set_cpu_hz(96_000_000);
+        // The state the BootROM loader hands over, read from the real camera (logs/lcdprobe-20261220-165202.json, "before").
+        const SEEN: [(usize, u32); 28] = [
+            (0x4800, 0x00808000), (0x8840, 0x00008000), (0x8348, 0x00000b43), (0x887c, 0x00000028), (0x886c, 0x115a3c1f),
+            (0x8874, 0x00000200), (0x8388, 0x0000ffff), (0x8048, 0x0000e01f), (0x8108, 0x0000ffff), (0x8390, 0x00000fff),
+            (0x8050, 0x000003e9), (0x8110, 0x000003ff), (0x8010, 0x00000016), (0x88e0, 0x00220241), (0xa800, 0x00000031),
+            (0xa804, 0x00980000), (0xa808, 6), (0xa80c, 0x44), (0xa810, 0x090000ff), (0xa840, 0xf0), (0xa844, 0x140),
+            (0xa848, 0xef), (0xa84c, 0x13f), (0xa854, 0x000257ff), (0xa85c, 0x82100008), (0xc800, 1), (0xc818, 0x00052081),
+            (0x880c, 0x1d),
+        ];
+        for (s, v) in SEEN {
+            self.sprv[s] = v;
+        }
+        // What sdk/src/clock.c requires of a USB launch ("loader-96"): the 96 MHz PLL pair and the timer set-up.
+        self.sprv[0x8858] = 0x1623;
+        self.sprv[0x885c] = 0x0b71b000;
+        self.sprv[0x9800] = 0x721;
+        self.sprv[0x9808] = 0x3fff;
+        self.pm = [0; 256];
+        self.pm[0x40] = 0x16;
+        self.pm[0x42] = 0x50;
+        self.pm[0x44] = 0x00;
+        self.pm[0x54] = 0x21;
+        self.pm[0x58] = 0x0c;
+        self.pm[0x5a] = 0x08; // same log
+        self.pm_phase = 0;
+        self.lcd_flags = 0x10;
+        self.dma_busy = false;
+        self.aq_count = 0;
+        self.a_playing = false;
+        self.a_remaining = 0;
+        self.a_status = 0;
+        self.a_time_ps = 0;
+    }
+
+    // ---- power-management chip behind 0x88e0/0x88ec (sdk/src/power.c): address byte, then value byte; odd address = write to address-1
+    pub fn backlight(&self) -> bool {
+        self.pm[0x54] & 0x40 != 0
+    }
+    fn pm_byte(&mut self, value: u32) {
+        if self.sprv[0x88e0] & 0x100 == 0 {
+            if self.log_once(10, self.pc) {
+                elog!(self, "PM data byte written outside a transaction: ignored");
+            }
+            return;
+        }
+        if self.pm_phase == 0 {
+            self.pm_address = value as u8;
+            self.pm_out = 0;
+        } else if self.pm_phase == 1 {
+            if self.pm_address & 1 != 0 {
+                let reg = (self.pm_address & 0xfe) as usize;
+                let old = self.pm[reg] as u32;
+                self.pm[reg] = value as u8;
+                self.pm_out = 0;
+                if reg == 0x54 && ((old ^ value) & 0x40) != 0 {
+                    elog!(self, "backlight {} (PM 0x54 = {:02x})", if value & 0x40 != 0 { "ON" } else { "off" }, value & 255);
+                } else if self.verbose != 0 {
+                    elog!(self, "PM write {:02x} = {:02x}", reg, value & 255);
+                }
+                if reg == 0x40 && value == 0x02 {
+                    elog!(self, "PM 0x40 = 02: main power domain released");
+                    self.stop_reason = STOP_POWER_OFF;
+                }
+            } else {
+                self.pm_out = self.pm[self.pm_address as usize];
+            }
+        }
+        self.pm_phase = self.pm_phase.wrapping_add(1);
+    }
+
+    // ---- key ladder and the other ADC channels (sdk/src/adc.c)
+    /// What ADC channel 3 reads: one of [`crate::KEYS`] or [`crate::ADC_IDLE`].
+    pub fn set_key_adc(&mut self, value: u32) {
+        self.key_adc = value;
+    }
+    fn adc_convert(&mut self, channel: u32) -> u32 {
+        match channel {
+            3 => self.key_adc,
+            9 => 500,  // battery divider: invented value
+            11 => 246, // internal reference: the value research/battery-spi.md quotes
+            _ => {
+                if self.log_once(11, channel) {
+                    elog!(self, "ADC channel {} is not modelled: reads 0", channel);
+                }
+                0
+            }
+        }
+    }
+
+    // ---- screen: PIO bytes through 0xa858, frames through the compositor (sdk/src/display_st7789.c)
+    #[inline]
+    fn rs_is_data(&self) -> bool {
+        (self.sprv[0x8010] >> 2) & 1 != 0 // PE2
+    }
+    fn lcd_poll(&mut self) {
+        if self.dma_busy && self.now_ps() >= self.dma_done_ps {
+            self.dma_busy = false;
+            self.lcd_flags |= 8;
+            self.sprv[0xc80c] |= 1;
+        }
+    }
+    fn region(&self, region: &Region) -> &[u8] {
+        match region {
+            Region::Ddr => &self.ddr[..],
+            Region::Sram => &self.sram[..],
+            Region::Rom => &self.rom[..],
+        }
+    }
+    fn lcd_frame(&mut self) {
+        if self.sprv[0xc800] & 1 == 0 || self.sprv[0xc818] & 1 == 0 {
+            if self.log_once(12, self.pc) {
+                elog!(self, "LCD frame trigger without the compositor's main plane (c800={:x} c818={:x}): not modelled", self.sprv[0xc800], self.sprv[0xc818]);
+            }
+            return;
+        }
+        let w = (self.sprv[0xc810] & 0xffff) + 1;
+        let h = (self.sprv[0xc810] >> 16) + 1;
+        let pitch = self.sprv[0xc82c].wrapping_mul(4);
+        let cpitch = self.sprv[0xc834].wrapping_mul(4);
+        let luma = Self::locate(self.sprv[0xc828], pitch.wrapping_mul(h), false);
+        let chroma = Self::locate(self.sprv[0xc830], cpitch.wrapping_mul((h + 1) / 2), false);
+        let (luma, chroma) = match (luma, chroma) {
+            (Some(l), Some(c)) if pitch >= w && w <= 1024 && h <= 1024 => (l, c),
+            _ => {
+                if self.log_once(13, self.pc) {
+                    elog!(self, "LCD frame with bad planes (Y {:08x} VU {:08x} pitch {}, {}x{}): ignored", self.sprv[0xc828], self.sprv[0xc830], pitch, w, h);
+                }
+                return;
+            }
+        };
+        if self.sprv[0xc818] != 0x52081 && self.log_once(14, self.sprv[0xc818]) {
+            elog!(self, "compositor mode c818={:x} is not the SDK's 0x52081: treated the same (NV21 to RGB565, 1:1)", self.sprv[0xc818]);
+        }
+        if self.sprv[0xa85c] != 0x02100008 && self.log_once(15, self.sprv[0xa85c]) {
+            elog!(self, "LCD packing word a85c={:08x} is not the SDK's 02100008: treated the same", self.sprv[0xa85c]);
+        }
+        let bytes = self.sprv[0xa854].wrapping_add(1);
+        let mut sent: u32 = 0;
+        let data = self.rs_is_data();
+        let (w, h, pitch, cpitch) = (w as usize, h as usize, pitch as usize, cpitch as usize);
+        // The chroma row is read up to column w-1 even when its pitch is shorter (the C code does the same through a
+        // raw pointer); a read past the end of the memory area gives 0 here.
+        let mut line = [0u16; 1024];
+        let mut y = 0;
+        while y < h && sent.wrapping_add(2) <= bytes {
+            let mut n = 0;
+            {
+                let yr = self.region(&luma.0).get(luma.1 + y * pitch..).unwrap_or(&[]);
+                let cr = self.region(&chroma.0).get(chroma.1 + (y / 2) * cpitch..).unwrap_or(&[]);
+                let mut x = 0;
+                while x < w && sent.wrapping_add(2) <= bytes {
+                    // full-range BT.601, V first
+                    let yy = yr.get(x).copied().unwrap_or(0) as i32;
+                    let v = cr.get(x & !1).copied().unwrap_or(0) as i32 - 128;
+                    let u = cr.get(x | 1).copied().unwrap_or(0) as i32 - 128;
+                    let r = clamp8(yy + ((359 * v) >> 8));
+                    let g = clamp8(yy - ((88 * u + 183 * v) >> 8));
+                    let b = clamp8(yy + ((454 * u) >> 8));
+                    line[n] = ((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)) as u16;
+                    n += 1;
+                    x += 1;
+                    sent = sent.wrapping_add(2);
+                }
+            }
+            for &pixel in &line[..n] {
+                self.panel_byte(pixel as u32 >> 8, data);
+                self.panel_byte(pixel as u32 & 255, data);
+            }
+            y += 1;
+        }
+        self.frames_dma += 1;
+        // Duration: one byte per 1.6 LCD clocks, fitted to the one figure in research/display-dma.md (220x176 in
+        // about 17 ms at divider 20). Unverified.
+        let divider = (self.sprv[0x887c] >> 2) + 1;
+        self.dma_busy = true;
+        self.dma_done_ps = self.now_ps() + sent as u64 * divider as u64 * 8 / 5 * self.period_ps as u64;
+    }
+
+    // ---- SPI NOR flash on 0x9000/0x9244.. (sdk/src/spi.c). Writes change the in-memory copy only.
+    fn flash_mut(&mut self) -> &mut [u8] {
+        self.flash.get_or_insert_with(|| vec![0xffu8; FLASH_SIZE as usize])
+    }
+    fn flash_byte(&mut self, out: u32) -> u32 {
+        let mut input = 0xff;
+        let n = self.flash_count;
+        self.flash_count = self.flash_count.wrapping_add(1);
+        self.flash_bytes += 1;
+        if n == 0 {
+            self.flash_command = out;
+            self.flash_address = 0;
+            if !matches!(out, 0x9f | 0x05 | 0x06 | 0x03 | 0x02 | 0x20) && self.log_once(16, out) {
+                elog!(self, "SPI flash command {:02x} is not modelled", out);
+            }
+            if out == 0x06 {
+                self.flash_wel = true;
+            }
+            return input;
+        }
+        match self.flash_command {
+            0x9f => input = JEDEC[((n - 1) % 3) as usize] as u32,
+            0x05 => input = if self.flash_wel { 2 } else { 0 },
+            0x03 => {
+                if n <= 3 {
+                    self.flash_address = self.flash_address << 8 | out;
+                } else {
+                    let a = (self.flash_address % FLASH_SIZE) as usize;
+                    self.flash_address = self.flash_address.wrapping_add(1);
+                    input = match &self.flash {
+                        Some(flash) => flash[a] as u32,
+                        None => 0xff,
+                    };
+                }
+            }
+            0x02 => {
+                if n <= 3 {
+                    self.flash_address = self.flash_address << 8 | out;
+                } else if self.flash_wel {
+                    let a = (self.flash_address % FLASH_SIZE) as usize;
+                    self.flash_address = self.flash_address.wrapping_add(1);
+                    self.flash_mut()[a] &= out as u8;
+                }
+            }
+            0x20 => {
+                if n <= 3 {
+                    self.flash_address = self.flash_address << 8 | out;
+                }
+                if n == 3 && self.flash_wel {
+                    let start = (self.flash_address % FLASH_SIZE & !0xfff) as usize;
+                    self.flash_mut()[start..start + 0x1000].fill(0xff);
+                    elog!(self, "SPI flash sector {:06x} erased (in the emulator's memory copy only)", self.flash_address & !0xfff);
+                }
+            }
+            _ => {}
+        }
+        input
+    }
+    fn spi_start(&mut self, value: u32) {
+        self.spi_flags &= !((value >> 16) & 0x3ff);
+        let selected = self.sprv[0x9000] & 0x4000 == 0;
+        if value & 1 != 0 {
+            let input = if selected { self.flash_byte(self.sprv[0x9250] & 255) } else { 0xff };
+            if self.sprv[0x9000] & 0x80 != 0 {
+                self.sprv[0x9250] = input;
+            }
+            self.spi_flags |= 1;
+        }
+        if value & 2 != 0 {
+            let length = self.sprv[0x9254].wrapping_add(1).wrapping_mul(4);
+            let address = self.sprv[0x9258];
+            if Self::locate(address, length, true).is_none() {
+                if self.log_once(17, self.pc) {
+                    elog!(self, "SPI DMA to {:08x} + {} outside memory: ignored", address, length);
+                }
+            } else if self.sprv[0x900c] & 0x80 != 0 {
+                for i in 0..length {
+                    let byte = if selected { self.flash_byte(0xff) as u8 } else { 0xff };
+                    if let Some(p) = self.mem_mut(address.wrapping_add(i), 1) {
+                        p[0] = byte;
+                    }
+                }
+            } else {
+                for i in 0..length {
+                    if selected {
+                        let byte = self.mem(address.wrapping_add(i), 1).map_or(0, |p| p[0]);
+                        self.flash_byte(byte as u32);
+                    }
+                }
+            }
+            self.spi_flags |= 2;
+        }
+    }
+
+    // ---- audio DAC 0x9140.. (sdk/src/audio.c): 16-bit mono blocks by DMA, with a one-deep queue; codec registers through 0x915c/0x9160
+    fn audio_stop_playing(&mut self) {
+        self.a_playing = false;
+        self.a_status |= 4;
+        self.a_remaining = 0;
+    }
+    fn audio_run(&mut self) {
+        let now = self.now_ps();
+        let step = 1_000_000_000_000u64 / self.a_rate as u64;
+        let mut buffer = [0i16; 256];
+        let mut n = 0;
+        while now - self.a_time_ps >= step {
+            self.a_time_ps += step;
+            let mut sample = 0i16;
+            if self.a_playing {
+                if self.aq_count == 0 {
+                    self.audio_stop_playing();
+                } else {
+                    let address = self.aq[0].0.wrapping_add(self.a_position.wrapping_mul(2));
+                    if let Some(p) = self.mem(address, 2) {
+                        sample = i16::from_le_bytes([p[0], p[1]]);
+                    }
+                    if self.a_remaining != 0 {
+                        self.a_remaining -= 1;
+                    }
+                    self.a_position = self.a_position.wrapping_add(1);
+                    if self.a_position >= self.aq[0].1 {
+                        self.a_position = 0;
+                        self.aq_count -= 1;
+                        self.aq.copy_within(1..1 + self.aq_count, 0);
+                        if self.aq_count == 0 {
+                            self.audio_stop_playing();
+                        }
+                    }
+                }
+            }
+            buffer[n] = sample;
+            n += 1;
+            if n == 256 {
+                self.host.audio(&buffer, self.a_rate);
+                n = 0;
+            }
+        }
+        if n != 0 {
+            self.host.audio(&buffer[..n], self.a_rate);
+        }
+    }
+    /// Call regularly (every emulated millisecond): audio.
+    pub fn service(&mut self) {
+        self.audio_run();
+    }
+    fn codec_rate(&mut self) -> u32 {
+        let selector = (self.codec[0] >> 4) & 15; // board.h APX_AUDIO_SELECTOR_*: 144 MHz 10/6/2, 96 MHz 8/4/0
+        let base = if self.cpu_hz > 120_000_000 { 2 } else { 0 };
+        if selector == base + 8 {
+            return 8000;
+        }
+        if selector == base + 4 {
+            return 16000;
+        }
+        if selector == base {
+            return 32000;
+        }
+        if self.log_once(18, selector) {
+            elog!(self, "audio rate selector {} unknown: 16000 Hz assumed", selector);
+        }
+        16000
+    }
+
+    fn uart_put(&mut self, c: u32) {
+        let c = c as u8;
+        if c == b'\r' {
+            return;
+        }
+        if c == b'\n' || self.uart_n == self.uart_line.len() - 1 {
+            let now = self.now_ps();
+            self.host.uart_line(now, &self.uart_line[..self.uart_n]);
+            self.uart_n = 0;
+            if c == b'\n' {
+                return;
+            }
+        }
+        self.uart_line[self.uart_n] = c;
+        self.uart_n += 1;
+    }
+
+    // ---- register table
+    pub(crate) fn spr_read(&mut self, s: u32) -> u32 {
+        self.spr_reads += 1;
+        let s = s & 0xffff;
+        let i = s as usize;
+        match s {
+            0x9804 => return ((self.now_ps() / TICK_PS) as u32) & 0x3fff,
+            0xa804 => {
+                self.lcd_poll();
+                return (if self.dma_busy { 0 } else { 0x8000_0000 }) | (self.sprv[i] & 0x00ff_0000) | self.lcd_flags;
+            }
+            0xc80c => {
+                self.lcd_poll();
+                return self.sprv[i];
+            }
+            0x88e0 => return self.sprv[i] & !8, // PM transfer never busy
+            0x88ec => return self.pm_out as u32,
+            0x908c => return 2, // UART: transmitter idle, nothing received
+            0x9088 => return 0,
+            0x9084 => return 0,                     // write-only divider reads zero (board.h)
+            0x9170 => return self.sprv[i] & !0xc0, // ADC: conversion finished
+            0x9178 => return self.sprv[i],
+            0x9248 => return self.spi_flags,
+            0x9150 => {
+                self.audio_run();
+                return self.a_status;
+            }
+            0x9158 => {
+                self.audio_run();
+                return if self.a_playing {
+                    self.a_remaining
+                } else if self.a_status & 4 != 0 {
+                    7
+                } else {
+                    0
+                };
+            }
+            0x915c => return self.sprv[i] & 0x7fff_ffff, // codec transaction never busy
+            0xd804 => return self.sprv[i] | 8,           // USB PHY ready
+            0x880c => return self.sprv[i],
+            _ => {}
+        }
+        if (0xa000..=0xa0fc).contains(&s) {
+            // USB core with no host: no interrupts, no bus reset, empty endpoints
+            let offset = (s - 0xa000) / 4;
+            return if matches!(offset, 0 | 1 | 6 | 7 | 8 | 9 | 0xb | 0xe) { self.sprv[i] } else { 0 };
+        }
+        if !known_storage(s) {
+            if self.log_once(1, s) {
+                elog!(self, "read of unmodelled SPR {:04x}: returns the last value written, {:08x}", s, self.sprv[i]);
+            }
+        } else if self.verbose > 1 && self.log_once(6, s) {
+            elog!(self, "read of storage-only SPR {:04x} = {:08x}", s, self.sprv[i]);
+        }
+        self.sprv[i]
+    }
+
+    pub(crate) fn spr_write(&mut self, s: u32, v: u32) {
+        self.spr_writes += 1;
+        let s = s & 0xffff;
+        let i = s as usize;
+        let old = self.sprv[i];
+        match s {
+            0x8858 => {
+                // PLL1 control, written after the coefficient (clock_pair.S)
+                self.sprv[i] = v;
+                let hz = self.sprv[0x885c] / 2; // 0x112a8800 = 288000000 for 144 MHz, 0x0b71b000 = 192000000 for 96 MHz
+                if (1_000_000..=400_000_000).contains(&hz) {
+                    if hz != self.cpu_hz {
+                        elog!(self, "PLL1: CPU clock {} Hz", hz);
+                        self.set_cpu_hz(hz);
+                    }
+                } else {
+                    elog!(self, "PLL1 coefficient {:08x} not understood: clock unchanged", self.sprv[0x885c]);
+                }
+                return;
+            }
+            0x880c => {
+                // watchdog (sdk/src/watchdog.c)
+                if v == 0x39 {
+                    elog!(self, "watchdog control = 0x39: immediate reset");
+                    self.stop_reason = STOP_WDT_RESET;
+                } else if v == 0x5500 {
+                    self.sprv[i] = 0;
+                } else if (v & 0x70000) == 0x50000 {
+                    self.sprv[i] = 0x18 | (v & 7);
+                } else if self.log_once(19, v) {
+                    elog!(self, "watchdog control write {:08x} not understood", v);
+                }
+                return;
+            }
+            0x88e0 => {
+                if (v & 0x100) != 0 && (old & 0x100) == 0 {
+                    self.pm_phase = 0;
+                }
+                self.sprv[i] = v;
+                return;
+            }
+            0x88ec => {
+                self.pm_byte(v & 255);
+                return;
+            }
+            0x8874 => {
+                // bit 8 set = panel reset line low (display_st7789.c panel_reset)
+                self.sprv[i] = v;
+                if (v & 0x100) != 0 && (old & 0x100) == 0 {
+                    self.panel_hw_reset();
+                }
+                return;
+            }
+            0x9088 => {
+                self.uart_put(v & 255);
+                return;
+            }
+            0x9170 => {
+                self.sprv[i] = v;
+                if v & 0x80 != 0 {
+                    self.sprv[0x9178] = self.adc_convert(v & 15);
+                }
+                return;
+            }
+            0x9244 => {
+                self.sprv[i] = v;
+                self.spi_start(v);
+                return;
+            }
+            0x9248 => {
+                self.spi_flags = v;
+                return;
+            }
+            0x9000 => {
+                self.sprv[i] = v;
+                if (v ^ old) & 0x4000 != 0 {
+                    self.flash_count = 0;
+                }
+                return;
+            }
+            0x914c => {
+                self.audio_run();
+                self.sprv[i] = v;
+                if v == 7 {
+                    self.a_playing = false;
+                    self.aq_count = 0;
+                    self.a_remaining = 0;
+                    self.a_status = 0;
+                    self.a_position = 0;
+                } else if v == 8 {
+                    self.a_rate = self.codec_rate();
+                    self.a_playing = self.aq_count != 0;
+                    self.a_status = 0;
+                } else if self.log_once(20, v) {
+                    elog!(self, "DAC command {:x} not understood", v);
+                }
+                return;
+            }
+            0x9158 => {
+                self.audio_run();
+                if v != 0 {
+                    if self.aq_count < 4 {
+                        self.aq[self.aq_count] = (self.sprv[0x9148], v);
+                        self.aq_count += 1;
+                        self.a_remaining = self.a_remaining.wrapping_add(v);
+                    } else if self.log_once(21, self.pc) {
+                        elog!(self, "DAC queue overflow");
+                    }
+                }
+                return;
+            }
+            0x915c => {
+                self.sprv[i] = v;
+                let index = ((v >> 24) & 63) as usize;
+                if v & 0x4000_0000 != 0 {
+                    self.codec[index] = v & 0xff_ffff;
+                } else {
+                    self.sprv[0x9160] = self.codec[index];
+                }
+                return;
+            }
+            0xa800 => {
+                self.sprv[i] = v;
+                if v & 1 == 0 {
+                    self.dma_busy = false;
+                }
+                if (v & 2) != 0 && (old & 2) == 0 {
+                    self.lcd_frame();
+                }
+                return;
+            }
+            0xa804 => {
+                self.sprv[i] = v & 0x00ff_0000;
+                self.lcd_flags &= !((v >> 8) & 0x1f);
+                return;
+            }
+            0xa858 => {
+                let data = self.rs_is_data();
+                self.panel_byte(v & 255, data);
+                self.bytes_pio += 1;
+                return;
+            }
+            0x181c | 0x180c | 0x1814 => {
+                self.sprv[i] = v; // cache maintenance: nothing to do
+                return;
+            }
+            _ => {}
+        }
+        self.sprv[i] = v;
+        if !known_storage(s) {
+            if self.log_once(2, s) {
+                elog!(self, "write to unmodelled SPR {:04x} = {:08x}: stored only", s, v);
+            }
+        } else if self.verbose > 1 && self.log_once(7, s) {
+            elog!(self, "write to storage-only SPR {:04x} = {:08x}", s, v);
+        }
+    }
+}

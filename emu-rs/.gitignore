@@ -1,0 +1,6 @@
+# Build outputs
+/target/
+/web/vpc.wasm
+# The DOOM image and its data file are copied here by copy-assets.sh. The WAD is id Software's: never commit it.
+/web/assets/
+/shots/

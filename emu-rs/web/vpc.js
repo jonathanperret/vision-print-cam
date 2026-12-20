@@ -1,0 +1,78 @@
+// Glue between JavaScript and vpc.wasm (the emulator core). Used by the page (app.js) and by the node check
+// (tools/node-run.mjs). The module has no imports; everything goes through its exports and its memory.
+export const KEY_NAMES = ["POWER", "UP", "SHUTTER", "BACK", "M", "PRINT", "DOWN"];
+export const STOP_NAMES = ["running", "the payload returned to the BootROM loader", "the image jumped to the BootROM loader entry",
+    "execution entered the BootROM (not emulated)", "CPU fault without a handler", "watchdog reset requested",
+    "power-off sequence sent to the PM chip", "quit"];
+export const VIEW_W = 320, VIEW_H = 240;
+
+export class Vpc {
+    /** source: a Response (or a promise of one) for vpc.wasm, or its bytes. */
+    static async load(source) {
+        let result;
+        if (source instanceof ArrayBuffer || ArrayBuffer.isView(source)) result = await WebAssembly.instantiate(source, {});
+        else {
+            const response = await source;
+            if (!response.ok) throw new Error(`vpc.wasm: HTTP ${response.status}`);
+            // instantiateStreaming needs the application/wasm type; fall back to the bytes when a server lacks it
+            if (WebAssembly.instantiateStreaming && (response.headers.get("content-type") || "").startsWith("application/wasm"))
+                result = await WebAssembly.instantiateStreaming(response, {});
+            else result = await WebAssembly.instantiate(await response.arrayBuffer(), {});
+        }
+        return new Vpc(result.instance.exports);
+    }
+    constructor(exports) { this.x = exports; this.encoder = new TextEncoder(); this.decoder = new TextDecoder(); }
+    bytes(pointer, length) { return new Uint8Array(this.x.memory.buffer, pointer, length); }   // a view: use before the next call
+    give(data) {
+        const pointer = this.x.vpc_alloc(data.length);
+        this.bytes(pointer, data.length).set(data);
+        return pointer;
+    }
+    /** The manifest (*.json), each segment file under the name the manifest gives it, the WAD (*.wad). */
+    addFile(name, data) {
+        const n = this.encoder.encode(name), np = this.give(n), dp = this.give(data);
+        this.x.vpc_add_file(np, n.length, dp, data.length);
+        this.x.vpc_free(np, n.length); this.x.vpc_free(dp, data.length);
+    }
+    reset() { this.x.vpc_reset(); }
+    /** Loads the image into RAM and enters it; returns the loader's notes, throws with its message on an error. */
+    launch(withWad = true) {
+        const failed = this.x.vpc_launch(withWad ? 1 : 0);
+        const text = this.decoder.decode(this.bytes(this.x.vpc_message_ptr(), this.x.vpc_message_len()).slice());
+        if (failed) throw new Error(text);
+        return text;
+    }
+    key(index, pressed) { this.x.vpc_key(index, pressed ? 1 : 0); }
+    releaseAll() { this.x.vpc_release_all(); }
+    scriptKey(at, duration, index) { this.x.vpc_script_key(at, duration, index); }
+    /** Runs `seconds` of emulated time; returns the stop reason (0 = still running). */
+    advance(seconds) { return this.x.vpc_advance(seconds); }
+    /** The picture, 320 x 240 RGBA: a view into the module's memory, valid until the next call. */
+    picture() { const p = this.x.vpc_render(); return new Uint8ClampedArray(this.x.memory.buffer, p, VIEW_W * VIEW_H * 4); }
+    /** The DAC samples produced since the last call (a copy) and their rate. */
+    takeAudio() {
+        const n = this.x.vpc_audio_len();
+        const samples = new Int16Array(this.x.memory.buffer, this.x.vpc_audio_ptr(), n).slice();
+        const rate = this.x.vpc_audio_rate();
+        this.x.vpc_audio_clear();
+        return { samples, rate };
+    }
+    /** Emulator log and UART console text produced since the last call. */
+    takeLog() {
+        const n = this.x.vpc_log_len();
+        if (!n) return "";
+        const text = this.decoder.decode(this.bytes(this.x.vpc_log_ptr(), n).slice());
+        this.x.vpc_log_clear();
+        return text;
+    }
+    get now() { return this.x.vpc_now(); }
+    get nowPs() { return this.x.vpc_now_ps(); }             // BigInt
+    get cycles() { return this.x.vpc_cycles(); }            // BigInt
+    get pc() { return this.x.vpc_pc() >>> 0; }
+    get cpuHz() { return this.x.vpc_cpu_hz() >>> 0; }
+    get stopReason() { return this.x.vpc_stop_reason(); }
+    get frames() { return Number(this.x.vpc_frames()); }
+    get panelPixels() { return this.x.vpc_panel_pixels(); } // BigInt
+    hash(what) { return BigInt.asUintN(64, this.x.vpc_hash(what)); }    // 0 picture, 1 RAM, 2 registers
+    counter(what) { return this.x.vpc_counter(what); }      // 0 BootROM bytes read, 1 SPI flash bytes
+}
