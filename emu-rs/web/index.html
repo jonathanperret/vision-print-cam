@@ -35,6 +35,7 @@
   <div class="bar">
     <span id="stats">loading…</span>
     <span class="grow"></span>
+    <select id="prog" title="The image to run: DOOM, or the Rust example (no_std Rust linked with the C SDK; SHUTTER makes it panic on purpose)"></select>
     <button id="mute" aria-pressed="false" title="Sound starts at the first key press or click">Sound: waiting for a key</button>
     <button id="restart2" title="Load the image again and start from its entry">Restart</button>
     <button id="pick2" title="Use your own doom.manifest.json, its segment files and a .wad">Files…</button>
@@ -53,6 +54,7 @@
       <tr><td>Esc, P, Tab</td><td>POWER</td><td colspan="2">tap: next weapon; hold 0.65 s: menu; hold 3 s: power off (the emulator stops)</td></tr>
     </table>
     <p>On the title screen any key opens the menu. All seven keys are one resistor ladder, so one key at a time: the key pressed last wins.</p>
+    <p>Rust hello (the menu next to the Restart button, or <a href="?prog=rust">?prog=rust</a>; <a href="?">DOOM</a>): a no_std Rust program linked with the camera's C SDK draws text and shapes, then waits; SHUTTER makes it panic on purpose (red band; the message is in the console below).</p>
   </details>
   <details id="logbox">
     <summary>Console of the image (UART) and emulator log</summary>

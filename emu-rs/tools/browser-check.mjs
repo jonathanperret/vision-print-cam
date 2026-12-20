@@ -121,6 +121,31 @@ s = await report("?pick, 4.5 s after giving the four files:");
 check(s.now > 1 && s.overlay === null && s.lit > 60000, "the image runs from files given through the file input");
 await shot("browser-4-from-file-input.png");
 
+// 5. the Rust example (?prog=rust): runs without a WAD, SHUTTER makes it panic; then back to DOOM through the menu, without a reload
+if (existsSync(join(root, "web", "assets", "rust", "hello-rust.manifest.json"))) {
+    await send("Page.navigate", { url: `http://127.0.0.1:${port}/?prog=rust` });
+    await sleep(3000);
+    s = await report("?prog=rust after 3 s:");
+    const uart = () => evaluate(`window.vpcemu.logLines.filter(l => l.startsWith("[uart")).join("\\n")`);
+    let text = await uart();
+    check(s.now > 1 && s.overlay === null && s.lit > 20000 && text.includes("HELLO-RUST: idle"), "the Rust example runs without a WAD and draws its picture");
+    await shot("browser-5-rust.png");
+    await key("Space", 300); await sleep(1500);
+    text = await uart(); s = await report("?prog=rust after SHUTTER:");
+    check(text.includes("RUST PANIC: panicked at"), "SHUTTER makes the Rust example panic (message on the UART console)");
+    await shot("browser-6-rust-panic.png");
+    const before5 = navigations;
+    await evaluate(`(c => { c.value = "doom"; c.dispatchEvent(new Event("change")); })(document.getElementById("prog"))`);
+    await sleep(5000);
+    s = await report("menu set to DOOM, 5 s later:");
+    const address = await evaluate("location.search");
+    text = await uart();
+    check(navigations === before5 && address === "" && s.overlay === null && s.frames > 100 && s.now < 6 && await evaluate("window.vpcemu.program") === "doom" &&
+        !text.includes("HELLO-RUST"),
+        "the menu switches back to DOOM without reloading the page (and drops ?prog from the address)");
+    await shot("browser-7-doom-from-menu.png");
+} else console.log("skip the Rust example: web/assets/rust/ not there (copy-assets.sh)");
+
 console.log(problems.length ? "console problems:\n  " + problems.join("\n  ") : "console: no errors, no warnings, no exceptions");
 console.log("console.info lines:", consoleLines.filter(l => l.startsWith("info")).length);
 failures += problems.length;

@@ -4,7 +4,16 @@ import { Vpc, STOP_NAMES, VIEW_W, VIEW_H } from "./vpc.js";
 const $ = id => document.getElementById(id);
 const canvas = $("screen"), context = canvas.getContext("2d", { alpha: false });
 const image = context.createImageData(VIEW_W, VIEW_H);
-const WAD_URL = "assets/doom1_e1m1.wad", MANIFEST_URL = "assets/doom.manifest.json";
+const WAD_URL = "assets/doom1_e1m1.wad";
+/** The images the page can run, chosen with ?prog=NAME or the menu in the bar (DOOM by default). Each is fetched from its
+ *  folder under assets/ (copy-assets.sh); `wad` is the data file loaded with it, null for an image that takes none. */
+const PROGRAMS = {
+    doom: { label: "DOOM", dir: "assets/", manifest: "doom.manifest.json", wad: WAD_URL },
+    rust: { label: "Rust hello", dir: "assets/rust/", manifest: "hello-rust.manifest.json", wad: null },
+};
+let programName = new URLSearchParams(location.search).get("prog");
+if (!(programName in PROGRAMS)) programName = "doom";
+const program = () => PROGRAMS[programName];
 /** The most emulated time one animation frame may run: beyond it time is dropped, not caught up. */
 const MAX_STEP = 0.05;
 
@@ -36,9 +45,9 @@ function manifestSegments() {
 }
 function missingFiles() {
     const missing = [], segments = manifestSegments();
-    if (!segments) missing.push("doom.manifest.json");
+    if (!segments) missing.push(program().manifest);
     else for (const s of segments) if (!files.has(s)) missing.push(s);
-    if (![...files.keys()].some(n => n.toLowerCase().endsWith(".wad"))) missing.push("a DOOM IWAD (doom1_e1m1.wad)");
+    if (program().wad && !hasWad()) missing.push("a DOOM IWAD (doom1_e1m1.wad)");
     return missing;
 }
 async function fetchBytes(url) {
@@ -46,12 +55,14 @@ async function fetchBytes(url) {
     if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
     return new Uint8Array(await response.arrayBuffer());
 }
+const hasWad = () => [...files.keys()].some(n => n.toLowerCase().endsWith(".wad"));
 async function fetchAssets() {
-    files.set("doom.manifest.json", await fetchBytes(MANIFEST_URL));
+    const { dir, manifest, wad } = program();
+    files.set(manifest, await fetchBytes(dir + manifest));
     const segments = manifestSegments();
-    const data = await Promise.all([...segments.map(s => fetchBytes("assets/" + s)), fetchBytes(WAD_URL)]);
+    const data = await Promise.all([...segments.map(s => fetchBytes(dir + s)), ...(wad ? [fetchBytes(wad)] : [])]);
     segments.forEach((s, i) => files.set(s, data[i]));
-    files.set("doom1_e1m1.wad", data[segments.length]);
+    if (wad) files.set("doom1_e1m1.wad", data[segments.length]);
 }
 async function addUserFiles(list) {
     for (const file of list) {
@@ -64,15 +75,18 @@ async function addUserFiles(list) {
     if (missing.length) show(`Still needed: ${missing.join(", ")}.\nDrop the files here or choose them (several at once is fine).`, { pick: true });
     else start();
 }
-const NEEDED = "The image and its data file were not found next to the page (assets/).\n" +
-    "Run emu-rs/copy-assets.sh, or drop these files here: doom.manifest.json, the doom.segment*.bin files it names, and a DOOM IWAD (doom1_e1m1.wad).";
+const needed = () => program().wad
+    ? "The image and its data file were not found next to the page (assets/).\n" +
+      "Run emu-rs/copy-assets.sh, or drop these files here: doom.manifest.json, the doom.segment*.bin files it names, and a DOOM IWAD (doom1_e1m1.wad)."
+    : `The image was not found next to the page (${program().dir}).\n` +
+      `Run emu-rs/copy-assets.sh, or drop these files here: ${program().manifest} and the segment files it names.`;
 
 // ---- launch and pacing
 function start() {
     try {
-        vpc.reset();
+        vpc.reset(); vpc.clearFiles();
         for (const [name, data] of files) vpc.addFile(name, data);
-        log(vpc.launch());
+        log(vpc.launch(hasWad()));
     } catch (error) {
         running = false; show(`Cannot launch: ${error.message}`, { pick: true }); return;
     }
@@ -193,18 +207,39 @@ try {
     events.onerror = () => { if (first === null) events.close(); };
 } catch { /* no EventSource: no auto-reload */ }
 
-// ---- go
-window.vpcemu = { get vpc() { return vpc; }, stats, files };    // for the console and the headless check
-(async () => {
-    try { vpc = await Vpc.load(fetch("vpc.wasm", { cache: "no-store" })); }
-    catch (error) { show(`Cannot load vpc.wasm (${error.message}). Build it with emu-rs/build-web.sh.`); $("stats").textContent = "not loaded"; return; }
-    requestAnimationFrame(frame);
+// ---- program choice: the menu in the bar switches without reloading and keeps ?prog= in the address
+const choice = $("prog");
+for (const [name, { label }] of Object.entries(PROGRAMS)) choice.add(new Option(label, name, false, name === programName));
+let loads = 0;                      // a later choice wins over a fetch still in flight
+async function load() {
+    const mine = ++loads;
+    running = false; files.clear(); releaseAll(); logLines.length = 0; log("");
     try {
         if (new URLSearchParams(location.search).has("pick")) throw new Error("?pick given: assets/ not used");
         await fetchAssets();
     }
-    catch (error) { console.info("assets not fetched:", error.message); files.clear(); show(NEEDED, { pick: true }); $("stats").textContent = "waiting for files"; return; }
-    start();
+    catch (error) {
+        if (mine !== loads) return;
+        console.info("assets not fetched:", error.message); files.clear(); show(needed(), { pick: true }); $("stats").textContent = "waiting for files"; return;
+    }
+    if (mine === loads) start();
+}
+choice.addEventListener("change", () => {
+    programName = choice.value;
+    const url = new URL(location.href);
+    if (programName === "doom") url.searchParams.delete("prog"); else url.searchParams.set("prog", programName);
+    history.replaceState(null, "", url);
+    choice.blur();                  // the keyboard drives the camera, not the menu
+    if (vpc) load();
+});
+
+// ---- go
+window.vpcemu = { get vpc() { return vpc; }, stats, files, logLines, get program() { return programName; } };    // for the console and the headless check
+(async () => {
+    try { vpc = await Vpc.load(fetch("vpc.wasm", { cache: "no-store" })); }
+    catch (error) { show(`Cannot load vpc.wasm (${error.message}). Build it with emu-rs/build-web.sh.`); $("stats").textContent = "not loaded"; return; }
+    requestAnimationFrame(frame);
+    await load();
 })();
 
 // ---- photo frame: if camera.png sits next to the page, lay the screen and the keys over it (style.css, .camera.photo)

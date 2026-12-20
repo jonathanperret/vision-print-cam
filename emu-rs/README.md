@@ -18,7 +18,7 @@ heard its sound yet.**
 | [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports. No wasm-bindgen, no imports |
 | [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, files), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
-| [copy-assets.sh](copy-assets.sh) | Copies `doom.manifest.json`, the segment files it names and `doom1_e1m1.wad` from the firmware build outputs into `web/assets/` |
+| [copy-assets.sh](copy-assets.sh) | Copies `doom.manifest.json`, the segment files it names and `doom1_e1m1.wad` from the firmware build outputs into `web/assets/`, and, when it has been built, the Rust example image (`hello-rust.manifest.json` and its segments, from `../rust-sdk/example/build/` or `$RUST_IMAGE_DIR`) into `web/assets/rust/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
 | [tools/](tools/check-equivalence.sh) | The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [browser-check.mjs](tools/browser-check.mjs), [c-trace.patch](tools/c-trace.patch) |
 | [shots/](shots) | Screenshots from the checks |
@@ -52,7 +52,7 @@ Options: `--seconds N`, `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:P
 `--no-bootrom`, `--root DIR` (the project folder, otherwise found from the program's path) and `--trace` (after each screenshot: cycle
 count, PC, hashes of picture, RAM and registers). Not ported: the SDL window and the `loader` mode (the first-light payload's pipe).
 
-The page:
+The page (DOOM by default; the menu in the bar, or `?prog=rust`, runs the Rust example of [../rust-sdk](../rust-sdk/REPORT.md) instead, without a WAD; SHUTTER makes it panic on purpose):
 
     ./serve.py                             # then open http://127.0.0.1:8642/   (--port N for another port; Ctrl-C stops it)
 

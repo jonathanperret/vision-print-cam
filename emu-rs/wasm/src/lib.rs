@@ -84,6 +84,11 @@ pub extern "C" fn vpc_reset() {
     s.keys = Keys::default();
     s.message.clear();
 }
+/// Forget the files given so far (before giving another image's).
+#[no_mangle]
+pub extern "C" fn vpc_clear_files() {
+    state().files.clear();
+}
 /// Give a file by name: the manifest (any name ending in .json), the segment files it names, the WAD (.wad).
 #[no_mangle]
 pub unsafe extern "C" fn vpc_add_file(name: *const u8, name_length: usize, data: *const u8, data_length: usize) {

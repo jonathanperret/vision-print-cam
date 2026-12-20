@@ -1,5 +1,6 @@
 #!/bin/bash
-# Copy the DOOM image (manifest and segments) and the WAD from the build outputs into web/assets/, where the
+# Copy the DOOM image (manifest and segments) and the WAD from the build outputs into web/assets/, and the Rust
+# example image into web/assets/rust/ when it has been built, where the
 # page fetches them. web/assets/ is git-ignored: the WAD is id Software's. Nothing else is copied: the page does
 # not use the flash dump or the BootROM.
 set -eu
@@ -14,4 +15,15 @@ for f in $(python3 -c 'import json,sys; print(" ".join(s["file"] for s in json.l
     cp "$build/$f" web/assets/
 done
 cp "$wad" web/assets/doom1_e1m1.wad
+# The Rust example image (rust-sdk/example), if its build output is there: into web/assets/rust/. RUST_IMAGE_DIR
+# names another folder holding hello-rust.manifest.json and its segments (e.g. the workflow's "hello-rust" artifact).
+rust="${RUST_IMAGE_DIR:-$root/rust-sdk/example/build}"
+if [ -f "$rust/hello-rust.manifest.json" ]; then
+    mkdir -p web/assets/rust
+    cp "$rust/hello-rust.manifest.json" web/assets/rust/
+    for f in $(python3 -c 'import json,sys; print(" ".join(s["file"] for s in json.load(open(sys.argv[1]))["segments"]))' "$rust/hello-rust.manifest.json"); do
+        cp "$rust/$f" web/assets/rust/
+    done
+    ls -l web/assets/rust
+fi
 ls -l web/assets

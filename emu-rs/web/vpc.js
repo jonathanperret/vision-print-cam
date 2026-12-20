@@ -35,6 +35,8 @@ export class Vpc {
         this.x.vpc_free(np, n.length); this.x.vpc_free(dp, data.length);
     }
     reset() { this.x.vpc_reset(); }
+    /** Forgets the files given so far (reset() keeps them). */
+    clearFiles() { this.x.vpc_clear_files(); }
     /** Loads the image into RAM and enters it; returns the loader's notes, throws with its message on an error. */
     launch(withWad = true) {
         const failed = this.x.vpc_launch(withWad ? 1 : 0);
