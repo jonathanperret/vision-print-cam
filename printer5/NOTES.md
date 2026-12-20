@@ -107,6 +107,8 @@ live frames; ends `0x022cb880`, under the reservation end `0x022e0000` (linker a
 - Build `9c6f773345bd17e0`, launched 00:42 (`logs/printer5-20261221-004224.log`, not in Git): a photo taken with the front sensor and
   printed: 512/512 lines and the 80-line feed, 32768 pulses, 5.58 s of strobe, longest 200 us, PB6 on 12.8 s, paper 0 throughout,
   thermistor 806 at the start, 752 lowest during the print, 746 just after (6 counts from the 60-count stop).
+- That 60-count stop came from printer4 and is not stock (the stock has no heat history and no wait between prints, only a band per job
+  that shortens the pulses, refusing at band 8): build `7fc284493cb1d4e7` drops it and keeps the band-8 stop after each line (owner).
 - Build `9be6f7994dbb615e`: M switches between the two sensors while live (preview's sensor start); launched before its emulator
   checks finished, at the owner's request; they then all said "problems: none".
 - Owner: "it's all perfect" (the printed photo, its orientation, the switch).

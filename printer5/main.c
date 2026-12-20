@@ -314,9 +314,9 @@ static void results_page(const char *state) {
     page_length[0] = 0;
     say(0, "printer5 build %s: results (page 1 of 3; UP prints all three pages again)", APX_BUILD_ID);
     say(0, "state: %s", state);
-    say(0, "limits: pulse <= %u units (%lu us at 1.667 us/unit), <= %u units per line; print cap %u ms, feed cap %u ms, PB6 on <= %u ms; thermistor stop at band 8, "
-        "a fall of %u counts from the print's start, a failed read, <= %u or >= %u; picture refused over %u%% of dot-passes heated; watchdog selector %u manual while PB6 is on",
-        PST_STROBE_UNITS_MAX, units_us(PST_STROBE_UNITS_MAX), PST_LINE_UNITS_MAX, PST_PRINT_CAP_MS, PST_MOTION_CAP_MS, PST_SUPPLY_CAP_MS, PST_THERM_RISE_MAX,
+    say(0, "limits: pulse <= %u units (%lu us at 1.667 us/unit), <= %u units per line; print cap %u ms, feed cap %u ms, PB6 on <= %u ms; thermistor stop at band 8 (as stock refuses), "
+        "a failed read, <= %u or >= %u; picture refused over %u%% of dot-passes heated; watchdog selector %u manual while PB6 is on",
+        PST_STROBE_UNITS_MAX, units_us(PST_STROBE_UNITS_MAX), PST_LINE_UNITS_MAX, PST_PRINT_CAP_MS, PST_MOTION_CAP_MS, PST_SUPPLY_CAP_MS,
         PST_THERM_SHORT, PST_THERM_OPEN, PST_HEAT_PERCENT_MAX, PST_WINDOW_WATCHDOG);
     say(0, "found: PB6 %u %s; PA9 %u %s (now %u); PB5 latch %u %s; phases %s", bit_of(&found, K_LEVEL, supply), bit_of(&found, K_DIR, supply) ? "INPUT" : "output",
         bit_of(&found, K_LEVEL, strobe), bit_of(&found, K_DIR, strobe) ? "input" : "output", (unsigned)pst_strobe_reads_high(),

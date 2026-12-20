@@ -40,12 +40,12 @@ _Static_assert(PST_LINE_UNITS_MAX * 5u / 3u <= 12800u, "at most 12.8 ms of strob
 
 /* Thermistor (PA6, ADC 1; lower = hotter). Stock refuses at band 8 (ADC <= 404) at the job's start (0x0204af68) and again at the print
  * loop's start (0x0204abd0), whose band sets the strobe count for the whole print. Our additions: refuse or stop when a reading fails, is
- * >= PST_THERM_OPEN (open circuit?) or <= PST_THERM_SHORT (short?), and stop the print when a reading taken after a line is band 8 or more
- * than PST_THERM_RISE_MAX counts below the reading at the print's start (about 8 C at 811 if the Silvergear's thermistor model applied,
- * re/printer/stock_model.py ntc_celsius: an assumption). */
+ * >= PST_THERM_OPEN (open circuit?) or <= PST_THERM_SHORT (short?), and stop the print when a reading taken after a line is band 8.
+ * printer4 also stopped when a reading fell more than 60 counts below the print's start; the stock has no such rule (no heat history, no
+ * wait between prints: a warmer head only gets a higher band, so shorter pulses), and a full photo from cold already falls about 55
+ * counts (806 -> 752 on the camera, 2026-12-21), so a second photo would have been cut short. Dropped (owner, 2026-12-21). */
 #define PST_THERM_OPEN 1000u
 #define PST_THERM_SHORT 50u
-#define PST_THERM_RISE_MAX 60u
 
 /* ---- hard limits on time ----------------------------------------------------------------------------------------------------------
  * printer4 measured on the camera 20.0 ms per printed line (48 lines, its thermistor read after every line included) and printer3 13.34 ms

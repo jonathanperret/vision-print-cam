@@ -421,7 +421,7 @@ static enum pst_outcome print_lines(struct pst_job *j, const uint8_t *buffer, un
         if ((line + 1u) % 32u == 0u || line + 1u == width) j->therm_trace[(line + 32u) / 32u < PST_THERM_TRACE ? (line + 32u) / 32u : PST_THERM_TRACE - 1u] = v;
         if (v < j->therm_line_min) j->therm_line_min = v;
         if (v > j->therm_line_max) j->therm_line_max = v;
-        if (pst_temperature_band(v) == 8u || v + PST_THERM_RISE_MAX < j->therm_print) return PST_STOPPED_HOT;
+        if (pst_temperature_band(v) == 8u) return PST_STOPPED_HOT;   /* the stock refusal band, checked after every line (stock: only at the start) */
     }
     return PST_DONE;
 }
