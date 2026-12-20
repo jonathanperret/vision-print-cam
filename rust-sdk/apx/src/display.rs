@@ -1,0 +1,363 @@
+//! The screen: a 320 x 240 picture of palette indices that the program draws in ([`Frame`], an embedded-graphics `DrawTarget`),
+//! a 256-colour [`Palette`], and [`Display::present`], which turns the picture into the NV21 planes the SDK's compositor DMA takes
+//! and queues them. Two plane sets are used in turn (as in the DOOM port), so the next picture can be drawn while one is sent.
+use crate::sys;
+use crate::time::Instant;
+use core::convert::Infallible;
+use embedded_graphics::{
+    Pixel,
+    draw_target::DrawTarget,
+    geometry::{OriginDimensions, Size},
+    pixelcolor::{PixelColor, raw::RawU8},
+    geometry::Dimensions,
+    prelude::RawData,
+    primitives::Rectangle,
+};
+
+pub const WIDTH: usize = 320;
+pub const HEIGHT: usize = 240;
+
+/// A palette index: the colour type of [`Frame`].
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Idx(pub u8);
+
+impl PixelColor for Idx {
+    type Raw = RawU8;
+}
+impl From<RawU8> for Idx {
+    fn from(raw: RawU8) -> Self {
+        Idx(raw.into_inner())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Rgb {
+    pub r: u8,
+    pub g: u8,
+    pub b: u8,
+}
+
+impl Rgb {
+    pub const fn new(r: u8, g: u8, b: u8) -> Self {
+        Rgb { r, g, b }
+    }
+    /// `a` at t = 0, `b` at t = 256.
+    pub const fn mix(a: Rgb, b: Rgb, t: u32) -> Rgb {
+        const fn m(x: u8, y: u8, t: u32) -> u8 {
+            ((x as u32 * (256 - t) + y as u32 * t) >> 8) as u8
+        }
+        Rgb::new(m(a.r, b.r, t), m(a.g, b.g, t), m(a.b, b.b, t))
+    }
+    /// Full-range BT.601, as the SDK's NV21 path and the DOOM port use it.
+    pub const fn yuv(self) -> (u8, u8, u8) {
+        let (r, g, b) = (self.r as i32, self.g as i32, self.b as i32);
+        let y = (77 * r + 150 * g + 29 * b) >> 8;
+        let u = ((-43 * r - 85 * g + 128 * b) >> 8) + 128;
+        let v = ((128 * r - 107 * g - 21 * b) >> 8) + 128;
+        (clamp(y), clamp(u), clamp(v))
+    }
+}
+
+const fn clamp(v: i32) -> u8 {
+    if v < 0 { 0 } else if v > 255 { 255 } else { v as u8 }
+}
+
+/// 256 colours.
+#[derive(Clone)]
+pub struct Palette {
+    colors: [Rgb; 256],
+}
+
+impl Palette {
+    pub const fn black() -> Self {
+        Palette { colors: [Rgb::new(0, 0, 0); 256] }
+    }
+    pub fn set(&mut self, index: u8, color: Rgb) {
+        self.colors[index as usize] = color;
+    }
+    pub fn get(&self, index: u8) -> Rgb {
+        self.colors[index as usize]
+    }
+    /// Fills `first..=last` with a gradient through `stops` (at least two), evenly spaced.
+    pub fn gradient(&mut self, first: u8, last: u8, stops: &[Rgb]) {
+        let n = (last - first) as u32;
+        let segments = (stops.len() - 1) as u32;
+        for i in 0..=n {
+            let pos = if n == 0 { 0 } else { i * segments * 256 / n };
+            let s = ((pos >> 8) as usize).min(stops.len() - 2);
+            let t = pos - ((s as u32) << 8);
+            self.colors[(first as u32 + i) as usize] = Rgb::mix(stops[s], stops[s + 1], t);
+        }
+    }
+}
+
+#[repr(C, align(32))]
+struct FrameBuf([u8; WIDTH * HEIGHT]);
+
+// NOLOAD: in the 768 KiB bank, never stored in the image.
+#[unsafe(link_section = ".screen_buffer.apx_frame")]
+static mut FRAME_BUF: FrameBuf = FrameBuf([0; WIDTH * HEIGHT]);
+
+/// The picture: one byte (a palette index) per pixel, rows of 320, top left first, as the camera is held for a landscape picture.
+pub struct Frame {
+    px: &'static mut [u8; WIDTH * HEIGHT],
+}
+
+impl Frame {
+    pub(crate) fn take() -> Self {
+        // SAFETY: called once, from Board::init.
+        let px = unsafe { &mut (*&raw mut FRAME_BUF).0 };
+        px.fill(0);
+        Frame { px }
+    }
+    pub fn pixels(&self) -> &[u8; WIDTH * HEIGHT] {
+        self.px
+    }
+    pub fn pixels_mut(&mut self) -> &mut [u8; WIDTH * HEIGHT] {
+        self.px
+    }
+    pub fn set(&mut self, x: i32, y: i32, c: Idx) {
+        if (x as u32) < WIDTH as u32 && (y as u32) < HEIGHT as u32 {
+            self.px[y as usize * WIDTH + x as usize] = c.0;
+        }
+    }
+    pub fn get(&self, x: i32, y: i32) -> Idx {
+        if (x as u32) < WIDTH as u32 && (y as u32) < HEIGHT as u32 { Idx(self.px[y as usize * WIDTH + x as usize]) } else { Idx(0) }
+    }
+}
+
+impl OriginDimensions for Frame {
+    fn size(&self) -> Size {
+        Size::new(WIDTH as u32, HEIGHT as u32)
+    }
+}
+
+impl DrawTarget for Frame {
+    type Color = Idx;
+    type Error = Infallible;
+
+    fn draw_iter<I: IntoIterator<Item = Pixel<Idx>>>(&mut self, pixels: I) -> Result<(), Infallible> {
+        for Pixel(p, c) in pixels {
+            if (p.x as u32) < WIDTH as u32 && (p.y as u32) < HEIGHT as u32 {
+                self.px[p.y as usize * WIDTH + p.x as usize] = c.0;
+            }
+        }
+        Ok(())
+    }
+
+    fn fill_solid(&mut self, area: &Rectangle, color: Idx) -> Result<(), Infallible> {
+        let area = area.intersection(&self.bounding_box());
+        if let Some(bottom_right) = area.bottom_right() {
+            let (x0, x1) = (area.top_left.x as usize, bottom_right.x as usize + 1);
+            for y in area.top_left.y as usize..=bottom_right.y as usize {
+                self.px[y * WIDTH + x0..y * WIDTH + x1].fill(color.0);
+            }
+        }
+        Ok(())
+    }
+
+    fn clear(&mut self, color: Idx) -> Result<(), Infallible> {
+        self.px.fill(color.0);
+        Ok(())
+    }
+}
+
+#[repr(C, align(32))]
+struct Planes {
+    y: [[u8; WIDTH * HEIGHT]; 2],
+    vu: [[u8; WIDTH * HEIGHT / 2]; 2],
+}
+
+#[unsafe(link_section = ".screen_buffer.apx_planes")]
+static mut PLANES: Planes = Planes { y: [[0; WIDTH * HEIGHT]; 2], vu: [[0; WIDTH * HEIGHT / 2]; 2] };
+
+/// Figures about the frames sent so far.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct DisplayStats {
+    pub frames: u32,
+    /// Frames given up after 100 ms without the screen accepting them.
+    pub dropped: u32,
+    /// Time of the last palette-to-NV21 conversion.
+    pub convert_us: u32,
+    /// Time the last frame waited for the previous one to finish sending.
+    pub wait_us: u32,
+    /// The SDK's own counters.
+    pub dma_transfers: u32,
+    pub timeouts: u32,
+}
+
+/// The screen. Made by [`crate::Board::init`].
+pub struct Display {
+    ready: bool,
+    cur: usize,
+    lut_y: [u8; 256],
+    lut_u: [u8; 256],
+    lut_v: [u8; 256],
+    stats: DisplayStats,
+}
+
+impl Display {
+    pub(crate) fn init() -> Self {
+        unsafe { sys::apx_display_init() };
+        let start = Instant::now();
+        // The panel needs about 0.5 s (reset sequence and its command table).
+        while unsafe { sys::apx_display_status() } != sys::apx_display_state_APX_DISPLAY_READY {
+            crate::service();
+            if unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_ERROR || start.ms_since() > 3000 {
+                crate::println!("apx: display did not start");
+                break;
+            }
+        }
+        let ready = unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_READY;
+        // SAFETY: the planes belong to the one Display; no transfer has been started yet.
+        let planes = unsafe { &mut *&raw mut PLANES };
+        for i in 0..2 {
+            planes.y[i].fill(0);
+            planes.vu[i].fill(128);
+        }
+        let mut d = Display { ready, cur: 0, lut_y: [0; 256], lut_u: [128; 256], lut_v: [128; 256], stats: DisplayStats::default() };
+        d.set_palette(&Palette::black());
+        d
+    }
+
+    pub fn ready(&self) -> bool {
+        self.ready
+    }
+
+    /// Takes effect at the next [`present`](Self::present).
+    pub fn set_palette(&mut self, palette: &Palette) {
+        for i in 0..256 {
+            let (y, u, v) = palette.colors[i].yuv();
+            self.lut_y[i] = y;
+            self.lut_u[i] = u;
+            self.lut_v[i] = v;
+        }
+    }
+
+    /// Converts `frame` with the current palette and queues it. Waits while the previous frame is still being sent, serving the
+    /// board; gives the frame up after 100 ms. Returns whether it was queued.
+    pub fn present(&mut self, frame: &Frame) -> bool {
+        if !self.ready {
+            return false;
+        }
+        let cur = self.cur;
+        // SAFETY: set `cur` is not being sent: the previous present() was accepted, so the transfer before it (from this set) ended.
+        let planes = unsafe { &mut *&raw mut PLANES };
+        let t0 = Instant::now();
+        self.convert(frame.px, &mut planes.y[cur], &mut planes.vu[cur]);
+        self.stats.convert_us = t0.us_since();
+        let t1 = Instant::now();
+        loop {
+            let r = unsafe {
+                sys::apx_display_blit_nv21(
+                    0,
+                    0,
+                    WIDTH as u32,
+                    HEIGHT as u32,
+                    planes.y[cur].as_ptr(),
+                    planes.vu[cur].as_ptr(),
+                    WIDTH as u32,
+                )
+            };
+            if r == 0 {
+                break;
+            }
+            crate::service();
+            if t1.ticks_since() > crate::time::TICK_HZ / 10 {
+                if unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_ERROR {
+                    unsafe { sys::apx_display_init() };
+                }
+                self.stats.dropped += 1;
+                self.stats.wait_us = t1.us_since();
+                return false;
+            }
+        }
+        self.stats.wait_us = t1.us_since();
+        self.stats.frames += 1;
+        self.cur ^= 1;
+        true
+    }
+
+    pub fn stats(&self) -> DisplayStats {
+        let mut s = self.stats;
+        unsafe {
+            s.dma_transfers = sys::apx_display_dma_transfers();
+            s.timeouts = sys::apx_display_timeouts();
+        }
+        s
+    }
+
+    /// Two rows at a time: four luma values, and one V,U pair averaged over the 2 x 2 block.
+    fn convert(&self, src: &[u8; WIDTH * HEIGHT], y: &mut [u8; WIDTH * HEIGHT], vu: &mut [u8; WIDTH * HEIGHT / 2]) {
+        let (ly, lu, lv) = (&self.lut_y, &self.lut_u, &self.lut_v);
+        let rows = src.as_chunks::<{ 2 * WIDTH }>().0.iter().zip(y.as_chunks_mut::<{ 2 * WIDTH }>().0).zip(vu.as_chunks_mut::<WIDTH>().0);
+        for ((s, d), c) in rows {
+            let (s0, s1) = s.split_at(WIDTH);
+            let (d0, d1) = d.split_at_mut(WIDTH);
+            let pairs = s0.as_chunks::<2>().0.iter().zip(s1.as_chunks::<2>().0);
+            let outs = d0.as_chunks_mut::<2>().0.iter_mut().zip(d1.as_chunks_mut::<2>().0).zip(c.as_chunks_mut::<2>().0);
+            for ((&[a, b], &[e, f]), ((o0, o1), oc)) in pairs.zip(outs) {
+                let (a, b, e, f) = (a as usize, b as usize, e as usize, f as usize);
+                *o0 = [ly[a], ly[b]];
+                *o1 = [ly[e], ly[f]];
+                let v = (lv[a] as u32 + lv[b] as u32 + lv[e] as u32 + lv[f] as u32) >> 2;
+                let u = (lu[a] as u32 + lu[b] as u32 + lu[e] as u32 + lu[f] as u32) >> 2;
+                *oc = [v as u8, u as u8]; // NV21: V first
+            }
+        }
+    }
+}
+
+/// The panic screen: dark red, the message in white. Drawn straight into plane set 0 once no transfer is running, with only the
+/// SDK's own polls (the program's state may be half-updated).
+pub(crate) fn show_panic(title: &str, lines: &[&str]) {
+    use embedded_graphics::{
+        mono_font::{MonoTextStyle, ascii::{FONT_10X20, FONT_7X13}},
+        prelude::*,
+        text::Text,
+    };
+    struct Luma<'a>(&'a mut [u8; WIDTH * HEIGHT]);
+    impl OriginDimensions for Luma<'_> {
+        fn size(&self) -> Size {
+            Size::new(WIDTH as u32, HEIGHT as u32)
+        }
+    }
+    impl DrawTarget for Luma<'_> {
+        type Color = Idx;
+        type Error = Infallible;
+        fn draw_iter<I: IntoIterator<Item = Pixel<Idx>>>(&mut self, pixels: I) -> Result<(), Infallible> {
+            for Pixel(p, c) in pixels {
+                if (p.x as u32) < WIDTH as u32 && (p.y as u32) < HEIGHT as u32 {
+                    self.0[p.y as usize * WIDTH + p.x as usize] = c.0;
+                }
+            }
+            Ok(())
+        }
+    }
+    let busy = || unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_BUSY;
+    let start = Instant::now();
+    while busy() && start.ms_since() < 200 {
+        unsafe {
+            sys::apx_display_poll();
+            sys::apx_maintenance();
+        }
+    }
+    if unsafe { sys::apx_display_status() } != sys::apx_display_state_APX_DISPLAY_READY {
+        return;
+    }
+    // SAFETY: the program is stopped and no transfer runs.
+    let planes = unsafe { &mut *&raw mut PLANES };
+    let (by, bu, bv) = Rgb::new(120, 12, 16).yuv();
+    planes.y[0].fill(by);
+    for p in planes.vu[0].as_chunks_mut::<2>().0 {
+        *p = [bv, bu];
+    }
+    let mut t = Luma(&mut planes.y[0]);
+    let _ = Text::new(title, Point::new(12, 30), MonoTextStyle::new(&FONT_10X20, Idx(255))).draw(&mut t);
+    for (i, line) in lines.iter().enumerate() {
+        let _ = Text::new(line, Point::new(12, 60 + 15 * i as i32), MonoTextStyle::new(&FONT_7X13, Idx(235))).draw(&mut t);
+    }
+    unsafe {
+        sys::apx_display_blit_nv21(0, 0, WIDTH as u32, HEIGHT as u32, planes.y[0].as_ptr(), planes.vu[0].as_ptr(), WIDTH as u32);
+    }
+}
