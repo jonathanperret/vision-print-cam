@@ -52,8 +52,10 @@ pre { max-height: 260px; overflow: auto; margin: 6px 0; padding: 8px; background
     box-shadow: none; filter: drop-shadow(0 18px 20px #0009); user-select: none;
 }
 .camera.photo .top, .camera.photo .side { display: contents; }
-.camera.photo .screen { position: absolute; left: 27%; top: 38.2%; width: 46%; aspect-ratio: 4 / 3; border: 0; border-radius: 1.2cqw; overflow: hidden; }
-.camera.photo .screen canvas { width: 100%; height: 100%; display: block; }
+/* Explicit height in container units, and the canvas taken out of the flow: Safari sized this box from the canvas instead of from
+   aspect-ratio and left a black band under the picture. Both sizes are percentages of the picture: 46% of its width, and 46% x 3/4 x 1436/1095 = 45.245% of its height, for 4:3. */
+.camera.photo .screen { position: absolute; left: 27%; top: 38.2%; width: 46%; height: 45.245%; aspect-ratio: auto; border: 0; border-radius: 1.2cqw; overflow: hidden; }
+.camera.photo .screen canvas { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; aspect-ratio: auto; object-fit: fill; display: block; }
 .camera.photo .key {
     position: absolute; width: 12%; min-width: 0; min-height: 0; aspect-ratio: 1; padding: 0; border: 0; border-radius: 50%;
     transform: translate(-50%, -50%); background: transparent; color: transparent; font-size: 0; box-shadow: none; cursor: pointer;
