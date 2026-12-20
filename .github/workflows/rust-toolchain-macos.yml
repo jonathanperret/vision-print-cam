@@ -15,7 +15,6 @@ jobs:
     runs-on: macos-latest
     timeout-minutes: 360
     env:
-      WORK: ${{ runner.temp }}/work
       CG_COMMIT: 43c8b8dc57b474a066cad0e720065d67acd6d334   # rust-lang/rustc_codegen_gcc, as in rust-sdk/build.sh
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +29,7 @@ jobs:
           brew install gmp mpfr libmpc isl texinfo meson ninja coreutils
           python3 -m pip install --break-system-packages pyelftools
           B=$(brew --prefix)
+          WORK=$RUNNER_TEMP/work; echo "WORK=$WORK" >> "$GITHUB_ENV"
           echo "$B/opt/texinfo/bin" >> "$GITHUB_PATH"
           echo "$B/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"     # sha256sum, used by the example's Makefile
           echo "GMP_ARGS=--with-gmp=$B/opt/gmp --with-mpfr=$B/opt/mpfr --with-mpc=$B/opt/libmpc --with-isl=$B/opt/isl" >> "$GITHUB_ENV"
