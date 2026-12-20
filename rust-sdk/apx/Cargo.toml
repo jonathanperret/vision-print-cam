@@ -1,0 +1,21 @@
+[package]
+name = "apx"
+version = "0.1.0"
+edition = "2024"
+description = "Safe layer over the AppoTech JT5295 C SDK for the Vision Print Camera 211646: board, keys, display, sound, console, panic"
+publish = false
+
+[lib]
+test = false
+bench = false
+
+[features]
+default = ["panic-handler", "global-allocator"]
+# A panic handler that reports on the UART and the USB log and shows the message on the screen.
+panic-handler = []
+# Rust's heap over picolibc's malloc (the SDK's sbrk heap, APX_HEAP_SIZE bytes).
+global-allocator = []
+
+[dependencies]
+apx-sys = { path = "../apx-sys" }
+embedded-graphics = "0.8"

@@ -62,6 +62,18 @@ followed by `l.nop`.
 `rust-sdk/build.sh` holds every command in order (toolchain, libgccjit, back end, example, emulator run). It was assembled from
 the commands run by hand; the script as a whole has not been re-run from a clean machine. The parts specific to Rust are below.
 
+## Second example: vpc-demo
+
+[demo/](demo/README.md) is a larger program built the same way: a menu and five screens (a fire effect, integer 3D wireframes over
+a starfield, a small shooting game with sound, a key tester, an information screen), 2,400 lines of Rust. It uses the recommended
+SDK shape: [apx-sys](apx-sys) is bindgen's output for the SDK headers, [apx](apx) a safe layer (board, keys, an indexed frame that
+embedded-graphics draws on, palette-to-NV21 conversion with two plane sets, a four-voice synthesiser on the SDK's audio stream,
+console, heap, panic screen), and the program calls only `apx`.
+
+In `emu-rs` (`demo/run-emu.sh`): every screen at 30 frames per second, 6.4 ms per frame for the colour conversion, sound streamed
+for 40 s without an underrun, the heap back to 128 bytes after each screen, the deliberate panic shown on screen, and POWER held
+3 s ending in the power-off sequence. Image: 220 KB loaded, 164 KB of it Rust. Screenshots in `shots/demo/`. Not run on the camera.
+
 ## Installed size of the toolchain
 
 Measured on 2026-12-20 with `du -sh` in the cloud machine (x86-64 Linux), build directories not counted.
