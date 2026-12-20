@@ -27,3 +27,14 @@ if [ -f "$rust/hello-rust.manifest.json" ]; then
     ls -l web/assets/rust
 fi
 ls -l web/assets
+
+# The larger Rust program (rust-sdk/demo, vpc-demo), if its build output is there: into web/assets/rust-demo/.
+demo="${RUST_DEMO_DIR:-$root/rust-sdk/demo/build}"
+if [ -f "$demo/vpc-demo.manifest.json" ]; then
+    mkdir -p web/assets/rust-demo
+    cp "$demo/vpc-demo.manifest.json" web/assets/rust-demo/
+    for f in $(python3 -c 'import json,sys; print(" ".join(s["file"] for s in json.load(open(sys.argv[1]))["segments"]))' "$demo/vpc-demo.manifest.json"); do
+        cp "$demo/$f" web/assets/rust-demo/
+    done
+    ls -l web/assets/rust-demo
+fi

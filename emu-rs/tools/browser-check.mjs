@@ -131,6 +131,21 @@ if (existsSync(join(root, "web", "assets", "rust", "hello-rust.manifest.json")))
     await shot("browser-7-doom-from-menu.png");
 } else console.log("skip the Rust example: web/assets/rust/ not there (copy-assets.sh)");
 
+// 5. the Rust demo (?prog=demo): its menu, then SHUTTER opens FIRE
+if (existsSync(join(root, "web", "assets", "rust-demo", "vpc-demo.manifest.json"))) {
+    await send("Page.navigate", { url: `http://127.0.0.1:${port}/?prog=demo` });
+    await sleep(3000);
+    let s = await report("?prog=demo after 3 s:");
+    const uart = () => evaluate(`window.vpcemu.logLines.filter(l => l.startsWith("[uart")).join("\\n")`);
+    let text = await uart();
+    check(s.now > 1 && s.overlay === null && s.lit > 20000 && text.includes("VPC-DEMO: MENU"), "the Rust demo runs without a WAD and shows its menu");
+    await shot("browser-8-demo-menu.png");
+    await key("Space", 300); await sleep(2500);
+    text = await uart(); s = await report("?prog=demo after SHUTTER:");
+    check(text.includes("VPC-DEMO: FIRE") && s.overlay === null, "SHUTTER opens the demo's FIRE screen");
+    await shot("browser-9-demo-fire.png");
+} else console.log("skip the Rust demo: web/assets/rust-demo/ not there (copy-assets.sh)");
+
 console.log(problems.length ? "console problems:\n  " + problems.join("\n  ") : "console: no errors, no warnings, no exceptions");
 console.log("console.info lines:", consoleLines.filter(l => l.startsWith("info")).length);
 failures += problems.length;

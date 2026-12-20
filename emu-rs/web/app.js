@@ -10,6 +10,7 @@ const WAD_URL = "assets/doom1_e1m1.wad";
 const PROGRAMS = {
     doom: { label: "DOOM", dir: "assets/", manifest: "doom.manifest.json", wad: WAD_URL },
     rust: { label: "Rust hello", dir: "assets/rust/", manifest: "hello-rust.manifest.json", wad: null },
+    demo: { label: "Rust demo", dir: "assets/rust-demo/", manifest: "vpc-demo.manifest.json", wad: null },
 };
 let programName = new URLSearchParams(location.search).get("prog");
 if (!(programName in PROGRAMS)) programName = "doom";

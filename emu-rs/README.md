@@ -52,7 +52,7 @@ Options: `--seconds N`, `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:P
 `--no-bootrom`, `--root DIR` (the project folder, otherwise found from the program's path) and `--trace` (after each screenshot: cycle
 count, PC, hashes of picture, RAM and registers). Not ported: the SDL window and the `loader` mode (the first-light payload's pipe).
 
-The page (DOOM by default; the menu in the bar, or `?prog=rust`, runs the Rust example of [../rust-sdk](../rust-sdk/REPORT.md) instead, without a WAD; SHUTTER makes it panic on purpose):
+The page (DOOM by default; the menu in the bar, or `?prog=rust`, runs the Rust example of [../rust-sdk](../rust-sdk/REPORT.md) instead, without a WAD; SHUTTER makes it panic on purpose; `?prog=demo` runs the larger Rust demo of [../rust-sdk/demo](../rust-sdk/demo/README.md)):
 
     ./serve.py                             # then open http://127.0.0.1:8642/   (--port N for another port; Ctrl-C stops it)
 
