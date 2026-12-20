@@ -79,9 +79,10 @@ works. That string 3 was the cause is **suspected**, not isolated.
 
 ## Layout
 
-The folder is a Git repository (since 2026-12-20, local only, nothing pushed). The three reference folders are submodules;
-`Action_Digital_Kids_Camera_DOOM` is on a local branch `vision-211646` that holds our changes to it (to be pushed to a
-repository of the owner's, not upstream). `.gitignore` keeps out the dumps, the disassemblies, the compiler sources, most
+The folder is a Git repository, public since 2026-12-20 at github.com/jonathanperret/vision-print-cam. **A push publishes:**
+ask the owner before each one. The reference folders are submodules (`apxtool` too);
+`Action_Digital_Kids_Camera_DOOM` is on the branch `vision-211646` of the owner's fork
+(github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM), which holds our changes to it. `.gitignore` keeps out the dumps, the disassemblies, the compiler sources, most
 logs and everything derived from the DOOM data. Before committing, check that nothing from `dumps/` and no personal path
 is staged. DOOM-specific work of ours lives under `doom/`.
 

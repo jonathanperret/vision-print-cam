@@ -33,8 +33,9 @@ It is a close relative of two cameras that already have an SDK and a DOOM port, 
 - [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk): the SDK with its research notes;
 - [tbelbek/luxorparts-kdc030d-re](https://github.com/tbelbek/luxorparts-kdc030d-re): USB dump tooling for another JT5295 print camera.
 
-All three are submodules. Our changes to the first one (a third board, `vision-211646`) are on a branch of
-that name.
+They are submodules, along with [matu6968/apxtool](https://github.com/matu6968/apxtool), the USB host library.
+Our changes to the DOOM port (a third board, `vision-211646`) are on a branch of that name in
+[a fork](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/vision-211646).
 
 ## Layout
 
@@ -43,6 +44,8 @@ that name.
 | `tools/` | Host side, Python: USB layer and root broker (`camusb.py`), read-only dump (`camdump.py`), screen test (`lcdprobe.py`), RAM launcher (`doomlaunch.py`), talking to a running image (`apxd.py`), toolchain build script |
 | `probe/` | The first-light payload |
 | `emu/` | An emulator of the camera that runs the unmodified RAM images, with the screen in a window |
+| `emu-rs/` | The same emulator in Rust, also built for WebAssembly with a web page |
+| `sensorid/` | A small image that wakes each image sensor and reads its ID (run on the camera: both answer as type 39) |
 | `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |
 | `doom/music/` | A small FM synthesiser and the generator of its tables |
 | `doom/e1maps/` | Scripts that build one data file per map of episode 1 and measure them |
@@ -54,7 +57,7 @@ You need macOS (the tools have only been used there), Python 3 with `pyusb`, and
 toolchain (gmp, mpfr, libmpc, isl, texinfo, meson, ninja).
 
 ```sh
-git clone --recurse-submodules <this repository>
+git clone --recurse-submodules https://github.com/jonathanperret/vision-print-cam
 uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools
 ```
 
