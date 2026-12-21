@@ -15,7 +15,8 @@
 //! * I2C controller and devices: INVENTED. The controller behaviour is a guess that fits the stock transfer code
 //!   (0x0202b68c..0x0202b7d4); the simple device answers one register; the two "ID 39" sensors (page register fd,
 //!   power-downs PD1 and 0x8868 bit 12 as re/sensor/notes.md reads them) only exercise an image's code paths;
-//! * capture block (0xb000..): INVENTED frames of a test pattern written as NV21 where the image asks;
+//! * capture block (0xb000..): INVENTED frames of a test pattern written as NV21 where the image asks, or of a scene picture
+//!   given by the user (`scene`: 640 x 480 luma, box-averaged to the size the image asks, grey chroma);
 //! * panel tearing-effect line: INVENTED, a804 bit 4 raised once per period while a800 bit 5 is set;
 //! * thermal head and paper: INVENTED. No datasheet of this head is known. It is the usual 384-dot interface as
 //!   the stock driver (0x0204ab68) drives it: a 384-stage shift register clocked by PD13 (0x800c bit 13), data PD15
@@ -76,6 +77,8 @@ pub struct LabOptions {
     pub dvp_stall: u64,
     /// Tearing-effect period in milliseconds, 0 = no TE line (the plain emulator's behaviour).
     pub te_ms: f64,
+    /// A 640 x 480 luma picture the capture model sends instead of its test pattern (None: the test pattern).
+    pub scene: Option<Vec<u8>>,
 }
 impl Default for LabOptions {
     fn default() -> Self {
@@ -95,6 +98,7 @@ impl Default for LabOptions {
             dvp_ms: 33.3,
             dvp_stall: 0,
             te_ms: 0.0,
+            scene: None,
         }
     }
 }
@@ -720,6 +724,31 @@ impl<H: Host> Emu<H> {
         let mirror = lab.sensor_reg[s][0][0x31] & 4 == 0;
         let bar = (lab.dvp_frames * 4 % w as u64) as u32;
         let luma = self.mem_mut(ya, pitch * h).unwrap();
+        if let Some(scene) = &lab.opt.scene {
+            // the scene picture, box-averaged over the source pixels each output pixel covers, mirrored as the test pattern is
+            for y in 0..h {
+                let (y0, y1) = (y * 480 / h, ((y + 1) * 480 / h).max(y * 480 / h + 1));
+                for x in 0..w {
+                    let sx = if mirror { w - 1 - x } else { x };
+                    let (x0, x1) = (sx * 640 / w, ((sx + 1) * 640 / w).max(sx * 640 / w + 1));
+                    let (mut sum, mut n) = (0u32, 0u32);
+                    for yy in y0..y1 {
+                        for xx in x0..x1 {
+                            sum += scene[(yy * 640 + xx) as usize] as u32;
+                            n += 1;
+                        }
+                    }
+                    luma[(y * pitch + x) as usize] = ((sum + n / 2) / n) as u8;
+                }
+            }
+            let chroma = self.mem_mut(ca, pitch * (h / 2)).unwrap();
+            for y in 0..h / 2 {
+                for x in 0..w {
+                    chroma[(y * pitch + x) as usize] = 128;
+                }
+            }
+            return;
+        }
         for y in 0..h {
             for x in 0..w {
                 let sx = if mirror { w - 1 - x } else { x };

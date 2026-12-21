@@ -247,7 +247,7 @@ def stock_loops(disasm, problems):
 
 def main():
     verbose = '-v' in sys.argv
-    disasm = HERE / 'build' / 'printer5.disasm'
+    disasm = IMAGE_ELF.with_suffix('.disasm')      # build/printer5.disasm (another image's when IMAGE_ELF is set by a caller)
     mine = image(disasm, IMAGE_ELF)
     doom = image(DOOM_ELF.with_suffix('.disasm'), DOOM_ELF)
     strip = lambda name: re.sub(r'\.(part|constprop|isra|lto_priv|cold)\.\d+', '', name)      # GCC's clones of one source function

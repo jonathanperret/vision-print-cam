@@ -1,0 +1,10 @@
+[package]
+name = "pd1000-core"
+version = "0.1.0"
+edition = "2024"
+description = "Pocket Dimensional 1000 (Julien Dorra's game) ported to Rust: engine, viewfinder, sounds, receipt. no_std, no hardware"
+publish = false
+
+[lib]
+test = false
+bench = false

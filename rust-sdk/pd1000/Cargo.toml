@@ -1,0 +1,25 @@
+[package]
+name = "vpc-pd1000"
+version = "0.1.0"
+edition = "2024"
+description = "Pocket Dimensional 1000 (Julien Dorra's photographic hunt) on the Vision Print Camera 211646, in Rust over the C SDK and printer5"
+publish = false
+
+# A static library linked by the Makefile with the SDK's start-up code, which calls `main` (see ../REPORT.md).
+[lib]
+name = "vpc_pd1000"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+test = false
+bench = false
+
+[dependencies]
+pd1000-core = { path = "core" }
+# Our own panic handler (apx's draws 320 x 240 planes in the default orientation; this image sends panel-order frames), no heap.
+apx = { path = "../apx", default-features = false, features = ["global-allocator", "te-sync"] }
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+debug = true
+codegen-units = 1

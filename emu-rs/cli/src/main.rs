@@ -114,9 +114,46 @@ fn usage() -> ! {
          \x20 --sensor-log FILE     the register writes they receive [VPCEMU_SENSOR_LOG]\n\
          \x20 --dvp, --dvp-ms MS, --dvp-stall N  the invented capture block [VPCEMU_DVP=1, VPCEMU_DVP_MS, VPCEMU_DVP_STALL]\n\
          \x20 --te-ms MS            the panel's tearing-effect line, one event per MS (invented) [VPCEMU_TE_MS]\n\
+         \x20 --scene FILE          the capture block sends this 640 x 480 grey picture (binary PGM or raw luma) instead of its test pattern\n\
          \x20 (VPCEMU_DUMP=ADDR:LEN:FILE is --dump with LEN in decimal, as in the C copies)\n"
     );
     std::process::exit(2)
+}
+/// A 640 x 480 grey picture: a binary PGM (P5, maxval 255) or 307200 raw bytes.
+fn scene_luma(data: &[u8]) -> Result<Vec<u8>, String> {
+    const N: usize = 640 * 480;
+    if data.len() == N {
+        return Ok(data.to_vec());
+    }
+    if !data.starts_with(b"P5") {
+        return Err("not a binary PGM (P5) nor 640 x 480 raw luma".into());
+    }
+    // header: P5, width, height, maxval, separated by whitespace (comments allowed), then one whitespace byte
+    let (mut fields, mut i) = (Vec::new(), 2);
+    while fields.len() < 3 && i < data.len() {
+        while i < data.len() && (data[i].is_ascii_whitespace() || data[i] == b'#') {
+            if data[i] == b'#' {
+                while i < data.len() && data[i] != b'\n' {
+                    i += 1;
+                }
+            } else {
+                i += 1;
+            }
+        }
+        let start = i;
+        while i < data.len() && data[i].is_ascii_digit() {
+            i += 1;
+        }
+        fields.push(std::str::from_utf8(&data[start..i]).ok().and_then(|t| t.parse::<usize>().ok()).ok_or("bad PGM header")?);
+    }
+    if fields != [640, 480, 255] {
+        return Err(format!("the picture must be 640 x 480 with maxval 255, not {:?}", fields));
+    }
+    let pixels = &data[i + 1..];
+    if pixels.len() < N {
+        return Err("the PGM is short".into());
+    }
+    Ok(pixels[..N].to_vec())
 }
 /// The project folder: the first ancestor of the program (or of the current folder) that holds the firmware tree.
 fn find_root() -> PathBuf {
@@ -327,6 +364,12 @@ fn main() {
                 lab.set(&key, &v).unwrap_or_else(|e| die(format!("{}: {}", a, e)));
                 lab_on = true;
             }
+            "--scene" => {
+                let file = value();
+                let data = fs::read(&file).unwrap_or_else(|_| die(format!("cannot open {}", file)));
+                lab.scene = Some(scene_luma(&data).unwrap_or_else(|e| die(format!("{}: {}", file, e))));
+                lab_on = true;
+            }
             "--timer3" | "--sensors" | "--dvp" => {
                 lab.set(if a == "--sensors" { "SENSOR" } else { &a[2..] }.to_ascii_uppercase().as_str(), "1").unwrap_or_else(|e| die(e));
                 lab_on = true;
@@ -410,7 +453,7 @@ fn main() {
     debug_assert_eq!(emu.r[3], DDR_BASE);
     eprintln!("  entry 0x{:08x}", entry);
 
-    let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: None };
+    let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None } };
     finish(&mut run, seconds);
     end_of_run(&mut run, &dumps, paper_png.as_deref());
 }
