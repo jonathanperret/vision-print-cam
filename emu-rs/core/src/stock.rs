@@ -18,6 +18,11 @@ pub const ROM_STACK: u32 = 0x0000_4f6c;
 /// Where the SPI boot routine returns to if it finds nothing to boot: not a real address, the emulator stops there.
 pub const BOOT_FAILED: u32 = 0xffff_fff0;
 
+/// Interrupt lines served through vector 0x50 whatever 0x4804 says. Inferred: the table of the vector 0x80 dispatcher
+/// (0x0206a104) has no handler for lines 16, 23 (rotation engine) and 27, the one of vector 0x50 (0x0206a17c) has, and the only
+/// line the firmware ever routes itself is 7 (0x0203d374). Whether the chip does it by a reset value of 0x4804 is not known.
+const VECTOR_50_LINES: u32 = 1 << 16 | 1 << 23 | 1 << 27;
+
 /// End of the on-chip memory modelled in stock mode.
 pub const EXTRA_END: u32 = 0x0008_0000;
 
@@ -155,7 +160,13 @@ impl<H: Host> Emu<H> {
                 if v & 1 == 0 {
                     self.dma_busy = false;
                 }
-                if v & 2 != 0 {
+                if v & 2 != 0 && !self.dma_busy {
+                    // 0xc800 bit 1 = "something new to show": the driver sets it after every change (0x0202e26c) and its
+                    // tearing-effect handler starts a frame only when it is set (0x02033a60, 0x0202e290). INVENTED: starting the
+                    // frame clears it, and a start while a frame is being sent does nothing. Without this each pulse restarted the
+                    // frame before its end, and the frame-done callback, which moves on to the next queued picture
+                    // (0x02033a20), never ran.
+                    self.sprv[0xc800] &= !2;
                     self.lcd_frame();
                 }
                 true
@@ -186,6 +197,14 @@ impl<H: Host> Emu<H> {
                 if self.log_once(34, self.sprv[0x9898] & 0x3f) {
                     elog!(self, "SD command {} (argument {:08x}): no card, no response", self.sprv[0x9898] & 0x3f, self.sprv[0x989c]);
                 }
+                true
+            }
+            0xc000 => {
+                self.jpeg_control(v); // JPEG decoder (jpeg.rs)
+                true
+            }
+            0xc0b0 => {
+                self.sprv[0xc040] &= !v; // JPEG status, cleared by writing ones (0x02032408)
                 true
             }
             0x9880 | 0x9888..=0x989c => {
@@ -329,7 +348,7 @@ impl<H: Host> Emu<H> {
     /// copy, which completes at once, byte by byte.
     fn stock_dma_copy(&mut self, base: u32) {
         let b = base as usize;
-        let (src, dst, n) = (self.sprv[b + 1], self.sprv[b + 2], self.sprv[b + 3].wrapping_add(1));
+        let (src, dst, n) = (self.sprv[b + 4], self.sprv[b + 8], self.sprv[b + 0xc].wrapping_add(1));
         if self.verbose > 0 && self.log_once(39, dst >> 12) {
             elog!(self, "DMA {:04x}: {} bytes {:08x} -> {:08x}", base, n, src, dst);
         }
@@ -450,18 +469,21 @@ impl<H: Host> Emu<H> {
         if self.a_status & 7 != 0 {
             lines |= 1 << 6;
         }
+        if self.sprv[0xc040] & 0xfff != 0 {
+            lines |= 1 << 22; // JPEG decoder (handler 0x02032320)
+        }
         if self.sprv[0x89a8] & 1 != 0 {
             lines |= 1 << 23; // rotation engine done (handler 0x0202dde4)
         }
         // LCD (the handler 0x020307d8 serves 0xa804 bits 0..3 and 7; soc.rs sets bit 3 when a frame is sent).
         // Bit 4 is the panel's tearing-effect pulse, served when 0xa804 bit 20 enables it (0x020308f0); the stock
         // firmware starts each frame from it (callback 0x02033a60, set up at 0x02034d70 when the panel record at
-        // flash 0x7e600 asks for TE mode). INVENTED: a pulse every 1/60 s.
+        // flash 0x7e600 asks for TE mode). The period is the one measured on the camera (AGENTS.md: 624/32768 s).
         self.lcd_poll();
         let now = self.now_ps();
         if let Some(st) = &mut self.stock {
             if now >= st.next_te_ps {
-                st.next_te_ps = now + 16_666_667_000;
+                st.next_te_ps = now + 624 * crate::TICK_PS;
                 self.lcd_flags |= 0x10;
             }
         }
@@ -474,7 +496,7 @@ impl<H: Host> Emu<H> {
     /// to vector 0x80 in bits 16..20; 31 when there is none (INVENTED encoding of "none", which the dispatchers skip).
     fn stock_irq_number(&mut self) -> u32 {
         let pending = self.stock_irq_lines() & self.sprv[0x4800];
-        let route = self.sprv[0x4804];
+        let route = self.sprv[0x4804] | VECTOR_50_LINES;
         let first = |m: u32| if m == 0 { 31 } else { m.trailing_zeros() };
         first(pending & route) | first(pending & !route) << 16
     }
@@ -492,7 +514,7 @@ impl<H: Host> Emu<H> {
         if pending == 0 {
             return;
         }
-        let route = self.sprv[0x4804];
+        let route = self.sprv[0x4804] | VECTOR_50_LINES;
         let sr = self.sprv[0x18];
         let (vector, line) = if pending & route != 0 && sr & 2 != 0 {
             (0x50, (pending & route).trailing_zeros())
