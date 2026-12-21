@@ -50,6 +50,8 @@ export class Vpc {
         const failed = this.x.vpc_set_lab(p, t.length); this.x.vpc_free(p, t.length);
         if (failed) throw new Error(this.decoder.decode(this.bytes(this.x.vpc_message_ptr(), this.x.vpc_message_len()).slice()));
     }
+    /** The capture block's scene: 640 x 480 bytes of luma (lab.rs; only with DVP in the bench models). */
+    setScene(luma) { const p = this.give(luma); const failed = this.x.vpc_set_scene(p, luma.length); this.x.vpc_free(p, luma.length); return !failed; }
     /** Printed paper: rows so far, lowest changed row since the last call (-1: none), RGBA rows (a copy), tear-off. */
     get paperRows() { return this.x.vpc_paper_rows(); }
     paperDirty() { return this.x.vpc_paper_dirty(); }

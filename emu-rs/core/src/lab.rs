@@ -324,6 +324,17 @@ impl<H: Host> Emu<H> {
         }
         self.lab = Some(Box::new(Lab::new(opt)));
     }
+    /// Replaces the capture block's scene picture (640 x 480 luma) while the image runs: the next frame is made from it.
+    pub fn set_scene(&mut self, luma: &[u8]) {
+        if let Some(lab) = self.lab.as_mut() {
+            if luma.len() == 640 * 480 {
+                match &mut lab.opt.scene {
+                    Some(v) => v.copy_from_slice(luma),
+                    None => lab.opt.scene = Some(luma.to_vec()),
+                }
+            }
+        }
+    }
     pub fn lab_options(&self) -> Option<&LabOptions> {
         self.lab.as_ref().map(|l| &l.opt)
     }

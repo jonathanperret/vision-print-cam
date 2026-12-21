@@ -76,3 +76,4 @@ pre { max-height: 260px; overflow: auto; margin: 6px 0; padding: 8px; background
 .camera.photo .key[data-key="1"], .camera.photo .key[data-key="3"] { top: 50.8%; }
 .camera.photo .key[data-key="6"], .camera.photo .key[data-key="4"] { top: 65.7%; }
 .camera.photo .key[data-key="0"], .camera.photo .key[data-key="5"] { top: 80.7%; }
+#scenebar button[aria-pressed="true"] { outline: 2px solid #9fe870; }

@@ -49,3 +49,14 @@ if [ -f "$p4/printer4.manifest.json" ]; then
     done
     ls -l web/assets/printer4
 fi
+
+# Pocket Dimensional 1000 (../rust-sdk/pd1000), its committed build: into web/assets/pd1000/ (?prog=pd1000).
+pd="$root/rust-sdk/pd1000/build"
+if [ -f "$pd/pd1000.manifest.json" ]; then
+    mkdir -p web/assets/pd1000
+    cp "$pd/pd1000.manifest.json" web/assets/pd1000/
+    for f in $(python3 -c 'import json,sys; print(" ".join(s["file"] for s in json.load(open(sys.argv[1]))["segments"]))' "$pd/pd1000.manifest.json"); do
+        cp "$pd/$f" web/assets/pd1000/
+    done
+    ls -l web/assets/pd1000
+fi

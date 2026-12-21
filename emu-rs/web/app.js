@@ -14,6 +14,10 @@ const PAPER = "PAPER_STRIP=1";
  *  paper in, timer 3: what its image needs to print its test pattern. */
 const PRINTER4_LAB = "SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc," +
     "838c=0000ffff,8868=0456da2e,8848=01014003,884c=80000001,8850=37010001,8348=00000b43,9094=00000080;ADC1=812;PAPER=present;TIMER3=1;" + PAPER;
+/** pd1000 (../rust-sdk/pd1000, Pocket Dimensional 1000): printer4's bench plus the I2C controller as stock leaves it (as printer5's
+ *  checks), the two invented ID 39 sensors, the capture block fed with the page's scene (the computer's camera, a picture or a
+ *  test scene: see "scene" below) and the panel's TE line. */
+const PD1000_LAB = PRINTER4_LAB.replace("9094=00000080", "9090=0000008f,9094=00000080") + ";SENSOR=1;DVP=1;TE_MS=16.7";
 const PROGRAMS = {
     doom: { label: "DOOM", dir: "assets/", manifest: "doom.manifest.json", wad: WAD_URL, lab: PAPER },
     rust: { label: "Rust hello", dir: "assets/rust/", manifest: "hello-rust.manifest.json", wad: null, lab: PAPER },
@@ -21,8 +25,16 @@ const PROGRAMS = {
     printer4: { label: "Printer test", dir: "assets/printer4/", manifest: "printer4.manifest.json", wad: null, lab: PRINTER4_LAB,
         note: "Printer test image (printer4), not a game: hold PRINT (Return) for 1.3 s to print its 48-line test pattern; " +
               "DOWN held 1.3 s feeds 160 lines. The paper and the head are emulator models: the heat-to-darkness curve is invented." },
+    pd1000: { label: "Pocket Dimensional 1000", dir: "assets/pd1000/", manifest: "pd1000.manifest.json", wad: null, lab: PD1000_LAB, scene: true,
+        note: "Pocket Dimensional 1000 (Julien Dorra's photographic hunt): point your computer's camera at detail (foliage, fabric, " +
+              "keys, cables). When the HUD turns green (PRESENCE DETECTED), press SHUTTER (Space) or PRINT (Return): a being grows in " +
+              "the photo and the receipt prints above the camera. Up/Down arrows move the reticle, Right arrow (M) switches English / " +
+              "French (hold 1 s: sound), Left arrow (BACK) re-centres (hold 1 s: other lens). The camera's picture reaches the " +
+              "emulated sensor in grey; the paper's darkness curve is invented." },
 };
-let programName = new URLSearchParams(location.search).get("prog");
+// A copy of the page made for one image (window.VPC_ONLY, set by its HTML) offers only that one.
+if (window.VPC_ONLY) for (const name of Object.keys(PROGRAMS)) if (name !== window.VPC_ONLY) delete PROGRAMS[name];
+let programName = window.VPC_ONLY || new URLSearchParams(location.search).get("prog");
 if (!(programName in PROGRAMS)) programName = "doom";
 const program = () => PROGRAMS[programName];
 /** The most emulated time one animation frame may run: beyond it time is dropped, not caught up. */
@@ -76,7 +88,7 @@ function start() {
     } catch (error) {
         running = false; show(`Cannot launch: ${error.message}`); return;
     }
-    hide(); held.length = 0; applyKeys(); drawPaper(0);
+    hide(); held.length = 0; applyKeys(); drawPaper(0); sceneSetup(); sceneFeed(true);
     $("note").textContent = program().note ?? ""; $("note").hidden = !program().note;
     running = true; stopShown = false; lag = 0; stats.dropped = 0;
     hostStart = statHost = performance.now(); emuStart = statEmu = vpc.now; statFrames = vpc.frames; statWork = 0; statCount = 0;
@@ -90,6 +102,7 @@ function frame() {
     if (behind > MAX_STEP) { lag += behind - MAX_STEP; stats.dropped += behind - MAX_STEP; behind = MAX_STEP; }
     let stop = vpc.stopReason;
     if (behind > 0 && !stop) { stop = vpc.advance(behind); statWork += performance.now() - now; ++statCount; }
+    sceneFeed(false);
     image.data.set(vpc.picture()); context.putImageData(image, 0, 0);
     const audio = vpc.takeAudio();
     if (dac && audio.samples.length) dac.port.postMessage(audio, [audio.samples.buffer]);
@@ -106,6 +119,76 @@ function frame() {
         statHost = now; statEmu = emu; statFrames = frames; statWork = 0; statCount = 0;
     }
 }
+
+// ---- the scene in front of the emulated sensors (programs with `scene`): 640 x 480 grey, from the computer's camera, a picture
+// chosen by the user, or a made-up test scene; fed to the capture block (lab.rs) about 15 times a second
+const sceneCanvas = document.createElement("canvas"); sceneCanvas.width = 640; sceneCanvas.height = 480;
+const sceneContext = sceneCanvas.getContext("2d", { willReadFrequently: true });
+const sceneVideo = document.createElement("video"); sceneVideo.muted = true; sceneVideo.playsInline = true;
+let sceneSource = "test", sceneStream = null, scenePicture = null, sceneLast = 0, sceneTried = false;
+function sceneTest() {           // boxes, cables and a striped board, from a fixed seed (as rust-sdk/pd1000/tools/gen_scene.py)
+    let seed = 1000; const rnd = n => { seed = (seed * 1103515245 + 12345) >>> 0; return (seed >>> 8) % n; };
+    const g = sceneContext.createLinearGradient(0, 0, 640, 480); g.addColorStop(0, "#5a5a5a"); g.addColorStop(1, "#aaaaaa");
+    sceneContext.fillStyle = g; sceneContext.fillRect(0, 0, 640, 480);
+    for (let i = 0; i < 14; ++i) { const v = 20 + rnd(215); sceneContext.fillStyle = `rgb(${v},${v},${v})`; sceneContext.fillRect(rnd(640), rnd(480), 30 + rnd(130), 20 + rnd(100)); }
+    sceneContext.lineWidth = 7;
+    for (let i = 0; i < 9; ++i) {
+        const y0 = rnd(480), a = 10 + rnd(50), f = 0.005 + rnd(250) / 10000, ph = rnd(628) / 100;
+        sceneContext.strokeStyle = rnd(2) ? "#f0f0f0" : "#0f0f0f"; sceneContext.beginPath();
+        for (let x = 0; x <= 640; x += 8) sceneContext.lineTo(x, y0 + a * Math.sin(f * x + ph));
+        sceneContext.stroke();
+    }
+    for (let y = 200; y < 300; y += 9) for (let x = 240; x < 420; x += 6) {
+        sceneContext.fillStyle = ((x - 240) / 6 + (y - 200) / 9) % 2 ? "#e6e6e6" : "#232323"; sceneContext.fillRect(x, y, 6, 9);
+    }
+}
+function sceneCover(source, w, h, mirror) {     // fill the 4:3 frame, cropping the longer side
+    const scale = Math.max(640 / w, 480 / h), dw = w * scale, dh = h * scale;
+    sceneContext.save();
+    if (mirror) { sceneContext.translate(640, 0); sceneContext.scale(-1, 1); }
+    sceneContext.drawImage(source, (640 - dw) / 2, (480 - dh) / 2, dw, dh);
+    sceneContext.restore();
+}
+async function sceneCamera() {
+    try {
+        sceneStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "environment" }, audio: false });
+        sceneVideo.srcObject = sceneStream; await sceneVideo.play(); sceneSource = "camera";
+    } catch (error) {
+        console.info("no camera for the scene:", error.message); sceneSource = "test";
+        $("scenecam").disabled = true; $("scenecam").title = `No camera here (${error.message})`; log(`(scene: no camera available: ${error.message}; using the test scene)\n`); }
+    sceneShow();
+}
+function sceneStop() { if (sceneStream) { for (const t of sceneStream.getTracks()) t.stop(); sceneStream = null; } }
+function sceneSetup() {
+    $("scenebar").hidden = !program().scene;
+    if (!program().scene) { sceneStop(); if (sceneSource === "camera") sceneSource = "test"; return; }
+    if (!sceneTried) { sceneTried = true; sceneCamera(); }       // asked once; afterwards the user picks with the buttons
+    sceneShow();
+}
+function sceneShow() {
+    for (const [id, name] of [["scenecam", "camera"], ["scenetest", "test"], ["scenepic", "picture"]]) $(id).setAttribute("aria-pressed", sceneSource === name);
+}
+function sceneFeed(force) {
+    if (!program().scene || !vpc || !running) return;
+    const now = performance.now();
+    if (!force && now - sceneLast < 66) return;
+    if (sceneSource === "camera" && !(sceneVideo.readyState >= 2)) return;
+    sceneLast = now;
+    if (sceneSource === "camera") sceneCover(sceneVideo, sceneVideo.videoWidth, sceneVideo.videoHeight, true);
+    else if (sceneSource === "picture" && scenePicture) sceneCover(scenePicture, scenePicture.width, scenePicture.height, false);
+    else sceneTest();
+    const rgba = sceneContext.getImageData(0, 0, 640, 480).data, luma = new Uint8Array(640 * 480);
+    for (let i = 0, j = 0; i < luma.length; ++i, j += 4) luma[i] = (77 * rgba[j] + 150 * rgba[j + 1] + 29 * rgba[j + 2]) >> 8;
+    vpc.setScene(luma);
+}
+$("scenecam").addEventListener("click", () => { $("scenecam").blur(); if (sceneStream) { sceneSource = "camera"; sceneShow(); } else sceneCamera(); });
+$("scenetest").addEventListener("click", () => { $("scenetest").blur(); sceneStop(); sceneSource = "test"; sceneShow(); });
+$("scenepic").addEventListener("click", () => { $("scenepic").blur(); $("scenefile").click(); });
+$("scenefile").addEventListener("change", async () => {
+    const file = $("scenefile").files[0]; if (!file) return;
+    try { scenePicture = await createImageBitmap(file); sceneStop(); sceneSource = "picture"; } catch (error) { log(`(scene: cannot read ${file.name})\n`); }
+    sceneShow();
+});
 
 // ---- the printed paper: a strip growing out of the top of the camera, row 0 (printed first) farthest from it. Where the paper
 // leaves the real camera is not established; the top edge is this page's choice.
@@ -227,7 +310,7 @@ choice.addEventListener("change", () => {
     programName = choice.value;
     const url = new URL(location.href);
     if (programName === "doom") url.searchParams.delete("prog"); else url.searchParams.set("prog", programName);
-    history.replaceState(null, "", url);
+    try { history.replaceState(null, "", url); } catch { /* a sandboxed copy of the page */ }
     choice.blur();                  // the keyboard drives the camera, not the menu
     if (vpc) load();
 });

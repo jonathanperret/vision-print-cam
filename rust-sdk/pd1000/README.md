@@ -48,6 +48,11 @@ VPCEMU_TIMER3=1 VPCEMU_TE_MS=16.7 VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_PAPER=pres
 Pictures from the emulator, on a synthetic scene (`shots/`): the viewfinder (`viewfinder.png`, `viewfinder-fr.png`), the screen after
 a print (`result.png`) and the receipt as the emulator's invented paper model draws it (`receipt-emu.png`).
 
+In the emulator's web page (`emu-rs`: `./build-web.sh && ./copy-assets.sh && ./serve.py`, then
+http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what the emulated sensors see, your computer's camera
+(grey, mirrored), a test scene or a picture file; the receipt grows above the camera. Checked in headless Chromium on 2026-12-21
+(test scene: presence, shot, 500-line print at full speed; Chromium's fake camera reaches the viewfinder).
+
 ## What is where
 
 | Path | What |
