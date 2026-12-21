@@ -84,7 +84,6 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--te-ms MS` | `VPCEMU_TE_MS` | the panel's tearing-effect event every MS | **invented** |
 | `--head-log FILE` | `VPCEMU_HEAD` | 384-dot head: shift register on PD13/PD15, latch PB5, strobe PA9 with PB6; P/M/L/S/X event lines | **invented** (the usual interface, as the stock driver drives it) |
 | `--paper FILE.png` | (`PAPER_STRIP=1` on the page) | the printed strip, written at the end of the run | **invented**, see below |
-| `--sd FILE`, `--sd-out FILE` | `VPCEMU_SD`, `VPCEMU_SD_OUT` | an SD card on the SD0 controller (0x9880..0x98a4) holding the image FILE (whole card, sector 0 first: MBR or bare volume); `--sd-out` writes the card back at the end if the image wrote to it | **invented**, see below |
 
 `VPCEMU_DUMP=ADDR:LEN:FILE` (LEN in decimal) is `--dump`. The paper: the stepper phases PD0, PE10, PA3, PE11 move it through the stock
 half-step table (forward = paper out, as seen on the camera in printer3), one dot row (0.125 mm) per 4 half-steps; each strobe adds its
@@ -92,29 +91,6 @@ length to the dots latched at its start, on the row under the head; a dot is bla
 **invented** curve: only "more heat, darker" is assumed). The picture has dot 383 on the left and the first line on top: in that
 orientation printer4's test pattern reads correctly, as the owner read the real print on 2026-12-20. Where the paper leaves the real
 camera is not established; the page draws it coming out of the top.
-
-The SD card (`--sd`): both the controller and the card are **invented**, written from what the SDK driver
-([../appotech-sdk/src/sd.c](../appotech-sdk/src/sd.c)) and its notes ([research/sd.md](../appotech-sdk/research/sd.md), which decode
-the stock firmware's use of the controller) expect; nothing here was measured, so it shows that the driver, FatFs and what sits on
-them work against the driver's own reading of the hardware, not that the hardware behaves so. The register reading is in the "SD card"
-section of [lab.rs](core/src/lab.rs): status bits in CONTROL (15 data done, 17 command done, 19 no reply, 20 DAT0 high, 22:21 the write
-token, 10 = accepted), a mode in EVENT bits 2:0 sends the command, EVENT bits 15/17 acknowledge, short replies read from ARGUMENT, long
-ones (CID, CSD) written to the LONG_RESPONSE address (SRAM 0x2000) with the bytes of each word reversed, one DMA block per arm, filled as
-soon as the card has it (so CMD18's read-ahead fills at once). The card: SDHC whatever the size (block addresses, CSD version 2, size
-rounded up to 512 KiB), answers CMD0/2/3/6/7/8/9/12/13/16/17/18/24/25/55 and ACMD6/13/41/51 (CMD6 grants high speed), never busy,
-no timing, no CRC errors; anything else gets no reply. Writes change the copy in memory only. With `-vv` every command and its reply is
-logged; the end-of-run line counts commands and blocks. [tools/mkfat32.py](tools/mkfat32.py) makes a FAT32 image without mkfs.fat
-(and lists one: `--list`). Checked on 2026-12-21 with three SDK images built for this board: `examples/sd-boot` lists
-`0:/APPS/PD1000.APX` (made by `../appotech-sdk/tools/pack_app.py` from `../rust-sdk/pd1000`) and starts it on SHUTTER, and by itself
-through `AUTOBOOT.TXT` (behind an MBR and on a bare volume); `examples/sd-write-test` (built with `APX_WT_START_SECONDS=1
-APX_WT_FILE_MIB=3`, partition at sector 63) passes its 22 steps with no error or retry, raw CMD24/CMD25 and FatFs files, and leaves the
-MBR and the gap as they were.
-
-    python3 tools/mkfat32.py card.img APPS/PD1000.APX=PD1000.APX            # APPS/AUTOBOOT.TXT=@PD1000.APX starts it hands-free
-    target/release/vpcemu-rs run SDBOOT/sd-boot.manifest.json --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
-
-(pd1000 itself also wants the printer5/pd1000 bench: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
-VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=16.7`.)
 
 The page (DOOM by default; the menu in the bar, or `?prog=rust`, runs the Rust example of [../rust-sdk](../rust-sdk/REPORT.md) instead, without a WAD; SHUTTER makes it panic on purpose; `?prog=demo` runs the larger Rust demo of [../rust-sdk/demo](../rust-sdk/demo/README.md); `?prog=printer4` ("Printer test" in the menu) runs the printer test of [../printer4](../printer4/NOTES.md): hold PRINT 1.3 s and the paper comes out above the camera, with "Tear off" and "Save PNG"):
 
