@@ -26,8 +26,8 @@ scripted session. The page was only run in headless Chrome: **nobody has looked 
 | [tools/](tools/check-equivalence.sh) | The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [doom-session.ref](tools/doom-session.ref) (the session as the C emulator ran it), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [browser-check.mjs](tools/browser-check.mjs); [run_lcdprobe.py](tools/run_lcdprobe.py), the host side of the first-light payload |
 | [shots/](shots) | Screenshots from the checks |
 
-`web/assets/` must stay out of git: the WAD is id Software's. The page needs **neither the flash dump nor the BootROM**, and the
-scripts copy neither. The DOOM image reads no byte of the BootROM area and exchanges 6 bytes with the SPI flash in the 14 s session
+`web/assets/` must stay out of git: the WAD is id Software's. The page uses the flash dump and the
+BootROM (`../dumps/`) for "Stock firmware" (`?prog=stock`, `vpc_launch_stock`) only; the RAM images need neither. The DOOM image reads no byte of the BootROM area and exchanges 6 bytes with the SPI flash in the 14 s session
 (the JEDEC id, which the model answers by itself); it never reads flash contents. In the core both are optional (`load_rom`,
 `load_flash`); without them the BootROM area reads zero and the flash reads `ff`, as in the C emulator when its files are missing.
 

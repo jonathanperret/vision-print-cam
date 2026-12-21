@@ -5,6 +5,7 @@ const $ = id => document.getElementById(id);
 const canvas = $("screen"), context = canvas.getContext("2d", { alpha: false });
 const image = context.createImageData(VIEW_W, VIEW_H);
 const WAD_URL = "assets/doom1_e1m1.wad";
+const BOOTROM_URL = "assets/stock/bootrom.bin", STOCK_FLASH_URL = "assets/stock/stock-flash.bin";
 /** The images the page can run, chosen with ?prog=NAME or the menu in the bar (DOOM by default). Each is fetched from its
  *  folder under assets/ (copy-assets.sh); `wad` is the data file loaded with it, null for an image that takes none. `lab`: the
  *  emulator's bench models for it (emu-rs/core/src/lab.rs); every image gets the paper strip, so whatever drives the printer
@@ -31,11 +32,18 @@ const PROGRAMS = {
               "the photo and the receipt prints above the camera. Up/Down arrows move the reticle, Right arrow (M) switches English / " +
               "French (hold 1 s: sound), Left arrow (BACK) re-centres (hold 1 s: other lens). The camera's picture reaches the " +
               "emulated sensor in grey; the paper's darkness curve is invented." },
+    stock: { label: "Stock firmware", dir: "assets/stock/", stock: { "bootrom.bin": BOOTROM_URL, "stock-flash.bin": STOCK_FLASH_URL }, wad: null, lab: null,
+        note: "The camera's own firmware, booted from its flash dump: the menu appears after about 2 seconds. Up/Down arrows move, SHUTTER " +
+              "(Space) opens, Left arrow (BACK) returns, holding Esc (POWER) switches off. Settings, games and sounds work; there is " +
+              "no camera picture (the photo and video modes keep the menu behind their bars), no memory card and no printing. What it " +
+              "saves is forgotten at a restart." },
 };
-// A copy of the page made for one image (window.VPC_ONLY, set by its HTML) offers only that one.
-if (window.VPC_ONLY) for (const name of Object.keys(PROGRAMS)) if (name !== window.VPC_ONLY) delete PROGRAMS[name];
-let programName = window.VPC_ONLY || new URLSearchParams(location.search).get("prog");
-if (!(programName in PROGRAMS)) programName = "doom";
+// A copy of the page made for some of the images (window.VPC_ONLY, set by its HTML: names separated by commas) offers only those,
+// and starts with the first.
+const only = window.VPC_ONLY ? window.VPC_ONLY.split(",") : null;
+if (only) for (const name of Object.keys(PROGRAMS)) if (!only.includes(name)) delete PROGRAMS[name];
+let programName = new URLSearchParams(location.search).get("prog");
+if (!(programName in PROGRAMS)) programName = only ? only[0] : "doom";
 const program = () => PROGRAMS[programName];
 /** The most emulated time one animation frame may run: beyond it time is dropped, not caught up. */
 const MAX_STEP = 0.05;
@@ -67,7 +75,11 @@ async function fetchBytes(url) {
     return new Uint8Array(await response.arrayBuffer());
 }
 async function fetchAssets() {
-    const { dir, manifest, wad } = program();
+    const { dir, manifest, wad, stock } = program();
+    if (stock) {
+        await Promise.all(Object.entries(stock).map(async ([name, url]) => files.set(name, await fetchBytes(url))));
+        return;
+    }
     const json = await fetchBytes(dir + manifest);
     files.set(manifest, json);
     const segments = JSON.parse(new TextDecoder().decode(json)).segments.map(s => s.file);
@@ -84,7 +96,7 @@ function start() {
         vpc.reset(); vpc.clearFiles();
         if (program().lab) vpc.setLab(program().lab);
         for (const [name, data] of files) vpc.addFile(name, data);
-        log(vpc.launch(!!program().wad));
+        log(program().stock ? vpc.launchStock() : vpc.launch(!!program().wad));
     } catch (error) {
         running = false; show(`Cannot launch: ${error.message}`); return;
     }

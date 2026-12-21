@@ -58,6 +58,8 @@ pub struct Stock {
     irq_saved_18: Option<u32>,
     /// The registers on interrupt entry (restored by l.rfe, all but r1).
     irq_saved_regs: [u32; 32],
+    /// The compare flag and the carry on interrupt entry (SR bits F and CY, which ESR carries on an OpenRISC).
+    irq_saved_flags: (bool, bool),
     i2c: I2c,
     /// SD controller status bits as the emulator raises them (0x9880 bits 16, 17).
     sd_status: u32,
@@ -526,6 +528,7 @@ impl<H: Host> Emu<H> {
         if let Some(st) = &mut self.stock {
             st.irq_saved_18 = Some(sr);
             st.irq_saved_regs = self.r;
+            st.irq_saved_flags = (self.f, self.cy);
             st.irq_count[line as usize] += 1;
         }
         if self.log_once(31, line) {
@@ -536,16 +539,17 @@ impl<H: Host> Emu<H> {
         self.sprv[0x18] = sr & !6;
         self.pc = vector;
     }
-    /// l.rfe in stock mode: the end of an interrupt handler gives back SPR 0x18 and the registers saved on entry.
+    /// l.rfe in stock mode: the end of an interrupt handler gives back SPR 0x18, the flags and the registers saved on entry.
+    /// Without the flags an interrupt between a compare and its branch sent the firmware the wrong way (seen: random power-offs).
     /// INVENTED register shadowing: the handler at vector 0x80 (SRAM 0x2a4) saves only r9, EPCR and ESR before
     /// calling C code (0x02026f30) that uses r3..r8 and r11..r13 freely, in a 136-byte frame, room for 34 words.
     /// So the hardware must keep the interrupted code's registers somewhere; the emulator keeps a copy. The
     /// handler at 0x50 saves everything itself, so the copy changes nothing there.
-    pub(crate) fn stock_rfe(&mut self) -> Option<[u32; 32]> {
+    pub(crate) fn stock_rfe(&mut self) -> Option<([u32; 32], (bool, bool))> {
         let st = self.stock.as_mut()?;
         let saved = st.irq_saved_18.take()?;
         self.sprv[0x18] = (self.sprv[0x18] & !6) | (saved & 6);
-        Some(st.irq_saved_regs)
+        Some((st.irq_saved_regs, st.irq_saved_flags))
     }
 }
 

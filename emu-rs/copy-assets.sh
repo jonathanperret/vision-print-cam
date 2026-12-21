@@ -1,8 +1,8 @@
 #!/bin/bash
 # Copy the DOOM image (manifest and segments) and the WAD from the build outputs into web/assets/, and the Rust
 # example image into web/assets/rust/ when it has been built, where the
-# page fetches them. web/assets/ is git-ignored: the WAD is id Software's. Nothing else is copied: the page does
-# not use the flash dump or the BootROM.
+# page fetches them. web/assets/ is git-ignored: the WAD is id Software's. For the stock firmware (?prog=stock),
+# the flash dump and the BootROM, from ../dumps.
 set -eu
 cd "$(dirname "$0")"
 root=..
@@ -65,3 +65,8 @@ if [ -f "$pd/pd1000.manifest.json" ]; then
     done
     ls -l web/assets/pd1000
 fi
+
+# The stock firmware (?prog=stock): this camera's flash dump and BootROM.
+mkdir -p web/assets/stock
+cp "$root/dumps/stock-flash.bin" "$root/dumps/bootrom.bin" web/assets/stock/
+ls -l web/assets/stock

@@ -140,6 +140,23 @@ pub extern "C" fn vpc_launch(with_wad: i32) -> i32 {
         }
     }
 }
+/// Cold-boot the stock firmware (core/src/stock.rs) from the files `bootrom.bin` (64 KiB) and `stock-flash.bin` (2 MiB). Call after
+/// `vpc_reset`. 0 when done, 1 on an error (text through `vpc_message_*`). What the firmware writes to its flash stays in memory.
+#[no_mangle]
+pub extern "C" fn vpc_launch_stock() -> i32 {
+    let s = state();
+    s.message.clear();
+    let find = |name: &str, size: usize| s.files.iter().find(|(n, d)| n == name && d.len() == size).map(|(_, d)| d.as_slice());
+    let (Some(rom), Some(flash)) = (find("bootrom.bin", 0x1_0000), find("stock-flash.bin", 0x20_0000)) else {
+        s.message.push_str("the BootROM (64 KiB) or the flash image (2 MiB) is missing or has another size");
+        return 1;
+    };
+    s.emu.load_rom(rom);
+    s.emu.load_flash(flash);
+    s.emu.stock_reset();
+    s.message.push_str("stock firmware: cold boot from the BootROM\n");
+    0
+}
 #[no_mangle]
 pub extern "C" fn vpc_message_ptr() -> *const u8 {
     state().message.as_ptr()

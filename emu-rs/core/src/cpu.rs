@@ -273,9 +273,10 @@ impl<H: Host> Emu<H> {
                     self.sprv[0x11] = self.sprv[0x40];
                     cy += 3;
                     if self.stock.is_some() {
-                        if let Some(saved) = self.stock_rfe() {
+                        if let Some((saved, flags)) = self.stock_rfe() {
                             let sp = r[1];
                             r = saved;
+                            (f, c) = flags;
                             r[1] = sp;
                         }
                     }

@@ -36,6 +36,9 @@ if [ -f web/assets/pd1000/pd1000.manifest.json ]; then
     mkdir "$out/assets/pd1000"
     cp web/assets/pd1000/pd1000.manifest.json web/assets/pd1000/pd1000.segment*.bin "$out/assets/pd1000/"
 fi
+# the stock firmware (?prog=stock): the flash dump and the BootROM, both in this repository
+mkdir "$out/assets/stock"
+cp web/assets/stock/bootrom.bin web/assets/stock/stock-flash.bin "$out/assets/stock/"
 python3 - "$out" "$WAD_URL" <<'P'
 import sys, pathlib
 out, wad = pathlib.Path(sys.argv[1]), sys.argv[2]
@@ -51,6 +54,7 @@ note = ('<p class="about" style="max-width:60em;margin:1.5em auto;font-size:.85e
         'DOOM and its shareware data are &copy; id Software; the data file is fetched from the upstream port\'s repository. '
         'The menu also runs two no_std Rust programs (rust-sdk/ in the same repository) linked with the camera\'s C SDK: a small example, and a demo with a fire effect, 3D shapes, a little game with sound and a key tester. The "Printer test" entry runs the image that made the camera\'s first print, and shows the paper coming out (the paper and print head are emulator models). '
         '"Pocket Dimensional 1000" runs Julien Dorra\'s photographic hunt (<a href="https://github.com/juliendorra/pocket-dimensional-1000">github.com/juliendorra/pocket-dimensional-1000</a>), ported to the camera in Rust: point your computer\'s camera (or a test scene, or a picture) at detail, shoot when a presence is detected, and the receipt prints above the camera. '
+        '"Stock firmware" boots the camera\'s own firmware from the dump of its flash (&copy; its makers) and its chip\'s BootROM. '
         'The camera picture comes from the <a href="https://phasme-chasse-spectrale.juliendorra.chatgpt.site/">Pocket Dimensional 1000</a> mock-up.</p>')
 assert '</body>' in s; page.write_text(s.replace('</body>', note + '\n</body>'))
 P

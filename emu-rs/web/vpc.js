@@ -38,8 +38,10 @@ export class Vpc {
     /** Forgets the files given so far (reset() keeps them). */
     clearFiles() { this.x.vpc_clear_files(); }
     /** Loads the image into RAM and enters it; returns the loader's notes, throws with its message on an error. */
-    launch(withWad = true) {
-        const failed = this.x.vpc_launch(withWad ? 1 : 0);
+    launch(withWad = true) { return this.started(this.x.vpc_launch(withWad ? 1 : 0)); }
+    /** Cold-boots the stock firmware from the files bootrom.bin and stock-flash.bin; as launch() otherwise. */
+    launchStock() { return this.started(this.x.vpc_launch_stock()); }
+    started(failed) {
         const text = this.decoder.decode(this.bytes(this.x.vpc_message_ptr(), this.x.vpc_message_len()).slice());
         if (failed) throw new Error(text);
         return text;

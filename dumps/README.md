@@ -1,4 +1,4 @@
-# Stock flash image
+# Stock flash image and BootROM
 
 `stock-flash.bin` is the complete 2 MiB SPI flash of one Vision "Print Camera", model 211646 (sold by Action, article
 3222538), read over USB with `tools/camdump.py` on 2026-12-20. It was read twice with identical results.
@@ -9,10 +9,14 @@ It holds the manufacturer's firmware (build strings `Ax3295B-V3.0`, `20260302V3.
 backgrounds, logos and icons. No photos taken with the camera: its 38 JPEG images were all checked to be firmware
 artwork before publication.
 
+`bootrom.bin` is the 64 KiB BootROM of its JT5295 chip (sha256 `f5b68ff45bff5f4f21c49008ed0a4bcbab01f2a2cb5aeff8f832ee41be460e39`):
+the image published by the apxtool project (`apxtool/research/`), found byte-identical to this camera's. The emulator, and its web
+page, start the stock firmware from it.
+
 **Why it is here.** It is published for interoperability, research and education: it is what the analysis in this
 repository (`re/`) works from, what lets the emulator (`emu-rs/`) be checked against the original firmware, and the
-image to put back if a camera's flash is ever damaged. The firmware and its artwork remain the property of their
-authors; nothing in this repository's MIT licence applies to this file. If you hold rights in it and object to its
+image to put back if a camera's flash is ever damaged. The firmware, its artwork and the BootROM remain the property of their
+authors; nothing in this repository's MIT licence applies to these files. If you hold rights in them and object to their
 presence here, please open an issue.
 
 Flash layout, as read from the image: a `BLDR` header, the asset table `SFAT` at `0x304`, the application at
