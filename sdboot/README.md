@@ -48,7 +48,12 @@ On the camera (owner, from the Mac; RAM only, gone at power-off):
 3. The screen lists `PD1000.APX`; SHUTTER starts it. Expect the game as when launched over USB.
 4. Optional: `APPS/AUTOBOOT.TXT` containing `PD1000.APX` starts it after 3 s.
 
-What this proves: the SD path on this board, and `apx_app_launch` replacing a running image, on hardware.
+**Done on the camera, 2026-12-21 about 12:32** (owner; `logs/sdboot-20261221-123202.log`): `APPS/PD1000.APX` copied onto the 2 GB
+card (nothing else on it changed), the card unmounted, the launcher sent with `ramlaunch.py` (build `04b2fd8fa2bff290`, answering at
+144 MHz). Its log: `sd-boot: 0:/APPS/PD1000.APX ok`. SHUTTER started the game (owner: "the game runs from the card"; `apxd info`
+then reported pd1000's build `4edc72e47faaf1ed`), and it printed a 500-line receipt (32000 strobes, longest 120 units, PB6 on
+11.1 s, thermistor 856 at the start, paper 0). So the one-bit SD path, FatFs and `apx_app_launch` replacing a running image all work
+on this board. `AUTOBOOT.TXT` was not tried on the camera.
 From the iPhone already at this step: copy `.APX` files onto the card (with the camera in mass-storage mode, or a card reader), then
 launch `sd-boot` from the Mac once per power-on.
 
