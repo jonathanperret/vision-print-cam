@@ -5,8 +5,8 @@ camera: the game's engine ported to Rust, the camera side taken from `printer5/`
 camera yet**: everything below was checked on the host and in `emu-rs`.
 
 **Licence: the game's repository has no licence file.** Its C was read, not copied: nothing of it is in this repository. `core/` is a
-port of it (same algorithms, same constants, same results) and `core/src/glyphs.rs` holds its 5 x 7 font as data. Ask the author before
-publishing this folder further than this branch.
+port of it (same algorithms, same constants, same results) and `core/src/glyphs.rs` holds its 5 x 7 font as data. The author, Julien
+Dorra, is fine with this port being published, in this repository and on the emulator page (reported by the owner, 2026-12-21).
 
 ## Playing
 
