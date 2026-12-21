@@ -96,7 +96,7 @@ console, heap, panic screen), and the program calls only `apx`.
 
 In `emu-rs` (`demo/run-emu.sh`): every screen at 30 frames per second, 6.4 ms per frame for the colour conversion, sound streamed
 for 40 s without an underrun, the heap back to 128 bytes after each screen, the deliberate panic shown on screen, and POWER held
-3 s ending in the power-off sequence. Image: 220 KB loaded, 164 KB of it Rust. Screenshots in `shots/demo/`. Not run on the camera.
+3 s ending in the power-off sequence. Image: 220 KB loaded, 164 KB of it Rust. Screenshots in `shots/demo/`. Later launched on the camera (2026-12-21, see `demo/README.md`).
 
 ## Installed size of the toolchain
 
