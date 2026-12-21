@@ -9,10 +9,12 @@ What works on the real camera:
 
 - reading the flash and the BootROM over USB, read-only;
 - a first-light test that drives the screen from a 1.7 KB payload;
-- DOOM (the first map), with sound effects and FM music, at 35 frames per second.
+- DOOM (the first map), with sound effects and FM music, at 35 frames per second;
+- live preview from both image sensors, about 12 frames per second, without tearing;
+- the thermal printer: paper feed, a test pattern, then a photo taken with the camera and printed;
+- programs written in Rust over the C SDK: a demo, and the live preview.
 
-What exists only on paper so far: how the two image sensors and the printer are driven, read from the
-firmware and not yet tried on the device.
+Not done yet: anything on the flash (cold boot), the SD card from our own code, the battery level.
 
 [AGENTS.md](AGENTS.md) is the working document: hardware facts with how each was established, the rules we
 follow, the state of every part, and the open questions. Read it before running anything.
@@ -42,11 +44,14 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 
 | Path | What |
 |---|---|
-| `tools/` | Host side, Python: USB layer and root broker (`camusb.py`), read-only dump (`camdump.py`), screen test (`lcdprobe.py`), RAM launcher (`doomlaunch.py`), talking to a running image (`apxd.py`), toolchain build script |
+| `tools/` | Host side, Python: USB layer and root broker (`camusb.py`), read-only dump (`camdump.py`), screen test (`lcdprobe.py`), RAM launchers (`doomlaunch.py` for DOOM, `ramlaunch.py` for any image), talking to a running image (`apxd.py`), toolchain build script |
 | `probe/` | The first-light payload |
-| `emu/` | An emulator of the camera that runs the unmodified RAM images, with the screen in a window |
-| `emu-rs/` | The same emulator in Rust, also built for WebAssembly with a web page |
+| `emu-rs/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
 | `sensorid/` | A small image that wakes each image sensor and reads its ID (run on the camera: both answer as type 39) |
+| `preview/` | Live preview from either sensor on the screen (run on the camera) |
+| `printer1/` to `printer5/` | The printer, one step at a time: pins at rest, paper sensor, paper feed, first print, a photo from the camera printed (all run on the camera) |
+| `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo and the live preview (run on the camera), and Pocket Dimensional 1000 (`pd1000/`, run in the emulator only) |
+| `appotech-sdk/` | The SDK (submodule), with our board `vision-211646` |
 | `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |
 | `doom/music/` | A small FM synthesiser and the generator of its tables |
 | `doom/e1maps/` | Scripts that build one data file per map of episode 1 and measure them |
@@ -63,8 +68,9 @@ uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools
 ```
 
 **The stock firmware.** `dumps/stock-flash.bin` is this camera's 2 MiB flash as read over USB (see
-[dumps/README.md](dumps/README.md)). `tools/camdump.py` reads your own camera's into a backup folder; the BootROM
-goes to `dumps/bootrom.bin` (the same image is in `apxtool/research/`). `re/prepare.py` then regenerates the disassemblies.
+[dumps/README.md](dumps/README.md)). `tools/camdump.py` reads your own camera's flash and BootROM into
+`~/Backups/print-camera-211646/dump-<time>/` (the published BootROM image is in `apxtool/research/`). `re/prepare.py` regenerates the
+disassemblies from `dumps/stock-flash.bin` and the two reference dumps in the DOOM submodule.
 
 **Toolchain.** `tools/build-toolchain.sh` builds the `or1k-appotech-elf` compiler. It expects the pinned GCC
 and binutils sources in `compilers/`, as described in the DOOM project's `docs/TOOLCHAIN.md`, and installs into
