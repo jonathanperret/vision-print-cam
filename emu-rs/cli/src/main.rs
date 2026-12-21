@@ -114,6 +114,8 @@ fn usage() -> ! {
          \x20 --sensor-log FILE     the register writes they receive [VPCEMU_SENSOR_LOG]\n\
          \x20 --dvp, --dvp-ms MS, --dvp-stall N  the invented capture block [VPCEMU_DVP=1, VPCEMU_DVP_MS, VPCEMU_DVP_STALL]\n\
          \x20 --te-ms MS            the panel's tearing-effect line, one event per MS (invented) [VPCEMU_TE_MS]\n\
+         \x20 --sd FILE             an invented SD card holding this image (whole card, sector 0 first; SDHC, size rounded up to 512 KiB) [VPCEMU_SD]\n\
+         \x20 --sd-out FILE         at the end, write the card image there if the image wrote to it [VPCEMU_SD_OUT]\n\
          \x20 --scene FILE          the capture block sends this 640 x 480 grey picture (binary PGM or raw luma) instead of its test pattern\n\
          \x20 (VPCEMU_DUMP=ADDR:LEN:FILE is --dump with LEN in decimal, as in the C copies)\n"
     );
@@ -248,6 +250,7 @@ fn main() {
     let mut lab_on = false;
     let mut trace_files: [Option<String>; 3] = [None, None, None];
     let mut paper_png: Option<String> = None;
+    let mut sd_out: Option<String> = None;
     // the C copies' environment variables
     for (name, value) in std::env::vars() {
         let Some(key) = name.strip_prefix("VPCEMU_") else { continue };
@@ -256,6 +259,15 @@ fn main() {
             "WTRACE" => trace_files[0] = Some(value.clone()),
             "HEAD" => trace_files[1] = Some(value.clone()),
             "SENSOR_LOG" => trace_files[2] = Some(value.clone()),
+            "SD" => {
+                lab.sd_image = Some(fs::read(&value).unwrap_or_else(|_| die(format!("cannot open {}", value))));
+                lab_on = true;
+                continue;
+            }
+            "SD_OUT" => {
+                sd_out = Some(value.clone());
+                continue;
+            }
             _ => {}
         }
         if key != "DUMP" {
@@ -364,6 +376,12 @@ fn main() {
                 lab.set(&key, &v).unwrap_or_else(|e| die(format!("{}: {}", a, e)));
                 lab_on = true;
             }
+            "--sd" => {
+                let file = value();
+                lab.sd_image = Some(fs::read(&file).unwrap_or_else(|_| die(format!("cannot open {}", file))));
+                lab_on = true;
+            }
+            "--sd-out" => sd_out = Some(value()),
             "--scene" => {
                 let file = value();
                 let data = fs::read(&file).unwrap_or_else(|_| die(format!("cannot open {}", file)));
@@ -435,13 +453,13 @@ fn main() {
         let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None } };
         finish(&mut run, seconds);
         eprintln!("vpcemu-rs: interrupts by line {:?}, enabled lines {:08x}", run.emu.stock_irq_counts(), run.emu.stock_irq_enabled());
-        end_of_run(&mut run, &dumps, paper_png.as_deref());
+        end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref());
         return;
     }
     if loader {
         let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: None };
         loader_pipe(&mut run);
-        end_of_run(&mut run, &dumps, paper_png.as_deref());
+        end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref());
         return;
     }
     eprintln!("launching {}", manifest);
@@ -455,13 +473,24 @@ fn main() {
 
     let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None } };
     finish(&mut run, seconds);
-    end_of_run(&mut run, &dumps, paper_png.as_deref());
+    end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref());
 }
 
 /// After the run: the bench models' closing lines and files, memory dumps.
-fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&str>) {
+fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&str>, sd_out: Option<&str>) {
     let e = &mut run.emu;
     e.lab_finish();
+    if let Some((commands, read, written)) = e.sd_counts() {
+        eprintln!("vpcemu-rs: SD card: {} commands, {} blocks read, {} blocks written", commands, read, written);
+    }
+    if let (Some(path), Some((image, written))) = (sd_out, e.sd_image()) {
+        if written {
+            fs::write(path, image).unwrap_or_else(|_| die(format!("cannot write {}", path)));
+            eprintln!("vpcemu-rs: SD card image written to {}", path);
+        } else {
+            eprintln!("vpcemu-rs: SD card not written to: {} left alone", path);
+        }
+    }
     for f in e.host.traces.iter_mut().flatten() {
         let _ = f.flush();
     }
