@@ -18,6 +18,12 @@ pub const ROM_STACK: u32 = 0x0000_4f6c;
 /// Where the SPI boot routine returns to if it finds nothing to boot: not a real address, the emulator stops there.
 pub const BOOT_FAILED: u32 = 0xffff_fff0;
 
+/// Interrupt lines 16, 23 and 27 are served only by the vector-0x50 dispatcher's table (0x0206a17c; the vector-0x80
+/// table 0x0206a104 has the default stub 0x02026ffc for them, while the rotation-done handler 0x0202dde4, line 23, is
+/// in the first only), and the stock code never writes the route register 0x4804 for them (only for line 7, 0x0203d374).
+/// So the emulator routes them to vector 0x50 whatever 0x4804 says. Inferred from the two tables, not from hardware.
+pub const STOCK_VECTOR_50_LINES: u32 = 1 << 16 | 1 << 23 | 1 << 27;
+
 /// End of the on-chip memory modelled in stock mode.
 pub const EXTRA_END: u32 = 0x0008_0000;
 
@@ -239,6 +245,7 @@ impl<H: Host> Emu<H> {
                 self.sprv[s as usize] = v;
                 true
             }
+            0x90a0 if self.lab_has_sensors() => false, // --sensors: lab.rs's two sensors take the bus
             0x90a0 => {
                 self.stock_i2c_command(v);
                 true
@@ -457,6 +464,12 @@ impl<H: Host> Emu<H> {
         if self.a_status & 7 != 0 {
             lines |= 1 << 6;
         }
+        // Capture block (0xb000..): the handler 0x0202efa8 (vector table entry 14) serves the event bits 0..9 of 0xb00c
+        // (acknowledged by writing the bit back) and 0xb00c bit 15. Wired from reading the handler; only the bench's
+        // capture model (--dvp) ever raises the bits: INVENTED events, see lab.rs.
+        if self.lab_has_dvp() && self.sprv[0xb00c] & 0x83ff != 0 {
+            lines |= 1 << 14;
+        }
         if self.sprv[0x89a8] & 1 != 0 {
             lines |= 1 << 23; // rotation engine done (handler 0x0202dde4)
         }
@@ -468,7 +481,7 @@ impl<H: Host> Emu<H> {
         let now = self.now_ps();
         if let Some(st) = &mut self.stock {
             if now >= st.next_te_ps {
-                st.next_te_ps = now + 16_666_667_000;
+                st.next_te_ps = now + 19_042_969_000; // 624/32768 s
                 self.lcd_flags |= 0x10;
             }
         }
@@ -481,7 +494,7 @@ impl<H: Host> Emu<H> {
     /// to vector 0x80 in bits 16..20; 31 when there is none (INVENTED encoding of "none", which the dispatchers skip).
     fn stock_irq_number(&mut self) -> u32 {
         let pending = self.stock_irq_lines() & self.sprv[0x4800];
-        let route = self.sprv[0x4804];
+        let route = self.sprv[0x4804] | STOCK_VECTOR_50_LINES;
         let first = |m: u32| if m == 0 { 31 } else { m.trailing_zeros() };
         first(pending & route) | first(pending & !route) << 16
     }
@@ -499,7 +512,7 @@ impl<H: Host> Emu<H> {
         if pending == 0 {
             return;
         }
-        let route = self.sprv[0x4804];
+        let route = self.sprv[0x4804] | STOCK_VECTOR_50_LINES;
         let sr = self.sprv[0x18];
         let (vector, line) = if pending & route != 0 && sr & 2 != 0 {
             (0x50, (pending & route).trailing_zeros())

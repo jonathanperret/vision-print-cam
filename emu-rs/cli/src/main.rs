@@ -99,6 +99,7 @@ fn usage() -> ! {
          \x20 --ram-zero, --headless (accepted, always on), -v, -vv\n\
          \x20 --profile             sample the PC (VPC_PROFILE_OUT=FILE writes \"pc count\" lines)\n\
          \x20 --dump ADDR:LEN:FILE  write LEN bytes of memory at ADDR (hex) to FILE, raw, at the end of the run\n\
+         \x20 --pc-trace A,B,...   log each execution of these PCs (hex) with r3..r6, r9 (slow)\n\
          \x20 --watch LO:HI         log CPU stores in [LO, HI) (hex); needs a build with --features watch\n\
          bench models (lab.rs; all off by default; the environment variable in brackets is an alias):\n\
          \x20 --wtrace FILE         every register write: time pc register old new [VPCEMU_WTRACE]\n\
@@ -186,6 +187,7 @@ struct Run {
     scale: usize,
     trace: bool,
     profile: Option<std::collections::HashMap<u32, u32>>,
+    pc_trace: Vec<u32>,
 }
 impl Run {
     fn screenshot(&mut self, path: &str) {
@@ -224,8 +226,27 @@ impl Run {
         let end = self.emu.now_ps() + (seconds * 1e12) as u64;
         while self.emu.stop_reason == 0 && self.emu.now_ps() < end {
             self.schedule(self.emu.now());
+            if !self.pc_trace.is_empty() {
+                let list = self.pc_trace.clone();
+                self.emu.step_slice_hooked(|e| {
+                    if list.contains(&e.pc) {
+                        eprintln!("[pc {:9.4}s] {:08x} r2={:08x} r3={:08x} r4={:08x} r5={:08x} r6={:08x} r9={:08x} r12={:08x} r15={:08x} r18={:08x} r20={:08x} [r3]={:08x} [r3+4]={:08x}", e.now(), e.pc, e.r[2], e.r[3], e.r[4], e.r[5], e.r[6], e.r[9], e.r[12], e.r[15], e.r[18], e.r[20], e.peek32(e.r[3]), e.peek32(e.r[3].wrapping_add(4)));
+                    }
+                });
+                continue;
+            }
             match &mut self.profile {
-                Some(profile) => self.emu.step_slice_sampled(50, |pc| *profile.entry(pc).or_insert(0) += 1),
+                Some(profile) => {
+                    // VPC_PROFILE_FROM / VPC_PROFILE_TO (seconds) limit the sampled window
+                    let t = self.emu.now();
+                    let from: f64 = std::env::var("VPC_PROFILE_FROM").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+                    let to: f64 = std::env::var("VPC_PROFILE_TO").ok().and_then(|v| v.parse().ok()).unwrap_or(1e9);
+                    if t >= from && t < to {
+                        self.emu.step_slice_sampled(50, |pc| *profile.entry(pc).or_insert(0) += 1)
+                    } else {
+                        self.emu.step_slice()
+                    }
+                }
                 None => self.emu.step_slice(),
             }
         }
@@ -284,6 +305,7 @@ fn main() {
     let mut shots = Vec::new();
     let mut dumps: Vec<(u32, u32, String)> = Vec::new();
     let mut watch = (0u32, 0u32);
+    let mut pc_trace: Vec<u32> = Vec::new();
     let (mut shot_every, mut shot_prefix) = (0.0f64, String::new());
     let mut i = 2;
     while i < args.len() {
@@ -334,6 +356,10 @@ fn main() {
             "--ram-zero" => ram_zero = true,
             "--trace" => trace = true,
             "--profile" => profile = true,
+            "--pc-trace" => {
+                // ADDR,ADDR,...: log every execution of these instructions with r3..r6, r9 (slow; debugging)
+                pc_trace = value().split(',').map(|t| u32::from_str_radix(t.trim_start_matches("0x"), 16).unwrap_or_else(|_| usage())).collect();
+            }
             "--watch" => {
                 // LO:HI, hex: log the first store from each PC into [LO, HI) (needs the `watch` feature)
                 let v = value();
@@ -450,14 +476,14 @@ fn main() {
         }
         emu.stock_reset();
         eprintln!("stock firmware from {}, BootROM {}", flash, bootrom);
-        let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None } };
+        let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone() };
         finish(&mut run, seconds);
         eprintln!("vpcemu-rs: interrupts by line {:?}, enabled lines {:08x}", run.emu.stock_irq_counts(), run.emu.stock_irq_enabled());
         end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref());
         return;
     }
     if loader {
-        let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: None };
+        let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: None, pc_trace: Vec::new() };
         loader_pipe(&mut run);
         end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref());
         return;
@@ -471,7 +497,7 @@ fn main() {
     debug_assert_eq!(emu.r[3], DDR_BASE);
     eprintln!("  entry 0x{:08x}", entry);
 
-    let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None } };
+    let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone() };
     finish(&mut run, seconds);
     end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref());
 }

@@ -423,6 +423,16 @@ impl<H: Host> Emu<H> {
         result
     }
 
+    /// The write trace line for a write that stock.rs handled itself (lab_spr_write is not reached for those).
+    pub(crate) fn lab_trace_write(&mut self, s: u32, old: u32, v: u32) {
+        let Some(mut lab) = self.lab.take() else { return };
+        if lab.opt.write_trace {
+            let _ = write!(lab.line, "{:.6} {:08x} {:04x} {:08x} {:08x}", self.now(), self.pc, s, old, v);
+            self.lab_trace(Trace::Writes, &mut lab);
+        }
+        self.lab = Some(lab);
+    }
+
     /// Called for every register write before the plain model. True when the write was fully handled here.
     pub(crate) fn lab_spr_write(&mut self, s: u32, old: u32, v: u32) -> bool {
         let Some(mut lab) = self.lab.take() else { return false };
@@ -1012,6 +1022,14 @@ impl Sd {
 }
 
 impl<H: Host> Emu<H> {
+    /// True when `--sensors` gave the bench's two sensors (stock mode then leaves the sensor I2C bus to them).
+    pub(crate) fn lab_has_sensors(&self) -> bool {
+        self.lab.as_ref().map_or(false, |l| l.opt.sensors)
+    }
+    /// True when `--dvp` gave the bench's capture block.
+    pub(crate) fn lab_has_dvp(&self) -> bool {
+        self.lab.as_ref().map_or(false, |l| l.opt.dvp)
+    }
     /// True when `--sd` gave a card model (stock mode then leaves the SD registers to it).
     pub(crate) fn lab_has_sd(&self) -> bool {
         self.lab.as_ref().map_or(false, |l| l.sd.is_some())
