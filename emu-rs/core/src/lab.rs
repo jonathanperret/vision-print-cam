@@ -25,11 +25,18 @@
 //!   PB6 (0x8004 bit 6) is high. The paper moves with the stepper phases PD0, PE10, PA3, PE11 through the stock
 //!   half-step table (forward = paper out, seen on the camera, printer3), 4 half-steps per dot row (stock: 4 per
 //!   printed line). The darkness of a dot is the heating time it received, black from PAPER_BLACK_PS on: that
-//!   curve is invented, only "more heat, darker" is assumed.
+//!   curve is invented, only "more heat, darker" is assumed;
+//! * SD card on the SD0 controller (0x9880..0x98a4): INVENTED, both the controller's behaviour and the card. Written
+//!   from the SDK driver alone (appotech-sdk/src/sd.c and research/sd.md, which decode the stock firmware's use of
+//!   it), so it shows that the driver and FatFs work against what the driver expects, not that the hardware behaves
+//!   so. See the "SD card" section below for the register reading. The card is an SDHC card (block addressing, CSD
+//!   version 2) whatever the image size, which is rounded up to 512 KiB; everything completes at once (no clock
+//!   timing, never busy); writes change the image in memory, which the front end may save.
 use crate::{elog, Emu, Host};
 use alloc::boxed::Box;
 use alloc::format;
 use alloc::string::String;
+use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt::Write;
 
@@ -79,6 +86,8 @@ pub struct LabOptions {
     pub te_ms: f64,
     /// A 640 x 480 luma picture the capture model sends instead of its test pattern (None: the test pattern).
     pub scene: Option<Vec<u8>>,
+    /// The invented SD card: the whole card image (sector 0 first). None: no SD model (the plain emulator).
+    pub sd_image: Option<Vec<u8>>,
 }
 impl Default for LabOptions {
     fn default() -> Self {
@@ -99,6 +108,7 @@ impl Default for LabOptions {
             dvp_stall: 0,
             te_ms: 0.0,
             scene: None,
+            sd_image: None,
         }
     }
 }
@@ -273,10 +283,12 @@ pub(crate) struct Lab {
     dvp_capturing: bool,
     te_epoch: u64,
     line: String,
+    sd: Option<Box<Sd>>,
 }
 
 impl Lab {
-    fn new(opt: LabOptions) -> Self {
+    fn new(mut opt: LabOptions) -> Self {
+        let sd = opt.sd_image.take().map(|image| Box::new(Sd::new(image)));
         Lab {
             opt,
             timer3_base_cycles: 0,
@@ -306,6 +318,7 @@ impl Lab {
             dvp_capturing: false,
             te_epoch: 0,
             line: String::new(),
+            sd,
         }
     }
 }
@@ -398,6 +411,8 @@ impl<H: Host> Emu<H> {
                     Some(if paper { v & !0x80 } else { v | 0x80 })
                 }
             }
+            0x9880..=0x98a4 if lab.sd.is_some() => Some(lab.sd.as_mut().unwrap().read(s)),
+            0x9280 if lab.sd.is_some() => Some(self.sprv[i]),
             0xb008 | 0xb00c | 0xb018 if lab.opt.dvp => {
                 self.dvp_poll(&mut lab);
                 Some(self.sprv[i])
@@ -420,6 +435,14 @@ impl<H: Host> Emu<H> {
             self.head_write(&mut lab, s, old, v);
         }
         let mut done = false;
+        if lab.sd.is_some() && ((0x9880..=0x98a4).contains(&s) || s == 0x9280) {
+            if s != 0x9280 {
+                self.sd_write(&mut lab, s, v);
+            }
+            self.sprv[i] = v;
+            self.lab = Some(lab);
+            return true;
+        }
         if s == 0x90a0 && (lab.opt.i2c.is_some() || lab.opt.sensors) {
             self.i2c_command(&mut lab, v);
             done = true;
@@ -833,5 +856,425 @@ impl<H: Host> Emu<H> {
             lab.dvp_end_ps = start + period * 96 / 100;
             lab.dvp_capturing = self.sprv[0xb018] & 0x40000 != 0;
         }
+    }
+}
+
+// ---- SD card on the SD0 controller (0x9880..0x98a4): INVENTED, read off appotech-sdk/src/sd.c and research/sd.md.
+//
+// The controller as the driver uses it:
+// * CONTROL 0x9880: written bits 0 (on), 1 (clock DAT0 while waiting), 2 (four bits), 3 and 31 (high speed), 6;
+//   read: those plus the status bits 11 (CRC error), 15 (DATA_DONE), 16 (transfer error), 17 (CMD_DONE),
+//   19 (no response), 20 (DAT0 high: card not busy), 22:21 (the card's data-response token after a write:
+//   10 = accepted; research/sd.md, stock 0x020750d0).
+// * EVENT 0x9884: a write with a mode in bits 2:0 sends the command (1 short reply, 2 none, 3 long, 5 short + busy);
+//   bits 15 and 17 written as one acknowledge DATA_DONE and CMD_DONE; bit 4 = receive, bits 4+5 = transmit. The mode
+//   bits are not kept (they read back zero: the driver's acknowledge() writes back what it reads and must not send a
+//   command again), nor are the acknowledge bits.
+// * COMMAND 0x9898 = index | 0x40; ARGUMENT 0x989c: the argument when written, the short reply when read.
+// * LONG_RESPONSE 0x988c: where a long reply goes (0x2000 SRAM), with the bytes of each 32-bit word reversed
+//   (sd.c reads byte i at 0x2000 + (i ^ 3)).
+// * DMA_ADDRESS 0x9890, DMA_LENGTH 0x9894: one block per arm. A nonzero length arms it; the transfer runs as soon as
+//   the direction is known (EVENT bit 4 or 5, then or at the arm) and the card has a block to send or expects one.
+//   So a receive armed before CMD17/CMD18 fills when the command completes, and one re-armed while a CMD18 stream is
+//   open fills at once (the driver's read-ahead). DMA_LENGTH 0 disarms. Longer than 512: transfer error (research/sd.md).
+// * CLOCK 0x9888 reads zero (research/sd.md: write-only).
+// Not modelled: interrupts (the driver polls), clock rates, CRC errors, four-bit data timing.
+const SD_CONTROL_STATUS: u32 = (1 << 11) | (1 << 15) | (1 << 16) | (1 << 17) | (1 << 19) | (1 << 20) | (3 << 21);
+const SD_CMD_DONE: u32 = 1 << 17;
+const SD_DATA_DONE: u32 = 1 << 15;
+const SD_NO_REPLY: u32 = 1 << 19;
+const SD_XFER_ERROR: u32 = 1 << 16;
+const SD_CARD_READY: u32 = 1 << 20;
+const SD_RCA: u32 = 0x4d45; // "ME", invented
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum SdState {
+    Idle = 0,
+    Ready = 1,
+    Ident = 2,
+    Stby = 3,
+    Tran = 4,
+    Data = 5,
+    Rcv = 6,
+}
+
+/// What the card sends or takes next on the data lines.
+enum SdData {
+    None,
+    /// A fixed block (CMD6 status, ACMD13 SD status, ACMD51 SCR).
+    Fixed(Vec<u8>),
+    /// Sector n, then n+1... while `stream` (CMD18/CMD25), else that one sector (CMD17/CMD24).
+    Sectors { next: u32, stream: bool },
+}
+
+pub(crate) struct Sd {
+    image: Vec<u8>,
+    sectors: u32,
+    pub written: bool,
+    control: u32,
+    status: u32,
+    event: u32,
+    command: u32,
+    argument: u32,
+    reply: u32,
+    long_address: u32,
+    dma_address: u32,
+    dma_length: u32,
+    armed: bool,
+    /// None until known; Some(true) = transmit (to the card).
+    transmit: Option<bool>,
+    state: SdState,
+    app: bool,
+    rca: u32,
+    four_bit: bool,
+    sending: SdData,
+    receiving: SdData,
+    pub commands: u64,
+    pub blocks_read: u64,
+    pub blocks_written: u64,
+}
+
+impl Sd {
+    fn new(mut image: Vec<u8>) -> Self {
+        // capacity in whole C_SIZE units of 512 KiB, at least one
+        let unit = 512 * 1024;
+        let size = image.len().max(1).div_ceil(unit) * unit;
+        image.resize(size, 0);
+        Sd {
+            sectors: (size / 512) as u32,
+            image,
+            written: false,
+            control: 0,
+            status: SD_CARD_READY,
+            event: 0,
+            command: 0,
+            argument: 0,
+            reply: 0,
+            long_address: 0x2000,
+            dma_address: 0,
+            dma_length: 0,
+            armed: false,
+            transmit: None,
+            state: SdState::Idle,
+            app: false,
+            rca: 0,
+            four_bit: false,
+            sending: SdData::None,
+            receiving: SdData::None,
+            commands: 0,
+            blocks_read: 0,
+            blocks_written: 0,
+        }
+    }
+    fn read(&mut self, s: u32) -> u32 {
+        match s {
+            0x9880 => self.control | self.status,
+            0x9884 => self.event,
+            0x9888 => 0,
+            0x988c => self.long_address,
+            0x9890 => self.dma_address,
+            0x9894 => self.dma_length,
+            0x9898 => self.command,
+            0x989c => self.reply,
+            _ => 0,
+        }
+    }
+    /// The card status of an R1 reply: current state, READY_FOR_DATA, APP_CMD.
+    fn r1(&self) -> u32 {
+        (self.state as u32) << 9 | 1 << 8 | if self.app { 1 << 5 } else { 0 }
+    }
+    fn cid() -> [u8; 16] {
+        // manufacturer 0x00, OEM "EM", product "VPCSD", revision 1.0, serial 1, made 2026-12; CRC not computed
+        [0x00, b'E', b'M', b'V', b'P', b'C', b'S', b'D', 0x10, 0, 0, 0, 1, 0x01, 0xac, 0x01]
+    }
+    fn csd(&self) -> [u8; 16] {
+        let mut c = [0u8; 16];
+        let mut set = |high: u32, low: u32, value: u32| {
+            for b in low..=high {
+                if value >> (b - low) & 1 != 0 {
+                    c[((127 - b) / 8) as usize] |= 1 << (b % 8);
+                }
+            }
+        };
+        set(127, 126, 1); // CSD version 2.0 (SDHC/SDXC)
+        set(119, 112, 0x0e); // TAAC
+        set(103, 96, 0x32); // TRAN_SPEED 25 MHz
+        set(95, 84, 0x5b5); // command classes 0, 2, 4, 5, 7, 8, 10 (10 = CMD6)
+        set(83, 80, 9); // READ_BL_LEN 512
+        set(69, 48, self.sectors / 1024 - 1); // C_SIZE
+        set(46, 46, 1); // ERASE_BLK_EN
+        set(45, 39, 0x7f); // SECTOR_SIZE
+        set(28, 26, 2); // R2W_FACTOR
+        set(25, 22, 9); // WRITE_BL_LEN 512
+        set(0, 0, 1);
+        c
+    }
+}
+
+impl<H: Host> Emu<H> {
+    /// The SD card's image and whether anything was written to it (None: no SD model).
+    pub fn sd_image(&self) -> Option<(&[u8], bool)> {
+        self.lab.as_ref()?.sd.as_ref().map(|sd| (&sd.image[..], sd.written))
+    }
+    /// SD commands, blocks read, blocks written so far.
+    pub fn sd_counts(&self) -> Option<(u64, u64, u64)> {
+        self.lab.as_ref()?.sd.as_ref().map(|sd| (sd.commands, sd.blocks_read, sd.blocks_written))
+    }
+
+    fn sd_write(&mut self, lab: &mut Lab, s: u32, v: u32) {
+        let sd = lab.sd.as_mut().unwrap();
+        match s {
+            0x9880 => sd.control = v & !SD_CONTROL_STATUS,
+            0x9884 => {
+                sd.status &= !(v & (SD_CMD_DONE | SD_DATA_DONE));
+                sd.event = v & !(7 | SD_CMD_DONE | SD_DATA_DONE);
+                if sd.armed && sd.transmit.is_none() && v & 0x30 != 0 {
+                    sd.transmit = Some(v & 0x20 != 0);
+                }
+                if v & 7 != 0 {
+                    self.sd_command(lab, v & 7);
+                }
+            }
+            0x988c => sd.long_address = v,
+            0x9890 => sd.dma_address = v,
+            0x9894 => {
+                sd.dma_length = v;
+                sd.armed = v != 0;
+                sd.transmit = if !sd.armed || sd.event & 0x30 == 0 { None } else { Some(sd.event & 0x20 != 0) };
+                if sd.armed {
+                    sd.status &= !(SD_XFER_ERROR | (3 << 21));
+                }
+            }
+            0x9898 => sd.command = v,
+            0x989c => sd.argument = v,
+            _ => {}
+        }
+        self.sd_transfer(lab);
+    }
+
+    fn sd_command(&mut self, lab: &mut Lab, mode: u32) {
+        let gate_on = self.sprv[0x8840] & (1 << 22) == 0;
+        let sd = lab.sd.as_mut().unwrap();
+        let index = sd.command & 0x3f;
+        let arg = sd.argument;
+        let app = sd.app;
+        sd.app = false;
+        sd.commands += 1;
+        sd.status &= !(SD_CMD_DONE | SD_NO_REPLY);
+        // Some(reply), or None: the card does not answer
+        let mut long: Option<[u8; 16]> = None;
+        let reply: Option<u32> = if !gate_on || sd.control & 1 == 0 {
+            None
+        } else if app {
+            match index {
+                6 => {
+                    // ACMD6: bus width, 0 one bit, 2 four bits
+                    if sd.state != SdState::Tran {
+                        None
+                    } else {
+                        sd.four_bit = arg & 3 == 2;
+                        Some(sd.r1() | 1 << 5)
+                    }
+                }
+                13 => {
+                    let mut b = vec![0u8; 64];
+                    b[0] = if sd.four_bit { 0x80 } else { 0 };
+                    b[8] = 2; // speed class 4 (invented)
+                    b[10] = 0x90; // AU size
+                    sd.sending = SdData::Fixed(b);
+                    Some(sd.r1() | 1 << 5)
+                }
+                41 => {
+                    if sd.state == SdState::Idle {
+                        sd.state = SdState::Ready;
+                    }
+                    // powered up, high capacity if the host said it supports it (CMD8 sent), 2.7..3.6 V
+                    Some(0x8000_0000 | (arg & 0x4000_0000) | 0x00ff_8000)
+                }
+                51 => {
+                    sd.sending = SdData::Fixed(vec![0x02, 0x35, 0x80, 0x00, 0, 0, 0, 0]);
+                    Some(sd.r1() | 1 << 5)
+                }
+                _ => None,
+            }
+        } else {
+            match index {
+                0 => {
+                    sd.state = SdState::Idle;
+                    sd.rca = 0;
+                    sd.four_bit = false;
+                    sd.sending = SdData::None;
+                    sd.receiving = SdData::None;
+                    Some(0)
+                }
+                2 if sd.state == SdState::Ready => {
+                    sd.state = SdState::Ident;
+                    long = Some(Sd::cid());
+                    Some(0)
+                }
+                3 if matches!(sd.state, SdState::Ident | SdState::Stby) => {
+                    sd.rca = SD_RCA << 16;
+                    let r = sd.rca | (sd.state as u32) << 9 | 1 << 8; // R6: the state the command found
+                    sd.state = SdState::Stby;
+                    Some(r)
+                }
+                6 if sd.state == SdState::Tran => {
+                    // SWITCH_FUNC, group 1: function 1 (high speed) is supported and gets selected
+                    let mut b = vec![0u8; 64];
+                    b[1] = 0x64; // 100 mA
+                    b[12] = 0x80;
+                    b[13] = 0x03; // group 1 supports functions 0 and 1
+                    b[16] = if arg & 15 == 1 { 1 } else { 0 };
+                    b[17] = 0x02; // data structure version 1
+                    sd.sending = SdData::Fixed(b);
+                    Some(sd.r1())
+                }
+                7 => {
+                    if arg & 0xffff_0000 == sd.rca && sd.rca != 0 {
+                        let r = sd.r1();
+                        sd.state = SdState::Tran;
+                        Some(r)
+                    } else {
+                        sd.state = SdState::Stby;
+                        None // deselect: no reply
+                    }
+                }
+                8 => Some(arg & 0xfff), // voltage accepted, check pattern echoed
+                9 if sd.state == SdState::Stby && arg & 0xffff_0000 == sd.rca => {
+                    long = Some(sd.csd());
+                    Some(0)
+                }
+                12 => {
+                    let r = sd.r1();
+                    sd.sending = SdData::None;
+                    sd.receiving = SdData::None;
+                    if matches!(sd.state, SdState::Data | SdState::Rcv) {
+                        sd.state = SdState::Tran;
+                    }
+                    Some(r)
+                }
+                13 if arg & 0xffff_0000 == sd.rca => Some(sd.r1()),
+                16 => Some(sd.r1()),
+                17 | 18 | 24 | 25 if sd.state == SdState::Tran => {
+                    let r = sd.r1();
+                    if arg >= sd.sectors {
+                        Some(r | 1 << 31) // OUT_OF_RANGE
+                    } else {
+                        let data = SdData::Sectors { next: arg, stream: index == 18 || index == 25 };
+                        if index < 24 {
+                            sd.sending = data;
+                            sd.state = SdState::Data;
+                        } else {
+                            sd.receiving = data;
+                            sd.state = SdState::Rcv;
+                        }
+                        Some(r)
+                    }
+                }
+                55 => {
+                    sd.app = true;
+                    Some(sd.r1() | 1 << 5)
+                }
+                _ => None,
+            }
+        };
+        if self.verbose > 1 {
+            elog!(self, "sd: {}CMD{} {:08x} mode {} -> {}", if app { "A" } else { "" }, index, arg, mode,
+                reply.map_or("no reply".into(), |r| format!("{:08x}", r)));
+        }
+        let sd = lab.sd.as_mut().unwrap();
+        match reply {
+            None => sd.status |= SD_NO_REPLY,
+            Some(r) => sd.reply = if mode == 2 { 0 } else { r },
+        }
+        sd.status |= SD_CMD_DONE;
+        if let (Some(reg), true) = (long, mode == 3) {
+            let a = sd.long_address;
+            match self.mem_mut(a, 16) {
+                Some(m) => {
+                    for i in 0..16 {
+                        m[i ^ 3] = reg[i];
+                    }
+                }
+                None => {
+                    if self.log_once(50, a) {
+                        elog!(self, "sd: long reply address {:08x} is not memory", a);
+                    }
+                }
+            }
+        }
+    }
+
+    /// Runs the armed DMA if the card is ready for it.
+    fn sd_transfer(&mut self, lab: &mut Lab) {
+        let sd = lab.sd.as_mut().unwrap();
+        let Some(transmit) = sd.transmit else { return };
+        if !sd.armed {
+            return;
+        }
+        let ready = if transmit { !matches!(sd.receiving, SdData::None) } else { !matches!(sd.sending, SdData::None) };
+        if !ready {
+            return;
+        }
+        sd.armed = false;
+        let (a, n) = (sd.dma_address, sd.dma_length);
+        if n > 512 {
+            sd.status |= SD_XFER_ERROR | SD_DATA_DONE;
+            if self.log_once(51, n) {
+                elog!(self, "sd: DMA length {} is more than one block: transfer error", n);
+            }
+            return;
+        }
+        if self.mem(a, n).is_none() {
+            sd.status |= SD_XFER_ERROR | SD_DATA_DONE;
+            if self.log_once(52, a) {
+                elog!(self, "sd: DMA address {:08x}+{:x} is not memory", a, n);
+            }
+            return;
+        }
+        if transmit {
+            let SdData::Sectors { next, stream } = sd.receiving else {
+                sd.receiving = SdData::None;
+                return;
+            };
+            let o = next as usize * 512;
+            let data = self.mem(a, n).unwrap().to_vec();
+            let sd = lab.sd.as_mut().unwrap();
+            sd.image[o..o + n as usize].copy_from_slice(&data);
+            sd.written = true;
+            sd.blocks_written += 1;
+            sd.status |= 2 << 21; // data-response token "accepted"
+            if stream && next + 1 < sd.sectors {
+                sd.receiving = SdData::Sectors { next: next + 1, stream };
+            } else {
+                sd.receiving = SdData::None;
+                sd.state = SdState::Tran;
+            }
+        } else {
+            let mut block = vec![0u8; n as usize];
+            match &sd.sending {
+                SdData::Fixed(b) => {
+                    let k = b.len().min(block.len());
+                    block[..k].copy_from_slice(&b[..k]);
+                    sd.sending = SdData::None;
+                }
+                &SdData::Sectors { next, stream } => {
+                    let o = next as usize * 512;
+                    block.copy_from_slice(&sd.image[o..o + n as usize]);
+                    sd.blocks_read += 1;
+                    if stream && next + 1 < sd.sectors {
+                        sd.sending = SdData::Sectors { next: next + 1, stream };
+                    } else {
+                        sd.sending = SdData::None;
+                        if !stream {
+                            sd.state = SdState::Tran;
+                        }
+                    }
+                }
+                SdData::None => {}
+            }
+            self.mem_mut(a, n).unwrap().copy_from_slice(&block);
+        }
+        lab.sd.as_mut().unwrap().status |= SD_DATA_DONE;
     }
 }

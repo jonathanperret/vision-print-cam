@@ -1,0 +1,59 @@
+From 6324df1b2f0ec8128d9a992a7609f1c271cc97f0 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 21 Dec 2026 10:40:30 +0000
+Subject: [PATCH] vision-211646: SD pins as this board's stock firmware sets
+ them (PA1 input), four-bit SD refused at build time
+
+On this board PA3, PE10 and PE11 (the four-bit route's extra lines) are the printer's motor phases; the stock SD set-up
+(0205c39c) leaves PA1 an input and PA2 an output. APX_SD_PA1_INPUT selects that in sd.c; other boards unchanged.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_013hjzpqEEsJE2e2jiaimvwv
+---
+ boards/vision-211646/board.h | 11 ++++++++---
+ src/sd.c                     |  5 +++++
+ 2 files changed, 13 insertions(+), 3 deletions(-)
+
+diff --git a/boards/vision-211646/board.h b/boards/vision-211646/board.h
+index 47e40cf..d53ee3d 100644
+--- a/boards/vision-211646/board.h
++++ b/boards/vision-211646/board.h
+@@ -35,10 +35,15 @@
+ #define APX_BATTERY_OFFSET_MV 20u
+ #define APX_SD_CLOCK_SOURCE_HZ 144000000u
+ #define APX_SD_CLOCK_HZ 24000000u
+-/* One data line only: the four-bit route would drive PA3 and PE10/PE11, whose use on this board is unknown (printer, sensors). */
+-#ifndef APX_SD_BUS_WIDTH_MAX
+-#define APX_SD_BUS_WIDTH_MAX 1
++/* One data line only, and not overridable: the four-bit route would drive PA3, PE10 and PE11, the printer's motor phases on this board
++ * (stock never takes it: its width routine is only called with 0). */
++#if defined(APX_SD_BUS_WIDTH_MAX) && APX_SD_BUS_WIDTH_MAX != 1
++#error "vision-211646: the SD card must stay one bit wide (PA3, PE10, PE11 are printer motor phases)"
+ #endif
++#undef APX_SD_BUS_WIDTH_MAX
++#define APX_SD_BUS_WIDTH_MAX 1
++/* PA1 an input as the stock SD set-up leaves it (the SDK default makes it an output, as on the Action Vision). */
++#define APX_SD_PA1_INPUT 1
+ #ifndef APX_CPU_MHZ
+ #define APX_CPU_MHZ 144
+ #endif
+diff --git a/src/sd.c b/src/sd.c
+index 1327c8c..0efde49 100644
+--- a/src/sd.c
++++ b/src/sd.c
+@@ -239,7 +239,12 @@ static int sd_init_once(void) {
+      * (generic vendor init) makes CMD8 time out; restoring low recovers it.
+      * This appears to be a board card-enable line; electrical role unconfirmed. */
+     apx_spr_write(0x8000,apx_spr_read(0x8000)&~4u);
++#if APX_SD_PA1_INPUT
++    /* As this board's stock firmware sets them (0205c39c: PA2 output, PA1 input; vision-print-cam sdboot/SD-PINS.md). */
++    apx_spr_write(0x8040,(apx_spr_read(0x8040)&~4u)|2u);
++#else
+     apx_spr_write(0x8040,apx_spr_read(0x8040)&~6u);
++#endif
+     apx_spr_write(CONTROL,0);apx_spr_write(CONTROL,0x42);
+     apx_spr_write(CONTROL,apx_spr_read(CONTROL)&0x7fffcfffu);
+     /* Identification must run at 400 kHz or less, which this divider cannot reach (SOURCE/256 = 562.5 kHz is the slowest).
+-- 
+2.43.0
+
