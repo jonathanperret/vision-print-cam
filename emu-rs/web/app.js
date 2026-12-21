@@ -152,12 +152,18 @@ function sceneCover(source, w, h, mirror) {     // fill the 4:3 frame, cropping 
 async function sceneCamera() {
     try {
         sceneStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "environment" }, audio: false });
-        sceneVideo.srcObject = sceneStream; await sceneVideo.play(); sceneSource = "camera";
+        sceneVideo.srcObject = sceneStream; await sceneVideo.play(); sceneSource = "camera"; sceneSay("");
     } catch (error) {
         console.info("no camera for the scene:", error.message); sceneSource = "test";
-        $("scenecam").disabled = true; $("scenecam").title = `No camera here (${error.message})`; log(`(scene: no camera available: ${error.message}; using the test scene)\n`); }
+        const why = !navigator.mediaDevices ? "this page has no access to cameras" :
+            error.name === "NotAllowedError" ? "camera access was refused (by you, the browser or the page's host)" :
+            error.name === "NotFoundError" ? "no camera was found" : error.message;
+        sceneSay(`Your camera is not available: ${why}. Using the test scene. The page served by emu-rs/serve.py on your computer can use it.`);
+        log(`(scene: no camera: ${error.name}: ${error.message})\n`);
+    }
     sceneShow();
 }
+function sceneSay(text) { $("scenemsg").textContent = text; $("scenemsg").hidden = !text; }
 function sceneStop() { if (sceneStream) { for (const t of sceneStream.getTracks()) t.stop(); sceneStream = null; } }
 function sceneSetup() {
     $("scenebar").hidden = !program().scene;
@@ -182,11 +188,11 @@ function sceneFeed(force) {
     vpc.setScene(luma);
 }
 $("scenecam").addEventListener("click", () => { $("scenecam").blur(); if (sceneStream) { sceneSource = "camera"; sceneShow(); } else sceneCamera(); });
-$("scenetest").addEventListener("click", () => { $("scenetest").blur(); sceneStop(); sceneSource = "test"; sceneShow(); });
+$("scenetest").addEventListener("click", () => { $("scenetest").blur(); sceneStop(); sceneSource = "test"; sceneSay(""); sceneShow(); });
 $("scenepic").addEventListener("click", () => { $("scenepic").blur(); $("scenefile").click(); });
 $("scenefile").addEventListener("change", async () => {
     const file = $("scenefile").files[0]; if (!file) return;
-    try { scenePicture = await createImageBitmap(file); sceneStop(); sceneSource = "picture"; } catch (error) { log(`(scene: cannot read ${file.name})\n`); }
+    try { scenePicture = await createImageBitmap(file); sceneStop(); sceneSource = "picture"; sceneSay(""); } catch (error) { log(`(scene: cannot read ${file.name})\n`); }
     sceneShow();
 });
 
