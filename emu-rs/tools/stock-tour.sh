@@ -26,5 +26,5 @@ for i in 0 1 2 3 4 5; do
      --shot "$(echo "$t + 0.3" | bc):$OUT/sel-${names[$i]}.png" --shot "$T:$OUT/${names[$i]}.png" 2> "$OUT/${names[$i]}.log" || true
   grep -E "power-off|emulated seconds" "$OUT/${names[$i]}.log" | tail -1 | cut -c1-160
 done
-$B stock "${ROOTARG[@]}" --seconds 2.2 --shot 2:"$OUT/menu.png" 2> /dev/null || true
+$B stock "${ROOTARG[@]}" --seconds 3.2 --shot 3:"$OUT/menu.png" 2> /dev/null || true
 python3 tools/montage.py "$OUT/tour.png" 4 "$OUT/menu.png" "$OUT"/photo.png "$OUT"/video.png "$OUT"/playback.png "$OUT"/settings.png "$OUT"/games.png "$OUT"/music.png

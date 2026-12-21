@@ -4,6 +4,9 @@
 //!
 //! Every behaviour is marked with where it comes from: "ROM"/"stock" = read from the code that uses the register
 //! (dumps/bootrom.bin, re/mine.dis), "INVENTED" = a guess that merely lets the firmware proceed.
+//!
+//! State (2026-12-21): the boot logo, the main menu, key navigation and the live viewfinder work (with the bench's
+//! `--sensors --dvp` camera and `--sd` card); see emu-rs/README.md "Stock firmware" for what does not.
 use crate::{elog, Emu, Host, RUNNING};
 use alloc::boxed::Box;
 use alloc::vec;

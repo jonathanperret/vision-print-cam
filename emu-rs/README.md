@@ -60,9 +60,42 @@ Other modes:
     target/release/vpcemu-rs run ../printer4/build/printer4.manifest.json --seconds 8 ...   # any RAM image (doom --manifest M --no-wad)
     python3 tools/run_lcdprobe.py --after 20                                                  # first-light payload, shots/lcdprobe.png
     target/release/vpcemu-rs stock --seconds 6                                                # the stock firmware from the BootROM (stock.rs)
+    tools/stock-tour.sh OUTDIR                                                                # stock firmware: main menu, viewfinder, pages (see "Stock firmware")
 
 `run_lcdprobe.py` loads `../tools/lcdprobe.py` with a stand-in for its USB module and plays its operations into `vpcemu-rs loader`, which
 reads one command per line on stdin (`w ADDR HEX`, `r ADDR LEN`, `call ENTRY PARAM`, `sleep MS` in hex, `shot FILE`, `quit`).
+
+### Stock firmware (`vpcemu-rs stock`)
+
+Boots `dumps/stock-flash.bin` from the real BootROM (`dumps/bootrom.bin`, git-ignored; `--bootrom`/`--flash`/`--root` say where
+they are) and runs the camera's own firmware: boot logo, **main menu with its six icons, keys moving the selection, the live
+viewfinder** in the photo and video pages. What each part rests on is in the header of [core/src/stock.rs](core/src/stock.rs); in short:
+
+| Part | Basis |
+|---|---|
+| CPU, SPI boot, timers, PM chip, ADC key ladder, UART, DMA channels 0x8900, rotation engine 0x898c, compositor planes and OSD layers | read from the stock code that drives them (addresses in the comments) |
+| Interrupts: lines 16, 23, 27 on vector 0x50 whatever 0x4804 says (so the rotation-done handler runs and the display pool gets its buffers back) | inferred from the two dispatch tables 0x0206a104 / 0x0206a17c; **not measured** |
+| Panel tearing-effect period 624/32768 s (19.04 ms) | measured on the real camera (AGENTS.md, preview-te); the earlier 1/60 s was shorter than the modelled 18.8 ms frame transfer, so "frame done" never came and the picture was never swapped |
+| Capture block interrupt (line 14: event bits of 0xb00c) | from the handler 0x0202efa8; the events themselves come from the bench's capture model |
+| Hardware JPEG decoder (0xc000..): baseline 4:2:0 / 4:2:2, tables from 0x66400, output NV21 scaled by a box average, done at once | the SDK's reading of the block (appotech-sdk/research/jpeg.md, src/jpeg.c) and the stock sequence at 0x0203228c; rounding and the scaler are **invented** (core/src/jpeg.rs). Shows the boot logo |
+| Camera, I2C sensors, frames: the bench's `--sensors --dvp --scene PICTURE` (a PPM gives colour) | **invented** (lab.rs); in stock mode `--sensors` hands the I2C bus to them |
+| SD card: with `--sd IMAGE` the bench's card (invented) takes the SD registers; without, a card that never answers (bits 16 and 19 of 0x9880, as research/sd.md records bit 19) | **invented** |
+
+    tools/stock-tour.sh OUT      # needs target/release/vpcemu-rs, python3, bc; writes OUT/menu.png, photo.png, ..., tour.png
+    target/release/vpcemu-rs stock --seconds 8 --sd card.img --sensors --dvp --scene scene.ppm \
+        --key 2.6:DOWN:0.4 --key 4:SHUTTER:0.4 --shot 7:shot.png      # DOWN = next icon, SHUTTER = open, BACK = back
+
+[tools/make_scene.py](tools/make_scene.py) makes a made-up scene, [tools/montage.py](tools/montage.py) tiles screenshots,
+[tools/mkfat32.py](tools/mkfat32.py) makes the card. Debugging aids: `--pc-trace A,B,..` logs every execution of those
+addresses with r2..r6, r9, r12, r15, r18, r20 and the first two words at r3 (slow: one instruction per step), `--wtrace` now
+also lists the registers stock mode handles itself, `VPC_PROFILE_FROM/TO` limit `--profile` to a time window, `-vv` logs every
+rotation job and JPEG decode.
+
+**Not working** (checked 2026-12-21): taking a photo or recording (the stock firmware streams the sensor straight into a second
+encoder block at 0xb800, unmodelled; the capture model rejects its 640 x 360 mode), the Play Back page (needs photos on the card;
+with none it returns to the menu), the Game, Settings and Music pages (their backgrounds come out as sheared garbage or green: the
+cause is not found, the page's work buffer at 0x02094a00 already holds the wrong picture before it is rotated), zoom in the
+viewfinder (a green band), no web-page integration, no sound check. No key press other than UP/DOWN/SHUTTER/BACK/M was tried.
 
 ### Bench models and the paper
 
@@ -80,7 +113,7 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--i2c W:R:V` | `VPCEMU_I2C` | an I2C device answering V for register R | **invented**; controller behaviour guessed from stock code |
 | `--sensors`, `--sensor-log FILE` | `VPCEMU_SENSOR=1`, `VPCEMU_SENSOR_LOG` | two ID 39 sensors at 42, page register fd, power-downs PD1 and 0x8868 bit 12 | **invented** |
 | `--dvp`, `--dvp-ms MS`, `--dvp-stall N` | `VPCEMU_DVP=1`, ... | capture block writing NV21 test-pattern frames | **invented** |
-| `--scene FILE` | | with `--dvp`: frames made from this 640 x 480 grey picture (binary PGM or raw luma), box-averaged for the scaled path, mirrored, chroma 128 | **invented** (rust-sdk/pd1000) |
+| `--scene FILE` | | with `--dvp`: frames made from this 640 x 480 picture (binary PGM or raw luma: grey, chroma 128; binary PPM: with its chroma, nearest sample), box-averaged for the scaled path, mirrored | **invented** (rust-sdk/pd1000; the colour is new) |
 | `--te-ms MS` | `VPCEMU_TE_MS` | the panel's tearing-effect event every MS | **invented** |
 | `--head-log FILE` | `VPCEMU_HEAD` | 384-dot head: shift register on PD13/PD15, latch PB5, strobe PA9 with PB6; P/M/L/S/X event lines | **invented** (the usual interface, as the stock driver drives it) |
 | `--paper FILE.png` | (`PAPER_STRIP=1` on the page) | the printed strip, written at the end of the run | **invented**, see below |
