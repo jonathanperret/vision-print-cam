@@ -5,7 +5,7 @@ Five screens behind a menu, with sound, written in Rust over the C SDK. It is al
 ([../apx](../apx)), and the program using only the safe layer. Run in `emu-rs` first (2026-12-20), then **launched on the camera** twice on 2026-12-21
 with `tools/ramlaunch.py` (builds `e58dd3bdfd83c40e` and `79fc7ee559d656f5`, the second being the one in `build/`; logs
 `logs/vpc-demo-20261221-*.log`, not in Git): each time the image loaded, reported display and sound ready, and reached the menu. The
-logs end there; what was seen and heard on the camera is not recorded.
+logs end there. The owner reports that it "worked great on the camera" (2026-12-21); nothing on the camera was measured.
 
 | Screen | What it does | Keys |
 |---|---|---|
@@ -84,6 +84,6 @@ half of the final ELF is 34,039 instructions, all from the base set, each of its
 
 ## Not verified
 
-On the camera, beyond reaching the menu (not recorded): the speaker level, the colours (the panel's inversion was handled for DOOM; this program uses the same
+Not measured on the camera (the owner's report above is the only record beyond reaching the menu): the speaker level, the colours (the panel's inversion was handled for DOOM; this program uses the same
 display path), the frame rate, the key feel. The emulator's WAV was measured (levels over time, [tour-sound.png](../shots/demo/tour-sound.png)),
 not listened to.
