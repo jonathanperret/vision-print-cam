@@ -16,7 +16,8 @@
 //!   (0x0202b68c..0x0202b7d4); the simple device answers one register; the two "ID 39" sensors (page register fd,
 //!   power-downs PD1 and 0x8868 bit 12 as re/sensor/notes.md reads them) only exercise an image's code paths;
 //! * capture block (0xb000..): INVENTED frames of a test pattern written as NV21 where the image asks, or of a scene picture
-//!   given by the user (`scene`: 640 x 480 luma, box-averaged to the size the image asks, grey chroma);
+//!   given by the user (`scene`: 640 x 480 luma, box-averaged to the size the image asks, grey chroma, or the chroma of
+//!   a colour PPM, `scene_vu`, nearest sample);
 //! * panel tearing-effect line: INVENTED, a804 bit 4 raised once per period while a800 bit 5 is set;
 //! * thermal head and paper: INVENTED. No datasheet of this head is known. It is the usual 384-dot interface as
 //!   the stock driver (0x0204ab68) drives it: a 384-stage shift register clocked by PD13 (0x800c bit 13), data PD15
@@ -86,6 +87,8 @@ pub struct LabOptions {
     pub te_ms: f64,
     /// A 640 x 480 luma picture the capture model sends instead of its test pattern (None: the test pattern).
     pub scene: Option<Vec<u8>>,
+    /// With a colour scene (PPM): its chroma as V, U pairs on a 320 x 240 grid (nearest sample per output pair).
+    pub scene_vu: Option<Vec<u8>>,
     /// The invented SD card: the whole card image (sector 0 first). None: no SD model (the plain emulator).
     pub sd_image: Option<Vec<u8>>,
 }
@@ -108,6 +111,7 @@ impl Default for LabOptions {
             dvp_stall: 0,
             te_ms: 0.0,
             scene: None,
+            scene_vu: None,
             sd_image: None,
         }
     }
@@ -787,8 +791,18 @@ impl<H: Host> Emu<H> {
             }
             let chroma = self.mem_mut(ca, pitch * (h / 2)).unwrap();
             for y in 0..h / 2 {
-                for x in 0..w {
-                    chroma[(y * pitch + x) as usize] = 128;
+                let sy = (y * 2 + 1) * 480 / h / 2; // source chroma row (320 x 240 grid)
+                let mut x = 0;
+                while x < w {
+                    let sx = if mirror { w - 1 - x } else { x };
+                    let sx = (sx * 640 / w / 2).min(319);
+                    let (v, u) = match &lab.opt.scene_vu {
+                        Some(vu) => (vu[((sy * 320 + sx) * 2) as usize], vu[((sy * 320 + sx) * 2 + 1) as usize]),
+                        None => (128, 128),
+                    };
+                    chroma[(y * pitch + x) as usize] = v;
+                    chroma[(y * pitch + x + 1) as usize] = u;
+                    x += 2;
                 }
             }
             return;
