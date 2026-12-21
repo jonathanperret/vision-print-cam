@@ -80,7 +80,7 @@ works. That string 3 was the cause is **suspected**, not isolated.
 ## Layout
 
 The folder is a Git repository, public since 2026-12-20 at github.com/jonathanperret/vision-print-cam. **A push publishes:**
-ask the owner before each one. The reference folders are submodules (`apxtool` too);
+push without asking (owner, 2026-12-21) unless something is in doubt, such as third-party content, a licence or personal data; then ask first. The reference folders are submodules (`apxtool` too);
 `Action_Digital_Kids_Camera_DOOM` is on the branch `vision-211646` of the owner's fork
 (github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM), which holds our changes to it. `.gitignore` keeps out the BootROM copy, the disassemblies, the compiler sources, most
 logs and everything derived from the DOOM data. Before committing, check that nothing from `dumps/` but the flash image and its README, and no personal path
