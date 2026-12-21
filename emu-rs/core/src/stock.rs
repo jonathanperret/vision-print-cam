@@ -105,6 +105,8 @@ impl<H: Host> Emu<H> {
             // line to serve from 0x480c, bits 0..4 and 16..20, and ignore values above 29.
             0x480c => self.stock_irq_number(),
             0x90a0 => 0,
+            // with a lab SD card (--sd) the card model of lab.rs answers instead (it sees the register first)
+            0x9880..=0x98b4 if self.lab_has_sd() => return None,
             0x9880 => self.sprv[0x9880] | self.stock.as_ref().map_or(0, |st| st.sd_status),
             // the response register (0x0205c950 reads it after a command); INVENTED: 0 with no card
             0x989c => 0,
@@ -120,6 +122,9 @@ impl<H: Host> Emu<H> {
     }
     /// Writes that stock mode handles itself; false = soc.rs handles them.
     pub(crate) fn stock_spr_write(&mut self, s: u32, v: u32) -> bool {
+        if (0x9880..=0x989c).contains(&s) && self.lab_has_sd() {
+            return false; // the lab SD card model takes the controller
+        }
         match s {
             0x9800..=0x983c => {
                 let n = ((s - 0x9800) >> 4) as usize;
@@ -173,14 +178,16 @@ impl<H: Host> Emu<H> {
                 // 0x9898, its argument to 0x989c, sets 0x9884 bit 17 (clears "done"), then writes the response type
                 // (1..5) to 0x9884 and waits up to 200 ms (5 s the first time) for 0x9880 bit 17; 0x0205c96c then
                 // treats 0x9880 bit 16 as "no valid response". INVENTED: every command completes at once with
-                // bit 16 set, i.e. nothing answers. Data transfers are not modelled.
+                // bits 16 and 19 set, i.e. nothing answers; bit 19 is the command timeout / no-reply bit
+                // (appotech-sdk/research/sd.md: "command timeout is bit 19, physically observed"; the SDK's
+                // src/sd.c tests it). Data transfers are not modelled.
                 self.sprv[0x9884] = v;
                 if let Some(st) = &mut self.stock {
                     if v & 0x2_0000 != 0 {
                         st.sd_status = 0;
                     }
                     if (1..=5).contains(&(v & 7)) && v & 0x2_0000 == 0 {
-                        st.sd_status = 0x3_0000;
+                        st.sd_status = 0xb_0000;
                     }
                 }
                 if self.log_once(34, self.sprv[0x9898] & 0x3f) {

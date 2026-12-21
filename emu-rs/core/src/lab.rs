@@ -1012,6 +1012,10 @@ impl Sd {
 }
 
 impl<H: Host> Emu<H> {
+    /// True when `--sd` gave a card model (stock mode then leaves the SD registers to it).
+    pub(crate) fn lab_has_sd(&self) -> bool {
+        self.lab.as_ref().map_or(false, |l| l.sd.is_some())
+    }
     /// The SD card's image and whether anything was written to it (None: no SD model).
     pub fn sd_image(&self) -> Option<(&[u8], bool)> {
         self.lab.as_ref()?.sd.as_ref().map(|sd| (&sd.image[..], sd.written))
