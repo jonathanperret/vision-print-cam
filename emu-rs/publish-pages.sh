@@ -1,7 +1,7 @@
 #!/bin/bash
 # Publish the web emulator to GitHub Pages (branch gh-pages of origin). THIS PUBLISHES: run it only on the owner's say.
 #
-# What goes up: the page, the WebAssembly module, our DOOM image for the camera (manifest and segments, GPL v2,
+# What goes up: the page, the WebAssembly module, the Pocket Dimensional 1000 image (rust-sdk/pd1000, when copied), our DOOM image for the camera (manifest and segments, GPL v2,
 # source in the DOOM submodule's branch vision-211646), and the Rust example image (rust-sdk/example) when it was built. The DOOM image contains the E1M1 and intro music scores and the
 # instrument table taken from the shareware DOOM data.
 # What does not go up: the game's data file. The published page fetches the upstream project's own trimmed E1M1 WAD
@@ -32,6 +32,11 @@ if [ -f web/assets/printer4/printer4.manifest.json ]; then
     mkdir "$out/assets/printer4"
     cp web/assets/printer4/printer4.manifest.json web/assets/printer4/printer4.segment*.bin "$out/assets/printer4/"
 fi
+# Pocket Dimensional 1000 (rust-sdk/pd1000, ?prog=pd1000), when copy-assets.sh found it
+if [ -f web/assets/pd1000/pd1000.manifest.json ]; then
+    mkdir "$out/assets/pd1000"
+    cp web/assets/pd1000/pd1000.manifest.json web/assets/pd1000/pd1000.segment*.bin "$out/assets/pd1000/"
+fi
 python3 - "$out" "$WAD_URL" <<'P'
 import sys, pathlib
 out, wad = pathlib.Path(sys.argv[1]), sys.argv[2]
@@ -46,6 +51,7 @@ note = ('<p class="about" style="max-width:60em;margin:1.5em auto;font-size:.85e
         'The engine is GBADoom by doomhack, ported to this camera family by matu6968 (GPL v2). '
         'DOOM and its shareware data are &copy; id Software; the data file is fetched from the upstream port\'s repository. '
         'The menu also runs two no_std Rust programs (rust-sdk/ in the same repository) linked with the camera\'s C SDK: a small example, and a demo with a fire effect, 3D shapes, a little game with sound and a key tester. The "Printer test" entry runs the image that made the camera\'s first print, and shows the paper coming out (the paper and print head are emulator models). '
+        '"Pocket Dimensional 1000" runs Julien Dorra\'s photographic hunt (<a href="https://github.com/juliendorra/pocket-dimensional-1000">github.com/juliendorra/pocket-dimensional-1000</a>), ported to the camera in Rust: point your computer\'s camera (or a test scene, or a picture) at detail, shoot when a presence is detected, and the receipt prints above the camera. '
         'The camera picture comes from the <a href="https://phasme-chasse-spectrale.juliendorra.chatgpt.site/">Pocket Dimensional 1000</a> mock-up.</p>')
 assert '</body>' in s; page.write_text(s.replace('</body>', note + '\n</body>'))
 P
