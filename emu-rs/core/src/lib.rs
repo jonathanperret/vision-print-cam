@@ -13,6 +13,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 mod cpu;
+mod jpeg;
 pub mod lab;
 pub mod launch;
 mod panel;

@@ -6,6 +6,7 @@
 //! (dumps/bootrom.bin, re/mine.dis), "INVENTED" = a guess that merely lets the firmware proceed.
 use crate::{elog, Emu, Host, RUNNING};
 use alloc::boxed::Box;
+use alloc::vec;
 
 /// The BootROM's SPI flash boot routine (0x1037bc: applies the register table at 0x10663c, which among others sets
 /// SPI control 0x9000 = 0x01115005 as the SDK does, sets the sector size 1024?, then 0x1014c0 probes the flash and
@@ -250,6 +251,19 @@ impl<H: Host> Emu<H> {
                 self.stock_i2c_command(v);
                 true
             }
+            0xc000 => {
+                // JPEG decoder control. Stock mode (like the SDK, src/jpeg.c) arms it with 0x60000023 and starts a
+                // decode by setting bit 6 (the 0x2032254 / 0x203228c sequences); bit 7 or zero resets it.
+                let old = self.sprv[0xc000];
+                self.sprv[0xc000] = v;
+                if v == 0 || v & 0x80 != 0 {
+                    self.sprv[0xc040] = 0;
+                } else if v & 0x2000_0060 == 0x2000_0060 && old & 0x40 == 0 {
+                    self.stock_jpeg_start();
+                }
+                true
+            }
+            0xc040 => true, // status: only the model writes it
             0x9090 | 0x9094 | 0x909c => {
                 self.sprv[s as usize] = v; // I2C divider, enable, data out: storage
                 true
@@ -371,6 +385,9 @@ impl<H: Host> Emu<H> {
         let (w, h) = ((size & 0xffff) + 1, (size >> 16) + 1);
         let pitches = self.sprv[0x89a4];
         let (sp, dp) = ((pitches & 0xffff) * 4, (pitches >> 16) * 4);
+        if self.verbose > 1 {
+            elog!(self, "rotation job: {}x{} src pitch {} dst pitch {}, Y {:08x} -> {:08x}, VU {:08x} -> {:08x}, control {:08x}", w, h, sp, dp, self.sprv[0x8990], self.sprv[0x8998], self.sprv[0x8994], self.sprv[0x899c], self.sprv[0x898c]);
+        }
         let (sy, suv, dy, duv) = (self.sprv[0x8990], self.sprv[0x8994], self.sprv[0x8998], self.sprv[0x899c]);
         if w > 1024 || h > 1024 || sp < w || dp < h {
             if self.log_once(38, size) {
@@ -687,5 +704,97 @@ impl<H: Host> Emu<H> {
             Some(st) => st.irq_count.iter().enumerate().filter(|(_, &n)| n != 0).map(|(i, &n)| (i, n)).collect(),
             None => alloc::vec::Vec::new(),
         }
+    }
+}
+
+// ---- the hardware JPEG decoder (SPRs 0xc000..0xc148; the SDK's reading in appotech-sdk/research/jpeg.md, src/jpeg.c)
+impl<H: Host> Emu<H> {
+    /// Decode job armed in the registers, done at once: reads the entropy data at 0xc020 (+ bit offset 0xc02c), the
+    /// tables the driver copied to 0x66400, and writes NV21 (Y at 0xc010, interleaved V, U at 0xc014) scaled to the size
+    /// in 0xc078. Completion = 0xc040 bit 6, the bit both the SDK's poll and the stock poll (0x0203297c, 0x02032b28)
+    /// test. INVENTED: that it completes at once; the scaler is a box average (the real one has the 16.16 ratios of
+    /// 0xc07c/0xc080 and a horizontal pre-scaler); unknown: what the real block does at the picture's edges.
+    fn stock_jpeg_start(&mut self) {
+        let (ctl, c04c) = (self.sprv[0xc000], self.sprv[0xc04c]);
+        let size = self.sprv[0xc00c];
+        let (sw, sh) = ((size >> 16) as usize, (size & 0xffff) as usize);
+        let osize = self.sprv[0xc078];
+        let (ow, oh) = (((osize >> 16) as usize).max(1), ((osize & 0xffff) as usize).max(1));
+        let (yo, vuo) = (self.sprv[0xc010], self.sprv[0xc014]);
+        let entropy = self.sprv[0xc020];
+        let bitoff = self.sprv[0xc02c];
+        let restart = self.sprv[0xc034] as usize;
+        let sel = |s: u32| (((c04c >> s) & 1) as usize, ((c04c >> (s + 2)) & 1) as usize, ((c04c >> (s + 3)) & 1) as usize);
+        let tables = match self.mem(0x66400, 796) {
+            Some(t) => t.to_vec(),
+            None => return,
+        };
+        // the stream's length is not in any register: give the decoder what is left of the memory area it sits in
+        let start = entropy.wrapping_add(bitoff / 8);
+        let avail = (crate::DDR_BASE + crate::DDR_SIZE).saturating_sub(start).min(1 << 20);
+        let data = match self.mem(start, avail) {
+            Some(d) => d.to_vec(),
+            None => {
+                elog!(self, "JPEG decode: entropy data at {:08x} is not in RAM: ignored", entropy);
+                return;
+            }
+        };
+        let job = crate::jpeg::Job { data: &data, bit: bitoff & 7, width: sw, height: sh, s422: ctl & 0x10000 != 0, restart, tables: &tables, select: [sel(6), sel(16), sel(26)] };
+        let pic = match crate::jpeg::decode(&job) {
+            Some(p) => p,
+            None => {
+                elog!(self, "JPEG decode: {}x{} not decodable: ignored", sw, sh);
+                return;
+            }
+        };
+        // output pitch: Y is followed by VU in the SDK, so the gap says it; else the SDK's rule
+        let pitch = if vuo > yo && (vuo - yo) as usize % oh == 0 { (vuo - yo) as usize / oh } else { (ow + 31) & !31 };
+        if self.verbose > 0 {
+            elog!(self, "JPEG decode: {}x{} ({}) -> {}x{} pitch {}, Y {:08x} VU {:08x}, entropy {:08x}+{} bits", sw, sh, if job.s422 { "4:2:2" } else { "4:2:0" }, ow, oh, pitch, yo, vuo, entropy, bitoff);
+        }
+        let (cw, ch) = ((sw + 1) / 2, (sh + 1) / 2);
+        let mut yv = vec![0u8; pitch * oh];
+        // box average of the source pixels each output pixel covers
+        for y in 0..oh {
+            let (y0, y1) = (y * sh / oh, ((y + 1) * sh / oh).max(y * sh / oh + 1).min(sh));
+            for x in 0..ow.min(pitch) {
+                let (x0, x1) = (x * sw / ow, ((x + 1) * sw / ow).max(x * sw / ow + 1).min(sw));
+                let (mut sum, mut n) = (0u32, 0u32);
+                for yy in y0..y1 {
+                    for xx in x0..x1 {
+                        sum += pic.y[yy * pic.y_pitch + xx] as u32;
+                        n += 1;
+                    }
+                }
+                yv[y * pitch + x] = ((sum + n / 2) / n.max(1)) as u8;
+            }
+        }
+        // chroma in NV21 order (V, U), 4:2:0: a 4:2:2 source is averaged over row pairs
+        let rows_per = if job.s422 { 2 } else { 1 }; // source chroma rows per 4:2:0 chroma row
+        let mut vu = vec![128u8; pitch * (oh / 2)];
+        for y in 0..oh / 2 {
+            let (y0, y1) = (y * ch / (oh / 2), ((y + 1) * ch / (oh / 2)).max(y * ch / (oh / 2) + 1).min(ch));
+            for x in 0..(ow / 2).min(pitch / 2) {
+                let (x0, x1) = (x * cw / (ow / 2), ((x + 1) * cw / (ow / 2)).max(x * cw / (ow / 2) + 1).min(cw));
+                let (mut sv, mut su, mut n) = (0u32, 0u32, 0u32);
+                for yy in y0 * rows_per..(y1 * rows_per).min(pic.c_rows) {
+                    for xx in x0..x1 {
+                        su += pic.cb[yy * pic.c_pitch + xx] as u32;
+                        sv += pic.cr[yy * pic.c_pitch + xx] as u32;
+                        n += 1;
+                    }
+                }
+                let n = n.max(1);
+                vu[y * pitch + 2 * x] = ((sv + n / 2) / n) as u8;
+                vu[y * pitch + 2 * x + 1] = ((su + n / 2) / n) as u8;
+            }
+        }
+        if let Some(m) = self.mem_mut(yo, (pitch * oh) as u32) {
+            m.copy_from_slice(&yv);
+        }
+        if let Some(m) = self.mem_mut(vuo, (pitch * (oh / 2)) as u32) {
+            m.copy_from_slice(&vu);
+        }
+        self.sprv[0xc040] = 0x40;
     }
 }
