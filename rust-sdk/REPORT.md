@@ -64,14 +64,19 @@ the commands run by hand; the script as a whole has not been re-run from a clean
 
 ## Using the macOS toolchain built by the workflow
 
-`.github/workflows/rust-toolchain-macos.yml` (run on GitHub's macOS arm64 runners) builds the toolchain; its artifact
-`toolchain-macos-arm64` holds `rust-jt5295-macos-arm64.tar.gz` (the cross libgccjit with its GCC 17 driver, 158 MB unpacked,
+`.github/workflows/rust-toolchain-macos.yml` (run on GitHub's macOS arm64 runners) builds the toolchain. Run with `-f release=true`
+it builds every compiler from source and publishes a GitHub release; the first is
+[toolchain-20261221-c2d557d](https://github.com/jonathanperret/vision-print-cam/releases/tag/toolchain-20261221-c2d557d)
+(2026-12-21, run 50797862132), which anyone can download, with the licence texts inside the archives and the release notes saying
+where the corresponding source is (the owner's forks of gcc, binutils-gdb, picolibc and rustc_codegen_gcc, where tags keep the
+pinned commits, and our patches at the release tag). Run artifacts expire after 90 days; the release does not. Both hold `rust-jt5295-macos-arm64.tar.gz` (the cross libgccjit with its GCC 17 driver, 158 MB unpacked,
 and `librustc_codegen_gcc.dylib`) and `or1k-appotech-elf-macos-arm64.tar.gz` (the C toolchain, which a local
 `tools/build-toolchain.sh` also gives). Set up on the owner's Mac on 2026-12-21 from run 50691056771, and the example built and
 ran in `emu-rs` (picture as in the screenshots; bytes differ from the committed build only in a few places, build id and paths):
 
 ```
-gh run download RUN -n toolchain-macos-arm64 -D DIR
+gh release download toolchain-20261221-c2d557d -R jonathanperret/vision-print-cam -D DIR   # or: gh run download RUN -n toolchain-macos-arm64 -D DIR
+brew install gmp mpfr libmpc isl zstd   # the compilers link these dynamically
 T=rust-sdk/toolchain          # ignored by Git; the Makefiles look here by default
 mkdir -p $T && tar -C $T -xzf DIR/rust-jt5295-macos-arm64.tar.gz
 mv $T/pkg/rustc_codegen_gcc $T/ && rmdir $T/pkg
