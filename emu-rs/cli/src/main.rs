@@ -99,6 +99,7 @@ fn usage() -> ! {
          \x20 --ram-zero, --headless (accepted, always on), -v, -vv\n\
          \x20 --profile             sample the PC (VPC_PROFILE_OUT=FILE writes \"pc count\" lines)\n\
          \x20 --dump ADDR:LEN:FILE  write LEN bytes of memory at ADDR (hex) to FILE, raw, at the end of the run\n\
+         \x20 --pc-trace A,B,...   log each execution of these PCs (hex) with r3..r6, r9 (slow)\n\
          \x20 --watch LO:HI         log CPU stores in [LO, HI) (hex); needs a build with --features watch\n\
          bench models (lab.rs; all off by default; the environment variable in brackets is an alias):\n\
          \x20 --wtrace FILE         every register write: time pc register old new [VPCEMU_WTRACE]\n\
@@ -116,12 +117,60 @@ fn usage() -> ! {
          \x20 --te-ms MS            the panel's tearing-effect line, one event per MS (invented) [VPCEMU_TE_MS]\n\
          \x20 --sd FILE             an invented SD card holding this image (whole card, sector 0 first; SDHC, size rounded up to 512 KiB) [VPCEMU_SD]\n\
          \x20 --sd-out FILE         at the end, write the card image there if the image wrote to it [VPCEMU_SD_OUT]\n\
-         \x20 --scene FILE          the capture block sends this 640 x 480 grey picture (binary PGM or raw luma) instead of its test pattern\n\
+         \x20 --scene FILE          the capture block sends this 640 x 480 picture (binary PGM, raw luma, or colour PPM) instead of its test pattern\n\
          \x20 (VPCEMU_DUMP=ADDR:LEN:FILE is --dump with LEN in decimal, as in the C copies)\n"
     );
     std::process::exit(2)
 }
 /// A 640 x 480 grey picture: a binary PGM (P5, maxval 255) or 307200 raw bytes.
+/// A 640 x 480 colour picture: a binary PPM (P6, maxval 255) as full-range BT.601 luma and V, U pairs on a 320 x 240
+/// grid (the average of each 2 x 2 block), the way the camera's NV21 frames carry it.
+fn scene_ppm(data: &[u8]) -> Result<(Vec<u8>, Vec<u8>), String> {
+    let (mut fields, mut i) = (Vec::new(), 2);
+    while fields.len() < 3 && i < data.len() {
+        while i < data.len() && data[i].is_ascii_whitespace() {
+            i += 1;
+        }
+        let start = i;
+        while i < data.len() && data[i].is_ascii_digit() {
+            i += 1;
+        }
+        fields.push(std::str::from_utf8(&data[start..i]).ok().and_then(|t| t.parse::<usize>().ok()).ok_or("bad PPM header")?);
+    }
+    i += 1;
+    if fields.len() != 3 || fields[0] != 640 || fields[1] != 480 || fields[2] != 255 || data.len() < i + 640 * 480 * 3 {
+        return Err("expected a 640 x 480 binary PPM with maxval 255".into());
+    }
+    let px = &data[i..];
+    let rgb = |x: usize, y: usize| {
+        let o = (y * 640 + x) * 3;
+        (px[o] as f32, px[o + 1] as f32, px[o + 2] as f32)
+    };
+    let mut luma = vec![0u8; 640 * 480];
+    let mut vu = vec![0u8; 320 * 240 * 2];
+    for y in 0..480 {
+        for x in 0..640 {
+            let (r, g, b) = rgb(x, y);
+            luma[y * 640 + x] = (0.299 * r + 0.587 * g + 0.114 * b + 0.5).clamp(0.0, 255.0) as u8;
+        }
+    }
+    for y in 0..240 {
+        for x in 0..320 {
+            let (mut r, mut g, mut b) = (0.0, 0.0, 0.0);
+            for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+                let p = rgb(x * 2 + dx, y * 2 + dy);
+                r += p.0 / 4.0;
+                g += p.1 / 4.0;
+                b += p.2 / 4.0;
+            }
+            let v = 0.5 * r - 0.4187 * g - 0.0813 * b + 128.0;
+            let u = -0.1687 * r - 0.3313 * g + 0.5 * b + 128.0;
+            vu[(y * 320 + x) * 2] = (v + 0.5).clamp(0.0, 255.0) as u8;
+            vu[(y * 320 + x) * 2 + 1] = (u + 0.5).clamp(0.0, 255.0) as u8;
+        }
+    }
+    Ok((luma, vu))
+}
 fn scene_luma(data: &[u8]) -> Result<Vec<u8>, String> {
     const N: usize = 640 * 480;
     if data.len() == N {
@@ -186,6 +235,7 @@ struct Run {
     scale: usize,
     trace: bool,
     profile: Option<std::collections::HashMap<u32, u32>>,
+    pc_trace: Vec<u32>,
 }
 impl Run {
     fn screenshot(&mut self, path: &str) {
@@ -224,8 +274,27 @@ impl Run {
         let end = self.emu.now_ps() + (seconds * 1e12) as u64;
         while self.emu.stop_reason == 0 && self.emu.now_ps() < end {
             self.schedule(self.emu.now());
+            if !self.pc_trace.is_empty() {
+                let list = self.pc_trace.clone();
+                self.emu.step_slice_hooked(|e| {
+                    if list.contains(&e.pc) {
+                        eprintln!("[pc {:9.4}s] {:08x} r2={:08x} r3={:08x} r4={:08x} r5={:08x} r6={:08x} r9={:08x} r12={:08x} r15={:08x} r18={:08x} r20={:08x} [r3]={:08x} [r3+4]={:08x}", e.now(), e.pc, e.r[2], e.r[3], e.r[4], e.r[5], e.r[6], e.r[9], e.r[12], e.r[15], e.r[18], e.r[20], e.peek32(e.r[3]), e.peek32(e.r[3].wrapping_add(4)));
+                    }
+                });
+                continue;
+            }
             match &mut self.profile {
-                Some(profile) => self.emu.step_slice_sampled(50, |pc| *profile.entry(pc).or_insert(0) += 1),
+                Some(profile) => {
+                    // VPC_PROFILE_FROM / VPC_PROFILE_TO (seconds) limit the sampled window
+                    let t = self.emu.now();
+                    let from: f64 = std::env::var("VPC_PROFILE_FROM").ok().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+                    let to: f64 = std::env::var("VPC_PROFILE_TO").ok().and_then(|v| v.parse().ok()).unwrap_or(1e9);
+                    if t >= from && t < to {
+                        self.emu.step_slice_sampled(50, |pc| *profile.entry(pc).or_insert(0) += 1)
+                    } else {
+                        self.emu.step_slice()
+                    }
+                }
                 None => self.emu.step_slice(),
             }
         }
@@ -284,6 +353,7 @@ fn main() {
     let mut shots = Vec::new();
     let mut dumps: Vec<(u32, u32, String)> = Vec::new();
     let mut watch = (0u32, 0u32);
+    let mut pc_trace: Vec<u32> = Vec::new();
     let (mut shot_every, mut shot_prefix) = (0.0f64, String::new());
     let mut i = 2;
     while i < args.len() {
@@ -334,6 +404,10 @@ fn main() {
             "--ram-zero" => ram_zero = true,
             "--trace" => trace = true,
             "--profile" => profile = true,
+            "--pc-trace" => {
+                // ADDR,ADDR,...: log every execution of these instructions with r3..r6, r9 (slow; debugging)
+                pc_trace = value().split(',').map(|t| u32::from_str_radix(t.trim_start_matches("0x"), 16).unwrap_or_else(|_| usage())).collect();
+            }
             "--watch" => {
                 // LO:HI, hex: log the first store from each PC into [LO, HI) (needs the `watch` feature)
                 let v = value();
@@ -385,7 +459,13 @@ fn main() {
             "--scene" => {
                 let file = value();
                 let data = fs::read(&file).unwrap_or_else(|_| die(format!("cannot open {}", file)));
-                lab.scene = Some(scene_luma(&data).unwrap_or_else(|e| die(format!("{}: {}", file, e))));
+                if data.starts_with(b"P6") {
+                    let (y, vu) = scene_ppm(&data).unwrap_or_else(|e| die(format!("{}: {}", file, e)));
+                    lab.scene = Some(y);
+                    lab.scene_vu = Some(vu);
+                } else {
+                    lab.scene = Some(scene_luma(&data).unwrap_or_else(|e| die(format!("{}: {}", file, e))));
+                }
                 lab_on = true;
             }
             "--timer3" | "--sensors" | "--dvp" => {
@@ -450,14 +530,14 @@ fn main() {
         }
         emu.stock_reset();
         eprintln!("stock firmware from {}, BootROM {}", flash, bootrom);
-        let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None } };
+        let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone() };
         finish(&mut run, seconds);
         eprintln!("vpcemu-rs: interrupts by line {:?}, enabled lines {:08x}", run.emu.stock_irq_counts(), run.emu.stock_irq_enabled());
         end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref());
         return;
     }
     if loader {
-        let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: None };
+        let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: None, pc_trace: Vec::new() };
         loader_pipe(&mut run);
         end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref());
         return;
@@ -471,7 +551,7 @@ fn main() {
     debug_assert_eq!(emu.r[3], DDR_BASE);
     eprintln!("  entry 0x{:08x}", entry);
 
-    let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None } };
+    let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone() };
     finish(&mut run, seconds);
     end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref());
 }

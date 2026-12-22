@@ -494,6 +494,7 @@ impl<H: Host> Emu<H> {
         let i = s as usize;
         let old = self.sprv[i];
         if self.stock.is_some() && self.stock_spr_write(s, v) {
+            self.lab_trace_write(s, old, v); // --wtrace also lists the writes stock mode handles itself
             return;
         }
         if self.lab.is_some() && self.lab_spr_write(s, old, v) {

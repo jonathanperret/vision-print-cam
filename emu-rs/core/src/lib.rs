@@ -402,6 +402,24 @@ impl<H: Host> Emu<H> {
         }
     }
 
+    /// A little-endian word of emulated memory (debugging); 0 outside memory.
+    pub fn peek32(&self, addr: u32) -> u32 {
+        self.mem(addr, 4).map_or(0, |m| u32::from_le_bytes([m[0], m[1], m[2], m[3]]))
+    }
+    /// [`Emu::step_slice`] one instruction at a time, calling `hook` with the emulator before each (debugging: PC traces).
+    /// Slow (a few times slower than a plain slice).
+    pub fn step_slice_hooked(&mut self, mut hook: impl FnMut(&Emu<H>)) {
+        let end = self.cycles + (self.cpu_hz / 1000) as u64;
+        while self.cycles < end && self.stop_reason == RUNNING {
+            hook(self);
+            self.run(self.cycles + 1);
+        }
+        self.service();
+        if self.stock.is_some() {
+            self.stock_service();
+        }
+    }
+
     /// The picture as 0xAARRGGBB words, VIEW_W x VIEW_H, as seen with the camera held normally. Black unless the
     /// panel is awake, on and lit.
     pub fn render_argb(&self, out: &mut [u32]) {
