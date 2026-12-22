@@ -84,6 +84,55 @@ Open points before B can be designed:
 `emu-rs stock` boots `dumps/stock-flash.bin` from the BootROM to the stock main loop, so a patched image can be tried there first,
 both with and without the key.
 
+### B, as built: `hook/` (2026-12-21, emulator only; nothing written to the camera's flash)
+
+**The flash is full, except where the stock firmware never writes.** Established from the dump and the code:
+
+| Flash | What | How established |
+|---|---|---|
+| `0x000000..0x0021ff` | header (`BLDR`, load address +0x20, start sector +0x24, count +0x28) and the vendor bootstrap, which calls the application through `l.movhi r2 / l.ori r2` at `0x528` (`0x02000418`) then `l.jalr r2` | dump, disassembly of the bootstrap |
+| `0x002200..0x07e5d8` | the stock application, filling its load block | dump |
+| `0x07e600..0x07fa00` | panel record, init tables, sensor tables, more configuration | dump (`SFAT` at `0x304` points at the first two) |
+| `0x07fa00..0x1f7d60` | 77 assets (JPEG, BMP, WAV...) packed end to end; directory of (offset, length) at `0x7fa00`. The erased stretches at `0x148000`, `0x161000`, `0x17a000` are white pixels of asset 42, the main menu's 320 x 240 24-bit BMP | dump |
+| `0x1f8000` | settings (one sector, rewritten on save, `0x20030d0`) | code: start and length of the data area at RAM `0x02082e84`, read from the emulator's stock boot |
+| `0x1f9000` | index of a flash photo album (`0x2037438..0x2037960`: 80 KiB slots, photo numbers to 9999) | code |
+| `0x1fa000..0x1fffff` | the album's slots: **room for no photo** here (24 KiB < 80 KiB, so its capacity is 0), and its store routine `0x02037458` has no caller and no stored pointer: **never written** | code, every jump and branch of the application scanned |
+
+**`DestBin.bin`**: at every boot the stock firmware looks for this file in the card's root and, if it is there, **erases the whole
+chip** (command `C7`) and programs the file from flash offset 0, header last, with no check at all (an empty file erases everything).
+Never put a file of that name on a card. Details: `STOCK-UPDATER.md` (static analysis by a sub-agent; the name, the call at boot
+`0x02000438` and the `C7` erase checked again by hand).
+
+**The hook** (`hook/`, 16.7 KB, at flash `0x1fa000`, loaded by the BootROM to `0x02180000`):
+- the header and the bootstrap's call point at it; it saves every register the bootstrap gives;
+- **a card with `0:/APPS/BOOT.APX`** (valid, for this board, with a cold-boot entry: `hook/pack_boot.py`): read whole into RAM below
+  `0x02080000`, checked (header CRC, board, segment CRCs, windows), then a small trampoline at `0x0207f000` clears the image's windows,
+  copies its segments, restores the registers and enters it at its `apx_spi_entry`, so the SDK runs its cold-boot preparation;
+- **anything else** (no card, no file, a file refused for any reason): the SD controller and pins put back as found, the stock
+  application read from `0x2200` to `0x02000000` with the BootROM's own DMA block sequence (BootROM `0x104ca0`), registers restored,
+  `0x02000418` entered exactly as the bootstrap would;
+- SD with the SDK driver (one bit, PA1 as stock) and FatFs read only; `apx_ticks` from the 32 kHz counter the bootstrap starts
+  (`0x9800 = 0x701`, seen from the hook), which also advances on its own so that every wait ends.
+
+`BOOT.APX` must be an SDK image built with the SDK's cold-boot code: the launcher (`examples/sd-boot`) is one; our Rust images and
+printer5 deliberately leave that code out (the flash driver comes with it) and panic if entered cold. So the arrangement is
+**BootROM -> hook -> `BOOT.APX` = the launcher -> any `.APX`** (started the usual way, as in step 1).
+
+**Rehearsed in `emu-rs`** (stock mode: the real BootROM, the vendor bootstrap, the patched dump; needs `--bootrom`):
+- a card with the launcher as `BOOT.APX` and pd1000 beside it: the launcher's menu after the cold boot, DOWN and SHUTTER, pd1000
+  runs (viewfinder, sensor, first frame 59 ms after capture on);
+- a card without `BOOT.APX`: the stock firmware starts 8 ms later than in a plain boot, and its first 1,326 register writes (its
+  whole set-up, about 0.5 s) are identical to a plain boot's, register and value; the first difference is a timer interrupt landing
+  one write later (the 8 ms shift), so the stock application was loaded correctly and found the state it expects;
+- no card: the same, but 1.45 s later: the emulator's no-card SD model answers commands (bit 16) where the SDK driver expects
+  bit 19 for "no reply", so the driver's 1 s card-ready loop runs out. To fix in the emulator (evidence: `research/sd.md`); on the
+  camera the real timing is unknown;
+- these runs need two emulator changes not yet in `main` (stock mode let the bench SD card and sensors own their registers).
+
+**Before the camera** (each step needs the owner): a flash writer for this camera (none exists here yet: `tools/camdump.py`'s reader
+refuses writes on purpose); writing order sector `0x1fa000..0x1fe000` first, verified, sector 0 last; a fresh dump first (settings);
+the real no-card boot delay; recovery practised (below).
+
 **Recovery, whichever way:** the SDK's `debug bootrom` / SHUTTER-held entry into the BootROM loader works only while our code runs;
 the hardware entry (short the flash lines while plugging USB in, `apxtool rom-rescue`) needs the camera opened. Read
 `research/spi-boot-recovery.md` before the first write, and keep `dumps/stock-flash.bin` (sha256 `10a80f9b…987c`) as the restore image.
