@@ -260,7 +260,7 @@ impl<H: Host> Emu<H> {
         self.flash_written = true;
         self.flash.get_or_insert_with(|| vec![0xffu8; FLASH_SIZE as usize])
     }
-    fn flash_byte(&mut self, out: u32) -> u32 {
+    pub(crate) fn flash_byte(&mut self, out: u32) -> u32 {
         let mut input = 0xff;
         let n = self.flash_count;
         self.flash_count = self.flash_count.wrapping_add(1);
@@ -294,7 +294,7 @@ impl<H: Host> Emu<H> {
             0x02 => {
                 if n <= 3 {
                     self.flash_address = self.flash_address << 8 | out;
-                } else if self.flash_wel {
+                } else if self.flash_wel && !self.guard_flash() {
                     let a = (self.flash_address % FLASH_SIZE) as usize;
                     self.flash_address = self.flash_address.wrapping_add(1);
                     self.flash_mut()[a] &= out as u8;
@@ -304,7 +304,7 @@ impl<H: Host> Emu<H> {
                 if n <= 3 {
                     self.flash_address = self.flash_address << 8 | out;
                 }
-                if n == 3 && self.flash_wel {
+                if n == 3 && self.flash_wel && !self.guard_flash() {
                     let start = (self.flash_address % FLASH_SIZE & !0xfff) as usize;
                     self.flash_mut()[start..start + 0x1000].fill(0xff);
                     elog!(self, "SPI flash sector {:06x} erased (in the emulator's memory copy only)", self.flash_address & !0xfff);
@@ -522,6 +522,9 @@ impl<H: Host> Emu<H> {
         let s = s & 0xffff;
         let i = s as usize;
         let old = self.sprv[i];
+        if self.guard_write(s, v) {
+            return;
+        }
         if self.stock.is_some() && self.stock_spr_write(s, v) {
             self.lab_trace_write(s, old, v); // --wtrace also lists the writes stock mode handles itself
             return;
