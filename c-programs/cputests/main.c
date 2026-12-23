@@ -23,7 +23,7 @@
 #include "engine.h"
 
 #define POWER_OFF_MS 3000u
-#define JOBS   ((volatile uint32_t *)0x02000000u)   /* 'IWAD' (the mark the emulator wants in a data file loaded with --wad), trigger, number of jobs, 0; then the jobs */
+#define JOBS   ((volatile uint32_t *)0x02000000u)   /* 'JOBS', trigger, number of jobs, 0; then the jobs */
 #define JOBS_END 0x02040000u
 #define RESULTS ((volatile uint32_t *)0x02040000u)  /* 64 words each */
 #define RESULT_WORDS 64u
@@ -31,7 +31,6 @@
 #define ORDER  ((uint16_t *)0x02080000u)
 #define WORK_START 0x020a0000u                      /* jobs may use 0x020a0000..0x0217ffef for data and code */
 #define WORK_END 0x0217fff0u
-#define FOOTER ((volatile uint32_t *)0x0217fff0u)
 #define GO 0x21214f47u
 #define DONE 0x454e4f44u
 enum { J_KIND, J_REPEAT, J_FLAGS, J_NCODE, J_CODE, J_ARGS, J_SR = J_ARGS + 6, J_PRESCALE, J_MODE, J_SKIP, J_PREP, J_P0, J_P1, J_P2, J_P3, J_HEADER };
@@ -264,11 +263,10 @@ int main(void) {
     screen_show();
     if (supply) for (;;) { poll(); keys(); }
 
-    /* a job file loaded with the image (emulator: --wad) comes with a footer; the camera's launcher clears it */
-    if (FOOTER[0] != 0x44415744u) JOBS[1] = 0;
+    JOBS[1] = 0;                    /* the list is written while the program runs: over USB, or by the emulator's --ram-at */
     for (unsigned lists = 0;;) {
         poll(); keys();
-        if (JOBS[0] != 0x44415749u || JOBS[1] != GO) continue;
+        if (JOBS[0] != 0x53424f4au || JOBS[1] != GO) continue;
         JOBS[3] = 0;
         run_all();
         JOBS[1] = DONE;

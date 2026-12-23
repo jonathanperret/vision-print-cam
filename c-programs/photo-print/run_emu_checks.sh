@@ -19,7 +19,6 @@ mkdir -p emu-out
 rm -f emu-out/photo-print-*
 EMU=../../emu-rs/target/release/vpcemu-rs    # build: (cd ../../emu-rs && cargo build --release -p vpcemu-rs)
 export VPCEMU_TIMER3=1 VPCEMU_TE_MS=16.7
-IMAGE="--manifest build/photo-print.manifest.json --no-wad"
 NM=../../appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm
 PRINT_BUFFER=$($NM build/photo-print.elf | awk '$3 == "print_buffer" { print $1 }')
 PHOTO_FRAME=$($NM build/photo-print.elf | awk '$3 == "photo_frame" { print $1 }')
@@ -43,10 +42,10 @@ DOOM_STOCKLIKE="8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=000
 DOOM_ONES=$(python3 -c "print(','.join('%04x=%08x' % (b + 4 * g, 0xffbf if b + 4 * g == 0x8004 else 0xffff) for b in list(range(0x8000, 0x8340, 0x40)) + [0x8380] for g in range(5)))")
 doom() {   # name, seconds, then emulator options and environment assignments
     local name=$1 seconds=$2 spr=$3; shift 3
-    env -u VPCEMU_TE_MS VPCEMU_SPR="$spr" VPCEMU_WTRACE=/dev/stdout $EMU doom --headless --seconds "$seconds" "$@" \
+    env -u VPCEMU_TE_MS VPCEMU_SPR="$spr" VPCEMU_WTRACE=/dev/stdout $EMU ../../Action_Digital_Kids_Camera_DOOM/firmware/build/vision-211646/DOOM.APX --seconds "$seconds" "$@" \
         2> emu-out/doom-"$name".log | python3 ../preview/check_writes.py aggregate emu-out/doom-"$name".json
 }
-doom zero 8 "" & doom stocklike 8 "$DOOM_STOCKLIKE" & doom ones 8 "$DOOM_ONES" & doom poweroff 14 "$DOOM_STOCKLIKE" --key 5:POWER:5 &
+doom zero 11 "" & doom stocklike 11 "$DOOM_STOCKLIKE" & doom ones 11 "$DOOM_ONES" & doom poweroff 17 "$DOOM_STOCKLIKE" --key 8:POWER:5 &
 wait
 DOOM_JSON="$(ls emu-out/doom-*.json) $(ls ../preview/emu-out/doom-*.json)"
 
@@ -56,7 +55,7 @@ run() {   # name, expect, lines, seconds, then emulator options, then "--", then
     while [ "$1" != "--" ]; do options+=("$1"); shift; done; shift
     local dumps=()
     [ "$lines" != 0 ] && dumps=(--dump "${PRINT_BUFFER}:30000:emu-out/$name-buffer.raw" --dump "${PHOTO_FRAME}:4b000:emu-out/$name-frame.raw")
-    env $CAM "$@" VPCEMU_WTRACE=/dev/stdout VPCEMU_HEAD=emu-out/"$name".head $EMU run build/photo-print.manifest.json "${options[@]}" "${dumps[@]+"${dumps[@]}"}" \
+    env $CAM "$@" VPCEMU_WTRACE=/dev/stdout VPCEMU_HEAD=emu-out/"$name".head $EMU build/PHOTO.APX "${options[@]}" "${dumps[@]+"${dumps[@]}"}" \
         --paper emu-out/"$name"-paper.png --seconds "$seconds" --shot "$(python3 -c "print($seconds - 0.2)")":emu-out/"$name".png --scale 2 -v \
         2> emu-out/"$name".log | python3 check_writes.py aggregate emu-out/"$name".json "$expect"
     grep -E "^vpcemu(-rs)?:" emu-out/"$name".log | cut -c1-160

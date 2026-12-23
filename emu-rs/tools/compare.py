@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Compare two output folders of tools/run-session.sh (two runs of the Rust emulator, native or not), or one folder
-with the reference recorded from the C emulator before it was retired (tools/doom-session.ref): screenshots pixel
+with the reference recorded from the C emulator before it was retired (tools/session.ref): screenshots pixel
 by pixel (sha256 of the pixels for the reference), the WAV sample by sample, and the stderr text (UART console with
 its emulated timestamps, emulator log lines, trace lines) after removing what legitimately differs (program name,
 paths, host timing).
@@ -41,7 +41,6 @@ def normal(text):
         line = re.sub(r"^vpcemu(-rs)?: ", "vpcemu: ", line)
         line = re.sub(r"in [0-9.]+ s \([0-9.]+x\)", "in N s (Nx)", line)
         line = re.sub(r"(\[shot[^\]]*\] ).*/", r"\1", line)
-        line = re.sub(r"^  WAD .* (\d+ bytes at)", r"  WAD \1", line)
         if line.startswith("launching ") or "bytes read from the BootROM area" in line or "[trace-wasm]" in line:
             continue
         out.append(line)
@@ -55,7 +54,7 @@ def summary(d):
     for name in sorted(p.name for p in d.glob("shot-*.png")):
         size, px = png_pixels(d / name)
         out.append(f"shot {name} {size[0]}x{size[1]} {len({px[i:i + 3] for i in range(0, len(px), 3)})} {hashlib.sha256(px).hexdigest()}")
-    h, w = wav_samples(d / "doom.wav")
+    h, w = wav_samples(d / "sound.wav")
     loud = sum(1 for i in range(0, len(w), 2) if w[i:i + 2] != b"\0\0")
     out.append(f"wav {len(w) // 2} {loud} {hashlib.sha256(h).hexdigest()} {hashlib.sha256(w).hexdigest()}")
     return out, normal((d / "stderr.txt").read_text(errors="replace"))
@@ -72,7 +71,7 @@ if Path(sys.argv[1]).is_file():
     head_b, lb = summary(sys.argv[2])
     bad = 0
     for x, y in zip(head_a, head_b):
-        name = x.split()[1] if x.startswith("shot") else "doom.wav"
+        name = x.split()[1] if x.startswith("shot") else "sound.wav"
         print(f"{name}: {'identical' if x == y else 'DIFFERS: ' + x + ' / ' + y}")
         bad += x != y
     if len(head_a) != len(head_b):
@@ -99,9 +98,9 @@ for name in shots:
     colours = len({pa[i:i + 3] for i in range(0, len(pa), 3)})
     print(f"{name}: {sa[0]}x{sa[1]}, {colours} colours, {'identical' if different == 0 else f'{different} PIXELS DIFFER'}")
     bad += different != 0
-(ha, wa), (hb, wb) = wav_samples(a / "doom.wav"), wav_samples(b / "doom.wav")
+(ha, wa), (hb, wb) = wav_samples(a / "sound.wav"), wav_samples(b / "sound.wav")
 loud = sum(1 for i in range(0, len(wa), 2) if wa[i:i + 2] != b"\0\0")
-print(f"doom.wav: {len(wa) // 2} and {len(wb) // 2} samples ({loud} non-zero), headers {'identical' if ha == hb else 'DIFFER'}, samples {'identical' if wa == wb else 'DIFFER'}")
+print(f"sound.wav: {len(wa) // 2} and {len(wb) // 2} samples ({loud} non-zero), headers {'identical' if ha == hb else 'DIFFER'}, samples {'identical' if wa == wb else 'DIFFER'}")
 bad += ha != hb or wa != wb
 la, lb = normal((a / "stderr.txt").read_text(errors="replace")), normal((b / "stderr.txt").read_text(errors="replace"))
 if sum(l.startswith("[trace") for l in la) == 0 or sum(l.startswith("[trace") for l in lb) == 0:

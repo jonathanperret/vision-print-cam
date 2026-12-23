@@ -21,15 +21,13 @@ scripted session. The page was only run in headless Chrome: **nobody has looked 
 | [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports. No wasm-bindgen, no imports |
 | [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, fetching the image), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
-| [copy-assets.sh](copy-assets.sh) | Copies `doom.manifest.json`, the segment files it names and `doom1_e1m1.wad` from the firmware build outputs into `web/assets/`, and, when they have been built, the Rust example image (`hello-rust.manifest.json` and its segments, from `../rust-sdk/example/build/` or `$RUST_IMAGE_DIR`) into `web/assets/rust/` and the Rust demo into `web/assets/rust-demo/` |
+| [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers (their committed `.APX` files), the flash dump and the BootROM into `web/assets/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
-| [tools/](tools/check-equivalence.sh) | The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [doom-session.ref](tools/doom-session.ref) (the session as the C emulator ran it), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [browser-check.mjs](tools/browser-check.mjs) |
+| [tools/](tools/check-equivalence.sh) | The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [session.ref](tools/session.ref) (its recording), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [browser-check.mjs](tools/browser-check.mjs) |
 | [shots/](shots) | Screenshots from the checks |
 
-`web/assets/` must stay out of git: the WAD is id Software's. The page uses the flash dump and the
-BootROM (`../dumps/`) for "Stock firmware" (`?prog=stock`, `vpc_launch_stock`) only; the RAM images need neither. The DOOM image reads no byte of the BootROM area and exchanges 6 bytes with the SPI flash in the 14 s session
-(the JEDEC id, which the model answers by itself); it never reads flash contents. In the core both are optional (`load_rom`,
-`load_flash`); without them the BootROM area reads zero and the flash reads `ff`, as in the C emulator when its files are missing.
+The flash dump and the BootROM (`../dumps/`) are what the camera boots from when no program is given. Programs need neither: without them
+the BootROM area reads zero and the flash reads `ff`.
 
 ## Build
 
@@ -38,34 +36,39 @@ No crates are downloaded: the workspace has no dependencies outside itself.
 
     cargo build --release -p vpcemu-rs     # native: emu-rs/target/release/vpcemu-rs
     ./build-web.sh                         # wasm: emu-rs/web/vpc.wasm (about 120 KiB)
-    ./copy-assets.sh                       # the image and the WAD into emu-rs/web/assets/
+    ./copy-assets.sh                       # the programs and dumps into emu-rs/web/assets/
 
-(all three from `emu-rs/`). The firmware itself is not built here; the existing outputs in
-`Action_Digital_Kids_Camera_DOOM/firmware/build/vision-211646/` are used.
+(all three from `emu-rs/`). The programs themselves are not built here.
 
 ## Run
 
-Native, headless (times are emulated seconds; the image's UART console and the emulator's log go to stderr as in the C emulator):
+The emulator starts the camera with what it is given: the contents of the flash, of the RAM, and an entry point. A program's `.APX` file
+gives the last two. Nothing in the emulator is particular to one program.
 
-    target/release/vpcemu-rs doom --seconds 12 --shot 3.5:/tmp/title.png \
-        --key 4:PRINT:0.2 --key 5:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 7:SHUTTER:0.2 --shot 10:/tmp/e1m1.png --wav /tmp/doom.wav
+    target/release/vpcemu-rs ../doom/image/DOOM.APX --seconds 9 --shot 6:/tmp/title.png --key 6.5:PRINT:0.2 --shot 8:/tmp/menu.png
+    target/release/vpcemu-rs --seconds 6 --shot 5:/tmp/menu.png        # switched on: the BootROM boots the flash, here the stock firmware
 
-Options: `--seconds N`, `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:PREFIX`, `--wav FILE`, `--scale N`, `--manifest FILE`,
-`--wad FILE`, `--no-wad`, `--flash FILE`, `--no-flash`, `--ram-zero`, `-v`, `-vv` as in the C emulator, plus `--bootrom FILE`,
+| Option | What |
+|---|---|
+| `FILE.APX` | RAM contents and entry point of a program, started in the state the USB loader leaves |
+| `--ram ADDR:FILE` | More initial RAM contents, address in hex (repeatable) |
+| `--entry ADDR` | Where to start (default: the program's) |
+| `--flash FILE` | Contents of the flash (default `dumps/stock-flash.bin`; the file is never written) |
+| `--ram-at T:ADDR:FILE` | Put a file in RAM while the program runs, as over the USB debug link |
+
+Without a program or `--entry` the camera is switched on. Times are emulated seconds; the program's UART console and the emulator's log go
+to stderr. Other options: `--seconds N`, `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:PREFIX`, `--wav FILE`, `--scale N`,
+`--no-flash`, `--ram-zero` (RAM starts at zero instead of noise), `-v`, `-vv`, `--bootrom FILE`,
 `--no-bootrom`, `--root DIR` (the project folder, otherwise found from the program's path), `--trace` (after each screenshot: cycle
 count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (memory at the end, hex). `vpcemu-rs` alone lists them.
 Keys held together: `--ladder own` (default since 2026-12-23: each key has its own resistor, as **measured on the camera**,
 [`re/keys/README.md`](../re/keys/README.md); every measured pair and triple comes out within 3 counts, `cargo test -p vpc-core`), `last` (the key pressed last
-wins: the behaviour before, used by the recorded DOOM session) or `chain` (not this camera). `--key-noise N`: N counts of noise. The web page keeps
+wins: the behaviour before, used by the recorded session) or `chain` (not this camera). `--key-noise N`: N counts of noise. The web page keeps
 `last` for programs that read one key at a time, because rolling from key to key is easier on a computer keyboard; Sunday Drive uses `own`; `?ladder=own` for the others.
 
-Other modes:
+`tools/stock-tour.sh OUTDIR` takes the stock firmware through its main menu, viewfinder and pages.
 
-    target/release/vpcemu-rs run ../c-programs/photo-print/build/photo-print.manifest.json --seconds 8 ...   # any RAM image (doom --manifest M --no-wad)
-    target/release/vpcemu-rs stock --seconds 6                                                # the stock firmware from the BootROM (stock.rs)
-    tools/stock-tour.sh OUTDIR                                                                # stock firmware: main menu, viewfinder, pages (see "Stock firmware")
-
-### Stock firmware (`vpcemu-rs stock`)
+### Stock firmware (no program given)
 
 Boots `dumps/stock-flash.bin` from the real BootROM (`dumps/bootrom.bin`, in Git since 2026-12-22; `--bootrom`/`--flash`/`--root` say where
 they are) and runs the camera's own firmware: boot logo, **main menu with its six icons, keys moving the selection, the live
@@ -87,7 +90,7 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 | SD card: with `--sd IMAGE` the bench's card (invented) takes the SD registers; without, a card that never answers (bits 16 and 19 of 0x9880, as research/sd.md records bit 19) | **invented** |
 
     tools/stock-tour.sh OUT      # needs target/release/vpcemu-rs, python3, bc; writes OUT/menu.png, photo.png, ..., tour.png
-    target/release/vpcemu-rs stock --seconds 8 --sd card.img --sensors --dvp --scene scene.ppm \
+    target/release/vpcemu-rs --seconds 8 --sd card.img --sensors --dvp --scene scene.ppm \
         --key 2.6:DOWN:0.4 --key 4:SHUTTER:0.4 --shot 7:shot.png      # DOWN = next icon, SHUTTER = open, BACK = back
 
 [tools/make_scene.py](tools/make_scene.py) makes a made-up scene, [tools/montage.py](tools/montage.py) tiles screenshots,
@@ -153,12 +156,12 @@ APX_WT_FILE_MIB=3`, partition at sector 63) passes its 22 steps with no error or
 MBR and the gap as they were.
 
     python3 tools/mkfat32.py card.img APPS/PD1000.APX=PD1000.APX            # APPS/AUTOBOOT.TXT=@PD1000.APX starts it hands-free
-    target/release/vpcemu-rs run SDBOOT/sd-boot.manifest.json --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
+    target/release/vpcemu-rs ../sdboot/build/SDBOOT.APX --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
 
 (pd1000 itself also wants the photo-print and pd1000 bench: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
 VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=16.7`.)
 
-The page (DOOM by default; the menu in the bar, or `?prog=rust`, runs the Rust example of [../rust-sdk](../rust-sdk/REPORT.md) instead, without a WAD; SHUTTER makes it panic on purpose; `?prog=demo` runs the larger Rust demo of [../rust-sdk/demo](../rust-sdk/demo/README.md)). In the programs that print, the paper comes out above the camera, with "Tear off" and "Save PNG":
+The page runs the first program of its list (`PROGRAMS` in [web/app.js](web/app.js)); the menu in the bar or `?prog=NAME` chooses another. In the programs that print, the paper comes out above the camera, with "Tear off" and "Save PNG":
 
     ./serve.py                             # then open http://127.0.0.1:8642/   (--port N for another port; Ctrl-C stops it)
 
@@ -172,21 +175,22 @@ If `web/assets/` is empty, the page says so and asks for `./copy-assets.sh`.
 
 The page is at https://code.jonathanperret.net/vision-print-cam/. `.github/workflows/pages.yml` republishes it on every push to main (and
 on demand, `gh workflow run pages.yml`) with GitHub's Pages actions: it builds `vpc.wasm`, and takes everything else from this repository:
-the page files, the DOOM image ([../doom/image](../doom/image/README.md), which says how to update it), the Rust images
-(`rust-sdk/{example,demo,pd1000,drive}/build`), the stock firmware dump and `web/camera.png`. `assemble-site.sh` lists the files.
+the page files, the programs (the `.APX` files `copy-assets.sh` names), the stock firmware dump and `web/camera.png`. `assemble-site.sh` lists the files.
 Until 2026-12-23 the built page was kept in a `gh-pages` branch.
 
 ### Keys
 
-| Keyboard | Camera key | In the game | In a menu |
-|---|---|---|---|
-| Up, W | UP | forward | up |
-| Down, S | DOWN | backward | down |
-| Left, A | BACK | turn left | back |
-| Right, D | M | turn right | enter |
-| Space, Ctrl | SHUTTER | fire | enter |
-| Return, E | PRINT | use / open | value - |
-| Esc, P, Tab | POWER | tap: next weapon; hold 0.65 s: menu; hold 3 s: power off (the emulator stops; "Restart" starts again) | |
+| Keyboard | Camera key |
+|---|---|
+| Up, W | UP |
+| Down, S | DOWN |
+| Left, A | BACK |
+| Right, D | M |
+| Space, Ctrl | SHUTTER |
+| Return, E | PRINT |
+| Esc, P, Tab | POWER (held 3 s: most programs switch off; the emulator stops, "Restart" starts again) |
+
+A program can have its own mapping (`keyboard` in its entry of `PROGRAMS`) and its own notes on the page.
 
 The same keys are on the page as buttons placed as on the camera (UP, DOWN, POWER left of the screen; BACK, M, PRINT right of it;
 SHUTTER on top), for mouse and touch. One key at a time: the key pressed last wins, as in the C emulator. Sound starts at the first
@@ -198,11 +202,12 @@ tab) emulated time is dropped rather than caught up. The C window uses 100 ms; 5
 
 ## What is checked
 
-`tools/check-equivalence.sh OUTDIR` runs one scripted session (14 emulated seconds: title, menu, new game, E1M1, walk, turn, fire,
-weapon key; ten screenshots; WAV) in the native build and the wasm build under node, and compares the native run with
-[tools/doom-session.ref](tools/doom-session.ref): the same session as the C emulator ran it, recorded on 2026-12-21 before its removal
-(a headless build with a patch printing its cycle counter and hashes; sha256 of each screenshot's pixels and of the WAV, and the
-normalised stderr). On 2026-12-21, after the bench models were added: all identical. Results of 2026-12-20, when both still existed:
+`tools/check-equivalence.sh OUTDIR` runs one scripted session ([tools/session.sh](tools/session.sh), 17 emulated seconds of `DOOM.APX`;
+ten screenshots; WAV) in the native build and the wasm build under node, and compares the native run with
+[tools/session.ref](tools/session.ref), recorded with this emulator on 2026-12-23. The earlier recording came from the C emulator, before its
+removal on 2026-12-21, and matched until the DOOM image itself changed. When the emulator was changed to load `.APX` files only, the other ten
+programs and the stock firmware gave the same machine state (cycle count, PC, picture, RAM and registers) as before. Results of 2026-12-20,
+when both emulators still existed:
 
 - **C against native Rust**: the ten screenshots are pixel-identical, the WAV is identical (224,001 samples, 182,704 of them
   non-zero), and stderr is identical line for line after removing program name, file paths and host timing: 210 UART lines with
@@ -260,8 +265,8 @@ per emulated second, apart from the first seconds after loading and one second a
   launches: the SDK is polled throughout and keeps the interrupt mask (SPR 0x4800) closed.
 - **Memory**: DDR 0x02000000 + 4 MiB; on-chip RAM 0..0xffff; BootROM 0x100000 + 64 KiB from `dumps/bootrom.bin`, readable but not
   executed. Anything else is a bus error.
-- **Launch state** ([launch.rs](core/src/launch.rs)): reservation windows zeroed, segments, WAD at
-  0x02000000, footer at 0x0217fff0; entry with r3 = 0x02000000 and r9 = 0x102564 as the BootROM's 0xCB helper at 0x102530 does, r1 just
+- **Launch state** ([launch.rs](core/src/launch.rs)): the RAM ranges the program lists zeroed, then its segments;
+  entry with r3 = 0x02000000 and r9 = 0x102564 as the BootROM's 0xCB helper at 0x102530 does, r1 just
   below the loader's stack 0x4f6c. Registers start with the values the first screen test (removed since) read from the real camera in loader mode
   (logs/lcdprobe-20261220-165202.json, "before"), the PM chip likewise, plus the 96 MHz PLL pair and timer set-up that sdk/src/clock.c
   insists on. RAM outside the windows is filled with pseudo-random bytes (on the camera it holds old data).

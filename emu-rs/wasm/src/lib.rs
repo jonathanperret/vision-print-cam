@@ -91,7 +91,7 @@ pub extern "C" fn vpc_reset() {
 pub extern "C" fn vpc_clear_files() {
     state().files.clear();
 }
-/// Give a file by name: the manifest (any name ending in .json), the segment files it names, the WAD (.wad).
+/// Give a file by name: see `vpc_launch`.
 #[no_mangle]
 pub unsafe extern "C" fn vpc_add_file(name: *const u8, name_length: usize, data: *const u8, data_length: usize) {
     let s = state();
@@ -99,37 +99,38 @@ pub unsafe extern "C" fn vpc_add_file(name: *const u8, name_length: usize, data:
     s.files.retain(|(n, _)| *n != name);
     s.files.push((name, bytes(data, data_length).to_vec()));
 }
-/// Load the image and enter it. 0 when done, 1 on an error (text through `vpc_message_*`).
+/// Start the camera with the files given. With a program (a name ending in .APX): its RAM contents and entry point. Without one: switched
+/// on, the BootROM (`bootrom.bin`, 64 KiB) boots the flash (a name ending in `flash.bin`, 2 MiB; what is written to it stays in memory).
+/// Call after `vpc_reset`. 0 when done, 1 on an error (text through `vpc_message_*`).
 #[no_mangle]
-pub extern "C" fn vpc_launch(with_wad: i32) -> i32 {
+pub extern "C" fn vpc_launch() -> i32 {
     let s = state();
     s.message.clear();
     let find = |suffix: &str| s.files.iter().find(|(n, _)| n.to_ascii_lowercase().ends_with(suffix)).map(|(_, d)| d.as_slice());
-    let Some(manifest) = find(".json") else {
-        s.message.push_str("no manifest (.json) given");
-        return 1;
-    };
-    let manifest = String::from_utf8_lossy(manifest).into_owned();
-    let wad = if with_wad != 0 { find(".wad") } else { None };
-    if with_wad != 0 && wad.is_none() {
-        s.message.push_str("no WAD (.wad) given");
-        return 1;
+    if let Some(rom) = find("bootrom.bin") {
+        s.emu.load_rom(rom);
     }
-    let files = &s.files;
+    let flash = find("flash.bin").filter(|d| d.len() == vpc_core::FLASH_SIZE as usize);
+    if let Some(flash) = flash {
+        s.emu.load_flash(flash);
+    }
+    launch::fill_noise(&mut s.emu);
     let message = &mut s.message;
-    let result = launch::load_doom(
-        &mut s.emu,
-        &manifest,
-        &mut |name| files.iter().find(|(n, _)| n == name).map(|(_, d)| d.clone()),
-        wad,
-        false,
-        &mut |line| {
-            message.push_str(&line);
-            message.push('\n');
-        },
-    );
-    match result {
+    let Some((_, apx)) = s.files.iter().find(|(n, _)| n.to_ascii_lowercase().ends_with(".apx")) else {
+        if flash.is_none() || find("bootrom.bin").map_or(true, |d| d.len() != 0x1_0000) {
+            message.push_str("no program, and no BootROM (64 KiB) and flash image (2 MiB) to boot from");
+            return 1;
+        }
+        s.emu.stock_reset();
+        message.push_str("power-on: booting from the flash\n");
+        return 0;
+    };
+    match launch::load(&mut s.emu, apx, &mut |line| {
+        message.push_str(&line);
+        message.push('\n');
+    }) {
         Ok(entry) => {
+            s.emu.enter(entry, vpc_core::DDR_BASE);
             let _ = writeln!(message, "  entry 0x{:08x}", entry);
             0
         }
@@ -139,23 +140,6 @@ pub extern "C" fn vpc_launch(with_wad: i32) -> i32 {
             1
         }
     }
-}
-/// Cold-boot the stock firmware (core/src/stock.rs) from the files `bootrom.bin` (64 KiB) and `stock-flash.bin` (2 MiB). Call after
-/// `vpc_reset`. 0 when done, 1 on an error (text through `vpc_message_*`). What the firmware writes to its flash stays in memory.
-#[no_mangle]
-pub extern "C" fn vpc_launch_stock() -> i32 {
-    let s = state();
-    s.message.clear();
-    let find = |name: &str, size: usize| s.files.iter().find(|(n, d)| n == name && d.len() == size).map(|(_, d)| d.as_slice());
-    let (Some(rom), Some(flash)) = (find("bootrom.bin", 0x1_0000), find("stock-flash.bin", 0x20_0000)) else {
-        s.message.push_str("the BootROM (64 KiB) or the flash image (2 MiB) is missing or has another size");
-        return 1;
-    };
-    s.emu.load_rom(rom);
-    s.emu.load_flash(flash);
-    s.emu.stock_reset();
-    s.message.push_str("stock firmware: cold boot from the BootROM\n");
-    0
 }
 #[no_mangle]
 pub extern "C" fn vpc_message_ptr() -> *const u8 {

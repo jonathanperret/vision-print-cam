@@ -88,7 +88,8 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 ## Building and checking
 
 - Every image is run in the emulator first: each experiment folder has a `run_emu_checks.sh`.
-- Every program's `make` also makes an `.APX` file (8.3 name) for the card launcher; list: `sdboot/README.md`. `doom/image/DOOM.APX` holds the
+- Every program's `make` also makes an `.APX` file (8.3 name) for the card launcher; list: `sdboot/README.md`. It is the only form
+  programs are launched and kept in Git in; the manifest and segment files are steps of the build. `doom/image/DOOM.APX` holds the
   shareware game data; the owner agreed to keep shareware data in this repository (2026-12-23).
 - Submodules: `appotech-sdk`, `Action_Digital_Kids_Camera_DOOM` (both on branch `vision-211646` of the owner's forks), `apxtool`
   (unmodified). Push a fork before the commit here that points to it. TinyUSB must be initialised inside `appotech-sdk`.
@@ -99,7 +100,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
   `rust-sdk/REPORT.md`). Neither is in Git.
 - `.venv/`: `uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools`.
 - The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt and published from main by `.github/workflows/pages.yml`, from
-  committed files only. Its DOOM image is `doom/image/` (update it by hand after a rebuild); `emu-rs/web/camera.png` is a picture of
+  committed files only. It runs the committed `.APX` files (`doom/image/DOOM.APX`: update it by hand after a rebuild); `emu-rs/web/camera.png` is a picture of
   Julien Dorra's mock-up, third-party.
 
 ## Where things are
@@ -111,7 +112,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `CAMERA-TESTS.md` | Tests still to run on the camera, and their precautions |
 | `HISTORY.md` | How each result was obtained, in detail, up to 2026-12-23 |
 | **Host tools** `tools/` | `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`); `macos-cardless/` entering the loader without a card (never tried) |
-| `emu-rs/` | The emulator, native and in a web page. `vpcemu-rs run MANIFEST` for our images, `vpcemu-rs stock` for the stock firmware. Its README lists the options, and what is measured, inferred or **invented** |
+| `emu-rs/` | The emulator, native and in a web page. `vpcemu-rs FILE.APX` for our programs; with no program it boots the flash, the stock firmware by default. No special cases for one program (owner, 2026-12-23). Its README lists the options, and what is measured, inferred or **invented** |
 | `appotech-sdk/` | The SDK all our images build on, the DOOM port included, with research notes (`research/*.md`) |
 | `dumps/` | `stock-flash.bin` (the restore image, sha256 `10a80f9b…987c`; original in `~/Backups/print-camera-211646/`) and `bootrom.bin` |
 | **C images** | |

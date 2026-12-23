@@ -15,7 +15,7 @@ for name in sys.argv[1:]:
     run.jobs.clear(); getattr(run, name)()
     with tempfile.TemporaryDirectory() as d:
         jobs = Path(d) / 'jobs'; jobs.write_bytes(run.pack(run.jobs, run.assemble(run.jobs)))
-        out = subprocess.run([run.ROOT / 'emu-rs/target/release/vpcemu-rs', 'doom', '--manifest', run.HERE / 'build/cputests.manifest.json', '--wad', jobs, '--headless', '--timer3', '--seconds', '8', '-v'],
+        out = subprocess.run([run.ROOT / 'emu-rs/target/release/vpcemu-rs', run.HERE / 'build/CPUTESTS.APX', '--ram-at', f'1:{run.JOBS:x}:{jobs}', '--timer3', '--seconds', '9', '-v'],
                              capture_output=True, text=True, env={**os.environ, 'VPCEMU_IRQ': 'on', 'VPCEMU_WTRACE': '/dev/stdout'})
     problems, seen = set(), set()
     for line in out.stdout.splitlines():

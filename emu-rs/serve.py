@@ -38,7 +38,7 @@ def fingerprint() -> str:
 
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".wasm": "application/wasm", ".js": "text/javascript",
-                      ".mjs": "text/javascript", ".json": "application/json", ".wad": "application/octet-stream",
+                      ".mjs": "text/javascript", ".json": "application/json", ".APX": "application/octet-stream",
                       ".bin": "application/octet-stream"}
 
     def __init__(self, *args, **kwargs):
@@ -89,7 +89,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--port", type=int, default=8642)
     args = parser.parse_args()
-    for needed, hint in (("vpc.wasm", "./build-web.sh"), ("assets/doom.manifest.json", "./copy-assets.sh (or drop the files on the page)")):
+    for needed, hint in (("vpc.wasm", "./build-web.sh"), ("assets", "./copy-assets.sh")):
         if not (WEB / needed).exists():
             print(f"note: web/{needed} is missing: run {hint}", file=sys.stderr)
     server = Server(("127.0.0.1", args.port), Handler)

@@ -34,7 +34,7 @@ run() {   # name, expect, lines, seconds, scene, then emulator options, then "--
     local name=pd1000-$1 expect=$2 lines=$3 seconds=$4 scene=$5; shift 5
     local options=()
     while [ "$1" != "--" ]; do options+=("$1"); shift; done; shift
-    env $CAM "$@" VPCEMU_WTRACE=/dev/stdout VPCEMU_HEAD=emu-out/"$name".head $EMU run build/pd1000.manifest.json --scene emu-out/$scene.pgm \
+    env $CAM "$@" VPCEMU_WTRACE=/dev/stdout VPCEMU_HEAD=emu-out/"$name".head $EMU build/PD1000.APX --scene emu-out/$scene.pgm \
         "${options[@]+"${options[@]}"}" --dump "${TICKET}:2ee00:emu-out/$name-buffer.raw" \
         --paper emu-out/"$name"-paper.png --seconds "$seconds" --shot "$(python3 -c "print($seconds - 0.2)")":emu-out/"$name".png -v \
         2> emu-out/"$name".log | $CHECK aggregate emu-out/"$name".json "$expect"

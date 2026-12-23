@@ -1,5 +1,4 @@
-//! vpcemu-rs: headless command line for the emulator core, with the scripted options of the retired C emulator
-//! (`vpcemu doom --headless ...`; its output on stderr has the same form), and the bench models of the experiments
+//! vpcemu-rs: headless command line for the emulator core, with scripted keys and screenshots, and the bench models of the experiments
 //! (lab.rs; their C-era environment variables VPCEMU_* are accepted as aliases of the options).
 use std::fs;
 use std::io::{BufWriter, Seek, SeekFrom, Write};
@@ -80,10 +79,14 @@ fn die(message: impl AsRef<str>) -> ! {
 }
 fn usage() -> ! {
     eprint!(
-        "usage: vpcemu-rs doom [options]   launch the DOOM build and its data file, headless\n\
-         \x20      vpcemu-rs run MANIFEST [options]  launch any RAM image of ours (doom --manifest MANIFEST --no-wad)\n\
-         \x20      vpcemu-rs stock [options]  cold-boot the stock firmware: BootROM, then dumps/stock-flash.bin\n\
-         \x20                                 (flash writes go to a copy in memory, logged; the file is never written)\n\
+        "usage: vpcemu-rs [FILE.APX] [options]\n\
+         What the camera starts with:\n\
+         \x20 FILE.APX              a program: its RAM contents and entry point, started as the USB loader would\n\
+         \x20 --ram ADDR:FILE       initial RAM contents, address in hex (repeatable; after FILE.APX's)\n\
+         \x20 --entry ADDR          where to start, in hex (default: FILE.APX's entry point)\n\
+         \x20 --flash FILE          contents of the flash (default dumps/stock-flash.bin; the file is never written)\n\
+         \x20 Without FILE.APX or --entry the camera is switched on: the BootROM starts what is in the flash.\n\
+         Options:\n\
          \x20 --seconds N           emulated seconds to run (default 10)\n\
          \x20 --shot T:FILE.png     screenshot at emulated time T (repeatable)\n\
          \x20 --shot-every S:PREFIX a screenshot every S emulated seconds, PREFIX0000.png ...\n\
@@ -95,10 +98,11 @@ fn usage() -> ! {
          \x20 --scale N             enlarge screenshots N times\n\
          \x20 --trace               after each screenshot, print cycle count, PC and hashes of picture, RAM and registers\n\
          \x20 --root DIR            the project folder (default: found from the program's own path, else the current folder)\n\
-         \x20 --manifest FILE, --wad FILE, --no-wad, --flash FILE, --no-flash, --bootrom FILE, --no-bootrom,\n\
+         \x20 --ram-at T:ADDR:FILE   put a file in RAM at emulated time T, address in hex (as writing to a running program over USB)\n\
+         \x20 --no-flash, --bootrom FILE, --no-bootrom,\n\
          \x20 --flash-id HEX        the flash chip's identity (default 5e4015, this project's camera; another 211646 has 856015)\n\
          \x20 --flash-out FILE      at the end, write the 2 MiB flash there if the firmware changed it (never over the image it came from)\n\
-         \x20 --ram-zero, --headless (accepted, always on), -v, -vv\n\
+         \x20 --ram-zero, -v, -vv\n\
          \x20 --profile             sample the PC (VPC_PROFILE_OUT=FILE writes \"pc count\" lines)\n\
          \x20 --dump ADDR:LEN:FILE  write LEN bytes of memory at ADDR (hex) to FILE, raw, at the end of the run\n\
          \x20 --pc-trace A,B,...   log each execution of these PCs (hex) with r3..r6, r9 (slow)\n\
@@ -214,7 +218,7 @@ fn find_root() -> PathBuf {
     let starts = [std::env::current_exe().ok().and_then(|p| p.canonicalize().ok()), std::env::current_dir().ok()];
     for start in starts.into_iter().flatten() {
         for dir in start.ancestors() {
-            if dir.join("Action_Digital_Kids_Camera_DOOM").is_dir() {
+            if dir.join("dumps").is_dir() {
                 return dir.to_path_buf();
             }
         }
@@ -230,6 +234,8 @@ struct Shot {
 struct Run {
     emu: Emu<Cli>,
     keys: Keys,
+    /// Files to put in RAM: time, address, contents.
+    loads: Vec<(f64, u32, Vec<u8>)>,
     shots: Vec<Shot>,
     shot_every: f64,
     shot_prefix: String,
@@ -258,6 +264,17 @@ impl Run {
     }
     fn schedule(&mut self, t: f64) {
         self.emu.set_key_adc(self.keys.adc_at(t));
+        let emu = &mut self.emu;
+        self.loads.retain(|(at, address, data)| {
+            if t < *at {
+                return true;
+            }
+            match emu.mem_mut(*address, data.len() as u32) {
+                Some(memory) => memory.copy_from_slice(data),
+                None => die(format!("--ram-at: {:08x} + {} is outside memory", address, data.len())),
+            }
+            false
+        });
         for i in 0..self.shots.len() {
             if !self.shots[i].done && t >= self.shots[i].at {
                 self.shots[i].done = true;
@@ -306,17 +323,10 @@ impl Run {
 
 fn main() {
     let mut args: Vec<String> = std::env::args().collect();
-    if args.len() < 2 || !matches!(args[1].as_str(), "doom" | "stock" | "run") {
-        usage();
-    }
-    if args[1] == "run" {
-        if args.len() < 3 {
-            usage();
-        }
-        let manifest = args.remove(2);
-        args.splice(2..2, ["--manifest".to_string(), manifest, "--no-wad".to_string()]);
-    }
-    let stock = args[1] == "stock";
+    let program = match args.get(1).map(String::as_str) {
+        Some(a) if !a.starts_with('-') => Some(args.remove(1)),
+        _ => None,
+    };
     let mut lab = LabOptions::default();
     let mut lab_on = false;
     let mut trace_files: [Option<String>; 3] = [None, None, None];
@@ -349,17 +359,19 @@ fn main() {
         }
     }
     let mut root: Option<PathBuf> = None;
-    let (mut manifest, mut wad, mut flash, mut bootrom): (Option<String>, Option<String>, Option<String>, Option<String>) = (None, None, None, None);
-    let (mut no_wad, mut no_flash, mut no_bootrom, mut ram_zero, mut trace, mut profile) = (false, false, false, false, false, false);
+    let (mut flash, mut bootrom): (Option<String>, Option<String>) = (None, None);
+    let (mut no_flash, mut no_bootrom, mut ram_zero, mut trace, mut profile) = (false, false, false, false, false);
     let (mut seconds, mut verbose, mut scale) = (0.0f64, 0u8, 1usize);
     let mut wav_path: Option<String> = None;
     let mut keys = Keys::default();
     let mut shots = Vec::new();
     let mut dumps: Vec<(u32, u32, String)> = Vec::new();
+    let (mut ram, mut loads): (Vec<(u32, Vec<u8>)>, Vec<(f64, u32, Vec<u8>)>) = (Vec::new(), Vec::new());
+    let mut entry_at: Option<u32> = None;
     let mut watch = (0u32, 0u32);
     let mut pc_trace: Vec<u32> = Vec::new();
     let (mut shot_every, mut shot_prefix) = (0.0f64, String::new());
-    let mut i = 2;
+    let mut i = 1;
     while i < args.len() {
         let a = args[i].as_str();
         let mut value = || {
@@ -367,7 +379,6 @@ fn main() {
             args.get(i).cloned().unwrap_or_else(|| usage())
         };
         match a {
-            "--headless" => {}
             "--seconds" => seconds = value().parse().unwrap_or_else(|_| usage()),
             "--shot" => {
                 let v = value();
@@ -400,11 +411,8 @@ fn main() {
                 }
             }
             "--root" => root = Some(PathBuf::from(value())),
-            "--manifest" => manifest = Some(value()),
-            "--wad" => wad = Some(value()),
             "--flash" => flash = Some(value()),
             "--bootrom" => bootrom = Some(value()),
-            "--no-wad" => no_wad = true,
             "--no-flash" => no_flash = true,
             "--no-bootrom" => no_bootrom = true,
             "--ram-zero" => ram_zero = true,
@@ -420,6 +428,23 @@ fn main() {
                 let (lo, hi) = v.split_once(':').unwrap_or_else(|| usage());
                 let p = |t: &str| u32::from_str_radix(t.trim_start_matches("0x"), 16).unwrap_or_else(|_| usage());
                 watch = (p(lo), p(hi));
+            }
+            "--ram" => {
+                let v = value();
+                let (a, file) = v.split_once(':').unwrap_or_else(|| usage());
+                let a = u32::from_str_radix(a.trim_start_matches("0x"), 16).unwrap_or_else(|_| usage());
+                ram.push((a, fs::read(file).unwrap_or_else(|_| die(format!("cannot open {}", file)))));
+            }
+            "--entry" => entry_at = Some(u32::from_str_radix(value().trim_start_matches("0x"), 16).unwrap_or_else(|_| usage())),
+            "--ram-at" => {
+                let v = value();
+                let parts: Vec<&str> = v.splitn(3, ':').collect();
+                if parts.len() != 3 {
+                    usage();
+                }
+                let at: f64 = parts[0].parse().unwrap_or_else(|_| usage());
+                let a = u32::from_str_radix(parts[1].trim_start_matches("0x"), 16).unwrap_or_else(|_| usage());
+                loads.push((at, a, fs::read(parts[2]).unwrap_or_else(|_| die(format!("cannot open {}", parts[2])))));
             }
             "--dump" => {
                 // ADDR:LEN:FILE, hex, written at the end of the run (stock-mode debugging)
@@ -494,8 +519,6 @@ fn main() {
     }
     let root = root.unwrap_or_else(find_root);
     let path = |given: Option<String>, default: &str| given.unwrap_or_else(|| root.join(default).to_string_lossy().into_owned());
-    let manifest = path(manifest, "Action_Digital_Kids_Camera_DOOM/firmware/build/vision-211646/doom.manifest.json");
-    let wad = path(wad, "Action_Digital_Kids_Camera_DOOM/wad/doom1_e1m1.wad");
     let flash = path(flash, "dumps/stock-flash.bin");
     let bootrom = path(bootrom, "dumps/bootrom.bin");
 
@@ -549,30 +572,39 @@ fn main() {
         emu.host.wav = Some(wav);
     }
 
-    if stock {
-        // The camera's own firmware, from the BootROM's SPI boot routine on. Needs both dumps.
-        if no_bootrom || no_flash {
-            die("stock mode needs the BootROM and the flash image");
-        }
-        emu.stock_reset();
-        eprintln!("stock firmware from {}, BootROM {}", flash, bootrom);
-        let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone() };
-        finish(&mut run, seconds);
-        eprintln!("vpcemu-rs: interrupts by line {:?}, enabled lines {:08x}", run.emu.stock_irq_counts(), run.emu.stock_irq_enabled());
-        end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref(), flash_out.as_deref());
-        return;
+    if !ram_zero {
+        launch::fill_noise(&mut emu);
     }
-    eprintln!("launching {}", manifest);
-    let text = fs::read_to_string(&manifest).unwrap_or_else(|_| die(format!("cannot open {}", manifest)));
-    let dir = Path::new(&manifest).parent().map(Path::to_path_buf).unwrap_or_default();
-    let wad_data = if no_wad { None } else { Some(fs::read(&wad).unwrap_or_else(|_| die(format!("cannot open {}", wad)))) };
-    let entry = launch::load_doom(&mut emu, &text, &mut |name| fs::read(dir.join(name)).ok(), wad_data.as_deref(), ram_zero, &mut |line| eprintln!("{}", line))
-        .unwrap_or_else(|e| die(e));
-    debug_assert_eq!(emu.r[3], DDR_BASE);
-    eprintln!("  entry 0x{:08x}", entry);
+    let mut entry = entry_at;
+    if let Some(program) = &program {
+        eprintln!("launching {}", program);
+        let apx = fs::read(program).unwrap_or_else(|_| die(format!("cannot open {}", program)));
+        let own = launch::load(&mut emu, &apx, &mut |line| eprintln!("{}", line)).unwrap_or_else(|e| die(format!("{}: {}", program, e)));
+        entry = entry.or(Some(own));
+    }
+    for (address, data) in &ram {
+        emu.mem_mut(*address, data.len() as u32).unwrap_or_else(|| die(format!("--ram: {:08x} + {} is outside memory", address, data.len()))).copy_from_slice(data);
+        eprintln!("  RAM 0x{:08x} {} bytes", address, data.len());
+    }
+    match entry {
+        Some(entry) => {
+            emu.enter(entry, DDR_BASE);
+            eprintln!("  entry 0x{:08x}", entry);
+        }
+        None => {
+            if no_bootrom || no_flash {
+                die("without a program the camera boots from its flash: that needs the BootROM and the flash image");
+            }
+            emu.stock_reset();
+            eprintln!("power-on: BootROM {}, flash {}", bootrom, flash);
+        }
+    }
 
-    let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone() };
+    let mut run = Run { emu, keys, loads, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone() };
     finish(&mut run, seconds);
+    if entry.is_none() {
+        eprintln!("vpcemu-rs: interrupts by line {:?}, enabled lines {:08x}", run.emu.stock_irq_counts(), run.emu.stock_irq_enabled());
+    }
     end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref(), flash_out.as_deref());
 }
 

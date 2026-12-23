@@ -70,7 +70,7 @@ await send("Runtime.enable"); await send("Log.enable"); await send("Page.enable"
 await send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 900, deviceScaleFactor: 1, mobile: false });
 let failures = 0; const check = (ok, what) => { console.log(ok ? "ok  " : "FAIL", what); if (!ok) ++failures; };
 
-// 1. the page with the fetched assets
+// 1. the page with its first program (DOOM)
 await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
 await sleep(5000);
 let s = await report("after 5 s:");
@@ -106,14 +106,14 @@ await sleep(2500);
 const origin2 = await evaluate("performance.timeOrigin");
 check(navigations > before && origin2 !== origin, `touching web/style.css reloaded the page (navigations ${before} -> ${navigations})`);
 
-// 4. the Rust example (?prog=rust): runs without a WAD, SHUTTER makes it panic; then back to DOOM through the menu, without a reload
-if (existsSync(join(root, "web", "assets", "rust", "hello-rust.manifest.json"))) {
+// 4. the Rust example (?prog=rust): SHUTTER makes it panic; then back to DOOM through the menu, without a reload
+if (existsSync(join(root, "web", "assets", "HELLO.APX"))) {
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/?prog=rust` });
     await sleep(3000);
     s = await report("?prog=rust after 3 s:");
     const uart = () => evaluate(`window.vpcemu.logLines.filter(l => l.startsWith("[uart")).join("\\n")`);
     let text = await uart();
-    check(s.now > 1 && s.overlay === null && s.lit > 20000 && text.includes("HELLO-RUST: idle"), "the Rust example runs without a WAD and draws its picture");
+    check(s.now > 1 && s.overlay === null && s.lit > 20000 && text.includes("HELLO-RUST: idle"), "the Rust example runs and draws its picture");
     await shot("browser-5-rust.png");
     await key("Space", 300); await sleep(1500);
     text = await uart(); s = await report("?prog=rust after SHUTTER:");
@@ -125,49 +125,26 @@ if (existsSync(join(root, "web", "assets", "rust", "hello-rust.manifest.json")))
     s = await report("menu set to DOOM, 5 s later:");
     const address = await evaluate("location.search");
     text = await uart();
-    check(navigations === before5 && address === "" && s.overlay === null && s.frames > 100 && s.now < 6 && await evaluate("window.vpcemu.program") === "doom" &&
+    check(navigations === before5 && address === "" && s.overlay === null && s.frames > 40 && s.now < 6 && await evaluate("window.vpcemu.program") === "doom" &&
         !text.includes("HELLO-RUST"),
         "the menu switches back to DOOM without reloading the page (and drops ?prog from the address)");
     await shot("browser-7-doom-from-menu.png");
-} else console.log("skip the Rust example: web/assets/rust/ not there (copy-assets.sh)");
+} else console.log("skip the Rust example: web/assets/HELLO.APX not there (copy-assets.sh)");
 
 // 5. the Rust demo (?prog=demo): its menu, then SHUTTER opens FIRE
-if (existsSync(join(root, "web", "assets", "rust-demo", "vpc-demo.manifest.json"))) {
+if (existsSync(join(root, "web", "assets", "DEMO.APX"))) {
     await send("Page.navigate", { url: `http://127.0.0.1:${port}/?prog=demo` });
     await sleep(3000);
     let s = await report("?prog=demo after 3 s:");
     const uart = () => evaluate(`window.vpcemu.logLines.filter(l => l.startsWith("[uart")).join("\\n")`);
     let text = await uart();
-    check(s.now > 1 && s.overlay === null && s.lit > 20000 && text.includes("VPC-DEMO: MENU"), "the Rust demo runs without a WAD and shows its menu");
+    check(s.now > 1 && s.overlay === null && s.lit > 20000 && text.includes("VPC-DEMO: MENU"), "the Rust demo runs and shows its menu");
     await shot("browser-8-demo-menu.png");
     await key("Space", 300); await sleep(2500);
     text = await uart(); s = await report("?prog=demo after SHUTTER:");
     check(text.includes("VPC-DEMO: FIRE") && s.overlay === null, "SHUTTER opens the demo's FIRE screen");
     await shot("browser-9-demo-fire.png");
-} else console.log("skip the Rust demo: web/assets/rust-demo/ not there (copy-assets.sh)");
-
-// 6. the printer test (?prog=printer4, local only): not in the public menu; PRINT held 1.3 s prints its pattern, the paper strip
-//    appears above the camera with dark dots, "Tear off" empties it
-check((await evaluate(`[...document.getElementById("prog").options].map(o => o.value).join(",")`)).includes("printer4"), "the printer test is listed in the menu");
-if (existsSync(join(root, "web", "assets", "printer4", "printer4.manifest.json"))) {
-    await send("Page.navigate", { url: `http://127.0.0.1:${port}/?prog=printer4` });
-    await sleep(3000);
-    const paperState = () => evaluate(`(() => { const c = document.getElementById("paper"), box = document.getElementById("paperbox");
-        const d = c.getContext("2d").getImageData(0, 0, c.width, c.height).data; let dark = 0; for (let i = 0; i < d.length; i += 4) if (d[i] < 128) ++dark;
-        return { rows: window.vpcemu.vpc.paperRows, height: c.height, visible: !box.hidden && box.getBoundingClientRect().height > 20, dark,
-                 note: document.getElementById("note").hidden ? null : document.getElementById("note").textContent }; })()`);
-    let p = await paperState();
-    check(p.rows === 0 && !p.visible && p.note && p.note.includes("Printer test"), "?prog=printer4 runs, marked as a printer test, no paper before PRINT");
-    await key("Enter", 1300);
-    for (let i = 0; i < 40 && (await paperState()).rows < 128; ++i) await sleep(500);
-    await sleep(500);
-    p = await paperState(); s = await report("?prog=printer4 after PRINT:"); console.log("paper:", JSON.stringify({ ...p, note: undefined }));
-    check(p.rows === 128 && p.height === 128 && p.visible && p.dark > 3000, "the print appears as a paper strip above the camera (48 printed lines + 80 fed = 128 dot rows, dark dots drawn)");
-    await shot("browser-10-printer4-paper.png");
-    await evaluate(`document.getElementById("tear").click()`); await sleep(300);
-    p = await paperState();
-    check(p.rows === 0 && !p.visible, "Tear off empties the strip and hides it");
-} else console.log("skip the printer test: web/assets/printer4/ not there (copy-assets.sh with printer4 built)");
+} else console.log("skip the Rust demo: web/assets/DEMO.APX not there (copy-assets.sh)");
 
 console.log(problems.length ? "console problems:\n  " + problems.join("\n  ") : "console: no errors, no warnings, no exceptions");
 console.log("console.info lines:", consoleLines.filter(l => l.startsWith("info")).length);

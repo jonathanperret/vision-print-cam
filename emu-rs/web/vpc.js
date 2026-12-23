@@ -28,7 +28,7 @@ export class Vpc {
         this.bytes(pointer, data.length).set(data);
         return pointer;
     }
-    /** The manifest (*.json), each segment file under the name the manifest gives it, the WAD (*.wad). */
+    /** A program (*.APX), or bootrom.bin and *flash.bin to boot from the flash. */
     addFile(name, data) {
         const n = this.encoder.encode(name), np = this.give(n), dp = this.give(data);
         this.x.vpc_add_file(np, n.length, dp, data.length);
@@ -37,10 +37,8 @@ export class Vpc {
     reset() { this.x.vpc_reset(); }
     /** Forgets the files given so far (reset() keeps them). */
     clearFiles() { this.x.vpc_clear_files(); }
-    /** Loads the image into RAM and enters it; returns the loader's notes, throws with its message on an error. */
-    launch(withWad = true) { return this.started(this.x.vpc_launch(withWad ? 1 : 0)); }
-    /** Cold-boots the stock firmware from the files bootrom.bin and stock-flash.bin; as launch() otherwise. */
-    launchStock() { return this.started(this.x.vpc_launch_stock()); }
+    /** Starts the program given, or without one boots from the flash; returns the loader's notes, throws with its message on an error. */
+    launch() { return this.started(this.x.vpc_launch()); }
     started(failed) {
         const text = this.decoder.decode(this.bytes(this.x.vpc_message_ptr(), this.x.vpc_message_len()).slice());
         if (failed) throw new Error(text);

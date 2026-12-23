@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Run the scripted session of tools/session.sh through web/vpc.wasm in node (no browser) and print the same
 // [trace] lines as `vpcemu-rs --trace`, so tools/compare-trace.py can check the wasm build against the native one.
-//   node tools/node-run.mjs [--seconds N] [--rgba DIR]    (assets from web/assets/, see copy-assets.sh)
+//   node tools/node-run.mjs [--seconds N] [--rgba DIR]
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,10 +14,7 @@ const option = name => { const i = process.argv.indexOf(name); return i < 0 ? nu
 const seconds = Number(option("--seconds") ?? session.SESSION_SECONDS), rgbaDir = option("--rgba");
 
 const vpc = await Vpc.load(readFileSync(join(web, "vpc.wasm")));
-const manifest = readFileSync(join(web, "assets", "doom.manifest.json"));
-vpc.addFile("doom.manifest.json", manifest);
-for (const s of JSON.parse(manifest.toString()).segments) vpc.addFile(s.file, readFileSync(join(web, "assets", s.file)));
-vpc.addFile("doom1_e1m1.wad", readFileSync(join(web, "assets", "doom1_e1m1.wad")));
+vpc.addFile("PROGRAM.APX", readFileSync(join(here, "..", "..", session.SESSION_PROGRAM)));
 process.stderr.write(vpc.launch());
 for (const k of session.SESSION_KEYS.split(" ")) { const [at, name, d] = k.split(":"); vpc.scriptKey(Number(at), Number(d), KEY_NAMES.indexOf(name)); }
 

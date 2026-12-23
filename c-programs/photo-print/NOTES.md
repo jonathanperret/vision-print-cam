@@ -3,7 +3,7 @@
 *Named `printer5` until 2026-12-23; its logs and the build ids below are of that time.*
 
 RAM image for the Vision Print Camera 211646, built on the standalone SDK like [../preview](../preview) and ../printer4, from
-which it is assembled. **Not run on the camera yet.** Build `9c6f773345bd17e0`, manifest `build/photo-print.manifest.json`.
+which it is assembled. **Not run on the camera yet.** Build `9c6f773345bd17e0`, file `build/PHOTO.APX`.
 
 ## What it does
 

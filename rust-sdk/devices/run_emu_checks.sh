@@ -27,7 +27,7 @@ run() {   # name, expect (c-programs/photo-print/check_writes.py), lines the hea
     local options=()
     while [ "$1" != "--" ]; do options+=("$1"); shift; done; shift
     echo "== $name"
-    env "$@" VPCEMU_WTRACE=/dev/stdout VPCEMU_HEAD=emu-out/"$name".head $EMU run build/devices.manifest.json --scene emu-out/busy.pgm \
+    env "$@" VPCEMU_WTRACE=/dev/stdout VPCEMU_HEAD=emu-out/"$name".head $EMU build/DEVICES.APX --scene emu-out/busy.pgm \
         "${options[@]}" --dump "${PAGE}:$(printf %x $((384 * page))):emu-out/$name-page.raw" --paper emu-out/"$name"-paper.png \
         --seconds "$seconds" -v 2> emu-out/"$name".log | $CHECK aggregate emu-out/"$name".json "$expect" 2> /dev/null
     sed -n 's/.*\(devices: .*\)/   \1/p; s/.*\(apx: .*\)/   \1/p; s/.*\(RUST PANIC.*\)/   \1/p' emu-out/"$name".log | awk '!seen[$0]++' | cut -c1-230

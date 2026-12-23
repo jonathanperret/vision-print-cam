@@ -1,85 +1,27 @@
-//! RAM launch of a build from its manifest, the DOOM data file beside it (port of `load_doom` in the retired C emulator's emu/src/main.c): the
-//! manifest's reservation windows zeroed, its segments, the WAD at 0x02000000 with its footer at 0x0217fff0.
-//! The manifest is scanned for just the fields the launcher uses, the same way the C emulator does.
-use crate::{Emu, Host, DDR_BASE};
+//! Loads a program's .APX file (made by its `make`, format: appotech-sdk/tools/pack_app.py) into RAM, as tools/ramlaunch.py
+//! does on the camera: each RAM range the file lists is zeroed, then gets the file's segments.
+use crate::{Emu, Host};
 use alloc::format;
 use alloc::string::{String, ToString};
-use alloc::vec::Vec;
 
 pub const BOARD: &str = "vision-211646";
-pub const WAD_FOOTER: u32 = 0x0217_fff0;
-pub const WAD_MAX: usize = 0x18_0000 - 16;
+/// The RAM a program may claim, as in the card launcher.
+const CLAIM_START: u32 = 0x0208_0000;
+const CLAIM_END: u32 = 0x0240_0000;
+const HEADER: usize = 96;
 
-pub struct Segment {
-    pub address: u32,
-    pub bytes: u32,
-    pub file: String,
-}
-pub struct Manifest {
-    pub entry: u32,
-    pub reservations: Vec<(u32, u32)>,
-    pub segments: Vec<Segment>,
-}
-
-/// The text just after `"key" :`.
-fn jfind<'a>(s: &'a str, key: &str) -> Option<&'a str> {
-    let pattern = format!("\"{}\"", key);
-    let rest = s[s.find(&pattern)? + pattern.len()..].trim_start();
-    rest.strip_prefix(':')
-}
-/// A decimal number at the start of the text (after white space), and what follows it.
-fn jnum(s: &str) -> Option<(i64, &str)> {
-    let s = s.trim_start();
-    let end = s.char_indices().find(|&(i, ch)| !(ch.is_ascii_digit() || (i == 0 && ch == '-'))).map_or(s.len(), |(i, _)| i);
-    Some((s[..end].parse().ok()?, &s[end..]))
-}
-
-impl Manifest {
-    pub fn parse(js: &str) -> Result<Manifest, String> {
-        let board = jfind(js, "board").map(str::trim_start).unwrap_or("");
-        if !board.starts_with(&format!("\"{}\"", BOARD)) {
-            return Err(format!("the manifest is not for board {}", BOARD));
+fn crc32(parts: &[&[u8]]) -> u32 {
+    let mut crc = !0u32;
+    for &byte in parts.iter().copied().flatten() {
+        crc ^= byte as u32;
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xedb8_8320 & (crc & 1).wrapping_neg());
         }
-        let mut reservations = Vec::new();
-        let mut p = jfind(js, "reservations").ok_or("no reservations in the manifest")?;
-        p = &p[p.find('[').ok_or("bad reservations")? + 1..];
-        loop {
-            let next = p.find(|ch| ch == '[' || ch == ']').ok_or("bad reservations")?;
-            if p.as_bytes()[next] != b'[' {
-                break;
-            }
-            let (address, rest) = jnum(&p[next + 1..]).ok_or("bad reservation")?;
-            let (length, rest) = jnum(&rest[rest.find(',').ok_or("bad reservation")? + 1..]).ok_or("bad reservation")?;
-            reservations.push((address as u32, length as u32));
-            p = &rest[rest.find(']').ok_or("bad reservation")? + 1..];
-        }
-        let mut segments = Vec::new();
-        let mut p = jfind(js, "segments").ok_or("no segments in the manifest")?;
-        loop {
-            let (open, end) = (p.find('{'), p.find(']'));
-            let open = match (open, end) {
-                (Some(open), Some(end)) if end < open => break,
-                (Some(open), _) => open,
-                (None, _) => break,
-            };
-            let close = open + p[open..].find('}').ok_or("bad segment")?;
-            let object = &p[open..close];
-            let number = |key: &str| jfind(object, key).and_then(jnum).map(|(v, _)| v);
-            let address = number("address").ok_or("segment without an address")?;
-            let bytes = number("bytes").ok_or("segment without a size")?;
-            let file = jfind(object, "file").and_then(|f| f.trim_start().strip_prefix('"')).and_then(|f| f.split('"').next()).unwrap_or("");
-            segments.push(Segment { address: address as u32, bytes: bytes as u32, file: file.to_string() });
-            p = &p[close + 1..];
-        }
-        let entry = jfind(js, "entry").and_then(jnum).map(|(v, _)| v).unwrap_or(-1);
-        if entry < 0 || entry % 4 != 0 {
-            return Err("bad entry point".to_string());
-        }
-        Ok(Manifest { entry: entry as u32, reservations, segments })
     }
+    !crc
 }
 
-/// Fill the DDR RAM with the C emulator's pseudo-random words (on the camera it holds old data).
+/// Fill the DDR RAM with pseudo-random words (on the camera it holds old data).
 pub fn fill_noise<H: Host>(emu: &mut Emu<H>) {
     let mut x: u32 = 0x2545_f491;
     for word in emu.ddr_mut().chunks_exact_mut(4) {
@@ -90,55 +32,54 @@ pub fn fill_noise<H: Host>(emu: &mut Emu<H>) {
     }
 }
 
-fn put<H: Host>(emu: &mut Emu<H>, address: u32, data: Option<&[u8]>, length: usize, what: &str) -> Result<(), String> {
-    let p = emu.mem_mut(address, length as u32).ok_or_else(|| format!("{} at {:08x} + {} is outside memory", what, address, length))?;
-    match data {
-        Some(d) => p.copy_from_slice(d),
-        None => p.fill(0),
+/// Load the program and return its entry point (then `Emu::enter`). Each step is reported through `note`.
+pub fn load<H: Host>(emu: &mut Emu<H>, apx: &[u8], note: &mut dyn FnMut(String)) -> Result<u32, String> {
+    if apx.len() < HEADER || &apx[..4] != b"APXA" {
+        return Err("not an .APX file".to_string());
     }
-    Ok(())
-}
-
-/// Load the image and the WAD into RAM and set the registers for entry. `file` returns a segment file's contents
-/// by its name in the manifest. Each step is reported through `note` (the C emulator prints the same lines).
-pub fn load_doom<H: Host>(
-    emu: &mut Emu<H>,
-    manifest: &str,
-    file: &mut dyn FnMut(&str) -> Option<Vec<u8>>,
-    wad: Option<&[u8]>,
-    ram_zero: bool,
-    note: &mut dyn FnMut(String),
-) -> Result<u32, String> {
-    let m = Manifest::parse(manifest)?;
-    if !ram_zero {
-        fill_noise(emu);
+    let word = |at: usize| u32::from_le_bytes([apx[at], apx[at + 1], apx[at + 2], apx[at + 3]]);
+    let (version, header_bytes, entry, windows, segments) = (word(4), word(8) as usize, word(12), word(16) as usize, word(20) as usize);
+    if version != 1 || !(1..=8).contains(&windows) || !(1..=16).contains(&segments) || header_bytes != HEADER + 8 * windows + 20 * segments || apx.len() < header_bytes {
+        return Err("unsupported or damaged .APX file".to_string());
     }
-    for &(address, length) in &m.reservations {
-        put(emu, address, None, length as usize, "reservation")?;
-        note(format!("  clear window 0x{:08x} + {}", address, length));
+    if crc32(&[&apx[..84], &[0; 4], &apx[88..header_bytes]]) != word(84) {
+        return Err("damaged .APX file: header checksum".to_string());
     }
-    for s in &m.segments {
-        let data = file(&s.file).ok_or_else(|| format!("cannot open {}", s.file))?;
-        if data.len() != s.bytes as usize {
-            return Err(format!("segment {}: {} bytes, the manifest says {}", s.file, data.len(), s.bytes));
+    let board = &apx[24..56];
+    if &board[..BOARD.len()] != BOARD.as_bytes() || board[BOARD.len()] != 0 {
+        return Err(format!("the program is not for board {}", BOARD));
+    }
+    let mut last = CLAIM_START;
+    for i in 0..windows {
+        let (address, length) = (word(HEADER + 8 * i), word(HEADER + 8 * i + 4));
+        if address < last || address > CLAIM_END || length > CLAIM_END - address {
+            return Err("the RAM ranges overlap or are outside the memory a program may use".to_string());
         }
-        put(emu, s.address, Some(&data), data.len(), "segment")?;
-        note(format!("  segment 0x{:08x} {} {} bytes", s.address, s.file, data.len()));
+        last = address + length;
+        emu.mem_mut(address, length).ok_or("RAM range outside memory")?.fill(0);
+        note(format!("  range 0x{:08x} + {}", address, length));
     }
-    put(emu, WAD_FOOTER, None, 16, "WAD footer")?;
-    if let Some(wad) = wad {
-        if wad.len() < 12 || &wad[..4] != b"IWAD" || wad.len() > WAD_MAX {
-            return Err("the WAD is not an IWAD or does not fit the WAD buffer".to_string());
+    let mut started = false;
+    for i in 0..segments {
+        let at = HEADER + 8 * windows + 20 * i;
+        let (address, bytes, memory, checksum, offset) = (word(at), word(at + 4), word(at + 8), word(at + 12), word(at + 16) as usize);
+        let data = offset.checked_add(bytes as usize).and_then(|end| apx.get(offset..end));
+        let Some(data) = data.filter(|d| crc32(&[d]) == checksum && bytes <= memory) else {
+            return Err(format!("damaged .APX file: segment at 0x{:08x}", address));
+        };
+        let inside = (0..windows).any(|w| {
+            let (base, length) = (word(HEADER + 8 * w), word(HEADER + 8 * w + 4));
+            address >= base && memory <= length && address - base <= length - memory
+        });
+        if !inside {
+            return Err("a segment is outside the RAM ranges of the program".to_string());
         }
-        put(emu, DDR_BASE, Some(wad), wad.len(), "WAD")?;
-        let size = wad.len() as u32;
-        let mut footer = [0u8; 16];
-        footer[0..4].copy_from_slice(&0x4441_5744u32.to_le_bytes());
-        footer[4..8].copy_from_slice(&size.to_le_bytes());
-        footer[8..12].copy_from_slice(&(!size).to_le_bytes());
-        put(emu, WAD_FOOTER, Some(&footer), 16, "WAD footer")?;
-        note(format!("  WAD {} bytes at 0x02000000, footer at 0x0217fff0", wad.len()));
+        emu.mem_mut(address, bytes).ok_or("segment outside memory")?.copy_from_slice(data);
+        started |= entry >= address && entry - address < bytes;
+        note(format!("  segment 0x{:08x} {} bytes", address, bytes));
     }
-    emu.enter(m.entry, DDR_BASE);
-    Ok(m.entry)
+    if entry % 4 != 0 || !started {
+        return Err("entry point outside the program".to_string());
+    }
+    Ok(entry)
 }

@@ -20,7 +20,7 @@ run() {   # name, expect (c-programs/photo-print/check_writes.py), lines the hea
     local name=check-$1 expect=$2 lines=$3 seconds=$4; shift 4
     local options=()
     while [ "$1" != "--" ]; do options+=("$1"); shift; done; shift
-    env "$@" VPCEMU_WTRACE=/dev/stdout VPCEMU_HEAD=emu-out/"$name".head $EMU run build/drive.manifest.json "${options[@]}" \
+    env "$@" VPCEMU_WTRACE=/dev/stdout VPCEMU_HEAD=emu-out/"$name".head $EMU build/DRIVE.APX "${options[@]}" \
         --dump "${PAGE}:2ee00:emu-out/$name-page.raw" --paper emu-out/"$name"-paper.png --seconds "$seconds" \
         --shot "$(python3 -c "print($seconds - 0.2)")":emu-out/"$name".png -v 2> emu-out/"$name".log | $CHECK aggregate emu-out/"$name".json "$expect" 2> /dev/null
     {

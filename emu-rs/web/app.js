@@ -4,10 +4,8 @@ import { Vpc, STOP_NAMES, VIEW_W, VIEW_H, PAPER_DOTS } from "./vpc.js";
 const $ = id => document.getElementById(id);
 const canvas = $("screen"), context = canvas.getContext("2d", { alpha: false });
 const image = context.createImageData(VIEW_W, VIEW_H);
-const WAD_URL = "assets/doom1_e1m1.wad";
-const BOOTROM_URL = "assets/stock/bootrom.bin", STOCK_FLASH_URL = "assets/stock/stock-flash.bin";
-/** The images the page can run, chosen with ?prog=NAME or the menu in the bar (DOOM by default). Each is fetched from its
- *  folder under assets/ (copy-assets.sh); `wad` is the data file loaded with it, null for an image that takes none. `lab`: the
+/** The images the page can run, chosen with ?prog=NAME or the menu in the bar (the first by default). `files`: what is
+ *  fetched for it from assets/ (copy-assets.sh): its .APX file, or the dumps the stock firmware boots from. `lab`: the
  *  emulator's bench models for it (emu-rs/core/src/lab.rs); every image gets the paper strip, so whatever drives the printer
  *  shows its paper. `keyboard`: computer keys that differ from KEYBOARD below. `ladder`: how
  *  keys held together read, see README.md (default: the last one pressed). `hidden`: not in the menu, only reachable by ?prog= (and its files are only copied for the local page). */
@@ -21,23 +19,25 @@ const PRINTER_LAB = "SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6
  *  test scene: see "scene" below) and the panel's TE line. */
 const PD1000_LAB = PRINTER_LAB.replace("9094=00000080", "9090=0000008f,9094=00000080") + ";SENSOR=1;DVP=1;TE_MS=16.7";
 const PROGRAMS = {
-    doom: { label: "DOOM", dir: "assets/", manifest: "doom.manifest.json", wad: WAD_URL, lab: PAPER },
-    rust: { label: "Rust hello", dir: "assets/rust/", manifest: "hello-rust.manifest.json", wad: null, lab: PAPER },
-    demo: { label: "Rust demo", dir: "assets/rust-demo/", manifest: "vpc-demo.manifest.json", wad: null, lab: PAPER },
-    pd1000: { label: "Pocket Dimensional 1000", dir: "assets/pd1000/", manifest: "pd1000.manifest.json", wad: null, lab: PD1000_LAB, scene: true,
+    doom: { label: "DOOM", files: ["DOOM.APX"], lab: PAPER,
+        note: "DOOM, first map of the shareware episode: any key opens the menu, Space chooses. Up and Down arrows (UP, DOWN) walk, Left and " +
+              "Right (BACK, M) turn, Space (SHUTTER) fires, Return (PRINT) opens doors, Esc (POWER) changes weapon, or opens the menu if held." },
+    rust: { label: "Rust hello", files: ["HELLO.APX"], lab: PAPER },
+    demo: { label: "Rust demo", files: ["DEMO.APX"], lab: PAPER },
+    pd1000: { label: "Pocket Dimensional 1000", files: ["PD1000.APX"], lab: PD1000_LAB, scene: true,
         note: "Pocket Dimensional 1000 (Julien Dorra's photographic hunt): aim the reticle at a detailed thing that stands out " +
               "from a plainer background, and hold it there until the corner gauge fills and the HUD turns green (PRESENCE DETECTED); " +
               "the test scene drifts from one such place to the next by itself. Then SHUTTER (Space) develops the shot and shows its " +
               "readings: PRINT (Return) prints the receipt above the camera, another key drops it. Right arrow (M) switches English / " +
               "French (hold 1 s: sound), Left arrow (BACK) held 1 s: the other lens. The camera's picture reaches the emulated " +
               "sensor in grey; the paper's darkness curve is invented." },
-    drive: { label: "Sunday Drive", dir: "assets/drive/", manifest: "drive.manifest.json", wad: null, lab: PRINTER_LAB, ladder: "own",
+    drive: { label: "Sunday Drive", files: ["DRIVE.APX"], lab: PRINTER_LAB, ladder: "own",
         keyboard: { ArrowRight: 5, KeyD: 5, KeyW: 6, KeyS: 1 },     // the right key steers here, W goes and S brakes
         note: "Sunday Drive: any key, then DRIVE with Space. Down arrow or W (DOWN) goes, and once more cruises faster; Up arrow or S (UP) " +
               "brakes, and pressed again backs up; Left and Right (BACK and PRINT) steer, or choose the way before a junction. Space " +
               "(SHUTTER) is the horn, Esc (POWER) opens the menu: errands, night, who drives, and a postcard of the " +
               "drive (Return held for a second prints it above the camera; its darkness curve is invented)." },
-    stock: { label: "Stock firmware", dir: "assets/stock/", stock: { "bootrom.bin": BOOTROM_URL, "stock-flash.bin": STOCK_FLASH_URL }, wad: null, lab: null,
+    stock: { label: "Stock firmware", files: ["bootrom.bin", "stock-flash.bin"], lab: null,
         note: "The camera's own firmware, booted from its flash dump: the menu appears after about 2 seconds. Up/Down arrows move, SHUTTER " +
               "(Space) opens, Left arrow (BACK) returns, holding Esc (POWER) switches off. Settings, games and sounds work; there is " +
               "no camera picture (the photo and video modes keep the menu behind their bars), no memory card and no printing. What it " +
@@ -47,14 +47,15 @@ const PROGRAMS = {
 // and starts with the first.
 const only = window.VPC_ONLY ? window.VPC_ONLY.split(",") : null;
 if (only) for (const name of Object.keys(PROGRAMS)) if (!only.includes(name)) delete PROGRAMS[name];
+const firstName = only ? only[0] : Object.keys(PROGRAMS)[0];
 let programName = new URLSearchParams(location.search).get("prog");
-if (!(programName in PROGRAMS)) programName = only ? only[0] : "doom";
+if (!(programName in PROGRAMS)) programName = firstName;
 const program = () => PROGRAMS[programName];
 /** The most emulated time one animation frame may run: beyond it time is dropped, not caught up. */
 const MAX_STEP = 0.05;
 
 let vpc = null;
-const files = new Map();            // name -> Uint8Array: manifest, segments, WAD, as fetched from assets/
+const files = new Map();            // name -> Uint8Array: the program's, as fetched from assets/
 let running = false, stopShown = false;
 let hostStart = 0, emuStart = 0, lag = 0;
 const stats = { fps: 0, speed: 0, workMs: 0, dropped: 0, text: "" };
@@ -80,19 +81,9 @@ async function fetchBytes(url) {
     return new Uint8Array(await response.arrayBuffer());
 }
 async function fetchAssets() {
-    const { dir, manifest, wad, stock } = program();
-    if (stock) {
-        await Promise.all(Object.entries(stock).map(async ([name, url]) => files.set(name, await fetchBytes(url))));
-        return;
-    }
-    const json = await fetchBytes(dir + manifest);
-    files.set(manifest, json);
-    const segments = JSON.parse(new TextDecoder().decode(json)).segments.map(s => s.file);
-    const data = await Promise.all([...segments.map(s => fetchBytes(dir + s)), ...(wad ? [fetchBytes(wad)] : [])]);
-    segments.forEach((s, i) => files.set(s, data[i]));
-    if (wad) files.set("doom1_e1m1.wad", data[segments.length]);
+    await Promise.all(program().files.map(async name => files.set(name, await fetchBytes("assets/" + name))));
 }
-const needed = () => `${program().wad ? "The image and its data file were" : "The image was"} not found next to the page (${program().dir}).\n` +
+const needed = () => `Not found next to the page: ${program().files.map(name => "assets/" + name).join(", ")}.\n` +
     "Run emu-rs/copy-assets.sh, then reload.";
 
 // ---- launch and pacing
@@ -102,7 +93,7 @@ function start() {
         if (program().lab) vpc.setLab(program().lab);
         vpc.setLadder(new URLSearchParams(location.search).get("ladder") ?? program().ladder ?? "last");
         for (const [name, data] of files) vpc.addFile(name, data);
-        log(program().stock ? vpc.launchStock() : vpc.launch(!!program().wad));
+        log(vpc.launch());
     } catch (error) {
         running = false; show(`Cannot launch: ${error.message}`); return;
     }
@@ -412,7 +403,7 @@ async function load() {
 choice.addEventListener("change", () => {
     programName = choice.value;
     const url = new URL(location.href);
-    if (programName === "doom") url.searchParams.delete("prog"); else url.searchParams.set("prog", programName);
+    if (programName === firstName) url.searchParams.delete("prog"); else url.searchParams.set("prog", programName);
     try { history.replaceState(null, "", url); } catch { /* a sandboxed copy of the page */ }
     choice.blur();                  // the keyboard drives the camera, not the menu
     if (vpc) load();

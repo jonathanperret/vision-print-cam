@@ -10,7 +10,7 @@ python3 re/video/mkavi.py "$OUT" > /dev/null || exit 1
 one() {  # NAME SECONDS: 02063a34 = file read (r4 buffer, r5 length), 02044700 = the header parser has returned
   python3 emu-rs/tools/mkfat32.py "$OUT/$1.img" VIDEO/MOV00001.AVI="$OUT/$1.avi" > /dev/null
   # head: after a crash the trace repeats for ever
-  timeout 100 "$B" stock --root . --seconds "$2" --sd "$OUT/$1.img" --key 2.6:DOWN:0.4 --key 3.8:DOWN:0.4 \
+  timeout 100 "$B" --root . --seconds "$2" --sd "$OUT/$1.img" --key 2.6:DOWN:0.4 --key 3.8:DOWN:0.4 \
     --key 5.6:SHUTTER:0.4 --key 7.5:SHUTTER:0.4 --pc-trace 2063a34,2044700 \
     --dump 2082d70:2:"$OUT/$1.vars" --dump 2109600:800:"$OUT/$1.jpegbuf" 2>&1 | head -c 2000000 > "$OUT/$1.log"
 }

@@ -94,7 +94,7 @@ sudo .venv/bin/python tools/camusb.py          # the USB broker, in its own term
 The camera must be plugged in with a FAT32 memory card in it; without a card it only appears as a webcam.
 
 **Emulator.** In Rust, native and in a browser: [try it](https://code.jonathanperret.net/vision-print-cam/), or
-`cd emu-rs && cargo build --release -p vpcemu-rs`, then `target/release/vpcemu-rs doom --shot 5:title.png`. When an image drives the
+`cd emu-rs && cargo build --release -p vpcemu-rs`, then `target/release/vpcemu-rs ../doom/image/DOOM.APX --shot 7:title.png`. When an image drives the
 printer, the emulator draws the printed paper. See [emu-rs/README.md](emu-rs/README.md). (The first emulator, in C, was retired on
 2026-12-21; it is in the Git history.)
 

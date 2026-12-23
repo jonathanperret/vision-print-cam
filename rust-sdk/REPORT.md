@@ -264,5 +264,5 @@ Linker script addition (`example/hello.ld`):
 Patches: [patches/rustc_codegen_gcc.patch](patches/rustc_codegen_gcc.patch),
 [patches/gcc-or1k-appotech-no-msync.patch](patches/gcc-or1k-appotech-no-msync.patch).
 
-Run: `emu-rs/target/release/vpcemu-rs doom --manifest rust-sdk/example/build/hello-rust.manifest.json --no-wad --seconds 6
+Run: `emu-rs/target/release/vpcemu-rs rust-sdk/example/build/HELLO.APX --seconds 6
 --shot 2.5:hello.png --key 3:SHUTTER:0.3 --shot 5.5:hello-panic.png --scale 2`

@@ -46,17 +46,17 @@ the same being back.
 ## Build and launch
 
 ```sh
-make -C rust-sdk/pd1000                                    # build/pd1000.elf + build/pd1000.manifest.json (Rust toolchain: ../toolchain)
+make -C rust-sdk/pd1000                                    # build/pd1000.elf + build/PD1000.APX (Rust toolchain: ../toolchain)
 .venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/PD1000.APX    # the owner's decision, with the broker running
 ```
 
-The built image is in Git (`build/pd1000.elf`, its manifest and segments; build `be65184b73a4f3ee`, rebuilt on 2026-12-23 without the builder's home paths), so the launch needs no toolchain.
+The built image is in Git (`build/PD1000.APX`, `build/pd1000.elf`; build `be65184b73a4f3ee`, rebuilt on 2026-12-23 without the builder's home paths), so the launch needs no toolchain.
 Nothing goes to the flash or the card; a power cycle brings the stock firmware back. In the emulator:
 
 ```sh
 python3 tools/gen_scene.py busy /tmp/busy.pgm
 VPCEMU_TIMER3=1 VPCEMU_TE_MS=16.7 VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_PAPER=present VPCEMU_ADC1=812 \
-  ../../emu-rs/target/release/vpcemu-rs run build/pd1000.manifest.json --scene /tmp/busy.pgm --key 5:SHUTTER:0.2 \
+  ../../emu-rs/target/release/vpcemu-rs build/PD1000.APX --scene /tmp/busy.pgm --key 5:SHUTTER:0.2 \
   --seconds 25 --paper /tmp/paper.png --wav /tmp/sound.wav --shot-every 1:/tmp/s -v
 ```
 

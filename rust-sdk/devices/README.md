@@ -65,11 +65,11 @@ Each module needs its C files linked; the [Makefile](Makefile) names them. What 
 ## Build and check
 
 ```sh
-make                      # build/devices.elf, build/devices.manifest.json (Rust toolchain: ../toolchain)
+make                      # build/devices.elf, build/DEVICES.APX (Rust toolchain: ../toolchain)
 ./run_emu_checks.sh       # about 5 minutes; reports in emu-out/
 ```
 
-The built image is in Git (`build/devices.elf`, its manifest and segments; build `20f54400c6b06793`, made on the Mac). Results of 2026-12-23, **in the
+The built image is in Git (`build/DEVICES.APX`, `build/devices.elf`; build `20f54400c6b06793`, made on the Mac). Results of 2026-12-23, **in the
 emulator**, 16 runs with photo-print's checks:
 
 | What | Result |

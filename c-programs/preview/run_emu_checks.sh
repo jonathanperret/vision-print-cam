@@ -10,8 +10,8 @@ mkdir -p emu-out
 EMU=../../emu-rs/target/release/vpcemu-rs    # build: (cd ../../emu-rs && cargo build --release -p vpcemu-rs)
 # the panel's tearing-effect line every 16.7 ms (INVENTED, lab.rs), on in every run as it was in the C emulator copy used before
 export VPCEMU_TE_MS=16.7
-PREVIEW="--manifest build/preview.manifest.json --no-wad"
-DOOM=""                                   # the emulator's defaults: the vision-211646 DOOM build and the E1M1 WAD
+PREVIEW="build/PREVIEW.APX"
+DOOM="../../Action_Digital_Kids_Camera_DOOM/firmware/build/vision-211646/DOOM.APX"      # the local build: check_disasm.py reads its ELF
 
 # Start states, as in sensorid/run_emu_checks.sh (zero; what the stock firmware should leave; every pin register 0xffff with PB6 low),
 # plus "real": the values sensorid read on the camera when it started (../../logs/sensorid-20261220-212220.log).
@@ -23,7 +23,7 @@ LEFTOVER="b000=00000287,b004=00530010,b008=00000000,b00c=0000000a,b014=800af85a,
 
 run() {   # name, seconds, image options and emulator options, then environment assignments
     local name=$1 seconds=$2 options=$3; shift 3
-    env "$@" VPCEMU_WTRACE=/dev/stdout $EMU doom $options --headless --seconds "$seconds" --shot "$(python3 -c "print($seconds - 0.2)")":emu-out/"$name".png --scale 2 -v \
+    env "$@" VPCEMU_WTRACE=/dev/stdout $EMU $options --seconds "$seconds" --shot "$(python3 -c "print($seconds - 0.2)")":emu-out/"$name".png --scale 2 -v \
         2> emu-out/"$name".log | python3 check_writes.py aggregate emu-out/"$name".json
     grep -E "^vpcemu(-rs)?:" emu-out/"$name".log | cut -c1-200
 }
@@ -51,14 +51,14 @@ run preview-stall   12 "$PREVIEW" VPCEMU_SPR="$REAL" VPCEMU_SENSOR=1 VPCEMU_DVP=
 # 4. PB6 high at start: nothing on the sensor or capture side
 run preview-pb6high 3 "$PREVIEW" VPCEMU_SPR="$STOCKLIKE,8004=00000040" VPCEMU_SENSOR=1 VPCEMU_DVP=1
 # 5. power-off with the picture running: POWER held from 4.5 s, released at 9 s
-env VPCEMU_SPR="$REAL" VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_WTRACE=/dev/stdout $EMU doom $PREVIEW --headless --seconds 12 --key 4.5:POWER:4.5 -v \
+env VPCEMU_SPR="$REAL" VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_WTRACE=/dev/stdout $EMU $PREVIEW --seconds 12 --key 4.5:POWER:4.5 -v \
     2> emu-out/preview-poweroff.log | python3 check_writes.py aggregate emu-out/preview-poweroff.json
 grep -E "^vpcemu(-rs)?:" emu-out/preview-poweroff.log | cut -c1-200
 # 6. the DOOM image, for the comparison of everything that is not this folder's code
-run doom-zero      8 "$DOOM" A=1
-run doom-stocklike 8 "$DOOM" VPCEMU_SPR="$STOCKLIKE"
-run doom-ones      8 "$DOOM" VPCEMU_SPR="$ONES"
-env VPCEMU_SPR="$STOCKLIKE" VPCEMU_WTRACE=/dev/stdout $EMU doom $DOOM --headless --seconds 14 --key 5:POWER:5 -v \
+run doom-zero      11 "$DOOM" A=1
+run doom-stocklike 11 "$DOOM" VPCEMU_SPR="$STOCKLIKE"
+run doom-ones      11 "$DOOM" VPCEMU_SPR="$ONES"
+env VPCEMU_SPR="$STOCKLIKE" VPCEMU_WTRACE=/dev/stdout $EMU $DOOM --seconds 17 --key 8:POWER:5 -v \
     2> emu-out/doom-poweroff.log | python3 check_writes.py aggregate emu-out/doom-poweroff.json
 grep -E "^vpcemu(-rs)?:" emu-out/doom-poweroff.log | cut -c1-200
 

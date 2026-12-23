@@ -8,7 +8,7 @@ has run on the camera** and **nothing has been written to its flash**.
 
 | Piece | Where | State elsewhere |
 |---|---|---|
-| `.apx`: one file holding a build's manifest, windows and segments, with CRCs | `tools/pack_app.py` | |
+| `.apx`: one file holding a program's RAM ranges, their contents and its entry point, with CRCs | `tools/pack_app.py` | |
 | `apx_app_launch(path)`: loads an `.apx` from the card over the running image (staging below 0x02080000, a trampoline at 0x0207f000) and starts it as after a USB launch | `src/app_launch.c`, `src/app_launch_tramp.S`, `include/appotech/app_launch.h` | |
 | `sd-boot`: a launcher listing `0:/APPS/*.APX`; UP/DOWN choose, SHUTTER or M starts; `0:/APPS/AUTOBOOT.TXT` naming a file starts it after 3 s unless a key is pressed | `examples/sd-boot/main.c` | |
 | SD driver and FatFs, one data line on this board (`APX_SD_BUS_WIDTH_MAX 1` in `boards/vision-211646/board.h`) | `src/sd.c`, `src/fatfs_diskio.c` | SD mounted on the Action Vision and the Silvergear |
@@ -36,7 +36,7 @@ lists `PD1000.APX`, SHUTTER starts it and the game runs (sensor, viewfinder); `A
 python3 emu-rs/tools/mkfat32.py /tmp/card.img APPS/PD1000.APX=rust-sdk/pd1000/build/PD1000.APX      # APPS/AUTOBOOT.TXT=@PD1000.APX for the autoboot
 VPCEMU_TIMER3=1 VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=16.7 \
 VPCEMU_SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc,838c=0000ffff,8868=0456da2e,8848=01014003,884c=80000001,8850=37010001,8348=00000b43,9090=0000008f,9094=00000080 \
-  emu-rs/target/release/vpcemu-rs run sdboot/build/sd-boot.manifest.json --sd /tmp/card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:/tmp/game.png -v
+  emu-rs/target/release/vpcemu-rs sdboot/build/SDBOOT.APX --sd /tmp/card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:/tmp/game.png -v
 ```
 
 On the camera (owner, from the Mac; RAM only, gone at power-off):
@@ -144,18 +144,12 @@ the hardware entry (short the flash lines while plugging USB in, `apxtool rom-re
 submodule's `firmware/build/vision-211646/`). Those of the Rust programs whose builds are in Git are there too. The launcher lists the
 first 12 files it finds. All twelve were started from the launcher in the emulator on 2026-12-23; on the camera only `PD1000.APX` has been.
 
-`DOOM.APX` contains the game data, compressed; it is in Git as `doom/image/DOOM.APX`. After a change of the image, this remakes it with
-Python alone, downloading the data (checksum verified):
-
-```sh
-python3 Action_Digital_Kids_Camera_DOOM/tools/pack_apx.py doom/image/doom.manifest.json --output doom/image/DOOM.APX
-```
+`DOOM.APX` contains the game data, compressed; it is in Git as `doom/image/DOOM.APX`.
 
 ## Files
 
 | Path | What |
 |---|---|
-| `build/sd-boot.elf`, `.manifest.json`, segments | the launcher for this board (step 1) |
-| `build/SDBOOT.APX` | the same as one file, for `tools/ramlaunch.py` |
+| `build/SDBOOT.APX`, `build/sd-boot.elf` | the launcher for this board (step 1) |
 | `SD-PINS.md` | the SD driver's register writes against the stock firmware's (static analysis) |
 | `appotech-sdk-sd-pins.patch` | the SDK change above, to apply to the fork |

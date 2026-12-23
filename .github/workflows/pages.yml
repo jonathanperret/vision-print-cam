@@ -1,9 +1,8 @@
 # Rebuilds the web emulator (emu-rs/web) on every push to main and publishes it with GitHub's Pages actions at
 # https://code.jonathanperret.net/vision-print-cam/ . Nothing here talks to USB or to a camera.
 #
-# Everything comes from this repository: the WebAssembly module is built here; the page files, the DOOM image (doom/image), the Rust
-# images (rust-sdk/{example,demo,pd1000,drive}/build), the flash dump and the camera picture are committed. The game's data file is not
-# published: the page fetches it from upstream. The file list and the text at the bottom of the page are in emu-rs/assemble-site.sh.
+# Everything comes from this repository: the WebAssembly module is built here; the page files, the programs (.APX files,
+# listed in emu-rs/copy-assets.sh), the flash dump and the camera picture are committed. The file list and the text at the bottom of the page are in emu-rs/assemble-site.sh.
 name: Web page
 
 on:

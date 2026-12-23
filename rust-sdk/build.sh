@@ -64,6 +64,6 @@ make -C "$REPO/rust-sdk/example" RUST_GCC="$CG" GCCJIT="$JIT/lib/libgccjit.so" P
 
 # 7. Run it: 6 emulated seconds, SHUTTER at 3 s (the program panics on purpose), two screenshots, the UART on stderr.
 mkdir -p "$REPO/rust-sdk/example/build/emu"
-"$REPO/emu-rs/target/release/vpcemu-rs" doom --manifest "$REPO/rust-sdk/example/build/hello-rust.manifest.json" --no-wad \
+"$REPO/emu-rs/target/release/vpcemu-rs" "$REPO/rust-sdk/example/build/HELLO.APX" \
     --seconds 6 --shot 2.5:"$REPO/rust-sdk/example/build/emu/hello.png" --key 3:SHUTTER:0.3 \
     --shot 5.5:"$REPO/rust-sdk/example/build/emu/hello-panic.png" --scale 2 2>&1 | tee "$REPO/rust-sdk/example/build/emu/hello-emu.log"
