@@ -22,7 +22,7 @@ re/printer/region.txt
 logs/*
 !logs/lcdprobe-*.json
 
-# DOOM: everything derived from the game data is regenerated
+# DOOM: intermediate files made from the game data are regenerated (doom/image/ is kept)
 doom/music/music_data.inc
 doom/music/host_render
 doom/music/*.wav

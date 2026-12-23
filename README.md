@@ -110,7 +110,7 @@ printer, the emulator draws the printed paper. See [emu-rs/README.md](emu-rs/REA
 - Our own code and notes: MIT, see [LICENSE](LICENSE).
 - The DOOM port in the submodule is GPL v2, our changes there too; so is its built image in `doom/image/`.
 - `emu-rs/web/camera.png` is a picture from Julien Dorra's Pocket Dimensional 1000 mock-up, not covered by our licence.
-- `doom/music/shareware/doom1.wad` is id Software's shareware DOOM data, included unmodified and not covered
+- `doom/music/shareware/doom1.wad` is id Software's shareware DOOM data, included unmodified; `doom/image/DOOM.APX` contains a converted part of it. Neither is covered
   by either licence. See the notice beside it.
 - The small configuration tables copied from the stock firmware (screen initialisation, for instance) are
   facts about the hardware, published as the upstream projects publish theirs.

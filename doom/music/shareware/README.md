@@ -5,5 +5,5 @@
 
 DOOM is © 1993 id Software. This file is **not** covered by this repository's MIT licence, nor by the GPL
 of the DOOM source code. It is included unmodified, on the strength of id Software's long-standing statement
-that the shareware data is freely distributable. Nothing derived from it (trimmed maps, music scores,
-instrument tables) is kept in this repository: the scripts in `doom/` generate those on your machine.
+that the shareware data is freely distributable. Data derived from it is in `doom/image/`: music scores and
+instrument tables in the DOOM image, and the converted first map in `DOOM.APX`. The scripts in `doom/` generate the rest on your machine.

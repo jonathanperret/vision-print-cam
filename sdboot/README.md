@@ -144,10 +144,11 @@ the hardware entry (short the flash lines while plugging USB in, `apxtool rom-re
 submodule's `firmware/build/vision-211646/`). Those of the Rust programs whose builds are in Git are there too. The launcher lists the
 first 12 files it finds. All twelve were started from the launcher in the emulator on 2026-12-23; on the camera only `PD1000.APX` has been.
 
-`DOOM.APX` contains the game data, compressed. It is not in Git; this makes it with Python alone, downloading the data (checksum verified):
+`DOOM.APX` contains the game data, compressed; it is in Git as `doom/image/DOOM.APX`. After a change of the image, this remakes it with
+Python alone, downloading the data (checksum verified):
 
 ```sh
-python3 Action_Digital_Kids_Camera_DOOM/tools/pack_apx.py doom/image/doom.manifest.json --output DOOM.APX
+python3 Action_Digital_Kids_Camera_DOOM/tools/pack_apx.py doom/image/doom.manifest.json --output doom/image/DOOM.APX
 ```
 
 ## Files
