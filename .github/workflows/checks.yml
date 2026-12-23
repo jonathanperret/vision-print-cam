@@ -23,7 +23,7 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  TOOLCHAIN: toolchain-20261221-c2d557d
+  TOOLCHAIN_RELEASE: toolchain-20261221-c2d557d
 
 jobs:
   checks:
@@ -40,7 +40,7 @@ jobs:
           git -C appotech-sdk submodule update --init third_party/tinyusb
           brew install -q gmp mpfr libmpc isl zstd coreutils &
           rustup toolchain install nightly-2026-12-20 --profile minimal --component rust-src --no-self-update &      # the channel in the Rust toolchain's rust-toolchain.toml
-          gh release download "$TOOLCHAIN" -D "$RUNNER_TEMP"
+          gh release download "$TOOLCHAIN_RELEASE" -D "$RUNNER_TEMP"
           (cd "$RUNNER_TEMP" && shasum -a 256 -c SHA256SUMS)
           # as rust-sdk/REPORT.md says
           C=$PWD/appotech-sdk/toolchain/install T=$PWD/rust-sdk/toolchain; mkdir -p "$T" "$RUNNER_TEMP/c" "$(dirname "$C")"
