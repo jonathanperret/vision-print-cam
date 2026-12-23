@@ -140,6 +140,169 @@ impl Lcd {
         reticle(out, x, y, 1, 0);
         reticle(out, x, y, 0, bright);
     }
+
+    /// Not in the game (added for this camera): the right-hand row analyser, the bottom-right corner and the lock gauge, drawn over
+    /// `draw`'s picture. Written for the fixed reticle: bands at 0..30 and 188..240. The corner (x 290..320, y 188..217) covers the
+    /// last seven bottom bins, so the two analysers no longer cross, and holds the gauge: its fill is `lock` (0..=1000), cyan while it
+    /// charges and the HUD's colour when full; its outline is dim while the spot does not stand out (`standing`); the dot inside is
+    /// where the strongest column and the strongest row cross, relative to the reticle, the centre of the box.
+    pub fn draw_side(&self, out: &mut [u16], pr: &Profiles, x: i32, y: i32, code: u32, standing: bool, lock: i32) {
+        let found = code >> 8 != 0;
+        let (dark, bright, cyan, dim) = (0x0044u16, if found { 0xbfe9u16 } else { 0xffffu16 }, 0x5fffu16, 0x2967u16);
+        const LEFT: i32 = 290; // band x 290..320; bars centred on x 303, marks at 316
+        // Both analysers autoscale (owner, 2026-12-21): each bar's half-height is 1 + 10 * v / top, top being that analyser's
+        // strongest bin, but at least a quarter of the full count (384 / 4), so that an empty picture's few edges stay small.
+        fn scale(v: &[i32]) -> i32 {
+            v.iter().copied().max().unwrap_or(0).max(FULL / 4)
+        }
+        fn half(v: i32, top: i32) -> i32 {
+            (1 + 10 * v / top).clamp(1, 11)
+        }
+        // the bottom analyser, redrawn over draw()'s fixed-scale one (same places and colours, x 11..289; the corner has the rest)
+        let base = 188;
+        fill(out, 0, base + 1, LEFT, 27, dark); // not row base + 28: the French label's accents reach it
+        let top = scale(&pr.cols);
+        for (i, &v) in pr.cols.iter().enumerate().take(93) {
+            let col = col_of(i as i32);
+            let h = half(v, top);
+            let inside = col >= x - 32 && col < x + 32;
+            fill(out, 11 + 3 * i as i32, base + 13 - h, 2, h * 2, if inside { bright } else { cyan });
+            if inside {
+                fill(out, 11 + 3 * i as i32, base + 25, 3, 2, bright);
+            }
+        }
+        fill(out, LEFT, 30, 30, 187, dark);
+        let top = scale(&pr.rows);
+        for (i, &v) in pr.rows.iter().enumerate() {
+            let row = ROW0 + 3 * i as i32;
+            let h = half(v, top);
+            let inside = row >= y - 32 && row < y + 32;
+            fill(out, LEFT + 13 - h, row, h * 2, 2, if inside { bright } else { cyan });
+            if inside {
+                fill(out, LEFT + 26, row, 2, 3, bright);
+            }
+        }
+        // the gauge: box x 292..318, y 190..214
+        let (bx, by, bw, bh) = (LEFT + 2, 190, 26, 24);
+        let edge = if found { bright } else if standing { cyan } else { dim };
+        fill(out, bx, by, bw, 1, edge);
+        fill(out, bx, by + bh - 1, bw, 1, edge);
+        fill(out, bx, by, 1, bh, edge);
+        fill(out, bx + bw - 1, by, 1, bh, edge);
+        let level = (bh - 4) * lock.clamp(0, 1000) / 1000;
+        fill(out, bx + 2, by + bh - 2 - level, bw - 4, level, if found { bright } else { 0x2b9fu16 });
+        // the centre of the strongest bins (those within 3/4 of the top one), so that a plateau gives its middle
+        fn peak(v: &[i32], pos: impl Fn(i32) -> i32) -> i32 {
+            let top = v.iter().copied().max().unwrap_or(0);
+            let (mut s, mut n) = (0, 0);
+            for (i, &a) in v.iter().enumerate() {
+                if top > 0 && a * 4 >= top * 3 {
+                    s += pos(i as i32);
+                    n += 1;
+                }
+            }
+            if n > 0 { s / n } else { -1 }
+        }
+        let pc = peak(&pr.cols, |i| col_of(i) + 1);
+        let pw = peak(&pr.rows, |i| ROW0 + 3 * i + 1);
+        let dx = if pc < 0 { 0 } else { ((pc - x) * 11 / 160).clamp(-11, 10) };
+        let dy = if pw < 0 { 0 } else { ((pw - y) * 10 / 90).clamp(-10, 9) };
+        fill(out, bx + 12 + dx, by + 11 + dy, 3, 3, 0xffff);
+    }
+}
+
+/// The largest bin value: 3 x 64 hits plus 8 times the 3 x 8 central ones.
+const FULL: i32 = 384;
+/// First picture row of the right-hand analyser's bins (3 rows each).
+pub const ROW0: i32 = 31;
+/// Bins of the right-hand analyser: rows 31..187.
+pub const ROW_BINS: usize = 52;
+
+fn col_of(i: i32) -> i32 {
+    2 + i * 316 / 100
+}
+
+/// The two detail profiles, not in the game: per bin, `sum + 8 * local` as in `draw`'s bottom analyser (before its 1 + (v + 16) / 36,
+/// capped at 11). `cols` are the bottom analyser's 100 bins (3 columns over the reticle's 64 rows); `rows` the right-hand analyser's
+/// 52 (3 rows over the reticle's 64 columns).
+pub struct Profiles {
+    pub cols: [i32; 100],
+    pub rows: [i32; ROW_BINS],
+}
+
+fn hit(p: &[u8], q: usize) -> i32 {
+    let a = p[q + 1] as i32 - p[q - 1] as i32;
+    let b = p[q + 320] as i32 - p[q - 320] as i32;
+    ((if a < 0 { -a } else { a }) + (if b < 0 { -b } else { b }) >= 38) as i32
+}
+
+impl Profiles {
+    pub fn measure(p: &[u8], x: i32, y: i32) -> Self {
+        let x = x.clamp(33, 286);
+        let y = y.clamp(33, 206);
+        let mut pr = Profiles { cols: [0; 100], rows: [0; ROW_BINS] };
+        for (i, v) in pr.cols.iter_mut().enumerate() {
+            let col = col_of(i as i32);
+            let (mut sum, mut local) = (0, 0);
+            for j in y - 32..y + 32 {
+                for k in col..col + 3 {
+                    let h = hit(p, (320 * j + k) as usize);
+                    sum += h;
+                    if j >= y - 4 && j < y + 4 {
+                        local += h;
+                    }
+                }
+            }
+            *v = sum + 8 * local;
+        }
+        for (i, v) in pr.rows.iter_mut().enumerate() {
+            let row = ROW0 + 3 * i as i32;
+            let (mut sum, mut local) = (0, 0);
+            for j in row..row + 3 {
+                for k in x - 32..x + 32 {
+                    let h = hit(p, (320 * j + k) as usize);
+                    sum += h;
+                    if k >= x - 4 && k < x + 4 {
+                        local += h;
+                    }
+                }
+            }
+            *v = sum + 8 * local;
+        }
+        pr
+    }
+
+    /// How much the reticle's bins stand above the others, in percent, for the columns and for the rows: 100 * (mean inside) /
+    /// (mean outside), the outside mean taken as at least 8 (a few edges) so that a bare background does not divide by zero.
+    pub fn standout(&self, x: i32, y: i32) -> (i32, i32) {
+        fn ratio(v: &[i32], inside: impl Fn(usize) -> bool) -> i32 {
+            let (mut si, mut ni, mut so, mut no) = (0, 0, 0, 0);
+            for (i, &a) in v.iter().enumerate() {
+                if inside(i) {
+                    si += a;
+                    ni += 1;
+                } else {
+                    so += a;
+                    no += 1;
+                }
+            }
+            let mi = if ni > 0 { si * 100 / ni } else { 0 };
+            let mo = if no > 0 { so * 100 / no } else { 0 };
+            mi / (mo.max(800) / 100)
+        }
+        let x = x.clamp(33, 286);
+        let y = y.clamp(64, 154);
+        (
+            ratio(&self.cols, |i| {
+                let c = col_of(i as i32);
+                c >= x - 32 && c < x + 32
+            }),
+            ratio(&self.rows, |i| {
+                let r = ROW0 + 3 * i as i32;
+                r >= y - 32 && r < y + 32
+            }),
+        )
+    }
 }
 
 impl Default for Lcd {

@@ -117,6 +117,7 @@ $(BUILD)/$(NAME).elf: $(BUILD)/sdk/startup.o $(P5_OBJS) $(RUST_LIB) $(BUILD)/lib
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tpd1000.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/$(NAME).map -o $@ \
 	    $(BUILD)/sdk/startup.o $(P5_OBJS) -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
+	@python3 ../devices/tools/hide_home.py $@
 	$(OBJDUMP) -d $@ > $(BUILD)/$(NAME).disasm
 	$(SIZE) $@
 

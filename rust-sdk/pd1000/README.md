@@ -1,8 +1,18 @@
 # Pocket Dimensional 1000 on the camera
 
 Julien Dorra's photographic hunt (github.com/juliendorra/pocket-dimensional-1000, read at commit `ba2c30fe`), as a RAM image for this
-camera: the game's engine ported to Rust, the camera side taken from `printer5/`. Done in a cloud session on 2026-12-21. **Not run on the
-camera yet**: everything below was checked on the host and in `emu-rs`.
+camera: the game's engine ported to Rust, the camera side taken from `printer5/`. Done in a cloud session on 2026-12-21. **The owner
+played the first build (`4edc72e47faaf1ed`) on the camera on 2026-12-21**, started from the memory card (`sdboot/`; it printed a
+500-line receipt, figures in `AGENTS.md`), and found the reticle movement of no use, which led to the
+second build (fixed reticle, second analyser on the right, no wait and no limit between prints; `7b280a2871f4b44f`, started on the
+camera over USB on 2026-12-21 at about 12:55). The owner's verdict on it: the fixed reticle is good and the right-hand analyser works,
+but the two analysers met badly in the bottom-right corner and the detection was too easy. Hence the third build (`5039e744436d6767`, started on the camera over USB at about 13:04 and played by the owner: 420 s of measures in
+`logs/pd1000-play-20261221-130508.log`, one shot printed): the corner holds a lock gauge, a presence needs a spot that stands out, held
+1 s, and both analysers autoscale. In that session the game's own test fired 374 s of 420; the new rule held 23 s and locked 13 s.
+The development took 6.3 s on the camera (2.3 s in `emu-rs`). The current build adds the offer: SHUTTER develops and shows the
+readings, PRINT prints (owner: printing at every shot wasted paper); it has not been run on the camera.
+Everything else below
+was checked on the host and in `emu-rs`.
 
 **Licence: the game's repository has no licence file.** Its C was read, not copied: nothing of it is in this repository. `core/` is a
 port of it (same algorithms, same constants, same results) and `core/src/glyphs.rs` holds its 5 x 7 font as data. The author, Julien
@@ -11,20 +21,25 @@ Dorra, is fine with this port being published, in this repository and on the emu
 ## Playing
 
 Aim the camera at detail (foliage, fabric, sharp edges). The screen shows the scene in the game's false blue, the dimensional resonance
-of the square under the reticle (top right) and a 100-bar detail analyser (bottom); a pulse quickens as the resonance rises. When the
-patch is rich enough the HUD turns green, PRESENCE DETECTED, with a beating contact sound. Press SHUTTER (or PRINT): the camera takes a
-640 x 480 photograph, a being of one of six families grows between its real edges (only on paper, never on the screen) and a
-"dimensional receipt" comes out with its four readings (earth tether, temporal drift, tachyon pulse, ubiquity) and an echo line. The
-screen then shows the readings until a key is pressed (or 6 s). The engine remembers the last twelve places: a place seen before gives
+of the square under the reticle (top right) and two detail analysers, one bar per column at the bottom and one per row on the right
+side (the bars level with the reticle are drawn brighter); a pulse quickens as the resonance rises. The reticle stays at the centre:
+turn the camera until the detail sits in it, the analysers show which way it lies. Texture everywhere is not enough: the reticle's
+bars must stand well above the others on both analysers, a detailed thing against a plainer background. The percentage shows how
+close the spot comes (the game's resonance scaled by how far it stands out). On such a spot the gauge in the bottom-right corner fills;
+its dot shows where the strongest column and row cross, relative to the reticle (the box's centre). After 1 s held there the HUD turns green, PRESENCE DETECTED, with a beating contact sound. Press SHUTTER: the camera takes a
+640 x 480 photograph and develops it (DEVELOPING, about 2 s: the engine finds the strong edges around the reticle and grows a being of
+one of six families between them, drawn into the photograph, only on paper, never on the screen); a "dimensional receipt" is laid out
+with the photograph, its four readings (earth tether, temporal drift, tachyon pulse, ubiquity) and an echo line. The screen shows the
+readings: PRINT prints the receipt, any other key (or a minute) drops it (owner, 2026-12-21: printing at every shot wasted paper;
+the first builds printed at once). After a print the screen says how it went for 3 s or until a key. The engine remembers the last twelve places: a place seen before gives
 the same being back.
 
 | Key | Action |
 |---|---|
-| SHUTTER or PRINT | shoot and print (only with a presence; at least 5 s after the end of the last print; at most 16 prints per launch) |
-| UP / DOWN | move the reticle up or down (hold to keep moving) |
+| SHUTTER | shoot and develop (only with a presence), then show the readings |
+| PRINT, on the readings | print the receipt (no wait between prints and no limit on their number, as stock); any other key drops it |
 | M | English / French |
 | M held 1 s | sound on / off |
-| BACK | re-centre the reticle |
 | BACK held 1 s | the other lens (front / selfie); forgets the places seen |
 | POWER held 3 s | power off |
 
@@ -35,7 +50,7 @@ make -C rust-sdk/pd1000                                    # build/pd1000.elf + 
 .venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/pd1000.manifest.json    # the owner's decision, with the broker running
 ```
 
-The built image is in Git (`build/pd1000.elf`, its manifest and segments; build `4edc72e47faaf1ed`), so the launch needs no toolchain.
+The built image is in Git (`build/pd1000.elf`, its manifest and segments; build `5a37e3e7e17033d0`, rebuilt on 2026-12-23 without the builder's home paths), so the launch needs no toolchain.
 Nothing goes to the flash or the card; a power cycle brings the stock firmware back. In the emulator:
 
 ```sh
@@ -45,7 +60,7 @@ VPCEMU_TIMER3=1 VPCEMU_TE_MS=16.7 VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_PAPER=pres
   --seconds 25 --paper /tmp/paper.png --wav /tmp/sound.wav --shot-every 1:/tmp/s -v
 ```
 
-Pictures from the emulator, on a synthetic scene (`shots/`): the viewfinder (`viewfinder.png`, `viewfinder-fr.png`), the screen after
+Pictures from the emulator, on a synthetic scene (`shots/`): the viewfinder locked (`viewfinder.png`, `viewfinder-fr.png`) and while the gauge fills (`viewfinder-locking.png`), the readings offered for printing after a shot (`offer.png`), the screen after
 a print (`result.png`) and the receipt as the emulator's invented paper model draws it (`receipt-emu.png`).
 
 In the emulator's web page (`emu-rs`: `./build-web.sh && ./copy-assets.sh && ./serve.py`, then
@@ -72,9 +87,10 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
   406 encounters that recognised a place). A deliberate one-constant change in the Rust (1100 to 1101) gave 943 differences, so the
   comparison does see changes. The photographs come from the game's repository and are not here.
 - **In the emulator** (`./run_emu_checks.sh`, 12 runs, all passing on 2026-12-21; output in `emu-out/`, not in Git): a shot, the
-  development and a 500-line print, twice in one run (the second recognised as a place seen before); the 5 s cooldown; the result screen;
+  development and a 500-line print, twice in one run (the second recognised as a place seen before); a second print right after the first (no wait between prints, as stock: each print takes its pulse lengths from the head's temperature band and refuses at band 8; the first build waited 5 s, dropped on the owner's remark, 2026-12-21); the result screen;
   the other lens; no shot on a blank wall; paper absent (refused before heating), paper running out at 10 s and the head turning hot at
-  10 s (stopped after 110 lines, no feed), too hot at the start (refused), PB6 found high at start (nothing done), a motor phase or the
+  10 s (stopped after 110 lines, no feed; 112 with the emulator rebuilt on 2026-12-21, and 114 for the first build on it, so the
+  script's `steps:440` for these two runs now reports a difference that is only timing), too hot at the start (refused), PB6 found high at start (nothing done), a motor phase or the
   latch in the wrong state (printer refused for the launch); French, sound off and power-off. printer5's rules, through `tools/p5check.py`:
   every register write against the DOOM image's (234 registers, no problem), what is written while PB6 is high (only `printer_stock.c`
   and the SDK files it calls), PA9 rising only in `strobe_pulse`, the motor phase sequence (2320 half-steps per print, the stock order),
@@ -87,7 +103,15 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
 
 ## Differences from the game
 
-- The reticle moves up and down only; its column is fixed at the centre, as in the game's own camera ports. No zoom (the browser's
+- The reticle is fixed at the centre (the game's camera ports fix its column; the first version here also moved its row with UP / DOWN,
+  which the owner, having played it, found of no use, 2026-12-21). A second analyser, not in the game, runs down the right side: per
+  3 rows, the bottom analyser's detail count over the reticle's 64-pixel width (`Profiles` and `Lcd::draw_side` in `core/src/lcd.rs`, drawn after the
+  ported `draw`, so `check/` still compares the game's own screen). The corner covers the bottom analyser's last seven bins.
+- A presence is harder than in the game (owner: "the detection is too easy", 2026-12-21): the game's `scan` reaches 100 on any
+  texture. Here it also needs the reticle's bins to average at least 1.8 times the other bins on both analysers (`STANDOUT` in
+  `src/lib.rs`), held for 1 s (`LOCK_MS`; the gauge drains twice as fast as it fills). The figures are first guesses: the image
+  prints `scan`, both stand-out ratios and the lock once a second (`tools/apxd.py logs`) to tune them on the camera. In `emu-rs` the
+  test scene's checkerboard stands out about 4 times and locks; a scene textured all over scans 100 and stands out 1.0 times, never. No zoom (the browser's
   zoom changes the analysed scale; this camera has no optical zoom).
 - The photograph is printed in grey through the stock 32-pass print loop (the game's `thermal.js` grey curve, `(l * 200 >> 8) + 10`)
   instead of the browser's dithering; the ticket is 500 lines (the stock limit is 512) with the photograph at 3/5 scale. The browser's
@@ -100,7 +124,7 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
 
 ## Risks before the first launch
 
-- Never run on the camera. The sensor, capture and printer code is printer5's, unchanged and proven there ("it's all perfect"), but
+- Only the first build was played on the camera (owner, 2026-12-21: the game runs and printed a receipt; see above). The sensor, capture and printer code is printer5's, unchanged and proven there ("it's all perfect"), but
   this program drives it in a new combination (sound, the game's computation between frames, a 500-line receipt).
 - The emulator's sensors, capture block, TE line and thermal head are invented models; their timing is not the camera's.
 - The paper's darkness for a given heat is invented in the emulator; the receipt's greys on real paper are unknown.

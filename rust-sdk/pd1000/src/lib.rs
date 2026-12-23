@@ -2,13 +2,12 @@
 //! pocket-dimensional-1000), played on the camera itself.
 //!
 //! Aim the camera at detail (foliage, fabric, sharp edges). The viewfinder shows the scene in false blue, the dimensional resonance
-//! of the square under the reticle and a 100-bar detail analyser; a pulse quickens as the resonance rises. When the patch is rich
+//! of the square under the reticle and two detail analysers, across the columns (bottom) and down the rows (right); a pulse quickens as the resonance rises. When the patch is rich
 //! enough the HUD turns green, PRESENCE DETECTED, with a beating contact sound. Press SHUTTER (or PRINT): the camera takes a 640 x 480
 //! photograph, a being of one of six families grows between its real edges (only on paper, never on the screen) and a dimensional
 //! receipt comes out of the printer with its four readings.
 //!
-//! Keys: SHUTTER or PRINT  capture and print (only with a presence)      UP / DOWN  move the reticle (hold to keep moving)
-//!       M  English / French            M held 1 s  sound on / off       BACK  re-centre the reticle
+//! Keys: SHUTTER  capture and develop (only with a presence), then PRINT prints the receipt, any other key drops it      M  English / French      M held 1 s  sound on / off
 //!       BACK held 1 s  the other lens (front / selfie), forgetting the places seen        POWER held 3 s  off
 //!
 //! The game (`pd1000-core`) is the original C ported to Rust and checked against it output for output (`check/`). The camera side is
@@ -45,10 +44,15 @@ const PHOTO_TIMEOUT_TICKS: u32 = 3 * TICKS_PER_S / 2; // printer5
 const AUTO_RESTARTS: u32 = 2; // printer5
 const POWER_OFF_MS: u32 = 3000;
 const HOLD_MS: u32 = 1000;
-const REPEAT_MS: u32 = 5000; // printer5: 5 s between jobs
-const MAX_RUNS: u32 = 16; // printer5: at most 16 jobs per launch
-const RETICLE_X: i32 = 160; // fixed, as in the game's camera ports
-const ROW_STEP: i32 = 6; // the browser's arrow-key step
+// The reticle is fixed at the centre: the player turns the camera, guided by the two analysers (owner, 2026-12-21). The game's
+// camera ports fix its column; this camera's first version also moved its row with UP / DOWN, which the owner found of no use.
+const RETICLE_X: i32 = 160;
+const RETICLE_Y: i32 = 120;
+// Not in the game (owner, 2026-12-21: "the detection is too easy"): the game's scan saturates on any texture, so a presence also
+// needs the spot to stand out, the reticle's analyser bins at least STANDOUT percent of the others' mean on both axes, held for
+// LOCK_MS (the corner gauge fills; it drains twice as fast). Starting values, to be tuned on the camera from the once-a-second log.
+const STANDOUT: i32 = 180;
+const LOCK_MS: i32 = 1000;
 const VOLUME: u32 = 70; // the DOOM port's speaker level
 
 const _: () = assert!(receipt::LINES as u32 <= hw::PST_PRINT_LINES_MAX && receipt::DOTS as u32 == hw::PST_DOTS);
@@ -577,14 +581,15 @@ impl Camera {
 // ------------------------------------------------------------------------------------------------------------------ the game
 struct Game {
     fr: bool,
-    row: i32,
     resonance: u32,
     band: u32,
+    lock: i32,
+    last_frame: u32,
+    next_log: u32,
     next_pulse: u32,
     next_contact: u32,
     serial: u32,
     runs: u32,
-    last_end: u32,
     printer_ok: bool,
 }
 
@@ -594,11 +599,25 @@ impl Game {
         let luma = unsafe { core::slice::from_raw_parts(frame_ptr(n) as *const u8, W * H) };
         scene().copy_from_slice(luma);
         cam.release(n);
-        let code = pd1000_core::hunt::scan(scene(), PITCH, RETICLE_X, self.row);
-        self.resonance = code & 255;
-        let next = code >> 8;
-        // scanSound(): the contact beat when a presence appears, otherwise a pulse that quickens with the resonance
+        let scanned = pd1000_core::hunt::scan(scene(), PITCH, RETICLE_X, RETICLE_Y);
+        let pr = lcd::Profiles::measure(scene(), RETICLE_X, RETICLE_Y);
+        let (sc, sr) = pr.standout(RETICLE_X, RETICLE_Y);
         let now = ms_now();
+        // the lock: the game's own test (a band) and both axes standing out, held LOCK_MS
+        let dt = (now.wrapping_sub(self.last_frame) as i32).clamp(0, 250);
+        self.last_frame = now;
+        let standing = scanned >> 8 != 0 && sc.min(sr) >= STANDOUT;
+        self.lock = if standing { (self.lock + dt).min(LOCK_MS) } else { (self.lock - 2 * dt).max(0) };
+        let next = if standing && self.lock >= LOCK_MS { scanned >> 8 } else { 0 };
+        // what is shown and heard: the game's strength scaled by how far the spot stands out (full at STANDOUT)
+        let stand = ((sc.min(sr) - 100) * 100 / (STANDOUT - 100)).clamp(0, 100) as u32;
+        self.resonance = (scanned & 255) * stand / 100;
+        let code = self.resonance | (next << 8);
+        if (now.wrapping_sub(self.next_log) as i32) >= 0 {
+            self.next_log = now.wrapping_add(1000);
+            println!("PD1000: scan {} band {}, stands out cols {}% rows {}%, lock {} ms, shown {}%", scanned & 255, scanned >> 8, sc, sr, self.lock, self.resonance);
+        }
+        // scanSound(): the contact beat when a presence appears, otherwise a pulse that quickens with the resonance
         if next != 0 && self.band == 0 && (now.wrapping_sub(self.next_contact) as i32) >= 0 {
             play(sound::CONTACT, self.resonance);
             self.next_contact = now.wrapping_add(1100);
@@ -608,7 +627,10 @@ impl Game {
             self.next_pulse = now.wrapping_add(1750 - 12 * self.resonance);
         }
         self.band = next;
-        LCD.with(|l| l.draw(rgb(), scene(), RETICLE_X, self.row, code, self.fr));
+        LCD.with(|l| {
+            l.draw(rgb(), scene(), RETICLE_X, RETICLE_Y, code, self.fr);
+            l.draw_side(rgb(), &pr, RETICLE_X, RETICLE_Y, code, standing, self.lock * 1000 / LOCK_MS);
+        });
         present();
     }
 
@@ -620,14 +642,14 @@ impl Game {
     /// taken just after, is developed (encounter at 640 x 480, the browser's scale 2) and printed with them.
     fn shoot(&mut self, cam: &mut Camera) {
         let band = self.band as i32;
-        let (edges, sum, squares) = receipt::measure(scene(), RETICLE_X, self.row);
+        let (edges, sum, squares) = receipt::measure(scene(), RETICLE_X, RETICLE_Y);
         play(sound::SHUTTER, self.resonance);
         banner(self.t("CAPTURE", "CAPTURE"), "");
         let have_photo = cam.take_photo();
         banner(self.t("DEVELOPING...", "D@VELOPPEMENT..."), "");
         let photo = unsafe { &mut (&mut (*&raw mut PHOTO).0)[..PHOTO_W * PHOTO_H] };
         let t0 = ticks();
-        let mut links = if have_photo { engine().encounter(photo, 2, RETICLE_X, self.row, band) } else { 0 };
+        let mut links = if have_photo { engine().encounter(photo, 2, RETICLE_X, RETICLE_Y, band) } else { 0 };
         let mut scale = 2;
         if links == 0 {
             // The photograph came later than the scene; if the camera moved and nothing anchors there, develop the scene itself
@@ -638,7 +660,7 @@ impl Game {
                     photo[y * PHOTO_W + x] = s[(y / 2) * W + x / 2];
                 }
             }
-            links = engine().encounter(&mut photo[..], 2, RETICLE_X, self.row, band);
+            links = engine().encounter(&mut photo[..], 2, RETICLE_X, RETICLE_Y, band);
             scale = 1;
         }
         let develop_ms = ticks().wrapping_sub(t0) * 1000 / TICKS_PER_S;
@@ -670,8 +692,14 @@ impl Game {
         );
         let ticket = unsafe { &mut (*&raw mut TICKET).0 };
         receipt::compose(ticket, photo, &r, self.serial, self.fr);
-        let outcome = self.print(ticket);
-        self.result(&r, outcome);
+        // The receipt is ready: its readings are shown and PRINT prints it; any other key, or a minute, drops it (owner, 2026-12-21:
+        // printing at every shot wasted paper).
+        if self.offer(&r) {
+            let outcome = self.print(ticket);
+            self.result(outcome);
+        } else {
+            println!("PD1000: shot {}: not printed", self.serial);
+        }
         cam.resume();
     }
 
@@ -693,7 +721,6 @@ impl Game {
         let job = unsafe { (*&raw mut JOB).assume_init_mut() };
         unsafe { hw::pst_job(job, ticket.as_ptr(), receipt::LINES as u32, hw::PST_POST_FEED_LINES) };
         self.runs += 1;
-        self.last_end = ms_now();
         println!(
             "PD1000: print {}: {}; printed {}/{}, fed {}; {} strobes, longest {} units; PB6 on {} ms; thermistor at start {} (band {}), lines {}..{}; paper {}",
             self.runs,
@@ -714,16 +741,9 @@ impl Game {
     }
 
     /// After the shot: the readings on the screen (they are not the being) and how the print went.
-    fn result(&mut self, r: &receipt::Readings, outcome: Option<hw::pst_outcome>) {
+    /// The readings of a developed shot and the offer to print it: true when PRINT is pressed.
+    fn offer(&mut self, r: &receipt::Readings) -> bool {
         let fr = self.fr;
-        let (head, ok): (&str, bool) = match outcome {
-            None => (self.t("PRINTER NOT READY", "IMPRIMANTE INDISPONIBLE"), false),
-            Some(o) if o == hw::pst_outcome_PST_DONE => (self.t("PRINT COMPLETE", "TIRAGE TERMIN@"), true),
-            Some(o) if o == hw::pst_outcome_PST_PAPER_OUT || o == hw::pst_outcome_PST_REFUSED_NO_PAPER => (self.t("NO PAPER", "PLUS DE PAPIER"), false),
-            Some(o) if o == hw::pst_outcome_PST_REFUSED_HOT || o == hw::pst_outcome_PST_STOPPED_HOT => (self.t("TOO HOT", "TROP CHAUD"), false),
-            Some(o) if o == hw::pst_outcome_PST_REFUSED_BUFFER => (self.t("TOO DARK TO PRINT", "TROP SOMBRE"), false),
-            Some(_) => (self.t("PRINT ERROR", "ERREUR IMPRESSION"), false),
-        };
         let mut lines: [[u8; 26]; 5] = [[b' '; 26]; 5];
         let mut lens = [0usize; 5];
         let mut put = |i: usize, s: &str, v: &[u8]| {
@@ -761,9 +781,43 @@ impl Game {
         put(3, if fr { "UBIQUIT@ " } else { "UBIQUITY " }, &pl[..k]);
         put(4, receipt::echo(r, fr), b"");
         let text = |i: usize| core::str::from_utf8(&lines[i][..lens[i]]).unwrap_or("");
-        message(&[head, text(0), text(1), text(2), text(3), text(4)], ok);
-        // the browser closes its ticket with a button; here any key or 6 s
-        let end = ms_now().wrapping_add(6000);
+        message(
+            &[
+                self.t("SIGNAL CAPTURED", "SIGNAL CAPTUR@"),
+                text(0),
+                text(1),
+                text(2),
+                text(3),
+                text(4),
+                self.t("PRESS PRINT TO PRINT", "PRINT POUR IMPRIMER"),
+                self.t("ANY OTHER KEY TO DROP", "AUTRE TOUCHE ABANDONNE"),
+            ],
+            true,
+        );
+        let end = ms_now().wrapping_add(60_000);
+        key_events();
+        while (ms_now().wrapping_sub(end) as i32) < 0 {
+            poll();
+            let pressed = key_events().0;
+            if pressed != 0 {
+                return pressed & K_PRINT != 0;
+            }
+        }
+        false
+    }
+
+    /// After a print: how it went, until a key or 3 s.
+    fn result(&mut self, outcome: Option<hw::pst_outcome>) {
+        let (head, ok): (&str, bool) = match outcome {
+            None => (self.t("PRINTER NOT READY", "IMPRIMANTE INDISPONIBLE"), false),
+            Some(o) if o == hw::pst_outcome_PST_DONE => (self.t("PRINT COMPLETE", "TIRAGE TERMIN@"), true),
+            Some(o) if o == hw::pst_outcome_PST_PAPER_OUT || o == hw::pst_outcome_PST_REFUSED_NO_PAPER => (self.t("NO PAPER", "PLUS DE PAPIER"), false),
+            Some(o) if o == hw::pst_outcome_PST_REFUSED_HOT || o == hw::pst_outcome_PST_STOPPED_HOT => (self.t("TOO HOT", "TROP CHAUD"), false),
+            Some(o) if o == hw::pst_outcome_PST_REFUSED_BUFFER => (self.t("TOO DARK TO PRINT", "TROP SOMBRE"), false),
+            Some(_) => (self.t("PRINT ERROR", "ERREUR IMPRESSION"), false),
+        };
+        message(&[head], ok);
+        let end = ms_now().wrapping_add(3000);
         key_events();
         while (ms_now().wrapping_sub(end) as i32) < 0 {
             poll();
@@ -844,8 +898,6 @@ fn keys_state() -> u32 {
 }
 
 const K_SHUTTER: u32 = sys::apx_button_APX_BUTTON_SHUTTER;
-const K_DOWN: u32 = sys::apx_button_APX_BUTTON_DOWN;
-const K_UP: u32 = sys::apx_button_APX_BUTTON_UP;
 const K_POWER: u32 = sys::apx_button_APX_BUTTON_POWER;
 const K_M: u32 = sys::apx_button_APX_BUTTON_MODE;
 const K_PRINT: u32 = sys::apx_button_APX_BUTTON_PRINT;
@@ -883,7 +935,7 @@ pub extern "C" fn main() -> i32 {
     engine().set_service(poll);
 
     let mut cam = Camera { state: CamState::Idle, lens: 0, armed: -1, pending: -1, armed_since: 0, started_at: 0, frames: 0, restarts: 0, errors: 0 };
-    let mut game = Game { fr: false, row: 120, resonance: 0, band: 0, next_pulse: 0, next_contact: 0, serial: 0, runs: 0, last_end: 0, printer_ok: false };
+    let mut game = Game { fr: false, resonance: 0, band: 0, lock: 0, last_frame: 0, next_log: 0, next_pulse: 0, next_contact: 0, serial: 0, runs: 0, printer_ok: false };
 
     // printer5's abort: PB6 high at start means something is wrong; PA9 low and nothing else
     let supply_found_high = unsafe { hw::pst_supply_high() } != 0 || (found.pins[0 /* K_LEVEL */][1 /* bank B */] >> 6) & 1 != 0;
@@ -921,8 +973,6 @@ pub extern "C" fn main() -> i32 {
     let (mut back_since, mut m_since) = (None::<u32>, None::<u32>);
     let mut back_held_done = false;
     let mut m_held_done = false;
-    let mut move_next = 0u32;
-    let mut said_wait = false;
     loop {
         poll();
         if let Some(n) = cam.poll() {
@@ -959,12 +1009,6 @@ pub extern "C" fn main() -> i32 {
             }
             continue;
         }
-        // UP / DOWN: the reticle, one step per press, then repeated while held
-        let dir = if state & K_UP != 0 { -1 } else if state & K_DOWN != 0 { 1 } else { 0 };
-        if dir != 0 && (pressed & (K_UP | K_DOWN) != 0 || (now.wrapping_sub(move_next) as i32) >= 0) {
-            game.row = (game.row + dir * ROW_STEP).clamp(33, 206);
-            move_next = now.wrapping_add(if pressed & (K_UP | K_DOWN) != 0 { 350 } else { 90 });
-        }
         // M: language on release; held 1 s: sound
         if state & K_M != 0 {
             let since = *m_since.get_or_insert(now);
@@ -986,7 +1030,7 @@ pub extern "C" fn main() -> i32 {
             m_since = None;
             m_held_done = false;
         }
-        // BACK: re-centre on release; held 1 s: the other lens, forgetting the places (the game's survey port)
+        // BACK held 1 s: the other lens, forgetting the places (the game's survey port)
         if state & K_BACK != 0 {
             let since = *back_since.get_or_insert(now);
             if !back_held_done && now.wrapping_sub(since) >= HOLD_MS {
@@ -999,37 +1043,24 @@ pub extern "C" fn main() -> i32 {
                     message(&["SENSOR UNAVAILABLE", "SHUTTER: TRY AGAIN"], false);
                 }
                 game.band = 0;
+                game.lock = 0;
             }
         } else {
-            if released & K_BACK != 0 && !back_held_done {
-                game.row = 120;
-            }
             back_since = None;
             back_held_done = false;
         }
-        // SHUTTER or PRINT: the shot, only with a presence (the browser's shutter is locked otherwise)
-        if pressed & (K_SHUTTER | K_PRINT) != 0 && cam.state == CamState::Running {
+        // SHUTTER: the shot, only with a presence (the browser's shutter is locked otherwise); PRINT then prints it (offer)
+        if pressed & K_SHUTTER != 0 && cam.state == CamState::Running {
             if game.band == 0 {
+                println!("PD1000: SHUTTER with no presence (lock {} ms): no shot", game.lock);
                 continue;
             }
-            if game.runs >= MAX_RUNS {
-                println!("PD1000: {} prints this launch: no more (relaunch to print again)", MAX_RUNS);
-                message(&[game.t("PRINT LIMIT REACHED", "LIMITE DE TIRAGES"), game.t("RESTART THE GAME", "RELANCER LE JEU")], false);
-                wait_ms(1500);
-                continue;
-            }
-            if game.runs > 0 && now.wrapping_sub(game.last_end) < REPEAT_MS {
-                if !said_wait {
-                    println!("PD1000: the last print ended {} ms ago (5000 needed)", now.wrapping_sub(game.last_end));
-                    said_wait = true;
-                }
-                message(&[game.t("COOLING", "PATIENTEZ")], false);
-                wait_ms(600);
-                continue;
-            }
-            said_wait = false;
+            // No wait between prints and no limit on their number, as in the stock firmware: each print reads the head's temperature
+            // band and shortens its pulses when warm, refusing at band 8 (printer_stock.c). The first build's 5 s wait and 16 prints per
+            // launch (both from printer5) were dropped (owner, 2026-12-21).
             game.shoot(&mut cam);
             game.band = 0;
+            game.lock = 0;
             key_events(); // what was pressed during the shot and the print does not count
         }
     }

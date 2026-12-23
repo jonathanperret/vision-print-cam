@@ -27,11 +27,12 @@ const PROGRAMS = {
         note: "Printer test image (printer4), not a game: hold PRINT (Return) for 1.3 s to print its 48-line test pattern; " +
               "DOWN held 1.3 s feeds 160 lines. The paper and the head are emulator models: the heat-to-darkness curve is invented." },
     pd1000: { label: "Pocket Dimensional 1000", dir: "assets/pd1000/", manifest: "pd1000.manifest.json", wad: null, lab: PD1000_LAB, scene: true,
-        note: "Pocket Dimensional 1000 (Julien Dorra's photographic hunt): point your computer's camera at detail (foliage, fabric, " +
-              "keys, cables). When the HUD turns green (PRESENCE DETECTED), press SHUTTER (Space) or PRINT (Return): a being grows in " +
-              "the photo and the receipt prints above the camera. Up/Down arrows move the reticle, Right arrow (M) switches English / " +
-              "French (hold 1 s: sound), Left arrow (BACK) re-centres (hold 1 s: other lens). The camera's picture reaches the " +
-              "emulated sensor in grey; the paper's darkness curve is invented." },
+        note: "Pocket Dimensional 1000 (Julien Dorra's photographic hunt): aim the reticle at a detailed thing that stands out " +
+              "from a plainer background, and hold it there until the corner gauge fills and the HUD turns green (PRESENCE DETECTED); " +
+              "the test scene drifts from one such place to the next by itself. Then SHUTTER (Space) develops the shot and shows its " +
+              "readings: PRINT (Return) prints the receipt above the camera, another key drops it. Right arrow (M) switches English / " +
+              "French (hold 1 s: sound), Left arrow (BACK) held 1 s: the other lens. The camera's picture reaches the emulated " +
+              "sensor in grey; the paper's darkness curve is invented." },
     stock: { label: "Stock firmware", dir: "assets/stock/", stock: { "bootrom.bin": BOOTROM_URL, "stock-flash.bin": STOCK_FLASH_URL }, wad: null, lab: null,
         note: "The camera's own firmware, booted from its flash dump: the menu appears after about 2 seconds. Up/Down arrows move, SHUTTER " +
               "(Space) opens, Left arrow (BACK) returns, holding Esc (POWER) switches off. Settings, games and sounds work; there is " +
@@ -138,21 +139,77 @@ const sceneCanvas = document.createElement("canvas"); sceneCanvas.width = 640; s
 const sceneContext = sceneCanvas.getContext("2d", { willReadFrequently: true });
 const sceneVideo = document.createElement("video"); sceneVideo.muted = true; sceneVideo.playsInline = true;
 let sceneSource = "test", sceneStream = null, scenePicture = null, sceneLast = 0, sceneTried = false;
-function sceneTest() {           // boxes, cables and a striped board, from a fixed seed (as rust-sdk/pd1000/tools/gen_scene.py)
+// The test scene is animated: a made-up world of 1600 x 1200, drawn once from a fixed seed, seen through a 640 x 480 view that drifts
+// from place to place like a hand-held camera (a slow glide, a pause, a slight shake). Its places: a striped board (as
+// rust-sdk/pd1000/tools/gen_scene.py's), a bush of short strokes, a page of print, a knot of cables, each alone on a plain wall; and
+// a stretch of fine fabric that fills the whole view (detail everywhere, nothing standing out). Between them, soft boxes and the
+// edges of the world. The pauses last long enough for pd1000's 1 s lock.
+const SCENE_W = 1600, SCENE_H = 1200;
+let sceneWorld = null;
+function sceneWorldDraw() {
+    const c = document.createElement("canvas"); c.width = SCENE_W; c.height = SCENE_H;
+    const g = c.getContext("2d");
     let seed = 1000; const rnd = n => { seed = (seed * 1103515245 + 12345) >>> 0; return (seed >>> 8) % n; };
-    const g = sceneContext.createLinearGradient(0, 0, 640, 480); g.addColorStop(0, "#5a5a5a"); g.addColorStop(1, "#aaaaaa");
-    sceneContext.fillStyle = g; sceneContext.fillRect(0, 0, 640, 480);
-    for (let i = 0; i < 14; ++i) { const v = 20 + rnd(215); sceneContext.fillStyle = `rgb(${v},${v},${v})`; sceneContext.fillRect(rnd(640), rnd(480), 30 + rnd(130), 20 + rnd(100)); }
-    sceneContext.lineWidth = 7;
-    for (let i = 0; i < 9; ++i) {
-        const y0 = rnd(480), a = 10 + rnd(50), f = 0.005 + rnd(250) / 10000, ph = rnd(628) / 100;
-        sceneContext.strokeStyle = rnd(2) ? "#f0f0f0" : "#0f0f0f"; sceneContext.beginPath();
-        for (let x = 0; x <= 640; x += 8) sceneContext.lineTo(x, y0 + a * Math.sin(f * x + ph));
-        sceneContext.stroke();
+    const grey = v => `rgb(${v},${v},${v})`;
+    const wall = g.createLinearGradient(0, 0, SCENE_W, SCENE_H); wall.addColorStop(0, "#5a5a5a"); wall.addColorStop(1, "#a8a8a8");
+    g.fillStyle = wall; g.fillRect(0, 0, SCENE_W, SCENE_H);
+    for (let i = 0; i < 18; ++i) { g.fillStyle = grey(70 + rnd(110)); g.fillRect(rnd(SCENE_W), rnd(SCENE_H), 60 + rnd(260), 40 + rnd(200)); }
+    // the fabric, bottom right: a fine weave with noise, larger than the view
+    for (let y = 700; y < 1200; y += 6) for (let x = 860; x < 1600; x += 6) {
+        g.fillStyle = grey(((x - 860) / 6 + (y - 700) / 6) % 2 ? 150 + rnd(70) : 40 + rnd(60)); g.fillRect(x, y, 6, 6);
     }
+    // a plain wall behind each place, then the place
+    const plain = (x, y, w, h) => { g.fillStyle = grey(140 + rnd(30)); g.fillRect(x - w / 2, y - h / 2, w, h); };
+    plain(330, 250, 560, 420);                                           // the striped board, top left
     for (let y = 200; y < 300; y += 9) for (let x = 240; x < 420; x += 6) {
-        sceneContext.fillStyle = ((x - 240) / 6 + (y - 200) / 9) % 2 ? "#e6e6e6" : "#232323"; sceneContext.fillRect(x, y, 6, 9);
+        g.fillStyle = ((x - 240) / 6 + (y - 200) / 9) % 2 ? "#e6e6e6" : "#232323"; g.fillRect(x, y, 6, 9);
     }
+    plain(1180, 260, 560, 420);                                          // the bush, top right
+    g.lineWidth = 3;
+    for (let i = 0; i < 260; ++i) {
+        const a = rnd(628) / 100, r = rnd(85), x = 1180 + r * Math.cos(a), y = 260 + r * Math.sin(a) * 0.8, l = 8 + rnd(18), b = rnd(628) / 100;
+        g.strokeStyle = rnd(2) ? "#1c1c1c" : "#ececec"; g.beginPath(); g.moveTo(x, y); g.lineTo(x + l * Math.cos(b), y + l * Math.sin(b)); g.stroke();
+    }
+    plain(330, 920, 560, 420);                                           // the page of print, bottom left
+    g.fillStyle = "#f2f2f2"; g.fillRect(250, 850, 160, 140);
+    for (let y = 862; y < 980; y += 11) for (let x = 262; x < 398;) {
+        const w = 3 + rnd(14); if (x + w > 398) break;
+        g.fillStyle = "#202020"; g.fillRect(x, y, w, 6); x += w + 3 + rnd(4);
+    }
+    plain(800, 600, 360, 300);                                           // the knot of cables, in the middle
+    g.lineWidth = 5;
+    for (let i = 0; i < 7; ++i) {
+        const a = 20 + rnd(40), f = 0.03 + rnd(40) / 1000, ph = rnd(628) / 100, dy = rnd(60) - 30;
+        g.strokeStyle = rnd(2) ? "#f0f0f0" : "#101010"; g.beginPath();
+        for (let x = 720; x <= 880; x += 4) g.lineTo(x, 600 + dy + a * Math.sin(f * x + ph) * Math.cos((x - 800) / 50));
+        g.stroke();
+    }
+    return c;
+}
+// where the view's centre goes: each stop is held `dwell` ms, the glide to the next takes `glide` ms
+const SCENE_STOPS = [
+    { x: 330, y: 250, dwell: 3500 }, { x: 640, y: 420, dwell: 600 }, { x: 1180, y: 260, dwell: 3500 },
+    { x: 1250, y: 980, dwell: 3000 }, { x: 800, y: 600, dwell: 3500 }, { x: 330, y: 920, dwell: 3500 }, { x: 560, y: 700, dwell: 600 },
+];
+const SCENE_GLIDE = 2600;
+function sceneViewAt(t) {
+    const cycle = SCENE_STOPS.reduce((n, s) => n + s.dwell + SCENE_GLIDE, 0);
+    t %= cycle;
+    for (let i = 0; i < SCENE_STOPS.length; ++i) {
+        const a = SCENE_STOPS[i], b = SCENE_STOPS[(i + 1) % SCENE_STOPS.length];
+        if (t < a.dwell) return [a.x, a.y];
+        t -= a.dwell;
+        if (t < SCENE_GLIDE) { const u = t / SCENE_GLIDE, e = u * u * (3 - 2 * u); return [a.x + (b.x - a.x) * e, a.y + (b.y - a.y) * e]; }
+        t -= SCENE_GLIDE;
+    }
+    return [SCENE_STOPS[0].x, SCENE_STOPS[0].y];
+}
+function sceneTest(now) {
+    if (!sceneWorld) sceneWorld = sceneWorldDraw();
+    const [cx, cy] = sceneViewAt(now);
+    const sx = 3 * Math.sin(now / 370) + 2 * Math.sin(now / 157), sy = 3 * Math.sin(now / 410 + 1) + 2 * Math.sin(now / 193);   // the hand
+    const ox = Math.max(0, Math.min(SCENE_W - 640, cx + sx - 320)), oy = Math.max(0, Math.min(SCENE_H - 480, cy + sy - 240));
+    sceneContext.drawImage(sceneWorld, ox, oy, 640, 480, 0, 0, 640, 480);
 }
 function sceneCover(source, w, h, mirror) {     // fill the 4:3 frame, cropping the longer side
     const scale = Math.max(640 / w, 480 / h), dw = w * scale, dh = h * scale;
@@ -194,7 +251,7 @@ function sceneFeed(force) {
     sceneLast = now;
     if (sceneSource === "camera") sceneCover(sceneVideo, sceneVideo.videoWidth, sceneVideo.videoHeight, true);
     else if (sceneSource === "picture" && scenePicture) sceneCover(scenePicture, scenePicture.width, scenePicture.height, false);
-    else sceneTest();
+    else sceneTest(now);
     const rgba = sceneContext.getImageData(0, 0, 640, 480).data, luma = new Uint8Array(640 * 480);
     for (let i = 0, j = 0; i < luma.length; ++i, j += 4) luma[i] = (77 * rgba[j] + 150 * rgba[j + 1] + 29 * rgba[j + 2]) >> 8;
     vpc.setScene(luma);
