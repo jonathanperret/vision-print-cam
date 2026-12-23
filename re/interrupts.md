@@ -55,8 +55,33 @@ Build `3256718aeaff9cfa`, 24 interrupts from timers 2 and 3, all 16 runs came ba
   handler does not let the same vector in: the second line waits for `l.rfe`.
 - **`0x480c`** also shows what is being served: bit 24 in a handler of `0x50`, bit 25 in one of `0x80`, bits 25 and 26 in one of `0x80` that interrupted `0x50`.
   Read `00000000` with nothing pending and none served, so line 0 cannot be told from none by the number alone.
-- Timer 3's count was 11 to 14 (0.6 to 0.8 us) on entry. The latency test I8 did not run (the image looked for the return address in `0x20`); corrected in
-  build `c4ea22597c035475`, not run yet.
+
+## Third run (2026-12-23, 14:50): latency, and the registers that might have frozen the camera
+
+Build `c4ea22597c035475`, `logs/irqtests-20261223-145007.log` and `logs/irqtests-i6-*.log` (not in Git). It repeated the results above.
+
+**I8, delay from timer 3's expiry to the first instructions of the handler at `0x50`** (timer 3's own count, steps of 56 ns, 144 MHz, 2000 interrupts a
+second for 2 s each; the time to save registers comes on top):
+
+| Meanwhile | Least | Mean | Most |
+|---|---|---|---|
+| idle loop | 0.06 us | 0.06 us | 0.56 us |
+| USB, keys, log served | 0.28 us | 0.33 us | 0.83 us |
+| the same, and full-screen DMA without a pause (165 frames in 2 s) | 0.28 us | 0.44 us | 5.06 us |
+
+With the screen running 96 % came within 0.9 us. No interrupt was lost in the two loaded runs (4000 of about 4000). The SDK itself never masks interrupts for long; an
+application that does adds that time. Not measured: with the camera's capture DMA, sound or the card running, or through `0x80`.
+
+**I6 and the rest of I2**, read over USB through the running image (`Space.SPR` reads of `apxtool`), in three passes and two orders. None froze the camera:
+
+| SPR | Value | |
+|---|---|---|
+| `0x0000`, `0x0001`, `0x0002` | `65803200`, all three | version, units present and CPU configuration in the manual; the same value three times, so not to be decoded as such |
+| `0x0005`, `0x0006` | 0 | cache configuration in the manual |
+| `0x0011` | 0 | the manual's status register; here it is `0x18` |
+| `0x0400`..`0x043f` | 0 | register sets 0 and 1 in the manual. r1 cannot be 0, so the registers are **not** reachable there: an RTOS must save them with ordinary code |
+
+The first request for `0x0001` timed out on the USB side; the image went on running and the read worked in both later passes. Unexplained.
 
 ## Read from the loader (test I3, 2026-12-23)
 

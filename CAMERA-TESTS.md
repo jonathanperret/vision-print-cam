@@ -5,24 +5,7 @@ moving its result, with date, build and log name, to the file it belongs to (AGE
 
 ## Interrupts (background: `re/interrupts.md`)
 
-An SPR read outside the implemented set does not raise an exception on this chip: the CPU stalls and the watchdog resets it (SDK
-`research/spi-boot-recovery.md`, sister camera). So read the risky ones last, one at a time, logging before each read.
-
-| # | Test | How | What it settles |
-|---|---|---|---|
-| I6 | Read the shadow registers (`0x400` up) and the configuration registers | **may stall and reset**; last | whether an RTOS can reach the other register set |
-| I8 | Latency and longest masked time, with DMA to the screen running | tick counter in the stub | whether sound, keys and capture can move to interrupts |
-
-**[irqtests/](irqtests/README.md) does them.** It settled I1, I2, I4, I5 and I7 on 2026-12-23 (`re/interrupts.md`). Left: I8 and I6, build `c4ea22597c035475`. Steps, about 2 minutes:
-
-1. Camera on with the card, plugged in, the card unmounted (`diskutil unmountDisk`), the broker running.
-   `.venv/bin/python tools/ramlaunch.py irqtests/build/irqtests.manifest.json`, then at once
-   `.venv/bin/python tools/apxd.py follow | tee logs/irqtests-<time>.log`, left running to the end.
-2. Wait for FIRST PART DONE on the screen (about 15 s).
-3. Press SHUTTER once. Either values appear to the end of the list, or the screen freezes on READING and the camera restarts: the last line of
-   the log then names the register. To go on, launch again, DOWN past it, SHUTTER.
-4. POWER held until the screen goes dark, then let go: off.
-
+I1 to I8 are done (2026-12-23, `irqtests/` and I3 from the loader); results in `re/interrupts.md`.
 Do not enable interrupts while the print head supply (PB6) is on: anything that delays the end of a strobe lengthens the heating.
 
 ## USB entry (background: `re/usb-entry.md`)

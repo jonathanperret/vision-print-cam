@@ -1,8 +1,9 @@
 # irqtests: the interrupt tests in one RAM image
 
 Runs I1, I2 and I4 to I8 of [CAMERA-TESTS.md](../CAMERA-TESTS.md) (I3 was done from the loader). Background: [re/interrupts.md](../re/interrupts.md).
-**Ran on the camera twice on 2026-12-23**: build `22c61f3831ae71b7` stopped at the first interrupt (the loader leaves the CPU on the BootROM's vectors),
-`3256718aeaff9cfa` settled I4, I5 and I7. Results: `re/interrupts.md`. Build `c4ea22597c035475` reads the return address from the right register, so that I8 runs; not run yet. RAM only. No flash, card, sensor or printer driver is in the image.
+**Ran on the camera three times on 2026-12-23**: build `22c61f3831ae71b7` stopped at the first interrupt (the loader leaves the CPU on the BootROM's vectors),
+`3256718aeaff9cfa` settled I4, I5 and I7. Results: `re/interrupts.md`. Build `c4ea22597c035475` reads the return address from the right register and ran everything, I8
+included; the reads meant for SHUTTER were made over USB instead, and none froze the camera. RAM only. No flash, card, sensor or printer driver is in the image.
 
 | Part | When | What |
 |---|---|---|
