@@ -87,24 +87,19 @@ await send("Runtime.enable"); await send("Log.enable"); await send("Page.enable"
 await send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 900, deviceScaleFactor: 1, mobile: false });
 let failures = 0; const check = (ok, what) => { console.log(ok ? "ok  " : "FAIL", what); if (!ok) ++failures; };
 
-// 1. the page with its first program (DOOM)
-await open("", 5);
-let s = await report("after 5 emulated seconds:");
-check(s.now > 1 && s.overlay === null, "the image runs without any input (emulated time advances, no message shown)");
+// The page runs programs at the camera's speed, so every emulated second below costs a real one: only what the page itself does is checked.
+// What the programs do is checked without a browser: program-check.mjs
+
+// 1. a program chosen in the address, its picture, the sound
+await open("?prog=rust", 2);                            // its picture is there at 1.1 s
+let s = await report("?prog=rust after 2 emulated seconds:");
+const uart = () => evaluate(`window.vpcemu.logLines.filter(l => l.startsWith("[uart")).join("\\n")`);
+check(s.overlay === null && s.lit > 20000 && (await uart()).includes("HELLO-RUST"), "?prog=rust starts the Rust example and its picture is on the canvas");
 check(s.rendering === "pixelated", "canvas scaled with image-rendering: pixelated");
-await shot("browser-1-title.png");
-await key("Enter", 0.2); await pass(1);
+await shot("browser-1-rust.png");
+await key("ArrowUp", 0.2);
 await until("the sound", async () => (await state()).mute === "Sound: on", 20).catch(() => {});      // the worklet loads in real time
-s = await report("after the first key:");
-check(s.mute === "Sound: on", "sound started by the first key press (the AudioWorklet loaded and is connected)");
-for (let i = 0; i < 3; ++i) { await key("Space", 0.2); await pass(1); }
-await pass(3.5);
-await key("ArrowUp", 1); await key("ArrowRight", 0.4); await key("Space", 0.3); await pass(0.4);
-s = await report("after menu keys, walking, turning and firing:");
-await shot("browser-2-game.png");
-await pass(3);
-s = await report("3 emulated seconds later (speed figures of a full second of play):");
-check(s.frames > 100 && s.lit > 60000, "frames are being drawn on the canvas");
+check((await state()).mute === "Sound: on", "sound started by the first key press (the AudioWorklet loaded and is connected)");
 
 // 2. an on-screen key by pointer
 const box = await evaluate(`(r => ({ x: r.x + r.width / 2, y: r.y + r.height / 2 }))(document.querySelector('.key[data-key="1"]').getBoundingClientRect())`);
@@ -119,29 +114,20 @@ check(down && up, "the on-screen UP key goes down with the mouse button and up a
 // 3. auto-reload: touch a served file, the page must navigate again by itself
 const before = navigations, origin = await evaluate("performance.timeOrigin");
 const now = new Date(); utimesSync(join(root, "web", "style.css"), now, now);
-await sleep(2500);
-const origin2 = await evaluate("performance.timeOrigin");
+const originNow = () => evaluate("performance.timeOrigin").catch(() => origin);      // a call may fail while the old page goes away
+await until("the reload", async () => await originNow() !== origin, 20).catch(() => {});
+const origin2 = await originNow();
 check(navigations > before && origin2 !== origin, `touching web/style.css reloaded the page (navigations ${before} -> ${navigations})`);
 
-// 4. a program chosen in the address (?prog=rust), then back to DOOM through the menu, without a reload. What the programs themselves do is
-// checked without a browser: program-check.mjs
-if (existsSync(join(root, "web", "assets", "HELLO.APX"))) {
-    await open("?prog=rust", 2);                        // its picture is there at 1.1 s
-    s = await report("?prog=rust after 2 emulated seconds:");
-    const uart = () => evaluate(`window.vpcemu.logLines.filter(l => l.startsWith("[uart")).join("\\n")`);
-    check(s.overlay === null && s.lit > 20000 && (await uart()).includes("HELLO-RUST"), "?prog=rust starts the Rust example and its picture is on the canvas");
-    await shot("browser-3-rust.png");
-    const before4 = navigations, ran = (await emulated()).now;
-    await evaluate(`(c => { c.value = "doom"; c.dispatchEvent(new Event("change")); })(document.getElementById("prog"))`);
-    await until("DOOM's start", async () => (await emulated()).now < ran);      // the clock goes back to 0
-    await reach(7);                                     // it unpacks its data for 4 s first
-    s = await report("menu set to DOOM, 7 emulated seconds later:");
-    const address = await evaluate("location.search");
-    check(navigations === before4 && address === "" && s.overlay === null && s.frames > 40 && s.now < 8 && await evaluate("window.vpcemu.program") === "doom" &&
-        !(await uart()).includes("HELLO-RUST"),
-        "the menu switches back to DOOM without reloading the page (and drops ?prog from the address)");
-    await shot("browser-4-doom-from-menu.png");
-} else console.log("skip the program choice: web/assets/HELLO.APX not there (copy-assets.sh)");
+// 4. another program through the menu, without a reload
+await reach(1.5);
+const before4 = navigations, ran = (await emulated()).now;
+await evaluate(`(c => { c.value = "doom"; c.dispatchEvent(new Event("change")); })(document.getElementById("prog"))`);
+await until("the other program's start", async () => (await emulated()).now < ran);      // the clock goes back to 0
+await reach(1);
+s = await report("menu set to DOOM, 1 emulated second later:");
+check(navigations === before4 && await evaluate("location.search") === "" && s.overlay === null && await evaluate("window.vpcemu.program") === "doom" &&
+    !(await uart()).includes("HELLO-RUST"), "the menu switches to another program without reloading the page (and drops ?prog from the address)");
 
 console.log(problems.length ? "console problems:\n  " + problems.join("\n  ") : "console: no errors, no warnings, no exceptions");
 console.log("console.info lines:", consoleLines.filter(l => l.startsWith("info")).length);
