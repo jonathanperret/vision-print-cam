@@ -129,7 +129,7 @@ the supply for about as long as this image keeps it on.
 
 ## Checks (build `aad1bcd2abb16c1c`; `./run_emu_checks.sh` repeats them)
 
-- **Emulator** (printer1's copy, `../printer1/emu-copy/vpcemu`, at the time; since 2026-12-21 `../emu-rs` with the same bench models and the same results), PRINT held 1.3 s from 3 s unless said:
+- **Emulator** (printer1's copy, `../printer1/emu-copy/vpcemu`, at the time; since 2026-12-21 `../emu` with the same bench models and the same results), PRINT held 1.3 s from 3 s unless said:
   `zero`, `stocklike` (PA9 a high output; three presses: run, too early = ignored, run again), `pa9input` (PA9 input, pulled up,
   forced high), `short` (a 0.5 s press does nothing, then a run), `poweroff` (a run, two report pages, POWER held 4.5 s: the SDK's
   power-off): each window 1.254 ms, PA9 ends a low output, PB6 low, `0 unexplained`, fixed pins unchanged.

@@ -1,6 +1,6 @@
 #!/bin/bash
-# Plays a patient owner to the keymeasure image in emu-rs, once per wiring model, and checks the table and the verdict it logs.
-#   (cd ../../emu-rs && cargo build --release -p vpcemu-rs) && make && ./run_emu_checks.sh      about 30 s
+# Plays a patient owner to the keymeasure image in emu, once per wiring model, and checks the table and the verdict it logs.
+#   (cd ../../emu && cargo build --release -p vpcemu) && make && ./run_emu_checks.sh      about 30 s
 # This checks the program, not the camera; own resistors is what the camera turned out to have (test K1). Output in emu-out/.
 set -eu
 cd "$(dirname "$0")"

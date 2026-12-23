@@ -24,5 +24,5 @@ launching build/vpc-demo.manifest.json
 [uart   32.1021s] VPC-DEMO: MENU (heap 128 bytes in use)
 [uart   33.6662s] VPC-DEMO: INFO (heap 128 bytes in use)
 [uart   38.6996s] VPC-DEMO: INFO 30 fps, draw 17.1 ms, convert 6.4 ms, wait 0.2 ms; heap 367 B; sound blocks 595 underruns 0
-vpcemu-rs: 40.000 emulated seconds in 10.666 s (3.8x), still running; 1180 DMA frames (29.5 per emulated second), 15459 PIO bytes, 90624000 panel pixels, pc=02221e30
-vpcemu-rs: 0 bytes read from the BootROM area, 0 bytes exchanged with the SPI flash, 35710357 register reads, 4136595 register writes, 5756800961 cycles
+vpcemu: 40.000 emulated seconds in 10.666 s (3.8x), still running; 1180 DMA frames (29.5 per emulated second), 15459 PIO bytes, 90624000 panel pixels, pc=02221e30
+vpcemu: 0 bytes read from the BootROM area, 0 bytes exchanged with the SPI flash, 35710357 register reads, 4136595 register writes, 5756800961 cycles

@@ -78,5 +78,5 @@ kernels of macOS 15 and 26 on GitHub's runners (their virtual-machine variant), 
 - Compiled for arm64e and signed ad hoc on GitHub's Apple silicon runners, against the SDKs of macOS 15 and 26; `kmutil libraries` finds all 298 symbols it leaves undefined in both kernels
   (`.github/workflows/macos-cardless.yml`).
 - `gen_descriptor.py` takes the original descriptor from this camera's flash image; both parse, the new one with interface 4 added. The extension leaves any other device alone.
-- In the emulator, the command block that `enter.py` sends reaches the loader hand-over in webcam mode (`emu-rs/fuzz`).
+- In the emulator, the command block that `enter.py` sends reaches the loader hand-over in webcam mode (`emu/fuzz`).
 - **Not checked**: loading it; that macOS uses the replaced list in time (expected from how IOKit probes drivers, and from the header's description); macOS 27; anything on the camera.

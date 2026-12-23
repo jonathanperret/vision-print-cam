@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fold a PC profile of the stock firmware (from `VPC_PROFILE_OUT=FILE vpcemu-rs stock --profile ...`, lines "pc count")
+"""Fold a PC profile of the stock firmware (from `VPC_PROFILE_OUT=FILE vpcemu --profile ...`, lines "pc count")
 into functions of re/stock-211646.dis (function starts = l.jal targets).
 
     python3 re/profile_funcs.py FILE [N]      the N (default 30) functions with most samples

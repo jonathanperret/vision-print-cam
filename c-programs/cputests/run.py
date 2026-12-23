@@ -5,7 +5,7 @@
     ../../.venv/bin/python run.py values           C5: results and flags in odd cases, unaligned accesses (instructions the stock firmware uses)
     ../../.venv/bin/python run.py faults           C7: exceptions, one job at a time; stops at the first job the camera does not come back from
     ../../.venv/bin/python run.py optional         C6: instructions the stock firmware does not use, one at a time; only after `faults` went well
-    options: --emulator  run in emu-rs (jobs loaded with the image)      --only TEXT  jobs whose name contains TEXT      --out FILE.json
+    options: --emulator  run in emu (jobs loaded with the image)      --only TEXT  jobs whose name contains TEXT      --out FILE.json
 
 The image must have been started with tools/ramlaunch.py; this script never starts it. Needs no root and nobody at the camera.
 """
@@ -217,7 +217,7 @@ def assemble(selected):
 
 
 def pack(selected, blobs):
-    out = b'IWAD' + struct.pack('<3I', GO, len(selected), 0)
+    out = b'JOBS' + struct.pack('<3I', GO, len(selected), 0)
     for j in selected:
         code = blobs[j['asm']] if j['asm'] else b''
         assert j['code'] != SRAM or len(code) <= 0x200, j['name']
@@ -229,7 +229,7 @@ def pack(selected, blobs):
 def on_emulator(selected, blobs):
     with tempfile.TemporaryDirectory() as d:
         d = Path(d); (d / 'jobs').write_bytes(pack(selected, blobs))
-        p = subprocess.run([ROOT / 'emu-rs/target/release/vpcemu-rs', 'doom', '--manifest', HERE / 'build/cputests.manifest.json', '--wad', d / 'jobs', '--headless', '--timer3', '--seconds', '12', '-v',
+        p = subprocess.run([ROOT / 'emu/target/release/vpcemu', HERE / 'build/CPUTESTS.APX', '--ram-at', f'1:{JOBS:x}:{d / "jobs"}', '--timer3', '--seconds', '13', '-v',
                             '--dump', f'{RESULTS:x}:{4 * RW * len(selected)}:{d / "out"}'], capture_output=True, text=True, env={**os.environ, 'VPCEMU_IRQ': 'on'})
         (HERE / 'emu-out').mkdir(exist_ok=True); (HERE / 'emu-out/last.log').write_text(p.stderr + p.stdout)
         if not (d / 'out').exists(): sys.exit(p.stderr[-3000:])
@@ -242,7 +242,7 @@ class Camera:
         import apxd
         self.c = apxd.client()
         build = self.c.info()['build_id']
-        wanted = json.loads((HERE / 'build/cputests.manifest.json').read_text())['build_id']
+        wanted = (HERE / 'build/CPUTESTS.APX').read_bytes()[56:80].rstrip(b'\0').decode()
         if build != wanted: sys.exit(f'the camera runs build {build}, not cputests {wanted}')
 
     def run(self, selected, blobs):

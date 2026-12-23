@@ -1,7 +1,7 @@
 # Ways into the camera over USB (and from the card): static search
 
 2026-12-23, cloud session. Read in this camera's stock firmware (`dumps/stock-flash.bin`, RAM addresses as in `re/stock-211646.dis`). **Nothing here
-was tried on the camera.** What `emu-rs/fuzz` checked in the emulator, by calling the firmware's handlers without a USB controller, is said below. Tests: `../CAMERA-TESTS.md`, U1 and U2.
+was tried on the camera.** What `emu/fuzz` checked in the emulator, by calling the firmware's handlers without a USB controller, is said below. Tests: `../CAMERA-TESTS.md`, U1 and U2.
 
 ## The USB identity
 
@@ -49,7 +49,7 @@ Vendor requests are refused (`0x02040598` takes only standard and class ones). C
 firmware jumps to address 0, the reset stub. In the emulator that runs the flash bootstrap again and the firmware restarts. The sender
 does not control the target or what lies there, so it is a reset, not an entry.
 
-Fuzzing (`emu-rs/fuzz`, 2026-12-23): 11 million random control transfers with their data stages, and 420 sessions that change
+Fuzzing (`emu/fuzz`, 2026-12-23): 11 million random control transfers with their data stages, and 420 sessions that change
 webcam and microphone settings and switch the streams while the firmware runs with its interrupts. No other wild jump, no store outside the
 stack, the packet RAM and the USB, video and heap-bookkeeping variables, no division by zero, no fault. The remaining endings are a wait for the microphone hardware
 (`0x0202c358`), which the emulator does not model. Not covered: anything that depends on the real controller, on timing, or on an interrupt inside a handler;

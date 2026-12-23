@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""What did the head receive? Reads the emulator's head log (../../emu-rs vpcemu-rs with VPCEMU_HEAD=file / --head-log: an INVENTED model of
-the thermal head, see ../../emu-rs/core/src/lab.rs), rebuilds every pass of every printed line, compares it with what the stock print loop 0x0204ab68 would send
+"""What did the head receive? Reads the emulator's head log (../../emu vpcemu with VPCEMU_HEAD=file / --head-log: an INVENTED model of
+the thermal head, see ../../emu/core/src/lab.rs), rebuilds every pass of every printed line, compares it with what the stock print loop 0x0204ab68 would send
 for the print buffer the image held (dumped from the emulator's memory at the end of the run), and draws the "printed" result. Host only.
 printer4's check, with the buffer read from a file instead of gen_pattern.py.
 

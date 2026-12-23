@@ -19,7 +19,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 ELF = HERE / 'build' / 'preview.elf'
-MANIFEST = HERE / 'build' / 'preview.manifest.json'
+APX = HERE / 'build' / 'PREVIEW.APX'
 NM = ROOT / 'appotech-sdk' / 'toolchain' / 'install' / 'bin' / 'or1k-appotech-elf-nm'
 MAGIC = 0x53435056      # "VPCS"
 RAM_BASE, RAM_SIZE = 0x02000000, 0x00400000
@@ -41,7 +41,7 @@ def usb_reader():
     from apxtool.debug import DebugClient, USBTransport
     client = DebugClient(USBTransport(timeout_ms=2000))
     info = client.info()
-    built = json.loads(MANIFEST.read_text())['build_id']
+    built = APX.read_bytes()[56:80].rstrip(b'\0').decode()
     if info.get('build_id') != built:
         client.transport.close()
         sys.exit(f'the running image is build {info.get("build_id")}, {ELF} is build {built}: addresses would not match')

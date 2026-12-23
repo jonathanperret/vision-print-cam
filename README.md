@@ -47,7 +47,7 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 | Path | What |
 |---|---|
 | `tools/` | Host side, Python: USB layer and root broker (`camusb.py`), read-only dump (`camdump.py`), RAM launcher (`ramlaunch.py`), talking to a running image (`apxd.py`), toolchain build script |
-| `emu-rs/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
+| `emu/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
 | `c-programs/preview/` | Live preview from either sensor on the screen (run on the camera) |
 | `c-programs/photo-print/` | Prints a photo taken with the camera (run on the camera) |
 | `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; and Sunday Drive (`drive/`, run in the emulator only) |
@@ -94,8 +94,8 @@ sudo .venv/bin/python tools/camusb.py          # the USB broker, in its own term
 The camera must be plugged in with a FAT32 memory card in it; without a card it only appears as a webcam.
 
 **Emulator.** In Rust, native and in a browser: [try it](https://code.jonathanperret.net/vision-print-cam/), or
-`cd emu-rs && cargo build --release -p vpcemu-rs`, then `target/release/vpcemu-rs doom --shot 5:title.png`. When an image drives the
-printer, the emulator draws the printed paper. See [emu-rs/README.md](emu-rs/README.md). (The first emulator, in C, was retired on
+`cd emu && cargo build --release -p vpcemu`, then `target/release/vpcemu ../doom/image/DOOM.APX --shot 7:title.png`. When an image drives the
+printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md). (The first emulator, in C, was retired on
 2026-12-21; it is in the Git history.)
 
 ## Cautions
@@ -108,7 +108,7 @@ printer, the emulator draws the printed paper. See [emu-rs/README.md](emu-rs/REA
 
 - Our own code and notes: MIT, see [LICENSE](LICENSE).
 - The DOOM port in the submodule is GPL v2, our changes there too; so is its built image in `doom/image/`.
-- `emu-rs/web/camera.png` is a picture from Julien Dorra's Pocket Dimensional 1000 mock-up, not covered by our licence.
+- `emu/web/camera.png` is a picture from Julien Dorra's Pocket Dimensional 1000 mock-up, not covered by our licence.
 - `doom/music/shareware/doom1.wad` is id Software's shareware DOOM data, included unmodified; `doom/image/DOOM.APX` contains a converted part of it. Neither is covered
   by either licence. See the notice beside it.
 - The small configuration tables copied from the stock firmware (screen initialisation, for instance) are

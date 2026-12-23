@@ -32,6 +32,6 @@ the screen off, and the camera goes off when it is let go.
 ## Files
 
 `stubs.S`: vectors, handlers, the wait. `main.c`: the tests, what they conclude, the screen. `irq.h`: the on-chip RAM both use (`0x3600..0x3a8f`).
-`run_emu_checks.sh` and `check.py`: ten runs in the emulator as measured on the camera and with **invented** CPU behaviours (`VPCEMU_IRQ`, `emu-rs/core/src/irq.rs`): each must be
+`run_emu_checks.sh` and `check.py`: ten runs in the emulator as measured on the camera and with **invented** CPU behaviours (`VPCEMU_IRQ`, `emu/core/src/irq.rs`): each must be
 reported for what it is, and nothing but the listed registers may be written.
 `printer1-writes.json` is the list of registers written by printer1, an earlier image that ran on the camera; `printer_stock.c` is its printer code.

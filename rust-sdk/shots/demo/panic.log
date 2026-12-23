@@ -14,5 +14,5 @@ launching build/vpc-demo.manifest.json
 [uart    2.1666s] VPC-DEMO: INFO (heap 128 bytes in use)
 [uart    5.5767s] RUST PANIC: panicked at src/info.rs:28:47:
 [uart    5.5768s] index out of bounds: the len is 4 but the index is 788
-vpcemu-rs: 9.000 emulated seconds in 2.217 s (4.1x), still running; 148 DMA frames (16.4 per emulated second), 2043 PIO bytes, 11366400 panel pixels, pc=02226b68
-vpcemu-rs: 0 bytes read from the BootROM area, 0 bytes exchanged with the SPI flash, 8062904 register reads, 1742652 register writes, 1292499899 cycles
+vpcemu: 9.000 emulated seconds in 2.217 s (4.1x), still running; 148 DMA frames (16.4 per emulated second), 2043 PIO bytes, 11366400 panel pixels, pc=02226b68
+vpcemu: 0 bytes read from the BootROM area, 0 bytes exchanged with the SPI flash, 8062904 register reads, 1742652 register writes, 1292499899 cycles

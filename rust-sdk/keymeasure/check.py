@@ -8,7 +8,7 @@ from ladder import THIS, together
 K1 = {"POWER": 6, "UP": 131.4, "SHUTTER": 254.3, "BACK": 513.8, "M": 705.0, "PRINT": 787.0, "DOWN": 913.8}
 
 mode = sys.argv[1]
-EMU = '../../emu-rs/target/release/vpcemu-rs'
+EMU = '../../emu/target/release/vpcemu'
 KEYS = ['UP', 'SHUTTER', 'BACK', 'M', 'PRINT', 'DOWN']
 steps = [(k,) for k in KEYS] + list(combinations(KEYS, 2)) + [('DOWN', 'BACK', 'M'), ('DOWN', 'BACK', 'PRINT'), ('BACK', 'M', 'PRINT')]
 args, t = [], 4.5
@@ -25,7 +25,7 @@ else:
     args += ['--key', f'{live}:DOWN:3', '--key', f'{live + 1}:BACK:1', '--shot', f'{live + 1.6:.1f}:emu-out/{mode}-table.png', '--key', f'{live + 4}:SHUTTER:0.4']
     t = live + 5.5
 noise = [] if mode == 'poweroff' else ['--key-noise', '3']
-r = subprocess.run([EMU, 'run', 'build/keymeasure.manifest.json', '--ladder', mode if mode != 'poweroff' else 'last', *noise, '--seconds', str(t),
+r = subprocess.run([EMU, 'build/KEYS.APX', '--ladder', mode if mode != 'poweroff' else 'last', *noise, '--seconds', str(t),
                     '--wtrace', f'emu-out/{mode}.writes', *args], capture_output=True, text=True, errors='replace')
 log = r.stderr
 open(f'emu-out/{mode}.log', 'w').write(log)

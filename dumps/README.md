@@ -14,7 +14,7 @@ the image published by the apxtool project (`apxtool/research/`), found byte-ide
 page, start the stock firmware from it.
 
 **Why it is here.** It is published for interoperability, research and education: it is what the analysis in this
-repository (`re/`) works from, what lets the emulator (`emu-rs/`) be checked against the original firmware, and the
+repository (`re/`) works from, what lets the emulator (`emu/`) be checked against the original firmware, and the
 image to put back if a camera's flash is ever damaged. The firmware, its artwork and the BootROM remain the property of their
 authors; nothing in this repository's MIT licence applies to these files. If you hold rights in them and object to their
 presence here, please open an issue.

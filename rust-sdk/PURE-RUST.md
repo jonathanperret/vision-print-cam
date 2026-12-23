@@ -19,7 +19,7 @@ Compiler routes considered: rustc only (the owner's choice). gccrs was set aside
 **1. A pure-Rust SDK is feasible; no part is a real blocker.** The "leave in C" list of the earlier study does not survive a close
 look, for three reasons it did not weigh:
 
-- **The SDK has no interrupts.** It is polled throughout and keeps the interrupt mask closed (`emu-rs/README.md`; `startup.S` clears
+- **The SDK has no interrupts.** It is polled throughout and keeps the interrupt mask closed (`emu/README.md`; `startup.S` clears
   the vendor IRQ bit; `research/evidence.md`: SPR `0x4800` bit 15 "disabled during takeover"). So there is no vector table to
   write, no interrupt-safe driver design, and critical sections are trivially sound. This removes most of what makes a bare-metal
   runtime hard.
@@ -163,7 +163,7 @@ What it takes in rustc (read at `47a8f579`):
   layout.
 - `[[bin]]` needs the real target (above), or a linker wrapper that drops rustc's SPARC-tagged symbols object before calling
   `or1k-appotech-elf-gcc` (*inferred*, untested; that object only pins exported symbols, which the linker script's `KEEP` can do).
-- **Runner**: `runner = "rust-sdk/tools/run.sh"` that writes the manifest (`tools/manifest.py`) and runs `emu-rs` by default, or
+- **Runner**: `runner = "rust-sdk/tools/run.sh"` that writes the manifest (`tools/manifest.py`) and runs `emu` by default, or
   `tools/ramlaunch.py` behind an explicit flag; ramlaunch is "ask the owner each time", so the default must be the emulator.
 
 ### Runtime crate, register crate, HAL
@@ -213,7 +213,7 @@ What it takes in rustc (read at `47a8f579`):
   needs no CAS. The plain-text log ring and the `RUST PANIC` path from the earlier example stay. Needs `.defmt` sections in the
   linker script.
 - **probe-rs**: no equivalent; there is no JTAG path known for this camera (NOTES.md section 5), and probe-rs has no OpenRISC
-  support. The equivalents are `apxd.py` (memory/SPR read and write over USB, logs) and emu-rs (`--trace`, `-vv`). A GDB stub over
+  support. The equivalents are `apxd.py` (memory/SPR read and write over USB, logs) and emu (`--trace`, `-vv`). A GDB stub over
   APXD is conceivable (*inferred*; no or1k GDB is built in the toolchain).
 
 ### The back-end question (rustc only)
@@ -232,15 +232,15 @@ What it takes in rustc (read at `47a8f579`):
 Milestone A, **"hello + screen + keys + USB log", pure Rust** (8–12 days):
 
 1. (1 day) Cargo-native skeleton: `.cargo/config.toml`, `build.rs` linker script, static library plus link step (or the `[[bin]]`
-   wrapper); runner into emu-rs. Reuse the CI toolchain artifact.
+   wrapper); runner into emu. Reuse the CI toolchain artifact.
 2. (2–3 days) `jt5295-rt`: start-up, `.data`/`.bss`, caches, `hwmuldiv` and `clock_pair` in `global_asm!`, clock init, watchdog,
-   exception slots and crash record, critical-section impl, allocator, panic handler. **Check in emu-rs**, and run
+   exception slots and crash record, critical-section impl, allocator, panic handler. **Check in emu**, and run
    `check_clock_elf.py` on the ELF.
 3. (1–2 days) Register crate for the parts in use (tock-registers backend first; small), GPIO/ADC/keys, UART console, the PM chip
    writes needed by the power sequence and backlight.
 4. (2 days) Display byte path and panel table, `DrawTarget`. **Emulator screenshot** must match the C SDK's colour bars.
 5. (3–4 days) USB debug device + APXD in Rust, a port of `usb.c` and `debug.c` (not TinyUSB), same VID/PID and protocol, with
-   the log ring. The emulator cannot test it: first add a small host model to emu-rs (port `appotech-sdk/tests/usb_model.c`'s
+   the log ring. The emulator cannot test it: first add a small host model to emu (port `appotech-sdk/tests/usb_model.c`'s
    scripted host), then **one on-camera session with the owner's go-ahead** (`ramlaunch.py`, then `apxd.py info`/`logs`/`reboot`).
 
 Milestone B, peripherals that already work in C (15–20 days): DMA display path, audio, `defmt` logger over APXD, embassy spin

@@ -9,10 +9,10 @@ camera over USB on 2026-12-21 at about 12:55). The owner's verdict on it: the fi
 but the two analysers met badly in the bottom-right corner and the detection was too easy. Hence the third build (`5039e744436d6767`, started on the camera over USB at about 13:04 and played by the owner: 420 s of measures in
 `logs/pd1000-play-20261221-130508.log`, one shot printed): the corner holds a lock gauge, a presence needs a spot that stands out, held
 1 s, and both analysers autoscale. In that session the game's own test fired 374 s of 420; the new rule held 23 s and locked 13 s.
-The development took 6.3 s on the camera (2.3 s in `emu-rs`). The current build adds the offer: SHUTTER develops and shows the
+The development took 6.3 s on the camera (2.3 s in `emu`). The current build adds the offer: SHUTTER develops and shows the
 readings, PRINT prints (owner: printing at every shot wasted paper); it has not been run on the camera.
 Everything else below
-was checked on the host and in `emu-rs`.
+was checked on the host and in `emu`.
 
 **Licence: the game's repository has no licence file.** Its C was read, not copied: nothing of it is in this repository. `core/` is a
 port of it (same algorithms, same constants, same results) and `core/src/glyphs.rs` holds its 5 x 7 font as data. The author, Julien
@@ -46,24 +46,24 @@ the same being back.
 ## Build and launch
 
 ```sh
-make -C rust-sdk/pd1000                                    # build/pd1000.elf + build/pd1000.manifest.json (Rust toolchain: ../toolchain)
+make -C rust-sdk/pd1000                                    # build/pd1000.elf + build/PD1000.APX (Rust toolchain: ../toolchain)
 .venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/PD1000.APX    # the owner's decision, with the broker running
 ```
 
-The built image is in Git (`build/pd1000.elf`, its manifest and segments; build `be65184b73a4f3ee`, rebuilt on 2026-12-23 without the builder's home paths), so the launch needs no toolchain.
+The built image is in Git (`build/PD1000.APX`, `build/pd1000.elf`; build `be65184b73a4f3ee`, rebuilt on 2026-12-23 without the builder's home paths), so the launch needs no toolchain.
 Nothing goes to the flash or the card; a power cycle brings the stock firmware back. In the emulator:
 
 ```sh
 python3 tools/gen_scene.py busy /tmp/busy.pgm
 VPCEMU_TIMER3=1 VPCEMU_TE_MS=16.7 VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_PAPER=present VPCEMU_ADC1=812 \
-  ../../emu-rs/target/release/vpcemu-rs run build/pd1000.manifest.json --scene /tmp/busy.pgm --key 5:SHUTTER:0.2 \
+  ../../emu/target/release/vpcemu build/PD1000.APX --scene /tmp/busy.pgm --key 5:SHUTTER:0.2 \
   --seconds 25 --paper /tmp/paper.png --wav /tmp/sound.wav --shot-every 1:/tmp/s -v
 ```
 
 Pictures from the emulator, on a synthetic scene (`shots/`): the viewfinder locked (`viewfinder.png`, `viewfinder-fr.png`) and while the gauge fills (`viewfinder-locking.png`), the readings offered for printing after a shot (`offer.png`), the screen after
 a print (`result.png`) and the receipt as the emulator's invented paper model draws it (`receipt-emu.png`).
 
-In the emulator's web page (`emu-rs`: `./build-web.sh && ./copy-assets.sh && ./serve.py`, then
+In the emulator's web page (`emu`: `./build-web.sh && ./copy-assets.sh && ./serve.py`, then
 http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what the emulated sensors see, your computer's camera
 (grey, mirrored), a test scene or a picture file; the receipt grows above the camera. Checked in headless Chromium on 2026-12-21
 (test scene: presence, shot, 500-line print at full speed; Chromium's fake camera reaches the viewfinder).
@@ -110,7 +110,7 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
 - A presence is harder than in the game (owner: "the detection is too easy", 2026-12-21): the game's `scan` reaches 100 on any
   texture. Here it also needs the reticle's bins to average at least 1.8 times the other bins on both analysers (`STANDOUT` in
   `src/lib.rs`), held for 1 s (`LOCK_MS`; the gauge drains twice as fast as it fills). The figures are first guesses: the image
-  prints `scan`, both stand-out ratios and the lock once a second (`tools/apxd.py logs`) to tune them on the camera. In `emu-rs` the
+  prints `scan`, both stand-out ratios and the lock once a second (`tools/apxd.py logs`) to tune them on the camera. In `emu` the
   test scene's checkerboard stands out about 4 times and locks; a scene textured all over scans 100 and stands out 1.0 times, never. No zoom (the browser's
   zoom changes the analysed scale; this camera has no optical zoom).
 - The photograph is printed in grey through the stock 32-pass print loop (the game's `thermal.js` grey curve, `(l * 200 >> 8) + 10`)

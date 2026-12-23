@@ -1,13 +1,13 @@
 #!/bin/bash
-# Run irqtests in the emulator with several invented CPU behaviours (../../emu-rs/core/src/irq.rs) and check that it reports each for what it
-# is, and that it writes nothing it should not. Host only.   make && (cd ../../emu-rs && cargo build --release -p vpcemu-rs) && ./run_emu_checks.sh
+# Run irqtests in the emulator with several invented CPU behaviours (../../emu/core/src/irq.rs) and check that it reports each for what it
+# is, and that it writes nothing it should not. Host only.   make && (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 set -u
 cd "$(dirname "$0")"; mkdir -p emu-out
-EMU=../../emu-rs/target/release/vpcemu-rs
+EMU=../../emu/target/release/vpcemu
 STOCKLIKE="8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc,838c=0000ffff,8868=0456da2e,8848=01014003,884c=80000001,8850=37010001"
 run() {   # name, seconds, VPCEMU_IRQ, extra emulator options...
     local name=$1 seconds=$2 irq=$3; shift 3
-    VPCEMU_IRQ=$irq VPCEMU_WTRACE=/dev/stdout $EMU doom --manifest build/irqtests.manifest.json --no-wad --headless --seconds "$seconds" --scale 2 \
+    VPCEMU_IRQ=$irq VPCEMU_WTRACE=/dev/stdout $EMU build/IRQTESTS.APX --seconds "$seconds" --scale 2 \
         --shot "$(python3 -c "print($seconds - 0.2)")":emu-out/"$name".png -v "$@" 2> emu-out/"$name".log | python3 check.py aggregate emu-out/"$name".json
 }
 run plain 13 on --spr "$STOCKLIKE" &

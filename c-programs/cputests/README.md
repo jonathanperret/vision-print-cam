@@ -1,7 +1,7 @@
 # cputests: how the CPU behaves and how fast it is
 
 A RAM image that waits for work. `run.py`, on the computer, assembles short pieces of code, writes them into free RAM over the debug link, and reads the results
-back. Nobody needs to press anything, and a new question needs no new image. **Not run on the camera yet**; checked in the emulator (build `ee8c0c1bfc0caac0`).
+back. Nobody needs to press anything, and a new question needs no new image. **Run on the camera on 2026-12-23: [RESULTS.md](RESULTS.md).**
 
 | Set | Tests | What |
 |---|---|---|
@@ -16,8 +16,8 @@ back. Nobody needs to press anything, and a new question needs no new image. **N
     PATH=$PWD/../../.venv/bin:$PATH make
     ../../.venv/bin/python check_writes.py            registers written, in the emulator
     ../../.venv/bin/python run.py speed --emulator    any set without a camera
-    ../../.venv/bin/python ../../tools/ramlaunch.py build/CPUTESTS.APX     (ask the owner first)
-    ../../.venv/bin/python run.py speed values        then faults, then optional
+    ../../.venv/bin/python ../../tools/ramlaunch.py build/CPUTESTS.APX     (card unmounted, broker running)
+    ../../.venv/bin/python run.py --single speed      then values, optional, faults; relaunch after a stop
 
 `faults` and `optional` may stop the camera. They go one job at a time, each named before it is sent, and the script stops at the first that does not come back.
 The SDK's notes say that system calls, traps and unknown opcodes never reach a handler. But the loader leaves the CPU on the BootROM's vectors (SPR `0x18` bit 14

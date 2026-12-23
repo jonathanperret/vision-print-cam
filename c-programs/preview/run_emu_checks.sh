@@ -1,17 +1,17 @@
 #!/bin/bash
-# Run the preview image and the DOOM image in the Rust emulator with its bench models (../../emu-rs, lab.rs) and compare what they write. Host only: no USB, no camera.
-#   (cd ../../emu-rs && cargo build --release -p vpcemu-rs) && ./run_emu_checks.sh
+# Run the preview image and the DOOM image in the Rust emulator with its bench models (../../emu, lab.rs) and compare what they write. Host only: no USB, no camera.
+#   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 # Output in emu-out/: one log and one aggregated write list per run, screenshots, writes-report.txt, writes-by-pc.txt, disasm-report.txt,
 # sensor-table-report.txt, and the frame fetch_frame.py reads back out of the emulator's memory.
-# The sensors and the capture block are INVENTED models (../../emu-rs/core/src/lab.rs): they exercise the image's code.
+# The sensors and the capture block are INVENTED models (../../emu/core/src/lab.rs): they exercise the image's code.
 set -eu
 cd "$(dirname "$0")"
 mkdir -p emu-out
-EMU=../../emu-rs/target/release/vpcemu-rs    # build: (cd ../../emu-rs && cargo build --release -p vpcemu-rs)
+EMU=../../emu/target/release/vpcemu    # build: (cd ../../emu && cargo build --release -p vpcemu)
 # the panel's tearing-effect line every 16.7 ms (INVENTED, lab.rs), on in every run as it was in the C emulator copy used before
 export VPCEMU_TE_MS=16.7
-PREVIEW="--manifest build/preview.manifest.json --no-wad"
-DOOM=""                                   # the emulator's defaults: the vision-211646 DOOM build and the E1M1 WAD
+PREVIEW="build/PREVIEW.APX"
+DOOM="../../Action_Digital_Kids_Camera_DOOM/firmware/build/vision-211646/DOOM.APX"      # the local build: check_disasm.py reads its ELF
 
 # Start states, as in sensorid/run_emu_checks.sh (zero; what the stock firmware should leave; every pin register 0xffff with PB6 low),
 # plus "real": the values sensorid read on the camera when it started (../../logs/sensorid-20261220-212220.log).
@@ -23,7 +23,7 @@ LEFTOVER="b000=00000287,b004=00530010,b008=00000000,b00c=0000000a,b014=800af85a,
 
 run() {   # name, seconds, image options and emulator options, then environment assignments
     local name=$1 seconds=$2 options=$3; shift 3
-    env "$@" VPCEMU_WTRACE=/dev/stdout $EMU doom $options --headless --seconds "$seconds" --shot "$(python3 -c "print($seconds - 0.2)")":emu-out/"$name".png --scale 2 -v \
+    env "$@" VPCEMU_WTRACE=/dev/stdout $EMU $options --seconds "$seconds" --shot "$(python3 -c "print($seconds - 0.2)")":emu-out/"$name".png --scale 2 -v \
         2> emu-out/"$name".log | python3 check_writes.py aggregate emu-out/"$name".json
     grep -E "^vpcemu(-rs)?:" emu-out/"$name".log | cut -c1-200
 }
@@ -43,7 +43,7 @@ run preview-present-ones     5 "$PREVIEW" VPCEMU_SPR="$ONES" VPCEMU_SENSOR=1 VPC
 run preview-present-leftover 5 "$PREVIEW" VPCEMU_SPR="$REAL,$LEFTOVER" VPCEMU_SENSOR=1 VPCEMU_DVP=1
 # slow frames (a dim room: 80 ms), and a display slower than the sensor cannot happen at these rates
 run preview-slow 6 "$PREVIEW" VPCEMU_SPR="$REAL" VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_DVP_MS=80.4
-# no tearing-effect event at all (the emulator's TE model is invented, see ../../emu-rs/core/src/lab.rs): three frames wait 40 ms each, then unsynchronised
+# no tearing-effect event at all (the emulator's TE model is invented, see ../../emu/core/src/lab.rs): three frames wait 40 ms each, then unsynchronised
 run preview-note 6 "$PREVIEW" VPCEMU_SPR="$REAL" VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=0
 # 3. the sensor answers but sends no frames; and it stops after 20 frames: restarts, then the message
 run preview-noframes 9 "$PREVIEW" VPCEMU_SPR="$REAL" VPCEMU_SENSOR=1
@@ -51,14 +51,14 @@ run preview-stall   12 "$PREVIEW" VPCEMU_SPR="$REAL" VPCEMU_SENSOR=1 VPCEMU_DVP=
 # 4. PB6 high at start: nothing on the sensor or capture side
 run preview-pb6high 3 "$PREVIEW" VPCEMU_SPR="$STOCKLIKE,8004=00000040" VPCEMU_SENSOR=1 VPCEMU_DVP=1
 # 5. power-off with the picture running: POWER held from 4.5 s, released at 9 s
-env VPCEMU_SPR="$REAL" VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_WTRACE=/dev/stdout $EMU doom $PREVIEW --headless --seconds 12 --key 4.5:POWER:4.5 -v \
+env VPCEMU_SPR="$REAL" VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_WTRACE=/dev/stdout $EMU $PREVIEW --seconds 12 --key 4.5:POWER:4.5 -v \
     2> emu-out/preview-poweroff.log | python3 check_writes.py aggregate emu-out/preview-poweroff.json
 grep -E "^vpcemu(-rs)?:" emu-out/preview-poweroff.log | cut -c1-200
 # 6. the DOOM image, for the comparison of everything that is not this folder's code
-run doom-zero      8 "$DOOM" A=1
-run doom-stocklike 8 "$DOOM" VPCEMU_SPR="$STOCKLIKE"
-run doom-ones      8 "$DOOM" VPCEMU_SPR="$ONES"
-env VPCEMU_SPR="$STOCKLIKE" VPCEMU_WTRACE=/dev/stdout $EMU doom $DOOM --headless --seconds 14 --key 5:POWER:5 -v \
+run doom-zero      11 "$DOOM" A=1
+run doom-stocklike 11 "$DOOM" VPCEMU_SPR="$STOCKLIKE"
+run doom-ones      11 "$DOOM" VPCEMU_SPR="$ONES"
+env VPCEMU_SPR="$STOCKLIKE" VPCEMU_WTRACE=/dev/stdout $EMU $DOOM --seconds 17 --key 8:POWER:5 -v \
     2> emu-out/doom-poweroff.log | python3 check_writes.py aggregate emu-out/doom-poweroff.json
 grep -E "^vpcemu(-rs)?:" emu-out/doom-poweroff.log | cut -c1-200
 

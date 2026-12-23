@@ -16,7 +16,8 @@ the long version of this file as of 2026-12-23), with a line here only if others
   The stock firmware itself does write its settings sector, `0x1f8000`.
 - **Never put a file named `DestBin.bin` in a card's root folder**: the stock firmware would erase the whole flash at power-on and
   program the file in its place, with no check (`sdboot/STOCK-UPDATER.md`).
-- **Ask the owner before each launch on the camera** (`ramlaunch.py`) and each test session.
+- **Launching on the camera** (`ramlaunch.py`) and unmounting its card first: no need to ask while the owner's broker (`tools/camusb.py`) is
+  running (owner, 2026-12-23). If it is not running, ask. This covers RAM launches only, never a flash write.
 - **Take pins and timings from this camera's own firmware**, not from the other boards. Do not launch
   the Vision or Silvergear builds on it "to see": this board has a print head and a motor, and a wrong
   pin assignment could energise them. The same goes for the SDK's camera, printer and SD examples, and for the launch and install
@@ -26,7 +27,8 @@ the long version of this file as of 2026-12-23), with a line here only if others
   inherit it. Do not enable interrupts while PB6 is on. photo-print's code and `apx`'s printer module already do this.
 - **Leave PE15 alone**: its role is unknown.
 - **Do not interrupt a USB session with the loader half-way**, and do not unplug during one. A power
-  cycle (unplug, off, on) has always brought the stock firmware back.
+  cycle (unplug, off, on) usually brings the stock firmware back. When it does not (black screen, seen once, 2026-12-23), press the
+  **reset button in its small hole** with a paperclip: that did it (`CAMERA-TESTS.md`, "Black screen").
 - Treat any card in the camera as the owner's data, and unmount it (`diskutil unmountDisk`) before any USB session. The 2 GB FAT32
   card used first is backed up in `~/Backups/DSTT-sd-card-2026-12-20`.
 - **A push publishes** (public repository, and the web page is rebuilt from main). Push without asking (owner, 2026-12-21) unless
@@ -50,7 +52,7 @@ the long version of this file as of 2026-12-23), with a line here only if others
 | Power-up | As the Action Vision (`apx_power_domain_enable`). A program started from the flash must do this before using the sensors; one started in RAM inherits it from the stock firmware (Julien Dorra's report, 2026-12-23) |
 | Image sensors | Two, one at a time, both ID `39` at I2C `42/43`: index 0 is the front lens, index 1 the selfie lens (screen side; its picture is mirrored). I2C on PD13/PD15, **shared with the print head**; MCLK PD10; data and sync PD2..9, 11, 12, 14. Power-down, active high: PD1 (index 0), `8868` bit 12 (index 1). 640x480, about 12 frames per second. Working code: `c-programs/preview/`, `c-programs/photo-print/`; analysis: `re/sensor/notes.md` |
 | Printer | 384 dots, all bit-banged: PB6 head supply (high on), PA9 strobe (high heats), PB5 latch (idle high), PD13 clock, PD15 data, motor PD0/PE10/PA3/PE11, paper sensor PA7 (0 = paper, valid only with PB6 on), thermistor PA6 on ADC 1 (stock refuses at 404 or less). Rows are laid out reversed across the 384 dots. The stock busy loops last 1.333 times their nominal time. Stock takes no pause between jobs. Working code: `c-programs/photo-print/`; notes: `c-programs/photo-print/NOTES.md`, and of the earlier steps `re/printer/printer1.md` to `printer4.md` |
-| Interrupts, CPU | Measured on the camera: `re/interrupts.md` |
+| Interrupts, CPU | Measured on the camera: `re/interrupts.md`, `c-programs/cputests/RESULTS.md`. **Unaligned loads and stores are silently skipped.** After writing code, SPR `0x2008` = 0 while the instruction cache is off; off and on alone keeps the old code. Two caches of 8 KB; a miss costs about 41 cycles; multiply and divide 16 |
 | Battery | 3.7 V 1300 mAh (label). Level never measured by our code |
 
 The screen side is like the Silvergear's; flash, power and USB are like the Action Vision's.
@@ -77,7 +79,7 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
 
 1. The owner starts the root broker once per work session: `sudo .venv/bin/python tools/camusb.py`. The other tools then run
    without sudo. It passes any SCSI command to those USB ids; it does not protect the flash.
-2. Unmount the card, ask the owner, then `.venv/bin/python tools/ramlaunch.py DIR/build/NAME.APX` (`--dry-run` opens no USB).
+2. Unmount the card, then `.venv/bin/python tools/ramlaunch.py DIR/build/NAME.APX` (`--dry-run` opens no USB).
    It uploads what is in the file and starts it, nothing else.
    It works from stock mode, from a running image of ours, or from the loader.
 3. `tools/apxd.py`: `info`, `logs`, `follow`, `keys [seconds]`, `reboot`.
@@ -88,7 +90,8 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 ## Building and checking
 
 - Every image is run in the emulator first: each experiment folder has a `run_emu_checks.sh`.
-- Every program's `make` also makes an `.APX` file (8.3 name) for the card launcher; list: `sdboot/README.md`. `doom/image/DOOM.APX` holds the
+- Every program's `make` also makes an `.APX` file (8.3 name) for the card launcher; list: `sdboot/README.md`. It is the only form
+  programs are launched and kept in Git in; the manifest and segment files are steps of the build. `doom/image/DOOM.APX` holds the
   shareware game data; the owner agreed to keep shareware data in this repository (2026-12-23).
 - Submodules: `appotech-sdk`, `Action_Digital_Kids_Camera_DOOM` (both on branch `vision-211646` of the owner's forks), `apxtool`
   (unmodified). Push a fork before the commit here that points to it. TinyUSB must be initialised inside `appotech-sdk`.
@@ -99,7 +102,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
   `rust-sdk/REPORT.md`). Neither is in Git.
 - `.venv/`: `uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools`.
 - The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt and published from main by `.github/workflows/pages.yml`, from
-  committed files only. Its DOOM image is `doom/image/` (update it by hand after a rebuild); `emu-rs/web/camera.png` is a picture of
+  committed files only. It runs the committed `.APX` files (`doom/image/DOOM.APX`: update it by hand after a rebuild); `emu/web/camera.png` is a picture of
   Julien Dorra's mock-up, third-party.
 
 ## Where things are
@@ -111,14 +114,14 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `CAMERA-TESTS.md` | Tests still to run on the camera, and their precautions |
 | `HISTORY.md` | How each result was obtained, in detail, up to 2026-12-23 |
 | **Host tools** `tools/` | `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`); `macos-cardless/` entering the loader without a card (never tried) |
-| `emu-rs/` | The emulator, native and in a web page. `vpcemu-rs run MANIFEST` for our images, `vpcemu-rs stock` for the stock firmware. Its README lists the options, and what is measured, inferred or **invented** |
+| `emu/` | The emulator, native and in a web page. `vpcemu FILE.APX` for our programs; with no program it boots the flash, the stock firmware by default. No special cases for one program (owner, 2026-12-23). Its README lists the options, and what is measured, inferred or **invented** |
 | `appotech-sdk/` | The SDK all our images build on, the DOOM port included, with research notes (`research/*.md`) |
 | `dumps/` | `stock-flash.bin` (the restore image, sha256 `10a80f9b…987c`; original in `~/Backups/print-camera-211646/`) and `bootrom.bin` |
 | **C images** | |
 | `c-programs/preview/` | Live preview from both lenses. Ran |
 | `c-programs/photo-print/` | Prints a photo taken with the camera (named `printer5` until 2026-12-23, also in its logs). Ran. The steps before it (`printer1` to `printer4`, `sensorid`) are in Git up to commit `686abc0`, their notes in `re/printer/` and `re/sensor/` |
 | `c-programs/irqtests/` | Interrupt tests I1 to I8. Ran, all done |
-| `c-programs/cputests/` | Times or guards code sent over USB (tests C1 to C7) |
+| `c-programs/cputests/` | Times or guards code sent over USB (tests C1 to C7). Ran, all done: `RESULTS.md` |
 | `sdboot/` | Launcher that starts images from the memory card. Ran, from RAM. `hook/`: the same at power-on, **would need the flash** |
 | **Rust** `rust-sdk/` | `REPORT.md`, `NOTES.md`: how Rust works on this CPU |
 | `rust-sdk/apx/`, `apx-sys/` | Our Rust library: screen, keys (several at once: `multikeys`), sensors, printer, card, flash (read only) |

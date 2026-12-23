@@ -1,13 +1,13 @@
 #!/bin/bash
 # Run the drive image in the Rust emulator with photo-print's bench models and checks (tools/p5check.py). Host only: no USB, no camera.
-#   (cd ../../emu-rs && cargo build --release -p vpcemu-rs) && make && ./run_emu_checks.sh
+#   (cd ../../emu && cargo build --release -p vpcemu) && make && ./run_emu_checks.sh
 # Needs the DOOM image's write lists, as ../pd1000/run_emu_checks.sh (DOOM_LISTS: the folder with c-programs/photo-print/ and c-programs/preview/).
 # Output in emu-out/: per run a log, the write list, the head log and its check, the paper, a screenshot; then the reports.
 set -eu
 cd "$(dirname "$0")"
 mkdir -p emu-out; rm -f emu-out/check-*
 ROOT=../..
-EMU=$ROOT/emu-rs/target/release/vpcemu-rs
+EMU=$ROOT/emu/target/release/vpcemu
 CHECK="python3 tools/p5check.py"
 PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/drive.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
 LISTS=${DOOM_LISTS:-$ROOT}
@@ -20,7 +20,7 @@ run() {   # name, expect (c-programs/photo-print/check_writes.py), lines the hea
     local name=check-$1 expect=$2 lines=$3 seconds=$4; shift 4
     local options=()
     while [ "$1" != "--" ]; do options+=("$1"); shift; done; shift
-    env "$@" VPCEMU_WTRACE=/dev/stdout VPCEMU_HEAD=emu-out/"$name".head $EMU run build/drive.manifest.json "${options[@]}" \
+    env "$@" VPCEMU_WTRACE=/dev/stdout VPCEMU_HEAD=emu-out/"$name".head $EMU build/DRIVE.APX "${options[@]}" \
         --dump "${PAGE}:2ee00:emu-out/$name-page.raw" --paper emu-out/"$name"-paper.png --seconds "$seconds" \
         --shot "$(python3 -c "print($seconds - 0.2)")":emu-out/"$name".png -v 2> emu-out/"$name".log | $CHECK aggregate emu-out/"$name".json "$expect" 2> /dev/null
     {

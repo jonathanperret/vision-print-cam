@@ -1,0 +1,11 @@
+[package]
+name = "vpcemu"
+description = "Headless command line for the emulator core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+vpc-core = { path = "../core" }
+
+[features]
+watch = ["vpc-core/watch"]

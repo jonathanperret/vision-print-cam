@@ -1,6 +1,6 @@
 # Tests to run on the camera
 
-What only the real camera can answer. **Ask the owner before each session.** Everything here is RAM only: no flash write (V2 and V3 carry a risk of one, see there). Tick a test off by
+What only the real camera can answer. RAM launches need no question while the owner's broker is running (`AGENTS.md`); the tests that ask for a go-ahead below still do. Everything here is RAM only: no flash write (V2 and V3 carry a risk of one, see there). Tick a test off by
 moving its result, with date, build and log name, to the file it belongs to (AGENTS.md or the notes named).
 
 ## Interrupts (background: `re/interrupts.md`)
@@ -10,9 +10,8 @@ Do not enable interrupts while the print head supply (PB6) is on: anything that 
 
 ## The CPU itself (`c-programs/cputests/`)
 
-C1 to C7: speed of instructions, memory and caches, odd results, optional instructions, exceptions; what each is and how to run it: `c-programs/cputests/README.md`.
-**Not run yet**: checked in the emulator only. The first launch (2026-12-23, 15:06) did not take place: `irqtests` was told to go back to the loader, the camera
-left USB and did not come back in 25 s, nor in the minute after. Nothing had been sent. Cause unknown; it takes a power cycle.
+C1 to C7 **done on 2026-12-23**: `c-programs/cputests/RESULTS.md`. Left: C8, the vendor's own opcodes (`run.py --cust`), only if they are ever needed.
+Launching from stock mode worked every time that day; sending a running image back to the loader is what left the camera black (last section).
 
 ## USB entry (background: `re/usb-entry.md`)
 
@@ -138,3 +137,13 @@ Later the same day: cable replugged, `diskutil unmountDisk` on the card first, a
 this supports the guess and does not prove it. **Unmount the card before every session.**
 At 10:42 the unmount itself was refused once: Spotlight (`mds_stores`) was indexing the card, so macOS does use it on its own after each plug-in.
 Retrying a little later worked, and so did the dump session after it.
+
+## Black screen, fixed with the reset hole (2026-12-23)
+
+At 15:06 the running `irqtests` image was sent back to the loader, to start `cputests`. The loader appeared but never became usable, then the
+camera left USB. Nothing had been uploaded, and no log shows a write to the flash. Afterwards the screen stayed black. These did **not** help:
+replugging, holding POWER for 15 s, another cable. On both ports of the Mac, macOS noticed a device and failed to identify it
+(`createDevice: failed to create device`, then `persistent enumeration failures`). Pressing the button in the camera's reset hole brought the
+stock firmware back at once (`1908:3282`, then `0219:3280` with the card), so the flash was intact.
+**Cause not proven.** Likely: the processor or the power chip was stuck, and the battery kept it so through every unplugging (the power chip keeps
+its registers while the battery or USB is connected: `appotech-sdk/research/spi-boot-recovery.md`). **Try the reset hole first** next time.

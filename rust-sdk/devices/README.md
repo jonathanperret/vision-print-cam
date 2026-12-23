@@ -1,7 +1,7 @@
 # devices: sensors, printer, memory card and flash from Rust
 
 An example program, and the checks, for the four modules added to [`apx`](../apx) on 2026-12-23: `camera`, `printer`, `card`, `flash`.
-**It has run in the emulator only (`emu-rs`, whose sensors, paper and card are invented models), never on the camera.** What did run on
+**It has run in the emulator only (`emu`, whose sensors, paper and card are invented models), never on the camera.** What did run on
 the camera is the code underneath: photo-print's C files for the sensors and the printer, unchanged; the SDK's one-bit card driver
 (`sdboot/`); and the flash set-up, which writes the same registers with the same values in the same order as the reader
 `tools/camdump.py` used to dump this camera's flash (compared line by line with `tools/flash-reader/flstub.py`, 2026-12-23).
@@ -65,11 +65,11 @@ Each module needs its C files linked; the [Makefile](Makefile) names them. What 
 ## Build and check
 
 ```sh
-make                      # build/devices.elf, build/devices.manifest.json (Rust toolchain: ../toolchain)
+make                      # build/devices.elf, build/DEVICES.APX (Rust toolchain: ../toolchain)
 ./run_emu_checks.sh       # about 5 minutes; reports in emu-out/
 ```
 
-The built image is in Git (`build/devices.elf`, its manifest and segments; build `20f54400c6b06793`, made on the Mac). Results of 2026-12-23, **in the
+The built image is in Git (`build/DEVICES.APX`, `build/devices.elf`; build `20f54400c6b06793`, made on the Mac). Results of 2026-12-23, **in the
 emulator**, 16 runs with photo-print's checks:
 
 | What | Result |

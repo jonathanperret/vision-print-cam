@@ -16,5 +16,5 @@ launching build/vpc-demo.manifest.json
 [emu    5.6210s pc=02184744] PLL1: CPU clock 96000000 Hz
 [emu    5.6210s pc=02181444] backlight ON (PM 0x54 = 41)
 [emu    5.6210s pc=02181444] PM 0x40 = 02: main power domain released
-vpcemu-rs: 5.621 emulated seconds in 1.429 s (3.9x), power-off sequence sent to the PM chip; 133 DMA frames (23.7 per emulated second), 1848 PIO bytes, 10214400 panel pixels, pc=02181448
-vpcemu-rs: 0 bytes read from the BootROM area, 0 bytes exchanged with the SPI flash, 3757746 register reads, 540024 register writes, 805853987 cycles
+vpcemu: 5.621 emulated seconds in 1.429 s (3.9x), power-off sequence sent to the PM chip; 133 DMA frames (23.7 per emulated second), 1848 PIO bytes, 10214400 panel pixels, pc=02181448
+vpcemu: 0 bytes read from the BootROM area, 0 bytes exchanged with the SPI flash, 3757746 register reads, 540024 register writes, 805853987 cycles

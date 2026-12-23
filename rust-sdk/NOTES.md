@@ -1,7 +1,7 @@
 # Rust on the JT5295: detailed notes
 
 Study of 2026-12-20, done in a cloud Linux machine (4 cores). No camera was involved: everything that "runs" below ran in
-`emu-rs`. The short version is [REPORT.md](REPORT.md). Each statement says how it was established; "read" means read in the source
+`emu`. The short version is [REPORT.md](REPORT.md). Each statement says how it was established; "read" means read in the source
 named, "run" means done here.
 
 Versions used: rustc `1.103.0-nightly (1e69bab43 2026-12-19)` (toolchain `nightly-2026-12-20`), rustc_codegen_gcc `43c8b8dc`
@@ -160,8 +160,7 @@ documented in `appotech-sdk/research/*.md`. The SDK is polled (`apx_*_poll`, `ap
 ## 4. One application, camera and simulation
 
 - Already true at the image level: the emulator runs the camera's image unmodified, so the Rust program above is the same bytes in
-  both. `vpc-core` has no dependencies and is the same code natively and in WebAssembly, so the image would run in the page too
-  (the page's file names are fixed to the DOOM build: `doom.manifest.json`; not tried).
+  both. `vpc-core` has no dependencies and is the same code natively and in WebAssembly, and the page runs the images too.
 - As a host back end (the application compiled for the PC or wasm and linked with the simulator): `vpc-core`'s interface is a
   machine (`Emu::enter`, `step_slice`, `render_rgba`, `Keys`, the `Host` trait), with the peripherals modelled at register level
   behind the CPU's `l.mfspr`/`l.mtspr`. To reuse those models without the CPU, the SDK would need its register access behind a

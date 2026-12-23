@@ -20,11 +20,11 @@ chosen without evidence.
 | `main.c` | Start-up, keys, screen, report pages. No register write |
 | `gen_pattern.py` | The pattern in the stock buffer layout: writes `pattern.inc` (built into the image) and `emu-out/pattern-intended.png`; also the PNG writer of the checks |
 | `stock_loops.S` | Byte copies of the stock busy loops `delay20` 0x020499c0 (the strobe timer), `delay_ms` 0x020272d8, `delay500` 0x02049984 |
-| [../emu-rs/core/src/lab.rs](../../emu-rs/core/src/lab.rs) | The emulator's bench models used here (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu-rs`, whose bench models give the same traces, see [../emu-rs/core/src/lab.rs](../../emu-rs/core/src/lab.rs)): printer3's plus `VPCEMU_ADC1_AT=T:n` (the thermistor reading changes at T) and `VPCEMU_HEAD=file`, an **invented** head model (below). The same head model also draws the paper (`--paper FILE.png`, `emu-out/RUN-paper.png`; on the local web page `?prog=printer4`): dot 383 on the left and the first line on top, the orientation in which this pattern reads correctly, as on the real print |
+| [../emu/core/src/lab.rs](../../emu/core/src/lab.rs) | The emulator's bench models used here (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu`, whose bench models give the same traces, see [../emu/core/src/lab.rs](../../emu/core/src/lab.rs)): printer3's plus `VPCEMU_ADC1_AT=T:n` (the thermistor reading changes at T) and `VPCEMU_HEAD=file`, an **invented** head model (below). The same head model also draws the paper (`--paper FILE.png`, `emu-out/RUN-paper.png`; on the local web page `?prog=printer4`): dot 383 on the left and the first line on top, the orientation in which this pattern reads correctly, as on the real print |
 | `check_head.py` | Rebuilds from the head log what the head received, compares it pass by pass with the stock rule, draws the "printed" PNG |
 | `check_writes.py`, `check_disasm.py`, `run_emu_checks.sh` | printer3's checks, extended for the strobe, latch, clock, data and I2C |
 
-Build: `cd printer4 && PATH=$PWD/../.venv/bin:$PATH make`; checks: `(cd ../emu-rs && cargo build --release -p vpcemu-rs) && ./run_emu_checks.sh` (about 70 s).
+Build: `cd printer4 && PATH=$PWD/../.venv/bin:$PATH make`; checks: `(cd ../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh` (about 70 s).
 
 ## The stock print path (stock unless marked)
 

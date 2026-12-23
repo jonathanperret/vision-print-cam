@@ -5,7 +5,7 @@ import json, os, subprocess, sys, tempfile
 from pathlib import Path
 import run
 KEEP = {0: 0x0008, 1: 0x0063, 3: 0xa001, 4: 0x8c00}         # as ../irqtests/check.py: printer, lamp and PE15 pins
-MINE = {0x18, 0x50, 0x40, 0x1814, 0x2000, 0x4800, 0x9828, 0x9830, 0x9834, 0x9838}      # 0x1814: data cache, write back and drop (the SDK's apx_cache_flush_range)
+MINE = {0x18, 0x50, 0x40, 0x1814, 0x2000, 0x2008, 0x4800, 0x9828, 0x9830, 0x9834, 0x9838}      # 0x1814: data cache, write back and drop (the SDK's apx_cache_flush_range); 0x2008 = 0: instruction cache, as the SDK's app_launch.c
 other = set(json.loads((run.HERE / '../irqtests/printer1-writes.json').read_text()))
 SETS = ('speed', 'values', 'faults', 'optional')
 if len(sys.argv) < 2:
@@ -15,7 +15,7 @@ for name in sys.argv[1:]:
     run.jobs.clear(); getattr(run, name)()
     with tempfile.TemporaryDirectory() as d:
         jobs = Path(d) / 'jobs'; jobs.write_bytes(run.pack(run.jobs, run.assemble(run.jobs)))
-        out = subprocess.run([run.ROOT / 'emu-rs/target/release/vpcemu-rs', 'doom', '--manifest', run.HERE / 'build/cputests.manifest.json', '--wad', jobs, '--headless', '--timer3', '--seconds', '8', '-v'],
+        out = subprocess.run([run.ROOT / 'emu/target/release/vpcemu', run.HERE / 'build/CPUTESTS.APX', '--ram-at', f'1:{run.JOBS:x}:{jobs}', '--timer3', '--seconds', '9', '-v'],
                              capture_output=True, text=True, env={**os.environ, 'VPCEMU_IRQ': 'on', 'VPCEMU_WTRACE': '/dev/stdout'})
     problems, seen = set(), set()
     for line in out.stdout.splitlines():

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run the pd1000 image in the Rust emulator with photo-print's bench models and photo-print's checks (../../c-programs/photo-print: check_writes.py,
 # check_disasm.py, check_head.py, through tools/p5check.py, which only points them at this image). Host only: no USB, no camera.
-#   (cd ../../emu-rs && cargo build --release -p vpcemu-rs) && make && ./run_emu_checks.sh
+#   (cd ../../emu && cargo build --release -p vpcemu) && make && ./run_emu_checks.sh
 # Needs the DOOM image's write lists, made by ../../c-programs/photo-print/run_emu_checks.sh and ../../c-programs/preview/run_emu_checks.sh (the reference for every
 # register write of the SDK side, as in photo-print).
 # The capture block sends a synthetic scene (tools/gen_scene.py; the emulator's --scene): "busy" has edges around the reticle, "blank" none.
@@ -13,7 +13,7 @@ cd "$(dirname "$0")"
 mkdir -p emu-out
 rm -f emu-out/pd1000-*
 ROOT=../..
-EMU=$ROOT/emu-rs/target/release/vpcemu-rs
+EMU=$ROOT/emu/target/release/vpcemu
 CHECK="python3 tools/p5check.py"
 HEAD="python3 $ROOT/c-programs/photo-print/check_head.py"
 NM=$ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm
@@ -34,7 +34,7 @@ run() {   # name, expect, lines, seconds, scene, then emulator options, then "--
     local name=pd1000-$1 expect=$2 lines=$3 seconds=$4 scene=$5; shift 5
     local options=()
     while [ "$1" != "--" ]; do options+=("$1"); shift; done; shift
-    env $CAM "$@" VPCEMU_WTRACE=/dev/stdout VPCEMU_HEAD=emu-out/"$name".head $EMU run build/pd1000.manifest.json --scene emu-out/$scene.pgm \
+    env $CAM "$@" VPCEMU_WTRACE=/dev/stdout VPCEMU_HEAD=emu-out/"$name".head $EMU build/PD1000.APX --scene emu-out/$scene.pgm \
         "${options[@]+"${options[@]}"}" --dump "${TICKET}:2ee00:emu-out/$name-buffer.raw" \
         --paper emu-out/"$name"-paper.png --seconds "$seconds" --shot "$(python3 -c "print($seconds - 0.2)")":emu-out/"$name".png -v \
         2> emu-out/"$name".log | $CHECK aggregate emu-out/"$name".json "$expect"

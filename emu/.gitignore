@@ -1,0 +1,6 @@
+# Build outputs
+/target/
+/web/vpc.wasm
+# copies of committed files, made by copy-assets.sh
+/web/assets/
+/shots/
