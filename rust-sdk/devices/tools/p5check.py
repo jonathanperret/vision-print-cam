@@ -18,13 +18,15 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 P5 = HERE.parent.parent / 'c-programs' / 'photo-print'
-sys.path.insert(0, str(P5))
+sys.path[:0] = [str(P5), str(HERE.parent / 'apx' / 'tools')]
 import check_writes as cw
+import rust_writes
 
 ELF = HERE / 'build' / 'devices.elf'
 SILENT = ('lib.rs', 'camera.rs', 'card.rs', 'display.rs', 'flash.rs', 'printer.rs', 'keys.rs', 'console.rs', 'time.rs', 'panic.rs', 'photo.c',
           'storage.c', 'fatfs_diskio.c', 'ff.c', 'ffunicode.c', 'stock_loops.S')
 cw.IMAGE_ELF, cw.SILENT_FILES = ELF, SILENT
+rust_writes.install(cw)      # the sensor's and the capture block's writes: apx's Rust files, in place of photo-print's C files
 
 ALL = 0xffffffff
 EXTRA = {

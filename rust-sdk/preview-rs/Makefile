@@ -4,8 +4,7 @@
 #
 # The C side is ../../c-programs/preview/Makefile's, unchanged: the standalone SDK (../../appotech-sdk, which has the panel's TE sync), the same
 # files, flags and defines. Deliberately NOT built, as there: camera.c and camera_files.c (the Action Vision path pulses PD0, a motor
-# phase on this board), the printer, the flash driver, SD, FatFs, JPEG, audio, microphone, battery. Plus spr.c, the two special-register
-# accessors as functions.
+# phase on this board), the printer, the flash driver, SD, FatFs, JPEG, audio, microphone, battery.
 # The Rust side is ../demo/Makefile's: one cargo call (rustc_codegen_gcc, -Zbuild-std) into one static library, linked by GCC.
 ROOT    := $(abspath ../..)
 SDK     := $(ROOT)/appotech-sdk
@@ -46,7 +45,7 @@ TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_
 RUST_SRCS := $(wildcard src/*.rs ../apx/src/*.rs ../apx-sys/src/*.rs) Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
-    $(RUST_SRCS) spr.c preview.ld Makefile gen_tables.py $(ROOT)/c-programs/preview/gen_tables.py $(DUMP); \
+    $(RUST_SRCS) preview.ld Makefile $(DUMP); \
     printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | shasum -a 256 | cut -c1-16)
 
 # ../../c-programs/preview/Makefile's flags.
@@ -60,7 +59,6 @@ SDKINC  := -I$(SDK)/include -I$(SDK)/boards/$(BOARD) -I$(SDK)/third_party/fatfs 
 SDK_CFLAGS := -g $(OPT_SDK) $(COMMON) -Werror $(SDKINC) $(SDKDEFS)
 SDK_LTO_CFLAGS := $(SDK_CFLAGS) -flto -fuse-linker-plugin
 LTO_PLACED_OBJS := $(BUILD)/sdk/uart.o $(BUILD)/sdk/adc.o
-APP_CFLAGS := -g -Os -std=gnu11 $(COMMON) -Werror $(SDKINC)
 
 .DEFAULT_GOAL := all
 .PHONY: all clean FORCE
@@ -70,7 +68,7 @@ $(BUILD)/buildid.stamp: FORCE | $(BUILD)
 $(BUILD)/sdk/debug.o $(BUILD)/sdk/trace.o: $(BUILD)/buildid.stamp
 all: $(BUILD)/$(NAME).manifest.json $(BUILD)/PREVIEWR.APX
 
-$(BUILD) $(BUILD)/sdk $(BUILD)/tusb $(BUILD)/app:
+$(BUILD) $(BUILD)/sdk $(BUILD)/tusb:
 	mkdir -p $@
 
 $(BUILD)/sdk/%.o: $(SDK)/src/%.c | $(BUILD)/sdk
@@ -89,25 +87,23 @@ $(BUILD)/sdk/usb_all.o: $(TUSB_UNIT) | $(BUILD)/sdk
 	$(CC) $(SDK_LTO_CFLAGS) -r -nostdlib -nostartfiles -flinker-output=nolto-rel -o $@ $^
 $(BUILD)/libappotech.a: $(SDK_OBJS) $(BUILD)/sdk/usb_all.o
 	rm -f $@ && $(AR) rcs $@ $^
-$(BUILD)/app/spr.o: spr.c | $(BUILD)/app
-	$(CC) $(APP_CFLAGS) -c $< -o $@
 
-# The ID 39 register table, its config and the scaler filter, cut out of this camera's dump and checked by ../../c-programs/preview/gen_tables.py.
-$(BUILD)/stock_tables.rs: gen_tables.py $(ROOT)/c-programs/preview/gen_tables.py $(DUMP) | $(BUILD)
-	python3 gen_tables.py $(DUMP) $@
+# apx's sensor tables (../apx/src/stock_tables.rs) against this camera's dump.
+$(BUILD)/tables.stamp: ../apx/tools/gen_tables.py ../apx/src/stock_tables.rs $(DUMP) | $(BUILD)
+	python3 ../apx/tools/gen_tables.py --check && touch $@
 
 RUSTFLAGS := -Zcodegen-backend=$(BACKEND) -Cpanic=abort \
     -Cllvm-args=-mappotech -Cllvm-args=-fno-delayed-branch -Cllvm-args=-fno-pic
 
-$(RUST_LIB): $(RUST_SRCS) $(BUILD)/stock_tables.rs $(BUILD)/buildid.stamp
+$(RUST_LIB): $(RUST_SRCS) $(BUILD)/tables.stamp $(BUILD)/buildid.stamp
 	APX_BUILD_ID=$(BUILD_ID) CG_GCCJIT_LIBRARY_PATH=$(GCCJIT) PATH=$(abspath $(dir $(GCCJIT))../bin):$(PREFIX)/bin:$$PATH RUSTFLAGS='$(RUSTFLAGS)' \
 	    cargo +$(TOOLCHAIN) build $(if $(filter release,$(PROFILE)),--release) --target $(TARGET_JSON) \
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 
-$(BUILD)/$(NAME).elf: $(BUILD)/sdk/startup.o $(BUILD)/app/spr.o $(RUST_LIB) $(BUILD)/libappotech.a preview.ld
+$(BUILD)/$(NAME).elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a preview.ld
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tpreview.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/$(NAME).map -o $@ \
-	    $(BUILD)/sdk/startup.o $(BUILD)/app/spr.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
+	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
 	$(OBJDUMP) -d $@ > $(BUILD)/$(NAME).disasm
 	$(SIZE) $@
 

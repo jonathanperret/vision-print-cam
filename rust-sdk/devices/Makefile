@@ -2,7 +2,7 @@
 #
 #   make        build/devices.elf + build/devices.manifest.json (same format as the other images)
 #
-# ../pd1000/Makefile's, with the C behind apx's features flash, card, camera and printer. To use one of them in a program of your own, take
+# ../pd1000/Makefile's, with the C behind apx's features flash, card and printer. To use one of them in a program of your own, take
 # the lines marked with its name. photo-print's files are compiled from where they are, unchanged. Deliberately NOT built, as there: camera.c and
 # camera_files.c (the Action Vision path pulses PD0, a motor phase on this board), the Silvergear printer, JPEG, microphone, battery.
 #
@@ -50,14 +50,14 @@ SDK_S   := clock_pair.S hwmuldiv.S
 SDK_OBJS := $(patsubst %.c,$(BUILD)/sdk/%.o,$(SDK_C)) $(patsubst %.S,$(BUILD)/sdk/%.o,$(SDK_S)) $(patsubst %.c,$(BUILD)/fat/%.o,$(FAT_C))
 TINYUSB := $(SDK)/third_party/tinyusb/src
 TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_disk.o $(BUILD)/tusb/tusb.o $(BUILD)/tusb/tusb_fifo.o $(BUILD)/tusb/usbd.o
-# printer: printer_stock.c photo.c stock_loops.S (and stock_tables.inc); camera: sensor_stock.c capture_stock.c (and stock_tables.inc)
-P5_C    := printer_stock.c photo.c sensor_stock.c capture_stock.c
+# printer: printer_stock.c photo.c stock_loops.S; camera: no C file, it is all in apx
+P5_C    := printer_stock.c photo.c
 P5_OBJS := $(patsubst %.c,$(BUILD)/p5/%.o,$(P5_C)) $(BUILD)/p5/stock_loops.o
 RUST_SRCS := $(wildcard src/*.rs ../apx/src/*.rs ../apx-sys/src/*.rs) Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
     $(addprefix $(SDK)/third_party/fatfs/,$(FAT_C) ff.h ffconf.h diskio.h) \
-    $(addprefix $(P5)/,$(P5_C) stock_loops.S photo.h printer_stock.h sensor_stock.h capture_stock.h gen_tables.py) \
+    $(addprefix $(P5)/,$(P5_C) stock_loops.S photo.h printer_stock.h) \
     $(RUST_SRCS) devices.ld Makefile $(DUMP); \
     printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
 
@@ -111,20 +111,20 @@ $(BUILD)/sdk/usb_all.o: $(TUSB_UNIT) | $(BUILD)/sdk
 $(BUILD)/libappotech.a: $(SDK_OBJS) $(BUILD)/sdk/usb_all.o
 	rm -f $@ && $(AR) rcs $@ $^
 
-# photo-print's hardware files, from c-programs/photo-print/, with photo-print's rules: not LTO (check_disasm.py names their functions), the ID 39 tables
-# cut out of this camera's dump by photo-print's gen_tables.py, sensor_stock.c without cross-jumping.
-$(BUILD)/stock_tables.inc: $(P5)/gen_tables.py $(DUMP) | $(BUILD)
-	python3 $(P5)/gen_tables.py $(DUMP) $@
-$(BUILD)/p5/sensor_stock.o: EXTRA_FILE_CFLAGS := -fno-crossjumping
-$(BUILD)/p5/%.o: $(P5)/%.c $(P5)/printer_stock.h $(P5)/sensor_stock.h $(P5)/capture_stock.h $(P5)/photo.h $(BUILD)/stock_tables.inc | $(BUILD)/p5
-	$(CC) $(APP_CFLAGS) $(EXTRA_FILE_CFLAGS) -MMD -MP -c $< -o $@
+# photo-print's printer files, from c-programs/photo-print/, with photo-print's rules: not LTO (check_disasm.py names their functions).
+$(BUILD)/p5/%.o: $(P5)/%.c $(P5)/printer_stock.h $(P5)/photo.h | $(BUILD)/p5
+	$(CC) $(APP_CFLAGS) -MMD -MP -c $< -o $@
 $(BUILD)/p5/stock_loops.o: $(P5)/stock_loops.S | $(BUILD)/p5
 	$(CC) -g $(COMMON) -c $< -o $@
+
+# apx's sensor tables (../apx/src/stock_tables.rs) against this camera's dump.
+$(BUILD)/tables.stamp: ../apx/tools/gen_tables.py ../apx/src/stock_tables.rs $(DUMP) | $(BUILD)
+	python3 ../apx/tools/gen_tables.py --check && touch $@
 
 RUSTFLAGS := -Zcodegen-backend=$(BACKEND) -Cpanic=abort \
     -Cllvm-args=-mappotech -Cllvm-args=-fno-delayed-branch -Cllvm-args=-fno-pic
 
-$(RUST_LIB): $(RUST_SRCS) $(BUILD)/buildid.stamp
+$(RUST_LIB): $(RUST_SRCS) $(BUILD)/tables.stamp $(BUILD)/buildid.stamp
 	APX_BUILD_ID=$(BUILD_ID) CG_GCCJIT_LIBRARY_PATH=$(GCCJIT) PATH=$(abspath $(dir $(GCCJIT))../bin):$(PREFIX)/bin:$$PATH RUSTFLAGS='$(RUSTFLAGS)' \
 	    cargo +$(TOOLCHAIN) build $(if $(filter release,$(PROFILE)),--release) --target $(TARGET_JSON) \
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
