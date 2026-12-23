@@ -15,7 +15,6 @@ import io
 import struct
 import sys
 from pathlib import Path
-from PIL import Image, ImageDraw
 
 W, H, FRAMES = 320, 240, 30
 FRAME_BUFFER, RAM_END = 0x02151e00, 0x02400000  # the first frame buffer, as allocated in the emulator
@@ -23,6 +22,7 @@ NAMES = ('ok', 'odmlok', 'neg', 'frame', 'frame0', 'stack', 'audio', 'odml', 'so
 
 
 def picture(i):
+    from PIL import Image, ImageDraw          # lazy: avi() and the helpers below need no Pillow
     im = Image.new('RGB', (W, H), (30, 60, 160))
     ImageDraw.Draw(im).rectangle((10 * i, 60, 10 * i + 60, 160), fill=(230, 40, 40))
     b = io.BytesIO()
