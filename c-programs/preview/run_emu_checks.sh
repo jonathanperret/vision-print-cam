@@ -27,6 +27,8 @@ run() {   # name, seconds, image options and emulator options, then environment 
         2> emu-out/"$name".log | python3 check_writes.py aggregate emu-out/"$name".json
     grep -E "^vpcemu(-rs)?:" emu-out/"$name".log | cut -c1-200
 }
+# DOOM_ONLY=1: only section 6, the DOOM image's write lists (the checks workflow makes them for the Rust programs)
+if [ -z "${DOOM_ONLY:-}" ]; then
 # 1. no sensor (the plain emulator): the image must say so and stay alive
 run preview-absent-zero      5 "$PREVIEW --key 3:M:0.3" A=1
 run preview-absent-stocklike 5 "$PREVIEW" VPCEMU_SPR="$STOCKLIKE"
@@ -54,6 +56,7 @@ run preview-pb6high 3 "$PREVIEW" VPCEMU_SPR="$STOCKLIKE,8004=00000040" VPCEMU_SE
 env VPCEMU_SPR="$REAL" VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_WTRACE=/dev/stdout $EMU $PREVIEW --seconds 12 --key 4.5:POWER:4.5 -v \
     2> emu-out/preview-poweroff.log | python3 check_writes.py aggregate emu-out/preview-poweroff.json
 grep -E "^vpcemu(-rs)?:" emu-out/preview-poweroff.log | cut -c1-200
+fi
 # 6. the DOOM image, for the comparison of everything that is not this folder's code
 run doom-zero      11 "$DOOM" A=1
 run doom-stocklike 11 "$DOOM" VPCEMU_SPR="$STOCKLIKE"
@@ -61,6 +64,7 @@ run doom-ones      11 "$DOOM" VPCEMU_SPR="$ONES"
 env VPCEMU_SPR="$STOCKLIKE" VPCEMU_WTRACE=/dev/stdout $EMU $DOOM --seconds 17 --key 8:POWER:5 -v \
     2> emu-out/doom-poweroff.log | python3 check_writes.py aggregate emu-out/doom-poweroff.json
 grep -E "^vpcemu(-rs)?:" emu-out/doom-poweroff.log | cut -c1-200
+[ -z "${DOOM_ONLY:-}" ] || exit 0
 
 python3 check_writes.py list emu-out/preview-*.json > emu-out/writes-by-pc.txt
 python3 check_disasm.py -v > emu-out/disasm-report.txt || echo "check_disasm.py: PROBLEMS, see emu-out/disasm-report.txt"

@@ -47,6 +47,7 @@ doom() {   # name, seconds, then emulator options and environment assignments
 }
 doom zero 11 "" & doom stocklike 11 "$DOOM_STOCKLIKE" & doom ones 11 "$DOOM_ONES" & doom poweroff 17 "$DOOM_STOCKLIKE" --key 8:POWER:5 &
 wait
+[ -z "${DOOM_ONLY:-}" ] || exit 0      # DOOM_ONLY=1: only these write lists
 DOOM_JSON="$(ls emu-out/doom-*.json) $(ls ../preview/emu-out/doom-*.json)"
 
 run() {   # name, expect, lines, seconds, then emulator options, then "--", then environment assignments
