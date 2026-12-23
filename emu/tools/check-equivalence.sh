@@ -10,6 +10,8 @@
 # the C emulator's recording exactly; with the new one the pictures and the sound are unchanged, sizes, cycle counts and hashes are not.
 # Again the same day for the DOOM image that can unpack its own data: pictures and sound unchanged; and for the timing measured on the camera:
 # same scenes, other moments.
+# And for the DOOM image whose flash driver no longer checks the chip's ID (76 bytes less): pictures unchanged, the same sound 10 to 16 samples
+# (1 ms at most) earlier.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"; cd "$here/.."
 out="$1"
