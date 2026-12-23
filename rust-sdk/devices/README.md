@@ -95,4 +95,4 @@ images in Git are unchanged.
 
 **On the camera** (2026-12-23): live view, saving to the card and printing all worked; the whole flash was read correctly
 (its settings sector has changed since `dumps/stock-flash.bin`, so the CRC is another one). Figures in `../../CAMERA-TESTS.md`, R1. That was build
-`f46c853cb2aa6f7b`; the present one, without the wait between jobs, has only run in the emulator.
+`f46c853cb2aa6f7b`; the present one, without the wait between jobs, ran on the camera the same day (owner: printing worked fine).
