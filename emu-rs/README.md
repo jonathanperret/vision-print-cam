@@ -123,10 +123,13 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--sensors`, `--sensor-log FILE` | `VPCEMU_SENSOR=1`, `VPCEMU_SENSOR_LOG` | two ID 39 sensors at 42, page register fd, power-downs PD1 and 0x8868 bit 12 | **invented** |
 | `--dvp`, `--dvp-ms MS`, `--dvp-stall N` | `VPCEMU_DVP=1`, ... | capture block writing NV21 test-pattern frames | **invented** |
 | `--scene FILE` | | with `--dvp`: frames made from this 640 x 480 picture (binary PGM or raw luma: grey, chroma 128; binary PPM: with its chroma, nearest sample), box-averaged for the scaled path, mirrored | **invented** (rust-sdk/pd1000; the colour is new) |
+| `--selfie-scene FILE` | | the same for the selfie lens (sensor 1) alone; without it both lenses see `--scene`. The page does it too: its test scene shows a made-up face to the selfie lens, and choosing two picture files gives the second to it |
 | `--te-ms MS` | `VPCEMU_TE_MS` | the panel's tearing-effect event every MS | **invented** |
 | `--head-log FILE` | `VPCEMU_HEAD` | 384-dot head: shift register on PD13/PD15, latch PB5, strobe PA9 with PB6; P/M/L/S/X event lines | **invented** (the usual interface, as the stock driver drives it) |
 | `--paper FILE.png` | (`PAPER_STRIP=1` on the page) | the printed strip, written at the end of the run | **invented**, see below |
 | `--sd FILE`, `--sd-out FILE` | `VPCEMU_SD`, `VPCEMU_SD_OUT` | an SD card on the SD0 controller (0x9880..0x98a4) holding the image FILE (whole card, sector 0 first: MBR or bare volume); `--sd-out` writes the card back at the end if the image wrote to it | **invented**, see below |
+| `--flash-id HEX` | | what the flash chip answers to command `9f`: `5e4015` by default (read on this project's camera). Another 211646, Julien Dorra's, answers `856015` (their [DEVLOG.md](https://github.com/juliendorra/pocket-dimensional-1000/blob/main/DEVLOG.md)); an image that insists on the first is refused there. Only the identity changes, not the chip's behaviour |
+| `--flash-out FILE` | | at the end of the run, writes the 2 MiB flash as the firmware left it, only if the firmware programmed or erased something. Refuses the file the flash was loaded from and `dumps/stock-flash.bin` |
 
 `VPCEMU_DUMP=ADDR:LEN:FILE` (LEN in decimal) is `--dump`. The paper: the stepper phases PD0, PE10, PA3, PE11 move it through the stock
 half-step table (forward = paper out, as seen on the camera in printer3), one dot row (0.125 mm) per 4 half-steps; each strobe adds its

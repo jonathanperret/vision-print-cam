@@ -99,6 +99,8 @@ fn usage() -> ! {
          \x20 --trace               after each screenshot, print cycle count, PC and hashes of picture, RAM and registers\n\
          \x20 --root DIR            the project folder (default: found from the program's own path, else the current folder)\n\
          \x20 --manifest FILE, --wad FILE, --no-wad, --flash FILE, --no-flash, --bootrom FILE, --no-bootrom,\n\
+         \x20 --flash-id HEX        the flash chip's identity (default 5e4015, this project's camera; another 211646 has 856015)\n\
+         \x20 --flash-out FILE      at the end, write the 2 MiB flash there if the firmware changed it (never over the image it came from)\n\
          \x20 --ram-zero, --headless (accepted, always on), -v, -vv\n\
          \x20 --profile             sample the PC (VPC_PROFILE_OUT=FILE writes \"pc count\" lines)\n\
          \x20 --dump ADDR:LEN:FILE  write LEN bytes of memory at ADDR (hex) to FILE, raw, at the end of the run\n\
@@ -121,6 +123,7 @@ fn usage() -> ! {
          \x20 --sd FILE             an invented SD card holding this image (whole card, sector 0 first; SDHC, size rounded up to 512 KiB) [VPCEMU_SD]\n\
          \x20 --sd-out FILE         at the end, write the card image there if the image wrote to it [VPCEMU_SD_OUT]\n\
          \x20 --scene FILE          the capture block sends this 640 x 480 picture (binary PGM, raw luma, or colour PPM) instead of its test pattern\n\
+         \x20 --selfie-scene FILE   the same for the selfie lens (sensor 1) alone; without it both lenses see --scene\n\
          \x20 (VPCEMU_DUMP=ADDR:LEN:FILE is --dump with LEN in decimal, as in the C copies)\n"
     );
     std::process::exit(2)
@@ -323,6 +326,8 @@ fn main() {
     let mut trace_files: [Option<String>; 3] = [None, None, None];
     let mut paper_png: Option<String> = None;
     let mut sd_out: Option<String> = None;
+    let mut flash_out: Option<String> = None;
+    let mut flash_id: Option<[u8; 3]> = None;
     // the C copies' environment variables
     for (name, value) in std::env::vars() {
         let Some(key) = name.strip_prefix("VPCEMU_") else { continue };
@@ -461,17 +466,27 @@ fn main() {
                 lab_on = true;
             }
             "--sd-out" => sd_out = Some(value()),
-            "--scene" => {
+            "--scene" | "--selfie-scene" => {
                 let file = value();
                 let data = fs::read(&file).unwrap_or_else(|_| die(format!("cannot open {}", file)));
-                if data.starts_with(b"P6") {
-                    let (y, vu) = scene_ppm(&data).unwrap_or_else(|e| die(format!("{}: {}", file, e)));
-                    lab.scene = Some(y);
-                    lab.scene_vu = Some(vu);
+                let (y, vu) = if data.starts_with(b"P6") {
+                    scene_ppm(&data).map(|(y, vu)| (y, Some(vu)))
                 } else {
-                    lab.scene = Some(scene_luma(&data).unwrap_or_else(|e| die(format!("{}: {}", file, e))));
+                    scene_luma(&data).map(|y| (y, None))
+                }
+                .unwrap_or_else(|e| die(format!("{}: {}", file, e)));
+                if a == "--scene" {
+                    (lab.scene, lab.scene_vu) = (Some(y), vu);
+                } else {
+                    (lab.selfie, lab.selfie_vu) = (Some(y), vu);
                 }
                 lab_on = true;
+            }
+            "--flash-out" => flash_out = Some(value()),
+            "--flash-id" => {
+                let v = value();
+                let n = u32::from_str_radix(&v, 16).ok().filter(|_| v.len() == 6).unwrap_or_else(|| usage());
+                flash_id = Some([(n >> 16) as u8, (n >> 8) as u8, n as u8]);
             }
             "--timer3" | "--sensors" | "--dvp" => {
                 lab.set(if a == "--sensors" { "SENSOR" } else { &a[2..] }.to_ascii_uppercase().as_str(), "1").unwrap_or_else(|e| die(e));
@@ -497,7 +512,17 @@ fn main() {
             }
         }
     }
+    if let Some(out) = &flash_out {
+        // the dump in the repository is the camera's restore image
+        let same = |p: &Path| matches!((fs::canonicalize(out), fs::canonicalize(p)), (Ok(a), Ok(b)) if a == b);
+        if same(Path::new(&flash)) || same(&root.join("dumps/stock-flash.bin")) {
+            die(format!("--flash-out {}: this is the flash image itself; choose another file", out));
+        }
+    }
     let mut emu = Emu::new(Cli::default());
+    if let Some(id) = flash_id {
+        emu.flash_id = id;
+    }
     emu.verbose = verbose;
     emu.watch = watch;
     for (k, path) in trace_files.iter().enumerate() {
@@ -538,13 +563,13 @@ fn main() {
         let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone() };
         finish(&mut run, seconds);
         eprintln!("vpcemu-rs: interrupts by line {:?}, enabled lines {:08x}", run.emu.stock_irq_counts(), run.emu.stock_irq_enabled());
-        end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref());
+        end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref(), flash_out.as_deref());
         return;
     }
     if loader {
         let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: None, pc_trace: Vec::new() };
         loader_pipe(&mut run);
-        end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref());
+        end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref(), flash_out.as_deref());
         return;
     }
     eprintln!("launching {}", manifest);
@@ -558,11 +583,11 @@ fn main() {
 
     let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone() };
     finish(&mut run, seconds);
-    end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref());
+    end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref(), flash_out.as_deref());
 }
 
 /// After the run: the bench models' closing lines and files, memory dumps.
-fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&str>, sd_out: Option<&str>) {
+fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&str>, sd_out: Option<&str>, flash_out: Option<&str>) {
     let e = &mut run.emu;
     e.lab_finish();
     if let Some((commands, read, written)) = e.sd_counts() {
@@ -574,6 +599,15 @@ fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&st
             eprintln!("vpcemu-rs: SD card image written to {}", path);
         } else {
             eprintln!("vpcemu-rs: SD card not written to: {} left alone", path);
+        }
+    }
+    if let Some(path) = flash_out {
+        match e.flash_image() {
+            Some((image, true)) => {
+                fs::write(path, image).unwrap_or_else(|_| die(format!("cannot write {}", path)));
+                eprintln!("vpcemu-rs: flash image, changed by the firmware, written to {}", path);
+            }
+            _ => eprintln!("vpcemu-rs: flash not changed: {} left alone", path),
         }
     }
     for f in e.host.traces.iter_mut().flatten() {

@@ -91,6 +91,9 @@ pub struct LabOptions {
     pub scene: Option<Vec<u8>>,
     /// With a colour scene (PPM): its chroma as V, U pairs on a 320 x 240 grid (nearest sample per output pair).
     pub scene_vu: Option<Vec<u8>>,
+    /// The same two for sensor 1, the selfie lens. None: it sees `scene` too.
+    pub selfie: Option<Vec<u8>>,
+    pub selfie_vu: Option<Vec<u8>>,
     /// The invented SD card: the whole card image (sector 0 first). None: no SD model (the plain emulator).
     pub sd_image: Option<Vec<u8>>,
 }
@@ -115,6 +118,8 @@ impl Default for LabOptions {
             te_ms: 0.0,
             scene: None,
             scene_vu: None,
+            selfie: None,
+            selfie_vu: None,
             sd_image: None,
         }
     }
@@ -358,6 +363,13 @@ impl<H: Host> Emu<H> {
                     None => lab.opt.scene = Some(luma.to_vec()),
                 }
             }
+        }
+    }
+    /// The same for the selfie lens (sensor 1) alone; an empty slice makes it see the other lens's scene again.
+    pub fn set_selfie(&mut self, luma: &[u8]) {
+        if let Some(lab) = self.lab.as_mut().filter(|_| luma.is_empty() || luma.len() == 640 * 480) {
+            lab.opt.selfie = (!luma.is_empty()).then(|| luma.to_vec());
+            lab.opt.selfie_vu = None;
         }
     }
     pub fn lab_options(&self) -> Option<&LabOptions> {
@@ -780,7 +792,11 @@ impl<H: Host> Emu<H> {
         let mirror = lab.sensor_reg[s][0][0x31] & 4 == 0;
         let bar = (lab.dvp_frames * 4 % w as u64) as u32;
         let luma = self.mem_mut(ya, pitch * h).unwrap();
-        if let Some(scene) = &lab.opt.scene {
+        let (scene, scene_vu) = match &lab.opt.selfie {
+            Some(own) if s == 1 => (Some(own), &lab.opt.selfie_vu),
+            _ => (lab.opt.scene.as_ref(), &lab.opt.scene_vu),
+        };
+        if let Some(scene) = scene {
             // the scene picture, box-averaged over the source pixels each output pixel covers, mirrored as the test pattern is
             for y in 0..h {
                 let (y0, y1) = (y * 480 / h, ((y + 1) * 480 / h).max(y * 480 / h + 1));
@@ -804,7 +820,7 @@ impl<H: Host> Emu<H> {
                 while x < w {
                     let sx = if mirror { w - 1 - x } else { x };
                     let sx = (sx * 640 / w / 2).min(319);
-                    let (v, u) = match &lab.opt.scene_vu {
+                    let (v, u) = match scene_vu {
                         Some(vu) => (vu[((sy * 320 + sx) * 2) as usize], vu[((sy * 320 + sx) * 2 + 1) as usize]),
                         None => (128, 128),
                     };

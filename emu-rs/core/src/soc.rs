@@ -3,7 +3,9 @@
 use crate::{elog, Emu, Host, Region, FLASH_SIZE, STOP_POWER_OFF, STOP_WDT_RESET, TICK_PS};
 use alloc::vec;
 
-const JEDEC: [u8; 3] = [0x5e, 0x40, 0x15];
+/// The flash chip's JEDEC identity as read on this project's camera. Another 211646 answers 85 60 15 (Julien Dorra's, reported in
+/// github.com/juliendorra/pocket-dimensional-1000, DEVLOG.md, 2026-12-22): `Emu::flash_id` can be set to that.
+pub(crate) const JEDEC: [u8; 3] = [0x5e, 0x40, 0x15];
 
 #[inline]
 fn clamp8(v: i32) -> u32 {
@@ -234,6 +236,7 @@ impl<H: Host> Emu<H> {
 
     // ---- SPI NOR flash on 0x9000/0x9244.. (sdk/src/spi.c). Writes change the in-memory copy only.
     fn flash_mut(&mut self) -> &mut [u8] {
+        self.flash_written = true;
         self.flash.get_or_insert_with(|| vec![0xffu8; FLASH_SIZE as usize])
     }
     fn flash_byte(&mut self, out: u32) -> u32 {
@@ -253,7 +256,7 @@ impl<H: Host> Emu<H> {
             return input;
         }
         match self.flash_command {
-            0x9f => input = JEDEC[((n - 1) % 3) as usize] as u32,
+            0x9f => input = self.flash_id[((n - 1) % 3) as usize] as u32,
             0x05 => input = if self.flash_wel { 2 } else { 0 },
             0x03 => {
                 if n <= 3 {

@@ -315,6 +315,14 @@ pub unsafe extern "C" fn vpc_set_scene(pointer: *const u8, length: usize) -> i32
     e.set_scene(bytes(pointer, length));
     0
 }
+/// The same for the selfie lens (sensor 1) alone; length 0: it sees the other lens's scene again.
+#[no_mangle]
+pub unsafe extern "C" fn vpc_set_selfie(pointer: *const u8, length: usize) -> i32 {
+    let e = &mut state().emu;
+    if e.lab_options().is_none() || (length != 0 && length != 640 * 480) { return 1; }
+    e.set_selfie(if length == 0 { &[] } else { bytes(pointer, length) });
+    0
+}
 /// Dot rows of printed paper so far (0 without the paper model).
 #[no_mangle]
 pub extern "C" fn vpc_paper_rows() -> u32 {

@@ -40,8 +40,8 @@
     <span>In front of the camera:</span>
     <button id="scenecam" aria-pressed="false" title="Your computer's camera (asks for permission; nothing leaves the page)">Your camera</button>
     <button id="scenetest" aria-pressed="false" title="A made-up scene with boxes, cables and a striped board">Test scene</button>
-    <button id="scenepic" aria-pressed="false" title="A picture file from your computer">Picture…</button>
-    <input type="file" id="scenefile" accept="image/*" hidden>
+    <button id="scenepic" aria-pressed="false" title="A picture file from your computer; choose two and the selfie lens sees the second">Picture…</button>
+    <input type="file" id="scenefile" accept="image/*" multiple hidden>
   </div>
   <p class="note" id="scenemsg" hidden></p>
   <div class="bar">
@@ -66,7 +66,7 @@
     <p>On the title screen any key opens the menu. All seven keys are one resistor ladder, so one key at a time: the key pressed last wins.</p>
     <p>Rust hello (the menu next to the Restart button, or <a href="?prog=rust">?prog=rust</a>; <a href="?">DOOM</a>): a no_std Rust program linked with the camera's C SDK draws text and shapes, then waits; SHUTTER makes it panic on purpose (red band; the message is in the console below).</p>
     <p>Rust demo (<a href="?prog=demo">?prog=demo</a>): a larger Rust program over a safe layer on the same SDK, five screens behind a menu: a fire effect, turning 3D shapes, ROCKS (a small game with sound), a key tester, information. UP/DOWN (arrows up/down) pick, SHUTTER (Space) opens, BACK (left arrow) returns to the menu; in ROCKS UP/DOWN steer and SHUTTER held fires.</p>
-    <p>Pocket Dimensional 1000 (<a href="?prog=pd1000">?prog=pd1000</a>): Julien Dorra's photographic hunt, ported to the camera in Rust. Hold the reticle on a detailed thing that stands out until PRESENCE DETECTED, then SHUTTER (Space) develops the shot and shows its readings, and PRINT (Return) prints the receipt. Right arrow (M): English / French, held 1 s: sound; Left arrow (BACK) held 1 s: the other lens. The buttons under the camera choose what the emulated sensors see: your computer's camera, an animated test scene, or a picture.</p>
+    <p>Pocket Dimensional 1000 (<a href="?prog=pd1000">?prog=pd1000</a>): Julien Dorra's photographic hunt, ported to the camera in Rust. Hold the reticle on a detailed thing that stands out until PRESENCE DETECTED, then SHUTTER (Space) develops the shot and shows its readings, and PRINT (Return) prints the receipt. Right arrow (M): English / French, held 1 s: sound; Left arrow (BACK) held 1 s: the other lens. The buttons under the camera choose what the emulated sensors see: your computer's camera, an animated test scene (the selfie lens sees a face), or a picture (choose two files and the selfie lens sees the second).</p>
     <p>Sunday Drive (<a href="?prog=drive">?prog=drive</a>): a quiet drive through a small town, in Rust, with 3D drawn by the camera's processor alone. Down or W (DOWN): go, again: faster; Up or S (UP): brake, again when standing: back up; Left and Right (BACK, PRINT): steer, or choose the way before a junction; Space (SHUTTER): horn; M button: driver's seat; Esc (POWER): menu, with errands, night, a driver who does it all, and a postcard to print.</p>
     <p>Stock firmware (<a href="?prog=stock">?prog=stock</a>): the camera's own firmware, cold-booted from its BootROM and flash dump. UP/DOWN move, SHUTTER opens, BACK returns, POWER held switches off. There is no model of the camera picture, the memory card or the printer behind it, and what it writes to its flash is forgotten at a restart.</p>
     <p>Paper: when an image drives the printer, the printed strip grows out of the top of the camera (an emulator model of the head and the paper: the stepper moves it 1/8 mm per 4 half-steps, darkness follows the heating time by an invented curve). "Tear off" empties it, "Save PNG" downloads it.</p>

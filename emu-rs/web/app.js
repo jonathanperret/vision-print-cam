@@ -146,7 +146,7 @@ function frame() {
 const sceneCanvas = document.createElement("canvas"); sceneCanvas.width = 640; sceneCanvas.height = 480;
 const sceneContext = sceneCanvas.getContext("2d", { willReadFrequently: true });
 const sceneVideo = document.createElement("video"); sceneVideo.muted = true; sceneVideo.playsInline = true;
-let sceneSource = "test", sceneStream = null, scenePicture = null, sceneLast = 0, sceneTried = false;
+let sceneSource = "test", sceneStream = null, scenePicture = null, sceneSelfie = null, sceneLast = 0, sceneTried = false;
 // The test scene is animated: a made-up world of 1600 x 1200, drawn once from a fixed seed, seen through a 640 x 480 view that drifts
 // from place to place like a hand-held camera (a slow glide, a pause, a slight shake). Its places: a striped board (as
 // rust-sdk/pd1000/tools/gen_scene.py's), a bush of short strokes, a page of print, a knot of cables, each alone on a plain wall; and
@@ -219,6 +219,29 @@ function sceneTest(now) {
     const ox = Math.max(0, Math.min(SCENE_W - 640, cx + sx - 320)), oy = Math.max(0, Math.min(SCENE_H - 480, cy + sy - 240));
     sceneContext.drawImage(sceneWorld, ox, oy, 640, 480, 0, 0, 640, 480);
 }
+// What the selfie lens sees: a made-up face with the test scene, the second picture if two were chosen, else the same as the front lens.
+function sceneFace() {
+    const g = sceneContext, wall = g.createLinearGradient(0, 0, 640, 480); wall.addColorStop(0, "#777"); wall.addColorStop(1, "#bbb");
+    const oval = (x, y, a, b, colour) => { g.fillStyle = colour; g.beginPath(); g.ellipse(x, y, a, b, 0, 0, 7); g.fill(); };
+    g.fillStyle = wall; g.fillRect(0, 0, 640, 480);
+    oval(320, 520, 230, 130, "#444"); oval(320, 215, 142, 165, "#2a2a2a"); oval(320, 245, 120, 150, "#d8d8d8");
+    for (const x of [272, 368]) { oval(x, 225, 22, 14, "#fff"); oval(x, 225, 9, 9, "#111"); g.fillStyle = "#333"; g.fillRect(x - 26, 196, 52, 7); }
+    g.strokeStyle = "#555"; g.lineWidth = 6; g.beginPath(); g.moveTo(322, 235); g.lineTo(308, 285); g.lineTo(328, 288); g.stroke();
+    g.beginPath(); g.arc(320, 295, 52, 0.35, Math.PI - 0.35); g.stroke();
+    oval(425, 330, 8, 8, "#333");       // a mole on one cheek only: shows that the selfie lens mirrors
+}
+function sceneSelfieFeed() {
+    if (!program().scene || !vpc) return;
+    if (sceneSource === "test") sceneFace();
+    else if (sceneSource === "picture" && sceneSelfie) sceneCover(sceneSelfie, sceneSelfie.width, sceneSelfie.height, false);
+    else { vpc.setSelfie(null); return; }
+    vpc.setSelfie(sceneLuma());
+}
+function sceneLuma() {
+    const rgba = sceneContext.getImageData(0, 0, 640, 480).data, luma = new Uint8Array(640 * 480);
+    for (let i = 0, j = 0; i < luma.length; ++i, j += 4) luma[i] = (77 * rgba[j] + 150 * rgba[j + 1] + 29 * rgba[j + 2]) >> 8;
+    return luma;
+}
 function sceneCover(source, w, h, mirror) {     // fill the 4:3 frame, cropping the longer side
     const scale = Math.max(640 / w, 480 / h), dw = w * scale, dh = h * scale;
     sceneContext.save();
@@ -250,6 +273,7 @@ function sceneSetup() {
 }
 function sceneShow() {
     for (const [id, name] of [["scenecam", "camera"], ["scenetest", "test"], ["scenepic", "picture"]]) $(id).setAttribute("aria-pressed", sceneSource === name);
+    sceneSelfieFeed();
 }
 function sceneFeed(force) {
     if (!program().scene || !vpc || !running) return;
@@ -260,16 +284,14 @@ function sceneFeed(force) {
     if (sceneSource === "camera") sceneCover(sceneVideo, sceneVideo.videoWidth, sceneVideo.videoHeight, true);
     else if (sceneSource === "picture" && scenePicture) sceneCover(scenePicture, scenePicture.width, scenePicture.height, false);
     else sceneTest(now);
-    const rgba = sceneContext.getImageData(0, 0, 640, 480).data, luma = new Uint8Array(640 * 480);
-    for (let i = 0, j = 0; i < luma.length; ++i, j += 4) luma[i] = (77 * rgba[j] + 150 * rgba[j + 1] + 29 * rgba[j + 2]) >> 8;
-    vpc.setScene(luma);
+    vpc.setScene(sceneLuma());
 }
 $("scenecam").addEventListener("click", () => { $("scenecam").blur(); if (sceneStream) { sceneSource = "camera"; sceneShow(); } else sceneCamera(); });
 $("scenetest").addEventListener("click", () => { $("scenetest").blur(); sceneStop(); sceneSource = "test"; sceneSay(""); sceneShow(); });
 $("scenepic").addEventListener("click", () => { $("scenepic").blur(); $("scenefile").click(); });
 $("scenefile").addEventListener("change", async () => {
-    const file = $("scenefile").files[0]; if (!file) return;
-    try { scenePicture = await createImageBitmap(file); sceneStop(); sceneSource = "picture"; sceneSay(""); } catch (error) { log(`(scene: cannot read ${file.name})\n`); }
+    const [file, second] = $("scenefile").files; if (!file) return;
+    try { const front = await createImageBitmap(file); sceneSelfie = second ? await createImageBitmap(second) : null; scenePicture = front; sceneStop(); sceneSource = "picture"; sceneSay(""); } catch (error) { log(`(scene: cannot read ${file.name}${second ? ` or ${second.name}` : ""})\n`); }
     sceneShow();
 });
 

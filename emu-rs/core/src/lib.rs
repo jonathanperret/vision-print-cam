@@ -222,6 +222,9 @@ pub struct Emu<H: Host> {
     pub(crate) dma_done_ps: u64,
     /// SPI flash contents. `None` reads as erased (ff) and is only allocated if the image programs or erases.
     pub(crate) flash: Option<Vec<u8>>,
+    pub(crate) flash_written: bool,
+    /// What the flash chip answers to command 9f.
+    pub flash_id: [u8; 3],
     pub(crate) flash_address: u32,
     pub(crate) spi_flags: u32,
     pub(crate) flash_command: u32,
@@ -315,6 +318,8 @@ impl<H: Host> Emu<H> {
             dma_busy: false,
             dma_done_ps: 0,
             flash: None,
+            flash_written: false,
+            flash_id: soc::JEDEC,
             flash_address: 0,
             spi_flags: 0,
             flash_command: 0,
@@ -422,6 +427,10 @@ impl<H: Host> Emu<H> {
         let n = data.len().min(flash.len());
         flash[..n].copy_from_slice(&data[..n]);
         self.flash = Some(flash);
+    }
+    /// The flash as it is now, and whether the image programmed or erased anything. None: no flash image was loaded or written.
+    pub fn flash_image(&self) -> Option<(&[u8], bool)> {
+        self.flash.as_deref().map(|f| (f, self.flash_written))
     }
 
     /// The BootROM's 0xCB helper (0x102530): r3 = the command's address argument, r9 = the instruction after its

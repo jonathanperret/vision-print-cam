@@ -54,6 +54,11 @@ export class Vpc {
     }
     /** The capture block's scene: 640 x 480 bytes of luma (lab.rs; only with DVP in the bench models). */
     setScene(luma) { const p = this.give(luma); const failed = this.x.vpc_set_scene(p, luma.length); this.x.vpc_free(p, luma.length); return !failed; }
+    /** The same for the selfie lens alone; null: it sees the other lens's scene again. */
+    setSelfie(luma) {
+        const n = luma ? luma.length : 0, p = luma ? this.give(luma) : 0;
+        const failed = this.x.vpc_set_selfie(p, n); if (n) this.x.vpc_free(p, n); return !failed;
+    }
     /** Printed paper: rows so far, lowest changed row since the last call (-1: none), RGBA rows (a copy), tear-off. */
     get paperRows() { return this.x.vpc_paper_rows(); }
     paperDirty() { return this.x.vpc_paper_dirty(); }

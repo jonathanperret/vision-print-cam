@@ -27,7 +27,7 @@ Keep it that way: when you add a fact, say how it was established.
 | | |
 |---|---|
 | SoC | AppoTech/Buildwin JT5295 (AX3295B family), OpenRISC, little endian, no branch delay slots. On-chip BootROM is byte-identical to the published one (`dumps/bootrom.bin`, sha256 `f5b68ff4…0e39`) |
-| Flash | 2 MiB SPI NOR, JEDEC `5e4015` (same chip as the Action Vision) |
+| Flash | 2 MiB SPI NOR, JEDEC `5e4015` (same chip as the Action Vision). **Not every 211646 has this chip**: Julien Dorra's answers `856015` (their `DEVLOG.md` in github.com/juliendorra/pocket-dimensional-1000, 2026-12-22, read on that camera's screen; not checked by us). Our SDK build only accepts `5e4015`, so its flash functions refuse that camera; `emu-rs --flash-id 856015` shows it |
 | Screen | **NV3030B**, 240 x 320 native, 8-bit MCU bus, RGB565. Panel record at flash `0x7e600` (name at `+0x38`), init table at `0x7e884` (121 command/data/delay entries, MIPI-DCS style: `2a/2b/2c`, `36`, `3a=55`) |
 | Screen reset | The SoC's dedicated reset output (SPRs `886c`/`8874`, selector 2), not a GPIO. Stock sequence at `0x02002bb0`: high 10 ms, low 10, high 50, low 200, high 50 |
 | Backlight | Power-management register `0x54` bit 6 (read `54`, write `55`), stock `0x0202ada4` |
