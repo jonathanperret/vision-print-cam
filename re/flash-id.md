@@ -20,5 +20,9 @@ So the stock firmware should work with any 2 MiB chip that takes those commands,
 Since the same day, `apx_spi_init()` (`appotech-sdk/src/spi.c`) reports the ID (`apx_spi_info.jedec`) and accepts any. Before, it refused
 chips it did not know. The size is the board header's, not the chip's.
 
-Two places still compare the ID, both before writing to the flash: the flight recorder (`trace.c`, never built in here) and the
-loader-side flash writer `boot/flasher.c`, which erases and programs a `5e4015` only.
+The recovery flash writer does not check it either: `boot/flasher.c` erases and programs any chip whose ID ends in `15` (2 MiB) or `16`
+(4 MiB), and stays inside that size. Its host side is `Action_Digital_Kids_Camera_DOOM/tools/rescue.sh`, whose `restore` takes 2 MiB chips
+only. A full restore to a modelled `856015` chip passed, with the real host and payload code; never tried on a camera. The third-party
+`apxtool/` submodule is unmodified and still refuses to write anything but a `5e4015`.
+
+What still compares the ID: the flight recorder (`trace.c`, never built in here) and the Silvergear's own restore build of `flasher.c`.
