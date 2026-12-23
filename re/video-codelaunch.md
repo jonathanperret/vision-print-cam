@@ -98,6 +98,30 @@ work in `emu` ran our code on the camera (below). The stock firmware is loaded t
 same way, so the layout is identical. The technique (cookie fill to keep the ISR alive, bend one slot, code at a safe low address)
 and the numbers both carry over.
 
+## Triggering on play instead of on page open (`--on-play`, emu only)
+
+By default the oversized chunk is **frame 0**, so the overrun fires the instant the Play Back page opens — opening the page reads
+frame 0 as its preview. `mkcodelaunch.py --on-play` (and `mklaunch.py --on-play`) instead make frame 0 a normal picture and put the
+oversized chunk on a **later frame**, so nothing happens until the clip is actually *played*. Verified in `emu` (not yet on the
+camera): the `run_codelaunch_check.sh` on-play case fires on play with 0 exceptions and the marker set, and stays quiet when the page
+is only opened.
+
+What the deferral costs:
+
+- **Which frame.** Playback is double-buffered: the page preview and even frame indices land in buffer A (`0x02151e00`, the same
+  base as frame 0), odd indices in buffer B (`0x021d1e00`). To reuse the whole frame-0 layout (`CODE_ADDR`, the cookie field) the
+  oversized chunk must ride an **even** frame ≥ 2; `ON_PLAY_FRAME = 2`. The frames before it must be valid JPEGs so the preview and
+  the earlier frame decode cleanly — `mkcodelaunch.py` embeds a small `FILLER_JPEG` (320×240) for them.
+- **A different return slot.** While playing a later frame the player's stack sits deeper than at page-open, so the surviving
+  return slot the block loop (`0x02063a34` → `0x02063ce8`) reads is **not** `0x023ffeac`. For the committed uniform-`FILLER_JPEG`
+  layout it is `RETURN_SLOT_PLAY = 0x023fff14` (measured by tracing `0x02063ce8`'s `l.jr r9`; the neighbours `…f10`/`…f18` each
+  fault). This slot is **layout-sensitive** — change the filler frames or their count and it must be re-measured (an earlier
+  varying-picture filler put it at `0x023fff64`). A spray of `CODE_ADDR` across the whole region is *not* a shortcut: it overwrites
+  the SD-interrupt handler's own frames and brings back the exception storm.
+
+Everything else (the cookie fill, `CODE_ADDR`, the stub, the image-launch path) is unchanged; only frame 0 → a later even frame and
+`RETURN_SLOT` → `RETURN_SLOT_PLAY` differ. Page-open builds are byte-for-byte what they were.
+
 ## On the camera (2026-12-23)
 
 **First run — a reboot.** The owner put the committed draw `video/codelaunch.avi` on the card as `MOV00001.AVI` and opened Play Back:
