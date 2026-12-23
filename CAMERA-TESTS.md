@@ -26,7 +26,7 @@ Do not enable interrupts while the print head supply (PB6) is on: anything that 
 
 | # | Test | How | What it settles |
 |---|---|---|---|
-| U1 | `0xDA` with no card, sent to the undeclared endpoint 1 in webcam mode | a microcontroller with a USB host port: enumerate, set configuration 1, send the 31-byte command block to bulk OUT 1; expect `1908:3319` about 1.3 s later | whether the loader can be reached without a card |
+| U1 | `0xDA` with no card, sent to the undeclared endpoint 1 in webcam mode | from the owner's Mac with `tools/macos-cardless/` (its README has the steps, the security settings and how to undo them): `enter.py` first, which only sends INQUIRY, then `enter.py --loader`; expect `1908:3319` about 1.3 s later. Or a microcontroller with a USB host port, or a Linux kernel module | whether the loader can be reached without a card |
 | U3 | A class request with wIndex `0x0500` in webcam mode (`21 01 00 00 00 05 00 00`) | from any computer; expect the camera to restart or hang until its watchdog (7 s) | that the emulator's crash is real; nothing more is expected of it |
 | U2 | `0xCD` with a card | only once a harmless address has been chosen and checked in `re/mine.dis`; a wrong address runs arbitrary firmware code, printer routines included | whether a program can be started without the loader |
 
