@@ -8,7 +8,7 @@ use crate::raster::{Raster, line, rect, span};
 use crate::{HEIGHT, Pixels, WIDTH};
 use core::convert::Infallible;
 use core::fmt::Write;
-use embedded_graphics::mono_font::ascii::{FONT_6X10, FONT_7X13_BOLD, FONT_10X20};
+use embedded_graphics::mono_font::iso_8859_1::{FONT_6X10, FONT_7X13_BOLD, FONT_10X20};
 use embedded_graphics::mono_font::{MonoFont, MonoTextStyle};
 use embedded_graphics::pixelcolor::Gray8;
 use embedded_graphics::prelude::*;
@@ -37,11 +37,13 @@ pub static SMALL: MonoFont = FONT_6X10;
 pub static BOLD: MonoFont = FONT_7X13_BOLD;
 pub static BIG: MonoFont = FONT_10X20;
 
+/// Characters kept, from the space on: Latin 1, for the French accents.
+const CHARS: usize = 224;
 /// The two small fonts as rows of bits, read once from embedded-graphics' pictures: its way of drawing them pixel by pixel took a
 /// twentieth of the frame.
 pub struct Glyphs {
-    small: [[u8; 10]; 96],
-    bold: [[u8; 13]; 96],
+    small: [[u8; 10]; CHARS],
+    bold: [[u8; 13]; CHARS],
 }
 struct Rows<'a>(&'a mut [u8]);
 impl OriginDimensions for Rows<'_> {
@@ -63,12 +65,12 @@ impl DrawTarget for Rows<'_> {
 }
 impl Glyphs {
     pub const fn blank() -> Self {
-        Glyphs { small: [[0; 10]; 96], bold: [[0; 13]; 96] }
+        Glyphs { small: [[0; 10]; CHARS], bold: [[0; 13]; CHARS] }
     }
     pub fn load(&mut self) {
-        for i in 0..96u8 {
-            let c = [32 + i];
-            let s = core::str::from_utf8(&c).unwrap_or(" ");
+        for i in 0..CHARS as u8 {
+            let mut c = [0; 2];
+            let s = char::from(32 + i).encode_utf8(&mut c);
             for (rows, font) in [(&mut self.small[i as usize][..], &SMALL), (&mut self.bold[i as usize][..], &BOLD)] {
                 let _ = Text::with_baseline(s, Point::zero(), MonoTextStyle::new(font, Gray8::new(1)), Baseline::Top).draw(&mut Rows(rows));
             }
@@ -76,8 +78,8 @@ impl Glyphs {
     }
     fn draw(&self, buf: &mut Pixels, s: &str, x: i32, y: i32, bold: bool, colour: u8) {
         let mut x = x;
-        for c in s.bytes() {
-            let i = (c.wrapping_sub(32) as usize).min(95);
+        for c in s.chars() {
+            let i = Some((c as usize).wrapping_sub(32)).filter(|&i| i < CHARS).unwrap_or(0);
             let rows: &[u8] = if bold { &self.bold[i] } else { &self.small[i] };
             for (r, &bits) in rows.iter().enumerate() {
                 let (yy, mut b, mut xx) = (y + r as i32, bits, x);
@@ -99,8 +101,8 @@ pub fn text(buf: &mut Pixels, s: &str, x: i32, y: i32, font: &'static MonoFont, 
     let style = MonoTextStyle::new(font, Gray8::new(colour));
     let _ = Text::with_baseline(s, Point::new(x, y), style, Baseline::Top).draw(&mut Canvas(buf));
 }
-fn width(s: &str, font: &MonoFont) -> i32 {
-    s.len() as i32 * font.character_size.width as i32
+pub fn width(s: &str, font: &MonoFont) -> i32 {
+    s.chars().count() as i32 * font.character_size.width as i32
 }
 fn put(g: &Game, buf: &mut Pixels, s: &str, x: i32, y: i32, font: &'static MonoFont, colour: u8) {
     match font.character_size.width {
@@ -154,10 +156,10 @@ macro_rules! line_of {
 pub fn draw(g: &Game, buf: &mut Pixels) {
     match g.screen {
         Screen::Title => {
-            shadowed(g, buf, "SUNDAY DRIVE", 160, 34, &BIG, WHITE);
-            shadowed(g, buf, "a small town, a small car, no hurry", 160, 56, &SMALL, LIGHT);
+            shadowed(g, buf, "BALADE DU DIMANCHE", 160, 34, &BIG, WHITE);
+            shadowed(g, buf, "petite ville, petite voiture, rien ne presse", 160, 56, &SMALL, LIGHT);
             if g.time / 40 % 3 != 0 {
-                shadowed(g, buf, "PRESS A KEY", 160, 214, &BOLD, YELLOW);
+                shadowed(g, buf, "APPUIE SUR UNE TOUCHE", 160, 214, &BOLD, YELLOW);
             }
         }
         Screen::Menu => {
@@ -179,9 +181,11 @@ fn notes(g: &Game, buf: &mut Pixels) {
     if g.sign.1 > g.time {
         let s = NAMES[g.sign.0 as usize];
         let w = width(s, &BOLD) + 14;
-        rect(buf, 160 - w / 2 - 1, 5, w + 2, 19, WHITE);
-        rect(buf, 160 - w / 2, 6, w, 17, BLUE);
-        centred(g, buf, s, 160, 8, &BOLD, WHITE);
+        // French names are long: beside the errand's panel, the sign sits between it and the clock
+        let x = if g.errand.is_some() && g.settings.errands { 195 } else { 160 };
+        rect(buf, x - w / 2 - 1, 5, w + 2, 19, WHITE);
+        rect(buf, x - w / 2, 6, w, 17, BLUE);
+        centred(g, buf, s, x, 8, &BOLD, WHITE);
     }
     if let Some((s, _)) = g.message.filter(|m| m.1 > g.time) {
         shadowed(g, buf, s, 160, 46, &BOLD, YELLOW);
@@ -196,11 +200,11 @@ fn notes(g: &Game, buf: &mut Pixels) {
     if let Some(e) = g.errand.filter(|_| g.settings.errands) {
         let (x, z) = (g.car.x >> 8, g.car.z >> 8);
         let d = hypot(e.x - x, e.z - z) >> 8;
-        rect(buf, 4, 4, 100, 27, PANEL);
-        put(g, buf, if e.loaded { "DELIVER TO" } else { "FETCH IN" }, 8, 7, &SMALL, YELLOW);
+        rect(buf, 4, 4, 104, 27, PANEL);
+        put(g, buf, if e.loaded { "À LIVRER" } else { "À PRENDRE" }, 8, 7, &SMALL, YELLOW);
         put(g, buf, NAMES[e.name as usize], 8, 18, &SMALL, WHITE);
         let l = if d < 14 { line_of!("STOP") } else { line_of!("{}m", d / 10 * 10) };
-        put(g, buf, l.str(), 100 - width(l.str(), &SMALL), 7, &SMALL, GREEN);
+        put(g, buf, l.str(), 104 - width(l.str(), &SMALL), 7, &SMALL, GREEN);
         arrow(buf, 18, 46, heading(e.x - x, e.z - z) - g.car.angle(), 12, YELLOW);
         let l = line_of!("{}", g.delivered);
         put(g, buf, l.str(), 34, 41, &SMALL, WHITE);
@@ -343,9 +347,9 @@ fn cockpit(g: &Game, buf: &mut Pixels) {
 fn menu(g: &Game, buf: &mut Pixels) {
     let n = g.items() as i32;
     let (x, y, w) = (52, 24, 216);
-    rect(buf, x - 1, y - 1, w + 2, n * 17 + 64, LIGHT);
-    rect(buf, x, y, w, n * 17 + 62, PANEL);
-    centred(g, buf, "SUNDAY DRIVE", 160, y + 5, &BIG, WHITE);
+    rect(buf, x - 1, y - 1, w + 2, n * 17 + 76, LIGHT);
+    rect(buf, x, y, w, n * 17 + 74, PANEL);
+    centred(g, buf, "BALADE DU DIMANCHE", 160, y + 5, &BIG, WHITE);
     let s = &g.settings;
     for (i, item) in ITEMS[..n as usize].iter().enumerate() {
         let yy = y + 30 + i as i32 * 17;
@@ -354,18 +358,19 @@ fn menu(g: &Game, buf: &mut Pixels) {
             rect(buf, x + 6, yy - 1, w - 12, 15, BLUE);
         }
         let (a, b) = match item {
-            Item::Go => (if g.car.driven > 0 && g.time > 0 { "DRIVE ON" } else { "DRIVE" }, ""),
-            Item::Trip => ("TRIP", if s.errands { "ERRANDS" } else { "JUST DRIVE" }),
-            Item::Help => ("DRIVER", ["YOU, NO HELP", "YOU, LANE HELP", "SITS BACK"][s.help as usize]),
-            Item::Light => ("LIGHT", ["DAY", "DUSK", "NIGHT", "ALL DAY LONG"][s.light as usize]),
-            Item::Pedals => ("SPEED", if s.pedals { "HOLD DOWN" } else { "CRUISE" }),
-            Item::Tow => ("TOW", "TO THE ROAD"),
-            Item::Postcard => ("POSTCARD", "HOLD PRINT"),
+            Item::Go => (if g.car.driven > 0 && g.time > 0 { "REPRENDRE" } else { "ROULER" }, ""),
+            Item::Trip => ("TRAJET", if s.errands { "LIVRAISONS" } else { "BALADE" }),
+            Item::Help => ("CONDUITE", ["SANS AIDE", "AIDE DE VOIE", "AUTOMATIQUE"][s.help as usize]),
+            Item::Light => ("LUMIÈRE", ["JOUR", "CRÉPUSCULE", "NUIT", "24 H EN 12 MIN"][s.light as usize]),
+            Item::Pedals => ("VITESSE", if s.pedals { "HAUT ENFONCÉ" } else { "RÉGULATEUR" }),
+            Item::Tow => ("REMORQUAGE", "SUR LA ROUTE"),
+            Item::Postcard => ("CARTE POSTALE", "TENIR PRINT"),
         };
         put(g, buf, a, x + 12, yy, &BOLD, if here { WHITE } else { LIGHT });
         put(g, buf, b, x + w - 12 - width(b, &BOLD), yy, &BOLD, if here { YELLOW } else { WHITE });
     }
     let yy = y + 34 + n * 17;
-    centred(g, buf, "BACK PRINT steer  DOWN go  UP brake", 160, yy, &SMALL, LIGHT);
-    centred(g, buf, "M view  SHUTTER horn or choose", 160, yy + 12, &SMALL, LIGHT);
+    centred(g, buf, "HAUT avancer  BAS freiner, reculer", 160, yy, &SMALL, LIGHT);
+    centred(g, buf, "BACK, PRINT tourner  M vue", 160, yy + 12, &SMALL, LIGHT);
+    centred(g, buf, "DÉCLENCHEUR klaxon ou choisir", 160, yy + 24, &SMALL, LIGHT);
 }

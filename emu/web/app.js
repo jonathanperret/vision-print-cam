@@ -32,10 +32,10 @@ const PROGRAMS = {
               "French (hold 1 s: sound), Left arrow (BACK) held 1 s: the other lens. The camera's picture reaches the emulated " +
               "sensor in grey; the paper's darkness curve is invented." },
     drive: { label: "Sunday Drive", files: ["DRIVE.APX"], lab: PRINTER_LAB, ladder: "own",
-        keyboard: { ArrowRight: 5, KeyD: 5, KeyW: 6, KeyS: 1 },     // the right key steers here, W goes and S brakes
-        note: "Sunday Drive: any key, then DRIVE with Space. Down arrow or W (DOWN) goes, and once more cruises faster; Up arrow or S (UP) " +
-              "brakes, and pressed again backs up; Left and Right (BACK and PRINT) steer, or choose the way before a junction. Space " +
-              "(SHUTTER) is the horn, Esc (POWER) opens the menu: errands, night, who drives, and a postcard of the " +
+        keyboard: { ArrowRight: 5, KeyD: 5 },     // the right key steers here
+        note: "Sunday Drive, in French: any key, then ROULER with Space. Up arrow or W (UP) goes, and once more cruises faster; Down arrow " +
+              "or S (DOWN) brakes, and pressed again backs up; Left and Right (BACK and PRINT) steer, or choose the way before a " +
+              "junction. Space (SHUTTER) is the horn, Esc (POWER) opens the menu: errands, night, who drives, and a postcard of the " +
               "drive (Return held for a second prints it above the camera; its darkness curve is invented)." },
     stock: { label: "Stock firmware", files: ["bootrom.bin", "stock-flash.bin"], lab: null,
         note: "The camera's own firmware, booted from its flash dump: the menu appears after about 2 seconds. Up/Down arrows move, SHUTTER " +

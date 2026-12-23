@@ -6,7 +6,7 @@ use crate::palette::Rgb;
 use crate::{HEIGHT, Pixels, WIDTH};
 use core::convert::Infallible;
 use core::fmt::Write;
-use embedded_graphics::mono_font::ascii::{FONT_9X15, FONT_10X20};
+use embedded_graphics::mono_font::iso_8859_1::{FONT_9X15, FONT_10X20};
 use embedded_graphics::mono_font::{MonoFont, MonoTextStyle};
 use embedded_graphics::pixelcolor::Gray8;
 use embedded_graphics::prelude::*;
@@ -58,19 +58,19 @@ pub fn compose(g: &Game, picture: &Pixels, palette: &[Rgb; 256], set: &mut dyn F
         }
     }
     let p = &mut Paper(set);
-    text(p, "GREETINGS FROM MY", 200, 318, &FONT_10X20, Alignment::Left);
-    text(p, "SUNDAY DRIVE", 200, 340, &FONT_10X20, Alignment::Left);
+    text(p, "BONS BAISERS DE MA", 200, 318, &FONT_10X20, Alignment::Left);
+    text(p, "BALADE DU DIMANCHE", 200, 340, &FONT_10X20, Alignment::Left);
     let mut l = crate::hud::Line::new();
     let _ = write!(l, "{}.{} km", g.car.driven / 1000, g.car.driven / 100 % 10);
     text(p, l.str(), 200, 372, &FONT_10X20, Alignment::Left);
     if g.delivered > 0 {
         let mut l = crate::hud::Line::new();
-        let _ = write!(l, "{} parcel{}", g.delivered, if g.delivered == 1 { "" } else { "s" });
+        let _ = write!(l, "{} colis", g.delivered);
         text(p, l.str(), 200, 394, &FONT_10X20, Alignment::Left);
     }
     let mut l = crate::hud::Line::new();
     let m = g.minutes();
-    let _ = write!(l, "at {:02}:{:02}", m / 60, m % 60);
+    let _ = write!(l, "à {:02}:{:02}", m / 60, m % 60);
     text(p, l.str(), 200, 430, &FONT_9X15, Alignment::Left);
     text(p, NAMES[g.sign.0 as usize], 200, 448, &FONT_9X15, Alignment::Left);
 

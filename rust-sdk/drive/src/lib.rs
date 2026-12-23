@@ -1,6 +1,6 @@
 //! Sunday Drive on the camera: keys, screen, speaker and printer around the game in `core/`.
 //!
-//! One key at a time is enough; two are read where the ladder allows it. BACK and PRINT steer (near a junction: choose the way), DOWN goes and cruises faster, UP brakes and backs, SHUTTER is the horn, M the
+//! One key at a time is enough; two are read where the ladder allows it. BACK and PRINT steer (near a junction: choose the way), UP goes and cruises faster, DOWN brakes and backs, SHUTTER is the horn, M the
 //! view, POWER the menu; held three seconds it switches off.
 #![no_std]
 #![forbid(unsafe_op_in_unsafe_fn)]
@@ -12,13 +12,13 @@ use apx::{
     Board, Key,
     display::{Palette, Rgb},
     ladder::{Calibration, Decoder, KeySet, Rules, Wiring},
-    multikeys::MultiKeys,
+    multikeys,
     println,
     printer::{Page, PrintError, Printer},
     sound::{self, Note, Tone, Wave, note},
     time::Instant,
 };
-use drive_core::{Cue, Game, Held, STEPS, Screen, SoundState, hud, palette, postcard};
+use drive_core::{BesideUp, Cue, Game, Held, STEPS, Screen, SoundState, hud, palette, postcard};
 
 /// Ticks of the 32768 Hz counter in one step of the game.
 const STEP: u32 = apx::time::TICK_HZ / STEPS as u32;
@@ -89,18 +89,37 @@ const _: () = assert!(
     KeySet::UP.0 == Held::UP && KeySet::DOWN.0 == Held::DOWN && KeySet::BACK.0 == Held::BACK && KeySet::M.0 == Held::M
         && KeySet::SHUTTER.0 == Held::SHUTTER && KeySet::PRINT.0 == Held::PRINT && KeySet::POWER.0 == Held::POWER
 );
-/// The keys down, for the game. Two at once are told apart for DOWN, BACK, M and PRINT (measured on the camera, re/keys/README.md): go and
-/// steer together. Beside POWER, UP or SHUTTER the other key cannot be read, or hardly: then only that one counts, so UP always brakes.
-fn keys_of(set: KeySet) -> Held {
-    for one in [KeySet::POWER, KeySet::UP, KeySet::SHUTTER, KeySet::M] {
-        if set.has(one) {
-            return Held(one.0);
-        }
-    }
-    Held(set.0)
+/// The keys down, for the game. Two at once are told apart for DOWN, BACK, M and PRINT (measured on the camera, re/keys/README.md): brake
+/// and steer together. Beside UP, the accelerator, the decoder cannot tell the second key: `core`'s `BesideUp` reads it. Beside POWER only
+/// POWER counts; beside SHUTTER only DOWN, and only if it was braking already.
+struct Wheel {
+    decoder: Decoder,
+    last: Instant,
+    held: Held,
+    beside: BesideUp,
 }
-fn decoder() -> MultiKeys {
-    MultiKeys::new(Decoder::new(&Calibration::this_camera(Wiring::OwnResistors), KeySet::ALL, 2, Rules::DEFAULT))
+impl Wheel {
+    fn new() -> Self {
+        let decoder = Decoder::new(&Calibration::this_camera(Wiring::OwnResistors), KeySet::ALL, 2, Rules::DEFAULT);
+        Wheel { decoder, last: Instant::now(), held: Held(0), beside: BesideUp::new() }
+    }
+    fn poll(&mut self, keys: &apx::Keys) {
+        let Some(raw) = multikeys::next_reading(&mut self.last, keys) else { return };
+        self.decoder.feed(raw);
+        let set = self.decoder.keys();
+        self.held = Held(if set.has(KeySet::UP) && !set.has(KeySet::POWER) {
+            Held::UP | self.beside.reading(raw, self.held.0)
+        } else {
+            self.beside.release();
+            if set.has(KeySet::POWER) {
+                Held::POWER
+            } else if set.has(KeySet::SHUTTER) {
+                Held::SHUTTER | (self.held.0 & set.0 & Held::DOWN)
+            } else {
+                set.0
+            }
+        });
+    }
 }
 
 /// Figures of the last five seconds, for the log.
@@ -140,7 +159,7 @@ pub extern "C" fn main() -> i32 {
     let mut colours = [(0, 0, 0); 256];
     let mut shown = -1;
     let mut audio = Audio { last: SoundState::default() };
-    let mut keys = decoder();
+    let mut keys = Wheel::new();
     let mut held_print: Option<Instant> = None;
     let mut held_power: Option<Instant> = None;
 
@@ -162,7 +181,7 @@ pub extern "C" fn main() -> i32 {
         apx::service();
         keys.poll(&board.keys);
         while board.keys.next_event().is_some() {} // the decoder reads the ladder itself
-        let held = keys_of(keys.keys());
+        let held = keys.held;
 
         while owed >= STEP {
             owed -= STEP;
@@ -191,7 +210,7 @@ pub extern "C" fn main() -> i32 {
                 if let (Ok(printer), Some(page)) = (&mut printer, &mut page) {
                     print(&mut board, &mut game, printer, page, &colours);
                     audio.last = SoundState::default();
-                    keys = decoder();
+                    keys = Wheel::new();
                     last = Instant::now();
                     since = Instant::now();
                     meter = Meter::default();
@@ -240,16 +259,16 @@ fn print(board: &mut Board, game: &mut Game, printer: &mut Printer, page: &mut P
     apx::service();
     postcard::compose(game, board.frame.pixels(), colours, &mut |x, y, c| page.set(x, y, c));
     game.screen = Screen::Menu;
-    say(board, "PRINTING...", "tear off when it stops");
+    say(board, "IMPRESSION...", "déchire quand c'est fini");
     println!("DRIVE: postcard, {}% heated", page.heat_percent());
     let result = printer.print(page);
     println!("DRIVE: postcard {result:?}");
     let text = match result {
-        Ok(_) => "BON VOYAGE!",
-        Err(PrintError::NoPaper) => "NO PAPER",
-        Err(PrintError::TooHot) => "PRINT HEAD TOO HOT",
-        Err(PrintError::TooDark { .. }) => "TOO DARK TO PRINT",
-        Err(_) => "PRINTER NOT READY",
+        Ok(_) => "BON VOYAGE !",
+        Err(PrintError::NoPaper) => "PLUS DE PAPIER",
+        Err(PrintError::TooHot) => "TÊTE TROP CHAUDE",
+        Err(PrintError::TooDark { .. }) => "IMAGE TROP SOMBRE",
+        Err(_) => "IMPRIMANTE PAS PRÊTE",
     };
     say(board, text, "");
     let t = Instant::now();
@@ -260,8 +279,8 @@ fn print(board: &mut Board, game: &mut Game, printer: &mut Printer, page: &mut P
 fn say(board: &mut Board, a: &str, b: &str) {
     let px = board.frame.pixels_mut();
     drive_core::raster::rect(px, 40, 90, 240, 56, palette::hud::PANEL);
-    hud::text(px, a, 160 - a.len() as i32 * 5, 98, &hud::BIG, palette::hud::WHITE);
-    hud::text(px, b, 160 - b.len() as i32 * 3, 124, &hud::SMALL, palette::hud::LIGHT);
+    hud::text(px, a, 160 - hud::width(a, &hud::BIG) / 2, 98, &hud::BIG, palette::hud::WHITE);
+    hud::text(px, b, 160 - hud::width(b, &hud::SMALL) / 2, 124, &hud::SMALL, palette::hud::LIGHT);
     board.display.present(&board.frame);
     board.display.wait_idle();
 }
