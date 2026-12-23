@@ -15,18 +15,31 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-26]
+        os: [macos-latest, macos-15, macos-27]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - run: sw_vers; xcodebuild -version; uname -v
       - run: tools/macos-cardless/build.sh
-      - name: Link check against this macOS
+      - name: Every undefined symbol
+        run: nm -u tools/macos-cardless/build/VPCCameraEndpoint.kext/Contents/MacOS/VPCCameraEndpoint | c++filt | sort | tee undefined.txt
+      - name: Link check against this macOS (kmutil)
         run: |
           cd tools/macos-cardless/build
-          nm -u VPCCameraEndpoint.kext/Contents/MacOS/VPCCameraEndpoint | c++filt
-          kmutil libraries -p "$PWD/VPCCameraEndpoint.kext" --arch arm64e 2>&1 | tee libraries.txt || true
+          kmutil libraries -p "$PWD/VPCCameraEndpoint.kext" --arch arm64e || echo "kmutil libraries: exit $?"
+          KC=$(sudo find /System/Volumes/Preboot -name kernelcache -path '*com.apple.kernelcaches*' 2>/dev/null | head -1); echo "kernel: $KC"
+          sudo kmutil create -n aux -a arm64e -B "$KC" -A "$PWD/aux.kc" --no-authentication --no-authorization -p "$PWD/VPCCameraEndpoint.kext" -v 2>&1 | tail -20 || true
+          ls -l aux.kc && kmutil inspect -A aux.kc -B "$KC" 2>&1 | tail -5 || true
+      - name: What this kernel's USB driver knows
+        run: |
+          KC=$(sudo find /System/Volumes/Preboot -name kernelcache -path '*com.apple.kernelcaches*' 2>/dev/null | head -1)
+          sudo cat "$KC" > kernelcache
+          python3 -m venv v && v/bin/pip -q install pyimg4 >/dev/null 2>&1 || true
+          v/bin/pyimg4 im4p extract -i kernelcache -o kernel.raw || cp kernelcache kernel.raw
+          ls -l kernel.raw
+          strings -a kernel.raw | grep -E "DescriptorOverride|kUSBConfigurationCurrentOverride|AppleUSBHostMergeProperties$" | sort | uniq -c || true
+          nm kernel.raw 2>/dev/null | c++filt | grep -E "cacheDescriptor" || echo "no symbol table"
       - uses: actions/upload-artifact@v4
         with:
           name: VPCCameraEndpoint-${{ matrix.os }}
