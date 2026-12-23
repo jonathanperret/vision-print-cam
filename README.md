@@ -37,7 +37,7 @@ It is a close relative of two cameras that already have an SDK and a DOOM port, 
 - [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk): the SDK with its research notes;
 - [tbelbek/luxorparts-kdc030d-re](https://github.com/tbelbek/luxorparts-kdc030d-re): USB dump tooling for another JT5295 print camera.
 
-They are submodules, along with [matu6968/apxtool](https://github.com/matu6968/apxtool), the USB host library.
+The first two are submodules (two files of the third are copied in `tools/flash-reader/`), along with [matu6968/apxtool](https://github.com/matu6968/apxtool), the USB host library.
 Our board, `vision-211646`, lives on a branch of that name in forks of
 [the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (which every image except DOOM builds on) and of
 [the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/vision-211646) (which carries its own SDK copy).

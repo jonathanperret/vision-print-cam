@@ -12,7 +12,7 @@ connects to its socket (run/camusb.sock, readable and writable by the user who r
 It does not judge the commands: anything the loader accepts, a client of the socket can send.
 
 Scripts use `Cam()`, which talks to the broker when it is running and straight to USB when the script
-itself runs as root. The device constants below come from luxorparts-kdc030d-re/device/kdc_dump.py.
+itself runs as root. The device constants below come from device/kdc_dump.py of github.com/tbelbek/luxorparts-kdc030d-re.
 """
 import hashlib, json, os, signal, socket, struct, sys, time
 from pathlib import Path

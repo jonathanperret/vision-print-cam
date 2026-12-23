@@ -28,7 +28,7 @@ cw.IMAGE_ELF, cw.SILENT_FILES = ELF, SILENT
 
 ALL = 0xffffffff
 EXTRA = {
-    # flash: the bits tools/camdump.py's reader (luxorparts-kdc030d-re/tools/flstub.py, INIT_UPD and INIT_WR) wrote on this camera. PA8 PA10 PA11
+    # flash: the bits tools/camdump.py's reader (tools/flash-reader/flstub.py, INIT_UPD and INIT_WR) wrote on this camera. PA8 PA10 PA11
     'spi.c': {0x8850: 0xf0000000, 0x8844: 8, 0x8840: 1 << 20, 0x8344: 3 << 20, 0x8100: 0xd00, 0x8040: 0xd00, 0x8000: 0x400,
               **{r: ALL for r in (0x9000, 0x9004, 0x9008, 0x900c, *range(0x9244, 0x9280, 4))}},
     # card: sdboot/SD-PINS.md. PA0 PA1 PA2, one data line

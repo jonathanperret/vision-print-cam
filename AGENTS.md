@@ -89,8 +89,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 ## Building and checking
 
 - Every image is run in the emulator first: each experiment folder has a `run_emu_checks.sh`.
-- Submodules: `appotech-sdk`, `Action_Digital_Kids_Camera_DOOM` (both on branch `vision-211646` of the owner's forks), `apxtool`,
-  `luxorparts-kdc030d-re` (both unmodified). Push a fork before the commit here that points to it. TinyUSB must be initialised
+- Submodules: `appotech-sdk`, `Action_Digital_Kids_Camera_DOOM` (both on branch `vision-211646` of the owner's forks), `apxtool` (unmodified). Push a fork before the commit here that points to it. TinyUSB must be initialised
   inside `appotech-sdk`.
 - Compilers: C in `appotech-sdk/toolchain/install` (`tools/build-toolchain.sh`; its sources in `compilers/` were deleted, see
   the SDK's README for the pinned versions), Rust in `rust-sdk/toolchain` (release `toolchain-20261221-c2d557d`, unpacking:
@@ -107,7 +106,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 |---|---|
 | `CAMERA-TESTS.md` | Tests still to run on the camera, and their precautions |
 | `HISTORY.md` | How each result was obtained, in detail, up to 2026-12-23 |
-| **Host tools** `tools/` | `camusb.py` USB layer and broker; `ramlaunch.py`, `doomlaunch.py` RAM launchers; `apxd.py` talks to a running image; `camdump.py` read-only dump; `lcdprobe.py` screen test (payload in `probe/`); `macos-cardless/` entering the loader without a card (never tried) |
+| **Host tools** `tools/` | `camusb.py` USB layer and broker; `ramlaunch.py`, `doomlaunch.py` RAM launchers; `apxd.py` talks to a running image; `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`); `lcdprobe.py` screen test (payload in `probe/`); `macos-cardless/` entering the loader without a card (never tried) |
 | `emu-rs/` | The emulator, native and in a web page. `vpcemu-rs run MANIFEST` for our images, `vpcemu-rs stock` for the stock firmware. Its README lists the options, and what is measured, inferred or **invented** |
 | `appotech-sdk/` | The SDK our images build on, with research notes (`research/*.md`) |
 | `dumps/` | `stock-flash.bin` (the restore image, sha256 `10a80f9b…987c`; original in `~/Backups/print-camera-211646/`) and `bootrom.bin` |
@@ -127,7 +126,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | **Analysis** `re/` | `prepare.py` regenerates the disassemblies (`mine.dis`, `vision.dis`, `silver.dis`); `lookup.py`, `calls.py` search them |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
 | `re/usb-entry.md`, `re/video-parser.md`, `re/video-exploit.md` | Ways into the stock firmware: USB commands; an AVI file that overruns the video player, and code run that way (works in the emulator, only rebooted the camera; cause open) |
-| `luxorparts-kdc030d-re/`, `apxtool/` | Third-party: tools for a sister camera; the USB host library |
+| `apxtool/` | Third-party: the USB host library |
 
 ## Not done
 

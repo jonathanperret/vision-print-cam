@@ -2,9 +2,6 @@
 	path = appotech-sdk
 	url = https://github.com/jonathanperret/appotech-sdk
 	branch = vision-211646
-[submodule "luxorparts-kdc030d-re"]
-	path = luxorparts-kdc030d-re
-	url = https://github.com/tbelbek/luxorparts-kdc030d-re
 [submodule "Action_Digital_Kids_Camera_DOOM"]
 	path = Action_Digital_Kids_Camera_DOOM
 	url = https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM

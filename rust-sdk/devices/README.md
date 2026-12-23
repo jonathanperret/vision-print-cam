@@ -4,7 +4,7 @@ An example program, and the checks, for the four modules added to [`apx`](../apx
 **It has run in the emulator only (`emu-rs`, whose sensors, paper and card are invented models), never on the camera.** What did run on
 the camera is the code underneath: printer5's C files for the sensors and the printer, unchanged; the SDK's one-bit card driver
 (`sdboot/`); and the flash set-up, which writes the same registers with the same values in the same order as the reader
-`tools/camdump.py` used to dump this camera's flash (compared line by line with `luxorparts-kdc030d-re/tools/flstub.py`, 2026-12-23).
+`tools/camdump.py` used to dump this camera's flash (compared line by line with `tools/flash-reader/flstub.py`, 2026-12-23).
 
 | Key | Action |
 |---|---|

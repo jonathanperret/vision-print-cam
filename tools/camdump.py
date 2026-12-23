@@ -16,9 +16,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent      # project root
 sys.path.insert(0, str(HERE / 'tools'))
-sys.path.insert(0, str(HERE / 'luxorparts-kdc030d-re' / 'tools'))
+sys.path.insert(0, str(HERE / 'tools' / 'flash-reader'))
 import camusb as U
-import flstub                                      # the flash reader payload (third-party, see AGENTS.md)
+import flstub                                      # the flash reader payload (third-party, see flash-reader/README.md)
 
 try:
     sys.stdout.reconfigure(line_buffering=True)
