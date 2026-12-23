@@ -1,0 +1,101 @@
+# Runs every program's checks in the emulator (tools/checks.sh), after a change to the emulator, the SDK or a program.
+# Push a branch named check/ANYTHING, or by hand: gh workflow run checks.yml --ref BRANCH. Logs and pictures are kept as artifacts for 14 days.
+# macOS on Apple Silicon because the C toolchain is released for it only. Nothing here talks to USB or to a camera.
+name: Checks
+
+on:
+  push:
+    branches: ['check/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TOOLCHAIN: toolchain-20261221-c2d557d
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Submodules and tools
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git submodule update --init appotech-sdk Action_Digital_Kids_Camera_DOOM
+          git -C appotech-sdk submodule update --init third_party/tinyusb
+          brew install -q gmp mpfr libmpc isl coreutils
+          python3 -m pip install -q --break-system-packages pyelftools pillow
+          gh release download "$TOOLCHAIN" -p or1k-appotech-elf-macos-arm64.tar.gz -p SHA256SUMS -D "$RUNNER_TEMP"
+          cd "$RUNNER_TEMP" && grep or1k SHA256SUMS | shasum -a 256 -c - && mkdir c && tar -xzf or1k-appotech-elf-macos-arm64.tar.gz -C c
+          bin=$(find c -name or1k-appotech-elf-gcc -path '*bin*' | head -1); mkdir -p "$GITHUB_WORKSPACE/appotech-sdk/toolchain"
+          mv "$(dirname "$(dirname "$bin")")" "$GITHUB_WORKSPACE/appotech-sdk/toolchain/install"
+          echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
+
+      - name: Emulator
+        run: cd emu && cargo build --release -p vpcemu
+
+      - name: C programs, and the listings the checks read
+        run: |
+          for p in preview photo-print irqtests cputests; do make -C c-programs/$p > $p.log 2>&1 || { tail -40 $p.log; exit 1; }; done
+          make -C Action_Digital_Kids_Camera_DOOM/firmware BOARD=vision-211646 BUILD=build/vision-211646 build/vision-211646/doom.elf > doom.log 2>&1 || { tail -40 doom.log; exit 1; }
+          python3 re/prepare.py
+          for e in rust-sdk/*/build/*.elf; do appotech-sdk/toolchain/install/bin/or1k-appotech-elf-objdump -d $e > ${e%.elf}.disasm; done
+
+      - name: Keep the tree for the other jobs
+        run: tar -czf "$RUNNER_TEMP/tree.tar.gz" --exclude .git --exclude emu/target/release/build --exclude emu/target/release/deps --exclude emu/target/release/incremental .
+      - uses: actions/upload-artifact@v7
+        with: { name: tree, path: '${{ runner.temp }}/tree.tar.gz', retention-days: 1, compression-level: 0 }
+
+  printing:       # their write lists are the reference for the Rust programs
+    needs: build
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps: &suite
+      - uses: actions/download-artifact@v8
+        with: { name: tree }
+      - run: |
+          tar -xzf tree.tar.gz && rm tree.tar.gz
+          brew install -q gmp mpfr libmpc isl
+          python3 -m pip install -q --break-system-packages pyelftools pillow
+      - uses: actions/download-artifact@v8
+        if: needs.printing.result == 'success'
+        with: { name: write-lists, path: c-programs }
+      - run: |
+          rustup target add wasm32-unknown-unknown
+          emu/copy-assets.sh
+          tools/checks.sh ${{ matrix.suite || 'preview photo' }}
+      - uses: actions/upload-artifact@v7
+        if: ${{ !matrix.suite && always() }}
+        with: { name: write-lists, path: c-programs/*/emu-out/doom-*.json, if-no-files-found: error }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: output-${{ matrix.suite || 'printing' }}
+          path: |
+            checks-out
+            c-programs/*/emu-out
+            rust-sdk/*/emu-out
+            rust-sdk/*/build/emu
+          retention-days: 14
+
+  suites:
+    needs: build
+    strategy: { fail-fast: false, matrix: { suite: [irq, 'cpu keys demo', 'video session browser'] } }
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps: *suite
+
+  rust-printing:
+    needs: [build, printing]
+    strategy: { fail-fast: false, matrix: { suite: [devices, drive, pd1000] } }
+    runs-on: macos-latest
+    timeout-minutes: 40
+    steps: *suite

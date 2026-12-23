@@ -655,8 +655,18 @@ impl<H: Host> Emu<H> {
                 self.bytes_pio += 1;
                 return;
             }
+            0x2008 => {
+                self.sprv[i] = v;
+                self.icache.drop_all();
+                return;
+            }
             0x181c | 0x180c | 0x1814 => {
-                self.sprv[i] = v; // cache maintenance: nothing to do
+                // cache maintenance: the RAM is always up to date here, only the time of the next accesses changes
+                self.sprv[i] = v;
+                if s == 0x1814 {
+                    let lines = (self.sprv[0x181c] & 0xffff) + 1;
+                    self.dcache.drop_range(v, lines);
+                }
                 return;
             }
             _ => {}

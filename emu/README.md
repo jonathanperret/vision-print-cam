@@ -206,7 +206,8 @@ tab) emulated time is dropped rather than caught up. The C window uses 100 ms; 5
 ten screenshots; WAV) in the native build and the wasm build under node, and compares the native run with
 [tools/session.ref](tools/session.ref), recorded with this emulator on 2026-12-23. The earlier recording came from the C emulator, before its
 removal on 2026-12-21, and matched until the DOOM image itself changed. When the emulator was changed to load `.APX` files only, the other ten
-programs and the stock firmware gave the same machine state (cycle count, PC, picture, RAM and registers) as before. Results of 2026-12-20,
+programs and the stock firmware gave the same machine state (cycle count, PC, picture, RAM and registers) as before. Recorded once more when the
+camera's measured timing went in, the same day. Results of 2026-12-20,
 when both emulators still existed:
 
 - **C against native Rust**: the ten screenshots are pixel-identical, the WAV is identical (224,001 samples, 182,704 of them
@@ -258,8 +259,11 @@ per emulated second, apart from the first seconds after loading and one second a
 
 - **CPU** ([cpu.rs](core/src/cpu.rs)): OpenRISC ORBIS32, little endian, no delay slots, `l.jal`/`l.jalr` link PC+4 (docs/TOOLCHAIN.md
   and SOC_IDENTIFICATION.md of the reference project; the BootROM disassembly has no slot instructions either). All instructions that
-  occur in `doom.disasm` and the first screen test's disassembly, plus `l.cmov`, `l.ff1`, `l.ext*`, `l.rfe`, `l.addc`. An unknown instruction is logged
-  with its PC and raises the illegal-instruction exception.
+  occur in `doom.disasm` and the first screen test's disassembly, plus `l.cmov`, `l.ff1`, `l.ext*`, `l.rfe`, `l.addc`, the multiply-accumulate
+  ones, `l.lwa` and `l.swa`. Odd cases do what the camera did when tried ([RESULTS.md](../c-programs/cputests/RESULTS.md)): an unaligned load or store is
+  **skipped** (and logged), and so are `l.sys`, `l.trap` and unknown instructions; `l.adrp` raises the illegal-instruction exception; a division by
+  zero gives 0. Not copied: the overflow bit of SPR 0x18, old code kept in the instruction cache, and the CPU stopping on a load from nowhere or a jump
+  to an unaligned address (here an exception, which is easier to debug).
 - **Exceptions**: the SDK's layout (sdk/src/exception.c): 16-byte slots at address = vector number (0x20 bus error, 0x70 illegal
   instruction), EPCR/EEAR/ESR in SPRs 0x20/0x30/0x40. A fault with no handler installed stops the emulator. **No interrupts** in RAM
   launches: the SDK is polled throughout and keeps the interrupt mask (SPR 0x4800) closed.
@@ -270,7 +274,11 @@ per emulated second, apart from the first seconds after loading and one second a
   below the loader's stack 0x4f6c. Registers start with the values the first screen test (removed since) read from the real camera in loader mode
   (logs/lcdprobe-20261220-165202.json, "before"), the PM chip likewise, plus the 96 MHz PLL pair and timer set-up that sdk/src/clock.c
   insists on. RAM outside the windows is filled with pseudo-random bytes (on the camera it holds old data).
-- **Time**: one cycle per instruction, three more for a taken branch or jump. That reproduces both figures research/clock.md gives for
+- **Time**, measured on the camera on 2026-12-23 ([RESULTS.md](../c-programs/cputests/RESULTS.md)): multiply and divide 16 cycles; a load 2, a store 2 (1 to
+  on-chip RAM), one more when the next instruction uses memory or the loaded value; a data and a code cache of 8 KB each (2 ways, 16-byte lines), a
+  miss 38 or 39 cycles more, 23 more again when the line replaced had been written to. Run by `cputests`, this gives the camera's figures within about 6 %
+  (single stores and loads mixed in on-chip RAM: 18 %). Always as if both caches were on. Not modelled: DMA slowing the CPU (3 % at most while a frame goes out).
+  Otherwise one cycle per instruction, three more for a taken branch or jump. That reproduces both figures research/clock.md gives for
   the SDK's calibration loop (2390 ticks at 96 MHz, 1593 at 144 MHz) exactly. The CPU frequency follows the PLL1 coefficient (SPR
   0x885c / 2). SPR 0x9804 is the 14-bit 32768 Hz counter. The DOOM image reports 35.0 frames per second, as on the camera.
 - **Screen** ([panel.rs](core/src/panel.rs), LCD part of [soc.rs](core/src/soc.rs)): bytes through SPR 0xa858 with the command/data
@@ -286,10 +294,9 @@ per emulated second, apart from the first seconds after loading and one second a
   reports "SD: NOT READY"). GPIO, pin mux, clock gates, cache control, compositor coefficients, codec registers: plain storage (`-vv`
   logs the first access to each). Battery ADC channels 9 and 11 return 500 and 246. Sensors, printer, capture: only the bench models
   above, when asked for. Any other register is logged once with the PC and behaves as storage.
-- **Unverified**: instruction timing beyond the calibration loop (loads, stores, `l.mul` 3, `l.div` 5 cycles are guesses); frame
+- **Unverified**: frame
   transfer time (1.6 LCD clocks per byte, fitted to one figure for another board); the compositor's YUV arithmetic; MADCTL beyond 0x00
-  and 0xa0; the panel's state at launch; on-chip RAM size, r4/r5 at entry; whether unaligned accesses trap (they are performed and
-  logged); the watchdog never expires.
+  and 0xa0; the panel's state at launch; on-chip RAM size, r4/r5 at entry; the watchdog never expires.
 
 ## Differences from the C emulator
 

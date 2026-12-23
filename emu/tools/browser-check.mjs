@@ -121,11 +121,11 @@ if (existsSync(join(root, "web", "assets", "HELLO.APX"))) {
     await shot("browser-6-rust-panic.png");
     const before5 = navigations;
     await evaluate(`(c => { c.value = "doom"; c.dispatchEvent(new Event("change")); })(document.getElementById("prog"))`);
-    await sleep(5000);
-    s = await report("menu set to DOOM, 5 s later:");
+    await sleep(7000);                                  // it unpacks its data for 4 s first
+    s = await report("menu set to DOOM, 7 s later:");
     const address = await evaluate("location.search");
     text = await uart();
-    check(navigations === before5 && address === "" && s.overlay === null && s.frames > 40 && s.now < 6 && await evaluate("window.vpcemu.program") === "doom" &&
+    check(navigations === before5 && address === "" && s.overlay === null && s.frames > 40 && s.now < 8 && await evaluate("window.vpcemu.program") === "doom" &&
         !text.includes("HELLO-RUST"),
         "the menu switches back to DOOM without reloading the page (and drops ?prog from the address)");
     await shot("browser-7-doom-from-menu.png");

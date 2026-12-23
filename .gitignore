@@ -43,3 +43,6 @@ re/**/*stock-listing.txt
 
 # the Rust toolchain unpacked from the macOS workflow artifact (rust-sdk/REPORT.md)
 rust-sdk/toolchain/
+
+# tools/checks.sh
+checks-out/

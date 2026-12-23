@@ -1,7 +1,66 @@
 //! OpenRISC 1000 (ORBIS32) interpreter for the JT5295: little endian, no branch delay slots, `l.jal` links PC+4
 //! (port of the retired C emulator's emu/src/cpu.c). Peripherals are reached through `l.mfspr`/`l.mtspr` only (soc.rs).
-//! Time: one cycle per instruction, three more for a taken branch or jump, `l.mul` 3, `l.div` 5.
+//! Behaviour in odd cases and time: as measured on the camera (c-programs/cputests/RESULTS.md). One cycle per instruction, three
+//! more for a taken branch or jump, multiply and divide 16; loads 2, stores 2 (on-chip RAM 1), one more when the next instruction
+//! uses memory or the loaded value; two caches of 8 KB (16-byte lines, 2 ways) in front of the DDR RAM.
 use crate::{elog, Emu, Host, Region, DDR_BASE, DDR_SIZE, ROM_BASE, ROM_LOADER, ROM_RETURN, ROM_SIZE, SRAM_SIZE, STOP_FAULT, STOP_LOADER, STOP_RETURN, STOP_ROM};
+
+/// Cycles a cache miss adds, and what is added when the line it replaces had been written to.
+const DATA_MISS: u64 = 38;
+const DATA_WRITE_BACK: u64 = 23; // measured: 27 when lines are far apart in time, about 18 in a run of stores
+const CODE_MISS: u64 = 39;
+const DIRTY: u32 = 1 << 31;
+/// Which lines a cache holds (not their contents: the emulated CPU always sees the RAM). Two ways per set, the last used first.
+pub(crate) struct Cache([[u32; 2]; 256]);
+impl Cache {
+    pub(crate) const fn new() -> Self {
+        Cache([[u32::MAX >> 1; 2]; 256])
+    }
+    pub(crate) fn drop_all(&mut self) {
+        *self = Self::new();
+    }
+    pub(crate) fn drop_range(&mut self, start: u32, lines: u32) {
+        for line in (start >> 4)..(start >> 4).saturating_add(lines) {
+            for way in &mut self.0[(line & 255) as usize] {
+                if *way & !DIRTY == line {
+                    *way = u32::MAX >> 1;
+                }
+            }
+        }
+    }
+    /// The cycles added by an access to `a`.
+    #[inline(always)]
+    fn touch(&mut self, a: u32, write: bool, miss: u64) -> u64 {
+        let line = a >> 4;
+        let dirty = (write as u32) << 31;
+        let set = &mut self.0[(line & 255) as usize];
+        if set[0] & !DIRTY == line {
+            set[0] |= dirty;
+            return 0;
+        }
+        let other = set[1];
+        set[1] = set[0];
+        if other & !DIRTY == line {
+            set[0] = other | dirty;
+            return 0;
+        }
+        set[0] = line | dirty;
+        miss + if other & DIRTY != 0 { DATA_WRITE_BACK } else { 0 }
+    }
+}
+/// After a load of `loaded` (0 after a store): does this instruction wait one cycle for it? Loads and stores do, and users of the value.
+#[inline(always)]
+fn waits(insn: u32, loaded: u32) -> bool {
+    let (a, b) = ((insn >> 16) & 31, (insn >> 11) & 31);
+    match insn >> 26 {
+        0x1b | 0x21..=0x26 | 0x33 | 0x35..=0x37 => true,
+        _ if loaded == 0 => false,
+        0x13 | 0x27..=0x2f => a == loaded,
+        0x11 | 0x12 => b == loaded,
+        0x30 | 0x31 | 0x38 | 0x39 => a == loaded || b == loaded,
+        _ => false,
+    }
+}
 
 #[inline(always)]
 fn compare(op: u32, a: u32, b: u32) -> Option<bool> {
@@ -91,7 +150,7 @@ impl<H: Host> Emu<H> {
         if self.log_once(3, pc) {
             self.pc = pc;
             self.cycles = cy;
-            elog!(self, "unaligned access to {:08x} (performed; what the chip does is unverified)", ea);
+            elog!(self, "unaligned access to {:08x}: skipped, as the camera does", ea);
         }
     }
 
@@ -110,6 +169,8 @@ impl<H: Host> Emu<H> {
         // The pointer is taken again after every call that borrows `self` (such a call may itself use the RAM).
         let mut r = self.r;
         let mut ddr: *mut u8 = self.ddr.as_mut_ptr();
+        let mut after = (false, 0u32); // was the last instruction a load or store, and what did it load
+        let mut insn: u32;
         macro_rules! reborrow {
             () => {
                 ddr = self.ddr.as_mut_ptr()
@@ -134,19 +195,23 @@ impl<H: Host> Emu<H> {
                 break $l;
             }};
         }
-        macro_rules! illegal {
+        macro_rules! skipped {
             ($l:lifetime, $insn:expr) => {{
-                sync!();
                 if self.log_once(5, pc) {
-                    elog!(self, "unknown instruction {:08x} (opcode 0x{:02x})", $insn, $insn >> 26);
-                }
-                self.r = r;
-                if self.exception(0x70, pc, "illegal instruction") {
-                    pc = self.pc;
+                    sync!();
+                    elog!(self, "unknown instruction {:08x} (opcode 0x{:02x}): skipped, as the camera does with those tried", $insn, $insn >> 26);
                     reborrow!();
-                    continue $l;
                 }
-                break $l;
+                pc = pc.wrapping_add(4);
+                continue $l;
+            }};
+        }
+        macro_rules! unaligned {
+            ($l:lifetime, $ea:expr) => {{
+                self.unaligned(pc, cy, $ea);
+                reborrow!();
+                pc = pc.wrapping_add(4);
+                continue $l;
             }};
         }
         macro_rules! load {
@@ -156,11 +221,15 @@ impl<H: Host> Emu<H> {
                     let mut b = [0u8; 4];
                     // SAFETY: o + $n <= DDR_SIZE was just checked.
                     unsafe { core::ptr::copy_nonoverlapping(ddr.add(o as usize), b.as_mut_ptr(), $n) };
+                    cy += 1 + self.dcache.touch($ea, false, DATA_MISS);
+                    after = (true, ((insn >> 21) & 31));
                     u32::from_le_bytes(b)
                 } else {
                     match self.slow_load($ea, $n) {
                         Some(v) => {
                             reborrow!();
+                            cy += 1;
+                            after = (true, ((insn >> 21) & 31));
                             v
                         }
                         None => fault!($l, 0x20, $ea, "bus error: load"),
@@ -180,18 +249,25 @@ impl<H: Host> Emu<H> {
                 if o <= DDR_SIZE - $n {
                     // SAFETY: o + $n <= DDR_SIZE was just checked.
                     unsafe { core::ptr::copy_nonoverlapping($v.to_le_bytes().as_ptr(), ddr.add(o as usize), $n) };
+                    cy += 1 + self.dcache.touch($ea, true, DATA_MISS);
                 } else {
                     if !self.slow_store($ea, $n, $v) {
                         fault!($l, 0x20, $ea, "bus error: store");
                     }
                     reborrow!();
                 }
+                after = (true, 0);
             }};
         }
 
+        let mut code_line = u32::MAX; // the last line fetched from
         'run: while cy < until {
             let o = pc.wrapping_sub(DDR_BASE);
-            let insn: u32 = if o < DDR_SIZE && pc & 3 == 0 {
+            insn = if o < DDR_SIZE && pc & 3 == 0 {
+                if pc >> 4 != code_line {
+                    code_line = pc >> 4;
+                    cy += self.icache.touch(pc, false, CODE_MISS);
+                }
                 // SAFETY: o is a multiple of 4 below DDR_SIZE (itself a multiple of 4), so o + 4 <= DDR_SIZE.
                 u32::from_le(unsafe { core::ptr::read_unaligned(ddr.add(o as usize) as *const u32) })
             } else if pc < SRAM_SIZE && pc & 3 == 0 {
@@ -238,6 +314,10 @@ impl<H: Host> Emu<H> {
             macro_rules! sti { () => { (((insn >> 10) & 0xf800) | (insn & 0x7ff)) as u16 as i16 as i32 as u32 }; }
             macro_rules! target { () => { pc.wrapping_add((((insn << 6) as i32) >> 4) as u32) }; }
             cy += 1;
+            if after.0 {
+                cy += waits(insn, after.1) as u64;
+                after.0 = false;
+            }
             match insn >> 26 {
                 0x00 => {
                     npc = target!(); // l.j
@@ -263,9 +343,49 @@ impl<H: Host> Emu<H> {
                 0x05 => {} // l.nop
                 0x06 => {
                     if insn & 0x10000 != 0 {
-                        illegal!('run, insn);
+                        r[rd!()] = self.mac as u32; // l.macrc
+                        self.mac = 0;
+                    } else {
+                        r[rd!()] = ui!() << 16; // l.movhi
                     }
-                    r[rd!()] = ui!() << 16; // l.movhi
+                }
+                0x02 => fault!('run, 0x70, pc, "illegal instruction (l.adrp)"), // the only one seen to raise an exception on the camera
+                0x08 => {} // l.sys and l.trap do nothing on the camera; l.msync l.psync l.csync
+                0x13 => {
+                    self.mac = self.mac.wrapping_add((r[ra!()] as i32 as i64).wrapping_mul(si!() as i32 as i64)); // l.maci
+                    cy += 15;
+                }
+                0x1b => {
+                    let ea = r[ra!()].wrapping_add(si!()); // l.lwa
+                    if ea & 3 != 0 {
+                        unaligned!('run, ea);
+                    }
+                    r[rd!()] = load!('run, ea, 4);
+                    self.reserved = ea;
+                }
+                0x31 => {
+                    let (a, b) = (r[ra!()], r[rb!()]);
+                    let signed = (a as i32 as i64).wrapping_mul(b as i32 as i64);
+                    self.mac = match insn & 0xf {
+                        1 => self.mac.wrapping_add(signed),                                  // l.mac
+                        2 => self.mac.wrapping_sub(signed),                                  // l.msb
+                        3 => self.mac.wrapping_add((a as u64).wrapping_mul(b as u64) as i64), // l.macu
+                        4 => self.mac.wrapping_sub((a as u64).wrapping_mul(b as u64) as i64), // l.msbu
+                        _ => skipped!('run, insn),
+                    };
+                    cy += 15;
+                }
+                0x33 => {
+                    let ea = r[ra!()].wrapping_add(sti!()); // l.swa
+                    if ea & 3 != 0 {
+                        unaligned!('run, ea);
+                    }
+                    f = self.reserved == ea;
+                    if f {
+                        let v = r[rb!()];
+                        store!('run, ea, 4, v);
+                    }
+                    self.reserved = u32::MAX;
                 }
                 0x09 => {
                     npc = self.sprv[0x40]; // l.rfe: the return address is in SPR 0x40 (measured, irqtests)
@@ -293,8 +413,7 @@ impl<H: Host> Emu<H> {
                     // l.lwz l.lws
                     let ea = r[ra!()].wrapping_add(si!());
                     if ea & 3 != 0 {
-                        self.unaligned(pc, cy, ea);
-                        reborrow!();
+                        unaligned!('run, ea);
                     }
                     r[rd!()] = load!('run, ea, 4);
                 }
@@ -310,8 +429,7 @@ impl<H: Host> Emu<H> {
                     // l.lhz l.lhs
                     let ea = r[ra!()].wrapping_add(si!());
                     if ea & 1 != 0 {
-                        self.unaligned(pc, cy, ea);
-                        reborrow!();
+                        unaligned!('run, ea);
                     }
                     let a = load!('run, ea, 2);
                     r[rd!()] = if (insn >> 26) == 0x26 { a as u16 as i16 as i32 as u32 } else { a };
@@ -333,7 +451,7 @@ impl<H: Host> Emu<H> {
                 0x2b => r[rd!()] = r[ra!()] ^ si!(),
                 0x2c => {
                     r[rd!()] = r[ra!()].wrapping_mul(si!()); // l.muli
-                    cy += 2;
+                    cy += 15;
                 }
                 0x2d => {
                     sync!(); // l.mfspr
@@ -352,13 +470,14 @@ impl<H: Host> Emu<H> {
                 0x2e => r[rd!()] = shift(insn >> 6, r[ra!()], insn & 31),
                 0x2f => match compare(rd!() as u32, r[ra!()], si!()) {
                     Some(flag) => f = flag,
-                    None => illegal!('run, insn),
+                    None => skipped!('run, insn),
                 },
                 0x30 => {
                     sync!(); // l.mtspr
                     if self.stock.is_some() {
                         self.r = r; // stock mode logs callers (flash writes)
                     }
+                    code_line = u32::MAX; // it may drop the caches
                     self.spr_write(r[ra!()] | (((insn >> 10) & 0xf800) | (insn & 0x7ff)), r[rb!()]);
                     if self.irq.is_some() && r[ra!()] | (((insn >> 10) & 0xf800) | (insn & 0x7ff)) == 0x18 {
                         (f, c) = (r[rb!()] & 0x200 != 0, r[rb!()] & 0x400 != 0); // SPR 0x18 holds the flags
@@ -372,8 +491,7 @@ impl<H: Host> Emu<H> {
                 0x35 => {
                     let ea = r[ra!()].wrapping_add(sti!());
                     if ea & 3 != 0 {
-                        self.unaligned(pc, cy, ea);
-                        reborrow!();
+                        unaligned!('run, ea);
                     }
                     let v = r[rb!()];
                     store!('run, ea, 4, v);
@@ -386,8 +504,7 @@ impl<H: Host> Emu<H> {
                 0x37 => {
                     let ea = r[ra!()].wrapping_add(sti!());
                     if ea & 1 != 0 {
-                        self.unaligned(pc, cy, ea);
-                        reborrow!();
+                        unaligned!('run, ea);
                     }
                     let v = r[rb!()];
                     store!('run, ea, 2, v);
@@ -415,28 +532,33 @@ impl<H: Host> Emu<H> {
                         0x5 => r[rd!()] = a ^ b,
                         0x6 | 0xb => {
                             r[rd!()] = a.wrapping_mul(b); // l.mul l.mulu
-                            cy += 2;
+                            cy += 15;
+                        }
+                        0x7 | 0xc if (insn >> 8) & 3 == 3 => {
+                            // l.muld l.muldu
+                            self.mac = if insn & 0xf == 7 { (a as i32 as i64).wrapping_mul(b as i32 as i64) } else { (a as u64).wrapping_mul(b as u64) as i64 };
+                            cy += 15;
                         }
                         0x8 => r[rd!()] = shift(insn >> 6, a, b & 31),
                         0x9 => {
-                            cy += 4; // l.div
-                            if b == 0 || (a == 0x8000_0000 && b == 0xffff_ffff) {
+                            cy += 15; // l.div
+                            if b == 0 {
                                 if self.log_once(4, pc) {
                                     sync!();
-                                    elog!(self, "l.div by zero or overflow: result set to 0 (unverified)");
+                                    elog!(self, "l.div by zero: result 0, as on the camera");
                                     reborrow!();
                                 }
                                 r[rd!()] = 0;
                             } else {
-                                r[rd!()] = ((a as i32) / (b as i32)) as u32;
+                                r[rd!()] = (a as i32).wrapping_div(b as i32) as u32;
                             }
                         }
                         0xa => {
-                            cy += 4; // l.divu
+                            cy += 15; // l.divu
                             if b == 0 {
                                 if self.log_once(4, pc) {
                                     sync!();
-                                    elog!(self, "l.divu by zero: result set to 0 (unverified)");
+                                    elog!(self, "l.divu by zero: result 0, as on the camera");
                                     reborrow!();
                                 }
                                 r[rd!()] = 0;
@@ -449,7 +571,7 @@ impl<H: Host> Emu<H> {
                             1 => r[rd!()] = a as u8 as i8 as i32 as u32,
                             2 => r[rd!()] = a & 0xffff,
                             3 => r[rd!()] = a & 0xff,
-                            _ => illegal!('run, insn),
+                            _ => skipped!('run, insn),
                         },
                         0xd => r[rd!()] = a,                      // l.extws l.extwz
                         0xe => r[rd!()] = if f { a } else { b }, // l.cmov
@@ -462,14 +584,14 @@ impl<H: Host> Emu<H> {
                                 0
                             };
                         }
-                        _ => illegal!('run, insn),
+                        _ => skipped!('run, insn),
                     }
                 }
                 0x39 => match compare(rd!() as u32, r[ra!()], r[rb!()]) {
                     Some(flag) => f = flag,
-                    None => illegal!('run, insn),
+                    None => skipped!('run, insn),
                 },
-                _ => illegal!('run, insn),
+                _ => skipped!('run, insn),
             }
             r[0] = 0;
             pc = npc;
