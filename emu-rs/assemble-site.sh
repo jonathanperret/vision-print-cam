@@ -37,5 +37,8 @@ note = ('<p class="about" style="max-width:60em;margin:1.5em auto;font-size:.85e
         '"Pocket Dimensional 1000" runs Julien Dorra\'s photographic hunt (<a href="https://github.com/juliendorra/pocket-dimensional-1000">github.com/juliendorra/pocket-dimensional-1000</a>), ported to the camera in Rust: point your computer\'s camera (or a test scene, or a picture) at detail, shoot when a presence is detected, and the receipt prints above the camera. '
         '"Stock firmware" boots the camera\'s own firmware from the dump of its flash (&copy; its makers) and its chip\'s BootROM. '
         'The camera picture comes from the <a href="https://phasme-chasse-spectrale.juliendorra.chatgpt.site/">Pocket Dimensional 1000</a> mock-up.</p>')
-assert '</body>' in s; page.write_text(s.replace('</body>', note + '\n</body>'))
+# over plain http browsers refuse the computer's camera and the sound (AudioWorklet): go to https, same address
+redirect = '<script>if (location.protocol === "http:") location.replace("https:" + location.href.slice(5));</script>'
+assert '</body>' in s and s.count('<head>\n') == 1
+page.write_text(s.replace('</body>', note + '\n</body>').replace('<head>\n', '<head>\n' + redirect + '\n'))
 P
