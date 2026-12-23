@@ -116,15 +116,15 @@ Steps for D1 (RAM only; it uses the screen, keys, speaker and, only in step 7, t
    sound come back? At any smell or smoke: POWER held 3 s once the job ends, unplug, and do not go on.
 8. POWER held 3 s: the screen goes dark; let go: off.
 
-## Left open by earlier work (from AGENTS.md)
+## Left open by earlier work (from HISTORY.md)
 
 | # | Test | What it settles |
 |---|---|---|
 | O1 | `0:/APPS/AUTOBOOT.TXT` with the `sdboot/` launcher | starting a program without a key press |
 | O4 | Battery level | not measured; the stock read uses a BootROM routine and PE15, whose role is unknown. **Leave PE15 alone** until the routine is understood |
 
-Closed on 2026-12-23 (owner): O2, DOOM's E1M1 finished, the map restarts (in AGENTS.md); O3, power-off from DOOM, dropped as not
-interesting; O5, the emulator's stock screens match the camera's (in AGENTS.md).
+Closed on 2026-12-23 (owner): O2, DOOM's E1M1 finished, the map restarts (in HISTORY.md); O3, power-off from DOOM, dropped as not
+interesting; O5, the emulator's stock screens match the camera's (in HISTORY.md).
 I3, the interrupt vectors read from the loader, done the same day (in `re/interrupts.md`, "Read from the loader").
 
 ## USB trouble seen on 2026-12-23

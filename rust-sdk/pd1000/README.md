@@ -3,7 +3,7 @@
 Julien Dorra's photographic hunt (github.com/juliendorra/pocket-dimensional-1000, read at commit `ba2c30fe`), as a RAM image for this
 camera: the game's engine ported to Rust, the camera side taken from `printer5/`. Done in a cloud session on 2026-12-21. **The owner
 played the first build (`4edc72e47faaf1ed`) on the camera on 2026-12-21**, started from the memory card (`sdboot/`; it printed a
-500-line receipt, figures in `AGENTS.md`), and found the reticle movement of no use, which led to the
+500-line receipt, figures in `HISTORY.md`), and found the reticle movement of no use, which led to the
 second build (fixed reticle, second analyser on the right, no wait and no limit between prints; `7b280a2871f4b44f`, started on the
 camera over USB on 2026-12-21 at about 12:55). The owner's verdict on it: the fixed reticle is good and the right-hand analyser works,
 but the two analysers met badly in the bottom-right corner and the detection was too easy. Hence the third build (`5039e744436d6767`, started on the camera over USB at about 13:04 and played by the owner: 420 s of measures in

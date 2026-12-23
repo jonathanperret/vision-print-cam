@@ -16,8 +16,8 @@ What works on the real camera:
 
 Not done yet: anything on the flash (cold boot), the SD card from our own code, the battery level.
 
-[AGENTS.md](AGENTS.md) is the working document: hardware facts with how each was established, the rules we
-follow, the state of every part, and the open questions. Read it before running anything.
+[AGENTS.md](AGENTS.md) is the working document: the rules we follow, the hardware facts, where everything is and the open
+questions. Read it before running anything. [HISTORY.md](HISTORY.md) tells how each result was obtained.
 
 ## The camera
 
