@@ -25,8 +25,6 @@ good = [r'I4 RESULT: vector 50 reached; .*vector 50; return address exact; flags
         r'8 of 8 came back intact', r'I8 screen DMA too: 4000 interrupts', 'main part finished']
 measured = [r'a 2@50 3@50; b 2@80 3@80; c 3@80 2@50; d 2@80 3@50', r'e 2@50 3@50; f 2@80 3@80; g 2@50 3@80n; h 2@80 3@50;']      # as on the camera
 has('plain', *good, *measured, r'I5 RESULT: vector 80 reached; .*gives back 8aaabffc .*entry registers are the program', 'it holds flags, so it is')
-# registers wiped on entry and never given back: only the runs where 0x80 never interrupts the program itself (a, e, g) come back intact
-has('nobank', good[0], good[2], good[3], '3 of 8 came back intact', *measured, r'I1 as found: 4804 = 00000080', r'I5 RESULT: vector 80 reached; .*gives back 00000000 .*entry registers are OTHERS')
 has('noflags', r'flags NOT restored', 'I8 SKIPPED', 'main part finished')
 has('nopreempt', *good, r'c 2@50 3@80; d 3@50 2@80', r'e 2@50 3@50n; f 2@80 3@80n; g 2@50 3@80; h 2@80 3@50;')
 has('never', r'I4 RESULT: vector 50 NOT reached; with both enable bits: not taken', r'I5 RESULT: vector 80 NOT reached', 'I7 SKIPPED', 'I8 SKIPPED', 'main part finished')

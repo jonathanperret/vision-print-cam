@@ -80,13 +80,13 @@ run zero       steps:2368     512 20 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VP
 run noprint    steps:640      0  14 --key 3:PRINT:1.3 --key 5:SHUTTER:0.3 --key 7:PRINT:0.5 --key 8.5:BACK:0.3 --key 9:DOWN:1.3 -- \
     VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=present
 run nopaper    steps:0,0      0  16 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 --key 12:DOWN:1.3 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=none
-# the paper runs out at 9 s, during the print: stopped at the next half-line check, no feed
-run paperout   steps:430 107 16 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=out:9
+# the paper runs out at 9.672 s (between half-steps 430 and 431), during the print: stopped at the next half-line check, no feed
+run paperout   steps:430 107 16 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=out:9.672
 run hot        steps:0        0  10 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=400 VPCEMU_PAPER=present
 # 812, then 740 from 9 s (72 counts below the start, band 1): the print goes on, as stock would (no stop on a fall)
 run warmmid    steps:2368 512 20 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_ADC1_AT=9:740 VPCEMU_PAPER=present
-# 812, then 400 (band 8, the stock refusal band) from 9 s: stopped after the line during which it changed
-run hotmid     steps:432 108 16 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_ADC1_AT=9:400 VPCEMU_PAPER=present
+# 812, then 400 (band 8, the stock refusal band) from 9.672 s: stopped after the line during which it changed
+run hotmid     steps:432 108 16 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_ADC1_AT=9.672:400 VPCEMU_PAPER=present
 run thermopen  steps:0        0  10 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=1010 VPCEMU_PAPER=present
 run thermshort steps:0        0  10 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=30 VPCEMU_PAPER=present
 run pb6high    abort          0  8  --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPCEMU_SPR="$STOCKLIKE,8004=00000062" VPCEMU_ADC1=812 VPCEMU_PAPER=present

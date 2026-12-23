@@ -47,7 +47,7 @@ jobs:
           for p in preview photo-print irqtests cputests; do make -C c-programs/$p > $p.log 2>&1 || { tail -40 $p.log; exit 1; }; done
           python3 doom/music/gen_tables.py doom/music/shareware/doom1.wad doom/music
           cp doom/music/music_data.inc Action_Digital_Kids_Camera_DOOM/firmware/port/
-          make -C Action_Digital_Kids_Camera_DOOM/firmware BOARD=vision-211646 BUILD=build/vision-211646 build/vision-211646/doom.elf > doom.log 2>&1 || { tail -40 doom.log; exit 1; }
+          make -C Action_Digital_Kids_Camera_DOOM/firmware BOARD=vision-211646 BUILD=build/vision-211646 WAD="$PWD/doom/music/shareware/doom1.wad" build/vision-211646/DOOM.APX > doom.log 2>&1 || { tail -40 doom.log; exit 1; }
           python3 re/prepare.py
           for e in rust-sdk/*/build/*.elf; do appotech-sdk/toolchain/install/bin/or1k-appotech-elf-objdump -d $e > ${e%.elf}.disasm; done
 
@@ -65,10 +65,11 @@ jobs:
         with: { name: tree }
       - run: |
           tar -xzf tree.tar.gz && rm tree.tar.gz
-          brew install -q gmp mpfr libmpc isl
+          brew install -q gmp mpfr libmpc isl coreutils
+          echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
           python3 -m pip install -q --break-system-packages pyelftools pillow
       - uses: actions/download-artifact@v8
-        if: needs.printing.result == 'success'
+        if: needs.printing.result
         with: { name: write-lists, path: c-programs }
       - run: |
           rustup target add wasm32-unknown-unknown
@@ -97,6 +98,7 @@ jobs:
 
   rust-printing:
     needs: [build, printing]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}      # also when a check of printing failed
     strategy: { fail-fast: false, matrix: { suite: [devices, drive, pd1000] } }
     runs-on: macos-latest
     timeout-minutes: 40
