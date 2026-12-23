@@ -2,7 +2,7 @@
 
 An example program, and the checks, for the four modules added to [`apx`](../apx) on 2026-12-23: `camera`, `printer`, `card`, `flash`.
 It ran on the camera on 2026-12-23 (below). Underneath are: for the sensors, Rust ports of photo-print's C files, first run in
-`preview-rs` (the runs of `devices` on the camera were with the C files); for the printer, photo-print's C files, unchanged; the SDK's
+`preview-rs` (on the camera in `devices` since build `ef3c1ac2a99b3948`, below); for the printer, photo-print's C files, unchanged; the SDK's
 one-bit card driver (`sdboot/`); and the flash set-up, which writes the same registers with the same values in the same order as the reader
 `tools/camdump.py` used to dump this camera's flash (compared line by line with `tools/flash-reader/flstub.py`, 2026-12-23).
 
@@ -94,6 +94,8 @@ images in Git are unchanged.
 
 **On the camera** (2026-12-23): live view, saving to the card and printing all worked; the whole flash was read correctly
 (its settings sector has changed since `dumps/stock-flash.bin`, so the CRC is another one). Figures in `../../CAMERA-TESTS.md`, R1. That was build
-`f46c853cb2aa6f7b`; build `13632965db83fa78`, without the wait between jobs, ran on the camera the same day (owner: printing worked fine). The present one,
-`ebbba3040109fc0e`, adds the dark screen at power-off, sensor selector 0 and the printer's pins set up for a start from the flash, and the sensor code in Rust instead of C (same
-register writes in the emulator, 2026-12-23); it has only run in the emulator.
+`f46c853cb2aa6f7b`; build `13632965db83fa78`, without the wait between jobs, ran on the camera the same day (owner: printing worked fine). Build
+`ef3c1ac2a99b3948`, adds the dark screen at power-off, sensor selector 0 for a start from the flash, and the sensor code in Rust instead of C (same
+register writes in the emulator). It ran on the camera on 2026-12-23, launched over USB: two photos saved to the card (1.1 and 1.6 s), the lens
+changed, a print before and one after, each 512 lines + 80 fed, longest pulse 120; no sensor error in the log; owner: all worked.
+The present one, `ebbba3040109fc0e`, also sets the printer's pins up for a start from the flash; it has only run in the emulator.
