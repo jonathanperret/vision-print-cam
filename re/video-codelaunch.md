@@ -5,22 +5,22 @@
 single crafted AVI, played in the stock Play Back page, redirects a saved return address and runs code of ours. In `emu` that code
 paints six grey bands the stock firmware never produces; **on the camera a minimal build ran and held the CPU** (2026-12-23, below).
 
-> **Confirmed on the camera (owner, 2026-12-23): our code runs.** A watchdog-safe minimal payload (`mkexploit.py --marker`), on the
+> **Confirmed on the camera (owner, 2026-12-23): our code runs.** A watchdog-safe minimal payload (`mkcodelaunch.py --marker`), on the
 > card as `MOV00001.AVI`, froze the Play Back menu for a minute or two **without rebooting** — recovery needed the reset button. That
 > is our own code running in RAM from a single file: the redirect lands and our code holds the CPU (see **On the camera** below). The
-> three RAM constants (below) transfer from the emulator unchanged. And it can **drive hardware**: `mkexploit.py --lamp` called the
+> three RAM constants (below) transfer from the emulator unchanged. And it can **drive hardware**: `mkcodelaunch.py --lamp` called the
 > stock GPIO routines and **lit the lamp** on the camera while staying frozen. Not carried over is the **screen** — the compositor
 > band-draw faults on hardware (the draw build reboots at ~1–2 s). Still a higher-risk hardware test: keep the `../CAMERA-TESTS.md`
 > V3 precautions, power off at the first unexpected behaviour.
 
-Reproduce: `video/run_exploit_check.sh OUTDIR` (needs `emu/target/release/vpcemu`, or `B=path`; no Pillow; a few seconds).
-It builds the AVI with `video/mkexploit.py`, boots the stock firmware to Play Back, plays the file, and checks that our code ran
-(no exceptions, the marker `0xdeadbeef` at `0x023a0000`, and the six bands dark→light in the screenshot). `mkexploit.py OUT.avi`
+Reproduce: `video/run_codelaunch_check.sh OUTDIR` (needs `emu/target/release/vpcemu`, or `B=path`; no Pillow; a few seconds).
+It builds the AVI with `video/mkcodelaunch.py`, boots the stock firmware to Play Back, plays the file, and checks that our code ran
+(no exceptions, the marker `0xdeadbeef` at `0x023a0000`, and the six bands dark→light in the screenshot). `mkcodelaunch.py OUT.avi`
 writes the file on its own; `--marker` plants the minimal payload (write the marker, feed the watchdog, spin) and `--lamp` plants one
 that lights the lamp (PB0) through the stock GPIO helpers instead of the screen draw. All three keep the camera's watchdog fed.
 
-`video/exploit.avi` is the committed sample, the screen-draw version (`mkexploit.py`'s default; 2.86 MiB, deterministic). On a card it
-must be renamed `VIDEO/MOV00001.AVI`. The `--marker` build of the same `mkexploit.py` is the one that ran on the camera; the draw
+`video/codelaunch.avi` is the committed sample, the screen-draw version (`mkcodelaunch.py`'s default; 2.86 MiB, deterministic). On a card it
+must be renamed `VIDEO/MOV00001.AVI`. The `--marker` build of the same `mkcodelaunch.py` is the one that ran on the camera; the draw
 sample here rebooted it (the compositor part does not transfer). See the warning above and the V3 precautions before any camera run.
 
 ## The primitive
@@ -61,7 +61,7 @@ from the file. That is the redirect.
 
 ## The payload
 
-Once control transfers to `0x02152000`, our code (`mkexploit.py`, `shellcode()`):
+Once control transfers to `0x02152000`, our code (`mkcodelaunch.py`, `payload()`):
 
 - clears `TEE|IEE` in the status/enable register **SPR `0x18`** (this chip's, not the manual's `0x11`; `re/interrupts.md`), masking
   both interrupt vectors so nothing else runs while we spin — the committed build earlier wrote `0x11`, a no-op here, and left them on;
@@ -87,17 +87,17 @@ These are the emulator's RAM layout; the camera run (below) shows they **transfe
 | Name | Value | Meaning |
 |---|---|---|
 | `FRAME_BUFFER` / payload | `0x02151e00` / `0x02151e08` | first frame buffer; where the chunk payload lands |
-| `SHELLCODE_ADDR` | `0x02152000` | where our code is planted (low; never a return slot) |
+| `CODE_ADDR` | `0x02152000` | where our code is planted (low; never a return slot) |
 | `RETURN_SLOT` | `0x023ffeac` | the saved-r9 slot the surviving return path reads |
 
-We expected these to move on hardware — the stack especially — and they did not: the same `RETURN_SLOT` and `SHELLCODE_ADDR` that
+We expected these to move on hardware — the stack especially — and they did not: the same `RETURN_SLOT` and `CODE_ADDR` that
 work in `emu` ran our code on the camera (below). The stock firmware is loaded to the same RAM address and the player allocates the
 same way, so the layout is identical. The technique (cookie fill to keep the ISR alive, bend one slot, code at a safe low address)
 and the numbers both carry over.
 
 ## On the camera (2026-12-23)
 
-**First run — a reboot.** The owner put the committed draw `video/exploit.avi` on the card as `MOV00001.AVI` and opened Play Back:
+**First run — a reboot.** The owner put the committed draw `video/codelaunch.avi` on the card as `MOV00001.AVI` and opened Play Back:
 the screen froze for 1–2 s (the ~2.7 MiB read) and the camera **rebooted**, no grey bands. The camera recovered. The 1–2 s is too
 early for the ~7 s watchdog, so at the time this looked like a crash at the read/redirect.
 
@@ -108,7 +108,7 @@ no interrupt handler feeds it. So even with our code in control the camera self-
 here — `0x4804` = 0, every line to vector `0x50` — and the emulator corrected to match; our code still runs in the corrected `emu`, so
 the old `0x50`/`0x80` mix-up was never the cause.)
 
-**Second run — our code runs.** A watchdog-safe minimal payload (`mkexploit.py --marker`: mask `0x18`, write the marker, feed the
+**Second run — our code runs.** A watchdog-safe minimal payload (`mkcodelaunch.py --marker`: mask `0x18`, write the marker, feed the
 watchdog `0x880c` each pass, spin) on the card as `MOV00001.AVI` **froze the Play Back menu for a minute or two and did not reboot**;
 recovery needed the reset button (POWER is polled in software, which our spin with interrupts masked no longer services). Feeding the
 watchdog is the *only* change that turns the 1–2 s reboot into an indefinite freeze, and it executes only if our code runs — so this
@@ -121,7 +121,7 @@ our code reaches the draw, not at ~7 s. The redirect, the cookie fill, the plant
 draw does not. (This also closes the "decode crash" question below: the read-and-redirect path clearly works on hardware, and in
 `emu` the redirect fires before any decode — the decoder never runs on our frame.)
 
-**Visible proof — done.** `mkexploit.py --lamp` calls the stock `gpio_configure(1,1,0,0)` then `gpio_write(1,1,1)` to drive PB0, then
+**Visible proof — done.** `mkcodelaunch.py --lamp` calls the stock `gpio_configure(1,1,0,0)` then `gpio_write(1,1,1)` to drive PB0, then
 spins (watchdog fed). On the camera (owner, 2026-12-23) **the lamp lit and the device stayed frozen, no reboot**. So our code not
 only runs but **calls into the stock firmware's own routines and drives a physical peripheral** — our code in control and driving
 hardware, avoiding the compositor entirely. The call mechanism (`jabs`/`_call`, return address in r9, no delay slot) works on the
