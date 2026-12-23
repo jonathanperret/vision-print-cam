@@ -22,9 +22,12 @@ It builds the AVI with `video/mkcodelaunch.py`, boots the stock firmware to Play
 writes the file on its own; `--marker` builds the minimal version (write the marker, feed the watchdog, spin) and `--lamp` builds one
 that lights the lamp (PB0) through the stock GPIO helpers instead of the screen draw. All three keep the camera's watchdog fed.
 
-`video/codelaunch.avi` is the committed sample, the screen-draw version (`mkcodelaunch.py`'s default; 2.86 MiB, deterministic). On a card it
-must be renamed `VIDEO/MOV00001.AVI`. The `--marker` build of the same `mkcodelaunch.py` is the one that ran on the camera; the draw
-sample here rebooted it (the compositor part does not transfer). See the warning above and the V3 precautions before any camera run.
+`video/MOV00001.AVI` is the committed sample (2.79 MiB, deterministic): the **on-play launch of the Rust `demo`**, built by
+`mklaunch.py MOV00001.AVI rust-sdk/demo/build/DEMO.APX --on-play`. It is already named for a card (`VIDEO/MOV00001.AVI`): drop it in,
+open Play Back (the menu stays — the frame-0 preview is just the filler picture), and **play the clip** to boot the demo. This is the
+working, screen-solving result; the earlier draw sample (`mkcodelaunch.py`'s compositor default) is dropped because the band-draw does
+not transfer to hardware — it rebooted the camera (see the history below). See the warning above and the V3 precautions before any
+camera run.
 
 ## The primitive
 
@@ -130,7 +133,7 @@ Everything else (the cookie fill, `CODE_ADDR`, the stub, the image-launch path) 
 
 ## On the camera (2026-12-23)
 
-**First run — a reboot.** The owner put the committed draw `video/codelaunch.avi` on the card as `MOV00001.AVI` and opened Play Back:
+**First run — a reboot.** The owner put the draw build (`mkcodelaunch.py`'s compositor default) on the card as `MOV00001.AVI` and opened Play Back:
 the screen froze for 1–2 s (the ~2.7 MiB read) and the camera **rebooted**, no grey bands. The camera recovered. The 1–2 s is too
 early for the ~7 s watchdog, so at the time this looked like a crash at the read/redirect.
 
