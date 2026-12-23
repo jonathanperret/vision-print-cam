@@ -279,6 +279,8 @@ impl<H: Host> Emu<H> {
                             (f, c) = flags;
                             r[1] = sp;
                         }
+                    } else if self.irq.is_some() {
+                        (r, (f, c)) = self.irq_rfe(r, (f, c));
                     }
                 }
                 0x11 => {
@@ -339,6 +341,9 @@ impl<H: Host> Emu<H> {
                 }
                 0x2d => {
                     sync!(); // l.mfspr
+                    if self.irq.is_some() {
+                        (self.f, self.cy) = (f, c); // the bench may show them in SPR 0x18
+                    }
                     let a = self.spr_read(r[ra!()] | ui!());
                     r[rd!()] = a;
                     reborrow!();

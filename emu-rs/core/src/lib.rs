@@ -14,6 +14,7 @@ use core::fmt;
 
 mod cpu;
 mod jpeg;
+mod irq;
 pub mod lab;
 pub mod launch;
 mod panel;
@@ -256,6 +257,8 @@ pub struct Emu<H: Host> {
     pub watch: (u32, u32),
     /// Bench models of the experiments (lab.rs). `None`: the plain emulator.
     pub(crate) lab: Option<Box<lab::Lab>>,
+    /// Interrupts for RAM images (bench option IRQ, irq.rs).
+    pub(crate) irq: Option<Box<irq::Irq>>,
 }
 
 fn boxed<T: Clone, const N: usize>(value: T) -> Box<[T; N]> {
@@ -332,6 +335,7 @@ impl<H: Host> Emu<H> {
             extra: Vec::new(),
             watch: (0, 0),
             lab: None,
+            irq: None,
         };
         emu.soc_init();
         emu
@@ -441,7 +445,12 @@ impl<H: Host> Emu<H> {
     /// One slice of the C emulator's `advance()`: a millisecond of CPU at the current clock, then the audio service.
     /// Set the key with [`Emu::set_key_adc`] before each slice.
     pub fn step_slice(&mut self) {
-        self.run(self.cycles + (self.cpu_hz / 1000) as u64);
+        let end = self.cycles + (self.cpu_hz / 1000) as u64;
+        if self.irq.is_some() {
+            self.irq_slice(end);
+        } else {
+            self.run(end);
+        }
         self.service();
         if self.stock.is_some() {
             self.stock_service();

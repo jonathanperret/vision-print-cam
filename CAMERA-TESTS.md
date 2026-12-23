@@ -18,6 +18,16 @@ An SPR read outside the implemented set does not raise an exception on this chip
 | I7 | Two lines pending at once; an interrupt re-enabled inside a handler | after I4 and I5 | priority, nesting |
 | I8 | Latency and longest masked time, with DMA to the screen running | tick counter in the stub | whether sound, keys and capture can move to interrupts |
 
+**One image does all of them: [irqtests/](irqtests/README.md)** (emulator only so far). SPR `0x11` is read with I6, last: no read of it was found in the stock firmware. Steps, about 2 minutes:
+
+1. Camera on with the card, plugged in, the card unmounted (`diskutil unmountDisk`), the broker running.
+   `.venv/bin/python tools/ramlaunch.py irqtests/build/irqtests.manifest.json`, then at once
+   `.venv/bin/python tools/apxd.py follow | tee logs/irqtests-<time>.log`, left running to the end.
+2. Wait for FIRST PART DONE on the screen (about 15 s).
+3. Press SHUTTER once. Either values appear to the end of the list, or the screen freezes on READING and the camera restarts: the last line of
+   the log then names the register. To go on, launch again, DOWN past it, SHUTTER.
+4. POWER held until the screen goes dark, then let go: off.
+
 After I1: correct the routing in `emu-rs/core/src/stock.rs`. After I4 and I5: replace its invented register copy by what was seen.
 Do not enable interrupts while the print head supply (PB6) is on: anything that delays the end of a strobe lengthens the heating.
 

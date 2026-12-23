@@ -431,6 +431,11 @@ impl<H: Host> Emu<H> {
                 return v;
             }
         }
+        if self.irq.is_some() {
+            if let Some(v) = self.irq_spr_read(s) {
+                return v;
+            }
+        }
         if self.lab.is_some() {
             if let Some(v) = self.lab_spr_read(s) {
                 return v;
@@ -495,6 +500,10 @@ impl<H: Host> Emu<H> {
         let old = self.sprv[i];
         if self.stock.is_some() && self.stock_spr_write(s, v) {
             self.lab_trace_write(s, old, v); // --wtrace also lists the writes stock mode handles itself
+            return;
+        }
+        if self.irq.is_some() && self.irq_spr_write(s, v) {
+            self.lab_trace_write(s, old, v);
             return;
         }
         if self.lab.is_some() && self.lab_spr_write(s, old, v) {

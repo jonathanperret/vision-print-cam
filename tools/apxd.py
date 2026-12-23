@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
 """Talk to a running SDK image (USB 1908:3319 "JT5295 SDK Debug") with the reference project's debug protocol. No root needed.
 
-    .venv/bin/python tools/apxd.py info | logs | keys [seconds] | irq | reboot
+    .venv/bin/python tools/apxd.py info | logs | follow | keys [seconds] | irq | reboot
 
+`follow` prints the log as it is written, until the image goes away or Ctrl-C; it also waits up to 60 s for the image to appear.
 `keys` prints the key ladder's ADC value and the decoded key state whenever they change, to find which key is which.
 `irq` reads the interrupt registers (test I1 in CAMERA-TESTS.md): 4804 routing, 4800 enables, 480c pending line, 18 CPU enables. Reads only,
 and only registers the stock firmware or the SDK reads itself. The SDK never writes 4804, so it shows what the stock firmware or the reset left.
@@ -36,8 +37,34 @@ def irq(c):
             f'0018 = {cpu:08x}   bit 1 (vector 0x50) {cpu >> 1 & 1}, bit 2 (vector 0x80) {cpu >> 2 & 1}']
 
 
+def follow():
+    c, until = None, time.monotonic() + 60
+    while c is None:
+        try:
+            c = client()
+        except Exception:
+            if time.monotonic() > until:
+                sys.exit('no running image found in 60 s')
+            time.sleep(0.2)
+    try:
+        while True:
+            text = c.logs()
+            sys.stdout.write(text.decode(errors='replace')); sys.stdout.flush()
+            if not text:
+                time.sleep(0.05)
+    except KeyboardInterrupt:
+        pass
+    except Exception as e:
+        print(f'\n[{time.strftime("%H:%M:%S")}] the image stopped answering: {e!r}')
+    finally:
+        try: c.transport.close()
+        except Exception: pass
+
+
 def main():
     what = sys.argv[1] if len(sys.argv) > 1 else 'info'
+    if what == 'follow':
+        return follow()
     c = client()
     try:
         if what == 'info':

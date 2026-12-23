@@ -1,0 +1,181 @@
+//! Bench model of interrupts for RAM images (`VPCEMU_IRQ=...`, irqtests/): the controller at 0x4800..0x480c, timers 1..3 with their
+//! acknowledge registers, entry through vectors 0x50 and 0x80, and l.rfe. Off by default.
+//!
+//! From the stock firmware's code (see re/interrupts.md): the registers, the line numbers, which bit of SPR 0x18 enables which vector.
+//! INVENTED: everything about what the CPU does with registers, flags and enable bits. That is what irqtests is to find out, so the
+//! model offers several behaviours, to check that the image reports each of them for what it is. Options, separated by commas:
+//!   on         nothing special: the handler finds and leaves the program's registers, l.rfe restores flags and enable bits
+//!   bank       vector 0x80 keeps the interrupted registers in hardware and gives them back at l.rfe, as stock mode assumes
+//!   otherset   with `bank`: the handler at 0x80 also starts with registers of its own (0)
+//!   noflags    l.rfe does not give compare flag and carry back
+//!   preempt    entry clears only the enable bit of its own vector
+//!   never      no interrupt is ever delivered
+//!   flags18    SPR 0x18 shows the compare flag and the carry (bits 9 and 10), as the status register of an OpenRISC would
+//!   stall:XXXX reading SPR XXXX (hex) stops the CPU
+use crate::{elog, Emu, Host, RUNNING, STOP_FAULT};
+use alloc::{string::String, vec::Vec};
+
+#[derive(Default, Clone, Copy)]
+struct Timer {
+    last_ps: u64,
+    rest_ps: u64,
+    count: u32,
+    pending: bool,
+}
+struct Entry {
+    vector: u32,
+    regs: [u32; 32],
+    sr18: u32,
+}
+#[derive(Default)]
+pub struct Irq {
+    bank: bool,
+    otherset: bool,
+    noflags: bool,
+    preempt: bool,
+    never: bool,
+    flags18: bool,
+    stall: Vec<u32>,
+    timers: [Timer; 4],
+    entries: Vec<Entry>,
+}
+
+impl Irq {
+    pub fn parse(text: &str) -> Result<Irq, String> {
+        let mut q = Irq::default();
+        for word in text.split(',') {
+            match word.trim() {
+                "on" | "1" => {}
+                "bank" => q.bank = true,
+                "otherset" => q.otherset = true,
+                "noflags" => q.noflags = true,
+                "preempt" => q.preempt = true,
+                "never" => q.never = true,
+                "flags18" => q.flags18 = true,
+                w => match w.strip_prefix("stall:").and_then(|h| u32::from_str_radix(h, 16).ok()) {
+                    Some(s) => q.stall.push(s),
+                    None => return Err(alloc::format!("IRQ: unknown word {}", w)),
+                },
+            }
+        }
+        Ok(q)
+    }
+}
+
+/// Line n's timer registers (control, count, reload), or None for timer 0, which soc.rs models.
+fn timer_of(s: u32) -> Option<usize> {
+    (0x9810..=0x983c).contains(&s).then(|| ((s - 0x9800) >> 4) as usize)
+}
+
+impl<H: Host> Emu<H> {
+    fn irq_timer_update(&mut self, n: usize) {
+        let now = self.now_ps();
+        let (ctl, period) = (self.sprv[0x9800 + 0x10 * n], self.sprv[0x9808 + 0x10 * n] as u64);
+        let step = (self.period_ps as u64) << ((ctl >> 11) & 7);
+        let t = &mut self.irq.as_mut().unwrap().timers[n];
+        let total = t.rest_ps + now.saturating_sub(t.last_ps);
+        t.last_ps = now;
+        if ctl & 1 == 0 {
+            t.rest_ps = 0;
+            return;
+        }
+        t.rest_ps = total % step;
+        let c = t.count as u64 + total / step;
+        if c > period {
+            t.pending = true;
+        }
+        t.count = (c % (period + 1)) as u32;
+    }
+    fn irq_pending(&mut self) -> u32 {
+        let mut lines = 0;
+        for n in 1..4 {
+            self.irq_timer_update(n);
+            lines |= (self.irq.as_ref().unwrap().timers[n].pending as u32) << n;
+        }
+        lines & self.sprv[0x4800]
+    }
+    pub(crate) fn irq_spr_read(&mut self, s: u32) -> Option<u32> {
+        if self.irq.as_ref()?.stall.contains(&s) {
+            elog!(self, "read of SPR {:04x}: the CPU stops (bench option)", s);
+            self.stop_reason = STOP_FAULT;
+            return Some(0);
+        }
+        match s {
+            0x480c => {
+                let (pending, route) = (self.irq_pending(), self.sprv[0x4804]);
+                let first = |m: u32| if m == 0 { 31 } else { m.trailing_zeros() };
+                Some(first(pending & route) | first(pending & !route) << 16)
+            }
+            0x18 if self.irq.as_ref()?.flags18 => Some(self.sprv[0x18] & !0x600 | (self.f as u32) << 9 | (self.cy as u32) << 10),
+            _ if s & 0xf == 4 && timer_of(s).is_some() => {
+                let n = timer_of(s)?;
+                self.irq_timer_update(n);
+                Some(self.irq.as_ref()?.timers[n].count)
+            }
+            _ => None,
+        }
+    }
+    /// Before soc.rs stores the value; true = done here.
+    pub(crate) fn irq_spr_write(&mut self, s: u32, v: u32) -> bool {
+        if let Some(n) = timer_of(s) {
+            self.irq_timer_update(n);
+            self.sprv[s as usize] = v;
+            if s & 0xf == 4 {
+                let t = &mut self.irq.as_mut().unwrap().timers[n];
+                (t.count, t.rest_ps) = (v & 0xffff, 0);
+            }
+            return true;
+        }
+        if (0x98ac..=0x98b4).contains(&s) {
+            if v & 0x20 != 0 {
+                self.irq.as_mut().unwrap().timers[((s - 0x98a8) >> 2) as usize].pending = false;
+            }
+            self.sprv[s as usize] = v & !0x20;
+            return true;
+        }
+        false
+    }
+    /// One millisecond in pieces of 16 cycles, with an interrupt check after each.
+    pub(crate) fn irq_slice(&mut self, end: u64) {
+        while self.cycles < end && self.stop_reason == RUNNING {
+            self.run((self.cycles + 16).min(end));
+            self.irq_deliver();
+        }
+    }
+    fn irq_deliver(&mut self) {
+        let sr = self.sprv[0x18];
+        if sr & 6 == 0 || self.stop_reason != RUNNING || self.irq.as_ref().map_or(true, |q| q.never) {
+            return;
+        }
+        let (pending, route) = (self.irq_pending(), self.sprv[0x4804]);
+        let vector = if pending & route != 0 && sr & 2 != 0 {
+            0x50
+        } else if pending & !route != 0 && sr & 4 != 0 {
+            0x80
+        } else {
+            return;
+        };
+        let regs = self.r;
+        let q = self.irq.as_mut().unwrap();
+        q.entries.push(Entry { vector, regs, sr18: sr });
+        let own = if vector == 0x50 { 2 } else { 4 };
+        let (cleared, otherset) = (if q.preempt { own } else { 6 }, q.otherset);
+        self.sprv[0x20] = self.pc;
+        self.sprv[0x40] = sr & !0x600 | (self.f as u32) << 9 | (self.cy as u32) << 10;
+        self.sprv[0x18] = sr & !cleared;
+        if otherset && vector == 0x80 {
+            self.r = [0; 32];
+        }
+        self.pc = vector;
+    }
+    /// l.rfe: the registers and flags the program goes on with, given the handler's.
+    pub(crate) fn irq_rfe(&mut self, r: [u32; 32], flags: (bool, bool)) -> ([u32; 32], (bool, bool)) {
+        let esr = self.sprv[0x40];
+        let q = self.irq.as_mut().unwrap();
+        let Some(e) = q.entries.pop() else { return (r, flags) };
+        let regs = if q.bank && e.vector == 0x80 { e.regs } else { r };
+        let flags = if q.noflags { flags } else { (esr & 0x200 != 0, esr & 0x400 != 0) };
+        self.sprv[0x18] = e.sr18;
+        (regs, flags)
+    }
+}

@@ -70,6 +70,8 @@ pub struct LabOptions {
     /// (from time, value): ADC 1 reads value from that emulated time on (VPCEMU_ADC1_AT=T:n).
     pub adc1_at: Option<(f64, u32)>,
     pub timer3: bool,
+    /// Interrupts for RAM images: the words of irq.rs, checked when set.
+    pub irq: Option<String>,
     pub paper_sensor: Option<PaperSensor>,
     /// Write the head's event lines (Trace::Head).
     pub head_log: bool,
@@ -100,6 +102,7 @@ impl Default for LabOptions {
             adc1: None,
             adc1_at: None,
             timer3: false,
+            irq: None,
             paper_sensor: None,
             head_log: false,
             paper: false,
@@ -143,6 +146,10 @@ impl LabOptions {
                 self.adc1_at = Some((num(t)?, num(n)?));
             }
             "TIMER3" => self.timer3 = value != "0",
+            "IRQ" => {
+                crate::irq::Irq::parse(value)?;
+                self.irq = Some(value.into());
+            }
             "PAPER" => {
                 self.paper_sensor = Some(match value {
                     "present" => PaperSensor::Present,
@@ -339,6 +346,7 @@ impl<H: Host> Emu<H> {
         for &(a, b) in &opt.spr {
             self.sprv[a as usize] = b;
         }
+        self.irq = opt.irq.as_deref().and_then(|w| crate::irq::Irq::parse(w).ok()).map(Box::new);
         self.lab = Some(Box::new(Lab::new(opt)));
     }
     /// Replaces the capture block's scene picture (640 x 480 luma) while the image runs: the next frame is made from it.
