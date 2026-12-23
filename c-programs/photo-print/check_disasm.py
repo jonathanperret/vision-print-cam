@@ -124,8 +124,9 @@ def _step(state, mnemonic, ops, sites, pc):
         if t and len(t) == 1 and reg(ops[0]): state[-(100 + reg(ops[0]))] = (t[0], number(ops[2]) & 0xffff)
     elif mnemonic == 'l.xori': put(reg(ops[0]), xor_const(get(reg(ops[1])), number(ops[2]) & M))
     elif mnemonic == 'l.addi':
-        a = get(reg(ops[1]))
-        put(reg(ops[0]), const(a[2] + number(ops[2])) if is_const(a) else UNKNOWN)
+        a, c = get(reg(ops[1])), number(ops[2]) & M
+        # adding bits where the register is known to have zeros carries nothing: it is an "or" (GCC writes (v & ~mask) | code this way)
+        put(reg(ops[0]), const(a[2] + c) if is_const(a) else combine(a, const(c), 'or') if not c & ~zeros(a) else UNKNOWN)
     elif mnemonic in ('l.and', 'l.or'): put(reg(ops[0]), combine(get(reg(ops[1])), get(reg(ops[2])), mnemonic[2:]))
     elif mnemonic == 'l.xor':
         a, b = get(reg(ops[1])), get(reg(ops[2]))

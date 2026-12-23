@@ -1,8 +1,9 @@
 //! Capture side: the SoC's sensor input block (0xb000..0xb1e8), its clock gate (0x8840 bit 27) and interrupt 14's mask bit
-//! (0x4800 bit 14), as `c-programs/preview/capture_stock.c` (which names the stock routine behind every write). No pin register here.
+//! (0x4800 bit 14), as the stock firmware drives them (the stock routine is named at each function). No pin register here.
 //! Interrupt 14 stays masked; the status is polled.
-use crate::hw::{self, clear, read, set, write};
-use crate::tables::*;
+use crate::spr::{clear, read, set, write};
+use crate::stock_tables::*;
+use crate::{sys, time::ticks};
 
 pub const STATUS_SCALED_DONE: u32 = 0x0000_0002;
 pub const STATUS_ERRORS: u32 = 0x000e_0970;
@@ -19,23 +20,27 @@ pub fn snapshot() -> [u32; 17] {
 }
 
 /// Stock 0x0202f40c..0x0202f414: clear 0x8840 bit 27.
+#[inline(never)]
 pub fn gate_on() {
     unsafe { USED = true };
     clear(0x8840, 0x0800_0000);
 }
 /// Stock 0x0202feb0(0).
+#[inline(never)]
 pub fn disable() {
     clear(0xb014, 0x8000_0000);
     clear(0xb000, 1);
     clear(0x4800, 0x4000);
 }
 /// Stock 0x0202feb0(1), without unmasking interrupt 14 (NOT stock: the bit is cleared, as the SDK's camera.c does).
+#[inline(never)]
 pub fn enable() {
     set(0xb014, 0x8000_0000);
     set(0xb000, 1);
     clear(0x4800, 0x4000);
 }
 /// Stock 0x0202f8f4(0).
+#[inline(never)]
 pub fn scaled_off() {
     clear(0xb018, 0x0004_0000);
     clear(0xb014, 0x0008_0042);
@@ -43,6 +48,7 @@ pub fn scaled_off() {
 }
 
 /// Stock 0x0203a528 for the ID 39 config, then 0x0202f370.
+#[inline(never)]
 pub fn dvp_setup_id39() {
     gate_on();
     write(0xb000, 0);
@@ -63,16 +69,23 @@ pub fn dvp_setup_id39() {
 
 /// Stock 0x02033f40 -> scaler 0x0202f9d4, whole 640 x 480 picture as the source. Returns whether the parameter latch cleared
 /// within about 60 ms.
-pub fn scaled_start(luma: *mut u8, chroma: *mut u8, width: u32, height: u32, pitch: u32) -> bool {
+///
+/// # Safety
+/// Once [`enable`]d, the capture block writes a picture at these addresses: `pitch * height` bytes of luma, half as many of chroma, on
+/// cache line boundaries, that nothing else uses until [`disable`].
+#[inline(never)]
+pub unsafe fn scaled_start(luma: *mut u8, chroma: *mut u8, width: u32, height: u32, pitch: u32) -> bool {
     write(0xb030, STK39_WIDTH << 16);
     write(0xb034, STK39_HEIGHT << 16);
     set(0xb004, 0x0002_0000);
     write(0xb180, (height << 16) | width);
     write(0xb184, (STK39_WIDTH << 16) / (width >> 1));
     write(0xb188, (STK39_HEIGHT << 16) / (height >> 1));
-    for (n, w) in STK_SCALER_FILTER.iter().enumerate() {
-        write(0xb18c + 4 * n as u32, *w);
+    // one by one, not in a loop: every write's register is then a constant in the listing, which check_disasm.py asks for
+    macro_rules! filter {
+        ($($n:literal)*) => { $(write(0xb18c + 4 * $n, STK_SCALER_FILTER[$n]);)* };
     }
+    filter!(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23);
     write(0xb068, pitch);
     set(0xb004, 0x0040_0000);
     set(0xb008, 0x0008_0000);
@@ -81,13 +94,13 @@ pub fn scaled_start(luma: *mut u8, chroma: *mut u8, width: u32, height: u32, pit
     write(0xb060, luma as u32);
     write(0xb064, chroma as u32);
     let mut latched = false;
-    let end = hw::ticks().wrapping_add(1966);
-    while !hw::expired(end) {
+    let end = ticks().wrapping_add(1966);
+    while (ticks().wrapping_sub(end) as i32) < 0 {
         if read(0xb008) & 0x0008_0000 == 0 {
             latched = true;
             break;
         }
-        hw::maintenance();
+        unsafe { sys::apx_maintenance() };
     }
     write(0xb00c, 0x5a);
     set(0xb014, 0x8008_005a);
@@ -101,11 +114,16 @@ pub fn status() -> u32 {
 pub fn armed() -> bool {
     read(0xb018) & 0x0004_0000 != 0
 }
+#[inline(never)]
 pub fn ack(status: u32) {
     write(0xb00c, status);
 }
 /// Stock 0x0202f8c8, then 0x0202f990.
-pub fn rearm(luma: *mut u8, chroma: *mut u8) {
+///
+/// # Safety
+/// As [`scaled_start`], for buffers of the size given there.
+#[inline(never)]
+pub unsafe fn rearm(luma: *mut u8, chroma: *mut u8) {
     write(0xb060, luma as u32);
     write(0xb064, chroma as u32);
     if read(0xb018) & 0x0020_0000 != 0 {
@@ -113,6 +131,7 @@ pub fn rearm(luma: *mut u8, chroma: *mut u8) {
     }
 }
 /// Stock 0x0202efe8..0x0202f00c and 0x0202f110..0x0202f1b8 (without 0x0202d8f4).
+#[inline(never)]
 pub fn recover(status: u32) {
     if status & 0x10 != 0 {
         clear(0xb000, 0x0c00_0000);

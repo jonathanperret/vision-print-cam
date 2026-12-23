@@ -1,10 +1,21 @@
-//! Sensor side: wake-up, ID read and register table of the two ID 39 sensors, register write by register write as
-//! `c-programs/preview/sensor_stock.c` (which names the stock routine behind every write; the addresses are repeated here).
+//! Sensor side: wake-up, ID read and register table of the two ID 39 sensors, register write by register write as the stock firmware does
+//! it (the address of the stock instruction is beside each write; listing: `re/`, analysis: `re/sensor/notes.md`). [`crate::camera`] puts these
+//! steps in order; use them directly only for a program with its own buffers.
+//!
+//! Every public function that writes is kept out of line: the checks of the built images tell this file's writes by the function they are in.
 //!
 //! Pins this module may write: bank D bits 1..15 only. [`pin_set`] / [`pin_clear`] take register and mask as const generics and
 //! refuse at compile time anything else (PD0 is a printer motor phase; the other banks hold the printer, the LED, PE15).
-use crate::hw::{self, read, write};
-use crate::tables::*;
+use crate::spr::{read, write};
+use crate::stock_tables::*;
+use crate::{sys, time::ticks};
+
+/// Pairs in the ID 39 register table: what [`program_id39`] returns when it wrote them all.
+pub const TABLE_PAIRS: u32 = STK39_PAIRS;
+
+fn delay_ms(ms: u32) {
+    unsafe { sys::apx_delay_ms(ms) }
+}
 
 pub const ACK: u8 = 0;
 pub const NACK: u8 = 1;
@@ -77,7 +88,9 @@ pub fn printer_supply_high() -> bool {
     read(0x8004) & 0x40 != 0
 }
 
-// 0x8868 selector 1 (stock 0x020275f0, case 1 at 0x02027654)
+// 0x8868 selector 1 (stock 0x020275f0, case 1 at 0x02027654). Out of line, as pd1_write: inlined in `select`, GCC joins the ends of its two
+// branches into one write whose register depends on the way there, which check_disasm.py rightly refuses.
+#[inline(never)]
 fn ldo1(on: bool) {
     let mut v = read(0x8868);
     if on {
@@ -115,30 +128,32 @@ fn pd1_configure_output() {
     pin_clear::<0x808c, 2>(); // 0x02033090: pull-up off
     pin_clear::<0x80cc, 2>(); //              pull-down off
 }
+#[inline(never)]
 fn pd1_write(high: bool) {
     if high { pin_set::<0x800c, 2>() } else { pin_clear::<0x800c, 2>() } // 0x0203324c
 }
 
 /// Stock 0x02049048: index 0 at 0x02049110, index 1 at 0x020490a0.
+#[inline(never)]
 pub fn select(index: u32) {
     ldo0_on_if_off(); // the stock boot, 0x02027ae8
     if index == 0 {
         ldo1(true);
-        hw::delay_ms(50);
+        delay_ms(50);
         pd1_configure_output();
         pd1_write(false);
-        hw::delay_ms(50);
+        delay_ms(50);
         pd1_write(true);
-        hw::delay_ms(20);
+        delay_ms(20);
         pd1_write(false);
     } else {
         pd1_configure_output();
         pd1_write(true);
-        hw::delay_ms(50);
+        delay_ms(50);
         ldo1(false);
-        hw::delay_ms(50);
+        delay_ms(50);
         ldo1(true);
-        hw::delay_ms(20);
+        delay_ms(20);
         ldo1(false);
     }
 }
@@ -146,13 +161,13 @@ pub fn select(index: u32) {
 // I2C controller primitives (stock 0x0202b68c..0x0202b7d4), waits bounded to about 3 ms.
 const I2C_WAIT_TICKS: u32 = 99;
 fn wait_done(phase: &mut Phase) -> bool {
-    let end = hw::ticks().wrapping_add(I2C_WAIT_TICKS);
+    let end = ticks().wrapping_add(I2C_WAIT_TICKS);
     loop {
         let status = read(0x90a4);
         if status & 1 != 0 {
             break;
         }
-        if hw::expired(end) {
+        if ticks().wrapping_sub(end) as i32 >= 0 {
             phase.result = TIMEOUT;
             phase.status = status as u8;
             return false;
@@ -198,6 +213,7 @@ fn mclk<const HZ: u32>() {
 }
 
 /// Stock 0x0202f3a4: the DVP pins.
+#[inline(never)]
 pub fn dvp_pins() {
     mux_mclk(); // 0x0202f3b8
     pin_clear::<0x804c, 0x0400>(); // 0x0202f3c8: PD10 output
@@ -205,13 +221,15 @@ pub fn dvp_pins() {
     pin_set::<0x810c, 0x5ffc>(); // 0x0202f3e8
 }
 /// MCLK at the ID 39 profile's 24 MHz (stock 0x02049420, 0x020495d8).
+#[inline(never)]
 pub fn mclk_id39() {
     mclk::<STK39_MCLK_HZ>();
 }
 
 /// Stock 0x0204917c..0x0204919c: 50 ms, DVP pins, MCLK 16 MHz, I2C 200 kHz, a STOP.
+#[inline(never)]
 pub fn bus_setup(first_stop: &mut Phase) {
-    hw::delay_ms(50);
+    delay_ms(50);
     dvp_pins();
     mclk::<16_000_000>();
     mux_i2c(3); // 0x0202b5a4
@@ -228,9 +246,10 @@ pub fn bus_setup(first_stop: &mut Phase) {
 }
 
 /// One ID read as the stock probe loop does it (0x0204930c -> 0x02047be0 -> 0x02033538).
+#[inline(never)]
 pub fn id_read(p: &Profile, out: &mut IdRead) {
     *out = IdRead::new();
-    hw::delay_ms(20);
+    delay_ms(20);
     bus_start();
     let ok = bus_send(p.write_address as u32, &mut out.address_w)
         && bus_send(p.id_register as u32, &mut out.reg)
@@ -249,6 +268,7 @@ pub fn id_read(p: &Profile, out: &mut IdRead) {
 }
 
 /// One register write (stock 0x02047b64 -> 0x02033478). ACK, NACK or TIMEOUT.
+#[inline(never)]
 pub fn reg_write(write_address: u32, reg: u32, value: u32) -> u8 {
     let mut phase = SKIP;
     let mut stop = SKIP;
@@ -267,10 +287,11 @@ pub fn reg_write(write_address: u32, reg: u32, value: u32) -> u8 {
 }
 
 /// Stock 0x020493f4..0x020494bc for ID 39. Returns (pairs written, result of the last one).
+#[inline(never)]
 pub fn program_id39() -> (u32, u8) {
-    hw::delay_ms(1); // 0x020493f8
+    delay_ms(1); // 0x020493f8
     ldo0_on_id39(); // 0x0204940c
-    hw::delay_ms(1); // 0x02049414
+    delay_ms(1); // 0x02049414
     mclk_id39(); // 0x02049420
     let mut result = ACK;
     let mut n = 0;
@@ -281,10 +302,13 @@ pub fn program_id39() -> (u32, u8) {
             break;
         }
         if n == 0 {
-            hw::delay_ms(10); // 0x020494a4
+            delay_ms(10); // 0x020494a4
         } else if n & 15 == 0 {
-            hw::maintenance(); // not stock: watchdog and USB during the 0.1 s the table takes
-            unsafe { apx::sys::apx_delay_service() };
+            // not stock: watchdog and USB during the 0.1 s the table takes
+            unsafe {
+                sys::apx_maintenance();
+                sys::apx_delay_service();
+            }
         }
         n += 1;
     }
@@ -292,11 +316,13 @@ pub fn program_id39() -> (u32, u8) {
 }
 
 /// Stock 0x020496f4: register 31 = 07 for index 0, 03 for index 1.
+#[inline(never)]
 pub fn orientation_id39(index: u32) -> u8 {
     reg_write(0x42, 0x31, if index == 0 { 0x07 } else { 0x03 })
 }
 
 /// Stock 0x02048cd4..0x02048d44, 0x02048f94: "no effect" (leaves page 1 selected).
+#[inline(never)]
 pub fn effect_none_id39() -> u8 {
     for [r, v] in [[0xfd, 0x01], [0x47, 0x00], [0x48, 0x00], [0x49, 0x00]] {
         let result = reg_write(0x42, r, v);

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Generates apx-sys/src/{flash,card,camera,printer}.rs, the raw declarations behind apx-sys's features of the same names, with bindgen
+# Generates apx-sys/src/{flash,card,photo,printer}.rs, the raw declarations behind apx-sys's features of the same names, with bindgen
 # (bindgen-cli 0.73.2, libclang 18; the i386 layout trick is explained in bindgen.sh). Run it after changing one of the headers read here.
 #   cargo install bindgen-cli && rust-sdk/bindgen-devices.sh        # BINDGEN=path/to/bindgen if it is not in PATH
 #
@@ -31,7 +31,6 @@ gen card '#include <appotech/storage.h>\n#include <appotech/sd.h>\n' \
     --allowlist-function 'apx_storage_(mount|sync|unmount)|apx_sd_(get_info|sync)' \
     --allowlist-function 'f_(open|close|read|write|lseek|truncate|sync|opendir|closedir|readdir|mkdir|unlink|rename|stat)' \
     --allowlist-type 'FIL|FILINFO|DIR|FRESULT|apx_sd_info' --allowlist-var '(FA|AM)_.*'
-gen camera '#include "sensor_stock.h"\n#include "capture_stock.h"\n#include "photo.h"\n' \
-    --allowlist-function '(stk|cap|photo)_.*' --allowlist-type 'stk_.*' --allowlist-var '(STK|CAP|PHOTO)_.*|(stk|cap)_.*'
+gen photo '#include "photo.h"\n' --allowlist-function 'photo_.*' --allowlist-var 'PHOTO_.*'
 gen printer '#include "printer_stock.h"\n' \
     --allowlist-function 'pst_.*' --allowlist-type 'pst_.*' --allowlist-var 'PST_.*|pst_.*'

@@ -16,7 +16,7 @@
 //! printer.print(&page)?;
 //! ```
 use crate::println;
-use crate::sys::{camera as photo, printer as hw};
+use crate::sys::{photo, printer as hw};
 use crate::time::TICK_HZ;
 use core::ffi::CStr;
 use core::mem::MaybeUninit;
@@ -35,6 +35,8 @@ pub const TEAR_OFF_LINES: u32 = hw::PST_POST_FEED_LINES;
 /// Lines of the longest [`Printer::feed`].
 pub const MAX_FEED: u32 = hw::PST_LINES_MAX;
 
+#[cfg(feature = "camera")]
+const _: () = assert!(crate::camera::PHOTO_WIDTH as u32 == photo::PHOTO_CAPTURE_PITCH && crate::camera::PHOTO_HEIGHT as u32 == photo::PHOTO_CAPTURE_H);
 const _: () = assert!(photo::PHOTO_PRINT_W == hw::PST_PRINT_LINES_MAX && photo::PHOTO_PRINT_H == hw::PST_DOTS);
 
 #[repr(C, align(32))]

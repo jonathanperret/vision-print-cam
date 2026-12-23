@@ -17,10 +17,10 @@ pub mod flash {
 pub mod card {
     include!("card.rs");
 }
-/// The two image sensors and the capture block: photo-print's `sensor_stock.h`, `capture_stock.h`, `photo.h` (`../bindgen-devices.sh`).
-#[cfg(feature = "camera")]
-pub mod camera {
-    include!("camera.rs");
+/// From a photo to the printer's buffer: photo-print's `photo.h` (`../bindgen-devices.sh`).
+#[cfg(feature = "photo")]
+pub mod photo {
+    include!("photo.rs");
 }
 /// The thermal printer: photo-print's `printer_stock.h` (`../bindgen-devices.sh`).
 #[cfg(feature = "printer")]

@@ -26,10 +26,12 @@ te-sync = []
 flash = ["apx-sys/flash"]
 # The memory card (FAT32, exFAT): sd.c, storage.c, fatfs_diskio.c and FatFs of the standalone SDK.
 card = ["apx-sys/card"]
-# The two image sensors: photo-print's sensor_stock.c and capture_stock.c. Buffers: 230 KB in .screen_buffer, 450 KB in .large_buffer.
-camera = ["apx-sys/camera", "te-sync"]
+# The registers of the two image sensors and of the capture block, all in Rust, without buffers: for a program that has its own.
+sensor = []
+# The two image sensors, ready to use. Needs no C file but the SDK's. Buffers: 230 KB in .screen_buffer, 450 KB in .large_buffer.
+camera = ["sensor", "te-sync"]
 # The thermal printer: photo-print's printer_stock.c, stock_loops.S and photo.c. Buffer: 192 KB in .jpeg_buffer.
-printer = ["apx-sys/printer", "apx-sys/camera"]
+printer = ["apx-sys/printer", "apx-sys/photo"]
 
 [dependencies]
 apx-sys = { path = "../apx-sys" }
