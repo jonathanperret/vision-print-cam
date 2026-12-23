@@ -58,7 +58,7 @@ else:
     size = sum(len(l) + 1 for l in lines[-1 - next(i for i, l in enumerate(reversed(lines)) if l.startswith('KM table')):])
     if size > 4000:
         problems.append(f'the table is {size} bytes, the log ring holds 4096')
-# Pin levels it changed, banks A to E at 0x8000..0x8010 (SDK research/gpio.md): only PA7 (the UART) and PE2 (the screen's command/data line).
+# Pin levels it changed, banks A to E at 0x8000..0x8010 (SDK research/gpio.md): only PE2 (the screen's command/data line).
 # Every pin of the print head and the motor is in these banks (PB5, PB6, PA9, PD0, PD13, PD15, PE10, PE11, PA3).
 pins = {}
 for l in open(f'emu-out/{mode}.writes'):
@@ -66,7 +66,7 @@ for l in open(f'emu-out/{mode}.writes'):
     if 0x8000 <= int(reg, 16) <= 0x8010:
         pins[int(reg, 16)] = pins.get(int(reg, 16), 0) | int(old, 16) ^ int(new, 16)
 pins = {r: v for r, v in pins.items() if v}
-if pins != {0x8000: 1 << 7, 0x8010: 1 << 2}:
+if pins != {0x8010: 1 << 2}:
     problems.append('pins changed: ' + ', '.join(f'{r:x}={v:x}' for r, v in pins.items()))
 with open(f'emu-out/{mode}.txt', 'w') as f:
     print(f'== {mode}', file=f)

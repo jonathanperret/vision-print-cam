@@ -10,6 +10,8 @@
 # the C emulator's recording exactly; with the new one the pictures and the sound are unchanged, sizes, cycle counts and hashes are not.
 # Again the same day for the DOOM image that can unpack its own data: pictures and sound unchanged; and for the timing measured on the camera:
 # same scenes, other moments.
+# And on 2026-12-23 for the DOOM image whose UART is on no pin: pictures and log lines (but the build id) unchanged; the sound, from
+# 4.6 s to 9.7 s, is the same samples at most 2 samples (0.1 ms) apart, and one sample shorter in all.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"; cd "$here/.."
 out="$1"

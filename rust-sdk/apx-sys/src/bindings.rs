@@ -92,6 +92,7 @@ unsafe extern "C" {
 unsafe extern "C" {
     pub fn apx_bootrom();
 }
+pub const APX_UART_NO_PIN: u32 = 0;
 #[repr(C)]
 #[derive(Debug, Copy, Clone)]
 pub struct apx_uart_info {

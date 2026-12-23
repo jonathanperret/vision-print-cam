@@ -50,7 +50,7 @@ Each module needs its C files linked; the [Makefile](Makefile) names them. What 
 
 - **Printer and sensors share two pins** (PD13, PD15): a job is refused (`CameraRunning`) while the capture runs, and the sensors do not
   start if the head's supply reads on.
-- **The paper sensor shares the UART's pin, and nothing else may run while the head heats:** a job first waits for the screen, silences
+- **Nothing else may run while the head heats:** a job first waits for the screen, silences
   the speaker, lets the card finish its writes and empties the UART. A job blocks: about 20 ms a line by printer4's measurement.
 - photo-print's limits all stay (pulse length, temperature, paper, time, pages that are mostly black), but not its five seconds between jobs:
   removed on 2026-12-23, the stock firmware has no such wait (owner).
@@ -69,7 +69,7 @@ make                      # build/devices.elf, build/DEVICES.APX (Rust toolchain
 ./run_emu_checks.sh       # about 5 minutes; reports in emu-out/
 ```
 
-The built image is in Git (`build/DEVICES.APX`, `build/devices.elf`; build `ab7886d12ad03e2c`, made on the Mac). Results of 2026-12-23, **in the
+The built image is in Git (`build/DEVICES.APX`, `build/devices.elf`; build `537be1d59f19f25d`, made on the Mac). Results of 2026-12-23, **in the
 emulator**, 16 runs with photo-print's checks:
 
 | What | Result |
@@ -98,3 +98,4 @@ images in Git are unchanged.
 `ef3c1ac2a99b3948`, adds the dark screen at power-off, sensor selector 0 for a start from the flash, and the sensor code in Rust instead of C (same
 register writes in the emulator). It ran on the camera on 2026-12-23, launched over USB: two photos saved to the card (1.1 and 1.6 s), the lens
 changed, a print before and one after, each 512 lines + 80 fed, longest pulse 120; no sensor error in the log; owner: all worked.
+The build now in Git, `537be1d59f19f25d`, puts the UART on no pin since: emulator only.

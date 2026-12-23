@@ -238,7 +238,7 @@ impl Printer {
         if !crate::display::wait_idle() {
             return Err(PrintError::ScreenBusy);
         }
-        // The UART's transmit pin is the paper sensor's during the job: everything out first. No service() from here on: it would start
+        // The UART is not polled during the job: everything out first. No service() from here on: it would start
         // the speaker again.
         crate::console::flush();
         #[cfg(feature = "sound")]

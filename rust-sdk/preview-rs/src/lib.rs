@@ -648,7 +648,7 @@ impl Preview {
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
     unsafe {
-        if sys::apx_uart_init(115_200, 6, -1) == 0 {
+        if sys::apx_uart_init(115_200, sys::APX_UART_NO_PIN, -1) == 0 {
             sys::apx_uart_console_enable(1);
         }
     }

@@ -16,15 +16,11 @@
 #
 # tools/sdk_writes.py refuses any line that would let the SDK move PA3 PA6 PA9, PB0 PB5 PB6, PD0 PD13 PD15 or PE10 PE11 PE15.
 
-# ------------------------------------------------------------------ PA7: UART TX (DOUBTFUL: also the paper sensor; for the owner)
-# apx_uart_init(115200, route 6) at every program's start and apx_uart_shutdown at power-off or reboot (appotech-sdk/src/uart.c).
-# PA7 is the paper sensor too (and the stock status LED): printer_stock.c takes it as an input during a print (re/printer/printer2.md).
-8000 rise=00000080 fall=00000080 only=uart.c      # bank A level: PA7 idles high
-8040 rise=00000000 fall=00000080 only=uart.c      # bank A direction: PA7 to output
-8080 rise=00000080 fall=00000080 only=uart.c      # bank A pull-up: PA7
-80c0 rise=00000000 fall=00000000 only=uart.c      # bank A pull-down: written back at shutdown, no change seen
-8100 rise=00000080 fall=00000080 only=uart.c      # bank A function: PA7 to its peripheral
-8340 rise=000000c0 fall=000003e0 only=uart.c      # pin selector: bits 9:5 = 6, UART TX on PA7
+# ------------------------------------------------------------------ UART: on no pin (APX_UART_NO_PIN)
+# apx_uart_init(115200, 0, -1) at every program's start clears the UART's TX selector (0x8340 bits 9:5), which the BootROM leaves at
+# 6 = PA7 (appotech-sdk/src/uart.c). PA7 is the paper sensor and the blue of the status LED: the SDK may not touch it, so no line here
+# lets it (bank A: 8000 8040 8080 80c0 8100).
+8340 rise=00000000 fall=000003e0 only=uart.c      # pin selector: bits 9:5 cleared, never set
 
 # ------------------------------------------------------------------ bank B (PB0 lamp, PB5 latch, PB6 head supply): no bit may change
 # apx_buttons_shutdown (buttons.c) reads and writes these back with an empty mask: this board has no ladder pin or LED in them.
@@ -97,11 +93,13 @@ d840 any only=dcd_apx.c                   # USB
 # The traces only see code that ran. Each l.mtspr of SDK code to a pin register of bank A, B, D or E, or to a register computed at run
 # time, must be listed here (function, file, register, and what is known of the value: the register it keeps bits of, those kept, set
 # to 1, unknown; the others are cleared) or write back exactly what it has just read.
-site apx_uart_init       uart.c            8000 from=8000 keep=ffffff7f ones=00000080 unknown=00000000     # PA7 (DOUBTFUL, above)
-site apx_uart_init       uart.c            8040 from=8040 keep=ffffff7f ones=00000000 unknown=00000000     # PA7
-site apx_uart_init       uart.c            8080 from=8080 keep=ffffff7f ones=00000080 unknown=00000000     # PA7
-site apx_uart_init       uart.c            8100 from=8100 keep=ffffff7f ones=00000080 unknown=00000000     # PA7
-site apx_uart_shutdown   uart.c            computed from=- keep=00000000 ones=00000000 unknown=ffffffff    # restores PA7 as found
+# uart.c's route 6 (PA7, for other boards) is in the image but no program here takes it: the register lines above refuse its writes
+# when a run does. These lines only say which instructions exist.
+site apx_uart_init       uart.c            8000 from=8000 keep=ffffff7f ones=00000080 unknown=00000000
+site apx_uart_init       uart.c            8040 from=8040 keep=ffffff7f ones=00000000 unknown=00000000
+site apx_uart_init       uart.c            8080 from=8080 keep=ffffff7f ones=00000080 unknown=00000000
+site apx_uart_init       uart.c            8100 from=8100 keep=ffffff7f ones=00000080 unknown=00000000
+site apx_uart_shutdown   uart.c            computed from=- keep=00000000 ones=00000000 unknown=ffffffff    # shutdown after route 6
 site apx_display_blit_nv21 display_st7789.c 8010 from=8010 keep=fffffffb ones=00000004 unknown=00000000    # RS
 site panel_byte          display_st7789.c  8010 from=8010 keep=fffffffb ones=00000000 unknown=00000004     # RS
 site apx_display_poll    display_st7789.c  8050 from=8050 keep=ffffffe9 ones=00000000 unknown=00000000     # PE1 PE2 PE4 outputs

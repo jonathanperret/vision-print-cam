@@ -24,8 +24,8 @@ value written. `report` names the function of every PC with addr2line and checks
     every run; never written in the runs that must refuse or abort;
   * PA9, whoever writes: its bit never rises in the level (0x8000), pull-up (0x8080) or force-high (0x81c0) register, in any run;
   * the pins that must not move (PB0 PB1; PE15): no bit changed in any pin register, by anyone;
-    PA6 (thermistor): changed by printer_stock.c only, never in the level register; PA7 (paper / UART TX): changed by printer_stock.c
-    and the SDK's UART only, never in the level register by printer_stock.c;
+    PA6 (thermistor): changed by printer_stock.c only, never in the level register; PA7 (paper / status LED): changed by printer_stock.c
+    only, never in the level register except as written back there;
   * writes made by any other code of the image (the SDK): only the registers listed in ../../tools/sdk_writes.txt, and in the pin and
     clock registers only the bits listed there, in the direction listed;
   * writes made by sensor_stock.c: only the sensor-side registers and bits of SENSOR below (preview's list); by capture_stock.c: only
@@ -35,7 +35,7 @@ value written. `report` names the function of every PC with addr2line and checks
     thermistor, watchdog.c, buttons.c for the key poll inside the thermistor wait, runtime.c's tick), nothing from the screen, USB,
     sensor or capture code;
   * no write at all from main.c, photo.c, stubs.c or stock_loops.S;
-  * end of run against start of run, every pin register: only PA9 (this experiment), PA7 (the SDK's UART), the screen's pins (PC5..PC12,
+  * end of run against start of run, every pin register: only PA9 (this experiment), PA7's level bit (written back as read while an input), the screen's pins (PC5..PC12,
     PE1..PE4) and the sensor's bank D pins PD1..PD15 (set up by the sensor start) differ.
 
     VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu build/PHOTO.APX ... | python3 check_writes.py aggregate out.json [expect]
@@ -127,7 +127,7 @@ HEAD_FUNCTIONS = ('head_latch', 'head_shift_pass', 'head_pins_setup', 'head_pins
 I2C_REGS = {0x8348: (0x7, ('i2c_off', 'i2c_route_restore')), 0x9094: (0x80, ('i2c_off', 'i2c_controller_restore'))}
 LEVEL_A_WRITERS = ('motor_half_step', 'motor_all_off', 'strobe_pulse', 'pst_job', 'print_lines')   # write 0x8000 back with PA6 PA7 as read
 SHIFT_FUNCTION = 'head_shift_pass'
-END_MAY_DIFFER = {0: PA9 | 0x80, 2: 0x1fe0, 3: 0xfffe, 4: 0x001e}     # end of run against start: PA9, PA7 (UART), PC5..PC12 and PE1..PE4 (screen), PD1..PD15 (sensor)
+END_MAY_DIFFER = {0: PA9, 2: 0x1fe0, 3: 0xfffe, 4: 0x001e}     # end of run against start: PA9, PC5..PC12 and PE1..PE4 (screen), PD1..PD15 (sensor)
 
 
 def function_range(elf, name):
@@ -252,7 +252,7 @@ def report(image_paths):
             if file == SENSOR_FILE: continue          # the sensor's bus set-up (its rules above; never while PB6 is high, checked below)
             if file != EXPERIMENT_FILE or function.split('.')[0] not in allowed: problems.append((reg, file, 'HEAD PIN / I2C BIT CHANGED BY %s' % function))
 
-    print('\nPA6 (thermistor) and PA7 (paper sensor / UART TX): writers of bits 6 and 7 in bank A pin registers')
+    print('\nPA6 (thermistor) and PA7 (paper sensor / status LED): writers of bits 6 and 7 in bank A pin registers')
     for reg in sorted(image):
         if not is_pin_register(reg) or bank(reg) != 0: continue
         for pc, (count, changed, written, rose, fell) in sorted(image[reg].items()):
@@ -263,7 +263,7 @@ def report(image_paths):
             # 0x8000: PA6 and PA7 may only be written back as read by the phase writes of PA3 (check_disasm.py proves "as read")
             level_ok = reg != 0x8000 or function in LEVEL_A_WRITERS
             if bits & PA6 and (file != EXPERIMENT_FILE or not level_ok): problems.append((reg, file, 'PA6 CHANGED OUTSIDE THE THERMISTOR READ'))
-            if bits & PA7 and not (file == 'uart.c' or (file == EXPERIMENT_FILE and level_ok)): problems.append((reg, file, 'PA7 CHANGED BY ' + file))
+            if bits & PA7 and not (file == EXPERIMENT_FILE and level_ok): problems.append((reg, file, 'PA7 CHANGED BY ' + file))
 
     print('\nPB6 (head supply): writers of bit 6 in bank B pin registers, all runs')
     for reg in sorted(image):
@@ -349,7 +349,7 @@ def report(image_paths):
             if not is_pin_register(r): continue
             after = data['last'][reg]
             if r == 0x8000: strobe = (before >> 9 & 1, after >> 9 & 1)
-            extra = (before ^ after) & ~END_MAY_DIFFER.get(bank(r), 0)
+            extra = (before ^ after) & ~(END_MAY_DIFFER.get(bank(r), 0) | (PA7 if r == 0x8000 else 0))
             if before != after: lines.append('%s %04x>%04x%s' % (reg, before, after, ' UNEXPLAINED %04x' % extra if extra else ''))
             if extra: problems.append((r, Path(path).name, 'END STATE DIFFERS FROM START: %04x' % extra))
         if strobe is None or strobe[1]: problems.append((0x8000, Path(path).name, 'PA9 DOES NOT END LOW'))     # every run, the abort run included (printer4)

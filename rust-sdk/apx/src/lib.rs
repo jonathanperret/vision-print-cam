@@ -6,7 +6,7 @@
 //! The flash (read only), the memory card, the image sensors and the printer are in [`flash`], [`card`], [`camera`] and [`printer`],
 //! each behind a feature of the same name, off by default: without them the image contains no code that touches those devices.
 //! Nothing here can write the camera's flash or format a card. The rules that keep the devices out of each other's way (the sensors
-//! and the print head share two pins, the paper sensor and the UART another) are enforced by the modules, not left to the program.
+//! and the print head share two pins) are enforced by the modules, not left to the program.
 //!
 //! The seven keys share one ladder. [`Keys`] gives them one at a time, as the stock firmware does; [`multikeys`] tells several apart, by a
 //! prediction that has not been checked on the camera.
@@ -88,7 +88,7 @@ impl Board {
         }
         TAKEN.store(true, Ordering::Relaxed);
         unsafe {
-            if sys::apx_uart_init(115_200, 6, -1) == 0 {
+            if sys::apx_uart_init(115_200, sys::APX_UART_NO_PIN, -1) == 0 {
                 sys::apx_uart_console_enable(1);
             }
             sys::apx_usb_init();

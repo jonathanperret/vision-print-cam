@@ -674,7 +674,7 @@ static void status_line(void) {
 
 int main(void) {
     pst_snapshot(&found);                               /* before anything else: reads only */
-    if (!apx_uart_init(115200, 6, -1)) apx_uart_console_enable(1);
+    if (!apx_uart_init(115200, APX_UART_NO_PIN, -1)) apx_uart_console_enable(1);
     printf("PRINTER5: main\n"); flush_uart();
     apx_usb_init();
     apx_buttons_init();

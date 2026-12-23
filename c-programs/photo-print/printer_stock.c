@@ -32,7 +32,7 @@ const uint16_t pst_kind_base[PST_KINDS] = {0x8000, 0x8040, 0x8080, 0x80c0, 0x810
 const char *const pst_kind_name[PST_KINDS] = {"lvl", "dir", "pu ", "pd ", "810", "814", "fhi", "flo", "838"};
 const uint8_t pst_bank_index[PST_BANKS] = {0, 1, 3, 4};
 const uint16_t pst_other_regs[PST_OTHERS] = {
-    0x8340, 0x8344, 0x8348,                     /* pin mux (0x8340: the UART's route to PA7, uart.c; 0x8348 bits 0..2: the I2C route) */
+    0x8340, 0x8344, 0x8348,                     /* pin mux (0x8340: the UART's TX selector, uart.c; 0x8348 bits 0..2: the I2C route) */
     0x8868,                                     /* analog/LDO control */
     0x9170, 0x9174, 0x9178,                     /* ADC control, divider, result */
     0x8840, 0x8844,                             /* clock gates (ADC = 0x8840 bit 29, 0 = on) */
@@ -258,7 +258,7 @@ __attribute__((noinline)) static void thermistor_pin_restore(const struct pst_sn
     pa6_restore(0x8040u, entry->pins[K_DIR][0]); pa6_restore(0x8140u, entry->pins[K_8140][0]);
     pa6_restore(0x8100u, entry->pins[K_8100][0]); pa6_restore(0x8380u, entry->pins[K_8380][0]);
 }
-/* Stock 0x0204aee0: gpio_configure(0, 128, 1, 0) = PA7 input, no pull (the UART's output on PA7 stops here). */
+/* Stock 0x0204aee0: gpio_configure(0, 128, 1, 0) = PA7 input, no pull. */
 __attribute__((noinline)) static void paper_pin_setup(void) {
     pa7_set(0x8380u); pa7_clear(0x8100u); pa7_clear(0x8140u); pa7_set(0x8040u);
     pa7_clear(0x81c0u); pa7_clear(0x8200u); pa7_clear(0x8080u); pa7_clear(0x80c0u);

@@ -55,12 +55,18 @@ done by the owner, no step needed a second try in the part of the log kept (its 
 `MEASURED` in `rust-sdk/apx/src/ladder.rs`. The owner noticed that the last page does not name UP: it is not among the keys that page asks the decoder for. POWER
 was not part of the test; the owner saw it read 6 whatever else was pressed.
 
+## PA7: the UART on no pin
+
+| # | Test | What it settles |
+|---|---|---|
+| L1 | any program of ours built since this change, e.g. `rust-sdk/devices/`: watch the status LED while it runs, then print (with paper, and once without) and look again | that the blue stays off while idle and after a print (it may stay lit after "no paper"), that the paper sensor still reads, and that nothing is slower for the UART having no pin (`apxtool debug uart info`: `timeouts` should be 0; if not, the transmitter does not finish without a pin). Emulator only so far |
+
 ## Rust device bindings
 
 | # | Test | What it settles |
 |---|---|---|
 | R1 | `rust-sdk/devices/`, build `f46c853cb2aa6f7b` (steps below); **ran on the camera 2026-12-23, result below the steps** | the safe Rust layer on real hardware: flash read by an image of ours, card used while the sensors run, photo saved, photo and text printed |
-| R2 | `rust-sdk/pd1000/`, the build in Git (`ea327d02052fd3a9`) | the sensor code in Rust with this game's own frame handling: live picture, a shot, its print, the other lens (BACK held), power-off. The same sensor code ran in `devices` on 2026-12-23 |
+| R2 | `rust-sdk/pd1000/`, the build in Git (`a85fa2ecce6c0b79`) | the sensor code in Rust with this game's own frame handling: live picture, a shot, its print, the other lens (BACK held), power-off. The same sensor code ran in `devices` on 2026-12-23 |
 
 Steps for R1 (RAM only; the flash is only read; **SHUTTER adds files to the card**, in `/PHOTOS`, so use the 2 GB card whose contents are
 backed up; paper in the camera, battery charged):

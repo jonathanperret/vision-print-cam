@@ -4,7 +4,7 @@ Uses ../irqtests/printer1-writes.json, the write list of printer1 (an earlier im
 import json, os, subprocess, sys, tempfile
 from pathlib import Path
 import run
-KEEP = {0: 0x0008, 1: 0x0063, 3: 0xa001, 4: 0x8c00}         # as ../irqtests/check.py: printer, lamp and PE15 pins
+KEEP = {0: 0x0088, 1: 0x0063, 3: 0xa001, 4: 0x8c00}         # as ../irqtests/check.py: printer, lamp, PA7 and PE15 pins
 MINE = {0x18, 0x50, 0x40, 0x1814, 0x2000, 0x2008, 0x4800, 0x9828, 0x9830, 0x9834, 0x9838}      # 0x1814: data cache, write back and drop (the SDK's apx_cache_flush_range); 0x2008 = 0: instruction cache, as the SDK's app_launch.c
 other = set(json.loads((run.HERE / '../irqtests/printer1-writes.json').read_text()))
 SETS = ('speed', 'values', 'faults', 'optional')

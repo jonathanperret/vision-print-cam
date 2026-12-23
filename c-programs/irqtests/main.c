@@ -376,7 +376,7 @@ int main(void) {
     apx_spr_write(0x18, now_18 & ~6u);                  /* both interrupt enables off (the SDK's start-up clears bit 1 only) */
     const int supply = pst_supply_high();
     if (!supply) pst_strobe_low();                      /* PA9 low before anything else is started */
-    if (!apx_uart_init(115200, 6, -1)) apx_uart_console_enable(1);
+    if (!apx_uart_init(115200, APX_UART_NO_PIN, -1)) apx_uart_console_enable(1);
     apx_usb_init();
     apx_buttons_init();
     apx_display_init();

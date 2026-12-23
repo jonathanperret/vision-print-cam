@@ -15,6 +15,8 @@ pub struct UartInfo {
     pub timeouts: u32, pub control: u32, pub status: u32, pub console_enabled: u32, pub console_dropped: u32,
 }
 
+pub const APX_UART_NO_PIN: c_uint = 0;
+
 pub const BUTTON_SHUTTER: u32 = 1;
 
 #[repr(C)]

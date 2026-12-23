@@ -2,7 +2,7 @@
 
 A RAM image that settles the question of [`re/keys/README.md`](../../re/keys/README.md): does each key have its own resistor (pairs can be read), or are
 they a chain (the lower key hides the other)? **It ran on the camera on 2026-12-23: own resistors.** Build `15427d4da3981e4b`
-(made before `MEASURED` in `apx::ladder` was updated from its results); the image in `build/` is now `61056cfdfc6c13b0`, emulator only.
+(made before `MEASURED` in `apx::ladder` was updated from its results); the image in `build/` is now `b884e4013a5c741e`, emulator only.
 
 It asks for nothing, the six keys other than POWER, their fifteen pairs, then three triples: 25 steps, about 3.5 s each. Per step: let go of every
 key, hold what the screen names, 1.5 s to settle, 1 s recorded. A reading that moved more than 24 counts is taken once more. Then the
@@ -10,7 +10,7 @@ table and a verdict (OWN RESISTORS, CHAIN or NEITHER MODEL) on the screen and in
 There, SHUTTER writes the table to the log again. POWER held 3 s turns the camera off at any time.
 
 It uses the screen, the keys and the USB link. The Makefile fails if a function for the flash, card, sensors, printer or speaker is in the image,
-and `check.py` that the only pin levels changed are PA7 (UART) and PE2 (screen).
+and `check.py` that the only pin level changed is PE2 (screen).
 
 The steps for the owner are K1 in [`CAMERA-TESTS.md`](../../CAMERA-TESTS.md).
 

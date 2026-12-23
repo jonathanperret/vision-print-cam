@@ -343,7 +343,7 @@ static FRAMES: AtomicU32 = AtomicU32::new(0);
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
     unsafe {
-        if apx::apx_uart_init(115200, 6, -1) == 0 {
+        if apx::apx_uart_init(115200, apx::APX_UART_NO_PIN, -1) == 0 {
             apx::apx_uart_console_enable(1);
         }
     }
