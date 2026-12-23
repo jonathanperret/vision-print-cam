@@ -83,6 +83,8 @@ application that does adds that time. Not measured: with the camera's capture DM
 
 The first request for `0x0001` timed out on the USB side; the image went on running and the read worked in both later passes. Unexplained.
 
+The emulator now gives, for the same program (mean, most): 0.06 and 0.61 us idle, 0.39 and 0.67 us with USB and keys, 0.44 and 5.06 us with the screen.
+
 ## Read from the loader (test I3, 2026-12-23)
 
 On the camera, loader entered with `0xDA` from the running stock firmware, read-only memory reads (`Cam.read_all`):

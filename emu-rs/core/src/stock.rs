@@ -9,6 +9,7 @@
 //! `--sensors --dvp` camera and `--sd` card); see emu-rs/README.md "Stock firmware" for what does not.
 use crate::{elog, Emu, Host, RUNNING};
 use alloc::boxed::Box;
+use alloc::vec::Vec;
 
 /// The BootROM's SPI flash boot routine (0x1037bc: applies the register table at 0x10663c, which among others sets
 /// SPI control 0x9000 = 0x01115005 as the SDK does, sets the sector size 1024?, then 0x1014c0 probes the flash and
@@ -49,16 +50,18 @@ impl Default for I2c {
     }
 }
 
+/// What the CPU was doing when a handler started: SPR 0x18, the registers, the compare flag and the carry (given back by l.rfe).
+struct Entry {
+    vector: u32,
+    sr18: u32,
+    regs: [u32; 32],
+    flags: (bool, bool),
+}
 #[derive(Default)]
 pub struct Stock {
     timers: [Timer; 4],
-    /// Inside an interrupt handler: SPR 0x18 as it was on entry (restored by l.rfe).
-    irq_saved_18: Option<u32>,
-    /// The registers on interrupt entry, and whether it was vector 0x80 (then l.rfe gives irq::KEPT_BY_80 back).
-    irq_saved_regs: [u32; 32],
-    irq_80: bool,
-    /// The compare flag and the carry on interrupt entry (SR bits F and CY, which ESR carries on an OpenRISC).
-    irq_saved_flags: (bool, bool),
+    /// Interrupt handlers running, the innermost last: at most one of each vector.
+    entries: Vec<Entry>,
     i2c: I2c,
     /// SD controller status bits as the emulator raises them (0x9880 bits 16, 17).
     sd_status: u32,
@@ -511,49 +514,48 @@ impl<H: Host> Emu<H> {
         lines
     }
     /// 0x480c: the lowest pending enabled line routed to vector 0x50 (0x4804 bit clear) in bits 0..4, the one routed
-    /// to vector 0x80 in bits 16..20; 0 when there is none. Read on the camera (irqtests, 2026-12-23): 4804 = 0 in the loader, where
+    /// to vector 0x80 in bits 16..20; bits 24..26 while handlers run (irq::serving); 0 when there is none. Read on the camera (irqtests, 2026-12-23): 4804 = 0 in the loader, where
     /// the USB line 15 shows in bits 0..4, and 0 with every line masked.
     fn stock_irq_number(&mut self) -> u32 {
         let pending = self.stock_irq_lines() & self.sprv[0x4800];
         let route = self.sprv[0x4804];
         let first = |m: u32| if m == 0 { 0 } else { m.trailing_zeros() };
-        first(pending & !route) | first(pending & route) << 16
+        let served = self.stock.as_ref().map_or(0, |st| crate::irq::serving(st.entries.iter().map(|e| e.vector)));
+        first(pending & !route) | first(pending & route) << 16 | served
     }
 
     /// Called after every emulated millisecond: delivers one pending interrupt if the CPU accepts it. Interrupts are
     /// thus taken only at millisecond boundaries (INVENTED granularity). SPR 0x18 bit 1 enables the lines routed to
     /// vector 0x50 and bit 2 those routed to 0x80 (the stock code sets and clears exactly these two bits around its
-    /// critical sections, 0x02027a84 and 0x02027b80). On entry SPR 0x40 = the next instruction, and both bits
-    /// are cleared until l.rfe (INVENTED, as an OpenRISC clears IEE/TEE; the handlers do not touch 0x18).
+    /// critical sections, 0x02027a84 and 0x02027b80). As measured on the camera (irqtests, 2026-12-23): on entry SPR 0x40 = the next
+    /// instruction and only the vector's own enable bit is cleared, until l.rfe; vector 0x80 goes first and interrupts a handler of
+    /// 0x50, not the reverse, and neither interrupts itself. The delay of a few microseconds at most is not modelled here.
     pub(crate) fn stock_service(&mut self) {
-        if self.stop_reason != RUNNING || self.stock.as_ref().map_or(true, |st| st.irq_saved_18.is_some()) {
-            return;
-        }
+        let Some(st) = self.stock.as_ref().filter(|_| self.stop_reason == RUNNING) else { return };
+        let (inside, in_80) = (!st.entries.is_empty(), st.entries.iter().any(|e| e.vector == 0x80));
         let pending = self.stock_irq_lines() & self.sprv[0x4800];
         if pending == 0 {
             return;
         }
         let route = self.sprv[0x4804];
         let sr = self.sprv[0x18];
-        let (vector, line) = if pending & !route != 0 && sr & 2 != 0 {
-            (0x50, (pending & !route).trailing_zeros())
-        } else if pending & route != 0 && sr & 4 != 0 {
-            (0x80, (pending & route).trailing_zeros())
+        let (vector, line, own) = if pending & route != 0 && sr & 4 != 0 && !in_80 {
+            (0x80, (pending & route).trailing_zeros(), 4)
+        } else if pending & !route != 0 && sr & 2 != 0 && !inside {
+            (0x50, (pending & !route).trailing_zeros(), 2)
         } else {
             return;
         };
+        let (regs, flags) = (self.r, (self.f, self.cy));
         if let Some(st) = &mut self.stock {
-            st.irq_saved_18 = Some(sr);
-            st.irq_saved_regs = self.r;
-            st.irq_80 = vector == 0x80;
-            st.irq_saved_flags = (self.f, self.cy);
+            st.entries.push(Entry { vector, sr18: sr, regs, flags });
             st.irq_count[line as usize] += 1;
         }
         if self.log_once(31, line) {
             elog!(self, "first interrupt on line {} (vector 0x{:02x})", line, vector);
         }
         self.sprv[0x40] = self.pc;
-        self.sprv[0x18] = sr & !6;
+        self.sprv[0x18] = sr & !own;
         self.pc = vector;
     }
     /// l.rfe in stock mode: the end of an interrupt handler gives back SPR 0x18, the flags and the registers saved on entry.
@@ -562,14 +564,14 @@ impl<H: Host> Emu<H> {
     /// hardware gives back r2..r13 and the odd ones from r15 on; after 0x50, whose stub saves them all, none.
     pub(crate) fn stock_rfe(&mut self, mut r: [u32; 32]) -> Option<([u32; 32], (bool, bool))> {
         let st = self.stock.as_mut()?;
-        let saved = st.irq_saved_18.take()?;
-        self.sprv[0x18] = (self.sprv[0x18] & !6) | (saved & 6);
-        if st.irq_80 {
+        let e = st.entries.pop()?;
+        self.sprv[0x18] = (self.sprv[0x18] & !6) | (e.sr18 & 6);
+        if e.vector == 0x80 {
             for n in (0..32).filter(|n| crate::irq::KEPT_BY_80 >> n & 1 != 0) {
-                r[n] = st.irq_saved_regs[n];
+                r[n] = e.regs[n];
             }
         }
-        Some((r, st.irq_saved_flags))
+        Some((r, e.flags))
     }
 }
 

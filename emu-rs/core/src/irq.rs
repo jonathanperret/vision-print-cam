@@ -8,7 +8,10 @@
 //! Also from the camera (irqtests, second run, 14:40): SPR 0x40 holds the return address (0x20 reads 0); entry clears only the enable bit of its own
 //! vector; l.rfe gives back the flags and that bit; vector 0x80 goes first when both are due and interrupts a handler of 0x50, not the
 //! reverse; a handler that sets its own enable bit again is not interrupted by its own vector; an l.rfe from 0x80 gives back r2..r13 and the
-//! odd registers from r15 on (`KEPT_BY_80`), one from 0x50 none. Timing is not modelled.
+//! odd registers from r15 on (`KEPT_BY_80`), one from 0x50 none.
+//! 0x480c bits 24 to 26 show what is being served. Entry costs what I8 measured (third run, 14:50): nothing more when the program stays in one
+//! small loop, else 5 or more counts of timer 3 (8 cycles each), and now and then many more while a frame goes to the screen. The figures are
+//! the camera's; `entry_cycles` only draws from them: which interrupt is late, and what counts as a small loop, are **invented**.
 //! Options, separated by commas, the others to check that irqtests reports a different behaviour for what it is:
 //!   on         as measured
 //!   nobank     l.rfe from 0x80 gives no register back
@@ -46,6 +49,42 @@ pub struct Irq {
     stall: Vec<u32>,
     timers: [Timer; 4],
     entries: Vec<Entry>,
+    /// 1 KB blocks the program was seen in since the last interrupt, one bit each (address bits 10..15)
+    places: u64,
+    draws: u32,
+}
+
+/// 0x480c bits 24..26 while handlers run, the innermost last (camera: 1 in 0x50, 2 in 0x80, 6 in 0x80 inside 0x50).
+pub(crate) fn serving(vectors: impl Iterator<Item = u32>) -> u32 {
+    let (mut low, mut high) = (false, false);
+    for v in vectors {
+        if v == 0x50 { low = true } else { high = true }
+    }
+    match (low, high) {
+        (false, false) => 0,
+        (true, false) => 1 << 24,
+        (false, true) => 2 << 24,
+        (true, true) => 6 << 24,
+    }
+}
+
+/// Extra cycles from the interrupt to the first instruction of its handler, over the shortest delay seen on the camera (I8).
+fn entry_cycles(places: u64, screen: bool, draw: u32) -> u64 {
+    if places.count_ones() <= 4 {
+        return 0;
+    }
+    // of 4000 interrupts with the screen's DMA running: how many had a delay of 8 n .. 8 n + 7 counts, n = 0, 1, ...
+    const SCREEN: [u32; 12] = [2275, 1581, 46, 38, 25, 19, 2, 5, 5, 3, 0, 1];
+    const QUIET: [u32; 2] = [2616, 1384];
+    let mut left = draw % 4000;
+    for (n, &many) in if screen { &SCREEN[..] } else { &QUIET[..] }.iter().enumerate() {
+        if left < many {
+            // the shortest was 5 counts, the shortest in an idle loop 1; within a group, near its lower end
+            return 8 * if n == 0 { 4 } else { 8 * n as u64 + (draw as u64 >> 16) % 2 };
+        }
+        left -= many;
+    }
+    8 * 90
 }
 
 impl Irq {
@@ -111,7 +150,8 @@ impl<H: Host> Emu<H> {
             0x480c => {
                 let (pending, route) = (self.irq_pending(), self.sprv[0x4804]);
                 let first = |m: u32| if m == 0 { 0 } else { m.trailing_zeros() };
-                Some(first(pending & !route) | first(pending & route) << 16)
+                let served = serving(self.irq.as_ref()?.entries.iter().map(|e| e.vector));
+                Some(first(pending & !route) | first(pending & route) << 16 | served)
             }
             0x18 => Some(self.sprv[0x18] & !0x600 | (self.f as u32) << 9 | (self.cy as u32) << 10),
             _ if s & 0xf == 4 && timer_of(s).is_some() => {
@@ -146,6 +186,10 @@ impl<H: Host> Emu<H> {
     pub(crate) fn irq_slice(&mut self, end: u64) {
         while self.cycles < end && self.stop_reason == RUNNING {
             self.run((self.cycles + 16).min(end));
+            let place = 1u64 << (self.pc >> 10 & 63);
+            if let Some(q) = self.irq.as_mut().filter(|q| q.entries.is_empty()) {
+                q.places |= place;
+            }
             self.irq_deliver();
         }
     }
@@ -173,6 +217,9 @@ impl<H: Host> Emu<H> {
         }
         let (regs, flags) = (self.r, (self.f, self.cy));
         let q = self.irq.as_mut().unwrap();
+        q.draws = q.draws.wrapping_mul(1664525).wrapping_add(1013904223);
+        self.cycles += entry_cycles(q.places, self.dma_busy, q.draws >> 4);
+        q.places = 0;
         q.entries.push(Entry { vector, regs, sr18: sr, flags });
         let own = if vector == 0x50 { 2 } else { 4 };
         let (cleared, otherset) = (if q.nopreempt { 6 } else { own }, q.otherset);
