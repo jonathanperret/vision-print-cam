@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs build/DEMO.APX in emu-rs three times, with scripted keys. Host only: no USB, no camera.
+# Runs build/DEMO.APX in emu three times, with scripted keys. Host only: no USB, no camera.
 #   tour      every screen in turn; screenshots and the sound as WAV
 #   panic     INFO, PRINT held 2.5 s: the deliberate panic and its screen
 #   poweroff  POWER held 3.5 s from the menu: the emulator must stop with "power off"
@@ -7,7 +7,7 @@
 # Output in build/emu/.
 set -euo pipefail
 cd "$(dirname "$0")"
-EMU=../../emu-rs/target/release/vpcemu-rs
+EMU=../../emu/target/release/vpcemu
 M=build/DEMO.APX
 OUT=build/emu
 mkdir -p $OUT

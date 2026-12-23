@@ -1,6 +1,6 @@
 # Builds, on an Apple Silicon runner, the toolchain that compiles Rust for the Vision Print Camera 211646 (AppoTech JT5295):
 # the or1k-appotech-elf C toolchain, a cross libgccjit from rust-lang's GCC fork, and the rustc_codegen_gcc back end.
-# It then builds the rust-sdk example with it, runs it in emu-rs, and uploads the toolchain and the example as artifacts.
+# It then builds the rust-sdk example with it, runs it in emu, and uploads the toolchain and the example as artifacts.
 #
 # The steps follow rust-sdk/build.sh (written for Linux) and tools/build-toolchain.sh (macOS). Started by hand:
 #   gh workflow run rust-toolchain-macos.yml
@@ -160,12 +160,12 @@ jobs:
       - name: Example and emulator run
         run: |
           export PATH=$HOME/.cargo/bin:$PATH
-          cargo build --release --manifest-path emu-rs/Cargo.toml -p vpcemu-rs
+          cargo build --release --manifest-path emu/Cargo.toml -p vpcemu
           CG="$WORK/rustc_codegen_gcc"
           make -C rust-sdk/example RUST_GCC="$CG" GCCJIT="$WORK/gcc-install/lib/libgccjit.dylib" \
                BACKEND="$CG/target/release/librustc_codegen_gcc.dylib" PREFIX="$PWD/appotech-sdk/toolchain/install"
           E=rust-sdk/example/build/emu; mkdir -p $E
-          emu-rs/target/release/vpcemu-rs rust-sdk/example/build/HELLO.APX \
+          emu/target/release/vpcemu rust-sdk/example/build/HELLO.APX \
               --seconds 6 --shot 2.5:$E/hello.png --key 3:SHUTTER:0.3 --shot 5.5:$E/hello-panic.png --scale 2 2>&1 | tee $E/hello-emu.log
 
       - name: Sizes

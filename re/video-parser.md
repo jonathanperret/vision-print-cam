@@ -1,6 +1,6 @@
 # The stock video player: lengths taken from the file
 
-2026-12-23, cloud session. Read in this camera's stock firmware (`dumps/stock-flash.bin`, RAM addresses), then played in `emu-rs` through the stock
+2026-12-23, cloud session. Read in this camera's stock firmware (`dumps/stock-flash.bin`, RAM addresses), then played in `emu` through the stock
 Play Back page. **Nothing here was tried on the camera.** Reproduce: `video/run_emu_checks.sh OUTDIR` (about 20 s; the test files come from
 `video/mkavi.py` and hold only the letter A as filler). Tests for the camera: `../CAMERA-TESTS.md`, V1 and V2.
 

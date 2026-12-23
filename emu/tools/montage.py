@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """montage.py OUT.png COLUMNS IN.png...  puts the emulator's screenshots side by side (8-bit RGB/RGBA PNGs without
-interlacing, which is what vpcemu-rs writes; no packages needed)."""
+interlacing, which is what vpcemu writes; no packages needed)."""
 import struct, sys, zlib
 
 

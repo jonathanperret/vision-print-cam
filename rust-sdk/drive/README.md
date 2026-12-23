@@ -52,7 +52,7 @@ How it keeps the pace: the town is 32 x 32 tiles of 32 m, drawn from far to near
 over. Before drawing, the houses in view are projected from near to far onto a skyline of 40 columns, and tiles, houses, trees and parked
 cars that lie wholly under it are left out (a test compares the pictures with and without).
 
-## Measured (emu-rs, 2026-12-23; the emulator's timing, not the camera's)
+## Measured (emu, 2026-12-23; the emulator's timing, not the camera's)
 
 - Six minutes of town by itself, day and night, 12,242 frames: 28 to 45 frames per second over five-second windows, mean 35. 63 % of the
   frames under 30 ms, 34 % 30 to 35 ms, 3 % 35 to 40 ms, longest 38 ms. The ring road runs at 40 to 49.

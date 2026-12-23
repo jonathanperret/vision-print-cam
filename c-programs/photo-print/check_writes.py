@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Which registers does the photo-print image write? From the emulator's write trace (../../emu-rs vpcemu-rs with VPCEMU_WTRACE). Host only.
+"""Which registers does the photo-print image write? From the emulator's write trace (../../emu vpcemu with VPCEMU_WTRACE). Host only.
 printer4's check (printer_stock.c) merged with preview's (sensor_stock.c, capture_stock.c), plus: what is written while PB6 is high.
 
-    VPCEMU_WTRACE=/dev/stdout ../../emu-rs/target/release/vpcemu-rs build/PHOTO.APX ... | python3 check_writes.py aggregate out.json window|refuse|abort
+    VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu build/PHOTO.APX ... | python3 check_writes.py aggregate out.json window|refuse|abort
     python3 check_writes.py report --image emu-out/printer3-*.json --doom printer1/emu-out/doom-*.json
     python3 check_writes.py list emu-out/printer3-*.json          every write site with its PC
     python3 check_writes.py phases emu-out/printer3-*.json        the motor phase sequence over time, against the stock table
@@ -38,7 +38,7 @@ value written. `report` names the function of every PC with addr2line and checks
   * end of run against start of run, every pin register: only PA9 (this experiment), PA7 (the SDK's UART), the screen's pins (PC5..PC12,
     PE1..PE4) and the sensor's bank D pins PD1..PD15 (set up by the sensor start) differ.
 
-    VPCEMU_WTRACE=/dev/stdout ../../emu-rs/target/release/vpcemu-rs build/PHOTO.APX ... | python3 check_writes.py aggregate out.json [expect]
+    VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu build/PHOTO.APX ... | python3 check_writes.py aggregate out.json [expect]
 expect = "steps:H1,H2,..." (one PB6 window per press, H half-steps in each: print + feed), "refuse" (PB6 must not be written, bank A config
 writes allowed) or "abort" (no write from printer_stock.c but pst_strobe_low: PA9 low).
 

@@ -19,5 +19,5 @@ launching build/hello-rust.manifest.json
 [uart    3.0256s] RUST PANIC: panicked at src/lib.rs:408:13:
 [uart    3.0257s] index out of bounds: the len is 4 but the index is 244
 [shot    5.5005s] shots/hello-panic.png
-vpcemu-rs: 6.000 emulated seconds in 1.353 s (4.4x), still running; 1 DMA frames (0.2 per emulated second), 15505 PIO bytes, 84480 panel pixels, pc=022259e0
-vpcemu-rs: 0 bytes read from the BootROM area, 0 bytes exchanged with the SPI flash, 7714180 register reads, 1895067 register writes, 860499535 cycles
+vpcemu: 6.000 emulated seconds in 1.353 s (4.4x), still running; 1 DMA frames (0.2 per emulated second), 15505 PIO bytes, 84480 panel pixels, pc=022259e0
+vpcemu: 0 bytes read from the BootROM area, 0 bytes exchanged with the SPI flash, 7714180 register reads, 1895067 register writes, 860499535 cycles

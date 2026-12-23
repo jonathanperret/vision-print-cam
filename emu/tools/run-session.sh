@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run the scripted session of tools/session.sh in one emulator.
 #   tools/run-session.sh OUTDIR PROGRAM [extra options]
-# PROGRAM is a vpcemu-rs; screenshots, sound.wav and stderr.txt go to OUTDIR.
+# PROGRAM is a vpcemu; screenshots, sound.wav and stderr.txt go to OUTDIR.
 set -u
 here="$(cd "$(dirname "$0")" && pwd)"
 . "$here/session.sh"

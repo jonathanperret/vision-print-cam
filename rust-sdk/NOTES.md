@@ -1,7 +1,7 @@
 # Rust on the JT5295: detailed notes
 
 Study of 2026-12-20, done in a cloud Linux machine (4 cores). No camera was involved: everything that "runs" below ran in
-`emu-rs`. The short version is [REPORT.md](REPORT.md). Each statement says how it was established; "read" means read in the source
+`emu`. The short version is [REPORT.md](REPORT.md). Each statement says how it was established; "read" means read in the source
 named, "run" means done here.
 
 Versions used: rustc `1.103.0-nightly (1e69bab43 2026-12-19)` (toolchain `nightly-2026-12-20`), rustc_codegen_gcc `43c8b8dc`

@@ -1,5 +1,5 @@
 [package]
-name = "vpcemu-rs"
+name = "vpcemu"
 description = "Headless command line for the emulator core"
 version.workspace = true
 edition.workspace = true

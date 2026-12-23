@@ -77,7 +77,7 @@ live frames; ends `0x022cb880`, under the reservation end `0x022e0000` (linker a
 
 ## Checks (host only)
 
-`(cd ../../emu-rs && cargo build --release -p vpcemu-rs) && PATH=$PWD/../../.venv/bin:$PATH make && ./run_emu_checks.sh`
+`(cd ../../emu && cargo build --release -p vpcemu) && PATH=$PWD/../../.venv/bin:$PATH make && ./run_emu_checks.sh`
 
 - [check_disasm.py](check_disasm.py): every `l.mtspr` in the image: printer4's rules plus preview's for `sensor_stock.c` (bank D only, PD0
   kept) and `capture_stock.c`; `main.c`, `photo.c`, `stubs.c`, `stock_loops.S` write nothing. `sensor_stock.c` is compiled with

@@ -44,7 +44,7 @@ export class Vpc {
         if (failed) throw new Error(text);
         return text;
     }
-    /** Bench models for the next launch (emu-rs/core/src/lab.rs), "NAME=value;..."; call after reset(), before launch(). */
+    /** Bench models for the next launch (emu/core/src/lab.rs), "NAME=value;..."; call after reset(), before launch(). */
     setLab(text) {
         const t = this.encoder.encode(text), p = this.give(t);
         const failed = this.x.vpc_set_lab(p, t.length); this.x.vpc_free(p, t.length);

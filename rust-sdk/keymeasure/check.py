@@ -8,7 +8,7 @@ from ladder import THIS, together
 K1 = {"POWER": 6, "UP": 131.4, "SHUTTER": 254.3, "BACK": 513.8, "M": 705.0, "PRINT": 787.0, "DOWN": 913.8}
 
 mode = sys.argv[1]
-EMU = '../../emu-rs/target/release/vpcemu-rs'
+EMU = '../../emu/target/release/vpcemu'
 KEYS = ['UP', 'SHUTTER', 'BACK', 'M', 'PRINT', 'DOWN']
 steps = [(k,) for k in KEYS] + list(combinations(KEYS, 2)) + [('DOWN', 'BACK', 'M'), ('DOWN', 'BACK', 'PRINT'), ('BACK', 'M', 'PRINT')]
 args, t = [], 4.5

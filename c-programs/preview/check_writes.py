@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Which registers does an image write? From the write trace of the Rust emulator (../../emu-rs/target/release/vpcemu-rs with VPCEMU_WTRACE). Host only.
+"""Which registers does an image write? From the write trace of the Rust emulator (../../emu/target/release/vpcemu with VPCEMU_WTRACE). Host only.
 
-    VPCEMU_WTRACE=/dev/stdout ../../emu-rs/target/release/vpcemu-rs FILE.APX ... | python3 check_writes.py aggregate out.json
+    VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu FILE.APX ... | python3 check_writes.py aggregate out.json
     python3 check_writes.py report --image emu-out/preview-*.json --doom emu-out/doom-*.json
     python3 check_writes.py list emu-out/preview-*.json          every write site with its PC
 

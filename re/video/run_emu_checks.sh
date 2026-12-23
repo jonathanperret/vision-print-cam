@@ -1,14 +1,14 @@
 #!/bin/bash
-# run_emu_checks.sh OUTDIR   plays the test videos of mkavi.py with the stock firmware in emu-rs (Play Back page, SHUTTER to
-# play) and checks what ../video-parser.md says. Needs Pillow and emu-rs/target/release/vpcemu-rs (or B=path). Under a minute.
+# run_emu_checks.sh OUTDIR   plays the test videos of mkavi.py with the stock firmware in emu (Play Back page, SHUTTER to
+# play) and checks what ../video-parser.md says. Needs Pillow and emu/target/release/vpcemu (or B=path). Under a minute.
 OUT=${1:?usage: run_emu_checks.sh OUTDIR}
 mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd) || exit 1
 cd "$(dirname "$0")/../.." || exit 1
-B=${B:-emu-rs/target/release/vpcemu-rs}
-[ -x "$B" ] || { echo "no $B: cargo build --release in emu-rs"; exit 1; }
+B=${B:-emu/target/release/vpcemu}
+[ -x "$B" ] || { echo "no $B: cargo build --release in emu"; exit 1; }
 python3 re/video/mkavi.py "$OUT" > /dev/null || exit 1
 one() {  # NAME SECONDS: 02063a34 = file read (r4 buffer, r5 length), 02044700 = the header parser has returned
-  python3 emu-rs/tools/mkfat32.py "$OUT/$1.img" VIDEO/MOV00001.AVI="$OUT/$1.avi" > /dev/null
+  python3 emu/tools/mkfat32.py "$OUT/$1.img" VIDEO/MOV00001.AVI="$OUT/$1.avi" > /dev/null
   # head: after a crash the trace repeats for ever
   timeout 100 "$B" --root . --seconds "$2" --sd "$OUT/$1.img" --key 2.6:DOWN:0.4 --key 3.8:DOWN:0.4 \
     --key 5.6:SHUTTER:0.4 --key 7.5:SHUTTER:0.4 --pc-trace 2063a34,2044700 \

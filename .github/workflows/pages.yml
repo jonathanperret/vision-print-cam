@@ -1,8 +1,8 @@
-# Rebuilds the web emulator (emu-rs/web) on every push to main and publishes it with GitHub's Pages actions at
+# Rebuilds the web emulator (emu/web) on every push to main and publishes it with GitHub's Pages actions at
 # https://code.jonathanperret.net/vision-print-cam/ . Nothing here talks to USB or to a camera.
 #
 # Everything comes from this repository: the WebAssembly module is built here; the page files, the programs (.APX files,
-# listed in emu-rs/copy-assets.sh), the flash dump and the camera picture are committed. The file list and the text at the bottom of the page are in emu-rs/assemble-site.sh.
+# listed in emu/copy-assets.sh), the flash dump and the camera picture are committed. The file list and the text at the bottom of the page are in emu/assemble-site.sh.
 name: Web page
 
 on:
@@ -33,13 +33,13 @@ jobs:
       - name: Build the WebAssembly module and copy the images
         run: |
           rustup target add wasm32-unknown-unknown
-          emu-rs/build-web.sh
-          emu-rs/copy-assets.sh
+          emu/build-web.sh
+          emu/copy-assets.sh
 
       - name: Assemble the site
         run: |
           mkdir "$RUNNER_TEMP/site"
-          emu-rs/assemble-site.sh "$RUNNER_TEMP/site"
+          emu/assemble-site.sh "$RUNNER_TEMP/site"
 
       - uses: actions/upload-pages-artifact@v5
         with:

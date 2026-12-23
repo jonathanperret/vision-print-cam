@@ -1,4 +1,4 @@
-//! vpcemu-rs: headless command line for the emulator core, with scripted keys and screenshots, and the bench models of the experiments
+//! vpcemu: headless command line for the emulator core, with scripted keys and screenshots, and the bench models of the experiments
 //! (lab.rs; their C-era environment variables VPCEMU_* are accepted as aliases of the options).
 use std::fs;
 use std::io::{BufWriter, Seek, SeekFrom, Write};
@@ -74,12 +74,12 @@ impl Host for Cli {
 }
 
 fn die(message: impl AsRef<str>) -> ! {
-    eprintln!("vpcemu-rs: {}", message.as_ref());
+    eprintln!("vpcemu: {}", message.as_ref());
     std::process::exit(2)
 }
 fn usage() -> ! {
     eprint!(
-        "usage: vpcemu-rs [FILE.APX] [options]\n\
+        "usage: vpcemu [FILE.APX] [options]\n\
          What the camera starts with:\n\
          \x20 FILE.APX              a program: its RAM contents and entry point, started as the USB loader would\n\
          \x20 --ram ADDR:FILE       initial RAM contents, address in hex (repeatable; after FILE.APX's)\n\
@@ -251,7 +251,7 @@ impl Run {
         let mut image = vec![0u32; VIEW_W * VIEW_H];
         self.emu.render_argb(&mut image);
         match png::write(path, &image, VIEW_W, VIEW_H, self.scale) {
-            Err(_) => eprintln!("vpcemu-rs: cannot write {}", path),
+            Err(_) => eprintln!("vpcemu: cannot write {}", path),
             Ok(()) => eprintln!("[shot {:9.4}s] {}", self.emu.now(), path),
         }
         if self.trace {
@@ -556,13 +556,13 @@ fn main() {
     if !no_bootrom {
         match fs::read(&bootrom) {
             Ok(data) => emu.load_rom(&data),
-            Err(_) => eprintln!("vpcemu-rs: no {}: the BootROM area reads zero", bootrom),
+            Err(_) => eprintln!("vpcemu: no {}: the BootROM area reads zero", bootrom),
         }
     }
     if !no_flash {
         match fs::read(&flash) {
             Ok(data) if data.len() == vpc_core::FLASH_SIZE as usize => emu.load_flash(&data),
-            _ => eprintln!("vpcemu-rs: no flash image at {}: the SPI flash reads ff", flash),
+            _ => eprintln!("vpcemu: no flash image at {}: the SPI flash reads ff", flash),
         }
     }
     if let Some(p) = &wav_path {
@@ -603,7 +603,7 @@ fn main() {
     let mut run = Run { emu, keys, loads, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone() };
     finish(&mut run, seconds);
     if entry.is_none() {
-        eprintln!("vpcemu-rs: interrupts by line {:?}, enabled lines {:08x}", run.emu.stock_irq_counts(), run.emu.stock_irq_enabled());
+        eprintln!("vpcemu: interrupts by line {:?}, enabled lines {:08x}", run.emu.stock_irq_counts(), run.emu.stock_irq_enabled());
     }
     end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref(), flash_out.as_deref());
 }
@@ -613,23 +613,23 @@ fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&st
     let e = &mut run.emu;
     e.lab_finish();
     if let Some((commands, read, written)) = e.sd_counts() {
-        eprintln!("vpcemu-rs: SD card: {} commands, {} blocks read, {} blocks written", commands, read, written);
+        eprintln!("vpcemu: SD card: {} commands, {} blocks read, {} blocks written", commands, read, written);
     }
     if let (Some(path), Some((image, written))) = (sd_out, e.sd_image()) {
         if written {
             fs::write(path, image).unwrap_or_else(|_| die(format!("cannot write {}", path)));
-            eprintln!("vpcemu-rs: SD card image written to {}", path);
+            eprintln!("vpcemu: SD card image written to {}", path);
         } else {
-            eprintln!("vpcemu-rs: SD card not written to: {} left alone", path);
+            eprintln!("vpcemu: SD card not written to: {} left alone", path);
         }
     }
     if let Some(path) = flash_out {
         match e.flash_image() {
             Some((image, true)) => {
                 fs::write(path, image).unwrap_or_else(|_| die(format!("cannot write {}", path)));
-                eprintln!("vpcemu-rs: flash image, changed by the firmware, written to {}", path);
+                eprintln!("vpcemu: flash image, changed by the firmware, written to {}", path);
             }
-            _ => eprintln!("vpcemu-rs: flash not changed: {} left alone", path),
+            _ => eprintln!("vpcemu: flash not changed: {} left alone", path),
         }
     }
     for f in e.host.traces.iter_mut().flatten() {
@@ -639,13 +639,13 @@ fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&st
         match e.mem(*a, *n) {
             Some(m) => {
                 fs::write(file, m).unwrap_or_else(|_| die(format!("cannot write {}", file)));
-                eprintln!("vpcemu-rs: {} bytes at {:08x} written to {}", n, a, file);
+                eprintln!("vpcemu: {} bytes at {:08x} written to {}", n, a, file);
             }
             None => die(format!("{:08x}+{:x} is not memory", a, n)),
         }
     }
     if let Some((s0, s1, frames)) = e.lab_sensor_counts() {
-        eprintln!("vpcemu-rs: sensor register writes: sensor 0 {}, sensor 1 {} (since each last woke); {} frames sent", s0, s1, frames);
+        eprintln!("vpcemu: sensor register writes: sensor 0 {}, sensor 1 {} (since each last woke); {} frames sent", s0, s1, frames);
     }
     if let (Some(path), Some(paper)) = (paper_png, e.paper()) {
         let rows = paper.rows.max(1);
@@ -659,8 +659,8 @@ fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&st
             }
         }
         match png::write(path, &image, DOTS, rows, run.scale) {
-            Ok(()) => eprintln!("vpcemu-rs: paper: {} dot rows ({:.1} mm) written to {}", paper.rows, paper.rows as f64 / 8.0, path),
-            Err(_) => eprintln!("vpcemu-rs: cannot write {}", path),
+            Ok(()) => eprintln!("vpcemu: paper: {} dot rows ({:.1} mm) written to {}", paper.rows, paper.rows as f64 / 8.0, path),
+            Err(_) => eprintln!("vpcemu: cannot write {}", path),
         }
     }
 }
@@ -672,13 +672,13 @@ fn finish(run: &mut Run, seconds: f64) {
     let host = t0.elapsed().as_secs_f64();
     let e = &run.emu;
     eprintln!(
-        "vpcemu-rs: {:.3} emulated seconds in {:.3} s ({:.1}x), {}; {} DMA frames ({:.1} per emulated second), {} PIO bytes, {} panel pixels, pc={:08x}",
+        "vpcemu: {:.3} emulated seconds in {:.3} s ({:.1}x), {}; {} DMA frames ({:.1} per emulated second), {} PIO bytes, {} panel pixels, pc={:08x}",
         e.now(), host, e.now() / host,
         if e.stop_reason != 0 { STOP_NAMES[e.stop_reason as usize] } else { "still running" },
         e.frames_dma, e.frames_dma as f64 / e.now(), e.bytes_pio, e.panel_pixels(), e.pc
     );
     eprintln!(
-        "vpcemu-rs: {} bytes read from the BootROM area, {} bytes exchanged with the SPI flash, {} register reads, {} register writes, {} cycles",
+        "vpcemu: {} bytes read from the BootROM area, {} bytes exchanged with the SPI flash, {} register reads, {} register writes, {} cycles",
         e.rom_reads, e.flash_bytes, e.spr_reads, e.spr_writes, e.cycles
     );
     if let Some(wav) = &mut run.emu.host.wav {

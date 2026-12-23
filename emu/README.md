@@ -1,11 +1,11 @@
-# emu-rs: the camera emulator in Rust, native and in a web page
+# emu: the camera emulator in Rust, native and in a web page
 
 The emulator of the Vision Print Camera 211646 (AppoTech JT5295). It runs our RAM images unmodified: DOOM, the Rust programs, and the
 C programs (`../c-programs`), with bench models for what those touch, including a thermal head that draws
 the printed paper. One core crate serves two front ends: a headless command line used for checking, and a WebAssembly build shown by a
 small static page. Nothing here talks to USB or to the real camera.
 
-It began as a port of a C emulator (`emu/`, `vpcemu`) and of the experiments' copies of it (`*/emu-copy/`); those were retired and
+The folder was `emu-rs/` and the program `vpcemu-rs` until 2026-12-23. It began as a port of a C emulator (then also `emu/`, `vpcemu`) and of the experiments' copies of it (`*/emu-copy/`); those were retired and
 removed on 2026-12-21, once this one did everything they did with the same results (see "What is checked"). They are in the Git
 history (last in commit `0b270b0`). The C emulator's SDL window was not ported: the page replaces it.
 
@@ -17,7 +17,7 @@ scripted session. The page was only run in headless Chrome: **nobody has looked 
 | Path | What |
 |---|---|
 | [core/](core/src/lib.rs) | `vpc-core`: CPU ([cpu.rs](core/src/cpu.rs)), SoC registers and peripherals ([soc.rs](core/src/soc.rs)), panel ([panel.rs](core/src/panel.rs)), RAM launch ([launch.rs](core/src/launch.rs)), the experiments' bench models and the paper ([lab.rs](core/src/lab.rs)), stock-firmware mode ([stock.rs](core/src/stock.rs), its JPEG decoder [jpeg.rs](core/src/jpeg.rs)). `no_std` + `alloc`, no dependencies, no platform code: log lines, UART lines and audio samples leave through the `Host` trait |
-| [cli/](cli/src/main.rs) | `vpcemu-rs`: headless command line with the C emulator's scripted options, the bench models; its own small PNG writer ([png.rs](cli/src/png.rs)) |
+| [cli/](cli/src/main.rs) | `vpcemu`: headless command line with the C emulator's scripted options, the bench models; its own small PNG writer ([png.rs](cli/src/png.rs)) |
 | [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports. No wasm-bindgen, no imports |
 | [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, fetching the image), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
@@ -34,19 +34,19 @@ the BootROM area reads zero and the flash reads `ff`.
 Needs Rust (1.100 here) and, for the page, the `wasm32-unknown-unknown` target (`rustup target add wasm32-unknown-unknown`).
 No crates are downloaded: the workspace has no dependencies outside itself.
 
-    cargo build --release -p vpcemu-rs     # native: emu-rs/target/release/vpcemu-rs
-    ./build-web.sh                         # wasm: emu-rs/web/vpc.wasm (about 120 KiB)
-    ./copy-assets.sh                       # the programs and dumps into emu-rs/web/assets/
+    cargo build --release -p vpcemu     # native: emu/target/release/vpcemu
+    ./build-web.sh                         # wasm: emu/web/vpc.wasm (about 120 KiB)
+    ./copy-assets.sh                       # the programs and dumps into emu/web/assets/
 
-(all three from `emu-rs/`). The programs themselves are not built here.
+(all three from `emu/`). The programs themselves are not built here.
 
 ## Run
 
 The emulator starts the camera with what it is given: the contents of the flash, of the RAM, and an entry point. A program's `.APX` file
 gives the last two. Nothing in the emulator is particular to one program.
 
-    target/release/vpcemu-rs ../doom/image/DOOM.APX --seconds 9 --shot 6:/tmp/title.png --key 6.5:PRINT:0.2 --shot 8:/tmp/menu.png
-    target/release/vpcemu-rs --seconds 6 --shot 5:/tmp/menu.png        # switched on: the BootROM boots the flash, here the stock firmware
+    target/release/vpcemu ../doom/image/DOOM.APX --seconds 9 --shot 6:/tmp/title.png --key 6.5:PRINT:0.2 --shot 8:/tmp/menu.png
+    target/release/vpcemu --seconds 6 --shot 5:/tmp/menu.png        # switched on: the BootROM boots the flash, here the stock firmware
 
 | Option | What |
 |---|---|
@@ -60,7 +60,7 @@ Without a program or `--entry` the camera is switched on. Times are emulated sec
 to stderr. Other options: `--seconds N`, `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:PREFIX`, `--wav FILE`, `--scale N`,
 `--no-flash`, `--ram-zero` (RAM starts at zero instead of noise), `-v`, `-vv`, `--bootrom FILE`,
 `--no-bootrom`, `--root DIR` (the project folder, otherwise found from the program's path), `--trace` (after each screenshot: cycle
-count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (memory at the end, hex). `vpcemu-rs` alone lists them.
+count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (memory at the end, hex). `vpcemu` alone lists them.
 Keys held together: `--ladder own` (default since 2026-12-23: each key has its own resistor, as **measured on the camera**,
 [`re/keys/README.md`](../re/keys/README.md); every measured pair and triple comes out within 3 counts, `cargo test -p vpc-core`), `last` (the key pressed last
 wins: the behaviour before, used by the recorded session) or `chain` (not this camera). `--key-noise N`: N counts of noise. The web page keeps
@@ -89,8 +89,8 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 | Supply at power-on | a start from the flash finds the power chip as after a power-off (0x40 = 02, 0x44 = 10, from the SDK's notes; the other bits the stock firmware sets are clear: **inferred**), and the sensors answer only once PM 0x58 bit 3 and 0x40 bit 4 are set, as the stock firmware does first thing. Prompted by Julien Dorra's report of a program whose sensors worked in RAM but not from the flash; which bit really feeds them is unknown. RAM launches start with the supply on, as on the camera. A sensor addressed without it is reported in the log |
 | SD card: with `--sd IMAGE` the bench's card (invented) takes the SD registers; without, a card that never answers (bits 16 and 19 of 0x9880, as research/sd.md records bit 19) | **invented** |
 
-    tools/stock-tour.sh OUT      # needs target/release/vpcemu-rs, python3, bc; writes OUT/menu.png, photo.png, ..., tour.png
-    target/release/vpcemu-rs --seconds 8 --sd card.img --sensors --dvp --scene scene.ppm \
+    tools/stock-tour.sh OUT      # needs target/release/vpcemu, python3, bc; writes OUT/menu.png, photo.png, ..., tour.png
+    target/release/vpcemu --seconds 8 --sd card.img --sensors --dvp --scene scene.ppm \
         --key 2.6:DOWN:0.4 --key 4:SHUTTER:0.4 --shot 7:shot.png      # DOWN = next icon, SHUTTER = open, BACK = back
 
 [tools/make_scene.py](tools/make_scene.py) makes a made-up scene, [tools/montage.py](tools/montage.py) tiles screenshots,
@@ -156,7 +156,7 @@ APX_WT_FILE_MIB=3`, partition at sector 63) passes its 22 steps with no error or
 MBR and the gap as they were.
 
     python3 tools/mkfat32.py card.img APPS/PD1000.APX=PD1000.APX            # APPS/AUTOBOOT.TXT=@PD1000.APX starts it hands-free
-    target/release/vpcemu-rs ../sdboot/build/SDBOOT.APX --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
+    target/release/vpcemu ../sdboot/build/SDBOOT.APX --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
 
 (pd1000 itself also wants the photo-print and pd1000 bench: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
 VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=16.7`.)
@@ -225,7 +225,7 @@ CPU time, not wall time; wall-clock figures from that day mean nothing (0.1x to 
 | | CPU seconds for 5 emulated seconds | Emulated seconds per CPU second |
 |---|---|---|
 | C emulator, `-O3` | 2.10 | 2.4 |
-| `vpcemu-rs`, release | 2.48 | 2.0 |
+| `vpcemu`, release | 2.48 | 2.0 |
 | wasm under node 24 (including start-up and hashing) | 3.06 | 1.6 |
 
 Headless Chrome, at load average about 60, spent 8 to 13 ms emulating per 16.7 ms screen refresh and showed 100 % speed and 35 frames

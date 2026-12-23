@@ -1,8 +1,8 @@
 #!/bin/bash
-# Run the photo-print image in the Rust emulator with its bench models (../../emu-rs, lab.rs: the two INVENTED ID 39 sensors and capture block of
+# Run the photo-print image in the Rust emulator with its bench models (../../emu, lab.rs: the two INVENTED ID 39 sensors and capture block of
 # preview, the TE line, timer 3, the paper sensor, the thermistor, and the INVENTED thermal head with its paper strip) and check what it
 # writes and what reaches the head. Host only: no USB, no camera.
-#   (cd ../../emu-rs && cargo build --release -p vpcemu-rs) && PATH=$PWD/../../.venv/bin:$PATH make && ./run_emu_checks.sh
+#   (cd ../../emu && cargo build --release -p vpcemu) && PATH=$PWD/../../.venv/bin:$PATH make && ./run_emu_checks.sh
 # The emulator's capture block delivers its own test pattern (lab.rs dvp_frame_write: a grey ramp, a moving white bar, one white block at
 # the left for sensor 0, a black corner at the sensor's bottom left); it takes no picture file. The photo path on a real picture is checked
 # on the host instead (photo_tools.py model, see the end of this script).
@@ -17,7 +17,7 @@ set -eu
 cd "$(dirname "$0")"
 mkdir -p emu-out
 rm -f emu-out/photo-print-*
-EMU=../../emu-rs/target/release/vpcemu-rs    # build: (cd ../../emu-rs && cargo build --release -p vpcemu-rs)
+EMU=../../emu/target/release/vpcemu    # build: (cd ../../emu && cargo build --release -p vpcemu)
 export VPCEMU_TIMER3=1 VPCEMU_TE_MS=16.7
 NM=../../appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm
 PRINT_BUFFER=$($NM build/photo-print.elf | awk '$3 == "print_buffer" { print $1 }')

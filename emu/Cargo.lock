@@ -21,7 +21,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "vpcemu-rs"
+name = "vpcemu"
 version = "0.1.0"
 dependencies = [
  "vpc-core",

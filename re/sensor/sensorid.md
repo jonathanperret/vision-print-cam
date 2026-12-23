@@ -22,7 +22,7 @@ delay slots: the instructions after an `l.jal` set up the *next* call).
 | `stubs.c` | Empty SPI-boot and battery hooks, so `spi.c`, `spi_boot.c`, `battery.c` are not built |
 | `font.inc`, `sensorid.ld`, `Makefile` | Font (from the DOOM port), link script, build. SDK sources are compiled from where they are, unchanged |
 | `check_writes.py`, `check_disasm.py`, `run_emu_checks.sh` | The checks below |
-| [../emu-rs/core/src/lab.rs](../../emu-rs/core/src/lab.rs) | Bench models of the Rust emulator this folder's checks use: a register-write trace (`VPCEMU_WTRACE`), start values (`VPCEMU_SPR`) and an invented I2C device (`VPCEMU_I2C`) (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu-rs`, whose bench models give the same traces, see [../emu-rs/core/src/lab.rs](../../emu-rs/core/src/lab.rs)) |
+| [../emu/core/src/lab.rs](../../emu/core/src/lab.rs) | Bench models of the Rust emulator this folder's checks use: a register-write trace (`VPCEMU_WTRACE`), start values (`VPCEMU_SPR`) and an invented I2C device (`VPCEMU_I2C`) (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu`, whose bench models give the same traces, see [../emu/core/src/lab.rs](../../emu/core/src/lab.rs)) |
 | `emu-out/` | Logs, screenshots, `writes-report.txt`, `writes-by-pc.txt`, `disasm-report.txt` |
 | [../tools/ramlaunch.py](../../tools/ramlaunch.py) | Launcher for any RAM image |
 

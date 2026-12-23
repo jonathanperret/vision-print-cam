@@ -255,7 +255,7 @@ pub extern "C" fn vpc_frames() -> u64 {
 pub extern "C" fn vpc_panel_pixels() -> u64 {
     state().emu.panel_pixels()
 }
-/// 0: the picture, 1: the DDR RAM, 2: the registers (FNV-1a, the same figures `vpcemu-rs --trace` prints).
+/// 0: the picture, 1: the DDR RAM, 2: the registers (FNV-1a, the same figures `vpcemu --trace` prints).
 #[no_mangle]
 pub extern "C" fn vpc_hash(what: u32) -> u64 {
     let e = &state().emu;

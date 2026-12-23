@@ -1,13 +1,13 @@
 #!/bin/bash
 # Run the drive image in the Rust emulator with photo-print's bench models and checks (tools/p5check.py). Host only: no USB, no camera.
-#   (cd ../../emu-rs && cargo build --release -p vpcemu-rs) && make && ./run_emu_checks.sh
+#   (cd ../../emu && cargo build --release -p vpcemu) && make && ./run_emu_checks.sh
 # Needs the DOOM image's write lists, as ../pd1000/run_emu_checks.sh (DOOM_LISTS: the folder with c-programs/photo-print/ and c-programs/preview/).
 # Output in emu-out/: per run a log, the write list, the head log and its check, the paper, a screenshot; then the reports.
 set -eu
 cd "$(dirname "$0")"
 mkdir -p emu-out; rm -f emu-out/check-*
 ROOT=../..
-EMU=$ROOT/emu-rs/target/release/vpcemu-rs
+EMU=$ROOT/emu/target/release/vpcemu
 CHECK="python3 tools/p5check.py"
 PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/drive.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
 LISTS=${DOOM_LISTS:-$ROOT}

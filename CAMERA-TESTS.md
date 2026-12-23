@@ -12,7 +12,7 @@ Do not enable interrupts while the print head supply (PB6) is on: anything that 
 
 C1 to C7: speed of instructions, memory and caches, odd results, optional instructions, exceptions; what each is and how to run it: `c-programs/cputests/README.md`.
 **Not run yet**: checked in the emulator only. The first launch (2026-12-23, 15:06) did not take place: `irqtests` was told to go back to the loader, the camera
-left USB and did not come back in 25 s, nor in the minute after. Nothing had been sent. Cause unknown; it takes a power cycle.
+left USB and did not come back in 25 s, nor in the minute after. Nothing had been sent. It took the reset hole to bring it back: "Black screen", at the end.
 
 ## USB entry (background: `re/usb-entry.md`)
 
@@ -138,3 +138,13 @@ Later the same day: cable replugged, `diskutil unmountDisk` on the card first, a
 this supports the guess and does not prove it. **Unmount the card before every session.**
 At 10:42 the unmount itself was refused once: Spotlight (`mds_stores`) was indexing the card, so macOS does use it on its own after each plug-in.
 Retrying a little later worked, and so did the dump session after it.
+
+## Black screen, fixed with the reset hole (2026-12-23)
+
+At 15:06 the running `irqtests` image was sent back to the loader, to start `cputests`. The loader appeared but never became usable, then the
+camera left USB. Nothing had been uploaded, and no log shows a write to the flash. Afterwards the screen stayed black. These did **not** help:
+replugging, holding POWER for 15 s, another cable. On both ports of the Mac, macOS noticed a device and failed to identify it
+(`createDevice: failed to create device`, then `persistent enumeration failures`). Pressing the button in the camera's reset hole brought the
+stock firmware back at once (`1908:3282`, then `0219:3280` with the card), so the flash was intact.
+**Cause not proven.** Likely: the processor or the power chip was stuck, and the battery kept it so through every unplugging (the power chip keeps
+its registers while the battery or USB is connected: `appotech-sdk/research/spi-boot-recovery.md`). **Try the reset hole first** next time.

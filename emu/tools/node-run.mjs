@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Run the scripted session of tools/session.sh through web/vpc.wasm in node (no browser) and print the same
-// [trace] lines as `vpcemu-rs --trace`, so tools/compare-trace.py can check the wasm build against the native one.
+// [trace] lines as `vpcemu --trace`, so tools/compare-trace.py can check the wasm build against the native one.
 //   node tools/node-run.mjs [--seconds N] [--rgba DIR]
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { dirname, join } from "node:path";

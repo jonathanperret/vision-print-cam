@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Local server for the emulator page: emu-rs/serve.py [--port 8642]
+"""Local server for the emulator page: emu/serve.py [--port 8642]
 
-Serves emu-rs/web/ on 127.0.0.1 only, with the right type for .wasm and no caching, and makes the page reload
+Serves emu/web/ on 127.0.0.1 only, with the right type for .wasm and no caching, and makes the page reload
 itself when a served file changes: /__reload is a server-sent event stream that gives a fingerprint of the web/
 tree (paths, sizes, modification times) at connection and again whenever it changes; the page reloads when the
 fingerprint differs from the first one it saw (so it also reloads after this server is restarted over changed files).

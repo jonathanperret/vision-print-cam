@@ -6,7 +6,7 @@
 
 **Feasible now, with a nightly toolchain and three small patches.** A `no_std` Rust program with `core`, `alloc` and an
 unmodified crates.io crate (embedded-graphics) was compiled for this CPU, linked with the C SDK for board vision-211646, and run
-in `emu-rs`. It has not run on the camera.
+in `emu`. It has not run on the camera.
 
 ## Route
 
@@ -72,7 +72,7 @@ where the corresponding source is (the owner's forks of gcc, binutils-gdb, picol
 pinned commits, and our patches at the release tag). Run artifacts expire after 90 days; the release does not. Both hold `rust-jt5295-macos-arm64.tar.gz` (the cross libgccjit with its GCC 17 driver, 158 MB unpacked,
 and `librustc_codegen_gcc.dylib`) and `or1k-appotech-elf-macos-arm64.tar.gz` (the C toolchain, which a local
 `tools/build-toolchain.sh` also gives). Set up on the owner's Mac on 2026-12-21 from run 50691056771, and the example built and
-ran in `emu-rs` (picture as in the screenshots; bytes differ from the committed build only in a few places, build id and paths):
+ran in `emu` (picture as in the screenshots; bytes differ from the committed build only in a few places, build id and paths):
 
 ```
 gh release download toolchain-20261221-c2d557d -R jonathanperret/vision-print-cam -D DIR   # or: gh run download RUN -n toolchain-macos-arm64 -D DIR
@@ -99,7 +99,7 @@ SDK shape: [apx-sys](apx-sys) is bindgen's output for the SDK headers, [apx](apx
 embedded-graphics draws on, palette-to-NV21 conversion with two plane sets, a four-voice synthesiser on the SDK's audio stream,
 console, heap, panic screen), and the program calls only `apx`.
 
-In `emu-rs` (`demo/run-emu.sh`): every screen at 30 frames per second, 6.4 ms per frame for the colour conversion, sound streamed
+In `emu` (`demo/run-emu.sh`): every screen at 30 frames per second, 6.4 ms per frame for the colour conversion, sound streamed
 for 40 s without an underrun, the heap back to 128 bytes after each screen, the deliberate panic shown on screen, and POWER held
 3 s ending in the power-off sequence. Image: 220 KB loaded, 164 KB of it Rust. Screenshots in `shots/demo/`. Later launched on the camera (2026-12-21, see `demo/README.md`); owner: "worked great".
 
@@ -264,5 +264,5 @@ Linker script addition (`example/hello.ld`):
 Patches: [patches/rustc_codegen_gcc.patch](patches/rustc_codegen_gcc.patch),
 [patches/gcc-or1k-appotech-no-msync.patch](patches/gcc-or1k-appotech-no-msync.patch).
 
-Run: `emu-rs/target/release/vpcemu-rs rust-sdk/example/build/HELLO.APX --seconds 6
+Run: `emu/target/release/vpcemu rust-sdk/example/build/HELLO.APX --seconds 6
 --shot 2.5:hello.png --key 3:SHUTTER:0.3 --shot 5.5:hello-panic.png --scale 2`

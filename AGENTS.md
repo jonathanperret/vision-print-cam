@@ -26,7 +26,8 @@ the long version of this file as of 2026-12-23), with a line here only if others
   inherit it. Do not enable interrupts while PB6 is on. photo-print's code and `apx`'s printer module already do this.
 - **Leave PE15 alone**: its role is unknown.
 - **Do not interrupt a USB session with the loader half-way**, and do not unplug during one. A power
-  cycle (unplug, off, on) has always brought the stock firmware back.
+  cycle (unplug, off, on) usually brings the stock firmware back. When it does not (black screen, seen once, 2026-12-23), press the
+  **reset button in its small hole** with a paperclip: that did it (`CAMERA-TESTS.md`, "Black screen").
 - Treat any card in the camera as the owner's data, and unmount it (`diskutil unmountDisk`) before any USB session. The 2 GB FAT32
   card used first is backed up in `~/Backups/DSTT-sd-card-2026-12-20`.
 - **A push publishes** (public repository, and the web page is rebuilt from main). Push without asking (owner, 2026-12-21) unless
@@ -100,7 +101,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
   `rust-sdk/REPORT.md`). Neither is in Git.
 - `.venv/`: `uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools`.
 - The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt and published from main by `.github/workflows/pages.yml`, from
-  committed files only. It runs the committed `.APX` files (`doom/image/DOOM.APX`: update it by hand after a rebuild); `emu-rs/web/camera.png` is a picture of
+  committed files only. It runs the committed `.APX` files (`doom/image/DOOM.APX`: update it by hand after a rebuild); `emu/web/camera.png` is a picture of
   Julien Dorra's mock-up, third-party.
 
 ## Where things are
@@ -112,7 +113,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `CAMERA-TESTS.md` | Tests still to run on the camera, and their precautions |
 | `HISTORY.md` | How each result was obtained, in detail, up to 2026-12-23 |
 | **Host tools** `tools/` | `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`); `macos-cardless/` entering the loader without a card (never tried) |
-| `emu-rs/` | The emulator, native and in a web page. `vpcemu-rs FILE.APX` for our programs; with no program it boots the flash, the stock firmware by default. No special cases for one program (owner, 2026-12-23). Its README lists the options, and what is measured, inferred or **invented** |
+| `emu/` | The emulator, native and in a web page. `vpcemu FILE.APX` for our programs; with no program it boots the flash, the stock firmware by default. No special cases for one program (owner, 2026-12-23). Its README lists the options, and what is measured, inferred or **invented** |
 | `appotech-sdk/` | The SDK all our images build on, the DOOM port included, with research notes (`research/*.md`) |
 | `dumps/` | `stock-flash.bin` (the restore image, sha256 `10a80f9b…987c`; original in `~/Backups/print-camera-211646/`) and `bootrom.bin` |
 | **C images** | |

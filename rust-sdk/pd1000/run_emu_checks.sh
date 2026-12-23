@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run the pd1000 image in the Rust emulator with photo-print's bench models and photo-print's checks (../../c-programs/photo-print: check_writes.py,
 # check_disasm.py, check_head.py, through tools/p5check.py, which only points them at this image). Host only: no USB, no camera.
-#   (cd ../../emu-rs && cargo build --release -p vpcemu-rs) && make && ./run_emu_checks.sh
+#   (cd ../../emu && cargo build --release -p vpcemu) && make && ./run_emu_checks.sh
 # Needs the DOOM image's write lists, made by ../../c-programs/photo-print/run_emu_checks.sh and ../../c-programs/preview/run_emu_checks.sh (the reference for every
 # register write of the SDK side, as in photo-print).
 # The capture block sends a synthetic scene (tools/gen_scene.py; the emulator's --scene): "busy" has edges around the reticle, "blank" none.
@@ -13,7 +13,7 @@ cd "$(dirname "$0")"
 mkdir -p emu-out
 rm -f emu-out/pd1000-*
 ROOT=../..
-EMU=$ROOT/emu-rs/target/release/vpcemu-rs
+EMU=$ROOT/emu/target/release/vpcemu
 CHECK="python3 tools/p5check.py"
 HEAD="python3 $ROOT/c-programs/photo-print/check_head.py"
 NM=$ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm

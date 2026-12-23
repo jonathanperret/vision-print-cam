@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make a FAT32 card image for the emulator's invented SD card (vpcemu-rs --sd), with no mkfs.fat or mtools.
+"""Make a FAT32 card image for the emulator's invented SD card (vpcemu --sd), with no mkfs.fat or mtools.
 
     python3 mkfat32.py card.img APPS/PD1000.APX=path/to/pd1000.apx APPS/AUTOBOOT.TXT=@PD1000.APX
     python3 mkfat32.py --list card.img          # print the files of an image (8.3 names), e.g. after --sd-out

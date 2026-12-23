@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""make_scene.py OUT.pgm|OUT.ppm  writes a 640 x 480 test scene for `vpcemu-rs --scene`: sky, sun, clouds and three
+"""make_scene.py OUT.pgm|OUT.ppm  writes a 640 x 480 test scene for `vpcemu --scene`: sky, sun, clouds and three
 layers of hills (grey as a binary PGM, in colour as a binary PPM). Made up for looking at the stock firmware's
 viewfinder in the emulator; nothing to do with any real sensor."""
 import math, sys

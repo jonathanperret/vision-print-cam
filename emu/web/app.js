@@ -6,7 +6,7 @@ const canvas = $("screen"), context = canvas.getContext("2d", { alpha: false });
 const image = context.createImageData(VIEW_W, VIEW_H);
 /** The images the page can run, chosen with ?prog=NAME or the menu in the bar (the first by default). `files`: what is
  *  fetched for it from assets/ (copy-assets.sh): its .APX file, or the dumps the stock firmware boots from. `lab`: the
- *  emulator's bench models for it (emu-rs/core/src/lab.rs); every image gets the paper strip, so whatever drives the printer
+ *  emulator's bench models for it (emu/core/src/lab.rs); every image gets the paper strip, so whatever drives the printer
  *  shows its paper. `keyboard`: computer keys that differ from KEYBOARD below. `ladder`: how
  *  keys held together read, see README.md (default: the last one pressed). `hidden`: not in the menu, only reachable by ?prog= (and its files are only copied for the local page). */
 const PAPER = "PAPER_STRIP=1";
@@ -84,7 +84,7 @@ async function fetchAssets() {
     await Promise.all(program().files.map(async name => files.set(name, await fetchBytes("assets/" + name))));
 }
 const needed = () => `Not found next to the page: ${program().files.map(name => "assets/" + name).join(", ")}.\n` +
-    "Run emu-rs/copy-assets.sh, then reload.";
+    "Run emu/copy-assets.sh, then reload.";
 
 // ---- launch and pacing
 function start() {
@@ -246,7 +246,7 @@ async function sceneCamera() {
         const why = !navigator.mediaDevices ? "this page has no access to cameras" :
             error.name === "NotAllowedError" ? "camera access was refused (by you, the browser or the page's host)" :
             error.name === "NotFoundError" ? "no camera was found" : error.message;
-        sceneSay(`Your camera is not available: ${why}. Using the test scene. The page served by emu-rs/serve.py on your computer can use it.`);
+        sceneSay(`Your camera is not available: ${why}. Using the test scene. The page served by emu/serve.py on your computer can use it.`);
         log(`(scene: no camera: ${error.name}: ${error.message})\n`);
     }
     sceneShow();
@@ -413,7 +413,7 @@ choice.addEventListener("change", () => {
 window.vpcemu = { get vpc() { return vpc; }, stats, files, logLines, get program() { return programName; } };    // for the console and the headless check
 (async () => {
     try { vpc = await Vpc.load(fetch("vpc.wasm", { cache: "no-store" })); }
-    catch (error) { show(`Cannot load vpc.wasm (${error.message}). Build it with emu-rs/build-web.sh.`); $("stats").textContent = "not loaded"; return; }
+    catch (error) { show(`Cannot load vpc.wasm (${error.message}). Build it with emu/build-web.sh.`); $("stats").textContent = "not loaded"; return; }
     requestAnimationFrame(frame);
     await load();
 })();

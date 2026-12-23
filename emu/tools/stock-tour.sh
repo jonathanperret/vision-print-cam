@@ -3,12 +3,12 @@
 # (--sensors --dvp, a made-up colour scene), an invented memory card (--sd) and scripted keys, and writes
 # screenshots of the main menu and of each of its six pages to OUTDIR (menu.png, photo.png, video.png, ...) and a
 # montage of them (tour.png). Needs dumps/stock-flash.bin and dumps/bootrom.bin (git-ignored; pass ROOT=... if the
-# files are elsewhere) and target/release/vpcemu-rs.
+# files are elsewhere) and target/release/vpcemu.
 set -e
 cd "$(dirname "$0")/.."
 OUT=${1:?usage: stock-tour.sh OUTDIR}
 mkdir -p "$OUT"
-B=${B:-target/release/vpcemu-rs}
+B=${B:-target/release/vpcemu}
 ROOTARG=()
 [ -n "$ROOT" ] && ROOTARG=(--root "$ROOT")
 python3 tools/make_scene.py "$OUT/scene.ppm"

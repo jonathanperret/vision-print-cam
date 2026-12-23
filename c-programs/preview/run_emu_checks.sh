@@ -1,13 +1,13 @@
 #!/bin/bash
-# Run the preview image and the DOOM image in the Rust emulator with its bench models (../../emu-rs, lab.rs) and compare what they write. Host only: no USB, no camera.
-#   (cd ../../emu-rs && cargo build --release -p vpcemu-rs) && ./run_emu_checks.sh
+# Run the preview image and the DOOM image in the Rust emulator with its bench models (../../emu, lab.rs) and compare what they write. Host only: no USB, no camera.
+#   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 # Output in emu-out/: one log and one aggregated write list per run, screenshots, writes-report.txt, writes-by-pc.txt, disasm-report.txt,
 # sensor-table-report.txt, and the frame fetch_frame.py reads back out of the emulator's memory.
-# The sensors and the capture block are INVENTED models (../../emu-rs/core/src/lab.rs): they exercise the image's code.
+# The sensors and the capture block are INVENTED models (../../emu/core/src/lab.rs): they exercise the image's code.
 set -eu
 cd "$(dirname "$0")"
 mkdir -p emu-out
-EMU=../../emu-rs/target/release/vpcemu-rs    # build: (cd ../../emu-rs && cargo build --release -p vpcemu-rs)
+EMU=../../emu/target/release/vpcemu    # build: (cd ../../emu && cargo build --release -p vpcemu)
 # the panel's tearing-effect line every 16.7 ms (INVENTED, lab.rs), on in every run as it was in the C emulator copy used before
 export VPCEMU_TE_MS=16.7
 PREVIEW="build/PREVIEW.APX"
@@ -43,7 +43,7 @@ run preview-present-ones     5 "$PREVIEW" VPCEMU_SPR="$ONES" VPCEMU_SENSOR=1 VPC
 run preview-present-leftover 5 "$PREVIEW" VPCEMU_SPR="$REAL,$LEFTOVER" VPCEMU_SENSOR=1 VPCEMU_DVP=1
 # slow frames (a dim room: 80 ms), and a display slower than the sensor cannot happen at these rates
 run preview-slow 6 "$PREVIEW" VPCEMU_SPR="$REAL" VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_DVP_MS=80.4
-# no tearing-effect event at all (the emulator's TE model is invented, see ../../emu-rs/core/src/lab.rs): three frames wait 40 ms each, then unsynchronised
+# no tearing-effect event at all (the emulator's TE model is invented, see ../../emu/core/src/lab.rs): three frames wait 40 ms each, then unsynchronised
 run preview-note 6 "$PREVIEW" VPCEMU_SPR="$REAL" VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=0
 # 3. the sensor answers but sends no frames; and it stops after 20 frames: restarts, then the message
 run preview-noframes 9 "$PREVIEW" VPCEMU_SPR="$REAL" VPCEMU_SENSOR=1

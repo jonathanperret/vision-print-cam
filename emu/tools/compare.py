@@ -105,7 +105,7 @@ bad += ha != hb or wa != wb
 la, lb = normal((a / "stderr.txt").read_text(errors="replace")), normal((b / "stderr.txt").read_text(errors="replace"))
 if sum(l.startswith("[trace") for l in la) == 0 or sum(l.startswith("[trace") for l in lb) == 0:
     if any(l.startswith("[trace") for l in la + lb):
-        print("note: only one side has [trace] lines (vpcemu-rs prints them with --trace): they are left out")
+        print("note: only one side has [trace] lines (vpcemu prints them with --trace): they are left out")
     la, lb = [l for l in la if not l.startswith("[trace")], [l for l in lb if not l.startswith("[trace")]
 kinds = {k: sum(1 for l in la if l.startswith(k)) for k in ("[uart", "[emu", "[trace", "[shot")}
 if la == lb:
