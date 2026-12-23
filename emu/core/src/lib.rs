@@ -47,7 +47,8 @@ pub const STOP_FAULT: u8 = 4;
 pub const STOP_WDT_RESET: u8 = 5;
 pub const STOP_POWER_OFF: u8 = 6;
 pub const STOP_QUIT: u8 = 7;
-pub const STOP_NAMES: [&str; 8] = [
+pub const STOP_WDT_EXPIRED: u8 = 8;
+pub const STOP_NAMES: [&str; 9] = [
     "running",
     "the payload returned to the BootROM loader",
     "the image jumped to the BootROM loader entry",
@@ -56,6 +57,7 @@ pub const STOP_NAMES: [&str; 8] = [
     "watchdog reset requested",
     "power-off sequence sent to the PM chip",
     "quit",
+    "the watchdog expired: the camera would restart here",
 ];
 
 /// The seven keys and the ladder values a running image read on the real camera (AGENTS.md, logs/keys-165958.log).
@@ -250,6 +252,12 @@ pub struct Emu<H: Host> {
     pub(crate) uart_line: [u8; 256],
     pub(crate) uart_n: usize,
 
+    /// The watchdog stops the emulator when nothing feeds it (`--no-watchdog` clears this).
+    pub watchdog: bool,
+    /// When and from where the watchdog was last fed or enabled.
+    pub(crate) wdt_fed_ps: u64,
+    pub(crate) wdt_fed_pc: u32,
+
     // panel.c
     pub(crate) panel: panel::Panel,
 
@@ -348,6 +356,9 @@ impl<H: Host> Emu<H> {
             a_time_ps: 0,
             uart_line: [0; 256],
             uart_n: 0,
+            watchdog: true,
+            wdt_fed_ps: 0,
+            wdt_fed_pc: 0,
             panel: panel::Panel::new(),
             rom_exec: false,
             usb_raw: false,
@@ -476,6 +487,7 @@ impl<H: Host> Emu<H> {
             self.run(end);
         }
         self.service();
+        self.watchdog_poll();
         if self.stock.is_some() {
             self.stock_service();
         }
@@ -490,6 +502,7 @@ impl<H: Host> Emu<H> {
             sample(self.pc);
         }
         self.service();
+        self.watchdog_poll();
         if self.stock.is_some() {
             self.stock_service();
         }
@@ -515,6 +528,7 @@ impl<H: Host> Emu<H> {
             self.run(self.cycles + 1);
         }
         self.service();
+        self.watchdog_poll();
         if self.stock.is_some() {
             self.stock_service();
         }
@@ -565,6 +579,47 @@ pub fn fnv1a_more(mut h: u64, data: &[u8]) -> u64 {
 }
 pub fn fnv1a(data: &[u8]) -> u64 {
     fnv1a_more(FNV_INIT, data)
+}
+
+#[cfg(test)]
+mod watchdog_tests {
+    use super::*;
+    struct Silent;
+    impl Host for Silent {
+        fn log(&mut self, _: u64, _: u32, _: fmt::Arguments) {}
+        fn uart_line(&mut self, _: u64, _: &[u8]) {}
+        fn audio(&mut self, _: &[i16], _: u32) {}
+    }
+    /// Writes `control` to the watchdog (nothing if None), then spins for up to `seconds`; the time it stopped at, if it did.
+    fn spin(control: Option<u32>, seconds: f64, watchdog: bool) -> Option<f64> {
+        let mut e = Emu::new(Silent);
+        e.watchdog = watchdog;
+        let mut code = vec![];
+        if let Some(v) = control {
+            code.extend([0x1860_0000 | v >> 16, 0xa863_0000 | v & 0xffff, 0xc220_180c]); // l.movhi r3; l.ori r3; l.mtspr r0,r3,0x880c
+        }
+        code.push(0); // l.j to itself
+        let bytes: Vec<u8> = code.iter().flat_map(|w: &u32| w.to_le_bytes()).collect();
+        e.mem_mut(DDR_BASE, bytes.len() as u32).unwrap().copy_from_slice(&bytes);
+        e.enter(DDR_BASE, 0);
+        while e.stop_reason == RUNNING && e.now() < seconds {
+            e.step_slice();
+        }
+        (e.stop_reason == STOP_WDT_EXPIRED).then(|| e.now())
+    }
+    #[test]
+    fn expires_after_the_measured_periods() {
+        for (control, period) in [(None, 1.8166), (Some(0x5_0004), 0.4594), (Some(0x5_001d), 1.8166), (Some(0x5_0006), 7.3066), (Some(0x5_0007), 29.103)] {
+            let at = spin(control, 40.0, true).expect("expires");
+            assert!((at - period).abs() < 0.003, "{control:x?}: {at}, expected {period}");
+        }
+    }
+    #[test]
+    fn stays_quiet_when_disabled_or_never_timed() {
+        assert_eq!(spin(Some(0x5500), 10.0, true), None);
+        assert_eq!(spin(Some(0x5_0003), 10.0, true), None);
+        assert_eq!(spin(None, 10.0, false), None);
+    }
 }
 
 #[cfg(test)]
