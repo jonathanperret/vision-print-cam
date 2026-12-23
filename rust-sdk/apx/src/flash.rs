@@ -39,7 +39,7 @@ static OPEN: AtomicBool = AtomicBool::new(false);
 pub struct Flash(());
 
 impl Flash {
-    /// Sets the controller up and checks that the chip answers with the JEDEC number of this camera's.
+    /// Sets the controller up and checks that the chip is one of the two known on this model of camera (JEDEC `5e4015` or `856015`).
     pub fn open() -> Result<Flash, FlashError> {
         if OPEN.load(Ordering::Relaxed) {
             return Err(FlashError::InUse);
@@ -55,7 +55,7 @@ impl Flash {
         }
         check(unsafe { sys::apx_spi_read(address, out.as_mut_ptr().cast(), out.len()) })
     }
-    /// The chip's JEDEC number (`0x5e4015` on this camera).
+    /// The chip's JEDEC number (`0x5e4015` on this project's camera, `0x856015` on another of the same model).
     pub fn jedec(&self) -> u32 {
         let mut info = sys::apx_spi_info { jedec: 0, bytes_read: 0, dma_transfers: 0, timeouts: 0, initialized: 0, status: 0 };
         unsafe { sys::apx_spi_get_info(&mut info) };

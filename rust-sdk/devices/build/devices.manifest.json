@@ -3,13 +3,13 @@
   "layout": "standard",
   "schema_version": 1,
   "entry": 35127296,
-  "build_id": "9ee9c9582f32c226",
+  "build_id": "20f54400c6b06793",
   "board": "vision-211646",
   "capabilities": {
     "cameras": 1,
     "printer": false
   },
-  "elf_sha256": "a347509f3b03f4ada219e17dadf0db7cf82b20cb258a432bf21e3c5f372a6213",
+  "elf_sha256": "f69e527dec09e40035ced0439662ff1b7c40138a4d46259451333a9520fc0998",
   "reservations": [
     [
       35127296,
@@ -43,15 +43,15 @@
       "bytes": 44788,
       "memory_bytes": 85520,
       "flags": 7,
-      "sha256": "32fd834562d81dd095c49dc167a373379fd7e2dc16179115f7527bf7e6198fcc"
+      "sha256": "19d4ff2365f64a052ca8b5852d72d5d42fecd6d0c3588212b7bf29738087317b"
     },
     {
       "address": 35782656,
       "file": "devices.segment4.bin",
-      "bytes": 192112,
+      "bytes": 192104,
       "memory_bytes": 744000,
       "flags": 7,
-      "sha256": "774daac10416a0997afd3650abcf5a3c6000dcd08d0e8607e1e248cd2422e1f1"
+      "sha256": "764c2c937fd4718c8152350d4d6bd4e6945817d71d0569d4187fc26aad1abb04"
     }
   ],
   "clock_policy": "sdk-pll1-144",

@@ -78,10 +78,15 @@ pub struct Stock {
 
 impl<H: Host> Emu<H> {
     /// Cold start of the stock firmware: registers zero (INVENTED: the reset values are unknown), on-chip RAM zero,
-    /// the PM chip as soc_init leaves it (a camera that has run before), PC in the BootROM's SPI boot routine.
+    /// the PM chip as after a power-off (0x40 = 02, 0x44 = 10: appotech-sdk/research/spi-boot-recovery.md; the bits the stock firmware sets
+    /// at its start, 0x54 bit 5, 0x58 bit 3 and 0x5a bit 3, clear: INFERRED), PC in the BootROM's SPI boot routine.
     pub fn stock_reset(&mut self) {
         self.sprv.fill(0);
         self.sram.fill(0);
+        (self.pm[0x40], self.pm[0x44]) = (0x02, 0x10);
+        self.pm[0x54] &= !0x20;
+        self.pm[0x58] &= !0x08;
+        self.pm[0x5a] &= !0x08;
         self.rom_exec = true;
         self.stock = Some(Box::new(Stock::default()));
         // On-chip memory above the 64 KiB the RAM launches use: the application copies a 796-byte table to

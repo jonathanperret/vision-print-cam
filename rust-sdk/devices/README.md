@@ -70,7 +70,7 @@ make                      # build/devices.elf, build/devices.manifest.json (Rust
 ./run_emu_checks.sh       # about 5 minutes; reports in emu-out/
 ```
 
-The built image is in Git (`build/devices.elf`, its manifest and segments; build `9ee9c9582f32c226`, made on the Mac). Results of 2026-12-23, **in the
+The built image is in Git (`build/devices.elf`, its manifest and segments; build `20f54400c6b06793`, made on the Mac). Results of 2026-12-23, **in the
 emulator**, 16 runs with printer5's checks:
 
 | What | Result |

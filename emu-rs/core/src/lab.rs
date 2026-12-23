@@ -669,8 +669,21 @@ impl<H: Host> Emu<H> {
     }
 
     // ---- I2C controller (0x9090..0x90a4) and the invented devices
+    /// The supply the stock firmware switches on first thing (0x0202af3c: PM 0x58 bit 3, then PM 0x40 bit 4). That the sensors hang on
+    /// it is INFERRED: Julien Dorra's program found its sensors dead when started from the flash without it (2026-12-23), and worked in
+    /// RAM, where the stock firmware has already switched it on. Which of the two bits feeds them is unknown: both are asked for.
+    fn sensor_supply(&self) -> bool {
+        self.pm[0x58] & 0x08 != 0 && self.pm[0x40] & 0x10 != 0
+    }
+    /// Says so once when an image addresses a sensor (0x42) that has no supply.
+    fn sensor_unsupplied(&mut self, byte: u32) {
+        if byte & 0xfe == 0x42 && !self.sensor_supply() && self.log_once(62, 0) {
+            elog!(self, "sensor addressed before its supply is on (PM 0x58 bit 3 and 0x40 bit 4, apx_power_domain_enable): no answer");
+        }
+    }
     fn sensors_update(&mut self, lab: &mut Lab) {
-        let awake = [!((self.sprv[0x800c] & 2) != 0 && (self.sprv[0x804c] & 2) == 0), self.sprv[0x8868] & 0x1000 == 0];
+        let supply = self.sensor_supply();
+        let awake = [supply && !((self.sprv[0x800c] & 2) != 0 && (self.sprv[0x804c] & 2) == 0), supply && self.sprv[0x8868] & 0x1000 == 0];
         for n in 0..2 {
             if awake[n] && !lab.sensor_awake[n] {
                 lab.sensor_reg[n] = [[0; 256]; 3];
@@ -718,6 +731,7 @@ impl<H: Host> Emu<H> {
                 let s = self.sensor_current(lab);
                 if lab.i2c_first {
                     lab.i2c_first = false;
+                    self.sensor_unsupplied(byte);
                     lab.i2c_selected = s.is_some() && (byte & 0xfe) == 0x42;
                     lab.i2c_reading = byte & 1 != 0;
                     ack = lab.i2c_selected;
