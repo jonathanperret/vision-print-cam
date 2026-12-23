@@ -93,11 +93,11 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
   driver are tested in detail, in `rust-sdk/devices`; a sample program gets a short run to see that it works, no more (owner, 2026-12-23).
 - What the SDK may write to the chip's registers is one list, `tools/sdk_writes.txt`: an unlisted register, pin bit or write site fails
   the checks. It guards the print head and motor: add to it only after finding the write in the sources, never to get a pass.
-- **Run the checks on GitHub, not on the owner's Mac, which overheats** (owner, 2026-12-23): push a branch named `check/...`; it runs what the branch's changes can affect (`tools/choose_suites.py`; by hand, `gh workflow run
-  checks.yml`, all or the suites named). Locally, only the one suite you need.
+- **Run the checks on GitHub, not on the owner's Mac, which overheats** (owner, 2026-12-23): push a branch named `check/...`; it runs every
+  suite, in two to three minutes (nothing for a change of notes only; by hand, `gh workflow run checks.yml`). Locally, only the one suite you need.
 - **Do not let the checks hold work up** (owner, 2026-12-23): push once per finished piece of work (each push cancels the branch's run before
-  it), and merge to main without waiting when the images have not changed or the new code has been seen working on the camera; the suites then
-  run after the merge (push the `check/...` branch first: once main has the commit, a new push finds nothing changed) and you fix what they find. Otherwise merge when green.
+  it), and merge to main without waiting when the images have not changed or the new code has been seen working on the camera; the suites
+  then run on the `check/...` branch after the merge and you fix what they find. Otherwise merge when green.
 - New programs are in Rust, using only the SDK and `rust-sdk/`. Do not add drivers to the C SDK (owner, 2026-12-23).
 - Every program's `make` also makes an `.APX` file (8.3 name) for the card launcher; list: `sdboot/README.md`. It is the only form
   programs are launched and kept in Git in; the manifest and segment files are steps of the build. `doom/image/DOOM.APX` holds the
