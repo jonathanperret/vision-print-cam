@@ -293,6 +293,11 @@ per emulated second, apart from the first seconds after loading and one second a
   turns that off. The periods were measured on another camera with this SoC, `appotech-sdk/research/watchdog-power.md`), **UART** transmit, **SPI
   flash** (JEDEC 5e4015, read, status; program and erase only change a copy in memory), **audio DAC** (blocks by DMA with the one-deep
   queue of sdk/src/audio.c).
+- **Refused writes** ([guard.rs](core/src/guard.rs)): a program that would damage the camera is stopped, and the write is not carried out: the
+  strobe PA9 or a motor phase raised without the supply PB6, PB6 switched on while PA9 is high, any of them pulled up or forced high, PE15
+  changed, PA9 high for more than 1 ms, PB6 on for more than 20 s, the SPI flash erased or programmed. Only changes are judged, and
+  switching off never is; the stock firmware is not judged. `--no-guard` turns this off, `--allow-flash-writes` the flash rule alone. It does
+  not know source files: which one may write which register stays with the programs' own checks. The limits are ours, not the hardware's.
 - **Stubbed**: USB reads as "no host" (no bus reset, no interrupts; the PHY reports ready; no APXD). SD card not modelled (the image
   reports "SD: NOT READY"). GPIO, pin mux, clock gates, cache control, compositor coefficients, codec registers: plain storage (`-vv`
   logs the first access to each). Battery ADC channels 9 and 11 return 500 and 246. Sensors, printer, capture: only the bench models
