@@ -61,6 +61,8 @@ export class Vpc {
     paperClear() { this.x.vpc_paper_clear(); }
     key(index, pressed) { this.x.vpc_key(index, pressed ? 1 : 0); }
     releaseAll() { this.x.vpc_release_all(); }
+    /** "last" (one key at a time), or two guesses at what several keys read together: "own", "chain". */
+    setLadder(name) { this.x.vpc_set_ladder(Math.max(0, ["last", "own", "chain"].indexOf(name))); }
     scriptKey(at, duration, index) { this.x.vpc_script_key(at, duration, index); }
     /** Runs `seconds` of emulated time; returns the stop reason (0 = still running). */
     advance(seconds) { return this.x.vpc_advance(seconds); }

@@ -109,6 +109,9 @@ for 40 s without an underrun, the heap back to 128 bytes after each screen, the 
 (read only) to `apx`, each behind a feature, with an example program that uses all four and contains no `unsafe` beyond its exported
 entry point. The raw declarations come from [bindgen-devices.sh](bindgen-devices.sh).
 
+Also on 2026-12-23: `apx::ladder` and `apx::multikeys` read several keys held together from the one ladder value, and [keymeasure/](keymeasure/README.md)
+measures what the camera really reads then (**emulator only so far**; [re/keys/README.md](../re/keys/README.md)).
+
 ## Installed size of the toolchain
 
 Measured on 2026-12-20 with `du -sh` in the cloud machine (x86-64 Linux), build directories not counted.

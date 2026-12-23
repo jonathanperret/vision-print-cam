@@ -1,0 +1,19 @@
+# keymeasure: what several keys held together read
+
+A RAM image that settles the question of [`re/keys/README.md`](../../re/keys/README.md): does each key have its own resistor (pairs can be read), or are
+they a chain (the lower key hides the other)? **It has run in the emulator only, never on the camera.** Build `15427d4da3981e4b`.
+
+It asks for nothing, the six keys other than POWER, their fifteen pairs, then three triples: 25 steps, about 3.5 s each. Per step: let go of every
+key, hold what the screen names, 1.5 s to settle, 1 s recorded. A reading that moved more than 24 counts is taken once more. Then the
+table and a verdict (OWN RESISTORS, CHAIN or NEITHER MODEL) on the screen and in the log, and a line showing what the decoder makes of the keys held.
+There, SHUTTER writes the table to the log again. POWER held 3 s turns the camera off at any time.
+
+It uses the screen, the keys and the USB link. The Makefile fails if a function for the flash, card, sensors, printer or speaker is in the image,
+and `check.py` that the only pin levels changed are PA7 (UART) and PE2 (screen).
+
+The steps for the owner are K1 in [`CAMERA-TESTS.md`](../../CAMERA-TESTS.md).
+
+    make && ./run_emu_checks.sh      # needs emu-rs built; about 30 s
+
+`run_emu_checks.sh` plays the owner on each of the emulator's **invented** ladders (`--ladder own`, `chain`, `last`) with 3 counts of noise. On 2026-12-23
+each gave the right verdict and table, the live line was right on the first two, and POWER turned the camera off.

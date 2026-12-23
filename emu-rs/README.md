@@ -54,6 +54,8 @@ Options: `--seconds N`, `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:P
 `--wad FILE`, `--no-wad`, `--flash FILE`, `--no-flash`, `--ram-zero`, `-v`, `-vv` as in the C emulator, plus `--bootrom FILE`,
 `--no-bootrom`, `--root DIR` (the project folder, otherwise found from the program's path), `--trace` (after each screenshot: cycle
 count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (memory at the end, hex). `vpcemu-rs` alone lists them.
+Keys held together: `--ladder last` (default: the key pressed last wins, as before), `own` or `chain`, two **invented** wirings
+([`re/keys/README.md`](../re/keys/README.md)), and `--key-noise N`, N counts of noise on the reading. On the web page: `?ladder=own` or `?ladder=chain`.
 
 Other modes:
 

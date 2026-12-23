@@ -41,6 +41,25 @@ hand, and take the paper out.
 | V2 | `stack` | only after V1, and **with the owner's explicit go-ahead for this test**: open the Play Back page, expect a freeze or restart; power off at once if anything else happens | that the overflow reaches the stack on the camera. **Risk**: after the overflow the firmware runs with damaged memory, and it contains flash-write and printer routines. The emulator stopped at a fault first; the camera may not. Dump the flash afterwards (`tools/camdump.py`) and compare: the settings sector `0x1f8000` may differ, the rest should not |
 | V3 | the exploit AVI (`re/video/mkexploit.py`, `re/video-exploit.md`) | **only after V2, and with the owner's explicit go-ahead; higher risk than V2.** Not worth trying until V2 has shown the overflow reaches the stack *and* the real stack addresses are measured: the exploit's three constants (`SHELLCODE_ADDR`, `RETURN_SLOT`, the frame buffer) are the emulator's layout and `RETURN_SLOT` in particular will differ on the camera, so the stock file runs the smash with a wrong target. Re-derive the constants from the device first (an image of ours can read the player's live stack), rebuild, then open the Play Back page | whether finding 1 is exploitable on hardware, not only in the model: that our code runs from RAM and draws to the LCD. **Risk**: same as V2 but worse — on success the camera is running attacker code with interrupts off; on failure it runs with damaged memory near the flash-write and printer routines. Power off at the first unexpected behaviour; dump and compare the flash afterwards |
 
+## Several keys at once (background: `re/keys/README.md`)
+
+| # | Test | What it settles |
+|---|---|---|
+| K1 | `rust-sdk/keymeasure/`, build `15427d4da3981e4b` (steps below) | whether each key has its own resistor, so that a program can read two keys at once, and the real values and noise |
+
+Steps for K1 (RAM only; it uses the screen, the keys and the USB link, not the printer, sensors, card or flash). About 2 minutes:
+
+1. Camera on with the card, plugged in, the card unmounted (`diskutil unmountDisk`), the broker running.
+   `.venv/bin/python tools/ramlaunch.py rust-sdk/keymeasure/build/keymeasure.manifest.json`.
+2. Do what the screen asks, 25 times: let go of every key, then hold the keys it names until it says to let go. Press firmly. A step asked for a second time
+   means the reading moved. The three-key steps come last. **Never press POWER along with other keys**; it is not asked for.
+3. At the end, read the big line at the top: OWN RESISTORS, CHAIN or NEITHER MODEL. A photo of the screen is useful.
+4. Hold DOWN, then add BACK, then PRINT instead of BACK: does the yellow line at the bottom name the keys held?
+5. Press SHUTTER once (it writes the table to the log again), then `.venv/bin/python tools/apxd.py logs`, and keep it in `logs/`.
+6. POWER held 3 s, then let go: off.
+
+Afterwards: put the values in `re/keys/README.md` and the Buttons row of AGENTS.md, and in `MEASURED` in `rust-sdk/apx/src/ladder.rs` if the single keys differ.
+
 ## Rust device bindings
 
 | # | Test | What it settles |

@@ -57,9 +57,9 @@ give 118, 157, 210, 440, 740, 932 and 1312 Hz, against 111, 156, 210, 440, 740, 
 is coarse at low pitch), and silence in the 0.4 s between keys. The tone starts 50 to 130 ms after the key, mostly the two 64 ms
 audio blocks queued ahead.
 
-**Not tried: two keys at once.** The emulator gives one value per key (the key pressed last wins), and nobody has measured what this
-camera's ladder reads with two keys down; `logs/keys-165958.log` has single keys only. On the camera, a combination will give
-whatever the resistor network produces, and the tone will follow it.
+**Not tried: two keys at once.** Nobody has measured what this camera's ladder reads with two keys down. By default the emulator gives
+one value per key (the key pressed last wins); `--ladder own` and `--ladder chain` are guesses at the real thing. Predictions, and a decoder for
+several keys: [`re/keys/README.md`](../../re/keys/README.md). On the camera the tone will follow whatever the resistors produce.
 
 ![KEYS with UP held: tone 156 Hz](../shots/demo/keytone-up.png) ![KEYS with PRINT held: tone 928 Hz](../shots/demo/keytone-print.png)
 

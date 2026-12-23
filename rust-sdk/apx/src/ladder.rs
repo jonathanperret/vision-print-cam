@@ -1,0 +1,239 @@
+//! Several keys at once from the one ladder value. Arithmetic only (no hardware, no `alloc`), so it is tested on the host: `../ladder-test`.
+//!
+//! **Only single keys have been read on the camera; what two keys together read is a prediction** (`re/keys/README.md`), made from the
+//! [`Wiring`] chosen. [`Calibration::with_measured`] replaces predictions once `../keymeasure` has been run on the camera.
+//!
+//! Many combinations look alike, so a program names the keys it wants ([`Decoder::new`]): the fewer, the farther apart their values. What
+//! still looks alike is settled by history (the state that needs the fewest keys to change), and [`Decoder::sure`] says which keys
+//! are down in every reading that fits.
+
+/// A set of keys, bit n = key n of `Key::ALL`: UP, DOWN, BACK, M, SHUTTER, PRINT, POWER.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub struct KeySet(pub u8);
+
+impl KeySet {
+    pub const NONE: KeySet = KeySet(0);
+    pub const UP: KeySet = KeySet(1);
+    pub const DOWN: KeySet = KeySet(2);
+    pub const BACK: KeySet = KeySet(4);
+    pub const M: KeySet = KeySet(8);
+    pub const SHUTTER: KeySet = KeySet(16);
+    pub const PRINT: KeySet = KeySet(32);
+    pub const POWER: KeySet = KeySet(64);
+    pub const ALL: KeySet = KeySet(127);
+    /// Four keys whose pairs are at least 18 counts from every other state of the four (own resistors, predicted).
+    pub const CLEAR_FOUR: KeySet = KeySet(2 | 4 | 8 | 32);
+
+    pub const fn with(self, other: KeySet) -> KeySet {
+        KeySet(self.0 | other.0)
+    }
+    pub const fn common(self, other: KeySet) -> KeySet {
+        KeySet(self.0 & other.0)
+    }
+    pub const fn without(self, other: KeySet) -> KeySet {
+        KeySet(self.0 & !other.0)
+    }
+    /// Whether every key of `other` is in it.
+    pub const fn has(self, other: KeySet) -> bool {
+        self.0 & other.0 == other.0
+    }
+    pub const fn count(self) -> u32 {
+        self.0.count_ones()
+    }
+    pub const fn is_empty(self) -> bool {
+        self.0 == 0
+    }
+}
+
+/// How the keys are wired: **not known for this camera**. The single readings fit both.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Wiring {
+    /// Each key has its own resistor to ground: two keys read lower than either. The likelier one (the sister camera's readings).
+    OwnResistors,
+    /// The keys tap one chain of resistors: the lowest key hides the others.
+    Chain,
+}
+
+const FULL: u32 = 1023;
+/// The ladder with no key, and the seven single values read on this camera (AGENTS.md, 2026-12-20), in the order of [`KeySet`]'s bits.
+pub const MEASURED: [u16; 7] = [131, 916, 514, 705, 240, 788, 6];
+
+/// Values of the ladder, in sixteenths of a count.
+#[derive(Clone, Copy, Debug)]
+pub struct Calibration {
+    single: [u16; 7],
+    wiring: Wiring,
+    measured: [(KeySet, u16); 32],
+    n: usize,
+}
+
+impl Calibration {
+    pub const fn new(single: [u16; 7], wiring: Wiring) -> Self {
+        Calibration { single, wiring, measured: [(KeySet::NONE, 0); 32], n: 0 }
+    }
+    /// This camera's single keys.
+    pub const fn this_camera(wiring: Wiring) -> Self {
+        Self::new(MEASURED, wiring)
+    }
+    /// Uses a measured value for a combination instead of the prediction (at most 32; more are ignored).
+    pub fn with_measured(mut self, keys: KeySet, value: u16) -> Self {
+        if self.n < self.measured.len() {
+            self.measured[self.n] = (keys, value);
+            self.n += 1;
+        }
+        self
+    }
+    /// What these keys together read, in sixteenths of a count.
+    pub fn value16(&self, keys: KeySet) -> u16 {
+        if let Some(&(_, v)) = self.measured[..self.n].iter().find(|m| m.0 == keys) {
+            return v * 16;
+        }
+        let mut lowest = FULL;
+        // conductances relative to the pull-up, 16.16
+        let mut g = 1 << 16;
+        for (i, &v) in self.single.iter().enumerate() {
+            if keys.0 >> i & 1 != 0 {
+                let v = (v as u32).clamp(1, FULL);
+                lowest = lowest.min(v);
+                g += (FULL << 16) / v - (1 << 16);
+            }
+        }
+        match self.wiring {
+            Wiring::Chain => lowest as u16 * 16,
+            Wiring::OwnResistors => (((FULL << 20) + g / 2) / g) as u16,
+        }
+    }
+}
+
+/// Numbers of the decoder, in counts unless said. The noise of the camera's ladder has not been measured: they allow for about +-3.
+#[derive(Clone, Copy, Debug)]
+pub struct Rules {
+    /// Readings that must agree before they count (one every 6 ms or so).
+    pub settle: u8,
+    /// How far apart they may be.
+    pub spread: u16,
+    /// Farther than this from every state: nothing changes.
+    pub tolerance: u16,
+    /// What one more key changing weighs, in sixteenths of a count.
+    pub toggle16: u16,
+    /// How much better another state must be than the present one, in sixteenths.
+    pub stay16: u16,
+    /// States this close to the best one are held possible ([`Decoder::sure`]).
+    pub doubt: u16,
+}
+impl Rules {
+    pub const DEFAULT: Rules = Rules { settle: 3, spread: 8, tolerance: 14, toggle16: 24, stay16: 32, doubt: 4 };
+}
+
+const STATES: usize = 64; // up to three of seven keys
+const WINDOW: usize = 8;
+
+/// Turns ladder readings into sets of keys.
+pub struct Decoder {
+    states: [(u16, KeySet); STATES],
+    n: usize,
+    rules: Rules,
+    window: [u16; WINDOW],
+    seen: usize,
+    now: KeySet,
+    sure: KeySet,
+    unknown: bool,
+}
+
+impl Decoder {
+    /// `keys`: the ones the program uses (others pressed are read as the nearest thing among these, or as nothing). `most`: how many at
+    /// once, 1 to 3.
+    pub fn new(cal: &Calibration, keys: KeySet, most: u32, rules: Rules) -> Self {
+        let mut d = Decoder {
+            states: [(0, KeySet::NONE); STATES],
+            n: 0,
+            rules,
+            window: [0; WINDOW],
+            seen: 0,
+            now: KeySet::NONE,
+            sure: KeySet::NONE,
+            unknown: false,
+        };
+        d.rules.settle = rules.settle.clamp(1, WINDOW as u8);
+        for bits in 0..=KeySet::ALL.0 {
+            let set = KeySet(bits);
+            if keys.has(set) && set.count() <= most.min(3) {
+                d.states[d.n] = (cal.value16(set), set);
+                d.n += 1;
+            }
+        }
+        d
+    }
+
+    /// One reading, 0..1023. Returns the keys when they changed.
+    pub fn feed(&mut self, raw: u16) -> Option<KeySet> {
+        let settle = self.rules.settle as usize;
+        self.window.copy_within(1..settle, 0);
+        self.window[settle - 1] = raw;
+        self.seen += 1;
+        if self.seen < settle {
+            return None;
+        }
+        let w = &self.window[..settle];
+        let (lo, hi) = w.iter().fold((u16::MAX, 0), |(l, h), &v| (l.min(v), h.max(v)));
+        if hi - lo > self.rules.spread {
+            return None; // a key is on its way down or up
+        }
+        let value = w.iter().map(|&v| v as u32).sum::<u32>() * 16 / settle as u32;
+        self.decide(value as u16)
+    }
+
+    fn decide(&mut self, value: u16) -> Option<KeySet> {
+        let states = &self.states[..self.n];
+        let distance = |s: &(u16, KeySet)| s.0.abs_diff(value) as u32;
+        let nearest = states.iter().map(distance).min().unwrap_or(u32::MAX);
+        self.unknown = nearest > self.rules.tolerance as u32 * 16;
+        if self.unknown {
+            return None;
+        }
+        let cost = |s: &(u16, KeySet)| {
+            let changes = (s.1.0 ^ self.now.0).count_ones();
+            distance(s) + if changes == 0 { 0 } else { self.rules.stay16 as u32 + changes * self.rules.toggle16 as u32 }
+        };
+        let mut best = states[0];
+        for s in states {
+            if cost(s) < cost(&best) {
+                best = *s;
+            }
+        }
+        let doubt = nearest + self.rules.doubt as u32 * 16;
+        self.sure = states.iter().filter(|s| distance(s) <= doubt).fold(best.1, |a, s| a.common(s.1));
+        if best.1 == self.now {
+            return None;
+        }
+        self.now = best.1;
+        Some(best.1)
+    }
+
+    /// The keys down now, best guess.
+    pub fn keys(&self) -> KeySet {
+        self.now
+    }
+    /// The keys that are down in every combination that fits the reading.
+    pub fn sure(&self) -> KeySet {
+        self.sure
+    }
+    /// The last settled reading fits no combination of the keys asked for.
+    pub fn unknown(&self) -> bool {
+        self.unknown
+    }
+    /// The distance in sixteenths of a count between the two closest states with different values, and those states: how good a choice of
+    /// keys is.
+    pub fn closest(&self) -> (u16, KeySet, KeySet) {
+        let mut best = (u16::MAX, KeySet::NONE, KeySet::NONE);
+        for (i, a) in self.states[..self.n].iter().enumerate() {
+            for b in &self.states[..i] {
+                let d = a.0.abs_diff(b.0);
+                if d < best.0 {
+                    best = (d, a.1, b.1);
+                }
+            }
+        }
+        best
+    }
+}
