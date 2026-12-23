@@ -35,10 +35,11 @@ doom/e1maps/out/
 doom/e1maps/seeds/
 doom/e1maps/trimmed/
 
-# experiment images (sensorid/, preview/, printer1/): build outputs, emulator runs, and listings quoted from the stock firmware
+# experiment images (preview/, printer5/): build outputs, emulator runs, and listings quoted from the stock firmware
 */build/
 */emu-out/
 */stock-listing.txt
+re/**/*stock-listing.txt
 .vscode/
 
 # the Rust toolchain unpacked from the macOS workflow artifact (rust-sdk/REPORT.md)

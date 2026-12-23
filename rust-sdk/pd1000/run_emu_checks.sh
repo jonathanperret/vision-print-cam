@@ -2,7 +2,7 @@
 # Run the pd1000 image in the Rust emulator with printer5's bench models and printer5's checks (../../printer5: check_writes.py,
 # check_disasm.py, check_head.py, through tools/p5check.py, which only points them at this image). Host only: no USB, no camera.
 #   (cd ../../emu-rs && cargo build --release -p vpcemu-rs) && make && ./run_emu_checks.sh
-# Needs the DOOM image's write lists, made by ../../printer1/run_emu_checks.sh and ../../preview/run_emu_checks.sh (the reference for every
+# Needs the DOOM image's write lists, made by ../../printer5/run_emu_checks.sh and ../../preview/run_emu_checks.sh (the reference for every
 # register write of the SDK side, as in printer5).
 # The capture block sends a synthetic scene (tools/gen_scene.py; the emulator's --scene): "busy" has edges around the reticle, "blank" none.
 # Output in emu-out/: per run a log, the write list (.json), the head log (.head) and its check (.head.txt), the receipt buffer dumped
@@ -18,7 +18,7 @@ CHECK="python3 tools/p5check.py"
 HEAD="python3 $ROOT/printer5/check_head.py"
 NM=$ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm
 TICKET=$($NM build/pd1000.elf | awk '$3 ~ /6TICKET$/ { print $1 }')
-DOOM_JSON="$(ls $ROOT/printer1/emu-out/doom-*.json) $(ls $ROOT/preview/emu-out/doom-*.json)"
+DOOM_JSON="$(ls $ROOT/printer5/emu-out/doom-*.json) $(ls $ROOT/preview/emu-out/doom-*.json)"
 export VPCEMU_TIMER3=1 VPCEMU_TE_MS=16.7
 python3 tools/gen_scene.py busy emu-out/busy.pgm
 python3 tools/gen_scene.py blank emu-out/blank.pgm

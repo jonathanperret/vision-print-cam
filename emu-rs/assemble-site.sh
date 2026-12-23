@@ -3,7 +3,7 @@
 # .github/workflows/pages.yml). Needs web/vpc.wasm (build-web.sh) and the Rust images in web/assets (copy-assets.sh) already made.
 #   assemble-site.sh OUT [BASE]
 # BASE is where the files that cannot be built from the repository come from: assets/doom.* (the DOOM image, built with the camera's
-# cross-compiler), assets/printer4/ and camera.png (a third-party mock-up, not in Git). Default: web/ (a local build, as publish-pages.sh
+# cross-compiler), and camera.png (a third-party mock-up, not in Git). Default: web/ (a local build, as publish-pages.sh
 # does). The workflow passes a checkout of the current gh-pages branch, so they are carried over unchanged.
 # The injected text is in this one place, so both ways give the same page.
 set -eu
@@ -25,11 +25,6 @@ fi
 if [ -f web/assets/rust-demo/vpc-demo.manifest.json ]; then
     mkdir "$out/assets/rust-demo"
     cp web/assets/rust-demo/vpc-demo.manifest.json web/assets/rust-demo/vpc-demo.segment*.bin "$out/assets/rust-demo/"
-fi
-# the printer test image (printer4, ?prog=printer4), when copy-assets.sh found it
-if [ -f "$base/assets/printer4/printer4.manifest.json" ]; then
-    mkdir "$out/assets/printer4"
-    cp "$base"/assets/printer4/printer4.manifest.json "$base"/assets/printer4/printer4.segment*.bin "$out/assets/printer4/"
 fi
 # Pocket Dimensional 1000 (rust-sdk/pd1000, ?prog=pd1000), when copy-assets.sh found it
 if [ -f web/assets/pd1000/pd1000.manifest.json ]; then

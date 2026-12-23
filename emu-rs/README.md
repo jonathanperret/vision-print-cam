@@ -21,7 +21,7 @@ scripted session. The page was only run in headless Chrome: **nobody has looked 
 | [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports. No wasm-bindgen, no imports |
 | [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, fetching the image), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
-| [copy-assets.sh](copy-assets.sh) | Copies `doom.manifest.json`, the segment files it names and `doom1_e1m1.wad` from the firmware build outputs into `web/assets/`, and, when they have been built, the Rust example image (`hello-rust.manifest.json` and its segments, from `../rust-sdk/example/build/` or `$RUST_IMAGE_DIR`) into `web/assets/rust/`, the Rust demo into `web/assets/rust-demo/` and the printer4 image into `web/assets/printer4/` (local page only) |
+| [copy-assets.sh](copy-assets.sh) | Copies `doom.manifest.json`, the segment files it names and `doom1_e1m1.wad` from the firmware build outputs into `web/assets/`, and, when they have been built, the Rust example image (`hello-rust.manifest.json` and its segments, from `../rust-sdk/example/build/` or `$RUST_IMAGE_DIR`) into `web/assets/rust/` and the Rust demo into `web/assets/rust-demo/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
 | [tools/](tools/check-equivalence.sh) | The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [doom-session.ref](tools/doom-session.ref) (the session as the C emulator ran it), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [browser-check.mjs](tools/browser-check.mjs); [run_lcdprobe.py](tools/run_lcdprobe.py), the host side of the first-light payload |
 | [shots/](shots) | Screenshots from the checks |
@@ -61,7 +61,7 @@ wins: the behaviour before, used by the recorded DOOM session) or `chain` (not t
 
 Other modes:
 
-    target/release/vpcemu-rs run ../printer4/build/printer4.manifest.json --seconds 8 ...   # any RAM image (doom --manifest M --no-wad)
+    target/release/vpcemu-rs run ../printer5/build/printer5.manifest.json --seconds 8 ...   # any RAM image (doom --manifest M --no-wad)
     python3 tools/run_lcdprobe.py --after 20                                                  # first-light payload, shots/lcdprobe.png
     target/release/vpcemu-rs stock --seconds 6                                                # the stock firmware from the BootROM (stock.rs)
     tools/stock-tour.sh OUTDIR                                                                # stock firmware: main menu, viewfinder, pages (see "Stock firmware")
@@ -162,7 +162,7 @@ MBR and the gap as they were.
 (pd1000 itself also wants the printer5/pd1000 bench: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
 VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=16.7`.)
 
-The page (DOOM by default; the menu in the bar, or `?prog=rust`, runs the Rust example of [../rust-sdk](../rust-sdk/REPORT.md) instead, without a WAD; SHUTTER makes it panic on purpose; `?prog=demo` runs the larger Rust demo of [../rust-sdk/demo](../rust-sdk/demo/README.md); `?prog=printer4` ("Printer test" in the menu) runs the printer test of [../printer4](../printer4/NOTES.md): hold PRINT 1.3 s and the paper comes out above the camera, with "Tear off" and "Save PNG"):
+The page (DOOM by default; the menu in the bar, or `?prog=rust`, runs the Rust example of [../rust-sdk](../rust-sdk/REPORT.md) instead, without a WAD; SHUTTER makes it panic on purpose; `?prog=demo` runs the larger Rust demo of [../rust-sdk/demo](../rust-sdk/demo/README.md)). In the programs that print, the paper comes out above the camera, with "Tear off" and "Save PNG":
 
     ./serve.py                             # then open http://127.0.0.1:8642/   (--port N for another port; Ctrl-C stops it)
 
@@ -177,7 +177,7 @@ If `web/assets/` is empty, the page says so and asks for `./copy-assets.sh`.
 The page is served from the `gh-pages` branch at https://code.jonathanperret.net/vision-print-cam/. `.github/workflows/pages.yml`
 republishes it on every push to main (and on demand, `gh workflow run pages.yml`): it builds `vpc.wasm`, takes the page files and the
 committed Rust images (`rust-sdk/{example,demo,pd1000,drive}/build`), and carries over unchanged from the current gh-pages what is not in
-Git: the DOOM image (`assets/doom.*`), the printer test image (`assets/printer4`) and `camera.png`. It pushes only when the result
+Git: the DOOM image (`assets/doom.*`) and `camera.png`. It pushes only when the result
 differs from the branch. `./publish-pages.sh` does the same from the Mac, with the local DOOM build, and replaces the branch (force
 push); it is the only way to change the DOOM image. Both use `assemble-site.sh`, so they give the same page.
 

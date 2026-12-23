@@ -1,23 +1,26 @@
 # printer3: feed paper a few lines with the stock motor sequence, strobe low
 
-A RAM image for the Vision Print Camera 211646, step 3 of the printer work after [printer2](../printer2/NOTES.md). **PRINT held
+*Notes of an intermediate test image, kept for its measurements. Its code (`printer3/`) was removed on 2026-12-23; it is in Git up to
+commit `686abc0`. Paths and commands below are those of that time.*
+
+A RAM image for the Vision Print Camera 211646, step 3 of the printer work after [printer2](printer2.md). **PRINT held
 1 s** feeds 24 lines, **DOWN held 1 s** feeds 160 lines, with the stock half-step table and timing, the head supply PB6 on as the stock
 print job has it, and the strobe PA9 held low. **Built and run in the emulator only (2026-12-20). It has never run on the camera.** It is
 the first image that moves anything. No flash, SD, I2C, camera or printer driver is linked. Same SDK base, start-up, screen and report
 pages as printer2.
 
 Labels: **stock** = read from `re/mine.dis` at the address given (`sh re/printer/dis.sh START END`); **SDK** = read from
-[appotech-sdk](../appotech-sdk); **device** = measured on the camera in an earlier step; **inference** = reasoned, not read.
+[appotech-sdk](../../appotech-sdk); **device** = measured on the camera in an earlier step; **inference** = reasoned, not read.
 
 ## Files
 
 | File | What |
 |---|---|
-| [printer_stock.c](printer_stock.c), [printer_stock.h](printer_stock.h) | Every register write, one stock address each; the half-step table; the limits |
-| [main.c](main.c) | Start-up, key handling (PRINT / DOWN held 1 s), screen, report pages. No register write |
-| [stock_loops.S](stock_loops.S) | Copies of the stock busy loops: `delay20` 0x020499c0, `delay_ms` 0x020272d8, and new `delay500` 0x02049984 |
-| [../emu-rs/core/src/lab.rs](../emu-rs/core/src/lab.rs) | The emulator's bench models used here (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu-rs`, whose bench models give the same traces, see [../emu-rs/core/src/lab.rs](../emu-rs/core/src/lab.rs)): printer1's plus `VPCEMU_PAPER=present|none|out:T`: PA7, as an input, reads 0 only while PB6 is high and there is paper (the behaviour step 2 measured on the device) |
-| [check_writes.py](check_writes.py), [check_disasm.py](check_disasm.py), [run_emu_checks.sh](run_emu_checks.sh) | printer2's checks, extended for the motor (below) |
+| `printer_stock.c`, `printer_stock.h` | Every register write, one stock address each; the half-step table; the limits |
+| `main.c` | Start-up, key handling (PRINT / DOWN held 1 s), screen, report pages. No register write |
+| `stock_loops.S` | Copies of the stock busy loops: `delay20` 0x020499c0, `delay_ms` 0x020272d8, and new `delay500` 0x02049984 |
+| [../emu-rs/core/src/lab.rs](../../emu-rs/core/src/lab.rs) | The emulator's bench models used here (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu-rs`, whose bench models give the same traces, see [../emu-rs/core/src/lab.rs](../../emu-rs/core/src/lab.rs)): printer1's plus `VPCEMU_PAPER=present|none|out:T`: PA7, as an input, reads 0 only while PB6 is high and there is paper (the behaviour step 2 measured on the device) |
+| `check_writes.py`, `check_disasm.py`, `run_emu_checks.sh` | printer2's checks, extended for the motor (below) |
 
 Build: `cd printer3 && PATH=$PWD/../.venv/bin:$PATH make`; checks: `(cd ../emu-rs && cargo build --release -p vpcemu-rs) && ./run_emu_checks.sh`.
 

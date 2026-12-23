@@ -1,26 +1,29 @@
 # printer1: first, unpowered printer experiment
 
+*Notes of an intermediate test image, kept for its measurements. Its code (`printer1/`) was removed on 2026-12-23; it is in Git up to
+commit `686abc0`. Paths and commands below are those of that time.*
+
 A RAM image for the Vision Print Camera 211646. It records the printer pins' registers as our images find
 them, drives the head strobe PA9 low, reads the head thermistor, and times the stock firmware's two busy
 loops. The head supply (PB6) is never switched on: the image writes nothing in banks B, D and E.
 **Built and run in the emulator only (2026-12-20). It has never run on the camera.** No flash, SD, I2C,
-camera or printer driver is linked (`nm build/printer1.elf`: only the empty stubs of [stubs.c](stubs.c)).
+camera or printer driver is linked (`nm build/printer1.elf`: only the empty stubs of `stubs.c`).
 
 Stock addresses are RAM addresses in `re/mine.dis` (flash offset = RAM - 0x01ffde00). The instructions behind
 every step are in `stock-listing.txt` (git-ignored: it is the camera's firmware; regenerate the pieces with
-[re/printer/dis.sh](../re/printer/dis.sh)). This CPU has no delay slots: the instructions after an `l.jal`
+[re/printer/dis.sh](dis.sh)). This CPU has no delay slots: the instructions after an `l.jal`
 set up the *next* call.
 
 ## Files
 
 | File | What |
 |---|---|
-| [printer_stock.c](printer_stock.c), [printer_stock.h](printer_stock.h) | Every register write of the experiment, one stock address each |
-| [stock_loops.S](stock_loops.S) | The two stock busy loops, instruction for instruction |
-| [main.c](main.c) | Start-up as sensorid, the experiment, the report, key and power-off loop. No register write |
-| [stubs.c](stubs.c), [font.inc](font.inc), [printer1.ld](printer1.ld), [Makefile](Makefile) | As sensorid. SDK sources compiled unchanged from [appotech-sdk](../appotech-sdk) (branch `vision-211646`) |
-| [check_writes.py](check_writes.py), [check_disasm.py](check_disasm.py), [compare_sensorid.py](compare_sensorid.py), [run_emu_checks.sh](run_emu_checks.sh) | The checks below |
-| [../emu-rs/core/src/lab.rs](../emu-rs/core/src/lab.rs) | The emulator's bench models used here: sensorid's plus `VPCEMU_ADC1=n` (ADC channel 1) and timer 3 (`0x9830..0x9838`, `VPCEMU_TIMER3=1`) (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu-rs`, whose bench models give the same traces, see [../emu-rs/core/src/lab.rs](../emu-rs/core/src/lab.rs)) |
+| [printer_stock.c](../../irqtests/printer_stock.c), [printer_stock.h](../../irqtests/printer_stock.h) | Every register write of the experiment, one stock address each |
+| `stock_loops.S` | The two stock busy loops, instruction for instruction |
+| `main.c` | Start-up as sensorid, the experiment, the report, key and power-off loop. No register write |
+| `stubs.c`, `font.inc`, `printer1.ld`, `Makefile` | As sensorid. SDK sources compiled unchanged from [appotech-sdk](../../appotech-sdk) (branch `vision-211646`) |
+| `check_writes.py`, `check_disasm.py`, `compare_sensorid.py`, `run_emu_checks.sh` | The checks below |
+| [../emu-rs/core/src/lab.rs](../../emu-rs/core/src/lab.rs) | The emulator's bench models used here: sensorid's plus `VPCEMU_ADC1=n` (ADC channel 1) and timer 3 (`0x9830..0x9838`, `VPCEMU_TIMER3=1`) (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu-rs`, whose bench models give the same traces, see [../emu-rs/core/src/lab.rs](../../emu-rs/core/src/lab.rs)) |
 | `emu-out/` | Logs, screenshots, `writes-report.txt`, `writes-by-pc.txt`, `disasm-report.txt`, `compare-sensorid.txt` (git-ignored) |
 
 Build: `cd printer1 && PATH=$PWD/../.venv/bin:$PATH make -j4` gives `build/printer1.elf` and
@@ -82,7 +85,7 @@ Whether the reading depends on the supply is one thing the run should show.
 
 - Loops: stock 0x020499c0 (`delay20`: n x 20 passes) and 0x020272d8 (`delay_ms`: n x 16000 passes). A pass
   is 7 instructions: `l.lwz r3,0(r1); l.addi r4,r3,-1; l.sfnei r3,0; l.sw 0(r1),r4; l.bnf; l.nop; l.j`,
-  counter in a stack slot. [stock_loops.S](stock_loops.S) has both, byte-identical (checked) and at the same
+  counter in a stack slot. `stock_loops.S` has both, byte-identical (checked) and at the same
   address modulo 64.
 - Stock clock, from the dump: the bootstrap sets PLL1 to `885c = 0x112a8800`, `8858 = 0x1123` when its
   32 kHz test succeeds (flash 0x1520..0x1618; otherwise `0x04650000`/`0x1163`) and `884c` low byte to 1
@@ -102,7 +105,7 @@ Whether the reading depends on the supply is one thing the run should show.
 
 Bank A, one constant bit per write, read-modify-write: bit 9 in `8000 8040 8080 80c0 8100 8140 81c0 8200`
 (cleared) and `8380` (set); bit 6 in the same except `8000` (set-up, then entry value). Timer 3
-`9830 9834 9838`. Through the SDK's ADC driver: `9170`. The macros in [printer_stock.c](printer_stock.c)
+`9830 9834 9838`. Through the SDK's ADC driver: `9170`. The macros in [printer_stock.c](../../irqtests/printer_stock.c)
 do not compile for any other register or bit, and none can set bit 9 of `8000`, `8080` or `81c0`.
 
 End state: PA9 output low; everything else as after start-up. The SDK's power-off puts PA7 back (mask 0x80).
@@ -140,7 +143,7 @@ The emulator charges 1 cycle per instruction and 3 more per taken branch: a pass
 (4 instructions and a taken branch, 48.6 ns at 144 MHz) but knows nothing of load/store or cache timing; the
 real figure is what the run is for.
 
-## [re/printer/stock_model.py](../re/printer/stock_model.py) against the disassembly
+## [re/printer/stock_model.py](stock_model.py) against the disassembly
 
 Checked and found right: the pin list, the boot init (PB6 pulsed high for `delay20(500)`, PA9 left high),
 the strobe routine, the thermistor set-up and all eight thresholds, the paper read, the start of the gray

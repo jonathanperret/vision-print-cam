@@ -6,7 +6,7 @@ night. 3D in flat colours, drawn by the CPU (no floating point, no 3D hardware).
 
 ![A street by day](shots/street.png) ![Night](shots/night-junction.png) ![The postcard, as the emulator draws it](shots/postcard-emu.png)
 
-**Emulator only so far.** Build `c6d7b69e2aedf5b9`. Town, names, sounds and drawings are made up here. On the web page: `?prog=drive`.
+**Emulator only so far.** Build `083586f2caedf4c8`. Town, names, sounds and drawings are made up here. On the web page: `?prog=drive`.
 
 ## Keys
 

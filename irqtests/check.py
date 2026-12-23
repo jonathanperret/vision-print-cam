@@ -39,10 +39,10 @@ has('poweroff', 'power off requested', '(?i)power(ed)?[- ]off')
 # Writes. Pins that must not move: PA3; PB0 PB1 PB5 PB6; PD0 PD13 PD15; PE10 PE11 PE15. PA9 may only fall in level, pull-up, force-high.
 KEEP = {0: 0x0008, 1: 0x0063, 3: 0xa001, 4: 0x8c00}
 MINE = {0x18, 0x50, 0x40, 0x2000, 0x4800, 0x4804, 0x98b0, 0x98b4, 0x9820, 0x9824, 0x9828, 0x9830, 0x9834, 0x9838}
-other = set(json.loads((OUT / 'printer1.json').read_text()))       # what printer1, which ran on the camera, writes
+other = set(json.loads((Path(__file__).parent / 'printer1-writes.json').read_text()))       # what printer1, which ran on the camera, writes
 for path in sorted(OUT.glob('*.json')):
     run = path.stem
-    if run == 'printer1': continue
+    if run == 'printer1': continue      # left by an older version
     problems = []
     for name, (n, rose, fell, last) in json.loads(path.read_text()).items():
         reg = int(name, 16)

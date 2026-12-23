@@ -1,6 +1,9 @@
 # printer2: head supply on for a few milliseconds, strobe low, no motor
 
-A RAM image for the Vision Print Camera 211646, step 2 of the printer work after [printer1](../printer1/NOTES.md). When the owner
+*Notes of an intermediate test image, kept for its measurements. Its code (`printer2/`) was removed on 2026-12-23; it is in Git up to
+commit `686abc0`. Paths and commands below are those of that time.*
+
+A RAM image for the Vision Print Camera 211646, step 2 of the printer work after [printer1](printer1.md). When the owner
 holds PRINT for 1 s it switches the print head supply PB6 on for about a millisecond and a half, with the strobe PA9 held low and the
 motor untouched, reads the paper sensor PA7 and the thermistor PA6 as the stock print job does, and switches PB6 off again.
 **Built and run in the emulator only (2026-12-20). It has never run on the camera.** No flash, SD, I2C, camera or printer driver is
@@ -8,17 +11,17 @@ linked. Same SDK base, start-up, screen and report pages as printer1.
 
 Stock addresses are RAM addresses in `re/mine.dis` (flash offset = RAM - 0x01ffde00); `sh re/printer/dis.sh START END` prints the
 instructions. Labels used below: **stock** = read from the disassembly at the address given; **SDK** = read from
-[appotech-sdk](../appotech-sdk) sources; **inference** = not read anywhere, reasoned.
+[appotech-sdk](../../appotech-sdk) sources; **inference** = not read anywhere, reasoned.
 
 ## Files
 
 | File | What |
 |---|---|
-| [printer_stock.c](printer_stock.c), [printer_stock.h](printer_stock.h) | Every register write of the experiment, one stock address each; the window and its limits |
-| [main.c](main.c) | Start-up as printer1, PRINT-hold trigger, screen, report pages, idle loop. No register write |
-| [stock_loops.S](stock_loops.S) | printer1's copies of the stock busy loops (`delay20` is used for the stock waits) |
-| [stubs.c](stubs.c), [font.inc](font.inc), [printer2.ld](printer2.ld), [Makefile](Makefile) | As printer1 |
-| [check_writes.py](check_writes.py), [check_disasm.py](check_disasm.py), [run_emu_checks.sh](run_emu_checks.sh) | The checks below (printer1's, extended for PB6 and PA7) |
+| `printer_stock.c`, `printer_stock.h` | Every register write of the experiment, one stock address each; the window and its limits |
+| `main.c` | Start-up as printer1, PRINT-hold trigger, screen, report pages, idle loop. No register write |
+| `stock_loops.S` | printer1's copies of the stock busy loops (`delay20` is used for the stock waits) |
+| `stubs.c`, `font.inc`, `printer2.ld`, `Makefile` | As printer1 |
+| `check_writes.py`, `check_disasm.py`, `run_emu_checks.sh` | The checks below (printer1's, extended for PB6 and PA7) |
 
 Build: `cd printer2 && PATH=$PWD/../.venv/bin:$PATH make` gives `build/printer2.elf` and `build/printer2.manifest.json`.
 
@@ -75,7 +78,7 @@ the supply for about as long as this image keeps it on.
 
 ### Limits on the supply-on window
 
-- Software: `PST_WINDOW_CAP_MS` = 100 ms ([printer_stock.h](printer_stock.h), `_Static_assert` <= 500). Every wait inside the window
+- Software: `PST_WINDOW_CAP_MS` = 100 ms (`printer_stock.h`, `_Static_assert` <= 500). Every wait inside the window
   is bounded by that deadline (reference counter 0x9804) and by a pass count, the number of readings is a compile-time constant (8),
   and PB6 low follows the loop unconditionally. Expected length: `delay20(550)` (0.69 ms at the vendor's nominal 1.25 us/unit; printer1
   measures the real figure) plus 8 conversions of at least two 30.5 us ticks each: about 1.3 ms. Emulator: 1.254 ms every time.

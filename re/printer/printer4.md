@@ -1,25 +1,28 @@
 # printer4: the first print, a 48-line test pattern through the stock print path
 
-A RAM image for the Vision Print Camera 211646, step 4 of the printer work after [printer3](../printer3/NOTES.md). **PRINT held 1 s**
+*Notes of an intermediate test image, kept for its measurements. Its code (`printer4/`) was removed on 2026-12-23; it is in Git up to
+commit `686abc0`. Paths and commands below are those of that time.*
+
+A RAM image for the Vision Print Camera 211646, step 4 of the printer work after [printer3](printer3.md). **PRINT held 1 s**
 prints a 48-line test pattern (about 6 mm) through a copy of the stock gray print path, then makes the stock 80-line feed; **DOWN held
 1 s** feeds 160 lines (printer3's feed). **Built and run in the emulator only (2026-12-20). It has never run on the camera.** It is the
 first image that raises the strobe PA9. No flash, SD, camera or printer driver of the SDK is linked.
 
 Labels: **stock** = read from `re/mine.dis` at the address given (`sh re/printer/dis.sh START END`); **SDK** = read from
-[appotech-sdk](../appotech-sdk); **device** = measured on the camera in steps 1-3; **inference** = reasoned, not read; **assumption** =
+[appotech-sdk](../../appotech-sdk); **device** = measured on the camera in steps 1-3; **inference** = reasoned, not read; **assumption** =
 chosen without evidence.
 
 ## Files
 
 | File | What |
 |---|---|
-| [printer_stock.c](printer_stock.c), [printer_stock.h](printer_stock.h) | Every register write, one stock address each; the print loop, the strobe helper, the limits |
-| [main.c](main.c) | Start-up, keys, screen, report pages. No register write |
-| [gen_pattern.py](gen_pattern.py) | The pattern in the stock buffer layout: writes [pattern.inc](pattern.inc) (built into the image) and `emu-out/pattern-intended.png`; also the PNG writer of the checks |
-| [stock_loops.S](stock_loops.S) | Byte copies of the stock busy loops `delay20` 0x020499c0 (the strobe timer), `delay_ms` 0x020272d8, `delay500` 0x02049984 |
-| [../emu-rs/core/src/lab.rs](../emu-rs/core/src/lab.rs) | The emulator's bench models used here (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu-rs`, whose bench models give the same traces, see [../emu-rs/core/src/lab.rs](../emu-rs/core/src/lab.rs)): printer3's plus `VPCEMU_ADC1_AT=T:n` (the thermistor reading changes at T) and `VPCEMU_HEAD=file`, an **invented** head model (below). The same head model also draws the paper (`--paper FILE.png`, `emu-out/RUN-paper.png`; on the local web page `?prog=printer4`): dot 383 on the left and the first line on top, the orientation in which this pattern reads correctly, as on the real print |
-| [check_head.py](check_head.py) | Rebuilds from the head log what the head received, compares it pass by pass with the stock rule, draws the "printed" PNG |
-| [check_writes.py](check_writes.py), [check_disasm.py](check_disasm.py), [run_emu_checks.sh](run_emu_checks.sh) | printer3's checks, extended for the strobe, latch, clock, data and I2C |
+| `printer_stock.c`, `printer_stock.h` | Every register write, one stock address each; the print loop, the strobe helper, the limits |
+| `main.c` | Start-up, keys, screen, report pages. No register write |
+| `gen_pattern.py` | The pattern in the stock buffer layout: writes `pattern.inc` (built into the image) and `emu-out/pattern-intended.png`; also the PNG writer of the checks |
+| `stock_loops.S` | Byte copies of the stock busy loops `delay20` 0x020499c0 (the strobe timer), `delay_ms` 0x020272d8, `delay500` 0x02049984 |
+| [../emu-rs/core/src/lab.rs](../../emu-rs/core/src/lab.rs) | The emulator's bench models used here (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu-rs`, whose bench models give the same traces, see [../emu-rs/core/src/lab.rs](../../emu-rs/core/src/lab.rs)): printer3's plus `VPCEMU_ADC1_AT=T:n` (the thermistor reading changes at T) and `VPCEMU_HEAD=file`, an **invented** head model (below). The same head model also draws the paper (`--paper FILE.png`, `emu-out/RUN-paper.png`; on the local web page `?prog=printer4`): dot 383 on the left and the first line on top, the orientation in which this pattern reads correctly, as on the real print |
+| `check_head.py` | Rebuilds from the head log what the head received, compares it pass by pass with the stock rule, draws the "printed" PNG |
+| `check_writes.py`, `check_disasm.py`, `run_emu_checks.sh` | printer3's checks, extended for the strobe, latch, clock, data and I2C |
 
 Build: `cd printer4 && PATH=$PWD/../.venv/bin:$PATH make`; checks: `(cd ../emu-rs && cargo build --release -p vpcemu-rs) && ./run_emu_checks.sh` (about 70 s).
 
@@ -133,8 +136,8 @@ bytes 20, 80, 140, 200 (29, 22, 14, 6 passes). If E and L come out mirrored, dot
   `paperout` (paper ends at 4.5 s): stopped after line 23's first half-line (94 half-steps, 1504 pulses), no feed, PA9 low.
   `hotmid` (812, then 740 from 4.5 s): stopped after 24 lines. `pb6high`: abort, only PA9-low writes. `motorhigh`, `motorhighE`,
   `latchlow` (PB5 low), `ones`: refused, PB6 never written.
-- **Reconstructed print**: [emu-out/printer4-zero-printed.png](emu-out/printer4-zero-printed.png), and
-  [emu-out/printer4-zero-printed-compare.png](emu-out/printer4-zero-printed-compare.png) (intended above, reconstructed below, red =
+- **Reconstructed print**: `emu-out/printer4-zero-printed.png`, and
+  `emu-out/printer4-zero-printed-compare.png` (intended above, reconstructed below, red =
   mismatch: none). check_head.py, every printing run: every latch after exactly 384 clocks with PA9 low and PB6 high; 64 pulses per line,
   each after its pass's latch, none with PB6 low or a clock edge inside; the latched dots of all 3072 passes equal the stock rule
   (dot parity per half-line, byte <= 8p); pulse lengths = (dots >> 3) + 96 units (1.3909 us per unit in the emulator, spread < 0.05 %);

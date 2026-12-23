@@ -1,6 +1,6 @@
 # printer5: take a photo and print it, like the stock camera
 
-RAM image for the Vision Print Camera 211646, built on the standalone SDK like [../preview](../preview) and [../printer4](../printer4), from
+RAM image for the Vision Print Camera 211646, built on the standalone SDK like [../preview](../preview) and ../printer4, from
 which it is assembled. **Not run on the camera yet.** Build `9c6f773345bd17e0`, manifest `build/printer5.manifest.json`.
 
 ## What it does

@@ -49,9 +49,8 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 | `tools/` | Host side, Python: USB layer and root broker (`camusb.py`), read-only dump (`camdump.py`), screen test (`lcdprobe.py`), RAM launcher (`ramlaunch.py`), talking to a running image (`apxd.py`), toolchain build script |
 | `probe/` | The first-light payload |
 | `emu-rs/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
-| `sensorid/` | A small image that wakes each image sensor and reads its ID (run on the camera: both answer as type 39) |
 | `preview/` | Live preview from either sensor on the screen (run on the camera) |
-| `printer1/` to `printer5/` | The printer, one step at a time: pins at rest, paper sensor, paper feed, first print, a photo from the camera printed (all run on the camera) |
+| `printer5/` | Prints a photo taken with the camera (run on the camera) |
 | `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; and Sunday Drive (`drive/`, run in the emulator only) |
 | `sdboot/` | Starting programs from the memory card (the launcher has run on the camera, from RAM) |
 | `irqtests/`, `cputests/` | Measuring the processor: interrupts (run on the camera), instructions and memory (run in the emulator only) |

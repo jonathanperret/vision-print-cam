@@ -49,7 +49,7 @@ the long version of this file as of 2026-12-23), with a line here only if others
 | Other pins | PA7: status LED, also UART and paper sensor. PB0: lamp, active high. PB1: input set by the key driver |
 | Power-up | As the Action Vision (`apx_power_domain_enable`). A program started from the flash must do this before using the sensors; one started in RAM inherits it from the stock firmware (Julien Dorra's report, 2026-12-23) |
 | Image sensors | Two, one at a time, both ID `39` at I2C `42/43`: index 0 is the front lens, index 1 the selfie lens (screen side; its picture is mirrored). I2C on PD13/PD15, **shared with the print head**; MCLK PD10; data and sync PD2..9, 11, 12, 14. Power-down, active high: PD1 (index 0), `8868` bit 12 (index 1). 640x480, about 12 frames per second. Working code: `preview/`, `printer5/`; analysis: `re/sensor/notes.md` |
-| Printer | 384 dots, all bit-banged: PB6 head supply (high on), PA9 strobe (high heats), PB5 latch (idle high), PD13 clock, PD15 data, motor PD0/PE10/PA3/PE11, paper sensor PA7 (0 = paper, valid only with PB6 on), thermistor PA6 on ADC 1 (stock refuses at 404 or less). Rows are laid out reversed across the 384 dots. The stock busy loops last 1.333 times their nominal time. Stock takes no pause between jobs. Working code: `printer5/`; step-by-step notes in `printer1/` to `printer5/` |
+| Printer | 384 dots, all bit-banged: PB6 head supply (high on), PA9 strobe (high heats), PB5 latch (idle high), PD13 clock, PD15 data, motor PD0/PE10/PA3/PE11, paper sensor PA7 (0 = paper, valid only with PB6 on), thermistor PA6 on ADC 1 (stock refuses at 404 or less). Rows are laid out reversed across the 384 dots. The stock busy loops last 1.333 times their nominal time. Stock takes no pause between jobs. Working code: `printer5/`; notes: `printer5/NOTES.md`, and of the earlier steps `re/printer/printer1.md` to `printer4.md` |
 | Interrupts, CPU | Measured on the camera: `re/interrupts.md` |
 | Battery | 3.7 V 1300 mAh (label). Level never measured by our code |
 
@@ -114,8 +114,8 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `appotech-sdk/` | The SDK all our images build on, the DOOM port included, with research notes (`research/*.md`) |
 | `dumps/` | `stock-flash.bin` (the restore image, sha256 `10a80f9b…987c`; original in `~/Backups/print-camera-211646/`) and `bootrom.bin` |
 | **C images** | |
-| `sensorid/`, `preview/` | Sensor IDs; live preview from both lenses. Ran |
-| `printer1/` to `printer5/` | The printer step by step, up to printing a photo. Ran |
+| `preview/` | Live preview from both lenses. Ran |
+| `printer5/` | Prints a photo taken with the camera. Ran. The steps before it (`printer1` to `printer4`, `sensorid`) are in Git up to commit `686abc0`, their notes in `re/printer/` and `re/sensor/` |
 | `irqtests/` | Interrupt tests I1 to I8. Ran, all done |
 | `cputests/` | Times or guards code sent over USB (tests C1 to C7) |
 | `sdboot/` | Launcher that starts images from the memory card. Ran, from RAM. `hook/`: the same at power-on, **would need the flash** |

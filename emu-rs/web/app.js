@@ -12,21 +12,18 @@ const BOOTROM_URL = "assets/stock/bootrom.bin", STOCK_FLASH_URL = "assets/stock/
  *  shows its paper. `keyboard`: computer keys that differ from KEYBOARD below. `ladder`: how
  *  keys held together read, see README.md (default: the last one pressed). `hidden`: not in the menu, only reachable by ?prog= (and its files are only copied for the local page). */
 const PAPER = "PAPER_STRIP=1";
-/** printer4 (../printer4): the camera's start state as its checks call it "stocklike", the thermistor at 812 as on the camera,
- *  paper in, timer 3: what its image needs to print its test pattern. */
-const PRINTER4_LAB = "SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc," +
+/** The printer's bench: the camera's start state as the checks call it "stocklike", the thermistor at 812 as on the camera,
+ *  paper in, timer 3: what an image needs to print. */
+const PRINTER_LAB = "SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc," +
     "838c=0000ffff,8868=0456da2e,8848=01014003,884c=80000001,8850=37010001,8348=00000b43,9094=00000080;ADC1=812;PAPER=present;TIMER3=1;" + PAPER;
-/** pd1000 (../rust-sdk/pd1000, Pocket Dimensional 1000): printer4's bench plus the I2C controller as stock leaves it (as printer5's
+/** pd1000 (../rust-sdk/pd1000, Pocket Dimensional 1000): the printer's bench plus the I2C controller as stock leaves it (as printer5's
  *  checks), the two invented ID 39 sensors, the capture block fed with the page's scene (the computer's camera, a picture or a
  *  test scene: see "scene" below) and the panel's TE line. */
-const PD1000_LAB = PRINTER4_LAB.replace("9094=00000080", "9090=0000008f,9094=00000080") + ";SENSOR=1;DVP=1;TE_MS=16.7";
+const PD1000_LAB = PRINTER_LAB.replace("9094=00000080", "9090=0000008f,9094=00000080") + ";SENSOR=1;DVP=1;TE_MS=16.7";
 const PROGRAMS = {
     doom: { label: "DOOM", dir: "assets/", manifest: "doom.manifest.json", wad: WAD_URL, lab: PAPER },
     rust: { label: "Rust hello", dir: "assets/rust/", manifest: "hello-rust.manifest.json", wad: null, lab: PAPER },
     demo: { label: "Rust demo", dir: "assets/rust-demo/", manifest: "vpc-demo.manifest.json", wad: null, lab: PAPER },
-    printer4: { label: "Printer test", dir: "assets/printer4/", manifest: "printer4.manifest.json", wad: null, lab: PRINTER4_LAB,
-        note: "Printer test image (printer4), not a game: hold PRINT (Return) for 1.3 s to print its 48-line test pattern; " +
-              "DOWN held 1.3 s feeds 160 lines. The paper and the head are emulator models: the heat-to-darkness curve is invented." },
     pd1000: { label: "Pocket Dimensional 1000", dir: "assets/pd1000/", manifest: "pd1000.manifest.json", wad: null, lab: PD1000_LAB, scene: true,
         note: "Pocket Dimensional 1000 (Julien Dorra's photographic hunt): aim the reticle at a detailed thing that stands out " +
               "from a plainer background, and hold it there until the corner gauge fills and the HUD turns green (PRESENCE DETECTED); " +
@@ -34,7 +31,7 @@ const PROGRAMS = {
               "readings: PRINT (Return) prints the receipt above the camera, another key drops it. Right arrow (M) switches English / " +
               "French (hold 1 s: sound), Left arrow (BACK) held 1 s: the other lens. The camera's picture reaches the emulated " +
               "sensor in grey; the paper's darkness curve is invented." },
-    drive: { label: "Sunday Drive", dir: "assets/drive/", manifest: "drive.manifest.json", wad: null, lab: PRINTER4_LAB, ladder: "own",
+    drive: { label: "Sunday Drive", dir: "assets/drive/", manifest: "drive.manifest.json", wad: null, lab: PRINTER_LAB, ladder: "own",
         keyboard: { ArrowRight: 5, KeyD: 5, KeyW: 6, KeyS: 1 },     // the right key steers here, W goes and S brakes
         note: "Sunday Drive: any key, then DRIVE with Space. Down arrow or W (DOWN) goes, and once more cruises faster; Up arrow or S (UP) " +
               "brakes, and pressed again backs up; Left and Right (BACK and PRINT) steer, or choose the way before a junction. Space " +

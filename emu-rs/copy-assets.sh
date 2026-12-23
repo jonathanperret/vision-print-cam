@@ -44,17 +44,6 @@ if [ -f "$demo/vpc-demo.manifest.json" ]; then
     ls -l web/assets/rust-demo
 fi
 
-# The printer test image (../printer4), if built: into web/assets/printer4/ (?prog=printer4, "Printer test" in the menu).
-p4="$root/printer4/build"
-if [ -f "$p4/printer4.manifest.json" ]; then
-    mkdir -p web/assets/printer4
-    cp "$p4/printer4.manifest.json" web/assets/printer4/
-    for f in $(python3 -c 'import json,sys; print(" ".join(s["file"] for s in json.load(open(sys.argv[1]))["segments"]))' "$p4/printer4.manifest.json"); do
-        cp "$p4/$f" web/assets/printer4/
-    done
-    ls -l web/assets/printer4
-fi
-
 # Pocket Dimensional 1000 (../rust-sdk/pd1000), its committed build: into web/assets/pd1000/ (?prog=pd1000).
 pd="$root/rust-sdk/pd1000/build"
 if [ -f "$pd/pd1000.manifest.json" ]; then

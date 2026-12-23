@@ -21,7 +21,7 @@
 #include <appotech/uart.h>
 #include <appotech/watchdog.h>
 
-#include "../printer1/printer_stock.h"
+#include "printer_stock.h"
 #include "irq.h"
 
 #define POWER_OFF_MS 3000u
@@ -111,7 +111,7 @@ static uint8_t plane_vu[W * H / 2u] __attribute__((section(".screen_buffer"), al
 static char text[ROWS][COLS + 1];
 static uint8_t tint_v = 128, tint_u = 128;
 static const uint8_t font[59][5] = {
-#include "../printer1/font.inc"
+#include "font.inc"
 };
 static void screen_line(unsigned row, const char *format, ...) __attribute__((format(printf, 2, 3)));
 static void screen_line(unsigned row, const char *format, ...) {

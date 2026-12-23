@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Runs all four sets of jobs in the emulator with a trace of register writes and checks that no pin, flash or interrupt register moves.
-Needs emu-out/printer1.json, the write list of printer1, made as ../irqtests/README.md says."""
+Uses ../irqtests/printer1-writes.json, the write list of printer1 (an earlier image that ran on the camera)."""
 import json, os, subprocess, sys, tempfile
 from pathlib import Path
 import run
 KEEP = {0: 0x0008, 1: 0x0063, 3: 0xa001, 4: 0x8c00}         # as ../irqtests/check.py: printer, lamp and PE15 pins
 MINE = {0x18, 0x50, 0x40, 0x1814, 0x2000, 0x4800, 0x9828, 0x9830, 0x9834, 0x9838}      # 0x1814: data cache, write back and drop (the SDK's apx_cache_flush_range)
-other = set(json.loads((run.HERE / 'emu-out/printer1.json').read_text()))
+other = set(json.loads((run.HERE / '../irqtests/printer1-writes.json').read_text()))
 SETS = ('speed', 'values', 'faults', 'optional')
 if len(sys.argv) < 2:
     sys.exit(max(p.wait() for p in [subprocess.Popen([sys.executable, __file__, name]) for name in SETS]))      # at the same time

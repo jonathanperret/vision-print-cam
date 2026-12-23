@@ -11,7 +11,7 @@ ROOT=../..
 EMU=$ROOT/emu-rs/target/release/vpcemu-rs
 CHECK="python3 tools/p5check.py"
 PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/devices.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
-DOOM_JSON="$(ls $ROOT/printer1/emu-out/doom-*.json) $(ls $ROOT/preview/emu-out/doom-*.json)"
+DOOM_JSON="$(ls $ROOT/printer5/emu-out/doom-*.json) $(ls $ROOT/preview/emu-out/doom-*.json)"
 export VPCEMU_TIMER3=1 VPCEMU_TE_MS=16.7 VPCEMU_SENSOR=1 VPCEMU_DVP=1
 python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm
 python3 -c "import sys; sys.stdout.buffer.write(bytes((i*7+i//251)&255 for i in range(5000)))" > emu-out/hello.txt

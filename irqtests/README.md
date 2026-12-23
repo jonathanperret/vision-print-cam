@@ -33,7 +33,5 @@ the screen off, and the camera goes off when it is let go.
 
 `stubs.S`: vectors, handlers, the wait. `main.c`: the tests, what they conclude, the screen. `irq.h`: the on-chip RAM both use (`0x3600..0x3a8f`).
 `run_emu_checks.sh` and `check.py`: ten runs in the emulator as measured on the camera and with **invented** CPU behaviours (`VPCEMU_IRQ`, `emu-rs/core/src/irq.rs`): each must be
-reported for what it is, and nothing but the listed registers may be written. It needs `emu-out/printer1.json`, the write list of printer1:
-
-    VPCEMU_TIMER3=1 VPCEMU_WTRACE=/dev/stdout ../emu-rs/target/release/vpcemu-rs doom --manifest ../printer1/build/printer1.manifest.json \
-        --no-wad --headless --seconds 14 --key 7:POWER:4.5 2>/dev/null | python3 check.py aggregate emu-out/printer1.json
+reported for what it is, and nothing but the listed registers may be written.
+`printer1-writes.json` is the list of registers written by printer1, an earlier image that ran on the camera; `printer_stock.c` is its printer code.

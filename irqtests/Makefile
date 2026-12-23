@@ -23,11 +23,11 @@ SDK_S   := clock_pair.S hwmuldiv.S
 SDK_OBJS := $(patsubst %.c,$(BUILD)/sdk/%.o,$(SDK_C)) $(patsubst %.S,$(BUILD)/sdk/%.o,$(SDK_S))
 TINYUSB := $(SDK)/third_party/tinyusb/src
 TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_disk.o $(BUILD)/tusb/tusb.o $(BUILD)/tusb/tusb_fifo.o $(BUILD)/tusb/usbd.o
-APP_SRCS := main.c ../printer1/printer_stock.c sdk_stubs.c
+APP_SRCS := main.c printer_stock.c sdk_stubs.c
 APP_OBJS := $(BUILD)/app/main.o $(BUILD)/app/printer_stock.o $(BUILD)/app/sdk_stubs.o $(BUILD)/app/irq_stubs.o
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
-    $(APP_SRCS) stubs.S irq.h ../printer1/printer_stock.h ../printer1/font.inc irqtests.ld Makefile; printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)' '$(EXTRA_CFLAGS)'; } | shasum -a 256 | cut -c1-16)
+    $(APP_SRCS) stubs.S irq.h printer_stock.h font.inc irqtests.ld Makefile; printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)' '$(EXTRA_CFLAGS)'; } | shasum -a 256 | cut -c1-16)
 
 # Same as the firmware Makefile (COMMON, SDKDEFS, SDKINC, SDK_CFLAGS, SDK_LTO_CFLAGS, LTO_PLACED) for this board.
 COMMON := -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections -fno-common -Wall -Wextra
@@ -72,7 +72,7 @@ $(BUILD)/libappotech.a: $(SDK_OBJS) $(BUILD)/sdk/usb_all.o
 	rm -f $@ && $(AR) rcs $@ $^
 
 # This program: not LTO, so that its functions stay recognisable in the disassembly (check_disasm.py).
-$(BUILD)/app/printer_stock.o: ../printer1/printer_stock.c | $(BUILD)/app
+$(BUILD)/app/printer_stock.o: printer_stock.c | $(BUILD)/app
 	$(CC) $(APP_CFLAGS) -c $< -o $@
 $(BUILD)/app/%.o: %.c irq.h | $(BUILD)/app
 	$(CC) $(APP_CFLAGS) -MMD -MP -c $< -o $@

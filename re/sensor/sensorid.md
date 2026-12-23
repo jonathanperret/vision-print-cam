@@ -1,27 +1,30 @@
 # sensorid: read the two image sensors' ID registers
 
+*Notes of an intermediate test image, kept for its measurements. Its code (`sensorid/`) was removed on 2026-12-23; it is in Git up to
+commit `686abc0`. Paths and commands below are those of that time.*
+
 A RAM image for the Vision Print Camera 211646. It wakes each of the two sensors in turn with the stock
 firmware's own sequence, reads the ID register of each of the four stock profiles over I2C, reports on the
 screen and in the debug log, and puts the registers back. **Built and run in the emulator only (2026-12-20).
 It has never run on the camera.** Nothing in it writes the flash: no SPI, SD, FAT, camera or printer code is
-linked (`nm build/sensorid.elf`: only the empty stubs of [stubs.c](stubs.c)).
+linked (`nm build/sensorid.elf`: only the empty stubs of `stubs.c`).
 
-Stock addresses are RAM addresses in [re/mine.dis](../re/mine.dis). The instructions behind every step are
-quoted in [stock-listing.txt](stock-listing.txt), cut from that disassembly by address range (this CPU has no
+Stock addresses are RAM addresses in `re/mine.dis`. The instructions behind every step are
+quoted in `stock-listing.txt`, cut from that disassembly by address range (this CPU has no
 delay slots: the instructions after an `l.jal` set up the *next* call).
 
 ## Files
 
 | File | What |
 |---|---|
-| [sensor_stock.c](sensor_stock.c), [sensor_stock.h](sensor_stock.h) | The sensor-side operations, one stock address per write |
-| [main.c](main.c) | Start-up as DOOM, the experiment, the report, key and power-off loop |
-| [stubs.c](stubs.c) | Empty SPI-boot and battery hooks, so `spi.c`, `spi_boot.c`, `battery.c` are not built |
-| [font.inc](font.inc), [sensorid.ld](sensorid.ld), [Makefile](Makefile) | Font (from the DOOM port), link script, build. SDK sources are compiled from where they are, unchanged |
-| [check_writes.py](check_writes.py), [check_disasm.py](check_disasm.py), [run_emu_checks.sh](run_emu_checks.sh) | The checks below |
-| [../emu-rs/core/src/lab.rs](../emu-rs/core/src/lab.rs) | Bench models of the Rust emulator this folder's checks use: a register-write trace (`VPCEMU_WTRACE`), start values (`VPCEMU_SPR`) and an invented I2C device (`VPCEMU_I2C`) (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu-rs`, whose bench models give the same traces, see [../emu-rs/core/src/lab.rs](../emu-rs/core/src/lab.rs)) |
-| [emu-out/](emu-out/) | Logs, screenshots, [writes-report.txt](emu-out/writes-report.txt), [writes-by-pc.txt](emu-out/writes-by-pc.txt), [disasm-report.txt](emu-out/disasm-report.txt) |
-| [../tools/ramlaunch.py](../tools/ramlaunch.py) | Launcher for any RAM image |
+| `sensor_stock.c`, `sensor_stock.h` | The sensor-side operations, one stock address per write |
+| `main.c` | Start-up as DOOM, the experiment, the report, key and power-off loop |
+| `stubs.c` | Empty SPI-boot and battery hooks, so `spi.c`, `spi_boot.c`, `battery.c` are not built |
+| `font.inc`, `sensorid.ld`, `Makefile` | Font (from the DOOM port), link script, build. SDK sources are compiled from where they are, unchanged |
+| `check_writes.py`, `check_disasm.py`, `run_emu_checks.sh` | The checks below |
+| [../emu-rs/core/src/lab.rs](../../emu-rs/core/src/lab.rs) | Bench models of the Rust emulator this folder's checks use: a register-write trace (`VPCEMU_WTRACE`), start values (`VPCEMU_SPR`) and an invented I2C device (`VPCEMU_I2C`) (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu-rs`, whose bench models give the same traces, see [../emu-rs/core/src/lab.rs](../../emu-rs/core/src/lab.rs)) |
+| `emu-out/` | Logs, screenshots, `writes-report.txt`, `writes-by-pc.txt`, `disasm-report.txt` |
+| [../tools/ramlaunch.py](../../tools/ramlaunch.py) | Launcher for any RAM image |
 
 Build: `cd sensorid && PATH=$PWD/../.venv/bin:$PATH make` gives `build/sensorid.elf` and
 `build/sensorid.manifest.json` (board `vision-211646`, entry `0x02180000`, the SDK's clock check passes).
@@ -128,7 +131,7 @@ Written on the sensor side, and nothing else: `8868` (bits 12:7), `8348` (bits 1
 `8848` (bit 5), `884c` (bits 12:8), `9090`, `9094` (bit 7), `909c`, `90a0`, and bank D: `800c`, `808c`, `80cc`,
 `838c` (bits 1, 13, 15), `804c`, `810c` (bits 1..15), `814c`, `81cc`, `820c` (bit 1). Read only: `90a4`, `9098`,
 `8004`, `8044`. Bank D bit 0 (PD0, a motor phase) is never written with anything but what was just read:
-`pin_set`, `pin_clear` and `restore_pins` in [sensor_stock.c](sensor_stock.c) refuse at compile time any
+`pin_set`, `pin_clear` and `restore_pins` in `sensor_stock.c` refuse at compile time any
 register outside bank D and any mask outside `0xfffe`.
 
 End state: every written bit back at its entry value, except `90a0`/`909c` (command and data registers) and
@@ -145,17 +148,17 @@ both muxes on). `SENSORID_I2C_OFF_AT_EXIT=1` at build time adds the stock I2C-of
   NACK. This only exercises the acknowledge path; the controller model is a guess.
 - **PB6 high at start**: "ABORT", no sensor-side write in the trace.
 - **Keys**: UP reprints the report; POWER held 3 s gives the same power-off sequence as DOOM's.
-- **[writes-report.txt](emu-out/writes-report.txt)** (all runs together, each write with its function):
+- **`writes-report.txt`** (all runs together, each write with its function):
   182 register/function lines, `problems: none`, forbidden pins changed: none. Everything not from
   `sensor_stock.c` is SDK code that the DOOM image also runs on the same registers.
-- **[disasm-report.txt](emu-out/disasm-report.txt)** (every `l.mtspr` of the image, 275; DOOM has 326):
+- **`disasm-report.txt`** (every `l.mtspr` of the image, 275; DOOM has 326):
   `problems: none`. `sensor_stock.c`: all targets constant and in the list above. `main.c`, `stubs.c`: none.
   Banks A, B, E: only what DOOM has (PA7 by the UART; PE1, PE2, PE3, PE4 by the screen; three write-backs of
   unchanged bank B registers in `apx_buttons_shutdown` at power-off). No bank D write outside `sensor_stock.c`.
 - `.venv/bin/python tools/ramlaunch.py sensorid/build/sensorid.manifest.json --dry-run` prints the plan and
   opens no USB device or socket.
 
-## [re/sensor/notes.md](../re/sensor/notes.md) against the disassembly
+## [re/sensor/notes.md](notes.md) against the disassembly
 
 No value in it was found wrong: both select sequences, 16 MHz, divider 143, 200 kHz, the four profiles. What
 it leaves out or leaves ambiguous:
