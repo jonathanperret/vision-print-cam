@@ -29,8 +29,7 @@ the long version of this file as of 2026-12-23), with a line here only if others
 - **Do not interrupt a USB session with the loader half-way**, and do not unplug during one. A power
   cycle (unplug, off, on) usually brings the stock firmware back. When it does not (black screen, seen once, 2026-12-23), press the
   **reset button in its small hole** with a paperclip: that did it (`CAMERA-TESTS.md`, "Black screen").
-- Treat any card in the camera as the owner's data, and unmount it (`diskutil unmountDisk`) before any USB session. The 2 GB FAT32
-  card used first is backed up in `~/Backups/DSTT-sd-card-2026-12-20`.
+- Unmount the camera's card (`diskutil unmountDisk`) before any USB session. Its contents are throwaway (owner, 2026-12-23): no need to ask or warn about them.
 - **A push publishes** (public repository, and the web page is rebuilt from main). Push without asking (owner, 2026-12-21) unless
   something is in doubt, such as third-party content, a licence or personal data; then ask first. Before committing, check that no
   personal path is staged, and nothing from `dumps/` but the flash image, the BootROM and the README.
