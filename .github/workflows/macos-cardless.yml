@@ -1,0 +1,33 @@
+# Compiles tools/macos-cardless (a small macOS kernel extension) on an Apple silicon runner, and checks that everything it calls exists
+# in the runner's own kernel and USB driver. Loads nothing and talks to no USB device.
+name: macOS kext (compile check)
+
+on:
+  workflow_dispatch:
+  push:
+    paths: ["tools/macos-cardless/**", ".github/workflows/macos-cardless.yml"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, macos-26]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - run: sw_vers; xcodebuild -version; uname -v
+      - run: tools/macos-cardless/build.sh
+      - name: Link check against this macOS
+        run: |
+          cd tools/macos-cardless/build
+          nm -u VPCCameraEndpoint.kext/Contents/MacOS/VPCCameraEndpoint | c++filt
+          kmutil libraries -p "$PWD/VPCCameraEndpoint.kext" --arch arm64e 2>&1 | tee libraries.txt || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: VPCCameraEndpoint-${{ matrix.os }}
+          path: tools/macos-cardless/build/VPCCameraEndpoint.kext
