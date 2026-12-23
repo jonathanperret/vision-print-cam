@@ -5,6 +5,7 @@
 #![cfg_attr(not(test), no_std)]
 #![allow(clippy::too_many_arguments, clippy::needless_range_loop)]
 
+mod beside;
 pub mod car;
 #[rustfmt::skip]
 pub mod city;
@@ -20,6 +21,7 @@ pub mod traffic;
 #[rustfmt::skip]
 mod trig;
 
+pub use beside::BesideUp;
 pub use game::{Cue, Errand, Game, Held, Item, Screen, Settings, SoundState, TRAIL};
 
 pub const WIDTH: usize = 320;

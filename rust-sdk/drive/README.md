@@ -2,11 +2,13 @@
 
 A quiet drive through a small town, for the Vision Print Camera 211646, in Rust: no race, no clock. Streets with houses, shops, flats,
 a market square, a park, a river with bridges, a ring road and a hill road; other cars, traffic lights, people on the pavements, day and
-night. 3D in flat colours, drawn by the CPU (no floating point, no 3D hardware). RAM image: nothing is written to flash or card.
+night. 3D in flat colours, drawn by the CPU (no floating point, no 3D hardware). RAM image: nothing is written to flash or card. The
+game speaks French; its name on the screen is "Balade du dimanche".
 
 ![A street by day](shots/street.png) ![Night](shots/night-junction.png) ![The postcard, as the emulator draws it](shots/postcard-emu.png)
 
-**Emulator only so far.** Build `083586f2caedf4c8`. Town, names, sounds and drawings are made up here. On the web page: `?prog=drive`.
+**Ran on the camera** on 2026-12-23, build `f1c0a1d16afd47e5`, the one here: everything works (figures below, "On the camera"). Town, names,
+sounds and drawings are made up here. On the web page: `?prog=drive`.
 
 ## Keys
 
@@ -14,24 +16,32 @@ One key at a time is enough.
 
 | Key | Driving | In the menu |
 |---|---|---|
-| DOWN | go; again, or held: cruise faster (30, 40, 50, 70, 90 km/h) | down |
-| UP | brake while held (afterwards the car keeps the lower speed; braked to a stand it stays there); pressed again when standing: back up | up |
-| BACK, PRINT | steer left, right. With lane help, within 60 m of a junction: choose the way (arrow at the top; the same key again takes it back) | change the line |
+| UP | go; again, or held: cruise faster (30, 40, 50, 70, 90 km/h) | up |
+| DOWN | brake while held (afterwards the car keeps the lower speed; braked to a stand it stays there); pressed again when standing: back up | down |
+| BACK, PRINT | steer left, right. With lane help, within 60 m of a junction: choose the way (arrow at the top; the other key takes it back) | change the line |
 | SHUTTER | horn | choose |
 | M | from behind, or from the driver's seat | choose |
 | POWER | menu; held 3 s: off | |
 
-Menu: TRIP (just drive, or errands: fetch a parcel, bring it to another street, an arrow points there), DRIVER (you with lane help; you
-without; or the car drives by itself), LIGHT (day, dusk, night, a whole day in twelve minutes), SPEED (cruise, or DOWN as an accelerator
-to hold), TOW (back to the nearest road), POSTCARD (PRINT held a second there prints the view, the way driven on a map of the town and the
-distance; 500 lines).
+Menu: TRAJET (BALADE: just drive; LIVRAISONS: fetch a parcel, bring it to another street, an arrow points there), CONDUITE (AIDE DE VOIE:
+you with lane help; SANS AIDE: without; AUTOMATIQUE: the car drives by itself), LUMIÈRE (day, dusk, night, a whole day in twelve
+minutes), VITESSE (RÉGULATEUR: cruise; HAUT ENFONCÉ: UP is an accelerator to hold), REMORQUAGE (tow: back to the nearest road), CARTE
+POSTALE (PRINT held a second there prints the view, the way driven on a map of the town and the distance; 500 lines).
 
 Lane help keeps the car in its lane, slows for bends and for cars ahead, and lets the steering keys take over away from junctions. It does
 not stop at red lights: that is the driver's job. Running one costs a remark.
 
-DOWN, BACK and PRINT are read two at a time, through `apx::multikeys` (their values were measured on the camera, `re/keys/README.md`), so
-with SPEED on HOLD DOWN one thumb goes and the other steers. Beside UP a second key cannot be told well enough: while braking the wheel
-keeps its place and eases back.
+### Two keys at once
+
+The values of key pairs were measured on the camera (`re/keys/README.md`).
+
+- DOWN, BACK, M and PRINT are read two at a time, through `apx::ladder`: brake and steer together.
+- Beside UP, a second key moves the reading by little (BACK 15 counts, PRINT 5; a held key's readings span 3 to 7). `core/src/beside.rs`
+  reads it from fixed bands, so that with VITESSE on HAUT ENFONCÉ one thumb goes and the other steers. It prefers missing a key to
+  inventing one: **steering right while UP is held is the weakest**, and with 3 counts of noise in the emulator it can be missed.
+  It is only believed once UP alone has read 130 or more. SHUTTER beside UP sounds the horn; M is not read.
+- DOWN cannot be read beside UP (2 counts): UP wins. DOWN pressed while SHUTTER is held is not read; a brake already on stays on.
+- Beside POWER nothing can be read.
 
 ## Parts
 
@@ -54,6 +64,9 @@ cars that lie wholly under it are left out (a test compares the pictures with an
 
 ## Measured (emu, 2026-12-23; the emulator's timing, not the camera's)
 
+The frame times below were taken before the emulator modelled the camera's caches. With the later model (branch `check/emu-timing`), the
+image that ran on the camera and this one both run at 11 to 19 frames per second on the title screen.
+
 - Six minutes of town by itself, day and night, 12,242 frames: 28 to 45 frames per second over five-second windows, mean 35. 63 % of the
   frames under 30 ms, 34 % 30 to 35 ms, 3 % 35 to 40 ms, longest 38 ms. The ring road runs at 40 to 49.
 - A frame: drawing 20.4 ms on average, 28.2 at most; colours to NV21 6.4 ms (`apx`, the same for every program). In the profile, filling
@@ -69,9 +82,17 @@ bumps, no red light run, 21 s with the car's middle off the asphalt); five minut
 (2 km, 2 s of them on the grass); the other cars (mean 36 km/h); no lane with anything solid in it; 90 minutes of random keys, with
 overflow checks, and one of those runs twice the same; 6000 views from anywhere; the skyline test.
 
+## On the camera
+
+2026-12-23, build `f1c0a1d16afd47e5`, driven by the owner for about two minutes, from the program's log (five-second windows):
+
+- 11 to 15 frames per second in the middle of town, 17 to 20 on the outer roads, up to 25 where little is in view; 29 to 30 in the menu.
+  Drawing takes 18 to 61 ms of a driving frame, sending it to the screen 14.3 ms. The slowest frame took 99 ms.
+- Sound: one underrun in 2251 blocks.
+- Postcard: 500 lines and the 80-line feed, 32,000 pulses, longest 119 units, head supply on 11.0 s; thermistor 803 at the start, 749 at the lowest.
+
 ## Weak points
 
-- Nothing has been seen on the real screen, and nobody has steered with the real keys. The values of key pairs are measured, this game's use of them is not.
 - The other cars are simple: now and then one passes a light just after it turned red, two meet on a corner, or, after 25 s in a knot,
   one is quietly put elsewhere. The self-driving car bumps something about once in a quarter of an hour.
 - Turning right, the car's middle can brush the corner of the pavement. Houses are solid boxes for the bumper, trees thin posts.

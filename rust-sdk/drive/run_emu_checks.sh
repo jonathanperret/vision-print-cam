@@ -38,8 +38,8 @@ run card      steps:2320 500 18 $MENU --key 4.3:PRINT:1.5 -- $GOOD &
 # let go too soon: nothing
 run short     refuse     0   7  $MENU --key 4.3:PRINT:0.6 -- $GOOD &
 # a drive with every key, no postcard
-run drive     refuse     0   30 $MENU --key 4.3:DOWN:0.15 --key 4.8:SHUTTER:0.15 --key 6:DOWN:0.2 --key 7:DOWN:0.2 --key 10:SHUTTER:0.5 --key 12:M:0.2 --key 14:BACK:0.3 \
-    --key 18:PRINT:0.8 --key 20:UP:3 --key 24:UP:1 --key 27:POWER:0.3 -- $GOOD &
+run drive     refuse     0   30 $MENU --key 4.3:DOWN:0.15 --key 4.8:SHUTTER:0.15 --key 6:UP:0.2 --key 7:UP:0.2 --key 10:SHUTTER:0.5 --key 12:M:0.2 --key 14:BACK:0.3 \
+    --key 18:PRINT:0.8 --key 20:DOWN:3 --key 24:DOWN:1 --key 27:POWER:0.3 -- $GOOD &
 wait
 # (paperout stops the job at 7.3 s; the half-steps by then, about a hundred lines, move by a few with every build)
 run nopaper   steps:0    0   8  $MENU --key 4.3:PRINT:1.5 -- $GOOD VPCEMU_PAPER=none &

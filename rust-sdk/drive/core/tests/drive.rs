@@ -103,7 +103,7 @@ fn sits_back_and_enjoys() {
                 }
             }
             off += (g.car.surface != Surface::Road) as i32;
-            red += matches!(g.message, Some(("THAT LIGHT WAS RED", t)) if t == g.time + 160) as i32;
+            red += matches!(g.message, Some(("LE FEU ÉTAIT ROUGE", t)) if t == g.time + 160) as i32;
             still = if g.car.stopped() { still + 1 } else { 0 };
             longest = longest.max(still);
             if still == 64 * 50 {
@@ -151,7 +151,7 @@ fn one_key_at_a_time() {
             let (tx, tz, _) = map::ahead(lane.edge, next, lane.along + 7 * 256 + g.car.vx.max(0) / 256 / 2);
             let d = wrap(heading(tx - x, tz - z) - h);
             let slow = g.traffic.behind(None, None, lane.edge, next, lane.along) < (g.car.vx >> 8) - 256;
-            key = if slow { Held::UP } else if d > 900 { Held::PRINT } else if d < -900 { Held::BACK } else if g.cruise < 30 && t % 20 == 0 { Held::DOWN } else { 0 };
+            key = if slow { Held::DOWN } else if d > 900 { Held::PRINT } else if d < -900 { Held::BACK } else if g.cruise < 30 && t % 20 == 0 { Held::UP } else { 0 };
         }
         g.step(Held(key));
         off += (g.car.surface == Surface::Grass) as i32;
@@ -314,15 +314,15 @@ fn keys_do_what_they_say() {
     assert_eq!(g.screen, Screen::Drive);
     press(&mut g, 0, 64);
     assert!(g.car.stopped() && g.cruise == 0);
-    press(&mut g, Held::DOWN, 5);
+    press(&mut g, Held::UP, 5);
     assert_eq!(g.cruise, 30);
     press(&mut g, 0, 64 * 7);
     assert!((28..=32).contains(&g.car.kmh()), "{}", g.car.kmh());
-    press(&mut g, Held::UP, 64 * 5);
+    press(&mut g, Held::DOWN, 64 * 5);
     assert!(g.car.stopped() && g.car.gear != 0);
     press(&mut g, 0, 64);
     let z = g.car.z;
-    press(&mut g, Held::UP, 64 * 2);
+    press(&mut g, Held::DOWN, 64 * 2);
     assert!(g.car.z < z - q(1.5), "backs up");
     press(&mut g, 0, 64 * 2);
     assert!(g.car.stopped());
@@ -345,4 +345,56 @@ fn lanes_are_clear() {
         }
     }
     assert!(hit.is_empty(), "tiles (column, row), lane: {hit:?}");
+}
+
+/// Readings while UP is down, one after the other; returns what was found beside it after each.
+fn beside(b: &mut BesideUp, before: u8, readings: &[u16]) -> Vec<u8> {
+    let mut held = before;
+    readings.iter().map(|&r| {
+        held = b.reading(r, held);
+        held
+    }).collect()
+}
+
+#[test]
+fn second_key_beside_up() {
+    // the ranges measured on the camera (re/keys/README.md), in any order
+    let mut rng = Rng(7);
+    let mut noisy = |lo: u16, hi: u16| -> Vec<u16> { (0..200).map(|_| lo + rng.next() as u16 % (hi - lo + 1)).collect() };
+    for (lo, hi, want) in [(130, 133, 0), (115, 118, Held::BACK), (125, 128, Held::PRINT), (123, 126, 0), (93, 96, Held::SHUTTER)] {
+        let mut b = BesideUp::new();
+        beside(&mut b, 0, &[131; 8]);
+        let got = beside(&mut b, 0, &noisy(lo, hi));
+        let right = got.iter().filter(|&&k| k == want).count();
+        assert!(got.iter().all(|&k| k == want || k == 0 || want == 0 && k == 0), "{lo}: {got:?}");
+        assert!(right > 150, "{lo}: {right}");
+    }
+    // UP alone and UP with DOWN never steer
+    for (lo, hi) in [(130, 133), (129, 133)] {
+        let mut b = BesideUp::new();
+        assert!(beside(&mut b, 0, &noisy(lo, hi)).iter().all(|&k| k == 0));
+    }
+    // a steering key let go as UP comes, or on the way down or up
+    for before in [Held::BACK, Held::PRINT] {
+        let mut b = BesideUp::new();
+        assert!(beside(&mut b, before, &[131; 20])[3..].iter().all(|&k| k == 0));
+    }
+    for (from, to) in [(131u16, 116u16), (116, 131), (131, 124), (124, 131), (131, 94), (94, 131)] {
+        let mut b = BesideUp::new();
+        let r: Vec<u16> = [[from; 10], [to; 10]].concat();
+        let got = beside(&mut b, 0, &r);
+        let allowed = |v: u16| match v { 116 => Held::BACK, 94 => Held::SHUTTER, _ => 0 };
+        assert!(got.iter().all(|&k| k == 0 || k == allowed(from) || k == allowed(to)), "{from} {to}: {got:?}");
+        assert_eq!(*got.last().unwrap(), allowed(to));
+    }
+    // held as UP comes: it stays
+    for (key, v) in [(Held::BACK, 116), (Held::PRINT, 126)] {
+        let mut b = BesideUp::new();
+        beside(&mut b, 0, &[131; 8]);
+        b.release();
+        assert!(beside(&mut b, key, &[v; 20]).iter().all(|&k| k == key));
+    }
+    // a camera on which UP reads low: no phantom to the right
+    let mut b = BesideUp::new();
+    assert!(beside(&mut b, 0, &noisy(127, 129)).iter().all(|&k| k == 0));
 }

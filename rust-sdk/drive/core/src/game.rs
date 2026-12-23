@@ -52,7 +52,7 @@ pub struct Settings {
     pub help: u8,
     /// 0 day, 1 dusk, 2 night, 3 a whole day in twelve minutes.
     pub light: u8,
-    /// DOWN is an accelerator to hold instead of choosing a cruising speed.
+    /// UP is an accelerator to hold instead of choosing a cruising speed.
     pub pedals: bool,
 }
 
@@ -310,7 +310,7 @@ impl Game {
         self.lane = None;
         self.trail_len = 0;
         self.cam = 0;
-        self.say(if self.settings.pedals { "HOLD DOWN TO DRIVE" } else { "PRESS DOWN TO DRIVE" });
+        self.say(if self.settings.pedals { "GARDE HAUT ENFONCÉ POUR ROULER" } else { "APPUIE SUR HAUT POUR ROULER" });
     }
 
     /// Puts the car on the nearest lane, standing.
@@ -335,7 +335,7 @@ impl Game {
         self.cruise = 0;
         self.wheel = 0;
         self.lost = 0;
-        self.say("BACK ON THE ROAD");
+        self.say("DE RETOUR SUR LA ROUTE");
     }
 
     fn player(&self) -> (i32, i32, i32, i32) {
@@ -358,7 +358,7 @@ impl Game {
                 if self.turn != 0 && !self.can_turn(self.turn) {
                     self.turn = 0;
                     self.cue(Cue::Deny);
-                    self.say(if to == 3 { "NO WAY TO THE LEFT" } else { "NO WAY TO THE RIGHT" });
+                    self.say(if to == 3 { "PAS DE ROUTE À GAUCHE" } else { "PAS DE ROUTE À DROITE" });
                 }
                 self.plan();
             }
@@ -366,16 +366,16 @@ impl Game {
             self.manual = 24;
         }
         self.manual = self.manual.saturating_sub(1);
-        // the wheel: over in a third of a second. While UP brakes, a second key cannot be read: the wheel then eases back slowly
+        // the wheel: over in a third of a second
         let to = if choosing { 0 } else { (right as i32 - left as i32) * 65_536 };
-        let rate = if to != 0 { 3_000 } else if held.has(Held::UP) { 700 } else { 4_000 };
+        let rate = if to != 0 { 3_000 } else { 4_000 };
         self.wheel += (to - self.wheel).clamp(-rate, rate);
         let mut c = Controls { steer: mul(self.wheel, self.car.most_steer()), ..Controls::default() };
 
         // speed
         let mut want = if auto { 13 * 256 } else { self.cruise * 256 * 10 / 36 };
         if !auto && !self.settings.pedals {
-            if new.has(Held::DOWN) || (held.has(Held::DOWN) && self.since > 30 && self.since % 40 == 0) {
+            if new.has(Held::UP) || (held.has(Held::UP) && self.since > 30 && self.since % 40 == 0) {
                 let now = self.cruise.max(self.car.kmh());
                 self.cruise = [30, 40, 50, 70, 90].into_iter().find(|&k| k > now).unwrap_or(90);
                 self.cue(Cue::Click);
@@ -418,13 +418,13 @@ impl Game {
         if let Some((on, _)) = self.lane {
             let e = &EDGES[on.edge as usize];
             if !auto && e.lights != 0 && light_for(on.edge, self.time) == 0 && v > 256 && (STOP..STOP + 300).contains(&on.along) {
-                self.say("THAT LIGHT WAS RED");
+                self.say("LE FEU ÉTAIT ROUGE");
             }
         }
 
-        if held.has(Held::UP) && !auto {
+        if held.has(Held::DOWN) && !auto {
             // brakes; pressed again when standing still, backwards
-            if new.has(Held::UP) && self.car.stopped() {
+            if new.has(Held::DOWN) && self.car.stopped() {
                 self.backwards = true;
             }
             if !self.backwards {
@@ -443,7 +443,7 @@ impl Game {
             if self.car.vx < -q(0.3) {
                 c.brake = 30_000;
             } else if self.settings.pedals && !auto {
-                c.gas = if held.has(Held::DOWN) { 65_536 } else { 0 };
+                c.gas = if held.has(Held::UP) { 65_536 } else { 0 };
                 // the helping hand still brakes for bends and cars
                 let most = if self.manual == 0 && help > 0 { self.held_back() } else { 40 * 256 };
                 if v > most {
@@ -598,7 +598,7 @@ impl Game {
         let (x, z, ..) = self.player();
         let Some(e) = self.errand else {
             self.errand = Some(self.address(false));
-            self.say("A PARCEL IS WAITING");
+            self.say("UN COLIS T'ATTEND");
             return;
         };
         let d = hypot(e.x - x, e.z - z);
@@ -607,11 +607,11 @@ impl Game {
                 self.delivered += 1;
                 self.cue(Cue::Delivered);
                 self.errand = Some(self.address(false));
-                self.say("DELIVERED! THANK YOU");
+                self.say("LIVRÉ ! MERCI");
             } else {
                 self.cue(Cue::Parcel);
                 self.errand = Some(self.address(true));
-                self.say("PARCEL ON BOARD");
+                self.say("COLIS À BORD");
             }
         }
     }

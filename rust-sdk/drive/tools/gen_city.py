@@ -465,8 +465,8 @@ for z in range(N):
                     obj(x, z, WALL, 16 + dx * 15.7, 16 + dz * 15.7, .5 if dx else 32, 32 if dx else .5, 1, 0)
 
 # ------------------------------------------------------------------ street names, by the line a street lies on
-NAMES = ["", "LINDEN ROAD", "MILL LANE", "STATION STREET", "QUAY STREET", "EAST QUAY", "ORCHARD ROAD", "NORTH PARADE", "BRIDGE STREET",
-         "MARKET STREET", "BAKER STREET", "SOUTH TERRACE", "RING ROAD", "HILL ROAD", "TOWN ROAD"]
+NAMES = ["", "RUE DES TILLEULS", "RUE DU MOULIN", "RUE DE LA GARE", "RUE DU QUAI", "QUAI DE L'EST", "RUE DU VERGER", "PROMENADE NORD", "RUE DU PONT",
+         "RUE DU MARCHÉ", "RUE DU FOUR", "ALLÉE DU SUD", "ROCADE", "RUE DE LA BUTTE", "RUE DU BOURG"]
 COLS = {6: 1, 10: 2, 14: 3, 17: 4, 21: 5, 25: 6}
 ROWS = {10: 7, 13: 8, 17: 9, 20: 10, 24: 11}
 

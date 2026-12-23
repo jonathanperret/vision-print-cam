@@ -54,15 +54,13 @@ From the measured ranges:
 
 UP, DOWN and POWER are left of the screen, BACK, M and PRINT right of it, SHUTTER on top.
 
-| Action | Key | Thumb |
-|---|---|---|
-| Accelerate | DOWN | left |
-| Steer | BACK and PRINT | right |
-| Brake | UP | left |
+Sunday Drive ([`rust-sdk/drive`](../../rust-sdk/drive)) goes with UP, brakes with DOWN and steers with BACK and PRINT, as the owner asked
+(2026-12-23: DOWN to go was unexpected).
 
-- Accelerating and steering are clear of each other and of either key alone (measured).
-- UP is always seen, so the brake always works. While braking, steering with BACK can be told (115..118), with PRINT only just (125..128, UP alone
-  130..133): the game should keep the last direction, or let it straighten.
+- Braking and steering are clear of each other and of either key alone (measured).
+- Going and steering are not: beside UP, BACK reads 115..118 and PRINT 125..128, UP alone 130..133. The game reads them from fixed bands
+  (`rust-sdk/drive/core/src/beside.rs`), not with the decoder; PRINT's margin is small. Not yet tried on the camera.
+- DOWN beside UP (127..130) is not told: pressing both goes.
 - Leave POWER out: it hides everything, and held it turns the camera off.
 
 ## The decoder
