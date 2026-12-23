@@ -35,9 +35,7 @@ hand, and take the paper out.
 
 ## Rust device bindings
 
-| # | Test | What it settles |
-|---|---|---|
-| R2 | `rust-sdk/pd1000/`, the build in Git (`7ff302303b9fe4c8`) | the sensor code in Rust with this game's own frame handling: live picture, a shot, its print, the other lens (BACK held), power-off. The same sensor code ran in `devices` on 2026-12-23; the printer code is the Rust port too |
+R1 and R2 done, 2026-12-23: `rust-sdk/devices/README.md`, `rust-sdk/pd1000/README.md` ("On the camera").
 
 ## Sunday Drive
 
