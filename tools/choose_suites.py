@@ -10,7 +10,7 @@ matrices). A path not listed here means everything, never nothing.
 import json
 import sys
 
-GROUPS = [['irq'], ['cpu', 'demo', 'drive', 'pd1000'], ['session', 'wasm', 'browser']]      # suites that share a runner
+GROUPS = [['demo', 'drive', 'pd1000'], ['session', 'wasm', 'browser']]      # suites that share a runner
 RUST = ['devices']                     # the library's own suite, long: a runner to itself
 ALL = sum(GROUPS, []) + RUST
 
@@ -23,13 +23,11 @@ RULES = [
     ('rust-sdk/pd1000/tools/gen_scene.py', ['devices', 'pd1000']),
     ('tools/parallel-runs.sh', ['devices']),
     # one program
-    ('c-programs/irqtests/', ['irq']),
-    ('c-programs/cputests/', ['cpu']),
     *[(p, []) for p in ('rust-sdk/keymeasure/', 're/keys/')],              # the measurement is done: its check is run by hand
     ('rust-sdk/demo/', ['demo', 'wasm']),
     ('rust-sdk/example/', ['wasm', 'browser']),
     *[(f'rust-sdk/{name}/', [name]) for name in RUST + ['drive', 'pd1000']],
-    ('emu/', ['cpu', 'session', 'wasm', 'browser', 'drive']),
+    ('emu/', ['session', 'wasm', 'browser', 'drive']),
     ('re/video/', []),                                                     # no suite plays videos
 ]
 

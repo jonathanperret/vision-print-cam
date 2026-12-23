@@ -85,3 +85,21 @@ noise. With the driving keys, 60,000 states: none wrong with resistors as measur
 `with_measured`. With DOWN, BACK, M, PRINT up to two at once: at most 0.01 % wrong. Sets that rely on UP plus another key: 4 to 6 % wrong. These are
 results on the model. On the camera, keymeasure's last page (DOWN, BACK, M, PRINT and SHUTTER, up to two at once) named DOWN with BACK, M, PRINT and
 SHUTTER, and SHUTTER with BACK, M and PRINT (log of K1). It does not ask for UP, so UP shows its value there and no name.
+
+## Test K1: how it was done
+
+Steps for K1 (RAM only; it uses the screen, the keys and the USB link, not the printer, sensors, card or flash). About 2 minutes:
+
+1. Camera on with the card, plugged in, the card unmounted (`diskutil unmountDisk`), the broker running.
+   `.venv/bin/python tools/ramlaunch.py rust-sdk/keymeasure/build/KEYS.APX`.
+2. Do what the screen asks, 25 times: let go of every key, then hold the keys it names until it says to let go. Press firmly. A step asked for a second time
+   means the reading moved. The three-key steps come last. **Never press POWER along with other keys**; it is not asked for.
+3. At the end, read the big line at the top: OWN RESISTORS, CHAIN or NEITHER MODEL. A photo of the screen is useful.
+4. Hold DOWN, then add BACK, then PRINT instead of BACK: does the yellow line at the bottom name the keys held?
+5. Press SHUTTER once (it writes the table to the log again), then `.venv/bin/python tools/apxd.py logs`, and keep it in `logs/`.
+6. POWER held 3 s, then let go: off.
+
+**K1 result** (2026-12-23, launched at 11:06): **OWN RESISTORS**, mean error 0.8 counts against 66.6 for a chain, widest reading 7 counts. All 25 steps
+done by the owner, no step needed a second try in the part of the log kept (its first lines were lost). Values in "Measured values" above, and in
+`MEASURED` in `rust-sdk/apx/src/ladder.rs`. The owner noticed that the last page does not name UP: it is not among the keys that page asks the decoder for. POWER
+was not part of the test; the owner saw it read 6 whatever else was pressed.

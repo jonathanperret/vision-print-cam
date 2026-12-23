@@ -1,7 +1,7 @@
 # emu: the camera emulator in Rust, native and in a web page
 
-The emulator of the Vision Print Camera 211646 (AppoTech JT5295). It runs our RAM images unmodified: DOOM, the Rust programs, and the
-C programs (`../c-programs`), with bench models for what those touch, including a thermal head that draws
+The emulator of the Vision Print Camera 211646 (AppoTech JT5295). It runs our RAM images unmodified: DOOM and the Rust programs,
+with bench models for what those touch, including a thermal head that draws
 the printed paper. One core crate serves two front ends: a headless command line used for checking, and a WebAssembly build shown by a
 small static page. Nothing here talks to USB or to the real camera.
 
@@ -264,7 +264,7 @@ per emulated second, apart from the first seconds after loading and one second a
 - **CPU** ([cpu.rs](core/src/cpu.rs)): OpenRISC ORBIS32, little endian, no delay slots, `l.jal`/`l.jalr` link PC+4 (docs/TOOLCHAIN.md
   and SOC_IDENTIFICATION.md of the reference project; the BootROM disassembly has no slot instructions either). All instructions that
   occur in `doom.disasm` and the first screen test's disassembly, plus `l.cmov`, `l.ff1`, `l.ext*`, `l.rfe`, `l.addc`, the multiply-accumulate
-  ones, `l.lwa` and `l.swa`. Odd cases do what the camera did when tried ([RESULTS.md](../c-programs/cputests/RESULTS.md)): an unaligned load or store is
+  ones, `l.lwa` and `l.swa`. Odd cases do what the camera did when tried ([re/cpu.md](../re/cpu.md)): an unaligned load or store is
   **skipped** (and logged), and so are `l.sys`, `l.trap` and unknown instructions; `l.adrp` raises the illegal-instruction exception; a division by
   zero gives 0. Not copied: the overflow bit of SPR 0x18, old code kept in the instruction cache, and the CPU stopping on a load from nowhere or a jump
   to an unaligned address (here an exception, which is easier to debug).
@@ -278,7 +278,7 @@ per emulated second, apart from the first seconds after loading and one second a
   below the loader's stack 0x4f6c. Registers start with the values the first screen test (removed since) read from the real camera in loader mode
   (logs/lcdprobe-20261220-165202.json, "before"), the PM chip likewise, plus the 96 MHz PLL pair and timer set-up that sdk/src/clock.c
   insists on. RAM outside the windows is filled with pseudo-random bytes (on the camera it holds old data).
-- **Time**, measured on the camera on 2026-12-23 ([RESULTS.md](../c-programs/cputests/RESULTS.md)): multiply and divide 16 cycles; a load or store 1, after which the memory
+- **Time**, measured on the camera on 2026-12-23 ([re/cpu.md](../re/cpu.md)): multiply and divide 16 cycles; a load or store 1, after which the memory
   stays busy (3 cycles from the start of the access, on-chip RAM 2) and only the next access, or a reader of the loaded value, waits; a data and a code cache of
   8 KB each (2 ways, 16-byte lines), a miss 38 or 39 cycles more, 23 more again when the line replaced had been written to. Run by `cputests`, this gives the
   camera's figures within 6 %. Always as if both caches were on. Not modelled: DMA slowing the CPU (3 % at most while a frame goes out).

@@ -1,7 +1,7 @@
 # Pocket Dimensional 1000 on the camera
 
 Julien Dorra's photographic hunt (github.com/juliendorra/pocket-dimensional-1000, read at commit `ba2c30fe`), as a RAM image for this
-camera: the game's engine ported to Rust, the camera side taken from `c-programs/photo-print/`. Done in a cloud session on 2026-12-21. **The owner
+camera: the game's engine ported to Rust, the camera side taken from the C program photo-print (`re/printer/photo-print.md`). Done in a cloud session on 2026-12-21. **The owner
 played the first build (`4edc72e47faaf1ed`) on the camera on 2026-12-21**, started from the memory card (`sdboot/`; it printed a
 500-line receipt, figures in `HISTORY.md`), and found the reticle movement of no use, which led to the
 second build (fixed reticle, second analyser on the right, no wait and no limit between prints; `7b280a2871f4b44f`, started on the
@@ -50,7 +50,7 @@ make -C rust-sdk/pd1000                                    # build/pd1000.elf + 
 .venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/PD1000.APX    # the owner's decision, with the broker running
 ```
 
-The built image is in Git (`build/PD1000.APX`, `build/pd1000.elf`; build `5e15d29aec73f424`, rebuilt on 2026-12-23 with sensor selector 0 switched on and the printer's pins set up for a start from the flash (in an emulated one it takes a shot and prints it) and with `apx`'s sensor and printer code instead of the C files, and since with the UART on no pin; not yet run on the camera), so the launch needs no toolchain.
+The built image is in Git (`build/PD1000.APX`, `build/pd1000.elf`; build `7ff302303b9fe4c8`, rebuilt on 2026-12-23 with sensor selector 0 switched on and the printer's pins set up for a start from the flash (in an emulated one it takes a shot and prints it) and with `apx`'s sensor and printer code instead of the C files, and since with the UART on no pin; not yet run on the camera), so the launch needs no toolchain.
 Nothing goes to the flash or the card; a power cycle brings the stock firmware back. In the emulator:
 
 ```sh

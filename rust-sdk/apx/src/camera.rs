@@ -1,7 +1,7 @@
 //! The two image sensors: a live 320 x 240 picture, and 640 x 480 photos.
 //!
 //! The register sequences ([`crate::sensor`], [`crate::capture`]) are copied from this camera's own firmware; this module calls them in
-//! the order photo-print and Pocket Dimensional 1000 do. The SDK's own camera driver is for another
+//! the order photo-print and Pocket Dimensional 1000 do (photo-print: the C program this was taken from, `re/printer/photo-print.md`). The SDK's own camera driver is for another
 //! board and must not be linked: it pulses PD0, a motor line of the printer here.
 //!
 //! ```ignore

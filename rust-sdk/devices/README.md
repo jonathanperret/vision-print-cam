@@ -69,7 +69,7 @@ make                      # build/devices.elf, build/DEVICES.APX (Rust toolchain
 ./run_emu_checks.sh       # about 5 minutes; reports in emu-out/
 ```
 
-The built image is in Git (`build/DEVICES.APX`, `build/devices.elf`; build `684859fa15ebccfc`, made on the Mac). Results of 2026-12-23, **in the
+The built image is in Git (`build/DEVICES.APX`, `build/devices.elf`; build `a79de60e0cd82cd1`, made on the Mac). Results of 2026-12-23, **in the
 emulator**, 16 runs with photo-print's checks:
 
 | What | Result |
@@ -93,11 +93,46 @@ byte for byte the same; the demo's code moved by four bytes and its four scripte
 images in Git are unchanged.
 
 **On the camera** (2026-12-23): live view, saving to the card and printing all worked; the whole flash was read correctly
-(its settings sector has changed since `dumps/stock-flash.bin`, so the CRC is another one). Figures in `../../CAMERA-TESTS.md`, R1. That was build
+(its settings sector has changed since `dumps/stock-flash.bin`, so the CRC is another one). Figures below, test R1. That was build
 `f46c853cb2aa6f7b`; build `13632965db83fa78`, without the wait between jobs, ran on the camera the same day (owner: printing worked fine). Build
 `ef3c1ac2a99b3948`, adds the dark screen at power-off, sensor selector 0 for a start from the flash, and the sensor code in Rust instead of C (same
 register writes in the emulator). It ran on the camera on 2026-12-23, launched over USB: two photos saved to the card (1.1 and 1.6 s), the lens
 changed, a print before and one after, each 512 lines + 80 fed, longest pulse 120; no sensor error in the log; owner: all worked.
 Build `9004c21fe10af25f`, with the printer in Rust, printed a photo and the text page on the camera the same day (owner: both fine). `85ff61510ab8a4ed` also sets the
-printer's pins up for a start from the flash. The one in Git now, `684859fa15ebccfc`, also puts the UART on no pin and accepts any flash chip ID. Those changes have
+printer's pins up for a start from the flash. The one in Git now, `a79de60e0cd82cd1`, also puts the UART on no pin and accepts any flash chip ID. Those changes have
 only run in the emulator.
+
+## Test R1, the first run on the camera (build `f46c853cb2aa6f7b`)
+
+Steps for R1 (RAM only; the flash is only read; **SHUTTER adds files to the card**, in `/PHOTOS`, so use the 2 GB card whose contents are
+backed up; paper in the camera, battery charged):
+
+1. Camera on with the card, plugged in, the broker running. `.venv/bin/python tools/ramlaunch.py rust-sdk/devices/build/DEVICES.APX`.
+   After a second or two the front lens's live picture shows, with a line of help at the bottom. Is it upright, in natural colours, free of tearing?
+2. `.venv/bin/python tools/apxd.py logs`: expect `printer Ok("ready")` and `flash 5e4015 ... crc 7a82267d` (the CRC of `dumps/stock-flash.bin`;
+   another value means the flash was read wrongly, or has changed since the dump).
+3. BACK: the screen lists the flash and the card's files. BACK again: the live picture returns.
+4. SHUTTER: "SAVING...", then `/PHOTOS/IMG0001.BMP`. Then M (the other lens) and SHUTTER again.
+5. DOWN: the paper moves 80 lines, nothing is heated. If it does not, stop here.
+6. UP: a framed text page with sixteen greys. Is the text readable, not mirrored? At any smell or smoke: POWER held 3 s once the job ends, unplug, and do not go on.
+7. PRINT: a photo.
+8. `tools/apxd.py logs` again and keep it in `logs/` (it has the saving time and each job's pulses and temperatures).
+9. POWER held 3 s: off. Then look at the two BMP files on a computer, and that the card's other files are intact.
+
+**R1 result** (2026-12-23, launched at 10:35, logs `logs/devices-r1-20261223-*.log`, not in Git). Owner, asked about each of steps 1 and 3 to 7:
+"all steps done, everything worked". From the image's log:
+
+- `printer Ok("ready")`; the driver refused to print over the live picture (`CameraRunning`), as in the emulator.
+- Photos saved to the card while the camera is in use: `IMG0001.BMP` in 1775 ms, `IMG0002.BMP` (other lens) in 1341 ms.
+- Photo print: 512 lines, 32768 pulses, longest 120 units, supply on 12.97 s, thermistor 846 at the start, 742 lowest.
+- Text page: 220 lines, 14080 pulses, longest 119, supply on 5.42 s, thermistor 780, lowest 767. Feed alone: 80 lines, no pulse, 1.07 s.
+- One DOWN was refused, `Resting { ms: 974 }`: that is `REST_MS` (5 s) in `rust-sdk/apx/src/printer.rs`, a rule of ours; per the owner the stock
+  firmware does not wait between prints. Removed the same day (build `13632965db83fa78`; launched on the camera
+  at 10:51, owner: the printer test, pages one right after the other, worked fine; the log kept only two feeds, both normal).
+- **Flash CRC `9f7ae883`, not the `7a82267d` of the dump: the flash had changed, and the image read it right.** A new read-only dump the same day
+  (`tools/camdump.py`, 10:43, two identical passes, kept out of Git) has that very CRC. It differs from `dumps/stock-flash.bin` in two bytes, both
+  in the stock firmware's settings sector: `0x1f8090` `16` -> `15` and `0x1f81fc` `ec` -> `eb`. The second looks like the sector's checksum (it moved by
+  the same amount; inferred). Which setting the first is, is not known. The expected CRC in step 2 therefore holds only for unchanged settings.
+- POWER held 3 s: the camera goes off when the key is released (owner), as coded (`wait_for_power_release` in the SDK's `power.c`).
+- The two BMP files open on the Mac: 640x480, upright, natural colours, one from each lens. Compared by name, size and date, the card's other files
+  are unchanged except `VIDEO.LST` (same size, new date; probably the stock firmware at start-up) and macOS's own index files.

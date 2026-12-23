@@ -1,6 +1,6 @@
 //! OpenRISC 1000 (ORBIS32) interpreter for the JT5295: little endian, no branch delay slots, `l.jal` links PC+4
 //! (port of the retired C emulator's emu/src/cpu.c). Peripherals are reached through `l.mfspr`/`l.mtspr` only (soc.rs).
-//! Behaviour in odd cases and time: as measured on the camera (c-programs/cputests/RESULTS.md). One cycle per instruction, three
+//! Behaviour in odd cases and time: as measured on the camera (re/cpu.md). One cycle per instruction, three
 //! more for a taken branch or jump, multiply and divide 16. A load or store also takes one, but keeps the memory busy longer: only the
 //! next one, or a reader of the loaded value, waits. Two caches of 8 KB (16-byte lines, 2 ways) in front of the DDR RAM.
 use crate::{elog, Emu, Host, Region, DDR_BASE, DDR_SIZE, ROM_BASE, ROM_LOADER, ROM_RETURN, ROM_SIZE, SRAM_SIZE, STOP_FAULT, STOP_LOADER, STOP_RETURN, STOP_ROM};

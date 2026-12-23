@@ -1,6 +1,7 @@
 # What the camera's CPU does: results of 2026-12-23
 
-Measured on the camera by `cputests` build `ccfdae4ab7ca2083`, one job per list (`run.py --single`). 144 MHz, both caches on.
+Measured on the camera by `cputests` build `ccfdae4ab7ca2083`, one job per list (`run.py --single`). 144 MHz, both caches on. The program was in C and
+is no longer here: `c-programs/cputests/` in Git, up to commit `66027d4`.
 "The emulator" below is `emu/` as it was that day.
 
 ## Behaviour (`values`, `optional`, `faults`)
@@ -183,3 +184,13 @@ C9     4.312 cycles  sw nop lwz, on-chip
 C9     4.312 cycles  sw nop sw, on-chip
 C9     4.312 cycles  lwz sw, on-chip
 ```
+
+## How it was measured
+
+`run.py`, on the computer, assembled short pieces of code, wrote them into free RAM over the debug link and read the results back.
+Time: timer 3 at the CPU's clock, before and after; the least of 5 runs, after one that fills the caches. Cycles per instruction come from the
+difference between a loop run 300 and 100 times, less the same for an empty loop. For the faults, SPR `0x18` bit 14 was set first, so that our own handlers
+were on the vectors (`interrupts.md`), and each job was sent alone, since some stop the camera.
+
+Sets: C1 instructions, C2 memory, C3 caches, C4 memory while a frame goes to the screen, C5 odd cases, C6 instructions the stock firmware never uses, C7 faults,
+C9 the rule for overlapping memory accesses. Not covered: memory speed while the image sensor's data come in.

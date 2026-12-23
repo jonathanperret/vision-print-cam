@@ -2,7 +2,7 @@
 name = "vpc-preview"
 version = "0.1.0"
 edition = "2024"
-description = "The live picture of the image sensors of the Vision Print Camera 211646, in Rust over the C SDK (a port of c-programs/preview/)"
+description = "The live picture of the image sensors of the Vision Print Camera 211646, in Rust over the C SDK (a port of the C program preview)"
 publish = false
 
 # A static library linked by the Makefile with the SDK's start-up code, which calls `main` (see ../REPORT.md).

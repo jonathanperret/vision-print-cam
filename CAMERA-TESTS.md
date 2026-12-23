@@ -5,12 +5,12 @@ moving its result, with date, build and log name, to the file it belongs to (AGE
 
 ## Interrupts (background: `re/interrupts.md`)
 
-I1 to I8 are done (2026-12-23, `c-programs/irqtests/` and I3 from the loader); results in `re/interrupts.md`.
+I1 to I8 are done (2026-12-23); results in `re/interrupts.md`.
 Do not enable interrupts while the print head supply (PB6) is on: anything that delays the end of a strobe lengthens the heating.
 
-## The CPU itself (`c-programs/cputests/`)
+## The CPU itself (background: `re/cpu.md`)
 
-C1 to C7 **done on 2026-12-23**: `c-programs/cputests/RESULTS.md`. Left: C8, the vendor's own opcodes (`run.py --cust`), only if they are ever needed.
+C1 to C7 **done on 2026-12-23**: `re/cpu.md`. Left: C8, the vendor's own opcodes, only if they are ever needed (`c-programs/cputests/run.py --cust`, in Git up to commit `66027d4`).
 Launching from stock mode worked every time that day; sending a running image back to the loader is what left the camera black (last section).
 
 ## USB entry (background: `re/usb-entry.md`)
@@ -33,28 +33,6 @@ hand, and take the paper out.
 | V2 | `stack` | only after V1, and **with the owner's explicit go-ahead for this test**: open the Play Back page, expect a freeze or restart; power off at once if anything else happens | that the overflow reaches the stack on the camera. **Risk**: after the overflow the firmware runs with damaged memory, and it contains flash-write and printer routines. The emulator stopped at a fault first; the camera may not. Dump the flash afterwards (`tools/camdump.py`) and compare: the settings sector `0x1f8000` may differ, the rest should not |
 | V3 | the code-launch AVI (`re/video/mkcodelaunch.py`, `re/video-codelaunch.md`) | **Done 2026-12-23** (owner). The draw `codelaunch.avi` as `MOV00001.AVI` froze 1–2 s on opening Play Back then **rebooted** (no bands); the watchdog-safe `mkcodelaunch.py --marker` build then **froze the menu for a minute or two without rebooting = our own code running confirmed** (reset button to recover). So the redirect lands and the three constants (`CODE_ADDR`, `RETURN_SLOT`, frame buffer) transfer unchanged — no need to re-derive them. The band-draw (compositor) does **not** transfer. `mkcodelaunch.py --lamp` then **lit the lamp on the camera** (our code calls the stock GPIO routines and drives PB0, staying frozen) — a visible proof that avoids the compositor. Then `re/video/mklaunch.py` **launched a full image of ours — the Rust `demo` — on the camera, flawlessly** (its menu drew and the keys worked), which **solves the screen** (our images drive the real LCD); the one hardware need was the timer-control write-poll loop (`clock.c` `apx_clock_prepare_spi`), since a single `0x9800` write is dropped on the 32 kHz domain and rebooted the camera on the first try. Details in `re/video-codelaunch.md`. Still **higher risk**; keep the owner's explicit go-ahead and power off at the first unexpected behaviour | **Settled**: finding 1 runs our code from RAM on the real camera, not only in `emu`, from a card file with no flash write and no loader. **Done**: a useful, visible result — the Rust `demo` boots on the camera this way, with its screen and keys working. **Risk**: on success the camera runs our code with interrupts off (needs a power/reset recovery); on failure, damaged memory near the flash-write and printer routines. Power off at the first unexpected behaviour; dump and compare the flash afterwards |
 
-## Several keys at once (background: `re/keys/README.md`)
-
-| # | Test | What it settles |
-|---|---|---|
-| K1 | `rust-sdk/keymeasure/`, build `15427d4da3981e4b` (steps below); **ran on the camera 2026-12-23, result below the steps** | whether each key has its own resistor, so that a program can read two keys at once, and the real values and noise |
-
-Steps for K1 (RAM only; it uses the screen, the keys and the USB link, not the printer, sensors, card or flash). About 2 minutes:
-
-1. Camera on with the card, plugged in, the card unmounted (`diskutil unmountDisk`), the broker running.
-   `.venv/bin/python tools/ramlaunch.py rust-sdk/keymeasure/build/KEYS.APX`.
-2. Do what the screen asks, 25 times: let go of every key, then hold the keys it names until it says to let go. Press firmly. A step asked for a second time
-   means the reading moved. The three-key steps come last. **Never press POWER along with other keys**; it is not asked for.
-3. At the end, read the big line at the top: OWN RESISTORS, CHAIN or NEITHER MODEL. A photo of the screen is useful.
-4. Hold DOWN, then add BACK, then PRINT instead of BACK: does the yellow line at the bottom name the keys held?
-5. Press SHUTTER once (it writes the table to the log again), then `.venv/bin/python tools/apxd.py logs`, and keep it in `logs/`.
-6. POWER held 3 s, then let go: off.
-
-**K1 result** (2026-12-23, launched at 11:06): **OWN RESISTORS**, mean error 0.8 counts against 66.6 for a chain, widest reading 7 counts. All 25 steps
-done by the owner, no step needed a second try in the part of the log kept (its first lines were lost). Values in `re/keys/README.md`, now also in
-`MEASURED` in `rust-sdk/apx/src/ladder.rs`. The owner noticed that the last page does not name UP: it is not among the keys that page asks the decoder for. POWER
-was not part of the test; the owner saw it read 6 whatever else was pressed.
-
 ## PA7: the UART on no pin
 
 | # | Test | What it settles |
@@ -65,41 +43,7 @@ was not part of the test; the owner saw it read 6 whatever else was pressed.
 
 | # | Test | What it settles |
 |---|---|---|
-| R1 | `rust-sdk/devices/`, build `f46c853cb2aa6f7b` (steps below); **ran on the camera 2026-12-23, result below the steps** | the safe Rust layer on real hardware: flash read by an image of ours, card used while the sensors run, photo saved, photo and text printed |
-| R2 | `rust-sdk/pd1000/`, the build in Git (`5e15d29aec73f424`) | the sensor code in Rust with this game's own frame handling: live picture, a shot, its print, the other lens (BACK held), power-off. The same sensor code ran in `devices` on 2026-12-23; the printer code is the Rust port too |
-
-Steps for R1 (RAM only; the flash is only read; **SHUTTER adds files to the card**, in `/PHOTOS`, so use the 2 GB card whose contents are
-backed up; paper in the camera, battery charged):
-
-1. Camera on with the card, plugged in, the broker running. `.venv/bin/python tools/ramlaunch.py rust-sdk/devices/build/DEVICES.APX`.
-   After a second or two the front lens's live picture shows, with a line of help at the bottom. Is it upright, in natural colours, free of tearing?
-2. `.venv/bin/python tools/apxd.py logs`: expect `printer Ok("ready")` and `flash 5e4015 ... crc 7a82267d` (the CRC of `dumps/stock-flash.bin`;
-   another value means the flash was read wrongly, or has changed since the dump).
-3. BACK: the screen lists the flash and the card's files. BACK again: the live picture returns.
-4. SHUTTER: "SAVING...", then `/PHOTOS/IMG0001.BMP`. Then M (the other lens) and SHUTTER again.
-5. DOWN: the paper moves 80 lines, nothing is heated. If it does not, stop here.
-6. UP: a framed text page with sixteen greys. Is the text readable, not mirrored? At any smell or smoke: POWER held 3 s once the job ends, unplug, and do not go on.
-7. PRINT: a photo.
-8. `tools/apxd.py logs` again and keep it in `logs/` (it has the saving time and each job's pulses and temperatures).
-9. POWER held 3 s: off. Then look at the two BMP files on a computer, and that the card's other files are intact.
-
-**R1 result** (2026-12-23, launched at 10:35, logs `logs/devices-r1-20261223-*.log`, not in Git). Owner, asked about each of steps 1 and 3 to 7:
-"all steps done, everything worked". From the image's log:
-
-- `printer Ok("ready")`; the driver refused to print over the live picture (`CameraRunning`), as in the emulator.
-- Photos saved to the card while the camera is in use: `IMG0001.BMP` in 1775 ms, `IMG0002.BMP` (other lens) in 1341 ms.
-- Photo print: 512 lines, 32768 pulses, longest 120 units, supply on 12.97 s, thermistor 846 at the start, 742 lowest.
-- Text page: 220 lines, 14080 pulses, longest 119, supply on 5.42 s, thermistor 780, lowest 767. Feed alone: 80 lines, no pulse, 1.07 s.
-- One DOWN was refused, `Resting { ms: 974 }`: that is `REST_MS` (5 s) in `rust-sdk/apx/src/printer.rs`, a rule of ours; per the owner the stock
-  firmware does not wait between prints. Removed the same day (build `13632965db83fa78`; launched on the camera
-  at 10:51, owner: the printer test, pages one right after the other, worked fine; the log kept only two feeds, both normal).
-- **Flash CRC `9f7ae883`, not the `7a82267d` of the dump: the flash had changed, and the image read it right.** A new read-only dump the same day
-  (`tools/camdump.py`, 10:43, two identical passes, kept out of Git) has that very CRC. It differs from `dumps/stock-flash.bin` in two bytes, both
-  in the stock firmware's settings sector: `0x1f8090` `16` -> `15` and `0x1f81fc` `ec` -> `eb`. The second looks like the sector's checksum (it moved by
-  the same amount; inferred). Which setting the first is, is not known. The expected CRC in step 2 therefore holds only for unchanged settings.
-- POWER held 3 s: the camera goes off when the key is released (owner), as coded (`wait_for_power_release` in the SDK's `power.c`).
-- The two BMP files open on the Mac: 640x480, upright, natural colours, one from each lens. Compared by name, size and date, the card's other files
-  are unchanged except `VIDEO.LST` (same size, new date; probably the stock firmware at start-up) and macOS's own index files.
+| R2 | `rust-sdk/pd1000/`, the build in Git (`7ff302303b9fe4c8`) | the sensor code in Rust with this game's own frame handling: live picture, a shot, its print, the other lens (BACK held), power-off. The same sensor code ran in `devices` on 2026-12-23; the printer code is the Rust port too |
 
 ## Sunday Drive
 

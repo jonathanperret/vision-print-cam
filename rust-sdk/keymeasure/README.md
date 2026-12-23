@@ -12,7 +12,7 @@ There, SHUTTER writes the table to the log again. POWER held 3 s turns the camer
 It uses the screen, the keys and the USB link. The Makefile fails if a function for the flash, card, sensors, printer or speaker is in the image,
 and `check.py` that the only pin level changed is PE2 (screen).
 
-The steps for the owner are K1 in [`CAMERA-TESTS.md`](../../CAMERA-TESTS.md).
+The steps for the owner are K1 in [`re/keys/README.md`](../../re/keys/README.md).
 
     make && ./run_emu_checks.sh      # needs emu built; about 40 s; by hand only, GitHub no longer runs it
 

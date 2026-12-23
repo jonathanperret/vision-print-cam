@@ -11,7 +11,7 @@
 //!       BACK held 1 s  the other lens (front / selfie), forgetting the places seen        POWER held 3 s  off
 //!
 //! The game (`pd1000-core`) is the original C ported to Rust and checked against it output for output (`check/`). The camera side is
-//! photo-print's, run on the camera on 2026-12-21: its printer, sensor and capture code are
+//! that of the C program photo-print (`re/printer/photo-print.md`), run on the camera on 2026-12-21: its printer, sensor and capture code are
 //! apx's Rust ports, and this file repeats its main.c's sequences around them. Nothing here touches the flash or the memory card.
 #![no_std]
 

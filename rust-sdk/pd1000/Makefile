@@ -1,11 +1,11 @@
 # pd1000: Pocket Dimensional 1000 (Julien Dorra's photographic hunt) on the Vision Print Camera 211646. RAM image. Build only.
 #
-#   make        build/pd1000.elf + build/pd1000.manifest.json (same format as the DOOM, photo-print and preview-rs builds)
+#   make        build/pd1000.elf + build/pd1000.manifest.json (same format as the other images)
 #
-# C side: photo-print's (../../c-programs/photo-print/Makefile): the standalone SDK (../../appotech-sdk) with the same files and flags, plus the SDK's speaker
+# C side: the standalone SDK (../../appotech-sdk) with the other programs' files and flags, plus the SDK's speaker
 # driver (audio.c) for the game's sounds. The sensors, the capture block and the printer are apx's (features sensor, printer). Deliberately NOT built, as there: camera.c and
 # camera_files.c (the Action Vision path pulses PD0, a motor phase on this board), the Silvergear printer, the flash driver, SD, FatFs, JPEG,
-# microphone, battery. photo-print's main.c and photo.c are not used: src/lib.rs plays their part.
+# microphone, battery.
 # Rust side: ../preview-rs/Makefile's: one cargo call (rustc_codegen_gcc, -Zbuild-std) into one static library, linked by GCC.
 ROOT    := $(abspath ../..)
 SDK     := $(ROOT)/appotech-sdk
@@ -49,7 +49,7 @@ BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $
     $(RUST_SRCS) pd1000.ld Makefile $(DUMP); \
     printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
 
-# photo-print's flags.
+# The flags of all our programs.
 COMMON := -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections -fno-common -Wall -Wextra
 SDKDEFS := -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID=$(USB_VID) -DAPX_USB_PID=$(USB_PID) -DAPX_USB_FORCE_FULL_SPEED=0 \
     -DAPX_CPU_MHZ=$(CPU_MHZ) -DAPX_SPI_TRACE=0 -DAPX_TRACE_KEEP_WDT=0 -DAPX_LAUNCH_SETTLE_TICKS=0 -DAPX_LAUNCH_TRACE_MODE=0 \

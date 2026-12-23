@@ -1,6 +1,6 @@
-/* Memory map of the Pocket Dimensional 1000 image: photo-print's (../../c-programs/photo-print/photo-print.ld) plus the codec bank for the game's buffers.
+/* Memory map of the Pocket Dimensional 1000 image: photo-print's (C, see re/printer/photo-print.md) plus the codec bank for the game's buffers.
  *
- *   0x02180000  RUNTIME    128K  startup, SDK core, libc, photo-print's sensor/capture/printer C, the game engine's state (.bss)
+ *   0x02180000  RUNTIME    128K  startup, SDK core, libc, the game engine's state (.bss)
  *   0x02200000  STACK       16K
  *   0x02210000  LCD_DMA     64K  the display driver's workspace
  *   0x02220000  EXTRA_RAM  768K  UART, ADC, audio and TinyUSB code placed by object name as in doom.ld, the Rust code and tables, the

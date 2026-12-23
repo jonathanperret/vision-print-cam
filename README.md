@@ -50,7 +50,6 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 | `emu/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
 | `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; and Sunday Drive (`drive/`, a driving game in French) |
 | `sdboot/` | Starting programs from the memory card (the launcher has run on the camera, from RAM) |
-| `c-programs/irqtests/`, `c-programs/cputests/` | Measuring the processor: interrupts (run on the camera), instructions and memory (run in the emulator only) |
 | `appotech-sdk/` | The SDK (submodule), with our board `vision-211646` |
 | `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |
 | `doom/music/` | A small FM synthesiser and the generator of its tables |
