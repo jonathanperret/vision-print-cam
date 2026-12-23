@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""Which registers does the photo-print image write? From the emulator's write trace (../../emu vpcemu with VPCEMU_WTRACE). Host only.
-printer4's check (printer_stock.c) merged with preview's (sensor_stock.c, capture_stock.c), plus: what is written while PB6 is high.
+"""Which registers does a printing image write? Run through the programs' tools/p5check.py, which name the image. From the emulator's write trace (../../emu vpcemu with VPCEMU_WTRACE). Host only.
+The rules come from the C programs photo-print and preview, whose drivers apx's printhead.rs, sensor.rs and capture.rs are ports of (in Git
+up to commit c1ff899); "printer4" and the like below are the steps before them.
 
-    VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu build/PHOTO.APX ... | python3 check_writes.py aggregate out.json window|refuse|abort
+    VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu IMAGE.APX ... | python3 check_writes.py aggregate out.json window|refuse|abort
     python3 check_writes.py report --image emu-out/printer3-*.json
     python3 check_writes.py list emu-out/printer3-*.json          every write site with its PC
     python3 check_writes.py phases emu-out/printer3-*.json        the motor phase sequence over time, against the stock table
@@ -11,36 +12,36 @@ A trace line is: time, PC, register, stored value before, value written. `aggreg
 writes, the bits that changed, the bits that went 0 -> 1 and 1 -> 0, and per register the value before the first write and the last
 value written. `report` names the function of every PC with addr2line and checks:
 
-  * writes made by this folder's printer_stock.c: only the registers and bits listed in PRINTER below, and in the direction given
+  * writes made by apx's printhead.rs: only the registers and bits listed in PRINTER below, and in the direction given
     there (PB6 only in 0x8004; the motor phases only in their level registers; but pst_cold_setup, their configuration);
   * PA9 (printer4): its bit rises in the level register 0x8000 only by strobe_pulse, never in the pull-up or force-high registers; the
     emulator's head model (check_head.py) checks that each rise happens with PB6 high and how long it lasts;
-  * PB5 PD13 PD15 (printer4: latch, clock, data): changed only by printer_stock.c's head_latch, head_shift_pass, head_pins_setup and
+  * PB5 PD13 PD15 (printer4: latch, clock, data): changed only by printhead.rs's head_latch, head_shift_pass, head_pins_setup and
     head_pins_restore; 0x8348 bits 0..2 and 0x9094 bit 7 (I2C route and controller) only by i2c_off and the two restores;
   * motor phases PD0 PE10 PA3 PE11 (printer3): changed only by motor_half_step and motor_all_off, only in the level registers, never
     non-zero while PB6 is low, all low before PB6 falls; the sequence of states follows the stock table (0x0204a75c) one entry at a
     time, forward; the number of half-steps per press is the one expected;
-  * PB6 (head supply): changed only by printer_stock.c, only in 0x8004, high for at most the window cap each time, low at the end of
+  * PB6 (head supply): changed only by printhead.rs, only in 0x8004, high for at most the window cap each time, low at the end of
     every run; never written in the runs that must refuse or abort;
   * PA9, whoever writes: its bit never rises in the level (0x8000), pull-up (0x8080) or force-high (0x81c0) register, in any run;
   * the pins that must not move (PB0 PB1; PE15): no bit changed in any pin register, by anyone;
-    PA6 (thermistor): changed by printer_stock.c only, never in the level register; PA7 (paper / UART TX): changed by printer_stock.c
-    and the SDK's UART only, never in the level register by printer_stock.c;
+    PA6 (thermistor): changed by printhead.rs only, never in the level register; PA7 (paper / UART TX): changed by printhead.rs
+    and the SDK's UART only, never in the level register by printhead.rs;
   * writes made by any other code of the image (the SDK): only the registers listed in ../../tools/sdk_writes.txt, and in the pin and
     clock registers only the bits listed there, in the direction listed;
-  * writes made by sensor_stock.c: only the sensor-side registers and bits of SENSOR below (preview's list); by capture_stock.c: only
+  * writes made by sensor.rs: only the sensor-side registers and bits of SENSOR below (preview's list); by capture.rs: only
     the capture block and the two bits of CAPTURE (preview's list); PD13/PD15 and the I2C route/controller may also be changed by
-    sensor_stock.c (they are the sensor's bus), but no write at all from sensor_stock.c or capture_stock.c happens while PB6 is high;
-  * while PB6 is high (every supply window of every run): writes only from printer_stock.c and the SDK files it calls (adc.c for the
+    sensor.rs (they are the sensor's bus), but no write at all from sensor.rs or capture.rs happens while PB6 is high;
+  * while PB6 is high (every supply window of every run): writes only from printhead.rs and the SDK files it calls (adc.c for the
     thermistor, watchdog.c, buttons.c for the key poll inside the thermistor wait, runtime.c's tick), nothing from the screen, USB,
     sensor or capture code;
-  * no write at all from main.c, photo.c, stubs.c or stock_loops.S;
+  * no write at all from the files of SILENT_FILES (the program's own, stock_loops.S);
   * end of run against start of run, every pin register: only PA9 (this experiment), PA7 (the SDK's UART), the screen's pins (PC5..PC12,
     PE1..PE4) and the sensor's bank D pins PD1..PD15 (set up by the sensor start) differ.
 
-    VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu build/PHOTO.APX ... | python3 check_writes.py aggregate out.json [expect]
+    VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu IMAGE.APX ... | python3 check_writes.py aggregate out.json [expect]
 expect = "steps:H1,H2,..." (one PB6 window per press, H half-steps in each: print + feed), "refuse" (PB6 must not be written, bank A config
-writes allowed) or "abort" (no write from printer_stock.c but pst_strobe_low: PA9 low).
+writes allowed) or "abort" (no write from printhead.rs but pst_strobe_low: PA9 low).
 
 Bits that never change in any run cannot be seen, so the runs start from different register contents (all pin registers 0, all 1,
 and a stock-like state); a masked read-modify-write shows its mask in at least one of them.
@@ -50,24 +51,25 @@ from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent.parent
+ROOT = HERE.parents[2]
 TOOLCHAIN = ROOT / 'appotech-sdk' / 'toolchain' / 'install' / 'bin'
-IMAGE_ELF = HERE / 'build' / 'photo-print.elf'
+IMAGE_ELF = None           # set by the caller, as SILENT_FILES
 sys.path.insert(0, str(ROOT / 'tools'))
 from sdk_writes import Allowed, is_pin_register
-EXPERIMENT_FILE = 'printer_stock.c'
-SILENT_FILES = ('main.c', 'photo.c', 'stubs.c', 'stock_loops.S')
-SENSOR_FILE, CAPTURE_FILE = 'sensor_stock.c', 'capture_stock.c'
+import rust_writes
+EXPERIMENT_FILE = 'printhead.rs'
+SILENT_FILES = ()
+SENSOR_FILE, CAPTURE_FILE = 'sensor.rs', 'capture.rs'
 
 PA9, PA7, PA6, PB6, PB5, PD13, PD15 = 0x200, 0x080, 0x040, 0x040, 0x020, 0x2000, 0x8000
 PA3, PD0, PE10, PE11 = 0x008, 0x001, 0x400, 0x800
 MOTOR_BITS = {0x8000: PA3, 0x800c: PD0, 0x8010: PE10 | PE11}          # level registers of banks A, D, E
 MOTOR_FUNCTIONS = ('motor_half_step', 'motor_all_off')
-# stock half-step table (0x0204a75c), bit 0 PD0, 1 PE10, 2 PA3, 3 PE11 (printer_stock.c pst_half_step_table)
+# stock half-step table (0x0204a75c), bit 0 PD0, 1 PE10, 2 PA3, 3 PE11 (printhead.rs pst_half_step_table)
 TABLE = [0x5, 0x4, 0x6, 0x2, 0xa, 0x8, 0x9, 0x1]
 CAP_SECONDS = 18.000       # PST_SUPPLY_CAP_MS in printer_stock.h
 MOTION_CAP_SECONDS = 17.000 # PST_PRINT_CAP_MS + PST_MOTION_CAP_MS
-# What printer_stock.c may write: register -> (bits that may rise, bits that may fall, what). Stock addresses in NOTES.md.
+# What printhead.rs may write: register -> (bits that may rise, bits that may fall, what). Stock addresses in re/printer/photo-print.md.
 PRINTER = {
     0x8000: (PA9 | PA3 | PA7 | PA6, PA9 | PA3 | PA7 | PA6, 'bank A level: PA9 strobe (0x02049a00) and low (0x0204ab30), PA3 phase (0x0204a75c); PA6 PA7 written back as read'),
     0x8004: (PB6 | PB5, PB6 | PB5, 'bank B level: PB6 supply on (0x0204aef4) and off (0x0204a4d0, 0x0204b008); PB5 latch pulse (0x0204adc4..0x0204adec)'),
@@ -99,7 +101,7 @@ for _bank, _bits in SETUP_PINS.items():
     for _base in (0x8040, 0x8080, 0x80c0, 0x8100, 0x8140, 0x81c0, 0x8200, 0x8380):
         _rise, _fall, _what = PRINTER.get(_base + 4 * _bank, (0, 0, 'bank %s 0x%04x' % ('ABCDE'[_bank], _base)))
         PRINTER[_base + 4 * _bank] = (_rise | (_bits if _base == 0x8380 else 0), _fall | (0 if _base == 0x8380 else _bits), _what + '; pst_cold_setup')
-# preview's lists: what sensor_stock.c and capture_stock.c may write (details in those files and ../preview/check_writes.py)
+# preview's lists: what sensor.rs and capture.rs may write (details in those files)
 SENSOR = {
     0x8868: (0x00001fbf, 'selector 1: bit 12 and code 11:7 (stock 0x02027654); selector 0: bit 5 and code 4:0 (stock 0x0202762c)'),
     0x8348: (0x00000c07, 'pin mux selectors 15 (MCLK) and 18 (I2C) (stock 0x02028168, 0x020281b0)'),
@@ -123,13 +125,13 @@ SENSOR = {
 CAPTURE = {reg: (0xffffffff, 'capture block') for reg in list(range(0xb000, 0xb06c, 4)) + list(range(0xb180, 0xb1ec, 4))}
 CAPTURE[0x8840] = (0x08000000, 'clock gate of the capture block, bit 27 (stock 0x0202f40c -> 0x02027730)')
 CAPTURE[0x4800] = (0x00004000, 'interrupt mask, bit 14 (stock 0x0202ff28 -> 0x02027104)')
-# files whose writes may happen while PB6 is high (printer_stock.c and what it calls)
+# files whose writes may happen while PB6 is high (printhead.rs and what it calls)
 DURING_SUPPLY_FILES = (EXPERIMENT_FILE, 'adc.c', 'watchdog.c', 'buttons.c', 'runtime.c')
 FORBIDDEN = {  # pins nobody may change: bank -> bits (the motor phases, PB6, PA9 and the head pins: their own rules)
     1: 0x0003,   # PB0 lamp, PB1
     4: 0x8000,   # PE15
 }
-HEAD_PINS = {1: PB5, 3: PD13 | PD15}      # latch, clock, data: printer_stock.c's head functions only
+HEAD_PINS = {1: PB5, 3: PD13 | PD15}      # latch, clock, data: printhead.rs's head functions only
 HEAD_FUNCTIONS = ('head_latch', 'head_shift_pass', 'head_pins_setup', 'head_pins_restore', SETUP_FUNCTION)
 I2C_REGS = {0x8348: (0x7, ('i2c_off', 'i2c_route_restore')), 0x9094: (0x80, ('i2c_off', 'i2c_controller_restore'))}
 LEVEL_A_WRITERS = ('motor_half_step', 'motor_all_off', 'strobe_pulse', 'pst_job', 'print_lines')   # write 0x8000 back with PA6 PA7 as read
@@ -195,7 +197,7 @@ def where(elf, pcs):
             close(); current, frames = int(line, 16), []
         elif line: frames.append(line)
     close()
-    return result
+    return rust_writes.attribute(result)
 
 
 def bank(reg): return (reg >> 2) & 15

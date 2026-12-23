@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""photo-print's register checks (../../c-programs/photo-print/check_writes.py, check_disasm.py) run on the devices image. Host only.
+"""The register checks (../../apx/tools/check_writes.py, check_disasm.py) run on the devices image. Host only.
 
 As ../pd1000/tools/p5check.py, with the image and the Rust file names changed, and one addition: this image also links the SDK's flash
 driver (spi.c) and card driver (sd.c), which the other images do not use and tools/sdk_writes.txt does not list. Their writes are checked here
-against the table EXTRA below (register -> bits they may change), then left out of what photo-print's checks compare with that list. Everything
-else photo-print checks still sees them: the pins that must not move, the print head's pins, and what is written while the head's supply is on.
+against the table EXTRA below (register -> bits they may change), then left out of what those checks compare with that list. Everything
+else they check still includes them: the pins that must not move, the print head's pins, and what is written while the head's supply is on.
 
     python3 tools/p5check.py aggregate OUT.json EXPECT < trace     (as check_writes.py)
     python3 tools/p5check.py report --image RUNS.json...
@@ -17,16 +17,14 @@ from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-P5 = HERE.parent.parent / 'c-programs' / 'photo-print'
-sys.path[:0] = [str(P5), str(HERE.parent / 'apx' / 'tools')]
+TOOLS = HERE.parent / 'apx' / 'tools'
+sys.path.insert(0, str(TOOLS))
 import check_writes as cw
-import rust_writes
 
 ELF = HERE / 'build' / 'devices.elf'
-SILENT = ('lib.rs', 'camera.rs', 'card.rs', 'display.rs', 'flash.rs', 'printer.rs', 'keys.rs', 'console.rs', 'time.rs', 'panic.rs', 'photo.c',
+SILENT = ('lib.rs', 'camera.rs', 'card.rs', 'display.rs', 'flash.rs', 'printer.rs', 'keys.rs', 'console.rs', 'time.rs', 'panic.rs', 'photo.rs',
           'storage.c', 'fatfs_diskio.c', 'ff.c', 'ffunicode.c', 'stock_loops.S')
 cw.IMAGE_ELF, cw.SILENT_FILES = ELF, SILENT
-rust_writes.install(cw)      # the sensor's and the capture block's writes: apx's Rust files, in place of photo-print's C files
 
 ALL = 0xffffffff
 EXTRA = {
@@ -94,7 +92,7 @@ def disasm(args):
         print('  problems: %s\n' % (problems or 'none'))
         return {pc: s for pc, s in sites.items() if s[1] not in EXTRA}
     cd.image = without
-    sys.argv = [str(P5 / 'check_disasm.py')] + args
+    sys.argv = [str(TOOLS / 'check_disasm.py')] + args
     return cd.main() or bool(problems)
 
 

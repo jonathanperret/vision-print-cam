@@ -1,18 +1,17 @@
 #!/usr/bin/env python3
-"""Host side of photo-print's picture path: test pictures, a Python model of photo.c, PNG writing. Host only.
+"""Host side of a printed photo: a Python model of apx's photo.rs, test pictures, PNG writing. Host only.
 
-    python3 photo_tools.py card OUT.pgm                 the test card (640 x 480 grey): arrow pointing up, TOP, L and R, a grey wedge
     python3 photo_tools.py dark OUT.pgm                 an all-black picture (a covered lens)
     python3 photo_tools.py frompng IN.png OUT.pgm       a picture (8-bit RGB or grey PNG, any size) as a 640 x 480 grey PGM (nearest)
-    python3 photo_tools.py model IN.pgm OUT.raw         what photo.c must make of it: the 512 x 384 print buffer (row k = dot k,
+    python3 photo_tools.py model IN.pgm OUT.raw         what photo.rs must make of it: the 512 x 384 print buffer (row k = dot k,
                                                         column t = line t), from a 640 x 480 grey frame (the luma plane the capture delivers)
     python3 photo_tools.py compare A.raw B.raw          byte comparison of two print buffers
     python3 photo_tools.py show BUF.raw OUT.png         a print buffer drawn as the picture (row k at the top = dot k, column t = line t)
     python3 photo_tools.py strip BUF.raw OUT.png        the same as the paper strip comes out (first line on top, dot 383 at the left: the
                                                         orientation in which printer4's HELLO read correctly, and the emulator's --paper)
 
-The model is written from the stock code independently of photo.c (stock 0x0204ba54 and 0x02049cfc..0x02049d34, see photo.c), so the
-emulator run's dumped buffer equal to the model's is a check of photo.c.
+The model is written from the stock code independently of photo.rs (stock 0x0204ba54 and 0x02049cfc..0x02049d34, see photo.rs), so the
+emulator run's dumped buffer equal to the model's is a check of photo.rs.
 """
 import re, struct, sys, zlib
 from pathlib import Path
@@ -72,38 +71,6 @@ def read_pgm(path):
     return [list(body[y * w:(y + 1) * w]) for y in range(h)]
 
 
-def font():
-    text = (HERE / 'font.inc').read_text()
-    glyphs = re.findall(r'\{([^}]*)\}', text.split('*/', 1)[1])
-    return [[int(x, 16) for x in g.split(',')] for g in glyphs]
-
-
-def card():
-    """640 x 480: white, 6-pixel black frame; an arrow pointing up on the left; TOP at the top in the middle; L at the left edge and R at
-    the right edge, half-way down; a 6-step grey wedge along the bottom, dark at the left"""
-    img = [[235] * CW for _ in range(CH)]
-    def box(x0, y0, x1, y1, v):
-        for y in range(max(0, y0), min(CH, y1)):
-            for x in range(max(0, x0), min(CW, x1)): img[y][x] = v
-    box(0, 0, CW, 6, 16); box(0, CH - 6, CW, CH, 16); box(0, 0, 6, CH, 16); box(CW - 6, 0, CW, CH, 16)
-    # arrow: shaft x 100..140, y 160..360; head a triangle from y 60 (tip) to 160, half-width 90 at its base
-    box(100, 160, 140, 360, 16)
-    for y in range(60, 160):
-        half = (y - 60) * 90 // 100
-        box(120 - half, y, 120 + half, y + 1, 16)
-    f = font()
-    def text(s, x0, y0, scale):
-        for i, ch in enumerate(s):
-            g = f[ord(ch) - 0x20]
-            for x in range(5):
-                for y in range(7):
-                    if g[x] >> y & 1: box(x0 + (6 * i + x) * scale, y0 + y * scale, x0 + (6 * i + x + 1) * scale, y0 + (y + 1) * scale, 16)
-    text('TOP', 250, 40, 14)
-    text('L', 30, 200, 10)
-    text('R', CW - 30 - 50, 200, 10)
-    for i, v in enumerate((16, 60, 100, 140, 180, 220)):
-        box(200 + 60 * i, 380, 200 + 60 * (i + 1), 440, v)
-    return img
 
 
 def scale_4_5(src):
@@ -160,8 +127,7 @@ def passes(v): return 0 if v > 248 else 32 - (v + 7) // 8
 
 if __name__ == '__main__':
     a = sys.argv[1:]
-    if a[:1] == ['card'] and len(a) == 2: write_pgm(a[1], card())
-    elif a[:1] == ['dark'] and len(a) == 2: write_pgm(a[1], [[0] * CW for _ in range(CH)])
+    if a[:1] == ['dark'] and len(a) == 2: write_pgm(a[1], [[0] * CW for _ in range(CH)])
     elif a[:1] == ['frompng'] and len(a) == 3:
         w, h, rows = read_png_grey(a[1])
         write_pgm(a[2], [[rows[y * h // CH][x * w // CW] for x in range(CW)] for y in range(CH)])

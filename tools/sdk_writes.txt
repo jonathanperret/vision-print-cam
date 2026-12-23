@@ -10,7 +10,7 @@
 #   only=FILE[:FUNCTION]      only that source file (or function) may make the write
 #
 # Made on 2026-12-23 from the emulator traces of preview, photo-print, devices, drive and pd1000, and only as wide as they are: nothing is
-# here that none of them does. Reviewed against AGENTS.md's hardware table, the SDK sources and c-programs/photo-print/NOTES.md.
+# here that none of them does. Reviewed against AGENTS.md's hardware table, the SDK sources and re/printer/photo-print.md.
 # Pin registers are base + 4 * bank (banks A..E = 0..4): 8000 level, 8040 direction, 8080 pull-up, 80c0 pull-down, 8100 function,
 # 8140, 81c0 force-high, 8200 force-low, 8380. 8340..837c are the pin selectors. Some directions never rise in the runs: left closed.
 #

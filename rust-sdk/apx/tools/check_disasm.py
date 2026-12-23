@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Static check of the built image: every l.mtspr in build/photo-print.disasm, with the register it writes and what it does to each bit.
+"""Static check of the built image: every l.mtspr in the image's listing (build/NAME.disasm), with the register it writes and what it does to each bit.
 Host only.
 
     python3 check_disasm.py            report; exit status 1 if a rule is broken
-    python3 check_disasm.py -v         also list every write site of printer_stock.c
+    python3 check_disasm.py -v         also list every write site of printhead.rs
 
 How each write is read from the listing: ../../tools/spr_flow.py (which bits it keeps as read, sets, clears or leaves unknown).
 
-Rules checked on photo-print (printer4's, with preview's rules for the sensor and capture files added as 1s and 1c):
+Rules (first written for the C programs photo-print and preview; 1s and 1c are for the sensor and capture files):
   0. PA9 is SET in exactly one place in the whole image: strobe_pulse's write of 0x8000; that function compares its argument with the
      cap (120 = 0x78) and reads PB6 (0x8004 bit 6) before that write, and clears bit 9 again after it (a pattern check on its listing).
      PB5 is changed only by head_latch, PD13/PD15 (0x800c and bank D configuration registers) only by head_shift_pass, head_pins_setup and
      head_pins_restore, 0x8348 (bits 0..2 only) and 0x9094 (bit 7 only) only by i2c_off and the two restores.
-  1. code from printer_stock.c: every write has a constant target, one of the registers of check_writes.py's PRINTER list. For the bank A
+  1. code from printhead.rs: every write has a constant target, one of the registers of check_writes.py's PRINTER list. For the bank A
      pin registers the value must be the register just read with at most: PA9's bit cleared (never set, never unknown) except in 0x8380
      where it may only be set; PA6's and PA7's bits set, cleared or taken from the entry snapshot as the rule table says, but in 0x8000
      kept as read, but PA3's bit, which may be set or cleared. Every other bit of bank A is kept as read. In bank B only 0x8004, every
@@ -21,15 +21,15 @@ Rules checked on photo-print (printer4's, with preview's rules for the sensor an
   1b. motor phases (printer3): the writes that change a phase bit are exactly the expected set: motor_half_step has 2 sites per phase
      (set, clear), motor_all_off 1 per phase (clear), in the stock order PD0, PE10, PA3, PE11; no other function of the image has a
      constant-target write to a pin register of bank A, D or E that does not keep the phase bits as read.
-  1s. code from sensor_stock.c (preview's rule 1): every write has a known target; pin registers only in bank D; in those, bit 0 (PD0)
+  1s. code from sensor.rs (preview's rule 1): every write has a known target; pin registers only in bank D; in those, bit 0 (PD0)
      is always "same as read"; no register outside SENSOR of check_writes.py; no bits outside that list's masks.
-  1c. code from capture_stock.c (preview's rule 1b): every write has a known target in CAPTURE; no pin register; in 0x8840 only bit 27
+  1c. code from capture.rs (preview's rule 1b): every write has a known target in CAPTURE; no pin register; in 0x8840 only bit 27
      and in 0x4800 only bit 14 are not "same as read".
-  2. code from main.c, photo.c, stubs.c and stock_loops.S: no l.mtspr at all. The two stock loops are byte-identical to re/stock-211646-app.bin at
+  2. code from the files of SILENT_FILES: no l.mtspr at all. The two stock loops are byte-identical to re/stock-211646-app.bin at
      0x020499c0 and 0x020272d8 and sit at the same address modulo 64.
   3. PA9 in the whole image: every write with the constant target 0x8000 (level), 0x8080 (pull-up) or 0x81c0 (force-high) keeps bit 9
      as read from that register or clears it. Every write to a pin register of bank B, D or E with a constant target keeps the bits of
-     PB0 PB1 PB5 PB6, PD0 PD13 PD15, PE10 PE11 PE15 as read, and every bank A one keeps PA3 (PD13/PD15: but in sensor_stock.c, the
+     PB0 PB1 PB5 PB6, PD0 PD13 PD15, PE10 PE11 PE15 as read, and every bank A one keeps PA3 (PD13/PD15: but in sensor.rs, the
      sensor's bus).
   4. all other code (the SDK, libc): every write to a pin register of bank A, B, D or E, and every write whose target is not a
      constant, either is listed as a write site in ../../tools/sdk_writes.txt (same function, file, target and bit effect),
@@ -53,7 +53,7 @@ def image(disasm, elf): return _image(disasm, elf, where)
 STOCK_LOOPS = (('pst_stock_delay20', 0x020499c0, 16), ('pst_stock_delay_ms', 0x020272d8, 15), ('pst_stock_delay500', 0x02049984, 15))
 def stock_loops(disasm, problems):
     """bytes of the two copied loops against the stock application image"""
-    stock = (HERE.parent.parent / 're' / 'stock-211646-app.bin').read_bytes()
+    stock = (HERE.parents[2] / 're' / 'stock-211646-app.bin').read_bytes()
     text = Path(disasm).read_text().split('\n')
     for name, address, count in STOCK_LOOPS:
         start = next(i for i, line in enumerate(text) if line.endswith('<%s>:' % name))
@@ -69,12 +69,12 @@ def stock_loops(disasm, problems):
 
 def main():
     verbose = '-v' in sys.argv
-    disasm = IMAGE_ELF.with_suffix('.disasm')      # build/photo-print.disasm (another image's when IMAGE_ELF is set by a caller)
+    disasm = IMAGE_ELF.with_suffix('.disasm')
     mine = image(disasm, IMAGE_ELF)
     allow = Allowed()
     def no_op(target, value): return value[1] == M and (value[0] == 'same' or (target is not None and value[0] == target))
     problems = []
-    print(f'photo-print: {len(mine)} l.mtspr instructions')
+    print(f'{IMAGE_ELF.stem}: {len(mine)} l.mtspr instructions')
 
     print('\n1. ' + EXPERIMENT_FILE)
     # bank A pin registers: (bits that may be set, bits that may be cleared, bits that may come from elsewhere = the entry snapshot)
@@ -223,7 +223,7 @@ def main():
         if verbose:
             for pc, name, value in entries: print('      %08x %-22s %s' % (pc, name, describe(value)))
 
-    print('\n2. main.c, photo.c, stubs.c, stock_loops.S')
+    print('\n2. ' + ', '.join(SILENT_FILES))
     count = 0
     loop_names = {name for name, address, n in STOCK_LOOPS}
     for pc, (name, file, target, value) in sorted(mine.items()):

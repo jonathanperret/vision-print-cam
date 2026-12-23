@@ -2,7 +2,7 @@
 //! breaks and stops. Programs only; the stock firmware is not judged. `--no-guard` turns it off, `--allow-flash-writes` only the flash rule.
 //!
 //! The rules look at the state of the pins, not at the program's source files. Which file may write which register is the business of the
-//! programs' own checks (`c-programs/*/check_writes.py`). Pins: AGENTS.md, `c-programs/photo-print/NOTES.md`.
+//! programs' own checks (`rust-sdk/apx/tools/check_writes.py`). Pins: AGENTS.md, `re/printer/photo-print.md`.
 //! A rule judges changes, so a program may inherit any state. Switching heat, supply or motor off is never refused.
 use crate::{elog, Emu, Host, RUNNING, STOP_REFUSED};
 

@@ -1,8 +1,8 @@
 #!/bin/bash
-# Run the pd1000 image in the Rust emulator with photo-print's bench models and photo-print's checks (../../c-programs/photo-print: check_writes.py,
+# Run the pd1000 image in the Rust emulator with the emulator's bench models and the checks of ../apx/tools ( check_writes.py,
 # check_disasm.py, check_head.py, through tools/p5check.py, which only points them at this image). Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && make && ./run_emu_checks.sh
-# Every register write of the SDK side must be in ../../tools/sdk_writes.txt, as in photo-print.
+# Every register write of the SDK side must be in ../../tools/sdk_writes.txt.
 # The capture block sends a synthetic scene (tools/gen_scene.py; the emulator's --scene): "busy" has edges around the reticle, "blank" none.
 # Output in emu-out/: per run a log, the write list (.json), the head log (.head) and its check (.head.txt), the receipt buffer dumped
 # from memory (-buffer.raw), the paper as the emulator draws it (-paper.png; its darkness curve is invented), the head's reconstruction
@@ -14,19 +14,19 @@ rm -f emu-out/pd1000-*
 ROOT=../..
 EMU=$ROOT/emu/target/release/vpcemu
 CHECK="python3 tools/p5check.py"
-HEAD="python3 $ROOT/c-programs/photo-print/check_head.py"
+HEAD="python3 $ROOT/rust-sdk/apx/tools/check_head.py"
 NM=$ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm
 TICKET=$($NM build/pd1000.elf | awk '$3 ~ /6TICKET$/ { print $1 }')
 export VPCEMU_TIMER3=1 VPCEMU_TE_MS=16.7
 python3 tools/gen_scene.py busy emu-out/busy.pgm
 python3 tools/gen_scene.py blank emu-out/blank.pgm
 
-# photo-print's start states (run_emu_checks.sh there)
+# start state
 STOCKLIKE="8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc,838c=0000ffff,8868=0456da2e,8848=01014003,884c=80000001,8850=37010001,8348=00000b43,9090=0000008f,9094=00000080"
 CAM="VPCEMU_SENSOR=1 VPCEMU_DVP=1"
 
 # expect (check_writes.py): steps:H1,H2,... one PB6 window per print, H half-steps in each (a receipt: 500 lines x 4 + feed 80 x 4 = 2320;
-#   0 = PB6 raised, then the job refused); refuse = PB6 never written; abort = nothing from printer_stock.c but pst_strobe_low.
+#   0 = PB6 raised, then the job refused); refuse = PB6 never written; abort = nothing from printhead.rs but pst_strobe_low.
 # lines (check_head.py): complete lines the head must receive in every window that printed (0: no head check).
 run() {   # name, expect, lines, seconds, scene, then emulator options, then "--", then environment assignments
     local name=pd1000-$1 expect=$2 lines=$3 seconds=$4 scene=$5; shift 5

@@ -2,7 +2,7 @@
 #
 #   make        build/preview-rs.elf + build/preview-rs.manifest.json (same format as the DOOM, preview and vpc-demo builds)
 #
-# The C side is ../../c-programs/preview/Makefile's, unchanged: the standalone SDK (../../appotech-sdk, which has the panel's TE sync), the same
+# The C side is the standalone SDK (../../appotech-sdk, which has the panel's TE sync), the same
 # files, flags and defines. Deliberately NOT built, as there: camera.c and camera_files.c (the Action Vision path pulses PD0, a motor
 # phase on this board), the printer, the flash driver, SD, FatFs, JPEG, audio, microphone, battery.
 # The Rust side is ../demo/Makefile's: one cargo call (rustc_codegen_gcc, -Zbuild-std) into one static library, linked by GCC.
@@ -48,7 +48,7 @@ BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $
     $(RUST_SRCS) preview.ld Makefile $(DUMP); \
     printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | shasum -a 256 | cut -c1-16)
 
-# ../../c-programs/preview/Makefile's flags.
+# The flags of the other programs.
 COMMON := -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections -fno-common -Wall -Wextra
 SDKDEFS := -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID=$(USB_VID) -DAPX_USB_PID=$(USB_PID) -DAPX_USB_FORCE_FULL_SPEED=0 \
     -DAPX_CPU_MHZ=$(CPU_MHZ) -DAPX_SPI_TRACE=0 -DAPX_TRACE_KEEP_WDT=0 -DAPX_LAUNCH_SETTLE_TICKS=0 -DAPX_LAUNCH_TRACE_MODE=0 \

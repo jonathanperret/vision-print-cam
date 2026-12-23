@@ -73,7 +73,7 @@ backed up; paper in the camera, battery charged):
 4. SHUTTER: "SAVING...", then `/PHOTOS/IMG0001.BMP`. Then M (the other lens) and SHUTTER again.
 5. DOWN: the paper moves 80 lines, nothing is heated. If it does not, stop here.
 6. UP: a framed text page with sixteen greys. Is the text readable, not mirrored? At any smell or smoke: POWER held 3 s once the job ends, unplug, and do not go on.
-7. PRINT: a photo, as photo-print prints them.
+7. PRINT: a photo.
 8. `tools/apxd.py logs` again and keep it in `logs/` (it has the saving time and each job's pulses and temperatures).
 9. POWER held 3 s: off. Then look at the two BMP files on a computer, and that the card's other files are intact.
 
