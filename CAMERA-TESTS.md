@@ -1,0 +1,39 @@
+# Tests to run on the camera
+
+What only the real camera can answer. **Ask the owner before each session.** Everything here is RAM only: no flash write. Tick a test off by
+moving its result, with date, build and log name, to the file it belongs to (AGENTS.md or the notes named).
+
+## Interrupts (background: `re/interrupts.md`)
+
+An SPR read outside the implemented set does not raise an exception on this chip: the CPU stalls and the watchdog resets it (SDK
+`research/spi-boot-recovery.md`, sister camera). So read the risky ones last, one at a time, logging before each read.
+
+| # | Test | How | What it settles |
+|---|---|---|---|
+| I1 | Read `0x4804`, `0x4800`, `0x480c` | read-only, first thing in a RAM image, before the SDK masks anything; the stock firmware reads or read-modify-writes all three | which lines go to `0x50` by default; what "none pending" reads as. If bit 7 is set the value was inherited from the stock firmware, which sets it |
+| I2 | Read `0x11` and `0x18` before and after a compare | read-only | whether `0x18` is the status register, an alias, or a separate enable register |
+| I3 | Read SRAM `0x00..0xff` and BootROM `0x100000..0x1003ff` from the loader | read-only, loader memory reads | the vectors the ROM installs; whether its first 1 KiB is really hidden |
+| I4 | One timer interrupt through vector `0x50` | small image: known values in all registers and the flags, own stub that dumps everything to memory, one shot, then masked. Printer untouched, PA9 driven low first | what the hardware saves, state of the enable bits on entry, whether `l.rfe` restores them and the flags |
+| I5 | The same through vector `0x80` | as I4, line routed by `0x4804` | whether the CPU switches register sets there (the stock stub saves only r9, EPCR, ESR), and whether r1 switches too |
+| I6 | Read the shadow registers (`0x400` up) and the configuration registers | **may stall and reset**; last | whether an RTOS can reach the other register set |
+| I7 | Two lines pending at once; an interrupt re-enabled inside a handler | after I4 and I5 | priority, nesting |
+| I8 | Latency and longest masked time, with DMA to the screen running | tick counter in the stub | whether sound, keys and capture can move to interrupts |
+
+After I1: correct the routing in `emu-rs/core/src/stock.rs`. After I4 and I5: replace its invented register copy by what was seen.
+Do not enable interrupts while the print head supply (PB6) is on: anything that delays the end of a strobe lengthens the heating.
+
+## Rust device bindings
+
+| # | Test | What it settles |
+|---|---|---|
+| R1 | The example program using flash (read only), memory card, sensors and printer, once it is merged; so far emulator only | the safe Rust layer on real hardware. Use a card whose contents are backed up |
+
+## Left open by earlier work (from AGENTS.md)
+
+| # | Test | What it settles |
+|---|---|---|
+| O1 | `0:/APPS/AUTOBOOT.TXT` with the `sdboot/` launcher | starting a program without a key press |
+| O2 | DOOM: finish E1M1 | that the map restarts instead of rebooting to the stock firmware |
+| O3 | DOOM: hold POWER 3 s | power-off from our code |
+| O4 | Battery level | not measured; the stock read uses a BootROM routine and PE15, whose role is unknown. **Leave PE15 alone** until the routine is understood |
+| O5 | Screenshots of the stock menus, by photographing the camera | whether the emulator's stock screens match |
