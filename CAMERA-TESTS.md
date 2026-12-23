@@ -12,19 +12,11 @@ An SPR read outside the implemented set does not raise an exception on this chip
 |---|---|---|---|
 | I1 | Read `0x4804`, `0x4800`, `0x480c` | read-only, first thing in a RAM image, before the SDK masks anything; the stock firmware reads or read-modify-writes all three | which lines go to `0x50` by default; what "none pending" reads as. If bit 7 is set the value was inherited from the stock firmware, which sets it |
 | I2 | Read `0x11` and `0x18` before and after a compare | read-only | whether `0x18` is the status register, an alias, or a separate enable register |
-| I3 | Read SRAM `0x00..0xff` and BootROM `0x100000..0x1003ff` from the loader | read-only, loader memory reads | the vectors the ROM installs; whether its first 1 KiB is really hidden. **Done in part on 2026-12-23**, see below; still to read: the stubs at SRAM `0x100..0x3ff` |
 | I4 | One timer interrupt through vector `0x50` | small image: known values in all registers and the flags, own stub that dumps everything to memory, one shot, then masked. Printer untouched, PA9 driven low first | what the hardware saves, state of the enable bits on entry, whether `l.rfe` restores them and the flags |
 | I5 | The same through vector `0x80` | as I4, line routed by `0x4804` | whether the CPU switches register sets there (the stock stub saves only r9, EPCR, ESR), and whether r1 switches too |
 | I6 | Read the shadow registers (`0x400` up) and the configuration registers | **may stall and reset**; last | whether an RTOS can reach the other register set |
 | I7 | Two lines pending at once; an interrupt re-enabled inside a handler | after I4 and I5 | priority, nesting |
 | I8 | Latency and longest masked time, with DMA to the screen running | tick counter in the stub | whether sound, keys and capture can move to interrupts |
-
-**I3 result** (2026-12-23, loader entered with `0xDA` from stock mode through the broker, `Cam.read_all`, read only): the BootROM's
-first 1 KiB at `0x100000` reads as all zeros, as in the published image. SRAM `0x00..0xff` holds 16 vectors 16 bytes apart, each one
-`l.j` and then zeros: `0x00` and `0x10` jump to `0x304`, `0x20` `0x158`, `0x30` `0x160`, `0x40` `0x168`, `0x50` `0x1cc`, `0x60` `0x170`,
-`0x70` `0x178`, `0x80` `0x2a4`, `0x90..0xf0` `0x180..0x1b0` (8 bytes apart). This is the loader's state, after the BootROM ran; the stock
-firmware may install other vectors. A second session 8 s later, to read `0x100..0x3ff`, timed out, and the camera came back in stock
-mode answering INQUIRY with an overflow error until power-cycled.
 
 After I1: correct the routing in `emu-rs/core/src/stock.rs`. After I4 and I5: replace its invented register copy by what was seen.
 Do not enable interrupts while the print head supply (PB6) is on: anything that delays the end of a strobe lengthens the heating.
@@ -78,3 +70,13 @@ backed up; paper in the camera, battery charged):
 
 Closed on 2026-12-23 (owner): O2, DOOM's E1M1 finished, the map restarts (in AGENTS.md); O3, power-off from DOOM, dropped as not
 interesting; O5, the emulator's stock screens match the camera's (in AGENTS.md).
+I3, the interrupt vectors read from the loader, done the same day (in `re/interrupts.md`, "Read from the loader").
+
+## USB trouble seen on 2026-12-23
+
+Entering the loader from stock mode (`tools/camusb.py`, through the broker) worked in 2 sessions (10:27 and 10:30) and failed in the others
+that morning, always at the first command, INQUIRY: a timeout or an overflow error. It failed the same way after a full power cycle with the cable
+out (10:32) and after a broker restart, and one session worked seconds after a failed one: so neither a power cycle nor a new broker is shown to help.
+**Cause not found.** To try first: the card's volume was not unmounted before any of these sessions, although AGENTS.md asks for it. If macOS is
+reading the card when the broker takes the interface, the camera may still be answering macOS's command (a guess that would fit both errors).
+R1 has not been run.

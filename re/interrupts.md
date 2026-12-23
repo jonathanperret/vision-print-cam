@@ -33,6 +33,17 @@ Whether `0x18` is the status register moved, a second name for it, or a separate
   does the reverse (all to `0x80` except 16, 23, 27 and what the firmware routes); both tables treat the other lines alike, so the
   stock firmware runs either way. Change it once `0x4804` has been read.
 
+## Read from the loader (test I3, 2026-12-23)
+
+On the camera, loader entered with `0xDA` from the running stock firmware, read-only memory reads (`Cam.read_all`):
+
+- SRAM `0x000..0x3ff` is byte-identical to the stock flash at `0x200..0x5ff`: the **stock firmware's** vectors and stubs, still there while the
+  loader runs (`0x50` jumps to `0x1cc`, which calls `0x02027010`; `0x80` to `0x2a4`, which calls `0x02026f30`; `0x00` and `0x10` to `0x304`; the
+  others to stubs that pass their own number to `0x1c2c`). The first 256 bytes read the same in two sessions.
+- So this does not show the vectors the BootROM uses. The loader did not put a table of its own there; where its vectors are, or whether it
+  polls, is still unknown.
+- BootROM `0x100000..0x1003ff` reads as zeros through the loader too, so the zeros of the published image are not a dumping error.
+
 ## Who saves the registers
 
 - Vector `0x50`: the stub (flash `0x3cc`; the BootROM's own at `0x4878` is alike) saves r2..r9, r11..r13, the odd registers r15..r31, EPCR
@@ -46,4 +57,4 @@ Whether `0x18` is the status register moved, a second name for it, or a separate
 - **144 MHz is the stock clock**, not an overclock: the flash bootstrap writes `885c=112a8800`, `8858=1123` (flash `0x15f4..0x1618`), or
   `885c=04650000`, `8858=1163` in its other branch, which looks like the same speed from another reference (inferred from the PLL2 pair
   scaling alike). `96 MHz` is what the BootROM's USB loader leaves. Printer strobes are counted in CPU loops: run that code at 144 MHz only.
-- The first 1 KiB of the BootROM image reads as zeros; the reset code and the ROM's vectors should be there, so they are probably hidden.
+- The first 1 KiB of the BootROM image reads as zeros; the reset code and the ROM's vectors should be there, so they are probably hidden (it reads as zeros on this camera too, see I3 above).
