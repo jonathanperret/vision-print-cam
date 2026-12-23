@@ -8,6 +8,7 @@
 # cycle count, PC and hashes of picture, RAM and registers). Re-record it only on purpose: tools/compare.py --record DIR.
 # Re-recorded on 2026-12-23 from vpcemu-rs, when the DOOM image moved to the shared SDK: with the old image the emulator still matched
 # the C emulator's recording exactly; with the new one the pictures and the sound are unchanged, sizes, cycle counts and hashes are not.
+# Again the same day for the DOOM image that can unpack its own data: pictures and sound unchanged.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"; cd "$here/.."
 out="$1"

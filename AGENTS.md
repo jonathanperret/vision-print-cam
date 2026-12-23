@@ -88,6 +88,8 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 ## Building and checking
 
 - Every image is run in the emulator first: each experiment folder has a `run_emu_checks.sh`.
+- Every program's `make` also makes an `.APX` file (8.3 name) for the card launcher; list and the Python-only way to make `DOOM.APX`, which holds
+  the game data and stays out of Git: `sdboot/README.md`.
 - Submodules: `appotech-sdk`, `Action_Digital_Kids_Camera_DOOM` (both on branch `vision-211646` of the owner's forks), `apxtool`
   (unmodified). Push a fork before the commit here that points to it. TinyUSB must be initialised inside `appotech-sdk`.
 - One SDK for everything, `appotech-sdk`, since 2026-12-23 (the DOOM port had its own copy). Two options from that copy are off unless a

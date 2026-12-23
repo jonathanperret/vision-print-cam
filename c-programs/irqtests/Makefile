@@ -49,7 +49,7 @@ FORCE:
 $(BUILD)/buildid.stamp: FORCE | $(BUILD)
 	@echo $(BUILD_ID) > $@.tmp; if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 $(BUILD)/sdk/debug.o $(BUILD)/sdk/trace.o $(BUILD)/app/main.o: $(BUILD)/buildid.stamp
-all: $(BUILD)/irqtests.manifest.json
+all: $(BUILD)/irqtests.manifest.json $(BUILD)/IRQTESTS.APX
 
 $(BUILD) $(BUILD)/sdk $(BUILD)/app $(BUILD)/tusb:
 	mkdir -p $@
@@ -92,6 +92,10 @@ $(BUILD)/irqtests.manifest.json: $(BUILD)/irqtests.elf
 	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/irqtests.clock-check.json
 	python3 $(TOOLS)/manifest.py $< --prefix "$(PREFIX)" --build-id $(BUILD_ID) --vid $(USB_VID) --pid $(USB_PID) \
 	    --opt=$(OPT_SDK) --lto=1 --heap $(HEAP_SIZE) --full-speed 0 --cpu-mhz $(CPU_MHZ) --board $(BOARD)
+
+# The same image as one file for the memory card (../../sdboot).
+$(BUILD)/IRQTESTS.APX: $(BUILD)/irqtests.manifest.json
+	python3 $(TOOLS)/pack_app.py $< --output $@
 
 clean:
 	rm -rf $(BUILD)

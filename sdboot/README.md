@@ -33,7 +33,7 @@ lists `PD1000.APX`, SHUTTER starts it and the game runs (sensor, viewfinder); `A
 `sd-write-test` passes all its steps on the model. To repeat it:
 
 ```sh
-python3 emu-rs/tools/mkfat32.py /tmp/card.img APPS/PD1000.APX=sdboot/build/PD1000.APX      # APPS/AUTOBOOT.TXT=@PD1000.APX for the autoboot
+python3 emu-rs/tools/mkfat32.py /tmp/card.img APPS/PD1000.APX=rust-sdk/pd1000/build/PD1000.APX      # APPS/AUTOBOOT.TXT=@PD1000.APX for the autoboot
 VPCEMU_TIMER3=1 VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=16.7 \
 VPCEMU_SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc,838c=0000ffff,8868=0456da2e,8848=01014003,884c=80000001,8850=37010001,8348=00000b43,9090=0000008f,9094=00000080 \
   emu-rs/target/release/vpcemu-rs run sdboot/build/sd-boot.manifest.json --sd /tmp/card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:/tmp/game.png -v
@@ -41,7 +41,7 @@ VPCEMU_SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc
 
 On the camera (owner, from the Mac; RAM only, gone at power-off):
 
-1. Copy `sdboot/build/PD1000.APX` (pd1000, build `4edc72e47faaf1ed` for the run below; the file now holds `be65184b73a4f3ee`, not yet run on the camera, packed with `pack_app.py`) into a folder `APPS` on the 2 GB FAT32 card
+1. Copy `rust-sdk/pd1000/build/PD1000.APX` (pd1000, build `4edc72e47faaf1ed` for the run below; the file now holds `be65184b73a4f3ee`, not yet run on the camera, packed with `pack_app.py`) into a folder `APPS` on the 2 GB FAT32 card
    (the owner's data stays as it is; the launcher only reads).
 2. `.venv/bin/python tools/ramlaunch.py sdboot/build/sd-boot.manifest.json`.
 3. The screen lists `PD1000.APX`; SHUTTER starts it. Expect the game as when launched over USB.
@@ -137,11 +137,23 @@ the real no-card boot delay; recovery practised (below).
 the hardware entry (short the flash lines while plugging USB in, `apxtool rom-rescue`) needs the camera opened. Read
 `research/spi-boot-recovery.md` before the first write, and keep `dumps/stock-flash.bin` (sha256 `10a80f9b…987c`) as the restore image.
 
+## The programs as `.APX` files
+
+`make` in each program's folder also makes its `.APX` file in `build/`: `PREVIEW`, `PHOTO`, `IRQTESTS`, `CPUTESTS` (`c-programs/`), `HELLO`
+(`rust-sdk/example`), `DEMO`, `PREVIEWR` (`preview-rs`), `KEYS` (`keymeasure`), `DEVICES`, `PD1000`, `DRIVE` (`rust-sdk/`) and `DOOM` (in the
+submodule's `firmware/build/vision-211646/`). Those of the Rust programs whose builds are in Git are there too. The launcher lists the
+first 12 files it finds. All twelve were started from the launcher in the emulator on 2026-12-23; on the camera only `PD1000.APX` has been.
+
+`DOOM.APX` contains the game data, compressed. It is not in Git; this makes it with Python alone, downloading the data (checksum verified):
+
+```sh
+python3 Action_Digital_Kids_Camera_DOOM/tools/pack_apx.py doom/image/doom.manifest.json --output DOOM.APX
+```
+
 ## Files
 
 | Path | What |
 |---|---|
 | `build/sd-boot.elf`, `.manifest.json`, segments | the launcher for this board (step 1) |
-| `build/PD1000.APX` | pd1000 packed for the card |
 | `SD-PINS.md` | the SD driver's register writes against the stock firmware's (static analysis) |
 | `appotech-sdk-sd-pins.patch` | the SDK change above, to apply to the fork |

@@ -1,7 +1,6 @@
 # drive: "Sunday Drive", a quiet drive through a small town, for the Vision Print Camera 211646. RAM image.
 #
 #   make        build/drive.elf + build/drive.manifest.json (same format as the other images)
-#   make app    build/DRIVE.APX, for /APPS on a memory card (../../sdboot)
 #   make test   the tests of core/ on this machine
 #
 # ../demo/Makefile's: the SDK's speaker driver plays without gaps. Beside it, for the postcard only, photo-print's
@@ -69,12 +68,12 @@ FORBIDDEN_SYMBOLS := apx_spi_program|apx_spi_erase_sector|apx_storage_format|f_m
 LTO_PLACED_OBJS := $(BUILD)/sdk/uart.o $(BUILD)/sdk/adc.o $(BUILD)/sdk/audio.o
 
 .DEFAULT_GOAL := all
-.PHONY: all app test clean FORCE
+.PHONY: all test clean FORCE
 FORCE:
 $(BUILD)/buildid.stamp: FORCE | $(BUILD)
 	@echo $(BUILD_ID) > $@.tmp; if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 $(BUILD)/sdk/debug.o $(BUILD)/sdk/trace.o: $(BUILD)/buildid.stamp
-all: $(BUILD)/drive.manifest.json
+all: $(BUILD)/drive.manifest.json $(BUILD)/DRIVE.APX
 
 $(BUILD) $(BUILD)/sdk $(BUILD)/tusb $(BUILD)/p5:
 	mkdir -p $@
@@ -128,11 +127,12 @@ $(BUILD)/drive.manifest.json: $(BUILD)/drive.elf
 	python3 $(TOOLS)/manifest.py $< --prefix "$(PREFIX)" --build-id $(BUILD_ID) --vid $(USB_VID) --pid $(USB_PID) \
 	    --opt=$(OPT_SDK) --lto=1 --heap $(HEAP_SIZE) --full-speed 0 --cpu-mhz $(CPU_MHZ) --board $(BOARD)
 
-app: $(BUILD)/DRIVE.APX
-$(BUILD)/DRIVE.APX: $(BUILD)/drive.manifest.json
-	python3 $(ROOT)/appotech-sdk/tools/pack_app.py $< --output $@
 test:
 	cd core && cargo test
+
+# The same image as one file for the memory card (../../sdboot).
+$(BUILD)/DRIVE.APX: $(BUILD)/drive.manifest.json
+	python3 $(TOOLS)/pack_app.py $< --output $@
 
 clean:
 	rm -rf $(BUILD) target

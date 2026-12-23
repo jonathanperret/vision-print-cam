@@ -16,7 +16,7 @@ stderr
   clear window 0x02220000 + 786432
   clear window 0x022e0000 + 1179648
   segment 0x02180000 doom.segment0.bin 68872 bytes
-  segment 0x02220000 doom.segment3.bin 755810 bytes
+  segment 0x02220000 doom.segment3.bin 756914 bytes
   WAD 1513900 bytes at 0x02000000, footer at 0x0217fff0
   entry 0x02180000
 [emu    0.0758s pc=0218d3e4] PLL1: CPU clock 144000000 Hz
@@ -25,7 +25,7 @@ stderr
 [uart    0.2390s] DOOM: usb up
 [uart    0.2391s] DOOM: image in place
 [uart    0.2869s] DOOM: engine state cleared
-[uart    0.2872s] DOOM for the Vision print camera, build 1eb5067ecd88c92c
+[uart    0.2872s] DOOM for the Vision print camera, build dfec6f5e71924253
 [emu    0.7192s pc=021826a8] backlight ON (PM 0x54 = 61)
 [uart    0.7385s] DOOM: display ready
 [uart    0.7388s] WAD already in RAM (1513900 bytes), SD card not used
@@ -56,7 +56,7 @@ stderr
 [uart    0.9687s] W_Init: Init WADfiles.
 [uart    0.9892s] M_Init: Init misc info.
 [shot    1.0009s] shot-1.png
-[trace] t_ps=1000888282800 cycles=140496544 pc=0222666c fb=92c0b6020277f001 ram=a27b439024c9b916 regs=73495e23afc5d745 frames=7 pixels=537600
+[trace] t_ps=1000888393904 cycles=140496560 pc=02182068 fb=92c0b6020277f001 ram=01a071f2f4c6aeaa regs=c486e9831542e28a frames=7 pixels=537600
 [uart    1.0138s] Alloc: 784 (22820)
 [uart    1.0198s] Free: 22036
 [uart    1.0424s] R_Init: DOOM refresh daemon.
@@ -150,14 +150,14 @@ stderr
 [uart    1.9845s] I_SetRes: Using resolution 120x160
 [uart    1.9846s] R_InitBuffer:
 [shot    3.5007s] shot-3.5.png
-[trace] t_ps=3500738483536 cycles=500498013 pc=022c5d88 fb=92c0b6020277f001 ram=1e06a81c0adbca65 regs=e6beee609965f583 frames=94 pixels=7219200
+[trace] t_ps=3500738768240 cycles=500498054 pc=022c5e58 fb=92c0b6020277f001 ram=6ffbcfbf55f2cf29 regs=d50dd967a67b81dc frames=94 pixels=7219200
 [shot    4.5007s] shot-4.5.png
-[trace] t_ps=4500678399952 cycles=644498577 pc=022c5ff4 fb=1edb72c9608d6113 ram=e0c30892f829ce25 regs=93f7d93be6e83366 frames=130 pixels=9984000
+[trace] t_ps=4500679031856 cycles=644498668 pc=02182078 fb=1edb72c9608d6113 ram=1e049a8d7462c228 regs=a0ce8dd7437b8c68 frames=130 pixels=9984000
 [uart    5.0733s] stats: 148 frames in 5010 ms (295 fps*10), 175 tics, audio underruns 0
 [shot    5.5006s] shot-5.5.png
-[trace] t_ps=5500618531632 cycles=788499172 pc=022c5fc8 fb=90a1ddcdb7356797 ram=6da71f64a3abbeeb regs=cf6f7cb977c25d06 frames=165 pixels=12672000
+[trace] t_ps=5500619017712 cycles=788499242 pc=022a2090 fb=90a1ddcdb7356797 ram=a600b44b7e18fc4f regs=dd2dca473ae4399e frames=165 pixels=12672000
 [shot    6.5006s] shot-6.5.png
-[trace] t_ps=6500558080016 cycles=932499683 pc=022c7908 fb=d1a3f6857af80e3e ram=9fd95984fb036557 regs=9c4b144f72c6a252 frames=199 pixels=15283200
+[trace] t_ps=6500558913296 cycles=932499803 pc=022c7c24 fb=d1a3f6857af80e3e ram=1163807b648d6ab0 regs=33e4df5f785d0868 frames=199 pixels=15283200
 [uart    7.0789s] Alloc: 36 (31872)
 [uart    7.0849s] Free: 31836
 [uart    7.0951s] Alloc: 36 (31872)
@@ -234,12 +234,12 @@ stderr
 [uart    7.8369s] Alloc: 284 (84228)
 [uart    7.8499s] Alloc: 284 (84512)
 [shot    8.0005s] shot-8.png
-[trace] t_ps=8000467468560 cycles=1148500459 pc=022c6024 fb=c6fe082eb808ef6e ram=bae4189439e6b4c5 regs=b0633981f6cc2613 frames=218 pixels=16742400
+[trace] t_ps=8000468406000 cycles=1148500594 pc=022c60b8 fb=c6fe082eb808ef6e ram=f0310c49a069d86b regs=d35c5c12be9c2b83 frames=218 pixels=16742400
 [shot   10.0003s] shot-10.png
-[trace] t_ps=10000348787408 cycles=1436501801 pc=02182060 fb=6555de5b60f4383d ram=ab0b66cd1063ec3b regs=fa5d1ad06cbc082b frames=280 pixels=21504000
+[trace] t_ps=10000349245712 cycles=1436501867 pc=022c60b0 fb=6555de5b60f4383d ram=30055efb4e242466 regs=347d0bf93fa5a23e frames=280 pixels=21504000
 [uart   10.0855s] stats: 134 frames in 5027 ms (266 fps*10), 351 tics, audio underruns 0
 [shot   11.3003s] shot-11.3.png
-[trace] t_ps=11300271135664 cycles=1623702600 pc=022c5fb0 fb=97db58adba30bfd8 ram=b13a16706aebe533 regs=e4b0df39bbef1d44 frames=326 pixels=25036800
+[trace] t_ps=11300271559248 cycles=1623702661 pc=02226710 fb=97db58adba30bfd8 ram=3b7002481f898a9b regs=1058dc76843d6f72 frames=326 pixels=25036800
 [uart   11.8483s] Alloc: 284 (84796)
 [uart   11.8584s] Alloc: 284 (85080)
 [uart   11.8780s] Alloc: 284 (85364)
@@ -248,7 +248,7 @@ stderr
 [uart   11.9145s] Alloc: 284 (86216)
 [uart   11.9310s] Alloc: 284 (86500)
 [shot   12.4002s] shot-12.4.png
-[trace] t_ps=12400205040944 cycles=1782103220 pc=022a2004 fb=17522c8bdab6cae7 ram=54e4f5d2d7b97a00 regs=483228a160ae0719 frames=364 pixels=27955200
+[trace] t_ps=12400205471472 cycles=1782103282 pc=02182078 fb=17522c8bdab6cae7 ram=137ee5dbc41ec8cd regs=3bae1473758149cf frames=364 pixels=27955200
 [shot   13.5001s] shot-13.5.png
-[trace] t_ps=13500139605904 cycles=1940503935 pc=022a203c fb=52b0829c815568a8 ram=2a812065234aa8ae regs=5102ba3ff777b6ff frames=403 pixels=30950400
-vpcemu: 14.000 emulated seconds in N s (Nx), still running; 420 DMA frames (30.0 per emulated second), 5579 PIO bytes, 32256000 panel pixels, pc=022c5f3c
+[trace] t_ps=13500139946160 cycles=1940503984 pc=022a2088 fb=52b0829c815568a8 ram=cc3ecf5bfa6d16c6 regs=598b500d2d17c8f0 frames=403 pixels=30950400
+vpcemu: 14.000 emulated seconds in N s (Nx), still running; 420 DMA frames (30.0 per emulated second), 5579 PIO bytes, 32256000 panel pixels, pc=022a2088

@@ -2,13 +2,13 @@
   "spi_entry": 35127308,
   "schema_version": 1,
   "entry": 35127296,
-  "build_id": "1eb5067ecd88c92c",
+  "build_id": "dfec6f5e71924253",
   "board": "vision-211646",
   "capabilities": {
     "cameras": 1,
     "printer": false
   },
-  "elf_sha256": "500ae3ba46bea182ddd33211285423cf35a99d1cfa075b70cb4c695bf637b711",
+  "elf_sha256": "68b06a1c2345e2ea747e09e514f2a2f2bb9900a91b1bd65f7b0689e6faf85787",
   "reservations": [
     [
       35127296,
@@ -38,15 +38,15 @@
       "bytes": 68872,
       "memory_bytes": 92216,
       "flags": 7,
-      "sha256": "4ec03081bea5f4e94ed7bdeaff416ab007a3185ce62e86851bb45d2e761ac8a3"
+      "sha256": "3aeb7bbd0c6748fd749c05300d5d5471eaf5acf4d0f42f5883280c078b2fe0f4"
     },
     {
       "address": 35782656,
       "file": "doom.segment3.bin",
-      "bytes": 755810,
-      "memory_bytes": 770104,
+      "bytes": 756914,
+      "memory_bytes": 771192,
       "flags": 7,
-      "sha256": "bc1e4dfc5b2b1459456a20d6c79403444669f82e924dfa746c6cd8472df3fea9"
+      "sha256": "5c2955008c136ef100463d22a8cd5fd0c5752a01df4cf421f6e37aaf00da2e88"
     }
   ],
   "clock_policy": "sdk-pll1-144",
@@ -130,7 +130,7 @@
     }
   },
   "fatfs_tables": {
-    "address": 36537524,
+    "address": 36538628,
     "bytes": 942,
     "reservation_bytes": 786432
   },
@@ -141,12 +141,12 @@
     "initialization": "zero enforced by launch preflight; conversion fills each active frame"
   },
   "audio_code": {
-    "address": 36514408,
+    "address": 36515512,
     "bytes": 4528,
     "table_bytes": 74
   },
   "camera_code": {
-    "address": 36511900,
+    "address": 36513004,
     "bytes": 1692,
     "table_bytes": 814,
     "sensor_init_sha256": "7733dd7322c73f8a02ec2c3a9953137dfa09917de252b2a4c7c7915fca5b8666"

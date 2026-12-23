@@ -89,6 +89,9 @@ sudo .venv/bin/python tools/camusb.py          # the USB broker, in its own term
     --data Action_Digital_Kids_Camera_DOOM/wad/doom1_e1m1.wad
 ```
 
+The same `make` also produces `DOOM.APX`, one file with the game data included (downloaded by the build), for the card launcher: see
+[sdboot/README.md](sdboot/README.md). Every other program's `make` produces its `.APX` file too.
+
 The camera must be plugged in with a FAT32 memory card in it; without a card it only appears as a webcam.
 
 **Emulator.** In Rust, native and in a browser: [try it](https://code.jonathanperret.net/vision-print-cam/), or
