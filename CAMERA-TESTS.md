@@ -60,7 +60,7 @@ was not part of the test; the owner saw it read 6 whatever else was pressed.
 | # | Test | What it settles |
 |---|---|---|
 | R1 | `rust-sdk/devices/`, build `f46c853cb2aa6f7b` (steps below); **ran on the camera 2026-12-23, result below the steps** | the safe Rust layer on real hardware: flash read by an image of ours, card used while the sensors run, photo saved, photo and text printed |
-| R2 | `rust-sdk/pd1000/`, the build in Git (`d1025aef7b1be946`) | the sensor code in Rust with this game's own frame handling: live picture, a shot, its print, the other lens (BACK held), power-off. The same sensor code ran in `devices` on 2026-12-23; the printer code is the Rust port too |
+| R2 | `rust-sdk/pd1000/`, the build in Git (`7c464a7bc618ec9c`) | the sensor code in Rust with this game's own frame handling: live picture, a shot, its print, the other lens (BACK held), power-off. The same sensor code ran in `devices` on 2026-12-23; the printer code is the Rust port too |
 
 Steps for R1 (RAM only; the flash is only read; **SHUTTER adds files to the card**, in `/PHOTOS`, so use the 2 GB card whose contents are
 backed up; paper in the camera, battery charged):

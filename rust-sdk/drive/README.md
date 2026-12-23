@@ -7,7 +7,8 @@ game speaks French; its name on the screen is "Balade du dimanche".
 
 ![A street by day](shots/street.png) ![Night](shots/night-junction.png) ![The postcard, as the emulator draws it](shots/postcard-emu.png)
 
-**Ran on the camera** on 2026-12-23, build `f1c0a1d16afd47e5`, the one here: everything works (figures below, "On the camera"). Town, names,
+**Ran on the camera** on 2026-12-23, build `f1c0a1d16afd47e5`: everything works (figures below, "On the camera"). The one here,
+`a0d8fe5778f34267`, has the printer in Rust and sets its pins up for a start from the flash, and has only run in the emulator. Town, names,
 sounds and drawings are made up here. On the web page: `?prog=drive`.
 
 ## Keys

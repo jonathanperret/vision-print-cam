@@ -144,12 +144,14 @@ pub struct Printer {
 }
 
 impl Printer {
-    /// Drives the head's strobe low (the stock firmware leaves it high) and checks every printer pin. Nothing heats or moves.
+    /// Drives the head's strobe low (the stock firmware leaves it high), sets the other printer pins up if the stock firmware has not (a
+    /// start from the flash) and checks them all. Nothing heats or moves.
     pub fn init() -> Result<Printer, PrintError> {
         if TAKEN.load(Ordering::Relaxed) {
             return Err(PrintError::InUse);
         }
         printhead::strobe_low();
+        printhead::cold_setup();
         let bad = printhead::check();
         if bad != 0 {
             println!("apx: printer: not ready ({bad:#x})");

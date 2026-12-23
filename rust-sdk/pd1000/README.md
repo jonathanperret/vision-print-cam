@@ -50,7 +50,7 @@ make -C rust-sdk/pd1000                                    # build/pd1000.elf + 
 .venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/PD1000.APX    # the owner's decision, with the broker running
 ```
 
-The built image is in Git (`build/PD1000.APX`, `build/pd1000.elf`; build `ea327d02052fd3a9`, rebuilt on 2026-12-23 with sensor selector 0 switched on for a start from the flash and with `apx`'s sensor code instead of the C files; not yet run on the camera), so the launch needs no toolchain.
+The built image is in Git (`build/PD1000.APX`, `build/pd1000.elf`; build `7c464a7bc618ec9c`, rebuilt on 2026-12-23 with sensor selector 0 switched on and the printer's pins set up for a start from the flash (in an emulated one it takes a shot and prints it) and with `apx`'s sensor and printer code instead of the C files; not yet run on the camera), so the launch needs no toolchain.
 Nothing goes to the flash or the card; a power cycle brings the stock firmware back. In the emulator:
 
 ```sh
@@ -89,8 +89,9 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
   development and a 500-line print, twice in one run (the second recognised as a place seen before); a second print right after the first (no wait between prints, as stock: each print takes its pulse lengths from the head's temperature band and refuses at band 8; the first build waited 5 s, dropped on the owner's remark, 2026-12-21); the result screen;
   the other lens; no shot on a blank wall; paper absent (refused before heating), paper running out at 10 s and the head turning hot at
   10 s (stopped after 110 lines, no feed; 112 with the emulator rebuilt on 2026-12-21, and 114 for the first build on it, so the
-  script's `steps:440` for these two runs now reports a difference that is only timing), too hot at the start (refused), PB6 found high at start (nothing done), a motor phase or the
-  latch in the wrong state (printer refused for the launch); French, sound off and power-off. photo-print's rules, through `tools/p5check.py`:
+  script's `steps:440` for these two runs now reports a difference that is only timing), too hot at the start (refused), PB6 found high at start (nothing done), a motor phase in
+  the wrong state (printer refused for the launch; a latch in the wrong state was refused too until 2026-12-23, and now means a start from
+  the flash: the pins are set up); French, sound off and power-off. photo-print's rules, through `tools/p5check.py`:
   every register write against the DOOM image's (234 registers, no problem), what is written while PB6 is high (only `printer_stock.c`
   and the SDK files it calls), PA9 rising only in `strobe_pulse`, the motor phase sequence (2320 half-steps per print, the stock order),
   the disassembly (`check_disasm.py`: no register write from the game's Rust files, the three stock loops byte-identical, no problem),

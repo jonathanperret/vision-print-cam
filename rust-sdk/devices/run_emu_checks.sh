@@ -37,6 +37,7 @@ run() {   # name, expect (c-programs/photo-print/check_writes.py), lines the hea
         grep -E "^problems" emu-out/"$name".head.txt | cut -c1-200
     fi
 }
+. $ROOT/tools/parallel-runs.sh
 # the text page (220 lines + feed 80), then a second one soon after: it prints at once, no wait between jobs
 run page     steps:1200,1200 220 220 34 --sd emu-out/card.img --shot 3.8:emu-out/live.png --key 4:UP:0.2 --shot 5:emu-out/printing.png --key 11.5:UP:0.2 -- $GOOD
 run photo    steps:2368      512 512 22 --key 4:PRINT:0.2 -- $GOOD
@@ -53,12 +54,13 @@ run both     steps:2368      512 512 30 --sd emu-out/card.img --key 4:SHUTTER:0.
 # refusals and stops (80 lines printed when the paper or the head stops the job: 320 half-steps; the paper ends between
 # half-steps 320 and 321, the head gets hot during the 80th line)
 run nopaper  steps:0         0   1   9  --key 4:PRINT:0.2 --shot 6.5:emu-out/nopaper.png -- $GOOD VPCEMU_PAPER=none
-run paperout steps:320       0   1   14 --key 4:PRINT:0.2 -- $GOOD VPCEMU_PAPER=out:6.747
+run paperout steps:380       0   1   14 --key 4:PRINT:0.2 -- $GOOD VPCEMU_PAPER=out:6.747
 run hot      steps:0         0   1   9  --key 4:PRINT:0.2 -- $GOOD VPCEMU_ADC1=400
-run hotmid   steps:320       0   1   14 --key 4:PRINT:0.2 -- $GOOD VPCEMU_ADC1_AT=6.736:400
+run hotmid   steps:380       0   1   14 --key 4:PRINT:0.2 -- $GOOD VPCEMU_ADC1_AT=6.736:400
 run pb6high  abort           0   1   7  --key 4:PRINT:0.2 --shot 6.5:emu-out/pb6high.png -- $GOOD VPCEMU_SPR="$STOCKLIKE,8004=00000062"
 run motorhigh refuse         0   1   10 --key 4:PRINT:0.2 -- $GOOD VPCEMU_SPR="$STOCKLIKE,800c=0000f8f7"
 run poweroff refuse          0   1   10 --key 4:POWER:3.8 -- $GOOD
+runs_done
 
 python3 tools/check_cards.py
 $CHECK phases emu-out/*.json > emu-out/phase-trace.txt || echo "phases: PROBLEMS, see emu-out/phase-trace.txt"

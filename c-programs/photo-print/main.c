@@ -705,6 +705,7 @@ int main(void) {
         screen_show();
     } else {
         pst_strobe_low();
+        pst_cold_setup();
         bad = pst_check(&why);
         if (bad) {
             screen_clear();

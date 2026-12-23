@@ -41,7 +41,7 @@ VPCEMU_SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc
 
 On the camera (owner, from the Mac; RAM only, gone at power-off):
 
-1. Copy `rust-sdk/pd1000/build/PD1000.APX` (pd1000, build `4edc72e47faaf1ed` for the run below; the file now holds `33989c037983d5bc`, not yet run on the camera, packed with `pack_app.py`) into a folder `APPS` on the 2 GB FAT32 card
+1. Copy `rust-sdk/pd1000/build/PD1000.APX` (pd1000, build `4edc72e47faaf1ed` for the run below; the file now holds `7c464a7bc618ec9c`, not yet run on the camera, packed with `pack_app.py`) into a folder `APPS` on the 2 GB FAT32 card
    (the owner's data stays as it is; the launcher only reads).
 2. `.venv/bin/python tools/ramlaunch.py sdboot/build/SDBOOT.APX`.
 3. The screen lists `PD1000.APX`; SHUTTER starts it. Expect the game as when launched over USB.

@@ -10,7 +10,7 @@ import sys
 
 MODULE = re.compile(r'_3apx(?:6(sensor)|7(capture))\d')      # Rust's v0 mangling: crate apx, module sensor or capture, then the function
 
-PRINTHEAD = {'pst_job', 'pst_strobe_low', 'strobe_pulse', 'head_shift_pass', 'head_latch', 'head_pins_setup', 'head_pins_restore', 'i2c_off',
+PRINTHEAD = {'pst_job', 'pst_strobe_low', 'pst_cold_setup', 'strobe_pulse', 'head_shift_pass', 'head_latch', 'head_pins_setup', 'head_pins_restore', 'i2c_off',
              'i2c_route_restore', 'i2c_controller_restore', 'thermistor_pin_setup', 'thermistor_pin_restore', 'paper_pin_setup',
              'paper_pin_restore', 'motor_half_step', 'motor_all_off'}
 

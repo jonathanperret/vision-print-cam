@@ -47,7 +47,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from check_writes import PRINTER, FORBIDDEN, TOOLCHAIN, IMAGE_ELF, DOOM_ELF, EXPERIMENT_FILE, SILENT_FILES, PA9, PA7, PA6, PB6, is_pin_register, bank, where
 from check_writes import SENSOR, CAPTURE, SENSOR_FILE, CAPTURE_FILE
-from check_writes import PA3, PD0, PE10, PE11, MOTOR_BITS, MOTOR_FUNCTIONS, PB5, PD13, PD15, HEAD_FUNCTIONS, HEAD_PINS, I2C_REGS
+from check_writes import PA3, PD0, PE10, PE11, MOTOR_BITS, MOTOR_FUNCTIONS, PB5, PD13, PD15, HEAD_FUNCTIONS, HEAD_PINS, I2C_REGS, SETUP_FUNCTION, SETUP_PINS
 
 M = 0xffffffff
 UNKNOWN = (None, 0, 0, M)                      # (spr, keep mask, ones mask, unknown mask); the remaining bits are zero
@@ -277,6 +277,10 @@ def main():
             0x838c: (HD, 0, HD)}
     for r in (0x80c0, 0x8100, 0x8140, 0x81c0, 0x8200): RULE[r] = (0, PA9 | PA6 | PA7, PA6 | PA7)
     for r in (0x804c, 0x808c, 0x80cc, 0x810c, 0x814c, 0x81cc, 0x820c): RULE[r] = (0, HD, HD)
+    # pst_cold_setup, and nothing else, makes the motor, supply and latch pins outputs
+    COLD = {base + 4 * b: ((bits, 0, 0) if base == 0x8380 else (0, bits, 0)) for b, bits in SETUP_PINS.items()
+            for base in (0x8040, 0x8080, 0x80c0, 0x8100, 0x8140, 0x81c0, 0x8200, 0x8380)}
+    COLD[0x8004] = (PB5, 0, 0)
     head_ok = lambda name: strip(name) in HEAD_FUNCTIONS
     per_target = defaultdict(list)
     for pc, (name, file, target, value) in sorted(mine.items()):
@@ -285,7 +289,7 @@ def main():
         if target is None: problems.append(f'{pc:x} {name}: target not a constant'); continue
         if target not in PRINTER: problems.append(f'{pc:x} {name}: writes {target:04x}, not a register of the experiment'); continue
         if is_pin_register(target):
-            may_set, may_clear, may_unknown = RULE[target]
+            may_set, may_clear, may_unknown = (COLD if strip(name) == SETUP_FUNCTION else RULE).get(target, (0, 0, 0))
             spr, keep, ones, unknown = value
             if spr != target: problems.append(f'{pc:x} {name}: {target:04x} is not written with the value read from it ({describe(value)})'); continue
             if ones & ~may_set: problems.append(f'{pc:x} {name}: {target:04x} sets {ones & ~may_set:08x}')
@@ -427,8 +431,9 @@ def main():
             if not ((kept | zeros(value)) & PA9) and not (target == 0x8000 and file == EXPERIMENT_FILE and strip(name) == 'strobe_pulse'):
                 problems.append(f'{pc:x} {name} ({file}): {target:04x} bit 9 (PA9) may be written 1 ({describe(value)})')
             print('  %04x %08x %-26s %-18s PA9 bit: %s' % (target, pc, name, file, 'kept as read' if kept & PA9 else 'cleared' if zeros(value) & PA9 else 'SET (the strobe)' if strip(name) == 'strobe_pulse' else 'NOT PROVEN'))
-        must_keep = FORBIDDEN.get(bank(target), 0) | (PB6 if bank(target) == 1 and not (file == EXPERIMENT_FILE and target == 0x8004) else 0)
-        if not (file == EXPERIMENT_FILE and strip(name) in MOTOR_FUNCTIONS and target in MOTOR_BITS):
+        setup = file == EXPERIMENT_FILE and strip(name) == SETUP_FUNCTION      # its bits: checked in 1
+        must_keep = FORBIDDEN.get(bank(target), 0) | (PB6 if bank(target) == 1 and not (file == EXPERIMENT_FILE and target == 0x8004) and not setup else 0)
+        if not setup and not (file == EXPERIMENT_FILE and strip(name) in MOTOR_FUNCTIONS and target in MOTOR_BITS):
             must_keep |= {0: PA3, 3: PD0, 4: PE10 | PE11}.get(bank(target), 0)
         if not (file == EXPERIMENT_FILE and strip(name) in HEAD_FUNCTIONS):
             must_keep |= HEAD_PINS.get(bank(target), 0) & ~((PD13 | PD15) if file == SENSOR_FILE and bank(target) == 3 else 0)

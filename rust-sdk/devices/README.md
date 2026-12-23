@@ -69,7 +69,7 @@ make                      # build/devices.elf, build/DEVICES.APX (Rust toolchain
 ./run_emu_checks.sh       # about 5 minutes; reports in emu-out/
 ```
 
-The built image is in Git (`build/DEVICES.APX`, `build/devices.elf`; build `ab7886d12ad03e2c`, made on the Mac). Results of 2026-12-23, **in the
+The built image is in Git (`build/DEVICES.APX`, `build/devices.elf`; build `85ff61510ab8a4ed`, made on the Mac). Results of 2026-12-23, **in the
 emulator**, 16 runs with photo-print's checks:
 
 | What | Result |
@@ -94,7 +94,9 @@ images in Git are unchanged.
 
 **On the camera** (2026-12-23): live view, saving to the card and printing all worked; the whole flash was read correctly
 (its settings sector has changed since `dumps/stock-flash.bin`, so the CRC is another one). Figures in `../../CAMERA-TESTS.md`, R1. That was build
-`f46c853cb2aa6f7b`; build `13632965db83fa78`, without the wait between jobs, ran on the camera the same day (owner: printing worked fine). The present one,
+`f46c853cb2aa6f7b`; build `13632965db83fa78`, without the wait between jobs, ran on the camera the same day (owner: printing worked fine). Build
 `ef3c1ac2a99b3948`, adds the dark screen at power-off, sensor selector 0 for a start from the flash, and the sensor code in Rust instead of C (same
 register writes in the emulator). It ran on the camera on 2026-12-23, launched over USB: two photos saved to the card (1.1 and 1.6 s), the lens
 changed, a print before and one after, each 512 lines + 80 fed, longest pulse 120; no sensor error in the log; owner: all worked.
+Build `9004c21fe10af25f`, with the printer in Rust, was launched on the camera the same day. The present one, `85ff61510ab8a4ed`, also sets the
+printer's pins up for a start from the flash; that has only run in the emulator.

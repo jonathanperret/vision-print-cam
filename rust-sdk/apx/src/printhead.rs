@@ -126,11 +126,35 @@ fn pst_strobe_low() {
     clear(A, PA9); // 0x0204ab30
 }
 
+/// After [`strobe_low`]: the other printer pins as the stock boot sets them (0x0204a9dc), if it has not run: a program started from the
+/// flash. Started from RAM, or with the supply reading on, this writes nothing.
+#[inline(never)]
+pub fn cold_setup() {
+    pst_cold_setup()
+}
+/// Unlike the stock boot, the levels go before the directions, and the supply is not raised for a moment first (0x0204aa28).
+#[unsafe(no_mangle)]
+#[inline(never)]
+fn pst_cold_setup() {
+    if output(B, PB5, true) || supply_high() {
+        return;
+    }
+    configure(B, PB6, false, false); // its level is low: just read
+    set(B, PB5); // 0x0204ab0c
+    configure(B, PB5, false, false); // 0x0204aafc
+    motor_all_off();
+    configure(D, PD0, false, false); // 0x0204aa6c
+    configure(E, PE10, false, false); // 0x0204aa90
+    configure(A, PA3, false, false); // 0x0204aab4
+    configure(E, PE11, false, false); // 0x0204aad8
+}
+
+/// Whether a pin is a plain output at this level.
+fn output(level: u32, bit: u32, high: bool) -> bool {
+    (read(level) & bit != 0) == high && [DIR, FORCE_HIGH, FORCE_LOW, R100, R140].iter().all(|k| read(level + k) & bit == 0)
+}
 /// Whether the printer's pins are as the stock firmware leaves them and [`strobe_low`] made them. 0, or bits: 1 supply, 2 strobe, 4 motor, 8 latch.
 pub fn check() -> u32 {
-    let output = |level: u32, bit: u32, high: bool| {
-        (read(level) & bit != 0) == high && [DIR, FORCE_HIGH, FORCE_LOW, R100, R140].iter().all(|k| read(level + k) & bit == 0)
-    };
     let motor = output(D, PD0, false) && output(E, PE10, false) && output(A, PA3, false) && output(E, PE11, false);
     !output(B, PB6, false) as u32 | (!output(A, PA9, false) as u32) << 1 | (!motor as u32) << 2 | (!output(B, PB5, true) as u32) << 3
 }

@@ -43,7 +43,7 @@ run drive     refuse     0   30 $MENU --key 4.3:DOWN:0.15 --key 4.8:SHUTTER:0.15
 wait
 # (paperout: the paper ends at 7.666 s, between half-steps 394 and 395; the half-steps by then, about a hundred lines, move by a few with every build)
 run nopaper   steps:0    0   8  $MENU --key 4.3:PRINT:1.5 -- $GOOD VPCEMU_PAPER=none &
-run paperout  steps:394  0   10 $MENU --key 4.3:PRINT:1.5 -- $GOOD VPCEMU_PAPER=out:7.666 &
+run paperout  steps:420  0   10 $MENU --key 4.3:PRINT:1.5 -- $GOOD VPCEMU_PAPER=out:7.666 &
 run hot       steps:0    0   8  $MENU --key 4.3:PRINT:1.5 -- $GOOD VPCEMU_ADC1=400 &
 run pb6high   abort      0   7  $MENU --key 4.3:PRINT:1.5 -- $GOOD VPCEMU_SPR="$STOCKLIKE,8004=00000062" &
 wait

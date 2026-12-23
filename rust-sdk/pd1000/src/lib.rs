@@ -914,6 +914,7 @@ pub extern "C" fn main() -> i32 {
         message(&["CHECK HARDWARE", "PRINT HEAD SUPPLY", "FOUND ON", "POWER 3S: OFF"], false);
     } else {
         printhead::strobe_low();
+        printhead::cold_setup();
         let bad = printhead::check();
         game.printer_ok = bad == 0;
         if bad != 0 {
