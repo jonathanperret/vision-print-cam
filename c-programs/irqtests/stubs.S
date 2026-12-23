@@ -351,7 +351,8 @@ irt_flags:
     l.sw 4(r3),r7
     l.jr r9
 
-/* void irt_drop_icache(void): instruction cache off, which drops its lines, and on again (as the SDK's runtime.c and app_launch_tramp.S) */
+/* void irt_drop_icache(void): instruction cache off, 0x2008 = 0, on again (as the stock firmware, 0x02027384). Off and on alone keeps the old
+ * lines: measured on the camera, ../cputests. The builds run on 2026-12-23 did only that. */
     .global irt_drop_icache
     .type irt_drop_icache,@function
 irt_drop_icache:
@@ -359,6 +360,7 @@ irt_drop_icache:
     l.mfspr r7,r6,0
     l.andi r8,r7,0xfffe
     l.mtspr r6,r8,0
+    l.mtspr r0,r0,0x2008
     l.nop
     l.nop
     l.mtspr r6,r7,0

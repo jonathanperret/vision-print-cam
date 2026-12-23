@@ -16,7 +16,8 @@ the long version of this file as of 2026-12-23), with a line here only if others
   The stock firmware itself does write its settings sector, `0x1f8000`.
 - **Never put a file named `DestBin.bin` in a card's root folder**: the stock firmware would erase the whole flash at power-on and
   program the file in its place, with no check (`sdboot/STOCK-UPDATER.md`).
-- **Ask the owner before each launch on the camera** (`ramlaunch.py`) and each test session.
+- **Launching on the camera** (`ramlaunch.py`) and unmounting its card first: no need to ask while the owner's broker (`tools/camusb.py`) is
+  running (owner, 2026-12-23). If it is not running, ask. This covers RAM launches only, never a flash write.
 - **Take pins and timings from this camera's own firmware**, not from the other boards. Do not launch
   the Vision or Silvergear builds on it "to see": this board has a print head and a motor, and a wrong
   pin assignment could energise them. The same goes for the SDK's camera, printer and SD examples, and for the launch and install
@@ -51,7 +52,7 @@ the long version of this file as of 2026-12-23), with a line here only if others
 | Power-up | As the Action Vision (`apx_power_domain_enable`). A program started from the flash must do this before using the sensors; one started in RAM inherits it from the stock firmware (Julien Dorra's report, 2026-12-23) |
 | Image sensors | Two, one at a time, both ID `39` at I2C `42/43`: index 0 is the front lens, index 1 the selfie lens (screen side; its picture is mirrored). I2C on PD13/PD15, **shared with the print head**; MCLK PD10; data and sync PD2..9, 11, 12, 14. Power-down, active high: PD1 (index 0), `8868` bit 12 (index 1). 640x480, about 12 frames per second. Working code: `c-programs/preview/`, `c-programs/photo-print/`; analysis: `re/sensor/notes.md` |
 | Printer | 384 dots, all bit-banged: PB6 head supply (high on), PA9 strobe (high heats), PB5 latch (idle high), PD13 clock, PD15 data, motor PD0/PE10/PA3/PE11, paper sensor PA7 (0 = paper, valid only with PB6 on), thermistor PA6 on ADC 1 (stock refuses at 404 or less). Rows are laid out reversed across the 384 dots. The stock busy loops last 1.333 times their nominal time. Stock takes no pause between jobs. Working code: `c-programs/photo-print/`; notes: `c-programs/photo-print/NOTES.md`, and of the earlier steps `re/printer/printer1.md` to `printer4.md` |
-| Interrupts, CPU | Measured on the camera: `re/interrupts.md` |
+| Interrupts, CPU | Measured on the camera: `re/interrupts.md`, `c-programs/cputests/RESULTS.md`. **Unaligned loads and stores are silently skipped.** After writing code, SPR `0x2008` = 0 while the instruction cache is off; off and on alone keeps the old code. Two caches of 8 KB; a miss costs about 41 cycles; multiply and divide 16 |
 | Battery | 3.7 V 1300 mAh (label). Level never measured by our code |
 
 The screen side is like the Silvergear's; flash, power and USB are like the Action Vision's.
@@ -78,7 +79,7 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
 
 1. The owner starts the root broker once per work session: `sudo .venv/bin/python tools/camusb.py`. The other tools then run
    without sudo. It passes any SCSI command to those USB ids; it does not protect the flash.
-2. Unmount the card, ask the owner, then `.venv/bin/python tools/ramlaunch.py DIR/build/NAME.APX` (`--dry-run` opens no USB).
+2. Unmount the card, then `.venv/bin/python tools/ramlaunch.py DIR/build/NAME.APX` (`--dry-run` opens no USB).
    It uploads what is in the file and starts it, nothing else.
    It works from stock mode, from a running image of ours, or from the loader.
 3. `tools/apxd.py`: `info`, `logs`, `follow`, `keys [seconds]`, `reboot`.
@@ -120,7 +121,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `c-programs/preview/` | Live preview from both lenses. Ran |
 | `c-programs/photo-print/` | Prints a photo taken with the camera (named `printer5` until 2026-12-23, also in its logs). Ran. The steps before it (`printer1` to `printer4`, `sensorid`) are in Git up to commit `686abc0`, their notes in `re/printer/` and `re/sensor/` |
 | `c-programs/irqtests/` | Interrupt tests I1 to I8. Ran, all done |
-| `c-programs/cputests/` | Times or guards code sent over USB (tests C1 to C7) |
+| `c-programs/cputests/` | Times or guards code sent over USB (tests C1 to C7). Ran, all done: `RESULTS.md` |
 | `sdboot/` | Launcher that starts images from the memory card. Ran, from RAM. `hook/`: the same at power-on, **would need the flash** |
 | **Rust** `rust-sdk/` | `REPORT.md`, `NOTES.md`: how Rust works on this CPU |
 | `rust-sdk/apx/`, `apx-sys/` | Our Rust library: screen, keys (several at once: `multikeys`), sensors, printer, card, flash (read only) |

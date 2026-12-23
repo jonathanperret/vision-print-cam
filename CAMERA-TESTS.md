@@ -1,6 +1,6 @@
 # Tests to run on the camera
 
-What only the real camera can answer. **Ask the owner before each session.** Everything here is RAM only: no flash write (V2 and V3 carry a risk of one, see there). Tick a test off by
+What only the real camera can answer. RAM launches need no question while the owner's broker is running (`AGENTS.md`); the tests that ask for a go-ahead below still do. Everything here is RAM only: no flash write (V2 and V3 carry a risk of one, see there). Tick a test off by
 moving its result, with date, build and log name, to the file it belongs to (AGENTS.md or the notes named).
 
 ## Interrupts (background: `re/interrupts.md`)
@@ -10,9 +10,8 @@ Do not enable interrupts while the print head supply (PB6) is on: anything that 
 
 ## The CPU itself (`c-programs/cputests/`)
 
-C1 to C7: speed of instructions, memory and caches, odd results, optional instructions, exceptions; what each is and how to run it: `c-programs/cputests/README.md`.
-**Not run yet**: checked in the emulator only. The first launch (2026-12-23, 15:06) did not take place: `irqtests` was told to go back to the loader, the camera
-left USB and did not come back in 25 s, nor in the minute after. Nothing had been sent. It took the reset hole to bring it back: "Black screen", at the end.
+C1 to C7 **done on 2026-12-23**: `c-programs/cputests/RESULTS.md`. Left: C8, the vendor's own opcodes (`run.py --cust`), only if they are ever needed.
+Launching from stock mode worked every time that day; sending a running image back to the loader is what left the camera black (last section).
 
 ## USB entry (background: `re/usb-entry.md`)
 

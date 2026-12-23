@@ -39,7 +39,7 @@ enum { F_SCREEN = 1, F_DROP_EACH = 2 };
 enum { P_NONE, P_DROP, P_RING, P_JUMPS };
 #define VAR(address) (*(volatile uint32_t *)(uintptr_t)(address))
 extern void eng_time(uint32_t code, const volatile uint32_t *args), eng_guard(uint32_t code, const volatile uint32_t *args, uint32_t flags);
-extern void eng_exception(void), eng_drop_icache(void);
+extern void eng_exception(void), eng_drop_icache(void), eng_toggle_icache(void);
 
 static void poll(void) { apx_debug_poll(); apx_buttons_poll(); apx_display_poll(); apx_maintenance(); }
 static uint32_t ms_now(void) { const uint32_t t = apx_ticks(); return (t >> 12) * 125u + (((t & 4095u) * 125u) >> 12); }
@@ -65,6 +65,37 @@ static void keys(void) {
         (void)apx_power_off();                          /* returns only on failure */
         apx_display_backlight(1);
         armed = holding = 0;
+    }
+}
+
+/* ------------------------------------------------------------------ old code out of the instruction cache
+ * 64 KB of l.nop and a return: running it replaces what the cache holds, whatever the control register does. */
+#define SWEEP_WORDS 16384u
+static uint32_t sweep[SWEEP_WORDS + 8u] __attribute__((section(".screen_buffer"), aligned(32)));
+static void sweep_make(void) {
+    for (unsigned i = 0; i < SWEEP_WORDS; ++i) sweep[i] = 0x15000000u;
+    sweep[SWEEP_WORDS] = 0x44004800u;                   /* l.jr r9 */
+    for (unsigned i = 1; i < 8; ++i) sweep[SWEEP_WORDS + i] = 0x15000000u;
+    apx_cache_flush_range(sweep, sweep + SWEEP_WORDS + 8u);
+}
+static void sweep_run(void) { ((void (*)(void))(uintptr_t)sweep)(); }
+/* Which way makes the CPU see new code at an address it has just run? Bit i set = round i still ran the old code. */
+static void no_drop(void) { }
+static void icache_compare(void) {
+    static const struct { const char *name; void (*drop)(void); } way[] = {
+        {"nothing", no_drop}, {"off and on", eng_toggle_icache}, {"off, 2008, on", eng_drop_icache}, {"64K of other code", sweep_run}};
+    volatile uint32_t *code = (volatile uint32_t *)WORK_START;
+    for (unsigned w = 0; w < sizeof way / sizeof way[0]; ++w) {
+        uint32_t stale = 0;
+        for (uint32_t i = 0; i < 16; ++i) {
+            code[0] = 0xa9600000u | (w << 8) | i;       /* l.ori r11,r0,value */
+            code[1] = 0x44004800u; code[2] = code[3] = 0x15000000u;
+            apx_cache_flush_range((void *)(uintptr_t)WORK_START, (void *)(uintptr_t)(WORK_START + 16u));
+            if (i) way[w].drop(); else { sweep_run(); eng_drop_icache(); }
+            if (((uint32_t (*)(void))(uintptr_t)WORK_START)() != ((w << 8) | i)) stale |= 1u << i;
+        }
+        printf("new code seen after %s: %s (%04lx)\n", way[w].name, stale ? "NO" : "yes", (unsigned long)stale);
+        apx_maintenance();
     }
 }
 
@@ -190,6 +221,7 @@ static void run_job(const volatile uint32_t *j, volatile uint32_t *r) {
     if (!prepare(j[J_PREP], j[J_P0], j[J_P1], j[J_P2], j[J_P3])) { r[0] = 3; return; }
     for (unsigned i = 0; i < n; ++i) VAR(code + 4u * i) = j[J_HEADER + i];
     if (n && code >= WORK_START) apx_cache_flush_range((void *)(uintptr_t)code, (void *)(uintptr_t)(code + 4u * n));
+    sweep_run();
     eng_drop_icache();
     if (j[J_KIND] == TIMED) {
         uint32_t least = 0xffffffffu, most = 0, total = 0, ticks = 0, busy = 0;
@@ -262,6 +294,8 @@ int main(void) {
     screen_line(14, "POWER 3S = OFF");
     screen_show();
     if (supply) for (;;) { poll(); keys(); }
+
+    sweep_make(); icache_compare(); flush_uart();
 
     JOBS[1] = 0;                    /* the list is written while the program runs: over USB, or by the emulator's --ram-at */
     for (unsigned lists = 0;;) {

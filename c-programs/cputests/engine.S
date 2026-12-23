@@ -99,12 +99,26 @@ eng_exception:
     l.rfe
     l.nop
 
-    .global eng_drop_icache
-eng_drop_icache:                    /* as ../irqtests/stubs.S */
+    .global eng_toggle_icache
+eng_toggle_icache:                  /* off and on only, as ../irqtests/stubs.S; kept for the start-up comparison in main.c */
     l.ori r6,r0,0x2000
     l.mfspr r7,r6,0
     l.andi r8,r7,0xfffe
     l.mtspr r6,r8,0
+    l.nop
+    l.nop
+    l.mtspr r6,r7,0
+    l.nop
+    l.jr r9
+    l.nop
+
+    .global eng_drop_icache
+eng_drop_icache:                    /* off, 0x2008 = 0, on: as the SDK (app_launch.c, spi_overlay.c) */
+    l.ori r6,r0,0x2000
+    l.mfspr r7,r6,0
+    l.andi r8,r7,0xfffe
+    l.mtspr r6,r8,0
+    l.mtspr r0,r0,0x2008
     l.nop
     l.nop
     l.mtspr r6,r7,0
