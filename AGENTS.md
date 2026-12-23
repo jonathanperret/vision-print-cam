@@ -100,7 +100,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
   then run on the `check/...` branch after the merge and you fix what they find. Otherwise merge when green.
 - New programs are in Rust, using only the SDK and `rust-sdk/`. Do not add drivers to the C SDK (owner, 2026-12-23).
 - Every program's `make` also makes an `.APX` file (8.3 name) for the card launcher; list: `sdboot/README.md`. It is the only form
-  programs are launched and kept in Git in; the manifest and segment files are steps of the build. `doom/image/DOOM.APX` holds the
+  programs are launched and kept in Git in; **ELF files are not committed** (owner, 2026-12-23): `make` gives them, and GitHub's checks build `devices` from source. `doom/image/DOOM.APX` holds the
   shareware game data; the owner agreed to keep shareware data in this repository (2026-12-23).
 - Submodules: `appotech-sdk`, `Action_Digital_Kids_Camera_DOOM` (both on branch `vision-211646` of the owner's forks), `apxtool`
   (unmodified). Push a fork before the commit here that points to it. TinyUSB must be initialised inside `appotech-sdk`.

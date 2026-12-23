@@ -34,6 +34,7 @@ doom/e1maps/trimmed/
 
 # our images (c-programs/, rust-sdk/, sdboot/): build outputs, emulator runs, and listings quoted from the stock firmware
 */build/
+*.elf
 c-programs/*/build/
 */emu-out/
 c-programs/*/emu-out/

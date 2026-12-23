@@ -38,24 +38,35 @@ jobs:
         run: |
           git submodule update --init appotech-sdk Action_Digital_Kids_Camera_DOOM
           git -C appotech-sdk submodule update --init third_party/tinyusb
-          brew install -q gmp mpfr libmpc isl coreutils
+          brew install -q gmp mpfr libmpc isl zstd coreutils &
+          rustup toolchain install nightly-2026-12-20 --profile minimal --component rust-src --no-self-update &      # the channel in the Rust toolchain's rust-toolchain.toml
+          gh release download "$TOOLCHAIN" -D "$RUNNER_TEMP"
+          (cd "$RUNNER_TEMP" && shasum -a 256 -c SHA256SUMS)
+          # as rust-sdk/REPORT.md says
+          C=$PWD/appotech-sdk/toolchain/install T=$PWD/rust-sdk/toolchain; mkdir -p "$T" "$RUNNER_TEMP/c" "$(dirname "$C")"
+          tar -xzf "$RUNNER_TEMP/or1k-appotech-elf-macos-arm64.tar.gz" -C "$RUNNER_TEMP/c"
+          tar -xzf "$RUNNER_TEMP/rust-jt5295-macos-arm64.tar.gz" -C "$T"
+          bin=$(find "$RUNNER_TEMP/c" -name or1k-appotech-elf-gcc -path '*bin*' | head -1); mv "$(dirname "$(dirname "$bin")")" "$C"
+          mv "$T/pkg/rustc_codegen_gcc" "$T/"; mkdir -p "$T/gcc-install/or1k-appotech-elf/bin"
+          for tool in as ld; do ln -sf "$C/bin/or1k-appotech-elf-$tool" "$T/gcc-install/or1k-appotech-elf/bin/$tool"; done
+          wait
           python3 -m pip install -q --break-system-packages pyelftools pillow
-          gh release download "$TOOLCHAIN" -p or1k-appotech-elf-macos-arm64.tar.gz -p SHA256SUMS -D "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP" && grep or1k SHA256SUMS | shasum -a 256 -c - && mkdir c && tar -xzf or1k-appotech-elf-macos-arm64.tar.gz -C c
-          bin=$(find c -name or1k-appotech-elf-gcc -path '*bin*' | head -1); mkdir -p "$GITHUB_WORKSPACE/appotech-sdk/toolchain"
-          mv "$(dirname "$(dirname "$bin")")" "$GITHUB_WORKSPACE/appotech-sdk/toolchain/install"
           echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
 
-      - name: Emulator
-        run: cd emu && cargo build --release -p vpcemu
-
-      - name: DOOM (that the C SDK still compiles), and the listings the checks read
+      # Three builds at once. devices comes from its sources: its checks need the symbols, and only the .APX is in Git.
+      - name: The emulator, devices, and DOOM (that the C SDK still compiles)
         run: |
-          python3 doom/music/gen_tables.py doom/music/shareware/doom1.wad doom/music
-          cp doom/music/music_data.inc Action_Digital_Kids_Camera_DOOM/firmware/port/
-          make -C Action_Digital_Kids_Camera_DOOM/firmware BOARD=vision-211646 BUILD=build/vision-211646 build/vision-211646/DOOM.APX > doom.log 2>&1 || { tail -40 doom.log; exit 1; }
+          (cd emu && cargo build --release -p vpcemu) > emu.log 2>&1 & emu=$!
+          make -C rust-sdk/devices > devices.log 2>&1 & devices=$!
+          (python3 doom/music/gen_tables.py doom/music/shareware/doom1.wad doom/music
+           cp doom/music/music_data.inc Action_Digital_Kids_Camera_DOOM/firmware/port/
+           make -C Action_Digital_Kids_Camera_DOOM/firmware BOARD=vision-211646 BUILD=build/vision-211646 build/vision-211646/DOOM.APX) > doom.log 2>&1 & doom=$!
           python3 re/prepare.py
-          for e in rust-sdk/*/build/*.elf; do appotech-sdk/toolchain/install/bin/or1k-appotech-elf-objdump -d $e > ${e%.elf}.disasm; done
+          bad=0
+          wait $emu || { tail -40 emu.log; bad=1; }
+          wait $devices || { tail -40 devices.log; bad=1; }
+          wait $doom || { tail -40 doom.log; bad=1; }
+          exit $bad
 
       - name: Checks
         env:

@@ -150,6 +150,6 @@ first 12 files it finds. All of them were started from the launcher in the emula
 
 | Path | What |
 |---|---|
-| `build/SDBOOT.APX`, `build/sd-boot.elf` | the launcher for this board (step 1) |
+| `build/SDBOOT.APX` | the launcher for this board (step 1) |
 | `SD-PINS.md` | the SD driver's register writes against the stock firmware's (static analysis) |
 | `appotech-sdk-sd-pins.patch` | the SDK change above, to apply to the fork |
