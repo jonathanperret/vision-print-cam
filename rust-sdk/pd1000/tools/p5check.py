@@ -6,7 +6,7 @@ Same checks, same rules, with these differences, set here and nowhere else:
   * the files that must write no register at all are the game's Rust files (lib.rs and the pd1000-core crate) instead of photo-print's
     main.c, photo.c, stubs.c (stock_loops.S stays: it is linked here too);
   * the sensor's and the capture block's writes come from apx's sensor.rs and capture.rs, under the rules of the C files they are ports of;
-  * nothing else: printer_stock.c is photo-print's file, compiled unchanged.
+  * the printer's come from apx's printhead.rs, under the rules of printer_stock.c.
 
     python3 tools/p5check.py aggregate OUT.json EXPECT < trace     (as check_writes.py)
     python3 tools/p5check.py report --image RUNS.json... --doom DOOM.json...

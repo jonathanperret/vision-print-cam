@@ -55,8 +55,7 @@ The values of key pairs were measured on the camera (`re/keys/README.md`).
 | `run_emu_checks.sh`, `tools/p5check.py` | photo-print's register and print-head checks on this image |
 | `tools/fps.sh`, `tools/profile.sh` | frame times, and where they go |
 
-`make` builds the image on `appotech-sdk`, as `../demo`, with photo-print's printer files compiled
-unchanged beside it, so sound and printing are in one image; `make` also makes `build/DRIVE.APX` for `/APPS` on the card.
+`make` builds the image on `appotech-sdk`, as `../demo`; the printer is `apx`'s, in Rust; `make` also makes `build/DRIVE.APX` for `/APPS` on the card.
 
 How it keeps the pace: the town is 32 x 32 tiles of 32 m, drawn from far to near without a depth buffer up to about 190 m, where haze takes
 over. Before drawing, the houses in view are projected from near to far onto a skyline of 40 columns, and tiles, houses, trees and parked

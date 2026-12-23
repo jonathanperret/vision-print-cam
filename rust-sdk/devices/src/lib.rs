@@ -204,7 +204,6 @@ fn print_error(e: PrintError) -> &'static str {
     match e {
         PrintError::NoPaper => "NO PAPER",
         PrintError::TooHot => "HEAD TOO HOT",
-        PrintError::TooDark { .. } => "TOO DARK TO PRINT",
         PrintError::Pins(_) => "PRINTER NOT READY",
         _ => "PRINT ERROR",
     }

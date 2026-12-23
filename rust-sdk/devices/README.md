@@ -2,7 +2,7 @@
 
 An example program, and the checks, for the four modules added to [`apx`](../apx) on 2026-12-23: `camera`, `printer`, `card`, `flash`.
 It ran on the camera on 2026-12-23 (below). Underneath are: for the sensors, Rust ports of photo-print's C files, first run in
-`preview-rs` (on the camera in `devices` since build `ef3c1ac2a99b3948`, below); for the printer, photo-print's C files, unchanged; the SDK's
+`preview-rs` (on the camera in `devices` since build `ef3c1ac2a99b3948`, below); for the printer, a Rust port too (`apx/src/printhead.rs`, `photo.rs`); the SDK's
 one-bit card driver (`sdboot/`); and the flash set-up, which writes the same registers with the same values in the same order as the reader
 `tools/camdump.py` used to dump this camera's flash (compared line by line with `tools/flash-reader/flstub.py`, 2026-12-23).
 
@@ -46,14 +46,14 @@ let mut header = [0; 512];
 Flash::open()?.read(0, &mut header)?;               // read only
 ```
 
-Each module needs its C files linked; the [Makefile](Makefile) names them. What the modules enforce, so that programs need not know:
+The card and flash modules need their C files linked; the [Makefile](Makefile) names them. What the modules enforce, so that programs need not know:
 
 - **Printer and sensors share two pins** (PD13, PD15): a job is refused (`CameraRunning`) while the capture runs, and the sensors do not
   start if the head's supply reads on.
 - **The paper sensor shares the UART's pin, and nothing else may run while the head heats:** a job first waits for the screen, silences
   the speaker, lets the card finish its writes and empties the UART. A job blocks: about 20 ms a line by printer4's measurement.
-- photo-print's limits all stay (pulse length, temperature, paper, time, pages that are mostly black), but not its five seconds between jobs:
-  removed on 2026-12-23, the stock firmware has no such wait (owner).
+- What stops a job: no paper, a hot head, wrong pins, 18 s with the supply on; a pulse is at most 120 units. photo-print's five seconds between
+  jobs went on 2026-12-23 (owner: the stock firmware has no such wait), and so did its refusal of mostly black pages, left out of the port.
   Its count of 16 jobs per launch was the program's own and is not repeated. A panic drives the strobe low before anything else.
 - **The flash cannot be written:** the erase and program functions are not declared. The SDK's drivers also answer commands of the USB
   debug link (erase and program the flash, write raw sectors, format the card); the Makefile renames those entry points so the linker drops

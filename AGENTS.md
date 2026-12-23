@@ -24,7 +24,7 @@ the long version of this file as of 2026-12-23), with a line here only if others
   scripts of the reference folders.
 - **Never run the SDK's Action Vision camera path (`camera.c`) here**: it pulses PD0, a motor phase on this board.
 - **Printer**: drive PA9 (strobe) low before PB6 (head supply) is ever raised; the stock firmware leaves PA9 high and RAM images
-  inherit it. Do not enable interrupts while PB6 is on. photo-print's code and `apx`'s printer module already do this.
+  inherit it. Do not enable interrupts while PB6 is on. `apx`'s printer module already does this.
 - **Leave PE15 alone**: its role is unknown.
 - **Do not interrupt a USB session with the loader half-way**, and do not unplug during one. A power
   cycle (unplug, off, on) usually brings the stock firmware back. When it does not (black screen, seen once, 2026-12-23), press the
@@ -51,7 +51,7 @@ the long version of this file as of 2026-12-23), with a line here only if others
 | Other pins | PA7: the blue of the status LED (1 = lit; seen 2026-12-23), also UART and paper sensor. Its red, seen by the owner, is not on PA7: what drives it is unknown. PB0: lamp, active high. PB1: input set by the key driver |
 | Power-up | As the Action Vision (`apx_power_domain_enable`). A program started from the flash must do this before using the sensors; one started in RAM inherits it from the stock firmware (Julien Dorra's report, 2026-12-23). The same goes for selector 0 (`8868` bit 5, code 16 at the stock boot), needed before the ID probe (inferred from a second report); `stk_select` switches it on if it is off, tried in the emulator only |
 | Image sensors | Two, one at a time, both ID `39` at I2C `42/43`: index 0 is the front lens, index 1 the selfie lens (screen side; its picture is mirrored). I2C on PD13/PD15, **shared with the print head**; MCLK PD10; data and sync PD2..9, 11, 12, 14. Power-down, active high: PD1 (index 0), `8868` bit 12 (index 1). 640x480, about 12 frames per second. Working code: `c-programs/preview/`, `c-programs/photo-print/`; analysis: `re/sensor/notes.md` |
-| Printer | 384 dots, all bit-banged: PB6 head supply (high on), PA9 strobe (high heats), PB5 latch (idle high), PD13 clock, PD15 data, motor PD0/PE10/PA3/PE11, paper sensor PA7 (0 = paper, 1 = none, both seen on the camera; valid only with PB6 on), thermistor PA6 on ADC 1 (stock refuses at 404 or less). Rows are laid out reversed across the 384 dots. The stock busy loops last 1.333 times their nominal time. Stock takes no pause between jobs. Working code: `c-programs/photo-print/`; notes: `c-programs/photo-print/NOTES.md`, and of the earlier steps `re/printer/printer1.md` to `printer4.md` |
+| Printer | 384 dots, all bit-banged: PB6 head supply (high on), PA9 strobe (high heats), PB5 latch (idle high), PD13 clock, PD15 data, motor PD0/PE10/PA3/PE11, paper sensor PA7 (0 = paper, 1 = none, both seen on the camera; valid only with PB6 on), thermistor PA6 on ADC 1 (stock refuses at 404 or less). Rows are laid out reversed across the 384 dots. The stock busy loops last 1.333 times their nominal time. Stock takes no pause between jobs. Working code: `rust-sdk/apx/src/printhead.rs`, a port of `c-programs/photo-print/`; notes: `c-programs/photo-print/NOTES.md`, and of the earlier steps `re/printer/printer1.md` to `printer4.md` |
 | Interrupts, CPU | Measured on the camera: `re/interrupts.md`, `c-programs/cputests/RESULTS.md`. **Unaligned loads and stores are silently skipped.** After writing code, SPR `0x2008` = 0 while the instruction cache is off; off and on alone keeps the old code. Two caches of 8 KB; a miss costs about 41 cycles; multiply and divide 16 |
 | Battery | 3.7 V 1300 mAh (label). Level never measured by our code |
 
@@ -127,7 +127,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `c-programs/cputests/` | Times or guards code sent over USB (tests C1 to C7). Ran, all done: `RESULTS.md` |
 | `sdboot/` | Launcher that starts images from the memory card. Ran, from RAM. `hook/`: the same at power-on, **would need the flash** |
 | **Rust** `rust-sdk/` | `REPORT.md`, `NOTES.md`: how Rust works on this CPU |
-| `rust-sdk/apx/`, `apx-sys/` | Our Rust library: screen, keys (several at once: `multikeys`), sensors, printer, card, flash (read only). The sensors need no C but the SDK's (feature `camera`; `sensor` for a program with its own buffers); the printer still uses photo-print's |
+| `rust-sdk/apx/`, `apx-sys/` | Our Rust library: screen, keys (several at once: `multikeys`), sensors, printer, card, flash (read only). The sensors need no C but the SDK's (feature `camera`; `sensor` for a program with its own buffers); neither does the printer (`printhead.rs`, a port of photo-print's C; feature `printer`) |
 | `rust-sdk/demo/`, `preview-rs/`, `keymeasure/` | Demo; live preview; key ladder measurements. Ran |
 | `rust-sdk/devices/` | Example using sensors, printer, card and flash together. Ran |
 | `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's game, published with their agreement. Ran (the build in Git is newer) |

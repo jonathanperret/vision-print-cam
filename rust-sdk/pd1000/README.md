@@ -74,8 +74,7 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
 |---|---|
 | `core/` | `pd1000-core`, no_std, no allocation: `hunt.rs` (scan, place memory, anchors, the six forms, development: the game's `hunt.c` and `place.h`), `lcd.rs` (viewfinder, `lcd.h`), `sound.rs` (the four 8 kHz cues, `sound.h`), `receipt.rs` (readings with the browser's rounding, the ticket layout of `web/game.js` and the grey curve of `web/thermal.js`), `glyphs.rs` |
 | `check/` | Host crate that compiles the game's own C (`PD_UPSTREAM=…/pocket-dimensional-1000 cargo run --release -- FIXTURES`) and compares it with `core/` call by call |
-| `src/lib.rs` | The camera program: screen (RGB565 to the panel's NV21 order as the game's `survey.c` does), sound (the SDK's speaker driver), keys, the camera (photo-print's `main.c` sequences around `apx`'s `sensor` and `capture`, Rust ports of its C files), the print (photo-print's `printer_stock.c`, unchanged: `pst_job` with a 500-line receipt and the stock 80-line feed) |
-| `src/hw_sys.rs` | bindgen of photo-print's `printer_stock.h` |
+| `src/lib.rs` | The camera program: screen (RGB565 to the panel's NV21 order as the game's `survey.c` does), sound (the SDK's speaker driver), keys, the camera (photo-print's `main.c` sequences around `apx`'s `sensor` and `capture`, Rust ports of its C files), the print (`apx`'s `printhead`, a port of `printer_stock.c`: a 500-line receipt and the stock 80-line feed) |
 | `run_emu_checks.sh`, `tools/p5check.py` | photo-print's checks on this image (below) |
 | `tools/gen_scene.py` | synthetic scenes for the emulator's capture block (`--scene`) |
 
@@ -124,7 +123,7 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
 
 ## Risks before the first launch
 
-- Only the first build was played on the camera (owner, 2026-12-21: the game runs and printed a receipt; see above). The sensor, capture and printer code is photo-print's, unchanged and proven there ("it's all perfect"), but
+- Only the first build was played on the camera (owner, 2026-12-21: the game runs and printed a receipt; see above). The sensor, capture and printer code is now `apx`'s port of photo-print's, and
   this program drives it in a new combination (sound, the game's computation between frames, a 500-line receipt).
 - The emulator's sensors, capture block, TE line and thermal head are invented models; their timing is not the camera's.
 - The paper's darkness for a given heat is invented in the emulator; the receipt's greys on real paper are unknown.

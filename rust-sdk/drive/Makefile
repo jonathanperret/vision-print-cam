@@ -3,12 +3,10 @@
 #   make        build/drive.elf + build/drive.manifest.json (same format as the other images)
 #   make test   the tests of core/ on this machine
 #
-# ../demo/Makefile's: the SDK's speaker driver plays without gaps. Beside it, for the postcard only, photo-print's
-# printer files, compiled from where they are, unchanged (../devices/Makefile's rules). Not built: sensors, flash driver, SD, FatFs, the
+# ../demo/Makefile's: the SDK's speaker driver plays without gaps. The postcard's printer is Rust, in apx. Not built: sensors, flash driver, SD, FatFs, the
 # other boards' camera and printer.
 ROOT    := $(abspath ../..)
 SDK     := $(ROOT)/appotech-sdk
-P5      := $(ROOT)/c-programs/photo-print
 DUMP    := $(ROOT)/dumps/stock-flash.bin
 TOOLS   := $(SDK)/tools
 PREFIX  ?= $(ROOT)/appotech-sdk/toolchain/install
@@ -44,12 +42,9 @@ SDK_S   := clock_pair.S hwmuldiv.S
 SDK_OBJS := $(patsubst %.c,$(BUILD)/sdk/%.o,$(SDK_C)) $(patsubst %.S,$(BUILD)/sdk/%.o,$(SDK_S))
 TINYUSB := $(SDK)/third_party/tinyusb/src
 TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_disk.o $(BUILD)/tusb/tusb.o $(BUILD)/tusb/tusb_fifo.o $(BUILD)/tusb/usbd.o
-P5_C    := printer_stock.c photo.c
-P5_OBJS := $(patsubst %.c,$(BUILD)/p5/%.o,$(P5_C)) $(BUILD)/p5/stock_loops.o
-RUST_SRCS := $(wildcard src/*.rs core/src/*.rs ../apx/src/*.rs ../apx-sys/src/*.rs) Cargo.toml core/Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
+RUST_SRCS := $(wildcard src/*.rs core/src/*.rs ../apx/src/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) Cargo.toml core/Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
-    $(addprefix $(P5)/,$(P5_C) stock_loops.S photo.h printer_stock.h sensor_stock.h capture_stock.h gen_tables.py) \
     $(RUST_SRCS) drive.ld Makefile $(DUMP); printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
 
 # Same as the firmware Makefile (COMMON, SDKDEFS, SDKINC, SDK_CFLAGS, SDK_LTO_CFLAGS, LTO_PLACED) for this board.
@@ -75,15 +70,8 @@ $(BUILD)/buildid.stamp: FORCE | $(BUILD)
 $(BUILD)/sdk/debug.o $(BUILD)/sdk/trace.o: $(BUILD)/buildid.stamp
 all: $(BUILD)/drive.manifest.json $(BUILD)/DRIVE.APX
 
-$(BUILD) $(BUILD)/sdk $(BUILD)/tusb $(BUILD)/p5:
+$(BUILD) $(BUILD)/sdk $(BUILD)/tusb:
 	mkdir -p $@
-
-$(BUILD)/stock_tables.inc: $(P5)/gen_tables.py $(DUMP) | $(BUILD)
-	python3 $(P5)/gen_tables.py $(DUMP) $@
-$(BUILD)/p5/%.o: $(P5)/%.c $(P5)/printer_stock.h $(P5)/sensor_stock.h $(P5)/capture_stock.h $(P5)/photo.h $(BUILD)/stock_tables.inc | $(BUILD)/p5
-	$(CC) $(APP_CFLAGS) -MMD -MP -c $< -o $@
-$(BUILD)/p5/stock_loops.o: $(P5)/stock_loops.S | $(BUILD)/p5
-	$(CC) -g $(COMMON) -c $< -o $@
 
 $(BUILD)/sdk/%.o: $(SDK)/src/%.c | $(BUILD)/sdk
 	$(CC) $(if $(filter $@,$(LTO_PLACED_OBJS)),$(SDK_CFLAGS),$(SDK_LTO_CFLAGS)) -MMD -MP -c $< -o $@
@@ -112,10 +100,10 @@ $(RUST_LIB): $(RUST_SRCS)
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 
 # sensorid's link line, with the Rust library in the place of the C program's objects.
-$(BUILD)/drive.elf: $(BUILD)/sdk/startup.o $(P5_OBJS) $(RUST_LIB) $(BUILD)/libappotech.a drive.ld
+$(BUILD)/drive.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a drive.ld
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tdrive.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/drive.map -o $@ \
-	    $(BUILD)/sdk/startup.o $(P5_OBJS) -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
+	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
 	@if $(CROSS)nm $@ | grep -wE '$(FORBIDDEN_SYMBOLS)'; then echo '$@: contains code it must not' >&2; rm -f $@; exit 1; fi
 	@python3 tools/hide_home.py $@
 	$(OBJDUMP) -d $@ > $(BUILD)/drive.disasm
@@ -137,4 +125,4 @@ $(BUILD)/DRIVE.APX: $(BUILD)/drive.manifest.json
 clean:
 	rm -rf $(BUILD) target
 
--include $(wildcard $(BUILD)/sdk/*.d) $(wildcard $(BUILD)/tusb/*.d) $(wildcard $(BUILD)/p5/*.d)
+-include $(wildcard $(BUILD)/sdk/*.d) $(wildcard $(BUILD)/tusb/*.d)

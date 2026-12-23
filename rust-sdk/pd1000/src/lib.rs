@@ -11,17 +11,13 @@
 //!       BACK held 1 s  the other lens (front / selfie), forgetting the places seen        POWER held 3 s  off
 //!
 //! The game (`pd1000-core`) is the original C ported to Rust and checked against it output for output (`check/`). The camera side is
-//! photo-print's, run on the camera on 2026-12-21: its printer C file is linked unchanged (`hw`), its sensor and capture code
-//! is apx's Rust port, and this file repeats its main.c's sequences around them. Nothing here touches the flash or the memory card.
+//! photo-print's, run on the camera on 2026-12-21: its printer, sensor and capture code are
+//! apx's Rust ports, and this file repeats its main.c's sequences around them. Nothing here touches the flash or the memory card.
 #![no_std]
-
-#[allow(non_camel_case_types, non_upper_case_globals, non_snake_case, dead_code, clippy::all)]
-mod hw {
-    include!("hw_sys.rs");
-}
 
 use apx::display::raw::{self as display, State};
 use apx::sensor::{self, ACK, IdRead, Phase, RESULT_NAMES, SKIPPED, TIMEOUT};
+use apx::printhead::{self, Outcome};
 use apx::{capture, println, sys};
 use core::mem::MaybeUninit;
 use pd1000_core::{hunt::Engine, lcd, receipt, sound};
@@ -56,7 +52,7 @@ const STANDOUT: i32 = 180;
 const LOCK_MS: i32 = 1000;
 const VOLUME: u32 = 70; // the DOOM port's speaker level
 
-const _: () = assert!(receipt::LINES as u32 <= hw::PST_PRINT_LINES_MAX && receipt::DOTS as u32 == hw::PST_DOTS);
+const _: () = assert!(receipt::LINES <= printhead::MAX_LINES && receipt::DOTS == printhead::DOTS);
 
 // ------------------------------------------------------------------------------------------------------------------ buffers
 #[repr(C, align(32))]
@@ -93,7 +89,6 @@ static mut PCM: Pcm = Pcm([0; sound::SAMPLES]);
 static mut PHOTO: Photo = Photo([0; PHOTO_BYTES]);
 
 static mut ENGINE: Engine = Engine::new();
-static mut JOB: MaybeUninit<hw::pst_job> = MaybeUninit::zeroed();
 
 fn frame_ptr(n: usize) -> *mut u8 {
     unsafe { (*&raw mut FRAMES).0[n].as_mut_ptr() }
@@ -697,40 +692,25 @@ impl Game {
     }
 
     /// photo-print's run_once for a print: the job through its unchanged print path, then the stock 80-line feed.
-    fn print(&mut self, ticket: &[u8]) -> Option<hw::pst_outcome> {
+    fn print(&mut self, ticket: &[u8]) -> Option<Outcome> {
         if !self.printer_ok {
             println!("PD1000: printer not ready: nothing printed");
             return None;
         }
-        let mut info: hw::pst_buffer_info = unsafe { core::mem::zeroed() };
-        unsafe { hw::pst_buffer_figures(ticket.as_ptr(), receipt::LINES as u32, &mut info) };
-        println!("PD1000: receipt {} lines, {}% of dot-passes heated (limit {}%)", receipt::LINES, info.heated_percent, hw::PST_HEAT_PERCENT_MAX);
+        println!("PD1000: receipt {} lines, {}% of dot-passes heated", receipt::LINES, printhead::heat_percent(ticket));
         banner(self.t("PRINTING...", "IMPRESSION..."), self.t("TEAR OFF WHEN IT STOPS", "D@CHIRER A LA FIN"));
         sound_wait(400); // the shutter sound ends, then the speaker is stopped: nothing of it runs while PB6 is on
         sound_quiet();
         display_idle(); // no screen transfer during the job
         println!("PD1000: print {} now; UART silent until it ends", self.runs + 1);
         flush_uart();
-        let job = unsafe { (*&raw mut JOB).assume_init_mut() };
-        unsafe { hw::pst_job(job, ticket.as_ptr(), receipt::LINES as u32, hw::PST_POST_FEED_LINES) };
+        let (outcome, r) = printhead::job(Some(ticket), printhead::TEAR_OFF_LINES);
         self.runs += 1;
         println!(
-            "PD1000: print {}: {}; printed {}/{}, fed {}; {} strobes, longest {} units; PB6 on {} ms; thermistor at start {} (band {}), lines {}..{}; paper {}",
-            self.runs,
-            unsafe { core::ffi::CStr::from_ptr(*(&raw const hw::pst_outcome_name).cast::<*const core::ffi::c_char>().add(job.outcome as usize)) }.to_str().unwrap_or("?"),
-            job.lines_printed,
-            job.lines_asked,
-            job.lines_fed,
-            job.strobes,
-            job.strobe_units_max,
-            job.t_off.wrapping_sub(job.t_on) * 1000 / TICKS_PER_S,
-            job.therm_on,
-            job.band_on,
-            job.therm_line_min,
-            job.therm_line_max,
-            job.paper_on
+            "PD1000: print {}: {:?}; printed {}/{}, fed {}; {} strobes, longest {} units; PB6 on {} ms; thermistor at start {}, lowest {}",
+            self.runs, outcome, r.lines, receipt::LINES, r.fed, r.pulses, r.longest_pulse, r.supply_ms, r.thermistor_start, r.thermistor_lowest
         );
-        Some(job.outcome)
+        Some(outcome)
     }
 
     /// After the shot: the readings on the screen (they are not the being) and how the print went.
@@ -800,13 +780,12 @@ impl Game {
     }
 
     /// After a print: how it went, until a key or 3 s.
-    fn result(&mut self, outcome: Option<hw::pst_outcome>) {
+    fn result(&mut self, outcome: Option<Outcome>) {
         let (head, ok): (&str, bool) = match outcome {
             None => (self.t("PRINTER NOT READY", "IMPRIMANTE INDISPONIBLE"), false),
-            Some(o) if o == hw::pst_outcome_PST_DONE => (self.t("PRINT COMPLETE", "TIRAGE TERMIN@"), true),
-            Some(o) if o == hw::pst_outcome_PST_PAPER_OUT || o == hw::pst_outcome_PST_REFUSED_NO_PAPER => (self.t("NO PAPER", "PLUS DE PAPIER"), false),
-            Some(o) if o == hw::pst_outcome_PST_REFUSED_HOT || o == hw::pst_outcome_PST_STOPPED_HOT => (self.t("TOO HOT", "TROP CHAUD"), false),
-            Some(o) if o == hw::pst_outcome_PST_REFUSED_BUFFER => (self.t("TOO DARK TO PRINT", "TROP SOMBRE"), false),
+            Some(Outcome::Done) => (self.t("PRINT COMPLETE", "TIRAGE TERMIN@"), true),
+            Some(Outcome::NoPaper) => (self.t("NO PAPER", "PLUS DE PAPIER"), false),
+            Some(Outcome::TooHot) => (self.t("TOO HOT", "TROP CHAUD"), false),
             Some(_) => (self.t("PRINT ERROR", "ERREUR IMPRESSION"), false),
         };
         message(&[head], ok);
@@ -898,9 +877,7 @@ const K_BACK: u32 = sys::apx_button_APX_BUTTON_EXIT;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
-    // photo-print's start: the printer pins as found first (reads only), then the SDK
-    let mut found: hw::pst_snapshot = unsafe { core::mem::zeroed() };
-    unsafe { hw::pst_snapshot(&mut found) };
+    let supply_found_high = printhead::supply_high();
     unsafe {
         if sys::apx_uart_init(115200, 6, -1) == 0 {
             sys::apx_uart_console_enable(1);
@@ -931,15 +908,13 @@ pub extern "C" fn main() -> i32 {
     let mut game = Game { fr: false, resonance: 0, band: 0, lock: 0, last_frame: 0, next_log: 0, next_pulse: 0, next_contact: 0, serial: 0, runs: 0, printer_ok: false };
 
     // photo-print's abort: PB6 high at start means something is wrong; PA9 low and nothing else
-    let supply_found_high = unsafe { hw::pst_supply_high() } != 0 || (found.pins[0 /* K_LEVEL */][1 /* bank B */] >> 6) & 1 != 0;
-    if supply_found_high {
-        unsafe { hw::pst_strobe_low() };
+    if supply_found_high || printhead::supply_high() {
+        printhead::strobe_low();
         cam.state = CamState::Aborted;
         message(&["CHECK HARDWARE", "PRINT HEAD SUPPLY", "FOUND ON", "POWER 3S: OFF"], false);
     } else {
-        unsafe { hw::pst_strobe_low() };
-        let mut why: *const core::ffi::c_char = core::ptr::null();
-        let bad = unsafe { hw::pst_check(&mut why) };
+        printhead::strobe_low();
+        let bad = printhead::check();
         game.printer_ok = bad == 0;
         if bad != 0 {
             println!("PD1000: printer not ready ({:#x}): presses will not print", bad);
@@ -1072,7 +1047,7 @@ pub extern "C" fn apx_mic_buffer_busy(_p: *const core::ffi::c_void, _n: usize) -
 fn panic(info: &core::panic::PanicInfo) -> ! {
     println!("PD1000 PANIC: {}", info);
     flush_uart();
-    unsafe { hw::pst_strobe_low() };
+    printhead::strobe_low();
     loop {
         poll();
     }

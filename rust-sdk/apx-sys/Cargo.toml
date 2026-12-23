@@ -14,5 +14,3 @@ bench = false
 [features]
 flash = []
 card = []
-printer = []
-photo = []
