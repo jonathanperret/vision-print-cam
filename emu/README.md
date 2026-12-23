@@ -202,6 +202,8 @@ tab) emulated time is dropped rather than caught up. The C window uses 100 ms; 5
 
 ## What is checked
 
+By hand only since 2026-12-23 (owner), for work on the emulator that should change nothing, such as making it faster
+(the script says how):
 `tools/check-equivalence.sh OUTDIR` runs one scripted session ([tools/session.sh](tools/session.sh), 17 emulated seconds of `DOOM.APX`;
 ten screenshots; WAV) in the native build and the wasm build under node, and compares the native run with
 [tools/session.ref](tools/session.ref), recorded with this emulator on 2026-12-23. The earlier recording came from the C emulator, before its

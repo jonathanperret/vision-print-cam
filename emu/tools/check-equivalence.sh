@@ -2,6 +2,8 @@
 # The equivalence check: the scripted session of tools/session.sh in the native build and in the wasm build under
 # node, compared with tools/session.ref and with each other.
 #   tools/check-equivalence.sh OUTDIR
+# By hand only since 2026-12-23 (owner), for work on the emulator that should change nothing, such as making it faster.
+# session.ref is no longer kept up to date: before the change, run this, then tools/compare.py --record OUTDIR/rs > tools/session.ref; after it, run this again.
 # tools/session.ref was recorded on 2026-12-21 from the C emulator (emu/, now retired and removed; it is in the Git
 # history), built headless with a patch that printed the same [trace] lines as `vpcemu --trace`: sha256 of the pixels of
 # each screenshot, of the WAV, and the normalised stderr (UART console with emulated timestamps, emulator log, trace lines with
