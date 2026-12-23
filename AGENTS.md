@@ -128,7 +128,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `rust-sdk/demo/`, `preview-rs/`, `keymeasure/` | Demo; live preview; key ladder measurements. Ran |
 | `rust-sdk/devices/` | Example using sensors, printer, card and flash together. Ran (the build in Git is newer) |
 | `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's game, published with their agreement. Ran (the build in Git is newer) |
-| `rust-sdk/drive/` | Sunday Drive, a 3D driving game, in French. Ran (the build in Git is newer) |
+| `rust-sdk/drive/` | Sunday Drive, a 3D driving game, in French. Ran |
 | **DOOM** | An example program: the port is `Action_Digital_Kids_Camera_DOOM/`, our music and map work `doom/`. Ran, E1M1 only |
 | **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. The comparison with the other two cameras' firmware was removed on 2026-12-23 (in Git up to commit `305e923`) |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |

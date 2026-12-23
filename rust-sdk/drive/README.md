@@ -7,8 +7,7 @@ game speaks French; its name on the screen is "Balade du dimanche".
 
 ![A street by day](shots/street.png) ![Night](shots/night-junction.png) ![The postcard, as the emulator draws it](shots/postcard-emu.png)
 
-**Ran on the camera** on 2026-12-23, build `083586f2caedf4c8` (English texts, DOWN to go): the owner found that it "looks great"; the frame
-rate there has not been read yet. The build here, `f1c0a1d16afd47e5` (French, UP to go), has run in the emulator only. Town, names,
+**Ran on the camera** on 2026-12-23, build `f1c0a1d16afd47e5`, the one here: everything works (figures below, "On the camera"). Town, names,
 sounds and drawings are made up here. On the web page: `?prog=drive`.
 
 ## Keys
@@ -83,9 +82,17 @@ bumps, no red light run, 21 s with the car's middle off the asphalt); five minut
 (2 km, 2 s of them on the grass); the other cars (mean 36 km/h); no lane with anything solid in it; 90 minutes of random keys, with
 overflow checks, and one of those runs twice the same; 6000 views from anywhere; the skyline test.
 
+## On the camera
+
+2026-12-23, build `f1c0a1d16afd47e5`, driven by the owner for about two minutes, from the program's log (five-second windows):
+
+- 11 to 15 frames per second in the middle of town, 17 to 20 on the outer roads, up to 25 where little is in view; 29 to 30 in the menu.
+  Drawing takes 18 to 61 ms of a driving frame, sending it to the screen 14.3 ms. The slowest frame took 99 ms.
+- Sound: one underrun in 2251 blocks.
+- Postcard: 500 lines and the 80-line feed, 32,000 pulses, longest 119 units, head supply on 11.0 s; thermistor 803 at the start, 749 at the lowest.
+
 ## Weak points
 
-- The values of key pairs are measured, but nobody has yet tried on the camera this game's way of reading a key beside UP.
 - The other cars are simple: now and then one passes a light just after it turned red, two meet on a corner, or, after 25 s in a knot,
   one is quietly put elsewhere. The self-driving car bumps something about once in a quarter of an hour.
 - Turning right, the car's middle can brush the corner of the pavement. Houses are solid boxes for the bumper, trees thin posts.

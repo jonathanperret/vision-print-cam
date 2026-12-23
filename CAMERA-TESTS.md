@@ -96,28 +96,8 @@ backed up; paper in the camera, battery charged):
 
 ## Sunday Drive
 
-| # | Test | What it settles |
-|---|---|---|
-| D1 | `rust-sdk/drive/`, build `f1c0a1d16afd47e5` (steps below) | the real frame rate, steering while UP is held, sound and printing in one image |
-
-Build `083586f2caedf4c8` ran on 2026-12-23 (English, DOWN to go); the owner found that it "looks great". The frame rate was not read.
-
-Steps for D1 (RAM only; it uses the screen, keys, speaker and, only in step 7, the printer; no sensors, card or flash):
-
-1. Camera on with the card, plugged in, the card unmounted (`diskutil unmountDisk`), the broker running.
-   `.venv/bin/python tools/ramlaunch.py rust-sdk/drive/build/DRIVE.APX`. Or copy `rust-sdk/drive/build/DRIVE.APX` to `/APPS` on the
-   card and start it from the `sdboot/` launcher.
-2. The title shows the car driving by itself. Any key, then SHUTTER on ROULER (or REPRENDRE). UP: does the car go? Again: faster? DOWN: does
-   it brake, and pressed again when standing, back up? Are the accents right?
-3. BACK and PRINT away from a junction: does it steer, and find its lane again when let go? Near a junction: does the arrow follow the key?
-4. SHUTTER: horn. M: driver's seat. Listen: does the engine follow the car, without clicks or gaps? Is the picture free of tearing?
-5. POWER tap, VITESSE, PRINT (now HAUT ENFONCÉ), back to REPRENDRE: hold UP and steer with BACK and PRINT at the same time. Does it
-   steer each way, and never by itself while only UP is held? Then brake with DOWN and steer together.
-6. A few minutes in the middle of town, then `.venv/bin/python tools/apxd.py logs`, kept in `logs/`: the `DRIVE:` lines have the frame rate
-   (11 to 19 in the emulator with its model of the caches), the time to draw, and the count of audio underruns (expect 0).
-7. Paper in the camera. POWER tap, UP to CARTE POSTALE, hold PRINT one second: 500 lines, about 9 s. Is it readable and the right way round, and does the
-   sound come back? At any smell or smoke: POWER held 3 s once the job ends, unplug, and do not go on.
-8. POWER held 3 s: the screen goes dark; let go: off.
+D1 done, 2026-12-23, build `f1c0a1d16afd47e5` (French, UP goes, DOWN brakes): the owner drove it and printed the postcard, "everything works".
+Figures from its log: `rust-sdk/drive/README.md`, "On the camera".
 
 ## Left open by earlier work (from HISTORY.md)
 
