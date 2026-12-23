@@ -136,3 +136,11 @@ backed up; paper in the camera, battery charged):
 - POWER held 3 s: the camera goes off when the key is released (owner), as coded (`wait_for_power_release` in the SDK's `power.c`).
 - The two BMP files open on the Mac: 640x480, upright, natural colours, one from each lens. Compared by name, size and date, the card's other files
   are unchanged except `VIDEO.LST` (same size, new date; probably the stock firmware at start-up) and macOS's own index files.
+
+**PA7 test** (2026-12-23, build `a79de60e0cd82cd1`, log `logs/devices-pa7-20261223-a79de60e.log`, not in Git): the UART log on no pin. Owner: "all steps done,
+everything worked" (blue LED off with the live picture and after a print; two text pages; refused without paper). Read over USB:
+
+- UART: 2418 bytes sent, `timeouts` 0, nothing dropped: the transmitter finishes without a pin. Selector `8340` = `00100000` (TX on no pin).
+- PA7 an output, low, while idle. After "no paper" an output, high: it keeps the sensor's last reading.
+- Without paper, four jobs refused (`NoPaper`): no line fed, no pulse.
+- First printing seen here with the printer code in Rust: two pages of 220 lines, 14080 pulses, longest 119, supply on 5.26 s, thermistor lowest 749.
