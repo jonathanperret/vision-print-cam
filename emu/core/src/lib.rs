@@ -13,6 +13,7 @@ use alloc::vec::Vec;
 use core::fmt;
 
 mod cpu;
+pub mod guard;
 mod jpeg;
 mod irq;
 pub mod lab;
@@ -48,7 +49,8 @@ pub const STOP_WDT_RESET: u8 = 5;
 pub const STOP_POWER_OFF: u8 = 6;
 pub const STOP_QUIT: u8 = 7;
 pub const STOP_WDT_EXPIRED: u8 = 8;
-pub const STOP_NAMES: [&str; 9] = [
+pub const STOP_REFUSED: u8 = 9;
+pub const STOP_NAMES: [&str; 10] = [
     "running",
     "the payload returned to the BootROM loader",
     "the image jumped to the BootROM loader entry",
@@ -58,6 +60,7 @@ pub const STOP_NAMES: [&str; 9] = [
     "power-off sequence sent to the PM chip",
     "quit",
     "the watchdog expired: the camera would restart here",
+    "the emulator refused a write that could damage the camera",
 ];
 
 /// The seven keys and the ladder values a running image read on the real camera (AGENTS.md, logs/keys-165958.log).
@@ -252,6 +255,8 @@ pub struct Emu<H: Host> {
     pub(crate) uart_line: [u8; 256],
     pub(crate) uart_n: usize,
 
+    /// Refuses writes that could damage the camera (guard.rs).
+    pub guard: guard::Guard,
     /// The watchdog stops the emulator when nothing feeds it (`--no-watchdog` clears this).
     pub watchdog: bool,
     /// When and from where the watchdog was last fed or enabled.
@@ -356,6 +361,7 @@ impl<H: Host> Emu<H> {
             a_time_ps: 0,
             uart_line: [0; 256],
             uart_n: 0,
+            guard: guard::Guard::default(),
             watchdog: true,
             wdt_fed_ps: 0,
             wdt_fed_pc: 0,
@@ -488,6 +494,7 @@ impl<H: Host> Emu<H> {
         }
         self.service();
         self.watchdog_poll();
+        self.guard_poll();
         if self.stock.is_some() {
             self.stock_service();
         }
@@ -503,6 +510,7 @@ impl<H: Host> Emu<H> {
         }
         self.service();
         self.watchdog_poll();
+        self.guard_poll();
         if self.stock.is_some() {
             self.stock_service();
         }
@@ -529,6 +537,7 @@ impl<H: Host> Emu<H> {
         }
         self.service();
         self.watchdog_poll();
+        self.guard_poll();
         if self.stock.is_some() {
             self.stock_service();
         }
