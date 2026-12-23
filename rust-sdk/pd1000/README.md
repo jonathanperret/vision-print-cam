@@ -75,7 +75,7 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
 | `core/` | `pd1000-core`, no_std, no allocation: `hunt.rs` (scan, place memory, anchors, the six forms, development: the game's `hunt.c` and `place.h`), `lcd.rs` (viewfinder, `lcd.h`), `sound.rs` (the four 8 kHz cues, `sound.h`), `receipt.rs` (readings with the browser's rounding, the ticket layout of `web/game.js` and the grey curve of `web/thermal.js`), `glyphs.rs` |
 | `check/` | Host crate that compiles the game's own C (`PD_UPSTREAM=…/pocket-dimensional-1000 cargo run --release -- FIXTURES`) and compares it with `core/` call by call |
 | `src/lib.rs` | The camera program: screen (RGB565 to the panel's NV21 order as the game's `survey.c` does), sound (the SDK's speaker driver), keys, the camera (photo-print's `main.c` sequences around `apx`'s `sensor` and `capture`, Rust ports of its C files), the print (`apx`'s `printhead`, a port of `printer_stock.c`: a 500-line receipt and the stock 80-line feed) |
-| `run_emu_checks.sh`, `tools/p5check.py` | photo-print's checks on this image (below) |
+| `run_emu_checks.sh` | plays one game in the emulator, receipt included |
 | `tools/gen_scene.py` | synthetic scenes for the emulator's capture block (`--scene`) |
 
 ## What was checked
@@ -85,13 +85,13 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
   four sound cues): 49,864 comparisons, **0 different** (37,107 positions with a presence, 535 developments covering the six forms,
   406 encounters that recognised a place). A deliberate one-constant change in the Rust (1100 to 1101) gave 943 differences, so the
   comparison does see changes. The photographs come from the game's repository and are not here.
-- **In the emulator** (`./run_emu_checks.sh`, 12 runs, all passing on 2026-12-21; output in `emu-out/`, not in Git): a shot, the
+- **In the emulator** (12 runs with photo-print's checks, all passing on 2026-12-21; since 2026-12-23 only one short game, `./run_emu_checks.sh`; output in `emu-out/`, not in Git): a shot, the
   development and a 500-line print, twice in one run (the second recognised as a place seen before); a second print right after the first (no wait between prints, as stock: each print takes its pulse lengths from the head's temperature band and refuses at band 8; the first build waited 5 s, dropped on the owner's remark, 2026-12-21); the result screen;
   the other lens; no shot on a blank wall; paper absent (refused before heating), paper running out at 10 s and the head turning hot at
   10 s (stopped after 110 lines, no feed; 112 with the emulator rebuilt on 2026-12-21, and 114 for the first build on it, so the
   script's `steps:440` for these two runs now reports a difference that is only timing), too hot at the start (refused), PB6 found high at start (nothing done), a motor phase in
   the wrong state (printer refused for the launch; a latch in the wrong state was refused too until 2026-12-23, and now means a start from
-  the flash: the pins are set up); French, sound off and power-off. photo-print's rules, through `tools/p5check.py`:
+  the flash: the pins are set up); French, sound off and power-off. photo-print's rules:
   every register write of the SDK against the list in `tools/sdk_writes.txt`, what is written while PB6 is high (only `printhead.rs`
   and the SDK files it calls), PA9 rising only in `strobe_pulse`, the motor phase sequence (2320 half-steps per print, the stock order),
   the disassembly (`check_disasm.py`: no register write from the game's Rust files, the three stock loops byte-identical, no problem),

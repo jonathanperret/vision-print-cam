@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Which registers does a printing image write? Run through the programs' tools/p5check.py, which name the image. From the emulator's write trace (../../emu vpcemu with VPCEMU_WTRACE). Host only.
+"""Which registers does a printing image write? Run through ../../devices/tools/p5check.py, which names the image. From the emulator's write trace (../../emu vpcemu with VPCEMU_WTRACE). Host only.
 The rules come from the C programs photo-print and preview, whose drivers apx's printhead.rs, sensor.rs and capture.rs are ports of (in Git
 up to commit c1ff899); "printer4" and the like below are the steps before them.
 

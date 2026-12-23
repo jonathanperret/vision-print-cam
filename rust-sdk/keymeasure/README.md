@@ -16,5 +16,5 @@ The steps for the owner are K1 in [`CAMERA-TESTS.md`](../../CAMERA-TESTS.md).
 
     make && ./run_emu_checks.sh      # needs emu built; about 30 s
 
-`run_emu_checks.sh` plays the owner on each of the emulator's **invented** ladders (`--ladder own`, `chain`, `last`) with 3 counts of noise. On 2026-12-23
+`run_emu_checks.sh own chain last poweroff` plays the owner on each of the emulator's **invented** ladders (`--ladder own`, `chain`, `last`) with 3 counts of noise. On 2026-12-23
 each gave the right verdict and table, the live line was right on the first two, and POWER turned the camera off.

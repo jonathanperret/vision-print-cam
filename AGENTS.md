@@ -89,8 +89,8 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 
 ## Building and checking
 
-- Every image is run in the emulator first: each experiment folder has a `run_emu_checks.sh`. A program's suite tests its own code; what
-  the shared printer driver does (paper out, head hot, a wrong pin...) is tested once, in `rust-sdk/devices` (owner, 2026-12-23).
+- Every image is run in the emulator first: each experiment folder has a `run_emu_checks.sh`. The library and its printer
+  driver are tested in detail, in `rust-sdk/devices`; a sample program gets a short run to see that it works, no more (owner, 2026-12-23).
 - What the SDK may write to the chip's registers is one list, `tools/sdk_writes.txt`: an unlisted register, pin bit or write site fails
   the checks. It guards the print head and motor: add to it only after finding the write in the sources, never to get a pass.
 - **Run the checks on GitHub, not on the owner's Mac, which overheats** (owner, 2026-12-23): push a branch named `check/...`; it runs what the branch's changes can affect (`tools/choose_suites.py`; by hand, `gh workflow run

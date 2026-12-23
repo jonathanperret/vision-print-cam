@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """The register checks (../../apx/tools/check_writes.py, check_disasm.py) run on the devices image. Host only.
 
-As ../pd1000/tools/p5check.py, with the image and the Rust file names changed, and one addition: this image also links the SDK's flash
+This image also links the SDK's flash
 driver (spi.c) and card driver (sd.c), which the other images do not use and tools/sdk_writes.txt does not list. Their writes are checked here
 against the table EXTRA below (register -> bits they may change), then left out of what those checks compare with that list. Everything
 else they check still includes them: the pins that must not move, the print head's pins, and what is written while the head's supply is on.
