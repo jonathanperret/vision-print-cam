@@ -40,7 +40,7 @@ value written. `report` names the function of every PC with addr2line and checks
     PE1..PE4) and the sensor's bank D pins PD1..PD15 (set up by the sensor start) differ.
 
     VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu IMAGE.APX ... | python3 check_writes.py aggregate out.json [expect]
-expect = "steps:H1,H2,..." (one PB6 window per press, H half-steps in each: print + feed), "refuse" (PB6 must not be written, bank A config
+expect = "steps:H1,H2,..." (one PB6 window per press, H half-steps in each: print + feed), "any" (windows and half-steps not counted), "refuse" (PB6 must not be written, bank A config
 writes allowed) or "abort" (no write from printhead.rs but pst_strobe_low: PA9 low).
 
 Bits that never change in any run cannot be seen, so the runs start from different register contents (all pin registers 0, all 1,
@@ -434,7 +434,7 @@ def motor_analysis(path, names, trace=None):
     gaps = sorted(short + long_)
     if gaps: lines.append('%s intervals between half-steps: %d, %.3f..%.3f ms, median %.3f ms (print: passes 0 and 16 of each half-line; feed: stock 50 and 170 units)' % (
         name, len(gaps), gaps[0] * 1e3, gaps[-1] * 1e3, gaps[len(gaps) // 2] * 1e3))
-    if not expected and any(w['steps'] for w in windows): problems.append((0, name, 'MOTION IN A RUN THAT MUST NOT MOVE'))
+    if not expected and expect != 'any' and any(w['steps'] for w in windows): problems.append((0, name, 'MOTION IN A RUN THAT MUST NOT MOVE'))
     if trace is not None:
         previous = None
         for g in groups:

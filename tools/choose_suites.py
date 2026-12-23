@@ -21,7 +21,6 @@ RULES = [
     ('rust-sdk/apx/tools/', RUST),
     *[(d, RUST + ['demo', 'drive', 'pd1000']) for d in ('rust-sdk/apx/', 'rust-sdk/apx-sys/')],
     ('rust-sdk/pd1000/tools/gen_scene.py', ['devices', 'pd1000']),
-    ('tools/parallel-runs.sh', ['devices']),
     # one program
     ('c-programs/irqtests/', ['irq']),
     ('c-programs/cputests/', ['cpu']),
