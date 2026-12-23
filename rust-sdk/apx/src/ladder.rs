@@ -1,7 +1,8 @@
 //! Several keys at once from the one ladder value. Arithmetic only (no hardware, no `alloc`), so it is tested on the host: `../ladder-test`.
 //!
-//! **Only single keys have been read on the camera; what two keys together read is a prediction** (`re/keys/README.md`), made from the
-//! [`Wiring`] chosen. [`Calibration::with_measured`] replaces predictions once `../keymeasure` has been run on the camera.
+//! What several keys together read is computed from the single values and the [`Wiring`]. **Measured on the camera on 2026-12-23** with
+//! `../keymeasure` (`re/keys/README.md`): own resistors, all 15 pairs and 3 triples within 1.5 counts of the computed values. POWER was not
+//! part of it. [`Calibration::with_measured`] can still replace a computed value.
 //!
 //! Many combinations look alike, so a program names the keys it wants ([`Decoder::new`]): the fewer, the farther apart their values. What
 //! still looks alike is settled by history (the state that needs the fewest keys to change), and [`Decoder::sure`] says which keys
@@ -21,7 +22,7 @@ impl KeySet {
     pub const PRINT: KeySet = KeySet(32);
     pub const POWER: KeySet = KeySet(64);
     pub const ALL: KeySet = KeySet(127);
-    /// Four keys whose pairs are at least 18 counts from every other state of the four (own resistors, predicted).
+    /// Four keys whose pairs are at least 18 counts from every other state of the four (own resistors).
     pub const CLEAR_FOUR: KeySet = KeySet(2 | 4 | 8 | 32);
 
     pub const fn with(self, other: KeySet) -> KeySet {
@@ -45,18 +46,19 @@ impl KeySet {
     }
 }
 
-/// How the keys are wired: **not known for this camera**. The single readings fit both.
+/// How the keys are wired. **This camera: own resistors** (measured, 2026-12-23).
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Wiring {
-    /// Each key has its own resistor to ground: two keys read lower than either. The likelier one (the sister camera's readings).
+    /// Each key has its own resistor to ground: two keys read lower than either.
     OwnResistors,
     /// The keys tap one chain of resistors: the lowest key hides the others.
     Chain,
 }
 
 const FULL: u32 = 1023;
-/// The ladder with no key, and the seven single values read on this camera (AGENTS.md, 2026-12-20), in the order of [`KeySet`]'s bits.
-pub const MEASURED: [u16; 7] = [131, 916, 514, 705, 240, 788, 6];
+/// The seven single values read on this camera, in the order of [`KeySet`]'s bits: means of one second each (keymeasure, 2026-12-23), except
+/// POWER (one reading of 2026-12-20).
+pub const MEASURED: [u16; 7] = [131, 914, 514, 705, 254, 787, 6];
 
 /// Values of the ladder, in sixteenths of a count.
 #[derive(Clone, Copy, Debug)]
@@ -105,7 +107,8 @@ impl Calibration {
     }
 }
 
-/// Numbers of the decoder, in counts unless said. The noise of the camera's ladder has not been measured: they allow for about +-3.
+/// Numbers of the decoder, in counts unless said. Measured noise: a held key's readings span 3 to 7 counts
+/// in one second.
 #[derive(Clone, Copy, Debug)]
 pub struct Rules {
     /// Readings that must agree before they count (one every 6 ms or so).

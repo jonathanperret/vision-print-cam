@@ -86,8 +86,8 @@ mod tests {
     fn predictions() {
         let c = own();
         // the closed form, and re/keys/ladder.py
-        for (set, v) in [(KeySet::BACK.with(KeySet::DOWN), 485.5), (KeySet::PRINT.with(KeySet::DOWN), 723.0), (KeySet::M.with(KeySet::PRINT), 584.8),
-            (KeySet::UP.with(KeySet::SHUTTER), 92.4), (KeySet::NONE, 1023.0), (KeySet::CLEAR_FOUR, 358.2)] {
+        for (set, v) in [(KeySet::BACK.with(KeySet::DOWN), 484.9), (KeySet::PRINT.with(KeySet::DOWN), 720.9), (KeySet::M.with(KeySet::PRINT), 584.3),
+            (KeySet::UP.with(KeySet::SHUTTER), 94.4), (KeySet::NONE, 1023.0), (KeySet::CLEAR_FOUR, 357.6)] {
             assert!((c.value16(set) as f64 / 16.0 - v).abs() < 0.15, "{set:?} {}", c.value16(set) as f64 / 16.0);
         }
         for i in 0..7 {

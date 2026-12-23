@@ -1,7 +1,8 @@
 # keymeasure: what several keys held together read
 
 A RAM image that settles the question of [`re/keys/README.md`](../../re/keys/README.md): does each key have its own resistor (pairs can be read), or are
-they a chain (the lower key hides the other)? **It has run in the emulator only, never on the camera.** Build `15427d4da3981e4b`.
+they a chain (the lower key hides the other)? **It ran on the camera on 2026-12-23: own resistors.** Build `15427d4da3981e4b`
+(made before `MEASURED` in `apx::ladder` was updated from its results).
 
 It asks for nothing, the six keys other than POWER, their fifteen pairs, then three triples: 25 steps, about 3.5 s each. Per step: let go of every
 key, hold what the screen names, 1.5 s to settle, 1 s recorded. A reading that moved more than 24 counts is taken once more. Then the

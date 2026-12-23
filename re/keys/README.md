@@ -1,53 +1,54 @@
 # Several keys at once on the ladder
 
-Written on 2026-12-23, on a computer. **Nobody has read this camera's ladder with two keys down.** Every value for a combination below is a
-prediction. The test that settles it is K1 in [`CAMERA-TESTS.md`](../../CAMERA-TESTS.md) ([`rust-sdk/keymeasure`](../../rust-sdk/keymeasure)).
-`python3 ladder.py` prints the fits and predictions.
+**Measured on the camera on 2026-12-23** (test K1, [`rust-sdk/keymeasure`](../../rust-sdk/keymeasure) build `15427d4da3981e4b`, log
+`logs/keymeasure-20261223-111019.log`, not in Git): **each key has its own resistor**, so two keys can be read at once.
 
-The seven keys share one voltage (ADC channel 3). Measured, one key at a time (AGENTS.md, "Buttons"): POWER 6, UP 131, SHUTTER 240, BACK 514,
-M 705, PRINT 788, DOWN 916, none 1023.
+The seven keys share one voltage (ADC channel 3). A key joins the line to ground through its own resistor; with several held, the conductances add:
+`v = 1023 / (1 + sum(1023 / v_i - 1))`. All 15 pairs and the 3 triples tried read within 1.5 counts of that (mean error 0.8; the other candidate, a
+chain in which the lower key hides the other, was off by 66.6). Common values fit within 3 counts: 1.5, 3.3, 10, 22, 33 and 82 k with a
+9.93 k pull-up (a fit, `python3 ladder.py` has the method; nobody has read the parts).
 
-## How is it wired?
+## Measured values
 
-| Wiring | Two keys read | Evidence |
-|---|---|---|
-| **Own resistors**: each key joins the line to ground through its own resistor | lower than either key; the conductances add | **likely, not proven** |
-| **Chain**: the keys tap one string of resistors | what the lower key reads alone; the other is hidden | not ruled out |
+Mean of about 153 readings over one second, and their range. A held key's readings span 3 to 7 counts.
 
-- Single readings cannot decide: either wiring can give any set of seven values. What can be asked is which one needs only standard resistors.
-- This camera (6 keys; pull-up left free between 9.6 and 10.4 k): both fit E24 values about equally well, 2.2 counts rms. Own resistors: 1.5, 3, 10,
-  22, 33, 82 k. That is the less likely of the two to be luck: 2 of 60 random ladders fit as well, against 39 of 60 for the chain.
-- The Silvergear, a sister camera, 4 keys measured by the reference project's author: own resistors of 1.5, 6.8, 10 and 15 k with a 10 k pull-up fit within
-  1.1 counts, all common E12 values; none of 100 random ladders fits as well. Its chain fit was not ruled out separately.
+| Key | Mean | Range | | Key | Mean | Range |
+|---|---|---|---|---|---|---|
+| none | 1022.8 | 1022..1023 | | M | 705.0 | 703..708 |
+| UP | 131.4 | 130..133 | | PRINT | 787.0 | 785..792 |
+| SHUTTER | 254.3 | 251..258 | | DOWN | 913.8 | 911..916 |
+| BACK | 513.8 | 511..516 | | POWER | 6 (2026-12-20) | not part of K1 |
 
-## Predictions with own resistors
-
-`v = 1023 / (1 + sum(1023 / v_i - 1))` over the keys held.
+Two keys, mean (range):
 
 | | SHUTTER | BACK | M | PRINT | DOWN |
 |---|---|---|---|---|---|
-| **UP** | 92 | 116 | 124 | 126 | 129 |
-| **SHUTTER** | | 195 | 217 | 224 | 234 |
-| **BACK** | | | 419 | 447 | 486 |
-| **M** | | | | 585 | 653 |
-| **PRINT** | | | | | 723 |
+| **UP** | 94.1 (93..96) | 116.3 (115..118) | 124.2 (123..126) | 126.5 (125..128) | 129.4 (127..130) |
+| **SHUTTER** | | 203.1 (199..204) | 227.6 (226..232) | 235.8 (234..240) | 247.2 (245..249) |
+| **BACK** | | | 418.2 (415..421) | 445.9 (443..449) | 483.6 (481..486) |
+| **M** | | | | 583.5 (581..586) | 650.8 (647..653) |
+| **PRINT** | | | | | 719.6 (717..723) |
 
-BACK+M+PRINT 373, BACK+M+DOWN 400, BACK+PRINT+DOWN 425, M+PRINT+DOWN 548. **POWER hides everything** (5.8 to 6.0 with any key).
-The one-key table of the stock firmware and the SDK (tolerance 29) would take PRINT+DOWN for M, and BACK+DOWN for BACK.
+BACK+M+PRINT 371.8, BACK+M+DOWN 398.4, BACK+PRINT+DOWN 423.4.
+
+- SHUTTER read 240 on 2026-12-20 and 254 now (the stock table's centre is 255). Why is not known.
+- **POWER hides every other key**: 5.8 to 6.0 computed with any of them, and the owner saw 6 stay 6 whatever else was pressed.
+- The one-key table of the stock firmware and the SDK (tolerance 29) would take PRINT+DOWN for M, and BACK+DOWN for BACK.
+- `ladder.py` and the emulator's `--ladder own` still use the single values of 2026-12-20.
 
 ## What can be told apart
 
-The noise is an **assumption**, plus or minus 3 counts: the raw log of the key measurement is not in Git.
+From the measured ranges:
 
-| Keys a program uses | Own resistors | Chain |
-|---|---|---|
-| DOWN, BACK, PRINT, up to two at once | yes, 28 counts apart or more | only the lower key |
-| DOWN, BACK, M, PRINT, up to two at once | yes, 18 counts (M against PRINT+DOWN) | only the lower key |
-| the same four, up to three at once | mostly, 6 counts | only the lower key |
-| UP with anything | UP is seen, the other key is not (2 to 8 counts) | UP only |
-| SHUTTER with BACK | yes, 22 counts | SHUTTER only |
-| SHUTTER with M, PRINT or DOWN | SHUTTER is seen; which other is doubtful (6 to 7 counts) | SHUTTER only |
-| POWER with anything | no | no |
+| Keys | Told apart? |
+|---|---|
+| DOWN, BACK, M, PRINT, up to two at once | yes, every range is 9 counts or more from the next |
+| the same four, up to three at once | BACK+M (415..421) touches BACK+PRINT+DOWN (421..426); the others are clear (M+PRINT+DOWN and all four not measured) |
+| SHUTTER with BACK | yes |
+| SHUTTER with M, PRINT or DOWN | ranges are separate by 2 to 5 counts: little margin |
+| UP with SHUTTER or BACK | yes, by 19 and 5 counts |
+| UP with M, PRINT or DOWN | UP is seen; the ranges of the other key overlap or touch |
+| POWER with anything | no |
 
 ## Controls for a driving game
 
@@ -59,10 +60,9 @@ UP, DOWN and POWER are left of the screen, BACK, M and PRINT right of it, SHUTTE
 | Steer | BACK and PRINT | right |
 | Brake | UP | left |
 
-- Accelerating and steering read 28 counts from any other state of these keys.
-- UP is always seen, so the brake always works. What is steered meanwhile is not known: the game should keep the last direction, or let it straighten.
-- It is also the best choice if the ladder is a chain: steering then hides DOWN, and the decoder goes on assuming DOWN is held until the steering key
-  is let go. `sure()` leaves DOWN out then. Accelerating automatically would be the safer design in that case.
+- Accelerating and steering are clear of each other and of either key alone (measured).
+- UP is always seen, so the brake always works. While braking, steering with BACK can be told (115..118), with PRINT only just (125..128, UP alone
+  130..133): the game should keep the last direction, or let it straighten.
 - Leave POWER out: it hides everything, and held it turns the camera off.
 
 ## The decoder
@@ -85,4 +85,5 @@ changes fewest keys. `sure()` gives only the keys held in every state that fits.
 [`rust-sdk/ladder-test`](../../rust-sdk/ladder-test) (`cargo test --release`) plays random presses to it on a simulated ladder with bouncing contacts and
 noise. With the driving keys, 60,000 states: none wrong with resistors as measured or 1 % off, one wrong at 5 % off, none at 5 % once calibrated with
 `with_measured`. With DOWN, BACK, M, PRINT up to two at once: at most 0.01 % wrong. Sets that rely on UP plus another key: 4 to 6 % wrong. These are
-results on the model, not on the camera.
+results on the model. On the camera, keymeasure's last page (DOWN, BACK, M, PRINT and SHUTTER, up to two at once) named DOWN with BACK, M, PRINT and
+SHUTTER, and SHUTTER with BACK, M and PRINT (log of K1). It does not ask for UP, so UP shows its value there and no name.

@@ -45,7 +45,7 @@ hand, and take the paper out.
 
 | # | Test | What it settles |
 |---|---|---|
-| K1 | `rust-sdk/keymeasure/`, build `15427d4da3981e4b` (steps below) | whether each key has its own resistor, so that a program can read two keys at once, and the real values and noise |
+| K1 | `rust-sdk/keymeasure/`, build `15427d4da3981e4b` (steps below); **ran on the camera 2026-12-23, result below the steps** | whether each key has its own resistor, so that a program can read two keys at once, and the real values and noise |
 
 Steps for K1 (RAM only; it uses the screen, the keys and the USB link, not the printer, sensors, card or flash). About 2 minutes:
 
@@ -58,7 +58,10 @@ Steps for K1 (RAM only; it uses the screen, the keys and the USB link, not the p
 5. Press SHUTTER once (it writes the table to the log again), then `.venv/bin/python tools/apxd.py logs`, and keep it in `logs/`.
 6. POWER held 3 s, then let go: off.
 
-Afterwards: put the values in `re/keys/README.md` and the Buttons row of AGENTS.md, and in `MEASURED` in `rust-sdk/apx/src/ladder.rs` if the single keys differ.
+**K1 result** (2026-12-23, launched at 11:06): **OWN RESISTORS**, mean error 0.8 counts against 66.6 for a chain, widest reading 7 counts. All 25 steps
+done by the owner, no step needed a second try in the part of the log kept (its first lines were lost). Values in `re/keys/README.md`, now also in
+`MEASURED` in `rust-sdk/apx/src/ladder.rs`. The owner noticed that the last page does not name UP: it is not among the keys that page asks the decoder for. POWER
+was not part of the test; the owner saw it read 6 whatever else was pressed.
 
 ## Rust device bindings
 
