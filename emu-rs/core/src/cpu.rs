@@ -364,6 +364,9 @@ impl<H: Host> Emu<H> {
                         self.r = r; // stock mode logs callers (flash writes)
                     }
                     self.spr_write(r[ra!()] | (((insn >> 10) & 0xf800) | (insn & 0x7ff)), r[rb!()]);
+                    if self.irq.is_some() && r[ra!()] | (((insn >> 10) & 0xf800) | (insn & 0x7ff)) == 0x18 {
+                        (f, c) = (r[rb!()] & 0x200 != 0, r[rb!()] & 0x400 != 0); // SPR 0x18 holds the flags
+                    }
                     reborrow!();
                     if self.stop_reason != 0 {
                         pc = npc;

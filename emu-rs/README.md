@@ -78,7 +78,7 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 | Part | Basis |
 |---|---|
 | CPU, SPI boot, timers, PM chip, ADC key ladder, UART, DMA channels 0x8900, rotation engine 0x898c, compositor planes and OSD layers | read from the stock code that drives them (addresses in the comments) |
-| Interrupts: lines 16, 23, 27 on vector 0x50 whatever 0x4804 says (so the rotation-done handler runs and the display pool gets its buffers back) | inferred from the two dispatch tables 0x0206a104 / 0x0206a17c; **not measured** |
+| Interrupts: line n on vector 0x50 when bit n of 0x4804 is 0, else on 0x80; 0x480c = 0 when nothing is pending | read on the camera (irqtests, 2026-12-23) |
 | Panel tearing-effect period 624/32768 s (19.04 ms) | measured on the real camera (AGENTS.md, preview-te); the earlier 1/60 s was shorter than the modelled 18.8 ms frame transfer, so "frame done" never came and the picture was never swapped |
 | Capture block interrupt (line 14: event bits of 0xb00c) | from the handler 0x0202efa8; the events themselves come from the bench's capture model |
 | Hardware JPEG decoder (0xc000..): baseline 4:2:0 / 4:2:2, tables from 0x66400, output NV21, done at once, interrupt line 22 | the SDK's reading of the block (appotech-sdk/research/jpeg.md, src/jpeg.c) and this camera's driver (0x02031c80..0x02032570); nearest-pixel scaling and the timing are **invented** (core/src/jpeg.rs). Shows the boot logo |

@@ -1,5 +1,5 @@
 /* Interrupt entry points and the test run of irqtests. No stack is used on either side: what r1 holds on entry is a question here.
- * Written: SPR 0x18 (bits 1, 2), 0x20, 0x40, 0x4800, 0x98b0/0x98b4 (timer acknowledge, stock 0x02028fd4, 0x02029018),
+ * Written: SPR 0x18 (bits 1, 2, and the flags 9, 10), 0x20, 0x40, 0x4800, 0x98b0/0x98b4 (timer acknowledge, stock 0x02028fd4, 0x02029018),
  * 0x9820..0x9828 and 0x9830..0x9838 (timers 2 and 3, stock 0x02029144, 0x02029158). Nothing else; no pin. */
 #include "irq.h"
     .nodelay
@@ -44,6 +44,7 @@ irt_common50:
     l.ori r5,r0,0x50
     l.j common
 irt_entry80:
+    l.movhi r0,0                    /* in case this vector starts with registers of its own */
     ENTRY AREA80
     SAVE AREA80
     l.ori r4,r0,AREA80
@@ -229,7 +230,7 @@ irt_run:
     .endr
     l.ori r4,r0,0x18
     l.mfspr r5,r4,0
-    l.addi r6,r0,-7
+    l.addi r6,r0,-1543              /* not 0x606: both enables, compare flag, carry (writing 0x18 sets the flags) */
     l.and r5,r5,r6
     l.sw V_SR18(r0),r5
     l.mtspr r0,r5,0x18

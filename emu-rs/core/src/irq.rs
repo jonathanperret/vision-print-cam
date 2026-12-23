@@ -2,6 +2,9 @@
 //! acknowledge registers, entry through vectors 0x50 and 0x80, and l.rfe. Off by default.
 //!
 //! From the stock firmware's code (see re/interrupts.md): the registers, the line numbers, which bit of SPR 0x18 enables which vector.
+//! From the camera (irqtests, 2026-12-23): 0x4804 bit n = 0 sends line n to vector 0x50, 0x480c reads 0 when nothing is pending, SPR 0x18
+//! holds the compare flag (bit 9) and the carry (bit 10), for reading and writing. Inferred: with bit 14 of 0x18 clear, vectors are the
+//! BootROM's, not the slots in on-chip RAM; the model then stops.
 //! INVENTED: everything about what the CPU does with registers, flags and enable bits. That is what irqtests is to find out, so the
 //! model offers several behaviours, to check that the image reports each of them for what it is. Options, separated by commas:
 //!   on         nothing special: the handler finds and leaves the program's registers, l.rfe restores flags and enable bits
@@ -10,7 +13,6 @@
 //!   noflags    l.rfe does not give compare flag and carry back
 //!   preempt    entry clears only the enable bit of its own vector
 //!   never      no interrupt is ever delivered
-//!   flags18    SPR 0x18 shows the compare flag and the carry (bits 9 and 10), as the status register of an OpenRISC would
 //!   stall:XXXX reading SPR XXXX (hex) stops the CPU
 use crate::{elog, Emu, Host, RUNNING, STOP_FAULT};
 use alloc::{string::String, vec::Vec};
@@ -34,7 +36,6 @@ pub struct Irq {
     noflags: bool,
     preempt: bool,
     never: bool,
-    flags18: bool,
     stall: Vec<u32>,
     timers: [Timer; 4],
     entries: Vec<Entry>,
@@ -51,7 +52,6 @@ impl Irq {
                 "noflags" => q.noflags = true,
                 "preempt" => q.preempt = true,
                 "never" => q.never = true,
-                "flags18" => q.flags18 = true,
                 w => match w.strip_prefix("stall:").and_then(|h| u32::from_str_radix(h, 16).ok()) {
                     Some(s) => q.stall.push(s),
                     None => return Err(alloc::format!("IRQ: unknown word {}", w)),
@@ -103,10 +103,10 @@ impl<H: Host> Emu<H> {
         match s {
             0x480c => {
                 let (pending, route) = (self.irq_pending(), self.sprv[0x4804]);
-                let first = |m: u32| if m == 0 { 31 } else { m.trailing_zeros() };
-                Some(first(pending & route) | first(pending & !route) << 16)
+                let first = |m: u32| if m == 0 { 0 } else { m.trailing_zeros() };
+                Some(first(pending & !route) | first(pending & route) << 16)
             }
-            0x18 if self.irq.as_ref()?.flags18 => Some(self.sprv[0x18] & !0x600 | (self.f as u32) << 9 | (self.cy as u32) << 10),
+            0x18 => Some(self.sprv[0x18] & !0x600 | (self.f as u32) << 9 | (self.cy as u32) << 10),
             _ if s & 0xf == 4 && timer_of(s).is_some() => {
                 let n = timer_of(s)?;
                 self.irq_timer_update(n);
@@ -148,13 +148,18 @@ impl<H: Host> Emu<H> {
             return;
         }
         let (pending, route) = (self.irq_pending(), self.sprv[0x4804]);
-        let vector = if pending & route != 0 && sr & 2 != 0 {
+        let vector = if pending & !route != 0 && sr & 2 != 0 {
             0x50
-        } else if pending & !route != 0 && sr & 4 != 0 {
+        } else if pending & route != 0 && sr & 4 != 0 {
             0x80
         } else {
             return;
         };
+        if sr & 0x4000 == 0 {
+            elog!(self, "interrupt for vector {:02x} with bit 14 of SPR 0x18 clear: it goes to the BootROM; stopping", vector);
+            self.stop_reason = STOP_FAULT;
+            return;
+        }
         let regs = self.r;
         let q = self.irq.as_mut().unwrap();
         q.entries.push(Entry { vector, regs, sr18: sr });

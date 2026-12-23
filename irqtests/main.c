@@ -147,16 +147,23 @@ static void screen_show(void) {
 /* ------------------------------------------------------------------ vectors */
 /* a word of page zero, whose address the compiler must not see (it takes such addresses for null pointers) */
 static volatile uint32_t *low_word(uint32_t address) { __asm__("" : "+r"(address)); return (volatile uint32_t *)(uintptr_t)address; }
-static uint32_t saved_slot[2], found_4800, found_4804, found_480c;
+static uint32_t saved_slot[2], found_18, found_4800, found_4804, found_480c;
+/* Where the vectors are, as the stock bootstrap sets it (flash 0x960..0x988, SRAM 0x760..0x788): base SPR 0x50 = 0, then bit 14 of 0x18.
+ * The loader leaves bit 14 clear (0x18 read 00008082), and the first version of this image, which did not know, stopped the camera at its
+ * first interrupt. The stock firmware clears the bit again before it starts the loader (0x020417ec); so does vectors_restore. */
+#define SR_VECTORS_LOW 0x4000u
 static void vectors_install(void) {
     volatile uint32_t *slot50 = low_word(0x50), *slot80 = low_word(0x80);
     saved_slot[0] = *slot50; saved_slot[1] = *slot80;
     *slot50 = (((uint32_t)(uintptr_t)irt_entry50 - 0x50u) >> 2) & 0x03ffffffu;     /* l.j, opcode 0 */
     *slot80 = (((uint32_t)(uintptr_t)irt_entry80 - 0x80u) >> 2) & 0x03ffffffu;
     irt_drop_icache();                                                             /* the stock slots may be cached */
+    apx_spr_write(0x50, 0);
+    apx_spr_write(0x18, apx_spr_read(0x18) | SR_VECTORS_LOW);
 }
 static void vectors_restore(void) {
     apx_spr_write(0x4800, 0);
+    if (!(found_18 & SR_VECTORS_LOW)) apx_spr_write(0x18, apx_spr_read(0x18) & ~SR_VECTORS_LOW);
     apx_spr_write(0x4804, found_4804);
     *low_word(0x50) = saved_slot[0]; *low_word(0x80) = saved_slot[1];
     irt_drop_icache();
@@ -184,11 +191,11 @@ static struct result run(const struct run *t) {
     memset((void *)(uintptr_t)irt_records, 0, sizeof irt_records);
     VAR(V_HOOK50) = (uint32_t)(uintptr_t)irt_common50;
     VAR(V_COUNT) = VAR(V_DEPTH) = VAR(V_CURRENT) = VAR(V_ESCAPED) = 0;
-    VAR(V_MODE) = t->mode; VAR(V_NEST) = t->nest; VAR(V_ENABLE) = t->enable; VAR(V_FLAGS) = t->flags;
+    VAR(V_MODE) = t->mode; VAR(V_NEST) = t->nest; VAR(V_ENABLE) = t->enable | (t->flags & 3u) << 9; VAR(V_FLAGS) = t->flags;
     VAR(V_LINES) = t->lines;
     VAR(V_PERIOD2) = t->lines & 4u ? 699u : 0;          /* 39 us */
     VAR(V_PERIOD3) = t->lines & 8u ? (t->lines & 4u ? 799u : 899u) : 0;    /* 44 or 50 us: in I7g and I7h timer 3 expires while timer 2's handler waits */
-    apx_spr_write(0x4804, (found_4804 & ~0xcu) | t->to50);
+    apx_spr_write(0x4804, (found_4804 & ~0xcu) | (~t->to50 & 0xcu));     /* bit clear = vector 0x50 (I1 on the camera) */
     apx_watchdog_feed();
     irt_run(scratch);
     apx_watchdog_feed();
@@ -210,7 +217,7 @@ static struct result run(const struct run *t) {
     say("%s: %s%u taken%s, pending before %08lx, regs changed: on entry %08lx after %08lx, F %u>%lu CY %u>%lu, 18 %08lx>%08lx, stack words %u", t->name,
         r.taken ? "" : "NOT TAKEN, ", r.taken, r.escaped ? " ESCAPED" : "", (unsigned long)VAR(V_PENDING), (unsigned long)in, (unsigned long)out,
         t->flags & 1u, (unsigned long)VAR(V_AFTERF), (t->flags >> 1) & 1u, (unsigned long)VAR(V_AFTERC),
-        (unsigned long)(VAR(V_SR18) | t->enable), (unsigned long)VAR(V_AFTER18), touched);
+        (unsigned long)(VAR(V_SR18) | VAR(V_ENABLE)), (unsigned long)VAR(V_AFTER18), touched);
     for (unsigned i = 0; i < r.taken; ++i) {
         volatile uint32_t *w = irt_records[i];
         unsigned offset;
@@ -294,7 +301,7 @@ static void latency(void) {
         VAR(V_HOOK50) = (uint32_t)(uintptr_t)irt_fast50;
         for (unsigned i = 0; i < 16; ++i) VAR(F_HIST + 4u * i) = 0;
         VAR(F_N) = VAR(F_SUM) = VAR(F_MAX) = 0; VAR(F_MIN) = 0xffffffffu;
-        apx_spr_write(0x4804, (found_4804 & ~0xcu) | 8u);
+        apx_spr_write(0x4804, found_4804 & ~0xcu);
         apx_spr_write(0x98b4, apx_spr_read(0x98b4) | 0x20u);
         apx_spr_write(0x9830, 0x1809u); apx_spr_write(0x9838, 8999u); apx_spr_write(0x9834, 0);   /* 18 MHz / 9000 = 2 kHz, stock order */
         apx_spr_write(0x4800, 8u);
@@ -362,7 +369,8 @@ static void read_risky(void) {
 
 int main(void) {
     found_4804 = apx_spr_read(0x4804); found_4800 = apx_spr_read(0x4800); found_480c = apx_spr_read(0x480c);     /* I1: before the SDK masks anything */
-    const uint32_t found_18 = apx_boot_context[3], now_18 = apx_spr_read(0x18);
+    const uint32_t now_18 = apx_spr_read(0x18);
+    found_18 = apx_boot_context[3];
     apx_spr_write(0x18, now_18 & ~6u);                  /* both interrupt enables off (the SDK's start-up clears bit 1 only) */
     const int supply = pst_supply_high();
     if (!supply) pst_strobe_low();                      /* PA9 low before anything else is started */
@@ -389,7 +397,7 @@ int main(void) {
 
     say("I1 as found: 4804 = %08lx, 4800 = %08lx, 480c = %08lx; 18 = %08lx at entry, %08lx after the SDK's start-up", (unsigned long)found_4804,
         (unsigned long)found_4800, (unsigned long)found_480c, (unsigned long)found_18, (unsigned long)now_18);
-    say("I1 RESULT: at vector 50: lines %08lx, at 80: %08lx; all masked, 480c = %08lx", (unsigned long)found_4804, (unsigned long)~found_4804,
+    say("I1 RESULT: at vector 50: lines %08lx, at 80: %08lx; all masked, 480c = %08lx", (unsigned long)~found_4804, (unsigned long)found_4804,
         (unsigned long)apx_spr_read(0x480c));
     screen_line(2, "I1 4804 = %08lX", (unsigned long)found_4804);
     uint32_t flags[2];
@@ -401,13 +409,14 @@ int main(void) {
     vectors_install();
     const struct verdict v50 = one_vector("I4", 1, 2);
     screen_line(4, "I4 50 %s %s %s", v50.reached ? "OK" : "NO", v50.flags ? "FLAGS" : "NOFLAGS", v50.saved_by_hardware ? "BANKED" : "PLAIN");
+    /* I8 interrupts ordinary code thousands of times: only if I4 showed that such code is given back intact */
+    if (v50.epcr && v50.flags && v50.software_enough) latency();
+    else { say("I8 SKIPPED: I4 did not show that interrupted code comes back intact"); screen_line(10, "I8 SKIPPED"); }
+    /* vector 0x80 after everything that needs only 0x50: less is known about it */
     const struct verdict v80 = one_vector("I5", 0, 4);
     screen_line(5, "I5 80 %s %s %s", v80.reached ? "OK" : "NO", v80.flags ? "FLAGS" : "NOFLAGS", v80.saved_by_hardware ? "BANKED" : "PLAIN");
     if (v50.reached || v80.reached) two_lines();
     else { say("I7 SKIPPED: no interrupt was taken"); screen_line(8, "I7 SKIPPED"); }
-    /* I8 interrupts ordinary code thousands of times: only if I4 showed that such code is given back intact */
-    if (v50.epcr && v50.flags && v50.software_enough) latency();
-    else { say("I8 SKIPPED: I4 did not show that interrupted code comes back intact"); screen_line(10, "I8 SKIPPED"); }
     vectors_restore();
     say("main part finished, vectors put back");
     screen_line(1, "FIRST PART DONE");

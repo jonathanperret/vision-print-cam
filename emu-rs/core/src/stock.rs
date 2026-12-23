@@ -21,11 +21,6 @@ pub const ROM_STACK: u32 = 0x0000_4f6c;
 /// Where the SPI boot routine returns to if it finds nothing to boot: not a real address, the emulator stops there.
 pub const BOOT_FAILED: u32 = 0xffff_fff0;
 
-/// Interrupt lines served through vector 0x50 whatever 0x4804 says. Inferred: the table of the vector 0x80 dispatcher
-/// (0x0206a104) has no handler for lines 16, 23 (rotation engine) and 27, the one of vector 0x50 (0x0206a17c) has, and the only
-/// line the firmware ever routes itself is 7 (0x0203d374). Whether the chip does it by a reset value of 0x4804 is not known.
-const VECTOR_50_LINES: u32 = 1 << 16 | 1 << 23 | 1 << 27;
-
 /// End of the on-chip memory modelled in stock mode.
 pub const EXTRA_END: u32 = 0x0008_0000;
 
@@ -514,13 +509,14 @@ impl<H: Host> Emu<H> {
         }
         lines
     }
-    /// 0x480c: the lowest pending enabled line routed to vector 0x50 (0x4804 bit set) in bits 0..4, the one routed
-    /// to vector 0x80 in bits 16..20; 31 when there is none (INVENTED encoding of "none", which the dispatchers skip).
+    /// 0x480c: the lowest pending enabled line routed to vector 0x50 (0x4804 bit clear) in bits 0..4, the one routed
+    /// to vector 0x80 in bits 16..20; 0 when there is none. Read on the camera (irqtests, 2026-12-23): 4804 = 0 in the loader, where
+    /// the USB line 15 shows in bits 0..4, and 0 with every line masked.
     fn stock_irq_number(&mut self) -> u32 {
         let pending = self.stock_irq_lines() & self.sprv[0x4800];
-        let route = self.sprv[0x4804] | VECTOR_50_LINES;
-        let first = |m: u32| if m == 0 { 31 } else { m.trailing_zeros() };
-        first(pending & route) | first(pending & !route) << 16
+        let route = self.sprv[0x4804];
+        let first = |m: u32| if m == 0 { 0 } else { m.trailing_zeros() };
+        first(pending & !route) | first(pending & route) << 16
     }
 
     /// Called after every emulated millisecond: delivers one pending interrupt if the CPU accepts it. Interrupts are
@@ -536,12 +532,12 @@ impl<H: Host> Emu<H> {
         if pending == 0 {
             return;
         }
-        let route = self.sprv[0x4804] | VECTOR_50_LINES;
+        let route = self.sprv[0x4804];
         let sr = self.sprv[0x18];
-        let (vector, line) = if pending & route != 0 && sr & 2 != 0 {
-            (0x50, (pending & route).trailing_zeros())
-        } else if pending & !route != 0 && sr & 4 != 0 {
-            (0x80, (pending & !route).trailing_zeros())
+        let (vector, line) = if pending & !route != 0 && sr & 2 != 0 {
+            (0x50, (pending & !route).trailing_zeros())
+        } else if pending & route != 0 && sr & 4 != 0 {
+            (0x80, (pending & route).trailing_zeros())
         } else {
             return;
         };

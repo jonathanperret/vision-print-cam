@@ -11,8 +11,8 @@ run() {   # name, seconds, VPCEMU_IRQ, extra emulator options...
         --shot "$(python3 -c "print($seconds - 0.2)")":emu-out/"$name".png -v "$@" 2> emu-out/"$name".log | python3 check.py aggregate emu-out/"$name".json
 }
 run plain 13 on --spr "$STOCKLIKE" &
-run bank 13 bank,otherset --spr "$STOCKLIKE,4804=ffffff7f" &
-run noflags 13 noflags,flags18 &
+run bank 13 bank,otherset --spr "$STOCKLIKE,4804=00000080" &
+run noflags 13 noflags &
 run preempt 13 preempt --spr "18=00000004" &
 run never 13 never &
 wait

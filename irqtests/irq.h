@@ -16,7 +16,7 @@
 #define V_MODE (VARS + 16)
 #define V_NEST (VARS + 20)      /* SPR 0x18 bits a handler sets again (MODE_WAIT) */
 #define V_ESCAPED (VARS + 24)
-#define V_ENABLE (VARS + 28)    /* SPR 0x18 bits set for the wait */
+#define V_ENABLE (VARS + 28)    /* SPR 0x18 bits set for the wait: enables, compare flag (9), carry (10) */
 #define V_FLAGS (VARS + 32)     /* bit 0: compare flag, bit 1: carry, as set before the wait */
 #define V_PERIOD2 (VARS + 36)   /* reload value of timer 2; 0 = not used */
 #define V_PERIOD3 (VARS + 40)

@@ -23,9 +23,9 @@ def lacks(run, pattern): expect(run, not re.search(pattern, (OUT / f'{run}.log')
 
 good = [r'I4 RESULT: vector 50 reached; .*vector 50; return address exact; flags restored by l.rfe; registers not kept by', r'I7 RESULT.*8 of 8 came back intact',
         r'I8 screen DMA too: 4000 interrupts', 'main part finished']
-has('plain', *good, r'I5 RESULT: vector 80 reached; .*registers not kept by the hardware; entry registers are the program', r'e 2@50 3@50n; f 2@80 3@80n; g 2@50 3@80; h 2@80 3@50;', 'does NOT hold the flags')
-has('bank', *good, r'I1 as found: 4804 = ffffff7f', r'I5 RESULT: vector 80 reached; .*registers KEPT by the hardware; entry registers are OTHERS')
-has('noflags', r'flags NOT restored', 'holds flags, so it is', 'I8 SKIPPED', 'main part finished')
+has('plain', *good, r'I5 RESULT: vector 80 reached; .*registers not kept by the hardware; entry registers are the program', r'e 2@50 3@50n; f 2@80 3@80n; g 2@50 3@80; h 2@80 3@50;', 'it holds flags, so it is')
+has('bank', *good, r'I1 as found: 4804 = 00000080', r'I5 RESULT: vector 80 reached; .*registers KEPT by the hardware; entry registers are OTHERS')
+has('noflags', r'flags NOT restored', 'I8 SKIPPED', 'main part finished')
 has('preempt', good[0], good[2], good[3], r'18 = 00000004 at entry', r'c LOST after 3@80 2@50; d LOST after 2@80 3@50', r'g 2@50 3@80n; h 2@80 3@50n; 6 of 8')
 has('never', r'I4 RESULT: vector 50 NOT reached; with both enable bits: not taken', r'I5 RESULT: vector 80 NOT reached', 'I7 SKIPPED', 'I8 SKIPPED', 'main part finished')
 has('risky', r'I6 0011 = ', r'I6 040a = ', r'I6 RESULT: every register', r'---- irqtests, page 1 of')
@@ -36,7 +36,7 @@ has('poweroff', 'power off requested', '(?i)power(ed)?[- ]off')
 
 # Writes. Pins that must not move: PA3; PB0 PB1 PB5 PB6; PD0 PD13 PD15; PE10 PE11 PE15. PA9 may only fall in level, pull-up, force-high.
 KEEP = {0: 0x0008, 1: 0x0063, 3: 0xa001, 4: 0x8c00}
-MINE = {0x18, 0x20, 0x40, 0x2000, 0x4800, 0x4804, 0x98b0, 0x98b4, 0x9820, 0x9824, 0x9828, 0x9830, 0x9834, 0x9838}
+MINE = {0x18, 0x50, 0x20, 0x40, 0x2000, 0x4800, 0x4804, 0x98b0, 0x98b4, 0x9820, 0x9824, 0x9828, 0x9830, 0x9834, 0x9838}
 other = set(json.loads((OUT / 'printer1.json').read_text()))       # what printer1, which ran on the camera, writes
 for path in sorted(OUT.glob('*.json')):
     run = path.stem

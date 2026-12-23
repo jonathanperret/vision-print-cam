@@ -1,14 +1,15 @@
 # irqtests: the interrupt tests in one RAM image
 
 Runs I1, I2 and I4 to I8 of [CAMERA-TESTS.md](../CAMERA-TESTS.md) (I3 was done from the loader). Background: [re/interrupts.md](../re/interrupts.md).
-**Emulator only so far; not run on the camera.** RAM only. No flash, card, sensor or printer driver is in the image.
+**First run on the camera on 2026-12-23** (build `22c61f3831ae71b7`): I1 and I2 answered, stopped at the first interrupt, because the loader leaves the CPU using the
+BootROM's vectors (`re/interrupts.md`). Build `3256718aeaff9cfa` corrects that and runs vector `0x80` last; **emulator only so far**. RAM only. No flash, card, sensor or printer driver is in the image.
 
 | Part | When | What |
 |---|---|---|
 | I1 | by itself, about 15 s for all of this part | `0x4804`, `0x4800`, `0x480c` as found, before the SDK masks anything |
 | I2, first half | | SPR `0x18` with the compare flag and the carry clear, then set |
 | I4, I5 | | one timer 3 interrupt through vector `0x50`, then `0x80`: a) program flags set, handler leaves them clear; b) handler returns with every register changed; c) the wait counts instructions, so a skipped or repeated one shows; d) both enable bits set |
-| I7 | | timers 2 and 3: both pending (a to d), the handler allows interrupts again (e, f), the second arrives while the other vector's handler runs (g, h) |
+| I7, after I8 | | timers 2 and 3: both pending (a to d), the handler allows interrupts again (e, f), the second arrives while the other vector's handler runs (g, h) |
 | I8 | | 2000 interrupts a second for 2 s in each of: idle loop, USB and keys served, screen DMA as well. The delay is timer 3's count on entry. Skipped unless I4 showed that interrupted code comes back intact |
 | I2, second half; I6 | on SHUTTER | SPR `0x11`, then configuration registers and `0x40a`, `0x42a`, `0x44a` (r10 of register sets 0 to 2) |
 
