@@ -10,14 +10,10 @@ An SPR read outside the implemented set does not raise an exception on this chip
 
 | # | Test | How | What it settles |
 |---|---|---|---|
-| I4 | One timer interrupt through vector `0x50` | small image: known values in all registers and the flags, own stub that dumps everything to memory, one shot, then masked. Bit 14 of SPR `0x18` must be set and SPR `0x50` 0, else the BootROM's vectors are used. Printer untouched, PA9 driven low first | what the hardware saves, state of the enable bits on entry, whether `l.rfe` restores them and the flags |
-| I5 | The same through vector `0x80` | as I4, line routed by `0x4804` | whether the CPU switches register sets there (the stock stub saves only r9, EPCR, ESR), and whether r1 switches too |
 | I6 | Read the shadow registers (`0x400` up) and the configuration registers | **may stall and reset**; last | whether an RTOS can reach the other register set |
-| I7 | Two lines pending at once; an interrupt re-enabled inside a handler | after I4 and I5 | priority, nesting |
 | I8 | Latency and longest masked time, with DMA to the screen running | tick counter in the stub | whether sound, keys and capture can move to interrupts |
 
-**One image does all of them: [irqtests/](irqtests/README.md)**. Its first run (2026-12-23) settled I1 and I2 (SPR `0x18` is the status register) and
-stopped at I4; the cause is corrected in build `3256718aeaff9cfa`, not run yet (`re/interrupts.md`). Steps, about 2 minutes:
+**[irqtests/](irqtests/README.md) does them.** It settled I1, I2, I4, I5 and I7 on 2026-12-23 (`re/interrupts.md`). Left: I8 and I6, build `c4ea22597c035475`. Steps, about 2 minutes:
 
 1. Camera on with the card, plugged in, the card unmounted (`diskutil unmountDisk`), the broker running.
    `.venv/bin/python tools/ramlaunch.py irqtests/build/irqtests.manifest.json`, then at once
@@ -27,7 +23,6 @@ stopped at I4; the cause is corrected in build `3256718aeaff9cfa`, not run yet (
    the log then names the register. To go on, launch again, DOWN past it, SHUTTER.
 4. POWER held until the screen goes dark, then let go: off.
 
-After I4 and I5: replace its invented register copy by what was seen.
 Do not enable interrupts while the print head supply (PB6) is on: anything that delays the end of a strobe lengthens the heating.
 
 ## USB entry (background: `re/usb-entry.md`)

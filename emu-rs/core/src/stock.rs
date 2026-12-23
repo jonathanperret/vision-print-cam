@@ -54,8 +54,9 @@ pub struct Stock {
     timers: [Timer; 4],
     /// Inside an interrupt handler: SPR 0x18 as it was on entry (restored by l.rfe).
     irq_saved_18: Option<u32>,
-    /// The registers on interrupt entry (restored by l.rfe, all but r1).
+    /// The registers on interrupt entry, and whether it was vector 0x80 (then l.rfe gives irq::KEPT_BY_80 back).
     irq_saved_regs: [u32; 32],
+    irq_80: bool,
     /// The compare flag and the carry on interrupt entry (SR bits F and CY, which ESR carries on an OpenRISC).
     irq_saved_flags: (bool, bool),
     i2c: I2c,
@@ -522,7 +523,7 @@ impl<H: Host> Emu<H> {
     /// Called after every emulated millisecond: delivers one pending interrupt if the CPU accepts it. Interrupts are
     /// thus taken only at millisecond boundaries (INVENTED granularity). SPR 0x18 bit 1 enables the lines routed to
     /// vector 0x50 and bit 2 those routed to 0x80 (the stock code sets and clears exactly these two bits around its
-    /// critical sections, 0x02027a84 and 0x02027b80). On entry EPCR = the next instruction, ESR = SR, and both bits
+    /// critical sections, 0x02027a84 and 0x02027b80). On entry SPR 0x40 = the next instruction, and both bits
     /// are cleared until l.rfe (INVENTED, as an OpenRISC clears IEE/TEE; the handlers do not touch 0x18).
     pub(crate) fn stock_service(&mut self) {
         if self.stop_reason != RUNNING || self.stock.as_ref().map_or(true, |st| st.irq_saved_18.is_some()) {
@@ -544,28 +545,31 @@ impl<H: Host> Emu<H> {
         if let Some(st) = &mut self.stock {
             st.irq_saved_18 = Some(sr);
             st.irq_saved_regs = self.r;
+            st.irq_80 = vector == 0x80;
             st.irq_saved_flags = (self.f, self.cy);
             st.irq_count[line as usize] += 1;
         }
         if self.log_once(31, line) {
             elog!(self, "first interrupt on line {} (vector 0x{:02x})", line, vector);
         }
-        self.sprv[0x20] = self.pc;
-        self.sprv[0x40] = self.sprv[0x11];
+        self.sprv[0x40] = self.pc;
         self.sprv[0x18] = sr & !6;
         self.pc = vector;
     }
     /// l.rfe in stock mode: the end of an interrupt handler gives back SPR 0x18, the flags and the registers saved on entry.
     /// Without the flags an interrupt between a compare and its branch sent the firmware the wrong way (seen: random power-offs).
-    /// INVENTED register shadowing: the handler at vector 0x80 (SRAM 0x2a4) saves only r9, EPCR and ESR before
-    /// calling C code (0x02026f30) that uses r3..r8 and r11..r13 freely, in a 136-byte frame, room for 34 words.
-    /// So the hardware must keep the interrupted code's registers somewhere; the emulator keeps a copy. The
-    /// handler at 0x50 saves everything itself, so the copy changes nothing there.
-    pub(crate) fn stock_rfe(&mut self) -> Option<([u32; 32], (bool, bool))> {
+    /// Registers as measured on the camera (irqtests, 2026-12-23): after vector 0x80, whose stub (SRAM 0x2a4) saves only r9 and two SPRs, the
+    /// hardware gives back r2..r13 and the odd ones from r15 on; after 0x50, whose stub saves them all, none.
+    pub(crate) fn stock_rfe(&mut self, mut r: [u32; 32]) -> Option<([u32; 32], (bool, bool))> {
         let st = self.stock.as_mut()?;
         let saved = st.irq_saved_18.take()?;
         self.sprv[0x18] = (self.sprv[0x18] & !6) | (saved & 6);
-        Some((st.irq_saved_regs, st.irq_saved_flags))
+        if st.irq_80 {
+            for n in (0..32).filter(|n| crate::irq::KEPT_BY_80 >> n & 1 != 0) {
+                r[n] = st.irq_saved_regs[n];
+            }
+        }
+        Some((r, st.irq_saved_flags))
     }
 }
 

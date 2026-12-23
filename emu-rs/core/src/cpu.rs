@@ -31,7 +31,7 @@ fn shift(kind: u32, a: u32, b: u32) -> u32 {
 
 impl<H: Host> Emu<H> {
     /// Exception entry as the SDK's handlers expect it (sdk/src/exception.c): 16-byte slots at address = vector
-    /// number, EPCR in SPR 0x20, EEAR in SPR 0x30, ESR in SPR 0x40. Returns false when no handler is installed
+    /// number, EPCR in SPR 0x40 (as measured for interrupts), EEAR in SPR 0x30. Returns false when no handler is installed
     /// (the emulator stops).
     fn exception(&mut self, vector: u32, ea: u32, what: &str) -> bool {
         let v = vector as usize;
@@ -48,9 +48,8 @@ impl<H: Host> Emu<H> {
             self.stop_reason = STOP_FAULT;
             return false;
         }
-        self.sprv[0x20] = self.pc;
         self.sprv[0x30] = ea;
-        self.sprv[0x40] = self.sprv[0x11];
+        self.sprv[0x40] = self.pc;
         self.pc = vector;
         true
     }
@@ -269,15 +268,12 @@ impl<H: Host> Emu<H> {
                     r[rd!()] = ui!() << 16; // l.movhi
                 }
                 0x09 => {
-                    npc = self.sprv[0x20]; // l.rfe
-                    self.sprv[0x11] = self.sprv[0x40];
+                    npc = self.sprv[0x40]; // l.rfe: the return address is in SPR 0x40 (measured, irqtests)
                     cy += 3;
                     if self.stock.is_some() {
-                        if let Some((saved, flags)) = self.stock_rfe() {
-                            let sp = r[1];
+                        if let Some((saved, flags)) = self.stock_rfe(r) {
                             r = saved;
                             (f, c) = flags;
-                            r[1] = sp;
                         }
                     } else if self.irq.is_some() {
                         (r, (f, c)) = self.irq_rfe(r, (f, c));

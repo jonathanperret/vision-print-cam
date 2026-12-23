@@ -5,17 +5,23 @@
 //! From the camera (irqtests, 2026-12-23): 0x4804 bit n = 0 sends line n to vector 0x50, 0x480c reads 0 when nothing is pending, SPR 0x18
 //! holds the compare flag (bit 9) and the carry (bit 10), for reading and writing. Inferred: with bit 14 of 0x18 clear, vectors are the
 //! BootROM's, not the slots in on-chip RAM; the model then stops.
-//! INVENTED: everything about what the CPU does with registers, flags and enable bits. That is what irqtests is to find out, so the
-//! model offers several behaviours, to check that the image reports each of them for what it is. Options, separated by commas:
-//!   on         nothing special: the handler finds and leaves the program's registers, l.rfe restores flags and enable bits
-//!   bank       vector 0x80 keeps the interrupted registers in hardware and gives them back at l.rfe, as stock mode assumes
-//!   otherset   with `bank`: the handler at 0x80 also starts with registers of its own (0)
+//! Also from the camera (irqtests, second run, 14:40): SPR 0x40 holds the return address (0x20 reads 0); entry clears only the enable bit of its own
+//! vector; l.rfe gives back the flags and that bit; vector 0x80 goes first when both are due and interrupts a handler of 0x50, not the
+//! reverse; a handler that sets its own enable bit again is not interrupted by its own vector; an l.rfe from 0x80 gives back r2..r13 and the
+//! odd registers from r15 on (`KEPT_BY_80`), one from 0x50 none. Timing is not modelled.
+//! Options, separated by commas, the others to check that irqtests reports a different behaviour for what it is:
+//!   on         as measured
+//!   nobank     l.rfe from 0x80 gives no register back
+//!   otherset   the handler at 0x80 starts with registers of its own (0)
 //!   noflags    l.rfe does not give compare flag and carry back
-//!   preempt    entry clears only the enable bit of its own vector
+//!   nopreempt  entry clears both enable bits, 0x50 goes first
 //!   never      no interrupt is ever delivered
 //!   stall:XXXX reading SPR XXXX (hex) stops the CPU
 use crate::{elog, Emu, Host, RUNNING, STOP_FAULT};
 use alloc::{string::String, vec::Vec};
+
+/// Registers that l.rfe gives back after vector 0x80: r2..r13, r15, r17 .. r31.
+pub(crate) const KEPT_BY_80: u32 = 0xaaaa_bffc;
 
 #[derive(Default, Clone, Copy)]
 struct Timer {
@@ -28,13 +34,14 @@ struct Entry {
     vector: u32,
     regs: [u32; 32],
     sr18: u32,
+    flags: (bool, bool),
 }
 #[derive(Default)]
 pub struct Irq {
-    bank: bool,
+    nobank: bool,
     otherset: bool,
     noflags: bool,
-    preempt: bool,
+    nopreempt: bool,
     never: bool,
     stall: Vec<u32>,
     timers: [Timer; 4],
@@ -47,10 +54,10 @@ impl Irq {
         for word in text.split(',') {
             match word.trim() {
                 "on" | "1" => {}
-                "bank" => q.bank = true,
+                "nobank" => q.nobank = true,
                 "otherset" => q.otherset = true,
                 "noflags" => q.noflags = true,
-                "preempt" => q.preempt = true,
+                "nopreempt" => q.nopreempt = true,
                 "never" => q.never = true,
                 w => match w.strip_prefix("stall:").and_then(|h| u32::from_str_radix(h, 16).ok()) {
                     Some(s) => q.stall.push(s),
@@ -148,10 +155,14 @@ impl<H: Host> Emu<H> {
             return;
         }
         let (pending, route) = (self.irq_pending(), self.sprv[0x4804]);
-        let vector = if pending & !route != 0 && sr & 2 != 0 {
-            0x50
-        } else if pending & route != 0 && sr & 4 != 0 {
+        let q = self.irq.as_ref().unwrap();
+        let busy = |v: u32| q.entries.iter().any(|e| e.vector == v);
+        let low = pending & !route != 0 && sr & 2 != 0 && (q.nopreempt || q.entries.is_empty());
+        let high = pending & route != 0 && sr & 4 != 0 && (q.nopreempt || !busy(0x80));
+        let vector = if high && !(q.nopreempt && low) {
             0x80
+        } else if low {
+            0x50
         } else {
             return;
         };
@@ -160,13 +171,12 @@ impl<H: Host> Emu<H> {
             self.stop_reason = STOP_FAULT;
             return;
         }
-        let regs = self.r;
+        let (regs, flags) = (self.r, (self.f, self.cy));
         let q = self.irq.as_mut().unwrap();
-        q.entries.push(Entry { vector, regs, sr18: sr });
+        q.entries.push(Entry { vector, regs, sr18: sr, flags });
         let own = if vector == 0x50 { 2 } else { 4 };
-        let (cleared, otherset) = (if q.preempt { own } else { 6 }, q.otherset);
-        self.sprv[0x20] = self.pc;
-        self.sprv[0x40] = sr & !0x600 | (self.f as u32) << 9 | (self.cy as u32) << 10;
+        let (cleared, otherset) = (if q.nopreempt { 6 } else { own }, q.otherset);
+        self.sprv[0x40] = self.pc;
         self.sprv[0x18] = sr & !cleared;
         if otherset && vector == 0x80 {
             self.r = [0; 32];
@@ -175,11 +185,15 @@ impl<H: Host> Emu<H> {
     }
     /// l.rfe: the registers and flags the program goes on with, given the handler's.
     pub(crate) fn irq_rfe(&mut self, r: [u32; 32], flags: (bool, bool)) -> ([u32; 32], (bool, bool)) {
-        let esr = self.sprv[0x40];
         let q = self.irq.as_mut().unwrap();
         let Some(e) = q.entries.pop() else { return (r, flags) };
-        let regs = if q.bank && e.vector == 0x80 { e.regs } else { r };
-        let flags = if q.noflags { flags } else { (esr & 0x200 != 0, esr & 0x400 != 0) };
+        let mut regs = r;
+        if e.vector == 0x80 && !q.nobank {
+            for n in (0..32).filter(|n| KEPT_BY_80 >> n & 1 != 0) {
+                regs[n] = e.regs[n];
+            }
+        }
+        let flags = if q.noflags { flags } else { e.flags };
         self.sprv[0x18] = e.sr18;
         (regs, flags)
     }

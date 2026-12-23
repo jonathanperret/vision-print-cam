@@ -32,7 +32,7 @@
 #define F_MAX (VARS + 108)
 #define F_SAVE (VARS + 112)
 #define F_HIST (VARS + 128)
-#define MODE_WAIT 1             /* the handler sets the V_NEST bits, waits, and writes EPCR and ESR back before returning */
+#define MODE_WAIT 1             /* the handler sets the V_NEST bits, waits, and writes the return address back before returning */
 #define MODE_SPOIL 2            /* the handler returns with every register changed */
 #define MODE_LEAVE_FLAGS 4      /* the handler returns with compare flag and carry set (else both clear) */
 #define MODE_COUNT 8            /* irt_run waits in the counting run of instructions */
@@ -40,8 +40,8 @@
 #define RECORDS 8
 #define RECORD_WORDS 48
 /* words of a record after 0 = timer 3's count and 1..31 = r1..r31 */
-#define W_EPCR 32
-#define W_ESR 33
+#define W_EPCR 32                /* SPR 0x40: the return address on this chip (camera, 2026-12-23; the manual's EPCR0, 0x20, read 0) */
+#define W_ESR 33                /* SPR 0x30, unknown */
 #define W_SR18 34
 #define W_NUMBER 35             /* SPR 0x480c on entry */
 #define W_VECTOR 36

@@ -171,7 +171,7 @@ static void vectors_restore(void) {
 
 /* ------------------------------------------------------------------ one run */
 struct run { const char *name; uint8_t lines, to50, enable, nest, mode, flags; };
-struct result { unsigned taken, escaped, vector[RECORDS], line[RECORDS]; int epcr_ok, exact, registers_in, registers_out, flags_ok, bits_back; };
+struct result { unsigned taken, escaped, vector[RECORDS], line[RECORDS], nested[RECORDS]; uint32_t kept; int epcr_ok, exact, registers_in, registers_out, flags_ok, bits_back; };
 static uint32_t scratch[512] __attribute__((aligned(16)));
 static const char *where(uint32_t pc, unsigned count_sled, unsigned *offset) {
     const uint32_t sled = (uint32_t)(uintptr_t)(count_sled ? irt_sled_count : irt_sled_nop), handler = (uint32_t)(uintptr_t)irt_wait_in_handler;
@@ -211,6 +211,7 @@ static struct result run(const struct run *t) {
         if (r.taken && !(n == 10 && count_sled) && irt_records[0][n] != before) in |= 1u << n;
     }
     for (unsigned i = 0; i < 512; ++i) touched += scratch[i] != (0xc0de0000u | i);
+    r.kept = ~out & 0xdffffffeu;
     r.registers_in = r.taken && !in; r.registers_out = !out;
     r.flags_ok = VAR(V_AFTERF) == (t->flags & 1u) && VAR(V_AFTERC) == ((t->flags >> 1) & 1u);
     r.bits_back = (VAR(V_AFTER18) & 6u) == t->enable;
@@ -222,10 +223,11 @@ static struct result run(const struct run *t) {
         volatile uint32_t *w = irt_records[i];
         unsigned offset;
         const char *place = where(w[W_EPCR], count_sled, &offset);
+        r.nested[i] = place[0] == 'h' || place[0] == 's';     /* it interrupted a handler, or the start of one */
         r.vector[i] = w[W_VECTOR]; r.line[i] = w[W_LINE];
         if (!i) { r.epcr_ok = !strcmp(place, "wait"); r.exact = count_sled && r.epcr_ok && w[10] - VAR(BEFORE + 40u) == offset; }
-        say(" #%u v%02lx line %lu depth %lu epcr %s+%u esr %08lx 18 %08lx>%08lx 480c %08lx>%08lx t3 %lu r1 %s r10 %08lx r31 %08lx", i + 1u,
-            (unsigned long)w[W_VECTOR], (unsigned long)w[W_LINE], (unsigned long)w[W_DEPTH], place, offset, (unsigned long)w[W_ESR],
+        say(" #%u v%02lx line %lu depth %lu ret %08lx %s+%u 30 %08lx 18 %08lx>%08lx 480c %08lx>%08lx t3 %lu r1 %s r10 %08lx r31 %08lx", i + 1u,
+            (unsigned long)w[W_VECTOR], (unsigned long)w[W_LINE], (unsigned long)w[W_DEPTH], (unsigned long)w[W_EPCR], place, offset, (unsigned long)w[W_ESR],
             (unsigned long)w[W_SR18], (unsigned long)w[W_18LATE], (unsigned long)w[W_NUMBER], (unsigned long)w[W_CLEARED],
             (unsigned long)(w[0] & 0xffffu), w[1] == VAR(BEFORE + 4u) ? "same" : "OTHER", (unsigned long)w[10], (unsigned long)w[31]);
     }
@@ -234,7 +236,7 @@ static struct result run(const struct run *t) {
 
 /* ------------------------------------------------------------------ I4 and I5: one line, one vector */
 #define COLOUR_BAD() do { tint_v = 200; tint_u = 100; } while (0)
-struct verdict { int reached, epcr, flags, saved_by_hardware, software_enough; };
+struct verdict { int reached, epcr, flags, software_enough; uint32_t kept; };
 static struct verdict one_vector(const char *test, unsigned to50, unsigned enable) {
     static const char *const suffix[4] = {"a flags set", "b spoiled", "c counting", "d both bits"};
     static const uint8_t modes[4] = {0, MODE_SPOIL | MODE_LEAVE_FLAGS, MODE_COUNT, 0}, flags[4] = {3, 0, 0, 3};
@@ -250,11 +252,11 @@ static struct verdict one_vector(const char *test, unsigned to50, unsigned enabl
     v.reached = r[0].taken == 1 && r[0].vector[0] == vector;
     v.epcr = v.reached && r[0].epcr_ok && r[2].taken == 1 && r[2].exact && r[2].registers_out;
     v.flags = v.reached && r[1].taken == 1 && r[0].flags_ok && r[1].flags_ok;   /* the handler left the opposite flags both times */
-    v.saved_by_hardware = r[1].taken == 1 && r[1].registers_out;
+    v.kept = r[1].taken == 1 ? r[1].kept : 0;
     v.software_enough = v.reached && r[0].registers_in && r[0].registers_out;
-    say("%s RESULT: vector %02x %s; with both enable bits: %s%02x; return address %s; flags %s by l.rfe; registers %s the hardware; entry registers %s; enable bits %s",
+    say("%s RESULT: vector %02x %s; with both enable bits: %s%02x; return address %s; flags %s by l.rfe; registers the hardware gives back %08lx (bit n = rn); entry registers %s; enable bits %s",
         test, vector, v.reached ? "reached" : "NOT reached", r[3].taken ? "vector " : "not taken, ", r[3].vector[0], v.epcr ? "exact" : "NOT exact",
-        v.flags ? "restored" : "NOT restored", v.saved_by_hardware ? "KEPT by" : "not kept by", r[0].registers_in ? "are the program's" : "are OTHERS",
+        v.flags ? "restored" : "NOT restored", (unsigned long)v.kept, r[0].registers_in ? "are the program's" : "are OTHERS",
         r[0].bits_back ? "back after l.rfe" : "NOT back after l.rfe");
     return v;
 }
@@ -264,7 +266,7 @@ static void order(char *text, size_t size, const struct result *r) {
     size_t n = 0;
     text[0] = 0;
     for (unsigned i = 0; i < r->taken && n + 12 < size; ++i)
-        n += (size_t)snprintf(text + n, size - n, "%s%u@%02x%s", i ? " " : "", r->line[i], r->vector[i], irt_records[i][W_DEPTH] ? "n" : "");
+        n += (size_t)snprintf(text + n, size - n, "%s%u@%02x%s", i ? " " : "", r->line[i], r->vector[i], r->nested[i] ? "n" : "");
     if (r->escaped) snprintf(text, size, "LOST after %u@%02x %u@%02x", r->line[0], r->vector[0], r->line[1], r->vector[1]);
 }
 static void two_lines(void) {
@@ -408,13 +410,13 @@ int main(void) {
 
     vectors_install();
     const struct verdict v50 = one_vector("I4", 1, 2);
-    screen_line(4, "I4 50 %s %s %s", v50.reached ? "OK" : "NO", v50.flags ? "FLAGS" : "NOFLAGS", v50.saved_by_hardware ? "BANKED" : "PLAIN");
+    screen_line(4, "I4 50 %s %s %s", v50.reached ? "OK" : "NO", v50.flags ? "FLAGS" : "NOFLAGS", v50.kept ? "BANKED" : "PLAIN");
     /* I8 interrupts ordinary code thousands of times: only if I4 showed that such code is given back intact */
     if (v50.epcr && v50.flags && v50.software_enough) latency();
     else { say("I8 SKIPPED: I4 did not show that interrupted code comes back intact"); screen_line(10, "I8 SKIPPED"); }
     /* vector 0x80 after everything that needs only 0x50: less is known about it */
     const struct verdict v80 = one_vector("I5", 0, 4);
-    screen_line(5, "I5 80 %s %s %s", v80.reached ? "OK" : "NO", v80.flags ? "FLAGS" : "NOFLAGS", v80.saved_by_hardware ? "BANKED" : "PLAIN");
+    screen_line(5, "I5 80 %s %s %s", v80.reached ? "OK" : "NO", v80.flags ? "FLAGS" : "NOFLAGS", v80.kept ? "BANKED" : "PLAIN");
     if (v50.reached || v80.reached) two_lines();
     else { say("I7 SKIPPED: no interrupt was taken"); screen_line(8, "I7 SKIPPED"); }
     vectors_restore();

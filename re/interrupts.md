@@ -1,20 +1,20 @@
 # Interrupts and CPU registers: what is known
 
 2026-12-23, cloud session. Static reading of `dumps/stock-flash.bin` and `dumps/bootrom.bin`, compared with the public
-[OpenRISC 1000 Architecture Manual 1.4](https://raw.githubusercontent.com/openrisc/doc/master/openrisc-arch-1.4-rev0.pdf). **None of our
-images has handled an interrupt on the camera yet.** The tests that would settle the open points are in `../CAMERA-TESTS.md`.
+[OpenRISC 1000 Architecture Manual 1.4](https://raw.githubusercontent.com/openrisc/doc/master/openrisc-arch-1.4-rev0.pdf). **The first
+interrupts handled by an image of ours on the camera are those of `irqtests/`, on 2026-12-23.** The tests that would settle the open points are in `../CAMERA-TESTS.md`.
 
 ## Compared with the OpenRISC manual
 
 | | Manual | This chip | Read where |
 |---|---|---|---|
 | Vector spacing | `0x100` | `0x10` | vendor table, flash `0x220..`, copied to SRAM `0x20..`; SDK `research/spi-boot-recovery.md` |
-| Vector base | EVBAR, SR bit 14 EPH | SPR `0x50` = base, SPR `0x18` bit 14 set = use it; clear = the BootROM's vectors | stock bootstrap SRAM `0x760..0x788` (writes 0, sets the bit); cleared again before the loader is started, `0x020417ec`. Meaning **inferred**, fits the camera's behaviour (below) |
+| Vector base | EVBAR, SR bit 14 EPH | SPR `0x50` = base, SPR `0x18` bit 14 set = use it; clear = the BootROM's vectors | stock bootstrap SRAM `0x760..0x788` (writes 0, sets the bit); cleared again before the loader is started, `0x020417ec`. Confirmed on the camera: without it the first interrupt stopped the camera, with it our slots at `0x50` and `0x80` are used |
 | Tick timer vector | `0x500` | `0x50`, used as a general interrupt entry | dispatcher `0x02027010` |
 | External interrupt vector | `0x800` | `0x80` | dispatcher `0x02026f30` |
 | Enable bits | SR (`0x11`) bit 1 TEE, bit 2 IEE | SPR `0x18` bits 1 and 2 | stock `0x02027a84`, `0x02027a94` and others; BootROM `0x2160` (bit 1 only) |
-| EPCR0, ESR0 | `0x20`, `0x40` | the same | both stubs save and restore them |
-| Compare flag, carry | in SR, so saved in ESR and restored by `l.rfe` | the emulator needed this to stop random power-offs | `emu-rs/core/src/stock.rs` |
+| EPCR0, ESR0 | `0x20`, `0x40` | **the return address is in SPR `0x40`; `0x20` reads 0** | camera (irqtests); both stubs save and restore the two |
+| Compare flag, carry | in SR, so saved in ESR and restored by `l.rfe` | still in `0x18` inside the handler; `l.rfe` gives them back. Where the chip keeps them is not known | camera (irqtests) |
 
 **SPR `0x18` is the status register** (camera, 2026-12-23): bits 9 and 10 read as the compare flag and the carry, and writing it sets them (code that
 changes the enable bits by read-modify-write around a compare must mind that). Read `00008082` in an image started by the loader: bit 1 on, bit 14 off.
@@ -37,9 +37,26 @@ changes the enable bits by read-modify-write around a compare must mind that). R
 
 `irqtests/` build `22c61f3831ae71b7`, `logs/irqtests-20261223-*.log` (not in Git). It gave the register values above (I1, first half of I2), then: timer 3
 with its `0x4804` bit set and only bit 1 of `0x18` on, three times: no interrupt. The same with bits 1 and 2 on: the camera stopped, and
-restarted by itself into the stock firmware. Explanation, **inferred**: the interrupt was taken through vector `0x80` of the BootROM, because bit 14 of `0x18` was clear, so
-our vectors were never used. The emulator with these rules gives the same log, line for line. Build `3256718aeaff9cfa` sets the base and bit 14 as the stock
-bootstrap does; not run on the camera yet.
+restarted by itself into the stock firmware. Explanation: the interrupt was taken through vector `0x80` of the BootROM, because bit 14 of `0x18` was clear, so our vectors were not used.
+The emulator with these rules gives the same log, line for line, and setting the base and bit 14 as the stock bootstrap does cured it.
+
+## Second run (2026-12-23, 14:40): what an interrupt does
+
+Build `3256718aeaff9cfa`, 24 interrupts from timers 2 and 3, all 16 runs came back intact:
+
+- **Entry** clears only the enable bit of its own vector (bit 1 for `0x50`, bit 2 for `0x80`). The handler finds the program's registers, r1 included, and
+  nothing is written to the stack. The return address is exact: no instruction skipped or repeated.
+- **`l.rfe`** gives back the enable bit, the compare flag and the carry, whatever the handler left in them.
+- **Registers**: after `0x50` the hardware gives back none. After `0x80` it gives back r2 to r13 and the odd ones from r15 on (r29 was not
+  tested), but not r1 nor the even ones from r14 on. Those are the registers a C function saves itself, which is why the stock stub can call C after saving
+  only r9 and the two SPRs.
+- **Priority**: with both due, `0x80` goes first, whichever line has the lower number; within a vector the lower line (2 before 3).
+- **Nesting**: `0x80` interrupts a handler of `0x50` without being asked; `0x50` does not interrupt one of `0x80`. Setting the enable bit again inside a
+  handler does not let the same vector in: the second line waits for `l.rfe`.
+- **`0x480c`** also shows what is being served: bit 24 in a handler of `0x50`, bit 25 in one of `0x80`, bits 25 and 26 in one of `0x80` that interrupted `0x50`.
+  Read `00000000` with nothing pending and none served, so line 0 cannot be told from none by the number alone.
+- Timer 3's count was 11 to 14 (0.6 to 0.8 us) on entry. The latency test I8 did not run (the image looked for the return address in `0x20`); corrected in
+  build `c4ea22597c035475`, not run yet.
 
 ## Read from the loader (test I3, 2026-12-23)
 
@@ -54,11 +71,10 @@ On the camera, loader entered with `0xDA` from the running stock firmware, read-
 
 ## Who saves the registers
 
-- Vector `0x50`: the stub (flash `0x3cc`; the BootROM's own at `0x4878` is alike) saves r2..r9, r11..r13, the odd registers r15..r31, EPCR
-  and ESR.
-- Vector `0x80`: the stub (flash `0x4a4`) saves only r9, EPCR and ESR, then calls C code that overwrites r3 and others. So the hardware
-  probably keeps the interrupted registers. The manual's optional *fast context switching* (section 6.4, shadow register sets chosen by
-  SR[CID], reachable through SPRs) would do it. Not shown that this chip has it; the emulator just keeps a copy.
+- Vector `0x50`: the stub (flash `0x3cc`; the BootROM's own at `0x4878` is alike) saves r2..r9, r11..r13, the odd registers r15..r31, and SPRs `0x20` and
+  `0x40`.
+- Vector `0x80`: the stub (flash `0x4a4`) saves only r9 and the two SPRs, then calls C code that overwrites r3 and others: the hardware keeps those (above).
+  An own handler at `0x80` must save r1, r14, r16 and the other even registers up to r30 if it changes them; C code does.
 
 ## Also noted
 

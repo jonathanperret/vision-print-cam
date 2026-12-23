@@ -1,5 +1,5 @@
 /* Interrupt entry points and the test run of irqtests. No stack is used on either side: what r1 holds on entry is a question here.
- * Written: SPR 0x18 (bits 1, 2, and the flags 9, 10), 0x20, 0x40, 0x4800, 0x98b0/0x98b4 (timer acknowledge, stock 0x02028fd4, 0x02029018),
+ * Written: SPR 0x18 (bits 1, 2, and the flags 9, 10), 0x40, 0x4800, 0x98b0/0x98b4 (timer acknowledge, stock 0x02028fd4, 0x02029018),
  * 0x9820..0x9828 and 0x9830..0x9838 (timers 2 and 3, stock 0x02029144, 0x02029158). Nothing else; no pin. */
 #include "irq.h"
     .nodelay
@@ -17,9 +17,9 @@
     .irp n,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
     l.sw \base+4*\n(r0),r\n
     .endr
-    l.mfspr r3,r0,0x20
-    l.sw \base+4*W_EPCR(r0),r3
     l.mfspr r3,r0,0x40
+    l.sw \base+4*W_EPCR(r0),r3
+    l.mfspr r3,r0,0x30
     l.sw \base+4*W_ESR(r0),r3
     l.ori r3,r0,0x18
     l.mfspr r3,r3,0
@@ -127,8 +127,6 @@ irt_wait_in_handler:
     l.mtspr r0,r6,0x18
     l.lwz r31,V_CURRENT(r0)
     l.lwz r6,4*W_EPCR(r31)
-    l.mtspr r0,r6,0x20
-    l.lwz r6,4*W_ESR(r31)
     l.mtspr r0,r6,0x40
 7:  l.ori r7,r0,0x18
     l.mfspr r6,r7,0
@@ -179,7 +177,7 @@ escape:
     l.addi r6,r0,1
     l.sw V_ESCAPED(r0),r6
     ADDRESS r6,irt_after
-    l.mtspr r0,r6,0x20
+    l.mtspr r0,r6,0x40
     l.rfe
     l.nop
 

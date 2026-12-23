@@ -1,8 +1,8 @@
 # irqtests: the interrupt tests in one RAM image
 
 Runs I1, I2 and I4 to I8 of [CAMERA-TESTS.md](../CAMERA-TESTS.md) (I3 was done from the loader). Background: [re/interrupts.md](../re/interrupts.md).
-**First run on the camera on 2026-12-23** (build `22c61f3831ae71b7`): I1 and I2 answered, stopped at the first interrupt, because the loader leaves the CPU using the
-BootROM's vectors (`re/interrupts.md`). Build `3256718aeaff9cfa` corrects that and runs vector `0x80` last; **emulator only so far**. RAM only. No flash, card, sensor or printer driver is in the image.
+**Ran on the camera twice on 2026-12-23**: build `22c61f3831ae71b7` stopped at the first interrupt (the loader leaves the CPU on the BootROM's vectors),
+`3256718aeaff9cfa` settled I4, I5 and I7. Results: `re/interrupts.md`. Build `c4ea22597c035475` reads the return address from the right register, so that I8 runs; not run yet. RAM only. No flash, card, sensor or printer driver is in the image.
 
 | Part | When | What |
 |---|---|---|
@@ -31,7 +31,7 @@ the screen off, and the camera goes off when it is let go.
 ## Files
 
 `stubs.S`: vectors, handlers, the wait. `main.c`: the tests, what they conclude, the screen. `irq.h`: the on-chip RAM both use (`0x3600..0x3a8f`).
-`run_emu_checks.sh` and `check.py`: ten runs in the emulator with different **invented** CPU behaviours (`VPCEMU_IRQ`, `emu-rs/core/src/irq.rs`): each must be
+`run_emu_checks.sh` and `check.py`: ten runs in the emulator as measured on the camera and with **invented** CPU behaviours (`VPCEMU_IRQ`, `emu-rs/core/src/irq.rs`): each must be
 reported for what it is, and nothing but the listed registers may be written. It needs `emu-out/printer1.json`, the write list of printer1:
 
     VPCEMU_TIMER3=1 VPCEMU_WTRACE=/dev/stdout ../emu-rs/target/release/vpcemu-rs doom --manifest ../printer1/build/printer1.manifest.json \
