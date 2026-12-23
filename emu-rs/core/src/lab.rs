@@ -672,13 +672,23 @@ impl<H: Host> Emu<H> {
     /// The supply the stock firmware switches on first thing (0x0202af3c: PM 0x58 bit 3, then PM 0x40 bit 4). That the sensors hang on
     /// it is INFERRED: Julien Dorra's program found its sensors dead when started from the flash without it (2026-12-23), and worked in
     /// RAM, where the stock firmware has already switched it on. Which of the two bits feeds them is unknown: both are asked for.
-    fn sensor_supply(&self) -> bool {
+    fn sensor_pm_on(&self) -> bool {
         self.pm[0x58] & 0x08 != 0 && self.pm[0x40] & 0x10 != 0
+    }
+    /// In stock mode also require selector 0 (re/sensor/sensorid.md, point 6). A flash image that passed
+    /// the PM check in the emulator failed on a 211646 until it enabled selector 0 and waited before probing.
+    /// This is inferred. No settling time is modelled. RAM launches can omit the SPR preset.
+    fn sensor_supply(&self) -> bool {
+        self.sensor_pm_on() && (self.stock.is_none() || self.sprv[0x8868] & 0x20 != 0)
     }
     /// Says so once when an image addresses a sensor (0x42) that has no supply.
     fn sensor_unsupplied(&mut self, byte: u32) {
         if byte & 0xfe == 0x42 && !self.sensor_supply() && self.log_once(62, 0) {
-            elog!(self, "sensor addressed before its supply is on (PM 0x58 bit 3 and 0x40 bit 4, apx_power_domain_enable): no answer");
+            if !self.sensor_pm_on() {
+                elog!(self, "sensor addressed before its supply is on (PM 0x58 bit 3 and 0x40 bit 4, apx_power_domain_enable): no answer");
+            } else {
+                elog!(self, "sensor addressed before selector 0 is on (SPR 0x8868 bit 5): no answer");
+            }
         }
     }
     fn sensors_update(&mut self, lab: &mut Lab) {
@@ -1351,4 +1361,51 @@ impl<H: Host> Emu<H> {
         }
         lab.sd.as_mut().unwrap().status |= SD_DATA_DONE;
     }
+}
+
+#[test]
+fn sensor_supply_on_flash_boot() {
+    struct Silent;
+    impl Host for Silent {
+        fn log(&mut self, _: u64, _: u32, _: core::fmt::Arguments) {}
+        fn uart_line(&mut self, _: u64, _: &[u8]) {}
+        fn audio(&mut self, _: &[i16], _: u32) {}
+    }
+    // Probe register 1 through the lab I2C controller. Status bit 7 means no ACK.
+    fn probe(e: &mut Emu<Silent>) -> Option<u32> {
+        for byte in [0x42, 0x01, 0x43] {
+            if byte != 0x01 {
+                e.spr_write(0x90a0, 0x80);
+            }
+            e.spr_write(0x909c, byte);
+            e.spr_write(0x90a0, 0x10);
+            if e.spr_read(0x90a4) & 0x80 != 0 {
+                e.spr_write(0x90a0, 0x40);
+                return None;
+            }
+        }
+        e.spr_write(0x90a0, 0x28);
+        let id = e.spr_read(0x9098);
+        e.spr_write(0x90a0, 0x40);
+        Some(id)
+    }
+    let mut e = Emu::new(Silent);
+    e.set_lab(LabOptions { sensors: true, ..LabOptions::default() });
+    e.spr_write(0x8868, 0x1000); // sensor 1 asleep
+    assert_eq!(probe(&mut e), Some(0x39)); // RAM launch
+    e.stock_reset();
+    e.spr_write(0x8868, 0x1030);
+    assert_eq!(probe(&mut e), None); // selector alone is insufficient
+    e.pm[0x58] |= 0x08;
+    e.pm[0x40] |= 0x10;
+    e.spr_write(0x8868, 0x1000);
+    assert_eq!(probe(&mut e), None); // PM alone is insufficient
+    e.spr_write(0x8868, 0x1030);
+    assert_eq!(probe(&mut e), Some(0x39));
+    e.spr_write(0x804c, 0);
+    e.spr_write(0x800c, 2); // sensor 0 asleep
+    e.spr_write(0x8868, 0x2e); // sensor 1 awake, selector 0 still on
+    assert_eq!(probe(&mut e), Some(0x39));
+    e.spr_write(0x8868, 0x0e);
+    assert_eq!(probe(&mut e), None);
 }
