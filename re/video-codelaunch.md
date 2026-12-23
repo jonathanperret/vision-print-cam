@@ -3,15 +3,18 @@
 2026-12-23, cloud session. Built on `video-parser.md` finding 1 (the first-frame length is read from the file and copied into a
 `0x80000` buffer at `0x02151e00` with no bound). This note turns that overflow into **our own OpenRISC code running in RAM**: a
 single crafted AVI, played in the stock Play Back page, redirects a saved return address and runs code of ours. In `emu` that code
-paints six grey bands the stock firmware never produces; **on the camera a minimal build ran and held the CPU** (2026-12-23, below).
+paints six grey bands the stock firmware never produces; **on the camera a minimal build ran and held the CPU, and a whole image of
+ours booted** (2026-12-23, below).
 
 > **Confirmed on the camera (owner, 2026-12-23): our code runs.** A watchdog-safe minimal build (`mkcodelaunch.py --marker`), on the
 > card as `MOV00001.AVI`, froze the Play Back menu for a minute or two **without rebooting** — recovery needed the reset button. That
 > is our own code running in RAM from a single file: the redirect lands and our code holds the CPU (see **On the camera** below). The
 > three RAM constants (below) transfer from the emulator unchanged. And it can **drive hardware**: `mkcodelaunch.py --lamp` called the
-> stock GPIO routines and **lit the lamp** on the camera while staying frozen. Not carried over is the **screen** — the compositor
-> band-draw faults on hardware (the draw build reboots at ~1–2 s). Still a higher-risk hardware test: keep the `../CAMERA-TESTS.md`
-> V3 precautions, power off at the first unexpected behaviour.
+> stock GPIO routines and **lit the lamp** on the camera while staying frozen. Strongest of all, it can **launch a whole image of
+> ours**: a crafted AVI (`re/video/mklaunch.py`) **booted the full Rust `demo` on the camera** — its menu drew and the keys worked,
+> flawlessly (owner, 2026-12-23) — which also **solves the screen**, since our own images run the real LCD path. The one
+> hardware-specific need is normalising the clock timer in a write-poll loop (below). Still a higher-risk hardware test: keep the
+> `../CAMERA-TESTS.md` V3 precautions, power off at the first unexpected behaviour.
 
 Reproduce: `video/run_codelaunch_check.sh OUTDIR` (needs `emu/target/release/vpcemu`, or `B=path`; no Pillow; a few seconds).
 It builds the AVI with `video/mkcodelaunch.py`, boots the stock firmware to Play Back, plays the file, and checks that our code ran
@@ -127,11 +130,25 @@ only runs but **calls into the stock firmware's own routines and drives a physic
 hardware, avoiding the compositor entirely. The call mechanism (`jabs`/`_call`, return address in r9, no delay slot) works on the
 silicon.
 
-What is still not carried over is the **screen**: the compositor band-draw faults on hardware. A hardware-correct screen path (the
-stock LCD routines, or the panel's own command sequence) is the remaining piece; a backlight toggle (`pm[0x54]` bit 6) is a smaller
-visible step if wanted. Another route is to let the overrun load one of our own `.APX` images (which already drive the LCD correctly)
-straight into RAM and jump to it — the file data maps linearly to RAM, so an image laid out at its own load addresses is deposited
-by the read itself.
+**Launching one of our own images — done, flawlessly.** The strongest result, and the one that solves the screen: instead of driving
+the LCD from the stub, let the overrun deposit a whole `.APX` image into RAM and jump to its entry. The file data maps linearly to RAM,
+so an image laid out at its own load addresses is placed by the read itself. `re/video/mklaunch.py OUT.avi APX` builds this from any
+image via `tools/ramlaunch.py`'s `load_apx`: cookie-fill, overlay each image range verbatim (zeroed BSS included), a small stub at
+`0x02152000` that jumps to the entry. On the camera (owner, 2026-12-23) a crafted AVI **booted the full Rust `demo`** (`rust-sdk/demo/`)
+— its "Rust on the JT5295" menu drew and the keys drove it. Because our images run the real LCD path, there is no compositor to
+misfire: **the screen is solved.**
+
+One hardware-specific fix made it work. A bare jump-to-entry rebooted the camera ~1–2 s in: the image's `apx_clock_init` rejects the
+*running* stock firmware's timer-control (`SPR 0x9800 = 0x3809`, where a BootROM launch leaves `0x721`) and bails to
+`apx_watchdog_reset`. So the stub must normalise the timer first — but `0x9800` is in the 32 kHz domain and silently drops a single
+write (first camera attempt, one write: rebooted). The stub now does the SDK's own write-poll-until-readback-`0x721` loop (`clock.c`
+`apx_clock_prepare_spi`, up to 768 tries over ~3 s, watchdog fed); with that, the demo launched on the next attempt. Two things that
+happened to be fine on this camera but could need the same treatment elsewhere: the PLL pair (`0x8858`/`0x885c`) already matched the
+144 MHz profile, and the I-cache lines for the freshly-deposited image are cold. (It all runs in `emu` too — 0 exceptions, the menu
+renders — but the emu accepts the timer write instantly, so the retry loop was validated only on the camera.)
+
+The bare compositor band-draw (the `--draw` default) is the one thing that does *not* carry over on its own; a backlight toggle
+(`pm[0x54]` bit 6) would be a smaller stub-only visible step, but launching an image of ours is the complete answer.
 
 ### Does the read path depend on the JPEG decoder?
 
@@ -155,7 +172,7 @@ the silicon, control reaches our code before any decode, and the decoder never s
 
 This is the "what it could be used for" paragraph of `video-parser.md` carried one step further: there, finding 1 reached the stack
 and loaded SP from the file (`r1 = 41414141`) but *no return address was controlled and no code was run*; here a return address is
-controlled and code runs. It is now shown that a card-resident program **can** be started on the stock firmware with no flash write
-and no USB loader: the marker build ran on the camera (above). What is left is making it do something **useful and visible** on the
-device — a hardware-correct screen path, or simpler hardware (lamp, backlight) first. Tests V1–V3 in `../CAMERA-TESTS.md` cover the
-hardware side and its risks.
+controlled and code runs. It is now shown end to end that a card-resident program **runs** on the stock firmware with no flash write
+and no USB loader: the marker build held the CPU, the lamp build drove hardware, and a full image of ours — the Rust `demo` — **booted
+with a working screen and keys**, all on the camera (above). The "useful and visible on the device" goal is met. Tests V1–V3 in
+`../CAMERA-TESTS.md` cover the hardware side and its risks.
