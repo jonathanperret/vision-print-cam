@@ -1,6 +1,6 @@
 //! A small synthesiser on the speaker: four voices (square, pulse, triangle, saw, noise), each with a pitch slide and a fade,
-//! and melodies of notes. Output is 16 kHz mono through the SDK's gapless streaming, two blocks of 64 ms in flight, as the DOOM
-//! port does it. [`crate::service`] keeps it fed.
+//! and melodies of notes. Output is 16 kHz mono through the SDK's gapless streaming, two blocks of 64 ms in flight.
+//! [`crate::service`] keeps it fed.
 use crate::global::Global;
 use crate::sys;
 

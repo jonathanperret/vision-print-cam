@@ -25,7 +25,7 @@ look, for three reasons it did not weigh:
   runtime hard.
 - **There is a small USB driver that is not TinyUSB.** `src/usb.c` (243 lines, `USB_STACK=legacy`) is a complete polled
   vendor-class device that serves the APXD debug link on its own; with `debug.c` (198) it is everything `apxd.py`, `ramlaunch.py`
-  and `doomlaunch.py` need. Porting 441 lines is days, not months. TinyUSB is only needed for mass storage, UVC and UAC, and for
+  and `ramlaunch.py` need. Porting 441 lines is days, not months. TinyUSB is only needed for mass storage, UVC and UAC, and for
   those the Rust ecosystem has a Mentor-MUSB driver (`musb` crate) and `usb-device` class crates.
 - **The "hard" assembly is small and `global_asm!` handles it.** `clock_pair.S` (62 lines), `hwmuldiv.S` (61), `startup.S` (42),
   the exception stub (20 lines of inline asm in `exception.c`) and the ROM jump (25 lines in `runtime.c`) can be pasted into
@@ -171,7 +171,7 @@ What it takes in rustc (read at `47a8f579`):
 - **Runtime crate** (`jt5295-rt`): `_start` in `global_asm!`, `.data`/`.bss`/`.extra_bss` init, cache enable, exception slots,
   `#[entry]`, a `#[panic_handler]` helper, `__mulsi3` and friends, the ROM hand-back. Modelled on `cortex-m-rt`/`riscv-rt`;
   ~500 lines. Must keep the launch contract the tools rely on (`apx_boot_context`, protected RAM windows, the APXD BOOTROM
-  hand-back sequence of `runtime.c`) or `doomlaunch.py`'s "send it back to the loader" breaks.
+  hand-back sequence of `runtime.c`) or `ramlaunch.py`'s "send it back to the loader" breaks.
 - **Register crate**: svd2rust cannot be adapted (it emits memory-mapped `RegisterBlock`s), and there is no SVD anyway. Two
   routes that work with SPRs:
   1. `tock-registers` 0.12 with a custom backend: its `Readable`/`Writeable` traits only need `get`/`set` (doc example in

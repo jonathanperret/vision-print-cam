@@ -9,7 +9,7 @@
  *   0x02080000  LOW_RAM    512K  the SDK's application buffer window (.large_buffer, appotech-sdk/linker/ram.ld): the 640 x 480 NV21
  *                                photo capture (460800 bytes). NOLOAD: the loader only zeroes it
  *
- * Reservations of the DOOM image's kind (tools/doomlaunch.py lists the same windows), so the same loader accepts it.
+ * Reservations of the DOOM image's kind (tools/ramlaunch.py lists the same windows), so the same loader accepts it.
  */
 ENTRY(_start)
 MEMORY { RUNTIME (rwx) : ORIGIN = 0x02180000, LENGTH = 128K

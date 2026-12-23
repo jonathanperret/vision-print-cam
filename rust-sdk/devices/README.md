@@ -60,8 +60,7 @@ Each module needs its C files linked; the [Makefile](Makefile) names them. What 
   them, and fails if any of that code is in the image. (Without the renaming it is, and the build does fail: tried.)
 - The card stays on one data line: the others are the printer's motor.
 
-`apx::sound` needs the gapless streaming of the DOOM port's SDK copy, which the standalone SDK lacks, so it is now a feature (on by
-default) that images like this one leave off.
+`apx::sound` is a feature (on by default) that images without sound, like this one, leave off.
 
 ## Build and check
 

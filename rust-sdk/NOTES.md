@@ -134,7 +134,7 @@ volatile access and atomics (compiled, assembly read).
 
 ## 3. SDK shape
 
-Facts about the C SDK (the copy in the DOOM submodule): 8,500 lines in `src/` plus TinyUSB and FatFs. The peripherals are not
+Facts about the C SDK (the DOOM submodule's copy at the time, merged into `appotech-sdk` on 2026-12-23): 8,500 lines in `src/` plus TinyUSB and FatFs. The peripherals are not
 memory-mapped: they are special-purpose registers reached with `l.mfspr`/`l.mtspr` (`apx_spr_read`/`apx_spr_write` in `soc.h`).
 `soc.h` defines no registers at all; register numbers are literals inside the drivers (`0x8000+4*group` in `gpio.c`) and are
 documented in `appotech-sdk/research/*.md`. The SDK is polled (`apx_*_poll`, `apx_maintenance`).

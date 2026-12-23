@@ -21,7 +21,7 @@ delay slots: the instructions after an `l.jal` set up the *next* call).
 | [check_writes.py](check_writes.py), [check_disasm.py](check_disasm.py), [run_emu_checks.sh](run_emu_checks.sh) | The checks below |
 | [../emu-rs/core/src/lab.rs](../emu-rs/core/src/lab.rs) | Bench models of the Rust emulator this folder's checks use: a register-write trace (`VPCEMU_WTRACE`), start values (`VPCEMU_SPR`) and an invented I2C device (`VPCEMU_I2C`) (until 2026-12-21 a copy of the C emulator in `emu-copy/`; the checks now run in `../emu-rs`, whose bench models give the same traces, see [../emu-rs/core/src/lab.rs](../emu-rs/core/src/lab.rs)) |
 | [emu-out/](emu-out/) | Logs, screenshots, [writes-report.txt](emu-out/writes-report.txt), [writes-by-pc.txt](emu-out/writes-by-pc.txt), [disasm-report.txt](emu-out/disasm-report.txt) |
-| [../tools/ramlaunch.py](../tools/ramlaunch.py) | Launcher: doomlaunch's own `load_manifest` and `main`, with `--no-wad` |
+| [../tools/ramlaunch.py](../tools/ramlaunch.py) | Launcher for any RAM image |
 
 Build: `cd sensorid && PATH=$PWD/../.venv/bin:$PATH make` gives `build/sensorid.elf` and
 `build/sensorid.manifest.json` (board `vision-211646`, entry `0x02180000`, the SDK's clock check passes).

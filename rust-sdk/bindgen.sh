@@ -6,7 +6,7 @@
 #   cargo install bindgen-cli && rust-sdk/bindgen.sh > bindings.rs
 set -euo pipefail
 REPO=$(cd "$(dirname "$0")/.." && pwd)
-SDK=$REPO/Action_Digital_Kids_Camera_DOOM/firmware/sdk
+SDK=$REPO/appotech-sdk
 PREFIX=${PREFIX:-$REPO/appotech-sdk/toolchain/install}
 W=$(mktemp --suffix=.h)
 for h in soc uart display buttons debug usb gpio adc power sd audio jpeg; do echo "#include <appotech/$h.h>"; done > "$W"

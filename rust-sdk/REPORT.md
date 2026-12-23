@@ -160,7 +160,7 @@ make -C rust-sdk/example ... PREFIX=$M/ctool GCCJIT=$M/jit/libgccjit-stripped.so
 
 ## Remaining steps
 
-- Run the image on the camera (`doomlaunch.py` takes a manifest): minutes, the owner's decision.
+- Run the image on the camera (`ramlaunch.py` takes a manifest): minutes, the owner's decision.
 - Replace the stand-in by a real `or1k` architecture in rustc (about 40 lines plus a rustc build), or keep the stand-in and the
   ten-case check as a regression test: 1 to 2 days for the former.
 - Offer the two rustc_codegen_gcc fixes upstream: half a day. Nothing was sent to anyone.

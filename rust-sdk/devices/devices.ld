@@ -1,4 +1,4 @@
-/* Memory map of the devices image: ../pd1000/pd1000.ld's windows, all of them the launcher's (tools/doomlaunch.py WINDOWS).
+/* Memory map of the devices image: ../pd1000/pd1000.ld's windows, all of them the launcher's (tools/ramlaunch.py WINDOWS).
  *
  *   0x02180000  RUNTIME    128K  startup, SDK core, libc, printer5's sensor/capture/printer C, the heap
  *   0x02200000  STACK       16K

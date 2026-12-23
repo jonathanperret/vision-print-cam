@@ -33,20 +33,20 @@ questions. Read it before running anything. [HISTORY.md](HISTORY.md) tells how e
 
 It is a close relative of two cameras that already have an SDK and a DOOM port, which this work builds on:
 
-- [matu6968/Action_Digital_Kids_Camera_DOOM](https://github.com/matu6968/Action_Digital_Kids_Camera_DOOM): the DOOM port and its SDK;
+- [matu6968/Action_Digital_Kids_Camera_DOOM](https://github.com/matu6968/Action_Digital_Kids_Camera_DOOM): the DOOM port;
 - [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk): the SDK with its research notes;
 - [tbelbek/luxorparts-kdc030d-re](https://github.com/tbelbek/luxorparts-kdc030d-re): USB dump tooling for another JT5295 print camera.
 
 The first two are submodules (two files of the third are copied in `tools/flash-reader/`), along with [matu6968/apxtool](https://github.com/matu6968/apxtool), the USB host library.
 Our board, `vision-211646`, lives on a branch of that name in forks of
-[the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (which every image except DOOM builds on) and of
-[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/vision-211646) (which carries its own SDK copy).
+[the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (which every image builds on) and of
+[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/vision-211646) (which finds the SDK in the folder beside it).
 
 ## Layout
 
 | Path | What |
 |---|---|
-| `tools/` | Host side, Python: USB layer and root broker (`camusb.py`), read-only dump (`camdump.py`), screen test (`lcdprobe.py`), RAM launchers (`doomlaunch.py` for DOOM, `ramlaunch.py` for any image), talking to a running image (`apxd.py`), toolchain build script |
+| `tools/` | Host side, Python: USB layer and root broker (`camusb.py`), read-only dump (`camdump.py`), screen test (`lcdprobe.py`), RAM launcher (`ramlaunch.py`), talking to a running image (`apxd.py`), toolchain build script |
 | `probe/` | The first-light payload |
 | `emu-rs/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
 | `sensorid/` | A small image that wakes each image sensor and reads its ID (run on the camera: both answer as type 39) |
@@ -87,7 +87,8 @@ python3 doom/music/gen_tables.py doom/music/shareware/doom1.wad doom/music
 cp doom/music/music_data.inc Action_Digital_Kids_Camera_DOOM/firmware/port/
 PATH=$PWD/.venv/bin:$PATH make -C Action_Digital_Kids_Camera_DOOM/firmware BOARD=vision-211646
 sudo .venv/bin/python tools/camusb.py          # the USB broker, in its own terminal
-.venv/bin/python tools/doomlaunch.py
+.venv/bin/python tools/ramlaunch.py Action_Digital_Kids_Camera_DOOM/firmware/build/vision-211646/doom.manifest.json \
+    --data Action_Digital_Kids_Camera_DOOM/wad/doom1_e1m1.wad
 ```
 
 The camera must be plugged in with a FAT32 memory card in it; without a card it only appears as a webcam.
@@ -106,7 +107,7 @@ printer, the emulator draws the printed paper. See [emu-rs/README.md](emu-rs/REA
 ## Licences
 
 - Our own code and notes: MIT, see [LICENSE](LICENSE).
-- The DOOM port in the submodule is GPL v2, its SDK part MIT; our changes there follow the same split.
+- The DOOM port in the submodule is GPL v2, our changes there too.
 - `doom/music/shareware/doom1.wad` is id Software's shareware DOOM data, included unmodified and not covered
   by either licence. See the notice beside it.
 - The small configuration tables copied from the stock firmware (screen initialisation, for instance) are

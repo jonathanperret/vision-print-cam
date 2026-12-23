@@ -267,7 +267,7 @@ per emulated second, apart from the first seconds after loading and one second a
   launches: the SDK is polled throughout and keeps the interrupt mask (SPR 0x4800) closed.
 - **Memory**: DDR 0x02000000 + 4 MiB; on-chip RAM 0..0xffff; BootROM 0x100000 + 64 KiB from `dumps/bootrom.bin`, readable but not
   executed. Anything else is a bus error.
-- **Launch state** ([launch.rs](core/src/launch.rs), after tools/doomlaunch.py): reservation windows zeroed, segments, WAD at
+- **Launch state** ([launch.rs](core/src/launch.rs), after tools/ramlaunch.py): reservation windows zeroed, segments, WAD at
   0x02000000, footer at 0x0217fff0; entry with r3 = 0x02000000 and r9 = 0x102564 as the BootROM's 0xCB helper at 0x102530 does, r1 just
   below the loader's stack 0x4f6c. Registers start with the values `tools/lcdprobe.py` read from the real camera in loader mode
   (logs/lcdprobe-20261220-165202.json, "before"), the PM chip likewise, plus the 96 MHz PLL pair and timer set-up that sdk/src/clock.c

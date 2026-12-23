@@ -1,14 +1,15 @@
 {
   "spi_entry": 35127308,
+  "layout": "standard",
   "schema_version": 1,
   "entry": 35127296,
-  "build_id": "f573edd8f50be7d5",
+  "build_id": "1bf85d0330838015",
   "board": "vision-211646",
   "capabilities": {
     "cameras": 1,
     "printer": false
   },
-  "elf_sha256": "f1eda56a704f8d820f32684c6db801a8c461b078b9ced125251fcc06039f5b0b",
+  "elf_sha256": "c821c73076894986fab901456d8743dd4c42f9eb4ae04951edb5ad18e9d31851",
   "reservations": [
     [
       35127296,
@@ -31,18 +32,18 @@
     {
       "address": 35127296,
       "file": "hello-rust.segment0.bin",
-      "bytes": 28100,
-      "memory_bytes": 43992,
+      "bytes": 29052,
+      "memory_bytes": 44968,
       "flags": 7,
-      "sha256": "f48e9046160aef80847807ecb88aa4d171caf457774347c815e0987eb2599aa5"
+      "sha256": "f4a9fe48bccf6ba43362f0571df696e63437f83689c2377008e75d9db447d3eb"
     },
     {
       "address": 35782656,
       "file": "hello-rust.segment3.bin",
-      "bytes": 151256,
-      "memory_bytes": 280736,
+      "bytes": 151780,
+      "memory_bytes": 281280,
       "flags": 7,
-      "sha256": "237dd2f73fe1fc832aab5d17f22d5a3ab6c11fbcb65d85f85005f8757d02b08e"
+      "sha256": "ec5e9c834896aab74c660fcf4af1ed3440e497360ceb0e44f8fcaf1107d7eba2"
     }
   ],
   "clock_policy": "sdk-pll1-144",
@@ -110,9 +111,10 @@
     "heap_bytes": 12288,
     "force_full_speed": false,
     "installed_sha256": {
-      "gcc": "f8d11415c5333ef4da53406f9f655c69206a47728de42e860adc1aeff205b55a",
-      "libgcc": "fc68b29ec4bb4e1e6e7582ed56b2a8bbb448cea510f64fd510f653300cba90a8",
-      "libc": "a30a0a8d64a06c0cde0c6287ef44e74eb912187df0e8559a967b7947306aa1dc"
+      "gcc": "83846c6321c92f8d756fc3d09e43409f43b4d9b2f893915a24f55e38dc6f851d",
+      "libgcc": "cb61a16f8a4586230d3c6fdd68e44d73bfcdb2885a1c7feca10451fb3c27c0f0",
+      "libc": "c23a8a5592b25a5b9c06639965d391f432892ec86f67d20b76a4de5e1bbe06a6",
+      "g++": "1db2cd1a902620545c06ca435b11438eef9b5455fd3eb0a393f0f62f94ff248c"
     }
   },
   "display_dma_workspace": {

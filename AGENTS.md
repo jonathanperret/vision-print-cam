@@ -16,7 +16,7 @@ the long version of this file as of 2026-12-23), with a line here only if others
   The stock firmware itself does write its settings sector, `0x1f8000`.
 - **Never put a file named `DestBin.bin` in a card's root folder**: the stock firmware would erase the whole flash at power-on and
   program the file in its place, with no check (`sdboot/STOCK-UPDATER.md`).
-- **Ask the owner before each launch on the camera** (`ramlaunch.py`, `doomlaunch.py`) and each test session.
+- **Ask the owner before each launch on the camera** (`ramlaunch.py`) and each test session.
 - **Take pins and timings from this camera's own firmware**, not from the other boards. Do not launch
   the Vision or Silvergear builds on it "to see": this board has a print head and a motor, and a wrong
   pin assignment could energise them. The same goes for the SDK's camera, printer and SD examples, and for the launch and install
@@ -79,7 +79,8 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
 
 1. The owner starts the root broker once per work session: `sudo .venv/bin/python tools/camusb.py`. The other tools then run
    without sudo. It passes any SCSI command to those USB ids; it does not protect the flash.
-2. Unmount the card, ask the owner, then `.venv/bin/python tools/ramlaunch.py DIR/build/NAME.manifest.json` (`--dry-run` opens no USB).
+2. Unmount the card, ask the owner, then `.venv/bin/python tools/ramlaunch.py DIR/build/NAME.manifest.json` (`--dry-run` opens no USB;
+   `--data FILE` loads a data file beside the image, which only the DOOM port needs).
    It works from stock mode, from a running image of ours, or from the loader.
 3. `tools/apxd.py`: `info`, `logs`, `follow`, `keys [seconds]`, `reboot`.
 
@@ -89,8 +90,10 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 ## Building and checking
 
 - Every image is run in the emulator first: each experiment folder has a `run_emu_checks.sh`.
-- Submodules: `appotech-sdk`, `Action_Digital_Kids_Camera_DOOM` (both on branch `vision-211646` of the owner's forks), `apxtool` (unmodified). Push a fork before the commit here that points to it. TinyUSB must be initialised
-  inside `appotech-sdk`.
+- Submodules: `appotech-sdk`, `Action_Digital_Kids_Camera_DOOM` (both on branch `vision-211646` of the owner's forks), `apxtool`
+  (unmodified). Push a fork before the commit here that points to it. TinyUSB must be initialised inside `appotech-sdk`.
+- One SDK for everything, `appotech-sdk`, since 2026-12-23 (the DOOM port had its own copy). Two options from that copy are off unless a
+  Makefile asks: `APX_ADC_SPARSE_POLL=1` (keys polled only once per frame) and `APX_NO_STORAGE_COMMAND` (no card commands over USB).
 - Compilers: C in `appotech-sdk/toolchain/install` (`tools/build-toolchain.sh`; its sources in `compilers/` were deleted, see
   the SDK's README for the pinned versions), Rust in `rust-sdk/toolchain` (release `toolchain-20261221-c2d557d`, unpacking:
   `rust-sdk/REPORT.md`). Neither is in Git.
@@ -106,9 +109,9 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 |---|---|
 | `CAMERA-TESTS.md` | Tests still to run on the camera, and their precautions |
 | `HISTORY.md` | How each result was obtained, in detail, up to 2026-12-23 |
-| **Host tools** `tools/` | `camusb.py` USB layer and broker; `ramlaunch.py`, `doomlaunch.py` RAM launchers; `apxd.py` talks to a running image; `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`); `lcdprobe.py` screen test (payload in `probe/`); `macos-cardless/` entering the loader without a card (never tried) |
+| **Host tools** `tools/` | `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`); `lcdprobe.py` screen test (payload in `probe/`); `macos-cardless/` entering the loader without a card (never tried) |
 | `emu-rs/` | The emulator, native and in a web page. `vpcemu-rs run MANIFEST` for our images, `vpcemu-rs stock` for the stock firmware. Its README lists the options, and what is measured, inferred or **invented** |
-| `appotech-sdk/` | The SDK our images build on, with research notes (`research/*.md`) |
+| `appotech-sdk/` | The SDK all our images build on, the DOOM port included, with research notes (`research/*.md`) |
 | `dumps/` | `stock-flash.bin` (the restore image, sha256 `10a80f9b…987c`; original in `~/Backups/print-camera-211646/`) and `bootrom.bin` |
 | **C images** | |
 | `sensorid/`, `preview/` | Sensor IDs; live preview from both lenses. Ran |
@@ -122,7 +125,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `rust-sdk/devices/` | Example using sensors, printer, card and flash together. Ran (the build in Git is newer) |
 | `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's game, published with their agreement. Ran (the build in Git is newer) |
 | `rust-sdk/drive/` | Sunday Drive, a 3D driving game |
-| **DOOM** | An example program: the port is `Action_Digital_Kids_Camera_DOOM/` (with its own SDK copy), our music and map work `doom/`. Ran, E1M1 only |
+| **DOOM** | An example program: the port is `Action_Digital_Kids_Camera_DOOM/`, our music and map work `doom/`. Ran, E1M1 only |
 | **Analysis** `re/` | `prepare.py` regenerates the disassemblies (`mine.dis`, `vision.dis`, `silver.dis`); `lookup.py`, `calls.py` search them |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
 | `re/usb-entry.md`, `re/video-parser.md`, `re/video-exploit.md` | Ways into the stock firmware: USB commands; an AVI file that overruns the video player, and code run that way (works in the emulator, only rebooted the camera; cause open) |

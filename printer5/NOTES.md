@@ -69,7 +69,7 @@ which it is assembled. **Not run on the camera yet.** Build `9c6f773345bd17e0`, 
 
 ## RAM
 
-`.large_buffer` (NOLOAD) at `0x02080000`: the 640 x 480 photo frame (460,800 bytes, luma + chroma), inside doomlaunch/ramlaunch's zeroed
+`.large_buffer` (NOLOAD) at `0x02080000`: the 640 x 480 photo frame (460,800 bytes, luma + chroma), inside ramlaunch's zeroed
 window `0x02080000 + 0x80000`. `.screen_buffer` in EXTRA_RAM from `0x02229280`: print buffer (196,608), panel frame, text frame, the two
 live frames; ends `0x022cb880`, under the reservation end `0x022e0000` (linker assert). The manifest writer accepted it.
 

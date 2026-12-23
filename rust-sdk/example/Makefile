@@ -3,14 +3,12 @@
 #   make RUST_GCC=/path/to/rustc_codegen_gcc GCCJIT=/path/to/cross/libgccjit.so
 #       build/hello-rust.elf + build/hello-rust.manifest.json (same format as the DOOM and sensorid builds)
 #
-# The C side is sensorid/Makefile's: the SDK sources are compiled from the DOOM submodule, unchanged, with the flags the firmware
-# Makefile uses for BOARD=vision-211646, into build/libappotech.a. Not built: camera, printer, flash driver, SD, FatFs, JPEG, audio.
+# The C side is sensorid/Makefile's: the SDK sources are compiled from appotech-sdk, unchanged, with fixed flags, into build/libappotech.a. Not built: camera, printer, flash driver, SD, FatFs, JPEG, audio.
 # The Rust side is one cargo call: the program, core and alloc are compiled from source (-Zbuild-std) by rustc_codegen_gcc into
 # one static library; or1k-appotech-elf-gcc then links it with the SDK's start-up object, this folder's linker script and libappotech.a.
 ROOT    := $(abspath ../..)
-FW      := $(ROOT)/Action_Digital_Kids_Camera_DOOM/firmware
-SDK     := $(FW)/sdk
-TOOLS   := $(ROOT)/Action_Digital_Kids_Camera_DOOM/tools
+SDK     := $(ROOT)/appotech-sdk
+TOOLS   := $(SDK)/tools
 PREFIX  ?= $(ROOT)/appotech-sdk/toolchain/install
 CROSS   ?= $(PREFIX)/bin/or1k-appotech-elf-
 CC      := $(CROSS)gcc
@@ -108,6 +106,7 @@ $(BUILD)/hello-rust.elf: $(BUILD)/sdk/startup.o $(BUILD)/ffi_check.o $(RUST_LIB)
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Thello.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/hello-rust.map -o $@ \
 	    $(BUILD)/sdk/startup.o $(BUILD)/ffi_check.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
+	@python3 ../devices/tools/hide_home.py $@
 	$(OBJDUMP) -d $@ > $(BUILD)/hello-rust.disasm
 	$(SIZE) $@
 

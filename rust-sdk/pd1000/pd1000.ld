@@ -9,7 +9,7 @@
  *                                viewfinder, the frozen scene, the 384 x 500 receipt, the sound buffer
  *   0x02080000  LOW_RAM    512K  .large_buffer (NOLOAD): the 640 x 480 NV21 photograph, as printer5
  *
- * All six windows are the DOOM image's / printer5's (tools/doomlaunch.py WINDOWS); the launcher zeroes them.
+ * All six windows are the DOOM image's / printer5's (tools/ramlaunch.py WINDOWS); the launcher zeroes them.
  */
 ENTRY(_start)
 MEMORY { RUNTIME (rwx) : ORIGIN = 0x02180000, LENGTH = 128K

@@ -99,7 +99,7 @@ backed up; paper in the camera, battery charged):
 
 | # | Test | What it settles |
 |---|---|---|
-| D1 | `rust-sdk/drive/`, build `c6d7b69e2aedf5b9` (steps below) | the real frame rate, how it handles with the real keys, sound and printing in one image |
+| D1 | `rust-sdk/drive/`, build `083586f2caedf4c8` (steps below) | the real frame rate, how it handles with the real keys, sound and printing in one image |
 
 Steps for D1 (RAM only; it uses the screen, keys, speaker and, only in step 7, the printer; no sensors, card or flash):
 

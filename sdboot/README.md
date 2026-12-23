@@ -26,8 +26,7 @@ writes with this camera's own firmware: the same registers and bits, except that
 input. `appotech-sdk-sd-pins.patch` makes the SDK follow stock on this board (`APX_SD_PA1_INPUT` in `boards/vision-211646/board.h`,
 checked in the emulator's write trace) and makes the board file refuse a four-bit build outright; the launcher in `build/` was built
 with it. It is now in the SDK fork (branch `vision-211646`, commit `a396dfd`, 2026-12-21); a rebuild there gives the same SD pin writes
-in the emulator's trace (PA0..PA2 to the controller, PA2 an output, PA1 an input). The DOOM port's older SDK copy is unchanged (it does
-not use the card on this camera).
+in the emulator's trace (PA0..PA2 to the controller, PA2 an output, PA1 an input).
 
 In the emulator with a card (`emu-rs`'s invented SD card model, `--sd`; a FAT32 image made by `emu-rs/tools/mkfat32.py`): the menu
 lists `PD1000.APX`, SHUTTER starts it and the game runs (sensor, viewfinder); `AUTOBOOT.TXT` starts it by itself after 3 s; the SDK's

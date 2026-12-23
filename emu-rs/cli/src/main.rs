@@ -81,7 +81,7 @@ fn die(message: impl AsRef<str>) -> ! {
 }
 fn usage() -> ! {
     eprint!(
-        "usage: vpcemu-rs doom [options]   launch the DOOM build as tools/doomlaunch.py does, headless\n\
+        "usage: vpcemu-rs doom [options]   launch the DOOM build as tools/ramlaunch.py does, headless\n\
          \x20      vpcemu-rs run MANIFEST [options]  launch any RAM image of ours (doom --manifest MANIFEST --no-wad)\n\
          \x20      vpcemu-rs loader [options] a BootROM-loader session driven over stdin (tools/run_lcdprobe.py):\n\
          \x20                                 w ADDR HEX, r ADDR LEN, call ENTRY PARAM, sleep MS (hex), shot FILE, quit\n\

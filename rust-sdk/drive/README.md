@@ -45,7 +45,7 @@ keeps its place and eases back.
 | `run_emu_checks.sh`, `tools/p5check.py` | printer5's register and print-head checks on this image |
 | `tools/fps.sh`, `tools/profile.sh` | frame times, and where they go |
 
-`make` builds the image on the DOOM submodule's SDK (the one with gapless sound), as `../demo`, with printer5's printer files compiled
+`make` builds the image on `appotech-sdk`, as `../demo`, with printer5's printer files compiled
 unchanged beside it, so sound and printing are in one image; `make app` makes `build/DRIVE.APX` for `/APPS` on the card.
 
 How it keeps the pace: the town is 32 x 32 tiles of 32 m, drawn from far to near without a depth buffer up to about 190 m, where haze takes

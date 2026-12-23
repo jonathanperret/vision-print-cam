@@ -35,7 +35,7 @@ jobs:
 
       - name: Submodules
         run: |
-          git submodule update --init appotech-sdk Action_Digital_Kids_Camera_DOOM
+          git submodule update --init appotech-sdk
           git -C appotech-sdk submodule update --init third_party/tinyusb third_party/picolibc
 
       - name: Host tools

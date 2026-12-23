@@ -6,14 +6,12 @@
 # The same as ../example/Makefile but for: the SDK's speaker driver (audio.c) is built, the heap is 48 KiB, the build id goes to
 # the Rust code (APX_BUILD_ID), and there is no C half of a calling-convention check.
 #
-# The C side is sensorid/Makefile's: the SDK sources are compiled from the DOOM submodule, unchanged, with the flags the firmware
-# Makefile uses for BOARD=vision-211646, into build/libappotech.a. Not built: camera, printer, flash driver, SD, FatFs, JPEG, microphone.
+# The C side is sensorid/Makefile's: the SDK sources are compiled from appotech-sdk, unchanged, with fixed flags, into build/libappotech.a. Not built: camera, printer, flash driver, SD, FatFs, JPEG, microphone.
 # The Rust side is one cargo call: the program, core and alloc are compiled from source (-Zbuild-std) by rustc_codegen_gcc into
 # one static library; or1k-appotech-elf-gcc then links it with the SDK's start-up object, this folder's linker script and libappotech.a.
 ROOT    := $(abspath ../..)
-FW      := $(ROOT)/Action_Digital_Kids_Camera_DOOM/firmware
-SDK     := $(FW)/sdk
-TOOLS   := $(ROOT)/Action_Digital_Kids_Camera_DOOM/tools
+SDK     := $(ROOT)/appotech-sdk
+TOOLS   := $(SDK)/tools
 PREFIX  ?= $(ROOT)/appotech-sdk/toolchain/install
 CROSS   ?= $(PREFIX)/bin/or1k-appotech-elf-
 CC      := $(CROSS)gcc
