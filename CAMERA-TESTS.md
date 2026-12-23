@@ -10,7 +10,7 @@ An SPR read outside the implemented set does not raise an exception on this chip
 
 | # | Test | How | What it settles |
 |---|---|---|---|
-| I1 | Read `0x4804`, `0x4800`, `0x480c` | read-only, first thing in a RAM image, before the SDK masks anything; the stock firmware reads or read-modify-writes all three | which lines go to `0x50` by default; what "none pending" reads as. If bit 7 is set the value was inherited from the stock firmware, which sets it |
+| I1 | Read `0x4804`, `0x4800`, `0x480c`, `0x18` | read-only, needs no image of its own: start any image of ours (`tools/ramlaunch.py ...`), then `.venv/bin/python tools/apxd.py irq` and note the four lines. The SDK never writes `0x4804`; it does switch lines off in `0x4800` | which lines go to `0x50` by default; what "none pending" reads as. If bit 7 is set the value was inherited from the stock firmware, which sets it |
 | I2 | Read `0x11` and `0x18` before and after a compare | read-only | whether `0x18` is the status register, an alias, or a separate enable register |
 | I4 | One timer interrupt through vector `0x50` | small image: known values in all registers and the flags, own stub that dumps everything to memory, one shot, then masked. Printer untouched, PA9 driven low first | what the hardware saves, state of the enable bits on entry, whether `l.rfe` restores them and the flags |
 | I5 | The same through vector `0x80` | as I4, line routed by `0x4804` | whether the CPU switches register sets there (the stock stub saves only r9, EPCR, ESR), and whether r1 switches too |
