@@ -70,7 +70,7 @@ make                      # build/devices.elf, build/DEVICES.APX (Rust toolchain
 ```
 
 The built image is in Git (`build/DEVICES.APX`, `build/devices.elf`; build `a79de60e0cd82cd1`, made on the Mac). Results of 2026-12-23, **in the
-emulator**, 16 runs with photo-print's checks:
+emulator**, 16 runs with photo-print's checks (since that evening `run_emu_checks.sh` plays three longer sessions instead, without the found-high pins):
 
 | What | Result |
 |---|---|

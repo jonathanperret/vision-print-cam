@@ -73,7 +73,7 @@ def scene():
     return raw[-640 * 480:]
 
 
-def bmp_check(name, data):
+def bmp_check(name, data, mirrored):
     ok = len(data) == 921654 and data[:2] == b'BM' and struct.unpack_from('<I', data, 2)[0] == 921654 and \
         struct.unpack_from('<IIiiHH', data, 10) == (54, 40, 640, 480, 1, 24)
     check('%s: a 640 x 480 24-bit BMP of %d bytes' % (name, len(data)), ok)
@@ -83,9 +83,9 @@ def bmp_check(name, data):
     worst = 0
     for y in range(480):
         row = data[54 + (479 - y) * 1920:][:1920]
-        want = grey[y * 640:(y + 1) * 640]
+        want = grey[y * 640:(y + 1) * 640][::-1 if mirrored else 1]
         worst = max(worst, max(abs(row[3 * x + 1] - want[x]) for x in range(640)))
-    check('%s: every pixel is the scene the capture model sent (green off by at most %d)' % (name, worst), worst <= 1)
+    check('%s: every pixel is the scene the capture model sent%s (green off by at most %d)' % (name, ', mirrored' if mirrored else '', worst), worst <= 1)
 
 
 dump = FLASH.read_bytes()
@@ -96,8 +96,8 @@ for log in sorted(OUT.glob('*.log')):
 check('flash: all 2 MiB read in every run have the CRC of dumps/stock-flash.bin (%08x)' % zlib.crc32(dump), not failed)
 hello = (OUT / 'hello.txt').read_bytes()
 check('/HELLO.TXT read whole (%d bytes, crc %08x)' % (len(hello), zlib.crc32(hello)),
-      '/HELLO.TXT %d bytes, crc %08x' % (len(hello), zlib.crc32(hello)) in (OUT / 'card.log').read_text(errors='replace'))
-for before, after, new in (('card.img', 'card-after.img', ['/PHOTOS/IMG0001.BMP', '/PHOTOS/IMG0002.BMP']), ('card-numbered.img', 'card-numbered-after.img', ['/PHOTOS/IMG0042.BMP'])):
+      '/HELLO.TXT %d bytes, crc %08x' % (len(hello), zlib.crc32(hello)) in (OUT / 'camera.log').read_text(errors='replace'))
+for before, after, new in (('card.img', 'card-after.img', ['/PHOTOS/IMG0042.BMP', '/PHOTOS/IMG0043.BMP']),):
     old, card = Fat32(OUT / before).files(), Fat32(OUT / after)
     files = card.files()
     check('%s: the new files are %s' % (after, ' '.join(new)), sorted(set(files) - set(old)) == new)
@@ -105,7 +105,7 @@ for before, after, new in (('card.img', 'card-after.img', ['/PHOTOS/IMG0001.BMP'
     lost, same = card.lost()
     check('%s: no lost cluster (%d; the media marks are not counted), both FAT copies alike' % (after, lost), lost == 0 and same)
     for name in new:
-        bmp_check(name, files.get(name, b''))
+        bmp_check(name, files.get(name, b''), name == new[1])      # the second one: with the selfie lens
 blank = OUT / 'card-blank-after.img'
 check('an unformatted card is left as it was', not blank.exists() or not any(blank.read_bytes()))
 sys.exit(1 if failed else 0)

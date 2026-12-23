@@ -21,7 +21,6 @@ RULES = [
     ('rust-sdk/apx/tools/', RUST),
     *[(d, RUST + ['demo', 'drive', 'pd1000']) for d in ('rust-sdk/apx/', 'rust-sdk/apx-sys/')],
     ('rust-sdk/pd1000/tools/gen_scene.py', ['devices', 'pd1000']),
-    ('tools/parallel-runs.sh', ['devices']),
     # one program
     *[(p, []) for p in ('rust-sdk/keymeasure/', 're/keys/')],              # the measurement is done: its check is run by hand
     ('rust-sdk/demo/', ['demo', 'wasm']),
