@@ -44,7 +44,7 @@ hand, and take the paper out.
 
 | # | Test | What it settles |
 |---|---|---|
-| R1 | `rust-sdk/devices/`, build `f46c853cb2aa6f7b` (steps below); so far emulator only | the safe Rust layer on real hardware: flash read by an image of ours, card used while the sensors run, photo saved, photo and text printed |
+| R1 | `rust-sdk/devices/`, build `f46c853cb2aa6f7b` (steps below); **ran on the camera 2026-12-23, result below the steps** | the safe Rust layer on real hardware: flash read by an image of ours, card used while the sensors run, photo saved, photo and text printed |
 
 Steps for R1 (RAM only; the flash is only read; **SHUTTER adds files to the card**, in `/PHOTOS`, so use the 2 GB card whose contents are
 backed up; paper in the camera, battery charged):
@@ -60,6 +60,20 @@ backed up; paper in the camera, battery charged):
 7. Wait five seconds; PRINT: a photo, as printer5 prints them.
 8. `tools/apxd.py logs` again and keep it in `logs/` (it has the saving time and each job's pulses and temperatures).
 9. POWER held 3 s: off. Then look at the two BMP files on a computer, and that the card's other files are intact.
+
+**R1 result** (2026-12-23, launched at 10:35, logs `logs/devices-r1-20261223-*.log`, not in Git). Owner, asked about each of steps 1 and 3 to 7:
+"all steps done, everything worked". From the image's log:
+
+- `printer Ok("ready")`; the driver refused to print over the live picture (`CameraRunning`), as in the emulator.
+- Photos saved to the card while the camera is in use: `IMG0001.BMP` in 1775 ms, `IMG0002.BMP` (other lens) in 1341 ms.
+- Photo print: 512 lines, 32768 pulses, longest 120 units, supply on 12.97 s, thermistor 846 at the start, 742 lowest.
+- Text page: 220 lines, 14080 pulses, longest 119, supply on 5.42 s, thermistor 780, lowest 767. Feed alone: 80 lines, no pulse, 1.07 s.
+- One DOWN was refused, `Resting { ms: 974 }`: that is `REST_MS` (5 s) in `rust-sdk/apx/src/printer.rs`, a rule of ours; per the owner the stock
+  firmware does not wait between prints.
+- **Flash CRC `9f7ae883`, not the `7a82267d` of the dump**; JEDEC ID and header right, 2 MiB read in 3218 ms. Not explained: either a misread, or
+  the flash changed since the dump (the stock firmware's settings sector `0x1f8000` is a candidate). To settle: a new read-only dump
+  (`tools/camdump.py`), compared with the first.
+- Not done yet: step 9 (power-off with POWER, the two BMP files read on a computer, the card's other files checked).
 
 ## Left open by earlier work (from AGENTS.md)
 
@@ -79,4 +93,5 @@ that morning with a timeout or an overflow error: at the first command, INQUIRY,
 out (10:32) and after a broker restart, and one session worked seconds after a failed one: so neither a power cycle nor a new broker is shown to help.
 **Cause not found.** To try first: the card's volume was not unmounted before any of these sessions, although AGENTS.md asks for it. If macOS is
 reading the card when the broker takes the interface, the camera may still be answering macOS's command (a guess that would fit both errors).
-R1 has not been run.
+Later the same day: cable replugged, `diskutil unmountDisk` on the card first, and the R1 launch (10:35) connected at the first try. One success, so
+this supports the guess and does not prove it. **Unmount the card before every session.**
