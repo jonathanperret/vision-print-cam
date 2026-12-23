@@ -98,13 +98,17 @@ work in `emu` ran our code on the camera (below). The stock firmware is loaded t
 same way, so the layout is identical. The technique (cookie fill to keep the ISR alive, bend one slot, code at a safe low address)
 and the numbers both carry over.
 
-## Triggering on play instead of on page open (`--on-play`, emu only)
+## Triggering on play instead of on page open (`--on-play`)
 
 By default the oversized chunk is **frame 0**, so the overrun fires the instant the Play Back page opens — opening the page reads
 frame 0 as its preview. `mkcodelaunch.py --on-play` (and `mklaunch.py --on-play`) instead make frame 0 a normal picture and put the
-oversized chunk on a **later frame**, so nothing happens until the clip is actually *played*. Verified in `emu` (not yet on the
-camera): the `run_codelaunch_check.sh` on-play case fires on play with 0 exceptions and the marker set, and stays quiet when the page
-is only opened.
+oversized chunk on a **later frame**, so nothing happens until the clip is actually *played*. The `run_codelaunch_check.sh` on-play
+case fires on play with 0 exceptions and the marker set, and stays quiet when the page is only opened.
+
+> **Confirmed on the camera (owner, 2026-12-23).** The `--marker --on-play` build on the card as `MOV00001.AVI`: opening Play Back
+> left the menu working (the frame-0 preview is just the filler picture), and **playing the clip froze the device without rebooting** —
+> our code running on the play path, exactly as the page-open `--marker` build froze on page open. So the deferral works on hardware and
+> the deeper play-path return slot `RETURN_SLOT_PLAY = 0x023fff14` transfers unchanged, like the page-open slot before it.
 
 What the deferral costs:
 
