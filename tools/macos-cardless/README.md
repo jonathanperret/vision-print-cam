@@ -9,13 +9,21 @@ camera, when it is plugged in, with a public kernel function (`IOUSBHostDevice::
 
 ## The price
 
-macOS only loads such an extension with a lower startup security, for the whole Mac and for as long as it is wanted:
+macOS only loads such an extension with a lower startup security, for the macOS installation that uses it and for as long as it is wanted:
 
 - startup security from Full to **Reduced**, with third-party kernel extensions allowed;
 - the **kernel-extension signature check** of System Integrity Protection off (the rest of SIP stays on), because the extension has no
   Apple certificate. Until this is undone, other unsigned extensions could be loaded too, though each still needs your approval and a restart.
 
 A bug in a kernel extension can crash the Mac: save your work before plugging the camera in for the first time.
+
+**Better: a second macOS just for this.** Apple's guide says that the policies are "for each installed operating system"
+([Startup disk security policy control](https://support.apple.com/guide/security/sec7d92dc49f)). So: Disk Utility, add an APFS volume; install macOS on it; in recovery, pick
+*that* system in Startup Security Utility and when `csrutil` asks. The everyday system keeps Full Security. Not tried; that `csrutil` is kept per system
+too is from memory: check with `csrutil status` in the everyday system. Keep the second system on the internal disk (a forum post reports `kmutil load`
+failing on external ones).
+
+Recovery mode itself cannot replace this: it is where the policy is changed, and no way to load the extension inside it was found.
 
 ## Steps
 
