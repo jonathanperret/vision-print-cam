@@ -6,6 +6,8 @@
 # history), built headless with a patch that printed the same [trace] lines as `vpcemu-rs --trace`: sha256 of the pixels of
 # each screenshot, of the WAV, and the normalised stderr (UART console with emulated timestamps, emulator log, trace lines with
 # cycle count, PC and hashes of picture, RAM and registers). Re-record it only on purpose: tools/compare.py --record DIR.
+# Re-recorded on 2026-12-23 from vpcemu-rs, when the DOOM image moved to the shared SDK: with the old image the emulator still matched
+# the C emulator's recording exactly; with the new one the pictures and the sound are unchanged, sizes, cycle counts and hashes are not.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"; cd "$here/.."
 out="$1"
