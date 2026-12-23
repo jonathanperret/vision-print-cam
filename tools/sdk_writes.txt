@@ -22,6 +22,7 @@
 8000 rise=00000080 fall=00000080 only=uart.c      # bank A level: PA7 idles high
 8040 rise=00000000 fall=00000080 only=uart.c      # bank A direction: PA7 to output
 8080 rise=00000080 fall=00000080 only=uart.c      # bank A pull-up: PA7
+80c0 rise=00000000 fall=00000000 only=uart.c      # bank A pull-down: written back at shutdown, no change seen
 8100 rise=00000080 fall=00000080 only=uart.c      # bank A function: PA7 to its peripheral
 8340 rise=000000c0 fall=000003e0 only=uart.c      # pin selector: bits 9:5 = 6, UART TX on PA7
 
@@ -35,8 +36,6 @@
 81c4 rise=00000000 fall=00000000 only=buttons.c   # force-high
 8204 rise=00000000 fall=00000000 only=buttons.c   # force-low
 8384 rise=00000000 fall=00000000 only=buttons.c   # 8380
-# uart.c writes this one back on shutdown (bank A pull-down, PA7 only): no change seen
-80c0 rise=00000000 fall=00000000 only=uart.c
 
 # ------------------------------------------------------------------ screen (appotech-sdk/src/display_st7789.c, boards/vision-211646/board.h)
 # 8-bit bus on PC5..PC12, PE1 PE2 PE4 (PE2 = RS), tearing-effect input PE3. Bank E also holds the motor's PE10 PE11: never in a mask here.
@@ -66,7 +65,7 @@
 88ec rise=000000f7 fall=00000000 only=power.c            # power chip bus: the data byte (register number, value)
 
 # ------------------------------------------------------------------ other registers, by the SDK file that writes them
-0018 any                                  # CPU interrupt controls (USB start and stop: dcd_apx.c, power.c)
+0018 any                                  # CPU status register, interrupt enables in it (re/interrupts.md): dcd_apx.c, power.c
 1800 any only=runtime.c                   # CPU cache setup
 1808..180c any only=runtime.c             # CPU data cache: enable, flush
 1814 any only=runtime.c:apx_dma_invalidate  # CPU data cache: drop a block (capture buffers, as the SDK's camera.c)
