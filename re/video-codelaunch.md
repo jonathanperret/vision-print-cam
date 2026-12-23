@@ -235,6 +235,32 @@ Before the camera run it was open whether the real decoder — only *modelled* i
 invalid frame if the redirect misfired. The marker build running on the camera rules that out: the read-and-redirect path works on
 the silicon, control reaches our code before any decode, and the decoder never sees our frame.
 
+## Reading the camera's own stack (`--capture`, not yet run on the camera)
+
+The stack contents above come from `emu`. `mkcodelaunch.py OUT.avi rust-sdk/demo/build/DEMO.APX --capture` (add `--on-play` for the other
+trigger) launches the demo as before, but the stub first saves, at `0x023f0000`:
+
+| Offset | What |
+|---|---|
+| `0x000` | r0 to r31 as they were on arrival; r9 is lost (it held `CODE_ADDR`) and holds `0x023f0000` instead |
+| `0x080` | `5354434b`, to tell a real capture from filler |
+| `0x100` | the top 512 bytes of RAM, `0x023ffe00..0x023fffff` |
+
+The demo uses nothing above `0x022e0000`, so the area stays as it was. With the demo running and the cable plugged in:
+`.venv/bin/python tools/apxd.py read 23f0000 300 stack.bin`.
+
+In `emu` (2026-12-23, both triggers, no exceptions), and what to compare on the camera:
+
+| | Page open | On play |
+|---|---|---|
+| r1: the address of the filler word memcpy took as its stack pointer, 8 below the right value | `023ffe8c` | `023ffef4` |
+| r2: 32 below that | `023ffe6c` | `023ffed4` |
+| First word the copy did not reach | `0x023ffebc` | `0x023fff18` |
+| Real return address of `0x02036500` | overwritten | `02036e58` at `0x023fff1c`, intact |
+| Return addresses above it: `02060a10`, `02063bc0`, `02060280`, `020440c4` | `0x023ffec8`, `…fed0`, `…ff04`, `…ff14` | `0x023fff30`, `…ff38`, `…ff6c`, `…ff7c` |
+
+Not known: whether the debug link comes up when the image was started from a video instead of over USB.
+
 ## Relation to the audit
 
 This is the "what it could be used for" paragraph of `video-parser.md` carried one step further: there, finding 1 reached the stack

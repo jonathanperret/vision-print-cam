@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the code-launch / image-launch AVI of ../video-codelaunch.md.
 
-    python3 mkcodelaunch.py OUT.avi [APX] [--marker|--lamp] [--on-play] [--clean-sp] [--no-timer-retry]
+    python3 mkcodelaunch.py OUT.avi [APX] [--marker|--lamp] [--on-play] [--clean-sp] [--no-timer-retry] [--capture]
 
 A single malformed AVI that, opened (or played) in the stock firmware's Play Back page, overruns the
 first frame buffer, redirects a saved return address, and runs our own OpenRISC code in RAM.
@@ -16,7 +16,8 @@ Two modes, chosen by whether an APX path is given:
   * with APX -- launch a whole .APX image: lay its full RAM image into the overflow so the read
     deposits it across RAM, then jump to its entry.  The stub normalises the SDK clock-init
     preconditions first (see launch_stub).  --clean-sp sets a fresh SP; --no-timer-retry uses the
-    single (hardware-dropped) timer write instead of the write-poll retry loop.
+    single (hardware-dropped) timer write instead of the write-poll retry loop.  --capture first saves
+    the registers and the top of the stack at CAPTURE, for tools/apxd.py to read once the image runs.
 
 --on-play puts the oversized chunk on a later frame so it fires when the clip is PLAYED, not when the
 Play Back page opens (which only previews frame 0).  Frame 0 is then a real thumbnail (THUMBNAIL_JPEG,
@@ -44,6 +45,9 @@ CODE_ADDR = 0x02152000 # where we plant our code (low in the buffer, never a ret
 # pointer from our filler, 8 bytes too low.  The real slots are 8 higher: 0x023ffeb4 and 0x023fff1c.
 RETURN_SLOT    = 0x023ffeac # on PAGE OPEN (frame 0 preview); measured
 RETURN_SLOT_PLAY = 0x023fff14 # while PLAYING frame ON_PLAY_FRAME (measured; stable for the thumbnail filler)
+CAPTURE        = 0x023f0000 # --capture: r0..r31 (r9 holds this address instead), CAPTURE_MAGIC at +0x80, the top 512 bytes of RAM at +0x100
+CAPTURE_MAGIC  = 0x5354434b # "STCK"
+CAPTURE_LEN    = 0x300
 ON_PLAY_FRAME  = 2          # even frame -> buffer A at FRAME_BUFFER, so the same CODE_ADDR/layout as frame 0
 
 
@@ -63,6 +67,7 @@ class Asm:
     def and_(s, d, a, b):   s._e(lambda pc: (0x38 << 26) | (d << 21) | (a << 16) | (b << 11) | 3)
     def addi(s, d, a, i):   s._e(lambda pc: (0x27 << 26) | (d << 21) | (a << 16) | (i & 0xffff))
     def sw(s, off, a, b):   s._e(lambda pc: (0x35 << 26) | (((off & 0xffff) >> 11 & 0x1f) << 21) | (a << 16) | (b << 11) | (off & 0x7ff))
+    def lwz(s, d, a, i):    s._e(lambda pc: (0x21 << 26) | (d << 21) | (a << 16) | (i & 0xffff))
     def sfltu(s, a, b):     s._e(lambda pc: (0x39 << 26) | (4 << 21) | (a << 16) | (b << 11))
     def sfeq(s, a, b):      s._e(lambda pc: (0x39 << 26) | (0 << 21) | (a << 16) | (b << 11))
     def sub(s, d, a, b):    s._e(lambda pc: (0x38 << 26) | (d << 21) | (a << 16) | (b << 11) | 2)
@@ -141,7 +146,19 @@ def payload(draw=True, lamp=False):
     return s.bytes()
 
 
-def launch_stub(entry, clean_sp=False, mask_ints=True, fix_timer=True, timer_retry=True):
+def _capture(s):
+    # r9 is the only register whose value we know (it brought us here), so it is the one we give up.
+    s.li(9, CAPTURE)
+    for r in range(32):
+        s.sw(4 * r, 9, r)
+    s.li(12, CAPTURE_MAGIC); s.sw(0x80, 9, 12)
+    s.li(10, RAM_END - 0x200); s.li(11, RAM_END)
+    s.label('cap')
+    s.lwz(12, 10, 0); s.sw(0x100, 9, 12)
+    s.addi(10, 10, 4); s.addi(9, 9, 4); s.sfltu(10, 11); s.bf('cap')
+
+
+def launch_stub(entry, clean_sp=False, mask_ints=True, fix_timer=True, timer_retry=True, capture=False):
     """OpenRISC stub at CODE_ADDR that normalises the clock preconditions then jumps to the image.
 
     mask_ints: clear TEE|IEE (SPR 0x18 bits 1,2).  The stock firmware leaves external interrupts on
@@ -159,6 +176,8 @@ def launch_stub(entry, clean_sp=False, mask_ints=True, fix_timer=True, timer_ret
     rebooted the camera.
     """
     s = Asm()
+    if capture:
+        _capture(s)
     if mask_ints:
         s.mfspr(3, 0, 0x18); s.li(4, 0xfffffff9); s.and_(3, 3, 4); s.mtspr(0, 3, 0x18)
     _spr(s, 0x880c, 0x00050005)                          # feed the watchdog up front (stock reload)
@@ -252,7 +271,7 @@ def code_frame(draw=True, lamp=False, return_slot=None):
     return b''.join(struct.pack('<I', w & 0xffffffff) for w in words)
 
 
-def launch_frame(apx_path, clean_sp=False, timer_retry=True, return_slot=None):
+def launch_frame(apx_path, clean_sp=False, timer_retry=True, return_slot=None, capture=False):
     """The oversized frame for an .APX image: cookie fill, each image range overlaid verbatim (BSS
     zeroed), the launch stub at CODE_ADDR, and one return slot bent to the stub.  Returns
     (frame_bytes, entry, ranges, stub_len)."""
@@ -281,7 +300,7 @@ def launch_frame(apx_path, clean_sp=False, timer_retry=True, return_slot=None):
             words[off(address) + i] = struct.unpack('<I', contents[4 * i:4 * i + 4])[0]
 
     # 3. place the stub at CODE_ADDR
-    code = launch_stub(entry, clean_sp, timer_retry=timer_retry)
+    code = launch_stub(entry, clean_sp, timer_retry=timer_retry, capture=capture)
     assert len(code) % 4 == 0
     for i in range(len(code) // 4):
         words[off(CODE_ADDR) + i] = struct.unpack('<I', code[4 * i:4 * i + 4])[0]
@@ -294,6 +313,7 @@ def launch_frame(apx_path, clean_sp=False, timer_retry=True, return_slot=None):
     for address, contents in ranges:
         assert stub_hi <= address or address + len(contents) <= stub_lo, 'stub collides image'
         assert not (address <= slot < address + len(contents)), 'return slot inside image'
+        assert not capture or address + len(contents) <= CAPTURE, 'image covers the capture or the stack'
 
     return b''.join(struct.pack('<I', w & 0xffffffff) for w in words), entry, ranges, len(code)
 
@@ -408,15 +428,20 @@ if __name__ == '__main__':
 
     if apx:                                   # launch a whole .APX image
         clean_sp = '--clean-sp' in argv
+        capture = '--capture' in argv
         timer_retry = '--no-timer-retry' not in argv
-        frame, entry, ranges, codelen = launch_frame(apx, clean_sp, timer_retry, return_slot=slot)
+        frame, entry, ranges, codelen = launch_frame(apx, clean_sp, timer_retry, return_slot=slot, capture=capture)
         open(out, 'wb').write(avi_on_play(frame) if on_play else avi(frame))
         print(f"wrote {out} (launch {apx}); {when}; entry {entry:#x}, stub {CODE_ADDR:#x} ({codelen} B), "
               f"return slot {slot:#x}" + ("" if timer_retry else " [single timer write]")
               + (" (clean SP)" if clean_sp else ""))
         for address, contents in ranges:
             print(f"  range {address:#010x}..{address + len(contents):#010x} ({len(contents)} bytes)")
+        if capture:
+            print(f"  once it runs: .venv/bin/python tools/apxd.py read {CAPTURE:x} {CAPTURE_LEN:x} stack.bin")
     else:                                     # run a small bit of our own code
+        if '--capture' in argv:
+            sys.exit('--capture needs an APX: the image is what lets the computer read the result')
         lamp = '--lamp' in argv
         draw = not lamp and '--marker' not in argv
         frame = code_frame(draw, lamp, return_slot=(slot if on_play else None))

@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
 """Talk to a running SDK image (USB 1908:3319 "JT5295 SDK Debug") with the reference project's debug protocol. No root needed.
 
-    .venv/bin/python tools/apxd.py info | logs | follow | keys [seconds] | irq | reboot
+    .venv/bin/python tools/apxd.py info | logs | follow | keys [seconds] | irq | read ADDR LENGTH [FILE] | reboot
 
 `follow` prints the log as it is written, until the image goes away or Ctrl-C; it also waits up to 60 s for the image to appear.
 `keys` prints the key ladder's ADC value and the decoded key state whenever they change, to find which key is which.
 `irq` reads the interrupt registers (test I1 in CAMERA-TESTS.md): 4804 routing, 4800 enables, 480c pending line, 18 CPU enables. Reads only,
 and only registers the stock firmware or the SDK reads itself. The SDK never writes 4804, so it shows what the stock firmware or the reset left.
+`read` prints LENGTH bytes of memory at ADDR as 32-bit words (both in hex, multiples of 4), and writes them to FILE if given.
 `reboot` asks the image to restart the camera, which brings the stock firmware back.
 """
 import json, sys, time
@@ -61,10 +62,23 @@ def follow():
         except Exception: pass
 
 
+def words(address, data):
+    """Lines of four little-endian 32-bit words, each line with its address."""
+    w = [int.from_bytes(data[i:i + 4], 'little') for i in range(0, len(data), 4)]
+    return [f'{address + 4 * i:08x}: ' + ' '.join(f'{v:08x}' for v in w[i:i + 4]) for i in range(0, len(w), 4)]
+
+
 def main():
     what = sys.argv[1] if len(sys.argv) > 1 else 'info'
     if what == 'follow':
         return follow()
+    if what == 'read':          # before opening the USB link: a mistake in the arguments must not touch the camera
+        try:
+            address, length = (int(a, 16) for a in sys.argv[2:4])
+        except ValueError:
+            sys.exit(__doc__)
+        if address % 4 or length % 4 or not 0x02000000 <= address < address + length <= 0x02400000:
+            sys.exit('read: multiples of 4, inside the RAM (2000000..2400000)')
     c = client()
     try:
         if what == 'info':
@@ -82,6 +96,11 @@ def main():
                 time.sleep(0.03)
         elif what == 'irq':
             print('\n'.join(irq(c)))
+        elif what == 'read':
+            data = c.read(address, length, width=4)
+            if len(sys.argv) > 4:
+                Path(sys.argv[4]).write_bytes(data)
+            print('\n'.join(words(address, data)))
         elif what == 'reboot':
             from apxtool.system import SystemClient
             SystemClient(c).reboot()
