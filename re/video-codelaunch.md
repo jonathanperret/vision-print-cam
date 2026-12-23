@@ -11,7 +11,7 @@ ours booted** (2026-12-23, below).
 > is our own code running in RAM from a single file: the redirect lands and our code holds the CPU (see **On the camera** below). The
 > three RAM constants (below) transfer from the emulator unchanged. And it can **drive hardware**: `mkcodelaunch.py --lamp` called the
 > stock GPIO routines and **lit the lamp** on the camera while staying frozen. Strongest of all, it can **launch a whole image of
-> ours**: a crafted AVI (`re/video/mklaunch.py`) **booted the full Rust `demo` on the camera** — its menu drew and the keys worked,
+> ours**: a crafted AVI (`mkcodelaunch.py` with the `.APX`) **booted the full Rust `demo` on the camera** — its menu drew and the keys worked,
 > flawlessly (owner, 2026-12-23) — which also **solves the screen**, since our own images run the real LCD path. The one
 > hardware-specific need is normalising the clock timer in a write-poll loop (below). Still a higher-risk hardware test: keep the
 > `../CAMERA-TESTS.md` V3 precautions, power off at the first unexpected behaviour.
@@ -21,10 +21,12 @@ It builds the AVI with `video/mkcodelaunch.py`, boots the stock firmware to Play
 (no exceptions, the marker `0xdeadbeef` at `0x023a0000`, and the six bands dark→light in the screenshot). `mkcodelaunch.py OUT.avi`
 writes the file on its own; `--marker` builds the minimal version (write the marker, feed the watchdog, spin) and `--lamp` builds one
 that lights the lamp (PB0) through the stock GPIO helpers instead of the screen draw. All three keep the camera's watchdog fed.
+One script does everything (`mkcodelaunch.py`): give it an `.APX` path and it launches that whole image instead of a small build
+(see **Launching one of our own images**), and `--on-play` fires on play instead of on page open (see **Triggering on play**).
 
-`video/MOV00001.AVI` is the committed sample (2.79 MiB, deterministic): the **on-play launch of the Rust `demo`**, built by
-`mklaunch.py MOV00001.AVI rust-sdk/demo/build/DEMO.APX --on-play`. It is already named for a card (`VIDEO/MOV00001.AVI`): drop it in,
-open Play Back (the menu stays — the frame-0 preview is just the filler picture), and **play the clip** to boot the demo. This is the
+`video/MOV00001.AVI` is the committed sample (deterministic): the **on-play launch of the Rust `demo`**, built by
+`mkcodelaunch.py MOV00001.AVI rust-sdk/demo/build/DEMO.APX --on-play`. It is already named for a card (`VIDEO/MOV00001.AVI`): drop it
+in, open Play Back (the menu stays — the frame-0 preview is the thumbnail picture), and **play the clip** to boot the demo. This is the
 working, screen-solving result; the earlier draw sample (`mkcodelaunch.py`'s compositor default) is dropped because the band-draw does
 not transfer to hardware — it rebooted the camera (see the history below). See the warning above and the V3 precautions before any
 camera run.
@@ -104,13 +106,13 @@ and the numbers both carry over.
 ## Triggering on play instead of on page open (`--on-play`)
 
 By default the oversized chunk is **frame 0**, so the overrun fires the instant the Play Back page opens — opening the page reads
-frame 0 as its preview. `mkcodelaunch.py --on-play` (and `mklaunch.py --on-play`) instead make frame 0 a normal picture and put the
-oversized chunk on a **later frame**, so nothing happens until the clip is actually *played*. The `run_codelaunch_check.sh` on-play
-case fires on play with 0 exceptions and the marker set, and stays quiet when the page is only opened.
+frame 0 as its preview. `--on-play` (for a small build or an `.APX` launch alike) instead makes frame 0 a real thumbnail picture and
+puts the oversized chunk on a **later frame**, so nothing happens until the clip is actually *played*. The `run_codelaunch_check.sh`
+on-play case fires on play with 0 exceptions and the marker set, and stays quiet when the page is only opened.
 
 > **Confirmed on the camera (owner, 2026-12-23).** The `--marker --on-play` build on the card as `MOV00001.AVI`: opening Play Back
 > left the menu working (the frame-0 preview is just the filler picture), and **playing the clip froze the device without rebooting** —
-> our code running on the play path, exactly as the page-open `--marker` build froze on page open. Then `mklaunch.py --on-play` with the
+> our code running on the play path, exactly as the page-open `--marker` build froze on page open. Then the `--on-play` launch of the
 > Rust `demo`: opening Play Back again did nothing, and **playing the clip booted the full demo** (its menu drew, keys worked) — the same
 > image-launch as the page-open path, now fired on play. So the deferral works on hardware for both a bare build and a whole image, and
 > the deeper play-path return slot `RETURN_SLOT_PLAY = 0x023fff14` transfers unchanged, like the page-open slot before it.
@@ -120,13 +122,16 @@ What the deferral costs:
 - **Which frame.** Playback is double-buffered: the page preview and even frame indices land in buffer A (`0x02151e00`, the same
   base as frame 0), odd indices in buffer B (`0x021d1e00`). To reuse the whole frame-0 layout (`CODE_ADDR`, the cookie field) the
   oversized chunk must ride an **even** frame ≥ 2; `ON_PLAY_FRAME = 2`. The frames before it must be valid JPEGs so the preview and
-  the earlier frame decode cleanly — `mkcodelaunch.py` embeds a small `FILLER_JPEG` (320×240) for them.
+  the earlier frame decode cleanly — `mkcodelaunch.py` embeds a small `THUMBNAIL_JPEG` (320×240, "PLAY TO LAUNCH"), used for frame 0
+  (the Play Back preview) and the other filler frames.
 - **A different return slot.** While playing a later frame the player's stack sits deeper than at page-open, so the surviving
-  return slot the block loop (`0x02063a34` → `0x02063ce8`) reads is **not** `0x023ffeac`. For the committed uniform-`FILLER_JPEG`
-  layout it is `RETURN_SLOT_PLAY = 0x023fff14` (measured by tracing `0x02063ce8`'s `l.jr r9`; the neighbours `…f10`/`…f18` each
-  fault). This slot is **layout-sensitive** — change the filler frames or their count and it must be re-measured (an earlier
-  varying-picture filler put it at `0x023fff64`). A spray of `CODE_ADDR` across the whole region is *not* a shortcut: it overwrites
-  the SD-interrupt handler's own frames and brings back the exception storm.
+  return slot the block loop (`0x02063a34` → `0x02063ce8`) reads is **not** `0x023ffeac`. For the committed layout it is
+  `RETURN_SLOT_PLAY = 0x023fff14` (measured by tracing `0x02063ce8`'s `l.jr r9`; the neighbours `…f10`/`…f18` each fault).
+- **The slot is filler-SIZE-sensitive.** The slot tracks the filler frame **size**, not its content. Measured in emu: swapping the
+  thumbnail for a different picture of about the same size (≈2–6 KB) keeps `0x023fff14`, but a big detailed JPEG (90 KB of noise)
+  shifted it and broke the landing. So the thumbnail is free to change as long as it stays small; a large one needs the slot
+  re-measured. (An earlier varying-size filler experiment put the slot at `0x023fff64`.) A spray of `CODE_ADDR` across the whole
+  region is *not* a shortcut: it overwrites the SD-interrupt handler's own frames and brings back the exception storm.
 
 Everything else (the cookie fill, `CODE_ADDR`, the stub, the image-launch path) is unchanged; only frame 0 → a later even frame and
 `RETURN_SLOT` → `RETURN_SLOT_PLAY` differ. Page-open builds are byte-for-byte what they were.
@@ -176,7 +181,7 @@ silicon.
 
 **Launching one of our own images — done, flawlessly.** The strongest result, and the one that solves the screen: instead of driving
 the LCD from the stub, let the overrun deposit a whole `.APX` image into RAM and jump to its entry. The file data maps linearly to RAM,
-so an image laid out at its own load addresses is placed by the read itself. `re/video/mklaunch.py OUT.avi APX` builds this from any
+so an image laid out at its own load addresses is placed by the read itself. `mkcodelaunch.py OUT.avi APX` builds this from any
 image via `tools/ramlaunch.py`'s `load_apx`: cookie-fill, overlay each image range verbatim (zeroed BSS included), a small stub at
 `0x02152000` that jumps to the entry. On the camera (owner, 2026-12-23) a crafted AVI **booted the full Rust `demo`** (`rust-sdk/demo/`)
 — its "Rust on the JT5295" menu drew and the keys drove it. Because our images run the real LCD path, there is no compositor to
