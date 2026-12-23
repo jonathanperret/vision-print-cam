@@ -1,6 +1,6 @@
 # Tests to run on the camera
 
-What only the real camera can answer. **Ask the owner before each session.** Everything here is RAM only: no flash write. Tick a test off by
+What only the real camera can answer. **Ask the owner before each session.** Everything here is RAM only: no flash write (V2 carries a risk of one, see there). Tick a test off by
 moving its result, with date, build and log name, to the file it belongs to (AGENTS.md or the notes named).
 
 ## Interrupts (background: `re/interrupts.md`)
@@ -29,6 +29,17 @@ Do not enable interrupts while the print head supply (PB6) is on: anything that 
 | U1 | `0xDA` with no card, sent to the undeclared endpoint 1 in webcam mode | from the owner's Mac with `tools/macos-cardless/` (its README has the steps, the security settings and how to undo them): `enter.py` first, which only sends INQUIRY, then `enter.py --loader`; expect `1908:3319` about 1.3 s later. Or a microcontroller with a USB host port, or a Linux kernel module | whether the loader can be reached without a card |
 | U3 | A class request with wIndex `0x0500` in webcam mode (`21 01 00 00 00 05 00 00`) | from any computer; expect the camera to restart or hang until its watchdog (7 s) | that the emulator's crash is real; nothing more is expected of it |
 | U2 | `0xCD` with a card | only once a harmless address has been chosen and checked in `re/mine.dis`; a wrong address runs arbitrary firmware code, printer routines included | whether a program can be started without the loader |
+
+## Stock video player (background: `re/video-parser.md`)
+
+No image of ours runs here: the stock firmware plays test files from the card. Make them with `python3 re/video/mkavi.py OUTDIR` and copy one
+at a time to `VIDEO/MOV00001.AVI`. **Use a spare small FAT32 card, not the owner's**: a crash could damage its contents. Check that `dumps/stock-flash.bin` is at
+hand, and take the paper out.
+
+| # | Test | How | What it settles |
+|---|---|---|---|
+| V1 | `ok`, then `neg` | Play Back page, SHUTTER to play. `ok` should play (a red block moving on blue); `neg` should freeze or restart the camera when the page opens. Neither overwrites memory. Power off and take the card out to recover | that the camera takes our files, and that its parser behaves as in the emulator |
+| V2 | `stack` | only after V1, and **with the owner's explicit go-ahead for this test**: open the Play Back page, expect a freeze or restart; power off at once if anything else happens | that the overflow reaches the stack on the camera. **Risk**: after the overflow the firmware runs with damaged memory, and it contains flash-write and printer routines. The emulator stopped at a fault first; the camera may not. Dump the flash afterwards (`tools/camdump.py`) and compare: the settings sector `0x1f8000` may differ, the rest should not |
 
 ## Rust device bindings
 
