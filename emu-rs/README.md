@@ -174,12 +174,11 @@ If `web/assets/` is empty, the page says so and asks for `./copy-assets.sh`.
 
 ### Publishing
 
-The page is served from the `gh-pages` branch at https://code.jonathanperret.net/vision-print-cam/. `.github/workflows/pages.yml`
-republishes it on every push to main (and on demand, `gh workflow run pages.yml`): it builds `vpc.wasm`, takes the page files and the
-committed Rust images (`rust-sdk/{example,demo,pd1000,drive}/build`), and carries over unchanged from the current gh-pages what is not in
-Git: the DOOM image (`assets/doom.*`) and `camera.png`. It pushes only when the result
-differs from the branch. `./publish-pages.sh` does the same from the Mac, with the local DOOM build, and replaces the branch (force
-push); it is the only way to change the DOOM image. Both use `assemble-site.sh`, so they give the same page.
+The page is at https://code.jonathanperret.net/vision-print-cam/. `.github/workflows/pages.yml` republishes it on every push to main (and
+on demand, `gh workflow run pages.yml`) with GitHub's Pages actions: it builds `vpc.wasm`, and takes everything else from this repository:
+the page files, the DOOM image ([../doom/image](../doom/image/README.md), which says how to update it), the Rust images
+(`rust-sdk/{example,demo,pd1000,drive}/build`), the stock firmware dump and `web/camera.png`. `assemble-site.sh` lists the files.
+Until 2026-12-23 the built page was kept in a `gh-pages` branch.
 
 ### Keys
 

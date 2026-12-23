@@ -1,41 +1,22 @@
 #!/bin/bash
-# Assemble the files of the published page into the folder OUT (shared by publish-pages.sh and the workflow
-# .github/workflows/pages.yml). Needs web/vpc.wasm (build-web.sh) and the Rust images in web/assets (copy-assets.sh) already made.
-#   assemble-site.sh OUT [BASE]
-# BASE is where the files that cannot be built from the repository come from: assets/doom.* (the DOOM image, built with the camera's
-# cross-compiler), and camera.png (a third-party mock-up, not in Git). Default: web/ (a local build, as publish-pages.sh
-# does). The workflow passes a checkout of the current gh-pages branch, so they are carried over unchanged.
-# The injected text is in this one place, so both ways give the same page.
+# Assemble the files of the published page into the folder OUT (used by .github/workflows/pages.yml).
+# Needs web/vpc.wasm (build-web.sh) and the images in web/assets (copy-assets.sh) already made. A missing file stops it.
+#   assemble-site.sh OUT
 set -eu
 cd "$(dirname "$0")"
 out=$1
-base=${2:-web}
 WAD_URL="https://raw.githubusercontent.com/matu6968/Action_Digital_Kids_Camera_DOOM/c3c8668/wad/doom1_e1m1.wad"
 cp web/index.html web/style.css web/app.js web/vpc.js web/audio-worklet.js web/vpc.wasm "$out/"
-# the camera picture (from the Pocket Dimensional 1000 mock-up, published on the owner's say); without it the page draws its own frame
-[ -f "$base/camera.png" ] && cp "$base/camera.png" "$out/"
+# the camera picture (from the Pocket Dimensional 1000 mock-up, published on the owner's say)
+cp web/camera.png "$out/"
 mkdir "$out/assets"
-cp "$base"/assets/doom.manifest.json "$base"/assets/doom.segment*.bin "$out/assets/"
-# the Rust example image (rust-sdk/example), when copy-assets.sh found it; without it the page says it is missing
-if [ -f web/assets/rust/hello-rust.manifest.json ]; then
-    mkdir "$out/assets/rust"
-    cp web/assets/rust/hello-rust.manifest.json web/assets/rust/hello-rust.segment*.bin "$out/assets/rust/"
-fi
-# the larger Rust program (rust-sdk/demo), when copy-assets.sh found it
-if [ -f web/assets/rust-demo/vpc-demo.manifest.json ]; then
-    mkdir "$out/assets/rust-demo"
-    cp web/assets/rust-demo/vpc-demo.manifest.json web/assets/rust-demo/vpc-demo.segment*.bin "$out/assets/rust-demo/"
-fi
-# Pocket Dimensional 1000 (rust-sdk/pd1000, ?prog=pd1000), when copy-assets.sh found it
-if [ -f web/assets/pd1000/pd1000.manifest.json ]; then
-    mkdir "$out/assets/pd1000"
-    cp web/assets/pd1000/pd1000.manifest.json web/assets/pd1000/pd1000.segment*.bin "$out/assets/pd1000/"
-fi
-# Sunday Drive (rust-sdk/drive, ?prog=drive), when copy-assets.sh found it
-if [ -f web/assets/drive/drive.manifest.json ]; then
-    mkdir "$out/assets/drive"
-    cp web/assets/drive/drive.manifest.json web/assets/drive/drive.segment*.bin "$out/assets/drive/"
-fi
+# the DOOM image published is always the committed one, not a local build that copy-assets.sh may have put in web/assets
+cp ../doom/image/doom.manifest.json ../doom/image/doom.segment*.bin "$out/assets/"
+# the Rust programs: example, demo, Pocket Dimensional 1000, Sunday Drive
+for image in rust/hello-rust rust-demo/vpc-demo pd1000/pd1000 drive/drive; do
+    mkdir "$out/assets/${image%/*}"
+    cp web/assets/$image.manifest.json web/assets/$image.segment*.bin "$out/assets/${image%/*}/"
+done
 # the stock firmware (?prog=stock): the flash dump and the BootROM, both in this repository
 mkdir "$out/assets/stock"
 cp web/assets/stock/bootrom.bin web/assets/stock/stock-flash.bin "$out/assets/stock/"
@@ -58,4 +39,3 @@ note = ('<p class="about" style="max-width:60em;margin:1.5em auto;font-size:.85e
         'The camera picture comes from the <a href="https://phasme-chasse-spectrale.juliendorra.chatgpt.site/">Pocket Dimensional 1000</a> mock-up.</p>')
 assert '</body>' in s; page.write_text(s.replace('</body>', note + '\n</body>'))
 P
-touch "$out/.nojekyll"

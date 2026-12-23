@@ -1,12 +1,9 @@
-# Rebuilds the web emulator (emu-rs/web) on every push to main and publishes it to the gh-pages branch, which GitHub Pages
-# serves at https://code.jonathanperret.net/vision-print-cam/ . Nothing here talks to USB or to a camera.
+# Rebuilds the web emulator (emu-rs/web) on every push to main and publishes it with GitHub's Pages actions at
+# https://code.jonathanperret.net/vision-print-cam/ . Nothing here talks to USB or to a camera.
 #
-# Built here: the WebAssembly module, the page files, the Rust images (rust-sdk/{example,demo,pd1000,drive}/build, committed).
-# Carried over unchanged from the current gh-pages: the DOOM image (assets/doom.*, built with the camera's cross-compiler on the
-# owner's Mac), and camera.png (a third-party mock-up, not in Git). They change only
-# when the owner runs emu-rs/publish-pages.sh locally, which replaces the branch (force push); this workflow always starts from
-# whatever gh-pages holds, so the two do not fight. The game's data file is not published: the page fetches it from upstream.
-# Nothing is pushed when the built site equals the branch. The file list and the injected note are in emu-rs/assemble-site.sh.
+# Everything comes from this repository: the WebAssembly module is built here; the page files, the DOOM image (doom/image), the Rust
+# images (rust-sdk/{example,demo,pd1000,drive}/build), the flash dump and the camera picture are committed. The game's data file is not
+# published: the page fetches it from upstream. The file list and the text at the bottom of the page are in emu-rs/assemble-site.sh.
 name: Web page
 
 on:
@@ -15,7 +12,9 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: pages-publish
@@ -25,40 +24,28 @@ jobs:
   publish:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - name: Checkout main, without submodules (the page build needs none)
         uses: actions/checkout@v7
 
-      - name: Checkout gh-pages
-        uses: actions/checkout@v7
-        with:
-          ref: gh-pages
-          path: site
-
-      - name: Build the WebAssembly module and the Rust image assets
+      - name: Build the WebAssembly module and copy the images
         run: |
           rustup target add wasm32-unknown-unknown
           emu-rs/build-web.sh
           emu-rs/copy-assets.sh
 
-      - name: Assemble the site, carrying the DOOM image and camera.png over from gh-pages
+      - name: Assemble the site
         run: |
-          out="$RUNNER_TEMP/site-new"
-          mkdir "$out"
-          emu-rs/assemble-site.sh "$out" "$GITHUB_WORKSPACE/site"
-          # replace the branch's files, keep its .git
-          find site -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
-          cp -a "$out"/. site/
-          rm -rf "$RUNNER_TEMP/site-new"
+          mkdir "$RUNNER_TEMP/site"
+          emu-rs/assemble-site.sh "$RUNNER_TEMP/site"
 
-      - name: Commit and push if anything changed
-        working-directory: site
-        run: |
-          git add -A
-          if git diff --cached --quiet; then
-            echo "site identical to gh-pages: nothing to publish"
-            exit 0
-          fi
-          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
-            commit -q -m "Web emulator, built from ${GITHUB_SHA::7}"
-          git push origin HEAD:gh-pages
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: ${{ runner.temp }}/site
+
+      - name: Publish
+        id: deploy
+        uses: actions/deploy-pages@v5

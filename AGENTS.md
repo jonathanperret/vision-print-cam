@@ -96,8 +96,9 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
   the SDK's README for the pinned versions), Rust in `rust-sdk/toolchain` (release `toolchain-20261221-c2d557d`, unpacking:
   `rust-sdk/REPORT.md`). Neither is in Git.
 - `.venv/`: `uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools`.
-- The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt from main by `.github/workflows/pages.yml`, except the
-  DOOM and printer test images and `camera.png`; `emu-rs/publish-pages.sh` replaces those (it publishes). `web/camera.png` is third-party and not in Git.
+- The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt and published from main by `.github/workflows/pages.yml`, from
+  committed files only. Its DOOM image is `doom/image/` (update it by hand after a rebuild); `emu-rs/web/camera.png` is a picture of
+  Julien Dorra's mock-up, third-party.
 
 ## Where things are
 

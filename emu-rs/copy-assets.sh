@@ -9,17 +9,15 @@ root=..
 build="$root/Action_Digital_Kids_Camera_DOOM/firmware/build/vision-211646"
 wad="$root/Action_Digital_Kids_Camera_DOOM/wad/doom1_e1m1.wad"
 mkdir -p web/assets
-# Without the DOOM build (the workflow has none: it carries the published DOOM image over, see assemble-site.sh) only the Rust images are copied.
-if [ -f "$build/doom.manifest.json" ]; then
-    cp "$build/doom.manifest.json" web/assets/
-    # the segment files the manifest names
-    for f in $(python3 -c 'import json,sys; print(" ".join(s["file"] for s in json.load(open(sys.argv[1]))["segments"]))' "$build/doom.manifest.json"); do
-        cp "$build/$f" web/assets/
-    done
-    cp "$wad" web/assets/doom1_e1m1.wad
-else
-    echo "no DOOM build in $build: DOOM image and WAD not copied" >&2
-fi
+# The local DOOM build if there is one, else the committed image (doom/image, which is what the published page always takes).
+[ -f "$build/doom.manifest.json" ] || build="$root/doom/image"
+cp "$build/doom.manifest.json" web/assets/
+# the segment files the manifest names
+for f in $(python3 -c 'import json,sys; print(" ".join(s["file"] for s in json.load(open(sys.argv[1]))["segments"]))' "$build/doom.manifest.json"); do
+    cp "$build/$f" web/assets/
+done
+# the WAD, for the local page only
+if [ -f "$wad" ]; then cp "$wad" web/assets/doom1_e1m1.wad; else echo "no $wad (submodule not fetched): WAD not copied" >&2; fi
 # The Rust example image (rust-sdk/example), if its build output is there: into web/assets/rust/. RUST_IMAGE_DIR
 # names another folder holding hello-rust.manifest.json and its segments (e.g. the workflow's "hello-rust" artifact).
 rust="${RUST_IMAGE_DIR:-$root/rust-sdk/example/build}"
