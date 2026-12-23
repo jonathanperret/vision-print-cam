@@ -41,13 +41,17 @@ tail -1 emu-out/sensor-table-report.txt
 python3 fetch_frame.py emu-out/preview-fetched.png --memory emu-out/ram.bin --raw emu-out/preview-fetched.nv21 | tee emu-out/fetch-report.txt
 rm -f emu-out/ram.bin
 run preview-present-zero     5 "$PREVIEW" A=1 VPCEMU_SENSOR=1 VPCEMU_DVP=1
-# started with every register zero, as from the flash, selector 0 (0x8868 bit 5) must be on before the first bus access; photo-print and the Rust
-# programs have the same sensor_stock.c
-python3 - emu-out/preview-present-zero.log <<'EOF'
-import re, sys
-found = re.search(r'S0: first STOP .*?8868=([0-9a-f]{8})', open(sys.argv[1]).read())
-print('selector 0 at the first bus access: ok' if found and int(found[1], 16) & 0x20 else 'PROBLEM: selector 0 is off at the first bus access')
-EOF
+# started with selector 0 (0x8868 bit 5) off, as from the flash, it must be on at the first I2C command; photo-print and the Rust programs have
+# the same sensor_stock.c
+env VPCEMU_SPR="$REAL,8868=0456da0e" VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_WTRACE=/dev/stdout $EMU $PREVIEW --seconds 2 2> emu-out/preview-selector0.log | python3 -c "
+import sys
+selector, state = 0, 'no I2C command at all'
+for line in sys.stdin:
+    f = line.split()
+    if len(f) != 5: continue
+    if f[2] == '8868': selector = int(f[4], 16) & 0x20
+    if f[2] == '90a0' and state[0] == 'n': state = 'on' if selector else 'OFF'
+print(('' if state == 'on' else 'PROBLEM: ') + 'selector 0 at the first I2C command: ' + state)"
 cmp sensor_stock.c ../photo-print/sensor_stock.c || echo "PROBLEM: preview's and photo-print's sensor_stock.c differ"
 run preview-present-ones     5 "$PREVIEW" VPCEMU_SPR="$ONES" VPCEMU_SENSOR=1 VPCEMU_DVP=1
 run preview-present-leftover 5 "$PREVIEW" VPCEMU_SPR="$REAL,$LEFTOVER" VPCEMU_SENSOR=1 VPCEMU_DVP=1
