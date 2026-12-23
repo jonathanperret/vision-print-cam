@@ -1,6 +1,6 @@
 # Tests to run on the camera
 
-What only the real camera can answer. **Ask the owner before each session.** Everything here is RAM only: no flash write (V2 carries a risk of one, see there). Tick a test off by
+What only the real camera can answer. **Ask the owner before each session.** Everything here is RAM only: no flash write (V2 and V3 carry a risk of one, see there). Tick a test off by
 moving its result, with date, build and log name, to the file it belongs to (AGENTS.md or the notes named).
 
 ## Interrupts (background: `re/interrupts.md`)
@@ -39,6 +39,7 @@ hand, and take the paper out.
 |---|---|---|---|
 | V1 | `ok`, then `neg` | Play Back page, SHUTTER to play. `ok` should play (a red block moving on blue); `neg` should freeze or restart the camera when the page opens. Neither overwrites memory. Power off and take the card out to recover | that the camera takes our files, and that its parser behaves as in the emulator |
 | V2 | `stack` | only after V1, and **with the owner's explicit go-ahead for this test**: open the Play Back page, expect a freeze or restart; power off at once if anything else happens | that the overflow reaches the stack on the camera. **Risk**: after the overflow the firmware runs with damaged memory, and it contains flash-write and printer routines. The emulator stopped at a fault first; the camera may not. Dump the flash afterwards (`tools/camdump.py`) and compare: the settings sector `0x1f8000` may differ, the rest should not |
+| V3 | the exploit AVI (`re/video/mkexploit.py`, `re/video-exploit.md`) | **only after V2, and with the owner's explicit go-ahead; higher risk than V2.** Not worth trying until V2 has shown the overflow reaches the stack *and* the real stack addresses are measured: the exploit's three constants (`SHELLCODE_ADDR`, `RETURN_SLOT`, the frame buffer) are the emulator's layout and `RETURN_SLOT` in particular will differ on the camera, so the stock file runs the smash with a wrong target. Re-derive the constants from the device first (an image of ours can read the player's live stack), rebuild, then open the Play Back page | whether finding 1 is exploitable on hardware, not only in the model: that our code runs from RAM and draws to the LCD. **Risk**: same as V2 but worse — on success the camera is running attacker code with interrupts off; on failure it runs with damaged memory near the flash-write and printer routines. Power off at the first unexpected behaviour; dump and compare the flash afterwards |
 
 ## Rust device bindings
 
