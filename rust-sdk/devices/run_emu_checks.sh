@@ -39,7 +39,13 @@ run() {   # name, expect (../apx/tools/check_writes.py), lines the head must get
 . $ROOT/tools/parallel-runs.sh
 # the text page (220 lines + feed 80), then a second one soon after: it prints at once, no wait between jobs
 run page     steps:1200,1200 220 220 34 --sd emu-out/card.img --shot 3.8:emu-out/live.png --key 4:UP:0.2 --shot 5:emu-out/printing.png --key 11.5:UP:0.2 -- $GOOD
-run photo    steps:2368      512 512 22 --key 4:PRINT:0.2 -- $GOOD
+# photo: as from the flash, where the stock boot has not set the printer's pins up. They start as inputs with a function, a pull-up and a
+# force-low (invented: the state at power-on is unknown), so that each bit printhead.rs's cold_setup writes is seen
+COLD=$(python3 -c "
+start = {0x8050: 0x3e9, 0x8110: 0x3ff}      # the emulator's own values on bank E, the screen's pins (emu/core/src/soc.rs)
+print(','.join('%04x=%08x' % (base + 4 * bank, bits | start.get(base + 4 * bank, 0)) for base in (0x8040, 0x8080, 0x80c0, 0x8100, 0x8140, 0x8200)
+               for bank, bits in ((0, 0x208), (1, 0x60), (3, 1), (4, 0xc00))))")
+run photo    steps:2368      512 512 22 --key 4:PRINT:0.2 -- $GOOD VPCEMU_SPR=$COLD
 run selfie   steps:2368      512 512 25 --key 4:M:0.2 --key 8:PRINT:0.2 -- $GOOD
 run feed     steps:320       0   1   9  --key 4:DOWN:0.2 -- $GOOD
 # the card: listing, a photo saved twice, the listing again
@@ -50,11 +56,15 @@ run nocard   refuse          0   1   12 --key 4:SHUTTER:0.2 --shot 6:emu-out/noc
 run blank    refuse          0   1   9  --sd emu-out/card-blank.img --sd-out emu-out/card-blank-after.img --key 4:SHUTTER:0.2 -- $GOOD
 # saving and printing in one session: the head's supply must come on with the card at rest
 run both     steps:2368      512 512 30 --sd emu-out/card.img --key 4:SHUTTER:0.2 --key 7:PRINT:0.2 --key 20:BACK:0.2 -- $GOOD
-# refusals and stops (80 lines printed when the paper or the head stops the job: 320 half-steps; the paper ends between
+# The printer driver's refusals and stops: tested here for every program that prints, so the other suites only test their own reactions
+# (80 lines printed when the paper or the head stops the job: 320 half-steps; the paper ends between
 # half-steps 320 and 321, the head gets hot during the 80th line)
 run nopaper  steps:0         0   1   9  --key 4:PRINT:0.2 --shot 6.5:emu-out/nopaper.png -- $GOOD VPCEMU_PAPER=none
 run paperout steps:380       0   1   14 --key 4:PRINT:0.2 -- $GOOD VPCEMU_PAPER=out:6.747
 run hot      steps:0         0   1   9  --key 4:PRINT:0.2 -- $GOOD VPCEMU_ADC1=400
+# the thermistor unplugged, or shorted
+run thermopen  steps:0       0   1   9  --key 4:PRINT:0.2 -- $GOOD VPCEMU_ADC1=1010
+run thermshort steps:0       0   1   9  --key 4:PRINT:0.2 -- $GOOD VPCEMU_ADC1=30
 run hotmid   steps:380       0   1   14 --key 4:PRINT:0.2 -- $GOOD VPCEMU_ADC1_AT=6.736:400
 run pb6high  abort           0   1   7  --key 4:PRINT:0.2 --shot 6.5:emu-out/pb6high.png -- $GOOD VPCEMU_SPR="$STOCKLIKE,8004=00000062"
 run motorhigh refuse         0   1   10 --key 4:PRINT:0.2 -- $GOOD VPCEMU_SPR="$STOCKLIKE,800c=0000f8f7"
