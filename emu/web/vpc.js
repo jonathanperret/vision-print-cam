@@ -3,7 +3,7 @@
 export const KEY_NAMES = ["POWER", "UP", "SHUTTER", "BACK", "M", "PRINT", "DOWN"];
 export const STOP_NAMES = ["running", "the payload returned to the BootROM loader", "the image jumped to the BootROM loader entry",
     "execution entered the BootROM (not emulated)", "CPU fault without a handler", "watchdog reset requested",
-    "power-off sequence sent to the PM chip", "quit"];
+    "power-off sequence sent to the PM chip", "quit", "the watchdog expired: the camera would restart here"];
 export const VIEW_W = 320, VIEW_H = 240, PAPER_DOTS = 384;
 
 export class Vpc {

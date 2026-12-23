@@ -1,6 +1,6 @@
 //! JT5295 peripherals, all in the SPR space (port of the retired C emulator's emu/src/soc.c). Register meanings come from the SDK sources
 //! and the values the first screen test (logs/lcdprobe-*.json) read from the real camera while the BootROM loader was running.
-use crate::{elog, Emu, Host, Region, FLASH_SIZE, STOP_POWER_OFF, STOP_WDT_RESET, TICK_PS};
+use crate::{elog, Emu, Host, Region, FLASH_SIZE, RUNNING, STOP_POWER_OFF, STOP_WDT_EXPIRED, STOP_WDT_RESET, TICK_PS};
 use alloc::vec;
 
 /// The flash chip's JEDEC identity as read on this project's camera. Another 211646 answers 85 60 15 (Julien Dorra's, reported in
@@ -33,7 +33,28 @@ fn known_storage(s: u32, lab: bool) -> bool {
         (0xd800..=0xd840).contains(&s) || s == 0x880c || s == 0x88e0 || s == 0x88ec
 }
 
+/// Watchdog periods in microseconds by selector (bits 2:0 of SPR 0x880c), timed over USB on another camera with this SoC
+/// (appotech-sdk/research/watchdog-power.md), so a little long; the oscillator is approximate. 0: never timed, does not expire here.
+const WDT_US: [u64; 8] = [0, 0, 0, 0, 459_400, 1_816_600, 7_306_600, 29_103_000];
+
 impl<H: Host> Emu<H> {
+    /// Once a slice (1 ms): stops the emulator if the watchdog is on and was not fed for its period.
+    pub(crate) fn watchdog_poll(&mut self) {
+        let control = self.sprv[0x880c];
+        if !self.watchdog || self.stop_reason != RUNNING || control & 0x18 != 0x18 {
+            return;
+        }
+        let period = WDT_US[(control & 7) as usize] * 1_000_000;
+        if period == 0 {
+            if self.log_once(40, control) {
+                elog!(self, "watchdog selector {}: its period was never measured, so it does not expire here", control & 7);
+            }
+        } else if self.now_ps() - self.wdt_fed_ps >= period {
+            elog!(self, "watchdog expired: selector {} ({:.2} s), last fed at {:.4} s from pc={:08x}", control & 7,
+                period as f64 / 1e12, self.wdt_fed_ps as f64 / 1e12, self.wdt_fed_pc);
+            self.stop_reason = STOP_WDT_EXPIRED;
+        }
+    }
     fn set_cpu_hz(&mut self, hz: u32) {
         self.base_ps = self.now_ps();
         self.base_cycles = self.cycles;
@@ -536,6 +557,8 @@ impl<H: Host> Emu<H> {
                     self.sprv[i] = 0;
                 } else if (v & 0x70000) == 0x50000 {
                     self.sprv[i] = 0x18 | (v & 7);
+                    self.wdt_fed_ps = self.now_ps();
+                    self.wdt_fed_pc = self.pc;
                 } else if self.log_once(19, v) {
                     elog!(self, "watchdog control write {:08x} not understood", v);
                 }
