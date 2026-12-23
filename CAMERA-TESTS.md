@@ -22,6 +22,13 @@ An SPR read outside the implemented set does not raise an exception on this chip
 After I1: correct the routing in `emu-rs/core/src/stock.rs`. After I4 and I5: replace its invented register copy by what was seen.
 Do not enable interrupts while the print head supply (PB6) is on: anything that delays the end of a strobe lengthens the heating.
 
+## USB entry (background: `re/usb-entry.md`)
+
+| # | Test | How | What it settles |
+|---|---|---|---|
+| U1 | `0xDA` with no card, sent to the undeclared endpoint 1 in webcam mode | a microcontroller with a USB host port: enumerate, set configuration 1, send the 31-byte command block to bulk OUT 1; expect `1908:3319` about 1.3 s later | whether the loader can be reached without a card |
+| U2 | `0xCD` with a card | only once a harmless address has been chosen and checked in `re/mine.dis`; a wrong address runs arbitrary firmware code, printer routines included | whether a program can be started without the loader |
+
 ## Rust device bindings
 
 | # | Test | What it settles |

@@ -59,7 +59,7 @@ function too), **flash, power and USB like the Action Vision**.
 
 | State | Identity | Notes |
 |---|---|---|
-| Plugged in with no usable card | `1908:3282` "GENERAL - AUDIO" | Webcam + microphone only. No way in |
+| Plugged in with no usable card | `1908:3282` "GENERAL - AUDIO" | Webcam + microphone only. No way in from a normal computer; by static analysis it still serves `0xDA` on an undeclared endpoint (`re/usb-entry.md`, **untried**) |
 | Plugged in with a card it accepts | `0219:3280` "GENERAL - AUDIO" | Mass storage (interface 4). Accepts the vendor SCSI command `0xDA` |
 | After `0xDA` | `1908:3319` "BLDR v1.00" | BootROM loader, about 1.3 s later. Screen goes black. Resets itself a few seconds after the last USB traffic |
 
@@ -103,6 +103,7 @@ is staged. DOOM-specific work of ours lives under `doom/`.
 | `doom/music/` | The game's music. `gen_tables.py` reads the shareware `shareware/doom1.wad` (kept in Git unmodified, with a notice beside it; v1.9, md5 `f0cefca49926d00903cf57551d901abe`, matches DoomWiki) and writes `music_tables.inc` (sine, gain, pitch, envelope tables) and `music_data.inc` (the GENMIDI instruments and the MUS scores of E1M1 and the intro). `music_fm.c/.h` is a simplified two-operator FM synth: 12 voices, 16 kHz mono, integers only. `host_render.c` renders a track to WAV on the Mac (`e1m1.wav`, `introa.wav`). After a change, copy the four files into the clone's `firmware/port/` |
 | `doom/e1maps/` | Feasibility of the rest of episode 1 (2026-12-20, Mac only). GBADoom's converter (GbaWadUtil at commit `4ea9f48` with the `gbadoom.wad` of `202996b`, built with Homebrew Qt; the current version writes a format this engine does not read), `mkseed.py`, a fixed copy of `wad_trim.py` (keeps the baron's fireball for E1M8), `breakdown.py`. `trimmed/E1Mn.wad` with a report beside each; `trimmed/E1M1.wad` is byte-identical to the clone's `wad/doom1_e1m1.wad` |
 | `CAMERA-TESTS.md` | The tests still to run on the camera, what each settles, and their precautions |
+| `re/usb-entry.md` | Static search for ways into the stock firmware: USB identities, vendor drive commands (`0xDA`, `0xCD`), drive commands still served in webcam mode, a missing length check in the JPEG parser |
 | `re/interrupts.md` | Static analysis of interrupts and CPU registers (stock firmware and BootROM against the OpenRISC manual), and the stock clock |
 | `re/sensor/` | Static analysis of the image sensors: `notes.md` and the scripts behind it (`sensors.py`, `fn.py`, `fdiff.py`, `sprs.py`). Summary in the hardware table |
 | `re/printer/` | Static analysis of the printer: `stock_model.py` (formulas and function map), `region.txt` (the driver's disassembly), `dis.sh`. Summary in the hardware table |
