@@ -45,6 +45,7 @@ jobs:
       - name: C programs, and the listings the checks read
         run: |
           for p in preview photo-print irqtests cputests; do make -C c-programs/$p > $p.log 2>&1 || { tail -40 $p.log; exit 1; }; done
+          python3 doom/music/gen_tables.py doom/music/shareware/doom1.wad doom/music
           cp doom/music/music_data.inc Action_Digital_Kids_Camera_DOOM/firmware/port/
           make -C Action_Digital_Kids_Camera_DOOM/firmware BOARD=vision-211646 BUILD=build/vision-211646 build/vision-211646/doom.elf > doom.log 2>&1 || { tail -40 doom.log; exit 1; }
           python3 re/prepare.py
