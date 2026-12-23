@@ -103,6 +103,7 @@ fn usage() -> ! {
          \x20 --flash-id HEX        the flash chip's identity (default 5e4015, this project's camera; another 211646 has 856015)\n\
          \x20 --flash-out FILE      at the end, write the 2 MiB flash there if the firmware changed it (never over the image it came from)\n\
          \x20 --ram-zero, -v, -vv\n\
+         \x20 --no-watchdog         go on when the watchdog expires (default: stop there; the camera would restart)\n\
          \x20 --profile             sample the PC (VPC_PROFILE_OUT=FILE writes \"pc count\" lines)\n\
          \x20 --dump ADDR:LEN:FILE  write LEN bytes of memory at ADDR (hex) to FILE, raw, at the end of the run\n\
          \x20 --pc-trace A,B,...   log each execution of these PCs (hex) with r3..r6, r9 (slow)\n\
@@ -360,7 +361,7 @@ fn main() {
     }
     let mut root: Option<PathBuf> = None;
     let (mut flash, mut bootrom): (Option<String>, Option<String>) = (None, None);
-    let (mut no_flash, mut no_bootrom, mut ram_zero, mut trace, mut profile) = (false, false, false, false, false);
+    let (mut no_flash, mut no_bootrom, mut ram_zero, mut trace, mut profile, mut no_watchdog) = (false, false, false, false, false, false);
     let (mut seconds, mut verbose, mut scale) = (0.0f64, 0u8, 1usize);
     let mut wav_path: Option<String> = None;
     let mut keys = Keys::default();
@@ -416,6 +417,7 @@ fn main() {
             "--no-flash" => no_flash = true,
             "--no-bootrom" => no_bootrom = true,
             "--ram-zero" => ram_zero = true,
+            "--no-watchdog" => no_watchdog = true,
             "--trace" => trace = true,
             "--profile" => profile = true,
             "--pc-trace" => {
@@ -539,6 +541,7 @@ fn main() {
         }
     }
     let mut emu = Emu::new(Cli::default());
+    emu.watchdog = !no_watchdog;
     if let Some(id) = flash_id {
         emu.flash_id = id;
     }

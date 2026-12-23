@@ -287,7 +287,9 @@ per emulated second, apart from the first seconds after loading and one second a
   10/11, 28/29, 01, the reset line (SPR 0x8874 bit 8) and the backlight (PM register 0x54 bit 6): the picture is black unless the panel
   is awake, on and lit. The view is the owner's: panel origin top right, 240 axis down, 320 axis right to left.
 - **Keys**: ADC channel 3 returns the values a running image read on the camera (6, 131, 240, 514, 705, 788, 916; idle 1023).
-- **PM chip** (SPRs 0x88e0/0x88ec), **watchdog** (0x880c; a write of 0x39 stops the emulator as a reset), **UART** transmit, **SPI
+- **PM chip** (SPRs 0x88e0/0x88ec), **watchdog** (0x880c; a write of 0x39 stops the
+  emulator as a reset, and so does going unfed for 0.46, 1.82, 7.31 or 29.1 s with selector 4, 5, 6 or 7, checked every millisecond; `--no-watchdog`
+  turns that off. The periods were measured on another camera with this SoC, `appotech-sdk/research/watchdog-power.md`), **UART** transmit, **SPI
   flash** (JEDEC 5e4015, read, status; program and erase only change a copy in memory), **audio DAC** (blocks by DMA with the one-deep
   queue of sdk/src/audio.c).
 - **Stubbed**: USB reads as "no host" (no bus reset, no interrupts; the PHY reports ready; no APXD). SD card not modelled (the image
@@ -296,7 +298,8 @@ per emulated second, apart from the first seconds after loading and one second a
   above, when asked for. Any other register is logged once with the PC and behaves as storage.
 - **Unverified**: frame
   transfer time (1.6 LCD clocks per byte, fitted to one figure for another board); the compositor's YUV arithmetic; MADCTL beyond 0x00
-  and 0xa0; the panel's state at launch; on-chip RAM size, r4/r5 at entry; the watchdog never expires.
+  and 0xa0; the panel's state at launch; on-chip RAM size, r4/r5 at entry; the watchdog's periods on this camera, and selectors 0 to 3,
+  which were never timed and do not expire here; what survives a watchdog reset (the emulator stops instead of restarting).
 
 ## Differences from the C emulator
 
