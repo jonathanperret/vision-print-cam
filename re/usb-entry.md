@@ -32,6 +32,21 @@ So by the code, `0xDA` sent to bulk endpoint 1 OUT, as an ordinary mass-storage 
 operating system will not send to an endpoint missing from the descriptor; a USB host under our control can (a microcontroller with a
 host port, or a patched Linux kernel).
 
+### Sending it from macOS (read in Apple's SDK headers, macOS 11.3, on 2026-12-23; nothing tried)
+
+User programs only get the pipes of the configuration descriptor (`IOUSBHostInterface copyPipeWithAddress:`). Two ways around that:
+
+1. **Replace the descriptor as macOS sees it.** `IOUSBHostFamilyDefinitions.h` has a device property `kUSBConfigurationDescriptorOverride`. Apple's
+   `AppleUSBHostMergeProperties` driver merges properties into a matched device from a plist alone (a codeless kext); Apple uses it for string
+   overrides, and `kUSBDeviceDescriptorOverride` is seen on *ports* in iMac USB maps (OpenCore-Legacy-Patcher). No example of the configuration one
+   was found, so unknown: its value's format, and whether it is read early enough when set on the device rather than on the port.
+   The replacement would be the webcam's descriptor plus interface 4 with bulk endpoints `81` and `01`, as the firmware's own unused `1908:3283` one has.
+2. **A kext with code**, calling the kernel's `IOUSBHostDevice::createPipe(descriptor, ...)` with a hand-made endpoint descriptor (declared in the
+   kernel header, which tells drivers to use `copyPipe` instead).
+
+Either needs a third-party kext to load: from memory, on Apple silicon Reduced Security set in recovery mode, plus either a kext-signing
+certificate from Apple or part of System Integrity Protection off. A Linux machine needs neither.
+
 ## Requests any computer can send in webcam mode: a crash, no way in
 
 Vendor requests are refused (`0x02040598` takes only standard and class ones). Class requests: replies are cut to the requested length
