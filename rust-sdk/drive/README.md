@@ -1,0 +1,78 @@
+# Sunday Drive
+
+A quiet drive through a small town, for the Vision Print Camera 211646, in Rust: no race, no clock. Streets with houses, shops, flats,
+a market square, a park, a river with bridges, a ring road and a hill road; other cars, traffic lights, people on the pavements, day and
+night. 3D in flat colours, drawn by the CPU (no floating point, no 3D hardware). RAM image: nothing is written to flash or card.
+
+![A street by day](shots/street.png) ![Night](shots/night-junction.png) ![The postcard, as the emulator draws it](shots/postcard-emu.png)
+
+**Emulator only so far.** Build `c6d7b69e2aedf5b9`. Town, names, sounds and drawings are made up here. On the web page: `?prog=drive`.
+
+## Keys
+
+One key at a time is enough.
+
+| Key | Driving | In the menu |
+|---|---|---|
+| DOWN | go; again, or held: cruise faster (30, 40, 50, 70, 90 km/h) | down |
+| UP | brake while held (afterwards the car keeps the lower speed; braked to a stand it stays there); pressed again when standing: back up | up |
+| BACK, PRINT | steer left, right. With lane help, within 60 m of a junction: choose the way (arrow at the top; the same key again takes it back) | change the line |
+| SHUTTER | horn | choose |
+| M | from behind, or from the driver's seat | choose |
+| POWER | menu; held 3 s: off | |
+
+Menu: TRIP (just drive, or errands: fetch a parcel, bring it to another street, an arrow points there), DRIVER (you with lane help; you
+without; or the car drives by itself), LIGHT (day, dusk, night, a whole day in twelve minutes), SPEED (cruise, or DOWN as an accelerator
+to hold), TOW (back to the nearest road), POSTCARD (PRINT held a second there prints the view, the way driven on a map of the town and the
+distance; 500 lines).
+
+Lane help keeps the car in its lane, slows for bends and for cars ahead, and lets the steering keys take over away from junctions. It does
+not stop at red lights: that is the driver's job. Running one costs a remark.
+
+DOWN, BACK and PRINT are read two at a time, through `apx::multikeys` (their values were measured on the camera, `re/keys/README.md`), so
+with SPEED on HOLD DOWN one thumb goes and the other steers. Beside UP a second key cannot be told well enough: while braking the wheel
+keeps its place and eases back.
+
+## Parts
+
+| Path | What |
+|---|---|
+| `core/` | the game without hardware, `no_std`, integers only: `city.rs` (generated), `map.rs`, `raster.rs` (convex polygons), `render.rs`, `car.rs` (bicycle model, engine, five gears, tyres, springs, collisions), `traffic.rs` (14 cars on lanes, lights), `game.rs`, `hud.rs`, `palette.rs`, `postcard.rs` |
+| `core/tests/` | `make test`: see below |
+| `tools/gen_city.py` | writes the town; `--map FILE.png` draws a plan |
+| `host/` | plays a script of keys and writes pictures, on this machine |
+| `src/lib.rs` | the image: keys, screen, sound, printer through `../apx` |
+| `run_emu_checks.sh`, `tools/p5check.py` | printer5's register and print-head checks on this image |
+| `tools/fps.sh`, `tools/profile.sh` | frame times, and where they go |
+
+`make` builds the image on the DOOM submodule's SDK (the one with gapless sound), as `../demo`, with printer5's printer files compiled
+unchanged beside it, so sound and printing are in one image; `make app` makes `build/DRIVE.APX` for `/APPS` on the card.
+
+How it keeps the pace: the town is 32 x 32 tiles of 32 m, drawn from far to near without a depth buffer up to about 190 m, where haze takes
+over. Before drawing, the houses in view are projected from near to far onto a skyline of 40 columns, and tiles, houses, trees and parked
+cars that lie wholly under it are left out (a test compares the pictures with and without).
+
+## Measured (emu-rs, 2026-12-23; the emulator's timing, not the camera's)
+
+- Six minutes of town by itself, day and night, 12,242 frames: 28 to 45 frames per second over five-second windows, mean 35. 63 % of the
+  frames under 30 ms, 34 % 30 to 35 ms, 3 % 35 to 40 ms, longest 38 ms. The ring road runs at 40 to 49.
+- A frame: drawing 20.4 ms on average, 28.2 at most; colours to NV21 6.4 ms (`apx`, the same for every program). In the profile, filling
+  polygons takes about 37 % of all time.
+- Sound: no underrun in these runs.
+- Memory: 402 KB of Rust code and tables (the town about 130 KB), 737 KB of the 768 KB window used, the printer's page 192 KB elsewhere.
+- Postcard: 500 lines, 23 % heated, 32,000 pulses, longest 119 units (cap 120), head supply on 9.3 s; the passes the head got are those
+  the stock loop would give, none differs. No paper, paper running out, hot head, wrong pins: refused or stopped as in printer5.
+- Register writes: the same as the DOOM image's outside a print, printer5's during one; PA9 driven low at the start.
+
+Tests (`make test`): the car (0 to 50 km/h in 4.3 s, 50 to 0 in 13.6 m); driving by itself for 200 minutes in twenty runs (129 km, 13
+bumps, no red light run, 21 s with the car's middle off the asphalt); five minutes without help, one key at a time, by a scripted driver
+(2 km, 2 s of them on the grass); the other cars (mean 36 km/h); no lane with anything solid in it; 90 minutes of random keys, with
+overflow checks, and one of those runs twice the same; 6000 views from anywhere; the skyline test.
+
+## Weak points
+
+- Nothing has been seen on the real screen, and nobody has steered with the real keys. The values of key pairs are measured, this game's use of them is not.
+- The other cars are simple: now and then one passes a light just after it turned red, two meet on a corner, or, after 25 s in a knot,
+  one is quietly put elsewhere. The self-driving car bumps something about once in a quarter of an hour.
+- Turning right, the car's middle can brush the corner of the pavement. Houses are solid boxes for the bumper, trees thin posts.
+- The engine is one saw-tooth voice.

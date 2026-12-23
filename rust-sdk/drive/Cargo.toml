@@ -1,0 +1,27 @@
+[package]
+name = "vpc-drive"
+version = "0.1.0"
+edition = "2024"
+description = "Sunday Drive: a quiet drive through a small town, for the Vision Print Camera 211646"
+publish = false
+
+# A static library linked by the Makefile with the SDK's start-up code, which calls `main` (see ../REPORT.md).
+[lib]
+name = "vpc_drive"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+test = false
+bench = false
+
+[dependencies]
+apx = { path = "../apx", features = ["printer"] }
+drive-core = { path = "core" }
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+debug = true
+codegen-units = 1
+
+[workspace]
+exclude = ["core", "host"]

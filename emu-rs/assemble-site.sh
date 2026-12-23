@@ -36,6 +36,11 @@ if [ -f web/assets/pd1000/pd1000.manifest.json ]; then
     mkdir "$out/assets/pd1000"
     cp web/assets/pd1000/pd1000.manifest.json web/assets/pd1000/pd1000.segment*.bin "$out/assets/pd1000/"
 fi
+# Sunday Drive (rust-sdk/drive, ?prog=drive), when copy-assets.sh found it
+if [ -f web/assets/drive/drive.manifest.json ]; then
+    mkdir "$out/assets/drive"
+    cp web/assets/drive/drive.manifest.json web/assets/drive/drive.segment*.bin "$out/assets/drive/"
+fi
 # the stock firmware (?prog=stock): the flash dump and the BootROM, both in this repository
 mkdir "$out/assets/stock"
 cp web/assets/stock/bootrom.bin web/assets/stock/stock-flash.bin "$out/assets/stock/"

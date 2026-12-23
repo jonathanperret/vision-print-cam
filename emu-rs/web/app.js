@@ -9,7 +9,8 @@ const BOOTROM_URL = "assets/stock/bootrom.bin", STOCK_FLASH_URL = "assets/stock/
 /** The images the page can run, chosen with ?prog=NAME or the menu in the bar (DOOM by default). Each is fetched from its
  *  folder under assets/ (copy-assets.sh); `wad` is the data file loaded with it, null for an image that takes none. `lab`: the
  *  emulator's bench models for it (emu-rs/core/src/lab.rs); every image gets the paper strip, so whatever drives the printer
- *  shows its paper. `hidden`: not in the menu, only reachable by ?prog= (and its files are only copied for the local page). */
+ *  shows its paper. `keyboard`: computer keys that differ from KEYBOARD below. `ladder`: how
+ *  keys held together read, see README.md (default: the last one pressed). `hidden`: not in the menu, only reachable by ?prog= (and its files are only copied for the local page). */
 const PAPER = "PAPER_STRIP=1";
 /** printer4 (../printer4): the camera's start state as its checks call it "stocklike", the thermistor at 812 as on the camera,
  *  paper in, timer 3: what its image needs to print its test pattern. */
@@ -33,6 +34,12 @@ const PROGRAMS = {
               "readings: PRINT (Return) prints the receipt above the camera, another key drops it. Right arrow (M) switches English / " +
               "French (hold 1 s: sound), Left arrow (BACK) held 1 s: the other lens. The camera's picture reaches the emulated " +
               "sensor in grey; the paper's darkness curve is invented." },
+    drive: { label: "Sunday Drive", dir: "assets/drive/", manifest: "drive.manifest.json", wad: null, lab: PRINTER4_LAB, ladder: "own",
+        keyboard: { ArrowRight: 5, KeyD: 5, KeyW: 6, KeyS: 1 },     // the right key steers here, W goes and S brakes
+        note: "Sunday Drive: any key, then DRIVE with Space. Down arrow or W (DOWN) goes, and once more cruises faster; Up arrow or S (UP) " +
+              "brakes, and pressed again backs up; Left and Right (BACK and PRINT) steer, or choose the way before a junction. Space " +
+              "(SHUTTER) is the horn, Esc (POWER) opens the menu: errands, night, who drives, and a postcard of the " +
+              "drive (Return held for a second prints it above the camera; its darkness curve is invented)." },
     stock: { label: "Stock firmware", dir: "assets/stock/", stock: { "bootrom.bin": BOOTROM_URL, "stock-flash.bin": STOCK_FLASH_URL }, wad: null, lab: null,
         note: "The camera's own firmware, booted from its flash dump: the menu appears after about 2 seconds. Up/Down arrows move, SHUTTER " +
               "(Space) opens, Left arrow (BACK) returns, holding Esc (POWER) switches off. Settings, games and sounds work; there is " +
@@ -96,7 +103,7 @@ function start() {
     try {
         vpc.reset(); vpc.clearFiles();
         if (program().lab) vpc.setLab(program().lab);
-        vpc.setLadder(new URLSearchParams(location.search).get("ladder") ?? "last");
+        vpc.setLadder(new URLSearchParams(location.search).get("ladder") ?? program().ladder ?? "last");
         for (const [name, data] of files) vpc.addFile(name, data);
         log(program().stock ? vpc.launchStock() : vpc.launch(!!program().wad));
     } catch (error) {
@@ -291,6 +298,7 @@ const KEYBOARD = {
     ArrowUp: 1, KeyW: 1, ArrowDown: 6, KeyS: 6, ArrowLeft: 3, KeyA: 3, ArrowRight: 4, KeyD: 4,
     Space: 2, ControlLeft: 2, ControlRight: 2, Enter: 5, NumpadEnter: 5, KeyE: 5, Escape: 0, KeyP: 0, Tab: 0,
 };
+const keyOf = code => program().keyboard?.[code] ?? KEYBOARD[code];
 const held = [];                    // sources holding a key, e.g. "kb:ArrowUp" or "ptr:3"; the wasm side keeps "last pressed wins"
 const buttons = [...document.querySelectorAll(".key")];
 function applyKeys() {
@@ -315,7 +323,7 @@ window.addEventListener("keydown", event => {
     if (event.metaKey || event.altKey || !(event.code in KEYBOARD)) return;
     if (event.target instanceof HTMLButtonElement && !event.target.classList.contains("key") && (event.code === "Space" || event.code === "Enter")) return;
     event.preventDefault();
-    if (!event.repeat) press("kb:" + event.code, KEYBOARD[event.code]);
+    if (!event.repeat) press("kb:" + event.code, keyOf(event.code));
 });
 window.addEventListener("keyup", event => { if (event.code in KEYBOARD) { event.preventDefault(); release("kb:" + event.code); } });
 window.addEventListener("blur", releaseAll);

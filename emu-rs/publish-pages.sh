@@ -2,7 +2,7 @@
 # Publish the web emulator to GitHub Pages (branch gh-pages of origin). THIS PUBLISHES: run it without asking unless something is in doubt
 # (third-party content, a licence, personal data), then ask the owner first (owner, 2026-12-21; as for a push, AGENTS.md).
 #
-# What goes up: the page, the WebAssembly module, the Pocket Dimensional 1000 image (rust-sdk/pd1000, when copied), our DOOM image for the camera (manifest and segments, GPL v2,
+# What goes up: the page, the WebAssembly module, the Pocket Dimensional 1000 and Sunday Drive images (rust-sdk/pd1000, rust-sdk/drive, when copied), our DOOM image for the camera (manifest and segments, GPL v2,
 # source in the DOOM submodule's branch vision-211646), and the Rust example image (rust-sdk/example) when it was built. The DOOM image contains the E1M1 and intro music scores and the
 # instrument table taken from the shareware DOOM data.
 # The workflow .github/workflows/pages.yml does the same on every push to main (see assemble-site.sh), except that it carries the DOOM image,

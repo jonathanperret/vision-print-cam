@@ -102,6 +102,27 @@ backed up; paper in the camera, battery charged):
 - The two BMP files open on the Mac: 640x480, upright, natural colours, one from each lens. Compared by name, size and date, the card's other files
   are unchanged except `VIDEO.LST` (same size, new date; probably the stock firmware at start-up) and macOS's own index files.
 
+## Sunday Drive
+
+| # | Test | What it settles |
+|---|---|---|
+| D1 | `rust-sdk/drive/`, build `c6d7b69e2aedf5b9` (steps below) | the real frame rate, how it handles with the real keys, sound and printing in one image |
+
+Steps for D1 (RAM only; it uses the screen, keys, speaker and, only in step 7, the printer; no sensors, card or flash):
+
+1. Camera on with the card, plugged in, the card unmounted (`diskutil unmountDisk`), the broker running.
+   `.venv/bin/python tools/ramlaunch.py rust-sdk/drive/build/drive.manifest.json`. Or copy `rust-sdk/drive/build/DRIVE.APX` to `/APPS` on the
+   card and start it from the `sdboot/` launcher.
+2. The title shows the car driving by itself. Any key, then SHUTTER on DRIVE. DOWN: does the car go? Again: faster? UP: does it brake?
+3. BACK and PRINT away from a junction: does it steer, and find its lane again when let go? Near a junction: does the arrow follow the key?
+4. SHUTTER: horn. M: driver's seat. Listen: does the engine follow the car, without clicks or gaps? Is the picture free of tearing?
+5. POWER tap, SPEED, PRINT (now HOLD DOWN), back to DRIVE ON: hold DOWN and steer with BACK and PRINT at the same time.
+6. A few minutes in the middle of town, then `.venv/bin/python tools/apxd.py logs`, kept in `logs/`: the `DRIVE:` lines have the frame rate
+   (28 to 45 in the emulator), the time to draw, and the count of audio underruns (expect 0).
+7. Paper in the camera. POWER tap, UP to POSTCARD, hold PRINT one second: 500 lines, about 9 s. Is it readable and the right way round, and does the
+   sound come back? At any smell or smoke: POWER held 3 s once the job ends, unplug, and do not go on.
+8. POWER held 3 s: the screen goes dark; let go: off.
+
 ## Left open by earlier work (from AGENTS.md)
 
 | # | Test | What it settles |

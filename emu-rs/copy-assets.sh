@@ -66,6 +66,17 @@ if [ -f "$pd/pd1000.manifest.json" ]; then
     ls -l web/assets/pd1000
 fi
 
+# Sunday Drive (../rust-sdk/drive), its committed build: into web/assets/drive/ (?prog=drive).
+dr="$root/rust-sdk/drive/build"
+if [ -f "$dr/drive.manifest.json" ]; then
+    mkdir -p web/assets/drive
+    cp "$dr/drive.manifest.json" web/assets/drive/
+    for f in $(python3 -c 'import json,sys; print(" ".join(s["file"] for s in json.load(open(sys.argv[1]))["segments"]))' "$dr/drive.manifest.json"); do
+        cp "$dr/$f" web/assets/drive/
+    done
+    ls -l web/assets/drive
+fi
+
 # The stock firmware (?prog=stock): this camera's flash dump and BootROM.
 mkdir -p web/assets/stock
 cp "$root/dumps/stock-flash.bin" "$root/dumps/bootrom.bin" web/assets/stock/

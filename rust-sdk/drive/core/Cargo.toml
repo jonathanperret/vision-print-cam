@@ -1,0 +1,15 @@
+[package]
+name = "drive-core"
+version = "0.1.0"
+edition = "2024"
+description = "A quiet drive through a small town: map, car, traffic, 3D renderer into 320 x 240 palette indices. no_std, integers only, no hardware"
+publish = false
+
+[lib]
+bench = false
+
+[dependencies]
+embedded-graphics = "0.8"
+
+[profile.dev]
+opt-level = 2

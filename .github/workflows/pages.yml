@@ -1,7 +1,7 @@
 # Rebuilds the web emulator (emu-rs/web) on every push to main and publishes it to the gh-pages branch, which GitHub Pages
 # serves at https://code.jonathanperret.net/vision-print-cam/ . Nothing here talks to USB or to a camera.
 #
-# Built here: the WebAssembly module, the page files, the Rust images (rust-sdk/{example,demo,pd1000}/build, committed).
+# Built here: the WebAssembly module, the page files, the Rust images (rust-sdk/{example,demo,pd1000,drive}/build, committed).
 # Carried over unchanged from the current gh-pages: the DOOM image (assets/doom.*, built with the camera's cross-compiler on the
 # owner's Mac), the printer test image (assets/printer4) and camera.png (a third-party mock-up, not in Git). They change only
 # when the owner runs emu-rs/publish-pages.sh locally, which replaces the branch (force push); this workflow always starts from

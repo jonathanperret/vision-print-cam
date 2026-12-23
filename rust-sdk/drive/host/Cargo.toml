@@ -1,0 +1,12 @@
+[package]
+name = "drive-host"
+version = "0.1.0"
+edition = "2024"
+description = "Pictures and measurements of the driving game on the development machine"
+publish = false
+
+[dependencies]
+drive-core = { path = "../core" }
+
+[profile.dev]
+opt-level = 2
