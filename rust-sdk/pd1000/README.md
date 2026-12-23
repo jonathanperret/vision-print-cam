@@ -47,7 +47,7 @@ the same being back.
 
 ```sh
 make -C rust-sdk/pd1000                                    # build/pd1000.elf + build/pd1000.manifest.json (Rust toolchain: ../toolchain)
-.venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/pd1000.manifest.json    # the owner's decision, with the broker running
+.venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/PD1000.APX    # the owner's decision, with the broker running
 ```
 
 The built image is in Git (`build/pd1000.elf`, its manifest and segments; build `be65184b73a4f3ee`, rebuilt on 2026-12-23 without the builder's home paths), so the launch needs no toolchain.

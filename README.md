@@ -85,11 +85,10 @@ python3 doom/music/gen_tables.py doom/music/shareware/doom1.wad doom/music
 cp doom/music/music_data.inc Action_Digital_Kids_Camera_DOOM/firmware/port/
 PATH=$PWD/.venv/bin:$PATH make -C Action_Digital_Kids_Camera_DOOM/firmware BOARD=vision-211646
 sudo .venv/bin/python tools/camusb.py          # the USB broker, in its own terminal
-.venv/bin/python tools/ramlaunch.py Action_Digital_Kids_Camera_DOOM/firmware/build/vision-211646/doom.manifest.json \
-    --data Action_Digital_Kids_Camera_DOOM/wad/doom1_e1m1.wad
+.venv/bin/python tools/ramlaunch.py Action_Digital_Kids_Camera_DOOM/firmware/build/vision-211646/DOOM.APX
 ```
 
-The same `make` also produces `DOOM.APX`, one file with the game data included (downloaded by the build), for the card launcher: see
+`make` puts the program and the game data (which it downloads) into that one file. It also starts from the memory card: see
 [sdboot/README.md](sdboot/README.md). Every other program's `make` produces its `.APX` file too.
 
 The camera must be plugged in with a FAT32 memory card in it; without a card it only appears as a webcam.

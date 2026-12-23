@@ -1,22 +1,18 @@
 #!/usr/bin/env python3
-"""Load a RAM image built for the Vision Print Camera 211646 over USB and start it. Nothing is written to the flash.
+"""Load a program's .APX file into the camera's RAM over USB and start it. Nothing is written to the flash.
 
-    .venv/bin/python tools/ramlaunch.py DIR/build/NAME.manifest.json              load and start
-    .venv/bin/python tools/ramlaunch.py DIR/build/NAME.manifest.json --dry-run    check the files, print the plan, touch nothing
-    ... --data FILE      also load a data file for the program at 0x02000000, followed by a footer with its length at 0x0217fff0
-                         (the DOOM port's map file; its firmware/port/w_sd_wad.c reads both)
+    .venv/bin/python tools/ramlaunch.py DIR/build/NAME.APX              load and start
+    .venv/bin/python tools/ramlaunch.py DIR/build/NAME.APX --dry-run    check the file, print the plan, touch nothing
 
-The manifest is the one the SDK's tools/manifest.py writes next to the ELF; one for another board is refused.
-
-The steps, over tools/camusb.py, are those of `apxtool sdk launch`: enter the BootROM loader (from the stock firmware, from a running
-image of ours, or already there), clear the RAM windows the image claims, write and verify its segments, clear the 16-byte data footer
-(or write the data and its footer), start the image.
+The .APX file is the one the program's `make` produces, the same as for the memory card (format: appotech-sdk/tools/pack_app.py). It
+lists the RAM ranges the program uses and what goes in them; each range is sent once, zeros where the file has nothing, and verified.
+Nothing else is written. A file for another board is refused.
 
 Needs the USB broker (sudo .venv/bin/python tools/camusb.py) and the camera on, with a card it accepts, plugged in; --dry-run needs
 neither. To get the stock firmware back afterwards: what the image offers (the SDK images power off when POWER is held 3 s;
 `tools/apxd.py reboot`), otherwise unplug and power-cycle.
 """
-import argparse, hashlib, json, os, struct, sys, time
+import argparse, json, os, struct, sys, time, zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -25,39 +21,50 @@ import camusb as U
 
 BOARD = 'vision-211646'
 RAM_BASE, RAM_END = 0x02000000, 0x02400000
-DATA_BASE, DATA_END, FOOTER = 0x02000000, 0x02180000, 16    # the DOOM port's linker/doom.ld WAD_RAM, port/w_sd_wad.c
-# The windows an image may claim (apxtool/sdk.py RESERVATIONS and the four optional ones).
-WINDOWS = ([0x02180000, 0x20000], [0x02200000, 0x4000], [0x02210000, 0x10000], [0x02220000, 0xc0000],
-           [0x02080000, 0x80000], [0x022e0000, 0x120000])
+LOWEST = 0x02080000                             # the lowest address a program may claim, as in the card launcher
+HEADER = struct.Struct('<6I32s24s4I')
 READ_CHUNK, WRITE_CHUNK = 0x1000, 0x200
 
 
-def load_manifest(path):
-    """The reference loader's checks (schema, hashes, segments inside the claimed windows), plus the board."""
-    m = json.loads(path.read_text())
-    if m.get('board') != BOARD:
-        sys.exit(f'{path} is for board {m.get("board")!r}, not {BOARD}: refusing')
-    if m.get('schema_version') != 1 or m.get('protocol') != 1 or m.get('clock_policy') != 'sdk-pll1-144':
-        sys.exit('unsupported manifest')
-    windows = m['reservations']
-    if any(w not in [list(x) for x in WINDOWS] for w in windows):
-        sys.exit('the image claims RAM outside the known windows')
-    images, ranges = [], []
-    for seg in m['segments']:
-        data = (path.parent / Path(seg['file']).name).read_bytes()
-        address, size = seg['address'], seg['memory_bytes']
-        if len(data) != seg['bytes'] or len(data) > size or hashlib.sha256(data).hexdigest() != seg['sha256']:
-            sys.exit(f'segment {seg["file"]}: length or hash mismatch; rebuild')
-        if not any(base <= address and address + size <= base + length for base, length in windows):
-            sys.exit('segment outside the claimed windows')
-        if any(address < end and address + size > start for start, end in ranges):
-            sys.exit('overlapping segments')
-        ranges.append((address, address + size))
-        images.append((address, data))
-    entry = m['entry']
-    if entry % 4 or not any(a <= entry < a + len(d) for a, d in images):
-        sys.exit('entry point outside the image')
-    return m, images
+def load_apx(path):
+    """Check the file; return its build id, entry point and [(address, contents)] for each RAM range."""
+    blob = path.read_bytes()
+    if len(blob) < HEADER.size or blob[:4] != b'APXA':
+        sys.exit(f'{path} is not an .APX file')
+    magic, version, header_bytes, entry, window_count, segment_count, board, build, policy, crc, _, _ = HEADER.unpack_from(blob)
+    board, build = board.rstrip(b'\0').decode('ascii', 'replace'), build.rstrip(b'\0').decode('ascii', 'replace')
+    if version != 1 or not 1 <= window_count <= 8 or not 1 <= segment_count <= 16 \
+            or header_bytes != HEADER.size + 8 * window_count + 20 * segment_count or len(blob) < header_bytes:
+        sys.exit('unsupported or damaged .APX file')
+    if zlib.crc32(blob[:84] + bytes(4) + blob[88:header_bytes]) != crc:
+        sys.exit('damaged .APX file: header checksum')
+    if board != BOARD:
+        sys.exit(f'{path} is for board {board!r}, not {BOARD}: refusing')
+    if policy != 1:
+        sys.exit('unsupported clock policy')
+    ranges, last = [], LOWEST
+    for i in range(window_count):
+        address, length = struct.unpack_from('<2I', blob, HEADER.size + 8 * i)
+        if address < last or address % 4 or address + length > RAM_END:
+            sys.exit('RAM ranges overlap or are outside the memory a program may use')
+        last = address + length
+        ranges.append((address, bytearray(length)))
+    started, last = False, 0
+    for i in range(segment_count):
+        address, size, memory, checksum, offset = struct.unpack_from('<5I', blob, HEADER.size + 8 * window_count + 20 * i)
+        data = blob[offset:offset + size]
+        if len(data) != size or size > memory or zlib.crc32(data) != checksum:
+            sys.exit(f'damaged .APX file: segment at 0x{address:08x}')
+        home = [(a, r) for a, r in ranges if a <= address and address + memory <= a + len(r)]
+        if not home or address < last:
+            sys.exit('a segment overlaps another or is outside the RAM ranges of the program')
+        last = address + memory
+        start, contents = home[0]
+        contents[address - start:address - start + size] = data
+        started |= address <= entry < address + size
+    if entry % 4 or not started:
+        sys.exit('entry point outside the program')
+    return build, entry, [(a, bytes(r)) for a, r in ranges]
 
 
 def read(cam, address, length):
@@ -126,26 +133,18 @@ def from_running_image(cam):
 
 
 def main():
-    parser = argparse.ArgumentParser(description='Load an image for the vision-211646 into RAM and start it (see the top of this file)')
-    parser.add_argument('manifest', type=Path)
-    parser.add_argument('--data', type=Path, help='a data file to load beside the image')
-    parser.add_argument('--dry-run', action='store_true', help='check the files and print the plan; no USB')
+    parser = argparse.ArgumentParser(description='Load a program for the vision-211646 into RAM and start it (see the top of this file)')
+    parser.add_argument('apx', type=Path, help='the .APX file')
+    parser.add_argument('--dry-run', action='store_true', help='check the file and print the plan; no USB')
     args = parser.parse_args()
-    path = args.manifest.resolve()
+    path = args.apx.resolve()
     if not path.is_file():
-        sys.exit(f'no manifest at {path}')
-    manifest, images = load_manifest(path)              # exits unless board, schema, hashes and windows are right
-    data = args.data.read_bytes() if args.data else b''
-    if len(data) > DATA_END - DATA_BASE - FOOTER:
-        sys.exit(f'{args.data} is too large: {len(data)} bytes, {DATA_END - DATA_BASE - FOOTER} at most')
-    footer = struct.pack('<4sIII', b'DWAD', len(data), ~len(data) & 0xffffffff, 0) if data else bytes(FOOTER)
-    print(f'{path}')
-    print(f'  board {manifest["board"]}, build {manifest["build_id"]}, clock policy {manifest["clock_policy"]}, ELF sha256 {manifest["elf_sha256"][:16]}...')
-    print('  RAM windows to zero: ' + ', '.join(f'0x{a:08x}+0x{n:x}' for a, n in manifest['reservations']))
-    for address, segment in images:
-        print(f'  segment 0x{address:08x} {len(segment)} bytes')
-    print(f'  data {args.data.name} {len(data)} bytes at 0x{DATA_BASE:08x}' if data else '  no data file')
-    print(f'  entry 0x{manifest["entry"]:08x}. Nothing goes to the flash or the card.')
+        sys.exit(f'no file at {path}')
+    build, entry, ranges = load_apx(path)
+    print(f'{path}\n  board {BOARD}, build {build}')
+    for address, contents in ranges:
+        print(f'  0x{address:08x}..0x{address + len(contents):08x} {len(contents)} bytes')
+    print(f'  entry 0x{entry:08x}. Nothing goes to the flash or the card.')
     if args.dry_run:
         print('dry run: no USB device and no socket is opened')
         return
@@ -163,18 +162,12 @@ def main():
         cam.release()
         sys.exit(f'{exc}\nnothing was changed on the camera')
     try:
-        for address, length in manifest['reservations']:
-            write(cam, address, bytes(length), 'clear window')
-        for address, segment in images:
-            write(cam, address, segment, 'segment')
-        write(cam, DATA_END - FOOTER, bytes(FOOTER), 'old data footer')
-        if data:
-            write(cam, DATA_BASE, data, 'data')
-        write(cam, DATA_END - FOOTER, footer, 'data footer')
+        for address, contents in ranges:
+            write(cam, address, contents, 'range')
         read(cam, RAM_BASE, 0x2000)                     # as the reference loader does before the jump
-        print(f'starting the image at 0x{manifest["entry"]:08x}')
+        print(f'starting the image at 0x{entry:08x}')
         try:
-            cam.cmd(bytes([0xCB]) + struct.pack('<III', U.ROM_FN, RAM_BASE, manifest['entry']) + b'\xff' * 3, 16, timeout=3000)
+            cam.cmd(bytes([0xCB]) + struct.pack('<III', U.ROM_FN, RAM_BASE, entry) + b'\xff' * 3, 16, timeout=3000)
         except (U.UsbError, U.ReplyError) as exc:
             print(f'  the loader stopped answering ({exc}), which is expected: the image has taken over USB')
     except U.Error as exc:

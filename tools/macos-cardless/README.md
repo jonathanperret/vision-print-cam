@@ -43,7 +43,7 @@ Recovery mode itself cannot replace this: it is where the policy is changed, and
    INQUIRY answer from the camera.
 4. **Enter the loader and start a program**, with the broker running (`tools/camusb.py`). RAM only, as always:
    ```sh
-   .venv/bin/python tools/macos-cardless/enter.py --loader && .venv/bin/python tools/ramlaunch.py DIR/build/NAME.manifest.json
+   .venv/bin/python tools/macos-cardless/enter.py --loader && .venv/bin/python tools/ramlaunch.py DIR/build/NAME.APX
    ```
 
 ## Undo

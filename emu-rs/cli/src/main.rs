@@ -80,7 +80,7 @@ fn die(message: impl AsRef<str>) -> ! {
 }
 fn usage() -> ! {
     eprint!(
-        "usage: vpcemu-rs doom [options]   launch the DOOM build as tools/ramlaunch.py does, headless\n\
+        "usage: vpcemu-rs doom [options]   launch the DOOM build and its data file, headless\n\
          \x20      vpcemu-rs run MANIFEST [options]  launch any RAM image of ours (doom --manifest MANIFEST --no-wad)\n\
          \x20      vpcemu-rs stock [options]  cold-boot the stock firmware: BootROM, then dumps/stock-flash.bin\n\
          \x20                                 (flash writes go to a copy in memory, logged; the file is never written)\n\

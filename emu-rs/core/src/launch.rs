@@ -1,4 +1,4 @@
-//! RAM launch of the DOOM build as tools/ramlaunch.py does it (port of `load_doom` in the retired C emulator's emu/src/main.c): the
+//! RAM launch of a build from its manifest, the DOOM data file beside it (port of `load_doom` in the retired C emulator's emu/src/main.c): the
 //! manifest's reservation windows zeroed, its segments, the WAD at 0x02000000 with its footer at 0x0217fff0.
 //! The manifest is scanned for just the fields the launcher uses, the same way the C emulator does.
 use crate::{Emu, Host, DDR_BASE};

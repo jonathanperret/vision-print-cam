@@ -43,7 +43,7 @@ On the camera (owner, from the Mac; RAM only, gone at power-off):
 
 1. Copy `rust-sdk/pd1000/build/PD1000.APX` (pd1000, build `4edc72e47faaf1ed` for the run below; the file now holds `be65184b73a4f3ee`, not yet run on the camera, packed with `pack_app.py`) into a folder `APPS` on the 2 GB FAT32 card
    (the owner's data stays as it is; the launcher only reads).
-2. `.venv/bin/python tools/ramlaunch.py sdboot/build/sd-boot.manifest.json`.
+2. `.venv/bin/python tools/ramlaunch.py sdboot/build/SDBOOT.APX`.
 3. The screen lists `PD1000.APX`; SHUTTER starts it. Expect the game as when launched over USB.
 4. Optional: `APPS/AUTOBOOT.TXT` containing `PD1000.APX` starts it after 3 s.
 
@@ -156,5 +156,6 @@ python3 Action_Digital_Kids_Camera_DOOM/tools/pack_apx.py doom/image/doom.manife
 | Path | What |
 |---|---|
 | `build/sd-boot.elf`, `.manifest.json`, segments | the launcher for this board (step 1) |
+| `build/SDBOOT.APX` | the same as one file, for `tools/ramlaunch.py` |
 | `SD-PINS.md` | the SD driver's register writes against the stock firmware's (static analysis) |
 | `appotech-sdk-sd-pins.patch` | the SDK change above, to apply to the fork |

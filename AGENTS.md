@@ -77,8 +77,8 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
 
 1. The owner starts the root broker once per work session: `sudo .venv/bin/python tools/camusb.py`. The other tools then run
    without sudo. It passes any SCSI command to those USB ids; it does not protect the flash.
-2. Unmount the card, ask the owner, then `.venv/bin/python tools/ramlaunch.py DIR/build/NAME.manifest.json` (`--dry-run` opens no USB;
-   `--data FILE` loads a data file beside the image, which only the DOOM port needs).
+2. Unmount the card, ask the owner, then `.venv/bin/python tools/ramlaunch.py DIR/build/NAME.APX` (`--dry-run` opens no USB).
+   It uploads what is in the file and starts it, nothing else.
    It works from stock mode, from a running image of ours, or from the loader.
 3. `tools/apxd.py`: `info`, `logs`, `follow`, `keys [seconds]`, `reboot`.
 

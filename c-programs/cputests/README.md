@@ -16,7 +16,7 @@ back. Nobody needs to press anything, and a new question needs no new image. **N
     PATH=$PWD/../../.venv/bin:$PATH make
     ../../.venv/bin/python check_writes.py            registers written, in the emulator
     ../../.venv/bin/python run.py speed --emulator    any set without a camera
-    ../../.venv/bin/python ../../tools/ramlaunch.py build/cputests.manifest.json     (ask the owner first)
+    ../../.venv/bin/python ../../tools/ramlaunch.py build/CPUTESTS.APX     (ask the owner first)
     ../../.venv/bin/python run.py speed values        then faults, then optional
 
 `faults` and `optional` may stop the camera. They go one job at a time, each named before it is sent, and the script stops at the first that does not come back.

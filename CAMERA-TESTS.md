@@ -43,7 +43,7 @@ hand, and take the paper out.
 Steps for K1 (RAM only; it uses the screen, the keys and the USB link, not the printer, sensors, card or flash). About 2 minutes:
 
 1. Camera on with the card, plugged in, the card unmounted (`diskutil unmountDisk`), the broker running.
-   `.venv/bin/python tools/ramlaunch.py rust-sdk/keymeasure/build/keymeasure.manifest.json`.
+   `.venv/bin/python tools/ramlaunch.py rust-sdk/keymeasure/build/KEYS.APX`.
 2. Do what the screen asks, 25 times: let go of every key, then hold the keys it names until it says to let go. Press firmly. A step asked for a second time
    means the reading moved. The three-key steps come last. **Never press POWER along with other keys**; it is not asked for.
 3. At the end, read the big line at the top: OWN RESISTORS, CHAIN or NEITHER MODEL. A photo of the screen is useful.
@@ -65,7 +65,7 @@ was not part of the test; the owner saw it read 6 whatever else was pressed.
 Steps for R1 (RAM only; the flash is only read; **SHUTTER adds files to the card**, in `/PHOTOS`, so use the 2 GB card whose contents are
 backed up; paper in the camera, battery charged):
 
-1. Camera on with the card, plugged in, the broker running. `.venv/bin/python tools/ramlaunch.py rust-sdk/devices/build/devices.manifest.json`.
+1. Camera on with the card, plugged in, the broker running. `.venv/bin/python tools/ramlaunch.py rust-sdk/devices/build/DEVICES.APX`.
    After a second or two the front lens's live picture shows, with a line of help at the bottom. Is it upright, in natural colours, free of tearing?
 2. `.venv/bin/python tools/apxd.py logs`: expect `printer Ok("ready")` and `flash 5e4015 ... crc 7a82267d` (the CRC of `dumps/stock-flash.bin`;
    another value means the flash was read wrongly, or has changed since the dump).
@@ -104,7 +104,7 @@ backed up; paper in the camera, battery charged):
 Steps for D1 (RAM only; it uses the screen, keys, speaker and, only in step 7, the printer; no sensors, card or flash):
 
 1. Camera on with the card, plugged in, the card unmounted (`diskutil unmountDisk`), the broker running.
-   `.venv/bin/python tools/ramlaunch.py rust-sdk/drive/build/drive.manifest.json`. Or copy `rust-sdk/drive/build/DRIVE.APX` to `/APPS` on the
+   `.venv/bin/python tools/ramlaunch.py rust-sdk/drive/build/DRIVE.APX`. Or copy `rust-sdk/drive/build/DRIVE.APX` to `/APPS` on the
    card and start it from the `sdboot/` launcher.
 2. The title shows the car driving by itself. Any key, then SHUTTER on DRIVE. DOWN: does the car go? Again: faster? UP: does it brake?
 3. BACK and PRINT away from a junction: does it steer, and find its lane again when let go? Near a junction: does the arrow follow the key?
