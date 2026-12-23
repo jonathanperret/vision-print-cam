@@ -53,11 +53,11 @@ jobs:
           python3 -m pip install -q --break-system-packages pyelftools pillow
           echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
 
-      # Three builds at once. devices comes from its sources: its checks need the symbols, and only the .APX is in Git.
+      # Three builds at once. devices comes from its sources: its checks need the symbols, and only the .APX is in Git (LC_ALL: the build ID depends on the sorting order).
       - name: The emulator, devices, and DOOM (that the C SDK still compiles)
         run: |
           (cd emu && cargo build --release -p vpcemu) > emu.log 2>&1 & emu=$!
-          make -C rust-sdk/devices > devices.log 2>&1 & devices=$!
+          LC_ALL=C make -C rust-sdk/devices > devices.log 2>&1 & devices=$!
           (python3 doom/music/gen_tables.py doom/music/shareware/doom1.wad doom/music
            cp doom/music/music_data.inc Action_Digital_Kids_Camera_DOOM/firmware/port/
            make -C Action_Digital_Kids_Camera_DOOM/firmware BOARD=vision-211646 BUILD=build/vision-211646 build/vision-211646/DOOM.APX) > doom.log 2>&1 & doom=$!
