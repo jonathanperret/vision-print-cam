@@ -295,7 +295,11 @@ impl<H: Host> Emu<H> {
             rom_reads: 0,
             spr_reads: 0,
             spr_writes: 0,
-            sprv: boxed(0u32),
+            sprv: {
+                let mut v = boxed(0u32);
+                v[..3].fill(0x6580_3200); // SPR 0..2, read on the camera (re/interrupts.md, I6)
+                v
+            },
             cpu_hz: 0,
             frames_dma: 0,
             bytes_pio: 0,

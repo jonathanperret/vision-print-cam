@@ -107,3 +107,9 @@ On the camera, loader entered with `0xDA` from the running stock firmware, read-
   `885c=04650000`, `8858=1163` in its other branch, which looks like the same speed from another reference (inferred from the PLL2 pair
   scaling alike). `96 MHz` is what the BootROM's USB loader leaves. Printer strobes are counted in CPU loops: run that code at 144 MHz only.
 - The first 1 KiB of the BootROM image reads as zeros; the reset code and the ROM's vectors should be there, so they are probably hidden (it reads as zeros on this camera too, see I3 above).
+
+## No unknown instruction in the stock firmware (2026-12-23)
+
+Static: following jumps from the entry point and from every function that begins by pushing registers reaches 105,909 instructions of the application
+(`re/mine.dis`). The assembler knows all of them, and they are ordinary integer instructions: no custom opcode, no multiply-accumulate, no `l.ff1`, `l.cmov`,
+rotate or sign extension instruction. So nothing there hints at additions by the vendor. The BootROM was not searched this way.

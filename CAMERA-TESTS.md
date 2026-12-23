@@ -8,6 +8,12 @@ moving its result, with date, build and log name, to the file it belongs to (AGE
 I1 to I8 are done (2026-12-23, `irqtests/` and I3 from the loader); results in `re/interrupts.md`.
 Do not enable interrupts while the print head supply (PB6) is on: anything that delays the end of a strobe lengthens the heating.
 
+## The CPU itself (`cputests/`)
+
+C1 to C7: speed of instructions, memory and caches, odd results, optional instructions, exceptions; what each is and how to run it: `cputests/README.md`.
+**Not run yet**: checked in the emulator only. The first launch (2026-12-23, 15:06) did not take place: `irqtests` was told to go back to the loader, the camera
+left USB and did not come back in 25 s, nor in the minute after. Nothing had been sent. Cause unknown; it takes a power cycle.
+
 ## USB entry (background: `re/usb-entry.md`)
 
 | # | Test | How | What it settles |
