@@ -69,7 +69,7 @@ make                      # build/devices.elf, build/DEVICES.APX (Rust toolchain
 ./run_emu_checks.sh       # about 5 minutes; reports in emu-out/
 ```
 
-The built image is in Git (`build/DEVICES.APX`, `build/devices.elf`; build `20f54400c6b06793`, made on the Mac). Results of 2026-12-23, **in the
+The built image is in Git (`build/DEVICES.APX`, `build/devices.elf`; build `ab7886d12ad03e2c`, made on the Mac). Results of 2026-12-23, **in the
 emulator**, 16 runs with photo-print's checks:
 
 | What | Result |
@@ -95,4 +95,4 @@ images in Git are unchanged.
 **On the camera** (2026-12-23): live view, saving to the card and printing all worked; the whole flash was read correctly
 (its settings sector has changed since `dumps/stock-flash.bin`, so the CRC is another one). Figures in `../../CAMERA-TESTS.md`, R1. That was build
 `f46c853cb2aa6f7b`; build `13632965db83fa78`, without the wait between jobs, ran on the camera the same day (owner: printing worked fine). The present one adds
-the dark screen at power-off and has only run in the emulator.
+the dark screen at power-off and sensor selector 0 for a start from the flash, and has only run in the emulator.

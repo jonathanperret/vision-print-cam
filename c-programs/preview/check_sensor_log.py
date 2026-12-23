@@ -7,11 +7,14 @@ For every sensor start the log must hold, in this order and with nothing else: t
 0x7f6bc of ../../dumps/stock-flash.bin (read here from the dump, independently of gen_tables.py), register 31 = 07 for sensor 0 or 03 for
 sensor 1 (stock 0x020496f4), then fd = 01, 47 = 00, 48 = 00, 49 = 00 (stock 0x02048cd4..0x02048d44). Also: 10 ms or more between the first
 and the second pair (stock 0x020494a4), and 400 ms or more between the orientation write and the first effect write (stock 0x02049634).
+Both less one tick of the 32768 Hz clock: the SDK's apx_delay_ms counts whole ticks, so a delay begun in the middle of one ends up to 30 us
+early (9.999 ms seen on 2026-12-23).
 """
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent.parent
+TICK = 1 / 32768
 
 
 def main():
@@ -34,8 +37,8 @@ def main():
             first = next(i for i in range(step) if got[i] != expected[i])
             problems.append('start %d (sensor %d): write %d is %02x=%02x, expected %02x=%02x' % (starts, sensor, first, *got[first], *expected[first]))
         gap1, gap2 = block[1][0] - block[0][0], block[len(pairs) + 1][0] - block[len(pairs)][0]
-        if gap1 < 0.010: problems.append('start %d: %.4f s between the first two pairs' % (starts, gap1))
-        if gap2 < 0.400: problems.append('start %d: %.4f s between orientation and effect' % (starts, gap2))
+        if gap1 < 0.010 - TICK: problems.append('start %d: %.6f s between the first two pairs' % (starts, gap1))
+        if gap2 < 0.400 - TICK: problems.append('start %d: %.4f s between orientation and effect' % (starts, gap2))
         print('start %d: sensor %d, %d writes in %.3f s, table as in the dump, orientation %02x, 10 ms gap %.4f s, 400 ms gap %.4f s' %
               (starts, sensor, step, block[-1][0] - block[0][0], got[len(pairs)][1], gap1, gap2))
     print('%s: %d sensor start(s); problems: %s' % (sys.argv[1], starts, 'none' if not problems else ''))
