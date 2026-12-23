@@ -8,7 +8,7 @@ game speaks French; its name on the screen is "Balade du dimanche".
 ![A street by day](shots/street.png) ![Night](shots/night-junction.png) ![The postcard, as the emulator draws it](shots/postcard-emu.png)
 
 **Ran on the camera** on 2026-12-23, build `f1c0a1d16afd47e5`: everything works (figures below, "On the camera"). The one here,
-`0425df7dd4e36f4b`, has the printer in Rust, sets its pins up for a start from the flash and puts the UART on no pin; emulator only. Town, names,
+`51a7ecc5be21ff03`, has the printer in Rust, sets its pins up for a start from the flash and puts the UART on no pin; emulator only. Town, names,
 sounds and drawings are made up here. On the web page: `?prog=drive`.
 
 ## Keys
@@ -53,7 +53,7 @@ The values of key pairs were measured on the camera (`re/keys/README.md`).
 | `tools/gen_city.py` | writes the town; `--map FILE.png` draws a plan |
 | `host/` | plays a script of keys and writes pictures, on this machine |
 | `src/lib.rs` | the image: keys, screen, sound, printer through `../apx` |
-| `run_emu_checks.sh`, `tools/p5check.py` | photo-print's register and print-head checks on this image |
+| `run_emu_checks.sh` | prints the postcard and drives a few seconds in the emulator |
 | `tools/fps.sh`, `tools/profile.sh` | frame times, and where they go |
 
 `make` builds the image on `appotech-sdk`, as `../demo`; the printer is `apx`'s, in Rust; `make` also makes `build/DRIVE.APX` for `/APPS` on the card.

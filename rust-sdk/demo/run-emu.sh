@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs build/DEMO.APX in emu three times, with scripted keys. Host only: no USB, no camera.
+# Runs build/DEMO.APX in emu with scripted keys, in four sessions, or only the panic one (./run-emu.sh panic, what the checks run). Host only: no USB, no camera.
 #   tour      every screen in turn; screenshots and the sound as WAV
 #   panic     INFO, PRINT held 2.5 s: the deliberate panic and its screen
 #   poweroff  POWER held 3.5 s from the menu: the emulator must stop with "power off"
@@ -14,6 +14,7 @@ mkdir -p $OUT
 keys() { for k in "$@"; do printf -- '--key %s ' "$k"; done; }
 shots() { for s in "$@"; do printf -- '--shot %s:%s/%s.png ' "${s%%:*}" "$OUT" "${s#*:}"; done; }
 
+if [ "${1:-}" != panic ]; then
 # tour: menu, FIRE (wind, colours), SPACE (two solids), ROCKS (steer and fire), KEYS (every key), INFO
 $EMU $M --seconds 40 --scale 2 --wav $OUT/tour.wav \
     $(keys 2.5:SHUTTER:0.15 4.6:UP:0.15 5.6:M:0.15 7:BACK:0.15 \
@@ -23,10 +24,13 @@ $EMU $M --seconds 40 --scale 2 --wav $OUT/tour.wav \
            33:DOWN:0.15 33.6:SHUTTER:0.15) \
     $(shots 1.6:menu 4.4:fire 6.8:fire-gas 10.4:space-ico 12.2:space-cube 15.2:rocks-ready 21.3:rocks-play 24.6:rocks-play2 30.9:keys 34.6:menu-info 39.5:info) \
     > $OUT/tour.log 2>&1
+fi
 
 # panic: INFO, then PRINT held
 $EMU $M --seconds 9 --scale 2 \
     $(keys 1.5:UP:0.15 2.1:SHUTTER:0.15 3.5:PRINT:2.5) $(shots 8.5:panic) > $OUT/panic.log 2>&1
+grep -q "RUST PANIC" $OUT/panic.log || { echo "PROBLEM: no panic in $OUT/panic.log"; exit 1; }
+[ "${1:-}" != panic ] || exit 0
 
 # poweroff: POWER held from the menu
 $EMU $M --seconds 8 --scale 2 \

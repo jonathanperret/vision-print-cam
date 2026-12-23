@@ -12,6 +12,9 @@
 # same scenes, other moments.
 # And on 2026-12-23 for the DOOM image whose UART is on no pin: pictures and log lines (but the build id) unchanged; the sound, from
 # 4.6 s to 9.7 s, is the same samples at most 2 samples (0.1 ms) apart, and one sample shorter in all.
+# And for the DOOM image whose flash driver no longer checks the chip's ID (76 bytes less): pictures unchanged, the same sound 10 to 16 samples
+# (1 ms at most) earlier.
+# The image with both of these changes: pictures and log lines (but the build id) unchanged, the same sound at most one sample apart.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"; cd "$here/.."
 out="$1"

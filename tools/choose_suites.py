@@ -10,26 +10,25 @@ matrices). A path not listed here means everything, never nothing.
 import json
 import sys
 
-GROUPS = [['irq'], ['cpu', 'keys', 'demo'], ['session', 'wasm', 'browser']]      # suites that share a runner
-RUST = ['devices', 'drive', 'pd1000']
+GROUPS = [['irq'], ['cpu', 'demo', 'drive', 'pd1000'], ['session', 'wasm', 'browser']]      # suites that share a runner
+RUST = ['devices']                     # the library's own suite, long: a runner to itself
 ALL = sum(GROUPS, []) + RUST
 
 # the first rule that matches wins; a key ending in / is a folder
 RULES = [
     # shared by other programs' images or checks
-    *[('tools/' + f, RUST) for f in ('sdk_writes.', 'spr_flow.py')],        # what the SDK may write: the printing programs' checks
+    *[('tools/' + f, RUST) for f in ('sdk_writes.', 'spr_flow.py')],        # what the SDK may write: devices' checks
     ('rust-sdk/apx/tools/', RUST),
-    *[(d, RUST + ['keys', 'demo']) for d in ('rust-sdk/apx/', 'rust-sdk/apx-sys/')],
+    *[(d, RUST + ['demo', 'drive', 'pd1000']) for d in ('rust-sdk/apx/', 'rust-sdk/apx-sys/')],
     ('rust-sdk/pd1000/tools/gen_scene.py', ['devices', 'pd1000']),
-    ('tools/parallel-runs.sh', ['devices', 'pd1000']),
+    ('tools/parallel-runs.sh', ['devices']),
     # one program
     ('c-programs/irqtests/', ['irq']),
     ('c-programs/cputests/', ['cpu']),
-    ('rust-sdk/keymeasure/', ['keys']),
-    ('re/keys/ladder.py', ['keys']),
+    *[(p, []) for p in ('rust-sdk/keymeasure/', 're/keys/')],              # the measurement is done: its check is run by hand
     ('rust-sdk/demo/', ['demo', 'wasm']),
     ('rust-sdk/example/', ['wasm', 'browser']),
-    *[(f'rust-sdk/{name}/', [name]) for name in RUST],
+    *[(f'rust-sdk/{name}/', [name]) for name in RUST + ['drive', 'pd1000']],
     ('emu/', ['cpu', 'session', 'wasm', 'browser', 'drive']),
     ('re/video/', []),                                                     # no suite plays videos
 ]

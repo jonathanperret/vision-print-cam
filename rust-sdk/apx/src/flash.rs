@@ -39,7 +39,7 @@ static OPEN: AtomicBool = AtomicBool::new(false);
 pub struct Flash(());
 
 impl Flash {
-    /// Sets the controller up and checks that the chip is one of the two known on this model of camera (JEDEC `5e4015` or `856015`).
+    /// Sets the controller up. Any chip is accepted, as by the stock firmware: this model of camera is not always fitted with the same one.
     pub fn open() -> Result<Flash, FlashError> {
         if OPEN.load(Ordering::Relaxed) {
             return Err(FlashError::InUse);

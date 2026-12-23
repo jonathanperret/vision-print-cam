@@ -44,7 +44,7 @@ the long version of this file as of 2026-12-23), with a line here only if others
 | | |
 |---|---|
 | SoC | AppoTech/Buildwin JT5295 (AX3295B family), OpenRISC, little endian, no branch delay slots, 144 MHz in our images. BootROM: `dumps/bootrom.bin`, identical to the published one |
-| Flash | 2 MiB SPI NOR, JEDEC `5e4015` (Zbit ZB25VQ16). **Another 211646 has `856015`** (Puya P25Q16H; reported by Julien Dorra, github.com/juliendorra/pocket-dimensional-1000). Same size and commands; the SDK accepts both for this board since 2026-12-23, older images only the first |
+| Flash | 2 MiB SPI NOR, JEDEC `5e4015` (Zbit ZB25VQ16). **Another 211646 has `856015`** (Puya P25Q16H; reported by Julien Dorra, github.com/juliendorra/pocket-dimensional-1000). Same size and commands. The stock firmware reads the ID at boot but never checks it (`re/flash-id.md`); nor does the SDK's driver since 2026-12-23 (older images refuse unknown chips) |
 | Screen | NV3030B, 240 x 320 native, 8-bit bus, RGB565. Held normally (landscape), the panel's origin is at the top right, its 240 axis runs down, its 320 axis right to left. Panel table at flash `0x7e600`, sent with `20` in place of its `21` (else colours are inverted when the CPU sends the pixels). Tearing line PE3, period 624/32768 s; for a tear-free picture send frames in panel order (`MADCTL 00`) from that event (`APX_LCD_TE_SYNC`) |
 | Screen reset, backlight | Reset: the SoC's own output (SPRs `886c`/`8874`, selector 2). Backlight: power chip register `0x54` bit 6 |
 | Keys | Seven on one resistor ladder, ADC channel 3, tolerance 29. Value read / SDK flag: POWER 6 / POWER, UP 131 / UP, SHUTTER 240 (254 another day) / SHUTTER, BACK 514 / EXIT, M 705 / MODE, PRINT 788 / PRINT, DOWN 916 / DOWN; idle 1023. UP, DOWN, POWER are left of the screen, BACK, M, PRINT right, SHUTTER on top. Each has its own resistor; DOWN, BACK, M and PRINT can be read two at a time, POWER hides all others (`re/keys/README.md`) |
@@ -89,8 +89,8 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 
 ## Building and checking
 
-- Every image is run in the emulator first: each experiment folder has a `run_emu_checks.sh`. A program's suite tests its own code; what
-  the shared printer driver does (paper out, head hot, a wrong pin...) is tested once, in `rust-sdk/devices` (owner, 2026-12-23).
+- Every image is run in the emulator first: each experiment folder has a `run_emu_checks.sh`. The library and its printer
+  driver are tested in detail, in `rust-sdk/devices`; a sample program gets a short run to see that it works, no more (owner, 2026-12-23).
 - What the SDK may write to the chip's registers is one list, `tools/sdk_writes.txt`: an unlisted register, pin bit or write site fails
   the checks. It guards the print head and motor: add to it only after finding the write in the sources, never to get a pass.
 - **Run the checks on GitHub, not on the owner's Mac, which overheats** (owner, 2026-12-23): push a branch named `check/...`; it runs what the branch's changes can affect (`tools/choose_suites.py`; by hand, `gh workflow run
@@ -140,6 +140,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | **DOOM** | An example program: the port is `Action_Digital_Kids_Camera_DOOM/`, our music and map work `doom/`. Ran, E1M1 only |
 | **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. The comparison with the other two cameras' firmware was removed on 2026-12-23 (in Git up to commit `305e923`) |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
+| `re/flash-id.md` | The stock firmware does not check the flash chip's ID |
 | `re/usb-entry.md`, `re/video-parser.md`, `re/video-codelaunch.md` | Ways into the stock firmware: USB commands; an AVI file that overruns the video player and runs our OpenRISC code in RAM. **Ran on the camera (2026-12-23): the `--marker` build froze the device without rebooting = our own code running from a card file, no flash write, no loader; the three RAM constants transfer from emu.** `mkcodelaunch.py --lamp` then **lit the lamp on the camera** (our code calls the stock GPIO routines and drives PB0, staying frozen). Then `re/video/mklaunch.py` **launched a full image of ours — the Rust `demo` — on the camera, flawlessly** (menu drew, keys worked), which **solves the screen** (our images drive the real LCD); the one hardware need was a timer-control write-poll loop (`clock.c` `apx_clock_prepare_spi`, a single `0x9800` write is dropped). The bare compositor band-draw alone does not transfer |
 | `apxtool/` | Third-party: the USB host library |
 

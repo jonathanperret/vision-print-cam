@@ -8,7 +8,7 @@ shot shot-6.1.png 320x240 1721 c5e70167085fc28a399efe4535845c6d8ec3289b3465413ab
 shot shot-7.1.png 320x240 1738 47cf9759aa1109bbac2f7648b266441fa84353fb2f7b5c969b7187d58baa617f
 shot shot-8.1.png 320x240 1631 a3a40595be97e060ac0dcc37a196e9c2d83a2c04400d58675968df5564a3cee3
 shot shot-9.1.png 320x240 1607 927cf63c90f9947c0a1ead88eba4680a801656461201a3b5689e1dc2768e55a5
-wav 272008 172904 1b5fb0a1da6a952154cf9565a79ee2aa84abb7dafc831af638b39981cf3853f0 dc31046b23f562ad90a241d7b0ba4fefee4aa177609d62db6faeded911e3df34
+wav 272008 172920 1b5fb0a1da6a952154cf9565a79ee2aa84abb7dafc831af638b39981cf3853f0 1a410aaf88106122dd06d524e5f7efe1f6636d6b34ba2575bb0e69fa86a6fe84
 stderr
   range 0x020d9000 + 684032
   range 0x02180000 + 131072
@@ -18,7 +18,7 @@ stderr
   range 0x022e0000 + 1179648
   segment 0x020d9a4c 681396 bytes
   segment 0x02180000 68872 bytes
-  segment 0x02220000 756930 bytes
+  segment 0x02220000 756854 bytes
   entry 0x02180000
 [emu    0.0770s pc=0218d3e4] PLL1: CPU clock 144000000 Hz
 [uart    0.1262s] UART console mirror enabled
@@ -26,162 +26,162 @@ stderr
 [uart    0.2404s] DOOM: usb up
 [uart    0.2406s] DOOM: image in place
 [uart    0.3013s] DOOM: engine state cleared
-[uart    0.3020s] DOOM for the Vision print camera, build e8b086ed5eabebd1
-[emu    0.7346s pc=021826a8] backlight ON (PM 0x54 = 61)
-[uart    0.7591s] DOOM: display ready
+[uart    0.3020s] DOOM for the Vision print camera, build 769c297270a7a9a8
+[emu    0.7342s pc=021826a8] backlight ON (PM 0x54 = 61)
+[uart    0.7588s] DOOM: display ready
 [shot    1.0006s] shot-1.png
-[trace] t_ps=1000636125328 cycles=140402776 pc=022c65f4 fb=d0dd2d9b4c494655 ram=459ea5f9920746a6 regs=35972253fbe1f1de frames=1 pixels=76800
-[uart    4.3394s] WAD unpacked from the image: 1513900 bytes in 3567 ms
-[uart    4.3396s] DOOM: WAD loaded, starting engine
-[uart    4.4330s] GBADoom v2.5.0
-[uart    4.4333s] I_InitSound: DAC ready, 16000 Hz mono
-[uart    4.4334s] Z_Init: Heapsize is 262144 bytes.
-[uart    4.4335s] Alloc: 22036 (22036)
-[uart    4.4829s] Unknown Game Version, may not work
-[uart    4.4829s] 
-[uart    4.4830s] PrBoom (built Dec 23 2026)
-[uart    4.4831s] Playing: DOOM Shareware
-[uart    4.4832s] PrBoom is released under the
-[uart    4.4833s] GNU GPL v2.0.
-[uart    4.4833s] You are welcome to
-[uart    4.4897s] redistribute it under
+[trace] t_ps=1000632868592 cycles=140402307 pc=022c6530 fb=d0dd2d9b4c494655 ram=4d98cf893b6caf00 regs=02fa9b59d7a2fa8c frames=1 pixels=76800
+[uart    4.3387s] WAD unpacked from the image: 1513900 bytes in 3567 ms
+[uart    4.3389s] DOOM: WAD loaded, starting engine
+[uart    4.4322s] GBADoom v2.5.0
+[uart    4.4325s] I_InitSound: DAC ready, 16000 Hz mono
+[uart    4.4327s] Z_Init: Heapsize is 262144 bytes.
+[uart    4.4328s] Alloc: 22036 (22036)
+[uart    4.4822s] Unknown Game Version, may not work
+[uart    4.4822s] 
+[uart    4.4823s] PrBoom (built Dec 23 2026)
+[uart    4.4824s] Playing: DOOM Shareware
+[uart    4.4825s] PrBoom is released under the
+[uart    4.4825s] GNU GPL v2.0.
+[uart    4.4826s] You are welcome to
+[uart    4.4889s] redistribute it under
 [uart    4.5161s] certain conditions.
-[uart    4.5433s] It comes with ABSOLUTELY
+[uart    4.5432s] It comes with ABSOLUTELY
 [uart    4.5912s] NO WARRANTY.
-[uart    4.5916s] See the file COPYING for
-[uart    4.5917s] details.
-[uart    4.5917s] 
-[uart    4.5921s] Phew. Thats the nasty legal
-[uart    4.5924s] stuff out of the way.
-[uart    4.5926s] Lets play Doom!
-[uart    4.5926s] 
-[uart    4.5928s] D_InitNetGame.
-[uart    4.5931s] W_Init: Init WADfiles.
-[uart    4.5934s] M_Init: Init misc info.
-[uart    4.5937s] Alloc: 784 (22820)
-[uart    4.5989s] Free: 22036
-[uart    4.6487s] R_Init: DOOM refresh daemon.
-[uart    4.6489s] R_LoadTrigTables
-[uart    4.6490s] R_InitData
-[uart    4.6492s] Textures
-[uart    4.6494s] Alloc: 516 (22552)
-[uart    4.6497s] Alloc: 516 (23068)
-[uart    4.6499s] Alloc: 268 (23336)
-[uart    4.6500s] Flats
-[uart    4.6503s] Alloc: 132 (23468)
-[uart    4.6504s] Sprites
-[uart    4.6505s] Colormaps
-[uart    4.6507s] R_InitPlanes
-[uart    4.6509s] R_InitBuffer
-[uart    4.6513s] P_Init: Init Playloop state.
-[uart    4.6515s] P_InitSwitchList
-[uart    4.6548s] P_InitPicAnims
-[uart    4.6689s] R_InitSprites
-[uart    4.7057s] Alloc: 1128 (24596)
-[uart    4.7060s] Alloc: 3880 (28476)
-[uart    4.7062s] Alloc: 520 (28996)
-[uart    4.7065s] Alloc: 112 (29108)
-[uart    4.7067s] Alloc: 112 (29220)
-[uart    4.7070s] Alloc: 136 (29356)
-[uart    4.7072s] Alloc: 40 (29396)
-[uart    4.7125s] Alloc: 64 (29460)
-[uart    4.7363s] Alloc: 64 (29524)
-[uart    4.7716s] Alloc: 64 (29588)
-[uart    4.7954s] Alloc: 64 (29652)
-[uart    4.8254s] Alloc: 112 (29764)
-[uart    4.8496s] Alloc: 112 (29876)
-[uart    4.8499s] Alloc: 88 (29964)
-[uart    4.8501s] Alloc: 112 (30076)
-[uart    4.8504s] Alloc: 136 (30212)
-[uart    4.8506s] Alloc: 136 (30348)
-[uart    4.8509s] Alloc: 112 (30460)
-[uart    4.8511s] Alloc: 256 (30716)
-[uart    4.8514s] Alloc: 136 (30852)
-[uart    4.8516s] Alloc: 568 (31420)
-[uart    4.8519s] Alloc: 520 (31940)
-[uart    4.8521s] Alloc: 520 (32460)
-[uart    4.8524s] Alloc: 64 (32524)
-[uart    4.8567s] Alloc: 352 (32876)
-[uart    4.9061s] Alloc: 136 (33012)
-[uart    4.9063s] Alloc: 376 (33388)
-[uart    4.9066s] Alloc: 64 (33452)
-[uart    4.9068s] Alloc: 136 (33588)
-[uart    4.9071s] Alloc: 112 (33700)
-[uart    4.9073s] Alloc: 64 (33764)
-[uart    4.9075s] Alloc: 64 (33828)
-[uart    4.9078s] Alloc: 64 (33892)
-[uart    4.9080s] Alloc: 136 (34028)
-[uart    4.9083s] Alloc: 112 (34140)
-[uart    4.9085s] Alloc: 112 (34252)
-[uart    4.9088s] Alloc: 64 (34316)
-[uart    4.9090s] Alloc: 64 (34380)
-[uart    4.9153s] Alloc: 64 (34444)
-[uart    4.9640s] Alloc: 40 (34484)
-[uart    4.9643s] Alloc: 40 (34524)
-[uart    4.9645s] Alloc: 112 (34636)
-[uart    4.9648s] Alloc: 112 (34748)
-[uart    4.9650s] Alloc: 40 (34788)
-[uart    4.9653s] Alloc: 112 (34900)
-[uart    4.9655s] Alloc: 64 (34964)
-[uart    4.9657s] Alloc: 40 (35004)
-[uart    4.9660s] Alloc: 40 (35044)
-[uart    4.9662s] Alloc: 40 (35084)
-[uart    4.9665s] Alloc: 40 (35124)
-[uart    4.9667s] Alloc: 40 (35164)
-[uart    4.9670s] Alloc: 40 (35204)
-[uart    4.9733s] Alloc: 40 (35244)
-[uart    4.9954s] Alloc: 40 (35284)
-[uart    5.0483s] Alloc: 40 (35324)
-[uart    5.0566s] Alloc: 40 (35364)
-[uart    5.1064s] Alloc: 40 (35404)
-[uart    5.1067s] Alloc: 40 (35444)
-[uart    5.1069s] Alloc: 40 (35484)
-[uart    5.1072s] Alloc: 40 (35524)
-[uart    5.1074s] Alloc: 40 (35564)
-[uart    5.1076s] Alloc: 40 (35604)
-[uart    5.1079s] Alloc: 112 (35716)
-[uart    5.1081s] Free: 31836
-[uart    5.1084s] S_Init: Setting up sound.
-[uart    5.1088s] S_Init: default sfx volume 15
-[uart    5.1091s] HU_Init: Setting up HUD.
-[uart    5.1095s] ST_Init: Init status bar.
-[uart    5.1644s] G_LoadSettings: Loading settings.
-[uart    5.1648s] I_InitGraphics: 120x160
-[uart    5.1650s] I_SetRes: 120x160
-[uart    5.1655s] I_SetRes: Using resolution 120x160
-[uart    5.1656s] R_InitBuffer:
-[uart    5.1665s] stats: 19 frames in 5022 ms (37 fps*10), 175 tics, audio underruns 0
+[uart    4.5915s] See the file COPYING for
+[uart    4.5916s] details.
+[uart    4.5916s] 
+[uart    4.5919s] Phew. Thats the nasty legal
+[uart    4.5921s] stuff out of the way.
+[uart    4.5923s] Lets play Doom!
+[uart    4.5923s] 
+[uart    4.5925s] D_InitNetGame.
+[uart    4.5927s] W_Init: Init WADfiles.
+[uart    4.5930s] M_Init: Init misc info.
+[uart    4.5932s] Alloc: 784 (22820)
+[uart    4.5933s] Free: 22036
+[uart    4.5936s] R_Init: DOOM refresh daemon.
+[uart    4.5980s] R_LoadTrigTables
+[uart    4.6040s] R_InitData
+[uart    4.6485s] Textures
+[uart    4.6487s] Alloc: 516 (22552)
+[uart    4.6489s] Alloc: 516 (23068)
+[uart    4.6491s] Alloc: 268 (23336)
+[uart    4.6492s] Flats
+[uart    4.6494s] Alloc: 132 (23468)
+[uart    4.6495s] Sprites
+[uart    4.6496s] Colormaps
+[uart    4.6498s] R_InitPlanes
+[uart    4.6499s] R_InitBuffer
+[uart    4.6502s] P_Init: Init Playloop state.
+[uart    4.6504s] P_InitSwitchList
+[uart    4.6506s] P_InitPicAnims
+[uart    4.6507s] R_InitSprites
+[uart    4.6509s] Alloc: 1128 (24596)
+[uart    4.6511s] Alloc: 3880 (28476)
+[uart    4.6513s] Alloc: 520 (28996)
+[uart    4.6516s] Alloc: 112 (29108)
+[uart    4.6588s] Alloc: 112 (29220)
+[uart    4.7056s] Alloc: 136 (29356)
+[uart    4.7058s] Alloc: 40 (29396)
+[uart    4.7060s] Alloc: 64 (29460)
+[uart    4.7062s] Alloc: 64 (29524)
+[uart    4.7064s] Alloc: 64 (29588)
+[uart    4.7065s] Alloc: 64 (29652)
+[uart    4.7067s] Alloc: 112 (29764)
+[uart    4.7069s] Alloc: 112 (29876)
+[uart    4.7071s] Alloc: 88 (29964)
+[uart    4.7085s] Alloc: 112 (30076)
+[uart    4.7260s] Alloc: 136 (30212)
+[uart    4.7687s] Alloc: 136 (30348)
+[uart    4.7924s] Alloc: 112 (30460)
+[uart    4.8026s] Alloc: 256 (30716)
+[uart    4.8495s] Alloc: 136 (30852)
+[uart    4.8497s] Alloc: 568 (31420)
+[uart    4.8499s] Alloc: 520 (31940)
+[uart    4.8501s] Alloc: 520 (32460)
+[uart    4.8503s] Alloc: 64 (32524)
+[uart    4.8505s] Alloc: 352 (32876)
+[uart    4.8507s] Alloc: 136 (33012)
+[uart    4.8509s] Alloc: 376 (33388)
+[uart    4.8511s] Alloc: 64 (33452)
+[uart    4.8513s] Alloc: 136 (33588)
+[uart    4.8515s] Alloc: 112 (33700)
+[uart    4.8517s] Alloc: 64 (33764)
+[uart    4.8519s] Alloc: 64 (33828)
+[uart    4.8521s] Alloc: 64 (33892)
+[uart    4.8523s] Alloc: 136 (34028)
+[uart    4.8527s] Alloc: 112 (34140)
+[uart    4.8900s] Alloc: 112 (34252)
+[uart    4.9062s] Alloc: 64 (34316)
+[uart    4.9064s] Alloc: 64 (34380)
+[uart    4.9065s] Alloc: 64 (34444)
+[uart    4.9067s] Alloc: 40 (34484)
+[uart    4.9069s] Alloc: 40 (34524)
+[uart    4.9071s] Alloc: 112 (34636)
+[uart    4.9073s] Alloc: 112 (34748)
+[uart    4.9075s] Alloc: 40 (34788)
+[uart    4.9077s] Alloc: 112 (34900)
+[uart    4.9079s] Alloc: 64 (34964)
+[uart    4.9081s] Alloc: 40 (35004)
+[uart    4.9083s] Alloc: 40 (35044)
+[uart    4.9085s] Alloc: 40 (35084)
+[uart    4.9087s] Alloc: 40 (35124)
+[uart    4.9089s] Alloc: 40 (35164)
+[uart    4.9091s] Alloc: 40 (35204)
+[uart    4.9183s] Alloc: 40 (35244)
+[uart    4.9641s] Alloc: 40 (35284)
+[uart    4.9643s] Alloc: 40 (35324)
+[uart    4.9644s] Alloc: 40 (35364)
+[uart    4.9646s] Alloc: 40 (35404)
+[uart    4.9648s] Alloc: 40 (35444)
+[uart    4.9650s] Alloc: 40 (35484)
+[uart    4.9652s] Alloc: 40 (35524)
+[uart    4.9654s] Alloc: 40 (35564)
+[uart    4.9656s] Alloc: 40 (35604)
+[uart    4.9658s] Alloc: 112 (35716)
+[uart    4.9659s] Free: 31836
+[uart    4.9662s] S_Init: Setting up sound.
+[uart    4.9665s] S_Init: default sfx volume 15
+[uart    4.9668s] HU_Init: Setting up HUD.
+[uart    4.9682s] ST_Init: Init status bar.
+[uart    5.0281s] G_LoadSettings: Loading settings.
+[uart    5.0537s] I_InitGraphics: 120x160
+[uart    5.0983s] I_SetRes: 120x160
+[uart    5.1067s] I_SetRes: Using resolution 120x160
+[uart    5.1069s] R_InitBuffer:
+[uart    5.1076s] stats: 19 frames in 5022 ms (37 fps*10), 175 tics, audio underruns 0
 [shot    6.1005s] shot-6.1.png
-[trace] t_ps=6100457118672 cycles=874824002 pc=022bf434 fb=92c0b6020277f001 ram=f3ac839a59e235b6 regs=162f4d908aa53cd8 frames=57 pixels=4377600
+[trace] t_ps=6100457632528 cycles=874824076 pc=022bc470 fb=92c0b6020277f001 ram=75ee3847c3973a31 regs=b4227f86df2f9656 frames=57 pixels=4377600
 [shot    7.1005s] shot-7.1.png
-[trace] t_ps=7100458510320 cycles=1018833419 pc=022bc8b4 fb=900245ae55eed3ab ram=f6c53c0e44a7b5cb regs=5be1c7c82aeab5f4 frames=92 pixels=7065600
+[trace] t_ps=7100454281424 cycles=1018832810 pc=022bc8b4 fb=900245ae55eed3ab ram=e232efce7e2ebbc6 regs=ce1500511e62460d frames=92 pixels=7065600
 [shot    8.1005s] shot-8.1.png
-[trace] t_ps=8100461415760 cycles=1162843054 pc=022bc470 fb=228858acd39f4c73 ram=ad5522d85415281e regs=ae9fd5298377c416 frames=127 pixels=9753600
+[trace] t_ps=8100459985296 cycles=1162842848 pc=022bc458 fb=228858acd39f4c73 ram=a1332fc2fa1d6590 regs=e863412d22171e0b frames=127 pixels=9753600
 [shot    9.1005s] shot-9.1.png
-[trace] t_ps=9100461279728 cycles=1306852251 pc=022bc8b4 fb=c6fe082eb808ef6e ram=b6232dfec03dae2e regs=6f21844d2a17ea4c frames=162 pixels=12441600
-[uart    9.7635s] Alloc: 36 (31872)
-[uart    9.7696s] Free: 31836
-[uart    9.7807s] Alloc: 36 (31872)
-[uart    9.7908s] Alloc: 5116 (36988)
-[uart    9.8018s] Alloc: 7792 (44780)
-[uart    9.8124s] Alloc: 3816 (48596)
-[uart    9.8283s] Alloc: 36 (48632)
-[uart    9.8381s] Alloc: 44 (48676)
-[uart    9.8482s] Alloc: 540 (49216)
-[uart    9.8582s] Alloc: 44 (49260)
-[uart    9.8680s] Alloc: 76 (49336)
-[uart    9.8832s] Alloc: 36 (49372)
-[uart    9.8936s] Alloc: 60 (49432)
-[uart    9.9037s] Alloc: 44 (49476)
-[uart    9.9128s] Alloc: 92 (49568)
-[uart    9.9242s] Alloc: 76 (49644)
-[uart    9.9334s] Alloc: 44 (49688)
-[uart    9.9493s] Alloc: 36 (49724)
-[uart    9.9583s] Alloc: 36 (49760)
-[uart    9.9684s] Alloc: 36 (49796)
+[trace] t_ps=9100458099376 cycles=1306851793 pc=022bc8b4 fb=c6fe082eb808ef6e ram=1c0dcd422c051203 regs=fb2757ec20c6e670 frames=162 pixels=12441600
+[uart    9.7625s] Alloc: 36 (31872)
+[uart    9.7686s] Free: 31836
+[uart    9.7796s] Alloc: 36 (31872)
+[uart    9.7897s] Alloc: 5116 (36988)
+[uart    9.8008s] Alloc: 7792 (44780)
+[uart    9.8114s] Alloc: 3816 (48596)
+[uart    9.8273s] Alloc: 36 (48632)
+[uart    9.8371s] Alloc: 44 (48676)
+[uart    9.8472s] Alloc: 540 (49216)
+[uart    9.8572s] Alloc: 44 (49260)
+[uart    9.8670s] Alloc: 76 (49336)
+[uart    9.8822s] Alloc: 36 (49372)
+[uart    9.8926s] Alloc: 60 (49432)
+[uart    9.9027s] Alloc: 44 (49476)
+[uart    9.9118s] Alloc: 92 (49568)
+[uart    9.9232s] Alloc: 76 (49644)
+[uart    9.9323s] Alloc: 44 (49688)
+[uart    9.9488s] Alloc: 36 (49724)
+[uart    9.9578s] Alloc: 36 (49760)
+[uart    9.9679s] Alloc: 36 (49796)
 [uart    9.9783s] Alloc: 36 (49832)
 [uart    9.9883s] Alloc: 44 (49876)
-[uart    9.9975s] Alloc: 36 (49912)
+[uart    9.9974s] Alloc: 36 (49912)
 [uart   10.0131s] Alloc: 36 (49948)
 [uart   10.0222s] Alloc: 36 (49984)
 [uart   10.0322s] Alloc: 36 (50020)
@@ -199,31 +199,31 @@ stderr
 [uart   10.1626s] Alloc: 76 (50724)
 [uart   10.1716s] Alloc: 36 (50760)
 [uart   10.1840s] Alloc: 3328 (54088)
-[uart   10.1941s] Alloc: 1912 (56000)
+[uart   10.1942s] Alloc: 1912 (56000)
 [uart   10.2115s] Alloc: 2584 (58584)
 [uart   10.2226s] Alloc: 17128 (75712)
 [uart   10.2326s] Alloc: 952 (76664)
 [uart   10.2430s] Alloc: 952 (77616)
 [uart   10.2531s] Alloc: 952 (78568)
 [uart   10.2681s] Alloc: 952 (79520)
-[uart   10.2771s] Alloc: 52 (79572)
+[uart   10.2772s] Alloc: 52 (79572)
 [uart   10.2872s] Alloc: 44 (79616)
 [uart   10.2970s] Alloc: 44 (79660)
 [uart   10.3070s] Alloc: 52 (79712)
 [uart   10.3161s] Alloc: 32 (79744)
 [uart   10.3309s] Alloc: 32 (79776)
-[uart   10.3400s] Alloc: 32 (79808)
+[uart   10.3399s] Alloc: 32 (79808)
 [uart   10.3509s] Alloc: 32 (79840)
 [uart   10.3599s] Alloc: 32 (79872)
 [uart   10.3700s] Alloc: 32 (79904)
-[uart   10.3793s] Alloc: 32 (79936)
-[uart   10.3894s] Alloc: 32 (79968)
+[uart   10.3794s] Alloc: 32 (79936)
+[uart   10.3936s] Alloc: 32 (79968)
 [uart   10.4036s] Alloc: 284 (80252)
 [uart   10.4139s] Alloc: 284 (80536)
 [uart   10.4240s] Alloc: 284 (80820)
 [uart   10.4343s] Alloc: 284 (81104)
 [uart   10.4443s] Alloc: 284 (81388)
-[uart   10.4578s] Alloc: 284 (81672)
+[uart   10.4577s] Alloc: 284 (81672)
 [uart   10.4678s] Alloc: 284 (81956)
 [uart   10.4779s] Alloc: 284 (82240)
 [uart   10.4880s] Alloc: 284 (82524)
@@ -235,15 +235,15 @@ stderr
 [uart   10.5520s] Alloc: 284 (84228)
 [uart   10.5620s] Alloc: 284 (84512)
 [shot   10.6004s] shot-10.6.png
-[trace] t_ps=10600448677168 cycles=1522864261 pc=022c6074 fb=d1a3f6857af80e3e ram=8fe3a1688a2a15b9 regs=5229ceab4e62c880 frames=181 pixels=13900800
-[uart   11.0463s] stats: 162 frames in 5890 ms (275 fps*10), 381 tics, audio underruns 1
+[trace] t_ps=10600447114768 cycles=1522864036 pc=022a2098 fb=d1a3f6857af80e3e ram=2885e0b00ea9e9c8 regs=043c5ac10eeb5a5b frames=181 pixels=13900800
+[uart   11.0542s] stats: 162 frames in 5890 ms (275 fps*10), 381 tics, audio underruns 1
 [shot   12.6005s] shot-12.6.png
-[trace] t_ps=12600484104208 cycles=1810887796 pc=02226648 fb=6555de5b60f4383d ram=89c7c8b85b97f547 regs=dee51e6d9c6da1db frames=241 pixels=18508800
+[trace] t_ps=12600482048784 cycles=1810887500 pc=022a2098 fb=6555de5b60f4383d ram=fc29c916902ac77e regs=7fcd0fcc6b2e77f5 frames=241 pixels=18508800
 [shot   13.9005s] shot-13.9.png
-[trace] t_ps=13900495884240 cycles=1998101474 pc=0229cee8 fb=fe7ff07f36f6a920 ram=7a55f9d339e235f7 regs=cdd56ba0e7ac9e44 frames=286 pixels=21964800
+[trace] t_ps=13900500508944 cycles=1998102140 pc=022a0dd4 fb=fe7ff07f36f6a920 ram=47882cea459bc6d6 regs=493cddcaf03c09db frames=286 pixels=21964800
 [shot   15.0005s] shot-15.png
-[trace] t_ps=15000508874736 cycles=2156513483 pc=022bf428 fb=e8e990922eaf56e9 ram=b2ecc80568d6ac4b regs=d61bcb2a45eda1fc frames=325 pixels=24960000
+[trace] t_ps=15000524304304 cycles=2156515705 pc=022a208c fb=e8e990922eaf56e9 ram=af773e5014c4161d regs=8f580a4f511a8f83 frames=325 pixels=24960000
 [uart   16.0539s] stats: 176 frames in 5022 ms (350 fps*10), 557 tics, audio underruns 1
 [shot   16.1005s] shot-16.1.png
-[trace] t_ps=16100528962000 cycles=2314926514 pc=0229ef14 fb=48be54430677dd55 ram=011a88bf3a5b087d regs=55c4312c00170159 frames=363 pixels=27878400
-vpcemu: 17.001 emulated seconds in N s (Nx), still running; 394 DMA frames (23.2 per emulated second), 5241 PIO bytes, 30259200 panel pixels, pc=0218f7fc
+[trace] t_ps=16100541773680 cycles=2314928359 pc=022a0c94 fb=48be54430677dd55 ram=5e6bb39d30050116 regs=efb564796e69e57b frames=363 pixels=27878400
+vpcemu: 17.001 emulated seconds in N s (Nx), still running; 394 DMA frames (23.2 per emulated second), 5241 PIO bytes, 30259200 panel pixels, pc=0218f810
