@@ -2,7 +2,7 @@
 name = "vpc-pd1000"
 version = "0.1.0"
 edition = "2024"
-description = "Pocket Dimensional 1000 (Julien Dorra's photographic hunt) on the Vision Print Camera 211646, in Rust over the C SDK and printer5"
+description = "Pocket Dimensional 1000 (Julien Dorra's photographic hunt) on the Vision Print Camera 211646, in Rust over the C SDK and photo-print"
 publish = false
 
 # A static library linked by the Makefile with the SDK's start-up code, which calls `main` (see ../REPORT.md).

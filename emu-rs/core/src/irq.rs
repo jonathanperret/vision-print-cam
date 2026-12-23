@@ -1,4 +1,4 @@
-//! Bench model of interrupts for RAM images (`VPCEMU_IRQ=...`, irqtests/): the controller at 0x4800..0x480c, timers 1..3 with their
+//! Bench model of interrupts for RAM images (`VPCEMU_IRQ=...`, c-programs/irqtests/): the controller at 0x4800..0x480c, timers 1..3 with their
 //! acknowledge registers, entry through vectors 0x50 and 0x80, and l.rfe. Off by default.
 //!
 //! From the stock firmware's code (see re/interrupts.md): the registers, the line numbers, which bit of SPR 0x18 enables which vector.

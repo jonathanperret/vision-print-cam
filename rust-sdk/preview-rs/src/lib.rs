@@ -1,9 +1,9 @@
 //! preview-rs: the live picture of the image sensors of the Vision Print Camera 211646 on its screen, in Rust over the C SDK.
-//! A port of `preview/` (C, build ef31694bd32b24b1, run on the camera 2026-12-20): the same register writes in the same order
+//! A port of `c-programs/preview/` (C, build ef31694bd32b24b1, run on the camera 2026-12-20): the same register writes in the same order
 //! (`sensor.rs`, `capture.rs`), the same buffers, the same turn into the panel's own order (MADCTL 00) and the same start of every
 //! frame at the panel's tearing-effect event. The text is drawn with embedded-graphics instead of preview's 5 x 7 font.
 //!
-//! Keys: SHUTTER or M  other sensor            BACK  keep a copy of the next frame (preview/fetch_frame.py reads it)
+//! Keys: SHUTTER or M  other sensor            BACK  keep a copy of the next frame (c-programs/preview/fetch_frame.py reads it)
 //!       UP            print the report again  DOWN  print the status lines      POWER held 3 s  power off        PRINT  nothing
 //!
 //! Nothing here touches the flash, the SD card or the printer, and nothing from the SDK's camera code is built (its Action Vision
@@ -62,7 +62,7 @@ fn frame_ptr(n: usize) -> *mut u8 {
     unsafe { (*&raw mut FRAME).0[n].as_mut_ptr() }
 }
 
-/// What preview/fetch_frame.py reads over the debug link, by its symbol (same layout as preview's). `sequence` is odd while a copy
+/// What c-programs/preview/fetch_frame.py reads over the debug link, by its symbol (same layout as preview's). `sequence` is odd while a copy
 /// is being made and goes up by 2 for every copy.
 #[repr(C)]
 pub struct PreviewSnapshot {

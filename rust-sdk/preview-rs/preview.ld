@@ -1,4 +1,4 @@
-/* Memory map of the preview-rs image (../demo/demo.ld with ../../preview/preview.ld's buffers): the DOOM image's "flat" layout (firmware/linker/doom.ld) without the engine.
+/* Memory map of the preview-rs image (../demo/demo.ld with ../../c-programs/preview/preview.ld's buffers): the DOOM image's "flat" layout (firmware/linker/doom.ld) without the engine.
  *
  *   0x02180000  RUNTIME    128K  startup, SDK core, libc, this program
  *   0x02200000  STACK       16K

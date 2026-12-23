@@ -3,13 +3,13 @@
 //! photograph, the four readings, a dashed rule and the echo. The browser draws that ticket in HTML; here it is drawn into the
 //! printer's buffer.
 //!
-//! Paper geometry (printer5/NOTES.md, owner's prints): 384 head dots across, lines down the feed. Read with the first printed line at the
+//! Paper geometry (c-programs/photo-print/NOTES.md, owner's prints): 384 head dots across, lines down the feed. Read with the first printed line at the
 //! top, dot 383 is at the left. The buffer is the stock print loop's: row k = dot k, `lines` bytes per row, byte t = printed line t;
 //! 0 = black (all 32 passes heat), 255 = white (none).
 use crate::glyphs::GLYPHS;
 
 pub const DOTS: usize = 384;
-/// Lines of the whole ticket: under printer5's 512-line cap (its time caps are derived from it).
+/// Lines of the whole ticket: under photo-print's 512-line cap (its time caps are derived from it).
 pub const LINES: usize = 500;
 pub const PHOTO_W: usize = 384;
 pub const PHOTO_H: usize = 288;

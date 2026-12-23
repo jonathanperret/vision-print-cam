@@ -1,6 +1,6 @@
 //! The thermal printer: 384 dots across, up to 512 lines a page.
 //!
-//! The print path is printer5's C file, a copy of the stock firmware's that printed on the camera, with every limit it adds: a
+//! The print path is photo-print's C file, a copy of the stock firmware's that printed on the camera, with every limit it adds: a
 //! capped pulse, the paper checked after each half-line, the head's temperature after each line, a limit on time, a refusal of pages
 //! that are mostly black. This module adds what a program could get wrong around it: a job does not start while the image sensors
 //! write pictures (two pins are shared), it waits for the screen, silences the speaker, and lets the card finish its writes. Jobs may

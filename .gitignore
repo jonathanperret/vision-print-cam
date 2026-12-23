@@ -22,9 +22,6 @@ re/printer/region.txt
 logs/*
 !logs/lcdprobe-*.json
 
-# build outputs
-probe/build/
-
 # DOOM: everything derived from the game data is regenerated
 doom/music/music_data.inc
 doom/music/host_render
@@ -35,9 +32,11 @@ doom/e1maps/out/
 doom/e1maps/seeds/
 doom/e1maps/trimmed/
 
-# experiment images (preview/, printer5/): build outputs, emulator runs, and listings quoted from the stock firmware
+# our images (c-programs/, rust-sdk/, sdboot/): build outputs, emulator runs, and listings quoted from the stock firmware
 */build/
+c-programs/*/build/
 */emu-out/
+c-programs/*/emu-out/
 */stock-listing.txt
 re/**/*stock-listing.txt
 .vscode/

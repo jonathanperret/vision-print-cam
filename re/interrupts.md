@@ -2,7 +2,7 @@
 
 2026-12-23, cloud session. Static reading of `dumps/stock-flash.bin` and `dumps/bootrom.bin`, compared with the public
 [OpenRISC 1000 Architecture Manual 1.4](https://raw.githubusercontent.com/openrisc/doc/master/openrisc-arch-1.4-rev0.pdf). **The first
-interrupts handled by an image of ours on the camera are those of `irqtests/`, on 2026-12-23.** The tests that would settle the open points are in `../CAMERA-TESTS.md`.
+interrupts handled by an image of ours on the camera are those of `c-programs/irqtests/`, on 2026-12-23.** The tests that would settle the open points are in `../CAMERA-TESTS.md`.
 
 ## Compared with the OpenRISC manual
 
@@ -35,7 +35,7 @@ changes the enable bits by read-modify-write around a compare must mind that). R
 
 ## First run of irqtests on the camera (2026-12-23, 14:35)
 
-`irqtests/` build `22c61f3831ae71b7`, `logs/irqtests-20261223-*.log` (not in Git). It gave the register values above (I1, first half of I2), then: timer 3
+`c-programs/irqtests/` build `22c61f3831ae71b7`, `logs/irqtests-20261223-*.log` (not in Git). It gave the register values above (I1, first half of I2), then: timer 3
 with its `0x4804` bit set and only bit 1 of `0x18` on, three times: no interrupt. The same with bits 1 and 2 on: the camera stopped, and
 restarted by itself into the stock firmware. Explanation: the interrupt was taken through vector `0x80` of the BootROM, because bit 14 of `0x18` was clear, so our vectors were not used.
 The emulator with these rules gives the same log, line for line, and setting the base and bit 14 as the stock bootstrap does cured it.

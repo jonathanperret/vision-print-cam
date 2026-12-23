@@ -7,12 +7,12 @@
 #   flash    the functions that erase or program, and the USB command that reaches them (apx_spi_command)
 #   card     formatting (apx_storage_format, f_mkfs) and the USB storage command; f_getfree and f_setlabel, which write to the card
 #            for a question or a name
-# Sources: the standalone SDK (appotech-sdk) for the flash and the card; printer5's C files, which ran on the camera, for the rest.
+# Sources: the standalone SDK (appotech-sdk) for the flash and the card; photo-print's C files, which ran on the camera, for the rest.
 set -euo pipefail
 HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(dirname "$HERE")
 SDK=$REPO/appotech-sdk
-P5=$REPO/printer5
+P5=$REPO/c-programs/photo-print
 PREFIX=${PREFIX:-$SDK/toolchain/install}
 BINDGEN=${BINDGEN:-bindgen}
 OUT=$HERE/apx-sys/src

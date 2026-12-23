@@ -46,14 +46,13 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 
 | Path | What |
 |---|---|
-| `tools/` | Host side, Python: USB layer and root broker (`camusb.py`), read-only dump (`camdump.py`), screen test (`lcdprobe.py`), RAM launcher (`ramlaunch.py`), talking to a running image (`apxd.py`), toolchain build script |
-| `probe/` | The first-light payload |
+| `tools/` | Host side, Python: USB layer and root broker (`camusb.py`), read-only dump (`camdump.py`), RAM launcher (`ramlaunch.py`), talking to a running image (`apxd.py`), toolchain build script |
 | `emu-rs/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
-| `preview/` | Live preview from either sensor on the screen (run on the camera) |
-| `printer5/` | Prints a photo taken with the camera (run on the camera) |
+| `c-programs/preview/` | Live preview from either sensor on the screen (run on the camera) |
+| `c-programs/photo-print/` | Prints a photo taken with the camera (run on the camera) |
 | `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; and Sunday Drive (`drive/`, run in the emulator only) |
 | `sdboot/` | Starting programs from the memory card (the launcher has run on the camera, from RAM) |
-| `irqtests/`, `cputests/` | Measuring the processor: interrupts (run on the camera), instructions and memory (run in the emulator only) |
+| `c-programs/irqtests/`, `c-programs/cputests/` | Measuring the processor: interrupts (run on the camera), instructions and memory (run in the emulator only) |
 | `appotech-sdk/` | The SDK (submodule), with our board `vision-211646` |
 | `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |
 | `doom/music/` | A small FM synthesiser and the generator of its tables |

@@ -5,12 +5,12 @@ moving its result, with date, build and log name, to the file it belongs to (AGE
 
 ## Interrupts (background: `re/interrupts.md`)
 
-I1 to I8 are done (2026-12-23, `irqtests/` and I3 from the loader); results in `re/interrupts.md`.
+I1 to I8 are done (2026-12-23, `c-programs/irqtests/` and I3 from the loader); results in `re/interrupts.md`.
 Do not enable interrupts while the print head supply (PB6) is on: anything that delays the end of a strobe lengthens the heating.
 
-## The CPU itself (`cputests/`)
+## The CPU itself (`c-programs/cputests/`)
 
-C1 to C7: speed of instructions, memory and caches, odd results, optional instructions, exceptions; what each is and how to run it: `cputests/README.md`.
+C1 to C7: speed of instructions, memory and caches, odd results, optional instructions, exceptions; what each is and how to run it: `c-programs/cputests/README.md`.
 **Not run yet**: checked in the emulator only. The first launch (2026-12-23, 15:06) did not take place: `irqtests` was told to go back to the loader, the camera
 left USB and did not come back in 25 s, nor in the minute after. Nothing had been sent. Cause unknown; it takes a power cycle.
 
@@ -73,7 +73,7 @@ backed up; paper in the camera, battery charged):
 4. SHUTTER: "SAVING...", then `/PHOTOS/IMG0001.BMP`. Then M (the other lens) and SHUTTER again.
 5. DOWN: the paper moves 80 lines, nothing is heated. If it does not, stop here.
 6. UP: a framed text page with sixteen greys. Is the text readable, not mirrored? At any smell or smoke: POWER held 3 s once the job ends, unplug, and do not go on.
-7. PRINT: a photo, as printer5 prints them.
+7. PRINT: a photo, as photo-print prints them.
 8. `tools/apxd.py logs` again and keep it in `logs/` (it has the saving time and each job's pulses and temperatures).
 9. POWER held 3 s: off. Then look at the two BMP files on a computer, and that the card's other files are intact.
 

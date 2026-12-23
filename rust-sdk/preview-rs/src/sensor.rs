@@ -1,5 +1,5 @@
 //! Sensor side: wake-up, ID read and register table of the two ID 39 sensors, register write by register write as
-//! `preview/sensor_stock.c` (which names the stock routine behind every write; the addresses are repeated here).
+//! `c-programs/preview/sensor_stock.c` (which names the stock routine behind every write; the addresses are repeated here).
 //!
 //! Pins this module may write: bank D bits 1..15 only. [`pin_set`] / [`pin_clear`] take register and mask as const generics and
 //! refuse at compile time anything else (PD0 is a printer motor phase; the other banks hold the printer, the LED, PE15).

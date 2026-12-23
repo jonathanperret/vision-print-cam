@@ -3,7 +3,7 @@
 #   make        build/devices.elf + build/devices.manifest.json (same format as the other images)
 #
 # ../pd1000/Makefile's, with the C behind apx's features flash, card, camera and printer. To use one of them in a program of your own, take
-# the lines marked with its name. printer5's files are compiled from where they are, unchanged. Deliberately NOT built, as there: camera.c and
+# the lines marked with its name. photo-print's files are compiled from where they are, unchanged. Deliberately NOT built, as there: camera.c and
 # camera_files.c (the Action Vision path pulses PD0, a motor phase on this board), the Silvergear printer, JPEG, microphone, battery.
 #
 # spi.c and storage.c also answer commands of the USB debug link: erase and program the flash, write raw sectors, format the card. Their
@@ -11,7 +11,7 @@
 # fails if any of it is in the image (the check after the link).
 ROOT    := $(abspath ../..)
 SDK     := $(ROOT)/appotech-sdk
-P5      := $(ROOT)/printer5
+P5      := $(ROOT)/c-programs/photo-print
 TOOLS   := $(SDK)/tools
 PREFIX  ?= $(SDK)/toolchain/install
 CROSS   ?= $(PREFIX)/bin/or1k-appotech-elf-
@@ -61,7 +61,7 @@ BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $
     $(RUST_SRCS) devices.ld Makefile $(DUMP); \
     printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
 
-# printer5's flags.
+# photo-print's flags.
 COMMON := -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections -fno-common -Wall -Wextra
 SDKDEFS := -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID=$(USB_VID) -DAPX_USB_PID=$(USB_PID) -DAPX_USB_FORCE_FULL_SPEED=0 \
     -DAPX_CPU_MHZ=$(CPU_MHZ) -DAPX_SPI_TRACE=0 -DAPX_TRACE_KEEP_WDT=0 -DAPX_LAUNCH_SETTLE_TICKS=0 -DAPX_LAUNCH_TRACE_MODE=0 \
@@ -111,8 +111,8 @@ $(BUILD)/sdk/usb_all.o: $(TUSB_UNIT) | $(BUILD)/sdk
 $(BUILD)/libappotech.a: $(SDK_OBJS) $(BUILD)/sdk/usb_all.o
 	rm -f $@ && $(AR) rcs $@ $^
 
-# printer5's hardware files, from printer5/, with printer5's rules: not LTO (check_disasm.py names their functions), the ID 39 tables
-# cut out of this camera's dump by printer5's gen_tables.py, sensor_stock.c without cross-jumping.
+# photo-print's hardware files, from c-programs/photo-print/, with photo-print's rules: not LTO (check_disasm.py names their functions), the ID 39 tables
+# cut out of this camera's dump by photo-print's gen_tables.py, sensor_stock.c without cross-jumping.
 $(BUILD)/stock_tables.inc: $(P5)/gen_tables.py $(DUMP) | $(BUILD)
 	python3 $(P5)/gen_tables.py $(DUMP) $@
 $(BUILD)/p5/sensor_stock.o: EXTRA_FILE_CFLAGS := -fno-crossjumping

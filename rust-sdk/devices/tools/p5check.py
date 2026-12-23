@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""printer5's register checks (../../printer5/check_writes.py, check_disasm.py) run on the devices image. Host only.
+"""photo-print's register checks (../../c-programs/photo-print/check_writes.py, check_disasm.py) run on the devices image. Host only.
 
 As ../pd1000/tools/p5check.py, with the image and the Rust file names changed, and one addition: this image also links the SDK's flash
 driver (spi.c) and card driver (sd.c), which the DOOM image that serves as reference never uses. Their writes are checked here against the
-table EXTRA below (register -> bits they may change), then left out of what printer5's checks compare with DOOM. Everything else printer5
+table EXTRA below (register -> bits they may change), then left out of what photo-print's checks compare with DOOM. Everything else photo-print
 checks still sees them: the pins that must not move, the print head's pins, and what is written while the head's supply is on.
 
     python3 tools/p5check.py aggregate OUT.json EXPECT < trace     (as check_writes.py)
@@ -17,7 +17,7 @@ from collections import defaultdict
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-P5 = HERE.parent.parent / 'printer5'
+P5 = HERE.parent.parent / 'c-programs' / 'photo-print'
 sys.path.insert(0, str(P5))
 import check_writes as cw
 

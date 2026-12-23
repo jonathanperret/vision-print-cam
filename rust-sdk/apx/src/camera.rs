@@ -1,7 +1,7 @@
 //! The two image sensors: a live 320 x 240 picture, and 640 x 480 photos.
 //!
-//! The register sequences are printer5's C files (`sensor_stock.c`, `capture_stock.c`), copied from this camera's own firmware and run
-//! on the camera; this module calls them in the order printer5 and Pocket Dimensional 1000 do. The SDK's own camera driver is for another
+//! The register sequences are photo-print's C files (`sensor_stock.c`, `capture_stock.c`), copied from this camera's own firmware and run
+//! on the camera; this module calls them in the order photo-print and Pocket Dimensional 1000 do. The SDK's own camera driver is for another
 //! board and must not be linked: it pulses PD0, a motor line of the printer here.
 //!
 //! ```ignore
@@ -173,7 +173,7 @@ impl Camera {
         r
     }
 
-    /// printer5's `sensor_start`: the stock sensor switch 0x02049570.
+    /// photo-print's `sensor_start`: the stock sensor switch 0x02049570.
     fn bring_up(&mut self, index: u32) -> Result<(), CameraError> {
         if unsafe { hw::stk_printer_supply_high() } != 0 {
             return Err(CameraError::HeadSupplyOn);
@@ -291,7 +291,7 @@ impl Camera {
                 self.restarts += 1;
                 println!("apx: camera: no picture for 1 s after {}: restart {} of {}", self.pictures, self.restarts, RESTARTS);
                 if unsafe { hw::stk_printer_supply_high() } == 0 {
-                    unsafe { hw::stk_reg_write(0x42, 0xfd, 0x00) }; // printer5: the sensor's register page 0 first
+                    unsafe { hw::stk_reg_write(0x42, 0xfd, 0x00) }; // photo-print: the sensor's register page 0 first
                 }
                 let _ = self.start_sensor(self.lens);
             } else {
@@ -322,7 +322,7 @@ impl Camera {
         }
     }
 
-    /// Takes a 640 x 480 photo and leaves the capture stopped: [`resume`](Self::resume) for the live picture. As printer5 does, the
+    /// Takes a 640 x 480 photo and leaves the capture stopped: [`resume`](Self::resume) for the live picture. As photo-print does, the
     /// second full-size picture is the one kept.
     pub fn take_photo(&mut self) -> Result<Photo<'_>, CameraError> {
         match self.state {

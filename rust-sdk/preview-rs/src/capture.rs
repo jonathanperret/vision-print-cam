@@ -1,5 +1,5 @@
 //! Capture side: the SoC's sensor input block (0xb000..0xb1e8), its clock gate (0x8840 bit 27) and interrupt 14's mask bit
-//! (0x4800 bit 14), as `preview/capture_stock.c` (which names the stock routine behind every write). No pin register here.
+//! (0x4800 bit 14), as `c-programs/preview/capture_stock.c` (which names the stock routine behind every write). No pin register here.
 //! Interrupt 14 stays masked; the status is polled.
 use crate::hw::{self, clear, read, set, write};
 use crate::tables::*;

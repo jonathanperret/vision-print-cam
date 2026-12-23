@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""printer5's register checks (../../printer5/check_writes.py, check_disasm.py) run on the drive image. Host only.
+"""photo-print's register checks (../../c-programs/photo-print/check_writes.py, check_disasm.py) run on the drive image. Host only.
 
 Same checks, same rules, with these differences, set here and nowhere else:
   * the image is build/drive.elf;
-  * the files that must write no register at all are the game's Rust files (lib.rs and core/) and photo.c instead of printer5's
+  * the files that must write no register at all are the game's Rust files (lib.rs and core/) and photo.c instead of photo-print's
     main.c and stubs.c (stock_loops.S stays: it is linked here too);
-  * nothing else: printer_stock.c is printer5's file, compiled unchanged.
+  * nothing else: printer_stock.c is photo-print's file, compiled unchanged.
 
     python3 tools/p5check.py aggregate OUT.json EXPECT < trace     (as check_writes.py)
     python3 tools/p5check.py report --image RUNS.json... --doom DOOM.json...
@@ -17,7 +17,7 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
-P5 = HERE.parent.parent / 'printer5'
+P5 = HERE.parent.parent / 'c-programs' / 'photo-print'
 sys.path.insert(0, str(P5))
 import check_writes as cw
 

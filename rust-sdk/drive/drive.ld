@@ -1,6 +1,6 @@
 /* Memory map of the drive image: ../devices/devices.ld's windows, all of them the launcher's (tools/ramlaunch.py WINDOWS).
  *
- *   0x02180000  RUNTIME    128K  startup, SDK core, libc, printer5's printer C, the heap
+ *   0x02180000  RUNTIME    128K  startup, SDK core, libc, photo-print's printer C, the heap
  *   0x02200000  STACK       16K
  *   0x02210000  LCD_DMA     64K  the display driver's workspace
  *   0x02220000  EXTRA_RAM  768K  UART, ADC, speaker code, TinyUSB, the Rust code and tables (the town), the SDK's .extra_bss, apx's screen

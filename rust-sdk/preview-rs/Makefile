@@ -2,7 +2,7 @@
 #
 #   make        build/preview-rs.elf + build/preview-rs.manifest.json (same format as the DOOM, preview and vpc-demo builds)
 #
-# The C side is ../../preview/Makefile's, unchanged: the standalone SDK (../../appotech-sdk, which has the panel's TE sync), the same
+# The C side is ../../c-programs/preview/Makefile's, unchanged: the standalone SDK (../../appotech-sdk, which has the panel's TE sync), the same
 # files, flags and defines. Deliberately NOT built, as there: camera.c and camera_files.c (the Action Vision path pulses PD0, a motor
 # phase on this board), the printer, the flash driver, SD, FatFs, JPEG, audio, microphone, battery. Plus spr.c, the two special-register
 # accessors as functions.
@@ -46,10 +46,10 @@ TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_
 RUST_SRCS := $(wildcard src/*.rs ../apx/src/*.rs ../apx-sys/src/*.rs) Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
-    $(RUST_SRCS) spr.c preview.ld Makefile gen_tables.py $(ROOT)/preview/gen_tables.py $(DUMP); \
+    $(RUST_SRCS) spr.c preview.ld Makefile gen_tables.py $(ROOT)/c-programs/preview/gen_tables.py $(DUMP); \
     printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | shasum -a 256 | cut -c1-16)
 
-# ../../preview/Makefile's flags.
+# ../../c-programs/preview/Makefile's flags.
 COMMON := -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections -fno-common -Wall -Wextra
 SDKDEFS := -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID=$(USB_VID) -DAPX_USB_PID=$(USB_PID) -DAPX_USB_FORCE_FULL_SPEED=0 \
     -DAPX_CPU_MHZ=$(CPU_MHZ) -DAPX_SPI_TRACE=0 -DAPX_TRACE_KEEP_WDT=0 -DAPX_LAUNCH_SETTLE_TICKS=0 -DAPX_LAUNCH_TRACE_MODE=0 \
@@ -92,8 +92,8 @@ $(BUILD)/libappotech.a: $(SDK_OBJS) $(BUILD)/sdk/usb_all.o
 $(BUILD)/app/spr.o: spr.c | $(BUILD)/app
 	$(CC) $(APP_CFLAGS) -c $< -o $@
 
-# The ID 39 register table, its config and the scaler filter, cut out of this camera's dump and checked by ../../preview/gen_tables.py.
-$(BUILD)/stock_tables.rs: gen_tables.py $(ROOT)/preview/gen_tables.py $(DUMP) | $(BUILD)
+# The ID 39 register table, its config and the scaler filter, cut out of this camera's dump and checked by ../../c-programs/preview/gen_tables.py.
+$(BUILD)/stock_tables.rs: gen_tables.py $(ROOT)/c-programs/preview/gen_tables.py $(DUMP) | $(BUILD)
 	python3 gen_tables.py $(DUMP) $@
 
 RUSTFLAGS := -Zcodegen-backend=$(BACKEND) -Cpanic=abort \

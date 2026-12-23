@@ -11,7 +11,7 @@
 //!       BACK held 1 s  the other lens (front / selfie), forgetting the places seen        POWER held 3 s  off
 //!
 //! The game (`pd1000-core`) is the original C ported to Rust and checked against it output for output (`check/`). The camera side is
-//! printer5's, run on the camera on 2026-12-21: its sensor, capture and printer C files are linked unchanged (`hw`), and this file
+//! photo-print's, run on the camera on 2026-12-21: its sensor, capture and printer C files are linked unchanged (`hw`), and this file
 //! repeats its main.c's sequences around them. Nothing here touches the flash or the memory card.
 #![no_std]
 
@@ -39,9 +39,9 @@ const PHOTO_W: usize = 640;
 const PHOTO_H: usize = 480;
 const PHOTO_BYTES: usize = PHOTO_W * PHOTO_H * 3 / 2;
 const TICKET_BYTES: usize = receipt::DOTS * receipt::LINES;
-const FRAME_TIMEOUT_TICKS: u32 = TICKS_PER_S; // printer5: the SDK gives a frame one second
-const PHOTO_TIMEOUT_TICKS: u32 = 3 * TICKS_PER_S / 2; // printer5
-const AUTO_RESTARTS: u32 = 2; // printer5
+const FRAME_TIMEOUT_TICKS: u32 = TICKS_PER_S; // photo-print: the SDK gives a frame one second
+const PHOTO_TIMEOUT_TICKS: u32 = 3 * TICKS_PER_S / 2; // photo-print
+const AUTO_RESTARTS: u32 = 2; // photo-print
 const POWER_OFF_MS: u32 = 3000;
 const HOLD_MS: u32 = 1000;
 // The reticle is fixed at the centre: the player turns the camera, guided by the two analysers (owner, 2026-12-21). The game's
@@ -73,7 +73,7 @@ struct Pcm([i16; sound::SAMPLES]);
 #[repr(C, align(32))]
 struct Photo([u8; PHOTO_BYTES]);
 
-// EXTRA_RAM (NOLOAD): the two capture destinations and the frame sent to the panel, as printer5.
+// EXTRA_RAM (NOLOAD): the two capture destinations and the frame sent to the panel, as photo-print.
 #[unsafe(link_section = ".screen_buffer.frames")]
 static mut FRAMES: Frames = Frames([[0; FRAME_BYTES]; 2]);
 #[unsafe(link_section = ".screen_buffer.panel")]
@@ -87,7 +87,7 @@ static mut SCENE: Scene = Scene([0; W * H]);
 static mut TICKET: Ticket = Ticket([0; TICKET_BYTES]);
 #[unsafe(link_section = ".jpeg_buffer.pcm")]
 static mut PCM: Pcm = Pcm([0; sound::SAMPLES]);
-// The application window (NOLOAD): the 640 x 480 photograph, as printer5.
+// The application window (NOLOAD): the 640 x 480 photograph, as photo-print.
 #[unsafe(link_section = ".large_buffer")]
 static mut PHOTO: Photo = Photo([0; PHOTO_BYTES]);
 
@@ -118,7 +118,7 @@ fn ms_now() -> u32 {
 fn expired(deadline: u32) -> bool {
     ticks().wrapping_sub(deadline) as i32 >= 0
 }
-/// printer5's poll: the USB debug link, the keys, the screen DMA, the watchdog (and the UART and speaker, inside apx_maintenance).
+/// photo-print's poll: the USB debug link, the keys, the screen DMA, the watchdog (and the UART and speaker, inside apx_maintenance).
 fn poll() {
     unsafe {
         sys::apx_debug_poll();
@@ -318,7 +318,7 @@ fn sound_wait(max_ms: u32) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the camera
-// printer5's main.c, call for call: the same C functions (sensor_stock.c, capture_stock.c) in the same order.
+// photo-print's main.c, call for call: the same C functions (sensor_stock.c, capture_stock.c) in the same order.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum CamState {
     Idle,
@@ -352,7 +352,7 @@ impl Camera {
     fn frame_free(&self, n: usize) -> bool {
         self.pending != n as i32
     }
-    /// printer5's capture_stop: the first steps of the stock sensor switch, and what stock does before a print.
+    /// photo-print's capture_stop: the first steps of the stock sensor switch, and what stock does before a print.
     fn stop(&mut self) {
         unsafe {
             hw::cap_gate_on();
@@ -362,7 +362,7 @@ impl Camera {
         self.armed = -1;
         self.pending = -1;
     }
-    /// printer5's sensor_start (preview's): the stock sensor switch 0x02049570 for one sensor. Returns whether it is running.
+    /// photo-print's sensor_start (preview's): the stock sensor switch 0x02049570 for one sensor. Returns whether it is running.
     fn start(&mut self, index: u32) -> bool {
         self.lens = index;
         if unsafe { hw::stk_printer_supply_high() } != 0 {
@@ -434,7 +434,7 @@ impl Camera {
         self.frames = 0;
         true
     }
-    /// printer5's live_resume: the capture block back at 320 x 240 and armed, the sensor untouched.
+    /// photo-print's live_resume: the capture block back at 320 x 240 and armed, the sensor untouched.
     fn resume(&mut self) {
         if self.state == CamState::Aborted {
             return;
@@ -457,7 +457,7 @@ impl Camera {
         self.restarts = 0;
         self.frames = 0;
     }
-    /// printer5's preview_poll, but the finished frame is handed to the game instead of the screen: returns it once.
+    /// photo-print's preview_poll, but the finished frame is handed to the game instead of the screen: returns it once.
     fn poll(&mut self) -> Option<usize> {
         if self.state != CamState::Running {
             return None;
@@ -508,7 +508,7 @@ impl Camera {
             if self.restarts < AUTO_RESTARTS {
                 self.restarts += 1;
                 println!("PD1000: sensor {}: no frame for 1 s after {} frames (automatic restart {} of {})", self.lens, self.frames, self.restarts, AUTO_RESTARTS);
-                // printer5 (preview's, not stock): page 0 first, then the start again
+                // photo-print (preview's, not stock): page 0 first, then the start again
                 if unsafe { hw::stk_printer_supply_high() } == 0 {
                     unsafe { hw::stk_reg_write(0x42, 0xfd, 0x00) };
                 }
@@ -531,7 +531,7 @@ impl Camera {
             self.pending = -1;
         }
     }
-    /// One complete scaled frame (printer5's photo_wait_frame).
+    /// One complete scaled frame (photo-print's photo_wait_frame).
     fn wait_frame(&mut self) -> bool {
         let from = ticks();
         let end = from.wrapping_add(PHOTO_TIMEOUT_TICKS);
@@ -552,7 +552,7 @@ impl Camera {
         }
         false
     }
-    /// printer5's take_photo: the scaler at the full 640 x 480, two frames, the second kept, capture stopped.
+    /// photo-print's take_photo: the scaler at the full 640 x 480, two frames, the second kept, capture stopped.
     fn take_photo(&mut self) -> bool {
         display_idle();
         self.stop();
@@ -703,7 +703,7 @@ impl Game {
         cam.resume();
     }
 
-    /// printer5's run_once for a print: the job through its unchanged print path, then the stock 80-line feed.
+    /// photo-print's run_once for a print: the job through its unchanged print path, then the stock 80-line feed.
     fn print(&mut self, ticket: &[u8]) -> Option<hw::pst_outcome> {
         if !self.printer_ok {
             println!("PD1000: printer not ready: nothing printed");
@@ -905,7 +905,7 @@ const K_BACK: u32 = sys::apx_button_APX_BUTTON_EXIT;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
-    // printer5's start: the printer pins as found first (reads only), then the SDK
+    // photo-print's start: the printer pins as found first (reads only), then the SDK
     let mut found: hw::pst_snapshot = unsafe { core::mem::zeroed() };
     unsafe { hw::pst_snapshot(&mut found) };
     unsafe {
@@ -937,7 +937,7 @@ pub extern "C" fn main() -> i32 {
     let mut cam = Camera { state: CamState::Idle, lens: 0, armed: -1, pending: -1, armed_since: 0, started_at: 0, frames: 0, restarts: 0, errors: 0 };
     let mut game = Game { fr: false, resonance: 0, band: 0, lock: 0, last_frame: 0, next_log: 0, next_pulse: 0, next_contact: 0, serial: 0, runs: 0, printer_ok: false };
 
-    // printer5's abort: PB6 high at start means something is wrong; PA9 low and nothing else
+    // photo-print's abort: PB6 high at start means something is wrong; PA9 low and nothing else
     let supply_found_high = unsafe { hw::pst_supply_high() } != 0 || (found.pins[0 /* K_LEVEL */][1 /* bank B */] >> 6) & 1 != 0;
     if supply_found_high {
         unsafe { hw::pst_strobe_low() };
@@ -985,7 +985,7 @@ pub extern "C" fn main() -> i32 {
             println!("PD1000: keys pressed {:x} released {:x} state {:x}", pressed, released, state);
         }
         let now = ms_now();
-        // POWER held 3 s, once released since start (printer5)
+        // POWER held 3 s, once released since start (photo-print)
         if state & K_POWER == 0 {
             power_armed = true;
             power_since = now;
@@ -1060,7 +1060,7 @@ pub extern "C" fn main() -> i32 {
             }
             // No wait between prints and no limit on their number, as in the stock firmware: each print reads the head's temperature
             // band and shortens its pulses when warm, refusing at band 8 (printer_stock.c). The first build's 5 s wait and 16 prints per
-            // launch (both from printer5) were dropped (owner, 2026-12-21).
+            // launch (both from photo-print) were dropped (owner, 2026-12-21).
             game.shoot(&mut cam);
             game.band = 0;
             game.lock = 0;

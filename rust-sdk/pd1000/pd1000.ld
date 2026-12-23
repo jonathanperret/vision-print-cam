@@ -1,15 +1,15 @@
-/* Memory map of the Pocket Dimensional 1000 image: printer5's (../../printer5/printer5.ld) plus the codec bank for the game's buffers.
+/* Memory map of the Pocket Dimensional 1000 image: photo-print's (../../c-programs/photo-print/photo-print.ld) plus the codec bank for the game's buffers.
  *
- *   0x02180000  RUNTIME    128K  startup, SDK core, libc, printer5's sensor/capture/printer C, the game engine's state (.bss)
+ *   0x02180000  RUNTIME    128K  startup, SDK core, libc, photo-print's sensor/capture/printer C, the game engine's state (.bss)
  *   0x02200000  STACK       16K
  *   0x02210000  LCD_DMA     64K  the display driver's workspace
  *   0x02220000  EXTRA_RAM  768K  UART, ADC, audio and TinyUSB code placed by object name as in doom.ld, the Rust code and tables, the
  *                                SDK's .extra_bss, then the two 320 x 240 NV21 capture destinations and the 240 x 320 panel frame
  *   0x022e0000  CODEC_RAM 1152K  .jpeg_buffer (NOLOAD; the name the manifest writer claims this window by): the 320 x 240 RGB565
  *                                viewfinder, the frozen scene, the 384 x 500 receipt, the sound buffer
- *   0x02080000  LOW_RAM    512K  .large_buffer (NOLOAD): the 640 x 480 NV21 photograph, as printer5
+ *   0x02080000  LOW_RAM    512K  .large_buffer (NOLOAD): the 640 x 480 NV21 photograph, as photo-print
  *
- * All six windows are the DOOM image's / printer5's (tools/ramlaunch.py WINDOWS); the launcher zeroes them.
+ * All six windows are the DOOM image's / photo-print's (tools/ramlaunch.py WINDOWS); the launcher zeroes them.
  */
 ENTRY(_start)
 MEMORY { RUNTIME (rwx) : ORIGIN = 0x02180000, LENGTH = 128K

@@ -2,7 +2,7 @@
 
 An example program, and the checks, for the four modules added to [`apx`](../apx) on 2026-12-23: `camera`, `printer`, `card`, `flash`.
 **It has run in the emulator only (`emu-rs`, whose sensors, paper and card are invented models), never on the camera.** What did run on
-the camera is the code underneath: printer5's C files for the sensors and the printer, unchanged; the SDK's one-bit card driver
+the camera is the code underneath: photo-print's C files for the sensors and the printer, unchanged; the SDK's one-bit card driver
 (`sdboot/`); and the flash set-up, which writes the same registers with the same values in the same order as the reader
 `tools/camdump.py` used to dump this camera's flash (compared line by line with `tools/flash-reader/flstub.py`, 2026-12-23).
 
@@ -52,7 +52,7 @@ Each module needs its C files linked; the [Makefile](Makefile) names them. What 
   start if the head's supply reads on.
 - **The paper sensor shares the UART's pin, and nothing else may run while the head heats:** a job first waits for the screen, silences
   the speaker, lets the card finish its writes and empties the UART. A job blocks: about 20 ms a line by printer4's measurement.
-- printer5's limits all stay (pulse length, temperature, paper, time, pages that are mostly black), but not its five seconds between jobs:
+- photo-print's limits all stay (pulse length, temperature, paper, time, pages that are mostly black), but not its five seconds between jobs:
   removed on 2026-12-23, the stock firmware has no such wait (owner).
   Its count of 16 jobs per launch was the program's own and is not repeated. A panic drives the strobe low before anything else.
 - **The flash cannot be written:** the erase and program functions are not declared. The SDK's drivers also answer commands of the USB
@@ -70,18 +70,18 @@ make                      # build/devices.elf, build/devices.manifest.json (Rust
 ```
 
 The built image is in Git (`build/devices.elf`, its manifest and segments; build `20f54400c6b06793`, made on the Mac). Results of 2026-12-23, **in the
-emulator**, 16 runs with printer5's checks:
+emulator**, 16 runs with photo-print's checks:
 
 | What | Result |
 |---|---|
-| Text page, twice; photo from each lens; photo printed after one was saved | every head pass equals the page's bytes; printer5's figures (32,768 pulses for 512 lines, longest 120 units); the second page, asked for soon after the first, printed at once |
+| Text page, twice; photo from each lens; photo printed after one was saved | every head pass equals the page's bytes; photo-print's figures (32,768 pulses for 512 lines, longest 120 units); the second page, asked for soon after the first, printed at once |
 | Print asked for while the live picture runs | refused, `CameraRunning` |
 | No paper; paper out after 80 lines; head hot at the start; head hot after 80 lines | `NoPaper`, `NoPaper`, `TooHot`, `TooHot`, supply off each time |
 | Head supply found on; a motor line found high | sensors and printer not touched, or printer not used |
 | Flash | all 2 MiB have the CRC of `dumps/stock-flash.bin`, in every run |
 | Card | a file read whole; photos saved as `IMG0001`, `IMG0002`, and `IMG0042` beside an existing `IMG0041`; read back by a FAT32 reader of the check's own: every pixel right, the other files unchanged, no lost cluster |
 | No card; an unformatted card | said so; the unformatted card left untouched |
-| Register writes, in the runs and in the disassembly | the flash and card drivers change only the bits listed in `tools/p5check.py`; everything else as printer5's rules allow; nothing but printer5's code writes while the head's supply is on |
+| Register writes, in the runs and in the disassembly | the flash and card drivers change only the bits listed in `tools/p5check.py`; everything else as photo-print's rules allow; nothing but photo-print's code writes while the head's supply is on |
 
 ![live picture](shots/live.png) ![the text page as the emulator draws the paper](shots/page-paper.png)
 

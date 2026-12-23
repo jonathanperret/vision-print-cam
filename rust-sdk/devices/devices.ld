@@ -1,6 +1,6 @@
 /* Memory map of the devices image: ../pd1000/pd1000.ld's windows, all of them the launcher's (tools/ramlaunch.py WINDOWS).
  *
- *   0x02180000  RUNTIME    128K  startup, SDK core, libc, printer5's sensor/capture/printer C, the heap
+ *   0x02180000  RUNTIME    128K  startup, SDK core, libc, photo-print's sensor/capture/printer C, the heap
  *   0x02200000  STACK       16K
  *   0x02210000  LCD_DMA     64K  the display driver's workspace
  *   0x02220000  EXTRA_RAM  768K  UART, ADC, flash, card and FatFs code, TinyUSB, the Rust code and tables, the SDK's .extra_bss,

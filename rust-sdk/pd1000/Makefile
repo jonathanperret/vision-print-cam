@@ -1,16 +1,16 @@
 # pd1000: Pocket Dimensional 1000 (Julien Dorra's photographic hunt) on the Vision Print Camera 211646. RAM image. Build only.
 #
-#   make        build/pd1000.elf + build/pd1000.manifest.json (same format as the DOOM, printer5 and preview-rs builds)
+#   make        build/pd1000.elf + build/pd1000.manifest.json (same format as the DOOM, photo-print and preview-rs builds)
 #
-# C side: printer5's (../../printer5/Makefile): the standalone SDK (../../appotech-sdk) with the same files and flags, plus the SDK's speaker
-# driver (audio.c) for the game's sounds; printer5's sensor_stock.c, capture_stock.c, printer_stock.c and stock_loops.S compiled from where
-# they are, unchanged, with printer5's flags (sensor_stock.c without cross-jumping, as there). Deliberately NOT built, as there: camera.c and
+# C side: photo-print's (../../c-programs/photo-print/Makefile): the standalone SDK (../../appotech-sdk) with the same files and flags, plus the SDK's speaker
+# driver (audio.c) for the game's sounds; photo-print's sensor_stock.c, capture_stock.c, printer_stock.c and stock_loops.S compiled from where
+# they are, unchanged, with photo-print's flags (sensor_stock.c without cross-jumping, as there). Deliberately NOT built, as there: camera.c and
 # camera_files.c (the Action Vision path pulses PD0, a motor phase on this board), the Silvergear printer, the flash driver, SD, FatFs, JPEG,
-# microphone, battery. printer5's main.c and photo.c are not used: src/lib.rs plays their part.
+# microphone, battery. photo-print's main.c and photo.c are not used: src/lib.rs plays their part.
 # Rust side: ../preview-rs/Makefile's: one cargo call (rustc_codegen_gcc, -Zbuild-std) into one static library, linked by GCC.
 ROOT    := $(abspath ../..)
 SDK     := $(ROOT)/appotech-sdk
-P5      := $(ROOT)/printer5
+P5      := $(ROOT)/c-programs/photo-print
 TOOLS   := $(SDK)/tools
 PREFIX  ?= $(SDK)/toolchain/install
 CROSS   ?= $(PREFIX)/bin/or1k-appotech-elf-
@@ -54,7 +54,7 @@ BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $
     $(RUST_SRCS) pd1000.ld Makefile $(DUMP); \
     printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
 
-# printer5's flags.
+# photo-print's flags.
 COMMON := -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections -fno-common -Wall -Wextra
 SDKDEFS := -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID=$(USB_VID) -DAPX_USB_PID=$(USB_PID) -DAPX_USB_FORCE_FULL_SPEED=0 \
     -DAPX_CPU_MHZ=$(CPU_MHZ) -DAPX_SPI_TRACE=0 -DAPX_TRACE_KEEP_WDT=0 -DAPX_LAUNCH_SETTLE_TICKS=0 -DAPX_LAUNCH_TRACE_MODE=0 \
@@ -95,8 +95,8 @@ $(BUILD)/sdk/usb_all.o: $(TUSB_UNIT) | $(BUILD)/sdk
 $(BUILD)/libappotech.a: $(SDK_OBJS) $(BUILD)/sdk/usb_all.o
 	rm -f $@ && $(AR) rcs $@ $^
 
-# printer5's hardware files, from printer5/, with printer5's rules: not LTO (check_disasm.py names their functions), the ID 39 tables
-# cut out of this camera's dump by printer5's gen_tables.py, sensor_stock.c without cross-jumping.
+# photo-print's hardware files, from c-programs/photo-print/, with photo-print's rules: not LTO (check_disasm.py names their functions), the ID 39 tables
+# cut out of this camera's dump by photo-print's gen_tables.py, sensor_stock.c without cross-jumping.
 $(BUILD)/stock_tables.inc: $(P5)/gen_tables.py $(DUMP) | $(BUILD)
 	python3 $(P5)/gen_tables.py $(DUMP) $@
 $(BUILD)/p5/sensor_stock.o: EXTRA_FILE_CFLAGS := -fno-crossjumping

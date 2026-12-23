@@ -18,7 +18,7 @@ set up the *next* call.
 
 | File | What |
 |---|---|
-| [printer_stock.c](../../irqtests/printer_stock.c), [printer_stock.h](../../irqtests/printer_stock.h) | Every register write of the experiment, one stock address each |
+| [printer_stock.c](../../c-programs/irqtests/printer_stock.c), [printer_stock.h](../../c-programs/irqtests/printer_stock.h) | Every register write of the experiment, one stock address each |
 | `stock_loops.S` | The two stock busy loops, instruction for instruction |
 | `main.c` | Start-up as sensorid, the experiment, the report, key and power-off loop. No register write |
 | `stubs.c`, `font.inc`, `printer1.ld`, `Makefile` | As sensorid. SDK sources compiled unchanged from [appotech-sdk](../../appotech-sdk) (branch `vision-211646`) |
@@ -105,7 +105,7 @@ Whether the reading depends on the supply is one thing the run should show.
 
 Bank A, one constant bit per write, read-modify-write: bit 9 in `8000 8040 8080 80c0 8100 8140 81c0 8200`
 (cleared) and `8380` (set); bit 6 in the same except `8000` (set-up, then entry value). Timer 3
-`9830 9834 9838`. Through the SDK's ADC driver: `9170`. The macros in [printer_stock.c](../../irqtests/printer_stock.c)
+`9830 9834 9838`. Through the SDK's ADC driver: `9170`. The macros in [printer_stock.c](../../c-programs/irqtests/printer_stock.c)
 do not compile for any other register or bit, and none can set bit 9 of `8000`, `8080` or `81c0`.
 
 End state: PA9 output low; everything else as after start-up. The SDK's power-off puts PA7 back (mask 0x80).

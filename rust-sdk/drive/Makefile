@@ -4,12 +4,12 @@
 #   make app    build/DRIVE.APX, for /APPS on a memory card (../../sdboot)
 #   make test   the tests of core/ on this machine
 #
-# ../demo/Makefile's: the SDK's speaker driver plays without gaps. Beside it, for the postcard only, printer5's
+# ../demo/Makefile's: the SDK's speaker driver plays without gaps. Beside it, for the postcard only, photo-print's
 # printer files, compiled from where they are, unchanged (../devices/Makefile's rules). Not built: sensors, flash driver, SD, FatFs, the
 # other boards' camera and printer.
 ROOT    := $(abspath ../..)
 SDK     := $(ROOT)/appotech-sdk
-P5      := $(ROOT)/printer5
+P5      := $(ROOT)/c-programs/photo-print
 DUMP    := $(ROOT)/dumps/stock-flash.bin
 TOOLS   := $(SDK)/tools
 PREFIX  ?= $(ROOT)/appotech-sdk/toolchain/install

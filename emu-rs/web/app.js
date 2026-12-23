@@ -16,7 +16,7 @@ const PAPER = "PAPER_STRIP=1";
  *  paper in, timer 3: what an image needs to print. */
 const PRINTER_LAB = "SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc," +
     "838c=0000ffff,8868=0456da2e,8848=01014003,884c=80000001,8850=37010001,8348=00000b43,9094=00000080;ADC1=812;PAPER=present;TIMER3=1;" + PAPER;
-/** pd1000 (../rust-sdk/pd1000, Pocket Dimensional 1000): the printer's bench plus the I2C controller as stock leaves it (as printer5's
+/** pd1000 (../rust-sdk/pd1000, Pocket Dimensional 1000): the printer's bench plus the I2C controller as stock leaves it (as photo-print's
  *  checks), the two invented ID 39 sensors, the capture block fed with the page's scene (the computer's camera, a picture or a
  *  test scene: see "scene" below) and the panel's TE line. */
 const PD1000_LAB = PRINTER_LAB.replace("9094=00000080", "9090=0000008f,9094=00000080") + ";SENSOR=1;DVP=1;TE_MS=16.7";

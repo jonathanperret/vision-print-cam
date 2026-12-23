@@ -1,7 +1,7 @@
 # emu-rs: the camera emulator in Rust, native and in a web page
 
 The emulator of the Vision Print Camera 211646 (AppoTech JT5295). It runs our RAM images unmodified: DOOM, the Rust programs, and the
-experiments (sensorid, preview, printer1 to printer4), with bench models for what those touch, including a thermal head that draws
+C programs (`../c-programs`), with bench models for what those touch, including a thermal head that draws
 the printed paper. One core crate serves two front ends: a headless command line used for checking, and a WebAssembly build shown by a
 small static page. Nothing here talks to USB or to the real camera.
 
@@ -17,13 +17,13 @@ scripted session. The page was only run in headless Chrome: **nobody has looked 
 | Path | What |
 |---|---|
 | [core/](core/src/lib.rs) | `vpc-core`: CPU ([cpu.rs](core/src/cpu.rs)), SoC registers and peripherals ([soc.rs](core/src/soc.rs)), panel ([panel.rs](core/src/panel.rs)), RAM launch ([launch.rs](core/src/launch.rs)), the experiments' bench models and the paper ([lab.rs](core/src/lab.rs)), stock-firmware mode ([stock.rs](core/src/stock.rs), its JPEG decoder [jpeg.rs](core/src/jpeg.rs)). `no_std` + `alloc`, no dependencies, no platform code: log lines, UART lines and audio samples leave through the `Host` trait |
-| [cli/](cli/src/main.rs) | `vpcemu-rs`: headless command line with the C emulator's scripted options, the bench models, the loader pipe; its own small PNG writer ([png.rs](cli/src/png.rs)) |
+| [cli/](cli/src/main.rs) | `vpcemu-rs`: headless command line with the C emulator's scripted options, the bench models; its own small PNG writer ([png.rs](cli/src/png.rs)) |
 | [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports. No wasm-bindgen, no imports |
 | [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, fetching the image), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
 | [copy-assets.sh](copy-assets.sh) | Copies `doom.manifest.json`, the segment files it names and `doom1_e1m1.wad` from the firmware build outputs into `web/assets/`, and, when they have been built, the Rust example image (`hello-rust.manifest.json` and its segments, from `../rust-sdk/example/build/` or `$RUST_IMAGE_DIR`) into `web/assets/rust/` and the Rust demo into `web/assets/rust-demo/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
-| [tools/](tools/check-equivalence.sh) | The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [doom-session.ref](tools/doom-session.ref) (the session as the C emulator ran it), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [browser-check.mjs](tools/browser-check.mjs); [run_lcdprobe.py](tools/run_lcdprobe.py), the host side of the first-light payload |
+| [tools/](tools/check-equivalence.sh) | The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [doom-session.ref](tools/doom-session.ref) (the session as the C emulator ran it), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [browser-check.mjs](tools/browser-check.mjs) |
 | [shots/](shots) | Screenshots from the checks |
 
 `web/assets/` must stay out of git: the WAD is id Software's. The page uses the flash dump and the
@@ -61,13 +61,9 @@ wins: the behaviour before, used by the recorded DOOM session) or `chain` (not t
 
 Other modes:
 
-    target/release/vpcemu-rs run ../printer5/build/printer5.manifest.json --seconds 8 ...   # any RAM image (doom --manifest M --no-wad)
-    python3 tools/run_lcdprobe.py --after 20                                                  # first-light payload, shots/lcdprobe.png
+    target/release/vpcemu-rs run ../c-programs/photo-print/build/photo-print.manifest.json --seconds 8 ...   # any RAM image (doom --manifest M --no-wad)
     target/release/vpcemu-rs stock --seconds 6                                                # the stock firmware from the BootROM (stock.rs)
     tools/stock-tour.sh OUTDIR                                                                # stock firmware: main menu, viewfinder, pages (see "Stock firmware")
-
-`run_lcdprobe.py` loads `../tools/lcdprobe.py` with a stand-in for its USB module and plays its operations into `vpcemu-rs loader`, which
-reads one command per line on stdin (`w ADDR HEX`, `r ADDR LEN`, `call ENTRY PARAM`, `sleep MS` in hex, `shot FILE`, `quit`).
 
 ### Stock firmware (`vpcemu-rs stock`)
 
@@ -159,7 +155,7 @@ MBR and the gap as they were.
     python3 tools/mkfat32.py card.img APPS/PD1000.APX=PD1000.APX            # APPS/AUTOBOOT.TXT=@PD1000.APX starts it hands-free
     target/release/vpcemu-rs run SDBOOT/sd-boot.manifest.json --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
 
-(pd1000 itself also wants the printer5/pd1000 bench: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
+(pd1000 itself also wants the photo-print and pd1000 bench: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
 VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=16.7`.)
 
 The page (DOOM by default; the menu in the bar, or `?prog=rust`, runs the Rust example of [../rust-sdk](../rust-sdk/REPORT.md) instead, without a WAD; SHUTTER makes it panic on purpose; `?prog=demo` runs the larger Rust demo of [../rust-sdk/demo](../rust-sdk/demo/README.md)). In the programs that print, the paper comes out above the camera, with "Tear off" and "Save PNG":
@@ -235,8 +231,6 @@ per emulated second, apart from the first seconds after loading and one second a
   check file identical, every screenshot pixel-identical. The logs differ only by this emulator's own summary lines and by which
   registers the "unmodelled SPR" log lines name (the copies listed slightly different registers as known). A printer4 run's write
   trace (5.1 million lines) and head log were also compared byte for byte: identical.
-- **The first-light payload**: `tools/run_lcdprobe.py` with and without `--after 20` gives the same console text and pixel-identical
-  screenshots as the C emulator's (pixel sha256 `ec8f4775…32bc` with `--after 20`, `e970ff46…ab4c` without).
 - **The paper**: the printer4 run draws its 48-line pattern with "HELLO" readable, plus the 80-line feed (128 dot rows); the page shows
   it after PRINT and empties it on Tear off (browser check). Not compared with a real print beyond that orientation.
 
@@ -259,7 +253,7 @@ per emulated second, apart from the first seconds after loading and one second a
 
 - **CPU** ([cpu.rs](core/src/cpu.rs)): OpenRISC ORBIS32, little endian, no delay slots, `l.jal`/`l.jalr` link PC+4 (docs/TOOLCHAIN.md
   and SOC_IDENTIFICATION.md of the reference project; the BootROM disassembly has no slot instructions either). All instructions that
-  occur in `doom.disasm` and `lcdprobe.disasm`, plus `l.cmov`, `l.ff1`, `l.ext*`, `l.rfe`, `l.addc`. An unknown instruction is logged
+  occur in `doom.disasm` and the first screen test's disassembly, plus `l.cmov`, `l.ff1`, `l.ext*`, `l.rfe`, `l.addc`. An unknown instruction is logged
   with its PC and raises the illegal-instruction exception.
 - **Exceptions**: the SDK's layout (sdk/src/exception.c): 16-byte slots at address = vector number (0x20 bus error, 0x70 illegal
   instruction), EPCR/EEAR/ESR in SPRs 0x20/0x30/0x40. A fault with no handler installed stops the emulator. **No interrupts** in RAM
@@ -268,7 +262,7 @@ per emulated second, apart from the first seconds after loading and one second a
   executed. Anything else is a bus error.
 - **Launch state** ([launch.rs](core/src/launch.rs), after tools/ramlaunch.py): reservation windows zeroed, segments, WAD at
   0x02000000, footer at 0x0217fff0; entry with r3 = 0x02000000 and r9 = 0x102564 as the BootROM's 0xCB helper at 0x102530 does, r1 just
-  below the loader's stack 0x4f6c. Registers start with the values `tools/lcdprobe.py` read from the real camera in loader mode
+  below the loader's stack 0x4f6c. Registers start with the values the first screen test (removed since) read from the real camera in loader mode
   (logs/lcdprobe-20261220-165202.json, "before"), the PM chip likewise, plus the 96 MHz PLL pair and timer set-up that sdk/src/clock.c
   insists on. RAM outside the windows is filled with pseudo-random bytes (on the camera it holds old data).
 - **Time**: one cycle per instruction, three more for a taken branch or jump. That reproduces both figures research/clock.md gives for

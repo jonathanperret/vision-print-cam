@@ -20,7 +20,7 @@ Silvergear, `research/sd.md`). The board file already says one bit; keep it so.
 ## Step 1: the launcher from RAM (no flash; ready for the camera)
 
 Built here for `vision-211646` (`make BOARD=vision-211646 EXAMPLE=sd-boot` in `appotech-sdk`, build `04b2fd8fa2bff290`, the files in
-`sdboot/build/`). In `emu-rs` with printer5's stock-like start state it draws its menu upright ("NO SD CARD" without a card), and the only pin registers it changes besides the screen's PE2 are bank A bits 0..2 (PA0..PA2: pull-up and peripheral
+`sdboot/build/`). In `emu-rs` with photo-print's stock-like start state it draws its menu upright ("NO SD CARD" without a card), and the only pin registers it changes besides the screen's PE2 are bank A bits 0..2 (PA0..PA2: pull-up and peripheral
 function, the one-bit SD pins) and bit 16 of the pin mux `0x8344`. No printer pin, no PE15. `SD-PINS.md` compares the SD driver's
 writes with this camera's own firmware: the same registers and bits, except that the SDK made PA1 an output where stock makes it an
 input. `appotech-sdk-sd-pins.patch` makes the SDK follow stock on this board (`APX_SD_PA1_INPUT` in `boards/vision-211646/board.h`,
@@ -114,7 +114,7 @@ Never put a file of that name on a card. Details: `STOCK-UPDATER.md` (static ana
   (`0x9800 = 0x701`, seen from the hook), which also advances on its own so that every wait ends.
 
 `BOOT.APX` must be an SDK image built with the SDK's cold-boot code: the launcher (`examples/sd-boot`) is one; our Rust images and
-printer5 deliberately leave that code out (the flash driver comes with it) and panic if entered cold. So the arrangement is
+photo-print deliberately leave that code out (the flash driver comes with it) and panic if entered cold. So the arrangement is
 **BootROM -> hook -> `BOOT.APX` = the launcher -> any `.APX`** (started the usual way, as in step 1).
 
 **Rehearsed in `emu-rs`** (stock mode: the real BootROM, the vendor bootstrap, the patched dump; needs `--bootrom`):

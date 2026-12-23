@@ -1,13 +1,12 @@
 //! vpcemu-rs: headless command line for the emulator core, with the scripted options of the retired C emulator
-//! (`vpcemu doom --headless ...`; its output on stderr has the same form), the bench models of the experiments
-//! (lab.rs; their C-era environment variables VPCEMU_* are accepted as aliases of the options) and the
-//! BootROM-loader pipe that tools/run_lcdprobe.py drives.
+//! (`vpcemu doom --headless ...`; its output on stderr has the same form), and the bench models of the experiments
+//! (lab.rs; their C-era environment variables VPCEMU_* are accepted as aliases of the options).
 use std::fs;
-use std::io::{BufRead, BufWriter, Seek, SeekFrom, Write};
+use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use vpc_core::lab::{LabOptions, Trace, DOTS};
-use vpc_core::{key_index, launch, Emu, Host, Keys, DDR_BASE, STOP_NAMES, STOP_RETURN, VIEW_H, VIEW_W};
+use vpc_core::{key_index, launch, Emu, Host, Keys, DDR_BASE, STOP_NAMES, VIEW_H, VIEW_W};
 
 mod png;
 
@@ -83,8 +82,6 @@ fn usage() -> ! {
     eprint!(
         "usage: vpcemu-rs doom [options]   launch the DOOM build as tools/ramlaunch.py does, headless\n\
          \x20      vpcemu-rs run MANIFEST [options]  launch any RAM image of ours (doom --manifest MANIFEST --no-wad)\n\
-         \x20      vpcemu-rs loader [options] a BootROM-loader session driven over stdin (tools/run_lcdprobe.py):\n\
-         \x20                                 w ADDR HEX, r ADDR LEN, call ENTRY PARAM, sleep MS (hex), shot FILE, quit\n\
          \x20      vpcemu-rs stock [options]  cold-boot the stock firmware: BootROM, then dumps/stock-flash.bin\n\
          \x20                                 (flash writes go to a copy in memory, logged; the file is never written)\n\
          \x20 --seconds N           emulated seconds to run (default 10)\n\
@@ -309,7 +306,7 @@ impl Run {
 
 fn main() {
     let mut args: Vec<String> = std::env::args().collect();
-    if args.len() < 2 || !matches!(args[1].as_str(), "doom" | "stock" | "run" | "loader") {
+    if args.len() < 2 || !matches!(args[1].as_str(), "doom" | "stock" | "run") {
         usage();
     }
     if args[1] == "run" {
@@ -320,7 +317,6 @@ fn main() {
         args.splice(2..2, ["--manifest".to_string(), manifest, "--no-wad".to_string()]);
     }
     let stock = args[1] == "stock";
-    let loader = args[1] == "loader";
     let mut lab = LabOptions::default();
     let mut lab_on = false;
     let mut trace_files: [Option<String>; 3] = [None, None, None];
@@ -566,12 +562,6 @@ fn main() {
         end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref(), flash_out.as_deref());
         return;
     }
-    if loader {
-        let mut run = Run { emu, keys, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: None, pc_trace: Vec::new() };
-        loader_pipe(&mut run);
-        end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref(), flash_out.as_deref());
-        return;
-    }
     eprintln!("launching {}", manifest);
     let text = fs::read_to_string(&manifest).unwrap_or_else(|_| die(format!("cannot open {}", manifest)));
     let dir = Path::new(&manifest).parent().map(Path::to_path_buf).unwrap_or_default();
@@ -640,77 +630,6 @@ fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&st
             Ok(()) => eprintln!("vpcemu-rs: paper: {} dot rows ({:.1} mm) written to {}", paper.rows, paper.rows as f64 / 8.0, path),
             Err(_) => eprintln!("vpcemu-rs: cannot write {}", path),
         }
-    }
-}
-
-/// The host side of a BootROM-loader session, one command per line on stdin, one reply line on stdout (the C
-/// emulator's `loader` mode, which tools/run_lcdprobe.py drives).
-fn loader_pipe(run: &mut Run) {
-    let stdin = std::io::stdin();
-    let mut out = std::io::stdout();
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
-        let words: Vec<&str> = line.split_whitespace().collect();
-        let hexarg = |k: usize| words.get(k).and_then(|w| u32::from_str_radix(w, 16).ok());
-        let reply = match words.first().copied().unwrap_or("") {
-            "w" => {
-                // w ADDRESS HEXBYTES
-                let (Some(mut address), Some(hex)) = (hexarg(1), words.get(2)) else {
-                    let _ = writeln!(out, "error");
-                    let _ = out.flush();
-                    continue;
-                };
-                let mut ok = true;
-                let bytes = hex.as_bytes();
-                for pair in bytes.chunks(2) {
-                    let Some(byte) = std::str::from_utf8(pair).ok().and_then(|t| u8::from_str_radix(t, 16).ok()) else { break };
-                    match run.emu.mem_mut(address, 1) {
-                        Some(p) => p[0] = byte,
-                        None => {
-                            ok = false;
-                            break;
-                        }
-                    }
-                    address = address.wrapping_add(1);
-                }
-                if ok { "ok".to_string() } else { "error".to_string() }
-            }
-            "r" => {
-                // r ADDRESS LENGTH
-                match (hexarg(1), hexarg(2)) {
-                    (Some(a), Some(n)) => match run.emu.mem(a, n) {
-                        Some(m) => m.iter().map(|b| format!("{:02x}", b)).collect(),
-                        None => "error".to_string(),
-                    },
-                    _ => "error".to_string(),
-                }
-            }
-            "call" => {
-                // call ENTRY PARAMETER: until it returns to the loader, at most 60 emulated seconds
-                run.emu.enter(hexarg(1).unwrap_or(0), hexarg(2).unwrap_or(0));
-                run.advance(60.0);
-                let r = run.emu.stop_reason;
-                if r == STOP_RETURN {
-                    run.emu.stop_reason = 0;
-                }
-                if r == STOP_RETURN { "ok".to_string() } else if r != 0 { STOP_NAMES[r as usize].to_string() } else { "timeout".to_string() }
-            }
-            "sleep" => {
-                // sleep MILLISECONDS (hex): time passes, no code runs
-                run.emu.cycles += hexarg(1).unwrap_or(0) as u64 * (run.emu.cpu_hz / 1000) as u64;
-                run.emu.service();
-                "ok".to_string()
-            }
-            "shot" => {
-                let path = line[4..].trim().to_string();
-                run.screenshot(&path);
-                "ok".to_string()
-            }
-            "quit" => break,
-            _ => "error".to_string(),
-        };
-        let _ = writeln!(out, "{}", reply);
-        let _ = out.flush();
     }
 }
 

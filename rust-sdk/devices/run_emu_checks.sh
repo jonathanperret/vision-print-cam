@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run the devices image in the Rust emulator with printer5's bench models and checks (see tools/p5check.py). Host only: no USB, no camera.
+# Run the devices image in the Rust emulator with photo-print's bench models and checks (see tools/p5check.py). Host only: no USB, no camera.
 #   (cd ../../emu-rs && cargo build --release -p vpcemu-rs) && make && ./run_emu_checks.sh
 # Needs the DOOM image's write lists, as ../pd1000/run_emu_checks.sh. The sensors, the capture block, the paper and the card are the
 # emulator's invented models: these runs check the program and its register writes, not the hardware.
@@ -11,7 +11,7 @@ ROOT=../..
 EMU=$ROOT/emu-rs/target/release/vpcemu-rs
 CHECK="python3 tools/p5check.py"
 PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/devices.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
-DOOM_JSON="$(ls $ROOT/printer5/emu-out/doom-*.json) $(ls $ROOT/preview/emu-out/doom-*.json)"
+DOOM_JSON="$(ls $ROOT/c-programs/photo-print/emu-out/doom-*.json) $(ls $ROOT/c-programs/preview/emu-out/doom-*.json)"
 export VPCEMU_TIMER3=1 VPCEMU_TE_MS=16.7 VPCEMU_SENSOR=1 VPCEMU_DVP=1
 python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm
 python3 -c "import sys; sys.stdout.buffer.write(bytes((i*7+i//251)&255 for i in range(5000)))" > emu-out/hello.txt
@@ -22,7 +22,7 @@ head -c 67108864 /dev/zero > emu-out/card-blank.img
 STOCKLIKE="8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc,838c=0000ffff,8868=0456da2e,8848=01014003,884c=80000001,8850=37010001,8348=00000b43,9090=0000008f,9094=00000080"
 GOOD="VPCEMU_SPR=$STOCKLIKE VPCEMU_ADC1=812 VPCEMU_PAPER=present"
 
-run() {   # name, expect (printer5/check_writes.py), lines the head must get (0: no head check), page lines, seconds, options, "--", environment
+run() {   # name, expect (c-programs/photo-print/check_writes.py), lines the head must get (0: no head check), page lines, seconds, options, "--", environment
     local name=$1 expect=$2 lines=$3 page=$4 seconds=$5; shift 5
     local options=()
     while [ "$1" != "--" ]; do options+=("$1"); shift; done; shift
@@ -32,7 +32,7 @@ run() {   # name, expect (printer5/check_writes.py), lines the head must get (0:
         --seconds "$seconds" -v 2> emu-out/"$name".log | $CHECK aggregate emu-out/"$name".json "$expect" 2> /dev/null
     sed -n 's/.*\(devices: .*\)/   \1/p; s/.*\(apx: .*\)/   \1/p; s/.*\(RUST PANIC.*\)/   \1/p' emu-out/"$name".log | awk '!seen[$0]++' | cut -c1-230
     if [ "$lines" != 0 ]; then
-        python3 $ROOT/printer5/check_head.py emu-out/"$name".head --buffer emu-out/"$name"-page.raw --lines "$page" --expect-lines "$lines" \
+        python3 $ROOT/c-programs/photo-print/check_head.py emu-out/"$name".head --buffer emu-out/"$name"-page.raw --lines "$page" --expect-lines "$lines" \
             --png emu-out/"$name"-printed.png > emu-out/"$name".head.txt || true
         grep -E "^problems" emu-out/"$name".head.txt | cut -c1-200
     fi

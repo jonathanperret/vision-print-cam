@@ -1,7 +1,7 @@
 # Pocket Dimensional 1000 on the camera
 
 Julien Dorra's photographic hunt (github.com/juliendorra/pocket-dimensional-1000, read at commit `ba2c30fe`), as a RAM image for this
-camera: the game's engine ported to Rust, the camera side taken from `printer5/`. Done in a cloud session on 2026-12-21. **The owner
+camera: the game's engine ported to Rust, the camera side taken from `c-programs/photo-print/`. Done in a cloud session on 2026-12-21. **The owner
 played the first build (`4edc72e47faaf1ed`) on the camera on 2026-12-21**, started from the memory card (`sdboot/`; it printed a
 500-line receipt, figures in `HISTORY.md`), and found the reticle movement of no use, which led to the
 second build (fixed reticle, second analyser on the right, no wait and no limit between prints; `7b280a2871f4b44f`, started on the
@@ -74,9 +74,9 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
 |---|---|
 | `core/` | `pd1000-core`, no_std, no allocation: `hunt.rs` (scan, place memory, anchors, the six forms, development: the game's `hunt.c` and `place.h`), `lcd.rs` (viewfinder, `lcd.h`), `sound.rs` (the four 8 kHz cues, `sound.h`), `receipt.rs` (readings with the browser's rounding, the ticket layout of `web/game.js` and the grey curve of `web/thermal.js`), `glyphs.rs` |
 | `check/` | Host crate that compiles the game's own C (`PD_UPSTREAM=…/pocket-dimensional-1000 cargo run --release -- FIXTURES`) and compares it with `core/` call by call |
-| `src/lib.rs` | The camera program: screen (RGB565 to the panel's NV21 order as the game's `survey.c` does), sound (the SDK's speaker driver), keys, the camera (printer5's `main.c` sequences around its unchanged `sensor_stock.c` and `capture_stock.c`), the print (printer5's `printer_stock.c`, unchanged: `pst_job` with a 500-line receipt and the stock 80-line feed) |
-| `src/hw_sys.rs` | bindgen of printer5's three headers |
-| `run_emu_checks.sh`, `tools/p5check.py` | printer5's checks on this image (below) |
+| `src/lib.rs` | The camera program: screen (RGB565 to the panel's NV21 order as the game's `survey.c` does), sound (the SDK's speaker driver), keys, the camera (photo-print's `main.c` sequences around its unchanged `sensor_stock.c` and `capture_stock.c`), the print (photo-print's `printer_stock.c`, unchanged: `pst_job` with a 500-line receipt and the stock 80-line feed) |
+| `src/hw_sys.rs` | bindgen of photo-print's three headers |
+| `run_emu_checks.sh`, `tools/p5check.py` | photo-print's checks on this image (below) |
 | `tools/gen_scene.py` | synthetic scenes for the emulator's capture block (`--scene`) |
 
 ## What was checked
@@ -91,14 +91,14 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
   the other lens; no shot on a blank wall; paper absent (refused before heating), paper running out at 10 s and the head turning hot at
   10 s (stopped after 110 lines, no feed; 112 with the emulator rebuilt on 2026-12-21, and 114 for the first build on it, so the
   script's `steps:440` for these two runs now reports a difference that is only timing), too hot at the start (refused), PB6 found high at start (nothing done), a motor phase or the
-  latch in the wrong state (printer refused for the launch); French, sound off and power-off. printer5's rules, through `tools/p5check.py`:
+  latch in the wrong state (printer refused for the launch); French, sound off and power-off. photo-print's rules, through `tools/p5check.py`:
   every register write against the DOOM image's (234 registers, no problem), what is written while PB6 is high (only `printer_stock.c`
   and the SDK files it calls), PA9 rising only in `strobe_pulse`, the motor phase sequence (2320 half-steps per print, the stock order),
   the disassembly (`check_disasm.py`: no register write from the game's Rust files, the three stock loops byte-identical, no problem),
   and the head: every pass of every line as the stock print loop would send it for the receipt in memory (500 lines, 0 differences;
   in the two-print run the first print is compared with the second receipt, so the receipt number's passes differ, as expected).
 - **Speed in the emulator**: the viewfinder at about 11 to 12 frames per second (the sensor's own rate is about 12); development
-  1.8 to 2.3 s; the print 9.35 s with PB6 on (32,000 strobes, at most 120 units each, 5.5 s of heating in all, as printer5's 512-line
+  1.8 to 2.3 s; the print 9.35 s with PB6 on (32,000 strobes, at most 120 units each, 5.5 s of heating in all, as photo-print's 512-line
   photo scaled to 500 lines).
 
 ## Differences from the game
@@ -124,7 +124,7 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
 
 ## Risks before the first launch
 
-- Only the first build was played on the camera (owner, 2026-12-21: the game runs and printed a receipt; see above). The sensor, capture and printer code is printer5's, unchanged and proven there ("it's all perfect"), but
+- Only the first build was played on the camera (owner, 2026-12-21: the game runs and printed a receipt; see above). The sensor, capture and printer code is photo-print's, unchanged and proven there ("it's all perfect"), but
   this program drives it in a new combination (sound, the game's computation between frames, a 500-line receipt).
 - The emulator's sensors, capture block, TE line and thermal head are invented models; their timing is not the camera's.
 - The paper's darkness for a given heat is invented in the emulator; the receipt's greys on real paper are unknown.
