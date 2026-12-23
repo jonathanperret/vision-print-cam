@@ -86,7 +86,7 @@ through library calls. The ABI is otherwise GCC's or1k ABI. Only this patched GC
 - Side effects: `cfg(target_arch = "sparc")` is true, so a crate with SPARC-specific code would take the wrong branch (none met:
   `core`, `alloc`, `compiler_builtins`, embedded-graphics and its dependencies built and ran). `asm!` accepts SPARC register
   names; with the generic `reg` class the text goes to GCC as it is, and `l.mfspr`/`l.mtspr` assembled correctly (compiled and
-  read, not executed). A `[[bin]]` crate cannot be linked by rustc: it writes one small object itself with SPARC's ELF machine
+  read; since 2026-12-23 `apx/src/spr.rs` does this, run in the emulator). A `[[bin]]` crate cannot be linked by rustc: it writes one small object itself with SPARC's ELF machine
   number and the linker rejects it (run); hence the static library.
 - The clean fix is a patch to rustc: an `Or1k` entry in `Arch` and a `callconv/or1k.rs` of about 40 lines with the rules above.
   That means building rustc (and rustc_codegen_gcc against it) instead of using the nightly, or getting the target accepted

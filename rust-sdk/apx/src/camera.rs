@@ -1,7 +1,7 @@
 //! The two image sensors: a live 320 x 240 picture, and 640 x 480 photos.
 //!
-//! The register sequences are photo-print's C files (`sensor_stock.c`, `capture_stock.c`), copied from this camera's own firmware and run
-//! on the camera; this module calls them in the order photo-print and Pocket Dimensional 1000 do. The SDK's own camera driver is for another
+//! The register sequences ([`crate::sensor`], [`crate::capture`]) are copied from this camera's own firmware; this module calls them in
+//! the order photo-print and Pocket Dimensional 1000 do. The SDK's own camera driver is for another
 //! board and must not be linked: it pulses PD0, a motor line of the printer here.
 //!
 //! ```ignore
@@ -16,7 +16,8 @@
 //! ```
 //! Pictures are NV21: a plane of brightness (luma), then a plane of V, U pairs, one for each 2 x 2 pixels.
 use crate::println;
-use crate::sys::{self, camera as hw};
+use crate::sensor::{self, ACK, IdRead, Phase, SKIPPED, TIMEOUT};
+use crate::{capture, sys};
 use crate::time::{Instant, TICK_HZ};
 use core::sync::atomic::{AtomicBool, Ordering};
 use embedded_graphics::{Pixel, draw_target::DrawTarget, geometry::{OriginDimensions, Size}, pixelcolor::{Gray8, GrayColor}};
@@ -42,7 +43,6 @@ struct PhotoBuf {
 const LIVE_BYTES: usize = size_of::<LiveBuf>();
 const PHOTO_BYTES: usize = size_of::<PhotoBuf>();
 const _: () = assert!(LIVE_BYTES == WIDTH * HEIGHT * 3 / 2 && PHOTO_BYTES == PHOTO_WIDTH * PHOTO_HEIGHT * 3 / 2);
-const _: () = assert!(PHOTO_WIDTH as u32 == hw::PHOTO_CAPTURE_PITCH && PHOTO_HEIGHT as u32 == hw::PHOTO_CAPTURE_H);
 
 // NOLOAD sections: never stored in the image.
 #[unsafe(link_section = ".screen_buffer.apx_live")]
@@ -175,45 +175,42 @@ impl Camera {
 
     /// photo-print's `sensor_start`: the stock sensor switch 0x02049570.
     fn bring_up(&mut self, index: u32) -> Result<(), CameraError> {
-        if unsafe { hw::stk_printer_supply_high() } != 0 {
+        if sensor::printer_supply_high() {
             return Err(CameraError::HeadSupplyOn);
         }
         self.capture_off();
-        unsafe {
-            let mut first_stop: hw::stk_phase = core::mem::zeroed();
-            hw::stk_select(index);
-            hw::stk_bus_setup(&mut first_stop);
-            let mut id = 0;
-            for profile in &*&raw const hw::stk_profiles {
-                let mut r: hw::stk_id_read = core::mem::zeroed();
-                hw::stk_id_read(profile, &mut r);
-                let answered = r.address_w.result as u32 == hw::STK_ACK && r.address_r.result as u32 == hw::STK_ACK;
-                let read = r.data.result as u32 != hw::STK_TIMEOUT && r.data.result as u32 != hw::STK_SKIPPED;
-                if answered && read && r.value == profile.id {
-                    id = profile.id;
-                    break;
-                }
+        let mut first_stop = Phase { result: SKIPPED, status: 0 };
+        sensor::select(index);
+        sensor::bus_setup(&mut first_stop);
+        let mut id = 0;
+        for profile in &sensor::PROFILES {
+            let mut r = IdRead::new();
+            sensor::id_read(profile, &mut r);
+            let answered = r.address_w.result == ACK && r.address_r.result == ACK;
+            let read = r.data.result != TIMEOUT && r.data.result != SKIPPED;
+            if answered && read && r.value == profile.id {
+                id = profile.id;
+                break;
             }
-            if id != 0x39 {
-                return Err(CameraError::NoSensor);
-            }
-            let mut result = hw::STK_SKIPPED;
-            let pair = hw::stk_program_id39(&mut result);
-            if result != hw::STK_ACK {
-                return Err(CameraError::Setup { pair });
-            }
-            hw::stk_mclk_id39();
-            hw::stk_dvp_pins();
-            hw::cap_dvp_setup_id39();
-            self.arm_first();
-            let orientation = hw::stk_orientation_id39(index);
-            sys::apx_delay_ms(400);
-            hw::cap_enable();
-            hw::cap_disable();
-            let effect = hw::stk_effect_none_id39();
-            if orientation != hw::STK_ACK || effect != hw::STK_ACK {
-                println!("apx: camera: a write after the register table was not acknowledged; going on");
-            }
+        }
+        if id != 0x39 {
+            return Err(CameraError::NoSensor);
+        }
+        let (pair, result) = sensor::program_id39();
+        if result != ACK {
+            return Err(CameraError::Setup { pair });
+        }
+        sensor::mclk_id39();
+        sensor::dvp_pins();
+        capture::dvp_setup_id39();
+        self.arm_first();
+        let orientation = sensor::orientation_id39(index);
+        unsafe { sys::apx_delay_ms(400) };
+        capture::enable();
+        capture::disable();
+        let effect = sensor::effect_none_id39();
+        if orientation != ACK || effect != ACK {
+            println!("apx: camera: a write after the register table was not acknowledged; going on");
         }
         self.capture_on();
         Ok(())
@@ -223,22 +220,20 @@ impl Camera {
     fn arm_first(&mut self) {
         hand_over(live(0));
         hand_over(live(1));
-        unsafe { hw::cap_scaled_start(&raw mut (*live(0)).luma as *mut u8, &raw mut (*live(0)).chroma as *mut u8, WIDTH as u32, HEIGHT as u32, WIDTH as u32) };
+        unsafe { capture::scaled_start(&raw mut (*live(0)).luma as *mut u8, &raw mut (*live(0)).chroma as *mut u8, WIDTH as u32, HEIGHT as u32, WIDTH as u32) };
     }
     fn capture_on(&mut self) {
         CAPTURING.store(true, Ordering::Relaxed);
-        unsafe { hw::cap_enable() };
+        capture::enable();
         self.armed = Some(0);
         self.armed_since = Instant::now();
         self.pictures = 0;
     }
     /// Stock 0x0202feb0(0): nothing writes into memory from here on.
     fn capture_off(&mut self) {
-        unsafe {
-            hw::cap_gate_on();
-            hw::cap_disable();
-            hw::cap_scaled_off();
-        }
+        capture::gate_on();
+        capture::disable();
+        capture::scaled_off();
         self.armed = None;
         CAPTURING.store(false, Ordering::Relaxed);
     }
@@ -258,7 +253,7 @@ impl Camera {
             State::Off => return Err(CameraError::NotStarted),
             State::Failed(e) => return Err(e),
         }
-        if unsafe { hw::stk_printer_supply_high() } != 0 {
+        if sensor::printer_supply_high() {
             return Err(CameraError::HeadSupplyOn);
         }
         self.capture_off();
@@ -277,8 +272,8 @@ impl Camera {
         }
         if let Some(done) = self.armed {
             let status = self.status();
-            if status & hw::CAP_STATUS_SCALED_DONE != 0 && unsafe { hw::cap_armed() } == 0 {
-                unsafe { hw::cap_ack(status & !hw::CAP_STATUS_ERRORS) };
+            if status & capture::STATUS_SCALED_DONE != 0 && !capture::armed() {
+                capture::ack(status & !capture::STATUS_ERRORS);
                 // The other buffer is free: a LiveFrame borrows the Camera, so none is out while this runs.
                 self.arm(done ^ 1);
                 take_back(live(done));
@@ -290,8 +285,8 @@ impl Camera {
             if self.restarts < RESTARTS {
                 self.restarts += 1;
                 println!("apx: camera: no picture for 1 s after {}: restart {} of {}", self.pictures, self.restarts, RESTARTS);
-                if unsafe { hw::stk_printer_supply_high() } == 0 {
-                    unsafe { hw::stk_reg_write(0x42, 0xfd, 0x00) }; // photo-print: the sensor's register page 0 first
+                if !sensor::printer_supply_high() {
+                    sensor::reg_write(0x42, 0xfd, 0x00); // photo-print: the sensor's register page 0 first
                 }
                 let _ = self.start_sensor(self.lens);
             } else {
@@ -304,22 +299,20 @@ impl Camera {
     }
 
     fn arm(&mut self, n: usize) {
-        unsafe { hw::cap_rearm(&raw mut (*live(n)).luma as *mut u8, &raw mut (*live(n)).chroma as *mut u8) };
+        unsafe { capture::rearm(&raw mut (*live(n)).luma as *mut u8, &raw mut (*live(n)).chroma as *mut u8) };
         self.armed = Some(n);
         self.armed_since = Instant::now();
     }
 
     /// The capture's status, its error events counted and recovered from as the stock interrupt handler does.
     fn status(&mut self) -> u32 {
-        unsafe {
-            let status = hw::cap_status();
-            if status & hw::CAP_STATUS_ERRORS != 0 {
-                self.errors += 1;
-                hw::cap_recover(status);
-                hw::cap_ack(status & hw::CAP_STATUS_ERRORS);
-            }
-            status
+        let status = capture::status();
+        if status & capture::STATUS_ERRORS != 0 {
+            self.errors += 1;
+            capture::recover(status);
+            capture::ack(status & capture::STATUS_ERRORS);
         }
+        status
     }
 
     /// Takes a 640 x 480 photo and leaves the capture stopped: [`resume`](Self::resume) for the live picture. As photo-print does, the
@@ -330,7 +323,7 @@ impl Camera {
             State::Off => return Err(CameraError::NotStarted),
             State::Failed(e) => return Err(e),
         }
-        if unsafe { hw::stk_printer_supply_high() } != 0 {
+        if sensor::printer_supply_high() {
             return Err(CameraError::HeadSupplyOn);
         }
         crate::display::wait_idle();
@@ -338,12 +331,12 @@ impl Camera {
         let photo = &raw mut PHOTO;
         let (luma, chroma) = unsafe { (&raw mut (*photo).luma as *mut u8, &raw mut (*photo).chroma as *mut u8) };
         hand_over(photo);
-        unsafe { hw::cap_scaled_start(luma, chroma, PHOTO_WIDTH as u32, PHOTO_HEIGHT as u32, PHOTO_WIDTH as u32) };
+        unsafe { capture::scaled_start(luma, chroma, PHOTO_WIDTH as u32, PHOTO_HEIGHT as u32, PHOTO_WIDTH as u32) };
         CAPTURING.store(true, Ordering::Relaxed);
-        unsafe { hw::cap_enable() };
+        capture::enable();
         let mut ok = self.wait_photo();
         if ok {
-            unsafe { hw::cap_rearm(luma, chroma) };
+            unsafe { capture::rearm(luma, chroma) };
             ok = self.wait_photo();
         }
         self.capture_off();
@@ -356,8 +349,8 @@ impl Camera {
         while from.ticks_since() < PHOTO_TIMEOUT_TICKS {
             crate::service();
             let status = self.status();
-            if status & hw::CAP_STATUS_SCALED_DONE != 0 && unsafe { hw::cap_armed() } == 0 {
-                unsafe { hw::cap_ack(status & !hw::CAP_STATUS_ERRORS) };
+            if status & capture::STATUS_SCALED_DONE != 0 && !capture::armed() {
+                capture::ack(status & !capture::STATUS_ERRORS);
                 return true;
             }
         }

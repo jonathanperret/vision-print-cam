@@ -127,7 +127,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `c-programs/cputests/` | Times or guards code sent over USB (tests C1 to C7). Ran, all done: `RESULTS.md` |
 | `sdboot/` | Launcher that starts images from the memory card. Ran, from RAM. `hook/`: the same at power-on, **would need the flash** |
 | **Rust** `rust-sdk/` | `REPORT.md`, `NOTES.md`: how Rust works on this CPU |
-| `rust-sdk/apx/`, `apx-sys/` | Our Rust library: screen, keys (several at once: `multikeys`), sensors, printer, card, flash (read only) |
+| `rust-sdk/apx/`, `apx-sys/` | Our Rust library: screen, keys (several at once: `multikeys`), sensors, printer, card, flash (read only). The sensors need no C but the SDK's (feature `camera`; `sensor` for a program with its own buffers); the printer still uses photo-print's |
 | `rust-sdk/demo/`, `preview-rs/`, `keymeasure/` | Demo; live preview; key ladder measurements. Ran |
 | `rust-sdk/devices/` | Example using sensors, printer, card and flash together. Ran (the build in Git is newer) |
 | `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's game, published with their agreement. Ran (the build in Git is newer) |
@@ -135,7 +135,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | **DOOM** | An example program: the port is `Action_Digital_Kids_Camera_DOOM/`, our music and map work `doom/`. Ran, E1M1 only |
 | **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. The comparison with the other two cameras' firmware was removed on 2026-12-23 (in Git up to commit `305e923`) |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
-| `re/usb-entry.md`, `re/video-parser.md`, `re/video-exploit.md` | Ways into the stock firmware: USB commands; an AVI file that overruns the video player, and code run that way (works in the emulator, only rebooted the camera; cause open) |
+| `re/usb-entry.md`, `re/video-parser.md`, `re/video-codelaunch.md` | Ways into the stock firmware: USB commands; an AVI file that overruns the video player and runs our OpenRISC code in RAM. **Ran on the camera (2026-12-23): the `--marker` build froze the device without rebooting = our own code running from a card file, no flash write, no loader; the three RAM constants transfer from emu.** `mkcodelaunch.py --lamp` then **lit the lamp on the camera** (our code calls the stock GPIO routines and drives PB0, staying frozen). Then `re/video/mklaunch.py` **launched a full image of ours — the Rust `demo` — on the camera, flawlessly** (menu drew, keys worked), which **solves the screen** (our images drive the real LCD); the one hardware need was a timer-control write-poll loop (`clock.c` `apx_clock_prepare_spi`, a single `0x9800` write is dropped). The bare compositor band-draw alone does not transfer |
 | `apxtool/` | Third-party: the USB host library |
 
 ## Not done

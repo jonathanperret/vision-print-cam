@@ -1,6 +1,6 @@
 //! preview-rs: the live picture of the image sensors of the Vision Print Camera 211646 on its screen, in Rust over the C SDK.
 //! A port of `c-programs/preview/` (C, build ef31694bd32b24b1, run on the camera 2026-12-20): the same register writes in the same order
-//! (`sensor.rs`, `capture.rs`), the same buffers, the same turn into the panel's own order (MADCTL 00) and the same start of every
+//! (apx's `sensor.rs`, `capture.rs`), the same buffers, the same turn into the panel's own order (MADCTL 00) and the same start of every
 //! frame at the panel's tearing-effect event. The text is drawn with embedded-graphics instead of preview's 5 x 7 font.
 //!
 //! Keys: SHUTTER or M  other sensor            BACK  keep a copy of the next frame (c-programs/preview/fetch_frame.py reads it)
@@ -10,15 +10,10 @@
 //! start-up pulses PD0, a printer motor phase on this board).
 #![no_std]
 
-mod capture;
 mod hw;
-mod sensor;
-mod tables {
-    include!(concat!(env!("CARGO_MANIFEST_DIR"), "/build/stock_tables.rs"));
-}
 
 use apx::display::raw::{self as display, State};
-use apx::sys;
+use apx::{capture, sensor, sys};
 use core::fmt::{self, Write as _};
 use embedded_graphics::{
     Pixel,
@@ -440,7 +435,7 @@ impl Preview {
                 frame_prepare(0);
                 frame_prepare(1);
                 let f0 = frame_ptr(0);
-                latched = Some(capture::scaled_start(f0, unsafe { f0.add(PITCH * H) }, W as u32, H as u32, PITCH as u32)); // 0x02049614
+                latched = Some(unsafe { capture::scaled_start(f0, f0.add(PITCH * H), W as u32, H as u32, PITCH as u32) }); // 0x02049614
                 orientation = sensor::orientation_id39(index); // 0x0204962c
                 hw::delay_ms(400); // 0x02049634
                 capture::enable(); // 0x0204963c
@@ -480,7 +475,7 @@ impl Preview {
         }
         say!(
             "S{index}: table {table_pairs} of {} pairs, last {}; latch {}; orientation {}; effect {}",
-            tables::STK39_PAIRS, RESULT_NAMES[(table_result & 3) as usize],
+            sensor::TABLE_PAIRS, RESULT_NAMES[(table_result & 3) as usize],
             match latched { None => "-", Some(true) => "cleared", Some(false) => "STILL SET after 60 ms (as expected with capture off)" },
             RESULT_NAMES[(orientation & 3) as usize], RESULT_NAMES[(effect & 3) as usize]
         );
@@ -542,7 +537,7 @@ impl Preview {
 
     fn rearm(&mut self, n: usize) {
         let f = frame_ptr(n);
-        capture::rearm(f, unsafe { f.add(PITCH * H) });
+        unsafe { capture::rearm(f, f.add(PITCH * H)) };
         self.armed = n as i32;
         self.armed_since = ticks();
     }

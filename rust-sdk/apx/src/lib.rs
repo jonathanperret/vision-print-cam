@@ -21,6 +21,7 @@
 //! }
 //! ```
 #![no_std]
+#![cfg_attr(feature = "sensor", feature(asm_experimental_arch))]
 
 extern crate alloc;
 
@@ -30,6 +31,8 @@ pub use apx_sys as sys;
 mod global;
 #[cfg(feature = "camera")]
 pub mod camera;
+#[cfg(feature = "sensor")]
+pub mod capture;
 #[cfg(feature = "card")]
 pub mod card;
 pub mod console;
@@ -46,8 +49,14 @@ pub mod multikeys;
 mod panic;
 #[cfg(feature = "printer")]
 pub mod printer;
+#[cfg(feature = "sensor")]
+pub mod sensor;
 #[cfg(feature = "sound")]
 pub mod sound;
+#[cfg(feature = "sensor")]
+pub mod spr;
+#[cfg(feature = "sensor")]
+mod stock_tables;
 mod stubs;
 pub mod time;
 

@@ -1,15 +1,15 @@
 #!/bin/bash
-# run_exploit_check.sh OUTDIR   builds the exploit AVI of mkexploit.py and plays it with the stock
+# run_codelaunch_check.sh OUTDIR   builds the code-launch AVI of mkcodelaunch.py and plays it with the stock
 # firmware in emu (Play Back page, SHUTTER to play), then checks that our planted code actually
 # ran.  Needs emu/target/release/vpcemu (or B=path) and python3 (no Pillow).  Emulator only.
-OUT=${1:?usage: run_exploit_check.sh OUTDIR}
+OUT=${1:?usage: run_codelaunch_check.sh OUTDIR}
 mkdir -p "$OUT" && OUT=$(cd "$OUT" && pwd) || exit 1
 cd "$(dirname "$0")/../.." || exit 1
 B=${B:-emu/target/release/vpcemu}
 [ -x "$B" ] || { echo "no $B: cargo build --release in emu"; exit 1; }
 
 play() {  # NAME EXTRAFLAGS...: build NAME.avi, boot to Play Back, play, dump marker + shot
-  python3 re/video/mkexploit.py "$OUT/$1.avi" ${2:-} > /dev/null || exit 1
+  python3 re/video/mkcodelaunch.py "$OUT/$1.avi" ${2:-} > /dev/null || exit 1
   python3 emu/tools/mkfat32.py "$OUT/$1.img" VIDEO/MOV00001.AVI="$OUT/$1.avi" > /dev/null
   timeout 100 "$B" --root . --seconds 6.3 --sd "$OUT/$1.img" \
     --key 2.6:DOWN:0.4 --key 3.8:DOWN:0.4 --key 5.6:SHUTTER:0.4 \

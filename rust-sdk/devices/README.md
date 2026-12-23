@@ -1,9 +1,9 @@
 # devices: sensors, printer, memory card and flash from Rust
 
 An example program, and the checks, for the four modules added to [`apx`](../apx) on 2026-12-23: `camera`, `printer`, `card`, `flash`.
-**It has run in the emulator only (`emu`, whose sensors, paper and card are invented models), never on the camera.** What did run on
-the camera is the code underneath: photo-print's C files for the sensors and the printer, unchanged; the SDK's one-bit card driver
-(`sdboot/`); and the flash set-up, which writes the same registers with the same values in the same order as the reader
+It ran on the camera on 2026-12-23 (below). Underneath are: for the sensors, Rust ports of photo-print's C files, first run in
+`preview-rs` (the runs of `devices` on the camera were with the C files); for the printer, photo-print's C files, unchanged; the SDK's
+one-bit card driver (`sdboot/`); and the flash set-up, which writes the same registers with the same values in the same order as the reader
 `tools/camdump.py` used to dump this camera's flash (compared line by line with `tools/flash-reader/flstub.py`, 2026-12-23).
 
 | Key | Action |
@@ -94,5 +94,6 @@ images in Git are unchanged.
 
 **On the camera** (2026-12-23): live view, saving to the card and printing all worked; the whole flash was read correctly
 (its settings sector has changed since `dumps/stock-flash.bin`, so the CRC is another one). Figures in `../../CAMERA-TESTS.md`, R1. That was build
-`f46c853cb2aa6f7b`; build `13632965db83fa78`, without the wait between jobs, ran on the camera the same day (owner: printing worked fine). The present one adds
-the dark screen at power-off and sensor selector 0 for a start from the flash, and has only run in the emulator.
+`f46c853cb2aa6f7b`; build `13632965db83fa78`, without the wait between jobs, ran on the camera the same day (owner: printing worked fine). The present one,
+`ef3c1ac2a99b3948`, adds the dark screen at power-off, sensor selector 0 for a start from the flash, and the sensor code in Rust instead of C (same
+register writes in the emulator, 2026-12-23); it has only run in the emulator.

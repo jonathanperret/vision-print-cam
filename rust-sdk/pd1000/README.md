@@ -50,7 +50,7 @@ make -C rust-sdk/pd1000                                    # build/pd1000.elf + 
 .venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/PD1000.APX    # the owner's decision, with the broker running
 ```
 
-The built image is in Git (`build/PD1000.APX`, `build/pd1000.elf`; build `33989c037983d5bc`, rebuilt on 2026-12-23 with sensor selector 0 switched on for a start from the flash; not yet run on the camera), so the launch needs no toolchain.
+The built image is in Git (`build/PD1000.APX`, `build/pd1000.elf`; build `ea327d02052fd3a9`, rebuilt on 2026-12-23 with sensor selector 0 switched on for a start from the flash and with `apx`'s sensor code instead of the C files; not yet run on the camera), so the launch needs no toolchain.
 Nothing goes to the flash or the card; a power cycle brings the stock firmware back. In the emulator:
 
 ```sh
@@ -74,8 +74,8 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
 |---|---|
 | `core/` | `pd1000-core`, no_std, no allocation: `hunt.rs` (scan, place memory, anchors, the six forms, development: the game's `hunt.c` and `place.h`), `lcd.rs` (viewfinder, `lcd.h`), `sound.rs` (the four 8 kHz cues, `sound.h`), `receipt.rs` (readings with the browser's rounding, the ticket layout of `web/game.js` and the grey curve of `web/thermal.js`), `glyphs.rs` |
 | `check/` | Host crate that compiles the game's own C (`PD_UPSTREAM=…/pocket-dimensional-1000 cargo run --release -- FIXTURES`) and compares it with `core/` call by call |
-| `src/lib.rs` | The camera program: screen (RGB565 to the panel's NV21 order as the game's `survey.c` does), sound (the SDK's speaker driver), keys, the camera (photo-print's `main.c` sequences around its unchanged `sensor_stock.c` and `capture_stock.c`), the print (photo-print's `printer_stock.c`, unchanged: `pst_job` with a 500-line receipt and the stock 80-line feed) |
-| `src/hw_sys.rs` | bindgen of photo-print's three headers |
+| `src/lib.rs` | The camera program: screen (RGB565 to the panel's NV21 order as the game's `survey.c` does), sound (the SDK's speaker driver), keys, the camera (photo-print's `main.c` sequences around `apx`'s `sensor` and `capture`, Rust ports of its C files), the print (photo-print's `printer_stock.c`, unchanged: `pst_job` with a 500-line receipt and the stock 80-line feed) |
+| `src/hw_sys.rs` | bindgen of photo-print's `printer_stock.h` |
 | `run_emu_checks.sh`, `tools/p5check.py` | photo-print's checks on this image (below) |
 | `tools/gen_scene.py` | synthetic scenes for the emulator's capture block (`--scene`) |
 
