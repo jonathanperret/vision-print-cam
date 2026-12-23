@@ -744,7 +744,11 @@ pub extern "C" fn main() -> i32 {
                 power_since = hw::ms_now();
             } else if hw::ms_now().wrapping_sub(power_since) >= POWER_OFF_MS {
                 apx::println!("power off requested");
-                unsafe { sys::apx_power_off() }; // stops the capture (apx_camera_shutdown), returns only on failure
+                unsafe {
+                    sys::apx_display_backlight(0); // at once: the SDK then waits for the key to be released
+                    sys::apx_power_off(); // stops the capture (apx_camera_shutdown), returns only on failure
+                    sys::apx_display_backlight(1);
+                }
                 holding = false;
                 armed_power = false;
             }

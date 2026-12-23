@@ -160,14 +160,7 @@ impl Shell {
     }
 
     fn power_off(&mut self) -> ! {
-        let mut pal = ui::base_palette();
-        pal.set(16, Rgb::new(0, 0, 0));
-        self.board.display.set_palette(&pal);
-        let f = &mut self.board.frame;
-        let _ = embedded_graphics::draw_target::DrawTarget::clear(f, ui::BLACK);
-        ui::text_center(f, "GOODBYE", 160, 100, &FONT_10X20, ui::ACCENT);
-        ui::text_center(f, "release POWER", 160, 128, &FONT_7X13, ui::DIM);
-        self.board.display.present(&self.board.frame);
+        apx::backlight(false);
         sound::melody(0, &GOODBYE, Wave::Triangle, 160);
         apx::time::delay_ms(400);
         apx::power_off();

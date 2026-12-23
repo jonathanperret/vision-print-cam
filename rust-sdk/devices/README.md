@@ -14,7 +14,7 @@ the camera is the code underneath: printer5's C files for the sensors and the pr
 | DOWN | move the paper on, 80 lines |
 | M | the other lens |
 | BACK | what the flash and the card hold |
-| POWER held 3 s | off |
+| POWER held 3 s | off: the screen goes dark at 3 s, the camera switches off when the key is let go |
 
 Only SHUTTER writes to the card: a new file, and the directory the first time. Nothing can write the flash.
 
@@ -70,7 +70,7 @@ make                      # build/devices.elf, build/devices.manifest.json (Rust
 ./run_emu_checks.sh       # about 5 minutes; reports in emu-out/
 ```
 
-The built image is in Git (`build/devices.elf`, its manifest and segments; build `13632965db83fa78`, made on the Mac). Results of 2026-12-23, **in the
+The built image is in Git (`build/devices.elf`, its manifest and segments; build `9ee9c9582f32c226`, made on the Mac). Results of 2026-12-23, **in the
 emulator**, 16 runs with printer5's checks:
 
 | What | Result |
@@ -95,4 +95,5 @@ images in Git are unchanged.
 
 **On the camera** (2026-12-23): live view, saving to the card and printing all worked; the whole flash was read correctly
 (its settings sector has changed since `dumps/stock-flash.bin`, so the CRC is another one). Figures in `../../CAMERA-TESTS.md`, R1. That was build
-`f46c853cb2aa6f7b`; the present one, without the wait between jobs, ran on the camera the same day (owner: printing worked fine).
+`f46c853cb2aa6f7b`; build `13632965db83fa78`, without the wait between jobs, ran on the camera the same day (owner: printing worked fine). The present one adds
+the dark screen at power-off and has only run in the emulator.

@@ -41,7 +41,7 @@ the same being back.
 | M | English / French |
 | M held 1 s | sound on / off |
 | BACK held 1 s | the other lens (front / selfie); forgets the places seen |
-| POWER held 3 s | power off |
+| POWER held 3 s | off: the screen goes dark at 3 s, the camera switches off when the key is let go |
 
 ## Build and launch
 
@@ -50,7 +50,7 @@ make -C rust-sdk/pd1000                                    # build/pd1000.elf + 
 .venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/pd1000.manifest.json    # the owner's decision, with the broker running
 ```
 
-The built image is in Git (`build/pd1000.elf`, its manifest and segments; build `5a37e3e7e17033d0`, rebuilt on 2026-12-23 without the builder's home paths), so the launch needs no toolchain.
+The built image is in Git (`build/pd1000.elf`, its manifest and segments; build `be65184b73a4f3ee`, rebuilt on 2026-12-23 without the builder's home paths), so the launch needs no toolchain.
 Nothing goes to the flash or the card; a power cycle brings the stock firmware back. In the emulator:
 
 ```sh

@@ -3,13 +3,13 @@
   "layout": "standard",
   "schema_version": 1,
   "entry": 35127296,
-  "build_id": "15427d4da3981e4b",
+  "build_id": "61056cfdfc6c13b0",
   "board": "vision-211646",
   "capabilities": {
     "cameras": 1,
     "printer": false
   },
-  "elf_sha256": "512c789b79a462ec8b99d27f243ba4e2141fe32a9dd4752d137e455fc44e2ddb",
+  "elf_sha256": "152d23b39d78b460f37b4549e293e645e1d6d9f2ea340524e2bbfcb14b82ece6",
   "reservations": [
     [
       35127296,
@@ -35,15 +35,15 @@
       "bytes": 28840,
       "memory_bytes": 65240,
       "flags": 7,
-      "sha256": "e5651ee57be6cd6c855fafb4eea88d5335d9488d73502dcaf1f80cbff0bee499"
+      "sha256": "1f83b4c96ae5648cd492742285eccf73727136fd91874d724131a9cd7b8954f5"
     },
     {
       "address": 35782656,
       "file": "keymeasure.segment3.bin",
-      "bytes": 100860,
-      "memory_bytes": 422336,
+      "bytes": 101248,
+      "memory_bytes": 422720,
       "flags": 7,
-      "sha256": "f14d995cab204b15f49383ad6735a46d1a0ca63e63ad886bba648b1e9b428764"
+      "sha256": "015c9aa6767adc95d551d3a36c25075e65b65e030f28edaef27ecf3072beda04"
     }
   ],
   "clock_policy": "sdk-pll1-144",
@@ -111,10 +111,10 @@
     "heap_bytes": 32768,
     "force_full_speed": false,
     "installed_sha256": {
-      "gcc": "f8d11415c5333ef4da53406f9f655c69206a47728de42e860adc1aeff205b55a",
-      "libgcc": "fc68b29ec4bb4e1e6e7582ed56b2a8bbb448cea510f64fd510f653300cba90a8",
-      "libc": "a30a0a8d64a06c0cde0c6287ef44e74eb912187df0e8559a967b7947306aa1dc",
-      "g++": "042788e13fd8666cc6c4b117fbb6ea898e9d2a01a8fc145bdcfa4b5c29298e9a"
+      "gcc": "83846c6321c92f8d756fc3d09e43409f43b4d9b2f893915a24f55e38dc6f851d",
+      "libgcc": "cb61a16f8a4586230d3c6fdd68e44d73bfcdb2885a1c7feca10451fb3c27c0f0",
+      "libc": "c23a8a5592b25a5b9c06639965d391f432892ec86f67d20b76a4de5e1bbe06a6",
+      "g++": "1db2cd1a902620545c06ca435b11438eef9b5455fd3eb0a393f0f62f94ff248c"
     }
   },
   "display_dma_workspace": {

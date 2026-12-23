@@ -993,9 +993,12 @@ pub extern "C" fn main() -> i32 {
             println!("PD1000: power off");
             flush_uart();
             sound_quiet();
-            message(&[game.t("GOODBYE", "AU REVOIR")], false);
             power_armed = false;
-            unsafe { sys::apx_power_off() };
+            unsafe {
+                sys::apx_display_backlight(0); // at once: the SDK then waits for the key to be released
+                sys::apx_power_off(); // returns only on failure
+                sys::apx_display_backlight(1);
+            }
         }
         if cam.state == CamState::Aborted {
             continue;

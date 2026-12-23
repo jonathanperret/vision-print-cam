@@ -110,12 +110,20 @@ pub fn service() {
     sound::pump();
 }
 
-/// Turns the camera off the way the stock firmware does: waits for the POWER key to be released, stops the peripherals, cuts the
-/// supply. Returns only if the SDK refuses, which is reported.
+/// Turns the screen's backlight off or on.
+pub fn backlight(on: bool) {
+    unsafe { sys::apx_display_backlight(on as core::ffi::c_int) };
+}
+
+/// Turns the camera off: the screen goes dark at once, so that whoever holds POWER sees it was understood; then, as the stock firmware
+/// does, waits for the POWER key to be released (still held, it would start the camera again), stops the peripherals, cuts the supply.
+/// If the SDK refuses, the screen comes back and the refusal is reported.
 pub fn power_off() -> ! {
     println!("apx: power off");
     console::flush();
+    backlight(false);
     let error = unsafe { sys::apx_power_off() };
+    backlight(true);
     println!("apx: power off refused ({error:#x})");
     loop {
         service();
