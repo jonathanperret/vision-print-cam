@@ -40,8 +40,10 @@ FRAME_BUFFER = 0x02151e00   # first video frame buffer (../video-parser.md, find
 PAYLOAD_AT   = 0x02151e08   # where the '00dc' chunk data actually lands (buffer + 8)
 RAM_END      = 0x02400000   # DDR end; writes past here are dropped
 CODE_ADDR = 0x02152000 # where we plant our code (low in the buffer, never a return slot)
-RETURN_SLOT    = 0x023ffeac # saved-r9 slot read on PAGE OPEN (frame 0 preview); measured
-RETURN_SLOT_PLAY = 0x023fff14 # saved-r9 slot read while PLAYING frame ON_PLAY_FRAME (measured; stable for the thumbnail filler)
+# The word the sector read (0x02036500) takes as its return address, once memcpy has reloaded its stack
+# pointer from our filler, 8 bytes too low.  The real slots are 8 higher: 0x023ffeb4 and 0x023fff1c.
+RETURN_SLOT    = 0x023ffeac # on PAGE OPEN (frame 0 preview); measured
+RETURN_SLOT_PLAY = 0x023fff14 # while PLAYING frame ON_PLAY_FRAME (measured; stable for the thumbnail filler)
 ON_PLAY_FRAME  = 2          # even frame -> buffer A at FRAME_BUFFER, so the same CODE_ADDR/layout as frame 0
 
 
@@ -228,11 +230,12 @@ def avi(frame0):
 def code_frame(draw=True, lamp=False, return_slot=None):
     """The oversized first frame: a self-addressing fill with our code planted and one slot bent.
 
-    Each 4-byte word holds its own landing address ("cookie").  Because every word is then a valid
-    RAM pointer, the SD-completion interrupt that fires during the giant copy restores legal
-    registers and its handler survives -- a uniform fill of a single constant does not.  We then
-    overwrite just the slot the surviving return path reads (RETURN_SLOT) with CODE_ADDR, and
-    drop our code at CODE_ADDR (a low address that is never itself a return slot).
+    Each 4-byte word holds its own landing address ("cookie").  The last 512-byte copy overwrites the
+    stack frames of the memcpy doing it and of the sector read that called it.  memcpy then reloads
+    its stack pointer from our filler, so the filler must be a valid address near the right one; a
+    single constant is not, and the next load faults.  The cookie read there is 8 too low, so the
+    sector read takes its return address 8 below the real slot: that word is RETURN_SLOT, and we set
+    it to CODE_ADDR.  Our code sits at CODE_ADDR, a low address away from the stack.
     """
     n = (RAM_END - FRAME_BUFFER - 8) // 4
     words = [PAYLOAD_AT + 4 * k for k in range(n)]        # cookie = each word's own address

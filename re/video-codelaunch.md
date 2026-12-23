@@ -38,25 +38,42 @@ and reads *length + 8* bytes into `0x02151e00` through `0x02060228` → `0x02063
 A frame sized to `0x02400000 - 0x02151e08` fills the buffer, the free heap above it, and the **stack** near the end of RAM, where the
 player's call chain has its saved return registers. The whole file data lands at `0x02151e08` (buffer + 8).
 
-The call chain over the frame read, from a clean run:
+The chain of calls during the frame read, with the place where each keeps its return address (page open, frame 0; stack captured in `emu`
+in the middle of the read):
 
-    0x02043eb4  player        → 0x02060228  (reader wrapper, saved r9 = 0x020440c4)
-                              → 0x02063a34  (block loop, saved r9 = 0x02060280), writes to 0x02151e00 upward
+| Function | Return address kept at | Value |
+|---|---|---|
+| `0x02060228` reader wrapper | `0x023fff14` | `020440c4`, in the player |
+| `0x02063a34` file read, block loop | `0x023fff04` | `02060280` |
+| `0x020609e8` disk read | `0x023ffed0` | `02063bc0` |
+| `0x02036e18` several sectors | `0x023ffec8` | `02060a10` |
+| `0x02036500` one sector | `0x023ffeb4` | `02036e58` |
+| `0x02066158` memcpy | in r9, not saved | its saved stack pointer is at `0x023ffe8c` |
 
-As the copy climbs past `~0x023ffe00` it overwrites these saved-r9 slots. When a function returns, `l.jr r9` jumps to a value taken
-from the file. That is the redirect.
+The destination is not aligned to 16 bytes, so `0x02036500` reads each 512-byte sector into `0x02081470`, then copies it into place with
+memcpy. The copy that matters lands on `0x023ffcbc..0x023ffebb`, over the frames of memcpy and of `0x02036500` themselves:
+
+1. memcpy reloads its stack pointer from `0x023ffe8c`. The right value is `023ffe94`; the file's filler gives `023ffe8c`, 8 too low. Its
+   return address is still in r9, so it returns normally.
+2. `0x02036500` reads its return address 32 bytes above the stack pointer: at `0x023ffeac` instead of `0x023ffeb4`. The file has the address
+   of our code there, and the `l.jr r9` at `0x020366e8` jumps to it.
+
+So `0x023ffeac` is not a return slot in the intact stack: it holds a saved register (`02083228`). **The read never finishes**: 324 bytes are
+still to come, and none of the functions above `0x02036500` returns. (Corrected on 2026-12-23; this note used to place the jump in the
+player's or the block loop's return.)
 
 ## Three obstacles, and the fixes
 
-1. **The SD-completion interrupt crashes the overrun.** The giant read raises a storage interrupt (line 1) that is
-   serviced *during/just after* the copy, on a stack the copy has already corrupted; its handler faults (bus error at `0x020366cc`,
-   then the fault handler at `0x00001c2c` loops forever — the "exception storm"). A uniform fill (every slot the same constant) does
-   not help: the handler saves and restores registers through the corrupted frames and still faults.
-   *Fix:* fill the overflow with a **self-addressing pattern** — each 4-byte word holds its own landing address ("cookie"). Then every
-   value the handler restores is a legal RAM pointer, its loads and stores all hit mapped memory, and it survives. With the cookies in
-   place the copy completes and a `l.jr r9` to a controlled value actually executes (confirmed: a `jr` reached `0x023ffeac`'s cookie
-   value and ran it as code). Then overwrite **just the one return slot** the surviving path reads (`0x023ffeac`) with the address of
-   our code. All other slots stay cookies, so nothing else faults on the way there.
+1. **The filler must be usable as a stack pointer.** With one constant everywhere, the return fails with a bus error at `0x020366cc`, then
+   the fault handler at `0x00001c2c` loops for ever. That address is in the epilogue of `0x02036500`, just after it reloads r1: the stack
+   pointer that memcpy took from the file leads it to a word that is no address.
+   *Fix:* fill the overflow with a **self-addressing pattern**: each 4-byte word holds its own landing address ("cookie"). Whichever word is
+   reloaded as a stack pointer is then a valid address near the right one. Then overwrite **just the one word** that is read as the return
+   address (`0x023ffeac`) with the address of our code.
+   *Checked in `emu`:* with the letter A everywhere but our code and two words, our code runs without an exception, either with
+   `[0x023ffe8c] = 023ffe8c` and `[0x023ffeac] = CODE_ADDR`, or with the right stack pointer, `[0x023ffe8c] = 023ffe94` and
+   `[0x023ffeb4] = CODE_ADDR`. (This note used to say that the pattern keeps the card interrupt's handler alive. The trace shows no
+   interrupt between the last copy and the fault: the last one is 9 ms earlier.)
 
 2. **Code at the frame start corrupts the decoder.** Placing the code at `0x02151e08` (the frame start) makes the JPEG/frame
    path read those bytes as a picture and derive garbage pointers, which crash before any return is taken.
@@ -96,11 +113,11 @@ These are the emulator's RAM layout; the camera run (below) shows they **transfe
 |---|---|---|
 | `FRAME_BUFFER` / data | `0x02151e00` / `0x02151e08` | first frame buffer; where the chunk data lands |
 | `CODE_ADDR` | `0x02152000` | where our code is planted (low; never a return slot) |
-| `RETURN_SLOT` | `0x023ffeac` | the saved-r9 slot the surviving return path reads |
+| `RETURN_SLOT` | `0x023ffeac` | the word `0x02036500` reads as its return address, 8 below the real slot |
 
 We expected these to move on hardware — the stack especially — and they did not: the same `RETURN_SLOT` and `CODE_ADDR` that
 work in `emu` ran our code on the camera (below). The stock firmware is loaded to the same RAM address and the player allocates the
-same way, so the layout is identical. The technique (cookie fill to keep the ISR alive, bend one slot, code at a safe low address)
+same way, so the layout is identical. The technique (cookie fill to give a valid stack pointer, bend one slot, code at a safe low address)
 and the numbers both carry over.
 
 ## Triggering on play instead of on page open (`--on-play`)
@@ -124,14 +141,15 @@ What the deferral costs:
   oversized chunk must ride an **even** frame ≥ 2; `ON_PLAY_FRAME = 2`. The frames before it must be valid JPEGs so the preview and
   the earlier frame decode cleanly — `mkcodelaunch.py` embeds a small `THUMBNAIL_JPEG` (320×240, "PLAY TO LAUNCH"), used for frame 0
   (the Play Back preview) and the other filler frames.
-- **A different return slot.** While playing a later frame the player's stack sits deeper than at page-open, so the surviving
-  return slot the block loop (`0x02063a34` → `0x02063ce8`) reads is **not** `0x023ffeac`. For the committed layout it is
-  `RETURN_SLOT_PLAY = 0x023fff14` (measured by tracing `0x02063ce8`'s `l.jr r9`; the neighbours `…f10`/`…f18` each fault).
+- **A different return slot.** While playing a later frame the stack is at a different depth than at page open, so the word that
+  `0x02036500` reads as its return address is **not** `0x023ffeac`. For the committed layout it is `RETURN_SLOT_PLAY = 0x023fff14`, with
+  the same 8-byte shift: the real slot is `0x023fff1c` (traced at `0x020366e8`; the neighbours `…f10`/`…f18` each fault).
 - **The slot is filler-SIZE-sensitive.** The slot tracks the filler frame **size**, not its content. Measured in emu: swapping the
   thumbnail for a different picture of about the same size (≈2–6 KB) keeps `0x023fff14`, but a big detailed JPEG (90 KB of noise)
   shifted it and broke the landing. So the thumbnail is free to change as long as it stays small; a large one needs the slot
   re-measured. (An earlier varying-size filler experiment put the slot at `0x023fff64`.) A spray of `CODE_ADDR` across the whole
-  region is *not* a shortcut: it overwrites the SD-interrupt handler's own frames and brings back the exception storm.
+  region is *not* a shortcut: memcpy then takes `CODE_ADDR` as its stack pointer, `0x02036500` reloads r1 from our code's own
+  bytes, and its next load faults at `0x020366cc` (tried in `emu` at page open).
 
 Everything else (the cookie fill, `CODE_ADDR`, the stub, the image-launch path) is unchanged; only frame 0 → a later even frame and
 `RETURN_SLOT` → `RETURN_SLOT_PLAY` differ. Page-open builds are byte-for-byte what they were.
