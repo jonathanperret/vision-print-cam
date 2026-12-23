@@ -11,7 +11,7 @@ import json
 import sys
 
 C_PRINTING = ['preview', 'photo', 'print-short']
-GROUPS = [['irq'], ['cpu', 'keys', 'demo'], ['session', 'browser']]      # suites that share a runner
+GROUPS = [['irq'], ['cpu', 'keys', 'demo'], ['session', 'wasm', 'browser']]      # suites that share a runner
 RUST = ['devices', 'drive', 'pd1000']
 ALL = ['preview', 'photo'] + sum(GROUPS, []) + RUST                       # print-short is part of photo
 
@@ -29,10 +29,10 @@ RULES = [
     ('c-programs/cputests/', ['cpu']),
     ('rust-sdk/keymeasure/', ['keys']),
     ('re/keys/ladder.py', ['keys']),
-    ('rust-sdk/demo/', ['demo', 'browser']),
-    ('rust-sdk/example/', ['browser']),
+    ('rust-sdk/demo/', ['demo', 'wasm']),
+    ('rust-sdk/example/', ['wasm', 'browser']),
     *[(f'rust-sdk/{name}/', [name]) for name in RUST],
-    ('emu/', ['cpu', 'session', 'browser', 'print-short']),
+    ('emu/', ['cpu', 'session', 'wasm', 'browser', 'print-short']),
     ('re/video/', []),                                                     # no suite plays videos
 ]
 

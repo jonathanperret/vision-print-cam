@@ -23,7 +23,7 @@ scripted session. The page was only run in headless Chrome: **nobody has looked 
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
 | [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers (their committed `.APX` files), the flash dump and the BootROM into `web/assets/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
-| [tools/](tools/check-equivalence.sh) | The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [session.ref](tools/session.ref) (its recording), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [browser-check.mjs](tools/browser-check.mjs) |
+| [tools/](tools/check-equivalence.sh) | The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [session.ref](tools/session.ref) (its recording), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [program-check.mjs](tools/program-check.mjs), [browser-check.mjs](tools/browser-check.mjs) |
 | [shots/](shots) | Screenshots from the checks |
 
 The flash dump and the BootROM (`../dumps/`) are what the camera boots from when no program is given. Programs need neither: without them
@@ -215,10 +215,13 @@ when both emulators still existed:
   their emulated timestamps, the emulator's own log lines, and at each screenshot time the same cycle count, PC, frame and pixel
   counts and the same hashes of the picture, the 4 MiB of RAM and the 32 registers.
 - **Native Rust against wasm (node)**: the same trace lines (cycle count, PC, picture, RAM and register hashes) at the ten times.
+- **Programs in wasm (node, no browser)** (`node tools/program-check.mjs`): the Rust example draws its picture and panics on SHUTTER, the
+  Rust demo shows its menu and opens FIRE: console text and picture, at fixed emulated times.
 - **Page in headless Chrome** (`node tools/browser-check.mjs OUTDIR`, own throw-away profile, sound muted): the image starts by
   itself from the fetched assets; key presses sent to the page reach E1M1 and walk, turn and fire; the picture is on the canvas
   (screenshots in [shots/](shots)); sound start is reported after the first key (the worklet loaded and connected); an on-screen key goes
-  down and up with the mouse; touching `web/style.css` reloaded the page; no console error, warning or exception.
+  down and up with the mouse; touching `web/style.css` reloaded the page; `?prog=` and
+  the menu choose the program; no console error, warning or exception.
   It waits in emulated seconds, so a slow machine does not fail it (tried with the browser slowed to about 40% of real speed).
 
 Speed on 2026-12-20, on an 8-core Apple Silicon Mac that other jobs kept heavily loaded (load average 20 to 170), so counted in

@@ -123,44 +123,25 @@ await sleep(2500);
 const origin2 = await evaluate("performance.timeOrigin");
 check(navigations > before && origin2 !== origin, `touching web/style.css reloaded the page (navigations ${before} -> ${navigations})`);
 
-// 4. the Rust example (?prog=rust): SHUTTER makes it panic; then back to DOOM through the menu, without a reload
+// 4. a program chosen in the address (?prog=rust), then back to DOOM through the menu, without a reload. What the programs themselves do is
+// checked without a browser: program-check.mjs
 if (existsSync(join(root, "web", "assets", "HELLO.APX"))) {
-    await open("?prog=rust", 3);
-    s = await report("?prog=rust after 3 emulated seconds:");
+    await open("?prog=rust", 2);                        // its picture is there at 1.1 s
+    s = await report("?prog=rust after 2 emulated seconds:");
     const uart = () => evaluate(`window.vpcemu.logLines.filter(l => l.startsWith("[uart")).join("\\n")`);
-    let text = await uart();
-    check(s.now > 1 && s.overlay === null && s.lit > 20000 && text.includes("HELLO-RUST: idle"), "the Rust example runs and draws its picture");
-    await shot("browser-5-rust.png");
-    await key("Space", 0.3); await pass(1.5);
-    text = await uart(); s = await report("?prog=rust after SHUTTER:");
-    check(text.includes("RUST PANIC: panicked at"), "SHUTTER makes the Rust example panic (message on the UART console)");
-    await shot("browser-6-rust-panic.png");
-    const before5 = navigations, ran = (await emulated()).now;
+    check(s.overlay === null && s.lit > 20000 && (await uart()).includes("HELLO-RUST"), "?prog=rust starts the Rust example and its picture is on the canvas");
+    await shot("browser-3-rust.png");
+    const before4 = navigations, ran = (await emulated()).now;
     await evaluate(`(c => { c.value = "doom"; c.dispatchEvent(new Event("change")); })(document.getElementById("prog"))`);
     await until("DOOM's start", async () => (await emulated()).now < ran);      // the clock goes back to 0
     await reach(7);                                     // it unpacks its data for 4 s first
     s = await report("menu set to DOOM, 7 emulated seconds later:");
     const address = await evaluate("location.search");
-    text = await uart();
-    check(navigations === before5 && address === "" && s.overlay === null && s.frames > 40 && s.now < 8 && await evaluate("window.vpcemu.program") === "doom" &&
-        !text.includes("HELLO-RUST"),
+    check(navigations === before4 && address === "" && s.overlay === null && s.frames > 40 && s.now < 8 && await evaluate("window.vpcemu.program") === "doom" &&
+        !(await uart()).includes("HELLO-RUST"),
         "the menu switches back to DOOM without reloading the page (and drops ?prog from the address)");
-    await shot("browser-7-doom-from-menu.png");
-} else console.log("skip the Rust example: web/assets/HELLO.APX not there (copy-assets.sh)");
-
-// 5. the Rust demo (?prog=demo): its menu, then SHUTTER opens FIRE
-if (existsSync(join(root, "web", "assets", "DEMO.APX"))) {
-    await open("?prog=demo", 3);                        // it says MENU at 2.4 s
-    let s = await report("?prog=demo after 3 emulated seconds:");
-    const uart = () => evaluate(`window.vpcemu.logLines.filter(l => l.startsWith("[uart")).join("\\n")`);
-    let text = await uart();
-    check(s.now > 1 && s.overlay === null && s.lit > 20000 && text.includes("VPC-DEMO: MENU"), "the Rust demo runs and shows its menu");
-    await shot("browser-8-demo-menu.png");
-    await key("Space", 0.3); await pass(2.5);
-    text = await uart(); s = await report("?prog=demo after SHUTTER:");
-    check(text.includes("VPC-DEMO: FIRE") && s.overlay === null, "SHUTTER opens the demo's FIRE screen");
-    await shot("browser-9-demo-fire.png");
-} else console.log("skip the Rust demo: web/assets/DEMO.APX not there (copy-assets.sh)");
+    await shot("browser-4-doom-from-menu.png");
+} else console.log("skip the program choice: web/assets/HELLO.APX not there (copy-assets.sh)");
 
 console.log(problems.length ? "console problems:\n  " + problems.join("\n  ") : "console: no errors, no warnings, no exceptions");
 console.log("console.info lines:", consoleLines.filter(l => l.startsWith("info")).length);

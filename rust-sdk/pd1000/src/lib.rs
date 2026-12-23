@@ -11,8 +11,8 @@
 //!       BACK held 1 s  the other lens (front / selfie), forgetting the places seen        POWER held 3 s  off
 //!
 //! The game (`pd1000-core`) is the original C ported to Rust and checked against it output for output (`check/`). The camera side is
-//! photo-print's, run on the camera on 2026-12-21: its sensor, capture and printer C files are linked unchanged (`hw`), and this file
-//! repeats its main.c's sequences around them. Nothing here touches the flash or the memory card.
+//! photo-print's, run on the camera on 2026-12-21: its printer C file is linked unchanged (`hw`), its sensor and capture code
+//! is apx's Rust port, and this file repeats its main.c's sequences around them. Nothing here touches the flash or the memory card.
 #![no_std]
 
 #[allow(non_camel_case_types, non_upper_case_globals, non_snake_case, dead_code, clippy::all)]
@@ -21,7 +21,8 @@ mod hw {
 }
 
 use apx::display::raw::{self as display, State};
-use apx::{println, sys};
+use apx::sensor::{self, ACK, IdRead, Phase, RESULT_NAMES, SKIPPED, TIMEOUT};
+use apx::{capture, println, sys};
 use core::mem::MaybeUninit;
 use pd1000_core::{hunt::Engine, lcd, receipt, sound};
 
@@ -318,7 +319,7 @@ fn sound_wait(max_ms: u32) {
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the camera
-// photo-print's main.c, call for call: the same C functions (sensor_stock.c, capture_stock.c) in the same order.
+// photo-print's main.c, call for call: apx's ports of its sensor and capture functions, in the same order.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum CamState {
     Idle,
@@ -340,8 +341,6 @@ struct Camera {
     errors: u32,
 }
 
-const RESULT_NAMES: [&str; 4] = ["ack", "NACK", "TIMEOUT", "-"];
-
 impl Camera {
     fn frame_prepare(&self, n: usize) {
         unsafe {
@@ -354,60 +353,58 @@ impl Camera {
     }
     /// photo-print's capture_stop: the first steps of the stock sensor switch, and what stock does before a print.
     fn stop(&mut self) {
-        unsafe {
-            hw::cap_gate_on();
-            hw::cap_disable();
-            hw::cap_scaled_off();
-        }
+        capture::gate_on();
+        capture::disable();
+        capture::scaled_off();
         self.armed = -1;
         self.pending = -1;
     }
     /// photo-print's sensor_start (preview's): the stock sensor switch 0x02049570 for one sensor. Returns whether it is running.
     fn start(&mut self, index: u32) -> bool {
         self.lens = index;
-        if unsafe { hw::stk_printer_supply_high() } != 0 {
+        if sensor::printer_supply_high() {
             self.state = CamState::Aborted;
             println!("PD1000: ABORT: PB6 (print head supply) reads high; sensors not touched");
             return false;
         }
         println!("PD1000: sensor {} start", index);
         self.stop();
-        let mut first_stop: hw::stk_phase = unsafe { core::mem::zeroed() };
-        let mut reads: [hw::stk_id_read; 4] = unsafe { core::mem::zeroed() };
+        let mut first_stop = Phase { result: SKIPPED, status: 0 };
+        let mut reads = [IdRead::new(); 4];
         let (mut probed, mut matched) = (0usize, -1i32);
-        let (mut table_result, mut table_pairs, mut orientation, mut effect) = (hw::STK_SKIPPED, 0u32, hw::STK_SKIPPED, hw::STK_SKIPPED);
+        let (mut table_result, mut table_pairs, mut orientation, mut effect) = (SKIPPED, 0u32, SKIPPED, SKIPPED);
         unsafe {
-            hw::stk_select(index);
-            hw::stk_bus_setup(&mut first_stop);
+            sensor::select(index);
+            sensor::bus_setup(&mut first_stop);
             while probed < 4 && matched < 0 {
-                let p = &(*(&raw const hw::stk_profiles))[probed];
-                hw::stk_id_read(p, &mut reads[probed]);
+                let p = &sensor::PROFILES[probed];
+                sensor::id_read(p, &mut reads[probed]);
                 let r = &reads[probed];
-                if r.address_w.result as u32 == hw::STK_ACK
-                    && r.address_r.result as u32 == hw::STK_ACK
-                    && r.data.result as u32 != hw::STK_TIMEOUT
-                    && r.data.result as u32 != hw::STK_SKIPPED
+                if r.address_w.result == ACK
+                    && r.address_r.result == ACK
+                    && r.data.result != TIMEOUT
+                    && r.data.result != SKIPPED
                     && r.value == p.id
                 {
                     matched = probed as i32;
                 }
                 probed += 1;
             }
-            if matched >= 0 && (*(&raw const hw::stk_profiles))[matched as usize].id == 0x39 {
-                table_pairs = hw::stk_program_id39(&mut table_result);
-                if table_result == hw::STK_ACK {
-                    hw::stk_mclk_id39();
-                    hw::stk_dvp_pins();
-                    hw::cap_dvp_setup_id39();
+            if matched >= 0 && sensor::PROFILES[matched as usize].id == 0x39 {
+                (table_pairs, table_result) = sensor::program_id39();
+                if table_result == ACK {
+                    sensor::mclk_id39();
+                    sensor::dvp_pins();
+                    capture::dvp_setup_id39();
                     self.frame_prepare(0);
                     self.frame_prepare(1);
-                    hw::cap_scaled_start(frame_ptr(0), frame_ptr(0).add(PITCH * H), W as u32, H as u32, PITCH as u32);
-                    orientation = hw::stk_orientation_id39(index);
+                    capture::scaled_start(frame_ptr(0), frame_ptr(0).add(PITCH * H), W as u32, H as u32, PITCH as u32);
+                    orientation = sensor::orientation_id39(index);
                     sys::apx_delay_ms(400);
-                    hw::cap_enable();
-                    hw::cap_disable();
-                    effect = hw::stk_effect_none_id39();
-                    hw::cap_enable();
+                    capture::enable();
+                    capture::disable();
+                    effect = sensor::effect_none_id39();
+                    capture::enable();
                     self.armed = 0;
                     self.armed_since = ticks();
                     self.started_at = self.armed_since;
@@ -420,13 +417,13 @@ impl Camera {
             self.stop();
             return false;
         }
-        if table_result != hw::STK_ACK {
+        if table_result != ACK {
             println!("PD1000: sensor {}: register table stopped at pair {}: {}", index, table_pairs, RESULT_NAMES[(table_result & 3) as usize]);
             self.state = CamState::Failed;
             self.stop();
             return false;
         }
-        if orientation != hw::STK_ACK || effect != hw::STK_ACK {
+        if orientation != ACK || effect != ACK {
             println!("PD1000: sensor {}: a write after the table was not acknowledged; going on", index);
         }
         println!("PD1000: sensor {} running ({} pairs)", index, table_pairs);
@@ -439,7 +436,7 @@ impl Camera {
         if self.state == CamState::Aborted {
             return;
         }
-        if unsafe { hw::stk_printer_supply_high() } != 0 {
+        if sensor::printer_supply_high() {
             println!("PD1000: live: PB6 reads high, capture not restarted");
             return;
         }
@@ -447,8 +444,8 @@ impl Camera {
         self.frame_prepare(0);
         self.frame_prepare(1);
         unsafe {
-            hw::cap_scaled_start(frame_ptr(0), frame_ptr(0).add(PITCH * H), W as u32, H as u32, PITCH as u32);
-            hw::cap_enable();
+            capture::scaled_start(frame_ptr(0), frame_ptr(0).add(PITCH * H), W as u32, H as u32, PITCH as u32);
+            capture::enable();
         }
         self.armed = 0;
         self.armed_since = ticks();
@@ -464,23 +461,21 @@ impl Camera {
         }
         let mut done_frame = None;
         if self.armed >= 0 {
-            let status = unsafe { hw::cap_status() };
-            if status & hw::CAP_STATUS_ERRORS != 0 {
+            let status = capture::status();
+            if status & capture::STATUS_ERRORS != 0 {
                 self.errors += 1;
-                unsafe {
-                    hw::cap_recover(status);
-                    hw::cap_ack(status & hw::CAP_STATUS_ERRORS);
-                }
+                capture::recover(status);
+                capture::ack(status & capture::STATUS_ERRORS);
                 if self.errors <= 4 {
                     println!("PD1000: capture error event, b00c={:08x}", status);
                 }
             }
-            if status & hw::CAP_STATUS_SCALED_DONE != 0 && unsafe { hw::cap_armed() } == 0 {
+            if status & capture::STATUS_SCALED_DONE != 0 && !capture::armed() {
                 let done = self.armed as usize;
                 let other = done ^ 1;
-                unsafe { hw::cap_ack(status & !hw::CAP_STATUS_ERRORS) };
+                capture::ack(status & !capture::STATUS_ERRORS);
                 if self.frame_free(other) {
-                    unsafe { hw::cap_rearm(frame_ptr(other), frame_ptr(other).add(PITCH * H)) };
+                    unsafe { capture::rearm(frame_ptr(other), frame_ptr(other).add(PITCH * H)) };
                     self.armed = other as i32;
                     self.armed_since = ticks();
                 } else {
@@ -498,7 +493,7 @@ impl Camera {
         if self.armed < 0 {
             for n in 0..2 {
                 if self.armed < 0 && self.frame_free(n) && self.pending != n as i32 {
-                    unsafe { hw::cap_rearm(frame_ptr(n), frame_ptr(n).add(PITCH * H)) };
+                    unsafe { capture::rearm(frame_ptr(n), frame_ptr(n).add(PITCH * H)) };
                     self.armed = n as i32;
                     self.armed_since = ticks();
                 }
@@ -509,8 +504,8 @@ impl Camera {
                 self.restarts += 1;
                 println!("PD1000: sensor {}: no frame for 1 s after {} frames (automatic restart {} of {})", self.lens, self.frames, self.restarts, AUTO_RESTARTS);
                 // photo-print (preview's, not stock): page 0 first, then the start again
-                if unsafe { hw::stk_printer_supply_high() } == 0 {
-                    unsafe { hw::stk_reg_write(0x42, 0xfd, 0x00) };
+                if !sensor::printer_supply_high() {
+                    sensor::reg_write(0x42, 0xfd, 0x00);
                 }
                 let lens = self.lens;
                 let restarts = self.restarts;
@@ -537,16 +532,14 @@ impl Camera {
         let end = from.wrapping_add(PHOTO_TIMEOUT_TICKS);
         while !expired(end) {
             poll();
-            let status = unsafe { hw::cap_status() };
-            if status & hw::CAP_STATUS_ERRORS != 0 {
+            let status = capture::status();
+            if status & capture::STATUS_ERRORS != 0 {
                 self.errors += 1;
-                unsafe {
-                    hw::cap_recover(status);
-                    hw::cap_ack(status & hw::CAP_STATUS_ERRORS);
-                }
+                capture::recover(status);
+                capture::ack(status & capture::STATUS_ERRORS);
             }
-            if status & hw::CAP_STATUS_SCALED_DONE != 0 && unsafe { hw::cap_armed() } == 0 {
-                unsafe { hw::cap_ack(status & !hw::CAP_STATUS_ERRORS) };
+            if status & capture::STATUS_SCALED_DONE != 0 && !capture::armed() {
+                capture::ack(status & !capture::STATUS_ERRORS);
                 return true;
             }
         }
@@ -560,18 +553,18 @@ impl Camera {
         unsafe {
             sys::apx_dma_clean(photo as *const _, PHOTO_BYTES);
             sys::apx_dma_invalidate(photo as *mut _, PHOTO_BYTES);
-            hw::cap_scaled_start(photo, photo.add(PHOTO_W * PHOTO_H), PHOTO_W as u32, PHOTO_H as u32, PHOTO_W as u32);
-            hw::cap_enable();
+            capture::scaled_start(photo, photo.add(PHOTO_W * PHOTO_H), PHOTO_W as u32, PHOTO_H as u32, PHOTO_W as u32);
+            capture::enable();
         }
         let mut ok = self.wait_frame();
         if ok {
-            unsafe { hw::cap_rearm(photo, photo.add(PHOTO_W * PHOTO_H)) };
+            unsafe { capture::rearm(photo, photo.add(PHOTO_W * PHOTO_H)) };
             ok = self.wait_frame();
         }
         self.stop(); // stock 0x0202feb0(0): nothing writes into RAM from here on
         unsafe { sys::apx_dma_invalidate(photo as *mut _, PHOTO_BYTES) };
         if !ok {
-            println!("PD1000: photo: no frame came, b00c={:08x}", unsafe { hw::cap_status() });
+            println!("PD1000: photo: no frame came, b00c={:08x}", capture::status());
         }
         self.state = CamState::Frozen;
         ok

@@ -1,0 +1,46 @@
+#!/usr/bin/env node
+// Runs small programs of ours in web/vpc.wasm under node, with scripted keys, and checks what they say on the UART console and that
+// they draw. No browser: every wait is emulated time, so a run gives the same result on any machine. (That the wasm build behaves
+// exactly as the native one is node-run.mjs's check; the page around it is browser-check.mjs's.)
+//   ./build-web.sh && node tools/program-check.mjs
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { Vpc, KEY_NAMES, STOP_NAMES } from "../web/vpc.js";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const wasm = readFileSync(join(root, "emu", "web", "vpc.wasm"));
+// steps: at `at` emulated seconds the console has said `says` since the step before, and the picture is a new one with more than `lit`
+// pixels that are not black. keys: at:NAME:seconds, as vpcemu's --key.
+const RUNS = [
+    { name: "Rust example", file: "rust-sdk/example/build/HELLO.APX", keys: "3:SHUTTER:0.3", steps: [
+        { at: 2.9, says: "HELLO-RUST: idle", lit: 20000, what: "runs and draws its picture" },
+        { at: 5, says: "RUST PANIC: panicked at", lit: 0, what: "SHUTTER makes it panic (message on the console, panic screen)" }] },
+    { name: "Rust demo", file: "rust-sdk/demo/build/DEMO.APX", keys: "3:SHUTTER:0.3", steps: [
+        { at: 2.9, says: "VPC-DEMO: MENU", lit: 20000, what: "shows its menu" },
+        { at: 6, says: "VPC-DEMO: FIRE", lit: 20000, what: "SHUTTER opens its FIRE screen" }] },
+];
+
+let failures = 0;
+for (const { name, file, keys, steps } of RUNS) {
+    const vpc = await Vpc.load(wasm);
+    vpc.addFile("PROGRAM.APX", readFileSync(join(root, file)));
+    vpc.launch();
+    for (const k of keys.split(" ")) { const [at, key, d] = k.split(":"); vpc.scriptKey(Number(at), Number(d), KEY_NAMES.indexOf(key)); }
+    let before = vpc.hash(0);
+    for (const { at, says, lit, what } of steps) {
+        vpc.advance(at - vpc.now); vpc.takeAudio();
+        const text = vpc.takeLog(), picture = vpc.picture(), wrong = [];
+        let n = 0; for (let i = 0; i < picture.length; i += 4) if (picture[i] | picture[i + 1] | picture[i + 2]) ++n;
+        const now = vpc.hash(0);
+        if (vpc.stopReason) wrong.push(`stopped at ${vpc.now.toFixed(3)} s: ${STOP_NAMES[vpc.stopReason]}`);
+        if (!text.split("\n").some(line => line.startsWith("[uart") && line.includes(says))) wrong.push(`the console did not say "${says}"`);
+        if (n <= lit) wrong.push(`${n} pixels lit, not more than ${lit}`);
+        if (now === before) wrong.push("the picture has not changed");
+        before = now;
+        console.log(`${wrong.length ? "FAIL" : "ok  "} ${name}, ${at} s: ${what}${wrong.length ? ": " + wrong.join("; ") : ` (${n} pixels lit)`}`);
+        if (wrong.length) { ++failures; console.log(text.split("\n").filter(line => line.startsWith("[uart")).slice(-10).join("\n")); }
+    }
+}
+console.log(failures ? `RESULT: ${failures} problems` : "RESULT: all program checks passed");
+process.exit(failures ? 1 : 0);

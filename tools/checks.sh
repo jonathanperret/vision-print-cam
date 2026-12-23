@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs check suites of our programs in the emulator, by name, and says which failed. The whole lot is meant for GitHub
 # (.github/workflows/checks.yml): it keeps every core busy for minutes. Host only, nothing talks to a camera.
-#   tools/checks.sh NAME...      preview photo irq cpu keys demo devices drive pd1000 session browser
+#   tools/checks.sh NAME...      preview photo irq cpu keys demo devices drive pd1000 session wasm browser
 #                                print-short: photo-print's zero and paperout runs only, for a change of the emulator
 # Which of them a change needs: tools/choose_suites.py.
 # Needs: emu built (cargo build --release -p vpcemu), the C programs built, python3 with pyelftools and pillow. Output: checks-out/NAME.txt
@@ -20,10 +20,14 @@ for name in "$@"; do
         demo) dir=rust-sdk/demo run=./run-emu.sh ;;
         devices|drive|pd1000) dir=rust-sdk/$name run=./run_emu_checks.sh ;;
         session) dir=emu run="tools/check-equivalence.sh $OUT/session" ;;
+        wasm) dir=emu run="node tools/program-check.mjs" ;;
         browser) dir=emu run="node tools/browser-check.mjs $OUT/browser" ;;
         *) echo "no suite $name"; exit 2 ;;
     esac
     mkdir -p "$dir/emu-out"; start=$SECONDS
+    if [[ $name = wasm || $name = browser ]]; then       # both run emu/web/vpc.wasm
+        emu/build-web.sh > "$OUT/$name-build.txt" 2>&1 < /dev/null || { echo "FAIL  $name: emu/build-web.sh"; tail -5 "$OUT/$name-build.txt"; bad=1; continue; }
+    fi
     (cd "$dir" && $run) > "$OUT/$name.txt" 2>&1 < /dev/null; status=$?
     lines=$(grep -E '^PROBLEM|PROBLEMS|problems: *[^ n]|^FAIL|DIFFERENCES|TRACES DIFFER|No such file|Traceback' "$OUT/$name.txt" | grep -vE "$EXPECTED")
     if [ $status = 0 ] && [ -z "$lines" ]; then echo "ok    $name ($((SECONDS - start)) s)"
