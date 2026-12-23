@@ -102,7 +102,7 @@ bytes 20, 80, 140, 200 (29, 22, 14, 6 passes). If E and L come out mirrored, dot
 1. The stock computes the length of the PA9-high interval from the number of dots on (more dots, longer: supply drop), the temperature
    band (hotter, shorter), the battery level (lower, longer) and the density setting (0x0204abd0..0x0204ae0c, 0x02049a00). Those are
    heating-time corrections; the PA9-low time (shifting and motor) has no such correction.
-2. The Silvergear, with the same strobe pin, pulses PA9 high in its strobe routines (0x02051dd8 on, 0x02051dfc off, silver.dis) and its
+2. The Silvergear, with the same strobe pin, pulses PA9 high in its strobe routines (0x02051dd8 on, 0x02051dfc off) and its
    init ends with PA9 low (0x02054188, stock_model.py); the SDK's printer.c for that board also heats with PA9 high (`pin(0,0x200,1)` ...
    `pin(0,0x200,0)`, lines 288-293).
 3. Against it: this camera's boot init ends with PA9 HIGH (0x0204ab54), which device step 1 saw. With PB6 low that is harmless if PB6

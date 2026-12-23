@@ -1,9 +1,9 @@
-"""List calls to given functions with the constant arguments set just before: python3 re/calls.py NAME TARGET...  (rough: "?" = not a constant)."""
+"""List calls to given functions with the constant arguments set just before: python3 re/calls.py TARGET...  (rough: "?" = not a constant)."""
 import re,sys
-name=sys.argv[1]; targets=[int(x,16) for x in sys.argv[2:]]
+targets=[int(x,16) for x in sys.argv[1:]]
 ins=[]
 import os
-for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)),name+'.dis')):
+for l in open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'stock-211646.dis')):
     m=re.match(r'\s*([0-9a-f]+):\t(?:[0-9a-f]{2} ){4}\t(.*)',l)
     if m: ins.append((int(m.group(1),16),m.group(2).strip()))
 for i,(a,t) in enumerate(ins):

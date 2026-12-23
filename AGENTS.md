@@ -65,8 +65,6 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
 - Helpers: `gpio_configure(group, mask, input, pull)` `0x0203300c`, `gpio_write(group, mask, level)`
   `0x02033238`, `gpio_read` `0x02033260`, ADC read `0x02032c74`, PM read/write `0x0202a854`/`0x0202a8dc`,
   delay ms `0x020272d8`. GPIO groups 0..4 are banks A..E; masks are bit masks, not pin numbers.
-- About 530 of its 1373 functions are identical to Silvergear functions and about 515 to Vision ones: `re/lookup.py` maps an
-  address documented for one of them onto this firmware.
 
 ## Talking to the camera
 
@@ -126,7 +124,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's game, published with their agreement. Ran (the build in Git is newer) |
 | `rust-sdk/drive/` | Sunday Drive, a 3D driving game |
 | **DOOM** | An example program: the port is `Action_Digital_Kids_Camera_DOOM/`, our music and map work `doom/`. Ran, E1M1 only |
-| **Analysis** `re/` | `prepare.py` regenerates the disassemblies (`stock-211646.dis`, `vision.dis`, `silver.dis`); `lookup.py`, `calls.py` search them |
+| **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. The comparison with the other two cameras' firmware was removed on 2026-12-23 (in Git up to commit `305e923`) |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
 | `re/usb-entry.md`, `re/video-parser.md`, `re/video-exploit.md` | Ways into the stock firmware: USB commands; an AVI file that overruns the video player, and code run that way (works in the emulator, only rebooted the camera; cause open) |
 | `apxtool/` | Third-party: the USB host library |

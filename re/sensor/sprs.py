@@ -1,10 +1,10 @@
-"""List every instruction that names an SPR in a range, grouped by function: python3 re/sensor/sprs.py NAME LO HI   (e.g. stock-211646 b000 b200).
+"""List every instruction that names an SPR in a range, grouped by function: python3 re/sensor/sprs.py LO HI   (e.g. b000 b200).
 Indirect accesses (mtspr rX,rY,0 after l.ori rX,r0,0xb0NN) are found through the l.ori that loads the register number."""
-import re,sys,pickle,bisect,os
+import re,sys,bisect,os
 sys.path.insert(0,os.path.dirname(os.path.abspath(__file__)))
-from fn import load,D
-name=sys.argv[1];lo=int(sys.argv[2],16);hi=int(sys.argv[3],16)
-ins=load(name);starts=sorted(pickle.load(open(D+'/funcs.pkl','rb'))[name])
+from fn import load,function_starts
+lo=int(sys.argv[1],16);hi=int(sys.argv[2],16)
+ins=load();starts=function_starts(ins)
 last=None
 for a,x in ins:
     m=re.search(r'(?:l\.ori r\d+,r0|l\.m[tf]spr r\d+,r\d+),0x([0-9a-f]+)$',x)

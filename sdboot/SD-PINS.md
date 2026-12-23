@@ -11,7 +11,7 @@ PD15 PD0 PE10 PA3 PE11 PA7 PA6), no PE15, PB0 or PB1. Two small differences from
 
 ## Stock (this firmware)
 
-Mapped from the Action Vision with `re/lookup.py vision mine`: width routine `0x02050d58` -> `0x0205c77c`, receive DMA
+Mapped from the Action Vision by comparing the two firmwares: width routine `0x02050d58` -> `0x0205c77c`, receive DMA
 `0x02050d9c` -> `0x0205c7c0`, clock set `0x020510a8` -> `0x0205cacc` (exact matches). Controller init and card init do not
 match byte for byte; found by structure:
 

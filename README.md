@@ -73,7 +73,7 @@ uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools
 **The stock firmware.** `dumps/stock-flash.bin` is this camera's 2 MiB flash as read over USB (see
 [dumps/README.md](dumps/README.md)). `tools/camdump.py` reads your own camera's flash and BootROM into
 `~/Backups/print-camera-211646/dump-<time>/` (the published BootROM image is in `apxtool/research/`). `re/prepare.py` regenerates the
-disassemblies from `dumps/stock-flash.bin` and the two reference dumps in the DOOM submodule.
+disassembly from it.
 
 **Toolchain.** `tools/build-toolchain.sh` builds the `or1k-appotech-elf` compiler. It expects the pinned GCC
 and binutils sources in `compilers/`, as described in the DOOM project's `docs/TOOLCHAIN.md`, and installs into

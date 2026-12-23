@@ -2,10 +2,11 @@
 
 Static analysis of `dumps/stock-flash.bin` only (2026-12-20). Nothing here was tried on the camera.
 Addresses are RAM addresses in `re/stock-211646.dis` (flash offset = RAM - 0x01ffde00). "= vision X" means the
-function is instruction-for-instruction identical to the Action Vision's X (`re/lookup.py`); "~ vision X"
-means identical except for call targets and data addresses (`re/sensor/fdiff.py`).
+function is instruction-for-instruction identical to the Action Vision's X; "~ vision X"
+means identical except for call targets and data addresses (compared with tools
+removed since).
 
-Tools: `fn.py` (dump a function, list callers), `fdiff.py` (diff two functions), `sprs.py` (who touches an
+Tools: `fn.py` (dump a function, list callers), `sprs.py` (who touches an
 SPR range), `sensors.py` (parse the sensor resource and compare with the SDK table).
 
 ## Two sensors, one bus
