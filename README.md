@@ -12,9 +12,11 @@ What works on the real camera:
 - DOOM (the first map), with sound effects and FM music, at 35 frames per second;
 - live preview from both image sensors, about 12 frames per second, without tearing;
 - the thermal printer: paper feed, a test pattern, then a photo taken with the camera and printed;
-- programs written in Rust over the C SDK: a demo, and the live preview.
+- programs written in Rust over the C SDK: a demo, the live preview, an example that uses the sensors, printer, memory card and
+  flash (read only) together, and Pocket Dimensional 1000, a port of Julien Dorra's game;
+- the memory card: saving photos, and starting programs from it with a launcher loaded over USB.
 
-Not done yet: anything on the flash (cold boot), the SD card from our own code, the battery level.
+Not done yet: anything on the flash (so no start at power-on), reading the battery level.
 
 [AGENTS.md](AGENTS.md) is the working document: the rules we follow, the hardware facts, where everything is and the open
 questions. Read it before running anything. [HISTORY.md](HISTORY.md) tells how each result was obtained.
@@ -50,7 +52,9 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 | `sensorid/` | A small image that wakes each image sensor and reads its ID (run on the camera: both answer as type 39) |
 | `preview/` | Live preview from either sensor on the screen (run on the camera) |
 | `printer1/` to `printer5/` | The printer, one step at a time: pins at rest, paper sensor, paper feed, first print, a photo from the camera printed (all run on the camera) |
-| `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo and the live preview (run on the camera), and Pocket Dimensional 1000 (`pd1000/`, run in the emulator only) |
+| `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; and Sunday Drive (`drive/`, run in the emulator only) |
+| `sdboot/` | Starting programs from the memory card (the launcher has run on the camera, from RAM) |
+| `irqtests/`, `cputests/` | Measuring the processor: interrupts (run on the camera), instructions and memory (run in the emulator only) |
 | `appotech-sdk/` | The SDK (submodule), with our board `vision-211646` |
 | `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |
 | `doom/music/` | A small FM synthesiser and the generator of its tables |
