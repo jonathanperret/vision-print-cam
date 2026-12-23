@@ -3,6 +3,7 @@
 # preview, the TE line, timer 3, the paper sensor, the thermistor, and the INVENTED thermal head with its paper strip) and check what it
 # writes and what reaches the head. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && PATH=$PWD/../../.venv/bin:$PATH make && ./run_emu_checks.sh
+# With case names (./run_emu_checks.sh zero paperout), only those runs of the image, with the same checks on them.
 # The emulator's capture block delivers its own test pattern (lab.rs dvp_frame_write: a grey ramp, a moving white bar, one white block at
 # the left for sensor 0, a black corner at the sensor's bottom left); it takes no picture file. The photo path on a real picture is checked
 # on the host instead (photo_tools.py model, see the end of this script).
@@ -15,6 +16,8 @@
 # and the TE line) by ../preview/run_emu_checks.sh, to be run before.
 set -eu
 cd "$(dirname "$0")"
+ONLY="$*"
+for n in $ONLY; do grep -q "^run $n " run_emu_checks.sh || { echo "PROBLEMS: no case $n"; exit 2; }; done
 mkdir -p emu-out
 rm -f emu-out/photo-print-*
 EMU=../../emu/target/release/vpcemu    # build: (cd ../../emu && cargo build --release -p vpcemu)
@@ -51,6 +54,7 @@ wait
 DOOM_JSON="$(ls emu-out/doom-*.json) $(ls ../preview/emu-out/doom-*.json)"
 
 run() {   # name, expect, lines, seconds, then emulator options, then "--", then environment assignments
+    [ -z "$ONLY" ] || [[ " $ONLY " = *" $1 "* ]] || return 0
     local name=photo-print-$1 expect=$2 lines=$3 seconds=$4; shift 4
     local options=()
     while [ "$1" != "--" ]; do options+=("$1"); shift; done; shift
@@ -99,8 +103,10 @@ run noframes   refuse         0  10 --key 4:SHUTTER:0.3 --key 7:PRINT:1.3 -- VPC
 # keys and the power-off path: a photo, the three report pages, POWER held from 9 s while frozen, released at 13.5 s
 run poweroff   refuse         0  16 --key 4:SHUTTER:0.3 --key 6:UP:0.3 --key 7:M:0.3 --key 9:POWER:4.5 -- \
     VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR_LOG=emu-out/photo-print-poweroff.sensors.txt
-python3 check_sensor_log.py emu-out/photo-print-poweroff.sensors.txt > emu-out/sensor-table-report.txt || echo "check_sensor_log.py: PROBLEMS"
-tail -1 emu-out/sensor-table-report.txt
+if [ -f emu-out/photo-print-poweroff.sensors.txt ]; then      # not there when the poweroff case was left out
+    python3 check_sensor_log.py emu-out/photo-print-poweroff.sensors.txt > emu-out/sensor-table-report.txt || echo "check_sensor_log.py: PROBLEMS"
+    tail -1 emu-out/sensor-table-report.txt
+fi
 
 python3 check_writes.py list emu-out/photo-print-*.json > emu-out/writes-by-pc.txt
 python3 check_writes.py phases emu-out/photo-print-*.json > emu-out/phase-trace.txt || echo "check_writes.py phases: PROBLEMS, see emu-out/phase-trace.txt"
