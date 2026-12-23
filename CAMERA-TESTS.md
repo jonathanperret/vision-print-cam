@@ -17,7 +17,7 @@ Launching from stock mode worked every time that day; sending a running image ba
 
 | # | Test | How | What it settles |
 |---|---|---|---|
-| U1 | `0xDA` with no card, sent to the undeclared endpoint 1 in webcam mode | from the owner's Mac with `tools/macos-cardless/` (its README has the steps, the security settings and how to undo them): `enter.py` first, which only sends INQUIRY, then `enter.py --loader`; expect `1908:3319` about 1.3 s later. Or a microcontroller with a USB host port, or a Linux kernel module | whether the loader can be reached without a card |
+| U1 | `0xDA` with no card, sent to the undeclared endpoint 1 in webcam mode | from a microcontroller with a USB host port, or a Linux kernel module: an INQUIRY first, then `0xDA`; expect `1908:3319` about 1.3 s later | whether the loader can be reached without a card |
 | U3 | A class request with wIndex `0x0500` in webcam mode (`21 01 00 00 00 05 00 00`) | from any computer; expect the camera to restart or hang until its watchdog (7 s) | that the emulator's crash is real; nothing more is expected of it |
 | U2 | `0xCD` with a card | only once a harmless address has been chosen and checked in `re/stock-211646.dis`; a wrong address runs arbitrary firmware code, printer routines included | whether a program can be started without the loader |
 

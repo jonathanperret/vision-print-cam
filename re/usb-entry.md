@@ -35,8 +35,8 @@ host port, or a patched Linux kernel).
 ### Sending it from macOS
 
 User programs only get the pipes of the configuration descriptor. A kernel extension can correct that descriptor with the public
-`IOUSBHostDevice::cacheDescriptor()`: `../tools/macos-cardless/` (extension, program, steps, sources; compiled and link-checked on runners, **never
-loaded**). It needs Reduced Security and SIP's kext signing check off. The property `kUSBConfigurationDescriptorOverride` of Apple's headers, which would have
+`IOUSBHostDevice::cacheDescriptor()`. One was written, compiled and link-checked on runners, **never loaded**, and removed on 2026-12-23
+(`tools/macos-cardless/`, in Git up to commit `370d0e1`). It needs Reduced Security and SIP's kext signing check off. The property `kUSBConfigurationDescriptorOverride` of Apple's headers, which would have
 needed no code, is not read by the USB driver of macOS 12.6 nor present in the kernels of macOS 15 and 26. A Linux machine needs a small kernel module instead, a
 microcontroller host nothing.
 
