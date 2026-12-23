@@ -71,10 +71,13 @@ backed up; paper in the camera, battery charged):
 - Text page: 220 lines, 14080 pulses, longest 119, supply on 5.42 s, thermistor 780, lowest 767. Feed alone: 80 lines, no pulse, 1.07 s.
 - One DOWN was refused, `Resting { ms: 974 }`: that is `REST_MS` (5 s) in `rust-sdk/apx/src/printer.rs`, a rule of ours; per the owner the stock
   firmware does not wait between prints.
-- **Flash CRC `9f7ae883`, not the `7a82267d` of the dump**; JEDEC ID and header right, 2 MiB read in 3218 ms. Not explained: either a misread, or
-  the flash changed since the dump (the stock firmware's settings sector `0x1f8000` is a candidate). To settle: a new read-only dump
-  (`tools/camdump.py`), compared with the first.
-- Not done yet: step 9 (power-off with POWER, the two BMP files read on a computer, the card's other files checked).
+- **Flash CRC `9f7ae883`, not the `7a82267d` of the dump: the flash had changed, and the image read it right.** A new read-only dump the same day
+  (`tools/camdump.py`, 10:43, two identical passes, kept out of Git) has that very CRC. It differs from `dumps/stock-flash.bin` in two bytes, both
+  in the stock firmware's settings sector: `0x1f8090` `16` -> `15` and `0x1f81fc` `ec` -> `eb`. The second looks like the sector's checksum (it moved by
+  the same amount; inferred). Which setting the first is, is not known. The expected CRC in step 2 therefore holds only for unchanged settings.
+- POWER held 3 s: the camera goes off when the key is released (owner), as coded (`wait_for_power_release` in the SDK's `power.c`).
+- The two BMP files open on the Mac: 640x480, upright, natural colours, one from each lens. Compared by name, size and date, the card's other files
+  are unchanged except `VIDEO.LST` (same size, new date; probably the stock firmware at start-up) and macOS's own index files.
 
 ## Left open by earlier work (from AGENTS.md)
 
@@ -96,3 +99,5 @@ out (10:32) and after a broker restart, and one session worked seconds after a f
 reading the card when the broker takes the interface, the camera may still be answering macOS's command (a guess that would fit both errors).
 Later the same day: cable replugged, `diskutil unmountDisk` on the card first, and the R1 launch (10:35) connected at the first try. One success, so
 this supports the guess and does not prove it. **Unmount the card before every session.**
+At 10:42 the unmount itself was refused once: Spotlight (`mds_stores`) was indexing the card, so macOS does use it on its own after each plug-in.
+Retrying a little later worked, and so did the dump session after it.

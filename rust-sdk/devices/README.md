@@ -92,5 +92,5 @@ The demo, Pocket Dimensional 1000 and preview-rs were rebuilt before and after t
 byte for byte the same; the demo's code moved by four bytes and its four scripted sessions give the same screenshots and sound. Their
 images in Git are unchanged.
 
-**On the camera** (2026-12-23): live view, saving to the card and printing all worked; the flash CRC it read differs from the dump's, not yet
-explained. Figures in `../../CAMERA-TESTS.md`, R1.
+**On the camera** (2026-12-23): live view, saving to the card and printing all worked; the whole flash was read correctly
+(its settings sector has changed since `dumps/stock-flash.bin`, so the CRC is another one). Figures in `../../CAMERA-TESTS.md`, R1.
