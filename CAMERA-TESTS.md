@@ -66,7 +66,7 @@ was not part of the test; the owner saw it read 6 whatever else was pressed.
 | # | Test | What it settles |
 |---|---|---|
 | R1 | `rust-sdk/devices/`, build `f46c853cb2aa6f7b` (steps below); **ran on the camera 2026-12-23, result below the steps** | the safe Rust layer on real hardware: flash read by an image of ours, card used while the sensors run, photo saved, photo and text printed |
-| R2 | `rust-sdk/pd1000/`, the build in Git (`a85fa2ecce6c0b79`) | the sensor code in Rust with this game's own frame handling: live picture, a shot, its print, the other lens (BACK held), power-off. The same sensor code ran in `devices` on 2026-12-23 |
+| R2 | `rust-sdk/pd1000/`, the build in Git (`57781c7a1b5c2fab`) | the sensor code in Rust with this game's own frame handling: live picture, a shot, its print, the other lens (BACK held), power-off. The same sensor code ran in `devices` on 2026-12-23; the printer code is the Rust port too |
 
 Steps for R1 (RAM only; the flash is only read; **SHUTTER adds files to the card**, in `/PHOTOS`, so use the 2 GB card whose contents are
 backed up; paper in the camera, battery charged):
@@ -79,7 +79,7 @@ backed up; paper in the camera, battery charged):
 4. SHUTTER: "SAVING...", then `/PHOTOS/IMG0001.BMP`. Then M (the other lens) and SHUTTER again.
 5. DOWN: the paper moves 80 lines, nothing is heated. If it does not, stop here.
 6. UP: a framed text page with sixteen greys. Is the text readable, not mirrored? At any smell or smoke: POWER held 3 s once the job ends, unplug, and do not go on.
-7. PRINT: a photo, as photo-print prints them.
+7. PRINT: a photo.
 8. `tools/apxd.py logs` again and keep it in `logs/` (it has the saving time and each job's pulses and temperatures).
 9. POWER held 3 s: off. Then look at the two BMP files on a computer, and that the card's other files are intact.
 

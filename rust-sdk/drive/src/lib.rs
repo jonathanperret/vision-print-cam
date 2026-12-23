@@ -267,7 +267,6 @@ fn print(board: &mut Board, game: &mut Game, printer: &mut Printer, page: &mut P
         Ok(_) => "BON VOYAGE !",
         Err(PrintError::NoPaper) => "PLUS DE PAPIER",
         Err(PrintError::TooHot) => "TÊTE TROP CHAUDE",
-        Err(PrintError::TooDark { .. }) => "IMAGE TROP SOMBRE",
         Err(_) => "IMPRIMANTE PAS PRÊTE",
     };
     say(board, text, "");

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run the devices image in the Rust emulator with photo-print's bench models and checks (see tools/p5check.py). Host only: no USB, no camera.
+# Run the devices image in the Rust emulator with the emulator's bench models and the printing checks (see tools/p5check.py). Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && make && ./run_emu_checks.sh
 # The sensors, the capture block, the paper and the card are the
 # emulator's invented models: these runs check the program and its register writes, not the hardware.
@@ -21,7 +21,7 @@ head -c 67108864 /dev/zero > emu-out/card-blank.img
 STOCKLIKE="8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc,838c=0000ffff,8868=0456da2e,8848=01014003,884c=80000001,8850=37010001,8348=00000b43,9090=0000008f,9094=00000080"
 GOOD="VPCEMU_SPR=$STOCKLIKE VPCEMU_ADC1=812 VPCEMU_PAPER=present"
 
-run() {   # name, expect (c-programs/photo-print/check_writes.py), lines the head must get (0: no head check), page lines, seconds, options, "--", environment
+run() {   # name, expect (../apx/tools/check_writes.py), lines the head must get (0: no head check), page lines, seconds, options, "--", environment
     local name=$1 expect=$2 lines=$3 page=$4 seconds=$5; shift 5
     local options=()
     while [ "$1" != "--" ]; do options+=("$1"); shift; done; shift
@@ -31,11 +31,12 @@ run() {   # name, expect (c-programs/photo-print/check_writes.py), lines the hea
         --seconds "$seconds" -v 2> emu-out/"$name".log | $CHECK aggregate emu-out/"$name".json "$expect" 2> /dev/null
     sed -n 's/.*\(devices: .*\)/   \1/p; s/.*\(apx: .*\)/   \1/p; s/.*\(RUST PANIC.*\)/   \1/p' emu-out/"$name".log | awk '!seen[$0]++' | cut -c1-230
     if [ "$lines" != 0 ]; then
-        python3 $ROOT/c-programs/photo-print/check_head.py emu-out/"$name".head --buffer emu-out/"$name"-page.raw --lines "$page" --expect-lines "$lines" \
+        python3 $ROOT/rust-sdk/apx/tools/check_head.py emu-out/"$name".head --buffer emu-out/"$name"-page.raw --lines "$page" --expect-lines "$lines" \
             --png emu-out/"$name"-printed.png > emu-out/"$name".head.txt || true
         grep -E "^problems" emu-out/"$name".head.txt | cut -c1-200
     fi
 }
+. $ROOT/tools/parallel-runs.sh
 # the text page (220 lines + feed 80), then a second one soon after: it prints at once, no wait between jobs
 run page     steps:1200,1200 220 220 34 --sd emu-out/card.img --shot 3.8:emu-out/live.png --key 4:UP:0.2 --shot 5:emu-out/printing.png --key 11.5:UP:0.2 -- $GOOD
 run photo    steps:2368      512 512 22 --key 4:PRINT:0.2 -- $GOOD
@@ -52,12 +53,16 @@ run both     steps:2368      512 512 30 --sd emu-out/card.img --key 4:SHUTTER:0.
 # refusals and stops (80 lines printed when the paper or the head stops the job: 320 half-steps; the paper ends between
 # half-steps 320 and 321, the head gets hot during the 80th line)
 run nopaper  steps:0         0   1   9  --key 4:PRINT:0.2 --shot 6.5:emu-out/nopaper.png -- $GOOD VPCEMU_PAPER=none
-run paperout steps:320       0   1   14 --key 4:PRINT:0.2 -- $GOOD VPCEMU_PAPER=out:6.747
+run paperout steps:380       0   1   14 --key 4:PRINT:0.2 -- $GOOD VPCEMU_PAPER=out:6.747
 run hot      steps:0         0   1   9  --key 4:PRINT:0.2 -- $GOOD VPCEMU_ADC1=400
-run hotmid   steps:320       0   1   14 --key 4:PRINT:0.2 -- $GOOD VPCEMU_ADC1_AT=6.736:400
+run hotmid   steps:380       0   1   14 --key 4:PRINT:0.2 -- $GOOD VPCEMU_ADC1_AT=6.736:400
 run pb6high  abort           0   1   7  --key 4:PRINT:0.2 --shot 6.5:emu-out/pb6high.png -- $GOOD VPCEMU_SPR="$STOCKLIKE,8004=00000062"
 run motorhigh refuse         0   1   10 --key 4:PRINT:0.2 -- $GOOD VPCEMU_SPR="$STOCKLIKE,800c=0000f8f7"
 run poweroff refuse          0   1   10 --key 4:POWER:3.8 -- $GOOD
+runs_done
+# the photo's page against a model of the conversion written from the stock code apart from photo.rs
+python3 ../apx/tools/photo_tools.py model emu-out/busy.pgm emu-out/photo-model.raw > /dev/null
+python3 ../apx/tools/photo_tools.py compare emu-out/photo-page.raw emu-out/photo-model.raw | sed 's/ 0 differ/ same/; s/^.* differ$/PROBLEMS: &/'
 
 python3 tools/check_cards.py
 $CHECK phases emu-out/*.json > emu-out/phase-trace.txt || echo "phases: PROBLEMS, see emu-out/phase-trace.txt"

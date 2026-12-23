@@ -2,7 +2,7 @@
 
 An example program, and the checks, for the four modules added to [`apx`](../apx) on 2026-12-23: `camera`, `printer`, `card`, `flash`.
 It ran on the camera on 2026-12-23 (below). Underneath are: for the sensors, Rust ports of photo-print's C files, first run in
-`preview-rs` (on the camera in `devices` since build `ef3c1ac2a99b3948`, below); for the printer, photo-print's C files, unchanged; the SDK's
+`preview-rs` (on the camera in `devices` since build `ef3c1ac2a99b3948`, below); for the printer, a Rust port too (`apx/src/printhead.rs`, `photo.rs`); the SDK's
 one-bit card driver (`sdboot/`); and the flash set-up, which writes the same registers with the same values in the same order as the reader
 `tools/camdump.py` used to dump this camera's flash (compared line by line with `tools/flash-reader/flstub.py`, 2026-12-23).
 
@@ -46,14 +46,14 @@ let mut header = [0; 512];
 Flash::open()?.read(0, &mut header)?;               // read only
 ```
 
-Each module needs its C files linked; the [Makefile](Makefile) names them. What the modules enforce, so that programs need not know:
+The card and flash modules need their C files linked; the [Makefile](Makefile) names them. What the modules enforce, so that programs need not know:
 
 - **Printer and sensors share two pins** (PD13, PD15): a job is refused (`CameraRunning`) while the capture runs, and the sensors do not
   start if the head's supply reads on.
 - **Nothing else may run while the head heats:** a job first waits for the screen, silences
   the speaker, lets the card finish its writes and empties the UART. A job blocks: about 20 ms a line by printer4's measurement.
-- photo-print's limits all stay (pulse length, temperature, paper, time, pages that are mostly black), but not its five seconds between jobs:
-  removed on 2026-12-23, the stock firmware has no such wait (owner).
+- What stops a job: no paper, a hot head, wrong pins, 18 s with the supply on; a pulse is at most 120 units. photo-print's five seconds between
+  jobs went on 2026-12-23 (owner: the stock firmware has no such wait), and so did its refusal of mostly black pages, left out of the port.
   Its count of 16 jobs per launch was the program's own and is not repeated. A panic drives the strobe low before anything else.
 - **The flash cannot be written:** the erase and program functions are not declared. The SDK's drivers also answer commands of the USB
   debug link (erase and program the flash, write raw sectors, format the card); the Makefile renames those entry points so the linker drops
@@ -69,7 +69,7 @@ make                      # build/devices.elf, build/DEVICES.APX (Rust toolchain
 ./run_emu_checks.sh       # about 5 minutes; reports in emu-out/
 ```
 
-The built image is in Git (`build/DEVICES.APX`, `build/devices.elf`; build `537be1d59f19f25d`, made on the Mac). Results of 2026-12-23, **in the
+The built image is in Git (`build/DEVICES.APX`, `build/devices.elf`; build `12705b7ae9980493`, made on the Mac). Results of 2026-12-23, **in the
 emulator**, 16 runs with photo-print's checks:
 
 | What | Result |
@@ -94,8 +94,10 @@ images in Git are unchanged.
 
 **On the camera** (2026-12-23): live view, saving to the card and printing all worked; the whole flash was read correctly
 (its settings sector has changed since `dumps/stock-flash.bin`, so the CRC is another one). Figures in `../../CAMERA-TESTS.md`, R1. That was build
-`f46c853cb2aa6f7b`; build `13632965db83fa78`, without the wait between jobs, ran on the camera the same day (owner: printing worked fine). The present one,
+`f46c853cb2aa6f7b`; build `13632965db83fa78`, without the wait between jobs, ran on the camera the same day (owner: printing worked fine). Build
 `ef3c1ac2a99b3948`, adds the dark screen at power-off, sensor selector 0 for a start from the flash, and the sensor code in Rust instead of C (same
 register writes in the emulator). It ran on the camera on 2026-12-23, launched over USB: two photos saved to the card (1.1 and 1.6 s), the lens
 changed, a print before and one after, each 512 lines + 80 fed, longest pulse 120; no sensor error in the log; owner: all worked.
-The build now in Git, `537be1d59f19f25d`, puts the UART on no pin since: emulator only.
+Build `9004c21fe10af25f`, with the printer in Rust, printed a photo and the text page on the camera the same day (owner: both fine). `85ff61510ab8a4ed` also sets the
+printer's pins up for a start from the flash. The one in Git now, `12705b7ae9980493`, also puts the UART on no pin. Those two changes have
+only run in the emulator.

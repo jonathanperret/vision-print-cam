@@ -1,8 +1,12 @@
 # photo-print: take a photo and print it, like the stock camera
 
+Notes of the C program `c-programs/photo-print/`, removed on 2026-12-23: its printer and photo code live on in Rust, in
+`rust-sdk/apx/src/printhead.rs` and `photo.rs`, its checks in `rust-sdk/apx/tools/`. File names below are those of the C program, in Git up
+to commit `c1ff899` (`git show c1ff899:c-programs/photo-print/printer_stock.c`).
+
 *Named `printer5` until 2026-12-23; its logs and the build ids below are of that time.*
 
-RAM image for the Vision Print Camera 211646, built on the standalone SDK like [../preview](../preview) and ../printer4, from
+RAM image for the Vision Print Camera 211646, built on the standalone SDK like `../preview` and ../printer4, from
 which it is assembled. **Not run on the camera yet.** Build `9c6f773345bd17e0`, file `build/PHOTO.APX`.
 
 ## What it does
@@ -10,7 +14,7 @@ which it is assembled. **Not run on the camera yet.** Build `9c6f773345bd17e0`, 
 | Key | Action |
 |---|---|
 | (start) | records the printer pins as found; if PB6 (head supply) reads high: drives PA9 low, writes nothing else, no key works (printer4's abort). Otherwise PA9 low, printer conditions checked, the **front** sensor (index 0) started as preview does and its live 320 x 240 picture shown, each frame started at the panel's TE event |
-| SHUTTER | one 640 x 480 frame from the same sensor (scaler set to full size, second complete frame kept), capture stopped, turned into the 512 x 384 stock print buffer ([photo.c](photo.c)), and **that buffer** shown in grey on the screen (nearest-neighbour to 320 x 240, chroma 128), with "PRINT 1S: PRINT" or "TOO DARK TO PRINT" and "BACK: LIVE" drawn on the screen copy only |
+| SHUTTER | one 640 x 480 frame from the same sensor (scaler set to full size, second complete frame kept), capture stopped, turned into the 512 x 384 stock print buffer (`photo.c`), and **that buffer** shown in grey on the screen (nearest-neighbour to 320 x 240, chroma 128), with "PRINT 1S: PRINT" or "TOO DARK TO PRINT" and "BACK: LIVE" drawn on the screen copy only |
 | PRINT held 1 s | only on a frozen photo: prints the buffer (512 lines) through printer4's copy of the stock gray print path, then the stock 80-line feed. The photo stays on screen |
 | BACK | back to the live picture (capture restarted at 320 x 240, no sensor I2C) |
 | DOWN held 1 s | feeds 160 lines (printer3's feed); in live mode the capture is stopped for the feed and restarted after |
@@ -21,7 +25,7 @@ which it is assembled. **Not run on the camera yet.** Build `9c6f773345bd17e0`, 
 
 ## Where things come from (stock addresses in `re/stock-211646.dis`)
 
-- **Print path**: printer4's [printer_stock.c](printer_stock.c), all its register code unchanged: gray job `0x0204ae8c`, print loop
+- **Print path**: printer4's `printer_stock.c`, all its register code unchanged: gray job `0x0204ae8c`, print loop
   `0x0204ab68`, strobe `0x02049a00` (our single capped `noipa` helper), motor `0x0204a4e8`, feed `0x0204a75c`, I2C off/on around the job
   `0x0204bd14 -> 0x02033304` / `0x0204bd68 -> 0x020332d8`. The buffer is now passed in: one byte per dot, 384 rows of `lines` bytes, row k =
   dot k, column t = printed line t; pass p heats a dot when byte <= 8p (`0x0204ad70`).
@@ -29,7 +33,7 @@ which it is assembled. **Not run on the camera yet.** Build `9c6f773345bd17e0`, 
   1. the JPEG decoder `0x02049b14` decodes straight to print size: picture wider than tall and not 4032 wide -> width
      `(3*w*128/h) & ~31` (`0x02049d18..0x02049d30`), height 384 (`0x02049d34`). **640 x 480 -> 512 x 384**, so a stock photo from this
      sensor prints 512 lines, not 672 (672 is the 4032-wide case). Grey = the decoded luma plane.
-  2. contrast stretch `0x0204ba54`, copied exactly (decoded in the comment in [photo.c](photo.c)): 64-bin histogram, 2 % cut at each end,
+  2. contrast stretch `0x0204ba54`, copied exactly (decoded in the comment in `photo.c`): 64-bin histogram, 2 % cut at each end,
      map to 20..235.
   3. gray job, print mode 0: **no halftone** (`0x0204b7d4` runs only in mode 1, `0x0204bd18`), **no sharpening**.
   Ours: the capture block's 640 x 480 NV21 frame instead of a JPEG, scaled 4/5 bilinear (the hardware decoder's filter is not known), then
@@ -51,8 +55,8 @@ which it is assembled. **Not run on the camera yet.** Build `9c6f773345bd17e0`, 
   a pure quarter turn, no mirror: picture's left edge comes out first, picture's top on the dot-0 side (the right of the strip view).
 - The capture buffer of sensor 0 is upright and not mirrored (owner, preview, with `turn_to_panel`; sensor register 0x31 = 0x07).
 - So: **the photo prints upright and readable when the strip is turned a quarter turn anticlockwise from the way HELLO was read** (photo top
-  towards the camera's dot-0 side). Pictures: [emu-out/testcard-print.png](emu-out/testcard-print.png) (upright) and
-  [emu-out/testcard-strip.png](emu-out/testcard-strip.png) (as it comes out: arrow pointing right, TOP reading top to bottom, not mirrored).
+  towards the camera's dot-0 side). Pictures: `emu-out/testcard-print.png` (upright) and
+  `emu-out/testcard-strip.png` (as it comes out: arrow pointing right, TOP reading top to bottom, not mirrored).
 - If the owner finds it mirrored on paper, the fix is one line in `photo_make_print_buffer` (reverse k), nothing on the printer side.
 
 ## Limits (printer_stock.h) and why
@@ -79,18 +83,18 @@ live frames; ends `0x022cb880`, under the reservation end `0x022e0000` (linker a
 
 `(cd ../../emu && cargo build --release -p vpcemu) && PATH=$PWD/../../.venv/bin:$PATH make && ./run_emu_checks.sh`
 
-- [check_disasm.py](check_disasm.py): every `l.mtspr` in the image: printer4's rules plus preview's for `sensor_stock.c` (bank D only, PD0
+- `check_disasm.py`: every `l.mtspr` in the image: printer4's rules plus preview's for `sensor_stock.c` (bank D only, PD0
   kept) and `capture_stock.c`; `main.c`, `photo.c`, `stubs.c`, `stock_loops.S` write nothing. `sensor_stock.c` is compiled with
   `-fno-crossjumping`: GCC otherwise merged the tails of the two branches of `stk_select` (PD1 at 0x800c / the 0x8868 output) and the
   checker, which keeps one register state per instruction, could no longer name the register written there.
-- [check_writes.py](check_writes.py) on the emulator's write traces (15 runs, `run_emu_checks.sh`): printer4's checks, preview's sensor and
+- `check_writes.py` on the emulator's write traces (15 runs, `run_emu_checks.sh`): printer4's checks, preview's sensor and
   capture lists, and a new list of what is written while PB6 is high (printer_stock.c, adc, watchdog, buttons, runtime only). What
-  the SDK writes must be in [../../tools/sdk_writes.txt](../../tools/sdk_writes.txt), for these two checks.
-- [check_head.py](check_head.py): every pass the invented head model received equals the stock rule applied to the buffer the image held
+  the SDK writes must be in `../../tools/sdk_writes.txt`, for these two checks.
+- `check_head.py`: every pass the invented head model received equals the stock rule applied to the buffer the image held
   (dumped from memory at the end of the run).
-- photo.c against an independent Python model ([photo_tools.py](photo_tools.py) `model`) on the frame the image really captured: equal
+- photo.c against an independent Python model (`photo_tools.py` `model`) on the frame the image really captured: equal
   byte for byte.
-- [check_sensor_log.py](check_sensor_log.py): the 349 sensor pairs as in the dump.
+- `check_sensor_log.py`: the 349 sensor pairs as in the dump.
 - The emulator's capture block delivers its own test pattern (grey ramp, white block at the left, black corner at the bottom left), not a
   picture file, so the test card goes through the model only (equal to photo.c above). An earlier version of these checks ran in a copy
   of the C emulator with a picture input; that copy is deleted, and a picture input in `lab.rs` would be the thing to add.
@@ -115,3 +119,10 @@ live frames; ends `0x022cb880`, under the reservation end `0x022e0000` (linker a
 - Build `9be6f7994dbb615e`: M switches between the two sensors while live (preview's sensor start); launched before its emulator
   checks finished, at the owner's request; they then all said "problems: none".
 - Owner: "it's all perfect" (the printed photo, its orientation, the switch).
+
+## Start from the flash (2026-12-23, emulator only)
+
+Until then every printing program refused all jobs after a start from the flash: the stock boot's printer init (`0x0204a9dc`) has not run, so
+PB5 is not a high output (`pst_check` 8). `pst_cold_setup` now does that init, but for the moment PB6 is raised (`0x0204aa28`) and PA9 left
+high (`0x0204ab54`). It acts only when PB5 is not a high output and PB6 reads low; in a start from RAM it writes nothing. The `zero` case
+starts from pins that are inputs with pull-ups, so each write shows; the real state at power-on is unknown. It replaces the `latchlow` case.

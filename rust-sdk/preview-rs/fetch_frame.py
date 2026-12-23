@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
 """Fetch the frame the running preview image keeps for the host, and write it as a PNG. No root needed.
 
-    .venv/bin/python preview/fetch_frame.py out.png            over USB, from the running image (1908:3319 "JT5295 SDK Debug")
-    python3 preview/fetch_frame.py out.png --memory FILE       from a file holding the 4 MiB of RAM from 0x02000000 (the emulator copy's
+    .venv/bin/python rust-sdk/preview-rs/fetch_frame.py out.png            over USB, from the running image (1908:3319 "JT5295 SDK Debug")
+    python3 rust-sdk/preview-rs/fetch_frame.py out.png --memory FILE       from a file holding the 4 MiB of RAM from 0x02000000 (the emulator copy's
                                                                VPCEMU_DUMP=2000000:4194304:FILE); opens no USB device, imports no USB code
     ... --raw out.nv21                                         also write the 115200 raw bytes (320 x 240 Y, then interleaved V,U)
 
 The image copies one complete frame aside (before it draws its text on it): frame 30 after every sensor start, and the next frame
 whenever BACK is pressed. This script reads that copy with the debug link's ordinary memory reads, 4096 bytes at a time: the header
-`preview_snapshot` (found by its symbol in build/preview.elf, so the ELF must be the build that is running: the build ids are compared),
+`preview_snapshot` (found by its symbol in build/preview-rs.elf, so the ELF must be the build that is running: the build ids are compared),
 then the pixels, then the header again to see that the copy did not change meanwhile. It changes nothing on the camera.
 
 USB use is exactly that of tools/apxd.py (the same client from apxtool). The preview loses a few frames while it answers.
@@ -18,8 +18,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-ELF = HERE / 'build' / 'preview.elf'
-APX = HERE / 'build' / 'PREVIEW.APX'
+ELF = HERE / 'build' / 'preview-rs.elf'
+APX = HERE / 'build' / 'PREVIEWR.APX'
 NM = ROOT / 'appotech-sdk' / 'toolchain' / 'install' / 'bin' / 'or1k-appotech-elf-nm'
 MAGIC = 0x53435056      # "VPCS"
 RAM_BASE, RAM_SIZE = 0x02000000, 0x00400000

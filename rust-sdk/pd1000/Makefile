@@ -3,14 +3,12 @@
 #   make        build/pd1000.elf + build/pd1000.manifest.json (same format as the DOOM, photo-print and preview-rs builds)
 #
 # C side: photo-print's (../../c-programs/photo-print/Makefile): the standalone SDK (../../appotech-sdk) with the same files and flags, plus the SDK's speaker
-# driver (audio.c) for the game's sounds; photo-print's printer_stock.c and stock_loops.S compiled from where they are,
-# unchanged, with photo-print's flags. The sensors and the capture block are apx's (feature sensor). Deliberately NOT built, as there: camera.c and
+# driver (audio.c) for the game's sounds. The sensors, the capture block and the printer are apx's (features sensor, printer). Deliberately NOT built, as there: camera.c and
 # camera_files.c (the Action Vision path pulses PD0, a motor phase on this board), the Silvergear printer, the flash driver, SD, FatFs, JPEG,
 # microphone, battery. photo-print's main.c and photo.c are not used: src/lib.rs plays their part.
 # Rust side: ../preview-rs/Makefile's: one cargo call (rustc_codegen_gcc, -Zbuild-std) into one static library, linked by GCC.
 ROOT    := $(abspath ../..)
 SDK     := $(ROOT)/appotech-sdk
-P5      := $(ROOT)/c-programs/photo-print
 TOOLS   := $(SDK)/tools
 PREFIX  ?= $(SDK)/toolchain/install
 CROSS   ?= $(PREFIX)/bin/or1k-appotech-elf-
@@ -45,12 +43,9 @@ SDK_S   := clock_pair.S hwmuldiv.S
 SDK_OBJS := $(patsubst %.c,$(BUILD)/sdk/%.o,$(SDK_C)) $(patsubst %.S,$(BUILD)/sdk/%.o,$(SDK_S))
 TINYUSB := $(SDK)/third_party/tinyusb/src
 TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_disk.o $(BUILD)/tusb/tusb.o $(BUILD)/tusb/tusb_fifo.o $(BUILD)/tusb/usbd.o
-P5_C    := printer_stock.c
-P5_OBJS := $(patsubst %.c,$(BUILD)/p5/%.o,$(P5_C)) $(BUILD)/p5/stock_loops.o
-RUST_SRCS := $(wildcard src/*.rs core/src/*.rs ../apx/src/*.rs ../apx-sys/src/*.rs) Cargo.toml core/Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
+RUST_SRCS := $(wildcard src/*.rs core/src/*.rs ../apx/src/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) Cargo.toml core/Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
-    $(addprefix $(P5)/,$(P5_C) stock_loops.S printer_stock.h) \
     $(RUST_SRCS) pd1000.ld Makefile $(DUMP); \
     printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
 
@@ -75,7 +70,7 @@ $(BUILD)/buildid.stamp: FORCE | $(BUILD)
 $(BUILD)/sdk/debug.o $(BUILD)/sdk/trace.o: $(BUILD)/buildid.stamp
 all: $(BUILD)/$(NAME).manifest.json $(BUILD)/PD1000.APX
 
-$(BUILD) $(BUILD)/sdk $(BUILD)/tusb $(BUILD)/p5:
+$(BUILD) $(BUILD)/sdk $(BUILD)/tusb:
 	mkdir -p $@
 
 $(BUILD)/sdk/%.o: $(SDK)/src/%.c | $(BUILD)/sdk
@@ -95,12 +90,6 @@ $(BUILD)/sdk/usb_all.o: $(TUSB_UNIT) | $(BUILD)/sdk
 $(BUILD)/libappotech.a: $(SDK_OBJS) $(BUILD)/sdk/usb_all.o
 	rm -f $@ && $(AR) rcs $@ $^
 
-# photo-print's printer files, from c-programs/photo-print/, with photo-print's rules: not LTO (check_disasm.py names their functions).
-$(BUILD)/p5/%.o: $(P5)/%.c $(P5)/printer_stock.h | $(BUILD)/p5
-	$(CC) $(APP_CFLAGS) -MMD -MP -c $< -o $@
-$(BUILD)/p5/stock_loops.o: $(P5)/stock_loops.S | $(BUILD)/p5
-	$(CC) -g $(COMMON) -c $< -o $@
-
 # apx's sensor tables (../apx/src/stock_tables.rs) against this camera's dump.
 $(BUILD)/tables.stamp: ../apx/tools/gen_tables.py ../apx/src/stock_tables.rs $(DUMP) | $(BUILD)
 	python3 ../apx/tools/gen_tables.py --check && touch $@
@@ -113,10 +102,10 @@ $(RUST_LIB): $(RUST_SRCS) $(BUILD)/tables.stamp $(BUILD)/buildid.stamp
 	    cargo +$(TOOLCHAIN) build $(if $(filter release,$(PROFILE)),--release) --target $(TARGET_JSON) \
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 
-$(BUILD)/$(NAME).elf: $(BUILD)/sdk/startup.o $(P5_OBJS) $(RUST_LIB) $(BUILD)/libappotech.a pd1000.ld
+$(BUILD)/$(NAME).elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a pd1000.ld
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tpd1000.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/$(NAME).map -o $@ \
-	    $(BUILD)/sdk/startup.o $(P5_OBJS) -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
+	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
 	@python3 ../devices/tools/hide_home.py $@
 	$(OBJDUMP) -d $@ > $(BUILD)/$(NAME).disasm
 	$(SIZE) $@
@@ -133,4 +122,4 @@ $(BUILD)/PD1000.APX: $(BUILD)/$(NAME).manifest.json
 clean:
 	rm -rf $(BUILD) target
 
--include $(wildcard $(BUILD)/sdk/*.d) $(wildcard $(BUILD)/tusb/*.d) $(wildcard $(BUILD)/p5/*.d)
+-include $(wildcard $(BUILD)/sdk/*.d) $(wildcard $(BUILD)/tusb/*.d)

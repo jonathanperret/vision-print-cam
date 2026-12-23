@@ -4,27 +4,25 @@
     git diff --name-only origin/main...HEAD | python3 tools/choose_suites.py     from the changed paths
     python3 tools/choose_suites.py --suites "drive pd1000"                       these, by name ("" or "all": everything)
 
-The choice and its reasons go to stderr; to stdout, what the workflow reads: any, printing (names for the C printing job, which runs
-them in one go), suites and rust (JSON lists for the two matrices). A path not listed here means everything, never nothing.
+The choice and its reasons go to stderr; to stdout, what the workflow reads: any, suites and rust (JSON lists for the two
+matrices). A path not listed here means everything, never nothing.
 """
 import json
 import sys
 
-C_PRINTING = ['preview', 'photo', 'print-short']
 GROUPS = [['irq'], ['cpu', 'keys', 'demo'], ['session', 'wasm', 'browser']]      # suites that share a runner
 RUST = ['devices', 'drive', 'pd1000']
-ALL = ['preview', 'photo'] + sum(GROUPS, []) + RUST                       # print-short is part of photo
+ALL = sum(GROUPS, []) + RUST
 
 # the first rule that matches wins; a key ending in / is a folder
-P = 'c-programs/photo-print/'
 RULES = [
     # shared by other programs' images or checks
-    *[('tools/sdk_writes.' + e, ALL) for e in ('txt', 'py')],               # what the SDK may write: every program's check
-    *[(P + f, ALL) for f in ('printer_stock.', 'stock_loops.S', 'photo.', 'photo_tools.py', 'check_writes.py', 'check_disasm.py', 'check_head.py')],
+    *[('tools/' + f, RUST) for f in ('sdk_writes.', 'spr_flow.py')],        # what the SDK may write: the printing programs' checks
+    ('rust-sdk/apx/tools/', RUST),
+    *[(d, RUST + ['keys', 'demo']) for d in ('rust-sdk/apx/', 'rust-sdk/apx-sys/')],
     ('rust-sdk/pd1000/tools/gen_scene.py', ['devices', 'pd1000']),
+    ('tools/parallel-runs.sh', ['devices', 'pd1000']),
     # one program
-    ('c-programs/preview/', ['preview']),
-    (P, ['photo']),
     ('c-programs/irqtests/', ['irq']),
     ('c-programs/cputests/', ['cpu']),
     ('rust-sdk/keymeasure/', ['keys']),
@@ -32,7 +30,7 @@ RULES = [
     ('rust-sdk/demo/', ['demo', 'wasm']),
     ('rust-sdk/example/', ['wasm', 'browser']),
     *[(f'rust-sdk/{name}/', [name]) for name in RUST],
-    ('emu/', ['cpu', 'session', 'wasm', 'browser', 'print-short']),
+    ('emu/', ['cpu', 'session', 'wasm', 'browser', 'drive']),
     ('re/video/', []),                                                     # no suite plays videos
 ]
 
@@ -54,9 +52,9 @@ def main():
         names = ' '.join(args[1:]).replace(',', ' ').split()
         if not names or names == ['all']:
             names = ALL
-        unknown = [n for n in names if n not in ALL + C_PRINTING]
+        unknown = [n for n in names if n not in ALL]
         if unknown:
-            sys.exit(f'no suite {" ".join(unknown)}; there are: {" ".join(ALL)} print-short')
+            sys.exit(f'no suite {" ".join(unknown)}; there are: {" ".join(ALL)}')
         chosen = {n: 'asked for by name' for n in names}
     elif not args:
         paths = [line.strip() for line in sys.stdin if line.strip()]
@@ -70,11 +68,8 @@ def main():
             chosen = {n: 'no changed path known' for n in ALL}
     else:
         sys.exit(__doc__)
-    if 'photo' in chosen:
-        chosen.pop('print-short', None)
     print('chosen: ' + (', '.join(f'{s} (for {why})' for s, why in chosen.items()) or 'nothing'), file=sys.stderr)
     print(f'any={"true" if chosen else "false"}')
-    print('printing=' + ' '.join(s for s in C_PRINTING if s in chosen))
     print('suites=' + json.dumps([' '.join(s for s in g if s in chosen) for g in GROUPS if any(s in chosen for s in g)]))
     print('rust=' + json.dumps([s for s in RUST if s in chosen]))
 

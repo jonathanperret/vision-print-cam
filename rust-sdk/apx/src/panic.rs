@@ -24,9 +24,7 @@ impl Write for Buf {
 fn panic(info: &PanicInfo) -> ! {
     // First of all: the print head's strobe low (it heats when high).
     #[cfg(feature = "printer")]
-    unsafe {
-        crate::sys::printer::pst_strobe_low()
-    };
+    crate::printhead::strobe_low();
     if !PANICKING.load(Ordering::Relaxed) {
         PANICKING.store(true, Ordering::Relaxed);
         crate::println!("RUST PANIC: {info}");

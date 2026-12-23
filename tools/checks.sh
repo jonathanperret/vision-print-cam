@@ -1,8 +1,7 @@
 #!/bin/bash
 # Runs check suites of our programs in the emulator, by name, and says which failed. The whole lot is meant for GitHub
 # (.github/workflows/checks.yml): it keeps every core busy for minutes. Host only, nothing talks to a camera.
-#   tools/checks.sh NAME...      preview photo irq cpu keys demo devices drive pd1000 session wasm browser
-#                                print-short: photo-print's zero and paperout runs only, for a change of the emulator
+#   tools/checks.sh NAME...      irq cpu keys demo devices drive pd1000 session wasm browser
 # Which of them a change needs: tools/choose_suites.py.
 # Needs: emu built (cargo build --release -p vpcemu), the C programs built, python3 with pyelftools and pillow. Output: checks-out/NAME.txt
 cd "$(dirname "$0")/.." || exit 1
@@ -12,8 +11,6 @@ EXPECTED='problems: none|HEAD CHECK PROBLEMS: emu-out/pd1000-stocklike.head.txt'
 bad=0
 for name in "$@"; do
     case $name in
-        preview|photo) dir=c-programs/${name/photo/photo-print} run=./run_emu_checks.sh ;;
-        print-short) dir=c-programs/photo-print run="./run_emu_checks.sh zero paperout" ;;
         irq) dir=c-programs/irqtests run=./run_emu_checks.sh ;;
         cpu) dir=c-programs/cputests run="python3 check_writes.py" ;;
         keys) dir=rust-sdk/keymeasure run=./run_emu_checks.sh ;;

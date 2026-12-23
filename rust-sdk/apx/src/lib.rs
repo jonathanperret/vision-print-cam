@@ -21,7 +21,7 @@
 //! }
 //! ```
 #![no_std]
-#![cfg_attr(feature = "sensor", feature(asm_experimental_arch))]
+#![cfg_attr(any(feature = "sensor", feature = "printer"), feature(asm_experimental_arch))]
 
 extern crate alloc;
 
@@ -47,13 +47,17 @@ pub mod mem;
 pub mod multikeys;
 #[cfg(feature = "panic-handler")]
 mod panic;
+#[cfg(all(feature = "printer", feature = "camera"))]
+mod photo;
 #[cfg(feature = "printer")]
 pub mod printer;
+#[cfg(feature = "printer")]
+pub mod printhead;
 #[cfg(feature = "sensor")]
 pub mod sensor;
 #[cfg(feature = "sound")]
 pub mod sound;
-#[cfg(feature = "sensor")]
+#[cfg(any(feature = "sensor", feature = "printer"))]
 pub mod spr;
 #[cfg(feature = "sensor")]
 mod stock_tables;

@@ -30,8 +30,8 @@ card = ["apx-sys/card"]
 sensor = []
 # The two image sensors, ready to use. Needs no C file but the SDK's. Buffers: 230 KB in .screen_buffer, 450 KB in .large_buffer.
 camera = ["sensor", "te-sync"]
-# The thermal printer: photo-print's printer_stock.c, stock_loops.S and photo.c. Buffer: 192 KB in .jpeg_buffer.
-printer = ["apx-sys/printer", "apx-sys/photo"]
+# The thermal printer. Needs no C file but the SDK's. Buffer: 192 KB in .jpeg_buffer (none for a program that uses only `printhead`).
+printer = []
 
 [dependencies]
 apx-sys = { path = "../apx-sys" }

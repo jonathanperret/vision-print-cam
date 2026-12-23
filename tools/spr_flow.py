@@ -2,7 +2,7 @@
 the SDK's writes, of preview).
 
 A forward data-flow pass over each function. A register holds, per bit, one of: 0, 1, "same as the bit just read from SPR s" (after
-l.mfspr), or unknown. l.movhi/l.ori/l.andi/l.xori/l.addi/l.and/l.or/l.xor are followed, calls clobber the caller-saved registers,
+l.mfspr), or unknown. l.movhi/l.ori/l.andi/l.xori/l.addi/l.add/l.slli/l.srli/l.and/l.or/l.xor are followed, calls clobber the caller-saved registers,
 anything else makes its destination unknown. At a l.mtspr the target register is known when its address register is a constant, and the
 value says which bits are kept as read, set, cleared or unknown. The allowed write sites of tools/sdk_writes.txt are in these terms.
 """
@@ -87,6 +87,13 @@ def _step(state, mnemonic, ops, sites, pc):
         a, c = get(reg(ops[1])), number(ops[2]) & M
         # adding bits where the register is known to have zeros carries nothing: it is an "or" (GCC writes (v & ~mask) | code this way)
         put(reg(ops[0]), const(a[2] + c) if is_const(a) else combine(a, const(c), 'or') if not c & ~zeros(a) else UNKNOWN)
+    elif mnemonic == 'l.add':                     # as l.addi: an "or" when no bit can be set on both sides
+        a, b = get(reg(ops[1])), get(reg(ops[2]))
+        put(reg(ops[0]), const(a[2] + b[2]) if is_const(a) and is_const(b) else combine(a, b, 'or') if zeros(a) | zeros(b) == M else UNKNOWN)
+    elif mnemonic in ('l.slli', 'l.srli'):        # known bits move; bits kept from a register become unknown ones
+        a, n = get(reg(ops[1])), number(ops[2])
+        move = (lambda v: (v << n) & M) if mnemonic == 'l.slli' else (lambda v: v >> n)
+        put(reg(ops[0]), (None, 0, move(a[2]), move(a[1] | a[3])))
     elif mnemonic in ('l.and', 'l.or'): put(reg(ops[0]), combine(get(reg(ops[1])), get(reg(ops[2])), mnemonic[2:]))
     elif mnemonic == 'l.xor':
         a, b = get(reg(ops[1])), get(reg(ops[2]))

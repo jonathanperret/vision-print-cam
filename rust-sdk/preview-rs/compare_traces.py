@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Compare the sensor-side and capture-side register writes of two runs of the emulator (VPCEMU_WTRACE files: time pc register
-old new), e.g. preview (C) and preview-rs. Host only.
+old new), e.g. two builds of preview-rs. Host only.
 
     python3 compare_traces.py C.wtrace RS.wtrace C.elf RS.elf
 
-Kept: the registers ../../c-programs/preview/check_writes.py lists for sensor_stock.c and capture_stock.c (SENSOR, CAPTURE), every write with
+Kept: the registers ../apx/tools/check_writes.py lists for sensor.rs and capture.rs (SENSOR, CAPTURE), every write with
 its value. Capture buffer addresses (0xb060, 0xb064) are replaced by the buffer's name, found from each ELF's symbols (C: frame,
 Rust: FRAME), so that the two images' different RAM layouts do not count. Three comparisons:
   1. every sensor start (from the first write after a non-capture gap up to the write that enables capture): must be equal;
@@ -15,7 +15,7 @@ import difflib, subprocess, sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE.parent.parent / 'c-programs' / 'preview'))
+sys.path.insert(0, str(HERE.parent / 'apx' / 'tools'))
 from check_writes import SENSOR, CAPTURE  # noqa: E402
 NM = HERE.parent.parent / 'appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm'
 REGS = set(SENSOR) | set(CAPTURE)
