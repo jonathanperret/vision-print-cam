@@ -12,8 +12,6 @@
 # photo frame dumped from memory at the end (-buffer.raw, -frame.raw) and the reconstructed print (-printed.png upright, -printed-strip.png
 # as the strip comes out, -printed-compare.png); writes-report.txt, writes-by-pc.txt, disasm-report.txt, phase-trace.txt,
 # sensor-table-report.txt.
-# The DOOM image's write lists (emu-out/doom-*.json) are made here first; preview's (../preview/emu-out/doom-*.json, with the sensors' I2C
-# and the TE line) by ../preview/run_emu_checks.sh, to be run before.
 set -eu
 cd "$(dirname "$0")"
 ONLY="$*"
@@ -39,19 +37,6 @@ PHOTO_FRAME=$($NM build/photo-print.elf | awk '$3 == "photo_frame" { print $1 }'
 # lines (check_head.py): complete lines the head must have received in every window that printed (0 = no pulse: no head check).
 STOCKLIKE="8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc,838c=0000ffff,8868=0456da2e,8848=01014003,884c=80000001,8850=37010001,8348=00000b43,9090=0000008f,9094=00000080"
 CAM="VPCEMU_SENSOR=1 VPCEMU_DVP=1"
-
-# The DOOM image from three start states, for the comparison of what is not this folder's code (rust-sdk/*/run_emu_checks.sh use these too)
-DOOM_STOCKLIKE="8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc,838c=0000ffff,8868=0456da2e,8848=01014003,884c=80000001,8850=37010001"
-DOOM_ONES=$(python3 -c "print(','.join('%04x=%08x' % (b + 4 * g, 0xffbf if b + 4 * g == 0x8004 else 0xffff) for b in list(range(0x8000, 0x8340, 0x40)) + [0x8380] for g in range(5)))")
-doom() {   # name, seconds, then emulator options and environment assignments
-    local name=$1 seconds=$2 spr=$3; shift 3
-    env -u VPCEMU_TE_MS VPCEMU_SPR="$spr" VPCEMU_WTRACE=/dev/stdout $EMU ../../Action_Digital_Kids_Camera_DOOM/firmware/build/vision-211646/DOOM.APX --seconds "$seconds" "$@" \
-        2> emu-out/doom-"$name".log | python3 ../preview/check_writes.py aggregate emu-out/doom-"$name".json
-}
-doom zero 11 "" & doom stocklike 11 "$DOOM_STOCKLIKE" & doom ones 11 "$DOOM_ONES" & doom poweroff 17 "$DOOM_STOCKLIKE" --key 8:POWER:5 &
-wait
-[ -z "${DOOM_ONLY:-}" ] || exit 0      # DOOM_ONLY=1: only these write lists
-DOOM_JSON="$(ls emu-out/doom-*.json) $(ls ../preview/emu-out/doom-*.json)"
 
 run() {   # name, expect, lines, seconds, then emulator options, then "--", then environment assignments
     [ -z "$ONLY" ] || [[ " $ONLY " = *" $1 "* ]] || return 0
@@ -111,7 +96,7 @@ fi
 python3 check_writes.py list emu-out/photo-print-*.json > emu-out/writes-by-pc.txt
 python3 check_writes.py phases emu-out/photo-print-*.json > emu-out/phase-trace.txt || echo "check_writes.py phases: PROBLEMS, see emu-out/phase-trace.txt"
 python3 check_disasm.py -v > emu-out/disasm-report.txt || echo "check_disasm.py: PROBLEMS, see emu-out/disasm-report.txt"
-python3 check_writes.py report --image emu-out/photo-print-*.json --doom $DOOM_JSON > emu-out/writes-report.txt || echo "check_writes.py: PROBLEMS"
+python3 check_writes.py report --image emu-out/photo-print-*.json > emu-out/writes-report.txt || echo "check_writes.py: PROBLEMS"
 grep '^#' emu-out/phase-trace.txt | grep -v 'intervals' | cut -c1-200
 grep -L "^problems: none" emu-out/photo-print-*.head.txt | sed 's/^/HEAD CHECK PROBLEMS: /' || true
 tail -5 emu-out/writes-report.txt; tail -2 emu-out/disasm-report.txt

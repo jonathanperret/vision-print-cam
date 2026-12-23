@@ -8,7 +8,7 @@ Same checks, same rules, with these differences, set here and nowhere else:
   * nothing else: printer_stock.c is photo-print's file, compiled unchanged.
 
     python3 tools/p5check.py aggregate OUT.json EXPECT < trace     (as check_writes.py)
-    python3 tools/p5check.py report --image RUNS.json... --doom DOOM.json...
+    python3 tools/p5check.py report --image RUNS.json...
     python3 tools/p5check.py phases RUNS.json...
     python3 tools/p5check.py list RUNS.json...
     python3 tools/p5check.py disasm [-v]                           (check_disasm.py)
@@ -39,8 +39,7 @@ if __name__ == '__main__':
         sys.exit(cw.phases(a[2:]))
     elif len(a) > 2 and a[1] == 'list':
         cw.listing(a[2:])
-    elif len(a) > 4 and a[1] == 'report' and a[2] == '--image' and '--doom' in a:
-        split = a.index('--doom')
-        sys.exit(cw.report(a[3:split], a[split + 1:]))
+    elif len(a) > 3 and a[1] == 'report' and a[2] == '--image':
+        sys.exit(cw.report(a[3:]))
     else:
         sys.exit(__doc__)

@@ -1,7 +1,6 @@
 #!/bin/bash
 # Run the drive image in the Rust emulator with photo-print's bench models and checks (tools/p5check.py). Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && make && ./run_emu_checks.sh
-# Needs the DOOM image's write lists, as ../pd1000/run_emu_checks.sh (DOOM_LISTS: the folder with c-programs/photo-print/ and c-programs/preview/).
 # Output in emu-out/: per run a log, the write list, the head log and its check, the paper, a screenshot; then the reports.
 set -eu
 cd "$(dirname "$0")"
@@ -10,7 +9,6 @@ ROOT=../..
 EMU=$ROOT/emu/target/release/vpcemu
 CHECK="python3 tools/p5check.py"
 PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/drive.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
-LISTS=${DOOM_LISTS:-$ROOT}
 export VPCEMU_TIMER3=1
 STOCKLIKE="8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc,838c=0000ffff,8868=0456da2e,8848=01014003,884c=80000001,8850=37010001,8348=00000b43,9090=0000008f,9094=00000080"
 GOOD="VPCEMU_SPR=$STOCKLIKE VPCEMU_ADC1=812 VPCEMU_PAPER=present"
@@ -53,7 +51,7 @@ wait
 cat emu-out/check-*[a-z0-9].txt | grep -v "^register"
 $CHECK phases emu-out/check-*.json > emu-out/phase-trace.txt || echo "phases: PROBLEMS, see emu-out/phase-trace.txt"
 $CHECK disasm -v > emu-out/disasm-report.txt || echo "check_disasm: PROBLEMS, see emu-out/disasm-report.txt"
-$CHECK report --image emu-out/check-*.json --doom "$LISTS"/c-programs/photo-print/emu-out/doom-*.json "$LISTS"/c-programs/preview/emu-out/doom-*.json > emu-out/writes-report.txt \
+$CHECK report --image emu-out/check-*.json > emu-out/writes-report.txt \
     || echo "check_writes: PROBLEMS, see emu-out/writes-report.txt"
 echo "disassembly:"; grep "problems:" emu-out/disasm-report.txt
 echo "register writes:"; grep "problems:" -A20 emu-out/writes-report.txt | grep -v "^register\|^[0-9a-f]\{4\} \|^$" | grep -v "^--"

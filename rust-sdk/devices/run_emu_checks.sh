@@ -1,7 +1,7 @@
 #!/bin/bash
 # Run the devices image in the Rust emulator with photo-print's bench models and checks (see tools/p5check.py). Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && make && ./run_emu_checks.sh
-# Needs the DOOM image's write lists, as ../pd1000/run_emu_checks.sh. The sensors, the capture block, the paper and the card are the
+# The sensors, the capture block, the paper and the card are the
 # emulator's invented models: these runs check the program and its register writes, not the hardware.
 # Output in emu-out/: per run a log, the write list, the head log and its check, the paper, screenshots; then the reports.
 set -eu
@@ -11,7 +11,6 @@ ROOT=../..
 EMU=$ROOT/emu/target/release/vpcemu
 CHECK="python3 tools/p5check.py"
 PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/devices.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
-DOOM_JSON="$(ls $ROOT/c-programs/photo-print/emu-out/doom-*.json) $(ls $ROOT/c-programs/preview/emu-out/doom-*.json)"
 export VPCEMU_TIMER3=1 VPCEMU_TE_MS=16.7 VPCEMU_SENSOR=1 VPCEMU_DVP=1
 python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm
 python3 -c "import sys; sys.stdout.buffer.write(bytes((i*7+i//251)&255 for i in range(5000)))" > emu-out/hello.txt
@@ -63,6 +62,6 @@ run poweroff refuse          0   1   10 --key 4:POWER:3.8 -- $GOOD
 python3 tools/check_cards.py
 $CHECK phases emu-out/*.json > emu-out/phase-trace.txt || echo "phases: PROBLEMS, see emu-out/phase-trace.txt"
 $CHECK disasm -v > emu-out/disasm-report.txt || echo "check_disasm: PROBLEMS, see emu-out/disasm-report.txt"
-$CHECK report --image emu-out/*.json --doom $DOOM_JSON > emu-out/writes-report.txt || echo "check_writes: PROBLEMS, see emu-out/writes-report.txt"
+$CHECK report --image emu-out/*.json > emu-out/writes-report.txt || echo "check_writes: PROBLEMS, see emu-out/writes-report.txt"
 echo "disassembly:"; grep "problems:" emu-out/disasm-report.txt
 echo "register writes:"; grep "problems:" -A20 emu-out/writes-report.txt | grep -v "^register\|^[0-9a-f]\{4\} \|^$" | grep -v "^--"

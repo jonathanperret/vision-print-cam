@@ -1,5 +1,5 @@
 #!/bin/bash
-# Run the preview image and the DOOM image in the Rust emulator with its bench models (../../emu, lab.rs) and compare what they write. Host only: no USB, no camera.
+# Run the preview image in the Rust emulator with its bench models (../../emu, lab.rs) and check what it writes. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 # Output in emu-out/: one log and one aggregated write list per run, screenshots, writes-report.txt, writes-by-pc.txt, disasm-report.txt,
 # sensor-table-report.txt, and the frame fetch_frame.py reads back out of the emulator's memory.
@@ -11,7 +11,6 @@ EMU=../../emu/target/release/vpcemu    # build: (cd ../../emu && cargo build --r
 # the panel's tearing-effect line every 16.7 ms (INVENTED, lab.rs), on in every run as it was in the C emulator copy used before
 export VPCEMU_TE_MS=16.7
 PREVIEW="build/PREVIEW.APX"
-DOOM="../../Action_Digital_Kids_Camera_DOOM/firmware/build/vision-211646/DOOM.APX"      # the local build: check_disasm.py reads its ELF
 
 # Start states, as in sensorid/run_emu_checks.sh (zero; what the stock firmware should leave; every pin register 0xffff with PB6 low),
 # plus "real": the values sensorid read on the camera when it started (../../logs/sensorid-20261220-212220.log).
@@ -27,8 +26,6 @@ run() {   # name, seconds, image options and emulator options, then environment 
         2> emu-out/"$name".log | python3 check_writes.py aggregate emu-out/"$name".json
     grep -E "^vpcemu(-rs)?:" emu-out/"$name".log | cut -c1-200
 }
-# DOOM_ONLY=1: only section 6, the DOOM image's write lists (the checks workflow makes them for the Rust programs)
-if [ -z "${DOOM_ONLY:-}" ]; then
 # 1. no sensor (the plain emulator): the image must say so and stay alive
 run preview-absent-zero      5 "$PREVIEW --key 3:M:0.3" A=1
 run preview-absent-stocklike 5 "$PREVIEW" VPCEMU_SPR="$STOCKLIKE"
@@ -56,17 +53,8 @@ run preview-pb6high 3 "$PREVIEW" VPCEMU_SPR="$STOCKLIKE,8004=00000040" VPCEMU_SE
 env VPCEMU_SPR="$REAL" VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_WTRACE=/dev/stdout $EMU $PREVIEW --seconds 12 --key 4.5:POWER:4.5 -v \
     2> emu-out/preview-poweroff.log | python3 check_writes.py aggregate emu-out/preview-poweroff.json
 grep -E "^vpcemu(-rs)?:" emu-out/preview-poweroff.log | cut -c1-200
-fi
-# 6. the DOOM image, for the comparison of everything that is not this folder's code
-run doom-zero      11 "$DOOM" A=1
-run doom-stocklike 11 "$DOOM" VPCEMU_SPR="$STOCKLIKE"
-run doom-ones      11 "$DOOM" VPCEMU_SPR="$ONES"
-env VPCEMU_SPR="$STOCKLIKE" VPCEMU_WTRACE=/dev/stdout $EMU $DOOM --seconds 17 --key 8:POWER:5 -v \
-    2> emu-out/doom-poweroff.log | python3 check_writes.py aggregate emu-out/doom-poweroff.json
-grep -E "^vpcemu(-rs)?:" emu-out/doom-poweroff.log | cut -c1-200
-[ -z "${DOOM_ONLY:-}" ] || exit 0
 
 python3 check_writes.py list emu-out/preview-*.json > emu-out/writes-by-pc.txt
 python3 check_disasm.py -v > emu-out/disasm-report.txt || echo "check_disasm.py: PROBLEMS, see emu-out/disasm-report.txt"
-python3 check_writes.py report --image emu-out/preview-*.json --doom emu-out/doom-*.json > emu-out/writes-report.txt || echo "check_writes.py: PROBLEMS"
+python3 check_writes.py report --image emu-out/preview-*.json > emu-out/writes-report.txt || echo "check_writes.py: PROBLEMS"
 tail -5 emu-out/writes-report.txt; tail -2 emu-out/disasm-report.txt

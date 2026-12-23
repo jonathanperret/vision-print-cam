@@ -90,6 +90,8 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 ## Building and checking
 
 - Every image is run in the emulator first: each experiment folder has a `run_emu_checks.sh`.
+- What the SDK may write to the chip's registers is one list, `tools/sdk_writes.txt`: an unlisted register, pin bit or write site fails
+  the checks. It guards the print head and motor: add to it only after finding the write in the sources, never to get a pass.
 - **Run the checks on GitHub, not on the owner's Mac, which overheats** (owner, 2026-12-23): push a branch named `check/...`, then
   merge to main when it is green; it runs what the branch's changes can affect (`tools/choose_suites.py`; by hand, `gh workflow run
   checks.yml`, all or the suites named). Locally, only the one suite you need.

@@ -4,8 +4,7 @@
 #   tools/checks.sh NAME...      preview photo irq cpu keys demo devices drive pd1000 session browser
 #                                print-short: photo-print's zero and paperout runs only, for a change of the emulator
 # Which of them a change needs: tools/choose_suites.py.
-# Needs: emu built (cargo build --release -p vpcemu), the C programs built, python3 with pyelftools and pillow; preview then photo before
-# devices, drive and pd1000 (they compare with write lists those two make; photo alone makes preview's DOOM lists itself). Output: checks-out/NAME.txt
+# Needs: emu built (cargo build --release -p vpcemu), the C programs built, python3 with pyelftools and pillow. Output: checks-out/NAME.txt
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$PWD OUT=$PWD/checks-out; mkdir -p "$OUT"
 # lines that look like failures but are not, or were there before (each explained in the suite named)
@@ -25,9 +24,6 @@ for name in "$@"; do
         *) echo "no suite $name"; exit 2 ;;
     esac
     mkdir -p "$dir/emu-out"; start=$SECONDS
-    if [[ $name = photo || $name = print-short ]] && ! ls c-programs/preview/emu-out/doom-*.json > /dev/null 2>&1; then
-        (cd c-programs/preview && DOOM_ONLY=1 ./run_emu_checks.sh) > "$OUT/$name-doom-lists.txt" 2>&1 < /dev/null || { echo "FAIL  $name: preview's DOOM lists"; bad=1; }
-    fi
     (cd "$dir" && $run) > "$OUT/$name.txt" 2>&1 < /dev/null; status=$?
     lines=$(grep -E '^PROBLEM|PROBLEMS|problems: *[^ n]|^FAIL|DIFFERENCES|TRACES DIFFER|No such file|Traceback' "$OUT/$name.txt" | grep -vE "$EXPECTED")
     if [ $status = 0 ] && [ -z "$lines" ]; then echo "ok    $name ($((SECONDS - start)) s)"

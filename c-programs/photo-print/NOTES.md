@@ -84,7 +84,8 @@ live frames; ends `0x022cb880`, under the reservation end `0x022e0000` (linker a
   `-fno-crossjumping`: GCC otherwise merged the tails of the two branches of `stk_select` (PD1 at 0x800c / the 0x8868 output) and the
   checker, which keeps one register state per instruction, could no longer name the register written there.
 - [check_writes.py](check_writes.py) on the emulator's write traces (15 runs, `run_emu_checks.sh`): printer4's checks, preview's sensor and
-  capture lists, and a new list of what is written while PB6 is high (printer_stock.c, adc, watchdog, buttons, runtime only).
+  capture lists, and a new list of what is written while PB6 is high (printer_stock.c, adc, watchdog, buttons, runtime only). What
+  the SDK writes must be in [../../tools/sdk_writes.txt](../../tools/sdk_writes.txt), for these two checks.
 - [check_head.py](check_head.py): every pass the invented head model received equals the stock rule applied to the buffer the image held
   (dumped from memory at the end of the run).
 - photo.c against an independent Python model ([photo_tools.py](photo_tools.py) `model`) on the frame the image really captured: equal

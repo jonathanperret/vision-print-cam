@@ -2,12 +2,12 @@
 """photo-print's register checks (../../c-programs/photo-print/check_writes.py, check_disasm.py) run on the devices image. Host only.
 
 As ../pd1000/tools/p5check.py, with the image and the Rust file names changed, and one addition: this image also links the SDK's flash
-driver (spi.c) and card driver (sd.c), which the DOOM image that serves as reference never uses. Their writes are checked here against the
-table EXTRA below (register -> bits they may change), then left out of what photo-print's checks compare with DOOM. Everything else photo-print
-checks still sees them: the pins that must not move, the print head's pins, and what is written while the head's supply is on.
+driver (spi.c) and card driver (sd.c), which the other images do not use and tools/sdk_writes.txt does not list. Their writes are checked here
+against the table EXTRA below (register -> bits they may change), then left out of what photo-print's checks compare with that list. Everything
+else photo-print checks still sees them: the pins that must not move, the print head's pins, and what is written while the head's supply is on.
 
     python3 tools/p5check.py aggregate OUT.json EXPECT < trace     (as check_writes.py)
-    python3 tools/p5check.py report --image RUNS.json... --doom DOOM.json...
+    python3 tools/p5check.py report --image RUNS.json...
     python3 tools/p5check.py phases RUNS.json...
     python3 tools/p5check.py disasm [-v]                           (check_disasm.py)
 """
@@ -38,7 +38,7 @@ EXTRA = {
 cw.END_MAY_DIFFER[0] = cw.END_MAY_DIFFER.get(0, 0) | 7      # the card's pins stay with the SD controller, as under the stock firmware
 
 
-def report(image, doom):
+def report(image):
     names = cw.where(ELF, {pc for pcs in cw.load(image).values() for pc in pcs})
     problems, seen, kept = [], defaultdict(lambda: [0, 0]), []
     out = HERE / 'emu-out' / 'without-flash-and-card'
@@ -66,7 +66,7 @@ def report(image, doom):
     if {file for file, reg in seen} != set(EXTRA):
         problems.append(('expected writes of both spi.c and sd.c',))
     print('flash and card problems: %s\n' % (problems or 'none'))
-    return cw.report([str(p) for p in kept], doom) or bool(problems)
+    return cw.report([str(p) for p in kept]) or bool(problems)
 
 
 def disasm(args):
@@ -104,8 +104,7 @@ if __name__ == '__main__':
         cw.aggregate(a[2], a[3])
     elif len(a) > 2 and a[1] == 'phases':
         sys.exit(cw.phases(a[2:]))
-    elif len(a) > 4 and a[1] == 'report' and a[2] == '--image' and '--doom' in a:
-        split = a.index('--doom')
-        sys.exit(report(a[3:split], a[split + 1:]))
+    elif len(a) > 3 and a[1] == 'report' and a[2] == '--image':
+        sys.exit(report(a[3:]))
     else:
         sys.exit(__doc__)
