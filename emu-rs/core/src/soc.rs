@@ -476,7 +476,7 @@ impl<H: Host> Emu<H> {
         if (0xa000..=0xa0fc).contains(&s) {
             // USB core with no host: no interrupts, no bus reset, empty endpoints
             let offset = (s - 0xa000) / 4;
-            return if matches!(offset, 0 | 1 | 6 | 7 | 8 | 9 | 0xb | 0xe) { self.sprv[i] } else { 0 };
+            return if self.usb_raw || matches!(offset, 0 | 1 | 6 | 7 | 8 | 9 | 0xb | 0xe) { self.sprv[i] } else { 0 };
         }
         if !known_storage(s, self.lab.is_some()) {
             if self.log_once(1, s) {

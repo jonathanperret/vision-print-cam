@@ -7,6 +7,13 @@ name = "vpc-core"
 version = "0.1.0"
 
 [[package]]
+name = "vpc-usbfuzz"
+version = "0.1.0"
+dependencies = [
+ "vpc-core",
+]
+
+[[package]]
 name = "vpc-wasm"
 version = "0.1.0"
 dependencies = [

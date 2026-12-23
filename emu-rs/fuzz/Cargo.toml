@@ -1,0 +1,8 @@
+[package]
+name = "vpc-usbfuzz"
+description = "Feeds USB requests to the stock firmware's own handlers in the emulator and checks their memory accesses"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+vpc-core = { path = "../core" }

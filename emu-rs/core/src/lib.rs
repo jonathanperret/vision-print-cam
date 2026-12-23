@@ -188,6 +188,8 @@ pub struct Emu<H: Host> {
 
     /// Stock-firmware mode (stock.rs): the BootROM is executable.
     pub rom_exec: bool,
+    /// USB core registers read back what was last stored in them: a test (`fuzz/`) plays the controller. Off otherwise.
+    pub usb_raw: bool,
     /// Stock-firmware mode: the extra peripheral models of stock.rs are consulted first. `None` for RAM launches,
     /// which then behave exactly as the C emulator.
     pub(crate) stock: Option<Box<stock::Stock>>,
@@ -268,6 +270,7 @@ impl<H: Host> Emu<H> {
             uart_n: 0,
             panel: panel::Panel::new(),
             rom_exec: false,
+            usb_raw: false,
             stock: None,
             extra: Vec::new(),
             watch: (0, 0),
@@ -405,6 +408,13 @@ impl<H: Host> Emu<H> {
     /// A little-endian word of emulated memory (debugging); 0 outside memory.
     pub fn peek32(&self, addr: u32) -> u32 {
         self.mem(addr, 4).map_or(0, |m| u32::from_le_bytes([m[0], m[1], m[2], m[3]]))
+    }
+    /// A special register's stored value, without the side effects of a read or a write (debugging, `fuzz/`).
+    pub fn spr_peek(&self, s: u16) -> u32 {
+        self.sprv[s as usize]
+    }
+    pub fn spr_poke(&mut self, s: u16, v: u32) {
+        self.sprv[s as usize] = v;
     }
     /// [`Emu::step_slice`] one instruction at a time, calling `hook` with the emulator before each (debugging: PC traces).
     /// Slow (a few times slower than a plain slice).
