@@ -75,7 +75,7 @@ I3, the interrupt vectors read from the loader, done the same day (in `re/interr
 ## USB trouble seen on 2026-12-23
 
 Entering the loader from stock mode (`tools/camusb.py`, through the broker) worked in 2 sessions (10:27 and 10:30) and failed in the others
-that morning, always at the first command, INQUIRY: a timeout or an overflow error. It failed the same way after a full power cycle with the cable
+that morning with a timeout or an overflow error: at the first command, INQUIRY, wherever the step was recorded (not for the first failure, 10:28). It failed the same way after a full power cycle with the cable
 out (10:32) and after a broker restart, and one session worked seconds after a failed one: so neither a power cycle nor a new broker is shown to help.
 **Cause not found.** To try first: the card's volume was not unmounted before any of these sessions, although AGENTS.md asks for it. If macOS is
 reading the card when the broker takes the interface, the camera may still be answering macOS's command (a guess that would fit both errors).
