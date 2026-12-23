@@ -5,7 +5,7 @@
 single crafted AVI, played in the stock Play Back page, redirects a saved return address and runs code of ours. In `emu` that code
 paints six grey bands the stock firmware never produces; **on the camera a minimal build ran and held the CPU** (2026-12-23, below).
 
-> **Confirmed on the camera (owner, 2026-12-23): our code runs.** A watchdog-safe minimal payload (`mkcodelaunch.py --marker`), on the
+> **Confirmed on the camera (owner, 2026-12-23): our code runs.** A watchdog-safe minimal build (`mkcodelaunch.py --marker`), on the
 > card as `MOV00001.AVI`, froze the Play Back menu for a minute or two **without rebooting** — recovery needed the reset button. That
 > is our own code running in RAM from a single file: the redirect lands and our code holds the CPU (see **On the camera** below). The
 > three RAM constants (below) transfer from the emulator unchanged. And it can **drive hardware**: `mkcodelaunch.py --lamp` called the
@@ -16,7 +16,7 @@ paints six grey bands the stock firmware never produces; **on the camera a minim
 Reproduce: `video/run_codelaunch_check.sh OUTDIR` (needs `emu/target/release/vpcemu`, or `B=path`; no Pillow; a few seconds).
 It builds the AVI with `video/mkcodelaunch.py`, boots the stock firmware to Play Back, plays the file, and checks that our code ran
 (no exceptions, the marker `0xdeadbeef` at `0x023a0000`, and the six bands dark→light in the screenshot). `mkcodelaunch.py OUT.avi`
-writes the file on its own; `--marker` plants the minimal payload (write the marker, feed the watchdog, spin) and `--lamp` plants one
+writes the file on its own; `--marker` builds the minimal version (write the marker, feed the watchdog, spin) and `--lamp` builds one
 that lights the lamp (PB0) through the stock GPIO helpers instead of the screen draw. All three keep the camera's watchdog fed.
 
 `video/codelaunch.avi` is the committed sample, the screen-draw version (`mkcodelaunch.py`'s default; 2.86 MiB, deterministic). On a card it
@@ -28,7 +28,7 @@ sample here rebooted it (the compositor part does not transfer). See the warning
 `video-parser.md` finding 1: the player (`0x02043eb4`) asks for the first frame's length (`0x020440b0..0x020440c0`, from the index)
 and reads *length + 8* bytes into `0x02151e00` through `0x02060228` → `0x02063a34`, which clips only to the bytes left in the file.
 A frame sized to `0x02400000 - 0x02151e08` fills the buffer, the free heap above it, and the **stack** near the end of RAM, where the
-player's call chain has its saved return registers. The whole file payload lands at `0x02151e08` (buffer + 8).
+player's call chain has its saved return registers. The whole file data lands at `0x02151e08` (buffer + 8).
 
 The call chain over the frame read, from a clean run:
 
@@ -50,7 +50,7 @@ from the file. That is the redirect.
    value and ran it as code). Then overwrite **just the one return slot** the surviving path reads (`0x023ffeac`) with the address of
    our code. All other slots stay cookies, so nothing else faults on the way there.
 
-2. **Code at the frame start corrupts the decoder.** Placing the code at `0x02151e08` (the payload start) makes the JPEG/frame
+2. **Code at the frame start corrupts the decoder.** Placing the code at `0x02151e08` (the frame start) makes the JPEG/frame
    path read those bytes as a picture and derive garbage pointers, which crash before any return is taken.
    *Fix:* plant the code at a **low fixed address that is never itself a return slot** (`0x02152000`), inside the cookie field, and
    point the bent slot at it. The decoder still reads cookies (harmless addresses) where it expects a frame.
@@ -59,7 +59,7 @@ from the file. That is the redirect.
    appearing as a *register in the fault handler's dump*, not as an executed PC. Only a trace of the form `] <addr> r2=…` (an actual
    fetch) or a side effect — the marker store, the screen — proves execution. The check script asserts the side effects.
 
-## The payload
+## The code we run
 
 Once control transfers to `0x02152000`, our code (`mkcodelaunch.py`, `payload()`):
 
@@ -86,7 +86,7 @@ These are the emulator's RAM layout; the camera run (below) shows they **transfe
 
 | Name | Value | Meaning |
 |---|---|---|
-| `FRAME_BUFFER` / payload | `0x02151e00` / `0x02151e08` | first frame buffer; where the chunk payload lands |
+| `FRAME_BUFFER` / data | `0x02151e00` / `0x02151e08` | first frame buffer; where the chunk data lands |
 | `CODE_ADDR` | `0x02152000` | where our code is planted (low; never a return slot) |
 | `RETURN_SLOT` | `0x023ffeac` | the saved-r9 slot the surviving return path reads |
 
@@ -101,21 +101,21 @@ and the numbers both carry over.
 the screen froze for 1–2 s (the ~2.7 MiB read) and the camera **rebooted**, no grey bands. The camera recovered. The 1–2 s is too
 early for the ~7 s watchdog, so at the time this looked like a crash at the read/redirect.
 
-**Two bugs found by re-reading the payload.** (1) The "disable interrupts" step wrote `SR` as SPR `0x11`, the manual's status
+**Two bugs found by re-reading the code.** (1) The "disable interrupts" step wrote `SR` as SPR `0x11`, the manual's status
 register — but on this chip that register is `0x18` (`re/interrupts.md`, measured), so the write was a no-op and interrupts stayed on.
-(2) The payload never fed the watchdog; the stock firmware feeds its ~7 s watchdog from its main loop, which our spin replaces, and
+(2) Our code never fed the watchdog; the stock firmware feeds its ~7 s watchdog from its main loop, which our spin replaces, and
 no interrupt handler feeds it. So even with our code in control the camera self-resets. (The interrupt *routing* was also measured
 here — `0x4804` = 0, every line to vector `0x50` — and the emulator corrected to match; our code still runs in the corrected `emu`, so
 the old `0x50`/`0x80` mix-up was never the cause.)
 
-**Second run — our code runs.** A watchdog-safe minimal payload (`mkcodelaunch.py --marker`: mask `0x18`, write the marker, feed the
+**Second run — our code runs.** A watchdog-safe minimal build (`mkcodelaunch.py --marker`: mask `0x18`, write the marker, feed the
 watchdog `0x880c` each pass, spin) on the card as `MOV00001.AVI` **froze the Play Back menu for a minute or two and did not reboot**;
 recovery needed the reset button (POWER is polled in software, which our spin with interrupts masked no longer services). Feeding the
 watchdog is the *only* change that turns the 1–2 s reboot into an indefinite freeze, and it executes only if our code runs — so this
 proves the redirect lands and our code holds the CPU. **Our own code running in RAM on the camera, through a single file on the card,
 no flash write and no USB loader.** The three RAM constants transfer unchanged.
 
-**So the first reboot was never a failed redirect.** Our code was already running; the bare draw payload simply fell into the
+**So the first reboot was never a failed redirect.** Our code was already running; the bare draw code simply fell into the
 band-draw, and the compositor sequence (the `0xc8xx`/`0xa8xx` reg dance) evidently faults on the real hardware — a reset at ~1–2 s, as
 our code reaches the draw, not at ~7 s. The redirect, the cookie fill, the planted code and the constants all transfer; the screen
 draw does not. (This also closes the "decode crash" question below: the read-and-redirect path clearly works on hardware, and in
@@ -130,7 +130,7 @@ silicon.
 What is still not carried over is the **screen**: the compositor band-draw faults on hardware. A hardware-correct screen path (the
 stock LCD routines, or the panel's own command sequence) is the remaining piece; a backlight toggle (`pm[0x54]` bit 6) is a smaller
 visible step if wanted. Another route is to let the overrun load one of our own `.APX` images (which already drive the LCD correctly)
-straight into RAM and jump to it — the file payload maps linearly to RAM, so an image laid out at its own load addresses is deposited
+straight into RAM and jump to it — the file data maps linearly to RAM, so an image laid out at its own load addresses is deposited
 by the read itself.
 
 ### Does the read path depend on the JPEG decoder?
@@ -148,7 +148,7 @@ the code sits at `0x02152000`. So the method *does* depend on whatever peeks at 
 shaped so it does, and that shaping clearly survives on hardware (our code ran).
 
 Before the camera run it was open whether the real decoder — only *modelled* in `emu` (`core/src/jpeg.rs`) — might crash on the
-invalid frame if the redirect misfired. The marker payload running on the camera rules that out: the read-and-redirect path works on
+invalid frame if the redirect misfired. The marker build running on the camera rules that out: the read-and-redirect path works on
 the silicon, control reaches our code before any decode, and the decoder never sees our frame.
 
 ## Relation to the audit
@@ -156,6 +156,6 @@ the silicon, control reaches our code before any decode, and the decoder never s
 This is the "what it could be used for" paragraph of `video-parser.md` carried one step further: there, finding 1 reached the stack
 and loaded SP from the file (`r1 = 41414141`) but *no return address was controlled and no code was run*; here a return address is
 controlled and code runs. It is now shown that a card-resident program **can** be started on the stock firmware with no flash write
-and no USB loader: the marker payload ran on the camera (above). What is left is making it do something **useful and visible** on the
+and no USB loader: the marker build ran on the camera (above). What is left is making it do something **useful and visible** on the
 device — a hardware-correct screen path, or simpler hardware (lamp, backlight) first. Tests V1–V3 in `../CAMERA-TESTS.md` cover the
 hardware side and its risks.

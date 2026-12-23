@@ -23,7 +23,7 @@ import sys
 
 # --- RAM layout, as the stock player uses it in emu -----------------------------------------
 FRAME_BUFFER = 0x02151e00   # first video frame buffer (../video-parser.md, finding 1)
-PAYLOAD_AT   = 0x02151e08   # where the '00dc' chunk payload actually lands (buffer + 8)
+PAYLOAD_AT   = 0x02151e08   # where the '00dc' chunk data actually lands (buffer + 8)
 RAM_END      = 0x02400000   # DDR end; writes past here are dropped
 CODE_ADDR = 0x02152000 # where we plant our code (low in the buffer, never a return slot)
 RETURN_SLOT    = 0x023ffeac # the one saved-r9 slot the surviving return path reads (measured)
@@ -91,7 +91,7 @@ def _call(s, func):
 
 
 def payload(draw=True, lamp=False):
-    """The OpenRISC payload we run after the redirect.  Returns raw bytes placed at CODE_ADDR."""
+    """The OpenRISC code we run after the redirect.  Returns raw bytes placed at CODE_ADDR."""
     s = Asm()
     _ints_off(s)
     _marker(s)
@@ -144,7 +144,7 @@ def _stream(video):
 
 
 def avi(frame0):
-    """frame0: the full first-frame payload (oversized).  Later frames are 1-byte dummies."""
+    """frame0: the full first-frame data (oversized).  Later frames are 1-byte dummies."""
     frames = [frame0] + [b'A' for _ in range(1, FRAMES)]
     snd = bytes(1600)
     head = struct.pack('<14I', 100000, 0, 0, 0x10, FRAMES, 0, 2, 65536, W, H, 0, 0, 0, 0)
@@ -189,4 +189,4 @@ if __name__ == '__main__':
         sys.exit(__doc__)
     open(args[0], 'wb').write(avi(code_frame(draw, lamp)))
     kind = 'light the lamp (PB0)' if lamp else 'draw six grey bands' if draw else 'marker only'
-    print(f"wrote {args[0]} ({kind}); payload at {CODE_ADDR:#x}, return slot {RETURN_SLOT:#x}")
+    print(f"wrote {args[0]} ({kind}); code at {CODE_ADDR:#x}, return slot {RETURN_SLOT:#x}")
