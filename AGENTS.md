@@ -102,7 +102,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 - Every program's `make` also makes an `.APX` file (8.3 name) for the card launcher; list: `sdboot/README.md`. It is the only form
   programs are launched and kept in Git in; **ELF files are not committed** (owner, 2026-12-23): `make` gives them, and GitHub's checks build `devices` from source. `doom/image/DOOM.APX` holds the
   shareware game data; the owner agreed to keep shareware data in this repository (2026-12-23).
-- Submodules: `appotech-sdk`, `Action_Digital_Kids_Camera_DOOM` (both on branch `vision-211646` of the owner's forks), `apxtool`
+- Submodules: `appotech-sdk` (branch `vision-211646` of the owner's fork), `apxtool`
   (unmodified). Push a fork before the commit here that points to it. TinyUSB must be initialised inside `appotech-sdk`.
 - One SDK for everything, `appotech-sdk`, since 2026-12-23 (the DOOM port had its own copy). Two options from that copy are off unless a
   Makefile asks: `APX_ADC_SPARSE_POLL=1` (keys polled only once per frame) and `APX_NO_STORAGE_COMMAND` (no card commands over USB).
@@ -111,7 +111,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
   `rust-sdk/REPORT.md`). Neither is in Git.
 - `.venv/`: `uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools`.
 - The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt and published from main by `.github/workflows/pages.yml`, from
-  committed files only. It runs the committed `.APX` files (`doom/image/DOOM.APX`: update it by hand after a rebuild); `emu/web/camera.png` is a picture of
+  committed files only. It runs the committed `.APX` files (`doom/image/DOOM.APX`: rebuilt by `make -C doom/image`); `emu/web/camera.png` is a picture of
   Julien Dorra's mock-up, third-party.
 
 ## Where things are
@@ -134,7 +134,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `rust-sdk/devices/` | Example using sensors, printer, card and flash together. Ran |
 | `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's game, published with their agreement. Ran |
 | `rust-sdk/drive/` | Sunday Drive, a 3D driving game, in French. Ran (the build in Git is newer) |
-| **DOOM** | An example program: the port is `Action_Digital_Kids_Camera_DOOM/`, our music and map work `doom/`. Ran, E1M1 only |
+| **DOOM** `doom/image/` | An example program: the image, and a Makefile that rebuilds it from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `vision-211646`, not a submodule since 2026-12-24; **do not delete it**, it is the published image's GPL source). Ran, E1M1 only |
 | **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. The comparison with the other two cameras' firmware was removed on 2026-12-23 (in Git up to commit `305e923`) |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
 | `re/flash-id.md` | The stock firmware does not check the flash chip's ID |

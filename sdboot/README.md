@@ -140,8 +140,8 @@ the hardware entry (short the flash lines while plugging USB in, `apxtool rom-re
 ## The programs as `.APX` files
 
 `make` in each program's folder also makes its `.APX` file in `build/`: `HELLO`
-(`rust-sdk/example`), `DEMO`, `PREVIEWR` (`preview-rs`), `KEYS` (`keymeasure`), `DEVICES`, `PD1000`, `DRIVE` (`rust-sdk/`) and `DOOM` (in the
-submodule's `firmware/build/vision-211646/`). Those of the Rust programs whose builds are in Git are there too. The launcher lists the
+(`rust-sdk/example`), `DEMO`, `PREVIEWR` (`preview-rs`), `KEYS` (`keymeasure`), `DEVICES`, `PD1000`, `DRIVE` (`rust-sdk/`) and `DOOM` (`doom/image/`,
+where `make` puts it beside the Makefile). Those of the Rust programs whose builds are in Git are there too. The launcher lists the
 first 12 files it finds. All of them were started from the launcher in the emulator on 2026-12-23; on the camera only `PD1000.APX` has been.
 
 `DOOM.APX` contains the game data, compressed; it is in Git as `doom/image/DOOM.APX`.

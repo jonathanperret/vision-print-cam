@@ -22,15 +22,8 @@ re/printer/region.txt
 logs/*
 !logs/lcdprobe-*.json
 
-# DOOM: intermediate files made from the game data are regenerated (doom/image/ is kept)
-doom/music/music_data.inc
-doom/music/host_render
-doom/music/*.wav
-doom/music/x
-doom/e1maps/src/
-doom/e1maps/out/
-doom/e1maps/seeds/
-doom/e1maps/trimmed/
+# the DOOM port, downloaded by doom/image/Makefile
+doom/image/build/
 
 # our images (c-programs/, rust-sdk/, sdboot/): build outputs, emulator runs, and listings quoted from the stock firmware
 */build/
