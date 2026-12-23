@@ -53,7 +53,7 @@ The values of key pairs were measured on the camera (`re/keys/README.md`).
 | `tools/gen_city.py` | writes the town; `--map FILE.png` draws a plan |
 | `host/` | plays a script of keys and writes pictures, on this machine |
 | `src/lib.rs` | the image: keys, screen, sound, printer through `../apx` |
-| `run_emu_checks.sh`, `tools/p5check.py` | photo-print's register and print-head checks on this image |
+| `run_emu_checks.sh` | prints the postcard and drives a few seconds in the emulator |
 | `tools/fps.sh`, `tools/profile.sh` | frame times, and where they go |
 
 `make` builds the image on `appotech-sdk`, as `../demo`; the printer is `apx`'s, in Rust; `make` also makes `build/DRIVE.APX` for `/APPS` on the card.

@@ -1,4 +1,4 @@
-# Sourced by the run_emu_checks.sh of devices and pd1000 once they have defined run(): from then on `run ...` starts the case in
+# Sourced by the run_emu_checks.sh of devices once it has defined run(): from then on `run ...` starts the case in
 # the background, JOBS at a time (default 3, the processors of GitHub's Mac runners), and runs_done waits for all of them and prints what
 # each said, in the order they were started. The emulator counts its own time, so a case gives the same result however busy the machine is.
 eval "$(declare -f run | sed '1s/^run /run_one /')"
