@@ -4,6 +4,9 @@ from itertools import combinations
 sys.path.insert(0, '../../re/keys')
 from ladder import THIS, together
 
+# the emulator's own-resistor wiring uses the values measured on the camera in test K1 (re/keys/README.md), the chain the older ones
+K1 = {"POWER": 6, "UP": 131.4, "SHUTTER": 254.3, "BACK": 513.8, "M": 705.0, "PRINT": 787.0, "DOWN": 913.8}
+
 mode = sys.argv[1]
 EMU = '../../emu-rs/target/release/vpcemu-rs'
 KEYS = ['UP', 'SHUTTER', 'BACK', 'M', 'PRINT', 'DOWN']
@@ -46,7 +49,7 @@ else:
     if mode != 'last':
         for s in steps:
             row = next((v for k, v in table.items() if set(k.split('+')) == set(s)), None)
-            v = together(s, THIS, mode)
+            v = together(s, K1 if mode == 'own' else THIS, mode)
             if row is None or abs(row[3] - v) > 1.6:
                 problems.append(f'{s}: {row}, expected {v:.1f}')
         live = [l.split(None, 3)[3] for l in lines if l.startswith('KM live')]

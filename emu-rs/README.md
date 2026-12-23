@@ -54,8 +54,10 @@ Options: `--seconds N`, `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:P
 `--wad FILE`, `--no-wad`, `--flash FILE`, `--no-flash`, `--ram-zero`, `-v`, `-vv` as in the C emulator, plus `--bootrom FILE`,
 `--no-bootrom`, `--root DIR` (the project folder, otherwise found from the program's path), `--trace` (after each screenshot: cycle
 count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (memory at the end, hex). `vpcemu-rs` alone lists them.
-Keys held together: `--ladder last` (default: the key pressed last wins, as before), `own` or `chain`, two **invented** wirings
-([`re/keys/README.md`](../re/keys/README.md)), and `--key-noise N`, N counts of noise on the reading. On the web page: `?ladder=own` or `?ladder=chain`.
+Keys held together: `--ladder own` (default since 2026-12-23: each key has its own resistor, as **measured on the camera**,
+[`re/keys/README.md`](../re/keys/README.md); every measured pair and triple comes out within 3 counts, `cargo test -p vpc-core`), `last` (the key pressed last
+wins: the behaviour before, used by the recorded DOOM session) or `chain` (not this camera). `--key-noise N`: N counts of noise. The web page keeps
+`last` for programs that read one key at a time, because rolling from key to key is easier on a computer keyboard; Sunday Drive uses `own`; `?ladder=own` for the others.
 
 Other modes:
 

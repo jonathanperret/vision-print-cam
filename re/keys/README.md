@@ -34,7 +34,7 @@ BACK+M+PRINT 371.8, BACK+M+DOWN 398.4, BACK+PRINT+DOWN 423.4.
 - SHUTTER read 240 on 2026-12-20 and 254 now (the stock table's centre is 255). Why is not known.
 - **POWER hides every other key**: 5.8 to 6.0 computed with any of them, and the owner saw 6 stay 6 whatever else was pressed.
 - The one-key table of the stock firmware and the SDK (tolerance 29) would take PRINT+DOWN for M, and BACK+DOWN for BACK.
-- `ladder.py` and the emulator's `--ladder own` still use the single values of 2026-12-20.
+- `ladder.py` still uses the single values of 2026-12-20. The emulator uses the ones above, and own resistors by default.
 
 ## What can be told apart
 

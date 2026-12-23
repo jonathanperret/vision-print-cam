@@ -91,8 +91,8 @@ fn usage() -> ! {
          \x20 --shot T:FILE.png     screenshot at emulated time T (repeatable)\n\
          \x20 --shot-every S:PREFIX a screenshot every S emulated seconds, PREFIX0000.png ...\n\
          \x20 --key T:NAME:D        press POWER/UP/SHUTTER/BACK/M/PRINT/DOWN at T for D seconds (repeatable)\n\
-         \x20 --ladder KIND         keys held together read: last (only the last one, default), own (each key its own resistor), chain (the\n\
-         \x20                                 lowest hides the others); own and chain are INVENTED until measured (re/keys/README.md)\n\
+         \x20 --ladder KIND         keys held together read: own (each key its own resistor, as measured on the camera; default), last\n\
+         \x20                                 (only the last one), chain (the lowest hides the others): neither is this camera (re/keys/README.md)\n\
          \x20 --key-noise N         the key ladder's value moves by up to N counts (invented)\n\
          \x20 --wav FILE            write the DAC's samples\n\
          \x20 --scale N             enlarge screenshots N times\n\

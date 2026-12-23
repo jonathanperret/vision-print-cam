@@ -61,6 +61,9 @@ pub const STOP_NAMES: [&str; 8] = [
 pub const KEYS: [(&str, u32); 7] =
     [("POWER", 6), ("UP", 131), ("SHUTTER", 240), ("BACK", 514), ("M", 705), ("PRINT", 788), ("DOWN", 916)];
 pub const ADC_IDLE: u32 = 1023;
+/// The same keys read again on the camera, mean of about 153 readings each (test K1, 2026-12-23, `re/keys/README.md`; POWER is the
+/// value of 2026-12-20, it was not part of K1). [`Ladder::OwnResistors`] uses these.
+const KEYS_K1: [f64; 7] = [6.0, 131.4, 254.3, 513.8, 705.0, 787.0, 913.8];
 
 /// Index into [`KEYS`] for a camera key name, case ignored.
 pub fn key_index(name: &str) -> Option<usize> {
@@ -79,16 +82,16 @@ pub trait Host {
     fn lab_line(&mut self, _kind: lab::Trace, _line: &str) {}
 }
 
-/// What several keys held at once read. **INVENTED until measured**: only single keys were read on the camera
-/// (`re/keys/README.md`).
+/// What several keys held at once read. Measured on the camera on 2026-12-23 (test K1, `re/keys/README.md`): own resistors.
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 pub enum Ladder {
-    /// One key at a time: a scripted press wins, then the key pressed last (the emulator's behaviour from the start).
-    #[default]
+    /// One key at a time: a scripted press wins, then the key pressed last. Not what the camera does; the recorded DOOM session
+    /// uses it, and the web page for programs that expect one key at a time.
     LastKey,
-    /// Each key has its own resistor to ground against one pull-up: conductances add.
+    /// Each key has its own resistor to ground against one pull-up: conductances add. As on the camera.
+    #[default]
     OwnResistors,
-    /// The keys tap one chain of resistors: the lowest key hides the others.
+    /// The keys tap one chain of resistors: the lowest key hides the others. Not this camera; for testing keymeasure.
     Chain,
 }
 impl Ladder {
@@ -143,11 +146,10 @@ impl Keys {
         for &k in &self.held {
             down[k] = true;
         }
-        let values = KEYS.iter().zip(down).filter(|(_, d)| *d).map(|((_, v), _)| *v);
         match self.ladder {
-            Ladder::Chain => values.min().unwrap_or(ADC_IDLE),
+            Ladder::Chain => KEYS.iter().zip(down).filter(|(_, d)| *d).map(|((_, v), _)| *v).min().unwrap_or(ADC_IDLE),
             _ => {
-                let g: f64 = values.map(|v| ADC_IDLE as f64 / v as f64 - 1.0).sum();
+                let g: f64 = KEYS_K1.iter().zip(down).filter(|(_, d)| *d).map(|(v, _)| ADC_IDLE as f64 / v - 1.0).sum();
                 (ADC_IDLE as f64 / (1.0 + g) + 0.5) as u32
             }
         }
@@ -530,4 +532,26 @@ pub fn fnv1a_more(mut h: u64, data: &[u8]) -> u64 {
 }
 pub fn fnv1a(data: &[u8]) -> u64 {
     fnv1a_more(FNV_INIT, data)
+}
+
+#[cfg(test)]
+mod ladder_tests {
+    use super::*;
+    /// Every pair and triple read on the camera (test K1, `re/keys/README.md`), in counts.
+    #[test]
+    fn own_resistors_read_as_on_the_camera() {
+        let measured: [(&[&str], f64); 18] = [
+            (&["UP", "SHUTTER"], 94.1), (&["UP", "BACK"], 116.3), (&["UP", "M"], 124.2), (&["UP", "PRINT"], 126.5), (&["UP", "DOWN"], 129.4),
+            (&["SHUTTER", "BACK"], 203.1), (&["SHUTTER", "M"], 227.6), (&["SHUTTER", "PRINT"], 235.8), (&["SHUTTER", "DOWN"], 247.2),
+            (&["BACK", "M"], 418.2), (&["BACK", "PRINT"], 445.9), (&["BACK", "DOWN"], 483.6), (&["M", "PRINT"], 583.5), (&["M", "DOWN"], 650.8),
+            (&["PRINT", "DOWN"], 719.6), (&["BACK", "M", "PRINT"], 371.8), (&["BACK", "M", "DOWN"], 398.4), (&["BACK", "PRINT", "DOWN"], 423.4),
+        ];
+        for (names, value) in measured {
+            let mut keys = Keys::default();
+            names.iter().for_each(|n| keys.press(key_index(n).unwrap()));
+            let read = keys.adc_at(0.0) as f64;
+            assert!((read - value).abs() <= 3.0, "{names:?}: {read}, measured {value}");
+        }
+        assert_eq!(Keys::default().adc_at(0.0), ADC_IDLE);
+    }
 }
