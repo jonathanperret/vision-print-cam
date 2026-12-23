@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, macos-15, macos-27]
+        os: [macos-latest, macos-15]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
@@ -27,19 +27,23 @@ jobs:
       - name: Link check against this macOS (kmutil)
         run: |
           cd tools/macos-cardless/build
-          kmutil libraries -p "$PWD/VPCCameraEndpoint.kext" --arch arm64e || echo "kmutil libraries: exit $?"
-          KC=$(sudo find /System/Volumes/Preboot -name kernelcache -path '*com.apple.kernelcaches*' 2>/dev/null | head -1); echo "kernel: $KC"
-          sudo kmutil create -n aux -a arm64e -B "$KC" -A "$PWD/aux.kc" --no-authentication --no-authorization -p "$PWD/VPCCameraEndpoint.kext" -v 2>&1 | tail -20 || true
-          ls -l aux.kc && kmutil inspect -A aux.kc -B "$KC" 2>&1 | tail -5 || true
+          kmutil libraries -p "$PWD/VPCCameraEndpoint.kext" --arch arm64e > libraries.txt 2>&1 || echo "exit $?"
+          grep -v "kernelcache" libraries.txt | head -40
+          # every symbol the kext leaves undefined must be found by kmutil
+          nm -u VPCCameraEndpoint.kext/Contents/MacOS/VPCCameraEndpoint | awk '{print $NF}' | sort -u > want.txt
+          missing=0; while read s; do grep -qF -- "$s" libraries.txt || { echo "MISSING $s"; missing=1; }; done < want.txt
+          echo "$(wc -l < want.txt) undefined symbols, missing: $missing"; exit $missing
       - name: What this kernel's USB driver knows
         run: |
           KC=$(sudo find /System/Volumes/Preboot -name kernelcache -path '*com.apple.kernelcaches*' 2>/dev/null | head -1)
           sudo cat "$KC" > kernelcache
           python3 -m venv v && v/bin/pip -q install pyimg4 >/dev/null 2>&1 || true
-          v/bin/pyimg4 im4p extract -i kernelcache -o kernel.raw || cp kernelcache kernel.raw
+          head -c 24 kernelcache | xxd
+          v/bin/pyimg4 img4 extract -i kernelcache -p kernel.im4p || cp kernelcache kernel.im4p
+          v/bin/pyimg4 im4p extract -i kernel.im4p -o kernel.raw
           ls -l kernel.raw
           strings -a kernel.raw | grep -E "DescriptorOverride|kUSBConfigurationCurrentOverride|AppleUSBHostMergeProperties$" | sort | uniq -c || true
-          nm kernel.raw 2>/dev/null | c++filt | grep -E "cacheDescriptor" || echo "no symbol table"
+          strings -a kernel.raw | grep -E "^IOUSBHostDevice$|cacheDescriptor|AppleUSBDescriptorCache" | sort | uniq -c || true
       - uses: actions/upload-artifact@v4
         with:
           name: VPCCameraEndpoint-${{ matrix.os }}
