@@ -12,12 +12,19 @@ An SPR read outside the implemented set does not raise an exception on this chip
 |---|---|---|---|
 | I1 | Read `0x4804`, `0x4800`, `0x480c` | read-only, first thing in a RAM image, before the SDK masks anything; the stock firmware reads or read-modify-writes all three | which lines go to `0x50` by default; what "none pending" reads as. If bit 7 is set the value was inherited from the stock firmware, which sets it |
 | I2 | Read `0x11` and `0x18` before and after a compare | read-only | whether `0x18` is the status register, an alias, or a separate enable register |
-| I3 | Read SRAM `0x00..0xff` and BootROM `0x100000..0x1003ff` from the loader | read-only, loader memory reads | the vectors the ROM installs; whether its first 1 KiB is really hidden |
+| I3 | Read SRAM `0x00..0xff` and BootROM `0x100000..0x1003ff` from the loader | read-only, loader memory reads | the vectors the ROM installs; whether its first 1 KiB is really hidden. **Done in part on 2026-12-23**, see below; still to read: the stubs at SRAM `0x100..0x3ff` |
 | I4 | One timer interrupt through vector `0x50` | small image: known values in all registers and the flags, own stub that dumps everything to memory, one shot, then masked. Printer untouched, PA9 driven low first | what the hardware saves, state of the enable bits on entry, whether `l.rfe` restores them and the flags |
 | I5 | The same through vector `0x80` | as I4, line routed by `0x4804` | whether the CPU switches register sets there (the stock stub saves only r9, EPCR, ESR), and whether r1 switches too |
 | I6 | Read the shadow registers (`0x400` up) and the configuration registers | **may stall and reset**; last | whether an RTOS can reach the other register set |
 | I7 | Two lines pending at once; an interrupt re-enabled inside a handler | after I4 and I5 | priority, nesting |
 | I8 | Latency and longest masked time, with DMA to the screen running | tick counter in the stub | whether sound, keys and capture can move to interrupts |
+
+**I3 result** (2026-12-23, loader entered with `0xDA` from stock mode through the broker, `Cam.read_all`, read only): the BootROM's
+first 1 KiB at `0x100000` reads as all zeros, as in the published image. SRAM `0x00..0xff` holds 16 vectors 16 bytes apart, each one
+`l.j` and then zeros: `0x00` and `0x10` jump to `0x304`, `0x20` `0x158`, `0x30` `0x160`, `0x40` `0x168`, `0x50` `0x1cc`, `0x60` `0x170`,
+`0x70` `0x178`, `0x80` `0x2a4`, `0x90..0xf0` `0x180..0x1b0` (8 bytes apart). This is the loader's state, after the BootROM ran; the stock
+firmware may install other vectors. A second session 8 s later, to read `0x100..0x3ff`, timed out, and the camera came back in stock
+mode answering INQUIRY with an overflow error until power-cycled.
 
 After I1: correct the routing in `emu-rs/core/src/stock.rs`. After I4 and I5: replace its invented register copy by what was seen.
 Do not enable interrupts while the print head supply (PB6) is on: anything that delays the end of a strobe lengthens the heating.
@@ -67,7 +74,7 @@ backed up; paper in the camera, battery charged):
 | # | Test | What it settles |
 |---|---|---|
 | O1 | `0:/APPS/AUTOBOOT.TXT` with the `sdboot/` launcher | starting a program without a key press |
-| O2 | DOOM: finish E1M1 | that the map restarts instead of rebooting to the stock firmware |
-| O3 | DOOM: hold POWER 3 s | power-off from our code |
 | O4 | Battery level | not measured; the stock read uses a BootROM routine and PE15, whose role is unknown. **Leave PE15 alone** until the routine is understood |
-| O5 | Screenshots of the stock menus, by photographing the camera | whether the emulator's stock screens match |
+
+Closed on 2026-12-23 (owner): O2, DOOM's E1M1 finished, the map restarts (in AGENTS.md); O3, power-off from DOOM, dropped as not
+interesting; O5, the emulator's stock screens match the camera's (in AGENTS.md).
