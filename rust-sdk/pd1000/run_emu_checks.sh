@@ -57,20 +57,16 @@ run stocklike steps:2320,2320 500 48.5 busy --key 6.5:SHUTTER:0.2 --key 12:PRINT
     --shot 7.5:emu-out/pd1000-stocklike-developing.png --shot 11.4:emu-out/pd1000-stocklike-offer.png --shot 15:emu-out/pd1000-stocklike-printing.png \
     --shot 23.8:emu-out/pd1000-stocklike-result.png \
     -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=present
-run zero      steps:2320      500 26   busy --key 6.5:SHUTTER:0.2 --key 12:PRINT:0.2 -- VPCEMU_ADC1=812 VPCEMU_PAPER=present
 # nothing in front of the camera: SHUTTER and PRINT do nothing
 # a shot whose receipt is dropped (BACK at the offer): the printer is never used
 run drop      refuse          0   15.5 busy --key 6.5:SHUTTER:0.2 --key 12:BACK:0.2 --shot 11.4:emu-out/pd1000-drop-offer.png -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=present
 run blank     refuse          0   11.5 blank --key 6.5:SHUTTER:0.2 --key 8.5:PRINT:0.2 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=present
-# BACK held: the selfie sensor (index 1), then a shot with it
+# BACK held: the selfie sensor (index 1), then a shot with it; from pins the stock firmware has not set up, as in a start from the flash
 run lens      steps:2320      500 28.5 busy --key 5.5:BACK:1.4 --key 10.5:SHUTTER:0.2 --key 14.5:PRINT:0.2 --shot 8.5:emu-out/pd1000-lens-live.png -- \
-    VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=present
-# (paperout, hotmid: the paper or the head stops the job 111 lines in; the paper ends between half-steps 444 and 445,
-# the head gets hot during the 111th line)
+    VPCEMU_ADC1=812 VPCEMU_PAPER=present
+# What the shared printer driver does when the paper runs out, the head is hot or a pin is wrong is tested in ../devices only.
+# Here: what the game itself does about no paper, a supply found on, and a printer not ready.
 run nopaper   steps:0         0   16   busy --key 6.5:SHUTTER:0.2 --key 12:PRINT:0.2 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=none
-run paperout  steps:476       0   24   busy --key 6.5:SHUTTER:0.2 --key 12:PRINT:0.2 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=out:14.325
-run hot       steps:0         0   16   busy --key 6.5:SHUTTER:0.2 --key 12:PRINT:0.2 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=400 VPCEMU_PAPER=present
-run hotmid    steps:476       0   24   busy --key 6.5:SHUTTER:0.2 --key 12:PRINT:0.2 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_ADC1_AT=14.315:400 VPCEMU_PAPER=present
 run pb6high   abort           0   13    busy --key 6.5:SHUTTER:0.2 --key 12:PRINT:0.2 -- VPCEMU_SPR="$STOCKLIKE,8004=00000062" VPCEMU_ADC1=812 VPCEMU_PAPER=present
 run motorhigh refuse          0   18   busy --key 6.5:SHUTTER:0.2 --key 12:PRINT:0.2 -- VPCEMU_SPR="$STOCKLIKE,800c=0000f8f7" VPCEMU_ADC1=812 VPCEMU_PAPER=present
 # M tap (French), M held (sound off), POWER held 3.5 s: power off
