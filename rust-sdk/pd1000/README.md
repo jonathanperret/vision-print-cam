@@ -50,7 +50,7 @@ make -C rust-sdk/pd1000                                    # build/pd1000.elf + 
 .venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/PD1000.APX    # the owner's decision, with the broker running
 ```
 
-The built image is in Git (`build/PD1000.APX`, `build/pd1000.elf`; build `be65184b73a4f3ee`, rebuilt on 2026-12-23 without the builder's home paths), so the launch needs no toolchain.
+The built image is in Git (`build/PD1000.APX`, `build/pd1000.elf`; build `33989c037983d5bc`, rebuilt on 2026-12-23 with sensor selector 0 switched on for a start from the flash; not yet run on the camera), so the launch needs no toolchain.
 Nothing goes to the flash or the card; a power cycle brings the stock firmware back. In the emulator:
 
 ```sh

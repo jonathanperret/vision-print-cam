@@ -62,6 +62,14 @@ static void ldo0_on_id39(void) {
     apx_spr_write(0x8868, v);                              /* 0x020276f0 */
 }
 
+/* Selector 0 on, code 16, unless it is on already: what the stock firmware does once at boot (0x02027ae8: 0x020275f0(0, 16, 1)), long before
+ * its probe. An image started in RAM finds it on and this writes nothing; one started from the flash finds it off, and the sensors did not
+ * answer there until it was on (Julien Dorra's report, 2026-12-23; that the sensors depend on it is inferred). */
+static void ldo0_on_if_off(void) {
+    uint32_t v = apx_spr_read(0x8868);
+    if (!(v & 0x20u)) apx_spr_write(0x8868, (v & ~0x1fu) | 0x20u | 16u);
+}
+
 /* ---- pin mux (stock 0x02027f98) -------------------------------------------------------------------------------------------------- */
 static void mux_mclk(void) { apx_spr_write(0x8348, (apx_spr_read(0x8348) & ~0xc00u) | (2u << 10)); }   /* selector 15, value 2: 0x02028168 */
 static void mux_i2c(unsigned value) { apx_spr_write(0x8348, (apx_spr_read(0x8348) & ~7u) | (value & 7u)); } /* selector 18: 0x020281b0 */
@@ -81,6 +89,7 @@ static void pd1_write(int high) { if (high) pin_set(0x800c, 2); else pin_clear(0
 
 /* ---- selection (stock 0x02049048) ---------------------------------------------------------------------------------------------- */
 void stk_select(unsigned index) {
+    ldo0_on_if_off();                 /* the stock boot, 0x02027ae8; the first ID read comes at least 190 ms later */
     if (index == 0) {                 /* 0x02049110..0x02049178 */
         ldo1(1);                      /* 0x0204911c */
         delay_ms(50);                 /* 0x02049124 */
