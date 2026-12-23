@@ -83,6 +83,7 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 | Capture block interrupt (line 14: event bits of 0xb00c) | from the handler 0x0202efa8; the events themselves come from the bench's capture model |
 | Hardware JPEG decoder (0xc000..): baseline 4:2:0 / 4:2:2, tables from 0x66400, output NV21, done at once, interrupt line 22 | the SDK's reading of the block (appotech-sdk/research/jpeg.md, src/jpeg.c) and this camera's driver (0x02031c80..0x02032570); nearest-pixel scaling and the timing are **invented** (core/src/jpeg.rs). Shows the boot logo |
 | Frame start: 0xc800 bit 1 cleared when a frame starts, a start during a frame ignored | **invented**, from the driver (0x0202e26c, 0x02033a60); without it each tearing pulse restarted the frame |
+| Main picture smaller than the screen: size at 0xc820, position at 0xc824 (stock Play Back page) | read from the values the stock firmware writes there, laid out as the overlay's; black beside it is **invented** |
 | Memory-to-memory DMA: source, destination, length at base + 4, + 8, + 0xc | read from the stock code; the overlay layer (status bars) stays empty without it |
 | l.rfe gives back the compare flag and carry as well as the registers | OpenRISC ESR; without it random wrong branches switched the camera off |
 | Camera, I2C sensors, frames: the bench's `--sensors --dvp --scene PICTURE` (a PPM gives colour) | **invented** (lab.rs); in stock mode `--sensors` hands the I2C bus to them |

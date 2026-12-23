@@ -23,6 +23,7 @@ RULES = [
     ('rust-sdk/pd1000/tools/gen_scene.py', ['devices', 'pd1000']),
     # one program
     *[(p, []) for p in ('rust-sdk/keymeasure/', 're/keys/')],              # the measurement is done: its check is run by hand
+    ('rust-sdk/launcher/', []),                                            # no suite yet
     ('rust-sdk/demo/', ['demo', 'wasm']),
     ('rust-sdk/example/', ['wasm', 'browser']),
     *[(f'rust-sdk/{name}/', [name]) for name in RUST + ['drive', 'pd1000']],

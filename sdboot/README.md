@@ -1,5 +1,9 @@
 # Starting our images from the memory card
 
+**The launcher to use is now `../rust-sdk/launcher/`** (2026-12-23), started from the card by the clip `../re/video/MOV00001.AVI`, with no
+computer and no flash write. The C launcher below, packed in such a clip, did so on the camera (owner, 2026-12-23); it stays for the hook
+of step 2, which needs an image that can start cold.
+
 Goal (owner, 2026-12-21): put an image on the camera's memory card (for example from an iPhone, through the camera's own
 mass-storage mode or a card reader) and have the camera run it, with no computer. Started in a cloud session; **nothing here
 has run on the camera** and **nothing has been written to its flash**.

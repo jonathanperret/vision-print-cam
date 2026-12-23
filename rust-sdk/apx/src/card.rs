@@ -57,7 +57,7 @@ fn check(r: sys::FRESULT) -> Result<(), CardError> {
 }
 
 /// FatFs's form of a path: `0:/...`, ending in a zero.
-fn c_path(path: &str) -> Result<Vec<u8>, CardError> {
+pub(crate) fn c_path(path: &str) -> Result<Vec<u8>, CardError> {
     if !path.starts_with('/') || path.as_bytes().contains(&0) {
         return Err(CardError::BadPath);
     }

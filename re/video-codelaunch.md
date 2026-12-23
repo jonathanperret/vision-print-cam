@@ -24,12 +24,10 @@ that lights the lamp (PB0) through the stock GPIO helpers instead of the screen 
 One script does everything (`mkcodelaunch.py`): give it an `.APX` path and it launches that whole image instead of a small build
 (see **Launching one of our own images**), and `--on-play` fires on play instead of on page open (see **Triggering on play**).
 
-`video/MOV00001.AVI` is the committed sample (deterministic): the **on-play launch of the Rust `demo`**, built by
-`mkcodelaunch.py MOV00001.AVI rust-sdk/demo/build/DEMO.APX --on-play`. It is already named for a card (`VIDEO/MOV00001.AVI`): drop it
-in, open Play Back (the menu stays — the frame-0 preview is the thumbnail picture), and **play the clip** to boot the demo. This is the
-working, screen-solving result; the earlier draw sample (`mkcodelaunch.py`'s compositor default) is dropped because the band-draw does
-not transfer to hardware — it rebooted the camera (see the history below). See the warning above and the V3 precautions before any
-camera run.
+`video/MOV00001.AVI` is the committed sample (deterministic): it starts **the launcher** (`rust-sdk/launcher`), which lists the card's
+`APPS` folder. Built by `mkcodelaunch.py MOV00001.AVI rust-sdk/launcher/build/LAUNCHER.APX --on-play`. Copy it to `VIDEO/MOV00001.AVI`, open
+Play Back, **play the clip**. With the C launcher in the clip this ran on the camera (owner, 2026-12-23); with the Rust one, emulator only so
+far. The first sample, which started the Rust `demo`, ran on the camera too.
 
 ## The primitive
 
@@ -124,6 +122,10 @@ What the deferral costs:
   oversized chunk must ride an **even** frame ≥ 2; `ON_PLAY_FRAME = 2`. The frames before it must be valid JPEGs so the preview and
   the earlier frame decode cleanly — `mkcodelaunch.py` embeds a small `THUMBNAIL_JPEG` (320×240, "PLAY TO LAUNCH"), used for frame 0
   (the Play Back preview) and the other filler frames.
+- **The preview's Huffman tables must be the standard, full-size ones.** On the camera the first thumbnail, with shorter optimised tables, was
+  garbled when the gallery held another photo or video, and fine alone (owner, 2026-12-23). In the emulator 274 bytes of the previous
+  picture's tables then stay in the decoder (`0x66400`); with standard tables, none. That this is the cause is **not confirmed**: the
+  emulator decodes both correctly, and the new thumbnail has not been seen on the camera.
 - **A different return slot.** While playing a later frame the player's stack sits deeper than at page-open, so the surviving
   return slot the block loop (`0x02063a34` → `0x02063ce8`) reads is **not** `0x023ffeac`. For the committed layout it is
   `RETURN_SLOT_PLAY = 0x023fff14` (measured by tracing `0x02063ce8`'s `l.jr r9`; the neighbours `…f10`/`…f18` each fault).

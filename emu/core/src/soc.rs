@@ -193,13 +193,18 @@ impl<H: Host> Emu<H> {
         let h = (self.sprv[0xc810] >> 16) + 1;
         let pitch = self.sprv[0xc82c].wrapping_mul(4);
         let cpitch = self.sprv[0xc834].wrapping_mul(4);
-        let luma = self.locate(self.sprv[0xc828], pitch.wrapping_mul(h), false);
-        let chroma = self.locate(self.sprv[0xc830], cpitch.wrapping_mul((h + 1) / 2), false);
+        // The main plane can be smaller than the screen: size at 0xc820, position at 0xc824, laid out as the overlay's (stock
+        // Play Back page: 180 x 320 at x = 30, pitch 192). Size 0, a program that never set it: the whole screen.
+        let (size, at) = (self.sprv[0xc820], self.sprv[0xc824]);
+        let (pw, ph) = if size == 0 { (w, h) } else { ((size & 0xffff) + 1, (size >> 16) + 1) };
+        let (px, py) = ((at & 0xffff) as i16 as i32, (at >> 16) as i16 as i32);
+        let luma = self.locate(self.sprv[0xc828], pitch.wrapping_mul(ph), false);
+        let chroma = self.locate(self.sprv[0xc830], cpitch.wrapping_mul((ph + 1) / 2), false);
         let (luma, chroma) = match (luma, chroma) {
-            (Some(l), Some(c)) if pitch >= w && w <= 1024 && h <= 1024 => (l, c),
+            (Some(l), Some(c)) if pitch >= pw && w <= 1024 && h <= 1024 && ph <= 1024 => (l, c),
             _ => {
                 if self.log_once(13, self.pc) {
-                    elog!(self, "LCD frame with bad planes (Y {:08x} VU {:08x} pitch {}, {}x{}): ignored", self.sprv[0xc828], self.sprv[0xc830], pitch, w, h);
+                    elog!(self, "LCD frame with bad planes (Y {:08x} VU {:08x} pitch {}, {}x{}): ignored", self.sprv[0xc828], self.sprv[0xc830], pitch, pw, ph);
                 }
                 return;
             }
@@ -221,14 +226,26 @@ impl<H: Host> Emu<H> {
         while y < h && sent.wrapping_add(2) <= bytes {
             let mut n = 0;
             {
-                let yr = self.region(&luma.0).get(luma.1 + y * pitch..).unwrap_or(&[]);
-                let cr = self.region(&chroma.0).get(chroma.1 + (y / 2) * cpitch..).unwrap_or(&[]);
+                let sy = y as i32 - py;
+                let inside = sy >= 0 && sy < ph as i32;
+                let sy = sy.max(0) as usize;
+                let yr = self.region(&luma.0).get(luma.1 + sy * pitch..).unwrap_or(&[]);
+                let cr = self.region(&chroma.0).get(chroma.1 + (sy / 2) * cpitch..).unwrap_or(&[]);
                 let mut x = 0;
                 while x < w && sent.wrapping_add(2) <= bytes {
+                    let sx = x as i32 - px;
+                    if !inside || sx < 0 || sx >= pw as i32 {
+                        line[n] = 0; // beside the plane: black, invented
+                        n += 1;
+                        x += 1;
+                        sent = sent.wrapping_add(2);
+                        continue;
+                    }
+                    let sx = sx as usize;
                     // full-range BT.601, V first
-                    let yy = yr.get(x).copied().unwrap_or(0) as i32;
-                    let v = cr.get(x & !1).copied().unwrap_or(0) as i32 - 128;
-                    let u = cr.get(x | 1).copied().unwrap_or(0) as i32 - 128;
+                    let yy = yr.get(sx).copied().unwrap_or(0) as i32;
+                    let v = cr.get(sx & !1).copied().unwrap_or(0) as i32 - 128;
+                    let u = cr.get(sx | 1).copied().unwrap_or(0) as i32 - 128;
                     let r = clamp8(yy + ((359 * v) >> 8));
                     let g = clamp8(yy - ((88 * u + 183 * v) >> 8));
                     let b = clamp8(yy + ((454 * u) >> 8));

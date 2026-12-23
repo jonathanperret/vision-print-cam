@@ -42,6 +42,8 @@ pub mod flash;
 #[cfg(feature = "global-allocator")]
 pub mod heap;
 pub mod keys;
+#[cfg(feature = "launch")]
+pub mod launch;
 pub mod ladder;
 pub mod mem;
 pub mod multikeys;
