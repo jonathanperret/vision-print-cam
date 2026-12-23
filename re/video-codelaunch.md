@@ -107,7 +107,9 @@ case fires on play with 0 exceptions and the marker set, and stays quiet when th
 
 > **Confirmed on the camera (owner, 2026-12-23).** The `--marker --on-play` build on the card as `MOV00001.AVI`: opening Play Back
 > left the menu working (the frame-0 preview is just the filler picture), and **playing the clip froze the device without rebooting** —
-> our code running on the play path, exactly as the page-open `--marker` build froze on page open. So the deferral works on hardware and
+> our code running on the play path, exactly as the page-open `--marker` build froze on page open. Then `mklaunch.py --on-play` with the
+> Rust `demo`: opening Play Back again did nothing, and **playing the clip booted the full demo** (its menu drew, keys worked) — the same
+> image-launch as the page-open path, now fired on play. So the deferral works on hardware for both a bare build and a whole image, and
 > the deeper play-path return slot `RETURN_SLOT_PLAY = 0x023fff14` transfers unchanged, like the page-open slot before it.
 
 What the deferral costs:
