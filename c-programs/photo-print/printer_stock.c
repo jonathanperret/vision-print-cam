@@ -8,13 +8,15 @@
  *                     PST_STROBE_UNITS_MAX delay20 units, cleared right after (stock 0x02049a00). Elsewhere bit 9 only CLEARED in 0x8000,
  *                     0x8040, 0x8080, 0x80c0, 0x8100, 0x8140, 0x81c0, 0x8200, and set in 0x8380 (pst_strobe_low, as printer1).
  *   PB6 (head supply) bit 6 of 0x8004 only: set in ONE place (pst_job), cleared on every exit path.
- *   PB5 (latch)       bit 5 of 0x8004 only: cleared then set again in head_latch (stock 0x0204adc4..0x0204adec). Its direction is not written:
- *                     a print is refused unless PB5 is found a high output, as the stock boot leaves it (0x0204aaf0..0x0204ab0c).
+ *   PB5 (latch)       bit 5 of 0x8004 only: cleared then set again in head_latch (stock 0x0204adc4..0x0204adec). Its direction is written by
+ *                     pst_cold_setup only; a print is refused unless PB5 is a high output, as the stock boot leaves it (0x0204aaf0..0x0204ab0c).
  *   PD13 (clock), PD15 (data)  0x800c bits 13 and 15 set/cleared in head_shift_pass only (stock 0x0204ad6c..0x0204adbc); their pin set-up
  *                     as the stock job's (0x0204af04..0x0204af48: gpio_configure(3, mask, 0, 0), gpio_write(3, mask, 0)) and back to the
  *                     entry values afterwards (head_pins_restore).
  *   0x8348 bits 0..2  the I2C pin route (stock 0x0202b664 -> 0x02027f98(18, 0) -> 0x020281b0: 0x8348 = (0x8348 & ~7) | 0), and back.
  *   0x9094 bit 7      the I2C controller off (stock 0x0202b66c..0x0202b674), and back. Only for a print, as stock (0x0204bd14).
+ *   PB5, PB6, motor phases, set-up  the configuration registers of these pins, in pst_cold_setup only, and only when the stock boot has
+ *                     not run (a start from the flash).
  *   Motor phases      the LEVEL bit only: PD0 = 0x800c bit 0, PE10 = 0x8010 bit 10, PA3 = 0x8000 bit 3, PE11 = 0x8010 bit 11, in
  *                     motor_half_step and motor_all_off only.
  *   PA7 (paper), PA6 (thermistor)  as printer3: set up as the stock job does, then back to their entry values; never in 0x8000.
@@ -164,6 +166,36 @@ void pst_strobe_low(void) {
     pa9_clear(0x8080u);         /*    0x02033090 -> 0x02028280(0, 0x200, 0): pull-up off (0x02028314) */
     pa9_clear(0x80c0u);         /*                                           pull-down off (0x02028338) */
     pa9_clear(0x8000u);         /* 3: 0x0204ab30 -> 0x0203324c -> 0x020283dc(0, 0x200, 0) */
+}
+
+/* A pin made an output without pulls, functions or forces: gpio_configure(group, mask, 0, 0), stock 0x0203300c, in its order, for the
+ * pins the stock boot sets up and nothing else here does. */
+#define SETUP_PIN(bank, bit) (((bank) == 0x04u && ((bit) == PB6 || (bit) == PB5)) || IS_PHASE(0x8000u + (bank), bit))
+#define setup_output(bank, bit) do { _Static_assert(SETUP_PIN(bank, bit), "PB6 PB5 and the motor phases"); \
+        apx_spr_write(0x8380u + (bank), apx_spr_read(0x8380u + (bank)) | (bit)); \
+        apx_spr_write(0x8100u + (bank), apx_spr_read(0x8100u + (bank)) & ~(bit)); \
+        apx_spr_write(0x8140u + (bank), apx_spr_read(0x8140u + (bank)) & ~(bit)); \
+        apx_spr_write(0x8040u + (bank), apx_spr_read(0x8040u + (bank)) & ~(bit)); \
+        apx_spr_write(0x81c0u + (bank), apx_spr_read(0x81c0u + (bank)) & ~(bit)); \
+        apx_spr_write(0x8200u + (bank), apx_spr_read(0x8200u + (bank)) & ~(bit)); \
+        apx_spr_write(0x8080u + (bank), apx_spr_read(0x8080u + (bank)) & ~(bit)); \
+        apx_spr_write(0x80c0u + (bank), apx_spr_read(0x80c0u + (bank)) & ~(bit)); } while (0)
+static void motor_all_off(void);
+/* The printer pins as the stock boot init 0x0204a9dc leaves them, for a program started from the flash, where that init has not run: PB6
+ * output low (0x0204aa48, 0x0204aa58), motor phases output low (0x0204aa6c..0x0204aae8), PB5 output high (0x0204aafc, 0x0204ab0c).
+ * PB5 already a high output: the stock boot has run, and nothing is written, so that pst_check still refuses whatever else is odd.
+ * PB6 reading high: nothing either. Differences from stock: the levels are written before the directions, so no pin passes through a wrong
+ * level; PB6 is not raised for a moment first (0x0204aa28); PA9 is the caller's, low before this (pst_strobe_low), and stays low. */
+void pst_cold_setup(void) {
+    if (output_level(0x04, PB5, 1, 0) || pst_supply_high()) return;
+    setup_output(0x04u, PB6);                   /* its level is low: just read */
+    motor_all_off();
+    setup_output(0x0cu, PD0_BIT);               /* 0x0204aa6c */
+    setup_output(0x10u, PE10_BIT);              /* 0x0204aa90 */
+    setup_output(0x00u, PA3_BIT);               /* 0x0204aab4 */
+    setup_output(0x10u, PE11_BIT);              /* 0x0204aad8 */
+    pb5_high();                                 /* 0x0204ab0c */
+    setup_output(0x04u, PB5);                   /* 0x0204aafc */
 }
 
 /* ---- the strobe: the ONLY place PA9 is raised ---------------------------------------------------------------------------------------

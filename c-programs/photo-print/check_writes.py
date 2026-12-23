@@ -12,7 +12,7 @@ writes, the bits that changed, the bits that went 0 -> 1 and 1 -> 0, and per reg
 value written. `report` names the function of every PC with addr2line and checks:
 
   * writes made by this folder's printer_stock.c: only the registers and bits listed in PRINTER below, and in the direction given
-    there (PB6 only in 0x8004; the motor phases only in their level registers);
+    there (PB6 only in 0x8004; the motor phases only in their level registers; but pst_cold_setup, their configuration);
   * PA9 (printer4): its bit rises in the level register 0x8000 only by strobe_pulse, never in the pull-up or force-high registers; the
     emulator's head model (check_head.py) checks that each rise happens with PB6 high and how long it lasts;
   * PB5 PD13 PD15 (printer4: latch, clock, data): changed only by printer_stock.c's head_latch, head_shift_pass, head_pins_setup and
@@ -91,6 +91,13 @@ PRINTER = {
     0x8200: (PA6 | PA7, PA9 | PA6 | PA7, 'bank A force-low: off, and back'),
     0x8380: (PA9 | PA6 | PA7, PA6 | PA7, 'bank A 0x8380: PA9 PA6 PA7 set, PA6 PA7 back'),
 }
+# The pins pst_cold_setup makes outputs as the stock boot does (0x0204a9dc) when that has not run: by bank, in the configuration registers
+SETUP_FUNCTION = 'pst_cold_setup'
+SETUP_PINS = {0: PA3, 1: PB5 | PB6, 3: PD0, 4: PE10 | PE11}
+for _bank, _bits in SETUP_PINS.items():
+    for _base in (0x8040, 0x8080, 0x80c0, 0x8100, 0x8140, 0x81c0, 0x8200, 0x8380):
+        _rise, _fall, _what = PRINTER.get(_base + 4 * _bank, (0, 0, 'bank %s 0x%04x' % ('ABCDE'[_bank], _base)))
+        PRINTER[_base + 4 * _bank] = (_rise | (_bits if _base == 0x8380 else 0), _fall | (0 if _base == 0x8380 else _bits), _what + '; pst_cold_setup')
 # preview's lists: what sensor_stock.c and capture_stock.c may write (details in those files and ../preview/check_writes.py)
 SENSOR = {
     0x8868: (0x00001fbf, 'selector 1: bit 12 and code 11:7 (stock 0x02027654); selector 0: bit 5 and code 4:0 (stock 0x0202762c)'),
@@ -125,7 +132,7 @@ FORBIDDEN = {  # pins nobody may change: bank -> bits (the motor phases, PB6, PA
     4: 0x8000,   # PE15
 }
 HEAD_PINS = {1: PB5, 3: PD13 | PD15}      # latch, clock, data: printer_stock.c's head functions only
-HEAD_FUNCTIONS = ('head_latch', 'head_shift_pass', 'head_pins_setup', 'head_pins_restore')
+HEAD_FUNCTIONS = ('head_latch', 'head_shift_pass', 'head_pins_setup', 'head_pins_restore', SETUP_FUNCTION)
 I2C_REGS = {0x8348: (0x7, ('i2c_off', 'i2c_route_restore')), 0x9094: (0x80, ('i2c_off', 'i2c_controller_restore'))}
 LEVEL_A_WRITERS = ('motor_half_step', 'motor_all_off', 'strobe_pulse', 'pst_job', 'print_lines')   # write 0x8000 back with PA6 PA7 as read
 SHIFT_FUNCTION = 'head_shift_pass'
@@ -286,7 +293,7 @@ def report(image_paths, doom_paths):
             if not changed & PB6: continue
             function, file = names[pc]
             print('  %04x %08x %s (%s) rose %s fell %s' % (reg, pc, function, file, 'yes' if rose & PB6 else 'no', 'yes' if fell & PB6 else 'no'))
-            if reg != 0x8004 or file != EXPERIMENT_FILE: problems.append((reg, file, 'PB6 CHANGED OUTSIDE pb6_high/pb6_low'))
+            if file != EXPERIMENT_FILE or (reg != 0x8004 and function != SETUP_FUNCTION): problems.append((reg, file, 'PB6 CHANGED OUTSIDE pb6_high/pb6_low'))
     print('  windows per run (time PB6 rose -> fell, emulated seconds):')
     for path in image_paths:
         data = json.loads(Path(path).read_text())
@@ -333,7 +340,7 @@ def report(image_paths, doom_paths):
             if not changed & bits: continue
             function, file = names[pc]
             print('  %04x %08x bits %03x %s (%s) rose %03x fell %03x' % (reg, pc, changed & bits, function, file, rose & bits, fell & bits))
-            if reg not in MOTOR_BITS or file != EXPERIMENT_FILE or function not in MOTOR_FUNCTIONS:
+            if file != EXPERIMENT_FILE or function not in (MOTOR_FUNCTIONS if reg in MOTOR_BITS else (SETUP_FUNCTION,)):
                 problems.append((reg, file, 'MOTOR PHASE CHANGED OUTSIDE motor_half_step/motor_all_off OR NOT IN A LEVEL REGISTER'))
     print('  sequence per run (motor_analysis):')
     for path in image_paths:
@@ -358,12 +365,13 @@ def report(image_paths, doom_paths):
     for path in image_paths:
         data = json.loads(Path(path).read_text())
         lines, strobe = [], None
+        cold = any(names.get(int(pc, 16), ('',))[0] == SETUP_FUNCTION for pcs in data['writes'].values() for pc in pcs)
         for reg, before in sorted(data['first'].items()):
             r = int(reg, 16)
             if not is_pin_register(r): continue
             after = data['last'][reg]
             if r == 0x8000: strobe = (before >> 9 & 1, after >> 9 & 1)
-            extra = (before ^ after) & ~END_MAY_DIFFER.get(bank(r), 0)
+            extra = (before ^ after) & ~END_MAY_DIFFER.get(bank(r), 0) & ~(SETUP_PINS.get(bank(r), 0) if cold else 0)
             if before != after: lines.append('%s %04x>%04x%s' % (reg, before, after, ' UNEXPLAINED %04x' % extra if extra else ''))
             if extra: problems.append((r, Path(path).name, 'END STATE DIFFERS FROM START: %04x' % extra))
         if strobe is None or strobe[1]: problems.append((0x8000, Path(path).name, 'PA9 DOES NOT END LOW'))     # every run, the abort run included (printer4)

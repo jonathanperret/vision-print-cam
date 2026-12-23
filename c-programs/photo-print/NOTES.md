@@ -114,3 +114,10 @@ live frames; ends `0x022cb880`, under the reservation end `0x022e0000` (linker a
 - Build `9be6f7994dbb615e`: M switches between the two sensors while live (preview's sensor start); launched before its emulator
   checks finished, at the owner's request; they then all said "problems: none".
 - Owner: "it's all perfect" (the printed photo, its orientation, the switch).
+
+## Start from the flash (2026-12-23, emulator only)
+
+Until then every printing program refused all jobs after a start from the flash: the stock boot's printer init (`0x0204a9dc`) has not run, so
+PB5 is not a high output (`pst_check` 8). `pst_cold_setup` now does that init, but for the moment PB6 is raised (`0x0204aa28`) and PA9 left
+high (`0x0204ab54`). It acts only when PB5 is not a high output and PB6 reads low; in a start from RAM it writes nothing. The `zero` case
+starts from pins that are inputs with pull-ups, so each write shows; the real state at power-on is unknown. It replaces the `latchlow` case.

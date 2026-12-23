@@ -29,15 +29,20 @@ PHOTO_FRAME=$($NM build/photo-print.elf | awk '$3 == "photo_frame" { print $1 }'
 # Start states (VPCEMU_SPR), printer4's, plus the I2C controller as the stock firmware leaves it (0x9090 = 8f, preview's STOCKLIKE):
 #   stocklike   PA9 a HIGH output as the stock init leaves it, PB5 a high output, banks B and D, 8868 and the clocks as the sensorid image
 #               read them on the camera, PB6 a low output
-#   zero        the emulator's own state, with PB5 high
+#   zero        as from the flash, where the stock boot has not run: registers zero, but the printer's pins inputs with a function, a pull-up
+#               and a force-low (invented: the camera's state at power-on is unknown), so that each bit pst_cold_setup writes is seen
 #   pb6high     PB6 reading high: the image must stop before writing anything on the printer, sensor or capture side
-#   motorhigh   PD0 reading high; motorhighE: PE11 reading high; latchlow: PB5 reading low: every job refused, PB6 never written
+#   motorhigh   PD0 reading high; motorhighE: PE11 reading high: every job refused, PB6 never written
 # Sensors and capture block on in every run (VPCEMU_SENSOR, VPCEMU_DVP). Paper (VPCEMU_PAPER): present / none / out:T. Thermistor
 # (VPCEMU_ADC1, VPCEMU_ADC1_AT=T:n): 812 as on the camera.
 # expect (check_writes.py): steps:H1,H2,... = one PB6 window per job, H half-steps in each (print 512 lines = 2048 + feed 80 = 320 -> 2368;
 #         DOWN = 640; 0 = PB6 raised, then refused); refuse = PB6 never written; abort = nothing written by printer_stock.c (nor sensor/capture).
 # lines (check_head.py): complete lines the head must have received in every window that printed (0 = no pulse: no head check).
 STOCKLIKE="8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc,808c=0000a000,810c=0000fffc,838c=0000ffff,8868=0456da2e,8848=01014003,884c=80000001,8850=37010001,8348=00000b43,9090=0000008f,9094=00000080"
+COLD=$(python3 -c "
+start = {0x8050: 0x3e9, 0x8110: 0x3ff}      # the emulator's own values on bank E, the screen's pins (emu/core/src/soc.rs)
+print(','.join('%04x=%08x' % (base + 4 * bank, bits | start.get(base + 4 * bank, 0)) for base in (0x8040, 0x8080, 0x80c0, 0x8100, 0x8140, 0x8200)
+               for bank, bits in ((0, 0x208), (1, 0x60), (3, 1), (4, 0xc00))))")
 CAM="VPCEMU_SENSOR=1 VPCEMU_DVP=1"
 
 # The DOOM image from three start states, for the comparison of what is not this folder's code (rust-sdk/*/run_emu_checks.sh use these too)
@@ -76,11 +81,12 @@ run() {   # name, expect, lines, seconds, then emulator options, then "--", then
         python3 photo_tools.py compare emu-out/"$name"-buffer.raw emu-out/"$name"-model.raw | sed "s/^/  photo.c vs model: /"
     fi
 }
+. ../../tools/parallel-runs.sh
 # SHUTTER at 4 s (photo, frozen); PRINT held 1.3 s from 6 s (the job starts 1 s into the hold); BACK at 21 s (live again); DOWN at 27 s (160 lines)
 run stocklike  steps:2368,640 512 35 --shot 5:emu-out/photo-print-stocklike-photo.png --shot 10:emu-out/photo-print-stocklike-printing.png \
     --shot 22:emu-out/photo-print-stocklike-live.png --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 --key 21:BACK:0.3 --key 27:DOWN:1.3 -- \
     VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=present
-run zero       steps:2368     512 20 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPCEMU_SPR="8004=00000020" VPCEMU_ADC1=812 VPCEMU_PAPER=present
+run zero       steps:2368     512 20 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPCEMU_SPR="$COLD" VPCEMU_ADC1=812 VPCEMU_PAPER=present
 # PRINT without a photo (live): nothing; PRINT shorter than 1 s on a photo: nothing; DOWN in live: feed
 run noprint    steps:640      0  14 --key 3:PRINT:1.3 --key 5:SHUTTER:0.3 --key 7:PRINT:0.5 --key 8.5:BACK:0.3 --key 9:DOWN:1.3 -- \
     VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=present
@@ -97,12 +103,12 @@ run thermshort steps:0        0  10 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPC
 run pb6high    abort          0  8  --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPCEMU_SPR="$STOCKLIKE,8004=00000062" VPCEMU_ADC1=812 VPCEMU_PAPER=present
 run motorhigh  refuse         0  10 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPCEMU_SPR="$STOCKLIKE,800c=0000f8f7" VPCEMU_ADC1=812 VPCEMU_PAPER=present
 run motorhighE refuse         0  6  --key 3:DOWN:1.3 -- VPCEMU_SPR="$STOCKLIKE,8010=00000800" VPCEMU_ADC1=812 VPCEMU_PAPER=present
-run latchlow   refuse         0  10 --key 4:SHUTTER:0.3 --key 6:PRINT:1.3 -- VPCEMU_SPR="$STOCKLIKE,8004=00000002" VPCEMU_ADC1=812 VPCEMU_PAPER=present
 # the capture block stops after 20 frames (before SHUTTER): SHUTTER must give up (1.5 s per frame) and stay live; no print possible
 run noframes   refuse         0  10 --key 4:SHUTTER:0.3 --key 7:PRINT:1.3 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_DVP_STALL=20 VPCEMU_ADC1=812 VPCEMU_PAPER=present
 # keys and the power-off path: a photo, the three report pages, POWER held from 9 s while frozen, released at 13.5 s
 run poweroff   refuse         0  16 --key 4:SHUTTER:0.3 --key 6:UP:0.3 --key 7:M:0.3 --key 9:POWER:4.5 -- \
     VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR_LOG=emu-out/photo-print-poweroff.sensors.txt
+runs_done
 if [ -f emu-out/photo-print-poweroff.sensors.txt ]; then      # not there when the poweroff case was left out
     python3 check_sensor_log.py emu-out/photo-print-poweroff.sensors.txt > emu-out/sensor-table-report.txt || echo "check_sensor_log.py: PROBLEMS"
     tail -1 emu-out/sensor-table-report.txt

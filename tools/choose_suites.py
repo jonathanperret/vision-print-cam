@@ -22,6 +22,7 @@ RULES = [
     *[(P + f, ALL) for f in ('printer_stock.', 'stock_loops.S', 'photo.', 'photo_tools.py', 'check_writes.py', 'check_disasm.py', 'check_head.py')],
     ('c-programs/preview/check_writes.py', ALL),                          # photo-print's DOOM write lists use it too
     ('rust-sdk/pd1000/tools/gen_scene.py', ['devices', 'pd1000']),
+    ('tools/parallel-runs.sh', ['photo', 'devices', 'pd1000']),
     # one program
     ('c-programs/preview/', ['preview']),
     (P, ['photo']),

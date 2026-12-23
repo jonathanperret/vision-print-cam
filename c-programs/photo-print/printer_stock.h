@@ -103,6 +103,7 @@ unsigned pst_phases_now(void);              /* motor phase levels, read only: bi
 unsigned pst_check(const char **why);
 
 void pst_strobe_low(void);                  /* PA9: level low, output, level low (stock 0x02049a30, 0x0204ab20, 0x0204ab30) */
+void pst_cold_setup(void);                  /* after pst_strobe_low: the other printer pins as the stock boot sets them, if it has not run */
 
 /* The stock half-step table (0x0204a75c and 0x0204a4e8, decoded in printer_stock.c): bit 0 PD0, 1 PE10, 2 PA3, 3 PE11 */
 extern const uint8_t pst_half_step_table[8];

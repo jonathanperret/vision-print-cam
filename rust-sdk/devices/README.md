@@ -95,5 +95,5 @@ images in Git are unchanged.
 **On the camera** (2026-12-23): live view, saving to the card and printing all worked; the whole flash was read correctly
 (its settings sector has changed since `dumps/stock-flash.bin`, so the CRC is another one). Figures in `../../CAMERA-TESTS.md`, R1. That was build
 `f46c853cb2aa6f7b`; build `13632965db83fa78`, without the wait between jobs, ran on the camera the same day (owner: printing worked fine). The present one,
-`ef3c1ac2a99b3948`, adds the dark screen at power-off, sensor selector 0 for a start from the flash, and the sensor code in Rust instead of C (same
+`ebbba3040109fc0e`, adds the dark screen at power-off, sensor selector 0 and the printer's pins set up for a start from the flash, and the sensor code in Rust instead of C (same
 register writes in the emulator, 2026-12-23); it has only run in the emulator.

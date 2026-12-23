@@ -937,7 +937,10 @@ pub extern "C" fn main() -> i32 {
         cam.state = CamState::Aborted;
         message(&["CHECK HARDWARE", "PRINT HEAD SUPPLY", "FOUND ON", "POWER 3S: OFF"], false);
     } else {
-        unsafe { hw::pst_strobe_low() };
+        unsafe {
+            hw::pst_strobe_low();
+            hw::pst_cold_setup();
+        }
         let mut why: *const core::ffi::c_char = core::ptr::null();
         let bad = unsafe { hw::pst_check(&mut why) };
         game.printer_ok = bad == 0;

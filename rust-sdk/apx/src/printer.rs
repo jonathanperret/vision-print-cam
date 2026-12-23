@@ -189,12 +189,16 @@ pub struct Printer {
 }
 
 impl Printer {
-    /// Drives the head's strobe low (the stock firmware leaves it high) and checks every printer pin. Nothing heats or moves.
+    /// Drives the head's strobe low (the stock firmware leaves it high), sets the other printer pins up if the stock firmware has not (a
+    /// start from the flash) and checks them all. Nothing heats or moves.
     pub fn init() -> Result<Printer, PrintError> {
         if TAKEN.load(Ordering::Relaxed) {
             return Err(PrintError::InUse);
         }
-        unsafe { hw::pst_strobe_low() };
+        unsafe {
+            hw::pst_strobe_low();
+            hw::pst_cold_setup();
+        }
         let mut why = core::ptr::null();
         let bad = unsafe { hw::pst_check(&mut why) };
         if bad != 0 {

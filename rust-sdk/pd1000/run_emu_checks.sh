@@ -46,6 +46,7 @@ run() {   # name, expect, lines, seconds, scene, then emulator options, then "--
         grep -E "^  window .* print:|^problems" emu-out/"$name".head.txt | cut -c1-200
     fi
 }
+. $ROOT/tools/parallel-runs.sh
 # Every time in these runs moved 1.5 s later on 2026-12-21, when a presence started needing a 1 s lock: the sensor's first frame
 # comes at about 4.8 s. SHUTTER at 6.5 s (presence: shot, develop, print), at 20.5 s (closes the result screen, as any key), at 22 s
 # (second print, just after the first: no wait between prints since build 2026-12-21b). Since 2026-12-21 SHUTTER only develops the
@@ -58,7 +59,7 @@ run stocklike steps:2320,2320 500 48.5 busy --key 6.5:SHUTTER:0.2 --key 12:PRINT
     --shot 7.5:emu-out/pd1000-stocklike-developing.png --shot 11.4:emu-out/pd1000-stocklike-offer.png --shot 15:emu-out/pd1000-stocklike-printing.png \
     --shot 23.8:emu-out/pd1000-stocklike-result.png \
     -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=present
-run zero      steps:2320      500 26   busy --key 6.5:SHUTTER:0.2 --key 12:PRINT:0.2 -- VPCEMU_SPR="8004=00000020" VPCEMU_ADC1=812 VPCEMU_PAPER=present
+run zero      steps:2320      500 26   busy --key 6.5:SHUTTER:0.2 --key 12:PRINT:0.2 -- VPCEMU_ADC1=812 VPCEMU_PAPER=present
 # nothing in front of the camera: SHUTTER and PRINT do nothing
 # a shot whose receipt is dropped (BACK at the offer): the printer is never used
 run drop      refuse          0   15.5 busy --key 6.5:SHUTTER:0.2 --key 12:BACK:0.2 --shot 11.4:emu-out/pd1000-drop-offer.png -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=present
@@ -74,10 +75,10 @@ run hot       steps:0         0   16   busy --key 6.5:SHUTTER:0.2 --key 12:PRINT
 run hotmid    steps:444       0   24   busy --key 6.5:SHUTTER:0.2 --key 12:PRINT:0.2 -- VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_ADC1_AT=14.315:400 VPCEMU_PAPER=present
 run pb6high   abort           0   13    busy --key 6.5:SHUTTER:0.2 --key 12:PRINT:0.2 -- VPCEMU_SPR="$STOCKLIKE,8004=00000062" VPCEMU_ADC1=812 VPCEMU_PAPER=present
 run motorhigh refuse          0   18   busy --key 6.5:SHUTTER:0.2 --key 12:PRINT:0.2 -- VPCEMU_SPR="$STOCKLIKE,800c=0000f8f7" VPCEMU_ADC1=812 VPCEMU_PAPER=present
-run latchlow  refuse          0   18   busy --key 6.5:SHUTTER:0.2 --key 12:PRINT:0.2 -- VPCEMU_SPR="$STOCKLIKE,8004=00000002" VPCEMU_ADC1=812 VPCEMU_PAPER=present
 # M tap (French), M held (sound off), POWER held 3.5 s: power off
 run poweroff  refuse          0   15.5 busy --key 5.5:M:0.2 --key 6.5:M:1.3 --shot 6.1:emu-out/pd1000-poweroff-french.png --key 9.5:POWER:3.8 -- \
     VPCEMU_SPR="$STOCKLIKE" VPCEMU_ADC1=812 VPCEMU_PAPER=present
+runs_done
 
 $CHECK list emu-out/pd1000-*.json > emu-out/writes-by-pc.txt
 $CHECK phases emu-out/pd1000-*.json > emu-out/phase-trace.txt || echo "phases: PROBLEMS, see emu-out/phase-trace.txt"

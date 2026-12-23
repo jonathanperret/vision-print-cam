@@ -100,6 +100,9 @@ unsafe extern "C" {
     pub fn pst_strobe_low();
 }
 unsafe extern "C" {
+    pub fn pst_cold_setup();
+}
+unsafe extern "C" {
     pub static pst_half_step_table: [u8; 8usize];
 }
 #[repr(C)]
