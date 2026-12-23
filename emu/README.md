@@ -274,10 +274,10 @@ per emulated second, apart from the first seconds after loading and one second a
   below the loader's stack 0x4f6c. Registers start with the values the first screen test (removed since) read from the real camera in loader mode
   (logs/lcdprobe-20261220-165202.json, "before"), the PM chip likewise, plus the 96 MHz PLL pair and timer set-up that sdk/src/clock.c
   insists on. RAM outside the windows is filled with pseudo-random bytes (on the camera it holds old data).
-- **Time**, measured on the camera on 2026-12-23 ([RESULTS.md](../c-programs/cputests/RESULTS.md)): multiply and divide 16 cycles; a load 2, a store 2 (1 to
-  on-chip RAM), one more when the next instruction uses memory or the loaded value; a data and a code cache of 8 KB each (2 ways, 16-byte lines), a
-  miss 38 or 39 cycles more, 23 more again when the line replaced had been written to. Run by `cputests`, this gives the camera's figures within about 6 %
-  (single stores and loads mixed in on-chip RAM: 18 %). Always as if both caches were on. Not modelled: DMA slowing the CPU (3 % at most while a frame goes out).
+- **Time**, measured on the camera on 2026-12-23 ([RESULTS.md](../c-programs/cputests/RESULTS.md)): multiply and divide 16 cycles; a load or store 1, after which the memory
+  stays busy (3 cycles from the start of the access, on-chip RAM 2) and only the next access, or a reader of the loaded value, waits; a data and a code cache of
+  8 KB each (2 ways, 16-byte lines), a miss 38 or 39 cycles more, 23 more again when the line replaced had been written to. Run by `cputests`, this gives the
+  camera's figures within 6 %. Always as if both caches were on. Not modelled: DMA slowing the CPU (3 % at most while a frame goes out).
   Otherwise one cycle per instruction, three more for a taken branch or jump. That reproduces both figures research/clock.md gives for
   the SDK's calibration loop (2390 ticks at 96 MHz, 1593 at 144 MHz) exactly. The CPU frequency follows the PLL1 coefficient (SPR
   0x885c / 2). SPR 0x9804 is the 14-bit 32768 Hz counter. The DOOM image reports 35.0 frames per second, as on the camera.

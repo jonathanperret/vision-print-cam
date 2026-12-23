@@ -8,7 +8,8 @@
 # cycle count, PC and hashes of picture, RAM and registers). Re-record it only on purpose: tools/compare.py --record DIR.
 # Re-recorded on 2026-12-23 from vpcemu, when the DOOM image moved to the shared SDK: with the old image the emulator still matched
 # the C emulator's recording exactly; with the new one the pictures and the sound are unchanged, sizes, cycle counts and hashes are not.
-# Again the same day for the DOOM image that can unpack its own data: pictures and sound unchanged.
+# Again the same day for the DOOM image that can unpack its own data: pictures and sound unchanged; and for the timing measured on the camera:
+# same scenes, other moments.
 set -eu
 here="$(cd "$(dirname "$0")" && pwd)"; cd "$here/.."
 out="$1"
@@ -17,7 +18,7 @@ cargo build --release -p vpcemu
 echo "== Rust, native"; "$here/run-session.sh" "$out/rs" target/release/vpcemu --trace
 echo "== Rust, wasm under node"; node "$here/node-run.mjs" > "$out/wasm.txt" 2> "$out/wasm-stderr.txt"; tail -n 1 "$out/wasm.txt"
 status=0
-echo "== native Rust against the C emulator's recorded session"; python3 "$here/compare.py" "$here/session.ref" "$out/rs" || status=1
+echo "== native Rust against the recorded session"; python3 "$here/compare.py" "$here/session.ref" "$out/rs" || status=1
 echo "== native Rust against wasm (cycle count, PC, picture, RAM and register hashes at each screenshot time)"
 if diff <(grep '^\[trace' "$out/rs/stderr.txt") <(grep '^\[trace' "$out/wasm.txt" | sed '$d'); then
     echo "RESULT: $(grep -c '^\[trace' "$out/rs/stderr.txt") trace lines identical"

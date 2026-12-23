@@ -1,8 +1,8 @@
 //! OpenRISC 1000 (ORBIS32) interpreter for the JT5295: little endian, no branch delay slots, `l.jal` links PC+4
 //! (port of the retired C emulator's emu/src/cpu.c). Peripherals are reached through `l.mfspr`/`l.mtspr` only (soc.rs).
 //! Behaviour in odd cases and time: as measured on the camera (c-programs/cputests/RESULTS.md). One cycle per instruction, three
-//! more for a taken branch or jump, multiply and divide 16; loads 2, stores 2 (on-chip RAM 1), one more when the next instruction
-//! uses memory or the loaded value; two caches of 8 KB (16-byte lines, 2 ways) in front of the DDR RAM.
+//! more for a taken branch or jump, multiply and divide 16. A load or store also takes one, but keeps the memory busy longer: only the
+//! next one, or a reader of the loaded value, waits. Two caches of 8 KB (16-byte lines, 2 ways) in front of the DDR RAM.
 use crate::{elog, Emu, Host, Region, DDR_BASE, DDR_SIZE, ROM_BASE, ROM_LOADER, ROM_RETURN, ROM_SIZE, SRAM_SIZE, STOP_FAULT, STOP_LOADER, STOP_RETURN, STOP_ROM};
 
 /// Cycles a cache miss adds, and what is added when the line it replaces had been written to.
@@ -48,16 +48,23 @@ impl Cache {
         miss + if other & DIRTY != 0 { DATA_WRITE_BACK } else { 0 }
     }
 }
-/// After a load of `loaded` (0 after a store): does this instruction wait one cycle for it? Loads and stores do, and users of the value.
+/// Loads and stores take one cycle, then the memory stays busy (3 cycles in all, on-chip RAM 2; more after a miss) while the CPU goes on.
 #[inline(always)]
-fn waits(insn: u32, loaded: u32) -> bool {
+fn is_load(insn: u32) -> bool {
+    matches!(insn >> 26, 0x1b | 0x21..=0x26)
+}
+#[inline(always)]
+fn is_store(insn: u32) -> bool {
+    matches!(insn >> 26, 0x33 | 0x35..=0x37)
+}
+/// Does this instruction read register `loaded` (not 0)? It then waits for the load.
+#[inline(always)]
+fn reads(insn: u32, loaded: u32) -> bool {
     let (a, b) = ((insn >> 16) & 31, (insn >> 11) & 31);
     match insn >> 26 {
-        0x1b | 0x21..=0x26 | 0x33 | 0x35..=0x37 => true,
-        _ if loaded == 0 => false,
         0x13 | 0x27..=0x2f => a == loaded,
         0x11 | 0x12 => b == loaded,
-        0x30 | 0x31 | 0x38 | 0x39 => a == loaded || b == loaded,
+        0x30 | 0x31 | 0x33 | 0x35..=0x39 => a == loaded || b == loaded,
         _ => false,
     }
 }
@@ -169,7 +176,8 @@ impl<H: Host> Emu<H> {
         // The pointer is taken again after every call that borrows `self` (such a call may itself use the RAM).
         let mut r = self.r;
         let mut ddr: *mut u8 = self.ddr.as_mut_ptr();
-        let mut after = (false, 0u32); // was the last instruction a load or store, and what did it load
+        // the cycle at which the memory is free again, the one at which the last load's value is there, and its register (0: none)
+        let (mut free, mut ready, mut loaded) = self.memory;
         let mut insn: u32;
         macro_rules! reborrow {
             () => {
@@ -221,15 +229,17 @@ impl<H: Host> Emu<H> {
                     let mut b = [0u8; 4];
                     // SAFETY: o + $n <= DDR_SIZE was just checked.
                     unsafe { core::ptr::copy_nonoverlapping(ddr.add(o as usize), b.as_mut_ptr(), $n) };
-                    cy += 1 + self.dcache.touch($ea, false, DATA_MISS);
-                    after = (true, ((insn >> 21) & 31));
+                    free = cy + 2 + self.dcache.touch($ea, false, DATA_MISS);
+                    ready = free;
+                    loaded = (insn >> 21) & 31;
                     u32::from_le_bytes(b)
                 } else {
                     match self.slow_load($ea, $n) {
                         Some(v) => {
                             reborrow!();
-                            cy += 1;
-                            after = (true, ((insn >> 21) & 31));
+                            free = cy + 1;
+                            ready = cy + 2;
+                            loaded = (insn >> 21) & 31;
                             v
                         }
                         None => fault!($l, 0x20, $ea, "bus error: load"),
@@ -249,14 +259,14 @@ impl<H: Host> Emu<H> {
                 if o <= DDR_SIZE - $n {
                     // SAFETY: o + $n <= DDR_SIZE was just checked.
                     unsafe { core::ptr::copy_nonoverlapping($v.to_le_bytes().as_ptr(), ddr.add(o as usize), $n) };
-                    cy += 1 + self.dcache.touch($ea, true, DATA_MISS);
+                    free = cy + 2 + self.dcache.touch($ea, true, DATA_MISS);
                 } else {
                     if !self.slow_store($ea, $n, $v) {
                         fault!($l, 0x20, $ea, "bus error: store");
                     }
                     reborrow!();
+                    free = cy + 1;
                 }
-                after = (true, 0);
             }};
         }
 
@@ -313,11 +323,17 @@ impl<H: Host> Emu<H> {
             macro_rules! ui { () => { insn & 0xffff }; }
             macro_rules! sti { () => { (((insn >> 10) & 0xf800) | (insn & 0x7ff)) as u16 as i16 as i32 as u32 }; }
             macro_rules! target { () => { pc.wrapping_add((((insn << 6) as i32) >> 4) as u32) }; }
-            cy += 1;
-            if after.0 {
-                cy += waits(insn, after.1) as u64;
-                after.0 = false;
+            if cy < free || cy < ready {
+                if is_load(insn) {
+                    cy = cy.max(free).max(ready);
+                } else if is_store(insn) {
+                    cy = cy.max(free);
+                }
+                if cy < ready && loaded != 0 && reads(insn, loaded) {
+                    cy = ready;
+                }
             }
+            cy += 1;
             match insn >> 26 {
                 0x00 => {
                     npc = target!(); // l.j
@@ -596,6 +612,7 @@ impl<H: Host> Emu<H> {
             r[0] = 0;
             pc = npc;
         }
+        self.memory = (free, ready, loaded);
         sync!();
         self.r = r;
         self.f = f;

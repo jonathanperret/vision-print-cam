@@ -38,8 +38,13 @@ Two of 8 KB, one for data and one for code; 16-byte lines, 2 ways. A miss costs 
 
 ## Speed
 
-A load is 2 cycles, a store to cached RAM 2, to on-chip RAM 1; one more when the next instruction is a load or store, or uses the loaded value (this rule
-fits every line below but "sw + lwz of the same word, on-chip"). C4 is C2 while a frame goes to the screen: 3 % slower at most.
+A load or store takes 1 cycle itself, then keeps the memory busy while the CPU goes on: 3 cycles in all from the start of the access (on-chip RAM: 2, but
+3 from one load to the next), about 41 after a cache miss. Only the next load or store, or an instruction that reads the loaded value (3 cycles after the
+load, on-chip RAM too), waits. So work placed between two misses is free. The emulator follows this rule and gives every line below within 6 %, but for
+reading timer register `0x9834` (2 cycles, 1 there).
+
+C9, the check of that rule, was run without the empty loop as reference: take 0.37 off each of its lines. Its first line is the stock firmware's delay loop: 12
+cycles, as `printer1` measured on 2026-12-20. C4 is C2 while a frame goes to the screen: 3 % slower at most.
 
 ```
 C1  clock check, timer divided by 1: 114254 cycles, 144.00 MHz against the 32768 Hz clock
@@ -151,4 +156,30 @@ C4     42.17 cycles each  chained loads, 128K in random order, main RAM  most 1.
 C4      3.15 cycles each  chained loads, 1K, cached  most 1.00x; screen busy 10/10
 C4     44.02 cycles each  jumps, 64K of code in random order  most 1.00x; screen busy 10/10
 C4      1.22 cycles each  instructions only, in the instruction cache  most 1.01x; screen busy 10/10
+C9    12.375 cycles  stock delay loop, cached
+C9     8.250 cycles  lwz addi sfnei sw, cached
+C9     8.375 cycles  sw bnf nop j, cached
+C9     6.374 cycles  sw nop j, cached
+C9     5.375 cycles  sw j, cached
+C9     3.376 cycles  sw nop nop, cached
+C9     5.376 cycles  sw nop nop nop nop, cached
+C9     3.375 cycles  lwz nop nop, cached
+C9     5.375 cycles  lwz j, cached
+C9     6.251 cycles  lwz nop sw, cached
+C9     6.250 cycles  sw nop lwz, cached
+C9     6.251 cycles  sw nop sw, cached
+C9     6.249 cycles  lwz sw, cached
+C9    12.375 cycles  stock delay loop, on-chip
+C9     7.312 cycles  lwz addi sfnei sw, on-chip
+C9     8.375 cycles  sw bnf nop j, on-chip
+C9     6.375 cycles  sw nop j, on-chip
+C9     5.375 cycles  sw j, on-chip
+C9     3.375 cycles  sw nop nop, on-chip
+C9     5.375 cycles  sw nop nop nop nop, on-chip
+C9     3.375 cycles  lwz nop nop, on-chip
+C9     5.375 cycles  lwz j, on-chip
+C9     4.312 cycles  lwz nop sw, on-chip
+C9     4.312 cycles  sw nop lwz, on-chip
+C9     4.312 cycles  sw nop sw, on-chip
+C9     4.312 cycles  lwz sw, on-chip
 ```

@@ -118,6 +118,14 @@ def speed():
     job(c, 'walk through 128K, lines stay clean', loop(walk.format('l.nop'), 16), args=[512, DATA], prescale=3, prep=(RING, DATA, 8192, 16, 1), loads=8192)
     job(c, 'walk through 128K, every line dirtied', loop(walk.format('l.sw 4(r4),r0'), 16), args=[512, DATA], prescale=3, prep=(RING, DATA, 8192, 16, 1), loads=8192)
     streams('C4', SCREEN)
+    # short mixtures, to check that the single costs add up; the first is the stock firmware's delay loop (12 cycles a pass, printer1 on the camera)
+    LOOP = 'l.lwz r7,0(r4)\nl.addi r7,r7,-1\nl.sfnei r7,0x7fff\nl.sw 0(r4),r7\nl.bnf 2f\nl.nop\nl.j 2f\n2:'
+    for where, address in (('cached', DATA), ('on-chip', SRAM + 0x200)):
+        for name, body in (('stock delay loop', LOOP), ('lwz addi sfnei sw', 'l.lwz r7,0(r4)\nl.addi r7,r7,-1\nl.sfnei r7,0x7fff\nl.sw 0(r4),r7'),
+                           ('sw bnf nop j', 'l.sfeq r0,r0\nl.sw 0(r4),r7\nl.bnf 2f\nl.nop\nl.j 2f\n2:'), ('sw nop j', 'l.sw 0(r4),r7\nl.nop\nl.j 2f\n2:'), ('sw j', 'l.sw 0(r4),r7\nl.j 2f\n2:'),
+                           ('sw nop nop', 'l.sw 0(r4),r7\nl.nop\nl.nop'), ('sw nop nop nop nop', 'l.sw 0(r4),r7\nl.nop\nl.nop\nl.nop\nl.nop'), ('lwz nop nop', 'l.lwz r7,0(r4)\nl.nop\nl.nop'), ('lwz j', 'l.lwz r7,0(r4)\nl.j 2f\n2:'),
+                           ('lwz nop sw', 'l.lwz r7,0(r4)\nl.nop\nl.sw 0(r4),r6'), ('sw nop lwz', 'l.sw 0(r4),r6\nl.nop\nl.lwz r7,0(r4)'), ('sw nop sw', 'l.sw 0(r4),r6\nl.nop\nl.sw 4(r4),r6'), ('lwz sw', 'l.lwz r7,0(r4)\nl.sw 4(r4),r6')):
+            kernel('C9', f'{name}, {where}', body, 16, setup='l.sw 0(r4),r4\nl.sw 4(r4),r0', a=[address])
 
 
 # ------------------------------------------------------------------ values: what the manual (or C) expects, beside what the chip does
