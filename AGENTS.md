@@ -90,8 +90,9 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 ## Building and checking
 
 - Every image is run in the emulator first: each experiment folder has a `run_emu_checks.sh`.
-- **Run all the suites on GitHub, not on the owner's Mac, which overheats** (owner, 2026-12-23): push a branch named `check/...`
-  (`.github/workflows/checks.yml`, `tools/checks.sh`), then merge to main when it is green. Locally, only the one suite you need.
+- **Run the checks on GitHub, not on the owner's Mac, which overheats** (owner, 2026-12-23): push a branch named `check/...`, then
+  merge to main when it is green; it runs what the branch's changes can affect (`tools/choose_suites.py`; by hand, `gh workflow run
+  checks.yml`, all or the suites named). Locally, only the one suite you need.
 - Every program's `make` also makes an `.APX` file (8.3 name) for the card launcher; list: `sdboot/README.md`. It is the only form
   programs are launched and kept in Git in; the manifest and segment files are steps of the build. `doom/image/DOOM.APX` holds the
   shareware game data; the owner agreed to keep shareware data in this repository (2026-12-23).
