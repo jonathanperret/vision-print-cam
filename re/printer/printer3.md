@@ -9,7 +9,7 @@ print job has it, and the strobe PA9 held low. **Built and run in the emulator o
 the first image that moves anything. No flash, SD, I2C, camera or printer driver is linked. Same SDK base, start-up, screen and report
 pages as printer2.
 
-Labels: **stock** = read from `re/mine.dis` at the address given (`sh re/printer/dis.sh START END`); **SDK** = read from
+Labels: **stock** = read from `re/stock-211646.dis` at the address given (`sh re/printer/dis.sh START END`); **SDK** = read from
 [appotech-sdk](../../appotech-sdk); **device** = measured on the camera in an earlier step; **inference** = reasoned, not read.
 
 ## Files

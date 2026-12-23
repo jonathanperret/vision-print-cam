@@ -1,6 +1,6 @@
 # SD driver pins and clocks on the 211646: SDK vs stock
 
-Static analysis only, 2026-12-21 (cloud session, no hardware). Sources: `re/mine.dis` (this camera's stock firmware),
+Static analysis only, 2026-12-21 (cloud session, no hardware). Sources: `re/stock-211646.dis` (this camera's stock firmware),
 `appotech-sdk/src/sd.c` at submodule commit `2ba7db6`, `boards/vision-211646/board.h` (`APX_SD_BUS_WIDTH_MAX 1`).
 Calling convention as in AGENTS.md: no delay slots, arguments are set before the `l.jal` (checked here: every call below
 has `r3`/`r4`/`r5` loaded in the instructions just before it, and `re/calls.py` reads them the same way).

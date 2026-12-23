@@ -1,5 +1,5 @@
 /* printer5: from a captured frame to the stock print buffer, and from the print buffer to the screen. Computation only (no register
- * access). Stock addresses: RAM addresses in re/mine.dis (sh re/printer/dis.sh START END).
+ * access). Stock addresses: RAM addresses in re/stock-211646.dis (sh re/printer/dis.sh START END).
  *
  * What the stock firmware does with a photo it has just taken (0x0204bdd8, called at 0x02009780) or a file (0x0204bc00):
  *   1. 0x02049b14 decodes the JPEG with the hardware decoder straight to the print size: for a picture wider than tall (not 4032 wide) the

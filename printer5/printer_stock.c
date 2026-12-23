@@ -1,5 +1,5 @@
 /* printer5 on the Vision Print Camera 211646: a photo through printer4's copy of the stock print path. Every register operation is copied from the stock firmware (RAM
- * addresses in re/mine.dis; flash offset = RAM - 0x01ffde00; regenerate the pieces with re/printer/dis.sh START END). Nothing here comes
+ * addresses in re/stock-211646.dis; flash offset = RAM - 0x01ffde00; regenerate the pieces with re/printer/dis.sh START END). Nothing here comes
  * from the SDK's printer.c (the Silvergear's), which is not built.
  *
  * What this file may write, and nothing else (check_disasm.py checks the built image, check_writes.py the emulator's trace, and the

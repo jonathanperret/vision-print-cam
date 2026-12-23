@@ -1,4 +1,4 @@
-/* Sensor-side operations of the Vision Print Camera 211646, each one copied from the stock firmware (re/mine.dis).
+/* Sensor-side operations of the Vision Print Camera 211646, each one copied from the stock firmware (re/stock-211646.dis).
  * See sensor_stock.c for the stock address behind every register write and NOTES.md for the quoted instructions. */
 #ifndef SENSOR_STOCK_H
 #define SENSOR_STOCK_H

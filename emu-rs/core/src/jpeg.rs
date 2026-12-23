@@ -2,7 +2,7 @@
 //! starts it.
 //!
 //! What the registers mean comes from appotech-sdk/research/jpeg.md and src/jpeg.c (verified there on the Action Vision)
-//! and from this camera's driver, which writes the same ones (re/mine.dis 0x02031c80..0x02032570):
+//! and from this camera's driver, which writes the same ones (re/stock-211646.dis 0x02031c80..0x02032570):
 //!   c000 bit 6 starts the job, bit 16 selects 4:2:2 instead of 4:2:0; c00c source size (w << 16 | h); c010/c014 output Y and
 //!   VU planes; c020 entropy-coded data (word address), c02c its first bit; c034 restart interval; c04c the tables of each
 //!   component; c078 output size; c0c0 source width << 16 | output pitch; on-chip memory 0x66400: two quantizers in zigzag

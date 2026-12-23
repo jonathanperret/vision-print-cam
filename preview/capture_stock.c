@@ -1,6 +1,6 @@
 /* Capture side of the Vision Print Camera 211646: the SoC's sensor input block (0xb000..0xb1e8), its clock gate and its interrupt mask.
  *
- * Every function names the stock routine it copies (RAM address in re/mine.dis; flash offset = RAM - 0x01ffde00). The stock routines
+ * Every function names the stock routine it copies (RAM address in re/stock-211646.dis; flash offset = RAM - 0x01ffde00). The stock routines
  * 0x0202f274..0x0202feb0 are instruction-for-instruction the Action Vision's (re/sensor/notes.md), which is where the reference SDK's
  * camera.c took its register meanings from; where this file follows the SDK and not this camera's stock code, the comment says "SDK:".
  * Nothing here is compiled from the SDK's camera.c (its Action Vision start-up pulses PD0, a motor phase on this board).

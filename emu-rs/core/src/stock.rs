@@ -3,7 +3,7 @@
 //! `Emu::stock` is `None` for them and soc.rs behaves exactly as before.
 //!
 //! Every behaviour is marked with where it comes from: "ROM"/"stock" = read from the code that uses the register
-//! (dumps/bootrom.bin, re/mine.dis), "INVENTED" = a guess that merely lets the firmware proceed.
+//! (dumps/bootrom.bin, re/stock-211646.dis), "INVENTED" = a guess that merely lets the firmware proceed.
 //!
 //! State (2026-12-21): the boot logo, the main menu, key navigation and the live viewfinder work (with the bench's
 //! `--sensors --dvp` camera and `--sd` card); see emu-rs/README.md "Stock firmware" for what does not.
@@ -580,7 +580,7 @@ impl<H: Host> Emu<H> {
     }
 }
 
-// ---- SPI flash writes. The stock firmware programs and erases its own flash (re/mine.dis: write enable sent from
+// ---- SPI flash writes. The stock firmware programs and erases its own flash (re/stock-211646.dis: write enable sent from
 // 0x02037018, page program 0x02037210/0x02037290, 4K and 64K erase 0x0203732c, chip erase 0x020373fc; the settings
 // block at 0x020030ac). soc.rs already applies 02 and 20 to the in-memory copy; stock mode adds d8 and c7/60 and logs
 // every program and erase with the address and the caller (r9 of the SPI byte routine). Nothing is ever written back

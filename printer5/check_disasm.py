@@ -28,7 +28,7 @@ Rules checked on printer5 (printer4's, with preview's rules for the sensor and c
      is always "same as read"; no register outside SENSOR of check_writes.py; no bits outside that list's masks.
   1c. code from capture_stock.c (preview's rule 1b): every write has a known target in CAPTURE; no pin register; in 0x8840 only bit 27
      and in 0x4800 only bit 14 are not "same as read".
-  2. code from main.c, photo.c, stubs.c and stock_loops.S: no l.mtspr at all. The two stock loops are byte-identical to re/mine-app.bin at
+  2. code from main.c, photo.c, stubs.c and stock_loops.S: no l.mtspr at all. The two stock loops are byte-identical to re/stock-211646-app.bin at
      0x020499c0 and 0x020272d8 and sit at the same address modulo 64.
   3. PA9 in the whole image: every write with the constant target 0x8000 (level), 0x8080 (pull-up) or 0x81c0 (force-high) keeps bit 9
      as read from that register or clears it. Every write to a pin register of bank B, D or E with a constant target keeps the bits of
@@ -231,7 +231,7 @@ def image(disasm, elf):   # -> {pc: (function, file, target or None, value)}
 STOCK_LOOPS = (('pst_stock_delay20', 0x020499c0, 16), ('pst_stock_delay_ms', 0x020272d8, 15), ('pst_stock_delay500', 0x02049984, 15))
 def stock_loops(disasm, problems):
     """bytes of the two copied loops against the stock application image"""
-    stock = (HERE.parent / 're' / 'mine-app.bin').read_bytes()
+    stock = (HERE.parent / 're' / 'stock-211646-app.bin').read_bytes()
     text = Path(disasm).read_text().split('\n')
     for name, address, count in STOCK_LOOPS:
         start = next(i for i, line in enumerate(text) if line.endswith('<%s>:' % name))

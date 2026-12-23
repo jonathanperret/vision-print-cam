@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Model of the stock printer driver of the Vision Print Camera 211646, from static analysis of
-dumps/stock-flash.bin (application at RAM 0x02000000, see re/mine.dis). Host-only: touches no device.
+dumps/stock-flash.bin (application at RAM 0x02000000, see re/stock-211646.dis). Host-only: touches no device.
 
 Every constant is followed by the address it was read from. Times are NOMINAL: the driver times
 everything with the same 7-instruction busy loop as the stock delay_ms (0x020272d8), which runs
@@ -26,7 +26,7 @@ PINS = {
     "thermistor PA6": "input with pull-up, ADC channel 1",
 }
 
-# Stock functions (RAM addresses in re/mine.dis; flash offset = RAM - 0x01ffde00). None is byte-identical to a
+# Stock functions (RAM addresses in re/stock-211646.dis; flash offset = RAM - 0x01ffde00). None is byte-identical to a
 # Silvergear function except the 20-iteration delay (Silvergear 0x02051684). Silvergear counterpart in brackets.
 FUNCTIONS = {
     0x0204a9dc: "GPIO init, called once at boot from 0x020002a4: PB6 low, high for delay20(500), low; phases low; "

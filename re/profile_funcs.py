@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Fold a PC profile of the stock firmware (from `VPC_PROFILE_OUT=FILE vpcemu-rs stock --profile ...`, lines "pc count")
-into functions of re/mine.dis (function starts = l.jal targets, as fmatch.py finds them).
+into functions of re/stock-211646.dis (function starts = l.jal targets, as fmatch.py finds them).
 
     python3 re/profile_funcs.py FILE [N]      the N (default 30) functions with most samples
 """
@@ -8,7 +8,7 @@ import bisect, os, re, sys
 
 RE = os.path.dirname(os.path.abspath(__file__))
 starts = set()
-for line in open(os.path.join(RE, 'mine.dis')):
+for line in open(os.path.join(RE, 'stock-211646.dis')):
     m = re.search(r'\tl\.jal 0x([0-9a-f]+)$', line)
     if m:
         starts.add(int(m.group(1), 16))

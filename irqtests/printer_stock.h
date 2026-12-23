@@ -15,7 +15,7 @@ extern const uint16_t pst_other_regs[PST_OTHERS];
 struct pst_snapshot { uint32_t pins[PST_KINDS][PST_BANKS]; uint32_t other[PST_OTHERS]; };
 void pst_snapshot(struct pst_snapshot *out);          /* reads only */
 
-/* ---- the printer pins (re/printer/stock_model.py, checked against re/mine.dis: see NOTES.md) -------------------------------------- */
+/* ---- the printer pins (re/printer/stock_model.py, checked against re/stock-211646.dis: see NOTES.md) -------------------------------------- */
 struct pst_pin { const char *name; uint8_t bank; uint8_t bit; };      /* bank = index into pst_bank_index */
 #define PST_PINS 11u
 extern const struct pst_pin pst_pins[PST_PINS];

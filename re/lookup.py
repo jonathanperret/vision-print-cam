@@ -1,4 +1,4 @@
-"""Find a function of one firmware in another: python3 re/lookup.py SRC DST ADDR...  (names: mine, vision, silver)."""
+"""Find a function of one firmware in another: python3 re/lookup.py SRC DST ADDR...  (names: stock-211646, vision, silver)."""
 import pickle,re,sys
 import os
 D=os.path.dirname(os.path.abspath(__file__))

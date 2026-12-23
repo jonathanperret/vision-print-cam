@@ -9,7 +9,7 @@ screen and in the debug log, and puts the registers back. **Built and run in the
 It has never run on the camera.** Nothing in it writes the flash: no SPI, SD, FAT, camera or printer code is
 linked (`nm build/sensorid.elf`: only the empty stubs of `stubs.c`).
 
-Stock addresses are RAM addresses in `re/mine.dis`. The instructions behind every step are
+Stock addresses are RAM addresses in `re/stock-211646.dis`. The instructions behind every step are
 quoted in `stock-listing.txt`, cut from that disassembly by address range (this CPU has no
 delay slots: the instructions after an `l.jal` set up the *next* call).
 

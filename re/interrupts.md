@@ -113,5 +113,5 @@ On the camera, loader entered with `0xDA` from the running stock firmware, read-
 ## No unknown instruction in the stock firmware (2026-12-23)
 
 Static: following jumps from the entry point and from every function that begins by pushing registers reaches 105,909 instructions of the application
-(`re/mine.dis`). The assembler knows all of them, and they are ordinary integer instructions: no custom opcode, no multiply-accumulate, no `l.ff1`, `l.cmov`,
+(`re/stock-211646.dis`). The assembler knows all of them, and they are ordinary integer instructions: no custom opcode, no multiply-accumulate, no `l.ff1`, `l.cmov`,
 rotate or sign extension instruction. So nothing there hints at additions by the vendor. The BootROM was not searched this way.

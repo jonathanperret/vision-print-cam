@@ -1,5 +1,5 @@
 /* First, unpowered printer experiment on the Vision Print Camera 211646: the register operations, each one copied from the stock
- * firmware (RAM addresses in re/mine.dis; flash offset = RAM - 0x01ffde00). The quoted stock instructions are in NOTES.md and
+ * firmware (RAM addresses in re/stock-211646.dis; flash offset = RAM - 0x01ffde00). The quoted stock instructions are in NOTES.md and
  * stock-listing.txt. Nothing here comes from the SDK's printer.c (the Silvergear's), which is not built.
  *
  * What this file may write, and nothing else (check_disasm.py checks the built image, check_writes.py the emulator's trace):

@@ -126,7 +126,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's game, published with their agreement. Ran (the build in Git is newer) |
 | `rust-sdk/drive/` | Sunday Drive, a 3D driving game |
 | **DOOM** | An example program: the port is `Action_Digital_Kids_Camera_DOOM/`, our music and map work `doom/`. Ran, E1M1 only |
-| **Analysis** `re/` | `prepare.py` regenerates the disassemblies (`mine.dis`, `vision.dis`, `silver.dis`); `lookup.py`, `calls.py` search them |
+| **Analysis** `re/` | `prepare.py` regenerates the disassemblies (`stock-211646.dis`, `vision.dis`, `silver.dis`); `lookup.py`, `calls.py` search them |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
 | `re/usb-entry.md`, `re/video-parser.md`, `re/video-exploit.md` | Ways into the stock firmware: USB commands; an AVI file that overruns the video player, and code run that way (works in the emulator, only rebooted the camera; cause open) |
 | `apxtool/` | Third-party: the USB host library |

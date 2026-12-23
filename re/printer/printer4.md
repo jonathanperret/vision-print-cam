@@ -8,7 +8,7 @@ prints a 48-line test pattern (about 6 mm) through a copy of the stock gray prin
 1 s** feeds 160 lines (printer3's feed). **Built and run in the emulator only (2026-12-20). It has never run on the camera.** It is the
 first image that raises the strobe PA9. No flash, SD, camera or printer driver of the SDK is linked.
 
-Labels: **stock** = read from `re/mine.dis` at the address given (`sh re/printer/dis.sh START END`); **SDK** = read from
+Labels: **stock** = read from `re/stock-211646.dis` at the address given (`sh re/printer/dis.sh START END`); **SDK** = read from
 [appotech-sdk](../../appotech-sdk); **device** = measured on the camera in steps 1-3; **inference** = reasoned, not read; **assumption** =
 chosen without evidence.
 

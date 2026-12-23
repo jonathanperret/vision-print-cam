@@ -1,4 +1,4 @@
-# Stock firmware updater (static analysis, 2026-12-21). Everything below is from re/mine.dis unless marked INFERRED.
+# Stock firmware updater (static analysis, 2026-12-21). Everything below is from re/stock-211646.dis unless marked INFERRED.
 
 ## Answer in short
 - 0x020175a8 is a boot-time "update from SD card" routine. It reads the file `DestBin.bin` (ASCII string at 0x02069c1c, mode 1 = read) from the root of the SD card and writes it raw to flash offset 0. Trigger: card present + file present at power-up. No key press.

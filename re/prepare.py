@@ -3,16 +3,16 @@
 
     python3 re/prepare.py        (needs the toolchain's objdump, see AGENTS.md)
 
-mine   = dumps/stock-flash.bin                                  (this camera)
-vision = Action_Digital_Kids_Camera_DOOM/dumps/flash.bin         (Action Vision, no printer)
-silver = Action_Digital_Kids_Camera_DOOM/dumps/stock-silvergear.bin (Silvergear print camera)
+stock-211646 = dumps/stock-flash.bin                                  (this camera)
+vision       = Action_Digital_Kids_Camera_DOOM/dumps/flash.bin         (Action Vision, no printer)
+silver       = Action_Digital_Kids_Camera_DOOM/dumps/stock-silvergear.bin (Silvergear print camera)
 """
 import pickle, re, struct, subprocess, sys
 from pathlib import Path
 RE = Path(__file__).resolve().parent
 ROOT = RE.parent
 OBJDUMP = ROOT / 'appotech-sdk/toolchain/install/bin/or1k-appotech-elf-objdump'
-IMAGES = {'mine': ROOT / 'dumps/stock-flash.bin',
+IMAGES = {'stock-211646': ROOT / 'dumps/stock-flash.bin',
           'vision': ROOT / 'Action_Digital_Kids_Camera_DOOM/dumps/flash.bin',
           'silver': ROOT / 'Action_Digital_Kids_Camera_DOOM/dumps/stock-silvergear.bin'}
 sys.path.insert(0, str(RE))

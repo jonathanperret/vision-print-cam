@@ -9,7 +9,7 @@ loops. The head supply (PB6) is never switched on: the image writes nothing in b
 **Built and run in the emulator only (2026-12-20). It has never run on the camera.** No flash, SD, I2C,
 camera or printer driver is linked (`nm build/printer1.elf`: only the empty stubs of `stubs.c`).
 
-Stock addresses are RAM addresses in `re/mine.dis` (flash offset = RAM - 0x01ffde00). The instructions behind
+Stock addresses are RAM addresses in `re/stock-211646.dis` (flash offset = RAM - 0x01ffde00). The instructions behind
 every step are in `stock-listing.txt` (git-ignored: it is the camera's firmware; regenerate the pieces with
 [re/printer/dis.sh](dis.sh)). This CPU has no delay slots: the instructions after an `l.jal`
 set up the *next* call.

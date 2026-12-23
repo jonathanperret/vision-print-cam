@@ -76,7 +76,7 @@ Flash changes would be the header (sector 0) and the hook's sectors only; restor
 Open points before B can be designed:
 - space: the stock flash is nearly full (assets up to about `0x1f0000`); erased 4 KiB sectors exist only at `0x148000` (16 KiB),
   `0x161000` (12), `0x17a000` (20) and `0x1fa000` (24). Whether the stock firmware writes there (settings, photos: the Action Vision
-  keeps photos in flash at `0x1ba000`) is **not established**; read the stock flash writer's callers in `re/mine.dis` first;
+  keeps photos in flash at `0x1ba000`) is **not established**; read the stock flash writer's callers in `re/stock-211646.dis` first;
 - the hook must fit there, so it cannot carry FatFs and the SD driver (about 20 to 30 KB) unless it loads the launcher in a second stage;
 - what state the BootROM and the vendor bootstrap leave for the application (caches, PLL, watchdog: `research/spi-boot-recovery.md`
   lists what the SDK learnt on the Action Vision) and what the stock application then expects.

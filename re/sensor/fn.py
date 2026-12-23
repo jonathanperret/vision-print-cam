@@ -1,4 +1,4 @@
-"""Print the function(s) containing given addresses, compactly: python3 re/sensor/fn.py NAME ADDR...  (NAME: mine, vision, silver).
+"""Print the function(s) containing given addresses, compactly: python3 re/sensor/fn.py NAME ADDR...  (NAME: stock-211646, vision, silver).
 Also: fn.py NAME callers ADDR   lists the functions that call ADDR;  fn.py NAME range A B  prints raw lines."""
 import pickle,re,sys,os
 D=os.path.dirname(os.path.dirname(os.path.abspath(__file__)))

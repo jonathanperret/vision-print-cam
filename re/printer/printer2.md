@@ -9,7 +9,7 @@ motor untouched, reads the paper sensor PA7 and the thermistor PA6 as the stock 
 **Built and run in the emulator only (2026-12-20). It has never run on the camera.** No flash, SD, I2C, camera or printer driver is
 linked. Same SDK base, start-up, screen and report pages as printer1.
 
-Stock addresses are RAM addresses in `re/mine.dis` (flash offset = RAM - 0x01ffde00); `sh re/printer/dis.sh START END` prints the
+Stock addresses are RAM addresses in `re/stock-211646.dis` (flash offset = RAM - 0x01ffde00); `sh re/printer/dis.sh START END` prints the
 instructions. Labels used below: **stock** = read from the disassembly at the address given; **SDK** = read from
 [appotech-sdk](../../appotech-sdk) sources; **inference** = not read anywhere, reasoned.
 

@@ -17,7 +17,7 @@ which it is assembled. **Not run on the camera yet.** Build `9c6f773345bd17e0`, 
 
 5 s between jobs, at most 16 jobs per launch, as printer4. Reports on screen, over USB (`tools/apxd.py logs`) and the UART.
 
-## Where things come from (stock addresses in `re/mine.dis`)
+## Where things come from (stock addresses in `re/stock-211646.dis`)
 
 - **Print path**: printer4's [printer_stock.c](printer_stock.c), all its register code unchanged: gray job `0x0204ae8c`, print loop
   `0x0204ab68`, strobe `0x02049a00` (our single capped `noipa` helper), motor `0x0204a4e8`, feed `0x0204a75c`, I2C off/on around the job

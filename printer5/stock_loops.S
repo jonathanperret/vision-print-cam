@@ -1,5 +1,5 @@
-/* The two busy loops of the stock firmware of the Vision Print Camera 211646, copied instruction for instruction from re/mine.dis so
- * that they can be timed. check_disasm.py compares the bytes of both functions in the built image with re/mine-app.bin.
+/* The two busy loops of the stock firmware of the Vision Print Camera 211646, copied instruction for instruction from re/stock-211646.dis so
+ * that they can be timed. check_disasm.py compares the bytes of both functions in the built image with re/stock-211646-app.bin.
  *
  *   pst_stock_delay20   stock 0x020499c0..0x020499fc: the strobe/settle delay, argument * 20 loop passes
  *   pst_stock_delay_ms  stock 0x020272d8..0x02027310: delay_ms, argument * 16000 loop passes

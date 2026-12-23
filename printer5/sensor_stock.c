@@ -2,7 +2,7 @@
  * does it. Copied from ../sensorid/sensor_stock.c (run on the camera 2026-12-20) and extended for the preview image: MCLK at the profile's
  * clock, 0x8868 selector 0, register writes, the ID 39 table. The additions are marked "preview:".
  *
- * Every function names the stock routine it copies (RAM address in re/mine.dis; flash offset = RAM - 0x01ffde00). The quoted stock
+ * Every function names the stock routine it copies (RAM address in re/stock-211646.dis; flash offset = RAM - 0x01ffde00). The quoted stock
  * instructions are in ../sensorid/NOTES.md and ../sensorid/stock-listing.txt. Nothing here is taken from the SDK's camera.c (its Action Vision path pulses PD0, a motor phase here).
  *
  * Pins this file may write: bank D bits 1..15 only (PD1 power-down, PD2..PD12 and PD14 sensor data/sync, PD10 MCLK, PD13/PD15 I2C).
