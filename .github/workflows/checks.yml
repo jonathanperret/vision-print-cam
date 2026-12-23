@@ -85,22 +85,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         with: { name: tree, path: '${{ runner.temp }}/tree.tar.gz', retention-days: 1, compression-level: 0 }
 
-  doom-lists:     # the DOOM image's write lists, the reference for the Rust programs: on their own, so that those need not wait for printing
-    needs: [choose, build]
-    if: needs.choose.outputs.rust != '[]'
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/download-artifact@v8
-        with: { name: tree }
-      - run: |
-          tar -xzf tree.tar.gz && rm tree.tar.gz
-          python3 -m pip install -q --break-system-packages pyelftools
-          for p in preview photo-print; do (cd c-programs/$p && DOOM_ONLY=1 ./run_emu_checks.sh); done
-          ls -l c-programs/*/emu-out/doom-*.json
-      - uses: actions/upload-artifact@v7
-        with: { name: write-lists, path: c-programs/*/emu-out/doom-*.json, if-no-files-found: error }
-
   printing:
     needs: [choose, build]
     if: needs.choose.outputs.printing != ''
@@ -114,9 +98,6 @@ jobs:
           brew install -q gmp mpfr libmpc isl coreutils
           echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
           python3 -m pip install -q --break-system-packages pyelftools pillow
-      - uses: actions/download-artifact@v8
-        if: needs.doom-lists.result
-        with: { name: write-lists, path: c-programs }
       - env:
           SUITE: ${{ matrix.suite || needs.choose.outputs.printing }}
         run: |
@@ -143,8 +124,8 @@ jobs:
     steps: *suite
 
   rust-printing:
-    needs: [choose, build, doom-lists]
-    if: ${{ !cancelled() && needs.build.result == 'success' && needs.choose.outputs.rust != '[]' }}
+    needs: [choose, build]
+    if: needs.choose.outputs.rust != '[]'
     strategy: { fail-fast: false, matrix: { suite: '${{ fromJSON(needs.choose.outputs.rust) }}' } }
     runs-on: macos-latest
     timeout-minutes: 40

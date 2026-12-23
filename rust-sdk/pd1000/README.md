@@ -92,7 +92,7 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
   script's `steps:440` for these two runs now reports a difference that is only timing), too hot at the start (refused), PB6 found high at start (nothing done), a motor phase in
   the wrong state (printer refused for the launch; a latch in the wrong state was refused too until 2026-12-23, and now means a start from
   the flash: the pins are set up); French, sound off and power-off. photo-print's rules, through `tools/p5check.py`:
-  every register write against the DOOM image's (234 registers, no problem), what is written while PB6 is high (only `printer_stock.c`
+  every register write of the SDK against the list in `tools/sdk_writes.txt`, what is written while PB6 is high (only `printhead.rs`
   and the SDK files it calls), PA9 rising only in `strobe_pulse`, the motor phase sequence (2320 half-steps per print, the stock order),
   the disassembly (`check_disasm.py`: no register write from the game's Rust files, the three stock loops byte-identical, no problem),
   and the head: every pass of every line as the stock print loop would send it for the receipt in memory (500 lines, 0 differences;
@@ -119,7 +119,7 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
 - When the photograph does not anchor (the camera moved between the scene and the photograph), the scene itself is developed and
   printed, as the game's camera ports do at 320 x 240.
 - Sound through the SDK's speaker driver. The game's README warns that the reference audio driver writes 0x886c and 0x8874, which also
-  reset the screen on the Action Vision: here every audio register write is one the DOOM image also makes, and DOOM played sound on
+  reset the screen on the Action Vision: here the audio writes are the SDK's, as in the DOOM image, and DOOM played sound on
   this camera without trouble (owner); still unrun together with the sensors and the printer. Sound is stopped before every print.
 
 ## Risks before the first launch

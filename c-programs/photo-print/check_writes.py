@@ -3,7 +3,7 @@
 printer4's check (printer_stock.c) merged with preview's (sensor_stock.c, capture_stock.c), plus: what is written while PB6 is high.
 
     VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu build/PHOTO.APX ... | python3 check_writes.py aggregate out.json window|refuse|abort
-    python3 check_writes.py report --image emu-out/printer3-*.json --doom printer1/emu-out/doom-*.json
+    python3 check_writes.py report --image emu-out/printer3-*.json
     python3 check_writes.py list emu-out/printer3-*.json          every write site with its PC
     python3 check_writes.py phases emu-out/printer3-*.json        the motor phase sequence over time, against the stock table
 
@@ -26,8 +26,8 @@ value written. `report` names the function of every PC with addr2line and checks
   * the pins that must not move (PB0 PB1; PE15): no bit changed in any pin register, by anyone;
     PA6 (thermistor): changed by printer_stock.c only, never in the level register; PA7 (paper / UART TX): changed by printer_stock.c
     and the SDK's UART only, never in the level register by printer_stock.c;
-  * writes made by any other code of the image (the SDK): only registers the DOOM image also writes, and in the pin and clock
-    registers only bits the DOOM image also changes;
+  * writes made by any other code of the image (the SDK): only the registers listed in ../../tools/sdk_writes.txt, and in the pin and
+    clock registers only the bits listed there, in the direction listed;
   * writes made by sensor_stock.c: only the sensor-side registers and bits of SENSOR below (preview's list); by capture_stock.c: only
     the capture block and the two bits of CAPTURE (preview's list); PD13/PD15 and the I2C route/controller may also be changed by
     sensor_stock.c (they are the sensor's bus), but no write at all from sensor_stock.c or capture_stock.c happens while PB6 is high;
@@ -53,7 +53,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 TOOLCHAIN = ROOT / 'appotech-sdk' / 'toolchain' / 'install' / 'bin'
 IMAGE_ELF = HERE / 'build' / 'photo-print.elf'
-DOOM_ELF = ROOT / 'Action_Digital_Kids_Camera_DOOM' / 'firmware' / 'build' / 'vision-211646' / 'doom.elf'
+sys.path.insert(0, str(ROOT / 'tools'))
+from sdk_writes import Allowed, is_pin_register
 EXPERIMENT_FILE = 'printer_stock.c'
 SILENT_FILES = ('main.c', 'photo.c', 'stubs.c', 'stock_loops.S')
 SENSOR_FILE, CAPTURE_FILE = 'sensor_stock.c', 'capture_stock.c'
@@ -122,11 +123,8 @@ SENSOR = {
 CAPTURE = {reg: (0xffffffff, 'capture block') for reg in list(range(0xb000, 0xb06c, 4)) + list(range(0xb180, 0xb1ec, 4))}
 CAPTURE[0x8840] = (0x08000000, 'clock gate of the capture block, bit 27 (stock 0x0202f40c -> 0x02027730)')
 CAPTURE[0x4800] = (0x00004000, 'interrupt mask, bit 14 (stock 0x0202ff28 -> 0x02027104)')
-# SDK writes the DOOM image never makes, allowed by name: register -> (file, function, reason) (preview's)
-SDK_EXTRA = {0x1814: ('runtime.c', 'apx_dma_invalidate', 'data cache invalidate for the capture buffers, as SDK camera.c')}
 # files whose writes may happen while PB6 is high (printer_stock.c and what it calls)
 DURING_SUPPLY_FILES = (EXPERIMENT_FILE, 'adc.c', 'watchdog.c', 'buttons.c', 'runtime.c')
-BITWISE = lambda reg: 0x8000 <= reg <= 0x83ff or 0x8840 <= reg <= 0x8868      # pins, mux, clock gates, dividers, analog control
 FORBIDDEN = {  # pins nobody may change: bank -> bits (the motor phases, PB6, PA9 and the head pins: their own rules)
     1: 0x0003,   # PB0 lamp, PB1
     4: 0x8000,   # PE15
@@ -178,7 +176,6 @@ def load(paths):
         for reg, pcs in (data['writes'] if 'writes' in data else data).items():
             for pc, values in pcs.items():
                 e = merged[int(reg, 16)][int(pc, 16)]
-                if len(values) == 3: values = [values[0], values[1], values[2], values[1], values[1]]    # preview's format: rose/fell unknown, = changed
                 e[0] += values[0]
                 for i in range(1, 5): e[i] |= values[i]
     return merged
@@ -201,18 +198,12 @@ def where(elf, pcs):
     return result
 
 
-def is_pin_register(reg):
-    """0x8000..0x833c and 0x8380..0x83fc are per-bank pin registers (register + 4 * bank); 0x8340..0x837c are the pin mux."""
-    return 0x8000 <= reg <= 0x83ff and not 0x8340 <= reg <= 0x837f
 def bank(reg): return (reg >> 2) & 15
 
 
-def report(image_paths, doom_paths):
-    image, doom = load(image_paths), load(doom_paths)
+def report(image_paths):
+    allow, image = Allowed(), load(image_paths)
     names = where(IMAGE_ELF, {pc for pcs in image.values() for pc in pcs})
-    doom_changed = {reg: 0 for reg in doom}
-    for reg, pcs in doom.items():
-        for values in pcs.values(): doom_changed[reg] |= values[1]
     problems = []
     print('register  writes  rose      fell      by (function, file)                                verdict')
     for reg in sorted(image):
@@ -243,14 +234,9 @@ def report(image_paths, doom_paths):
                 else: verdict, bad = 'capture side: ' + allowed[1], False
             elif file in SILENT_FILES:
                 verdict = 'WRITE FROM ' + file
-            elif reg in SDK_EXTRA and file == SDK_EXTRA[reg][0] and functions == {SDK_EXTRA[reg][1]}:
-                verdict, bad = 'allowed: ' + SDK_EXTRA[reg][2], False
-            elif reg not in doom:
-                verdict = 'NOT WRITTEN BY THE DOOM IMAGE'
-            elif BITWISE(reg) and changed & ~doom_changed[reg]:
-                verdict = 'BITS %08x NOT CHANGED BY THE DOOM IMAGE' % (changed & ~doom_changed[reg])
             else:
-                verdict, bad = 'as the DOOM image' + (' (changes %08x there)' % doom_changed[reg] if BITWISE(reg) else ''), False
+                ok, verdict = allow.write(reg, file, functions, rose, fell)
+                bad = not ok
             if bad: problems.append((reg, file, verdict))
             print('%04x  %8d  %08x  %08x  %-50s %s' % (reg, count, rose, fell, (', '.join(sorted(functions)) + ' (' + file + ')')[:50], verdict))
 
@@ -486,8 +472,7 @@ if __name__ == '__main__':
         sys.exit(phases(sys.argv[2:]))
     elif len(sys.argv) > 2 and sys.argv[1] == 'list':
         listing(sys.argv[2:])
-    elif len(sys.argv) > 4 and sys.argv[1] == 'report' and sys.argv[2] == '--image' and '--doom' in sys.argv:
-        split = sys.argv.index('--doom')
-        sys.exit(report(sys.argv[3:split], sys.argv[split + 1:]))
+    elif len(sys.argv) > 3 and sys.argv[1] == 'report' and sys.argv[2] == '--image':
+        sys.exit(report(sys.argv[3:]))
     else:
         sys.exit(__doc__)

@@ -98,5 +98,5 @@ images in Git are unchanged.
 `ef3c1ac2a99b3948`, adds the dark screen at power-off, sensor selector 0 for a start from the flash, and the sensor code in Rust instead of C (same
 register writes in the emulator). It ran on the camera on 2026-12-23, launched over USB: two photos saved to the card (1.1 and 1.6 s), the lens
 changed, a print before and one after, each 512 lines + 80 fed, longest pulse 120; no sensor error in the log; owner: all worked.
-Build `9004c21fe10af25f`, with the printer in Rust, was launched on the camera the same day. The present one, `85ff61510ab8a4ed`, also sets the
+Build `9004c21fe10af25f`, with the printer in Rust, printed a photo and the text page on the camera the same day (owner: both fine). The present one, `85ff61510ab8a4ed`, also sets the
 printer's pins up for a start from the flash; that has only run in the emulator.

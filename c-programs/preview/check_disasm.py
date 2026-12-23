@@ -17,8 +17,10 @@ Rules checked on the preview image:
      0x8840, 0x4800); no pin register; in 0x8840 only bit 27 and in 0x4800 only bit 14 are not "same as read".
   2. code from main.c and stubs.c: no l.mtspr at all.
   3. all other code (the SDK, libc): every write to a pin register of bank A, B, D or E, and every write whose target is not a
-     constant, either is in a function that has the same write (same function name, target and bit effect) in the DOOM image for
-     this board, or writes back exactly the value it has just read from that register.
+     constant, either is listed as a write site in ../../tools/sdk_writes.txt (same function, file, target and bit effect),
+     or writes back exactly the value it has just read from that register.
+     This rule reads the listing with ../../tools/spr_flow.py, as photo-print does; rules 1 to 2 with the older pass below, which
+     takes the one l.mtspr that stk_select shares between two registers for a write of one of them.
 """
 import re, subprocess, sys
 from collections import defaultdict
@@ -26,7 +28,9 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
-from check_writes import SENSOR, CAPTURE, TOOLCHAIN, SENSOR_ELF, DOOM_ELF, is_pin_register, where
+from check_writes import SENSOR, CAPTURE, TOOLCHAIN, SENSOR_ELF, is_pin_register, where
+from sdk_writes import Allowed, strip
+import spr_flow
 
 M = 0xffffffff
 UNKNOWN = (None, 0, 0, M)                      # (spr, keep mask, ones mask, unknown mask); the remaining bits are zero
@@ -119,7 +123,7 @@ def _step(state, mnemonic, ops, sites, pc):
     elif mnemonic in ('l.sw', 'l.sb', 'l.sh', 'l.bf', 'l.bnf', 'l.j', 'l.jr', 'l.nop', 'l.rfe', 'l.sys', 'l.trap', 'l.msync', 'l.psync', 'l.csync') or mnemonic.startswith('l.sf'):
         pass
     elif ops and re.fullmatch(r'r\d+', ops[0]): put(reg(ops[0]), UNKNOWN)
-    else: state.clear()                           # data in a code section (the DOOM image has tables there), or an instruction not known here: forget everything
+    else: state.clear()                           # data in a code section (some images have tables there), or an instruction not known here: forget everything
 
 def analyse(instructions):
     """-> {pc: (target or None, value)} for every l.mtspr of one function"""
@@ -177,13 +181,10 @@ def image(disasm, elf):
 def main():
     verbose = '-v' in sys.argv
     mine = image(HERE / 'build' / 'preview.disasm', SENSOR_ELF)
-    doom = image(DOOM_ELF.with_suffix('.disasm'), DOOM_ELF)
-    strip = lambda name: re.sub(r'\.(part|constprop|isra|lto_priv|cold)\.\d+', '', name)      # GCC's clones of one source function
-    comparable = lambda value: (value[0] if isinstance(value[0], (int, str)) or value[0] is None else 'other',) + value[1:]
-    doom_set = {(strip(name), target, comparable(value)) for name, file, target, value in doom.values()}
+    allow = Allowed()
     def no_op(target, value): return value[1] == M and (value[0] == 'same' or (target is not None and value[0] == target))
     problems = []
-    print(f'preview: {len(mine)} l.mtspr instructions; DOOM image: {len(doom)}')
+    print(f'preview: {len(mine)} l.mtspr instructions')
 
     print('\n1. sensor_stock.c')
     per_target = defaultdict(list)
@@ -233,21 +234,16 @@ def main():
 
     print('\n3. other code: writes to pin registers of banks A, B, D, E, and writes with a computed target')
     seen = defaultdict(list)
-    for pc, (name, file, target, value) in sorted(mine.items()):
+    for pc, (name, file, target, value) in sorted(spr_flow.image(HERE / 'build' / 'preview.disasm', SENSOR_ELF, where).items()):
         if file in ('sensor_stock.c', 'capture_stock.c', 'main.c', 'stubs.c'): continue
         if target is not None and not (is_pin_register(target) and (target >> 2) & 15 in (0, 1, 3, 4)): continue
-        in_doom = 'same in DOOM' if (strip(name), target, comparable(value)) in doom_set else 'writes back what it read' if no_op(target, value) else ''
-        seen[(name, file, target, in_doom)].append((pc, value))
-        if not in_doom: problems.append(f'{pc:x} {name} ({file}): write to {"computed target" if target is None else "%04x" % target} ({describe(value)}) has no equal in the DOOM image')
-    for (name, file, target, in_doom), entries in sorted(seen.items(), key=lambda kv: (kv[0][1], kv[0][0], kv[0][2] or 0)):
-        effects = sorted({describe(value) for pc, value in entries})
+        listed = 'listed' if allow.site(name, file, target, value) else 'writes back what it read' if no_op(target, value) else ''
+        seen[(name, file, target, listed)].append((pc, value))
+        if not listed: problems.append(f'{pc:x} {name} ({file}): write to {"computed target" if target is None else "%04x" % target} ({spr_flow.describe(value)}) is not a listed write site')
+    for (name, file, target, listed), entries in sorted(seen.items(), key=lambda kv: (kv[0][1], kv[0][0], kv[0][2] or 0)):
+        effects = sorted({spr_flow.describe(value) for pc, value in entries})
         print('  %-28s %-18s %-9s %d site(s)  %s  [%s]' % (name, file, 'computed' if target is None else '%04x' % target, len(entries),
-              in_doom or 'NOT IN DOOM', '; '.join(effects)))
-
-    doom_other = {(name, target) for name, file, target, value in doom.values() if target is None or (is_pin_register(target) and (target >> 2) & 15 in (0, 1, 3, 4))}
-    mine_other = {(name, target) for name, file, target, value in mine.values() if file not in ('sensor_stock.c', 'capture_stock.c')}
-    only_doom = sorted({name for name, target in doom_other - mine_other})
-    print('\n  functions with such writes that only the DOOM image has: ' + (', '.join(only_doom) or 'none'))
+              listed or 'NOT LISTED', '; '.join(effects)))
 
     print('\nproblems: ' + ('none' if not problems else ''))
     for p in problems: print('  ' + p)

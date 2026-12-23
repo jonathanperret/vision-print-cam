@@ -2,8 +2,7 @@
 # Run the pd1000 image in the Rust emulator with photo-print's bench models and photo-print's checks (../../c-programs/photo-print: check_writes.py,
 # check_disasm.py, check_head.py, through tools/p5check.py, which only points them at this image). Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && make && ./run_emu_checks.sh
-# Needs the DOOM image's write lists, made by ../../c-programs/photo-print/run_emu_checks.sh and ../../c-programs/preview/run_emu_checks.sh (the reference for every
-# register write of the SDK side, as in photo-print).
+# Every register write of the SDK side must be in ../../tools/sdk_writes.txt, as in photo-print.
 # The capture block sends a synthetic scene (tools/gen_scene.py; the emulator's --scene): "busy" has edges around the reticle, "blank" none.
 # Output in emu-out/: per run a log, the write list (.json), the head log (.head) and its check (.head.txt), the receipt buffer dumped
 # from memory (-buffer.raw), the paper as the emulator draws it (-paper.png; its darkness curve is invented), the head's reconstruction
@@ -18,7 +17,6 @@ CHECK="python3 tools/p5check.py"
 HEAD="python3 $ROOT/c-programs/photo-print/check_head.py"
 NM=$ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm
 TICKET=$($NM build/pd1000.elf | awk '$3 ~ /6TICKET$/ { print $1 }')
-DOOM_JSON="$(ls $ROOT/c-programs/photo-print/emu-out/doom-*.json) $(ls $ROOT/c-programs/preview/emu-out/doom-*.json)"
 export VPCEMU_TIMER3=1 VPCEMU_TE_MS=16.7
 python3 tools/gen_scene.py busy emu-out/busy.pgm
 python3 tools/gen_scene.py blank emu-out/blank.pgm
@@ -83,7 +81,7 @@ runs_done
 $CHECK list emu-out/pd1000-*.json > emu-out/writes-by-pc.txt
 $CHECK phases emu-out/pd1000-*.json > emu-out/phase-trace.txt || echo "phases: PROBLEMS, see emu-out/phase-trace.txt"
 $CHECK disasm -v > emu-out/disasm-report.txt || echo "check_disasm: PROBLEMS, see emu-out/disasm-report.txt"
-$CHECK report --image emu-out/pd1000-*.json --doom $DOOM_JSON > emu-out/writes-report.txt || echo "check_writes: PROBLEMS, see emu-out/writes-report.txt"
+$CHECK report --image emu-out/pd1000-*.json > emu-out/writes-report.txt || echo "check_writes: PROBLEMS, see emu-out/writes-report.txt"
 grep '^#' emu-out/phase-trace.txt | grep -v 'intervals' | cut -c1-200
 grep -L "^problems: none" emu-out/pd1000-*.head.txt | sed 's/^/HEAD CHECK PROBLEMS: /' || true
 tail -n 5 emu-out/writes-report.txt; tail -n 2 emu-out/disasm-report.txt

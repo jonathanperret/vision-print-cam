@@ -2,16 +2,16 @@
 """Which registers does an image write? From the write trace of the Rust emulator (../../emu/target/release/vpcemu with VPCEMU_WTRACE). Host only.
 
     VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu FILE.APX ... | python3 check_writes.py aggregate out.json
-    python3 check_writes.py report --image emu-out/preview-*.json --doom emu-out/doom-*.json
+    python3 check_writes.py report --image emu-out/preview-*.json
     python3 check_writes.py list emu-out/preview-*.json          every write site with its PC
 
 A trace line is: time, PC, register, stored value before, value written. `aggregate` keeps, per register and per PC, the number of
-writes and the union of the bits that changed (before xor written). `report` names the function of every PC with addr2line and checks:
+writes, the bits that changed (before xor written) and those that went 0 -> 1 and 1 -> 0. `report` names the function of every PC with addr2line and checks:
 
   * writes made by this folder's sensor_stock.c: only the sensor-side registers and bits listed in SENSOR below;
   * writes made by this folder's capture_stock.c: only the capture block's registers and the two bits listed in CAPTURE below;
-  * writes made by any other code of the image (the SDK): only registers the DOOM image also writes, and in the pin and clock
-    registers only bits the DOOM image also changes;
+  * writes made by any other code of the image (the SDK): only the registers listed in ../../tools/sdk_writes.txt, and in the pin and
+    clock registers only the bits listed there, in the direction listed;
   * no write at all from main.c or stubs.c.
 
 Bits that never change in any run cannot be seen, so the runs start from different register contents (all pin registers 0, all 1,
@@ -25,7 +25,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 TOOLCHAIN = ROOT / 'appotech-sdk' / 'toolchain' / 'install' / 'bin'
 SENSOR_ELF = HERE / 'build' / 'preview.elf'
-DOOM_ELF = ROOT / 'Action_Digital_Kids_Camera_DOOM' / 'firmware' / 'build' / 'vision-211646' / 'doom.elf'
+sys.path.insert(0, str(ROOT / 'tools'))
+from sdk_writes import Allowed, is_pin_register
 
 # What sensor_stock.c may write, with the stock routine that does the same (details in sensor_stock.c and re/sensor/sensorid.md).
 SENSOR = {
@@ -52,11 +53,6 @@ SENSOR = {
 CAPTURE = {reg: (0xffffffff, 'capture block') for reg in list(range(0xb000, 0xb06c, 4)) + list(range(0xb180, 0xb1ec, 4))}
 CAPTURE[0x8840] = (0x08000000, 'clock gate of the capture block, bit 27 (stock 0x0202f40c -> 0x02027730)')
 CAPTURE[0x4800] = (0x00004000, 'interrupt mask, bit 14 (stock 0x0202ff28 -> 0x02027104)')
-# SDK writes the DOOM image never makes, allowed by name: (file, function) -> reason. 0x1814 is the CPU's data cache
-# block-invalidate register (OpenRISC DCBIR); apx_dma_invalidate() writes it for the capture buffers, as the SDK's camera.c
-# does (appotech-sdk/src/camera.c, calls after each frame). It is not a peripheral register.
-SDK_EXTRA = {0x1814: ('runtime.c', 'apx_dma_invalidate', 'data cache invalidate for the capture buffers, as SDK camera.c')}
-BITWISE = lambda reg: 0x8000 <= reg <= 0x83ff or 0x8840 <= reg <= 0x8868      # pins, mux, clock gates, dividers, analog control
 FORBIDDEN = {  # pins the image must never change: (bank register group, bits)
     0: 0x0248,   # PA3 motor, PA6 thermistor, PA9 strobe
     1: 0x0062,   # PB1, PB5 latch, PB6 head supply
@@ -66,26 +62,26 @@ FORBIDDEN = {  # pins the image must never change: (bank register group, bits)
 
 
 def aggregate(out):
-    regs = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))       # reg -> pc -> [count, changed bits, written bits (or of values)]
+    regs = defaultdict(lambda: defaultdict(lambda: [0, 0, 0, 0, 0]))  # reg -> pc -> [count, changed, or of values, rose, fell]
     lines = 0
     for line in sys.stdin:
         parts = line.split()
         if len(parts) != 5: continue
         pc, reg, old, new = (int(x, 16) for x in parts[1:])
         entry = regs[reg][pc]
-        entry[0] += 1; entry[1] |= old ^ new; entry[2] |= new
+        entry[0] += 1; entry[1] |= old ^ new; entry[2] |= new; entry[3] |= ~old & new; entry[4] |= old & ~new
         lines += 1
     Path(out).write_text(json.dumps({'%04x' % r: {'%08x' % pc: v for pc, v in pcs.items()} for r, pcs in sorted(regs.items())}))
     print(f'{out}: {lines} writes to {len(regs)} registers', file=sys.stderr)
 
 
 def load(paths):
-    merged = defaultdict(lambda: defaultdict(lambda: [0, 0, 0]))
+    merged = defaultdict(lambda: defaultdict(lambda: [0, 0, 0, 0, 0]))
     for path in paths:
         for reg, pcs in json.loads(Path(path).read_text()).items():
-            for pc, (count, changed, written) in pcs.items():
+            for pc, (count, changed, written, rose, fell) in pcs.items():
                 e = merged[int(reg, 16)][int(pc, 16)]
-                e[0] += count; e[1] |= changed; e[2] |= written
+                e[0] += count; e[1] |= changed; e[2] |= written; e[3] |= rose; e[4] |= fell
     return merged
 
 
@@ -105,25 +101,18 @@ def where(elf, pcs):
     return result
 
 
-def is_pin_register(reg):
-    """0x8000..0x833c and 0x8380..0x83fc are per-bank pin registers (register + 4 * bank); 0x8340..0x837c are the pin mux."""
-    return 0x8000 <= reg <= 0x83ff and not 0x8340 <= reg <= 0x837f
-
-
-def report(image_paths, doom_paths):
-    image, doom = load(image_paths), load(doom_paths)
+def report(image_paths):
+    allow, image = Allowed(), load(image_paths)
     names = where(SENSOR_ELF, {pc for pcs in image.values() for pc in pcs})
-    doom_changed = {reg: 0 for reg in doom}
-    for reg, pcs in doom.items():
-        for count, changed, written in pcs.values(): doom_changed[reg] |= changed
     problems = []
-    print('register  writes  bits changed  by (function, file)                                   verdict')
+    print('register  writes  rose      fell      by (function, file)                                verdict')
     for reg in sorted(image):
-        by_file = defaultdict(lambda: [0, 0, set()])
-        for pc, (count, changed, written) in image[reg].items():
+        by_file = defaultdict(lambda: [0, 0, 0, set()])
+        for pc, (count, changed, written, rose, fell) in image[reg].items():
             function, file = names[pc]
-            e = by_file[file]; e[0] += count; e[1] |= changed; e[2].add(function)
-        for file, (count, changed, functions) in sorted(by_file.items()):
+            e = by_file[file]; e[0] += count; e[1] |= rose; e[2] |= fell; e[3].add(function)
+        for file, (count, rose, fell, functions) in sorted(by_file.items()):
+            changed = rose | fell
             forbidden = FORBIDDEN.get((reg >> 2) & 15, 0) if is_pin_register(reg) else 0
             bad = True
             if file == 'sensor_stock.c':
@@ -139,16 +128,11 @@ def report(image_paths, doom_paths):
                 else: verdict, bad = 'capture side: ' + allowed[1], False
             elif file in ('main.c', 'stubs.c'):
                 verdict = 'WRITE FROM ' + file
-            elif reg in SDK_EXTRA and file == SDK_EXTRA[reg][0] and functions == {SDK_EXTRA[reg][1]}:
-                verdict, bad = 'allowed: ' + SDK_EXTRA[reg][2], False
-            elif reg not in doom:
-                verdict = 'NOT WRITTEN BY THE DOOM IMAGE'
-            elif BITWISE(reg) and changed & ~doom_changed[reg]:
-                verdict = 'BITS %08x NOT CHANGED BY THE DOOM IMAGE' % (changed & ~doom_changed[reg])
             else:
-                verdict, bad = 'as the DOOM image' + (' (changes %08x there)' % doom_changed[reg] if BITWISE(reg) else ''), False
+                ok, verdict = allow.write(reg, file, functions, rose, fell)
+                bad = not ok
             if bad: problems.append((reg, file, verdict))
-            print('%04x  %8d  %08x      %-50s %s' % (reg, count, changed, (', '.join(sorted(functions)) + ' (' + file + ')')[:50], verdict))
+            print('%04x  %8d  %08x  %08x  %-50s %s' % (reg, count, rose, fell, (', '.join(sorted(functions)) + ' (' + file + ')')[:50], verdict))
     # the forbidden pins, whoever writes them
     print('\nbits changed on the pins that must not move (PA3 PA6 PA9, PB1 PB5 PB6, PD0, PE10 PE11 PE15), any pin register:')
     any_forbidden = False
@@ -156,10 +140,10 @@ def report(image_paths, doom_paths):
         if not is_pin_register(reg): continue
         bits = FORBIDDEN.get((reg >> 2) & 15, 0)
         changed = 0
-        for count, c, written in image[reg].values(): changed |= c
+        for values in image[reg].values(): changed |= values[1]
         if changed & bits:
             any_forbidden = True
-            print('  %04x: bits %04x changed; the DOOM image changes %04x of them' % (reg, changed & bits, doom_changed.get(reg, 0) & bits))
+            print('  %04x: bits %04x changed' % (reg, changed & bits))
     if not any_forbidden: print('  none')
     print('\n%d register(s) written; problems: %s' % (len(image), 'none' if not problems else ''))
     for reg, file, verdict in problems: print('  %04x (%s): %s' % (reg, file, verdict))
@@ -167,13 +151,13 @@ def report(image_paths, doom_paths):
 
 
 def listing(paths):
-    """every write site: register, PC, number of writes, bits changed, OR of the values written, function, file"""
+    """every write site: register, PC, number of writes, bits that rose and fell, OR of the values written, function, file"""
     image = load(paths)
     names = where(SENSOR_ELF, {pc for pcs in image.values() for pc in pcs})
-    print('register  pc        writes    changed   values-or  function (file)')
+    print('register  pc        writes    rose      fell      values-or  function (file)')
     for reg in sorted(image):
-        for pc, (count, changed, written) in sorted(image[reg].items()):
-            print('%04x      %08x %8d  %08x  %08x   %s (%s)' % (reg, pc, count, changed, written, names[pc][0], names[pc][1]))
+        for pc, (count, changed, written, rose, fell) in sorted(image[reg].items()):
+            print('%04x      %08x %8d  %08x  %08x  %08x   %s (%s)' % (reg, pc, count, rose, fell, written, names[pc][0], names[pc][1]))
 
 
 if __name__ == '__main__':
@@ -181,8 +165,7 @@ if __name__ == '__main__':
         aggregate(sys.argv[2])
     elif len(sys.argv) > 2 and sys.argv[1] == 'list':
         listing(sys.argv[2:])
-    elif len(sys.argv) > 4 and sys.argv[1] == 'report' and sys.argv[2] == '--image' and '--doom' in sys.argv:
-        split = sys.argv.index('--doom')
-        sys.exit(report(sys.argv[3:split], sys.argv[split + 1:]))
+    elif len(sys.argv) > 3 and sys.argv[1] == 'report' and sys.argv[2] == '--image':
+        sys.exit(report(sys.argv[3:]))
     else:
         sys.exit(__doc__)
