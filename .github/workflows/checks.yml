@@ -1,5 +1,7 @@
-# Runs every program's checks in the emulator (tools/checks.sh), after a change to the emulator, the SDK or a program.
-# Push a branch named check/ANYTHING, or by hand: gh workflow run checks.yml --ref BRANCH. Logs and pictures are kept as artifacts for 14 days.
+# Runs our programs' checks in the emulator (tools/checks.sh): on a push, those that what the branch changes compared with main can
+# affect (tools/choose_suites.py). Push a branch named check/ANYTHING, or by hand, naming suites or for everything:
+#   gh workflow run checks.yml --ref BRANCH [-f suites="drive pd1000"]      (by hand works once this file is on main)
+# Logs and pictures are kept as artifacts for 14 days.
 # macOS on Apple Silicon because the C toolchain is released for it only. Nothing here talks to USB or to a camera.
 name: Checks
 
@@ -7,6 +9,11 @@ on:
   push:
     branches: ['check/**']
   workflow_dispatch:
+    inputs:
+      suites:
+        description: 'Suites to run (tools/checks.sh names, or print-short); empty: all'
+        type: string
+        default: ''
 
 permissions:
   contents: read
@@ -19,7 +26,29 @@ env:
   TOOLCHAIN: toolchain-20261221-c2d557d
 
 jobs:
+  choose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      any: ${{ steps.choose.outputs.any }}
+      printing: ${{ steps.choose.outputs.printing }}
+      suites: ${{ steps.choose.outputs.suites }}
+      rust: ${{ steps.choose.outputs.rust }}
+    steps:
+      - uses: actions/checkout@v7
+        with: { fetch-depth: 0 }      # to compare with main
+      - id: choose
+        env:
+          SUITES: ${{ inputs.suites }}
+        run: |
+          set -o pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then python3 tools/choose_suites.py --suites "$SUITES" >> "$GITHUB_OUTPUT"
+          else git diff --no-renames --name-only origin/main...HEAD | python3 tools/choose_suites.py >> "$GITHUB_OUTPUT"
+          fi
+
   build:
+    needs: choose
+    if: needs.choose.outputs.any == 'true'
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -57,7 +86,8 @@ jobs:
         with: { name: tree, path: '${{ runner.temp }}/tree.tar.gz', retention-days: 1, compression-level: 0 }
 
   doom-lists:     # the DOOM image's write lists, the reference for the Rust programs: on their own, so that those need not wait for printing
-    needs: build
+    needs: [choose, build]
+    if: needs.choose.outputs.rust != '[]'
     runs-on: macos-latest
     timeout-minutes: 20
     steps:
@@ -72,7 +102,8 @@ jobs:
         with: { name: write-lists, path: c-programs/*/emu-out/doom-*.json, if-no-files-found: error }
 
   printing:
-    needs: build
+    needs: [choose, build]
+    if: needs.choose.outputs.printing != ''
     runs-on: macos-latest
     timeout-minutes: 40
     steps: &suite
@@ -86,10 +117,12 @@ jobs:
       - uses: actions/download-artifact@v8
         if: needs.doom-lists.result
         with: { name: write-lists, path: c-programs }
-      - run: |
+      - env:
+          SUITE: ${{ matrix.suite || needs.choose.outputs.printing }}
+        run: |
           rustup target add wasm32-unknown-unknown
           emu/copy-assets.sh
-          tools/checks.sh ${{ matrix.suite || 'preview photo' }}
+          tools/checks.sh $SUITE
       - uses: actions/upload-artifact@v7
         if: always()
         with:
@@ -102,16 +135,17 @@ jobs:
           retention-days: 14
 
   suites:
-    needs: build
-    strategy: { fail-fast: false, matrix: { suite: [irq, 'cpu keys demo', 'video session browser'] } }
+    needs: [choose, build]
+    if: needs.choose.outputs.suites != '[]'
+    strategy: { fail-fast: false, matrix: { suite: '${{ fromJSON(needs.choose.outputs.suites) }}' } }
     runs-on: macos-latest
     timeout-minutes: 40
     steps: *suite
 
   rust-printing:
-    needs: [build, doom-lists]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
-    strategy: { fail-fast: false, matrix: { suite: [devices, drive, pd1000] } }
+    needs: [choose, build, doom-lists]
+    if: ${{ !cancelled() && needs.build.result == 'success' && needs.choose.outputs.rust != '[]' }}
+    strategy: { fail-fast: false, matrix: { suite: '${{ fromJSON(needs.choose.outputs.rust) }}' } }
     runs-on: macos-latest
     timeout-minutes: 40
     steps: *suite

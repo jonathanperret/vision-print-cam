@@ -1,8 +1,9 @@
 # The stock video player: lengths taken from the file
 
 2026-12-23, cloud session. Read in this camera's stock firmware (`dumps/stock-flash.bin`, RAM addresses), then played in `emu` through the stock
-Play Back page. **Nothing here was tried on the camera.** Reproduce: `video/run_emu_checks.sh OUTDIR` (about 20 s; the test files come from
-`video/mkavi.py` and hold only the letter A as filler). Tests for the camera: `../CAMERA-TESTS.md`, V1 and V2.
+Play Back page. **Nothing here was tried on the camera.** The test files come from `video/mkavi.py` and hold only the letter A as filler;
+the script that played and checked them, `video/run_emu_checks.sh`, was removed on 2026-12-23 (in Git up to commit `119ce5a`). Tests for the
+camera: `../CAMERA-TESTS.md`, V1 and V2.
 
 ## How a video is read
 
