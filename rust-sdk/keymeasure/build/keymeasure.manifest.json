@@ -1,0 +1,126 @@
+{
+  "spi_entry": 35127308,
+  "layout": "standard",
+  "schema_version": 1,
+  "entry": 35127296,
+  "build_id": "15427d4da3981e4b",
+  "board": "vision-211646",
+  "capabilities": {
+    "cameras": 1,
+    "printer": false
+  },
+  "elf_sha256": "512c789b79a462ec8b99d27f243ba4e2141fe32a9dd4752d137e455fc44e2ddb",
+  "reservations": [
+    [
+      35127296,
+      131072
+    ],
+    [
+      35651584,
+      16384
+    ],
+    [
+      35717120,
+      65536
+    ],
+    [
+      35782656,
+      786432
+    ]
+  ],
+  "segments": [
+    {
+      "address": 35127296,
+      "file": "keymeasure.segment0.bin",
+      "bytes": 28840,
+      "memory_bytes": 65240,
+      "flags": 7,
+      "sha256": "e5651ee57be6cd6c855fafb4eea88d5335d9488d73502dcaf1f80cbff0bee499"
+    },
+    {
+      "address": 35782656,
+      "file": "keymeasure.segment3.bin",
+      "bytes": 100860,
+      "memory_bytes": 422336,
+      "flags": 7,
+      "sha256": "f14d995cab204b15f49383ad6735a46d1a0ca63e63ad886bba648b1e9b428764"
+    }
+  ],
+  "clock_policy": "sdk-pll1-144",
+  "clock": {
+    "cpu_hz_estimate": 144000000,
+    "incoming": "loader-96",
+    "bootrom_return": "restore-loader-96",
+    "critical_block_bytes": 32,
+    "settling_iterations": 500,
+    "frequency_measured_independently": false
+  },
+  "protocol": 1,
+  "vid": 6408,
+  "pid": 13081,
+  "product": "JT5295 SDK Debug",
+  "toolchain": {
+    "sources": {
+      "target": "or1k-appotech-elf",
+      "abi": "little endian; no delay; link PC+4; software multiply/divide/float",
+      "target_cflags": "-Os -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections",
+      "picolibc_options": {
+        "multilib": false,
+        "picocrt": false,
+        "semihost": false,
+        "single-thread": true,
+        "thread-local-storage": false,
+        "format-default": "integer",
+        "io-long-long": true,
+        "posix-console": false,
+        "atomic-ungetc": false,
+        "printf-small-ultoa": true,
+        "initfini-array": false,
+        "sysroot-install": true,
+        "system-libc": true
+      },
+      "sources": {
+        "gcc": {
+          "baseline": "71b50793e1e2b12b36baff23c1211e43b8c86ecd",
+          "patch": "patches/gcc-jt5295.patch",
+          "patch_sha256": "03e0b77cac22b578cedad5ab04a2e4b1bd43a9e7f8b46b02dca87f8fe397ea79",
+          "version": "16.2.1",
+          "branch": "gcc16-openrisc-appotech"
+        },
+        "binutils": {
+          "baseline": "6ce87bbc521cf46eaee9a1f7ef61cee2cdfb3e32",
+          "patch": "patches/binutils-jt5295.patch",
+          "patch_sha256": "31425b33a5b9461743aaeae92091060fed7b8cf4f4d10f9e3040e48511975cc4",
+          "version": "2.47",
+          "branch": "binutils-openrisc-appotech"
+        },
+        "picolibc": {
+          "baseline": "2ae376c6cdf4fef90ca2388ecf7a07457fa63cff",
+          "patch": "patches/picolibc-jt5295.patch",
+          "patch_sha256": "56dabdf28062e5840156083de88d03d9b11e0d0ad6ed44bcc863ae3cebb7512e",
+          "version": "1.8.12",
+          "tag": "1.8.12",
+          "url": "https://github.com/picolibc/picolibc.git"
+        }
+      }
+    },
+    "compiler": "or1k-appotech-elf-gcc (GCC) 16.2.1 20260815",
+    "binutils": "GNU ld (GNU Binutils) 2.47.20260726",
+    "flags": "-Os -mappotech -fno-delayed-branch -fno-pic -flto",
+    "lto": true,
+    "heap_bytes": 32768,
+    "force_full_speed": false,
+    "installed_sha256": {
+      "gcc": "f8d11415c5333ef4da53406f9f655c69206a47728de42e860adc1aeff205b55a",
+      "libgcc": "fc68b29ec4bb4e1e6e7582ed56b2a8bbb448cea510f64fd510f653300cba90a8",
+      "libc": "a30a0a8d64a06c0cde0c6287ef44e74eb912187df0e8559a967b7947306aa1dc",
+      "g++": "042788e13fd8666cc6c4b117fbb6ea898e9d2a01a8fc145bdcfa4b5c29298e9a"
+    }
+  },
+  "display_dma_workspace": {
+    "address": 35717120,
+    "bytes": 65536,
+    "reservation_bytes": 65536,
+    "initialization": "zero enforced by launch preflight; conversion fills each active frame"
+  }
+}

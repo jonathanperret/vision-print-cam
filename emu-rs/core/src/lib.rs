@@ -79,12 +79,38 @@ pub trait Host {
     fn lab_line(&mut self, _kind: lab::Trace, _line: &str) {}
 }
 
-/// Scripted and held keys: one ladder, one value. A scripted press wins, then the key held last.
+/// What several keys held at once read. **INVENTED until measured**: only single keys were read on the camera
+/// (`re/keys/README.md`).
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Ladder {
+    /// One key at a time: a scripted press wins, then the key pressed last (the emulator's behaviour from the start).
+    #[default]
+    LastKey,
+    /// Each key has its own resistor to ground against one pull-up: conductances add.
+    OwnResistors,
+    /// The keys tap one chain of resistors: the lowest key hides the others.
+    Chain,
+}
+impl Ladder {
+    pub fn from_name(name: &str) -> Option<Ladder> {
+        Some(match name {
+            "last" => Ladder::LastKey,
+            "own" => Ladder::OwnResistors,
+            "chain" => Ladder::Chain,
+            _ => return None,
+        })
+    }
+}
+
+/// Scripted and held keys on the one ladder.
 #[derive(Default)]
 pub struct Keys {
     /// (from, until, key index), emulated seconds.
     pub script: Vec<(f64, f64, usize)>,
     pub held: Vec<usize>,
+    pub ladder: Ladder,
+    /// Counts of noise either way on a key's value, changing every millisecond (INVENTED; 0 = none).
+    pub noise: u32,
 }
 impl Keys {
     pub fn press(&mut self, key: usize) {
@@ -98,6 +124,35 @@ impl Keys {
     }
     /// The ladder value at emulated time `t` (seconds), as `schedule()` of the C emulator picks it.
     pub fn adc_at(&self, t: f64) -> u32 {
+        let value = match self.ladder {
+            Ladder::LastKey => self.last_key(t),
+            _ => self.together(t),
+        };
+        if self.noise == 0 {
+            return value;
+        }
+        let h = ((t * 1000.0) as u32).wrapping_mul(0x9e37_79b1);
+        let n = (h ^ h >> 15) % (2 * self.noise + 1);
+        (value + n).saturating_sub(self.noise).min(ADC_IDLE)
+    }
+    fn together(&self, t: f64) -> u32 {
+        let mut down = [false; KEYS.len()];
+        for &(at, until, k) in &self.script {
+            down[k] |= t >= at && t < until;
+        }
+        for &k in &self.held {
+            down[k] = true;
+        }
+        let values = KEYS.iter().zip(down).filter(|(_, d)| *d).map(|((_, v), _)| *v);
+        match self.ladder {
+            Ladder::Chain => values.min().unwrap_or(ADC_IDLE),
+            _ => {
+                let g: f64 = values.map(|v| ADC_IDLE as f64 / v as f64 - 1.0).sum();
+                (ADC_IDLE as f64 / (1.0 + g) + 0.5) as u32
+            }
+        }
+    }
+    fn last_key(&self, t: f64) -> u32 {
         let mut key = None;
         for &(at, until, k) in &self.script {
             if t >= at && t < until {

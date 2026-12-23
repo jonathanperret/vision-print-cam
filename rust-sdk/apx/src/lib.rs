@@ -8,6 +8,9 @@
 //! Nothing here can write the camera's flash or format a card. The rules that keep the devices out of each other's way (the sensors
 //! and the print head share two pins, the paper sensor and the UART another) are enforced by the modules, not left to the program.
 //!
+//! The seven keys share one ladder. [`Keys`] gives them one at a time, as the stock firmware does; [`multikeys`] tells several apart, by a
+//! prediction that has not been checked on the camera.
+//!
 //! ```ignore
 //! let mut board = apx::Board::init();
 //! loop {
@@ -36,7 +39,9 @@ pub mod flash;
 #[cfg(feature = "global-allocator")]
 pub mod heap;
 pub mod keys;
+pub mod ladder;
 pub mod mem;
+pub mod multikeys;
 #[cfg(feature = "panic-handler")]
 mod panic;
 #[cfg(feature = "printer")]

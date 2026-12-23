@@ -91,6 +91,9 @@ fn usage() -> ! {
          \x20 --shot T:FILE.png     screenshot at emulated time T (repeatable)\n\
          \x20 --shot-every S:PREFIX a screenshot every S emulated seconds, PREFIX0000.png ...\n\
          \x20 --key T:NAME:D        press POWER/UP/SHUTTER/BACK/M/PRINT/DOWN at T for D seconds (repeatable)\n\
+         \x20 --ladder KIND         keys held together read: last (only the last one, default), own (each key its own resistor), chain (the\n\
+         \x20                                 lowest hides the others); own and chain are INVENTED until measured (re/keys/README.md)\n\
+         \x20 --key-noise N         the key ladder's value moves by up to N counts (invented)\n\
          \x20 --wav FILE            write the DAC's samples\n\
          \x20 --scale N             enlarge screenshots N times\n\
          \x20 --trace               after each screenshot, print cycle count, PC and hashes of picture, RAM and registers\n\
@@ -386,6 +389,8 @@ fn main() {
                 let d: f64 = parts[2].parse().unwrap_or_else(|_| usage());
                 keys.script.push((at, at + d, key_index(parts[1]).unwrap_or_else(|| usage())));
             }
+            "--ladder" => keys.ladder = vpc_core::Ladder::from_name(&value()).unwrap_or_else(|| usage()),
+            "--key-noise" => keys.noise = value().parse().unwrap_or_else(|_| usage()),
             "--wav" => wav_path = Some(value()),
             "--scale" => {
                 scale = value().parse().unwrap_or_else(|_| usage());

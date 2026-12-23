@@ -1,0 +1,11 @@
+[package]
+name = "ladder-test"
+version = "0.1.0"
+edition = "2024"
+description = "Host tests of apx's key ladder decoder: cargo test --release"
+publish = false
+
+[lib]
+path = "src/lib.rs"
+
+[workspace]

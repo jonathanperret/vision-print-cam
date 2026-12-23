@@ -174,6 +174,12 @@ pub extern "C" fn vpc_key(key: u32, pressed: i32) {
         if pressed != 0 { keys.press(key as usize) } else { keys.release(key as usize) }
     }
 }
+/// What several keys at once read: 0 the last one only, 1 own resistors, 2 chain (both invented until measured: core `Ladder`).
+#[no_mangle]
+pub extern "C" fn vpc_set_ladder(kind: u32) {
+    use vpc_core::Ladder;
+    state().keys.ladder = [Ladder::LastKey, Ladder::OwnResistors, Ladder::Chain][kind.min(2) as usize];
+}
 #[no_mangle]
 pub extern "C" fn vpc_release_all() {
     state().keys.held.clear();

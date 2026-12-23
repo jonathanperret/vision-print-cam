@@ -96,6 +96,7 @@ function start() {
     try {
         vpc.reset(); vpc.clearFiles();
         if (program().lab) vpc.setLab(program().lab);
+        vpc.setLadder(new URLSearchParams(location.search).get("ladder") ?? "last");
         for (const [name, data] of files) vpc.addFile(name, data);
         log(program().stock ? vpc.launchStock() : vpc.launch(!!program().wad));
     } catch (error) {
