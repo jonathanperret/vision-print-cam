@@ -52,10 +52,27 @@ const evaluate = async expression => {
     return r.result.value;
 };
 const shot = async name => { const r = await send("Page.captureScreenshot", { format: "png" }); const path = join(out, name); writeFileSync(path, Buffer.from(r.data, "base64")); console.log("screenshot", path); };
+// Waits are in the emulator's own seconds (vpc.now, 0 when a program starts), so that a slow machine gets the program as far as a fast one
+// does. They end early when the emulator has stopped (the checks then say so), and give up after `limit` real seconds.
+const emulated = () => evaluate(`(v => v ? { now: v.now, stop: v.stopReason } : null)(window.vpcemu?.vpc)`);
+async function until(what, done, limit = 90) {
+    for (const end = Date.now() + limit * 1000; Date.now() < end; await sleep(20)) if (await done()) return;
+    throw new Error(`gave up after ${limit} s: ${what}`);
+}
+const reach = seconds => until(`${seconds} emulated seconds`, async () => { const e = await emulated(); return e && (e.stop || e.now >= seconds); });
+const pass = async seconds => reach((await emulated()).now + seconds);
+/** Opens the page anew and waits until its program has run for `seconds`. */
+const open = async (query, seconds) => {
+    const old = await evaluate("performance.timeOrigin");
+    await send("Page.navigate", { url: `http://127.0.0.1:${port}/${query}` });
+    // a call may fail while the old page goes away
+    await until("the new page", () => evaluate("performance.timeOrigin").then(origin => origin !== old, () => false));
+    await reach(seconds);
+};
 const KEYS = { Enter: 13, Space: 32, ArrowUp: 38, ArrowRight: 39, Escape: 27 };
-const key = async (code, ms) => {
+const key = async (code, seconds) => {      // held for that many emulated seconds
     const base = { code, key: code === "Space" ? " " : code, windowsVirtualKeyCode: KEYS[code], nativeVirtualKeyCode: KEYS[code] };
-    await send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...base }); await sleep(ms); await send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+    await send("Input.dispatchKeyEvent", { type: "rawKeyDown", ...base }); await pass(seconds); await send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
 };
 const state = () => evaluate(`(() => { const v = window.vpcemu?.vpc; return { now: v ? v.now : null, frames: v ? v.frames : null, stop: v ? v.stopReason : null,
     stats: document.getElementById("stats").textContent, speed: window.vpcemu?.stats.speed, workMs: window.vpcemu?.stats.workMs, dropped: window.vpcemu?.stats.dropped,
@@ -71,22 +88,22 @@ await send("Emulation.setDeviceMetricsOverride", { width: 1000, height: 900, dev
 let failures = 0; const check = (ok, what) => { console.log(ok ? "ok  " : "FAIL", what); if (!ok) ++failures; };
 
 // 1. the page with its first program (DOOM)
-await send("Page.navigate", { url: `http://127.0.0.1:${port}/` });
-await sleep(5000);
-let s = await report("after 5 s:");
+await open("", 5);
+let s = await report("after 5 emulated seconds:");
 check(s.now > 1 && s.overlay === null, "the image runs without any input (emulated time advances, no message shown)");
 check(s.rendering === "pixelated", "canvas scaled with image-rendering: pixelated");
 await shot("browser-1-title.png");
-await key("Enter", 200); await sleep(1000);
+await key("Enter", 0.2); await pass(1);
+await until("the sound", async () => (await state()).mute === "Sound: on", 20).catch(() => {});      // the worklet loads in real time
 s = await report("after the first key:");
 check(s.mute === "Sound: on", "sound started by the first key press (the AudioWorklet loaded and is connected)");
-for (let i = 0; i < 3; ++i) { await key("Space", 200); await sleep(1000); }
-await sleep(3500);
-await key("ArrowUp", 1000); await key("ArrowRight", 400); await key("Space", 300); await sleep(400);
+for (let i = 0; i < 3; ++i) { await key("Space", 0.2); await pass(1); }
+await pass(3.5);
+await key("ArrowUp", 1); await key("ArrowRight", 0.4); await key("Space", 0.3); await pass(0.4);
 s = await report("after menu keys, walking, turning and firing:");
 await shot("browser-2-game.png");
-await sleep(3000);
-s = await report("3 s later (speed figures of a full second of play):");
+await pass(3);
+s = await report("3 emulated seconds later (speed figures of a full second of play):");
 check(s.frames > 100 && s.lit > 60000, "frames are being drawn on the canvas");
 
 // 2. an on-screen key by pointer
@@ -108,21 +125,21 @@ check(navigations > before && origin2 !== origin, `touching web/style.css reload
 
 // 4. the Rust example (?prog=rust): SHUTTER makes it panic; then back to DOOM through the menu, without a reload
 if (existsSync(join(root, "web", "assets", "HELLO.APX"))) {
-    await send("Page.navigate", { url: `http://127.0.0.1:${port}/?prog=rust` });
-    await sleep(3000);
-    s = await report("?prog=rust after 3 s:");
+    await open("?prog=rust", 3);
+    s = await report("?prog=rust after 3 emulated seconds:");
     const uart = () => evaluate(`window.vpcemu.logLines.filter(l => l.startsWith("[uart")).join("\\n")`);
     let text = await uart();
     check(s.now > 1 && s.overlay === null && s.lit > 20000 && text.includes("HELLO-RUST: idle"), "the Rust example runs and draws its picture");
     await shot("browser-5-rust.png");
-    await key("Space", 300); await sleep(1500);
+    await key("Space", 0.3); await pass(1.5);
     text = await uart(); s = await report("?prog=rust after SHUTTER:");
     check(text.includes("RUST PANIC: panicked at"), "SHUTTER makes the Rust example panic (message on the UART console)");
     await shot("browser-6-rust-panic.png");
-    const before5 = navigations;
+    const before5 = navigations, ran = (await emulated()).now;
     await evaluate(`(c => { c.value = "doom"; c.dispatchEvent(new Event("change")); })(document.getElementById("prog"))`);
-    await sleep(7000);                                  // it unpacks its data for 4 s first
-    s = await report("menu set to DOOM, 7 s later:");
+    await until("DOOM's start", async () => (await emulated()).now < ran);      // the clock goes back to 0
+    await reach(7);                                     // it unpacks its data for 4 s first
+    s = await report("menu set to DOOM, 7 emulated seconds later:");
     const address = await evaluate("location.search");
     text = await uart();
     check(navigations === before5 && address === "" && s.overlay === null && s.frames > 40 && s.now < 8 && await evaluate("window.vpcemu.program") === "doom" &&
@@ -133,14 +150,13 @@ if (existsSync(join(root, "web", "assets", "HELLO.APX"))) {
 
 // 5. the Rust demo (?prog=demo): its menu, then SHUTTER opens FIRE
 if (existsSync(join(root, "web", "assets", "DEMO.APX"))) {
-    await send("Page.navigate", { url: `http://127.0.0.1:${port}/?prog=demo` });
-    await sleep(3000);
-    let s = await report("?prog=demo after 3 s:");
+    await open("?prog=demo", 3);                        // it says MENU at 2.4 s
+    let s = await report("?prog=demo after 3 emulated seconds:");
     const uart = () => evaluate(`window.vpcemu.logLines.filter(l => l.startsWith("[uart")).join("\\n")`);
     let text = await uart();
     check(s.now > 1 && s.overlay === null && s.lit > 20000 && text.includes("VPC-DEMO: MENU"), "the Rust demo runs and shows its menu");
     await shot("browser-8-demo-menu.png");
-    await key("Space", 300); await sleep(2500);
+    await key("Space", 0.3); await pass(2.5);
     text = await uart(); s = await report("?prog=demo after SHUTTER:");
     check(text.includes("VPC-DEMO: FIRE") && s.overlay === null, "SHUTTER opens the demo's FIRE screen");
     await shot("browser-9-demo-fire.png");

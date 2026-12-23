@@ -219,6 +219,7 @@ when both emulators still existed:
   itself from the fetched assets; key presses sent to the page reach E1M1 and walk, turn and fire; the picture is on the canvas
   (screenshots in [shots/](shots)); sound start is reported after the first key (the worklet loaded and connected); an on-screen key goes
   down and up with the mouse; touching `web/style.css` reloaded the page; no console error, warning or exception.
+  It waits in emulated seconds, so a slow machine does not fail it (tried with the browser slowed to about 40% of real speed).
 
 Speed on 2026-12-20, on an 8-core Apple Silicon Mac that other jobs kept heavily loaded (load average 20 to 170), so counted in
 CPU time, not wall time; wall-clock figures from that day mean nothing (0.1x to 1x for all three):

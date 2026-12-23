@@ -131,3 +131,7 @@ replugging, holding POWER for 15 s, another cable. On both ports of the Mac, mac
 stock firmware back at once (`1908:3282`, then `0219:3280` with the card), so the flash was intact.
 **Cause not proven.** Likely: the processor or the power chip was stuck, and the battery kept it so through every unplugging (the power chip keeps
 its registers while the battery or USB is connected: `appotech-sdk/research/spi-boot-recovery.md`). **Try the reset hole first** next time.
+
+The same evening the camera, switched on with the cable already in, twice showed `1908:3282` (no usable card) although its card was in place; it
+mounted only when switched on first and plugged in after. After a press in the reset hole this was gone (owner). So a state that survived
+switching off and unplugging was the cause, which again fits the power chip's registers; which one, and what set it, is not known.
