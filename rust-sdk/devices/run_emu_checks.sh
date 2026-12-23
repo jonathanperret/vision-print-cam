@@ -37,7 +37,7 @@ run() {   # name, expect (printer5/check_writes.py), lines the head must get (0:
         grep -E "^problems" emu-out/"$name".head.txt | cut -c1-200
     fi
 }
-# the text page (220 lines + feed 80), then a second one asked for too early: the program waits the rest out
+# the text page (220 lines + feed 80), then a second one soon after: it prints at once, no wait between jobs
 run page     steps:1200,1200 220 220 34 --sd emu-out/card.img --shot 3.8:emu-out/live.png --key 4:UP:0.2 --shot 5:emu-out/printing.png --key 11.5:UP:0.2 -- $GOOD
 run photo    steps:2368      512 512 22 --key 4:PRINT:0.2 -- $GOOD
 run selfie   steps:2368      512 512 25 --key 4:M:0.2 --key 8:PRINT:0.2 -- $GOOD

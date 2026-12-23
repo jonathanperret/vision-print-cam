@@ -52,7 +52,8 @@ Each module needs its C files linked; the [Makefile](Makefile) names them. What 
   start if the head's supply reads on.
 - **The paper sensor shares the UART's pin, and nothing else may run while the head heats:** a job first waits for the screen, silences
   the speaker, lets the card finish its writes and empties the UART. A job blocks: about 20 ms a line by printer4's measurement.
-- printer5's limits all stay (pulse length, temperature, paper, time, pages that are mostly black), and its five seconds between jobs.
+- printer5's limits all stay (pulse length, temperature, paper, time, pages that are mostly black), but not its five seconds between jobs:
+  removed on 2026-12-23, the stock firmware has no such wait (owner).
   Its count of 16 jobs per launch was the program's own and is not repeated. A panic drives the strobe low before anything else.
 - **The flash cannot be written:** the erase and program functions are not declared. The SDK's drivers also answer commands of the USB
   debug link (erase and program the flash, write raw sectors, format the card); the Makefile renames those entry points so the linker drops
@@ -69,12 +70,12 @@ make                      # build/devices.elf, build/devices.manifest.json (Rust
 ./run_emu_checks.sh       # about 5 minutes; reports in emu-out/
 ```
 
-The built image is in Git (`build/devices.elf`, its manifest and segments; build `f46c853cb2aa6f7b`). Results of 2026-12-23, **in the
+The built image is in Git (`build/devices.elf`, its manifest and segments; build `13632965db83fa78`, made on the Mac). Results of 2026-12-23, **in the
 emulator**, 16 runs with printer5's checks:
 
 | What | Result |
 |---|---|
-| Text page, twice; photo from each lens; photo printed after one was saved | every head pass equals the page's bytes; printer5's figures (32,768 pulses for 512 lines, longest 120 units); the second page waited out the rest |
+| Text page, twice; photo from each lens; photo printed after one was saved | every head pass equals the page's bytes; printer5's figures (32,768 pulses for 512 lines, longest 120 units); the second page, asked for soon after the first, printed at once |
 | Print asked for while the live picture runs | refused, `CameraRunning` |
 | No paper; paper out after 80 lines; head hot at the start; head hot after 80 lines | `NoPaper`, `NoPaper`, `TooHot`, `TooHot`, supply off each time |
 | Head supply found on; a motor line found high | sensors and printer not touched, or printer not used |
@@ -93,4 +94,5 @@ byte for byte the same; the demo's code moved by four bytes and its four scripte
 images in Git are unchanged.
 
 **On the camera** (2026-12-23): live view, saving to the card and printing all worked; the whole flash was read correctly
-(its settings sector has changed since `dumps/stock-flash.bin`, so the CRC is another one). Figures in `../../CAMERA-TESTS.md`, R1.
+(its settings sector has changed since `dumps/stock-flash.bin`, so the CRC is another one). Figures in `../../CAMERA-TESTS.md`, R1. That was build
+`f46c853cb2aa6f7b`; the present one, without the wait between jobs, has only run in the emulator.

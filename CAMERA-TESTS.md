@@ -58,7 +58,7 @@ backed up; paper in the camera, battery charged):
 4. SHUTTER: "SAVING...", then `/PHOTOS/IMG0001.BMP`. Then M (the other lens) and SHUTTER again.
 5. DOWN: the paper moves 80 lines, nothing is heated. If it does not, stop here.
 6. UP: a framed text page with sixteen greys. Is the text readable, not mirrored? At any smell or smoke: POWER held 3 s once the job ends, unplug, and do not go on.
-7. Wait five seconds; PRINT: a photo, as printer5 prints them.
+7. PRINT: a photo, as printer5 prints them.
 8. `tools/apxd.py logs` again and keep it in `logs/` (it has the saving time and each job's pulses and temperatures).
 9. POWER held 3 s: off. Then look at the two BMP files on a computer, and that the card's other files are intact.
 
@@ -70,7 +70,7 @@ backed up; paper in the camera, battery charged):
 - Photo print: 512 lines, 32768 pulses, longest 120 units, supply on 12.97 s, thermistor 846 at the start, 742 lowest.
 - Text page: 220 lines, 14080 pulses, longest 119, supply on 5.42 s, thermistor 780, lowest 767. Feed alone: 80 lines, no pulse, 1.07 s.
 - One DOWN was refused, `Resting { ms: 974 }`: that is `REST_MS` (5 s) in `rust-sdk/apx/src/printer.rs`, a rule of ours; per the owner the stock
-  firmware does not wait between prints.
+  firmware does not wait between prints. Removed the same day (build `13632965db83fa78`, so far emulator only).
 - **Flash CRC `9f7ae883`, not the `7a82267d` of the dump: the flash had changed, and the image read it right.** A new read-only dump the same day
   (`tools/camdump.py`, 10:43, two identical passes, kept out of Git) has that very CRC. It differs from `dumps/stock-flash.bin` in two bytes, both
   in the stock firmware's settings sector: `0x1f8090` `16` -> `15` and `0x1f81fc` `ec` -> `eb`. The second looks like the sector's checksum (it moved by

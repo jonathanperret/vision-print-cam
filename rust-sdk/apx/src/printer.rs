@@ -3,9 +3,9 @@
 //! The print path is printer5's C file, a copy of the stock firmware's that printed on the camera, with every limit it adds: a
 //! capped pulse, the paper checked after each half-line, the head's temperature after each line, a limit on time, a refusal of pages
 //! that are mostly black. This module adds what a program could get wrong around it: a job does not start while the image sensors
-//! write pictures (two pins are shared), it waits for the screen, silences the speaker, lets the card finish its writes, and leaves
-//! five seconds between two jobs, as printer5 does. (A program that drives the SDK's speaker itself, without [`crate::sound`], stops it
-//! first.)
+//! write pictures (two pins are shared), it waits for the screen, silences the speaker, and lets the card finish its writes. Jobs may
+//! follow each other at once, as in the stock firmware; a head that is too hot at the start is refused. (A program that drives the
+//! SDK's speaker itself, without [`crate::sound`], stops it first.)
 //!
 //! A job blocks: about 20 ms a line, some 12 seconds for a full page. USB and the keys are not served meanwhile.
 //!
@@ -17,7 +17,7 @@
 //! ```
 use crate::println;
 use crate::sys::{camera as photo, printer as hw};
-use crate::time::{Instant, TICK_HZ};
+use crate::time::TICK_HZ;
 use core::ffi::CStr;
 use core::mem::MaybeUninit;
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -34,8 +34,6 @@ pub const PHOTO_LINES: usize = photo::PHOTO_PRINT_W as usize;
 pub const TEAR_OFF_LINES: u32 = hw::PST_POST_FEED_LINES;
 /// Lines of the longest [`Printer::feed`].
 pub const MAX_FEED: u32 = hw::PST_LINES_MAX;
-/// The rest between two jobs.
-pub const REST_MS: u32 = 5000;
 
 const _: () = assert!(photo::PHOTO_PRINT_W == hw::PST_PRINT_LINES_MAX && photo::PHOTO_PRINT_H == hw::PST_DOTS);
 
@@ -147,8 +145,6 @@ pub enum PrintError {
     CameraRunning,
     /// The screen's DMA did not come to rest.
     ScreenBusy,
-    /// The last job ended less than [`REST_MS`] ago; wait this long.
-    Resting { ms: u32 },
     /// The page has no line.
     Empty,
     /// The page is mostly black ([`Page::heat_percent`]).
@@ -187,7 +183,6 @@ static mut JOB: MaybeUninit<hw::pst_job> = MaybeUninit::zeroed();
 
 /// The printer.
 pub struct Printer {
-    last_end: Option<Instant>,
     report: Report,
 }
 
@@ -205,7 +200,7 @@ impl Printer {
             return Err(PrintError::Pins(bad));
         }
         TAKEN.store(true, Ordering::Relaxed);
-        Ok(Printer { last_end: None, report: Report::default() })
+        Ok(Printer { report: Report::default() })
     }
 
     /// Prints the page, then moves the paper [`TEAR_OFF_LINES`] on.
@@ -229,20 +224,12 @@ impl Printer {
     pub fn last_report(&self) -> Report {
         self.report
     }
-    /// How long until the next job may start.
-    pub fn rest_left_ms(&self) -> u32 {
-        self.last_end.map_or(0, |end| REST_MS.saturating_sub(end.ms_since()))
-    }
 
     #[allow(non_upper_case_globals)] // the names bindgen gives the outcomes
     fn run(&mut self, page: Option<&Page>, feed: u32) -> Result<Report, PrintError> {
         #[cfg(feature = "camera")]
         if crate::camera::capturing() {
             return Err(PrintError::CameraRunning);
-        }
-        match self.rest_left_ms() {
-            0 => {}
-            ms => return Err(PrintError::Resting { ms }),
         }
         #[cfg(feature = "card")]
         crate::card::settle();
@@ -261,7 +248,6 @@ impl Printer {
             &*job
         };
         if job.supply_raised != 0 {
-            self.last_end = Some(Instant::now());
             self.report = Report {
                 lines: job.lines_printed,
                 fed: job.lines_fed,

@@ -205,7 +205,6 @@ fn print_error(e: PrintError) -> &'static str {
         PrintError::NoPaper => "NO PAPER",
         PrintError::TooHot => "HEAD TOO HOT",
         PrintError::TooDark { .. } => "TOO DARK TO PRINT",
-        PrintError::Resting { .. } => "ONE MOMENT",
         PrintError::Pins(_) => "PRINTER NOT READY",
         _ => "PRINT ERROR",
     }
@@ -314,16 +313,11 @@ impl App {
         self.print();
     }
 
-    /// Prints the page as it stands, waiting out the rest after the last job.
+    /// Prints the page as it stands.
     fn print(&mut self) {
         self.show("PRINTING...", TITLE, &[String::from("Tear off when it stops")]);
         let result = match &mut self.printer {
             Ok(printer) => {
-                let rest = printer.rest_left_ms();
-                if rest > 0 {
-                    println!("devices: the printer rests {rest} ms more");
-                    apx::time::delay_ms(rest + 1);
-                }
                 println!("devices: page of {} lines, {}% heated", self.paper.lines(), self.paper.heat_percent());
                 printer.print(&self.paper)
             }
