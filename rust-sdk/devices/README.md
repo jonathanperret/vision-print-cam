@@ -1,0 +1,96 @@
+# devices: sensors, printer, memory card and flash from Rust
+
+An example program, and the checks, for the four modules added to [`apx`](../apx) on 2026-12-23: `camera`, `printer`, `card`, `flash`.
+**It has run in the emulator only (`emu-rs`, whose sensors, paper and card are invented models), never on the camera.** What did run on
+the camera is the code underneath: printer5's C files for the sensors and the printer, unchanged; the SDK's one-bit card driver
+(`sdboot/`); and the flash set-up, which writes the same registers with the same values in the same order as the reader
+`tools/camdump.py` used to dump this camera's flash (compared line by line with `luxorparts-kdc030d-re/tools/flstub.py`, 2026-12-23).
+
+| Key | Action |
+|---|---|
+| SHUTTER | take a 640 x 480 photo and save it on the card as `/PHOTOS/IMG0001.BMP`, then the next free number |
+| PRINT | take a photo and print it |
+| UP | print a page of text and greys |
+| DOWN | move the paper on, 80 lines |
+| M | the other lens |
+| BACK | what the flash and the card hold |
+| POWER held 3 s | off |
+
+Only SHUTTER writes to the card: a new file, and the directory the first time. Nothing can write the flash.
+
+## Using the modules
+
+```toml
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "camera", "printer", "card", "flash"] }
+```
+
+```rust
+let mut printer = Printer::init()?;                 // strobe low, pins checked; nothing heats or moves
+let mut camera = Camera::take().unwrap();
+camera.start(Lens::Front)?;
+if let Some(picture) = camera.poll() {              // 320 x 240, NV21; the buffer goes back when `picture` is dropped
+    board.display.present_live(&picture);           // turned and in step with the panel: no tearing
+}
+let photo = camera.take_photo()?;                   // 640 x 480; the capture is stopped until camera.resume()
+
+let card = Card::mount()?;
+let mut file = card.open_with("/NOTE.TXT", Mode::CreateNew)?;
+writeln!(file, "hello")?;                           // core::fmt::Write
+file.close()?;                                      // files borrow the card: no unmounting under them
+
+let mut page = Page::take(200).unwrap();            // 384 dots x 200 lines, an embedded-graphics target in Gray8
+Text::new("Hello", Point::new(10, 40), style).draw(&mut page)?;
+printer.print(&page)?;                              // or page.photo(&photo)
+
+let mut header = [0; 512];
+Flash::open()?.read(0, &mut header)?;               // read only
+```
+
+Each module needs its C files linked; the [Makefile](Makefile) names them. What the modules enforce, so that programs need not know:
+
+- **Printer and sensors share two pins** (PD13, PD15): a job is refused (`CameraRunning`) while the capture runs, and the sensors do not
+  start if the head's supply reads on.
+- **The paper sensor shares the UART's pin, and nothing else may run while the head heats:** a job first waits for the screen, silences
+  the speaker, lets the card finish its writes and empties the UART. A job blocks: about 20 ms a line by printer4's measurement.
+- printer5's limits all stay (pulse length, temperature, paper, time, pages that are mostly black), and its five seconds between jobs.
+  Its count of 16 jobs per launch was the program's own and is not repeated. A panic drives the strobe low before anything else.
+- **The flash cannot be written:** the erase and program functions are not declared. The SDK's drivers also answer commands of the USB
+  debug link (erase and program the flash, write raw sectors, format the card); the Makefile renames those entry points so the linker drops
+  them, and fails if any of that code is in the image. (Without the renaming it is, and the build does fail: tried.)
+- The card stays on one data line: the others are the printer's motor.
+
+`apx::sound` needs the gapless streaming of the DOOM port's SDK copy, which the standalone SDK lacks, so it is now a feature (on by
+default) that images like this one leave off.
+
+## Build and check
+
+```sh
+make                      # build/devices.elf, build/devices.manifest.json (Rust toolchain: ../toolchain)
+./run_emu_checks.sh       # about 5 minutes; reports in emu-out/
+```
+
+The built image is in Git (`build/devices.elf`, its manifest and segments; build `f46c853cb2aa6f7b`). Results of 2026-12-23, **in the
+emulator**, 16 runs with printer5's checks:
+
+| What | Result |
+|---|---|
+| Text page, twice; photo from each lens; photo printed after one was saved | every head pass equals the page's bytes; printer5's figures (32,768 pulses for 512 lines, longest 120 units); the second page waited out the rest |
+| Print asked for while the live picture runs | refused, `CameraRunning` |
+| No paper; paper out after 80 lines; head hot at the start; head hot after 80 lines | `NoPaper`, `NoPaper`, `TooHot`, `TooHot`, supply off each time |
+| Head supply found on; a motor line found high | sensors and printer not touched, or printer not used |
+| Flash | all 2 MiB have the CRC of `dumps/stock-flash.bin`, in every run |
+| Card | a file read whole; photos saved as `IMG0001`, `IMG0002`, and `IMG0042` beside an existing `IMG0041`; read back by a FAT32 reader of the check's own: every pixel right, the other files unchanged, no lost cluster |
+| No card; an unformatted card | said so; the unformatted card left untouched |
+| Register writes, in the runs and in the disassembly | the flash and card drivers change only the bits listed in `tools/p5check.py`; everything else as printer5's rules allow; nothing but printer5's code writes while the head's supply is on |
+
+![live picture](shots/live.png) ![the text page as the emulator draws the paper](shots/page-paper.png)
+
+One thing the runs found: turning a live picture takes 13 ms without a poll, and a reading of the key ladder is given up after 5, so key
+presses could be missed for seconds. `present_live` now reads the ladder to the end before and after.
+
+The demo, Pocket Dimensional 1000 and preview-rs were rebuilt before and after this change with the same build number: the last two are
+byte for byte the same; the demo's code moved by four bytes and its four scripted sessions give the same screenshots and sound. Their
+images in Git are unchanged.
+
+**Not known until it runs on the camera:** the whole of it, and in particular the card working while the sensors run, the flash read
+from an image of ours, and saving times (`../../CAMERA-TESTS.md`, R1).

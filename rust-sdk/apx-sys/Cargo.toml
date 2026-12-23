@@ -8,3 +8,11 @@ publish = false
 [lib]
 test = false
 bench = false
+
+# Raw declarations of the devices the plain bindings leave out (../bindgen-devices.sh). The program's Makefile must link the C behind
+# the ones it turns on: see ../devices/Makefile.
+[features]
+flash = []
+card = []
+camera = []
+printer = []

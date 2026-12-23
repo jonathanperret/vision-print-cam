@@ -194,6 +194,9 @@ pub struct Display {
     lut_u: [u8; 256],
     lut_v: [u8; 256],
     stats: DisplayStats,
+    /// The rotation [`Display::present`] sends in, when [`Display::present_live`] has switched the panel to its own order.
+    #[cfg(feature = "camera")]
+    rotated: Option<sys::apx_display_rotation>,
 }
 
 impl Display {
@@ -215,7 +218,10 @@ impl Display {
             planes.y[i].fill(0);
             planes.vu[i].fill(128);
         }
-        let mut d = Display { ready, cur: 0, lut_y: [0; 256], lut_u: [128; 256], lut_v: [128; 256], stats: DisplayStats::default() };
+        let mut d = Display { ready, cur: 0, lut_y: [0; 256], lut_u: [128; 256], lut_v: [128; 256], stats: DisplayStats::default(),
+            #[cfg(feature = "camera")]
+            rotated: None,
+        };
         d.set_palette(&Palette::black());
         d
     }
@@ -240,6 +246,12 @@ impl Display {
         if !self.ready {
             return false;
         }
+        // After a live picture, which lies across both sets.
+        #[cfg(feature = "camera")]
+        if self.rotated.is_some() && !wait_idle() {
+            self.stats.dropped += 1;
+            return false;
+        }
         let cur = self.cur;
         // SAFETY: set `cur` is not being sent: the previous present() was accepted, so the transfer before it (from this set) ended.
         let planes = unsafe { &mut *&raw mut PLANES };
@@ -248,6 +260,12 @@ impl Display {
         self.stats.convert_us = t0.us_since();
         let t1 = Instant::now();
         loop {
+            #[cfg(feature = "camera")]
+            if let Some(rotation) = self.rotated
+                && unsafe { sys::apx_display_set_rotation(rotation) } == 0
+            {
+                self.rotated = None;
+            }
             let r = unsafe {
                 sys::apx_display_blit_nv21(
                     0,
@@ -278,6 +296,47 @@ impl Display {
         true
     }
 
+    /// Waits until the screen's DMA is at rest (at most half a second). Returns whether it is.
+    pub fn wait_idle(&self) -> bool {
+        wait_idle()
+    }
+
+    /// Shows a live picture of the image sensors. The picture is turned in software into the panel's own order and its sending starts at
+    /// the panel's tearing-effect event, as the preview image does on the camera (no tearing there; the turn took 13 ms). The first
+    /// call measures the panel's period, which takes about five refreshes. [`present`](Self::present) can be used in between.
+    #[cfg(feature = "camera")]
+    pub fn present_live(&mut self, picture: &crate::camera::LiveFrame<'_>) -> bool {
+        if !self.ready || !wait_idle() {
+            self.stats.dropped += 1;
+            return false;
+        }
+        if self.rotated.is_none() {
+            let before = unsafe { sys::apx_display_get_rotation() };
+            if !raw::set_panel_order() {
+                return false;
+            }
+            self.rotated = Some(before);
+            if !raw::te_info_enabled() {
+                raw::set_te_sync(true);
+            }
+        }
+        let t0 = Instant::now();
+        // SAFETY: no transfer runs (wait_idle), so nothing reads the planes; Panel is bytes, no larger and no more aligned than Planes.
+        let panel = unsafe { &mut *(&raw mut PLANES).cast::<Panel>() };
+        crate::keys::read_through();
+        turn(picture.luma(), picture.chroma(), panel);
+        crate::keys::read_through();
+        self.stats.convert_us = t0.us_since();
+        // SAFETY: the planes are static, and both present() and this function wait for this transfer before writing them.
+        let sent = unsafe { raw::blit_nv21(0, 0, HEIGHT as u32, WIDTH as u32, panel.luma.as_ptr(), panel.chroma.as_ptr(), PANEL_PITCH as u32) };
+        if sent {
+            self.stats.frames += 1;
+        } else {
+            self.stats.dropped += 1;
+        }
+        sent
+    }
+
     pub fn stats(&self) -> DisplayStats {
         let mut s = self.stats;
         unsafe {
@@ -303,6 +362,49 @@ impl Display {
                 let v = (lv[a] as u32 + lv[b] as u32 + lv[e] as u32 + lv[f] as u32) >> 2;
                 let u = (lu[a] as u32 + lu[b] as u32 + lu[e] as u32 + lu[f] as u32) >> 2;
                 *oc = [v as u8, u as u8]; // NV21: V first
+            }
+        }
+    }
+}
+
+/// See [`Display::wait_idle`].
+pub(crate) fn wait_idle() -> bool {
+    let start = Instant::now();
+    while unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_BUSY {
+        crate::service();
+        if start.ms_since() > 500 {
+            return false;
+        }
+    }
+    true
+}
+
+#[cfg(feature = "camera")]
+const PANEL_PITCH: usize = 256;
+#[cfg(feature = "camera")]
+#[repr(C, align(32))]
+struct Panel {
+    luma: [u8; PANEL_PITCH * WIDTH],
+    chroma: [u8; PANEL_PITCH * WIDTH / 2],
+}
+/// The turned picture shares the memory of [`PLANES`]: only one of the two is ever being sent.
+#[cfg(feature = "camera")]
+const _: () = assert!(size_of::<Panel>() <= size_of::<Planes>() && align_of::<Panel>() <= align_of::<Planes>());
+
+/// 320 x 240 NV21 into the panel's 240 x 320: picture column x is panel line 319 - x. In blocks, for the cache.
+#[cfg(feature = "camera")]
+fn turn(luma: &[u8; WIDTH * HEIGHT], chroma: &[u8; WIDTH * HEIGHT / 2], out: &mut Panel) {
+    for (n, rows) in luma.as_chunks::<{ 16 * WIDTH }>().0.iter().enumerate() {
+        for (x, line) in out.luma.as_chunks_mut::<PANEL_PITCH>().0.iter_mut().rev().enumerate() {
+            for (o, row) in line[16 * n..16 * n + 16].iter_mut().zip(rows.as_chunks::<WIDTH>().0) {
+                *o = row[x];
+            }
+        }
+    }
+    for (n, rows) in chroma.as_chunks::<{ 8 * WIDTH }>().0.iter().enumerate() {
+        for (x, line) in out.chroma.as_chunks_mut::<PANEL_PITCH>().0.iter_mut().rev().enumerate() {
+            for (o, row) in line[16 * n..16 * n + 16].as_chunks_mut::<2>().0.iter_mut().zip(rows.as_chunks::<WIDTH>().0) {
+                *o = [row[2 * x], row[2 * x + 1]];
             }
         }
     }
@@ -416,6 +518,9 @@ pub mod raw {
         let mut info = TeInfo::default();
         unsafe { apx_display_get_te_info(&mut info) };
         info
+    }
+    pub(crate) fn te_info_enabled() -> bool {
+        te_info().enabled != 0
     }
     pub fn last_transfer_ticks() -> u32 {
         unsafe { sys::apx_display_last_transfer_ticks() }

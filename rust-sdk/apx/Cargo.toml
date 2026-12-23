@@ -10,14 +10,26 @@ test = false
 bench = false
 
 [features]
-default = ["panic-handler", "global-allocator"]
+default = ["panic-handler", "global-allocator", "sound"]
 # A panic handler that reports on the UART and the USB log and shows the message on the screen.
 panic-handler = []
 # Rust's heap over picolibc's malloc (the SDK's sbrk heap, APX_HEAP_SIZE bytes).
 global-allocator = []
+# The synthesiser on the speaker. It needs the gapless streaming of the DOOM port's copy of the SDK (apx_audio_stream_*), which the
+# standalone SDK lacks: an image built on that one turns this off (default-features = false).
+sound = []
 # The panel's tearing-effect synchronisation (apx_display_set_te_sync, apx_display_get_te_info): only in the standalone SDK
 # (appotech-sdk, display_st7789.c with APX_LCD_TE_SYNC), not in the DOOM port's copy the demo links, hence opt-in.
 te-sync = []
+# The devices. Off by default; each needs the C files behind it linked by the program's Makefile (../devices/Makefile has all four).
+# The SPI flash, read only: spi.c of the standalone SDK, compiled with its USB command renamed away.
+flash = ["apx-sys/flash"]
+# The memory card (FAT32, exFAT): sd.c, storage.c, fatfs_diskio.c and FatFs of the standalone SDK.
+card = ["apx-sys/card"]
+# The two image sensors: printer5's sensor_stock.c and capture_stock.c. Buffers: 230 KB in .screen_buffer, 450 KB in .large_buffer.
+camera = ["apx-sys/camera", "te-sync"]
+# The thermal printer: printer5's printer_stock.c, stock_loops.S and photo.c. Buffer: 192 KB in .jpeg_buffer.
+printer = ["apx-sys/printer", "apx-sys/camera"]
 
 [dependencies]
 apx-sys = { path = "../apx-sys" }

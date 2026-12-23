@@ -3,7 +3,10 @@
 //! The C SDK does the hardware (start-up, clocks, USB debug link, UART, key ladder, screen DMA, speaker DMA); this crate gives it a
 //! Rust shape. Everything is polled, as in the SDK: call [`service`] at least every few milliseconds (every wait in this crate does).
 //!
-//! What is deliberately not here: the flash, the SD card, the image sensors and the printer. Nothing in this crate drives a pin.
+//! The flash (read only), the memory card, the image sensors and the printer are in [`flash`], [`card`], [`camera`] and [`printer`],
+//! each behind a feature of the same name, off by default: without them the image contains no code that touches those devices.
+//! Nothing here can write the camera's flash or format a card. The rules that keep the devices out of each other's way (the sensors
+//! and the print head share two pins, the paper sensor and the UART another) are enforced by the modules, not left to the program.
 //!
 //! ```ignore
 //! let mut board = apx::Board::init();
@@ -20,15 +23,25 @@ extern crate alloc;
 
 pub use apx_sys as sys;
 
+#[cfg(feature = "sound")]
 mod global;
+#[cfg(feature = "camera")]
+pub mod camera;
+#[cfg(feature = "card")]
+pub mod card;
 pub mod console;
 pub mod display;
+#[cfg(feature = "flash")]
+pub mod flash;
 #[cfg(feature = "global-allocator")]
 pub mod heap;
 pub mod keys;
 pub mod mem;
 #[cfg(feature = "panic-handler")]
 mod panic;
+#[cfg(feature = "printer")]
+pub mod printer;
+#[cfg(feature = "sound")]
 pub mod sound;
 mod stubs;
 pub mod time;
@@ -44,6 +57,7 @@ pub struct Board {
     pub display: Display,
     /// The 320 x 240 indexed picture the program draws in; [`Display::present`] sends it.
     pub frame: Frame,
+    #[cfg(feature = "sound")]
     /// Whether the speaker started ([`sound`] is silent otherwise).
     pub sound: bool,
 }
@@ -68,8 +82,13 @@ impl Board {
         }
         let display = Display::init();
         let frame = Frame::take();
-        let sound = sound::init();
-        Board { keys: Keys::new(), display, frame, sound }
+        Board {
+            keys: Keys::new(),
+            display,
+            frame,
+            #[cfg(feature = "sound")]
+            sound: sound::init(),
+        }
     }
 }
 
@@ -82,6 +101,7 @@ pub fn service() {
         sys::apx_display_poll();
         sys::apx_maintenance(); // watchdog, UART, speaker DMA
     }
+    #[cfg(feature = "sound")]
     sound::pump();
 }
 

@@ -33,7 +33,22 @@ Do not enable interrupts while the print head supply (PB6) is on: anything that 
 
 | # | Test | What it settles |
 |---|---|---|
-| R1 | The example program using flash (read only), memory card, sensors and printer, once it is merged; so far emulator only | the safe Rust layer on real hardware. Use a card whose contents are backed up |
+| R1 | `rust-sdk/devices/`, build `f46c853cb2aa6f7b` (steps below); so far emulator only | the safe Rust layer on real hardware: flash read by an image of ours, card used while the sensors run, photo saved, photo and text printed |
+
+Steps for R1 (RAM only; the flash is only read; **SHUTTER adds files to the card**, in `/PHOTOS`, so use the 2 GB card whose contents are
+backed up; paper in the camera, battery charged):
+
+1. Camera on with the card, plugged in, the broker running. `.venv/bin/python tools/ramlaunch.py rust-sdk/devices/build/devices.manifest.json`.
+   After a second or two the front lens's live picture shows, with a line of help at the bottom. Is it upright, in natural colours, free of tearing?
+2. `.venv/bin/python tools/apxd.py logs`: expect `printer Ok("ready")` and `flash 5e4015 ... crc 7a82267d` (the CRC of `dumps/stock-flash.bin`;
+   another value means the flash was read wrongly, or has changed since the dump).
+3. BACK: the screen lists the flash and the card's files. BACK again: the live picture returns.
+4. SHUTTER: "SAVING...", then `/PHOTOS/IMG0001.BMP`. Then M (the other lens) and SHUTTER again.
+5. DOWN: the paper moves 80 lines, nothing is heated. If it does not, stop here.
+6. UP: a framed text page with sixteen greys. Is the text readable, not mirrored? At any smell or smoke: POWER held 3 s once the job ends, unplug, and do not go on.
+7. Wait five seconds; PRINT: a photo, as printer5 prints them.
+8. `tools/apxd.py logs` again and keep it in `logs/` (it has the saving time and each job's pulses and temperatures).
+9. POWER held 3 s: off. Then look at the two BMP files on a computer, and that the card's other files are intact.
 
 ## Left open by earlier work (from AGENTS.md)
 

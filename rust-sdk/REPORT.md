@@ -103,6 +103,12 @@ In `emu-rs` (`demo/run-emu.sh`): every screen at 30 frames per second, 6.4 ms pe
 for 40 s without an underrun, the heap back to 128 bytes after each screen, the deliberate panic shown on screen, and POWER held
 3 s ending in the power-off sequence. Image: 220 KB loaded, 164 KB of it Rust. Screenshots in `shots/demo/`. Later launched on the camera (2026-12-21, see `demo/README.md`); owner: "worked great".
 
+## The camera's own devices
+
+[devices/](devices/README.md) (2026-12-23, **emulator only so far**) adds the image sensors, the printer, the memory card and the flash
+(read only) to `apx`, each behind a feature, with an example program that uses all four and contains no `unsafe` beyond its exported
+entry point. The raw declarations come from [bindgen-devices.sh](bindgen-devices.sh).
+
 ## Installed size of the toolchain
 
 Measured on 2026-12-20 with `du -sh` in the cloud machine (x86-64 Linux), build directories not counted.

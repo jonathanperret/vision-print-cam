@@ -267,6 +267,17 @@ pub fn stats() -> (u32, u32) {
     (SYNTH.with(|s| s.blocks), unsafe { sys::apx_audio_stream_underruns() })
 }
 
+/// Silences every voice and stops the speaker's DMA; [`crate::service`] starts it again. For the printer, which wants nothing running.
+#[cfg(feature = "printer")]
+pub(crate) fn halt() {
+    stop_all();
+    SYNTH.with(|s| {
+        if s.ready {
+            unsafe { sys::apx_audio_stop() };
+        }
+    });
+}
+
 pub(crate) fn pump() {
     SYNTH.with(|s| {
         if !s.ready {

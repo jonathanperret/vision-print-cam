@@ -6,3 +6,24 @@
 #![no_std]
 #![allow(non_camel_case_types, non_upper_case_globals, non_snake_case, dead_code, clippy::all)]
 include!("bindings.rs");
+
+/// The SPI flash, read side only (`../bindgen-devices.sh`; appotech-sdk `spi.h`).
+#[cfg(feature = "flash")]
+pub mod flash {
+    include!("flash.rs");
+}
+/// The memory card: the SDK's storage layer and FatFs, without formatting (`../bindgen-devices.sh`; appotech-sdk `storage.h`, `ff.h`).
+#[cfg(feature = "card")]
+pub mod card {
+    include!("card.rs");
+}
+/// The two image sensors and the capture block: printer5's `sensor_stock.h`, `capture_stock.h`, `photo.h` (`../bindgen-devices.sh`).
+#[cfg(feature = "camera")]
+pub mod camera {
+    include!("camera.rs");
+}
+/// The thermal printer: printer5's `printer_stock.h` (`../bindgen-devices.sh`).
+#[cfg(feature = "printer")]
+pub mod printer {
+    include!("printer.rs");
+}

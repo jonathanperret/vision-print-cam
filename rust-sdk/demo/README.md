@@ -17,7 +17,7 @@ logs end there. The owner reports that it "worked great on the camera" (2026-12-
 | INFO | Build, uptime, heap, memory layout, display, sound and UART counters, frame time per screen against 33 ms | PRINT held 2 s panics on purpose |
 
 Everywhere: BACK returns to the menu, POWER held 3 s turns the camera off (a progress bar from 0.3 s). Nothing touches the flash, the
-memory card, the image sensors or the printer; no pin is driven by this program or by `apx`.
+memory card, the image sensors or the printer; no pin is driven by this program, nor by `apx` with the features it uses.
 
 ![menu](../shots/demo/menu.png) ![fire](../shots/demo/fire.png)
 ![space](../shots/demo/space-ico.png) ![rocks](../shots/demo/rocks-play2.png)

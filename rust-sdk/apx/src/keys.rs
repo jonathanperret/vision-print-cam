@@ -106,3 +106,13 @@ impl Keys {
         info
     }
 }
+
+/// Reads the ladder to the end of a conversion (at most about 120 us). One takes several polls and is given up 5 ms after it starts, so
+/// around work that keeps the CPU longer than that, polling now and then can miss every one of them.
+#[cfg(feature = "camera")]
+pub(crate) fn read_through() {
+    let start = crate::time::Instant::now();
+    while start.ticks_since() < 4 {
+        unsafe { sys::apx_buttons_poll() };
+    }
+}
