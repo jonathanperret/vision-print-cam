@@ -46,6 +46,9 @@ pub enum End {
     Off,
 }
 
+/// More than a second of film.
+const BEHIND: usize = 256 << 10;
+
 impl Video {
     pub fn new() -> Video {
         Video { mic: Mic::take().unwrap(), exposure: Exposure::new(6), web_exposure: Exposure::new(5), count: (0, 0, Instant::now()), message: None }
@@ -114,7 +117,14 @@ impl Video {
             Ok(card) => card,
             Err(e) => return self.fail(card_trouble(t, e)),
         };
+        // some cards stop for a third of a second now and then: the film goes on meanwhile
+        if let Err(e) = card.write_behind(Some(vec![0; BEHIND])) {
+            println!("camera: writes will wait for the card: {e:?}");
+        }
         let end = self.film(board, s, t, &card, store, photography.camera());
+        if let Err(e) = card.write_behind(None) {
+            println!("camera: the end of the film: {e:?}");
+        }
         store.give(card);
         end
     }
@@ -147,7 +157,7 @@ impl Video {
             let (mut off, mut stop, mut failed) = (false, false, None);
             let mut status = Status::Recording;
             // the longest wait between two pictures
-            let (mut last, mut longest) = (None::<Instant>, 0);
+            let (mut last, mut longest, mut behind) = (None::<Instant>, 0, 0);
             while status == Status::Recording && !stop {
                 apx::service();
                 // the computer's reads, a few at a time: it gives up on one after 30 s
@@ -171,6 +181,7 @@ impl Video {
                         Ok(now) => status = now,
                         Err(e) => failed = Some(e),
                     }
+                    behind = card.behind().max(behind);
                     self.tick(true);
                     drop(frame);
                     self.label(board, camera, Some(from.ms_since() / 1000));
@@ -198,7 +209,7 @@ impl Video {
                 }
             }
             match recorder.finish(Some(self.mic.rate())) {
-                Ok(done) => println!("camera: {name}: {} frames, {} pictures, {} ms, {} bytes, {} blocks of sound lost; longest wait between two pictures {longest} ms, longest card write {} ms, {} over 100 ms",
+                Ok(done) => println!("camera: {name}: {} frames, {} pictures, {} ms, {} bytes, {} blocks of sound lost; longest wait between two pictures {longest} ms, longest card write {} ms, {} over 100 ms, at most {behind} bytes behind",
                     done.frames, done.pictures, done.ms, done.bytes, self.mic.lost(), done.longest_write_ms, done.slow_writes),
                 Err(e) => failed = failed.or(Some(e)),
             }
