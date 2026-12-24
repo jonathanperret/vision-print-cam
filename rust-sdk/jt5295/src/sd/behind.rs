@@ -7,7 +7,7 @@ use super::*;
 /// 3 ms: a card busy for longer may be so for hundreds.
 const SHORT: u32 = SECOND / 330;
 
-#[derive(Clone, Copy, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Phase {
     /// The oldest sector is still to be sent.
     Idle,
@@ -28,6 +28,8 @@ pub struct Queue {
     pub count: usize,
     phase: Phase,
     since: u32,
+    /// What the controller said when the last sector had gone.
+    status: u32,
     failures: u32,
     /// When the last [`Queue::poll`] ended.
     left: u32,
@@ -43,6 +45,7 @@ impl Queue {
         count: 0,
         phase: Phase::Idle,
         since: 0,
+        status: 0,
         failures: 0,
         left: 0,
     };
@@ -86,16 +89,24 @@ impl Queue {
         if self.count == 0 {
             return false;
         }
-        let known = (card.identity, card.sectors);
         match self.advance(card) {
             Ok(on) => on,
             Err(_) => {
-                self.phase = Phase::Idle;
+                let (status, now) = (get::<CONTROL>(), time::ticks());
+                let (phase, waited) = (core::mem::replace(&mut self.phase, Phase::Idle), now.wrapping_sub(self.since));
                 self.failures += 1;
-                if !card.ready || card.protected {
-                    self.give_up(card);
-                } else if self.failures > 2 || card.restart().is_err() || (card.identity, card.sectors) != known {
-                    card.off();
+                if self.failures == 1 {
+                    crate::println!(
+                        "sd: sector {} not written: {phase:?} for {waited} ticks, status {:08x} now {status:08x}, CMD{} said {:08x}, {} waiting",
+                        self.number(0), self.status, card.last.0, card.last.1, self.count
+                    );
+                }
+                let result = if !card.ready || card.protected { Err(Error::Io) } else { card.again(self.failures) };
+                if result.is_err() || self.failures == 1 {
+                    let ms = time::ticks().wrapping_sub(now) * 1000 / time::HZ;
+                    crate::println!("sd: {} after {ms} ms, try {}", if result.is_ok() { "ready again" } else { "given up" }, self.failures);
+                }
+                if result.is_err() {
                     self.give_up(card);
                 }
                 true
@@ -139,6 +150,7 @@ impl Queue {
                 if status & DATA_DONE == 0 {
                     return if waited > SECOND / 2 { Err(Error::Io) } else { Ok(false) };
                 }
+                self.status = status;
                 Card::acknowledge(DATA_DONE);
                 Card::taken(status)?;
                 let sector = self.number(0);

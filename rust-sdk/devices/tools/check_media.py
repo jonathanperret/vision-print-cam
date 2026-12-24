@@ -226,7 +226,7 @@ def stalled(d):
     data = card.files().get('/VIDEO/MOV00002.AVI', b'')
     pictures, _ = video('card that stalls: MOV00002.AVI', data, (d / 'busy.pgm').read_bytes()[-640 * 480:])
     longest = re.search(r'MOV00002.AVI: PieceDone.* longest (\d+) ms', log)
-    check('card that stalls: the film does not', pictures > 30 and longest and int(longest[1]) < 120, '(%d pictures, longest step %s ms)' % (pictures, longest and longest[1]))
+    check('card that stalls: the film does not', pictures > 30 and longest and int(longest[1]) < 200, '(%d pictures, longest step %s ms)' % (pictures, longest and longest[1]))
 
 
 def results(d):

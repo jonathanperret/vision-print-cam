@@ -6,7 +6,7 @@
 //! - While a reading is open the next sector is already asked for, into the caller's buffer if this call wants it, or else into one of two blocks here.
 //!   The card starts it a microsecond after the last one; asked for later, each sector takes twice the time (measured).
 //! - An open writing is ended after 50 ms without another, since what it wrote is not safe before.
-//! - What fails is tried again after starting the card again, if it is still the same one.
+//! - What fails is tried again: twice after ending what is open, then twice after starting the card again, if it is still the same one.
 //!
 //! Every wait for the card calls [`service::poll`] and [`service::waiting`], some 40 microseconds apart: a program can work meanwhile, in a function given
 //! to `service::on_poll`. If that function uses the card, it gets [`Error::Busy`].
@@ -105,6 +105,8 @@ pub struct Card {
     address: u32,
     sectors: u32,
     identity: [u32; 4],
+    /// The last command, and the card's reply to it: for the log when something fails.
+    last: (u32, u32),
     /// Called while waiting, and every 8 sectors.
     pub serve: Option<fn()>,
 }
@@ -126,6 +128,7 @@ impl Card {
         address: 0,
         sectors: 0,
         identity: [0; 4],
+        last: (0, 0),
         serve: None,
     };
 
@@ -180,6 +183,7 @@ impl Card {
         });
         let status = self.wait(COMMAND_DONE, SECOND / 10);
         let reply = get::<ARGUMENT>();
+        self.last = (command, reply);
         Self::acknowledge(COMMAND_DONE);
         if status? & NO_REPLY != 0 && command != 0 {
             return Err(Error::Io);
@@ -290,6 +294,30 @@ impl Card {
         if result.is_err() {
             self.off();
         }
+    }
+
+    /// After a failure, the card's `failures`th in a row: ready for the same sector again, or [`Error::Io`]. The first two times what is open is
+    /// ended and the card waited for, since a card that is started again while it still programs may lose what it took before; then it is
+    /// started again, if it is still the same one.
+    fn again(&mut self, failures: u32) -> Result<(), Error> {
+        if failures <= 2 {
+            (self.open, self.ahead) = (Open::Nothing, null_mut());
+            put::<DMA_LENGTH>(0);
+            Self::acknowledge(DATA_DONE);
+            // Either may be refused, for there may be nothing to end; the second takes the note the card made of that.
+            let _ = self.command(12, 0);
+            let _ = self.programmed();
+            let _ = self.command(13, self.address);
+            if self.settle().is_ok() {
+                return Ok(());
+            }
+        }
+        let card = (self.identity, self.sectors);
+        if failures > 4 || self.restart().is_err() || (self.identity, self.sectors) != card {
+            self.off();
+            return Err(Error::Io);
+        }
+        Ok(())
     }
 
     /// 0x0205c39c, the one-bit path: the pins PA0 to PA2 and the controller.
@@ -492,7 +520,7 @@ impl Card {
         if go_on { self.programmed() } else { self.settle() }
     }
 
-    /// Does `one` for each sector; again from the one that failed, after starting the card again, twice at the most.
+    /// Does `one` for each sector; again from the one that failed, four times at the most.
     fn each(&mut self, first: u32, count: u32, writing: bool, mut one: impl FnMut(&mut Card, u32) -> Result<(), Error>) -> Result<(), Error> {
         if !self.ready {
             return Err(Error::NoCard);
@@ -517,11 +545,7 @@ impl Card {
                 continue; // it said so: the card itself is well
             }
             failures += 1;
-            let card = (self.identity, self.sectors);
-            if failures > 2 || self.restart().is_err() || (self.identity, self.sectors) != card {
-                self.off();
-                return Err(Error::Io);
-            }
+            self.again(failures)?;
         }
         Ok(())
     }

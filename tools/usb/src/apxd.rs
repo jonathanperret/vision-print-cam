@@ -34,7 +34,8 @@ const REGISTERS: u8 = 2;
 
 const VENDOR: u16 = 0x1908;
 /// Where there is no debug link: the camera as a disk (the loader's ids too), and as a webcam.
-const CONTROL_LINKS: [(u16, &str); 2] = [(0x3319, "JT5295 SDK Mass Storage"), (0x3317, "JT5295 SDK Camera")];
+const CONTROL_LINKS: [(u16, &str); 3] =
+    [(0x3318, "JT5295 SDK Mass Storage"), (0x3319, "JT5295 SDK Mass Storage"), (0x3317, "JT5295 SDK Camera")];
 const VENDOR_REQUEST: u8 = 0xa0;
 
 enum Link {
