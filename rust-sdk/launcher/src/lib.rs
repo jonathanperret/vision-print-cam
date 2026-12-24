@@ -13,10 +13,12 @@ mod draw;
 #[rustfmt::skip]
 mod font;
 mod kernel;
+mod thumbnail;
 
-use alloc::{format, string::String, vec::Vec};
+use alloc::{boxed::Box, format, string::String, vec::Vec};
 use apx::{
     Board, Key,
+    display::Picture,
     println,
     time::{Instant, TICK_HZ},
 };
@@ -27,6 +29,8 @@ const FRAME_TICKS: u32 = TICK_HZ / 30;
 const TOP: i32 = 38;
 const BOTTOM: i32 = 216;
 const ROW: i32 = 44;
+/// Pictures in the list, for the memory's sake (2.6 KB each); the programs after them keep their letter.
+const PICTURES: usize = 32;
 /// Positions move in 1/16 pixel.
 const FINE: i32 = 16;
 
@@ -36,6 +40,8 @@ struct Program {
     file: File,
     /// Whether the whole file is good, once known: the list is on the screen before that.
     checked: Option<Result<(), Error>>,
+    /// Its small picture, once looked for: the list is on the screen before that too.
+    picture: Option<Option<Box<[u8]>>>,
 }
 
 /// The name without `.elf`, otherwise as it is on the card.
@@ -100,7 +106,7 @@ impl App {
             match kernel::next() {
                 Ok(Some((file, name))) if is_program(&name) => {
                     let checked = bad.contains(&file).then_some(Err(Error::Read));
-                    self.programs.push(Program { title: title(&name), name, file, checked });
+                    self.programs.push(Program { title: title(&name), name, file, checked, picture: None });
                 }
                 Ok(Some(_)) => {}
                 Ok(None) => break,
@@ -113,6 +119,21 @@ impl App {
         self.programs.sort_by_key(|p| p.name.to_lowercase());
         self.selected = self.selected.min(self.programs.len().saturating_sub(1));
         println!("launcher: card {:?}, {} programs", self.card, self.programs.len());
+    }
+
+    /// Reads the pictures still missing, those next to the selected program first, for about 60 ms. Returns whether there was anything to read.
+    fn read_pictures(&mut self) -> bool {
+        let (start, selected, mut some) = (Instant::now(), self.selected, false);
+        while start.ms_since() < 60 {
+            let missing = self.programs.iter().enumerate().take(PICTURES).filter(|(_, p)| p.picture.is_none());
+            let Some((n, _)) = missing.min_by_key(|(n, _)| n.abs_diff(selected)) else { break };
+            self.programs[n].picture = Some(thumbnail::read(self.programs[n].file).map(|p| thumbnail::small(&p)));
+            some = true;
+        }
+        if some && self.programs.iter().take(PICTURES).all(|p| p.picture.is_some()) {
+            println!("launcher: {} pictures", self.programs.iter().filter(|p| matches!(p.picture, Some(Some(_)))).count());
+        }
+        some
     }
 
     /// The result of a program's check. If it is the card that failed, it is started again, or found to be gone.
@@ -152,24 +173,30 @@ impl App {
         } else {
             draw::round_rect(f, 8, TOP + self.mark / FINE - scroll + 1, 304, ROW - 2, 9, draw::HIGHLIGHT);
         }
+        let mut pictures = Vec::new();
         for (n, p) in self.programs.iter().enumerate() {
             let y = TOP + n as i32 * ROW - scroll;
             if y <= TOP - ROW || y >= BOTTOM {
                 continue;
             }
             let c = n as u8; // neighbours differ
-            draw::round_rect(f, 16, y + 6, 32, 32, 7, draw::tile(c));
-            let letter = &draw::initial(&p.title);
-            draw::text(f, &NAME, letter, 32 - draw::width(&NAME, letter) / 2, y + 11, draw::on_tile(c));
+            match (&p.picture, p.checked) {
+                (Some(Some(nv21)), None | Some(Ok(()))) => pictures.push(Picture { x: 14, y: y + 4, width: thumbnail::SMALL_WIDTH, nv21 }),
+                _ => {
+                    draw::round_rect(f, 22, y + 6, 32, 32, 7, draw::tile(c));
+                    let letter = &draw::initial(&p.title);
+                    draw::text(f, &NAME, letter, 38 - draw::width(&NAME, letter) / 2, y + 11, draw::on_tile(c));
+                }
+            }
             match p.checked {
                 Some(Err(e)) => {
-                    draw::text_within(f, &NAME, &p.title, 60, y + 3, 300, draw::GREY);
-                    draw::text(f, &SMALL, reason(e), 60, y + 25, draw::ORANGE);
+                    draw::text_within(f, &NAME, &p.title, 72, y + 3, 300, draw::GREY);
+                    draw::text(f, &SMALL, reason(e), 72, y + 25, draw::ORANGE);
                 }
                 _ => {
                     let s = size(p.file.size);
                     let right = 300 - draw::width(&SMALL, &s);
-                    draw::text_within(f, &NAME, &p.title, 60, y + 11, right - 10, draw::WHITE);
+                    draw::text_within(f, &NAME, &p.title, 72, y + 11, right - 10, draw::WHITE);
                     draw::text(f, &SMALL, &s, right, y + 15, draw::GREY);
                 }
             }
@@ -187,27 +214,31 @@ impl App {
             None if n > 0 => draw::centred(f, &SMALL, "SHUTTER to start", 220, draw::GREY),
             None => {}
         }
-        self.board.display.present(&self.board.frame);
+        self.board.display.present_with(&self.board.frame, &pictures, TOP as usize..BOTTOM as usize);
     }
 
-    /// A tile in the middle of the screen, a name and a line below.
-    fn splash(&mut self, name: &str, colour: u8, line: &str) {
+    /// The program's picture, or a tile, in the middle of the screen, its name and a line below.
+    fn splash(&mut self, name: &str, colour: u8, picture: Option<&[u8]>, line: &str) {
         let f = &mut self.board.frame;
         draw::clear(f);
-        draw::round_rect(f, 128, 56, 64, 64, 14, draw::tile(colour));
-        let letter = &draw::initial(name);
-        draw::text(f, &BIG, letter, 160 - draw::width(&BIG, letter) / 2, 74, draw::on_tile(colour));
+        if picture.is_none() {
+            draw::round_rect(f, 128, 56, 64, 64, 14, draw::tile(colour));
+            let letter = &draw::initial(name);
+            draw::text(f, &BIG, letter, 160 - draw::width(&BIG, letter) / 2, 74, draw::on_tile(colour));
+        }
         let left = (160 - draw::width(&NAME, name) / 2).max(16);
         draw::text_within(f, &NAME, name, left, 132, 304, draw::WHITE);
         draw::centred(f, &SMALL, line, 162, draw::GREY);
-        self.board.display.present(&self.board.frame);
+        let picture = picture.map(|nv21| Picture { x: 160 - thumbnail::WIDTH as i32 / 2, y: 48, width: thumbnail::WIDTH, nv21 });
+        self.board.display.present_with(&self.board.frame, picture.as_slice(), 0..240);
     }
 
     fn start(&mut self) {
         let Some(p) = self.programs.get(self.selected) else { return };
         let (file, name, colour) = (p.file, p.title.clone(), self.selected as u8);
         self.checking = None; // there is one check at a time
-        self.splash(&name, colour, "Starting...");
+        let picture = thumbnail::read(file);
+        self.splash(&name, colour, picture.as_deref(), "Starting...");
         self.board.display.wait_idle();
         println!("launcher: starting {}", self.programs[self.selected].name);
         match Check::begin(file).and_then(Check::finish) {
@@ -229,8 +260,9 @@ impl App {
         let Some(n) = self.programs.iter().position(|p| p.file == file) else { return };
         self.selected = n;
         let (name, colour) = (self.programs[n].title.clone(), n as u8);
+        let picture = thumbnail::read(file);
         for left in (1..=3).rev() {
-            self.splash(&name, colour, &format!("Starting in {left}. Any key: list"));
+            self.splash(&name, colour, picture.as_deref(), &format!("Starting in {left}. Any key: list"));
             let second = Instant::now();
             while second.ms_since() < 1000 {
                 apx::service();
@@ -261,6 +293,7 @@ impl App {
             }
             None => self.autoboot(),
         }
+        self.read_pictures(); // those of the first rows, so that the list comes up with them
         let mut dirty = true;
         let mut repeat = apx::Repeat::new();
         let mut retry = Instant::now();
@@ -316,6 +349,8 @@ impl App {
                     self.since.ms_since(), d.convert_us, d.wait_us
                 );
                 (self.frames, self.busy_us) = (0, 0);
+            } else if self.read_pictures() {
+                dirty = true; // before the checks, which take longer
             } else if let Some((n, check)) = &mut self.checking {
                 // 16 KB at a time, only while nothing moves.
                 let n = *n;
