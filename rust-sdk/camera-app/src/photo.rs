@@ -210,12 +210,17 @@ impl Photography {
         report.map(Some)
     }
 
-    /// The next piece of the photo being saved, on any page.
+    /// The next pieces of the photo being saved, on any page: as many as a few milliseconds hold.
     pub fn save(&mut self, s: &Settings, store: &mut Store) {
         if !store.saving() {
             return;
         }
-        let done = store.step();
+        let from = Instant::now();
+        let mut done = store.step();
+        while done.is_none() && from.ms_since() < 20 {
+            apx::service();
+            done = store.step();
+        }
         let t = s.lang.text();
         match done {
             Some(Ok(name)) => self.say(&format!("{} {}", t.saved, name), Style::Good),
