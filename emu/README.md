@@ -64,7 +64,7 @@ count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (mem
 Keys held together: `--ladder own` (default since 2026-12-23: each key has its own resistor, as **measured on the camera**,
 [`re/keys/README.md`](../re/keys/README.md); every measured pair and triple comes out within 3 counts, `cargo test -p vpc-core`), `last` (the key pressed last
 wins: the behaviour before, used by the recorded session) or `chain` (not this camera). `--key-noise N`: N counts of noise. The web page keeps
-`last` for programs that read one key at a time, because rolling from key to key is easier on a computer keyboard; Sunday Drive uses `own`; `?ladder=own` for the others.
+`last` for programs that read one key at a time, because rolling from key to key is easier on a computer keyboard; DOOM, Sunday Drive and Windup Post use `own`; `?ladder=own` for the others.
 
 `tools/stock-tour.sh OUTDIR` takes the stock firmware through its main menu, viewfinder and pages.
 
