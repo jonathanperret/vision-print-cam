@@ -2,7 +2,7 @@
 
 `doom.elf`, for `/APPS` on a memory card, `cargo vpc launch`, the emulator and its web page. Its source is our fork of the DOOM port,
 [Action_Digital_Kids_Camera_DOOM at commit `cdde892`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/cdde8927c7e65f38b2ac5b331f09859719b0b996) (branch `pure-rust`; GPL v2, see its LICENSE),
-built by this repository's [Makefile](Makefile); build `553dd24b5b6acc47`. The page's workflow does not build it, so the image is kept here.
+built by this repository's [Makefile](Makefile); build `7f6f68014e7a88bd`. The page's workflow does not build it, so the image is kept here.
 
 The game is C. All that is under it is Rust, from this repository: [rust-sdk/doom-platform](../../rust-sdk/doom-platform/platform.h), a static library on
 `apx` and `jt5295`, with the start-up code, clock, screen, sound, keys, USB link, heap and the way back to the launcher. Until 2026-12-24 that was the C SDK, with

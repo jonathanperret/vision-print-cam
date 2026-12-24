@@ -53,7 +53,8 @@ pub fn invalidate_slice<T>(s: &mut [T]) {
     }
 }
 
-/// As the stock firmware does first (0x02022c10, 0x02022c54). A cache that is on stays as it is: it may hold what RAM does not yet.
+/// As the stock firmware does first (0x02022c10, 0x02022c54). A data cache that is on stays as it is: it may hold what RAM does not yet.
+/// The other is off and empty since the first instructions of the program (rt.rs).
 pub(crate) fn enable() {
     if spr::read(0x1800) & 1 == 0 {
         spr::write(0x1808, RAM);

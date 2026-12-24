@@ -1300,7 +1300,7 @@ impl<H: Host> Emu<H> {
                     let r = sd.r1();
                     if sd.state == SdState::Rcv {
                         sd.ends += 1;
-                        sd.busy_until = now + busy + if sd.ends % 4 == 0 { stall } else { 0.0 };
+                        sd.busy_until = now + busy + if sd.ends % 50 == 0 { stall } else { 0.0 };
                         // seen on the camera: the controller has the reply when the card is no longer busy
                         sd.reply_at = if mode == 5 { sd.busy_until } else { now };
                     }

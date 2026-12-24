@@ -259,11 +259,12 @@ impl App {
         }
         let done = rec.finish(Some(self.mic.rate()))?;
         println!(
-            "media: {path}: {status:?}: {pictures} taken, {} frames with {} pictures, {} ms, {} bytes, longest {busy} ms, at most {behind} bytes behind, {} sound blocks lost",
+            "media: {path}: {status:?}: {pictures} taken, {} frames with {} pictures, {} ms, {} bytes, longest {busy} ms, {} slow writes, at most {behind} bytes behind, {} sound blocks lost",
             done.frames,
             done.pictures,
             done.ms,
             done.bytes,
+            done.slow_writes,
             self.mic.lost()
         );
         Ok(status)

@@ -8,6 +8,16 @@ core::arch::global_asm!(
     ".global _start",
     ".type _start, @function",
     "_start:",
+    // The instruction cache off and emptied, before anything else: the stock firmware leaves it on, with its own code of these addresses. A C
+    // program that did not do this started 0 times of 9 from there, and 3 of 3 with it (camera, 2026-12-24). `cache::enable` puts it on.
+    "l.ori r4, r0, 0x2000",
+    "l.mfspr r5, r4, 0",
+    "l.addi r6, r0, -2",
+    "l.and r5, r5, r6",
+    "l.mtspr r4, r5, 0",
+    "l.mtspr r4, r0, 8",
+    "l.nop",
+    "l.nop",
     "l.movhi r10, hi(entry_context)",
     "l.ori r10, r10, lo(entry_context)",
     "l.sw 0(r10), r1",
