@@ -15,8 +15,7 @@ SECTIONS {
  .rodata : ALIGN(4) { *(.rodata .rodata.*) } > PROGRAM
  .data : ALIGN(4) { __data_start = .; *(.data .data.* .sdata .sdata.*) __data_end = .; } > PROGRAM
  __data_source = LOADADDR(.data);
- .bss (NOLOAD) : ALIGN(32) { __bss_start = .; *(.bss .bss.* .sbss .sbss.* COMMON
-    .extra_bss .display_dma .large_buffer .jpeg_buffer) /* the names the C SDK gives its big variables */
+ .bss (NOLOAD) : ALIGN(32) { __bss_start = .; *(.bss .bss.* .sbss .sbss.* COMMON)
     __bss_end = .; } > PROGRAM
  .noinit (NOLOAD) : ALIGN(8) { *(.noinit .noinit.*) } > PROGRAM
  __program_end = .;

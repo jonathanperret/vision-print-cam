@@ -1,5 +1,7 @@
 # Rust SDK for the JT5295 print camera: feasibility report
 
+> **Done on 2026-12-24.** Our programs have no C any more: `jt5295` (drivers), `fat` (files), `apx` (library) and `cargo vpc` ([../tools/vpc/README.md](../tools/vpc/README.md)) took the place of the C SDK, bindgen and the Makefiles. What follows about the compiler still holds; what it says of linking with the C SDK is history.
+
 2026-12-20. Done in a cloud Linux machine; no camera involved. Details, sources and every obstacle: [NOTES.md](NOTES.md).
 
 ## Verdict

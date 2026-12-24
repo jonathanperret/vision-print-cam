@@ -191,7 +191,7 @@ impl Camera {
 
     /// The longest exposure the sensor may choose, in steps of 10 ms (1 to 8), or `None` for the sensor's own (80 ms). From 3
     /// down the sensor gives 30 pictures a second, 4: 25, 5: 20, 6: 16.6, 8: 12.4 (measured on a sister board with the same
-    /// sensor, appotech-sdk/research/camera-controls.md). The gain is already at its most, so in the dark the cap is let grow
+    /// sensor, re/soc/camera-controls.md). The gain is already at its most, so in the dark the cap is let grow
     /// a step at a time, up to the sensor's own, and comes back down with the light. Kept over changes of lens; give `None`
     /// back when the video ends. Not tried on this camera yet.
     pub fn set_longest_exposure(&mut self, steps: Option<u8>) {
@@ -207,7 +207,7 @@ impl Camera {
 
     /// An exposure of so many lines of 66.6 us, the sensor's automatic exposure off; `None`: automatic again, under the cap of
     /// [`set_longest_exposure`](Self::set_longest_exposure). Kept over changes of lens. Registers as measured on a sister board
-    /// with the same sensor (appotech-sdk/research/camera-controls.md); not tried on this camera yet.
+    /// with the same sensor (re/soc/camera-controls.md); not tried on this camera yet.
     pub fn set_fixed_exposure(&mut self, lines: Option<u16>) {
         if lines.is_none() && self.fixed.is_none() {
             return;

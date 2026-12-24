@@ -1,5 +1,5 @@
 //! The start of a program. It is entered by the BootROM's loader or the launcher's kernel at 96 MHz, with their stack and return address;
-//! or by code from the flash, which then has set r7 to 'SPIB' (apx_spi_entry of the C SDK; not used yet). It calls the program's `main`.
+//! or by code from the flash, which then has set r7 to 'SPIB' (not used yet). It calls the program's `main`.
 use crate::{cache, clock, exception, heap, println, service, time, watchdog};
 
 core::arch::global_asm!(

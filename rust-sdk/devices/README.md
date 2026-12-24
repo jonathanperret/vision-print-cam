@@ -27,7 +27,7 @@ after a new mount at 1895 KB/s, identical; ejected from the Mac: the page closed
 **Webcam on the camera** (2026-12-24, build `01e4e05d3709de56`, a Mac, no driver): 640 x 480 at 12.3 frames per second with one gap of 161 ms in 8 s,
 sound at 32 kHz from the microphone; also in QuickTime (owner: "works great"). The first run of the hardware JPEG encoder and of the microphone on
 this camera. When the camera is swung, upright lines lean and bend: that is the sensor reading its rows one after the other (rolling shutter),
-about 32 ms from top to bottom by the timing in `appotech-sdk/research/camera-controls.md`. It is not tearing: no frame of the owner's recording has a break. Not tried: Windows, Linux.
+about 32 ms from top to bottom by the timing in `re/soc/camera-controls.md`. It is not tearing: no frame of the owner's recording has a break. Not tried: Windows, Linux.
 
 **Its second build on the camera** (`b9de8dc526bbd1d2`, same Mac, Photo Booth): the picture on the screen, but no video on the computer. After a
 computer closes the video in the middle of a frame, the SDK's endpoint stays claimed or busy and nothing more goes: the emulator's computer,

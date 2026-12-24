@@ -81,7 +81,7 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 | Interrupt entry in stock mode: only the vector's own enable bit is cleared, 0x80 goes first and interrupts a handler of 0x50, not the reverse; 0x480c bits 24..26 show what is served | measured on the camera (irqtests, 2026-12-23); still delivered at millisecond boundaries only (**invented**) |
 | Panel tearing-effect period 624/32768 s (19.04 ms) | measured on the real camera (AGENTS.md, preview-te); the earlier 1/60 s was shorter than the modelled 18.8 ms frame transfer, so "frame done" never came and the picture was never swapped |
 | Capture block interrupt (line 14: event bits of 0xb00c) | from the handler 0x0202efa8; the events themselves come from the bench's capture model |
-| Hardware JPEG decoder (0xc000..): baseline 4:2:0 / 4:2:2, tables from 0x66400, output NV21, done at once, interrupt line 22 | the SDK's reading of the block (appotech-sdk/research/jpeg.md, src/jpeg.c) and this camera's driver (0x02031c80..0x02032570); nearest-pixel scaling and the timing are **invented** (core/src/jpeg.rs). Shows the boot logo |
+| Hardware JPEG decoder (0xc000..): baseline 4:2:0 / 4:2:2, tables from 0x66400, output NV21, done at once, interrupt line 22 | the SDK's reading of the block (re/soc/jpeg.md, src/jpeg.c) and this camera's driver (0x02031c80..0x02032570); nearest-pixel scaling and the timing are **invented** (core/src/jpeg.rs). Shows the boot logo |
 | Frame start: 0xc800 bit 1 cleared when a frame starts, a start during a frame ignored | **invented**, from the driver (0x0202e26c, 0x02033a60); without it each tearing pulse restarted the frame |
 | Main picture smaller than the screen: size at 0xc820, position at 0xc824 (stock Play Back page) | read from the values the stock firmware writes there, laid out as the overlay's; black beside it is **invented** |
 | Memory-to-memory DMA: source, destination, length at base + 4, + 8, + 0xc | read from the stock code; the overlay layer (status bars) stays empty without it |
@@ -145,7 +145,7 @@ orientation printer4's test pattern reads correctly, as the owner read the real 
 camera is not established; the page draws it coming out of the top.
 
 The SD card (`--sd`): both the controller and the card are **invented**, written from what the SDK driver
-([../appotech-sdk/src/sd.c](../appotech-sdk/src/sd.c)) and its notes ([research/sd.md](../appotech-sdk/research/sd.md), which decode
+([../appotech-sdk/src/sd.c](../appotech-sdk/src/sd.c)) and its notes ([research/sd.md](../re/soc/sd.md), which decode
 the stock firmware's use of the controller) expect; nothing here was measured, so it shows that the driver, FatFs and what sits on
 them work against the driver's own reading of the hardware, not that the hardware behaves so. The register reading is in the "SD card"
 section of [lab.rs](core/src/lab.rs): status bits in CONTROL (15 data done, 17 command done, 19 no reply, 20 DAT0 high, 22:21 the write
@@ -304,7 +304,7 @@ per emulated second, apart from the first seconds after loading and one second a
 - **Keys**: ADC channel 3 returns the values a running image read on the camera (6, 131, 240, 514, 705, 788, 916; idle 1023).
 - **PM chip** (SPRs 0x88e0/0x88ec: its registers, and the clock and memory the stock firmware keeps there), **watchdog** (0x880c; a write of 0x39 stops the
   emulator as a reset, and so does going unfed for 0.46, 1.82, 7.31 or 29.1 s with selector 4, 5, 6 or 7, checked every millisecond; `--no-watchdog`
-  turns that off. The periods were measured on another camera with this SoC, `appotech-sdk/research/watchdog-power.md`), **UART** transmit, **SPI
+  turns that off. The periods were measured on another camera with this SoC, `re/soc/watchdog-power.md`), **UART** transmit, **SPI
   flash** (JEDEC 5e4015, read, status; program and erase only change a copy in memory), **audio DAC** (blocks by DMA with the one-deep
   queue of sdk/src/audio.c).
 - **Refused writes** ([guard.rs](core/src/guard.rs)): a program that would damage the camera is stopped, and the write is not carried out: the

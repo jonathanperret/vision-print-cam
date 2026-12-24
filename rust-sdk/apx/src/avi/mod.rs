@@ -56,7 +56,7 @@
 //! **With the rest:** not during a print job; the USB disk must not have the card. Neither borrows the [`Jpeg`](crate::jpeg::Jpeg)
 //! between calls, but the recorder writes from its input buffer and the player reads into it.
 //!
-//! **The card.** The one-bit card driver writes 1.2 to 1.9 MB/s (appotech-sdk/research/sd.md); 733 KB/s was measured on this
+//! **The card.** The one-bit card driver writes 1.2 to 1.9 MB/s (re/soc/sd.md); 733 KB/s was measured on this
 //! camera for the card as a USB disk. The recorder steers the quality so that a picture stays near 30 KB: at 16 a second
 //! (an exposure cap of 6) that is about 500 KB/s, and 32 KB/s of sound. While a write runs the capture goes on and the sound is
 //! kept; a picture that comes while the program is busy is skipped.

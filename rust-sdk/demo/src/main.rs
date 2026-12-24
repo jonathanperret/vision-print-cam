@@ -1,4 +1,4 @@
-//! vpc-demo: five screens for the Vision Print Camera 211646, written in Rust over the C SDK through the `apx` crate.
+//! vpc-demo: five screens for the Vision Print Camera 211646, written in Rust with the `apx` crate.
 //!
 //! - FIRE: a fire effect, 160 x 120 cells scaled to the screen.
 //! - SPACE: wireframe solids turning over a starfield (integer 3D).

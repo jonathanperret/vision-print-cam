@@ -32,6 +32,7 @@ extern crate alloc;
 pub use jt5295 as hw;
 pub use jt5295::spr;
 
+#[cfg(feature = "sound")]
 use jt5295::global;
 #[cfg(feature = "battery")]
 pub mod battery;

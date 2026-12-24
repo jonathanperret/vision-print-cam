@@ -12,7 +12,7 @@ What works on the real camera:
 - DOOM (the first map), with sound effects and FM music, at 35 frames per second;
 - live preview from both image sensors, about 12 frames per second, without tearing;
 - the thermal printer: paper feed, a test pattern, then a photo taken with the camera and printed;
-- programs written in Rust over the C SDK: a demo, the live preview, an example that uses the sensors, printer, memory card and
+- programs written in Rust, from the drivers up: a demo, the live preview, an example that uses the sensors, printer, memory card and
   flash (read only) together, and Pocket Dimensional 1000, a port of Julien Dorra's game;
 - the memory card: saving photos, and starting programs from it with a launcher loaded over USB.
 
@@ -31,15 +31,16 @@ questions. Read it before running anything. [HISTORY.md](HISTORY.md) tells how e
 | Keys | seven, on one resistor ladder |
 | Also | two image sensors, thermal printer, speaker, microphone, SD card slot, USB |
 
-It is a close relative of two cameras that already have an SDK and a DOOM port, which this work builds on:
+It is a close relative of two cameras that already have an SDK and a DOOM port, which this work began from:
 
 - [matu6968/Action_Digital_Kids_Camera_DOOM](https://github.com/matu6968/Action_Digital_Kids_Camera_DOOM): the DOOM port;
 - [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk): the SDK with its research notes;
 - [tbelbek/luxorparts-kdc030d-re](https://github.com/tbelbek/luxorparts-kdc030d-re): USB dump tooling for another JT5295 print camera.
 
-The SDK is a submodule (two files of the third are copied in `tools/flash-reader/`), along with [matu6968/apxtool](https://github.com/matu6968/apxtool), the USB host library.
+Our programs were built on the SDK, in C, until 2026-12-24; Rust drivers written from it and from this camera's own firmware took its place (`rust-sdk/jt5295/`), and its research
+notes are in `re/soc/`. Two files of the third are copied in `tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule.
 Our board, `vision-211646`, lives on a branch of that name in forks of
-[the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (which every image builds on) and of
+[the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (which only DOOM still uses) and of
 [the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/vision-211646) (not a submodule: `doom/image/` holds the built image and rebuilds it).
 
 ## Layout
@@ -50,7 +51,7 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 | `emu/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
 | `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; Sunday Drive (`drive/`, a driving game in French); and Windup Post (`windup/`, a game seen from above, emulator only so far) |
 | `rust-sdk/launcher/` | Starting programs from the memory card, without a computer (run on the camera) |
-| `appotech-sdk/` | The SDK (submodule), with our board `vision-211646` |
+| `rust-sdk/jt5295/`, `fat/`, `apx/` | The drivers, the memory card's file systems, and the library the programs are written with |
 | `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |
 | `doom/image/` | DOOM, built, and a Makefile that rebuilds it from our fork of the port |
 | `logs/` | Records of the first screen tests |

@@ -35,7 +35,7 @@ fn known_storage(s: u32, lab: bool) -> bool {
 }
 
 /// Watchdog periods in microseconds by selector (bits 2:0 of SPR 0x880c), timed over USB on another camera with this SoC
-/// (appotech-sdk/research/watchdog-power.md), so a little long; the oscillator is approximate. 0: never timed, does not expire here.
+/// (re/soc/watchdog-power.md), so a little long; the oscillator is approximate. 0: never timed, does not expire here.
 const WDT_US: [u64; 8] = [0, 0, 0, 0, 459_400, 1_816_600, 7_306_600, 29_103_000];
 
 impl<H: Host> Emu<H> {
