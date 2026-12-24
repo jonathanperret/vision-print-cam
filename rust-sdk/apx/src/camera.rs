@@ -16,6 +16,7 @@
 //! ```
 //! **Exposure.** The sensor's auto exposure goes up to 80 ms in a dim room, which blurs what moves and holds the rate at 12
 //! pictures a second. For video, [`Camera::set_longest_exposure`] caps it. Off by default; photos are meant to be taken without.
+//! The keys and the band with which a user sets the cap: [`crate::exposure`].
 //!
 //! Pictures are NV21: a plane of brightness (luma), then a plane of V, U pairs, one for each 2 x 2 pixels.
 use crate::println;
@@ -150,6 +151,8 @@ pub struct Camera {
     /// The cap asked for, and the one in the sensor.
     exposure: Option<u8>,
     cap: u8,
+    /// Whether the cap may grow in the dark.
+    adaptive: bool,
     /// The buffer of the last picture given out, while nothing writes into it, and the pictures given out in all.
     latest: Option<usize>,
     given: u32,
@@ -176,7 +179,7 @@ impl Camera {
             return None;
         }
         TAKEN.store(true, Ordering::Relaxed);
-        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, window_zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, latest: None, given: 0, #[cfg(feature = "video")] full: false })
+        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, window_zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, adaptive: true, latest: None, given: 0, #[cfg(feature = "video")] full: false })
     }
     pub fn state(&self) -> State {
         self.state
@@ -199,10 +202,16 @@ impl Camera {
     /// a step at a time, up to the sensor's own, and comes back down with the light. Kept over changes of lens; give `None`
     /// back when the video ends. Not tried on this camera yet.
     pub fn set_longest_exposure(&mut self, steps: Option<u8>) {
+        self.adaptive = true;
         self.exposure = steps.map(|n| n.clamp(1, STOCK_EXPOSURE));
         if matches!(self.state, State::Live | State::Paused) {
             self.write_exposure(self.exposure.unwrap_or(STOCK_EXPOSURE));
         }
+    }
+    /// [`set_longest_exposure`](Self::set_longest_exposure) for a cap somebody chose by hand: it stays, dark or not.
+    pub fn keep_longest_exposure(&mut self, steps: u8) {
+        self.set_longest_exposure(Some(steps));
+        self.adaptive = false;
     }
     /// The cap in the sensor now, in steps of 10 ms.
     pub fn exposure_cap(&self) -> u8 {
@@ -218,7 +227,7 @@ impl Camera {
 
     /// Lets a capped exposure grow in the dark. `luma`: the picture just taken.
     fn adapt(&mut self, luma: *const u8, len: usize) {
-        let Some(asked) = self.exposure else { return };
+        let Some(asked) = self.exposure.filter(|_| self.adaptive) else { return };
         if self.given % 8 != 0 {
             return;
         }
