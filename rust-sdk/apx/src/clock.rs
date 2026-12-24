@@ -68,8 +68,9 @@ fn year_is_leap(year: u16) -> u32 {
 /// One byte each way: what the chip answers to `value`. `None` if it stays busy.
 #[inline(never)]
 fn exchange(value: u8) -> Option<u8> {
-    write(DATA, value as u32);
+    // (the call first: the backend gives the instructions of a function's first line no line number, and the register checks go by it)
     let from = Instant::now();
+    write(DATA, value as u32);
     while read(CONTROL) & BUSY != 0 {
         if from.ticks_since() > 164 {
             return None;

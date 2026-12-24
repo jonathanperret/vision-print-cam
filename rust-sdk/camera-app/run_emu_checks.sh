@@ -1,8 +1,9 @@
 #!/bin/bash
-# The camera application in the emulator, in three sessions at once; about a minute. Host only: no USB, no camera.
+# The camera application in the emulator, in five sessions at once; about a minute. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   photo   from pins the stock firmware has not set up: a photo saved, printing switched on, one saved and printed, the other lens
 #   hot     printing on in the settings file; a print stopped when the head gets hot. Register writes are recorded here (tools/check.py)
+#   idle    saver and power-off both at one minute, left alone: off. With a computer on USB (plugged): dark, but on
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
 set -eu
@@ -14,6 +15,8 @@ PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/camer
 python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm
 printf 'print=1\nstamp=1\ndensity=3\n' > emu-out/print.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card.img > /dev/null
+printf 'saver=1\noff=1\n' > emu-out/idle.cfg
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-idle.img CAMERA.CFG=emu-out/idle.cfg > /dev/null
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-hot.img CAMERA.CFG=emu-out/print.cfg > /dev/null
 EMU="$ROOT/emu/target/release/vpcemu build/camera.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812 -v"
 
@@ -27,6 +30,8 @@ $EMU --key 3:DOWN:0.2 --key 4:SHUTTER:0.2 --key 5:DOWN:0.2 --key 6:SHUTTER:0.2 -
     --key 10:UP:0.2 --key 11:SHUTTER:0.2 --key 14:SHUTTER:0.2 --key 17:POWER:2.8 --seconds 21 \
     --shot 4.6:emu-out/settings.png --shot 6.6:emu-out/popup.png --shot 8.6:emu-out/settings-en.png --shot 15.5:emu-out/nocard.png \
     > emu-out/nocard.log 2>&1 || true &
+$EMU --sd emu-out/card-idle.img --seconds 66 > emu-out/idle.log 2>&1 || true &
+$EMU --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66 > emu-out/plugged.log 2>&1 || true &
 wait
 
 expect() {   # session, then what its log must say, in this order
@@ -43,6 +48,10 @@ expect photo 'page photo' 'lens Front' 'zoom 1.2' 'saved /PHOTO/PHO00001.BMP' 's
     'print Ok(Some(Report { lines: 512, fed: 80,' 'lens Selfie' 'page menu'
 expect hot 'printing on' 'saved /PHOTO/PHO00001.BMP' 'TooHot after Report { lines: [1-9]'
 expect nocard 'card: NoCard' 'page settings' 'settings not saved' 'page photo' 'photo not saved: NoCard' 'apx: power off' 'power-off sequence sent'
+
+expect idle 'unused for 1 min' 'apx: power off'
+expect plugged 'screen off'
+! grep -q 'unused for' emu-out/plugged.log || echo 'PROBLEM: plugged: powered off with a computer connected'
 
 # the printed photo: what the head got is the page in memory
 python3 ../apx/tools/check_head.py emu-out/photo.head --buffer emu-out/page.raw --lines 512 --expect-lines 512 --cap 201 --base 150 > emu-out/photo.head.txt || true

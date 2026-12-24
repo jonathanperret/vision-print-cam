@@ -331,10 +331,12 @@ impl Display {
     /// Fills the panel-order planes with `fill` and sends them from the tearing-effect event.
     #[cfg(feature = "te-sync")]
     fn present_turned(&mut self, fill: impl FnOnce(&Display, &mut Panel)) -> bool {
+        let t1 = Instant::now();
         if !wait_idle() {
             self.stats.dropped += 1;
             return false;
         }
+        self.stats.wait_us = t1.us_since();
         if self.rotated.is_none() {
             let before = unsafe { sys::apx_display_get_rotation() };
             if !raw::set_panel_order() {

@@ -343,6 +343,7 @@ pub extern "C" fn main() -> i32 {
     let mut board = Board::init();
     println!("launcher: build {}", apx::BUILD_ID);
     board.display.set_palette(&draw::palette());
+    board.display.set_tear_free(true);
     let mut app = App {
         board,
         card: Err(Error::NoCard),

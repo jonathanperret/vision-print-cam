@@ -49,7 +49,7 @@ LONG = 'Été à la mer, le grand programme de démonstration.elf'
 
 for name, path in PROGRAMS.items():
     session(f'start {name}', {name: path.read_bytes()}, '2:SHUTTER', ['1 programs', f'starting {name}', *STARTED], 8, writes=name == 'hello.elf')
-session('list', {n: p.read_bytes() for n, p in PROGRAMS.items()}, '2:DOWN 2.6:DOWN 3.2:M',
+session('list', {n: p.read_bytes() for n, p in PROGRAMS.items()}, '1.6:DOWN 2:DOWN 2.6:DOWN 3.2:M',
         [f'{len(PROGRAMS)} programs', 'starting doom.elf', *STARTED], 8)
 session('refused', {'a damaged one.elf': damaged(HELLO), 'b.elf': other_board(HELLO), 'c.elf': LAUNCHER.read_bytes(), 'd.elf': HELLO[:50000], 'e.elf': LINKED,
                     'f.elf': b'something else', 'g.elf': HELLO, 'NOTES.TXT': b'x', '._g.elf': b'x' * 4096}, '1.2:SHUTTER 4:DOWN 4.5:DOWN 5:SHUTTER 9:UP 9.5:UP 10:UP 11:SHUTTER',
