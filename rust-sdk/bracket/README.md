@@ -25,6 +25,11 @@ The same scene at several exposures, saved raw on the card, to work out an HDR p
 The merge that came out of this (the method is at the top of `hdr.rs`): the same rim is 12, and white things stay white. Tried and left: mixing
 the shots by weights that follow the edges (no rim, but grey and flat). `take_hdr` takes the middle shot first, since that is the exposure already in
 use, and keeps a frame when its brightness has changed and is steady. On the computer and in the emulator the result is the same byte for byte, from
-the camera's shots too; the merge takes 1.4 s in the emulator. Not yet on the camera.
+the camera's shots too; the merge takes 1.4 s in the emulator.
+
+On the camera (2026-12-24, build `ae81b63f02e92a0c`), three photos by the owner, camera in hand: a window twice, a room with a lamp. Bright and dark both
+show, no double edges seen. The shots took 0.52, 0.94 and 0.53 s, the merge 1.4 to 1.5 s; the shots were moved by up to 9 pixels. The slow one (automatic exposure
+453 lines, so that the middle shot had to change it too) waited 13 frames for its middle shot for want of a brightness to compare with; since changed
+to compare with its first frame, not tried yet (the emulator does not come to this case).
 
 The program was launched as a copy made by `tools/bootmarks.py clean` (branch `check/camtest`); not tried without it.

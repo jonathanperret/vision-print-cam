@@ -664,7 +664,7 @@ impl Camera {
                 unsafe { capture::rearm(luma, chroma) };
             }
             let sent = Instant::now();
-            let old = last;
+            let mut old = last;
             let mut previous = None::<u32>;
             loop {
                 if !self.wait_photo() {
@@ -673,8 +673,10 @@ impl Camera {
                 }
                 report.frames[n] += 1;
                 let mean = band_brightness(buffer);
+                // before the first shot nothing was measured: the first frame still has the exposure of before
+                let first = *old.get_or_insert(mean);
                 let steady = previous.is_some_and(|p| p.abs_diff(mean) <= 10 + mean / 40);
-                let new = !changed || old.is_some_and(|o: u32| o.abs_diff(mean) > 20 + o / 10);
+                let new = !changed || first.abs_diff(mean) > 20 + first / 10;
                 if steady && new || sent.ms_since() >= HDR_WAIT_MS {
                     (last, report.brightness[n]) = (Some(mean), mean);
                     break;
