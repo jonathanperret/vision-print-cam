@@ -2,12 +2,12 @@
 //! eye: buildings lean away from the middle.
 use crate::game::{Car, Driver, Game, Screen, SPRING, along};
 use crate::palette::*;
-use crate::tiles::TILES;
 use crate::town::{Building, TILE, tile};
-use crate::{HEIGHT, Pixels, STEPS, WIDTH, hud};
+use crate::album::{Album, PORTRAIT};
+use crate::{HEIGHT, Pixels, STEPS, WIDTH};
 use core::fmt::Write;
 use drive_core::fixed::{cos, heading, hypot, sin};
-use drive_core::raster::{P2, Raster, rect};
+use drive_core::raster::{P2, Raster, rect, span};
 
 /// Rows of the town; the panel is below.
 const VIEW: i32 = 222;
@@ -25,6 +25,47 @@ struct View<'a> {
     /// The top left corner of the picture, pixels.
     x: i32,
     y: i32,
+}
+/// Copies `n` bytes, by words whatever the two alignments: for the short rows of the tiles a call of memcpy costs more than the copy.
+/// The tiles' rows are word-aligned, and there is always a whole word to read (`Tile`'s spare one).
+#[inline(always)]
+fn copy(from: &[u8], a: usize, to: &mut Pixels, b: usize, n: usize) {
+    let (mut a, mut b, end) = (a, b, b + n);
+    while b < end && b & 3 != 0 {
+        to[b] = from[a];
+        (a, b) = (a + 1, b + 1);
+    }
+    if b + 4 <= end {
+        let words = (end - b) / 4;
+        assert!((a & !3) + 4 * words + 4 <= from.len() && end <= to.len());
+        let turn = (a & 3) as u32 * 8;
+        // SAFETY: checked just above; `Tile` and the start of the picture are aligned to words (checked in `ground`), and so are a & !3 and b.
+        unsafe {
+            let mut p = from.as_ptr().add(a & !3).cast::<u32>();
+            let mut q = to.as_mut_ptr().add(b).cast::<u32>();
+            if turn == 0 {
+                for _ in 0..words {
+                    q.write(p.read());
+                    (p, q) = (p.add(1), q.add(1));
+                }
+            } else {
+                let mut w = p.read();
+                for _ in 0..words {
+                    p = p.add(1);
+                    let next = p.read();
+                    // little endian, as the camera and the computers this is tested on
+                    q.write(w >> turn | next << (32 - turn));
+                    w = next;
+                    q = q.add(1);
+                }
+            }
+        }
+        (a, b) = (a + 4 * words, b + 4 * words);
+    }
+    while b < end {
+        to[b] = from[a];
+        (a, b) = (a + 1, b + 1);
+    }
 }
 /// Something that stands somewhere, turned.
 #[derive(Clone, Copy)]
@@ -63,6 +104,7 @@ impl View<'_> {
     }
 
     fn ground(&mut self, g: &Game) {
+        assert!(self.b.as_ptr().addr() & 3 == 0);
         let mut y = 0;
         while y < VIEW {
             let wy = self.y + y;
@@ -71,11 +113,14 @@ impl View<'_> {
             while x < WIDTH as i32 {
                 let wx = self.x + x;
                 let n = (TILE - (wx & 31)).min(WIDTH as i32 - x) as usize;
-                let t = &TILES[g.town.at(wx, wy).min(tile::BLOCK) as usize];
+                let k = g.town.at(wx, wy).min(tile::BLOCK) as usize;
                 for r in 0..rows {
-                    let from = (((wy & 31) + r) * TILE + (wx & 31)) as usize;
                     let to = (y + r) as usize * WIDTH + x as usize;
-                    self.b[to..to + n].copy_from_slice(&t[from..from + n]);
+                    if k == tile::BLOCK as usize {
+                        span(self.b, (y + r) as usize, x as usize, x as usize + n, YARD2); // mostly under a house
+                    } else {
+                        copy(&g.album.tiles[k].0, (((wy & 31) + r) * TILE + (wx & 31)) as usize, self.b, to, n);
+                    }
                 }
                 x += n as i32;
             }
@@ -107,7 +152,8 @@ impl View<'_> {
             z += 26;
         }
     }
-    fn building(&mut self, b: &Building) {
+    /// `poster`: the picture on its roof, if any.
+    fn building(&mut self, b: &Building, album: &Album, poster: Option<usize>) {
         let [roof, edge, lit, dark, glass] = ROOFS[b.style as usize];
         let (x0, y0) = (b.x as i32 * TILE - self.x, b.y as i32 * TILE - self.y);
         let (x1, y1) = (x0 + b.w as i32 * TILE, y0 + b.h as i32 * TILE);
@@ -131,6 +177,15 @@ impl View<'_> {
         self.flat(l, t, r, u, edge);
         self.flat(l + 3, t + 3, r - 3, u - 3, roof);
         if b.style == 6 {
+            return;
+        }
+        if let Some(slot) = poster {
+            // 4 to 3, as large as the roof allows
+            let (w, h) = (r - l - 14, u - t - 14);
+            let (w, h) = if w * 3 > h * 4 { (h * 4 / 3, h) } else { (w, w * 3 / 4) };
+            let (x, y) = ((l + r - w) / 2, (t + u - h) / 2);
+            self.flat(x - 3, y - 3, x + w + 3, y + h + 3, INK);
+            album.show(self.b, slot, x, y, x + w, y + h, VIEW);
             return;
         }
         // a shape painted on the lid, as on wooden blocks: ring, diamond, cross
@@ -291,20 +346,26 @@ impl Line {
         core::str::from_utf8(&self.b[..self.n]).unwrap_or("")
     }
 }
-fn centred(b: &mut Pixels, s: &str, y: i32, big: bool, colour: u8) {
-    let font = if big { &hud::BIG } else { &hud::BOLD };
-    let x = 160 - hud::width(s, font) / 2;
-    hud::text(b, s, x + 1, y + 1, font, BLACK);
-    hud::text(b, s, x, y, font, colour);
+fn centred(a: &Album, b: &mut Pixels, s: &str, y: i32, big: bool, colour: u8) {
+    let x = 160 - s.chars().count() as i32 * if big { 5 } else { 7 } / if big { 1 } else { 2 };
+    a.text(b, s, x + 1, y + 1, big, BLACK);
+    a.text(b, s, x, y, big, colour);
 }
 
 impl Game {
-    /// Draws the town and the panel; returns the number of polygons.
+    /// Draws the town, the panel and what there is to say; returns the number of polygons.
     pub fn draw(&self, b: &mut Pixels) -> u32 {
+        let polygons = self.draw_town(b);
+        self.panel(b);
+        self.words(b);
+        polygons
+    }
+    /// The town alone.
+    pub fn draw_town(&self, b: &mut Pixels) -> u32 {
         let (x, y) = ((self.cam_x >> 16) - 160, (self.cam_y >> 16) - VIEW / 2);
         let mut v = View { b, r: Raster::new(), x, y };
         v.ground(self);
-        let playing = matches!(self.screen, Screen::Play | Screen::Pause);
+        let playing = matches!(self.screen, Screen::Play | Screen::Pause | Screen::Camera);
         let seen = |wx: i32, wy: i32| {
             let (dx, dy) = ((wx >> 16) - x, (wy >> 16) - y);
             dx > -40 && dx < WIDTH as i32 + 40 && dy > -40 && dy < VIEW + 40
@@ -321,6 +382,12 @@ impl Game {
                     v.pill(&p, -8, -6, 8, 8, 3, RED2, false);
                     v.pill(&p, -7, -3, 7, 7, 2, RED, false);
                     v.slab(&p, -5, 1, 5, 3, BLACK);
+                } else if self.job.card {
+                    // a camera
+                    v.pill(&p, -10, -7, 10, 6, 2, DARK, false);
+                    v.slab(&p, -4, 6, 4, 9, DARK);
+                    v.disc(p.x, p.y, 5, SHINE);
+                    v.disc(p.x, p.y, 3, BLUE2);
                 } else {
                     v.parcel(jx, jy, self.clock as i32 * 200);
                 }
@@ -381,17 +448,23 @@ impl Game {
                 n += 1;
             }
         }
-        order[..n].sort_unstable();
+        // a handful: the library's sort is 5 KB of code
+        for i in 1..n {
+            let mut j = i;
+            while j > 0 && order[j - 1] > order[j] {
+                order.swap(j - 1, j);
+                j -= 1;
+            }
+        }
         for &(_, i) in &order[..n] {
-            v.building(&self.town.buildings[i as usize]);
+            // every third house shows a picture
+            let poster = (self.album.seen() > 0 && i % 3 == 0).then(|| i as usize / 3 % self.album.seen());
+            v.building(&self.town.buildings[i as usize], self.album, poster);
         }
         if playing {
             self.arrow(&mut v);
         }
-        let polygons = v.r.polygons;
-        self.panel(b);
-        self.words(b);
-        polygons
+        v.r.polygons
     }
     /// Points from the postman to the place to go.
     fn arrow(&self, v: &mut View) {
@@ -423,7 +496,7 @@ impl Game {
         // marbles
         rect(b, 113, VIEW + 6, 7, 7, BLUE);
         rect(b, 114, VIEW + 7, 2, 2, SHINE);
-        hud::text(b, line(format_args!("{}", self.pouch)).str(), 124, VIEW + 3, &hud::BOLD, WHITE);
+        self.album.text(b, line(format_args!("{}", self.pouch)).str(), 124, VIEW + 3, false, WHITE);
         // how untidy
         for i in 0..4 {
             let on = i < self.level();
@@ -431,9 +504,9 @@ impl Game {
             rect(b, x, VIEW + 5, 10, 9, if on { VAC } else { DARK });
             rect(b, x + 3, VIEW + 8, 4, 3, if on && self.clock / 12 % 2 == 0 { WARN } else { BLACK });
         }
-        hud::text(b, line(format_args!("x{}", (self.streak + 1).min(9))).str(), 212, VIEW + 3, &hud::BOLD, MINT);
+        self.album.text(b, line(format_args!("x{}", (self.streak + 1).min(9))).str(), 212, VIEW + 3, false, MINT);
         let s = line(format_args!("{:06}", self.score));
-        hud::text(b, s.str(), 314 - hud::width(s.str(), &hud::BOLD), VIEW + 3, &hud::BOLD, WHITE);
+        self.album.text(b, s.str(), 314 - s.n as i32 * 7, VIEW + 3, false, WHITE);
     }
     fn words(&self, b: &mut Pixels) {
         let mut card = |y: i32, h: i32| {
@@ -443,34 +516,65 @@ impl Game {
         };
         match self.screen {
             Screen::Title => {
-                card(28, 160);
-                centred(b, "WINDUP POST", 40, true, HEART);
-                centred(b, "Parcels for a town of toys", 62, false, WHITE);
-                for (i, s) in ["UP go   DOWN stop, back", "BACK, PRINT  turn", "M  in and out of a car", "SHUTTER  marble / horn", "Mess calls the vacuums!"].iter().enumerate() {
-                    centred(b, s, 84 + i as i32 * 15, false, CREAM);
+                card(12, 196);
+                centred(self.album, b, self.tr("WINDUP POST", "POSTE À RESSORT"), 22, true, HEART);
+                centred(self.album, b, self.tr("Parcels for a town of toys", "Des colis pour des jouets"), 44, false, WHITE);
+                let help = if self.french {
+                    ["UP avance   DOWN freine, recule", "BACK, PRINT  tourner", "M  monter, descendre", "DÉCLENCHEUR  bille / klaxon", "Le désordre attire les robots !"]
+                } else {
+                    ["UP go   DOWN stop, back", "BACK, PRINT  turn", "M  in and out of a car", "SHUTTER  marble / horn", "Mess calls the vacuums!"]
+                };
+                for (i, s) in help.iter().enumerate() {
+                    centred(self.album, b, s, 64 + i as i32 * 15, false, CREAM);
                 }
                 if self.clock / 32 % 3 != 0 {
-                    centred(b, "SHUTTER to start", 166, false, MINT);
+                    centred(self.album, b, self.tr("SHUTTER to start", "DÉCLENCHEUR : jouer"), 170, false, MINT);
+                }
+                centred(self.album, b, self.tr("UP, DOWN : français", "UP, DOWN: English"), 190, false, CREAM2);
+                let own = self.album.portrait;
+                centred(self.album, b, if own { self.tr("BACK: another portrait", "BACK : un autre portrait") } else { self.tr("BACK: your face on a stamp", "BACK : ta tête sur un timbre") }, 146, false, HEART);
+                if own {
+                    stamp(self.album, b, 262, 172);
                 }
             }
             Screen::Pause => {
                 card(80, 58);
-                centred(b, "PAUSE", 90, true, HEART);
-                centred(b, "any key: go on", 114, false, WHITE);
+                centred(self.album, b, self.tr("PAUSE", "PAUSE"), 90, true, HEART);
+                centred(self.album, b, self.tr("any key: go on", "une touche : reprendre"), 114, false, WHITE);
             }
             Screen::Over => {
-                card(50, 118);
-                centred(b, "WOUND DOWN", 62, true, HEART);
-                centred(b, line(format_args!("{} delivered", self.delivered)).str(), 88, false, WHITE);
-                centred(b, line(format_args!("score {}", self.score)).str(), 106, false, WHITE);
-                centred(b, line(format_args!("best {}", self.best)).str(), 122, false, CREAM);
-                centred(b, "SHUTTER: wind up again", 146, false, MINT);
+                card(36, 150);
+                centred(self.album, b, self.tr("WOUND DOWN", "RESSORT À PLAT"), 46, true, HEART);
+                centred(self.album, b, line(format_args!("{} {}", self.delivered, self.tr("delivered", "livraisons"))).str(), 74, false, WHITE);
+                centred(self.album, b, line(format_args!("score {}", self.score)).str(), 92, false, WHITE);
+                centred(self.album, b, line(format_args!("{} {}", self.tr("best", "record"), self.best)).str(), 108, false, CREAM);
+                centred(self.album, b, self.tr("hold PRINT: a sheet to keep", "PRINT 1 s : une feuille souvenir"), 134, false, HEART);
+                if self.album.portrait {
+                    stamp(self.album, b, 222, 66);
+                }
+                centred(self.album, b, self.tr("SHUTTER: wind up again", "DÉCLENCHEUR : remonter"), 154, false, MINT);
             }
+            Screen::Camera => {}
             Screen::Play => {
                 if self.message_left > 0 {
-                    centred(b, self.message, 8, true, if self.level() > 0 { WARN } else { WHITE });
+                    centred(self.album, b, self.message, 8, true, if self.level() > 0 { WARN } else { WHITE });
                 }
             }
         }
     }
+}
+/// The portrait on a postage stamp.
+fn stamp(a: &Album, b: &mut Pixels, x: i32, y: i32) {
+    rect(b, x, y, 56, 44, WHITE);
+    for i in 0..10 {
+        for yy in [y, y + 42] {
+            rect(b, x + 1 + i * 6, yy, 2, 2, INK);
+        }
+    }
+    for i in 0..7 {
+        for xx in [x, x + 54] {
+            rect(b, xx, y + 3 + i * 6, 2, 2, INK);
+        }
+    }
+    a.show(b, PORTRAIT, x + 4, y + 4, x + 52, y + 40, 240);
 }
