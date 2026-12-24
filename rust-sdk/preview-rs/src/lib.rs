@@ -1,4 +1,4 @@
-//! preview-rs: the live picture of the image sensors of the Vision Print Camera 211646 on its screen, in Rust over the C SDK.
+//! preview-rs: the live picture of the image sensors of the Vision Print Camera 211646 on its screen, in Rust.
 //! A port of `c-programs/preview/` (C, in Git up to commit c1ff899, build ef31694bd32b24b1, run on the camera 2026-12-20): the same register writes in the same order
 //! (apx's `sensor.rs`, `capture.rs`), the same buffers, the same turn into the panel's own order (MADCTL 00) and the same start of every
 //! frame at the panel's tearing-effect event. The text is drawn with embedded-graphics instead of preview's 5 x 7 font.
@@ -6,14 +6,14 @@
 //! Keys: SHUTTER or M  other sensor            BACK  keep a copy of the next frame (fetch_frame.py reads it)
 //!       UP            print the report again  DOWN  print the status lines      POWER held 3 s  the end          PRINT  nothing
 //!
-//! Nothing here touches the flash, the SD card or the printer, and nothing from the SDK's camera code is built (its Action Vision
-//! start-up pulses PD0, a printer motor phase on this board).
+//! Nothing here touches the flash, the SD card or the printer.
 #![no_std]
 
 mod hw;
 
 use apx::display::raw::{self as display, State};
-use apx::{capture, sensor, sys};
+use apx::hw::{cache, keys::{self, Key}, service, usb};
+use apx::{capture, sensor};
 use core::fmt::{self, Write as _};
 use embedded_graphics::{
     Pixel,
@@ -85,25 +85,10 @@ pub static mut preview_snapshot: PreviewSnapshot = PreviewSnapshot {
 
 // ------------------------------------------------------------------ polling, console
 fn poll() {
-    unsafe {
-        sys::apx_debug_poll();
-        sys::apx_buttons_poll();
-        sys::apx_display_poll();
-        sys::apx_maintenance();
-    }
+    service::main();
 }
 fn flush_uart() {
-    let mut u: sys::apx_uart_info = unsafe { core::mem::zeroed() };
-    for _ in 0..200_000 {
-        unsafe {
-            sys::apx_uart_get_info(&mut u);
-            if u.tx_queued == 0 {
-                break;
-            }
-            sys::apx_uart_poll();
-            sys::apx_maintenance();
-        }
-    }
+    apx::console::flush();
 }
 
 /// A fixed buffer that `write!` fills and truncates.
@@ -301,10 +286,7 @@ macro_rules! screen_line {
 }
 
 fn frame_prepare(n: usize) {
-    unsafe {
-        sys::apx_dma_clean(frame_ptr(n) as *const _, FRAME_BYTES as _);
-        sys::apx_dma_invalidate(frame_ptr(n) as *mut _, FRAME_BYTES as _);
-    }
+    cache::flush(frame_ptr(n) as u32, FRAME_BYTES);
 }
 fn capture_clocked() -> bool {
     hw::read(0x8840) & 0x0800_0000 == 0
@@ -514,7 +496,7 @@ impl Preview {
         let te = display::te_info();
         apx::println!(
             "screen: TE sync {}, {} frames started at a TE event, {} without, TE period {} ticks, last wait {}, longest {}; last frame: turn {}, window to end of transfer {}",
-            if te.enabled != 0 { "on" } else { "OFF" }, te.synced, te.timeouts, te.period_ticks, te.last_wait_ticks, te.max_wait_ticks,
+            if te.enabled { "on" } else { "OFF" }, te.synced, te.timeouts, te.period_ticks, te.last_wait_ticks, te.max_wait_ticks,
             unsafe { TURN_TICKS }, display::last_transfer_ticks()
         );
     }
@@ -566,7 +548,7 @@ impl Preview {
                     self.armed = -1;
                     self.late_arms += 1;
                 }
-                unsafe { sys::apx_dma_invalidate(frame_ptr(done) as *mut _, FRAME_BYTES as _) };
+                cache::invalidate(frame_ptr(done) as u32, FRAME_BYTES);
                 self.frames += 1;
                 self.frames_total += 1;
                 self.fps_window_frames += 1;
@@ -590,7 +572,7 @@ impl Preview {
                     line,
                     "S{} #{} {}.{}FPS{}{}",
                     self.sensor_index, self.frames, self.fps_tenths / 10, self.fps_tenths % 10,
-                    if te.enabled != 0 { " TE" } else { " NOTE" }, if self.capture_errors != 0 { " ERR" } else { "" }
+                    if te.enabled { " TE" } else { " NOTE" }, if self.capture_errors != 0 { " ERR" } else { "" }
                 );
                 let luma = unsafe { core::slice::from_raw_parts_mut(frame_ptr(done), PITCH * H) };
                 draw_text(luma, 4, 2, line.as_str(), true);
@@ -643,17 +625,13 @@ impl Preview {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
-    unsafe {
-        if sys::apx_uart_init(115_200, sys::APX_UART_NO_PIN, -1) == 0 {
-            sys::apx_uart_console_enable(1);
-        }
-    }
+    apx::hw::console::init();
     apx::println!("PREVIEW-RS: main");
     flush_uart();
-    unsafe { sys::apx_usb_init() };
+    usb::debug::start();
     apx::println!("PREVIEW-RS: usb up");
     flush_uart();
-    unsafe { sys::apx_buttons_init() };
+    keys::start();
     display::init();
     let end = ticks().wrapping_add(3 * TICKS_PER_S);
     while display::status() != State::Ready {
@@ -718,14 +696,13 @@ pub extern "C" fn main() -> i32 {
     p.sensor_start(0);
 
     // POWER held 3 s ends the program (the key that started us must be released first).
-    let (mut power_since, mut last_state) = (0u32, 0u32);
+    let (mut power_since, mut last_held) = (0u32, None);
     let (mut armed_power, mut holding) = (false, false);
     loop {
         poll();
         p.poll();
-        let mut keys: sys::apx_buttons_info = unsafe { core::mem::zeroed() };
-        unsafe { sys::apx_buttons_get_info(&mut keys) };
-        let power = keys.state & sys::apx_button_APX_BUTTON_POWER != 0;
+        let held = keys::held();
+        let power = held == Some(Key::Power);
         if !power {
             armed_power = true;
             holding = false;
@@ -735,23 +712,23 @@ pub extern "C" fn main() -> i32 {
                 power_since = hw::ms_now();
             } else if hw::ms_now().wrapping_sub(power_since) >= POWER_OFF_MS {
                 apx::println!("end");
-                apx::exit(); // stops the capture (apx_camera_shutdown)
+                apx::exit();
             }
         }
-        let pressed = keys.state & !last_state;
-        last_state = keys.state;
-        if pressed & (sys::apx_button_APX_BUTTON_SHUTTER | sys::apx_button_APX_BUTTON_MODE) != 0 {
+        let pressed = held.filter(|_| held != last_held);
+        last_held = held;
+        if matches!(pressed, Some(Key::Shutter | Key::M)) {
             p.restarts = 0;
             let next = if p.state == ABORTED { p.sensor_index } else { p.sensor_index ^ 1 };
             p.sensor_start(next);
-        } else if pressed & sys::apx_button_APX_BUTTON_EXIT != 0 {
+        } else if pressed == Some(Key::Back) {
             if p.state == RUNNING {
                 p.snapshot_wanted = true;
                 apx::println!("BACK: the next frame will be kept for fetch_frame.py");
             }
-        } else if pressed & sys::apx_button_APX_BUTTON_UP != 0 {
+        } else if pressed == Some(Key::Up) {
             print_report_again();
-        } else if pressed & sys::apx_button_APX_BUTTON_DOWN != 0 {
+        } else if pressed == Some(Key::Down) {
             p.status_line();
         }
     }
@@ -762,9 +739,6 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
     apx::println!("PREVIEW-RS PANIC: {info}");
     flush_uart();
     loop {
-        unsafe {
-            sys::apx_debug_poll();
-            sys::apx_maintenance();
-        }
+        poll();
     }
 }

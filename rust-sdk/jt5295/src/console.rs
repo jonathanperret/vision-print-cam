@@ -141,7 +141,7 @@ impl fmt::Write for Console {
 #[macro_export]
 macro_rules! println {
     ($($arg:tt)*) => {{
-        use core::fmt::Write as _;
+        use ::core::fmt::Write as _;
         let _ = writeln!($crate::console::Console, $($arg)*);
     }};
 }

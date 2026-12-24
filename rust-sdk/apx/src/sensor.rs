@@ -8,14 +8,10 @@
 //! refuse at compile time anything else (PD0 is a printer motor phase; the other banks hold the printer, the LED, PE15).
 use crate::spr::{read, write};
 use crate::stock_tables::*;
-use crate::{sys, time::ticks};
+use jt5295::{service, time::{delay_ms, ticks}};
 
 /// Pairs in the ID 39 register table: what [`program_id39`] returns when it wrote them all.
 pub const TABLE_PAIRS: u32 = STK39_PAIRS;
-
-fn delay_ms(ms: u32) {
-    unsafe { sys::apx_delay_ms(ms) }
-}
 
 pub const ACK: u8 = 0;
 pub const NACK: u8 = 1;
@@ -288,6 +284,21 @@ pub fn reg_write(write_address: u32, reg: u32, value: u32) -> u8 {
     result
 }
 
+/// One register read, as [`id_read`] reads the ID. `None` if a step was not answered.
+#[inline(never)]
+pub fn reg_read(write_address: u32, reg: u32) -> Option<u8> {
+    let mut phase = SKIP;
+    let mut value = 0;
+    bus_start();
+    let mut ok = bus_send(write_address, &mut phase) && phase.result == ACK && bus_send(reg, &mut phase) && phase.result == ACK && bus_stop(&mut phase);
+    if ok {
+        bus_start();
+        ok = bus_send(write_address | 1, &mut phase) && phase.result == ACK && bus_receive(&mut phase, &mut value);
+    }
+    let stopped = bus_stop(&mut phase);
+    (ok && stopped).then_some(value)
+}
+
 /// Stock 0x020493f4..0x020494bc for ID 39. Returns (pairs written, result of the last one).
 #[inline(never)]
 pub fn program_id39() -> (u32, u8) {
@@ -307,10 +318,8 @@ pub fn program_id39() -> (u32, u8) {
             delay_ms(10); // 0x020494a4
         } else if n & 15 == 0 {
             // not stock: watchdog and USB during the 0.1 s the table takes
-            unsafe {
-                sys::apx_maintenance();
-                sys::apx_delay_service();
-            }
+            service::poll();
+            service::waiting();
         }
         n += 1;
     }

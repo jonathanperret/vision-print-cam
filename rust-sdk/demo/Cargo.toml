@@ -15,7 +15,7 @@ test = false
 bench = false
 
 [dependencies]
-apx = { path = "../apx", features = ["te-sync"] }
+apx = { path = "../apx" }
 embedded-graphics = "0.8"
 
 [profile.release]

@@ -1,8 +1,7 @@
 //! The two image sensors: a live 320 x 240 picture, and 640 x 480 photos.
 //!
 //! The register sequences ([`crate::sensor`], [`crate::capture`]) are copied from this camera's own firmware; this module calls them in
-//! the order photo-print and Pocket Dimensional 1000 do (photo-print: the C program this was taken from, `re/printer/photo-print.md`). The SDK's own camera driver is for another
-//! board and must not be linked: it pulses PD0, a motor line of the printer here.
+//! the order photo-print and Pocket Dimensional 1000 do (photo-print: the C program this was taken from, `re/printer/photo-print.md`).
 //!
 //! ```ignore
 //! let mut camera = Camera::take().unwrap();
@@ -20,9 +19,10 @@
 //! Pictures are NV21: a plane of brightness (luma), then a plane of V, U pairs, one for each 2 x 2 pixels.
 use crate::println;
 use crate::sensor::{self, ACK, IdRead, Phase, SKIPPED, TIMEOUT};
-use crate::{capture, sys};
+use crate::capture;
 use crate::time::{Instant, TICK_HZ};
 use core::sync::atomic::{AtomicBool, Ordering};
+use jt5295::cache;
 use embedded_graphics::{Pixel, draw_target::DrawTarget, geometry::{OriginDimensions, Size}, pixelcolor::{Gray8, GrayColor}};
 
 pub const WIDTH: usize = 320;
@@ -142,7 +142,8 @@ pub struct Camera {
     exposure: Option<u8>,
     cap: u8,
     /// Whether the cap may grow in the dark.
-    adaptive: bool,
+    fixed: Option<u16>,
+    rewrite: Option<Instant>,
     /// The buffer of the last picture given out, while nothing writes into it, and the pictures given out in all.
     latest: Option<usize>,
     given: u32,
@@ -158,13 +159,10 @@ pub struct Camera {
 
 /// Gives a buffer to the capture's DMA: nothing of it stays in the data cache.
 fn hand_over<T>(buffer: *mut T) {
-    unsafe {
-        sys::apx_dma_clean(buffer as *const _, size_of::<T>());
-        sys::apx_dma_invalidate(buffer.cast(), size_of::<T>());
-    }
+    cache::flush(buffer as u32, size_of::<T>());
 }
 fn take_back<T>(buffer: *mut T) {
-    unsafe { sys::apx_dma_invalidate(buffer.cast(), size_of::<T>()) };
+    cache::invalidate(buffer as u32, size_of::<T>());
 }
 
 impl Camera {
@@ -174,7 +172,7 @@ impl Camera {
             return None;
         }
         TAKEN.store(true, Ordering::Relaxed);
-        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, adaptive: true, latest: None, given: 0, #[cfg(feature = "video")] full: false, zoom: 10, photo_at: 0, kept: false })
+        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, fixed: None, rewrite: None, latest: None, given: 0, photo_at: 0, #[cfg(feature = "video")] full: false })
     }
     pub fn state(&self) -> State {
         self.state
@@ -197,20 +195,70 @@ impl Camera {
     /// a step at a time, up to the sensor's own, and comes back down with the light. Kept over changes of lens; give `None`
     /// back when the video ends. Not tried on this camera yet.
     pub fn set_longest_exposure(&mut self, steps: Option<u8>) {
-        self.adaptive = true;
         self.exposure = steps.map(|n| n.clamp(1, STOCK_EXPOSURE));
-        if matches!(self.state, State::Live | State::Paused) {
+        if matches!(self.state, State::Live | State::Paused) && self.fixed.is_none() {
             self.write_exposure(self.exposure.unwrap_or(STOCK_EXPOSURE));
         }
-    }
-    /// [`set_longest_exposure`](Self::set_longest_exposure) for a cap somebody chose by hand: it stays, dark or not.
-    pub fn keep_longest_exposure(&mut self, steps: u8) {
-        self.set_longest_exposure(Some(steps));
-        self.adaptive = false;
     }
     /// The cap in the sensor now, in steps of 10 ms.
     pub fn exposure_cap(&self) -> u8 {
         self.cap
+    }
+
+    /// An exposure of so many lines of 66.6 us, the sensor's automatic exposure off; `None`: automatic again, under the cap of
+    /// [`set_longest_exposure`](Self::set_longest_exposure). Kept over changes of lens. Registers as measured on a sister board
+    /// with the same sensor (appotech-sdk/research/camera-controls.md); not tried on this camera yet.
+    pub fn set_fixed_exposure(&mut self, lines: Option<u16>) {
+        if lines.is_none() && self.fixed.is_none() {
+            return;
+        }
+        self.fixed = lines;
+        if matches!(self.state, State::Live | State::Paused) {
+            self.apply_exposure();
+        }
+    }
+
+    /// The exposure the sensor is using now, in lines of 66.6 us: the chosen one, or what the automatic exposure has come to.
+    pub fn exposure_lines(&mut self) -> Option<u16> {
+        if !matches!(self.state, State::Live | State::Paused) || !select_page(0) {
+            return None;
+        }
+        // the automatic exposure may rewrite the pair between two reads: the high byte again tells
+        let high = sensor::reg_read(0x42, 0x03);
+        let low = sensor::reg_read(0x42, 0x04);
+        let again = sensor::reg_read(0x42, 0x03);
+        select_page(1);
+        match (high, low, again) {
+            (Some(high), Some(low), Some(again)) if high == again => Some(u16::from_be_bytes([high, low])),
+            _ => None,
+        }
+    }
+
+    fn apply_exposure(&mut self) {
+        self.rewrite = None;
+        match self.fixed {
+            Some(lines) => {
+                self.write_exposure(STOCK_EXPOSURE); // the cap out of the way
+                if automatic_exposure(false) && write_lines(lines) {
+                    // the last automatic update can land after the switch
+                    self.rewrite = Some(Instant::now());
+                }
+            }
+            None => {
+                automatic_exposure(true);
+                self.write_exposure(self.exposure.unwrap_or(STOCK_EXPOSURE));
+            }
+        }
+    }
+
+    /// The second write of a fixed exposure, 100 ms after the first.
+    fn settle_exposure(&mut self) {
+        if let (Some(at), Some(lines)) = (self.rewrite, self.fixed)
+            && at.ms_since() >= 100
+        {
+            write_lines(lines);
+            self.rewrite = None;
+        }
     }
 
     /// Page 1, register 02 (the table and `effect_none_id39` leave page 1 selected).
@@ -222,7 +270,7 @@ impl Camera {
 
     /// Lets a capped exposure grow in the dark. `luma`: the picture just taken.
     fn adapt(&mut self, luma: *const u8, len: usize) {
-        let Some(asked) = self.exposure.filter(|_| self.adaptive) else { return };
+        let Some(asked) = self.exposure.filter(|_| self.fixed.is_none()) else { return };
         if self.given % 8 != 0 {
             return;
         }
@@ -310,7 +358,7 @@ impl Camera {
         capture::dvp_setup_id39();
         self.arm_first();
         let orientation = sensor::orientation_id39(index);
-        unsafe { sys::apx_delay_ms(400) };
+        jt5295::time::delay_ms(400);
         capture::enable();
         capture::disable();
         let effect = sensor::effect_none_id39();
@@ -318,7 +366,9 @@ impl Camera {
             println!("apx: camera: a write after the register table was not acknowledged; going on");
         }
         self.cap = STOCK_EXPOSURE; // the table's
-        if let Some(steps) = self.exposure {
+        if self.fixed.is_some() {
+            self.apply_exposure();
+        } else if let Some(steps) = self.exposure {
             self.write_exposure(steps);
         }
         self.capture_on();
@@ -384,6 +434,7 @@ impl Camera {
         if self.state != State::Live {
             return None;
         }
+        self.settle_exposure();
         #[cfg(feature = "video")]
         if self.full {
             self.capture_off();
@@ -440,6 +491,7 @@ impl Camera {
         if self.state != State::Live {
             return None;
         }
+        self.settle_exposure();
         if !self.full {
             crate::display::wait_idle();
             self.capture_off();
@@ -593,6 +645,27 @@ impl Camera {
         }
         false
     }
+}
+
+// The sensor's registers are in pages (register fd); everything here leaves page 1 selected, as the register table does. The
+// I2C pins are the print head's: nothing is sent while its supply is on.
+fn select_page(page: u32) -> bool {
+    !sensor::printer_supply_high() && sensor::reg_write(0x42, 0xfd, page) == ACK
+}
+/// Page 1, register 32, bit 0.
+fn automatic_exposure(on: bool) -> bool {
+    if !select_page(1) {
+        return false;
+    }
+    let now = sensor::reg_read(0x42, 0x32).unwrap_or(0x15); // the table's value
+    sensor::reg_write(0x42, 0x32, (now & !1 | on as u8) as u32) == ACK
+}
+/// Page 0, registers 03 and 04.
+fn write_lines(lines: u16) -> bool {
+    let [high, low] = lines.to_be_bytes();
+    let ok = select_page(0) && sensor::reg_write(0x42, 0x03, high as u32) == ACK && sensor::reg_write(0x42, 0x04, low as u32) == ACK;
+    select_page(1);
+    ok
 }
 
 /// (first column, columns), (first line, lines) of the sensor's picture at a zoom.

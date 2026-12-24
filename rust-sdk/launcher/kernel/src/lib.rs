@@ -17,6 +17,7 @@ mod record;
 
 use api::{Entry, Error, MORE};
 use app::Program;
+use core::ffi::c_void;
 use core::ptr::addr_of_mut;
 use elf::RAM_END;
 use fat::{Block, Disk, File, Folder, Volume};
@@ -347,8 +348,8 @@ core::arch::global_asm!(
 
 /// The compiler's own is 500 bytes longer, for speed that nothing here needs.
 #[unsafe(no_mangle)]
-unsafe extern "C" fn memcpy(to: *mut u8, from: *const u8, length: usize) -> *mut u8 {
-    let mut at = 0;
+unsafe extern "C" fn memcpy(start: *mut c_void, from: *const c_void, length: usize) -> *mut c_void {
+    let (to, from, mut at) = (start as *mut u8, from as *const u8, 0);
     unsafe {
         while at < length {
             if (to as usize | from as usize | length) & 3 == 0 {
@@ -360,7 +361,7 @@ unsafe extern "C" fn memcpy(to: *mut u8, from: *const u8, length: usize) -> *mut
             }
         }
     }
-    to
+    start
 }
 
 unsafe extern "C" {

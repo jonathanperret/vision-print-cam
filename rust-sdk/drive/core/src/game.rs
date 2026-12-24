@@ -239,7 +239,7 @@ impl Game {
                     self.item = 0;
                     self.cue(Cue::Click);
                 } else {
-                    if new.has(Held::M) {
+                    if new.has(Held::PRINT) {
                         self.view ^= 1;
                         self.cue(Cue::Click);
                     }
@@ -347,12 +347,12 @@ impl Game {
         self.follow(help > 0);
         let auto = help == 2;
         let left = held.has(Held::BACK);
-        let right = held.has(Held::PRINT);
+        let right = held.has(Held::M);
 
         // near a junction the steering keys choose the way, elsewhere they steer
         let choosing = help > 0 && !auto && self.lane.is_some() && self.junction.is_some_and(|j| j.0 < 60) && self.manual == 0;
         if choosing {
-            if new.has(Held::BACK) || new.has(Held::PRINT) {
+            if new.has(Held::BACK) || new.has(Held::M) {
                 let to = if new.has(Held::BACK) { 3 } else { 1 };
                 self.turn = if self.turn != 0 && self.turn != to { 0 } else { to };
                 if self.turn != 0 && !self.can_turn(self.turn) {
@@ -388,7 +388,7 @@ impl Game {
             if let Some((on, next)) = self.lane {
                 self.lost = 0;
                 let far = 700 + v * v / (24 * 256);
-                let (tx, tz, _) = map::ahead(on.edge, next, on.along + far);
+                let (tx, tz) = map::ahead(on.edge, next, on.along + far);
                 c.steer = self.car.steer_to(tx, tz);
                 want = want.min(traffic::bend_speed(on.edge, next, on.along, 3 * 256 + 200));
                 want = want.min(self.traffic.behind(None, None, on.edge, next, on.along));
@@ -662,11 +662,20 @@ impl Game {
     }
 
     pub fn draw(&mut self, buf: &mut Pixels) {
-        self.town(buf);
+        self.draw_and(buf, &mut || {});
+    }
+    /// Draws, and calls `between` about every half millisecond meanwhile.
+    pub fn draw_and(&mut self, buf: &mut Pixels, between: &mut dyn FnMut()) {
+        self.view(buf, between);
+        between();
         hud::draw(self, buf);
+        between();
     }
     /// The 3D view alone.
     pub fn town(&mut self, buf: &mut Pixels) {
+        self.view(buf, &mut || {});
+    }
+    fn view(&mut self, buf: &mut Pixels, between: &mut dyn FnMut()) {
         let mut cars = [CarView::default(); CARS];
         for (i, c) in cars.iter_mut().enumerate() {
             *c = self.traffic.view(i, self.time);
@@ -708,7 +717,7 @@ impl Game {
             headlights: Some(own),
             goal: self.errand.filter(|_| self.settings.errands && self.screen != Screen::Title).map(|e| (e.x, e.z)),
         };
-        self.renderer.draw(buf, &camera, &scene);
+        self.renderer.draw(buf, &camera, &scene, between);
     }
     pub fn street(&self) -> &'static str {
         NAMES[self.sign.0 as usize]

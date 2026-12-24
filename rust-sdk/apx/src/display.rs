@@ -1,8 +1,9 @@
 //! The screen: a 320 x 240 picture of palette indices that the program draws in ([`Frame`], an embedded-graphics `DrawTarget`),
-//! a 256-colour [`Palette`], and [`Display::present`], which turns the picture into the NV21 planes the SDK's compositor DMA takes
+//! a 256-colour [`Palette`], and [`Display::present`], which turns the picture into the NV21 planes the compositor takes
 //! and queues them. Two plane sets are used in turn (as in the DOOM port), so the next picture can be drawn while one is sent.
-use crate::{nv21, sys};
+use crate::nv21;
 use crate::time::Instant;
+use jt5295::lcd::{self, Order, State};
 use core::convert::Infallible;
 use embedded_graphics::{
     Pixel,
@@ -48,7 +49,7 @@ impl Rgb {
         }
         Rgb::new(m(a.r, b.r, t), m(a.g, b.g, t), m(a.b, b.b, t))
     }
-    /// Full-range BT.601, as the SDK's NV21 path and the DOOM port use it.
+    /// Full-range BT.601, as the compositor takes it.
     pub const fn yuv(self) -> (u8, u8, u8) {
         let (r, g, b) = (self.r as i32, self.g as i32, self.b as i32);
         let y = (77 * r + 150 * g + 29 * b) >> 8;
@@ -182,14 +183,13 @@ pub struct DisplayStats {
     pub convert_us: u32,
     /// Time the last frame waited for the previous one to finish sending.
     pub wait_us: u32,
-    /// The SDK's own counters.
+    /// The driver's own counters.
     pub dma_transfers: u32,
     pub timeouts: u32,
 }
 
 /// A small picture for [`Display::present_with`]: NV21 as the screen takes it, `luma` then half as much chroma. `x`, `y`, `width` and the
 /// height are even; an odd `x` or `y` is rounded down. Columns outside the screen are left out.
-#[cfg(feature = "te-sync")]
 pub struct Picture<'a> {
     pub x: i32,
     pub y: i32,
@@ -197,7 +197,6 @@ pub struct Picture<'a> {
     pub nv21: &'a [u8],
 }
 
-#[cfg(feature = "te-sync")]
 impl Picture<'_> {
     fn place(&self, out: &mut Panel, rows: &core::ops::Range<usize>) {
         let (width, height) = (self.width, self.nv21.len() * 2 / 3 / self.width.max(1));
@@ -237,39 +236,23 @@ pub struct Display {
     /// The palette for [`nv21::convert`].
     table: nv21::Table,
     stats: DisplayStats,
-    /// The rotation [`Display::present`] sends in, when [`Display::present_live`] has switched the panel to its own order.
-    #[cfg(feature = "te-sync")]
-    rotated: Option<sys::apx_display_rotation>,
     /// [`Display::set_tear_free`].
-    #[cfg(feature = "te-sync")]
     tear_free: bool,
 }
 
 impl Display {
     pub(crate) fn init() -> Self {
-        unsafe { sys::apx_display_init() };
-        let start = Instant::now();
-        // The panel needs about 0.5 s (reset sequence and its command table).
-        while unsafe { sys::apx_display_status() } != sys::apx_display_state_APX_DISPLAY_READY {
-            crate::service();
-            if unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_ERROR || start.ms_since() > 3000 {
-                crate::println!("apx: display did not start");
-                break;
-            }
+        let ready = lcd::start(); // about 0.4 s
+        if !ready {
+            crate::println!("apx: display did not start");
         }
-        let ready = unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_READY;
         // SAFETY: the planes belong to the one Display; no transfer has been started yet.
         let planes = unsafe { &mut *&raw mut PLANES };
         for i in 0..2 {
             planes.y[i].fill(0);
             planes.vu[i].fill(128);
         }
-        let mut d = Display { ready, cur: 0, table: [nv21::entry(0, 128, 128); 256], stats: DisplayStats::default(),
-            #[cfg(feature = "te-sync")]
-            rotated: None,
-            #[cfg(feature = "te-sync")]
-            tear_free: false,
-        };
+        let mut d = Display { ready, cur: 0, table: [nv21::entry(0, 128, 128); 256], stats: DisplayStats::default(), tear_free: false };
         d.set_palette(&Palette::black());
         d
     }
@@ -291,7 +274,6 @@ impl Display {
     /// the panel's own order and sent from the panel's tearing-effect event, as the live pictures are: no tearing, but the turn has one
     /// buffer only, so it waits for the transfer before it. For menus and other pages that are drawn on a change; a game that redraws
     /// all the time loses frames. The first frame measures the panel's period, which takes about five refreshes.
-    #[cfg(feature = "te-sync")]
     pub fn set_tear_free(&mut self, on: bool) {
         self.tear_free = on;
     }
@@ -299,16 +281,19 @@ impl Display {
     /// Converts `frame` with the current palette and queues it. Waits while the previous frame is still being sent, serving the
     /// board; gives the frame up after 100 ms. Returns whether it was queued.
     pub fn present(&mut self, frame: &Frame) -> bool {
+        self.present_and(frame, &mut || {})
+    }
+
+    /// [`present`](Self::present), calling `between` about every half millisecond of the conversion (not for a tear-free picture).
+    pub fn present_and(&mut self, frame: &Frame, between: &mut dyn FnMut()) -> bool {
         if !self.ready {
             return false;
         }
-        #[cfg(feature = "te-sync")]
         if self.tear_free {
             return self.present_turned(|d, panel| d.convert_panel(frame.px, panel));
         }
         // After a turned picture, which lies across both sets.
-        #[cfg(feature = "te-sync")]
-        if self.rotated.is_some() && !wait_idle() {
+        if lcd::order() == Order::Panel && !wait_idle() {
             self.stats.dropped += 1;
             return false;
         }
@@ -316,34 +301,19 @@ impl Display {
         // SAFETY: set `cur` is not being sent: the previous present() was accepted, so the transfer before it (from this set) ended.
         let planes = unsafe { &mut *&raw mut PLANES };
         let t0 = Instant::now();
-        self.convert(frame.px, &mut planes.y[cur], &mut planes.vu[cur]);
+        self.convert(frame.px, &mut planes.y[cur], &mut planes.vu[cur], between);
         self.stats.convert_us = t0.us_since();
         let t1 = Instant::now();
         loop {
-            #[cfg(feature = "te-sync")]
-            if let Some(rotation) = self.rotated
-                && unsafe { sys::apx_display_set_rotation(rotation) } == 0
-            {
-                self.rotated = None;
-            }
-            let r = unsafe {
-                sys::apx_display_blit_nv21(
-                    0,
-                    0,
-                    WIDTH as u32,
-                    HEIGHT as u32,
-                    planes.y[cur].as_ptr(),
-                    planes.vu[cur].as_ptr(),
-                    WIDTH as u32,
-                )
-            };
-            if r == 0 {
+            lcd::set_order(Order::Landscape);
+            // SAFETY: set `cur` is not written before the next present() has been accepted, which is after this transfer.
+            if unsafe { lcd::send(0, 0, WIDTH as u32, HEIGHT as u32, planes.y[cur].as_ptr(), planes.vu[cur].as_ptr(), WIDTH as u32) } {
                 break;
             }
             crate::service();
             if t1.ticks_since() > crate::time::TICK_HZ / 10 {
-                if unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_ERROR {
-                    unsafe { sys::apx_display_init() };
+                if lcd::state() == State::Error {
+                    lcd::start();
                 }
                 self.stats.dropped += 1;
                 self.stats.wait_us = t1.us_since();
@@ -358,7 +328,6 @@ impl Display {
 
     /// [`present`](Self::present) with [`Picture`]s over the frame, in their own colours, tear-free whatever
     /// [`set_tear_free`](Self::set_tear_free) says. They show between the rows `rows` (even) only.
-    #[cfg(feature = "te-sync")]
     pub fn present_with(&mut self, frame: &Frame, pictures: &[Picture<'_>], rows: core::ops::Range<usize>) -> bool {
         self.ready
             && self.present_turned(|d, panel| {
@@ -394,7 +363,7 @@ impl Display {
     /// top [`LABEL_ROWS`] rows are shown across the bottom of the picture (the value being changed, say).
     #[cfg(feature = "camera")]
     pub fn present_latest(&mut self, picture: &crate::camera::Latest<'_>, mark: bool, label: Option<&Frame>) -> bool {
-        if !self.ready || unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_BUSY {
+        if !self.ready || lcd::state() == State::Busy {
             return false;
         }
         self.present_turned(|display, panel| {
@@ -418,16 +387,10 @@ impl Display {
         self.ready && self.present_turned(|_, panel| turn(luma, chroma, panel))
     }
 
-    /// Columns `from..to` of the lines `rows` (even, the first a multiple of 32 for the DMA; the screen is
-    /// 320 x 240) as a photo has them, at half size, bright or
-    /// dimmed; the rest of the screen stays. For a print's hook: it sends those lines alone, at once (no tearing-effect wait) and waits until they are sent,
-    /// without [`crate::service`]. A few columns take well under a millisecond. The panel is left in its own order; any other
-    /// picture sent later puts things back.
-    /// Columns `from..to` of the lines `rows` (even, the first a multiple of 32 for the DMA; the screen is
-    /// 320 x 240) as a photo has them, at half size, bright or
-    /// dimmed; the rest of the screen stays. For a print's hook: it sends those lines alone, at once (no tearing-effect wait) and waits until they are sent,
-    /// without [`crate::service`]. A few columns take well under a millisecond. The panel is left in its own order; any other
-    /// picture sent later puts things back.
+    /// Columns `from..to` of the lines `rows` (even, the first a multiple of 32 for the DMA; the screen is 320 x 240) as a photo has them, at
+    /// half size, bright or dimmed; the rest of the screen stays. For a print's hook: it sends those lines alone, at once (no tearing-effect
+    /// wait) and waits until they are sent, without [`crate::service`]. A few columns take well under a millisecond. The panel is left in its
+    /// own order; any other picture sent later puts things back.
     #[cfg(feature = "camera")]
     pub fn uncover(&mut self, photo: &crate::camera::Photo<'_>, from: usize, to: usize, rows: core::ops::Range<usize>, dim: bool) -> bool {
         self.uncover_planes(photo.luma(), photo.chroma(), 2, from, to, rows, dim)
@@ -446,44 +409,23 @@ impl Display {
         let top = rows.start & !31;
         let height = (rows.end.min(HEIGHT) - top) & !1;
         let (from, to) = (from & !1, to.min(WIDTH) & !1);
-        if !self.ready || from >= to || !self.panel_order() {
+        if !self.ready || from >= to || !drain() || !lcd::set_order(Order::Panel) {
             return false;
         }
-        if raw::te_info_enabled() {
-            raw::set_te_sync(false); // present_turned switches it on again
-        }
-        if !drain() {
-            return false;
-        }
+        lcd::set_te_sync(false); // present_turned switches it on again
         // SAFETY: no transfer runs; see present_turned.
         let panel = unsafe { &mut *(&raw mut PLANES).cast::<Panel>() };
         half(luma, chroma, step, panel, from, to, dim);
         let line = WIDTH - to;
         // SAFETY: the planes are static, and this waits for the transfer.
         let sent = unsafe {
-            raw::blit_nv21(top as u32, line as u32, height as u32, (to - from) as u32, panel.luma.as_ptr().add(line * PANEL_PITCH + top),
+            lcd::send(top as u32, line as u32, height as u32, (to - from) as u32, panel.luma.as_ptr().add(line * PANEL_PITCH + top),
                 panel.chroma.as_ptr().add(line / 2 * PANEL_PITCH + top), PANEL_PITCH as u32)
         };
         sent && drain()
     }
 
-    /// The panel in its own order, the rotation it had kept for [`Display::present`].
-    #[cfg(feature = "te-sync")]
-    fn panel_order(&mut self) -> bool {
-        if self.rotated.is_none() {
-            let before = unsafe { sys::apx_display_get_rotation() };
-            if !raw::set_panel_order() {
-                return false;
-            }
-            self.rotated = Some(before);
-            #[cfg(feature = "panic-handler")]
-            HOME_ROTATION.store(before as u32, core::sync::atomic::Ordering::Relaxed);
-        }
-        true
-    }
-
     /// Fills the panel-order planes with `fill` and sends them from the tearing-effect event.
-    #[cfg(feature = "te-sync")]
     fn present_turned(&mut self, fill: impl FnOnce(&Display, &mut Panel)) -> bool {
         let t1 = Instant::now();
         if !wait_idle() {
@@ -491,11 +433,11 @@ impl Display {
             return false;
         }
         self.stats.wait_us = t1.us_since();
-        if !self.panel_order() {
+        if !lcd::set_order(Order::Panel) {
             return false;
         }
-        if !raw::te_info_enabled() {
-            raw::set_te_sync(true);
+        if !lcd::te_info().enabled {
+            lcd::set_te_sync(true);
         }
         let t0 = Instant::now();
         // SAFETY: no transfer runs (wait_idle), so nothing reads the planes; Panel is bytes, no larger and no more aligned than Planes.
@@ -505,7 +447,7 @@ impl Display {
         crate::keys::read_through();
         self.stats.convert_us = t0.us_since();
         // SAFETY: the planes are static, and every present waits for this transfer before writing them.
-        let sent = unsafe { raw::blit_nv21(0, 0, HEIGHT as u32, WIDTH as u32, panel.luma.as_ptr(), panel.chroma.as_ptr(), PANEL_PITCH as u32) };
+        let sent = unsafe { lcd::send(0, 0, HEIGHT as u32, WIDTH as u32, panel.luma.as_ptr(), panel.chroma.as_ptr(), PANEL_PITCH as u32) };
         if sent {
             self.stats.frames += 1;
         } else {
@@ -516,7 +458,6 @@ impl Display {
 
     /// [`convert`](Self::convert) and [`turn`] in one pass: picture column x is panel line 319 - x. In bands of 16 rows, so that a
     /// panel line gets a cache line's worth at a time.
-    #[cfg(feature = "te-sync")]
     fn convert_panel(&self, src: &[u8; WIDTH * HEIGHT], out: &mut Panel) {
         let t = &self.table;
         for (n, band) in src.as_chunks::<{ 16 * WIDTH }>().0.iter().enumerate() {
@@ -543,28 +484,27 @@ impl Display {
     }
 
     pub fn stats(&self) -> DisplayStats {
-        let mut s = self.stats;
-        unsafe {
-            s.dma_transfers = sys::apx_display_dma_transfers();
-            s.timeouts = sys::apx_display_timeouts();
-        }
-        s
+        DisplayStats { dma_transfers: lcd::transfers(), timeouts: lcd::timeouts(), ..self.stats }
     }
 
     /// The picture in `frame` to NV21.
-    fn convert(&self, src: &[u8; WIDTH * HEIGHT], y: &mut [u8; WIDTH * HEIGHT], vu: &mut [u8; WIDTH * HEIGHT / 2]) {
+    fn convert(&self, src: &[u8; WIDTH * HEIGHT], y: &mut [u8; WIDTH * HEIGHT], vu: &mut [u8; WIDTH * HEIGHT / 2], between: &mut dyn FnMut()) {
         // SAFETY: any bytes make a word and any word makes bytes. All three are aligned to 32 bytes (FrameBuf, Planes), so nothing is left over;
         // the assertion makes sure, since the CPU skips an unaligned access without a word.
         let ((a, src, b), (c, y, d), (e, vu, f)) = unsafe { (src.align_to::<u32>(), y.align_to_mut::<u32>(), vu.align_to_mut::<u32>()) };
         assert!(a.len() + b.len() + c.len() + d.len() + e.len() + f.len() == 0);
-        nv21::convert::<{ WIDTH / 4 }>(&self.table, src, y, vu);
+        const PART: usize = WIDTH / 4 * 16; // rows
+        for ((src, y), vu) in src.chunks(PART).zip(y.chunks_mut(PART)).zip(vu.chunks_mut(PART / 2)) {
+            nv21::convert::<{ WIDTH / 4 }>(&self.table, src, y, vu);
+            between();
+        }
     }
 }
 
 /// See [`Display::wait_idle`].
 pub(crate) fn wait_idle() -> bool {
     let start = Instant::now();
-    while unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_BUSY {
+    while lcd::state() == State::Busy {
         crate::service();
         if start.ms_since() > 500 {
             return false;
@@ -577,8 +517,8 @@ pub(crate) fn wait_idle() -> bool {
 #[cfg(feature = "camera")]
 fn drain() -> bool {
     let start = Instant::now();
-    while unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_BUSY {
-        unsafe { sys::apx_display_poll() };
+    while lcd::state() == State::Busy {
+        lcd::poll();
         if start.ms_since() > 5 {
             return false;
         }
@@ -606,19 +546,13 @@ fn half(luma: &[u8], chroma: &[u8], step: usize, out: &mut Panel, from: usize, t
     }
 }
 
-/// The rotation [`Display::present`] began with, for the panic screen; `u32::MAX` while the panel is still in it.
-#[cfg(all(feature = "te-sync", feature = "panic-handler"))]
-static HOME_ROTATION: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(u32::MAX);
-#[cfg(feature = "te-sync")]
 const PANEL_PITCH: usize = 256;
-#[cfg(feature = "te-sync")]
 #[repr(C, align(32))]
 struct Panel {
     luma: [u8; PANEL_PITCH * WIDTH],
     chroma: [u8; PANEL_PITCH * WIDTH / 2],
 }
 /// The turned picture shares the memory of [`PLANES`]: only one of the two is ever being sent.
-#[cfg(feature = "te-sync")]
 const _: () = assert!(size_of::<Panel>() <= size_of::<Planes>() && align_of::<Panel>() <= align_of::<Planes>());
 
 /// 640 x 480 NV21 at half size (every second pixel and line) into the panel's, as [`turn`]; the board is served between blocks.
@@ -689,8 +623,8 @@ fn turn(luma: &[u8; WIDTH * HEIGHT], chroma: &[u8; WIDTH * HEIGHT / 2], out: &mu
     }
 }
 
-/// The panic screen: dark red, the message in white. Drawn straight into plane set 0 once no transfer is running, with only the
-/// SDK's own polls (the program's state may be half-updated).
+/// The panic screen: dark red, the message in white. Drawn straight into plane set 0 once no transfer is running, serving only the
+/// screen and the watchdog (the program's state may be half-updated).
 #[cfg(feature = "panic-handler")]
 pub(crate) fn show_panic(title: &str, lines: &[&str]) {
     use embedded_graphics::{
@@ -716,23 +650,13 @@ pub(crate) fn show_panic(title: &str, lines: &[&str]) {
             Ok(())
         }
     }
-    let busy = || unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_BUSY;
     let start = Instant::now();
-    while busy() && start.ms_since() < 200 {
-        unsafe {
-            sys::apx_display_poll();
-            sys::apx_maintenance();
-        }
+    while lcd::state() == State::Busy && start.ms_since() < 200 {
+        lcd::poll();
+        jt5295::watchdog::poll();
     }
-    if unsafe { sys::apx_display_status() } != sys::apx_display_state_APX_DISPLAY_READY {
+    if !lcd::set_order(Order::Landscape) {
         return;
-    }
-    #[cfg(feature = "te-sync")]
-    {
-        let home = HOME_ROTATION.load(core::sync::atomic::Ordering::Relaxed);
-        if home != u32::MAX {
-            unsafe { sys::apx_display_set_rotation(home as sys::apx_display_rotation) };
-        }
     }
     // SAFETY: the program is stopped and no transfer runs.
     let planes = unsafe { &mut *&raw mut PLANES };
@@ -746,76 +670,15 @@ pub(crate) fn show_panic(title: &str, lines: &[&str]) {
     for (i, line) in lines.iter().enumerate() {
         let _ = Text::new(line, Point::new(12, 60 + 15 * i as i32), MonoTextStyle::new(&FONT_7X13, Idx(235))).draw(&mut t);
     }
-    unsafe {
-        sys::apx_display_blit_nv21(0, 0, WIDTH as u32, HEIGHT as u32, planes.y[0].as_ptr(), planes.vu[0].as_ptr(), WIDTH as u32);
-    }
+    unsafe { lcd::send(0, 0, WIDTH as u32, HEIGHT as u32, planes.y[0].as_ptr(), planes.vu[0].as_ptr(), WIDTH as u32) };
 }
 
-/// The panel's tearing-effect synchronisation and the raw NV21 path of the SDK, for programs that bring their own planes (the
-/// preview). Feature `te-sync`: the two TE functions exist only in the standalone SDK (`appotech-sdk`, boards with `APX_LCD_TE_SYNC`).
-#[cfg(feature = "te-sync")]
+/// The screen's driver itself, for programs that bring their own planes in the panel's order (the preview).
 pub mod raw {
-    use crate::sys;
-
-    /// `struct apx_display_te_info` (appotech-sdk `include/appotech/display.h`). Times in ticks of 1/32768 s.
-    #[repr(C)]
-    #[derive(Clone, Copy, Debug, Default)]
-    pub struct TeInfo {
-        pub enabled: u32,
-        pub synced: u32,
-        pub timeouts: u32,
-        pub last_wait_ticks: u32,
-        pub max_wait_ticks: u32,
-        pub period_ticks: u32,
-    }
-    unsafe extern "C" {
-        fn apx_display_set_te_sync(enabled: i32) -> i32;
-        fn apx_display_get_te_info(info: *mut TeInfo);
-    }
-    #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-    pub enum State {
-        Off,
-        Initializing,
-        Ready,
-        Busy,
-        Error,
-    }
-    pub fn init() {
-        unsafe { sys::apx_display_init() }
-    }
-    pub fn status() -> State {
-        match unsafe { sys::apx_display_status() } {
-            sys::apx_display_state_APX_DISPLAY_READY => State::Ready,
-            sys::apx_display_state_APX_DISPLAY_BUSY => State::Busy,
-            sys::apx_display_state_APX_DISPLAY_ERROR => State::Error,
-            sys::apx_display_state_APX_DISPLAY_INITIALIZING => State::Initializing,
-            _ => State::Off,
-        }
-    }
-    /// MADCTL 00: the panel's own 240 x 320 order. Returns whether the driver took it.
+    pub use jt5295::lcd::{State, TeInfo, last_transfer_ticks, poll, send as blit_nv21, set_te_sync, start as init, state as status, te_info};
+    use jt5295::lcd::{Order, set_order};
+    /// The panel's own 240 x 320 order. Returns whether the driver took it.
     pub fn set_panel_order() -> bool {
-        unsafe { sys::apx_display_set_rotation(sys::apx_display_rotation_APX_DISPLAY_ROTATE_0) == 0 }
-    }
-    /// Returns whether the driver took it (it needs READY; it measures the TE period, blocking about five refreshes).
-    pub fn set_te_sync(on: bool) -> bool {
-        unsafe { apx_display_set_te_sync(on as i32) == 0 }
-    }
-    pub fn te_info() -> TeInfo {
-        let mut info = TeInfo::default();
-        unsafe { apx_display_get_te_info(&mut info) };
-        info
-    }
-    pub(crate) fn te_info_enabled() -> bool {
-        te_info().enabled != 0
-    }
-    pub fn last_transfer_ticks() -> u32 {
-        unsafe { sys::apx_display_last_transfer_ticks() }
-    }
-    /// Queues one NV21 frame. The planes must stay untouched until the status leaves `Busy`, hence `'static` and unsafe.
-    ///
-    /// # Safety
-    /// The caller must not write `luma` or `chroma` before [`status`] is no longer `Busy`.
-    pub unsafe fn blit_nv21(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
-        unsafe { sys::apx_display_blit_nv21(x, y, width, height, luma, chroma, pitch) == 0 }
+        set_order(Order::Panel)
     }
 }

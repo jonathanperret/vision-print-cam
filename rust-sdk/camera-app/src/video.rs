@@ -1,0 +1,229 @@
+//! The Video page: what the lens sees, and films of it in `/VIDEO/MOVnnnnn.AVI` (motion JPEG and sound, `apx::avi`). UP and DOWN
+//! choose the longest exposure (`apx::exposure`). With loop recording on, a film goes on in pieces and the oldest one is deleted
+//! when the card is full. While it records, the program does nothing else.
+use crate::font::SMALL;
+use crate::lang::Texts;
+use crate::photo::{Photography, card_trouble};
+use crate::settings::Settings;
+use crate::store::{self, Store};
+use crate::ui::{self, Icon, Style};
+use crate::webcam;
+use alloc::{format, vec};
+use apx::{
+    Board, Key,
+    avi::{AviError, Recorder, Settings as Film, Status},
+    camera::{Camera, PHOTO_HEIGHT, PHOTO_WIDTH, State},
+    card::{Card, CardError},
+    display::{Idx, LABEL_ROWS},
+    exposure::Exposure,
+    keyicon::{Icon as KeyIcon, IconSize},
+    keys::KeyEvent,
+    mic::Mic,
+    println,
+    time::Instant,
+};
+use ui::Canvas;
+
+/// Samples of sound a second.
+const RATE: u32 = 16_000;
+/// The recorder's quality to start with; it steers it by the size of the pictures.
+const QUALITY: u8 = 60;
+
+pub struct Video {
+    mic: Mic,
+    exposure: Exposure,
+    /// The webcam's own choice.
+    web_exposure: Exposure,
+    /// Pictures of the camera in the last second, for the exposure band.
+    count: (u32, u32, Instant),
+    message: Option<(&'static str, Instant)>,
+}
+
+/// How a recording ended.
+pub enum End {
+    Stopped,
+    /// POWER was held: the camera is to be turned off.
+    Off,
+}
+
+impl Video {
+    pub fn new() -> Video {
+        Video { mic: Mic::take().unwrap(), exposure: Exposure::new(6), web_exposure: Exposure::new(5), count: (0, 0, Instant::now()), message: None }
+    }
+    pub fn webcam(&mut self, board: &mut Board, s: &Settings, store: &mut Store, photography: &mut Photography) -> webcam::End {
+        webcam::run(board, s, store, photography, &mut self.mic, &mut self.web_exposure)
+    }
+    pub fn open(&mut self, camera: &mut Camera) {
+        self.message = None;
+        self.exposure.enter(camera);
+    }
+    pub fn close(&mut self, camera: &mut Camera) {
+        self.exposure.leave(camera);
+    }
+    pub fn event(&mut self, e: &KeyEvent, camera: &mut Camera) {
+        self.exposure.event(e, camera);
+    }
+
+    fn tick(&mut self, got: bool) {
+        self.count.0 += got as u32;
+        if self.count.2.ms_since() >= 1000 {
+            self.count = (0, self.count.0, Instant::now());
+        }
+    }
+
+    /// The band at the bottom: the exposure while it is being changed, else the key that starts or stops and the time.
+    fn label(&self, board: &mut Board, camera: &Camera, seconds: Option<u32>) {
+        let frame = &mut board.frame;
+        if self.exposure.showing() {
+            return self.exposure.draw(frame, camera, self.count.1, Idx(0), Idx(3));
+        }
+        ui::clear(frame, 0, 0, 320, LABEL_ROWS as i32, Style::Text);
+        frame.key(KeyIcon::Shutter, IconSize::Large, 4, 1, Style::Text);
+        ui::icon(frame, Icon::Video, 32, 5, 1, Style::Text);
+        let seconds = seconds.unwrap_or(0);
+        let time = format!("{:02}:{:02}", seconds / 60, seconds % 60);
+        ui::text(frame, &SMALL, &time, 56, 4, Style::Title);
+        if camera.lens() == apx::camera::Lens::Selfie {
+            ui::icon(frame, Icon::Face, 298, 5, 1, Style::Text);
+        }
+        if let Some((text, _)) = self.message {
+            ui::text(frame, &SMALL, text, 290 - ui::width(&SMALL, text), 4, Style::Bad);
+        }
+    }
+
+    /// The next live picture, if one has come.
+    pub fn preview(&mut self, board: &mut Board, camera: &mut Camera) {
+        self.exposure.poll(camera);
+        if self.message.is_some_and(|m| m.1.ms_since() > 2500) {
+            self.message = None;
+        }
+        let got = camera.poll_video().is_some();
+        self.tick(got);
+        if got {
+            self.label(board, camera, None);
+            if let Some(latest) = camera.latest() {
+                board.display.present_latest(&latest, false, Some(&board.frame));
+            }
+        }
+    }
+
+    /// Films until SHUTTER or BACK.
+    pub fn record(&mut self, board: &mut Board, s: &Settings, store: &mut Store, photography: &mut Photography) -> End {
+        let t = s.lang.text();
+        let card = match store.take() {
+            Ok(card) => card,
+            Err(e) => return self.fail(card_trouble(t, e)),
+        };
+        let end = self.film(board, s, t, &card, store, photography.camera());
+        store.give(card);
+        end
+    }
+
+    fn fail(&mut self, text: &'static str) -> End {
+        println!("camera: message: {text}");
+        self.message = Some((text, Instant::now()));
+        End::Stopped
+    }
+
+    fn film(&mut self, board: &mut Board, s: &Settings, t: &'static Texts, card: &Card, store: &mut Store, camera: &mut Camera) -> End {
+        let film = Film { width: PHOTO_WIDTH as u16, height: PHOTO_HEIGHT as u16, audio_rate: Some(RATE), max_ms: (s.looped > 0).then(|| s.looped as u32 * 60_000) };
+        let mut samples = vec![0i16; 4096];
+        let from = Instant::now();
+        let mut power: Option<Instant> = None;
+        loop {
+            let name = match store::new_video(card) {
+                Ok(name) => name,
+                Err(e) => return self.fail(card_trouble(t, e)),
+            };
+            let mut recorder = match Recorder::create(card, &format!("/VIDEO/{name}"), &film) {
+                Ok(recorder) => recorder,
+                Err(AviError::Card(CardError::Full)) if s.looped > 0 && store::remove_oldest_video(card, None) => continue,
+                Err(e) => return self.fail(trouble(t, e)),
+            };
+            if let Err(e) = self.mic.start(RATE) {
+                println!("camera: microphone: {e:?}"); // a silent film then
+            }
+            println!("camera: recording {name}");
+            let (mut off, mut stop, mut failed) = (false, false, None);
+            let mut status = Status::Recording;
+            // the longest wait between two pictures
+            let (mut last, mut longest) = (None::<Instant>, 0);
+            while status == Status::Recording && !stop {
+                apx::service();
+                // the computer's reads, a few at a time: it gives up on one after 30 s
+                apx::livedisk::serve(apx::livedisk::TURN / 2, true);
+                while let Some(e) = board.keys.next_event() {
+                    self.exposure.event(&e, camera);
+                    match e.key {
+                        Key::Shutter | Key::Back if e.pressed => stop = true,
+                        Key::Power => power = e.pressed.then(Instant::now),
+                        _ => {}
+                    }
+                }
+                if power.is_some_and(|p| p.ms_since() >= 2000) {
+                    (stop, off) = (true, true);
+                }
+                self.exposure.poll(camera);
+                if let Some(frame) = camera.poll_video() {
+                    longest = last.map_or(0, |t| t.ms_since()).max(longest);
+                    last = Some(Instant::now());
+                    match recorder.video(store.jpeg(), frame.luma(), frame.chroma(), QUALITY) {
+                        Ok(now) => status = now,
+                        Err(e) => failed = Some(e),
+                    }
+                    self.tick(true);
+                    drop(frame);
+                    self.label(board, camera, Some(from.ms_since() / 1000));
+                } else {
+                    self.tick(false);
+                }
+                if let Some(latest) = camera.latest() {
+                    board.display.present_latest(&latest, true, Some(&board.frame));
+                }
+                let n = self.mic.read(&mut samples);
+                match recorder.audio(&samples[..n]) {
+                    Ok(now) if now != Status::Recording => status = now,
+                    Ok(_) => {}
+                    Err(e) => failed = Some(e),
+                }
+                if failed.is_some() || matches!(camera.state(), State::Failed(_)) {
+                    break;
+                }
+            }
+            self.mic.finish();
+            while failed.is_none() && self.mic.available() > 0 {
+                let n = self.mic.read(&mut samples);
+                if let Err(e) = recorder.audio(&samples[..n]) {
+                    failed = Some(e);
+                }
+            }
+            match recorder.finish(Some(self.mic.rate())) {
+                Ok(done) => println!("camera: {name}: {} frames, {} pictures, {} ms, {} bytes, {} blocks of sound lost; longest wait between two pictures {longest} ms, longest card write {} ms, {} over 100 ms",
+                    done.frames, done.pictures, done.ms, done.bytes, self.mic.lost(), done.longest_write_ms, done.slow_writes),
+                Err(e) => failed = failed.or(Some(e)),
+            }
+            if let Some(e) = failed {
+                println!("camera: recording: {e:?}");
+                self.fail(trouble(t, e));
+                break;
+            }
+            if off {
+                return End::Off;
+            }
+            if stop || matches!(camera.state(), State::Failed(_)) {
+                break;
+            }
+            if status == Status::CardFull && !(s.looped > 0 && store::remove_oldest_video(card, Some(&name))) {
+                return self.fail(t.card_full);
+            }
+        }
+        End::Stopped
+    }
+}
+
+fn trouble(t: &'static Texts, e: AviError) -> &'static str {
+    match e {
+        AviError::Card(e) => card_trouble(t, e),
+        _ => t.camera_error,
+    }
+}

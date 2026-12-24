@@ -1,12 +1,12 @@
-//! Time from the SDK's 32768 Hz tick counter.
+//! Time from the 32768 Hz tick counter.
 
 /// Ticks per second of [`ticks`].
 pub const TICK_HZ: u32 = 32_768;
 
-/// The tick counter (wraps after 36 hours). The SDK extends a 14-bit hardware counter, so something must read it at least every
+/// The tick counter (wraps after 36 hours). It extends a 14-bit hardware counter, so something must read it at least every
 /// 0.5 s; [`crate::service`] does.
 pub fn ticks() -> u32 {
-    unsafe { crate::sys::apx_ticks() }
+    jt5295::time::ticks()
 }
 
 /// Milliseconds since start-up (the DOOM port's conversion: no divide).

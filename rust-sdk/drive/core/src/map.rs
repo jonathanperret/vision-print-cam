@@ -149,6 +149,15 @@ fn nodes(e: &Edge) -> &'static [[u16; 3]] {
 
 /// The point `s` (1/256 m) along a lane, and the heading there. Before the start and past the end it goes straight on.
 pub fn along(edge: u16, s: i32) -> (i32, i32, i32) {
+    let (x, z, dx, dz) = on(edge, s);
+    (x, z, heading(dx, dz))
+}
+/// The point alone: the heading takes several times longer.
+pub fn point(edge: u16, s: i32) -> (i32, i32) {
+    let (x, z, ..) = on(edge, s);
+    (x, z)
+}
+fn on(edge: u16, s: i32) -> (i32, i32, i32, i32) {
     let n = nodes(&EDGES[edge as usize]);
     let mut i = 1;
     while i + 1 < n.len() && n[i][2] as i32 * 16 <= s {
@@ -159,7 +168,7 @@ pub fn along(edge: u16, s: i32) -> (i32, i32, i32) {
     let (dx, dz) = (b[0] as i32 * 16 - ax, b[1] as i32 * 16 - az);
     let len = ((b[2] - a[2]) as i32 * 16).max(1);
     let t = ((s - a[2] as i32 * 16) << 12) / len;
-    (ax + ((dx * t) >> 12), az + ((dz * t) >> 12), heading(dx, dz))
+    (ax + ((dx * t) >> 12), az + ((dz * t) >> 12), dx, dz)
 }
 /// A lane's length, 1/256 m.
 pub fn length(edge: u16) -> i32 {
@@ -172,7 +181,16 @@ pub fn follow(edge: u16, turn: u8) -> u16 {
     find(turn).or(find(0)).unwrap_or(next[0])
 }
 /// The point `s` along a lane or, past its end, along `next` and the lanes straight on after that.
-pub fn ahead(mut edge: u16, mut next: u16, mut s: i32) -> (i32, i32, i32) {
+pub fn ahead(edge: u16, next: u16, s: i32) -> (i32, i32) {
+    let (edge, s) = go_on(edge, next, s);
+    point(edge, s)
+}
+/// The heading there.
+pub fn heading_ahead(edge: u16, next: u16, s: i32) -> i32 {
+    let (edge, s) = go_on(edge, next, s);
+    along(edge, s).2
+}
+fn go_on(mut edge: u16, mut next: u16, mut s: i32) -> (u16, i32) {
     for _ in 0..6 {
         let len = length(edge);
         if s <= len {
@@ -182,7 +200,7 @@ pub fn ahead(mut edge: u16, mut next: u16, mut s: i32) -> (i32, i32, i32) {
         edge = next;
         next = follow(edge, 0);
     }
-    along(edge, s)
+    (edge, s)
 }
 
 /// Where a point is on a lane: how far along, how far to the right of it (1/256 m), and the lane's heading there.
