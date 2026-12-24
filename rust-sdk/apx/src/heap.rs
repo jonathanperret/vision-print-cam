@@ -1,4 +1,4 @@
-//! Rust's heap over picolibc's `malloc`, which takes its memory from the SDK's `sbrk` (1536 KB below the program, `apx.ld`). Counts what is in use, for the program to show.
+//! Rust's heap over picolibc's `malloc`, which takes its memory from the SDK's `sbrk` (what the program leaves of the RAM, `apx.ld`). Counts what is in use, for the program to show.
 use core::alloc::{GlobalAlloc, Layout};
 use core::ffi::c_void;
 use core::sync::atomic::{AtomicU32, Ordering};

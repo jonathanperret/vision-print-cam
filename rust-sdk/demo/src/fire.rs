@@ -98,7 +98,7 @@ pub fn run(sh: &mut Shell) {
             _ => "-",
         };
         ui::text_bg(f, &format!("{}  WIND {}  SOURCE {}", COLOURS[kind].0, w, if source { "ON" } else { "OFF" }), 8, 26, &FONT_7X13, ui::TEXT, ui::SHADOW);
-        ui::footer(f, "SHUTTER source  UP/DOWN wind  M colours  BACK menu");
+        ui::footer(f, "📷 source  △▽ wind  Ⓜ colours  ↩ menu");
         sh.end();
     }
 }

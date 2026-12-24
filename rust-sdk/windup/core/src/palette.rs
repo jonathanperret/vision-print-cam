@@ -33,6 +33,11 @@ colours! {
 /// After the named colours: 5 reds x 6 greens x 5 blues, for the player's pictures.
 pub const CUBE: u8 = COLOURS.len() as u8;
 const _: () = assert!(COLOURS.len() + 150 <= 256);
+/// After the cube: the shades that smooth the keys' icons, for each of these colours of letters on a card (`RUG3`): two towards
+/// the card's colour, two towards the black of the symbol.
+pub const ICON_INKS: [u8; 4] = [CREAM, HEART, MINT, CREAM2];
+pub const ICON_SHADES: u8 = CUBE + 150;
+const _: () = assert!(ICON_SHADES as usize + 4 * ICON_INKS.len() <= 256);
 /// The nearest colour of the cube.
 pub fn cube(rgb: [i32; 3]) -> u8 {
     let [r, g, b] = rgb.map(|v| v.clamp(0, 255));
@@ -42,6 +47,13 @@ pub fn cube(rgb: [i32; 3]) -> u8 {
 pub fn colour(i: u8) -> (u8, u8, u8) {
     if i < CUBE {
         return COLOURS[i as usize];
+    }
+    if i >= ICON_SHADES && ((i - ICON_SHADES) as usize) < 4 * ICON_INKS.len() {
+        let n = (i - ICON_SHADES) as usize;
+        let (to, from) = (colour(ICON_INKS[n / 4]), colour(if n % 4 < 2 { RUG3 } else { BLACK }));
+        let t = 1 + (n % 2) as u32;
+        let m = |a: u8, b: u8| ((a as u32 * (3 - t) + b as u32 * t) / 3) as u8;
+        return (m(from.0, to.0), m(from.1, to.1), m(from.2, to.2));
     }
     let n = (i - CUBE) as u32;
     let v = |k: u32, most: u32| (k.min(most) * 255 / most) as u8;
