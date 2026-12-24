@@ -27,8 +27,7 @@ pub extern "C" fn main() -> i32 {
     let (mut turns, mut last, mut picture, mut before) = (0u32, time::ticks(), time::ticks(), (false, false));
     let mut gone = None;
     loop {
-        service::poll();
-        service::waiting();
+        service::main();
         let now = (video::watching(), video::listening());
         if now != before {
             println!("webcam: watched {}, heard {}; {:?} every {} us; frames {:?}", now.0, now.1, video::size(), video::interval_us(), video::frames());
