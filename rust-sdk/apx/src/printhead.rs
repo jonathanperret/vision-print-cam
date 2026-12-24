@@ -6,11 +6,13 @@
 //! PE11, PA7 paper sensor (also the status LED), PA6 thermistor. Interrupts must be off, as they are in the SDK's images: one during a pulse would
 //! lengthen it.
 //!
-//! The functions that write registers keep the names of the C they were ported from, unmangled and out of line: the checks of the built
-//! images (`check_writes.py`, `check_disasm.py`) have their rules by those names.
+//! The functions that write registers keep the names of the C they were ported from, and stay out of line: their timing on the camera was
+//! measured that way.
 use crate::spr::{clear, number, read, set, write};
 use crate::{sys, time::ticks};
 use core::hint::black_box;
+#[cfg(feature = "print-modes")]
+use core::sync::atomic::AtomicBool;
 use core::sync::atomic::{AtomicU8, Ordering::Relaxed};
 
 /// Dots of the head.
@@ -23,8 +25,12 @@ pub const MAX_FEED: u32 = 200;
 pub const TEAR_OFF_LINES: u32 = 80;
 
 const PASSES: u32 = 32;
-/// The stock maximum for this head's coolest band and 192 dots, in units of 1.67 us.
+/// The longest pulse, in units of 1.67 us: the stock firmware's for this head's coolest band, 192 dots and density 0.
+#[cfg(not(feature = "print-modes"))]
 const MAX_PULSE: u32 = 120;
+/// The same at the stock firmware's density High, its default: 81 units more.
+#[cfg(feature = "print-modes")]
+const MAX_PULSE: u32 = 201;
 const MAX_TICKS: u32 = 18 * 32768;
 
 const PA3: u32 = 1 << 3;
@@ -304,6 +310,37 @@ fn band(adc: u16) -> usize {
 /// Stock 0x0204abe8..0x0204acc4, by band, for a full battery and density 0.
 const BASE_PULSE: [u32; 8] = [96, 84, 84, 72, 48, 36, 0, 0];
 
+// The stock density, 1 (low) to 3 (high), 0 for this library's own heating, and whether the page is in dots.
+#[cfg(feature = "print-modes")]
+static DENSITY: AtomicU8 = AtomicU8::new(0);
+#[cfg(feature = "print-modes")]
+static DOTS_MODE: AtomicBool = AtomicBool::new(false);
+/// Stock 0x0204b054, the print of its dots mode: by band, before the 18 units, the battery and the density.
+#[cfg(feature = "print-modes")]
+const DOTS_PULSE: [u32; 8] = [60, 54, 48, 42, 36, 30, 24, 24];
+
+/// How the next jobs heat: the stock firmware's density (1 low, 2 normal, 3 high; 0 as without this feature) and its dots mode, for a
+/// page dithered to black and white.
+#[cfg(feature = "print-modes")]
+pub fn set_style(density: u8, dots: bool) {
+    DENSITY.store(density.min(3), Relaxed);
+    DOTS_MODE.store(dots, Relaxed);
+}
+/// The heating of a band: units before the dots' share, and whether that is the dots mode's.
+fn heating(band: usize) -> Option<(u32, bool)> {
+    let grey = *BASE_PULSE.get(band)?;
+    #[cfg(feature = "print-modes")]
+    {
+        let density = DENSITY.load(Relaxed) as u32;
+        return Some(match DOTS_MODE.load(Relaxed) {
+            false => (grey + 27 * density, false),
+            true => (DOTS_PULSE[band] + 18 + 30 * density, true),
+        });
+    }
+    #[cfg(not(feature = "print-modes"))]
+    Some((grey, false))
+}
+
 /// Bit 0 PD0, 1 PE10, 2 PA3, 3 PE11.
 const HALF_STEPS: [u8; 8] = [0x5, 0x4, 0x6, 0x2, 0xa, 0x8, 0x9, 0x1];
 // where the feed and the print routines are in the cycle, as two bytes of the stock firmware
@@ -363,7 +400,24 @@ pub enum Outcome {
     TooLong,
     /// The supply went off, or PA9 was no longer an output.
     Strobe,
+    /// The program's hook said to stop: the paper was still fed out.
+    #[cfg(feature = "print-hook")]
+    Stopped,
 }
+
+/// What a program gives [`job_with`]: called after each line with the lines done and whether there is time to draw. It returns false
+/// to stop the job. The head is cold then (strobe low) and stays so until it returns.
+///
+/// - Interrupts stay off and [`crate::service`] must not be called: it serves USB and starts the speaker. The keys are read for it
+///   (their events are in [`crate::Keys`]'s queue); the program needs `-DAPX_ADC_SPARSE_POLL=1`.
+/// - About a millisecond at most: the job has 18 s for all of it, and the second argument is false when it is heading past 17.
+#[cfg(feature = "print-hook")]
+pub type Hook<'a> = &'a mut dyn FnMut(u32, bool) -> bool;
+#[cfg(not(feature = "print-hook"))]
+pub type Hook<'a> = core::marker::PhantomData<&'a ()>;
+/// A job this far along that would take longer than this leaves the hook no time to draw: 17 s.
+#[cfg(feature = "print-hook")]
+const DRAWING_TICKS: u64 = 17 * 32768;
 
 /// What a job did, whether it went to its end or not.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -374,18 +428,25 @@ pub struct Report {
     pub fed: u32,
     /// How long the head's supply was on.
     pub supply_ms: u32,
-    /// Heating pulses, and the longest one in units of 1.67 us (120 at most).
+    /// Heating pulses, and the longest one in units of 1.67 us (120 at most; 201 with the feature `print-modes`).
     pub pulses: u32,
     pub longest_pulse: u32,
     /// The head's thermistor at the start and at its lowest during the print: raw ADC values, lower is hotter. 0 if not read.
     pub thermistor_start: u16,
     pub thermistor_lowest: u16,
+    /// The longest the hook took, in microseconds.
+    #[cfg(feature = "print-hook")]
+    pub hook_us: u32,
 }
 
 /// Stock 0x0204ab68.
-fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &mut Report) -> Result<(), Outcome> {
+fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &mut Report, hook: &mut Option<Hook>) -> Result<(), Outcome> {
+    #[cfg(feature = "print-hook")]
+    let from = ticks();
+    #[cfg(not(feature = "print-hook"))]
+    let _ = hook;
     let start = thermistor().ok_or(Outcome::Thermistor)?;
-    let base = *BASE_PULSE.get(band(start)).ok_or(Outcome::TooHot)?;
+    let (base, binary) = heating(band(start)).ok_or(Outcome::TooHot)?;
     report.thermistor_lowest = start;
     for line in 0..lines {
         for half in 0..2 {
@@ -394,9 +455,9 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
             }
             for pass in 0..PASSES {
                 print_step(pass, half);
-                let dots = head_shift_pass(buffer, lines, line, 8 * pass, half as usize);
+                let dots = head_shift_pass(buffer, lines, line, if binary { 128 } else { 8 * pass }, half as usize);
                 head_latch();
-                let units = ((dots >> 3) + base).min(MAX_PULSE);
+                let units = (if binary { base } else { (dots >> 3) + base }).min(MAX_PULSE);
                 if !strobe_pulse(units) {
                     return Err(Outcome::Strobe);
                 }
@@ -415,12 +476,26 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
         if band(now) == 8 {
             return Err(Outcome::TooHot);
         }
+        #[cfg(feature = "print-hook")]
+        if let Some(hook) = hook.as_mut() {
+            let done = line as u32 + 1;
+            // the pace so far, carried to the last line: the first lines are too few to tell
+            let may_draw = done < 16 || (ticks().wrapping_sub(from) as u64 * lines as u64) < DRAWING_TICKS * done as u64;
+            let t0 = ticks();
+            unsafe { sys::apx_buttons_poll() };
+            let go_on = hook(done, may_draw);
+            report.hook_us = report.hook_us.max((ticks().wrapping_sub(t0) as u64 * 1_000_000 / 32768) as u32);
+            unsafe { apx_watchdog_feed() };
+            if !go_on && done < lines as u32 {
+                return Err(Outcome::Stopped);
+            }
+        }
     }
     Ok(())
 }
 
 /// The stock job from its first wait to the end of the feed, with the supply on.
-fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report) -> Result<(), Outcome> {
+fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report, mut hook: Option<Hook>) -> Result<(), Outcome> {
     let start = ticks();
     let late = || ticks().wrapping_sub(start) >= MAX_TICKS;
     delay20(50);
@@ -437,9 +512,18 @@ fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report) -> 
     }
     motor_all_off();
     delay500(20);
+    #[allow(unused_mut)]
+    let mut printed = Ok(());
     if let Some((buffer, lines)) = page {
-        print_lines(buffer, lines, &late, report)?;
+        printed = print_lines(buffer, lines, &late, report, &mut hook);
     }
+    // a job the program stopped still feeds the paper out
+    #[cfg(feature = "print-hook")]
+    if printed != Err(Outcome::Stopped) {
+        printed?;
+    }
+    #[cfg(not(feature = "print-hook"))]
+    printed?;
     for _ in 0..feed.min(MAX_FEED) {
         if late() {
             return Err(Outcome::TooLong);
@@ -452,7 +536,7 @@ fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report) -> 
             return Err(Outcome::NoPaper);
         }
     }
-    Ok(())
+    printed
 }
 
 /// Prints a buffer if there is one, then feeds `feed` lines: the stock job 0x0204ae8c. The buffer has a row of bytes for each of the
@@ -460,11 +544,16 @@ fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report) -> 
 ///
 /// The caller has stopped the capture block, the screen's DMA and the speaker, and let the UART finish. Blocks: 20 ms a line, 13 ms fed.
 pub fn job(buffer: Option<&[u8]>, feed: u32) -> (Outcome, Report) {
-    pst_job(buffer, feed)
+    pst_job(buffer, feed, None)
+}
+/// [`job`] with a [`Hook`] between the lines.
+#[cfg(feature = "print-hook")]
+pub fn job_with(buffer: Option<&[u8]>, feed: u32, hook: Hook) -> (Outcome, Report) {
+    pst_job(buffer, feed, Some(hook))
 }
 #[unsafe(no_mangle)]
 #[inline(never)]
-fn pst_job(buffer: Option<&[u8]>, feed: u32) -> (Outcome, Report) {
+fn pst_job(buffer: Option<&[u8]>, feed: u32, hook: Option<Hook>) -> (Outcome, Report) {
     let mut report = Report::default();
     let page = buffer.map(|b| (b, b.len() / DOTS)).filter(|&(_, lines)| lines > 0);
     if let Some((b, lines)) = page {
@@ -484,7 +573,7 @@ fn pst_job(buffer: Option<&[u8]>, feed: u32) -> (Outcome, Report) {
     unsafe { apx_watchdog_start(4, WATCHDOG_MANUAL) }; // about half a second: a program that hangs does not leave the supply on
     let on = ticks();
     set(B, PB6); // 0x0204aef4
-    let result = with_supply(page, feed, &mut report);
+    let result = with_supply(page, feed, &mut report, hook);
     clear(A, PA9);
     motor_all_off(); // 0x0204afe8
     clear(B, PB6); // 0x0204a4d0

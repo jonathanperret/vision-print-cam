@@ -1,0 +1,348 @@
+//! The Photo page: the live picture of one of the two lenses with a status bar on it, and the shutter.
+use crate::font::{SMALL, TEXT};
+use crate::settings::Settings;
+use crate::store::Store;
+use crate::ui::{self, Canvas, Icon, Live, Style};
+use alloc::{format, string::String};
+use apx::{
+    Board, Key,
+    battery::{self, Battery},
+    camera::{Camera, Lens, LiveFrame, PHOTO_HEIGHT, PHOTO_WIDTH, Photo, State, ZOOM_MAX},
+    card::CardError,
+    clock, println,
+    printer::{self, Page, PrintError, Printer},
+    sound::{self, Tone, Wave},
+    time::Instant,
+};
+
+/// The lines at the top of a print's screen with its words; a multiple of 32 ([`apx::Display::uncover`]).
+const STRIP: usize = 32;
+
+pub struct Photography {
+    camera: Camera,
+    printer: Option<Printer>,
+    page: Page,
+    pub lens: Lens,
+    /// SHUTTER was pressed: taken with the next live picture, which first gets "Saving..." written on it.
+    pub shoot: bool,
+    /// Since when the screen holds the shot, after the shutter.
+    held: Option<Instant>,
+    /// When the zoom last changed: the brackets stay a moment.
+    zoomed: Option<Instant>,
+    /// Where the brackets are, in sixteenths of a tenth of zoom: they glide after the zoom.
+    mark: i32,
+    /// UP or DOWN is down.
+    pub zooming: bool,
+    /// A message over the picture, and since when.
+    message: Option<(String, Style, Instant)>,
+}
+
+/// Shows a page with one line in the middle.
+pub fn notice(board: &mut Board, text: &str) {
+    ui::clear(&mut board.frame, 0, 0, 320, 240, Style::Text);
+    ui::centred(&mut board.frame, &crate::font::BIG, text, 160, 106, Style::Text);
+    board.display.present(&board.frame);
+}
+
+impl Photography {
+    pub fn new() -> Photography {
+        // Printer::init drives the head's strobe low: before anything else touches the shared pins
+        let printer = match Printer::init() {
+            Ok(p) => Some(p),
+            Err(e) => {
+                println!("camera: printer: {e:?}");
+                None
+            }
+        };
+        Photography {
+            camera: Camera::take().unwrap(),
+            printer,
+            page: Page::take(1).unwrap(),
+            lens: Lens::Front,
+            shoot: false,
+            message: None,
+            held: None,
+            zoomed: None,
+            mark: 160,
+            zooming: false,
+        }
+    }
+
+    fn say(&mut self, text: &str, style: Style) {
+        println!("camera: message: {text}");
+        self.message = Some((String::from(text), style, Instant::now()));
+    }
+
+    /// The live picture, from off or from a pause.
+    pub fn open(&mut self, board: &mut Board, s: &Settings) {
+        self.shoot = false;
+        if self.camera.state() == State::Paused && self.camera.lens() == self.lens && self.camera.resume().is_ok() {
+            return;
+        }
+        notice(board, s.lang.text().starting);
+        match self.camera.start(self.lens) {
+            Ok(()) => println!("camera: lens {:?}", self.lens),
+            Err(e) => {
+                println!("camera: camera: {e:?}");
+                notice(board, s.lang.text().camera_error);
+            }
+        }
+    }
+    pub fn close(&mut self) {
+        self.shoot = false;
+        self.message = None;
+        self.camera.pause();
+    }
+    pub fn other_lens(&mut self, board: &mut Board, s: &Settings) {
+        self.camera.pause();
+        self.lens = self.lens.other();
+        self.open(board, s);
+    }
+    /// UP and DOWN: the digital zoom, 1.0 to 4.0 in tenths.
+    pub fn zoom(&mut self, up: bool) {
+        let now = self.camera.zoom();
+        if self.zoomed.is_none() {
+            self.mark = now as i32 * 16;
+        }
+        self.camera.set_zoom(if up { now + 1 } else { now.saturating_sub(1) }.clamp(10, ZOOM_MAX));
+        self.zoomed = Some(Instant::now());
+        println!("camera: zoom {}.{}", self.camera.zoom() / 10, self.camera.zoom() % 10);
+    }
+    pub fn toggled_print(&mut self, s: &Settings) {
+        let t = s.lang.text();
+        self.say(if s.print { t.print_on } else { t.print_off }, Style::Good);
+    }
+
+    /// Shows the next picture, if one has come, and takes the photo asked for.
+    pub fn run(&mut self, board: &mut Board, s: &Settings, store: &mut Store) {
+        if matches!(self.camera.state(), State::Failed(_)) {
+            return;
+        }
+        if self.held.is_some_and(|t| t.ms_since() < 500) {
+            return;
+        }
+        self.held = None;
+        let zoom = self.camera.zoom();
+        // the brackets: whole while UP or DOWN is down and for 0.9 s more, then fading in three steps of 0.1 s
+        let age = self.zoomed.map(|t| if self.zooming { 0 } else { t.ms_since() });
+        let fade = age.map_or(0, |ms| 3 - (ms.saturating_sub(900) / 100).min(3) as u8);
+        if age.is_some() && fade == 0 {
+            self.zoomed = None;
+        }
+        let Some(mut picture) = self.camera.poll() else { return };
+        if self.message.as_ref().is_some_and(|m| m.2.ms_since() > 2500) {
+            self.message = None;
+        }
+        let message = if self.shoot { Some((s.lang.text().saving, Style::Text)) } else { self.message.as_ref().map(|m| (m.0.as_str(), m.1)) };
+
+        overlay(&mut picture, s, store.present(), self.lens, message);
+        if store.saving() {
+            ui::icon(&mut Live(&mut picture), Icon::Save, 182, 4, 1, Style::Title);
+        }
+        if fade > 0 {
+            let to = zoom as i32 * 16;
+            self.mark += (to - self.mark) / 2 + (to - self.mark).signum();
+            zoom_marks(&mut picture, self.mark, zoom, fade);
+        }
+        board.display.present_live(&picture);
+        drop(picture);
+        if self.shoot {
+            self.shoot = false;
+            self.take(board, s, store);
+        }
+    }
+
+    /// Prints the page, the photo dim on the screen and uncovering as the paper comes out: along the paper, its left edge first.
+    /// Above it, how to stop: BACK or POWER. The photo must be on the card: its top rows are written over.
+    fn print(&mut self, board: &mut Board, hint: &str) -> Result<Option<printer::Report>, PrintError> {
+        let Some(printer) = self.printer.as_mut() else { return Ok(None) };
+        let Some(mut photo) = self.camera.last_photo() else { return Ok(None) };
+        let (luma, chroma) = photo.planes_mut();
+        for v in &mut luma[..2 * STRIP * PHOTO_WIDTH] {
+            *v = *v / 5;
+        }
+        ui::centred(&mut ui::Doubled(ui::Stamp(luma, chroma)), &TEXT, hint, 160, 6, Style::Text);
+        let Board { display, keys, .. } = board;
+        display.uncover(&photo, 0, 320, 0..STRIP, false);
+        display.uncover(&photo, 0, 320, STRIP..240, true);
+        let (lines, mut shown, mut stop) = (self.page.lines(), 0, false);
+        let report = printer.print_with(&self.page, &mut |done, may_draw| {
+            while let Some(e) = keys.next_event() {
+                stop |= e.pressed && matches!(e.key, Key::Back | Key::Power);
+            }
+            // four columns at a time: the screen is half as wide as the page is long
+            let to = done as usize * 320 / lines & !3;
+            if may_draw && to > shown {
+                display.uncover(&photo, shown, to.min(shown + 8), STRIP..240, false);
+                shown = to.min(shown + 8);
+            }
+            !stop
+        });
+        report.map(Some)
+    }
+
+    /// The next piece of the photo being saved, on any page.
+    pub fn save(&mut self, s: &Settings, store: &mut Store) {
+        if !store.saving() {
+            return;
+        }
+        let done = store.step();
+        let t = s.lang.text();
+        match done {
+            Some(Ok(name)) => self.say(&format!("{} {}", t.saved, name), Style::Good),
+            Some(Err(e)) => {
+                println!("camera: photo not saved: {e:?}");
+                self.say(card_trouble(t, e), Style::Bad);
+            }
+            None => {}
+        }
+    }
+    /// Writes what is left of the photo: before anything else takes the card, the camera or the power.
+    pub fn finish(&mut self, s: &Settings, store: &mut Store) {
+        while store.saving() {
+            apx::service();
+            self.save(s, store);
+        }
+    }
+
+    fn take(&mut self, board: &mut Board, s: &Settings, store: &mut Store) {
+        let t = s.lang.text();
+        if store.saving() {
+            sound::play(0, Tone::new(Wave::Square, 220, 120).volume(150));
+            return self.say(t.saving, Style::Bad);
+        }
+        // the shutter's click, heard out before the photo
+        sound::play(0, Tone::new(Wave::Noise, 5000, 70).volume(200));
+        apx::time::delay_ms(120);
+        let mut photo = match self.camera.take_photo() {
+            Ok(p) => p,
+            Err(e) => {
+                println!("camera: no photo: {e:?}");
+                let _ = self.camera.resume();
+                return self.say(t.camera_error, Style::Bad);
+            }
+        };
+        if s.stamp {
+            stamp(&mut photo);
+        }
+        if s.print {
+            self.page.photo(&photo);
+        }
+        let mut failure = None;
+        match store.start_photo(&photo) {
+            Ok(name) => println!("camera: saving /PHOTO/{name}"),
+            Err(e) => {
+                println!("camera: photo not saved: {e:?}");
+                failure = Some(card_trouble(t, e));
+            }
+        }
+        // the lowest level: the print's current would take the voltage lower still
+        let empty = battery::read().is_some_and(|b| b.level == 0 && !b.external);
+        if s.print && empty {
+            println!("camera: not printed: battery low");
+            failure = Some(t.battery_low);
+        } else if s.print {
+            // the file first: nothing is written while the head heats
+            self.finish(s, store);
+            if s.dots {
+                self.page.dither();
+            }
+            printer::set_style(s.density, s.dots);
+            let result = self.print(board, t.print_stop);
+            println!("camera: print {result:?}");
+            failure = match result {
+                Ok(Some(_)) => failure,
+                Err(PrintError::NoPaper) => Some(t.no_paper),
+                Err(PrintError::TooHot) => Some(t.too_hot),
+                Err(PrintError::Stopped) => {
+                    board.keys.next_event(); // and whatever follows it in the queue is for the Photo page
+                    Some(t.stopped)
+                }
+                Ok(None) | Err(_) => Some(t.print_error),
+            };
+        }
+        let _ = self.camera.resume();
+        match failure {
+            Some(f) => self.say(f, Style::Bad),
+            None if s.print => self.say(t.tear_off, Style::Good),
+            // the shot stays a moment, then the live picture runs on while the file is written
+            None => self.held = Some(Instant::now()),
+        }
+    }
+}
+
+fn card_trouble(t: &'static crate::lang::Texts, e: CardError) -> &'static str {
+    match e {
+        CardError::NoCard | CardError::NoFilesystem => t.no_card,
+        CardError::Full => t.card_full,
+        _ => t.card_error,
+    }
+}
+
+/// The date and time at the bottom right of a photo, if the clock is set.
+fn stamp(photo: &mut Photo<'_>) {
+    let Some(c) = clock::now() else {
+        println!("camera: no date: the clock is not set");
+        return;
+    };
+    let text = format!("{:04}-{:02}-{:02} {:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute);
+    let (x, y) = (PHOTO_WIDTH as i32 - 16 - ui::width(&crate::font::BIG, &text), PHOTO_HEIGHT as i32 - 36);
+    let (luma, chroma) = photo.planes_mut();
+    let d = &mut ui::Stamp(luma, chroma);
+    for (dx, dy) in [(-2, 0), (2, 0), (0, -2), (0, 2), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
+        ui::text(d, &crate::font::BIG, &text, x + dx, y + dy, Style::Dim);
+    }
+    ui::text(d, &crate::font::BIG, &text, x, y, Style::Text);
+}
+
+/// The status bar, and a message in the lower part.
+fn overlay(picture: &mut LiveFrame<'_>, s: &Settings, card: bool, lens: Lens, message: Option<(&str, Style)>) {
+    ui::shade(picture, 0, 22);
+    if message.is_some() {
+        ui::shade(picture, 190, 26);
+    }
+    let power = battery::read();
+    let d = &mut Live(picture);
+    ui::battery(d, 290, 4, power.filter(|b: &Battery| !b.external).map(|b| b.level), power.is_some_and(|b| b.external));
+    ui::icon(d, Icon::Camera, 6, 4, 1, Style::Text);
+    ui::text(d, &SMALL, s.lang.text().photo, 28, 4, Style::Title);
+    if lens == Lens::Selfie {
+        ui::icon(d, Icon::Face, 208, 4, 1, Style::Text);
+    }
+    ui::icon(d, Icon::Printer, 236, 4, 1, if s.print { Style::Text } else { Style::Dim });
+    if !s.print {
+        ui::strike(d, 236, 4, Style::Bad);
+    }
+    ui::icon(d, Icon::Card, 262, 4, 1, if card { Style::Text } else { Style::Dim });
+    if !card {
+        ui::strike(d, 262, 4, Style::Bad);
+    }
+    if let Some((text, style)) = message {
+        ui::centred(d, &TEXT, text, 160, 193, style);
+    }
+}
+
+/// While the zoom changes: four corners round the middle, out at the picture's edges at 1.0 and closing in as it grows, with the
+/// value under them (inside, when they are at the edge). `mark` places them (sixteenths of a tenth), `fade` 1 to 3 shows them.
+fn zoom_marks(picture: &mut LiveFrame<'_>, mark: i32, zoom: u32, fade: u8) {
+    let along = mark.clamp(160, ZOOM_MAX as i32 * 16) - 160;
+    let range = (ZOOM_MAX as i32 - 10) * 16;
+    // half the width and height of the frame
+    let (w, h) = (150 - 104 * along / range, 92 - 62 * along / range);
+    let (cx, cy) = (160, 120);
+    let arm = 10 + 12 * (range - along) / range;
+    let y = if cy + h < 180 { cy + h + 4 } else { cy + h - 26 };
+    if fade == 3 {
+        ui::shade_part(picture, 138, y as usize & !1, 44, 22);
+    }
+    let d = &mut ui::Faded(Live(picture), fade);
+    for sx in [-1, 1] {
+        for sy in [-1, 1] {
+            let (x, y) = (cx + sx * w, cy + sy * h);
+            d.rect((x - sx * arm).min(x), y - 1, arm, 3, Style::Text);
+            d.rect(x - 1, (y - sy * arm).min(y), 3, arm, Style::Text);
+        }
+    }
+    let value = format!("{}.{}x", zoom / 10, zoom % 10);
+    ui::centred(d, &TEXT, &value, cx, y + 1, Style::Text);
+}

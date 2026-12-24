@@ -1,0 +1,74 @@
+#!/bin/bash
+# The camera application in the emulator, in eight sessions at once; about a minute. Host only: no USB, no camera.
+#   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
+#   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, a second shot waits), printing switched on, one saved and printed, the other lens
+#   hot     printing on in the settings file; a print stopped when the head gets hot.
+#   stop    a print stopped with BACK: the paper still fed out
+#   idle    saver and power-off both at one minute, left alone: off. With a computer on USB (plugged): dark, but on
+#   usb     the card as a disk of the emulator's computer: read, written, ejected; back to the menu
+#   hold    UP and DOWN held: the zoom to its end and one step back, the zoom's marks; a date set with held keys
+#   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
+# The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
+set -eu
+cd "$(dirname "$0")"
+rm -rf emu-out; mkdir -p emu-out
+ROOT=../..
+PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/camera-linked.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
+python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm
+printf 'print=1\nstamp=1\ndensity=3\n' > emu-out/print.cfg
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card.img > /dev/null
+printf 'saver=1\noff=1\n' > emu-out/idle.cfg
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-idle.img CAMERA.CFG=emu-out/idle.cfg > /dev/null
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-hot.img CAMERA.CFG=emu-out/print.cfg > /dev/null
+EMU="$ROOT/emu/target/release/vpcemu build/camera.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812 -v"
+
+VPCEMU_HEAD=emu-out/photo.head $EMU --paper-sensor present --sd emu-out/card.img --sd-out emu-out/card-after.img \
+    --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 4.6:SHUTTER:0.2 --key 5:UP:0.2 --key 7.5:SHUTTER:0.2 --key 9:PRINT:0.2 --key 12:SHUTTER:0.2 --key 33:M:0.2 --key 36:BACK:0.2 --seconds 38 \
+    --shot 2.5:emu-out/menu.png --shot 5.5:emu-out/photo.png --shot 4.9:emu-out/saving.png --shot 8.2:emu-out/held.png --shot 16:emu-out/printing.png \
+    --shot 35.5:emu-out/selfie.png --dump "$PAGE:30000:emu-out/page.raw" --paper emu-out/paper.png > emu-out/photo.log 2>&1 || true &
+$EMU --paper-sensor present --sd emu-out/card-hot.img --sd-out emu-out/card-hot-after.img \
+    --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --adc1-at 8.5:400 --seconds 11 --shot 10.5:emu-out/hot.png > emu-out/hot.log 2>&1 || true &
+$EMU --key 3:DOWN:0.2 --key 4:SHUTTER:0.2 --key 5:DOWN:0.2 --key 6:SHUTTER:0.2 --key 7:DOWN:0.2 --key 8:SHUTTER:0.2 --key 9:BACK:0.2 \
+    --key 10:UP:0.2 --key 11:SHUTTER:0.2 --key 14:SHUTTER:0.2 --key 17:POWER:2.8 --seconds 21 \
+    --shot 4.6:emu-out/settings.png --shot 6.6:emu-out/popup.png --shot 8.6:emu-out/settings-en.png --shot 15.5:emu-out/nocard.png \
+    > emu-out/nocard.log 2>&1 || true &
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-stop.img CAMERA.CFG=emu-out/print.cfg > /dev/null
+$EMU --paper-sensor present --sd emu-out/card-stop.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 11:BACK:0.3 --seconds 15 --shot 10.5:emu-out/uncovering.png \
+    > emu-out/stop.log 2>&1 || true &
+cp emu-out/card.img emu-out/card-hold.img
+$EMU --sd emu-out/card-hold.img --key 3:SHUTTER:0.2 --key 5:UP:1.6 --key 8:UP:4 --key 13:DOWN:0.2 --key 15:BACK:0.2 \
+    --key 16:DOWN:0.2 --key 17:SHUTTER:0.2 --key 18:UP:0.2 --key 19:UP:0.2 --key 20:SHUTTER:0.2 --key 21:UP:1.5 --key 23:SHUTTER:0.2 \
+    --key 24:DOWN:0.2 --key 25:SHUTTER:0.2 --key 26:SHUTTER:0.2 --key 27:SHUTTER:0.2 --key 28:SHUTTER:0.2 --key 29:SHUTTER:0.2 --seconds 31 \
+    --shot 5.7:emu-out/zoom-start.png --shot 6.3:emu-out/zooming.png --shot 11.9:emu-out/zoomed.png --shot 13.95:emu-out/zoom-fading.png --shot 14.6:emu-out/zoom-after.png --shot 22.8:emu-out/date.png > emu-out/hold.log 2>&1 || true &
+cp emu-out/card.img emu-out/card-usb.img
+$EMU --sd emu-out/card-usb.img --usb emu-out/usb-disk --key 4:DOWN:0.2 --key 4.6:DOWN:0.2 --key 5.2:SHUTTER:0.2 --seconds 14 \
+    --shot 3.5:emu-out/menu-usb.png --shot 5.5:emu-out/usb.png --shot 13.5:emu-out/usb-over.png > emu-out/usb.log 2>&1 || true &
+$EMU --sd emu-out/card-idle.img --seconds 66 > emu-out/idle.log 2>&1 || true &
+$EMU --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66 > emu-out/plugged.log 2>&1 || true &
+wait
+
+expect() {   # session, then what its log must say, in this order
+    local session=$1 text at=0 found; shift
+    for text in "$@"; do
+        found=$(tail -n +$((at + 1)) emu-out/"$session".log | grep -n -m1 -- "$text" | cut -d: -f1) || true
+        if [ -z "$found" ]; then echo "PROBLEM: $session: no \"$text\"$([ $at = 0 ] || echo " after line $at of its log")"; return; fi
+        at=$((at + found))
+    done
+    ! grep "RUST PANIC" emu-out/"$session".log | sed 's/^/PROBLEM: /' | grep . || return 0
+    echo "$session: as expected"
+}
+expect photo 'page photo' 'lens Front' 'PHO00001.JPG written' 'PHO00002.JPG created' 'zoom 1.1' 'PHO00002.JPG written' 'settings saved' \
+    'PHO00004.JPG written' 'print Ok(Some(Report { lines: 512, fed: 80,' 'lens Selfie' 'page menu'
+expect hot 'printing on' 'PHO00001.JPG written' 'TooHot after Report { lines: [1-9]'
+expect nocard 'card: NoCard' 'page settings' 'settings not saved' 'page photo' 'photo not saved: NoCard' 'apx: power off' 'power-off sequence sent'
+
+expect usb 'page usb disk' 'disk ready' 'wrote 8 blocks and read them back: same' 'apx: usb disk: over, .* 0 errors' 'page menu'
+expect hold 'zoom 4.0' 'zoom 3.9' 'clock set to DateTime { year: 2034, month: 11, day: 24,'
+expect stop 'PHO00001.JPG written' 'print Err(Stopped)' 'message: '
+expect idle 'unused for 1 min' 'apx: power off'
+expect plugged 'screen off'
+! grep -q 'unused for' emu-out/plugged.log || echo 'PROBLEM: plugged: powered off with a computer connected'
+
+# the printed photo: what the head got is the page in memory
+python3 ../apx/tools/check_head.py emu-out/photo.head --buffer emu-out/page.raw --lines 512 --expect-lines 512 --cap 201 --base 150 > emu-out/photo.head.txt || true
+grep "^problems" emu-out/photo.head.txt || echo "PROBLEM: no head check"

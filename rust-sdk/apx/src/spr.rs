@@ -1,7 +1,4 @@
 //! The CPU's special-purpose registers, where this SoC has its peripherals: the SDK's `apx_spr_read` / `apx_spr_write` (soc.h), inlined.
-//!
-//! Always inlined, with the register's number a constant at every write of [`crate::sensor`] and [`crate::capture`]: the checks of the built
-//! images (`check_disasm.py`, `check_writes.py`) read that number in the listing and name the source file each write comes from.
 use core::arch::asm;
 
 /// Reads one register.
