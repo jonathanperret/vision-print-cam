@@ -70,7 +70,7 @@ image that ran on the camera and this one both run at 11 to 19 frames per second
 
 - Six minutes of town by itself, day and night, 12,242 frames: 28 to 45 frames per second over five-second windows, mean 35. 63 % of the
   frames under 30 ms, 34 % 30 to 35 ms, 3 % 35 to 40 ms, longest 38 ms. The ring road runs at 40 to 49.
-- A frame: drawing 20.4 ms on average, 28.2 at most; colours to NV21 6.4 ms (`apx`, the same for every program). In the profile, filling
+- A frame: drawing 20.4 ms on average, 28.2 at most; colours to NV21 6.4 ms (`apx`; with the emulator's later model of the caches 14.0 ms, and 7.6 since the conversion of 2026-12-24). In the profile, filling
   polygons takes about 37 % of all time.
 - Sound: no underrun in these runs.
 - Memory: 402 KB of Rust code and tables (the town about 130 KB), 737 KB of the 768 KB window used, the printer's page 192 KB elsewhere.
