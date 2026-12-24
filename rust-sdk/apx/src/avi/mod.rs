@@ -1,4 +1,4 @@
-//! AVI files of motion JPEG with 16-bit PCM sound: a recorder and a player. Feature `avi`. Emulator only so far.
+//! AVI files of motion JPEG with 16-bit PCM sound: a recorder and a player. Feature `avi`. The recorder ran on the camera (2026-12-24).
 //!
 //! Recording: the program brings the pictures ([`crate::camera::Camera::poll_video`]) and the sound ([`crate::mic`]).
 //! ```ignore
