@@ -55,6 +55,8 @@ pub(crate) fn init() -> bool {
         crate::println!("apx: speaker did not start");
     }
     SYNTH.with(|s| s.ready = ok);
+    // also while a driver waits: a lens takes 0.6 s to start, the speaker has 0.13 s
+    jt5295::service::on_waiting(pump);
     ok
 }
 
