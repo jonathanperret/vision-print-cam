@@ -35,6 +35,19 @@ impl MultiKeys {
     }
 }
 
+/// SHUTTER found at once, for what must follow the finger (a horn): three readings within a millisecond are enough. It answers for SHUTTER
+/// alone, and not for its end: a contact that bounces would be let go and pressed again. For both, the decoder.
+pub fn shutter_now() -> bool {
+    // read on this camera: 236 to 262 (re/keys/README.md); with BACK 204 at most, with M 232
+    let at = || crate::keys::read_now().filter(|v| (236..=262).contains(v));
+    let Some(first) = at() else { return false };
+    (0..2).all(|_| {
+        let t = Instant::now();
+        while t.ticks_since() < 13 {} // 0.4 ms: on its way to another key's value, the ladder does not stand still
+        at().is_some_and(|v| v.abs_diff(first) <= 8)
+    })
+}
+
 /// The next raw reading of the ladder, when 6 ms have passed since `last` (the SDK starts one every 5 ms).
 pub fn next_reading(last: &mut Instant, keys: &Keys) -> Option<u16> {
     if last.ticks_since() < 200 {

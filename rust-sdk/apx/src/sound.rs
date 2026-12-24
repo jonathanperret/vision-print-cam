@@ -13,20 +13,23 @@ use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 const BLOCK: usize = 1024;
 /// Samples mixed at a time: 8 ms, whole cache lines.
 const PIECE: usize = 128;
-/// The DMA is left the samples it plays in the next 4 ms.
-const AHEAD: u32 = 64;
+/// The DMA is left the samples it plays in the next 2 ms.
+const AHEAD: u32 = 32;
+/// Samples in a cache line: what is written starts with one.
+const LINE: u32 = 16;
 /// Pieces in the two blocks.
 const PIECES: usize = 2 * BLOCK / PIECE;
-/// After a change, how much is mixed again at once: 72 ms. The rest, still the sound without the change, follows at the next `service`.
-const AT_ONCE: u32 = 9;
+/// After a change, how many samples are mixed again at once: 72 ms. The rest, still the sound without the change, follows at the next
+/// `service`.
+const AT_ONCE: u32 = 1152;
 pub const VOICES: usize = 4;
 
 struct Synth {
     ready: bool,
     voices: [Voice; VOICES],
-    /// The voices before each of the pieces in the blocks.
-    marks: [[Voice; VOICES]; PIECES],
-    /// Pieces mixed, and samples given to the speaker, since it was started.
+    /// The voices at the start of each piece in the blocks, or at the sample of it where they last changed.
+    marks: [([Voice; VOICES], u32); PIECES],
+    /// Samples mixed, and given to the speaker, since it was started.
     mixed: u32,
     queued: u32,
     changes: [(usize, Change); 16],
@@ -35,7 +38,7 @@ struct Synth {
 }
 
 static SYNTH: Global<Synth> = Global::new(Synth {
-    ready: false, voices: [Voice::IDLE; VOICES], marks: [[Voice::IDLE; VOICES]; PIECES], mixed: 0, queued: 0,
+    ready: false, voices: [Voice::IDLE; VOICES], marks: [([Voice::IDLE; VOICES], 0); PIECES], mixed: 0, queued: 0,
     changes: [(0, Change::Release(0)); 16], waiting: 0, blocks: 0,
 });
 
@@ -150,7 +153,7 @@ pub(crate) fn pump() {
         if unsafe { sys::apx_audio_stream_active() } == 0 {
             (s.mixed, s.queued) = (0, 0);
             s.change();
-            s.mix(PIECES as u32, blocks);
+            s.mix(2 * BLOCK as u32, blocks);
             if unsafe { sys::apx_audio_stream_start(block(0), BLOCK * 2, RATE) } != 0 {
                 return;
             }
@@ -164,16 +167,20 @@ pub(crate) fn pump() {
         if s.queued >= 1 << 30 {
             // the counts start again, at the same place in the blocks
             s.queued -= 1 << 29;
-            s.mixed -= (1 << 29) / PIECE as u32;
+            s.mixed -= 1 << 29;
         }
         // played: what is given to the speaker less what it has left
         let played = s.queued.saturating_sub(crate::spr::read(SAMPLES_LEFT));
-        let mut until = played / PIECE as u32 + PIECES as u32;
+        let mut until = (played / PIECE as u32 + PIECES as u32) * PIECE as u32;
         if s.waiting > 0 {
-            let from = (played + AHEAD).div_ceil(PIECE as u32);
+            let from = (played + AHEAD).next_multiple_of(LINE);
             if from < s.mixed {
-                s.voices = s.marks[from as usize % PIECES];
+                let (voices, at) = s.marks[from as usize / PIECE % PIECES];
+                s.voices = voices;
                 s.mixed = from;
+                // up to there as before, for the voices' state only
+                let skipped = (from % PIECE as u32).saturating_sub(at) as usize;
+                s.voices.iter_mut().filter(|v| v.sounds()).for_each(|v| v.mix(&mut [0; PIECE][..skipped]));
             }
             s.change();
             until = from + AT_ONCE;
@@ -216,21 +223,23 @@ impl Synth {
         }
         self.waiting = 0;
     }
-    /// Mixes the pieces before `until`.
+    /// Mixes the samples before `until`, to the end of a piece.
     fn mix(&mut self, until: u32, blocks: &mut Blocks) {
         while self.mixed < until {
-            let n = self.mixed as usize % PIECES;
-            self.marks[n] = self.voices;
-            let mut acc = [0; PIECE];
+            let n = self.mixed as usize / PIECE % PIECES;
+            let at = self.mixed as usize % PIECE;
+            self.marks[n] = (self.voices, at as u32);
+            let (mut acc, piece) = ([0; PIECE], &mut blocks.0[n][at..]);
+            let acc = &mut acc[at..];
             for v in self.voices.iter_mut().filter(|v| v.sounds()) {
-                v.mix(&mut acc);
+                v.mix(acc);
             }
-            for (o, a) in blocks.0[n].iter_mut().zip(&acc) {
+            for (o, a) in piece.iter_mut().zip(&*acc) {
                 *o = (*a).clamp(-32768, 32767) as i16;
             }
             // SAFETY: whole cache lines of our own block
-            unsafe { sys::apx_dma_clean(blocks.0[n].as_ptr().cast(), PIECE * 2) };
-            self.mixed += 1;
+            unsafe { sys::apx_dma_clean(piece.as_ptr().cast(), size_of_val(piece)) };
+            self.mixed += piece.len() as u32;
         }
     }
 }

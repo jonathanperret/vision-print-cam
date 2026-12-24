@@ -256,6 +256,11 @@ impl Display {
     /// Converts `frame` with the current palette and queues it. Waits while the previous frame is still being sent, serving the
     /// board; gives the frame up after 100 ms. Returns whether it was queued.
     pub fn present(&mut self, frame: &Frame) -> bool {
+        self.present_and(frame, &mut || {})
+    }
+
+    /// [`present`](Self::present), calling `between` about every millisecond of the conversion (not for a tear-free picture).
+    pub fn present_and(&mut self, frame: &Frame, between: &mut dyn FnMut()) -> bool {
         if !self.ready {
             return false;
         }
@@ -273,7 +278,7 @@ impl Display {
         // SAFETY: set `cur` is not being sent: the previous present() was accepted, so the transfer before it (from this set) ended.
         let planes = unsafe { &mut *&raw mut PLANES };
         let t0 = Instant::now();
-        self.convert(frame.px, &mut planes.y[cur], &mut planes.vu[cur]);
+        self.convert(frame.px, &mut planes.y[cur], &mut planes.vu[cur], between);
         self.stats.convert_us = t0.us_since();
         let t1 = Instant::now();
         loop {
@@ -478,12 +483,16 @@ impl Display {
     }
 
     /// The picture in `frame` to NV21.
-    fn convert(&self, src: &[u8; WIDTH * HEIGHT], y: &mut [u8; WIDTH * HEIGHT], vu: &mut [u8; WIDTH * HEIGHT / 2]) {
+    fn convert(&self, src: &[u8; WIDTH * HEIGHT], y: &mut [u8; WIDTH * HEIGHT], vu: &mut [u8; WIDTH * HEIGHT / 2], between: &mut dyn FnMut()) {
         // SAFETY: any bytes make a word and any word makes bytes. All three are aligned to 32 bytes (FrameBuf, Planes), so nothing is left over;
         // the assertion makes sure, since the CPU skips an unaligned access without a word.
         let ((a, src, b), (c, y, d), (e, vu, f)) = unsafe { (src.align_to::<u32>(), y.align_to_mut::<u32>(), vu.align_to_mut::<u32>()) };
         assert!(a.len() + b.len() + c.len() + d.len() + e.len() + f.len() == 0);
-        nv21::convert::<{ WIDTH / 4 }>(&self.table, src, y, vu);
+        const PART: usize = WIDTH / 4 * 30; // rows
+        for ((src, y), vu) in src.chunks(PART).zip(y.chunks_mut(PART)).zip(vu.chunks_mut(PART / 2)) {
+            nv21::convert::<{ WIDTH / 4 }>(&self.table, src, y, vu);
+            between();
+        }
     }
 }
 

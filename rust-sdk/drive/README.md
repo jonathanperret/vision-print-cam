@@ -45,9 +45,11 @@ The values of key pairs were measured on the camera (`re/keys/README.md`).
   UP alone: hence M to the right and PRINT for the view (owner, 2026-12-24; the other way round before).
 - DOWN cannot be read beside UP (2 counts): UP wins. DOWN pressed while SHUTTER is held is not read; a brake already on stays on.
 - Beside POWER nothing can be read.
-- The keys are read while the picture is drawn too, every 6 ms, and the horn does not wait for the end of the picture. From press to
-  horn: about 190 ms before (170 to 230 on the owner's recording of the camera, 158 to 216 in the emulator), 24 to 48 in the emulator since
-  2026-12-24; the other part of the gain is in `apx::sound`, which starts a sound in what is already mixed.
+- The keys are read while the picture is drawn too, every 6 ms. The horn has its own look at them every 2.5 ms, all through the picture
+  (`multikeys::shutter_now`: three readings within a millisecond), and `apx::sound` starts a sound 2 ms ahead of the one being played, in
+  what is already mixed. From press to horn: about 190 ms before (170 to 230 on the owner's recording of the camera, 158 to 216 in the
+  emulator); 6 to 14 in the emulator since 2026-12-24. Letting go takes 40 to 50: the decoder decides, so that a bouncing contact does not
+  sound twice. It costs about one frame per second in 17.
 
 ## Parts
 

@@ -71,6 +71,15 @@ impl Audio {
         let engine = if s.engine == 0 || s.engine.abs_diff(was.engine) > 3 || was.engine == 0 { s.engine } else { was.engine };
         self.last = SoundState { engine, ..s };
     }
+    /// The horn alone, now, in the middle of the work for a picture.
+    fn now(&mut self, keys: &mut Wheel, driving: bool) {
+        let now = driving && keys.horn();
+        if now != self.last.horn {
+            self.horn(now, self.last.horn);
+            self.last.horn = now;
+            apx::service();
+        }
+    }
     fn horn(&self, now: bool, was: bool) {
         if now && !was {
             sound::hold(HORN, Wave::Pulse, 415, 150);
@@ -103,15 +112,33 @@ struct Wheel {
     last: Instant,
     held: Held,
     beside: BesideUp,
+    /// The horn's own look at the keys: the last one, and since when it has found SHUTTER before the decoder.
+    looked: Instant,
+    early: Option<Instant>,
 }
 impl Wheel {
     fn new() -> Self {
         let decoder = Decoder::new(&Calibration::this_camera(Wiring::OwnResistors), KeySet::ALL, 2, Rules::DEFAULT);
-        Wheel { decoder, last: Instant::now(), held: Held(0), beside: BesideUp::new() }
+        Wheel { decoder, last: Instant::now(), held: Held(0), beside: BesideUp::new(), looked: Instant::now(), early: None }
     }
-    /// Takes a reading when one is due, every 6 ms; returns whether it did. Three must agree.
-    fn poll(&mut self, keys: &apx::Keys) -> bool {
-        let Some(raw) = multikeys::next_reading(&mut self.last, keys) else { return false };
+    /// Whether the horn sounds: on within a few milliseconds; off when the decoder says so.
+    fn horn(&mut self) -> bool {
+        if self.held.has(Held::SHUTTER) {
+            self.early = None;
+            return true;
+        }
+        if self.early.is_none() && self.looked.ticks_since() >= 80 {
+            // every 2.5 ms
+            self.looked = Instant::now();
+            self.early = multikeys::shutter_now().then(Instant::now);
+        }
+        // the decoder has it within 50 ms, or it was nothing
+        self.early = self.early.filter(|t| t.ms_since() < 50);
+        self.early.is_some()
+    }
+    /// Takes a reading when one is due, every 6 ms. Three must agree.
+    fn poll(&mut self, keys: &apx::Keys) {
+        let Some(raw) = multikeys::next_reading(&mut self.last, keys) else { return };
         self.decoder.feed(raw);
         let set = self.decoder.keys();
         self.held = Held(if set.has(KeySet::UP) && !set.has(KeySet::POWER) {
@@ -126,7 +153,6 @@ impl Wheel {
                 set.0
             }
         });
-        true
     }
 }
 
@@ -190,15 +216,19 @@ pub extern "C" fn main() -> i32 {
         keys.poll(&board.keys);
         while board.keys.next_event().is_some() {} // the decoder reads the ladder itself
         let held = keys.held;
+        let driving = game.screen == Screen::Drive;
 
         while owed >= STEP {
             owed -= STEP;
+            audio.now(&mut keys, driving);
             game.step(held);
             for c in game.cues.into_iter().flatten() {
                 audio.cue(c);
             }
         }
-        audio.follow(game.sound());
+        let mut s = game.sound();
+        s.horn |= game.screen == Screen::Drive && keys.horn();
+        audio.follow(s);
         apx::service();
 
         // POWER three seconds: the end
@@ -237,12 +267,8 @@ pub extern "C" fn main() -> i32 {
         let driving = game.screen == Screen::Drive;
         let board_keys = &board.keys;
         game.draw_and(board.frame.pixels_mut(), &mut || {
-            let horn = keys.poll(board_keys) && driving && keys.held.has(Held::SHUTTER) != audio.last.horn;
-            if horn {
-                audio.horn(!audio.last.horn, audio.last.horn);
-                audio.last.horn ^= true;
-                apx::service();
-            }
+            keys.poll(board_keys);
+            audio.now(&mut keys, driving);
         });
         let drawn = t.us_since();
         meter.draw += drawn as u64;
@@ -251,7 +277,7 @@ pub extern "C" fn main() -> i32 {
         apx::service();
         keys.poll(&board.keys);
         let t = Instant::now();
-        board.display.present(&board.frame);
+        board.display.present_and(&board.frame, &mut || audio.now(&mut keys, driving));
         meter.send += t.us_since() as u64;
 
         if since.ms_since() >= 5000 {
