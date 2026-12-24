@@ -27,7 +27,7 @@ same figures on the camera). Whole files are checked while the list is on the sc
 
 ## The kernel
 
-`kernel/` is the only part of the launcher that reads the card, all in Rust: the card's driver (`sd.rs`), FAT (`fat.rs`) and the programs' format
+`kernel/` is the only part of the launcher that reads the card, all in Rust: the card's driver (`sd.rs` of `../jt5295`), FAT (`fat.rs`) and the programs' format
 (`elf.rs`, which the emulator uses too, and `app.rs`). The menu lists, checks and starts programs with its functions, so what is shown is what is started. A program is checked by the
 same reading that loads it, only without putting the data in place.
 
@@ -38,9 +38,9 @@ Memory (`launcher.ld`), all at the top of the RAM:
 
 | From | What | In `launcher.elf` |
 |---|---|---|
-| `0x02330000` | heap, variables, screen buffers | no, but the variables are cleared |
+| `0x02330000` | variables, screen buffers, then the heap | no, but the variables are cleared |
 | `0x023bc000` | menu and SDK | yes |
-| `0x023f2000` | kernel, 24 KB (24,208 bytes used, 21,060 of them in the file) | yes |
+| `0x023f2000` | kernel, 24 KB (24,140 bytes used, 20,956 of them in the file) | yes |
 | `0x023f8000` | stack, 32 KB, to the end | no |
 
 Starting a program: its file is checked whole and the menu turns the screen off; then the kernel leaves the USB, reads each piece of the
@@ -73,8 +73,8 @@ A program sent over USB after the launcher has run may still find the kernel in 
 
 `./run_emu_checks.sh` builds the launcher, tests the kernel's code on this computer over some 500 cards and files (`tools/check_fat.py`:
 FAT12/16/32, files in pieces, long names, damaged chains, damaged programs, the way back), then uses it in the emulator (`tools/check_emu.py`: each program in Git
-started, left with POWER and another started, the cases where the camera must turn off, refused files, `AUTOBOOT.TXT`, long names, names in capitals and in small letters, the clip; the screen must never come on with an old picture). The emulator's card is a model made from the SDK's driver: it cannot show that
-`sd.rs` suits a real card; the camera did, for one card (above).
+started, left with POWER and another started, the cases where the camera must turn off, refused files, `AUTOBOOT.TXT`, long names, names in capitals and in small letters, the clip; the screen must never come on with an old picture). The emulator's card is a model made from the C SDK's driver: it cannot show that
+`sd.rs` suits a real card. The kernel's former driver did suit one on the camera (above); the present one has not run there.
 
 The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `tools/gen_font.py`.
 
