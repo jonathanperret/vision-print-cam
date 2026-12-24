@@ -1,6 +1,9 @@
-/* Memory map of the launcher. Everything is above 0x02151e00, because a video clip that starts it can only fill the RAM from there up
- * (re/video/mkcodelaunch.py). Keep it small: while it reads a program from the card, the loader (appotech-sdk/src/app_launch.c)
- * must set aside whatever lands on the launcher's own memory, at most 504 KB. */
+/* Memory map of the launcher, which lists the programs on the card and starts the one chosen.
+ *
+ * Nothing is below 0x02151e00: a video clip that starts the launcher can only fill the RAM from there up (re/video/mkcodelaunch.py).
+ *
+ * Keep it small. The launcher is still running while it reads the chosen program from the card, so the parts of that program that belong
+ * where the launcher sits wait in low RAM until the end. There is room for 504 KB of them (apx_app_launch, appotech-sdk/src/app_launch.c). */
 ENTRY(_start)
 MEMORY { RUNTIME (rwx) : ORIGIN = 0x02180000, LENGTH = 128K
          STACK (rw) : ORIGIN = 0x02200000, LENGTH = 16K
@@ -24,8 +27,9 @@ SECTIONS {
  } > EXTRA_RAM
  .screen_buffer (NOLOAD) : ALIGN(32) { *(.screen_buffer .screen_buffer.*) . = ALIGN(32); __screen_buffer_end = .; } > EXTRA_RAM
  __extra_ram_start = ORIGIN(EXTRA_RAM); __extra_ram_end = __extra_bss_end;
- /* The screen buffers are left out on purpose: the loader keeps what lies below __extra_ram_end intact while it reads a program, setting
-  * aside at most 504 KB, too little for DOOM.APX with them. Nothing is drawn meanwhile, and after a failure the picture is drawn anew. */
+ /* The screen buffers are left out on purpose: in EXTRA_RAM, only what lies below __extra_ram_end is kept intact while the chosen program is
+  * read. With the buffers kept too, DOOM.APX would need more than the 504 KB. Nothing is drawn meanwhile, and after a failure the
+  * picture is drawn anew. */
  .text : ALIGN(4) { FILL(0x00000015) KEEP(*(.text.entry)) *(.text .text.*) } > RUNTIME
  .rodata : ALIGN(4) { *(.rodata .rodata.*) } > RUNTIME
  .data : ALIGN(4) { __data_start = .; *(.data .data.* .sdata .sdata.*) __data_end = .; } > RUNTIME
