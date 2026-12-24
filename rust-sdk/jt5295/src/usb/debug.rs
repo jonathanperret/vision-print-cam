@@ -63,6 +63,10 @@ pub fn on_other(f: Other) {
 pub fn leave(how: Leave) {
     STATE.with(|s| s.leave = Some((how, time::ticks())))
 }
+/// Whether the program is to end soon: in the middle of a film, it finishes it now.
+pub fn leaving() -> bool {
+    STATE.with(|s| s.leave.is_some())
+}
 /// While true, a request to leave waits (5 s at most): the program is writing a file.
 pub fn hold(on: bool) {
     STATE.with(|s| s.held = on)

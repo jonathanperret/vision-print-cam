@@ -49,7 +49,7 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 |---|---|
 | `tools/` | On the computer: `vpc/` builds, checks and runs the programs; `usb/` talks to the camera (RAM launcher, read-only dump, log of a running program); the script that builds the compiler |
 | `emu/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
-| `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; Sunday Drive (`drive/`, a driving game in French); Windup Post (`windup/`, a game seen from above); and La Grande Pagaille (`pagaille/`, races in odd vehicles in French, emulator only so far) |
+| `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; Sunday Drive (`drive/`, a driving game in French); Windup Post (`windup/`, a game seen from above); and La Grande Pagaille (`pagaille/`, races in odd vehicles in French) |
 | `rust-sdk/launcher/` | Starting programs from the memory card, without a computer (run on the camera) |
 | `rust-sdk/jt5295/`, `fat/`, `apx/` | The drivers, the memory card's file systems, and the library the programs are written with |
 | `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |

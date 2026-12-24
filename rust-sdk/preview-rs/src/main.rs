@@ -25,7 +25,6 @@ use embedded_graphics::{
 use hw::{TICKS_PER_S, ticks};
 use sensor::{ACK, RESULT_NAMES, SKIPPED, TIMEOUT};
 
-const POWER_OFF_MS: u32 = 3000;
 const W: usize = 320;
 const H: usize = 240;
 const PITCH: usize = 320;
@@ -256,6 +255,8 @@ fn display_send(p: &mut Preview, planes: *const u8) -> bool {
         return false;
     }
     turn_to_panel(planes);
+    let (luma, chroma) = unsafe { (*&raw mut PANEL).0.split_at_mut(PANEL_PITCH * PANEL_H) };
+    apx::hold::draw_turned(luma, chroma);
     let panel = unsafe { (*&raw const PANEL).0.as_ptr() };
     // SAFETY: PANEL is not written again before the display has left Busy (display_release, display_send's status check).
     if !unsafe { display::blit_nv21(0, 0, PANEL_W as u32, PANEL_H as u32, panel, panel.add(PANEL_PITCH * PANEL_H), PANEL_PITCH as u32) } {
@@ -696,25 +697,14 @@ pub extern "C" fn main() -> i32 {
     }
     p.sensor_start(0);
 
-    // POWER held 3 s ends the program (the key that started us must be released first).
-    let (mut power_since, mut last_held) = (0u32, None);
-    let (mut armed_power, mut holding) = (false, false);
+    let mut last_held = None;
     loop {
         poll();
         p.poll();
         let held = keys::held();
-        let power = held == Some(Key::Power);
-        if !power {
-            armed_power = true;
-            holding = false;
-        } else if armed_power {
-            if !holding {
-                holding = true;
-                power_since = hw::ms_now();
-            } else if hw::ms_now().wrapping_sub(power_since) >= POWER_OFF_MS {
-                apx::println!("end");
-                apx::exit();
-            }
+        if apx::hold::quit_asked(held == Some(Key::Power)) {
+            apx::println!("end");
+            apx::exit();
         }
         let pressed = held.filter(|_| held != last_held);
         last_held = held;

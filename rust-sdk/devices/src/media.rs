@@ -417,8 +417,8 @@ impl App {
                 while self.board.keys.next_event().is_some() {} // keys pressed during a job do not count
                 println!("media: done");
             }
-            if power.is_some_and(|t| t.ms_since() >= 3000) {
-                apx::power_off();
+            if self.board.quit_asked() {
+                apx::exit();
             }
         }
     }

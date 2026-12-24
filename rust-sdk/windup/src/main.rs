@@ -220,7 +220,6 @@ pub extern "C" fn main() -> i32 {
     let mut game = Box::new(Game::new(apx::time::ticks() ^ 0x9e37_79b9, album));
     let mut pad = Pad::new();
     let mut sounding = SoundState::default();
-    let mut held_power: Option<Instant> = None;
     let (mut last, mut since, mut owed) = (Instant::now(), Instant::now(), 0);
     let (mut frames, mut slowest, mut stepping, mut drawing, mut polygons) = (0u32, 0u32, 0u32, 0u32, 0u32);
     loop {
@@ -243,14 +242,10 @@ pub extern "C" fn main() -> i32 {
         follow(game.sound(), &mut sounding);
         apx::service();
 
-        if pad.held == Held(Held::POWER) {
-            if held_power.get_or_insert_with(Instant::now).ms_since() >= 3000 {
-                println!("WINDUP: end");
-                sound::stop_all();
-                apx::exit();
-            }
-        } else {
-            held_power = None;
+        if board.quit_asked() {
+            println!("WINDUP: end");
+            sound::stop_all();
+            apx::exit();
         }
 
         if game.wants_print() {

@@ -71,6 +71,10 @@ fn answer(operation: u8, address: u32, length: u32, body: &mut [u8]) -> Option<u
             Some(1)
         }
         34 => Some(picture(address as usize, &mut body[..length as usize])),
+        35 => {
+            body[..2].copy_from_slice(&crate::usblink::answer(address));
+            Some(2)
+        }
         _ => None,
     }
 }
