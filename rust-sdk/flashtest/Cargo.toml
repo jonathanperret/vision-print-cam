@@ -14,6 +14,8 @@ bench = false
 [features]
 # For the emulator: asks the writing routines for places outside their 4 KB first, to see them refuse.
 refusals = []
+# For the emulator: every address is sent wrong, to see the program find out before writing.
+wrong-address = []
 
 [dependencies]
 apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator"] }

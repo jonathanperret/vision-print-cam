@@ -10,6 +10,8 @@ rm -rf $OUT; mkdir -p $OUT
 # Cargo keeps both builds but the program file is made only when it links: touch to link again
 (touch rust-sdk/flashtest/src/main.rs && cd rust-sdk/flashtest && cargo build --features refusals) > $OUT/build-refusals.txt 2>&1 || { cat $OUT/build-refusals.txt; exit 1; }
 cp rust-sdk/flashtest/build/flashtest.elf $OUT/refusals.elf
+(touch rust-sdk/flashtest/src/main.rs && cd rust-sdk/flashtest && cargo build --features wrong-address) > $OUT/build-wrong.txt 2>&1 || { cat $OUT/build-wrong.txt; exit 1; }
+cp rust-sdk/flashtest/build/flashtest.elf $OUT/wrong.elf
 touch rust-sdk/flashtest/src/main.rs; tools/vpc/target/release/vpc build flashtest > $OUT/build.txt 2>&1 || { cat $OUT/build.txt; exit 1; }
 ELF=rust-sdk/flashtest/build/flashtest.elf
 
@@ -47,7 +49,7 @@ open(sys.argv[2], "wb").write(d)' $DUMP "$@"
 S=3:SHUTTER:0.2
 
 run no-key $DUMP 5
-check no-key $DUMP nothing 'SHUTTER: write, check, erase' 'rest 000000-1fefff: CRC 36687bed' '000000-1f7fff as the dump: yes'
+check no-key $DUMP nothing 'own reads agree: 002600, 1f8000, 1ff000' 'SHUTTER: write, check, erase' 'rest 000000-1fefff: CRC 36687bed' '000000-1f7fff as the dump: yes'
 run pass $DUMP 9 --key $S
 check pass $DUMP nothing 'PASS: sector blank again, rest unchanged' '16 pages written: wrong bits 0, unstable 0' 'rest CRC after: 36687bed'
 # nothing differs at the end: that it did write is seen in the log
@@ -67,6 +69,12 @@ check foreign $OUT/foreign.in nothing 'FAIL: sector 1ff000 holds something else,
 with $OUT/not-stock.in 2600 00000000
 run not-stock $OUT/not-stock.in 6 --key $S
 check not-stock $OUT/not-stock.in nothing 'FAIL: the page at 2600 is not the stock one'
+
+ELF=$OUT/wrong.elf
+run wrong-address $DUMP 6 --key $S
+check wrong-address $DUMP nothing 'FAIL: own read differs at 002600, nothing written'
+! says wrong-address 'SPI flash sector' || echo "PROBLEM: wrong-address wrote"
+ELF=rust-sdk/flashtest/build/flashtest.elf
 
 # a chip that does not do what it is told
 run locked $DUMP 9 --key $S --flash-locked
@@ -120,4 +128,9 @@ if [ "$refused" = 14 ] && [ "$asked" = 14 ] && [ "$(changed $DUMP $OUT/refusals.
 else
     echo "PROBLEM: refusals: $refused of $asked"
 fi
+# the keys pressed over USB, as for a run with nobody at the camera: the same scripts as there, with the emulator
+for script in write leave; do
+    python3 tools/camtest.py --emulator $ELF --emu "--allow-flash-writes --flash-out $OUT/usb-$script.bin" --out $OUT/usb-$script rust-sdk/flashtest/$script.cam > $OUT/usb-$script.log 2>&1 || true
+    grep -q '^PASS' $OUT/usb-$script.log && echo "ok usb-$script" || { echo "PROBLEM: usb-$script"; tail -3 $OUT/usb-$script.log; }
+done
 rm -f $OUT/*.bin $OUT/*.in

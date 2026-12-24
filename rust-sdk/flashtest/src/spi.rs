@@ -2,7 +2,7 @@
 //! not know: the check is in [`change`], the one function that sends write enable. No chip erase, no block erase, no write of the status
 //! registers: those commands are not in [`Command`].
 //!
-//! Reading the flash's contents is jt5295's driver; the register sequence here is its own (stock 0x02029e74, 0x0202a094, 0x0202a2ac).
+//! Reading the flash's contents is jt5295's driver, [`read`] here being only the check of this file's own way to it; the register sequence is its own (stock 0x02029e74, 0x0202a094, 0x0202a2ac).
 use jt5295::{spr, time};
 
 /// The last sector of the 2 MiB: past the stock firmware's settings (0x1f8000) and album (0x1f9000 to 0x1fefff).
@@ -14,6 +14,7 @@ pub const CHIPS: [u32; 2] = [0x5e_4015, 0x85_6015];
 #[derive(Clone, Copy)]
 enum Command {
     Program = 0x02,
+    Read = 0x03,
     Status1 = 0x05,
     WriteEnable = 0x06,
     Erase = 0x20,
@@ -105,6 +106,8 @@ fn command(what: Command, address: Option<u32>, out: &[u8], into: &mut [u8]) -> 
     let result = (|| {
         byte(what as u8, false)?;
         if let Some(address) = address {
+            // for the emulator: an address sent wrong, which the program must find out before it writes
+            let address = if cfg!(feature = "wrong-address") { address ^ 0x100 } else { address };
             for shift in [16, 8, 0] {
                 byte((address >> shift) as u8, false)?;
             }
@@ -130,6 +133,11 @@ fn answer<const N: usize>(what: Command) -> Result<[u8; N], Error> {
 /// Status registers 1 and 2.
 pub fn status() -> Result<(u8, u8), Error> {
     with_controller(|| Ok((answer::<1>(Command::Status1)?[0], answer::<1>(Command::Status2)?[0])))
+}
+
+/// Reads by the same way of sending an address as the writes, so that it can be held against jt5295's own reading before the first one.
+pub fn read(address: u32, into: &mut [u8]) -> Result<(), Error> {
+    with_controller(|| command(Command::Read, Some(address), &[], into))
 }
 
 /// Makes one change, and waits for the chip to finish it: the microseconds it was busy.

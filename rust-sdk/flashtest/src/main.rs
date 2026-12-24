@@ -102,6 +102,25 @@ fn read(at: u32, to: &mut [u8]) -> Result<(), String> {
     flash.read(at, to).map_err(|e| format!("cannot read the flash: {e:?}"))
 }
 
+/// The places where spi.rs's own reading is held against the driver's: code, the settings, and the sector to be written.
+const COMPARED: [u32; 3] = [COPIED, 0x1f_8000, FIRST];
+
+/// Nothing is written before this: the way spi.rs sends an address is the way it will send those of the writes.
+fn own_path(screen: &mut Screen) -> Result<(), String> {
+    for at in COMPARED {
+        let (mut driver, mut own) = ([0; PAGE], [0; PAGE]);
+        for _ in 0..READS {
+            read(at, &mut driver)?;
+            spi::read(at, &mut own).map_err(|e| format!("own read of {at:06x}: {e:?}, nothing written"))?;
+            if own != driver {
+                return Err(format!("own read differs at {at:06x}, nothing written"));
+            }
+        }
+    }
+    screen.say(format!("own reads agree: 002600, 1f8000, 1ff000 (x{READS})"));
+    Ok(())
+}
+
 /// The checksums of everything below the last sector, and of everything below the settings.
 fn rest(screen: &mut Screen) -> Result<(u32, u32), String> {
     let mut buffer = vec![0; SECTOR];
@@ -210,6 +229,7 @@ fn run(screen: &mut Screen) -> Result<String, String> {
     }
     let mut patched = stock;
     patched[AT_ENTRY..][..4].copy_from_slice(&SWITCH);
+    own_path(screen)?;
 
     screen.say("summing the rest of the flash...".into());
     let (all, before_settings) = rest(screen)?;

@@ -1,0 +1,7 @@
+# The same, leaving the pages written, to read them again after a power cut. **Writes the flash**: only on the owner's say. Started again,
+# the program waits for SHUTTER, which erases them: write.cam does not do for that (it waits for another line), use erase.cam.
+wait-log "M: write, check, LEAVE" 60
+key M
+wait-log "rest CRC after" 60
+wait-log "PASS so far, pages LEFT written" 10
+shot left.png

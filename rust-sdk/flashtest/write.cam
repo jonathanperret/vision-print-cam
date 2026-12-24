@@ -1,0 +1,8 @@
+# The write test with nobody at the camera. **Writes the flash** (0x1ff000..0x1fffff): only on the owner's say.
+#   .venv/bin/python tools/camtest.py --who SESSION "launch rust-sdk/flashtest/build/flashtest.elf" rust-sdk/flashtest/write.cam
+wait-log "M: write, check, LEAVE" 60
+shot before.png
+key SHUTTER
+wait-log "rest CRC after" 60
+wait-log "PASS: sector blank again" 10
+shot after.png
