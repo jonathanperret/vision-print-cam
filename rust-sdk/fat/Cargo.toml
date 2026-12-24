@@ -13,5 +13,9 @@ bench = false
 # to test and build it by itself; a program that uses it has its own
 [workspace]
 
+# Only the tests use these: a program has its own.
 [profile.test]
 opt-level = 2
+[profile.release]
+debug-assertions = true
+overflow-checks = true

@@ -40,7 +40,7 @@ pub struct Walk {
     pub ended: bool,
 }
 impl Walk {
-    pub const NONE: Walk = Walk { first: 0, row: false, slots: 0, index: 0, cluster: 0, ended: true };
+    pub const NONE: Walk = Walk { first: 0, row: false, slots: 0, index: 0, cluster: 0, ended: false };
 }
 
 impl Dir {
