@@ -104,6 +104,17 @@ impl Card {
         MOUNTED.store(false, Ordering::Relaxed);
         r
     }
+    /// Unmounts for [`crate::usbdisk`]: nobody can mount until [`Card::lent_done`].
+    #[cfg(feature = "usbdisk")]
+    pub(crate) fn lend(self) -> Result<(), CardError> {
+        check(unsafe { sys::apx_storage_unmount() })?; // on an error `self` is dropped, which frees it
+        core::mem::forget(self);
+        Ok(())
+    }
+    #[cfg(feature = "usbdisk")]
+    pub(crate) fn lent_done() {
+        MOUNTED.store(false, Ordering::Relaxed);
+    }
     /// The size of the card (not of its volume).
     pub fn bytes(&self) -> u64 {
         // SAFETY: the SDK returns the address of its own static structure.

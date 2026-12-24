@@ -63,6 +63,12 @@ pub mod spr;
 mod stock_tables;
 mod stubs;
 pub mod time;
+#[cfg(any(feature = "usbdisk", feature = "webcam"))]
+pub mod usb;
+#[cfg(feature = "usbdisk")]
+pub mod usbdisk;
+#[cfg(feature = "webcam")]
+pub mod webcam;
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
