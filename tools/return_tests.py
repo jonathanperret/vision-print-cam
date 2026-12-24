@@ -209,7 +209,7 @@ class Run:
         self.step('key SHUTTER')
         self.test.wait(1.5)
         self.test.poll()
-        if 'camera: alarm due' in self.test.text[self.test.found:]:      # an alarm within two hours: asked first
+        if 'alarm due' in self.test.text[self.test.found:]:      # an alarm within two hours: asked first
             self.step('key SHUTTER')
         self.step('wait-log "VPC-DEMO:" 40', 'sleep 2')      # (the app's last lines are gone with it)
         self.expect_build(DEMO)                             # POWER is held only for this program, which goes back
