@@ -18,10 +18,10 @@ scripted session. The page was only run in headless Chrome: **nobody has looked 
 |---|---|
 | [core/](core/src/lib.rs) | `vpc-core`: CPU ([cpu.rs](core/src/cpu.rs)), SoC registers and peripherals ([soc.rs](core/src/soc.rs)), panel ([panel.rs](core/src/panel.rs)), RAM launch ([launch.rs](core/src/launch.rs)), the experiments' bench models and the paper ([lab.rs](core/src/lab.rs)), stock-firmware mode ([stock.rs](core/src/stock.rs), its JPEG decoder [jpeg.rs](core/src/jpeg.rs)). `no_std` + `alloc`, no dependencies, no platform code: log lines, UART lines and audio samples leave through the `Host` trait |
 | [cli/](cli/src/main.rs) | `vpcemu`: headless command line with the C emulator's scripted options, the bench models; its own small PNG writer ([png.rs](cli/src/png.rs)) |
-| [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports. No wasm-bindgen, no imports |
+| [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports, and the page's memory card ([card.rs](wasm/src/card.rs)). No wasm-bindgen, no imports |
 | [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, fetching the image), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
-| [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers (their committed `.elf` files), the flash dump and the BootROM into `web/assets/` |
+| [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers (their committed `.elf` files), the files for their memory cards, the flash dump and the BootROM into `web/assets/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
 | [tools/](tools/check-equivalence.sh) | The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [session.ref](tools/session.ref) (its recording), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [program-check.mjs](tools/program-check.mjs), [browser-check.mjs](tools/browser-check.mjs) |
 | [shots/](shots) | Screenshots from the checks |
@@ -178,6 +178,15 @@ tree, and the page reloads when it changes. The page also works from any other s
 
 If `web/assets/` is empty, the page says so and asks for `./copy-assets.sh`.
 
+A program can have a memory card on the page: `card` in its entry of `PROGRAMS` lists the files on it, path on the card first, then the
+file in `assets/` (which `copy-assets.sh` must copy there):
+
+    card: { "APPS/hello.elf": "hello.elf" }
+
+The page fetches them, and [card.rs](wasm/src/card.rs) makes the card in memory with our own [fat](../rust-sdk/fat) library: FAT16, 72 MiB
+more than the files take. It is the card of `--sd` (**invented**, above). It is made anew at each start: what a program writes to it is
+lost at "Restart". A program without `card` has no card; if one of the files cannot be fetched, the program starts without the card, and the log says so.
+
 ### Publishing
 
 The page is at https://code.jonathanperret.net/vision-print-cam/. `.github/workflows/pages.yml` republishes it on every push to main (and
@@ -225,7 +234,7 @@ when both emulators still existed:
   counts and the same hashes of the picture, the 4 MiB of RAM and the 32 registers.
 - **Native Rust against wasm (node)**: the same trace lines (cycle count, PC, picture, RAM and register hashes) at the ten times.
 - **Programs in wasm (node, no browser)** (`node tools/program-check.mjs`): the Rust example draws its picture and panics on SHUTTER, the
-  Rust demo shows its menu and opens FIRE: console text and picture, at fixed emulated times.
+  Rust demo shows its menu and opens FIRE, the launcher lists the two programs of its memory card and starts one: console text and picture, at fixed emulated times.
 - **Page in headless Chrome** (`node tools/browser-check.mjs OUTDIR`, own throw-away profile, sound muted): the image starts by
   itself from the fetched assets; key presses sent to the page reach E1M1 and walk, turn and fire; the picture is on the canvas
   (screenshots in [shots/](shots)); sound start is reported after the first key (the worklet loaded and connected); an on-screen key goes

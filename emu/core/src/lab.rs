@@ -377,6 +377,15 @@ impl<H: Host> Emu<H> {
         self.irq = opt.irq.as_deref().and_then(|w| crate::irq::Irq::parse(w).ok()).map(Box::new);
         self.lab = Some(Box::new(Lab::new(opt)));
     }
+    /// Puts in a card holding this image, as `sd_image` does, with the bench models as they are (none but the card if there were none).
+    pub fn insert_card(&mut self, image: Vec<u8>) {
+        if self.lab.is_none() {
+            self.set_lab(LabOptions::default());
+        }
+        if let Some(lab) = self.lab.as_mut() {
+            lab.sd = Some(Box::new(Sd::new(image, lab.opt.sd_old)));
+        }
+    }
     /// Replaces the capture block's scene picture (640 x 480 luma) while the image runs: the next frame is made from it.
     pub fn set_scene(&mut self, luma: &[u8]) {
         if let Some(lab) = self.lab.as_mut() {

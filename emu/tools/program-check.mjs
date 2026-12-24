@@ -11,7 +11,7 @@ import { Vpc, KEY_NAMES, STOP_NAMES } from "../web/vpc.js";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const wasm = readFileSync(join(root, "emu", "web", "vpc.wasm"));
 // steps: at `at` emulated seconds the console has said `says` since the step before, and the picture is a new one with more than `lit`
-// pixels that are not black. keys: at:NAME:seconds, as vpcemu's --key.
+// pixels that are not black. keys: at:NAME:seconds, as vpcemu's --key. card: path on the memory card -> file (none: no card).
 const RUNS = [
     { name: "Rust example", file: "rust-sdk/example/build/hello.elf", keys: "3:SHUTTER:0.3", steps: [
         { at: 2.9, says: "HELLO-RUST: idle", lit: 20000, what: "runs and draws its picture" },
@@ -19,12 +19,17 @@ const RUNS = [
     { name: "Rust demo", file: "rust-sdk/demo/build/demo.elf", keys: "3:SHUTTER:0.3", steps: [
         { at: 2.9, says: "VPC-DEMO: MENU", lit: 20000, what: "shows its menu" },
         { at: 6, says: "VPC-DEMO: FIRE", lit: 20000, what: "SHUTTER opens its FIRE screen" }] },
+    { name: "Launcher, with a card", file: "rust-sdk/launcher/build/launcher.elf", keys: "4:SHUTTER:0.3",
+        card: { "APPS/demo.elf": "rust-sdk/demo/build/demo.elf", "APPS/hello.elf": "rust-sdk/example/build/hello.elf" }, steps: [
+        { at: 3.9, says: "launcher: card Ok(()), 2 programs", lit: 5000, what: "lists the two programs of its card" },
+        { at: 9, says: "VPC-DEMO: MENU", lit: 20000, what: "SHUTTER starts the first of them" }] },
 ];
 
 let failures = 0;
-for (const { name, file, keys, steps } of RUNS) {
+for (const { name, file, card = {}, keys, steps } of RUNS) {
     const vpc = await Vpc.load(wasm);
     vpc.addFile("program.elf", readFileSync(join(root, file)));
+    for (const [path, source] of Object.entries(card)) vpc.addCardFile(path, readFileSync(join(root, source)));
     vpc.launch();
     for (const k of keys.split(" ")) { const [at, key, d] = k.split(":"); vpc.scriptKey(Number(at), Number(d), KEY_NAMES.indexOf(key)); }
     let before = vpc.hash(0);
