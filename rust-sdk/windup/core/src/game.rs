@@ -141,6 +141,7 @@ pub struct Game {
     pub snap: bool,
     /// Steps PRINT has been held on the last screen; negative until it has been let go.
     print_held: i32,
+    print_wanted: bool,
     pub town: Town,
     pub screen: Screen,
     pub cars: [Car; CARS],
@@ -289,6 +290,7 @@ impl Game {
             selfie: false,
             snap: false,
             print_held: -1,
+            print_wanted: false,
             town: Town { tiles: [[0; 64]; 64], buildings: [Default::default(); 200], count: 0 },
             screen: Screen::Title,
             cars: [car; CARS],
@@ -484,6 +486,7 @@ impl Game {
             Screen::Title | Screen::Over => {
                 if self.screen == Screen::Over {
                     self.print_held = if !held.has(Held::PRINT) { 0 } else if self.print_held < 0 { -1 } else { self.print_held + 1 };
+                    self.print_wanted |= self.print_held == STEPS;
                 }
                 if self.screen == Screen::Title && (pressed.has(Held::UP) || pressed.has(Held::DOWN)) {
                     self.french = !self.french;
@@ -1034,9 +1037,9 @@ impl Game {
             self.say("NOW DELIVER IT", "PORTE-LE À LA BOÎTE");
         }
     }
-    /// PRINT has just been held for a second after a shift. True for one step.
-    pub fn wants_print(&self) -> bool {
-        self.screen == Screen::Over && self.print_held == STEPS
+    /// PRINT has been held for a second after a shift. True once: a picture takes several steps, so the request waits to be taken.
+    pub fn wants_print(&mut self) -> bool {
+        core::mem::take(&mut self.print_wanted) && self.screen == Screen::Over
     }
 
     pub fn sound(&self) -> SoundState {

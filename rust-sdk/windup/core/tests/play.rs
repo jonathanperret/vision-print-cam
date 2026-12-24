@@ -257,8 +257,12 @@ fn portrait_and_sheet() {
         assert!(!g.wants_print(), "PRINT was held for steering");
     }
     g.step(Held(0));
-    let wanted = (0..200).filter(|_| { g.step(Held(Held::PRINT)); g.wants_print() }).count();
-    assert_eq!(wanted, 1);
+    // asked after every picture only, whatever the number of steps in it
+    for steps in 1..=8 {
+        g.step(Held(0));
+        let wanted = (0..200).filter(|_| { (0..steps).for_each(|_| g.step(Held(Held::PRINT))); g.wants_print() }).count();
+        assert_eq!(wanted, 1, "{steps} steps in a picture");
+    }
     let town: Box<Pixels> = vec![0u8; WIDTH * HEIGHT].try_into().unwrap();
     for hung in 0..6 {
         g.album.hung = hung;
