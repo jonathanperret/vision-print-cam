@@ -140,6 +140,7 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--sram-noise` | | the chip's SRAM holds noise at power-on instead of zeroes | |
 | `--guard-boot` | | with no program: the pin guard judges from power-on, as it does for our programs, not only after the stock boot | |
 | `--flash-id HEX` | | what the flash chip answers to command `9f`: `5e4015` by default (read on this project's camera). Another 211646, Julien Dorra's, answers `856015` (their [DEVLOG.md](https://github.com/juliendorra/pocket-dimensional-1000/blob/main/DEVLOG.md)); our images built before 2026-12-23 refuse it. Only the identity changes, not the chip's behaviour |
+| `--flash-status HHHH`, `--flash-locked`, `--flash-fault ADDR:BIT:HOW` | | the chip's two status registers (block protection bits in the first stop programs and erases); a chip that ignores writes in silence; one bit that `wont-clear`, `wont-set` or is `weak` | **invented** ways of failing, to see what our writing code makes of them |
 | `--flash-out FILE` | | at the end of the run, writes the 2 MiB flash as the firmware left it, only if the firmware programmed or erased something. Refuses the file the flash was loaded from and `dumps/stock-flash.bin` |
 
 `VPCEMU_DUMP=ADDR:LEN:FILE` (LEN in decimal) is `--dump`. The paper: the stepper phases PD0, PE10, PA3, PE11 move it through the stock
