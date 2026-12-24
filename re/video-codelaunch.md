@@ -73,7 +73,8 @@ player's or the block loop's return.)
    *Checked in `emu`:* `run_codelaunch_check.sh` runs our code with no exception on both paths with this zero fill. Any constant filler does
    once the two words are right — the letter A everywhere gives the same, as does the right stack pointer (`[0x023ffe8c] = 023ffe94` and
    `[0x023ffeb4] = CODE_ADDR`). A **self-addressing pattern** (each word its own address, "cookie") was the earlier form and is what ran on
-   the camera; it makes *every* reloaded word a valid pointer, where the zero fill covers only the one that matters. (This note used to say
+   the camera; it makes *every* reloaded word a valid pointer, where the zero fill covers only the one that matters. The zero fill then ran
+on the camera too (owner, 2026-12-24): the `demo` launched from the zero-filled, 512-aligned clip and its keys worked. (This note used to say
    the pattern keeps the card interrupt's handler alive. The trace shows no interrupt between the last copy and the fault: the last one is
    9 ms earlier.)
 
