@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """The starter's steps from the RAM, writing nothing: makes a program file that holds the starter as it would lie in the flash (entered at
 0x02000418, as the stock bootstrap does) and a packed program at 0x02180000, where the starter built with `from-ram` reads it instead of
-the flash. M held at its start still gives the stock firmware, read from the real flash. Files only.
+the flash. M held at its start still loads the stock firmware from the real flash, checks it and enters it; whether it runs from there, with no
+bootstrap before it, is not known (in the emulator it does not). Files only.
 
     cargo vpc build flashboot --features from-ram
     python3 rust-sdk/flashboot/rehearsal.py rust-sdk/camera-app/build/camera.elf OUT.elf

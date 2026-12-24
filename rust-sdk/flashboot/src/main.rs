@@ -12,7 +12,7 @@
 use jt5295::{
     console, end, flash,
     keys::{self, Key},
-    clock, pm, println, rt, spr, time,
+    cold, pm, println, rt, spr, time,
 };
 
 // The first instructions, wherever they are run from: they copy the rest to where it is linked and enter it. No stack, no address of their own. The data
@@ -313,15 +313,15 @@ fn put_away() {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
-    // Before the power chip is written to: a program may want to know why the camera woke.
-    let power = spr::read(0x88e0);
-    // Before anything that takes time: without it the camera goes off when POWER is let go.
+    // jt5295's start has switched the supplies on already, before anything else, and noted whether the clock's alarm was pending, which that
+    // clears: the program is told in r8, the power chip's control word with that bit as it was.
+    let power = spr::read(0x88e0) & !2 | if cold::alarm_at_start() { 2 } else { 0 };
     let supplies = pm::enable_supplies();
     console::init();
     if cfg!(feature = "from-ram") {
         println!("FLASHBOOT: rehearsal, the program is read from the RAM");
     }
-    println!("FLASHBOOT: supplies {}, ticks {}", if supplies.is_some() { "on" } else { "NOT answering" }, time::ticks());
+    println!("FLASHBOOT: supplies {}, alarm {}, ticks {}", if supplies.is_some() { "on" } else { "NOT answering" }, cold::alarm_at_start(), time::ticks());
     // The ways out that do not need the program to be good.
     // bit 1: the clock's alarm has come and nobody has cleared it (stock 0x0202aa48)
     match asked(if power & 2 != 0 { WINDOW_AFTER_ALARM } else { WINDOW }) {
@@ -340,9 +340,8 @@ pub extern "C" fn main() -> i32 {
             }
             println!("FLASHBOOT: stock firmware in place, ticks {}", time::ticks());
             put_away();
-            // The USB pull-up off (a start from the RAM has it on) and the clock as this program found it.
+            // The USB pull-up off (a start from the RAM has it on). The clock stays at the 144 MHz that the bootstrap gives it.
             spr::clear(0xa004, 0x40);
-            clock::restore();
             // SAFETY: the stock application is in its place, and checked.
             unsafe { enter(ENTRY, STOCK_STACK, 0, 0) }
         }
@@ -351,6 +350,8 @@ pub extern "C" fn main() -> i32 {
     match load() {
         Ok(entry) => {
             println!("FLASHBOOT: program loaded and checked, entry {entry:08x}, ticks {}", time::ticks());
+            // the sensors' supply has had its time when the program starts, however quickly it was loaded
+            cold::sensors_ready();
             put_away();
             // SAFETY: loaded and checked just now. r7 = 'SPIB': from the flash. r8: the power chip's control word as it was before anything
             // here wrote to it.

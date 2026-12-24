@@ -23,6 +23,9 @@ for way in jump header; do
     expect $way-starts 'VPC-DEMO: MENU' $on --seconds 2
     expect $way-power 'VPC-DEMO: MENU' $on --seconds 2.5 --key 0:POWER:0.5
     expect $way-back 'BACK held' $on --seconds 1 --key 0:BACK:1
+    # a start by the clock's alarm: nobody holds a key
+    expect $way-alarm 'alarm true' $on --seconds 2.5 --alarm-wake
+    expect $way-alarm-starts 'VPC-DEMO: MENU' $on --seconds 2.5 --alarm-wake
     expect $way-back-power 'BACK held' $on --seconds 1.5 --key 0:POWER:0.5 --key 0.5:BACK:0.5
     # M: the stock firmware, from this same flash, to its menu
     $EMU --flash $OUT/$way.bin --seconds 7 --key 0:M:0.2 --shot 6.5:$OUT/$way-stock.png > $OUT/$way-stock.log 2>&1 || true
@@ -44,9 +47,12 @@ done
 # the same steps from the RAM, as the run on the camera that writes nothing (rehearsal.py)
 (touch rust-sdk/flashboot/src/main.rs && cd rust-sdk/flashboot && cargo build --features from-ram) > $OUT/build-ram.txt 2>&1 || { cat $OUT/build-ram.txt; exit 1; }
 python3 rust-sdk/flashboot/rehearsal.py rust-sdk/demo/build/demo.elf $OUT/rehearsal.elf > $OUT/rehearsal.txt
-expect rehearsal-starts 'VPC-DEMO: MENU' $OUT/rehearsal.elf --seconds 2.5
-$EMU $OUT/rehearsal.elf --seconds 7 --key 0:M:0.2 --shot 6.5:$OUT/rehearsal-stock.png > $OUT/rehearsal-stock.log 2>&1 || true
-if grep -aq 'stock firmware in place' $OUT/rehearsal-stock.log && stock_menu $OUT/rehearsal-stock.png; then echo "ok rehearsal-stock-on-M"; else echo "PROBLEM: rehearsal: M does not lead to the stock menu"; fi
+# the program is the emulator's first argument
+EMU=emu/target/release/vpcemu
+expect rehearsal-starts 'VPC-DEMO: MENU' $OUT/rehearsal.elf --sram-noise --seconds 2.5
+# M: the stock application is read from the flash and checked. That it then runs can only be seen from a power-on (above): from the RAM the
+# emulator's stock firmware does not get to its menu (the bootstrap has not run; what that means for the camera is not known)
+expect rehearsal-stock-loaded 'stock firmware in place' $OUT/rehearsal.elf --sram-noise --seconds 1 --key 0:M:0.2
 # without the stock mode: M does nothing, and no copy is in the image
 (touch rust-sdk/flashboot/src/main.rs && cd rust-sdk/flashboot && cargo build --no-default-features) > $OUT/build-no-stock.txt 2>&1 || { cat $OUT/build-no-stock.txt; exit 1; }
 python3 tools/flash_image.py --no-stock build rust-sdk/demo/build/demo.elf $OUT/no-stock.bin > $OUT/no-stock.txt
