@@ -68,7 +68,7 @@ pub struct LabOptions {
     pub write_trace: bool,
     pub adc1: Option<u32>,
     /// (from time, value): ADC 1 reads value from that emulated time on (VPCEMU_ADC1_AT=T:n).
-    pub adc1_at: Option<(f64, u32)>,
+    pub adc1_at: Vec<(f64, u32)>,
     pub timer3: bool,
     /// Interrupts for RAM images: the words of irq.rs, checked when set.
     pub irq: Option<String>,
@@ -105,7 +105,7 @@ impl Default for LabOptions {
             spr: Vec::new(),
             write_trace: false,
             adc1: None,
-            adc1_at: None,
+            adc1_at: Vec::new(),
             timer3: false,
             irq: None,
             paper_sensor: None,
@@ -152,7 +152,7 @@ impl LabOptions {
             "SD_EJECT" => self.sd_eject = Some(num(value)?),
             "ADC1_AT" => {
                 let (t, n) = value.split_once(':').ok_or("ADC1_AT: T:n expected")?;
-                self.adc1_at = Some((num(t)?, num(n)?));
+                self.adc1_at.push((num(t)?, num(n)?));
             }
             "TIMER3" => self.timer3 = value != "0",
             "IRQ" => {
@@ -402,12 +402,9 @@ impl<H: Host> Emu<H> {
     /// ADC channel 1, if modelled.
     pub(crate) fn lab_adc1(&self) -> Option<u32> {
         let lab = self.lab.as_ref()?;
-        if let Some((from, value)) = lab.opt.adc1_at {
-            if self.now() >= from {
-                return Some(value);
-            }
-        }
-        lab.opt.adc1
+        let now = self.now();
+        let step = lab.opt.adc1_at.iter().filter(|(from, _)| now >= *from).max_by(|a, b| a.0.total_cmp(&b.0));
+        step.map(|&(_, value)| value).or(lab.opt.adc1)
     }
 
     fn timer3_count(&self, lab: &Lab) -> u32 {

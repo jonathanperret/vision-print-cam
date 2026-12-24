@@ -10,6 +10,8 @@ test = false
 bench = false
 
 [features]
+# The time on each line of the log, and a copy of it for the program (console::unsaved).
+log-keep = []
 default = ["panic-handler", "global-allocator", "sound"]
 # A panic handler that reports on the UART and the USB log and shows the message on the screen.
 panic-handler = []

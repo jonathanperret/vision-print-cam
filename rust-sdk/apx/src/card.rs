@@ -77,6 +77,16 @@ static CHANGES: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::n
 pub(crate) fn changes() -> u32 {
     CHANGES.load(Ordering::Relaxed)
 }
+/// Runs `what`, whose writes are no news for a computer that has the card as a disk (a log, say): [`crate::livedisk`]'s
+/// [`Notice`](crate::livedisk::Notice) does not count them.
+pub fn unnoticed<T>(what: impl FnOnce() -> T) -> T {
+    #[cfg(feature = "livedisk")]
+    let before = changes();
+    let done = what();
+    #[cfg(feature = "livedisk")]
+    CHANGES.store(before, Ordering::Relaxed);
+    done
+}
 fn changed() {
     #[cfg(feature = "livedisk")]
     CHANGES.store(CHANGES.load(Ordering::Relaxed).wrapping_add(1), Ordering::Relaxed);

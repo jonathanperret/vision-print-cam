@@ -7,7 +7,7 @@ use crate::photo::{Photography, card_trouble};
 use crate::settings::{Settings, VOLUME_MAX};
 use crate::store::{Item, Store};
 use crate::ui::{self, Canvas, Icon, Planes, Style};
-use alloc::{format, vec::Vec};
+use alloc::{borrow::Cow, format, vec::Vec};
 use apx::{
     Board, Key,
     avi::{PlayState, Player},
@@ -23,7 +23,7 @@ pub struct Playback {
     at: usize,
     /// The question before a deletion is up: whether OK is chosen.
     asking: Option<bool>,
-    message: Option<(&'static str, Instant)>,
+    message: Option<(Cow<'static, str>, Instant)>,
     /// Why there is no list.
     failed: Option<&'static str>,
 }
@@ -49,14 +49,15 @@ impl Playback {
 
     /// Whether the message's time is over, and the page to be drawn again.
     pub fn expired(&mut self) -> bool {
-        let over = self.message.is_some_and(|m| m.1.ms_since() > 2500);
+        let over = self.message.as_ref().is_some_and(|m| m.1.ms_since() > 2500);
         if over {
             self.message = None;
         }
         over
     }
 
-    fn say(&mut self, text: &'static str) {
+    fn say(&mut self, text: impl Into<Cow<'static, str>>) {
+        let text = text.into();
         println!("camera: message: {text}");
         self.message = Some((text, Instant::now()));
     }
@@ -208,7 +209,7 @@ impl Playback {
             let place = format!("{}/{}", self.at + 1, self.files.len());
             ui::text(d, &SMALL, &place, 314 - ui::width(&SMALL, &place), 4, Style::Text);
         }
-        if let Some((text, _)) = self.message {
+        if let Some((text, _)) = &self.message {
             d.shade(0, 190, 320, 26);
             ui::centred(d, &TEXT, text, 160, 193, Style::Bad);
         }

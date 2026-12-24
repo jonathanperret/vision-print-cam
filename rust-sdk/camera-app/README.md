@@ -41,6 +41,15 @@ or plays a film (SHUTTER pauses, BACK stops), M deletes after asking, BACK leave
 while pictures arrive there. It borrows the photo queue's memory (written out first). Leaving the page, or unplugging, goes back
 to the menu.
 
+**The log** has the time since the start on each line, and is also kept on the card, `/CAMERA.LOG`, so that it can be read
+on a computer after the fact: what is new is added a few seconds after the last key, after a print that failed, and before
+power-off; never during a print or a recording. At 64 KB it becomes `/CAMERA.OLD` and a new one starts.
+
+**A print** is asked of the driver first (a feed of no line: pins, camera stopped, paper, temperature; nothing heats or moves),
+and only then does the screen show it. A failure says why, with a short code: `PIN` a printer pin not as it should be, `CAM`
+the sensors still writing, `LCD` the screen's transfer stuck, `THM` the head's temperature not read, `18S` stopped after 18 s,
+`STB` the strobe or supply, `INIT` no printer at the start.
+
 **Settings** ends with "format card" (asked first, Cancel chosen): FAT or FAT32 by the card's size, the settings written back.
 
 Films, their sound, playing them, formatting and this program's webcam page are emulator only.
@@ -68,10 +77,11 @@ Films, their sound, playing them, formatting and this program's webcam page are 
 
 ## Memory
 
-2353 of the 2440 KB for the program (`../apx/apx.ld`), most of it `apx`'s buffers, ordinary variables: the screen's (307 KB), the two live
-pictures (230 KB), the 640 x 480 photo (450 KB), the printer's page (192 KB), the codec's (576 KB). The heap has the 1536 KB below:
-the second 640 x 480 picture (450 KB), the queue of photos not yet written (640 KB), play back's picture (115 KB),
-the microphone's buffer (64 KB), and the video recorder's buffers while it records (132 KB): 1401 KB in all.
+Program and heap share the 3976 KB below the stack (`../apx/apx.ld`). The program is 2353 KB, most of it `apx`'s buffers,
+ordinary variables: the screen's (307 KB), the two live pictures (230 KB), the 640 x 480 photo (450 KB), the printer's page
+(192 KB), the codec's (576 KB). The heap has the rest, about 1620 KB: the second 640 x 480 picture (450 KB), the queue of
+photos not yet written (640 KB), play back's picture (115 KB), the microphone's buffer (64 KB), and the video recorder's
+buffers while it records (132 KB): 1401 KB in all.
 
 One photo, one page: nothing is allocated twice for capture, saving and printing. The live picture goes to the screen through
 `present_live` with the status bar drawn into it, so it does not tear.

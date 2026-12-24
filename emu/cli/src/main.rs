@@ -114,7 +114,7 @@ fn usage() -> ! {
          \x20 --wtrace FILE         every register write: time pc register old new [VPCEMU_WTRACE]\n\
          \x20 --spr A=V,...         register start values, hex [VPCEMU_SPR]\n\
          \x20 --adc1 N              ADC channel 1 (head thermistor) reads N [VPCEMU_ADC1]\n\
-         \x20 --adc1-at T:N         ... and N from emulated time T on [VPCEMU_ADC1_AT]\n\
+         \x20 --adc1-at T:N         ... and N from emulated time T on; several steps may be given [VPCEMU_ADC1_AT]\n\
          \x20 --timer3              timer 3 at 0x9830..0x9838 [VPCEMU_TIMER3=1]\n\
          \x20 --paper-sensor MODE   paper sensor on PA7 powered by PB6: present, none, out:T [VPCEMU_PAPER]\n\
          \x20 --head-log FILE       the invented thermal head's events (P M L S X lines) [VPCEMU_HEAD]\n\

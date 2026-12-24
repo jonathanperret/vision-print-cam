@@ -74,6 +74,9 @@ fn room(queue: &VecDeque<Range<usize>>, size: usize, length: usize) -> Option<us
 
 /// Bytes written in one step, about 10 ms.
 const STEP_BYTES: usize = 4096;
+const LOG: &str = "/CAMERA.LOG";
+const OLD_LOG: &str = "/CAMERA.OLD";
+const LOG_BYTES: u64 = 64 * 1024;
 /// libjpeg's scale.
 const QUALITY: u8 = 90;
 
@@ -163,6 +166,32 @@ impl Store {
             }
         }
         Err(CardError::Io)
+    }
+
+    /// Adds what the console has printed since the last time to `/CAMERA.LOG`; at 64 KB that becomes `/CAMERA.OLD`. Nothing
+    /// without the card, or while a photo is being written.
+    pub fn save_log(&mut self) {
+        if self.card.is_none() || self.job.is_some() || apx::console::unsaved().is_empty() {
+            return;
+        }
+        // not news for the computer that has the card as its disk: it would be told every few seconds, for ever
+        let r = apx::card::unnoticed(|| self.with(|card| {
+            if card.metadata(LOG).is_ok_and(|e| e.size >= LOG_BYTES) {
+                let _ = card.remove(OLD_LOG);
+                card.rename(LOG, OLD_LOG)?;
+            }
+            let mut f = card.open_with(LOG, Mode::Append)?;
+            // two pieces at most: the ring's end and its start
+            for _ in 0..2 {
+                let piece = apx::console::unsaved();
+                f.write(piece)?;
+                apx::console::saved(piece.len());
+            }
+            f.close()
+        }));
+        if let Err(e) = r {
+            println!("camera: log not saved: {e:?}");
+        }
     }
 
     pub fn save_settings(&mut self, s: Settings) {

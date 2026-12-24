@@ -69,7 +69,14 @@ for f in $OUT/*.log; do
     awk -v f="$f" '/longest wait so far for TEST UNIT READY/ && $(NF-1) >= 5000 { print "PROBLEM: " f ": " $0 }
         /longest wait so far for a read/ && $(NF-1) >= 25000 { print "PROBLEM: " f ": " $0 }' "$f"
 done
-cmp $OUT/full/disk.img $OUT/after-full.img || echo "PROBLEM: full: what the host read last is not the card as it ended"
+# file by file: the log goes on being written to the card, after the host's last pass too
+python3 - $OUT/full/disk.img $OUT/after-full.img <<'PY' || echo "PROBLEM: full: what the host read last has not the files the card ended with"
+import sys; sys.path.insert(0, '../devices/tools'); sys.dont_write_bytecode = True
+from check_cards import Fat32
+read, card = ({n: d for n, d in Fat32(p).files().items() if not n.endswith('.LOG')} for p in sys.argv[1:])
+print('%d files in the last pass, as on the card' % len(card) if read == card else 'differ: %s' % sorted(n for n in read.keys() | card.keys() if read.get(n) != card.get(n)))
+sys.exit(read != card or len(card) < 20)
+PY
 fsck() { dd if="$1" of=$OUT/volume.bin bs=512 skip=2048 2> /dev/null
     if command -v fsck_msdos > /dev/null; then fsck_msdos -n $OUT/volume.bin; else fsck.fat -n $OUT/volume.bin; fi; }
 if command -v fsck_msdos > /dev/null || command -v fsck.fat > /dev/null; then

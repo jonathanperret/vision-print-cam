@@ -146,6 +146,8 @@ impl Video {
             println!("camera: recording {name}");
             let (mut off, mut stop, mut failed) = (false, false, None);
             let mut status = Status::Recording;
+            // the longest wait between two pictures
+            let (mut last, mut longest) = (None::<Instant>, 0);
             while status == Status::Recording && !stop {
                 apx::service();
                 // the computer's reads, a few at a time: it gives up on one after 30 s
@@ -163,6 +165,8 @@ impl Video {
                 }
                 self.exposure.poll(camera);
                 if let Some(frame) = camera.poll_video() {
+                    longest = last.map_or(0, |t| t.ms_since()).max(longest);
+                    last = Some(Instant::now());
                     match recorder.video(store.jpeg(), frame.luma(), frame.chroma(), QUALITY) {
                         Ok(now) => status = now,
                         Err(e) => failed = Some(e),
@@ -194,7 +198,8 @@ impl Video {
                 }
             }
             match recorder.finish(Some(self.mic.rate())) {
-                Ok(done) => println!("camera: {name}: {} frames, {} pictures, {} ms, {} bytes, {} blocks of sound lost", done.frames, done.pictures, done.ms, done.bytes, self.mic.lost()),
+                Ok(done) => println!("camera: {name}: {} frames, {} pictures, {} ms, {} bytes, {} blocks of sound lost; longest wait between two pictures {longest} ms, longest card write {} ms, {} over 100 ms",
+                    done.frames, done.pictures, done.ms, done.bytes, self.mic.lost(), done.longest_write_ms, done.slow_writes),
                 Err(e) => failed = failed.or(Some(e)),
             }
             if let Some(e) = failed {
