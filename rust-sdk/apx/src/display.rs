@@ -1,7 +1,7 @@
 //! The screen: a 320 x 240 picture of palette indices that the program draws in ([`Frame`], an embedded-graphics `DrawTarget`),
 //! a 256-colour [`Palette`], and [`Display::present`], which turns the picture into the NV21 planes the SDK's compositor DMA takes
 //! and queues them. Two plane sets are used in turn (as in the DOOM port), so the next picture can be drawn while one is sent.
-use crate::sys;
+use crate::{nv21, sys};
 use crate::time::Instant;
 use core::convert::Infallible;
 use embedded_graphics::{
@@ -190,9 +190,8 @@ pub struct DisplayStats {
 pub struct Display {
     ready: bool,
     cur: usize,
-    lut_y: [u8; 256],
-    lut_u: [u8; 256],
-    lut_v: [u8; 256],
+    /// The palette for [`nv21::convert`].
+    table: nv21::Table,
     stats: DisplayStats,
     /// The rotation [`Display::present`] sends in, when [`Display::present_live`] has switched the panel to its own order.
     #[cfg(feature = "te-sync")]
@@ -221,7 +220,7 @@ impl Display {
             planes.y[i].fill(0);
             planes.vu[i].fill(128);
         }
-        let mut d = Display { ready, cur: 0, lut_y: [0; 256], lut_u: [128; 256], lut_v: [128; 256], stats: DisplayStats::default(),
+        let mut d = Display { ready, cur: 0, table: [nv21::entry(0, 128, 128); 256], stats: DisplayStats::default(),
             #[cfg(feature = "te-sync")]
             rotated: None,
             #[cfg(feature = "te-sync")]
@@ -239,9 +238,7 @@ impl Display {
     pub fn set_palette(&mut self, palette: &Palette) {
         for i in 0..256 {
             let (y, u, v) = palette.colors[i].yuv();
-            self.lut_y[i] = y;
-            self.lut_u[i] = u;
-            self.lut_v[i] = v;
+            self.table[i] = nv21::entry(y, u, v);
         }
     }
 
@@ -418,7 +415,7 @@ impl Display {
     /// panel line gets a cache line's worth at a time.
     #[cfg(feature = "te-sync")]
     fn convert_panel(&self, src: &[u8; WIDTH * HEIGHT], out: &mut Panel) {
-        let (ly, lu, lv) = (&self.lut_y, &self.lut_u, &self.lut_v);
+        let t = &self.table;
         for (n, band) in src.as_chunks::<{ 16 * WIDTH }>().0.iter().enumerate() {
             let top = 16 * n;
             for x in (0..WIDTH).step_by(2) {
@@ -429,11 +426,13 @@ impl Display {
                 let rows = band.as_chunks::<{ 2 * WIDTH }>().0;
                 let outs = first.as_chunks_mut::<2>().0.iter_mut().zip(second.as_chunks_mut::<2>().0).zip(chroma.as_chunks_mut::<2>().0);
                 for (two, ((d0, d1), c)) in rows.iter().zip(outs) {
-                    let (a, b, e, f) = (two[x] as usize, two[x + 1] as usize, two[WIDTH + x] as usize, two[WIDTH + x + 1] as usize);
-                    *d0 = [ly[a], ly[e]];
-                    *d1 = [ly[b], ly[f]];
-                    let v = (lv[a] as u32 + lv[b] as u32 + lv[e] as u32 + lv[f] as u32) >> 2;
-                    let u = (lu[a] as u32 + lu[b] as u32 + lu[e] as u32 + lu[f] as u32) >> 2;
+                    let at = |n: usize| t[two[n] as usize];
+                    let (a, b, e, f) = (at(x), at(x + 1), at(WIDTH + x), at(WIDTH + x + 1));
+                    *d0 = [a as u8, e as u8];
+                    *d1 = [b as u8, f as u8];
+                    // the means of V and U, as in nv21.rs
+                    let sum = a + b + e + f;
+                    let (v, u) = (sum >> 12, sum >> 22);
                     *c = [v as u8, u as u8];
                 }
             }
@@ -449,24 +448,13 @@ impl Display {
         s
     }
 
-    /// Two rows at a time: four luma values, and one V,U pair averaged over the 2 x 2 block.
+    /// The picture in `frame` to NV21.
     fn convert(&self, src: &[u8; WIDTH * HEIGHT], y: &mut [u8; WIDTH * HEIGHT], vu: &mut [u8; WIDTH * HEIGHT / 2]) {
-        let (ly, lu, lv) = (&self.lut_y, &self.lut_u, &self.lut_v);
-        let rows = src.as_chunks::<{ 2 * WIDTH }>().0.iter().zip(y.as_chunks_mut::<{ 2 * WIDTH }>().0).zip(vu.as_chunks_mut::<WIDTH>().0);
-        for ((s, d), c) in rows {
-            let (s0, s1) = s.split_at(WIDTH);
-            let (d0, d1) = d.split_at_mut(WIDTH);
-            let pairs = s0.as_chunks::<2>().0.iter().zip(s1.as_chunks::<2>().0);
-            let outs = d0.as_chunks_mut::<2>().0.iter_mut().zip(d1.as_chunks_mut::<2>().0).zip(c.as_chunks_mut::<2>().0);
-            for ((&[a, b], &[e, f]), ((o0, o1), oc)) in pairs.zip(outs) {
-                let (a, b, e, f) = (a as usize, b as usize, e as usize, f as usize);
-                *o0 = [ly[a], ly[b]];
-                *o1 = [ly[e], ly[f]];
-                let v = (lv[a] as u32 + lv[b] as u32 + lv[e] as u32 + lv[f] as u32) >> 2;
-                let u = (lu[a] as u32 + lu[b] as u32 + lu[e] as u32 + lu[f] as u32) >> 2;
-                *oc = [v as u8, u as u8]; // NV21: V first
-            }
-        }
+        // SAFETY: any bytes make a word and any word makes bytes. All three are aligned to 32 bytes (FrameBuf, Planes), so nothing is left over;
+        // the assertion makes sure, since the CPU skips an unaligned access without a word.
+        let ((a, src, b), (c, y, d), (e, vu, f)) = unsafe { (src.align_to::<u32>(), y.align_to_mut::<u32>(), vu.align_to_mut::<u32>()) };
+        assert!(a.len() + b.len() + c.len() + d.len() + e.len() + f.len() == 0);
+        nv21::convert::<{ WIDTH / 4 }>(&self.table, src, y, vu);
     }
 }
 

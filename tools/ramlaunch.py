@@ -4,6 +4,9 @@
     .venv/bin/python tools/ramlaunch.py DIR/build/NAME.elf              load and start
     .venv/bin/python tools/ramlaunch.py DIR/build/NAME.elf --dry-run    check the file, print the plan, touch nothing
 
+Only one session at a time has the camera (camclaim.py): this takes or renews the claim, and does nothing if another has it.
+A Claude session gives its name and purpose: --who "SESSION" --what "WHAT FOR".
+
 NAME.elf is the file the program's `make` produces, the same as for the memory card (format: program_file.py). Each of its pieces is sent
 once, zeros included, and verified. Nothing else is written. A file for another camera is refused.
 
@@ -16,6 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
+import camclaim
 import camusb as U
 import program_file
 
@@ -92,6 +96,8 @@ def main():
     parser = argparse.ArgumentParser(description='Load a program for the vision-211646 into RAM and start it (see the top of this file)')
     parser.add_argument('program', type=Path, help='NAME.elf')
     parser.add_argument('--dry-run', action='store_true', help='check the file and print the plan; no USB')
+    parser.add_argument('--who', default='', help='the name of the session, or "owner"')
+    parser.add_argument('--what', default='a test', help='what the camera is needed for')
     args = parser.parse_args()
     path = args.program.resolve()
     if not path.is_file():
@@ -105,6 +111,11 @@ def main():
     if args.dry_run:
         print('dry run: no USB device and no socket is opened')
         return
+    if not args.who and os.environ.get('CLAUDECODE'):
+        sys.exit('say which session launches: --who "SESSION" --what "WHAT FOR" (see camclaim.py)')
+    other = camclaim.take(args.who or 'owner', args.what)
+    if other:
+        sys.exit(f'the camera is taken by {camclaim.text(other)}\nnothing was changed on the camera')
     cam = U.Cam()
     try:
         if from_running_image(cam):

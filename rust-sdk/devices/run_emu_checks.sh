@@ -15,6 +15,9 @@ set -eu
 cd "$(dirname "$0")"
 rm -rf emu-out; mkdir -p emu-out
 ROOT=../..
+# the screen's colour conversion, against the plain way of doing it, on the computer
+rustc --edition 2024 --test -O ../apx/src/nv21.rs -o emu-out/nv21 2> emu-out/nv21.txt && emu-out/nv21 >> emu-out/nv21.txt 2>&1 && echo "colour conversion: as expected" \
+    || { echo "PROBLEM: colour conversion"; tail -5 emu-out/nv21.txt; }
 CHECK="python3 tools/p5check.py"
 PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/devices-linked.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
 python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm

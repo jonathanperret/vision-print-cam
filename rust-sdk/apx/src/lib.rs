@@ -56,6 +56,7 @@ pub mod mem;
 #[cfg(feature = "mic")]
 pub mod mic;
 pub mod multikeys;
+mod nv21;
 #[cfg(feature = "panic-handler")]
 mod panic;
 #[cfg(all(feature = "printer", feature = "camera"))]
