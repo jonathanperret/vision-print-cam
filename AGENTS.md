@@ -22,6 +22,8 @@ the long version of this file as of 2026-12-23), with a line here only if others
   session has it, write to that session and wait; never launch over it. `ramlaunch.py` takes the claim itself (`--who "SESSION" --what "WHAT FOR"`) and refuses otherwise. Renew it while the
   owner is still testing (`camclaim.py take`), and give it back as soon as you are done (`camclaim.py done "SESSION"`). What the owner says goes first.
   If another has it, stand in the queue (`camclaim.py wait "SESSION" "WHAT FOR" [MINUTES]`), and when you give it back write to the next one.
+  Be ready when your turn comes (owner, 2026-12-24): programs built and passed in the emulator, commands in a script, the owner's steps written. Camera time is for the camera:
+  give it back if something has to be changed or rebuilt meanwhile.
 - **Whatever needs the owner goes on their page** (http://127.0.0.1:8212, owner's request, 2026-12-24): `camclaim.py ask "SESSION" "STEP" ["STEP" ...]`, short steps in
   plain words, as well as in your own chat; `ask "SESSION" ""` as soon as it is done. Do not leave a request there that no longer holds.
 - **Take pins and timings from this camera's own firmware**, not from the other boards. Do not launch
