@@ -114,7 +114,10 @@ impl Video {
             Ok(card) => card,
             Err(e) => return self.fail(card_trouble(t, e)),
         };
+        // the computer's reads of the card wait: they cost pictures
+        apx::livedisk::hold_reads(true);
         let end = self.film(board, s, t, &card, store, photography.camera());
+        apx::livedisk::hold_reads(false);
         store.give(card);
         end
     }
@@ -150,7 +153,7 @@ impl Video {
             let (mut last, mut longest) = (None::<Instant>, 0);
             while status == Status::Recording && !stop {
                 apx::service();
-                // the computer's reads, a few at a time: it gives up on one after 30 s
+                // the computer's questions; its reads wait (hold_reads), but none so long that it gives up
                 apx::livedisk::serve(apx::livedisk::TURN / 2, true, false);
                 while let Some(e) = board.keys.next_event() {
                     self.exposure.event(&e, camera);

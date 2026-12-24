@@ -152,6 +152,13 @@ extern "C" fn tud_msc_test_unit_ready_cb(lun: u8) -> bool {
     medium(lun)
 }
 
+/// A read command is over: the next one waits for a recording by itself.
+#[cfg(feature = "livedisk")]
+#[unsafe(no_mangle)]
+extern "C" fn tud_msc_read10_complete_cb(_lun: u8) {
+    crate::livedisk::command_done();
+}
+
 /// The live disk refuses to be locked in. macOS then asks every second whether the medium is still the same, and only then does it
 /// hear of a change (Apple's IOSCSIBlockCommandsDevice.cpp, PollForMediaRemoval).
 #[cfg(feature = "livedisk")]

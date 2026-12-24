@@ -15,6 +15,8 @@
 //!   good moment (`menu`, and not `busy`) and files were written, removed or renamed since the computer last read
 //!   the card ([`crate::card::unnoticed`] ones apart), the card is **taken out** for it, once: it is told that there is no medium, and
 //!   [`ABSENT_MS`] after it has heard so (macOS asks every second) the card is back. That goes on wherever the program is by then.
+//! - While the program records ([`hold_reads`]), the computer's reads wait: reading the card then would cost pictures. It gives up
+//!   on a command after 30 s, so one that has waited [`HOLD_MS`] is served whole, recording or not, and the next one waits again.
 //! - [`answer`] keeps the computer's questions answered where [`crate::service`] must not be called (between a print's lines).
 //! - The debug link is not there: [`crate::usblink`] takes its place.
 //! - [`stop`] before anything else takes USB (`apx::usbdisk`, `apx::exit`).
@@ -30,6 +32,8 @@ pub use crate::usblink::hold;
 pub const ABSENT_MS: u32 = 3000;
 /// And from one that does not ask, at the longest.
 const UNHEARD_MS: u32 = 10_000;
+/// The longest a command of the computer waits for a recording.
+pub const HOLD_MS: u32 = 20_000;
 /// A turn of [`serve`] that leaves a live picture alone: 5 ms.
 pub const TURN: u32 = 32768 / 200;
 
@@ -53,6 +57,14 @@ static BLOCK: AtomicU32 = AtomicU32::new(0);
 static INTO: AtomicU32 = AtomicU32::new(0);
 static ASKED_AT: AtomicU32 = AtomicU32::new(0);
 static REPORTED: AtomicU32 = AtomicU32::new(0);
+/// The program records: reads wait.
+static HOLDING: AtomicBool = AtomicBool::new(false);
+/// A read command is under way (several blocks, one after the other), since when, and whether it has had to be served while recording.
+static COMMAND: AtomicBool = AtomicBool::new(false);
+static COMMAND_AT: AtomicU32 = AtomicU32::new(0);
+static OVERDUE: AtomicBool = AtomicBool::new(false);
+/// In this recording: commands served after [`HOLD_MS`].
+static FORCED: AtomicU32 = AtomicU32::new(0);
 static REPORTED_AT: AtomicU32 = AtomicU32::new(0);
 
 #[repr(C, align(32))]
@@ -109,6 +121,7 @@ pub fn stop() {
 
 fn forget() {
     PENDING.store(0, Relaxed);
+    command_done();
     CHANGED.store(false, Relaxed);
     AWAY.store(THERE, Relaxed);
     RETURNED.store(false, Relaxed);
@@ -119,9 +132,47 @@ pub(crate) fn abandon() {
     usb::BLOCKS.store(0, Relaxed);
     if running() && PENDING.load(Relaxed) != 0 {
         PENDING.store(0, Relaxed);
+        command_done();
         usb::no_medium(0);
         unsafe { tud_msc_async_io_done(-1, false) };
     }
+}
+
+/// Says that a recording begins (`true`) or has ended: between the two the computer's reads wait, see above.
+pub fn hold_reads(on: bool) {
+    if HOLDING.load(Relaxed) == on {
+        return;
+    }
+    HOLDING.store(on, Relaxed);
+    if on {
+        FORCED.store(0, Relaxed);
+    } else if running() {
+        let waited = if PENDING.load(Relaxed) != 0 { ms_since(COMMAND_AT.load(Relaxed)) } else { 0 };
+        match waited {
+            0 => println!("apx: live disk: recording over, no read waits ({} served during it)", FORCED.load(Relaxed)),
+            ms => println!("apx: live disk: recording over, the computer's read waited {ms} ms ({} served during it)", FORCED.load(Relaxed)),
+        }
+    }
+}
+
+pub(crate) fn command_done() {
+    COMMAND.store(false, Relaxed);
+    OVERDUE.store(false, Relaxed);
+}
+
+/// Whether the read that waits must go on waiting. One that has waited long enough is let through, with the rest of its command.
+fn held() -> bool {
+    if !HOLDING.load(Relaxed) || OVERDUE.load(Relaxed) {
+        return false;
+    }
+    let ms = ms_since(COMMAND_AT.load(Relaxed));
+    if ms < HOLD_MS {
+        return true;
+    }
+    OVERDUE.store(true, Relaxed);
+    FORCED.store(FORCED.load(Relaxed) + 1, Relaxed);
+    println!("apx: live disk: a read has waited {ms} ms for the recording: served now, before the computer gives up on it");
+    false
 }
 
 /// What the computer remembers of the card is of no use any more (it has been formatted): as after a change of files.
@@ -141,6 +192,10 @@ pub(crate) fn read(block: u32, into: *mut u8) {
     BLOCK.store(block, Relaxed);
     INTO.store(into as usize as u32, Relaxed);
     ASKED_AT.store(ticks(), Relaxed);
+    if !COMMAND.load(Relaxed) {
+        COMMAND.store(true, Relaxed);
+        COMMAND_AT.store(ticks(), Relaxed);
+    }
     PENDING.store(number, Relaxed);
 }
 pub(crate) fn away() -> bool {
@@ -198,6 +253,7 @@ fn give(number: u32, block: u32) {
     } else {
         usb::ERRORS.store(usb::ERRORS.load(Relaxed) + 1, Relaxed);
         usb::read_failed(0);
+        command_done();
         unsafe { tud_msc_async_io_done(-1, false) };
     }
 }
@@ -252,11 +308,18 @@ pub fn serve(most: u32, busy: bool, menu: bool) {
         unsafe { sys::apx_usb_poll() };
         let number = PENDING.load(Relaxed);
         if number != 0 {
+            if held() {
+                break;
+            }
             give(number, BLOCK.load(Relaxed));
         }
-        let now = ticks();
+        let elapsed = ticks().wrapping_sub(from);
+        // a command served in the middle of a recording is served to its end, whatever the turn: it has few seconds left
+        if HOLDING.load(Relaxed) && OVERDUE.load(Relaxed) && elapsed < 2 * 32768 {
+            continue;
+        }
         // go on while the computer is in the middle of reading: its next request is milliseconds away
-        if now.wrapping_sub(from) >= most || (PENDING.load(Relaxed) == 0 && now.wrapping_sub(ASKED_AT.load(Relaxed)) > 32768 / 300) {
+        if elapsed >= most || (PENDING.load(Relaxed) == 0 && ticks().wrapping_sub(ASKED_AT.load(Relaxed)) > 32768 / 300) {
             break;
         }
     }

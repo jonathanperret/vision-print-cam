@@ -4,7 +4,7 @@
 #   full    20 photos while the host reads the whole disk again and again: its last pass is the card as it ends, and fsck is content
 #   notice  new photos shown on the return to the menu: the card taken out for 3 s, once, also if the menu is left meanwhile
 #   print   a print while the host reads: the computer's questions are answered between the lines, the head gets the page
-#   video   a film recorded and played back while the host reads
+#   video   a film recorded and played back while the host reads: its reads wait for the recording, 20 s at a time
 #   leave   the debug link's way in, by vendor requests: info, the log, to the loader
 #   scsi    the same by the SCSI command 0xDA
 #   off     POWER held: the disk goes, the camera turns off
@@ -33,8 +33,8 @@ run notice card.img 36 --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 5:SHUTTER:0
     --key 20:SHUTTER:0.2 --key 22:SHUTTER:0.2 --key 24:BACK:0.2 --key 24.6:SHUTTER:0.2 --shot 2:$OUT/menu.png &
 VPCEMU_HEAD=$OUT/print.head run print card-p.img 34 --paper-sensor present --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 \
     --dump "$PAGE:30000:$OUT/page.raw" &
-run video card.img 40 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 16:SHUTTER:0.2 --key 19:BACK:0.2 --key 20:DOWN:0.2 \
-    --key 21:SHUTTER:0.2 --key 24:SHUTTER:0.2 &
+run video card.img 72 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 32:SHUTTER:0.2 --key 35:BACK:0.2 --key 36:DOWN:0.2 \
+    --key 37:SHUTTER:0.2 --key 40:SHUTTER:0.2 &
 run leave card.img 12 --key 3:SHUTTER:0.2 --usb-leave 6:vendor &
 run scsi card.img 12 --usb-leave 6:scsi &
 run off card.img 12 --key 4:POWER:2.8 &
@@ -60,7 +60,7 @@ expect notice "${start[@]}" 'PHO00001.JPG written' 'PHO00002.JPG written' 'page 
     'hears that the card is gone' 'sense key 2, code 3a' 'the card is given back' 'medium of 81920 blocks' 'the computer looks again' \
     'page photo' 'page menu' 'page photo' 'PHO00003.JPG written' 'page menu' 'the card is taken from the computer' 'page photo' 'the card is given back'
 expect print "${start[@]}" 'PHO00001.JPG written' 'print Ok(Report { lines: 512, fed: 80,' 'whole\|blocks read in all'
-expect video "${start[@]}" 'page video' 'recording MOV00001.AVI' 'MOV00001.AVI: [0-9]* frames' 'page play back' 'playing /VIDEO/MOV00001.AVI' 'played to'
+expect video "${start[@]}" 'page video' 'recording MOV00001.AVI' 'a read has waited 2[0-9]\{4\} ms' 'MOV00001.AVI: [0-9]* frames' 'recording over' 'page play back' 'playing /VIDEO/MOV00001.AVI' 'played to'
 expect leave "${start[@]}" 'vendor request BOOTROM: status 0' 'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
 expect scsi "${start[@]}" 'command 0xDA: taken' 'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
 expect off "${start[@]}" 'apx: live disk: off' 'apx: power off' 'power-off sequence sent'
