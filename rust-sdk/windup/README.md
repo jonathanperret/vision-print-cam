@@ -14,14 +14,14 @@ UP or DOWN on the title.
 
 | Key | On foot | At the wheel |
 |---|---|---|
-| UP | go, until DOWN | go, until DOWN |
-| DOWN | stop; held: step back | brake; pressed again when standing: back up |
+| UP | walk while held | drive while held; let go, the car rolls to a halt |
+| DOWN | step back while held | brake; pressed again when standing: back up |
 | BACK, PRINT | turn left, right | steer left, right |
 | M | into the nearest car | out, when slow enough |
 | SHUTTER | roll a marble | horn: people and cars hurry away |
 | POWER | pause; held 3 s: off | the same |
 
-UP need not be held, so one key at a time is enough; steering beside UP is read as in `../drive`.
+Nothing moves with no key held (owner, 2026-12-24). Turning while UP is held is read as in `../drive`; PRINT beside UP is the weakest pair.
 
 The yellow arrow points to the parcel, the green one to its letter box. The mainspring (bottom left) runs down in 90 seconds; a delivery
 winds it by 33 seconds at first, 20 later on, and is worth 100 points times the deliveries in a row, up to 9. Taking a car with its driver

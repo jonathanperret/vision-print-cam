@@ -8,7 +8,7 @@ cd "$(dirname "$0")"
 mkdir -p emu-out
 python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm
 EMU="../../emu/target/release/vpcemu build/windup.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812 --paper-sensor present -v"
-$EMU --key 2:BACK:0.15 --key 5:SHUTTER:0.15 --key 7:SHUTTER:0.15 --key 8:UP:0.2 --key 9.5:PRINT:0.4 --seconds 18 \
+$EMU --key 2:BACK:0.15 --key 5:SHUTTER:0.15 --key 7:SHUTTER:0.15 --key 8:UP:1.5 --key 9.8:PRINT:0.4 --key 10.5:UP:1 --seconds 18 \
     --shot 4.8:emu-out/finder.png --shot 6.5:emu-out/title.png --shot 11:emu-out/street.png > emu-out/play.log 2>&1 || true &
 $EMU --key 1.5:SHUTTER:0.15 --key 94:PRINT:1.4 --seconds 108 --paper emu-out/paper.png > emu-out/sheet.log 2>&1 || true &
 wait
