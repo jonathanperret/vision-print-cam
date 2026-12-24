@@ -1,0 +1,51 @@
+# The camera application from its menu, just started: a photo, zoom, a 10 s film, played back, a print (needs paper).
+#   .venv/bin/python tools/camtest.py --who SESSION "launch rust-sdk/camera-app/build/camera.elf" rust-sdk/camera-app/tests/tour.cam
+info
+sleep 2
+shot menu.png
+
+key SHUTTER
+wait-log "camera: page photo"
+sleep 3
+shot photo.png
+key SHUTTER
+wait-log ".JPG written" 20
+hold UP 2
+wait-log "camera: zoom"
+shot zoomed.png
+key BACK
+wait-log "camera: page menu"
+
+key DOWN
+key SHUTTER
+wait-log "camera: page video"
+sleep 3
+key SHUTTER
+wait-log "camera: recording MOV" 20
+sleep 10
+key SHUTTER
+wait-log "pictures, " 30
+sleep 1
+shot video.png
+key BACK
+wait-log "camera: page menu"
+
+key DOWN
+key SHUTTER
+wait-log "camera: page play back"
+sleep 3
+shot play-newest.png
+key SHUTTER
+wait-log "camera: played to" 30
+sleep 1
+key DOWN
+sleep 3
+shot play-photo.png
+key PRINT
+sleep 5
+shot printing.png
+wait-log "camera: print Ok" 90
+sleep 4
+shot printed.png
+key BACK
+wait-log "camera: page menu"

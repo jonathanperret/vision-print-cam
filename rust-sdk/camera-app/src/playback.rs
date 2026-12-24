@@ -156,6 +156,7 @@ impl Playback {
         println!("camera: playing {path}: {} ms", player.info().ms);
         loop {
             apx::service();
+            apx::livedisk::serve(apx::livedisk::TURN, false, false);
             match player.poll(jpeg, &mut self.picture, Rect::SCREEN) {
                 Ok(PlayState::Frame) => {
                     board.display.present_picture(&self.picture);

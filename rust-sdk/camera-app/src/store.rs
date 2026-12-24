@@ -174,7 +174,8 @@ impl Store {
         if self.card.is_none() || self.job.is_some() || apx::console::unsaved().is_empty() {
             return;
         }
-        let r = self.with(|card| {
+        // not news for the computer that has the card as its disk: it would be told every few seconds, for ever
+        let r = apx::card::unnoticed(|| self.with(|card| {
             if card.metadata(LOG).is_ok_and(|e| e.size >= LOG_BYTES) {
                 let _ = card.remove(OLD_LOG);
                 card.rename(LOG, OLD_LOG)?;
@@ -187,7 +188,7 @@ impl Store {
                 apx::console::saved(piece.len());
             }
             f.close()
-        });
+        }));
         if let Err(e) = r {
             println!("camera: log not saved: {e:?}");
         }
@@ -199,11 +200,12 @@ impl Store {
             return;
         }
         let text = s.to_text();
-        let r = self.with(|card| {
+        // no news for the computer that has the card as its disk
+        let r = apx::card::unnoticed(|| self.with(|card| {
             let mut f = card.open_with(settings::PATH, Mode::Replace)?;
             f.write(text.as_bytes())?;
             f.close()
-        });
+        }));
         match r {
             Ok(()) => println!("camera: settings saved"),
             Err(e) => println!("camera: settings not saved: {e:?}"),

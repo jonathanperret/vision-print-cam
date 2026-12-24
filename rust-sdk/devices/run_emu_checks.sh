@@ -35,6 +35,12 @@ cp emu-out/card.img emu-out/card-usb.img
 $EMU --sd emu-out/card-usb.img --usb emu-out/usb --key 4:BACK:0.2 --key 6:SHUTTER:0.2 --seconds 8 > emu-out/usb.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-webcam.img
 $EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 4:BACK:0.2 --key 6:PRINT:0.2 --seconds 11 > emu-out/webcam.log 2>&1 || true &
+# the webcam with the way in over endpoint 0 asked in the middle of video frames (apx's usblink.rs)
+for how in link leave; do
+    cp emu-out/card.img emu-out/card-webcam-$how.img
+    $EMU --sd emu-out/card-webcam-$how.img --usb emu-out/webcam-$how --usb-reader $([ $how = leave ] && echo --usb-leave 7.5:vendor) \
+        --key 4:BACK:0.2 --key 6:PRINT:0.2 --seconds 11 > emu-out/webcam-$how.log 2>&1 || true &
+done
 LC_ALL=C make NAME=media > emu-out/media-make.txt 2>&1 || { echo "PROBLEM: media does not build"; tail -20 emu-out/media-make.txt; }
 MEDIA_EMU="$ROOT/emu/target/release/vpcemu build/media/media.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812"
 python3 $ROOT/emu/tools/mkfat32.py emu-out/media.img $(python3 tools/check_media.py make emu-out) > /dev/null
@@ -61,6 +67,10 @@ expect hot 'not saved: not formatted' 'TooHot after Report { lines: [1-9]' 'TooH
 expect paperout 'CameraRunning' 'job Ok(Report { lines: 220, fed: 80,' 'NoPaper after Report { lines: [1-9]' 'NoPaper after Report { lines: 0, .*pulses: 0,'
 expect usb 'debug link: .*status 0' 'device 1908:3318' 'disk ready' 'wrote 8 blocks and read them back: same' 'devices: disk Ejected' \
     '0 errors; card again: Ok(true)' 'debug link: .*status 0'
+expect webcam-link 'product "JT5295 SDK Camera"' 'vendor request INFO: status 0: .*"link":"usb webcam"' 'frame 640x480 of' \
+    'devices: webcam over' 'USB host: 9 video frames'
+expect webcam-leave 'vendor request INFO' 'frame 640x480 of' 'to its loader, in the middle of the video' 'vendor request BOOTROM: status 0' \
+    'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
 expect webcam 'product "JT5295 SDK Camera"' 'frame 640x480 of' 'video closed in the middle of a frame' 'no frame for [0-9]* ms: .*resetting it' \
     'uvc s0: busy' 'frame 320x240 of' 'video closed in the middle of a frame' 'frame 640x480 of' 'microphone: [0-9]* samples, peak [1-9][0-9][0-9]' \
     'devices: webcam over' 'USB host: 9 video frames'

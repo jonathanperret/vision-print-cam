@@ -29,7 +29,9 @@ mod webcam;
 
 use alloc::vec::Vec;
 use apx::{
-    Board, Key, Repeat, println,
+    Board, Key, Repeat,
+    livedisk,
+    println,
     sound::{self, Tone, Wave},
     time::Instant,
 };
@@ -129,6 +131,8 @@ impl App {
         // every page is drawn on a change only: in step with the panel, as the live picture is
         app.board.display.set_tear_free(true);
         app.look_for_card();
+        // from here on the card is a read-only disk of whatever computer is plugged in
+        livedisk::start();
         app.apply_volume();
         app
     }
@@ -223,20 +227,26 @@ impl App {
                 // the page first: leaving the bus and joining it again takes a while
                 usb::page(&mut self.board.frame, self.settings.lang, false);
                 self.board.display.present(&self.board.frame);
+                // this page's disk is another one, which the computer may write
+                livedisk::stop();
                 usb::Disk::start(card)
             }) {
                 Ok(disk) => self.disk = Some(disk),
                 Err(e) => {
                     println!("camera: usb disk: {e:?}");
                     self.page = Page::Menu;
+                    livedisk::start();
                 }
             },
             Page::Webcam => {
                 self.photography.open(&mut self.board, &self.settings);
+                // the webcam is another device to the computer: the disk goes and comes back after
+                livedisk::stop();
                 let end = self.video.webcam(&mut self.board, &self.settings, &mut self.store, &mut self.photography);
                 if let webcam::End::Off = end {
                     self.off(true);
                 }
+                livedisk::start();
                 self.repeat = Repeat::new();
                 self.power_down = None;
                 self.used = Instant::now();
@@ -254,6 +264,7 @@ impl App {
                 Ok(card) => self.store.give(card),
                 Err(e) => println!("camera: card after the usb disk: {e:?}"),
             }
+            livedisk::start();
             if let Some(found) = self.store.reread() {
                 self.settings = found;
                 self.apply_volume();
@@ -266,6 +277,8 @@ impl App {
         let t = self.settings.lang.text();
         self.photography.finish(&self.settings, &mut self.store);
         photo::notice(&mut self.board, t.formatting);
+        // whatever the computer remembers of the card is of no use afterwards
+        livedisk::stale();
         self.setup.message = Some(match self.store.format() {
             Ok(()) => {
                 println!("camera: card formatted");
@@ -368,6 +381,10 @@ impl App {
 
     fn step(&mut self) {
         apx::service();
+        // the computer's reads of the card; short turns while a live picture runs
+        let turn = if self.page == Page::Photo { livedisk::TURN } else { 4 * livedisk::TURN };
+        // new and deleted files are shown to the computer on the menu, once all are written
+        livedisk::serve(turn, self.store.saving(), self.page == Page::Menu);
         while let Some(event) = self.board.keys.next_event() {
             // UP and DOWN there are the exposure's
             if self.page == Page::Video && !self.dark {
