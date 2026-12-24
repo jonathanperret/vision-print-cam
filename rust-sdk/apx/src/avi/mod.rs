@@ -1,6 +1,4 @@
-//! AVI files of motion JPEG with 16-bit PCM sound: a recorder and a player. Feature `avi`; the program's Makefile builds `audio.c`
-//! (and lists `apx/src/avi/*.rs` among its Rust sources). Emulator only so far.
-//! Link with `apx.ld`.
+//! AVI files of motion JPEG with 16-bit PCM sound: a recorder and a player. Feature `avi`. Emulator only so far.
 //!
 //! Recording: the program brings the pictures ([`crate::camera::Camera::poll_video`]) and the sound ([`crate::mic`]).
 //! ```ignore

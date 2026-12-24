@@ -138,8 +138,6 @@ impl Board {
 pub fn service() {
     jt5295::service::poll(); // the watchdog, and all the drivers that were started
     jt5295::service::waiting(); // the USB link
-    #[cfg(feature = "battery")]
-    battery::poll();
     #[cfg(feature = "sound")]
     sound::pump();
     #[cfg(feature = "usblink")]

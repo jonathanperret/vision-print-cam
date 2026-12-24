@@ -15,7 +15,7 @@ bench = false
 
 [dependencies]
 # No panic handler from apx: its panic screen owns 230 KB of planes, which do not fit beside preview's five frames.
-apx = { path = "../apx", default-features = false, features = ["global-allocator", "sensor", "te-sync"] }
+apx = { path = "../apx", default-features = false, features = ["global-allocator", "sensor"] }
 embedded-graphics = "0.8"
 
 [profile.release]
