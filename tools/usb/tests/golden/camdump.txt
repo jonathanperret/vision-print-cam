@@ -1,0 +1,201 @@
+list
+open
+control_in 128 6 256 0 18 bytes, 1000 ms
+control_in 128 6 512 0 9 bytes, 1000 ms
+control_in 128 6 512 0 32 bytes, 1000 ms
+control_in 128 6 768 0 254 bytes, 1000 ms
+control_in 128 6 771 1033 254 bytes, 1000 ms
+configuration null
+kernel_driver_active 4
+detach_kernel_driver 4
+claim 4
+command 12000000240000000000000000000000 length 36 flags 80, 1500 ms
+bulk_in 129 36 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command daffffffffffffffffffffffffffffff length 0 flags 00, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+release 4
+close
+list
+list
+list
+list
+list
+list
+open
+configuration null
+kernel_driver_active 0
+detach_kernel_driver 0
+claim 0
+list
+list
+open
+configuration null
+kernel_driver_active 0
+claim 0
+list
+list
+open
+configuration null
+kernel_driver_active 0
+claim 0
+command 12000000240000000000000000000000 length 36 flags 80, 1500 ms
+bulk_in 129 36 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+control_in 128 6 256 0 18 bytes, 1000 ms
+control_in 128 6 512 0 9 bytes, 1000 ms
+control_in 128 6 512 0 32 bytes, 1000 ms
+control_in 128 6 768 0 254 bytes, 1000 ms
+control_in 128 6 769 1033 254 bytes, 1000 ms
+control_in 128 6 770 1033 254 bytes, 1000 ms
+command 12000000240000000000000000000000 length 36 flags 80, 1500 ms
+bulk_in 129 36 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000001000ffffffffffffff length 16 flags 80, 1500 ms
+bulk_in 129 16 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100030251000ffffffffffffff length 84 flags 80, 1500 ms
+bulk_in 129 84 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100020261000ffffffffffffff length 60 flags 80, 1500 ms
+bulk_in 129 60 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000001000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000101000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000201000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000301000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000401000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000501000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000601000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000701000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000801000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000901000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000a01000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000b01000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000c01000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000d01000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000e01000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000f01000ffffffffffffff length 4096 flags 80, 1500 ms
+bulk_in 129 4096 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000340000ffffffffffffff length 28 flags 00, 2000 ms
+bulk_out 1 28 bytes 415058520100000000000000000000000300000001000000.. crc 6281f190, 2000 ms
+bulk_in 129 13 bytes, 2000 ms
+command cb202610000034000000200000ffffff length 24 flags 80, 30000 ms
+bulk_in 129 24 bytes, 30000 ms
+bulk_in 129 13 bytes, 30000 ms
+command cb2026100014340000ffffffffffffff length 4 flags 80, 1500 ms
+bulk_in 129 4 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb202610001c340000ffffffffffffff length 3 flags 80, 1500 ms
+bulk_in 129 3 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000340000ffffffffffffff length 28 flags 00, 2000 ms
+bulk_out 1 28 bytes 41505852010000000100000000000000e001000001000000.. crc f963c40e, 2000 ms
+bulk_in 129 13 bytes, 2000 ms
+command cb202610000034000000200000ffffff length 24 flags 80, 30000 ms
+bulk_in 129 24 bytes, 30000 ms
+bulk_in 129 13 bytes, 30000 ms
+command cb2026100014340000ffffffffffffff length 4 flags 80, 1500 ms
+bulk_in 129 4 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb202610001c340000ffffffffffffff length 480 flags 80, 1500 ms
+bulk_in 129 480 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000340000ffffffffffffff length 28 flags 00, 2000 ms
+bulk_out 1 28 bytes 415058520100000001000000e0010000e001000001000000.. crc 25247f95, 2000 ms
+bulk_in 129 13 bytes, 2000 ms
+command cb202610000034000000200000ffffff length 24 flags 80, 30000 ms
+bulk_in 129 24 bytes, 30000 ms
+bulk_in 129 13 bytes, 30000 ms
+command cb2026100014340000ffffffffffffff length 4 flags 80, 1500 ms
+bulk_in 129 4 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb202610001c340000ffffffffffffff length 480 flags 80, 1500 ms
+bulk_in 129 480 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000340000ffffffffffffff length 28 flags 00, 2000 ms
+bulk_out 1 28 bytes 415058520100000001000000c0030000e001000001000000.. crc 9a9db579, 2000 ms
+bulk_in 129 13 bytes, 2000 ms
+command cb202610000034000000200000ffffff length 24 flags 80, 30000 ms
+bulk_in 129 24 bytes, 30000 ms
+bulk_in 129 13 bytes, 30000 ms
+command cb2026100014340000ffffffffffffff length 4 flags 80, 1500 ms
+bulk_in 129 4 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb202610001c340000ffffffffffffff length 480 flags 80, 1500 ms
+bulk_in 129 480 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000340000ffffffffffffff length 28 flags 00, 2000 ms
+bulk_out 1 28 bytes 415058520100000001000000a0050000e001000001000000.. crc 8126ec0c, 2000 ms
+bulk_in 129 13 bytes, 2000 ms
+command cb202610000034000000200000ffffff length 24 flags 80, 30000 ms
+bulk_in 129 24 bytes, 30000 ms
+bulk_in 129 13 bytes, 30000 ms
+command cb2026100014340000ffffffffffffff length 4 flags 80, 1500 ms
+bulk_in 129 4 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb202610001c340000ffffffffffffff length 480 flags 80, 1500 ms
+bulk_in 129 480 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000340000ffffffffffffff length 28 flags 00, 2000 ms
+bulk_out 1 28 bytes 41505852010000000100000080070000e001000001000000.. crc 3e9f26e0, 2000 ms
+bulk_in 129 13 bytes, 2000 ms
+command cb202610000034000000200000ffffff length 24 flags 80, 30000 ms
+bulk_in 129 24 bytes, 30000 ms
+bulk_in 129 13 bytes, 30000 ms
+command cb2026100014340000ffffffffffffff length 4 flags 80, 1500 ms
+bulk_in 129 4 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb202610001c340000ffffffffffffff length 480 flags 80, 1500 ms
+bulk_in 129 480 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000340000ffffffffffffff length 28 flags 00, 2000 ms
+bulk_out 1 28 bytes 41505852010000000100000060090000e001000001000000.. crc b6505ee6, 2000 ms
+bulk_in 129 13 bytes, 2000 ms
+command cb202610000034000000200000ffffff length 24 flags 80, 30000 ms
+bulk_in 129 24 bytes, 30000 ms
+bulk_in 129 13 bytes, 30000 ms
+command cb2026100014340000ffffffffffffff length 4 flags 80, 1500 ms
+bulk_in 129 4 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb202610001c340000ffffffffffffff length 480 flags 80, 1500 ms
+bulk_in 129 480 bytes, 1500 ms
+bulk_in 129 13 bytes, 1500 ms
+command cb2026100000340000ffffffffffffff length 28 flags 00, 2000 ms
+bulk_out 1 28 bytes 415058520100000001000000400b0000e001000001000000.. crc 09e9940a, 2000 ms
+bulk_in 129 13 bytes, 2000 ms
+command cb202610000034000000200000ffffff length 24 flags 80, 30000 ms
+bulk_in 129 24 bytes, 30000 ms
+bulk_in 129 13 bytes, 30000 ms
+exit 0, 105004 calls, sha256 9d756a93d919255a155408acbfe7923c4353973e2d211312978598c02d03a590

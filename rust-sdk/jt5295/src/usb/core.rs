@@ -488,6 +488,10 @@ pub fn poll() {
     serve();
     STATE.with(|s| s.serving = false);
 }
+/// The link served again although the panic may have come out of [`poll`].
+pub fn after_panic() {
+    STATE.with(|s| s.serving = false)
+}
 fn serve() {
     // off the bus
     let (back, next) = STATE.with(|s| (s.back, s.next));

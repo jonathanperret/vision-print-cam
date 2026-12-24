@@ -58,6 +58,7 @@ fn panic(info: &PanicInfo) -> ! {
     }
     #[cfg(feature = "livedisk")]
     crate::livedisk::abandon();
+    jt5295::usb::after_panic();
     loop {
         jt5295::service::main();
     }
