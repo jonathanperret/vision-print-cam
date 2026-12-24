@@ -22,7 +22,6 @@ Who reads it: the launcher's kernel and the emulator (both with rust-sdk/launche
 re/video/mkcodelaunch.py. A program may use all of the RAM; what else is running then may refuse it: the launcher if a piece covers its kernel
 or its stack, the video clip if a piece is outside the frame it is made of."""
 import argparse
-import re
 import struct
 import sys
 import zlib
@@ -107,14 +106,6 @@ def build(entry, flags, pieces, build_id, board=BOARD):
     return head + struct.pack('<I', crc) + body
 
 
-def hide_home(data):
-    """Panic messages hold source paths, some from prebuilt libraries: the builder's home folder becomes /home/xxx, of the same length."""
-    home = str(Path.home())
-    if not re.fullmatch(r'/(Users|home)/[^/]+', home) or len(home) < 7:
-        return data
-    return data.replace(home.encode() + b'/', b'/home/' + b'x' * (len(home) - 6) + b'/')
-
-
 def pack(linked, out, build_id, free=(), data=()):
     from elftools.elf.elffile import ELFFile
     unused, pieces = FREE | set(free), []
@@ -139,7 +130,7 @@ def pack(linked, out, build_id, free=(), data=()):
         address, _, name = item.partition(':')
         contents = Path(name).read_bytes()
         pieces.append([int(address, 0), contents, len(contents), 4])
-    blob = build(entry, flags, [(a, hide_home(c), m, f) for a, c, m, f in pieces], build_id)
+    blob = build(entry, flags, pieces, build_id)
     parse(blob)
     Path(out).write_bytes(blob)
 
