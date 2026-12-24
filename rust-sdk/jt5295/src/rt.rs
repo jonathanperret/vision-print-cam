@@ -1,5 +1,5 @@
 //! The start of a program. It is entered by the BootROM's loader or the launcher's kernel at 96 MHz, with their stack and return address;
-//! or by code from the flash, which then has set r7 to 'SPIB' (not used yet). It calls the program's `main`.
+//! or by the flash's starter, with r7 = [`FROM_FLASH`] and r8 = SPR 0x88e0 as it was before the starter switched the supplies on. It calls the program's `main`.
 use crate::{cache, clock, cold, exception, heap, println, service, time, watchdog};
 
 core::arch::global_asm!(
@@ -30,10 +30,10 @@ core::arch::global_asm!(
     "l.nop",
     "l.movhi r5, 0x0200",
     "l.movhi r6, 0x0240",
-    "l.addi r8, r0, 255",
-    "3: l.mtspr r0, r8, 0x181c",
+    "l.addi r11, r0, 255",
+    "3: l.mtspr r0, r11, 0x181c",
     "l.mtspr r0, r5, 0x180c",
-    "l.mtspr r0, r8, 0x181c",
+    "l.mtspr r0, r11, 0x181c",
     "l.mtspr r0, r5, 0x1814",
     "l.addi r5, r5, 4096",
     "l.sfne r5, r6",
@@ -47,6 +47,8 @@ core::arch::global_asm!(
     "l.ori r10, r10, lo(entry_context)",
     "l.sw 0(r10), r1",
     "l.sw 4(r10), r9",
+    "l.sw 8(r10), r7",
+    "l.sw 12(r10), r8",
     // interrupts off (bits 1 and 2 of the status register), the rest of it as it is
     "l.ori r4, r0, 0x18",
     "l.mfspr r5, r4, 0",
@@ -59,10 +61,19 @@ core::arch::global_asm!(
     "l.nop",
 );
 
-/// The stack pointer and the return address at the entry. Not cleared with the other variables.
+/// In r7 at the entry: the letters SPIB.
+pub const FROM_FLASH: u32 = 0x5350_4942;
+
+/// The stack pointer, the return address, r7 and r8 at the entry. Not cleared with the other variables.
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".noinit")]
-static mut entry_context: [u32; 2] = [0; 2];
+static mut entry_context: [u32; 4] = [0; 4];
+
+/// What the flash's starter found in SPR 0x88e0; `None` if it did not start this program.
+pub(crate) fn power_word_of_starter() -> Option<u32> {
+    let [_, _, from, word] = unsafe { (&raw const entry_context).read_volatile() };
+    (from == FROM_FLASH).then_some(word)
+}
 
 /// The stack pointer of whoever started the program: the loader wants it back, and the launcher gives it to the next one.
 pub fn loader_stack() -> u32 {

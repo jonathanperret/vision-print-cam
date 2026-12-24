@@ -34,7 +34,12 @@ pub fn alarm_at_start() -> bool {
 /// The supplies, before anything else: until then only the finger on POWER keeps the camera on, and after an alarm nothing does. Uses no variable
 /// that matters: they are not cleared yet.
 pub(crate) fn power() -> Power {
-    let alarm = spr::read(0x88e0) & 2 != 0;
+    // the flash's starter has switched the supplies on already, and says what it found
+    #[cfg(feature = "rt")]
+    let before = crate::rt::power_word_of_starter().unwrap_or(0);
+    #[cfg(not(feature = "rt"))]
+    let before = 0;
+    let alarm = (spr::read(0x88e0) | before) & 2 != 0;
     let supplies = pm::supplies_on();
     if supplies == Some(false) {
         let _ = pm::enable_supplies();

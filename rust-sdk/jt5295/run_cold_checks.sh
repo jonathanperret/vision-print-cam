@@ -6,6 +6,7 @@
 #   ram    the same from RAM, as after the stock firmware: the same pictures on the screen, and no set-up
 #   alarm  switched on by the clock's alarm, no key held: the power chip is told to keep the camera on within a millisecond, the alarm is
 #          noticed, and its settings are still there
+#   handed the same news from the flash's starter, in r7 and r8, the chip itself no longer saying so
 #   early  the live preview, which asks the sensor at once: it has to wait for the supply
 set -eu
 cd "$(dirname "$0")"
@@ -17,6 +18,7 @@ python3 $ROOT/emu/tools/mkfat32.py emu-out/card-cold.img > /dev/null
 cp emu-out/card-cold.img emu-out/card-ram.img
 python3 $ROOT/emu/tools/mkcoldboot.py ../camera-app/build/camera.elf emu-out/camera.bin > /dev/null
 python3 $ROOT/emu/tools/mkcoldboot.py ../preview-rs/build/previewr.elf emu-out/preview.bin > /dev/null
+python3 $ROOT/emu/tools/mkcoldboot.py ../preview-rs/build/previewr.elf emu-out/handed.bin 2 > /dev/null
 COLD=(--guard-boot --sram-noise --spr 8840=ffffffff,8844=ffffffff,8848=ffffffff)
 BENCH=(--te-ms 19.04 --timer3 --sensors --dvp --dvp-ms 83 --adc1 812 --paper-sensor present)
 KEYS=(--key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 7:PRINT:0.2 --key 9:SHUTTER:0.2 --key 28:BACK:0.2 --key 28.6:DOWN:0.1 --key 29.1:SHUTTER:0.2
@@ -28,6 +30,7 @@ for run in cold ram; do
 done
 $EMU --flash emu-out/preview.bin "${COLD[@]}" "${BENCH[@]}" --seconds 4 > emu-out/early.log 2>&1 < /dev/null || true &
 $EMU --flash emu-out/preview.bin "${COLD[@]}" "${BENCH[@]}" --alarm-wake --wtrace emu-out/alarm.writes --seconds 2 > emu-out/alarm.log 2>&1 < /dev/null || true &
+$EMU --flash emu-out/handed.bin "${COLD[@]}" "${BENCH[@]}" --seconds 1 > emu-out/handed.log 2>&1 < /dev/null || true &
 wait
 expect() {   # session, then what its log must say, in this order
     local session=$1 text at=0 found; shift
@@ -45,6 +48,7 @@ expect ram "${app[@]}"
 ! grep 'cold start' emu-out/ram.log | sed 's/^/PROBLEM: ram: /' | grep . || true
 expect early 'cold start' '[1-9][0-9]* frames sent'
 expect alarm 'cold start: supplies were off, chip not set up, alarm pending'
+expect handed 'cold start: .*alarm pending'
 python3 tools/alarm.py emu-out/alarm.writes || true
 for shot in menu photo film; do
     cmp -s emu-out/cold-$shot.png emu-out/ram-$shot.png || echo "PROBLEM: $shot: another picture from a cold start than from RAM"

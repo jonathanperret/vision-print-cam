@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A flash image that starts one of our programs with nothing before it but the camera's BootROM and bootstrap. For the emulator's tests only:
-    mkcoldboot.py PROGRAM.elf OUT.bin
+    mkcoldboot.py PROGRAM.elf OUT.bin [WORD]        with WORD (hex): r7 = 'SPIB' and r8 = WORD, as the flash's starter enters a program
     vpcemu --flash OUT.bin --guard-boot --seconds 5
 The stock header and bootstrap (sectors 0 to 16) are kept but for the number of sectors to load. They call 0x02000418: a copier is there, which goes
 to the on-chip RAM and moves the program to 0x02000000. Not an image to put in a camera (re/flash-replacement.md is about that one)."""
@@ -41,6 +41,10 @@ COPIER = '''
     l.bf    3b
     l.movhi r4, %d
     l.ori   r4, r4, %d
+    l.movhi r7, %d
+    l.ori   r7, r7, %d
+    l.movhi r8, %d
+    l.ori   r8, r8, %d
     l.jr    r4
 '''
 
@@ -71,7 +75,9 @@ def main():
         flat[address - RAM:end] = elf[at:at + length]
     flat.extend(bytes(-len(flat) % 4))
     words = len(flat) // 4
-    code = assemble('.Lstart:\n' + COPIER % (words >> 16, words & 0xffff, entry >> 16, entry & 0xffff))
+    word = int(sys.argv[3], 16) if len(sys.argv) > 3 else None
+    starter = (0, 0, 0, 0) if word is None else (0x5350, 0x4942, word >> 16, word & 0xffff)
+    code = assemble('.Lstart:\n' + COPIER % (words >> 16, words & 0xffff, entry >> 16, entry & 0xffff, *starter))
     assert len(code) <= 256
     body = bytes(ENTRY) + code
     body += bytes(AT - len(body)) + flat
