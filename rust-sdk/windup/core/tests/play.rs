@@ -145,10 +145,9 @@ fn borrowing_a_car() {
         (g.cam_x, g.cam_y) = (g.x, g.y);
         press(&mut g, Held::M);
         assert_eq!(g.riding, Some(0));
-        press(&mut g, Held::UP);
         let mut fastest = 0;
         for _ in 0..80 {
-            g.step(Held(0));
+            g.step(Held(Held::UP));
             fastest = fastest.max(g.cars[0].speed());
         }
         assert!(fastest > 50, "{kind}: {fastest}");
@@ -213,9 +212,7 @@ fn a_shift_at_the_wheel() {
             let speed = g.riding.map(|i| g.cars[i].speed());
             fastest = fastest.max(speed.unwrap_or(0));
             let mut k = steer;
-            if t % 16 == 0 {
-                k |= if g.riding.is_none() && g.cars.iter().any(|c| c.covers(g.x, g.y, 14)) { Held::M } else { Held::UP };
-            }
+            k |= if t % 16 == 0 && g.riding.is_none() && g.cars.iter().any(|c| c.covers(g.x, g.y, 14)) { Held::M } else { Held::UP };
             if speed.is_some_and(|s| s > 60 && off.abs() > 5000) {
                 k = steer | Held::DOWN;
             }
@@ -272,4 +269,33 @@ fn portrait_and_sheet() {
         windup_core::sheet::compose(&g, &town, &mut |x, y, _| drawn += ((0..384).contains(&x) && (0..h).contains(&y)) as u32);
         assert!(drawn > 30_000);
     }
+}
+/// Nothing moves with no key held: the postman stops at once, the fastest car within a second and a half.
+#[test]
+fn letting_go_stops() {
+    let mut g = Box::new(Game::new(11, Box::leak(Box::new(windup_core::Album::new()))));
+    press(&mut g, Held::SHUTTER);
+    let start = (g.x, g.y);
+    for _ in 0..32 {
+        g.step(Held(Held::UP));
+    }
+    let there = (g.x, g.y);
+    assert_ne!(there, start);
+    for _ in 0..64 {
+        g.step(Held(0));
+        assert_eq!((g.x, g.y), there);
+    }
+    let c = &mut g.cars[1];
+    let (x, y) = town::crossing(3, 0);
+    (c.kind, c.driver, c.x, c.y, c.heading, c.vx, c.vy) = (1, Driver::Postman, (x - 16) << 16, (y + 60) << 16, 0x8000, 0, 200 << 10);
+    g.riding = Some(1);
+    for _ in 0..96 {
+        g.step(Held(0));
+    }
+    let there = (g.x, g.y);
+    assert!(g.cars[1].speed() == 0);
+    for _ in 0..64 {
+        g.step(Held(0));
+    }
+    assert!((g.x - there.0).abs() < 1 << 14 && (g.y - there.1).abs() < 1 << 14);
 }

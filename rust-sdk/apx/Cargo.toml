@@ -35,6 +35,12 @@ camera = ["sensor", "te-sync"]
 jpeg = ["camera"]
 # The thermal printer. Needs no C file but the SDK's. Buffer: 192 KB in .jpeg_buffer (none for a program that uses only `printhead`).
 printer = []
+# USB modes besides the debug link (usb.rs). The program's Makefile must build the SDK's USB with them: see the modules.
+# The memory card as a USB disk (-DAPX_USB_MSC=1, TinyUSB's msc_device.c).
+usbdisk = ["card"]
+# A webcam with microphone (-DAPX_USB_MSC=1 -DAPX_USB_UVC=1 -DAPX_USB_UAC=1; uvc.c, uac.c, msc_device.c, video_device.c).
+# Buffers: 653 KB in .jpeg_buffer besides the camera's.
+webcam = ["camera"]
 
 [dependencies]
 apx-sys = { path = "../apx-sys" }

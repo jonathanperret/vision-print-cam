@@ -236,6 +236,10 @@ impl Car {
             f -= 80 * SPEED / STEPS;
         } else {
             f -= f >> 7;
+            // let go of, the postman's car rolls to a halt
+            if self.driver == Driver::Postman {
+                f -= f.signum() * (150 * SPEED / STEPS).min(f.abs());
+            }
         }
         side -= side * k.grip / 16;
         let (ax, ay) = along(f, self.heading);
@@ -549,12 +553,8 @@ impl Game {
 
     /// The postman, on foot or at the wheel.
     fn controls(&mut self, held: Held, pressed: Held) {
-        if pressed.has(Held::UP) {
-            (self.go, self.reverse) = (true, false);
-        }
-        if held.has(Held::DOWN) {
-            self.go = false;
-        }
+        // nothing moves by itself: only while UP or DOWN is held
+        self.go = held.has(Held::UP) && !held.has(Held::DOWN);
         let steer = held.has(Held::PRINT) as i32 - held.has(Held::BACK) as i32;
         if pressed.has(Held::M) {
             self.door();

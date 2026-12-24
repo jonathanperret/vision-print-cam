@@ -117,6 +117,8 @@ site dispatch            debug.c           computed from=- keep=00000000 ones=00
 # USB: registers in a000..a0ff
 site dcd_edpt_open       dcd_apx.c         computed from=- keep=00000000 ones=00000000 unknown=00000000
 site dcd_edpt_open       dcd_apx.c         computed from=- keep=00000000 ones=00000000 unknown=ffffffff
+# 9850 + 8 * (endpoint - 1), the packet RAM address of an isochronous IN endpoint (the microphone); the endpoint is checked to be 2..6
+site apx_dcd_iso_activate dcd_apx.c        computed from=- keep=00000000 ones=00000000 unknown=ffffffff
 site dcd_edpt_stall      dcd_apx.c         computed from=- keep=00000000 ones=00000000 unknown=00000030
 site flush_endpoint      dcd_apx.c         computed from=- keep=00000000 ones=00000000 unknown=000000d8
 site pipe_write          dcd_apx.c         computed from=- keep=00000000 ones=00000000 unknown=ffffffff

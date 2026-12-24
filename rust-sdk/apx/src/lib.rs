@@ -23,7 +23,7 @@
 //! }
 //! ```
 #![no_std]
-#![cfg_attr(any(feature = "sensor", feature = "printer"), feature(asm_experimental_arch))]
+#![feature(asm_experimental_arch)]
 
 extern crate alloc;
 
@@ -67,6 +67,12 @@ pub mod spr;
 mod stock_tables;
 mod stubs;
 pub mod time;
+#[cfg(any(feature = "usbdisk", feature = "webcam"))]
+pub mod usb;
+#[cfg(feature = "usbdisk")]
+pub mod usbdisk;
+#[cfg(feature = "webcam")]
+pub mod webcam;
 
 use core::sync::atomic::{AtomicBool, Ordering};
 

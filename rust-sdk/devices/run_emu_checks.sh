@@ -1,11 +1,12 @@
 #!/bin/bash
-# Uses the devices image in the emulator as a person would, in three sessions at once; then the media test program; about a minute. Host only: no USB, no camera.
+# Uses the devices image in the emulator as a person would, in four sessions at once; then the media test program; about a minute. Host only: no real USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   camera    from pins the stock firmware has not set up, as in a start from the flash: card listed, a photo saved with each lens, paper fed,
 #             a photo printed, power off
 #   hot       an unformatted card, left alone; a print stopped when the head gets hot, the next one refused. Register writes are recorded in
 #             this session only (tools/p5check.py): reading them back takes several times longer than the session
 #   paperout  a text page, a second one during which the paper runs out, a third refused
+#   usb       the card as a USB disk for the emulator's computer (emu --usb): read, written, ejected; the debug link before and after
 #   media     build/media (make NAME=media, src/media.rs): every test JPEG decoded to the screen and the page and compared with
 #             Pillow (tools/check_media.py), photos encoded, one printed; then the codec's register writes, in a short session
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/. A new case goes into one of the sessions.
@@ -27,6 +28,8 @@ VPCEMU_HEAD=emu-out/camera.head $EMU --paper-sensor present --sd emu-out/card.im
 VPCEMU_WTRACE=/dev/stdout $EMU --paper-sensor present --sd emu-out/card-blank.img --sd-out emu-out/card-blank-after.img --key 4:SHUTTER:0.2 --key 7:PRINT:0.2 \
     --key 12:PRINT:0.2 --adc1-at 9.7:400 --seconds 13 2> emu-out/hot.log | $CHECK aggregate emu-out/hot.json any 2> /dev/null &
 $EMU --paper-sensor out:14 --key 4:UP:0.2 --key 12:UP:0.2 --key 17:UP:0.2 --seconds 18 --paper emu-out/page-paper.png > emu-out/paperout.log 2>&1 || true &
+cp emu-out/card.img emu-out/card-usb.img
+$EMU --sd emu-out/card-usb.img --usb emu-out/usb --key 4:BACK:0.2 --key 6:SHUTTER:0.2 --seconds 8 > emu-out/usb.log 2>&1 || true &
 LC_ALL=C make NAME=media > emu-out/media-make.txt 2>&1 || { echo "PROBLEM: media does not build"; tail -20 emu-out/media-make.txt; }
 MEDIA_EMU="$ROOT/emu/target/release/vpcemu build/media/media.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812"
 python3 $ROOT/emu/tools/mkfat32.py emu-out/media.img $(python3 tools/check_media.py make emu-out) > /dev/null
@@ -50,6 +53,8 @@ expect camera 'printer Ok("ready")' 'saved /PHOTOS/IMG0042.BMP' 'devices: M' 'sa
     'job Ok(Report { lines: 512, fed: 80,' 'apx: power off' 'power-off sequence sent'
 expect hot 'not saved: not formatted' 'TooHot after Report { lines: [1-9]' 'TooHot after Report { lines: 0, .*pulses: 0,'
 expect paperout 'CameraRunning' 'job Ok(Report { lines: 220, fed: 80,' 'NoPaper after Report { lines: [1-9]' 'NoPaper after Report { lines: 0, .*pulses: 0,'
+expect usb 'debug link: .*status 0' 'device 1908:3318' 'disk ready' 'wrote 8 blocks and read them back: same' 'devices: disk Ejected' \
+    '0 errors; card again: Ok(true)' 'debug link: .*status 0'
 
 # the printed photo: what the head got is the page in memory, and the page is what a model written from the stock code apart from photo.rs gives
 python3 ../apx/tools/check_head.py emu-out/camera.head --buffer emu-out/photo-page.raw --lines 512 --expect-lines 512 > emu-out/camera.head.txt || true

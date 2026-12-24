@@ -252,6 +252,12 @@ struct Buffers {
 static mut BUFFERS: Buffers = Buffers { input: [0; IN_BYTES], work: [0; WORK_BYTES] };
 static TAKEN: AtomicBool = AtomicBool::new(false);
 
+/// [`Jpeg::encode`] into the caller's room, without the codec's buffers: for [`crate::webcam`]'s encoder. `out` starts on a 32-byte
+/// boundary and is at least 4 KB; returns the file's length.
+pub fn encode_into(luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8, out: &mut [u8]) -> Result<usize, JpegError> {
+    hw::encode(luma, chroma, width, height, quality, out)
+}
+
 /// The codec.
 pub struct Jpeg {
     pub(crate) input: &'static mut [u8; IN_BYTES],
