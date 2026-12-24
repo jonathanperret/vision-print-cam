@@ -3,6 +3,7 @@ use crate::font::{SMALL, TEXT};
 use crate::settings::Settings;
 use crate::store::Store;
 use crate::ui::{self, Canvas, Icon, Live, Style};
+use apx::keyicon::{Icon as KeyIcon, IconSize};
 use alloc::{format, string::String};
 use apx::{
     Board, Key,
@@ -36,6 +37,8 @@ pub struct Photography {
     mark: i32,
     /// UP or DOWN is down.
     pub zooming: bool,
+    /// Since when the picture of how to take the paper shows.
+    torn: Option<Instant>,
     /// A message over the picture, and since when.
     message: Option<(String, Style, Instant)>,
 }
@@ -70,6 +73,7 @@ impl Photography {
             zoomed: None,
             mark: 160,
             zooming: false,
+            torn: None,
         }
     }
 
@@ -80,7 +84,7 @@ impl Photography {
 
     /// The live picture, from off or from a pause.
     pub fn open(&mut self, board: &mut Board, s: &Settings) {
-        (self.shoot, self.flash, self.watched) = (false, 0, None);
+        (self.shoot, self.flash, self.watched, self.torn) = (false, 0, None, None);
         if self.camera.state() == State::Paused && self.camera.lens() == self.lens && self.camera.resume().is_ok() {
             return;
         }
@@ -145,6 +149,9 @@ impl Photography {
             self.mark += (to - self.mark) / 2 + (to - self.mark).signum();
             zoom_marks(&mut picture, self.mark, zoom, fade);
         }
+        if self.torn.is_some_and(|t| t.ms_since() < 3000) {
+            tear_off(&mut picture);
+        }
         // a white frame for a moment says that the photo is taken
         if self.flash > 0 {
             self.flash -= 1;
@@ -172,14 +179,18 @@ impl Photography {
 
     /// Prints the page, the photo dim on the screen and uncovering as the paper comes out: along the paper, its left edge first.
     /// Above it, how to stop: BACK or POWER. The photo must be on the card: its top rows are written over.
-    fn print(&mut self, board: &mut Board, hint: &str) -> Result<Option<printer::Report>, PrintError> {
+    fn print(&mut self, board: &mut Board) -> Result<Option<printer::Report>, PrintError> {
         let Some(printer) = self.printer.as_mut() else { return Ok(None) };
         let Some(mut photo) = self.camera.last_photo() else { return Ok(None) };
         let (luma, chroma) = photo.planes_mut();
         for v in &mut luma[..2 * STRIP * PHOTO_WIDTH] {
             *v = *v / 5;
         }
-        ui::centred(&mut ui::Doubled(ui::Stamp(luma, chroma)), &TEXT, hint, 160, 6, Style::Text);
+        // a printer on the left; on the right, the side of that key, BACK and a stop sign
+        let d = &mut ui::Doubled(ui::Stamp(luma, chroma));
+        ui::icon(d, Icon::Printer, 8, 9, 1, Style::Text);
+        KeyIcon::Back.dots(IconSize::Large, 262, 6, |x, y| d.dot(x, y, Style::Text, 3));
+        d.rect(292, 8, 16, 16, Style::Text);
         let Board { display, keys, .. } = board;
         display.uncover(&photo, 0, 320, 0..STRIP, false);
         display.uncover(&photo, 0, 320, STRIP..240, true);
@@ -265,7 +276,7 @@ impl Photography {
             // nothing else moves while the head heats
             self.camera.pause();
             self.watched = None;
-            let result = self.print(board, t.print_stop);
+            let result = self.print(board);
             println!("camera: print {result:?}");
             failure = match result {
                 Ok(Some(_)) => failure,
@@ -283,7 +294,7 @@ impl Photography {
         }
         match failure {
             Some(f) => self.say(f, Style::Bad),
-            None if s.print => self.say(t.tear_off, Style::Good),
+            None if s.print => self.torn = Some(Instant::now()),
             None => self.flash = 2,
         }
     }
@@ -337,6 +348,31 @@ fn overlay(picture: &mut LiveFrame<'_>, s: &Settings, card: bool, lens: Lens, me
     }
     if let Some((text, style)) = message {
         ui::centred(d, &TEXT, text, 160, 193, style);
+    }
+}
+
+/// After a print: paper torn off where it comes out, drawn.
+fn tear_off(picture: &mut LiveFrame<'_>) {
+    ui::shade_part(picture, 104, 128, 112, 108);
+    let d = &mut Live(picture);
+    // the slot, and the paper left in it, its edge jagged
+    d.rect(118, 136, 84, 7, Style::Text);
+    d.rect(132, 143, 52, 24, Style::Text);
+    // the piece torn off, lower and to the side, its edge to match
+    d.rect(140, 196, 52, 32, Style::Text);
+    for i in 0..52 {
+        let tooth = 6 - (i % 12 - 6i32).abs();
+        d.rect(132 + i, 167, 1, tooth, Style::Text);
+        d.rect(140 + i, 190 + tooth, 1, 6 - tooth, Style::Text);
+    }
+    // a little picture on it
+    for i in 0..14 {
+        d.rect(152 + i, 220 - i, 2 * (14 - i), 1, Style::Dim);
+    }
+    // pull
+    d.rect(204, 160, 5, 26, Style::Title);
+    for i in 0..9 {
+        d.rect(198 + i, 186 + i, 17 - 2 * i, 1, Style::Title);
     }
 }
 

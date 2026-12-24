@@ -26,7 +26,7 @@ EMU="$ROOT/emu/target/release/vpcemu build/camera.elf --timer3 --te-ms 16.7 --se
 VPCEMU_HEAD=emu-out/photo.head $EMU --paper-sensor present --sd emu-out/card.img --sd-out emu-out/card-after.img \
     --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 4.6:SHUTTER:0.2 --key 5:UP:0.2 --key 7.5:SHUTTER:0.2 --key 9:PRINT:0.2 --key 12:SHUTTER:0.2 --key 33:M:0.2 --key 36:BACK:0.2 --seconds 38 \
     --shot 2.5:emu-out/menu.png --shot 5.5:emu-out/photo.png --shot 4.9:emu-out/saving.png --shot 8.2:emu-out/held.png --shot 16:emu-out/printing.png \
-    --shot 35.5:emu-out/selfie.png --dump "$PAGE:30000:emu-out/page.raw" --paper emu-out/paper.png > emu-out/photo.log 2>&1 || true &
+    --shot 29.3:emu-out/torn.png --shot 35.5:emu-out/selfie.png --dump "$PAGE:30000:emu-out/page.raw" --paper emu-out/paper.png > emu-out/photo.log 2>&1 || true &
 VPCEMU_WTRACE=/dev/stdout $EMU --paper-sensor present --sd emu-out/card-hot.img --sd-out emu-out/card-hot-after.img \
     --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --adc1-at 8.5:400 --seconds 11 --shot 10.5:emu-out/hot.png 2> emu-out/hot.log | $CHECK aggregate emu-out/hot.json any 2> /dev/null &
 $EMU --key 3:DOWN:0.2 --key 4:SHUTTER:0.2 --key 5:DOWN:0.2 --key 6:SHUTTER:0.2 --key 7:DOWN:0.2 --key 8:SHUTTER:0.2 --key 9:BACK:0.2 \
@@ -43,7 +43,7 @@ $EMU --sd emu-out/card-hold.img --key 3:SHUTTER:0.2 --key 5:UP:1.6 --key 8:UP:4 
     --shot 5.7:emu-out/zoom-start.png --shot 6.3:emu-out/zooming.png --shot 11.9:emu-out/zoomed.png --shot 13.95:emu-out/zoom-fading.png --shot 14.6:emu-out/zoom-after.png --shot 22.8:emu-out/date.png > emu-out/hold.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-usb.img
 $EMU --sd emu-out/card-usb.img --usb emu-out/usb-disk --key 4:DOWN:0.2 --key 4.6:DOWN:0.2 --key 5.2:SHUTTER:0.2 --seconds 14 \
-    --shot 3.5:emu-out/menu-usb.png --shot 5.5:emu-out/usb.png --shot 13.5:emu-out/usb-over.png > emu-out/usb.log 2>&1 || true &
+    --shot 3.5:emu-out/menu-usb.png --shot 5.6:emu-out/usb.png --shot 13.5:emu-out/usb-over.png > emu-out/usb.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --seconds 66 > emu-out/idle.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66 > emu-out/plugged.log 2>&1 || true &
 wait

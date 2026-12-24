@@ -1,5 +1,6 @@
 //! Colours, text and icons. Everything is drawn on a [`Canvas`]: the indexed screen picture of the menus, or straight onto a live
 //! picture of the sensors, so that the overlay goes out with it and nothing tears.
+use apx::keyicon::{Icon as Key, IconSize};
 use crate::font::{Font, Glyph};
 use apx::{
     Frame,
@@ -144,12 +145,24 @@ fn glyph<'f>(font: &'f Font, c: char) -> &'f Glyph {
 }
 
 pub fn width(font: &Font, s: &str) -> i32 {
-    s.chars().map(|c| glyph(font, c).advance as i32).sum()
+    s.chars().map(|c| if Key::from_marker(c).is_some() { key_size(font).advance() } else { glyph(font, c).advance as i32 }).sum()
 }
 
-/// Writes `s` with its top left corner at (x, y).
+/// The size a key's picture takes in a line of this font.
+fn key_size(font: &Font) -> IconSize {
+    if core::ptr::eq(font, &crate::font::SMALL) { IconSize::Small } else { IconSize::Large }
+}
+
+/// Writes `s` with its top left corner at (x, y). A key's marker (`apx::keyicon`: `↩` for BACK and so on) shows the key's picture:
+/// nothing on screen names a key in words.
 pub fn text(d: &mut impl Canvas, font: &Font, s: &str, mut x: i32, y: i32, style: Style) {
     for c in s.chars() {
+        if let Some(key) = Key::from_marker(c) {
+            let size = key_size(font);
+            key.dots(size, x, if size == IconSize::Large { y } else { y + 1 }, |x, y| d.dot(x, y, style, 3));
+            x += size.advance();
+            continue;
+        }
         let g = glyph(font, c);
         let stride = (g.w as usize).div_ceil(4);
         for row in 0..g.h as usize {

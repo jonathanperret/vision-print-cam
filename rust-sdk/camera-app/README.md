@@ -19,8 +19,9 @@ screen (`Camera::shoot`): a white frame says so, and the live picture goes on. T
 written 4 KB at a time, one step at each turn of the main loop; a second shot waits or is refused, and whatever needs the card,
 the camera or the power waits for the file. The log names a card step over 30 ms, and gives the longest wait between two live
 pictures around each shot (one frame in the emulator, about 0.26 s for a zoomed photo, which is enlarged by computation). With
-printing on, the file is written first, then the print starts: the photo shows dimmed, with how to stop above it, and is
-uncovered as the paper comes out.
+printing on, the file is written first, then the print starts: the photo shows dimmed, with BACK's picture and a stop sign
+above it, and is uncovered as the paper comes out; a picture of the paper being torn off follows. Nothing on the screen names a
+key in words: its symbol is shown (`apx::keyicon`; `ui::text` takes its markers).
 Settings are kept in `/CAMERA.CFG`; without a card they last until the camera is off. The card is looked for at the start, on
 changing page and when a photo is saved.
 
