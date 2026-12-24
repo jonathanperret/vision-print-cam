@@ -2,8 +2,8 @@
 //! When anything is wrong, or BACK is held, it goes to the BootROM's USB loader instead, which takes a program from a computer.
 //!
 //! How it gets here (tools/flash_image.py, re/flash-replacement.md): the BootROM loads the stock application's place in the flash into RAM
-//! at 0x02000000, the stock start-up's first call goes to 0x02036398, and there a few instructions put there by the tool copy this program to
-//! 0x02380000 and enter it. It never writes the flash.
+//! at 0x02000000; the stock entry (0x02000418), one instruction of it changed, jumps to 0x02050418, where the first instructions of this
+//! program copy the rest to 0x02380000 and enter it. It never writes the flash.
 #![feature(asm_experimental_arch)]
 #![no_std]
 #![no_main]
@@ -14,7 +14,7 @@ use jt5295::{
     pm, println, rt, time,
 };
 
-// The first instructions, at 0x02036398: they copy the rest to where it is linked and enter it. No stack, no address of their own. The data
+// The first instructions, at 0x02050418: they copy the rest to where it is linked and enter it. No stack, no address of their own. The data
 // cache is written back as in jt5295's `_start`, which does the rest.
 core::arch::global_asm!(
     ".nodelay",
@@ -134,18 +134,39 @@ unsafe fn start(entry: u32, stack: u32) -> ! {
     }
 }
 
+fn key() -> Option<Key> {
+    time::delay_ms(5);
+    jt5295::watchdog::poll();
+    keys::read_ladder().and_then(Key::from_ladder)
+}
+
+/// The window before the program is read: BACK seen in it asks for the USB loader. While POWER is down the ladder shows nothing else, so the
+/// window opens when it is let go, which covers "hold BACK, press POWER". It opens anyway after [`MOST_POWER`]: a POWER held on, or stuck,
+/// only delays the start.
+fn asked_for_loader() -> bool {
+    let start = time::ticks();
+    while key() == Some(Key::Power) && time::ticks().wrapping_sub(start) < MOST_POWER {}
+    let (start, mut seen) = (time::ticks(), 0);
+    // Three readings in a row, 5 ms apart: the ladder passes other keys' values while it changes.
+    while seen < 3 {
+        seen = if key() == Some(Key::Back) { seen + 1 } else { 0 };
+        if seen == 0 && time::ticks().wrapping_sub(start) >= WINDOW {
+            return false;
+        }
+    }
+    true
+}
+const MOST_POWER: u32 = time::ms(2000);
+const WINDOW: u32 = time::ms(300);
+
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
     // Before anything that takes time: without it the camera goes off when POWER is let go.
     let supplies = pm::enable_supplies();
     console::init();
     println!("FLASHBOOT: supplies {}, ticks {}", if supplies.is_some() { "on" } else { "NOT answering" }, time::ticks());
-    // Held at power-on: the way back that does not need the program to be good. Three readings, 5 ms apart.
-    let back = (0..3).all(|_| {
-        time::delay_ms(5);
-        keys::read_ladder().and_then(Key::from_ladder) == Some(Key::Back)
-    });
-    if back {
+    // The way back that does not need the program to be good.
+    if asked_for_loader() {
         println!("FLASHBOOT: BACK held");
         loader()
     }

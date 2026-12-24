@@ -1,12 +1,13 @@
 #!/usr/bin/env python3
-"""Makes and checks a whole 2 MiB flash image that starts one of our programs: the stock flash, with our starter (rust-sdk/flashboot)
-where the stock start-up's first call goes, and the program behind it. Files only: nothing here talks to the camera or writes its flash.
+"""Makes and checks a whole 2 MiB flash image that starts one of our programs: the stock flash, with the stock entry's first instruction
+made a jump to our starter (rust-sdk/flashboot), which takes the program from 0x100000. Files only: nothing here talks to the camera or
+writes its flash.
 
     cargo vpc build flashboot camera-app
     python3 tools/flash_image.py build rust-sdk/camera-app/build/camera.elf OUT.bin
     python3 tools/flash_image.py verify OUT.bin [PROGRAM.elf]
-    python3 tools/flash_image.py plan OUT.bin                     the sectors that differ from the stock flash, in the order to write them
-    python3 tools/flash_image.py interrupted OUT.bin N OUT2.bin   the flash after N steps of that order, the next sector left erased
+    python3 tools/flash_image.py plan OUT.bin                     what differs from the stock flash, in the order to write it
+    python3 tools/flash_image.py interrupted OUT.bin N OUT2.bin   the flash after N steps of that order, the next sector erased
 
 The same inputs give the same image. Why this layout: re/flash-replacement.md."""
 import argparse
@@ -22,9 +23,12 @@ STARTER = ROOT / 'rust-sdk' / 'flashboot' / 'build' / 'flashboot.elf'
 STOCK_SHA256 = '10a80f9bdc0a1333d26387b8885d9f05381e58f366f6cab7aa3cb02969e7987c'
 SIZE, SECTOR = 0x200000, 0x1000
 RAM_AT = 0x02000000 - 0x2200            # RAM address of a byte of the application = flash offset + this
-ENTRY_AT, OWN_AT = 0x02036398, 0x02380000
-STARTER_AT = ENTRY_AT - RAM_AT          # 0x38598
-LOADED_END = 0x2200 + 994 * 512         # what the BootROM loads ends here
+STOCK_ENTRY, ENTRY_AT, OWN_AT = 0x02000418, 0x02050418, 0x02380000
+STARTER_AT = ENTRY_AT - RAM_AT          # 0x52618: stock code that a power-on does not reach (seen in the emulator)
+PATCH_AT = STOCK_ENTRY - RAM_AT         # 0x2618
+# `l.j ENTRY_AT` at STOCK_ENTRY. It only clears bits of the stock word, so it is written without erasing anything.
+PATCH = ((ENTRY_AT - STOCK_ENTRY) // 4).to_bytes(4, 'little')
+LOADED_END = 0x5e500                    # the starter's place ends before the next code that a power-on runs
 PROGRAM_AT, PROGRAM_END = 0x100000, 0x1f8000     # as in rust-sdk/flashboot/src/main.rs
 
 
@@ -56,6 +60,9 @@ def make(program, starter):
     image = bytearray(stock())
     head = starter_bytes(starter)
     image[STARTER_AT:STARTER_AT + len(head)] = head
+    if any(new & ~old for new, old in zip(PATCH, image[PATCH_AT:PATCH_AT + 4])):
+        sys.exit('the jump to the starter cannot be written without an erase')
+    image[PATCH_AT:PATCH_AT + 4] = PATCH
     blob = Path(program).read_bytes()
     _, _, _, pieces = program_file.load(program)
     if PROGRAM_AT + len(blob) > PROGRAM_END:
@@ -72,15 +79,16 @@ def changed(image):
 
 
 def steps(image):
-    """The sectors in the order to write them: the program first, which the stock firmware does not need to start; then the starter, the
-    sector with the first call (0x38000) last: until it is written, the stock start-up runs stock code there."""
+    """What to write, in this order, as (flash address, erase first). The starter first, which the stock firmware can do without; then the
+    four bytes of the jump, with no erase: from there on the camera runs the starter, which goes to the USB loader while there is no good
+    program; then the program."""
     sectors = changed(image)
-    program = [s for s in sectors if s >= PROGRAM_AT]
-    rest = [s for s in sectors if 0x39000 <= s < PROGRAM_AT]
-    last = [s for s in sectors if s == 0x38000]
-    if program + rest + last != sorted(program) + sorted(rest) + last or len(program) + len(rest) + len(last) != len(sectors):
+    starter = [s for s in sectors if STARTER_AT & ~(SECTOR - 1) <= s < PROGRAM_AT]
+    program = [s for s in sectors if PROGRAM_AT <= s < PROGRAM_END]
+    patch = PATCH_AT & ~(SECTOR - 1)
+    if sorted(starter + program + [patch]) != sectors:
         sys.exit('the image changes sectors that no step writes')
-    return program + rest + last
+    return [(s, True) for s in starter] + [(patch, False)] + [(s, True) for s in program]
 
 
 def verify(image, program=None, starter=STARTER):
@@ -88,17 +96,14 @@ def verify(image, program=None, starter=STARTER):
     wrong = []
     if len(image) != SIZE:
         return [f'{len(image)} bytes, not {SIZE}']
-    if image[:0x38000] != before[:0x38000]:
-        wrong.append('something before 0x38000 differs from the stock flash: the header, the first start-up or the entry')
-    if image[0x38000:STARTER_AT] != before[0x38000:STARTER_AT]:
-        wrong.append('the start of sector 0x38000 differs from the stock flash')
+    head = starter_bytes(starter)
+    expected = bytearray(before)
+    expected[PATCH_AT:PATCH_AT + 4] = PATCH
+    expected[STARTER_AT:STARTER_AT + len(head)] = head
+    if image[:PROGRAM_AT] != expected[:PROGRAM_AT]:
+        wrong.append('below the program, the image is not the stock flash with the jump and the starter')
     if image[PROGRAM_END:] != before[PROGRAM_END:]:
         wrong.append('the settings sectors differ from the stock flash')
-    head = starter_bytes(starter)
-    if image[STARTER_AT:STARTER_AT + len(head)] != head:
-        wrong.append(f'the starter at 0x{STARTER_AT:05x} is not {starter}')
-    if image[STARTER_AT + len(head):PROGRAM_AT] != before[STARTER_AT + len(head):PROGRAM_AT]:
-        wrong.append('something between the starter and the program differs from the stock flash')
     try:
         _, build, entry, pieces = program_file.parse(image[PROGRAM_AT:PROGRAM_END])
         end = max(address + memory for address, _, memory in pieces)
@@ -146,24 +151,26 @@ def main():
         sys.exit('\n'.join(wrong) if wrong else 0)
     order = steps(image)
     if args.command == 'plan':
-        print(f'{len(order)} sectors of 4 KiB, in this order:')
+        print(f'{len(order)} steps of one 4 KiB sector:')
         runs = []
-        for at in order:
-            if runs and runs[-1][1] == at:
+        for at, erase in order:
+            if runs and runs[-1][1] == at and runs[-1][2] == erase:
                 runs[-1][1] = at + SECTOR
             else:
-                runs.append([at, at + SECTOR])
-        for start, end in runs:
-            print(f'  0x{start:06x}..0x{end:06x}  {(end - start) // SECTOR} sectors')
+                runs.append([at, at + SECTOR, erase])
+        for start, end, erase in runs:
+            how = f'{(end - start) // SECTOR} sectors, erased and written' if erase else f'4 bytes at 0x{PATCH_AT:06x}, written without an erase'
+            print(f'  0x{start:06x}..0x{end:06x}  {how}')
         return
     if not 0 <= args.steps <= len(order):
         sys.exit(f'there are {len(order)} steps')
     out = bytearray(stock())
-    for at in order[:args.steps]:
+    for at, _ in order[:args.steps]:
         out[at:at + SECTOR] = image[at:at + SECTOR]
     if args.steps < len(order):
-        at = order[args.steps]
-        out[at:at + SECTOR] = b'\xff' * SECTOR
+        at, erase = order[args.steps]
+        if erase:
+            out[at:at + SECTOR] = b'\xff' * SECTOR
     args.out.write_bytes(out)
 
 
