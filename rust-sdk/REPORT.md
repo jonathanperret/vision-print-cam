@@ -59,37 +59,14 @@ followed by `l.nop`.
 
 ## Recipe
 
-`rust-sdk/build.sh` holds every command in order (toolchain, libgccjit, back end, example, emulator run). It was assembled from
-the commands run by hand; the script as a whole has not been re-run from a clean machine. The parts specific to Rust are below.
+[tools/build-toolchain.sh](../tools/build-toolchain.sh) builds the compiler from its sources, and
+[.github/workflows/rust-toolchain-macos.yml](../.github/workflows/rust-toolchain-macos.yml) runs it on GitHub and publishes the result, with the
+licences and directions to the sources. `cargo vpc setup` downloads it into `rust-sdk/toolchain`, and Cargo builds the programs with it
+([tools/vpc](../tools/vpc/README.md)). The commands quoted further down are those of the first study, with the C SDK and Makefiles of the time.
 
-## Using the macOS toolchain built by the workflow
-
-`.github/workflows/rust-toolchain-macos.yml` (run on GitHub's macOS arm64 runners) builds the toolchain. Run with `-f release=true`
-it builds every compiler from source and publishes a GitHub release; the first is
-[toolchain-20261221-c2d557d](https://github.com/jonathanperret/vision-print-cam/releases/tag/toolchain-20261221-c2d557d)
-(2026-12-21, run 50797862132), which anyone can download, with the licence texts inside the archives and the release notes saying
-where the corresponding source is (the owner's forks of gcc, binutils-gdb, picolibc and rustc_codegen_gcc, where tags keep the
-pinned commits, and our patches at the release tag). Run artifacts expire after 90 days; the release does not. Both hold `rust-jt5295-macos-arm64.tar.gz` (the cross libgccjit with its GCC 17 driver, 158 MB unpacked,
-and `librustc_codegen_gcc.dylib`) and `or1k-appotech-elf-macos-arm64.tar.gz` (the C toolchain, which a local
-`tools/build-toolchain.sh` also gives). Set up on the owner's Mac on 2026-12-21 from run 50691056771, and the example built and
-ran in `emu` (picture as in the screenshots; bytes differ from the committed build only in a few places, build id and paths):
-
-```
-gh release download toolchain-20261221-c2d557d -R jonathanperret/vision-print-cam -D DIR   # or: gh run download RUN -n toolchain-macos-arm64 -D DIR
-brew install gmp mpfr libmpc isl zstd   # the compilers link these dynamically
-T=rust-sdk/toolchain          # ignored by Git; the Makefiles look here by default
-mkdir -p $T && tar -C $T -xzf DIR/rust-jt5295-macos-arm64.tar.gz
-mv $T/pkg/rustc_codegen_gcc $T/ && rmdir $T/pkg
-# libgccjit was configured on the runner with absolute paths to its assembler and linker; give it ours in its tool folder
-mkdir -p $T/gcc-install/or1k-appotech-elf/bin
-ln -sf $PWD/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-as $T/gcc-install/or1k-appotech-elf/bin/as
-ln -sf $PWD/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-ld $T/gcc-install/or1k-appotech-elf/bin/ld
-rustup toolchain install nightly-2026-12-20 --component rust-src,rustc-dev,llvm-tools-preview   # the channel in rust-toolchain.toml
-make -C rust-sdk/example      # or rust-sdk/demo
-```
-
-The Makefiles put `gcc-install/bin` first on PATH, because libgccjit calls its GCC 17 driver by name; without it the build fails with "error invoking gcc driver"; without the two links, the driver runs the Mac's own
-assembler ("clang: error: unknown argument: '--traditional-format'").
+libgccjit calls its GCC driver by name, so `gcc-install/bin` must be on PATH ("error invoking gcc driver" without it). The driver looks for the
+assembler and the linker in `gcc-install/or1k-appotech-elf/bin`; without them there it runs the Mac's own ("clang: error: unknown argument:
+'--traditional-format'").
 
 ## Second example: vpc-demo
 

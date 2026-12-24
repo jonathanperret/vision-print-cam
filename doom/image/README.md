@@ -1,6 +1,6 @@
 # The DOOM image
 
-`doom.elf`, for `/APPS` on a memory card, `tools/ramlaunch.py`, the emulator and its web page. Its source is our fork of the DOOM port,
+`doom.elf`, for `/APPS` on a memory card, `cargo vpc launch`, the emulator and its web page. Its source is our fork of the DOOM port,
 [Action_Digital_Kids_Camera_DOOM at commit `51473b5`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/51473b56c6404c13fa8f9e64948afadc22e39cb3) (GPL v2, see its LICENSE),
 built with [`appotech-sdk` at commit `c7cf282`](https://github.com/jonathanperret/appotech-sdk/tree/c7cf28290fe3c187b5fe88e49c90e48ccd6cc406) and written by this repository's
 [tools/program_file.py](../../tools/program_file.py) and [Makefile](Makefile); build `2e820a903599cbad`. The page's workflow does not build it, so the image is kept here.
@@ -12,7 +12,7 @@ make -C doom/image                                                # downloads th
 make -C doom/image SRC=/path/to/Action_Digital_Kids_Camera_DOOM   # or uses your own copy as it is
 ```
 
-It needs the C toolchain and TinyUSB in `appotech-sdk`, and Python with `pyelftools` (see the main README). After a change in the fork, push
+It is the one program here in C: the [Makefile](Makefile) also downloads the C library and compiler it needs. Python with `pyelftools` must be there. After a change in the fork, push
 it, then put the new commit in the [Makefile](Makefile) and the commit and build ID here. The build date is in the image, so two builds of
 the same source differ by a few bytes.
 

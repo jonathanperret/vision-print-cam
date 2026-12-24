@@ -24,7 +24,7 @@ from card_image import Card  # noqa: E402
 ROOT, OUT = HERE.parents[2], HERE.parent / 'emu-out'
 EMU, LAUNCHER = ROOT / 'emu/target/release/vpcemu', HERE.parent / 'build/launcher.elf'
 PROGRAMS = {p.name: p for p in [*sorted(ROOT.glob('rust-sdk/*/build/*.elf')), ROOT / 'doom/image/doom.elf']
-            if p.name != 'launcher.elf' and not p.name.endswith('-linked.elf')}
+            if p.name not in ('launcher.elf', 'media.elf') and not p.name.endswith('-linked.elf')}
 HELLO, DEMO = PROGRAMS['hello.elf'].read_bytes(), PROGRAMS['demo.elf'].read_bytes()
 MENU, KERNEL = 0x023bc000, (0x023f2000, 0x023f8000)
 sessions = {}

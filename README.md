@@ -46,7 +46,7 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 
 | Path | What |
 |---|---|
-| `tools/` | Host side, Python: USB layer and root broker (`camusb.py`), read-only dump (`camdump.py`), RAM launcher (`ramlaunch.py`), talking to a running image (`apxd.py`), toolchain build script |
+| `tools/` | On the computer: `vpc/` builds, checks and runs the programs; `usb/` talks to the camera (RAM launcher, read-only dump, log of a running program); the script that builds the compiler |
 | `emu/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
 | `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; Sunday Drive (`drive/`, a driving game in French); and Windup Post (`windup/`, a game seen from above, emulator only so far) |
 | `rust-sdk/launcher/` | Starting programs from the memory card, without a computer (run on the camera) |
@@ -57,33 +57,35 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 
 ## Getting started
 
-You need macOS (the tools have only been used there), Python 3 with `pyusb`, and Homebrew packages for the
-toolchain (gmp, mpfr, libmpc, isl, texinfo, meson, ninja).
+You need macOS on Apple Silicon (the compiler is published for it only), [rustup](https://rustup.rs) and Homebrew's `gmp mpfr libmpc isl zstd`.
 
 ```sh
-git clone --recurse-submodules https://github.com/jonathanperret/vision-print-cam
-uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools
+git clone https://github.com/jonathanperret/vision-print-cam && cd vision-print-cam
+cargo vpc setup                                           # downloads the compiler
+(cd emu && cargo build --release -p vpcemu)               # the emulator
+cargo vpc run demo                                        # builds rust-sdk/demo and starts it in the emulator
 ```
 
+[tools/vpc](tools/vpc/README.md) has the other commands. In a program's folder, `cargo build` and `cargo run` work too.
+
 **The stock firmware.** `dumps/stock-flash.bin` is this camera's 2 MiB flash as read over USB (see
-[dumps/README.md](dumps/README.md)). `tools/camdump.py` reads your own camera's flash and BootROM into
+[dumps/README.md](dumps/README.md)). `cargo vpc camdump` reads your own camera's flash and BootROM into
 `~/Backups/print-camera-211646/dump-<time>/` (the published BootROM image is in `apxtool/research/`). `re/prepare.py` regenerates the
 disassembly from it.
 
-**Toolchain.** `tools/build-toolchain.sh` builds the `or1k-appotech-elf` compiler. It expects the pinned GCC
-and binutils sources in `compilers/`, as described in the DOOM project's `docs/TOOLCHAIN.md`, and installs into
-`appotech-sdk/toolchain/install`. Initialise TinyUSB inside the SDK: `git -C appotech-sdk submodule update --init third_party/tinyusb`.
+**Toolchain.** GNU binutils and a Rust compiler that goes through GCC, built from their sources by `tools/build-toolchain.sh` in
+[a workflow](.github/workflows/rust-toolchain-macos.yml); [rust-sdk/REPORT.md](rust-sdk/REPORT.md) says how it works.
 
 **DOOM.** The built image is in Git. To launch it, and to rebuild it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/vision-211646):
 
 ```sh
-sudo .venv/bin/python tools/camusb.py          # the USB broker, in its own terminal
-.venv/bin/python tools/ramlaunch.py doom/image/doom.elf
+cargo vpc broker                               # the USB broker (asks for sudo), in its own terminal
+cargo vpc launch doom/image/doom.elf --who me --what "to play"
 make -C doom/image                             # rebuild: downloads the fork, replaces doom.elf (doom/image/README.md)
 ```
 
 The program and the game data are in that one file. It also starts from the memory card: see
-[the launcher](rust-sdk/launcher/README.md). Every other program's `make` produces its `NAME.elf` file too (format: [program_file.py](tools/program_file.py)).
+[the launcher](rust-sdk/launcher/README.md). `cargo vpc build` makes the other programs' `NAME.elf` files.
 
 The camera must be plugged in with a FAT32 memory card in it; without a card it only appears as a webcam.
 

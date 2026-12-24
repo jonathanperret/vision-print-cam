@@ -23,7 +23,8 @@ pub fn parse(file: &[u8]) -> Result<Program, String> {
         *word = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
     }
     let size = u32::try_from(file.len()).map_err(|_| "too large")?;
-    let header = Header::read(&sector, size).map_err(|why| match why {
+    let mut header = Header::EMPTY;
+    header.read(&sector, size).map_err(|why| match why {
         Refusal::NotElf => "not an ELF file for the camera".to_string(),
         Refusal::NoNote => "an ELF file, but not made by our tools: no note, or of another version".into(),
         Refusal::OtherBoard => format!("made for another board, not {BOARD}"),

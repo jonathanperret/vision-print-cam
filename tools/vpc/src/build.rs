@@ -91,7 +91,7 @@ fn start(file: &Path, args: &[String]) -> Result<i32> {
     let mut args: Vec<String> = args.iter().filter(|a| *a != "--camera").cloned().collect();
     if camera {
         args.insert(0, file.display().to_string());
-        return crate::usb::run("ramlaunch", &args).ok_or_else(|| "no ramlaunch command".into());
+        return crate::usb::run("launch", &args).unwrap_or_else(|| Err("no launch command".into()));
     }
     let emu = paths::root().join("emu");
     paths::succeed(paths::cargo(&emu).args(["build", "--release", "--quiet", "-p", "vpcemu"]))?;
@@ -169,7 +169,7 @@ pub fn symbols(args: &[String]) -> Result<i32> {
 
 /// Tests that run on this computer. Not from rust-sdk/, whose Cargo configuration is the camera's.
 pub fn test(args: &[String]) -> Result {
-    let default = ["tools/vpc", "rust-sdk/ladder-test", "rust-sdk/drive/core", "rust-sdk/windup/core"].map(|f| paths::root().join(f));
+    let default = ["tools/vpc", "tools/usb", "rust-sdk/ladder-test", "rust-sdk/drive/core", "rust-sdk/windup/core", "rust-sdk/jt5295/examples/webcam/host-test"].map(|f| paths::root().join(f));
     let given: Vec<_> = args.iter().map(|a| Path::new(a).canonicalize().map_err(|e| format!("{a}: {e}"))).collect::<Result<_>>()?;
     for folder in if given.is_empty() { &default[..] } else { &given[..] } {
         println!("{}", paths::shown(folder));

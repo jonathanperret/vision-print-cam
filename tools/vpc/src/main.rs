@@ -72,7 +72,7 @@ fn run(args: &[String]) -> Result<i32> {
         "kernel" => kernel::build(file(0)?)?,
         rustc if Path::new(rustc).file_stem().is_some_and(|n| n == "rustc") => return link::rustc(rustc, rest),
         _ => {
-            return usb::run(command, rest).ok_or_else(|| format!("no command {command:?} (vpc alone lists them)"));
+            return usb::run(command, rest).unwrap_or_else(|| Err(format!("no command {command:?} (vpc alone lists them)")));
         }
     }
     Ok(0)

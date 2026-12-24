@@ -34,7 +34,7 @@ doom/image/build/
 re/**/*stock-listing.txt
 .vscode/
 
-# the Rust toolchain unpacked from the macOS workflow artifact (rust-sdk/REPORT.md)
+# the compiler (cargo vpc setup)
 rust-sdk/toolchain/
 
 # tools/checks.sh

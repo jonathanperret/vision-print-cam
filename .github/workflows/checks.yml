@@ -1,7 +1,7 @@
 # Runs our programs' checks in the emulator (tools/checks.sh), all of them, on one machine: about two minutes. Push a branch named
 # check/ANYTHING, or by hand:   gh workflow run checks.yml --ref BRANCH [-f suites="drive pd1000"]
 # Logs and pictures are kept as an artifact for 14 days.
-# macOS on Apple Silicon because the C toolchain is released for it only. Nothing here talks to USB or to a camera.
+# macOS on Apple Silicon because the compiler is released for it only. Nothing here talks to USB or to a camera.
 name: Checks
 
 on:
@@ -22,9 +22,6 @@ concurrency:
   group: checks-${{ github.ref }}
   cancel-in-progress: true
 
-env:
-  TOOLCHAIN_RELEASE: toolchain-20261221-c2d557d
-
 jobs:
   checks:
     runs-on: macos-latest
@@ -32,39 +29,31 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - name: Submodules and tools
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - uses: actions/cache@v6
+        with:
+          path: rust-sdk/toolchain
+          key: toolchain-${{ hashFiles('tools/vpc/src/setup.rs') }}
+
+      - name: Tools
         run: |
-          git submodule update --init appotech-sdk
-          git -C appotech-sdk submodule update --init third_party/tinyusb
           brew install -q gmp mpfr libmpc isl zstd coreutils &
-          rustup toolchain install nightly-2026-12-20 --profile minimal --component rust-src --no-self-update &      # the channel in the Rust toolchain's rust-toolchain.toml
-          gh release download "$TOOLCHAIN_RELEASE" -D "$RUNNER_TEMP"
-          (cd "$RUNNER_TEMP" && shasum -a 256 -c SHA256SUMS)
-          # as rust-sdk/REPORT.md says
-          C=$PWD/appotech-sdk/toolchain/install T=$PWD/rust-sdk/toolchain; mkdir -p "$T" "$RUNNER_TEMP/c" "$(dirname "$C")"
-          tar -xzf "$RUNNER_TEMP/or1k-appotech-elf-macos-arm64.tar.gz" -C "$RUNNER_TEMP/c"
-          tar -xzf "$RUNNER_TEMP/rust-jt5295-macos-arm64.tar.gz" -C "$T"
-          bin=$(find "$RUNNER_TEMP/c" -name or1k-appotech-elf-gcc -path '*bin*' | head -1); mv "$(dirname "$(dirname "$bin")")" "$C"
-          mv "$T/pkg/rustc_codegen_gcc" "$T/"; mkdir -p "$T/gcc-install/or1k-appotech-elf/bin"
-          for tool in as ld; do ln -sf "$C/bin/or1k-appotech-elf-$tool" "$T/gcc-install/or1k-appotech-elf/bin/$tool"; done
+          python3 -m pip install -q --break-system-packages pillow &
+          cargo vpc setup
           wait
-          python3 -m pip install -q --break-system-packages pyelftools pillow
           echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
 
-      # Builds at once. devices and camera-app come from their sources: their checks need the symbols, and only the stripped .elf files are in Git (LC_ALL: the build ID depends on the sorting order).
+      # Builds at once. devices, media and camera come from their sources: their checks need the symbols, and only the stripped .elf files are in Git.
       - name: The emulator, devices and camera-app
         run: |
           (cd emu && cargo build --release -p vpcemu) > emu.log 2>&1 & emu=$!
-          LC_ALL=C make -C rust-sdk/devices > devices.log 2>&1 & devices=$!
-          LC_ALL=C make -C rust-sdk/camera-app > camera-app.log 2>&1 & camera=$!
           python3 re/prepare.py
           bad=0
+          cargo vpc build devices media camera || bad=1
           wait $emu || { tail -40 emu.log; bad=1; }
-          wait $devices || { tail -40 devices.log; bad=1; }
-          wait $camera || { tail -40 camera-app.log; bad=1; }
           exit $bad
+
+      - name: The tests that run on this computer
+        run: cargo vpc test
 
       - name: Checks
         env:

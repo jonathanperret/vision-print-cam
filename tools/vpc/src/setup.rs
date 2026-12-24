@@ -5,7 +5,7 @@ use std::process::Command;
 
 const RELEASE: &str = "https://github.com/jonathanperret/vision-print-cam/releases/download/toolchain-20261221-c2d557d";
 const RUST: &str = "rust-jt5295-macos-arm64.tar.gz";
-/// The C toolchain, of which only binutils is used. A release made by the present workflow has them in the first file already.
+/// The C toolchain, of which only binutils is used. Newer releases have them in the first file.
 const C: &str = "or1k-appotech-elf-macos-arm64.tar.gz";
 const TOOLS: [&str; 10] = ["as", "ld", "objdump", "objcopy", "nm", "size", "readelf", "addr2line", "ar", "strip"];
 /// What the compiler's programs need from Homebrew.
@@ -65,13 +65,17 @@ fn fetch(place: &Path) -> Result {
     let rust = unpack(RUST, &[])?;
     let gcc = place.join("gcc-install");
     put(&rust.join("gcc-install"), &gcc)?;
-    put(&rust.join("pkg/rustc_codegen_gcc"), &place.join("rustc_codegen_gcc"))?;
-    if rust.join("bin").exists() {
-        put(&rust.join("bin"), &place.join("bin"))?;
+    // A release of the present workflow holds everything, laid out as here.
+    let whole = rust.join("bin").exists();
+    if whole {
+        for name in ["bin", "LICENSES", "SOURCES.txt"] {
+            put(&rust.join(name), &place.join(name))?;
+        }
     } else {
         both(C)?;
         let mut wanted: Vec<_> = TOOLS.iter().map(|t| format!("install/bin/or1k-appotech-elf-{t}")).collect();
-        wanted.extend(["install/LICENSES/binutils-gdb".into(), "install/SOURCES.txt".into()]);
+        // hard links to the files here
+        wanted.extend(["install/or1k-appotech-elf/bin".into(), "install/LICENSES/binutils-gdb".into(), "install/SOURCES.txt".into()]);
         let c = unpack(C, &wanted)?;
         put(&c.join("install/bin"), &place.join("bin"))?;
         put(&c.join("install/LICENSES/binutils-gdb"), &place.join("bin/LICENSES"))?;
@@ -85,5 +89,7 @@ fn fetch(place: &Path) -> Result {
             io(&link, std::os::unix::fs::symlink(format!("../../../bin/or1k-appotech-elf-{tool}"), &link))?;
         }
     }
+    // last: `setup` takes it as the sign that all is there
+    put(&rust.join(if whole { "rustc_codegen_gcc" } else { "pkg/rustc_codegen_gcc" }), &place.join("rustc_codegen_gcc"))?;
     io(&work, std::fs::remove_dir_all(&work))
 }
