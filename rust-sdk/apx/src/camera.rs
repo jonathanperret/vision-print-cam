@@ -115,6 +115,9 @@ pub enum CameraError {
     NoPicture,
     /// [`Camera::start`] first.
     NotStarted,
+    /// The heap has no room for the shots of [`Camera::take_hdr`].
+    #[cfg(feature = "hdr")]
+    NoMemory,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -589,6 +592,104 @@ impl Camera {
         Ok(Photo { camera: self })
     }
 
+    /// Takes three photos two stops apart and makes one of them ([`crate::hdr`]), which shows both what is bright and what is dark; then as
+    /// after [`take_photo`](Self::take_photo). The camera should be held still for the first part, about half a second; `shot` is called
+    /// when that is over. The middle exposure is the one in use, or a quarter of the longest if four times it would be longer than that.
+    #[cfg(feature = "hdr")]
+    pub fn take_hdr(&mut self, shot: &mut dyn FnMut()) -> Result<(Photo<'_>, HdrReport), CameraError> {
+        match self.state {
+            State::Live | State::Paused => {}
+            State::Off => return Err(CameraError::NotStarted),
+            State::Failed(e) => return Err(e),
+        }
+        if sensor::printer_supply_high() {
+            return Err(CameraError::HeadSupplyOn);
+        }
+        let layout = core::alloc::Layout::new::<PhotoBuf>();
+        let long = second();
+        // SAFETY: the layout has a size.
+        let short = if long.is_null() { long } else { unsafe { alloc::alloc::alloc_zeroed(layout) }.cast::<PhotoBuf>() };
+        if short.is_null() {
+            return Err(CameraError::NoMemory);
+        }
+        crate::display::wait_idle();
+        self.capture_off();
+        self.latest = None;
+        (self.kept, self.photo_at) = (false, 0);
+        let result = self.hdr_shots([&raw mut PHOTO, long, short]);
+        self.capture_off();
+        self.state = State::Paused;
+        let result = result.map(|mut report| {
+            shot();
+            let from = Instant::now();
+            // SAFETY: three buffers, and the capture is off.
+            let (middle, long, short) = unsafe { (&mut *(&raw mut PHOTO), &*long, &*short) };
+            let others = [long, short].map(|b| crate::hdr::Shot { luma: &b.luma, chroma: &b.chroma });
+            report.moved = crate::hdr::merge(&mut middle.luma, &mut middle.chroma, others, &mut crate::service).moved;
+            report.merge_ms = from.ms_since();
+            report
+        });
+        // SAFETY: allocated above, and nothing writes into it any more.
+        unsafe { alloc::alloc::dealloc(short.cast(), layout) };
+        let report = result?;
+        self.enlarge_photo();
+        Ok((Photo { camera: self }, report))
+    }
+
+    /// The shots of [`take_hdr`](Self::take_hdr) into `[middle, long, short]`; the exposure is then as before.
+    #[cfg(feature = "hdr")]
+    fn hdr_shots(&mut self, [middle, long, short]: [*mut PhotoBuf; 3]) -> Result<HdrReport, CameraError> {
+        let from = Instant::now();
+        let used = (0..5).find_map(|_| self.exposure_lines()).ok_or(CameraError::NoPicture)?;
+        let longest = (used as u32 * 4).clamp(64, HDR_LONGEST) as u16;
+        let lines = [longest / 4, longest, longest / 16];
+        let before = self.fixed;
+        let mut report = HdrReport { used, lines, frames: [0; 3], brightness: [0; 3], shots_ms: 0, merge_ms: 0, moved: [(0, 0); 2] };
+        let mut last = None;
+        let mut ok = true;
+        for (n, buffer) in [middle, long, short].into_iter().enumerate() {
+            hand_over(buffer);
+            let (luma, chroma) = unsafe { (&raw mut (*buffer).luma as *mut u8, &raw mut (*buffer).chroma as *mut u8) };
+            if n == 0 {
+                unsafe { capture::scaled_start(luma, chroma, PHOTO_WIDTH as u32, PHOTO_HEIGHT as u32, PHOTO_WIDTH as u32) };
+                CAPTURING.store(true, Ordering::Relaxed);
+                capture::enable();
+            }
+            // the exposure in use is not sent again for the first shot
+            let changed = n != 0 || used.abs_diff(lines[0]) > 4;
+            if changed {
+                self.set_fixed_exposure(Some(lines[n]));
+            }
+            if n != 0 {
+                unsafe { capture::rearm(luma, chroma) };
+            }
+            let sent = Instant::now();
+            let old = last;
+            let mut previous = None::<u32>;
+            loop {
+                if !self.wait_photo() {
+                    ok = false;
+                    break;
+                }
+                report.frames[n] += 1;
+                let mean = band_brightness(buffer);
+                let steady = previous.is_some_and(|p| p.abs_diff(mean) <= 10 + mean / 40);
+                let new = !changed || old.is_some_and(|o: u32| o.abs_diff(mean) > 20 + o / 10);
+                if steady && new || sent.ms_since() >= HDR_WAIT_MS {
+                    (last, report.brightness[n]) = (Some(mean), mean);
+                    break;
+                }
+                previous = Some(mean);
+                self.settle_exposure();
+                unsafe { capture::rearm(luma, chroma) };
+            }
+            take_back(buffer);
+        }
+        self.set_fixed_exposure(before);
+        report.shots_ms = from.ms_since();
+        if ok { Ok(report) } else { Err(CameraError::NoPicture) }
+    }
+
     /// The newest picture of [`Camera::poll_zoomed`] as a photo, at once: the one on the screen. `None` if there is none. It is
     /// good until the next `poll`: save or print it before.
     #[cfg(feature = "video")]
@@ -656,6 +757,46 @@ impl Camera {
         }
         false
     }
+}
+
+/// The longest exposure of [`Camera::take_hdr`]: 80 ms, the automatic exposure's own longest.
+#[cfg(feature = "hdr")]
+const HDR_LONGEST: u32 = 1201;
+/// A shot is taken as it is after so long, if its brightness does not tell that the new exposure is there (a scene all white or black).
+#[cfg(feature = "hdr")]
+const HDR_WAIT_MS: u32 = 450;
+
+/// What [`Camera::take_hdr`] did; shots are in the order taken: middle, long, short.
+#[cfg(feature = "hdr")]
+#[derive(Clone, Copy, Debug)]
+pub struct HdrReport {
+    /// The exposure in use before, and those of the shots, in lines of 66.6 us.
+    pub used: u16,
+    pub lines: [u16; 3],
+    /// Frames waited for, and the brightness of the one kept, in tenths.
+    pub frames: [u32; 3],
+    pub brightness: [u32; 3],
+    pub shots_ms: u32,
+    pub merge_ms: u32,
+    /// How far the long and the short shot were moved onto the middle one: down, right.
+    pub moved: [(i32, i32); 2],
+}
+
+/// The mean brightness of 16 rows of a picture just captured, in tenths. Only those rows go through the data cache, so that the capture can
+/// be armed again within the 1.3 ms between two frames.
+#[cfg(feature = "hdr")]
+fn band_brightness(buffer: *mut PhotoBuf) -> u32 {
+    let mut sum = 0;
+    for y in (15..PHOTO_HEIGHT).step_by(30) {
+        // SAFETY: a row inside the buffer, which the capture has finished; rows are 640 bytes, whole cache lines.
+        unsafe {
+            let row = (&raw mut (*buffer).luma).cast::<u8>().add(y * PHOTO_WIDTH);
+            sys::apx_dma_invalidate(row.cast(), PHOTO_WIDTH);
+            sum += (0..PHOTO_WIDTH).step_by(5).map(|x| *row.add(x) as u32).sum::<u32>();
+            sys::apx_dma_invalidate(row.cast(), PHOTO_WIDTH);
+        }
+    }
+    sum * 10 / (16 * (PHOTO_WIDTH as u32 / 5))
 }
 
 // The sensor's registers are in pages (register fd); everything here leaves page 1 selected, as the register table does. The

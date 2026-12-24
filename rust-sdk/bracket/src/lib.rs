@@ -1,10 +1,12 @@
 //! The same scene at several exposures, saved raw on the memory card: what an HDR photo is to be worked out from.
 //!
-//! At the start, by itself: how the picture follows a change of exposure, frame by frame; then one burst with the automatic white
-//! balance and one without. Then the live picture, and
+//! The live picture, and
 //!
 //!   SHUTTER  a burst, the automatic white balance on
 //!   PRINT    a burst with it off
+//!   UP       an HDR photo, as a program would take it (`Camera::take_hdr`): `/HDR/H00N.YUV`, and what was done in `.TXT`
+//!   DOWN     the shots of the last burst on the card, merged by the same code: `/HDR/B00N.OUT`
+//!   BACK     how the picture follows a change of exposure, frame by frame, noted in the text of a burst it ends with
 //!   M        the other lens
 //!   POWER    held three seconds: the end
 //!
@@ -22,6 +24,7 @@ use apx::{
     camera::{Camera, Lens, State},
     card::{Card, CardError, Mode},
     display::{Idx, Palette, Rgb},
+    hdr::{self, Shot},
     println,
     time::Instant,
 };
@@ -68,6 +71,30 @@ fn colour(chroma: &[u8]) -> (u32, u32) {
         count += 1;
     }
     (v * 10 / count, u * 10 / count)
+}
+
+const LUMA: usize = 640 * 480;
+
+/// The highest number of the files of a kind in `/HDR`, which is made if need be.
+fn last(card: &Card, kind: char) -> Result<u32, CardError> {
+    match card.create_dir("/HDR") {
+        Ok(()) | Err(CardError::Exists) => {}
+        Err(e) => return Err(e),
+    }
+    let mut last = 0;
+    for entry in card.read_dir("/HDR")? {
+        let number = entry?.name.strip_prefix(kind).and_then(|s| s.get(..3)).and_then(|s| s.parse::<u32>().ok());
+        last = last.max(number.unwrap_or(0));
+    }
+    Ok(last)
+}
+fn write(card: &Card, path: &str, parts: &[&[u8]]) -> Result<(), CardError> {
+    let mut file = card.open_with(path, Mode::Replace)?;
+    for part in parts.iter().flat_map(|p| p.chunks(32768)) {
+        file.write(part)?;
+        apx::service();
+    }
+    file.close()
 }
 
 struct App {
@@ -143,6 +170,7 @@ impl App {
     }
 
     fn burst(&mut self, white_balance: bool) -> Result<String, &'static str> {
+        self.shots.resize_with(SHOTS, || alloc::vec![0u8; LUMA * 3 / 2]);
         let mut notes = format!("lens {:?}, automatic white balance {white_balance}\nautomatic", self.camera.lens());
         // the exposure and the white balance have been following the live picture; now at full size
         if !self.watch(300, false, Some(0), &mut notes) {
@@ -168,29 +196,71 @@ impl App {
 
     fn save(&self, notes: &str) -> Result<String, CardError> {
         let card = Card::mount()?;
-        match card.create_dir("/HDR") {
-            Ok(()) | Err(CardError::Exists) => {}
-            Err(e) => return Err(e),
-        }
-        let mut last = 0;
-        for entry in card.read_dir("/HDR")? {
-            let number = entry?.name.strip_prefix("B").and_then(|s| s.get(..3)).and_then(|s| s.parse::<u32>().ok());
-            last = last.max(number.unwrap_or(0));
-        }
-        let base = format!("/HDR/B{:03}", last + 1);
+        let base = format!("/HDR/B{:03}", last(&card, 'B')? + 1);
         for (n, shot) in self.shots.iter().enumerate() {
-            let mut file = card.open_with(&format!("{base}_{n}.YUV"), Mode::CreateNew)?;
-            for part in shot.chunks(32768) {
-                file.write(part)?;
-                apx::service();
-            }
-            file.close()?;
+            write(&card, &format!("{base}_{n}.YUV"), &[shot])?;
         }
-        let mut file = card.open_with(&format!("{base}.TXT"), Mode::CreateNew)?;
-        file.write(notes.as_bytes())?;
-        file.close()?;
+        write(&card, &format!("{base}.TXT"), &[notes.as_bytes()])?;
         card.unmount()?;
         Ok(base)
+    }
+
+    /// The three buffers of a burst are given back first: the heap has no room for both.
+    fn hdr(&mut self) -> Result<String, String> {
+        self.shots = Vec::new();
+        self.show("HOLD STILL", "");
+        let (board, camera) = (&mut self.board, &mut self.camera);
+        let mut over = || {
+            let _ = board.frame.clear(PAPER);
+            text(&mut board.frame, "MERGING...", 110, &FONT_10X20, INK);
+            board.display.present(&board.frame);
+        };
+        let (photo, report) = camera.take_hdr(&mut over).map_err(|e| format!("{e:?}"))?;
+        println!("bracket: {report:?}");
+        let written = (|| {
+            let card = Card::mount()?;
+            let base = format!("/HDR/H{:03}", last(&card, 'H')? + 1);
+            write(&card, &format!("{base}.YUV"), &[photo.luma(), photo.chroma()])?;
+            write(&card, &format!("{base}.TXT"), &[format!("{report:?}\n").as_bytes()])?;
+            card.unmount()?;
+            Ok::<_, CardError>(base)
+        })();
+        written.map_err(|e| format!("{e:?}"))
+    }
+
+    fn merge_last(&mut self) -> Result<String, String> {
+        self.show("MERGING...", "");
+        (|| {
+            let card = Card::mount()?;
+            let base = format!("/HDR/B{:03}", last(&card, 'B')?);
+            self.shots = Vec::new();
+            let [long, mut middle, short] = [1, 2, 3].map(|n| card.read(&format!("{base}_{n}.YUV")));
+            let (long, middle, short) = (long?, middle.as_mut().map_err(|e| *e)?, short?);
+            let (luma, chroma) = middle.split_at_mut(LUMA);
+            let from = Instant::now();
+            let others = [&long, &short].map(|s| Shot { luma: &s[..LUMA], chroma: &s[LUMA..] });
+            let done = hdr::merge(luma, chroma, others, &mut apx::service);
+            println!("bracket: {base} merged in {} ms: {done:?}", from.ms_since());
+            write(&card, &format!("{base}.OUT"), &[luma, chroma])?;
+            card.unmount()?;
+            Ok(base)
+        })()
+        .map_err(|e: CardError| format!("{e:?}"))
+    }
+
+    fn say(&mut self, result: Result<String, String>) {
+        let line = match result {
+            Ok(base) => format!("saved {base}"),
+            Err(e) => format!("not saved: {e}"),
+        };
+        println!("bracket: {line}");
+        self.show("HDR", &line);
+        let t = Instant::now();
+        while t.ms_since() < 1000 {
+            apx::service();
+        }
+        while self.board.keys.next_event().is_some() {}
+        let _ = self.camera.resume();
     }
 
     fn burst_and_save(&mut self, white_balance: bool, before: &str) {
@@ -229,20 +299,13 @@ impl App {
     }
 
     fn run(&mut self) -> ! {
-        self.live(2500);
-        let study = self.study();
-        println!("bracket: {study}");
-        self.live(1000);
-        self.burst_and_save(true, &study);
-        self.live(1500);
-        self.burst_and_save(false, "");
         println!("bracket: ready");
         let mut power = None::<Instant>;
         loop {
             apx::service();
             if let Some(mut picture) = self.camera.poll() {
                 let _ = picture.fill_solid(&Rectangle::new(Point::new(0, 220), Size::new(320, 20)), Gray8::BLACK);
-                text(&mut picture, "SHUTTER, PRINT: burst   M: lens", 234, &FONT_9X15, Gray8::WHITE);
+                text(&mut picture, "UP: HDR   SHUTTER: burst", 234, &FONT_9X15, Gray8::WHITE);
                 self.board.display.present_live(&picture);
             }
             while let Some(event) = self.board.keys.next_event() {
@@ -250,6 +313,21 @@ impl App {
                     Key::Power => power = event.pressed.then(Instant::now),
                     Key::Shutter if event.pressed => self.burst_and_save(true, ""),
                     Key::Print if event.pressed => self.burst_and_save(false, ""),
+                    Key::Up if event.pressed => {
+                        let result = self.hdr();
+                        self.say(result);
+                    }
+                    Key::Down if event.pressed => {
+                        self.camera.pause();
+                        let result = self.merge_last();
+                        self.say(result);
+                    }
+                    Key::Back if event.pressed => {
+                        let study = self.study();
+                        println!("bracket: {study}");
+                        self.live(1000);
+                        self.burst_and_save(true, &study);
+                    }
                     Key::M if event.pressed => {
                         let _ = self.camera.start(self.camera.lens().other());
                     }
@@ -276,7 +354,6 @@ pub extern "C" fn main() -> i32 {
     palette.set(INK.0, Rgb::new(225, 230, 240));
     board.display.set_palette(&palette);
     let mut camera = Camera::take().expect("one camera");
-    let shots = (0..SHOTS).map(|_| alloc::vec![0u8; 640 * 480 * 3 / 2]).collect();
     let _ = camera.start(Lens::Front);
-    App { board, camera, shots }.run()
+    App { board, camera, shots: Vec::new() }.run()
 }

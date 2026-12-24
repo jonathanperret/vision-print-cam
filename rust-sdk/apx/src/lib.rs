@@ -50,6 +50,8 @@ mod exit;
 pub mod flash;
 #[cfg(feature = "global-allocator")]
 pub mod heap;
+#[cfg(feature = "hdr")]
+pub mod hdr;
 #[cfg(feature = "jpeg")]
 pub mod jpeg;
 pub mod keyicon;

@@ -9,13 +9,22 @@ The same scene at several exposures, saved raw on the card, to work out an HDR p
 ## On the camera (2026-12-24, build `95a2bd4ef945e0a2`, a window seen from inside, overcast; two bursts, nothing moving)
 
 - Fixed exposures work. The automatic exposure used 151 lines (10 ms); the shots were 604, 151 and 37 lines (40, 10 and 2.5 ms), read back the same.
-- A new exposure shows in the frame that ends about 100 ms after it is sent (97 to 107 ms); of 5 changes that were followed for 1.2 s, two
-  had one frame of a value in between, and all were steady from 140 ms on. Not known: whether the second write, at 100 ms, is needed.
+- From one fixed exposure to another, the new one shows in the frame that ends 78 to 107 ms after it is sent, sometimes after one frame of a
+  value in between; steady from 140 ms on. From the automatic exposure it took 204 ms in both bursts: the first write is lost (the
+  automatic exposure's last update comes after it, it seems) and the second, at 100 ms, is the one that counts.
 - Frames come every 33 ms, 40 ms at 604 lines. The three shots took 793 ms, with the program waiting at least 200 ms for each.
 - A fixed exposure of the automatic one's lines gives the same brightness (113): the gain does not change with the switch.
 - Mean brightness 195, 113, 43; nearly white pixels (above 247) 30.7, 12.0, 0.0 %; the fusion 0.2 %, and no nearly black ones.
 - White balance: left on, U and V move by at most 5 of 255 after a change, over about a second. Off, they jump once by up to 4 in the study, and the
   burst with it off drifts as much as the other: no reason to switch it off.
-- `fuse.py` as it is brings back the sky and the window frame together. It leaves a light halo along strong edges, and the sky is rather flat.
+- `fuse.py` (exposure fusion) brings back the sky and the window frame together, with a light rim in the sky along the window frame: 57 of 255
+  brighter there than further in, while the darkest shot is even.
+
+## `Camera::take_hdr` and `apx/src/hdr.rs`
+
+The merge that came out of this (the method is at the top of `hdr.rs`): the same rim is 12, and white things stay white. Tried and left: mixing
+the shots by weights that follow the edges (no rim, but grey and flat). `take_hdr` takes the middle shot first, since that is the exposure already in
+use, and keeps a frame when its brightness has changed and is steady. On the computer and in the emulator the result is the same byte for byte, from
+the camera's shots too; the merge takes 1.4 s in the emulator. Not yet on the camera.
 
 The program was launched as a copy made by `tools/bootmarks.py clean` (branch `check/camtest`); not tried without it.
