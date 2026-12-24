@@ -32,6 +32,9 @@ At start the program writes new code at an address it has just run, 15 times for
 The build before this one (`3b4f8539b27991d2`) used the second way: it hung at "code size, 2K", and the watchdog restarted the camera. The builds of
 `irqtests` run that day used it too.
 
+This applies to a program's own start too (2026-12-24, camera): a launch from the stock firmware leaves both caches on, with lines of stock code
+at addresses the new program occupies, and builds hung at most starts until the start-up code emptied the instruction cache (`startup.S` of the SDK).
+
 ## Caches
 
 Two of 8 KB, one for data and one for code; 16-byte lines, 2 ways. A miss costs about 41 cycles in all for a load or a store (stores load the line first),
