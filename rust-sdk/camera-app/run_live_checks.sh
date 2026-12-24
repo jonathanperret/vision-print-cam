@@ -80,8 +80,8 @@ expect video "${start[@]}" 'page video' 'recording MOV00001.AVI' 'a read has wai
 expect leave "${start[@]}" 'vendor request BOOTROM: status 0' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect scsi "${start[@]}" 'command 0xDA: taken' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect off "${start[@]}" 'apx: live disk: off' 'apx: power off' 'power-off sequence sent'
-expect leave-record "${start[@]}" 'recording MOV00001.AVI' 'the film is finished first' 'MOV00001.AVI: [0-9]* frames' 'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
-expect leave-play "${start[@]}" 'playing /VIDEO/MOV00001.AVI' 'vendor request BOOTROM: status 0' 'played to' 'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
+expect leave-record "${start[@]}" 'recording MOV00001.AVI' 'the film is finished first' 'MOV00001.AVI: [0-9]* frames' 'usb: leaving, Loader' 'jumped to the BootROM loader'
+expect leave-play "${start[@]}" 'playing /VIDEO/MOV00001.AVI' 'vendor request BOOTROM: status 0' 'played to' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 for t in hand idle; do
     grep -q '^PASS' $OUT/$t.txt && echo "$t (camtest.py): as expected" || { echo "PROBLEM: $t (camtest.py)"; grep -A2 '^FAIL' $OUT/$t.txt; tail -3 $OUT/$t.txt; }
 done
