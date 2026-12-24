@@ -1,4 +1,4 @@
-//! Starting another program from the memory card: an `.APX` file (`appotech-sdk/tools/pack_app.py`), by the SDK's loader (app_launch.c).
+//! Starting another program from the memory card: an `.APX` file (`appotech-sdk/tools/pack_app.py`), by the SDK's `apx_app_launch` (app_launch.c).
 use crate::card::{Card, CardError, c_path};
 use core::ffi::{c_char, c_int, c_void};
 
@@ -18,7 +18,7 @@ pub enum LaunchError {
     OtherBoard,
     /// Damaged contents.
     Damaged,
-    /// Overlaps the running program by more than the loader can set aside.
+    /// Overlaps the running program by more than `apx_app_launch` can set aside (504 KB).
     TooLarge,
     Other(i32),
 }
@@ -38,7 +38,7 @@ fn result(code: c_int) -> Result<(), LaunchError> {
 /// Reads and checks the file's header: whether it is a program for this camera.
 pub fn check(_card: &Card, path: &str) -> Result<(), LaunchError> {
     let path = c_path(path).map_err(LaunchError::Path)?;
-    // SAFETY: a zero-terminated path; the loader accepts a null `info`.
+    // SAFETY: a zero-terminated path; `apx_app_check` accepts a null `info`.
     result(unsafe { apx_app_check(path.as_ptr().cast(), core::ptr::null_mut()) })
 }
 
@@ -48,7 +48,7 @@ pub fn launch(_card: &Card, path: &str) -> LaunchError {
         Ok(p) => p,
         Err(e) => return LaunchError::Path(e),
     };
-    // SAFETY: a zero-terminated path; the loader writes only outside the running program until it no longer returns.
+    // SAFETY: a zero-terminated path; `apx_app_launch` writes only outside the running program until it no longer returns.
     match result(unsafe { apx_app_launch(path.as_ptr().cast()) }) {
         Err(e) => e,
         Ok(()) => LaunchError::Other(0),

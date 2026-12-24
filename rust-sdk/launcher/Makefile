@@ -1,6 +1,7 @@
 # The launcher: a Rust RAM image that lists the memory card's APPS folder and starts the programs in it. Build only.
 #   make        build/LAUNCHER.APX (also build/launcher.elf and its manifest)
-# From ../devices/Makefile, without the flash driver, the sensors and the printer, and with the SDK's program loader (app_launch.c).
+# From ../devices/Makefile, without the flash driver, the sensors and the printer, and with the SDK's apx_app_launch (app_launch.c),
+# which starts a program from the card.
 ROOT    := $(abspath ../..)
 SDK     := $(ROOT)/appotech-sdk
 TOOLS   := $(SDK)/tools
