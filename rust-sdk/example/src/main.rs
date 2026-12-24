@@ -33,7 +33,7 @@ struct Planes {
     luma: [u8; W * H],
     chroma: [u8; W * H / 2],
 }
-static PLANES: Global<Planes> = Global::new(Planes { luma: [0; W * H], chroma: [128; W * H / 2] });
+static PLANES: Global<Planes> = Global::new(Planes { luma: [0; W * H], chroma: [0; W * H / 2] });
 
 struct Screen<'a>(&'a mut Planes);
 
