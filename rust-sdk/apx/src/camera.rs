@@ -118,6 +118,9 @@ pub struct Camera {
     pictures: u32,
     errors: u32,
     restarts: u32,
+    /// The capture is filling full-size pictures, for [`Camera::poll_full`].
+    #[cfg(feature = "webcam")]
+    full: bool,
 }
 
 /// Gives a buffer to the capture's DMA: nothing of it stays in the data cache.
@@ -138,7 +141,7 @@ impl Camera {
             return None;
         }
         TAKEN.store(true, Ordering::Relaxed);
-        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, pictures: 0, errors: 0, restarts: 0 })
+        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, pictures: 0, errors: 0, restarts: 0, #[cfg(feature = "webcam")] full: false })
     }
     pub fn state(&self) -> State {
         self.state
@@ -260,6 +263,10 @@ impl Camera {
         capture::scaled_off();
         self.armed = None;
         CAPTURING.store(false, Ordering::Relaxed);
+        #[cfg(feature = "webcam")]
+        {
+            self.full = false;
+        }
     }
 
     /// Stops the pictures; the sensor stays set up. The printer needs this (or [`take_photo`](Self::take_photo)) first.
@@ -294,6 +301,12 @@ impl Camera {
         if self.state != State::Live {
             return None;
         }
+        #[cfg(feature = "webcam")]
+        if self.full {
+            self.capture_off();
+            self.arm_first();
+            self.capture_on();
+        }
         if let Some(done) = self.armed {
             let status = self.status();
             if status & capture::STATUS_SCALED_DONE != 0 && !capture::armed() {
@@ -305,6 +318,12 @@ impl Camera {
                 return Some(LiveFrame { n: done, camera: self });
             }
         }
+        self.watch();
+        None
+    }
+
+    /// Restarts the sensor if no picture has come for too long.
+    fn watch(&mut self) {
         if self.armed_since.ticks_since() >= FRAME_TIMEOUT_TICKS {
             if self.restarts < RESTARTS {
                 self.restarts += 1;
@@ -319,6 +338,44 @@ impl Camera {
                 self.state = State::Failed(CameraError::NoPicture);
             }
         }
+    }
+
+    /// A new live picture at 640 x 480 (brightness, then V, U), if one has come since the last call: [`poll`](Self::poll) at full
+    /// size, for [`crate::webcam`]. The pictures go in turn to the photo buffer and to `second`, which must be as big
+    /// (460,800 bytes), on a cache line boundary and nobody else's while the capture runs.
+    #[cfg(feature = "webcam")]
+    pub(crate) fn poll_full(&mut self, second: *mut u8) -> Option<(&[u8], &[u8])> {
+        const LUMA: usize = PHOTO_WIDTH * PHOTO_HEIGHT;
+        let buffer = |n: usize| if n == 0 { (&raw mut PHOTO).cast::<u8>() } else { second };
+        if self.state != State::Live {
+            return None;
+        }
+        if !self.full {
+            crate::display::wait_idle();
+            self.capture_off();
+            let b = buffer(0);
+            hand_over(b.cast::<PhotoBuf>());
+            unsafe { capture::scaled_start(b, b.add(LUMA), PHOTO_WIDTH as u32, PHOTO_HEIGHT as u32, PHOTO_WIDTH as u32) };
+            self.capture_on();
+            self.full = true;
+        }
+        if let Some(done) = self.armed {
+            let status = self.status();
+            if status & capture::STATUS_SCALED_DONE != 0 && !capture::armed() {
+                capture::ack(status & !capture::STATUS_ERRORS);
+                let next = buffer(done ^ 1);
+                hand_over(next.cast::<PhotoBuf>());
+                unsafe { capture::rearm(next, next.add(LUMA)) };
+                (self.armed, self.armed_since) = (Some(done ^ 1), Instant::now());
+                take_back(buffer(done).cast::<PhotoBuf>());
+                self.pictures += 1;
+                // SAFETY: the capture fills the other buffer, and cannot be re-armed while these borrow the Camera.
+                return Some(unsafe {
+                    (core::slice::from_raw_parts(buffer(done), LUMA), core::slice::from_raw_parts(buffer(done).add(LUMA), LUMA / 2))
+                });
+            }
+        }
+        self.watch();
         None
     }
 
