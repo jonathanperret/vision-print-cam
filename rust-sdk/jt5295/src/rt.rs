@@ -82,7 +82,6 @@ extern "C" fn rt_start() -> ! {
     unsafe { main() };
     println!("main returned");
     loop {
-        service::poll();
-        service::waiting();
+        service::main();
     }
 }

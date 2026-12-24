@@ -1,7 +1,7 @@
 //! USB. This file is the contract between the core (`core.rs`: the controller, endpoint 0, the bus) and the functions (what the camera is
 //! on the bus: `debug.rs`, `disk.rs`, `video.rs`). One function at a time; the debug link unless a program chooses another.
 //!
-//! No interrupts and no DMA: nothing moves unless the program polls ([`crate::service::poll`]) or waits ([`crate::time::delay_ms`]).
+//! No interrupts and no DMA: nothing moves unless the program's loop runs ([`crate::service::main`]) or waits ([`crate::time::delay_ms`]).
 //! A function that has to wait itself (for the card) may do so in `poll` and in the requests: the link does not enter it a second time.
 mod core;
 pub mod debug;
@@ -18,7 +18,8 @@ pub struct Setup {
     pub length: u16,
 }
 
-/// What the camera is on the bus. The core answers the standard requests from the descriptors, opens the endpoints of the configuration
+/// What the camera is on the bus. The debug link's requests as vendor requests (0x40 and 0xc0, request 0xa0) are answered by the core
+/// whatever the function (`debug.rs`). The core answers the standard requests from the descriptors, opens the endpoints of the configuration
 /// descriptor (alternate setting 0; those of another when it is chosen) and hands the rest over.
 ///
 /// A function is a `static`; its state is in a [`crate::global::Global`], which its `with` must not hold while it calls something that waits.
@@ -33,7 +34,7 @@ pub trait Function: Sync {
     fn configured(&self, on: bool);
     /// An alternate setting was chosen: its endpoints are open, those of the one before are closed.
     fn interface(&self, _interface: u8, _alternate: u8) {}
-    /// The computer cleared a stall of this endpoint.
+    /// The computer cleared this endpoint's halt feature, whether it was stalled or not (Linux closes a bulk webcam so): its packets are dropped.
     fn unstalled(&self, _endpoint: u8) {}
     /// A class or vendor request with data to the computer: the answer's length in `reply` (512 bytes); None stalls. The core cuts the
     /// answer to `setup.length`.
@@ -58,7 +59,7 @@ pub use self::core::can_send;
 pub use self::core::send;
 /// All packets sent have gone out.
 pub use self::core::all_sent;
-/// Drops the packets that have not gone out.
+/// Drops the packets that have not gone out. The computer's DATA0/DATA1 count goes on.
 pub use self::core::flush;
 /// A packet that came: its length. `to` has room for the endpoint's size.
 pub use self::core::receive;
@@ -72,6 +73,10 @@ pub use self::core::high_speed;
 pub use self::core::connected;
 /// Leaves the bus if on it, stays off it 0.4 s (served, not waited for), and comes back as `function`. Starts the controller the first time.
 pub use self::core::become_function;
+/// Whether `function` is what the camera is, or is about to be.
+pub use self::core::is;
+/// Serves only the link: for a program that must not have anything else served just now. The services above do it otherwise.
+pub use self::core::poll;
 
 /// The debug link, at the program's start and when another function is over.
 pub fn start() {
