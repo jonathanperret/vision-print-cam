@@ -72,7 +72,7 @@ def save(path, build, entry, flags, pieces):
 
 def make(args):
     build, entry, flags, pieces = parts(args.program)
-    objdump = os.environ.get('APX_OBJDUMP') or str(ROOT / 'rust-sdk/toolchain/gcc-install/or1k-appotech-elf/bin/objdump')
+    objdump = os.environ.get('APX_OBJDUMP') or str((ROOT / 'rust-sdk/toolchain/gcc-install/or1k-appotech-elf/bin/ld').resolve().with_name('or1k-appotech-elf-objdump'))
     listing = subprocess.run([objdump, '-d', '-C', str(args.linked)], capture_output=True, text=True, check=True).stdout
     name, sites, bootrom = '', [], None
     for line in listing.splitlines():
@@ -156,7 +156,7 @@ CLEAN_AT = 0x023f7000
 
 def clean(args):
     build, entry, flags, pieces = parts(args.program)
-    tools = os.environ.get('APX_OBJDUMP', str(ROOT / 'rust-sdk/toolchain/gcc-install/or1k-appotech-elf/bin/objdump'))[:-len('objdump')]
+    tools = os.environ.get('APX_OBJDUMP', str((ROOT / 'rust-sdk/toolchain/gcc-install/or1k-appotech-elf/bin/ld').resolve().with_name('or1k-appotech-elf-objdump')))[:-len('objdump')]
     with tempfile.TemporaryDirectory() as folder:
         obj, raw = Path(folder) / 'clean.o', Path(folder) / 'clean.bin'
         subprocess.run([tools + 'as', '-o', obj], input='    .nodelay\n' + ''.join(PARTS[part] for part in args.only or PARTS), text=True, check=True)
