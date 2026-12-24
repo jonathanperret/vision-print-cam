@@ -1,7 +1,7 @@
 //! The Settings page: a list, and for each entry a popup with its choices.
 use crate::font::{SMALL, TEXT};
 use crate::lang::{Lang, Texts};
-use crate::settings::{OFF_MINUTES, SAVER_MINUTES, Settings, VOLUME_MAX};
+use crate::settings::{LOOP_MINUTES, OFF_MINUTES, SAVER_MINUTES, Settings, VOLUME_MAX};
 use crate::ui::{self, Style};
 use alloc::{format, string::String, vec::Vec};
 use apx::{
@@ -16,6 +16,7 @@ enum Item {
     Mode,
     Density,
     Stamp,
+    Loop,
     Language,
     Saver,
     AutoOff,
@@ -24,8 +25,8 @@ enum Item {
     Defaults,
 }
 
-const ITEMS: [Item; 10] = [
-    Item::Print, Item::Mode, Item::Density, Item::Stamp, Item::Language, Item::Saver, Item::AutoOff, Item::Volume, Item::Clock, Item::Defaults,
+const ITEMS: [Item; 11] = [
+    Item::Print, Item::Mode, Item::Density, Item::Stamp, Item::Loop, Item::Language, Item::Saver, Item::AutoOff, Item::Volume, Item::Clock, Item::Defaults,
 ];
 /// The fields of the date and time: the year, then as printed.
 const FIELDS: usize = 6;
@@ -47,6 +48,7 @@ impl Item {
             Item::Mode => t.mode,
             Item::Density => t.density,
             Item::Stamp => t.stamp,
+            Item::Loop => t.looped,
             Item::Clock => t.clock,
             Item::Language => t.language,
             Item::Saver => t.saver,
@@ -69,6 +71,7 @@ impl Item {
             Item::Stamp => (Vec::from([String::from(t.off), String::from(t.on)]), s.stamp as usize),
             Item::Clock => (Vec::new(), 0),
             Item::Language => (Lang::ALL.iter().map(|l| String::from(l.name())).collect(), s.lang as usize),
+            Item::Loop => minutes(&LOOP_MINUTES, s.looped),
             Item::Saver => minutes(&SAVER_MINUTES, s.saver),
             Item::AutoOff => minutes(&OFF_MINUTES, s.off),
             Item::Volume => ((0..=VOLUME_MAX).rev().map(|v| format!("{v}")).collect(), (VOLUME_MAX - s.volume) as usize),
@@ -83,6 +86,7 @@ impl Item {
             Item::Stamp => s.stamp = n == 1,
             Item::Clock => {}
             Item::Language => s.lang = Lang::ALL[n],
+            Item::Loop => s.looped = LOOP_MINUTES[n],
             Item::Saver => s.saver = SAVER_MINUTES[n],
             Item::AutoOff => s.off = OFF_MINUTES[n],
             Item::Volume => s.volume = VOLUME_MAX - n as u8,

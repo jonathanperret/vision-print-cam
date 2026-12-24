@@ -8,6 +8,7 @@ two photos saved, one print); **what came after it is emulator only**. `build/ca
 |---|---|
 | Menu | UP, DOWN choose; SHUTTER opens. With a computer on USB there is also the card as a disk |
 | Printing | BACK or POWER stops the print (the paper is still fed out) |
+| Video | SHUTTER start and stop (BACK stops too); M the other lens; UP, DOWN the longest exposure; BACK menu |
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens; UP, DOWN zoom (hold for more); BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
@@ -27,10 +28,15 @@ key in words: its symbol is shown (`apx::keyicon`; `ui::text` takes its markers)
 Settings are kept in `/CAMERA.CFG`; without a card they last until the camera is off. The card is looked for at the start, on
 changing page and when a photo is saved.
 
-**Play back** shows the card's photos, the newest first (any JPEG in `/PHOTO`): DOWN older, UP newer, SHUTTER or PRINT prints,
-M deletes after asking, BACK leaves.
+**Video** films 640 x 480 with sound into `/VIDEO/MOVnnnnn.AVI` (`apx::avi`, `apx::mic`); while it records, the program does
+nothing else. UP and DOWN choose the longest exposure (`apx::exposure`). With "loop recording" at 1, 5 or 10 minutes the film
+goes on in pieces, and when the card is full the oldest film is deleted.
 
-Not in yet: Video (and videos in Play back), formatting the card, the webcam.
+**Play back** shows the card's photos and films, the newest first (any JPEG in `/PHOTO` and AVI in `/VIDEO`; our photos and
+films share their numbers, which give the order, as the card's files have no dates): DOWN older, UP newer, SHUTTER prints a photo
+or plays a film (SHUTTER pauses, BACK stops), M deletes after asking, BACK leaves.
+
+Not in yet: formatting the card, the webcam. Films, their sound and playing them are emulator only.
 
 ## What differs from stock, and what is not certain
 
@@ -57,15 +63,15 @@ Not in yet: Video (and videos in Play back), formatting the card, the webcam.
 
 2154 of the 2440 KB for the program (`../apx/apx.ld`), most of it `apx`'s buffers, ordinary variables: the screen's (307 KB), the two live
 pictures (230 KB), the 640 x 480 photo (450 KB), the printer's page (192 KB), the codec's (690 KB). The heap has the 1536 KB below:
-the second 640 x 480 picture (450 KB), the queue of photos not yet written (768 KB), and room left for the video
-recorder's buffers (132 KB).
+the second 640 x 480 picture (450 KB), the queue of photos not yet written (768 KB), the microphone's buffer (64 KB),
+and the video recorder's buffers while it records (132 KB).
 
 One photo, one page: nothing is allocated twice for capture, saving and printing. The live picture goes to the screen through
 `present_live` with the status bar drawn into it, so it does not tear.
 
 ## Building and checking
 
-`make` (as `../devices`), then `./run_emu_checks.sh` (about a minute): nine emulator sessions, and the printed page compared with what the
+`make` (as `../devices`), then `./run_emu_checks.sh` (about a minute): ten emulator sessions, and the printed page compared with what the
 print head got. No flash driver is linked.
 
 The letters are DejaVu Sans ([LICENSE-DejaVu](LICENSE-DejaVu)), made into `src/font.rs` by `tools/gen_font.py`.

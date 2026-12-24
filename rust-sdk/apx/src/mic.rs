@@ -20,11 +20,12 @@
 //! block programmed at the half-full event as it does. **The rate of the SDK's "16000 Hz" setting was measured on another board**, so
 //! [`rate`](Mic::rate) measures it while recording. No pin is involved.
 //!
-//! **Memory:** a 64 KB buffer. **With the rest:** runs beside the capture, the codec, the card and the speaker.
+//! **Memory:** a 64 KB buffer, from the heap, taken with the `Mic` and kept. **With the rest:** runs beside the capture, the codec, the card and the speaker.
 //! Not beside the printer: a job blocks for seconds. One [`Mic`].
 use crate::spr::{clear, read, set, write};
 use crate::{sys, time::Instant, time::TICK_HZ};
-use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use core::alloc::Layout;
+use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering::Relaxed};
 
 /// The longest block.
 const BLOCK: usize = 4096;
@@ -32,7 +33,7 @@ const BLOCKS: usize = 8;
 
 #[repr(C, align(32))]
 struct Ring([i16; BLOCK * BLOCKS]);
-static mut RING: Ring = Ring([0; BLOCK * BLOCKS]);
+static RING: AtomicPtr<Ring> = AtomicPtr::new(core::ptr::null_mut());
 
 struct State {
     /// The nominal rate, and the samples of one block at that rate.
@@ -62,7 +63,7 @@ fn state() -> &'static mut State {
     unsafe { &mut *&raw mut STATE }
 }
 fn block(n: usize) -> *mut i16 {
-    unsafe { (&raw mut RING).cast::<i16>().add(n * BLOCK) }
+    unsafe { RING.load(Relaxed).cast::<i16>().add(n * BLOCK) }
 }
 
 /// The microphone's analog stage (its own function: the register's address stays a constant in the listing).
@@ -185,11 +186,17 @@ pub enum MicError {
 pub struct Mic(());
 
 impl Mic {
-    /// The one `Mic`; `None` while another exists. Touches no register.
+    /// The one `Mic`; `None` while another exists, or if the heap has no room for its buffer. Touches no register.
     pub fn take() -> Option<Mic> {
         if TAKEN.load(Relaxed) {
             return None;
         }
+        // SAFETY: the layout has a size; zeros are a Ring.
+        let ring = unsafe { alloc::alloc::alloc_zeroed(Layout::new::<Ring>()) };
+        if ring.is_null() {
+            return None;
+        }
+        RING.store(ring.cast(), Relaxed);
         TAKEN.store(true, Relaxed);
         Some(Mic(()))
     }

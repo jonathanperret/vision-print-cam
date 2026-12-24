@@ -69,6 +69,8 @@ pub struct Texts {
     pub play: &'static str,
     pub no_files: &'static str,
     pub delete: &'static str,
+    pub video: &'static str,
+    pub looped: &'static str,
 }
 
 const TEXTS: [Texts; 4] = [
@@ -82,7 +84,7 @@ const TEXTS: [Texts; 4] = [
         not_set: "not set", battery_low: "Battery too low",
         usb_disk: "USB disk", usb_wait: "Waiting for the computer", usb_connected: "The card is on the computer", usb_eject: "Eject it there,", usb_back: "then ↩",
         stopped: "Printing stopped",
-        play: "Play back", no_files: "No files", delete: "Delete?",
+        play: "Play back", no_files: "No files", delete: "Delete?", video: "Video", looped: "Loop recording",
     },
     Texts {
         photo: "Foto", settings: "Einstellungen", print: "Foto drucken", language: "Sprache", saver: "Bildschirmschoner",
@@ -95,7 +97,7 @@ const TEXTS: [Texts; 4] = [
         battery_low: "Akku zu schwach",
         usb_disk: "USB-Laufwerk", usb_wait: "Warte auf den Computer", usb_connected: "Die Karte ist am Computer", usb_eject: "Dort auswerfen,", usb_back: "dann ↩",
         stopped: "Druck abgebrochen",
-        play: "Ansehen", no_files: "Keine Dateien", delete: "Löschen?",
+        play: "Ansehen", no_files: "Keine Dateien", delete: "Löschen?", video: "Video", looped: "Endlosaufnahme",
     },
     Texts {
         photo: "Foto", settings: "Instellingen", print: "Foto afdrukken", language: "Taal", saver: "Schermbeveiliging",
@@ -107,7 +109,7 @@ const TEXTS: [Texts; 4] = [
         low: "Laag", stamp: "Datum op foto's", clock: "Datum en tijd", not_set: "niet ingesteld", battery_low: "Batterij te zwak",
         usb_disk: "USB-schijf", usb_wait: "Wachten op de computer", usb_connected: "De kaart is op de computer", usb_eject: "Daar uitwerpen,", usb_back: "dan ↩",
         stopped: "Afdrukken gestopt",
-        play: "Bekijken", no_files: "Geen bestanden", delete: "Wissen?",
+        play: "Bekijken", no_files: "Geen bestanden", delete: "Wissen?", video: "Video", looped: "Lusopname",
     },
     Texts {
         photo: "Photo", settings: "Réglages", print: "Imprimer la photo", language: "Langue", saver: "Écran de veille",
@@ -120,6 +122,6 @@ const TEXTS: [Texts; 4] = [
         stamp: "Date sur les photos", clock: "Date et heure", not_set: "pas réglée", battery_low: "Batterie trop faible",
         usb_disk: "Disque USB", usb_wait: "En attente de l'ordinateur", usb_connected: "La carte est sur l'ordinateur", usb_eject: "Éjectez-la là-bas,", usb_back: "puis ↩",
         stopped: "Impression arrêtée",
-        play: "Voir", no_files: "Pas de fichiers", delete: "Supprimer ?",
+        play: "Voir", no_files: "Pas de fichiers", delete: "Supprimer ?", video: "Vidéo", looped: "Vidéo en boucle",
     },
 ];

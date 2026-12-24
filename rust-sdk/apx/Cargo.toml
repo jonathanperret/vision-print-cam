@@ -42,7 +42,7 @@ camera = ["sensor", "te-sync"]
 # Buffers: 700 KB.
 jpeg = ["camera"]
 # The microphone (needs the SDK's audio.c). Buffer: 64 KB.
-mic = []
+mic = ["global-allocator"]
 # The thermal printer. Needs no C file but the SDK's. Buffer: 192 KB (none for a program that uses only `printhead`).
 printer = []
 # USB modes besides the debug link (usb.rs). The program's Makefile must build the SDK's USB with them: see the modules.

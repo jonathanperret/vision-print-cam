@@ -184,6 +184,10 @@ impl Photography {
         }
     }
 
+    /// The one camera, for the Video page.
+    pub fn camera(&mut self) -> &mut Camera {
+        &mut self.camera
+    }
     /// The printer's page, for a caller that fills it before [`Photography::print_picture`].
     pub fn page(&mut self) -> &mut Page {
         &mut self.page
