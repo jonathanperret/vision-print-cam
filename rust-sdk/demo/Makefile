@@ -105,9 +105,9 @@ $(BUILD)/vpc-demo-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libapp
 	$(SIZE) $@
 
 # The program: what is kept in Git, put on a memory card and started. The format is described in program_file.py.
-$(BUILD)/demo.elf: $(BUILD)/vpc-demo-linked.elf $(ROOT)/tools/program_file.py
+$(BUILD)/demo.elf: $(BUILD)/vpc-demo-linked.elf $(ROOT)/tools/program_file.py thumbnail.png
 	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/vpc-demo.clock-check.json
-	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID)
+	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID) --thumbnail thumbnail.png
 
 clean:
 	rm -rf $(BUILD) target

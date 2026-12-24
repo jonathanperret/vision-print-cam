@@ -7,7 +7,7 @@
  *
  * A program may take the place of everything below the kernel. MENU and KERNEL are in launcher.elf; WORK and STACK are not. */
 ENTRY(_start)
-MEMORY { WORK (rw) : ORIGIN = 0x02350000, LENGTH = 0x023bc000 - 0x02350000
+MEMORY { WORK (rw) : ORIGIN = 0x02330000, LENGTH = 0x023bc000 - 0x02330000
          MENU (rwx) : ORIGIN = 0x023bc000, LENGTH = 0x023f2000 - 0x023bc000
          KERNEL (rwx) : ORIGIN = 0x023f2000, LENGTH = 24K
          STACK (rw) : ORIGIN = 0x023f8000, LENGTH = 32K }
