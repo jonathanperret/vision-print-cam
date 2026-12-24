@@ -1,0 +1,15 @@
+[package]
+name = "doom-platform"
+version = "0.1.0"
+edition = "2024"
+description = "What a program written in C needs of the Vision Print Camera 211646, on apx: a static library, whose interface is platform.h"
+publish = false
+
+[lib]
+name = "platform"
+crate-type = ["staticlib"]
+test = false
+bench = false
+
+[dependencies]
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator"] }
