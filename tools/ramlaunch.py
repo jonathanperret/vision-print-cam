@@ -11,10 +11,12 @@ NAME.elf is the file the program's `make` produces, the same as for the memory c
 once, zeros included, and verified. Nothing else is written. A file for another camera is refused.
 
 Needs the USB broker (sudo .venv/bin/python tools/camusb.py) and the camera on, with a card it accepts, plugged in; --dry-run needs
-neither. To get the stock firmware back afterwards: what the image offers (the SDK images power off when POWER is held 3 s;
+neither. An image that keeps the card as a USB disk is sent to the loader by a vendor request (no root, the disk mounted or not; the
+disk is unmounted first so that macOS does not complain); --scsi uses the stock command 0xDA through the broker instead.
+To get the stock firmware back afterwards: what the image offers (the SDK images power off when POWER is held 3 s;
 `tools/apxd.py reboot`), otherwise unplug and power-cycle.
 """
-import argparse, json, os, struct, sys, time
+import argparse, json, os, plistlib, struct, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -67,6 +69,42 @@ def watch_sdk(seconds):
     return False
 
 
+def unmount_disk():
+    """Unmounts the camera's card if macOS has it: the disk is about to go."""
+    def ask(*what):
+        return plistlib.loads(subprocess.run(['diskutil', *what], capture_output=True, check=True, timeout=30).stdout)
+    try:
+        for disk in ask('list', '-plist', 'external', 'physical').get('WholeDisks', []):
+            if 'Camera card' in ask('info', '-plist', disk).get('MediaName', ''):
+                done = subprocess.run(['diskutil', 'unmountDisk', disk], capture_output=True, text=True, timeout=30)
+                print(f'unmounting {disk}: {(done.stdout + done.stderr).strip()}')
+    except (OSError, subprocess.SubprocessError, plistlib.InvalidFileException) as exc:
+        print(f'the disk was not unmounted ({exc!r}); going on')
+
+
+def from_disk_by_scsi(cam):
+    """If the camera is our disk, send it to the loader with the stock command 0xDA, through the broker."""
+    unmount_disk()
+    try:
+        if not cam.select('loader'):        # the disk has the loader's ids
+            return False
+        cam.claim()
+        if cam.inquiry() != U.DISK_IDENT:
+            cam.release()
+            return False
+    except U.Error:
+        cam.release()
+        return False
+    print('a camera that is a disk is there; sending 0xDA')
+    try:
+        cam.cmd(bytes([0xDA]) + b'\xff' * 15)
+    except U.UsbError as exc:
+        print(f'  no status reply to 0xDA ({exc})')
+    cam.release()
+    cam.wait_loader(U.reference_rom())
+    return True
+
+
 def from_running_image(cam):
     """If one of our images is running, send it back to the BootROM loader (which waits only about 3 s) and take the loader."""
     import apxd
@@ -79,6 +117,8 @@ def from_running_image(cam):
         if not board.startswith(BOARD):
             raise U.Error(f'a {board!r} image is running on the camera, not one for {BOARD}')
         print(f'an image for {board} is running; sending it back to the BootROM loader')
+        if isinstance(client.transport, apxd.DiskTransport):
+            unmount_disk()
         try:
             client.bootrom()
         except Exception as exc:
@@ -96,6 +136,7 @@ def main():
     parser = argparse.ArgumentParser(description='Load a program for the vision-211646 into RAM and start it (see the top of this file)')
     parser.add_argument('program', type=Path, help='NAME.elf')
     parser.add_argument('--dry-run', action='store_true', help='check the file and print the plan; no USB')
+    parser.add_argument('--scsi', action='store_true', help='leave a running disk image by the SCSI command 0xDA, not by a vendor request')
     parser.add_argument('--who', default='', help='the name of the session, or "owner"')
     parser.add_argument('--what', default='a test', help='what the camera is needed for')
     args = parser.parse_args()
@@ -118,7 +159,7 @@ def main():
         sys.exit(f'the camera is taken by {camclaim.text(other)}\nnothing was changed on the camera')
     cam = U.Cam()
     try:
-        if from_running_image(cam):
+        if (not args.scsi and from_running_image(cam)) or from_disk_by_scsi(cam):
             pass
         elif '1908:3319' in cam.seen():             # already in the BootROM loader (an image was sent back to it)
             print('the BootROM loader is already on the bus')
