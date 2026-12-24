@@ -45,7 +45,7 @@ TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_
 RUST_SRCS := $(wildcard src/*.rs core/src/*.rs ../apx/src/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) Cargo.toml core/Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
-    $(RUST_SRCS) drive.ld Makefile $(DUMP); printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
+    $(RUST_SRCS) drive.ld ../apx/apx.ld Makefile $(DUMP); printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
 
 # Same as the firmware Makefile (COMMON, SDKDEFS, SDKINC, SDK_CFLAGS, SDK_LTO_CFLAGS, LTO_PLACED) for this board.
 COMMON := -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections -fno-common -Wall -Wextra
@@ -100,7 +100,7 @@ $(RUST_LIB): $(RUST_SRCS)
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 
 # sensorid's link line, with the Rust library in the place of the C program's objects.
-$(BUILD)/drive.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a drive.ld
+$(BUILD)/drive.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a drive.ld ../apx/apx.ld
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tdrive.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/drive.map -o $@ \
 	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group

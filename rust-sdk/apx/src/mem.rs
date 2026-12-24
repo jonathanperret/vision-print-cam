@@ -1,4 +1,4 @@
-//! Where the image sits in RAM, from symbols of the linker script (`demo/demo.ld`; a program linked with another script must
+//! Where the image sits in RAM, from symbols of the linker script (`apx.ld`; a program linked with another script must
 //! define the same names).
 unsafe extern "C" {
     static __runtime_used_end: u8;

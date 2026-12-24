@@ -45,7 +45,7 @@ TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_
 RUST_SRCS := $(wildcard src/*.rs ../apx/src/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
-    $(RUST_SRCS) preview.ld Makefile $(DUMP); \
+    $(RUST_SRCS) preview.ld ../apx/apx.ld Makefile $(DUMP); \
     printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | shasum -a 256 | cut -c1-16)
 
 # The flags of the other programs.
@@ -100,7 +100,7 @@ $(RUST_LIB): $(RUST_SRCS) $(BUILD)/tables.stamp $(BUILD)/buildid.stamp
 	    cargo +$(TOOLCHAIN) build $(if $(filter release,$(PROFILE)),--release) --target $(TARGET_JSON) \
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 
-$(BUILD)/$(NAME).elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a preview.ld
+$(BUILD)/$(NAME).elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a preview.ld ../apx/apx.ld
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tpreview.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/$(NAME).map -o $@ \
 	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group

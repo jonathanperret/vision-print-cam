@@ -254,7 +254,7 @@ or1k-appotech-elf-gcc $SDK_LTO_CFLAGS -nostartfiles -Thello.ld \
   startup.o ffi_check.o -Wl,--start-group libhello_rust.a libappotech.a -Wl,--end-group
 ```
 
-Linker script addition (`example/hello.ld`):
+Linker script addition (in `example/hello.ld` then; now in `apx/apx.ld`, for any library name):
 
 ```
  .rust_code : ALIGN(4) { *libhello_rust.a:*(.text .text.*) } > EXTRA_RAM
