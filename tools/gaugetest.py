@@ -3,6 +3,8 @@
 card launcher's list, holds POWER for 1.2 s, then until the program ends, and measures the gauge meanwhile. RAM only.
 
     .venv/bin/python tools/gaugetest.py LINKED_FOLDER [NAME ...]      the launcher must be running, its list on the screen
+    .venv/bin/python tools/gaugetest.py LINKED_FOLDER --running NAME  the program NAME is running (tools/ramlaunch.py): POWER is held for 1.2 s
+                                                                      and for 2.6 s, not to the end, which would turn the camera off
 
 LINKED_FOLDER: NAME.elf of each program as the linker made it, with symbols, `launcher.elf` too; of the same builds as on the card.
 NAME: programs to try, as in the list (`drive.elf`); default: all that have a file there.
@@ -137,12 +139,20 @@ def hold(camera, program, seconds):
     """Holds POWER; [(seconds since, gauge)]. A program that goes away meanwhile ends it."""
     address, down, up = program.key('POWER')
     planes, seen = program.planes(), []
-    camera.write(address, down)
-    start = time.monotonic()
-    while time.monotonic() - start < seconds:
-        full = gauge(camera.read, planes)
-        seen.append((time.monotonic() - start, full))
-    camera.write(address, up)
+    try:
+        camera.write(address, down)
+        start = time.monotonic()
+        while time.monotonic() - start < seconds:
+            full = gauge(camera.read, planes)
+            seen.append((time.monotonic() - start, full))
+        camera.write(address, up)
+    except Exception:                                                   # never leave the key down: held for 3 s, it can turn the camera off
+        try:
+            camera.connect(2)
+            camera.write(address, up)
+        except Exception as error:
+            print(f'{program.name}: the link went and POWER could not be let go ({error})', file=sys.stderr)
+        raise
     return seen
 
 
@@ -164,8 +174,32 @@ def judge(seen, first):
     return problems, text
 
 
+def running(program):
+    camera = Camera()
+    build = camera.connect()['build_id']
+    first = 0.65 if program.name == 'doom.elf' else 0.3
+    problems, lines = [], []
+    if gauge(camera.read, program.planes()) is not None:
+        problems.append('a gauge before any key')
+    for seconds in (1.2, 2.6):
+        more, text = judge(hold(camera, program, seconds), first)
+        problems += more
+        lines.append(f'      {seconds} s: {text}')
+        time.sleep(0.8)
+        if gauge(camera.read, program.planes()) is not None:
+            problems.append(f'still there after {seconds} s')
+    alive = camera.connect()['build_id'] == build
+    camera.close()
+    if not alive:
+        problems.append('another program answers')
+    print(f'{"PROBLEM" if problems else "ok"}  {program.name} ({build}) {"; ".join(problems)}\n' + '\n'.join(lines), flush=True)
+    sys.exit(bool(problems))
+
+
 def main():
     folder = Path(sys.argv[1])
+    if sys.argv[2:3] == ['--running']:
+        running(Program(folder / sys.argv[3]))
     programs = {p.name: Program(p) for p in folder.glob('*.elf')}
     launcher = programs.pop('launcher.elf')
     camera, bad = Camera(), 0
