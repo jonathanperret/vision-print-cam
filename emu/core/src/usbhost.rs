@@ -139,6 +139,8 @@ pub(crate) struct UsbHost {
     wait: u32,
     todo: VecDeque<Do>,
     got: Vec<u8>,
+    /// The same of a control transfer's: one may come in the middle of a bulk transfer.
+    ctl: Vec<u8>,
     data_done: bool,
     sent_setup: bool,
     stalled: bool,
@@ -162,6 +164,9 @@ pub(crate) struct UsbHost {
     listening: bool,
     audio_next_ps: u64,
     wants_reader: bool,
+    keep: bool,
+    /// Requests come from outside ([`crate::Emu::usb_request`]): the log is theirs to ask for.
+    piped: bool,
     leave: Option<(u64, UsbLeave)>,
     /// Steps to go before the current one, which is not over; and video frames that already had their questions.
     inject: Vec<Do>,
@@ -186,6 +191,7 @@ impl UsbHost {
             wait: 0,
             todo: VecDeque::new(),
             got: Vec::new(),
+            ctl: Vec::new(),
             data_done: false,
             sent_setup: false,
             stalled: false,
@@ -208,6 +214,8 @@ impl UsbHost {
             listening: false,
             audio_next_ps: 0,
             wants_reader: false,
+            keep: false,
+            piped: false,
             leave: None,
             inject: Vec::new(),
             asked_in: usize::MAX,
@@ -219,9 +227,9 @@ impl UsbHost {
     fn unplugged_by_device(&mut self) {
         let results = core::mem::take(&mut self.results);
         let power = self.power;
-        let (wants_reader, leave) = (self.wants_reader, self.leave);
+        let (wants_reader, leave, keep, piped) = (self.wants_reader, self.leave, self.keep, self.piped);
         *self = UsbHost::new();
-        (self.wants_reader, self.leave) = (wants_reader, leave);
+        (self.wants_reader, self.leave, self.keep, self.piped) = (wants_reader, leave, keep, piped);
         self.results = results;
         self.power = power;
     }
@@ -262,9 +270,16 @@ impl<H: Host> Emu<H> {
             u.leave = leave;
         }
     }
+    /// The host does not eject the writable disk it has tried: it just keeps it, saying nothing.
+    pub fn usb_keep(&mut self) {
+        if let Some(u) = self.usb.as_mut() {
+            u.keep = true;
+        }
+    }
     /// An APXD request as vendor requests on endpoint 0, after what the host is doing; its answer comes to the results.
     pub fn usb_request(&mut self, request: Vec<u8>) {
         if let Some(u) = self.usb.as_mut() {
+            u.piped = true;
             // endpoint 0 does not wait for the disk's: before a read that is waiting, though not inside a control transfer
             let at = (u.sent_setup as usize).min(u.todo.len());
             u.todo.insert(at, Do::Control([0x40, 0xa0], 0, 0, request.len() as u16, request, What::Nothing));
@@ -434,6 +449,18 @@ impl<H: Host> Emu<H> {
         if u.todo.is_empty() && u.reader.on {
             self.usb_reader_next(u);
         }
+        // the way to the loader by a vendor request does not wait for a read that the camera is holding back
+        let now = self.now_ps();
+        if u.reader.on && !u.sent_setup && !u.todo.is_empty() && now.saturating_sub(u.reader.sent_ps) > 1_000_000_000_000
+            && u.leave.is_some_and(|(at, how)| how == UsbLeave::Vendor && now >= at * 1_000_000_000)
+        {
+            u.leave = None;
+            u.reader.on = false;
+            elog!(self, "usb host: sending the camera to its loader, a read still waiting");
+            let waiting = core::mem::take(&mut u.todo);
+            Self::usb_vendor(u, 3);
+            u.todo.extend(waiting);
+        }
         let Some(mut todo) = u.todo.pop_front() else { return };
         let done = match &mut todo {
             Do::Control(kind, value, index, length, data, what) => self.usb_control(u, *kind, *value, *index, *length, data, *what),
@@ -482,6 +509,7 @@ impl<H: Host> Emu<H> {
                     if u.ep[1].csrl & 0x10 != 0 {
                         // a stalled endpoint: the host clears it and goes on to the status
                         u.ep[1].csrl = 0;
+                        u.got.clear(); // what had come of the refused transfer
                         u.todo.push_front(Do::Control([2, 1], 0, 0x81, 0, Vec::new(), What::Nothing));
                         u.todo.insert(1, todo);
                         return;
@@ -557,8 +585,8 @@ impl<H: Host> Emu<H> {
             if to_host && u.csr0 & 2 != 0 {
                 // a packet of the data stage
                 let n = u.ep0_in.len();
-                u.got.append(&mut u.ep0_in);
-                u.data_done = n < 64 || u.got.len() >= length as usize || u.csr0 & 8 != 0;
+                u.ctl.append(&mut u.ep0_in);
+                u.data_done = n < 64 || u.ctl.len() >= length as usize || u.csr0 & 8 != 0;
                 u.csr0 = 0;
                 u.intr_tx |= 1;
                 if u.data_done {
@@ -579,7 +607,7 @@ impl<H: Host> Emu<H> {
                 u.csr0 = 0;
                 u.intr_tx |= 1;
                 u.sent_setup = false;
-                let got = core::mem::take(&mut u.got);
+                let got = core::mem::take(&mut u.ctl);
                 self.usb_done(u, what, &got);
                 true
             }
@@ -622,7 +650,7 @@ impl<H: Host> Emu<H> {
                     Self::usb_scsi(u, 0, &[0xda, 0, 0, 0, 0, 0], 0, None, What::Left);
                 }
             }
-        } else if now >= u.reader.log_ps {
+        } else if now >= u.reader.log_ps && !u.piped {
             u.reader.log_ps = now + 2 * SECOND;
             Self::usb_vendor(u, 4);
         } else if now >= u.reader.tur_ps {
@@ -801,7 +829,9 @@ impl<H: Host> Emu<H> {
                         at = Self::usb_scsi(u, at, &command10(0x2a, lba, 8), 4096, Some(pattern), What::Nothing);
                         at = Self::usb_scsi(u, at, &command10(0x35, 0, 0), 0, None, What::Nothing);
                         at = Self::usb_scsi(u, at, &command10(0x28, lba, 8), 4096, None, What::ReadBack);
-                        at = Self::usb_scsi(u, at, &[0x1b, 0, 0, 0, 2, 0], 0, None, What::Nothing); // eject
+                        if !u.keep {
+                            at = Self::usb_scsi(u, at, &[0x1b, 0, 0, 0, 2, 0], 0, None, What::Nothing); // eject
+                        }
                         Self::usb_scsi(u, at, &[0, 0, 0, 0, 0, 0], 0, None, What::Ready);
                         u.class_disk = false;
                     }

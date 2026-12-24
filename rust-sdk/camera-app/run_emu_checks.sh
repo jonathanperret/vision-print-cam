@@ -66,7 +66,7 @@ cp emu-out/card.img emu-out/card-thm.img
 # (three bad readings of 16 ms: a line takes about 30 ms, and one window alone is met or missed by chance)
 $EMU --dvp-ms 83 --paper-sensor present --sd emu-out/card-thm.img --sd-out emu-out/card-thm-after.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 \
     --key 6.5:BACK:0.2 --key 7:DOWN:0.1 --key 7.5:SHUTTER:0.2 --key 9:SHUTTER:0.2 --key 12:SHUTTER:0.2 --key 14:BACK:0.2 --key 15:DOWN:0.1 --key 15.6:SHUTTER:0.2 \
-    --key 17:SHUTTER:0.2 --key 22:DOWN:0.2 --key 23:SHUTTER:0.2 --adc1-at 30:1023 --adc1-at 30.016:812 --adc1-at 31.021:1023 --adc1-at 31.037:812 --adc1-at 32.01:1023 --adc1-at 32.026:812 --key 45:SHUTTER:0.2 --adc1-at 50:1023 --seconds 56 \
+    --key 17:SHUTTER:0.2 --key 22:DOWN:0.2 --key 23:SHUTTER:0.2 --adc1-at 30:1023 --adc1-at 30.016:812 --adc1-at 31.021:1023 --adc1-at 31.037:812 --adc1-at 32.01:1023 --adc1-at 32.026:812 --adc1-at 33.003:1023 --adc1-at 33.019:812 --adc1-at 34.014:1023 --adc1-at 34.030:812 --adc1-at 35.025:1023 --adc1-at 35.041:812 --key 45:SHUTTER:0.2 --adc1-at 50:1023 --seconds 56 \
     --shot 55:emu-out/thm.png > emu-out/thm.log 2>&1 || true &
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-format.img PHOTO/PHO00007.JPG=@old > /dev/null
 $EMU --sd emu-out/card-format.img --sd-out emu-out/card-format-after.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 \

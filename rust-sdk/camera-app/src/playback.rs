@@ -175,7 +175,8 @@ impl Playback {
                     _ => {}
                 }
             }
-            if stop {
+            // the computer wants the camera, or its card: the film is closed first
+            if stop || apx::usblink::leaving() || apx::usblink::handover_asked() {
                 break;
             }
         }

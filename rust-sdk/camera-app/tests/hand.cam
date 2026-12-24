@@ -1,0 +1,39 @@
+# the card handed to the computer: refused while filming and printing, a film being played closed first (../run_live_checks.sh)
+wait-log "live disk: on" 20
+sleep 2
+key DOWN
+key SHUTTER
+wait-log "page video"
+sleep 1
+key SHUTTER
+wait-log "recording MOV00001.AVI"
+sleep 4
+handover filming
+key SHUTTER
+wait-log "MOV00001.AVI:" 20
+key BACK
+wait-log "page menu"
+key DOWN
+key SHUTTER
+wait-log "page play back"
+key SHUTTER
+wait-log "playing /VIDEO/MOV00001.AVI" 20
+sleep 0.5
+handover
+wait-log "played to"
+wait-log "page usb disk"
+wait-card 60
+wait-log "apx: usb disk: over"
+wait-log "page menu"
+# back on the menu: to Photo, printing on, a photo and its print
+sleep 2
+key UP
+key UP
+key SHUTTER
+wait-log "page photo"
+sleep 1
+key PRINT
+key SHUTTER
+sleep 1.5
+handover printing
+wait-log "print Ok" 60

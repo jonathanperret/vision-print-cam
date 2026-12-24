@@ -129,6 +129,7 @@ fn usage() -> ! {
          \x20 --sd-eject T          the card is taken out at emulated time T: it answers nothing from then on [VPCEMU_SD_EJECT]\n\
          \x20 --usb DIR             a USB host on the cable (core/src/usbhost.rs); what it receives is written to DIR\n\
          \x20 --usb-reader          ... which reads a write-protected disk again and again, and asks for the log by vendor requests\n\
+         \x20 --usb-keep            ... which does not eject the disk it may write\n\
          \x20 --usb-leave T:HOW     ... and at T sends the camera to its loader: vendor (request) or scsi (command 0xDA)\n\
          \x20 --scene FILE          the capture block sends this 640 x 480 picture (binary PGM, raw luma, or colour PPM) instead of its test pattern\n\
          \x20 --selfie-scene FILE   the same for the selfie lens (sensor 1) alone; without it both lenses see --scene\n\
@@ -341,6 +342,7 @@ fn main() {
     let mut sd_out: Option<String> = None;
     let mut usb_out: Option<String> = None;
     let mut usb_reader = false;
+    let mut usb_keep = false;
     let mut usb_pipe = false;
     let mut usb_leave: Option<(u64, vpc_core::UsbLeave)> = None;
     let mut flash_out: Option<String> = None;
@@ -504,6 +506,7 @@ fn main() {
             "--sd-out" => sd_out = Some(value()),
             "--usb" => usb_out = Some(value()),
             "--usb-reader" => usb_reader = true,
+            "--usb-keep" => usb_keep = true,
             "--usb-pipe" => usb_pipe = true,
             "--usb-leave" => {
                 let v = value();
@@ -582,6 +585,9 @@ fn main() {
     }
     if usb_out.is_some() {
         emu.usb_attach();
+        if usb_keep {
+            emu.usb_keep();
+        }
         if usb_reader {
             emu.usb_reader(usb_leave);
         }
