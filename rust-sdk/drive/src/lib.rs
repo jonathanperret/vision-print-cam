@@ -1,7 +1,7 @@
 //! Sunday Drive on the camera: keys, screen, speaker and printer around the game in `core/`.
 //!
 //! One key at a time is enough; two are read where the ladder allows it. BACK and PRINT steer (near a junction: choose the way), UP goes and cruises faster, DOWN brakes and backs, SHUTTER is the horn, M the
-//! view, POWER the menu; held three seconds it switches off.
+//! view, POWER the menu; held three seconds it ends the game (back to the launcher, or off).
 #![no_std]
 #![forbid(unsafe_op_in_unsafe_fn)]
 
@@ -193,12 +193,12 @@ pub extern "C" fn main() -> i32 {
         audio.follow(game.sound());
         apx::service();
 
-        // POWER three seconds: off
+        // POWER three seconds: the end
         if held == Held(Held::POWER) {
             if held_power.get_or_insert_with(Instant::now).ms_since() >= 3000 {
-                println!("DRIVE: power off");
+                println!("DRIVE: end");
                 sound::stop_all();
-                apx::power_off();
+                apx::exit();
             }
         } else {
             held_power = None;

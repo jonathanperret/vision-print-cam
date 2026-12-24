@@ -2,6 +2,8 @@
 //!
 //! UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again, POWER held three seconds turns the camera off.
 //! `/APPS/AUTOBOOT.TXT` naming a file starts it after three seconds unless a key is pressed. The card is only read.
+//!
+//! A program that ends (`apx::exit`) comes back here: the kernel loads this menu again from `/APPS/launcher.elf`.
 #![no_std]
 #![forbid(unsafe_op_in_unsafe_fn)]
 
@@ -43,8 +45,8 @@ fn title(name: &str) -> String {
 
 fn is_program(name: &str) -> bool {
     let b = name.as_bytes();
-    // Names in dots are what macOS leaves beside the files it copies.
-    b.len() > 4 && b[0] != b'.' && b[b.len() - 4..].eq_ignore_ascii_case(b".elf")
+    // Names in dots are what macOS leaves beside the files it copies. The launcher's own file is there for the return from a program.
+    !b.eq_ignore_ascii_case(b"launcher.elf") && b.len() > 4 && b[0] != b'.' && b[b.len() - 4..].eq_ignore_ascii_case(b".elf")
 }
 
 fn reason(e: Error) -> &'static str {
@@ -251,7 +253,14 @@ impl App {
 
     fn run(&mut self) -> ! {
         self.read_card();
-        self.autoboot();
+        match kernel::returned() {
+            Some(file) => {
+                println!("launcher: back from a program");
+                self.selected = self.programs.iter().position(|p| p.file == file).unwrap_or(0);
+                (self.mark, self.scroll) = (self.selected as i32 * ROW * FINE, self.scroll_target());
+            }
+            None => self.autoboot(),
+        }
         let mut dirty = true;
         let mut repeat = apx::Repeat::new();
         let mut retry = Instant::now();

@@ -17,6 +17,7 @@ mod cpu;
 mod elf;
 pub mod guard;
 mod jpeg;
+mod mic;
 mod irq;
 pub mod lab;
 pub mod launch;
@@ -281,7 +282,8 @@ pub struct Emu<H: Host> {
     /// Stock-firmware mode: the extra peripheral models of stock.rs are consulted first. `None` for RAM launches,
     /// which then behave exactly as the C emulator.
     pub(crate) stock: Option<Box<stock::Stock>>,
-    /// Stock mode only: memory from SRAM_SIZE up to SRAM_SIZE + len. Empty for RAM launches.
+    pub(crate) mic: mic::Mic,
+    /// On-chip memory from SRAM_SIZE up to stock::EXTRA_END: the JPEG block's tables at 0x66000.
     pub(crate) extra: Vec<u8>,
     /// With the `watch` feature: stores into [lo, hi) are logged once per PC.
     pub watch: (u32, u32),
@@ -382,7 +384,8 @@ impl<H: Host> Emu<H> {
             rom_exec: false,
             usb_raw: false,
             stock: None,
-            extra: Vec::new(),
+            mic: Default::default(),
+            extra: vec![0; (stock::EXTRA_END - SRAM_SIZE) as usize],
             watch: (0, 0),
             lab: None,
             irq: None,

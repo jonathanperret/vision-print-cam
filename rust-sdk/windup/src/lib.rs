@@ -244,9 +244,9 @@ pub extern "C" fn main() -> i32 {
 
         if pad.held == Held(Held::POWER) {
             if held_power.get_or_insert_with(Instant::now).ms_since() >= 3000 {
-                println!("WINDUP: power off");
+                println!("WINDUP: end");
                 sound::stop_all();
-                apx::power_off();
+                apx::exit();
             }
         } else {
             held_power = None;

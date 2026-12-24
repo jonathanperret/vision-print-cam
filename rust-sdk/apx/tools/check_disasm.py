@@ -43,7 +43,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from check_writes import PRINTER, FORBIDDEN, TOOLCHAIN, IMAGE_ELF, EXPERIMENT_FILE, SILENT_FILES, PA9, PA7, PA6, PB6, is_pin_register, bank, where
-from check_writes import SENSOR, CAPTURE, SENSOR_FILE, CAPTURE_FILE
+from check_writes import SENSOR, CAPTURE, SENSOR_FILE, CAPTURE_FILE, JPEG, JPEG_FILE, MIC, MIC_FILE
 from sdk_writes import Allowed, strip
 from spr_flow import LINE, M, describe, zeros, image as _image
 from check_writes import PA3, PD0, PE10, PE11, MOTOR_BITS, MOTOR_FUNCTIONS, PB5, PD13, PD15, HEAD_FUNCTIONS, HEAD_PINS, I2C_REGS, SETUP_FUNCTION, SETUP_PINS
@@ -225,6 +225,18 @@ def main():
         if verbose:
             for pc, name, value in entries: print('      %08x %-22s %s' % (pc, name, describe(value)))
 
+    for own, registers in ((JPEG_FILE, JPEG), (MIC_FILE, MIC)):
+        print('\n1j. ' + own)
+        count = 0
+        for pc, (name, file, target, value) in sorted(mine.items()):
+            if file != own: continue
+            count += 1
+            if target not in registers: problems.append(f'{pc:x} {name}: writes {"a computed target" if target is None else "%04x" % target}, not a register of {own}'); continue
+            allowed = registers[target][0]
+            if allowed != M and not (value[0] == target and (value[1] | allowed) == M):
+                problems.append(f'{pc:x} {name}: {target:04x} bits outside {allowed:08x} are not kept as read ({describe(value)})')
+        print(f'  {count} l.mtspr instructions')
+
     print('\n2. ' + ', '.join(SILENT_FILES))
     count = 0
     loop_names = {name for name, address, n in STOCK_LOOPS}
@@ -260,7 +272,7 @@ def main():
     print('\n4. other code: writes to pin registers of banks A, B, D, E, and writes with a computed target')
     seen = defaultdict(list)
     for pc, (name, file, target, value) in sorted(mine.items()):
-        if file in (EXPERIMENT_FILE, SENSOR_FILE, CAPTURE_FILE) or file in SILENT_FILES: continue
+        if file in (EXPERIMENT_FILE, SENSOR_FILE, CAPTURE_FILE, JPEG_FILE, MIC_FILE) or file in SILENT_FILES: continue
         if target is not None and not (is_pin_register(target) and bank(target) in (0, 1, 3, 4)): continue
         listed = 'listed' if allow.site(name, file, target, value) else 'writes back what it read' if no_op(target, value) else ''
         seen[(name, file, target, listed)].append((pc, value))

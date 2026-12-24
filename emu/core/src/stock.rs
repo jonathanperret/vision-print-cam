@@ -92,7 +92,7 @@ impl<H: Host> Emu<H> {
         // On-chip memory above the 64 KiB the RAM launches use: the application copies a 796-byte table to
         // 0x00066400 (0x02031f28, next to its set-up of the 0xc000 block). INVENTED: plain RAM up to 0x80000; what
         // really lives there (more SRAM, or a hardware table) is unknown.
-        self.extra = alloc::vec![0u8; (EXTRA_END - crate::SRAM_SIZE) as usize];
+        self.extra.fill(0);
         self.r = [0; 32];
         self.r[1] = ROM_STACK;
         self.r[9] = BOOT_FAILED;
@@ -213,14 +213,6 @@ impl<H: Host> Emu<H> {
                 if self.log_once(34, self.sprv[0x9898] & 0x3f) {
                     elog!(self, "SD command {} (argument {:08x}): no card, no response", self.sprv[0x9898] & 0x3f, self.sprv[0x989c]);
                 }
-                true
-            }
-            0xc000 => {
-                self.jpeg_control(v); // JPEG decoder (jpeg.rs)
-                true
-            }
-            0xc0b0 => {
-                self.sprv[0xc040] &= !v; // JPEG status, cleared by writing ones (0x02032408)
                 true
             }
             0x9880 | 0x9888..=0x989c => {

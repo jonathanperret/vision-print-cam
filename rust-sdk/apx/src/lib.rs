@@ -8,6 +8,8 @@
 //! Nothing here can write the camera's flash or format a card. The rules that keep the devices out of each other's way (the sensors
 //! and the print head share two pins) are enforced by the modules, not left to the program.
 //!
+//! Pictures from and to JPEG files are [`jpeg`] (feature `jpeg`).
+//!
 //! The seven keys share one ladder. [`Keys`] gives them one at a time, as the stock firmware does; [`multikeys`] tells several apart, by a
 //! prediction that has not been checked on the camera.
 //!
@@ -41,13 +43,18 @@ pub mod card;
 pub mod clock;
 pub mod console;
 pub mod display;
+mod exit;
 #[cfg(feature = "flash")]
 pub mod flash;
 #[cfg(feature = "global-allocator")]
 pub mod heap;
+#[cfg(feature = "jpeg")]
+pub mod jpeg;
 pub mod keys;
 pub mod ladder;
 pub mod mem;
+#[cfg(feature = "mic")]
+pub mod mic;
 pub mod multikeys;
 #[cfg(feature = "panic-handler")]
 mod panic;
@@ -61,7 +68,7 @@ pub mod printhead;
 pub mod sensor;
 #[cfg(feature = "sound")]
 pub mod sound;
-#[cfg(any(feature = "sensor", feature = "printer", feature = "clock"))]
+#[cfg(any(feature = "sensor", feature = "printer", feature = "clock", feature = "mic"))]
 pub mod spr;
 #[cfg(feature = "sensor")]
 mod stock_tables;
@@ -143,6 +150,17 @@ pub fn computer_connected() -> bool {
 /// Turns the screen's backlight off or on.
 pub fn backlight(on: bool) {
     unsafe { sys::apx_display_backlight(on as core::ffi::c_int) };
+}
+
+/// The end of the program: back to the card launcher if that is what started it, or else [`power_off`]. For either, POWER must be let go
+/// first; the screen is dark meanwhile. If the launcher cannot be loaded again (no `APPS/launcher.elf` on the card), the camera turns off.
+pub fn exit() -> ! {
+    if exit::possible() {
+        println!("apx: back to the launcher");
+        console::flush();
+        exit::to_launcher();
+    }
+    power_off()
 }
 
 /// Turns the camera off: the screen goes dark at once, so that whoever holds POWER sees it was understood; then, as the stock firmware

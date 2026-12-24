@@ -65,7 +65,7 @@ pub fn crc_word(crc: u32, word: u32) -> u32 {
 }
 
 impl Header {
-    pub const EMPTY: Header = Header { entry: 0, pieces: [Piece { from: 0, to: 0, address: 0, end: 0 }; 8], running: !0, crc: 0 };
+    pub const EMPTY: Header = Header { entry: 0, pieces: [Piece { from: 0, to: 0, address: 0, end: 0 }; 8], running: 0, crc: 0 };
 
     /// `size` is the whole file's. What a shorter file lacks in `sector` may be anything.
     pub fn read(sector: &[u32; 128], size: u32) -> Result<Header, Refusal> {

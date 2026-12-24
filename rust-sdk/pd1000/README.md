@@ -41,7 +41,7 @@ the same being back.
 | M | English / French |
 | M held 1 s | sound on / off |
 | BACK held 1 s | the other lens (front / selfie); forgets the places seen |
-| POWER held 3 s | off: the screen goes dark at 3 s, the camera switches off when the key is let go |
+| POWER held 3 s | back to the launcher if it started the program, or else off: the screen goes dark at 3 s, the rest happens when the key is let go |
 
 ## Build and launch
 
@@ -50,7 +50,7 @@ make -C rust-sdk/pd1000                                    # build/pd1000.elf (R
 .venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/pd1000.elf    # the owner's decision, with the broker running
 ```
 
-The built image is in Git (`build/pd1000.elf`; build `54f60863b9a662db`; until the change of file format of 2026-12-24 `7ff302303b9fe4c8`, rebuilt on 2026-12-23 with sensor selector 0 switched on and the printer's pins set up for a start from the flash (in an emulated one it takes a shot and prints it) and with `apx`'s sensor and printer code instead of the C files, and since with the UART on no pin; ran on the camera the same day, below), so the launch needs no toolchain.
+The built image is in Git (`build/pd1000.elf`; build `14c8492b1e52231b`, with the way back to the launcher and a screen that stays dark until its first picture, not yet run on the camera; until the change of file format of 2026-12-24 `7ff302303b9fe4c8`, rebuilt on 2026-12-23 with sensor selector 0 switched on and the printer's pins set up for a start from the flash (in an emulated one it takes a shot and prints it) and with `apx`'s sensor and printer code instead of the C files, and since with the UART on no pin; ran on the camera the same day, below), so the launch needs no toolchain.
 Nothing goes to the flash or the card; a power cycle brings the stock firmware back. In the emulator:
 
 ```sh

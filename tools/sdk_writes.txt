@@ -124,5 +124,3 @@ site flush_endpoint      dcd_apx.c         computed from=- keep=00000000 ones=00
 site pipe_write          dcd_apx.c         computed from=- keep=00000000 ones=00000000 unknown=ffffffff
 site wr16                dcd_apx.c         computed from=- keep=00000000 ones=00000000 unknown=000000ff
 site wr16                dcd_apx.c         computed from=- keep=00000000 ones=00000000 unknown=ffffffff
-# TEMPORARY, the webcam page of rust-sdk/devices until apx has its own encoder: jpeg.c's filter table, c084 + 4*j and c0c4 + 4*j
-site apx_jpeg_encode_start jpeg.c          computed from=- keep=00000000 ones=00000000 unknown=ffffffff

@@ -5,7 +5,7 @@
 //!              UP, DOWN zoom, BACK menu
 //!   Settings   UP, DOWN choose; SHUTTER opens and confirms; BACK or M goes back
 //!   USB disk   (in the menu while a computer is connected) BACK, or ejecting on the computer, ends it
-//!   anywhere   POWER held two seconds: off
+//!   anywhere   POWER held two seconds: back to the card launcher if it started the program, else off
 #![no_std]
 #![forbid(unsafe_op_in_unsafe_fn)]
 
@@ -225,8 +225,12 @@ impl App {
         self.stale = true;
     }
 
-    fn off(&mut self) -> ! {
+    /// Turns the camera off; on a POWER key, back to the card launcher if that started the program.
+    fn off(&mut self, asked: bool) -> ! {
         self.photography.finish(&self.settings, &mut self.store);
+        if asked {
+            apx::exit();
+        }
         apx::power_off();
     }
 
@@ -275,7 +279,7 @@ impl App {
         self.photography.zooming = self.repeat.held();
         self.photography.save(&self.settings, &mut self.store);
         if self.power_down.is_some_and(|since| since.ms_since() >= 2000) {
-            self.off();
+            self.off(true);
         }
         // ticks wrap after 36 hours, far past the longest wait here
         let idle = self.used.ticks_since() / apx::time::TICK_HZ;
@@ -293,7 +297,7 @@ impl App {
         let unplugged = self.plugged.ticks_since() / apx::time::TICK_HZ;
         if self.settings.off != 0 && idle.min(unplugged) >= 60 * self.settings.off as u32 {
             println!("camera: unused for {} min", self.settings.off);
-            self.off();
+            self.off(false);
         }
         if !self.dark && self.settings.saver != 0 && idle >= 60 * self.settings.saver as u32 {
             self.sleep(true);

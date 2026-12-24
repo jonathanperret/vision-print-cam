@@ -125,6 +125,19 @@ SENSOR = {
 CAPTURE = {reg: (0xffffffff, 'capture block') for reg in list(range(0xb000, 0xb06c, 4)) + list(range(0xb180, 0xb1ec, 4))}
 CAPTURE[0x8840] = (0x08000000, 'clock gate of the capture block, bit 27 (stock 0x0202f40c -> 0x02027730)')
 CAPTURE[0x4800] = (0x00004000, 'interrupt mask, bit 14 (stock 0x0202ff28 -> 0x02027104)')
+# the jpeg module (src/jpeg/hw.rs): the codec block at 0xc000 and what turns it on, the SDK jpeg.c's writes, which this camera's
+# firmware makes too (0x02031c80..0x02032b24). No pin register.
+JPEG_FILE = 'jpeg.rs'
+JPEG = {reg: (0xffffffff, 'JPEG block') for reg in list(range(0xc000, 0xc14c, 4)) + [0xb800]}
+JPEG[0x4800] = (0x00410000, 'interrupt mask, bits 16 and 22 of the two codec engines')
+JPEG[0x8840] = (0x80000000, 'clock gate of the codec, bit 31')
+JPEG[0x8880] = (0x00000004, 'reset of the codec, bit 2')
+# the microphone (src/mic.rs): its DMA block, and what the SDK's microphone.c and this camera's firmware (0x0202c300..0x0202c660)
+# change with it. No pin register.
+MIC_FILE = 'mic.rs'
+MIC = {reg: (0xffffffff, 'microphone DMA') for reg in range(0x9100, 0x9124, 4)}
+MIC[0x886c] = (0x00003c1f, 'analog control of the microphone stage')
+MIC[0x4800] = (0x00040000, 'interrupt mask, bit 18')
 # files whose writes may happen while PB6 is high (printhead.rs and what it calls)
 DURING_SUPPLY_FILES = (EXPERIMENT_FILE, 'adc.c', 'watchdog.c', 'buttons.c', 'runtime.c')
 FORBIDDEN = {  # pins nobody may change: bank -> bits (the motor phases, PB6, PA9 and the head pins: their own rules)
@@ -234,6 +247,11 @@ def report(image_paths):
                 if allowed is None: verdict = 'NOT A CAPTURE-SIDE REGISTER'
                 elif changed & ~allowed[0]: verdict = 'BITS OUTSIDE %08x' % allowed[0]
                 else: verdict, bad = 'capture side: ' + allowed[1], False
+            elif file in (JPEG_FILE, MIC_FILE):
+                allowed = {JPEG_FILE: JPEG, MIC_FILE: MIC}[file].get(reg)
+                if allowed is None: verdict = 'NOT A REGISTER OF ' + file
+                elif changed & ~allowed[0]: verdict = 'BITS OUTSIDE %08x' % allowed[0]
+                else: verdict, bad = ('codec: ' if file == JPEG_FILE else 'microphone: ') + allowed[1], False
             elif file in SILENT_FILES:
                 verdict = 'WRITE FROM ' + file
             else:

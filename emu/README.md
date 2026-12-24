@@ -116,6 +116,7 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 |---|---|---|---|
 | `--wtrace FILE` | `VPCEMU_WTRACE` | every register write: `time pc register old new` | bookkeeping |
 | `--spr A=V,...` | `VPCEMU_SPR` | register start values (hex) on top of the loader state | bookkeeping |
+| `--sd-eject T` | `VPCEMU_SD_EJECT` | the card is taken out at time T | it answers nothing from then on |
 | `--adc1 N`, `--adc1-at T:N` | `VPCEMU_ADC1`, `VPCEMU_ADC1_AT` | ADC channel 1 (the head thermistor) reads N (from T on) | a fixed value |
 | (none) | `VPCEMU_IRQ=on,...` | interrupts for RAM images: controller 0x4800..0x480c, timers 1..3, vectors 0x50 and 0x80, `l.rfe` (words in `core/src/irq.rs`) | registers from the stock firmware; what the CPU does with registers, flags and enable bits as measured on the camera with `on`; the other words are invented variants; the delay to the handler is drawn from the figures measured with I8 (which interrupt is late is **invented**) |
 | `--timer3` | `VPCEMU_TIMER3=1` | timer 3, 0x9830..0x9838, free running | the stock set-up 0x020290b0 |
@@ -294,7 +295,9 @@ per emulated second, apart from the first seconds after loading and one second a
   line on PE2; frames through the compositor (NV21 planes at c828/c830, pitch c82c, size c810, trigger a800 bit 1, completion a804 bit 3
   and c80c bit 0) converted with full-range BT.601 to RGB565 and fed to the panel. Panel: 2a/2b/2c/3c, 36, 20/21, 3a (16 and 18 bit),
   10/11, 28/29, 01, the reset line (SPR 0x8874 bit 8) and the backlight (PM register 0x54 bit 6): the picture is black unless the panel
-  is awake, on and lit. The view is the owner's: panel origin top right, 240 axis down, 320 axis right to left.
+  is awake, on and lit. Its memory keeps the picture over a reset (**assumed**: the camera showed flashes of the last program's picture, 2026-12-24)
+  and starts as magenta and green stripes; the log says so when the panel is lit with pixels not written since the reset, and when it is reset
+  with the backlight on. The view is the owner's: panel origin top right, 240 axis down, 320 axis right to left.
 - **Keys**: ADC channel 3 returns the values a running image read on the camera (6, 131, 240, 514, 705, 788, 916; idle 1023).
 - **PM chip** (SPRs 0x88e0/0x88ec: its registers, and the clock and memory the stock firmware keeps there), **watchdog** (0x880c; a write of 0x39 stops the
   emulator as a reset, and so does going unfed for 0.46, 1.82, 7.31 or 29.1 s with selector 4, 5, 6 or 7, checked every millisecond; `--no-watchdog`

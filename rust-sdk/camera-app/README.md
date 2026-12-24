@@ -11,7 +11,7 @@ two photos saved, one print); **what came after it is emulator only**. `build/ca
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens; UP, DOWN zoom (hold for more); BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
-| Anywhere | POWER held two seconds: off. With the screen saver on, the next key only wakes the screen |
+| Anywhere | POWER held two seconds: back to the card launcher if it started the program, else off. With the screen saver on, the next key only wakes the screen |
 
 A photo is saved as `/PHOTO/PHOnnnnn.BMP` (640 x 480). The shot stays on the screen for half a second, then the live picture
 runs on while the file is written, two rows at each turn of the main loop, with a small arrow in the status bar; a second
@@ -49,7 +49,7 @@ Not in yet: Video, Play back, formatting the card, USB disk and webcam.
 |---|---|
 | EXTRA_RAM (768 KB) | code, `apx`'s screen buffers and the two live pictures (the card driver and FatFs went to RUNTIME to make room) |
 | LOW_RAM `0x02080000` (512 KB) | the 640 x 480 photo (`apx`'s camera) |
-| CODEC_RAM `0x022e0000` (1152 KB) | the printer's page (192 KB); the rest is kept for the picture codec's buffers |
+| CODEC_RAM `0x022e0000` (1096 KB) | the printer's page (192 KB); the rest is kept for the picture codec's buffers |
 
 One photo, one page: nothing is allocated twice for capture, saving and printing. The live picture goes to the screen through
 `present_live` with the status bar drawn into it, so it does not tear.

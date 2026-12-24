@@ -8,17 +8,18 @@
 //!   M        the other lens
 //!   BACK     what the flash and the card hold; there SHUTTER makes the card a USB disk, PRINT makes the camera a webcam
 //!            (BACK leaves either; any other key goes back)
-//!   POWER    held three seconds: off
+//!   POWER    held three seconds: the end (back to the launcher, or off)
 //!
-//! The webcam's sound is a 1 kHz tone, not the microphone: this program tries USB.
-//!
-//! There is no `unsafe` in here but what encodes the webcam's pictures (`jpeg.rs`). The card is only written by SHUTTER, which adds a file (and the directory the first time).
+//! There is no `unsafe` in here. The card is only written by SHUTTER, which adds a file (and the directory the first time).
 #![no_std]
 #![forbid(unsafe_op_in_unsafe_fn)]
 
+#![cfg_attr(feature = "media", allow(dead_code, unused_imports))]
+
 extern crate alloc;
 
-mod jpeg;
+#[cfg(feature = "media")]
+mod media;
 
 use alloc::{format, string::String, vec::Vec};
 use apx::{
@@ -29,6 +30,7 @@ use apx::{
     flash::{self, Flash, FlashError},
     usbdisk::{DiskState, UsbDisk},
     webcam::{Webcam, WebcamState},
+    mic::Mic,
     println,
     printer::{Page, PrintError, Printer},
     time::Instant,
@@ -244,6 +246,7 @@ struct App {
     printer: Result<Printer, PrintError>,
     paper: Page,
     facts: Result<FlashFacts, FlashError>,
+    mic: Mic,
     /// The webcam's memory.
     work: Option<&'static mut [u8]>,
 }
@@ -308,28 +311,27 @@ impl App {
             Some(Err(work)) => return self.work = Some(work),
             None => return,
         };
-        let mut encoder = jpeg::Encoder::default();
-        let (mut shown, mut sent, t) = (None, 0u64, Instant::now());
+        let mut shown = None;
+        let mut samples = [0i16; 256];
+        if let Err(e) = self.mic.start(32_000) {
+            println!("devices: no microphone: {e:?}");
+        }
         let state = loop {
             apx::service();
-            let state = webcam.poll(&mut self.camera, &mut |luma, chroma, w, h, out| encoder.encode(luma, chroma, w, h, out));
+            let state = webcam.poll(&mut self.camera, &mut |luma, chroma, w, h, out| apx::jpeg::encode_into(luma, chroma, w, h, 70, out).ok());
             if shown != Some(state) {
                 shown = Some(state);
                 println!("devices: webcam {state:?} {:?}", webcam.size());
                 self.show("WEBCAM", TITLE, &[format!("{state:?}"), String::from("M: other lens"), String::from("BACK: leave")]);
             }
-            // a square wave of 1 kHz, as much as time has passed
-            let due = t.ms_since() as u64 * 32;
-            if !webcam.listening() {
-                sent = due;
-            }
-            let mut tone = [0i16; 256];
-            while sent + 256 <= due {
-                for (i, sample) in tone.iter_mut().enumerate() {
-                    *sample = if (sent + i as u64) % 32 < 16 { 300 } else { -300 };
+            loop {
+                let n = self.mic.read(&mut samples);
+                if n == 0 {
+                    break;
                 }
-                webcam.audio(&tone);
-                sent += 256;
+                if webcam.listening() {
+                    webcam.audio(&samples[..n]);
+                }
             }
             match self.pressed() {
                 Some(Key::Back) => break state,
@@ -342,6 +344,7 @@ impl App {
                 break state;
             }
         };
+        self.mic.stop();
         println!("devices: webcam over ({state:?}): {} frames", webcam.frames());
         self.work = Some(webcam.stop());
     }
@@ -490,7 +493,7 @@ impl App {
                 }
             }
             if power.is_some_and(|t| t.ms_since() >= 3000) {
-                apx::power_off();
+                apx::exit();
             }
             if let State::Failed(e) = self.camera.state() {
                 self.show("NO LIVE PICTURE", BAD, &[format!("{e:?}"), String::from("Any key: try again")]);
@@ -500,6 +503,13 @@ impl App {
     }
 }
 
+#[cfg(feature = "media")]
+#[unsafe(no_mangle)]
+pub extern "C" fn main() -> i32 {
+    media::main()
+}
+
+#[cfg(not(feature = "media"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
     // The printer first: it drives the head's strobe low, which the stock firmware leaves high.
@@ -521,7 +531,7 @@ pub extern "C" fn main() -> i32 {
     }
     let camera = Camera::take().expect("one camera");
     let paper = Page::take(1).expect("one page");
-    let mut app = App { board, camera, printer, paper, facts, work: apx::webcam::own_buffer() };
+    let mut app = App { board, camera, printer, paper, facts, work: apx::webcam::own_buffer(), mic: Mic::take().expect("one microphone") };
     app.show("STARTING...", TITLE, &[]);
     let _ = app.camera.start(Lens::Front);
     app.run()

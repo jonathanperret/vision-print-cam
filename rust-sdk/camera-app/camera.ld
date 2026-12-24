@@ -3,7 +3,7 @@
  *              and FatFs go to the runtime window
  *   CODEC_RAM  the page for the printer (192 KB); the rest is for the picture codec and work buffers (README)
  *   LOW_RAM    the 640 x 480 photo */
-MEMORY { CODEC_RAM (rw) : ORIGIN = 0x022e0000, LENGTH = 1152K
+MEMORY { CODEC_RAM (rw) : ORIGIN = 0x022e0000, LENGTH = 1096K
          LOW_RAM (rw) : ORIGIN = 0x02080000, LENGTH = 512K }
 SECTIONS {
  .entry : ALIGN(4) { KEEP(*(.text.entry)) } > RUNTIME

@@ -84,7 +84,7 @@ struct App {
 }
 
 impl App {
-    /// The next reading. Serves the board while it waits, and turns off when POWER alone is held for 3 s.
+    /// The next reading. Serves the board while it waits, and ends the program when POWER alone is held for 3 s.
     fn reading(&mut self) -> u16 {
         loop {
             apx::service();
@@ -92,7 +92,7 @@ impl App {
             if let Some(v) = next_reading(&mut self.last, &self.board.keys) {
                 if v < 40 {
                     if self.power.get_or_insert_with(Instant::now).ms_since() > 3000 {
-                        apx::power_off();
+                        apx::exit();
                     }
                 } else {
                     self.power = None;
@@ -307,7 +307,7 @@ pub extern "C" fn main() -> i32 {
             let f = &mut app.board.frame;
             result.draw(f);
             text(f, "TRY: DOWN BACK M PRINT, ONE OR TWO", 6, 200, &FONT_6X10, DIM);
-            text(f, "SHUTTER: TABLE TO THE LOG   POWER 3S: OFF", 6, 236, &FONT_6X10, DIM);
+            text(f, "SHUTTER: TABLE TO THE LOG   POWER 3S: END", 6, 236, &FONT_6X10, DIM);
             text(f, &format!("{v:4} {}", name(decoder.keys())), 6, 220, &FONT_9X15, TITLE);
             app.show();
         }

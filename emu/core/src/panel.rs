@@ -28,11 +28,15 @@ pub(crate) struct Panel {
     pixel: u32,
     args: [u8; 4],
     pub pixels: u64,
+    /// Pixels not written since the last reset, and whether each has been: the picture of whatever ran before.
+    old: usize,
+    written: Box<[bool; PANEL_W * PANEL_H]>,
+    lit: bool,
 }
 
 impl Panel {
     pub fn new() -> Self {
-        Panel {
+        let mut panel = Panel {
             gram: crate::boxed(0u16),
             command: 0,
             count: 0,
@@ -51,9 +55,22 @@ impl Panel {
             pixel: 0,
             args: [0; 4],
             pixels: 0,
+            old: PANEL_W * PANEL_H,
+            written: crate::boxed(false),
+            lit: false,
+        };
+        // Stripes, magenta and green, in place of the unknown picture a real panel holds: a program that lights the screen before
+        // drawing on all of it shows them.
+        for (i, p) in panel.gram.iter_mut().enumerate() {
+            *p = if (i % PANEL_W + i / PANEL_W) / 16 % 2 == 0 { 0xf81f } else { 0x07e0 };
         }
+        panel
     }
+    /// The memory keeps its picture (assumed: seen as flashes of the last program's picture on the camera, 2026-12-24; not measured).
     fn hw_reset(&mut self) {
+        self.old = PANEL_W * PANEL_H;
+        self.written.fill(false);
+        self.lit = false;
         self.command = 0;
         self.count = 0;
         self.madctl = 0;
@@ -79,7 +96,12 @@ impl Panel {
             value = (value & 0x07e0) | (value >> 11) | ((value & 31) << 11); // BGR
         }
         if px < PANEL_W as u32 && py < PANEL_H as u32 {
-            self.gram[py as usize * PANEL_W + px as usize] = value as u16;
+            let at = py as usize * PANEL_W + px as usize;
+            self.gram[at] = value as u16;
+            if !self.written[at] {
+                self.written[at] = true;
+                self.old -= 1;
+            }
         }
         self.pixels += 1;
         self.col = self.col.wrapping_add(1);
@@ -115,7 +137,18 @@ impl Panel {
 }
 
 impl<H: Host> Emu<H> {
+    /// After the backlight, the display or its sleep was switched: says when the screen comes on with an old picture on it.
+    pub(crate) fn panel_light(&mut self) {
+        let lit = self.backlight() && self.panel.display_on && !self.panel.sleeping;
+        if lit && !self.panel.lit && self.panel.old != 0 {
+            elog!(self, "panel: lit with an old picture on {} of {} pixels", self.panel.old, PANEL_W * PANEL_H);
+        }
+        self.panel.lit = lit;
+    }
     pub(crate) fn panel_hw_reset(&mut self) {
+        if self.backlight() {
+            elog!(self, "panel: reset with the backlight on");
+        }
         self.panel.hw_reset();
         if self.verbose != 0 {
             elog!(self, "panel: hardware reset");
@@ -210,6 +243,9 @@ impl<H: Host> Emu<H> {
                     elog!(self, "panel: command {:02x} accepted and ignored (vendor set-up)", value);
                 }
             }
+        }
+        if matches!(value, 0x10 | 0x11 | 0x28 | 0x29) {
+            self.panel_light();
         }
     }
 }

@@ -96,6 +96,8 @@ pub struct LabOptions {
     pub selfie_vu: Option<Vec<u8>>,
     /// The invented SD card: the whole card image (sector 0 first). None: no SD model (the plain emulator).
     pub sd_image: Option<Vec<u8>>,
+    /// The card is taken out at this emulated time: from then on it answers nothing (VPCEMU_SD_EJECT).
+    pub sd_eject: Option<f64>,
 }
 impl Default for LabOptions {
     fn default() -> Self {
@@ -121,6 +123,7 @@ impl Default for LabOptions {
             selfie: None,
             selfie_vu: None,
             sd_image: None,
+            sd_eject: None,
         }
     }
 }
@@ -134,7 +137,7 @@ fn num<T: core::str::FromStr>(s: &str) -> Result<T, String> {
 
 impl LabOptions {
     /// Set one option by the name of the C copies' environment variable without its `VPCEMU_` prefix (SPR, ADC1,
-    /// ADC1_AT, TIMER3, PAPER, HEAD, I2C, SENSOR, SENSOR_LOG, DVP, DVP_MS, DVP_STALL, TE_MS, WTRACE), plus
+    /// ADC1_AT, TIMER3, PAPER, HEAD, I2C, SENSOR, SENSOR_LOG, DVP, DVP_MS, DVP_STALL, TE_MS, SD_EJECT, WTRACE), plus
     /// PAPER_STRIP (keep the printed strip). The values of HEAD, SENSOR_LOG and WTRACE (file names) are the front
     /// end's business: here they only switch the trace on.
     pub fn set(&mut self, name: &str, value: &str) -> Result<(), String> {
@@ -146,6 +149,7 @@ impl LabOptions {
                 }
             }
             "ADC1" => self.adc1 = Some(num(value)?),
+            "SD_EJECT" => self.sd_eject = Some(num(value)?),
             "ADC1_AT" => {
                 let (t, n) = value.split_once(':').ok_or("ADC1_AT: T:n expected")?;
                 self.adc1_at = Some((num(t)?, num(n)?));
@@ -1139,7 +1143,17 @@ impl<H: Host> Emu<H> {
         self.sd_transfer(lab);
     }
 
+    /// Whether the card has been taken out (`--sd-eject`).
+    fn sd_out(&mut self, lab: &Lab) -> bool {
+        let out = lab.opt.sd_eject.is_some_and(|at| self.now() >= at);
+        if out && self.log_once(53, 0) {
+            elog!(self, "sd: the card is out");
+        }
+        out
+    }
+
     fn sd_command(&mut self, lab: &mut Lab, mode: u32) {
+        let out = self.sd_out(lab);
         let gate_on = self.sprv[0x8840] & (1 << 22) == 0;
         let sd = lab.sd.as_mut().unwrap();
         let index = sd.command & 0x3f;
@@ -1150,7 +1164,7 @@ impl<H: Host> Emu<H> {
         sd.status &= !(SD_CMD_DONE | SD_NO_REPLY);
         // Some(reply), or None: the card does not answer
         let mut long: Option<[u8; 16]> = None;
-        let reply: Option<u32> = if !gate_on || sd.control & 1 == 0 {
+        let reply: Option<u32> = if out || !gate_on || sd.control & 1 == 0 {
             None
         } else if app {
             match index {
@@ -1294,6 +1308,9 @@ impl<H: Host> Emu<H> {
 
     /// Runs the armed DMA if the card is ready for it.
     fn sd_transfer(&mut self, lab: &mut Lab) {
+        if self.sd_out(lab) {
+            return;
+        }
         let sd = lab.sd.as_mut().unwrap();
         let Some(transmit) = sd.transmit else { return };
         if !sd.armed {

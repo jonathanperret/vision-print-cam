@@ -325,7 +325,18 @@ impl Display {
     /// call measures the panel's period, which takes about five refreshes. [`present`](Self::present) can be used in between.
     #[cfg(feature = "camera")]
     pub fn present_live(&mut self, picture: &crate::camera::LiveFrame<'_>) -> bool {
-        self.ready && self.present_turned(|_, panel| turn(picture.luma(), picture.chroma(), panel))
+        self.present_planes(picture.luma(), picture.chroma())
+    }
+
+    /// Shows a [`crate::jpeg::Picture`], the same way as a live picture.
+    #[cfg(feature = "jpeg")]
+    pub fn present_picture(&mut self, picture: &crate::jpeg::Picture) -> bool {
+        self.present_planes(picture.luma(), picture.chroma())
+    }
+
+    #[cfg(feature = "camera")]
+    fn present_planes(&mut self, luma: &[u8; WIDTH * HEIGHT], chroma: &[u8; WIDTH * HEIGHT / 2]) -> bool {
+        self.ready && self.present_turned(|_, panel| turn(luma, chroma, panel))
     }
 
     /// Columns `from..to` (even, of 320) of the screen as a photo has them, at half size, bright or dimmed; the rest of the screen

@@ -13,21 +13,42 @@ one-bit card driver (`re/sd-pins.md`); and the flash set-up, which writes the sa
 | UP | print a page of text and greys |
 | DOWN | move the paper on, 80 lines |
 | M | the other lens |
-| BACK | what the flash and the card hold; on that page SHUTTER is the USB disk and PRINT the webcam (emulator only) |
-| POWER held 3 s | off: the screen goes dark at 3 s, the camera switches off when the key is let go |
+| BACK | what the flash and the card hold; on that page SHUTTER is the USB disk (ran on the camera) and PRINT the webcam (ran on the camera) |
+| POWER held 3 s | back to the launcher if it started the program, or else off: the screen goes dark at 3 s, the rest happens when the key is let go |
 
 Only SHUTTER writes to the card: a new file, and the directory the first time. Nothing can write the flash.
 
-## USB (emulator only)
+## USB (both ran on the camera)
+
+**Disk on the camera** (2026-12-24, build `fb1c0807090b1799`, a Mac, the 2 GB FAT32 card): mounted by itself; 4 MB written at 733 KB/s, read back
+after a new mount at 1895 KB/s, identical; ejected from the Mac: the page closed, the debug link came back, the card was mounted again.
+25031 blocks read, 9220 written, 0 errors. Not tried: pulling the cable, Windows, Linux.
+
+**Webcam on the camera** (2026-12-24, build `01e4e05d3709de56`, a Mac, no driver): 640 x 480 at 12.3 frames per second with one gap of 161 ms in 8 s,
+sound at 32 kHz from the microphone; also in QuickTime (owner: "works great"). The first run of the hardware JPEG encoder and of the microphone on
+this camera. When the camera is swung, upright lines lean and bend: that is the sensor reading its rows one after the other (rolling shutter),
+about 32 ms from top to bottom by the timing in `appotech-sdk/research/camera-controls.md`. It is not tearing: no frame of the owner's recording has a break. Not tried: Windows, Linux.
 
 On the BACK page:
 
 - **SHUTTER, the card as a USB disk** (`apx::usbdisk`): the program gives the card to the computer, and mounts it again
   when the computer ejects it or the cable is pulled. Eject before pulling: an unmount alone is not seen.
-- **PRINT, webcam** (`apx::webcam`): 640 x 480 or 320 x 240 Motion JPEG and a microphone (here a 1 kHz tone, not the real
-  one). M changes lens, BACK leaves, as does pulling the cable.
+- **PRINT, webcam** (`apx::webcam`): 640 x 480 or 320 x 240 Motion JPEG (`apx::jpeg`) and the microphone (`apx::mic`). M changes lens, BACK leaves, as does pulling the cable.
 
 While either runs the debug link of `tools/apxd.py` is gone; it comes back afterwards.
+
+## The media test program
+
+`make NAME=media` builds `build/media/media.elf` from [src/media.rs](src/media.rs), for `apx`'s JPEG and microphone modules (emulator only so far).
+It decodes the files of the card's `/IN` and writes what it made into `/OUT`.
+
+| Key | Action |
+|---|---|
+| UP, DOWN | show the next or previous file of `/IN` |
+| BACK | decode all of them to the screen and to the printer's page, results in `/OUT` (raw, for the checks) |
+| SHUTTER | take a photo, save it in `/OUT` as JPEG at qualities 90, 60 and 30 |
+| PRINT | print the file shown |
+| M | record four seconds of sound, save them as `/OUT/MIC.WAV` |
 
 ## Using the modules
 
@@ -80,7 +101,7 @@ make                      # build/devices.elf and, with the symbols, build/devic
 ./run_emu_checks.sh       # after make: it needs devices-linked.elf, which is not in Git; about 5 minutes; reports in emu-out/
 ```
 
-The built image is in Git (`build/devices.elf`; build `42f332450600edee`, made on the Mac; `a79de60e0cd82cd1`, which ran on the camera, until the change of file format of 2026-12-24). Results of 2026-12-23, **in the
+The built image is in Git (`build/devices.elf`; build `6b31310be6450db2`, with the way back to the launcher and a screen that stays dark until its first picture, not yet run on the camera; it selects the sensor's register page 0 before reading its ID; `a79de60e0cd82cd1`, which ran on the camera, until the change of file format of 2026-12-24). Results of 2026-12-23, **in the
 emulator**, 16 runs with photo-print's checks (since that evening `run_emu_checks.sh` plays three longer sessions instead, without the found-high pins):
 
 | What | Result |
