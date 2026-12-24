@@ -55,7 +55,7 @@ ifeq ($(NAME),media)
 USB_CLASSES := 0
 TUSB_UNIT := $(filter-out %/msc_device.o %/video_device.o %/uvc.o %/uac.o,$(TUSB_UNIT)) $(BUILD)/tusb/msc_disk.o
 endif
-RUST_SRCS := $(wildcard src/*.rs ../apx/src/*.rs ../apx/src/jpeg/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) ../launcher/kernel/src/record.rs Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
+RUST_SRCS := $(wildcard src/*.rs ../apx/src/*.rs ../apx/src/keyicon/*.rs ../apx/src/jpeg/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) ../launcher/kernel/src/record.rs Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
     $(addprefix $(SDK)/third_party/fatfs/,$(FAT_C) ff.h ffconf.h diskio.h) \
