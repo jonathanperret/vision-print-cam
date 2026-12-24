@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Checks the kernel's image: that it is on its own, and which registers it writes.
 
-    python3 tools/check_kernel.py build/kernel.elf build/kernel.disasm
+    python3 tools/check_kernel.py build/kernel-linked.elf build/kernel.disasm
 
 The kernel is linked by itself, so a name it lacks already stopped the link. Here: every address in its code and constants that is in the RAM
 is its own, apart from the few below, and every register it writes is in the list.

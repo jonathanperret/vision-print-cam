@@ -69,7 +69,7 @@ def stock_loops(disasm, problems):
 
 def main():
     verbose = '-v' in sys.argv
-    disasm = IMAGE_ELF.with_suffix('.disasm')
+    disasm = IMAGE_ELF.with_name(IMAGE_ELF.stem.removesuffix('-linked') + '.disasm')
     mine = image(disasm, IMAGE_ELF)
     allow = Allowed()
     def no_op(target, value): return value[1] == M and (value[0] == 'same' or (target is not None and value[0] == target))
