@@ -22,6 +22,8 @@ pub struct Photography {
     pub lens: Lens,
     /// SHUTTER was pressed: taken with the next live picture, which first gets "Saving..." written on it.
     pub shoot: bool,
+    /// Since when the screen holds the shot, after the shutter.
+    held: Option<Instant>,
     /// When the zoom last changed: the brackets and the bar stay a moment.
     zoomed: Option<Instant>,
     /// UP or DOWN is down.
@@ -54,6 +56,7 @@ impl Photography {
             lens: Lens::Front,
             shoot: false,
             message: None,
+            held: None,
             zoomed: None,
             zooming: false,
         }
@@ -106,6 +109,10 @@ impl Photography {
         if matches!(self.camera.state(), State::Failed(_)) {
             return;
         }
+        if self.held.is_some_and(|t| t.ms_since() < 500) {
+            return;
+        }
+        self.held = None;
         let zoom = self.camera.zoom();
         if self.zoomed.is_some_and(|t| t.ms_since() > 1200) && !self.zooming {
             self.zoomed = None;
@@ -118,6 +125,9 @@ impl Photography {
         let message = if self.shoot { Some((s.lang.text().saving, Style::Text)) } else { self.message.as_ref().map(|m| (m.0.as_str(), m.1)) };
 
         overlay(&mut picture, s, store.present(), self.lens, zoom, message);
+        if store.saving() {
+            ui::icon(&mut Live(&mut picture), Icon::Save, 182, 4, 1, Style::Title);
+        }
         if let Some(style) = feedback {
             zoom_marks(&mut picture, zoom, style);
         }
@@ -129,12 +139,42 @@ impl Photography {
         }
     }
 
+    /// The next piece of the photo being saved, on any page.
+    pub fn save(&mut self, s: &Settings, store: &mut Store) {
+        if !store.saving() {
+            return;
+        }
+        let done = match self.camera.last_photo() {
+            Some(photo) => store.step(&photo),
+            None => return, // nothing takes another photo while one is being written
+        };
+        let t = s.lang.text();
+        match done {
+            Some(Ok(name)) => self.say(&format!("{} {}", t.saved, name), Style::Good),
+            Some(Err(e)) => {
+                println!("camera: photo not saved: {e:?}");
+                self.say(card_trouble(t, e), Style::Bad);
+            }
+            None => {}
+        }
+    }
+    /// Writes what is left of the photo: before anything else takes the card, the camera or the power.
+    pub fn finish(&mut self, s: &Settings, store: &mut Store) {
+        while store.saving() {
+            apx::service();
+            self.save(s, store);
+        }
+    }
+
     fn take(&mut self, board: &mut Board, s: &Settings, store: &mut Store) {
         let t = s.lang.text();
+        if store.saving() {
+            sound::play(0, Tone::new(Wave::Square, 220, 120).volume(150));
+            return self.say(t.saving, Style::Bad);
+        }
         // the shutter's click, heard out before the photo
         sound::play(0, Tone::new(Wave::Noise, 5000, 70).volume(200));
         apx::time::delay_ms(120);
-        let from = Instant::now();
         let mut photo = match self.camera.take_photo() {
             Ok(p) => p,
             Err(e) => {
@@ -146,23 +186,25 @@ impl Photography {
         if s.stamp {
             stamp(&mut photo);
         }
-        let saved = store.save_photo(&photo);
-        match &saved {
-            Ok(name) => println!("camera: saved /PHOTO/{name} in {} ms", from.ms_since()),
-            Err(e) => println!("camera: photo not saved: {e:?}"),
+        if s.print {
+            self.page.photo(&photo);
         }
-        let mut failure = saved.as_ref().err().map(|&e| match e {
-            CardError::NoCard | CardError::NoFilesystem => t.no_card,
-            CardError::Full => t.card_full,
-            _ => t.card_error,
-        });
+        let mut failure = None;
+        match store.start_photo() {
+            Ok(name) => println!("camera: saving /PHOTO/{name}"),
+            Err(e) => {
+                println!("camera: photo not saved: {e:?}");
+                failure = Some(card_trouble(t, e));
+            }
+        }
         // the lowest level: the print's current would take the voltage lower still
         let empty = battery::read().is_some_and(|b| b.level == 0 && !b.external);
         if s.print && empty {
             println!("camera: not printed: battery low");
             failure = Some(t.battery_low);
         } else if s.print {
-            self.page.photo(&photo);
+            // the file first: nothing is written while the head heats
+            self.finish(s, store);
             if s.dots {
                 self.page.dither();
             }
@@ -181,11 +223,19 @@ impl Photography {
             };
         }
         let _ = self.camera.resume();
-        match (failure, saved) {
-            (Some(f), _) => self.say(f, Style::Bad),
-            (None, Ok(name)) => self.say(&format!("{} {}", t.saved, name), Style::Good),
-            (None, Err(_)) => {}
+        match failure {
+            Some(f) => self.say(f, Style::Bad),
+            // the shot stays a moment, then the live picture runs on while the file is written
+            None => self.held = (!s.print).then(Instant::now),
         }
+    }
+}
+
+fn card_trouble(t: &'static crate::lang::Texts, e: CardError) -> &'static str {
+    match e {
+        CardError::NoCard | CardError::NoFilesystem => t.no_card,
+        CardError::Full => t.card_full,
+        _ => t.card_error,
     }
 }
 

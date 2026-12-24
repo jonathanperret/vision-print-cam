@@ -118,6 +118,8 @@ pub struct Camera {
     armed_since: Instant,
     /// The digital zoom in tenths, 10 (none) to [`ZOOM_MAX`].
     zoom: u32,
+    /// The photo buffer holds the last photo taken.
+    kept: bool,
     pictures: u32,
     errors: u32,
     restarts: u32,
@@ -144,7 +146,7 @@ impl Camera {
             return None;
         }
         TAKEN.store(true, Ordering::Relaxed);
-        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, pictures: 0, errors: 0, restarts: 0, #[cfg(feature = "webcam")] full: false })
+        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, #[cfg(feature = "webcam")] full: false })
     }
     pub fn state(&self) -> State {
         self.state
@@ -356,6 +358,7 @@ impl Camera {
     /// (460,800 bytes), on a cache line boundary and nobody else's while the capture runs.
     #[cfg(feature = "webcam")]
     pub(crate) fn poll_full(&mut self, second: *mut u8) -> Option<(&[u8], &[u8])> {
+        self.kept = false;
         const LUMA: usize = PHOTO_WIDTH * PHOTO_HEIGHT;
         let buffer = |n: usize| if n == 0 { (&raw mut PHOTO).cast::<u8>() } else { second };
         if self.state != State::Live {
@@ -420,6 +423,7 @@ impl Camera {
         }
         crate::display::wait_idle();
         self.capture_off();
+        self.kept = false;
         let photo = &raw mut PHOTO;
         let (luma, chroma) = unsafe { (&raw mut (*photo).luma as *mut u8, &raw mut (*photo).chroma as *mut u8) };
         hand_over(photo);
@@ -441,7 +445,15 @@ impl Camera {
             enlarge::<1>(&mut photo.luma, PHOTO_WIDTH, PHOTO_HEIGHT, x, y, w, h);
             enlarge::<2>(&mut photo.chroma, PHOTO_WIDTH / 2, PHOTO_HEIGHT / 2, x / 2, y / 2, w / 2, h / 2);
         }
+        self.kept = ok;
         if ok { Ok(Photo { camera: self }) } else { Err(CameraError::NoPicture) }
+    }
+    /// The last photo taken, again: it stays through live pictures, until the next photo or a webcam.
+    pub fn last_photo(&mut self) -> Option<Photo<'_>> {
+        if !self.kept {
+            return None;
+        }
+        Some(Photo { camera: self })
     }
     fn wait_photo(&mut self) -> bool {
         let from = Instant::now();

@@ -145,6 +145,9 @@ impl App {
         }
         self.page = page;
         self.stale = true;
+        if page == Page::Usb {
+            self.photography.finish(&self.settings, &mut self.store);
+        }
         self.look_for_card();
         match page {
             Page::Photo => {
@@ -222,6 +225,11 @@ impl App {
         self.stale = true;
     }
 
+    fn off(&mut self) -> ! {
+        self.photography.finish(&self.settings, &mut self.store);
+        apx::power_off();
+    }
+
     fn sleep(&mut self, dark: bool) {
         println!("camera: screen {}", if dark { "off" } else { "on" });
         self.dark = dark;
@@ -265,8 +273,9 @@ impl App {
             self.key(key);
         }
         self.photography.zooming = self.repeat.held();
+        self.photography.save(&self.settings, &mut self.store);
         if self.power_down.is_some_and(|since| since.ms_since() >= 2000) {
-            apx::power_off();
+            self.off();
         }
         // ticks wrap after 36 hours, far past the longest wait here
         let idle = self.used.ticks_since() / apx::time::TICK_HZ;
@@ -284,7 +293,7 @@ impl App {
         let unplugged = self.plugged.ticks_since() / apx::time::TICK_HZ;
         if self.settings.off != 0 && idle.min(unplugged) >= 60 * self.settings.off as u32 {
             println!("camera: unused for {} min", self.settings.off);
-            apx::power_off();
+            self.off();
         }
         if !self.dark && self.settings.saver != 0 && idle >= 60 * self.settings.saver as u32 {
             self.sleep(true);
