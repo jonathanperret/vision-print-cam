@@ -207,6 +207,8 @@ pub struct Emu<H: Host> {
     /// The address of the last `l.lwa`, until an `l.swa`.
     pub(crate) reserved: u32,
     pub(crate) icache: cpu::Cache,
+    /// When there is one, the PC is added each time the CPU goes to another 16-byte line of code in RAM: what the code cache is asked for.
+    pub code_trace: Option<Vec<u32>>,
     pub(crate) dcache: cpu::Cache,
     pub(crate) memory: (u64, u64, u32),
     pub(crate) ddr: Box<[u8; DDR_SIZE as usize]>,
@@ -324,6 +326,7 @@ impl<H: Host> Emu<H> {
             mac: 0,
             reserved: u32::MAX,
             icache: cpu::Cache::new(),
+            code_trace: None,
             dcache: cpu::Cache::new(),
             memory: (0, 0, 0),
             ddr: boxed(0u8),

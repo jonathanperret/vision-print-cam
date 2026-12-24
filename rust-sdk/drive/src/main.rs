@@ -188,6 +188,7 @@ fn show_palette(board: &mut Board, game: &Game, colours: &mut [palette::Rgb; 256
 
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
+    apx::load_internal_code!();
     let mut board = Board::init();
     println!("DRIVE: build {}", apx::BUILD_ID);
     let mut printer = Printer::init();

@@ -54,6 +54,7 @@ mod exit;
 pub mod flash;
 pub use jt5295::heap;
 pub mod hold;
+pub mod internal;
 #[cfg(feature = "jpeg")]
 pub mod jpeg;
 pub mod keyicon;
