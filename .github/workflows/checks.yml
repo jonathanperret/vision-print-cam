@@ -53,15 +53,17 @@ jobs:
           python3 -m pip install -q --break-system-packages pyelftools pillow
           echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
 
-      # Two builds at once. devices comes from its sources: its checks need the symbols, and only the stripped devices.elf is in Git (LC_ALL: the build ID depends on the sorting order).
-      - name: The emulator and devices
+      # Builds at once. devices and camera-app come from their sources: their checks need the symbols, and only the stripped .elf files are in Git (LC_ALL: the build ID depends on the sorting order).
+      - name: The emulator, devices and camera-app
         run: |
           (cd emu && cargo build --release -p vpcemu) > emu.log 2>&1 & emu=$!
           LC_ALL=C make -C rust-sdk/devices > devices.log 2>&1 & devices=$!
+          LC_ALL=C make -C rust-sdk/camera-app > camera-app.log 2>&1 & camera=$!
           python3 re/prepare.py
           bad=0
           wait $emu || { tail -40 emu.log; bad=1; }
           wait $devices || { tail -40 devices.log; bad=1; }
+          wait $camera || { tail -40 camera-app.log; bad=1; }
           exit $bad
 
       - name: Checks

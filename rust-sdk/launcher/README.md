@@ -38,7 +38,7 @@ Memory (`launcher.ld`), all at the top of the RAM:
 
 | From | What | In `launcher.elf` |
 |---|---|---|
-| `0x02358000` | heap, screen buffers | no |
+| `0x02350000` | heap, variables, screen buffers | no, but the variables are cleared |
 | `0x023bc000` | menu and SDK | yes |
 | `0x023f2000` | kernel, 24 KB (24,208 bytes used, 21,060 of them in the file) | yes |
 | `0x023f8000` | stack, 32 KB, to the end | no |
@@ -80,7 +80,7 @@ The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `
 
 ## The programs
 
-Each program's `make` gives `build/NAME.elf`: `hello` (`example`), `demo`, `previewr` (`preview-rs`), `keys` (`keymeasure`), `devices`, `pd1000`,
+Each program's `make` gives `build/NAME.elf`: `hello` (`example`), `demo`, `previewr` (`preview-rs`), `keys` (`keymeasure`), `devices`, `camera` (`camera-app`), `pd1000`,
 `drive` and `windup`; `doom/image/` has `doom.elf`, which holds the game data. All but `previewr` are in Git.
 
 They are ordinary ELF files, as `readelf -hlnW` shows, without symbols or sections, and with a note: the camera they are for, a build ID and a

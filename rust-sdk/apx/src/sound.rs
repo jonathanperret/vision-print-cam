@@ -3,6 +3,7 @@
 //! [`crate::service`] keeps it fed.
 use crate::global::Global;
 use crate::sys;
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 pub const RATE: u32 = 16_000;
 const BLOCK: usize = 1024;
@@ -173,7 +174,6 @@ static SYNTH: Global<Synth> = Global::new(Synth { ready: false, next: 0, voices:
 struct Blocks([[i16; BLOCK]; 2]);
 
 // DMA buffers: 32-byte aligned, whole cache lines (2048 bytes each), in DDR, as apx_audio_play() requires.
-#[unsafe(link_section = ".screen_buffer.apx_audio")]
 static mut BLOCKS: Blocks = Blocks([[0; BLOCK]; 2]);
 
 pub(crate) fn init() -> bool {
@@ -185,6 +185,11 @@ pub(crate) fn init() -> bool {
     }
     SYNTH.with(|s| s.ready = ok);
     ok
+}
+
+/// The speaker's level, 0 (silent) to 100. It starts at 70.
+pub fn set_volume(percent: u32) {
+    unsafe { sys::apx_audio_volume(percent.min(100)) };
 }
 
 /// Plays `tone` on `voice` (0..3), replacing what it was playing.
@@ -268,7 +273,7 @@ pub fn stats() -> (u32, u32) {
 }
 
 /// Silences every voice and stops the speaker's DMA; [`crate::service`] starts it again. For the printer, which wants nothing running.
-#[cfg(feature = "printer")]
+#[cfg(any(feature = "printer", feature = "avi"))]
 pub(crate) fn halt() {
     stop_all();
     SYNTH.with(|s| {
@@ -278,7 +283,21 @@ pub(crate) fn halt() {
     });
 }
 
+static LENT: AtomicBool = AtomicBool::new(false);
+
+/// Gives the speaker to someone else (the video player), or takes it back.
+#[cfg(feature = "avi")]
+pub(crate) fn lend(lent: bool) {
+    if lent {
+        halt();
+    }
+    LENT.store(lent, Relaxed);
+}
+
 pub(crate) fn pump() {
+    if LENT.load(Relaxed) {
+        return;
+    }
     SYNTH.with(|s| {
         if !s.ready {
             return;

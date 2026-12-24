@@ -29,26 +29,39 @@ sound at 32 kHz from the microphone; also in QuickTime (owner: "works great"). T
 this camera. When the camera is swung, upright lines lean and bend: that is the sensor reading its rows one after the other (rolling shutter),
 about 32 ms from top to bottom by the timing in `appotech-sdk/research/camera-controls.md`. It is not tearing: no frame of the owner's recording has a break. Not tried: Windows, Linux.
 
+**Its second build on the camera** (`b9de8dc526bbd1d2`, same Mac, Photo Booth): the picture on the screen, but no video on the computer. After a
+computer closes the video in the middle of a frame, the SDK's endpoint stays claimed or busy and nothing more goes: the emulator's computer,
+closing and reopening that way, gives the same log, also with the first build. So the fault was there all along; that macOS closes like this is
+inferred. `apx::webcam` now resets the endpoint and logs its state (`apx: webcam: no frame for ...`, then `uvc s0:` and `dcd ep2:`). The new
+screen labels have run in the emulator only; the reset ran on the camera (`e05d34beaac25a29`): video came back after each reopen.
+
 On the BACK page:
 
 - **SHUTTER, the card as a USB disk** (`apx::usbdisk`): the program gives the card to the computer, and mounts it again
   when the computer ejects it or the cable is pulled. Eject before pulling: an unmount alone is not seen.
 - **PRINT, webcam** (`apx::webcam`): 640 x 480 or 320 x 240 Motion JPEG (`apx::jpeg`) and the microphone (`apx::mic`). M changes lens, BACK leaves, as does pulling the cable.
+  The screen shows the live picture, with a red dot while the computer receives it. UP and DOWN set the longest exposure the sensor may
+  take (`apx::exposure`), 10 ms a press from 10 to 80 ms, slowly on while held; a band shows the value on its scale for 2 s, with the camera's
+  pictures a second. Until a key is pressed the cap is 50 ms and lets itself grow in the dark; a chosen one stays, also over M and leaving the
+  webcam. M says which lens for 2 s. The exposure the sensor actually uses is not read; 10 ms has not been tried on the camera.
 
 While either runs the debug link of `tools/apxd.py` is gone; it comes back afterwards.
 
 ## The media test program
 
-`make NAME=media` builds `build/media/media.elf` from [src/media.rs](src/media.rs), for `apx`'s JPEG and microphone modules (emulator only so far).
+`make NAME=media` builds `build/media/media.elf` from [src/media.rs](src/media.rs), for `apx`'s JPEG, microphone and video (`avi`) modules (video has run in the emulator only).
 It decodes the files of the card's `/IN` and writes what it made into `/OUT`.
 
 | Key | Action |
 |---|---|
 | UP, DOWN | show the next or previous file of `/IN` |
-| BACK | decode all of them to the screen and to the printer's page, results in `/OUT` (raw, for the checks) |
+| BACK | decode all of them to the screen and to the printer's page, results in `/OUT` (raw, for the checks); play the AVI files |
 | SHUTTER | take a photo, save it in `/OUT` as JPEG at qualities 90, 60 and 30 |
 | PRINT | print the file shown |
 | M | record four seconds of sound, save them as `/OUT/MIC.WAV` |
+| POWER, short | film two pieces of three seconds, `/VIDEO/MOV00001.AVI` and `MOV00002.AVI`, then play the first (SHUTTER pauses, BACK stops). Three seconds: off |
+
+A file of `/IN` whose name ends in `.AVI` is played when UP or DOWN comes to it.
 
 ## Using the modules
 
@@ -87,9 +100,8 @@ The card, flash and USB modules need their C files linked; the [Makefile](Makefi
 - What stops a job: no paper, a hot head, wrong pins, 18 s with the supply on; a pulse is at most 120 units. photo-print's five seconds between
   jobs went on 2026-12-23 (owner: the stock firmware has no such wait), and so did its refusal of mostly black pages, left out of the port.
   Its count of 16 jobs per launch was the program's own and is not repeated. A panic drives the strobe low before anything else.
-- **The flash cannot be written:** the erase and program functions are not declared. The SDK's drivers also answer commands of the USB
-  debug link (erase and program the flash, write raw sectors, format the card); the Makefile renames those entry points so the linker drops
-  them, and fails if any of that code is in the image. (Without the renaming it is, and the build does fail: tried.)
+- **The program never writes the flash:** `apx` does not declare the erase and program functions. The SDK's drivers do answer commands of the USB
+  debug link to erase and program the flash, write raw sectors and format the card, if a computer sends them.
 - The card stays on one data line: the others are the printer's motor.
 
 `apx::sound` is a feature (on by default) that images without sound, like this one, leave off.
@@ -113,7 +125,6 @@ emulator**, 16 runs with photo-print's checks (since that evening `run_emu_check
 | Flash | all 2 MiB have the CRC of `dumps/stock-flash.bin`, in every run |
 | Card | a file read whole; photos saved as `IMG0001`, `IMG0002`, and `IMG0042` beside an existing `IMG0041`; read back by a FAT32 reader of the check's own: every pixel right, the other files unchanged, no lost cluster |
 | No card; an unformatted card | said so; the unformatted card left untouched |
-| Register writes, in the runs and in the disassembly | the flash and card drivers change only the bits listed in `tools/p5check.py`; everything else as photo-print's rules allow; nothing but photo-print's code writes while the head's supply is on |
 
 ![live picture](shots/live.png) ![the text page as the emulator draws the paper](shots/page-paper.png)
 
