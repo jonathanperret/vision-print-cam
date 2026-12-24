@@ -9,6 +9,9 @@
 //! - For a test run from the computer ([`crate::remote`], `tools/camtest.py`): KEYS (32; address = keys, bit n = key n of `Key::ALL`;
 //!   length = for how many ms, 0 lets go), SHOT (33; takes a picture of the screen: answers 0 ask again, 1 ready, 2 none, 3 no memory) and
 //!   PIXELS (34; address = from which byte of its NV21).
+//! - For putting files on the card (`tools/camput.py`): HANDOVER (35; address 1 asks for it, 0 only asks how things stand): answers two
+//!   bytes, a [`Handover`] and how many times the card has been given (a hand-over can be over before it is asked about again). The program does the handing over ([`handover_asked`], [`card_given`]), and says when it must not
+//!   ([`busy_with`]).
 //!
 //! BOOTROM, restart and power off are done by [`poll`], after the answer has gone: the camera leaves the bus first, so that the computer
 //! does not take the disk for the loader. A program that is in the middle of writing a file may [`hold`] them back for 5 s at most.
@@ -17,12 +20,14 @@
 //! The program's Makefile must compile TinyUSB's `usbd.c` **without `-flto`**, or its empty default stays.
 use crate::{println, sys};
 use core::cell::UnsafeCell;
+use core::fmt::Write as _;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 const REQUEST: u8 = 0xa0;
 const KEYS: u8 = 32;
 const SHOT: u8 = 33;
 const PIXELS: u8 = 34;
+const HANDOVER: u8 = 35;
 const HEADER: usize = 24;
 const PAYLOAD: usize = 4096;
 const STAGE_SETUP: u8 = 1;
@@ -70,6 +75,69 @@ unsafe extern "C" {
     #[cfg(feature = "card")]
     fn apx_sd_sync() -> i32;
     fn apx_usb_mode() -> u32;
+}
+
+/// What HANDOVER answers.
+#[repr(u8)]
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Handover {
+    /// The program has the card.
+    Program = 0,
+    /// The computer has asked for it.
+    Asked = 1,
+    /// The computer has it, read and write.
+    Computer = 2,
+    /// Not while filming, printing, being a webcam.
+    Filming = 10,
+    Printing = 11,
+    Webcam = 12,
+    /// This program does not hand its card over.
+    Never = 13,
+}
+/// Bit 0: the program hands over; the rest: [`Handover`] as it stands.
+static OFFERED: AtomicBool = AtomicBool::new(false);
+static CARD: AtomicU32 = AtomicU32::new(0);
+static GIVEN: AtomicU32 = AtomicU32::new(0);
+static BUSY: AtomicU32 = AtomicU32::new(0);
+
+/// Says that this program hands its card to a computer that asks: it then watches [`handover_asked`].
+pub fn offer_handover() {
+    OFFERED.store(true, Relaxed);
+}
+/// Whether a computer waits for the card. Answered by [`card_given`].
+pub fn handover_asked() -> bool {
+    CARD.load(Relaxed) == Handover::Asked as u32
+}
+/// The computer has the card (`true`), or the program has it (again, or still).
+pub fn card_given(given: bool) {
+    if given {
+        GIVEN.store(GIVEN.load(Relaxed).wrapping_add(1), Relaxed);
+    }
+    CARD.store(if given { Handover::Computer as u32 } else { Handover::Program as u32 }, Relaxed);
+}
+/// What the program is in the middle of, during which the card is not handed over; `None` when that is over.
+pub fn busy_with(what: Option<Handover>) {
+    BUSY.store(what.map_or(0, |w| w as u32), Relaxed);
+}
+fn handover(ask: bool) -> u8 {
+    let (card, busy) = (CARD.load(Relaxed), BUSY.load(Relaxed));
+    if !ask || card != Handover::Program as u32 {
+        card as u8
+    } else if !OFFERED.load(Relaxed) {
+        Handover::Never as u8
+    } else if busy != 0 {
+        println!("apx: usb: the computer asks for the card: refused, {}", match busy { 10 => "filming", 11 => "printing", _ => "being a webcam" });
+        busy as u8
+    } else {
+        println!("apx: usb: the computer asks for the card");
+        CARD.store(Handover::Asked as u32, Relaxed);
+        Handover::Asked as u8
+    }
+}
+
+/// Whether a request to leave waits to be done: a program in the middle of a film finishes it now.
+pub fn leaving() -> bool {
+    ACTION.load(Relaxed) != 0
 }
 
 /// While true, a request to leave waits (5 s at most).
@@ -157,6 +225,11 @@ fn answer(asked: &[u8], answer: &mut [u8; HEADER + PAYLOAD]) -> usize {
         crate::remote::press(address as u8 & 0x7f, word(asked, 16));
     } else {
         match operation {
+            HANDOVER => {
+                body[0] = handover(address == 1);
+                body[1] = GIVEN.load(Relaxed) as u8;
+                output = 2;
+            }
             SHOT => {
                 body[0] = crate::remote::ask_picture() as u8;
                 output = 1;
@@ -167,12 +240,19 @@ fn answer(asked: &[u8], answer: &mut [u8; HEADER + PAYLOAD]) -> usize {
                 let written = core::fmt::write(
                     &mut text,
                     format_args!(
-                        "{{\"protocol\":1,\"board\":\"vision-211646\",\"build_id\":\"{}\",\"max_payload\":4096,\"link\":\"{}\",\"log_dropped\":{}}}",
+                        "{{\"protocol\":1,\"board\":\"vision-211646\",\"build_id\":\"{}\",\"max_payload\":4096,\"link\":\"{}\",\"log_dropped\":{}",
                         crate::BUILD_ID,
                         link(),
                         unsafe { apx_log_dropped() }
                     ),
-                );
+                )
+                .and_then(|()| match crate::previous_exception() {
+                    Some([vector, address, pc, lr]) => core::fmt::write(
+                        &mut text,
+                        format_args!(",\"previous_exception\":{{\"vector\":{vector},\"address\":{address},\"pc\":{pc},\"lr\":{lr}}}}}"),
+                    ),
+                    None => text.write_str("}"),
+                });
                 if written.is_ok() {
                     output = text.used;
                 } else {

@@ -19,6 +19,9 @@
 //! let mut board = apx::Board::init();
 //! loop {
 //!     apx::service();
+//!     if board.quit_asked() {
+//!         apx::exit();
+//!     }
 //!     while let Some(ev) = board.keys.next_event() { /* ... */ }
 //!     board.frame.clear(apx::display::Idx(0));
 //!     board.display.present(&board.frame);
@@ -50,6 +53,7 @@ mod exit;
 pub mod flash;
 #[cfg(feature = "global-allocator")]
 pub mod heap;
+pub mod hold;
 pub mod internal;
 #[cfg(feature = "jpeg")]
 pub mod jpeg;
@@ -130,6 +134,9 @@ impl Board {
             sys::apx_usb_init();
             sys::apx_buttons_init();
         }
+        if let Some([vector, address, pc, lr]) = previous_exception() {
+            println!("apx: the run before ended in an exception: vector {vector:x}, address {address:08x}, pc {pc:08x}, lr {lr:08x}");
+        }
         let display = Display::init();
         let frame = Frame::take();
         Board {
@@ -140,6 +147,30 @@ impl Board {
             sound: sound::init(),
         }
     }
+
+    /// Whether the user wants out: POWER held three seconds. Ask at every turn of the program's loop, and on `true` call [`exit`]. While
+    /// POWER is held a gauge fills up on the screen, also when the program sends no picture ([`hold`]).
+    pub fn quit_asked(&mut self) -> bool {
+        self.quit_asked_by(self.keys.held(Key::Power))
+    }
+
+    /// [`quit_asked`](Self::quit_asked) for a program that reads the ladder itself ([`multikeys::Reader`]), which leaves [`Keys`] blind:
+    /// `power` is whether it finds POWER down.
+    pub fn quit_asked_by(&mut self, power: bool) -> bool {
+        let asked = hold::quit_asked(power);
+        self.display.refresh_gauge();
+        asked
+    }
+}
+
+/// The exception that ended the run before this one, if the record lived through whatever ran since: vector, faulting address
+/// (SPR 0x30), program counter (0x20) and link register. A hang that the watchdog ended leaves none.
+pub(crate) fn previous_exception() -> Option<[u32; 4]> {
+    unsafe extern "C" {
+        fn apx_exception_previous(out: *mut [u32; 15]) -> i32;
+    }
+    let mut r = [0; 15];
+    (unsafe { apx_exception_previous(&mut r) } != 0).then(|| [r[0], r[2], r[1], r[5]])
 }
 
 /// Serves the USB debug link, the keys, the screen DMA, the watchdog, the UART, and the speaker. Call it often: the key ladder

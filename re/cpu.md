@@ -32,6 +32,13 @@ At start the program writes new code at an address it has just run, 15 times for
 The build before this one (`3b4f8539b27991d2`) used the second way: it hung at "code size, 2K", and the watchdog restarted the camera. The builds of
 `irqtests` run that day used it too.
 
+This applies to a program's own start too (2026-12-24, camera). The stock firmware leaves the instruction cache on; a program launched from it starts with
+lines of stock code at addresses it occupies, and builds hung at most starts until the start-up code turned both caches off and emptied the instruction
+cache (`startup.S` of the SDK). One build, launched from the stock firmware, one launch at a time, 15:26 to 15:33, with one thing put away by a few
+instructions in front of its own start (`tools/bootmarks.py clean --only`): instruction cache 3 of 3 started; interrupts 0 of 3; data cache 0 of 3;
+nothing 0 of 3. The same build with the new start-up code: 3 of 3. Started from a running program of ours, which has the caches off when it hands
+over, it always started (6 of 6).
+
 ## Caches
 
 Two of 8 KB, one for data and one for code; 16-byte lines, 2 ways. A miss costs about 41 cycles in all for a load or a store (stores load the line first),

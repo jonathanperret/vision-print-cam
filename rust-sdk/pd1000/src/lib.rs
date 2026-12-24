@@ -20,6 +20,7 @@ use apx::sensor::{self, ACK, IdRead, Phase, RESULT_NAMES, SKIPPED, TIMEOUT};
 use apx::printhead::{self, Outcome};
 use apx::{capture, println, sys};
 use core::mem::MaybeUninit;
+use core::sync::atomic::{AtomicU32, Ordering};
 use pd1000_core::{hunt::Engine, lcd, receipt, sound};
 
 // ------------------------------------------------------------------------------------------------------------------ constants
@@ -39,7 +40,6 @@ const TICKET_BYTES: usize = receipt::DOTS * receipt::LINES;
 const FRAME_TIMEOUT_TICKS: u32 = TICKS_PER_S; // photo-print: the SDK gives a frame one second
 const PHOTO_TIMEOUT_TICKS: u32 = 3 * TICKS_PER_S / 2; // photo-print
 const AUTO_RESTARTS: u32 = 2; // photo-print
-const POWER_OFF_MS: u32 = 3000;
 const HOLD_MS: u32 = 1000;
 // The reticle is fixed at the centre: the player turns the camera, guided by the two analysers (owner, 2026-12-21). The game's
 // camera ports fix its column; this camera's first version also moved its row with UP / DOWN, which the owner found of no use.
@@ -201,6 +201,9 @@ fn display_idle() {
     }
 }
 
+/// When a picture was last sent (ms).
+static PRESENTED: AtomicU32 = AtomicU32::new(0);
+
 fn present() -> bool {
     display_idle();
     if display::status() != State::Ready {
@@ -235,6 +238,9 @@ fn present() -> bool {
             poll(); // survey.c polls the keys while it converts
         }
     }
+    let (luma, chroma) = panel.split_at_mut(plane);
+    apx::hold::draw_turned(luma, chroma);
+    PRESENTED.store(ms_now(), Ordering::Relaxed);
     unsafe { display::blit_nv21(0, 0, PANEL_W as u32, PANEL_H as u32, panel.as_ptr(), panel.as_ptr().add(plane), PANEL_PITCH as u32) }
 }
 
@@ -863,7 +869,6 @@ fn keys_state() -> u32 {
 }
 
 const K_SHUTTER: u32 = sys::apx_button_APX_BUTTON_SHUTTER;
-const K_POWER: u32 = sys::apx_button_APX_BUTTON_POWER;
 const K_M: u32 = sys::apx_button_APX_BUTTON_MODE;
 const K_PRINT: u32 = sys::apx_button_APX_BUTTON_PRINT;
 const K_BACK: u32 = sys::apx_button_APX_BUTTON_EXIT;
@@ -931,7 +936,7 @@ pub extern "C" fn main() -> i32 {
         }
     }
 
-    let (mut power_since, mut power_armed) = (0u32, false);
+    let mut gauge = false;
     let (mut back_since, mut m_since) = (None::<u32>, None::<u32>);
     let mut back_held_done = false;
     let mut m_held_done = false;
@@ -947,11 +952,16 @@ pub extern "C" fn main() -> i32 {
             println!("PD1000: keys pressed {:x} released {:x} state {:x}", pressed, released, state);
         }
         let now = ms_now();
-        // POWER held 3 s, once released since start (photo-print)
-        if state & K_POWER == 0 {
-            power_armed = true;
-            power_since = now;
-        } else if power_armed && now.wrapping_sub(power_since) >= POWER_OFF_MS {
+        let asked = apx::hold::quit_asked(state & sys::apx_button_APX_BUTTON_POWER != 0);
+        // without live pictures: the last one again, with the gauge or once more without it
+        let shown = apx::hold::shown().is_some();
+        let last = PRESENTED.load(Ordering::Relaxed);
+        if (shown || gauge) && now.wrapping_sub(last) >= 250 {
+            present();
+            PRESENTED.store(last, Ordering::Relaxed); // it is not a new one
+        }
+        gauge = shown;
+        if asked {
             println!("PD1000: end");
             flush_uart();
             sound_quiet();

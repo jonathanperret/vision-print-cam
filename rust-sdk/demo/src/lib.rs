@@ -48,7 +48,6 @@ pub struct Shell {
     pub started: Instant,
     pub perf: [Perf; 6],
     pub current: usize,
-    power_since: Option<Instant>,
     frame_start: Instant,
     window_start: Instant,
     window: [u64; 4], // frames, render, convert, wait (us) in the current second
@@ -63,7 +62,6 @@ impl Shell {
             started: now,
             perf: [Perf::default(); 6],
             current: 0,
-            power_since: None,
             frame_start: now,
             window_start: now,
             window: [0; 4],
@@ -88,13 +86,8 @@ impl Shell {
         while let Some(e) = self.board.keys.next_event() {
             events.push(e);
         }
-        if self.board.keys.held(Key::Power) {
-            let since = *self.power_since.get_or_insert_with(Instant::now);
-            if since.ms_since() >= 3000 {
-                self.leave();
-            }
-        } else {
-            self.power_since = None;
+        if self.board.quit_asked() {
+            self.leave();
         }
         events
     }
@@ -105,12 +98,6 @@ impl Shell {
 
     /// Ends a frame: sends it, waits for the next 1/30 s, keeps the figures.
     pub fn end(&mut self) {
-        if let Some(since) = self.power_since {
-            let ms = since.ms_since();
-            if ms > 300 {
-                ui::power_overlay(&mut self.board.frame, ms);
-            }
-        }
         let render = self.frame_start.us_since();
         self.board.display.present(&self.board.frame);
         let ds = self.board.display.stats();

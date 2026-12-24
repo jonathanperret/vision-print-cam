@@ -1,7 +1,7 @@
 //! Time, and the registers this program reads for its reports.
 use apx::sys;
 pub use apx::spr::read;
-pub use apx::time::{TICK_HZ as TICKS_PER_S, ms as ms_now, ticks};
+pub use apx::time::{TICK_HZ as TICKS_PER_S, ticks};
 
 /// soc.h apx_deadline_expired.
 pub fn expired(deadline: u32) -> bool {

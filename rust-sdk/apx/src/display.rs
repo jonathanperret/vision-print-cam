@@ -1,6 +1,7 @@
 //! The screen: a 320 x 240 picture of palette indices that the program draws in ([`Frame`], an embedded-graphics `DrawTarget`),
 //! a 256-colour [`Palette`], and [`Display::present`], which turns the picture into the NV21 planes the SDK's compositor DMA takes
 //! and queues them. Two plane sets are used in turn (as in the DOOM port), so the next picture can be drawn while one is sent.
+use crate::hold::{self, Layout, Under};
 use crate::{nv21, sys};
 use crate::time::Instant;
 use core::convert::Infallible;
@@ -230,8 +231,30 @@ impl Picture<'_> {
     }
 }
 
+/// What the POWER gauge covers in the last picture sent. The one Display uses it.
+static mut UNDER: Under = Under::new();
+/// A program that sent a picture within this time will send another with the gauge as it is by then; otherwise the last is sent again.
+const STILL_MS: u32 = 250;
+/// Between two of those.
+const GAUGE_MS: u32 = 33;
+
+/// The picture the screen shows, if it is still whole in memory.
+#[derive(Clone, Copy)]
+enum Last {
+    None,
+    /// Set 0 or 1 of [`PLANES`].
+    Plain(usize),
+    #[cfg(feature = "te-sync")]
+    Turned,
+}
+
 /// The screen. Made by [`crate::Board::init`].
 pub struct Display {
+    last: Last,
+    /// When the program sent it.
+    sent: Instant,
+    /// When the POWER gauge was last drawn in it; `None`: it is not in it.
+    gauge: Option<Instant>,
     ready: bool,
     cur: usize,
     /// The palette for [`nv21::convert`].
@@ -264,7 +287,7 @@ impl Display {
             planes.y[i].fill(0);
             planes.vu[i].fill(128);
         }
-        let mut d = Display { ready, cur: 0, table: [nv21::entry(0, 128, 128); 256], stats: DisplayStats::default(),
+        let mut d = Display { last: Last::None, sent: start, gauge: None, ready, cur: 0, table: [nv21::entry(0, 128, 128); 256], stats: DisplayStats::default(),
             #[cfg(feature = "te-sync")]
             rotated: None,
             #[cfg(feature = "te-sync")]
@@ -323,6 +346,8 @@ impl Display {
         let planes = unsafe { &mut *&raw mut PLANES };
         let t0 = Instant::now();
         self.convert(frame.px, &mut planes.y[cur], &mut planes.vu[cur], between);
+        self.gauge = put_gauge(Layout::Plain, &mut planes.y[cur], &mut planes.vu[cur]);
+        self.last = Last::None; // until this one is accepted
         self.stats.convert_us = t0.us_since();
         let t1 = Instant::now();
         loop {
@@ -359,6 +384,7 @@ impl Display {
         self.stats.wait_us = t1.us_since();
         crate::remote::screen_linear(planes.y[cur].as_ptr(), planes.vu[cur].as_ptr(), WIDTH);
         self.stats.frames += 1;
+        (self.last, self.sent) = (Last::Plain(cur), Instant::now());
         self.cur ^= 1;
         true
     }
@@ -464,6 +490,7 @@ impl Display {
         }
         // SAFETY: no transfer runs; see present_turned.
         let panel = unsafe { &mut *(&raw mut PLANES).cast::<Panel>() };
+        self.last = Last::None; // only these columns are in memory
         crate::remote::screen_writing();
         half(luma, chroma, step, panel, from, to, top..top + height, dim);
         let line = WIDTH - to;
@@ -512,6 +539,8 @@ impl Display {
         crate::remote::screen_writing();
         crate::keys::read_through();
         fill(self, panel);
+        self.gauge = put_gauge(Layout::Turned, &mut panel.luma, &mut panel.chroma);
+        self.last = Last::None;
         crate::keys::read_through();
         self.stats.convert_us = t0.us_since();
         // SAFETY: the planes are static, and every present waits for this transfer before writing them.
@@ -519,6 +548,7 @@ impl Display {
         crate::remote::screen_turned(panel.luma.as_ptr(), panel.chroma.as_ptr(), PANEL_PITCH);
         if sent {
             self.stats.frames += 1;
+            (self.last, self.sent) = (Last::Turned, Instant::now());
         } else {
             self.stats.dropped += 1;
         }
@@ -553,6 +583,52 @@ impl Display {
         }
     }
 
+    /// For a program that sends no new picture while POWER is held: sends the last one again with the gauge as it is now, or without it
+    /// once POWER is up. Does not wait for the screen.
+    pub(crate) fn refresh_gauge(&mut self) {
+        let ms = hold::shown();
+        let due = match (ms, self.gauge) {
+            (None, None) => false,
+            (Some(_), Some(drawn)) => drawn.ms_since() >= GAUGE_MS,
+            _ => true,
+        };
+        if !due || self.sent.ms_since() < STILL_MS || unsafe { sys::apx_display_status() } != sys::apx_display_state_APX_DISPLAY_READY {
+            return;
+        }
+        // SAFETY: the screen is READY, so no transfer reads the planes; Panel: see present_turned.
+        let (layout, luma, chroma): (_, &mut [u8], &mut [u8]) = unsafe {
+            match self.last {
+                Last::None => return,
+                Last::Plain(n) => (Layout::Plain, &mut (*&raw mut PLANES).y[n], &mut (*&raw mut PLANES).vu[n]),
+                #[cfg(feature = "te-sync")]
+                Last::Turned => {
+                    let panel = &mut *(&raw mut PLANES).cast::<Panel>();
+                    (Layout::Turned, &mut panel.luma, &mut panel.chroma)
+                }
+            }
+        };
+        let under = unsafe { &mut *&raw mut UNDER };
+        match (ms, self.gauge) {
+            (Some(ms), drawn) => {
+                if drawn.is_none() {
+                    under.keep(layout, luma, chroma);
+                }
+                hold::draw(ms, layout, luma, chroma);
+                self.gauge = Some(Instant::now());
+            }
+            (None, _) => {
+                under.put_back(layout, luma, chroma);
+                self.gauge = None;
+            }
+        }
+        let (width, height, pitch) = match layout {
+            Layout::Plain => (WIDTH, HEIGHT, WIDTH),
+            #[cfg(feature = "te-sync")]
+            Layout::Turned => (HEIGHT, WIDTH, PANEL_PITCH),
+        };
+        unsafe { sys::apx_display_blit_nv21(0, 0, width as u32, height as u32, luma.as_ptr(), chroma.as_ptr(), pitch as u32) };
+    }
+
     pub fn stats(&self) -> DisplayStats {
         let mut s = self.stats;
         unsafe {
@@ -574,6 +650,15 @@ impl Display {
             between();
         }
     }
+}
+
+/// The POWER gauge over a picture about to be sent, if it is to be shown; says when, for [`Display::gauge`].
+fn put_gauge(layout: Layout, luma: &mut [u8], chroma: &mut [u8]) -> Option<Instant> {
+    let ms = hold::shown()?;
+    // SAFETY: only the one Display comes here.
+    unsafe { &mut *&raw mut UNDER }.keep(layout, luma, chroma);
+    hold::draw(ms, layout, luma, chroma);
+    Some(Instant::now())
 }
 
 /// See [`Display::wait_idle`].

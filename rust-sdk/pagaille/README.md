@@ -7,7 +7,8 @@ floating point, no 3D hardware). RAM image: nothing is written to flash or card,
 
 ![Mars](shots/mars.png) ![The lake](shots/lac.png) ![A diploma for giving up, as the emulator draws it](shots/diplome-emu.png)
 
-**Emulator only so far.** On the web page: `?prog=pagaille`.
+**Ran on the camera** on 2026-12-24, build `48e8f2c6ebe35dc2`: two minutes of the title's race by itself, read over USB (figures below). Nobody has
+played it there yet, nor looked at the screen, heard it or printed. On the web page: `?prog=pagaille`.
 
 ## Keys
 
@@ -18,7 +19,7 @@ floating point, no 3D hardware). RAM image: nothing is written to flash or card,
 | UP | turbo while it lasts (it fills up again by itself, faster with slides and hops) | up |
 | SHUTTER | horn: whoever is close ahead moves over | start |
 | PRINT | from behind, or from the driver's seat | change the line |
-| POWER | pause; held 3 s: the end, back to the launcher if it started the game, or else off | |
+| POWER | pause; held 3 s (a gauge fills up): the end, back to the launcher if it started the game, or else off | |
 
 The vehicle accelerates by itself, because a second key beside UP is hard to read on this key ladder (`../drive/README.md`, "Two keys at once") and
 braking and steering together is not. With GAZ on `△`, UP is the accelerator and SHUTTER the turbo.
@@ -48,7 +49,16 @@ metres nearer than theirs. A new circuit is a dozen points and some colours in `
 - Diploma: 512 lines, 23 % heated, 32,768 pulses, longest 118 units, head supply on 12.2 s.
 - A lap takes the computer drivers about 60 to 95 s, a race two laps.
 
+## On the camera
+
+2026-12-24, build `48e8f2c6ebe35dc2`, from the program's log (five-second windows), the title's race on Le Bocage for 105 s:
+
+- 12.0 to 15.7 frames per second, the longest frame 95 ms. Drawing takes 49 to 66 ms on average, 78 at most; sending to the screen 7.8 ms.
+- The first circuit and picture: 831 ms. Sound: no underrun in 1652 blocks.
+
 ## Weak points
+
+- It is slow with everybody in view: 12 frames per second.
 
 - How hard the opponents are was set by calculation, not by playing.
 - Vehicles that follow closely, between the camera and the player's, are not drawn.

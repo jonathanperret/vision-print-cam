@@ -116,8 +116,10 @@ impl Video {
         };
         // the computer's reads of the card wait: they cost pictures
         apx::livedisk::hold_reads(true);
+        apx::usblink::busy_with(Some(apx::usblink::Handover::Filming));
         let end = self.film(board, s, t, &card, store, photography.camera());
         apx::livedisk::hold_reads(false);
+        apx::usblink::busy_with(None);
         store.give(card);
         end
     }
@@ -132,7 +134,6 @@ impl Video {
         let film = Film { width: PHOTO_WIDTH as u16, height: PHOTO_HEIGHT as u16, audio_rate: Some(RATE), max_ms: (s.looped > 0).then(|| s.looped as u32 * 60_000) };
         let mut samples = vec![0i16; 4096];
         let from = Instant::now();
-        let mut power: Option<Instant> = None;
         loop {
             let name = match store::new_video(card) {
                 Ok(name) => name,
@@ -153,17 +154,21 @@ impl Video {
             let (mut last, mut longest) = (None::<Instant>, 0);
             while status == Status::Recording && !stop {
                 apx::service();
+                // a launch or a restart asked for by the computer: the film is finished first
+                if apx::usblink::leaving() {
+                    println!("camera: the computer asks the camera to leave: the film is finished first");
+                    stop = true;
+                }
                 // the computer's questions; its reads wait (hold_reads), but none so long that it gives up
                 apx::livedisk::serve(apx::livedisk::TURN / 2, true, false);
                 while let Some(e) = board.keys.next_event() {
                     self.exposure.event(&e, camera);
                     match e.key {
                         Key::Shutter | Key::Back if e.pressed => stop = true,
-                        Key::Power => power = e.pressed.then(Instant::now),
                         _ => {}
                     }
                 }
-                if power.is_some_and(|p| p.ms_since() >= 2000) {
+                if board.quit_asked() {
                     (stop, off) = (true, true);
                 }
                 self.exposure.poll(camera);

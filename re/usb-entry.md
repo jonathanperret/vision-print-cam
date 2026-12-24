@@ -9,6 +9,12 @@ was tried on the camera.** What `emu/fuzz` checked in the emulator, by calling t
 The PC-connection task (`0x0200d7f8`) passes 0 if the card state (`0x02083d29`) is 4 and 1 otherwise. The other caller
 (`0x0200cab0`) passes 3, which changes nothing. So **no path to mode 2 was found**; it looks unused on this model.
 
+The PC-connection task picks the mode once, from the card state as it is then, and waits for nothing. The card gets to state 4 by a poll of its own
+(`0x0200d3e8`, from `0x0200d424`, at most once per 10 ticks): it is mounted only after 50 polls in a row that see it (counter `0x020796c4`); a mount that
+succeeds gives state 1, and the next poll state 4; one that fails is tried once more, and then gives state 2 until the card goes away. So a camera
+plugged in before its card is ready would come up as webcam only; that a slow card loses this race is **inferred**. The owner sees it regularly and fixes
+it by unplugging, turning the camera on, and plugging it in again.
+
 ## Drive commands (dispatcher `0x02041804`)
 
 | Command | Effect |
