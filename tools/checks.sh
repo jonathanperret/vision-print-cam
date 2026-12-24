@@ -1,14 +1,14 @@
 #!/bin/bash
-# Runs check suites of our programs in the emulator, by name, and says which failed. The whole lot is meant for GitHub
-# (.github/workflows/checks.yml): it keeps every core busy for minutes. Host only, nothing talks to a camera.
-#   tools/checks.sh NAME...      demo devices drive pd1000 wasm browser
-# Which of them a change needs: tools/choose_suites.py.
+# Runs check suites of our programs in the emulator, by name or all, and says which failed. The whole lot is meant for GitHub
+# (.github/workflows/checks.yml). Host only, nothing talks to a camera.
+#   tools/checks.sh [NAME...]      demo devices drive pd1000 wasm browser
 # Needs: emu built (cargo build --release -p vpcemu), python3 with pyelftools and pillow. Output: checks-out/NAME.txt
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$PWD OUT=$PWD/checks-out; mkdir -p "$OUT"
 # lines that look like failures but are not, or were there before (each explained in the suite named)
 EXPECTED='problems: none'
 bad=0
+[ $# -gt 0 ] || set -- demo devices drive pd1000 wasm browser
 for name in "$@"; do
     case $name in
         demo) dir=rust-sdk/demo run="./run-emu.sh panic" ;;

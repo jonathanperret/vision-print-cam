@@ -45,7 +45,7 @@ VPCEMU_SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6,804c=0000dbfc
 
 On the camera (owner, from the Mac; RAM only, gone at power-off):
 
-1. Copy `rust-sdk/pd1000/build/PD1000.APX` (pd1000, build `4edc72e47faaf1ed` for the run below; the file now holds `7ff302303b9fe4c8`, not yet run on the camera, packed with `pack_app.py`) into a folder `APPS` on the 2 GB FAT32 card
+1. Copy `rust-sdk/pd1000/build/PD1000.APX` (pd1000, build `4edc72e47faaf1ed` for the run below; the file now holds `7ff302303b9fe4c8`, which has run over USB but not from the card, packed with `pack_app.py`) into a folder `APPS` on the 2 GB FAT32 card
    (the owner's data stays as it is; the launcher only reads).
 2. `.venv/bin/python tools/ramlaunch.py sdboot/build/SDBOOT.APX`.
 3. The screen lists `PD1000.APX`; SHUTTER starts it. Expect the game as when launched over USB.
@@ -144,8 +144,8 @@ the hardware entry (short the flash lines while plugging USB in, `apxtool rom-re
 ## The programs as `.APX` files
 
 `make` in each program's folder also makes its `.APX` file in `build/`: `HELLO`
-(`rust-sdk/example`), `DEMO`, `PREVIEWR` (`preview-rs`), `KEYS` (`keymeasure`), `DEVICES`, `PD1000`, `DRIVE` (`rust-sdk/`) and `DOOM` (in the
-submodule's `firmware/build/vision-211646/`). Those of the Rust programs whose builds are in Git are there too. The launcher lists the
+(`rust-sdk/example`), `DEMO`, `PREVIEWR` (`preview-rs`), `KEYS` (`keymeasure`), `DEVICES`, `PD1000`, `DRIVE` (`rust-sdk/`) and `DOOM` (`doom/image/`,
+where `make` puts it beside the Makefile). Those of the Rust programs whose builds are in Git are there too. The launcher lists the
 first 12 files it finds. All of them were started from the launcher in the emulator on 2026-12-23; on the camera only `PD1000.APX` has been.
 
 `DOOM.APX` contains the game data, compressed; it is in Git as `doom/image/DOOM.APX`.
@@ -154,6 +154,6 @@ first 12 files it finds. All of them were started from the launcher in the emula
 
 | Path | What |
 |---|---|
-| `build/SDBOOT.APX`, `build/sd-boot.elf` | the launcher for this board (step 1) |
+| `build/SDBOOT.APX` | the launcher for this board (step 1) |
 | `SD-PINS.md` | the SD driver's register writes against the stock firmware's (static analysis) |
 | `appotech-sdk-sd-pins.patch` | the SDK change above, to apply to the fork |

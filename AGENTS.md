@@ -47,7 +47,7 @@ the long version of this file as of 2026-12-23), with a line here only if others
 | Screen | NV3030B, 240 x 320 native, 8-bit bus, RGB565. Held normally (landscape), the panel's origin is at the top right, its 240 axis runs down, its 320 axis right to left. Panel table at flash `0x7e600`, sent with `20` in place of its `21` (else colours are inverted when the CPU sends the pixels). Tearing line PE3, period 624/32768 s; for a tear-free picture send frames in panel order (`MADCTL 00`) from that event (`APX_LCD_TE_SYNC`) |
 | Screen reset, backlight | Reset: the SoC's own output (SPRs `886c`/`8874`, selector 2). Backlight: power chip register `0x54` bit 6 |
 | Keys | Seven on one resistor ladder, ADC channel 3, tolerance 29. Value read / SDK flag: POWER 6 / POWER, UP 131 / UP, SHUTTER 240 (254 another day) / SHUTTER, BACK 514 / EXIT, M 705 / MODE, PRINT 788 / PRINT, DOWN 916 / DOWN; idle 1023. UP, DOWN, POWER are left of the screen, BACK, M, PRINT right, SHUTTER on top. Each has its own resistor; DOWN, BACK, M and PRINT can be read two at a time, POWER hides all others (`re/keys/README.md`) |
-| Other pins | PA7: the blue of the status LED (1 = lit; seen 2026-12-23) and the paper sensor. The UART can use it too (route 6, which the BootROM selects); our programs put the UART's TX on no pin (`APX_UART_NO_PIN`), so their UART log is for the emulator only. They then leave PA7 as inherited: an output low after the stock firmware (camera logs of 2026-12-20). After a print it keeps the sensor's last reading, so it stays lit after "no paper" (level read on the camera). Its red, seen by the owner, is not on PA7: what drives it is unknown. PB0: lamp, active high. PB1: input set by the key driver |
+| Other pins | PA7: the blue of the status LED (1 = lit; seen 2026-12-23) and the paper sensor. The UART can use it too (route 6, which the BootROM selects); our programs put the UART's TX on no pin (`APX_UART_NO_PIN`), so their UART log is for the emulator only. They then leave PA7 as inherited: an output low after the stock firmware (camera logs of 2026-12-20). After a print it keeps the sensor's last reading, so it stays lit after "no paper" (level read on the camera). Its red is on whenever USB is plugged in and off otherwise (owner, 2026-12-23): not on PA7, so probably the charging circuit's own (inferred), nothing for our code to drive. PB0: lamp, active high. PB1: input set by the key driver |
 | Power-up | As the Action Vision (`apx_power_domain_enable`). A program started from the flash must do this before using the sensors; one started in RAM inherits it from the stock firmware (Julien Dorra's report, 2026-12-23). The same goes for selector 0 (`8868` bit 5, code 16 at the stock boot), needed before the ID probe (inferred from a second report); `stk_select` switches it on if it is off, tried in the emulator only. The printer's pins too: `printhead::cold_setup` (`rust-sdk/apx`), called by every printing program after `strobe_low`, sets them as the stock boot does (`0x0204a9dc`) if it has not run; printing after a flash boot tried in the emulator only (2026-12-23) |
 | Image sensors | Two, one at a time, both ID `39` at I2C `42/43`: index 0 is the front lens, index 1 the selfie lens (screen side; its picture is mirrored). I2C on PD13/PD15, **shared with the print head**; MCLK PD10; data and sync PD2..9, 11, 12, 14. Power-down, active high: PD1 (index 0), `8868` bit 12 (index 1). 640x480, about 12 frames per second. Working code: `rust-sdk/apx/src/sensor.rs`, `capture.rs`, `camera.rs`; analysis: `re/sensor/notes.md` |
 | Printer | 384 dots, all bit-banged: PB6 head supply (high on), PA9 strobe (high heats), PB5 latch (idle high), PD13 clock, PD15 data, motor PD0/PE10/PA3/PE11, paper sensor PA7 (0 = paper, 1 = none, both seen on the camera; valid only with PB6 on), thermistor PA6 on ADC 1 (stock refuses at 404 or less). Rows are laid out reversed across the 384 dots. The stock busy loops last 1.333 times their nominal time. Stock takes no pause between jobs. Working code: `rust-sdk/apx/src/printhead.rs`; notes: `re/printer/photo-print.md`, and of the earlier steps `re/printer/printer1.md` to `printer4.md` |
@@ -82,7 +82,7 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
 2. Unmount the card, then `.venv/bin/python tools/ramlaunch.py DIR/build/NAME.APX` (`--dry-run` opens no USB).
    It uploads what is in the file and starts it, nothing else.
    It works from stock mode, from a running image of ours, or from the loader.
-3. `tools/apxd.py`: `info`, `logs`, `follow`, `keys [seconds]`, `reboot`.
+3. `tools/apxd.py`: `info`, `logs`, `follow`, `keys [seconds]`, `read ADDR LENGTH [FILE]` (memory, hex), `reboot`.
 
 Do not ask the loader for a USB string it lacks (string 3 is suspected of breaking the next command). The broker's `seen` does not
 find a running image of ours (unexplained). USB trouble seen so far: end of [CAMERA-TESTS.md](CAMERA-TESTS.md).
@@ -93,16 +93,16 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
   driver are tested in detail, in `rust-sdk/devices`; a sample program gets a short run to see that it works, no more (owner, 2026-12-23).
 - What the SDK may write to the chip's registers is one list, `tools/sdk_writes.txt`: an unlisted register, pin bit or write site fails
   the checks. It guards the print head and motor: add to it only after finding the write in the sources, never to get a pass.
-- **Run the checks on GitHub, not on the owner's Mac, which overheats** (owner, 2026-12-23): push a branch named `check/...`; it runs what the branch's changes can affect (`tools/choose_suites.py`; by hand, `gh workflow run
-  checks.yml`, all or the suites named). Locally, only the one suite you need.
+- **Run the checks on GitHub, not on the owner's Mac, which overheats** (owner, 2026-12-23): push a branch named `check/...`; it runs every
+  suite, in two to three minutes (nothing for a change of notes only; by hand, `gh workflow run checks.yml`). Locally, only the one suite you need.
 - **Do not let the checks hold work up** (owner, 2026-12-23): push once per finished piece of work (each push cancels the branch's run before
-  it), and merge to main without waiting when the images have not changed or the new code has been seen working on the camera; the suites then
-  run after the merge (push the `check/...` branch first: once main has the commit, a new push finds nothing changed) and you fix what they find. Otherwise merge when green.
+  it), and merge to main without waiting when the images have not changed or the new code has been seen working on the camera; the suites
+  then run on the `check/...` branch after the merge and you fix what they find. Otherwise merge when green.
 - New programs are in Rust, using only the SDK and `rust-sdk/`. Do not add drivers to the C SDK (owner, 2026-12-23).
 - Every program's `make` also makes an `.APX` file (8.3 name) for the card launcher; list: `sdboot/README.md`. It is the only form
-  programs are launched and kept in Git in; the manifest and segment files are steps of the build. `doom/image/DOOM.APX` holds the
+  programs are launched and kept in Git in; **ELF files are not committed** (owner, 2026-12-23): `make` gives them, and GitHub's checks build `devices` from source. `doom/image/DOOM.APX` holds the
   shareware game data; the owner agreed to keep shareware data in this repository (2026-12-23).
-- Submodules: `appotech-sdk`, `Action_Digital_Kids_Camera_DOOM` (both on branch `vision-211646` of the owner's forks), `apxtool`
+- Submodules: `appotech-sdk` (branch `vision-211646` of the owner's fork), `apxtool`
   (unmodified). Push a fork before the commit here that points to it. TinyUSB must be initialised inside `appotech-sdk`.
 - One SDK for everything, `appotech-sdk`, since 2026-12-23 (the DOOM port had its own copy). Two options from that copy are off unless a
   Makefile asks: `APX_ADC_SPARSE_POLL=1` (keys polled only once per frame) and `APX_NO_STORAGE_COMMAND` (no card commands over USB).
@@ -111,7 +111,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
   `rust-sdk/REPORT.md`). Neither is in Git.
 - `.venv/`: `uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools`.
 - The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt and published from main by `.github/workflows/pages.yml`, from
-  committed files only. It runs the committed `.APX` files (`doom/image/DOOM.APX`: update it by hand after a rebuild); `emu/web/camera.png` is a picture of
+  committed files only. It runs the committed `.APX` files (`doom/image/DOOM.APX`: rebuilt by `make -C doom/image`); `emu/web/camera.png` is a picture of
   Julien Dorra's mock-up, third-party.
 
 ## Where things are
@@ -130,12 +130,12 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `sdboot/` | Launcher that starts images from the memory card. Ran, from RAM. `hook/`: the same at power-on, **would need the flash** |
 | **Rust** `rust-sdk/` | `REPORT.md`, `NOTES.md`: how Rust works on this CPU |
 | `rust-sdk/apx/`, `apx-sys/` | Our Rust library: screen, keys (several at once: `multikeys`), sensors, printer, card, flash (read only). The sensors need no C but the SDK's (feature `camera`; `sensor` for a program with its own buffers); neither does the printer (`printhead.rs`, feature `printer`). `tools/`: the register and print-head checks of the printing programs |
-| `rust-sdk/launcher/` | Lists the card's `APPS` folder and starts programs; `re/video/MOV00001.AVI` starts it from the card alone. Emulator only (its C predecessor ran that way on the camera, 2026-12-23) |
+| `rust-sdk/launcher/` | Lists the card's `APPS` folder and starts programs; `re/video/MOV00001.AVI` starts it from the card alone. Ran that way on the camera (owner, 2026-12-24) |
 | `rust-sdk/demo/`, `preview-rs/`, `keymeasure/` | Demo; live preview; key ladder measurements. Ran (the demo and keymeasure builds in Git are newer) |
 | `rust-sdk/devices/` | Example using sensors, printer, card and flash together. Ran |
-| `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's game, published with their agreement. Ran (the build in Git is newer) |
+| `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's game, published with their agreement. Ran |
 | `rust-sdk/drive/` | Sunday Drive, a 3D driving game, in French. Ran (the build in Git is newer) |
-| **DOOM** | An example program: the port is `Action_Digital_Kids_Camera_DOOM/`, our music and map work `doom/`. Ran, E1M1 only |
+| **DOOM** `doom/image/` | An example program: the image, and a Makefile that rebuilds it from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `vision-211646`, not a submodule since 2026-12-24; **do not delete it**, it is the published image's GPL source). Ran, E1M1 only |
 | **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. The comparison with the other two cameras' firmware was removed on 2026-12-23 (in Git up to commit `305e923`) |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
 | `re/flash-id.md` | The stock firmware does not check the flash chip's ID |

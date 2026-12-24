@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the code-launch / image-launch AVI of ../video-codelaunch.md.
 
-    python3 mkcodelaunch.py OUT.avi [APX] [--marker|--lamp] [--on-play] [--clean-sp] [--no-timer-retry]
+    python3 mkcodelaunch.py OUT.avi [APX] [--marker|--lamp] [--on-play] [--clean-sp] [--no-timer-retry] [--capture]
 
 A single malformed AVI that, opened (or played) in the stock firmware's Play Back page, overruns the
 first frame buffer, redirects a saved return address, and runs our own OpenRISC code in RAM.
@@ -16,7 +16,8 @@ Two modes, chosen by whether an APX path is given:
   * with APX -- launch a whole .APX image: lay its full RAM image into the overflow so the read
     deposits it across RAM, then jump to its entry.  The stub normalises the SDK clock-init
     preconditions first (see launch_stub).  --clean-sp sets a fresh SP; --no-timer-retry uses the
-    single (hardware-dropped) timer write instead of the write-poll retry loop.
+    single (hardware-dropped) timer write instead of the write-poll retry loop.  --capture first saves
+    the registers and the top of the stack at CAPTURE, for tools/apxd.py to read once the image runs.
 
 --on-play puts the oversized chunk on a later frame so it fires when the clip is PLAYED, not when the
 Play Back page opens (which only previews frame 0).  Frame 0 is then a real thumbnail (THUMBNAIL_JPEG,
@@ -40,8 +41,14 @@ FRAME_BUFFER = 0x02151e00   # first video frame buffer (../video-parser.md, find
 PAYLOAD_AT   = 0x02151e08   # where the '00dc' chunk data actually lands (buffer + 8)
 RAM_END      = 0x02400000   # DDR end; writes past here are dropped
 CODE_ADDR = 0x02152000 # where we plant our code (low in the buffer, never a return slot)
-RETURN_SLOT    = 0x023ffeac # saved-r9 slot read on PAGE OPEN (frame 0 preview); measured
-RETURN_SLOT_PLAY = 0x023fff14 # saved-r9 slot read while PLAYING frame ON_PLAY_FRAME (measured; stable for the thumbnail filler)
+# The word the sector read (0x02036500) takes as its return address, once memcpy has reloaded its stack
+# pointer from our filler, 8 bytes too low.  The real slots are 8 higher: 0x023ffeb4 and 0x023fff1c.
+RETURN_SLOT    = 0x023ffeac # on PAGE OPEN (frame 0 preview); measured
+RETURN_SLOT_PLAY = 0x023fff14 # while PLAYING frame ON_PLAY_FRAME (measured; stable for the thumbnail filler)
+CAPTURE        = 0x023f0000 # --capture: r0..r31 (r9 holds this address instead), CAPTURE_MAGIC at +0x80, the top 512 bytes of RAM at +0x100
+CAPTURE_MAGIC  = 0x5354434b # "STCK"
+CAPTURE_LEN    = 0x300
+SECTOR         = 512
 ON_PLAY_FRAME  = 2          # even frame -> buffer A at FRAME_BUFFER, so the same CODE_ADDR/layout as frame 0
 
 
@@ -61,6 +68,7 @@ class Asm:
     def and_(s, d, a, b):   s._e(lambda pc: (0x38 << 26) | (d << 21) | (a << 16) | (b << 11) | 3)
     def addi(s, d, a, i):   s._e(lambda pc: (0x27 << 26) | (d << 21) | (a << 16) | (i & 0xffff))
     def sw(s, off, a, b):   s._e(lambda pc: (0x35 << 26) | (((off & 0xffff) >> 11 & 0x1f) << 21) | (a << 16) | (b << 11) | (off & 0x7ff))
+    def lwz(s, d, a, i):    s._e(lambda pc: (0x21 << 26) | (d << 21) | (a << 16) | (i & 0xffff))
     def sfltu(s, a, b):     s._e(lambda pc: (0x39 << 26) | (4 << 21) | (a << 16) | (b << 11))
     def sfeq(s, a, b):      s._e(lambda pc: (0x39 << 26) | (0 << 21) | (a << 16) | (b << 11))
     def sub(s, d, a, b):    s._e(lambda pc: (0x38 << 26) | (d << 21) | (a << 16) | (b << 11) | 2)
@@ -139,7 +147,19 @@ def payload(draw=True, lamp=False):
     return s.bytes()
 
 
-def launch_stub(entry, clean_sp=False, mask_ints=True, fix_timer=True, timer_retry=True):
+def _capture(s):
+    # r9 is the only register whose value we know (it brought us here), so it is the one we give up.
+    s.li(9, CAPTURE)
+    for r in range(32):
+        s.sw(4 * r, 9, r)
+    s.li(12, CAPTURE_MAGIC); s.sw(0x80, 9, 12)
+    s.li(10, RAM_END - 0x200); s.li(11, RAM_END)
+    s.label('cap')
+    s.lwz(12, 10, 0); s.sw(0x100, 9, 12)
+    s.addi(10, 10, 4); s.addi(9, 9, 4); s.sfltu(10, 11); s.bf('cap')
+
+
+def launch_stub(entry, clean_sp=False, mask_ints=True, fix_timer=True, timer_retry=True, capture=False):
     """OpenRISC stub at CODE_ADDR that normalises the clock preconditions then jumps to the image.
 
     mask_ints: clear TEE|IEE (SPR 0x18 bits 1,2).  The stock firmware leaves external interrupts on
@@ -157,6 +177,8 @@ def launch_stub(entry, clean_sp=False, mask_ints=True, fix_timer=True, timer_ret
     rebooted the camera.
     """
     s = Asm()
+    if capture:
+        _capture(s)
     if mask_ints:
         s.mfspr(3, 0, 0x18); s.li(4, 0xfffffff9); s.and_(3, 3, 4); s.mtspr(0, 3, 0x18)
     _spr(s, 0x880c, 0x00050005)                          # feed the watchdog up front (stock reload)
@@ -228,11 +250,12 @@ def avi(frame0):
 def code_frame(draw=True, lamp=False, return_slot=None):
     """The oversized first frame: a self-addressing fill with our code planted and one slot bent.
 
-    Each 4-byte word holds its own landing address ("cookie").  Because every word is then a valid
-    RAM pointer, the SD-completion interrupt that fires during the giant copy restores legal
-    registers and its handler survives -- a uniform fill of a single constant does not.  We then
-    overwrite just the slot the surviving return path reads (RETURN_SLOT) with CODE_ADDR, and
-    drop our code at CODE_ADDR (a low address that is never itself a return slot).
+    Each 4-byte word holds its own landing address ("cookie").  The last 512-byte copy overwrites the
+    stack frames of the memcpy doing it and of the sector read that called it.  memcpy then reloads
+    its stack pointer from our filler, so the filler must be a valid address near the right one; a
+    single constant is not, and the next load faults.  The cookie read there is 8 too low, so the
+    sector read takes its return address 8 below the real slot: that word is RETURN_SLOT, and we set
+    it to CODE_ADDR.  Our code sits at CODE_ADDR, a low address away from the stack.
     """
     n = (RAM_END - FRAME_BUFFER - 8) // 4
     words = [PAYLOAD_AT + 4 * k for k in range(n)]        # cookie = each word's own address
@@ -249,7 +272,7 @@ def code_frame(draw=True, lamp=False, return_slot=None):
     return b''.join(struct.pack('<I', w & 0xffffffff) for w in words)
 
 
-def launch_frame(apx_path, clean_sp=False, timer_retry=True, return_slot=None):
+def launch_frame(apx_path, clean_sp=False, timer_retry=True, return_slot=None, capture=False):
     """The oversized frame for an .APX image: cookie fill, each image range overlaid verbatim (BSS
     zeroed), the launch stub at CODE_ADDR, and one return slot bent to the stub.  Returns
     (frame_bytes, entry, ranges, stub_len)."""
@@ -278,7 +301,7 @@ def launch_frame(apx_path, clean_sp=False, timer_retry=True, return_slot=None):
             words[off(address) + i] = struct.unpack('<I', contents[4 * i:4 * i + 4])[0]
 
     # 3. place the stub at CODE_ADDR
-    code = launch_stub(entry, clean_sp, timer_retry=timer_retry)
+    code = launch_stub(entry, clean_sp, timer_retry=timer_retry, capture=capture)
     assert len(code) % 4 == 0
     for i in range(len(code) // 4):
         words[off(CODE_ADDR) + i] = struct.unpack('<I', code[4 * i:4 * i + 4])[0]
@@ -291,6 +314,7 @@ def launch_frame(apx_path, clean_sp=False, timer_retry=True, return_slot=None):
     for address, contents in ranges:
         assert stub_hi <= address or address + len(contents) <= stub_lo, 'stub collides image'
         assert not (address <= slot < address + len(contents)), 'return slot inside image'
+        assert not capture or address + len(contents) <= CAPTURE, 'image covers the capture or the stack'
 
     return b''.join(struct.pack('<I', w & 0xffffffff) for w in words), entry, ranges, len(code)
 
@@ -302,8 +326,6 @@ def launch_frame(apx_path, clean_sp=False, timer_retry=True, return_slot=None):
 # other frames a valid thumbnail JPEG so the preview and the earlier frame decode cleanly.  The
 # play-path return slot is sensitive to the filler SIZE (a big, detailed frame 0 shifts it); the
 # embedded thumbnail below is small enough to keep RETURN_SLOT_PLAY = 0x023fff14 (verified in emu).
-# It must have the standard, full-size Huffman tables (Pillow: optimize=False): the stock player loads a shorter table over the last
-# picture's and leaves the rest of that in the decoder, and on the camera the preview was garbled after another photo or video.
 # THUMBNAIL_JPEG is the Play Back preview shown for the clip ("PLAY TO LAUNCH"), 320x240 baseline.
 THUMBNAIL_JPEG = _base64.b64decode("".join("""
 /9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4z
@@ -390,9 +412,30 @@ def avi_on_play(blob, payload_index=ON_PLAY_FRAME):
     return_slot=RETURN_SLOT_PLAY.  Reuses mkavi.avi (the proven multi-frame assembler)."""
     assert payload_index >= 2 and payload_index % 2 == 0, "payload frame must be even and >= 2 (buffer A)"
     mkavi = _load_mkavi()
+
+    def start(data, i):                        # file offset of frame i's chunk, from the index
+        o, = struct.unpack_from('<I', data, data.rindex(b'idx1') + 8 + 32 * i + 8)
+        return data.index(b'movi') + o
+
     frames = [THUMBNAIL_JPEG] * mkavi.FRAMES
     frames[payload_index] = blob
-    return mkavi.avi(frames, [bytes(1600)] * mkavi.FRAMES)
+    sounds = [bytes(1600)] * mkavi.FRAMES
+    offset = start(mkavi.avi(frames, sounds), payload_index) % SECTOR   # the plain layout's, which ran on the camera
+
+    # Start the thumbnail chunks on a sector, as the camera's own videos do: elsewhere, the preview is garbled on the
+    # camera when the gallery holds another item.  The last sound chunk before the blob puts the blob back at `offset`.
+    thumbnail = THUMBNAIL_JPEG + bytes(-(len(THUMBNAIL_JPEG) + 8) % SECTOR)
+    frames = [thumbnail] * mkavi.FRAMES
+    frames[payload_index] = blob
+    sounds = [bytes(3 * SECTOR - 8)] * mkavi.FRAMES
+    sounds[payload_index - 1] = bytes(2 * SECTOR - 8 + offset)
+    data = mkavi.avi(frames, sounds)
+    at = data.index(b'movi') - 8
+    junk = -(at + 8 + 12) % SECTOR              # 8: the JUNK chunk's header; 12: LIST, size, movi
+    data = data[:at] + b'JUNK' + struct.pack('<I', junk) + bytes(junk) + data[at:]
+    data = data[:4] + struct.pack('<I', len(data) - 8) + data[8:]
+    assert start(data, 0) % SECTOR == 0 and start(data, payload_index) % SECTOR == offset
+    return data
 
 
 if __name__ == '__main__':
@@ -408,15 +451,20 @@ if __name__ == '__main__':
 
     if apx:                                   # launch a whole .APX image
         clean_sp = '--clean-sp' in argv
+        capture = '--capture' in argv
         timer_retry = '--no-timer-retry' not in argv
-        frame, entry, ranges, codelen = launch_frame(apx, clean_sp, timer_retry, return_slot=slot)
+        frame, entry, ranges, codelen = launch_frame(apx, clean_sp, timer_retry, return_slot=slot, capture=capture)
         open(out, 'wb').write(avi_on_play(frame) if on_play else avi(frame))
         print(f"wrote {out} (launch {apx}); {when}; entry {entry:#x}, stub {CODE_ADDR:#x} ({codelen} B), "
               f"return slot {slot:#x}" + ("" if timer_retry else " [single timer write]")
               + (" (clean SP)" if clean_sp else ""))
         for address, contents in ranges:
             print(f"  range {address:#010x}..{address + len(contents):#010x} ({len(contents)} bytes)")
+        if capture:
+            print(f"  once it runs: .venv/bin/python tools/apxd.py read {CAPTURE:x} {CAPTURE_LEN:x} stack.bin")
     else:                                     # run a small bit of our own code
+        if '--capture' in argv:
+            sys.exit('--capture needs an APX: the image is what lets the computer read the result')
         lamp = '--lamp' in argv
         draw = not lamp and '--marker' not in argv
         frame = code_frame(draw, lamp, return_slot=(slot if on_play else None))

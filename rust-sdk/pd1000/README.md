@@ -50,7 +50,7 @@ make -C rust-sdk/pd1000                                    # build/pd1000.elf + 
 .venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/PD1000.APX    # the owner's decision, with the broker running
 ```
 
-The built image is in Git (`build/PD1000.APX`, `build/pd1000.elf`; build `7ff302303b9fe4c8`, rebuilt on 2026-12-23 with sensor selector 0 switched on and the printer's pins set up for a start from the flash (in an emulated one it takes a shot and prints it) and with `apx`'s sensor and printer code instead of the C files, and since with the UART on no pin; not yet run on the camera), so the launch needs no toolchain.
+The built image is in Git (`build/PD1000.APX`; build `7ff302303b9fe4c8`, rebuilt on 2026-12-23 with sensor selector 0 switched on and the printer's pins set up for a start from the flash (in an emulated one it takes a shot and prints it) and with `apx`'s sensor and printer code instead of the C files, and since with the UART on no pin; ran on the camera the same day, below), so the launch needs no toolchain.
 Nothing goes to the flash or the card; a power cycle brings the stock firmware back. In the emulator:
 
 ```sh
@@ -122,9 +122,10 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
   reset the screen on the Action Vision: here the audio writes are the SDK's, as in the DOOM image, and DOOM played sound on
   this camera without trouble (owner); still unrun together with the sensors and the printer. Sound is stopped before every print.
 
-## Risks before the first launch
+## On the camera
 
-- Only the first build was played on the camera (owner, 2026-12-21: the game runs and printed a receipt; see above). The sensor, capture and printer code is now `apx`'s port of photo-print's, and
-  this program drives it in a new combination (sound, the game's computation between frames, a 500-line receipt).
-- The emulator's sensors, capture block, TE line and thermal head are invented models; their timing is not the camera's.
-- The paper's darkness for a given heat is invented in the emulator; the receipt's greys on real paper are unknown.
+Build `7ff302303b9fe4c8`, 2026-12-23 (test R2), started over USB: the first run here of `apx`'s sensor and printer code with this game. The owner tried the
+live picture, a shot and its print, the other lens and power-off: "all worked". From the log of the first seconds: sensor 0 running, first frame 56 ms after
+the capture was switched on, a presence locked at once. The rest of the log was not kept, so there are no figures for the print.
+
+The emulator's sensors, capture block, TE line and thermal head remain invented models; their timing is not the camera's.

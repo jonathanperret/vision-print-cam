@@ -10,7 +10,7 @@ UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again
   the clip in the camera's Play Back page. Made by `python3 re/video/mkcodelaunch.py OUT.avi rust-sdk/launcher/build/LAUNCHER.APX --on-play`.
 - **Over USB**: `tools/ramlaunch.py rust-sdk/launcher/build/LAUNCHER.APX`.
 
-Emulator only so far (2026-12-23): each of the seven programs in Git started from the list, one through `AUTOBOOT.TXT`, one from the clip.
+Ran on the camera from the clip (owner, 2026-12-24). In the emulator: each of the seven programs in Git started from the list, one through `AUTOBOOT.TXT`, one from the clip.
 30 frames per second while the list moves, 23 ms of work each, 14 of them the conversion of the picture. The log (`tools/apxd.py logs`) gives
 the same figures on the camera. The file headers are checked after the list is on the screen, one at a time.
 

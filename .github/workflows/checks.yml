@@ -1,13 +1,13 @@
-# Runs our programs' checks in the emulator (tools/checks.sh): on a push, those that what the branch changes compared with main can
-# affect (tools/choose_suites.py). Push a branch named check/ANYTHING, or by hand, naming suites or for everything:
-#   gh workflow run checks.yml --ref BRANCH [-f suites="drive pd1000"]      (by hand works once this file is on main)
-# Logs and pictures are kept as artifacts for 14 days.
+# Runs our programs' checks in the emulator (tools/checks.sh), all of them, on one machine: about two minutes. Push a branch named
+# check/ANYTHING, or by hand:   gh workflow run checks.yml --ref BRANCH [-f suites="drive pd1000"]
+# Logs and pictures are kept as an artifact for 14 days.
 # macOS on Apple Silicon because the C toolchain is released for it only. Nothing here talks to USB or to a camera.
 name: Checks
 
 on:
   push:
     branches: ['check/**']
+    paths-ignore: ['**.md', LICENSE, 're/video/**', 're/keys/**', 'rust-sdk/keymeasure/**']      # nothing checks these
   workflow_dispatch:
     inputs:
       suites:
@@ -23,31 +23,10 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  TOOLCHAIN: toolchain-20261221-c2d557d
+  TOOLCHAIN_RELEASE: toolchain-20261221-c2d557d
 
 jobs:
-  choose:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    outputs:
-      any: ${{ steps.choose.outputs.any }}
-      suites: ${{ steps.choose.outputs.suites }}
-      rust: ${{ steps.choose.outputs.rust }}
-    steps:
-      - uses: actions/checkout@v7
-        with: { fetch-depth: 0 }      # to compare with main
-      - id: choose
-        env:
-          SUITES: ${{ inputs.suites }}
-        run: |
-          set -o pipefail
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then python3 tools/choose_suites.py --suites "$SUITES" >> "$GITHUB_OUTPUT"
-          else git diff --no-renames --name-only origin/main...HEAD | python3 tools/choose_suites.py >> "$GITHUB_OUTPUT"
-          fi
-
-  build:
-    needs: choose
-    if: needs.choose.outputs.any == 'true'
+  checks:
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
@@ -57,67 +36,47 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          git submodule update --init appotech-sdk Action_Digital_Kids_Camera_DOOM
+          git submodule update --init appotech-sdk
           git -C appotech-sdk submodule update --init third_party/tinyusb
-          brew install -q gmp mpfr libmpc isl coreutils
+          brew install -q gmp mpfr libmpc isl zstd coreutils &
+          rustup toolchain install nightly-2026-12-20 --profile minimal --component rust-src --no-self-update &      # the channel in the Rust toolchain's rust-toolchain.toml
+          gh release download "$TOOLCHAIN_RELEASE" -D "$RUNNER_TEMP"
+          (cd "$RUNNER_TEMP" && shasum -a 256 -c SHA256SUMS)
+          # as rust-sdk/REPORT.md says
+          C=$PWD/appotech-sdk/toolchain/install T=$PWD/rust-sdk/toolchain; mkdir -p "$T" "$RUNNER_TEMP/c" "$(dirname "$C")"
+          tar -xzf "$RUNNER_TEMP/or1k-appotech-elf-macos-arm64.tar.gz" -C "$RUNNER_TEMP/c"
+          tar -xzf "$RUNNER_TEMP/rust-jt5295-macos-arm64.tar.gz" -C "$T"
+          bin=$(find "$RUNNER_TEMP/c" -name or1k-appotech-elf-gcc -path '*bin*' | head -1); mv "$(dirname "$(dirname "$bin")")" "$C"
+          mv "$T/pkg/rustc_codegen_gcc" "$T/"; mkdir -p "$T/gcc-install/or1k-appotech-elf/bin"
+          for tool in as ld; do ln -sf "$C/bin/or1k-appotech-elf-$tool" "$T/gcc-install/or1k-appotech-elf/bin/$tool"; done
+          wait
           python3 -m pip install -q --break-system-packages pyelftools pillow
-          gh release download "$TOOLCHAIN" -p or1k-appotech-elf-macos-arm64.tar.gz -p SHA256SUMS -D "$RUNNER_TEMP"
-          cd "$RUNNER_TEMP" && grep or1k SHA256SUMS | shasum -a 256 -c - && mkdir c && tar -xzf or1k-appotech-elf-macos-arm64.tar.gz -C c
-          bin=$(find c -name or1k-appotech-elf-gcc -path '*bin*' | head -1); mkdir -p "$GITHUB_WORKSPACE/appotech-sdk/toolchain"
-          mv "$(dirname "$(dirname "$bin")")" "$GITHUB_WORKSPACE/appotech-sdk/toolchain/install"
           echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
 
-      - name: Emulator
-        run: cd emu && cargo build --release -p vpcemu
-
-      - name: DOOM, and the listings the checks read
+      # Two builds at once. devices comes from its sources: its checks need the symbols, and only the .APX is in Git (LC_ALL: the build ID depends on the sorting order).
+      - name: The emulator and devices
         run: |
-          python3 doom/music/gen_tables.py doom/music/shareware/doom1.wad doom/music
-          cp doom/music/music_data.inc Action_Digital_Kids_Camera_DOOM/firmware/port/
-          make -C Action_Digital_Kids_Camera_DOOM/firmware BOARD=vision-211646 BUILD=build/vision-211646 build/vision-211646/DOOM.APX > doom.log 2>&1 || { tail -40 doom.log; exit 1; }
+          (cd emu && cargo build --release -p vpcemu) > emu.log 2>&1 & emu=$!
+          LC_ALL=C make -C rust-sdk/devices > devices.log 2>&1 & devices=$!
           python3 re/prepare.py
-          for e in rust-sdk/*/build/*.elf; do appotech-sdk/toolchain/install/bin/or1k-appotech-elf-objdump -d $e > ${e%.elf}.disasm; done
+          bad=0
+          wait $emu || { tail -40 emu.log; bad=1; }
+          wait $devices || { tail -40 devices.log; bad=1; }
+          exit $bad
 
-      - name: Keep the tree for the other jobs
-        run: tar -czf "$RUNNER_TEMP/tree.tar.gz" --exclude .git --exclude emu/target/release/build --exclude emu/target/release/deps --exclude emu/target/release/incremental .
-      - uses: actions/upload-artifact@v7
-        with: { name: tree, path: '${{ runner.temp }}/tree.tar.gz', retention-days: 1, compression-level: 0 }
-
-  suites:
-    needs: [choose, build]
-    if: needs.choose.outputs.suites != '[]'
-    strategy: { fail-fast: false, matrix: { suite: '${{ fromJSON(needs.choose.outputs.suites) }}' } }
-    runs-on: macos-latest
-    timeout-minutes: 40
-    steps: &suite
-      - uses: actions/download-artifact@v8
-        with: { name: tree }
-      - run: |
-          tar -xzf tree.tar.gz && rm tree.tar.gz
-          brew install -q gmp mpfr libmpc isl coreutils
-          echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
-          python3 -m pip install -q --break-system-packages pyelftools pillow
-      - env:
-          SUITE: ${{ matrix.suite }}
+      - name: Checks
+        env:
+          SUITES: ${{ inputs.suites }}
         run: |
           rustup target add wasm32-unknown-unknown
           emu/copy-assets.sh
-          tools/checks.sh $SUITE
+          tools/checks.sh $SUITES
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: output-${{ matrix.suite }}
+          name: output
           path: |
             checks-out
             rust-sdk/*/emu-out
             rust-sdk/*/build/emu
           retention-days: 14
-
-
-  rust-printing:
-    needs: [choose, build]
-    if: needs.choose.outputs.rust != '[]'
-    strategy: { fail-fast: false, matrix: { suite: '${{ fromJSON(needs.choose.outputs.rust) }}' } }
-    runs-on: macos-latest
-    timeout-minutes: 40
-    steps: *suite

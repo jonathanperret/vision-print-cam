@@ -37,10 +37,10 @@ It is a close relative of two cameras that already have an SDK and a DOOM port, 
 - [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk): the SDK with its research notes;
 - [tbelbek/luxorparts-kdc030d-re](https://github.com/tbelbek/luxorparts-kdc030d-re): USB dump tooling for another JT5295 print camera.
 
-The first two are submodules (two files of the third are copied in `tools/flash-reader/`), along with [matu6968/apxtool](https://github.com/matu6968/apxtool), the USB host library.
+The SDK is a submodule (two files of the third are copied in `tools/flash-reader/`), along with [matu6968/apxtool](https://github.com/matu6968/apxtool), the USB host library.
 Our board, `vision-211646`, lives on a branch of that name in forks of
 [the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (which every image builds on) and of
-[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/vision-211646) (which finds the SDK in the folder beside it).
+[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/vision-211646) (not a submodule: `doom/image/` holds the built image and rebuilds it).
 
 ## Layout
 
@@ -52,8 +52,7 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 | `sdboot/` | Starting programs from the memory card (the launcher has run on the camera, from RAM) |
 | `appotech-sdk/` | The SDK (submodule), with our board `vision-211646` |
 | `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |
-| `doom/music/` | A small FM synthesiser and the generator of its tables |
-| `doom/e1maps/` | Scripts that build one data file per map of episode 1 and measure them |
+| `doom/image/` | DOOM, built, and a Makefile that rebuilds it from our fork of the port |
 | `logs/` | Records of the first screen tests |
 
 ## Getting started
@@ -75,17 +74,15 @@ disassembly from it.
 and binutils sources in `compilers/`, as described in the DOOM project's `docs/TOOLCHAIN.md`, and installs into
 `appotech-sdk/toolchain/install`. Initialise TinyUSB inside the SDK: `git -C appotech-sdk submodule update --init third_party/tinyusb`.
 
-**DOOM.** Generate the music data, build, and launch:
+**DOOM.** The built image is in Git. To launch it, and to rebuild it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/vision-211646):
 
 ```sh
-python3 doom/music/gen_tables.py doom/music/shareware/doom1.wad doom/music
-cp doom/music/music_data.inc Action_Digital_Kids_Camera_DOOM/firmware/port/
-PATH=$PWD/.venv/bin:$PATH make -C Action_Digital_Kids_Camera_DOOM/firmware BOARD=vision-211646
 sudo .venv/bin/python tools/camusb.py          # the USB broker, in its own terminal
-.venv/bin/python tools/ramlaunch.py Action_Digital_Kids_Camera_DOOM/firmware/build/vision-211646/DOOM.APX
+.venv/bin/python tools/ramlaunch.py doom/image/DOOM.APX
+make -C doom/image                             # rebuild: downloads the fork, replaces DOOM.APX (doom/image/README.md)
 ```
 
-`make` puts the program and the game data (which it downloads) into that one file. It also starts from the memory card: see
+The program and the game data are in that one file. It also starts from the memory card: see
 [sdboot/README.md](sdboot/README.md). Every other program's `make` produces its `.APX` file too.
 
 The camera must be plugged in with a FAT32 memory card in it; without a card it only appears as a webcam.
@@ -104,9 +101,9 @@ printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md
 ## Licences
 
 - Our own code and notes: MIT, see [LICENSE](LICENSE).
-- The DOOM port in the submodule is GPL v2, our changes there too; so is its built image in `doom/image/`.
+- The DOOM port is GPL v2, our changes to it too; so is its built image in `doom/image/`, whose README points to the source.
 - `emu/web/camera.png` is a picture from Julien Dorra's Pocket Dimensional 1000 mock-up, not covered by our licence.
-- `doom/music/shareware/doom1.wad` is id Software's shareware DOOM data, included unmodified; `doom/image/DOOM.APX` contains a converted part of it. Neither is covered
-  by either licence. See the notice beside it.
+- `doom/image/DOOM.APX` also contains a converted part of id Software's shareware DOOM data, covered by neither licence. See the README
+  beside it.
 - The small configuration tables copied from the stock firmware (screen initialisation, for instance) are
   facts about the hardware, published as the upstream projects publish theirs.
