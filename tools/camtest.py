@@ -18,7 +18,7 @@ A step per argument, or per line of a file (# starts a comment):
     info                      what is running
 
 It ends with PASS (exit 0) or FAIL (exit 1) at the first step that fails; the log goes to --out/camera.log either way.
-The program must have apx's feature `usblink` (the camera application, devices): see rust-sdk/apx/src/remote.rs. A key is let go
+Any program made with apx since 2026-12-24 will do: see rust-sdk/apx/src/remote.rs. A key is let go
 by the camera itself when its time is over, whether or not this tool is still there.
 """
 import argparse, json, os, queue, shlex, struct, subprocess, sys, threading, time, zlib

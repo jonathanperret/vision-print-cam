@@ -284,8 +284,10 @@ impl<H: Host> Emu<H> {
         let v = match s {
             0xa000..=0xa07f => {
                 let offset = (s - 0xa000) / 4;
-                if offset == 0x0a {
-                    self.usb_step(&mut u); // the device asks what has happened: the host's turn
+                // The device asks what has happened: the host's turn. A packet of an answer goes also while the device only watches
+                // endpoint 0 for it to be gone.
+                if offset == 0x0a || offset == 0x12 && u.index == 0 && u.csr0 & 2 != 0 && u.sent_setup {
+                    self.usb_step(&mut u);
                 }
                 let (n, e) = (u.index, &u.ep[u.index.min(6)]);
                 Some(match offset {

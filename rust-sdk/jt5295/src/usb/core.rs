@@ -579,10 +579,22 @@ fn endpoint0(function: &'static dyn Function, interrupt: bool) {
             _ => setup(function),
         }
     }
-    STATE.with(|s| {
+    // An answer goes in packets of 64 bytes: as many as the computer takes at once, for 1 ms at the most, since a program that draws may come
+    // here only a few times a picture.
+    let start = time::ticks();
+    let mut last = start;
+    while STATE.with(|s| {
         s.select(0);
-        s.send_answer()
-    });
+        if s.send_answer() {
+            last = time::ticks();
+        }
+        matches!(s.stage, Stage::In { .. })
+    }) {
+        let now = time::ticks();
+        if now.wrapping_sub(last) > 3 || now.wrapping_sub(start) > time::HZ / 1000 {
+            break;
+        }
+    }
 }
 
 fn setup(function: &'static dyn Function) {
@@ -642,11 +654,11 @@ fn data(function: &'static dyn Function, got: usize) {
 }
 
 impl State {
-    /// The next packet of an answer, if one is due and the one before is gone. Endpoint 0 is selected.
-    fn send_answer(&mut self) {
-        let Stage::In { sent, length, empty } = self.stage else { return };
+    /// The next packet of an answer, if one is due and the one before is gone; whether there was one. Endpoint 0 is selected.
+    fn send_answer(&mut self) -> bool {
+        let Stage::In { sent, length, empty } = self.stage else { return false };
         if rd(TXCSR) & (TO_SEND | SETUP_END) != 0 {
-            return;
+            return false;
         }
         let end = length.min(sent + 64);
         for at in sent..end {
@@ -660,6 +672,7 @@ impl State {
         let last = end == length && (!empty || sent == length);
         wr(TXCSR, if last { TO_SEND | DATA_END } else { TO_SEND });
         self.stage = if last { Stage::Idle } else { Stage::In { sent: end, length, empty } };
+        true
     }
 }
 
