@@ -1,0 +1,17 @@
+[package]
+name = "fat"
+version = "0.1.0"
+edition = "2024"
+description = "Reads and writes FAT12, FAT16, FAT32 and exFAT volumes. No std, no heap, no dependencies"
+publish = false
+
+[lib]
+bench = false
+
+[dependencies]
+
+# to test and build it by itself; a program that uses it has its own
+[workspace]
+
+[profile.test]
+opt-level = 2
