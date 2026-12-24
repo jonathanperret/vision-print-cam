@@ -49,4 +49,35 @@ int platform_speaker_play(const int16_t *samples, size_t count, unsigned rate);
 /* Whether the place of the waiting block is free. The block before the one that plays may then be written again. */
 int platform_speaker_ready(void);
 int platform_speaker_queue(const int16_t *samples, size_t count);
+
+/* The memory card, FAT or exFAT. One file is open at a time. Paths are from the top folder, in UTF-8, with or without a slash before them, capitals or not:
+ * "APPS/doom.wad". No call returns before it is done, and none calls platform_service() or the function given to platform_on_service: between
+ * long reads, the program does. The speaker goes on with the blocks it has. */
+enum {
+    PLATFORM_CARD_OK = 0,
+    PLATFORM_CARD_NONE = -1,        /* no card, or it does not answer */
+    PLATFORM_CARD_UNREADABLE = -2,  /* no FAT or exFAT volume on it, or a damaged one */
+    PLATFORM_CARD_NOT_FOUND = -3,   /* no such file or folder */
+    PLATFORM_CARD_FULL = -4,
+    PLATFORM_CARD_READ_ONLY = -5,   /* the card or the file */
+    PLATFORM_CARD_FAILED = -6,      /* the card failed during a transfer */
+    PLATFORM_CARD_WRONG = -7,       /* a call that cannot be: nothing mounted, no file open, a bad path */
+};
+/* Mounted already: PLATFORM_CARD_OK. A card that was taken out: unmount, then mount again. */
+int platform_card_mount(void);
+/* Closes the file too. The card may be taken out after this. platform_exit() does it as well. */
+int platform_card_unmount(void);
+/* For reading. The file open before is closed. */
+int platform_file_open(const char *path);
+/* 0 if none is open. */
+uint32_t platform_file_length(void);
+/* From the start; past the end: to the end. */
+int platform_file_seek(uint32_t position);
+/* The bytes read, fewer than `length` only at the end of the file, or one of the errors. Fastest from a multiple of 512 in the file to an address that
+ * is a multiple of 16: whole sectors then go straight there. */
+int32_t platform_file_read(void *to, size_t length);
+void platform_file_close(void);
+/* The whole of a small file, new or in place of the one there, safely on the card when this returns. Its folder must exist; the file must not be open. It is
+ * written beside the old one first, as PATH.new, then takes its name: if the power goes in between, one of the two is whole. */
+int platform_file_replace(const char *path, const void *data, size_t length);
 #endif

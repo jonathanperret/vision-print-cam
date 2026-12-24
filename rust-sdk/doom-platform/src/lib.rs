@@ -3,15 +3,28 @@
 
 extern crate alloc;
 
-use alloc::alloc::{alloc_zeroed, dealloc};
+use alloc::{
+    alloc::{alloc_zeroed, dealloc},
+    format,
+    string::String,
+};
 use apx::hw::{
     audio::{self, speaker},
     console,
     global::Global,
     service,
 };
-use apx::{Board, multikeys};
-use core::{alloc::Layout, ptr::null_mut, slice};
+use apx::{
+    Board,
+    card::{Card, CardError, File, Mode},
+    multikeys,
+};
+use core::{
+    alloc::Layout,
+    ffi::{CStr, c_char},
+    ptr::null_mut,
+    slice,
+};
 
 static BOARD: Global<Option<Board>> = Global::new(None);
 static ON_SERVICE: Global<Option<extern "C" fn()>> = Global::new(None);
@@ -49,6 +62,7 @@ extern "C" fn platform_on_service(f: extern "C" fn()) {
 
 #[unsafe(no_mangle)]
 extern "C" fn platform_exit() -> ! {
+    platform_card_unmount();
     apx::exit()
 }
 
@@ -134,6 +148,126 @@ extern "C" fn platform_speaker_ready() -> i32 {
 #[unsafe(no_mangle)]
 unsafe extern "C" fn platform_speaker_queue(samples: *const i16, count: usize) -> i32 {
     unsafe { speaker::queue(core::ptr::slice_from_raw_parts(samples, count)) }.is_ok().into()
+}
+
+// ------------------------------------------------------------------ the card
+
+/// The file before the card: it is closed first.
+static FILE: Global<Option<File<'static>>> = Global::new(None);
+static CARD: Global<Option<Card>> = Global::new(None);
+
+/// PLATFORM_CARD_... of platform.h.
+fn code(e: CardError) -> i32 {
+    match e {
+        CardError::NoCard => -1,
+        CardError::NoFilesystem | CardError::Damaged => -2,
+        CardError::NotFound => -3,
+        CardError::Full => -4,
+        CardError::Denied | CardError::WriteProtected => -5,
+        CardError::Io => -6,
+        _ => -7,
+    }
+}
+fn told(r: Result<(), CardError>) -> i32 {
+    r.map_or_else(code, |()| 0)
+}
+
+fn card() -> Result<&'static Card, CardError> {
+    // SAFETY: a `Card` is only a token; platform_card_unmount, which takes it, drops the file first, the one thing that keeps the borrow.
+    let card: *const Option<Card> = CARD.with(|c| c as *const _);
+    unsafe { &*card }.as_ref().ok_or(CardError::Locked)
+}
+fn file<T>(f: impl FnOnce(&mut File<'static>) -> Result<T, CardError>) -> Result<T, CardError> {
+    // SAFETY: as `board`. Not inside `with`: the card's driver serves the USB link while it waits.
+    let file: *mut Option<File<'static>> = FILE.with(|f| f as *mut _);
+    f(unsafe { &mut *file }.as_mut().ok_or(CardError::Locked)?)
+}
+fn close() {
+    let file = FILE.with(|f| f.take());
+    drop(file)
+}
+/// # Safety
+/// `path` ends with a 0.
+unsafe fn absolute(path: *const c_char) -> Result<String, CardError> {
+    let path = unsafe { CStr::from_ptr(path) }.to_str().map_err(|_| CardError::BadPath)?;
+    Ok(format!("/{}", path.trim_start_matches('/')))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn platform_card_mount() -> i32 {
+    if card().is_ok() {
+        return 0;
+    }
+    told(Card::mount().map(|card| CARD.with(|c| *c = Some(card))))
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn platform_card_unmount() -> i32 {
+    close();
+    let card = CARD.with(|c| c.take());
+    card.map_or(0, |card| told(card.unmount()))
+}
+
+/// # Safety
+/// `path` ends with a 0.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn platform_file_open(path: *const c_char) -> i32 {
+    close();
+    told((|| {
+        let file = card()?.open(&unsafe { absolute(path) }?)?;
+        FILE.with(|f| *f = Some(file));
+        Ok(())
+    })())
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn platform_file_length() -> u32 {
+    file(|f| Ok(u32::try_from(f.len()).unwrap_or(u32::MAX))).unwrap_or(0)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn platform_file_seek(position: u32) -> i32 {
+    told(file(|f| f.seek(position.into())))
+}
+
+/// # Safety
+/// `to` has room for `length` bytes.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn platform_file_read(to: *mut u8, length: usize) -> i32 {
+    if length == 0 {
+        return 0;
+    }
+    file(|f| f.read(unsafe { slice::from_raw_parts_mut(to, length) })).map_or_else(code, |n| n as i32)
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn platform_file_close() {
+    close()
+}
+
+/// # Safety
+/// `path` ends with a 0; `data` has `length` bytes.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn platform_file_replace(path: *const c_char, data: *const u8, length: usize) -> i32 {
+    told((|| {
+        let (card, path) = (card()?, unsafe { absolute(path) }?);
+        let new = format!("{path}.new");
+        let data = if length == 0 { &[] } else { unsafe { slice::from_raw_parts(data, length) } };
+        let written = card.open_with(&new, Mode::Replace).and_then(|mut f| f.write(data).and_then(|()| f.close()));
+        if let Err(e) = written {
+            let _ = card.remove(&new);
+            return Err(e);
+        }
+        match card.remove(&path) {
+            Ok(()) | Err(CardError::NotFound) => {}
+            Err(e) => {
+                let _ = card.remove(&new);
+                return Err(e);
+            }
+        }
+        card.rename(&new, &path)?;
+        card.sync()
+    })())
 }
 
 // ------------------------------------------------------------------ the C library's heap: ours, each block with its size before it

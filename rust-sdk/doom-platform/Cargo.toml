@@ -12,4 +12,4 @@ test = false
 bench = false
 
 [dependencies]
-apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator"] }
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "card"] }

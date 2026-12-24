@@ -222,6 +222,10 @@ impl Card {
     pub fn behind(&self) -> usize {
         sd::behind()
     }
+    /// Waits until all that was written, removed and renamed is safely on the card.
+    pub fn sync(&self) -> Result<(), CardError> {
+        on_card(volume(|v| v.flush()))
+    }
     /// The size of the card (not of its volume).
     pub fn bytes(&self) -> u64 {
         sd::sectors() as u64 * 512
