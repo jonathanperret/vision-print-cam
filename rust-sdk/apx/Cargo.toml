@@ -39,8 +39,8 @@ print-hook = ["printer"]
 # The two image sensors, ready to use. Needs no C file but the SDK's. Buffers: 230 KB, 450 KB.
 camera = ["sensor", "te-sync"]
 # JPEG: encoding camera frames, decoding files to the screen and the printer's page (see src/jpeg). Needs no C file but the SDK's.
-# Buffers: 700 KB.
-jpeg = ["camera"]
+# Buffers: 576 KB, and 115 KB of the heap for a Picture.
+jpeg = ["camera", "global-allocator"]
 # The microphone (needs the SDK's audio.c). Buffer: 64 KB.
 mic = ["global-allocator"]
 # The thermal printer. Needs no C file but the SDK's. Buffer: 192 KB (none for a program that uses only `printhead`).

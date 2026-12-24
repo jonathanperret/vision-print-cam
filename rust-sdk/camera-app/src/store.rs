@@ -45,9 +45,9 @@ pub enum Refused {
     Failed(CardError),
 }
 
-/// Room for photos not yet written, on the heap: twelve of 64 KB, about eighteen as they mostly are. The rest of the heap
-/// is for the camera's second 640 x 480 picture and the video recorder's buffers (582 KB).
-const QUEUE_BYTES: usize = 768 * 1024;
+/// Room for photos not yet written, on the heap: ten of 64 KB, about fifteen as they mostly are. The rest of the heap is for
+/// the camera's second 640 x 480 picture, the video recorder's buffers, the microphone and play back's picture (761 KB).
+const QUEUE_BYTES: usize = 640 * 1024;
 /// The card's transfers like their alignment.
 #[repr(C, align(32))]
 #[derive(Clone, Copy)]
@@ -195,6 +195,13 @@ impl Store {
             }
             Err(e) => println!("camera: /PHOTO: {e:?}"),
         }
+    }
+
+    /// The queue's memory, for the webcam's own use while nothing is queued.
+    pub fn lend(&mut self) -> &mut [u8] {
+        assert!(self.queue.is_empty());
+        let size = size_of_val(&self.memory[..]);
+        part(&mut self.memory, 0..size)
     }
 
     /// Encodes a photo into the queue; [`Store::step`] then writes it.

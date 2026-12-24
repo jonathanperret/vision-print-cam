@@ -6,7 +6,8 @@ two photos saved, one print); **what came after it is emulator only**. `build/ca
 
 | Where | Keys |
 |---|---|
-| Menu | UP, DOWN choose; SHUTTER opens. With a computer on USB there is also the card as a disk |
+| Menu | UP, DOWN choose; SHUTTER opens. With a computer on USB there are also the card as a disk and the webcam |
+| Webcam | M the other lens; UP, DOWN the longest exposure; BACK menu |
 | Printing | BACK or POWER stops the print (the paper is still fed out) |
 | Video | SHUTTER start and stop (BACK stops too); M the other lens; UP, DOWN the longest exposure; BACK menu |
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens; UP, DOWN zoom (hold for more); BACK menu |
@@ -16,8 +17,8 @@ two photos saved, one print); **what came after it is emulator only**. `build/ca
 
 The Photo page has the sensor give 640 x 480 pictures all the time (`Camera::poll_zoomed`), and SHUTTER takes the one on the
 screen (`Camera::shoot`): a white frame says so, and the live picture goes on. Each press takes a photo: it is encoded at once
-(`apx::jpeg`, quality 90, with the date of that moment in Exif if the clock is set) into a queue in RAM (768 KB on the heap:
-12 photos of 64 KB, about 18 as they mostly are), and the queue is written to `/PHOTO/PHOnnnnn.JPG` in the order of the
+(`apx::jpeg`, quality 90, with the date of that moment in Exif if the clock is set) into a queue in RAM (640 KB on the heap:
+10 photos of 64 KB, about 15 as they mostly are), and the queue is written to `/PHOTO/PHOnnnnn.JPG` in the order of the
 presses, 4 KB at a time between live pictures. The status bar shows how many are left. A press is refused only when the queue is
 full. Before a print, play back, the USB disk and power-off, the queue is written out; if the card fails, the screen says how
 many photos were lost. The log names a card step over 30 ms, and gives the longest wait between two live pictures around each
@@ -36,9 +37,13 @@ goes on in pieces, and when the card is full the oldest film is deleted.
 films share their numbers, which give the order, as the card's files have no dates): DOWN older, UP newer, SHUTTER prints a photo
 or plays a film (SHUTTER pauses, BACK stops), M deletes after asking, BACK leaves.
 
+**Webcam** is `apx::webcam`, the camera and microphone for the computer, with the live picture on the screen too and a red dot
+while pictures arrive there. It borrows the photo queue's memory (written out first). Leaving the page, or unplugging, goes back
+to the menu.
+
 **Settings** ends with "format card" (asked first, Cancel chosen): FAT or FAT32 by the card's size, the settings written back.
 
-Not in yet: the webcam. Films, their sound, playing them and formatting are emulator only.
+Films, their sound, playing them, formatting and this program's webcam page are emulator only.
 
 ## What differs from stock, and what is not certain
 
@@ -63,17 +68,17 @@ Not in yet: the webcam. Films, their sound, playing them and formatting are emul
 
 ## Memory
 
-2154 of the 2440 KB for the program (`../apx/apx.ld`), most of it `apx`'s buffers, ordinary variables: the screen's (307 KB), the two live
-pictures (230 KB), the 640 x 480 photo (450 KB), the printer's page (192 KB), the codec's (690 KB). The heap has the 1536 KB below:
-the second 640 x 480 picture (450 KB), the queue of photos not yet written (768 KB), the microphone's buffer (64 KB),
-and the video recorder's buffers while it records (132 KB).
+2353 of the 2440 KB for the program (`../apx/apx.ld`), most of it `apx`'s buffers, ordinary variables: the screen's (307 KB), the two live
+pictures (230 KB), the 640 x 480 photo (450 KB), the printer's page (192 KB), the codec's (576 KB). The heap has the 1536 KB below:
+the second 640 x 480 picture (450 KB), the queue of photos not yet written (640 KB), play back's picture (115 KB),
+the microphone's buffer (64 KB), and the video recorder's buffers while it records (132 KB): 1401 KB in all.
 
 One photo, one page: nothing is allocated twice for capture, saving and printing. The live picture goes to the screen through
 `present_live` with the status bar drawn into it, so it does not tear.
 
 ## Building and checking
 
-`make` (as `../devices`), then `./run_emu_checks.sh` (about a minute): eleven emulator sessions, and the printed page compared with what the
+`make` (as `../devices`), then `./run_emu_checks.sh` (about a minute): twelve emulator sessions, and the printed page compared with what the
 print head got. No flash driver is linked.
 
 The letters are DejaVu Sans ([LICENSE-DejaVu](LICENSE-DejaVu)), made into `src/font.rs` by `tools/gen_font.py`.

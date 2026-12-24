@@ -1,5 +1,5 @@
 #!/bin/bash
-# The camera application in the emulator, in eleven sessions at once; about a minute. Host only: no USB, no camera.
+# The camera application in the emulator, in twelve sessions at once; about a minute. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the other lens
 #   hot     printing on in the settings file; a print stopped when the head gets hot.
@@ -10,6 +10,7 @@
 #   play    two photos, then Play back: the older one deleted after asking, the other printed
 #   video   a film recorded with sound, the exposure changed, then played back and deleted
 #   format  a card with a file on it formatted from the settings: asked first, the settings saved again
+#   webcam  pictures and sound to the emulator's computer, the other lens, BACK to the menu
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
 set -eu
@@ -56,6 +57,9 @@ $EMU --dvp-ms 83 --sd emu-out/card-video.img --sd-out emu-out/card-video-after.i
     --key 9:SHUTTER:0.2 --key 13:SHUTTER:0.2 --key 15:BACK:0.2 --key 15.6:DOWN:0.2 --key 16.2:SHUTTER:0.2 --key 18:SHUTTER:0.2 \
     --key 23:M:0.2 --key 24:UP:0.2 --key 25:SHUTTER:0.2 --key 26:BACK:0.2 --seconds 28 --shot 5.5:emu-out/video.png --shot 6.5:emu-out/exposure.png \
     --shot 11.5:emu-out/recording.png --shot 17.5:emu-out/play-film.png --shot 19.5:emu-out/playing.png --shot 27.5:emu-out/menu4.png > emu-out/video.log 2>&1 || true &
+cp emu-out/card.img emu-out/card-webcam.img
+$EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 3.6:DOWN:0.1 --key 4:DOWN:0.1 --key 4.4:DOWN:0.1 --key 4.8:DOWN:0.1 --key 5.2:DOWN:0.1 --key 5.6:SHUTTER:0.2 \
+    --key 7.6:M:0.2 --key 8.4:BACK:0.2 --seconds 11 --shot 7.4:emu-out/webcam.png --shot 8.3:emu-out/webcam-selfie.png --shot 10.5:emu-out/webcam-over.png > emu-out/webcam.log 2>&1 || true &
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-format.img PHOTO/PHO00007.JPG=@old > /dev/null
 $EMU --sd emu-out/card-format.img --sd-out emu-out/card-format-after.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 \
     --key 5:UP:0.1 --key 5.5:UP:0.1 --key 6:SHUTTER:0.2 --key 7:UP:0.1 --key 8:SHUTTER:0.2 --key 10:BACK:0.2 --key 10.6:UP:0.1 --key 11.2:SHUTTER:0.2 --seconds 14 \
@@ -83,6 +87,7 @@ expect play 'PHO00002.JPG written' 'page play back' 'play back: 2 files' 'PHO000
 expect video 'page video' 'recording MOV00001.AVI' 'MOV00001.AVI: [0-9]* frames' 'page play back' 'play back: 1 files' 'playing /VIDEO/MOV00001.AVI' 'played to' 'MOV00001.AVI deleted' 'page menu'
 expect format 'page settings' 'card formatted' 'settings saved' 'play back: 0 files'
 expect usb 'page usb disk' 'disk ready' 'wrote 8 blocks and read them back: same' 'apx: usb disk: over, .* 0 errors' 'page menu'
+expect webcam 'page webcam' 'camera: webcam' 'frame 640x480 of' 'lens Selfie' 'webcam over' 'page menu'
 expect hold 'zoom 4.0' 'zoom 3.9' 'clock set to DateTime { year: 2034, month: 11, day: 24,'
 expect stop 'PHO00001.JPG written' 'print Err(Stopped)' 'message: '
 expect idle 'unused for 1 min' 'apx: power off'

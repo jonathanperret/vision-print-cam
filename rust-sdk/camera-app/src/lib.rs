@@ -6,6 +6,7 @@
 //!   Video      SHUTTER start and stop (BACK stops too), M the other lens, UP, DOWN the longest exposure, BACK menu
 //!   Settings   UP, DOWN choose; SHUTTER opens and confirms; BACK or M goes back
 //!   USB disk   (in the menu while a computer is connected) BACK, or ejecting on the computer, ends it
+//!   Webcam     (likewise) M the other lens, UP, DOWN the longest exposure; BACK, or unplugging, ends it
 //!   anywhere   POWER held two seconds: back to the card launcher if it started the program, else off
 #![no_std]
 #![forbid(unsafe_op_in_unsafe_fn)]
@@ -22,6 +23,7 @@ mod store;
 mod ui;
 mod usb;
 mod video;
+mod webcam;
 
 use apx::{
     Board, Key, Repeat, println,
@@ -44,6 +46,7 @@ enum Page {
     Play,
     Settings,
     Usb,
+    Webcam,
 }
 
 struct App {
@@ -77,7 +80,7 @@ struct App {
 }
 
 /// The menu; the last entry only while a computer is connected.
-const ENTRIES: [(Page, Icon); 5] = [(Page::Photo, Icon::Camera), (Page::Video, Icon::Video), (Page::Play, Icon::Play), (Page::Settings, Icon::Gear), (Page::Usb, Icon::Usb)];
+const ENTRIES: [(Page, Icon); 6] = [(Page::Photo, Icon::Camera), (Page::Video, Icon::Video), (Page::Play, Icon::Play), (Page::Settings, Icon::Gear), (Page::Usb, Icon::Usb), (Page::Webcam, Icon::Webcam)];
 
 impl App {
     fn new() -> App {
@@ -125,7 +128,7 @@ impl App {
     }
 
     fn entries(&self) -> &'static [(Page, Icon)] {
-        &ENTRIES[..if self.computer { 5 } else { 4 }]
+        &ENTRIES[..if self.computer { 6 } else { 4 }]
     }
 
     fn draw_menu(&mut self) {
@@ -146,6 +149,7 @@ impl App {
                 Page::Video => t.video,
                 Page::Play => t.play,
                 Page::Usb => t.usb_disk,
+                Page::Webcam => t.webcam,
                 _ => t.settings,
             };
             let font = if ui::width(&font::TEXT, name) < 94 { &font::TEXT } else { &font::SMALL };
@@ -154,7 +158,7 @@ impl App {
     }
 
     fn go(&mut self, page: Page) {
-        println!("camera: page {}", match page { Page::Menu => "menu", Page::Video => "video", Page::Photo => "photo", Page::Play => "play back", Page::Settings => "settings", Page::Usb => "usb disk" });
+        println!("camera: page {}", match page { Page::Menu => "menu", Page::Video => "video", Page::Photo => "photo", Page::Play => "play back", Page::Settings => "settings", Page::Usb => "usb disk", Page::Webcam => "webcam" });
         if self.page == Page::Video {
             self.video.close(self.photography.camera());
         }
@@ -163,7 +167,7 @@ impl App {
         }
         self.page = page;
         self.stale = true;
-        if page == Page::Usb || page == Page::Play || page == Page::Video {
+        if matches!(page, Page::Usb | Page::Play | Page::Video | Page::Webcam) {
             if self.store.pending() > 1 {
                 photo::notice(&mut self.board, self.settings.lang.text().saving);
             }
@@ -193,6 +197,18 @@ impl App {
                     self.page = Page::Menu;
                 }
             },
+            Page::Webcam => {
+                self.photography.open(&mut self.board, &self.settings);
+                let end = self.video.webcam(&mut self.board, &self.settings, &mut self.store, &mut self.photography);
+                if let webcam::End::Off = end {
+                    self.off(true);
+                }
+                self.repeat = Repeat::new();
+                self.power_down = None;
+                self.used = Instant::now();
+                self.photography.close();
+                self.go(Page::Menu);
+            }
             Page::Menu => {}
         }
     }
@@ -231,6 +247,7 @@ impl App {
 
     fn key(&mut self, key: Key) {
         match self.page {
+            Page::Webcam => {}
             Page::Menu => match key {
                 Key::Up | Key::Down => self.at = setup::step(self.at, self.entries().len(), key),
                 Key::Shutter => self.go(self.entries()[self.at].0),

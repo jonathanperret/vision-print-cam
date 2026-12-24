@@ -7,6 +7,7 @@ use crate::photo::{Photography, card_trouble};
 use crate::settings::Settings;
 use crate::store::{self, Store};
 use crate::ui::{self, Icon, Style};
+use crate::webcam;
 use alloc::{format, vec};
 use apx::{
     Board, Key,
@@ -31,6 +32,8 @@ const QUALITY: u8 = 60;
 pub struct Video {
     mic: Mic,
     exposure: Exposure,
+    /// The webcam's own choice.
+    web_exposure: Exposure,
     /// Pictures of the camera in the last second, for the exposure band.
     count: (u32, u32, Instant),
     message: Option<(&'static str, Instant)>,
@@ -45,7 +48,10 @@ pub enum End {
 
 impl Video {
     pub fn new() -> Video {
-        Video { mic: Mic::take().unwrap(), exposure: Exposure::new(6), count: (0, 0, Instant::now()), message: None }
+        Video { mic: Mic::take().unwrap(), exposure: Exposure::new(6), web_exposure: Exposure::new(5), count: (0, 0, Instant::now()), message: None }
+    }
+    pub fn webcam(&mut self, board: &mut Board, s: &Settings, store: &mut Store, photography: &mut Photography) -> webcam::End {
+        webcam::run(board, s, store, photography, &mut self.mic, &mut self.web_exposure)
     }
     pub fn open(&mut self, camera: &mut Camera) {
         self.message = None;
