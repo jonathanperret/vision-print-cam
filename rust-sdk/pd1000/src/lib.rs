@@ -952,7 +952,7 @@ pub extern "C" fn main() -> i32 {
             println!("PD1000: keys pressed {:x} released {:x} state {:x}", pressed, released, state);
         }
         let now = ms_now();
-        let asked = apx::hold::quit_asked();
+        let asked = apx::hold::quit_asked(state & sys::apx_button_APX_BUTTON_POWER != 0);
         // without live pictures: the last one again, with the gauge or once more without it
         let shown = apx::hold::shown().is_some();
         let last = PRESENTED.load(Ordering::Relaxed);

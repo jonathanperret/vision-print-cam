@@ -27,18 +27,17 @@ struct Hold {
 }
 static mut HOLD: Option<Hold> = None;
 
-/// Whether POWER has now been held for [`HOLD_MS`]. To be asked at every turn of the program's loop.
-pub fn quit_asked() -> bool {
+/// Whether POWER has now been held for [`HOLD_MS`]. To be asked at every turn of the program's loop. `power`: whether it is down now
+/// ([`crate::Keys::held`]).
+pub fn quit_asked(power: bool) -> bool {
     let now = Instant::now();
-    let mut keys = crate::sys::apx_buttons_info { state: 0, raw_state: 0, adc_timeouts: 0, events_dropped: 0, adc: 0, power: 0, led: 0 };
-    unsafe { crate::sys::apx_buttons_get_info(&mut keys) };
     // SAFETY: one core, no interrupts, and nothing called from here comes back here.
     let mut hold = unsafe { *&raw const HOLD }.unwrap_or(Hold { down: now, asked: now, armed: false, since: None });
     if hold.asked.ms_since() > AWAY_MS {
         hold.since = None;
     }
     hold.asked = now;
-    if keys.state & crate::Key::Power.mask() != 0 {
+    if power {
         hold.down = now;
         if hold.armed && hold.since.is_none() {
             hold.since = Some(now);

@@ -141,7 +141,7 @@ impl Board {
     /// Whether the user wants out: POWER held three seconds. Ask at every turn of the program's loop, and on `true` call [`exit`]. While
     /// POWER is held a gauge fills up on the screen, also when the program sends no picture ([`hold`]).
     pub fn quit_asked(&mut self) -> bool {
-        let asked = hold::quit_asked();
+        let asked = hold::quit_asked(self.keys.held(Key::Power));
         self.display.refresh_gauge();
         asked
     }

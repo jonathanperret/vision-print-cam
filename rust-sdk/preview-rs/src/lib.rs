@@ -724,7 +724,7 @@ pub extern "C" fn main() -> i32 {
         p.poll();
         let mut keys: sys::apx_buttons_info = unsafe { core::mem::zeroed() };
         unsafe { sys::apx_buttons_get_info(&mut keys) };
-        if apx::hold::quit_asked() {
+        if apx::hold::quit_asked(keys.state & sys::apx_button_APX_BUTTON_POWER != 0) {
             apx::println!("end");
             apx::exit(); // stops the capture (apx_camera_shutdown)
         }
