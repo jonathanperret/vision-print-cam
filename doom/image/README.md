@@ -16,9 +16,9 @@ It needs the C toolchain and TinyUSB in `appotech-sdk`, and Python with `pyelfto
 it, then put the new commit in the [Makefile](Makefile) and the commit and build ID here. The build date is in the image, so two builds of
 the same source differ by a few bytes.
 
-It reads several keys at once (2026-12-24; emulator only so far): UP, SHUTTER or both, each with BACK or M, so walking, turning and firing go
+It reads several keys at once (2026-12-24; the combinations tried on the camera all work, owner): UP, SHUTTER or both, each with BACK or M, so walking, turning and firing go
 together; SHUTTER with DOWN; and DOWN, BACK, M and PRINT two at a time. Not told: PRINT or DOWN beside UP, PRINT beside SHUTTER (the first key counts), anything
-beside POWER. UP + SHUTTER + BACK or M rests on computed values, 4 counts apart, not measured ones ([re/keys](../../re/keys/README.md)). The
+beside POWER. UP + SHUTTER + BACK or M rests on computed values, 4 counts apart, not measured ones, and works on the camera ([re/keys](../../re/keys/README.md)). The
 decoder is `firmware/port/ladder_vision211646.h` in the fork.
 
 The build before, `41fc0cd8d1cb5bff`, differed from the one before it, `2e820a903599cbad`, only in where it looks for the launcher's kernel (`0x023f9000`). That one differed from `25fcdd3ecc962636`, the one before it, in what POWER held 3 s does (back to the launcher, if that started it) and in that the
