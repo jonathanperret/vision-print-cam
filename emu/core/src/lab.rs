@@ -1053,6 +1053,8 @@ pub(crate) struct Sd {
     busy_until: f64,
     /// When a command answered at the end of the card's work (mode 5) is done.
     reply_at: f64,
+    /// When the last block ended.
+    data_at: f64,
     /// Writings ended.
     ends: u64,
     transfers: u64,
@@ -1091,6 +1093,7 @@ impl Sd {
             old,
             busy_until: 0.0,
             reply_at: 0.0,
+            data_at: 0.0,
             ends: 0,
             transfers: 0,
             commands: 0,
@@ -1171,11 +1174,15 @@ impl<H: Host> Emu<H> {
     }
 
     fn sd_write(&mut self, lab: &mut Lab, s: u32, v: u32) {
+        let now = self.now();
         let sd = lab.sd.as_mut().unwrap();
         match s {
             0x9880 => sd.control = v & !SD_CONTROL_STATUS,
             0x9884 => {
-                sd.status &= !(v & (SD_CMD_DONE | SD_DATA_DONE));
+                // The BootROM starts a block and only then clears "data done" (0x00104f8c, 0x00104f98): a real block
+                // takes longer than that. **Invented**: an end of block less than 2 us old is not cleared.
+                let late = if now - sd.data_at < 2e-6 { SD_DATA_DONE } else { 0 };
+                sd.status &= !(v & (SD_CMD_DONE | SD_DATA_DONE) & !late);
                 sd.event = v & !(7 | SD_CMD_DONE | SD_DATA_DONE);
                 if sd.armed && sd.transmit.is_none() && v & 0x30 != 0 {
                     sd.transmit = Some(v & 0x20 != 0);
@@ -1354,7 +1361,13 @@ impl<H: Host> Emu<H> {
         let sd = lab.sd.as_mut().unwrap();
         match reply {
             None => sd.status |= SD_NO_REPLY,
-            Some(r) => sd.reply = if mode == 2 { 0 } else { r },
+            Some(r) => {
+                sd.reply = if mode == 2 { 0 } else { r };
+                // The BootROM looks in the command register for the index the card sends back (0x00101b6c). **Invented**.
+                if mode != 2 {
+                    sd.command = sd.command & !0xff | index;
+                }
+            }
         }
         sd.status |= SD_CMD_DONE;
         if let (Some(reg), true) = (long, mode == 3) {
@@ -1462,7 +1475,10 @@ impl<H: Host> Emu<H> {
             }
             self.mem_mut(a, n).unwrap().copy_from_slice(&block);
         }
-        lab.sd.as_mut().unwrap().status |= SD_DATA_DONE;
+        let now = self.now();
+        let sd = lab.sd.as_mut().unwrap();
+        sd.status |= SD_DATA_DONE;
+        sd.data_at = now;
     }
 }
 

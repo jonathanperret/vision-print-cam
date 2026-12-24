@@ -19,13 +19,15 @@ const SUPPLY_MAX_PS: u64 = 20_000_000_000_000;
 pub struct Guard {
     pub on: bool,
     pub flash_writes: bool,
+    /// Judge the writes of a start from the flash too (for an image of ours).
+    pub judge_boot: bool,
     /// When the program itself raised the strobe and the supply; None: low, or high since before the program.
     strobe: Option<u64>,
     supply: Option<u64>,
 }
 impl Default for Guard {
     fn default() -> Self {
-        Guard { on: true, flash_writes: false, strobe: None, supply: None }
+        Guard { on: true, flash_writes: false, judge_boot: false, strobe: None, supply: None }
     }
 }
 
@@ -37,7 +39,7 @@ impl<H: Host> Emu<H> {
     /// Before every register write. True: refused, not to be carried out.
     pub(crate) fn guard_write(&mut self, s: u32, v: u32) -> bool {
         // pin registers are base + 4 * bank; 0x8340..0x837c are the pin selectors
-        if !(0x8000..0x8400).contains(&s) || (0x8340..0x8380).contains(&s) || !self.guard.on || self.stock.is_some() {
+        if !(0x8000..0x8400).contains(&s) || (0x8340..0x8380).contains(&s) || !self.guard.on || self.stock.is_some() && !self.guard.judge_boot {
             return false;
         }
         let (kind, bank) = (s & !0x3f, (s >> 2 & 15) as usize);
@@ -83,7 +85,7 @@ impl<H: Host> Emu<H> {
     }
     /// Before a flash erase or program takes effect. True: refused.
     pub(crate) fn guard_flash(&mut self) -> bool {
-        if !self.guard.on || self.guard.flash_writes || self.stock.is_some() {
+        if !self.guard.on || self.guard.flash_writes || self.stock.is_some() && !self.guard.judge_boot {
             return false;
         }
         if self.stop_reason == RUNNING {

@@ -14,6 +14,19 @@ pub fn fill_noise<H: Host>(emu: &mut Emu<H>) {
     }
 }
 
+/// The same for the on-chip RAM, for a start from the flash: what is in it at power-on is not known.
+pub fn fill_sram_noise<H: Host>(emu: &mut Emu<H>) {
+    let mut x: u32 = 0x9e37_79b9;
+    if let Some(ram) = emu.mem_mut(0, crate::SRAM_SIZE) {
+        for word in ram.chunks_exact_mut(4) {
+            x ^= x << 13;
+            x ^= x >> 17;
+            x ^= x << 5;
+            word.copy_from_slice(&x.to_le_bytes());
+        }
+    }
+}
+
 /// Load the program and return its entry point (then `Emu::enter`). Each piece is reported through `note`.
 pub fn load<H: Host>(emu: &mut Emu<H>, file: &[u8], note: &mut dyn FnMut(String)) -> Result<u32, &'static str> {
     let mut sector = [0u32; 128];
