@@ -9,7 +9,7 @@
 //! The functions that write registers keep the names of the C they were ported from, and stay out of line: their timing on the camera was
 //! measured that way.
 use jt5295::spr::{clear, number, read, set, write};
-use jt5295::{adc, keys, service, time::ticks, watchdog};
+use jt5295::{adc, service, time::ticks, watchdog};
 use core::hint::black_box;
 #[cfg(feature = "print-modes")]
 use core::sync::atomic::AtomicBool;
@@ -496,7 +496,7 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
             // the pace so far, carried to the last line: the first lines are too few to tell
             let may_draw = done < 16 || (ticks().wrapping_sub(from) as u64 * lines as u64) < DRAWING_TICKS * done as u64;
             let t0 = ticks();
-            keys::poll();
+            jt5295::keys::poll();
             let go_on = hook(done, may_draw);
             report.hook_us = report.hook_us.max((ticks().wrapping_sub(t0) as u64 * 1_000_000 / 32768) as u32);
             watchdog::feed();

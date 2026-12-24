@@ -75,7 +75,7 @@ impl Video {
     fn label(&self, board: &mut Board, camera: &Camera, seconds: Option<u32>) {
         let frame = &mut board.frame;
         if self.exposure.showing() {
-            return self.exposure.draw(frame, camera, self.count.1, Idx(0), Idx(3));
+            return self.exposure.draw(frame, self.count.1, Idx(0), Idx(3));
         }
         ui::clear(frame, 0, 0, 320, LABEL_ROWS as i32, Style::Text);
         frame.key(KeyIcon::Shutter, IconSize::Large, 4, 1, Style::Text);
