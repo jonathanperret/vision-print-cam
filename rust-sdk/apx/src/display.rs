@@ -442,9 +442,9 @@ impl Display {
         let t0 = Instant::now();
         // SAFETY: no transfer runs (wait_idle), so nothing reads the planes; Panel is bytes, no larger and no more aligned than Planes.
         let panel = unsafe { &mut *(&raw mut PLANES).cast::<Panel>() };
-        crate::keys::read_through();
+        jt5295::keys::poll();
         fill(self, panel);
-        crate::keys::read_through();
+        jt5295::keys::poll();
         self.stats.convert_us = t0.us_since();
         // SAFETY: the planes are static, and every present waits for this transfer before writing them.
         let sent = unsafe { lcd::send(0, 0, HEIGHT as u32, WIDTH as u32, panel.luma.as_ptr(), panel.chroma.as_ptr(), PANEL_PITCH as u32) };
