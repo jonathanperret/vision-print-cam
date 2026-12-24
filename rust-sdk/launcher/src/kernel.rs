@@ -16,6 +16,11 @@ pub struct File {
     pub size: u32,
 }
 
+/// The kernel's code, linked before the menu (../kernel/kernel.ld, ../Makefile). ../launcher.ld puts it in its place and gives the functions' addresses.
+#[used]
+#[unsafe(link_section = ".kernel")]
+static KERNEL: [u8; include_bytes!(env!("KERNEL_BIN")).len()] = *include_bytes!(env!("KERNEL_BIN"));
+
 fn result(code: u32) -> Result<(), Error> {
     Err(match code {
         0 => return Ok(()),

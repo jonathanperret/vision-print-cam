@@ -28,7 +28,7 @@ RELEASE := or1k-appotech-none/release
 
 .PHONY: all kernel clean
 all: $(BUILD)/launcher.elf
-kernel: $(BUILD)/kernel.o
+kernel: $(BUILD)/kernel.bin
 
 $(BUILD):
 	mkdir -p $@
@@ -45,16 +45,15 @@ $(BUILD)/kernel-linked.elf: $(KERNEL_SRCS) tools/check_kernel.py | $(BUILD)
 	$(PYTHON) tools/check_kernel.py $@ $(BUILD)/kernel.disasm || { rm $@; false; }
 
 # Its contents, and the addresses of its functions for the menu.
-$(BUILD)/kernel.o: $(BUILD)/kernel-linked.elf
-	$(CROSS)objcopy -O binary $< $(BUILD)/kernel.bin
-	cd $(BUILD) && $(CROSS)objcopy -I binary -O elf32-or1k-little --rename-section .data=.kernel,alloc,load,readonly,code kernel.bin $@
+$(BUILD)/kernel.bin: $(BUILD)/kernel-linked.elf
+	$(CROSS)objcopy -O binary $< $@
 $(BUILD)/kernel-names.ld: $(BUILD)/kernel-linked.elf
 	$(CROSS)nm $< | awk '$$3 ~ /^(kernel_[a-z_]*|__kernel_start|__kernel_end)$$/ { print $$3 " = 0x" $$1 ";" }' > $@
 
-$(BUILD)/launcher-linked.elf: $(MENU_SRCS) $(BUILD)/kernel.o $(BUILD)/kernel-names.ld launcher.ld
-	RUSTFLAGS='$(RUSTFLAGS)' $(CARGO) -Zbuild-std=core,alloc,compiler_builtins
+$(BUILD)/launcher-linked.elf: $(MENU_SRCS) $(BUILD)/kernel.bin $(BUILD)/kernel-names.ld launcher.ld
+	KERNEL_BIN=$(BUILD)/kernel.bin RUSTFLAGS='$(RUSTFLAGS)' $(CARGO) -Zbuild-std=core,alloc,compiler_builtins
 	$(CROSS)ld -EL -Tlauncher.ld --no-warn-rwx-segments --gc-sections --build-id=none -Map $(BUILD)/launcher.map -o $@ \
-	    $(BUILD)/kernel-names.ld $(BUILD)/kernel.o target/$(RELEASE)/libvpc_launcher.a
+	    $(BUILD)/kernel-names.ld target/$(RELEASE)/libvpc_launcher.a
 	$(CROSS)size $@
 
 # The program: what is kept in Git, put on a memory card and started. The format is described in program_file.py.
