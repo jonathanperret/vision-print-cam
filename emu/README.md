@@ -149,7 +149,7 @@ ones (CID, CSD) written to the LONG_RESPONSE address (SRAM 0x2000) with the byte
 soon as the card has it (so CMD18's read-ahead fills at once). The card: SDHC whatever the size (block addresses, CSD version 2, size
 rounded up to 512 KiB), answers CMD0/2/3/6/7/8/9/12/13/16/17/18/24/25/55 and ACMD6/13/41/51 (CMD6 grants high speed), never busy,
 no timing, no CRC errors; anything else gets no reply. Writes change the copy in memory only. With `-vv` every command and its reply is
-logged; the end-of-run line counts commands and blocks. [tools/mkfat32.py](tools/mkfat32.py) makes a FAT32 image without mkfs.fat
+logged; the end-of-run line counts commands and blocks. [tools/mkfat32.py](tools/mkfat32.py) makes a FAT32 image, with long names where needed, without mkfs.fat
 (and lists one: `--list`). Checked on 2026-12-21 with three SDK images built for this board: `examples/sd-boot` lists
 `0:/APPS/PD1000.APX` (made by `../appotech-sdk/tools/pack_app.py` from `../rust-sdk/pd1000`) and starts it on SHUTTER, and by itself
 through `AUTOBOOT.TXT` (behind an MBR and on a bare volume); `examples/sd-write-test` (built with `APX_WT_START_SECONDS=1

@@ -1,0 +1,23 @@
+[package]
+name = "launcher-kernel"
+version = "0.1.0"
+edition = "2024"
+description = "The part of the launcher that reads the card and starts a program (../README.md)"
+publish = false
+
+[lib]
+name = "launcher_kernel"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+test = false
+bench = false
+
+[features]
+default = ["kernel"]
+kernel = []
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+debug = true
+codegen-units = 1

@@ -28,7 +28,7 @@ One script does everything (`mkcodelaunch.py`): give it an `.APX` path and it la
 `APPS` folder. Built by `mkcodelaunch.py MOV00001.AVI rust-sdk/launcher/build/LAUNCHER.APX --on-play`. Copy it to `VIDEO/MOV00001.AVI`, open
 Play Back, **play the clip**. This ran on the camera (owner, 2026-12-24), before the preview's chunk was aligned (below). With
 it aligned, the preview is clean and the launcher starts, both on the camera (owner, 2026-12-24). The first sample, which started the Rust `demo`, ran on the camera too.
-The present file is that launcher with the zero fill (below); this exact build has run in `emu` only.
+The present file holds the launcher with its own card reading (`rust-sdk/launcher/kernel`); this exact build has run in `emu` only.
 
 ## The primitive
 

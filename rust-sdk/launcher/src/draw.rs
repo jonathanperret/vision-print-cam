@@ -1,6 +1,7 @@
 //! Smoothed drawing in the indexed picture. The palette is 32 ramps of 8 shades, each from one colour to another, so the edge of a shape
 //! is a shade of the right ramp. What lies below (the background or the highlight) is read from the picture, so shapes can slide.
 use crate::font::Font;
+use alloc::string::String;
 use apx::display::{Frame, HEIGHT, Palette, Rgb, WIDTH};
 
 const BG: Rgb = Rgb::new(16, 19, 30);
@@ -81,18 +82,44 @@ pub fn round_rect(f: &mut Frame, x: i32, y: i32, w: i32, h: i32, r: i32, ink: In
     }
 }
 
+/// The letters from À to ÿ, without what the font does not have.
+static PLAIN: &[u8; 64] = b"AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";
+
+/// The font has ASCII only: an accented letter loses its accent, anything else shows as `?`.
+fn plain(c: char) -> u8 {
+    match c as u32 {
+        n @ 0..128 => n as u8,
+        n @ 0xc0..0x100 => PLAIN[n as usize - 0xc0],
+        0x152 => b'O',
+        0x153 => b'o',
+        0x2019 => b'\'',
+        _ => b'?',
+    }
+}
+
+/// The letter for a program's tile.
+pub fn initial(name: &str) -> String {
+    let c = plain(name.chars().next().unwrap_or('?')).to_ascii_uppercase();
+    String::from(if c.is_ascii_alphanumeric() { c as char } else { '?' })
+}
+
 fn index(font: &Font, c: char) -> usize {
-    let c = if c.is_ascii() { c as u8 } else { b'?' };
+    let c = plain(c);
     (c.wrapping_sub(font.first) as usize).min(font.glyphs.len() - 1)
 }
 
+/// Without the accents that come as characters of their own, after the letter.
+fn letters(s: &str) -> impl Iterator<Item = char> + '_ {
+    s.chars().filter(|c| !('\u{300}'..='\u{36f}').contains(c))
+}
+
 pub fn width(font: &Font, s: &str) -> i32 {
-    s.chars().map(|c| font.glyphs[index(font, c)].advance as i32).sum()
+    letters(s).map(|c| font.glyphs[index(font, c)].advance as i32).sum()
 }
 
 pub fn text(f: &mut Frame, font: &Font, s: &str, mut x: i32, y: i32, ink: Ink) {
     let px = f.pixels_mut();
-    for c in s.chars() {
+    for c in letters(s) {
         let g = &font.glyphs[index(font, c)];
         let stride = (g.w as usize).div_ceil(2);
         let left = x + g.x as i32;
@@ -117,6 +144,21 @@ pub fn text(f: &mut Frame, font: &Font, s: &str, mut x: i32, y: i32, ink: Ink) {
         }
         x += g.advance as i32;
     }
+}
+
+/// Up to `right`: what does not fit is replaced by three dots.
+pub fn text_within(f: &mut Frame, font: &Font, s: &str, x: i32, y: i32, right: i32, ink: Ink) {
+    if x + width(font, s) <= right {
+        return text(f, font, s, x, y, ink);
+    }
+    let room = right - x - width(font, "...");
+    let mut end = s.len();
+    while end > 0 && width(font, &s[..end]) > room {
+        end = s[..end].char_indices().next_back().map_or(0, |(at, _)| at);
+    }
+    let start = s[..end].trim_end();
+    text(f, font, start, x, y, ink);
+    text(f, font, "...", x + width(font, start), y, ink);
 }
 
 pub fn centred(f: &mut Frame, font: &Font, s: &str, y: i32, ink: Ink) {

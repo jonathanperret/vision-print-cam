@@ -10,16 +10,16 @@ extern crate alloc;
 mod draw;
 #[rustfmt::skip]
 mod font;
+mod kernel;
 
 use alloc::{format, string::String, vec::Vec};
 use apx::{
     Board, Key,
-    card::{Card, CardError},
-    launch::{self, LaunchError},
     println,
     time::{Instant, TICK_HZ},
 };
 use font::{BIG, NAME, SMALL};
+use kernel::{Check, Error, File};
 
 const FRAME_TICKS: u32 = TICK_HZ / 30;
 const TOP: i32 = 38;
@@ -29,22 +29,16 @@ const ROW: i32 = 44;
 const FINE: i32 = 16;
 
 struct Program {
-    file: String,
+    name: String,
     title: String,
-    size: u64,
-    /// The header's check, once done: the list is on the screen before that.
-    checked: Option<Result<(), LaunchError>>,
-}
-
-impl Program {
-    fn path(&self) -> String {
-        format!("/APPS/{}", self.file)
-    }
+    file: File,
+    /// Whether the whole file is good, once known: the list is on the screen before that.
+    checked: Option<Result<(), Error>>,
 }
 
 /// `DEMO.APX` is shown as `Demo`; a name with digits or small letters stays as it is.
-fn title(file: &str) -> String {
-    let stem = &file[..file.len() - 4];
+fn title(name: &str) -> String {
+    let stem = &name[..name.len() - 4];
     if stem.bytes().all(|b| b.is_ascii_uppercase()) {
         let mut t = String::from(&stem[..1]);
         t.push_str(&stem[1..].to_ascii_lowercase());
@@ -54,30 +48,32 @@ fn title(file: &str) -> String {
     }
 }
 
-fn is_program(file: &str) -> bool {
-    let b = file.as_bytes();
+fn is_program(name: &str) -> bool {
+    let b = name.as_bytes();
     // Names in dots are what macOS leaves beside the files it copies.
     b.len() > 4 && b[0] != b'.' && b[b.len() - 4..].eq_ignore_ascii_case(b".APX")
 }
 
-fn reason(e: LaunchError) -> &'static str {
+fn reason(e: Error) -> &'static str {
     match e {
-        LaunchError::OtherBoard => "For another camera",
-        LaunchError::Format | LaunchError::Damaged => "Damaged file",
-        LaunchError::TooLarge => "Too large",
+        Error::OtherBoard => "For another camera",
+        Error::Format | Error::Damaged => "Damaged file",
+        Error::KernelMemory => "Needs the launcher's memory",
         _ => "Cannot be read",
     }
 }
 
-fn size(bytes: u64) -> String {
-    let kb = bytes.div_ceil(1024) as u32;
+fn size(bytes: u32) -> String {
+    let kb = bytes.div_ceil(1024);
     if kb < 1000 { format!("{kb} KB") } else { format!("{}.{} MB", kb / 1024, kb % 1024 * 10 / 1024) }
 }
 
 struct App {
     board: Board,
-    card: Result<Card, CardError>,
+    card: Result<(), Error>,
     programs: Vec<Program>,
+    /// The program being checked while nothing else happens.
+    checking: Option<(usize, Check)>,
     selected: usize,
     /// Where the highlight and the list's top are now.
     mark: i32,
@@ -99,20 +95,36 @@ fn ease(at: &mut i32, to: i32) -> bool {
 
 impl App {
     fn read_card(&mut self) {
-        self.programs.clear();
-        // The old mount goes first: only one can exist.
-        self.card = Err(CardError::NoCard);
-        self.card = Card::mount();
-        if let Ok(card) = &self.card
-            && let Ok(dir) = card.read_dir("/APPS")
-        {
-            for e in dir.flatten().filter(|e| !e.is_dir && e.name.is_ascii() && is_program(&e.name)) {
-                self.programs.push(Program { title: title(&e.name), size: e.size, file: e.name, checked: None });
+        self.checking = None;
+        // A file the card could not give stays marked, or it would be tried again for ever.
+        let bad: Vec<File> = self.programs.drain(..).filter(|p| p.checked == Some(Err(Error::Read))).map(|p| p.file).collect();
+        self.card = kernel::mount("APPS");
+        while self.card.is_ok() {
+            match kernel::next() {
+                Ok(Some((file, name))) if is_program(&name) => {
+                    let checked = bad.contains(&file).then_some(Err(Error::Read));
+                    self.programs.push(Program { title: title(&name), name, file, checked });
+                }
+                Ok(Some(_)) => {}
+                Ok(None) => break,
+                Err(e) => self.card = Err(e),
             }
-            self.programs.sort_by_key(|p| p.file.to_ascii_uppercase());
         }
+        if self.card == Err(Error::NotFound) {
+            self.card = Ok(()); // no APPS folder: the same as an empty one
+        }
+        self.programs.sort_by_key(|p| p.name.to_lowercase());
         self.selected = self.selected.min(self.programs.len().saturating_sub(1));
-        println!("launcher: card {:?}, {} programs", self.card.as_ref().map(|_| "ok"), self.programs.len());
+        println!("launcher: card {:?}, {} programs", self.card, self.programs.len());
+    }
+
+    /// The result of a program's check. If it is the card that failed, it is started again, or found to be gone.
+    fn checked(&mut self, n: usize, result: Result<(), Error>) {
+        println!("launcher: {} {result:?}", self.programs[n].name);
+        self.programs[n].checked = Some(result);
+        if result == Err(Error::Read) {
+            self.read_card();
+        }
     }
 
     fn scroll_target(&self) -> i32 {
@@ -134,7 +146,8 @@ impl App {
         if self.programs.is_empty() {
             let (head, hint) = match &self.card {
                 Ok(_) => ("No programs yet", "Copy .APX files into the card's APPS folder"),
-                Err(CardError::NoFilesystem) => ("Card not formatted", "It must be FAT32"),
+                Err(Error::NoFilesystem) => ("Card not formatted", "It must be FAT32"),
+                Err(Error::Damaged) => ("Card not readable", "Its file system is damaged"),
                 Err(_) => ("No memory card", "Put one in to see its programs"),
             };
             draw::centred(f, &NAME, head, 96, draw::WHITE);
@@ -149,17 +162,18 @@ impl App {
             }
             let c = n as u8; // neighbours differ
             draw::round_rect(f, 16, y + 6, 32, 32, 7, draw::tile(c));
-            let letter = &p.title[..1].to_ascii_uppercase();
+            let letter = &draw::initial(&p.title);
             draw::text(f, &NAME, letter, 32 - draw::width(&NAME, letter) / 2, y + 11, draw::on_tile(c));
             match p.checked {
                 Some(Err(e)) => {
-                    draw::text(f, &NAME, &p.title, 60, y + 3, draw::GREY);
+                    draw::text_within(f, &NAME, &p.title, 60, y + 3, 300, draw::GREY);
                     draw::text(f, &SMALL, reason(e), 60, y + 25, draw::ORANGE);
                 }
                 _ => {
-                    draw::text(f, &NAME, &p.title, 60, y + 11, draw::WHITE);
-                    let s = size(p.size);
-                    draw::text(f, &SMALL, &s, 300 - draw::width(&SMALL, &s), y + 15, draw::GREY);
+                    let s = size(p.file.size);
+                    let right = 300 - draw::width(&SMALL, &s);
+                    draw::text_within(f, &NAME, &p.title, 60, y + 11, right - 10, draw::WHITE);
+                    draw::text(f, &SMALL, &s, right, y + 15, draw::GREY);
                 }
             }
         }
@@ -184,31 +198,38 @@ impl App {
         let f = &mut self.board.frame;
         draw::clear(f);
         draw::round_rect(f, 128, 56, 64, 64, 14, draw::tile(colour));
-        let letter = &name[..1].to_ascii_uppercase();
+        let letter = &draw::initial(name);
         draw::text(f, &BIG, letter, 160 - draw::width(&BIG, letter) / 2, 74, draw::on_tile(colour));
-        draw::centred(f, &NAME, name, 132, draw::WHITE);
+        let left = (160 - draw::width(&NAME, name) / 2).max(16);
+        draw::text_within(f, &NAME, name, left, 132, 304, draw::WHITE);
         draw::centred(f, &SMALL, line, 162, draw::GREY);
         self.board.display.present(&self.board.frame);
     }
 
     fn start(&mut self) {
         let Some(p) = self.programs.get(self.selected) else { return };
-        let (path, name, colour) = (p.path(), p.title.clone(), self.selected as u8);
+        let (file, name, colour) = (p.file, p.title.clone(), self.selected as u8);
+        self.checking = None; // there is one check at a time
         self.splash(&name, colour, "Starting...");
         self.board.display.wait_idle();
-        let Ok(card) = &self.card else { return };
-        println!("launcher: starting {path}");
-        let e = launch::launch(card, &path);
-        println!("launcher: {path}: {e:?}");
-        self.message = Some((reason(e), Instant::now()));
+        println!("launcher: starting {}", self.programs[self.selected].name);
+        match Check::begin(file).and_then(Check::finish) {
+            Ok(good) => kernel::start(good),
+            Err(e) => {
+                self.message = Some((reason(e), Instant::now()));
+                self.checked(self.selected, Err(e));
+            }
+        }
     }
 
     /// What `/APPS/AUTOBOOT.TXT` names, after a countdown that any key ends.
     fn autoboot(&mut self) {
-        let Ok(card) = &self.card else { return };
-        let Ok(text) = card.read("/APPS/AUTOBOOT.TXT") else { return };
+        let mut text = [0; 1024]; // a name is at most 765 bytes
+        let Ok(length) = kernel::find(b"AUTOBOOT.TXT").and_then(|f| f.read(&mut text)) else { return };
+        let text = text[..length].strip_prefix(b"\xef\xbb\xbf").unwrap_or(&text[..length]);
         let wanted = text.split(|b| *b == b'\r' || *b == b'\n').next().unwrap_or(&[]).trim_ascii();
-        let Some(n) = self.programs.iter().position(|p| p.file.as_bytes().eq_ignore_ascii_case(wanted)) else { return };
+        let Ok(file) = kernel::find(wanted) else { return };
+        let Some(n) = self.programs.iter().position(|p| p.file == file) else { return };
         self.selected = n;
         let (name, colour) = (self.programs[n].title.clone(), n as u8);
         for left in (1..=3).rev() {
@@ -298,14 +319,22 @@ impl App {
                     self.since.ms_since(), d.convert_us, d.wait_us
                 );
                 (self.frames, self.busy_us) = (0, 0);
-            } else if let Ok(card) = &self.card
-                && let Some(p) = self.programs.iter_mut().find(|p| p.checked.is_none())
-            {
-                // One header at a time, only while nothing moves.
-                let r = launch::check(card, &p.path());
-                println!("launcher: {} {r:?}", p.file);
-                dirty = r.is_err();
-                p.checked = Some(r);
+            } else if let Some((n, check)) = &mut self.checking {
+                // 16 KB at a time, only while nothing moves.
+                let n = *n;
+                if let Some(result) = check.step(32) {
+                    self.checking = None;
+                    dirty = result.is_err();
+                    self.checked(n, result.map(|_| ()));
+                }
+            } else if let Some(n) = self.programs.iter().position(|p| p.checked.is_none()) {
+                match Check::begin(self.programs[n].file) {
+                    Ok(check) => self.checking = Some((n, check)),
+                    Err(e) => {
+                        dirty = true;
+                        self.checked(n, Err(e));
+                    }
+                }
             }
             while frame.ticks_since() < FRAME_TICKS {
                 apx::service();
@@ -321,8 +350,9 @@ pub extern "C" fn main() -> i32 {
     board.display.set_palette(&draw::palette());
     let mut app = App {
         board,
-        card: Err(CardError::NoCard),
+        card: Err(Error::NoCard),
         programs: Vec::new(),
+        checking: None,
         selected: 0,
         mark: 0,
         scroll: 0,

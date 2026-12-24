@@ -14,10 +14,14 @@ test = false
 bench = false
 
 [dependencies]
-apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "launch"] }
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator"] }
 
 [profile.release]
 panic = "abort"
 opt-level = 2
 debug = true
 codegen-units = 1
+
+# kernel/src/api.rs is shared with the kernel, which has this feature.
+[lints.rust]
+unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("kernel"))'] }

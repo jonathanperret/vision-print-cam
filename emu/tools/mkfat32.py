@@ -4,8 +4,8 @@
     python3 mkfat32.py card.img APPS/PD1000.APX=path/to/pd1000.apx APPS/AUTOBOOT.TXT=@PD1000.APX
     python3 mkfat32.py --list card.img          # print the files of an image (8.3 names), e.g. after --sd-out
 
-A source starting with @ is the literal text that follows (a newline is added). Names are 8.3 only (upper-cased);
-directories are made as needed. The volume starts at sector 2048 behind an MBR (partition type 0x0c), as on a
+A source starting with @ is the literal text that follows (a newline is added). A name that is not 8.3 in
+capitals also gets a long name, and a short one ending in ~1, ~2... --list prints the short names only. Directories are made as needed. The volume starts at sector 2048 behind an MBR (partition type 0x0c), as on a
 card formatted by a computer (--start N to move it); --no-mbr puts it at sector 0. One sector per cluster, so 64 MiB (the default) gives
 about 130,000 clusters, which FatFs counts as FAT32 (more than 65,525).
 """
@@ -23,6 +23,42 @@ def short_name(name: str) -> bytes:
     if not base or len(base) > 8 or len(ext) > 3 or '.' in ext or any(c in ' "*+,/:;<=>?[\\]|' for c in name):
         raise SystemExit(f'{name}: not an 8.3 name')
     return base.ljust(8).encode() + ext.ljust(3).encode()
+
+
+def entries_for(name: str, taken: set) -> tuple:
+    """(the long name's entries, in the order of the folder, and the short name) for a file or folder; `taken`: the short names there."""
+    try:
+        short = short_name(name)
+        if name == name.upper() and short not in taken:
+            taken.add(short)
+            return b'', short
+    except SystemExit:
+        pass
+    base, _, ext = name.upper().lstrip('.').rpartition('.') if '.' in name.lstrip('.') else (name.upper().lstrip('.'), '', '')
+    base, ext = (''.join(c for c in part if c.isascii() and (c.isalnum() or c in '_-')) for part in (base, ext))
+    for n in range(1, 1000):
+        tail = f'~{n}'
+        short = (base[:8 - len(tail)] + tail).ljust(8).encode() + ext[:3].ljust(3).encode()
+        if short not in taken:
+            break
+    taken.add(short)
+    return long_entries(name, short), short
+
+
+def long_entries(name: str, short: bytes) -> bytes:
+    total = 0
+    for c in short:
+        total = ((total & 1) << 7) + (total >> 1) + c & 0xff
+    units = name.encode('utf-16-le', 'surrogatepass')
+    count = -(-len(units) // 26)
+    if len(units) % 26:
+        units += b'\0\0'
+    units = units.ljust(26 * count, b'\xff')
+    out = b''
+    for n in range(count, 0, -1):
+        part = units[26 * (n - 1):26 * n]
+        out += bytes([n | (0x40 if n == count else 0)]) + part[:10] + bytes([0x0f, 0, total]) + part[10:22] + b'\0\0' + part[22:]
+    return out
 
 
 def entry(name11: bytes, attr: int, cluster: int, size: int) -> bytes:
@@ -65,10 +101,10 @@ def make(out: Path, files: dict, size_mib: int, mbr: bool, first: int = 2048):
         parts = [p for p in path.replace('\\', '/').split('/') if p]
         node = tree
         for p in parts[:-1]:
-            node = node.setdefault(p.upper(), {})
+            node = node.setdefault(p, {})
             if not isinstance(node, dict):
                 raise SystemExit(f'{path}: {p} is a file')
-        node[parts[-1].upper()] = data
+        node[parts[-1]] = data
 
     def write_dir(node: dict, own: int, parent: int) -> None:
         # own: this directory's first cluster (already allocated by the caller, placeholder data), 0 for none
@@ -77,15 +113,18 @@ def make(out: Path, files: dict, size_mib: int, mbr: bool, first: int = 2048):
             entries += entry(b'.          ', 0x10, own, 0) + entry(b'..         ', 0x10, 0 if parent == 2 else parent, 0)
         else:
             entries += entry(b'VPCEMU SD  ', 0x08, 0, 0)  # volume label
+        taken = set()
         for name, value in node.items():
+            long, short = entries_for(name, taken)
+            entries += long
             if isinstance(value, dict):
-                n = max(1, (len(value) + 2 + 1) * 32 // (SECTOR * spc) + 1)
+                n = max(1, (sum(1 + -(-len(k) // 13) for k in value) + 2 + 1) * 32 // (SECTOR * spc) + 1)
                 first = alloc(bytes(n * SECTOR * spc))
                 write_dir(value, first, own)
-                entries += entry(short_name(name), 0x10, first, 0)
+                entries += entry(short, 0x10, first, 0)
             else:
                 first = alloc(value) if value else 0
-                entries += entry(short_name(name), 0x20, first, len(value))
+                entries += entry(short, 0x20, first, len(value))
         if len(entries) > len(clusters_data[own]):
             raise SystemExit('directory too big for its clusters')
         clusters_data[own] = entries + bytes(len(clusters_data[own]) - len(entries))
