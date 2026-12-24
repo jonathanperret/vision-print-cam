@@ -8,7 +8,7 @@
 //!   Settings   UP, DOWN choose; SHUTTER opens and confirms; BACK or M goes back
 //!   USB disk   (in the menu while a computer is connected) BACK, or ejecting on the computer, ends it
 //!   Webcam     (likewise) M the other lens, UP, DOWN the longest exposure; BACK, or unplugging, ends it
-//!   anywhere   POWER held two seconds: back to the card launcher if it started the program, else off (in a program started from
+//!   anywhere   POWER held three seconds (a gauge fills up): back to the card launcher if it started the program, else off (in a program started from
 //!              Applications, POWER held comes back here)
 #![no_std]
 #![forbid(unsafe_op_in_unsafe_fn)]
@@ -91,7 +91,6 @@ struct App {
     logged_at: Instant,
     /// The screen is dark: the next key only wakes it.
     dark: bool,
-    power_down: Option<Instant>,
 }
 
 /// The menu's tiles, three to a row, four if there are ever more than six (a clock page is to come): the page, its drawing and its colour.
@@ -132,7 +131,6 @@ impl App {
             logged: (None, Instant::now()),
             logged_at: Instant::now(),
             dark: false,
-            power_down: None,
         };
         app.board.display.set_palette(&ui::palette());
         // every page is drawn on a change only: in step with the panel, as the live picture is
@@ -262,7 +260,6 @@ impl App {
                 }
                 livedisk::start();
                 self.repeat = Repeat::new();
-                self.power_down = None;
                 self.used = Instant::now();
                 self.photography.close();
                 self.go(Page::Menu);
@@ -338,7 +335,6 @@ impl App {
                         self.off(true);
                     }
                     self.repeat = Repeat::new();
-                    self.power_down = None;
                 }
                 Key::M => self.photography.other_lens(&mut self.board, &self.settings),
                 Key::Back => self.go(Page::Menu),
@@ -389,7 +385,6 @@ impl App {
         self.look_for_card();
         livedisk::start();
         self.repeat = Repeat::new();
-        self.power_down = None;
     }
 
     /// Turns the camera off; on a POWER key, back to the card launcher if that started the program.
@@ -427,9 +422,6 @@ impl App {
             if self.page != Page::Video || !matches!(event.key, Key::Up | Key::Down) {
                 self.repeat.event(&event);
             }
-            if event.key == Key::Power {
-                self.power_down = event.pressed.then(Instant::now);
-            }
             if !event.pressed {
                 continue;
             }
@@ -463,7 +455,7 @@ impl App {
             self.store.save_log();
             self.logged_at = Instant::now();
         }
-        if self.power_down.is_some_and(|since| since.ms_since() >= 2000) {
+        if self.board.quit_asked() {
             self.off(true);
         }
         // ticks wrap after 36 hours, far past the longest wait here

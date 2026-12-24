@@ -39,7 +39,7 @@ VPCEMU_HEAD=emu-out/photo.head $EMU --paper-sensor present --sd emu-out/card.img
 $EMU --paper-sensor present --sd emu-out/card-hot.img --sd-out emu-out/card-hot-after.img \
     --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --adc1-at 8.5:400 --seconds 11 --shot 10.5:emu-out/hot.png > emu-out/hot.log 2>&1 || true &
 $EMU --key 3:DOWN:0.1 --key 3.2:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.6:DOWN:0.1 --key 4:SHUTTER:0.2 --key 5:DOWN:0.2 --key 6:SHUTTER:0.2 --key 7:DOWN:0.2 --key 8:SHUTTER:0.2 --key 9:BACK:0.2 \
-    --key 9.4:UP:0.1 --key 9.8:UP:0.1 --key 10.2:UP:0.1 --key 10.6:UP:0.1 --key 11:SHUTTER:0.2 --key 14:SHUTTER:0.2 --key 17:POWER:2.8 --seconds 21 \
+    --key 9.4:UP:0.1 --key 9.8:UP:0.1 --key 10.2:UP:0.1 --key 10.6:UP:0.1 --key 11:SHUTTER:0.2 --key 14:SHUTTER:0.2 --key 17:POWER:3.8 --seconds 22 \
     --shot 4.6:emu-out/settings.png --shot 6.6:emu-out/popup.png --shot 8.6:emu-out/settings-en.png --shot 15.5:emu-out/nocard.png \
     > emu-out/nocard.log 2>&1 || true &
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-stop.img CAMERA.CFG=emu-out/print.cfg > /dev/null
@@ -96,7 +96,7 @@ python3 $ROOT/emu/tools/mkfat32.py emu-out/card-apps.img APPS/camera.elf=build/c
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-home.img $APPS > /dev/null
 for card in apps home; do
     $EMU --sd emu-out/card-$card.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 8:DOWN:0.2 \
-        --key 9.5:SHUTTER:0.2 --key 15:POWER:4 --key 25:SHUTTER:0.2 --key 27:BACK:0.2 --key 28:POWER:3 --seconds 33 \
+        --key 9.5:SHUTTER:0.2 --key 15:POWER:4 --key 25:SHUTTER:0.2 --key 27:BACK:0.2 --key 28:POWER:3.8 --seconds 34 \
         --shot 5.5:emu-out/$card.png --shot 7:emu-out/$card-broken.png --shot 23:emu-out/$card-back.png > emu-out/$card.log 2>&1 || true &
 done
 # a film with no picture (a recording cut off at its start) and a file that is no film; a recording stopped before its first picture

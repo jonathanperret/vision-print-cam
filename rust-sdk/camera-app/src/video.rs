@@ -132,7 +132,6 @@ impl Video {
         let film = Film { width: PHOTO_WIDTH as u16, height: PHOTO_HEIGHT as u16, audio_rate: Some(RATE), max_ms: (s.looped > 0).then(|| s.looped as u32 * 60_000) };
         let mut samples = vec![0i16; 4096];
         let from = Instant::now();
-        let mut power: Option<Instant> = None;
         loop {
             let name = match store::new_video(card) {
                 Ok(name) => name,
@@ -163,11 +162,10 @@ impl Video {
                     self.exposure.event(&e, camera);
                     match e.key {
                         Key::Shutter | Key::Back if e.pressed => stop = true,
-                        Key::Power => power = e.pressed.then(Instant::now),
                         _ => {}
                     }
                 }
-                if power.is_some_and(|p| p.ms_since() >= 2000) {
+                if board.quit_asked() {
                     (stop, off) = (true, true);
                 }
                 self.exposure.poll(camera);

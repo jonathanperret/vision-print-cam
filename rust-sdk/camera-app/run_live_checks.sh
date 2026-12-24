@@ -37,7 +37,7 @@ run video card.img 72 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2
     --key 37:SHUTTER:0.2 --key 40:SHUTTER:0.2 &
 run leave card.img 12 --key 3:SHUTTER:0.2 --usb-leave 6:vendor &
 run scsi card.img 12 --usb-leave 6:scsi &
-run off card.img 12 --key 4:POWER:2.8 &
+run off card.img 12 --key 4:POWER:3.8 &
 # tests/tour.cam as the camera would be driven (tools/camtest.py): keys, log and pictures over the way in
 cp $OUT/card.img $OUT/card-tour.img
 python3 $ROOT/tools/camtest.py --emulator build/camera.elf --out $OUT/tour --emu "--timer3 --te-ms 16.7 --sensors --dvp --dvp-ms 83 --scene $OUT/busy.pgm --adc1 812 --paper-sensor present --sd $OUT/card-tour.img" tests/tour.cam > $OUT/tour.txt 2>&1 &

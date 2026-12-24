@@ -94,7 +94,6 @@ struct App {
     mark: i32,
     scroll: i32,
     message: Option<(&'static str, Instant)>,
-    power: Option<Instant>,
     /// Frames of the current movement, the time spent drawing and converting them, and since when.
     frames: u32,
     busy_us: u32,
@@ -312,9 +311,6 @@ impl App {
         loop {
             let frame = Instant::now();
             while let Some(e) = self.board.keys.next_event() {
-                if e.key == Key::Power {
-                    self.power = e.pressed.then(Instant::now);
-                }
                 repeat.event(&e);
                 if !e.pressed {
                     continue;
@@ -332,7 +328,7 @@ impl App {
                 self.step(key == Key::Down);
                 dirty = true;
             }
-            if self.power.is_some_and(|t| t.ms_since() >= 3000) {
+            if self.board.quit_asked() {
                 apx::power_off();
             }
             if self.message.is_some_and(|(_, t)| t.ms_since() >= 4000) {
@@ -402,7 +398,6 @@ pub extern "C" fn main() -> i32 {
         mark: 0,
         scroll: 0,
         message: None,
-        power: None,
         frames: 0,
         busy_us: 0,
         since: Instant::now(),

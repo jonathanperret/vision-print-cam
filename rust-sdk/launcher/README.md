@@ -10,7 +10,8 @@ the same everywhere: `demo.elf`, `DEMO.ELF`, `apps`, `autoboot.txt`.
 The camera application (`../camera-app`) carries this kernel too and starts programs with it, from its Applications page; those
 come back to `APPS/camera.elf`, or to the launcher if the card does not have it (the record's last word, `record.rs`).
 
-**Back from a program**: hold POWER for three seconds, then let go. The list returns about a second later, on the same program (1.0 s in the
+**Back from a program** (a gauge on the screen fills up meanwhile: `apx::Board::quit_asked`, `../apx/src/hold.rs`; DOOM has its own copy; not in `hello`, which does not use our
+library; emulator only so far): hold POWER for three seconds, then let go. The list returns about a second later, on the same program (1.0 s in the
 emulator, whose card timing is invented). This needs a copy of `build/launcher.elf` as `APPS/launcher.elf`, also when the launcher itself was started
 from the clip or over USB, and of the same build as the one that was started; the list does not show it. Without it, the camera turns off instead.
 
@@ -85,7 +86,7 @@ The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `
 ## The programs
 
 Each program's `make` gives `build/NAME.elf`: `hello` (`example`), `demo`, `previewr` (`preview-rs`), `keys` (`keymeasure`), `devices`, `camera` (`camera-app`), `pd1000`,
-`drive` and `windup`; `doom/image/` has `doom.elf`, which holds the game data. All but `previewr` are in Git.
+`drive`, `windup` and `pagaille`; `doom/image/` has `doom.elf`, which holds the game data. All but `previewr` are in Git.
 
 They are ordinary ELF files, as `readelf -hSlnW` shows, without symbols, and with a note: the camera they are for, a build ID and a
 checksum of the whole file. [tools/program_file.py](../../tools/program_file.py) makes them from what the linker wrote
