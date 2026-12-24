@@ -134,7 +134,7 @@ impl Board {
 /// Serves the USB debug link, the keys, the screen DMA, the watchdog, the UART, and the speaker. Call it often: the key ladder
 /// wants a poll every 5 ms, the tick counter one every 0.5 s.
 pub fn service() {
-    jt5295::service::main();
+    jt5295::service::main(); // the watchdog, and all the drivers that were started
     #[cfg(feature = "sound")]
     sound::pump();
 }

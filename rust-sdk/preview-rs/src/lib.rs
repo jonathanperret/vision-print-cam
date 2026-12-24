@@ -85,8 +85,7 @@ pub static mut preview_snapshot: PreviewSnapshot = PreviewSnapshot {
 
 // ------------------------------------------------------------------ polling, console
 fn poll() {
-    service::poll();
-    service::waiting();
+    service::main();
 }
 fn flush_uart() {
     apx::console::flush();
