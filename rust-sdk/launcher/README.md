@@ -10,15 +10,14 @@ UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again
   the clip in the camera's Play Back page. Made by `python3 re/video/mkcodelaunch.py OUT.avi rust-sdk/launcher/build/LAUNCHER.APX --on-play`.
 - **Over USB**: `tools/ramlaunch.py rust-sdk/launcher/build/LAUNCHER.APX`.
 
-Ran on the camera from the clip (owner, 2026-12-24). In the emulator: each of the seven programs in Git started from the list, one through `AUTOBOOT.TXT`, one from the clip.
+Ran on the camera from the clip (owner, 2026-12-24), before it was moved to the top of the RAM; since then in the emulator only. There: each of the seven programs in Git started from the list, one through `AUTOBOOT.TXT`, one from the clip.
 30 frames per second while the list moves, 23 ms of work each, 14 of them the conversion of the picture. The log (`tools/apxd.py logs`) gives
 the same figures on the camera. The file headers are checked after the list is on the screen, one at a time.
 
-Memory (`launcher.ld`): nothing is below `0x02151e00`, because a video clip can only fill the RAM from `0x02151e00` to the end. The launcher
-is still running while it reads the chosen program from the card, so the parts of that program that belong where the launcher sits wait in
-the first 512 KB of RAM, which no program may reserve, until all of it is read (`apx_app_launch`, in `appotech-sdk/src/app_launch.c`). There
-is room for 504 KB of them. The launcher's screen buffers are not kept intact during this: if they were, `DOOM.APX` would need more than that
-and be refused.
+Memory (`launcher.ld`): one block at the top of the RAM, from `0x02358000` to the end, so that a program is read from the card straight to its
+place while the launcher is still running. The first 239 KB are in `LAUNCHER.APX`; the heap, the screen buffers and the stack follow, and
+are not. None of our programs has data above `0x02358000`. If one did, that part would be kept aside while the rest is read (`apx_app_launch`,
+in `appotech-sdk/src/app_launch.c`), with room for 504 KB.
 
 The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `tools/gen_font.py`.
 
