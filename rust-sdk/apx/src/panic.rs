@@ -59,7 +59,6 @@ fn panic(info: &PanicInfo) -> ! {
     #[cfg(feature = "livedisk")]
     crate::livedisk::abandon();
     loop {
-        jt5295::service::poll();
-        jt5295::service::waiting();
+        jt5295::service::main();
     }
 }
