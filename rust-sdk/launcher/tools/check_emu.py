@@ -61,7 +61,7 @@ BACK = ['back to the launcher', 'CPU clock 96000000', 'CPU clock 144000000', 'la
 OFF = 'main power domain released'
 SENSORS = '--timer3 --te-ms 16.7 --sensors --dvp --adc1 812 --paper-sensor present'
 
-NO_GAUGE = 'hello.elf', 'doom.elf'                                 # they do not use our library
+NO_GAUGE = 'hello.elf',                                             # it does not use our library
 for name, path in PROGRAMS.items():
     session(f'start {name}, back', {'a first.elf': HELLO, name: path.read_bytes(), 'z last.elf': DEMO}, '2:DOWN 2.6:SHUTTER 11:POWER:3.5 17:DOWN 17.6:SHUTTER',
             ['3 programs', f'starting {name}', *STARTED, *BACK, 'starting z last.elf', *DEMO_STARTED], 23, options=SENSORS,
