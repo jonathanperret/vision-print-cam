@@ -12,7 +12,7 @@
 use jt5295::{
     console, end, flash,
     keys::{self, Key},
-    pm, println, rt, spr, time,
+    clock, pm, println, rt, spr, time,
 };
 
 // The first instructions, wherever they are run from: they copy the rest to where it is linked and enter it. No stack, no address of their own. The data
@@ -52,7 +52,15 @@ core::arch::global_asm!(
     "l.sfne r5, r6",
     "l.bf 2b",
     "l.nop",
-    "3: l.movhi r3, hi(_start)",
+    // the instruction cache off and emptied: what was just copied is code
+    "3: l.ori r3, r0, 0x2000",
+    "l.mfspr r4, r3, 0",
+    "l.andi r4, r4, 0xfffe",
+    "l.mtspr r3, r4, 0",
+    "l.mtspr r3, r0, 8",
+    "l.nop",
+    "l.nop",
+    "l.movhi r3, hi(_start)",
     "l.ori r3, r3, lo(_start)",
     "l.jr r3",
     "l.nop",
@@ -64,26 +72,36 @@ mod elf;
 mod inflate;
 
 /// The program in the flash, packed by tools/flash_image.py: "PACK", the length packed, the length unpacked, a raw deflate stream. It lies in
-/// assets that the stock firmware did not read in a tour of its menu (emulator).
-const PROGRAM_AT: u32 = 0x08_0000;
+/// the sectors of the stock photo frames.
+const PROGRAM_AT: u32 = 0x08_3000;
+/// The end of the stock photo frames' sectors (the tool keeps the program shorter when their last 48 KB hold something else).
 const PROGRAM_END: u32 = 0x0e_3000;
 /// The program's file is unpacked here, and its pieces copied down from there: nothing of a program may be from here on.
 const BUFFER: u32 = 0x0228_0000;
 /// This program's own memory starts here (flashboot.ld).
 const OWN: u32 = 0x0238_0000;
 
+#[cfg(feature = "stock-mode")]
 /// The stock application: where it is in the flash and in the RAM, and its checksum (zlib's) as the camera came.
 const STOCK_AT: u32 = 0x2200;
+#[cfg(feature = "stock-mode")]
 const STOCK_BYTES: u32 = 994 * 512;
+#[cfg(feature = "stock-mode")]
 const STOCK_CRC: u32 = 0x9caa_2985;
+#[cfg(feature = "stock-mode")]
 /// Its entry, and what is there in a stock flash and in one where it jumps to us.
 const ENTRY: u32 = 0x0200_0418;
+#[cfg(feature = "stock-mode")]
 const STOCK_WORD: u32 = 0xd7e1_4ffc;
+#[cfg(feature = "stock-mode")]
 const JUMP_WORD: u32 = 0x0001_4000;
+#[cfg(feature = "stock-mode")]
 /// The twelve sectors that this program lies over when the entry is a jump, and where the tool keeps a copy of what was there.
 const DISPLACED_AT: u32 = 0x5_2000;
+#[cfg(feature = "stock-mode")]
 const DISPLACED_BYTES: u32 = 0xc000;
-const COPY_AT: u32 = 0x18_2000;
+#[cfg(feature = "stock-mode")]
+const COPY_AT: u32 = 0x0d_7000;
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
@@ -101,10 +119,25 @@ fn loader() -> ! {
 #[repr(C, align(32))]
 struct Chunk([u8; 4096]);
 
+/// A piece of the flash from `at` on, in the packed program's part.
+#[cfg(not(feature = "from-ram"))]
+fn fetch(flash: &mut flash::Flash, at: u32, to: &mut [u8]) -> Result<(), ()> {
+    flash.read(at, to).map_err(|_| ())
+}
+/// The same from the RAM, where rehearsal.py has put what the flash would hold.
+#[cfg(feature = "from-ram")]
+fn fetch(_: &mut flash::Flash, at: u32, to: &mut [u8]) -> Result<(), ()> {
+    const IN_RAM: u32 = 0x0218_0000;
+    // SAFETY: a piece of this program's file, loaded by whoever started it, below the buffer.
+    let from = unsafe { core::slice::from_raw_parts((IN_RAM + (at - PROGRAM_AT)) as *const u8, to.len()) };
+    to.copy_from_slice(from);
+    Ok(())
+}
+
 /// Reads the packed program and unpacks it at [`BUFFER`]; the file it is.
 fn unpack(flash: &mut flash::Flash) -> Result<&'static [u8], &'static str> {
     let mut chunk = Chunk([0; 4096]);
-    flash.read(PROGRAM_AT, &mut chunk.0).map_err(|_| "no read")?;
+    fetch(flash, PROGRAM_AT, &mut chunk.0).map_err(|_| "no read")?;
     let word = |n: usize| u32::from_le_bytes([chunk.0[n], chunk.0[n + 1], chunk.0[n + 2], chunk.0[n + 3]]);
     let (packed, size) = (word(4), word(8));
     if &chunk.0[..4] != b"PACK" || packed > PROGRAM_END - PROGRAM_AT - 12 || size < 512 || size > OWN - BUFFER {
@@ -118,7 +151,7 @@ fn unpack(flash: &mut flash::Flash) -> Result<&'static [u8], &'static str> {
         if from == chunk.0.len() {
             at += chunk.0.len() as u32;
             from = 0;
-            flash.read(at, &mut chunk.0).ok()?;
+            fetch(flash, at, &mut chunk.0).ok()?;
         }
         from += 1;
         Some(chunk.0[from - 1])
@@ -157,6 +190,7 @@ fn load() -> Result<u32, &'static str> {
     Ok(header.entry)
 }
 
+#[cfg(feature = "stock-mode")]
 /// The stock application in its place in the RAM, byte for byte as the camera came, whichever way led here.
 fn load_stock() -> Result<(), &'static str> {
     let mut flash = flash::Flash::open().map_err(|_| "the flash does not answer")?;
@@ -205,6 +239,10 @@ core::arch::global_asm!(
     "l.mfspr r13, r11, 0",
     "l.andi r13, r13, 0xfffe",
     "l.mtspr r11, r13, 0",
+    // emptied too (SPR 0x2008), now that it is off: off and on alone would keep the old code
+    "l.mtspr r11, r0, 8",
+    "l.nop",
+    "l.nop",
     "l.ori r1, r4, 0",
     "l.ori r7, r5, 0",
     "l.ori r8, r6, 0",
@@ -218,6 +256,7 @@ unsafe extern "C" {
     /// A program is loaded at `entry`, and every device of ours is put away.
     fn enter(entry: u32, stack: u32, r7: u32, r8: u32) -> !;
 }
+#[cfg(feature = "stock-mode")]
 /// The stock bootstrap's stack, at the top of the RAM.
 const STOCK_STACK: u32 = 0x023f_fffc;
 
@@ -237,7 +276,7 @@ fn key() -> Option<Key> {
 /// The window before the program is read: BACK seen in it asks for the USB loader, M for the stock firmware. While POWER is down the ladder
 /// shows nothing else, so the window opens when it is let go, which covers "hold the key, press POWER". It opens anyway after
 /// [`MOST_POWER`]: a POWER held on, or stuck, only delays the start.
-fn asked() -> Asked {
+fn asked(window: u32) -> Asked {
     let start = time::ticks();
     while key() == Some(Key::Power) && time::ticks().wrapping_sub(start) < MOST_POWER {}
     let (start, mut last, mut seen) = (time::ticks(), Asked::Program, 0);
@@ -245,7 +284,7 @@ fn asked() -> Asked {
     loop {
         let now = match key() {
             Some(Key::Back) => Asked::Loader,
-            Some(Key::M) => Asked::Stock,
+            Some(Key::M) if cfg!(feature = "stock-mode") => Asked::Stock,
             _ => Asked::Program,
         };
         seen = if now == last { seen + 1 } else { 1 };
@@ -254,13 +293,15 @@ fn asked() -> Asked {
             if seen >= 3 {
                 return now;
             }
-        } else if time::ticks().wrapping_sub(start) >= WINDOW {
+        } else if time::ticks().wrapping_sub(start) >= window {
             return now;
         }
     }
 }
 const MOST_POWER: u32 = time::ms(2000);
 const WINDOW: u32 = time::ms(300);
+/// After the clock's alarm nobody is at the keys: one short look, for a key already down.
+const WINDOW_AFTER_ALARM: u32 = 0;
 
 /// The UART, the flash's pins, the ADC, the exception slots, the watchdog, as they were.
 fn put_away() {
@@ -277,13 +318,20 @@ pub extern "C" fn main() -> i32 {
     // Before anything that takes time: without it the camera goes off when POWER is let go.
     let supplies = pm::enable_supplies();
     console::init();
+    if cfg!(feature = "from-ram") {
+        println!("FLASHBOOT: rehearsal, the program is read from the RAM");
+    }
     println!("FLASHBOOT: supplies {}, ticks {}", if supplies.is_some() { "on" } else { "NOT answering" }, time::ticks());
     // The ways out that do not need the program to be good.
-    match asked() {
+    // bit 1: the clock's alarm has come and nobody has cleared it (stock 0x0202aa48)
+    match asked(if power & 2 != 0 { WINDOW_AFTER_ALARM } else { WINDOW }) {
         Asked::Loader => {
             println!("FLASHBOOT: BACK held");
             loader()
         }
+        #[cfg(not(feature = "stock-mode"))]
+        Asked::Stock => {}
+        #[cfg(feature = "stock-mode")]
         Asked::Stock => {
             println!("FLASHBOOT: M held");
             if let Err(why) = load_stock() {
@@ -292,6 +340,9 @@ pub extern "C" fn main() -> i32 {
             }
             println!("FLASHBOOT: stock firmware in place, ticks {}", time::ticks());
             put_away();
+            // The USB pull-up off (a start from the RAM has it on) and the clock as this program found it.
+            spr::clear(0xa004, 0x40);
+            clock::restore();
             // SAFETY: the stock application is in its place, and checked.
             unsafe { enter(ENTRY, STOCK_STACK, 0, 0) }
         }

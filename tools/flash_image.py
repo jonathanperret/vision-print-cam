@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """Makes and checks a whole 2 MiB flash image that starts one of our programs: the stock flash, our starter (rust-sdk/flashboot), the
-program deflated at 0x080000, and one of two ways into the starter:
+program deflated at 0x083000, and one of two ways into the starter. What is ours lies in the sectors of the stock photo frames
+(0x083000..0x0e3000), which are lost; the last 48 KB of them are for the way into the starter:
 
   jump    (default) the first instruction of the stock entry (0x2618) becomes a jump to the starter at 0x52618: bits only cleared;
-          what the starter lies over is kept at 0x182000, for the stock firmware to be given whole
-  header  two words of the header name the starter at 0x182000 in place of the stock application, which stays as it is
+          what the starter lies over is kept at 0x0d7000, so that the starter can give the stock firmware (M at power-on)
+  header  two words of the header name the starter at 0x0d7000 in place of the stock application, which stays as it is
 
 Files only: nothing here talks to the camera or writes its flash.
 
     cargo vpc build flashboot camera-app
-    python3 tools/flash_image.py [--switch header] build rust-sdk/camera-app/build/camera.elf OUT.bin
+    python3 tools/flash_image.py [--switch header] [--no-stock] build rust-sdk/camera-app/build/camera.elf OUT.bin
     python3 tools/flash_image.py verify OUT.bin [PROGRAM.elf]
     python3 tools/flash_image.py plan OUT.bin [--restore]          the writes, in order: to put it on, or to bring the stock flash back
     python3 tools/flash_image.py cuts OUT.bin FOLDER [--restore]   the flash as it is after each point where the writing can stop
@@ -31,16 +32,20 @@ STOCK_SHA256 = '10a80f9bdc0a1333d26387b8885d9f05381e58f366f6cab7aa3cb02969e7987c
 SIZE, SECTOR = 0x200000, 0x1000
 STOCK_ENTRY, OWN_AT = 0x02000418, 0x02380000     # where the bootstrap goes; where the starter runs
 ENTRY_FLASH = 0x2618                             # STOCK_ENTRY's place in the flash
-PROGRAM_AT, PROGRAM_END = 0x080000, 0x0e3000     # the packed program, as in rust-sdk/flashboot/src/main.rs
+# The stock photo frames' whole sectors (assets 1 to 15, 0x82ad0..0xe31e9), which the owner gives up. The packed program has them from the
+# first; the last 48 KB hold what the way into the starter needs, or are the program's too with --no-stock and the jump.
+FRAMES_AT, FRAMES_END = 0x083000, 0x0e3000
+EXTRA_AT = 0x0d7000
+PROGRAM_AT = FRAMES_AT                               # as in rust-sdk/flashboot/src/main.rs
 PROGRAM_TOP, UNPACKED_MOST = 0x02280000, 0x100000    # a program's memory ends here; its file unpacks into what follows
 # jump: stock code that a power-on does not run, and its end (seen in the emulator)
 JUMP_CODE_AT, JUMP_END = 0x52618, 0x5e000
 JUMP = ((JUMP_CODE_AT - ENTRY_FLASH) // 4).to_bytes(4, 'little')                  # `l.j`
-# header: stock assets that the stock firmware did not read in a tour of its menu, loaded to 0x02000000 and entered at STOCK_ENTRY
-HEADER_BASE, HEADER_END = 0x182000, 0x190000
+# header: the frames' last sectors, loaded to 0x02000000 and entered at STOCK_ENTRY
+HEADER_BASE, HEADER_END = EXTRA_AT, FRAMES_END
 HEADER_CODE_AT = HEADER_BASE + (STOCK_ENTRY - 0x02000000)
-# jump: a copy of the twelve sectors under the starter is kept in the same assets
-DISPLACED_AT, DISPLACED_END, COPY_AT = 0x52000, 0x5e000, 0x182000
+# jump: a copy of the twelve sectors under the starter, so that the starter can give the stock firmware whole (not with --no-stock)
+DISPLACED_AT, DISPLACED_END, COPY_AT = 0x52000, 0x5e000, EXTRA_AT
 # The header's fields: 'BLDR', the first 512-byte sector of what the BootROM loads, and how many.
 MAGIC_AT, FIRST_AT, COUNT_AT = 0x04, 0x24, 0x28
 
@@ -68,18 +73,21 @@ def starter_bytes(path):
     return first + bytes(blob)
 
 
-def laid_out(starter, switch):
-    """The stock flash with the starter in it and the way into it."""
+def laid_out(starter, switch, keep_stock=True):
+    """The stock flash with the starter in it and the way into it; with `keep_stock`, what the starter needs to give the stock firmware."""
     image = bytearray(stock())
     head = starter_bytes(starter)
+    if b'FLASHBOOT: rehearsal' in head:
+        sys.exit(f'{starter}: built with from-ram, which does not read the flash')
     at, end = (JUMP_CODE_AT, JUMP_END) if switch == 'jump' else (HEADER_CODE_AT, HEADER_END)
     if at + len(head) > end:
         sys.exit(f'{starter}: too big for its place')
     image[at:at + len(head)] = head
-    if switch == 'jump':
+    if switch == 'jump' and keep_stock:       # what M needs
         if not DISPLACED_AT <= at <= at + len(head) <= DISPLACED_END:
             sys.exit(f'{starter}: outside the sectors that are kept a copy of')
         image[COPY_AT:COPY_AT + DISPLACED_END - DISPLACED_AT] = stock()[DISPLACED_AT:DISPLACED_END]
+    if switch == 'jump':
         if any(new & ~old for new, old in zip(JUMP, image[ENTRY_FLASH:ENTRY_FLASH + 4])):
             sys.exit('the jump to the starter cannot be written without an erase')
         image[ENTRY_FLASH:ENTRY_FLASH + 4] = JUMP
@@ -101,11 +109,21 @@ def packed(blob):
     return b'PACK' + len(data).to_bytes(4, 'little') + len(blob).to_bytes(4, 'little') + data
 
 
+def program_end(switch, keep_stock):
+    """Where the packed program must end: the image is refused rather than have it go further."""
+    return EXTRA_AT if switch == 'header' or keep_stock else FRAMES_END
+
+
+def keeps_stock(image):
+    """Whether the image holds what M needs: always in a header image, whose stock application is untouched."""
+    return switch_of(image) == 'header' or image[COPY_AT:COPY_AT + DISPLACED_END - DISPLACED_AT] == stock()[DISPLACED_AT:DISPLACED_END]
+
+
 def program_in(image):
     """The program's file as the starter would unpack it, or None."""
     head = image[PROGRAM_AT:PROGRAM_AT + 12]
     size, unpacked = int.from_bytes(head[4:8], 'little'), int.from_bytes(head[8:], 'little')
-    if head[:4] != b'PACK' or size > PROGRAM_END - PROGRAM_AT - 12:
+    if head[:4] != b'PACK' or size > FRAMES_END - PROGRAM_AT - 12:
         return None
     try:
         blob = zlib.decompress(image[PROGRAM_AT + 12:PROGRAM_AT + 12 + size], -15)
@@ -114,13 +132,14 @@ def program_in(image):
     return blob if len(blob) == unpacked else None
 
 
-def make(program, starter, switch):
-    image = laid_out(starter, switch)
+def make(program, starter, switch, keep_stock=True):
+    image = laid_out(starter, switch, keep_stock)
     blob = Path(program).read_bytes()
     _, _, _, pieces = program_file.load(program)
     data = packed(blob)
-    if PROGRAM_AT + len(data) > PROGRAM_END or len(blob) > UNPACKED_MOST:
-        sys.exit(f'{program}: {len(data)} bytes packed, {PROGRAM_END - PROGRAM_AT} there are')
+    there = program_end(switch, keep_stock) - PROGRAM_AT
+    if len(data) > there or len(blob) > UNPACKED_MOST:
+        sys.exit(f'{program}: {len(data)} bytes packed where there are {there}, {len(blob)} unpacked where there are {UNPACKED_MOST}: no image')
     if any(address + memory > PROGRAM_TOP for address, _, memory in pieces):
         sys.exit(f'{program}: uses memory from 0x{PROGRAM_TOP:08x} on, where it is unpacked')
     image[PROGRAM_AT:PROGRAM_AT + len(data)] = data
@@ -227,22 +246,24 @@ def verify(image, program=None, starter=STARTER):
     if len(image) != SIZE:
         return [f'{len(image)} bytes, not {SIZE}']
     switch = switch_of(image)
-    expected = laid_out(starter, switch)
-    expected[PROGRAM_AT:PROGRAM_END] = image[PROGRAM_AT:PROGRAM_END]
+    keep_stock = keeps_stock(image)
+    end_of_program = program_end(switch, keep_stock)
+    expected = laid_out(starter, switch, keep_stock)
+    expected[PROGRAM_AT:end_of_program] = image[PROGRAM_AT:end_of_program]
     if image != expected:
         wrong.append(f'outside the program, the image is not the stock flash with the starter and the {switch} into it')
     blob = program_in(image)
     if blob is None:
         return wrong + [f'no program at 0x{PROGRAM_AT:06x}']
     used = PROGRAM_AT + 12 + int.from_bytes(image[PROGRAM_AT + 4:PROGRAM_AT + 8], 'little')
-    if image[used:PROGRAM_END] != before[used:PROGRAM_END]:
+    if used > end_of_program or image[used:end_of_program] != before[used:end_of_program]:
         wrong.append('something after the program differs from the stock flash')
     try:
         _, build, _, pieces = program_file.parse(blob)
         end = max(address + memory for address, _, memory in pieces)
         if end > PROGRAM_TOP:
             wrong.append('the program uses the memory it is unpacked in')
-        print(f'{switch}; program at 0x{PROGRAM_AT:06x}: build {build}, {len(blob)} bytes packed into {used - PROGRAM_AT} of {PROGRAM_END - PROGRAM_AT}, RAM up to 0x{end:08x}')
+        print(f'{switch}; program at 0x{PROGRAM_AT:06x}: build {build}, {len(blob)} bytes packed into {used - PROGRAM_AT} of {end_of_program - PROGRAM_AT}, {end_of_program - used} left, stock firmware {"kept" if keep_stock else "given up"}, RAM up to 0x{end:08x}')
     except program_file.Refused as why:
         wrong.append(f'no program at 0x{PROGRAM_AT:06x}: {why}')
     if program and blob != Path(program).read_bytes():
@@ -303,6 +324,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--starter', type=Path, default=STARTER)
     parser.add_argument('--switch', choices=['jump', 'header'], default='jump', help='for build')
+    parser.add_argument('--no-stock', action='store_true', help='for build: no copy for M, more room for the program (with a starter built without stock-mode)')
     commands = parser.add_subparsers(dest='command', required=True)
     p = commands.add_parser('build')
     p.add_argument('program', type=Path)
@@ -322,7 +344,7 @@ def main():
     if getattr(args, 'out', None) and args.out.name.lower() == 'destbin.bin':
         sys.exit('never that name: the stock firmware puts such a file on the flash by itself (re/stock-updater.md)')
     if args.command == 'build':
-        image = make(args.program, args.starter, args.switch)
+        image = make(args.program, args.starter, args.switch, not args.no_stock)
         wrong = verify(image, args.program, args.starter)
         if wrong:
             sys.exit('\n'.join(wrong))
