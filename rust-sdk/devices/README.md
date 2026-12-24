@@ -13,16 +13,21 @@ one-bit card driver (`re/sd-pins.md`); and the flash set-up, which writes the sa
 | UP | print a page of text and greys |
 | DOWN | move the paper on, 80 lines |
 | M | the other lens |
-| BACK | what the flash and the card hold; on that page SHUTTER is the USB disk (ran on the camera) and PRINT the webcam (emulator only) |
+| BACK | what the flash and the card hold; on that page SHUTTER is the USB disk (ran on the camera) and PRINT the webcam (ran on the camera) |
 | POWER held 3 s | back to the launcher if it started the program, or else off: the screen goes dark at 3 s, the rest happens when the key is let go |
 
 Only SHUTTER writes to the card: a new file, and the directory the first time. Nothing can write the flash.
 
-## USB (the disk ran on the camera, the webcam in the emulator only)
+## USB (both ran on the camera)
 
 **Disk on the camera** (2026-12-24, build `fb1c0807090b1799`, a Mac, the 2 GB FAT32 card): mounted by itself; 4 MB written at 733 KB/s, read back
 after a new mount at 1895 KB/s, identical; ejected from the Mac: the page closed, the debug link came back, the card was mounted again.
 25031 blocks read, 9220 written, 0 errors. Not tried: pulling the cable, Windows, Linux.
+
+**Webcam on the camera** (2026-12-24, build `01e4e05d3709de56`, a Mac, no driver): 640 x 480 at 12.3 frames per second with one gap of 161 ms in 8 s,
+sound at 32 kHz from the microphone; also in QuickTime (owner: "works great"). The first run of the hardware JPEG encoder and of the microphone on
+this camera. When the camera is swung, upright lines lean and bend: that is the sensor reading its rows one after the other (rolling shutter),
+about 32 ms from top to bottom by the timing in `appotech-sdk/research/camera-controls.md`. It is not tearing: no frame of the owner's recording has a break. Not tried: Windows, Linux.
 
 On the BACK page:
 
