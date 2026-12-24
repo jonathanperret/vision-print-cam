@@ -1,0 +1,9 @@
+list
+open
+configuration null
+claim 0
+bulk_out 1 24 bytes 415058440107000101000000040000000000000000000000.. crc 39f31da2, 2000 ms
+bulk_in 129 4120 bytes, 2000 ms
+release 0
+close
+exit 0, 8 calls, sha256 9c808d9c9e00128a6cdd7c332035f8c1072d8210838915a590b5fcab39172726
