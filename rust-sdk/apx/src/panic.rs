@@ -57,10 +57,7 @@ fn panic(info: &PanicInfo) -> ! {
         crate::display::show_panic("RUST PANIC", &lines[..n]);
     }
     loop {
-        unsafe {
-            crate::sys::apx_debug_poll();
-            crate::sys::apx_display_poll();
-            crate::sys::apx_maintenance();
-        }
+        jt5295::service::poll();
+        jt5295::service::waiting();
     }
 }
