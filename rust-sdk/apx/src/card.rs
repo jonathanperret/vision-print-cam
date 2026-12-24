@@ -129,17 +129,15 @@ impl Card {
         self.open_with(path, Mode::Read)
     }
     pub fn open_with(&self, path: &str, mode: Mode) -> Result<File<'_>, CardError> {
-        let flags = match mode {
-            Mode::Read => sys::FA_READ,
-            Mode::Edit => sys::FA_READ | sys::FA_WRITE,
-            Mode::CreateNew => sys::FA_READ | sys::FA_WRITE | sys::FA_CREATE_NEW,
-            Mode::Replace => sys::FA_READ | sys::FA_WRITE | sys::FA_CREATE_ALWAYS,
-            Mode::Append => sys::FA_WRITE | sys::FA_OPEN_APPEND,
-        };
-        let path = c_path(path)?;
-        let mut fil: Box<MaybeUninit<sys::FIL>> = Box::new(MaybeUninit::zeroed());
-        check(unsafe { sys::f_open(fil.as_mut_ptr(), path.as_ptr().cast(), flags as u8) })?;
-        Ok(File { fil: Some(fil), card: PhantomData })
+        open_file(path, mode)
+    }
+    /// A file that keeps the card with it, for a program that writes it a piece at a time between other work:
+    /// [`OwnedFile::finish`] gives the card back.
+    pub fn into_file(self, path: &str, mode: Mode) -> Result<OwnedFile, (Card, CardError)> {
+        match open_file(path, mode) {
+            Ok(file) => Ok(OwnedFile { file, card: self }),
+            Err(e) => Err((self, e)),
+        }
     }
     /// The whole file. Mind the heap: it is a few tens of kilobytes.
     pub fn read(&self, path: &str) -> Result<Vec<u8>, CardError> {
@@ -178,6 +176,39 @@ impl Card {
     pub fn rename(&self, from: &str, to: &str) -> Result<(), CardError> {
         let (from, to) = (c_path(from)?, c_path(to)?);
         check(unsafe { sys::f_rename(from.as_ptr().cast(), to.as_ptr().cast()) })
+    }
+}
+
+/// The open itself; who calls decides what the file borrows.
+fn open_file<'c>(path: &str, mode: Mode) -> Result<File<'c>, CardError> {
+    let flags = match mode {
+        Mode::Read => sys::FA_READ,
+        Mode::Edit => sys::FA_READ | sys::FA_WRITE,
+        Mode::CreateNew => sys::FA_READ | sys::FA_WRITE | sys::FA_CREATE_NEW,
+        Mode::Replace => sys::FA_READ | sys::FA_WRITE | sys::FA_CREATE_ALWAYS,
+        Mode::Append => sys::FA_WRITE | sys::FA_OPEN_APPEND,
+    };
+    let path = c_path(path)?;
+    let mut fil: Box<MaybeUninit<sys::FIL>> = Box::new(MaybeUninit::zeroed());
+    check(unsafe { sys::f_open(fil.as_mut_ptr(), path.as_ptr().cast(), flags as u8) })?;
+    Ok(File { fil: Some(fil), card: PhantomData })
+}
+
+/// An open file and the card under it (see [`Card::into_file`]). Dropping it closes the file, then unmounts the card.
+pub struct OwnedFile {
+    // (in this order: dropped in it)
+    file: File<'static>,
+    card: Card,
+}
+
+impl OwnedFile {
+    pub fn write(&mut self, data: &[u8]) -> Result<(), CardError> {
+        self.file.write(data)
+    }
+    /// Closes the file and says whether that worked.
+    pub fn finish(self) -> (Card, Result<(), CardError>) {
+        let r = self.file.close();
+        (self.card, r)
     }
 }
 

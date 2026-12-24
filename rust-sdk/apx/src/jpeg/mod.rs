@@ -301,6 +301,18 @@ impl Jpeg {
         Ok(&self.input[start..HEAD_ROOM + n])
     }
 
+    /// [`encode_photo`](Self::encode_photo) for a caller that writes the file out in pieces: returns where it is, for
+    /// [`encoded`](Self::encoded). Good until the next call that encodes or decodes.
+    pub fn encode_photo_to(&mut self, luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8, date: Option<&DateTime>) -> Result<core::ops::Range<usize>, JpegError> {
+        let base = self.input.as_ptr() as usize;
+        let data = self.encode_photo(luma, chroma, width, height, quality, date)?;
+        let from = data.as_ptr() as usize - base;
+        Ok(from..from + data.len())
+    }
+    pub fn encoded(&self, at: core::ops::Range<usize>) -> &[u8] {
+        &self.input[at]
+    }
+
     /// The size of the picture in a file.
     pub fn info(&mut self, source: &mut dyn Source) -> Result<Info, JpegError> {
         let len = source.size();

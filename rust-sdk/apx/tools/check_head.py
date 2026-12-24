@@ -55,6 +55,11 @@ def main():
     lines_total = int(args[args.index('--lines') + 1]) if '--lines' in args else 512
     gen_pattern = Buffer(args[args.index('--buffer') + 1], lines_total)
     img = gen_pattern.img
+    # an image with apx's print-modes: the cap, the units before the dots' share, and the dots mode, whose pulses have no such share
+    global UNITS_MAX, LINE_UNITS_MAX
+    base = int(args[args.index('--base') + 1]) if '--base' in args else 96
+    if '--cap' in args: UNITS_MAX = int(args[args.index('--cap') + 1]); LINE_UNITS_MAX = 64 * UNITS_MAX
+    share = (lambda dots: 0) if '--dots' in args else (lambda dots: len(dots) >> 3)
     problems, strobes, latches = [], [], []
     pb6, window, steps, last_m, phases = 0, -1, 0, None, 0
     windows = []
@@ -114,9 +119,9 @@ def main():
                     mismatched += 1
                     if mismatched <= 5: problems.append('window %d line %d half %d pass %d: %d dots latched, %d expected, %d differ' % (w, line, half, p, len(s['dots']), len(expected), len(s['dots'] ^ expected)))
                 for k in s['dots']: counts[line][k] += 1
-                units = (len(s['dots']) >> 3) + 96
+                units = share(s['dots']) + base
                 units_seen.append(units); unit_us_all.append((s['us'] / units, s))
-            per_line_units.append(sum((len(s['dots']) >> 3) + 96 for q, s in group))
+            per_line_units.append(sum(share(s['dots']) + base for q, s in group))
         partial = [l for l, g in lines.items() if len(g) != 2 * PASSES]
         if expect_lines is not None and lines_printed != expect_lines: problems.append('window %d: %d complete lines printed, %d expected' % (w, lines_printed, expect_lines))
         report.append('  window %d print: %d complete lines%s; %d passes compared with the stock rule, %d differ; max %d units per line (cap %d); %d units = %.1f ms at the camera\'s 1.667 us per unit' % (
@@ -147,7 +152,7 @@ def main():
         report.append('  pulses: %.3f..%.3f us emulated; one delay20 unit = %.4f us emulated (median of us / expected units, spread %.4f..%.4f); longest = %.1f units (cap %d)' % (
             min(s['us'] for s in strobes), longest['us'], med, u[0], u[-1], max_units, UNITS_MAX))
         if max_units > UNITS_MAX + 0.5: problems.append('a pulse of %.1f units, over the cap of %d' % (max_units, UNITS_MAX))
-        if u[-1] / u[0] > 1.05: problems.append('pulse lengths are not (dots >> 3) + 96 units: ratio spread %.3f' % (u[-1] / u[0]))
+        if u[-1] / u[0] > 1.05: problems.append('pulse lengths are not as the units expected: ratio spread %.3f' % (u[-1] / u[0]))
     report.append('problems: ' + ('none' if not problems else ''))
     report += ['  ' + p for p in problems[:40]]
     print('\n'.join(report))

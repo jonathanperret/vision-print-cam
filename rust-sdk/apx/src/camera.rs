@@ -29,6 +29,11 @@ pub const PHOTO_HEIGHT: usize = 480;
 const FRAME_TIMEOUT_TICKS: u32 = TICK_HZ;
 const PHOTO_TIMEOUT_TICKS: u32 = 3 * TICK_HZ / 2;
 const RESTARTS: u32 = 2;
+/// Four times.
+pub const ZOOM_MAX: u32 = 40;
+/// Up to here the capture's scaler takes a smaller part of the sensor's picture; beyond (the scaler cannot enlarge) the live picture
+/// is enlarged by computation from that part.
+const SCALER_ZOOM_MAX: u32 = 20;
 
 #[repr(C, align(32))]
 struct LiveBuf {
@@ -109,6 +114,12 @@ pub struct Camera {
     /// The live buffer being filled, if any.
     armed: Option<usize>,
     armed_since: Instant,
+    /// The digital zoom in tenths, 10 (none) to [`ZOOM_MAX`].
+    zoom: u32,
+    /// The zoom whose window the capture was last given.
+    window_zoom: u32,
+    /// The photo buffer holds the last photo taken.
+    kept: bool,
     pictures: u32,
     errors: u32,
     restarts: u32,
@@ -135,7 +146,7 @@ impl Camera {
             return None;
         }
         TAKEN.store(true, Ordering::Relaxed);
-        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), pictures: 0, errors: 0, restarts: 0, #[cfg(feature = "webcam")] full: false })
+        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, window_zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, #[cfg(feature = "webcam")] full: false })
     }
     pub fn state(&self) -> State {
         self.state
@@ -221,7 +232,24 @@ impl Camera {
     fn arm_first(&mut self) {
         hand_over(live(0));
         hand_over(live(1));
-        unsafe { capture::scaled_start(&raw mut (*live(0)).luma as *mut u8, &raw mut (*live(0)).chroma as *mut u8, WIDTH as u32, HEIGHT as u32, WIDTH as u32) };
+        self.window_zoom = self.zoom.min(SCALER_ZOOM_MAX);
+        let ((x, w), (y, h)) = window(self.window_zoom);
+        let (x, y) = ((x as u32, (x + w) as u32), (y as u32, (y + h) as u32));
+        unsafe { capture::scaled_window(x, y, &raw mut (*live(0)).luma as *mut u8, &raw mut (*live(0)).chroma as *mut u8, WIDTH as u32, HEIGHT as u32, WIDTH as u32) };
+    }
+
+    pub fn zoom(&self) -> u32 {
+        self.zoom
+    }
+    /// The middle of the sensor's picture, enlarged `tenths` / 10 times, 10 to [`ZOOM_MAX`]: in the live picture by the capture's
+    /// scaler, in [`take_photo`](Self::take_photo)'s by computation.
+    pub fn set_zoom(&mut self, tenths: u32) {
+        let tenths = tenths.clamp(10, ZOOM_MAX);
+        if tenths == self.zoom {
+            return;
+        }
+        // the capture takes it at the end of its current picture, in `poll`
+        self.zoom = tenths;
     }
     fn capture_on(&mut self) {
         CAPTURING.store(true, Ordering::Relaxed);
@@ -285,10 +313,26 @@ impl Camera {
             let status = self.status();
             if status & capture::STATUS_SCALED_DONE != 0 && !capture::armed() {
                 capture::ack(status & !capture::STATUS_ERRORS);
+                // A new zoom: between two pictures, as stock, and only once the capture has taken the last one.
+                let want = self.zoom.min(SCALER_ZOOM_MAX);
+                if want != self.window_zoom && capture::latched() {
+                    let ((x, w), (y, h)) = window(want);
+                    capture::set_window((x as u32, (x + w) as u32), (y as u32, (y + h) as u32), WIDTH as u32, HEIGHT as u32);
+                    self.window_zoom = want;
+                }
                 // The other buffer is free: a LiveFrame borrows the Camera, so none is out while this runs.
                 self.arm(done ^ 1);
                 take_back(live(done));
                 self.pictures += 1;
+                if self.zoom > SCALER_ZOOM_MAX {
+                    // SAFETY: the capture is filling the other buffer.
+                    let picture = unsafe { &mut *live(done) };
+                    let w = (WIDTH * SCALER_ZOOM_MAX as usize / self.zoom as usize) & !3;
+                    let h = (HEIGHT * SCALER_ZOOM_MAX as usize / self.zoom as usize) & !3;
+                    let (x, y) = ((WIDTH - w) / 2 & !1, (HEIGHT - h) / 2 & !1);
+                    enlarge_live::<1>(&mut picture.luma, WIDTH, HEIGHT, x, y, w, h);
+                    enlarge_live::<2>(&mut picture.chroma, WIDTH / 2, HEIGHT / 2, x / 2, y / 2, w / 2, h / 2);
+                }
                 return Some(LiveFrame { n: done, camera: self });
             }
         }
@@ -319,6 +363,7 @@ impl Camera {
     /// (460,800 bytes), on a cache line boundary and nobody else's while the capture runs.
     #[cfg(feature = "webcam")]
     pub(crate) fn poll_full(&mut self, second: *mut u8) -> Option<(&[u8], &[u8])> {
+        self.kept = false;
         const LUMA: usize = PHOTO_WIDTH * PHOTO_HEIGHT;
         let buffer = |n: usize| if n == 0 { (&raw mut PHOTO).cast::<u8>() } else { second };
         if self.state != State::Live {
@@ -383,6 +428,7 @@ impl Camera {
         }
         crate::display::wait_idle();
         self.capture_off();
+        self.kept = false;
         let photo = &raw mut PHOTO;
         let (luma, chroma) = unsafe { (&raw mut (*photo).luma as *mut u8, &raw mut (*photo).chroma as *mut u8) };
         hand_over(photo);
@@ -397,7 +443,22 @@ impl Camera {
         self.capture_off();
         take_back(photo);
         self.state = State::Paused;
+        if ok && self.zoom > 10 {
+            // SAFETY: the capture is stopped and the photo is ours.
+            let photo = unsafe { &mut *photo };
+            let ((x, w), (y, h)) = window(self.zoom);
+            enlarge::<1>(&mut photo.luma, PHOTO_WIDTH, PHOTO_HEIGHT, x, y, w, h);
+            enlarge::<2>(&mut photo.chroma, PHOTO_WIDTH / 2, PHOTO_HEIGHT / 2, x / 2, y / 2, w / 2, h / 2);
+        }
+        self.kept = ok;
         if ok { Ok(Photo { camera: self }) } else { Err(CameraError::NoPicture) }
+    }
+    /// The last photo taken, again: it stays through live pictures, until the next photo or a webcam.
+    pub fn last_photo(&mut self) -> Option<Photo<'_>> {
+        if !self.kept {
+            return None;
+        }
+        Some(Photo { camera: self })
     }
     fn wait_photo(&mut self) -> bool {
         let from = Instant::now();
@@ -410,6 +471,94 @@ impl Camera {
             }
         }
         false
+    }
+}
+
+/// (first column, columns), (first line, lines) of the sensor's picture at a zoom.
+fn window(zoom: u32) -> ((usize, usize), (usize, usize)) {
+    let w = (PHOTO_WIDTH * 10 / zoom as usize) & !3;
+    let h = (PHOTO_HEIGHT * 10 / zoom as usize) & !3;
+    (((PHOTO_WIDTH - w) / 2 & !1, w), ((PHOTO_HEIGHT - h) / 2 & !1, h))
+}
+
+/// The `w` x `h` part at (x, y) of a `width` x `height` plane of `N`-byte pixels, enlarged to the whole plane, in place: the part is
+/// moved to the start, then read back to front with the two source rows of the line kept aside. Bilinear in quarters of a pixel,
+/// which needs no multiplication for a pixel (a live picture has to be done between two frames).
+fn enlarge<const N: usize>(plane: &mut [u8], width: usize, height: usize, x: usize, y: usize, w: usize, h: usize) {
+    let stride = width * N;
+    for row in 0..h {
+        let from = (y + row) * stride + x * N;
+        plane.copy_within(from..from + w * N, row * stride);
+    }
+    // for each column of the result: the source column on the left, in the high bits, and the quarters towards the next
+    let mut columns = [0u16; PHOTO_WIDTH];
+    for (i, c) in columns[..width].iter_mut().enumerate() {
+        *c = (i * w * 4 / width).min((w - 1) * 4) as u16;
+    }
+    /// `a` to `b` in `quarters`.
+    #[inline(always)]
+    fn mix(a: u8, b: u8, quarters: u16) -> u8 {
+        let (a, b) = (a as u32, b as u32);
+        match quarters {
+            0 => a as u8,
+            1 => ((a + a + a + b + 2) >> 2) as u8,
+            2 => ((a + b + 1) >> 1) as u8,
+            _ => ((a + b + b + b + 2) >> 2) as u8,
+        }
+    }
+    let mut rows = [[0u8; PHOTO_WIDTH]; 2];
+    let mut held = [usize::MAX; 2];
+    let mut between = [0u8; PHOTO_WIDTH];
+    for out in (0..height).rev() {
+        let at = (out * h * 4 / height).min((h - 1) * 4);
+        let (top, fy) = (at / 4, (at % 4) as u16);
+        for line in [top, (top + 1).min(h - 1)] {
+            if held[line & 1] != line {
+                rows[line & 1][..w * N].copy_from_slice(&plane[line * stride..line * stride + w * N]);
+                held[line & 1] = line;
+            }
+        }
+        let (a, b) = (&rows[top & 1][..w * N], &rows[(top + 1).min(h - 1) & 1][..w * N]);
+        for ((v, &a), &b) in between.iter_mut().zip(a).zip(b) {
+            *v = mix(a, b, fy);
+        }
+        let line = &mut plane[out * stride..(out + 1) * stride];
+        for (pixel, &c) in line.chunks_exact_mut(N).zip(&columns) {
+            let (left, fx) = ((c / 4) as usize, c % 4);
+            let right = (left + 1).min(w - 1);
+            for (i, v) in pixel.iter_mut().enumerate() {
+                *v = mix(between[left * N + i], between[right * N + i], fx);
+            }
+        }
+    }
+}
+
+/// [`enlarge`] for a live picture, which has to be done in a few milliseconds: each pixel the nearest one, no mixing.
+fn enlarge_live<const N: usize>(plane: &mut [u8], width: usize, height: usize, x: usize, y: usize, w: usize, h: usize) {
+    let stride = width * N;
+    for row in 0..h {
+        let from = (y + row) * stride + x * N;
+        plane.copy_within(from..from + w * N, row * stride);
+    }
+    let mut columns = [0u16; WIDTH];
+    for (i, c) in columns[..width].iter_mut().enumerate() {
+        *c = (i * w / width) as u16;
+    }
+    let mut kept = [0u8; WIDTH];
+    let mut held = usize::MAX;
+    for out in (0..height).rev() {
+        let from = out * h / height;
+        if from == held {
+            // the same source row as the line below
+            plane.copy_within((out + 1) * stride..(out + 2) * stride, out * stride);
+            continue;
+        }
+        held = from;
+        kept[..w * N].copy_from_slice(&plane[from * stride..from * stride + w * N]);
+        let source = kept.as_chunks::<N>().0;
+        for (pixel, &c) in plane[out * stride..(out + 1) * stride].as_chunks_mut::<N>().0.iter_mut().zip(&columns) {
+            *pixel = source[c as usize];
+        }
     }
 }
 
@@ -446,6 +595,12 @@ impl LiveFrame<'_> {
     }
     pub fn chroma(&self) -> &[u8; WIDTH * HEIGHT / 2] {
         &self.buf().chroma
+    }
+    /// Both planes, to draw on the picture in colour before showing it.
+    pub fn planes_mut(&mut self) -> (&mut [u8; WIDTH * HEIGHT], &mut [u8; WIDTH * HEIGHT / 2]) {
+        // SAFETY: as above.
+        let b = unsafe { &mut *live(self.n) };
+        (&mut b.luma, &mut b.chroma)
     }
 }
 
@@ -493,6 +648,12 @@ impl Photo<'_> {
     }
     pub fn chroma(&self) -> &[u8; PHOTO_WIDTH * PHOTO_HEIGHT / 2] {
         &self.buf().chroma
+    }
+    /// Both planes, to write on the photo before it is saved or printed.
+    pub fn planes_mut(&mut self) -> (&mut [u8; PHOTO_WIDTH * PHOTO_HEIGHT], &mut [u8; PHOTO_WIDTH * PHOTO_HEIGHT / 2]) {
+        // SAFETY: as above.
+        let b = unsafe { &mut *&raw mut PHOTO };
+        (&mut b.luma, &mut b.chroma)
     }
     /// Row `y` in colour, `[red, green, blue]` for each pixel (full-range BT.601, as the screen path uses).
     pub fn row_rgb(&self, y: usize, out: &mut [[u8; 3]; PHOTO_WIDTH]) {

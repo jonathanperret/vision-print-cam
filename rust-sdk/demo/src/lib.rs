@@ -262,7 +262,8 @@ fn menu(sh: &mut Shell, selected: &mut usize) -> usize {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
-    let board = Board::init();
+    let mut board = Board::init();
+    board.display.set_tear_free(true);
     println!(
         "VPC-DEMO: start (rustc {} via rustc_codegen_gcc, build {}); display {}, sound {}",
         env!("RUSTC_VERSION_TEXT"),

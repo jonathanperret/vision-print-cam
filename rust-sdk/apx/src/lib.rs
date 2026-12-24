@@ -31,12 +31,16 @@ pub use apx_sys as sys;
 
 #[cfg(feature = "sound")]
 mod global;
+#[cfg(feature = "battery")]
+pub mod battery;
 #[cfg(feature = "camera")]
 pub mod camera;
 #[cfg(feature = "sensor")]
 pub mod capture;
 #[cfg(feature = "card")]
 pub mod card;
+#[cfg(feature = "clock")]
+pub mod clock;
 pub mod console;
 pub mod display;
 mod exit;
@@ -65,7 +69,7 @@ pub mod printhead;
 pub mod sensor;
 #[cfg(feature = "sound")]
 pub mod sound;
-#[cfg(any(feature = "sensor", feature = "printer", feature = "mic"))]
+#[cfg(any(feature = "sensor", feature = "printer", feature = "clock", feature = "mic"))]
 pub mod spr;
 #[cfg(feature = "sensor")]
 mod stock_tables;
@@ -81,7 +85,7 @@ pub mod webcam;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 pub use display::{Display, Frame};
-pub use keys::{Key, KeyEvent, Keys};
+pub use keys::{Key, KeyEvent, Keys, Repeat};
 
 /// Everything a program owns. Made once, by [`Board::init`].
 pub struct Board {
@@ -133,8 +137,15 @@ pub fn service() {
         sys::apx_display_poll();
         sys::apx_maintenance(); // watchdog, UART, speaker DMA
     }
+    #[cfg(feature = "battery")]
+    battery::poll();
     #[cfg(feature = "sound")]
     sound::pump();
+}
+
+/// Whether a computer is on the USB cable: it has set the camera up and is not asleep. A charger alone does not count.
+pub fn computer_connected() -> bool {
+    unsafe { sys::apx_usb_configured() != 0 && sys::apx_usb_suspended() == 0 }
 }
 
 /// Turns the screen's backlight off or on.
