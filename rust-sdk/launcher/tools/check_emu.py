@@ -114,8 +114,8 @@ order = ['demo.elf', 'drive.elf', 'hello.elf', 'keys.elf', 'pd1000.elf', 'windup
 session('rounds', {n: PROGRAMS[n].read_bytes() for n in order},
         ' '.join(('' if n == 0 else f'{2 + 10 * n}:DOWN ') + f'{2.6 + 10 * n:.1f}:SHUTTER {7 + 10 * n}:POWER:3.2' for n in range(6)) + ' 62:UP:0.2 62.6:SHUTTER',
         [t for n in order for t in [*starts(n), *BACK]] + starts('pd1000.elf'), 68, options=SENSORS)
-session('photo and print, then back', {'devices.elf': PROGRAMS['devices.elf'].read_bytes(), 'previewr.elf': PROGRAMS['previewr.elf'].read_bytes()},
-        '2:SHUTTER 9:SHUTTER 16:PRINT 32:POWER:3.8 38:DOWN 39:SHUTTER', [*starts('devices.elf'), 'saved', 'job Ok', *BACK, *starts('previewr.elf')], 45, options=SENSORS)
+session('photo and print, then back', {'devices.elf': PROGRAMS['devices.elf'].read_bytes(), 'pd1000.elf': PROGRAMS['pd1000.elf'].read_bytes()},
+        '2:SHUTTER 9:SHUTTER 16:PRINT 32:POWER:3.8 38:DOWN 39:SHUTTER', [*starts('devices.elf'), 'saved', 'job Ok', *BACK, *starts('pd1000.elf'), 'sensor 0: first frame'], 45, options=SENSORS)
 session('autoboot, once', {**SOME, 'AUTOBOOT.TXT': b'hello.elf'}, '8:POWER:3.5 16:UP 17:SHUTTER', [*starts('hello.elf'), *BACK, 'hello.elf Ok', *starts('demo.elf')], 22)
 session('filling the RAM', {'full.elf': filling_the_ram(), 'hello.elf': HELLO}, '6:SHUTTER 14:POWER:3.5 21:DOWN 22:SHUTTER', [*starts('full.elf'), *BACK, *starts('hello.elf')], 27)
 for name, file, folder in ('capitals', 'LAUNCHER.ELF', 'APPS'), ('small letters', 'launcher.elf', 'apps'), ('mixed letters', 'Launcher.Elf', 'Apps'):
