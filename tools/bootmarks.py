@@ -8,9 +8,9 @@
     bootmarks.py stop OUT.elf N STOP.elf                 a copy that goes to the BootROM loader when it comes to call N: the loader
                                                          on the bus says that N was reached. For when the marks do not survive
 
-    bootmarks.py clean IN.elf OUT.elf                    a copy that first puts the chip in a known state (every interrupt line masked,
+    bootmarks.py clean IN.elf OUT.elf [--only PART]      a copy that first puts the chip in a known state (every interrupt line masked,
                                                          interrupts off, the data cache written back, emptied and off, the
-                                                         instruction cache off), which the start-up code then sets as it likes
+                                                         instruction cache off), which the start-up code then sets as it likes. PART: irq, dcache or icache
 
 The marks are at 0x3600 and, the same, at 0x7800 of the on-chip RAM: a magic word, the last call, the one before it, how many in
 all. Whether they survive the restart and the stock firmware's boot is not known: `read` says so when the magic word is gone.
@@ -107,8 +107,8 @@ def make(args):
 
 
 # What `clean` runs before the first instruction: as apx_jump_to_rom (the SDK's runtime.c) leaves the caches. r3..r8 are free there.
-CLEAN = """
-    .nodelay
+PARTS = {
+    "irq": """
     l.ori r3,r0,0x4800          /* interrupt lines */
     l.mtspr r3,r0,0
     l.ori r3,r0,0x18            /* status: bits 1, 2 (interrupts) and 14 (our vectors) off */
@@ -116,6 +116,8 @@ CLEAN = """
     l.addi r5,r0,-0x4007
     l.and r4,r4,r5
     l.mtspr r3,r4,0
+""",
+    "dcache": """
     l.ori r3,r0,0x1800          /* the data cache, if it is on: 4 KB at a time, written back, then dropped */
     l.mfspr r4,r3,0
     l.andi r5,r4,1
@@ -137,7 +139,10 @@ CLEAN = """
     l.addi r5,r0,-2
     l.and r4,r4,r5
     l.mtspr r3,r4,0
-2:  l.ori r3,r0,0x2000          /* the instruction cache: off, and emptied */
+2:
+""",
+    "icache": """
+    l.ori r3,r0,0x2000          /* the instruction cache: off, and emptied */
     l.mfspr r4,r3,0
     l.addi r5,r0,-2
     l.and r4,r4,r5
@@ -146,7 +151,8 @@ CLEAN = """
     l.mtspr r3,r0,0
     l.nop
     l.nop
-"""
+""",
+}
 CLEAN_AT = 0x023f7000
 
 
@@ -155,7 +161,7 @@ def clean(args):
     tools = os.environ.get('APX_OBJDUMP', str(ROOT / 'appotech-sdk/toolchain/install/bin/or1k-appotech-elf-objdump'))[:-len('objdump')]
     with tempfile.TemporaryDirectory() as folder:
         obj, raw = Path(folder) / 'clean.o', Path(folder) / 'clean.bin'
-        subprocess.run([tools + 'as', '-o', obj], input=CLEAN, text=True, check=True)
+        subprocess.run([tools + 'as', '-o', obj], input='    .nodelay\n' + ''.join(PARTS[part] for part in args.only or PARTS), text=True, check=True)
         subprocess.run([tools + 'objcopy', '-O', 'binary', '-j', '.text', obj, raw], check=True)
         big = raw.read_bytes()                          # the assembler writes big endian words; this chip reads them little endian
     code = b''.join(big[at:at + 4][::-1] for at in range(0, len(big), 4))
@@ -168,7 +174,7 @@ def clean(args):
     assert all(a + m <= CLEAN_AT or a >= CLEAN_AT + len(code) for a, _, m in pieces)
     pieces.append([CLEAN_AT, bytearray(code), len(code)])
     save(args.out, build, entry, flags, sorted(pieces))
-    print(f'{args.out}: known state first, then the program')
+    print(f'{args.out}: {" + ".join(args.only or PARTS)} first, then the program')
 
 
 def calls(path):
@@ -237,7 +243,7 @@ def main():
     sub = parser.add_subparsers(dest='what', required=True)
     p = sub.add_parser('make'); p.add_argument('program', type=Path); p.add_argument('linked', type=Path); p.add_argument('out', type=Path); p.set_defaults(run=make)
     p = sub.add_parser('stop'); p.add_argument('marked', type=Path); p.add_argument('number', type=int); p.add_argument('out', type=Path); p.set_defaults(run=stop)
-    p = sub.add_parser('clean'); p.add_argument('program', type=Path); p.add_argument('out', type=Path); p.set_defaults(run=clean)
+    p = sub.add_parser('clean'); p.add_argument('program', type=Path); p.add_argument('out', type=Path); p.add_argument('--only', action='append', choices=list(PARTS), help='that part alone (may be repeated)'); p.set_defaults(run=clean)
     p = sub.add_parser('read'); p.add_argument('marked', type=Path); p.add_argument('--who', default=''); p.set_defaults(run=read)
     p = sub.add_parser('list'); p.add_argument('marked', type=Path)
     p.set_defaults(run=lambda a: print('\n'.join(describe(calls(a.marked)['calls'], n + 1) for n in range(len(calls(a.marked)['calls'])))))
