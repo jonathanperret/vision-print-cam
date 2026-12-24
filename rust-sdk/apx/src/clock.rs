@@ -6,13 +6,8 @@
 //! [`now`] gives nothing.
 //!
 //! The only writes to the chip here are the count and those four bytes: none of its supply registers.
-use crate::spr::{clear, read, set, write};
-use crate::time::Instant;
+use jt5295::pm;
 
-const CONTROL: u32 = 0x88e0;
-const DATA: u32 = 0x88ec;
-const BUSY: u32 = 8;
-const CLAIM: u32 = 0x100;
 const READ_COUNT: u8 = 0xe0;
 const SET_COUNT: u8 = 0xf0;
 const READ_MEMORY: u8 = 0x52;
@@ -68,55 +63,17 @@ fn year_is_leap(year: u16) -> u32 {
     (days_in_month(year, 2) == 29) as u32
 }
 
-/// One byte each way: what the chip answers to `value`. `None` if it stays busy.
-#[inline(never)]
-pub(crate) fn exchange(value: u8) -> Option<u8> {
-    // (the call first: the backend gives the instructions of a function's first line no line number, and the register checks go by it)
-    let from = Instant::now();
-    write(DATA, value as u32);
-    while read(CONTROL) & BUSY != 0 {
-        if from.ticks_since() > 164 {
-            return None;
-        }
-    }
-    Some(read(DATA) as u8)
-}
-
-/// Runs one command with the bus claimed.
-pub(crate) fn command<T>(what: impl FnOnce() -> Option<T>) -> Option<T> {
-    if read(CONTROL) & CLAIM != 0 {
-        return None;
-    }
-    set(CONTROL, CLAIM);
-    let r = what();
-    clear(CONTROL, CLAIM);
-    r
-}
-
 /// The date and time, if the clock was ever set.
 pub fn now() -> Option<DateTime> {
-    let marker = command(|| {
-        exchange(READ_MEMORY)?;
-        exchange(MARKER_AT)?;
-        let mut b = [0; 4];
-        for v in &mut b {
-            *v = exchange(0)?;
-        }
-        Some(b)
-    })?;
+    let mut marker = [0; 4];
+    pm::command(&[READ_MEMORY, MARKER_AT], &mut marker)?;
     // the last byte reads 'A' when the stock firmware was woken by the clock
     if marker[..3] != MARKER[..3] {
         return None;
     }
-    let count = command(|| {
-        exchange(READ_COUNT)?;
-        let mut b = [0; 4];
-        for v in &mut b {
-            *v = exchange(0)?;
-        }
-        Some(u32::from_be_bytes(b))
-    })?;
-    Some(DateTime::from_seconds(count))
+    let mut count = [0; 4];
+    pm::command(&[READ_COUNT], &mut count)?;
+    Some(DateTime::from_seconds(u32::from_be_bytes(count)))
 }
 
 /// Sets the clock. False if the chip did not answer, or the date is not one.
@@ -126,22 +83,9 @@ pub fn set_time(t: DateTime) -> bool {
     {
         return false;
     }
-    command(|| {
-        exchange(SET_COUNT)?;
-        for v in t.seconds().to_be_bytes() {
-            exchange(v)?;
-        }
-        Some(())
-    })
-    .and_then(|()| {
-        command(|| {
-            exchange(WRITE_MEMORY)?;
-            exchange(MARKER_AT)?;
-            for v in MARKER {
-                exchange(v)?;
-            }
-            Some(())
-        })
-    })
-    .is_some()
+    let [a, b, c, d] = t.seconds().to_be_bytes();
+    let [m0, m1, m2, m3] = MARKER;
+    pm::command(&[SET_COUNT, a, b, c, d], &mut [])
+        .and_then(|()| pm::command(&[WRITE_MEMORY, MARKER_AT, m0, m1, m2, m3], &mut []))
+        .is_some()
 }

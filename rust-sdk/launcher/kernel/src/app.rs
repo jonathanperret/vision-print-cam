@@ -22,12 +22,11 @@ impl Program {
     /// stack below it. The `launcher` is the exception, and must be: it has a piece there, the kernel itself.
     pub fn open(&mut self, volume: &mut Volume, disk: &mut dyn Disk, cluster: u32, size: u32, kernel: u32, launcher: bool) -> Result<(), Error> {
         self.header = Header::EMPTY;
-        let mut sector: Block = [0; 128];
         if size == 0 {
             return Err(Error::Format);
         }
-        File::open(cluster, size).read(volume, disk, 1, &mut |b| sector = *b)?;
-        self.header = Header::read(&sector, size).map_err(|why| match why {
+        let sector = File::open(cluster, 1).next(volume, disk)?;
+        self.header.read(sector, size).map_err(|why| match why {
             Refusal::NotElf => Error::Format,
             Refusal::NoNote => Error::NotOurs,
             Refusal::OtherBoard => Error::OtherBoard,
@@ -52,18 +51,19 @@ impl Program {
     /// Of the launcher's file, the kernel's piece is not looked at: what is in RAM is counted in the checksum in its place, which is then right
     /// only if the two are the same. So a launcher made with another kernel is `Damaged`.
     pub fn read(&mut self, volume: &mut Volume, disk: &mut dyn Disk, most: u32, ram: usize, load: bool) -> Result<bool, Error> {
-        let (pieces, own, at, running) = (&self.header.pieces, self.own, &mut self.at, &mut self.running);
-        self.file.read(volume, disk, most, &mut |block| {
-            for p in pieces {
-                let (from, to) = (p.from.max(*at), p.to.min(*at + 512));
+        for _ in 0..most.min(self.file.left) {
+            let (own, at) = (self.own, self.at);
+            let block = self.file.next(volume, disk)?;
+            for p in &self.header.pieces {
+                let (from, to) = (p.from.max(at), p.to.min(at + 512));
                 if from < to {
                     let there = ((p.address + (from - p.from)) as usize).wrapping_add(ram) as *mut u8;
                     let what = if p.address == own { Use::Instead } else if load { Use::Load } else { Use::Check };
-                    *running = take(block, from - *at, to - *at, *running, there, what);
+                    self.running = take(block, from - at, to - at, self.running, there, what);
                 }
             }
-            *at += 512;
-        })?;
+            self.at += 512;
+        }
         if self.file.left != 0 {
             return Ok(false);
         }

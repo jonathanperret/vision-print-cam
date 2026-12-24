@@ -1,0 +1,132 @@
+//! What Cargo calls while it builds a program: around rustc, then as the linker.
+use crate::{Result, check, elf::Linked, paths, program};
+use std::path::{Path, PathBuf};
+
+/// The linker script of all the programs but the launcher.
+fn script() -> PathBuf {
+    paths::sdk().join("apx/apx.ld")
+}
+
+/// e_machine of an ELF file.
+const OPENRISC: [u8; 2] = [92, 0];
+
+fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
+    args.iter().position(|a| a == name).and_then(|n| args.get(n + 1)).map(String::as_str)
+}
+
+/// Runs rustc (rustc-wrapper in rust-sdk/.cargo/config.toml), for the camera with the GCC back end: its place is not something the configuration
+/// file can say from its own folder.
+pub fn rustc(rustc: &str, args: &[String]) -> Result<i32> {
+    let mut command = std::process::Command::new(rustc);
+    command.args(args);
+    let ours = option(args, "--target").or_else(|| args.iter().find_map(|a| a.strip_prefix("--target="))).is_some_and(|t| t.contains(paths::TARGET));
+    if !ours {
+        return paths::status(&mut command);
+    }
+    let (backend, libgccjit) = (paths::backend(), paths::libgccjit());
+    if !backend.exists() || !libgccjit.exists() {
+        return Err(format!("no compiler in {}: `cargo vpc setup` downloads it", paths::toolchain().display()));
+    }
+    command.arg(format!("-Zcodegen-backend={}", backend.display())).env("CG_GCCJIT_LIBRARY_PATH", libgccjit);
+    // libgccjit calls the GCC driver it came with by name.
+    let mut path = vec![paths::toolchain().join("gcc-install/bin"), paths::binutils()];
+    path.extend(std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()));
+    command.env("PATH", std::env::join_paths(path).map_err(|e| e.to_string())?);
+    // The same program from the same sources in any folder on any computer.
+    let home = |variable: &str, folder: &str| {
+        std::env::var_os(variable).map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(folder)))
+    };
+    command.arg(format!("--remap-path-prefix={}/=", paths::root().display()));
+    if let Some(cargo) = home("CARGO_HOME", ".cargo") {
+        command.arg(format!("--remap-path-prefix={}=", cargo.join("registry/src").display()));
+    }
+    if let (Some(rustup), Some(toolchain)) = (home("RUSTUP_HOME", ".rustup"), std::env::var_os("RUSTUP_TOOLCHAIN")) {
+        command.arg(format!("--remap-path-prefix={}/=", rustup.join("toolchains").join(toolchain).join("lib/rustlib/src/rust").display()));
+    }
+    let code = paths::status(&mut command)?;
+    if code == 0 {
+        match option(args, "--crate-type") {
+            Some("bin") => depend(args),
+            Some(_) => mark(args)?,
+            None => {}
+        }
+    }
+    Ok(code)
+}
+
+/// Where rustc writes a crate, without the ending.
+fn output(args: &[String], prefix: &str) -> Option<PathBuf> {
+    let extra = args.iter().find_map(|a| a.strip_prefix("extra-filename=")).unwrap_or("");
+    Some(Path::new(option(args, "--out-dir")?).join(format!("{prefix}{}{extra}", option(args, "--crate-name")?)))
+}
+fn with_ending(path: PathBuf, ending: &str) -> PathBuf {
+    let mut path = path.into_os_string();
+    path.push(ending);
+    path.into()
+}
+
+/// rustc puts files of its own in a library, as objects for the architecture the target file has to name in the place of OpenRISC (SPARC). The
+/// first of them makes ld take the whole library for one of an unknown machine: they are given OpenRISC's number.
+fn mark(args: &[String]) -> Result {
+    let Some(path) = output(args, "lib").map(|p| with_ending(p, ".rlib")).filter(|p| p.exists()) else { return Ok(()) };
+    let mut library = paths::read(&path)?;
+    let mut at = 8;
+    while let Some(size) = library.get(at + 48..at + 58).and_then(|s| std::str::from_utf8(s).ok()?.trim().parse::<usize>().ok()) {
+        let object = at + 60;
+        if library[object..].starts_with(b"\x7fELF") {
+            library[object + 18..object + 20].copy_from_slice(&OPENRISC);
+        }
+        at = object + size.next_multiple_of(2);
+    }
+    paths::write(&path, &library)
+}
+
+/// Adds what the link reads to the files rustc says a program is made from, so that Cargo builds it again when one of them changes.
+fn depend(args: &[String]) {
+    let Some(path) = output(args, "").map(|p| with_ending(p, ".d")) else { return };
+    let Ok(text) = std::fs::read_to_string(&path) else { return };
+    let mut more = vec![script()];
+    more.extend(std::env::current_exe());
+    more.extend(std::env::var_os("CARGO_MANIFEST_DIR").map(|f| Path::new(&f).join("thumbnail.png")).filter(|p| p.exists()));
+    let more: String = more.iter().map(|p| format!(" {}", p.display().to_string().replace(' ', "\\ "))).collect();
+    // Cargo reads the first line that has files.
+    let mut done = false;
+    let lines: Vec<String> = text.lines().map(|l| if !done && !l.starts_with('#') && l.contains(": ") { done = true; format!("{l}{more}") } else { l.into() }).collect();
+    let _ = std::fs::write(&path, lines.join("\n") + "\n");
+}
+
+/// The linker's part. `args` are rustc's for GNU ld.
+pub fn link(args: &[String]) -> Result {
+    let out = PathBuf::from(option(args, "-o").ok_or("link: no -o")?);
+    let folder = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").ok_or("link: this is for Cargo to call")?);
+    let name = std::env::var("CARGO_BIN_NAME").map_err(|_| "link: not a [[bin]]")?;
+    let mut ld = paths::binutil("ld")?;
+    ld.args(["-EL", "--no-warn-rwx-segments", "--build-id=none"]);
+    std::fs::create_dir_all(folder.join("build")).map_err(|e| e.to_string())?;
+    ld.arg(format!("-Map={}", folder.join("build").join(format!("{name}.map")).display()));
+    if !args.iter().any(|a| a.starts_with("-T")) {
+        ld.arg(format!("-T{}", script().display()));
+    }
+    // One object is rustc's own too, a list of names to keep. The entry point brings in all that is needed.
+    let foreign = |arg: &str| arg.ends_with(".o") && std::fs::read(arg).is_ok_and(|o| o.starts_with(b"\x7fELF") && o.get(18..20) != Some(&OPENRISC));
+    // (the launcher's list of its kernel's functions is a linker script too)
+    let (scripts, others): (Vec<_>, Vec<_>) = args.iter().filter(|a| !foreign(a)).partition(|a| a.ends_with(".ld"));
+    ld.args(scripts).arg("--start-group").args(others).arg("--end-group");
+    paths::succeed(&mut ld)?;
+    finish(&out, &folder, &name)
+}
+
+/// Checks what was linked and makes the program of it: FOLDER/build/NAME.elf, and NAME-linked.elf, the same with its symbols.
+pub fn finish(linked: &Path, folder: &Path, name: &str) -> Result {
+    let wrong = |why: String| format!("{name} is not good: {why}");
+    let file = Linked::read(paths::read(linked)?).map_err(wrong)?;
+    check::linked(&file, true).map_err(wrong)?;
+    let mut program = program::Program::from_linked(&file, &[]);
+    program.sign();
+    let picture = folder.join("thumbnail.png");
+    program.picture = picture.exists().then(|| program::nv21(&picture)).transpose()?;
+    let build = folder.join("build");
+    paths::write(&build.join(format!("{name}.elf")), &program.file().map_err(wrong)?)?;
+    let with_symbols = build.join(format!("{name}-linked.elf"));
+    std::fs::copy(linked, &with_symbols).map(|_| ()).map_err(|e| format!("{}: {e}", with_symbols.display()))
+}

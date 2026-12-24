@@ -35,8 +35,14 @@ export class Vpc {
         this.x.vpc_add_file(np, n.length, dp, data.length);
         this.x.vpc_free(np, n.length); this.x.vpc_free(dp, data.length);
     }
+    /** A file for the memory card, by its path there: launch() then starts with a card holding the files given. */
+    addCardFile(path, data) {
+        const n = this.encoder.encode(path), np = this.give(n), dp = this.give(data);
+        this.x.vpc_add_card_file(np, n.length, dp, data.length);
+        this.x.vpc_free(np, n.length); this.x.vpc_free(dp, data.length);
+    }
     reset() { this.x.vpc_reset(); }
-    /** Forgets the files given so far (reset() keeps them). */
+    /** Forgets the files given so far, the card's too (reset() keeps them). */
     clearFiles() { this.x.vpc_clear_files(); }
     /** Starts the program given, or without one boots from the flash; returns the loader's notes, throws with its message on an error. */
     launch() { return this.started(this.x.vpc_launch()); }

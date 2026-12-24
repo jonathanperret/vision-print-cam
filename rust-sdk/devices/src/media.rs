@@ -1,4 +1,4 @@
-//! The media test program (`make NAME=media`): `apx`'s JPEG, microphone and video modules, one key each.
+//! The media test program: `apx`'s JPEG, microphone and video modules, one key each.
 //!
 //!   BACK     decode every `/IN/*.JPG` to the screen and to the printer's page (results in `/OUT`) and play every AVI
 //!   UP DOWN  show the next or previous file of `/IN`; an AVI file is played (SHUTTER pauses, BACK stops)
@@ -6,6 +6,12 @@
 //!   PRINT    print the file shown
 //!   M        record four seconds of sound, save them as `/OUT/MIC.WAV`
 //!   POWER    short: film two pieces of three seconds (/VIDEO/MOV00001.AVI and 2) and play the first; three seconds: off
+#![no_std]
+#![no_main]
+#![forbid(unsafe_op_in_unsafe_fn)]
+
+extern crate alloc;
+
 use alloc::{format, string::String, vec::Vec};
 use apx::{
     Board, Key,
@@ -196,6 +202,10 @@ impl App {
         }
         self.camera.set_longest_exposure(Some(6));
         for piece in 1..=2 {
+            if piece == 2 {
+                // the second one with writes that do not wait
+                card.write_behind(Some(alloc::vec![0; 256 << 10].leak()))?;
+            }
             match self.film_piece(&card, &format!("/VIDEO/MOV0000{piece}.AVI")) {
                 Ok(Status::CardFull) => break,
                 Ok(_) => {}
@@ -206,6 +216,10 @@ impl App {
             }
         }
         self.camera.set_longest_exposure(None);
+        if let Some(buffer) = card.write_behind(None)? {
+            // SAFETY: the vector leaked above, whose capacity was its length.
+            drop(unsafe { alloc::boxed::Box::from_raw(buffer) });
+        }
         self.play(&card, "/VIDEO/MOV00001.AVI");
         card.unmount()
     }
@@ -214,7 +228,7 @@ impl App {
         let settings = Settings { width: 640, height: 480, audio_rate: Some(16_000), max_ms: Some(3000) };
         let mut rec = Recorder::create(card, path, &settings)?;
         let mut samples = alloc::vec![0i16; 1024];
-        let (mut pictures, mut busy) = (0, 0);
+        let (mut pictures, mut busy, mut behind) = (0, 0, 0);
         if let Err(e) = self.mic.start(16_000) {
             println!("media: microphone: {e:?}");
         }
@@ -230,6 +244,7 @@ impl App {
                 }
                 pictures += 1;
                 busy = busy.max(t.ms_since());
+                behind = behind.max(card.behind());
             }
             let n = self.mic.read(&mut samples);
             let heard = rec.audio(&samples[..n])?;
@@ -244,11 +259,12 @@ impl App {
         }
         let done = rec.finish(Some(self.mic.rate()))?;
         println!(
-            "media: {path}: {status:?}: {pictures} taken, {} frames with {} pictures, {} ms, {} bytes, longest {busy} ms, {} sound blocks lost",
+            "media: {path}: {status:?}: {pictures} taken, {} frames with {} pictures, {} ms, {} bytes, longest {busy} ms, {} slow writes, at most {behind} bytes behind, {} sound blocks lost",
             done.frames,
             done.pictures,
             done.ms,
             done.bytes,
+            done.slow_writes,
             self.mic.lost()
         );
         Ok(status)
@@ -408,7 +424,8 @@ impl App {
     }
 }
 
-pub fn main() -> ! {
+#[unsafe(no_mangle)]
+pub extern "C" fn main() -> ! {
     let printer = Printer::init().ok();
     let board = Board::init();
     println!("media: build {}", apx::BUILD_ID);

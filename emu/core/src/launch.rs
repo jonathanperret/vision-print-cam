@@ -1,4 +1,4 @@
-//! Puts a program's file (NAME.elf, made by its `make`; format: tools/program_file.py) into RAM, as tools/ramlaunch.py does on the camera.
+//! Puts a program's file (NAME.elf, made by `vpc`; format: tools/vpc/src/program.rs) into RAM, as tools/ramlaunch.py does on the camera.
 use crate::{Emu, Host, elf};
 use alloc::format;
 use alloc::string::String;
@@ -20,9 +20,10 @@ pub fn load<H: Host>(emu: &mut Emu<H>, file: &[u8], note: &mut dyn FnMut(String)
     for (word, bytes) in sector.iter_mut().zip(file.chunks_exact(4)) {
         *word = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
     }
-    let header = elf::Header::read(&sector, file.len() as u32).map_err(|why| match why {
+    let mut header = elf::Header::EMPTY;
+    header.read(&sector, file.len() as u32).map_err(|why| match why {
         elf::Refusal::NotElf => "not an ELF file for the camera",
-        elf::Refusal::NoNote => "an ELF file, but not made by tools/program_file.py: no note",
+        elf::Refusal::NoNote => "an ELF file, but not made by `vpc`: no note",
         elf::Refusal::OtherBoard => "made for another camera",
         elf::Refusal::Damaged => "damaged: impossible headers",
     })?;

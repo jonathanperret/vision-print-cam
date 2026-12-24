@@ -58,14 +58,14 @@ The values of key pairs were measured on the camera (`re/keys/README.md`).
 | Path | What |
 |---|---|
 | `core/` | the game without hardware, `no_std`, integers only: `city.rs` (generated), `map.rs`, `raster.rs` (convex polygons), `render.rs`, `car.rs` (bicycle model, engine, five gears, tyres, springs, collisions), `traffic.rs` (14 cars on lanes, lights), `game.rs`, `hud.rs`, `palette.rs`, `postcard.rs` |
-| `core/tests/` | `make test`: see below |
+| `core/tests/` | `cargo vpc test`: see below |
 | `tools/gen_city.py` | writes the town; `--map FILE.png` draws a plan |
 | `host/` | plays a script of keys and writes pictures, on this machine |
 | `src/lib.rs` | the image: keys, screen, sound, printer through `../apx` |
 | `run_emu_checks.sh` | prints the postcard and drives a few seconds in the emulator |
 | `tools/fps.sh`, `tools/profile.sh` | frame times, and where they go |
 
-`make` builds the image on `appotech-sdk`, as `../demo`; the printer is `apx`'s, in Rust; `make` also makes `build/drive.elf` for `/APPS` on the card.
+`cargo build` makes `build/drive.elf`, for the launcher or `cargo vpc run drive --camera`.
 
 How it keeps the pace: the town is 32 x 32 tiles of 32 m, drawn from far to near without a depth buffer up to about 190 m, where haze takes
 over. Before drawing, the houses in view are projected from near to far onto a skyline of 40 columns, and tiles, houses, trees and parked
@@ -85,7 +85,7 @@ image that ran on the camera and this one both run at 11 to 19 frames per second
 - Postcard: 500 lines, 23 % heated, 32,000 pulses, longest 119 units (cap 120), head supply on 9.3 s; the passes the head got are those
   the stock loop would give, none differs. No paper, paper running out, hot head, wrong pins: refused or stopped as in photo-print.
 
-Tests (`make test`): the car (0 to 50 km/h in 4.3 s, 50 to 0 in 13.6 m); driving by itself for 200 minutes in twenty runs (129 km, 13
+Tests (`cargo vpc test rust-sdk/drive/core` in the repository's folder): the car (0 to 50 km/h in 4.3 s, 50 to 0 in 13.6 m); driving by itself for 200 minutes in twenty runs (129 km, 13
 bumps, no red light run, 21 s with the car's middle off the asphalt); five minutes without help, one key at a time, by a scripted driver
 (2 km, 2 s of them on the grass); the other cars (mean 36 km/h); no lane with anything solid in it; 90 minutes of random keys, with
 overflow checks, and one of those runs twice the same; 6000 views from anywhere; the skyline test.

@@ -36,8 +36,6 @@ pub fn run(sh: &mut Shell) {
         let (blocks, underruns) = apx::sound::stats();
         let heap = apx::heap::stats();
         let mem = apx::mem::layout();
-        let mut uart: apx::sys::apx_uart_info = unsafe { core::mem::zeroed() };
-        unsafe { apx::sys::apx_uart_get_info(&mut uart) };
         let keys = sh.board.keys.info();
         let fps = sh.fps_text();
 
@@ -62,7 +60,7 @@ pub fn run(sh: &mut Shell) {
             ("LCD T/O", format!("{}", ds.timeouts)),
             ("SOUND", format!("{} blk", blocks)),
             ("UNDERRUN", format!("{}", underruns)),
-            ("UART TX", format!("{} B", uart.tx_bytes)),
+            ("LOG LOST", format!("{} B", apx::hw::console::dropped())),
             ("ADC T/O", format!("{}", keys.adc_timeouts)),
         ];
         for (i, (k, v)) in left.iter().enumerate() {

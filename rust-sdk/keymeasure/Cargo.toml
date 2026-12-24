@@ -5,20 +5,12 @@ edition = "2024"
 description = "Measures what several keys held together read on the ladder of the Vision Print Camera 211646"
 publish = false
 
-# A static library linked by the Makefile with the SDK's start-up code, which calls `main` (see ../REPORT.md).
-[lib]
-name = "vpc_keymeasure"
-path = "src/lib.rs"
-crate-type = ["staticlib"]
+[[bin]]
+name = "keys"
+path = "src/main.rs"
 test = false
 bench = false
 
 [dependencies]
 apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator"] }
 embedded-graphics = "0.8"
-
-[profile.release]
-panic = "abort"
-opt-level = 2
-debug = true
-codegen-units = 1

@@ -8,6 +8,21 @@ moving its result, with date, build and log name, to the file it belongs to (AGE
 I1 to I8 are done (2026-12-23); results in `re/interrupts.md`.
 Do not enable interrupts while the print head supply (PB6) is on: anything that delays the end of a strobe lengthens the heating.
 
+## The Rust drivers, in place of the C SDK (2026-12-24)
+
+Everything passes in the emulator, which was itself written from the C drivers in part. In this order, each step only if the one before works:
+
+| # | Test | What it settles |
+|---|---|---|
+| P1 | `demo`, launched with the Python tools: colours, menu, sound, keys; then `apxd.py info`, `logs`, `reboot` | start-up, clock change, screen, tearing line, speaker, debug link |
+| P2 | The same with `cargo vpc launch` and `cargo vpc apxd` through the Python broker, once from the stock firmware and once from a running program | the host tools in Rust |
+| P3 | `launcher`: list, start a program, POWER held 3 s to come back | the kernel, reading the card |
+| P4 | `devices`: both lenses, a photo saved, the USB disk written from the Mac and ejected, the webcam opened, closed, resized, with sound; pull the card out once | sensors, card writes, USB. The C driver reset a silent webcam endpoint once a second; ours does not: a picture that freezes for good is the sign it was needed |
+| P5 | `devices`: print a photo; `windup`: its sheet | printer timing without the C code around it |
+| P6 | `media`: record and play a film, the microphone; then an exFAT card | filming ran in `camera-app` (2026-12-24, build `6ccfbc0d2634f83d`: films of 12, 26 and 12 s, 17 pictures a second, one wait of 251 ms, the others 91 ms at most, no card error); still to do: playing, sound rate, exFAT |
+| P8 | (ran, 2026-12-24: the nine levels, their loading times, saving, a recorded game: `doom/image/README.md`) `doom/image/doom.elf` by hand: UP + SHUTTER + BACK or M, loading a saved game from the menu, POWER held 3 s with its gauge | the key readings, whose limits are about 4 counts apart; the way back to the launcher |
+| P7 | `cargo vpc broker` in place of `camusb.py` (needs the owner's sudo), then `cargo vpc camdump` | after this the Python tools can go |
+
 ## The CPU itself (background: `re/cpu.md`)
 
 C1 to C7 **done on 2026-12-23**: `re/cpu.md`. Left: C8, the vendor's own opcodes, only if they are ever needed (`c-programs/cputests/run.py --cust`, in Git up to commit `66027d4`).
@@ -85,7 +100,7 @@ replugging, holding POWER for 15 s, another cable. On both ports of the Mac, mac
 (`createDevice: failed to create device`, then `persistent enumeration failures`). Pressing the button in the camera's reset hole brought the
 stock firmware back at once (`1908:3282`, then `0219:3280` with the card), so the flash was intact.
 **Cause not proven.** Likely: the processor or the power chip was stuck, and the battery kept it so through every unplugging (the power chip keeps
-its registers while the battery or USB is connected: `appotech-sdk/research/spi-boot-recovery.md`). **Try the reset hole first** next time.
+its registers while the battery or USB is connected: `re/soc/spi-boot-recovery.md`). **Try the reset hole first** next time.
 
 The same evening the camera, switched on with the cable already in, twice showed `1908:3282` (no usable card) although its card was in place; it
 mounted only when switched on first and plugged in after. After a press in the reset hole this was gone (owner). So a state that survived

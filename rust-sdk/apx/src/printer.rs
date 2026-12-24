@@ -2,7 +2,7 @@
 //!
 //! The print path ([`crate::printhead`]) is a copy of the stock firmware's. This module adds what a program could get wrong around it: a job
 //! does not start while the image sensors write pictures (two pins are shared), it waits for the screen, silences the speaker, and lets
-//! the card finish its writes. Jobs may follow each other at once. (A program that drives the SDK's speaker itself, without
+//! the card finish its writes. Jobs may follow each other at once. (A program that drives the speaker itself, without
 //! [`crate::sound`], stops it first.)
 //!
 //! A job blocks: about 20 ms a line, some 12 seconds for a full page. USB and the keys are not served meanwhile.
@@ -247,8 +247,6 @@ impl Printer {
         }
         #[cfg(feature = "card")]
         crate::card::settle();
-        #[cfg(feature = "battery")]
-        crate::battery::defer();
         if !crate::display::wait_idle() {
             return Err(PrintError::ScreenBusy);
         }

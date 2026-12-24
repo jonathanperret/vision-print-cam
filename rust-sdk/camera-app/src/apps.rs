@@ -20,10 +20,10 @@ use crate::ui;
 use alloc::{boxed::Box, format, string::String, vec::Vec};
 use apx::{Board, Frame, Key, display::Picture, println};
 
-/// The kernel, as the launcher's `make` leaves it.
-static KERNEL: &[u8] = include_bytes!("../../launcher/build/kernel.bin");
+/// The kernel, as build.rs has it built.
+static KERNEL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kernel.bin"));
 unsafe extern "C" {
-    /// The end of the kernel's variables (../../launcher/build/kernel-names.ld).
+    /// The end of the kernel's variables (kernel-names.ld, beside it).
     static __kernel_end: u8;
 }
 
@@ -93,7 +93,7 @@ fn install() {
             // only its variables: the launcher's note of where to go back to stays
             core::ptr::write_bytes(at.add(KERNEL.len()), 0, end as usize - at as usize - KERNEL.len());
         } else {
-            apx::code::load(KERNEL, at, end);
+            jt5295::cache::load(KERNEL, at, end);
         }
     }
 }
@@ -221,13 +221,12 @@ impl Apps {
         self.splash(board, t);
         let name = self.programs[self.at].name.clone();
         println!("camera: starting {name}");
-        apx::card_off();
+        // the card's driver changes hands: ours lets go, the kernel's starts
+        jt5295::sd::stop();
         install();
         let found = kernel::mount("APPS").and_then(|()| kernel::find(name.as_bytes()));
         match found.and_then(kernel::Check::begin).and_then(kernel::Check::finish) {
             Ok(good) => {
-                apx::console::flush();
-                apx::put_away();
                 kernel::start(good, record::HOME_CAMERA)
             }
             Err(e) => {

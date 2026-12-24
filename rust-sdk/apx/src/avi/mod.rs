@@ -1,6 +1,4 @@
-//! AVI files of motion JPEG with 16-bit PCM sound: a recorder and a player. Feature `avi`; the program's Makefile builds `audio.c`
-//! (and lists `apx/src/avi/*.rs` among its Rust sources). Emulator only so far.
-//! Link with `apx.ld`.
+//! AVI files of motion JPEG with 16-bit PCM sound: a recorder and a player. Feature `avi`. The recorder ran on the camera (2026-12-24).
 //!
 //! Recording: the program brings the pictures ([`crate::camera::Camera::poll_video`]) and the sound ([`crate::mic`]).
 //! ```ignore
@@ -58,7 +56,7 @@
 //! **With the rest:** not during a print job; the USB disk must not have the card. Neither borrows the [`Jpeg`](crate::jpeg::Jpeg)
 //! between calls, but the recorder writes from its input buffer and the player reads into it.
 //!
-//! **The card.** The one-bit card driver writes 1.2 to 1.9 MB/s (appotech-sdk/research/sd.md); 733 KB/s was measured on this
+//! **The card.** The one-bit card driver writes 1.2 to 1.9 MB/s (re/soc/sd.md); 733 KB/s was measured on this
 //! camera for the card as a USB disk. The recorder steers the quality so that a picture stays near 30 KB: at 16 a second
 //! (an exposure cap of 6) that is about 500 KB/s, and 32 KB/s of sound. While a write runs the capture goes on and the sound is
 //! kept; a picture that comes while the program is busy is skipped.

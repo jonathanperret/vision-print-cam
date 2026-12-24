@@ -1,15 +1,13 @@
-# Builds, on an Apple Silicon runner, the toolchain that compiles Rust for the Vision Print Camera 211646 (AppoTech JT5295):
-# the or1k-appotech-elf C toolchain, a cross libgccjit from rust-lang's GCC fork, and the rustc_codegen_gcc back end.
-# It then builds the rust-sdk example with it, runs it in emu, and uploads the toolchain and the example as artifacts.
-#
-# The steps follow rust-sdk/build.sh (written for Linux) and tools/build-toolchain.sh (macOS). Started by hand:
+# Builds, on an Apple Silicon runner, the toolchain that compiles Rust for the Vision Print Camera 211646 (AppoTech JT5295): binutils, a cross
+# libgccjit from rust-lang's GCC fork, and the rustc_codegen_gcc back end (tools/build-toolchain.sh). It then builds rust-sdk/example with it,
+# runs it in the emulator, and uploads both as artifacts. Started by hand:
 #   gh workflow run rust-toolchain-macos.yml
 #
-# The upstream sources are fetched from the owner's forks (github.com/jonathanperret/gcc, binutils-gdb, picolibc,
-# rustc_codegen_gcc), where a tag vpc-<name>-<commit> keeps each pinned commit available.
-# With "release" set (gh workflow run rust-toolchain-macos.yml -f release=true), every compiler is built from source in this run,
-# without the caches, and the run publishes a GitHub release with the two toolchain archives, the licence texts inside them, and
-# directions to the corresponding source (GPL v3 section 6(d)): those fork tags, and our patches and scripts at the release tag.
+# The upstream sources are fetched from the owner's forks (github.com/jonathanperret/gcc, binutils-gdb, rustc_codegen_gcc), where a tag
+# vpc-<name>-<commit> keeps each pinned commit available.
+# With "release" set (gh workflow run rust-toolchain-macos.yml -f release=true), everything is built from source in this run, without the cache,
+# and the run publishes a GitHub release with the toolchain, the licence texts inside it, and directions to the corresponding source (GPL v3
+# section 6(d)): those tags, and our patches and scripts at the release tag. Then put its name in tools/vpc/src/setup.rs.
 # Nothing here talks to USB or to a camera.
 name: Rust toolchain (macOS)
 
@@ -17,7 +15,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: Build everything from source and publish a GitHub release with the toolchain and its sources
+        description: Build everything from source and publish a GitHub release with the toolchain
         type: boolean
         default: false
 
@@ -28,239 +26,106 @@ jobs:
   toolchain:
     runs-on: macos-latest
     timeout-minutes: 360
-    env:
-      CG_COMMIT: 43c8b8dc57b474a066cad0e720065d67acd6d334   # rust-lang/rustc_codegen_gcc, as in rust-sdk/build.sh
     steps:
       - uses: actions/checkout@v7
 
-      - name: Submodules
-        run: |
-          git submodule update --init appotech-sdk
-          git -C appotech-sdk submodule update --init third_party/tinyusb third_party/picolibc
-
       - name: Host tools
         run: |
-          brew install gmp mpfr libmpc isl texinfo meson ninja coreutils
-          python3 -m pip install --break-system-packages pyelftools
-          B=$(brew --prefix)
-          WORK=$RUNNER_TEMP/work; echo "WORK=$WORK" >> "$GITHUB_ENV"
-          echo "$B/opt/texinfo/bin" >> "$GITHUB_PATH"
-          echo "$B/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"     # sha256sum, used by the example's Makefile
-          echo "GMP_ARGS=--with-gmp=$B/opt/gmp --with-mpfr=$B/opt/mpfr --with-mpc=$B/opt/libmpc --with-isl=$B/opt/isl" >> "$GITHUB_ENV"
-          echo "JOBS=$(sysctl -n hw.ncpu)" >> "$GITHUB_ENV"
-          mkdir -p "$WORK" "$WORK/licenses"; df -h "$WORK"
-
-      # The two compilers are cached, so that a re-run after a later failure starts from where it failed.
-      - name: Restore the C toolchain
-        id: ctc
-        uses: actions/cache/restore@v6
-        with:
-          path: appotech-sdk/toolchain/install
-          key: ctc-macos-arm64-${{ hashFiles('appotech-sdk/toolchain/sources.lock.json', 'appotech-sdk/toolchain/patches/**', 'appotech-sdk/toolchain/build.py', 'appotech-sdk/toolchain/picolibc-cross.ini') }}${{ inputs.release && format('-release-{0}', github.run_id) || '' }}
-
-      - name: C toolchain (binutils, gcc, picolibc, libgcc)
-        if: steps.ctc.outputs.cache-hit != 'true'
-        run: |
-          fetch() { mkdir -p "$1" && git -C "$1" init -q && git -C "$1" fetch -q --depth=1 "https://github.com/$2" "$3" && git -C "$1" checkout -q -b "$4" FETCH_HEAD; }
-          fetch "$WORK/compilers/gcc" jonathanperret/gcc 71b50793e1e2b12b36baff23c1211e43b8c86ecd gcc16-openrisc-appotech
-          fetch "$WORK/compilers/binutils-gdb" jonathanperret/binutils-gdb 6ce87bbc521cf46eaee9a1f7ef61cee2cdfb3e32 binutils-openrisc-appotech
-          if [ "${{ inputs.release }}" = true ]; then
-            # picolibc comes from the SDK's submodule: it must be the pinned commit, which the fork also tags
-            pico=appotech-sdk/third_party/picolibc
-            want=$(python3 -c 'import json; print(json.load(open("appotech-sdk/toolchain/sources.lock.json"))["sources"]["picolibc"]["baseline"])')
-            [ "$(git -C $pico rev-parse HEAD)" = "$want" ] && git -C $pico diff --quiet HEAD || { echo "picolibc is not at its pinned baseline $want"; exit 1; }
-            [ "$(git ls-remote https://github.com/jonathanperret/picolibc refs/tags/vpc-picolibc-${want:0:12} | cut -f1)" = "$want" ] || { echo "fork tag vpc-picolibc-${want:0:12} missing"; exit 1; }
-            for d in gcc binutils-gdb; do mkdir -p "$WORK/licenses/$d"; cp "$WORK/compilers/$d"/COPYING* "$WORK/licenses/$d/"; done
-            mkdir -p "$WORK/licenses/picolibc"; cp $pico/COPYING* "$WORK/licenses/picolibc/"
-          fi
-          export APPOTECH_COMPILERS="$WORK/compilers"
-          mkdir -p logs
-          cd appotech-sdk
-          for stage in binutils gcc picolibc libgcc; do
-            if [ $stage = gcc ]; then export APPOTECH_EXTRA_CONFIGURE="$GMP_ARGS"; else export APPOTECH_EXTRA_CONFIGURE=""; fi
-            echo "::group::$stage"; date
-            python3 toolchain/build.py $stage --jobs $JOBS > ../logs/build-$stage.log 2>&1 || { tail -80 ../logs/build-$stage.log; exit 1; }
-            tail -5 ../logs/build-$stage.log; echo "::endgroup::"
-          done
-          toolchain/install/bin/or1k-appotech-elf-gcc --version | head -1
-          rm -rf "$WORK/compilers" toolchain/build; df -h "$WORK"
-
-      - uses: actions/cache/save@v6
-        if: steps.ctc.outputs.cache-hit != 'true' && !inputs.release
-        with:
-          path: appotech-sdk/toolchain/install
-          key: ${{ steps.ctc.outputs.cache-primary-key }}
-
-      - name: rustc_codegen_gcc sources
-        run: |
-          git clone -q https://github.com/jonathanperret/rustc_codegen_gcc "$WORK/rustc_codegen_gcc"
-          git -C "$WORK/rustc_codegen_gcc" checkout -q $CG_COMMIT
-          if [ "${{ inputs.release }}" = true ]; then
-            mkdir -p "$WORK/licenses/rustc_codegen_gcc"; cp "$WORK/rustc_codegen_gcc"/LICENSE* "$WORK/licenses/rustc_codegen_gcc/"
-          fi
-
-      - name: Restore libgccjit
-        id: jit
-        uses: actions/cache/restore@v6
-        with:
-          path: ${{ env.WORK }}/gcc-install
-          key: jit-v2-macos-arm64-${{ env.CG_COMMIT }}-${{ steps.ctc.outputs.cache-primary-key }}-${{ hashFiles('rust-sdk/patches/gcc-or1k-appotech-no-msync.patch') }}${{ inputs.release && format('-release-{0}', github.run_id) || '' }}
-
-      - name: Cross libgccjit (rust-lang/gcc + AppoTech patch)
-        if: steps.jit.outputs.cache-hit != 'true'
-        run: |
-          PREFIX=$PWD/appotech-sdk/toolchain/install
-          V=$(cat "$WORK/rustc_codegen_gcc/libgccjit.version")
-          mkdir -p "$WORK/gcc-rust" && cd "$WORK/gcc-rust" && git init -q && git fetch -q --depth=1 https://github.com/jonathanperret/gcc "$V" && git checkout -q FETCH_HEAD
-          if [ "${{ inputs.release }}" = true ]; then
-            mkdir -p "$WORK/licenses/rust-lang-gcc"; cp COPYING* "$WORK/licenses/rust-lang-gcc/"
-          fi
-          git apply "$GITHUB_WORKSPACE/appotech-sdk/toolchain/patches/gcc-jt5295.patch"
-          git apply "$GITHUB_WORKSPACE/rust-sdk/patches/gcc-or1k-appotech-no-msync.patch"
-          # The fork's jit-target.h was only ever built with libstdc++: it calls std::_Hash_bytes (libstdc++ only; replaced by
-          # an FNV-1a hash) and includes <unordered_map>/<unordered_set> after system.h, whose safe-ctype macros (isprint ...)
-          # then break libc++'s <locale> (pulled in by <vector>). system.h now includes those headers itself, before safe-ctype.h.
-          perl -0pi -e 's/return std::_Hash_bytes \(s, std::strlen \(s\), seed\);/(void) seed; size_t h = 14695981039346656037ULL; for (; *s; s++) h = (h ^ (unsigned char) *s) * 1099511628211ULL; return h;/' gcc/jit/jit-target.h
-          perl -0pi -e 's/(# include <type_traits>\n)/$1# include <string>\n# include <vector>\n# include <unordered_map>\n# include <unordered_set>\n/' gcc/system.h
-          grep -q _Hash_bytes gcc/jit/jit-target.h && { echo "jit-target.h fix did not apply"; exit 1; }
-          grep -q "include <unordered_set>" gcc/system.h || { echo "system.h fix did not apply"; exit 1; }
-          # On Darwin the exported symbols come from libgccjit.exports, not libgccjit.map, and the fork added its new entry
-          # points (gcc_jit_function_type_as_object ...) to the map only: add every symbol of the map that the list lacks.
-          grep -oE '^[[:space:]]+gcc_jit_[A-Za-z0-9_]+;' gcc/jit/libgccjit.map | tr -d ' \t;' | sort -u | sed 's/^/_/' > "$WORK/jit-syms"
-          grep -vxFf gcc/jit/libgccjit.exports "$WORK/jit-syms" | tee -a gcc/jit/libgccjit.exports | wc -l
-          mkdir -p "$WORK/gcc-rust-build" && cd "$WORK/gcc-rust-build"
-          "$WORK/gcc-rust/configure" --target=or1k-appotech-elf --prefix="$WORK/gcc-install" --enable-languages=jit --enable-host-shared \
-              --enable-checking=release --disable-bootstrap --disable-multilib --disable-nls --disable-werror --without-headers \
-              --disable-shared --disable-threads --disable-libssp --disable-libquadmath --disable-libgomp --disable-libatomic \
-              --with-as="$PREFIX/bin/or1k-appotech-elf-as" --with-ld="$PREFIX/bin/or1k-appotech-elf-ld" $GMP_ARGS > configure.log 2>&1 \
-              || { tail -60 configure.log; exit 1; }
-          make -j$JOBS all-gcc > make.log 2>&1 || { tail -80 make.log; exit 1; }
-          make install-gcc > install.log 2>&1 || { tail -40 install.log; exit 1; }
-          nm -gU "$WORK/gcc-install/lib/libgccjit.dylib" | grep -q _gcc_jit_function_type_as_object || { echo "libgccjit misses exports"; exit 1; }
-          ls -la "$WORK/gcc-install/lib"
-          cd .. && rm -rf gcc-rust gcc-rust-build; df -h "$WORK"
-
-      - uses: actions/cache/save@v6
-        if: steps.jit.outputs.cache-hit != 'true' && !inputs.release
-        with:
-          path: ${{ env.WORK }}/gcc-install
-          key: ${{ steps.jit.outputs.cache-primary-key }}
-
-      - name: rustc_codegen_gcc back end
-        run: |
-          curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
-          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"; export PATH=$HOME/.cargo/bin:$PATH
-          cd "$WORK/rustc_codegen_gcc"
-          git apply "$GITHUB_WORKSPACE/rust-sdk/patches/rustc_codegen_gcc.patch"
-          echo "gcc-path = \"$WORK/gcc-install/lib\"" > config.toml
-          ./y.sh prepare --cross
-          ./y.sh build --release
-          ls -la target/release/librustc_codegen_gcc.*
-
-      - name: Example and emulator run
-        run: |
-          export PATH=$HOME/.cargo/bin:$PATH
-          cargo build --release --manifest-path emu/Cargo.toml -p vpcemu
-          CG="$WORK/rustc_codegen_gcc"
-          make -C rust-sdk/example RUST_GCC="$CG" GCCJIT="$WORK/gcc-install/lib/libgccjit.dylib" \
-               BACKEND="$CG/target/release/librustc_codegen_gcc.dylib" PREFIX="$PWD/appotech-sdk/toolchain/install"
-          E=rust-sdk/example/build/emu; mkdir -p $E
-          emu/target/release/vpcemu rust-sdk/example/build/hello.elf \
-              --seconds 6 --shot 2.5:$E/hello.png --key 3:SHUTTER:0.3 --shot 5.5:$E/hello-panic.png --scale 2 2>&1 | tee $E/hello-emu.log
-
-      - name: Sizes
-        if: always()
-        run: |
-          CG="$WORK/rustc_codegen_gcc"
-          T=$(rustup show active-toolchain 2>/dev/null | cut -d' ' -f1 || true)
-          {
-            echo "## Installed sizes"
-            echo '```'
-            du -sh appotech-sdk/toolchain/install "$WORK/gcc-install" "$CG/target/release/librustc_codegen_gcc.dylib" \
-                   "$CG/build/build_sysroot" "$HOME/.rustup/toolchains"/* "$HOME/.cargo/registry" 2>&1
-            echo '```'
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          df -h "$WORK"
+          brew install gmp mpfr libmpc isl texinfo
+          WORK=$RUNNER_TEMP/work; mkdir -p "$WORK"; echo "WORK=$WORK" >> "$GITHUB_ENV"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          command -v rustup || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
 
       - name: Release tag
         if: inputs.release
-        run: echo "TAG=toolchain-$(date -u +%Y%m%d)-${GITHUB_SHA:0:7}" >> "$GITHUB_ENV"
-
-      - name: Package the toolchain
         run: |
-          CG="$WORK/rustc_codegen_gcc"
-          mkdir -p "$WORK/pkg/rustc_codegen_gcc/target/release"
-          cp "$CG/target/release/librustc_codegen_gcc.dylib" "$WORK/pkg/rustc_codegen_gcc/target/release/"
-          cp "$CG/rust-toolchain.toml" "$CG/libgccjit.version" "$WORK/pkg/rustc_codegen_gcc/"
-          if [ "${{ inputs.release }}" = true ]; then
-            # the licences travel with the binaries, and a note says where the source is
-            note="These binaries are covered by the licences in LICENSES/ (GCC, binutils and libgccjit: GNU GPL version 3 or later,
-          libgcc with the GCC Runtime Library Exception; picolibc: BSD-style; rustc_codegen_gcc: MIT or Apache 2.0).
-          Where to find their complete corresponding source is written in the GitHub release
-          https://github.com/${{ github.repository }}/releases/tag/$TAG
-          the upstream trees at tags of github.com/jonathanperret/gcc, binutils-gdb, picolibc and rustc_codegen_gcc, and our patches
-          and build scripts (.github/workflows/rust-toolchain-macos.yml, appotech-sdk/toolchain/, rust-sdk/patches/) at that tag."
-            for d in "$WORK/gcc-install" "$WORK/pkg/rustc_codegen_gcc" appotech-sdk/toolchain/install; do
-              mkdir -p "$d/LICENSES" && cp -R "$WORK/licenses"/* "$d/LICENSES/" && echo "$note" > "$d/SOURCES.txt"
-            done
-          fi
-          tar -C "$WORK" -czf "$WORK/rust-jt5295-macos-arm64.tar.gz" gcc-install pkg/rustc_codegen_gcc
-          tar -C appotech-sdk/toolchain -czf "$WORK/or1k-appotech-elf-macos-arm64.tar.gz" install
+          TAG=toolchain-$(date -u +%Y%m%d)-${GITHUB_SHA:0:7}
+          echo "TAG=$TAG" >> "$GITHUB_ENV"
+          echo "SOURCES=https://github.com/${{ github.repository }}/releases/tag/$TAG" >> "$GITHUB_ENV"
+
+      # So that a run after a later failure starts from where it failed.
+      - name: Restore binutils and libgccjit
+        id: gcc
+        if: '!inputs.release'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ env.WORK }}/out
+            ${{ env.WORK }}/licenses
+          key: gccjit-macos-arm64-${{ hashFiles('tools/build-toolchain.sh', 'rust-sdk/patches/**') }}
+
+      - name: binutils and libgccjit
+        if: steps.gcc.outputs.cache-hit != 'true'
+        run: tools/build-toolchain.sh "$WORK" binutils gccjit
+
+      - uses: actions/cache/save@v6
+        if: steps.gcc.outputs.cache-hit != 'true' && !inputs.release
+        with:
+          path: |
+            ${{ env.WORK }}/out
+            ${{ env.WORK }}/licenses
+          key: ${{ steps.gcc.outputs.cache-primary-key }}
+
+      - name: rustc_codegen_gcc back end, and the archive
+        run: |
+          tools/build-toolchain.sh "$WORK" backend package
           ls -la "$WORK"/*.tar.gz | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: The example, in the emulator
+        run: |
+          export VPC_TOOLCHAIN=$WORK/out
+          cargo build --release --manifest-path emu/Cargo.toml -p vpcemu
+          cargo vpc build hello
+          mkdir -p "$WORK/hello"; cp rust-sdk/example/build/hello.elf "$WORK/hello/"
+          emu/target/release/vpcemu rust-sdk/example/build/hello.elf --seconds 6 --shot 2.5:"$WORK/hello/hello.png" --key 3:SHUTTER:0.3 \
+              --shot 5.5:"$WORK/hello/hello-panic.png" 2>&1 | tee "$WORK/hello/log.txt"
+          grep -q "RUST PANIC: panicked at" "$WORK/hello/log.txt"
 
       - uses: actions/upload-artifact@v7
         with:
           name: toolchain-macos-arm64
-          path: |
-            ${{ env.WORK }}/rust-jt5295-macos-arm64.tar.gz
-            ${{ env.WORK }}/or1k-appotech-elf-macos-arm64.tar.gz
+          path: ${{ env.WORK }}/rust-jt5295-macos-arm64.tar.gz
 
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: hello-rust
           path: |
-            rust-sdk/example/build/*.elf
-            rust-sdk/example/build/emu/
-            logs/
+            ${{ env.WORK }}/hello
+            ${{ env.WORK }}/*.log
 
       - name: Publish the release (binaries, licences, directions to the source)
         if: inputs.release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          CG="$WORK/rustc_codegen_gcc"; V=$(cat "$CG/libgccjit.version")
-          PICO=$(git -C appotech-sdk/third_party/picolibc rev-parse HEAD); SDK=$(git -C appotech-sdk rev-parse HEAD)
-          F=https://github.com/jonathanperret; R=https://github.com/${{ github.repository }}/tree/$TAG
-          ( cd "$WORK" && shasum -a 256 *.tar.gz > SHA256SUMS )
+          pinned() { sed -n "s/^$1=\([0-9a-f]*\).*/\1/p" tools/build-toolchain.sh; }
+          BINUTILS=$(pinned BINUTILS) BACKEND=$(pinned BACKEND) GCC=$(cat "$WORK/out/rustc_codegen_gcc/libgccjit.version")
+          F=https://github.com/jonathanperret; R=https://github.com/${{ github.repository }}/blob/$TAG
+          # the tags that keep the sources available must be there
+          for tag in "binutils-gdb vpc-binutils-${BINUTILS:0:12}" "gcc vpc-rust-lang-gcc-${GCC:0:12}" "rustc_codegen_gcc vpc-rustc_codegen_gcc-${BACKEND:0:12}"; do
+            git ls-remote --exit-code "$F/${tag% *}" "refs/tags/${tag#* }" || { echo "tag missing: $tag"; exit 1; }
+          done
+          (cd "$WORK" && shasum -a 256 *.tar.gz > SHA256SUMS)
           cat > "$WORK/notes.md" <<EOF
-          The toolchain that compiles C and Rust for the Vision Print Camera 211646 (AppoTech JT5295, OpenRISC), built for **macOS on Apple Silicon** by this repository's workflow, run ${{ github.run_id }} at commit ${{ github.sha }}. Every compiler in it was built from source in that run.
+          The toolchain that compiles Rust for the Vision Print Camera 211646 (AppoTech JT5295, OpenRISC), built for **macOS on Apple Silicon** by this repository's workflow, run ${{ github.run_id }} at commit ${{ github.sha }}. Everything in it was built from source in that run.
 
-          | File | What |
-          |---|---|
-          | \`or1k-appotech-elf-macos-arm64.tar.gz\` | the C toolchain: binutils 2.47, GCC 16.2.1, libgcc, picolibc 1.8.12, with our JT5295 patches; unpack into \`appotech-sdk/toolchain/\` |
-          | \`rust-jt5295-macos-arm64.tar.gz\` | the Rust back end: a cross libgccjit (rust-lang's GCC fork, with its GCC driver) and \`librustc_codegen_gcc.dylib\`; unpack into \`rust-sdk/toolchain/\` as in \`rust-sdk/REPORT.md\` |
-
-          Needs Homebrew's \`gmp mpfr libmpc isl zstd\` (linked dynamically, not included), and for Rust the nightly named in \`rustc_codegen_gcc/rust-toolchain.toml\`.
+          \`rust-jt5295-macos-arm64.tar.gz\` holds binutils 2.47, a cross libgccjit (rust-lang's GCC fork, with its GCC driver) and \`librustc_codegen_gcc.dylib\`. \`cargo vpc setup\` puts it in \`rust-sdk/toolchain/\`. It needs Homebrew's \`gmp mpfr libmpc isl zstd\` (linked dynamically, not included) and the nightly Rust named in \`rust-sdk/rust-toolchain.toml\`.
 
           ## Licences and source
 
-          GCC, binutils and libgccjit are free software under the GNU General Public License, version 3 or later (libgcc with the GCC Runtime Library Exception); picolibc is under permissive BSD-style licences; rustc_codegen_gcc under MIT or Apache 2.0. The licence texts are in \`LICENSES/\` inside each archive.
+          binutils, GCC and libgccjit are free software under the GNU General Public License, version 3 or later; rustc_codegen_gcc is under MIT or Apache 2.0. The licence texts are in \`LICENSES/\` inside the archive.
 
           The complete corresponding source of these binaries is the following; the workflow fetched exactly these trees.
 
           | Part | Upstream source, at the exact commit | Our changes |
           |---|---|---|
-          | binutils 2.47 | [binutils-gdb \`6ce87bbc521c\`]($F/binutils-gdb/tree/vpc-binutils-6ce87bbc521c) | [binutils-jt5295.patch]($F/appotech-sdk/blob/$SDK/toolchain/patches/binutils-jt5295.patch) |
-          | GCC 16.2.1, libgcc | [gcc \`71b50793e1e2\`]($F/gcc/tree/vpc-gcc-71b50793e1e2) | [gcc-jt5295.patch]($F/appotech-sdk/blob/$SDK/toolchain/patches/gcc-jt5295.patch) |
-          | picolibc 1.8.12 | [picolibc \`${PICO:0:12}\`]($F/picolibc/tree/vpc-picolibc-${PICO:0:12}) | [picolibc-jt5295.patch]($F/appotech-sdk/blob/$SDK/toolchain/patches/picolibc-jt5295.patch) |
-          | libgccjit and its GCC driver | [rust-lang's gcc \`${V:0:12}\`]($F/gcc/tree/vpc-rust-lang-gcc-${V:0:12}) | [gcc-jt5295.patch]($F/appotech-sdk/blob/$SDK/toolchain/patches/gcc-jt5295.patch), [gcc-or1k-appotech-no-msync.patch]($R/rust-sdk/patches/gcc-or1k-appotech-no-msync.patch), and the edits in the "Cross libgccjit" step of the workflow |
-          | librustc_codegen_gcc | [rustc_codegen_gcc \`${CG_COMMIT:0:12}\`]($F/rustc_codegen_gcc/tree/vpc-rustc_codegen_gcc-${CG_COMMIT:0:12}) | [rustc_codegen_gcc.patch]($R/rust-sdk/patches/rustc_codegen_gcc.patch) |
+          | binutils 2.47 | [binutils-gdb \`${BINUTILS:0:12}\`]($F/binutils-gdb/tree/vpc-binutils-${BINUTILS:0:12}) | [binutils-jt5295.patch]($R/rust-sdk/patches/binutils-jt5295.patch) |
+          | libgccjit and its GCC driver | [rust-lang's gcc \`${GCC:0:12}\`]($F/gcc/tree/vpc-rust-lang-gcc-${GCC:0:12}) | [gcc-jt5295.patch]($R/rust-sdk/patches/gcc-jt5295.patch), [gcc-or1k-appotech-no-msync.patch]($R/rust-sdk/patches/gcc-or1k-appotech-no-msync.patch), and the edits in the build script |
+          | librustc_codegen_gcc | [rustc_codegen_gcc \`${BACKEND:0:12}\`]($F/rustc_codegen_gcc/tree/vpc-rustc_codegen_gcc-${BACKEND:0:12}) | [rustc_codegen_gcc.patch]($R/rust-sdk/patches/rustc_codegen_gcc.patch) |
 
-          The scripts that configured and built everything: [the workflow]($R/.github/workflows/rust-toolchain-macos.yml) and the SDK's [toolchain/build.py, sources.lock.json, picolibc-cross.ini]($F/appotech-sdk/tree/$SDK/toolchain) (submodule \`appotech-sdk\` at \`${SDK:0:12}\`).
-
-          \`SHA256SUMS\` lists the two archives. Nothing here talks to a camera.
+          Everything was configured and built by [tools/build-toolchain.sh]($R/tools/build-toolchain.sh) and [the workflow]($R/.github/workflows/rust-toolchain-macos.yml). \`SHA256SUMS\` has the archive's checksum. Nothing here talks to a camera.
           EOF
           gh release create "$TAG" --target "${{ github.sha }}" --title "Toolchain $TAG (macOS arm64)" --notes-file "$WORK/notes.md" \
-              "$WORK"/*.tar.gz "$WORK/SHA256SUMS"
+              "$WORK/rust-jt5295-macos-arm64.tar.gz" "$WORK/SHA256SUMS"
           gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")' | tee -a "$GITHUB_STEP_SUMMARY"

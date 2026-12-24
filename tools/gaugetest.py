@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Tries the POWER gauge (rust-sdk/apx/src/hold.rs, DOOM's plat.c) on the camera with nobody at the keys: starts programs from the
-card launcher's list, holds POWER for 1.2 s, then until the program ends, and measures the gauge meanwhile. RAM only.
+card launcher's list, holds POWER for 1.2 s, then until the program ends, and measures the gauge meanwhile. RAM only. For programs up to the tag
+c-sdk-last, whose key table it knows; newer ones take a held POWER from tools/camtest.py (`hold POWER 1.5`).
 
     .venv/bin/python tools/gaugetest.py LINKED_FOLDER [NAME ...]      the launcher must be running, its list on the screen
     .venv/bin/python tools/gaugetest.py LINKED_FOLDER --running NAME  the program NAME is running (tools/ramlaunch.py): POWER is held for 1.2 s

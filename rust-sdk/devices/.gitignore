@@ -1,7 +1,4 @@
-target/
 build/*
 !build/devices.elf
-!build/media/
-build/media/*
-!build/media/media.elf
+!build/media.elf
 emu-out/

@@ -1,5 +1,7 @@
 # A pure-Rust SDK, and standard embedded Rust tooling, for the JT5295
 
+> **Done on 2026-12-24.** Our programs have no C any more: `jt5295` (drivers), `fat` (files), `apx` (library) and `cargo vpc` ([../tools/vpc/README.md](../tools/vpc/README.md)) took the place of the C SDK, bindgen and the Makefiles. What follows is the study made before, on 2026-12-20.
+
 2026-12-20. Desk study, no toolchain run: the macOS toolchain workflow (`.github/workflows/rust-toolchain-macos.yml`, run
 50685315264) was still building when this was written, so **no experiment from this note was compiled or run**. Everything below was
 read in sources (paths and URLs given) or is marked *inferred*. It builds on [REPORT.md](REPORT.md) and [NOTES.md](NOTES.md). Nothing

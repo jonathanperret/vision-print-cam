@@ -32,21 +32,21 @@ same figures on the camera). Whole files are checked while the list is on the sc
 
 ## The kernel
 
-`kernel/` is the only part of the launcher that reads the card, all in Rust: the card's driver (`sd.rs`), FAT (`fat.rs`) and the programs' format
+`kernel/` is the only part of the launcher that reads the card, all in Rust: the card's driver (`sd.rs` of `../jt5295`), FAT (`fat.rs`) and the programs' format
 (`elf.rs`, which the emulator uses too, and `app.rs`). The menu lists, checks and starts programs with its functions, so what is shown is what is started. A program is checked by the
 same reading that loads it, only without putting the data in place.
 
-It is a program of its own, linked by itself at a fixed address: the link fails if it lacks anything, and `tools/check_kernel.py` checks the
+It is a program of its own, linked by itself at a fixed address: the link fails if it lacks anything, and `vpc` checks the
 addresses it uses and the registers it writes. Its file is then put in the launcher as it is.
 
 Memory (`launcher.ld`), all at the top of the RAM:
 
 | From | What | In `launcher.elf` |
 |---|---|---|
-| `0x023f9000` | kernel, 28 KB, to the end (24,208 bytes used, 21,060 of them in the file) | yes |
+| `0x023f9000` | kernel, 28 KB, to the end (24,140 bytes used, 20,956 of them in the file) | yes |
 | `0x023e9000` | stack, 64 KB: the menu's, then the kernel's, then the program's, then the kernel's again | no |
-| `0x023b3000` | menu and SDK | yes |
-| `0x02327000` | heap, variables, screen buffers | no, but the variables are cleared |
+| `0x023b3000` | menu | yes |
+| `0x02327000` | variables, screen buffers, then the heap | no, but the variables are cleared |
 
 Starting a program: its file is checked whole and the menu turns the screen off; then the kernel leaves the USB, reads each piece of the
 program from the card straight to its place, over the menu if need be, clears the memory the file asks to have cleared after it, and goes to the
@@ -57,7 +57,7 @@ The kernel stays in RAM while the program runs; the menu does not. Going back:
 1. When it starts a program, the kernel fills in its first 32 bytes (`record.rs`): a marker, the address to come back to, and a checksum of its code
    and constants.
 2. The program checks these, puts its hardware away and jumps to that address: `apx::exit()` in Rust (`../apx/src/exit.rs`),
-   `firmware/port/launcher.c` in the DOOM port. If the marker or the checksum is wrong, it turns the camera off, as a program that was started
+   `firmware/port/launcher.c` in the DOOM port until 2026-12-24. If the marker or the checksum is wrong, it turns the camera off, as a program that was started
    over USB does.
 3. The kernel clears its variables, takes the stack below it, and loads `APPS/launcher.elf` with the code that loads any program. It does not
    write over itself: what it has in RAM counts in the file's checksum in place of the file's own copy of it, so a launcher with another kernel is refused as
@@ -78,23 +78,23 @@ A program sent over USB after the launcher has run may still find the kernel in 
 
 `./run_emu_checks.sh` builds the launcher, tests the kernel's code on this computer over some 500 cards and files (`tools/check_fat.py`:
 FAT12/16/32, files in pieces, long names, damaged chains, damaged programs, the way back), then uses it in the emulator (`tools/check_emu.py`: each program in Git
-started, left with POWER and another started, the cases where the camera must turn off, refused files, `AUTOBOOT.TXT`, long names, names in capitals and in small letters, the clip; the screen must never come on with an old picture). The emulator's card is a model made from the SDK's driver: it cannot show that
-`sd.rs` suits a real card; the camera did, for one card (above).
+started, left with POWER and another started, the cases where the camera must turn off, refused files, `AUTOBOOT.TXT`, long names, names in capitals and in small letters, the clip; the screen must never come on with an old picture). The emulator's card is a model made from the C SDK's driver: it cannot show that
+`sd.rs` suits a real card. The kernel's former driver did suit one on the camera (above); the present one has not run there.
 
 The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `tools/gen_font.py`.
 
 ## The programs
 
-Each program's `make` gives `build/NAME.elf`: `hello` (`example`), `demo`, `previewr` (`preview-rs`), `keys` (`keymeasure`), `devices`, `camera` (`camera-app`), `pd1000`,
-`drive`, `windup` and `pagaille`; `doom/image/` has `doom.elf`, which holds the game data. All but `previewr` are in Git.
+`cargo build` in each program's folder gives `build/NAME.elf`: `hello` (`example`), `demo`, `previewr` (`preview-rs`), `keys` (`keymeasure`), `devices`, `camera` (`camera-app`), `pd1000`,
+`drive`, `windup` and `pagaille`; `doom/image/` has `doom.elf`, which needs `doom.wad` beside it in `APPS`. All but `previewr` are in Git.
 
 They are ordinary ELF files, as `readelf -hSlnW` shows, without symbols, and with a note: the camera they are for, a build ID and a
-checksum of the whole file. [tools/program_file.py](../../tools/program_file.py) makes them from what the linker wrote
+checksum of the whole file. [`vpc`](../../tools/vpc/README.md) makes them from what the linker wrote
 (`build/...-linked.elf`, never in Git) and describes the format. The menu lists any other `.elf` file too, and says why it does not start it.
 A program does not have to be in small letters or have a short name.
 
 A program's file can hold a picture of 96 x 72 pixels, which the list shows at half size and the page before the start whole. It is
-`thumbnail.png` in the program's folder; `make` puts it in, or `python3 tools/program_file.py thumbnail NAME.elf PICTURE` without building anything.
+`thumbnail.png` in the program's folder; the build puts it in, or `cargo vpc thumbnail NAME.elf PICTURE` without building anything.
 Without one the list shows the first letter of the name. It is the menu that reads it (`src/thumbnail.rs`), 11 KB at the start of the file: the kernel
 is the same as before the pictures, so a launcher and programs from before and after work together. Up to 32 programs have their picture in the list.
 Tried in the emulator only.

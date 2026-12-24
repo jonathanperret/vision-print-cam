@@ -114,10 +114,18 @@ impl Video {
             Ok(card) => card,
             Err(e) => return self.fail(card_trouble(t, e)),
         };
+        // some cards stop for a third of a second now and then: the film goes on meanwhile
+        let queue = store.film_memory();
+        if queue.is_none() || card.write_behind(queue).is_err() {
+            println!("camera: writes will wait for the card");
+        }
         // the computer's reads of the card wait: they cost pictures
         apx::livedisk::hold_reads(true);
         apx::usblink::busy_with(Some(apx::usblink::Handover::Filming));
         let end = self.film(board, s, t, &card, store, photography.camera());
+        if let Ok(Some(memory)) = card.write_behind(None) {
+            store.memory_back(memory);
+        }
         apx::livedisk::hold_reads(false);
         apx::usblink::busy_with(None);
         store.give(card);
@@ -155,7 +163,7 @@ impl Video {
             let mut status = Status::Recording;
             let mut pictured = false;
             // the longest wait between two pictures
-            let (mut last, mut longest) = (None::<Instant>, 0);
+            let (mut last, mut longest, mut behind) = (None::<Instant>, 0, 0);
             while status == Status::Recording && !stop {
                 apx::service();
                 // a launch or a restart asked for by the computer: the film is finished first
@@ -183,6 +191,7 @@ impl Video {
                         Ok(now) => (status, pictured) = (now, true),
                         Err(e) => failed = Some(e),
                     }
+                    behind = card.behind().max(behind);
                     self.tick(true);
                     drop(frame);
                     self.label(board, camera, Some(from.ms_since() / 1000));
@@ -212,14 +221,14 @@ impl Video {
             match recorder.finish(Some(self.mic.rate())) {
                 Ok(done) => {
                     pictured = done.pictures > 0;
-                    println!("camera: {name}: {} frames, {} pictures, {} ms, {} bytes, {} blocks of sound lost; longest wait between two pictures {longest} ms, longest card write {} ms, {} over 100 ms",
+                    println!("camera: {name}: {} frames, {} pictures, {} ms, {} bytes, {} blocks of sound lost; longest wait between two pictures {longest} ms, longest card write {} ms, {} over 100 ms, at most {behind} bytes behind",
                         done.frames, done.pictures, done.ms, done.bytes, self.mic.lost(), done.longest_write_ms, done.slow_writes);
                 }
                 Err(e) => failed = failed.or(Some(e)),
             }
-            // stopped before its first picture: nothing to keep
-            if !pictured {
-                println!("camera: {name} has no picture: removed, {:?}", card.remove(&format!("/VIDEO/{name}")));
+            // stopped before its first picture: the recorder leaves no file
+            if !pictured && card.metadata(&format!("/VIDEO/{name}")).is_err() {
+                println!("camera: {name} has no picture: removed");
             }
             if let Some(e) = failed {
                 println!("camera: recording: {e:?}");

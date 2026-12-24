@@ -6,8 +6,7 @@
 //! (seconds since 2000, high byte first), the pending bit is cleared, and bits 0x21 of the chip's register 0x58 are set.
 //!
 //! The writes to the chip: those four bytes, the alarm's time, and those two bits of register 0x58. The clock's count is not written.
-use crate::clock::{command, exchange};
-use crate::spr::{clear, read, set};
+use jt5295::{pm, spr};
 
 const CONTROL: u32 = 0x88e0;
 const ACK: u32 = 0x88e4;
@@ -19,42 +18,22 @@ const SET_ALARM: u8 = 0x51;
 const READ_MEMORY: u8 = 0x52;
 const WRITE_MEMORY: u8 = 0x53;
 const MARKER_AT: u8 = 4;
-const REGISTER: u8 = 0x58;
+const REGISTER: u32 = 0x58;
 const BITS: u8 = 0x21;
 
 fn marker() -> Option<[u8; 4]> {
-    command(|| {
-        exchange(READ_MEMORY)?;
-        exchange(MARKER_AT)?;
-        let mut b = [0; 4];
-        for v in &mut b {
-            *v = exchange(0)?;
-        }
-        Some(b)
-    })
+    let mut marker = [0; 4];
+    pm::command(&[READ_MEMORY, MARKER_AT], &mut marker)?;
+    Some(marker)
 }
 
 fn set_marker(last: u8) -> Option<()> {
-    command(|| {
-        for v in [WRITE_MEMORY, MARKER_AT, b'R', b'T', b'C', last] {
-            exchange(v)?;
-        }
-        Some(())
-    })
+    pm::command(&[WRITE_MEMORY, MARKER_AT, b'R', b'T', b'C', last], &mut [])
 }
 
-/// Sets or clears the two bits of register 0x58 and leaves its others. (A register's odd address writes it.)
+/// Sets or clears the two bits of register 0x58 and leaves its others.
 fn register(on: bool) -> Option<()> {
-    let old = command(|| {
-        exchange(REGISTER)?;
-        exchange(0)
-    })?;
-    let new = if on { old | BITS } else { old & !BITS };
-    command(|| {
-        exchange(REGISTER | 1)?;
-        exchange(new)?;
-        Some(())
-    })
+    pm::update(REGISTER, BITS, if on { BITS } else { 0 })
 }
 
 /// The alarm at `at`, seconds since 2000. False if the clock does not run (see [`crate::clock::now`]) or the chip did not answer.
@@ -62,17 +41,12 @@ pub fn arm(at: u32) -> bool {
     let done = (|| {
         (marker()?[..3] == *b"RTC").then_some(())?;
         set_marker(b'A')?;
-        command(|| {
-            exchange(SET_ALARM)?;
-            for v in at.to_be_bytes() {
-                exchange(v)?;
-            }
-            Some(())
-        })?;
-        set(ACK, PENDING);
+        let [a, b, c, d] = at.to_be_bytes();
+        pm::command(&[SET_ALARM, a, b, c, d], &mut [])?;
+        spr::set(ACK, PENDING);
         // the alarm's interrupt, as the stock firmware enables it, only while the CPU takes none
-        if read(STATUS) & 6 == 0 {
-            set(CONTROL, INTERRUPT);
+        if spr::read(STATUS) & 6 == 0 {
+            spr::set(CONTROL, INTERRUPT);
         }
         register(true)
     })();
@@ -90,11 +64,11 @@ pub fn disarm() {
         set_marker(0);
     }
     register(false);
-    clear(CONTROL, INTERRUPT);
-    set(ACK, PENDING);
+    spr::clear(CONTROL, INTERRUPT);
+    spr::set(ACK, PENDING);
 }
 
 /// The alarm's time has come since it was set.
 pub fn pending() -> bool {
-    read(CONTROL) & PENDING != 0
+    spr::read(CONTROL) & PENDING != 0
 }

@@ -10,7 +10,7 @@
 //! - with `--usb-reader`, a disk that says it is write protected is treated as macOS treats a removable one that refuses to be
 //!   locked: TEST UNIT READY every second (Apple's IOSCSIBlockCommandsDevice.cpp) and, between them, the whole disk read again and
 //!   again in 64 KB pieces, until the run ends. A write is tried first, and must be refused. Every 2 s the program's log is asked
-//!   for by vendor requests on endpoint 0 (apx's usblink.rs), and `--usb-leave` ends it by sending the camera to its loader.
+//!   for by vendor requests on endpoint 0 (jt5295's usb/debug.rs), and `--usb-leave` ends it by sending the camera to its loader.
 //!
 //! **Invented**: how long anything takes (the host does one thing each time the device looks at its interrupt flags; an
 //! isochronous packet leaves once a millisecond), and that nothing is ever lost. It shows that the program's descriptors and
@@ -299,8 +299,10 @@ impl<H: Host> Emu<H> {
         let v = match s {
             0xa000..=0xa07f => {
                 let offset = (s - 0xa000) / 4;
-                if offset == 0x0a {
-                    self.usb_step(&mut u); // the device asks what has happened: the host's turn
+                // The device asks what has happened: the host's turn. A packet of an answer goes also while the device only watches
+                // endpoint 0 for it to be gone.
+                if offset == 0x0a || offset == 0x12 && u.index == 0 && u.csr0 & 2 != 0 && u.sent_setup {
+                    self.usb_step(&mut u);
                 }
                 let (n, e) = (u.index, &u.ep[u.index.min(6)]);
                 Some(match offset {

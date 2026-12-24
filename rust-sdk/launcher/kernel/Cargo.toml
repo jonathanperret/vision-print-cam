@@ -16,8 +16,5 @@ bench = false
 default = ["kernel"]
 kernel = []
 
-[profile.release]
-panic = "abort"
-opt-level = "s"
-debug = true
-codegen-units = 1
+[dependencies]
+jt5295 = { path = "../../jt5295", default-features = false }

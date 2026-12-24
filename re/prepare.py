@@ -2,13 +2,16 @@
 """Rebuild what is derived in re/ from dumps/stock-flash.bin: the application image (stock-211646-app.bin) and its disassembly
 (stock-211646.dis).
 
-    python3 re/prepare.py        (needs the toolchain's objdump, see AGENTS.md)
+    python3 re/prepare.py        (needs the toolchain's objdump: `cargo vpc setup`)
 """
 import struct, subprocess
 from pathlib import Path
 RE = Path(__file__).resolve().parent
 ROOT = RE.parent
-OBJDUMP = ROOT / 'appotech-sdk/toolchain/install/bin/or1k-appotech-elf-objdump'
+TOOLCHAIN = ROOT / 'rust-sdk/toolchain'
+OBJDUMP = TOOLCHAIN / 'bin/or1k-appotech-elf-objdump'
+if not OBJDUMP.exists():       # a toolchain from before `vpc setup` has links to its tools only
+    OBJDUMP = (TOOLCHAIN / 'gcc-install/or1k-appotech-elf/bin/ld').resolve().with_name(OBJDUMP.name)
 
 data = (ROOT / 'dumps/stock-flash.bin').read_bytes()
 load, start, count = struct.unpack_from('<III', data, 0x20)   # BLDR header: load address, first sector, sector count

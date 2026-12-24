@@ -12,7 +12,7 @@
 
 The stubs also write marks in the on-chip RAM (0x3600 and 0x7800), which do not survive the restart and the stock firmware's boot (measured on the
 camera): nothing here reads them, `stop` is what tells how far a program gets.
-`make` needs the toolchain's objdump (APX_OBJDUMP, or appotech-sdk/toolchain). Host only; nothing goes to the flash or the card.
+`make` needs the toolchain's objdump (APX_OBJDUMP, or the one of `cargo vpc setup`). It knows the names of the C SDK's start-up, so programs up to the tag c-sdk-last. Host only; nothing goes to the flash or the card.
 """
 import argparse, json, os, re, struct, subprocess, sys, tempfile
 from pathlib import Path
@@ -72,7 +72,7 @@ def save(path, build, entry, flags, pieces):
 
 def make(args):
     build, entry, flags, pieces = parts(args.program)
-    objdump = os.environ.get('APX_OBJDUMP') or str(ROOT / 'appotech-sdk/toolchain/install/bin/or1k-appotech-elf-objdump')
+    objdump = os.environ.get('APX_OBJDUMP') or str((ROOT / 'rust-sdk/toolchain/gcc-install/or1k-appotech-elf/bin/ld').resolve().with_name('or1k-appotech-elf-objdump'))
     listing = subprocess.run([objdump, '-d', '-C', str(args.linked)], capture_output=True, text=True, check=True).stdout
     name, sites, bootrom = '', [], None
     for line in listing.splitlines():
@@ -156,7 +156,7 @@ CLEAN_AT = 0x023f7000
 
 def clean(args):
     build, entry, flags, pieces = parts(args.program)
-    tools = os.environ.get('APX_OBJDUMP', str(ROOT / 'appotech-sdk/toolchain/install/bin/or1k-appotech-elf-objdump'))[:-len('objdump')]
+    tools = os.environ.get('APX_OBJDUMP', str((ROOT / 'rust-sdk/toolchain/gcc-install/or1k-appotech-elf/bin/ld').resolve().with_name('or1k-appotech-elf-objdump')))[:-len('objdump')]
     with tempfile.TemporaryDirectory() as folder:
         obj, raw = Path(folder) / 'clean.o', Path(folder) / 'clean.bin'
         subprocess.run([tools + 'as', '-o', obj], input='    .nodelay\n' + ''.join(PARTS[part] for part in args.only or PARTS), text=True, check=True)

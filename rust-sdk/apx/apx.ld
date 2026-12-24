@@ -1,4 +1,4 @@
-/* Where our Rust programs are in the RAM: the only linker script they need (-T../apx/apx.ld). The launcher has its own.
+/* Where our Rust programs are in the RAM: the only linker script they need (`vpc` gives it to ld). The launcher has its own.
  *
  *   0x023f9000                  the card launcher's kernel, which stays there and brings the launcher back when the program ends
  *                               (../launcher/README.md): not ours to touch
@@ -6,7 +6,7 @@
  *   0x02000000  PROGRAM  4004K  code, constants, variables, big buffers included: all that is in the program's file, and what is
  *                               cleared when it starts; above them the heap, up to the stack
  *
- * tools/program_file.py leaves out of the file, and does not have cleared, .stack and .noinit. */
+ * `vpc` leaves out of the file, and does not have cleared, .stack and .noinit. */
 ENTRY(_start)
 MEMORY { PROGRAM (rwx) : ORIGIN = 0x02000000, LENGTH = 4004K
          STACK (rw) : ORIGIN = 0x023e9000, LENGTH = 64K }
@@ -15,8 +15,7 @@ SECTIONS {
  .rodata : ALIGN(4) { *(.rodata .rodata.*) } > PROGRAM
  .data : ALIGN(4) { __data_start = .; *(.data .data.* .sdata .sdata.*) __data_end = .; } > PROGRAM
  __data_source = LOADADDR(.data);
- .bss (NOLOAD) : ALIGN(32) { __bss_start = .; *(.bss .bss.* .sbss .sbss.* COMMON
-    .extra_bss .display_dma .large_buffer .jpeg_buffer) /* the names the C SDK gives its big variables */
+ .bss (NOLOAD) : ALIGN(32) { __bss_start = .; *(.bss .bss.* .sbss .sbss.* COMMON)
     __bss_end = .; } > PROGRAM
  .noinit (NOLOAD) : ALIGN(8) { *(.noinit .noinit.*) } > PROGRAM
  __program_end = .;
