@@ -458,7 +458,8 @@ impl<H: Host> Emu<H> {
             0x9880..=0x98a4 if lab.sd.is_some() => {
                 let now = self.now();
                 let sd = lab.sd.as_mut().unwrap();
-                Some(if s == 0x9880 && now < sd.busy_until { sd.read(s) & !SD_CARD_READY } else { sd.read(s) })
+                let hidden = if now < sd.busy_until { SD_CARD_READY } else { 0 } | if now < sd.reply_at { SD_CMD_DONE } else { 0 };
+                Some(if s == 0x9880 { sd.read(s) & !hidden } else { sd.read(s) })
             }
             0x9280 if lab.sd.is_some() => Some(self.sprv[i]),
             0xb008 | 0xb00c | 0xb018 if lab.opt.dvp => {
@@ -1041,6 +1042,10 @@ pub(crate) struct Sd {
     receiving: SdData,
     old: bool,
     busy_until: f64,
+    /// When a command answered at the end of the card's work (mode 5) is done.
+    reply_at: f64,
+    /// Writings ended.
+    ends: u64,
     transfers: u64,
     pub commands: u64,
     pub blocks_read: u64,
@@ -1076,6 +1081,8 @@ impl Sd {
             receiving: SdData::None,
             old,
             busy_until: 0.0,
+            reply_at: 0.0,
+            ends: 0,
             transfers: 0,
             commands: 0,
             blocks_read: 0,
@@ -1196,13 +1203,14 @@ impl<H: Host> Emu<H> {
 
     fn sd_command(&mut self, lab: &mut Lab, mode: u32) {
         let out = self.sd_out(lab);
-        let (now, busy) = (self.now(), lab.opt.sd_busy * 1e-6);
+        let (now, busy, stall) = (self.now(), lab.opt.sd_busy * 1e-6, lab.opt.sd_stall * 1e-3);
         let gate_on = self.sprv[0x8840] & (1 << 22) == 0;
         let sd = lab.sd.as_mut().unwrap();
         let index = sd.command & 0x3f;
         let arg = sd.argument;
         let app = sd.app;
         sd.app = false;
+        sd.reply_at = now;
         sd.commands += 1;
         sd.status &= !(SD_CMD_DONE | SD_NO_REPLY);
         // Some(reply), or None: the card does not answer
@@ -1291,7 +1299,10 @@ impl<H: Host> Emu<H> {
                 12 => {
                     let r = sd.r1();
                     if sd.state == SdState::Rcv {
-                        sd.busy_until = now + busy;
+                        sd.ends += 1;
+                        sd.busy_until = now + busy + if sd.ends % 4 == 0 { stall } else { 0.0 };
+                        // seen on the camera: the controller has the reply when the card is no longer busy
+                        sd.reply_at = if mode == 5 { sd.busy_until } else { now };
                     }
                     sd.sending = SdData::None;
                     sd.receiving = SdData::None;

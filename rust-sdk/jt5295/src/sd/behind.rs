@@ -127,14 +127,15 @@ impl Queue {
                     self.done(card);
                     return Ok(true);
                 }
+                let done = !matches!(card.open, Open::Stopping | Open::Ending) || card.ended()?;
                 match card.open {
                     Open::Writing if card.next == sector => {}
                     Open::Writing => {
                         // The end of that writing, without waiting for the card's programming.
-                        card.end_soon()?;
+                        card.end_soon();
                         return Ok(false);
                     }
-                    Open::Ending if get::<CONTROL>() & CARD_READY == 0 && time::ticks().wrapping_sub(card.since) <= 2 * SECOND => return Ok(false),
+                    _ if !done => return Ok(false),
                     _ => {
                         card.close()?;
                         card.command(25, card.place(sector))?;
@@ -193,7 +194,7 @@ impl Queue {
             let short = match self.phase {
                 Phase::Data => true,
                 Phase::Busy => now.wrapping_sub(self.since) < SHORT,
-                Phase::Idle => card.open == Open::Ending && now.wrapping_sub(card.since) < SHORT,
+                Phase::Idle => matches!(card.open, Open::Stopping | Open::Ending) && now.wrapping_sub(card.since) < SHORT,
             };
             if !short || now.wrapping_sub(start) >= most {
                 break;

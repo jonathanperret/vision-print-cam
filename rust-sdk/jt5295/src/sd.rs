@@ -77,7 +77,10 @@ enum Open {
     Nothing = 0,
     Reading,
     Writing,
-    /// The command that ends a writing was sent; the card may still be programming.
+    /// The command that ends a writing was sent. The controller gives its reply only when the card has finished programming, which took 207 ms on
+    /// the camera (2026-12-24).
+    Stopping,
+    /// The reply came; the card may still be programming.
     Ending,
 }
 
@@ -167,11 +170,17 @@ impl Card {
 
     /// 0x0205c5a8. The kind of reply expected is in the low bits of EVENT, and writing it sends the command.
     fn command(&mut self, command: u32, argument: u32) -> Result<u32, Error> {
+        Self::order(command, argument);
+        // these two are answered when the card is no longer busy
+        let status = self.wait(COMMAND_DONE, if matches!(command, 7 | 12) { 2 * SECOND } else { SECOND / 10 });
+        self.replied(command, status)
+    }
+    fn order(command: u32, argument: u32) {
         put::<COMMAND>(command | 0x40);
         put::<ARGUMENT>(argument);
         Self::acknowledge(COMMAND_DONE);
         put::<LONG_REPLY>(REPLY_AT as u32);
-        let among = |commands: u32| command < 32 && commands >> command & 1 != 0;
+        let among = |commands: u32| Self::among(command, commands);
         put::<EVENT>(if command == 0 {
             2
         } else if among(1 << 2 | 1 << 9) {
@@ -181,7 +190,11 @@ impl Card {
         } else {
             1
         });
-        let status = self.wait(COMMAND_DONE, SECOND / 10);
+    }
+    fn among(command: u32, commands: u32) -> bool {
+        command < 32 && commands >> command & 1 != 0
+    }
+    fn replied(&mut self, command: u32, status: Result<u32, Error>) -> Result<u32, Error> {
         let reply = get::<ARGUMENT>();
         self.last = (command, reply);
         Self::acknowledge(COMMAND_DONE);
@@ -189,7 +202,7 @@ impl Card {
             return Err(Error::Io);
         }
         // The error bits of the usual reply; these commands have another.
-        if command != 41 && !among(1 << 0 | 1 << 2 | 1 << 3 | 1 << 8 | 1 << 9) && reply & 0xfdff_e008 != 0 {
+        if command != 41 && !Self::among(command, 1 << 0 | 1 << 2 | 1 << 3 | 1 << 8 | 1 << 9) && reply & 0xfdff_e008 != 0 {
             self.protected |= reply & 1 << 26 != 0;
             return Err(Error::Io);
         }
@@ -258,38 +271,59 @@ impl Card {
         if open == Open::Reading && !replace(&mut self.ahead, null_mut()).is_null() {
             self.received()?;
         }
-        if open != Open::Ending {
-            self.command(12, 0)?;
+        match open {
+            Open::Ending => {}
+            Open::Stopping => {
+                let status = self.wait(COMMAND_DONE, 2 * SECOND);
+                self.replied(12, status)?;
+            }
+            _ => {
+                self.command(12, 0)?;
+            }
         }
         put::<DMA_LENGTH>(0);
         self.settle()
     }
 
-    /// Asks for the end of a writing. The card is then programming (`Ending`).
-    fn end_soon(&mut self) -> Result<(), Error> {
-        let sent = self.command(12, 0);
-        put::<DMA_LENGTH>(0);
-        set::<CONTROL>(2); // the card shows whether it is done only with this
-        (self.open, self.since) = (Open::Ending, time::ticks());
-        self.lost |= sent.is_err();
-        sent.map(|_| ())
+    /// Asks for the end of a writing, and waits for nothing: [`Card::ended`].
+    fn end_soon(&mut self) {
+        Self::order(12, 0);
+        (self.open, self.since) = (Open::Stopping, time::ticks());
+    }
+    /// Whether the card is done with what [`Card::end_soon`] asked; then [`Card::close`] does not wait. Asked again and again; also true when
+    /// it has taken too long, for `close` to find out.
+    fn ended(&mut self) -> Result<bool, Error> {
+        let late = time::ticks().wrapping_sub(self.since) > 2 * SECOND;
+        if self.open == Open::Stopping {
+            let status = get::<CONTROL>();
+            if status & COMMAND_DONE == 0 && !late {
+                return Ok(false);
+            }
+            let reply = self.replied(12, if status & COMMAND_DONE != 0 { Ok(status) } else { Err(Error::Io) });
+            put::<DMA_LENGTH>(0);
+            set::<CONTROL>(2); // the card shows whether it is done only with this
+            self.open = Open::Ending;
+            self.lost |= reply.is_err();
+            reply?;
+        }
+        Ok(late || get::<CONTROL>() & CARD_READY != 0)
     }
 
     /// Ends a writing that has been idle for 50 ms, without waiting for the card's programming: to be called now and then.
     pub fn poll(&mut self) {
-        if !matches!(self.open, Open::Writing | Open::Ending) {
-            return;
-        }
-        let idle = time::ticks().wrapping_sub(self.since);
-        let result = if self.open == Open::Writing {
-            if idle < IDLE {
+        let result = match self.open {
+            Open::Nothing | Open::Reading => return,
+            Open::Writing => {
+                if time::ticks().wrapping_sub(self.since) >= IDLE {
+                    self.end_soon();
+                }
                 return;
             }
-            self.end_soon()
-        } else if get::<CONTROL>() & CARD_READY != 0 || idle > 2 * SECOND {
-            self.close()
-        } else {
-            return;
+            Open::Stopping | Open::Ending => match self.ended() {
+                Ok(false) => return,
+                Ok(true) => self.close(),
+                Err(e) => Err(e),
+            },
         };
         if result.is_err() {
             self.off();
@@ -301,6 +335,9 @@ impl Card {
     /// started again, if it is still the same one.
     fn again(&mut self, failures: u32) -> Result<(), Error> {
         if failures <= 2 {
+            if self.open == Open::Stopping {
+                let _ = self.wait(COMMAND_DONE, 2 * SECOND);
+            }
             (self.open, self.ahead) = (Open::Nothing, null_mut());
             put::<DMA_LENGTH>(0);
             Self::acknowledge(DATA_DONE);
