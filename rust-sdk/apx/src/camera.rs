@@ -392,6 +392,12 @@ impl LiveFrame<'_> {
     pub fn chroma(&self) -> &[u8; WIDTH * HEIGHT / 2] {
         &self.buf().chroma
     }
+    /// Both planes, to draw on the picture in colour before showing it.
+    pub fn planes_mut(&mut self) -> (&mut [u8; WIDTH * HEIGHT], &mut [u8; WIDTH * HEIGHT / 2]) {
+        // SAFETY: as above.
+        let b = unsafe { &mut *live(self.n) };
+        (&mut b.luma, &mut b.chroma)
+    }
 }
 
 impl Drop for LiveFrame<'_> {

@@ -1,0 +1,193 @@
+//! Colours, text and icons. Everything is drawn on a [`Canvas`]: the indexed screen picture of the menus, or straight onto a live
+//! picture of the sensors, so that the overlay goes out with it and nothing tears.
+use crate::font::{Font, Glyph};
+use apx::{
+    Frame,
+    camera::{LiveFrame, WIDTH},
+    display::{Idx, Palette, Rgb},
+};
+
+/// A foreground on a background. On a live picture only the foreground counts.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Style {
+    Text,
+    Dim,
+    Title,
+    Bar,
+    Selected,
+    Card,
+    Bad,
+    Good,
+}
+
+const BACK: Rgb = Rgb::new(16, 24, 56);
+const WHITE: Rgb = Rgb::new(255, 255, 255);
+const YELLOW: Rgb = Rgb::new(255, 208, 48);
+const PANEL: Rgb = Rgb::new(40, 54, 104);
+const DARK: Rgb = Rgb::new(20, 20, 32);
+
+impl Style {
+    const ALL: [Style; 8] = [Style::Text, Style::Dim, Style::Title, Style::Bar, Style::Selected, Style::Card, Style::Bad, Style::Good];
+    /// Foreground, background.
+    const fn colours(self) -> (Rgb, Rgb) {
+        match self {
+            Style::Text => (WHITE, BACK),
+            Style::Dim => (Rgb::new(150, 162, 200), BACK),
+            Style::Title => (YELLOW, BACK),
+            Style::Bar => (WHITE, PANEL),
+            Style::Selected => (DARK, YELLOW),
+            Style::Card => (WHITE, PANEL),
+            Style::Bad => (Rgb::new(255, 90, 80), BACK),
+            Style::Good => (Rgb::new(120, 230, 130), BACK),
+        }
+    }
+}
+
+/// Four palette entries a style, from the background to the foreground.
+pub fn palette() -> Palette {
+    let mut p = Palette::black();
+    for s in Style::ALL {
+        let (fg, bg) = s.colours();
+        for level in 0..4 {
+            p.set(s as u8 * 4 + level, Rgb::mix(bg, fg, level as u32 * 256 / 3));
+        }
+    }
+    p
+}
+
+pub trait Canvas {
+    /// One pixel: `cover` 0 (background) to 3 (all foreground).
+    fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8);
+    fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, s: Style) {
+        for y in y..y + h {
+            for x in x..x + w {
+                self.dot(x, y, s, 3);
+            }
+        }
+    }
+}
+
+impl Canvas for Frame {
+    fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8) {
+        self.set(x, y, Idx(s as u8 * 4 + cover));
+    }
+}
+
+/// Fills a rectangle with a style's background.
+pub fn clear(frame: &mut Frame, x: i32, y: i32, w: i32, h: i32, s: Style) {
+    for y in y..y + h {
+        for x in x..x + w {
+            frame.dot(x, y, s, 0);
+        }
+    }
+}
+
+/// A live picture as a canvas.
+pub struct Live<'a, 'b>(pub &'a mut LiveFrame<'b>);
+
+impl Canvas for Live<'_, '_> {
+    fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8) {
+        if cover == 0 || x as u32 >= WIDTH as u32 || y as u32 >= 240 {
+            return;
+        }
+        let (fy, u, v) = s.colours().0.yuv();
+        let (x, y) = (x as usize, y as usize);
+        let (luma, chroma) = self.0.planes_mut();
+        let at = &mut luma[y * WIDTH + x];
+        *at = ((*at as u32 * (3 - cover as u32) + fy as u32 * cover as u32) / 3) as u8;
+        if cover >= 2 {
+            let c = y / 2 * WIDTH + (x & !1);
+            chroma[c] = v;
+            chroma[c + 1] = u;
+        }
+    }
+}
+
+/// Darkens rows of a live picture, so that what is written on them can be read.
+pub fn shade(frame: &mut LiveFrame<'_>, y: usize, h: usize) {
+    let (luma, chroma) = frame.planes_mut();
+    for v in &mut luma[y * WIDTH..(y + h) * WIDTH] {
+        *v = *v / 3 + 8;
+    }
+    for v in &mut chroma[y / 2 * WIDTH..(y + h) / 2 * WIDTH] {
+        *v = (*v / 2).wrapping_add(64);
+    }
+}
+
+fn glyph<'f>(font: &'f Font, c: char) -> &'f Glyph {
+    let at = font.glyphs.binary_search_by_key(&(c as u32), |g| g.c as u32);
+    &font.glyphs[at.unwrap_or(('?' as u32 - ' ' as u32) as usize)]
+}
+
+pub fn width(font: &Font, s: &str) -> i32 {
+    s.chars().map(|c| glyph(font, c).advance as i32).sum()
+}
+
+/// Writes `s` with its top left corner at (x, y).
+pub fn text(d: &mut impl Canvas, font: &Font, s: &str, mut x: i32, y: i32, style: Style) {
+    for c in s.chars() {
+        let g = glyph(font, c);
+        let stride = (g.w as usize).div_ceil(4);
+        for row in 0..g.h as usize {
+            for col in 0..g.w as usize {
+                let cover = font.bits[g.at as usize + row * stride + col / 4] >> (2 * (col % 4)) & 3;
+                if cover != 0 {
+                    d.dot(x + g.x as i32 + col as i32, y + g.y as i32 + row as i32, style, cover);
+                }
+            }
+        }
+        x += g.advance as i32;
+    }
+}
+
+pub fn centred(d: &mut impl Canvas, font: &Font, s: &str, x: i32, y: i32, style: Style) {
+    text(d, font, s, x - width(font, s) / 2, y, style);
+}
+
+#[derive(Clone, Copy)]
+pub enum Icon {
+    Camera,
+    Gear,
+    Card,
+    Printer,
+    Face,
+}
+
+/// 16 x 14 drawings, a bit a pixel, the left pixel in the highest bit.
+const fn icon_rows(i: Icon) -> [u16; 14] {
+    match i {
+        Icon::Camera => [
+            0x0000, 0x0fc0, 0x1fe0, 0x7ffe, 0xfffd, 0xf87f, 0xf33f, 0xe79f, 0xe79f, 0xf33f, 0xf87f, 0xffff, 0x7ffe, 0x0000,
+        ],
+        Icon::Gear => [
+            0x0180, 0x1998, 0x3ffc, 0x1ff8, 0x1e78, 0x7c3e, 0xf81f, 0xf81f, 0x7c3e, 0x1e78, 0x1ff8, 0x3ffc, 0x1998, 0x0180,
+        ],
+        Icon::Card => [
+            0x0ffc, 0x1ffc, 0x3554, 0x7554, 0x7ffc, 0x7ffc, 0x7ffc, 0x7ffc, 0x7ffc, 0x7ffc, 0x7ffc, 0x7ffc, 0x7ffc, 0x0000,
+        ],
+        Icon::Printer => [
+            0x1ff8, 0x1008, 0x17e8, 0x1008, 0x7ffe, 0xffff, 0xfffb, 0xffff, 0xf00f, 0x17e8, 0x1008, 0x17e8, 0x1ff8, 0x0000,
+        ],
+        Icon::Face => [
+            0x07e0, 0x1818, 0x2004, 0x4002, 0x4c32, 0x8c31, 0x8001, 0x8001, 0x9009, 0x4812, 0x47e2, 0x2004, 0x1818, 0x07e0,
+        ],
+    }
+}
+
+/// `scale` 1 gives 16 x 14 pixels.
+pub fn icon(d: &mut impl Canvas, i: Icon, x: i32, y: i32, scale: i32, style: Style) {
+    for (row, bits) in icon_rows(i).iter().enumerate() {
+        for col in 0..16 {
+            if bits & (0x8000 >> col) != 0 {
+                d.rect(x + col * scale, y + row as i32 * scale, scale, scale, style);
+            }
+        }
+    }
+}
+
+/// A line across, for something that is off.
+pub fn strike(d: &mut impl Canvas, x: i32, y: i32, style: Style) {
+    for i in 0..15 {
+        d.rect(x + i, y + 13 - i * 13 / 15, 2, 2, style);
+    }
+}

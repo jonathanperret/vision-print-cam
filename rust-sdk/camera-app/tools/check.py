@@ -1,0 +1,24 @@
+#!/usr/bin/env python3
+"""../../devices/tools/p5check.py (the register checks) on this image: the card driver's writes have their table there; no flash driver is
+linked here. Host only. Same arguments."""
+import runpy
+import sys
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent.parent
+p = runpy.run_path(str(HERE.parent / 'devices' / 'tools' / 'p5check.py'), run_name='p5')
+g = p['report'].__globals__
+g['HERE'], g['ELF'] = HERE, HERE / 'build' / 'camera-linked.elf'
+g['SILENT'] = g['SILENT'] + ('photo.rs', 'settings.rs', 'setup.rs', 'store.rs', 'ui.rs', 'lang.rs')
+del g['EXTRA']['spi.c']
+g['cw'].IMAGE_ELF, g['cw'].SILENT_FILES = g['ELF'], g['SILENT']
+
+a = sys.argv
+if len(a) >= 2 and a[1] == 'disasm':
+    sys.exit(g['disasm'](a[2:]))
+if len(a) == 4 and a[1] == 'aggregate':
+    g['cw'].aggregate(a[2], a[3])
+elif len(a) > 3 and a[1] == 'report' and a[2] == '--image':
+    sys.exit(g['report'](a[3:]))
+else:
+    sys.exit(__doc__)

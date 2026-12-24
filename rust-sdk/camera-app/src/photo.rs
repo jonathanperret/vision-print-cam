@@ -1,0 +1,180 @@
+//! The Photo page: the live picture of one of the two lenses with a status bar on it, and the shutter.
+use crate::font::{SMALL, TEXT};
+use crate::settings::Settings;
+use crate::store::Store;
+use crate::ui::{self, Icon, Live, Style};
+use alloc::{format, string::String};
+use apx::{
+    Board,
+    camera::{Camera, Lens, LiveFrame, State},
+    card::CardError,
+    println,
+    printer::{Page, PrintError, Printer},
+    sound::{self, Tone, Wave},
+    time::Instant,
+};
+
+pub struct Photography {
+    camera: Camera,
+    printer: Option<Printer>,
+    page: Page,
+    pub lens: Lens,
+    /// SHUTTER was pressed: taken with the next live picture, which first gets "Saving..." written on it.
+    pub shoot: bool,
+    /// A message over the picture, and since when.
+    message: Option<(String, Style, Instant)>,
+}
+
+/// Shows a page with one line in the middle.
+pub fn notice(board: &mut Board, text: &str) {
+    ui::clear(&mut board.frame, 0, 0, 320, 240, Style::Text);
+    ui::centred(&mut board.frame, &crate::font::BIG, text, 160, 106, Style::Text);
+    board.display.present(&board.frame);
+}
+
+impl Photography {
+    pub fn new() -> Photography {
+        // Printer::init drives the head's strobe low: before anything else touches the shared pins
+        let printer = match Printer::init() {
+            Ok(p) => Some(p),
+            Err(e) => {
+                println!("camera: printer: {e:?}");
+                None
+            }
+        };
+        Photography {
+            camera: Camera::take().unwrap(),
+            printer,
+            page: Page::take(1).unwrap(),
+            lens: Lens::Front,
+            shoot: false,
+            message: None,
+        }
+    }
+
+    fn say(&mut self, text: &str, style: Style) {
+        println!("camera: message: {text}");
+        self.message = Some((String::from(text), style, Instant::now()));
+    }
+
+    /// The live picture, from off or from a pause.
+    pub fn open(&mut self, board: &mut Board, s: &Settings) {
+        self.shoot = false;
+        if self.camera.state() == State::Paused && self.camera.lens() == self.lens && self.camera.resume().is_ok() {
+            return;
+        }
+        notice(board, s.lang.text().starting);
+        match self.camera.start(self.lens) {
+            Ok(()) => println!("camera: lens {:?}", self.lens),
+            Err(e) => {
+                println!("camera: camera: {e:?}");
+                notice(board, s.lang.text().camera_error);
+            }
+        }
+    }
+    pub fn close(&mut self) {
+        self.shoot = false;
+        self.message = None;
+        self.camera.pause();
+    }
+    pub fn other_lens(&mut self, board: &mut Board, s: &Settings) {
+        self.camera.pause();
+        self.lens = self.lens.other();
+        self.open(board, s);
+    }
+    pub fn toggled_print(&mut self, s: &Settings) {
+        let t = s.lang.text();
+        self.say(if s.print { t.print_on } else { t.print_off }, Style::Good);
+    }
+
+    /// Shows the next picture, if one has come, and takes the photo asked for.
+    pub fn run(&mut self, board: &mut Board, s: &Settings, store: &mut Store) {
+        if matches!(self.camera.state(), State::Failed(_)) {
+            return;
+        }
+        let Some(mut picture) = self.camera.poll() else { return };
+        if self.message.as_ref().is_some_and(|m| m.2.ms_since() > 2500) {
+            self.message = None;
+        }
+        let message = if self.shoot { Some((s.lang.text().saving, Style::Text)) } else { self.message.as_ref().map(|m| (m.0.as_str(), m.1)) };
+        overlay(&mut picture, s, store.present(), self.lens, message);
+        board.display.present_live(&picture);
+        drop(picture);
+        if self.shoot {
+            self.shoot = false;
+            self.take(board, s, store);
+        }
+    }
+
+    fn take(&mut self, board: &mut Board, s: &Settings, store: &mut Store) {
+        let t = s.lang.text();
+        // the shutter's click, heard out before the photo
+        sound::play(0, Tone::new(Wave::Noise, 5000, 70).volume(200));
+        apx::time::delay_ms(120);
+        let from = Instant::now();
+        let photo = match self.camera.take_photo() {
+            Ok(p) => p,
+            Err(e) => {
+                println!("camera: no photo: {e:?}");
+                let _ = self.camera.resume();
+                return self.say(t.camera_error, Style::Bad);
+            }
+        };
+        let saved = store.save_photo(&photo);
+        match &saved {
+            Ok(name) => println!("camera: saved /PHOTO/{name} in {} ms", from.ms_since()),
+            Err(e) => println!("camera: photo not saved: {e:?}"),
+        }
+        let mut failure = saved.as_ref().err().map(|&e| match e {
+            CardError::NoCard | CardError::NoFilesystem => t.no_card,
+            CardError::Full => t.card_full,
+            _ => t.card_error,
+        });
+        if s.print {
+            self.page.photo(&photo);
+            notice(board, t.printing);
+            let result = match self.printer.as_mut() {
+                Some(printer) => printer.print(&self.page).map(Some),
+                None => Ok(None),
+            };
+            println!("camera: print {result:?}");
+            failure = match result {
+                Ok(Some(_)) => failure,
+                Err(PrintError::NoPaper) => Some(t.no_paper),
+                Err(PrintError::TooHot) => Some(t.too_hot),
+                Ok(None) | Err(_) => Some(t.print_error),
+            };
+        }
+        let _ = self.camera.resume();
+        match (failure, saved) {
+            (Some(f), _) => self.say(f, Style::Bad),
+            (None, Ok(name)) => self.say(&format!("{} {}", t.saved, name), Style::Good),
+            (None, Err(_)) => {}
+        }
+    }
+}
+
+/// The status bar, and a message in the lower part.
+fn overlay(picture: &mut LiveFrame<'_>, s: &Settings, card: bool, lens: Lens, message: Option<(&str, Style)>) {
+    ui::shade(picture, 0, 22);
+    if message.is_some() {
+        ui::shade(picture, 200, 26);
+    }
+    let d = &mut Live(picture);
+    ui::icon(d, Icon::Camera, 6, 4, 1, Style::Text);
+    ui::text(d, &SMALL, s.lang.text().photo, 28, 4, Style::Title);
+    if lens == Lens::Selfie {
+        ui::icon(d, Icon::Face, 240, 4, 1, Style::Text);
+    }
+    ui::icon(d, Icon::Printer, 270, 4, 1, if s.print { Style::Text } else { Style::Dim });
+    if !s.print {
+        ui::strike(d, 270, 4, Style::Bad);
+    }
+    ui::icon(d, Icon::Card, 298, 4, 1, if card { Style::Text } else { Style::Dim });
+    if !card {
+        ui::strike(d, 298, 4, Style::Bad);
+    }
+    if let Some((text, style)) = message {
+        ui::centred(d, &TEXT, text, 160, 203, style);
+    }
+}

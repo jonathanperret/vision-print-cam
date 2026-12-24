@@ -187,6 +187,11 @@ pub(crate) fn init() -> bool {
     ok
 }
 
+/// The speaker's level, 0 (silent) to 100. It starts at 70.
+pub fn set_volume(percent: u32) {
+    unsafe { sys::apx_audio_volume(percent.min(100)) };
+}
+
 /// Plays `tone` on `voice` (0..3), replacing what it was playing.
 pub fn play(voice: usize, tone: Tone) {
     SYNTH.with(|s| {
