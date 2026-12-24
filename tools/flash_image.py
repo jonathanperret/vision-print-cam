@@ -132,9 +132,16 @@ def program_in(image):
     return blob if len(blob) == unpacked else None
 
 
+def bare(path):
+    """The program's file as it goes into the flash: without its picture, which only the launcher shows, from a card."""
+    blob = Path(path).read_bytes()
+    board, build, entry, pieces = program_file.load(path)
+    return program_file.build(entry, program_file.EHDR.unpack_from(blob)[7], [(*piece, 7) for piece in pieces], build, board)
+
+
 def make(program, starter, switch, keep_stock=True):
     image = laid_out(starter, switch, keep_stock)
-    blob = Path(program).read_bytes()
+    blob = bare(program)
     _, _, _, pieces = program_file.load(program)
     data = packed(blob)
     there = program_end(switch, keep_stock) - PROGRAM_AT
@@ -266,7 +273,7 @@ def verify(image, program=None, starter=STARTER):
         print(f'{switch}; program at 0x{PROGRAM_AT:06x}: build {build}, {len(blob)} bytes packed into {used - PROGRAM_AT} of {end_of_program - PROGRAM_AT}, {end_of_program - used} left, stock firmware {"kept" if keep_stock else "given up"}, RAM up to 0x{end:08x}')
     except program_file.Refused as why:
         wrong.append(f'no program at 0x{PROGRAM_AT:06x}: {why}')
-    if program and blob != Path(program).read_bytes():
+    if program and blob != bare(program):
         wrong.append(f'the program is not {program}')
     return wrong
 
