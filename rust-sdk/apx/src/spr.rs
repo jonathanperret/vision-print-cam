@@ -25,6 +25,7 @@ pub(crate) fn write(spr: u32, value: u32) {
 pub(crate) fn set(spr: u32, bits: u32) {
     write(spr, read(spr) | bits)
 }
+#[allow(dead_code)] // not every set of features has a user
 #[inline(always)]
 pub(crate) fn clear(spr: u32, bits: u32) {
     write(spr, read(spr) & !bits)

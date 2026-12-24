@@ -148,7 +148,7 @@ fn one_key_at_a_time() {
         }
         if t % 10 == 0 {
             // a decision six times a second, one key
-            let (tx, tz, _) = map::ahead(lane.edge, next, lane.along + 7 * 256 + g.car.vx.max(0) / 256 / 2);
+            let (tx, tz) = map::ahead(lane.edge, next, lane.along + 7 * 256 + g.car.vx.max(0) / 256 / 2);
             let d = wrap(heading(tx - x, tz - z) - h);
             let slow = g.traffic.behind(None, None, lane.edge, next, lane.along) < (g.car.vx >> 8) - 256;
             key = if slow { Held::DOWN } else if d > 900 { Held::M } else if d < -900 { Held::BACK } else if g.cruise < 30 && t % 20 == 0 { Held::UP } else { 0 };
@@ -236,7 +236,7 @@ fn draws_everywhere() {
             x, z, y: map::height(x, z) + 300 + rng.below(if wild { 8000 } else { 500 }) as i32, heading: rng.below(65536) as i32,
             pitch: if wild { rng.below(9000) as i32 - 4500 } else { -700 }, roll: if wild { rng.below(5000) as i32 - 2500 } else { 0 },
         };
-        r.draw(&mut b, &cam, &Scene { cars: &[], own: None, time: i * 77, lamps: (i & 1) as i32 * 256, minutes: 600, signal: [0, 2], player: (x, z), headlights: None, goal: Some((x + 5000, z)) });
+        r.draw(&mut b, &cam, &Scene { cars: &[], own: None, time: i * 77, lamps: (i & 1) as i32 * 256, minutes: 600, signal: [0, 2], player: (x, z), headlights: None, goal: Some((x + 5000, z)) }, &mut || {});
         most = most.max(r.raster.polygons);
     }
     println!("at most {most} polygons");

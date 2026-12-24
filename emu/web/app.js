@@ -19,9 +19,10 @@ const PRINTER_LAB = "SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6
  *  test scene: see "scene" below) and the panel's TE line. */
 const PD1000_LAB = PRINTER_LAB.replace("9094=00000080", "9090=0000008f,9094=00000080") + ";SENSOR=1;DVP=1;TE_MS=16.7";
 const PROGRAMS = {
-    doom: { label: "DOOM", files: ["doom.elf"], lab: PAPER,
+    doom: { label: "DOOM", files: ["doom.elf"], lab: PAPER, ladder: "own",
         note: "DOOM, first map of the shareware episode: any key opens the menu, Space chooses. Up and Down arrows (UP, DOWN) walk, Left and " +
-              "Right (BACK, M) turn, Space (SHUTTER) fires, Return (PRINT) opens doors, Esc (POWER) changes weapon, or opens the menu if held." },
+              "Right (BACK, M) turn, Space (SHUTTER) fires, Return (PRINT) opens doors, Esc (POWER) changes weapon, or opens the menu if held. " +
+              "Walking, turning and firing go together." },
     rust: { label: "Rust hello", files: ["hello.elf"], lab: PAPER },
     demo: { label: "Rust demo", files: ["demo.elf"], lab: PAPER },
     pd1000: { label: "Pocket Dimensional 1000", files: ["pd1000.elf"], lab: PD1000_LAB, scene: true,

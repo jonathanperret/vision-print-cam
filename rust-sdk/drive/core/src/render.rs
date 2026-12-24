@@ -541,7 +541,8 @@ impl Renderer {
         Renderer { raster: Raster::new(), tiles: 0, all: false }
     }
 
-    pub fn draw(&mut self, buf: &mut Pixels, cam: &Camera, scene: &Scene) {
+    /// `between` is called now and then, for what cannot wait until the picture is done.
+    pub fn draw(&mut self, buf: &mut Pixels, cam: &Camera, scene: &Scene, between: &mut dyn FnMut()) {
         self.raster.polygons = 0;
         let world = {
             let (sh, ch, sp, cp) = (sin(cam.heading), cos(cam.heading), sin(cam.pitch), cos(cam.pitch));
@@ -598,7 +599,9 @@ impl Renderer {
             }
         }
         let mut pen = Pen { buf, r: &mut self.raster };
+        between();
         sky(&mut pen, cam, scene, &sky_line, edge);
+        between();
         // a car is drawn with the tile nearest to the camera that it touches
         let mut car_tile = [(0i8, 0i8); 32];
         for (c, t) in scene.cars.iter().zip(&mut car_tile) {
@@ -614,7 +617,8 @@ impl Renderer {
         }
         self.tiles = n as u32;
         for t in seen[..n].iter().rev() {
-            tile(&mut pen, &world, cam, scene, t, &car_tile);
+            tile(&mut pen, &world, cam, scene, t, &car_tile, between);
+            between();
         }
         if let Some(c) = &scene.own {
             let g = world.moved(c.x - cam.x, c.y - cam.y, c.z - cam.z);
@@ -782,7 +786,7 @@ fn is_water(tx: i32, tz: i32) -> bool {
 /// The four directions as (x, z): N E S W.
 pub static DIRS: [(i32, i32); 4] = [(0, 1), (1, 0), (0, -1), (-1, 0)];
 
-fn tile(pen: &mut Pen, world: &Frame, cam: &Camera, scene: &Scene, seen: &Seen, car_tile: &[(i8, i8); 32]) {
+fn tile(pen: &mut Pen, world: &Frame, cam: &Camera, scene: &Scene, seen: &Seen, car_tile: &[(i8, i8); 32], between: &mut dyn FnMut()) {
     let (tx, tz) = (seen.x as i32, seen.z as i32);
     let t = (tz * TILES + tx) as usize;
     let (ox, oz) = (tx * TILE - cam.x, tz * TILE - cam.z);
@@ -859,6 +863,7 @@ fn tile(pen: &mut Pen, world: &Frame, cam: &Camera, scene: &Scene, seen: &Seen, 
         }
         pen.face(&v[..c.len().min(14)], town(m, haze), false, false);
     }
+    between();
     let lamps = scene.lamps > 100;
     if let (true, Some(c)) = (lamps, &scene.headlights) {
         let (px, pz) = (c.x - tx * TILE, c.z - tz * TILE);
@@ -913,6 +918,7 @@ fn tile(pen: &mut Pen, world: &Frame, cam: &Camera, scene: &Scene, seen: &Seen, 
             let g = world.moved(c.x - cam.x, c.y - cam.y, c.z - cam.z);
             if g.o[2] > -3 * 256 && g.o[0].abs() < g.o[2] + 6 * 256 {
                 pen.car(&g.turned(c.heading), c, haze_at(d), lamps);
+                between();
             }
             continue;
         }
@@ -925,6 +931,7 @@ fn tile(pen: &mut Pen, world: &Frame, cam: &Camera, scene: &Scene, seen: &Seen, 
             continue;
         }
         thing(pen, &g, &o.0, scene, haze_at(d), (tx * 32 + i as i32, tz), lamps);
+        between();
     }
     if let Some((gx, gz)) = scene.goal {
         if gx.div_euclid(TILE) == tx && gz.div_euclid(TILE) == tz {

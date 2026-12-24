@@ -78,7 +78,8 @@ pub mod printhead;
 pub mod sensor;
 #[cfg(feature = "sound")]
 pub mod sound;
-#[cfg(any(feature = "sensor", feature = "printer", feature = "clock", feature = "mic"))]
+#[cfg(feature = "sound")]
+mod voice;
 pub mod spr;
 #[cfg(feature = "sensor")]
 mod stock_tables;
@@ -141,7 +142,13 @@ impl Board {
     /// Whether the user wants out: POWER held three seconds. Ask at every turn of the program's loop, and on `true` call [`exit`]. While
     /// POWER is held a gauge fills up on the screen, also when the program sends no picture ([`hold`]).
     pub fn quit_asked(&mut self) -> bool {
-        let asked = hold::quit_asked(self.keys.held(Key::Power));
+        self.quit_asked_by(self.keys.held(Key::Power))
+    }
+
+    /// [`quit_asked`](Self::quit_asked) for a program that reads the ladder itself ([`multikeys::Reader`]), which leaves [`Keys`] blind:
+    /// `power` is whether it finds POWER down.
+    pub fn quit_asked_by(&mut self, power: bool) -> bool {
+        let asked = hold::quit_asked(power);
         self.display.refresh_gauge();
         asked
     }
