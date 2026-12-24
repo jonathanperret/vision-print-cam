@@ -76,7 +76,6 @@ pub mod sensor;
 pub mod sound;
 #[cfg(feature = "sound")]
 mod voice;
-#[cfg(any(feature = "sensor", feature = "printer", feature = "clock", feature = "mic"))]
 pub mod spr;
 #[cfg(feature = "sensor")]
 mod stock_tables;
