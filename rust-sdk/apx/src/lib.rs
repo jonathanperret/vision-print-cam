@@ -77,7 +77,7 @@ pub mod webcam;
 use core::sync::atomic::{AtomicBool, Ordering};
 
 pub use display::{Display, Frame};
-pub use keys::{Key, KeyEvent, Keys};
+pub use keys::{Key, KeyEvent, Keys, Repeat};
 
 /// Everything a program owns. Made once, by [`Board::init`].
 pub struct Board {

@@ -62,6 +62,41 @@ pub struct KeyEvent {
     pub ticks: u32,
 }
 
+/// UP and DOWN going on while held: the key again after 0.4 s, then at the program's pace. One short press is the event alone.
+/// Fed from the events, not the driver's state: that can change before the event is read, and one press would then count twice.
+#[derive(Default)]
+pub struct Repeat {
+    /// The key held, since when (its press or last repeat), and how many repeats so far.
+    held: Option<(Key, crate::time::Instant, u32)>,
+}
+
+impl Repeat {
+    pub const fn new() -> Repeat {
+        Repeat { held: None }
+    }
+    /// Every event goes here. Any other key ends the repeating.
+    pub fn event(&mut self, e: &KeyEvent) {
+        if e.pressed {
+            self.held = matches!(e.key, Key::Up | Key::Down).then(|| (e.key, crate::time::Instant::now(), 0));
+        } else if self.held.is_some_and(|(key, ..)| key == e.key) {
+            self.held = None;
+        }
+    }
+    /// Whether UP or DOWN is down.
+    pub fn held(&self) -> bool {
+        self.held.is_some()
+    }
+    /// The held key when its next step is due: call it often. `period` gives the milliseconds after repeat `n` (1 is the first).
+    pub fn poll(&mut self, period: impl Fn(u32) -> u32) -> Option<Key> {
+        let (key, since, n) = self.held?;
+        if since.ms_since() < if n == 0 { 400 } else { period(n) } {
+            return None;
+        }
+        self.held = Some((key, crate::time::Instant::now(), n + 1));
+        Some(key)
+    }
+}
+
 /// The key ladder. Events come from the SDK's queue of 16; read them every frame or so.
 pub struct Keys {
     pending: VecDeque<KeyEvent>,

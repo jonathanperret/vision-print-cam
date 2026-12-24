@@ -21,7 +21,7 @@ mod ui;
 mod usb;
 
 use apx::{
-    Board, Key, println,
+    Board, Key, Repeat, println,
     sound::{self, Tone, Wave},
     time::Instant,
 };
@@ -54,6 +54,8 @@ struct App {
     at: usize,
     /// The screen picture has to be drawn again.
     stale: bool,
+    /// UP or DOWN held.
+    repeat: Repeat,
     /// The last key, for the screen saver and the power-off.
     used: Instant,
     /// The last time a computer was on the cable: the power-off counts from then too.
@@ -86,6 +88,7 @@ impl App {
             page: Page::Menu,
             at: 0,
             stale: true,
+            repeat: Repeat::new(),
             used: Instant::now(),
             plugged: Instant::now(),
             logged: (None, Instant::now()),
@@ -232,6 +235,7 @@ impl App {
     fn step(&mut self) {
         apx::service();
         while let Some(event) = self.board.keys.next_event() {
+            self.repeat.event(&event);
             if event.key == Key::Power {
                 self.power_down = event.pressed.then(Instant::now);
             }
@@ -241,6 +245,7 @@ impl App {
             self.used = Instant::now();
             println!("camera: key {}", event.key.name());
             if self.dark {
+                self.repeat = Repeat::new(); // it only wakes
                 self.sleep(false);
             } else if event.key != Key::Power {
                 sound::play(1, Tone::new(Wave::Triangle, 1200, 30).volume(100));
@@ -248,6 +253,18 @@ impl App {
                 self.used = Instant::now(); // a print takes a while
             }
         }
+        // zoom in small steps; lists and fields slower at first, then fast (the year and the minutes are long ways)
+        let page = self.page;
+        let pace = move |n| match page {
+            Page::Photo => 80,
+            _ if n < 8 => 160,
+            _ => 60,
+        };
+        if let Some(key) = self.repeat.poll(pace) {
+            self.used = Instant::now();
+            self.key(key);
+        }
+        self.photography.zooming = self.repeat.held();
         if self.power_down.is_some_and(|since| since.ms_since() >= 2000) {
             apx::power_off();
         }

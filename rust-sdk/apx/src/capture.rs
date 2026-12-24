@@ -117,6 +117,16 @@ pub unsafe fn scaled_window(x: (u32, u32), y: (u32, u32), luma: *mut u8, chroma:
     latched
 }
 
+/// Changes the part of the sensor's picture that [`scaled_window`] takes, while the capture runs, as the stock zoom does (the
+/// registers 0x0202f9d4 writes on each step): the same output size.
+#[inline(never)]
+pub fn set_window(x: (u32, u32), y: (u32, u32), width: u32, height: u32) {
+    write(0xb030, x.1 << 16 | x.0);
+    write(0xb034, y.1 << 16 | y.0);
+    write(0xb184, ((x.1 - x.0) << 16) / (width >> 1));
+    write(0xb188, ((y.1 - y.0) << 16) / (height >> 1));
+}
+
 pub fn status() -> u32 {
     read(0xb00c)
 }

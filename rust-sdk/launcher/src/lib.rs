@@ -253,9 +253,7 @@ impl App {
         self.read_card();
         self.autoboot();
         let mut dirty = true;
-        // The key that goes on when held, since when, and the time to its next step. From the events alone: the driver's state can
-        // change before its event is read, and one press would then count twice.
-        let mut repeat: Option<(Key, Instant, u32)> = None;
+        let mut repeat = apx::Repeat::new();
         let mut retry = Instant::now();
         loop {
             let frame = Instant::now();
@@ -263,27 +261,22 @@ impl App {
                 if e.key == Key::Power {
                     self.power = e.pressed.then(Instant::now);
                 }
+                repeat.event(&e);
                 if !e.pressed {
-                    repeat = repeat.filter(|(key, ..)| *key != e.key);
                     continue;
                 }
                 self.message = None;
                 dirty = true;
                 match e.key {
-                    Key::Up | Key::Down => {
-                        self.step(e.key == Key::Down);
-                        repeat = Some((e.key, Instant::now(), 400));
-                    }
+                    Key::Up | Key::Down => self.step(e.key == Key::Down),
                     Key::Shutter | Key::M => self.start(),
                     Key::Back => self.read_card(),
                     _ => {}
                 }
             }
-            if let Some((key, since, wait)) = repeat
-                && since.ms_since() >= wait
-            {
+            if let Some(key) = repeat.poll(|_| 130) {
                 self.step(key == Key::Down);
-                repeat = Some((key, Instant::now(), 130));
+                dirty = true;
             }
             if self.power.is_some_and(|t| t.ms_since() >= 3000) {
                 apx::power_off();

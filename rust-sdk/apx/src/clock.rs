@@ -1,5 +1,6 @@
 //! The date and time: a count of seconds since 2000 in the power chip, which keeps going when the camera is off, as this camera's
-//! stock firmware keeps it (read 0x0202acac, set 0x0202ad00, through 0x0202a854 and 0x0202a8dc). Feature `clock`. Emulator only so far.
+//! stock firmware keeps it (read 0x0202acac, set 0x0202ad00, through 0x0202a854 and 0x0202a8dc). Feature `clock`. Read on the camera
+//! (2026-12-24, never set: 13 June 2000, the count had run for months through power-offs); setting it: emulator only.
 //!
 //! Four bytes of the chip's memory read `RTC` and 0 once the stock firmware has started the count (0x02035f60); without them
 //! [`now`] gives nothing.

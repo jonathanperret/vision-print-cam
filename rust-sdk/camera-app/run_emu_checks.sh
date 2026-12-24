@@ -1,10 +1,11 @@
 #!/bin/bash
-# The camera application in the emulator, in six sessions at once; about a minute. Host only: no USB, no camera.
+# The camera application in the emulator, in seven sessions at once; about a minute. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   photo   from pins the stock firmware has not set up: a photo saved, printing switched on, one saved and printed, the other lens
 #   hot     printing on in the settings file; a print stopped when the head gets hot. Register writes are recorded here (tools/check.py)
 #   idle    saver and power-off both at one minute, left alone: off. With a computer on USB (plugged): dark, but on
 #   usb     the card as a disk of the emulator's computer: read, written, ejected; back to the menu
+#   hold    UP and DOWN held: the zoom to its end and one step back, the zoom's marks; a date set with held keys
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
 set -eu
@@ -31,6 +32,11 @@ $EMU --key 3:DOWN:0.2 --key 4:SHUTTER:0.2 --key 5:DOWN:0.2 --key 6:SHUTTER:0.2 -
     --key 10:UP:0.2 --key 11:SHUTTER:0.2 --key 14:SHUTTER:0.2 --key 17:POWER:2.8 --seconds 21 \
     --shot 4.6:emu-out/settings.png --shot 6.6:emu-out/popup.png --shot 8.6:emu-out/settings-en.png --shot 15.5:emu-out/nocard.png \
     > emu-out/nocard.log 2>&1 || true &
+cp emu-out/card.img emu-out/card-hold.img
+$EMU --sd emu-out/card-hold.img --key 3:SHUTTER:0.2 --key 5:UP:1.6 --key 8:UP:4 --key 13:DOWN:0.2 --key 15:BACK:0.2 \
+    --key 16:DOWN:0.2 --key 17:SHUTTER:0.2 --key 18:UP:0.2 --key 19:UP:0.2 --key 20:SHUTTER:0.2 --key 21:UP:1.5 --key 23:SHUTTER:0.2 \
+    --key 24:DOWN:0.2 --key 25:SHUTTER:0.2 --key 26:SHUTTER:0.2 --key 27:SHUTTER:0.2 --key 28:SHUTTER:0.2 --key 29:SHUTTER:0.2 --seconds 31 \
+    --shot 6.3:emu-out/zooming.png --shot 11.9:emu-out/zoomed.png --shot 14.6:emu-out/zoom-after.png --shot 22.8:emu-out/date.png > emu-out/hold.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-usb.img
 $EMU --sd emu-out/card-usb.img --usb emu-out/usb-disk --key 4:DOWN:0.2 --key 4.6:DOWN:0.2 --key 5.2:SHUTTER:0.2 --seconds 14 \
     --shot 3.5:emu-out/menu-usb.png --shot 5.5:emu-out/usb.png --shot 13.5:emu-out/usb-over.png > emu-out/usb.log 2>&1 || true &
@@ -48,12 +54,13 @@ expect() {   # session, then what its log must say, in this order
     ! grep "RUST PANIC" emu-out/"$session".log | sed 's/^/PROBLEM: /' | grep . || return 0
     echo "$session: as expected"
 }
-expect photo 'page photo' 'lens Front' 'zoom 1.2' 'saved /PHOTO/PHO00001.BMP' 'settings saved' 'saved /PHOTO/PHO00002.BMP' \
+expect photo 'page photo' 'lens Front' 'zoom 1.1' 'saved /PHOTO/PHO00001.BMP' 'settings saved' 'saved /PHOTO/PHO00002.BMP' \
     'print Ok(Some(Report { lines: 512, fed: 80,' 'lens Selfie' 'page menu'
 expect hot 'printing on' 'saved /PHOTO/PHO00001.BMP' 'TooHot after Report { lines: [1-9]'
 expect nocard 'card: NoCard' 'page settings' 'settings not saved' 'page photo' 'photo not saved: NoCard' 'apx: power off' 'power-off sequence sent'
 
 expect usb 'page usb disk' 'disk ready' 'wrote 8 blocks and read them back: same' 'apx: usb disk: over, .* 0 errors' 'page menu'
+expect hold 'zoom 4.0' 'zoom 3.9' 'clock set to DateTime { year: 2034, month: 11, day: 24,'
 expect idle 'unused for 1 min' 'apx: power off'
 expect plugged 'screen off'
 ! grep -q 'unused for' emu-out/plugged.log || echo 'PROBLEM: plugged: powered off with a computer connected'

@@ -7,8 +7,9 @@ two photos saved, one print); **what came after it is emulator only**. `build/ca
 | Where | Keys |
 |---|---|
 | Menu | UP, DOWN choose; SHUTTER opens |
-| Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens; UP, DOWN zoom; BACK menu |
+| Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens; UP, DOWN zoom (hold for more); BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
+| Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
 | Anywhere | POWER held two seconds: off. With the screen saver on, the next key only wakes the screen |
 
 A photo is saved as `/PHOTO/PHOnnnnn.BMP` (640 x 480) and, with printing on, printed. Settings are kept in `/CAMERA.CFG`;
@@ -18,12 +19,14 @@ Not in yet: Video, Play back, formatting the card, USB disk and webcam.
 
 ## What differs from stock, and what is not certain
 
-- **Zoom** runs from 1.0 to 2.0: the capture takes a smaller window for the live picture, and the photo is enlarged from its
-  centre. The stock page shows a fixed "1.0X" and uses UP and DOWN for its frames.
+- **Zoom** runs from 1.0 to 4.0 in tenths. Up to 2.0 the capture's scaler takes a smaller part of the sensor's picture; beyond,
+  the live picture is enlarged from that part by the CPU (about 20 ms a picture), and the photo likewise from its centre. Stock
+  shows up to 8.0X, with a bar and brackets; we stop where there is still something to see.
 - **Density** starts at Normal. At High (stock's default) a very dark picture needs about 18.2 s of head supply, as in stock,
   and `apx` stops at 18 s: the print would end early with a printer error.
 - **Battery**: the reading follows the SDK's code for a sister board; the levels are stock's. Which bit says that power comes
-  from outside is inferred. **Clock**: kept by the power chip as stock does it; whether it runs with the camera off is not tried.
+  from outside is inferred. **Clock**: kept by the power chip as stock does it; it was read on the camera (2026-12-24, never set: 13 June 2000, so the count had been running for months, through power-offs);
+  setting it from here has not been tried.
 - **Power-off** does not run while a computer is connected. What stock does then is not established.
 - The menus go to the screen on its tearing line (`Display::set_tear_free`), which the emulator cannot show: it does not model
   the panel's scan.

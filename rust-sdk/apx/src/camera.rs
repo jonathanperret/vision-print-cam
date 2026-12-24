@@ -29,8 +29,11 @@ pub const PHOTO_HEIGHT: usize = 480;
 const FRAME_TIMEOUT_TICKS: u32 = TICK_HZ;
 const PHOTO_TIMEOUT_TICKS: u32 = 3 * TICK_HZ / 2;
 const RESTARTS: u32 = 2;
-/// Twice: a part of the sensor's picture as wide as the live picture, which the scaler cannot enlarge.
-pub const ZOOM_MAX: u32 = 20;
+/// Four times.
+pub const ZOOM_MAX: u32 = 40;
+/// Up to here the capture's scaler takes a smaller part of the sensor's picture; beyond (the scaler cannot enlarge) the live picture
+/// is enlarged by computation from that part.
+const SCALER_ZOOM_MAX: u32 = 20;
 
 #[repr(C, align(32))]
 struct LiveBuf {
@@ -227,7 +230,7 @@ impl Camera {
     fn arm_first(&mut self) {
         hand_over(live(0));
         hand_over(live(1));
-        let ((x, w), (y, h)) = window(self.zoom);
+        let ((x, w), (y, h)) = window(self.zoom.min(SCALER_ZOOM_MAX));
         let (x, y) = ((x as u32, (x + w) as u32), (y as u32, (y + h) as u32));
         unsafe { capture::scaled_window(x, y, &raw mut (*live(0)).luma as *mut u8, &raw mut (*live(0)).chroma as *mut u8, WIDTH as u32, HEIGHT as u32, WIDTH as u32) };
     }
@@ -244,9 +247,8 @@ impl Camera {
         }
         self.zoom = tenths;
         if self.state == State::Live {
-            self.capture_off();
-            self.arm_first();
-            self.capture_on();
+            let ((x, w), (y, h)) = window(tenths.min(SCALER_ZOOM_MAX));
+            capture::set_window((x as u32, (x + w) as u32), (y as u32, (y + h) as u32), WIDTH as u32, HEIGHT as u32);
         }
     }
     fn capture_on(&mut self) {
@@ -315,6 +317,15 @@ impl Camera {
                 self.arm(done ^ 1);
                 take_back(live(done));
                 self.pictures += 1;
+                if self.zoom > SCALER_ZOOM_MAX {
+                    // SAFETY: the capture is filling the other buffer.
+                    let picture = unsafe { &mut *live(done) };
+                    let w = (WIDTH * SCALER_ZOOM_MAX as usize / self.zoom as usize) & !3;
+                    let h = (HEIGHT * SCALER_ZOOM_MAX as usize / self.zoom as usize) & !3;
+                    let (x, y) = ((WIDTH - w) / 2 & !1, (HEIGHT - h) / 2 & !1);
+                    enlarge_live::<1>(&mut picture.luma, WIDTH, HEIGHT, x, y, w, h);
+                    enlarge_live::<2>(&mut picture.chroma, WIDTH / 2, HEIGHT / 2, x / 2, y / 2, w / 2, h / 2);
+                }
                 return Some(LiveFrame { n: done, camera: self });
             }
         }
@@ -454,34 +465,82 @@ fn window(zoom: u32) -> ((usize, usize), (usize, usize)) {
 }
 
 /// The `w` x `h` part at (x, y) of a `width` x `height` plane of `N`-byte pixels, enlarged to the whole plane, in place: the part is
-/// moved to the start, then read back to front with the two source rows of the line kept aside (bilinear).
+/// moved to the start, then read back to front with the two source rows of the line kept aside. Bilinear in quarters of a pixel,
+/// which needs no multiplication for a pixel (a live picture has to be done between two frames).
 fn enlarge<const N: usize>(plane: &mut [u8], width: usize, height: usize, x: usize, y: usize, w: usize, h: usize) {
     let stride = width * N;
     for row in 0..h {
         let from = (y + row) * stride + x * N;
         plane.copy_within(from..from + w * N, row * stride);
     }
+    // for each column of the result: the source column on the left, in the high bits, and the quarters towards the next
+    let mut columns = [0u16; PHOTO_WIDTH];
+    for (i, c) in columns[..width].iter_mut().enumerate() {
+        *c = (i * w * 4 / width).min((w - 1) * 4) as u16;
+    }
+    /// `a` to `b` in `quarters`.
+    #[inline(always)]
+    fn mix(a: u8, b: u8, quarters: u16) -> u8 {
+        let (a, b) = (a as u32, b as u32);
+        match quarters {
+            0 => a as u8,
+            1 => ((a + a + a + b + 2) >> 2) as u8,
+            2 => ((a + b + 1) >> 1) as u8,
+            _ => ((a + b + b + b + 2) >> 2) as u8,
+        }
+    }
     let mut rows = [[0u8; PHOTO_WIDTH]; 2];
     let mut held = [usize::MAX; 2];
+    let mut between = [0u8; PHOTO_WIDTH];
     for out in (0..height).rev() {
-        let at = (out * h * 256 / height).min((h - 1) * 256);
-        let (top, fy) = (at >> 8, (at & 255) as u32);
+        let at = (out * h * 4 / height).min((h - 1) * 4);
+        let (top, fy) = (at / 4, (at % 4) as u16);
         for line in [top, (top + 1).min(h - 1)] {
             if held[line & 1] != line {
                 rows[line & 1][..w * N].copy_from_slice(&plane[line * stride..line * stride + w * N]);
                 held[line & 1] = line;
             }
         }
-        let (a, b) = (&rows[top & 1], &rows[(top + 1).min(h - 1) & 1]);
+        let (a, b) = (&rows[top & 1][..w * N], &rows[(top + 1).min(h - 1) & 1][..w * N]);
+        for ((v, &a), &b) in between.iter_mut().zip(a).zip(b) {
+            *v = mix(a, b, fy);
+        }
         let line = &mut plane[out * stride..(out + 1) * stride];
-        for (i, pixel) in line.chunks_exact_mut(N).enumerate() {
-            let at = (i * w * 256 / width).min((w - 1) * 256);
-            let (left, fx) = (at >> 8, (at & 255) as u32);
+        for (pixel, &c) in line.chunks_exact_mut(N).zip(&columns) {
+            let (left, fx) = ((c / 4) as usize, c % 4);
             let right = (left + 1).min(w - 1);
-            for (c, v) in pixel.iter_mut().enumerate() {
-                let mix = |r: &[u8]| r[left * N + c] as u32 * (256 - fx) + r[right * N + c] as u32 * fx;
-                *v = ((mix(a) * (256 - fy) + mix(b) * fy + 32768) >> 16) as u8;
+            for (i, v) in pixel.iter_mut().enumerate() {
+                *v = mix(between[left * N + i], between[right * N + i], fx);
             }
+        }
+    }
+}
+
+/// [`enlarge`] for a live picture, which has to be done in a few milliseconds: each pixel the nearest one, no mixing.
+fn enlarge_live<const N: usize>(plane: &mut [u8], width: usize, height: usize, x: usize, y: usize, w: usize, h: usize) {
+    let stride = width * N;
+    for row in 0..h {
+        let from = (y + row) * stride + x * N;
+        plane.copy_within(from..from + w * N, row * stride);
+    }
+    let mut columns = [0u16; WIDTH];
+    for (i, c) in columns[..width].iter_mut().enumerate() {
+        *c = (i * w / width) as u16;
+    }
+    let mut kept = [0u8; WIDTH];
+    let mut held = usize::MAX;
+    for out in (0..height).rev() {
+        let from = out * h / height;
+        if from == held {
+            // the same source row as the line below
+            plane.copy_within((out + 1) * stride..(out + 2) * stride, out * stride);
+            continue;
+        }
+        held = from;
+        kept[..w * N].copy_from_slice(&plane[from * stride..from * stride + w * N]);
+        let source = kept.as_chunks::<N>().0;
+        for (pixel, &c) in plane[out * stride..(out + 1) * stride].as_chunks_mut::<N>().0.iter_mut().zip(&columns) {
+            *pixel = source[c as usize];
         }
     }
 }

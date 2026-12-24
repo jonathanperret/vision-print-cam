@@ -2,7 +2,7 @@
 use crate::font::{SMALL, TEXT};
 use crate::settings::Settings;
 use crate::store::Store;
-use crate::ui::{self, Icon, Live, Style};
+use crate::ui::{self, Canvas, Icon, Live, Style};
 use alloc::{format, string::String};
 use apx::{
     Board,
@@ -22,6 +22,10 @@ pub struct Photography {
     pub lens: Lens,
     /// SHUTTER was pressed: taken with the next live picture, which first gets "Saving..." written on it.
     pub shoot: bool,
+    /// When the zoom last changed: the brackets and the bar stay a moment.
+    zoomed: Option<Instant>,
+    /// UP or DOWN is down.
+    pub zooming: bool,
     /// A message over the picture, and since when.
     message: Option<(String, Style, Instant)>,
 }
@@ -50,6 +54,8 @@ impl Photography {
             lens: Lens::Front,
             shoot: false,
             message: None,
+            zoomed: None,
+            zooming: false,
         }
     }
 
@@ -83,10 +89,11 @@ impl Photography {
         self.lens = self.lens.other();
         self.open(board, s);
     }
-    /// UP and DOWN: the digital zoom, from 1.0 to 2.0.
+    /// UP and DOWN: the digital zoom, 1.0 to 4.0 in tenths.
     pub fn zoom(&mut self, up: bool) {
         let now = self.camera.zoom();
-        self.camera.set_zoom(if up { (now + 2).min(ZOOM_MAX) } else { now.saturating_sub(2) });
+        self.camera.set_zoom(if up { now + 1 } else { now.saturating_sub(1) }.clamp(10, ZOOM_MAX));
+        self.zoomed = Some(Instant::now());
         println!("camera: zoom {}.{}", self.camera.zoom() / 10, self.camera.zoom() % 10);
     }
     pub fn toggled_print(&mut self, s: &Settings) {
@@ -100,6 +107,10 @@ impl Photography {
             return;
         }
         let zoom = self.camera.zoom();
+        if self.zoomed.is_some_and(|t| t.ms_since() > 1200) && !self.zooming {
+            self.zoomed = None;
+        }
+        let feedback = self.zoomed.is_some().then_some(if self.zooming { Style::Title } else { Style::Bad });
         let Some(mut picture) = self.camera.poll() else { return };
         if self.message.as_ref().is_some_and(|m| m.2.ms_since() > 2500) {
             self.message = None;
@@ -107,6 +118,9 @@ impl Photography {
         let message = if self.shoot { Some((s.lang.text().saving, Style::Text)) } else { self.message.as_ref().map(|m| (m.0.as_str(), m.1)) };
 
         overlay(&mut picture, s, store.present(), self.lens, zoom, message);
+        if let Some(style) = feedback {
+            zoom_marks(&mut picture, zoom, style);
+        }
         board.display.present_live(&picture);
         drop(picture);
         if self.shoot {
@@ -197,11 +211,11 @@ fn overlay(picture: &mut LiveFrame<'_>, s: &Settings, card: bool, lens: Lens, zo
     if message.is_some() {
         ui::shade(picture, 190, 26);
     }
-    ui::shade_part(picture, 0, 218, 48, 22);
+    ui::shade_part(picture, 272, 218, 48, 22);
     let power = battery::read();
     let d = &mut Live(picture);
-    ui::text(d, &SMALL, &format!("{}.{}X", zoom / 10, zoom % 10), 8, 221, Style::Text);
-    ui::battery(d, 290, 4, power.map(|b: Battery| b.level), power.is_some_and(|b| b.external));
+    ui::text(d, &SMALL, &format!("{}.{}X", zoom / 10, zoom % 10), 280, 221, Style::Text);
+    ui::battery(d, 290, 4, power.filter(|b: &Battery| !b.external).map(|b| b.level), power.is_some_and(|b| b.external));
     ui::icon(d, Icon::Camera, 6, 4, 1, Style::Text);
     ui::text(d, &SMALL, s.lang.text().photo, 28, 4, Style::Title);
     if lens == Lens::Selfie {
@@ -218,4 +232,18 @@ fn overlay(picture: &mut LiveFrame<'_>, s: &Settings, card: bool, lens: Lens, zo
     if let Some((text, style)) = message {
         ui::centred(d, &TEXT, text, 160, 193, style);
     }
+}
+
+/// While the zoom changes: brackets round the middle, and at the right a bar that fills.
+fn zoom_marks(picture: &mut LiveFrame<'_>, zoom: u32, brackets: Style) {
+    let d = &mut Live(picture);
+    for (x, dx) in [(98, 1), (222, -1)] {
+        for (y, dy) in [(68, 1), (172, -1)] {
+            d.rect(x.min(x + 20 * dx), y - 1, 20, 3, brackets);
+            d.rect(x - 1, y.min(y + 16 * dy), 3, 16, brackets);
+        }
+    }
+    let full = 150 * (zoom - 10) as i32 / (ZOOM_MAX - 10) as i32;
+    d.rect(302, 45, 8, 150 - full, Style::Dim);
+    d.rect(302, 195 - full, 8, full, Style::Title);
 }
