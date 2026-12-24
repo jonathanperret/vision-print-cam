@@ -69,6 +69,16 @@ pub struct Texts {
     pub play: &'static str,
     pub no_files: &'static str,
     pub delete: &'static str,
+    pub video: &'static str,
+    pub looped: &'static str,
+    pub format: &'static str,
+    pub formatting: &'static str,
+    pub formatted: &'static str,
+    pub webcam: &'static str,
+    pub disk_notice: &'static str,
+    pub notice_never: &'static str,
+    pub notice_each: &'static str,
+    pub notice_quiet: &'static str,
 }
 
 const TEXTS: [Texts; 4] = [
@@ -82,7 +92,8 @@ const TEXTS: [Texts; 4] = [
         not_set: "not set", battery_low: "Battery too low",
         usb_disk: "USB disk", usb_wait: "Waiting for the computer", usb_connected: "The card is on the computer", usb_eject: "Eject it there,", usb_back: "then ↩",
         stopped: "Printing stopped",
-        play: "Play back", no_files: "No files", delete: "Delete?",
+        play: "Play back", no_files: "No files", delete: "Delete?", video: "Video", looped: "Loop recording", format: "Format card", formatting: "Formatting...", webcam: "Webcam", formatted: "Card formatted",
+        disk_notice: "Tell computer", notice_never: "never", notice_each: "each photo", notice_quiet: "after a pause",
     },
     Texts {
         photo: "Foto", settings: "Einstellungen", print: "Foto drucken", language: "Sprache", saver: "Bildschirmschoner",
@@ -95,7 +106,8 @@ const TEXTS: [Texts; 4] = [
         battery_low: "Akku zu schwach",
         usb_disk: "USB-Laufwerk", usb_wait: "Warte auf den Computer", usb_connected: "Die Karte ist am Computer", usb_eject: "Dort auswerfen,", usb_back: "dann ↩",
         stopped: "Druck abgebrochen",
-        play: "Ansehen", no_files: "Keine Dateien", delete: "Löschen?",
+        play: "Ansehen", no_files: "Keine Dateien", delete: "Löschen?", video: "Video", looped: "Endlosaufnahme", format: "Karte formatieren", formatting: "Formatiere...", webcam: "Webcam", formatted: "Karte formatiert",
+        disk_notice: "Computer melden", notice_never: "nie", notice_each: "jedes Foto", notice_quiet: "nach Pause",
     },
     Texts {
         photo: "Foto", settings: "Instellingen", print: "Foto afdrukken", language: "Taal", saver: "Schermbeveiliging",
@@ -107,7 +119,8 @@ const TEXTS: [Texts; 4] = [
         low: "Laag", stamp: "Datum op foto's", clock: "Datum en tijd", not_set: "niet ingesteld", battery_low: "Batterij te zwak",
         usb_disk: "USB-schijf", usb_wait: "Wachten op de computer", usb_connected: "De kaart is op de computer", usb_eject: "Daar uitwerpen,", usb_back: "dan ↩",
         stopped: "Afdrukken gestopt",
-        play: "Bekijken", no_files: "Geen bestanden", delete: "Wissen?",
+        play: "Bekijken", no_files: "Geen bestanden", delete: "Wissen?", video: "Video", looped: "Lusopname", format: "Kaart formatteren", formatting: "Formatteren...", webcam: "Webcam", formatted: "Kaart geformatteerd",
+        disk_notice: "Computer melden", notice_never: "nooit", notice_each: "elke foto", notice_quiet: "na pauze",
     },
     Texts {
         photo: "Photo", settings: "Réglages", print: "Imprimer la photo", language: "Langue", saver: "Écran de veille",
@@ -120,6 +133,7 @@ const TEXTS: [Texts; 4] = [
         stamp: "Date sur les photos", clock: "Date et heure", not_set: "pas réglée", battery_low: "Batterie trop faible",
         usb_disk: "Disque USB", usb_wait: "En attente de l'ordinateur", usb_connected: "La carte est sur l'ordinateur", usb_eject: "Éjectez-la là-bas,", usb_back: "puis ↩",
         stopped: "Impression arrêtée",
-        play: "Voir", no_files: "Pas de fichiers", delete: "Supprimer ?",
+        play: "Voir", no_files: "Pas de fichiers", delete: "Supprimer ?", video: "Vidéo", looped: "Vidéo en boucle", format: "Formater la carte", formatting: "Formatage...", webcam: "Webcam", formatted: "Carte formatée",
+        disk_notice: "Prévenir le PC", notice_never: "jamais", notice_each: "à chaque photo", notice_quiet: "après une pause",
     },
 ];

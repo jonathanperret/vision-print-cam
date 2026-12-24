@@ -56,6 +56,8 @@ fn panic(info: &PanicInfo) -> ! {
         }
         crate::display::show_panic("RUST PANIC", &lines[..n]);
     }
+    #[cfg(feature = "livedisk")]
+    crate::livedisk::abandon();
     loop {
         jt5295::service::poll();
         jt5295::service::waiting();

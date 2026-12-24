@@ -82,6 +82,10 @@ pub mod time;
 pub mod usb;
 #[cfg(feature = "usbdisk")]
 pub mod usbdisk;
+#[cfg(feature = "livedisk")]
+pub mod livedisk;
+#[cfg(feature = "usblink")]
+pub mod usblink;
 #[cfg(feature = "webcam")]
 pub mod webcam;
 #[cfg(feature = "video")]
@@ -138,6 +142,8 @@ pub fn service() {
     battery::poll();
     #[cfg(feature = "sound")]
     sound::pump();
+    #[cfg(feature = "usblink")]
+    usblink::poll();
 }
 
 /// Whether a computer is on the USB cable: it has set the camera up and is not asleep. A charger alone does not count.
@@ -153,6 +159,9 @@ pub fn backlight(on: bool) {
 /// The end of the program: back to the card launcher if that is what started it, or else [`power_off`]. For either, POWER must be let go
 /// first; the screen is dark meanwhile. If the launcher cannot be loaded again (no `APPS/launcher.elf` on the card), the camera turns off.
 pub fn exit() -> ! {
+    // whoever runs next starts USB afresh: the computer must see the disk go
+    #[cfg(feature = "livedisk")]
+    livedisk::stop();
     if exit::possible() {
         println!("apx: back to the launcher");
         console::flush();
@@ -165,6 +174,8 @@ pub fn exit() -> ! {
 /// does, waits for the POWER key to be released (still held, it would start the camera again), stops the peripherals, cuts the supply.
 /// If the card could not be closed, the screen comes back and that is reported.
 pub fn power_off() -> ! {
+    #[cfg(feature = "livedisk")]
+    livedisk::stop();
     println!("apx: power off");
     console::flush();
     backlight(false);

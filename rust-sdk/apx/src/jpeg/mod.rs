@@ -34,7 +34,11 @@
 //! **With the rest:** may run while the image sensors capture, while the microphone records and while the card is used (from the
 //! same thread of control: every call returns when done). Not from inside a print job. One engine: one [`Jpeg`].
 //! The slice [`Jpeg::encode`] returns lives in the decoder's input buffer: write it out before the next `jpeg` call.
-use core::sync::atomic::{AtomicBool, Ordering};
+use alloc::boxed::Box;
+use core::{
+    alloc::Layout,
+    sync::atomic::{AtomicBool, Ordering},
+};
 use embedded_graphics::{Pixel, draw_target::DrawTarget, geometry::{OriginDimensions, Size}, pixelcolor::{Gray8, GrayColor}};
 
 mod blit;
@@ -158,31 +162,33 @@ struct Planes {
     luma: [u8; WIDTH * HEIGHT],
     chroma: [u8; WIDTH * HEIGHT / 2],
 }
-static mut PICTURE: Planes = Planes { luma: [0; WIDTH * HEIGHT], chroma: [0; WIDTH * HEIGHT / 2] };
 static PICTURE_TAKEN: AtomicBool = AtomicBool::new(false);
 
 /// A 320 x 240 NV21 picture: what the screen can show ([`crate::Display::present_picture`]). Also a drawing target in greys, to
 /// write on it.
-pub struct Picture(());
+pub struct Picture(Box<Planes>);
 
 impl Picture {
-    /// The one picture, black; `None` while another exists.
+    /// The one picture, black, on the heap (115 KB); `None` while another exists or if the heap has no room.
     pub fn take() -> Option<Picture> {
         if PICTURE_TAKEN.load(Ordering::Relaxed) {
             return None;
         }
+        // SAFETY: the layout has a size; zeros are a Planes, which the Box then owns. (Box::new would build it on the stack.)
+        let planes = unsafe { alloc::alloc::alloc_zeroed(Layout::new::<Planes>()) }.cast::<Planes>();
+        if planes.is_null() {
+            return None;
+        }
         PICTURE_TAKEN.store(true, Ordering::Relaxed);
-        let mut p = Picture(());
+        let mut p = Picture(unsafe { Box::from_raw(planes) });
         p.clear_black();
         Some(p)
     }
     fn planes(&self) -> &Planes {
-        // SAFETY: there is one Picture, and it owns the buffer.
-        unsafe { &*&raw const PICTURE }
+        &self.0
     }
     fn planes_mut(&mut self) -> &mut Planes {
-        // SAFETY: as above.
-        unsafe { &mut *&raw mut PICTURE }
+        &mut self.0
     }
     pub fn luma(&self) -> &[u8; WIDTH * HEIGHT] {
         &self.planes().luma

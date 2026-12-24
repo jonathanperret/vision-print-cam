@@ -10,6 +10,8 @@ test = false
 bench = false
 
 [features]
+# The time on each line of the log, and a copy of it for the program (console::unsaved).
+log-keep = []
 default = ["panic-handler", "global-allocator", "sound"]
 # A panic handler that reports on the UART and the USB log and shows the message on the screen.
 panic-handler = []
@@ -38,19 +40,26 @@ print-hook = ["printer"]
 # The two image sensors, ready to use. Buffers: 230 KB, 450 KB.
 camera = ["sensor", "te-sync"]
 # JPEG: encoding camera frames, decoding files to the screen and the printer's page (see src/jpeg).
-# Buffers: 700 KB.
-jpeg = ["camera"]
+# Buffers: 576 KB, and 115 KB of the heap for a Picture.
+jpeg = ["camera", "global-allocator"]
 # The microphone. Buffer: 64 KB.
-mic = []
+mic = ["global-allocator"]
 # The thermal printer. Buffer: 192 KB (none for a program that uses only `printhead`).
 printer = []
 # USB modes besides the debug link (usb.rs).
 # The memory card as a USB disk.
 usbdisk = ["card"]
+# Card::format.
+card-format = ["card"]
+# The card as a read-only disk all the time, the program still writing it (livedisk.rs), and the debug link's questions as
+# vendor requests meanwhile (usblink.rs).
+livedisk = ["usbdisk", "usblink"]
+# Launching and logs by vendor requests where there is no debug link.
+usblink = []
 # Full-size pictures one after the other (Camera::poll_video). Buffer: 450 KB more in .large_buffer.
 video = ["camera"]
 # A webcam with microphone. Buffers: 192 KB besides the camera's.
-webcam = ["video"]
+webcam = ["video", "usblink"]
 # AVI files: recording and playing video (src/avi). Buffers: 150 KB.
 avi = ["card", "jpeg", "video"]
 
