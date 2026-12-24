@@ -1,5 +1,6 @@
 //! JPEG: camera frames to baseline JPEG, and JPEG files (also from other cameras) to the screen and to the printer's page.
-//! Feature `jpeg`. Needs no C file but the SDK's. Emulator only so far.
+//! Feature `jpeg`. Needs no C file but the SDK's. Encoding ran on the camera (the
+//! webcam, 640 x 480); decoding has run in the emulator only.
 //!
 //! ```ignore
 //! let mut jpeg = Jpeg::take().unwrap();
@@ -265,7 +266,7 @@ pub struct Jpeg {
 }
 
 /// Room left before the encoder's output for Exif.
-const HEAD_ROOM: usize = 512;
+pub(crate) const HEAD_ROOM: usize = 512;
 
 impl Jpeg {
     /// The one `Jpeg`; `None` while another exists. Touches no register.
@@ -313,6 +314,12 @@ impl Jpeg {
     }
     pub fn encoded(&self, at: core::ops::Range<usize>) -> &[u8] {
         &self.input[at]
+    }
+
+    /// Encodes to where [`Self::input`] has `HEAD_ROOM` bytes before it: the video recorder writes chunk headers there.
+    #[cfg(feature = "avi")]
+    pub(crate) fn encode_at_head(&mut self, luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8) -> Result<usize, JpegError> {
+        hw::encode(luma, chroma, width, height, quality, &mut self.input[HEAD_ROOM..])
     }
 
     /// The size of the picture in a file.

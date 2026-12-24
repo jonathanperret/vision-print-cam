@@ -55,6 +55,8 @@ pub mod ladder;
 pub mod mem;
 #[cfg(feature = "mic")]
 pub mod mic;
+#[cfg(feature = "avi")]
+pub mod avi;
 pub mod multikeys;
 mod nv21;
 #[cfg(feature = "panic-handler")]

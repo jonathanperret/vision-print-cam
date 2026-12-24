@@ -24,9 +24,10 @@ pub struct Store {
 
 /// A photo on its way to the card.
 struct Job {
-    file: OwnedFile,
+    /// The file once it is open; before that, its number once it is made.
+    file: Option<OwnedFile>,
+    number: Option<u32>,
     name: String,
-    number: u32,
     /// What is left to write, in the codec's buffer.
     left: Range<usize>,
     from: Instant,
@@ -138,9 +139,8 @@ impl Store {
         }
     }
 
-    /// Encodes a photo and makes its file, under the next free number; [`Store::step`] then writes it. Returns the name.
-    /// Not while [`Store::saving`].
-    pub fn start_photo(&mut self, photo: &Photo<'_>) -> Result<String, CardError> {
+    /// Encodes a photo; [`Store::step`] then makes its file and writes it, a piece at a time. Not while [`Store::saving`].
+    pub fn start_photo(&mut self, photo: &Photo<'_>) -> Result<(), CardError> {
         let date = clock::now().map(|c| DateTime { year: c.year as u16, month: c.month as u8, day: c.day as u8, hour: c.hour as u8, minute: c.minute as u8, second: c.second as u8 });
         let from = Instant::now();
         let left = self.jpeg.encode_photo_to(photo.luma(), photo.chroma(), PHOTO_WIDTH, PHOTO_HEIGHT, QUALITY, date.as_ref()).map_err(|e| {
@@ -148,8 +148,13 @@ impl Store {
             CardError::Other(0)
         })?;
         println!("camera: encoded {} bytes in {} ms", left.len(), from.ms_since());
+        self.job = Some(Job { file: None, number: None, name: String::new(), left, from: Instant::now() });
+        Ok(())
+    }
+
+    /// Makes the file, under the next free number.
+    fn create(&mut self) -> Result<(), CardError> {
         let known = self.next.take();
-        let from = Instant::now();
         let (name, number) = self.with(|card| {
             let mut number = match known {
                 Some(n) => n,
@@ -165,43 +170,64 @@ impl Store {
                 }
             }
         })?;
+        let job = self.job.as_mut().unwrap();
+        (job.name, job.number) = (name, Some(number));
+        Ok(())
+    }
+
+    fn open_file(&mut self) -> Result<(), CardError> {
         let card = self.card.take().ok_or(CardError::NoCard)?;
-        let file = match card.into_file(&format!("/PHOTO/{name}"), Mode::Edit) {
-            Ok(file) => file,
+        let job = self.job.as_mut().unwrap();
+        match card.into_file(&format!("/PHOTO/{}", job.name), Mode::Edit) {
+            Ok(file) => job.file = Some(file),
             Err((card, e)) => {
                 self.card = Some(card);
                 return Err(e);
             }
-        };
-        println!("camera: {name} created in {} ms", from.ms_since());
-        self.job = Some(Job { file, name: name.clone(), number, left, from: Instant::now() });
-        Ok(name)
+        }
+        Ok(())
     }
 
-    /// Writes the next piece of the photo. `Some` when the file is done with, one way or the other.
+    /// Does the next piece of the saving. `Some` when the file is done with, one way or the other.
     pub fn step(&mut self) -> Option<Result<String, CardError>> {
         let job = self.job.as_mut()?;
-        let piece = job.left.start..job.left.end.min(job.left.start + STEP_BYTES);
-        job.left.start = piece.end;
-        let wrote = job.file.write(self.jpeg.encoded(piece));
-        if wrote.is_ok() && !job.left.is_empty() {
-            return None;
+        let from = Instant::now();
+        // one thing a turn, so that the live picture runs between them; a slow card is named in the log
+        let (what, done) = if job.number.is_none() {
+            ("create", self.create().map(|()| false))
+        } else if let Some(file) = &mut job.file {
+            let piece = job.left.start..job.left.end.min(job.left.start + STEP_BYTES);
+            job.left.start = piece.end;
+            let last = job.left.is_empty();
+            ("write", file.write(self.jpeg.encoded(piece)).map(|()| last))
+        } else {
+            ("open", self.open_file().map(|()| false))
+        };
+        if from.ms_since() > 30 {
+            println!("camera: card: {what} took {} ms", from.ms_since());
         }
-        let job = self.job.take()?;
-        let result = match wrote {
-            Ok(()) => {
-                let (card, closed) = job.file.finish();
+        let result = match done {
+            Ok(false) => return None,
+            Ok(true) => {
+                let job = self.job.take()?;
+                let closing = Instant::now();
+                let (card, closed) = job.file?.finish();
                 self.card = Some(card);
                 if closed.is_ok() {
-                    println!("camera: {} written in {} ms", job.name, job.from.ms_since());
-                    self.next = Some(job.number + 1);
+                    println!("camera: {} written in {} ms, closed in {} ms", job.name, job.from.ms_since(), closing.ms_since());
+                    self.next = job.number.map(|n| n + 1);
                 } else {
                     self.card = None; // to be mounted again
                 }
                 closed.map(|()| job.name)
             }
             Err(e) => {
-                self.fail(job.file, &job.name);
+                let job = self.job.take()?;
+                if let Some(file) = job.file {
+                    self.fail(file, &job.name);
+                } else if job.number.is_some() && let Some(card) = &self.card {
+                    let _ = card.remove(&format!("/PHOTO/{}", job.name));
+                }
                 Err(e)
             }
         };

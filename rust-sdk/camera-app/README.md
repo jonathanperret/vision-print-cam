@@ -13,10 +13,14 @@ two photos saved, one print); **what came after it is emulator only**. `build/ca
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
 | Anywhere | POWER held two seconds: back to the card launcher if it started the program, else off. With the screen saver on, the next key only wakes the screen |
 
-A photo is saved as `/PHOTO/PHOnnnnn.JPG` (640 x 480, `apx::jpeg`, quality 90, with the date in Exif if the clock is set):
-encoded at once, then written 4 KB at each turn of the main loop, with a small arrow in the status bar; a second shot waits
-or is refused, and whatever needs the card, the camera or the power waits for the file. With printing on, the file is written
-first, then the print starts: the photo shows dimmed, with how to stop above it, and is uncovered as the paper comes out.
+The Photo page has the sensor give 640 x 480 pictures all the time (`Camera::poll_zoomed`), and SHUTTER takes the one on the
+screen (`Camera::shoot`): a white frame says so, and the live picture goes on. The photo is encoded at once
+(`/PHOTO/PHOnnnnn.JPG`, `apx::jpeg`, quality 90, with the date in Exif if the clock is set), then its file is made, opened and
+written 4 KB at a time, one step at each turn of the main loop; a second shot waits or is refused, and whatever needs the card,
+the camera or the power waits for the file. The log names a card step over 30 ms, and gives the longest wait between two live
+pictures around each shot (one frame in the emulator, about 0.26 s for a zoomed photo, which is enlarged by computation). With
+printing on, the file is written first, then the print starts: the photo shows dimmed, with how to stop above it, and is
+uncovered as the paper comes out.
 Settings are kept in `/CAMERA.CFG`; without a card they last until the camera is off. The card is looked for at the start, on
 changing page and when a photo is saved.
 
@@ -24,11 +28,9 @@ Not in yet: Video, Play back, formatting the card, the webcam.
 
 ## What differs from stock, and what is not certain
 
-- **Zoom** runs from 1.0 to 4.0 in tenths. Up to 2.0 the capture's scaler takes a smaller part of the sensor's picture; beyond,
-  the live picture is enlarged from that part by the CPU (about 20 ms a picture), and the photo likewise from its centre. Stock
-  shows up to 8.0X, with a bar and brackets; we stop where there is still something to see, and show four corners closing in.
-  The capture takes a new window only when latched (`0xb008` bit 19), between two pictures: without it the camera zoomed on
-  the top-left corner. The latched version is emulator only.
+- **Zoom** runs from 1.0 to 4.0 in tenths. The live picture is made from the middle of the sensor's
+  640 x 480 by the CPU, and the photo is that middle enlarged (bilinear, in quarters of a pixel). Stock shows up to 8.0X, with a
+  bar and brackets; we stop where there is still something to see, and show four corners moving out as the zoom grows.
 - **Density** starts at Normal. At High (stock's default) a very dark picture needs about 18.2 s of head supply, as in stock,
   and `apx` stops at 18 s: the print would end early with a printer error.
 - **Printing** takes 13 to 16 s. Between two lines, with the strobe low, `apx` calls a function of the program's
@@ -50,9 +52,9 @@ Not in yet: Video, Play back, formatting the card, the webcam.
 
 | Bank | What |
 |---|---|
-| EXTRA_RAM (768 KB) | code, `apx`'s large screen buffer and the two live pictures (the card driver and FatFs went to RUNTIME and the screen's small buffer to CODEC_RAM, to make room) |
-| LOW_RAM `0x02080000` (512 KB) | the 640 x 480 photo (`apx`'s camera) |
-| CODEC_RAM `0x022e0000` (1096 KB) | the printer's page (192 KB), the codec's buffers (690 KB), the screen's small buffer (77 KB) |
+| EXTRA_RAM (768 KB) | code, `apx`'s large screen buffer and the two live pictures (the card driver and FatFs went to RUNTIME and the screen's small buffer to LOW_RAM, to make room) |
+| LOW_RAM `0x02080000` (1024 KB) | the two 640 x 480 pictures the sensor fills in turn, one of them the photo; the screen's small buffer (77 KB) |
+| CODEC_RAM `0x022e0000` (1096 KB) | the printer's page (192 KB), the codec's buffers (690 KB) |
 
 One photo, one page: nothing is allocated twice for capture, saving and printing. The live picture goes to the screen through
 `present_live` with the status bar drawn into it, so it does not tear.

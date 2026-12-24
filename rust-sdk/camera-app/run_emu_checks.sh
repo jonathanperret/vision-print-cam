@@ -58,7 +58,7 @@ expect() {   # session, then what its log must say, in this order
     ! grep "RUST PANIC" emu-out/"$session".log | sed 's/^/PROBLEM: /' | grep . || return 0
     echo "$session: as expected"
 }
-expect photo 'page photo' 'lens Front' 'PHO00001.JPG written' 'PHO00002.JPG created' 'zoom 1.1' 'PHO00002.JPG written' 'settings saved' \
+expect photo 'page photo' 'lens Front' 'PHO00001.JPG written' 'PHO00002.JPG written' 'zoom 1.1' 'PHO00003.JPG written' 'settings saved' \
     'PHO00004.JPG written' 'print Ok(Some(Report { lines: 512, fed: 80,' 'lens Selfie' 'page menu'
 expect hot 'printing on' 'PHO00001.JPG written' 'TooHot after Report { lines: [1-9]'
 expect nocard 'card: NoCard' 'page settings' 'settings not saved' 'page photo' 'photo not saved: NoCard' 'apx: power off' 'power-off sequence sent'

@@ -1,5 +1,5 @@
 #!/bin/bash
-# Uses the devices image in the emulator as a person would, in five sessions at once; then the media test program; about a minute. Host only: no real USB, no camera.
+# Uses the devices image in the emulator as a person would, in several sessions at once; then the media test program; about a minute. Host only: no real USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   camera    from pins the stock firmware has not set up, as in a start from the flash: card listed, a photo saved with each lens, paper fed,
 #             a photo printed, power off
@@ -9,7 +9,8 @@
 #   webcam    pictures (apx's JPEG encoder) and the microphone's sound, to the emulator's computer
 #   usb       the card as a USB disk for the emulator's computer (emu --usb): read, written, ejected; the debug link before and after
 #   media     build/media (make NAME=media, src/media.rs): every test JPEG decoded to the screen and the page and compared with
-#             Pillow (tools/check_media.py), photos encoded, one printed, sound recorded; then the codec's register writes, in a short session
+#             Pillow (tools/check_media.py), AVI files played, photos encoded, one printed, sound recorded, a film of two pieces recorded and
+#             played; in a session of its own a film on a nearly full card; then the codec's register writes, in a short one
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/. A new case goes into one of the sessions.
 set -eu
 cd "$(dirname "$0")"
@@ -39,8 +40,11 @@ $EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 4:BACK:0.2 --key 6:
 LC_ALL=C make NAME=media > emu-out/media-make.txt 2>&1 || { echo "PROBLEM: media does not build"; tail -20 emu-out/media-make.txt; }
 MEDIA_EMU="$ROOT/emu/target/release/vpcemu build/media/media.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812"
 python3 $ROOT/emu/tools/mkfat32.py emu-out/media.img $(python3 tools/check_media.py make emu-out) > /dev/null
-$MEDIA_EMU -v --paper-sensor present --sd emu-out/media.img --sd-out emu-out/media-after.img --key 3:BACK:0.2 --key 21:SHUTTER:0.2 --key 25:UP:0.2 \
-    --key 27:PRINT:0.2 --key 41:M:0.2 --seconds 48 > emu-out/media.log 2>&1 || true &
+$MEDIA_EMU -v --dvp-ms 83 --paper-sensor present --sd emu-out/media.img --sd-out emu-out/media-after.img --key 3:BACK:0.2 --key 31:SHUTTER:0.2 --key 35:UP:0.2 \
+    --key 37:PRINT:0.2 --key 51:M:0.2 --key 58:POWER:0.2 --seconds 72 > emu-out/media.log 2>&1 || true &
+head -c 64200000 /dev/zero > emu-out/fill.bin
+python3 $ROOT/emu/tools/mkfat32.py emu-out/full.img FILL.BIN=emu-out/fill.bin > /dev/null
+$MEDIA_EMU --sd emu-out/full.img --sd-out emu-out/full-after.img --key 3:POWER:0.2 --seconds 9 > emu-out/full.log 2>&1 || true &
 VPCEMU_WTRACE=/dev/stdout $MEDIA_EMU --paper-sensor present --sd emu-out/media.img --key 3:UP:0.2 --key 6:SHUTTER:0.2 --seconds 8 2> emu-out/media-regs.log \
     | MEDIA=1 $CHECK aggregate emu-out/media.json any 2> /dev/null &
 wait

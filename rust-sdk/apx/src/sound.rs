@@ -3,6 +3,7 @@
 //! [`crate::service`] keeps it fed.
 use crate::global::Global;
 use crate::sys;
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 pub const RATE: u32 = 16_000;
 const BLOCK: usize = 1024;
@@ -273,7 +274,7 @@ pub fn stats() -> (u32, u32) {
 }
 
 /// Silences every voice and stops the speaker's DMA; [`crate::service`] starts it again. For the printer, which wants nothing running.
-#[cfg(feature = "printer")]
+#[cfg(any(feature = "printer", feature = "avi"))]
 pub(crate) fn halt() {
     stop_all();
     SYNTH.with(|s| {
@@ -283,7 +284,21 @@ pub(crate) fn halt() {
     });
 }
 
+static LENT: AtomicBool = AtomicBool::new(false);
+
+/// Gives the speaker to someone else (the video player), or takes it back.
+#[cfg(feature = "avi")]
+pub(crate) fn lend(lent: bool) {
+    if lent {
+        halt();
+    }
+    LENT.store(lent, Relaxed);
+}
+
 pub(crate) fn pump() {
+    if LENT.load(Relaxed) {
+        return;
+    }
     SYNTH.with(|s| {
         if !s.ready {
             return;

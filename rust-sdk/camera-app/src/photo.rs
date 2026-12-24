@@ -23,10 +23,13 @@ pub struct Photography {
     printer: Option<Printer>,
     page: Page,
     pub lens: Lens,
-    /// SHUTTER was pressed: taken with the next live picture, which first gets "Saving..." written on it.
+    /// SHUTTER was pressed: the picture on the screen is taken.
     pub shoot: bool,
-    /// Since when the screen holds the shot, after the shutter.
-    held: Option<Instant>,
+    /// Live pictures still to show the flash of a shot.
+    flash: u8,
+    /// When the last live picture was shown; around a shot, since when it is watched and the longest wait for one.
+    shown: Instant,
+    watched: Option<(Instant, u32)>,
     /// When the zoom last changed: the brackets stay a moment.
     zoomed: Option<Instant>,
     /// Where the brackets are, in sixteenths of a tenth of zoom: they glide after the zoom.
@@ -61,7 +64,9 @@ impl Photography {
             lens: Lens::Front,
             shoot: false,
             message: None,
-            held: None,
+            flash: 0,
+            shown: Instant::now(),
+            watched: None,
             zoomed: None,
             mark: 160,
             zooming: false,
@@ -75,7 +80,7 @@ impl Photography {
 
     /// The live picture, from off or from a pause.
     pub fn open(&mut self, board: &mut Board, s: &Settings) {
-        self.shoot = false;
+        (self.shoot, self.flash, self.watched) = (false, 0, None);
         if self.camera.state() == State::Paused && self.camera.lens() == self.lens && self.camera.resume().is_ok() {
             return;
         }
@@ -118,10 +123,6 @@ impl Photography {
         if matches!(self.camera.state(), State::Failed(_)) {
             return;
         }
-        if self.held.is_some_and(|t| t.ms_since() < 500) {
-            return;
-        }
-        self.held = None;
         let zoom = self.camera.zoom();
         // the brackets: whole while UP or DOWN is down and for 0.9 s more, then fading in three steps of 0.1 s
         let age = self.zoomed.map(|t| if self.zooming { 0 } else { t.ms_since() });
@@ -129,11 +130,11 @@ impl Photography {
         if age.is_some() && fade == 0 {
             self.zoomed = None;
         }
-        let Some(mut picture) = self.camera.poll() else { return };
+        let Some(mut picture) = self.camera.poll_zoomed() else { return };
         if self.message.as_ref().is_some_and(|m| m.2.ms_since() > 2500) {
             self.message = None;
         }
-        let message = if self.shoot { Some((s.lang.text().saving, Style::Text)) } else { self.message.as_ref().map(|m| (m.0.as_str(), m.1)) };
+        let message = self.message.as_ref().map(|m| (m.0.as_str(), m.1));
 
         overlay(&mut picture, s, store.present(), self.lens, message);
         if store.saving() {
@@ -144,8 +145,25 @@ impl Photography {
             self.mark += (to - self.mark) / 2 + (to - self.mark).signum();
             zoom_marks(&mut picture, self.mark, zoom, fade);
         }
+        // a white frame for a moment says that the photo is taken
+        if self.flash > 0 {
+            self.flash -= 1;
+            let d = &mut Live(&mut picture);
+            for (x, y, w, h) in [(0, 0, 320, 8), (0, 232, 320, 8), (0, 8, 8, 224), (312, 8, 8, 224)] {
+                d.rect(x, y, w, h, Style::Text);
+            }
+        }
         board.display.present_live(&picture);
         drop(picture);
+        let gap = self.shown.ms_since();
+        self.shown = Instant::now();
+        if let Some((since, longest)) = &mut self.watched {
+            *longest = gap.max(*longest);
+            if since.ms_since() > 2000 {
+                println!("camera: around the shot, longest wait between two live pictures: {longest} ms");
+                self.watched = None;
+            }
+        }
         if self.shoot {
             self.shoot = false;
             self.take(board, s, store);
@@ -211,16 +229,12 @@ impl Photography {
             sound::play(0, Tone::new(Wave::Square, 220, 120).volume(150));
             return self.say(t.saving, Style::Bad);
         }
-        // the shutter's click, heard out before the photo
         sound::play(0, Tone::new(Wave::Noise, 5000, 70).volume(200));
-        apx::time::delay_ms(120);
-        let mut photo = match self.camera.take_photo() {
-            Ok(p) => p,
-            Err(e) => {
-                println!("camera: no photo: {e:?}");
-                let _ = self.camera.resume();
-                return self.say(t.camera_error, Style::Bad);
-            }
+        self.watched = Some((Instant::now(), 0));
+        let from = Instant::now();
+        let Some(mut photo) = self.camera.shoot() else {
+            println!("camera: no photo");
+            return self.say(t.camera_error, Style::Bad);
         };
         if s.stamp {
             stamp(&mut photo);
@@ -230,7 +244,7 @@ impl Photography {
         }
         let mut failure = None;
         match store.start_photo(&photo) {
-            Ok(name) => println!("camera: saving /PHOTO/{name}"),
+            Ok(()) => println!("camera: photo ready to be written after {} ms", from.ms_since()),
             Err(e) => {
                 println!("camera: photo not saved: {e:?}");
                 failure = Some(card_trouble(t, e));
@@ -248,6 +262,9 @@ impl Photography {
                 self.page.dither();
             }
             printer::set_style(s.density, s.dots);
+            // nothing else moves while the head heats
+            self.camera.pause();
+            self.watched = None;
             let result = self.print(board, t.print_stop);
             println!("camera: print {result:?}");
             failure = match result {
@@ -261,12 +278,13 @@ impl Photography {
                 Ok(None) | Err(_) => Some(t.print_error),
             };
         }
-        let _ = self.camera.resume();
+        if s.print {
+            let _ = self.camera.resume();
+        }
         match failure {
             Some(f) => self.say(f, Style::Bad),
             None if s.print => self.say(t.tear_off, Style::Good),
-            // the shot stays a moment, then the live picture runs on while the file is written
-            None => self.held = Some(Instant::now()),
+            None => self.flash = 2,
         }
     }
 }
@@ -322,15 +340,15 @@ fn overlay(picture: &mut LiveFrame<'_>, s: &Settings, card: bool, lens: Lens, me
     }
 }
 
-/// While the zoom changes: four corners round the middle, out at the picture's edges at 1.0 and closing in as it grows, with the
-/// value under them (inside, when they are at the edge). `mark` places them (sixteenths of a tenth), `fade` 1 to 3 shows them.
+/// While the zoom changes: four corners round the middle, small at 1.0 and moving out as it grows, as the things in the picture
+/// do, with the value under them (inside, when they are far out). `mark` places them (sixteenths of a tenth), `fade` 1 to 3 shows them.
 fn zoom_marks(picture: &mut LiveFrame<'_>, mark: i32, zoom: u32, fade: u8) {
     let along = mark.clamp(160, ZOOM_MAX as i32 * 16) - 160;
     let range = (ZOOM_MAX as i32 - 10) * 16;
     // half the width and height of the frame
-    let (w, h) = (150 - 104 * along / range, 92 - 62 * along / range);
+    let (w, h) = (46 + 104 * along / range, 30 + 62 * along / range);
     let (cx, cy) = (160, 120);
-    let arm = 10 + 12 * (range - along) / range;
+    let arm = 10 + 12 * along / range;
     let y = if cy + h < 180 { cy + h + 4 } else { cy + h - 26 };
     if fade == 3 {
         ui::shade_part(picture, 138, y as usize & !1, 44, 22);

@@ -73,23 +73,14 @@ pub fn dvp_setup_id39() {
 /// # Safety
 /// Once [`enable`]d, the capture block writes a picture at these addresses: `pitch * height` bytes of luma, half as many of chroma, on
 /// cache line boundaries, that nothing else uses until [`disable`].
-pub unsafe fn scaled_start(luma: *mut u8, chroma: *mut u8, width: u32, height: u32, pitch: u32) -> bool {
-    unsafe { scaled_window((0, STK39_WIDTH), (0, STK39_HEIGHT), luma, chroma, width, height, pitch) }
-}
-
-/// [`scaled_start`] from the columns `x.0..x.1` and lines `y.0..y.1` of the sensor's picture only, as the stock scaler takes a part of
-/// it (its digital zoom). The output must not be larger than that part.
-///
-/// # Safety
-/// As [`scaled_start`].
 #[inline(never)]
-pub unsafe fn scaled_window(x: (u32, u32), y: (u32, u32), luma: *mut u8, chroma: *mut u8, width: u32, height: u32, pitch: u32) -> bool {
-    write(0xb030, x.1 << 16 | x.0);
-    write(0xb034, y.1 << 16 | y.0);
+pub unsafe fn scaled_start(luma: *mut u8, chroma: *mut u8, width: u32, height: u32, pitch: u32) -> bool {
+    write(0xb030, STK39_WIDTH << 16);
+    write(0xb034, STK39_HEIGHT << 16);
     set(0xb004, 0x0002_0000);
     write(0xb180, (height << 16) | width);
-    write(0xb184, ((x.1 - x.0) << 16) / (width >> 1));
-    write(0xb188, ((y.1 - y.0) << 16) / (height >> 1));
+    write(0xb184, (STK39_WIDTH << 16) / (width >> 1));
+    write(0xb188, (STK39_HEIGHT << 16) / (height >> 1));
     // one by one, not in a loop: every write's register is then a constant in the listing, which check_disasm.py asks for
     macro_rules! filter {
         ($($n:literal)*) => { $(write(0xb18c + 4 * $n, STK_SCALER_FILTER[$n]);)* };
@@ -115,26 +106,6 @@ pub unsafe fn scaled_window(x: (u32, u32), y: (u32, u32), luma: *mut u8, chroma:
     set(0xb014, 0x8008_005a);
     set(0xb018, 0x0004_0000);
     latched
-}
-
-/// Whether the window last written has been taken by the capture (0xb008 bit 19, cleared at a frame's start).
-pub fn latched() -> bool {
-    read(0xb008) & 0x0008_0000 == 0
-}
-/// Changes the part of the sensor's picture that [`scaled_window`] takes, while the capture runs, keeping the output size: the
-/// registers stock 0x0202f9d4 writes on each zoom step, in its order, ending with the latch (stock 0x0202fb84). Stock does it at
-/// the end of a frame, before it gives the next buffer. Only once [`latched`].
-#[inline(never)]
-pub fn set_window(x: (u32, u32), y: (u32, u32), width: u32, height: u32) {
-    write(0xb030, x.1 << 16 | x.0);
-    write(0xb034, y.1 << 16 | y.0);
-    set(0xb004, 0x0002_0000);
-    write(0xb180, (height << 16) | width);
-    write(0xb184, ((x.1 - x.0) << 16) / (width >> 1));
-    write(0xb188, ((y.1 - y.0) << 16) / (height >> 1));
-    write(0xb068, width);
-    set(0xb004, 0x0040_0000);
-    set(0xb008, 0x0008_0000);
 }
 
 pub fn status() -> u32 {
