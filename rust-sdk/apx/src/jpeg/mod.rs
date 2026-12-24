@@ -24,7 +24,12 @@
 //!
 //! **Encoding** is the hardware encoder's, 4:2:0, from NV21 planes: 640 x 480 in a few ms. Quality 1..100 (libjpeg's scale).
 //!
-//! **Memory:** 640 KB in `.jpeg_buffer` (CODEC_RAM), 115 KB of it the [`Picture`]; 4 KB of the stack while decoding in software.
+//! **Memory:** 690 KB in `.jpeg_buffer` (CODEC_RAM), 115 KB of it the [`Picture`]; while decoding in software, 7 KB of the heap and
+//! 4 KB of the stack. A program's Makefile must list `apx/src/jpeg/*.rs` among its Rust sources.
+//!
+//! **Times** in the emulator, card reading included: a camera photo to the screen about 50 ms and to the page 130 ms; 320 x 240
+//! 4:4:4 in software 0.6 s; 4000 x 3000 (12 MP, software) 4 s. The SDK measured 15 ms to decode and 5 to 8 ms to encode
+//! 640 x 480 with the hardware, on the sister board.
 //! **With the rest:** may run while the image sensors capture, while the microphone records and while the card is used (from the
 //! same thread of control: every call returns when done). Not from inside a print job. One engine: one [`Jpeg`].
 //! The slice [`Jpeg::encode`] returns lives in the decoder's input buffer: write it out before the next `jpeg` call.

@@ -18,6 +18,18 @@ one-bit card driver (`re/sd-pins.md`); and the flash set-up, which writes the sa
 
 Only SHUTTER writes to the card: a new file, and the directory the first time. Nothing can write the flash.
 
+## The media test program
+
+`make NAME=media` builds `build/media/media.elf` from [src/media.rs](src/media.rs), for `apx`'s JPEG module (emulator only so far).
+It decodes the files of the card's `/IN` and writes what it made into `/OUT`.
+
+| Key | Action |
+|---|---|
+| UP, DOWN | show the next or previous file of `/IN` |
+| BACK | decode all of them to the screen and to the printer's page, results in `/OUT` (raw, for the checks) |
+| SHUTTER | take a photo, save it in `/OUT` as JPEG at qualities 90, 60 and 30 |
+| PRINT | print the file shown |
+
 ## Using the modules
 
 ```toml

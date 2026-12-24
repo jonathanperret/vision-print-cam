@@ -12,6 +12,7 @@ else they check still includes them: the pins that must not move, the print head
     python3 tools/p5check.py disasm [-v]                           (check_disasm.py)
 """
 import json
+import os
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -21,9 +22,10 @@ TOOLS = HERE.parent / 'apx' / 'tools'
 sys.path.insert(0, str(TOOLS))
 import check_writes as cw
 
-ELF = HERE / 'build' / 'devices-linked.elf'
+# MEDIA=1: the media test program in place of the devices program
+ELF = HERE / 'build' / ('media/media-linked.elf' if os.environ.get('MEDIA') else 'devices-linked.elf')
 SILENT = ('lib.rs', 'camera.rs', 'card.rs', 'display.rs', 'flash.rs', 'printer.rs', 'keys.rs', 'console.rs', 'time.rs', 'panic.rs', 'photo.rs',
-          'storage.c', 'fatfs_diskio.c', 'ff.c', 'ffunicode.c', 'stock_loops.S')
+          'media.rs', 'storage.c', 'fatfs_diskio.c', 'ff.c', 'ffunicode.c', 'stock_loops.S')
 cw.IMAGE_ELF, cw.SILENT_FILES = ELF, SILENT
 
 ALL = 0xffffffff
@@ -63,8 +65,8 @@ def report(image):
         if not ok:
             problems.append((file, reg))
         print('  %-6s %04x %9d  %08x  %s' % (file, reg, count, changed, 'NOT IN THE TABLE' if allowed is None else '%08x%s' % (allowed, '' if ok else '  OUTSIDE')))
-    if {file for file, reg in seen} != set(EXTRA):
-        problems.append(('expected writes of both spi.c and sd.c',))
+    if {file for file, reg in seen} != ({'sd.c'} if os.environ.get('MEDIA') else set(EXTRA)):   # the media image has no flash driver
+        problems.append(('expected writes of both spi.c and sd.c (sd.c alone in the media image)',))
     print('flash and card problems: %s\n' % (problems or 'none'))
     return cw.report([str(p) for p in kept]) or bool(problems)
 

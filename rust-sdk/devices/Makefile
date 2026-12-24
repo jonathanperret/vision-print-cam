@@ -19,9 +19,11 @@ AR      := $(CROSS)gcc-ar
 OBJDUMP := $(CROSS)objdump
 SIZE    := $(CROSS)size
 BOARD   := vision-211646
-BUILD   := $(abspath build)
+NAME    ?= devices
+# NAME=media: the media test program (src/media.rs), built beside it in build/media.
+BUILD   := $(abspath build$(if $(filter media,$(NAME)),/media))
+TARGET_DIR := target$(if $(filter media,$(NAME)),/media)
 DUMP    := $(ROOT)/dumps/stock-flash.bin
-NAME    := devices
 
 RUST_TC   ?= $(ROOT)/rust-sdk/toolchain
 DYLIB     := $(if $(filter Darwin,$(shell uname -s)),dylib,so)
@@ -32,7 +34,7 @@ BACKEND   ?= $(RUST_GCC)/target/release/librustc_codegen_gcc.$(DYLIB)
 TARGET_JSON := $(abspath ../or1k-appotech-none.json)
 TARGET_NAME := $(basename $(notdir $(TARGET_JSON)))
 PROFILE   ?= release
-RUST_LIB  := target/$(TARGET_NAME)/$(PROFILE)/libvpc_devices.a
+RUST_LIB  := $(TARGET_DIR)/$(TARGET_NAME)/$(PROFILE)/libvpc_devices.a
 
 OPT_SDK  ?= -Os
 HEAP_SIZE ?= 32768
@@ -49,12 +51,12 @@ SDK_S   := clock_pair.S hwmuldiv.S
 SDK_OBJS := $(patsubst %.c,$(BUILD)/sdk/%.o,$(SDK_C)) $(patsubst %.S,$(BUILD)/sdk/%.o,$(SDK_S)) $(patsubst %.c,$(BUILD)/fat/%.o,$(FAT_C))
 TINYUSB := $(SDK)/third_party/tinyusb/src
 TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_disk.o $(BUILD)/tusb/tusb.o $(BUILD)/tusb/tusb_fifo.o $(BUILD)/tusb/usbd.o
-RUST_SRCS := $(wildcard src/*.rs ../apx/src/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
+RUST_SRCS := $(wildcard src/*.rs ../apx/src/*.rs ../apx/src/jpeg/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
     $(addprefix $(SDK)/third_party/fatfs/,$(FAT_C) ff.h ffconf.h diskio.h) \
     $(RUST_SRCS) devices.ld ../apx/apx.ld Makefile $(DUMP); \
-    printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
+    printf '%s\n' '$(NAME)' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
 
 # The flags of all our programs.
 COMMON := -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections -fno-common -Wall -Wextra
@@ -82,7 +84,7 @@ FORCE:
 $(BUILD)/buildid.stamp: FORCE | $(BUILD)
 	@echo $(BUILD_ID) > $@.tmp; if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 $(BUILD)/sdk/debug.o $(BUILD)/sdk/trace.o: $(BUILD)/buildid.stamp
-all: $(BUILD)/devices.elf
+all: $(BUILD)/$(NAME).elf
 
 $(BUILD) $(BUILD)/sdk $(BUILD)/tusb $(BUILD)/fat:
 	mkdir -p $@
@@ -115,7 +117,7 @@ RUSTFLAGS := -Zcodegen-backend=$(BACKEND) -Cpanic=abort \
 
 $(RUST_LIB): $(RUST_SRCS) $(BUILD)/tables.stamp $(BUILD)/buildid.stamp
 	APX_BUILD_ID=$(BUILD_ID) CG_GCCJIT_LIBRARY_PATH=$(GCCJIT) PATH=$(abspath $(dir $(GCCJIT))../bin):$(PREFIX)/bin:$$PATH RUSTFLAGS='$(RUSTFLAGS)' \
-	    cargo +$(TOOLCHAIN) build $(if $(filter release,$(PROFILE)),--release) --target $(TARGET_JSON) \
+	    cargo +$(TOOLCHAIN) build $(if $(filter release,$(PROFILE)),--release) --target $(TARGET_JSON) --target-dir $(TARGET_DIR) $(if $(filter media,$(NAME)),--features media) \
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 
 $(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a devices.ld ../apx/apx.ld
@@ -127,11 +129,11 @@ $(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappo
 	$(SIZE) $@
 
 # The program: what is kept in Git, put on a memory card and started. The format is described in program_file.py.
-$(BUILD)/devices.elf: $(BUILD)/$(NAME)-linked.elf $(ROOT)/tools/program_file.py
+$(BUILD)/$(NAME).elf: $(BUILD)/$(NAME)-linked.elf $(ROOT)/tools/program_file.py
 	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/$(NAME).clock-check.json
 	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID)
 
 clean:
-	rm -rf $(BUILD) target
+	rm -rf build target
 
 -include $(wildcard $(BUILD)/sdk/*.d) $(wildcard $(BUILD)/tusb/*.d) $(wildcard $(BUILD)/fat/*.d)

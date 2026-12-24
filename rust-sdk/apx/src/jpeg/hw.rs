@@ -20,6 +20,7 @@ fn delay_ms(ms: u32) {
     unsafe { sys::apx_delay_ms(ms) }
 }
 
+#[inline(never)]
 fn start_engine() {
     clear(0x4800, 1 << 16 | 1 << 22);
     clear(0x8840, 1 << 31);
@@ -29,20 +30,26 @@ fn start_engine() {
     delay_ms(1);
     write(JD, 0);
     write(0xb800, 0);
-    for (j, &f) in FILTER.iter().enumerate() {
-        write(JD + if j < 8 { 0x84 } else { 0xc4 - 32 } + 4 * j as u32, f);
+    // One by one, not in a loop: every write's register is then a constant in the listing, which check_disasm.py asks for. The
+    // first eight coefficients go to 0xc084, the others to 0xc0c4.
+    macro_rules! filter {
+        ($base:expr; $($n:literal)*) => { $(write(JD + $base + 4 * $n, FILTER[$n]);)* };
     }
+    filter!(0x84; 0 1 2 3 4 5 6 7);
+    filter!(0xa4; 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39);
     write(JD + 0x148, 0x22105105);
     write(JD + 0xb0, 4092);
 }
 
+#[inline(never)]
 fn stop_engine() {
     set(JD, 128);
     write(JD, 0);
     write(JD + 0xb0, 4092);
-    for r in [0x10, 0x14, 0x20, 0x24] {
-        write(JD + r, 0);
-    }
+    write(JD + 0x10, 0);
+    write(JD + 0x14, 0);
+    write(JD + 0x20, 0);
+    write(JD + 0x24, 0);
     write(0xb800, 0);
 }
 
@@ -94,6 +101,7 @@ impl HwImage<'_> {
 }
 
 /// Decodes `input[..len]`, which `h` describes, to `width` x `height` (no larger than the source).
+#[inline(never)]
 pub(super) fn decode<'a>(h: &Header, input: &mut [u8], len: usize, work: &'a mut [u8], size: (usize, usize)) -> Result<HwImage<'a>, JpegError> {
     let (width, height) = size;
     let pitch = width.next_multiple_of(32);
@@ -280,6 +288,7 @@ fn encoder_tables(quality: u8) {
 }
 
 /// Encodes NV21 (`width` x `height`, pitch `width` rounded up to 32) into `out`; returns the file's length.
+#[inline(never)]
 pub(super) fn encode(luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8, out: &mut [u8]) -> Result<usize, JpegError> {
     let pitch = width.next_multiple_of(32);
     let capacity = out.len() & !31;

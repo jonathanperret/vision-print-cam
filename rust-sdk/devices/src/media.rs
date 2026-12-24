@@ -1,0 +1,238 @@
+//! The media test program (`make NAME=media`, `MEDIA.APX`): `apx`'s JPEG, microphone and video modules, one key each.
+//!
+//!   BACK     decode every `/IN/*.JPG` to the screen and to the printer's page, results in `/OUT` (for the checks)
+//!   UP DOWN  show the next or previous file of `/IN`
+//!   SHUTTER  take a photo, save it as JPEG in `/OUT`
+//!   PRINT    print the file shown
+//!   POWER    held three seconds: off
+use alloc::{format, string::String, vec::Vec};
+use apx::{
+    Board, Key,
+    camera::{Camera, Lens},
+    card::{Card, CardError, Mode},
+    jpeg::{DateTime, Jpeg, Picture, Rect},
+    println,
+    printer::{Page, Printer},
+    time::Instant,
+};
+use embedded_graphics::{
+    mono_font::{MonoTextStyle, ascii::FONT_9X15},
+    pixelcolor::Gray8,
+    prelude::*,
+    text::Text,
+};
+
+const DATE: DateTime = DateTime { year: 2026, month: 12, day: 24, hour: 18, minute: 30, second: 5 };
+
+struct App {
+    board: Board,
+    camera: Camera,
+    printer: Option<Printer>,
+    page: Page,
+    jpeg: Jpeg,
+    picture: Picture,
+    shown: usize,
+    pending_caption: String,
+}
+
+fn caption(picture: &mut Picture, line: &str) {
+    picture.fill(Rect::new(0, 224, 320, 16), 0);
+    let _ = Text::new(line, Point::new(4, 236), MonoTextStyle::new(&FONT_9X15, Gray8::WHITE)).draw(picture);
+}
+
+fn inputs(card: &Card) -> Result<Vec<String>, CardError> {
+    let mut names = Vec::new();
+    for entry in card.read_dir("/IN")? {
+        let e = entry?;
+        if !e.is_dir {
+            names.push(e.name);
+        }
+    }
+    names.sort_unstable();
+    Ok(names)
+}
+
+fn write_file(card: &Card, path: &str, parts: &[&[u8]]) -> Result<(), CardError> {
+    let mut file = card.open_with(path, Mode::Replace)?;
+    for part in parts {
+        file.write(part)?;
+    }
+    file.close()
+}
+
+impl App {
+    /// Decodes one file to the screen's picture and returns what to say about it.
+    fn show(&mut self, card: &Card, name: &str) -> Result<bool, CardError> {
+        let mut file = card.open(&format!("/IN/{name}"))?;
+        let t = Instant::now();
+        let line = match self.jpeg.decode(&mut file, &mut self.picture, Rect::SCREEN) {
+            Ok(i) => {
+                let by = if i.hardware { "hw" } else { "sw" };
+                println!("media: {name}: {}x{} orientation {} {by} {} ms", i.width, i.height, i.orientation, t.ms_since());
+                format!("{name} {}x{}", i.width, i.height)
+            }
+            Err(e) => {
+                println!("media: {name}: error: {}", e.text());
+                self.picture.clear_black();
+                format!("{name}: {}", e.text())
+            }
+        };
+        let ok = !line.contains(':');
+        self.pending_caption = line;
+        Ok(ok)
+    }
+
+    fn decode_all(&mut self) -> Result<(), CardError> {
+        let card = Card::mount()?;
+        match card.create_dir("/OUT") {
+            Ok(()) | Err(CardError::Exists) => {}
+            Err(e) => return Err(e),
+        }
+        for name in inputs(&card)? {
+            let stem = name.split('.').next().unwrap_or("X");
+            if self.show(&card, &name)? {
+                write_file(&card, &format!("/OUT/{stem}.NV2"), &[self.picture.luma(), self.picture.chroma()])?;
+            }
+            self.present();
+            let mut file = card.open(&format!("/IN/{name}"))?;
+            self.page.reset(1);
+            let t = Instant::now();
+            match self.jpeg.decode_page(&mut file, &mut self.page) {
+                Ok(_) => {
+                    println!("media: {name}: page {} ms", t.ms_since());
+                    let mut out = card.open_with(&format!("/OUT/{stem}.PAG"), Mode::Replace)?;
+                    let mut row = [0u8; 384];
+                    for y in 0..self.page.lines() as i32 {
+                        for (x, v) in row.iter_mut().enumerate() {
+                            *v = self.page.get(x as i32, y).unwrap_or(0);
+                        }
+                        out.write(&row)?;
+                        apx::service();
+                    }
+                    out.close()?;
+                }
+                Err(e) => println!("media: {name}: page error: {}", e.text()),
+            }
+        }
+        card.unmount()
+    }
+
+    fn browse(&mut self, step: isize) -> Result<(), CardError> {
+        let card = Card::mount()?;
+        let names = inputs(&card)?;
+        if !names.is_empty() {
+            self.shown = (self.shown as isize + step).rem_euclid(names.len() as isize) as usize;
+            self.show(&card, &names[self.shown])?;
+            self.present();
+        }
+        card.unmount()
+    }
+
+    fn print_shown(&mut self) -> Result<(), CardError> {
+        let card = Card::mount()?;
+        let names = inputs(&card)?;
+        let Some(name) = names.get(self.shown) else { return card.unmount() };
+        let mut file = card.open(&format!("/IN/{name}"))?;
+        self.page.reset(1);
+        let decoded = self.jpeg.decode_page(&mut file, &mut self.page);
+        drop(file);
+        card.unmount()?;
+        self.camera.pause();
+        match (decoded, &mut self.printer) {
+            (Ok(_), Some(printer)) => println!("media: print {:?}", printer.print(&self.page)),
+            (Err(e), _) => println!("media: print: {}", e.text()),
+            (_, None) => println!("media: no printer"),
+        }
+        Ok(())
+    }
+
+    fn photo(&mut self) -> Result<(), CardError> {
+        let card = Card::mount()?;
+        match card.create_dir("/OUT") {
+            Ok(()) | Err(CardError::Exists) => {}
+            Err(e) => return Err(e),
+        }
+        match self.camera.take_photo() {
+            Ok(photo) => {
+                for quality in [90, 60, 30] {
+                    let t = Instant::now();
+                    match self.jpeg.encode_photo(photo.luma(), photo.chroma(), 640, 480, quality, Some(&DATE)) {
+                        Ok(data) => {
+                            println!("media: encoded 640x480 quality {quality}: {} bytes, {} ms", data.len(), t.ms_since());
+                            let t = Instant::now();
+                            write_file(&card, &format!("/OUT/PHOTO{quality}.JPG"), &[data])?;
+                            println!("media: written in {} ms", t.ms_since());
+                        }
+                        Err(e) => println!("media: encode: {}", e.text()),
+                    }
+                }
+            }
+            Err(e) => println!("media: photo: {e:?}"),
+        }
+        card.unmount()
+    }
+
+    fn present(&mut self) {
+        let line = core::mem::take(&mut self.pending_caption);
+        caption(&mut self.picture, &line);
+        self.board.display.present_picture(&self.picture);
+        self.board.display.wait_idle();
+    }
+
+    fn run(&mut self) -> ! {
+        let mut power = None::<Instant>;
+        let _ = self.camera.start(Lens::Front);
+        let mut live = true;
+        loop {
+            apx::service();
+            if live && let Some(frame) = self.camera.poll() {
+                self.board.display.present_live(&frame);
+            }
+            while let Some(event) = self.board.keys.next_event() {
+                if event.key == Key::Power {
+                    power = event.pressed.then(Instant::now);
+                    continue;
+                }
+                if !event.pressed {
+                    continue;
+                }
+                println!("media: {}", event.key.name());
+                let r = match event.key {
+                    Key::Back => self.decode_all(),
+                    Key::Up => self.browse(1),
+                    Key::Down => self.browse(-1),
+                    Key::Print => self.print_shown(),
+                    Key::Shutter => {
+                        let r = self.photo();
+                        live = self.camera.resume().is_ok();
+                        r
+                    }
+                    _ => Ok(()),
+                };
+                if let Err(e) = r {
+                    println!("media: card: {e:?}");
+                }
+                if matches!(event.key, Key::Up | Key::Down | Key::Back) {
+                    live = false;
+                }
+                while self.board.keys.next_event().is_some() {} // keys pressed during a job do not count
+                println!("media: done");
+            }
+            if power.is_some_and(|t| t.ms_since() >= 3000) {
+                apx::power_off();
+            }
+        }
+    }
+}
+
+pub fn main() -> ! {
+    let printer = Printer::init().ok();
+    let board = Board::init();
+    println!("media: build {}", apx::BUILD_ID);
+    let camera = Camera::take().expect("one camera");
+    let page = Page::take(1).expect("one page");
+    let jpeg = Jpeg::take().expect("one codec");
+    let picture = Picture::take().expect("one picture");
+    let mut app = App { board, camera, printer, page, jpeg, picture, shown: 0, pending_caption: String::new() };
+    app.run()
+}

@@ -1,5 +1,4 @@
-//! The JPEG decoder block at 0xc000..0xc148, for stock-firmware mode: a baseline decode done in one go when the image
-//! starts it.
+//! The JPEG block at 0xc000..0xc148: a baseline decode or encode done in one go when the image starts it.
 //!
 //! What the registers mean comes from appotech-sdk/research/jpeg.md and src/jpeg.c (verified there on the Action Vision)
 //! and from this camera's driver, which writes the same ones (re/stock-211646.dis 0x02031c80..0x02032570):
@@ -11,6 +10,15 @@
 //! INVENTED: that the job takes no time, nearest-pixel scaling (the chip filters), a pitch field of 0 meaning the output width,
 //! 0xc040 bit 5 for data that does not decode (the handler records bits 5, 8, 12 and 13 as errors), and that c004 (set only when
 //! the output is a quarter of the source) changes nothing.
+//!
+//! Encoding (appotech-sdk/research/jpeg.md; stock 0x02032574..0x02032b24, the same writes): started by c000 bit 8 and then
+//! c0a4 = 800; c078 size, c020/c024 NV21 planes (pitch: width rounded up to 32), c010 output, c014 its end (low 28 bits),
+//! c01c the end of the file rounded up to eight bytes; on-chip memory 0x66000: two quantizers in zigzag order, +128 the code
+//! counts of DC0 DC1 AC0 AC1, +192 +220 +248 +426 their symbols, and at 66c00 66c20 66800 66a00 the codes by symbol,
+//! (length - 1) << 12 | low 12 bits. INVENTED: the layout of the headers it writes (the real one is only known to make a
+//! complete baseline 4:2:0 JFIF file), that it takes no time, c040 bit 7 for an output that does not fit, and that c004,
+//! c030, c03c and the quality selector in c000 change nothing. The longer codes' upper bits are taken to be ones, as in
+//! the standard's tables.
 use crate::{elog, Emu, Host};
 use alloc::vec::Vec;
 
@@ -157,7 +165,7 @@ fn decode(t: &[u8], data: &[u8], first_bit: u32, w: usize, h: usize, rows: usize
 }
 
 impl<H: Host> Emu<H> {
-    /// A write to 0xc000 (stock mode): bit 6 going from 0 to 1 in decoder mode runs the job.
+    /// A write to 0xc000: bit 6 going from 0 to 1 in decoder mode runs the job.
     pub(crate) fn jpeg_control(&mut self, v: u32) {
         let start = v & !self.sprv[0xc000] & 0x40 != 0 && v & 0x23 == 0x23;
         self.sprv[0xc000] = v;
@@ -204,6 +212,166 @@ impl<H: Host> Emu<H> {
                 out[y * pitch + 2 * x + 1] = cb[i];
             }
         }
+        Some(())
+    }
+}
+
+/// Entropy-coded bits, with the stuffing zero after each ff.
+struct Out {
+    data: Vec<u8>,
+    hold: u32,
+    held: u32,
+}
+impl Out {
+    fn put(&mut self, code: u32, bits: u32) {
+        for k in (0..bits).rev() {
+            self.hold = self.hold << 1 | ((code >> k) & 1);
+            self.held += 1;
+            if self.held == 8 {
+                self.data.push(self.hold as u8);
+                if self.hold as u8 == 0xff {
+                    self.data.push(0);
+                }
+                self.hold = 0;
+                self.held = 0;
+            }
+        }
+    }
+    fn segment(&mut self, marker: u8, body: &[u8]) {
+        self.data.extend_from_slice(&[0xff, marker]);
+        self.data.extend_from_slice(&((body.len() + 2) as u16).to_be_bytes());
+        self.data.extend_from_slice(body);
+    }
+}
+
+/// The forward transform and quantization of one block, in zigzag order.
+fn fdct(samples: &[u8; 64], quant: &[u8]) -> [i32; 64] {
+    let mut m = [0i64; 64];
+    for y in 0..8 {
+        for u in 0..8 {
+            m[y * 8 + u] = (0..8).map(|x| (samples[y * 8 + x] as i64 - 128) * BASIS[u][x] as i64).sum();
+        }
+    }
+    core::array::from_fn(|k| {
+        let (u, v) = (ZIGZAG[k] as usize % 8, ZIGZAG[k] as usize / 8);
+        let value: i64 = (0..8).map(|y| m[y * 8 + u] * BASIS[v][y] as i64).sum();
+        let divisor = (quant[k].max(1) as i64) << 26;
+        ((value + value.signum() * divisor / 2) / divisor) as i32
+    })
+}
+
+/// The code of each symbol, `(bits, length)`, of one of the packed tables.
+fn codes(packed: &[u8]) -> Vec<(u32, u32)> {
+    packed.chunks_exact(2).map(|p| {
+        let v = u16::from_le_bytes([p[0], p[1]]) as u32;
+        let length = (v >> 12) + 1;
+        let low = v & 0xfff;
+        (if length > 12 { low | ((1 << (length - 12)) - 1) << 12 } else { low }, length)
+    }).collect()
+}
+
+impl<H: Host> Emu<H> {
+    pub(crate) fn jpeg_encode(&mut self) {
+        let status = if self.jpeg_encode_job().is_some() { 0x40 } else { 0x80 };
+        self.sprv[0xc040] |= status;
+    }
+    fn jpeg_encode_job(&mut self) -> Option<()> {
+        let size = self.sprv[0xc078];
+        let (w, h) = ((size >> 16) as usize, (size & 0xffff) as usize);
+        let (y_at, vu_at, out_at) = (self.sprv[0xc020], self.sprv[0xc024], self.sprv[0xc010]);
+        let capacity = (self.sprv[0xc014] & 0x0fff_ffff).checked_sub(out_at & 0x0fff_ffff)?;
+        if self.verbose > 0 {
+            elog!(self, "JPEG encode: {}x{} from {:08x}/{:08x} to {:08x}, at most {} bytes", w, h, y_at, vu_at, out_at, capacity);
+        }
+        if w == 0 || h == 0 || w > 4096 || h > 4096 {
+            elog!(self, "JPEG encode: size not understood");
+            return None;
+        }
+        let pitch = w.next_multiple_of(32);
+        let t = self.mem(0x0006_6000, 0x1000)?.to_vec();
+        let luma = self.mem(y_at, (pitch * h) as u32)?.to_vec();
+        let vu = self.mem(vu_at, (pitch * (h / 2)) as u32)?.to_vec();
+        let mut out = Out { data: alloc::vec![0xff, 0xd8], hold: 0, held: 0 };
+        out.segment(0xe0, b"JFIF\0\x01\x01\0\0\x01\0\x01\0\0");
+        for n in 0..2 {
+            let mut body = alloc::vec![n as u8];
+            body.extend_from_slice(&t[64 * n..64 * n + 64]);
+            out.segment(0xdb, &body);
+        }
+        let mut frame = alloc::vec![8, (h >> 8) as u8, h as u8, (w >> 8) as u8, w as u8, 3];
+        frame.extend_from_slice(&[1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]);
+        out.segment(0xc0, &frame);
+        for (n, (class, at, most)) in [(0x00u8, 192usize, 12usize), (0x01, 220, 12), (0x10, 248, 162), (0x11, 426, 162)].into_iter().enumerate() {
+            let counts = &t[128 + 16 * n..144 + 16 * n];
+            let total = counts.iter().map(|&c| c as usize).sum::<usize>().min(most);
+            let mut body = alloc::vec![class];
+            body.extend_from_slice(counts);
+            body.extend_from_slice(&t[at..at + total]);
+            out.segment(0xc4, &body);
+        }
+        out.segment(0xda, &[3, 1, 0x00, 2, 0x11, 3, 0x11, 0, 63, 0]);
+        let tables = [codes(&t[0xc00..0xc20]), codes(&t[0xc20..0xc40]), codes(&t[0x800..0xa00]), codes(&t[0xa00..0xc00])];
+        let mut dc = [0i32; 3];
+        for my in 0..h.div_ceil(16) {
+            for mx in 0..w.div_ceil(16) {
+                for block in 0..6 {
+                    let component = [0, 0, 0, 0, 1, 2][block];
+                    let samples: [u8; 64] = core::array::from_fn(|i| {
+                        let (x, y) = (i % 8, i / 8);
+                        if component == 0 {
+                            let (x, y) = (mx * 16 + block % 2 * 8 + x, my * 16 + block / 2 * 8 + y);
+                            luma[y.min(h - 1) * pitch + x.min(w - 1)]
+                        } else {
+                            let (x, y) = (mx * 8 + x, my * 8 + y);
+                            let cr_first = y.min(h / 2 - 1) * pitch + 2 * x.min(w / 2 - 1);
+                            vu[cr_first + if component == 1 { 1 } else { 0 }]
+                        }
+                    });
+                    let table = if component == 0 { 0 } else { 1 };
+                    let c = fdct(&samples, &t[64 * table..64 * table + 64]);
+                    let magnitude = |v: i32| (32 - v.unsigned_abs().leading_zeros(), if v < 0 { v - 1 } else { v } as u32);
+                    let (n, bits) = magnitude(c[0] - dc[component]);
+                    dc[component] = c[0];
+                    let (code, length) = tables[table][n as usize & 15];
+                    out.put(code, length);
+                    out.put(bits, n);
+                    let mut run = 0;
+                    for &v in &c[1..] {
+                        if v == 0 {
+                            run += 1;
+                            continue;
+                        }
+                        while run > 15 {
+                            let (code, length) = tables[2 + table][0xf0];
+                            out.put(code, length);
+                            run -= 16;
+                        }
+                        let (n, bits) = magnitude(v.clamp(-1023, 1023));
+                        let (code, length) = tables[2 + table][(run << 4 | n) as usize & 255];
+                        out.put(code, length);
+                        out.put(bits, n);
+                        run = 0;
+                    }
+                    if run > 0 {
+                        let (code, length) = tables[2 + table][0];
+                        out.put(code, length);
+                    }
+                }
+            }
+        }
+        if out.held != 0 {
+            let fill = 8 - out.held;
+            out.put((1 << fill) - 1, fill);
+        }
+        out.data.extend_from_slice(&[0xff, 0xd9]);
+        let n = out.data.len();
+        let end = n.next_multiple_of(8);
+        if end as u32 > capacity {
+            elog!(self, "JPEG encode: {} bytes do not fit", n);
+            return None;
+        }
+        self.mem_mut(out_at, end as u32)?[..n].copy_from_slice(&out.data);
+        self.sprv[0xc01c] = out_at + end as u32;
         Some(())
     }
 }
