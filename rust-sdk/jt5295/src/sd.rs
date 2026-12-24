@@ -57,6 +57,9 @@ pub enum Error {
 /// One sector.
 pub type Block = [u32; 128];
 
+mod behind;
+use behind::Queue;
+
 /// Whole cache lines, which nothing else shares.
 #[repr(C, align(16))]
 struct Blocks([Block; 2]);
@@ -258,6 +261,16 @@ impl Card {
         self.settle()
     }
 
+    /// Asks for the end of a writing. The card is then programming (`Ending`).
+    fn end_soon(&mut self) -> Result<(), Error> {
+        let sent = self.command(12, 0);
+        put::<DMA_LENGTH>(0);
+        set::<CONTROL>(2); // the card shows whether it is done only with this
+        (self.open, self.since) = (Open::Ending, time::ticks());
+        self.lost |= sent.is_err();
+        sent.map(|_| ())
+    }
+
     /// Ends a writing that has been idle for 50 ms, without waiting for the card's programming: to be called now and then.
     pub fn poll(&mut self) {
         if !matches!(self.open, Open::Writing | Open::Ending) {
@@ -268,12 +281,7 @@ impl Card {
             if idle < IDLE {
                 return;
             }
-            let sent = self.command(12, 0);
-            put::<DMA_LENGTH>(0);
-            set::<CONTROL>(2); // the card shows whether it is done only with this
-            (self.open, self.since) = (Open::Ending, time::ticks());
-            self.lost |= sent.is_err();
-            sent.map(|_| ())
+            self.end_soon()
         } else if get::<CONTROL>() & CARD_READY != 0 || idle > 2 * SECOND {
             self.close()
         } else {
@@ -443,6 +451,18 @@ impl Card {
         own(self.turn)
     }
 
+    /// 0x0205c814: one sector to the card, from the RAM (not the cache).
+    fn transmit(from: *const u8) {
+        put::<DMA_ADDRESS>(from as u32);
+        Self::acknowledge(DATA_DONE);
+        put::<DMA_LENGTH>(512);
+        set::<EVENT>(0x30);
+    }
+    fn taken(status: u32) -> Result<(), Error> {
+        put::<DMA_LENGTH>(0);
+        if status & (TRANSFER_ERROR | WRITE_ANSWER) == WRITE_TAKEN { Ok(()) } else { Err(Error::Io) }
+    }
+
     /// Sends one sector. 0x02036500: the command, then the data.
     fn send(&mut self, sector: u32, from: *const u8, go_on: bool) -> Result<(), Error> {
         let go_on = go_on && sector < self.sectors - 1;
@@ -463,16 +483,10 @@ impl Card {
                 self.open = Open::Writing;
             }
         }
-        // 0x0205c814
-        put::<DMA_ADDRESS>(from as u32);
-        Self::acknowledge(DATA_DONE);
-        put::<DMA_LENGTH>(512);
-        set::<EVENT>(0x30);
+        Self::transmit(from);
         let status = self.transferred();
         put::<DMA_LENGTH>(0);
-        if status? & (TRANSFER_ERROR | WRITE_ANSWER) != WRITE_TAKEN {
-            return Err(Error::Io);
-        }
+        Self::taken(status?)?;
         (self.next, self.write_end, self.since) = (sector + 1, sector + 2, time::ticks());
         // Stock goes on without this wait, and only does it at the end.
         if go_on { self.programmed() } else { self.settle() }
@@ -562,6 +576,7 @@ impl Card {
 }
 
 static CARD: Global<Card> = Global::new(Card::NONE);
+static QUEUE: Global<Queue> = Global::new(Queue::NONE);
 static BUSY: Global<bool> = Global::new(false);
 /// (sectors, write protected), which may be asked while the card is busy.
 static STATE: Global<(u32, bool)> = Global::new((0, false));
@@ -570,14 +585,15 @@ const PINS: [(u32, u32); 8] =
     [(0x8344, 1 << 16), (0x8100, 7), (0x8080, 7), (0x80c0, 7), (0x8000, 4), (0x8040, 6), (0x9280, 1 << 12), (0x8840, 1 << 22)];
 static BEFORE: Global<Option<[u32; PINS.len()]>> = Global::new(None);
 
-fn alone<R>(f: impl FnOnce(&mut Card) -> Result<R, Error>) -> Result<R, Error> {
+fn alone<R>(f: impl FnOnce(&mut Card, &mut Queue) -> Result<R, Error>) -> Result<R, Error> {
     if BUSY.get() {
         return Err(Error::Busy);
     }
     BUSY.set(true);
     // Not inside `with`: other functions run while the card is waited for. SAFETY: BUSY keeps them from this value.
     let card = unsafe { &mut *CARD.with(|card| card as *mut Card) };
-    let result = f(card);
+    let queue = unsafe { &mut *QUEUE.with(|queue| queue as *mut Queue) };
+    let result = f(card, queue);
     STATE.set((card.sectors(), card.protected));
     BUSY.set(false);
     result
@@ -587,12 +603,13 @@ fn serve() {
     service::waiting();
 }
 fn poll() {
-    let _ = alone(|card| Ok(card.poll()));
+    let _ = alone(|card, queue| Ok(queue.poll(card)));
 }
 
 /// Starts the controller and the card; the number of sectors. Again after a removal.
 pub fn start() -> Result<u32, Error> {
-    alone(|card| {
+    alone(|card, queue| {
+        queue.empty(card);
         if BEFORE.get().is_none() {
             BEFORE.set(Some(PINS.map(|(register, bits)| spr::read(register) & bits)));
             service::on_poll(poll);
@@ -616,22 +633,66 @@ pub fn read(sector: u32, to: &mut [u8]) -> Result<(), Error> {
     if to.len() % 512 != 0 {
         return Err(Error::Range);
     }
-    alone(|card| unsafe { card.read_to(sector, (to.len() / 512) as u32, to.as_mut_ptr()) })
+    alone(|card, queue| {
+        if queue.count != 0 {
+            return queue.read(card, sector, to);
+        }
+        unsafe { card.read_to(sector, (to.len() / 512) as u32, to.as_mut_ptr()) }
+    })
 }
 /// Safe against a power cut only after [`sync`], or some 50 ms after the last one.
 pub fn write(sector: u32, from: &[u8]) -> Result<(), Error> {
     if from.len() % 512 != 0 {
         return Err(Error::Range);
     }
-    alone(|card| unsafe { card.write_from(sector, (from.len() / 512) as u32, from.as_ptr()) })
+    alone(|card, queue| {
+        if queue.on() {
+            return queue.write(card, sector, from);
+        }
+        unsafe { card.write_from(sector, (from.len() / 512) as u32, from.as_ptr()) }
+    })
 }
 /// Returns when the card has programmed everything written.
 pub fn sync() -> Result<(), Error> {
-    alone(Card::sync)
+    alone(|card, queue| {
+        queue.empty(card);
+        card.sync()
+    })
+}
+/// For data that must not reach the card after what is written next: with a queue ([`write_behind`]) that is always so and nothing is waited for;
+/// without one, [`sync`].
+pub fn in_order() -> Result<(), Error> {
+    alone(|card, queue| {
+        if !queue.on() {
+            return card.sync();
+        }
+        if take(&mut card.lost) {
+            return Err(Error::Io);
+        }
+        if card.ready { Ok(()) } else { Err(Error::NoCard) }
+    })
+}
+
+/// From now on [`write`] copies the sectors into this buffer and returns; it waits only when the buffer is full. They go to the card, in the order
+/// written, during [`service::poll`], which must then be called often: at 10 ms from one call to the next, some 5 sectors a call.
+/// A sector that cannot be written is told by the next [`write`], [`in_order`] or [`sync`], and what was queued after it is lost too.
+/// `None`: as before. Returns the former buffer, once everything is on the card.
+pub fn write_behind(buffer: Option<&'static mut [u8]>) -> Result<Option<&'static mut [u8]>, Error> {
+    alone(|card, queue| {
+        queue.empty(card);
+        Ok(queue.replace(buffer))
+    })
+}
+/// Bytes written that are still to go to the card.
+pub fn behind() -> usize {
+    QUEUE.with(|queue| queue.count * 512)
 }
 /// The controller off, the pins as they were.
 pub fn stop() {
-    let stopped = alone(|card| Ok(card.stop()));
+    let stopped = alone(|card, queue| {
+        queue.empty(card);
+        Ok(card.stop())
+    });
     if let (Ok(()), Some(before)) = (stopped, BEFORE.get()) {
         for ((register, bits), value) in PINS.into_iter().zip(before) {
             spr::update(register, bits, value);

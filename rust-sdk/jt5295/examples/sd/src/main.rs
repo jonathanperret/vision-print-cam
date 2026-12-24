@@ -19,7 +19,8 @@ const PINS: [u32; 8] = [0x8344, 0x8100, 0x8080, 0x80c0, 0x8000, 0x8040, 0x9280, 
 /// What a program may do while the card is waited for, the card's functions included, which must refuse.
 static MEANWHILE: Global<(u32, u32)> = Global::new((0, 0));
 fn meanwhile() {
-    let refused = sd::sync() == Err(sd::Error::Busy) && sd::read(0, &mut [0; 512]) == Err(sd::Error::Busy) && sd::start() == Err(sd::Error::Busy);
+    // an empty write does nothing, so the queue is not emptied from here
+    let refused = sd::write(0, &[]) == Err(sd::Error::Busy) && sd::sync() == Err(sd::Error::Busy) && sd::write(0, &[0; 512]) == Err(sd::Error::Busy) && sd::read(0, &mut [0; 512]) == Err(sd::Error::Busy) && sd::start() == Err(sd::Error::Busy);
     let (calls, inside) = MEANWHILE.get();
     MEANWHILE.set((calls + 1, inside + refused as u32));
 }
@@ -37,11 +38,15 @@ fn crc(bytes: &[u8]) -> u32 {
     !bytes.iter().fold(!0u32, |crc, b| (0..8).fold(crc ^ *b as u32, |c, _| c >> 1 ^ if c & 1 != 0 { 0xedb8_8320 } else { 0 }))
 }
 
-fn random_runs(first: u32, runs: usize) {
+/// `queue`: with writes that do not wait, through a queue of that many bytes.
+fn random_runs(first: u32, runs: usize, queue: usize) {
+    if queue != 0 {
+        assert!(sd::write_behind(Some(vec![0u8; queue].leak())).unwrap().is_none());
+    }
     let mut copy = vec![0u8; SECTORS * 512];
     sd::read(first, &mut copy).unwrap();
     println!("before: {:08x}", crc(&copy));
-    let mut random = Random(0x1234_5679);
+    let mut random = Random(0x1234_5679 + queue as u32);
     let mut buffer = vec![0u8; 24 * 512 + 64];
     let (mut at, mut last_was_read) = (0, false);
     for run in 0..runs {
@@ -75,11 +80,47 @@ fn random_runs(first: u32, runs: usize) {
             _ => {}
         }
     }
+    if queue != 0 {
+        let left = sd::behind();
+        let given = sd::write_behind(None).unwrap().unwrap();
+        assert!(given.len() == queue && sd::behind() == 0);
+        println!("queue of {queue} bytes: {left} left at the end");
+        drop(unsafe { alloc::boxed::Box::from_raw(given) });
+    }
     sd::sync().unwrap();
     let mut whole = vec![0u8; SECTORS * 512];
     sd::read(first, &mut whole).unwrap();
     assert!(whole == copy, "the whole at the end");
     println!("after: {:08x}", crc(&copy));
+}
+
+/// 230 KB a second for two seconds, as a film, by a program that serves the drivers every 10 ms only: how long the writes take it.
+fn film(first: u32) {
+    let picture = vec![0x5au8; 23 * 512];
+    sd::write_behind(Some(vec![0u8; 256 << 10].leak())).unwrap();
+    let start = time::ticks();
+    let (mut longest, mut most, mut longest_poll) = (0, 0, 0);
+    for n in 0..40u32 {
+        while time::ticks() - start < n * time::HZ / 20 {
+            let t = time::ticks();
+            while time::ticks() - t < time::HZ / 100 {}
+            let t = time::ticks();
+            service::poll();
+            longest_poll = longest_poll.max(time::ticks() - t);
+        }
+        let t = time::ticks();
+        sd::write(first + n * 23 % 480, &picture).unwrap();
+        longest = longest.max(time::ticks() - t);
+        most = most.max(sd::behind());
+    }
+    let ms = |t: u32| t * 1000 / time::HZ;
+    println!("film: the longest write {} ms, the longest poll {} ms, at most {most} bytes waiting, {} at the end", ms(longest), ms(longest_poll), sd::behind());
+    sd::write_behind(None).unwrap();
+    sd::sync().unwrap();
+    let mut whole = vec![0u8; SECTORS * 512];
+    sd::read(first, &mut whole).unwrap();
+    assert!((0..40).all(|n| whole[n * 23 % 480 * 512..][..picture.len()] == picture));
+    println!("after: {:08x}", crc(&whole));
 }
 
 fn speed(first: u32) {
@@ -124,7 +165,11 @@ pub extern "C" fn main() -> i32 {
     assert_eq!(sd::write(sectors - 1, &two), Err(sd::Error::Range));
     assert_eq!(sd::write(0, &two[..1000]), Err(sd::Error::Range));
     assert_eq!(sd::read(5, &mut []), Ok(()));
-    random_runs(sectors - SECTORS as u32, 600);
+    let last = sectors - SECTORS as u32;
+    random_runs(last, 300, 0);
+    random_runs(last, 300, 64 << 10);
+    random_runs(last, 200, 3000);
+    film(last);
     speed(0);
     let (calls, inside) = MEANWHILE.get();
     println!("meanwhile: {calls} calls, {inside} while the card was busy");

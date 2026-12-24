@@ -51,6 +51,7 @@ $MEDIA_EMU -v --dvp-ms 83 --paper-sensor present --sd emu-out/media.img --sd-out
 head -c 64200000 /dev/zero > emu-out/fill.bin
 python3 $ROOT/emu/tools/mkfat32.py emu-out/full.img FILL.BIN=emu-out/fill.bin > /dev/null
 $MEDIA_EMU --sd emu-out/full.img --sd-out emu-out/full-after.img --key 3:POWER:0.2 --seconds 9 > emu-out/full.log 2>&1 || true &
+$MEDIA_EMU --dvp-ms 83 --sd emu-out/media.img --sd-out emu-out/stall-after.img --sd-stall 347 --key 3:POWER:0.2 --seconds 16 > emu-out/stall.log 2>&1 || true &
 wait
 
 expect() {   # session, then what its log must say, in this order

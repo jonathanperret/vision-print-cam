@@ -38,11 +38,17 @@ impl Attached {
         assert!(ok, "{out}");
         let node = out.split_whitespace().next().unwrap().to_string();
         assert!(node.strip_prefix("/dev/disk").is_some_and(|n| n.parse::<u32>().is_ok()), "{out}");
-        // ours, says the list of attached images
-        let (_, list) = run("hdiutil", &["info"]);
-        let mine = list.split("================").find(|part| part.lines().any(|l| l.split_whitespace().next() == Some(&node)));
-        assert!(mine.is_some_and(|m| m.contains(image.to_str().unwrap())), "{node} is not {image:?}:\n{list}");
-        Attached(node)
+        // ours, says the list of attached images, which may be a little late
+        let mut list = String::new();
+        for _ in 0..20 {
+            list = run("hdiutil", &["info"]).1;
+            let mine = list.split("================").find(|part| part.lines().any(|l| l.split_whitespace().next() == Some(&node)));
+            if mine.is_some_and(|m| m.contains(image.to_str().unwrap())) {
+                return Attached(node);
+            }
+            std::thread::sleep(std::time::Duration::from_millis(250));
+        }
+        panic!("{node} is not {image:?}:\n{list}");
     }
     fn raw(&self) -> String {
         self.0.replace("/dev/disk", "/dev/rdisk")

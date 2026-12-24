@@ -102,6 +102,8 @@ pub struct LabOptions {
     pub sd_old: bool,
     /// Microseconds the card is busy after each sector it is given and after CMD12 (VPCEMU_SD_BUSY).
     pub sd_busy: f64,
+    /// Milliseconds the card is busy after every 500th sector written (VPCEMU_SD_STALL): 347 and 183 were seen while filming on the camera.
+    pub sd_stall: f64,
     /// Every so many sectors, one transfer ends with an error (VPCEMU_SD_FAIL); 0: never.
     pub sd_fail: u64,
 }
@@ -132,6 +134,7 @@ impl Default for LabOptions {
             sd_eject: None,
             sd_old: false,
             sd_busy: 0.0,
+            sd_stall: 0.0,
             sd_fail: 0,
         }
     }
@@ -161,6 +164,7 @@ impl LabOptions {
             "SD_EJECT" => self.sd_eject = Some(num(value)?),
             "SD_OLD" => self.sd_old = value != "0",
             "SD_BUSY" => self.sd_busy = num(value)?,
+            "SD_STALL" => self.sd_stall = num(value)?,
             "SD_FAIL" => self.sd_fail = num(value)?,
             "ADC1_AT" => {
                 let (t, n) = value.split_once(':').ok_or("ADC1_AT: T:n expected")?;
@@ -1404,7 +1408,8 @@ impl<H: Host> Emu<H> {
             sd.image[o..o + n as usize].copy_from_slice(&data);
             sd.written = true;
             sd.blocks_written += 1;
-            sd.busy_until = now + lab.opt.sd_busy * 1e-6;
+            let stall = if sd.blocks_written % 500 == 0 { lab.opt.sd_stall * 1e-3 } else { 0.0 };
+            sd.busy_until = now + lab.opt.sd_busy * 1e-6 + stall;
             sd.status |= 2 << 21; // data-response token "accepted"
             if stream && next + 1 < sd.sectors {
                 sd.receiving = SdData::Sectors { next: next + 1, stream };

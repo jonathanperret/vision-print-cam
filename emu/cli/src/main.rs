@@ -129,6 +129,7 @@ fn usage() -> ! {
          \x20 --sd-eject T          the card is taken out at emulated time T: it answers nothing from then on [VPCEMU_SD_EJECT]\n\
          \x20 --sd-old 1            a card from before SDHC, up to 1 GB [VPCEMU_SD_OLD]\n\
          \x20 --sd-busy N           the card is busy N microseconds after each sector written [VPCEMU_SD_BUSY]\n\
+         \x20 --sd-stall N          the card is busy N milliseconds after every 500th sector written [VPCEMU_SD_STALL]\n\
          \x20 --sd-fail N           one transfer in N fails [VPCEMU_SD_FAIL]\n\
          \x20 --usb DIR             a USB host on the cable (core/src/usbhost.rs); what it receives is written to DIR\n\
          \x20 --usb-reader          ... which reads a write-protected disk again and again, and asks for the log by vendor requests\n\
@@ -482,7 +483,7 @@ fn main() {
                 lab_on = true;
             }
             "--wtrace" | "--spr" | "--adc1" | "--adc1-at" | "--paper-sensor" | "--head-log" | "--i2c" | "--sensor-log" | "--dvp-ms"
-            | "--dvp-stall" | "--te-ms" | "--sd-eject" | "--sd-old" | "--sd-busy" | "--sd-fail" => {
+            | "--dvp-stall" | "--te-ms" | "--sd-eject" | "--sd-old" | "--sd-busy" | "--sd-stall" | "--sd-fail" => {
                 let v = value();
                 let key = match a {
                     "--paper-sensor" => "PAPER".to_string(),

@@ -5,6 +5,7 @@
     python3 tools/check_media.py results DIR        what the program left in /OUT of DIR/media-after.img: pictures (against Pillow), sound
 """
 import io
+import re
 import struct
 import sys
 from pathlib import Path
@@ -218,6 +219,16 @@ def full(d):
     check('card full: the file system is whole', card.lost() == (0, True), str(card.lost()))
 
 
+def stalled(d):
+    """A card that stops for a third of a second now and then: the second film, whose writes do not wait, must not show it."""
+    from check_cards import Fat32
+    log, card = (d / 'stall.log').read_text(errors='replace'), Fat32(d / 'stall-after.img')
+    data = card.files().get('/VIDEO/MOV00002.AVI', b'')
+    pictures, _ = video('card that stalls: MOV00002.AVI', data, (d / 'busy.pgm').read_bytes()[-640 * 480:])
+    longest = re.search(r'MOV00002.AVI: PieceDone.* longest (\d+) ms', log)
+    check('card that stalls: the film does not', pictures > 30 and longest and int(longest[1]) < 120, '(%d pictures, longest step %s ms)' % (pictures, longest and longest[1]))
+
+
 def results(d):
     from check_cards import Fat32
     files = Fat32(d / 'media-after.img').files()
@@ -234,6 +245,7 @@ def results(d):
     sound(files, log)
     filmed(d, files, log)
     full(d)
+    stalled(d)
 
 
 def encoded(d, files, log):

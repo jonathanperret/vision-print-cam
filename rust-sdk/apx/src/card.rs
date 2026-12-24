@@ -5,7 +5,7 @@
 //! What is written is safe from [`File::sync`] or [`File::close`] on; the end of the program closes what is still open.
 //!
 //! Paths are absolute, `/PHOTOS/IMG0001.BMP`. Up to 8 files are open at once.
-use alloc::{string::String, vec::Vec};
+use alloc::{boxed::Box, string::String, vec::Vec};
 use core::marker::PhantomData;
 use core::sync::atomic::{AtomicBool, Ordering};
 use fat::{Disk, DiskError, FileId, Listing, Volume};
@@ -79,8 +79,9 @@ impl Disk for Sectors {
         }
         done(sd::write(sector, from))
     }
+    // Only the order matters to the file system. Who needs it on the card calls `on_card`.
     fn sync(&mut self) -> Result<(), DiskError> {
-        done(sd::sync())
+        done(sd::in_order())
     }
 }
 
@@ -100,9 +101,21 @@ fn volume<R>(f: impl FnOnce(&mut Volume<Sectors, 6, 8>) -> Result<R, fat::Error>
     Ok(r?)
 }
 
+/// Waits for what [`Card::write_behind`] left to be written; `r` if that was an error already.
+fn on_card<T>(r: Result<T, CardError>) -> Result<T, CardError> {
+    if sd::sectors() == 0 && r.is_err() {
+        return r;
+    }
+    match sd::sync() {
+        Err(sd::Error::NoCard) if r.is_ok() => Err(CardError::NoCard),
+        Err(_) if r.is_ok() => Err(CardError::Io),
+        _ => r,
+    }
+}
+
 /// At the end of the program. A card that fails twice does not keep the camera from being turned off.
 fn close_all() -> bool {
-    if let Err(e) = volume(|v| v.flush()).or_else(|_| volume(|v| v.flush())) {
+    if let Err(e) = on_card(volume(|v| v.flush())).or_else(|_| on_card(volume(|v| v.flush()))) {
         println!("apx: card: not all was written: {e:?}");
     }
     true
@@ -175,14 +188,14 @@ impl Card {
             return Err(CardError::InUse);
         }
         sd::start().map_err(|_| CardError::NoCard)?;
-        volume(|v| v.format())?;
+        on_card(volume(|v| v.format()))?;
         mount()?;
         MOUNTED.store(true, Ordering::Relaxed);
         Ok(Card(()))
     }
     /// Writes out what is pending and lets the card go: after this it may be taken out.
     pub fn unmount(self) -> Result<(), CardError> {
-        let r = volume(|v| v.unmount());
+        let r = on_card(volume(|v| v.unmount()));
         core::mem::forget(self);
         MOUNTED.store(false, Ordering::Relaxed);
         r
@@ -190,13 +203,32 @@ impl Card {
     /// Unmounts for [`crate::usbdisk`]: nobody can mount until [`Card::lent_done`].
     #[cfg(feature = "usbdisk")]
     pub(crate) fn lend(self) -> Result<(), CardError> {
-        volume(|v| v.unmount())?; // on an error `self` is dropped, which frees it
+        on_card(volume(|v| v.unmount()))?; // on an error `self` is dropped, which frees it
         core::mem::forget(self);
         Ok(())
     }
     #[cfg(feature = "usbdisk")]
     pub(crate) fn lent_done() {
         MOUNTED.store(false, Ordering::Relaxed);
+    }
+    /// Writes that do not wait for the card, as long as there is room in `buffer`: they are copied there, and go to the card during
+    /// [`crate::service`], which must be called often. For a film: some cards stop for a third of a second now and then. 256 KB holds one second at
+    /// 230 KB/s. An error is told by a later write, or by [`File::close`], which waits for everything.
+    /// `None`: writes wait again. Returns the former buffer, once all of it is on the card.
+    pub fn write_behind(&self, buffer: Option<Vec<u8>>) -> Result<Option<Vec<u8>>, CardError> {
+        let given = buffer.map(|b| Box::into_raw(b.into_boxed_slice()));
+        // SAFETY: from `into_raw` just above; the driver has it until it is returned here.
+        match sd::write_behind(given.map(|b| unsafe { &mut *b })) {
+            Ok(former) => Ok(former.map(|b| Vec::from(unsafe { Box::from_raw(b) }))),
+            Err(_) => {
+                drop(given.map(|b| unsafe { Box::from_raw(b) }));
+                Err(CardError::InUse)
+            }
+        }
+    }
+    /// Bytes written that are still to go to the card.
+    pub fn behind(&self) -> usize {
+        sd::behind()
     }
     /// The size of the card (not of its volume).
     pub fn bytes(&self) -> u64 {
@@ -287,7 +319,7 @@ impl OwnedFile {
 
 impl Drop for Card {
     fn drop(&mut self) {
-        let _ = volume(|v| v.unmount());
+        let _ = on_card(volume(|v| v.unmount()));
         MOUNTED.store(false, Ordering::Relaxed);
     }
 }
@@ -341,7 +373,8 @@ impl File<'_> {
         self.written = true;
         volume(|v| v.truncate(self.id()?))
     }
-    /// Writes out what is pending, the directory entry included.
+    /// Writes out what is pending, the directory entry included. With [`Card::write_behind`] it does not wait for the card: what is written later cannot
+    /// reach it before this, which is what a file needs to survive a power cut.
     pub fn sync(&mut self) -> Result<(), CardError> {
         volume(|v| v.sync(self.id()?))
     }
@@ -350,8 +383,9 @@ impl File<'_> {
     }
     fn close_now(&mut self) -> Result<(), CardError> {
         let Some(id) = self.id.take() else { return Ok(()) };
-        let closed = volume(|v| v.close(id));
+        let mut closed = volume(|v| v.close(id));
         if self.written {
+            closed = on_card(closed);
             changed();
         }
         closed
