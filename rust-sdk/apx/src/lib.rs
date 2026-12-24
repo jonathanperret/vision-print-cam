@@ -86,7 +86,7 @@ pub mod usb;
 pub mod usbdisk;
 #[cfg(feature = "livedisk")]
 pub mod livedisk;
-#[cfg(feature = "livedisk")]
+#[cfg(feature = "usblink")]
 pub mod usblink;
 #[cfg(feature = "webcam")]
 pub mod webcam;
@@ -152,7 +152,7 @@ pub fn service() {
     battery::poll();
     #[cfg(feature = "sound")]
     sound::pump();
-    #[cfg(feature = "livedisk")]
+    #[cfg(feature = "usblink")]
     usblink::poll();
 }
 

@@ -160,6 +160,9 @@ pub(crate) struct UsbHost {
     audio_next_ps: u64,
     wants_reader: bool,
     leave: Option<(u64, UsbLeave)>,
+    /// Steps to go before the current one, which is not over; and video frames that already had their questions.
+    inject: Vec<Do>,
+    asked_in: usize,
     reader: Reader,
     pub(crate) results: UsbResults,
 }
@@ -203,6 +206,8 @@ impl UsbHost {
             audio_next_ps: 0,
             wants_reader: false,
             leave: None,
+            inject: Vec::new(),
+            asked_in: usize::MAX,
             reader: Reader::default(),
             results: UsbResults::default(),
         }
@@ -497,6 +502,9 @@ impl<H: Host> Emu<H> {
         }
         if !done {
             u.todo.push_front(todo);
+            for step in core::mem::take(&mut u.inject).into_iter().rev() {
+                u.todo.push_front(step);
+            }
             if u.wait > 3_000_000 {
                 elog!(self, "usb host: the device stopped answering; giving up");
                 u.todo.clear();
@@ -869,7 +877,7 @@ impl<H: Host> Emu<H> {
             u.todo.push_back(Do::Control([0xa1, 0xfe], 0, number as u16, 1, Vec::new(), What::Nothing)); // maximum LUN
             let at = u.todo.len();
             let at = Self::usb_scsi(u, at, &[0x12, 0, 0, 0, 36, 0], 36, None, What::Inquiry);
-            if u.wants_reader {
+            if u.wants_reader && !video {
                 Self::usb_vendor(u, 0);
                 let at = u.todo.len();
                 Self::usb_scsi(u, at, &[0x1a, 0, 0x3f, 0, 192, 0], 192, None, What::ModeSense);
@@ -917,6 +925,20 @@ impl<H: Host> Emu<H> {
         }
         u.frame.extend_from_slice(&payload[header..]);
         if payload[1] & 2 == 0 {
+            // --usb-reader: in the middle of a frame, once a frame, a vendor request on endpoint 0 (INFO, then the log in turn)
+            if u.wants_reader && u.asked_in != u.results.frames.len() {
+                u.asked_in = u.results.frames.len();
+                let leave = u.leave.filter(|&(at, _)| self.now_ps() >= at * 1_000_000_000);
+                let steps = u.todo.len();
+                if leave.is_some() {
+                    u.leave = None;
+                    elog!(self, "usb host: sending the camera to its loader, in the middle of the video");
+                    Self::usb_vendor(u, 3);
+                } else {
+                    Self::usb_vendor(u, if u.asked_in % 4 == 1 { 0 } else { 4 });
+                }
+                u.inject = u.todo.split_off(steps).into();
+            }
             return false;
         }
         let mut jpeg = core::mem::take(&mut u.frame);

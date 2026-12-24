@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Talk to a running SDK image (USB 1908:3319 "JT5295 SDK Debug") with the reference project's debug protocol. No root needed.
-An image that keeps the card as a USB disk (apx's livedisk, product "JT5295 SDK Mass Storage") answers the same questions as vendor
+An image that keeps the card as a USB disk (apx's livedisk, product "JT5295 SDK Mass Storage") or is a webcam (product
+"JT5295 SDK Camera") answers the same questions as vendor
 requests on endpoint 0 (rust-sdk/apx/src/usblink.rs): info, logs, follow, read and reboot, with the disk mounted or not; no keys, no irq.
 
     .venv/bin/python tools/apxd.py info | logs | follow | keys [seconds] | irq | read ADDR LENGTH [FILE] | reboot
@@ -27,22 +28,26 @@ from apxtool.errors import ApxError, TransferError
 
 
 DISK_PRODUCT = 'JT5295 SDK Mass Storage'
+CAMERA_PRODUCT = 'JT5295 SDK Camera'
+# where there is no debug link: the camera as a disk (the loader's ids too), and as a webcam
+CONTROL_LINKS = ((0x3319, DISK_PRODUCT), (0x3317, CAMERA_PRODUCT))
 VENDOR_REQUEST = 0xa0
 
 
 class DiskTransport:
-    """The debug protocol over endpoint 0 of a camera that is a disk. No interface is claimed, so macOS keeps the disk."""
+    """The debug protocol over endpoint 0 of a camera that is a disk or a webcam. No interface is claimed, so macOS keeps them."""
     def __init__(self, device, timeout_ms=2000):
         self.device, self.timeout_ms = device, timeout_ms
 
     @classmethod
     def find(cls):
-        for device in usb.core.find(find_all=True, idVendor=0x1908, idProduct=0x3319):
-            try:        # the BootROM loader has the same ids: its product string is another one
-                if device.product == DISK_PRODUCT:
-                    return cls(device)
-            except (usb.core.USBError, ValueError):
-                pass
+        for product_id, product in CONTROL_LINKS:
+            for device in usb.core.find(find_all=True, idVendor=0x1908, idProduct=product_id):
+                try:        # the BootROM loader has the disk's ids: its product string is another one
+                    if device.product == product:
+                        return cls(device)
+                except (usb.core.USBError, ValueError):
+                    pass
         return None
 
     def exchange(self, data):

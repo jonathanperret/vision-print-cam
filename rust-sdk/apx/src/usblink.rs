@@ -1,4 +1,4 @@
-//! The way in while the camera is a USB disk: the debug link's questions (`tools/apxd.py`, `tools/ramlaunch.py`) as **vendor requests on
+//! The way in while the camera is a USB disk or a webcam: the debug link's questions (`tools/apxd.py`, `tools/ramlaunch.py`) as **vendor requests on
 //! endpoint 0**, which every USB device has and which a computer can send to a disk it has mounted, without root and without taking
 //! the disk away. The bulk debug link cannot be there: it and the disk both need endpoint 1, the only one with an OUT side.
 //!
@@ -60,7 +60,9 @@ unsafe extern "C" {
     fn apx_system_prepare(action: u32) -> u32;
     fn apx_system_commit(action: u32);
     fn apx_delay_ms(ms: u32);
+    #[cfg(feature = "card")]
     fn apx_sd_sync() -> i32;
+    fn apx_usb_mode() -> u32;
 }
 
 /// While true, a request to leave waits (5 s at most).
@@ -90,6 +92,7 @@ pub fn poll() {
     println!("apx: usb: leaving, {}", match what { BOOTROM => "to the loader", RESTART => "restart", _ => "power off" });
     crate::console::flush();
     unsafe {
+        #[cfg(feature = "card")]
         apx_sd_sync();
         tud_disconnect();
         apx_delay_ms(400);
@@ -123,6 +126,16 @@ fn word(data: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([data[at], data[at + 1], data[at + 2], data[at + 3]])
 }
 
+/// What the camera is to the computer just now.
+fn link() -> &'static str {
+    // SAFETY: a number of the SDK's.
+    match unsafe { apx_usb_mode() } {
+        crate::usb::MODE_DEBUG => "usb debug",
+        crate::usb::MODE_DISK => "usb disk",
+        _ => "usb webcam",
+    }
+}
+
 /// Makes the answer to the request in `asked`; returns its length.
 fn answer(asked: &[u8], answer: &mut [u8; HEADER + PAYLOAD]) -> usize {
     let (header, body) = answer.split_at_mut(HEADER);
@@ -140,8 +153,9 @@ fn answer(asked: &[u8], answer: &mut [u8; HEADER + PAYLOAD]) -> usize {
                 let written = core::fmt::write(
                     &mut text,
                     format_args!(
-                        "{{\"protocol\":1,\"board\":\"vision-211646\",\"build_id\":\"{}\",\"max_payload\":4096,\"link\":\"usb disk\",\"log_dropped\":{}}}",
+                        "{{\"protocol\":1,\"board\":\"vision-211646\",\"build_id\":\"{}\",\"max_payload\":4096,\"link\":\"{}\",\"log_dropped\":{}}}",
                         crate::BUILD_ID,
+                        link(),
                         unsafe { apx_log_dropped() }
                     ),
                 );

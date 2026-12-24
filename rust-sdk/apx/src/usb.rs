@@ -259,7 +259,7 @@ extern "C" fn tud_msc_scsi_cb(lun: u8, command: *const u8, _buffer: *mut u8, _si
         }
         return 0;
     }
-    #[cfg(feature = "livedisk")]
+    #[cfg(feature = "usblink")]
     if unsafe { *command } == 0xda {
         crate::usblink::request_bootrom(); // the stock firmware's way to the loader
         return 0;

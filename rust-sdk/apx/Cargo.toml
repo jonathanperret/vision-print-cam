@@ -50,12 +50,14 @@ printer = []
 usbdisk = ["card"]
 # The card as a read-only disk all the time, the program still writing it (livedisk.rs), and the debug link's questions as
 # vendor requests meanwhile (usblink.rs). Also TinyUSB's usbd.c without -flto.
-livedisk = ["usbdisk"]
+livedisk = ["usbdisk", "usblink"]
+# Launching and logs by vendor requests where there is no debug link (-DAPX_USB_MSC=1; usbd.c without -flto).
+usblink = []
 # Full-size pictures one after the other (Camera::poll_video). Buffer: 450 KB more in .large_buffer.
 video = ["camera"]
 # A webcam with microphone (-DAPX_USB_MSC=1 -DAPX_USB_UVC=1 -DAPX_USB_UAC=1; uvc.c, uac.c, msc_device.c, video_device.c).
 # Buffers: 192 KB besides the camera's.
-webcam = ["video"]
+webcam = ["video", "usblink"]
 # AVI files: recording and playing video (src/avi). Plays on the speaker with audio.c. Buffers: 150 KB.
 avi = ["card", "jpeg", "video"]
 

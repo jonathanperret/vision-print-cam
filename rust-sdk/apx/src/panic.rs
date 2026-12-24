@@ -59,7 +59,7 @@ fn panic(info: &PanicInfo) -> ! {
     #[cfg(feature = "livedisk")]
     crate::livedisk::abandon();
     loop {
-        #[cfg(feature = "livedisk")]
+        #[cfg(feature = "usblink")]
         crate::usblink::poll();
         unsafe {
             crate::sys::apx_debug_poll();
