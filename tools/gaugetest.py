@@ -65,20 +65,27 @@ class Program:
 
 
 def gauge(read, planes):
-    """How many of the 96 columns of the bar are full, or None without a gauge. `read(address, length)`."""
+    """How many of the 96 columns of the bar are full, or None without a gauge. `read(address, length)`. In few and small reads: a program
+    answers one in each turn of its loop, 40 ms in Windup Post."""
     best = None
     for base, turned in planes:
-        if turned:
-            block = read(base + (319 - X - W + 1) * 256, W * 256)       # picture column x is line 319 - x
-            row = lambda y: bytes(block[(W - 1 - x) * 256 + y] for x in range(W))
+        if turned:                                                      # picture column x is line 319 - x: a read for each column looked at
+            at = lambda x: read(base + (319 - X - x) * 256 + Y + H // 2, 4)[0]
+            if at(0) < 230 or at(2) > 40 or at(W - 1) < 230:
+                continue
+            low, high = 0, len(BAR)                                     # the full ones come first
+            while low < high:
+                middle = (low + high) // 2
+                low, high = (middle + 1, high) if at(BAR[middle]) > 200 else (low, middle)
+            full = low
         else:
-            row = lambda y: read(base + y * 320 + X, W)
-        if min(row(Y)) < 230:
-            continue
-        middle = row(Y + H // 2)
-        if middle[0] < 230 or middle[-1] < 230 or middle[2] > 40:
-            continue
-        best = max(best or 0, sum(middle[x] > 200 for x in BAR))
+            row = read(base + (Y + H // 2) * 320 + X, W)
+            if row[0] < 230 or row[-1] < 230 or row[2] > 40 or row[-3] > 40:
+                continue
+            full = sum(row[x] > 200 for x in BAR)
+            if any(row[x] > 200 for x in BAR[full:]):                   # some picture, not a bar
+                continue
+        best = max(best or 0, full)
     return best
 
 
@@ -146,7 +153,10 @@ def hold(camera, program, seconds):
             full = gauge(camera.read, planes)
             seen.append((time.monotonic() - start, full))
         camera.write(address, up)
-    except Exception:                                                   # never leave the key down: held for 3 s, it can turn the camera off
+    except Exception:
+        if seconds > 3:                                                 # held to the end: the program leaves; the launcher's log tells if it did
+            return seen
+        # Never leave the key down: held for 3 s, it can turn the camera off.
         try:
             camera.connect(2)
             camera.write(address, up)
