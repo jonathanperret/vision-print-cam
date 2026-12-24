@@ -105,7 +105,7 @@ $(BUILD)/libappotech.a: $(SDK_OBJS) $(TUSB_UNIT)
 # The card launcher's kernel, which starts the programs of the Applications page: built by the launcher's Makefile, carried as data
 # (build/kernel.bin, src/apps.rs), its functions' addresses in kernel-names.ld.
 $(KERNEL_NAMES): FORCE
-	$(MAKE) -C $(LAUNCHER) build/kernel.o build/kernel-names.ld
+	$(MAKE) -C $(LAUNCHER) $(LAUNCHER)/build/kernel.o $(LAUNCHER)/build/kernel-names.ld
 
 # apx's sensor tables (../apx/src/stock_tables.rs) against this camera's dump.
 $(BUILD)/tables.stamp: ../apx/tools/gen_tables.py ../apx/src/stock_tables.rs $(DUMP) | $(BUILD)
