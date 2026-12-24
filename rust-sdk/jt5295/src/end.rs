@@ -18,6 +18,7 @@ fn detach_usb() {
 }
 
 /// To the BootROM's USB loader, which waits for another program. Returns if the card could not be closed.
+#[cfg(feature = "rt")]
 pub fn to_loader() {
     if !stop() {
         return;
@@ -36,9 +37,11 @@ pub fn to_loader() {
     }
     unsafe { jump_to_loader(crate::rt::loader_stack()) }
 }
+#[cfg(feature = "rt")]
 unsafe extern "C" {
     fn jump_to_loader(stack: u32) -> !;
 }
+#[cfg(feature = "rt")]
 // Without the stack from the first cache operation on: all of the RAM written back and dropped, both caches off (the loader runs without, and what
 // it starts turns them on), then the loader's entry in the BootROM.
 core::arch::global_asm!(
@@ -97,11 +100,5 @@ pub fn power_off() {
     detach_usb();
     spr::clear(0x18, 2);
     clock::restore();
-    let _ = pm::write(0x54, supplies & !0x20)
-        .and_then(|_| pm::write(0x44, 0x10))
-        .and_then(|_| pm::write(0x42, 0xe0))
-        .and_then(|_| pm::write(0x40, 0x02));
-    loop {
-        core::hint::spin_loop();
-    }
+    pm::cut(supplies)
 }

@@ -17,7 +17,6 @@ pub mod flash;
 pub mod global;
 pub mod gpio;
 pub mod heap;
-#[cfg(feature = "rt")]
 mod intrinsics;
 pub mod keys;
 pub mod lcd;
