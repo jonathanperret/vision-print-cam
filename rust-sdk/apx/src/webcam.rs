@@ -23,8 +23,8 @@
 //! - [`WebcamState::Streaming`] does not end when the computer closes the video: bulk streaming has no stop.
 //! - A computer that closes the video in the middle of a frame can leave the SDK's endpoint stuck, and `uvc.c` then sends
 //!   nothing for ever (seen on the camera; reproduced by the emulator's computer). [`Webcam::poll`] notices a refused frame, or
-//!   a second without one, and resets the endpoint; it logs its state then (at most every 5 s), and calls
-//!   [`Webcam::set_stall_report`]'s function. A computer that has closed the video is such a second too.
+//!   a second without one, and resets the endpoint. The first time it logs its state and calls [`Webcam::set_stall_report`]'s
+//!   function; afterwards the resets are only counted. A computer that has closed or hidden the video is such a second too.
 //!
 //! See [`crate::usb`] for the debug link. The program's Makefile needs `-DAPX_USB_MSC=1 -DAPX_USB_UVC=1 -DAPX_USB_UAC=1` and
 //! `uvc.c`, `uac.c`, `msc_device.c`, `video_device.c` (see `../devices/Makefile`); never `camera.c`.
@@ -99,7 +99,7 @@ pub struct Webcam<'a> {
     sent: u32,
     /// Frames gone, and since when there has been no other (or since the endpoint was last reset).
     gone: (u32, Instant),
-    reported: Option<Instant>,
+    resets: u32,
     report: Option<fn()>,
 }
 
@@ -115,7 +115,7 @@ impl<'a> Webcam<'a> {
             return Err(work);
         }
         TAKEN.store(true, Relaxed);
-        Ok(Webcam { work, watch: Watch::new(), failures: 0, sent: 0, gone: (0, Instant::now()), reported: None, report: None })
+        Ok(Webcam { work, watch: Watch::new(), failures: 0, sent: 0, gone: (0, Instant::now()), resets: 0, report: None })
     }
 
     /// The picture size the computer has chosen.
@@ -181,8 +181,9 @@ impl<'a> Webcam<'a> {
     /// No frame goes: says how things stand, then resets the video endpoint. Busy, `uvc.c` then gives its frame up; not busy,
     /// the endpoint's claim is released.
     fn unstick(&mut self) {
-        if self.reported.is_none_or(|t| t.ms_since() >= 5000) {
-            self.reported = Some(Instant::now());
+        // only the first in full: a computer that is not looking gives one a second, and the log is a small ring
+        self.resets += 1;
+        if self.resets == 1 {
             // SAFETY: plain reads of uvc.c's and TinyUSB's state.
             unsafe {
                 println!(
@@ -231,7 +232,7 @@ impl<'a> Webcam<'a> {
 
 impl Drop for Webcam<'_> {
     fn drop(&mut self) {
-        println!("apx: webcam: over, {} frames sent", self.frames());
+        println!("apx: webcam: over, {} frames sent, {} endpoint resets", self.frames(), self.resets);
         self.set_audio_service(None);
         usb::set_mode(usb::MODE_DEBUG);
         TAKEN.store(false, Relaxed);
