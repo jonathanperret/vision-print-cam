@@ -112,8 +112,8 @@ mod keys {
     pub const FORWARD: char = '△';
     pub const BRAKE: char = '▽';
     pub const LEFT: char = '↩';
-    pub const RIGHT: char = '⎙';
-    pub const VIEW: char = 'Ⓜ';
+    pub const RIGHT: char = 'Ⓜ';
+    pub const VIEW: char = '⎙';
     pub const HORN: char = '📷';
     /// Held in the menu: the postcard.
     pub const POSTCARD: &str = "TENIR ⎙";
