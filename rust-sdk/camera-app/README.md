@@ -55,7 +55,7 @@ Not in yet: Video (and videos in Play back), formatting the card, the webcam.
 
 ## Memory
 
-2338 of the 3976 KB for the program and its heap (`../apx/apx.ld`), most of it `apx`'s buffers, ordinary variables: the screen's (307 KB), the two live
+2338 of the 4004 KB for the program and its heap (`../apx/apx.ld`), most of it `apx`'s buffers, ordinary variables: the screen's (307 KB), the two live
 pictures (230 KB), the 640 x 480 photo (450 KB), the printer's page (192 KB), the codec's (690 KB). The heap has the rest:
 the second 640 x 480 picture (450 KB), the queue of photos not yet written (768 KB), and room left for the video
 recorder's buffers (132 KB).

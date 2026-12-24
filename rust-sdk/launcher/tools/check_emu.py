@@ -26,7 +26,7 @@ EMU, LAUNCHER = ROOT / 'emu/target/release/vpcemu', HERE.parent / 'build/launche
 PROGRAMS = {p.name: p for p in [*sorted(ROOT.glob('rust-sdk/*/build/*.elf')), ROOT / 'doom/image/doom.elf']
             if p.name != 'launcher.elf' and not p.name.endswith('-linked.elf')}
 HELLO, DEMO = PROGRAMS['hello.elf'].read_bytes(), PROGRAMS['demo.elf'].read_bytes()
-MENU, KERNEL = 0x023bc000, (0x023f2000, 0x023f8000)
+MENU, STACK, KERNEL = 0x023b3000, 0x023e9000, (0x023f9000, 0x02400000)
 sessions = {}
 
 
@@ -117,9 +117,9 @@ def launcher_with(kernel=lambda c: c, menu=lambda c: c):
 
 
 def filling_the_ram():
-    """hello, with noise in all the RAM it does not use, up to the kernel."""
+    """hello, with noise in all the RAM it does not use, up to the stack."""
     noise, at, pieces = random.Random(1), 0x02000000, []
-    for address, contents, memory in [*program_file.parse(HELLO)[3], (KERNEL[0], b'', 0)]:
+    for address, contents, memory in [*program_file.parse(HELLO)[3], (STACK, b'', 0)]:
         if address > at:
             pieces.append((at, noise.randbytes(address - at), address - at, 7))
         if memory:
@@ -147,8 +147,8 @@ for name, file in ('without its file', None), ('damaged', damaged(LAUNCHER.read_
         ('with another kernel', launcher_with(kernel=lambda c: damaged(c, 9000))), ('a program in its place', HELLO):
     session(f'launcher {name}: off', SOME, GO, [*starts('demo.elf'), *BACK[:2], OFF], 16, launcher=file and {'launcher.elf': file}, never=['back from a program'], off=True)
 session('card taken out: off', SOME, GO, [*starts('demo.elf'), 'the card is out', BACK[1], OFF], 20, options='--sd-eject 5', never=['back from a program'], off=True)
-for name, at in ('code', 0x023f3000), ('first words', KERNEL[0] + 12), ('constants', None):
-    session(f'kernel damaged, {name}: off', SOME, GO, [*starts('demo.elf'), 'apx: power off', OFF], 16, options=f'--ram-at 5:{at or 0x023f7000:x}:{OUT}/four-bytes',
+for name, at in ('code', 0x023fa000), ('first words', KERNEL[0] + 12), ('constants', None):
+    session(f'kernel damaged, {name}: off', SOME, GO, [*starts('demo.elf'), 'apx: power off', OFF], 16, options=f'--ram-at 5:{at or 0x023fe000:x}:{OUT}/four-bytes',
             never=['back to the launcher'], off=True)
 for name in 'demo.elf', 'hello.elf', 'doom.elf':
     session(f'{name} without the launcher: off', SOME, '8:POWER:3.5', [*STARTED[1:], OFF], 16, never=['back to the launcher'], direct=PROGRAMS[name], off=True)

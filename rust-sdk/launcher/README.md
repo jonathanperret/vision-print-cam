@@ -38,10 +38,10 @@ Memory (`launcher.ld`), all at the top of the RAM:
 
 | From | What | In `launcher.elf` |
 |---|---|---|
-| `0x02330000` | heap, variables, screen buffers | no, but the variables are cleared |
-| `0x023bc000` | menu and SDK | yes |
-| `0x023f2000` | kernel, 24 KB (24,208 bytes used, 21,060 of them in the file) | yes |
-| `0x023f8000` | stack, 32 KB, to the end | no |
+| `0x023f9000` | kernel, 28 KB, to the end (24,208 bytes used, 21,060 of them in the file) | yes |
+| `0x023e9000` | stack, 64 KB: the menu's, then the kernel's, then the program's, then the kernel's again | no |
+| `0x023b3000` | menu and SDK | yes |
+| `0x02327000` | heap, variables, screen buffers | no, but the variables are cleared |
 
 Starting a program: its file is checked whole and the menu turns the screen off; then the kernel leaves the USB, reads each piece of the
 program from the card straight to its place, over the menu if need be, clears the memory the file asks to have cleared after it, and goes to the
@@ -54,18 +54,18 @@ The kernel stays in RAM while the program runs; the menu does not. Going back:
 2. The program checks these, puts its hardware away and jumps to that address: `apx::exit()` in Rust (`../apx/src/exit.rs`),
    `firmware/port/launcher.c` in the DOOM port. If the marker or the checksum is wrong, it turns the camera off, as a program that was started
    over USB does.
-3. The kernel clears its variables, takes the stack above it, and loads `APPS/launcher.elf` with the code that loads any program. It does not
+3. The kernel clears its variables, takes the stack below it, and loads `APPS/launcher.elf` with the code that loads any program. It does not
    write over itself: what it has in RAM counts in the file's checksum in place of the file's own copy of it, so a launcher with another kernel is refused as
    damaged.
 4. The menu asks the kernel whether it is back from a program, and which: it selects that one, and does not look at `AUTOBOOT.TXT`.
 
 If `launcher.elf` is missing, damaged or has another kernel, or the card is out, the camera turns off: the screen is dark by then. So a
-program need only call `apx::exit()` in place of `apx::power_off()`, and leave the RAM from `0x023f2000` alone, which `../apx/apx.ld` sees to.
+program need only call `apx::exit()` in place of `apx::power_off()`, and leave the RAM from `0x023f9000` alone, which `../apx/apx.ld` sees to.
 A program sent over USB after the launcher has run may still find the kernel in RAM, and then goes back to it too.
 
 - The screen is dark while a program loads.
 - The screen lights up only once the program has sent its first picture: the panel keeps the last one of the program before.
-- A program may be anywhere in the RAM up to `0x023f2000`; one that has data or cleared variables from there up is refused ("Needs the launcher's
+- A program may be anywhere in the RAM up to `0x023e9000`, where the stack starts; one that has data or cleared variables from there up is refused ("Needs the launcher's
   memory"). None of ours has any.
 - Memory a program uses but does not ask to have cleared (its stack, heap and picture buffers) holds whatever was there before.
 
