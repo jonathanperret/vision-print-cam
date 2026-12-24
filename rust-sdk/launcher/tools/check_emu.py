@@ -45,6 +45,7 @@ def other_board(data):
 
 LINKED = b'\x7fELF' + DEMO[4:16] + DEMO[16:28] + bytes(400)       # as the linker's: an ELF file for the camera without our note
 STARTED = ['CPU clock 96000000', 'CPU clock 144000000', 'panel: hardware reset', 'backlight ON']      # by the program: the launcher is gone
+DEMO_STARTED = STARTED[:-1] + ['VPC-DEMO: start', STARTED[-1]]   # it speaks before its first picture lights the screen
 LONG = 'Été à la mer, le grand programme de démonstration.elf'
 
 for name, path in PROGRAMS.items():
@@ -57,13 +58,13 @@ session('refused', {'a damaged one.elf': damaged(HELLO), 'b.elf': other_board(HE
 session('refused, reasons', {'b.elf': other_board(HELLO), 'd.elf': HELLO[:50000], 'e.elf': LINKED, 'f.elf': b'something else'}, '',
         ['4 programs', 'b.elf Err(OtherBoard)', 'd.elf Err(Damaged)', 'e.elf Err(NotOurs)', 'f.elf Err(Format)'], 5)
 # Names: ours are in small letters, any others are as good. An 8.3 name in capitals is a short entry alone.
-session('capitals', {'DEMO.ELF': DEMO}, '2:SHUTTER', ['1 programs', 'starting DEMO.ELF', *STARTED, 'VPC-DEMO: start'], 8, folder='APPS')
-session('small letters, noted by flags', {'demo.elf': DEMO}, '2:SHUTTER', ['1 programs', 'starting demo.elf', *STARTED, 'VPC-DEMO: start'], 8, folder='apps', flags=True)
-session('mixed letters', {'Mixed Case Demo.Elf': DEMO}, '2:SHUTTER', ['1 programs', 'starting Mixed Case Demo.Elf', *STARTED, 'VPC-DEMO: start'], 8, folder='Apps')
-session('autoboot in other letters', {'demo.elf': DEMO, 'hello.elf': HELLO, 'autoboot.txt': b'Demo.ELF\n'}, '', ['starting demo.elf', *STARTED, 'VPC-DEMO: start'], 8, folder='apps')
-session('autoboot of capitals', {'DEMO.ELF': DEMO, 'HELLO.ELF': HELLO, 'AutoBoot.Txt': b'demo.elf'}, '', ['starting DEMO.ELF', *STARTED, 'VPC-DEMO: start'], 8)
-session('long name', {'hello.elf': HELLO, LONG: DEMO}, '2:DOWN 3:SHUTTER', ['2 programs', f'starting {LONG}', *STARTED, 'VPC-DEMO: start'], 9)
-session('two alike', {'Program one.elf': HELLO, 'Program two.elf': DEMO}, '2:DOWN 3:SHUTTER', ['starting Program two.elf', *STARTED, 'VPC-DEMO: start'], 9)
+session('capitals', {'DEMO.ELF': DEMO}, '2:SHUTTER', ['1 programs', 'starting DEMO.ELF', *DEMO_STARTED], 8, folder='APPS')
+session('small letters, noted by flags', {'demo.elf': DEMO}, '2:SHUTTER', ['1 programs', 'starting demo.elf', *DEMO_STARTED], 8, folder='apps', flags=True)
+session('mixed letters', {'Mixed Case Demo.Elf': DEMO}, '2:SHUTTER', ['1 programs', 'starting Mixed Case Demo.Elf', *DEMO_STARTED], 8, folder='Apps')
+session('autoboot in other letters', {'demo.elf': DEMO, 'hello.elf': HELLO, 'autoboot.txt': b'Demo.ELF\n'}, '', ['starting demo.elf', *DEMO_STARTED], 8, folder='apps')
+session('autoboot of capitals', {'DEMO.ELF': DEMO, 'HELLO.ELF': HELLO, 'AutoBoot.Txt': b'demo.elf'}, '', ['starting DEMO.ELF', *DEMO_STARTED], 8)
+session('long name', {'hello.elf': HELLO, LONG: DEMO}, '2:DOWN 3:SHUTTER', ['2 programs', f'starting {LONG}', *DEMO_STARTED], 9)
+session('two alike', {'Program one.elf': HELLO, 'Program two.elf': DEMO}, '2:DOWN 3:SHUTTER', ['starting Program two.elf', *DEMO_STARTED], 9)
 session('autoboot short', {'demo.elf': DEMO, 'hello.elf': HELLO, 'AUTOBOOT.TXT': b'demo.elf\r\n'}, '', ['starting demo.elf', *STARTED], 8)
 session('autoboot long', {'hello.elf': HELLO, LONG: DEMO, 'Autoboot.txt': b'\xef\xbb\xbf' + LONG.encode()}, '', [f'starting {LONG}', *STARTED], 8)
 session('autoboot stopped', {'demo.elf': DEMO, 'AUTOBOOT.TXT': b'demo.elf'}, '2:DOWN', ['demo.elf Ok'], 7, never=['starting'])
