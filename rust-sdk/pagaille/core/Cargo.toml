@@ -1,0 +1,17 @@
+[package]
+name = "pagaille-core"
+version = "0.1.0"
+edition = "2024"
+description = "La Grande Pagaille: circuits, vehicles, races and pictures. no_std, integers only, no hardware"
+publish = false
+
+[lib]
+bench = false
+
+[dependencies]
+# fixed point, polygons, letters, and the keys read beside UP
+drive-core = { path = "../../drive/core" }
+embedded-graphics = "0.8"
+
+[profile.dev]
+opt-level = 2
