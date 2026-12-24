@@ -15,9 +15,11 @@ set -eu
 cd "$(dirname "$0")"
 rm -rf emu-out; mkdir -p emu-out
 ROOT=../..
-# the screen's colour conversion, against the plain way of doing it, on the computer
-rustc --edition 2024 --test -O ../apx/src/nv21.rs -o emu-out/nv21 2> emu-out/nv21.txt && emu-out/nv21 >> emu-out/nv21.txt 2>&1 && echo "colour conversion: as expected" \
-    || { echo "PROBLEM: colour conversion"; tail -5 emu-out/nv21.txt; }
+# the screen's colour conversion and the sounds' mixing, against the plain way of doing them, on the computer
+for part in nv21 voice; do
+    rustc --edition 2024 --test -O ../apx/src/$part.rs -o emu-out/$part 2> emu-out/$part.txt && emu-out/$part >> emu-out/$part.txt 2>&1 && echo "$part: as expected" \
+        || { echo "PROBLEM: $part"; tail -5 emu-out/$part.txt; }
+done
 PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/devices-linked.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
 python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm
 python3 -c "import sys; sys.stdout.buffer.write(bytes((i*7+i//251)&255 for i in range(5000)))" > emu-out/hello.txt
@@ -34,7 +36,8 @@ $EMU --paper-sensor out:14 --key 4:UP:0.2 --key 12:UP:0.2 --key 17:UP:0.2 --seco
 cp emu-out/card.img emu-out/card-usb.img
 $EMU --sd emu-out/card-usb.img --usb emu-out/usb --key 4:BACK:0.2 --key 6:SHUTTER:0.2 --seconds 8 > emu-out/usb.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-webcam.img
-$EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 4:BACK:0.2 --key 6:PRINT:0.2 --seconds 11 > emu-out/webcam.log 2>&1 || true &
+$EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 4:BACK:0.2 --key 6:PRINT:0.2 --key 6.8:UP:1 --key 8.3:UP:0.1 \
+    --seconds 11 > emu-out/webcam.log 2>&1 || true &
 # the webcam with the way in over endpoint 0 asked in the middle of video frames (apx's usblink.rs)
 for how in link leave; do
     cp emu-out/card.img emu-out/card-webcam-$how.img
@@ -74,6 +77,8 @@ expect webcam-leave 'vendor request INFO' 'frame 640x480 of' 'to its loader, in 
 expect webcam 'product "JT5295 SDK Camera"' 'frame 640x480 of' 'video closed in the middle of a frame' 'no frame for [0-9]* ms: .*resetting it' \
     'uvc s0: busy' 'frame 320x240 of' 'video closed in the middle of a frame' 'frame 640x480 of' 'microphone: [0-9]* samples, peak [1-9][0-9][0-9]' \
     'devices: webcam over' 'USB host: 9 video frames'
+# UP held 1 s with the band hidden only shows it, the next press is one step
+[ "$(grep -o 'apx: exposure: .* chosen' emu-out/webcam.log)" = 'apx: exposure: fixed 16 ms chosen' ] || echo "PROBLEM: webcam: exposure keys"
 
 # the printed photo: what the head got is the page in memory, and the page is what a model written from the stock code apart from photo.rs gives
 python3 ../apx/tools/check_head.py emu-out/camera.head --buffer emu-out/photo-page.raw --lines 512 --expect-lines 512 > emu-out/camera.head.txt || true

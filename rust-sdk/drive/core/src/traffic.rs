@@ -27,9 +27,9 @@ pub fn light_for(edge: u16, time: u32) -> u8 {
 /// What may be driven now (1/256 m/s), given the bends in the next 48 m of a way. `side`: how much of a push to the side, 1/256 m/s2.
 pub fn bend_speed(edge: u16, next: u16, s: i32, side: i32) -> i32 {
     let mut most = 40 * 256;
-    let mut h = map::ahead(edge, next, s - 256).2;
+    let mut h = map::heading_ahead(edge, next, s - 256);
     for i in 0..6 {
-        let g = map::ahead(edge, next, s + (i + 1) * 5 * 256).2;
+        let g = map::heading_ahead(edge, next, s + (i + 1) * 5 * 256);
         let turn = wrap(g - h).abs();
         h = g;
         if turn > 200 {
@@ -133,8 +133,8 @@ impl Traffic {
             }
             let c = &mut self.cars[i];
             // front and rear axle on the lane
-            let (fx, fz, _) = map::ahead(c.edge, c.next, c.s + 330);
-            let (rx, rz, _) = map::along(c.edge, c.s - 330);
+            let (fx, fz) = map::ahead(c.edge, c.next, c.s + 330);
+            let (rx, rz) = map::point(c.edge, c.s - 330);
             c.x = (fx + rx) / 2;
             c.z = (fz + rz) / 2;
             c.heading = heading(fx - rx, fz - rz);
@@ -207,7 +207,7 @@ impl Traffic {
         // two that wait for each other on a junction for a quarter of a minute: let one pass
         let ghost = me.is_some_and(|i| self.cars[i].stood > 15 * 8 && EDGES[edge as usize].junction != 0 && s > STOP + 60);
         // noses and tails of those near enough to matter, with their speeds
-        let here = map::along(edge, s);
+        let here = map::point(edge, s);
         let mut ends = [(0, 0, 0); 2 * CARS + 2];
         let mut n = 0;
         let mut add = |x: i32, z: i32, h: i32, v: i32| {
@@ -228,7 +228,7 @@ impl Traffic {
         }
         for k in 1..=8 {
             let d = k * 3 * 256;
-            let (x, z, _) = map::ahead(edge, next, s + d);
+            let (x, z) = map::ahead(edge, next, s + d);
             for &(ox, oz, v) in &ends[..n] {
                 let (dx, dz) = (ox - x, oz - z);
                 if dx.abs() < 480 && dz.abs() < 480 && dx * dx + dz * dz < 480 * 480 {
@@ -302,7 +302,7 @@ impl Traffic {
 }
 /// Is the player within 7 m of the middle of the junction of this lane?
 fn in_junction(lane: u16, p: (i32, i32, i32, i32)) -> bool {
-    let (x, z, _) = map::along(lane, 0);
+    let (x, z) = map::point(lane, 0);
     let (dx, dz) = crate::render::DIRS[(EDGES[lane as usize].from & 3) as usize];
     (p.0 - x - dx * 16 * 256).abs() < 7 * 256 && (p.1 - z - dz * 16 * 256).abs() < 7 * 256
 }

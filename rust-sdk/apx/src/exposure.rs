@@ -1,9 +1,12 @@
 //! The exposure as the user sets it on a video or webcam page, and a band that shows the one in use. Feature `video`.
 //!
 //! AUTO first: the sensor's automatic exposure, under the program's cap ([`Camera::set_longest_exposure`]). Then fixed exposures
-//! of 1, 2, 4, 8, 16, 33, 50 and 80 ms ([`Camera::set_fixed_exposure`]). UP: longer, DOWN: shorter, one step a press, slowly on
-//! while held, stopping at both ends; below 1 ms is AUTO. UP out of AUTO goes to the first step longer than what the sensor is
+//! of 1, 2, 4, 8, 16, 33, 50 and 80 ms ([`Camera::set_fixed_exposure`]). While the band is hidden, a press of UP or DOWN only
+//! shows it, also if held. While it shows: UP longer, DOWN shorter, one step a press, slowly on while held, stopping at both ends; below 1 ms is AUTO. UP out of AUTO goes to the first step longer than what the sensor is
 //! using. The band shows what the sensor's registers say, so in AUTO its mark moves by itself.
+//!
+//! A program whose loop keeps the CPU for more than 5 ms (a webcam's does) needs the SDK built with `APX_ADC_SPARSE_POLL=1`:
+//! without it key readings are given up, and a held key is seen released and pressed again.
 //!
 //! Keep one `Exposure` for the whole run: the choice then survives a change of lens and leaving the page.
 //!
@@ -53,14 +56,16 @@ pub struct Exposure {
     /// The lines the sensor was using, and when that was read.
     lines: Option<u16>,
     read: Option<Instant>,
-    logged: Option<usize>,
+    logged: usize,
     bounces: u32,
+    /// The key held is the press that brought the band up: it does not repeat.
+    showing_only: bool,
 }
 
 impl Exposure {
     /// `automatic`: the cap of AUTO, in steps of 10 ms.
     pub fn new(automatic: u8) -> Exposure {
-        Exposure { automatic, chosen: None, repeat: Repeat::new(), released: [None; 2], changed: None, lines: None, read: None, logged: None, bounces: 0 }
+        Exposure { automatic, chosen: None, repeat: Repeat::new(), released: [None; 2], changed: None, lines: None, read: None, logged: MS.len(), bounces: 0, showing_only: false }
     }
     /// The user's fixed exposure in ms; `None`: AUTO.
     pub fn chosen(&self) -> Option<u32> {
@@ -90,12 +95,20 @@ impl Exposure {
         } else if self.released[which].is_some_and(|at| e.ticks.wrapping_sub(at) < BOUNCE_TICKS) {
             self.bounces += 1;
         } else {
-            self.step(e.key, camera);
+            self.showing_only = !self.showing();
+            if self.showing_only {
+                self.read(camera);
+                self.changed = Some(Instant::now());
+            } else {
+                self.step(e.key, camera);
+            }
         }
     }
     /// Steps again while UP or DOWN is held, and reads the sensor while the band shows. Call it often.
     pub fn poll(&mut self, camera: &mut Camera) {
-        if let Some(key) = self.repeat.poll(|_| REPEAT_MS) {
+        if let Some(key) = self.repeat.poll(|_| REPEAT_MS)
+            && !self.showing_only
+        {
             self.step(key, camera);
         }
         if !self.showing() {
@@ -131,7 +144,7 @@ impl Exposure {
     }
     /// The value, once it has stopped changing, not once a step: the log is a small ring.
     fn log(&mut self) {
-        if self.changed.is_none() || self.logged == Some(self.chosen.map_or(MS.len(), |n| n)) {
+        if self.logged == self.chosen.unwrap_or(MS.len()) {
             return;
         }
         let tenths = tenths(self.lines.unwrap_or(0));
@@ -140,7 +153,7 @@ impl Exposure {
             Some(n) => println!("apx: exposure: fixed {} ms chosen, the sensor says {whole}.{tenth} ms ({bounces} repeated presses ignored)", MS[n]),
             None => println!("apx: exposure: AUTO chosen, the sensor says {whole}.{tenth} ms ({bounces} repeated presses ignored)"),
         }
-        self.logged = Some(self.chosen.map_or(MS.len(), |n| n));
+        self.logged = self.chosen.unwrap_or(MS.len());
     }
     /// Whether the band belongs on the screen.
     pub fn showing(&self) -> bool {

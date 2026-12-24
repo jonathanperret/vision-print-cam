@@ -45,6 +45,13 @@ The values of key pairs were measured on the camera (`re/keys/README.md`).
   UP alone: hence M to the right and PRINT for the view (owner, 2026-12-24; the other way round before).
 - DOWN cannot be read beside UP (2 counts): UP wins. DOWN pressed while SHUTTER is held is not read; a brake already on stays on.
 - Beside POWER nothing can be read.
+- The keys are read all through the picture, after each thing drawn (`multikeys::Reader`: it takes a reading that has ended and starts the
+  next, inlined, because the functions of the SDK called that often cost the instruction cache more than one frame per second). For the horn, three
+  readings within a millisecond are enough, and `apx::sound` starts a sound 2 ms ahead of the one being played, in what is already mixed.
+  From press to horn: about 190 ms before (170 to 230 on the owner's recording of the camera, 158 to 216 in the emulator); 4 to 10 in the
+  emulator since 2026-12-24, and 6 to 13 on the camera (five presses recorded by the owner, to 2 or 3 ms: the key's own click covers the
+  first milliseconds; no crackle). Letting go takes 40: the decoder decides, so that a bouncing contact does not sound twice. In all it costs
+  0.6 frame per second in 17.5.
 
 ## Parts
 

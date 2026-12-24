@@ -22,7 +22,8 @@ those of plain English: accented Latin letters lose their accent, other characte
 Ran on the camera (2026-12-24, build `375b02571cae286a`), over USB and from the clip, with one 2 GB FAT32 card: all eight programs read with the right
 checksum, `demo` under a long name, `doom` and `DRIVE.ELF` started. The build before it, with the same card code, reported "no card" when the card was pulled out and listed the
 programs again once it was back. The build `25937a2b927931bd` ran the same day (owner): back to the list from `hello`, `doom`, `windup`, `pd1000` twice in a row and after a print in `DRIVE.ELF`, from the clip too; the USB link
-answered after a return; with the card out the camera turned off; no old picture seen when a program starts. Not tried on the camera: other cards, FAT16, `AUTOBOOT.TXT`, a card pulled out during a read. The list moves at 30 frames per second, with 23 ms of work each, 14 of them the conversion of the picture (`tools/apxd.py logs` gives the
+answered after a return; with the card out the camera turned off; no old picture seen when a program starts. The build `4616a67e310e2c5e`, with the kernel at the top of the RAM and the programs' pictures,
+ran the same day (owner): from the clip, eleven programs with their pictures, back to the list from `windup`, `doom` and `camera`. Not tried on the camera: other cards, FAT16, `AUTOBOOT.TXT`, a card pulled out during a read. The list moves at 30 frames per second, with 23 ms of work each, 14 of them the conversion of the picture (`tools/apxd.py logs` gives the
 same figures on the camera). Whole files are checked while the list is on the screen and nothing moves.
 
 ## The kernel
@@ -41,7 +42,7 @@ Memory (`launcher.ld`), all at the top of the RAM:
 | `0x023f9000` | kernel, 28 KB, to the end (24,208 bytes used, 21,060 of them in the file) | yes |
 | `0x023e9000` | stack, 64 KB: the menu's, then the kernel's, then the program's, then the kernel's again | no |
 | `0x023b3000` | menu and SDK | yes |
-| `0x02347000` | heap, variables, screen buffers | no, but the variables are cleared |
+| `0x02327000` | heap, variables, screen buffers | no, but the variables are cleared |
 
 Starting a program: its file is checked whole and the menu turns the screen off; then the kernel leaves the USB, reads each piece of the
 program from the card straight to its place, over the menu if need be, clears the memory the file asks to have cleared after it, and goes to the
@@ -83,10 +84,16 @@ The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `
 Each program's `make` gives `build/NAME.elf`: `hello` (`example`), `demo`, `previewr` (`preview-rs`), `keys` (`keymeasure`), `devices`, `camera` (`camera-app`), `pd1000`,
 `drive` and `windup`; `doom/image/` has `doom.elf`, which holds the game data. All but `previewr` are in Git.
 
-They are ordinary ELF files, as `readelf -hlnW` shows, without symbols or sections, and with a note: the camera they are for, a build ID and a
+They are ordinary ELF files, as `readelf -hSlnW` shows, without symbols, and with a note: the camera they are for, a build ID and a
 checksum of the whole file. [tools/program_file.py](../../tools/program_file.py) makes them from what the linker wrote
 (`build/...-linked.elf`, never in Git) and describes the format. The menu lists any other `.elf` file too, and says why it does not start it.
 A program does not have to be in small letters or have a short name.
+
+A program's file can hold a picture of 96 x 72 pixels, which the list shows at half size and the page before the start whole. It is
+`thumbnail.png` in the program's folder; `make` puts it in, or `python3 tools/program_file.py thumbnail NAME.elf PICTURE` without building anything.
+Without one the list shows the first letter of the name. It is the menu that reads it (`src/thumbnail.rs`), 11 KB at the start of the file: the kernel
+is the same as before the pictures, so a launcher and programs from before and after work together. Up to 32 programs have their picture in the list.
+Tried in the emulator only.
 
 ## Starting at power-on (removed)
 
