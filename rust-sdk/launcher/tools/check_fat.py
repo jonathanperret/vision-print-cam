@@ -307,10 +307,12 @@ def programs():
 
 def way_back():
     """The launcher's own file, loaded by the kernel that stayed in RAM: its piece for the kernel is compared, not loaded."""
-    launcher, kernel = HERE.parent / 'build/launcher.elf', HERE.parent / 'build/kernel.bin'
-    if not kernel.exists():
-        print('no build/kernel.bin: the way back is not tested')
-        return
+    launcher = HERE.parent / 'build/launcher.elf'
+    # The launcher's build.rs has it written in its own output folder, whose name changes (tools/vpc/src/kernel.rs): the last one built.
+    kernels = sorted((HERE.parents[1] / 'target').glob('*/*/build/vpc-launcher*/**/out/kernel.bin'), key=lambda p: p.stat().st_mtime)
+    if not kernels:
+        sys.exit('PROBLEM  no kernel.bin in rust-sdk/target: build the launcher first (vpc build launcher)')
+    kernel = kernels[-1]
     good, running = launcher.read_bytes(), OUT / 'kernel.bin'
     _, build, entry, pieces = program_file.parse(good)
     menu, own = ([p for p in pieces if (p[0] >= 0x023f9000) == there] for there in (False, True))

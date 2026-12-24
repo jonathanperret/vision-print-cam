@@ -17,6 +17,9 @@ use alloc::vec::Vec;
 /// pins (0x9000 = 0x01115205), and 0x103834, the SD card. The ROM's reset code proper (0x100300, reached from
 /// 0x104864) is not in the dump (its first 0x400 bytes read zero), so which of the three it tries first is not known.
 pub const ROM_SPI_BOOT: u32 = 0x0010_37bc;
+/// The ROM's SD card boot routine (table at 0x10670c: the pins of the camera's card slot). Whether the hidden reset code tries it, and
+/// whether before the flash, is **not known**: starting here only shows what the routine does with a card.
+pub const ROM_SD_BOOT: u32 = 0x0010_3834;
 /// The stack the ROM's reset stub sets (0x104864).
 pub const ROM_STACK: u32 = 0x0000_4f6c;
 /// Where the SPI boot routine returns to if it finds nothing to boot: not a real address, the emulator stops there.
@@ -59,6 +62,8 @@ struct Entry {
 }
 #[derive(Default)]
 pub struct Stock {
+    /// When selector 0 (SPR 0x8868 bit 5), the image sensors' supply, was switched on.
+    pub(crate) selector0_at: f64,
     timers: [Timer; 4],
     /// Interrupt handlers running, the innermost last: at most one of each vector.
     entries: Vec<Entry>,
@@ -82,11 +87,20 @@ impl<H: Host> Emu<H> {
     /// at its start, 0x54 bit 5, 0x58 bit 3 and 0x5a bit 3, clear: INFERRED), PC in the BootROM's SPI boot routine.
     pub fn stock_reset(&mut self) {
         self.sprv.fill(0);
+        for (a, b) in self.lab_options().map(|o| o.spr.clone()).unwrap_or_default() {
+            self.sprv[a as usize] = b; // --spr: what a register holds at power-on is mostly not known
+        }
         self.sram.fill(0);
         (self.pm[0x40], self.pm[0x44]) = (0x02, 0x10);
         self.pm[0x54] &= !0x20;
         self.pm[0x58] &= !0x08;
         self.pm[0x5a] &= !0x08;
+        if self.lab_options().is_some_and(|o| o.alarm_wake) {
+            self.pm[0x58] |= 0x21;
+            self.pm_ram[4..8].copy_from_slice(b"RTCA");
+            self.rtc = 851_428_800; // the clock as for a launch: 24 December 2026, 12:00
+            self.alarm_pending = true;
+        }
         self.rom_exec = true;
         self.stock = Some(Box::new(Stock::default()));
         // On-chip memory above the 64 KiB the RAM launches use: the application copies a 796-byte table to

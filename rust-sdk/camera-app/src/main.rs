@@ -164,7 +164,7 @@ impl App {
         livedisk::start();
         usblink::offer_handover();
         app.apply_volume();
-        app.clock.start(&app.settings, jt5295::rt::alarm_from_flash());
+        app.clock.start(&app.settings, jt5295::cold::alarm_at_start());
         app
     }
 

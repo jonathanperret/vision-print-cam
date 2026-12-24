@@ -83,7 +83,7 @@ The application is meant to be in the flash. The power chip's alarm is set (`apx
 a camera that was turned off back on; so the camera turns itself off when unused, alarm or not (never while it rings). Run from
 RAM, a camera that is off wakes into the stock firmware instead. At its start the program rings if the clock is within three
 minutes past the alarm's time, or a snooze's, unless the alarm was stopped or set since (`alarm-done`, `alarm-snooze` in the
-settings file). Within ten minutes if the starter in the flash found the chip's alarm pending (`rt::alarm_from_flash`); whether
+settings file). Within ten minutes if the chip's alarm was pending when the program started (`jt5295::cold::alarm_at_start`); whether
 that bit is still there after the alarm has switched the camera on is not known. The settings are on the card: without the card
 there is no alarm.
 

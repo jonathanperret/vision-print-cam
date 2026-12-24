@@ -101,9 +101,11 @@ fn usage() -> ! {
          \x20 --ram-at T:ADDR:FILE   put a file in RAM at emulated time T, address in hex (as writing to a running program over USB)\n\
          \x20 --restart              on a watchdog reset a program asks for, switch on again from the flash (default: stop there)\n\
          \x20 --from-flash           start FILE.elf as the starter in the flash does, with r7 = 'SPIB'\n\
-         \x20 --r8 HEX              with --from-flash, the word the starter hands on: the power chip's control word as it found it\n\
          \x20 --no-flash, --bootrom FILE, --no-bootrom,\n\
          \x20 --flash-id HEX        the flash chip's identity (default 5e4015, this project's camera; another 211646 has 856015)\n\
+         \x20 --boot-card           without a program: start in the BootROM's card routine (with --sd) instead of its flash routine\n\
+         \x20 --sram-noise          without a program: the on-chip RAM starts with noise too\n\
+         \x20 --guard-boot          without a program: judge the writes as for a program (for our own flash images, not the stock one)\n\
          \x20 --flash-out FILE      at the end, write the 2 MiB flash there if the firmware changed it (never over the image it came from)\n\
          \x20 --ram-zero, -v, -vv\n\
          \x20 --no-watchdog         go on when the watchdog expires (default: stop there; the camera would restart)\n\
@@ -118,6 +120,7 @@ fn usage() -> ! {
          \x20 --spr A=V,...         register start values, hex [VPCEMU_SPR]\n\
          \x20 --adc1 N              ADC channel 1 (head thermistor) reads N [VPCEMU_ADC1]\n\
          \x20 --adc1-at T:N         ... and N from emulated time T on; several steps may be given [VPCEMU_ADC1_AT]\n\
+         \x20 --alarm-wake          without a program: switched on by the clock's alarm instead of a key [VPCEMU_ALARM_WAKE=1]\n\
          \x20 --timer3              timer 3 at 0x9830..0x9838 [VPCEMU_TIMER3=1]\n\
          \x20 --paper-sensor MODE   paper sensor on PA7 powered by PB6: present, none, out:T [VPCEMU_PAPER]\n\
          \x20 --head-log FILE       the invented thermal head's events (P M L S X lines) [VPCEMU_HEAD]\n\
@@ -360,7 +363,7 @@ fn main() {
     let mut usb_reader = false;
     let mut usb_keep = false;
     let mut usb_pipe = false;
-    let (mut restart, mut from_flash, mut r8) = (false, false, 0);
+    let (mut restart, mut from_flash) = (false, false);
     let mut usb_leave: Option<(u64, vpc_core::UsbLeave)> = None;
     let mut flash_out: Option<String> = None;
     let mut flash_id: Option<[u8; 3]> = None;
@@ -392,6 +395,7 @@ fn main() {
     let (mut flash, mut bootrom): (Option<String>, Option<String>) = (None, None);
     let (mut no_flash, mut no_bootrom, mut ram_zero, mut trace, mut profile, mut no_watchdog, mut no_guard, mut flash_writes) =
         (false, false, false, false, false, false, false, false);
+    let (mut from_card, mut sram_noise, mut judge) = (false, false, false);
     let (mut seconds, mut verbose, mut scale) = (0.0f64, 0u8, 1usize);
     let mut wav_path: Option<String> = None;
     let mut keys = Keys::default();
@@ -447,8 +451,10 @@ fn main() {
             "--no-flash" => no_flash = true,
             "--restart" => restart = true,
             "--from-flash" => from_flash = true,
-            "--r8" => r8 = u32::from_str_radix(&value(), 16).unwrap_or_else(|_| die("--r8 HEX")),
             "--no-bootrom" => no_bootrom = true,
+            "--boot-card" => from_card = true,
+            "--sram-noise" => sram_noise = true,
+            "--guard-boot" => judge = true,
             "--ram-zero" => ram_zero = true,
             "--no-watchdog" => no_watchdog = true,
             "--no-guard" => no_guard = true,
@@ -560,8 +566,8 @@ fn main() {
                 let n = u32::from_str_radix(&v, 16).ok().filter(|_| v.len() == 6).unwrap_or_else(|| usage());
                 flash_id = Some([(n >> 16) as u8, (n >> 8) as u8, n as u8]);
             }
-            "--timer3" | "--sensors" | "--dvp" => {
-                lab.set(if a == "--sensors" { "SENSOR" } else { &a[2..] }.to_ascii_uppercase().as_str(), "1").unwrap_or_else(|e| die(e));
+            "--timer3" | "--alarm-wake" | "--sensors" | "--dvp" => {
+                lab.set(if a == "--sensors" { "SENSOR" } else { &a[2..] }.replace('-', "_").to_ascii_uppercase().as_str(), "1").unwrap_or_else(|e| die(e));
                 lab_on = true;
             }
             _ => usage(),
@@ -653,7 +659,6 @@ fn main() {
             emu.enter(entry, DDR_BASE);
             if from_flash {
                 emu.r[7] = u32::from_be_bytes(*b"SPIB");
-                emu.r[8] = r8;
             }
             eprintln!("  entry 0x{:08x}", entry);
         }
@@ -662,7 +667,16 @@ fn main() {
                 die("without a program the camera boots from its flash: that needs the BootROM and the flash image");
             }
             emu.stock_reset();
-            eprintln!("power-on: BootROM {}, flash {}", bootrom, flash);
+            if sram_noise {
+                launch::fill_sram_noise(&mut emu);
+            }
+            emu.guard.judge_boot = judge;
+            if from_card {
+                emu.pc = vpc_core::ROM_SD_BOOT;
+                eprintln!("power-on: BootROM {}, started in its card routine; flash {}", bootrom, flash);
+            } else {
+                eprintln!("power-on: BootROM {}, flash {}", bootrom, flash);
+            }
         }
     }
 

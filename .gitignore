@@ -30,6 +30,7 @@ doom/image/build/
 # is build/NAME-linked.elf: a build product, not kept.
 *-linked.elf
 */emu-out/
+rust-sdk/jt5295/emu-out/
 */stock-listing.txt
 re/**/*stock-listing.txt
 .vscode/

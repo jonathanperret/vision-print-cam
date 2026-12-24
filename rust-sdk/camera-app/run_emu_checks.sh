@@ -21,7 +21,7 @@
 #   clock  the Horloge page: the alarm set for the next morning
 #   armedoff  unused for a minute with an alarm set: off all the same
 #   woken, rebooted  started just after the alarm's time: rings; after it was stopped: does not
-#   flagged, stale  five minutes after: rings if the starter says the chip's alarm is pending, else not
+#   alarmwake, stale  five minutes after: rings if the chip's alarm switched the camera on (no key, from a flash image), else not
 #   ring, stopalarm, unanswered  an alarm a minute ahead: snoozed with a key; stopped, its ticket printed; left alone, snoozing by itself
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
@@ -146,9 +146,13 @@ for s in woken rebooted; do python3 $ROOT/emu/tools/mkfat32.py emu-out/card-$s.i
 $EMU --sd emu-out/card-woken.img --sd-out emu-out/card-woken-after.img --key 5:SHUTTER:0.2 --seconds 9 --shot 4:emu-out/woken.png > emu-out/woken.log 2>&1 || true &
 $EMU --sd emu-out/card-rebooted.img --seconds 6 > emu-out/rebooted.log 2>&1 || true &
 printf 'alarm=11:55\nalarm-on=1\n' > emu-out/late.cfg
-for s in flagged stale; do python3 $ROOT/emu/tools/mkfat32.py emu-out/card-$s.img CAMERA.CFG=emu-out/late.cfg > /dev/null; done
-$EMU --sd emu-out/card-flagged.img --from-flash --r8 00220243 --key 5:DOWN:0.2 --seconds 9 > emu-out/flagged.log 2>&1 || true &
-$EMU --sd emu-out/card-stale.img --from-flash --r8 00220241 --seconds 6 > emu-out/stale.log 2>&1 || true &
+for s in alarmwake stale; do python3 $ROOT/emu/tools/mkfat32.py emu-out/card-$s.img CAMERA.CFG=emu-out/late.cfg > /dev/null; done
+# switched on from off by the clock's alarm: from a flash image, as jt5295's cold checks start it
+python3 $ROOT/emu/tools/mkcoldboot.py build/camera.elf emu-out/camera.bin > /dev/null
+$ROOT/emu/target/release/vpcemu --flash emu-out/camera.bin --guard-boot --sram-noise --spr 8840=ffffffff,8844=ffffffff,8848=ffffffff --timer3 --te-ms 16.7 \
+    --sensors --dvp --scene emu-out/busy.pgm --adc1 812 -v --alarm-wake --sd emu-out/card-alarmwake.img --key 5:DOWN:0.2 --seconds 9 --shot 4:emu-out/alarm-wake.png \
+    > emu-out/alarmwake.log 2>&1 < /dev/null || true &
+$EMU --sd emu-out/card-stale.img --seconds 6 > emu-out/stale.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --seconds 66 > emu-out/idle.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66 > emu-out/plugged.log 2>&1 || true &
 wait
@@ -183,7 +187,7 @@ expect flash '2 applications' 'starting demo.elf' 'watchdog control = 0x39' 'res
 expect woken 'alarm: ringing at 12:00, from the start' 'alarm: stopped, off'
 expect rebooted 'alarm: next 2026-12-25 11:58' 'camera: build'
 ! grep -q 'alarm: ringing' emu-out/rebooted.log || echo 'PROBLEM: rebooted: rings again'
-expect flagged 'alarm: ringing at 12:00, from the start, 30[0-9] s late, chip pending true' 'alarm: snoozed to 12:09'
+expect alarmwake 'cold start: supplies were off, chip not set up, alarm pending' 'alarm: ringing at 12:00, from the start, 30[0-9] s late, chip pending true' 'alarm: snoozed to 12:09'
 expect stale 'alarm: next 2026-12-25 11:55' 'camera: build'
 ! grep -q 'alarm: ringing' emu-out/stale.log || echo 'PROBLEM: stale: rings'
 expect films 'play back: 2 files' 'MOV00002.AVI: Film vide' 'MOV00001.AVI: Film illisible'

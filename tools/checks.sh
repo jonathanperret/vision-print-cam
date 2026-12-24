@@ -12,6 +12,7 @@ bad=0
 for name in "$@"; do
     case $name in
         demo) dir=rust-sdk/demo run="./run-emu.sh panic" ;;
+        cold) dir=rust-sdk/jt5295 run=./run_cold_checks.sh ;;
         devices|camera-app|drive|windup|pagaille|launcher|pd1000) dir=rust-sdk/$name run=./run_emu_checks.sh ;;
         wasm) dir=emu run="node tools/program-check.mjs" ;;
         browser) dir=emu run="node tools/browser-check.mjs $OUT/browser" ;;
