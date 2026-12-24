@@ -20,7 +20,7 @@ Everything passes in the emulator, which was itself written from the C drivers i
 | P4 | `devices`: both lenses, a photo saved, the USB disk written from the Mac and ejected, the webcam opened, closed, resized, with sound; pull the card out once | sensors, card writes, USB. The C driver reset a silent webcam endpoint once a second; ours does not: a picture that freezes for good is the sign it was needed |
 | P5 | `devices`: print a photo; `windup`: its sheet | printer timing without the C code around it |
 | P6 | `media`: record and play a film, the microphone; then an exFAT card | writing speed (the emulator proves nothing about it), sound rate, exFAT |
-| P8 | `doom/image/doom.elf`: title, sound, E1M1, UP + SHUTTER + BACK or M, POWER held 3 s; `apxd.py logs` for the frame rate | the game in C on the Rust drivers; the key readings, whose limits are about 4 counts apart |
+| P8 | `doom/image/doom.elf`, with `doom.wad` beside it in `APPS`: title, sound, the nine levels (time to load, in the log), saving a game, UP + SHUTTER + BACK or M, POWER held 3 s; `apxd.py logs` for the frame rate | the game in C on the Rust drivers; the key readings, whose limits are about 4 counts apart |
 | P7 | `cargo vpc broker` in place of `camusb.py` (needs the owner's sudo), then `cargo vpc camdump` | after this the Python tools can go |
 
 ## The CPU itself (background: `re/cpu.md`)

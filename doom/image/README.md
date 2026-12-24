@@ -1,8 +1,14 @@
 # The DOOM image
 
-`doom.elf`, for `/APPS` on a memory card, `cargo vpc launch`, the emulator and its web page. Its source is our fork of the DOOM port,
-[Action_Digital_Kids_Camera_DOOM at commit `cdde892`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/cdde8927c7e65f38b2ac5b331f09859719b0b996) (branch `pure-rust`; GPL v2, see its LICENSE),
-built by this repository's [Makefile](Makefile); build `fc73da3fac974702`. The page's workflow does not build it, so the image is kept here.
+All nine levels of the shareware episode, secret level and ending included: `doom.elf`, the program, and `doom.wad`, the game data. **Both go in the folder `APPS` of the
+memory card**; the program may also be started with `cargo vpc launch`, but the data is always read from the card, one level at a time (0.5 to 1 MB
+between two levels, 2.2 MB of RAM at most). Without the file, or without a card, the program says so and waits for it.
+
+Its source is our fork of the DOOM port,
+[Action_Digital_Kids_Camera_DOOM at commit `3dd0a50`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/3dd0a508f4096c7fec33ef777c5b2cf50e795656) (branch `episode1`; GPL v2, see its LICENSE),
+built by this repository's [Makefile](Makefile); build `86cc72b968934391`. The page's workflow does not build it, so both files are kept here.
+
+Saved games (the level, weapons and ammunition, as on the GBA; not the place in the level) and the settings are in `APPS/doom.sav`, which the game writes.
 
 The game is C. All that is under it is Rust, from this repository: [rust-sdk/doom-platform](../../rust-sdk/doom-platform/platform.h), a static library on
 `apx` and `jt5295`, with the start-up code, clock, screen, sound, keys, USB link, heap and the way back to the launcher. Until 2026-12-24 that was the C SDK, with
@@ -24,10 +30,10 @@ together; SHUTTER with DOWN; and DOWN, BACK, M and PRINT two at a time. Not told
 beside POWER. UP + SHUTTER + BACK or M rests on computed values, 4 counts apart, not measured ones, and works on the camera ([re/keys](../../re/keys/README.md)). The
 decoder is `firmware/port/ladder_vision211646.h` in the fork. That was the build before, `aac05033b052d508`; this one has the same decoder, on readings from the Rust driver.
 
-This build is **emulator only so far**. There, over the same 45 s of play (`--te-ms 19.04`), it draws 33.9 to 35.0 frames per second in
-the stretches of 5 s after the start of the map, where `aac05033b052d508` drew 31.7 to 35.0.
+This build is **emulator only so far** (2026-12-24). There a build that plays itself (`make TOUR=6`, `firmware/port/tour.c` in the fork) went through all nine levels, the
+secret one from E1M3 and back to E1M4, to the end of the episode, and never asked for data that was not loaded. The one-level build before it is in Git
+up to commit `4d35e28`.
 
-The image holds game data: id Software's shareware DOOM, converted and cut down to E1M1, and the music scores and instrument table taken from
-it. DOOM is © 1993 id Software. The data is covered neither by the GPL nor by our licence; it is included on the strength of id Software's
-long-standing statement that the shareware data is freely distributable. The original `doom1.wad`, the tools that extract the music and the
-scripts for the other maps of episode 1 are in the fork (`wad/`, `tools/music/`, `tools/e1maps/`).
+`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/3dd0a508f4096c7fec33ef777c5b2cf50e795656/wad/README.md)
+says how it is made. `doom.elf` has the instrument table taken from the same game. DOOM is © 1993 id Software. The data is covered neither by the GPL nor by our licence; it is
+included on the strength of id Software's long-standing statement that the shareware data is freely distributable. The original `doom1.wad` is in the fork (`wad/`).

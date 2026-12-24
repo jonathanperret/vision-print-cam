@@ -15,6 +15,10 @@ const seconds = Number(option("--seconds") ?? session.SESSION_SECONDS), rgbaDir 
 
 const vpc = await Vpc.load(readFileSync(join(web, "vpc.wasm")));
 vpc.addFile("program.elf", readFileSync(join(here, "..", "..", session.SESSION_PROGRAM)));
+if (session.SESSION_CARD) {
+    const [path, file] = session.SESSION_CARD.split("=");
+    vpc.addCardFile(path, readFileSync(join(here, "..", "..", file)));
+}
 process.stderr.write(vpc.launch());
 for (const k of session.SESSION_KEYS.split(" ")) { const [at, name, d] = k.split(":"); vpc.scriptKey(Number(at), Number(d), KEY_NAMES.indexOf(name)); }
 

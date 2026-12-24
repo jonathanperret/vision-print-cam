@@ -45,7 +45,8 @@ No crates are downloaded: the workspace has no dependencies outside itself.
 The emulator starts the camera with what it is given: the contents of the flash, of the RAM, and an entry point. A program's `.elf` file
 gives the last two. Nothing in the emulator is particular to one program.
 
-    target/release/vpcemu ../doom/image/doom.elf --seconds 9 --shot 6:/tmp/title.png --key 6.5:PRINT:0.2 --shot 8:/tmp/menu.png
+    python3 tools/mkfat32.py /tmp/card.img APPS/doom.wad=../doom/image/doom.wad
+    target/release/vpcemu ../doom/image/doom.elf --sd /tmp/card.img --seconds 9 --shot 6:/tmp/title.png --key 6.5:PRINT:0.2 --shot 8:/tmp/menu.png
     target/release/vpcemu --seconds 6 --shot 5:/tmp/menu.png        # switched on: the BootROM boots the flash, here the stock firmware
 
 | Option | What |

@@ -23,6 +23,10 @@ const RUNS = [
         card: { "APPS/demo.elf": "rust-sdk/demo/build/demo.elf", "APPS/hello.elf": "rust-sdk/example/build/hello.elf" }, steps: [
         { at: 3.9, says: "launcher: card Ok(()), 2 programs", lit: 5000, what: "lists the two programs of its card" },
         { at: 9, says: "VPC-DEMO: MENU", lit: 20000, what: "SHUTTER starts the first of them" }] },
+    { name: "DOOM", file: "doom/image/doom.elf", keys: "4:SHUTTER:0.2 5:SHUTTER:0.2 6:SHUTTER:0.2 7:SHUTTER:0.2",
+        card: { "APPS/doom.wad": "doom/image/doom.wad" }, steps: [
+        { at: 3.9, says: "bytes always loaded", lit: 20000, what: "reads its data from the card and shows the title" },
+        { at: 11, says: "E1M1: ", lit: 20000, what: "a new game loads the first level" }] },
 ];
 
 let failures = 0;
