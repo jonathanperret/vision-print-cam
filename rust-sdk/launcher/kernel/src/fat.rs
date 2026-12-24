@@ -6,8 +6,8 @@ pub type Block = [u32; 128];
 
 pub trait Disk {
     fn sectors(&self) -> u32;
-    /// Reads `count` sectors from `first` on, in order, and gives each to `sink` once.
-    fn read(&mut self, first: u32, count: u32, sink: &mut dyn FnMut(&Block)) -> Result<(), Error>;
+    /// `go_on`: the next sector will be asked for next.
+    fn read(&mut self, sector: u32, go_on: bool) -> Result<&Block, Error>;
 }
 
 /// The mounted volume and the last sector read from its tables or folders.
@@ -37,8 +37,7 @@ impl Volume {
     pub fn hold(&mut self, disk: &mut dyn Disk, sector: u32) -> Result<&Block, Error> {
         if self.held != sector + 1 {
             self.held = 0;
-            let block = &mut self.block;
-            disk.read(sector, 1, &mut |b| *block = *b)?;
+            self.block = *disk.read(sector, false)?;
             self.held = sector + 1;
         }
         Ok(&self.block)
@@ -133,58 +132,39 @@ impl Volume {
 /// A file being read from its beginning to its end.
 #[derive(Clone, Copy)]
 pub struct File {
+    /// Sectors that follow each other on the card, from `sector` on, still to read; then it goes on at `cluster`.
+    run: u32,
+    sector: u32,
     cluster: u32,
-    /// The next sector in that cluster.
-    offset: u32,
-    /// Sectors still to read.
+    /// Sectors still to read in all.
     pub left: u32,
 }
 
 impl File {
-    pub const EMPTY: File = File { cluster: 0, offset: 0, left: 0 };
+    pub const EMPTY: File = File { run: 0, sector: 0, cluster: 0, left: 0 };
 
     pub fn open(cluster: u32, size: u32) -> File {
-        File { cluster, offset: 0, left: size.div_ceil(512) }
+        File { run: 0, sector: 0, cluster, left: size.div_ceil(512) }
     }
 
-    pub fn read_all(&mut self, volume: &mut Volume, disk: &mut dyn Disk, sink: &mut dyn FnMut(&Block)) -> Result<(), Error> {
-        while self.left != 0 {
-            self.read(volume, disk, u32::MAX, sink)?;
-        }
-        Ok(())
-    }
-
-    /// Reads up to `most` sectors that follow each other on the card.
-    pub fn read(&mut self, volume: &mut Volume, disk: &mut dyn Disk, most: u32, sink: &mut dyn FnMut(&Block)) -> Result<(), Error> {
-        let want = self.left.min(most);
-        if want == 0 {
-            return Ok(());
-        }
-        let first = volume.cluster_at(self.cluster)? + self.offset;
-        // As far as the clusters follow each other; `next` is the one after `last`.
-        let size = 1 << volume.shift;
-        let (mut last, mut next) = (self.cluster, 0);
-        let mut run = size - self.offset;
-        while run < self.left {
-            next = volume.after(disk, last)?;
-            if run >= want || next != last + 1 {
-                break;
+    /// The next sector; there must be one `left`.
+    pub fn next<'a>(&mut self, volume: &mut Volume, disk: &'a mut dyn Disk) -> Result<&'a Block, Error> {
+        if self.run == 0 {
+            self.sector = volume.cluster_at(self.cluster)?;
+            self.run = 1 << volume.shift;
+            while self.run < self.left {
+                let next = volume.after(disk, self.cluster)?;
+                let follows = next == self.cluster + 1;
+                self.cluster = next;
+                if !follows {
+                    break;
+                }
+                self.run += 1 << volume.shift;
             }
-            last = next;
-            run += size;
         }
-        let count = want.min(run);
-        disk.read(first, count, sink)?;
-        self.left -= count;
-        if count == run && self.left != 0 {
-            volume.cluster_at(next)?;
-            (self.cluster, self.offset) = (next, 0);
-        } else {
-            let at = self.offset + count;
-            self.cluster += at >> volume.shift;
-            self.offset = at & (size - 1);
-        }
-        Ok(())
+        let sector = self.sector;
+        (self.run, self.sector, self.left) = (self.run - 1, sector + 1, self.left - 1);
+        disk.read(sector, self.run != 0 && self.left != 0)
     }
 }
 

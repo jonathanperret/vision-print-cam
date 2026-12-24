@@ -20,7 +20,8 @@ pub fn load<H: Host>(emu: &mut Emu<H>, file: &[u8], note: &mut dyn FnMut(String)
     for (word, bytes) in sector.iter_mut().zip(file.chunks_exact(4)) {
         *word = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
     }
-    let header = elf::Header::read(&sector, file.len() as u32).map_err(|why| match why {
+    let mut header = elf::Header::EMPTY;
+    header.read(&sector, file.len() as u32).map_err(|why| match why {
         elf::Refusal::NotElf => "not an ELF file for the camera",
         elf::Refusal::NoNote => "an ELF file, but not made by tools/program_file.py: no note",
         elf::Refusal::OtherBoard => "made for another camera",

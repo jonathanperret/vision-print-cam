@@ -5,7 +5,7 @@ edition = "2024"
 description = "Lists the programs in the memory card's APPS folder and starts them (Vision Print Camera 211646)"
 publish = false
 
-# A static library linked by the Makefile with the SDK's start-up code, which calls `main` (see ../REPORT.md).
+# A static library, linked by the Makefile with the kernel. ../jt5295 starts it and calls `main`.
 [lib]
 name = "vpc_launcher"
 path = "src/lib.rs"
@@ -14,6 +14,7 @@ test = false
 bench = false
 
 [dependencies]
+jt5295 = { path = "../jt5295" }
 apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "te-sync"] }
 
 [profile.release]

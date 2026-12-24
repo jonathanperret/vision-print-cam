@@ -10,14 +10,14 @@ import re
 import sys
 from elftools.elf.elffile import ELFFile
 
-# Where each was found: the stock firmware's routine, or the SDK source for what starts a program.
+# Where each was found: the stock firmware's routine, or what it is.
 WRITES = {
     0x8840: '0205c3b8', 0x9280: '0205c3c4', 0x8344: '0205c3d0', 0x8100: '0205c3e8', 0x8080: '0205c3f8', 0x80c0: '0205c3f8', 0x8040: '0205c408 0205c488',
-    0x8000: 'sd.c: PA2 low',
+    0x8000: 'PA2 low',
     0x9880: '0205c494', 0x9884: '0205c4cc', 0x9888: '0205c4bc', 0x988c: '0205c628', 0x9890: '0205c7c8', 0x9894: '0205c7e4', 0x9898: '0205c608', 0x989c: '0205c610',
-    0x88e0: '0202a8dc, power.c: the power chip', 0x88ec: '0202a668, the same',
-    0x880c: '02027f6c 02027f88, watchdog.c', 0x8858: 'clock_pair.S', 0x885c: 'clock_pair.S', 0xa004: 'app_launch.c: USB pull-up',
-    0x181c: 'app_launch_tramp.S: caches', 0x180c: 'the same', 0x1814: 'the same', 0x1800: 'the same', 0x2000: 'the same'}
+    0x88e0: '0202a8dc: the power chip', 0x88ec: '0202a668, the same',
+    0x880c: '02027f6c 02027f88: the watchdog', 0x8858: 'the clock', 0x885c: 'the clock', 0xa004: 'USB pull-up',
+    0x181c: 'caches', 0x180c: 'the same', 0x1814: 'the same', 0x1800: 'the same', 0x2000: 'the same'}
 # Not the kernel's: the RAM's limits and the second 4 KB of the emptying of the data cache (kernel_jump).
 OTHERS = {0x02000000, 0x02001000, 0x02400000}
 
@@ -35,6 +35,13 @@ with open(sys.argv[1], 'rb') as f:
                 word = int.from_bytes(d[at:at + 4], 'little')
                 if 0x02000000 <= word <= 0x02400000 and not start <= word < end and word not in OTHERS:
                     problems.append(f'{s.name}+{at:#x}: address {word:#x}')
+
+    # The clock change waits inside one line of the instruction cache, while the RAM does not answer (../jt5295/src/clock.rs).
+    at = symbols['clock_down_critical']
+    text = elf.get_section_by_name('.text')
+    block = text.data()[at - text['sh_addr']:][:28].hex()
+    if at % 32 or block != '5c2820c2583020c2f401809cffff849c000024bcfeffff1300000015':
+        problems.append(f'the clock change at {at:#x} is not whole in a cache line, or not as it was: {block}')
 
 high, written = {}, set()
 for line in open(sys.argv[2]):

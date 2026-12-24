@@ -4,7 +4,13 @@ use crate::{spr::{self, fixed}, time};
 
 fn byte(value: u32) -> Option<u8> {
     fixed::write::<0x88ec>(value);
-    time::wait_while(164, || spr::read(0x88e0) & 8 != 0).then(|| spr::read(0x88ec) as u8)
+    let start = time::ticks();
+    while spr::read(0x88e0) & 8 != 0 {
+        if time::ticks().wrapping_sub(start) > 164 {
+            return None;
+        }
+    }
+    Some(spr::read(0x88ec) as u8)
 }
 fn transfer(address: u32, value: u8) -> Option<u8> {
     if spr::read(0x88e0) & 0x100 != 0 {
