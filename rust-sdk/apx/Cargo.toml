@@ -20,8 +20,6 @@ global-allocator = ["jt5295/global-allocator"]
 # The synthesiser on the speaker. A program without sound
 # turns this off (default-features = false).
 sound = []
-# The panel's tearing-effect synchronisation.
-te-sync = []
 # The devices. Off by default.
 # The SPI flash, read only.
 flash = []
@@ -38,7 +36,7 @@ print-modes = ["printer"]
 # A function of the program called between the printer's lines, to stop a job or show how far it is (Printer::print_with).
 print-hook = ["printer"]
 # The two image sensors, ready to use. Buffers: 230 KB, 450 KB.
-camera = ["sensor", "te-sync"]
+camera = ["sensor"]
 # JPEG: encoding camera frames, decoding files to the screen and the printer's page (see src/jpeg).
 # Buffers: 576 KB, and 115 KB of the heap for a Picture.
 jpeg = ["camera", "global-allocator"]

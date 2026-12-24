@@ -2,25 +2,47 @@
 //! Stock 0x02023858 resets the chip with 0x39.
 use crate::{exception, global::Global, spr};
 
-static ON: Global<bool> = Global::new(true);
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Off,
+    /// [`poll`] feeds it.
+    Automatic,
+    /// Only [`feed`] does.
+    Manual,
+}
+/// The mode, and the time selected.
+static MODE: Global<(Mode, u32)> = Global::new((Mode::Automatic, 5));
 
 pub fn start() {
-    ON.set(true);
-    poll();
+    MODE.set((Mode::Automatic, 5));
+    feed();
+}
+/// For work that must be cut short if the program hangs: the time `selector` (4 is about half a second), and nothing but [`feed`] feeds it.
+/// [`start`] ends this.
+pub fn manual(selector: u32) {
+    spr::write(0x880c, 0x5500);
+    MODE.set((Mode::Manual, selector & 7));
+    feed();
+}
+pub fn feed() {
+    let (mode, selector) = MODE.get();
+    if mode != Mode::Off {
+        spr::write(0x880c, 0x0005_0000 | selector);
+    }
 }
 pub fn poll() {
-    if ON.get() {
-        spr::write(0x880c, 0x0005_0005);
+    if MODE.get().0 == Mode::Automatic {
+        feed();
     }
 }
 pub fn stop() {
-    ON.set(false);
+    MODE.set((Mode::Off, 5));
     spr::write(0x880c, 0x5500);
 }
 /// Resets the chip.
 pub fn reset() -> ! {
     exception::expect_reset();
-    ON.set(false);
+    MODE.set((Mode::Off, 5));
     spr::write(0x880c, 0x39);
     loop {
         core::hint::spin_loop();

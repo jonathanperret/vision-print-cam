@@ -2,7 +2,7 @@
 //! All are plain functions called one after the other; adding one twice changes nothing.
 use crate::{global::Global, watchdog};
 
-const MOST: usize = 12;
+const MOST: usize = 24;
 struct List([Option<fn()>; MOST]);
 impl List {
     const NEW: Global<List> = Global::new(List([None; MOST]));

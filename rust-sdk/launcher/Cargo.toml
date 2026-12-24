@@ -14,7 +14,7 @@ test = false
 bench = false
 
 [dependencies]
-apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "te-sync"] }
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator"] }
 
 [profile.release]
 panic = "abort"
