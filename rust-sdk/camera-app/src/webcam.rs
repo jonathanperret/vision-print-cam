@@ -44,7 +44,6 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
     let (mut shown, mut state) = (0, WebcamState::Waiting);
     let (mut frames, mut arrived) = (0, None::<Instant>);
     let mut counted = (Instant::now(), 0, 0);
-    let mut power: Option<Instant> = None;
     let end = loop {
         apx::service();
         let now = webcam.poll(camera, &mut |luma, chroma, w, h, out| apx::jpeg::encode_into(luma, chroma, w, h, 70, out).ok());
@@ -81,7 +80,6 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
             exposure.event(&event, camera);
             match event.key {
                 Key::Back if event.pressed => back = true,
-                Key::Power => power = event.pressed.then(Instant::now),
                 Key::M if event.pressed => {
                     let started = camera.start(camera.lens().other());
                     println!("camera: webcam: lens {:?}, {started:?}", camera.lens());
@@ -90,7 +88,7 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
             }
         }
         exposure.poll(camera);
-        if power.is_some_and(|p| p.ms_since() >= 2000) {
+        if board.quit_asked() {
             break End::Off;
         }
         if back || state == WebcamState::Unplugged || matches!(camera.state(), State::Failed(_)) {

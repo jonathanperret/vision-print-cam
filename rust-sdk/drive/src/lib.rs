@@ -203,7 +203,6 @@ pub extern "C" fn main() -> i32 {
     let mut audio = Audio { last: SoundState::default(), pitch: 0 };
     let mut keys = Wheel::new();
     let mut held_print: Option<Instant> = None;
-    let mut held_power: Option<Instant> = None;
 
     let mut meter = Meter::default();
     let mut since = Instant::now();
@@ -239,15 +238,10 @@ pub extern "C" fn main() -> i32 {
         audio.follow(s);
         apx::service();
 
-        // POWER three seconds: the end
-        if held == Held(Held::POWER) {
-            if held_power.get_or_insert_with(Instant::now).ms_since() >= 3000 {
-                println!("DRIVE: end");
-                sound::stop_all();
-                apx::exit();
-            }
-        } else {
-            held_power = None;
+        if board.quit_asked_by(held.has(Held::POWER) || board.keys.held(apx::Key::Power)) {
+            println!("DRIVE: end");
+            sound::stop_all();
+            apx::exit();
         }
         // the postcard: PRINT held one second on its line of the menu
         if game.screen == Screen::Menu && game.wants_postcard && held == Held(Held::PRINT) {

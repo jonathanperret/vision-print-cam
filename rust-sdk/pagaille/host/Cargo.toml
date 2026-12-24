@@ -1,0 +1,12 @@
+[package]
+name = "pagaille-host"
+version = "0.1.0"
+edition = "2024"
+description = "Pictures of the racing game on the development machine"
+publish = false
+
+[dependencies]
+pagaille-core = { path = "../core" }
+
+[profile.dev]
+opt-level = 2

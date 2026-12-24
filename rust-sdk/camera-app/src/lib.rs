@@ -90,7 +90,6 @@ struct App {
     logged_at: Instant,
     /// The screen is dark: the next key only wakes it.
     dark: bool,
-    power_down: Option<Instant>,
 }
 
 fn step(next: &str) {
@@ -140,7 +139,6 @@ impl App {
             logged: (None, Instant::now()),
             logged_at: Instant::now(),
             dark: false,
-            power_down: None,
         };
         app.board.display.set_palette(&ui::palette());
         // every page is drawn on a change only: in step with the panel, as the live picture is
@@ -273,7 +271,6 @@ impl App {
                 usblink::busy_with(None);
                 livedisk::start();
                 self.repeat = Repeat::new();
-                self.power_down = None;
                 self.used = Instant::now();
                 self.photography.close();
                 self.go(Page::Menu);
@@ -367,7 +364,6 @@ impl App {
                         self.off(true);
                     }
                     self.repeat = Repeat::new();
-                    self.power_down = None;
                 }
                 Key::M => self.photography.other_lens(&mut self.board, &self.settings),
                 Key::Back => self.go(Page::Menu),
@@ -439,9 +435,6 @@ impl App {
             if self.page != Page::Video || !matches!(event.key, Key::Up | Key::Down) {
                 self.repeat.event(&event);
             }
-            if event.key == Key::Power {
-                self.power_down = event.pressed.then(Instant::now);
-            }
             if !event.pressed {
                 continue;
             }
@@ -475,7 +468,7 @@ impl App {
             self.store.save_log();
             self.logged_at = Instant::now();
         }
-        if self.power_down.is_some_and(|since| since.ms_since() >= 2000) {
+        if self.board.quit_asked() {
             self.off(true);
         }
         // ticks wrap after 36 hours, far past the longest wait here

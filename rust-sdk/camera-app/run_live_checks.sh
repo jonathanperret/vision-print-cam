@@ -41,7 +41,7 @@ run video card.img 72 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2
     --key 37:SHUTTER:0.2 --key 40:SHUTTER:0.2 &
 run leave card.img 12 --key 3:SHUTTER:0.2 --usb-leave 6:vendor &
 run scsi card.img 12 --usb-leave 6:scsi &
-run off card.img 12 --key 4:POWER:2.8 &
+run off card.img 12 --key 4:POWER:3.8 &
 film=(--key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2)
 run leave-record card.img 24 "${film[@]}" --usb-leave 11:vendor &
 run leave-play card.img 34 "${film[@]}" --key 14:SHUTTER:0.2 --key 17:BACK:0.2 --key 18:DOWN:0.2 --key 19:SHUTTER:0.2 --key 21:SHUTTER:0.2 --usb-leave 24:vendor &

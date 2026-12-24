@@ -541,7 +541,6 @@ impl App {
     }
 
     fn run(&mut self) -> ! {
-        let mut power = None::<Instant>;
         loop {
             apx::service();
             let ready = self.printer.is_ok();
@@ -553,9 +552,7 @@ impl App {
                 self.board.display.present_live(&picture);
             }
             while let Some(event) = self.board.keys.next_event() {
-                if event.key == Key::Power {
-                    power = event.pressed.then(Instant::now);
-                } else if event.pressed {
+                if event.pressed && event.key != Key::Power {
                     println!("devices: {}", event.key.name());
                     if let State::Failed(_) | State::Off = self.camera.state() {
                         let _ = self.camera.start(self.camera.lens());
@@ -572,7 +569,7 @@ impl App {
                     }
                 }
             }
-            if power.is_some_and(|t| t.ms_since() >= 3000) {
+            if self.board.quit_asked() {
                 apx::exit();
             }
             if let State::Failed(e) = self.camera.state() {
