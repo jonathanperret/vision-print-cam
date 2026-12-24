@@ -276,6 +276,9 @@ impl<H: Host> Emu<H> {
             insn = if o < DDR_SIZE && pc & 3 == 0 {
                 if pc >> 4 != code_line {
                     code_line = pc >> 4;
+                    if let Some(trace) = &mut self.code_trace {
+                        trace.push(pc);
+                    }
                     cy += self.icache.touch(pc, false, CODE_MISS);
                 }
                 // SAFETY: o is a multiple of 4 below DDR_SIZE (itself a multiple of 4), so o + 4 <= DDR_SIZE.

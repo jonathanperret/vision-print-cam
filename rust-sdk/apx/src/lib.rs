@@ -50,6 +50,7 @@ mod exit;
 pub mod flash;
 #[cfg(feature = "global-allocator")]
 pub mod heap;
+pub mod internal;
 #[cfg(feature = "jpeg")]
 pub mod jpeg;
 pub mod keyicon;

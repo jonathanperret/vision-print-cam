@@ -97,7 +97,9 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 [tools/make_scene.py](tools/make_scene.py) makes a made-up scene, [tools/montage.py](tools/montage.py) tiles screenshots,
 [tools/mkfat32.py](tools/mkfat32.py) makes the card. Debugging aids: `--pc-trace A,B,..` logs every execution of those
 addresses with r2..r6, r9, r12, r15, r18, r20 and the first two words at r3 (slow: one instruction per step), `--wtrace` now
-also lists the registers stock mode handles itself, `VPC_PROFILE_FROM/TO` limit `--profile` to a time window, `-vv` logs every
+also lists the registers stock mode handles itself, `--code-trace FROM:TO:FILE` records the code lines the CPU goes through, for
+`code-order` ([cli/src/bin/code-order.rs](cli/src/bin/code-order.rs): which functions miss the code cache, and an order of them that misses less;
+used by [../rust-sdk/drive/order.sh](../rust-sdk/drive/order.sh)), `VPC_PROFILE_FROM/TO` limit `--profile` to a time window, `-vv` logs every
 rotation job, `-v` every JPEG decode.
 
 **Not working** (checked 2026-12-22 with `tools/stock-tour.sh` after merging the two stock-mode lines of work): taking a photo or

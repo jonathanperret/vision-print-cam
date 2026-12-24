@@ -105,3 +105,20 @@ overflow checks, and one of those runs twice the same; 6000 views from anywhere;
   one is quietly put elsewhere. The self-driving car bumps something about once in a quarter of an hour.
 - Turning right, the car's middle can brush the corner of the pavement. Houses are solid boxes for the bumper, trees thin posts.
 - The engine is one saw-tooth voice.
+
+## Speed: where the code is
+
+The code a frame goes through is 160 KB, the CPU's code cache 8 KB: which functions fall on the same places of the cache changed the speed by
+1 frame per second from one build to the next. Emulator, driving ahead, 2026-12-24, each step with those above it:
+
+| Step | Frames per second |
+|---|---|
+| as it was | 15.9 |
+| functions start on cache lines (`-falign-functions=16`) | 16.5 |
+| the order of [code-order.ld](code-order.ld) | 17.2 |
+| `l.cmov`, `l.ext*`, `l.sf*i`, `l.ror` allowed to the compiler (`re/cpu.md`: right on the camera) | 17.8 |
+| multiply and divide in the place of the calls to them ([inline_muldiv.py](../../tools/inline_muldiv.py)) | 18.6 |
+| the 15 functions of [code-inside.ld](code-inside.ld), 8 KB, in on-chip RAM at `0x5000` | 20.5 (16 KB: 21.1) |
+
+**Unverified**: that the camera has on-chip RAM free at `0x5000..0x6fff`; nothing of this has run on it yet. Three scenes choose the order and the
+functions ([order.sh](order.sh)); three others gain as much. Compiling `core/` for size (`opt-level = "s"`) made it slower.

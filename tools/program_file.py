@@ -112,9 +112,14 @@ def pack(linked, out, build_id, free=(), data=()):
     with linked.open('rb') as stream:
         elf = ELFFile(stream)
         entry, flags = elf['e_entry'], elf['e_flags']
-        sections = sorted((s for s in elf.iter_sections() if s['sh_flags'] & 2 and s['sh_size']), key=lambda s: s['sh_addr'])
+        # a section that runs elsewhere than where it is loaded: the file has it where it is loaded, the program moves it itself
+        moved = [(p['p_vaddr'], p['p_memsz'], p['p_paddr'] - p['p_vaddr']) for p in elf.iter_segments() if p['p_type'] == 'PT_LOAD' and p['p_paddr'] != p['p_vaddr']]
+
+        def loaded(s):
+            return s['sh_addr'] + next((by for at, size, by in moved if at <= s['sh_addr'] < at + size), 0)
+        sections = sorted((s for s in elf.iter_sections() if s['sh_flags'] & 2 and s['sh_size']), key=loaded)
         for s in sections:
-            empty, address, size = s['sh_type'] == 'SHT_NOBITS', s['sh_addr'], s['sh_size']
+            empty, address, size = s['sh_type'] == 'SHT_NOBITS', loaded(s), s['sh_size']
             if empty and s.name in unused:
                 continue
             access = 4 | (s['sh_flags'] & 1) << 1 | s['sh_flags'] >> 2 & 1

@@ -187,6 +187,13 @@ fn show_palette(board: &mut Board, game: &Game, colours: &mut [palette::Rgb; 256
 
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
+    unsafe extern "C" {
+        // code-inside.ld
+        static mut __internal_start: u32;
+        static __internal_end: u32;
+        static __internal_source: u32;
+    }
+    unsafe { apx::internal::load(&raw mut __internal_start, &raw const __internal_end, &raw const __internal_source) };
     let mut board = Board::init();
     println!("DRIVE: build {}", apx::BUILD_ID);
     let mut printer = Printer::init();
