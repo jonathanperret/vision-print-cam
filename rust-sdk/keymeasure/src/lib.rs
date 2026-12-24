@@ -103,7 +103,6 @@ struct Reading {
 struct App {
     board: Board,
     last: Instant,
-    power: Option<Instant>,
 }
 
 impl App {
@@ -112,14 +111,10 @@ impl App {
         loop {
             apx::service();
             while self.board.keys.next_event().is_some() {}
+            if self.board.quit_asked() {
+                apx::exit();
+            }
             if let Some(v) = next_reading(&mut self.last, &self.board.keys) {
-                if v < 40 {
-                    if self.power.get_or_insert_with(Instant::now).ms_since() > 3000 {
-                        apx::exit();
-                    }
-                } else {
-                    self.power = None;
-                }
                 return v;
             }
         }
@@ -294,7 +289,7 @@ pub extern "C" fn main() -> i32 {
     keyicon::palette_shades(&mut p, TITLE_ICON[0].0, BG.0, TITLE.0);
     keyicon::palette_shades(&mut p, DIM_ICON[0].0, BG.0, DIM.0);
     board.display.set_palette(&p);
-    let mut app = App { board, last: Instant::now(), power: None };
+    let mut app = App { board, last: Instant::now() };
 
     let steps = steps();
     let mut rows = Vec::new();

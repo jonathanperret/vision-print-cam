@@ -11,7 +11,7 @@ two photos saved, one print); **what came after it is emulator only**. `build/ca
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens; UP, DOWN zoom (hold for more); BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
-| Anywhere | POWER held two seconds: back to the card launcher if it started the program, else off. With the screen saver on, the next key only wakes the screen |
+| Anywhere | POWER held three seconds: back to the card launcher if it started the program, else off. With the screen saver on, the next key only wakes the screen |
 
 The Photo page has the sensor give 640 x 480 pictures all the time (`Camera::poll_zoomed`), and SHUTTER takes the one on the
 screen (`Camera::shoot`): a white frame says so, and the live picture goes on. Each press takes a photo: it is encoded at once

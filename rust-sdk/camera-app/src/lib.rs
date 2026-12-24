@@ -68,7 +68,6 @@ struct App {
     logged: (Option<(u8, bool)>, Instant),
     /// The screen is dark: the next key only wakes it.
     dark: bool,
-    power_down: Option<Instant>,
 }
 
 /// The menu; the last entry only while a computer is connected.
@@ -98,7 +97,6 @@ impl App {
             plugged: Instant::now(),
             logged: (None, Instant::now()),
             dark: false,
-            power_down: None,
         };
         app.board.display.set_palette(&ui::palette());
         // every page is drawn on a change only: in step with the panel, as the live picture is
@@ -271,9 +269,6 @@ impl App {
         apx::service();
         while let Some(event) = self.board.keys.next_event() {
             self.repeat.event(&event);
-            if event.key == Key::Power {
-                self.power_down = event.pressed.then(Instant::now);
-            }
             if !event.pressed {
                 continue;
             }
@@ -301,7 +296,7 @@ impl App {
         }
         self.photography.zooming = self.repeat.held();
         self.photography.save(&self.settings, &mut self.store);
-        if self.power_down.is_some_and(|since| since.ms_since() >= 2000) {
+        if self.board.quit_asked() {
             self.off(true);
         }
         // ticks wrap after 36 hours, far past the longest wait here

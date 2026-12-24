@@ -19,6 +19,9 @@
 //! let mut board = apx::Board::init();
 //! loop {
 //!     apx::service();
+//!     if board.quit_asked() {
+//!         apx::exit();
+//!     }
 //!     while let Some(ev) = board.keys.next_event() { /* ... */ }
 //!     board.frame.clear(apx::display::Idx(0));
 //!     board.display.present(&board.frame);
@@ -50,6 +53,7 @@ mod exit;
 pub mod flash;
 #[cfg(feature = "global-allocator")]
 pub mod heap;
+pub mod hold;
 #[cfg(feature = "jpeg")]
 pub mod jpeg;
 pub mod keyicon;
@@ -132,6 +136,14 @@ impl Board {
             #[cfg(feature = "sound")]
             sound: sound::init(),
         }
+    }
+
+    /// Whether the user wants out: POWER held three seconds. Ask at every turn of the program's loop, and on `true` call [`exit`]. While
+    /// POWER is held a gauge fills up on the screen, also when the program sends no picture ([`hold`]).
+    pub fn quit_asked(&mut self) -> bool {
+        let asked = hold::quit_asked();
+        self.display.refresh_gauge();
+        asked
     }
 }
 
