@@ -43,6 +43,12 @@ const PROGRAMS = {
               "(SHUTTER) rolls a marble, or is the horn at the wheel; Esc (POWER) pauses. Follow the arrow to the parcel, then to its letter " +
               "box. Some parcels are pictures you take yourself; they hang on the roofs afterwards. Left arrow on the title: your portrait on " +
               "a stamp. Return held for a second after a shift prints a sheet above the camera (its darkness curve is invented)." },
+    pagaille: { label: "La Grande Pagaille", files: ["pagaille.elf"], lab: PRINTER_LAB, ladder: "own",
+        note: "La Grande Pagaille, in French: silly races in odd vehicles, on land, water, snow, the Moon and Mars. Any key, then Up and Down " +
+              "arrows pick a line, Left and Right change it, Space starts. The vehicle accelerates by itself: Left and Right (BACK and M) steer, " +
+              "Down arrow or S (DOWN) brakes and backs up, Up arrow or W (UP) is the turbo, Space (SHUTTER) the horn, Return (PRINT) the view, " +
+              "Esc (POWER) pauses. Return held for a second over the results, or in the pause, prints a diploma above the camera (its " +
+              "darkness curve is invented)." },
     stock: { label: "Stock firmware", files: ["bootrom.bin", "stock-flash.bin"], lab: null,
         note: "The camera's own firmware, booted from its flash dump: the menu appears after about 2 seconds. Up/Down arrows move, SHUTTER " +
               "(Space) opens, Left arrow (BACK) returns, holding Esc (POWER) switches off. Settings, games and sounds work; there is " +
