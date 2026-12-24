@@ -110,7 +110,7 @@ One photo, one page: nothing is allocated twice for capture, saving and printing
 
 ## Building and checking
 
-`make` (as `../devices`), then `./run_emu_checks.sh` (about a minute): twelve emulator sessions, and the printed page compared with what the
+`make` (as `../devices`), then `./run_emu_checks.sh` (about a minute): thirteen emulator sessions, and the printed page compared with what the
 print head got. No flash driver is linked.
 
 The menu and the settings have their own look (`src/theme.rs`): bright tiles on cream, with smooth drawings of our own
