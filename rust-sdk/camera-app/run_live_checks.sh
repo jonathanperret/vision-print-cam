@@ -8,6 +8,7 @@
 #   leave   the debug link's way in, by vendor requests: info, the log, to the loader
 #   scsi    the same by the SCSI command 0xDA
 #   off     POWER held: the disk goes, the camera turns off
+#   tour    tests/tour.cam by tools/camtest.py: the computer presses the keys, reads the log and takes pictures of the screen
 # The host's timing is invented, and it is not macOS: see ../../emu/core/src/usbhost.rs.
 set -eu
 cd "$(dirname "$0")"
@@ -38,6 +39,9 @@ run video card.img 40 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2
 run leave card.img 12 --key 3:SHUTTER:0.2 --usb-leave 6:vendor &
 run scsi card.img 12 --usb-leave 6:scsi &
 run off card.img 12 --key 4:POWER:2.8 &
+# tests/tour.cam as the camera would be driven (tools/camtest.py): keys, log and pictures over the way in
+cp $OUT/card.img $OUT/card-tour.img
+python3 $ROOT/tools/camtest.py --emulator build/camera.elf --out $OUT/tour --emu "--timer3 --te-ms 16.7 --sensors --dvp --dvp-ms 83 --scene $OUT/busy.pgm --adc1 812 --paper-sensor present --sd $OUT/card-tour.img" tests/tour.cam > $OUT/tour.txt 2>&1 &
 wait
 
 expect() {   # session, then what its log must say, in this order
@@ -86,5 +90,6 @@ if command -v fsck_msdos > /dev/null || command -v fsck.fat > /dev/null; then
 else
     echo "no fsck for FAT here: the images are not checked"
 fi
+grep -q '^PASS' $OUT/tour.txt && echo "tour (camtest.py): as expected" || { echo "PROBLEM: tour (camtest.py)"; grep -A2 '^FAIL' $OUT/tour.txt; tail -3 $OUT/tour.txt; }
 python3 ../apx/tools/check_head.py $OUT/print.head --buffer $OUT/page.raw --lines 512 --expect-lines 512 --cap 201 --base 150 > $OUT/print.head.txt || true
 grep "^problems" $OUT/print.head.txt || echo "PROBLEM: no head check"

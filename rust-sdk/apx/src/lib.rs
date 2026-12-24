@@ -61,6 +61,7 @@ pub mod mic;
 #[cfg(feature = "avi")]
 pub mod avi;
 pub mod multikeys;
+mod remote;
 mod nv21;
 #[cfg(feature = "panic-handler")]
 mod panic;
@@ -153,7 +154,10 @@ pub fn service() {
     #[cfg(feature = "sound")]
     sound::pump();
     #[cfg(feature = "usblink")]
-    usblink::poll();
+    {
+        remote::tick();
+        usblink::poll();
+    }
 }
 
 /// Whether a computer is on the USB cable: it has set the camera up and is not asleep. A charger alone does not count.

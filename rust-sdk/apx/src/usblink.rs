@@ -6,6 +6,10 @@
 //!   (address 4 restarts, 5 powers off).
 //! - `0xc0, 0xa0`: its answer.
 //!
+//! - For a test run from the computer ([`crate::remote`], `tools/camtest.py`): KEYS (32; address = keys, bit n = key n of `Key::ALL`;
+//!   length = for how many ms, 0 lets go), SHOT (33; takes a picture of the screen: answers 0 ask again, 1 ready, 2 none, 3 no memory) and
+//!   PIXELS (34; address = from which byte of its NV21).
+//!
 //! BOOTROM, restart and power off are done by [`poll`], after the answer has gone: the camera leaves the bus first, so that the computer
 //! does not take the disk for the loader. A program that is in the middle of writing a file may [`hold`] them back for 5 s at most.
 //! The vendor SCSI command `0xDA`, the stock firmware's, does the same as BOOTROM (for a computer that would refuse the requests).
@@ -16,6 +20,9 @@ use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 const REQUEST: u8 = 0xa0;
+const KEYS: u8 = 32;
+const SHOT: u8 = 33;
+const PIXELS: u8 = 34;
 const HEADER: usize = 24;
 const PAYLOAD: usize = 4096;
 const STAGE_SETUP: u8 = 1;
@@ -144,10 +151,17 @@ fn answer(asked: &[u8], answer: &mut [u8; HEADER + PAYLOAD]) -> usize {
     let (address, length) = (word(asked, 12), word(asked, 16) as usize);
     let mut status = 0u32;
     let mut output = 0;
-    if asked[..4] != *b"APXD" || asked[4] != 1 || length > PAYLOAD {
+    if asked[..4] != *b"APXD" || asked[4] != 1 || (length > PAYLOAD && operation != KEYS) {
         status = 1; // invalid
+    } else if operation == KEYS {
+        crate::remote::press(address as u8 & 0x7f, word(asked, 16));
     } else {
         match operation {
+            SHOT => {
+                body[0] = crate::remote::ask_picture() as u8;
+                output = 1;
+            }
+            PIXELS => output = crate::remote::picture(address as usize, &mut body[..length]),
             0 => {
                 let mut text = Text { into: body, used: 0 };
                 let written = core::fmt::write(

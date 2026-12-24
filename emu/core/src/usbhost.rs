@@ -35,6 +35,8 @@ pub struct UsbResults {
     pub block0: Vec<u8>,
     /// The reader's last whole pass over a read-only disk, and how many it made.
     pub image: Vec<u8>,
+    /// The answers to [`crate::Emu::usb_request`], in order.
+    pub answers: Vec<Vec<u8>>,
     pub passes: u32,
     /// The program's log, as the vendor requests gave it.
     pub log: Vec<u8>,
@@ -118,6 +120,7 @@ enum What {
     LiveRead,
     Vendor(u8),
     Left,
+    Piped,
 }
 
 pub(crate) struct UsbHost {
@@ -258,6 +261,18 @@ impl<H: Host> Emu<H> {
             u.wants_reader = true;
             u.leave = leave;
         }
+    }
+    /// An APXD request as vendor requests on endpoint 0, after what the host is doing; its answer comes to the results.
+    pub fn usb_request(&mut self, request: Vec<u8>) {
+        if let Some(u) = self.usb.as_mut() {
+            // endpoint 0 does not wait for the disk's: before a read that is waiting, though not inside a control transfer
+            let at = (u.sent_setup as usize).min(u.todo.len());
+            u.todo.insert(at, Do::Control([0x40, 0xa0], 0, 0, request.len() as u16, request, What::Nothing));
+            u.todo.insert(at + 1, Do::Control([0xc0, 0xa0], 0, 0, 4120, Vec::new(), What::Piped));
+        }
+    }
+    pub fn usb_answers(&mut self) -> Vec<Vec<u8>> {
+        self.usb.as_mut().map(|u| core::mem::take(&mut u.results.answers)).unwrap_or_default()
     }
     pub fn usb_results(&self) -> Option<&UsbResults> {
         self.usb.as_ref().map(|u| &u.results)
@@ -717,6 +732,7 @@ impl<H: Host> Emu<H> {
                     }
                 }
             }
+            What::Piped => u.results.answers.push(got.to_vec()),
             What::Vendor(operation) => {
                 if got.len() >= 24 {
                     let status = le32(got, 20);
