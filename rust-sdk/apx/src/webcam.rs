@@ -56,11 +56,10 @@ unsafe extern "C" {
     fn apx_usb_uac_set_service(service: Option<extern "C" fn()>);
 }
 
-const SECOND_BYTES: usize = PHOTO_WIDTH * PHOTO_HEIGHT * 3 / 2;
 /// Before the JPEG: uvc.c writes its payload header there (and may pad the JPEG by one byte).
 const HEAD: usize = 32;
-/// The memory a webcam works in: a JPEG and a second 640 x 480 picture (653 KB).
-pub const WORK_BYTES: usize = SECOND_BYTES + HEAD + JPEG_BYTES + 32;
+/// The memory a webcam works in: a JPEG (192 KB). The second 640 x 480 picture it needs is the camera's ([`Camera::poll_video`]).
+pub const WORK_BYTES: usize = HEAD + JPEG_BYTES + 32;
 
 #[repr(C, align(32))]
 struct Work([u8; WORK_BYTES]);
@@ -81,7 +80,7 @@ pub fn own_buffer() -> Option<&'static mut [u8]> {
 static TAKEN: AtomicBool = AtomicBool::new(false);
 
 pub struct Webcam<'a> {
-    /// [`SECOND_BYTES`], then the JPEG's room; on a cache line boundary.
+    /// The JPEG's room, on a cache line boundary.
     work: &'a mut [u8],
     watch: Watch,
     failures: u32,
@@ -123,14 +122,13 @@ impl<'a> Webcam<'a> {
         }
         if !unsafe { apx_usb_uvc_busy(0) } {
             let width = self.size().0;
-            let (second, rest) = self.work.split_at_mut(SECOND_BYTES);
             // uvc.c is done with the buffer (not busy)
-            let jpeg = &mut rest[HEAD..HEAD + JPEG_BYTES];
+            let jpeg = &mut self.work[HEAD..HEAD + JPEG_BYTES];
             let t = Instant::now();
             let length = if width == WIDTH {
                 camera.poll().and_then(|p| encode(p.luma(), p.chroma(), WIDTH, HEIGHT, jpeg))
             } else {
-                camera.poll_full(second.as_mut_ptr()).and_then(|(l, c)| encode(l, c, PHOTO_WIDTH, PHOTO_HEIGHT, jpeg))
+                camera.poll_video().and_then(|f| encode(f.luma(), f.chroma(), PHOTO_WIDTH, PHOTO_HEIGHT, jpeg))
             };
             if let Some(n) = length.filter(|&n| n <= JPEG_BYTES)
                 && unsafe { apx_usb_uvc_send_frame(0, jpeg.as_ptr(), n) } != 0

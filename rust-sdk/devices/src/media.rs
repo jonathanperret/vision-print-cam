@@ -1,14 +1,15 @@
 //! The media test program (`make NAME=media`): `apx`'s JPEG, microphone and video modules, one key each.
 //!
 //!   BACK     decode every `/IN/*.JPG` to the screen and to the printer's page, results in `/OUT` (for the checks)
-//!   UP DOWN  show the next or previous file of `/IN`
+//!   UP DOWN  show the next or previous file of `/IN`; an AVI file is played (SHUTTER pauses, BACK stops)
 //!   SHUTTER  take a photo, save it as JPEG in `/OUT`
 //!   PRINT    print the file shown
 //!   M        record four seconds of sound, save them as `/OUT/MIC.WAV`
-//!   POWER    held three seconds: off
+//!   POWER    short: film two pieces of three seconds (/VIDEO/MOV00001.AVI and 2) and play the first; three seconds: off
 use alloc::{format, string::String, vec::Vec};
 use apx::{
     Board, Key,
+    avi::{AviError, PlayState, Player, Recorder, Settings, Status},
     camera::{Camera, Lens},
     card::{Card, CardError, Mode},
     jpeg::{DateTime, Jpeg, Picture, Rect},
@@ -93,6 +94,9 @@ impl App {
         }
         for name in inputs(&card)? {
             let stem = name.split('.').next().unwrap_or("X");
+            if name.ends_with(".AVI") {
+                continue;
+            }
             if self.show(&card, &name)? {
                 write_file(&card, &format!("/OUT/{stem}.NV2"), &[self.picture.luma(), self.picture.chroma()])?;
             }
@@ -125,8 +129,13 @@ impl App {
         let names = inputs(&card)?;
         if !names.is_empty() {
             self.shown = (self.shown as isize + step).rem_euclid(names.len() as isize) as usize;
-            self.show(&card, &names[self.shown])?;
-            self.present();
+            let name = &names[self.shown];
+            if name.ends_with(".AVI") {
+                self.play(&card, &format!("/IN/{name}"));
+            } else {
+                self.show(&card, name)?;
+                self.present();
+            }
         }
         card.unmount()
     }
@@ -173,6 +182,114 @@ impl App {
             Err(e) => println!("media: photo: {e:?}"),
         }
         card.unmount()
+    }
+
+    fn film(&mut self) -> Result<(), CardError> {
+        let card = Card::mount()?;
+        match card.create_dir("/VIDEO") {
+            Ok(()) | Err(CardError::Exists) => {}
+            Err(e) => return Err(e),
+        }
+        for piece in 1..=2 {
+            match self.film_piece(&card, &format!("/VIDEO/MOV0000{piece}.AVI")) {
+                Ok(Status::CardFull) => break,
+                Ok(_) => {}
+                Err(e) => {
+                    println!("media: film: {e:?}");
+                    break;
+                }
+            }
+        }
+        self.play(&card, "/VIDEO/MOV00001.AVI");
+        card.unmount()
+    }
+
+    fn film_piece(&mut self, card: &Card, path: &str) -> Result<Status, AviError> {
+        let settings = Settings { width: 640, height: 480, audio_rate: Some(16_000), max_ms: Some(3000) };
+        let mut rec = Recorder::create(card, path, &settings)?;
+        let mut samples = alloc::vec![0i16; 1024];
+        let (mut pictures, mut busy) = (0, 0);
+        if let Err(e) = self.mic.start(16_000) {
+            println!("media: microphone: {e:?}");
+        }
+        let status = loop {
+            apx::service();
+            let mut status = Status::Recording;
+            if let Some(frame) = self.camera.poll_video() {
+                let t = Instant::now();
+                status = rec.video(&mut self.jpeg, frame.luma(), frame.chroma(), 60)?;
+                frame.preview(&mut self.picture);
+                drop(frame);
+                self.board.display.present_picture(&self.picture);
+                pictures += 1;
+                busy = busy.max(t.ms_since());
+            }
+            let n = self.mic.read(&mut samples);
+            let heard = rec.audio(&samples[..n])?;
+            if status != Status::Recording || heard != Status::Recording {
+                break if heard == Status::CardFull { heard } else { if status == Status::Recording { heard } else { status } };
+            }
+        };
+        self.mic.finish();
+        while self.mic.available() > 0 {
+            let n = self.mic.read(&mut samples);
+            rec.audio(&samples[..n])?;
+        }
+        let done = rec.finish(Some(self.mic.rate()))?;
+        println!(
+            "media: {path}: {status:?}: {pictures} taken, {} frames with {} pictures, {} ms, {} bytes, longest {busy} ms, {} sound blocks lost",
+            done.frames,
+            done.pictures,
+            done.ms,
+            done.bytes,
+            self.mic.lost()
+        );
+        Ok(status)
+    }
+
+    fn play(&mut self, card: &Card, path: &str) {
+        let mut player = match Player::open(card, path) {
+            Ok(p) => p,
+            Err(e) => {
+                println!("media: {path}: play error: {e:?}");
+                return;
+            }
+        };
+        let i = player.info();
+        println!("media: {path}: {}x{}, {} frames, {} ms, sound {:?}", i.width, i.height, i.frames, i.ms, i.audio_rate);
+        player.volume(70);
+        let t = Instant::now();
+        let mut pictures = 0;
+        loop {
+            apx::service();
+            match player.poll(&mut self.jpeg, &mut self.picture, Rect::SCREEN) {
+                Ok(PlayState::Frame) => {
+                    self.board.display.present_picture(&self.picture);
+                    pictures += 1;
+                }
+                Ok(PlayState::Waiting | PlayState::Paused) => {}
+                Ok(PlayState::Ended) => break,
+                Err(e) => {
+                    println!("media: {path}: play error: {e:?}");
+                    break;
+                }
+            }
+            let mut stop = false;
+            while let Some(event) = self.board.keys.next_event() {
+                match event.key {
+                    Key::Shutter if event.pressed => {
+                        player.pause(!player.paused());
+                        println!("media: {} at {} ms", if player.paused() { "paused" } else { "on" }, player.ms());
+                    }
+                    Key::Back if event.pressed => stop = true,
+                    _ => {}
+                }
+            }
+            if stop {
+                break;
+            }
+        }
+        println!("media: played {pictures} pictures to {} ms in {} ms, {} bad", player.ms(), t.ms_since(), player.bad());
     }
 
     /// Four seconds from the microphone into a WAV file that says the rate it measured.
@@ -240,6 +357,14 @@ impl App {
             }
             while let Some(event) = self.board.keys.next_event() {
                 if event.key == Key::Power {
+                    if !event.pressed && power.is_some_and(|t| t.ms_since() < 1000) {
+                        println!("media: film");
+                        if let Err(e) = self.film() {
+                            println!("media: card: {e:?}");
+                        }
+                        live = false;
+                        println!("media: done");
+                    }
                     power = event.pressed.then(Instant::now);
                     continue;
                 }

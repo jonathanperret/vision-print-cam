@@ -265,7 +265,7 @@ pub struct Jpeg {
 }
 
 /// Room left before the encoder's output for Exif.
-const HEAD_ROOM: usize = 512;
+pub(crate) const HEAD_ROOM: usize = 512;
 
 impl Jpeg {
     /// The one `Jpeg`; `None` while another exists. Touches no register.
@@ -301,6 +301,12 @@ impl Jpeg {
         self.input[start..start + 2].copy_from_slice(&[0xff, 0xd8]);
         self.input[start + 2..start + 2 + a].copy_from_slice(&app1[..a]);
         Ok(&self.input[start..HEAD_ROOM + n])
+    }
+
+    /// Encodes to where [`Self::input`] has `HEAD_ROOM` bytes before it: the video recorder writes chunk headers there.
+    #[cfg(feature = "avi")]
+    pub(crate) fn encode_at_head(&mut self, luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8) -> Result<usize, JpegError> {
+        hw::encode(luma, chroma, width, height, quality, &mut self.input[HEAD_ROOM..])
     }
 
     /// The size of the picture in a file.

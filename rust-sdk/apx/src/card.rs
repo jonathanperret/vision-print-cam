@@ -239,6 +239,10 @@ impl File<'_> {
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
+    /// Cuts the file at the present position.
+    pub fn truncate(&mut self) -> Result<(), CardError> {
+        check(unsafe { sys::f_truncate(self.raw()) })
+    }
     /// Writes out what is pending, the directory entry included.
     pub fn sync(&mut self) -> Result<(), CardError> {
         check(unsafe { sys::f_sync(self.raw()) })
