@@ -243,10 +243,10 @@ Before the camera run it was open whether the real decoder — only *modelled* i
 invalid frame if the redirect misfired. The marker build running on the camera rules that out: the read-and-redirect path works on
 the silicon, control reaches our code before any decode, and the decoder never sees our frame.
 
-## Reading the camera's own stack (`--capture`, not yet run on the camera)
+## Reading the camera's own stack (`--capture`)
 
-The stack contents above come from `emu`. `mkcodelaunch.py OUT.avi rust-sdk/demo/build/DEMO.APX --capture` (add `--on-play` for the other
-trigger) launches the demo as before, but the stub first saves, at `0x023f0000`:
+`mkcodelaunch.py OUT.avi rust-sdk/demo/build/DEMO.APX --capture` (add `--on-play` for the other trigger) launches the demo as before,
+but the stub first saves, at `0x023f0000`:
 
 | Offset | What |
 |---|---|
@@ -257,17 +257,24 @@ trigger) launches the demo as before, but the stub first saves, at `0x023f0000`:
 The demo uses nothing above `0x022e0000`, so the area stays as it was. With the demo running and the cable plugged in:
 `.venv/bin/python tools/apxd.py read 23f0000 300 stack.bin`.
 
-In `emu` (2026-12-23, both triggers, no exceptions), and what to compare on the camera:
+**On play, run on the camera (test V4, 2026-12-24)**, script of commit `ffe5244`, demo build `8d35606eac01d21c`. The demo started and the
+debug link worked after a launch from a video. **189 of the 192 words read are the emulator's**, all the return addresses that survive
+included. The three others:
 
-| | Page open | On play |
+| Word | Camera | `emu` |
 |---|---|---|
-| r1: the address of the filler word memcpy took as its stack pointer, 8 below the right value | `023ffe8c` | `023ffef4` |
-| r2: 32 below that | `023ffe6c` | `023ffed4` |
-| First word the copy did not reach | `0x023ffebc` | `0x023fff18` |
-| Real return address of `0x02036500` | overwritten | `02036e58` at `0x023fff1c`, intact |
-| Return addresses above it: `02060a10`, `02063bc0`, `02060280`, `020440c4` | `0x023ffec8`, `…fed0`, `…ff04`, `…ff14` | `0x023fff30`, `…ff38`, `…ff6c`, `…ff7c` |
+| r28 | `00273b8d` | `00002590` |
+| `0x023fff70` | `002ad34c` | `002adf4c` |
+| `0x023ffffc`, the last word of RAM | `55555575` | `968f82cb` (`emu` fills RAM with noise) |
 
-Not known: whether the debug link comes up when the image was started from a video instead of over USB.
+What the first two hold was not looked into. In this build (camera and `emu` alike) r1 = `023ffef4`, r2 = 0 (it is loaded from the zero fill),
+the first word the copy did not reach is `0x023fff4c`, and the return addresses left above it are `02060280` at `0x023fff6c` and
+`020440c4` at `0x023fff7c`.
+
+**On page open, not captured on the camera.** Its one run (the build with the self-addressing fill, 2026-12-24) rebooted the camera after
+2 s. Likely cause, not proven: the card also held `MOV00002.AVI`. With two clips Play Back opens on the last one, and in `emu` moving from
+it to the page-open clip ends in an exception, with either fill; whether the owner moved between clips was not recorded. Alone on the
+card, the same clip works in `emu`. The on-play clip works in `emu` with one clip or two, and ran on the camera with `MOV00002.AVI` present.
 
 ## Relation to the audit
 
