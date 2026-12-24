@@ -112,6 +112,18 @@ impl<H: Host> Emu<H> {
         self.pc = ROM_SPI_BOOT;
         self.stop_reason = RUNNING;
     }
+
+    /// The restart a program asks the watchdog for: the power-on again, from the flash, with what a reset is taken to leave: the RAM and
+    /// the on-chip RAM, the power chip, the card. **INVENTED** that they are kept; the time goes on.
+    pub fn watchdog_restart(&mut self) {
+        let (sram, pm) = (self.sram.clone(), self.pm);
+        self.set_cpu_hz(96_000_000);
+        self.stock_reset();
+        (self.sram, self.pm) = (sram, pm);
+        self.pm_phase = 0;
+        self.icache.drop_all();
+        self.dcache.drop_all();
+    }
 }
 
 impl<H: Host> Emu<H> {

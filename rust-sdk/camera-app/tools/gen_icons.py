@@ -65,8 +65,11 @@ def computer(d):
 def games(d):
     rr(d,(2,28,98,76),24); el(d,(20,70),18); el(d,(80,70),18)
     rr(d,(18,47,42,55),2,0); rr(d,(26,39,34,63),2,0); el(d,(66,56),7,0); el(d,(80,44),7,0)
+def apps(d):
+    for x,y in ((6,6),(54,6),(6,54)): rr(d,(x,y,x+40,y+40),11)
+    el(d,(74,74),22)
 ICONS=[('Camera',camera),('Video',video),('Play',play),('Gear',gear),('Usb',usb),('Webcam',webcam),('Computer',computer),('Printer',printer),('Dots',dots),('Drop',drop),
-    ('Calendar',calendar),('Infinity',infinity),('Speech',speech),('Moon',moon),('Power',power),('Speaker',speaker),('Clock',clock),('Card',card),('Reset',reset),('Games',games)]
+    ('Calendar',calendar),('Infinity',infinity),('Speech',speech),('Moon',moon),('Power',power),('Speaker',speaker),('Clock',clock),('Card',card),('Reset',reset),('Apps',apps),('Games',games)]
 def pack(im,w):
     im=im.resize((w,w),Image.LANCZOS); bits=[]
     for y in range(w):

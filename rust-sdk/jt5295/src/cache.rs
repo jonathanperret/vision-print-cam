@@ -65,3 +65,20 @@ pub(crate) fn enable() {
         spr::set(0x2000, 1);
     }
 }
+
+/// Copies `code` to `at`, clears from its end to `end`, and makes the CPU see it there: the data cache written back and dropped, then
+/// the instruction cache emptied (off, `0x2008` = 0, on: ../../../re/cpu.md). For a program that carries the card launcher's kernel.
+///
+/// # Safety
+/// `at..end` must be RAM that nothing else uses, `at` and `end` aligned to 4.
+pub unsafe fn load(code: &[u8], at: *mut u8, end: *mut u8) {
+    unsafe {
+        core::ptr::copy_nonoverlapping(code.as_ptr(), at, code.len());
+        core::ptr::write_bytes(at.add(code.len()), 0, end as usize - at as usize - code.len());
+    }
+    flush(at as u32, end as usize - at as usize);
+    let control = spr::read(0x2000);
+    spr::write(0x2000, control & !1);
+    spr::write(0x2008, 0);
+    spr::write(0x2000, control);
+}

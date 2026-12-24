@@ -56,7 +56,7 @@ impl<H: Host> Emu<H> {
             self.stop_reason = STOP_WDT_EXPIRED;
         }
     }
-    fn set_cpu_hz(&mut self, hz: u32) {
+    pub(crate) fn set_cpu_hz(&mut self, hz: u32) {
         self.base_ps = self.now_ps();
         self.base_cycles = self.cycles;
         self.cpu_hz = hz;

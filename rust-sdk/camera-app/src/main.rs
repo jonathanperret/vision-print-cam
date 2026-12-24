@@ -4,17 +4,20 @@
 //!   Photo      SHUTTER take a photo (saved on the card, printed if printing is on), PRINT printing on or off, M the other lens,
 //!              UP, DOWN zoom, BACK menu
 //!   Video      SHUTTER start and stop (BACK stops too), M the other lens, UP, DOWN the longest exposure, BACK menu
+//!   Applications  UP, DOWN choose a program of the card's `APPS` folder; SHUTTER starts it; BACK or M menu
 //!   Settings   UP, DOWN choose; SHUTTER opens and confirms; BACK or M goes back
 //!   USB disk   (in the menu while a computer is connected) BACK, or ejecting on the computer, ends it
 //!              A computer can ask for this page (tools/camput.py); the card then comes back by itself after 90 s without traffic
 //!   Webcam     (likewise) M the other lens, UP, DOWN the longest exposure; BACK, or unplugging, ends it
-//!   anywhere   POWER held two seconds: back to the card launcher if it started the program, else off
+//!   anywhere   POWER held three seconds (a gauge fills up): back to the card launcher if it started the program, else off (in a program started from
+//!              Applications, POWER held comes back here)
 #![no_std]
 #![no_main]
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 extern crate alloc;
 
+mod apps;
 mod font;
 mod icons;
 mod lang;
@@ -52,6 +55,7 @@ enum Page {
     Photo,
     Video,
     Play,
+    Apps,
     Settings,
     /// The choice between the two things a computer can have.
     Computer,
@@ -67,6 +71,7 @@ struct App {
     setup: Setup,
     playback: Playback,
     video: Video,
+    apps: apps::Apps,
     /// The card on the computer.
     disk: Option<usb::Disk>,
     /// The computer asked for it: its traffic so far, and since when there has been none.
@@ -103,17 +108,18 @@ fn step(next: &str) {
 /// A card lent on the computer's asking comes back after this long without a block read or written.
 const LENT_IDLE_MS: u32 = 90_000;
 
-/// The menu; the last entry only while a computer is connected.
-/// The menu's tiles, three to a row: the page, its drawing and its colour. The last one needs a computer on the cable.
-const ENTRIES: [(Page, Picture, u8); 5] = [
+/// The menu's tiles, three to a row, four if there are ever more than six (a clock page is to come): the page, its drawing and its colour.
+/// The last one needs a computer on the cable.
+const ENTRIES: [(Page, Picture, u8); 6] = [
     (Page::Photo, Picture::Camera, 0), (Page::Video, Picture::Video, 1), (Page::Play, Picture::Play, 2),
-    (Page::Settings, Picture::Gear, 3), (Page::Computer, Picture::Computer, 4),
+    (Page::Apps, Picture::Apps, 5), (Page::Settings, Picture::Gear, 3), (Page::Computer, Picture::Computer, 4),
 ];
 /// The two tiles of the computer's page.
 const WITH_COMPUTER: [(Page, Picture, u8); 2] = [(Page::Usb, Picture::Usb, 4), (Page::Webcam, Picture::Webcam, 5)];
 
 impl App {
     fn new() -> App {
+        let origin = apps::origin();
         let board = Board::init();
         let photography = Photography::new();
         if !apx::battery::start() {
@@ -127,11 +133,13 @@ impl App {
             setup: Setup::default(),
             playback: Playback::new(),
             video: Video::new(),
+            apps: apps::Apps::new(origin),
             disk: None,
             lent: None,
             computer: false,
             page: Page::Menu,
-            at: 0,
+            // the return from a program started on the Applications page: its tile is chosen
+            at: if origin.returned { ENTRIES.iter().position(|e| e.0 == Page::Apps).unwrap_or(0) } else { 0 },
             other: 0,
             stale: true,
             repeat: Repeat::new(),
@@ -174,20 +182,23 @@ impl App {
         let t = self.settings.lang.text();
         let frame = &mut self.board.frame;
         theme::background(frame);
+        let per_row = if ENTRIES.len() > 6 { 4 } else { 3 };
+        let w = 320 / per_row - 6;
         let tiles: Vec<theme::Tile> = ENTRIES.iter().enumerate().map(|(i, &(page, picture, colour))| {
-            let (row, column) = (i as i32 / 3, i as i32 % 3);
-            let columns = (ENTRIES.len() as i32 - 3 * row).min(3);
+            let (row, column) = (i as i32 / per_row, i as i32 % per_row);
+            let columns = (ENTRIES.len() as i32 - per_row * row).min(per_row);
             let name = match page {
                 Page::Photo => t.photo,
                 Page::Video => t.video,
                 Page::Play => t.play,
+                Page::Apps => t.apps,
                 Page::Computer => t.computer,
                 _ => t.settings,
             };
             theme::Tile {
-                x: 160 - (106 * columns - 6) / 2 + 106 * column,
+                x: 160 - ((w + 6) * columns - 6) / 2 + (w + 6) * column,
                 y: 6 + 118 * row,
-                w: 100,
+                w,
                 h: 110,
                 picture,
                 name,
@@ -213,16 +224,19 @@ impl App {
     }
 
     fn go(&mut self, page: Page) {
-        println!("camera: page {}", match page { Page::Menu => "menu", Page::Video => "video", Page::Photo => "photo", Page::Play => "play back", Page::Settings => "settings", Page::Computer => "computer", Page::Usb => "usb disk", Page::Webcam => "webcam" });
+        println!("camera: page {}", match page { Page::Menu => "menu", Page::Video => "video", Page::Photo => "photo", Page::Play => "play back", Page::Apps => "applications", Page::Settings => "settings", Page::Computer => "computer", Page::Usb => "usb disk", Page::Webcam => "webcam" });
         if self.page == Page::Video {
             self.video.close(self.photography.camera());
         }
         if self.page == Page::Photo || self.page == Page::Video {
             self.photography.close();
         }
+        if self.page == Page::Apps {
+            self.apps.close();
+        }
         self.page = page;
         self.stale = true;
-        if matches!(page, Page::Usb | Page::Play | Page::Video | Page::Webcam) {
+        if matches!(page, Page::Usb | Page::Play | Page::Video | Page::Webcam | Page::Apps) {
             if self.store.pending() > 1 {
                 photo::notice(&mut self.board, self.settings.lang.text().saving);
             }
@@ -239,6 +253,7 @@ impl App {
                 self.video.open(self.photography.camera());
             }
             Page::Settings => self.setup = Setup::default(),
+            Page::Apps => self.apps.open(&mut self.store),
             Page::Computer => self.other = 0,
             Page::Play => self.playback.open(&self.settings, &mut self.store),
             Page::Usb => match { self.store.save_log(); self.store.take() }.and_then(|card| {
@@ -375,6 +390,11 @@ impl App {
                     self.go(Page::Menu);
                 }
             }
+            Page::Apps => match self.apps.key(key) {
+                apps::Do::Stay => {}
+                apps::Do::Leave => self.go(Page::Menu),
+                apps::Do::Start => self.start_program(),
+            },
             Page::Usb => {
                 if key == Key::Back {
                     self.leave_disk();
@@ -396,6 +416,20 @@ impl App {
             }
         }
         self.stale = true;
+    }
+
+    /// Lets the chosen program take our place. Comes back only if it could not be started.
+    fn start_program(&mut self) {
+        self.photography.finish(&self.settings, &mut self.store);
+        println!("camera: leaving for a program");
+        self.store.save_log();
+        // whatever runs next starts USB afresh
+        livedisk::stop();
+        self.store.release();
+        self.apps.start(&mut self.board, self.settings.lang.text());
+        self.look_for_card();
+        livedisk::start();
+        self.repeat = Repeat::new();
     }
 
     /// Turns the camera off; on a POWER key, back to the card launcher if that started the program.
@@ -535,6 +569,7 @@ impl App {
                 self.stale = !self.board.display.present_picture(picture);
             }
             _ if !self.stale => {}
+            Page::Apps => self.stale = !self.apps.present(&mut self.board, &mut self.store, self.settings.lang.text()),
             _ => {
                 match (&self.disk, self.page) {
                     (Some(disk), _) => disk.draw(&mut self.board.frame, self.settings.lang),

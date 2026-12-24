@@ -52,11 +52,17 @@ Figures from its log: `rust-sdk/drive/README.md`, "On the camera".
 
 ## Camera application
 
-Ran 2026-12-24, build `fc8f41c8abb83cb6`: results in `rust-sdk/camera-app/README.md`, "On the camera". Left:
+Ran 2026-12-24, build `fc8f41c8abb83cb6`: results in `rust-sdk/camera-app/README.md`, "On the camera"; no hiss on any resume
+(owner, by ear, 15:17 to 15:20). The Applications page has not run on the camera:
 
-| # | Test | How | What it settles |
+Copy `rust-sdk/camera-app/build/camera.elf` and `rust-sdk/launcher/build/launcher.elf` of the same branch to the card's `APPS`.
+
+| # | What | How | Tells |
 |---|---|---|---|
-| A1 | Film resumed, by ear | play a film, SHUTTER to pause and again to go on, several times | whether the hiss on resume is gone |
+| A1 | Start a program | menu, Applications, choose one, SHUTTER | the kernel carried by the camera program loads and starts it |
+| A2 | Come back | hold POWER 3 s in that program, let go | the camera's menu returns, Applications chosen |
+| A3 | Again, and another program | A1, A2 twice more | the kernel stays good |
+| A4 | Turn off | in the menu, hold POWER | the camera turns off (or goes to the launcher if that started it) |
 
 ## Back to the launcher
 
