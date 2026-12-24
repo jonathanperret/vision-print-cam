@@ -139,7 +139,7 @@ fn volumes_made_by_macos() {
         let _a = Attached::new(&path, Some(&mount));
         assert!(std::fs::read(mount.join("From macOS/ours.txt")).unwrap() == [b'o'; 123456]);
         let time = std::fs::metadata(mount.join("From macOS/ours.txt")).unwrap().modified().unwrap();
-        let (_, shown) = run("stat", &["-f", "%Sm", "-t", "%Y-%m-%d %H:%M:%S", mount.join("From macOS/ours.txt").to_str().unwrap()]);
+        let (_, shown) = run("/usr/bin/stat", &["-f", "%Sm", "-t", "%Y-%m-%d %H:%M:%S", mount.join("From macOS/ours.txt").to_str().unwrap()]);
         assert_eq!(shown.trim(), "2026-12-24 13:14:16", "{time:?}");
     }
 }
