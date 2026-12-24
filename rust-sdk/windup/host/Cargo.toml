@@ -1,0 +1,12 @@
+[package]
+name = "windup-host"
+version = "0.1.0"
+edition = "2024"
+description = "Pictures of Windup Post on the development machine"
+publish = false
+
+[dependencies]
+windup-core = { path = "../core" }
+
+[profile.dev]
+opt-level = 2

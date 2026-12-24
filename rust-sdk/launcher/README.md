@@ -58,8 +58,8 @@ The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `
 
 ## The programs
 
-Each program's `make` gives `build/NAME.elf`: `hello` (`example`), `demo`, `previewr` (`preview-rs`), `keys` (`keymeasure`), `devices`, `pd1000`
-and `drive`; `doom/image/` has `doom.elf`, which holds the game data. All but `previewr` are in Git.
+Each program's `make` gives `build/NAME.elf`: `hello` (`example`), `demo`, `previewr` (`preview-rs`), `keys` (`keymeasure`), `devices`, `pd1000`,
+`drive` and `windup`; `doom/image/` has `doom.elf`, which holds the game data. All but `previewr` are in Git.
 
 They are ordinary ELF files, as `readelf -hlnW` shows, without symbols or sections, and with a note: the camera they are for, a build ID and a
 checksum of the whole file. [tools/program_file.py](../../tools/program_file.py) makes them from what the linker wrote

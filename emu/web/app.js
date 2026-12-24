@@ -37,6 +37,12 @@ const PROGRAMS = {
               "or S (DOWN) brakes, and pressed again backs up; Left and Right (BACK and PRINT) steer, or choose the way before a " +
               "junction. Space (SHUTTER) is the horn, Esc (POWER) opens the menu: errands, night, who drives, and a postcard of the " +
               "drive (Return held for a second prints it above the camera; its darkness curve is invented)." },
+    windup: { label: "Windup Post", files: ["windup.elf"], lab: PAPER, ladder: "own",
+        keyboard: { ArrowRight: 5, KeyD: 5 },     // the right key steers here
+        note: "Windup Post, a toy town seen from above: Space starts. Up arrow or W (UP) goes until Down arrow or S (DOWN) stops; Left and " +
+              "Right (BACK and PRINT) turn; the M button gets in and out of a car; Space (SHUTTER) rolls a marble, or is the horn at the " +
+              "wheel; Esc (POWER) pauses. Follow the arrow to the parcel, then to its letter box, before the mainspring runs down. A mess " +
+              "calls the vacuums." },
     stock: { label: "Stock firmware", files: ["bootrom.bin", "stock-flash.bin"], lab: null,
         note: "The camera's own firmware, booted from its flash dump: the menu appears after about 2 seconds. Up/Down arrows move, SHUTTER " +
               "(Space) opens, Left arrow (BACK) returns, holding Esc (POWER) switches off. Settings, games and sounds work; there is " +
