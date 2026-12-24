@@ -13,8 +13,8 @@ ours booted** (2026-12-23, below).
 > stock GPIO routines and **lit the lamp** on the camera while staying frozen. Strongest of all, it can **launch a whole image of
 > ours**: a crafted AVI (`mkcodelaunch.py` with the `.APX`) **booted the full Rust `demo` on the camera** — its menu drew and the keys worked,
 > flawlessly (owner, 2026-12-23) — which also **solves the screen**, since our own images run the real LCD path. The one
-> hardware-specific need is normalising the clock timer in a write-poll loop (below). Still a higher-risk hardware test: keep the
-> `../CAMERA-TESTS.md` V3 precautions, power off at the first unexpected behaviour.
+> hardware-specific need is normalising the clock timer in a write-poll loop (below). Power off at the
+> first unexpected behaviour.
 
 Reproduce: `video/run_codelaunch_check.sh OUTDIR` (needs `emu/target/release/vpcemu`, or `B=path`; no Pillow; a few seconds).
 It builds the AVI with `video/mkcodelaunch.py`, boots the stock firmware to Play Back, plays the file, and checks that our code ran
@@ -28,6 +28,7 @@ One script does everything (`mkcodelaunch.py`): give it an `.APX` path and it la
 `APPS` folder. Built by `mkcodelaunch.py MOV00001.AVI rust-sdk/launcher/build/LAUNCHER.APX --on-play`. Copy it to `VIDEO/MOV00001.AVI`, open
 Play Back, **play the clip**. This ran on the camera (owner, 2026-12-24), before the preview's chunk was aligned (below). With
 it aligned, the preview is clean and the launcher starts, both on the camera (owner, 2026-12-24). The first sample, which started the Rust `demo`, ran on the camera too.
+The present file is that launcher with the zero fill (below); this exact build has run in `emu` only.
 
 ## The primitive
 
@@ -282,5 +283,4 @@ This is the "what it could be used for" paragraph of `video-parser.md` carried o
 and loaded SP from the file (`r1 = 41414141`) but *no return address was controlled and no code was run*; here a return address is
 controlled and code runs. It is now shown end to end that a card-resident program **runs** on the stock firmware with no flash write
 and no USB loader: the marker build held the CPU, the lamp build drove hardware, and a full image of ours — the Rust `demo` — **booted
-with a working screen and keys**, all on the camera (above). The "useful and visible on the device" goal is met. Tests V1–V3 in
-`../CAMERA-TESTS.md` cover the hardware side and its risks.
+with a working screen and keys**, all on the camera (above). The "useful and visible on the device" goal is met.

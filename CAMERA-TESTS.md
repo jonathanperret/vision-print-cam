@@ -1,6 +1,6 @@
 # Tests to run on the camera
 
-What only the real camera can answer. RAM launches need no question while the owner's broker is running (`AGENTS.md`); the tests that ask for a go-ahead below still do. Everything here is RAM only: no flash write (V2 and V3 carry a risk of one, see there). Tick a test off by
+What only the real camera can answer. RAM launches need no question while the owner's broker is running (`AGENTS.md`); the tests that ask for a go-ahead below still do. Everything here is RAM only: no flash write. Tick a test off by
 moving its result, with date, build and log name, to the file it belongs to (AGENTS.md or the notes named).
 
 ## Interrupts (background: `re/interrupts.md`)
@@ -23,17 +23,8 @@ Launching from stock mode worked every time that day; sending a running image ba
 
 ## Stock video player (background: `re/video-parser.md`)
 
-No image of ours runs here: the stock firmware plays test files from the card. Make them with `python3 re/video/mkavi.py OUTDIR` and copy one
-at a time to `VIDEO/MOV00001.AVI`. **Use a spare small FAT32 card, not the owner's**: a crash could damage its contents. Check that `dumps/stock-flash.bin` is at
-hand, and take the paper out.
-
-| # | Test | How | What it settles |
-|---|---|---|---|
-| V1 | `ok`, then `neg` | Play Back page, SHUTTER to play. `ok` should play (a red block moving on blue); `neg` should freeze or restart the camera when the page opens. Neither overwrites memory. Power off and take the card out to recover | that the camera takes our files, and that its parser behaves as in the emulator |
-| V2 | `stack` | only after V1, and **with the owner's explicit go-ahead for this test**: open the Play Back page, expect a freeze or restart; power off at once if anything else happens | that the overflow reaches the stack on the camera. **Risk**: after the overflow the firmware runs with damaged memory, and it contains flash-write and printer routines. The emulator stopped at a fault first; the camera may not. Dump the flash afterwards (`tools/camdump.py`) and compare: the settings sector `0x1f8000` may differ, the rest should not |
-| V3 | the code-launch AVI (`re/video/mkcodelaunch.py`, `re/video-codelaunch.md`) | **Done 2026-12-23** (owner). The draw build (`mkcodelaunch.py` default) as `MOV00001.AVI` froze 1–2 s on opening Play Back then **rebooted** (no bands); the watchdog-safe `mkcodelaunch.py --marker` build then **froze the menu for a minute or two without rebooting = our own code running confirmed** (reset button to recover). So the redirect lands and the three constants (`CODE_ADDR`, `RETURN_SLOT`, frame buffer) transfer unchanged — no need to re-derive them. The band-draw (compositor) does **not** transfer. `mkcodelaunch.py --lamp` then **lit the lamp on the camera** (our code calls the stock GPIO routines and drives PB0, staying frozen) — a visible proof that avoids the compositor. Then `mkcodelaunch.py OUT.avi APX` **launched a full image of ours — the Rust `demo` — on the camera, flawlessly** (its menu drew and the keys worked), which **solves the screen** (our images drive the real LCD); the one hardware need was the timer-control write-poll loop (`clock.c` `apx_clock_prepare_spi`), since a single `0x9800` write is dropped on the 32 kHz domain and rebooted the camera on the first try. `--on-play` then deferred the trigger from page-open to playing the clip (both the marker and the demo launch ran: menu fine on open, fired on play). Details in `re/video-codelaunch.md`. Still **higher risk**; keep the owner's explicit go-ahead and power off at the first unexpected behaviour | **Settled**: finding 1 runs our code from RAM on the real camera, not only in `emu`, from a card file with no flash write and no loader. **Done**: a useful, visible result — the Rust `demo` boots on the camera this way, with its screen and keys working. **Risk**: on success the camera runs our code with interrupts off (needs a power/reset recovery); on failure, damaged memory near the flash-write and printer routines. Power off at the first unexpected behaviour; dump and compare the flash afterwards |
-
-V4, the stack capture, done on 2026-12-24 with the on-play clip: `re/video-codelaunch.md`, "Reading the camera's own stack".
+V3 and V4 done (2026-12-23 and 24): results in `re/video-codelaunch.md`. V1 and V2, the plain test files of `re/video/mkavi.py`, were dropped
+without being run: the clips of V3 already showed that the camera takes our files and that the overflow reaches the stack.
 
 ## Rust device bindings
 

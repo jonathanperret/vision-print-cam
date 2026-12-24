@@ -30,7 +30,7 @@ execution through a single file); --lamp lit the lamp; an APX launch booted the 
 + keys), which also solves the screen; and --on-play fired both on play instead of on page open.  So
 the magic numbers (FRAME_BUFFER, CODE_ADDR, RETURN_SLOT, RETURN_SLOT_PLAY) transfer from emu unchanged.
 The band-draw (compositor sequence) does NOT transfer -- the draw build rebooted the camera.  See the
-write-up and ../CAMERA-TESTS.md (V3) before any camera run.
+write-up before any camera run.
 """
 import base64 as _base64
 import struct
