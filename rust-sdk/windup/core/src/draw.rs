@@ -4,7 +4,8 @@ use crate::game::{Car, Driver, Game, Screen, SPRING, along};
 use crate::palette::*;
 use crate::town::{Building, TILE, tile};
 use crate::album::{Album, PORTRAIT};
-use crate::{HEIGHT, Pixels, STEPS, WIDTH};
+use crate::keyicon::{self, IconSize};
+use crate::{HEIGHT, Pixels, STEPS, WIDTH, keys};
 use core::fmt::Write;
 use drive_core::fixed::{cos, heading, hypot, sin};
 use drive_core::raster::{P2, Raster, rect, span};
@@ -322,7 +323,7 @@ impl View<'_> {
 }
 
 struct Line {
-    b: [u8; 32],
+    b: [u8; 40],
     n: usize,
 }
 impl Write for Line {
@@ -337,7 +338,7 @@ impl Write for Line {
     }
 }
 fn line(a: core::fmt::Arguments) -> Line {
-    let mut l = Line { b: [0; 32], n: 0 };
+    let mut l = Line { b: [0; 40], n: 0 };
     let _ = l.write_fmt(a);
     l
 }
@@ -347,7 +348,7 @@ impl Line {
     }
 }
 fn centred(a: &Album, b: &mut Pixels, s: &str, y: i32, big: bool, colour: u8) {
-    let x = 160 - s.chars().count() as i32 * if big { 5 } else { 7 } / if big { 1 } else { 2 };
+    let x = 160 - keyicon::width(s, if big { 10 } else { 7 }, IconSize::Small) / 2;
     a.text(b, s, x + 1, y + 1, big, BLACK);
     a.text(b, s, x, y, big, colour);
 }
@@ -520,19 +521,35 @@ impl Game {
                 centred(self.album, b, self.tr("WINDUP POST", "POSTE À RESSORT"), 22, true, HEART);
                 centred(self.album, b, self.tr("Parcels for a town of toys", "Des colis pour des jouets"), 44, false, WHITE);
                 let help = if self.french {
-                    ["UP avance   DOWN freine, recule", "BACK, PRINT  tourner", "M  monter, descendre", "DÉCLENCHEUR  bille / klaxon", "Le désordre attire les robots !"]
+                    [
+                        line(format_args!("{} avance   {} freine, recule", keys::GO, keys::STOP)),
+                        line(format_args!("{} {}  tourner", keys::LEFT, keys::RIGHT)),
+                        line(format_args!("{}  monter, descendre", keys::CAR)),
+                        line(format_args!("{}  bille / klaxon", keys::SHUTTER)),
+                        line(format_args!("Le désordre attire les robots !")),
+                    ]
                 } else {
-                    ["UP go   DOWN stop, back", "BACK, PRINT  turn", "M  in and out of a car", "SHUTTER  marble / horn", "Mess calls the vacuums!"]
+                    [
+                        line(format_args!("{} go   {} stop, back", keys::GO, keys::STOP)),
+                        line(format_args!("{} {}  turn", keys::LEFT, keys::RIGHT)),
+                        line(format_args!("{}  in and out of a car", keys::CAR)),
+                        line(format_args!("{}  marble / horn", keys::SHUTTER)),
+                        line(format_args!("Mess calls the vacuums!")),
+                    ]
                 };
+                // 17 apart, so that the icons of two lines do not touch
                 for (i, s) in help.iter().enumerate() {
-                    centred(self.album, b, s, 64 + i as i32 * 15, false, CREAM);
+                    centred(self.album, b, s.str(), 62 + i as i32 * 17, false, CREAM);
                 }
                 if self.clock / 32 % 3 != 0 {
-                    centred(self.album, b, self.tr("SHUTTER to start", "DÉCLENCHEUR : jouer"), 170, false, MINT);
+                    let s = line(format_args!("{} {}", keys::SHUTTER, self.tr("to start", "jouer")));
+                    centred(self.album, b, s.str(), 170, false, MINT);
                 }
-                centred(self.album, b, self.tr("UP, DOWN : français", "UP, DOWN: English"), 190, false, CREAM2);
+                let s = line(format_args!("{} {} : {}", keys::GO, keys::STOP, self.tr("français", "English")));
+                centred(self.album, b, s.str(), 190, false, CREAM2);
                 let own = self.album.portrait;
-                centred(self.album, b, if own { self.tr("BACK: another portrait", "BACK : un autre portrait") } else { self.tr("BACK: your face on a stamp", "BACK : ta tête sur un timbre") }, 146, false, HEART);
+                let what = if own { self.tr("another portrait", "un autre portrait") } else { self.tr("your face on a stamp", "ta tête sur un timbre") };
+                centred(self.album, b, line(format_args!("{} {what}", keys::PORTRAIT)).str(), 147, false, HEART);
                 if own {
                     stamp(self.album, b, 262, 172);
                 }
@@ -548,11 +565,17 @@ impl Game {
                 centred(self.album, b, line(format_args!("{} {}", self.delivered, self.tr("delivered", "livraisons"))).str(), 74, false, WHITE);
                 centred(self.album, b, line(format_args!("score {}", self.score)).str(), 92, false, WHITE);
                 centred(self.album, b, line(format_args!("{} {}", self.tr("best", "record"), self.best)).str(), 108, false, CREAM);
-                centred(self.album, b, self.tr("hold PRINT: a sheet to keep", "PRINT 1 s : une feuille souvenir"), 134, false, HEART);
+                let sheet = if self.french {
+                    line(format_args!("{} 1 s : une feuille souvenir", keys::SHEET))
+                } else {
+                    line(format_args!("hold {} : a sheet to keep", keys::SHEET))
+                };
+                centred(self.album, b, sheet.str(), 134, false, HEART);
                 if self.album.portrait {
                     stamp(self.album, b, 222, 66);
                 }
-                centred(self.album, b, self.tr("SHUTTER: wind up again", "DÉCLENCHEUR : remonter"), 154, false, MINT);
+                let again = line(format_args!("{} {}", keys::SHUTTER, self.tr("wind up again", "remonter")));
+                centred(self.album, b, again.str(), 154, false, MINT);
             }
             Screen::Camera => {}
             Screen::Play => {
