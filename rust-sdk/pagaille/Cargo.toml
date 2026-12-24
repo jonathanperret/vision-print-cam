@@ -1,0 +1,27 @@
+[package]
+name = "vpc-pagaille"
+version = "0.1.0"
+edition = "2024"
+description = "La Grande Pagaille: silly races in odd vehicles, for the Vision Print Camera 211646"
+publish = false
+
+# A static library linked by the Makefile with the SDK's start-up code, which calls `main` (see ../REPORT.md).
+[lib]
+name = "vpc_pagaille"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+test = false
+bench = false
+
+[dependencies]
+apx = { path = "../apx", features = ["printer"] }
+pagaille-core = { path = "core" }
+
+[profile.release]
+panic = "abort"
+opt-level = 2
+debug = true
+codegen-units = 1
+
+[workspace]
+exclude = ["core", "host"]
