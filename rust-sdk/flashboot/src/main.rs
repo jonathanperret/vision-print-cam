@@ -1,5 +1,6 @@
-//! What the camera runs from its flash before our program: it takes the program from the flash, puts it in the RAM, checks it and starts it.
-//! When anything is wrong, or BACK is held, it goes to the BootROM's USB loader instead, which takes a program from a computer.
+//! What the camera runs from its flash before our program: it takes the program from the flash, unpacks it into the RAM, checks it and starts
+//! it. When anything is wrong, or BACK is held, it goes to the BootROM's USB loader instead, which takes a program from a computer; with M
+//! held it puts the stock firmware back in the RAM and enters it. It waits for no key.
 //!
 //! How it gets here (tools/flash_image.py, re/flash-replacement.md): the stock bootstrap enters 0x02000418, where either the stock entry has
 //! been made a jump to this program, or the flash header names this program in place of the stock application. Its first instructions copy
@@ -11,7 +12,7 @@
 use jt5295::{
     console, end, flash,
     keys::{self, Key},
-    pm, println, rt, time,
+    pm, println, rt, spr, time,
 };
 
 // The first instructions, wherever they are run from: they copy the rest to where it is linked and enter it. No stack, no address of their own. The data
@@ -60,13 +61,29 @@ core::arch::global_asm!(
 
 #[path = "../../launcher/kernel/src/elf.rs"]
 mod elf;
+mod inflate;
 
-/// Where the program's file is in the flash (tools/flash_image.py).
-const PROGRAM_AT: u32 = 0x10_0000;
-/// The stock firmware's settings start here: the program ends before.
-const PROGRAM_END: u32 = 0x1f_8000;
+/// The program in the flash, packed by tools/flash_image.py: "PACK", the length packed, the length unpacked, a raw deflate stream. It lies in
+/// assets that the stock firmware did not read in a tour of its menu (emulator).
+const PROGRAM_AT: u32 = 0x08_0000;
+const PROGRAM_END: u32 = 0x0e_3000;
+/// The program's file is unpacked here, and its pieces copied down from there: nothing of a program may be from here on.
+const BUFFER: u32 = 0x0228_0000;
 /// This program's own memory starts here (flashboot.ld).
 const OWN: u32 = 0x0238_0000;
+
+/// The stock application: where it is in the flash and in the RAM, and its checksum (zlib's) as the camera came.
+const STOCK_AT: u32 = 0x2200;
+const STOCK_BYTES: u32 = 994 * 512;
+const STOCK_CRC: u32 = 0x9caa_2985;
+/// Its entry, and what is there in a stock flash and in one where it jumps to us.
+const ENTRY: u32 = 0x0200_0418;
+const STOCK_WORD: u32 = 0xd7e1_4ffc;
+const JUMP_WORD: u32 = 0x0001_4000;
+/// The twelve sectors that this program lies over when the entry is a jump, and where the tool keeps a copy of what was there.
+const DISPLACED_AT: u32 = 0x5_2000;
+const DISPLACED_BYTES: u32 = 0xc000;
+const COPY_AT: u32 = 0x18_2000;
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
@@ -82,32 +99,57 @@ fn loader() -> ! {
 }
 
 #[repr(C, align(32))]
-struct Sector([u32; 128]);
+struct Chunk([u8; 4096]);
 
-fn bytes(words: &mut [u32; 128]) -> &mut [u8; 512] {
-    // SAFETY: the same 512 bytes.
-    unsafe { &mut *words.as_mut_ptr().cast() }
+/// Reads the packed program and unpacks it at [`BUFFER`]; the file it is.
+fn unpack(flash: &mut flash::Flash) -> Result<&'static [u8], &'static str> {
+    let mut chunk = Chunk([0; 4096]);
+    flash.read(PROGRAM_AT, &mut chunk.0).map_err(|_| "no read")?;
+    let word = |n: usize| u32::from_le_bytes([chunk.0[n], chunk.0[n + 1], chunk.0[n + 2], chunk.0[n + 3]]);
+    let (packed, size) = (word(4), word(8));
+    if &chunk.0[..4] != b"PACK" || packed > PROGRAM_END - PROGRAM_AT - 12 || size < 512 || size > OWN - BUFFER {
+        return Err("no program");
+    }
+    // SAFETY: memory between the program's and ours, which nothing else uses.
+    let out = unsafe { core::slice::from_raw_parts_mut(BUFFER as *mut u8, size as usize) };
+    let (mut at, mut from, mut left) = (PROGRAM_AT, 12, packed);
+    let next = move || {
+        left = left.checked_sub(1)?;
+        if from == chunk.0.len() {
+            at += chunk.0.len() as u32;
+            from = 0;
+            flash.read(at, &mut chunk.0).ok()?;
+        }
+        from += 1;
+        Some(chunk.0[from - 1])
+    };
+    inflate::Input::new(next).inflate(out).ok_or("the program does not unpack")?;
+    Ok(out)
 }
 
-/// Loads the program and checks it. Where to enter it, or what is wrong.
+/// Puts the program in its place and checks it. Where to enter it, or what is wrong.
 fn load() -> Result<u32, &'static str> {
     let mut flash = flash::Flash::open().map_err(|_| "the flash does not answer")?;
-    let mut sector = Sector([0; 128]);
-    flash.read(PROGRAM_AT, bytes(&mut sector.0)).map_err(|_| "no read")?;
+    let file = unpack(&mut flash)?;
+    let mut sector = [0u32; 128];
+    for (word, bytes) in sector.iter_mut().zip(file.chunks_exact(4)) {
+        *word = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
+    }
     let mut header = elf::Header::EMPTY;
-    header.read(&sector.0, PROGRAM_END - PROGRAM_AT).map_err(|_| "no program")?;
+    header.read(&sector, file.len() as u32).map_err(|_| "no program")?;
     let mut running = header.running;
     for piece in header.pieces.iter().filter(|p| p.end != 0) {
-        if piece.end > OWN {
-            return Err("the program is where this one is");
+        if piece.end > BUFFER {
+            return Err("the program is too big");
         }
-        let length = piece.to - piece.from;
-        // SAFETY: inside the program's part of the RAM, where nothing of ours is.
+        let contents = &file[piece.from as usize..piece.to as usize];
+        // SAFETY: inside the program's part of the RAM, below what it is copied from.
         let to = unsafe { core::slice::from_raw_parts_mut(piece.address as *mut u8, (piece.end - piece.address) as usize) };
-        let (contents, rest) = to.split_at_mut(length as usize);
-        flash.read(PROGRAM_AT + piece.from, contents).map_err(|_| "no read")?;
-        running = contents.iter().fold(running, |c, &b| elf::crc_byte(c ^ b as u32));
+        let (start, rest) = to.split_at_mut(contents.len());
+        start.copy_from_slice(contents);
         rest.fill(0);
+        running = start.iter().fold(running, |c, &b| elf::crc_byte(c ^ b as u32));
+        jt5295::watchdog::poll();
     }
     if !running != header.crc {
         return Err("wrong checksum");
@@ -115,26 +157,75 @@ fn load() -> Result<u32, &'static str> {
     Ok(header.entry)
 }
 
-/// Enters the program as the BootROM's loader would, with r7 = 'SPIB' to say that it comes from the flash.
-///
-/// # Safety
-/// `entry` is the entry of a program that is loaded, and every device of ours is put away.
-unsafe fn start(entry: u32, stack: u32) -> ! {
-    unsafe {
-        core::arch::asm!(
-            ".nodelay",
-            "l.ori r1, {stack}, 0",
-            "l.movhi r7, 0x5350",
-            "l.ori r7, r7, 0x4942",
-            "l.movhi r9, 0x0010",
-            "l.ori r9, r9, 0x385c",
-            "l.jr {entry}",
-            "l.nop",
-            entry = in(reg) entry,
-            stack = in(reg) stack,
-            options(noreturn),
-        )
+/// The stock application in its place in the RAM, byte for byte as the camera came, whichever way led here.
+fn load_stock() -> Result<(), &'static str> {
+    let mut flash = flash::Flash::open().map_err(|_| "the flash does not answer")?;
+    // SAFETY: the stock application's place, far below ours.
+    let ram = unsafe { core::slice::from_raw_parts_mut((ENTRY - 0x418) as *mut u8, STOCK_BYTES as usize) };
+    flash.read(STOCK_AT, ram).map_err(|_| "no read")?;
+    let entry = ENTRY as *mut u32;
+    // SAFETY: a word of what was just read.
+    if unsafe { entry.read_volatile() } == JUMP_WORD {
+        unsafe { entry.write_volatile(STOCK_WORD) };
+        let at = (DISPLACED_AT - STOCK_AT) as usize;
+        flash.read(COPY_AT, &mut ram[at..at + DISPLACED_BYTES as usize]).map_err(|_| "no read")?;
     }
+    jt5295::watchdog::poll();
+    if !ram.iter().fold(!0, |c, &b| elf::crc_byte(c ^ b as u32)) != STOCK_CRC {
+        return Err("the stock application is not whole");
+    }
+    Ok(())
+}
+
+// The way out of this program, to ours or to the stock firmware (r3 = entry, r4 = stack, r5 and r6 = what r7 and r8 get): all of the RAM
+// written back and dropped, then both caches off, as the BootROM's loader and the stock bootstrap leave them. What was loaded is still in the data
+// cache, and the instruction cache must not run anything older.
+core::arch::global_asm!(
+    ".nodelay",
+    ".section .text.enter, \"ax\"",
+    ".global enter",
+    ".type enter, @function",
+    "enter:",
+    "l.movhi r11, 0x0200",
+    "l.movhi r13, 0x0240",
+    "l.addi r15, r0, 255",
+    "1: l.mtspr r0, r15, 0x181c",
+    "l.mtspr r0, r11, 0x180c",
+    "l.mtspr r0, r15, 0x181c",
+    "l.mtspr r0, r11, 0x1814",
+    "l.addi r11, r11, 4096",
+    "l.sfne r11, r13",
+    "l.bf 1b",
+    "l.nop",
+    "l.addi r11, r0, 0x1800",
+    "l.mfspr r13, r11, 0",
+    "l.andi r13, r13, 0xfffe",
+    "l.mtspr r11, r13, 0",
+    "l.addi r11, r0, 0x2000",
+    "l.mfspr r13, r11, 0",
+    "l.andi r13, r13, 0xfffe",
+    "l.mtspr r11, r13, 0",
+    "l.ori r1, r4, 0",
+    "l.ori r7, r5, 0",
+    "l.ori r8, r6, 0",
+    "l.movhi r9, 0x0010",
+    "l.ori r9, r9, 0x385c",
+    "l.jr r3",
+    "l.nop",
+);
+unsafe extern "C" {
+    /// # Safety
+    /// A program is loaded at `entry`, and every device of ours is put away.
+    fn enter(entry: u32, stack: u32, r7: u32, r8: u32) -> !;
+}
+/// The stock bootstrap's stack, at the top of the RAM.
+const STOCK_STACK: u32 = 0x023f_fffc;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Asked {
+    Program,
+    Loader,
+    Stock,
 }
 
 fn key() -> Option<Key> {
@@ -143,46 +234,76 @@ fn key() -> Option<Key> {
     keys::read_ladder().and_then(Key::from_ladder)
 }
 
-/// The window before the program is read: BACK seen in it asks for the USB loader. While POWER is down the ladder shows nothing else, so the
-/// window opens when it is let go, which covers "hold BACK, press POWER". It opens anyway after [`MOST_POWER`]: a POWER held on, or stuck,
-/// only delays the start.
-fn asked_for_loader() -> bool {
+/// The window before the program is read: BACK seen in it asks for the USB loader, M for the stock firmware. While POWER is down the ladder
+/// shows nothing else, so the window opens when it is let go, which covers "hold the key, press POWER". It opens anyway after
+/// [`MOST_POWER`]: a POWER held on, or stuck, only delays the start.
+fn asked() -> Asked {
     let start = time::ticks();
     while key() == Some(Key::Power) && time::ticks().wrapping_sub(start) < MOST_POWER {}
-    let (start, mut seen) = (time::ticks(), 0);
+    let (start, mut last, mut seen) = (time::ticks(), Asked::Program, 0);
     // Three readings in a row, 5 ms apart: the ladder passes other keys' values while it changes.
-    while seen < 3 {
-        seen = if key() == Some(Key::Back) { seen + 1 } else { 0 };
-        if seen == 0 && time::ticks().wrapping_sub(start) >= WINDOW {
-            return false;
+    loop {
+        let now = match key() {
+            Some(Key::Back) => Asked::Loader,
+            Some(Key::M) => Asked::Stock,
+            _ => Asked::Program,
+        };
+        seen = if now == last { seen + 1 } else { 1 };
+        last = now;
+        if now != Asked::Program {
+            if seen >= 3 {
+                return now;
+            }
+        } else if time::ticks().wrapping_sub(start) >= WINDOW {
+            return now;
         }
     }
-    true
 }
 const MOST_POWER: u32 = time::ms(2000);
 const WINDOW: u32 = time::ms(300);
 
+/// The UART, the flash's pins, the ADC, the exception slots, the watchdog, as they were.
+fn put_away() {
+    if !end::stop() {
+        loader()
+    }
+    jt5295::watchdog::stop();
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
+    // Before the power chip is written to: a program may want to know why the camera woke.
+    let power = spr::read(0x88e0);
     // Before anything that takes time: without it the camera goes off when POWER is let go.
     let supplies = pm::enable_supplies();
     console::init();
     println!("FLASHBOOT: supplies {}, ticks {}", if supplies.is_some() { "on" } else { "NOT answering" }, time::ticks());
-    // The way back that does not need the program to be good.
-    if asked_for_loader() {
-        println!("FLASHBOOT: BACK held");
-        loader()
+    // The ways out that do not need the program to be good.
+    match asked() {
+        Asked::Loader => {
+            println!("FLASHBOOT: BACK held");
+            loader()
+        }
+        Asked::Stock => {
+            println!("FLASHBOOT: M held");
+            if let Err(why) = load_stock() {
+                println!("FLASHBOOT: {why}");
+                loader()
+            }
+            println!("FLASHBOOT: stock firmware in place, ticks {}", time::ticks());
+            put_away();
+            // SAFETY: the stock application is in its place, and checked.
+            unsafe { enter(ENTRY, STOCK_STACK, 0, 0) }
+        }
+        Asked::Program => {}
     }
     match load() {
         Ok(entry) => {
             println!("FLASHBOOT: program loaded and checked, entry {entry:08x}, ticks {}", time::ticks());
-            // The UART, the flash's pins, the ADC, the exception slots, as they were.
-            if !end::stop() {
-                loader()
-            }
-            jt5295::watchdog::stop();
-            // SAFETY: loaded and checked just now.
-            unsafe { start(entry, rt::loader_stack()) }
+            put_away();
+            // SAFETY: loaded and checked just now. r7 = 'SPIB': from the flash. r8: the power chip's control word as it was before anything
+            // here wrote to it.
+            unsafe { enter(entry, rt::loader_stack(), 0x5350_4942, power) }
         }
         Err(why) => {
             println!("FLASHBOOT: {why}");
