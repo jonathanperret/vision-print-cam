@@ -8,7 +8,7 @@ ROOT=$PWD OUT=$PWD/checks-out; mkdir -p "$OUT"
 # lines that look like failures but are not, or were there before (each explained in the suite named)
 EXPECTED='problems: none'
 # The caches hold their contents, as on the camera: a program that uses old code or data, or a DMA that misses some, is a failure.
-# (Not the stock firmware's own start-up sound, at 02113aaa.)
+# (Not the stock firmware's own start-up sound, in the line at 02113aa0.)
 export VPCEMU_CACHE_CONTENTS=1
 bad=0
 [ $# -gt 0 ] || set -- demo devices camera-app drive windup pagaille launcher pd1000 wasm browser
@@ -27,7 +27,7 @@ for name in "$@"; do
     fi
     (cd "$dir" && $run) > "$OUT/$name.txt" 2>&1 < /dev/null; status=$?
     lines=$(grep -E '^PROBLEM|PROBLEMS|problems: *[^ n]|^FAIL|DIFFERENCES|TRACES DIFFER|No such file|Traceback' "$OUT/$name.txt" | grep -vE "$EXPECTED")
-    lines+=$(grep -hE 'OLD CODE|OLD DATA|NOT WRITTEN BACK' -r "$OUT/$name.txt" "$dir/emu-out" --include='*.txt' --include='*.log' 2>/dev/null | grep -v 'sound reads 02113aaa' | sort -u | head -5)
+    lines+=$(grep -hE 'OLD CODE|OLD DATA|NOT WRITTEN BACK' -r "$OUT/$name.txt" "$dir/emu-out" --include='*.txt' --include='*.log' 2>/dev/null | grep -v 'sound reads 02113aa' | sort -u | head -5)
     if [ $status = 0 ] && [ -z "$lines" ]; then echo "ok    $name ($((SECONDS - start)) s)"
         # the card images are most of what a suite leaves, about 1 GB; kept if it failed
         find "$dir/emu-out" -type f \( -name '*.img' -o -name fill.bin \) -delete 2>/dev/null
