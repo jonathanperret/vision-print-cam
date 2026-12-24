@@ -7,9 +7,9 @@ use crate::game::Held;
 /// Sums of four readings.
 const SHUTTER: u16 = 4 * 105; // below
 const BACK: core::ops::RangeInclusive<u16> = 4 * 108..=4 * 121;
-/// PRINT comes from 126 to 128, and once found stays from 125: just below is UP with M.
-const PRINT: core::ops::RangeInclusive<u16> = 504..=512;
-const STILL_PRINT: core::ops::RangeInclusive<u16> = 500..=514;
+/// M comes up to 125, and once found stays up to 126: from there on it may be PRINT or DOWN, which are not read.
+const M: core::ops::RangeInclusive<u16> = 4 * 122..=4 * 125;
+const STILL_M: core::ops::RangeInclusive<u16> = 4 * 122..=4 * 126;
 /// UP alone, as this camera reads it.
 const ALONE: u16 = 4 * 130;
 /// From here up, nothing else is down (DOWN aside).
@@ -21,7 +21,7 @@ pub struct BesideUp {
     found: u8,
     next: u8,
     missed: bool,
-    /// UP alone has read 130 or more: only then are the 3 to 6 counts to PRINT believed.
+    /// UP alone has read 130 or more: only then are the 4 to 10 counts to M believed.
     nominal: bool,
 }
 impl BesideUp {
@@ -36,7 +36,7 @@ impl BesideUp {
     pub fn reading(&mut self, raw: u16, before: u8) -> u8 {
         if self.n == 0 {
             // a key that was down as UP came stays until there are four readings
-            self.found = before & (Held::BACK | Held::PRINT | Held::SHUTTER);
+            self.found = before & (Held::BACK | Held::M | Held::SHUTTER);
             self.next = 0;
             self.missed = false;
         }
@@ -55,8 +55,8 @@ impl BesideUp {
             Held::SHUTTER
         } else if BACK.contains(&sum) {
             Held::BACK
-        } else if self.nominal && (PRINT.contains(&sum) || self.found == Held::PRINT && STILL_PRINT.contains(&sum)) {
-            Held::PRINT
+        } else if self.nominal && (M.contains(&sum) || self.found == Held::M && STILL_M.contains(&sum)) {
+            Held::M
         } else {
             0
         };

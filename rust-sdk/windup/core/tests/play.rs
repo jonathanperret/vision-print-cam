@@ -143,7 +143,7 @@ fn borrowing_a_car() {
         }
         (g.x, g.y) = ((x - 40) << 16, (y + 60) << 16);
         (g.cam_x, g.cam_y) = (g.x, g.y);
-        press(&mut g, Held::M);
+        press(&mut g, Held::PRINT);
         assert_eq!(g.riding, Some(0));
         let mut fastest = 0;
         for _ in 0..80 {
@@ -153,7 +153,7 @@ fn borrowing_a_car() {
         assert!(fastest > 50, "{kind}: {fastest}");
         let before = g.heading;
         for _ in 0..12 {
-            g.step(Held(Held::PRINT));
+            g.step(Held(Held::M));
         }
         assert_ne!(g.heading, before);
         for _ in 0..90 {
@@ -168,7 +168,7 @@ fn borrowing_a_car() {
         for _ in 0..60 {
             g.step(Held(0));
         }
-        press(&mut g, Held::M);
+        press(&mut g, Held::PRINT);
         assert_eq!(g.riding, None, "{kind}");
     }
 }
@@ -208,11 +208,11 @@ fn a_shift_at_the_wheel() {
             }
             let to = drive_core::fixed::heading((x as i32 * 32 + 16) - (g.x >> 16), (g.y >> 16) - (y as i32 * 32 + 16));
             let off = drive_core::fixed::wrap(to - g.heading);
-            let steer = if off > 500 { Held::PRINT } else if off < -500 { Held::BACK } else { 0 };
+            let steer = if off > 500 { Held::M } else if off < -500 { Held::BACK } else { 0 };
             let speed = g.riding.map(|i| g.cars[i].speed());
             fastest = fastest.max(speed.unwrap_or(0));
             let mut k = steer;
-            k |= if t % 16 == 0 && g.riding.is_none() && g.cars.iter().any(|c| c.covers(g.x, g.y, 14)) { Held::M } else { Held::UP };
+            k |= if t % 16 == 0 && g.riding.is_none() && g.cars.iter().any(|c| c.covers(g.x, g.y, 14)) { Held::PRINT } else { Held::UP };
             if speed.is_some_and(|s| s > 60 && off.abs() > 5000) {
                 k = steer | Held::DOWN;
             }
@@ -251,7 +251,7 @@ fn portrait_and_sheet() {
     g.spring = 3;
     for _ in 0..200 {
         g.step(Held(Held::PRINT));
-        assert!(!g.wants_print(), "PRINT was held for steering");
+        assert!(!g.wants_print(), "PRINT was down as the shift ended");
     }
     g.step(Held(0));
     // asked after every picture only, whatever the number of steps in it

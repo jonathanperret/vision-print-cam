@@ -499,7 +499,8 @@ impl Game {
                     (self.screen, self.portrait, self.selfie, self.snap) = (Screen::Camera, true, true, false);
                     return;
                 }
-                if pressed.has(Held::SHUTTER) || pressed.has(Held::M) {
+                // M steers: after a shift it may still be in use
+                if pressed.has(Held::SHUTTER) || self.screen == Screen::Title && pressed.has(Held::M) {
                     self.rng.0 = (self.rng.0 ^ self.clock.wrapping_mul(0x9e37_79b1)) | 1;
                     self.start();
                     self.cue(Cue::Parcel);
@@ -555,8 +556,8 @@ impl Game {
     fn controls(&mut self, held: Held, pressed: Held) {
         // nothing moves by itself: only while UP or DOWN is held
         self.go = held.has(Held::UP) && !held.has(Held::DOWN);
-        let steer = held.has(Held::PRINT) as i32 - held.has(Held::BACK) as i32;
-        if pressed.has(Held::M) {
+        let steer = held.has(Held::M) as i32 - held.has(Held::BACK) as i32;
+        if pressed.has(Held::PRINT) {
             self.door();
         }
         if let Some(i) = self.riding {
@@ -602,7 +603,7 @@ impl Game {
         [(r, 0), (-r, 0), (0, r), (0, -r)].iter().all(|&(a, b)| !self.town.solid((x + a) >> 16, (y + b) >> 16))
             && !self.cars.iter().any(|c| c.covers(x, y, 4) && !c.covers(self.x, self.y, 4))
     }
-    /// M: into the nearest car, or out of this one.
+    /// PRINT: into the nearest car, or out of this one.
     fn door(&mut self) {
         if let Some(i) = self.riding {
             let c = self.cars[i];

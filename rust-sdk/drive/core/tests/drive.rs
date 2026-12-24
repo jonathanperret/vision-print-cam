@@ -151,7 +151,7 @@ fn one_key_at_a_time() {
             let (tx, tz, _) = map::ahead(lane.edge, next, lane.along + 7 * 256 + g.car.vx.max(0) / 256 / 2);
             let d = wrap(heading(tx - x, tz - z) - h);
             let slow = g.traffic.behind(None, None, lane.edge, next, lane.along) < (g.car.vx >> 8) - 256;
-            key = if slow { Held::DOWN } else if d > 900 { Held::PRINT } else if d < -900 { Held::BACK } else if g.cruise < 30 && t % 20 == 0 { Held::UP } else { 0 };
+            key = if slow { Held::DOWN } else if d > 900 { Held::M } else if d < -900 { Held::BACK } else if g.cruise < 30 && t % 20 == 0 { Held::UP } else { 0 };
         }
         g.step(Held(key));
         off += (g.car.surface == Surface::Grass) as i32;
@@ -361,7 +361,7 @@ fn second_key_beside_up() {
     // the ranges measured on the camera (re/keys/README.md), in any order
     let mut rng = Rng(7);
     let mut noisy = |lo: u16, hi: u16| -> Vec<u16> { (0..200).map(|_| lo + rng.next() as u16 % (hi - lo + 1)).collect() };
-    for (lo, hi, want) in [(130, 133, 0), (115, 118, Held::BACK), (125, 128, Held::PRINT), (123, 126, 0), (93, 96, Held::SHUTTER)] {
+    for (lo, hi, want) in [(130, 133, 0), (115, 118, Held::BACK), (123, 126, Held::M), (93, 96, Held::SHUTTER)] {
         let mut b = BesideUp::new();
         beside(&mut b, 0, &[131; 8]);
         let got = beside(&mut b, 0, &noisy(lo, hi));
@@ -370,12 +370,12 @@ fn second_key_beside_up() {
         assert!(right > 150, "{lo}: {right}");
     }
     // UP alone and UP with DOWN never steer
-    for (lo, hi) in [(130, 133), (129, 133)] {
+    for (lo, hi) in [(130, 133), (127, 130)] {
         let mut b = BesideUp::new();
         assert!(beside(&mut b, 0, &noisy(lo, hi)).iter().all(|&k| k == 0));
     }
     // a steering key let go as UP comes, or on the way down or up
-    for before in [Held::BACK, Held::PRINT] {
+    for before in [Held::BACK, Held::M] {
         let mut b = BesideUp::new();
         assert!(beside(&mut b, before, &[131; 20])[3..].iter().all(|&k| k == 0));
     }
@@ -383,12 +383,12 @@ fn second_key_beside_up() {
         let mut b = BesideUp::new();
         let r: Vec<u16> = [[from; 10], [to; 10]].concat();
         let got = beside(&mut b, 0, &r);
-        let allowed = |v: u16| match v { 116 => Held::BACK, 94 => Held::SHUTTER, _ => 0 };
+        let allowed = |v: u16| match v { 116 => Held::BACK, 124 => Held::M, 94 => Held::SHUTTER, _ => 0 };
         assert!(got.iter().all(|&k| k == 0 || k == allowed(from) || k == allowed(to)), "{from} {to}: {got:?}");
         assert_eq!(*got.last().unwrap(), allowed(to));
     }
     // held as UP comes: it stays
-    for (key, v) in [(Held::BACK, 116), (Held::PRINT, 126)] {
+    for (key, v) in [(Held::BACK, 116), (Held::M, 124)] {
         let mut b = BesideUp::new();
         beside(&mut b, 0, &[131; 8]);
         b.release();

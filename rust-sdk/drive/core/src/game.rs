@@ -239,7 +239,7 @@ impl Game {
                     self.item = 0;
                     self.cue(Cue::Click);
                 } else {
-                    if new.has(Held::M) {
+                    if new.has(Held::PRINT) {
                         self.view ^= 1;
                         self.cue(Cue::Click);
                     }
@@ -347,12 +347,12 @@ impl Game {
         self.follow(help > 0);
         let auto = help == 2;
         let left = held.has(Held::BACK);
-        let right = held.has(Held::PRINT);
+        let right = held.has(Held::M);
 
         // near a junction the steering keys choose the way, elsewhere they steer
         let choosing = help > 0 && !auto && self.lane.is_some() && self.junction.is_some_and(|j| j.0 < 60) && self.manual == 0;
         if choosing {
-            if new.has(Held::BACK) || new.has(Held::PRINT) {
+            if new.has(Held::BACK) || new.has(Held::M) {
                 let to = if new.has(Held::BACK) { 3 } else { 1 };
                 self.turn = if self.turn != 0 && self.turn != to { 0 } else { to };
                 if self.turn != 0 && !self.can_turn(self.turn) {

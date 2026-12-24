@@ -17,12 +17,12 @@ UP or DOWN on the title.
 |---|---|---|
 | UP | walk while held | drive while held; let go, the car rolls to a halt |
 | DOWN | step back while held | brake; pressed again when standing: back up |
-| BACK, PRINT | turn left, right | steer left, right |
-| M | into the nearest car | out, when slow enough |
+| BACK, M | turn left, right | steer left, right |
+| PRINT | into the nearest car (let go of UP first) | out, when slow enough |
 | SHUTTER | roll a marble | horn: people and cars hurry away |
 | POWER | pause; held 3 s: the end, back to the launcher if it started the game, or else off | the same |
 
-Nothing moves with no key held (owner, 2026-12-24). Turning while UP is held is read as in `../drive`; PRINT beside UP is the weakest pair.
+Nothing moves with no key held (owner, 2026-12-24). Turning while UP is held is read as in `../drive`; PRINT beside UP is not read.
 
 The yellow arrow points to the parcel, the green one to its letter box. The mainspring (bottom left) runs down in 90 seconds; a delivery
 winds it by 33 seconds at first, 20 later on, and is worth 100 points times the deliveries in a row, up to 9. Taking a car with its driver
