@@ -24,14 +24,13 @@ On the BACK page:
 
 - **SHUTTER, the card as a USB disk** (`apx::usbdisk`): the program gives the card to the computer, and mounts it again
   when the computer ejects it or the cable is pulled. Eject before pulling: an unmount alone is not seen.
-- **PRINT, webcam** (`apx::webcam`): 640 x 480 or 320 x 240 Motion JPEG and a microphone (here a 1 kHz tone, not the real
-  one). M changes lens, BACK leaves, as does pulling the cable.
+- **PRINT, webcam** (`apx::webcam`): 640 x 480 or 320 x 240 Motion JPEG (`apx::jpeg`) and the microphone (`apx::mic`). M changes lens, BACK leaves, as does pulling the cable.
 
 While either runs the debug link of `tools/apxd.py` is gone; it comes back afterwards.
 
 ## The media test program
 
-`make NAME=media` builds `build/media/media.elf` from [src/media.rs](src/media.rs), for `apx`'s JPEG module (emulator only so far).
+`make NAME=media` builds `build/media/media.elf` from [src/media.rs](src/media.rs), for `apx`'s JPEG and microphone modules (emulator only so far).
 It decodes the files of the card's `/IN` and writes what it made into `/OUT`.
 
 | Key | Action |
@@ -40,6 +39,7 @@ It decodes the files of the card's `/IN` and writes what it made into `/OUT`.
 | BACK | decode all of them to the screen and to the printer's page, results in `/OUT` (raw, for the checks) |
 | SHUTTER | take a photo, save it in `/OUT` as JPEG at qualities 90, 60 and 30 |
 | PRINT | print the file shown |
+| M | record four seconds of sound, save them as `/OUT/MIC.WAV` |
 
 ## Using the modules
 

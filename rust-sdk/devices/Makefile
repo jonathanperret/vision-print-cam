@@ -42,7 +42,7 @@ USB_VID  ?= 0x1908
 USB_PID  ?= 0x3319
 CPU_MHZ  ?= 144
 
-SDK_C   := adc.c boot_marks.c buttons.c clock.c debug.c display_st7789.c exception.c gpio.c power.c runtime.c trace.c uart.c watchdog.c \
+SDK_C   := adc.c audio.c boot_marks.c buttons.c clock.c debug.c display_st7789.c exception.c gpio.c power.c runtime.c trace.c uart.c watchdog.c \
     spi.c \
     sd.c storage.c fatfs_diskio.c
 #   ^ flash      ^ card
@@ -51,6 +51,12 @@ SDK_S   := clock_pair.S hwmuldiv.S
 SDK_OBJS := $(patsubst %.c,$(BUILD)/sdk/%.o,$(SDK_C)) $(patsubst %.S,$(BUILD)/sdk/%.o,$(SDK_S)) $(patsubst %.c,$(BUILD)/fat/%.o,$(FAT_C))
 TINYUSB := $(SDK)/third_party/tinyusb/src
 TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_device.o $(BUILD)/tusb/video_device.o $(BUILD)/tusb/uvc.o $(BUILD)/tusb/uac.o $(BUILD)/tusb/tusb.o $(BUILD)/tusb/tusb_fifo.o $(BUILD)/tusb/usbd.o
+# The media image has the debug link only, as before the USB disk and the webcam: with their classes it does not fit in EXTRA_RAM.
+USB_CLASSES := 1
+ifeq ($(NAME),media)
+USB_CLASSES := 0
+TUSB_UNIT := $(filter-out %/msc_device.o %/video_device.o %/uvc.o %/uac.o,$(TUSB_UNIT)) $(BUILD)/tusb/msc_disk.o
+endif
 RUST_SRCS := $(wildcard src/*.rs ../apx/src/*.rs ../apx/src/jpeg/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
@@ -64,7 +70,7 @@ SDKDEFS := -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID=$(USB_VID) -DAPX_USB_PID
     -DAPX_CPU_MHZ=$(CPU_MHZ) -DAPX_SPI_TRACE=0 -DAPX_TRACE_KEEP_WDT=0 -DAPX_LAUNCH_SETTLE_TICKS=0 -DAPX_LAUNCH_TRACE_MODE=0 \
     -DAPX_NO_CACHE_ENABLE=0 -DAPX_USB_ENUM_TIMEOUT_TICKS=0 -DAPX_SPI_TRACE_RING_ONLY=0 -DAPX_LVGL_INSTRUMENT=0 \
     -DAPX_LAUNCH_READS=0 -DAPX_LAUNCH_WDT_STOP=0 '-DAPX_LAUNCH_READ_LIST=0xd800' \
-    -DAPX_USB_TINYUSB=1 -DAPX_USB_MSC=1 -DAPX_USB_UVC=1 -DAPX_USB_UAC=1
+    -DAPX_USB_TINYUSB=1 -DAPX_USB_MSC=$(USB_CLASSES) -DAPX_USB_UVC=$(USB_CLASSES) -DAPX_USB_UAC=$(USB_CLASSES)
 SDKINC  := -I$(SDK)/include -I$(SDK)/boards/$(BOARD) -I$(SDK)/third_party/fatfs -I$(SDK)/src/tusb -isystem $(TINYUSB)
 SDK_CFLAGS := -g $(OPT_SDK) $(COMMON) -Werror $(SDKINC) $(SDKDEFS)
 SDK_LTO_CFLAGS := $(SDK_CFLAGS) -flto -fuse-linker-plugin

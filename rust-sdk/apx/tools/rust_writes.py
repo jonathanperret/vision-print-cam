@@ -7,7 +7,7 @@ the first two is #[inline(never)] and carries its module's name; those of printh
 import re
 import sys
 
-MODULE = re.compile(r'_3apx(?:6(sensor)|7(capture)|4(jpeg))[\dN]')      # Rust's v0 mangling: crate apx, module sensor or capture, then the function
+MODULE = re.compile(r'_3apx(?:6(sensor)|7(capture)|4(jpeg)|3(mic))[\dN]')      # Rust's v0 mangling: crate apx, module sensor or capture, then the function
 
 PRINTHEAD = {'pst_job', 'pst_strobe_low', 'pst_cold_setup', 'strobe_pulse', 'head_shift_pass', 'head_latch', 'head_pins_setup', 'head_pins_restore', 'i2c_off',
              'i2c_route_restore', 'i2c_controller_restore', 'thermistor_pin_setup', 'thermistor_pin_restore', 'paper_pin_setup',
@@ -23,5 +23,5 @@ def attribute(result):
         elif function.split('.')[0] in PRINTHEAD:
             result[pc] = (function, 'printhead.rs')
         elif file == 'spr.rs':
-            sys.exit('%x %s: a register write by apx outside sensor.rs, capture.rs, jpeg and printhead.rs: no rule covers it' % (pc, function))
+            sys.exit('%x %s: a register write by apx outside sensor.rs, capture.rs, jpeg, mic and printhead.rs: no rule covers it' % (pc, function))
     return result

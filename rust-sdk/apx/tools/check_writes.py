@@ -132,6 +132,12 @@ JPEG = {reg: (0xffffffff, 'JPEG block') for reg in list(range(0xc000, 0xc14c, 4)
 JPEG[0x4800] = (0x00410000, 'interrupt mask, bits 16 and 22 of the two codec engines')
 JPEG[0x8840] = (0x80000000, 'clock gate of the codec, bit 31')
 JPEG[0x8880] = (0x00000004, 'reset of the codec, bit 2')
+# the microphone (src/mic.rs): its DMA block, and what the SDK's microphone.c and this camera's firmware (0x0202c300..0x0202c660)
+# change with it. No pin register.
+MIC_FILE = 'mic.rs'
+MIC = {reg: (0xffffffff, 'microphone DMA') for reg in range(0x9100, 0x9124, 4)}
+MIC[0x886c] = (0x00003c1f, 'analog control of the microphone stage')
+MIC[0x4800] = (0x00040000, 'interrupt mask, bit 18')
 # files whose writes may happen while PB6 is high (printhead.rs and what it calls)
 DURING_SUPPLY_FILES = (EXPERIMENT_FILE, 'adc.c', 'watchdog.c', 'buttons.c', 'runtime.c')
 FORBIDDEN = {  # pins nobody may change: bank -> bits (the motor phases, PB6, PA9 and the head pins: their own rules)
@@ -241,11 +247,11 @@ def report(image_paths):
                 if allowed is None: verdict = 'NOT A CAPTURE-SIDE REGISTER'
                 elif changed & ~allowed[0]: verdict = 'BITS OUTSIDE %08x' % allowed[0]
                 else: verdict, bad = 'capture side: ' + allowed[1], False
-            elif file == JPEG_FILE:
-                allowed = JPEG.get(reg)
-                if allowed is None: verdict = 'NOT A JPEG REGISTER'
+            elif file in (JPEG_FILE, MIC_FILE):
+                allowed = {JPEG_FILE: JPEG, MIC_FILE: MIC}[file].get(reg)
+                if allowed is None: verdict = 'NOT A REGISTER OF ' + file
                 elif changed & ~allowed[0]: verdict = 'BITS OUTSIDE %08x' % allowed[0]
-                else: verdict, bad = 'codec: ' + allowed[1], False
+                else: verdict, bad = ('codec: ' if file == JPEG_FILE else 'microphone: ') + allowed[1], False
             elif file in SILENT_FILES:
                 verdict = 'WRITE FROM ' + file
             else:

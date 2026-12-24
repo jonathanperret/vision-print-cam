@@ -48,6 +48,8 @@ pub mod jpeg;
 pub mod keys;
 pub mod ladder;
 pub mod mem;
+#[cfg(feature = "mic")]
+pub mod mic;
 pub mod multikeys;
 #[cfg(feature = "panic-handler")]
 mod panic;
@@ -61,7 +63,7 @@ pub mod printhead;
 pub mod sensor;
 #[cfg(feature = "sound")]
 pub mod sound;
-#[cfg(any(feature = "sensor", feature = "printer"))]
+#[cfg(any(feature = "sensor", feature = "printer", feature = "mic"))]
 pub mod spr;
 #[cfg(feature = "sensor")]
 mod stock_tables;

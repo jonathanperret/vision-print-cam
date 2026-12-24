@@ -1,9 +1,10 @@
-//! The media test program (`make NAME=media`, `MEDIA.APX`): `apx`'s JPEG, microphone and video modules, one key each.
+//! The media test program (`make NAME=media`): `apx`'s JPEG, microphone and video modules, one key each.
 //!
 //!   BACK     decode every `/IN/*.JPG` to the screen and to the printer's page, results in `/OUT` (for the checks)
 //!   UP DOWN  show the next or previous file of `/IN`
 //!   SHUTTER  take a photo, save it as JPEG in `/OUT`
 //!   PRINT    print the file shown
+//!   M        record four seconds of sound, save them as `/OUT/MIC.WAV`
 //!   POWER    held three seconds: off
 use alloc::{format, string::String, vec::Vec};
 use apx::{
@@ -11,6 +12,7 @@ use apx::{
     camera::{Camera, Lens},
     card::{Card, CardError, Mode},
     jpeg::{DateTime, Jpeg, Picture, Rect},
+    mic::Mic,
     println,
     printer::{Page, Printer},
     time::Instant,
@@ -31,6 +33,7 @@ struct App {
     page: Page,
     jpeg: Jpeg,
     picture: Picture,
+    mic: Mic,
     shown: usize,
     pending_caption: String,
 }
@@ -172,6 +175,53 @@ impl App {
         card.unmount()
     }
 
+    /// Four seconds from the microphone into a WAV file that says the rate it measured.
+    fn record(&mut self) -> Result<(), CardError> {
+        const SECONDS: usize = 4;
+        let mut samples = alloc::vec![0i16; 1024];
+        let mut bytes = alloc::vec![0u8; 2048];
+        let card = Card::mount()?;
+        match card.create_dir("/OUT") {
+            Ok(()) | Err(CardError::Exists) => {}
+            Err(e) => return Err(e),
+        }
+        let mut file = card.open_with("/OUT/MIC.WAV", Mode::Replace)?;
+        file.write(&[0; 44])?;
+        if let Err(e) = self.mic.start(16_000) {
+            println!("media: microphone: {e:?}");
+            drop(file);
+            return card.unmount();
+        }
+        let mut total = 0;
+        let mut done = false;
+        while !done || self.mic.available() > 0 {
+            apx::service();
+            if !done && total + self.mic.available() >= SECONDS * 16_000 {
+                self.mic.finish();
+                done = true;
+            }
+            let n = self.mic.read(&mut samples);
+            for (two, s) in bytes.chunks_exact_mut(2).zip(&samples[..n]) {
+                two.copy_from_slice(&s.to_le_bytes());
+            }
+            file.write(&bytes[..2 * n])?;
+            total += n;
+        }
+        let rate = self.mic.rate();
+        println!("media: recorded {total} samples at {rate} Hz, {} blocks lost", self.mic.lost());
+        let mut header = [0u8; 44];
+        header[..4].copy_from_slice(b"RIFF");
+        header[8..16].copy_from_slice(b"WAVEfmt ");
+        header[36..40].copy_from_slice(b"data");
+        for (at, v) in [(4, 36 + 2 * total as u32), (16, 16), (20, 1 | 1 << 16), (24, rate), (28, 2 * rate), (32, 2 | 16 << 16), (40, 2 * total as u32)] {
+            header[at..at + 4].copy_from_slice(&v.to_le_bytes());
+        }
+        file.seek(0)?;
+        file.write(&header)?;
+        file.close()?;
+        card.unmount()
+    }
+
     fn present(&mut self) {
         let line = core::mem::take(&mut self.pending_caption);
         caption(&mut self.picture, &line);
@@ -202,6 +252,7 @@ impl App {
                     Key::Up => self.browse(1),
                     Key::Down => self.browse(-1),
                     Key::Print => self.print_shown(),
+                    Key::M => self.record(),
                     Key::Shutter => {
                         let r = self.photo();
                         live = self.camera.resume().is_ok();
@@ -233,6 +284,7 @@ pub fn main() -> ! {
     let page = Page::take(1).expect("one page");
     let jpeg = Jpeg::take().expect("one codec");
     let picture = Picture::take().expect("one picture");
-    let mut app = App { board, camera, printer, page, jpeg, picture, shown: 0, pending_caption: String::new() };
+    let mic = Mic::take().expect("one microphone");
+    let mut app = App { board, camera, printer, page, jpeg, picture, mic, shown: 0, pending_caption: String::new() };
     app.run()
 }

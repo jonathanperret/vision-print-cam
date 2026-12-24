@@ -2,7 +2,7 @@
 """The media test program's checks (run_emu_checks.sh, session `media`). Host only.
 
     python3 tools/check_media.py make DIR           the JPEG files the card gets in /IN; prints mkfat32.py's arguments
-    python3 tools/check_media.py jpeg DIR           what came out of them in /OUT of DIR/media-after.img, against Pillow
+    python3 tools/check_media.py results DIR        what the program left in /OUT of DIR/media-after.img: pictures (against Pillow), sound
 """
 import io
 import struct
@@ -150,6 +150,7 @@ def results(d):
         screen(name, files.get('/OUT/%s.NV2' % name, b''), want)
         page(name, files.get('/OUT/%s.PAG' % name, b''), want)
     encoded(d, files, log)
+    sound(files, log)
 
 
 def encoded(d, files, log):
@@ -174,6 +175,20 @@ def encoded(d, files, log):
         sizes.append(len(data))
     check('a lower quality makes a smaller file', sizes == sorted(sizes, reverse=True) and len(sizes) == 3)
     check('the file shown was printed', 'media: print Ok(Report { lines: 512,' in log)
+
+
+def sound(files, log):
+    """the recording of the emulator's invented microphone: a triangle of 500 Hz, so at 16 kHz every step is 1000"""
+    w = files.get('/OUT/MIC.WAV', b'')
+    n = (len(w) - 44) // 2
+    check('MIC.WAV: a WAV file of at least four seconds', w[:4] == b'RIFF' and n >= 4 * 16000, '(%d samples)' % n)
+    if n < 2:
+        return
+    rate = struct.unpack_from('<I', w, 24)[0]
+    check('MIC.WAV: the measured rate is within 0.5 %', abs(rate - 16000) <= 80, '(%d Hz)' % rate)
+    s = struct.unpack('<%dh' % n, w[44:44 + 2 * n])
+    gaps = sum(1 for a, b in zip(s, s[1:]) if abs(b - a) != 1000)
+    check('MIC.WAV: no sample lost or repeated', gaps == 0 and ' 0 blocks lost' in log, '(%d breaks in the wave)' % gaps)
 
 
 if __name__ == '__main__':
