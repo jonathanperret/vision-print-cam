@@ -54,6 +54,28 @@ the sensors still writing, `LCD` the screen's transfer stuck, `THM` the head's t
 
 Films, their sound, playing them, formatting and this program's webcam page are emulator only.
 
+## Games: not built
+
+The menu keeps a place for a "Jeux" tile. What exists: the launcher's kernel stays at `0x023f2000` while a program runs, can
+load any program of the card, and on POWER held loads `APPS/launcher.elf`, which must hold the same kernel. This application
+uses nothing from `0x023f2000` up, so the kernel can stay resident beside it as beside any program. Three ways, for the owner
+to choose:
+
+1. **The tile goes to the launcher** (`apx::exit()`): a few lines. The games are the launcher's list, in the launcher's look;
+   leaving a game comes back to that list, and from there one picks the camera again. Needs the application to have been
+   started by the launcher (else the tile is left out).
+2. **The application's own list, and back to it after a game**: the application lists `/APPS` itself (names only, in this
+   look) and asks the kernel to start one and to load `APPS/camera.elf` afterwards: "start this file, come back to that one".
+   The kernel checks and loads as now; a damaged file brings the application back with a message. The kernel has 368 bytes
+   free of its 24 KB, so it grows into the 32 KB stack above it (its start stays). Programs built since they can go back
+   still can, as they only call the return address. Recommended.
+3. **The application is the launcher** (`APPS/launcher.elf`, with the kernel in its file and the list code): games come back to
+   it with no new request to the kernel, but one build must hold both, the same-build rule then ties the camera to the kernel,
+   and the video clip that starts all this would have to hold a program several times larger.
+
+The list code need not be shared in ways 1 and 2: the launcher's is tied to its drawing and to the kernel's calls, and a list
+of names from `apx::card` is short.
+
 ## What differs from stock, and what is not certain
 
 - **Zoom** runs from 1.0 to 4.0 in tenths. The live picture is made from the middle of the sensor's
