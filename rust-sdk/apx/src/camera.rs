@@ -210,7 +210,8 @@ impl Camera {
 
     /// An exposure of so many lines of 66.6 us, the sensor's automatic exposure off; `None`: automatic again, under the cap of
     /// [`set_longest_exposure`](Self::set_longest_exposure). Kept over changes of lens. Registers as measured on a sister board
-    /// with the same sensor (appotech-sdk/research/camera-controls.md); not tried on this camera yet.
+    /// with the same sensor (appotech-sdk/research/camera-controls.md); they work on this camera, from 37 to 604 lines tried: the
+    /// pictures follow after about 100 ms (../bracket/README.md).
     pub fn set_fixed_exposure(&mut self, lines: Option<u16>) {
         if lines.is_none() && self.fixed.is_none() {
             return;
