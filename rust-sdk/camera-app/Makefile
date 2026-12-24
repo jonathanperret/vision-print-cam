@@ -32,6 +32,8 @@ OPT_SDK  ?= -Os
 HEAP_SIZE ?= 32768
 USB_VID  ?= 0x1908
 USB_PID  ?= 0x3319
+# The disk under the loader's own id: the USB broker takes it for the SCSI command 0xDA without having to be restarted.
+USB_PID_MSC ?= 0x3319
 CPU_MHZ  ?= 144
 
 SDK_C   := adc.c audio.c battery.c boot_marks.c buttons.c clock.c debug.c display_st7789.c exception.c gpio.c power.c runtime.c trace.c uart.c watchdog.c \
@@ -50,7 +52,7 @@ BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $
 
 # The flags of all our programs.
 COMMON := -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections -fno-common -Wall -Wextra
-SDKDEFS := -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID=$(USB_VID) -DAPX_USB_PID=$(USB_PID) -DAPX_USB_FORCE_FULL_SPEED=0 \
+SDKDEFS := -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID=$(USB_VID) -DAPX_USB_PID=$(USB_PID) -DAPX_USB_PID_MSC=$(USB_PID_MSC) -DAPX_USB_FORCE_FULL_SPEED=0 \
     -DAPX_CPU_MHZ=$(CPU_MHZ) -DAPX_SPI_TRACE=0 -DAPX_TRACE_KEEP_WDT=0 -DAPX_LAUNCH_SETTLE_TICKS=0 -DAPX_LAUNCH_TRACE_MODE=0 \
     -DAPX_NO_CACHE_ENABLE=0 -DAPX_USB_ENUM_TIMEOUT_TICKS=0 -DAPX_SPI_TRACE_RING_ONLY=0 -DAPX_LVGL_INSTRUMENT=0 \
     -DAPX_LAUNCH_READS=0 -DAPX_LAUNCH_WDT_STOP=0 '-DAPX_LAUNCH_READ_LIST=0xd800' \
@@ -90,8 +92,9 @@ $(BUILD)/tusb/tusb.o: $(TINYUSB)/tusb.c | $(BUILD)/tusb
 	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
 $(BUILD)/tusb/tusb_fifo.o: $(TINYUSB)/common/tusb_fifo.c | $(BUILD)/tusb
 	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
+# Without LTO as well: apx's usblink.rs takes the place of its empty vendor request callback.
 $(BUILD)/tusb/usbd.o: $(TINYUSB)/device/usbd.c | $(BUILD)/tusb
-	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
+	$(CC) $(SDK_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
 # Without LTO: its weak callbacks must stay weak, for apx's (usb.rs) to take their place (as ../devices).
 $(BUILD)/tusb/msc_device.o: $(TINYUSB)/class/msc/msc_device.c | $(BUILD)/tusb
 	$(CC) $(SDK_CFLAGS) -Wno-error -MMD -MP -c $< -o $@

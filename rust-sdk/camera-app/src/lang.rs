@@ -65,6 +65,10 @@ pub struct Texts {
     pub usb_eject: &'static str,
     pub usb_back: &'static str,
     pub stopped: &'static str,
+    pub disk_notice: &'static str,
+    pub notice_never: &'static str,
+    pub notice_each: &'static str,
+    pub notice_quiet: &'static str,
 }
 
 const TEXTS: [Texts; 4] = [
@@ -78,6 +82,7 @@ const TEXTS: [Texts; 4] = [
         not_set: "not set", battery_low: "Battery too low",
         usb_disk: "USB disk", usb_wait: "Waiting for the computer", usb_connected: "The card is on the computer", usb_eject: "Eject it there,", usb_back: "then ↩",
         stopped: "Printing stopped",
+        disk_notice: "Tell computer", notice_never: "never", notice_each: "each photo", notice_quiet: "after a pause",
     },
     Texts {
         photo: "Foto", settings: "Einstellungen", print: "Foto drucken", language: "Sprache", saver: "Bildschirmschoner",
@@ -90,6 +95,7 @@ const TEXTS: [Texts; 4] = [
         battery_low: "Akku zu schwach",
         usb_disk: "USB-Laufwerk", usb_wait: "Warte auf den Computer", usb_connected: "Die Karte ist am Computer", usb_eject: "Dort auswerfen,", usb_back: "dann ↩",
         stopped: "Druck abgebrochen",
+        disk_notice: "Computer melden", notice_never: "nie", notice_each: "jedes Foto", notice_quiet: "nach Pause",
     },
     Texts {
         photo: "Foto", settings: "Instellingen", print: "Foto afdrukken", language: "Taal", saver: "Schermbeveiliging",
@@ -101,6 +107,7 @@ const TEXTS: [Texts; 4] = [
         low: "Laag", stamp: "Datum op foto's", clock: "Datum en tijd", not_set: "niet ingesteld", battery_low: "Batterij te zwak",
         usb_disk: "USB-schijf", usb_wait: "Wachten op de computer", usb_connected: "De kaart is op de computer", usb_eject: "Daar uitwerpen,", usb_back: "dan ↩",
         stopped: "Afdrukken gestopt",
+        disk_notice: "Computer melden", notice_never: "nooit", notice_each: "elke foto", notice_quiet: "na pauze",
     },
     Texts {
         photo: "Photo", settings: "Réglages", print: "Imprimer la photo", language: "Langue", saver: "Écran de veille",
@@ -113,5 +120,6 @@ const TEXTS: [Texts; 4] = [
         stamp: "Date sur les photos", clock: "Date et heure", not_set: "pas réglée", battery_low: "Batterie trop faible",
         usb_disk: "Disque USB", usb_wait: "En attente de l'ordinateur", usb_connected: "La carte est sur l'ordinateur", usb_eject: "Éjectez-la là-bas,", usb_back: "puis ↩",
         stopped: "Impression arrêtée",
+        disk_notice: "Prévenir le PC", notice_never: "jamais", notice_each: "à chaque photo", notice_quiet: "après une pause",
     },
 ];

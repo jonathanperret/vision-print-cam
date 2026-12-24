@@ -1,0 +1,79 @@
+#!/bin/bash
+# The card as a read-only disk while the application runs (apx::livedisk), in the emulator, its USB host reading like macOS
+# (--usb-reader); about a minute. Host only: no USB, no camera.  ./run_emu_checks.sh runs it.
+#   full    20 photos while the host reads the whole disk again and again: its last pass is the card as it ends, and fsck is content
+#   notice  M in the menu: the computer told after each photo, after a pause, never
+#   print   a print while the host reads: the computer's questions are answered between the lines, the head gets the page
+#   leave   the debug link's way in, by vendor requests: info, the log, to the loader
+#   scsi    the same by the SCSI command 0xDA
+#   off     POWER held: the disk goes, the camera turns off
+# The host's timing is invented, and it is not macOS: see ../../emu/core/src/usbhost.rs.
+set -eu
+cd "$(dirname "$0")"
+ROOT=../..
+OUT=emu-out/live
+rm -rf $OUT; mkdir -p $OUT
+NM=$ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm
+PAGE=$($NM build/camera-linked.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
+python3 ../pd1000/tools/gen_scene.py busy $OUT/busy.pgm
+printf 'print=1\n' > $OUT/print.cfg
+python3 $ROOT/emu/tools/mkfat32.py $OUT/card.img --size-mib 40 > /dev/null
+python3 $ROOT/emu/tools/mkfat32.py $OUT/card-p.img --size-mib 40 CAMERA.CFG=$OUT/print.cfg > /dev/null
+run() {     # session, card, seconds, more arguments
+    local name=$1 card=$2 seconds=$3; shift 3
+    cp $OUT/$card $OUT/card-$name.img
+    $ROOT/emu/target/release/vpcemu build/camera.elf --timer3 --te-ms 16.7 --sensors --dvp --scene $OUT/busy.pgm --adc1 812 -v \
+        --sd $OUT/card-$name.img --sd-out $OUT/after-$name.img --usb $OUT/$name --usb-reader --seconds $seconds "$@" > $OUT/$name.log 2>&1 || true
+}
+keys=(--key 3:SHUTTER:0.2); for t in $(seq 6 3 63); do keys+=(--key $t:SHUTTER:0.2); done
+run full card.img 170 "${keys[@]}" &
+run notice card.img 40 --key 3:M:0.2 --key 4:SHUTTER:0.2 --key 7:SHUTTER:0.2 --key 10:BACK:0.2 --key 11:M:0.2 --key 12:SHUTTER:0.2 \
+    --key 15:SHUTTER:0.2 --key 16:SHUTTER:0.2 --key 17:SHUTTER:0.2 --key 26:BACK:0.2 --key 27:M:0.2 --key 28:SHUTTER:0.2 --key 31:SHUTTER:0.2 \
+    --shot 2:$OUT/menu.png --shot 11.8:$OUT/menu-quiet.png &
+VPCEMU_HEAD=$OUT/print.head run print card-p.img 34 --paper-sensor present --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 \
+    --dump "$PAGE:30000:$OUT/page.raw" &
+run leave card.img 12 --key 3:SHUTTER:0.2 --usb-leave 6:vendor &
+run scsi card.img 12 --usb-leave 6:scsi &
+run off card.img 12 --key 4:POWER:2.8 &
+wait
+
+expect() {   # session, then what its log must say, in this order
+    local session=$1 text at=0 found; shift
+    for text in "$@"; do
+        found=$(tail -n +$((at + 1)) $OUT/"$session".log | grep -n -m1 -- "$text" | cut -d: -f1) || true
+        if [ -z "$found" ]; then echo "PROBLEM: $session: no \"$text\"$([ $at = 0 ] || echo " after line $at of its log")"; return; fi
+        at=$((at + found))
+    done
+    ! grep "RUST PANIC" $OUT/"$session".log | sed 's/^/PROBLEM: /' | grep . || return 0
+    echo "$session: as expected"
+}
+start=('apx: live disk: on' 'product "JT5295 SDK Mass Storage"' 'vendor request INFO: status 0: .*"link":"usb disk"' 'disk is write protected'
+    'locking the medium in: refused' 'a write to it: refused' 'sense key 7, code 27' 'medium of 81920 blocks')
+expect full "${start[@]}" 'PHO00001.JPG written' 'PHO00020.JPG written' 'whole disk read, pass 1' 'whole disk read, pass 2'
+expect notice "${start[@]}" 'notice EachFile' 'PHO00001.JPG written' 'computer is told the card changed' 'notice WhenQuiet' \
+    'PHO00004.JPG written' 'computer is told the card changed' 'notice Never' 'PHO00005.JPG written'
+expect print "${start[@]}" 'PHO00001.JPG written' 'print Ok(Some(Report { lines: 512, fed: 80,' 'whole\|blocks read in all'
+expect leave "${start[@]}" 'vendor request BOOTROM: status 0' 'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
+expect scsi "${start[@]}" 'command 0xDA: taken' 'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
+expect off "${start[@]}" 'apx: live disk: off' 'apx: power off' 'power-off sequence sent'
+
+told() { grep -c 'computer is told the card changed' $OUT/notice.log; }
+# one for the first photo (after each photo), one for the next three (after the pause), none for the last two (never)
+[ "$(told)" = 2 ] || echo "PROBLEM: notice: told $(told) times, not 2"
+# Apple's poll gives up after 10 s, its reads and writes after 30 s
+for f in $OUT/*.log; do
+    awk -v f="$f" '/longest wait so far for TEST UNIT READY/ && $(NF-1) >= 5000 { print "PROBLEM: " f ": " $0 }
+        /longest wait so far for a read/ && $(NF-1) >= 25000 { print "PROBLEM: " f ": " $0 }' "$f"
+done
+cmp $OUT/full/disk.img $OUT/after-full.img || echo "PROBLEM: full: what the host read last is not the card as it ended"
+fsck() { dd if="$1" of=$OUT/volume.bin bs=512 skip=2048 2> /dev/null
+    if command -v fsck_msdos > /dev/null; then fsck_msdos -n $OUT/volume.bin; else fsck.fat -n $OUT/volume.bin; fi; }
+if command -v fsck_msdos > /dev/null || command -v fsck.fat > /dev/null; then
+    for image in $OUT/full/disk.img $OUT/after-notice.img $OUT/after-print.img; do
+        fsck $image > $OUT/fsck.txt 2>&1 && echo "fsck $image: clean" || { echo "PROBLEM: fsck $image"; cat $OUT/fsck.txt; }
+    done
+else
+    echo "no fsck for FAT here: the images are not checked"
+fi
+python3 ../apx/tools/check_head.py $OUT/print.head --buffer $OUT/page.raw --lines 512 --expect-lines 512 --cap 201 --base 150 > $OUT/print.head.txt || true
+grep "^problems" $OUT/print.head.txt || echo "PROBLEM: no head check"

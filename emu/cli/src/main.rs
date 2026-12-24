@@ -128,6 +128,8 @@ fn usage() -> ! {
          \x20 --sd-out FILE         at the end, write the card image there if the image wrote to it [VPCEMU_SD_OUT]\n\
          \x20 --sd-eject T          the card is taken out at emulated time T: it answers nothing from then on [VPCEMU_SD_EJECT]\n\
          \x20 --usb DIR             a USB host on the cable (core/src/usbhost.rs); what it receives is written to DIR\n\
+         \x20 --usb-reader          ... which reads a write-protected disk again and again, and asks for the log by vendor requests\n\
+         \x20 --usb-leave T:HOW     ... and at T sends the camera to its loader: vendor (request) or scsi (command 0xDA)\n\
          \x20 --scene FILE          the capture block sends this 640 x 480 picture (binary PGM, raw luma, or colour PPM) instead of its test pattern\n\
          \x20 --selfie-scene FILE   the same for the selfie lens (sensor 1) alone; without it both lenses see --scene\n\
          \x20 (VPCEMU_DUMP=ADDR:LEN:FILE is --dump with LEN in decimal, as in the C copies)\n"
@@ -338,6 +340,8 @@ fn main() {
     let mut paper_png: Option<String> = None;
     let mut sd_out: Option<String> = None;
     let mut usb_out: Option<String> = None;
+    let mut usb_reader = false;
+    let mut usb_leave: Option<(u64, vpc_core::UsbLeave)> = None;
     let mut flash_out: Option<String> = None;
     let mut flash_id: Option<[u8; 3]> = None;
     // the C copies' environment variables
@@ -498,6 +502,17 @@ fn main() {
             }
             "--sd-out" => sd_out = Some(value()),
             "--usb" => usb_out = Some(value()),
+            "--usb-reader" => usb_reader = true,
+            "--usb-leave" => {
+                let v = value();
+                let (at, how) = v.split_once(':').unwrap_or_else(|| usage());
+                let how = match how {
+                    "vendor" => vpc_core::UsbLeave::Vendor,
+                    "scsi" => vpc_core::UsbLeave::Scsi,
+                    _ => usage(),
+                };
+                usb_leave = Some(((at.parse::<f64>().unwrap_or_else(|_| usage()) * 1000.0) as u64, how));
+            }
             "--scene" | "--selfie-scene" => {
                 let file = value();
                 let data = fs::read(&file).unwrap_or_else(|_| die(format!("cannot open {}", file)));
@@ -565,6 +580,9 @@ fn main() {
     }
     if usb_out.is_some() {
         emu.usb_attach();
+        if usb_reader {
+            emu.usb_reader(usb_leave);
+        }
     }
     if lab_on {
         emu.set_lab(lab);
@@ -662,6 +680,12 @@ fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&st
         }
         if !got.block0.is_empty() {
             write("block0.bin".into(), &got.block0);
+        }
+        if got.passes != 0 {
+            write("disk.img".into(), &got.image);
+        }
+        if !got.log.is_empty() {
+            write("device-log.txt".into(), &got.log);
         }
         eprintln!("vpcemu: USB host: {} video frames, {} audio bytes, written to {dir}", got.frames.len(), got.audio.len());
     }

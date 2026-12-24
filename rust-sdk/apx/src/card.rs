@@ -70,6 +70,18 @@ pub(crate) fn c_path(path: &str) -> Result<Vec<u8>, CardError> {
 
 static MOUNTED: AtomicBool = AtomicBool::new(false);
 
+/// How many times a written file was closed, or a name removed or changed, through this module.
+#[cfg(feature = "livedisk")]
+static CHANGES: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+#[cfg(feature = "livedisk")]
+pub(crate) fn changes() -> u32 {
+    CHANGES.load(Ordering::Relaxed)
+}
+fn changed() {
+    #[cfg(feature = "livedisk")]
+    CHANGES.store(CHANGES.load(Ordering::Relaxed).wrapping_add(1), Ordering::Relaxed);
+}
+
 /// The mounted card. Dropping it unmounts it; [`Card::unmount`] does so and says whether it worked.
 pub struct Card(());
 
@@ -171,11 +183,15 @@ impl Card {
     /// Removes a file, or a directory that is empty.
     pub fn remove(&self, path: &str) -> Result<(), CardError> {
         let path = c_path(path)?;
-        check(unsafe { sys::f_unlink(path.as_ptr().cast()) })
+        check(unsafe { sys::f_unlink(path.as_ptr().cast()) })?;
+        changed();
+        Ok(())
     }
     pub fn rename(&self, from: &str, to: &str) -> Result<(), CardError> {
         let (from, to) = (c_path(from)?, c_path(to)?);
-        check(unsafe { sys::f_rename(from.as_ptr().cast(), to.as_ptr().cast()) })
+        check(unsafe { sys::f_rename(from.as_ptr().cast(), to.as_ptr().cast()) })?;
+        changed();
+        Ok(())
     }
 }
 
@@ -191,7 +207,7 @@ fn open_file<'c>(path: &str, mode: Mode) -> Result<File<'c>, CardError> {
     let path = c_path(path)?;
     let mut fil: Box<MaybeUninit<sys::FIL>> = Box::new(MaybeUninit::zeroed());
     check(unsafe { sys::f_open(fil.as_mut_ptr(), path.as_ptr().cast(), flags as u8) })?;
-    Ok(File { fil: Some(fil), card: PhantomData })
+    Ok(File { fil: Some(fil), written: false, card: PhantomData })
 }
 
 /// An open file and the card under it (see [`Card::into_file`]). Dropping it closes the file, then unmounts the card.
@@ -234,6 +250,7 @@ pub(crate) fn settle() {
 pub struct File<'c> {
     /// In a box, because FatFs keeps its address; `None` once closed.
     fil: Option<Box<MaybeUninit<sys::FIL>>>,
+    written: bool,
     card: PhantomData<&'c Card>,
 }
 
@@ -254,6 +271,7 @@ impl File<'_> {
     /// Writes all of `data`, or fails with [`CardError::Full`].
     pub fn write(&mut self, data: &[u8]) -> Result<(), CardError> {
         let mut n = 0;
+        self.written = true;
         check(unsafe { sys::f_write(self.raw(), data.as_ptr().cast(), data.len() as u32, &mut n) })?;
         if n as usize == data.len() { Ok(()) } else { Err(CardError::Full) }
     }
@@ -272,6 +290,7 @@ impl File<'_> {
     }
     /// Cuts the file at the present position.
     pub fn truncate(&mut self) -> Result<(), CardError> {
+        self.written = true;
         check(unsafe { sys::f_truncate(self.raw()) })
     }
     /// Writes out what is pending, the directory entry included.
@@ -283,7 +302,13 @@ impl File<'_> {
     }
     fn close_now(&mut self) -> Result<(), CardError> {
         match self.fil.take() {
-            Some(mut fil) => check(unsafe { sys::f_close(fil.as_mut_ptr()) }),
+            Some(mut fil) => {
+                let closed = check(unsafe { sys::f_close(fil.as_mut_ptr()) });
+                if self.written {
+                    changed();
+                }
+                closed
+            }
             None => Ok(()),
         }
     }

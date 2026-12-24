@@ -73,14 +73,37 @@ pub(crate) static WRITABLE: AtomicBool = AtomicBool::new(false);
 pub(crate) static READ: AtomicU32 = AtomicU32::new(0);
 pub(crate) static WRITTEN: AtomicU32 = AtomicU32::new(0);
 pub(crate) static ERRORS: AtomicU32 = AtomicU32::new(0);
+/// The disk is [`crate::livedisk`]'s: read only, its reads done by the main loop.
+#[cfg(feature = "livedisk")]
+pub(crate) static LIVE: AtomicBool = AtomicBool::new(false);
+fn live() -> bool {
+    #[cfg(feature = "livedisk")]
+    return LIVE.load(Relaxed);
+    #[cfg(not(feature = "livedisk"))]
+    false
+}
 
 const NOT_READY: u8 = 2;
 const MEDIUM_ERROR: u8 = 3;
 const ILLEGAL_REQUEST: u8 = 5;
+#[cfg(feature = "livedisk")]
+const UNIT_ATTENTION: u8 = 6;
 const DATA_PROTECT: u8 = 7;
 
 fn sense(lun: u8, key: u8, code: u8) {
     unsafe { tud_msc_set_sense(lun, key, code, 0) };
+}
+#[cfg(feature = "livedisk")]
+pub(crate) fn no_medium(lun: u8) {
+    sense(lun, NOT_READY, 0x3a);
+}
+#[cfg(feature = "livedisk")]
+pub(crate) fn read_failed(lun: u8) {
+    sense(lun, MEDIUM_ERROR, 0x11);
+}
+#[cfg(feature = "livedisk")]
+pub(crate) fn changed(lun: u8) {
+    sense(lun, UNIT_ATTENTION, 0x28); // medium may have changed
 }
 fn medium(lun: u8) -> bool {
     let there = BLOCKS.load(Relaxed) != 0 && !EJECTED.load(Relaxed);
@@ -121,7 +144,23 @@ unsafe extern "C" fn tud_msc_inquiry_cb(_lun: u8, vendor: *mut [u8; 8], product:
 
 #[unsafe(no_mangle)]
 extern "C" fn tud_msc_test_unit_ready_cb(lun: u8) -> bool {
+    #[cfg(feature = "livedisk")]
+    if live() {
+        return medium(lun) && crate::livedisk::unit_ready(lun);
+    }
     medium(lun)
+}
+
+/// The live disk refuses to be locked in. macOS then asks every second whether the medium is still the same, and only then does it
+/// hear of a change (Apple's IOSCSIBlockCommandsDevice.cpp, PollForMediaRemoval).
+#[cfg(feature = "livedisk")]
+#[unsafe(no_mangle)]
+extern "C" fn tud_msc_prevent_allow_medium_removal_cb(lun: u8, prevent: u8, _control: u8) -> bool {
+    if live() && prevent & 1 != 0 {
+        sense(lun, ILLEGAL_REQUEST, 0x24);
+        return false;
+    }
+    true
 }
 
 #[unsafe(no_mangle)]
@@ -134,14 +173,16 @@ unsafe extern "C" fn tud_msc_capacity_cb(_lun: u8, blocks: *mut u32, size: *mut 
 
 #[unsafe(no_mangle)]
 extern "C" fn tud_msc_is_writable_cb(_lun: u8) -> bool {
-    WRITABLE.load(Relaxed)
+    !live() && WRITABLE.load(Relaxed)
 }
 
 /// Eject (START STOP UNIT with the load/eject bit).
 #[unsafe(no_mangle)]
 extern "C" fn tud_msc_start_stop_cb(_lun: u8, _power: u8, start: bool, load_eject: bool) -> bool {
     if load_eject && !start {
-        sync();
+        if !live() {
+            sync();
+        }
         EJECTED.store(true, Relaxed);
     }
     true
@@ -162,6 +203,11 @@ unsafe extern "C" fn tud_msc_read10_cb(lun: u8, lba: u32, offset: u32, buffer: *
         sense(lun, ILLEGAL_REQUEST, 0x21);
         return -1;
     };
+    #[cfg(feature = "livedisk")]
+    if live() {
+        crate::livedisk::read(lba, buffer);
+        return -2; // later (TUD_MSC_RET_ASYNC)
+    }
     #[cfg(feature = "usbdisk")]
     if unsafe { sd::apx_sd_read(lba, buffer, _blocks) } == 0 {
         READ.store(READ.load(Relaxed).wrapping_add(_blocks), Relaxed);
@@ -178,7 +224,7 @@ unsafe extern "C" fn tud_msc_write10_cb(lun: u8, lba: u32, offset: u32, buffer: 
     if !medium(lun) {
         return -1;
     }
-    if !WRITABLE.load(Relaxed) {
+    if live() || !WRITABLE.load(Relaxed) {
         sense(lun, DATA_PROTECT, 0x27);
         return -1;
     }
@@ -200,13 +246,22 @@ unsafe extern "C" fn tud_msc_write10_cb(lun: u8, lba: u32, offset: u32, buffer: 
 /// A write command is over: have the card finish programming before the computer counts on it.
 #[unsafe(no_mangle)]
 extern "C" fn tud_msc_write10_complete_cb(_lun: u8) {
-    sync();
+    if !live() {
+        sync();
+    }
 }
 
 #[unsafe(no_mangle)]
 extern "C" fn tud_msc_scsi_cb(lun: u8, command: *const u8, _buffer: *mut u8, _size: u16) -> i32 {
     if unsafe { *command } == 0x35 {
-        sync(); // SYNCHRONIZE CACHE (10)
+        if !live() {
+            sync(); // SYNCHRONIZE CACHE (10)
+        }
+        return 0;
+    }
+    #[cfg(feature = "livedisk")]
+    if unsafe { *command } == 0xda {
+        crate::usblink::request_bootrom(); // the stock firmware's way to the loader
         return 0;
     }
     sense(lun, ILLEGAL_REQUEST, 0x20);

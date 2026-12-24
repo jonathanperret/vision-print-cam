@@ -42,7 +42,7 @@ $EMU --sd emu-out/card-hold.img --key 3:SHUTTER:0.2 --key 5:UP:1.6 --key 8:UP:4 
     --key 24:DOWN:0.2 --key 25:SHUTTER:0.2 --key 26:SHUTTER:0.2 --key 27:SHUTTER:0.2 --key 28:SHUTTER:0.2 --key 29:SHUTTER:0.2 --seconds 31 \
     --shot 5.7:emu-out/zoom-start.png --shot 6.3:emu-out/zooming.png --shot 11.9:emu-out/zoomed.png --shot 13.95:emu-out/zoom-fading.png --shot 14.6:emu-out/zoom-after.png --shot 22.8:emu-out/date.png > emu-out/hold.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-usb.img
-$EMU --sd emu-out/card-usb.img --usb emu-out/usb-disk --key 4:DOWN:0.2 --key 4.6:DOWN:0.2 --key 5.2:SHUTTER:0.2 --seconds 14 \
+$EMU --sd emu-out/card-usb.img --usb emu-out/usb-disk --usb-reader --key 4:DOWN:0.2 --key 4.6:DOWN:0.2 --key 5.2:SHUTTER:0.2 --seconds 14 \
     --shot 3.5:emu-out/menu-usb.png --shot 5.6:emu-out/usb.png --shot 13.5:emu-out/usb-over.png > emu-out/usb.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --seconds 66 > emu-out/idle.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66 > emu-out/plugged.log 2>&1 || true &
@@ -63,7 +63,7 @@ expect photo 'page photo' 'lens Front' 'PHO00001.JPG written' 'PHO00002.JPG writ
 expect hot 'printing on' 'PHO00001.JPG written' 'TooHot after Report { lines: [1-9]'
 expect nocard 'card: NoCard' 'page settings' 'settings not saved' 'page photo' 'photo not saved: NoCard' 'apx: power off' 'power-off sequence sent'
 
-expect usb 'page usb disk' 'disk ready' 'wrote 8 blocks and read them back: same' 'apx: usb disk: over, .* 0 errors' 'page menu'
+expect usb 'apx: live disk: on' 'page usb disk' 'apx: live disk: off' 'disk ready' 'wrote 8 blocks and read them back: same' 'apx: usb disk: over, .* 0 errors' 'apx: live disk: on' 'page menu'
 expect hold 'zoom 4.0' 'zoom 3.9' 'clock set to DateTime { year: 2034, month: 11, day: 24,'
 expect stop 'PHO00001.JPG written' 'print Err(Stopped)' 'message: '
 expect idle 'unused for 1 min' 'apx: power off'
@@ -76,3 +76,6 @@ grep "^problems" emu-out/photo.head.txt || echo "PROBLEM: no head check"
 $CHECK disasm -v > emu-out/disasm-report.txt || echo "check_disasm: PROBLEMS, see emu-out/disasm-report.txt"
 $CHECK report --image emu-out/hot.json > emu-out/writes-report.txt || echo "check_writes: PROBLEMS, see emu-out/writes-report.txt"
 sed -n '/^flash and card/p; /register(s) written/,$p' emu-out/writes-report.txt
+
+# the card as a disk all the time
+./run_live_checks.sh

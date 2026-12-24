@@ -195,7 +195,11 @@ impl Photography {
         display.uncover(&photo, 0, 320, 0..STRIP, false);
         display.uncover(&photo, 0, 320, STRIP..240, true);
         let (lines, mut shown, mut stop) = (self.page.lines(), 0, false);
+        // what a computer is reading now, before nothing can read the card for a while
+        apx::livedisk::serve(apx::livedisk::TURN * 20, false);
         let report = printer.print_with(&self.page, &mut |done, may_draw| {
+            // USB only: a computer with the disk gives up on a camera that is silent for 10 s
+            apx::livedisk::answer();
             while let Some(e) = keys.next_event() {
                 stop |= e.pressed && matches!(e.key, Key::Back | Key::Power);
             }

@@ -21,7 +21,9 @@ mod ui;
 mod usb;
 
 use apx::{
-    Board, Key, Repeat, println,
+    Board, Key, Repeat,
+    livedisk::{self, Notice},
+    println,
     sound::{self, Tone, Wave},
     time::Instant,
 };
@@ -99,6 +101,8 @@ impl App {
         // every page is drawn on a change only: in step with the panel, as the live picture is
         app.board.display.set_tear_free(true);
         app.look_for_card();
+        // from here on the card is a read-only disk of whatever computer is plugged in
+        livedisk::start();
         app.apply_volume();
         app
     }
@@ -136,6 +140,17 @@ impl App {
             let font = if ui::width(&font::TEXT, name) < width - 12 { &font::TEXT } else { &font::SMALL };
             ui::centred(frame, font, name, x + (width - 12) / 2, 154, style);
         }
+        if self.computer {
+            // M: when the computer is told of new files on its disk
+            let value = match livedisk::notice() {
+                Notice::Never => t.notice_never,
+                Notice::EachFile => t.notice_each,
+                Notice::WhenQuiet => t.notice_quiet,
+            };
+            let line = alloc::format!("Ⓜ {}: {value}", t.disk_notice);
+            let font = if ui::width(&font::TEXT, &line) < 316 { &font::TEXT } else { &font::SMALL };
+            ui::centred(frame, font, &line, 160, 204, Style::Text);
+        }
     }
 
     fn go(&mut self, page: Page) {
@@ -159,12 +174,15 @@ impl App {
                 // the page first: leaving the bus and joining it again takes a while
                 usb::page(&mut self.board.frame, self.settings.lang, false);
                 self.board.display.present(&self.board.frame);
+                // this page's disk is another one, which the computer may write
+                livedisk::stop();
                 usb::Disk::start(card)
             }) {
                 Ok(disk) => self.disk = Some(disk),
                 Err(e) => {
                     println!("camera: usb disk: {e:?}");
                     self.page = Page::Menu;
+                    livedisk::start();
                 }
             },
             Page::Menu => {}
@@ -178,6 +196,7 @@ impl App {
                 Ok(card) => self.store.give(card),
                 Err(e) => println!("camera: card after the usb disk: {e:?}"),
             }
+            livedisk::start();
             if let Some(found) = self.store.reread() {
                 self.settings = found;
                 self.apply_volume();
@@ -191,6 +210,11 @@ impl App {
             Page::Menu => match key {
                 Key::Up | Key::Down => self.at = setup::step(self.at, self.entries().len(), key),
                 Key::Shutter => self.go(self.entries()[self.at].0),
+                Key::M if self.computer => livedisk::set_notice(match livedisk::notice() {
+                    Notice::Never => Notice::EachFile,
+                    Notice::EachFile => Notice::WhenQuiet,
+                    Notice::WhenQuiet => Notice::Never,
+                }),
                 _ => {}
             },
             Page::Photo => match key {
@@ -246,6 +270,9 @@ impl App {
 
     fn step(&mut self) {
         apx::service();
+        // the computer's reads of the card; short turns while a live picture runs
+        let turn = if self.page == Page::Photo { livedisk::TURN } else { 4 * livedisk::TURN };
+        livedisk::serve(turn, self.store.saving());
         while let Some(event) = self.board.keys.next_event() {
             self.repeat.event(&event);
             if event.key == Key::Power {
