@@ -8,7 +8,7 @@
 //! receipt comes out of the printer with its four readings.
 //!
 //! Keys: SHUTTER  capture and develop (only with a presence), then PRINT prints the receipt, any other key drops it      M  English / French      M held 1 s  sound on / off
-//!       BACK held 1 s  the other lens (front / selfie), forgetting the places seen        POWER held 3 s  off
+//!       BACK held 1 s  the other lens (front / selfie), forgetting the places seen        POWER held 3 s  the end
 //!
 //! The game (`pd1000-core`) is the original C ported to Rust and checked against it output for output (`check/`). The camera side is
 //! that of the C program photo-print (`re/printer/photo-print.md`), run on the camera on 2026-12-21: its printer, sensor and capture code are
@@ -911,7 +911,7 @@ pub extern "C" fn main() -> i32 {
     if supply_found_high || printhead::supply_high() {
         printhead::strobe_low();
         cam.state = CamState::Aborted;
-        message(&["CHECK HARDWARE", "PRINT HEAD SUPPLY", "FOUND ON", "POWER 3S: OFF"], false);
+        message(&["CHECK HARDWARE", "PRINT HEAD SUPPLY", "FOUND ON", "POWER 3S: END"], false);
     } else {
         printhead::strobe_low();
         printhead::cold_setup();
@@ -959,15 +959,10 @@ pub extern "C" fn main() -> i32 {
             power_armed = true;
             power_since = now;
         } else if power_armed && now.wrapping_sub(power_since) >= POWER_OFF_MS {
-            println!("PD1000: power off");
+            println!("PD1000: end");
             flush_uart();
             sound_quiet();
-            power_armed = false;
-            unsafe {
-                sys::apx_display_backlight(0); // at once: the SDK then waits for the key to be released
-                sys::apx_power_off(); // returns only on failure
-                sys::apx_display_backlight(1);
-            }
+            apx::exit();
         }
         if cam.state == CamState::Aborted {
             continue;

@@ -3,7 +3,7 @@
 mod api;
 use alloc::string::String;
 use api::{
-    Entry, MORE, kernel_card_off, kernel_check, kernel_check_more, kernel_find, kernel_mount, kernel_next, kernel_open_folder, kernel_read, kernel_start,
+    Entry, MORE, kernel_card_off, kernel_check, kernel_check_more, kernel_find, kernel_mount, kernel_next, kernel_open_folder, kernel_read, kernel_returned, kernel_start,
 };
 use apx::sys;
 
@@ -61,6 +61,12 @@ pub fn find(name: &[u8]) -> Result<File, Error> {
     let mut e = Entry::EMPTY;
     result(unsafe { kernel_find(name.as_ptr(), name.len(), &mut e) })?;
     Ok(File { cluster: e.cluster, size: e.size })
+}
+
+/// The program that has just ended, if this is a return from one.
+pub fn returned() -> Option<File> {
+    let (mut cluster, mut size) = (0, 0);
+    result(unsafe { kernel_returned(&mut cluster, &mut size) }).ok().map(|_| File { cluster, size })
 }
 
 impl File {

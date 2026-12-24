@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Uses the launcher in the emulator, as a person would, on cards made here; about a minute. Host only: no USB, no camera.
+"""Uses the launcher in the emulator, as a person would, on cards made here; about two minutes. Host only: no USB, no camera.
 
     python3 tools/check_emu.py [WORD...]      the sessions whose name has one of the words; default: all
 
-Every program in Git is started from the list and must bring up the screen by itself. The emulator's card is a model made from the SDK's
+Every program in Git is started from the list, must bring up the screen by itself, and is left with POWER: the list must come back, on the same
+program, and start another. The screen must never be lit with an old picture on it. The emulator's card is a model made from the SDK's
 driver: these runs say nothing about real cards. Output: emu-out/NAME.log, .png (the end) and
 -before.png (before the last key).
 """
+import random
 import re
 import subprocess
 import sys
@@ -23,18 +25,21 @@ EMU, LAUNCHER = ROOT / 'emu/target/release/vpcemu', HERE.parent / 'build/launche
 PROGRAMS = {p.name: p for p in [*sorted(ROOT.glob('rust-sdk/*/build/*.elf')), ROOT / 'doom/image/doom.elf']
             if p.name != 'launcher.elf' and not p.name.endswith('-linked.elf')}
 HELLO, DEMO = PROGRAMS['hello.elf'].read_bytes(), PROGRAMS['demo.elf'].read_bytes()
-KERNEL = 0x023f2000, 0x023f8000
+MENU, KERNEL = 0x023bc000, (0x023f2000, 0x023f8000)
 sessions = {}
 
 
-def session(name, files, keys, expected, seconds, never=(), clip=False, writes=False, folder='APPS', flags=False, **card):
-    """`files`: name -> contents. `keys`: 'TIME:NAME ...'. `expected`: what the log must have, in this order."""
-    sessions[name] = dict(files=files, keys=keys, expected=expected, seconds=seconds, never=never, clip=clip, writes=writes, folder=folder, flags=flags, card=card)
+def session(name, files, keys, expected, seconds, never=(), clip=False, writes=False, folder='APPS', flags=False, launcher={}, options='', off=False,
+            direct=None, **card):
+    """`files`: name -> contents. `keys`: 'TIME:NAME ...'. `expected`: what the log must have, in this order. `launcher`: the launcher's own file.
+    `options`: more for the emulator. `off`: the camera must turn off at the end. `direct`: a program to start in place of the launcher."""
+    sessions[name] = dict(files=files, keys=keys, expected=expected, seconds=seconds, never=never, clip=clip, writes=writes, folder=folder, flags=flags,
+                          launcher={'launcher.elf': LAUNCHER.read_bytes()} if launcher == {} else launcher, options=options, off=off, direct=direct, card=card)
 
 
-def damaged(data):
+def damaged(data, at=-1000):
     data = bytearray(data)
-    data[-1000] ^= 1
+    data[at] ^= 1
     return bytes(data)
 
 
@@ -47,8 +52,15 @@ LINKED = b'\x7fELF' + DEMO[4:16] + DEMO[16:28] + bytes(400)       # as the linke
 STARTED = ['CPU clock 96000000', 'CPU clock 144000000', 'panel: hardware reset', 'backlight ON']      # by the program: the launcher is gone
 LONG = 'Été à la mer, le grand programme de démonstration.elf'
 
+# The kernel, then the launcher again, which knows where it was.
+BACK = ['back to the launcher', 'CPU clock 96000000', 'CPU clock 144000000', 'launcher: build', 'launcher: back from a program', 'backlight ON']
+OFF = 'main power domain released'
+SENSORS = '--timer3 --te-ms 16.7 --sensors --dvp --adc1 812 --paper-sensor present'
+
 for name, path in PROGRAMS.items():
-    session(f'start {name}', {name: path.read_bytes()}, '2:SHUTTER', ['1 programs', f'starting {name}', *STARTED], 8, writes=name == 'hello.elf')
+    session(f'start {name}, back', {'a first.elf': HELLO, name: path.read_bytes(), 'z last.elf': DEMO}, '2:DOWN 2.6:SHUTTER 11:POWER:3.5 17:DOWN 17.6:SHUTTER',
+            ['3 programs', f'starting {name}', *STARTED, *BACK, 'starting z last.elf', *STARTED, 'VPC-DEMO: start'], 23, options=SENSORS,
+            writes=name == 'hello.elf')
 session('list', {n: p.read_bytes() for n, p in PROGRAMS.items()}, '2:DOWN 2.6:DOWN 3.2:M',
         [f'{len(PROGRAMS)} programs', 'starting doom.elf', *STARTED], 8)
 session('refused', {'a damaged one.elf': damaged(HELLO), 'b.elf': other_board(HELLO), 'c.elf': LAUNCHER.read_bytes(), 'd.elf': HELLO[:50000], 'e.elf': LINKED,
@@ -77,20 +89,66 @@ session('clip', {'demo.elf': DEMO}, '2.6:DOWN:0.4 3.8:DOWN:0.4 5.6:SHUTTER:0.4 7
 session('two clips', {'demo.elf': DEMO}, '2.6:DOWN:0.4 3.8:DOWN:0.4 5.6:SHUTTER:0.4 8:DOWN:0.3 10:SHUTTER:0.4 16:SHUTTER:0.4',
         ['launcher: build', '1 programs', 'starting demo.elf', *STARTED], 22, clip=2)
 
+# Back to the launcher.
+def launcher_with(kernel=lambda c: c, menu=lambda c: c):
+    _, build, entry, pieces = program_file.parse(LAUNCHER.read_bytes())
+    return program_file.build(entry, 1, [(a, bytes((kernel if a == KERNEL[0] else menu)(bytearray(c))), m, 7) for a, c, m in pieces], build)
+
+
+def filling_the_ram():
+    """hello, with noise in all the RAM it does not use, up to the kernel."""
+    noise, at, pieces = random.Random(1), 0x02000000, []
+    for address, contents, memory in [*program_file.parse(HELLO)[3], (KERNEL[0], b'', 0)]:
+        if address > at:
+            pieces.append((at, noise.randbytes(address - at), address - at, 7))
+        if memory:
+            pieces.append((address, contents, memory, 7))
+        at = address + memory
+    return program_file.build(program_file.parse(HELLO)[2], 1, pieces, 'test')
+
+
+GO = '2:SHUTTER 6:POWER:3.5'
+SOME = {'demo.elf': DEMO, 'hello.elf': HELLO}
+starts = lambda name: [f'starting {name}', *STARTED]
+order = ['demo.elf', 'drive.elf', 'hello.elf', 'keys.elf', 'pd1000.elf', 'windup.elf']           # as listed
+session('rounds', {n: PROGRAMS[n].read_bytes() for n in order},
+        ' '.join(('' if n == 0 else f'{2 + 10 * n}:DOWN ') + f'{2.6 + 10 * n:.1f}:SHUTTER {7 + 10 * n}:POWER:3.2' for n in range(6)) + ' 62:UP:0.2 62.6:SHUTTER',
+        [t for n in order for t in [*starts(n), *BACK]] + starts('pd1000.elf'), 68, options=SENSORS)
+session('photo and print, then back', {'devices.elf': PROGRAMS['devices.elf'].read_bytes(), 'previewr.elf': PROGRAMS['previewr.elf'].read_bytes()},
+        '2:SHUTTER 9:SHUTTER 16:PRINT 32:POWER:3.8 38:DOWN 39:SHUTTER', [*starts('devices.elf'), 'saved', 'job Ok', *BACK, *starts('previewr.elf')], 45, options=SENSORS)
+session('autoboot, once', {**SOME, 'AUTOBOOT.TXT': b'hello.elf'}, '8:POWER:3.5 16:UP 17:SHUTTER', [*starts('hello.elf'), *BACK, 'hello.elf Ok', *starts('demo.elf')], 22)
+session('filling the RAM', {'full.elf': filling_the_ram(), 'hello.elf': HELLO}, '6:SHUTTER 14:POWER:3.5 21:DOWN 22:SHUTTER', [*starts('full.elf'), *BACK, *starts('hello.elf')], 27)
+for name, file, folder in ('capitals', 'LAUNCHER.ELF', 'APPS'), ('small letters', 'launcher.elf', 'apps'), ('mixed letters', 'Launcher.Elf', 'Apps'):
+    session(f'back, {name}', SOME, GO, ['2 programs', *starts('demo.elf'), *BACK], 13, folder=folder, launcher={file: LAUNCHER.read_bytes()}, scatter=True)
+session('back, another menu with the same kernel', SOME, GO, [*starts('demo.elf'), *BACK], 13, launcher={'launcher.elf': launcher_with(menu=lambda c: c + b'more')})
+session('back, FAT16', SOME, GO, [*starts('demo.elf'), *BACK], 13, bits=16, spc=4)
+for name, file in ('without its file', None), ('damaged', damaged(LAUNCHER.read_bytes(), 50000)), ('cut short', LAUNCHER.read_bytes()[:99999]), \
+        ('with another kernel', launcher_with(kernel=lambda c: damaged(c, 9000))), ('a program in its place', HELLO):
+    session(f'launcher {name}: off', SOME, GO, [*starts('demo.elf'), *BACK[:2], OFF], 16, launcher=file and {'launcher.elf': file}, never=['back from a program'], off=True)
+session('card taken out: off', SOME, GO, [*starts('demo.elf'), 'the card is out', BACK[1], OFF], 20, options='--sd-eject 5', never=['back from a program'], off=True)
+for name, at in ('code', 0x023f3000), ('first words', KERNEL[0] + 12), ('constants', None):
+    session(f'kernel damaged, {name}: off', SOME, GO, [*starts('demo.elf'), 'apx: power off', OFF], 16, options=f'--ram-at 5:{at or 0x023f7000:x}:{OUT}/four-bytes',
+            never=['back to the launcher'], off=True)
+for name in 'demo.elf', 'hello.elf', 'doom.elf':
+    session(f'{name} without the launcher: off', SOME, '8:POWER:3.5', [*STARTED[1:], OFF], 16, never=['back to the launcher'], direct=PROGRAMS[name], off=True)
+session('clip, back', SOME, '2.6:DOWN:0.4 3.8:DOWN:0.4 5.6:SHUTTER:0.4 7.5:SHUTTER:0.4 13:SHUTTER:0.4 18:POWER:3.5 24:DOWN 25:SHUTTER',
+        ['launcher: build', '2 programs', *starts('demo.elf'), *BACK, *starts('hello.elf')], 30, clip=1)
+
 
 def run(name):
     s = sessions[name]
     base = OUT / re.sub(r'\W+', '-', name).strip('-')
-    command = [EMU, *([] if s['clip'] else [LAUNCHER]), '--root', ROOT, '--seconds', str(s['seconds']), '--shot', f"{s['seconds'] - 0.1}:{base}.png", '-v']
+    command = [EMU, *([] if s['clip'] else [s['direct'] or LAUNCHER]), '--root', ROOT, '--seconds', str(s['seconds']), '--shot', f"{s['seconds'] - 0.1}:{base}.png", '-v']
+    command += s['options'].split()
     image = base.with_suffix('.img')
     if s['clip']:                                         # the stock firmware does not take the cards of card_image.py
         clips = ['launcher.avi'] + ['ok.avi'] * (s['clip'] - 1)       # Play Back opens on the last one
-        subprocess.run([sys.executable, ROOT / 'emu/tools/mkfat32.py', image, *(f'APPS/{n}={PROGRAMS[n]}' for n in s['files']),
+        subprocess.run([sys.executable, ROOT / 'emu/tools/mkfat32.py', image, *(f'APPS/{n}={PROGRAMS[n]}' for n in s['files']), f'APPS/launcher.elf={LAUNCHER}',
                         *(f'VIDEO/MOV{n + 1:05}.AVI={OUT / clip}' for n, clip in enumerate(clips))], check=True, capture_output=True)
     elif s['files'] is not None:
         card = Card(**s['card'])
         folder = card.add(card.root, s['folder'], flags=s['flags'])
-        for file, data in s['files'].items():
+        for file, data in {**(s['launcher'] or {}), **s['files']}.items():
             card.add(folder, file, data, s['flags'])
         card.save(image)
     if image.exists():
@@ -112,12 +170,27 @@ def run(name):
             problems.append(f'no "{text}"' + (f' after "{log[:at].splitlines()[-1]}"' if at else ''))
             break
         at = found + len(text)
-    problems += [f'has "{text}"' for text in (*s['never'], 'RUST PANIC', 'unaligned access', 'unknown instruction', 'watchdog expired') if text in log]
-    if 'still running' not in log:
+    problems += [f'has "{text}"' for text in (*s['never'], 'RUST PANIC', 'unaligned access', 'unknown instruction', 'watchdog expired', 'lit with an old picture', 'reset with the backlight on') if text in log]
+    if ('power-off sequence sent' if s['off'] else 'still running') not in log:
         problems.append('did not run to the end')
     if s['writes']:
-        problems += pins(base.with_suffix('.writes'))
+        problems += usb(base.with_suffix('.writes')) + pins(base.with_suffix('.writes'))
     return problems
+
+
+def usb(path):
+    """The launcher sets the USB controller up in the same way each time (the emulator has no computer at the other end)."""
+    starts, last = [], None
+    for line in open(path):
+        time, pc, register, _, new = line.split()
+        if MENU <= int(pc, 16) < KERNEL[0]:
+            if last is None or float(time) - last > 3:                   # another program has run in between
+                starts.append([])
+            last = float(time)
+            if 0xa000 <= int(register, 16) < 0xa100 or 0xd800 <= int(register, 16) < 0xd900:
+                starts[-1].append((register, new))
+    same = len(starts) == 2 and len(starts[0]) > 10 and starts[0][2:] == starts[1][2:]         # the first two keep some of what was there
+    return [] if same else [f'the USB set-up differs: {starts}']
 
 
 def pins(path):
@@ -136,6 +209,7 @@ def pins(path):
 OUT.mkdir(exist_ok=True)
 for old in OUT.iterdir():
     old.unlink()
+(OUT / 'four-bytes').write_bytes(b'\x55\xaa\x55\xaa')
 video = ROOT / 're/video'
 subprocess.run([sys.executable, video / 'mkcodelaunch.py', OUT / 'launcher.avi', LAUNCHER, '--on-play'], check=True, capture_output=True)
 subprocess.run([sys.executable, video / 'mkavi.py', OUT, 'ok'], check=True, capture_output=True)

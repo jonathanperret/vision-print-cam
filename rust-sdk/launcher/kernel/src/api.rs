@@ -66,6 +66,8 @@ unsafe extern "C" {
     pub fn kernel_check_more(most: u32) -> u32;
     /// Stops the card's controller, until the next `kernel_mount`.
     pub fn kernel_card_off();
+    /// After a return from a program: that program's file, once. `Error::NotFound` otherwise.
+    pub fn kernel_returned(cluster: *mut u32, size: *mut u32) -> u32;
     /// Loads and starts the program last checked, which must have been found good. From the first instruction on, everything outside
     /// the kernel and the stack may be overwritten. `stack` is given to the program in r1.
     pub fn kernel_start(stack: u32) -> !;

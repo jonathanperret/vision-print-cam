@@ -14,7 +14,7 @@ one-bit card driver (`re/sd-pins.md`); and the flash set-up, which writes the sa
 | DOWN | move the paper on, 80 lines |
 | M | the other lens |
 | BACK | what the flash and the card hold |
-| POWER held 3 s | off: the screen goes dark at 3 s, the camera switches off when the key is let go |
+| POWER held 3 s | back to the launcher if it started the program, or else off: the screen goes dark at 3 s, the rest happens when the key is let go |
 
 Only SHUTTER writes to the card: a new file, and the directory the first time. Nothing can write the flash.
 
@@ -69,7 +69,7 @@ make                      # build/devices.elf and, with the symbols, build/devic
 ./run_emu_checks.sh       # after make: it needs devices-linked.elf, which is not in Git; about 5 minutes; reports in emu-out/
 ```
 
-The built image is in Git (`build/devices.elf`; build `42f332450600edee`, made on the Mac; `a79de60e0cd82cd1`, which ran on the camera, until the change of file format of 2026-12-24). Results of 2026-12-23, **in the
+The built image is in Git (`build/devices.elf`; build `6b31310be6450db2`, with the way back to the launcher and a screen that stays dark until its first picture, not yet run on the camera; it selects the sensor's register page 0 before reading its ID; `a79de60e0cd82cd1`, which ran on the camera, until the change of file format of 2026-12-24). Results of 2026-12-23, **in the
 emulator**, 16 runs with photo-print's checks (since that evening `run_emu_checks.sh` plays three longer sessions instead, without the found-high pins):
 
 | What | Result |

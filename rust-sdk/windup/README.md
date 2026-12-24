@@ -18,7 +18,7 @@ nothing is written to flash or card, and the best score is forgotten at power-of
 | BACK, PRINT | turn left, right | steer left, right |
 | M | into the nearest car | out, when slow enough |
 | SHUTTER | roll a marble | horn: people and cars hurry away |
-| POWER | pause; held 3 s: off | the same |
+| POWER | pause; held 3 s: the end, back to the launcher if it started the game, or else off | the same |
 
 UP need not be held, so one key at a time is enough; steering beside UP is read as in `../drive`.
 

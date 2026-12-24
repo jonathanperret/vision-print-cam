@@ -35,6 +35,14 @@ R1 and R2 done, 2026-12-23: `rust-sdk/devices/README.md`, `rust-sdk/pd1000/READM
 D1 done, 2026-12-23, build `f1c0a1d16afd47e5` (French, UP goes, DOWN brakes): the owner drove it and printed the postcard, "everything works".
 Figures from its log: `rust-sdk/drive/README.md`, "On the camera".
 
+## Back to the launcher
+
+| # | Test | How | What it settles |
+|---|---|---|---|
+| L1 | POWER held 3 s in a program started from the list | `launcher.elf` and the programs of the same build in `APPS`; `demo`, `doom`, then `previewr` and `devices` twice in a row, one print | that the card starts again after a program, that the sensors do after one that used them, and that the computer sees the USB link again |
+| L2 | The same without `launcher.elf` | | that the camera turns off |
+| L3 | Any start | | that the screen stays dark until the program's first picture |
+
 ## Left open by earlier work (from HISTORY.md)
 
 | # | Test | What it settles |

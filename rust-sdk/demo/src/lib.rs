@@ -6,7 +6,7 @@
 //! - KEYS: the key ladder, live.
 //! - INFO: frame times, memory, sound and build figures.
 //!
-//! Keys: UP/DOWN choose, SHUTTER opens, BACK returns; POWER held 3 s turns the camera off, from any screen.
+//! Keys: UP/DOWN choose, SHUTTER opens, BACK returns; POWER held 3 s ends the program, from any screen: back to the launcher, or off.
 //! Nothing here touches the flash, the memory card, the image sensors or the printer.
 #![no_std]
 
@@ -80,7 +80,7 @@ impl Shell {
         println!("VPC-DEMO: {} (heap {} bytes in use)", SCREENS[n], apx::heap::stats().in_use);
     }
 
-    /// Starts a frame: the key events since the last one. POWER held 3 s turns the camera off from here.
+    /// Starts a frame: the key events since the last one. POWER held 3 s ends the program from here.
     pub fn begin(&mut self) -> Vec<KeyEvent> {
         apx::service();
         self.frame_start = Instant::now();
@@ -91,7 +91,7 @@ impl Shell {
         if self.board.keys.held(Key::Power) {
             let since = *self.power_since.get_or_insert_with(Instant::now);
             if since.ms_since() >= 3000 {
-                self.power_off();
+                self.leave();
             }
         } else {
             self.power_since = None;
@@ -159,11 +159,11 @@ impl Shell {
         format!("{} FPS  {}.{} MS", p.fps, p.render_us / 1000, p.render_us / 100 % 10)
     }
 
-    fn power_off(&mut self) -> ! {
+    fn leave(&mut self) -> ! {
         apx::backlight(false);
         sound::melody(0, &GOODBYE, Wave::Triangle, 160);
         apx::time::delay_ms(400);
-        apx::power_off();
+        apx::exit();
     }
 }
 
@@ -252,7 +252,7 @@ fn menu(sh: &mut Shell, selected: &mut usize) -> usize {
         ui::text(f, "SHUTTER open", kx + 6, ky + 6, &FONT_6X10, ui::TEXT);
         ui::text(f, "UP/DOWN pick", kx + 6, ky + 22, &FONT_6X10, ui::TEXT);
         ui::text(f, "BACK    back", kx + 6, ky + 38, &FONT_6X10, ui::TEXT);
-        ui::text(f, "POWER 3s off", kx + 6, ky + 54, &FONT_6X10, ui::TEXT);
+        ui::text(f, "POWER 3s end", kx + 6, ky + 54, &FONT_6X10, ui::TEXT);
         ui::text(f, "no flash,", kx + 6, ky + 74, &FONT_6X10, ui::DIM);
         ui::text(f, "card, printer", kx + 6, ky + 86, &FONT_6X10, ui::DIM);
         ui::footer(f, &format!("build {}   {}", apx::BUILD_ID, fps));

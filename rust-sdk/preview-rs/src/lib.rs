@@ -4,7 +4,7 @@
 //! frame at the panel's tearing-effect event. The text is drawn with embedded-graphics instead of preview's 5 x 7 font.
 //!
 //! Keys: SHUTTER or M  other sensor            BACK  keep a copy of the next frame (fetch_frame.py reads it)
-//!       UP            print the report again  DOWN  print the status lines      POWER held 3 s  power off        PRINT  nothing
+//!       UP            print the report again  DOWN  print the status lines      POWER held 3 s  the end          PRINT  nothing
 //!
 //! Nothing here touches the flash, the SD card or the printer, and nothing from the SDK's camera code is built (its Action Vision
 //! start-up pulses PD0, a printer motor phase on this board).
@@ -377,7 +377,7 @@ impl Preview {
         screen_line!(self, 5, "{line2}");
         screen_line!(self, 8, "SHUTTER/M: OTHER SENSOR");
         screen_line!(self, 9, "UP: REPORT TO THE LOG");
-        screen_line!(self, 10, "POWER 3S: OFF");
+        screen_line!(self, 10, "POWER 3S: END");
         self.tint_v = 200;
         self.tint_u = 100;
         self.screen_show();
@@ -400,7 +400,7 @@ impl Preview {
             screen_line!(self, 0, "PREVIEW-RS {:.16}", apx::BUILD_ID);
             screen_line!(self, 3, "ABORT: PB6 HIGH");
             screen_line!(self, 4, "SENSORS NOT TOUCHED");
-            screen_line!(self, 6, "POWER 3S: OFF");
+            screen_line!(self, 6, "POWER 3S: END");
             self.tint_v = 200;
             self.tint_u = 100;
             self.screen_show();
@@ -721,7 +721,7 @@ pub extern "C" fn main() -> i32 {
     }
     p.sensor_start(0);
 
-    // POWER held 3 s powers off (the key that started us must be released first).
+    // POWER held 3 s ends the program (the key that started us must be released first).
     let (mut power_since, mut last_state) = (0u32, 0u32);
     let (mut armed_power, mut holding) = (false, false);
     loop {
@@ -738,14 +738,8 @@ pub extern "C" fn main() -> i32 {
                 holding = true;
                 power_since = hw::ms_now();
             } else if hw::ms_now().wrapping_sub(power_since) >= POWER_OFF_MS {
-                apx::println!("power off requested");
-                unsafe {
-                    sys::apx_display_backlight(0); // at once: the SDK then waits for the key to be released
-                    sys::apx_power_off(); // stops the capture (apx_camera_shutdown), returns only on failure
-                    sys::apx_display_backlight(1);
-                }
-                holding = false;
-                armed_power = false;
+                apx::println!("end");
+                apx::exit(); // stops the capture (apx_camera_shutdown)
             }
         }
         let pressed = keys.state & !last_state;

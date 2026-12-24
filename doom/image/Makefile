@@ -4,7 +4,7 @@
 # Needs appotech-sdk with its toolchain and TinyUSB (README.md, "Toolchain"), and Python with pyelftools (.venv is used if there).
 
 REPO   := https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM
-COMMIT := cf4ca60d53d338fd56cc286f9c156ac602a7daf2
+COMMIT := 51473b56c6404c13fa8f9e64948afadc22e39cb3
 
 ROOT := $(abspath ../..)
 SDK  ?= $(ROOT)/appotech-sdk

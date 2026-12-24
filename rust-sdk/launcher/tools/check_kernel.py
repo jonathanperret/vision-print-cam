@@ -15,6 +15,7 @@ WRITES = {
     0x8840: '0205c3b8', 0x9280: '0205c3c4', 0x8344: '0205c3d0', 0x8100: '0205c3e8', 0x8080: '0205c3f8', 0x80c0: '0205c3f8', 0x8040: '0205c408 0205c488',
     0x8000: 'sd.c: PA2 low',
     0x9880: '0205c494', 0x9884: '0205c4cc', 0x9888: '0205c4bc', 0x988c: '0205c628', 0x9890: '0205c7c8', 0x9894: '0205c7e4', 0x9898: '0205c608', 0x989c: '0205c610',
+    0x88e0: '0202a8dc, power.c: the power chip', 0x88ec: '0202a668, the same',
     0x880c: '02027f6c 02027f88, watchdog.c', 0x8858: 'clock_pair.S', 0x885c: 'clock_pair.S', 0xa004: 'app_launch.c: USB pull-up',
     0x181c: 'app_launch_tramp.S: caches', 0x180c: 'the same', 0x1814: 'the same', 0x1800: 'the same', 0x2000: 'the same'}
 # Not the kernel's: the RAM's limits and the second 4 KB of the emptying of the data cache (kernel_jump).
