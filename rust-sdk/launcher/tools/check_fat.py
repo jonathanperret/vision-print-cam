@@ -331,11 +331,11 @@ def way_back():
         image = card.save(OUT / 'programs.img')
         for n, (what, data, wanted) in enumerate(cases):
             # What is in RAM where the kernel is, its variables included, must stay as it is.
-            running.write_bytes(own[0][1] + b'\xa5' * (0x6000 - len(own[0][1])))
+            running.write_bytes(own[0][1] + b'\xa5' * (0x7000 - len(own[0][1])))
             got = run(image, 'menu', 'APPS', f'{n}.elf', str(running))
             if not isinstance(got, str):
                 ram = bytearray(in_ram(data))
-                ram[0x3f2000:0x3f8000] = running.read_bytes()
+                ram[0x3f9000:] = running.read_bytes()
                 got = 'loaded' if got == ram else 'wrong contents'
             expect(f'way back{", in pieces" * scatter}: {what}', got, wanted)
 
