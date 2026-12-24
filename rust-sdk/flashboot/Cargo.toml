@@ -1,0 +1,15 @@
+[package]
+name = "vpc-flashboot"
+version = "0.1.0"
+edition = "2024"
+description = "Starts our program from the SPI flash of the Vision Print Camera 211646. Emulator only so far"
+publish = false
+
+[[bin]]
+name = "flashboot"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+jt5295 = { path = "../jt5295" }
