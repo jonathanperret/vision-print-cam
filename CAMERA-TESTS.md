@@ -50,6 +50,14 @@ R1 and R2 done, 2026-12-23: `rust-sdk/devices/README.md`, `rust-sdk/pd1000/READM
 D1 done, 2026-12-23, build `f1c0a1d16afd47e5` (French, UP goes, DOWN brakes): the owner drove it and printed the postcard, "everything works".
 Figures from its log: `rust-sdk/drive/README.md`, "On the camera".
 
+## Camera application
+
+Ran 2026-12-24, build `fc8f41c8abb83cb6`: results in `rust-sdk/camera-app/README.md`, "On the camera". Left:
+
+| # | Test | How | What it settles |
+|---|---|---|---|
+| A1 | Film resumed, by ear | play a film, SHUTTER to pause and again to go on, several times | whether the hiss on resume is gone |
+
 ## Back to the launcher
 
 L1 to L3 done, 2026-12-24, launcher build `25937a2b927931bd` (owner): what was tried is in `rust-sdk/launcher/README.md`. Not tried: `previewr` and `devices`,

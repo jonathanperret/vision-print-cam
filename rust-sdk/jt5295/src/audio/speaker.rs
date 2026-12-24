@@ -13,6 +13,8 @@ use crate::{
 
 /// Samples by which the DMA's count may be off when it goes from one block to the next.
 const SLACK: u32 = 8;
+/// Samples played after which a start has surely taken effect.
+const STARTED: u32 = 32;
 const MOST: usize = 32_768;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -145,6 +147,8 @@ pub unsafe fn queue(pcm: *const [i16]) -> Result<(), Error> {
 }
 
 /// Whether [`queue`] would take a block now. The block before the one that plays is then free to be filled again.
+/// Not before the DAC is seen to be at work: a block queued right after the start gives the first one its length, and a first block shorter
+/// than it then runs past its end (heard on the camera as a burst of noise, 2026-12-24, with the C driver).
 pub fn ready() -> bool {
     playing()
         && STATE.with(|s| {
@@ -152,7 +156,7 @@ pub fn ready() -> bool {
             if s.waiting != 0 && spr::read(0x9158) + SLACK <= s.waiting {
                 s.waiting = 0;
             }
-            s.waiting == 0
+            s.waiting == 0 && s.given.wrapping_sub(spr::read(0x9158)) >= STARTED
         })
 }
 /// Whether the DMA has something to play.

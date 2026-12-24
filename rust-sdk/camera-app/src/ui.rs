@@ -53,6 +53,7 @@ pub fn palette() -> Palette {
             p.set(s as u8 * 4 + level, Rgb::mix(bg, fg, level as u32 * 256 / 3));
         }
     }
+    crate::theme::add_to(&mut p);
     p
 }
 
@@ -222,7 +223,6 @@ pub fn centred(d: &mut impl Canvas, font: &Font, s: &str, x: i32, y: i32, style:
 #[derive(Clone, Copy)]
 pub enum Icon {
     Camera,
-    Gear,
     Card,
     Printer,
     Face,
@@ -238,9 +238,6 @@ const fn icon_rows(i: Icon) -> [u16; 14] {
     match i {
         Icon::Camera => [
             0x0000, 0x0fc0, 0x1fe0, 0x7ffe, 0xfffd, 0xf87f, 0xf33f, 0xe79f, 0xe79f, 0xf33f, 0xf87f, 0xffff, 0x7ffe, 0x0000,
-        ],
-        Icon::Gear => [
-            0x0180, 0x1998, 0x3ffc, 0x1ff8, 0x1e78, 0x7c3e, 0xf81f, 0xf81f, 0x7c3e, 0x1e78, 0x1ff8, 0x3ffc, 0x1998, 0x0180,
         ],
         Icon::Card => [
             0x0ffc, 0x1ffc, 0x3554, 0x7554, 0x7ffc, 0x7ffc, 0x7ffc, 0x7ffc, 0x7ffc, 0x7ffc, 0x7ffc, 0x7ffc, 0x7ffc, 0x0000,

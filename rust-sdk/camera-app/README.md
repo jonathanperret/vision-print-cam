@@ -1,12 +1,11 @@
 # camera-app: the camera's own application, in Rust
 
-The stock firmware's functions on `apx`. The first version of the Photo page ran on the camera (2026-12-24: both lenses,
-two photos saved, one print); **what came after it is emulator only**. `build/camera.elf`, from the launcher or over USB
+The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher or over USB
 (`tools/ramlaunch.py rust-sdk/camera-app/build/camera.elf`).
 
 | Where | Keys |
 |---|---|
-| Menu | UP, DOWN choose; SHUTTER opens. With a computer on USB there are also the card as a disk and the webcam |
+| Menu | UP, DOWN choose; SHUTTER opens. The last tile, Computer, can be chosen with a computer on USB: it leads to the card as a disk and the webcam |
 | Webcam | M the other lens; UP, DOWN the longest exposure; BACK menu |
 | Printing | BACK or POWER stops the print (the paper is still fed out) |
 | Video | SHUTTER start and stop (BACK stops too); M the other lens; UP, DOWN the longest exposure; BACK menu |
@@ -34,8 +33,9 @@ nothing else. UP and DOWN choose the longest exposure (`apx::exposure`). With "l
 goes on in pieces, and when the card is full the oldest film is deleted.
 
 **Play back** shows the card's photos and films, the newest first (any JPEG in `/PHOTO` and AVI in `/VIDEO`; our photos and
-films share their numbers, which give the order, as the card's files have no dates): DOWN older, UP newer, SHUTTER prints a photo
-or plays a film (SHUTTER pauses, BACK stops), M deletes after asking, BACK leaves.
+films share their numbers, which give the order, as the card's files have no dates): DOWN older, UP newer, PRINT prints a photo,
+SHUTTER plays a film (SHUTTER pauses, BACK stops; UP forward and DOWN back, 5 s a press,
+and held they run through it, silently, faster and faster), M deletes after asking, BACK leaves.
 
 **Webcam** is `apx::webcam`, the camera and microphone for the computer, with the live picture on the screen too and a red dot
 while pictures arrive there. It borrows the photo queue's memory (written out first). Leaving the page, or unplugging, goes back
@@ -52,7 +52,43 @@ the sensors still writing, `LCD` the screen's transfer stuck, `THM` the head's t
 
 **Settings** ends with "format card" (asked first, Cancel chosen): FAT or FAT32 by the card's size, the settings written back.
 
-Films, their sound, playing them, formatting and this program's webcam page are emulator only.
+## On the camera
+
+2026-12-24, build `fc8f41c8abb83cb6`, driven from the computer (`tools/camtest.py`): `tests/tour.cam` passed whole (54 steps:
+photo, zoom, a 10 s film played back, a print of 512 lines with no refused temperature reading), and in a film DOWN held to
+the start, pause then UP, resume and UP held to the end. Each resume started with a whole block of sound, with no underrun.
+The computer showed one disk after two refreshes. The film: 204 frames in 10.2 s, the longest wait between two pictures
+499 ms and the longest card write 364 ms.
+
+Not recorded as run on the camera: formatting, this program's webcam page, setting the clock.
+
+**The noise on resume** (a short hiss, heard by the owner with earlier builds, the last `b742d484d92090d9`): not settled. A
+microphone beside the camera caught no clear hiss that day, neither with this build nor with the one that had hissed, so it
+is still to be heard by ear. The cause is a **hypothesis**: the next block of sound was queued right after a shortened first
+one was started, the DMA took its length for the first block's, and read past the end. Resume now starts with a whole block
+and queues the next once the DMA is seen running.
+
+## Games: not built
+
+The menu keeps a place for a "Jeux" tile. What exists: the launcher's kernel stays at `0x023f2000` while a program runs, can
+load any program of the card, and on POWER held loads `APPS/launcher.elf`, which must hold the same kernel. This application
+uses nothing from `0x023f2000` up, so the kernel can stay resident beside it as beside any program. Three ways, for the owner
+to choose:
+
+1. **The tile goes to the launcher** (`apx::exit()`): a few lines. The games are the launcher's list, in the launcher's look;
+   leaving a game comes back to that list, and from there one picks the camera again. Needs the application to have been
+   started by the launcher (else the tile is left out).
+2. **The application's own list, and back to it after a game**: the application lists `/APPS` itself (names only, in this
+   look) and asks the kernel to start one and to load `APPS/camera.elf` afterwards: "start this file, come back to that one".
+   The kernel checks and loads as now; a damaged file brings the application back with a message. The kernel has 368 bytes
+   free of its 24 KB, so it grows into the 32 KB stack above it (its start stays). Programs built since they can go back
+   still can, as they only call the return address. Recommended.
+3. **The application is the launcher** (`APPS/launcher.elf`, with the kernel in its file and the list code): games come back to
+   it with no new request to the kernel, but one build must hold both, the same-build rule then ties the camera to the kernel,
+   and the video clip that starts all this would have to hold a program several times larger.
+
+The list code need not be shared in ways 1 and 2: the launcher's is tied to its drawing and to the kernel's calls, and a list
+of names from `apx::card` is short.
 
 ## What differs from stock, and what is not certain
 
@@ -88,7 +124,10 @@ One photo, one page: nothing is allocated twice for capture, saving and printing
 
 ## Building and checking
 
-`cargo build` here (or `cargo vpc build camera` in the repository's folder), then `./run_emu_checks.sh` (about a minute): twelve emulator sessions, and the printed page compared with what the
+`cargo build` here (or `cargo vpc build camera` in the repository's folder), then `./run_emu_checks.sh` (about a minute): sixteen emulator sessions, and the printed page compared with what the
 print head got. No flash driver is linked.
+
+The menu and the settings have their own look (`src/theme.rs`): bright tiles on cream, with smooth drawings of our own
+(`tools/gen_icons.py`, made into `src/icons.rs`). The other pages are dark blue.
 
 The letters are DejaVu Sans ([LICENSE-DejaVu](LICENSE-DejaVu)), made into `src/font.rs` by `tools/gen_font.py`.

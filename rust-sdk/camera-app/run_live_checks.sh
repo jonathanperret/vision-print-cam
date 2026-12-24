@@ -55,6 +55,7 @@ expect() {   # session, then what its log must say, in this order
 start=('apx: live disk: on' 'product "JT5295 SDK Mass Storage"' 'vendor request INFO: status 0: .*"link":"' 'disk is write protected'
     'locking the medium in: refused' 'a write to it: refused' 'sense key 7, code 27' 'medium of 81920 blocks')
 expect full "${start[@]}" 'PHO00001.JPG written' 'whole disk read, pass 1' 'PHO00020.JPG written' 'whole disk read, pass'
+# (the computer's "medium of" line may come before the camera's "given back": its poll falls where it falls)
 expect notice "${start[@]}" 'PHO00001.JPG written' 'PHO00002.JPG written' 'page menu' 'the card is taken from the computer' \
     'hears that the card is gone' 'sense key 2, code 3a' 'the card is given back' 'the computer looks again' \
     'page photo' 'page menu' 'page photo' 'PHO00003.JPG written' 'page menu' 'the card is taken from the computer' 'page photo' 'the card is given back'
@@ -84,7 +85,12 @@ fsck() { dd if="$1" of=$OUT/volume.bin bs=512 skip=2048 2> /dev/null
     if command -v fsck_msdos > /dev/null; then fsck_msdos -n $OUT/volume.bin; else fsck.fat -n $OUT/volume.bin; fi; }
 if command -v fsck_msdos > /dev/null || command -v fsck.fat > /dev/null; then
     for image in $OUT/full/disk.img $OUT/after-notice.img $OUT/after-print.img $OUT/after-video.img; do
-        fsck $image > $OUT/fsck.txt 2>&1 && echo "fsck $image: clean" || { echo "PROBLEM: fsck $image"; cat $OUT/fsck.txt; }
+        # the log grows without the computer being told (apx::card::unnoticed): what it read last may have the log's new size
+        # and not yet its new cluster
+        if fsck $image > $OUT/fsck.txt 2>&1; then echo "fsck $image: clean"
+        elif grep -q 'size of /CAMERA.LOG' $OUT/fsck.txt && [ "$(grep -ciE 'warning: [a-z]|error|truncate|lost|cross' $OUT/fsck.txt)" -le 3 ]; then
+            echo "fsck $image: only the growing log's size"
+        else echo "PROBLEM: fsck $image"; cat $OUT/fsck.txt; fi
     done
 else
     echo "no fsck for FAT here: the images are not checked"

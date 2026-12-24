@@ -15,17 +15,20 @@
 extern crate alloc;
 
 mod font;
+mod icons;
 mod lang;
 mod photo;
 mod playback;
 mod settings;
 mod setup;
 mod store;
+mod theme;
 mod ui;
 mod usb;
 mod video;
 mod webcam;
 
+use alloc::vec::Vec;
 use apx::{
     Board, Key, Repeat,
     livedisk,
@@ -38,7 +41,7 @@ use playback::Playback;
 use settings::{Settings, VOLUME_MAX};
 use setup::Setup;
 use store::Store;
-use ui::{Icon, Style};
+use icons::Picture;
 use video::Video;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,6 +51,8 @@ enum Page {
     Video,
     Play,
     Settings,
+    /// The choice between the two things a computer can have.
+    Computer,
     Usb,
     Webcam,
 }
@@ -65,8 +70,9 @@ struct App {
     /// Whether a computer is on the cable: the menu then has an entry for it.
     computer: bool,
     page: Page,
-    /// The menu's selected entry.
+    /// The menu's selected entry, and the computer page's.
     at: usize,
+    other: usize,
     /// The screen picture has to be drawn again.
     stale: bool,
     /// UP or DOWN held.
@@ -85,7 +91,13 @@ struct App {
 }
 
 /// The menu; the last entry only while a computer is connected.
-const ENTRIES: [(Page, Icon); 6] = [(Page::Photo, Icon::Camera), (Page::Video, Icon::Video), (Page::Play, Icon::Play), (Page::Settings, Icon::Gear), (Page::Usb, Icon::Usb), (Page::Webcam, Icon::Webcam)];
+/// The menu's tiles, three to a row: the page, its drawing and its colour. The last one needs a computer on the cable.
+const ENTRIES: [(Page, Picture, u8); 5] = [
+    (Page::Photo, Picture::Camera, 0), (Page::Video, Picture::Video, 1), (Page::Play, Picture::Play, 2),
+    (Page::Settings, Picture::Gear, 3), (Page::Computer, Picture::Computer, 4),
+];
+/// The two tiles of the computer's page.
+const WITH_COMPUTER: [(Page, Picture, u8); 2] = [(Page::Usb, Picture::Usb, 4), (Page::Webcam, Picture::Webcam, 5)];
 
 impl App {
     fn new() -> App {
@@ -106,6 +118,7 @@ impl App {
             computer: false,
             page: Page::Menu,
             at: 0,
+            other: 0,
             stale: true,
             repeat: Repeat::new(),
             used: Instant::now(),
@@ -135,38 +148,55 @@ impl App {
         sound::set_volume(self.settings.volume as u32 * 100 / VOLUME_MAX as u32);
     }
 
-    fn entries(&self) -> &'static [(Page, Icon)] {
-        &ENTRIES[..if self.computer { 6 } else { 4 }]
+    /// How many of the menu's tiles can be chosen.
+    fn entries(&self) -> usize {
+        ENTRIES.len() - !self.computer as usize
     }
 
     fn draw_menu(&mut self) {
         let t = self.settings.lang.text();
-        let entries = self.entries();
         let frame = &mut self.board.frame;
-        ui::clear(frame, 0, 0, 320, 240, Style::Text);
-        // two rows of at most three, each row in the middle
-        let first_row = entries.len().div_ceil(2);
-        for (i, &(page, icon)) in entries.iter().enumerate() {
-            let (row, column, columns) = if i < first_row { (0, i, first_row) } else { (1, i - first_row, entries.len() - first_row) };
-            let (x, y) = (160 - 53 * columns as i32 + 106 * column as i32 + 4, 12 + 112 * row);
-            let style = if i == self.at { Style::Selected } else { Style::Card };
-            ui::clear(frame, x, y, 98, 104, style);
-            ui::icon(frame, icon, x + 25, y + 14, 3, style);
+        theme::background(frame);
+        let tiles: Vec<theme::Tile> = ENTRIES.iter().enumerate().map(|(i, &(page, picture, colour))| {
+            let (row, column) = (i as i32 / 3, i as i32 % 3);
+            let columns = (ENTRIES.len() as i32 - 3 * row).min(3);
             let name = match page {
                 Page::Photo => t.photo,
                 Page::Video => t.video,
                 Page::Play => t.play,
-                Page::Usb => t.usb_disk,
-                Page::Webcam => t.webcam,
+                Page::Computer => t.computer,
                 _ => t.settings,
             };
-            let font = if ui::width(&font::TEXT, name) < 94 { &font::TEXT } else { &font::SMALL };
-            ui::centred(frame, font, name, x + 49, y + 70, style);
+            theme::Tile {
+                x: 160 - (106 * columns - 6) / 2 + 106 * column,
+                y: 6 + 118 * row,
+                w: 100,
+                h: 110,
+                picture,
+                name,
+                colour: (page != Page::Computer || self.computer).then_some(colour),
+            }
+        }).collect();
+        // the chosen one last: its ring goes over what is beside it
+        for (i, tile) in tiles.iter().enumerate().filter(|&(i, _)| i != self.at) {
+            tile.draw(frame, i == self.at);
+        }
+        tiles[self.at].draw(frame, true);
+    }
+
+    fn draw_computer(&mut self) {
+        let t = self.settings.lang.text();
+        let frame = &mut self.board.frame;
+        theme::background(frame);
+        theme::centred(frame, theme::Pair::InkOnCream, &font::BIG, t.computer, 160, 10);
+        for (i, ((_, picture, colour), name)) in WITH_COMPUTER.into_iter().zip([t.usb_disk, t.webcam]).enumerate() {
+            let tile = theme::Tile { x: 10 + 156 * i as i32, y: 52, w: 144, h: 150, picture, name, colour: Some(colour) };
+            tile.draw(frame, i == self.other);
         }
     }
 
     fn go(&mut self, page: Page) {
-        println!("camera: page {}", match page { Page::Menu => "menu", Page::Video => "video", Page::Photo => "photo", Page::Play => "play back", Page::Settings => "settings", Page::Usb => "usb disk", Page::Webcam => "webcam" });
+        println!("camera: page {}", match page { Page::Menu => "menu", Page::Video => "video", Page::Photo => "photo", Page::Play => "play back", Page::Settings => "settings", Page::Computer => "computer", Page::Usb => "usb disk", Page::Webcam => "webcam" });
         if self.page == Page::Video {
             self.video.close(self.photography.camera());
         }
@@ -192,6 +222,7 @@ impl App {
                 self.video.open(self.photography.camera());
             }
             Page::Settings => self.setup = Setup::default(),
+            Page::Computer => self.other = 0,
             Page::Play => self.playback.open(&self.settings, &mut self.store),
             Page::Usb => match { self.store.save_log(); self.store.take() }.and_then(|card| {
                 // the page first: leaving the bus and joining it again takes a while
@@ -266,8 +297,14 @@ impl App {
         match self.page {
             Page::Webcam => {}
             Page::Menu => match key {
-                Key::Up | Key::Down => self.at = setup::step(self.at, self.entries().len(), key),
-                Key::Shutter => self.go(self.entries()[self.at].0),
+                Key::Up | Key::Down => self.at = setup::step(self.at, self.entries(), key),
+                Key::Shutter => self.go(ENTRIES[self.at].0),
+                _ => {}
+            },
+            Page::Computer => match key {
+                Key::Up | Key::Down => self.other = 1 - self.other,
+                Key::Shutter => self.go(WITH_COMPUTER[self.other].0),
+                Key::Back | Key::M => self.go(Page::Menu),
                 _ => {}
             },
             Page::Photo => match key {
@@ -403,7 +440,10 @@ impl App {
         let computer = apx::computer_connected() || self.disk.is_some() || (self.computer && self.plugged.ms_since() < 2000);
         if computer != self.computer {
             self.computer = computer;
-            self.at = self.at.min(self.entries().len() - 1);
+            self.at = self.at.min(self.entries() - 1);
+            if !computer && self.page == Page::Computer {
+                self.go(Page::Menu);
+            }
             self.stale = true;
         }
         if apx::computer_connected() || self.disk.is_some() {
@@ -450,6 +490,7 @@ impl App {
                 match (&self.disk, self.page) {
                     (Some(disk), _) => disk.draw(&mut self.board.frame, self.settings.lang),
                     (None, Page::Menu) => self.draw_menu(),
+                    (None, Page::Computer) => self.draw_computer(),
                     _ => self.setup.draw(&mut self.board.frame, &self.settings),
                 }
                 self.stale = !self.board.display.present(&self.board.frame);

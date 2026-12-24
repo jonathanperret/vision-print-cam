@@ -10,6 +10,8 @@ sleep 3
 shot photo.png
 key SHUTTER
 wait-log ".JPG written" 20
+# with "print after each photo" set, the print takes 16 s and keys are not heard meanwhile
+sleep 20
 hold UP 2
 wait-log "camera: zoom"
 shot zoomed.png
@@ -36,12 +38,19 @@ wait-log "camera: page play back"
 sleep 3
 shot play-newest.png
 key SHUTTER
+wait-log "camera: playing"
+sleep 2
+key UP
+wait-log "camera: film at"
+sleep 1
+key DOWN
+wait-log "camera: film at"
 wait-log "camera: played to" 30
 sleep 1
 key DOWN
 sleep 3
 shot play-photo.png
-key SHUTTER
+key PRINT
 sleep 5
 shot printing.png
 wait-log "camera: print Ok" 90
