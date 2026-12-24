@@ -338,6 +338,7 @@ impl App {
         // UP and DOWN set the longest exposure.
         self.exposure.enter(&mut self.camera);
         let (mut screen, mut frames, mut arrived, mut report) = (0, 0, None::<Instant>, (Instant::now(), 0, 0));
+        let mut quiet = false;
         if let Err(e) = self.mic.start(32_000) {
             println!("devices: no microphone: {e:?}");
         }
@@ -357,7 +358,9 @@ impl App {
             // the live picture, after the computer's; a red dot while pictures arrive there
             if let Some(picture) = self.camera.latest() {
                 if counted.0.ms_since() >= 1000 {
-                    rate = (picture.number - counted.1) * 1000 / counted.0.ms_since();
+                    if counted.1 != 0 {
+                        rate = (picture.number - counted.1) * 1000 / counted.0.ms_since();
+                    }
                     counted = (Instant::now(), picture.number);
                 }
                 let mut labelling = labelled.is_some_and(|t| t.ms_since() < 2000);
@@ -365,7 +368,7 @@ impl App {
                     let _ = self.board.frame.fill_solid(&Rectangle::new(Point::zero(), Size::new(320, LABEL_ROWS as u32)), PAPER);
                     text(&mut self.board.frame, &label, 8, 17, &FONT_9X15, INK);
                 } else if self.exposure.showing() {
-                    self.exposure.draw(&mut self.board.frame, &self.camera, rate, PAPER, INK);
+                    self.exposure.draw(&mut self.board.frame, rate, PAPER, INK);
                     labelling = true;
                 }
                 if picture.number != screen
@@ -377,12 +380,16 @@ impl App {
             }
             if report.0.ms_since() >= 5000 {
                 let ms = report.0.ms_since();
-                println!(
-                    "devices: webcam: {} frames sent and {} shown in {ms} ms, exposure cap {}",
-                    frames - report.1,
-                    report.2,
-                    self.camera.exposure_cap()
-                );
+                // one report with no frame, not one every 5 s: the log is a small ring
+                if !quiet || frames != report.1 {
+                    println!(
+                        "devices: webcam: {} frames sent and {} shown in {ms} ms, exposure cap {}",
+                        frames - report.1,
+                        report.2,
+                        self.camera.exposure_cap()
+                    );
+                }
+                quiet = frames == report.1;
                 report = (Instant::now(), frames, 0);
             }
             loop {

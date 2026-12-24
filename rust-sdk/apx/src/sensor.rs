@@ -288,6 +288,22 @@ pub fn reg_write(write_address: u32, reg: u32, value: u32) -> u8 {
     result
 }
 
+/// One register read, as [`id_read`] reads the ID. `None` if a step was not answered.
+#[cfg(feature = "video")]
+#[inline(never)]
+pub fn reg_read(write_address: u32, reg: u32) -> Option<u8> {
+    let mut phase = SKIP;
+    let mut value = 0;
+    bus_start();
+    let mut ok = bus_send(write_address, &mut phase) && phase.result == ACK && bus_send(reg, &mut phase) && phase.result == ACK && bus_stop(&mut phase);
+    if ok {
+        bus_start();
+        ok = bus_send(write_address | 1, &mut phase) && phase.result == ACK && bus_receive(&mut phase, &mut value);
+    }
+    let stopped = bus_stop(&mut phase);
+    (ok && stopped).then_some(value)
+}
+
 /// Stock 0x020493f4..0x020494bc for ID 39. Returns (pairs written, result of the last one).
 #[inline(never)]
 pub fn program_id39() -> (u32, u8) {
