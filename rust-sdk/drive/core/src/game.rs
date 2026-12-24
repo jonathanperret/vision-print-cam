@@ -310,7 +310,7 @@ impl Game {
         self.lane = None;
         self.trail_len = 0;
         self.cam = 0;
-        self.say(if self.settings.pedals { "GARDE HAUT ENFONCÉ POUR ROULER" } else { "APPUIE SUR HAUT POUR ROULER" });
+        self.say(if self.settings.pedals { "GARDE △ ENFONCÉ POUR ROULER" } else { "APPUIE SUR △ POUR ROULER" });
     }
 
     /// Puts the car on the nearest lane, standing.
