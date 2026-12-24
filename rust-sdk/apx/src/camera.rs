@@ -118,6 +118,8 @@ pub struct Camera {
     armed_since: Instant,
     /// The digital zoom in tenths, 10 (none) to [`ZOOM_MAX`].
     zoom: u32,
+    /// The zoom whose window the capture was last given.
+    window_zoom: u32,
     /// The photo buffer holds the last photo taken.
     kept: bool,
     pictures: u32,
@@ -146,7 +148,7 @@ impl Camera {
             return None;
         }
         TAKEN.store(true, Ordering::Relaxed);
-        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, #[cfg(feature = "webcam")] full: false })
+        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, window_zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, #[cfg(feature = "webcam")] full: false })
     }
     pub fn state(&self) -> State {
         self.state
@@ -232,7 +234,8 @@ impl Camera {
     fn arm_first(&mut self) {
         hand_over(live(0));
         hand_over(live(1));
-        let ((x, w), (y, h)) = window(self.zoom.min(SCALER_ZOOM_MAX));
+        self.window_zoom = self.zoom.min(SCALER_ZOOM_MAX);
+        let ((x, w), (y, h)) = window(self.window_zoom);
         let (x, y) = ((x as u32, (x + w) as u32), (y as u32, (y + h) as u32));
         unsafe { capture::scaled_window(x, y, &raw mut (*live(0)).luma as *mut u8, &raw mut (*live(0)).chroma as *mut u8, WIDTH as u32, HEIGHT as u32, WIDTH as u32) };
     }
@@ -247,11 +250,8 @@ impl Camera {
         if tenths == self.zoom {
             return;
         }
+        // the capture takes it at the end of its current picture, in `poll`
         self.zoom = tenths;
-        if self.state == State::Live {
-            let ((x, w), (y, h)) = window(tenths.min(SCALER_ZOOM_MAX));
-            capture::set_window((x as u32, (x + w) as u32), (y as u32, (y + h) as u32), WIDTH as u32, HEIGHT as u32);
-        }
     }
     fn capture_on(&mut self) {
         CAPTURING.store(true, Ordering::Relaxed);
@@ -315,6 +315,13 @@ impl Camera {
             let status = self.status();
             if status & capture::STATUS_SCALED_DONE != 0 && !capture::armed() {
                 capture::ack(status & !capture::STATUS_ERRORS);
+                // A new zoom: between two pictures, as stock, and only once the capture has taken the last one.
+                let want = self.zoom.min(SCALER_ZOOM_MAX);
+                if want != self.window_zoom && capture::latched() {
+                    let ((x, w), (y, h)) = window(want);
+                    capture::set_window((x as u32, (x + w) as u32), (y as u32, (y + h) as u32), WIDTH as u32, HEIGHT as u32);
+                    self.window_zoom = want;
+                }
                 // The other buffer is free: a LiveFrame borrows the Camera, so none is out while this runs.
                 self.arm(done ^ 1);
                 take_back(live(done));

@@ -117,14 +117,24 @@ pub unsafe fn scaled_window(x: (u32, u32), y: (u32, u32), luma: *mut u8, chroma:
     latched
 }
 
-/// Changes the part of the sensor's picture that [`scaled_window`] takes, while the capture runs, as the stock zoom does (the
-/// registers 0x0202f9d4 writes on each step): the same output size.
+/// Whether the window last written has been taken by the capture (0xb008 bit 19, cleared at a frame's start).
+pub fn latched() -> bool {
+    read(0xb008) & 0x0008_0000 == 0
+}
+/// Changes the part of the sensor's picture that [`scaled_window`] takes, while the capture runs, keeping the output size: the
+/// registers stock 0x0202f9d4 writes on each zoom step, in its order, ending with the latch (stock 0x0202fb84). Stock does it at
+/// the end of a frame, before it gives the next buffer. Only once [`latched`].
 #[inline(never)]
 pub fn set_window(x: (u32, u32), y: (u32, u32), width: u32, height: u32) {
     write(0xb030, x.1 << 16 | x.0);
     write(0xb034, y.1 << 16 | y.0);
+    set(0xb004, 0x0002_0000);
+    write(0xb180, (height << 16) | width);
     write(0xb184, ((x.1 - x.0) << 16) / (width >> 1));
     write(0xb188, ((y.1 - y.0) << 16) / (height >> 1));
+    write(0xb068, width);
+    set(0xb004, 0x0040_0000);
+    set(0xb008, 0x0008_0000);
 }
 
 pub fn status() -> u32 {

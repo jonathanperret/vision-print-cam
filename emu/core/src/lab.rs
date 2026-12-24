@@ -299,6 +299,8 @@ pub(crate) struct Lab {
     pub dvp_frames: u64,
     dvp_next_start_ps: u64,
     dvp_end_ps: u64,
+    /// 0xb030 and 0xb034 as last latched.
+    dvp_window: (u32, u32),
     dvp_in_frame: bool,
     dvp_capturing: bool,
     te_epoch: u64,
@@ -334,6 +336,7 @@ impl Lab {
             dvp_frames: 0,
             dvp_next_start_ps: 0,
             dvp_end_ps: 0,
+            dvp_window: (0, 0),
             dvp_in_frame: false,
             dvp_capturing: false,
             te_epoch: 0,
@@ -820,7 +823,13 @@ impl<H: Host> Emu<H> {
         let mirror = lab.sensor_reg[s][0][0x31] & 4 == 0;
         // the part of the sensor's picture the scaler takes (stock 0x0202f9d4: end << 16 | start); nothing written: all of it
         let part = |v: u32, all: u32| if v >> 16 > (v & 0xffff) && v >> 16 <= all { (v & 0xffff, (v >> 16) - (v & 0xffff)) } else { (0, all) };
-        let ((left, across), (top, down)) = (part(self.sprv[0xb030], 640), part(self.sprv[0xb034], 480));
+        let ((left, mut across), (top, mut down)) = (part(lab.dvp_window.0, 640), part(lab.dvp_window.1, 480));
+        // The scale factors (0xb184/0xb188, source pixels per output pixel pair, 16.16) act at once, the window only once latched:
+        // inferred from the camera, where changing the window without the latch zoomed on the top-left corner.
+        let scaled = |reg: u32, out: u32, all: u32| (((reg as u64 * (out / 2) as u64 + 0xffff) >> 16) as u32).min(all);
+        if self.sprv[0xb184] != 0 && self.sprv[0xb188] != 0 {
+            (across, down) = (scaled(self.sprv[0xb184], w, 640 - left), scaled(self.sprv[0xb188], h, 480 - top));
+        }
         let bar = (lab.dvp_frames * 4 % w as u64) as u32;
         let luma = self.mem_mut(ya, pitch * h).unwrap();
         let (scene, scene_vu) = match &lab.opt.selfie {
@@ -930,7 +939,11 @@ impl<H: Host> Emu<H> {
             }
             lab.dvp_frames += 1;
             self.sprv[0xb00c] |= 8;
-            self.sprv[0xb008] &= !0x80000;
+            if self.sprv[0xb008] & 0x80000 != 0 {
+                // the window is taken at a frame's start, when 0xb008 bit 19 asks for it (stock 0x0202fb84)
+                lab.dvp_window = (self.sprv[0xb030], self.sprv[0xb034]);
+                self.sprv[0xb008] &= !0x80000;
+            }
             lab.dvp_in_frame = true;
             lab.dvp_end_ps = start + period * 96 / 100;
             lab.dvp_capturing = self.sprv[0xb018] & 0x40000 != 0;
