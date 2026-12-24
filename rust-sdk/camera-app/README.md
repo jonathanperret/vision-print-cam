@@ -48,8 +48,8 @@ Not in yet: Video, Play back, formatting the card, the webcam.
 
 ## Memory
 
-2154 of the 2440 KB for the program (`../apx/apx.ld`), most of it `apx`'s buffers, ordinary variables: the screen's (307 KB), the two live
-pictures (230 KB), the 640 x 480 photo (450 KB), the printer's page (192 KB), the codec's (690 KB). The heap has the 1536 KB below.
+2153 of the 3976 KB for the program and its heap (`../apx/apx.ld`), most of it `apx`'s buffers, ordinary variables: the screen's (307 KB), the two live
+pictures (230 KB), the 640 x 480 photo (450 KB), the printer's page (192 KB), the codec's (690 KB). The heap has the rest.
 
 One photo, one page: nothing is allocated twice for capture, saving and printing. The live picture goes to the screen through
 `present_live` with the status bar drawn into it, so it does not tear.
