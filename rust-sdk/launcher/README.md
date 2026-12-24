@@ -82,7 +82,7 @@ The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `
 ## The programs
 
 `cargo build` in each program's folder gives `build/NAME.elf`: `hello` (`example`), `demo`, `previewr` (`preview-rs`), `keys` (`keymeasure`), `devices`, `camera` (`camera-app`), `pd1000`,
-`drive` and `windup`; `doom/image/` has `doom.elf`, which needs `doom.wad` beside it in `APPS`. All but `previewr` are in Git.
+`drive`, `windup` and `pagaille`; `doom/image/` has `doom.elf`, which needs `doom.wad` beside it in `APPS`. All but `previewr` are in Git.
 
 They are ordinary ELF files, as `readelf -hSlnW` shows, without symbols, and with a note: the camera they are for, a build ID and a
 checksum of the whole file. [`vpc`](../../tools/vpc/README.md) makes them from what the linker wrote
