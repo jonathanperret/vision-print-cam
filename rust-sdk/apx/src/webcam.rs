@@ -21,6 +21,10 @@
 //!   that must not wait for the program's loop.
 //! - The computer's controls (brightness, exposure...), which the SDK's descriptors offer, are accepted and do nothing.
 //! - [`WebcamState::Streaming`] does not end when the computer closes the video: bulk streaming has no stop.
+//! - A computer that closes the video in the middle of a frame can leave the SDK's endpoint stuck, and `uvc.c` then sends
+//!   nothing for ever (seen on the camera; reproduced by the emulator's computer). [`Webcam::poll`] notices a refused frame, or
+//!   a second without one, and resets the endpoint; it logs its state then (at most every 5 s), and calls
+//!   [`Webcam::set_stall_report`]'s function. A computer that has closed the video is such a second too.
 //!
 //! See [`crate::usb`] for the debug link. The program's Makefile needs `-DAPX_USB_MSC=1 -DAPX_USB_UVC=1 -DAPX_USB_UAC=1` and
 //! `uvc.c`, `uac.c`, `msc_device.c`, `video_device.c` (see `../devices/Makefile`); never `camera.c`.
@@ -55,7 +59,14 @@ unsafe extern "C" {
     fn apx_usb_uac_streaming() -> bool;
     fn apx_usb_uac_write(samples: *const i16, count: u32) -> u32;
     fn apx_usb_uac_set_service(service: Option<extern "C" fn()>);
+    fn apx_usb_uvc_session(stream: u32) -> u32;
+    fn apx_usb_uvc_frames_aborted(stream: u32) -> u32;
+    fn usbd_edpt_busy(port: u8, address: u8) -> bool;
+    /// TinyUSB: stall then clear, which drops the transfer and releases the endpoint.
+    fn usbd_edpt_abort(port: u8, address: u8);
 }
+/// The video stream's endpoint (uvc.c).
+const VIDEO_ENDPOINT: u8 = 0x82;
 
 /// Before the JPEG: uvc.c writes its payload header there (and may pad the JPEG by one byte).
 const HEAD: usize = 32;
@@ -64,11 +75,10 @@ pub const WORK_BYTES: usize = HEAD + JPEG_BYTES + 32;
 
 #[repr(C, align(32))]
 struct Work([u8; WORK_BYTES]);
-#[unsafe(link_section = ".jpeg_buffer.apx_webcam")]
 static mut OWN: Work = Work([0; WORK_BYTES]);
 static LENT: AtomicBool = AtomicBool::new(false);
 
-/// A buffer of [`WORK_BYTES`] in `.jpeg_buffer`, once, for a program that has none to lend (it is linked only if this is called).
+/// A buffer of [`WORK_BYTES`], once, for a program that has none to lend (it is linked only if this is called).
 pub fn own_buffer() -> Option<&'static mut [u8]> {
     if LENT.load(Relaxed) {
         return None;
@@ -87,6 +97,10 @@ pub struct Webcam<'a> {
     failures: u32,
     /// The camera's picture number last sent.
     sent: u32,
+    /// Frames gone, and since when there has been no other (or since the endpoint was last reset).
+    gone: (u32, Instant),
+    reported: Option<Instant>,
+    report: Option<fn()>,
 }
 
 impl<'a> Webcam<'a> {
@@ -101,7 +115,7 @@ impl<'a> Webcam<'a> {
             return Err(work);
         }
         TAKEN.store(true, Relaxed);
-        Ok(Webcam { work, watch: Watch::new(), failures: 0, sent: 0 })
+        Ok(Webcam { work, watch: Watch::new(), failures: 0, sent: 0, gone: (0, Instant::now()), reported: None, report: None })
     }
 
     /// The picture size the computer has chosen.
@@ -129,8 +143,13 @@ impl<'a> Webcam<'a> {
             Link::Up => {}
         }
         if !unsafe { apx_usb_uvc_streaming(0) } {
+            self.gone.1 = Instant::now();
             return WebcamState::Connected;
         }
+        if self.frames() != self.gone.0 {
+            self.gone = (self.frames(), Instant::now());
+        }
+        let mut refused = false;
         if !unsafe { apx_usb_uvc_busy(0) }
             && let Some(picture) = camera.latest()
             && picture.number != self.sent
@@ -149,9 +168,45 @@ impl<'a> Webcam<'a> {
                     println!("apx: webcam: frame of {n} bytes not sent after {} ms", t.ms_since());
                 }
                 self.failures += 1;
+                refused = true;
             }
         }
+        let still = self.gone.1.ms_since();
+        if still >= 1000 || (refused && still >= 200) {
+            self.unstick();
+        }
         WebcamState::Streaming
+    }
+
+    /// No frame goes: says how things stand, then resets the video endpoint. Busy, `uvc.c` then gives its frame up; not busy,
+    /// the endpoint's claim is released.
+    fn unstick(&mut self) {
+        if self.reported.is_none_or(|t| t.ms_since() >= 5000) {
+            self.reported = Some(Instant::now());
+            // SAFETY: plain reads of uvc.c's and TinyUSB's state.
+            unsafe {
+                println!(
+                    "apx: webcam: no frame for {} ms: {} sent, {} aborted, {} refused, session {}, busy {}, endpoint busy {}; resetting it",
+                    self.gone.1.ms_since(),
+                    self.frames(),
+                    apx_usb_uvc_frames_aborted(0),
+                    self.failures,
+                    apx_usb_uvc_session(0),
+                    apx_usb_uvc_busy(0),
+                    usbd_edpt_busy(0, VIDEO_ENDPOINT)
+                );
+            }
+            if let Some(report) = self.report {
+                report();
+            }
+        }
+        // SAFETY: between USB polls, and the stream's own endpoint.
+        unsafe { usbd_edpt_abort(0, VIDEO_ENDPOINT) };
+        self.gone.1 = Instant::now();
+    }
+    /// A function to call when the state of a stuck stream is logged, before the reset (the SDK's `apx_uvc_diag`, say).
+    pub fn set_stall_report(&mut self, report: fn()) {
+        self.report = Some(report);
     }
 
     /// A program on the computer is recording.

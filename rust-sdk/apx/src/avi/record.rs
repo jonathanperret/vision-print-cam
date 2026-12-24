@@ -4,7 +4,8 @@ use super::AviError;
 use crate::card::{Card, CardError, File, Mode};
 use crate::jpeg::{HEAD_ROOM, Jpeg};
 use crate::time::Instant;
-use alloc::string::String;
+use alloc::{boxed::Box, string::String};
+use core::alloc::Layout;
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 /// Where the first chunk goes.
@@ -33,8 +34,6 @@ struct Buffers {
     /// A sound chunk being gathered; later the index and the header being written.
     chunk: [u8; 8 + SOUND],
 }
-#[unsafe(link_section = ".jpeg_buffer.apx_avi_record")]
-static mut BUFFERS: Buffers = Buffers { index: [0; ENTRIES], chunk: [0; 8 + SOUND] };
 static TAKEN: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy, Debug)]
@@ -69,7 +68,7 @@ pub struct Recorder<'c> {
     file: Option<File<'c>>,
     reserve: String,
     settings: Settings,
-    buffers: &'static mut Buffers,
+    buffers: Box<Buffers>,
     entries: usize,
     /// The file's length up to the last whole chunk.
     end: u64,
@@ -96,6 +95,14 @@ impl<'c> Recorder<'c> {
             return Err(AviError::InUse);
         }
         let dir = &path[..path.rfind('/').ok_or(CardError::BadPath)?];
+        // SAFETY: the layout has a size, and zeros are a Buffers; the box takes the allocation over.
+        let buffers = unsafe {
+            let p = alloc::alloc::alloc_zeroed(Layout::new::<Buffers>());
+            if p.is_null() {
+                return Err(AviError::Memory);
+            }
+            Box::from_raw(p.cast::<Buffers>())
+        };
         let reserve = alloc::format!("{dir}/RESERVE.TMP");
         let room = {
             let mut r = card.open_with(&reserve, Mode::Replace)?;
@@ -110,8 +117,6 @@ impl<'c> Recorder<'c> {
         }
         let file = card.open_with(path, Mode::Replace)?;
         TAKEN.store(true, Relaxed);
-        // SAFETY: TAKEN makes this the only reference.
-        let buffers = unsafe { &mut *&raw mut BUFFERS };
         let mut r = Recorder {
             card,
             file: Some(file),

@@ -91,11 +91,13 @@ impl Palette {
     }
 }
 
+/// The rows of a frame [`Display::present_latest`] shows as a label.
+pub const LABEL_ROWS: usize = 24;
+
 #[repr(C, align(32))]
 struct FrameBuf([u8; WIDTH * HEIGHT]);
 
 // NOLOAD: in the 768 KiB bank, never stored in the image.
-#[unsafe(link_section = ".screen_buffer.apx_frame")]
 static mut FRAME_BUF: FrameBuf = FrameBuf([0; WIDTH * HEIGHT]);
 
 /// The picture: one byte (a palette index) per pixel, rows of 320, top left first, as the camera is held for a landscape picture.
@@ -168,7 +170,6 @@ struct Planes {
     vu: [[u8; WIDTH * HEIGHT / 2]; 2],
 }
 
-#[unsafe(link_section = ".screen_buffer.apx_planes")]
 static mut PLANES: Planes = Planes { y: [[0; WIDTH * HEIGHT]; 2], vu: [[0; WIDTH * HEIGHT / 2]; 2] };
 
 /// Figures about the frames sent so far.
@@ -333,13 +334,14 @@ impl Display {
 
     /// Shows [`crate::camera::Camera::latest`], a 640 x 480 picture at half size, without waiting: `false`, and nothing done,
     /// while the picture before is still being sent. For video and the webcam, where the pictures' own way comes first: the board
-    /// is served between the parts of the work (about 15 ms in all). `mark`: a red dot at the top left.
+    /// is served between the parts of the work (about 15 ms in all). `mark`: a red dot at the top left. `label`: a frame whose
+    /// top [`LABEL_ROWS`] rows are shown across the bottom of the picture (the value being changed, say).
     #[cfg(feature = "camera")]
-    pub fn present_latest(&mut self, picture: &crate::camera::Latest<'_>, mark: bool) -> bool {
+    pub fn present_latest(&mut self, picture: &crate::camera::Latest<'_>, mark: bool, label: Option<&Frame>) -> bool {
         if !self.ready || unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_BUSY {
             return false;
         }
-        self.present_panel(|panel| {
+        self.present_turned(|display, panel| {
             let (luma, chroma) = (picture.luma, picture.chroma);
             if let (Ok(l), Ok(c)) = (luma.try_into(), chroma.try_into()) {
                 turn(l, c, panel);
@@ -349,17 +351,15 @@ impl Display {
             if mark {
                 dot(panel);
             }
+            if let Some(frame) = label {
+                band(frame.px, &display.table, panel);
+            }
         })
     }
 
     #[cfg(feature = "camera")]
     fn present_planes(&mut self, luma: &[u8; WIDTH * HEIGHT], chroma: &[u8; WIDTH * HEIGHT / 2]) -> bool {
-        self.present_panel(|panel| turn(luma, chroma, panel))
-    }
-
-    #[cfg(feature = "camera")]
-    fn present_panel(&mut self, fill: impl FnOnce(&mut Panel)) -> bool {
-        self.ready && self.present_turned(|_, panel| fill(panel))
+        self.ready && self.present_turned(|_, panel| turn(luma, chroma, panel))
     }
 
     /// Columns `from..to` of the lines `rows` (even, the first a multiple of 32 for the DMA; the screen is
@@ -367,8 +367,26 @@ impl Display {
     /// dimmed; the rest of the screen stays. For a print's hook: it sends those lines alone, at once (no tearing-effect wait) and waits until they are sent,
     /// without [`crate::service`]. A few columns take well under a millisecond. The panel is left in its own order; any other
     /// picture sent later puts things back.
+    /// Columns `from..to` of the lines `rows` (even, the first a multiple of 32 for the DMA; the screen is
+    /// 320 x 240) as a photo has them, at half size, bright or
+    /// dimmed; the rest of the screen stays. For a print's hook: it sends those lines alone, at once (no tearing-effect wait) and waits until they are sent,
+    /// without [`crate::service`]. A few columns take well under a millisecond. The panel is left in its own order; any other
+    /// picture sent later puts things back.
     #[cfg(feature = "camera")]
     pub fn uncover(&mut self, photo: &crate::camera::Photo<'_>, from: usize, to: usize, rows: core::ops::Range<usize>, dim: bool) -> bool {
+        self.uncover_planes(photo.luma(), photo.chroma(), 2, from, to, rows, dim)
+    }
+
+    /// [`uncover`](Self::uncover) for a picture of the screen's size.
+    #[cfg(all(feature = "camera", feature = "jpeg"))]
+    pub fn uncover_picture(&mut self, picture: &crate::jpeg::Picture, from: usize, to: usize, rows: core::ops::Range<usize>, dim: bool) -> bool {
+        self.uncover_planes(picture.luma(), picture.chroma(), 1, from, to, rows, dim)
+    }
+
+    /// `step`: how many times the screen's size the planes are.
+    #[cfg(feature = "camera")]
+    #[allow(clippy::too_many_arguments)]
+    fn uncover_planes(&mut self, luma: &[u8], chroma: &[u8], step: usize, from: usize, to: usize, rows: core::ops::Range<usize>, dim: bool) -> bool {
         let top = rows.start & !31;
         let height = (rows.end.min(HEIGHT) - top) & !1;
         let (from, to) = (from & !1, to.min(WIDTH) & !1);
@@ -383,7 +401,7 @@ impl Display {
         }
         // SAFETY: no transfer runs; see present_turned.
         let panel = unsafe { &mut *(&raw mut PLANES).cast::<Panel>() };
-        half(photo.luma(), photo.chroma(), panel, from, to, dim);
+        half(luma, chroma, step, panel, from, to, dim);
         let line = WIDTH - to;
         // SAFETY: the planes are static, and this waits for the transfer.
         let sent = unsafe {
@@ -514,18 +532,18 @@ fn drain() -> bool {
 
 /// Columns `from..to` of the screen from a 640 x 480 NV21 picture, every other pixel, into their panel lines.
 #[cfg(feature = "camera")]
-fn half(luma: &[u8], chroma: &[u8], out: &mut Panel, from: usize, to: usize, dim: bool) {
+fn half(luma: &[u8], chroma: &[u8], step: usize, out: &mut Panel, from: usize, to: usize, dim: bool) {
     let shade = |v: u8| if dim { v / 4 + 8 } else { v };
     let grey = |v: u8| if dim { v / 2 + 64 } else { v };
     for x in from..to {
         let line = &mut out.luma[(WIDTH - 1 - x) * PANEL_PITCH..][..HEIGHT];
         for (y, o) in line.iter_mut().enumerate() {
-            *o = shade(luma[4 * WIDTH * y + 2 * x]);
+            *o = shade(luma[step * step * WIDTH * y + step * x]);
         }
         if x & 1 == 0 {
             let line = &mut out.chroma[(WIDTH / 2 - 1 - x / 2) * PANEL_PITCH..][..HEIGHT];
             for (y, o) in line.as_chunks_mut::<2>().0.iter_mut().enumerate() {
-                let at = 4 * WIDTH * y + 2 * x;
+                let at = step * step * WIDTH * y + step * x;
                 *o = [grey(chroma[at]), grey(chroma[at + 1])];
             }
         }
@@ -565,6 +583,22 @@ fn turn_half(luma: &[u8; 4 * WIDTH * HEIGHT], chroma: &[u8; 2 * WIDTH * HEIGHT],
             }
         }
         crate::service();
+    }
+}
+
+/// The frame's top rows across the bottom of the turned picture; the colour of a 2 x 2 block is that of its first pixel.
+#[cfg(feature = "camera")]
+fn band(src: &[u8; WIDTH * HEIGHT], table: &nv21::Table, out: &mut Panel) {
+    for (y, row) in src.as_chunks::<WIDTH>().0.iter().take(LABEL_ROWS).enumerate() {
+        let at = HEIGHT - LABEL_ROWS + y;
+        for (x, &index) in row.iter().enumerate() {
+            let entry = table[index as usize];
+            out.luma[(WIDTH - 1 - x) * PANEL_PITCH + at] = entry as u8;
+            if x % 2 == 0 && at % 2 == 0 {
+                let c = (WIDTH / 2 - 1 - x / 2) * PANEL_PITCH + at;
+                [out.chroma[c], out.chroma[c + 1]] = [(entry >> 10) as u8, (entry >> 20) as u8]; // NV21: V first
+            }
+        }
     }
 }
 

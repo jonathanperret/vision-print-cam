@@ -30,13 +30,10 @@ fn start_engine() {
     delay_ms(1);
     write(JD, 0);
     write(0xb800, 0);
-    // One by one, not in a loop: every write's register is then a constant in the listing, which check_disasm.py asks for. The
-    // first eight coefficients go to 0xc084, the others to 0xc0c4.
-    macro_rules! filter {
-        ($base:expr; $($n:literal)*) => { $(write(JD + $base + 4 * $n, FILTER[$n]);)* };
+    // the first eight coefficients go to 0xc084, the others to 0xc0c4
+    for (n, &value) in (0..).zip(&FILTER) {
+        write(JD + 4 * n + if n < 8 { 0x84 } else { 0xa4 }, value);
     }
-    filter!(0x84; 0 1 2 3 4 5 6 7);
-    filter!(0xa4; 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30 31 32 33 34 35 36 37 38 39);
     write(JD + 0x148, 0x22105105);
     write(JD + 0xb0, 4092);
 }

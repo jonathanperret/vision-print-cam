@@ -26,7 +26,9 @@ use apx::{
     Board, Frame, Key,
     camera::{Camera, Lens, Photo, State},
     card::{Card, CardError, Mode},
-    display::{Idx, Palette, Rgb},
+    display::{Idx, LABEL_ROWS, Palette, Rgb},
+    exposure::Exposure,
+    keyicon,
     flash::{self, Flash, FlashError},
     usbdisk::{DiskState, UsbDisk},
     webcam::{Webcam, WebcamState},
@@ -60,7 +62,21 @@ fn page(frame: &mut Frame, title: &str, color: Idx, lines: &[String]) {
     let _ = frame.clear(PAPER);
     text(frame, title, 10, 26, &FONT_10X20, color);
     for (i, line) in lines.iter().enumerate() {
-        text(frame, line, 10, 52 + 17 * i as i32, &FONT_9X15, INK);
+        // (a key's marker in a line is drawn as its symbol)
+        keyicon::text(frame, line, Point::new(10, 41 + 17 * i as i32), &FONT_9X15, INK);
+    }
+}
+
+/// The SDK's own lines about the video stream and its endpoint (`-DAPX_DCD_DIAG`), for a webcam that stopped sending.
+fn usb_state() {
+    unsafe extern "C" {
+        fn apx_uvc_diag();
+        fn apx_dcd_diag();
+    }
+    // SAFETY: they only read and print.
+    unsafe {
+        apx_uvc_diag();
+        apx_dcd_diag();
     }
 }
 
@@ -249,6 +265,8 @@ struct App {
     mic: Mic,
     /// The webcam's memory.
     work: Option<&'static mut [u8]>,
+    /// The webcam's exposure, kept for the run.
+    exposure: Exposure,
 }
 
 impl App {
@@ -313,10 +331,12 @@ impl App {
         };
         let mut shown = None;
         let mut samples = [0i16; 256];
-        // The longest exposure, in steps of 10 ms: UP goes through these.
-        const EXPOSURES: [Option<u8>; 3] = [Some(5), Some(3), None];
-        let mut exposure = 0;
-        self.camera.set_longest_exposure(EXPOSURES[exposure]);
+        webcam.set_stall_report(usb_state);
+        // A value just changed, over the picture; the camera's pictures a second tell what the exposure in use allows.
+        let (mut label, mut labelled) = (String::new(), None::<Instant>);
+        let (mut counted, mut rate) = ((Instant::now(), 0), 0);
+        // UP and DOWN set the longest exposure.
+        self.exposure.enter(&mut self.camera);
         let (mut screen, mut frames, mut arrived, mut report) = (0, 0, None::<Instant>, (Instant::now(), 0, 0));
         if let Err(e) = self.mic.start(32_000) {
             println!("devices: no microphone: {e:?}");
@@ -328,19 +348,32 @@ impl App {
                 shown = Some(state);
                 println!("devices: webcam {state:?} {:?}", webcam.size());
                 if state != WebcamState::Streaming {
-                    self.show("WEBCAM", TITLE, &[format!("{state:?}"), String::from("M: lens  UP: exposure"), String::from("BACK: leave")]);
+                    self.show("WEBCAM", TITLE, &[format!("{state:?}"), String::from("Ⓜ lens   ▽ △ exposure"), String::from("↩ leave")]);
                 }
             }
             if webcam.frames() != frames {
                 (frames, arrived) = (webcam.frames(), Some(Instant::now()));
             }
             // the live picture, after the computer's; a red dot while pictures arrive there
-            if let Some(picture) = self.camera.latest()
-                && picture.number != screen
-                && self.board.display.present_latest(&picture, arrived.is_some_and(|t| t.ms_since() < 1000))
-            {
-                screen = picture.number;
-                report.2 += 1;
+            if let Some(picture) = self.camera.latest() {
+                if counted.0.ms_since() >= 1000 {
+                    rate = (picture.number - counted.1) * 1000 / counted.0.ms_since();
+                    counted = (Instant::now(), picture.number);
+                }
+                let mut labelling = labelled.is_some_and(|t| t.ms_since() < 2000);
+                if labelling {
+                    let _ = self.board.frame.fill_solid(&Rectangle::new(Point::zero(), Size::new(320, LABEL_ROWS as u32)), PAPER);
+                    text(&mut self.board.frame, &label, 8, 17, &FONT_9X15, INK);
+                } else if self.exposure.showing() {
+                    self.exposure.draw(&mut self.board.frame, &self.camera, rate, PAPER, INK);
+                    labelling = true;
+                }
+                if picture.number != screen
+                    && self.board.display.present_latest(&picture, arrived.is_some_and(|t| t.ms_since() < 1000), labelling.then_some(&self.board.frame))
+                {
+                    screen = picture.number;
+                    report.2 += 1;
+                }
             }
             if report.0.ms_since() >= 5000 {
                 let ms = report.0.ms_since();
@@ -361,15 +394,18 @@ impl App {
                     webcam.audio(&samples[..n]);
                 }
             }
-            match self.pressed() {
+            let event = self.board.keys.next_event();
+            if let Some(event) = event {
+                self.exposure.event(&event, &mut self.camera);
+            }
+            self.exposure.poll(&mut self.camera);
+            match event.filter(|e| e.pressed).map(|e| e.key) {
                 Some(Key::Back) => break state,
                 Some(Key::M) => {
-                    let _ = self.camera.start(self.camera.lens().other());
-                }
-                Some(Key::Up) => {
-                    exposure = (exposure + 1) % EXPOSURES.len();
-                    self.camera.set_longest_exposure(EXPOSURES[exposure]);
-                    println!("devices: webcam: longest exposure {:?}0 ms", EXPOSURES[exposure].unwrap_or(8));
+                    let started = self.camera.start(self.camera.lens().other());
+                    println!("devices: webcam: lens {:?}, {started:?}", self.camera.lens());
+                    label = String::from(if self.camera.lens() == Lens::Front { "front lens" } else { "selfie lens" });
+                    (labelled, counted) = (Some(Instant::now()), (Instant::now(), self.camera.latest().map_or(counted.1, |p| p.number)));
                 }
                 _ => {}
             }
@@ -379,7 +415,7 @@ impl App {
         };
         self.mic.stop();
         println!("devices: webcam over ({state:?}): {} frames", webcam.frames());
-        self.camera.set_longest_exposure(None);
+        self.exposure.leave(&mut self.camera);
         self.work = Some(webcam.stop());
     }
     fn live(&mut self) {
@@ -565,7 +601,7 @@ pub extern "C" fn main() -> i32 {
     }
     let camera = Camera::take().expect("one camera");
     let paper = Page::take(1).expect("one page");
-    let mut app = App { board, camera, printer, paper, facts, work: apx::webcam::own_buffer(), mic: Mic::take().expect("one microphone") };
+    let mut app = App { board, camera, printer, paper, facts, work: apx::webcam::own_buffer(), exposure: Exposure::new(5), mic: Mic::take().expect("one microphone") };
     app.show("STARTING...", TITLE, &[]);
     let _ = app.camera.start(Lens::Front);
     app.run()

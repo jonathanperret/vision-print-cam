@@ -17,7 +17,7 @@
 //! - [`stop`] before anything else takes USB (`apx::usbdisk`, `apx::exit`).
 //!
 //! The Makefile as for [`crate::usbdisk`], and TinyUSB's `usbd.c` without `-flto` too.
-use crate::{println, sys, time::Instant, usb};
+use crate::{println, sys, usb};
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 

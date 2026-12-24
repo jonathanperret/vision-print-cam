@@ -25,7 +25,7 @@
 //!
 //! **Encoding** is the hardware encoder's, 4:2:0, from NV21 planes: 640 x 480 in a few ms. Quality 1..100 (libjpeg's scale).
 //!
-//! **Memory:** 690 KB in `.jpeg_buffer` (CODEC_RAM), 115 KB of it the [`Picture`]; while decoding in software, 7 KB of the heap and
+//! **Memory:** 690 KB of buffers, 115 KB of it the [`Picture`]; while decoding in software, 7 KB of the heap and
 //! 4 KB of the stack. A program's Makefile must list `apx/src/jpeg/*.rs` among its Rust sources.
 //!
 //! **Times** in the emulator, card reading included: a camera photo to the screen about 50 ms and to the page 130 ms; 320 x 240
@@ -158,7 +158,6 @@ struct Planes {
     luma: [u8; WIDTH * HEIGHT],
     chroma: [u8; WIDTH * HEIGHT / 2],
 }
-#[unsafe(link_section = ".jpeg_buffer.apx_picture")]
 static mut PICTURE: Planes = Planes { luma: [0; WIDTH * HEIGHT], chroma: [0; WIDTH * HEIGHT / 2] };
 static PICTURE_TAKEN: AtomicBool = AtomicBool::new(false);
 
@@ -249,7 +248,6 @@ struct Buffers {
     input: [u8; IN_BYTES],
     work: [u8; WORK_BYTES],
 }
-#[unsafe(link_section = ".jpeg_buffer.apx_codec")]
 static mut BUFFERS: Buffers = Buffers { input: [0; IN_BYTES], work: [0; WORK_BYTES] };
 static TAKEN: AtomicBool = AtomicBool::new(false);
 
@@ -304,6 +302,12 @@ impl Jpeg {
         Ok(&self.input[start..HEAD_ROOM + n])
     }
 
+    /// Encodes to where [`Self::input`] has `HEAD_ROOM` bytes before it: the video recorder writes chunk headers there.
+    #[cfg(feature = "avi")]
+    pub(crate) fn encode_at_head(&mut self, luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8) -> Result<usize, JpegError> {
+        hw::encode(luma, chroma, width, height, quality, &mut self.input[HEAD_ROOM..])
+    }
+
     /// [`encode_photo`](Self::encode_photo) for a caller that writes the file out in pieces: returns where it is, for
     /// [`encoded`](Self::encoded). Good until the next call that encodes or decodes.
     pub fn encode_photo_to(&mut self, luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8, date: Option<&DateTime>) -> Result<core::ops::Range<usize>, JpegError> {
@@ -314,12 +318,6 @@ impl Jpeg {
     }
     pub fn encoded(&self, at: core::ops::Range<usize>) -> &[u8] {
         &self.input[at]
-    }
-
-    /// Encodes to where [`Self::input`] has `HEAD_ROOM` bytes before it: the video recorder writes chunk headers there.
-    #[cfg(feature = "avi")]
-    pub(crate) fn encode_at_head(&mut self, luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8) -> Result<usize, JpegError> {
-        hw::encode(luma, chroma, width, height, quality, &mut self.input[HEAD_ROOM..])
     }
 
     /// The size of the picture in a file.

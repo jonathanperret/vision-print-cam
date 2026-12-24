@@ -12,7 +12,6 @@ const BLOCK: usize = 4096;
 
 #[repr(C, align(32))]
 struct Blocks([[u8; 2 * BLOCK]; 2]);
-#[unsafe(link_section = ".jpeg_buffer.apx_avi_play")]
 static mut BLOCKS: Blocks = Blocks([[0; 2 * BLOCK]; 2]);
 static TAKEN: AtomicBool = AtomicBool::new(false);
 

@@ -13,7 +13,7 @@ bench = false
 default = ["panic-handler", "global-allocator", "sound"]
 # A panic handler that reports on the UART and the USB log and shows the message on the screen.
 panic-handler = []
-# Rust's heap over picolibc's malloc (the SDK's sbrk heap, APX_HEAP_SIZE bytes).
+# Rust's heap over picolibc's malloc (the SDK's sbrk, the area set in apx.ld).
 global-allocator = []
 # The synthesiser on the speaker, over the SDK's gapless streaming (apx_audio_stream_*): the image must build audio.c. One without sound
 # turns this off (default-features = false).
@@ -22,7 +22,7 @@ sound = []
 # (appotech-sdk, display_st7789.c with APX_LCD_TE_SYNC), not in the DOOM port's copy the demo links, hence opt-in.
 te-sync = []
 # The devices. Off by default; each needs the C files behind it linked by the program's Makefile (../devices/Makefile has all four).
-# The SPI flash, read only: spi.c of the standalone SDK, compiled with its USB command renamed away.
+# The SPI flash, read only: spi.c of the standalone SDK.
 flash = ["apx-sys/flash"]
 # The memory card (FAT32, exFAT): sd.c, storage.c, fatfs_diskio.c and FatFs of the standalone SDK.
 card = ["apx-sys/card"]
@@ -36,14 +36,14 @@ battery = []
 print-modes = ["printer"]
 # A function of the program called between the printer's lines, to stop a job or show how far it is (Printer::print_with).
 print-hook = ["printer"]
-# The two image sensors, ready to use. Needs no C file but the SDK's. Buffers: 230 KB in .screen_buffer, 450 KB in .large_buffer.
+# The two image sensors, ready to use. Needs no C file but the SDK's. Buffers: 230 KB, 450 KB.
 camera = ["sensor", "te-sync"]
 # JPEG: encoding camera frames, decoding files to the screen and the printer's page (see src/jpeg). Needs no C file but the SDK's.
-# Buffers: 700 KB in .jpeg_buffer.
+# Buffers: 700 KB.
 jpeg = ["camera"]
-# The microphone (needs the SDK's audio.c). Buffer: 64 KB in .jpeg_buffer.
+# The microphone (needs the SDK's audio.c). Buffer: 64 KB.
 mic = []
-# The thermal printer. Needs no C file but the SDK's. Buffer: 192 KB in .jpeg_buffer (none for a program that uses only `printhead`).
+# The thermal printer. Needs no C file but the SDK's. Buffer: 192 KB (none for a program that uses only `printhead`).
 printer = []
 # USB modes besides the debug link (usb.rs). The program's Makefile must build the SDK's USB with them: see the modules.
 # The memory card as a USB disk (-DAPX_USB_MSC=1, TinyUSB's msc_device.c).
@@ -54,9 +54,9 @@ livedisk = ["usbdisk"]
 # Full-size pictures one after the other (Camera::poll_video). Buffer: 450 KB more in .large_buffer.
 video = ["camera"]
 # A webcam with microphone (-DAPX_USB_MSC=1 -DAPX_USB_UVC=1 -DAPX_USB_UAC=1; uvc.c, uac.c, msc_device.c, video_device.c).
-# Buffers: 192 KB in .jpeg_buffer besides the camera's.
+# Buffers: 192 KB besides the camera's.
 webcam = ["video"]
-# AVI files: recording and playing video (src/avi). Plays on the speaker with audio.c. Buffers: 90 KB in .jpeg_buffer.
+# AVI files: recording and playing video (src/avi). Plays on the speaker with audio.c. Buffers: 150 KB.
 avi = ["card", "jpeg", "video"]
 
 [dependencies]

@@ -73,10 +73,9 @@ image that ran on the camera and this one both run at 11 to 19 frames per second
 - A frame: drawing 20.4 ms on average, 28.2 at most; colours to NV21 6.4 ms (`apx`; with the emulator's later model of the caches 14.0 ms, and 7.6 since the conversion of 2026-12-24). In the profile, filling
   polygons takes about 37 % of all time.
 - Sound: no underrun in these runs.
-- Memory: 402 KB of Rust code and tables (the town about 130 KB), 737 KB of the 768 KB window used, the printer's page 192 KB elsewhere.
+- Memory: 1047 of the 2440 KB for the program, 192 KB of it the printer buffer and 368 KB the other buffers; the heap has the 1536 KB below (`../apx/apx.ld`); the town is about 130 KB of the program.
 - Postcard: 500 lines, 23 % heated, 32,000 pulses, longest 119 units (cap 120), head supply on 9.3 s; the passes the head got are those
   the stock loop would give, none differs. No paper, paper running out, hot head, wrong pins: refused or stopped as in photo-print.
-- Register writes: those listed in `tools/sdk_writes.txt` outside a print, photo-print's during one; PA9 driven low at the start.
 
 Tests (`make test`): the car (0 to 50 km/h in 4.3 s, 50 to 0 in 13.6 m); driving by itself for 200 minutes in twenty runs (129 km, 13
 bumps, no red light run, 21 s with the car's middle off the asphalt); five minutes without help, one key at a time, by a scripted driver

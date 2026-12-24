@@ -49,10 +49,10 @@ expect() {   # session, then what its log must say, in this order
 }
 start=('apx: live disk: on' 'product "JT5295 SDK Mass Storage"' 'vendor request INFO: status 0: .*"link":"usb disk"' 'disk is write protected'
     'locking the medium in: refused' 'a write to it: refused' 'sense key 7, code 27' 'medium of 81920 blocks')
-expect full "${start[@]}" 'PHO00001.JPG written' 'PHO00020.JPG written' 'whole disk read, pass 1' 'whole disk read, pass 2'
+expect full "${start[@]}" 'PHO00001.JPG written' 'whole disk read, pass 1' 'PHO00020.JPG written' 'whole disk read, pass 2'
 expect notice "${start[@]}" 'notice EachFile' 'PHO00001.JPG written' 'computer is told the card changed' 'notice WhenQuiet' \
     'PHO00004.JPG written' 'computer is told the card changed' 'notice Never' 'PHO00005.JPG written'
-expect print "${start[@]}" 'PHO00001.JPG written' 'print Ok(Some(Report { lines: 512, fed: 80,' 'whole\|blocks read in all'
+expect print "${start[@]}" 'PHO00001.JPG written' 'print Ok(Report { lines: 512, fed: 80,' 'whole\|blocks read in all'
 expect leave "${start[@]}" 'vendor request BOOTROM: status 0' 'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
 expect scsi "${start[@]}" 'command 0xDA: taken' 'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
 expect off "${start[@]}" 'apx: live disk: off' 'apx: power off' 'power-off sequence sent'

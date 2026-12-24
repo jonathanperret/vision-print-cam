@@ -14,6 +14,7 @@ extern crate alloc;
 mod font;
 mod lang;
 mod photo;
+mod playback;
 mod settings;
 mod setup;
 mod store;
@@ -28,6 +29,7 @@ use apx::{
     time::Instant,
 };
 use photo::Photography;
+use playback::Playback;
 use settings::{Settings, VOLUME_MAX};
 use setup::Setup;
 use store::Store;
@@ -37,6 +39,7 @@ use ui::{Icon, Style};
 enum Page {
     Menu,
     Photo,
+    Play,
     Settings,
     Usb,
 }
@@ -47,6 +50,7 @@ struct App {
     store: Store,
     photography: Photography,
     setup: Setup,
+    playback: Playback,
     /// The card on the computer.
     disk: Option<usb::Disk>,
     /// Whether a computer is on the cable: the menu then has an entry for it.
@@ -70,7 +74,7 @@ struct App {
 }
 
 /// The menu; the last entry only while a computer is connected.
-const ENTRIES: [(Page, Icon); 3] = [(Page::Photo, Icon::Camera), (Page::Settings, Icon::Gear), (Page::Usb, Icon::Usb)];
+const ENTRIES: [(Page, Icon); 4] = [(Page::Photo, Icon::Camera), (Page::Play, Icon::Play), (Page::Settings, Icon::Gear), (Page::Usb, Icon::Usb)];
 
 impl App {
     fn new() -> App {
@@ -85,6 +89,7 @@ impl App {
             store: Store::new(),
             photography,
             setup: Setup::default(),
+            playback: Playback::new(),
             disk: None,
             computer: false,
             page: Page::Menu,
@@ -118,7 +123,7 @@ impl App {
     }
 
     fn entries(&self) -> &'static [(Page, Icon)] {
-        &ENTRIES[..if self.computer { 3 } else { 2 }]
+        &ENTRIES[..if self.computer { 4 } else { 3 }]
     }
 
     fn draw_menu(&mut self) {
@@ -134,11 +139,20 @@ impl App {
             ui::icon(frame, icon, x + (width - 12) / 2 - 32, 78, 4, style);
             let name = match page {
                 Page::Photo => t.photo,
+                Page::Play => t.play,
                 Page::Usb => t.usb_disk,
                 _ => t.settings,
             };
             let font = if ui::width(&font::TEXT, name) < width - 12 { &font::TEXT } else { &font::SMALL };
-            ui::centred(frame, font, name, x + (width - 12) / 2, 154, style);
+            let centre = x + (width - 12) / 2;
+            // a name too wide for its tile takes two lines
+            match name.split_once(' ').filter(|_| ui::width(font, name) > width - 14) {
+                Some((first, second)) => {
+                    ui::centred(frame, font, first, centre, 148, style);
+                    ui::centred(frame, font, second, centre, 164, style);
+                }
+                None => ui::centred(frame, font, name, centre, 154, style),
+            }
         }
         if self.computer {
             // M: when the computer is told of new files on its disk
@@ -154,13 +168,16 @@ impl App {
     }
 
     fn go(&mut self, page: Page) {
-        println!("camera: page {}", match page { Page::Menu => "menu", Page::Photo => "photo", Page::Settings => "settings", Page::Usb => "usb disk" });
+        println!("camera: page {}", match page { Page::Menu => "menu", Page::Photo => "photo", Page::Play => "play back", Page::Settings => "settings", Page::Usb => "usb disk" });
         if self.page == Page::Photo {
             self.photography.close();
         }
         self.page = page;
         self.stale = true;
-        if page == Page::Usb {
+        if page == Page::Usb || page == Page::Play {
+            if self.store.pending() > 1 {
+                photo::notice(&mut self.board, self.settings.lang.text().saving);
+            }
             self.photography.finish(&self.settings, &mut self.store);
         }
         self.look_for_card();
@@ -170,6 +187,7 @@ impl App {
                 self.photography.open(&mut self.board, &self.settings)
             }
             Page::Settings => self.setup = Setup::default(),
+            Page::Play => self.playback.open(&self.settings, &mut self.store),
             Page::Usb => match self.store.take().and_then(|card| {
                 // the page first: leaving the bus and joining it again takes a while
                 usb::page(&mut self.board.frame, self.settings.lang, false);
@@ -218,7 +236,7 @@ impl App {
                 _ => {}
             },
             Page::Photo => match key {
-                Key::Shutter => self.photography.shoot = true,
+                Key::Shutter => self.photography.shoot = self.photography.shoot.saturating_add(1),
                 Key::Print => {
                     self.settings.print = !self.settings.print;
                     self.photography.toggled_print(&self.settings);
@@ -229,6 +247,11 @@ impl App {
                 Key::Up | Key::Down => self.photography.zoom(key == Key::Up),
                 _ => {}
             },
+            Page::Play => {
+                if !self.playback.key(key, &mut self.board, &self.settings, &mut self.store, &mut self.photography) {
+                    self.go(Page::Menu);
+                }
+            }
             Page::Usb => {
                 if key == Key::Back {
                     self.leave_disk();
@@ -347,8 +370,15 @@ impl App {
         if self.dark {
             return;
         }
+        if self.page == Page::Play {
+            self.stale |= self.playback.expired();
+        }
         match self.page {
             Page::Photo => self.photography.run(&mut self.board, &self.settings, &mut self.store),
+            Page::Play if self.stale => {
+                let picture = self.playback.draw(&self.settings, &mut self.store, &mut self.photography);
+                self.stale = !self.board.display.present_picture(picture);
+            }
             _ if !self.stale => {}
             _ => {
                 match (&self.disk, self.page) {

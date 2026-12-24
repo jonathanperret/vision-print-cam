@@ -90,6 +90,8 @@ pub mod livedisk;
 pub mod usblink;
 #[cfg(feature = "webcam")]
 pub mod webcam;
+#[cfg(feature = "video")]
+pub mod exposure;
 
 use core::sync::atomic::{AtomicBool, Ordering};
 

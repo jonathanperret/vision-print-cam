@@ -11,7 +11,7 @@
 //! The vendor SCSI command `0xDA`, the stock firmware's, does the same as BOOTROM (for a computer that would refuse the requests).
 //!
 //! The program's Makefile must compile TinyUSB's `usbd.c` **without `-flto`**, or its empty default stays.
-use crate::{println, sys, time::Instant};
+use crate::{println, sys};
 use core::cell::UnsafeCell;
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
