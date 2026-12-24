@@ -336,12 +336,15 @@ impl Display {
         self.ready && self.present_turned(|_, panel| turn(luma, chroma, panel))
     }
 
-    /// Columns `from..to` (even, of 320) of the screen as a photo has them, at half size, bright or dimmed; the rest of the screen
-    /// stays. For a print's hook: it sends those lines alone, at once (no tearing-effect wait) and waits until they are sent,
+    /// Columns `from..to` of the lines `rows` (even, the first a multiple of 32 for the DMA; the screen is
+    /// 320 x 240) as a photo has them, at half size, bright or
+    /// dimmed; the rest of the screen stays. For a print's hook: it sends those lines alone, at once (no tearing-effect wait) and waits until they are sent,
     /// without [`crate::service`]. A few columns take well under a millisecond. The panel is left in its own order; any other
     /// picture sent later puts things back.
     #[cfg(feature = "camera")]
-    pub fn uncover(&mut self, photo: &crate::camera::Photo<'_>, from: usize, to: usize, dim: bool) -> bool {
+    pub fn uncover(&mut self, photo: &crate::camera::Photo<'_>, from: usize, to: usize, rows: core::ops::Range<usize>, dim: bool) -> bool {
+        let top = rows.start & !31;
+        let height = (rows.end.min(HEIGHT) - top) & !1;
         let (from, to) = (from & !1, to.min(WIDTH) & !1);
         if !self.ready || from >= to || !self.panel_order() {
             return false;
@@ -358,8 +361,8 @@ impl Display {
         let line = WIDTH - to;
         // SAFETY: the planes are static, and this waits for the transfer.
         let sent = unsafe {
-            raw::blit_nv21(0, line as u32, HEIGHT as u32, (to - from) as u32, panel.luma.as_ptr().add(line * PANEL_PITCH),
-                panel.chroma.as_ptr().add(line / 2 * PANEL_PITCH), PANEL_PITCH as u32)
+            raw::blit_nv21(top as u32, line as u32, height as u32, (to - from) as u32, panel.luma.as_ptr().add(line * PANEL_PITCH + top),
+                panel.chroma.as_ptr().add(line / 2 * PANEL_PITCH + top), PANEL_PITCH as u32)
         };
         sent && drain()
     }

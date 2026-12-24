@@ -58,14 +58,14 @@ expect() {   # session, then what its log must say, in this order
     ! grep "RUST PANIC" emu-out/"$session".log | sed 's/^/PROBLEM: /' | grep . || return 0
     echo "$session: as expected"
 }
-expect photo 'page photo' 'lens Front' 'PHO00001.BMP written' 'PHO00002.BMP created' 'zoom 1.1' 'PHO00002.BMP written' 'settings saved' \
-    'PHO00004.BMP written' 'print Ok(Some(Report { lines: 512, fed: 80,' 'lens Selfie' 'page menu'
-expect hot 'printing on' 'PHO00001.BMP written' 'TooHot after Report { lines: [1-9]'
+expect photo 'page photo' 'lens Front' 'PHO00001.JPG written' 'PHO00002.JPG created' 'zoom 1.1' 'PHO00002.JPG written' 'settings saved' \
+    'PHO00004.JPG written' 'print Ok(Some(Report { lines: 512, fed: 80,' 'lens Selfie' 'page menu'
+expect hot 'printing on' 'PHO00001.JPG written' 'TooHot after Report { lines: [1-9]'
 expect nocard 'card: NoCard' 'page settings' 'settings not saved' 'page photo' 'photo not saved: NoCard' 'apx: power off' 'power-off sequence sent'
 
 expect usb 'page usb disk' 'disk ready' 'wrote 8 blocks and read them back: same' 'apx: usb disk: over, .* 0 errors' 'page menu'
 expect hold 'zoom 4.0' 'zoom 3.9' 'clock set to DateTime { year: 2034, month: 11, day: 24,'
-expect stop 'PHO00001.BMP written' 'print Err(Stopped)' 'message: '
+expect stop 'PHO00001.JPG written' 'print Err(Stopped)' 'message: '
 expect idle 'unused for 1 min' 'apx: power off'
 expect plugged 'screen off'
 ! grep -q 'unused for' emu-out/plugged.log || echo 'PROBLEM: plugged: powered off with a computer connected'

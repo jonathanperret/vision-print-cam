@@ -15,6 +15,9 @@ use apx::{
     time::Instant,
 };
 
+/// The lines at the top of a print's screen with its words; a multiple of 32 ([`apx::Display::uncover`]).
+const STRIP: usize = 32;
+
 pub struct Photography {
     camera: Camera,
     printer: Option<Printer>,
@@ -150,12 +153,18 @@ impl Photography {
     }
 
     /// Prints the page, the photo dim on the screen and uncovering as the paper comes out: along the paper, its left edge first.
-    /// BACK or POWER stops the job.
-    fn print(&mut self, board: &mut Board) -> Result<Option<printer::Report>, PrintError> {
+    /// Above it, how to stop: BACK or POWER. The photo must be on the card: its top rows are written over.
+    fn print(&mut self, board: &mut Board, hint: &str) -> Result<Option<printer::Report>, PrintError> {
         let Some(printer) = self.printer.as_mut() else { return Ok(None) };
-        let Some(photo) = self.camera.last_photo() else { return Ok(None) };
+        let Some(mut photo) = self.camera.last_photo() else { return Ok(None) };
+        let (luma, chroma) = photo.planes_mut();
+        for v in &mut luma[..2 * STRIP * PHOTO_WIDTH] {
+            *v = *v / 5;
+        }
+        ui::centred(&mut ui::Doubled(ui::Stamp(luma, chroma)), &TEXT, hint, 160, 6, Style::Text);
         let Board { display, keys, .. } = board;
-        display.uncover(&photo, 0, 320, true);
+        display.uncover(&photo, 0, 320, 0..STRIP, false);
+        display.uncover(&photo, 0, 320, STRIP..240, true);
         let (lines, mut shown, mut stop) = (self.page.lines(), 0, false);
         let report = printer.print_with(&self.page, &mut |done, may_draw| {
             while let Some(e) = keys.next_event() {
@@ -164,7 +173,7 @@ impl Photography {
             // four columns at a time: the screen is half as wide as the page is long
             let to = done as usize * 320 / lines & !3;
             if may_draw && to > shown {
-                display.uncover(&photo, shown, to.min(shown + 8), false);
+                display.uncover(&photo, shown, to.min(shown + 8), STRIP..240, false);
                 shown = to.min(shown + 8);
             }
             !stop
@@ -177,10 +186,7 @@ impl Photography {
         if !store.saving() {
             return;
         }
-        let done = match self.camera.last_photo() {
-            Some(photo) => store.step(&photo),
-            None => return, // nothing takes another photo while one is being written
-        };
+        let done = store.step();
         let t = s.lang.text();
         match done {
             Some(Ok(name)) => self.say(&format!("{} {}", t.saved, name), Style::Good),
@@ -223,7 +229,7 @@ impl Photography {
             self.page.photo(&photo);
         }
         let mut failure = None;
-        match store.start_photo() {
+        match store.start_photo(&photo) {
             Ok(name) => println!("camera: saving /PHOTO/{name}"),
             Err(e) => {
                 println!("camera: photo not saved: {e:?}");
@@ -242,7 +248,7 @@ impl Photography {
                 self.page.dither();
             }
             printer::set_style(s.density, s.dots);
-            let result = self.print(board);
+            let result = self.print(board, t.print_stop);
             println!("camera: print {result:?}");
             failure = match result {
                 Ok(Some(_)) => failure,
@@ -258,8 +264,9 @@ impl Photography {
         let _ = self.camera.resume();
         match failure {
             Some(f) => self.say(f, Style::Bad),
+            None if s.print => self.say(t.tear_off, Style::Good),
             // the shot stays a moment, then the live picture runs on while the file is written
-            None => self.held = (!s.print).then(Instant::now),
+            None => self.held = Some(Instant::now()),
         }
     }
 }

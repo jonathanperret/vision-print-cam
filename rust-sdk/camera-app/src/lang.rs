@@ -65,6 +65,9 @@ pub struct Texts {
     pub usb_eject: &'static str,
     pub usb_back: &'static str,
     pub stopped: &'static str,
+    /// Under the photo while it prints, and after.
+    pub print_stop: &'static str,
+    pub tear_off: &'static str,
 }
 
 const TEXTS: [Texts; 4] = [
@@ -78,6 +81,7 @@ const TEXTS: [Texts; 4] = [
         not_set: "not set", battery_low: "Battery too low",
         usb_disk: "USB disk", usb_wait: "Waiting for the computer", usb_connected: "The card is on the computer", usb_eject: "Eject it there,", usb_back: "then press BACK",
         stopped: "Printing stopped",
+        print_stop: "Printing - BACK: stop", tear_off: "Tear the paper off",
     },
     Texts {
         photo: "Foto", settings: "Einstellungen", print: "Foto drucken", language: "Sprache", saver: "Bildschirmschoner",
@@ -90,6 +94,7 @@ const TEXTS: [Texts; 4] = [
         battery_low: "Akku zu schwach",
         usb_disk: "USB-Laufwerk", usb_wait: "Warte auf den Computer", usb_connected: "Die Karte ist am Computer", usb_eject: "Dort auswerfen,", usb_back: "dann BACK drücken",
         stopped: "Druck abgebrochen",
+        print_stop: "Druckt - BACK: Abbruch", tear_off: "Papier abreißen",
     },
     Texts {
         photo: "Foto", settings: "Instellingen", print: "Foto afdrukken", language: "Taal", saver: "Schermbeveiliging",
@@ -101,6 +106,7 @@ const TEXTS: [Texts; 4] = [
         low: "Laag", stamp: "Datum op foto's", clock: "Datum en tijd", not_set: "niet ingesteld", battery_low: "Batterij te zwak",
         usb_disk: "USB-schijf", usb_wait: "Wachten op de computer", usb_connected: "De kaart is op de computer", usb_eject: "Daar uitwerpen,", usb_back: "dan op BACK drukken",
         stopped: "Afdrukken gestopt",
+        print_stop: "Afdrukken - BACK: stop", tear_off: "Scheur het papier af",
     },
     Texts {
         photo: "Photo", settings: "Réglages", print: "Imprimer la photo", language: "Langue", saver: "Écran de veille",
@@ -113,5 +119,6 @@ const TEXTS: [Texts; 4] = [
         stamp: "Date sur les photos", clock: "Date et heure", not_set: "pas réglée", battery_low: "Batterie trop faible",
         usb_disk: "Disque USB", usb_wait: "En attente de l'ordinateur", usb_connected: "La carte est sur l'ordinateur", usb_eject: "Éjectez-la là-bas,", usb_back: "puis appuyez sur BACK",
         stopped: "Impression arrêtée",
+        print_stop: "Impression - BACK : arrêter", tear_off: "Déchire le papier",
     },
 ];

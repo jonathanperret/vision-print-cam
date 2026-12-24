@@ -1,15 +1,19 @@
-//! The memory card: the settings file and the photos, `/PHOTO/PHOnnnnn.BMP` (the stock firmware's names). A photo is written a
-//! piece at a time ([`Store::step`]), so that the live picture can run meanwhile; the card is then with the file.
+//! The memory card: the settings file and the photos, `/PHOTO/PHOnnnnn.JPG` (the stock firmware's names). A photo is encoded at
+//! once and written a piece at a time ([`Store::step`]), so that the live picture can run meanwhile; the card is then with the file.
 use crate::settings::{self, Settings};
-use alloc::{format, string::String, vec::Vec};
+use alloc::{format, string::String};
+use core::ops::Range;
 use apx::{
     camera::{PHOTO_HEIGHT, PHOTO_WIDTH, Photo},
     card::{Card, CardError, Mode, OwnedFile},
+    clock,
+    jpeg::{DateTime, Jpeg},
     println,
     time::Instant,
 };
 
 pub struct Store {
+    jpeg: Jpeg,
     card: Option<Card>,
     /// The number of the next photo, once `/PHOTO` has been looked through.
     next: Option<u32>,
@@ -23,17 +27,19 @@ struct Job {
     file: OwnedFile,
     name: String,
     number: u32,
-    /// Rows written, bottom row first.
-    rows: usize,
+    /// What is left to write, in the codec's buffer.
+    left: Range<usize>,
     from: Instant,
 }
 
-/// Rows written in one step: 3.8 KB, about 10 ms.
-const STEP_ROWS: usize = 2;
+/// Bytes written in one step, about 10 ms.
+const STEP_BYTES: usize = 4096;
+/// libjpeg's scale.
+const QUALITY: u8 = 90;
 
 impl Store {
-    pub const fn new() -> Store {
-        Store { card: None, next: None, job: None, later: None }
+    pub fn new() -> Store {
+        Store { jpeg: Jpeg::take().unwrap(), card: None, next: None, job: None, later: None }
     }
     pub fn present(&self) -> bool {
         self.card.is_some() || self.job.is_some()
@@ -132,9 +138,16 @@ impl Store {
         }
     }
 
-    /// Makes the file of a photo, under the next free number; [`Store::step`] then writes it. Returns the name.
+    /// Encodes a photo and makes its file, under the next free number; [`Store::step`] then writes it. Returns the name.
     /// Not while [`Store::saving`].
-    pub fn start_photo(&mut self) -> Result<String, CardError> {
+    pub fn start_photo(&mut self, photo: &Photo<'_>) -> Result<String, CardError> {
+        let date = clock::now().map(|c| DateTime { year: c.year as u16, month: c.month as u8, day: c.day as u8, hour: c.hour as u8, minute: c.minute as u8, second: c.second as u8 });
+        let from = Instant::now();
+        let left = self.jpeg.encode_photo_to(photo.luma(), photo.chroma(), PHOTO_WIDTH, PHOTO_HEIGHT, QUALITY, date.as_ref()).map_err(|e| {
+            println!("camera: jpeg: {}", e.text());
+            CardError::Other(0)
+        })?;
+        println!("camera: encoded {} bytes in {} ms", left.len(), from.ms_since());
         let known = self.next.take();
         let from = Instant::now();
         let (name, number) = self.with(|card| {
@@ -143,7 +156,7 @@ impl Store {
                 None => next_number(card)?,
             };
             loop {
-                let name = format!("PHO{number:05}.BMP");
+                let name = format!("PHO{number:05}.JPG");
                 match card.open_with(&format!("/PHOTO/{name}"), Mode::CreateNew) {
                     Ok(file) => break file.close().map(|()| (name, number)),
                     // another card than the one looked through, or files added meanwhile
@@ -153,37 +166,25 @@ impl Store {
             }
         })?;
         let card = self.card.take().ok_or(CardError::NoCard)?;
-        let mut file = match card.into_file(&format!("/PHOTO/{name}"), Mode::Edit) {
+        let file = match card.into_file(&format!("/PHOTO/{name}"), Mode::Edit) {
             Ok(file) => file,
             Err((card, e)) => {
                 self.card = Some(card);
                 return Err(e);
             }
         };
-        if let Err(e) = file.write(&bmp_header()) {
-            self.fail(file, &name);
-            return Err(e);
-        }
         println!("camera: {name} created in {} ms", from.ms_since());
-        self.job = Some(Job { file, name: name.clone(), number, rows: 0, from: Instant::now() });
+        self.job = Some(Job { file, name: name.clone(), number, left, from: Instant::now() });
         Ok(name)
     }
 
     /// Writes the next piece of the photo. `Some` when the file is done with, one way or the other.
-    pub fn step(&mut self, photo: &Photo<'_>) -> Option<Result<String, CardError>> {
+    pub fn step(&mut self) -> Option<Result<String, CardError>> {
         let job = self.job.as_mut()?;
-        let mut block = Vec::new();
-        block.resize(STEP_ROWS * 3 * PHOTO_WIDTH, 0);
-        let mut row = [[0u8; 3]; PHOTO_WIDTH];
-        for (i, out) in block.chunks_exact_mut(3 * PHOTO_WIDTH).enumerate() {
-            photo.row_rgb(PHOTO_HEIGHT - 1 - job.rows - i, &mut row);
-            for (o, &[r, g, b]) in out.as_chunks_mut::<3>().0.iter_mut().zip(row.iter()) {
-                *o = [b, g, r];
-            }
-        }
-        let wrote = job.file.write(&block);
-        job.rows += STEP_ROWS;
-        if wrote.is_ok() && job.rows < PHOTO_HEIGHT {
+        let piece = job.left.start..job.left.end.min(job.left.start + STEP_BYTES);
+        job.left.start = piece.end;
+        let wrote = job.file.write(self.jpeg.encoded(piece));
+        if wrote.is_ok() && !job.left.is_empty() {
             return None;
         }
         let job = self.job.take()?;
@@ -230,15 +231,4 @@ fn next_number(card: &Card) -> Result<u32, CardError> {
         last = last.max(number.unwrap_or(0));
     }
     Ok(last + 1)
-}
-
-fn bmp_header() -> [u8; 54] {
-    const W: usize = PHOTO_WIDTH;
-    const H: usize = PHOTO_HEIGHT;
-    let mut header = [0u8; 54];
-    header[..2].copy_from_slice(b"BM");
-    for (at, value) in [(2, 54 + 3 * W * H), (10, 54), (14, 40), (18, W), (22, H), (26, 1 | 24 << 16), (34, 3 * W * H)] {
-        header[at..at + 4].copy_from_slice(&(value as u32).to_le_bytes());
-    }
-    header
 }

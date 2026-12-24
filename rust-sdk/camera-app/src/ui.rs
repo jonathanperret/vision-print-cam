@@ -252,6 +252,17 @@ impl Canvas for Stamp<'_> {
     }
 }
 
+/// A photo to write on at twice the size, to be read on the screen, which shows it at half. Coordinates are the screen's.
+pub struct Doubled<'a>(pub Stamp<'a>);
+
+impl Canvas for Doubled<'_> {
+    fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8) {
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+            self.0.dot(2 * x + dx, 2 * y + dy, s, cover);
+        }
+    }
+}
+
 /// A line across, for something that is off.
 pub fn strike(d: &mut impl Canvas, x: i32, y: i32, style: Style) {
     for i in 0..15 {
