@@ -54,6 +54,7 @@ pub mod mic;
 #[cfg(feature = "avi")]
 pub mod avi;
 pub mod multikeys;
+mod nv21;
 #[cfg(feature = "panic-handler")]
 mod panic;
 #[cfg(all(feature = "printer", feature = "camera"))]

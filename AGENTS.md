@@ -18,6 +18,9 @@ the long version of this file as of 2026-12-23), with a line here only if others
   program the file in its place, with no check (`re/stock-updater.md`).
 - **Launching on the camera** (`ramlaunch.py`) and unmounting its card first: no need to ask while the owner's broker (`tools/camusb.py`) is
   running (owner, 2026-12-23). If it is not running, ask. This covers RAM launches only, never a flash write.
+- **One session at a time has the camera** (several work here at once). Before any USB contact with it, the disk of its card included, run `python3 tools/camclaim.py`: if another
+  session has it, write to that session and wait; never launch over it. `ramlaunch.py` takes the claim itself (`--who "SESSION" --what "WHAT FOR"`) and refuses otherwise. Renew it while the
+  owner is still testing (`camclaim.py take`), and give it back as soon as you are done (`camclaim.py done "SESSION"`). What the owner says goes first.
 - **Take pins and timings from this camera's own firmware**, not from the other boards. Do not launch
   the Vision or Silvergear builds on it "to see": this board has a print head and a motor, and a wrong
   pin assignment could energise them. The same goes for the SDK's camera, printer and SD examples, and for the launch and install

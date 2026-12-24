@@ -283,8 +283,8 @@ pub extern "C" fn main() -> i32 {
             let ms = since.ms_since();
             let (blocks, dry) = sound::stats();
             println!(
-                "WINDUP: {}.{} fps, longest {slowest} ms; rules {} us, drawing {} us, up to {polygons} polygons; sound {blocks} blocks, {dry} underruns; {:?} at {} {}, riding {:?}, score {}",
-                frames * 1000 / ms, frames * 10_000 / ms % 10, stepping / frames, drawing / frames, game.screen, game.x >> 16, game.y >> 16, game.riding, game.score
+                "WINDUP: {}.{} fps, longest {slowest} ms; rules {} us, drawing {} us, conversion {} us, up to {polygons} polygons; sound {blocks} blocks, {dry} underruns; {:?} at {} {}, riding {:?}, score {}",
+                frames * 1000 / ms, frames * 10_000 / ms % 10, stepping / frames, drawing / frames, board.display.stats().convert_us, game.screen, game.x >> 16, game.y >> 16, game.riding, game.score
             );
             (frames, slowest, stepping, drawing, polygons) = (0, 0, 0, 0, 0);
             since = Instant::now();
