@@ -1,4 +1,4 @@
-//! Windup Post on the camera: keys, screen and speaker around the game in `core/`.
+//! Windup Post on the camera: keys, screen, speaker, image sensors and printer around the game in `core/`.
 #![no_std]
 #![forbid(unsafe_op_in_unsafe_fn)]
 
@@ -6,14 +6,23 @@ extern crate alloc;
 
 use alloc::boxed::Box;
 use apx::{
-    Board,
+    Board, Key,
+    camera::{Camera, Lens, State},
     display::{Palette, Rgb},
     ladder::{Calibration, Decoder, KeySet, Rules, Wiring},
     multikeys, println,
+    printer::{Page, PrintError, Printer},
     sound::{self, Note, Tone, Wave, note},
     time::Instant,
 };
-use windup_core::{BesideUp, Cue, Game, Held, STEPS, SoundState, palette::COLOURS};
+use embedded_graphics::{
+    mono_font::{MonoTextStyleBuilder, iso_8859_1::FONT_9X15_BOLD},
+    pixelcolor::Gray8,
+    prelude::*,
+    primitives::{PrimitiveStyle, Rectangle},
+    text::{Alignment, Text},
+};
+use windup_core::{Album, BesideUp, Cue, Game, Held, STEPS, Screen, SoundState, palette, raster, sheet};
 
 /// Ticks of the 32768 Hz counter in one step of the game.
 const STEP: u32 = apx::time::TICK_HZ / STEPS as u32;
@@ -28,12 +37,17 @@ static ALARM: [Note; 4] = [note(880, 90), note(622, 90), note(880, 90), note(622
 static CAUGHT: [Note; 4] = [note(440, 120), note(370, 120), note(311, 120), note(220, 320)];
 static OVER: [Note; 5] = [note(659, 160), note(554, 200), note(466, 240), note(392, 300), note(196, 500)];
 
+/// The letters and the player's pictures. The memory is not cleared at the start; `Album::open` does what is needed.
+#[unsafe(link_section = ".jpeg_buffer.album")]
+static mut ALBUM: Album = Album::new();
+
 fn cue(c: Cue) {
     match c {
         Cue::Bump => sound::play(EFFECT, Tone::new(Wave::Noise, 1500, 110).slide_to(200).volume(170)),
         Cue::Topple => sound::play(EFFECT, Tone::new(Wave::Triangle, 1300, 220).slide_to(300).volume(170)),
         Cue::Door => sound::play(EFFECT, Tone::new(Wave::Square, 300, 60).slide_to(620).volume(110)),
         Cue::Marble => sound::play(EFFECT, Tone::new(Wave::Triangle, 700, 80).slide_to(1700).volume(150)),
+        Cue::Shutter => sound::play(EFFECT, Tone::new(Wave::Noise, 5200, 60).slide_to(1800).volume(170)),
         Cue::Low => sound::play(EFFECT, Tone::new(Wave::Square, 1500, 30).volume(90)),
         Cue::Parcel => sound::melody(EFFECT, &PARCEL, Wave::Triangle, 170),
         Cue::Delivered => sound::melody(EFFECT, &DELIVERED, Wave::Triangle, 180),
@@ -105,16 +119,104 @@ impl Pad {
     }
 }
 
+/// The viewfinder, one turn of the main loop: the sensors' picture goes to the screen instead of the town's.
+fn viewfinder(board: &mut Board, camera: &mut Camera, game: &mut Game) {
+    let lens = if game.selfie { Lens::Selfie } else { Lens::Front };
+    if camera.lens() != lens || !matches!(camera.state(), State::Live) {
+        // it was only paused if this lens has been used already
+        let ready = if camera.lens() == lens && camera.state() == State::Paused {
+            camera.resume()
+        } else {
+            say(board, game, game.tr("ONE MOMENT", "UN INSTANT"), "");
+            camera.start(lens)
+        };
+        if let Err(e) = ready {
+            println!("WINDUP: no picture: {e:?}");
+            game.no_picture(true);
+            return;
+        }
+    }
+    let portrait = game.portrait;
+    let (title, help) = if portrait {
+        (game.tr("YOUR STAMP", "TON TIMBRE"), game.tr("SHUTTER: take   BACK: no", "DÉCLENCHEUR : photo   BACK : non"))
+    } else {
+        (game.tr("A PICTURE TO POST", "UNE PHOTO À POSTER"), game.tr("SHUTTER: take   M: lens", "DÉCLENCHEUR : photo   M : objectif"))
+    };
+    if let Some(mut picture) = camera.poll() {
+        if game.snap {
+            game.photographed(picture.luma(), picture.chroma());
+        } else {
+            let white = Gray8::new(250);
+            let _ = Rectangle::new(Point::new(15, 11), Size::new(290, 218)).into_styled(PrimitiveStyle::with_stroke(white, 2)).draw(&mut picture);
+            let style = MonoTextStyleBuilder::new().font(&FONT_9X15_BOLD).text_color(white).background_color(Gray8::new(30)).build();
+            for (s, y) in [(title, 28), (help, 222)] {
+                let _ = Text::with_alignment(s, Point::new(160, y), style, Alignment::Center).draw(&mut picture);
+            }
+            board.display.present_live(&picture);
+        }
+    }
+    if let State::Failed(_) = camera.state() {
+        game.no_picture(true);
+    }
+    if game.screen != Screen::Camera {
+        camera.pause();
+    }
+}
+/// Prints the sheet, with a word on the screen before and after.
+fn print(board: &mut Board, game: &mut Game, printer: &mut Printer, page: &mut Page) {
+    sound::stop_all();
+    game.draw_town(board.frame.pixels_mut());
+    page.reset(sheet::lines(game));
+    sheet::compose(game, board.frame.pixels(), &mut |x, y, c| page.set(x, y, c));
+    say(board, game, game.tr("PRINTING...", "IMPRESSION..."), game.tr("tear it off when done", "déchire quand c'est fini"));
+    println!("WINDUP: sheet, {} lines, {}% heated", page.lines(), page.heat_percent());
+    let result = printer.print(page);
+    println!("WINDUP: sheet {result:?}");
+    let text = match result {
+        Ok(_) => game.tr("THERE YOU ARE!", "ET VOILÀ !"),
+        Err(PrintError::NoPaper) => game.tr("NO PAPER", "PLUS DE PAPIER"),
+        Err(PrintError::TooHot) => game.tr("PRINTER TOO HOT", "TÊTE TROP CHAUDE"),
+        Err(_) => game.tr("PRINTER NOT READY", "IMPRIMANTE PAS PRÊTE"),
+    };
+    say(board, game, text, "");
+    let t = Instant::now();
+    while t.ms_since() < 1500 || board.keys.held(Key::Print) {
+        apx::service();
+    }
+}
+fn say(board: &mut Board, game: &Game, a: &str, b: &str) {
+    let px = board.frame.pixels_mut();
+    raster::rect(px, 40, 88, 240, 60, palette::BRASS);
+    raster::rect(px, 42, 90, 236, 56, palette::RUG3);
+    game.album.text(px, a, 160 - a.chars().count() as i32 * 5, 98, true, palette::HEART);
+    game.album.text(px, b, 160 - b.chars().count() as i32 * 7 / 2, 124, false, palette::WHITE);
+    board.display.present(&board.frame);
+    board.display.wait_idle();
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
     let mut board = Board::init();
     println!("WINDUP: build {}", apx::BUILD_ID);
+    // first of all: this drives the print head's strobe low
+    let mut printer = Printer::init();
+    if let Err(e) = &printer {
+        println!("WINDUP: no printer: {e:?}");
+    }
+    let mut page = Page::take(0);
+    let mut camera = Camera::take().expect("one camera");
     let mut p = Palette::black();
-    for (i, c) in COLOURS.iter().enumerate() {
-        p.set(i as u8, Rgb::new(c.0, c.1, c.2));
+    for i in 0..=255 {
+        let c = palette::colour(i);
+        p.set(i, Rgb::new(c.0, c.1, c.2));
     }
     board.display.set_palette(&p);
-    let mut game = Box::new(Game::new(apx::time::ticks() ^ 0x9e37_79b9));
+    // SAFETY: main runs once, and nothing else uses it; all zeros are a valid Album.
+    let album = unsafe {
+        (&raw mut ALBUM).cast::<u8>().write_bytes(0, size_of::<Album>());
+        &mut *(&raw mut ALBUM)
+    };
+    let mut game = Box::new(Game::new(apx::time::ticks() ^ 0x9e37_79b9, album));
     let mut pad = Pad::new();
     let mut sounding = SoundState::default();
     let mut held_power: Option<Instant> = None;
@@ -148,6 +250,26 @@ pub extern "C" fn main() -> i32 {
             }
         } else {
             held_power = None;
+        }
+
+        if game.wants_print() {
+            if let (Ok(printer), Some(page)) = (&mut printer, &mut page) {
+                print(&mut board, &mut game, printer, page);
+            } else {
+                say(&mut board, &game, game.tr("PRINTER NOT READY", "IMPRIMANTE PAS PRÊTE"), "");
+                apx::time::delay_ms(1500);
+            }
+            sounding = SoundState::default();
+            pad = Pad::new();
+            (last, owed) = (Instant::now(), 0);
+        }
+        if game.screen == Screen::Camera {
+            viewfinder(&mut board, &mut camera, &mut game);
+            game.cues.iter_mut().filter_map(Option::take).for_each(cue);
+            // not a frame of the game: the figures start again after it
+            (frames, slowest, stepping, drawing, polygons) = (0, 0, 0, 0, 0);
+            since = Instant::now();
+            continue;
         }
 
         let t = Instant::now();

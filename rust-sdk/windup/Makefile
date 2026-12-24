@@ -3,7 +3,7 @@
 #   make        build/windup.elf (and build/windup-linked.elf, with the symbols)
 #   make test   the tests of core/ on this machine
 #
-# ../drive/Makefile, without the printer. Not built: sensors, printer, flash driver, SD, FatFs.
+# ../drive/Makefile. The sensors and the printer are Rust, in apx. Not built: flash driver, SD, FatFs, the other boards' camera and printer.
 ROOT    := $(abspath ../..)
 SDK     := $(ROOT)/appotech-sdk
 DUMP    := $(ROOT)/dumps/stock-flash.bin

@@ -79,6 +79,7 @@ name = "windup-core"
 version = "0.1.0"
 dependencies = [
  "drive-core",
+ "embedded-graphics",
 ]
 
 [[package]]

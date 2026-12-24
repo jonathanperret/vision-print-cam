@@ -31,8 +31,8 @@ the long version of this file as of 2026-12-23), with a line here only if others
   **reset button in its small hole** with a paperclip: that did it (`CAMERA-TESTS.md`, "Black screen").
 - Unmount the camera's card (`diskutil unmountDisk`) before any USB session. Its contents are throwaway (owner, 2026-12-23): no need to ask or warn about them.
 - **A push publishes** (public repository, and the web page is rebuilt from main). Push without asking (owner, 2026-12-21) unless
-  something is in doubt, such as third-party content, a licence or personal data; then ask first. Before committing, check that no
-  personal path is staged, and nothing from `dumps/` but the flash image, the BootROM and the README.
+  something is in doubt, such as third-party content, a licence or personal data; then ask first. Before committing, check that
+  nothing from `dumps/` is staged but the flash image, the BootROM and the README.
 - `dumps/stock-flash.bin` is public on the owner's decision; its 38 JPEGs are firmware artwork. A dump taken after photos were
   stored on the flash may hold them: look before committing a new one.
 - Do not delete the owner's forks `gcc`, `binutils-gdb`, `picolibc`, `rustc_codegen_gcc` or their `vpc-*` tags: the published Rust
@@ -101,7 +101,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 - New programs are in Rust, using only the SDK and `rust-sdk/`. Do not add drivers to the C SDK (owner, 2026-12-23).
 - Programs are **stripped ELF files, `build/NAME.elf`** (since 2026-12-24; before, `.APX`), made from the linker's output by
   `tools/program_file.py`, which describes the format. It is the only form programs are launched and kept in Git in. The linker's own output,
-  with symbols and personal paths, is **`build/...-linked.elf` and is never committed** (`.gitignore` refuses it); GitHub's checks build `devices` from
+  with symbols, is `build/...-linked.elf`, a build product left out of Git (`.gitignore`). Source paths in our files are fine (owner, 2026-12-24); GitHub's checks build `devices` from
   source to have it. Our names are in small letters (owner, 2026-12-24), but any case must work wherever a name is read. List:
   `rust-sdk/launcher/README.md`. `doom/image/doom.elf` holds the shareware game data; the owner agreed to keep shareware data in this repository (2026-12-23).
 - Submodules: `appotech-sdk` (branch `vision-211646` of the owner's fork), `apxtool`
@@ -131,13 +131,13 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | (removed) | Our C programs, in Git only: `c-programs/irqtests/` and `cputests/` (interrupt and CPU tests) up to commit `66027d4`; `preview/` and `photo-print/` (`printer5` until 2026-12-23; sensors and printer) up to `c1ff899`; `printer1` to `printer4` and `sensorid` up to `686abc0`. Notes and results in `re/` |
 | **Rust** `rust-sdk/` | `REPORT.md`, `NOTES.md`: how Rust works on this CPU |
 | `rust-sdk/apx/`, `apx-sys/` | Our Rust library: screen, keys (several at once: `multikeys`), sensors, printer, card, flash (read only). The sensors need no C but the SDK's (feature `camera`; `sensor` for a program with its own buffers); neither does the printer (`printhead.rs`, feature `printer`). `apx.ld`: the linker script all the programs include; `tools/`: the register and print-head checks of the printing programs |
-| `rust-sdk/launcher/` | Lists the card's `APPS` folder and starts programs; `re/video/MOV00001.AVI` starts it from the card alone. Ran both from the clip and over USB (owner, 2026-12-24), card reading in Rust included (`kernel/`). The kernel stays in RAM from `0x023f2000` while a program runs: POWER held 3 s (`apx::exit()`) goes back to the list if `APPS/launcher.elf` is on the card, of the same build, and else turns the camera off; going back was tried in the emulator only |
+| `rust-sdk/launcher/` | Lists the card's `APPS` folder and starts programs; `re/video/MOV00001.AVI` starts it from the card alone. Ran both from the clip and over USB (owner, 2026-12-24), card reading in Rust included (`kernel/`). The kernel stays in RAM from `0x023f2000` while a program runs: POWER held 3 s (`apx::exit()`) goes back to the list if `APPS/launcher.elf` is on the card, of the same build, and else turns the camera off. Ran (owner, 2026-12-24) |
 | `rust-sdk/demo/`, `preview-rs/`, `keymeasure/` | Demo; live preview; key ladder measurements. Ran (the demo and keymeasure builds in Git are newer) |
 | `rust-sdk/devices/` | Example using sensors, printer, card and flash together. Ran |
 | `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's game, published with their agreement. Ran |
 | `rust-sdk/drive/` | Sunday Drive, a 3D driving game, in French. Ran (the build in Git is newer) |
-| `rust-sdk/windup/` | Windup Post, a game of parcels in a toy town seen from above. Emulator only so far |
-| **DOOM** `doom/image/` | An example program: the image, and a Makefile that rebuilds it from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `elf`, not a submodule since 2026-12-24; **do not delete it**, it is the published image's GPL source). Ran, E1M1 only |
+| `rust-sdk/windup/` | Windup Post, a game of parcels in a toy town seen from above, with pictures taken by the player and a printed sheet, in French or English. Ran |
+| **DOOM** `doom/image/` | An example program: the image, and a Makefile that rebuilds it from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `vision-211646`, not a submodule since 2026-12-24; **do not delete it**, it is the published image's GPL source). Ran, E1M1 only |
 | **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. The comparison with the other two cameras' firmware was removed on 2026-12-23 (in Git up to commit `305e923`) |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
 | `re/flash-id.md` | The stock firmware does not check the flash chip's ID |

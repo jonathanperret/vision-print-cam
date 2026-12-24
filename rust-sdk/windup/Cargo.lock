@@ -91,6 +91,7 @@ name = "vpc-windup"
 version = "0.1.0"
 dependencies = [
  "apx",
+ "embedded-graphics",
  "windup-core",
 ]
 
@@ -99,4 +100,5 @@ name = "windup-core"
 version = "0.1.0"
 dependencies = [
  "drive-core",
+ "embedded-graphics",
 ]

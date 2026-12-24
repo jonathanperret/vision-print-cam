@@ -37,11 +37,8 @@ Figures from its log: `rust-sdk/drive/README.md`, "On the camera".
 
 ## Back to the launcher
 
-| # | Test | How | What it settles |
-|---|---|---|---|
-| L1 | POWER held 3 s in a program started from the list | `launcher.elf` and the programs of the same build in `APPS`; `demo`, `doom`, then `previewr` and `devices` twice in a row, one print | that the card starts again after a program, that the sensors do after one that used them, and that the computer sees the USB link again |
-| L2 | The same without `launcher.elf` | | that the camera turns off |
-| L3 | Any start | | that the screen stays dark until the program's first picture |
+L1 to L3 done, 2026-12-24, launcher build `25937a2b927931bd` (owner): what was tried is in `rust-sdk/launcher/README.md`. Not tried: `previewr` and `devices`,
+the card in but without `launcher.elf`.
 
 ## Left open by earlier work (from HISTORY.md)
 
