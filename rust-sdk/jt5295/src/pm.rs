@@ -1,28 +1,60 @@
-//! The power chip, on a serial bus of its own: control 0x88e0, data 0x88ec (stock 0x0202a8dc, 0x0202a668). A register is read at an even
-//! address and written at the next one.
+//! The power chip, on a serial bus of its own: control 0x88e0, data 0x88ec (stock 0x0202a668, 0x0202a6b8). A register is read at an even
+//! address and written at the next one; other commands reach its clock and its memory.
 use crate::{spr, time};
 
-fn byte(value: u32) -> Option<u8> {
-    spr::write(0x88ec, value);
-    time::wait_while(164, || spr::read(0x88e0) & 8 != 0).then(|| spr::read(0x88ec) as u8)
+const CONTROL: u32 = 0x88e0;
+const DATA: u32 = 0x88ec;
+
+fn byte(value: u8) -> Option<u8> {
+    spr::write(DATA, value as u32);
+    time::wait_while(164, || spr::read(CONTROL) & 8 != 0).then(|| spr::read(DATA) as u8)
 }
-fn transfer(address: u32, value: u8) -> Option<u8> {
-    if spr::read(0x88e0) & 0x100 != 0 {
+/// Sends the bytes of `send`, then fills `answer` (stock 0x0202a8dc, 0x0202a854). `None` if the chip stays busy.
+pub fn command(send: &[u8], answer: &mut [u8]) -> Option<()> {
+    if spr::read(CONTROL) & 0x100 != 0 {
         return None;
     }
-    spr::set(0x88e0, 0x140);
-    let answer = byte(address).and_then(|_| byte(value as u32));
-    spr::clear(0x88e0, 0x100);
-    answer
+    spr::set(CONTROL, 0x140);
+    let done = send.iter().try_for_each(|&b| byte(b).map(|_| ())).and_then(|()| {
+        answer.iter_mut().try_for_each(|b| {
+            *b = byte(0)?;
+            Some(())
+        })
+    });
+    spr::clear(CONTROL, 0x100);
+    done
 }
 /// Register 0x40 to 0x5a, even.
 pub fn read(register: u32) -> Option<u8> {
-    transfer(register, 0)
+    let mut value = [0];
+    command(&[register as u8], &mut value)?;
+    Some(value[0])
 }
 pub fn write(register: u32, value: u8) -> Option<()> {
-    transfer(register + 1, value).map(|_| ())
+    command(&[register as u8 + 1, value], &mut [])
 }
 /// The bits of `mask` become those of `bits`.
 pub fn update(register: u32, mask: u8, bits: u8) -> Option<()> {
     write(register, read(register)? & !mask | bits & mask)
+}
+
+/// Keeps the camera on and gives its devices their supplies. **Only a program started from the flash needs it**, first thing: from RAM, the
+/// stock firmware has done it, and this finds so and writes nothing. In the order of the stock start (0x0202ad48, 0x0202af3c, 0x0202a964).
+/// Without it the camera turns off when POWER is let go.
+pub fn enable_supplies() -> Option<()> {
+    spr::set(CONTROL, 0x40);
+    if read(0x40)? & 0x16 == 0x16 && read(0x58)? & 8 != 0 {
+        return Some(());
+    }
+    write(0x40, 0x06)?;
+    write(0x42, 0xe0)?;
+    write(0x44, 0x00)?;
+    update(0x58, 0x08, 0x08)?;
+    update(0x40, 0x10, 0x10)?;
+    write(0x5a, 0x08)?;
+    spr::clear(0x8840, 1 << 17);
+    spr::write(CONTROL, 0x240);
+    spr::write(0x88e4, 7);
+    update(0x42, 0xe0, 0xe0)?;
+    update(0x54, 0x20, 0x20) // 0x0202b130, at the opening of the battery driver
 }
