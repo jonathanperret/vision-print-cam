@@ -84,8 +84,6 @@ pub mod usb;
 pub mod usbdisk;
 #[cfg(feature = "livedisk")]
 pub mod livedisk;
-#[cfg(feature = "usblink")]
-pub mod usblink;
 #[cfg(feature = "webcam")]
 pub mod webcam;
 #[cfg(feature = "video")]
@@ -119,7 +117,7 @@ impl Board {
         }
         TAKEN.store(true, Ordering::Relaxed);
         jt5295::console::init();
-        jt5295::usb::debug::start();
+        jt5295::usb::start();
         jt5295::keys::start();
         let display = Display::init();
         let frame = Frame::take();
@@ -136,12 +134,9 @@ impl Board {
 /// Serves the USB debug link, the keys, the screen DMA, the watchdog, the UART, and the speaker. Call it often: the key ladder
 /// wants a poll every 5 ms, the tick counter one every 0.5 s.
 pub fn service() {
-    jt5295::service::poll(); // the watchdog, and all the drivers that were started
-    jt5295::service::waiting(); // the USB link
+    jt5295::service::main();
     #[cfg(feature = "sound")]
     sound::pump();
-    #[cfg(feature = "usblink")]
-    usblink::poll();
 }
 
 /// Whether a computer is on the USB cable: it has set the camera up and is not asleep. A charger alone does not count.

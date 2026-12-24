@@ -49,15 +49,12 @@ printer = []
 usbdisk = ["card"]
 # Card::format.
 card-format = ["card"]
-# The card as a read-only disk all the time, the program still writing it (livedisk.rs), and the debug link's questions as
-# vendor requests meanwhile (usblink.rs).
-livedisk = ["usbdisk", "usblink"]
-# Launching and logs by vendor requests where there is no debug link.
-usblink = []
+# The card as a read-only disk all the time, the program still writing it (livedisk.rs).
+livedisk = ["usbdisk"]
 # Full-size pictures one after the other (Camera::poll_video). Buffer: 450 KB more in .large_buffer.
 video = ["camera"]
 # A webcam with microphone. Buffers: 192 KB besides the camera's.
-webcam = ["video", "usblink"]
+webcam = ["video"]
 # AVI files: recording and playing video (src/avi). Buffers: 150 KB.
 avi = ["card", "jpeg", "video"]
 

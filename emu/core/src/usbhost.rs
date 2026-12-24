@@ -10,7 +10,7 @@
 //! - with `--usb-reader`, a disk that says it is write protected is treated as macOS treats a removable one that refuses to be
 //!   locked: TEST UNIT READY every second (Apple's IOSCSIBlockCommandsDevice.cpp) and, between them, the whole disk read again and
 //!   again in 64 KB pieces, until the run ends. A write is tried first, and must be refused. Every 2 s the program's log is asked
-//!   for by vendor requests on endpoint 0 (apx's usblink.rs), and `--usb-leave` ends it by sending the camera to its loader.
+//!   for by vendor requests on endpoint 0 (jt5295's usb/debug.rs), and `--usb-leave` ends it by sending the camera to its loader.
 //!
 //! **Invented**: how long anything takes (the host does one thing each time the device looks at its interrupt flags; an
 //! isochronous packet leaves once a millisecond), and that nothing is ever lost. It shows that the program's descriptors and

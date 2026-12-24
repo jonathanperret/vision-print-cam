@@ -9,7 +9,7 @@
 //!
 //! What ends the program (loader, restart, power off) is done by the program's main loop, once the answer has gone.
 use super::{Function, core};
-use crate::{clock, console, end, exception, global::Global, println, spr, time};
+use crate::{clock, console, end, exception, global::Global, keys, println, spr, time};
 use ::core::fmt::{self, Write};
 
 pub(super) const REQUEST: u8 = 0xa0;
@@ -40,10 +40,9 @@ struct State {
     kept: Option<(usize, u32)>,
     leave: Option<(Leave, u32)>,
     held: bool,
-    keys: Option<fn(&mut dyn Write)>,
 }
 static STATE: Global<State> =
-    Global::new(State { stage: Stage::Receiving { got: 0 }, began: 0, kept: None, leave: None, held: false, keys: None });
+    Global::new(State { stage: Stage::Receiving { got: 0 }, began: 0, kept: None, leave: None, held: false });
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Leave {
@@ -60,10 +59,6 @@ pub fn leave(how: Leave) {
 pub fn hold(on: bool) {
     STATE.with(|s| s.held = on)
 }
-/// Who answers `apxd.py keys`: writes a JSON object with `adc`, `state` and `raw_state`.
-pub fn on_keys(f: fn(&mut dyn Write)) {
-    STATE.with(|s| s.keys = Some(f))
-}
 
 pub(super) fn leave_if_asked() {
     let Some((how, asked)) = STATE.with(|s| s.leave) else { return };
@@ -79,7 +74,10 @@ pub(super) fn leave_if_asked() {
         time::delay_ms(400);
     }
     match how {
+        #[cfg(feature = "rt")]
         Leave::Loader => end::to_loader(),
+        #[cfg(not(feature = "rt"))]
+        Leave::Loader => end::reboot(),
         Leave::Restart => end::reboot(),
         Leave::PowerOff => end::power_off(),
     }
@@ -251,11 +249,14 @@ fn answer(b: &mut [u8], got: usize) -> usize {
             Ok(0)
         }
         4 => Ok(console::read(&mut body[..length])),
-        6 if length == 0 && address == 0 => STATE.with(|s| s.keys).ok_or(UNSUPPORTED).map(|f| {
+        // the key ladder
+        6 if length == 0 && address == 0 => {
             let mut text = Text { to: body, used: 0 };
-            f(&mut text);
-            text.used
-        }),
+            let (adc, held) = (keys::info().adc, keys::held());
+            write!(text, "{{\"adc\":{adc},\"state\":\"{held:?}\",\"raw_state\":\"{:?}\"}}", keys::Key::from_ladder(adc))
+                .map(|_| text.used)
+                .map_err(|_| INVALID)
+        }
         7 if length == 0 && address == 4 => {
             leave(Leave::Restart);
             Ok(0)
