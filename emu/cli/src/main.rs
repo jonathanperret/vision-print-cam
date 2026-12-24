@@ -101,6 +101,9 @@ fn usage() -> ! {
          \x20 --ram-at T:ADDR:FILE   put a file in RAM at emulated time T, address in hex (as writing to a running program over USB)\n\
          \x20 --no-flash, --bootrom FILE, --no-bootrom,\n\
          \x20 --flash-id HEX        the flash chip's identity (default 5e4015, this project's camera; another 211646 has 856015)\n\
+         \x20 --boot-card           without a program: start in the BootROM's card routine (with --sd) instead of its flash routine\n\
+         \x20 --sram-noise          without a program: the on-chip RAM starts with noise too\n\
+         \x20 --guard-boot          without a program: judge the writes as for a program (for our own flash images, not the stock one)\n\
          \x20 --flash-out FILE      at the end, write the 2 MiB flash there if the firmware changed it (never over the image it came from)\n\
          \x20 --ram-zero, -v, -vv\n\
          \x20 --no-watchdog         go on when the watchdog expires (default: stop there; the camera would restart)\n\
@@ -379,6 +382,7 @@ fn main() {
     let (mut flash, mut bootrom): (Option<String>, Option<String>) = (None, None);
     let (mut no_flash, mut no_bootrom, mut ram_zero, mut trace, mut profile, mut no_watchdog, mut no_guard, mut flash_writes) =
         (false, false, false, false, false, false, false, false);
+    let (mut from_card, mut sram_noise, mut judge) = (false, false, false);
     let (mut seconds, mut verbose, mut scale) = (0.0f64, 0u8, 1usize);
     let mut wav_path: Option<String> = None;
     let mut keys = Keys::default();
@@ -433,6 +437,9 @@ fn main() {
             "--bootrom" => bootrom = Some(value()),
             "--no-flash" => no_flash = true,
             "--no-bootrom" => no_bootrom = true,
+            "--boot-card" => from_card = true,
+            "--sram-noise" => sram_noise = true,
+            "--guard-boot" => judge = true,
             "--ram-zero" => ram_zero = true,
             "--no-watchdog" => no_watchdog = true,
             "--no-guard" => no_guard = true,
@@ -642,7 +649,16 @@ fn main() {
                 die("without a program the camera boots from its flash: that needs the BootROM and the flash image");
             }
             emu.stock_reset();
-            eprintln!("power-on: BootROM {}, flash {}", bootrom, flash);
+            if sram_noise {
+                launch::fill_sram_noise(&mut emu);
+            }
+            emu.guard.judge_boot = judge;
+            if from_card {
+                emu.pc = vpc_core::ROM_SD_BOOT;
+                eprintln!("power-on: BootROM {}, started in its card routine; flash {}", bootrom, flash);
+            } else {
+                eprintln!("power-on: BootROM {}, flash {}", bootrom, flash);
+            }
         }
     }
 

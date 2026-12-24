@@ -24,6 +24,7 @@ pub mod launch;
 mod panel;
 mod soc;
 pub mod stock;
+pub use stock::ROM_SD_BOOT;
 mod usbhost;
 
 pub use usbhost::{UsbLeave, UsbResults};

@@ -17,6 +17,9 @@ use alloc::vec::Vec;
 /// pins (0x9000 = 0x01115205), and 0x103834, the SD card. The ROM's reset code proper (0x100300, reached from
 /// 0x104864) is not in the dump (its first 0x400 bytes read zero), so which of the three it tries first is not known.
 pub const ROM_SPI_BOOT: u32 = 0x0010_37bc;
+/// The ROM's SD card boot routine (table at 0x10670c: the pins of the camera's card slot). Whether the hidden reset code tries it, and
+/// whether before the flash, is **not known**: starting here only shows what the routine does with a card.
+pub const ROM_SD_BOOT: u32 = 0x0010_3834;
 /// The stack the ROM's reset stub sets (0x104864).
 pub const ROM_STACK: u32 = 0x0000_4f6c;
 /// Where the SPI boot routine returns to if it finds nothing to boot: not a real address, the emulator stops there.
