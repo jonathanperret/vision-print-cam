@@ -1,0 +1,16 @@
+[package]
+name = "vpc-cachetest"
+version = "0.1.0"
+edition = "2024"
+description = "What the cache operations do"
+publish = false
+
+[[bin]]
+name = "cachetest"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator"] }
+jt5295 = { path = "../jt5295" }

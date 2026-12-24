@@ -596,7 +596,8 @@ impl<H: Host> Emu<H> {
         if self.guard_write(s, v) {
             return;
         }
-        if self.stock.is_some() && self.stock_spr_write(s, v) {
+        // the memory copy channels are there for our programs too: 0 and 1 (2 did not copy when one tried, re/cpu.md)
+        if (self.stock.is_some() || (0x8900..=0x891c).contains(&s)) && self.stock_spr_write(s, v) {
             self.lab_trace_write(s, old, v); // --wtrace also lists the writes stock mode handles itself
             return;
         }
