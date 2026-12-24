@@ -292,23 +292,48 @@ impl Display {
         if self.tear_free {
             return self.present_turned(|d, panel| d.convert_panel(frame.px, panel));
         }
+        let Some((cur, luma, chroma)) = self.next_planes() else { return false };
+        let t0 = Instant::now();
+        self.convert(frame.px, luma, chroma, between);
+        self.stats.convert_us = t0.us_since();
+        self.send_planes(cur)
+    }
+
+    /// For a program that makes its pictures itself: the NV21 planes to draw the next one in (320 x 240; V before U), which
+    /// [`present_drawn`](Self::present_drawn) then sends. The picture sent last is not in them but the one before it. `None` if the
+    /// screen did not start, or is still busy with a tear-free picture after half a second.
+    pub fn planes(&mut self) -> Option<(&'static mut [u8; WIDTH * HEIGHT], &'static mut [u8; WIDTH * HEIGHT / 2])> {
+        if !self.ready {
+            return None;
+        }
+        self.next_planes().map(|(_, luma, chroma)| (luma, chroma))
+    }
+
+    /// Queues what was drawn in [`planes`](Self::planes), as [`present`](Self::present) does.
+    pub fn present_drawn(&mut self) -> bool {
+        self.ready && self.send_planes(self.cur)
+    }
+
+    fn next_planes(&mut self) -> Option<(usize, &'static mut [u8; WIDTH * HEIGHT], &'static mut [u8; WIDTH * HEIGHT / 2])> {
         // After a turned picture, which lies across both sets.
         if lcd::order() == Order::Panel && !wait_idle() {
             self.stats.dropped += 1;
-            return false;
+            return None;
         }
         let cur = self.cur;
         crate::remote::screen_writing();
-        // SAFETY: set `cur` is not being sent: the previous present() was accepted, so the transfer before it (from this set) ended.
+        // SAFETY: set `cur` is not being sent: the previous send_planes() was accepted, so the transfer before it (from this set) ended.
         let planes = unsafe { &mut *&raw mut PLANES };
-        let t0 = Instant::now();
-        self.convert(frame.px, &mut planes.y[cur], &mut planes.vu[cur], between);
-        self.stats.convert_us = t0.us_since();
+        Some((cur, &mut planes.y[cur], &mut planes.vu[cur]))
+    }
+
+    fn send_planes(&mut self, cur: usize) -> bool {
+        let (luma, chroma) = unsafe { ((&raw const PLANES.y[cur]).cast::<u8>(), (&raw const PLANES.vu[cur]).cast::<u8>()) };
         let t1 = Instant::now();
         loop {
             lcd::set_order(Order::Landscape);
-            // SAFETY: set `cur` is not written before the next present() has been accepted, which is after this transfer.
-            if unsafe { lcd::send(0, 0, WIDTH as u32, HEIGHT as u32, planes.y[cur].as_ptr(), planes.vu[cur].as_ptr(), WIDTH as u32) } {
+            // SAFETY: set `cur` is not written before the next picture, which is after this send has been accepted, and so after this transfer.
+            if unsafe { lcd::send(0, 0, WIDTH as u32, HEIGHT as u32, luma, chroma, WIDTH as u32) } {
                 break;
             }
             crate::service();
@@ -322,7 +347,7 @@ impl Display {
             }
         }
         self.stats.wait_us = t1.us_since();
-        crate::remote::screen_linear(planes.y[cur].as_ptr(), planes.vu[cur].as_ptr(), WIDTH);
+        crate::remote::screen_linear(luma, chroma, WIDTH);
         self.stats.frames += 1;
         self.cur ^= 1;
         true
