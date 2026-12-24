@@ -187,6 +187,49 @@ pub struct DisplayStats {
     pub timeouts: u32,
 }
 
+/// A small picture for [`Display::present_with`]: NV21 as the screen takes it, `luma` then half as much chroma. `x`, `y`, `width` and the
+/// height are even; an odd `x` or `y` is rounded down. Columns outside the screen are left out.
+#[cfg(feature = "te-sync")]
+pub struct Picture<'a> {
+    pub x: i32,
+    pub y: i32,
+    pub width: usize,
+    pub nv21: &'a [u8],
+}
+
+#[cfg(feature = "te-sync")]
+impl Picture<'_> {
+    fn place(&self, out: &mut Panel, rows: &core::ops::Range<usize>) {
+        let (width, height) = (self.width, self.nv21.len() * 2 / 3 / self.width.max(1));
+        let (left, top) = (self.x & !1, self.y & !1);
+        let (luma, chroma) = self.nv21.split_at(width * height);
+        // The picture's rows that show.
+        let clip = |y: usize| (y as i32 - top).clamp(0, height as i32) as usize;
+        let (from, to) = (clip(rows.start), clip(rows.end.min(HEIGHT)));
+        if from >= to {
+            return;
+        }
+        let at = (top + from as i32) as usize;
+        for i in 0..width {
+            let x = left + i as i32;
+            if !(0..WIDTH as i32).contains(&x) {
+                continue;
+            }
+            let x = x as usize;
+            let line = &mut out.luma[(WIDTH - 1 - x) * PANEL_PITCH + at..][..to - from];
+            for (o, row) in line.iter_mut().zip(luma.chunks_exact(width).skip(from)) {
+                *o = row[i];
+            }
+            if i % 2 == 0 {
+                let line = &mut out.chroma[(WIDTH / 2 - 1 - x / 2) * PANEL_PITCH + at..][..to - from];
+                for (o, row) in line.as_chunks_mut::<2>().0.iter_mut().zip(chroma.chunks_exact(width).skip(from / 2)) {
+                    *o = [row[i], row[i + 1]];
+                }
+            }
+        }
+    }
+}
+
 /// The screen. Made by [`crate::Board::init`].
 pub struct Display {
     ready: bool,
@@ -311,6 +354,19 @@ impl Display {
         self.stats.frames += 1;
         self.cur ^= 1;
         true
+    }
+
+    /// [`present`](Self::present) with [`Picture`]s over the frame, in their own colours, tear-free whatever
+    /// [`set_tear_free`](Self::set_tear_free) says. They show between the rows `rows` (even) only.
+    #[cfg(feature = "te-sync")]
+    pub fn present_with(&mut self, frame: &Frame, pictures: &[Picture<'_>], rows: core::ops::Range<usize>) -> bool {
+        self.ready
+            && self.present_turned(|d, panel| {
+                d.convert_panel(frame.px, panel);
+                for p in pictures {
+                    p.place(panel, &rows);
+                }
+            })
     }
 
     /// Waits until the screen's DMA is at rest (at most half a second). Returns whether it is.

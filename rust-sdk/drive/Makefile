@@ -106,9 +106,9 @@ test:
 	cd core && cargo test
 
 # The program: what is kept in Git, put on a memory card and started. The format is described in program_file.py.
-$(BUILD)/drive.elf: $(BUILD)/drive-linked.elf $(ROOT)/tools/program_file.py
+$(BUILD)/drive.elf: $(BUILD)/drive-linked.elf $(ROOT)/tools/program_file.py thumbnail.png
 	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/drive.clock-check.json
-	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID)
+	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID) --thumbnail thumbnail.png
 
 clean:
 	rm -rf $(BUILD) target

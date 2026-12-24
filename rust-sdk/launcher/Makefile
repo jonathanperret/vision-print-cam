@@ -27,7 +27,7 @@ PROFILE   ?= release
 RUST_LIB  := target/$(TARGET_NAME)/$(PROFILE)/libvpc_launcher.a
 
 OPT_SDK  ?= -Os
-HEAP_SIZE ?= 32768
+HEAP_SIZE ?= 163840
 USB_VID  ?= 0x1908
 USB_PID  ?= 0x3319
 CPU_MHZ  ?= 144
