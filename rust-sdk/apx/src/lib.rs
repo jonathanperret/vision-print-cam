@@ -8,6 +8,8 @@
 //! Nothing here can write the camera's flash or format a card. The rules that keep the devices out of each other's way (the sensors
 //! and the print head share two pins) are enforced by the modules, not left to the program.
 //!
+//! Pictures from and to JPEG files are [`jpeg`] (feature `jpeg`).
+//!
 //! The seven keys share one ladder. [`Keys`] gives them one at a time, as the stock firmware does; [`multikeys`] tells several apart, by a
 //! prediction that has not been checked on the camera.
 //!
@@ -41,6 +43,8 @@ pub mod display;
 pub mod flash;
 #[cfg(feature = "global-allocator")]
 pub mod heap;
+#[cfg(feature = "jpeg")]
+pub mod jpeg;
 pub mod keys;
 pub mod ladder;
 pub mod mem;
