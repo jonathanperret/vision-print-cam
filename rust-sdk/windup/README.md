@@ -8,7 +8,8 @@ UP or DOWN on the title.
 
 ![Title](shots/title.png) ![A street](shots/street.png) ![A vacuum](shots/vacuum.png) ![The sheet](shots/sheet.png)
 
-**Ran on the camera** on 2026-12-24, before it had the cameras, the printer and French; those in the emulator only so far. On the web page: `?prog=windup`.
+**Ran on the camera** on 2026-12-24, build `6dfae1ab43e104a5`, with the cameras and the printer: "it all works" (owner). The build in Git
+has the same sources of its own. On the web page: `?prog=windup`.
 
 ## Playing
 
@@ -56,6 +57,10 @@ On the camera, the first version (`337974ec5b6b2fac`): 8.8 frames per second on 
 
 In the emulator, the first version and this one: title 14.3 and 25.4 frames per second; play 27 to 29 and 34 to 37. The rules went from 4.4 to
 2.7 ms a frame (32-bit products, each car looks ahead at every fourth step), drawing from 15 to 11 (letters kept as bits, tiles copied by
-words). Half of what is left is `apx`'s conversion of the picture for the screen. This version is not yet measured on the camera.
+words). Half of what is left is `apx`'s conversion of the picture for the screen. 
+
+On the camera, build `6dfae1ab43e104a5`, from its log: title 24.3 frames per second; play 25.7 to 33.3 over five-second windows, mean 31, longest
+frame 42 ms, rules 3.7 ms and drawing 12.8 ms a frame; no sound underrun. A sheet of 436 lines: 27,904 pulses, longest 120 units, head supply
+on 9.5 s, thermistor 797 at the start, 748 at the lowest.
 
 Memory: 759 of the 768 KB of EXTRA_RAM, 304 of the 1152 KB of CODEC_RAM.
