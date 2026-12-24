@@ -37,6 +37,10 @@ def run(test):
     for _ in range(4):
         step('key DOWN')
     step('key SHUTTER')
+    test.wait(1)
+    test.poll()
+    if 'camera: clock not set' in test.text:
+        raise camtest.Failed('the clock is not set')
     stamp = logged(test, r'camera: clock (\d+-\d+-\d+ \d+:\d+:\d+)')[0]
     now = datetime.datetime.strptime(stamp, '%Y-%m-%d %H:%M:%S')
     step('key SHUTTER')
