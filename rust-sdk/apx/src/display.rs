@@ -91,6 +91,9 @@ impl Palette {
     }
 }
 
+/// The rows of a frame [`Display::present_latest`] shows as a label.
+pub const LABEL_ROWS: usize = 24;
+
 #[repr(C, align(32))]
 struct FrameBuf([u8; WIDTH * HEIGHT]);
 
@@ -314,12 +317,14 @@ impl Display {
 
     /// Shows [`crate::camera::Camera::latest`], a 640 x 480 picture at half size, without waiting: `false`, and nothing done,
     /// while the picture before is still being sent. For video and the webcam, where the pictures' own way comes first: the board
-    /// is served between the parts of the work (about 15 ms in all). `mark`: a red dot at the top left.
+    /// is served between the parts of the work (about 15 ms in all). `mark`: a red dot at the top left. `label`: a frame whose
+    /// top [`LABEL_ROWS`] rows are shown across the bottom of the picture (the value being changed, say).
     #[cfg(feature = "camera")]
-    pub fn present_latest(&mut self, picture: &crate::camera::Latest<'_>, mark: bool) -> bool {
+    pub fn present_latest(&mut self, picture: &crate::camera::Latest<'_>, mark: bool, label: Option<&Frame>) -> bool {
         if !self.ready || unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_BUSY {
             return false;
         }
+        let table = label.map(|_| self.table);
         self.present_panel(|panel| {
             let (luma, chroma) = (picture.luma, picture.chroma);
             if let (Ok(l), Ok(c)) = (luma.try_into(), chroma.try_into()) {
@@ -329,6 +334,9 @@ impl Display {
             }
             if mark {
                 dot(panel);
+            }
+            if let (Some(frame), Some(table)) = (label, &table) {
+                band(frame.px, table, panel);
             }
         })
     }
@@ -432,6 +440,22 @@ fn turn_half(luma: &[u8; 4 * WIDTH * HEIGHT], chroma: &[u8; 2 * WIDTH * HEIGHT],
             }
         }
         crate::service();
+    }
+}
+
+/// The frame's top rows across the bottom of the turned picture; the colour of a 2 x 2 block is that of its first pixel.
+#[cfg(feature = "camera")]
+fn band(src: &[u8; WIDTH * HEIGHT], table: &nv21::Table, out: &mut Panel) {
+    for (y, row) in src.as_chunks::<WIDTH>().0.iter().take(LABEL_ROWS).enumerate() {
+        let at = HEIGHT - LABEL_ROWS + y;
+        for (x, &index) in row.iter().enumerate() {
+            let entry = table[index as usize];
+            out.luma[(WIDTH - 1 - x) * PANEL_PITCH + at] = entry as u8;
+            if x % 2 == 0 && at % 2 == 0 {
+                let c = (WIDTH / 2 - 1 - x / 2) * PANEL_PITCH + at;
+                [out.chroma[c], out.chroma[c + 1]] = [(entry >> 10) as u8, (entry >> 20) as u8]; // NV21: V first
+            }
+        }
     }
 }
 

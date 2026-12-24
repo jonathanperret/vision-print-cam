@@ -26,7 +26,7 @@ use apx::{
     Board, Frame, Key,
     camera::{Camera, Lens, Photo, State},
     card::{Card, CardError, Mode},
-    display::{Idx, Palette, Rgb},
+    display::{Idx, LABEL_ROWS, Palette, Rgb},
     flash::{self, Flash, FlashError},
     usbdisk::{DiskState, UsbDisk},
     webcam::{Webcam, WebcamState},
@@ -61,6 +61,19 @@ fn page(frame: &mut Frame, title: &str, color: Idx, lines: &[String]) {
     text(frame, title, 10, 26, &FONT_10X20, color);
     for (i, line) in lines.iter().enumerate() {
         text(frame, line, 10, 52 + 17 * i as i32, &FONT_9X15, INK);
+    }
+}
+
+/// The SDK's own lines about the video stream and its endpoint (`-DAPX_DCD_DIAG`), for a webcam that stopped sending.
+fn usb_state() {
+    unsafe extern "C" {
+        fn apx_uvc_diag();
+        fn apx_dcd_diag();
+    }
+    // SAFETY: they only read and print.
+    unsafe {
+        apx_uvc_diag();
+        apx_dcd_diag();
     }
 }
 
@@ -313,6 +326,10 @@ impl App {
         };
         let mut shown = None;
         let mut samples = [0i16; 256];
+        webcam.set_stall_report(usb_state);
+        // A value just changed, over the picture; the camera's pictures a second tell what the exposure in use allows.
+        let (mut label, mut labelled) = (String::new(), None::<Instant>);
+        let (mut counted, mut rate) = ((Instant::now(), 0), 0);
         // The longest exposure, in steps of 10 ms: UP goes through these.
         const EXPOSURES: [Option<u8>; 3] = [Some(5), Some(3), None];
         let mut exposure = 0;
@@ -335,12 +352,22 @@ impl App {
                 (frames, arrived) = (webcam.frames(), Some(Instant::now()));
             }
             // the live picture, after the computer's; a red dot while pictures arrive there
-            if let Some(picture) = self.camera.latest()
-                && picture.number != screen
-                && self.board.display.present_latest(&picture, arrived.is_some_and(|t| t.ms_since() < 1000))
-            {
-                screen = picture.number;
-                report.2 += 1;
+            if let Some(picture) = self.camera.latest() {
+                if counted.0.ms_since() >= 1000 {
+                    rate = (picture.number - counted.1) * 1000 / counted.0.ms_since();
+                    counted = (Instant::now(), picture.number);
+                }
+                let labelling = labelled.is_some_and(|t| t.ms_since() < 2000);
+                if labelling {
+                    let _ = self.board.frame.fill_solid(&Rectangle::new(Point::zero(), Size::new(320, LABEL_ROWS as u32)), PAPER);
+                    text(&mut self.board.frame, &format!("{label}  {rate}/s"), 8, 17, &FONT_9X15, INK);
+                }
+                if picture.number != screen
+                    && self.board.display.present_latest(&picture, arrived.is_some_and(|t| t.ms_since() < 1000), labelling.then_some(&self.board.frame))
+                {
+                    screen = picture.number;
+                    report.2 += 1;
+                }
             }
             if report.0.ms_since() >= 5000 {
                 let ms = report.0.ms_since();
@@ -364,12 +391,17 @@ impl App {
             match self.pressed() {
                 Some(Key::Back) => break state,
                 Some(Key::M) => {
-                    let _ = self.camera.start(self.camera.lens().other());
+                    let started = self.camera.start(self.camera.lens().other());
+                    println!("devices: webcam: lens {:?}, {started:?}", self.camera.lens());
+                    label = String::from(if self.camera.lens() == Lens::Front { "front lens" } else { "selfie lens" });
+                    (labelled, counted) = (Some(Instant::now()), (Instant::now(), self.camera.latest().map_or(counted.1, |p| p.number)));
                 }
                 Some(Key::Up) => {
                     exposure = (exposure + 1) % EXPOSURES.len();
                     self.camera.set_longest_exposure(EXPOSURES[exposure]);
                     println!("devices: webcam: longest exposure {:?}0 ms", EXPOSURES[exposure].unwrap_or(8));
+                    label = format!("exposure up to {} ms{}", EXPOSURES[exposure].unwrap_or(8) as u32 * 10, if EXPOSURES[exposure].is_none() { " (stock)" } else { "" });
+                    labelled = Some(Instant::now());
                 }
                 _ => {}
             }

@@ -5,8 +5,8 @@
 //!   driver does not use is not modelled. Endpoint 0 goes through the byte FIFO, the others through the packet RAM.
 //! - a host that knows the USB standards and nothing of any program: it enumerates what connects and then, by the interfaces
 //!   found: vendor class (the SDK's debug link) asks for its information; mass storage asks what the disk is, reads it, writes
-//!   eight blocks near its end, reads them back and ejects it; video (UVC) takes pictures in each size offered while it records
-//!   the audio function's samples, then unplugs itself (suspend).
+//!   eight blocks near its end, reads them back and ejects it; video (UVC) takes pictures in each size offered and then the first again
+//!   (closing the video in the middle of a frame each time) while it records the audio function's samples, then unplugs itself (suspend).
 //!
 //! **Invented**: how long anything takes (the host does one thing each time the device looks at its interrupt flags; an
 //! isochronous packet leaves once a millisecond), and that nothing is ever lost. It shows that the program's descriptors and
@@ -52,6 +52,8 @@ enum Do {
     In(usize, What),
     /// Video frames wanted, their size.
     Video(usize, u16, u16),
+    /// One packet of the next video frame, which is then left unfinished: the program on the computer closes the video.
+    Cut,
     Then(What),
     Unplug,
 }
@@ -108,6 +110,7 @@ pub(crate) struct UsbHost {
     payload: Vec<u8>,
     frame: Vec<u8>,
     frames_left: usize,
+    closes: u32,
     max_payload: usize,
     listening: bool,
     audio_next_ps: u64,
@@ -147,6 +150,7 @@ impl UsbHost {
             payload: Vec::new(),
             frame: Vec::new(),
             frames_left: 0,
+            closes: 0,
             max_payload: 0,
             listening: false,
             audio_next_ps: 0,
@@ -398,6 +402,16 @@ impl<H: Host> Emu<H> {
                 }
             },
             Do::Video(wanted, width, height) => self.usb_video(u, *wanted, *width, *height),
+            Do::Cut => {
+                let came = u.ep[2].queued.take().is_some();
+                if came {
+                    u.intr_tx |= 4;
+                    u.payload.clear();
+                    u.frame.clear();
+                    elog!(self, "usb host: video closed in the middle of a frame");
+                }
+                came
+            }
             Do::Then(what) => {
                 self.usb_done(u, *what, &[]);
                 true
@@ -590,6 +604,14 @@ impl<H: Host> Emu<H> {
                 let n = commit.len() as u16;
                 u.todo.insert(0, Do::Control([0x21, 1], 0x200, u.vs_interface, n, commit, What::Nothing));
                 u.todo.insert(1, Do::Video(3, width, height));
+                // close in the middle of a frame (bulk has no stop): alternate setting 0, and every other time the halt feature
+                // cleared too
+                u.closes += 1;
+                u.todo.insert(2, Do::Cut);
+                u.todo.insert(3, Do::Control([1, 11], 0, u.vs_interface, 0, Vec::new(), What::Nothing));
+                if u.closes % 2 == 1 {
+                    u.todo.insert(4, Do::Control([2, 1], 0, 0x82, 0, Vec::new(), What::Nothing));
+                }
             }
             What::Audio(on) => {
                 u.listening = on;
@@ -650,7 +672,8 @@ impl<H: Host> Emu<H> {
                 u.todo.push_back(Do::Control([1, 11], 1, interface, 0, Vec::new(), What::Nothing));
                 u.todo.push_back(Do::Then(What::Audio(true)));
             }
-            for (frame, width, height) in formats {
+            // each size, then the first once more
+            for &(frame, width, height) in formats.iter().chain(formats.first()) {
                 // the device's default, then the choice of this frame size
                 let mut probe = alloc::vec![0u8; 48];
                 probe[..4].copy_from_slice(&[1, 0, 1, frame]);
