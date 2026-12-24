@@ -14,12 +14,32 @@ const HEAD: Pin = Pin::new(Bank::B, 6);
 const BLUE_LED: Pin = Pin::new(Bank::A, 7);
 const LAMP: Pin = Pin::new(Bank::B, 0);
 
-/// What was found at the start.
-pub(crate) struct Found {
-    /// The power chip's supplies on; `None` if it does not answer.
+/// The power chip as the program found it.
+#[derive(Clone, Copy)]
+pub(crate) struct Power {
+    /// The supplies on; `None` if it does not answer.
     pub supplies: Option<bool>,
-    /// The chip's own analog supplies and pins set up.
-    pub chip: bool,
+    /// The clock's alarm has come and nobody has cleared it: SPR 0x88e0 bit 1, as the stock interrupt handler reads it (0x0202aa48).
+    pub alarm: bool,
+}
+static ALARM: Global<bool> = Global::new(false);
+
+/// Whether the clock's alarm was pending when the program started, before the supplies were switched on, which clears it (0x0202a9a8). Seen to
+/// come up with the camera on (rust-sdk/waketimer, 2026-12-24); **whether it is still there after the alarm has switched the camera on is not
+/// known**: compare the time with the alarm's too.
+pub fn alarm_at_start() -> bool {
+    ALARM.get()
+}
+
+/// The supplies, before anything else: until then only the finger on POWER keeps the camera on, and after an alarm nothing does. Uses no variable
+/// that matters: they are not cleared yet.
+pub(crate) fn power() -> Power {
+    let alarm = spr::read(0x88e0) & 2 != 0;
+    let supplies = pm::supplies_on();
+    if supplies == Some(false) {
+        let _ = pm::enable_supplies();
+    }
+    Power { supplies, alarm }
 }
 
 /// From selector 0 on to the first word to a sensor: 525 ms works on a camera started from the flash (Julien Dorra, 2026-12-24,
@@ -46,20 +66,15 @@ pub fn sensors_ready() {
     }
 }
 
-/// Called once, by the start of every program, when the time runs. The two are looked at apart: the watchdog resets the chip and leaves the
-/// supplies on.
-pub(crate) fn start() -> Found {
-    // First the supplies: until then only the finger on POWER keeps the camera on.
-    let supplies = pm::supplies_on();
-    if supplies == Some(false) {
-        let _ = pm::enable_supplies();
-    }
+/// The rest, when the time runs: true if the chip was set up already. The supplies do not tell: the watchdog resets the chip and leaves them on.
+pub(crate) fn start(power: Power) -> bool {
+    ALARM.set(power.alarm);
     // the image sensors' supply; the strobe's pin the program's
-    let chip = spr::read(0x8868) & 0x20 != 0 && spr::read(0x8380) & 1 << 9 != 0;
-    if !chip {
+    let done = spr::read(0x8868) & 0x20 != 0 && spr::read(0x8380) & 1 << 9 != 0;
+    if !done {
         chip_set_up();
     }
-    Found { supplies, chip }
+    done
 }
 
 fn chip_set_up() {

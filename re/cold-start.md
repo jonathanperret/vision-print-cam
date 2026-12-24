@@ -41,6 +41,16 @@ things: no delay of its own to copy. `cold::sensors_ready` waits for what is lef
 - **The clock chip** keeps its count and the `RTC` marker through a power-off. On a camera that never had them the clock is "not set" until it is set.
 - PA10 (the flash's select) and the flash's clock bits (`8850`) differ until the flash driver is used, which sets them itself.
 
+## Switched on by the clock's alarm
+
+The alarm of the power chip's clock turns the camera on (seen on the camera, `rust-sdk/waketimer` on the branch `check/wake-timer`). No finger is on
+POWER then, and the stock firmware secures the supplies as its very first act, 0.1 ms after it is entered. Ours did it after 72 ms (stack painted and
+variables cleared with the caches off); it is now the first thing `rt_start` does, 0.04 ms after the entry. How long the camera would wait is not known.
+
+The bits `21` of register `58` that arm the alarm are left as found, and so is the marker `RTCA`. Switching the supplies on clears the pending bit
+(SPR `88e4` = 7, as the stock firmware does): `cold::alarm_at_start()` keeps what it was. Whether it is still set after such a start is not known, so an
+alarm clock should also compare the time with the alarm's. Emulator: `--alarm-wake`.
+
 ## Left as they are
 
 - **PE15**: the stock firmware makes it an input; we do not touch it, so after a cold start it keeps its reset state. Its role is still unknown.

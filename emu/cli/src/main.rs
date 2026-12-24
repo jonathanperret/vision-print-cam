@@ -118,6 +118,7 @@ fn usage() -> ! {
          \x20 --spr A=V,...         register start values, hex [VPCEMU_SPR]\n\
          \x20 --adc1 N              ADC channel 1 (head thermistor) reads N [VPCEMU_ADC1]\n\
          \x20 --adc1-at T:N         ... and N from emulated time T on; several steps may be given [VPCEMU_ADC1_AT]\n\
+         \x20 --alarm-wake          without a program: switched on by the clock's alarm instead of a key [VPCEMU_ALARM_WAKE=1]\n\
          \x20 --timer3              timer 3 at 0x9830..0x9838 [VPCEMU_TIMER3=1]\n\
          \x20 --paper-sensor MODE   paper sensor on PA7 powered by PB6: present, none, out:T [VPCEMU_PAPER]\n\
          \x20 --head-log FILE       the invented thermal head's events (P M L S X lines) [VPCEMU_HEAD]\n\
@@ -551,8 +552,8 @@ fn main() {
                 let n = u32::from_str_radix(&v, 16).ok().filter(|_| v.len() == 6).unwrap_or_else(|| usage());
                 flash_id = Some([(n >> 16) as u8, (n >> 8) as u8, n as u8]);
             }
-            "--timer3" | "--sensors" | "--dvp" => {
-                lab.set(if a == "--sensors" { "SENSOR" } else { &a[2..] }.to_ascii_uppercase().as_str(), "1").unwrap_or_else(|e| die(e));
+            "--timer3" | "--alarm-wake" | "--sensors" | "--dvp" => {
+                lab.set(if a == "--sensors" { "SENSOR" } else { &a[2..] }.replace('-', "_").to_ascii_uppercase().as_str(), "1").unwrap_or_else(|e| die(e));
                 lab_on = true;
             }
             _ => usage(),

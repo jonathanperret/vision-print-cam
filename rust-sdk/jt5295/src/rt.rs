@@ -89,6 +89,8 @@ const PAINT: u32 = 0xa5a5_a5a5;
 
 #[unsafe(no_mangle)]
 extern "C" fn rt_start() -> ! {
+    // Before all else, the variables included: a camera switched on by its clock's alarm has no finger on POWER to keep it on.
+    let power = cold::power();
     unsafe {
         let here = 0u32;
         let (mut p, end) = (&raw mut __stack_bottom, &raw const here as usize - 512);
@@ -110,11 +112,16 @@ extern "C" fn rt_start() -> ! {
         watchdog::reset();
     }
     time::init();
-    let found = cold::start();
+    let chip = cold::start(power);
     heap::init();
-    match found.supplies {
-        Some(true) if found.chip => {}
-        Some(on) => println!("cold start: supplies were {}, chip {}", if on { "on" } else { "off" }, if found.chip { "set up" } else { "not set up" }),
+    match power.supplies {
+        Some(true) if chip => {}
+        Some(on) => println!(
+            "cold start: supplies were {}, chip {}, alarm {}",
+            if on { "on" } else { "off" },
+            if chip { "set up" } else { "not set up" },
+            if power.alarm { "pending" } else { "not pending" }
+        ),
         None => println!("the power chip does not answer"),
     }
     if let Some(crash) = exception::previous() {

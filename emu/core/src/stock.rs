@@ -95,6 +95,11 @@ impl<H: Host> Emu<H> {
         self.pm[0x54] &= !0x20;
         self.pm[0x58] &= !0x08;
         self.pm[0x5a] &= !0x08;
+        if self.lab_options().is_some_and(|o| o.alarm_wake) {
+            self.pm[0x58] |= 0x21;
+            self.pm_ram[4..8].copy_from_slice(b"RTCA");
+            self.sprv[0x88e0] |= 2;
+        }
         self.rom_exec = true;
         self.stock = Some(Box::new(Stock::default()));
         // On-chip memory above the 64 KiB the RAM launches use: the application copies a 796-byte table to

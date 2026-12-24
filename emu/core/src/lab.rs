@@ -73,6 +73,8 @@ pub struct LabOptions {
     /// Interrupts for RAM images: the words of irq.rs, checked when set.
     pub irq: Option<String>,
     pub paper_sensor: Option<PaperSensor>,
+    /// Switched on by the clock's alarm: marker `RTCA`, bits 0x21 of power register 0x58 set, the alarm pending (that it still is: **invented**).
+    pub alarm_wake: bool,
     /// Write the head's event lines (Trace::Head).
     pub head_log: bool,
     /// Keep the printed strip (the head model runs whenever this or head_log is on).
@@ -117,6 +119,7 @@ impl Default for LabOptions {
             timer3: false,
             irq: None,
             paper_sensor: None,
+            alarm_wake: false,
             head_log: false,
             paper: false,
             i2c: None,
@@ -162,6 +165,7 @@ impl LabOptions {
             }
             "ADC1" => self.adc1 = Some(num(value)?),
             "SD_EJECT" => self.sd_eject = Some(num(value)?),
+            "ALARM_WAKE" => self.alarm_wake = value != "0",
             "SD_OLD" => self.sd_old = value != "0",
             "SD_BUSY" => self.sd_busy = num(value)?,
             "SD_STALL" => self.sd_stall = num(value)?,

@@ -4,6 +4,8 @@
 #   cold   the camera application from a flash image: a photo, a photo printed, a film, off with POWER. The on-chip RAM and the RAM hold noise,
 #          the clock gates are closed.
 #   ram    the same from RAM, as after the stock firmware: the same pictures on the screen, and no set-up
+#   alarm  switched on by the clock's alarm, no key held: the power chip is told to keep the camera on within a millisecond, the alarm is
+#          noticed, and its settings are still there
 #   early  the live preview, which asks the sensor at once: it has to wait for the supply
 set -eu
 cd "$(dirname "$0")"
@@ -25,6 +27,7 @@ for run in cold ram; do
         --shot 34:emu-out/$run-film.png > emu-out/$run.log 2>&1 < /dev/null || true &
 done
 $EMU --flash emu-out/preview.bin "${COLD[@]}" "${BENCH[@]}" --seconds 4 > emu-out/early.log 2>&1 < /dev/null || true &
+$EMU --flash emu-out/preview.bin "${COLD[@]}" "${BENCH[@]}" --alarm-wake --wtrace emu-out/alarm.writes --seconds 2 > emu-out/alarm.log 2>&1 < /dev/null || true &
 wait
 expect() {   # session, then what its log must say, in this order
     local session=$1 text at=0 found; shift
@@ -37,10 +40,12 @@ expect() {   # session, then what its log must say, in this order
     echo "$session: as expected"
 }
 app=('lens Front' 'PHO00001.JPG written' 'print Ok(Report { lines: 512' 'MOV0000[0-9].AVI: [0-9]* frames' 'apx: power off' 'power-off sequence sent')
-expect cold 'cold start: supplies were off, chip not set up' "${app[@]}"
+expect cold 'cold start: supplies were off, chip not set up, alarm not pending' "${app[@]}"
 expect ram "${app[@]}"
 ! grep 'cold start' emu-out/ram.log | sed 's/^/PROBLEM: ram: /' | grep . || true
 expect early 'cold start' '[1-9][0-9]* frames sent'
+expect alarm 'cold start: supplies were off, chip not set up, alarm pending'
+python3 tools/alarm.py emu-out/alarm.writes || true
 for shot in menu photo film; do
     cmp -s emu-out/cold-$shot.png emu-out/ram-$shot.png || echo "PROBLEM: $shot: another picture from a cold start than from RAM"
 done
