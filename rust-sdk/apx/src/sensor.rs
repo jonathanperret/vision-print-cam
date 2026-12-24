@@ -289,7 +289,6 @@ pub fn reg_write(write_address: u32, reg: u32, value: u32) -> u8 {
 }
 
 /// One register read, as [`id_read`] reads the ID. `None` if a step was not answered.
-#[cfg(feature = "video")]
 #[inline(never)]
 pub fn reg_read(write_address: u32, reg: u32) -> Option<u8> {
     let mut phase = SKIP;
