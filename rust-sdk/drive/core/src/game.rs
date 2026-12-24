@@ -388,7 +388,7 @@ impl Game {
             if let Some((on, next)) = self.lane {
                 self.lost = 0;
                 let far = 700 + v * v / (24 * 256);
-                let (tx, tz, _) = map::ahead(on.edge, next, on.along + far);
+                let (tx, tz) = map::ahead(on.edge, next, on.along + far);
                 c.steer = self.car.steer_to(tx, tz);
                 want = want.min(traffic::bend_speed(on.edge, next, on.along, 3 * 256 + 200));
                 want = want.min(self.traffic.behind(None, None, on.edge, next, on.along));
@@ -662,11 +662,18 @@ impl Game {
     }
 
     pub fn draw(&mut self, buf: &mut Pixels) {
-        self.town(buf);
+        self.draw_and(buf, &mut || {});
+    }
+    /// Draws, and calls `between` every few milliseconds meanwhile.
+    pub fn draw_and(&mut self, buf: &mut Pixels, between: &mut dyn FnMut()) {
+        self.view(buf, between);
         hud::draw(self, buf);
     }
     /// The 3D view alone.
     pub fn town(&mut self, buf: &mut Pixels) {
+        self.view(buf, &mut || {});
+    }
+    fn view(&mut self, buf: &mut Pixels, between: &mut dyn FnMut()) {
         let mut cars = [CarView::default(); CARS];
         for (i, c) in cars.iter_mut().enumerate() {
             *c = self.traffic.view(i, self.time);
@@ -708,7 +715,7 @@ impl Game {
             headlights: Some(own),
             goal: self.errand.filter(|_| self.settings.errands && self.screen != Screen::Title).map(|e| (e.x, e.z)),
         };
-        self.renderer.draw(buf, &camera, &scene);
+        self.renderer.draw(buf, &camera, &scene, between);
     }
     pub fn street(&self) -> &'static str {
         NAMES[self.sign.0 as usize]

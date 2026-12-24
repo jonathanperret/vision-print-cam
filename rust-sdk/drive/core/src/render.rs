@@ -541,7 +541,8 @@ impl Renderer {
         Renderer { raster: Raster::new(), tiles: 0, all: false }
     }
 
-    pub fn draw(&mut self, buf: &mut Pixels, cam: &Camera, scene: &Scene) {
+    /// `between` is called now and then, for what cannot wait until the picture is done.
+    pub fn draw(&mut self, buf: &mut Pixels, cam: &Camera, scene: &Scene, between: &mut dyn FnMut()) {
         self.raster.polygons = 0;
         let world = {
             let (sh, ch, sp, cp) = (sin(cam.heading), cos(cam.heading), sin(cam.pitch), cos(cam.pitch));
@@ -598,7 +599,9 @@ impl Renderer {
             }
         }
         let mut pen = Pen { buf, r: &mut self.raster };
+        between();
         sky(&mut pen, cam, scene, &sky_line, edge);
+        between();
         // a car is drawn with the tile nearest to the camera that it touches
         let mut car_tile = [(0i8, 0i8); 32];
         for (c, t) in scene.cars.iter().zip(&mut car_tile) {
@@ -615,6 +618,7 @@ impl Renderer {
         self.tiles = n as u32;
         for t in seen[..n].iter().rev() {
             tile(&mut pen, &world, cam, scene, t, &car_tile);
+            between();
         }
         if let Some(c) = &scene.own {
             let g = world.moved(c.x - cam.x, c.y - cam.y, c.z - cam.z);

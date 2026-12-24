@@ -45,6 +45,9 @@ The values of key pairs were measured on the camera (`re/keys/README.md`).
   UP alone: hence M to the right and PRINT for the view (owner, 2026-12-24; the other way round before).
 - DOWN cannot be read beside UP (2 counts): UP wins. DOWN pressed while SHUTTER is held is not read; a brake already on stays on.
 - Beside POWER nothing can be read.
+- The keys are read while the picture is drawn too, every 6 ms, and the horn does not wait for the end of the picture. From press to
+  horn: about 190 ms before (170 to 230 on the owner's recording of the camera, 158 to 216 in the emulator), 24 to 48 in the emulator since
+  2026-12-24; the other part of the gain is in `apx::sound`, which starts a sound in what is already mixed.
 
 ## Parts
 

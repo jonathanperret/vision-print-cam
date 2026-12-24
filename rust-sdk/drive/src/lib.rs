@@ -33,17 +33,23 @@ static BELL: [Note; 3] = [note(784, 260), note(622, 260), note(0, 1)];
 
 struct Audio {
     last: SoundState,
+    /// The engine's pitch as last asked for.
+    pitch: u16,
 }
 impl Audio {
     fn follow(&mut self, s: SoundState) {
         let was = self.last;
         if s.engine != 0 {
             if s.engine.abs_diff(was.engine) > 3 || was.engine == 0 {
-                sound::hold(ENGINE, Wave::Saw, (was.engine_hz as u32).max(40), s.engine);
+                sound::hold(ENGINE, Wave::Saw, (self.pitch.max(40)) as u32, s.engine);
             } else {
                 self.last.engine = was.engine;
             }
-            sound::glide(ENGINE, s.engine_hz as u32, 60);
+            // (each change has the sound mixed anew: not for less than a sixth of a semitone)
+            if s.engine_hz.abs_diff(self.pitch) > self.pitch / 100 || was.engine == 0 {
+                sound::glide(ENGINE, s.engine_hz as u32, 60);
+                self.pitch = s.engine_hz;
+            }
         } else if was.engine != 0 {
             sound::release(ENGINE, 80);
         }
@@ -103,8 +109,9 @@ impl Wheel {
         let decoder = Decoder::new(&Calibration::this_camera(Wiring::OwnResistors), KeySet::ALL, 2, Rules::DEFAULT);
         Wheel { decoder, last: Instant::now(), held: Held(0), beside: BesideUp::new() }
     }
-    fn poll(&mut self, keys: &apx::Keys) {
-        let Some(raw) = multikeys::next_reading(&mut self.last, keys) else { return };
+    /// Takes a reading when one is due, every 6 ms; returns whether it did. Three must agree.
+    fn poll(&mut self, keys: &apx::Keys) -> bool {
+        let Some(raw) = multikeys::next_reading(&mut self.last, keys) else { return false };
         self.decoder.feed(raw);
         let set = self.decoder.keys();
         self.held = Held(if set.has(KeySet::UP) && !set.has(KeySet::POWER) {
@@ -119,6 +126,7 @@ impl Wheel {
                 set.0
             }
         });
+        true
     }
 }
 
@@ -158,7 +166,7 @@ pub extern "C" fn main() -> i32 {
     let mut p = Palette::black();
     let mut colours = [(0, 0, 0); 256];
     let mut shown = -1;
-    let mut audio = Audio { last: SoundState::default() };
+    let mut audio = Audio { last: SoundState::default(), pitch: 0 };
     let mut keys = Wheel::new();
     let mut held_print: Option<Instant> = None;
     let mut held_power: Option<Instant> = None;
@@ -177,7 +185,7 @@ pub extern "C" fn main() -> i32 {
         meter.slowest = meter.slowest.max(ms);
         meter.lengths[[30, 35, 40, 50, 67].iter().position(|&l| ms < l).unwrap_or(5)] += 1;
 
-        // keys: enough polls to settle within a frame or two
+        // keys: read here and while the picture is drawn
         apx::service();
         keys.poll(&board.keys);
         while board.keys.next_event().is_some() {} // the decoder reads the ladder itself
@@ -225,7 +233,17 @@ pub extern "C" fn main() -> i32 {
             show_palette(&mut board, &game, &mut colours, &mut p);
         }
         let t = Instant::now();
-        game.draw(board.frame.pixels_mut());
+        // a picture takes up to 80 ms: the keys are read meanwhile, and the horn does not wait for its end
+        let driving = game.screen == Screen::Drive;
+        let board_keys = &board.keys;
+        game.draw_and(board.frame.pixels_mut(), &mut || {
+            let horn = keys.poll(board_keys) && driving && keys.held.has(Held::SHUTTER) != audio.last.horn;
+            if horn {
+                audio.horn(!audio.last.horn, audio.last.horn);
+                audio.last.horn ^= true;
+                apx::service();
+            }
+        });
         let drawn = t.us_since();
         meter.draw += drawn as u64;
         meter.draw_most = meter.draw_most.max(drawn);
