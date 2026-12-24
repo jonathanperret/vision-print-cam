@@ -24,8 +24,9 @@ from card_image import Card  # noqa: E402
 
 ROOT, OUT = HERE.parents[2], HERE.parent / 'emu-out'
 EMU, LAUNCHER = ROOT / 'emu/target/release/vpcemu', HERE.parent / 'build/launcher.elf'
+# All but the launcher, and the tests' media, whose way out is to turn the camera off.
 PROGRAMS = {p.name: p for p in [*sorted(ROOT.glob('rust-sdk/*/build/*.elf')), ROOT / 'doom/image/doom.elf']
-            if p.name != 'launcher.elf' and not p.name.endswith('-linked.elf')}
+            if p.name not in ('launcher.elf', 'media.elf') and not p.name.endswith('-linked.elf')}
 HELLO, DEMO = PROGRAMS['hello.elf'].read_bytes(), PROGRAMS['demo.elf'].read_bytes()
 MENU, STACK, KERNEL = 0x023b3000, 0x023e9000, (0x023f9000, 0x02400000)
 sessions = {}
@@ -116,7 +117,8 @@ session('two clips', {'demo.elf': DEMO}, '2.6:DOWN:0.4 3.8:DOWN:0.4 5.6:SHUTTER:
 # Back to the launcher.
 def launcher_with(kernel=lambda c: c, menu=lambda c: c):
     _, build, entry, pieces = program_file.parse(LAUNCHER.read_bytes())
-    return program_file.build(entry, 1, [(a, bytes((kernel if a == KERNEL[0] else menu)(bytearray(c))), m, 7) for a, c, m in pieces], build)
+    changed = [(a, bytes((kernel if a == KERNEL[0] else menu)(bytearray(c))), m) for a, c, m in pieces]
+    return program_file.build(entry, 1, [(a, c, max(m, len(c)), 7) for a, c, m in changed], build)
 
 
 def filling_the_ram():
@@ -232,7 +234,7 @@ def usb(path):
 
 
 def pins(path):
-    """The kernel's register writes that change a pin: only PA0 to PA2, the card's (tools/check_kernel.py has the list of registers)."""
+    """The kernel's register writes that change a pin: only PA0 to PA2, the card's (tools/vpc/src/check.rs has the list of registers)."""
     changed, count = {}, 0
     for line in open(path):
         _, pc, register, old, new = line.split()

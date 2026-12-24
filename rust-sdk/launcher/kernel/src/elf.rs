@@ -1,4 +1,4 @@
-//! The first sector of a program's file. The format, and why it is so: tools/program_file.py. The emulator uses this file too
+//! The first sector of a program's file. The format, and why it is so: tools/vpc/src/program.rs. That tool and the emulator use this file too
 //! (emu/core/src/launch.rs).
 
 pub const RAM: u32 = 0x0200_0000;
@@ -8,7 +8,7 @@ pub const RAM_END: u32 = 0x0240_0000;
 pub enum Refusal {
     /// Not a 32-bit little endian OpenRISC ELF file that can be started.
     NotElf,
-    /// Such a file, but not made by our `make`: without our note, or with one of another version.
+    /// Such a file, but not made by `vpc`: without our note, or with one of another version.
     NoNote,
     OtherBoard,
     Damaged,
@@ -67,8 +67,8 @@ pub fn crc_word(crc: u32, word: u32) -> u32 {
 impl Header {
     pub const EMPTY: Header = Header { entry: 0, pieces: [Piece { from: 0, to: 0, address: 0, end: 0 }; 8], running: 0, crc: 0 };
 
-    /// `size` is the whole file's. What a shorter file lacks in `sector` may be anything.
-    pub fn read(sector: &[u32; 128], size: u32) -> Result<Header, Refusal> {
+    /// Fills an `EMPTY` one. `size` is the whole file's. What a shorter file lacks in `sector` may be anything.
+    pub fn read(&mut self, sector: &[u32; 128], size: u32) -> Result<(), Refusal> {
         let word = |n: u32| sector[(n & 127) as usize];
         // 32 bits, little endian; an executable for OpenRISC
         if size < 52 || (word(0), word(1), word(4), word(5)) != (0x464c_457f, 0x0001_0101, 92 << 16 | 2, 1) {
@@ -87,11 +87,11 @@ impl Header {
         if !is(note + 6, &BOARD) {
             return Err(Refusal::OtherBoard);
         }
-        let mut header = Header { entry: word(6), crc: word(note + 16), ..Header::EMPTY };
-        header.running = (0..note + 16).fold(!0, |crc, n| crc_word(crc, word(n)));
+        (self.entry, self.crc) = (word(6), word(note + 16));
+        self.running = (0..note + 16).fold(!0, |crc, n| crc_word(crc, word(n)));
 
         let (mut free, mut data, mut entered) = (RAM, 4 * note + 68, false);
-        for (n, piece) in (1..count).zip(header.pieces.iter_mut()) {
+        for (n, piece) in (1..count).zip(self.pieces.iter_mut()) {
             let at = |field: u32| word(first + 8 * n + field);
             let (from, address, bytes, memory) = (at(1), at(2), at(4), at(5));
             if at(0) != 1 || at(3) != address || address < free || address >= RAM_END || memory == 0 || memory > RAM_END - address {
@@ -101,12 +101,12 @@ impl Header {
                 return Err(Refusal::Damaged);
             }
             (free, data) = (address + memory, from + bytes);
-            entered |= header.entry >= address && header.entry - address < bytes;
+            entered |= self.entry >= address && self.entry - address < bytes;
             *piece = Piece { from, to: data, address, end: free };
         }
-        if !entered || header.entry & 3 != 0 {
+        if !entered || self.entry & 3 != 0 {
             return Err(Refusal::Damaged);
         }
-        Ok(header)
+        Ok(())
     }
 }

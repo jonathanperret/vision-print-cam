@@ -58,13 +58,8 @@ fn panic(info: &PanicInfo) -> ! {
     }
     #[cfg(feature = "livedisk")]
     crate::livedisk::abandon();
+    jt5295::usb::after_panic();
     loop {
-        #[cfg(feature = "usblink")]
-        crate::usblink::poll();
-        unsafe {
-            crate::sys::apx_debug_poll();
-            crate::sys::apx_display_poll();
-            crate::sys::apx_maintenance();
-        }
+        jt5295::service::main();
     }
 }

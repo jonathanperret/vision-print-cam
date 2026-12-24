@@ -1,0 +1,39 @@
+# vpc
+
+Builds the camera's programs, checks them, and runs them. In Rust, with one dependency (`png`).
+
+From the repository's folder (`vpc` is an alias in [.cargo/config.toml](../../.cargo/config.toml)):
+
+```sh
+cargo vpc setup                 # once: the compiler, from this project's releases, into rust-sdk/toolchain
+cargo vpc build                 # all the programs; or `build demo drive`
+cargo vpc run demo              # in the emulator, whose options may follow: --key 3:SHUTTER:0.3 --shot 4:x.png
+cargo vpc run demo --camera --who SESSION --what "WHAT FOR"     # on the camera, from RAM (`cargo vpc broker` must run)
+cargo vpc size demo             # code, variables, heap left; --symbols: the biggest functions
+cargo vpc test                  # the tests that run on this computer
+cargo vpc                       # the other commands
+```
+
+In a program's folder, once `vpc` has been built by any of the above, `cargo build` and `cargo run` do the same for that program.
+
+The emulator is built with `cd emu && cargo build --release -p vpcemu`.
+
+## How it works
+
+[rust-sdk/.cargo/config.toml](../../rust-sdk/.cargo/config.toml) names this program three times:
+
+- **around rustc**: it adds the back end that goes through GCC, and corrects the processor in the object files that rustc writes itself.
+  rustc does not know OpenRISC, so [the target file](../../rust-sdk/or1k-appotech-none.json) names another one in its place;
+- **as the linker**: it calls GNU ld with [apx.ld](../../rust-sdk/apx/apx.ld), or the script that the program's `build.rs` gives; checks the
+  result; then writes `build/NAME-linked.elf`, with the symbols, and `build/NAME.elf`, the program;
+- **as the runner**: the emulator.
+
+What is checked at each link: no undefined name, nothing of the former C SDK, and the two clock changes whole in a line of the instruction
+cache with the instructions tried on the camera. The launcher's kernel has [its own checks](src/check.rs).
+
+The format of a program is described in [program.rs](src/program.rs). `thumbnail.png` (96 x 72) in the program's folder becomes its picture in
+the launcher. The build ID is a checksum of the program itself: the same sources and compiler give the same one, in any folder.
+
+`rust-sdk/` builds for the camera, so tests for this computer are started from the repository's folder.
+
+A new program: copy [rust-sdk/example](../../rust-sdk/example), whose name is given by `[[bin]]` in `Cargo.toml`.

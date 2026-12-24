@@ -32,7 +32,7 @@ CIRCUIT, ENGIN (those that can go there), NIVEAU, GAZ. PRINT held a second over 
 | Path | What |
 |---|---|
 | `core/` | the game without hardware, `no_std`, integers only: `tracks.rs` (the circuits: points, ramps, colours, what stands about), `world.rs` (land and road made from them), `race.rs` (how vehicles move, the others, collisions), `vehicles.rs`, `models.rs` (their shapes), `render.rs`, `game.rs` (menu, cup, camera), `talk.rs` (the commentators), `hud.rs`, `palette.rs`, `diploma.rs`. Fixed point, polygons and the keys beside UP come from `../drive/core` |
-| `core/tests/` | `make test`: every vehicle gets round every circuit, six finish together, a whole cup, eight times six minutes of random keys with overflow checks, the road stays clear of itself and of the edge, the lines fit their box |
+| `core/tests/` | `cargo vpc test rust-sdk/pagaille/core` in the top folder: every vehicle gets round every circuit, six finish together, a whole cup, eight times six minutes of random keys with overflow checks, the road stays clear of itself and of the edge, the lines fit their box |
 | `host/` | plays a script of keys and writes pictures on this machine; `pagaille-host laps`: lap times of all vehicles on all circuits |
 | `src/lib.rs` | the image: keys, screen, sound, printer through `../apx` |
 | `run_emu_checks.sh`, `tools/profile.sh` | prints a diploma and drives a few seconds in the emulator; where the time goes |

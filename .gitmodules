@@ -1,7 +1,3 @@
-[submodule "appotech-sdk"]
-	path = appotech-sdk
-	url = https://github.com/jonathanperret/appotech-sdk
-	branch = vision-211646
 [submodule "apxtool"]
 	path = apxtool
 	url = https://github.com/matu6968/apxtool

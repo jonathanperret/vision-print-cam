@@ -1,5 +1,7 @@
 # Rust on the JT5295: detailed notes
 
+> **Done on 2026-12-24.** Our programs have no C any more: `jt5295` (drivers), `fat` (files), `apx` (library) and `cargo vpc` ([../tools/vpc/README.md](../tools/vpc/README.md)) took the place of the C SDK, bindgen and the Makefiles. What it says of the C SDK is history.
+
 Study of 2026-12-20, done in a cloud Linux machine (4 cores). No camera was involved: everything that "runs" below ran in
 `emu`. The short version is [REPORT.md](REPORT.md). Each statement says how it was established; "read" means read in the source
 named, "run" means done here.

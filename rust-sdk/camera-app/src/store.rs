@@ -2,8 +2,8 @@
 //! once into a queue in RAM, so that the next one can be taken; the queue is written a piece at a time ([`Store::step`]), so that
 //! the live picture can run meanwhile. The card is with the file while one is being written.
 use crate::settings::{self, Settings};
-use alloc::{collections::VecDeque, format, string::String, vec::Vec};
-use core::ops::Range;
+use alloc::{boxed::Box, collections::VecDeque, format, string::String, vec::Vec};
+use core::{mem::take, ops::Range};
 use apx::{
     camera::{PHOTO_HEIGHT, PHOTO_WIDTH, Photo},
     card::{Card, CardError, Mode, OwnedFile},
@@ -233,6 +233,21 @@ impl Store {
         assert!(self.queue.is_empty());
         let size = size_of_val(&self.memory[..]);
         part(&mut self.memory, 0..size)
+    }
+
+    /// The queue's memory for a film's writes, if nothing is queued; until [`Store::memory_back`] no photo can be queued.
+    pub fn film_memory(&mut self) -> Option<&'static mut [u8]> {
+        if self.saving() || self.memory.is_empty() {
+            return None;
+        }
+        let memory = Box::leak(take(&mut self.memory).into_boxed_slice());
+        // SAFETY: a Block is 32 bytes and nothing else.
+        Some(unsafe { core::slice::from_raw_parts_mut(memory.as_mut_ptr().cast(), size_of_val(memory)) })
+    }
+    pub fn memory_back(&mut self, memory: &'static mut [u8]) {
+        let blocks = core::ptr::slice_from_raw_parts_mut(memory.as_mut_ptr().cast::<Block>(), memory.len() / 32);
+        // SAFETY: what `film_memory` gave.
+        self.memory = Vec::from(unsafe { Box::from_raw(blocks) });
     }
 
     /// Encodes a photo into the queue; [`Store::step`] then writes it.

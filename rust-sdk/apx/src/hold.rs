@@ -68,7 +68,6 @@ const BAR: (core::ops::Range<usize>, core::ops::Range<usize>) = (36..132, 11..21
 #[derive(Clone, Copy)]
 pub(crate) enum Layout {
     Plain,
-    #[cfg(feature = "te-sync")]
     Turned,
 }
 
@@ -76,7 +75,6 @@ impl Layout {
     fn luma(self, x: usize, y: usize) -> usize {
         match self {
             Layout::Plain => y * 320 + x,
-            #[cfg(feature = "te-sync")]
             Layout::Turned => (319 - x) * 256 + y,
         }
     }
@@ -84,7 +82,6 @@ impl Layout {
     fn chroma(self, x: usize, y: usize) -> usize {
         match self {
             Layout::Plain => y / 2 * 320 + x,
-            #[cfg(feature = "te-sync")]
             Layout::Turned => (159 - x / 2) * 256 + y,
         }
     }
@@ -155,7 +152,6 @@ pub(crate) fn draw(ms: u32, layout: Layout, luma: &mut [u8], chroma: &mut [u8]) 
 }
 
 /// Draws the gauge, if it is to be [`shown`], in a program's own planes: 320 lines of 256 bytes, turned as the panel takes them.
-#[cfg(feature = "te-sync")]
 pub fn draw_turned(luma: &mut [u8], chroma: &mut [u8]) {
     if let Some(ms) = shown() {
         draw(ms, Layout::Turned, luma, chroma);

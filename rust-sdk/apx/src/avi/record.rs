@@ -88,6 +88,7 @@ pub struct Recorder<'c> {
     card: &'c Card,
     file: Option<File<'c>>,
     reserve: String,
+    path: String,
     settings: Settings,
     buffers: Box<Buffers>,
     entries: usize,
@@ -137,12 +138,19 @@ impl<'c> Recorder<'c> {
             card.remove(&reserve)?;
             return Err(CardError::Full.into());
         }
-        let file = card.open_with(path, Mode::Replace)?;
+        let file = match card.open_with(path, Mode::Replace) {
+            Ok(file) => file,
+            Err(e) => {
+                let _ = card.remove(&reserve);
+                return Err(e.into());
+            }
+        };
         TAKEN.store(true, Relaxed);
         let mut r = Recorder {
             card,
             file: Some(file),
             reserve,
+            path: path.into(),
             settings: *settings,
             buffers,
             entries: 0,
@@ -179,9 +187,9 @@ impl<'c> Recorder<'c> {
         }
         let ms = self.ms();
         if ms.wrapping_sub(self.synced) >= SYNC_MS {
-            self.synced = ms;
             let file = self.file.as_mut().unwrap();
             self.waits.time(|| file.sync())?;
+            self.synced = ms;
         }
         let long = self.settings.max_ms.is_some_and(|max| ms >= max);
         Ok(if long || self.entries + 200 >= ENTRIES || self.end >= LARGEST { Status::PieceDone } else { Status::Recording })
@@ -410,7 +418,16 @@ fn write(file: &mut File<'_>, chunk: &[u8], full: &mut bool) -> Result<bool, Avi
 }
 
 impl Drop for Recorder<'_> {
+    /// Not finished, or without a picture: nothing is left on the card of a film that cannot be played. One that broke off later stays: its
+    /// pictures up to the last time it was made safe are there.
     fn drop(&mut self) {
+        let unfinished = self.file.take().is_some();
+        if unfinished {
+            let _ = self.card.remove(&self.reserve);
+        }
+        if self.pictures == 0 || unfinished && self.synced == 0 {
+            let _ = self.card.remove(&self.path);
+        }
         TAKEN.store(false, Relaxed);
     }
 }

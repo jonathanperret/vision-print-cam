@@ -5,9 +5,6 @@
 //! shows it, also if held. While it shows: UP longer, DOWN shorter, one step a press, slowly on while held, stopping at both ends; below 1 ms is AUTO. UP out of AUTO goes to the first step longer than what the sensor is
 //! using. The band shows what the sensor's registers say, so in AUTO its mark moves by itself.
 //!
-//! A program whose loop keeps the CPU for more than 5 ms (a webcam's does) needs the SDK built with `APX_ADC_SPARSE_POLL=1`:
-//! without it key readings are given up, and a held key is seen released and pressed again.
-//!
 //! Keep one `Exposure` for the whole run: the choice then survives a change of lens and leaving the page.
 //!
 //! ```ignore

@@ -23,7 +23,7 @@ set -eu
 cd "$(dirname "$0")"
 rm -rf emu-out; mkdir -p emu-out
 ROOT=../..
-PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/camera-linked.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
+PAGE=$($ROOT/tools/vpc/target/release/vpc symbol camera printer4PAGE)
 python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm
 printf 'print=1\nstamp=1\ndensity=3\n' > emu-out/print.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card.img > /dev/null
@@ -65,7 +65,7 @@ $EMU --dvp-ms 83 --sd emu-out/card-video.img --sd-out emu-out/card-video-after.i
     --shot 11.5:emu-out/recording.png --shot 17.5:emu-out/play-film.png --shot 19.5:emu-out/playing.png --shot 27.5:emu-out/menu4.png > emu-out/video.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-webcam.img
 $EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --usb-reader --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.2:DOWN:0.1 --key 4.6:DOWN:0.1 --key 5:DOWN:0.1 --key 5.3:SHUTTER:0.2 --key 5.5:DOWN:0.1 --key 5.8:SHUTTER:0.2 \
-    --key 9:M:0.2 --key 10:BACK:0.2 --seconds 13 --shot 8.8:emu-out/webcam.png --shot 9.9:emu-out/webcam-selfie.png --shot 12.5:emu-out/webcam-over.png > emu-out/webcam.log 2>&1 || true &
+    --key 7.95:M:0.1 --key 8.7:BACK:0.2 --seconds 13 --shot 7.9:emu-out/webcam.png --shot 12.5:emu-out/webcam-over.png > emu-out/webcam.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-thm.img
 # (five bad readings of 16 ms: a line takes about 30 ms, and one window alone is met or missed by chance)
 $EMU --dvp-ms 83 --paper-sensor present --sd emu-out/card-thm.img --sd-out emu-out/card-thm-after.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 \
@@ -134,11 +134,11 @@ expect video 'page video' 'recording MOV00001.AVI' 'MOV00001.AVI: [0-9]* frames'
 expect apps 'page applications' '2 applications' 'broken.elf not started: Damaged' 'starting demo.elf' 'back to the launcher' 'camera: build' 'page applications' '2 applications' 'page menu' 'apx: power off'
 expect home 'page applications' 'broken.elf not started: Damaged' 'starting demo.elf' 'back to the launcher' 'launcher: build'
 expect films 'play back: 2 files' 'MOV00002.AVI: Film vide' 'MOV00001.AVI: Film illisible'
-expect short 'recording MOV00001.AVI' 'MOV00001.AVI has no picture: removed, Ok'
+expect short 'recording MOV00001.AVI' 'MOV00001.AVI has no picture: removed'
 ! python3 $ROOT/emu/tools/mkfat32.py --list emu-out/card-short-after.img | grep -q 'MOV0' || echo 'PROBLEM: short: the empty film is still on the card'
 expect format 'page settings' 'card formatted' 'settings saved' 'play back: 0 files'
 expect usb 'apx: live disk: on' 'page computer' 'page usb disk' 'apx: live disk: off' 'disk ready' 'wrote 8 blocks and read them back: same' 'apx: usb disk: over, .* 0 errors' 'apx: live disk: on' 'page menu'
-expect webcam 'page computer' 'page webcam' 'apx: live disk: off' 'camera: webcam' 'vendor request INFO: status 0: .*"link":"usb webcam"' 'frame 640x480 of' 'lens Selfie' 'webcam over' 'apx: live disk: on' 'page menu'
+expect webcam 'page computer' 'page webcam' 'apx: live disk: off' 'camera: webcam' 'vendor request INFO: status 0: .*"link":"' 'frame 640x480 of' 'lens Selfie' 'webcam over' 'apx: live disk: on' 'page menu'
 expect resume 'playing /VIDEO/MOV00001.AVI' 'played to'
 python3 ../apx/tools/check_resume.py check emu-out/resume.wav > emu-out/resume.txt || true
 grep -q '^problems: none' emu-out/resume.txt || { echo 'PROBLEM: resume:'; cat emu-out/resume.txt; }

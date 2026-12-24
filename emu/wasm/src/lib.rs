@@ -1,6 +1,8 @@
 //! WebAssembly front end of the emulator core. Plain exports with the C ABI, no imports: the page (web/vpc.js)
 //! and the node check (tools/node-run.mjs) drive it through the same few functions.
 //! Single-threaded by construction (wasm32-unknown-unknown without threads).
+mod card;
+
 use std::cell::UnsafeCell;
 use std::fmt::Write;
 use vpc_core::lab::{LabOptions, DOTS};
@@ -46,13 +48,14 @@ struct State {
     emu: Emu<Web>,
     keys: Keys,
     files: Vec<(String, Vec<u8>)>,
+    card: Vec<(String, Vec<u8>)>,
     picture: Vec<u8>,
     paper: Vec<u8>,
     message: String,
 }
 impl State {
     fn new() -> Self {
-        State { emu: Emu::new(Web::default()), keys: Keys::default(), files: Vec::new(), picture: vec![0; VIEW_W * VIEW_H * 4], paper: Vec::new(), message: String::new() }
+        State { emu: Emu::new(Web::default()), keys: Keys::default(), files: Vec::new(), card: Vec::new(), picture: vec![0; VIEW_W * VIEW_H * 4], paper: Vec::new(), message: String::new() }
     }
 }
 struct Global(UnsafeCell<Option<State>>);
@@ -86,10 +89,12 @@ pub extern "C" fn vpc_reset() {
     s.keys = Keys::default();
     s.message.clear();
 }
-/// Forget the files given so far (before giving another image's).
+/// Forget the files given so far, the card's too (before giving another image's).
 #[no_mangle]
 pub extern "C" fn vpc_clear_files() {
-    state().files.clear();
+    let s = state();
+    s.files.clear();
+    s.card.clear();
 }
 /// Give a file by name: see `vpc_launch`.
 #[no_mangle]
@@ -98,6 +103,13 @@ pub unsafe extern "C" fn vpc_add_file(name: *const u8, name_length: usize, data:
     let name = String::from_utf8_lossy(bytes(name, name_length)).into_owned();
     s.files.retain(|(n, _)| *n != name);
     s.files.push((name, bytes(data, data_length).to_vec()));
+}
+/// Give a file for the memory card, by its path there (`APPS/hello.elf`). With one or more, `vpc_launch` starts the camera with a card
+/// that holds them, new each time; with none there is no card.
+#[no_mangle]
+pub unsafe extern "C" fn vpc_add_card_file(path: *const u8, path_length: usize, data: *const u8, data_length: usize) {
+    let path = String::from_utf8_lossy(bytes(path, path_length)).into_owned();
+    state().card.push((path, bytes(data, data_length).to_vec()));
 }
 /// Start the camera with the files given. With a program (known by its contents, an ELF file, whatever its name): its RAM contents and entry point. Without one: switched
 /// on, the BootROM (`bootrom.bin`, 64 KiB) boots the flash (a name ending in `flash.bin`, 2 MiB; what is written to it stays in memory).
@@ -116,6 +128,14 @@ pub extern "C" fn vpc_launch() -> i32 {
     }
     launch::fill_noise(&mut s.emu);
     let message = &mut s.message;
+    if !s.card.is_empty() {
+        match card::make(&s.card) {
+            Ok(image) => s.emu.insert_card(image),
+            Err(e) => {
+                let _ = writeln!(message, "started without its memory card, which cannot be made: {:?}", e);
+            }
+        }
+    }
     let Some((_, program)) = s.files.iter().find(|(_, d)| d.starts_with(b"\x7fELF")) else {
         if flash.is_none() || find("bootrom.bin").map_or(true, |d| d.len() != 0x1_0000) {
             message.push_str("no program, and no BootROM (64 KiB) and flash image (2 MiB) to boot from");

@@ -76,7 +76,7 @@ The list is every `.elf` of the card's `APPS` folder but `camera.elf` and `launc
 ones the launcher shows), four to a screen (`src/apps.rs`). The start is the card launcher's: this program carries the
 launcher's kernel as data (`../launcher/build/kernel.bin`, about 21 KB), puts it at `0x023f9000` when a program is chosen, and
 starts the program with the same code as the launcher (`../launcher/src/kernel.rs`), after putting away what it had running
-(`apx::put_away`). So a program gets the camera in the same state from both. A file that fails the kernel's check is not
+(`jt5295`'s `end::stop`, as for every program that ends). So a program gets the camera in the same state from both. A file that fails the kernel's check is not
 started and the page says so.
 
 The kernel is told what to load at the program's end: `APPS/camera.elf`, and if the card does not have it (or it is damaged),
@@ -115,9 +115,9 @@ camera then: that it stays on through that restart. What a program started from 
 
 ## Memory
 
-Program and heap share the 4004 KB below the stack (`../apx/apx.ld`). The program is 2506 KB, most of it `apx`'s buffers,
+Program and heap share the 4004 KB below the stack (`../apx/apx.ld`). The program is 2490 KB, most of it `apx`'s buffers,
 ordinary variables: the screen's (307 KB), the two live pictures (230 KB), the 640 x 480 photo (450 KB), the printer's page
-(192 KB), the codec's (576 KB). The heap has the rest, about 1498 KB: the second 640 x 480 picture (450 KB), the queue of
+(192 KB), the codec's (576 KB). The heap has the rest, about 1514 KB: the second 640 x 480 picture (450 KB), the queue of
 photos not yet written (576 KB), play back's picture (115 KB), the microphone's buffer (64 KB), the video recorder's buffers
 while it records (132 KB) and, when the computer has asked for pictures of the screen, the debug link's copy of it (115 KB).
 That is 1452 KB: **little is left**, and what makes the program larger comes out of it (a film did not start after a screen
@@ -130,7 +130,7 @@ The launcher's kernel is above the stack, outside all this.
 
 ## Building and checking
 
-`make` (as `../devices`), then `./run_emu_checks.sh` (about a minute): twenty-one emulator sessions, and the printed page compared with what the
+`cargo build` here (or `cargo vpc build camera` in the repository's folder), then `./run_emu_checks.sh` (about a minute): twenty-one emulator sessions, and the printed page compared with what the
 print head got. No flash driver is linked.
 
 The menu and the settings have their own look (`src/theme.rs`): bright tiles on cream, with smooth drawings of our own

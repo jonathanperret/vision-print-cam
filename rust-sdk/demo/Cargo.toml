@@ -2,24 +2,15 @@
 name = "vpc-demo"
 version = "0.1.0"
 edition = "2024"
-description = "A menu of five screens for the Vision Print Camera 211646, in Rust over the C SDK"
+description = "A menu of five screens for the Vision Print Camera 211646"
 publish = false
 
-# A static library linked by the Makefile with the SDK's start-up code, which calls `main` (see ../REPORT.md: rustc cannot link
-# for the stand-in architecture itself).
-[lib]
-name = "vpc_demo"
-path = "src/lib.rs"
-crate-type = ["staticlib"]
+[[bin]]
+name = "demo"
+path = "src/main.rs"
 test = false
 bench = false
 
 [dependencies]
-apx = { path = "../apx", features = ["te-sync"] }
+apx = { path = "../apx" }
 embedded-graphics = "0.8"
-
-[profile.release]
-panic = "abort"
-opt-level = 2
-debug = true
-codegen-units = 1

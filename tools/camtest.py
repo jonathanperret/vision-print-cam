@@ -11,6 +11,8 @@ A step per argument, or per line of a file (# starts a comment):
     key KEY [SECONDS]         press and let go (0.2 s); KEY: UP DOWN BACK M SHUTTER PRINT POWER, several as UP+PRINT
     hold KEY SECONDS          as key, for as long as that
     release                   let every key go
+                              POWER held 3 s or more switches a camera off: refused, unless --may-switch-off, or --home BUILD is given
+                              and the program running is another one (started from that one, POWER held goes back to it)
     wait-log TEXT [SECONDS]   until the log has TEXT, after what the last wait-log found (10 s)
     sleep SECONDS
     shot NAME.png             what the program last sent to the screen, 320 x 240 (in --out)
@@ -21,7 +23,7 @@ A step per argument, or per line of a file (# starts a comment):
     put FILE... DIR           copy files to the card and compare them (tools/camput.py); not in the emulator
 
 It ends with PASS (exit 0) or FAIL (exit 1) at the first step that fails; the log goes to --out/camera.log either way.
-The program must have apx's feature `usblink` (the camera application, devices): see rust-sdk/apx/src/remote.rs. A key is let go
+Any program made with apx since 2026-12-24 will do: see rust-sdk/apx/src/remote.rs. A key is let go
 by the camera itself when its time is over, whether or not this tool is still there.
 """
 import argparse, json, os, queue, shlex, struct, subprocess, sys, threading, time, zlib
@@ -140,6 +142,7 @@ class Test:
     def __init__(self, camera, out, who):
         self.camera, self.out, self.who = camera, out, who
         self.sequence, self.text, self.found = 0, '', 0
+        self.home, self.may_switch_off = None, False
 
     def request(self, operation, address=0, length=0, patience=10.0):
         """The answer's payload. A camera that is away is waited for."""
@@ -245,6 +248,12 @@ class Test:
                     raise Failed('the program could not give the card (see its log)')
                 time.sleep(0.1)
 
+    def may_hold_power(self):
+        running = json.loads(self.request(INFO)).get('build_id')
+        if not self.home or running == self.home:
+            raise Failed(f'POWER held that long would switch the camera off (running: build {running}): --may-switch-off, '
+                         'or --home BUILD with the build of the program it should come back to')
+
     def step(self, words):
         what, args = words[0], words[1:]
         if what == 'launch' and len(args) == 1:
@@ -256,7 +265,10 @@ class Test:
                 raise Failed('the launch failed')
             self.request(INFO, patience=30)
         elif what in ('key', 'hold') and len(args) in (1, 2) and (what == 'key' or len(args) == 2):
-            self.hold(self.keys(args[0]), float(args[1]) if len(args) == 2 else 0.2)
+            bits, seconds = self.keys(args[0]), float(args[1]) if len(args) == 2 else 0.2
+            if bits >> KEYS.index('POWER') & 1 and seconds >= 3 and not self.may_switch_off:
+                self.may_hold_power()
+            self.hold(bits, seconds)
         elif what == 'release' and not args:
             self.request(KEY, 0x7f, 0)
         elif what == 'sleep' and len(args) == 1:
@@ -313,6 +325,8 @@ def main():
     parser.add_argument('--who', default='', help='the name of the session, or "owner" (the camera\'s claim)')
     parser.add_argument('--out', type=Path, default=Path('camtest-out'), help='where pictures and logs go (camtest-out)')
     parser.add_argument('--emulator', type=Path, metavar='NAME.elf', help='run in the emulator, not on the camera')
+    parser.add_argument('--may-switch-off', action='store_true', help='allow POWER held 3 s or more')
+    parser.add_argument('--home', metavar='BUILD', help='allow it too while the program running is not this build')
     parser.add_argument('--emu', default='', help='more options for the emulator, in one string')
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
@@ -329,6 +343,7 @@ def main():
             sys.exit(f'the camera is taken by {camclaim.text(other)}\nnothing was done to the camera')
         camera = Camera()
     test = Test(camera, args.out, args.who)
+    test.home, test.may_switch_off = args.home, args.may_switch_off
     failure = None
     try:
         for where, words in plan:

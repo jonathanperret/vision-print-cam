@@ -1,0 +1,38 @@
+# The demo by remote control (tools/camtest.py): every page and back. For the first run of new drivers; colours and sound need a person.
+# In the emulator: --emu "--te-ms 19.04", the panel's period; without it every picture waits in vain for the panel.
+wait-log 'VPC-DEMO: start' 20
+sleep 2
+shot menu.png
+key SHUTTER
+sleep 3
+shot fire.png
+key BACK
+sleep 1
+key DOWN
+key SHUTTER
+sleep 3
+shot space.png
+key BACK
+sleep 1
+key DOWN
+key SHUTTER
+sleep 2
+key SHUTTER 1
+shot rocks.png
+key BACK
+sleep 1
+key DOWN
+key SHUTTER
+sleep 1
+hold UP 1
+shot keys.png
+key BACK 1.5
+sleep 1
+key DOWN
+key SHUTTER
+sleep 1
+shot info.png
+key BACK
+sleep 1
+shot end.png
+info

@@ -1,6 +1,6 @@
 //! The JPEG block at 0xc000..0xc148: a baseline decode or encode done in one go when the image starts it.
 //!
-//! What the registers mean comes from appotech-sdk/research/jpeg.md and src/jpeg.c (verified there on the Action Vision)
+//! What the registers mean comes from re/soc/jpeg.md and src/jpeg.c (verified there on the Action Vision)
 //! and from this camera's driver, which writes the same ones (re/stock-211646.dis 0x02031c80..0x02032570):
 //!   c000 bit 6 starts the job, bit 16 selects 4:2:2 instead of 4:2:0; c00c source size (w << 16 | h); c010/c014 output Y and
 //!   VU planes; c020 entropy-coded data (word address), c02c its first bit; c034 restart interval; c04c the tables of each
@@ -11,7 +11,7 @@
 //! 0xc040 bit 5 for data that does not decode (the handler records bits 5, 8, 12 and 13 as errors), and that c004 (set only when
 //! the output is a quarter of the source) changes nothing.
 //!
-//! Encoding (appotech-sdk/research/jpeg.md; stock 0x02032574..0x02032b24, the same writes): started by c000 bit 8 and then
+//! Encoding (re/soc/jpeg.md; stock 0x02032574..0x02032b24, the same writes): started by c000 bit 8 and then
 //! c0a4 = 800; c078 size, c020/c024 NV21 planes (pitch: width rounded up to 32), c010 output, c014 its end (low 28 bits),
 //! c01c the end of the file rounded up to eight bytes; on-chip memory 0x66000: two quantizers in zigzag order, +128 the code
 //! counts of DC0 DC1 AC0 AC1, +192 +220 +248 +426 their symbols, and at 66c00 66c20 66800 66a00 the codes by symbol,
