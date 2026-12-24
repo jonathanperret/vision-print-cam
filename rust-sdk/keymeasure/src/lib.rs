@@ -12,6 +12,7 @@ use alloc::{format, string::String, vec, vec::Vec};
 use apx::{
     Board, Frame, Key,
     display::{Idx, Palette, Rgb},
+    keyicon::{self, Icon},
     ladder::{Calibration, Decoder, KeySet, Rules, Wiring},
     multikeys::next_reading,
     println,
@@ -29,6 +30,9 @@ const INK: Idx = Idx(1);
 const TITLE: Idx = Idx(2);
 const DIM: Idx = Idx(3);
 const BAR: Idx = Idx(4);
+/// The keys' icons: two shades from the background to the colour of the letters they go with.
+const TITLE_ICON: keyicon::Shades<Idx> = [Idx(5), Idx(6), TITLE];
+const DIM_ICON: keyicon::Shades<Idx> = [Idx(7), Idx(8), DIM];
 
 /// Above this no key is down (DOWN, the highest, reads 916).
 const IDLE: u16 = 980;
@@ -50,6 +54,25 @@ fn name(set: KeySet) -> String {
         }
     }
     if s.is_empty() { "NOTHING".into() } else { s }
+}
+
+/// The names with each key's icon before it, for the screen; M's icon says it all.
+fn marked(names: &str) -> String {
+    let mut s = String::new();
+    for (i, k) in names.split('+').enumerate() {
+        if i > 0 {
+            s += " + ";
+        }
+        if let Some(icon) = KEYS.iter().chain([Key::Power].iter()).find(|key| key.name() == k).map(|&key| Icon::from(key)) {
+            s.push(icon.marker());
+            if icon == Icon::M {
+                continue;
+            }
+            s += " ";
+        }
+        s += k;
+    }
+    s
 }
 
 /// What to ask for: nothing, the six keys, their fifteen pairs, three triples.
@@ -116,7 +139,8 @@ impl App {
         text(f, &format!("KEY MEASURE  {step}/{of}"), 10, 20, &FONT_9X15, DIM);
         centred(f, head, 160, 70, &FONT_9X15, INK);
         for (i, k) in what.split('+').enumerate() {
-            centred(f, k, 160, 105 + 26 * i as i32, &FONT_10X20, TITLE);
+            let top = 105 + 26 * i as i32 - FONT_10X20.baseline as i32;
+            keyicon::text_center_shaded(f, &marked(k), 160, top, &FONT_10X20, TITLE_ICON);
         }
         let _ = Rectangle::new(Point::new(40, 190), Size::new(240, 14)).into_styled(PrimitiveStyle::with_stroke(DIM, 1)).draw(f);
         let _ = Rectangle::new(Point::new(42, 192), Size::new(236 * done.min(100) / 100, 10)).into_styled(PrimitiveStyle::with_fill(BAR)).draw(f);
@@ -267,6 +291,8 @@ pub extern "C" fn main() -> i32 {
     p.set(2, Rgb::new(250, 212, 72));
     p.set(3, Rgb::new(140, 150, 170));
     p.set(4, Rgb::new(90, 214, 120));
+    keyicon::palette_shades(&mut p, TITLE_ICON[0].0, BG.0, TITLE.0);
+    keyicon::palette_shades(&mut p, DIM_ICON[0].0, BG.0, DIM.0);
     board.display.set_palette(&p);
     let mut app = App { board, last: Instant::now(), power: None };
 
@@ -306,9 +332,11 @@ pub extern "C" fn main() -> i32 {
             drawn = Instant::now();
             let f = &mut app.board.frame;
             result.draw(f);
-            text(f, "TRY: DOWN BACK M PRINT, ONE OR TWO", 6, 200, &FONT_6X10, DIM);
-            text(f, "SHUTTER: TABLE TO THE LOG   POWER 3S: END", 6, 236, &FONT_6X10, DIM);
-            text(f, &format!("{v:4} {}", name(decoder.keys())), 6, 220, &FONT_9X15, TITLE);
+            let baseline = FONT_6X10.baseline as i32;
+            keyicon::text_shaded(f, "TRY: ▽ ↩ Ⓜ ⎙  ONE OR TWO", Point::new(6, 200 - baseline), &FONT_6X10, DIM_ICON);
+            keyicon::text_shaded(f, "📷 TABLE TO THE LOG   HOLD ⏻ 3S: END", Point::new(6, 234 - baseline), &FONT_6X10, DIM_ICON);
+            let live = format!("{v:4} {}", marked(&name(decoder.keys())));
+            keyicon::text_shaded(f, &live, Point::new(6, 219 - FONT_9X15.baseline as i32), &FONT_9X15, TITLE_ICON);
             app.show();
         }
     }
