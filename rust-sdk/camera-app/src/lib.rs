@@ -74,6 +74,8 @@ struct App {
     plugged: Instant,
     /// The battery as last logged (level, external power), and when.
     logged: (Option<(u8, bool)>, Instant),
+    /// When the log last went to the card.
+    logged_at: Instant,
     /// The screen is dark: the next key only wakes it.
     dark: bool,
     power_down: Option<Instant>,
@@ -106,6 +108,7 @@ impl App {
             used: Instant::now(),
             plugged: Instant::now(),
             logged: (None, Instant::now()),
+            logged_at: Instant::now(),
             dark: false,
             power_down: None,
         };
@@ -185,7 +188,7 @@ impl App {
             }
             Page::Settings => self.setup = Setup::default(),
             Page::Play => self.playback.open(&self.settings, &mut self.store),
-            Page::Usb => match self.store.take().and_then(|card| {
+            Page::Usb => match { self.store.save_log(); self.store.take() }.and_then(|card| {
                 // the page first: leaving the bus and joining it again takes a while
                 usb::page(&mut self.board.frame, self.settings.lang, false);
                 self.board.display.present(&self.board.frame);
@@ -308,6 +311,8 @@ impl App {
     /// Turns the camera off; on a POWER key, back to the card launcher if that started the program.
     fn off(&mut self, asked: bool) -> ! {
         self.photography.finish(&self.settings, &mut self.store);
+        println!("camera: turning off");
+        self.store.save_log();
         if asked {
             apx::exit();
         }
@@ -364,6 +369,12 @@ impl App {
         }
         self.photography.zooming = self.repeat.held();
         self.photography.save(&self.settings, &mut self.store);
+        // the log goes to the card when the keys have been still for a moment, and at once after a print that failed
+        let quiet = self.used.ms_since() >= 3000 && self.logged_at.ms_since() >= 10_000;
+        if (quiet || core::mem::take(&mut self.photography.trouble)) && !self.store.saving() {
+            self.store.save_log();
+            self.logged_at = Instant::now();
+        }
         if self.power_down.is_some_and(|since| since.ms_since() >= 2000) {
             self.off(true);
         }

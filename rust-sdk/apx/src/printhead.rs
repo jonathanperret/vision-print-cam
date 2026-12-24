@@ -277,8 +277,40 @@ fn no_paper() -> bool {
     read(A) & PA7 != 0
 }
 
-/// ADC channel 1; lower is hotter. `None` when no plausible value comes within 10 ms.
-fn thermistor() -> Option<u16> {
+/// Why a reading of the head's temperature was not taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The converter stayed busy with someone else's conversion, or refused.
+    Busy,
+    /// No result within 10 ms.
+    NoResult,
+    /// A value no thermistor gives (only 51 to 999 are believed).
+    Value(u16),
+}
+
+/// ADC channel 1; lower is hotter. A refused reading is taken again, up to five times within 20 ms (the strobe is low between
+/// two lines, so nothing heats meanwhile); `None` when none of them is good. No value is ever taken from an earlier line.
+fn thermistor(report: &mut Report) -> Option<u16> {
+    let from = ticks();
+    for _ in 0..5 {
+        match reading() {
+            Ok(value) => return Some(value),
+            Err(why) => {
+                report.refusals += 1;
+                report.refusal = Some(why);
+            }
+        }
+        unsafe { apx_watchdog_feed() };
+        if ticks().wrapping_sub(from) >= 655 {
+            break;
+        }
+        // 4 ms apart: a disturbance has time to pass
+        let tried = ticks();
+        while ticks().wrapping_sub(tried) < 131 {}
+    }
+    None
+}
+fn reading() -> Result<u16, Refusal> {
     let start = ticks();
     let late = || ticks().wrapping_sub(start) >= 328;
     let mut value = 0;
@@ -287,17 +319,18 @@ fn thermistor() -> Option<u16> {
             match sys::apx_adc_begin(sys::APX_ADC_PRINTER, 1) {
                 0 => break,
                 1 if !late() => sys::apx_buttons_poll(),
-                _ => return None,
+                _ => return Err(Refusal::Busy),
             }
         }
         loop {
             match sys::apx_adc_result(sys::APX_ADC_PRINTER, &mut value) {
-                1 => return (51..1000).contains(&value).then_some(value),
+                1 if (51..1000).contains(&value) => return Ok(value),
+                1 => return Err(Refusal::Value(value)),
                 0 if !late() => {}
                 _ => {
                     sys::apx_adc_release(sys::APX_ADC_PRINTER);
                     sys::apx_adc_acquire(sys::APX_ADC_PRINTER);
-                    return None;
+                    return Err(Refusal::NoResult);
                 }
             }
         }
@@ -434,6 +467,9 @@ pub struct Report {
     /// The head's thermistor at the start and at its lowest during the print: raw ADC values, lower is hotter. 0 if not read.
     pub thermistor_start: u16,
     pub thermistor_lowest: u16,
+    /// Readings of it that were refused and taken again, and why the last of them was.
+    pub refusals: u32,
+    pub refusal: Option<Refusal>,
     /// The longest the hook took, in microseconds.
     #[cfg(feature = "print-hook")]
     pub hook_us: u32,
@@ -445,7 +481,7 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
     let from = ticks();
     #[cfg(not(feature = "print-hook"))]
     let _ = hook;
-    let start = thermistor().ok_or(Outcome::Thermistor)?;
+    let start = thermistor(report).ok_or(Outcome::Thermistor)?;
     let (base, binary) = heating(band(start)).ok_or(Outcome::TooHot)?;
     report.thermistor_lowest = start;
     for line in 0..lines {
@@ -471,7 +507,7 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
         }
         report.lines += 1;
         // not stock, which reads it once a print
-        let now = thermistor().ok_or(Outcome::Thermistor)?;
+        let now = thermistor(report).ok_or(Outcome::Thermistor)?;
         report.thermistor_lowest = report.thermistor_lowest.min(now);
         if band(now) == 8 {
             return Err(Outcome::TooHot);
@@ -506,7 +542,7 @@ fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report, mut
     if no_paper() {
         return Err(Outcome::NoPaper);
     }
-    report.thermistor_start = thermistor().ok_or(Outcome::Thermistor)?;
+    report.thermistor_start = thermistor(report).ok_or(Outcome::Thermistor)?;
     if band(report.thermistor_start) == 8 {
         return Err(Outcome::TooHot);
     }

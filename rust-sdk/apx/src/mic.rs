@@ -57,6 +57,9 @@ static mut STATE: State = State { rate: 16_000, block: BLOCK, filling: 0, armed:
 static TAKEN: AtomicBool = AtomicBool::new(false);
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static mut SAVED_ANALOG: u32 = 0;
+/// The recording block's settings, as they were before the first start.
+const SETTINGS: [u32; 6] = [0x9100, 0x9104, 0x9110, 0x9118, 0x911c, 0x9120];
+static mut SAVED: [u32; 6] = [0; 6];
 
 fn state() -> &'static mut State {
     // SAFETY: one thread and no interrupts; no reference is held across a call that could poll.
@@ -162,6 +165,10 @@ fn off() {
         RUNNING.store(false, Relaxed);
         halt();
         // SAFETY: saved by start, on the one thread.
+        for (register, was) in SETTINGS.into_iter().zip(unsafe { SAVED }) {
+            // without the bits that enable: nothing is to start again
+            write(register, was & !match register { 0x9100 => 15, 0x9118 => 9, _ => 0 });
+        }
         write(0x886c, read(0x886c) & !0x3c1f | unsafe { SAVED_ANALOG } & 0x3c1f);
     }
 }
@@ -215,7 +222,10 @@ impl Mic {
             return Err(MicError::Audio);
         }
         // SAFETY: on the one thread, with the microphone stopped.
-        unsafe { SAVED_ANALOG = read(0x886c) };
+        unsafe {
+            SAVED_ANALOG = read(0x886c);
+            SAVED = SETTINGS.map(read);
+        }
         *state() = State { rate, block, filling: 0, armed: false, filled: 0, taken: 0, offset: 0, lost: 0, first: 0, last: 0, timed: 0 };
         clear(0x4800, 1 << 18); // the interrupt stays masked
         halt();
