@@ -237,6 +237,13 @@ impl Camera {
         }
     }
 
+    /// The sensor's automatic white balance on or off, until the sensor is started again (which puts it on). Page 1, register 32,
+    /// bit 4, measured on the sister board only (appotech-sdk/research/camera-controls.md): there the colours shifted when it was
+    /// put off, so it may go to fixed gains rather than keep those in use. Says whether the sensor took it.
+    pub fn set_automatic_white_balance(&mut self, on: bool) -> bool {
+        matches!(self.state, State::Live | State::Paused) && switch(4, on)
+    }
+
     fn apply_exposure(&mut self) {
         self.rewrite = None;
         match self.fixed {
@@ -655,13 +662,16 @@ impl Camera {
 fn select_page(page: u32) -> bool {
     !sensor::printer_supply_high() && sensor::reg_write(0x42, 0xfd, page) == ACK
 }
-/// Page 1, register 32, bit 0.
-fn automatic_exposure(on: bool) -> bool {
+/// Page 1, register 32: bit 0 the automatic exposure, bit 4 the automatic white balance.
+fn switch(bit: u32, on: bool) -> bool {
     if !select_page(1) {
         return false;
     }
     let now = sensor::reg_read(0x42, 0x32).unwrap_or(0x15); // the table's value
-    sensor::reg_write(0x42, 0x32, (now & !1 | on as u8) as u32) == ACK
+    sensor::reg_write(0x42, 0x32, (now & !(1 << bit) | (on as u8) << bit) as u32) == ACK
+}
+fn automatic_exposure(on: bool) -> bool {
+    switch(0, on)
 }
 /// Page 0, registers 03 and 04.
 fn write_lines(lines: u16) -> bool {
