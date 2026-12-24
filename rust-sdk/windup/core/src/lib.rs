@@ -20,9 +20,9 @@ pub mod keys {
     pub const GO: char = '△';
     pub const STOP: char = '▽';
     pub const LEFT: char = '↩';
-    pub const RIGHT: char = '⎙';
+    pub const RIGHT: char = 'Ⓜ';
     /// In and out of a car.
-    pub const CAR: char = 'Ⓜ';
+    pub const CAR: char = '⎙';
     /// Marble or horn; starts; takes the picture.
     pub const SHUTTER: char = '📷';
     pub const PORTRAIT: char = '↩';

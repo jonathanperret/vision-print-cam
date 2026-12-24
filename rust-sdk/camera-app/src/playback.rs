@@ -1,6 +1,6 @@
 //! The Play back page: the card's photos and films, the newest first, with any JPEG in `/PHOTO` and AVI file in `/VIDEO`
-//! whatever made it. DOWN older, UP newer, SHUTTER plays a film (SHUTTER pauses it, BACK stops it), PRINT prints a photo, M
-//! deletes after asking, BACK leaves. The stock firmware's keys, but for two: there SHUTTER also prints a photo, which the owner
+//! whatever made it. DOWN older, UP newer, SHUTTER plays a film (SHUTTER pauses it, BACK stops it; UP forward and DOWN back, 5 s
+//! a press, held running faster and faster), PRINT prints a photo, M deletes after asking, BACK leaves. The stock firmware's keys, but for two: there SHUTTER also prints a photo, which the owner
 //! did not expect, and PRINT switches the printing setting.
 use crate::font::{SMALL, TEXT};
 use crate::lang::Texts;
@@ -153,12 +153,20 @@ impl Playback {
             }
         };
         player.volume(s.volume as u32 * 100 / VOLUME_MAX as u32);
-        println!("camera: playing {path}: {} ms", player.info().ms);
+                // UP or DOWN held: the key, where to, since when, when it last moved, and whether the film was paused
+        let mut scrub: Option<(Key, u32, Instant, Instant, bool)> = None;
+        // when the bar was last asked for
+        let mut bar = None::<Instant>;
+        let length = player.length_ms().unwrap_or(0);
+        println!("camera: playing {path}: {} ms, {length} ms long", player.info().ms);
         loop {
             apx::service();
             apx::livedisk::serve(apx::livedisk::TURN, false, false);
             match player.poll(jpeg, &mut self.picture, Rect::SCREEN) {
                 Ok(PlayState::Frame) => {
+                    if scrub.is_some() || player.paused() || bar.is_some_and(|b| b.ms_since() < 2000) {
+                        position(&mut self.picture, player.ms(), length);
+                    }
                     board.display.present_picture(&self.picture);
                 }
                 Ok(PlayState::Waiting | PlayState::Paused) => {}
@@ -168,16 +176,59 @@ impl Playback {
                     break;
                 }
             }
-            let mut stop = false;
+            let (mut stop, mut released, mut to) = (false, false, None);
             while let Some(event) = board.keys.next_event() {
                 match event.key {
-                    Key::Shutter if event.pressed => player.pause(!player.paused()),
+                    Key::Shutter if event.pressed && scrub.is_none() => {
+                        player.pause(!player.paused());
+                        if player.paused() {
+                            position(&mut self.picture, player.ms(), length);
+                            board.display.present_picture(&self.picture);
+                        }
+                        bar = None;
+                    }
+                    Key::Up | Key::Down if event.pressed && scrub.is_none() => {
+                        let paused = player.paused();
+                        player.pause(true);
+                        let at = player.ms();
+                        let jump = if event.key == Key::Up { at.saturating_add(JUMP_MS).min(length) } else { at.saturating_sub(JUMP_MS) };
+                        scrub = Some((event.key, jump, Instant::now(), Instant::now(), paused));
+                        to = Some(jump);
+                    }
                     Key::Back if event.pressed => stop = true,
+                    key if !event.pressed => released |= scrub.is_some_and(|s| s.0 == key),
                     _ => {}
                 }
             }
             if stop {
                 break;
+            }
+            if let Some((key, target, since, moved, paused)) = &mut scrub {
+                if released {
+                    let paused = *paused;
+                    player.pause(paused);
+                    println!("camera: film at {} ms{}", player.ms(), if paused { ", paused" } else { "" });
+                    bar = Some(Instant::now());
+                    scrub = None;
+                } else if since.ms_since() >= HOLD_MS && moved.ms_since() >= STEP_MS && to.is_none() {
+                    // faster the longer it is held
+                    let speed = (4 + (since.ms_since() - HOLD_MS) / 100).min(40);
+                    let step = (moved.ms_since() * speed).min(10_000);
+                    let next = if *key == Key::Up { target.saturating_add(step).min(length) } else { target.saturating_sub(step) };
+                    *moved = Instant::now();
+                    if next != *target {
+                        *target = next;
+                        to = Some(next);
+                    }
+                } else if since.ms_since() < HOLD_MS {
+                    *moved = Instant::now();
+                }
+            }
+            // the next turn's `poll` shows the picture there
+            if let Some(ms) = to
+                && let Err(e) = player.seek(ms)
+            {
+                println!("camera: {path}: {e:?}");
             }
         }
         println!("camera: played to {} ms, {} bad pictures", player.ms(), player.bad());
@@ -230,6 +281,29 @@ impl Playback {
         }
         &self.picture
     }
+}
+
+/// How far a short press of UP or DOWN goes, and how long one is.
+const JUMP_MS: u32 = 5000;
+const HOLD_MS: u32 = 500;
+/// The time between two steps of a held key, at least.
+const STEP_MS: u32 = 100;
+
+/// Where the film is, at the foot of the picture, between the keys that move it.
+fn position(picture: &mut Picture, at: u32, length: u32) {
+    let (luma, chroma) = picture.planes_mut_both();
+    let d = &mut Planes(luma, chroma);
+    d.shade(0, 212, 320, 28);
+    d.key(apx::keyicon::Icon::Down, apx::keyicon::IconSize::Small, 6, 218, Style::Text);
+    d.key(apx::keyicon::Icon::Up, apx::keyicon::IconSize::Small, 298, 218, Style::Text);
+    let time = |ms: u32| format!("{}:{:02}", ms / 60_000, ms / 1000 % 60);
+    let (now, all) = (time(at), time(length));
+    ui::text(d, &SMALL, &now, 28, 217, Style::Text);
+    ui::text(d, &SMALL, &all, 292 - ui::width(&SMALL, &all), 217, Style::Text);
+    let (x, w) = (78, 164);
+    d.rect(x, 225, w, 2, Style::Text);
+    let done = (at.min(length) as u64 * w as u64 / length.max(1) as u64) as i32;
+    d.rect(x, 223, done, 6, Style::Title);
 }
 
 fn first_picture(item: &Item, store: &mut Store, picture: &mut Picture) -> Result<(), &'static str> {

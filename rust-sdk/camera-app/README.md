@@ -35,7 +35,8 @@ goes on in pieces, and when the card is full the oldest film is deleted.
 
 **Play back** shows the card's photos and films, the newest first (any JPEG in `/PHOTO` and AVI in `/VIDEO`; our photos and
 films share their numbers, which give the order, as the card's files have no dates): DOWN older, UP newer, PRINT prints a photo,
-SHUTTER plays a film (SHUTTER pauses, BACK stops), M deletes after asking, BACK leaves.
+SHUTTER plays a film (SHUTTER pauses, BACK stops; UP forward and DOWN back, 5 s a press,
+and held they run through it, silently, faster and faster), M deletes after asking, BACK leaves.
 
 **Webcam** is `apx::webcam`, the camera and microphone for the computer, with the live picture on the screen too and a red dot
 while pictures arrive there. It borrows the photo queue's memory (written out first). Leaving the page, or unplugging, goes back
@@ -110,7 +111,7 @@ One photo, one page: nothing is allocated twice for capture, saving and printing
 
 ## Building and checking
 
-`make` (as `../devices`), then `./run_emu_checks.sh` (about a minute): fourteen emulator sessions, and the printed page compared with what the
+`make` (as `../devices`), then `./run_emu_checks.sh` (about a minute): sixteen emulator sessions, and the printed page compared with what the
 print head got. No flash driver is linked.
 
 The menu and the settings have their own look (`src/theme.rs`): bright tiles on cream, with smooth drawings of our own

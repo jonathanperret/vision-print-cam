@@ -109,7 +109,7 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
 fn label(board: &mut Board, camera: &Camera, exposure: &Exposure, rate: u32) {
     let frame = &mut board.frame;
     if exposure.showing() {
-        return exposure.draw(frame, camera, rate, Idx(0), Idx(3));
+        return exposure.draw(frame, rate, Idx(0), Idx(3));
     }
     ui::clear(frame, 0, 0, 320, LABEL_ROWS as i32, Style::Text);
     frame.key(KeyIcon::Back, IconSize::Large, 4, 1, Style::Text);

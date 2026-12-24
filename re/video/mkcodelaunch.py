@@ -47,9 +47,13 @@ CODE_ADDR = 0x02152000 # where we plant our code (low in the buffer, never a ret
 RETURN_SLOT    = 0x023ffeac # on PAGE OPEN (frame 0 preview); measured
 RETURN_SLOT_PLAY = 0x023fff14 # while PLAYING frame ON_PLAY_FRAME (measured; stable for the thumbnail filler)
 SP_OFFSET      = 0x20       # RETURN_SLOT minus the filler word memcpy reloads as its stack pointer (0x20 on both paths; measured)
-CAPTURE        = 0x023f0000 # --capture: r0..r31 (r9 holds this address instead), CAPTURE_MAGIC at +0x80, the top 512 bytes of RAM at +0x100
+CAPTURE        = 0x023e9000 # the low end of the launcher's stack, which it does not reach. --capture: r0..r31 (r9 holds this address instead), CAPTURE_MAGIC at +0x80, the top 512 bytes of RAM at +0x100
 CAPTURE_MAGIC  = 0x5354434b # "STCK"
 CAPTURE_LEN    = 0x300
+# The stock firmware still uses its stack, at the end of the RAM, while it reads the clip. A piece that goes there (the launcher's kernel)
+# travels at STAGE instead, and the stub puts it in its place.
+STOCK_STACK    = 0x023f0000
+STAGE          = 0x02160000
 SECTOR         = 512
 ON_PLAY_FRAME  = 2          # even frame -> buffer A at FRAME_BUFFER, so the same CODE_ADDR/layout as frame 0
 
@@ -161,7 +165,26 @@ def _capture(s):
     s.addi(10, 10, 4); s.addi(9, 9, 4); s.sfltu(10, 11); s.bf('cap')
 
 
-def launch_stub(entry, clean_sp=False, mask_ints=True, fix_timer=True, timer_retry=True, capture=False):
+def _put_in_place(s, moves):
+    """`moves`: (from, to, bytes, memory), whole words. Copies, clears the rest of `memory`, then writes the data cache back and empties it, 4 KB
+    at a time, as the launcher's kernel does before it starts a program (kernel_jump): what was copied is code."""
+    for n, (origin, to, size, memory) in enumerate(moves):
+        s.li(10, origin); s.li(11, to); s.li(13, to + size); s.li(14, to + memory)
+        s.label(f'copy{n}')
+        s.lwz(12, 10, 0); s.sw(0, 11, 12)
+        s.addi(10, 10, 4); s.addi(11, 11, 4); s.sfltu(11, 13); s.bf(f'copy{n}')
+        if memory > size:
+            s.label(f'clear{n}')
+            s.sw(0, 11, 0); s.addi(11, 11, 4); s.sfltu(11, 14); s.bf(f'clear{n}')
+    if moves:
+        s.li(10, 0x02000000); s.li(11, RAM_END); s.li(12, 255)
+        s.label('cache')
+        for register, value in (0x181c, 12), (0x180c, 10), (0x181c, 12), (0x1814, 10):
+            s.mtspr(0, value, register)
+        s.addi(10, 10, 4096); s.sfltu(10, 11); s.bf('cache')
+
+
+def launch_stub(entry, clean_sp=False, mask_ints=True, fix_timer=True, timer_retry=True, capture=False, moves=()):
     """OpenRISC stub at CODE_ADDR that normalises the clock preconditions then jumps to the image.
 
     mask_ints: clear TEE|IEE (SPR 0x18 bits 1,2).  The stock firmware leaves external interrupts on
@@ -205,6 +228,7 @@ def launch_stub(entry, clean_sp=False, mask_ints=True, fix_timer=True, timer_ret
             s.label('tw_done')
         else:
             _spr(s, 0x9800, 0x721)                       # single write (dropped on hardware)
+    _put_in_place(s, moves)
     if clean_sp:
         s.li(1, 0x022f0000)
     s.jabs(entry)
@@ -298,14 +322,24 @@ def launch_frame(path, clean_sp=False, timer_retry=True, return_slot=None, captu
         taken.append((address, end, what))
         frame[address - PAYLOAD_AT:address - PAYLOAD_AT + len(contents)] = contents
 
-    code = launch_stub(entry, clean_sp, timer_retry=timer_retry, capture=capture)
+    placed, moves, stage = [], [], STAGE
+    for address, contents, memory in pieces:
+        if address + memory > STOCK_STACK:
+            if address % 4 or len(contents) % 4 or memory % 4 or not contents:
+                sys.exit(f'{path}: the piece at {address:#x} is not made of whole words: the stub cannot put it in place')
+            moves.append((stage, address, len(contents), memory))
+            placed.append((stage, contents, len(contents), f'the piece for {address:#x}'))
+            stage += len(contents)
+        else:
+            placed.append((address, contents, memory, 'a piece'))
+    code = launch_stub(entry, clean_sp, timer_retry=timer_retry, capture=capture, moves=moves)
     put(CODE_ADDR, code, len(code), 'the stub')
     put(slot - SP_OFFSET, struct.pack('<I', slot - SP_OFFSET), 4, 'the stack-pointer word')   # what memcpy reloads: its own address
     put(slot, struct.pack('<I', CODE_ADDR), 4, 'the return slot')
     if capture:
-        taken.append((CAPTURE, RAM_END, 'the capture or the stack'))
-    for address, contents, memory in pieces:
-        put(address, contents, memory, 'a piece')
+        taken.append((CAPTURE, CAPTURE + CAPTURE_LEN, 'the capture'))
+    for piece in placed:
+        put(*piece)
     return bytes(frame), entry, pieces, len(code)
 
 

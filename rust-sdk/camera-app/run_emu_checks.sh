@@ -1,5 +1,5 @@
 #!/bin/bash
-# The camera application in the emulator, in fourteen sessions at once; about a minute. Host only: no USB, no camera.
+# The camera application in the emulator, in sixteen sessions at once; about a minute. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the other lens
 #   hot     printing on in the settings file; a print stopped when the head gets hot.
@@ -12,6 +12,7 @@
 #   format  a card with a file on it formatted from the settings: asked first, the settings saved again
 #   webcam  pictures and sound to the emulator's computer, the other lens, BACK to the menu
 #   resume  a film paused and resumed: the speaker gets the film's samples and no others
+#   seek, cut  a film gone through with UP and DOWN, with and without an index: sound and picture at the places said
 #   thm     a photo, a film recorded and played, the photo printed: one bad reading of the head's temperature is read again; printed
 #           once more with the reading staying bad: stopped, said so, and the log on the card
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
@@ -62,12 +63,12 @@ $EMU --dvp-ms 83 --sd emu-out/card-video.img --sd-out emu-out/card-video-after.i
     --shot 11.5:emu-out/recording.png --shot 17.5:emu-out/play-film.png --shot 19.5:emu-out/playing.png --shot 27.5:emu-out/menu4.png > emu-out/video.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-webcam.img
 $EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --usb-reader --key 3.6:DOWN:0.1 --key 4:DOWN:0.1 --key 4.4:DOWN:0.1 --key 4.8:DOWN:0.1 --key 5.2:SHUTTER:0.2 --key 5.5:DOWN:0.1 --key 5.8:SHUTTER:0.2 \
-    --key 7.6:M:0.2 --key 8.4:BACK:0.2 --seconds 11 --shot 7.4:emu-out/webcam.png --shot 8.3:emu-out/webcam-selfie.png --shot 10.5:emu-out/webcam-over.png > emu-out/webcam.log 2>&1 || true &
+    --key 9:M:0.2 --key 10:BACK:0.2 --seconds 13 --shot 8.8:emu-out/webcam.png --shot 9.9:emu-out/webcam-selfie.png --shot 12.5:emu-out/webcam-over.png > emu-out/webcam.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-thm.img
-# (three bad readings of 16 ms: a line takes about 30 ms, and one window alone is met or missed by chance)
+# (five bad readings of 16 ms: a line takes about 30 ms, and one window alone is met or missed by chance)
 $EMU --dvp-ms 83 --paper-sensor present --sd emu-out/card-thm.img --sd-out emu-out/card-thm-after.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 \
     --key 6.5:BACK:0.2 --key 7:DOWN:0.1 --key 7.5:SHUTTER:0.2 --key 9:SHUTTER:0.2 --key 12:SHUTTER:0.2 --key 14:BACK:0.2 --key 15:DOWN:0.1 --key 15.6:SHUTTER:0.2 \
-    --key 17:SHUTTER:0.2 --key 22:DOWN:0.2 --key 23:PRINT:0.2 --adc1-at 30:1023 --adc1-at 30.016:812 --adc1-at 31.021:1023 --adc1-at 31.037:812 --adc1-at 32.01:1023 --adc1-at 32.026:812 --key 45:PRINT:0.2 --adc1-at 50:1023 --seconds 56 \
+    --key 17:SHUTTER:0.2 --key 22:DOWN:0.2 --key 23:PRINT:0.2 --adc1-at 30:1023 --adc1-at 30.016:812 --adc1-at 31.021:1023 --adc1-at 31.037:812 --adc1-at 32.01:1023 --adc1-at 32.026:812 --adc1-at 33.007:1023 --adc1-at 33.023:812 --adc1-at 34.019:1023 --adc1-at 34.035:812 --key 45:PRINT:0.2 --adc1-at 50:1023 --seconds 56 \
     --shot 55:emu-out/thm.png > emu-out/thm.log 2>&1 || true &
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-format.img PHOTO/PHO00007.JPG=@old > /dev/null
 $EMU --sd emu-out/card-format.img --sd-out emu-out/card-format-after.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 \
@@ -78,6 +79,14 @@ python3 $ROOT/emu/tools/mkfat32.py emu-out/card-resume.img VIDEO/MOV00001.AVI=em
 $EMU --sd emu-out/card-resume.img --wav emu-out/resume.wav --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.9:SHUTTER:0.2 --key 5:SHUTTER:0.2 \
     --key 6:SHUTTER:0.1 --key 6.4:SHUTTER:0.1 --key 7.1:SHUTTER:0.1 --key 7.5:SHUTTER:0.1 --key 7.93:SHUTTER:0.1 --key 8.4:SHUTTER:0.1 \
     --key 8.77:SHUTTER:0.1 --key 9.2:SHUTTER:0.1 --seconds 13 > emu-out/resume.log 2>&1 || true &
+# a film of 30 s, with an index and as a recording cut off (no index, no length): jumps, keys held to both ends, while paused
+for film in seek cut; do
+    python3 ../apx/tools/check_resume.py make emu-out/$film.avi 30 $([ $film = seek ] || echo cut)
+    python3 $ROOT/emu/tools/mkfat32.py emu-out/card-$film.img VIDEO/MOV00001.AVI=emu-out/$film.avi > /dev/null
+    $EMU --sd emu-out/card-$film.img --wav emu-out/$film.wav --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.9:SHUTTER:0.2 --key 5:SHUTTER:0.2 \
+        --key 7:UP:0.2 --key 9:UP:1.5 --key 12:DOWN:5 --key 19:SHUTTER:0.2 --key 20:UP:0.2 --key 23:SHUTTER:0.2 --key 25:UP:5 --seconds 33 \
+        --shot 22:emu-out/$film-paused.png --shot 6.5:emu-out/$film-playing.png > emu-out/$film.log 2>&1 || true &
+done
 $EMU --sd emu-out/card-idle.img --seconds 66 > emu-out/idle.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66 > emu-out/plugged.log 2>&1 || true &
 wait
@@ -105,6 +114,14 @@ expect webcam 'page computer' 'page webcam' 'apx: live disk: off' 'camera: webca
 expect resume 'playing /VIDEO/MOV00001.AVI' 'played to'
 python3 ../apx/tools/check_resume.py check emu-out/resume.wav > emu-out/resume.txt || true
 grep -q '^problems: none' emu-out/resume.txt || { echo 'PROBLEM: resume:'; cat emu-out/resume.txt; }
+for film in seek cut; do
+    expect $film 'playing /VIDEO/MOV00001.AVI: ' 'film at [1-9][0-9]* ms' 'film at [1-9][0-9]* ms' 'film at 0 ms' 'film at [0-9]* ms, paused' 'played to'
+    python3 ../apx/tools/check_resume.py check emu-out/$film.wav emu-out/$film.log > emu-out/$film.txt || true
+    grep -q '^problems: none' emu-out/$film.txt || { echo "PROBLEM: $film:"; cat emu-out/$film.txt; }
+    paused=$(sed -n 's/.*film at \([0-9]*\) ms, paused.*/\1/p' emu-out/$film.log | head -1)
+    python3 ../apx/tools/check_resume.py picture emu-out/$film-paused.png $((${paused:-0} / 100)) > emu-out/$film-picture.txt || true
+    grep -q '^problems: none' emu-out/$film-picture.txt || { echo "PROBLEM: $film:"; cat emu-out/$film-picture.txt; }
+done
 expect thm 'PHO00001.JPG written' 'longest wait between two pictures' 'played to' 'print Ok(Report .*refusals: [1-9][0-9]*, refusal: Some(Value(1023))' 'Thermistor after Report { lines: [1-9]' 'message: .*(THM)'
 grep -a -q 'print Err(Thermistor)' emu-out/card-thm-after.img || echo 'PROBLEM: thm: no log on the card'
 expect hold 'zoom 4.0' 'zoom 3.9' 'clock set to DateTime { year: 2034, month: 11, day: 24,'

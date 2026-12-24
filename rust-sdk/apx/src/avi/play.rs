@@ -1,10 +1,12 @@
 //! The player. It walks the chunks of `movi` with two positions, one for the pictures and one for the sound, each with its own open
-//! file, so neither seeks backwards. No index is read.
+//! file, so neither seeks backwards while it plays. [`Player::seek`] goes by marks (where a stream is after so much of it), made
+//! from the file's index at the first seek, or without one by walking the chunks as far as asked.
 use super::{AviError, le16, le32};
 use crate::card::{Card, CardError, File};
 use crate::jpeg::{IN_BYTES, Jpeg, Picture, Rect};
 use crate::sys;
 use crate::time::Instant;
+use alloc::{vec, vec::Vec};
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 /// Samples in a block of the speaker's.
@@ -35,6 +37,92 @@ pub enum PlayState {
     Waiting,
     Paused,
     Ended,
+}
+
+/// Frames between two marks of the pictures; chunks of sound between two of its.
+const FRAMES_A_MARK: u32 = 20;
+const CHUNKS_A_MARK: u32 = 8;
+
+/// What [`Player::seek`] goes by.
+#[derive(Default)]
+struct Marks {
+    /// Of each stream, at some of its chunks: what is before it (frames, samples), and where its header is.
+    video: Vec<(u32, u32)>,
+    sound: Vec<(u32, u32)>,
+    /// What has been mapped so far.
+    frames: u32,
+    samples: u32,
+    sound_chunks: u32,
+    /// Where walking goes on, and whether the whole film is mapped.
+    at: u64,
+    whole: bool,
+}
+
+impl Marks {
+    fn add(&mut self, id: &[u8], header: u64, length: u32, video: [u8; 2], sound: Option<([u8; 2], u32)>) {
+        if id[..2] == video && (&id[2..] == b"dc" || &id[2..] == b"db") {
+            if self.frames % FRAMES_A_MARK == 0 {
+                self.video.push((self.frames, header as u32));
+            }
+            self.frames += 1;
+        } else if let Some((stream, channels)) = sound
+            && id[..2] == stream
+            && &id[2..] == b"wb"
+        {
+            if self.sound_chunks % CHUNKS_A_MARK == 0 {
+                self.sound.push((self.samples, header as u32));
+            }
+            self.sound_chunks += 1;
+            self.samples += length / (2 * channels);
+        }
+    }
+}
+
+/// The last mark at or before `count`.
+fn mark(marks: &[(u32, u32)], count: u32) -> (u32, u32) {
+    marks[marks.partition_point(|m| m.0 <= count).saturating_sub(1)]
+}
+
+/// Maps the film from its `idx1`, after `movi`. `false` if there is none that fits the file.
+fn read_index(
+    file: &mut File<'_>,
+    movi: (u64, u64),
+    marks: &mut Marks,
+    video: [u8; 2],
+    sound: Option<([u8; 2], u32)>,
+) -> Result<bool, CardError> {
+    let at = movi.1 + (movi.1 & 1);
+    let Some((id, length, _)) = chunk_at(file, at)? else { return Ok(false) };
+    if &id != b"idx1" || length < 16 || at + 8 + length > file.len() {
+        return Ok(false);
+    }
+    let mut piece = vec![0u8; 4096];
+    let (mut done, mut base) = (0, None);
+    while done + 16 <= length {
+        crate::service();
+        file.seek(at + 8 + done)?;
+        let n = file.read(&mut piece[..(length - done).min(4096) as usize])? / 16 * 16;
+        if n == 0 {
+            return Ok(false);
+        }
+        for e in piece[..n].chunks_exact(16) {
+            let offset = le32(e, 8) as u64;
+            // offsets count from the word "movi", or in some files from the start of the file
+            if base.is_none() {
+                for from in [movi.0 - 4, 0] {
+                    if chunk_at(file, from + offset)?.is_some_and(|c| c.0 == e[..4]) {
+                        base = Some(from);
+                        break;
+                    }
+                }
+            }
+            let Some(base) = base else { return Ok(false) };
+            marks.add(&e[..4], base + offset, le32(e, 12), video, sound);
+        }
+        done += n as u64;
+    }
+    marks.whole = true;
+    Ok(true)
 }
 
 /// One position in `movi`.
@@ -275,6 +363,8 @@ pub struct Player<'c> {
     video_done: bool,
     /// Pictures that did not decode.
     bad: u32,
+    movi: (u64, u64),
+    marks: Marks,
 }
 
 struct Head {
@@ -409,7 +499,7 @@ impl<'c> Player<'c> {
         TAKEN.store(true, Relaxed);
         #[cfg(feature = "sound")]
         crate::sound::lend(true);
-        Ok(Player { video, sound, info: head.info, frame_us: head.frame_us, frames: 0, base_us: 0, from: Instant::now(), paused: false, shown: false, video_done: false, bad: 0 })
+        Ok(Player { video, sound, info: head.info, frame_us: head.frame_us, frames: 0, base_us: 0, from: Instant::now(), paused: false, shown: false, video_done: false, bad: 0, movi: head.movi, marks: Marks::default() })
     }
 
     pub fn info(&self) -> AviInfo {
@@ -426,6 +516,98 @@ impl<'c> Player<'c> {
     /// 0..=100; the speaker's level, which stays for the program's other sounds.
     pub fn volume(&mut self, percent: u32) {
         unsafe { sys::apx_audio_volume(percent.min(100)) };
+    }
+
+    /// The film's length: the header's, or for a film that was not closed, what walking it finds.
+    pub fn length_ms(&mut self) -> Result<u32, AviError> {
+        if self.info.ms == 0 {
+            self.map(u32::MAX, u32::MAX)?;
+            self.info.ms = (self.marks.frames as u64 * self.frame_us / 1000) as u32;
+        }
+        Ok(self.info.ms)
+    }
+
+    /// Maps the film up to these.
+    fn map(&mut self, frame: u32, sample: u32) -> Result<(), CardError> {
+        let video = self.video.stream;
+        let sound = self.sound.as_ref().map(|s| (s.cursor.stream, s.channels));
+        if self.marks.at == 0 {
+            self.marks.at = self.movi.0;
+            if read_index(&mut self.video.file, self.movi, &mut self.marks, video, sound)? {
+                return Ok(());
+            }
+            self.marks = Marks { at: self.movi.0, ..Marks::default() };
+        }
+        let mut n = 0u32;
+        while !self.marks.whole && (self.marks.frames <= frame || sound.is_some() && self.marks.samples <= sample) {
+            let at = self.marks.at;
+            let Some((id, length, kind)) = (if at + 8 <= self.movi.1 { chunk_at(&mut self.video.file, at)? } else { None }) else {
+                self.marks.whole = true;
+                break;
+            };
+            if &id == b"LIST" && &kind == b"rec " {
+                self.marks.at += 12;
+                continue;
+            }
+            if length > self.movi.1 - at - 8 {
+                self.marks.whole = true;
+                break;
+            }
+            self.marks.add(&id, at, length as u32, video, sound);
+            self.marks.at = at + 8 + length + (length & 1);
+            n += 1;
+            if n % 64 == 0 {
+                crate::service();
+            }
+        }
+        Ok(())
+    }
+
+    /// Goes to this time of the film, or as near its end as there is a picture: the next [`poll`](Self::poll) gives the picture
+    /// there, also while paused, and play goes on from there, the sound too. Returns where it is.
+    pub fn seek(&mut self, ms: u32) -> Result<u32, AviError> {
+        let rate = self.sound.as_ref().map_or(0, |s| s.rate as u64);
+        let samples_at = |frame: u32| (frame as u64 * self.frame_us * rate / 1_000_000).min(u32::MAX as u64) as u32;
+        let mut frame = (ms as u64 * 1000 / self.frame_us).min(u32::MAX as u64 - 1) as u32;
+        let sample = samples_at(frame);
+        self.map(frame, sample)?;
+        if self.marks.frames == 0 {
+            return Ok(self.ms());
+        }
+        frame = frame.min(self.marks.frames - 1);
+        let sample = (frame as u64 * self.frame_us * rate / 1_000_000) as u32;
+
+        let (before, header) = mark(&self.marks.video, frame);
+        (self.video.at, self.video.end) = (header as u64, self.movi.1);
+        for _ in before..frame {
+            self.video.next(|k| k == b"dc" || k == b"db")?;
+        }
+        (self.frames, self.shown, self.video_done) = (frame as u64, false, false);
+        (self.base_us, self.from) = (frame as u64 * self.frame_us, Instant::now());
+
+        let marks = &self.marks;
+        if let Some(s) = &mut self.sound {
+            if s.running {
+                unsafe { sys::apx_audio_stop() };
+            }
+            (s.running, s.ran_out, s.next, s.start, s.length) = (false, false, 0, [0; 2], [0; 2]);
+            (s.read, s.base, s.left, s.done) = (sample as u64, sample as u64, 0, false);
+            s.cursor.at = self.movi.1;
+            if !marks.sound.is_empty() {
+                let (mut before, header) = mark(&marks.sound, sample);
+                s.cursor.at = header as u64;
+                while let Some((pos, length)) = s.cursor.next(|k| k == b"wb")? {
+                    let n = length / (2 * s.channels);
+                    if before + n > sample {
+                        let skip = (sample - before) * 2 * s.channels;
+                        (s.pos, s.left) = (pos + skip as u64, length - skip);
+                        break;
+                    }
+                    before += n;
+                }
+            }
+        }
+        Ok((self.base_us / 1000) as u32)
     }
 
     /// For a look at the pictures alone: the speaker is not touched.

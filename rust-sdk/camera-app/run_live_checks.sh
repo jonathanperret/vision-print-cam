@@ -85,7 +85,12 @@ fsck() { dd if="$1" of=$OUT/volume.bin bs=512 skip=2048 2> /dev/null
     if command -v fsck_msdos > /dev/null; then fsck_msdos -n $OUT/volume.bin; else fsck.fat -n $OUT/volume.bin; fi; }
 if command -v fsck_msdos > /dev/null || command -v fsck.fat > /dev/null; then
     for image in $OUT/full/disk.img $OUT/after-notice.img $OUT/after-print.img $OUT/after-video.img; do
-        fsck $image > $OUT/fsck.txt 2>&1 && echo "fsck $image: clean" || { echo "PROBLEM: fsck $image"; cat $OUT/fsck.txt; }
+        # the log grows without the computer being told (apx::card::unnoticed): what it read last may have the log's new size
+        # and not yet its new cluster
+        if fsck $image > $OUT/fsck.txt 2>&1; then echo "fsck $image: clean"
+        elif grep -q 'size of /CAMERA.LOG' $OUT/fsck.txt && [ "$(grep -ciE 'warning: [a-z]|error|truncate|lost|cross' $OUT/fsck.txt)" -le 3 ]; then
+            echo "fsck $image: only the growing log's size"
+        else echo "PROBLEM: fsck $image"; cat $OUT/fsck.txt; fi
     done
 else
     echo "no fsck for FAT here: the images are not checked"

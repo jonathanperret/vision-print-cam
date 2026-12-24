@@ -1,6 +1,6 @@
 /* The kernel, linked on its own: any name it does not find in itself stops the link, so nothing it does can depend on the menu.
- * 24 KB at the top of the RAM, below the 32 KB of the stack (../launcher.ld). */
-MEMORY { KERNEL (rwx) : ORIGIN = 0x023f2000, LENGTH = 24K }
+ * 28 KB at the very top of the RAM, above the stack (../launcher.ld). */
+MEMORY { KERNEL (rwx) : ORIGIN = 0x023f9000, LENGTH = 28K }
 SECTIONS {
  __kernel_start = ORIGIN(KERNEL);
  .record : { KEEP(*(.record)) } > KERNEL
