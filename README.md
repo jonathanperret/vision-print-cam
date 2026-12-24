@@ -48,7 +48,7 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 |---|---|
 | `tools/` | Host side, Python: USB layer and root broker (`camusb.py`), read-only dump (`camdump.py`), RAM launcher (`ramlaunch.py`), talking to a running image (`apxd.py`), toolchain build script |
 | `emu/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
-| `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; and Sunday Drive (`drive/`, a driving game in French) |
+| `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; Sunday Drive (`drive/`, a driving game in French); and Windup Post (`windup/`, a game seen from above, emulator only so far) |
 | `rust-sdk/launcher/` | Starting programs from the memory card, without a computer (run on the camera) |
 | `appotech-sdk/` | The SDK (submodule), with our board `vision-211646` |
 | `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |

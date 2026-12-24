@@ -24,7 +24,7 @@ The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `
 ## The programs
 
 Each program's `make` also makes its `.APX` file: `HELLO` (`example`), `DEMO`, `PREVIEWR` (`preview-rs`), `KEYS` (`keymeasure`), `DEVICES`,
-`PD1000` and `DRIVE` in their `build/` folders, and `DOOM` in `doom/image/` (it holds the game data). All but `PREVIEWR` are in Git.
+`PD1000`, `DRIVE` and `WINDUP` in their `build/` folders, and `DOOM` in `doom/image/` (it holds the game data). All but `PREVIEWR` are in Git.
 
 ## Starting at power-on (removed)
 
