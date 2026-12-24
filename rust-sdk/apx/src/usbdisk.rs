@@ -17,7 +17,8 @@
 //! While it exists, [`Card::mount`] answers [`CardError::InUse`]. See [`crate::usb`] for the debug link.
 //!
 //! The program's Makefile needs the card's C (see `../devices/Makefile`) and the SDK's USB built with `-DAPX_USB_MSC=1`,
-//! `msc_device.c` in and `msc_disk.c` out (its callbacks are [`crate::usb`]'s).
+//! `msc_device.c` in, **compiled without `-flto`** (else its empty default callbacks stay, silently), and `msc_disk.c` out (its
+//! callbacks are [`crate::usb`]'s).
 use crate::card::{Card, CardError};
 use crate::time::{Instant, TICK_HZ};
 use crate::usb::{self, Link, Watch};

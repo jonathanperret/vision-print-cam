@@ -126,6 +126,7 @@ fn usage() -> ! {
          \x20 --te-ms MS            the panel's tearing-effect line, one event per MS (invented) [VPCEMU_TE_MS]\n\
          \x20 --sd FILE             an invented SD card holding this image (whole card, sector 0 first; SDHC, size rounded up to 512 KiB) [VPCEMU_SD]\n\
          \x20 --sd-out FILE         at the end, write the card image there if the image wrote to it [VPCEMU_SD_OUT]\n\
+         \x20 --usb DIR             a USB host on the cable (core/src/usbhost.rs); what it receives is written to DIR\n\
          \x20 --scene FILE          the capture block sends this 640 x 480 picture (binary PGM, raw luma, or colour PPM) instead of its test pattern\n\
          \x20 --selfie-scene FILE   the same for the selfie lens (sensor 1) alone; without it both lenses see --scene\n\
          \x20 (VPCEMU_DUMP=ADDR:LEN:FILE is --dump with LEN in decimal, as in the C copies)\n"
@@ -335,6 +336,7 @@ fn main() {
     let mut trace_files: [Option<String>; 3] = [None, None, None];
     let mut paper_png: Option<String> = None;
     let mut sd_out: Option<String> = None;
+    let mut usb_out: Option<String> = None;
     let mut flash_out: Option<String> = None;
     let mut flash_id: Option<[u8; 3]> = None;
     // the C copies' environment variables
@@ -494,6 +496,7 @@ fn main() {
                 lab_on = true;
             }
             "--sd-out" => sd_out = Some(value()),
+            "--usb" => usb_out = Some(value()),
             "--scene" | "--selfie-scene" => {
                 let file = value();
                 let data = fs::read(&file).unwrap_or_else(|_| die(format!("cannot open {}", file)));
@@ -559,6 +562,9 @@ fn main() {
             emu.host.traces[k] = Some(BufWriter::new(f));
         }
     }
+    if usb_out.is_some() {
+        emu.usb_attach();
+    }
     if lab_on {
         emu.set_lab(lab);
     }
@@ -614,11 +620,11 @@ fn main() {
     if entry.is_none() {
         eprintln!("vpcemu: interrupts by line {:?}, enabled lines {:08x}", run.emu.stock_irq_counts(), run.emu.stock_irq_enabled());
     }
-    end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref(), flash_out.as_deref());
+    end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref(), flash_out.as_deref(), usb_out.as_deref());
 }
 
 /// After the run: the bench models' closing lines and files, memory dumps.
-fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&str>, sd_out: Option<&str>, flash_out: Option<&str>) {
+fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&str>, sd_out: Option<&str>, flash_out: Option<&str>, usb_out: Option<&str>) {
     let e = &mut run.emu;
     e.lab_finish();
     if let Some((commands, read, written)) = e.sd_counts() {
@@ -640,6 +646,23 @@ fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&st
             }
             _ => eprintln!("vpcemu: flash not changed: {} left alone", path),
         }
+    }
+    if let (Some(dir), Some(got)) = (usb_out, e.usb_results()) {
+        let write = |name: String, data: &[u8]| {
+            let path = format!("{dir}/{name}");
+            fs::write(&path, data).unwrap_or_else(|_| die(format!("cannot write {}", path)));
+        };
+        let _ = fs::create_dir_all(dir);
+        for (i, (w, h, jpeg)) in got.frames.iter().enumerate() {
+            write(format!("frame{:02}-{w}x{h}.jpg", i + 1), jpeg);
+        }
+        if !got.audio.is_empty() {
+            write("audio.raw".into(), &got.audio);
+        }
+        if !got.block0.is_empty() {
+            write("block0.bin".into(), &got.block0);
+        }
+        eprintln!("vpcemu: USB host: {} video frames, {} audio bytes, written to {dir}", got.frames.len(), got.audio.len());
     }
     for f in e.host.traces.iter_mut().flatten() {
         let _ = f.flush();

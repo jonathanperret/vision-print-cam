@@ -21,7 +21,7 @@
 //! }
 //! ```
 #![no_std]
-#![cfg_attr(any(feature = "sensor", feature = "printer"), feature(asm_experimental_arch))]
+#![feature(asm_experimental_arch)]
 
 extern crate alloc;
 

@@ -102,8 +102,9 @@ $(BUILD)/tusb/tusb_fifo.o: $(TINYUSB)/common/tusb_fifo.c | $(BUILD)/tusb
 	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
 $(BUILD)/tusb/usbd.o: $(TINYUSB)/device/usbd.c | $(BUILD)/tusb
 	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
+# Without LTO: its weak callbacks must stay weak, for apx's (usb.rs) to take their place.
 $(BUILD)/tusb/msc_device.o: $(TINYUSB)/class/msc/msc_device.c | $(BUILD)/tusb
-	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
+	$(CC) $(SDK_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
 $(BUILD)/tusb/video_device.o: $(TINYUSB)/class/video/video_device.c | $(BUILD)/tusb
 	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
 $(BUILD)/sdk/usb_all.o: $(TUSB_UNIT) | $(BUILD)/sdk

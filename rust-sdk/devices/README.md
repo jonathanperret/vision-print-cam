@@ -13,10 +13,21 @@ one-bit card driver (`re/sd-pins.md`); and the flash set-up, which writes the sa
 | UP | print a page of text and greys |
 | DOWN | move the paper on, 80 lines |
 | M | the other lens |
-| BACK | what the flash and the card hold |
+| BACK | what the flash and the card hold; on that page SHUTTER is the USB disk and PRINT the webcam (emulator only) |
 | POWER held 3 s | off: the screen goes dark at 3 s, the camera switches off when the key is let go |
 
 Only SHUTTER writes to the card: a new file, and the directory the first time. Nothing can write the flash.
+
+## USB (emulator only)
+
+On the BACK page:
+
+- **SHUTTER, the card as a USB disk** (`apx::usbdisk`): the program gives the card to the computer, and mounts it again
+  when the computer ejects it or the cable is pulled. Eject before pulling: an unmount alone is not seen.
+- **PRINT, webcam** (`apx::webcam`): 640 x 480 or 320 x 240 Motion JPEG and a microphone (here a 1 kHz tone, not the real
+  one). M changes lens, BACK leaves, as does pulling the cable.
+
+While either runs the debug link of `tools/apxd.py` is gone; it comes back afterwards.
 
 ## Using the modules
 
@@ -46,7 +57,7 @@ let mut header = [0; 512];
 Flash::open()?.read(0, &mut header)?;               // read only
 ```
 
-The card and flash modules need their C files linked; the [Makefile](Makefile) names them. What the modules enforce, so that programs need not know:
+The card, flash and USB modules need their C files linked; the [Makefile](Makefile) names them. What the modules enforce, so that programs need not know:
 
 - **Printer and sensors share two pins** (PD13, PD15): a job is refused (`CameraRunning`) while the capture runs, and the sensors do not
   start if the head's supply reads on.
