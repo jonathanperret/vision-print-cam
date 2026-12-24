@@ -51,9 +51,9 @@ usbdisk = ["card"]
 # Full-size pictures one after the other (Camera::poll_video). Buffer: 450 KB more in .large_buffer.
 video = ["camera"]
 # A webcam with microphone (-DAPX_USB_MSC=1 -DAPX_USB_UVC=1 -DAPX_USB_UAC=1; uvc.c, uac.c, msc_device.c, video_device.c).
-# Buffers: 192 KB.
+# Buffers: 192 KB besides the camera's.
 webcam = ["video"]
-# AVI files: recording and playing video (src/avi). Plays on the speaker with audio.c. Buffers: 90 KB.
+# AVI files: recording and playing video (src/avi). Plays on the speaker with audio.c. Buffers: 150 KB.
 avi = ["card", "jpeg", "video"]
 
 [dependencies]

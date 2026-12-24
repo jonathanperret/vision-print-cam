@@ -226,7 +226,7 @@ impl App {
                 status = rec.video(&mut self.jpeg, frame.luma(), frame.chroma(), 60)?;
                 drop(frame);
                 if let Some(latest) = self.camera.latest() {
-                    self.board.display.present_latest(&latest, true);
+                    self.board.display.present_latest(&latest, true, None);
                 }
                 pictures += 1;
                 busy = busy.max(t.ms_since());

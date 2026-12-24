@@ -2,7 +2,7 @@
 //! once into a queue in RAM, so that the next one can be taken; the queue is written a piece at a time ([`Store::step`]), so that
 //! the live picture can run meanwhile. The card is with the file while one is being written.
 use crate::settings::{self, Settings};
-use alloc::{collections::VecDeque, format, string::String, vec, vec::Vec};
+use alloc::{collections::VecDeque, format, string::String, vec::Vec};
 use core::ops::Range;
 use apx::{
     camera::{PHOTO_HEIGHT, PHOTO_WIDTH, Photo},
@@ -45,8 +45,8 @@ pub enum Refused {
     Failed(CardError),
 }
 
-/// Room for photos not yet written, on the heap (which has the camera's second 640 x 480 picture too): twelve of 64 KB, about
-/// eighteen as they mostly are.
+/// Room for photos not yet written, on the heap: twelve of 64 KB, about eighteen as they mostly are. The rest of the heap
+/// is for the camera's second 640 x 480 picture and the video recorder's buffers (582 KB).
 const QUEUE_BYTES: usize = 768 * 1024;
 /// The card's transfers like their alignment.
 #[repr(C, align(32))]
@@ -60,12 +60,12 @@ fn part(memory: &mut [Block], piece: Range<usize>) -> &mut [u8] {
 }
 
 /// Where `length` bytes go in a ring of which `queue` is in use: each piece in one part, from a multiple of 32.
-fn room(queue: &VecDeque<Range<usize>>, length: usize) -> Option<usize> {
-    let (Some(first), Some(last)) = (queue.front(), queue.back()) else { return (length <= QUEUE_BYTES).then_some(0) };
+fn room(queue: &VecDeque<Range<usize>>, size: usize, length: usize) -> Option<usize> {
+    let (Some(first), Some(last)) = (queue.front(), queue.back()) else { return (length <= size).then_some(0) };
     let head = last.end.next_multiple_of(32);
     if last.start < first.start {
         (head + length <= first.start).then_some(head)
-    } else if head + length <= QUEUE_BYTES {
+    } else if head + length <= size {
         Some(head)
     } else {
         (length <= first.start).then_some(0)
@@ -79,7 +79,13 @@ const QUALITY: u8 = 90;
 
 impl Store {
     pub fn new() -> Store {
-        let memory = vec![Block([0; 32]); QUEUE_BYTES / 32];
+        // without its memory the camera still works: every photo is then refused, with a message
+        let mut memory = Vec::new();
+        if memory.try_reserve_exact(QUEUE_BYTES / 32).is_ok() {
+            memory.resize(QUEUE_BYTES / 32, Block([0; 32]));
+        } else {
+            println!("camera: no memory for the photos' queue");
+        }
         Store { jpeg: Jpeg::take().unwrap(), card: None, next: None, memory, queue: VecDeque::new(), job: None, later: None }
     }
     pub fn present(&self) -> bool {
@@ -192,7 +198,7 @@ impl Store {
             Refused::Failed(CardError::Other(0))
         })?;
         let length = data.len();
-        let start = room(&self.queue, length).ok_or(Refused::Full)?;
+        let start = room(&self.queue, size_of_val(&self.memory[..]), length).ok_or(Refused::Full)?;
         part(&mut self.memory, start..start + length).copy_from_slice(self.jpeg.encoded(data));
         self.queue.push_back(start..start + length);
         println!("camera: encoded {length} bytes in {} ms, {} to write", from.ms_since(), self.queue.len());

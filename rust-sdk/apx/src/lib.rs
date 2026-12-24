@@ -86,6 +86,8 @@ pub mod usb;
 pub mod usbdisk;
 #[cfg(feature = "webcam")]
 pub mod webcam;
+#[cfg(feature = "video")]
+pub mod exposure;
 
 use core::sync::atomic::{AtomicBool, Ordering};
 

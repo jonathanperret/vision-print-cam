@@ -302,6 +302,12 @@ impl Jpeg {
         Ok(&self.input[start..HEAD_ROOM + n])
     }
 
+    /// Encodes to where [`Self::input`] has `HEAD_ROOM` bytes before it: the video recorder writes chunk headers there.
+    #[cfg(feature = "avi")]
+    pub(crate) fn encode_at_head(&mut self, luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8) -> Result<usize, JpegError> {
+        hw::encode(luma, chroma, width, height, quality, &mut self.input[HEAD_ROOM..])
+    }
+
     /// [`encode_photo`](Self::encode_photo) for a caller that writes the file out in pieces: returns where it is, for
     /// [`encoded`](Self::encoded). Good until the next call that encodes or decodes.
     pub fn encode_photo_to(&mut self, luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8, date: Option<&DateTime>) -> Result<core::ops::Range<usize>, JpegError> {
@@ -312,12 +318,6 @@ impl Jpeg {
     }
     pub fn encoded(&self, at: core::ops::Range<usize>) -> &[u8] {
         &self.input[at]
-    }
-
-    /// Encodes to where [`Self::input`] has `HEAD_ROOM` bytes before it: the video recorder writes chunk headers there.
-    #[cfg(feature = "avi")]
-    pub(crate) fn encode_at_head(&mut self, luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8) -> Result<usize, JpegError> {
-        hw::encode(luma, chroma, width, height, quality, &mut self.input[HEAD_ROOM..])
     }
 
     /// The size of the picture in a file.

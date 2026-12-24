@@ -59,6 +59,10 @@ pub fn palette() -> Palette {
 pub trait Canvas {
     /// One pixel: `cover` 0 (background) to 3 (all foreground).
     fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8);
+    /// A key's picture, its top left at (x, y). On a plain page: a disc of the style's colour with the symbol cut out of it.
+    fn key(&mut self, key: Key, size: IconSize, x: i32, y: i32, s: Style) {
+        key.shades(size, x, y, |x, y, level| self.dot(x, y, s, level));
+    }
     fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, s: Style) {
         for y in y..y + h {
             for x in x..x + w {
@@ -101,6 +105,20 @@ impl Canvas for Planes<'_> {
             self.1[c + 1] = u;
         }
     }
+    /// Over a picture: a white disc with the symbol dark on it, whatever the style.
+    fn key(&mut self, key: Key, size: IconSize, x: i32, y: i32, _: Style) {
+        key.pixels(size, x, y, |x, y, cover, light| {
+            if x as u32 >= WIDTH as u32 || y as u32 >= 240 {
+                return;
+            }
+            let (x, y, cover, light) = (x as usize, y as usize, cover as u32, light as u32);
+            let at = &mut self.0[y * WIDTH + x];
+            *at = ((*at as u32 * (3 - cover) + 235 * light + 24 * (cover - light)) / 3) as u8;
+            if cover >= 2 {
+                self.1[y / 2 * WIDTH + (x & !1)..][..2].fill(128);
+            }
+        });
+    }
 }
 
 impl Planes<'_> {
@@ -126,6 +144,10 @@ impl Canvas for Live<'_, '_> {
     fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8) {
         let (luma, chroma) = self.0.planes_mut();
         Planes(luma, chroma).dot(x, y, s, cover);
+    }
+    fn key(&mut self, key: Key, size: IconSize, x: i32, y: i32, s: Style) {
+        let (luma, chroma) = self.0.planes_mut();
+        Planes(luma, chroma).key(key, size, x, y, s);
     }
 }
 
@@ -175,7 +197,7 @@ pub fn text(d: &mut impl Canvas, font: &Font, s: &str, mut x: i32, y: i32, style
     for c in s.chars() {
         if let Some(key) = Key::from_marker(c) {
             let size = key_size(font);
-            key.dots(size, x, if size == IconSize::Large { y } else { y + 1 }, |x, y| d.dot(x, y, style, 3));
+            d.key(key, size, x, y, style);
             x += size.advance();
             continue;
         }
@@ -293,6 +315,12 @@ impl Canvas for Doubled<'_> {
         for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
             self.0.dot(2 * x + dx, 2 * y + dy, s, cover);
         }
+    }
+    fn key(&mut self, key: Key, size: IconSize, x: i32, y: i32, _: Style) {
+        key.pixels(size, x, y, |x, y, cover, light| {
+            self.dot(x, y, Style::Text, light);
+            self.dot(x, y, Style::Dim, cover - light);
+        });
     }
 }
 

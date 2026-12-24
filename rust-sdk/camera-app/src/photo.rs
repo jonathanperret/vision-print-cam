@@ -347,7 +347,7 @@ pub fn card_trouble(t: &'static crate::lang::Texts, e: CardError) -> &'static st
 /// Over the photo while it prints: a printer on the left; on the right, the side of that key, BACK and a stop sign.
 fn strip(d: &mut impl Canvas) {
     ui::icon(d, Icon::Printer, 8, 9, 1, Style::Text);
-    KeyIcon::Back.dots(IconSize::Large, 262, 6, |x, y| d.dot(x, y, Style::Text, 3));
+    d.key(KeyIcon::Back, IconSize::Large, 262, 6, Style::Text);
     d.rect(292, 8, 16, 16, Style::Text);
 }
 
