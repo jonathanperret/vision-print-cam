@@ -1,0 +1,19 @@
+[package]
+name = "jt5295"
+version = "0.1.0"
+edition = "2024"
+description = "The AppoTech JT5295 of the Vision Print Camera 211646, in Rust: start-up, clock, and one driver per device"
+publish = false
+
+[lib]
+test = false
+bench = false
+
+[features]
+# Off for a program linked by itself that brings its own (the launcher's kernel).
+default = ["rt", "global-allocator"]
+# The entry point, the exception handlers, the arithmetic routines: what a program needs to start.
+rt = []
+global-allocator = []
+
+[dependencies]

@@ -1,0 +1,88 @@
+//! The start of a program. It is entered by the BootROM's loader or the launcher's kernel at 96 MHz, with their stack and return address;
+//! or by code from the flash, which then has set r7 to 'SPIB' (apx_spi_entry of the C SDK; not used yet). It calls the program's `main`.
+use crate::{cache, clock, exception, heap, println, service, time, watchdog};
+
+core::arch::global_asm!(
+    ".nodelay",
+    ".section .text.entry, \"ax\"",
+    ".global _start",
+    ".type _start, @function",
+    "_start:",
+    "l.movhi r10, hi(entry_context)",
+    "l.ori r10, r10, lo(entry_context)",
+    "l.sw 0(r10), r1",
+    "l.sw 4(r10), r9",
+    // the external interrupts off (bit 1 of the status register), the rest of it as it is
+    "l.ori r4, r0, 0x18",
+    "l.mfspr r5, r4, 0",
+    "l.addi r6, r0, -3",
+    "l.and r5, r5, r6",
+    "l.mtspr r4, r5, 0",
+    "l.movhi r1, hi(__stack_top)",
+    "l.ori r1, r1, lo(__stack_top)",
+    "l.jal rt_start",
+    "l.nop",
+);
+
+/// The stack pointer and the return address at the entry. Not cleared with the other variables.
+#[unsafe(no_mangle)]
+#[unsafe(link_section = ".noinit")]
+static mut entry_context: [u32; 2] = [0; 2];
+
+/// The loader's stack pointer, which it wants back.
+pub(crate) fn loader_stack() -> u32 {
+    unsafe { (&raw const entry_context as *const u32).read_volatile() }
+}
+
+unsafe extern "C" {
+    static mut __bss_start: u32;
+    static __bss_end: u32;
+    static mut __stack_bottom: u32;
+    fn main() -> i32;
+}
+
+/// The least the stack ever had left, in bytes. It is painted at the start.
+pub fn stack_left() -> usize {
+    let bottom = &raw const __stack_bottom;
+    let mut n = 0;
+    while unsafe { bottom.add(n).read_volatile() } == PAINT {
+        n += 1;
+    }
+    4 * n
+}
+const PAINT: u32 = 0xa5a5_a5a5;
+
+#[unsafe(no_mangle)]
+extern "C" fn rt_start() -> ! {
+    unsafe {
+        let here = 0u32;
+        let (mut p, end) = (&raw mut __stack_bottom, &raw const here as usize - 512);
+        while (p as usize) < end {
+            p.write_volatile(PAINT);
+            p = p.add(1);
+        }
+        cache::enable();
+        let mut p = &raw mut __bss_start;
+        while (p as usize) < &raw const __bss_end as usize {
+            p.write_volatile(0);
+            p = p.add(1);
+        }
+    }
+    exception::boot();
+    exception::install();
+    watchdog::start();
+    if !clock::start() {
+        watchdog::reset();
+    }
+    time::init();
+    heap::init();
+    if let Some(crash) = exception::previous() {
+        println!("previous run died in CPU exception {:#x} ({}): {crash:x?}", crash.vector, exception::name(crash.vector));
+    }
+    unsafe { main() };
+    println!("main returned");
+    loop {
+        service::poll();
+        service::waiting();
+    }
+}
