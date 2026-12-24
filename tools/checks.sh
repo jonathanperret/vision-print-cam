@@ -24,6 +24,8 @@ for name in "$@"; do
     (cd "$dir" && $run) > "$OUT/$name.txt" 2>&1 < /dev/null; status=$?
     lines=$(grep -E '^PROBLEM|PROBLEMS|problems: *[^ n]|^FAIL|DIFFERENCES|TRACES DIFFER|No such file|Traceback' "$OUT/$name.txt" | grep -vE "$EXPECTED")
     if [ $status = 0 ] && [ -z "$lines" ]; then echo "ok    $name ($((SECONDS - start)) s)"
+        # the card images are most of what a suite leaves, about 1 GB; kept if it failed
+        find "$dir/emu-out" -type f \( -name '*.img' -o -name fill.bin \) -delete 2>/dev/null
     else echo "FAIL  $name: exit $status ($((SECONDS - start)) s)"; echo "$lines" | head -20; tail -5 "$OUT/$name.txt" | cut -c1-300; bad=1; fi
     grep -hE 'unaligned access|unknown instruction' -r "$OUT/$name.txt" "$dir/emu-out" --include='*.txt' --include='*.log' 2>/dev/null | sort | uniq -c | head -10
 done
