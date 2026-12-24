@@ -126,7 +126,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 |---|---|
 | `CAMERA-TESTS.md` | Tests still to run on the camera, and their precautions |
 | `HISTORY.md` | How each result was obtained, in detail, up to 2026-12-23 |
-| **Host tools** `tools/` | `program_file.py` makes and shows program files; `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`) |
+| **Host tools** `tools/` | `program_file.py` makes and shows program files, and puts in their picture for the launcher (`thumbnail.png` in the program's folder); `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`) |
 | `emu/` | The emulator, native and in a web page. `vpcemu FILE.elf` for our programs; with no program it boots the flash, the stock firmware by default. No special cases for one program (owner, 2026-12-23). Its README lists the options, and what is measured, inferred or **invented** |
 | `appotech-sdk/` | The SDK all our images build on, the DOOM port included, with research notes (`research/*.md`) |
 | `dumps/` | `stock-flash.bin` (the restore image, sha256 `10a80f9b…987c`; original in `~/Backups/print-camera-211646/`) and `bootrom.bin` |
@@ -136,7 +136,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `rust-sdk/launcher/` | Lists the card's `APPS` folder and starts programs; `re/video/MOV00001.AVI` starts it from the card alone. Ran both from the clip and over USB (owner, 2026-12-24), card reading in Rust included (`kernel/`). The kernel stays in RAM from `0x023f2000` while a program runs: POWER held 3 s (`apx::exit()`) goes back to the list if `APPS/launcher.elf` is on the card, of the same build, and else turns the camera off. Ran (owner, 2026-12-24) |
 | `rust-sdk/demo/`, `preview-rs/`, `keymeasure/` | Demo; live preview; key ladder measurements. Ran (the demo and keymeasure builds in Git are newer) |
 | `rust-sdk/devices/` | Example using sensors, printer, card and flash together. Ran |
-| `rust-sdk/camera-app/` | The camera's own application, the stock firmware's functions in Rust: photo, settings. Its first Photo page ran; its README says what is not in yet |
+| `rust-sdk/camera-app/` | The camera's own application, the stock firmware's functions in Rust: photo, video, play back, settings, USB disk, webcam. Its first Photo page ran; its README says what is emulator only |
 | `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's game, published with their agreement. Ran |
 | `rust-sdk/drive/` | Sunday Drive, a 3D driving game, in French. Ran (the build in Git is newer) |
 | `rust-sdk/windup/` | Windup Post, a game of parcels in a toy town seen from above, with pictures taken by the player and a printed sheet, in French or English. Ran |

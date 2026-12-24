@@ -52,8 +52,7 @@ SDKDEFS := -DAPX_NO_STORAGE_COMMAND -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID
     -DAPX_CPU_MHZ=$(CPU_MHZ) -DAPX_SPI_TRACE=0 -DAPX_TRACE_KEEP_WDT=0 -DAPX_LAUNCH_SETTLE_TICKS=0 -DAPX_LAUNCH_TRACE_MODE=0 \
     -DAPX_NO_CACHE_ENABLE=0 -DAPX_USB_ENUM_TIMEOUT_TICKS=0 -DAPX_SPI_TRACE_RING_ONLY=0 -DAPX_LVGL_INSTRUMENT=0 \
     -DAPX_LAUNCH_READS=0 -DAPX_LAUNCH_WDT_STOP=0 '-DAPX_LAUNCH_READ_LIST=0xd800' \
-    -DAPX_USB_TINYUSB=1 -DAPX_USB_MSC=0 -DAPX_USB_UVC=0 -DAPX_USB_UAC=0 \
-    -DAPX_ADC_SPARSE_POLL=1
+    -DAPX_USB_TINYUSB=1 -DAPX_USB_MSC=0 -DAPX_USB_UVC=0 -DAPX_USB_UAC=0
 SDKINC  := -I$(SDK)/include -I$(SDK)/boards/$(BOARD) -I$(SDK)/third_party/fatfs -I$(SDK)/src/tusb -isystem $(TINYUSB)
 SDK_CFLAGS := -g $(OPT_SDK) $(COMMON) -Werror $(SDKINC) $(SDKDEFS)
 SDK_LTO_CFLAGS := $(SDK_CFLAGS) -flto -fuse-linker-plugin
@@ -106,9 +105,9 @@ test:
 	cd core && cargo test
 
 # The program: what is kept in Git, put on a memory card and started. The format is described in program_file.py.
-$(BUILD)/drive.elf: $(BUILD)/drive-linked.elf $(ROOT)/tools/program_file.py
+$(BUILD)/drive.elf: $(BUILD)/drive-linked.elf $(ROOT)/tools/program_file.py thumbnail.png
 	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/drive.clock-check.json
-	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID)
+	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID) --thumbnail thumbnail.png
 
 clean:
 	rm -rf $(BUILD) target

@@ -101,8 +101,9 @@ $(BUILD)/tusb/tusb.o: $(TINYUSB)/tusb.c | $(BUILD)/tusb
 	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
 $(BUILD)/tusb/tusb_fifo.o: $(TINYUSB)/common/tusb_fifo.c | $(BUILD)/tusb
 	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
+# Without LTO as well: apx's usblink.rs takes the place of its empty vendor request callback.
 $(BUILD)/tusb/usbd.o: $(TINYUSB)/device/usbd.c | $(BUILD)/tusb
-	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
+	$(CC) $(SDK_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
 # Without LTO: its weak callbacks must stay weak, for apx's (usb.rs) to take their place.
 $(BUILD)/tusb/msc_device.o: $(TINYUSB)/class/msc/msc_device.c | $(BUILD)/tusb
 	$(CC) $(SDK_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
@@ -131,9 +132,9 @@ $(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappo
 	$(SIZE) $@
 
 # The program: what is kept in Git, put on a memory card and started. The format is described in program_file.py.
-$(BUILD)/$(NAME).elf: $(BUILD)/$(NAME)-linked.elf $(ROOT)/tools/program_file.py
+$(BUILD)/$(NAME).elf: $(BUILD)/$(NAME)-linked.elf $(ROOT)/tools/program_file.py thumbnail.png
 	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/$(NAME).clock-check.json
-	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID)
+	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID) --thumbnail thumbnail.png
 
 clean:
 	rm -rf build target

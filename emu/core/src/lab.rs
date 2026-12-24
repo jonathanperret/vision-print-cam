@@ -68,7 +68,7 @@ pub struct LabOptions {
     pub write_trace: bool,
     pub adc1: Option<u32>,
     /// (from time, value): ADC 1 reads value from that emulated time on (VPCEMU_ADC1_AT=T:n).
-    pub adc1_at: Option<(f64, u32)>,
+    pub adc1_at: Vec<(f64, u32)>,
     pub timer3: bool,
     /// Interrupts for RAM images: the words of irq.rs, checked when set.
     pub irq: Option<String>,
@@ -105,7 +105,7 @@ impl Default for LabOptions {
             spr: Vec::new(),
             write_trace: false,
             adc1: None,
-            adc1_at: None,
+            adc1_at: Vec::new(),
             timer3: false,
             irq: None,
             paper_sensor: None,
@@ -152,7 +152,7 @@ impl LabOptions {
             "SD_EJECT" => self.sd_eject = Some(num(value)?),
             "ADC1_AT" => {
                 let (t, n) = value.split_once(':').ok_or("ADC1_AT: T:n expected")?;
-                self.adc1_at = Some((num(t)?, num(n)?));
+                self.adc1_at.push((num(t)?, num(n)?));
             }
             "TIMER3" => self.timer3 = value != "0",
             "IRQ" => {
@@ -402,12 +402,9 @@ impl<H: Host> Emu<H> {
     /// ADC channel 1, if modelled.
     pub(crate) fn lab_adc1(&self) -> Option<u32> {
         let lab = self.lab.as_ref()?;
-        if let Some((from, value)) = lab.opt.adc1_at {
-            if self.now() >= from {
-                return Some(value);
-            }
-        }
-        lab.opt.adc1
+        let now = self.now();
+        let step = lab.opt.adc1_at.iter().filter(|(from, _)| now >= *from).max_by(|a, b| a.0.total_cmp(&b.0));
+        step.map(|&(_, value)| value).or(lab.opt.adc1)
     }
 
     fn timer3_count(&self, lab: &Lab) -> u32 {
@@ -912,6 +909,7 @@ impl<H: Host> Emu<H> {
                 if lab.dvp_capturing {
                     lab.dvp_capturing = false;
                     if let Some(s) = self.sensor_current(lab) {
+                        auto_exposure(lab, s);
                         self.dvp_frame_write(lab, s);
                     }
                     self.sprv[0xb00c] |= 2;
@@ -1441,4 +1439,21 @@ fn sensor_supply_on_flash_boot() {
     assert_eq!(probe(&mut e), Some(0x39));
     e.spr_write(0x8868, 0x0e);
     assert_eq!(probe(&mut e), None);
+}
+
+/// INVENTED automatic exposure: while page 1 register 32 bit 0 is set, the lines in page 0 registers 03/04 follow the
+/// scene's mean (brighter, shorter), under the cap of page 1 register 02 (151 lines a step). The pictures do not change.
+fn auto_exposure(lab: &mut Lab, s: usize) {
+    if lab.sensor_reg[s][1][0x32] & 1 == 0 {
+        return;
+    }
+    let scene = match &lab.opt.selfie {
+        Some(own) if s == 1 => Some(own),
+        _ => lab.opt.scene.as_ref(),
+    };
+    let mean = scene.map_or(100, |p| p.iter().step_by(97).map(|&v| v as u64).sum::<u64>() / p.len().div_ceil(97).max(1) as u64);
+    let cap = lab.sensor_reg[s][1][0x02] as u64 * 151;
+    let lines = (20_000 / mean.max(1)).min(cap).max(1);
+    lab.sensor_reg[s][0][0x03] = (lines >> 8) as u8;
+    lab.sensor_reg[s][0][0x04] = lines as u8;
 }

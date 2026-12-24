@@ -43,6 +43,8 @@ pub struct Photography {
     torn: Option<Instant>,
     /// A message over the picture, and since when.
     message: Option<(String, Style, Instant)>,
+    /// A print has failed: the log is to be written soon.
+    pub trouble: bool,
 }
 
 /// Shows a page with one line in the middle.
@@ -76,6 +78,7 @@ impl Photography {
             mark: 160,
             zooming: false,
             torn: None,
+            trouble: false,
         }
     }
 
@@ -184,6 +187,10 @@ impl Photography {
         }
     }
 
+    /// The one camera, for the Video page.
+    pub fn camera(&mut self) -> &mut Camera {
+        &mut self.camera
+    }
     /// The printer's page, for a caller that fills it before [`Photography::print_picture`].
     pub fn page(&mut self) -> &mut Page {
         &mut self.page
@@ -197,16 +204,18 @@ impl Photography {
     }
 
     /// Prints the page with `picture` on the screen. The words of a failure, if any.
-    pub fn print_picture(&mut self, board: &mut Board, s: &Settings, picture: &mut Picture) -> Option<&'static str> {
+    pub fn print_picture(&mut self, board: &mut Board, s: &Settings, picture: &mut Picture) -> Option<String> {
         let (luma, chroma) = picture.planes_mut_both();
         for v in &mut luma[..STRIP * 320] {
             *v /= 5;
         }
         strip(&mut Planes(luma, chroma));
         let picture = &*picture;
-        print_page(&mut self.printer, &mut self.page, board, s, |display, from, to, rows, dim| {
+        let failure = print_page(&mut self.printer, &mut self.page, board, s, |display, from, to, rows, dim| {
             display.uncover_picture(picture, from, to, rows, dim);
-        })
+        });
+        self.trouble |= failure.is_some();
+        failure
     }
 
     /// The next pieces of the photos being saved, on any page: as many as a few milliseconds hold.
@@ -229,6 +238,7 @@ impl Photography {
     pub fn finish(&mut self, s: &Settings, store: &mut Store) {
         while store.saving() {
             apx::service();
+            apx::livedisk::serve(apx::livedisk::TURN, true);
             self.save(s, store);
         }
     }
@@ -247,7 +257,7 @@ impl Photography {
         if s.print {
             self.page.photo(&photo);
         }
-        let mut failure = None;
+        let mut failure: Option<String> = None;
         match store.start_photo(&photo) {
             Ok(()) => {
                 sound::play(0, Tone::new(Wave::Noise, 5000, 70).volume(200));
@@ -261,7 +271,7 @@ impl Photography {
             }
             Err(Refused::Failed(e)) => {
                 println!("camera: photo not saved: {e:?}");
-                failure = Some(card_trouble(t, e));
+                failure = Some(card_trouble(t, e).into());
             }
         }
         if s.print {
@@ -279,6 +289,7 @@ impl Photography {
                 let result = print_page(&mut self.printer, &mut self.page, board, s, |display, from, to, rows, dim| {
                     display.uncover(&photo, from, to, rows, dim);
                 });
+                self.trouble |= result.is_some();
                 failure = result.or(failure);
             }
         }
@@ -286,7 +297,7 @@ impl Photography {
             let _ = self.camera.resume();
         }
         match failure {
-            Some(f) => self.say(f, Style::Bad),
+            Some(f) => self.say(&f, Style::Bad),
             None if s.print => self.torn = Some(Instant::now()),
             None => self.flash = 2,
         }
@@ -295,14 +306,19 @@ impl Photography {
 
 /// Prints the page: the picture dim on the screen and uncovering as the paper comes out, along the paper, its left edge first.
 /// BACK or POWER stops the job. `uncover` shows columns of the picture: `from`, `to`, the lines, dimmed or not.
-fn print_page(printer: &mut Option<Printer>, page: &mut Page, board: &mut Board, s: &Settings, mut uncover: impl FnMut(&mut Display, usize, usize, Range<usize>, bool)) -> Option<&'static str> {
+fn print_page(printer: &mut Option<Printer>, page: &mut Page, board: &mut Board, s: &Settings, mut uncover: impl FnMut(&mut Display, usize, usize, Range<usize>, bool)) -> Option<String> {
     let t = s.lang.text();
     // the lowest level: the print's current would take the voltage lower still
     if battery::read().is_some_and(|b| b.level == 0 && !b.external) {
         println!("camera: not printed: battery low");
-        return Some(t.battery_low);
+        return Some(t.battery_low.into());
     }
-    let Some(printer) = printer.as_mut() else { return Some(t.print_error) };
+    let Some(printer) = printer.as_mut() else { return Some(format!("{} (INIT)", t.print_error)) };
+    // asked first, so that what is refused never looks like a print that began: nothing heats and nothing moves
+    if let Err(e) = printer.feed(0) {
+        println!("camera: print refused: {e:?}");
+        return Some(why(t, e));
+    }
     if s.dots {
         page.dither();
     }
@@ -311,7 +327,11 @@ fn print_page(printer: &mut Option<Printer>, page: &mut Page, board: &mut Board,
     uncover(display, 0, 320, 0..STRIP, false);
     uncover(display, 0, 320, STRIP..240, true);
     let (lines, mut shown, mut stop) = (page.lines(), 0, false);
+    // what a computer is reading now, before nothing can read the card for a while
+    apx::livedisk::serve(apx::livedisk::TURN * 20, false);
     let result = printer.print_with(&page, &mut |done, may_draw| {
+        // USB only: a computer with the disk gives up on a camera that is silent for 10 s
+        apx::livedisk::answer();
         while let Some(e) = keys.next_event() {
             stop |= e.pressed && matches!(e.key, Key::Back | Key::Power);
         }
@@ -326,14 +346,30 @@ fn print_page(printer: &mut Option<Printer>, page: &mut Page, board: &mut Board,
     println!("camera: print {result:?}");
     match result {
         Ok(_) => None,
-        Err(PrintError::NoPaper) => Some(t.no_paper),
-        Err(PrintError::TooHot) => Some(t.too_hot),
-        Err(PrintError::Stopped) => {
-            board.keys.next_event(); // and whatever follows it in the queue is for the page
-            Some(t.stopped)
+        Err(e) => {
+            if e == PrintError::Stopped {
+                board.keys.next_event(); // and whatever follows it in the queue is for the page
+            }
+            Some(why(t, e))
         }
-        Err(_) => Some(t.print_error),
     }
+}
+
+/// The words for a print that did not happen or did not end, with a short code where they do not say why.
+fn why(t: &crate::lang::Texts, e: PrintError) -> String {
+    let code = match e {
+        PrintError::NoPaper => return t.no_paper.into(),
+        PrintError::TooHot => return t.too_hot.into(),
+        PrintError::Stopped => return t.stopped.into(),
+        PrintError::Pins(_) => "PIN",
+        PrintError::CameraRunning => "CAM",
+        PrintError::ScreenBusy => "LCD",
+        PrintError::Thermistor => "THM",
+        PrintError::TooLong => "18S",
+        PrintError::Strobe => "STB",
+        PrintError::InUse | PrintError::Empty => "INIT",
+    };
+    format!("{} ({code})", t.print_error)
 }
 
 pub fn card_trouble(t: &'static crate::lang::Texts, e: CardError) -> &'static str {

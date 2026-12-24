@@ -20,11 +20,12 @@
 //! block programmed at the half-full event as it does. **The rate of the SDK's "16000 Hz" setting was measured on another board**, so
 //! [`rate`](Mic::rate) measures it while recording. No pin is involved.
 //!
-//! **Memory:** a 64 KB buffer. **With the rest:** runs beside the capture, the codec, the card and the speaker.
+//! **Memory:** a 64 KB buffer, from the heap, taken with the `Mic` and kept. **With the rest:** runs beside the capture, the codec, the card and the speaker.
 //! Not beside the printer: a job blocks for seconds. One [`Mic`].
 use crate::spr::{clear, read, set, write};
 use crate::{sys, time::Instant, time::TICK_HZ};
-use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use core::alloc::Layout;
+use core::sync::atomic::{AtomicBool, AtomicPtr, Ordering::Relaxed};
 
 /// The longest block.
 const BLOCK: usize = 4096;
@@ -32,7 +33,7 @@ const BLOCKS: usize = 8;
 
 #[repr(C, align(32))]
 struct Ring([i16; BLOCK * BLOCKS]);
-static mut RING: Ring = Ring([0; BLOCK * BLOCKS]);
+static RING: AtomicPtr<Ring> = AtomicPtr::new(core::ptr::null_mut());
 
 struct State {
     /// The nominal rate, and the samples of one block at that rate.
@@ -56,13 +57,16 @@ static mut STATE: State = State { rate: 16_000, block: BLOCK, filling: 0, armed:
 static TAKEN: AtomicBool = AtomicBool::new(false);
 static RUNNING: AtomicBool = AtomicBool::new(false);
 static mut SAVED_ANALOG: u32 = 0;
+/// The recording block's settings, as they were before the first start.
+const SETTINGS: [u32; 6] = [0x9100, 0x9104, 0x9110, 0x9118, 0x911c, 0x9120];
+static mut SAVED: [u32; 6] = [0; 6];
 
 fn state() -> &'static mut State {
     // SAFETY: one thread and no interrupts; no reference is held across a call that could poll.
     unsafe { &mut *&raw mut STATE }
 }
 fn block(n: usize) -> *mut i16 {
-    unsafe { (&raw mut RING).cast::<i16>().add(n * BLOCK) }
+    unsafe { RING.load(Relaxed).cast::<i16>().add(n * BLOCK) }
 }
 
 /// The microphone's analog stage (its own function: the register's address stays a constant in the listing).
@@ -161,6 +165,10 @@ fn off() {
         RUNNING.store(false, Relaxed);
         halt();
         // SAFETY: saved by start, on the one thread.
+        for (register, was) in SETTINGS.into_iter().zip(unsafe { SAVED }) {
+            // without the bits that enable: nothing is to start again
+            write(register, was & !match register { 0x9100 => 15, 0x9118 => 9, _ => 0 });
+        }
         write(0x886c, read(0x886c) & !0x3c1f | unsafe { SAVED_ANALOG } & 0x3c1f);
     }
 }
@@ -185,11 +193,17 @@ pub enum MicError {
 pub struct Mic(());
 
 impl Mic {
-    /// The one `Mic`; `None` while another exists. Touches no register.
+    /// The one `Mic`; `None` while another exists, or if the heap has no room for its buffer. Touches no register.
     pub fn take() -> Option<Mic> {
         if TAKEN.load(Relaxed) {
             return None;
         }
+        // SAFETY: the layout has a size; zeros are a Ring.
+        let ring = unsafe { alloc::alloc::alloc_zeroed(Layout::new::<Ring>()) };
+        if ring.is_null() {
+            return None;
+        }
+        RING.store(ring.cast(), Relaxed);
         TAKEN.store(true, Relaxed);
         Some(Mic(()))
     }
@@ -208,7 +222,10 @@ impl Mic {
             return Err(MicError::Audio);
         }
         // SAFETY: on the one thread, with the microphone stopped.
-        unsafe { SAVED_ANALOG = read(0x886c) };
+        unsafe {
+            SAVED_ANALOG = read(0x886c);
+            SAVED = SETTINGS.map(read);
+        }
         *state() = State { rate, block, filling: 0, armed: false, filled: 0, taken: 0, offset: 0, lost: 0, first: 0, last: 0, timed: 0 };
         clear(0x4800, 1 << 18); // the interrupt stays masked
         halt();
