@@ -35,7 +35,6 @@ PROFILE   ?= release
 RUST_LIB  := target/$(TARGET_NAME)/$(PROFILE)/libvpc_demo.a
 
 OPT_SDK  ?= -Os
-HEAP_SIZE ?= 49152
 USB_VID  ?= 0x1908
 USB_PID  ?= 0x3319
 CPU_MHZ  ?= 144
@@ -48,7 +47,7 @@ TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_
 RUST_SRCS := $(wildcard src/*.rs ../apx/src/*.rs ../apx-sys/src/*.rs) ../launcher/kernel/src/record.rs Cargo.toml build.rs ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
-    $(RUST_SRCS) ../apx/apx.ld Makefile; printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
+    $(RUST_SRCS) ../apx/apx.ld Makefile; printf '%s\n' '$(OPT_SDK)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
 
 # Same as the firmware Makefile (COMMON, SDKDEFS, SDKINC, SDK_CFLAGS, SDK_LTO_CFLAGS) for this board.
 COMMON := -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections -fno-common -Wall -Wextra
@@ -100,7 +99,7 @@ $(RUST_LIB): $(RUST_SRCS)
 # sensorid's link line, with the Rust library in the place of the C program's objects.
 $(BUILD)/vpc-demo-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a ../apx/apx.ld
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -T../apx/apx.ld \
-	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/vpc-demo.map -o $@ \
+	    -Wl,-e,_start,--gc-sections,--build-id=none,-Map,$(BUILD)/vpc-demo.map -o $@ \
 	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
 	$(OBJDUMP) -d $@ > $(BUILD)/vpc-demo.disasm
 	$(SIZE) $@

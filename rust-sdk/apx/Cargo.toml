@@ -13,7 +13,7 @@ bench = false
 default = ["panic-handler", "global-allocator", "sound"]
 # A panic handler that reports on the UART and the USB log and shows the message on the screen.
 panic-handler = []
-# Rust's heap over picolibc's malloc (the SDK's sbrk heap, APX_HEAP_SIZE bytes).
+# Rust's heap over picolibc's malloc (the SDK's sbrk, the area set in apx.ld).
 global-allocator = []
 # The synthesiser on the speaker, over the SDK's gapless streaming (apx_audio_stream_*): the image must build audio.c. One without sound
 # turns this off (default-features = false).
@@ -28,7 +28,7 @@ flash = ["apx-sys/flash"]
 card = ["apx-sys/card"]
 # The registers of the two image sensors and of the capture block, all in Rust, without buffers: for a program that has its own.
 sensor = []
-# The two image sensors, ready to use. Needs no C file but the SDK's. Buffers: 230 KB in .screen_buffer, 450 KB in .large_buffer.
+# The two image sensors, ready to use. Needs no C file but the SDK's. Buffers: 230 KB, 450 KB.
 camera = ["sensor", "te-sync"]
 # JPEG: encoding camera frames, decoding files to the screen and the printer's page (see src/jpeg). Needs no C file but the SDK's.
 # Buffers: 700 KB.

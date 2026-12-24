@@ -98,9 +98,7 @@ const W: usize = 320;
 const H: usize = 240;
 #[repr(C, align(32))]
 struct Plane<const N: usize>([u8; N]);
-#[unsafe(link_section = ".screen_buffer.y")]
 static mut PLANE_Y: Plane<{ W * H }> = Plane([0; W * H]);
-#[unsafe(link_section = ".screen_buffer.vu")]
 static mut PLANE_VU: Plane<{ W * H / 2 }> = Plane([0; W * H / 2]);
 
 struct Screen {

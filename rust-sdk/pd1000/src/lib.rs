@@ -70,18 +70,15 @@ struct Pcm([i16; sound::SAMPLES]);
 #[repr(C, align(32))]
 struct Photo([u8; PHOTO_BYTES]);
 
-// Buffers, not cleared (../apx/apx.ld): the two capture destinations and the frame sent to the panel, as photo-print.
-#[unsafe(link_section = ".screen_buffer.frames")]
+// The two capture destinations and the frame sent to the panel, as photo-print.
 static mut FRAMES: Frames = Frames([[0; FRAME_BYTES]; 2]);
-#[unsafe(link_section = ".screen_buffer.panel")]
 static mut PANEL: Panel = Panel([0; PANEL_BYTES]);
-// Ordinary variables: the viewfinder picture, the frozen scene, the receipt, the sound.
+// The viewfinder picture, the frozen scene, the receipt, the sound.
 static mut RGB: Rgb = Rgb([0; W * H]);
 static mut SCENE: Scene = Scene([0; W * H]);
 static mut TICKET: Ticket = Ticket([0; TICKET_BYTES]);
 static mut PCM: Pcm = Pcm([0; sound::SAMPLES]);
 // The 640 x 480 photograph, as photo-print.
-#[unsafe(link_section = ".large_buffer")]
 static mut PHOTO: Photo = Photo([0; PHOTO_BYTES]);
 
 static mut ENGINE: Engine = Engine::new();

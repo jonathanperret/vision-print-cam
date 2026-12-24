@@ -53,7 +53,7 @@ pub fn run(sh: &mut Shell) {
             ("HEAP", format!("{} B, peak {}", heap.in_use, heap.peak)),
             ("ALLOCS", format!("{}  failed {}", heap.allocations, heap.failures)),
             ("PROGRAM", format!("{} KiB", mem.program / 1024)),
-            ("BUFFERS", format!("{} KiB", mem.buffers / 1024)),
+            ("HEAP RAM", format!("{} KiB", mem.heap / 1024)),
         ];
         let right = [
             ("FRAMES", format!("{}", ds.frames)),

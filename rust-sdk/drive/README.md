@@ -70,10 +70,10 @@ image that ran on the camera and this one both run at 11 to 19 frames per second
 
 - Six minutes of town by itself, day and night, 12,242 frames: 28 to 45 frames per second over five-second windows, mean 35. 63 % of the
   frames under 30 ms, 34 % 30 to 35 ms, 3 % 35 to 40 ms, longest 38 ms. The ring road runs at 40 to 49.
-- A frame: drawing 20.4 ms on average, 28.2 at most; colours to NV21 6.4 ms (`apx`, the same for every program). In the profile, filling
+- A frame: drawing 20.4 ms on average, 28.2 at most; colours to NV21 6.4 ms (`apx`; with the emulator's later model of the caches 14.0 ms, and 7.6 since the conversion of 2026-12-24). In the profile, filling
   polygons takes about 37 % of all time.
 - Sound: no underrun in these runs.
-- Memory: 678 of the 2440 KB for the program, 192 KB of it the printer buffer; 416 of the 1536 KB for the other buffers and the heap (`../apx/apx.ld`); the town is about 130 KB of the program.
+- Memory: 1046 of the 2440 KB for the program, 192 KB of it the printer buffer and 416 KB the other buffers; the heap has the 1536 KB below (`../apx/apx.ld`); the town is about 130 KB of the program.
 - Postcard: 500 lines, 23 % heated, 32,000 pulses, longest 119 units (cap 120), head supply on 9.3 s; the passes the head got are those
   the stock loop would give, none differs. No paper, paper running out, hot head, wrong pins: refused or stopped as in photo-print.
 

@@ -44,13 +44,9 @@ struct Frames([[u8; FRAME_BYTES]; 2]);
 struct Nv21([u8; FRAME_BYTES]);
 #[repr(C, align(32))]
 struct PanelBuf([u8; PANEL_PITCH * PANEL_H * 3 / 2]);
-#[unsafe(link_section = ".screen_buffer.frames")]
 static mut FRAME: Frames = Frames([[0; FRAME_BYTES]; 2]);
-#[unsafe(link_section = ".screen_buffer.text")]
 static mut TEXT_FRAME: Nv21 = Nv21([0; FRAME_BYTES]);
-#[unsafe(link_section = ".screen_buffer.snapshot")]
 static mut SNAPSHOT_FRAME: Nv21 = Nv21([0; FRAME_BYTES]);
-#[unsafe(link_section = ".screen_buffer.panel")]
 static mut PANEL: PanelBuf = PanelBuf([0; PANEL_PITCH * PANEL_H * 3 / 2]);
 
 fn frame_ptr(n: usize) -> *mut u8 {

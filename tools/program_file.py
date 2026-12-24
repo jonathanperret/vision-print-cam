@@ -35,7 +35,7 @@ NOTE = struct.Struct('<3I8sI16s24sI')
 ET_EXEC, EM_OPENRISC, PT_LOAD, PT_NOTE = 2, 92, 1, 4
 SECTOR, MOST_PIECES = 512, 8
 # Sections without contents that a program fills before it reads them, or does not mind finding anything in: not cleared for it.
-FREE = {'.buffers', '.heap', '.stack', '.noinit', '.screen_buffer', '.jpeg_buffer', '.large_buffer', '.display_dma'}
+FREE = {'.heap', '.stack', '.noinit', '.screen_buffer', '.jpeg_buffer', '.large_buffer', '.display_dma'}
 
 
 class Refused(Exception):

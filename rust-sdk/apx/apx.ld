@@ -1,18 +1,17 @@
 /* Where our Rust programs are in the RAM: the only linker script they need (-T../apx/apx.ld). The launcher has its own.
  *
- *   0x02000000  BUFFERS  1536K  .screen_buffer, .large_buffer, the display driver's memory, the heap
- *   0x02180000  PROGRAM  2440K  code, constants, variables: all that is in the program's file, and what is cleared when it starts
+ *   0x02000000  HEAP     1536K
+ *   0x02180000  PROGRAM  2440K  code, constants, variables, big buffers included: all that is in the program's file, and what is
+ *                               cleared when it starts
  *   0x023e2000  STACK      64K
  *   0x023f2000                  the card launcher's kernel, which stays there and brings the launcher back when the program ends
  *                               (../launcher/README.md): not ours to touch
  *
  * PROGRAM starts where it does so that a program also fits in a video clip, which fills the RAM from 0x02151e08 (re/video/mkcodelaunch.py).
  *
- * A big buffer can be an ordinary static, in .bss. One put in .screen_buffer or .large_buffer (the names are the SDK's) goes to BUFFERS
- * instead, and starts with whatever was in the RAM, whatever its initial value says. tools/program_file.py leaves out of the file, and
- * does not have cleared, .buffers, .heap, .stack and .noinit. */
+ * tools/program_file.py leaves out of the file, and does not have cleared, .heap, .stack and .noinit. */
 ENTRY(_start)
-MEMORY { BUFFERS (rw) : ORIGIN = 0x02000000, LENGTH = 1536K
+MEMORY { HEAP (rw) : ORIGIN = 0x02000000, LENGTH = 1536K
          PROGRAM (rwx) : ORIGIN = 0x02180000, LENGTH = 2440K
          STACK (rw) : ORIGIN = 0x023e2000, LENGTH = 64K }
 SECTIONS {
@@ -20,21 +19,18 @@ SECTIONS {
  .rodata : ALIGN(4) { *(.rodata .rodata.*) } > PROGRAM
  .data : ALIGN(4) { __data_start = .; *(.data .data.* .sdata .sdata.*) __data_end = .; } > PROGRAM
  __data_source = LOADADDR(.data);
- .bss (NOLOAD) : ALIGN(32) { __bss_start = .; *(.bss .bss.* .sbss .sbss.* COMMON .extra_bss .extra_bss.*) __bss_end = .; } > PROGRAM
+ .bss (NOLOAD) : ALIGN(32) { __bss_start = .; *(.bss .bss.* .sbss .sbss.* COMMON
+    .extra_bss .display_dma .large_buffer .jpeg_buffer) /* the names the C SDK gives its big variables */
+    __bss_end = .; } > PROGRAM
  .noinit (NOLOAD) : ALIGN(8) { *(.noinit .noinit.*) } > PROGRAM
  __program_end = .;
- .buffers (NOLOAD) : ALIGN(32) {
-    *(.display_dma .screen_buffer .screen_buffer.* .large_buffer .large_buffer.*)
-    . = ALIGN(32);
- } > BUFFERS
- .heap (NOLOAD) : ALIGN(8) { __heap_start = .; . += APX_HEAP_SIZE; __heap_end = .; } > BUFFERS
+ .heap (NOLOAD) : { __heap_start = .; . += LENGTH(HEAP); __heap_end = .; } > HEAP
  .stack (NOLOAD) : { __stack_bottom = .; . += LENGTH(STACK); __stack_top = .; } > STACK
  /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) }
 }
 __program_start = ORIGIN(PROGRAM);
-__buffers_start = ORIGIN(BUFFERS);
 /* What the debug link does not let anyone write (the SDK's debug.c): all of it. */
-__app_window_start = ORIGIN(BUFFERS); __app_window_end = ORIGIN(STACK) + LENGTH(STACK);
+__app_window_start = ORIGIN(HEAP); __app_window_end = ORIGIN(STACK) + LENGTH(STACK);
 /* Ranges of the SDK's own memory map, which its code asks about: none here. */
 __extra_bss_start = __bss_end; __extra_bss_end = __bss_end;
 __display_dma_start = 0; __display_dma_end = 0;
