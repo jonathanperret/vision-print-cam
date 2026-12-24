@@ -4,10 +4,11 @@
 
 extern crate alloc;
 
-use alloc::boxed::Box;
+use alloc::{boxed::Box, format};
 use apx::{
     Board, Key,
     camera::{Camera, Lens, State},
+    keyicon,
     display::{Palette, Rgb},
     ladder::{Calibration, Decoder, KeySet, Rules, Wiring},
     multikeys, println,
@@ -22,7 +23,7 @@ use embedded_graphics::{
     primitives::{PrimitiveStyle, Rectangle},
     text::{Alignment, Text},
 };
-use windup_core::{Album, BesideUp, Cue, Game, Held, STEPS, Screen, SoundState, palette, raster, sheet};
+use windup_core::{keys, Album, BesideUp, Cue, Game, Held, STEPS, Screen, SoundState, palette, raster, sheet};
 
 /// Ticks of the 32768 Hz counter in one step of the game.
 const STEP: u32 = apx::time::TICK_HZ / STEPS as u32;
@@ -137,9 +138,9 @@ fn viewfinder(board: &mut Board, camera: &mut Camera, game: &mut Game) {
     }
     let portrait = game.portrait;
     let (title, help) = if portrait {
-        (game.tr("YOUR STAMP", "TON TIMBRE"), game.tr("SHUTTER: take   BACK: no", "DÉCLENCHEUR : photo   BACK : non"))
+        (game.tr("YOUR STAMP", "TON TIMBRE"), format!("{} {}   {} {}", keys::SHUTTER, game.tr("take", "photo"), keys::NO, game.tr("no", "non")))
     } else {
-        (game.tr("A PICTURE TO POST", "UNE PHOTO À POSTER"), game.tr("SHUTTER: take   M: lens", "DÉCLENCHEUR : photo   M : objectif"))
+        (game.tr("A PICTURE TO POST", "UNE PHOTO À POSTER"), format!("{} {}   {} {}", keys::SHUTTER, game.tr("take", "photo"), keys::LENS, game.tr("lens", "objectif")))
     };
     if let Some(mut picture) = camera.poll() {
         if game.snap {
@@ -148,9 +149,12 @@ fn viewfinder(board: &mut Board, camera: &mut Camera, game: &mut Game) {
             let white = Gray8::new(250);
             let _ = Rectangle::new(Point::new(15, 11), Size::new(290, 218)).into_styled(PrimitiveStyle::with_stroke(white, 2)).draw(&mut picture);
             let style = MonoTextStyleBuilder::new().font(&FONT_9X15_BOLD).text_color(white).background_color(Gray8::new(30)).build();
-            for (s, y) in [(title, 28), (help, 222)] {
-                let _ = Text::with_alignment(s, Point::new(160, y), style, Alignment::Center).draw(&mut picture);
-            }
+            let _ = Text::with_alignment(title, Point::new(160, 28), style, Alignment::Center).draw(&mut picture);
+            // the line with the keys' icons, on the same dark ground
+            let (w, top) = (keyicon::text_width(&help, &FONT_9X15_BOLD), 222 - FONT_9X15_BOLD.baseline as i32);
+            let _ = Rectangle::new(Point::new(160 - w / 2 - 2, top), Size::new(w as u32 + 4, 15)).into_styled(PrimitiveStyle::with_fill(Gray8::new(30))).draw(&mut picture);
+            let grays = [Gray8::new(103), Gray8::new(176), white];
+            keyicon::text_center_shaded(&mut picture, &help, 160, top, &FONT_9X15_BOLD, grays);
             board.display.present_live(&picture);
         }
     }

@@ -128,6 +128,10 @@ fn light(minutes: i32) -> Light {
     Light { top: mix(a.1.top, b.1.top, t), horizon: mix(a.1.horizon, b.1.horizon, t), factor: (l(f.0, g.0), l(f.1, g.1), l(f.2, g.2)), lamps: l(a.1.lamps, b.1.lamps) }
 }
 
+/// The keys' icons smoothed where what is behind them is known: from here, two shades for each of these (letters, behind).
+pub const ICON_SHADES: u8 = 224;
+pub const ICON_PAIRS: [(u8, u8); 3] = [(hud::LIGHT, hud::PANEL), (hud::WHITE, hud::PANEL), (hud::WHITE, hud::BLUE)];
+
 /// The palette at `minutes` after midnight.
 pub fn build(minutes: i32, out: &mut [Rgb; 256]) {
     let l = light(minutes);
@@ -166,5 +170,10 @@ pub fn build(minutes: i32, out: &mut [Rgb; 256]) {
     out[HILL as usize + 1] = mix(shine((82, 122, 92)), l.horizon, 84);
     for (i, c) in HUD.iter().enumerate() {
         out[hud::BLACK as usize + i] = *c;
+    }
+    for (i, (colour, behind)) in ICON_PAIRS.into_iter().enumerate() {
+        for (n, t) in [85, 171].into_iter().enumerate() {
+            out[ICON_SHADES as usize + 2 * i + n] = mix(out[behind as usize], out[colour as usize], t);
+        }
     }
 }

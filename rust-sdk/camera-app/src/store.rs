@@ -1,13 +1,15 @@
 //! The memory card: the settings file and the photos, `/PHOTO/PHOnnnnn.JPG` (the stock firmware's names). A photo is encoded at
-//! once and written a piece at a time ([`Store::step`]), so that the live picture can run meanwhile; the card is then with the file.
+//! once into a queue in RAM, so that the next one can be taken; the queue is written a piece at a time ([`Store::step`]), so that
+//! the live picture can run meanwhile. The card is with the file while one is being written.
 use crate::settings::{self, Settings};
-use alloc::{format, string::String};
+use alloc::{collections::VecDeque, format, string::String, vec::Vec};
 use core::ops::Range;
 use apx::{
     camera::{PHOTO_HEIGHT, PHOTO_WIDTH, Photo},
     card::{Card, CardError, Mode, OwnedFile},
     clock,
-    jpeg::{DateTime, Jpeg},
+    jpeg::{DateTime, Jpeg, Picture, Rect},
+    printer::Page,
     println,
     time::Instant,
 };
@@ -17,6 +19,10 @@ pub struct Store {
     card: Option<Card>,
     /// The number of the next photo, once `/PHOTO` has been looked through.
     next: Option<u32>,
+    /// The queue's memory, and in it the photos still to be written, the oldest first.
+    memory: Vec<Block>,
+    queue: VecDeque<Range<usize>>,
+    /// The first of them, once it is being written.
     job: Option<Job>,
     /// Settings changed while a photo was being written: saved after it.
     later: Option<Settings>,
@@ -24,12 +30,46 @@ pub struct Store {
 
 /// A photo on its way to the card.
 struct Job {
-    file: OwnedFile,
+    /// The file once it is open; before that, its number once it is made.
+    file: Option<OwnedFile>,
+    number: Option<u32>,
     name: String,
-    number: u32,
-    /// What is left to write, in the codec's buffer.
+    /// What is left to write, in the queue's memory.
     left: Range<usize>,
     from: Instant,
+}
+
+/// Why a photo was not taken into the queue.
+pub enum Refused {
+    Full,
+    Failed(CardError),
+}
+
+/// Room for photos not yet written, on the heap: twelve of 64 KB, about eighteen as they mostly are. The rest of the heap
+/// is for the camera's second 640 x 480 picture and the video recorder's buffers (582 KB).
+const QUEUE_BYTES: usize = 768 * 1024;
+/// The card's transfers like their alignment.
+#[repr(C, align(32))]
+#[derive(Clone, Copy)]
+struct Block([u8; 32]);
+
+fn part(memory: &mut [Block], piece: Range<usize>) -> &mut [u8] {
+    // SAFETY: a Block is 32 bytes and nothing else.
+    let bytes = unsafe { core::slice::from_raw_parts_mut(memory.as_mut_ptr().cast::<u8>(), size_of_val(memory)) };
+    &mut bytes[piece]
+}
+
+/// Where `length` bytes go in a ring of which `queue` is in use: each piece in one part, from a multiple of 32.
+fn room(queue: &VecDeque<Range<usize>>, size: usize, length: usize) -> Option<usize> {
+    let (Some(first), Some(last)) = (queue.front(), queue.back()) else { return (length <= size).then_some(0) };
+    let head = last.end.next_multiple_of(32);
+    if last.start < first.start {
+        (head + length <= first.start).then_some(head)
+    } else if head + length <= size {
+        Some(head)
+    } else {
+        (length <= first.start).then_some(0)
+    }
 }
 
 /// Bytes written in one step, about 10 ms.
@@ -39,13 +79,24 @@ const QUALITY: u8 = 90;
 
 impl Store {
     pub fn new() -> Store {
-        Store { jpeg: Jpeg::take().unwrap(), card: None, next: None, job: None, later: None }
+        // without its memory the camera still works: every photo is then refused, with a message
+        let mut memory = Vec::new();
+        if memory.try_reserve_exact(QUEUE_BYTES / 32).is_ok() {
+            memory.resize(QUEUE_BYTES / 32, Block([0; 32]));
+        } else {
+            println!("camera: no memory for the photos' queue");
+        }
+        Store { jpeg: Jpeg::take().unwrap(), card: None, next: None, memory, queue: VecDeque::new(), job: None, later: None }
     }
     pub fn present(&self) -> bool {
         self.card.is_some() || self.job.is_some()
     }
+    /// Whether photos are still to be written.
     pub fn saving(&self) -> bool {
-        self.job.is_some()
+        !self.queue.is_empty()
+    }
+    pub fn pending(&self) -> usize {
+        self.queue.len()
     }
     /// Mounts the card if it is not; reads the settings from it when it has just arrived.
     pub fn look(&mut self) -> Option<Settings> {
@@ -138,18 +189,27 @@ impl Store {
         }
     }
 
-    /// Encodes a photo and makes its file, under the next free number; [`Store::step`] then writes it. Returns the name.
-    /// Not while [`Store::saving`].
-    pub fn start_photo(&mut self, photo: &Photo<'_>) -> Result<String, CardError> {
+    /// Encodes a photo into the queue; [`Store::step`] then writes it.
+    pub fn start_photo(&mut self, photo: &Photo<'_>) -> Result<(), Refused> {
+        let asked = Instant::now();
         let date = clock::now().map(|c| DateTime { year: c.year as u16, month: c.month as u8, day: c.day as u8, hour: c.hour as u8, minute: c.minute as u8, second: c.second as u8 });
+        let dated = asked.ms_since();
         let from = Instant::now();
-        let left = self.jpeg.encode_photo_to(photo.luma(), photo.chroma(), PHOTO_WIDTH, PHOTO_HEIGHT, QUALITY, date.as_ref()).map_err(|e| {
+        let data = self.jpeg.encode_photo_to(photo.luma(), photo.chroma(), PHOTO_WIDTH, PHOTO_HEIGHT, QUALITY, date.as_ref()).map_err(|e| {
             println!("camera: jpeg: {}", e.text());
-            CardError::Other(0)
+            Refused::Failed(CardError::Other(0))
         })?;
-        println!("camera: encoded {} bytes in {} ms", left.len(), from.ms_since());
+        let length = data.len();
+        let start = room(&self.queue, size_of_val(&self.memory[..]), length).ok_or(Refused::Full)?;
+        part(&mut self.memory, start..start + length).copy_from_slice(self.jpeg.encoded(data));
+        self.queue.push_back(start..start + length);
+        println!("camera: encoded {length} bytes in {} ms (the clock read in {dated} ms), {} to write", from.ms_since(), self.queue.len());
+        Ok(())
+    }
+
+    /// Makes the file, under the next free number.
+    fn create(&mut self) -> Result<(), CardError> {
         let known = self.next.take();
-        let from = Instant::now();
         let (name, number) = self.with(|card| {
             let mut number = match known {
                 Some(n) => n,
@@ -165,50 +225,122 @@ impl Store {
                 }
             }
         })?;
+        let job = self.job.as_mut().unwrap();
+        (job.name, job.number) = (name, Some(number));
+        Ok(())
+    }
+
+    fn open_file(&mut self) -> Result<(), CardError> {
         let card = self.card.take().ok_or(CardError::NoCard)?;
-        let file = match card.into_file(&format!("/PHOTO/{name}"), Mode::Edit) {
-            Ok(file) => file,
+        let job = self.job.as_mut().unwrap();
+        match card.into_file(&format!("/PHOTO/{}", job.name), Mode::Edit) {
+            Ok(file) => job.file = Some(file),
             Err((card, e)) => {
                 self.card = Some(card);
                 return Err(e);
             }
-        };
-        println!("camera: {name} created in {} ms", from.ms_since());
-        self.job = Some(Job { file, name: name.clone(), number, left, from: Instant::now() });
-        Ok(name)
+        }
+        Ok(())
     }
 
-    /// Writes the next piece of the photo. `Some` when the file is done with, one way or the other.
-    pub fn step(&mut self) -> Option<Result<String, CardError>> {
-        let job = self.job.as_mut()?;
-        let piece = job.left.start..job.left.end.min(job.left.start + STEP_BYTES);
-        job.left.start = piece.end;
-        let wrote = job.file.write(self.jpeg.encoded(piece));
-        if wrote.is_ok() && !job.left.is_empty() {
-            return None;
+    /// Does the next piece of the saving. `Some` when a file is written, or when it could not be: the queue is then given up,
+    /// with the number of photos lost.
+    pub fn step(&mut self) -> Option<Result<String, (CardError, usize)>> {
+        let left = self.queue.front()?.clone();
+        let job = self.job.get_or_insert_with(|| Job { file: None, number: None, name: String::new(), left, from: Instant::now() });
+        let from = Instant::now();
+        // one thing a turn, so that the live picture runs between them; a slow card is named in the log
+        let (what, done) = if job.number.is_none() {
+            ("create", self.create().map(|()| false))
+        } else if let Some(file) = &mut job.file {
+            let piece = job.left.start..job.left.end.min(job.left.start + STEP_BYTES);
+            job.left.start = piece.end;
+            let last = job.left.is_empty();
+            ("write", file.write(part(&mut self.memory, piece)).map(|()| last))
+        } else {
+            ("open", self.open_file().map(|()| false))
+        };
+        if from.ms_since() > 30 {
+            println!("camera: card: {what} took {} ms", from.ms_since());
         }
-        let job = self.job.take()?;
-        let result = match wrote {
-            Ok(()) => {
-                let (card, closed) = job.file.finish();
+        let result = match done {
+            Ok(false) => return None,
+            Ok(true) => {
+                let job = self.job.take()?;
+                let closing = Instant::now();
+                let (card, closed) = job.file?.finish();
                 self.card = Some(card);
-                if closed.is_ok() {
-                    println!("camera: {} written in {} ms", job.name, job.from.ms_since());
-                    self.next = Some(job.number + 1);
-                } else {
-                    self.card = None; // to be mounted again
+                match closed {
+                    Ok(()) => {
+                        println!("camera: {} written in {} ms, closed in {} ms", job.name, job.from.ms_since(), closing.ms_since());
+                        self.next = job.number.map(|n| n + 1);
+                        self.queue.pop_front();
+                    }
+                    Err(_) => self.card = None, // to be mounted again
                 }
                 closed.map(|()| job.name)
             }
             Err(e) => {
-                self.fail(job.file, &job.name);
+                let job = self.job.take()?;
+                if let Some(file) = job.file {
+                    self.fail(file, &job.name);
+                } else if job.number.is_some() && let Some(card) = &self.card {
+                    let _ = card.remove(&format!("/PHOTO/{}", job.name));
+                }
                 Err(e)
             }
         };
+        let result = result.map_err(|e| {
+            let lost = self.queue.len();
+            self.queue.clear();
+            println!("camera: {lost} photo(s) lost: {e:?}");
+            (e, lost)
+        });
         if let Some(s) = self.later.take() {
             self.save_settings(s);
         }
         Some(result)
+    }
+
+    /// The photos of `/PHOTO`, the oldest first by their names.
+    pub fn photos(&mut self) -> Result<Vec<String>, CardError> {
+        self.with(|card| {
+            let mut names = Vec::new();
+            let entries = match card.read_dir("/PHOTO") {
+                Ok(entries) => entries,
+                Err(CardError::NotFound) => return Ok(names),
+                Err(e) => return Err(e),
+            };
+            for entry in entries {
+                let entry = entry?;
+                let upper = entry.name.to_ascii_uppercase();
+                // not what another computer leaves beside its files
+                if !entry.is_dir && !entry.name.starts_with('.') && (upper.ends_with(".JPG") || upper.ends_with(".JPEG")) {
+                    names.push(entry.name);
+                }
+            }
+            names.sort_by_key(|n| n.to_ascii_uppercase());
+            Ok(names)
+        })
+    }
+
+    pub fn remove_photo(&mut self, name: &str) -> Result<(), CardError> {
+        self.next = None;
+        self.with(|card| card.remove(&format!("/PHOTO/{name}")))
+    }
+
+    /// A photo to the screen's picture. Not while [`Store::saving`].
+    pub fn decode(&mut self, name: &str, picture: &mut Picture) -> Result<(), &'static str> {
+        let card = self.card.as_ref().ok_or("no card")?;
+        let mut file = card.open(&format!("/PHOTO/{name}")).map_err(|_| "not opened")?;
+        self.jpeg.decode(&mut file, picture, Rect::SCREEN).map(|_| ()).map_err(|e| e.text())
+    }
+
+    /// A photo to the printer's page.
+    pub fn decode_page(&mut self, name: &str, page: &mut Page) -> Result<(), &'static str> {
+        let card = self.card.as_ref().ok_or("no card")?;
+        let mut file = card.open(&format!("/PHOTO/{name}")).map_err(|_| "not opened")?;
+        self.jpeg.decode_page(&mut file, page).map(|_| ()).map_err(|e| e.text())
     }
 
     /// No half photo left behind.

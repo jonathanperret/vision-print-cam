@@ -1,11 +1,14 @@
 //! The Photo page: the live picture of one of the two lenses with a status bar on it, and the shutter.
 use crate::font::{SMALL, TEXT};
 use crate::settings::Settings;
-use crate::store::Store;
-use crate::ui::{self, Canvas, Icon, Live, Style};
+use crate::store::{Refused, Store};
+use crate::ui::{self, Canvas, Icon, Live, Planes, Style};
+use apx::keyicon::{Icon as KeyIcon, IconSize};
 use alloc::{format, string::String};
+use core::ops::Range;
 use apx::{
-    Board, Key,
+    Board, Display, Key,
+    jpeg::Picture,
     battery::{self, Battery},
     camera::{Camera, Lens, LiveFrame, PHOTO_HEIGHT, PHOTO_WIDTH, Photo, State, ZOOM_MAX},
     card::CardError,
@@ -23,16 +26,21 @@ pub struct Photography {
     printer: Option<Printer>,
     page: Page,
     pub lens: Lens,
-    /// SHUTTER was pressed: taken with the next live picture, which first gets "Saving..." written on it.
-    pub shoot: bool,
-    /// Since when the screen holds the shot, after the shutter.
-    held: Option<Instant>,
+    /// Presses of SHUTTER still to answer, a picture each.
+    pub shoot: u8,
+    /// Live pictures still to show the flash of a shot.
+    flash: u8,
+    /// When the last live picture was shown; around a shot, since when it is watched and the longest wait for one.
+    shown: Instant,
+    watched: Option<(Instant, u32)>,
     /// When the zoom last changed: the brackets stay a moment.
     zoomed: Option<Instant>,
     /// Where the brackets are, in sixteenths of a tenth of zoom: they glide after the zoom.
     mark: i32,
     /// UP or DOWN is down.
     pub zooming: bool,
+    /// Since when the picture of how to take the paper shows.
+    torn: Option<Instant>,
     /// A message over the picture, and since when.
     message: Option<(String, Style, Instant)>,
 }
@@ -59,12 +67,15 @@ impl Photography {
             printer,
             page: Page::take(1).unwrap(),
             lens: Lens::Front,
-            shoot: false,
+            shoot: 0,
             message: None,
-            held: None,
+            flash: 0,
+            shown: Instant::now(),
+            watched: None,
             zoomed: None,
             mark: 160,
             zooming: false,
+            torn: None,
         }
     }
 
@@ -75,7 +86,7 @@ impl Photography {
 
     /// The live picture, from off or from a pause.
     pub fn open(&mut self, board: &mut Board, s: &Settings) {
-        self.shoot = false;
+        (self.shoot, self.flash, self.watched, self.torn) = (0, 0, None, None);
         if self.camera.state() == State::Paused && self.camera.lens() == self.lens && self.camera.resume().is_ok() {
             return;
         }
@@ -89,7 +100,7 @@ impl Photography {
         }
     }
     pub fn close(&mut self) {
-        self.shoot = false;
+        self.shoot = 0;
         self.message = None;
         self.camera.pause();
     }
@@ -118,10 +129,6 @@ impl Photography {
         if matches!(self.camera.state(), State::Failed(_)) {
             return;
         }
-        if self.held.is_some_and(|t| t.ms_since() < 500) {
-            return;
-        }
-        self.held = None;
         let zoom = self.camera.zoom();
         // the brackets: whole while UP or DOWN is down and for 0.9 s more, then fading in three steps of 0.1 s
         let age = self.zoomed.map(|t| if self.zooming { 0 } else { t.ms_since() });
@@ -129,75 +136,96 @@ impl Photography {
         if age.is_some() && fade == 0 {
             self.zoomed = None;
         }
-        let Some(mut picture) = self.camera.poll() else { return };
+        let Some(mut picture) = self.camera.poll_zoomed() else { return };
         if self.message.as_ref().is_some_and(|m| m.2.ms_since() > 2500) {
             self.message = None;
         }
-        let message = if self.shoot { Some((s.lang.text().saving, Style::Text)) } else { self.message.as_ref().map(|m| (m.0.as_str(), m.1)) };
+        let message = self.message.as_ref().map(|m| (m.0.as_str(), m.1));
 
         overlay(&mut picture, s, store.present(), self.lens, message);
+        // how many are still to be written
         if store.saving() {
-            ui::icon(&mut Live(&mut picture), Icon::Save, 182, 4, 1, Style::Title);
+            let d = &mut Live(&mut picture);
+            ui::icon(d, Icon::Save, 182, 4, 1, Style::Title);
+            let count = format!("{}", store.pending());
+            ui::text(d, &SMALL, &count, 179 - ui::width(&SMALL, &count), 4, Style::Title);
         }
         if fade > 0 {
             let to = zoom as i32 * 16;
             self.mark += (to - self.mark) / 2 + (to - self.mark).signum();
             zoom_marks(&mut picture, self.mark, zoom, fade);
         }
+        if self.torn.is_some_and(|t| t.ms_since() < 3000) {
+            let (luma, chroma) = picture.planes_mut();
+            tear_off(&mut Planes(luma, chroma));
+        }
+        // a white frame for a moment says that the photo is taken
+        if self.flash > 0 {
+            self.flash -= 1;
+            let d = &mut Live(&mut picture);
+            for (x, y, w, h) in [(0, 0, 320, 8), (0, 232, 320, 8), (0, 8, 8, 224), (312, 8, 8, 224)] {
+                d.rect(x, y, w, h, Style::Text);
+            }
+        }
         board.display.present_live(&picture);
         drop(picture);
-        if self.shoot {
-            self.shoot = false;
+        let gap = self.shown.ms_since();
+        self.shown = Instant::now();
+        if let Some((since, longest)) = &mut self.watched {
+            *longest = gap.max(*longest);
+            if since.ms_since() > 2000 {
+                println!("camera: around the shot, longest wait between two live pictures: {longest} ms");
+                self.watched = None;
+            }
+        }
+        if self.shoot > 0 {
+            self.shoot -= 1;
             self.take(board, s, store);
         }
     }
 
-    /// Prints the page, the photo dim on the screen and uncovering as the paper comes out: along the paper, its left edge first.
-    /// Above it, how to stop: BACK or POWER. The photo must be on the card: its top rows are written over.
-    fn print(&mut self, board: &mut Board, hint: &str) -> Result<Option<printer::Report>, PrintError> {
-        let Some(printer) = self.printer.as_mut() else { return Ok(None) };
-        let Some(mut photo) = self.camera.last_photo() else { return Ok(None) };
-        let (luma, chroma) = photo.planes_mut();
-        for v in &mut luma[..2 * STRIP * PHOTO_WIDTH] {
-            *v = *v / 5;
-        }
-        ui::centred(&mut ui::Doubled(ui::Stamp(luma, chroma)), &TEXT, hint, 160, 6, Style::Text);
-        let Board { display, keys, .. } = board;
-        display.uncover(&photo, 0, 320, 0..STRIP, false);
-        display.uncover(&photo, 0, 320, STRIP..240, true);
-        let (lines, mut shown, mut stop) = (self.page.lines(), 0, false);
-        let report = printer.print_with(&self.page, &mut |done, may_draw| {
-            while let Some(e) = keys.next_event() {
-                stop |= e.pressed && matches!(e.key, Key::Back | Key::Power);
-            }
-            // four columns at a time: the screen is half as wide as the page is long
-            let to = done as usize * 320 / lines & !3;
-            if may_draw && to > shown {
-                display.uncover(&photo, shown, to.min(shown + 8), STRIP..240, false);
-                shown = to.min(shown + 8);
-            }
-            !stop
-        });
-        report.map(Some)
+    /// The printer's page, for a caller that fills it before [`Photography::print_picture`].
+    pub fn page(&mut self) -> &mut Page {
+        &mut self.page
+    }
+    /// After a print: the picture of the paper being torn off shows for a while.
+    pub fn printed(&mut self) {
+        self.torn = Some(Instant::now());
+    }
+    pub fn tearing(&self) -> bool {
+        self.torn.is_some_and(|t| t.ms_since() < 3000)
     }
 
-    /// The next piece of the photo being saved, on any page.
+    /// Prints the page with `picture` on the screen. The words of a failure, if any.
+    pub fn print_picture(&mut self, board: &mut Board, s: &Settings, picture: &mut Picture) -> Option<&'static str> {
+        let (luma, chroma) = picture.planes_mut_both();
+        for v in &mut luma[..STRIP * 320] {
+            *v /= 5;
+        }
+        strip(&mut Planes(luma, chroma));
+        let picture = &*picture;
+        print_page(&mut self.printer, &mut self.page, board, s, |display, from, to, rows, dim| {
+            display.uncover_picture(picture, from, to, rows, dim);
+        })
+    }
+
+    /// The next pieces of the photos being saved, on any page: as many as a few milliseconds hold.
     pub fn save(&mut self, s: &Settings, store: &mut Store) {
         if !store.saving() {
             return;
         }
-        let done = store.step();
-        let t = s.lang.text();
-        match done {
-            Some(Ok(name)) => self.say(&format!("{} {}", t.saved, name), Style::Good),
-            Some(Err(e)) => {
-                println!("camera: photo not saved: {e:?}");
-                self.say(card_trouble(t, e), Style::Bad);
-            }
-            None => {}
+        let from = Instant::now();
+        let mut done = store.step();
+        while done.is_none() && from.ms_since() < 20 {
+            apx::service();
+            done = store.step();
+        }
+        if let Some(Err((e, lost))) = done {
+            let t = s.lang.text();
+            self.say(&format!("{} - {lost} {}", card_trouble(t, e), t.lost), Style::Bad);
         }
     }
-    /// Writes what is left of the photo: before anything else takes the card, the camera or the power.
+    /// Writes all the photos still to be written: before anything else takes the card, the camera or the power.
     pub fn finish(&mut self, s: &Settings, store: &mut Store) {
         while store.saving() {
             apx::service();
@@ -207,20 +235,11 @@ impl Photography {
 
     fn take(&mut self, board: &mut Board, s: &Settings, store: &mut Store) {
         let t = s.lang.text();
-        if store.saving() {
-            sound::play(0, Tone::new(Wave::Square, 220, 120).volume(150));
-            return self.say(t.saving, Style::Bad);
-        }
-        // the shutter's click, heard out before the photo
-        sound::play(0, Tone::new(Wave::Noise, 5000, 70).volume(200));
-        apx::time::delay_ms(120);
-        let mut photo = match self.camera.take_photo() {
-            Ok(p) => p,
-            Err(e) => {
-                println!("camera: no photo: {e:?}");
-                let _ = self.camera.resume();
-                return self.say(t.camera_error, Style::Bad);
-            }
+        self.watched = Some((Instant::now(), 0));
+        let from = Instant::now();
+        let Some(mut photo) = self.camera.shoot() else {
+            println!("camera: no photo");
+            return self.say(t.camera_error, Style::Bad);
         };
         if s.stamp {
             stamp(&mut photo);
@@ -230,53 +249,106 @@ impl Photography {
         }
         let mut failure = None;
         match store.start_photo(&photo) {
-            Ok(name) => println!("camera: saving /PHOTO/{name}"),
-            Err(e) => {
+            Ok(()) => {
+                sound::play(0, Tone::new(Wave::Noise, 5000, 70).volume(200));
+                println!("camera: photo ready to be written after {} ms", from.ms_since());
+            }
+            Err(Refused::Full) => {
+                println!("camera: no room for another photo yet");
+                sound::play(0, Tone::new(Wave::Square, 220, 120).volume(150));
+                self.shoot = 0;
+                return self.say(t.wait, Style::Bad);
+            }
+            Err(Refused::Failed(e)) => {
                 println!("camera: photo not saved: {e:?}");
                 failure = Some(card_trouble(t, e));
             }
         }
-        // the lowest level: the print's current would take the voltage lower still
-        let empty = battery::read().is_some_and(|b| b.level == 0 && !b.external);
-        if s.print && empty {
-            println!("camera: not printed: battery low");
-            failure = Some(t.battery_low);
-        } else if s.print {
+        if s.print {
             // the file first: nothing is written while the head heats
             self.finish(s, store);
-            if s.dots {
-                self.page.dither();
-            }
-            printer::set_style(s.density, s.dots);
-            let result = self.print(board, t.print_stop);
-            println!("camera: print {result:?}");
-            failure = match result {
-                Ok(Some(_)) => failure,
-                Err(PrintError::NoPaper) => Some(t.no_paper),
-                Err(PrintError::TooHot) => Some(t.too_hot),
-                Err(PrintError::Stopped) => {
-                    board.keys.next_event(); // and whatever follows it in the queue is for the Photo page
-                    Some(t.stopped)
+            // nothing else moves while the head heats
+            self.camera.pause();
+            self.watched = None;
+            if let Some(mut photo) = self.camera.last_photo() {
+                let (luma, chroma) = photo.planes_mut();
+                for v in &mut luma[..2 * STRIP * PHOTO_WIDTH] {
+                    *v /= 5;
                 }
-                Ok(None) | Err(_) => Some(t.print_error),
-            };
+                strip(&mut ui::Doubled(ui::Stamp(luma, chroma)));
+                let result = print_page(&mut self.printer, &mut self.page, board, s, |display, from, to, rows, dim| {
+                    display.uncover(&photo, from, to, rows, dim);
+                });
+                failure = result.or(failure);
+            }
         }
-        let _ = self.camera.resume();
+        if s.print {
+            let _ = self.camera.resume();
+        }
         match failure {
             Some(f) => self.say(f, Style::Bad),
-            None if s.print => self.say(t.tear_off, Style::Good),
-            // the shot stays a moment, then the live picture runs on while the file is written
-            None => self.held = Some(Instant::now()),
+            None if s.print => self.torn = Some(Instant::now()),
+            None => self.flash = 2,
         }
     }
 }
 
-fn card_trouble(t: &'static crate::lang::Texts, e: CardError) -> &'static str {
+/// Prints the page: the picture dim on the screen and uncovering as the paper comes out, along the paper, its left edge first.
+/// BACK or POWER stops the job. `uncover` shows columns of the picture: `from`, `to`, the lines, dimmed or not.
+fn print_page(printer: &mut Option<Printer>, page: &mut Page, board: &mut Board, s: &Settings, mut uncover: impl FnMut(&mut Display, usize, usize, Range<usize>, bool)) -> Option<&'static str> {
+    let t = s.lang.text();
+    // the lowest level: the print's current would take the voltage lower still
+    if battery::read().is_some_and(|b| b.level == 0 && !b.external) {
+        println!("camera: not printed: battery low");
+        return Some(t.battery_low);
+    }
+    let Some(printer) = printer.as_mut() else { return Some(t.print_error) };
+    if s.dots {
+        page.dither();
+    }
+    printer::set_style(s.density, s.dots);
+    let Board { display, keys, .. } = board;
+    uncover(display, 0, 320, 0..STRIP, false);
+    uncover(display, 0, 320, STRIP..240, true);
+    let (lines, mut shown, mut stop) = (page.lines(), 0, false);
+    let result = printer.print_with(&page, &mut |done, may_draw| {
+        while let Some(e) = keys.next_event() {
+            stop |= e.pressed && matches!(e.key, Key::Back | Key::Power);
+        }
+        // four columns at a time: the screen is half as wide as the page is long
+        let to = done as usize * 320 / lines & !3;
+        if may_draw && to > shown {
+            uncover(display, shown, to.min(shown + 8), STRIP..240, false);
+            shown = to.min(shown + 8);
+        }
+        !stop
+    });
+    println!("camera: print {result:?}");
+    match result {
+        Ok(_) => None,
+        Err(PrintError::NoPaper) => Some(t.no_paper),
+        Err(PrintError::TooHot) => Some(t.too_hot),
+        Err(PrintError::Stopped) => {
+            board.keys.next_event(); // and whatever follows it in the queue is for the page
+            Some(t.stopped)
+        }
+        Err(_) => Some(t.print_error),
+    }
+}
+
+pub fn card_trouble(t: &'static crate::lang::Texts, e: CardError) -> &'static str {
     match e {
         CardError::NoCard | CardError::NoFilesystem => t.no_card,
         CardError::Full => t.card_full,
         _ => t.card_error,
     }
+}
+
+/// Over the photo while it prints: a printer on the left; on the right, the side of that key, BACK and a stop sign.
+fn strip(d: &mut impl Canvas) {
+    ui::icon(d, Icon::Printer, 8, 9, 1, Style::Text);
+    d.key(KeyIcon::Back, IconSize::Large, 262, 6, Style::Text);
+    d.rect(292, 8, 16, 16, Style::Text);
 }
 
 /// The date and time at the bottom right of a photo, if the clock is set.
@@ -322,15 +394,39 @@ fn overlay(picture: &mut LiveFrame<'_>, s: &Settings, card: bool, lens: Lens, me
     }
 }
 
-/// While the zoom changes: four corners round the middle, out at the picture's edges at 1.0 and closing in as it grows, with the
-/// value under them (inside, when they are at the edge). `mark` places them (sixteenths of a tenth), `fade` 1 to 3 shows them.
+/// After a print: paper torn off where it comes out, drawn.
+pub fn tear_off(d: &mut Planes<'_>) {
+    d.shade(104, 128, 112, 108);
+    // the slot, and the paper left in it, its edge jagged
+    d.rect(118, 136, 84, 7, Style::Text);
+    d.rect(132, 143, 52, 24, Style::Text);
+    // the piece torn off, lower and to the side, its edge to match
+    d.rect(140, 196, 52, 32, Style::Text);
+    for i in 0..52 {
+        let tooth = 6 - (i % 12 - 6i32).abs();
+        d.rect(132 + i, 167, 1, tooth, Style::Text);
+        d.rect(140 + i, 190 + tooth, 1, 6 - tooth, Style::Text);
+    }
+    // a little picture on it
+    for i in 0..14 {
+        d.rect(152 + i, 220 - i, 2 * (14 - i), 1, Style::Dim);
+    }
+    // pull
+    d.rect(204, 160, 5, 26, Style::Title);
+    for i in 0..9 {
+        d.rect(198 + i, 186 + i, 17 - 2 * i, 1, Style::Title);
+    }
+}
+
+/// While the zoom changes: four corners round the middle, small at 1.0 and moving out as it grows, as the things in the picture
+/// do, with the value under them (inside, when they are far out). `mark` places them (sixteenths of a tenth), `fade` 1 to 3 shows them.
 fn zoom_marks(picture: &mut LiveFrame<'_>, mark: i32, zoom: u32, fade: u8) {
     let along = mark.clamp(160, ZOOM_MAX as i32 * 16) - 160;
     let range = (ZOOM_MAX as i32 - 10) * 16;
     // half the width and height of the frame
-    let (w, h) = (150 - 104 * along / range, 92 - 62 * along / range);
+    let (w, h) = (46 + 104 * along / range, 30 + 62 * along / range);
     let (cx, cy) = (160, 120);
-    let arm = 10 + 12 * (range - along) / range;
+    let arm = 10 + 12 * along / range;
     let y = if cy + h < 180 { cy + h + 4 } else { cy + h - 26 };
     if fade == 3 {
         ui::shade_part(picture, 138, y as usize & !1, 44, 22);
