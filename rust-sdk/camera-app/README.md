@@ -1,7 +1,6 @@
 # camera-app: the camera's own application, in Rust
 
-The stock firmware's functions on `apx`. The first version of the Photo page ran on the camera (2026-12-24: both lenses,
-two photos saved, one print); **what came after it is emulator only**. `build/camera.elf`, from the launcher or over USB
+The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher or over USB
 (`tools/ramlaunch.py rust-sdk/camera-app/build/camera.elf`).
 
 | Where | Keys |
@@ -53,7 +52,21 @@ the sensors still writing, `LCD` the screen's transfer stuck, `THM` the head's t
 
 **Settings** ends with "format card" (asked first, Cancel chosen): FAT or FAT32 by the card's size, the settings written back.
 
-Films, their sound, playing them, formatting and this program's webcam page are emulator only.
+## On the camera
+
+2026-12-24, build `fc8f41c8abb83cb6`, driven from the computer (`tools/camtest.py`): `tests/tour.cam` passed whole (54 steps:
+photo, zoom, a 10 s film played back, a print of 512 lines with no refused temperature reading), and in a film DOWN held to
+the start, pause then UP, resume and UP held to the end. Each resume started with a whole block of sound, with no underrun.
+The computer showed one disk after two refreshes. The film: 204 frames in 10.2 s, the longest wait between two pictures
+499 ms and the longest card write 364 ms.
+
+Not recorded as run on the camera: formatting, this program's webcam page, setting the clock.
+
+**The noise on resume** (a short hiss, heard by the owner with earlier builds, the last `b742d484d92090d9`): not settled. A
+microphone beside the camera caught no clear hiss that day, neither with this build nor with the one that had hissed, so it
+is still to be heard by ear. The cause is a **hypothesis**: the next block of sound was queued right after a shortened first
+one was started, the DMA took its length for the first block's, and read past the end. Resume now starts with a whole block
+and queues the next once the DMA is seen running.
 
 ## Games: not built
 
