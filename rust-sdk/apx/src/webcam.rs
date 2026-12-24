@@ -64,11 +64,10 @@ pub const WORK_BYTES: usize = SECOND_BYTES + HEAD + JPEG_BYTES + 32;
 
 #[repr(C, align(32))]
 struct Work([u8; WORK_BYTES]);
-#[unsafe(link_section = ".jpeg_buffer.apx_webcam")]
 static mut OWN: Work = Work([0; WORK_BYTES]);
 static LENT: AtomicBool = AtomicBool::new(false);
 
-/// A buffer of [`WORK_BYTES`] in `.jpeg_buffer`, once, for a program that has none to lend (it is linked only if this is called).
+/// A buffer of [`WORK_BYTES`], once, for a program that has none to lend (it is linked only if this is called).
 pub fn own_buffer() -> Option<&'static mut [u8]> {
     if LENT.load(Relaxed) {
         return None;

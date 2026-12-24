@@ -75,14 +75,10 @@ struct Photo([u8; PHOTO_BYTES]);
 static mut FRAMES: Frames = Frames([[0; FRAME_BYTES]; 2]);
 #[unsafe(link_section = ".screen_buffer.panel")]
 static mut PANEL: Panel = Panel([0; PANEL_BYTES]);
-// The viewfinder picture, the frozen scene, the receipt, the sound.
-#[unsafe(link_section = ".jpeg_buffer.rgb")]
+// Ordinary variables: the viewfinder picture, the frozen scene, the receipt, the sound.
 static mut RGB: Rgb = Rgb([0; W * H]);
-#[unsafe(link_section = ".jpeg_buffer.scene")]
 static mut SCENE: Scene = Scene([0; W * H]);
-#[unsafe(link_section = ".jpeg_buffer.ticket")]
 static mut TICKET: Ticket = Ticket([0; TICKET_BYTES]);
-#[unsafe(link_section = ".jpeg_buffer.pcm")]
 static mut PCM: Pcm = Pcm([0; sound::SAMPLES]);
 // The 640 x 480 photograph, as photo-print.
 #[unsafe(link_section = ".large_buffer")]

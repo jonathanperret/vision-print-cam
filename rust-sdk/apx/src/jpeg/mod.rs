@@ -24,7 +24,7 @@
 //!
 //! **Encoding** is the hardware encoder's, 4:2:0, from NV21 planes: 640 x 480 in a few ms. Quality 1..100 (libjpeg's scale).
 //!
-//! **Memory:** 690 KB in `.jpeg_buffer`, 115 KB of it the [`Picture`]; while decoding in software, 7 KB of the heap and
+//! **Memory:** 690 KB of buffers, 115 KB of it the [`Picture`]; while decoding in software, 7 KB of the heap and
 //! 4 KB of the stack. A program's Makefile must list `apx/src/jpeg/*.rs` among its Rust sources.
 //!
 //! **Times** in the emulator, card reading included: a camera photo to the screen about 50 ms and to the page 130 ms; 320 x 240
@@ -157,7 +157,6 @@ struct Planes {
     luma: [u8; WIDTH * HEIGHT],
     chroma: [u8; WIDTH * HEIGHT / 2],
 }
-#[unsafe(link_section = ".jpeg_buffer.apx_picture")]
 static mut PICTURE: Planes = Planes { luma: [0; WIDTH * HEIGHT], chroma: [0; WIDTH * HEIGHT / 2] };
 static PICTURE_TAKEN: AtomicBool = AtomicBool::new(false);
 
@@ -248,7 +247,6 @@ struct Buffers {
     input: [u8; IN_BYTES],
     work: [u8; WORK_BYTES],
 }
-#[unsafe(link_section = ".jpeg_buffer.apx_codec")]
 static mut BUFFERS: Buffers = Buffers { input: [0; IN_BYTES], work: [0; WORK_BYTES] };
 static TAKEN: AtomicBool = AtomicBool::new(false);
 

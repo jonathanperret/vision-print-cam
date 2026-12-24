@@ -4,8 +4,6 @@ unsafe extern "C" {
     static __program_start: u8;
     static __program_end: u8;
     static __buffers_start: u8;
-    static __more_buffers_start: u8;
-    static __more_buffers_end: u8;
     static __heap_start: u8;
     static __heap_end: u8;
 }
@@ -13,9 +11,9 @@ unsafe extern "C" {
 /// Byte counts.
 #[derive(Clone, Copy, Debug)]
 pub struct Layout {
-    /// Code, constants and variables.
+    /// Code, constants and variables, the buffers that are ordinary statics included.
     pub program: u32,
-    /// The big buffers, without the heap.
+    /// The buffers kept out of the program (`apx.ld`), without the heap.
     pub buffers: u32,
     pub heap: u32,
 }
@@ -25,7 +23,7 @@ pub fn layout() -> Layout {
     unsafe {
         Layout {
             program: a(&__program_end) - a(&__program_start),
-            buffers: a(&__heap_start) - a(&__buffers_start) + a(&__more_buffers_end) - a(&__more_buffers_start),
+            buffers: a(&__heap_start) - a(&__buffers_start),
             heap: a(&__heap_end) - a(&__heap_start),
         }
     }

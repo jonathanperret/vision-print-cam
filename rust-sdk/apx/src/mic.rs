@@ -20,7 +20,7 @@
 //! block programmed at the half-full event as it does. **The rate of the SDK's "16000 Hz" setting was measured on another board**, so
 //! [`rate`](Mic::rate) measures it while recording. No pin is involved.
 //!
-//! **Memory:** 64 KB in `.jpeg_buffer`. **With the rest:** runs beside the capture, the codec, the card and the speaker.
+//! **Memory:** a 64 KB buffer. **With the rest:** runs beside the capture, the codec, the card and the speaker.
 //! Not beside the printer: a job blocks for seconds. One [`Mic`].
 use crate::spr::{clear, read, set, write};
 use crate::{sys, time::Instant, time::TICK_HZ};
@@ -32,7 +32,6 @@ const BLOCKS: usize = 8;
 
 #[repr(C, align(32))]
 struct Ring([i16; BLOCK * BLOCKS]);
-#[unsafe(link_section = ".jpeg_buffer.apx_mic")]
 static mut RING: Ring = Ring([0; BLOCK * BLOCKS]);
 
 struct State {
