@@ -83,24 +83,49 @@ pub fn clear(frame: &mut Frame, x: i32, y: i32, w: i32, h: i32, s: Style) {
     }
 }
 
-/// A live picture as a canvas.
-pub struct Live<'a, 'b>(pub &'a mut LiveFrame<'b>);
+/// The planes of a 320 x 240 NV21 picture as a canvas.
+pub struct Planes<'a>(pub &'a mut [u8], pub &'a mut [u8]);
 
-impl Canvas for Live<'_, '_> {
+impl Canvas for Planes<'_> {
     fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8) {
         if cover == 0 || x as u32 >= WIDTH as u32 || y as u32 >= 240 {
             return;
         }
         let (fy, u, v) = s.colours().0.yuv();
         let (x, y) = (x as usize, y as usize);
-        let (luma, chroma) = self.0.planes_mut();
-        let at = &mut luma[y * WIDTH + x];
+        let at = &mut self.0[y * WIDTH + x];
         *at = ((*at as u32 * (3 - cover as u32) + fy as u32 * cover as u32) / 3) as u8;
         if cover >= 2 {
             let c = y / 2 * WIDTH + (x & !1);
-            chroma[c] = v;
-            chroma[c + 1] = u;
+            self.1[c] = v;
+            self.1[c + 1] = u;
         }
+    }
+}
+
+impl Planes<'_> {
+    /// Darkens a part, so that what is written on it can be read. `x`, `y`, `w` and `h` even.
+    pub fn shade(&mut self, x: usize, y: usize, w: usize, h: usize) {
+        for line in y..y + h {
+            for v in &mut self.0[line * WIDTH + x..line * WIDTH + x + w] {
+                *v = *v / 3 + 8;
+            }
+        }
+        for line in y / 2..(y + h) / 2 {
+            for v in &mut self.1[line * WIDTH + x..line * WIDTH + x + w] {
+                *v = (*v / 2).wrapping_add(64);
+            }
+        }
+    }
+}
+
+/// A live picture as a canvas.
+pub struct Live<'a, 'b>(pub &'a mut LiveFrame<'b>);
+
+impl Canvas for Live<'_, '_> {
+    fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8) {
+        let (luma, chroma) = self.0.planes_mut();
+        Planes(luma, chroma).dot(x, y, s, cover);
     }
 }
 
@@ -127,16 +152,7 @@ pub fn shade(frame: &mut LiveFrame<'_>, y: usize, h: usize) {
 /// `x`, `y`, `w` and `h` even.
 pub fn shade_part(frame: &mut LiveFrame<'_>, x: usize, y: usize, w: usize, h: usize) {
     let (luma, chroma) = frame.planes_mut();
-    for line in y..y + h {
-        for v in &mut luma[line * WIDTH + x..line * WIDTH + x + w] {
-            *v = *v / 3 + 8;
-        }
-    }
-    for line in y / 2..(y + h) / 2 {
-        for v in &mut chroma[line * WIDTH + x..line * WIDTH + x + w] {
-            *v = (*v / 2).wrapping_add(64);
-        }
-    }
+    Planes(luma, chroma).shade(x, y, w, h);
 }
 
 fn glyph<'f>(font: &'f Font, c: char) -> &'f Glyph {
@@ -190,6 +206,7 @@ pub enum Icon {
     Face,
     Usb,
     Save,
+    Play,
 }
 
 /// 16 x 14 drawings, a bit a pixel, the left pixel in the highest bit.
@@ -212,6 +229,9 @@ const fn icon_rows(i: Icon) -> [u16; 14] {
         ],
         Icon::Save => [
             0x0180, 0x0180, 0x0180, 0x0180, 0x0180, 0x0ff0, 0x07e0, 0x03c0, 0x0180, 0x0000, 0xc003, 0xc003, 0xffff, 0xffff,
+        ],
+        Icon::Play => [
+            0x0000, 0x1800, 0x1e00, 0x1f80, 0x1fe0, 0x1ff8, 0x1ffe, 0x1ffe, 0x1ff8, 0x1fe0, 0x1f80, 0x1e00, 0x1800, 0x0000,
         ],
         Icon::Face => [
             0x07e0, 0x1818, 0x2004, 0x4002, 0x4c32, 0x8c31, 0x8001, 0x8001, 0x9009, 0x4812, 0x47e2, 0x2004, 0x1818, 0x07e0,

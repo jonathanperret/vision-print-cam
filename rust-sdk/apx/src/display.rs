@@ -369,6 +369,19 @@ impl Display {
     /// picture sent later puts things back.
     #[cfg(feature = "camera")]
     pub fn uncover(&mut self, photo: &crate::camera::Photo<'_>, from: usize, to: usize, rows: core::ops::Range<usize>, dim: bool) -> bool {
+        self.uncover_planes(photo.luma(), photo.chroma(), 2, from, to, rows, dim)
+    }
+
+    /// [`uncover`](Self::uncover) for a picture of the screen's size.
+    #[cfg(all(feature = "camera", feature = "jpeg"))]
+    pub fn uncover_picture(&mut self, picture: &crate::jpeg::Picture, from: usize, to: usize, rows: core::ops::Range<usize>, dim: bool) -> bool {
+        self.uncover_planes(picture.luma(), picture.chroma(), 1, from, to, rows, dim)
+    }
+
+    /// `step`: how many times the screen's size the planes are.
+    #[cfg(feature = "camera")]
+    #[allow(clippy::too_many_arguments)]
+    fn uncover_planes(&mut self, luma: &[u8], chroma: &[u8], step: usize, from: usize, to: usize, rows: core::ops::Range<usize>, dim: bool) -> bool {
         let top = rows.start & !31;
         let height = (rows.end.min(HEIGHT) - top) & !1;
         let (from, to) = (from & !1, to.min(WIDTH) & !1);
@@ -383,7 +396,7 @@ impl Display {
         }
         // SAFETY: no transfer runs; see present_turned.
         let panel = unsafe { &mut *(&raw mut PLANES).cast::<Panel>() };
-        half(photo.luma(), photo.chroma(), panel, from, to, dim);
+        half(luma, chroma, step, panel, from, to, dim);
         let line = WIDTH - to;
         // SAFETY: the planes are static, and this waits for the transfer.
         let sent = unsafe {
@@ -514,18 +527,18 @@ fn drain() -> bool {
 
 /// Columns `from..to` of the screen from a 640 x 480 NV21 picture, every other pixel, into their panel lines.
 #[cfg(feature = "camera")]
-fn half(luma: &[u8], chroma: &[u8], out: &mut Panel, from: usize, to: usize, dim: bool) {
+fn half(luma: &[u8], chroma: &[u8], step: usize, out: &mut Panel, from: usize, to: usize, dim: bool) {
     let shade = |v: u8| if dim { v / 4 + 8 } else { v };
     let grey = |v: u8| if dim { v / 2 + 64 } else { v };
     for x in from..to {
         let line = &mut out.luma[(WIDTH - 1 - x) * PANEL_PITCH..][..HEIGHT];
         for (y, o) in line.iter_mut().enumerate() {
-            *o = shade(luma[4 * WIDTH * y + 2 * x]);
+            *o = shade(luma[step * step * WIDTH * y + step * x]);
         }
         if x & 1 == 0 {
             let line = &mut out.chroma[(WIDTH / 2 - 1 - x / 2) * PANEL_PITCH..][..HEIGHT];
             for (y, o) in line.as_chunks_mut::<2>().0.iter_mut().enumerate() {
-                let at = 4 * WIDTH * y + 2 * x;
+                let at = step * step * WIDTH * y + step * x;
                 *o = [grey(chroma[at]), grey(chroma[at + 1])];
             }
         }

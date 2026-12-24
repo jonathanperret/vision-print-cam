@@ -1,13 +1,14 @@
 //! The memory card: the settings file and the photos, `/PHOTO/PHOnnnnn.JPG` (the stock firmware's names). A photo is encoded at
 //! once and written a piece at a time ([`Store::step`]), so that the live picture can run meanwhile; the card is then with the file.
 use crate::settings::{self, Settings};
-use alloc::{format, string::String};
+use alloc::{format, string::String, vec::Vec};
 use core::ops::Range;
 use apx::{
     camera::{PHOTO_HEIGHT, PHOTO_WIDTH, Photo},
     card::{Card, CardError, Mode, OwnedFile},
     clock,
-    jpeg::{DateTime, Jpeg},
+    jpeg::{DateTime, Jpeg, Picture, Rect},
+    printer::Page,
     println,
     time::Instant,
 };
@@ -235,6 +236,47 @@ impl Store {
             self.save_settings(s);
         }
         Some(result)
+    }
+
+    /// The photos of `/PHOTO`, the oldest first by their names.
+    pub fn photos(&mut self) -> Result<Vec<String>, CardError> {
+        self.with(|card| {
+            let mut names = Vec::new();
+            let entries = match card.read_dir("/PHOTO") {
+                Ok(entries) => entries,
+                Err(CardError::NotFound) => return Ok(names),
+                Err(e) => return Err(e),
+            };
+            for entry in entries {
+                let entry = entry?;
+                let upper = entry.name.to_ascii_uppercase();
+                // not what another computer leaves beside its files
+                if !entry.is_dir && !entry.name.starts_with('.') && (upper.ends_with(".JPG") || upper.ends_with(".JPEG")) {
+                    names.push(entry.name);
+                }
+            }
+            names.sort_by_key(|n| n.to_ascii_uppercase());
+            Ok(names)
+        })
+    }
+
+    pub fn remove_photo(&mut self, name: &str) -> Result<(), CardError> {
+        self.next = None;
+        self.with(|card| card.remove(&format!("/PHOTO/{name}")))
+    }
+
+    /// A photo to the screen's picture. Not while [`Store::saving`].
+    pub fn decode(&mut self, name: &str, picture: &mut Picture) -> Result<(), &'static str> {
+        let card = self.card.as_ref().ok_or("no card")?;
+        let mut file = card.open(&format!("/PHOTO/{name}")).map_err(|_| "not opened")?;
+        self.jpeg.decode(&mut file, picture, Rect::SCREEN).map(|_| ()).map_err(|e| e.text())
+    }
+
+    /// A photo to the printer's page.
+    pub fn decode_page(&mut self, name: &str, page: &mut Page) -> Result<(), &'static str> {
+        let card = self.card.as_ref().ok_or("no card")?;
+        let mut file = card.open(&format!("/PHOTO/{name}")).map_err(|_| "not opened")?;
+        self.jpeg.decode_page(&mut file, page).map(|_| ()).map_err(|e| e.text())
     }
 
     /// No half photo left behind.
