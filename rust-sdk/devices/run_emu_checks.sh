@@ -34,7 +34,8 @@ $EMU --paper-sensor out:14 --key 4:UP:0.2 --key 12:UP:0.2 --key 17:UP:0.2 --seco
 cp emu-out/card.img emu-out/card-usb.img
 $EMU --sd emu-out/card-usb.img --usb emu-out/usb --key 4:BACK:0.2 --key 6:SHUTTER:0.2 --seconds 8 > emu-out/usb.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-webcam.img
-$EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 4:BACK:0.2 --key 6:PRINT:0.2 --seconds 11 > emu-out/webcam.log 2>&1 || true &
+$EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 4:BACK:0.2 --key 6:PRINT:0.2 --key 6.8:UP:1 --key 8.3:UP:0.1 \
+    --seconds 11 > emu-out/webcam.log 2>&1 || true &
 LC_ALL=C make NAME=media > emu-out/media-make.txt 2>&1 || { echo "PROBLEM: media does not build"; tail -20 emu-out/media-make.txt; }
 MEDIA_EMU="$ROOT/emu/target/release/vpcemu build/media/media.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812"
 python3 $ROOT/emu/tools/mkfat32.py emu-out/media.img $(python3 tools/check_media.py make emu-out) > /dev/null
@@ -64,6 +65,8 @@ expect usb 'debug link: .*status 0' 'device 1908:3318' 'disk ready' 'wrote 8 blo
 expect webcam 'product "JT5295 SDK Camera"' 'frame 640x480 of' 'video closed in the middle of a frame' 'no frame for [0-9]* ms: .*resetting it' \
     'uvc s0: busy' 'frame 320x240 of' 'video closed in the middle of a frame' 'frame 640x480 of' 'microphone: [0-9]* samples, peak [1-9][0-9][0-9]' \
     'devices: webcam over' 'USB host: 9 video frames'
+# UP held 1 s with the band hidden only shows it, the next press is one step
+[ "$(grep -o 'apx: exposure: .* chosen' emu-out/webcam.log)" = 'apx: exposure: fixed 16 ms chosen' ] || echo "PROBLEM: webcam: exposure keys"
 
 # the printed photo: what the head got is the page in memory, and the page is what a model written from the stock code apart from photo.rs gives
 python3 ../apx/tools/check_head.py emu-out/camera.head --buffer emu-out/photo-page.raw --lines 512 --expect-lines 512 > emu-out/camera.head.txt || true
