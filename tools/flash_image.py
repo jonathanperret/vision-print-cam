@@ -37,6 +37,7 @@ ENTRY_FLASH = 0x2618                             # STOCK_ENTRY's place in the fl
 FRAMES_AT, FRAMES_END = 0x083000, 0x0e3000
 EXTRA_AT = 0x0d7000
 PROGRAM_AT = FRAMES_AT                               # as in rust-sdk/flashboot/src/main.rs
+SETTINGS = 0x1f8000                                  # from here: the settings and the album
 PROGRAM_TOP, UNPACKED_MOST = 0x02280000, 0x100000    # a program's memory ends here; its file unpacks into what follows
 # jump: stock code that a power-on does not run, and its end (seen in the emulator)
 JUMP_CODE_AT, JUMP_END = 0x52618, 0x5e000
@@ -278,6 +279,25 @@ def verify(image, program=None, starter=STARTER):
     return wrong
 
 
+def payload(image):
+    """What the installer (rust-sdk/flashwrite) carries: the sectors to write in its order, and the checksum of every stock sector."""
+    before = stock()
+    if switch_of(image) != 'jump' or not keeps_stock(image):
+        sys.exit('the installer writes the `jump` layout with the copy for M, and no other')
+    blob = program_in(image)
+    if blob is None:
+        sys.exit('no program in that image')
+    used = PROGRAM_AT + 12 + int.from_bytes(image[PROGRAM_AT + 4:PROGRAM_AT + 8], 'little')
+    differs = lambda at: image[at:at + SECTOR] != before[at:at + SECTOR]
+    sectors = list(range(PROGRAM_AT, (used + SECTOR - 1) & ~(SECTOR - 1), SECTOR))
+    sectors += range(COPY_AT, COPY_AT + DISPLACED_END - DISPLACED_AT, SECTOR)
+    sectors += [at for at in range(DISPLACED_AT, DISPLACED_END, SECTOR) if differs(at)]
+    out = b'VPIN' + len(sectors).to_bytes(4, 'little')
+    out += b''.join(zlib.crc32(before[at:at + SECTOR]).to_bytes(4, 'little') for at in range(0, SETTINGS, SECTOR))
+    out += b''.join(at.to_bytes(4, 'little') + image[at:at + SECTOR] for at in sectors)
+    return out + zlib.crc32(out).to_bytes(4, 'little')
+
+
 def plan(order):
     erases = sum(w[0] == 'erase' for _, w in order)
     print(f'{len(order)} writes: {erases} sector erases and {len(order) - erases} programs of at most a page, in this order:')
@@ -336,6 +356,11 @@ def main():
     p = commands.add_parser('build')
     p.add_argument('program', type=Path)
     p.add_argument('out', type=Path)
+    p = commands.add_parser('payload')
+    p.add_argument('image', type=Path)
+    p.add_argument('out', type=Path)
+    p = commands.add_parser('stock')
+    p.add_argument('out', type=Path)
     p = commands.add_parser('verify')
     p.add_argument('image', type=Path)
     p.add_argument('program', type=Path, nargs='?')
@@ -360,7 +385,14 @@ def main():
         sectors = sum(image[at:at + SECTOR] != before[at:at + SECTOR] for at in range(0, SIZE, SECTOR))
         print(f'{args.out}: {sectors} sectors differ from the stock flash, sha256 {hashlib.sha256(image).hexdigest()}')
         return
+    if args.command == 'stock':
+        packer = zlib.compressobj(9, zlib.DEFLATED, -15)
+        args.out.write_bytes(packer.compress(stock()[:SETTINGS]) + packer.flush())
+        return
     image = args.image.read_bytes()
+    if args.command == 'payload':
+        args.out.write_bytes(payload(image))
+        return
     if args.command == 'verify':
         wrong = verify(image, args.program, args.starter)
         sys.exit('\n'.join(wrong) if wrong else 0)
