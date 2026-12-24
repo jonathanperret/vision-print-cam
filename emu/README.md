@@ -299,7 +299,7 @@ per emulated second, apart from the first seconds after loading and one second a
   and starts as magenta and green stripes; the log says so when the panel is lit with pixels not written since the reset, and when it is reset
   with the backlight on. The view is the owner's: panel origin top right, 240 axis down, 320 axis right to left.
 - **Keys**: ADC channel 3 returns the values a running image read on the camera (6, 131, 240, 514, 705, 788, 916; idle 1023).
-- **PM chip** (SPRs 0x88e0/0x88ec), **watchdog** (0x880c; a write of 0x39 stops the
+- **PM chip** (SPRs 0x88e0/0x88ec: its registers, and the clock and memory the stock firmware keeps there), **watchdog** (0x880c; a write of 0x39 stops the
   emulator as a reset, and so does going unfed for 0.46, 1.82, 7.31 or 29.1 s with selector 4, 5, 6 or 7, checked every millisecond; `--no-watchdog`
   turns that off. The periods were measured on another camera with this SoC, `appotech-sdk/research/watchdog-power.md`), **UART** transmit, **SPI
   flash** (JEDEC 5e4015, read, status; program and erase only change a copy in memory), **audio DAC** (blocks by DMA with the one-deep
@@ -311,7 +311,7 @@ per emulated second, apart from the first seconds after loading and one second a
   not know source files: which one may write which register stays with the programs' own checks. The limits are ours, not the hardware's.
 - **Stubbed**: USB reads as "no host" (no bus reset, no interrupts; the PHY reports ready; no APXD). SD card not modelled (the image
   reports "SD: NOT READY"). GPIO, pin mux, clock gates, cache control, compositor coefficients, codec registers: plain storage (`-vv`
-  logs the first access to each). Battery ADC channels 9 and 11 return 500 and 246. Sensors, printer, capture: only the bench models
+  logs the first access to each). Battery ADC channels 9 and 11 return 600 and 246; a launch finds 800 as the calibration word at 0x1fec and a clock set to 2026-12-24 12:00 (**invented**). Sensors, printer, capture: only the bench models
   above, when asked for. Any other register is logged once with the PC and behaves as storage.
 - **Unverified**: frame
   transfer time (1.6 LCD clocks per byte, fitted to one figure for another board); the compositor's YUV arithmetic; MADCTL beyond 0x00

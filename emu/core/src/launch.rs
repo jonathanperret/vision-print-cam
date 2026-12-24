@@ -38,5 +38,11 @@ pub fn load<H: Host>(emu: &mut Emu<H>, file: &[u8], note: &mut dyn FnMut(String)
         ram[..bytes as usize].copy_from_slice(contents(piece));
         note(format!("  0x{:08x} {} bytes, {} cleared", piece.address, bytes, memory - bytes));
     }
+    // What the stock firmware, which ran before a launch, leaves outside the RAM a program loads: the battery calibration word of its
+    // boot code (a typical value; **invented**) and a clock that has been set (**invented** date, 2026-12-24 12:00).
+    if let Some(word) = emu.mem_mut(0x1fec, 4) {
+        word.copy_from_slice(&800u32.to_le_bytes());
+    }
+    emu.set_clock(851_428_800);
     Ok(header.entry)
 }
