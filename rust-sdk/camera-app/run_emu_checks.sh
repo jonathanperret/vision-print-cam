@@ -19,7 +19,7 @@ set -eu
 cd "$(dirname "$0")"
 rm -rf emu-out; mkdir -p emu-out
 ROOT=../..
-PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/camera-linked.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
+PAGE=$($ROOT/tools/vpc/target/release/vpc symbol camera printer4PAGE)
 python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm
 printf 'print=1\nstamp=1\ndensity=3\n' > emu-out/print.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card.img > /dev/null

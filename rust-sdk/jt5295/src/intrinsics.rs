@@ -61,3 +61,9 @@ core::arch::global_asm!(
     "l.jr r9",
     "l.nop",
 );
+
+/// What GCC calls where it is sure that nothing goes.
+#[unsafe(no_mangle)]
+extern "C" fn abort() -> ! {
+    panic!("abort")
+}

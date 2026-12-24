@@ -14,6 +14,7 @@
 //! that of the C program photo-print (`re/printer/photo-print.md`), run on the camera on 2026-12-21: its printer, sensor and capture code are
 //! apx's Rust ports, and this file repeats its main.c's sequences around them. Nothing here touches the flash or the memory card.
 #![no_std]
+#![no_main]
 
 use apx::display::raw::{self as display, State};
 use apx::sensor::{self, ACK, IdRead, Phase, RESULT_NAMES, SKIPPED, TIMEOUT};

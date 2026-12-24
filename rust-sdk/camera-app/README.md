@@ -88,7 +88,7 @@ One photo, one page: nothing is allocated twice for capture, saving and printing
 
 ## Building and checking
 
-`make` (as `../devices`), then `./run_emu_checks.sh` (about a minute): twelve emulator sessions, and the printed page compared with what the
+`cargo build` here (or `cargo vpc build camera` in the repository's folder), then `./run_emu_checks.sh` (about a minute): twelve emulator sessions, and the printed page compared with what the
 print head got. No flash driver is linked.
 
 The letters are DejaVu Sans ([LICENSE-DejaVu](LICENSE-DejaVu)), made into `src/font.rs` by `tools/gen_font.py`.

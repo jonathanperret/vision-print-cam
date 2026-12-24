@@ -3,6 +3,7 @@
 //! One key at a time is enough; two are read where the ladder allows it. BACK and M steer (near a junction: choose the way), UP goes and cruises faster, DOWN brakes and backs, SHUTTER is the horn, M the
 //! view, POWER the menu; held three seconds it ends the game (back to the launcher, or off).
 #![no_std]
+#![no_main]
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 extern crate alloc;

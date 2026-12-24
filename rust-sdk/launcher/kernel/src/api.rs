@@ -19,7 +19,7 @@ pub enum Error {
     OtherBoard = 7,
     /// Its data or variables would cover the kernel or its stack.
     KernelMemory = 8,
-    /// An ELF file for the camera, but without the note our `make` puts in (tools/program_file.py).
+    /// An ELF file for the camera, but without the note `vpc` puts in (tools/vpc/src/program.rs).
     NotOurs = 9,
 }
 

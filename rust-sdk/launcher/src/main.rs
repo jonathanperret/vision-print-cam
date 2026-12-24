@@ -5,6 +5,7 @@
 //!
 //! A program that ends (`apx::exit`) comes back here: the kernel loads this menu again from `/APPS/launcher.elf`.
 #![no_std]
+#![no_main]
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 extern crate alloc;

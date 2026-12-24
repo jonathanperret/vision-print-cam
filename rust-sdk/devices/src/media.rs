@@ -1,4 +1,4 @@
-//! The media test program (`make NAME=media`): `apx`'s JPEG, microphone and video modules, one key each.
+//! The media test program: `apx`'s JPEG, microphone and video modules, one key each.
 //!
 //!   BACK     decode every `/IN/*.JPG` to the screen and to the printer's page (results in `/OUT`) and play every AVI
 //!   UP DOWN  show the next or previous file of `/IN`; an AVI file is played (SHUTTER pauses, BACK stops)
@@ -6,6 +6,12 @@
 //!   PRINT    print the file shown
 //!   M        record four seconds of sound, save them as `/OUT/MIC.WAV`
 //!   POWER    short: film two pieces of three seconds (/VIDEO/MOV00001.AVI and 2) and play the first; three seconds: off
+#![no_std]
+#![no_main]
+#![forbid(unsafe_op_in_unsafe_fn)]
+
+extern crate alloc;
+
 use alloc::{format, string::String, vec::Vec};
 use apx::{
     Board, Key,
@@ -408,7 +414,8 @@ impl App {
     }
 }
 
-pub fn main() -> ! {
+#[unsafe(no_mangle)]
+pub extern "C" fn main() -> ! {
     let printer = Printer::init().ok();
     let board = Board::init();
     println!("media: build {}", apx::BUILD_ID);

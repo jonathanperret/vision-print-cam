@@ -14,8 +14,7 @@ cd "$(dirname "$0")"
 ROOT=../..
 OUT=emu-out/live
 rm -rf $OUT; mkdir -p $OUT
-NM=$ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm
-PAGE=$($NM build/camera-linked.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
+PAGE=$($ROOT/tools/vpc/target/release/vpc symbol camera printer4PAGE)
 python3 ../pd1000/tools/gen_scene.py busy $OUT/busy.pgm
 printf 'print=1\n' > $OUT/print.cfg
 python3 $ROOT/emu/tools/mkfat32.py $OUT/card.img --size-mib 40 > /dev/null

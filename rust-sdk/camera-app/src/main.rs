@@ -9,6 +9,7 @@
 //!   Webcam     (likewise) M the other lens, UP, DOWN the longest exposure; BACK, or unplugging, ends it
 //!   anywhere   POWER held two seconds: back to the card launcher if it started the program, else off
 #![no_std]
+#![no_main]
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 extern crate alloc;

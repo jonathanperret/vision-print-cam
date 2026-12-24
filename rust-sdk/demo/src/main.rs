@@ -9,6 +9,7 @@
 //! Keys: UP/DOWN choose, SHUTTER opens, BACK returns; POWER held 3 s ends the program, from any screen: back to the launcher, or off.
 //! Nothing here touches the flash, the memory card, the image sensors or the printer.
 #![no_std]
+#![no_main]
 
 extern crate alloc;
 

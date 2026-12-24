@@ -12,14 +12,10 @@
 //!
 //! There is no `unsafe` in here. The card is only written by SHUTTER, which adds a file (and the directory the first time).
 #![no_std]
+#![no_main]
 #![forbid(unsafe_op_in_unsafe_fn)]
 
-#![cfg_attr(feature = "media", allow(dead_code, unused_imports))]
-
 extern crate alloc;
-
-#[cfg(feature = "media")]
-mod media;
 
 use alloc::{format, string::String, vec::Vec};
 use apx::{
@@ -580,13 +576,6 @@ impl App {
     }
 }
 
-#[cfg(feature = "media")]
-#[unsafe(no_mangle)]
-pub extern "C" fn main() -> i32 {
-    media::main()
-}
-
-#[cfg(not(feature = "media"))]
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
     // The printer first: it drives the head's strobe low, which the stock firmware leaves high.

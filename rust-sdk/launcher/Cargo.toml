@@ -5,22 +5,14 @@ edition = "2024"
 description = "Lists the programs in the memory card's APPS folder and starts them (Vision Print Camera 211646)"
 publish = false
 
-# A static library linked by the Makefile with the SDK's start-up code, which calls `main` (see ../REPORT.md).
-[lib]
-name = "vpc_launcher"
-path = "src/lib.rs"
-crate-type = ["staticlib"]
+[[bin]]
+name = "launcher"
+path = "src/main.rs"
 test = false
 bench = false
 
 [dependencies]
 apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "te-sync"] }
-
-[profile.release]
-panic = "abort"
-opt-level = 2
-debug = true
-codegen-units = 1
 
 # kernel/src/api.rs is shared with the kernel, which has this feature.
 [lints.rust]

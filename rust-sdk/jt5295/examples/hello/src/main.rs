@@ -1,5 +1,6 @@
 //! The least a program can be: it starts, checks the base of the library, and says so in the log.
 #![no_std]
+#![no_main]
 extern crate alloc;
 use alloc::{format, vec::Vec};
 use jt5295::{clock, console, end, exception, heap, println, rt, time};

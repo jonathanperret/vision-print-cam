@@ -1,4 +1,4 @@
-//! The first sector of a program's file. The format, and why it is so: tools/program_file.py. The emulator uses this file too
+//! The first sector of a program's file. The format, and why it is so: tools/vpc/src/program.rs. That tool and the emulator use this file too
 //! (emu/core/src/launch.rs).
 
 pub const RAM: u32 = 0x0200_0000;
@@ -8,7 +8,7 @@ pub const RAM_END: u32 = 0x0240_0000;
 pub enum Refusal {
     /// Not a 32-bit little endian OpenRISC ELF file that can be started.
     NotElf,
-    /// Such a file, but not made by our `make`: without our note, or with one of another version.
+    /// Such a file, but not made by `vpc`: without our note, or with one of another version.
     NoNote,
     OtherBoard,
     Damaged,

@@ -215,7 +215,7 @@ def usb(path):
 
 
 def pins(path):
-    """The kernel's register writes that change a pin: only PA0 to PA2, the card's (tools/check_kernel.py has the list of registers)."""
+    """The kernel's register writes that change a pin: only PA0 to PA2, the card's (tools/vpc/src/check.rs has the list of registers)."""
     changed, count = {}, 0
     for line in open(path):
         _, pc, register, old, new = line.split()

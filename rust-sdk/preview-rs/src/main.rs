@@ -9,6 +9,7 @@
 //! Nothing here touches the flash, the SD card or the printer, and nothing from the SDK's camera code is built (its Action Vision
 //! start-up pulses PD0, a printer motor phase on this board).
 #![no_std]
+#![no_main]
 
 mod hw;
 

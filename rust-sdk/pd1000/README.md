@@ -46,7 +46,7 @@ the same being back.
 ## Build and launch
 
 ```sh
-make -C rust-sdk/pd1000                                    # build/pd1000.elf (Rust toolchain: ../toolchain)
+cargo vpc build pd1000                                     # build/pd1000.elf
 .venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/pd1000.elf    # the owner's decision, with the broker running
 ```
 

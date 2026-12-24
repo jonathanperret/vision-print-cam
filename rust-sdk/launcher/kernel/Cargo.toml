@@ -15,9 +15,3 @@ bench = false
 [features]
 default = ["kernel"]
 kernel = []
-
-[profile.release]
-panic = "abort"
-opt-level = "s"
-debug = true
-codegen-units = 1

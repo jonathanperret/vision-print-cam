@@ -1,4 +1,4 @@
-//! The chip's registers. Each write has its register's number in the instruction, where ../../tools/check_kernel.py reads it.
+//! The chip's registers. Each write has its register's number in the instruction, where tools/vpc/src/check.rs reads it.
 use core::arch::asm;
 
 #[inline(always)]

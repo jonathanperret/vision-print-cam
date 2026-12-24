@@ -5,6 +5,7 @@
 //! page to try the decoder. SHUTTER there writes the table to the log again. POWER is never asked for; held 3 s at any time it turns
 //! the camera off. Nothing but the screen, the keys and the USB link is used.
 #![no_std]
+#![no_main]
 
 extern crate alloc;
 

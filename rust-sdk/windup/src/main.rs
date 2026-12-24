@@ -1,5 +1,6 @@
 //! Windup Post on the camera: keys, screen, speaker, image sensors and printer around the game in `core/`.
 #![no_std]
+#![no_main]
 #![forbid(unsafe_op_in_unsafe_fn)]
 
 extern crate alloc;

@@ -51,7 +51,7 @@ While either runs the debug link of `tools/apxd.py` is gone; it comes back after
 
 ## The media test program
 
-`make NAME=media` builds `build/media/media.elf` from [src/media.rs](src/media.rs), for `apx`'s JPEG, microphone and video (`avi`) modules (video has run in the emulator only).
+`cargo build` also makes `build/media.elf` from [src/media.rs](src/media.rs), for `apx`'s JPEG, microphone and video (`avi`) modules (video has run in the emulator only).
 It decodes the files of the card's `/IN` and writes what it made into `/OUT`.
 
 | Key | Action |
@@ -93,7 +93,7 @@ let mut header = [0; 512];
 Flash::open()?.read(0, &mut header)?;               // read only
 ```
 
-The card, flash and USB modules need their C files linked; the [Makefile](Makefile) names them. What the modules enforce, so that programs need not know:
+What the modules enforce, so that programs need not know:
 
 - **Printer and sensors share two pins** (PD13, PD15): a job is refused (`CameraRunning`) while the capture runs, and the sensors do not
   start if the head's supply reads on.
@@ -111,8 +111,8 @@ The card, flash and USB modules need their C files linked; the [Makefile](Makefi
 ## Build and check
 
 ```sh
-make                      # build/devices.elf and, with the symbols, build/devices-linked.elf (Rust toolchain: ../toolchain)
-./run_emu_checks.sh       # after make: it needs devices-linked.elf, which is not in Git; about 5 minutes; reports in emu-out/
+cargo build               # build/devices.elf and, with the symbols, build/devices-linked.elf; build/media.elf
+./run_emu_checks.sh       # after that: it needs devices-linked.elf, which is not in Git; about 5 minutes; reports in emu-out/
 ```
 
 The built image is in Git (`build/devices.elf`; build `6b31310be6450db2`, with the way back to the launcher and a screen that stays dark until its first picture, not yet run on the camera; it selects the sensor's register page 0 before reading its ID; `a79de60e0cd82cd1`, which ran on the camera, until the change of file format of 2026-12-24). Results of 2026-12-23, **in the

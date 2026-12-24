@@ -26,7 +26,7 @@ logs/*
 doom/image/build/
 
 # our images (rust-sdk/): emulator runs, and listings quoted from the stock firmware. Build outputs are in each program's .gitignore, which
-# lets one file through: build/NAME.elf, the program itself, stripped by tools/program_file.py. What the linker wrote, with symbols,
+# lets one file through: build/NAME.elf, the program itself, as tools/vpc makes it. What the linker wrote, with symbols,
 # is build/NAME-linked.elf: a build product, not kept.
 *-linked.elf
 */emu-out/
