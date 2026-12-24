@@ -105,5 +105,10 @@ pub fn next_reading(last: &mut Instant, _keys: &Keys) -> Option<u16> {
         return None;
     }
     *last = Instant::now();
+    reading()
+}
+
+/// A raw reading of the ladder now, about 0.1 ms, the computer's presses included: for a program with its own rhythm or decoder.
+pub fn reading() -> Option<u16> {
     jt5295::keys::read_ladder().map(crate::remote::ladder)
 }

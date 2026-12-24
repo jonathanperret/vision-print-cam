@@ -53,7 +53,7 @@ The kernel stays in RAM while the program runs; the menu does not. Going back:
 1. When it starts a program, the kernel fills in its first 32 bytes (`record.rs`): a marker, the address to come back to, and a checksum of its code
    and constants.
 2. The program checks these, puts its hardware away and jumps to that address: `apx::exit()` in Rust (`../apx/src/exit.rs`),
-   `firmware/port/launcher.c` in the DOOM port. If the marker or the checksum is wrong, it turns the camera off, as a program that was started
+   `firmware/port/launcher.c` in the DOOM port until 2026-12-24. If the marker or the checksum is wrong, it turns the camera off, as a program that was started
    over USB does.
 3. The kernel clears its variables, takes the stack below it, and loads `APPS/launcher.elf` with the code that loads any program. It does not
    write over itself: what it has in RAM counts in the file's checksum in place of the file's own copy of it, so a launcher with another kernel is refused as

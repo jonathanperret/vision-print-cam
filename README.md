@@ -40,8 +40,8 @@ It is a close relative of two cameras that already have an SDK and a DOOM port, 
 Our programs were built on the SDK, in C, until 2026-12-24; Rust drivers written from it and from this camera's own firmware took its place (`rust-sdk/jt5295/`), and its research
 notes are in `re/soc/`. Two files of the third are copied in `tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule.
 Our board, `vision-211646`, lives on a branch of that name in forks of
-[the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (which only DOOM still uses) and of
-[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/vision-211646) (not a submodule: `doom/image/` holds the built image and rebuilds it).
+[the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (no longer used) and of
+[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/pure-rust) (there now branch `pure-rust`: the game in C, on our Rust drivers; not a submodule: `doom/image/` holds the built image and rebuilds it).
 
 ## Layout
 
@@ -77,7 +77,7 @@ disassembly from it.
 **Toolchain.** GNU binutils and a Rust compiler that goes through GCC, built from their sources by `tools/build-toolchain.sh` in
 [a workflow](.github/workflows/rust-toolchain-macos.yml); [rust-sdk/REPORT.md](rust-sdk/REPORT.md) says how it works.
 
-**DOOM.** The built image is in Git. To launch it, and to rebuild it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/vision-211646):
+**DOOM.** The built image is in Git. To launch it, and to rebuild it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/pure-rust):
 
 ```sh
 cargo vpc broker                               # the USB broker (asks for sudo), in its own terminal
