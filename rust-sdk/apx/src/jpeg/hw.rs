@@ -1,10 +1,10 @@
-//! The JPEG block at 0xc000..0xc148, decoding and encoding, polled. The registers and their values are those of the SDK's
-//! `jpeg.c` (verified on a sister board); this camera's firmware writes the same ones (decoder 0x02031c80..0x02032570; encoder
-//! 0x02032574..0x02032b24, called by its photo encode task 0x02049b14 and 0x0203f0c4; tables copied to 0x66000 by 0x0202c87c).
-//! Interrupt 22 stays masked. No pin is involved.
+//! The JPEG block at 0xc000..0xc148, decoding and encoding, polled. The registers and their values are those this
+//! camera's firmware writes (decoder 0x02031c80..0x02032570; encoder 0x02032574..0x02032b24, called by its photo
+//! encode task 0x02049b14 and 0x0203f0c4; tables copied to 0x66000 by 0x0202c87c). Interrupt 22 stays masked. No pin is involved.
 use super::{JpegError, WORK_BYTES, blit::Strip, parse::Header};
 use crate::spr::{clear, read, set, write};
-use crate::{sys, time::Instant, time::TICK_HZ};
+use crate::time::{Instant, TICK_HZ};
+use jt5295::{cache, service, time::delay_ms};
 
 const JD: u32 = 0xc000;
 /// Scaler coefficients, the same for both directions.
@@ -15,10 +15,6 @@ const FILTER: [u32; 40] = [
     0x08fd0100, 0, 0x0001fd08, 0x0002fa12, 0xff03f71d, 0xff04f528, 0xff04f532, 0xff04f639, 0xff023ffa,
 ];
 const ZIGZAG: [u8; 64] = crate::jpeg::sw::ZIGZAG;
-
-fn delay_ms(ms: u32) {
-    unsafe { sys::apx_delay_ms(ms) }
-}
 
 #[inline(never)]
 fn start_engine() {
@@ -66,7 +62,7 @@ fn finish(encoding: bool) -> Result<(), JpegError> {
             crate::println!("apx: jpeg: engine status {status:#x}, no end");
             return Err(JpegError::Hardware);
         }
-        unsafe { sys::apx_maintenance() };
+        service::poll();
     }
 }
 
@@ -160,10 +156,8 @@ pub(super) fn decode<'a>(h: &Header, input: &mut [u8], len: usize, work: &'a mut
 
     let from = input.as_ptr() as u32 + data as u32;
     let out = work.as_mut_ptr();
-    unsafe {
-        sys::apx_dma_clean(input.as_ptr().cast(), (len + 64).next_multiple_of(32));
-        sys::apx_dma_invalidate(out.cast(), bytes.next_multiple_of(32));
-    }
+    cache::clean(input.as_ptr() as u32, len + 64);
+    cache::invalidate(out as u32, bytes.next_multiple_of(32));
     write(JD, 0x60000023 | if h.comp[0].v == 1 { 0x10000 } else { 0 });
     write(JD + 4, 0);
     write(JD + 0xc, h.width << 16 | h.height);
@@ -188,7 +182,7 @@ pub(super) fn decode<'a>(h: &Header, input: &mut [u8], len: usize, work: &'a mut
     set(JD, 0x20000063);
     let done = finish(false);
     stop_engine();
-    unsafe { sys::apx_dma_invalidate(out.cast(), bytes.next_multiple_of(32)) };
+    cache::invalidate(out as u32, bytes.next_multiple_of(32));
     done?;
     Ok(HwImage { planes: &work[..bytes], width, height, pitch })
 }
@@ -298,11 +292,9 @@ pub(super) fn encode(luma: &[u8], chroma: &[u8], width: usize, height: usize, qu
     start_engine();
     encoder_tables(quality);
     let to = out.as_mut_ptr();
-    unsafe {
-        sys::apx_dma_clean(luma.as_ptr().cast(), pitch * height);
-        sys::apx_dma_clean(chroma.as_ptr().cast(), pitch * height / 2);
-        sys::apx_dma_invalidate(to.cast(), capacity);
-    }
+    cache::clean(luma.as_ptr() as u32, pitch * height);
+    cache::clean(chroma.as_ptr() as u32, pitch * height / 2);
+    cache::invalidate(to as u32, capacity);
     let size = (width as u32) << 16 | height as u32;
     write(JD, 0x0040ec01 | 8 << 23);
     write(JD + 0xc, size);
@@ -322,7 +314,7 @@ pub(super) fn encode(luma: &[u8], chroma: &[u8], width: usize, height: usize, qu
     let mut done = finish(true);
     let end = read(JD + 0x1c).wrapping_sub(to as u32) as usize;
     stop_engine();
-    unsafe { sys::apx_dma_invalidate(to.cast(), capacity) };
+    cache::invalidate(to as u32, capacity);
     if done.is_ok() && !(4..=capacity).contains(&end) {
         done = Err(JpegError::TooBig);
     }
