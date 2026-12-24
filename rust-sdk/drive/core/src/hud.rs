@@ -125,8 +125,11 @@ mod keys {
 fn key(buf: &mut Pixels, icon: Icon, x: i32, y: i32, colour: u8) {
     let size = IconSize::Small;
     let inside = |x: i32, y: i32| (x as u32) < WIDTH as u32 && (y as u32) < HEIGHT as u32;
-    // the left middle of the icon's square is outside the disc: what is behind
+    // the corner of the icon's square is outside the disc: what is behind
     let behind = if inside(x, y) { buf[y as usize * WIDTH + x as usize] } else { BLACK };
+    // on the menu's selected line a yellow disc is hard to see: white there, with a black symbol
+    let selected = behind == BLUE;
+    let colour = if selected { WHITE } else { colour };
     match ICON_PAIRS.iter().position(|&p| p == (colour, behind)) {
         Some(pair) => {
             let first = ICON_SHADES + 2 * pair as u8;
@@ -141,6 +144,13 @@ fn key(buf: &mut Pixels, icon: Icon, x: i32, y: i32, colour: u8) {
                 buf[y as usize * WIDTH + x as usize] = if light >= 2 { colour } else { BLACK };
             }
         }),
+    }
+    if selected {
+        icon.pixels(size, x, y, |x, y, cover, light| {
+            if cover == 3 && inside(x, y) {
+                buf[y as usize * WIDTH + x as usize] = if light >= 2 { colour } else { BLACK };
+            }
+        });
     }
 }
 fn put(g: &Game, buf: &mut Pixels, s: &str, x: i32, y: i32, font: &'static MonoFont, colour: u8) {

@@ -130,7 +130,7 @@ fn light(minutes: i32) -> Light {
 
 /// The keys' icons smoothed where what is behind them is known: from here, two shades for each of these (letters, behind).
 pub const ICON_SHADES: u8 = 224;
-pub const ICON_PAIRS: [(u8, u8); 3] = [(hud::LIGHT, hud::PANEL), (hud::WHITE, hud::PANEL), (hud::YELLOW, hud::BLUE)];
+pub const ICON_PAIRS: [(u8, u8); 3] = [(hud::LIGHT, hud::PANEL), (hud::WHITE, hud::PANEL), (hud::WHITE, hud::BLUE)];
 
 /// The palette at `minutes` after midnight.
 pub fn build(minutes: i32, out: &mut [Rgb; 256]) {
