@@ -329,6 +329,7 @@ fn print_page(printer: &mut Option<Printer>, page: &mut Page, board: &mut Board,
     let (lines, mut shown, mut stop) = (page.lines(), 0, false);
     // what a computer is reading now, before nothing can read the card for a while
     apx::livedisk::serve(apx::livedisk::TURN * 20, false, false);
+    apx::usblink::busy_with(Some(apx::usblink::Handover::Printing));
     let result = printer.print_with(&page, &mut |done, may_draw| {
         // USB only: a computer with the disk gives up on a camera that is silent for 10 s
         apx::livedisk::answer();
@@ -343,6 +344,7 @@ fn print_page(printer: &mut Option<Printer>, page: &mut Page, board: &mut Board,
         }
         !stop
     });
+    apx::usblink::busy_with(None);
     println!("camera: print {result:?}");
     match result {
         Ok(_) => None,

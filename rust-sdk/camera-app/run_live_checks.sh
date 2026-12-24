@@ -8,6 +8,10 @@
 #   leave   the debug link's way in, by vendor requests: info, the log, to the loader
 #   scsi    the same by the SCSI command 0xDA
 #   off     POWER held: the disk goes, the camera turns off
+#   hand    the card asked for (tests/hand.cam): refused while filming and printing, a film closed first, given, ejected, back
+#   idle    asked for by a computer that then does nothing: back after 90 s (tests/idle.cam)
+#   leave-record, leave-play
+#           the way to the loader while a film is recorded (it is finished first) and while one is played
 #   tour    tests/tour.cam by tools/camtest.py: the computer presses the keys, reads the log and takes pictures of the screen
 # The host's timing is invented, and it is not macOS: see ../../emu/core/src/usbhost.rs.
 set -eu
@@ -38,9 +42,21 @@ run video card.img 72 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2
 run leave card.img 12 --key 3:SHUTTER:0.2 --usb-leave 6:vendor &
 run scsi card.img 12 --usb-leave 6:scsi &
 run off card.img 12 --key 4:POWER:2.8 &
+film=(--key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2)
+run leave-record card.img 24 "${film[@]}" --usb-leave 11:vendor &
+run leave-play card.img 34 "${film[@]}" --key 14:SHUTTER:0.2 --key 17:BACK:0.2 --key 18:DOWN:0.2 --key 19:SHUTTER:0.2 --key 21:SHUTTER:0.2 --usb-leave 24:vendor &
+wait
+
+# after the others: these go by the clock of this computer, which the emulator falls behind when it is busy
 # tests/tour.cam as the camera would be driven (tools/camtest.py): keys, log and pictures over the way in
 cp $OUT/card.img $OUT/card-tour.img
 python3 $ROOT/tools/camtest.py --emulator build/camera.elf --out $OUT/tour --emu "--timer3 --te-ms 16.7 --sensors --dvp --dvp-ms 83 --scene $OUT/busy.pgm --adc1 812 --paper-sensor present --sd $OUT/card-tour.img" tests/tour.cam > $OUT/tour.txt 2>&1 &
+camtest() {     # session, card, more options for the emulator
+    cp $OUT/$2 $OUT/card-$1.img
+    python3 $ROOT/tools/camtest.py --emulator build/camera.elf --out $OUT/$1 --emu "--timer3 --te-ms 16.7 --sensors --dvp --dvp-ms 83 --scene $OUT/busy.pgm --adc1 812 --paper-sensor present --sd $OUT/card-$1.img --sd-out $OUT/after-$1.img $3" tests/$1.cam > $OUT/$1.txt 2>&1
+}
+camtest hand card.img "" &
+camtest idle card.img "--usb-keep" &
 wait
 
 expect() {   # session, then what its log must say, in this order
@@ -65,6 +81,11 @@ expect video "${start[@]}" 'page video' 'recording MOV00001.AVI' 'a read has wai
 expect leave "${start[@]}" 'vendor request BOOTROM: status 0' 'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
 expect scsi "${start[@]}" 'command 0xDA: taken' 'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
 expect off "${start[@]}" 'apx: live disk: off' 'apx: power off' 'power-off sequence sent'
+expect leave-record "${start[@]}" 'recording MOV00001.AVI' 'the film is finished first' 'MOV00001.AVI: [0-9]* frames' 'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
+expect leave-play "${start[@]}" 'playing /VIDEO/MOV00001.AVI' 'vendor request BOOTROM: status 0' 'played to' 'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
+for t in hand idle; do
+    grep -q '^PASS' $OUT/$t.txt && echo "$t (camtest.py): as expected" || { echo "PROBLEM: $t (camtest.py)"; grep -A2 '^FAIL' $OUT/$t.txt; tail -3 $OUT/$t.txt; }
+done
 
 # once for each return to the menu with new files: not while taking photos, not on a return with nothing new
 [ "$(grep -c 'the card is taken from the computer' $OUT/notice.log)" = 2 ] || echo "PROBLEM: notice: the card was not taken out twice"
@@ -85,7 +106,7 @@ PY
 fsck() { dd if="$1" of=$OUT/volume.bin bs=512 skip=2048 2> /dev/null
     if command -v fsck_msdos > /dev/null; then fsck_msdos -n $OUT/volume.bin; else fsck.fat -n $OUT/volume.bin; fi; }
 if command -v fsck_msdos > /dev/null || command -v fsck.fat > /dev/null; then
-    for image in $OUT/full/disk.img $OUT/after-notice.img $OUT/after-print.img $OUT/after-video.img; do
+    for image in $OUT/full/disk.img $OUT/after-notice.img $OUT/after-print.img $OUT/after-video.img $OUT/after-hand.img; do
         # the log grows without the computer being told (apx::card::unnoticed): what it read last may have the log's new size
         # and not yet its new cluster
         if fsck $image > $OUT/fsck.txt 2>&1; then echo "fsck $image: clean"

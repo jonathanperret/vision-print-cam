@@ -1,0 +1,7 @@
+# a computer that asks for the card and then does nothing with it: the program takes it back (../run_live_checks.sh)
+wait-log "live disk: on" 20
+sleep 2
+handover
+wait-log "the computer has not used the card" 120
+wait-card 30
+wait-log "page menu"

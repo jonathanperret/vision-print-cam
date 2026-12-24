@@ -57,7 +57,7 @@ def watch_sdk(seconds):
             client = apxd.client()
             try:
                 info = client.info()
-                print('  the image answers: ' + json.dumps({k: info.get(k) for k in ('board', 'build_id', 'cpu_hz_estimate')}))
+                print('  the image answers: ' + json.dumps({k: info.get(k) for k in ('board', 'build_id', 'cpu_hz_estimate', 'previous_exception') if k in info}))
                 return True
             finally:
                 client.transport.close()
