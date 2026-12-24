@@ -5,8 +5,8 @@ memory card**; the program may also be started with `cargo vpc launch`, but the 
 between two levels, 2.2 MB of RAM at most). Without the file, or without a card, the program says so and waits for it.
 
 Its source is our fork of the DOOM port,
-[Action_Digital_Kids_Camera_DOOM at commit `3dd0a50`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/3dd0a508f4096c7fec33ef777c5b2cf50e795656) (branch `episode1`; GPL v2, see its LICENSE),
-built by this repository's [Makefile](Makefile); build `86cc72b968934391`. The page's workflow does not build it, so both files are kept here.
+[Action_Digital_Kids_Camera_DOOM at commit `ad97e4e`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/ad97e4e32a5ad95bd011cdf043c276dd455129a3) (branch `episode1`; GPL v2, see its LICENSE),
+built by this repository's [Makefile](Makefile); build `0d4af4eb3bc85785`. The page's workflow does not build it, so both files are kept here.
 
 Saved games (the level, weapons and ammunition, as on the GBA; not the place in the level) and the settings are in `APPS/doom.sav`, which the game writes.
 
@@ -34,6 +34,6 @@ This build is **emulator only so far** (2026-12-24). There a build that plays it
 secret one from E1M3 and back to E1M4, to the end of the episode, and never asked for data that was not loaded. The one-level build before it is in Git
 up to commit `4d35e28`.
 
-`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/3dd0a508f4096c7fec33ef777c5b2cf50e795656/wad/README.md)
+`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/ad97e4e32a5ad95bd011cdf043c276dd455129a3/wad/README.md)
 says how it is made. `doom.elf` has the instrument table taken from the same game. DOOM is © 1993 id Software. The data is covered neither by the GPL nor by our licence; it is
 included on the strength of id Software's long-standing statement that the shareware data is freely distributable. The original `doom1.wad` is in the fork (`wad/`).
