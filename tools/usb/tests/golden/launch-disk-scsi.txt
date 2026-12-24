@@ -116,6 +116,10 @@ close
 list
 list
 list
+open
+control_in 128 6 768 0 254 bytes, 1000 ms
+control_in 128 6 770 1033 254 bytes, 1000 ms
+list
 list
 open
 configuration null
@@ -124,4 +128,4 @@ bulk_out 1 24 bytes 415058440100000101000000000000000000000000000000.. crc 70cba
 bulk_in 129 4120 bytes, 2000 ms
 release 0
 close
-exit 0, 126 calls, sha256 8fd89b3ab404120b8c340108fe65eb9423e1f4f9fa5bcb8dd5e6b58d20d5c463
+exit 0, 130 calls, sha256 852fde2e237d5352ac2aa61a778baacae7599e4466d48a152d119db5946e4753

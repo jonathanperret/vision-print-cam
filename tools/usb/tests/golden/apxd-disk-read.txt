@@ -2,9 +2,10 @@ list
 open
 configuration null
 list
+list
 open
 control_in 128 6 768 0 254 bytes, 1000 ms
 control_in 128 6 770 1033 254 bytes, 1000 ms
 control_out null 24 bytes 415058440101000401000000000100022000000000000000.. crc 45895452, 2000 ms
 control_in 192 160 0 0 4120 bytes, 2000 ms
-exit 0, 9 calls, sha256 162cb3ec0e2b8a6a5cff2397090adcde067a40d57463d2756d9a0293028a3d4a
+exit 0, 10 calls, sha256 c1b24f3830784631b3fc60d7e09ca1130a5d2601961e0ca5c8f00dafce374141
