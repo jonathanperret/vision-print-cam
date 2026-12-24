@@ -1,16 +1,16 @@
 /* Memory map of the launcher: one block at the top of the RAM, so that a program can be read from the card straight to its place.
  *
- *   WORK    variables (screen buffers included), which are cleared at the start, then the heap
+ *   KERNEL  what reads the card and starts a program (kernel/, linked on its own by kernel/kernel.ld), up to the end of the RAM
+ *   STACK   64 KB: the menu's, the kernel's, and that of the programs (../apx/apx.ld), one after the other
  *   MENU    the menu
- *   KERNEL  what reads the card and starts a program (kernel/, linked on its own by kernel/kernel.ld)
- *   STACK   32 KB, up to the end of the RAM
+ *   WORK    variables (screen buffers included), which are cleared at the start, then the heap
  *
- * A program may take the place of everything below the kernel. MENU and KERNEL are in launcher.elf; WORK and STACK are not. */
+ * A program may take the place of everything below the stack. MENU and KERNEL are in launcher.elf; WORK and STACK are not. */
 ENTRY(_start)
-MEMORY { WORK (rw) : ORIGIN = 0x02330000, LENGTH = 0x023bc000 - 0x02330000
-         MENU (rwx) : ORIGIN = 0x023bc000, LENGTH = 0x023f2000 - 0x023bc000
-         KERNEL (rwx) : ORIGIN = 0x023f2000, LENGTH = 24K
-         STACK (rw) : ORIGIN = 0x023f8000, LENGTH = 32K }
+MEMORY { WORK (rw) : ORIGIN = 0x02327000, LENGTH = 0x023b3000 - 0x02327000
+         MENU (rwx) : ORIGIN = 0x023b3000, LENGTH = 0x023e9000 - 0x023b3000
+         KERNEL (rwx) : ORIGIN = 0x023f9000, LENGTH = 28K
+         STACK (rw) : ORIGIN = 0x023e9000, LENGTH = 64K }
 PHDRS { menu PT_LOAD; kernel PT_LOAD; working PT_NULL; }
 SECTIONS {
  .text : ALIGN(4) { FILL(0x00000015) KEEP(*(.text.entry)) *(.text .text.*) } > MENU :menu

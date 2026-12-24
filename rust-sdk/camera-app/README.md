@@ -77,9 +77,9 @@ Films, their sound, playing them, formatting and this program's webcam page are 
 
 ## Memory
 
-Program and heap share the 3976 KB below the stack (`../apx/apx.ld`). The program is 2353 KB, most of it `apx`'s buffers,
+Program and heap share the 4004 KB below the stack (`../apx/apx.ld`). The program is 2353 KB, most of it `apx`'s buffers,
 ordinary variables: the screen's (307 KB), the two live pictures (230 KB), the 640 x 480 photo (450 KB), the printer's page
-(192 KB), the codec's (576 KB). The heap has the rest, about 1620 KB: the second 640 x 480 picture (450 KB), the queue of
+(192 KB), the codec's (576 KB). The heap has the rest, about 1650 KB: the second 640 x 480 picture (450 KB), the queue of
 photos not yet written (640 KB), play back's picture (115 KB), the microphone's buffer (64 KB), and the video recorder's
 buffers while it records (132 KB): 1401 KB in all.
 

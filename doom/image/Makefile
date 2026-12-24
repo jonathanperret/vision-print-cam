@@ -5,7 +5,7 @@
 # macOS on Apple Silicon, with Homebrew's gmp mpfr libmpc isl zstd, and Python with pyelftools (.venv is used if there).
 
 GITHUB     := https://github.com/jonathanperret
-COMMIT     := 51473b56c6404c13fa8f9e64948afadc22e39cb3
+COMMIT     := 047500e62ad274599cf1519c61f1171294006340
 SDK_COMMIT := c7cf28290fe3c187b5fe88e49c90e48ccd6cc406
 COMPILER   := $(GITHUB)/vision-print-cam/releases/download/toolchain-20261221-c2d557d/or1k-appotech-elf-macos-arm64.tar.gz
 COMPILER_SHA256 := 9c12ee96c19a8d4dfe348c02bb121885603effeb7c38c8f509f498eabfd37c18

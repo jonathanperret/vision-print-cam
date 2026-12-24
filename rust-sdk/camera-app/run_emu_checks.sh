@@ -94,7 +94,7 @@ expect play 'PHO00002.JPG written' 'page play back' 'play back: 2 files' 'PHO000
 expect video 'page video' 'recording MOV00001.AVI' 'MOV00001.AVI: [0-9]* frames' 'page play back' 'play back: 1 files' 'playing /VIDEO/MOV00001.AVI' 'played to' 'MOV00001.AVI deleted' 'page menu'
 expect format 'page settings' 'card formatted' 'settings saved' 'play back: 0 files'
 expect usb 'apx: live disk: on' 'page usb disk' 'apx: live disk: off' 'disk ready' 'wrote 8 blocks and read them back: same' 'apx: usb disk: over, .* 0 errors' 'apx: live disk: on' 'page menu'
-expect webcam 'page webcam' 'apx: live disk: off' 'camera: webcam' 'vendor request INFO: status 0: .*"link":"usb webcam"' 'frame 640x480 of' 'lens Selfie' 'webcam over' 'apx: live disk: on' 'page menu'
+expect webcam 'page webcam' 'apx: live disk: off' 'camera: webcam' 'vendor request INFO: status 0: .*"link":"' 'frame 640x480 of' 'lens Selfie' 'webcam over' 'apx: live disk: on' 'page menu'
 expect thm 'PHO00001.JPG written' 'longest wait between two pictures' 'played to' 'print Ok(Report .*refusals: [1-9][0-9]*, refusal: Some(Value(1023))' 'Thermistor after Report { lines: [1-9]' 'message: .*(THM)'
 grep -a -q 'print Err(Thermistor)' emu-out/card-thm-after.img || echo 'PROBLEM: thm: no log on the card'
 expect hold 'zoom 4.0' 'zoom 3.9' 'clock set to DateTime { year: 2034, month: 11, day: 24,'

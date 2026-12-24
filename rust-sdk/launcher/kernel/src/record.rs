@@ -3,10 +3,13 @@
 //! C version is in the DOOM fork (firmware/port/launcher.c).
 
 /// Where the kernel is (../kernel.ld). It is what stays in RAM while a program runs: this, its code and its constants, up to `end`.
-pub const AT: u32 = 0x023f_2000;
+pub const AT: u32 = 0x023f_9000;
+/// The stack, just below: the program's while it runs, the kernel's before and after. No piece of a program may be there.
+#[allow(dead_code)]
+pub const STACK: u32 = 0x1_0000;
 const MAGIC: u32 = u32::from_le_bytes(*b"BACK");
 /// The kernel's memory with its variables.
-const SIZE: u32 = 0x6000;
+const SIZE: u32 = 0x7000;
 
 /// In launcher.elf it is all zero.
 #[derive(Clone, Copy)]

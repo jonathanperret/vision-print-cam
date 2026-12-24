@@ -195,7 +195,7 @@ def programs():
         for p in paths:
             expect(f'{p.name}{", in pieces" * scatter}: in RAM', run(image, 'load', 'APPS', p.name) == in_ram(p.read_bytes()), True)
 
-    ram, end, kernel, code = 0x02000000, 0x02400000, 0x023f2000, noise(3004)
+    ram, end, stack, code = 0x02000000, 0x02400000, 0x023e9000, noise(3004)
 
     def elf(*pieces, entry_at=None, board='vision-211646'):
         pieces = [(a, c, len(c) if m is None else m, 7) for a, c, m in pieces]
@@ -226,14 +226,15 @@ def programs():
     good = [('one piece', low), ('with a thumbnail', pictured), ('8 pieces and a thumbnail', program_file.build(0x02080000, 1, eight, 'test', picture=noise(program_file.THUMBNAIL_BYTES))),
             ('the thumbnail changed', pictured[:9000] + b'x' + pictured[9001:]), ('odd lengths', elf((0x02080000, noise(3001), 4999), (0x02090000, noise(1), 2))),
             ('something after the end', low + noise(2000)),
-            ('all of the RAM below the kernel', elf((ram, code, kernel - ram))),
-            ('up to the kernel', elf((ram + 4, code, None), (kernel - 512, noise(512), None))),
+            ('all of the RAM below the stack', elf((ram, code, stack - ram))),
+            ('up to the stack', elf((ram + 4, code, None), (stack - 512, noise(512), None))),
             ('8 pieces that share sectors, in RAM and in the file', elf(*((0x02080000 + 100 * n, noise(60 + n), 100 if n < 7 else 90) for n in range(8)))),
             ('pieces next to each other, at any address', elf((0x02080000, noise(1001), 1001), (0x020803e9, noise(777), 779), (0x020806f4, noise(3), None))),
             ('a piece with nothing in the file', elf((0x02080000, code, None), (0x02090001, b'', 7001))),
             ('unused bytes between the pieces changed', two[:offset + 3010] + b'x' + two[offset + 3011:])]
-    bad = [('variables one byte into the kernel', elf((0x02080000, code, None), (kernel - 512, noise(512), 513)), 'KernelMemory'),
-           ('all of it in the kernel or the stack', elf((0x02080000, code, None), (0x023ff000, noise(512), None)), 'KernelMemory'),
+    bad = [('variables one byte into the stack', elf((0x02080000, code, None), (stack - 512, noise(512), 513)), 'KernelMemory'),
+           ('all of it in the stack', elf((0x02080000, code, None), (0x023f0000, noise(512), None)), 'KernelMemory'),
+           ('all of it in the kernel', elf((0x02080000, code, None), (0x023ff000, noise(512), None)), 'KernelMemory'),
            ('one byte changed', low[:2000] + bytes([low[2000] ^ 1]) + low[2001:], 'Damaged'), ('cut short', low[:-600], 'Damaged'),
            ('one byte short', low[:-1], 'Damaged'), ('only the headers', low[:N + 68], 'Damaged'), ('half a note', low[:N + 40], 'NotOurs'),
            ('only the ELF header', low[:52], 'NotOurs'), ('less than a header', low[:51], 'Format'), ('empty', b'', 'Format'),
@@ -312,8 +313,8 @@ def way_back():
         return
     good, running = launcher.read_bytes(), OUT / 'kernel.bin'
     _, build, entry, pieces = program_file.parse(good)
-    menu, own = ([p for p in pieces if (p[0] >= 0x023f2000) == there] for there in (False, True))
-    expect('the launcher: one piece for the kernel, the one of this build', [(a, c) for a, c, _ in own], [(0x023f2000, kernel.read_bytes())])
+    menu, own = ([p for p in pieces if (p[0] >= 0x023f9000) == there] for there in (False, True))
+    expect('the launcher: one piece for the kernel, the one of this build', [(a, c) for a, c, _ in own], [(0x023f9000, kernel.read_bytes())])
 
     def built(*pieces):
         return program_file.build(entry, 1, [(*p, 7) for p in pieces], build)
@@ -333,11 +334,11 @@ def way_back():
         image = card.save(OUT / 'programs.img')
         for n, (what, data, wanted) in enumerate(cases):
             # What is in RAM where the kernel is, its variables included, must stay as it is.
-            running.write_bytes(own[0][1] + b'\xa5' * (0x6000 - len(own[0][1])))
+            running.write_bytes(own[0][1] + b'\xa5' * (0x7000 - len(own[0][1])))
             got = run(image, 'menu', 'APPS', f'{n}.elf', str(running))
             if not isinstance(got, str):
                 ram = bytearray(in_ram(data))
-                ram[0x3f2000:0x3f8000] = running.read_bytes()
+                ram[0x3f9000:] = running.read_bytes()
                 got = 'loaded' if got == ram else 'wrong contents'
             expect(f'way back{", in pieces" * scatter}: {what}', got, wanted)
 

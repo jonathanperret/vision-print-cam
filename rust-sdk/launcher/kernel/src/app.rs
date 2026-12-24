@@ -2,6 +2,7 @@
 use crate::api::Error;
 use crate::elf::{Header, Piece, Refusal, crc_byte, crc_word};
 use crate::fat::{Block, Disk, File, Volume};
+use crate::record::STACK;
 
 pub struct Program {
     pub header: Header,
@@ -17,8 +18,8 @@ pub struct Program {
 impl Program {
     pub const EMPTY: Program = Program { header: Header::EMPTY, running: 0, file: File::EMPTY, at: 0, own: 0 };
 
-    /// Reads and checks the first sector. `kernel` is where the kernel starts: nothing of the program may be from there on. The `launcher`
-    /// is the exception, and must be: it has a piece there, the kernel itself.
+    /// Reads and checks the first sector. `kernel` is where the kernel starts: nothing of the program may be there, nor in the
+    /// stack below it. The `launcher` is the exception, and must be: it has a piece there, the kernel itself.
     pub fn open(&mut self, volume: &mut Volume, disk: &mut dyn Disk, cluster: u32, size: u32, kernel: u32, launcher: bool) -> Result<(), Error> {
         self.header = Header::EMPTY;
         if size == 0 {
@@ -33,7 +34,7 @@ impl Program {
         })?;
         self.own = if launcher { kernel } else { 0 };
         let (own, pieces) = (self.own, &self.header.pieces);
-        if pieces.iter().any(|p| p.end > kernel && p.address != own) || launcher && pieces.iter().all(|p| p.address != own) {
+        if pieces.iter().any(|p| p.end > kernel - STACK && p.address != own) || launcher && pieces.iter().all(|p| p.address != own) {
             return Err(Error::KernelMemory);
         }
         self.rewind(cluster, size);

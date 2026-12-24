@@ -11,6 +11,8 @@ mod app;
 mod elf;
 #[path = "src/fat.rs"]
 mod fat;
+#[path = "src/record.rs"]
+mod record;
 use api::{Entry, Error};
 use fat::{Block, Disk, File, Folder, Volume};
 use std::io::Write;
@@ -70,11 +72,11 @@ fn go(arguments: &[String]) -> Result<Vec<u8>, Error> {
     let launcher = arguments[1] == "menu";
     if launcher {
         let kernel = std::fs::read(&arguments[4]).unwrap();
-        out[0x3f_2000..][..kernel.len()].copy_from_slice(&kernel);
+        out[0x3f_9000..][..kernel.len()].copy_from_slice(&kernel);
     }
     let ram = (out.as_mut_ptr() as usize).wrapping_sub(0x0200_0000);
     let mut program = app::Program::EMPTY;
-    program.open(&mut volume, &mut disk, e.cluster, e.size, 0x023f_2000, launcher)?;
+    program.open(&mut volume, &mut disk, e.cluster, e.size, 0x023f_9000, launcher)?;
     while !program.read(&mut volume, &mut disk, 7, ram, false)? {}
     program.clear(ram, || {});
     program.rewind(e.cluster, e.size);

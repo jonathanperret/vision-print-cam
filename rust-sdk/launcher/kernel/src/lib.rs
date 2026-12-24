@@ -1,7 +1,7 @@
 //! The launcher's kernel: the only part of it that reads the card, and the part that is still there while a program takes the place of
 //! the rest. The menu lists, checks and starts programs with these functions, so it cannot show a file that is then read differently.
 //!
-//! Code, constants, variables and buffers are together at the top of the RAM, under the stack (../../launcher.ld). It is linked on its own
+//! Code, constants, variables and buffers are together at the top of the RAM, above the stack (../../launcher.ld). It is linked on its own
 //! first (../../Makefile), which fails if it needs anything from outside, a panic included. The card's driver and the rest of the hardware are those of
 //! ../../../jt5295, without its start: whatever is kept in variables starts from zero here.
 //!
@@ -288,7 +288,7 @@ fn restart() -> ! {
     watchdog::reset()
 }
 
-// Where a program goes at its end. Its memory, stack included, is of no use any more: the stack is the one above the kernel, the variables
+// Where a program goes at its end. Its memory, stack included, is of no use any more: the kernel takes that stack from its top, the variables
 // are cleared.
 core::arch::global_asm!(
     ".nodelay",
@@ -296,7 +296,8 @@ core::arch::global_asm!(
     ".global kernel_return",
     ".type kernel_return,@function",
     "kernel_return:",
-    "l.movhi r1,{end}",
+    "l.movhi r1,hi(__kernel_start)",
+    "l.ori r1,r1,lo(__kernel_start)",
     "l.movhi r3,hi(__kernel_variables)",
     "l.ori r3,r3,lo(__kernel_variables)",
     "l.movhi r4,hi(__kernel_end)",
@@ -310,7 +311,6 @@ core::arch::global_asm!(
     "l.nop",
     ".size kernel_return,.-kernel_return",
     ".text",
-    end = const RAM_END >> 16,
 );
 
 // Writes the data cache back and empties it, 4 KB at a time, puts both caches off, and goes. No memory is used from the first line on.

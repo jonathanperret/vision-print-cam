@@ -1,4 +1,4 @@
-# Runs our programs' checks in the emulator (tools/checks.sh), all of them, on one machine: about two minutes. Push a branch named
+# Runs our programs' checks in the emulator (tools/checks.sh), all of them, on three machines at once: about four minutes. Push a branch named
 # check/ANYTHING, or by hand:   gh workflow run checks.yml --ref BRANCH [-f suites="drive pd1000"]
 # Logs and pictures are kept as an artifact for 14 days.
 # macOS on Apple Silicon because the compiler is released for it only. Nothing here talks to USB or to a camera.
@@ -26,6 +26,11 @@ jobs:
   checks:
     runs-on: macos-latest
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # `tests`: those that run on this computer. The others are suites of tools/checks.sh, in shares of about the same length.
+        part: ${{ fromJSON(inputs.suites && '["asked"]' || '["tests", "camera-app drive pd1000 wasm browser", "launcher devices windup demo"]') }}
     steps:
       - uses: actions/checkout@v7
 
@@ -53,12 +58,13 @@ jobs:
           exit $bad
 
       - name: The tests that run on this computer
+        if: matrix.part == 'tests'
         run: cargo vpc test
 
       - name: Checks
-        if: ${{ !cancelled() }}
+        if: matrix.part != 'tests'
         env:
-          SUITES: ${{ inputs.suites }}
+          SUITES: ${{ inputs.suites || matrix.part }}
         run: |
           rustup target add wasm32-unknown-unknown
           emu/copy-assets.sh
@@ -66,7 +72,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: output
+          name: output ${{ strategy.job-index }}
           path: |
             checks-out
             rust-sdk/*/emu-out
