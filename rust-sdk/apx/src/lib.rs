@@ -24,6 +24,7 @@
 //! }
 //! ```
 #![no_std]
+#![cfg_attr(feature = "printer", feature(asm_experimental_arch))]
 
 extern crate alloc;
 
