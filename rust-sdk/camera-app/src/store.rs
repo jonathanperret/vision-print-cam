@@ -45,9 +45,9 @@ pub enum Refused {
     Failed(CardError),
 }
 
-/// Room for photos not yet written, on the heap: twelve of 64 KB, about eighteen as they mostly are. The rest of the heap
-/// is for the camera's second 640 x 480 picture and the video recorder's buffers (582 KB).
-const QUEUE_BYTES: usize = 768 * 1024;
+/// Room for photos not yet written, on the heap: ten of 64 KB, about fifteen as they mostly are. The rest of the heap is for
+/// the camera's second 640 x 480 picture, the video recorder's buffers, the microphone and play back's picture (761 KB).
+const QUEUE_BYTES: usize = 640 * 1024;
 /// The card's transfers like their alignment.
 #[repr(C, align(32))]
 #[derive(Clone, Copy)]
@@ -130,6 +130,14 @@ impl Store {
         self.card = Some(card);
     }
 
+    /// Erases the card. Not while [`Store::saving`].
+    pub fn format(&mut self) -> Result<(), CardError> {
+        self.card = None; // unmounted
+        self.next = None;
+        self.card = Some(Card::format()?);
+        Ok(())
+    }
+
     /// The settings as the card has them now.
     pub fn reread(&mut self) -> Option<Settings> {
         let data = self.card.as_ref()?.read(settings::PATH).ok()?;
@@ -187,6 +195,13 @@ impl Store {
             }
             Err(e) => println!("camera: /PHOTO: {e:?}"),
         }
+    }
+
+    /// The queue's memory, for the webcam's own use while nothing is queued.
+    pub fn lend(&mut self) -> &mut [u8] {
+        assert!(self.queue.is_empty());
+        let size = size_of_val(&self.memory[..]);
+        part(&mut self.memory, 0..size)
     }
 
     /// Encodes a photo into the queue; [`Store::step`] then writes it.
@@ -302,31 +317,28 @@ impl Store {
         Some(result)
     }
 
-    /// The photos of `/PHOTO`, the oldest first by their names.
-    pub fn photos(&mut self) -> Result<Vec<String>, CardError> {
+    /// The photos of `/PHOTO` and the films of `/VIDEO`, the oldest first: by the number in their names, which the two share.
+    pub fn files(&mut self) -> Result<Vec<Item>, CardError> {
         self.with(|card| {
-            let mut names = Vec::new();
-            let entries = match card.read_dir("/PHOTO") {
-                Ok(entries) => entries,
-                Err(CardError::NotFound) => return Ok(names),
-                Err(e) => return Err(e),
-            };
-            for entry in entries {
-                let entry = entry?;
-                let upper = entry.name.to_ascii_uppercase();
-                // not what another computer leaves beside its files
-                if !entry.is_dir && !entry.name.starts_with('.') && (upper.ends_with(".JPG") || upper.ends_with(".JPEG")) {
-                    names.push(entry.name);
-                }
-            }
-            names.sort_by_key(|n| n.to_ascii_uppercase());
-            Ok(names)
+            let mut all = list(card, false)?;
+            all.extend(list(card, true)?);
+            all.sort_by_cached_key(|i| (number(&i.name), i.name.to_ascii_uppercase()));
+            Ok(all)
         })
     }
 
-    pub fn remove_photo(&mut self, name: &str) -> Result<(), CardError> {
+    /// The card and the codec together, to play a film with.
+    pub fn media(&mut self) -> Option<(&Card, &mut Jpeg)> {
+        Some((self.card.as_ref()?, &mut self.jpeg))
+    }
+    pub fn jpeg(&mut self) -> &mut Jpeg {
+        &mut self.jpeg
+    }
+
+    pub fn remove(&mut self, item: &Item) -> Result<(), CardError> {
         self.next = None;
-        self.with(|card| card.remove(&format!("/PHOTO/{name}")))
+        let path = item.path();
+        self.with(|card| card.remove(&path))
     }
 
     /// A photo to the screen's picture. Not while [`Store::saving`].
@@ -351,16 +363,72 @@ impl Store {
     }
 }
 
+/// A file of the play back page.
+pub struct Item {
+    pub name: String,
+    pub film: bool,
+}
+
+impl Item {
+    pub fn path(&self) -> String {
+        format!("/{}/{}", if self.film { "VIDEO" } else { "PHOTO" }, self.name)
+    }
+}
+
+fn list(card: &Card, film: bool) -> Result<Vec<Item>, CardError> {
+    let mut all = Vec::new();
+    let entries = match card.read_dir(if film { "/VIDEO" } else { "/PHOTO" }) {
+        Ok(entries) => entries,
+        Err(CardError::NotFound) => return Ok(all),
+        Err(e) => return Err(e),
+    };
+    for entry in entries {
+        let entry = entry?;
+        let upper = entry.name.to_ascii_uppercase();
+        let ours = if film { upper.ends_with(".AVI") } else { upper.ends_with(".JPG") || upper.ends_with(".JPEG") };
+        // not what another computer leaves beside its files
+        if ours && !entry.is_dir && !entry.name.starts_with('.') {
+            all.push(Item { name: entry.name, film });
+        }
+    }
+    Ok(all)
+}
+
+/// The number in a name such as `PHO00012.JPG` or `MOV00013.AVI`; 0 for other names.
+fn number(name: &str) -> u32 {
+    let upper = name.to_ascii_uppercase();
+    let rest = upper.strip_prefix("PHO").or_else(|| upper.strip_prefix("MOV"));
+    rest.and_then(|s| s.split_once('.')).and_then(|(n, _)| n.parse().ok()).unwrap_or(0)
+}
+
 fn next_number(card: &Card) -> Result<u32, CardError> {
     match card.create_dir("/PHOTO") {
         Ok(()) | Err(CardError::Exists) => {}
         Err(e) => return Err(e),
     }
     let mut last = 0;
-    for entry in card.read_dir("/PHOTO")? {
-        let name = entry?.name.to_ascii_uppercase();
-        let number = name.strip_prefix("PHO").and_then(|s| s.split_once('.')).and_then(|(n, _)| n.parse::<u32>().ok());
-        last = last.max(number.unwrap_or(0));
+    for film in [false, true] {
+        for item in list(card, film)? {
+            last = last.max(number(&item.name));
+        }
     }
     Ok(last + 1)
+}
+
+/// The name for a new film, and `/VIDEO` for it.
+pub fn new_video(card: &Card) -> Result<String, CardError> {
+    match card.create_dir("/VIDEO") {
+        Ok(()) | Err(CardError::Exists) => {}
+        Err(e) => return Err(e),
+    }
+    Ok(format!("MOV{:05}.AVI", next_number(card)?))
+}
+
+/// Deletes the oldest film but `keep`, to make room in loop recording. Whether one was deleted.
+pub fn remove_oldest_video(card: &Card, keep: Option<&str>) -> bool {
+    let Ok(films) = list(card, true) else { return false };
+    let oldest = films.into_iter().filter(|i| number(&i.name) != 0 && Some(&*i.name) != keep).min_by_key(|i| number(&i.name));
+    let Some(oldest) = oldest else { return false };
+    println!("camera: card full: {} deleted", oldest.name);
+    card.remove(&oldest.path()).is_ok()
 }

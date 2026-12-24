@@ -109,6 +109,21 @@ impl Card {
         MOUNTED.store(true, Ordering::Relaxed);
         Ok(Card(()))
     }
+    /// Formats the card as FAT or FAT32 (by its size), which erases all on it, and mounts it. Also takes a card that does not
+    /// mount. There must be no [`Card`]. Takes seconds, during which nothing else is served but by the card's driver.
+    #[cfg(feature = "card-format")]
+    pub fn format() -> Result<Card, CardError> {
+        unsafe extern "C" {
+            // appotech-sdk storage.h; FM_FAT | FM_FAT32 of ff.h, and the cluster size that goes with the card's
+            fn apx_storage_format(format: core::ffi::c_uint, cluster_bytes: u32) -> sys::FRESULT;
+        }
+        if MOUNTED.load(Ordering::Relaxed) {
+            return Err(CardError::InUse);
+        }
+        check(unsafe { apx_storage_format(0x01 | 0x02, 0) })?;
+        MOUNTED.store(true, Ordering::Relaxed);
+        Ok(Card(()))
+    }
     /// Writes out what is pending and lets the card go: after this it may be taken out.
     pub fn unmount(self) -> Result<(), CardError> {
         let r = check(unsafe { sys::apx_storage_unmount() });

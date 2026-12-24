@@ -121,6 +121,13 @@ pub(crate) fn abandon() {
     }
 }
 
+/// The computer is to read everything afresh, whatever the [`Notice`]: the card has been formatted.
+pub fn reload() {
+    if running() {
+        CHANGED.store(true, Relaxed);
+    }
+}
+
 pub fn set_notice(n: Notice) {
     NOTICE.store(n as u32, Relaxed);
     println!("apx: live disk: notice {n:?}");

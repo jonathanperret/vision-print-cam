@@ -4,6 +4,7 @@
 #   full    20 photos while the host reads the whole disk again and again: its last pass is the card as it ends, and fsck is content
 #   notice  M in the menu: the computer told after each photo, after a pause, never
 #   print   a print while the host reads: the computer's questions are answered between the lines, the head gets the page
+#   video   a film recorded and played back while the host reads
 #   leave   the debug link's way in, by vendor requests: info, the log, to the loader
 #   scsi    the same by the SCSI command 0xDA
 #   off     POWER held: the disk goes, the camera turns off
@@ -26,12 +27,14 @@ run() {     # session, card, seconds, more arguments
         --sd $OUT/card-$name.img --sd-out $OUT/after-$name.img --usb $OUT/$name --usb-reader --seconds $seconds "$@" > $OUT/$name.log 2>&1 || true
 }
 keys=(--key 3:SHUTTER:0.2); for t in $(seq 6 3 63); do keys+=(--key $t:SHUTTER:0.2); done
-run full card.img 170 "${keys[@]}" &
+run full card.img 200 "${keys[@]}" &
 run notice card.img 40 --key 3:M:0.2 --key 4:SHUTTER:0.2 --key 7:SHUTTER:0.2 --key 10:BACK:0.2 --key 11:M:0.2 --key 12:SHUTTER:0.2 \
     --key 15:SHUTTER:0.2 --key 16:SHUTTER:0.2 --key 17:SHUTTER:0.2 --key 26:BACK:0.2 --key 27:M:0.2 --key 28:SHUTTER:0.2 --key 31:SHUTTER:0.2 \
     --shot 2:$OUT/menu.png --shot 11.8:$OUT/menu-quiet.png &
 VPCEMU_HEAD=$OUT/print.head run print card-p.img 34 --paper-sensor present --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 \
     --dump "$PAGE:30000:$OUT/page.raw" &
+run video card.img 40 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 16:SHUTTER:0.2 --key 19:BACK:0.2 --key 20:DOWN:0.2 \
+    --key 21:SHUTTER:0.2 --key 24:SHUTTER:0.2 &
 run leave card.img 12 --key 3:SHUTTER:0.2 --usb-leave 6:vendor &
 run scsi card.img 12 --usb-leave 6:scsi &
 run off card.img 12 --key 4:POWER:2.8 &
@@ -53,6 +56,7 @@ expect full "${start[@]}" 'PHO00001.JPG written' 'whole disk read, pass 1' 'PHO0
 expect notice "${start[@]}" 'notice EachFile' 'PHO00001.JPG written' 'computer is told the card changed' 'notice WhenQuiet' \
     'PHO00004.JPG written' 'computer is told the card changed' 'notice Never' 'PHO00005.JPG written'
 expect print "${start[@]}" 'PHO00001.JPG written' 'print Ok(Report { lines: 512, fed: 80,' 'whole\|blocks read in all'
+expect video "${start[@]}" 'page video' 'recording MOV00001.AVI' 'MOV00001.AVI: [0-9]* frames' 'page play back' 'playing /VIDEO/MOV00001.AVI' 'played to'
 expect leave "${start[@]}" 'vendor request BOOTROM: status 0' 'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
 expect scsi "${start[@]}" 'command 0xDA: taken' 'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
 expect off "${start[@]}" 'apx: live disk: off' 'apx: power off' 'power-off sequence sent'
@@ -69,7 +73,7 @@ cmp $OUT/full/disk.img $OUT/after-full.img || echo "PROBLEM: full: what the host
 fsck() { dd if="$1" of=$OUT/volume.bin bs=512 skip=2048 2> /dev/null
     if command -v fsck_msdos > /dev/null; then fsck_msdos -n $OUT/volume.bin; else fsck.fat -n $OUT/volume.bin; fi; }
 if command -v fsck_msdos > /dev/null || command -v fsck.fat > /dev/null; then
-    for image in $OUT/full/disk.img $OUT/after-notice.img $OUT/after-print.img; do
+    for image in $OUT/full/disk.img $OUT/after-notice.img $OUT/after-print.img $OUT/after-video.img; do
         fsck $image > $OUT/fsck.txt 2>&1 && echo "fsck $image: clean" || { echo "PROBLEM: fsck $image"; cat $OUT/fsck.txt; }
     done
 else
