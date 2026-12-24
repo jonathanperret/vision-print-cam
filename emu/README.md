@@ -117,6 +117,9 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--wtrace FILE` | `VPCEMU_WTRACE` | every register write: `time pc register old new` | bookkeeping |
 | `--spr A=V,...` | `VPCEMU_SPR` | register start values (hex) on top of the loader state | bookkeeping |
 | `--sd-eject T` | `VPCEMU_SD_EJECT` | the card is taken out at time T | it answers nothing from then on |
+| `--sd-old 1` | `VPCEMU_SD_OLD` | a card from before SDHC (up to 1 GB): byte addresses, no CMD8 | from the SD specification |
+| `--sd-busy N` | `VPCEMU_SD_BUSY` | the card is busy for N microseconds after each sector written and the command that ends a writing | **invented** |
+| `--sd-fail N` | `VPCEMU_SD_FAIL` | one transfer in N ends with an error, without its data | **invented** |
 | `--adc1 N`, `--adc1-at T:N` | `VPCEMU_ADC1`, `VPCEMU_ADC1_AT` | ADC channel 1 (the head thermistor) reads N (from T on; several such steps may be given) | a fixed value |
 | (none) | `VPCEMU_IRQ=on,...` | interrupts for RAM images: controller 0x4800..0x480c, timers 1..3, vectors 0x50 and 0x80, `l.rfe` (words in `core/src/irq.rs`) | registers from the stock firmware; what the CPU does with registers, flags and enable bits as measured on the camera with `on`; the other words are invented variants; the delay to the handler is drawn from the figures measured with I8 (which interrupt is late is **invented**) |
 | `--timer3` | `VPCEMU_TIMER3=1` | timer 3, 0x9830..0x9838, free running | the stock set-up 0x020290b0 |

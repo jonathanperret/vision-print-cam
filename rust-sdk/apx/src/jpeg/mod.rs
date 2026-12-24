@@ -1,5 +1,5 @@
 //! JPEG: camera frames to baseline JPEG, and JPEG files (also from other cameras) to the screen and to the printer's page.
-//! Feature `jpeg`. Needs no C file but the SDK's. Encoding ran on the camera (the
+//! Feature `jpeg`. Encoding ran on the camera (the
 //! webcam, 640 x 480); decoding has run in the emulator only.
 //!
 //! ```ignore
@@ -17,7 +17,7 @@
 //! `decode` takes any [`Source`]: a `card::File` (feature `card`) or a `&[u8]`. Thumbnails are `decode` into a small [`Rect`].
 //!
 //! **What decodes.** Baseline (and extended 8-bit) JPEG, grey or YCbCr, any usual subsampling, any size up to 16384 x 16384.
-//! Files of up to 256 KB, up to 2048 x 1536, 4:2:0 or 4:2:2 go through the hardware decoder (the SDK's and this camera's firmware's
+//! Files of up to 256 KB, up to 2048 x 1536, 4:2:0 or 4:2:2 go through the hardware decoder (this camera's firmware's
 //! block at 0xc000): milliseconds. All others are decoded in software while being read, at 1/1, 1/2, 1/4 or 1/8 of their size:
 //! a large photo takes seconds, mostly reading the card. A file with the stock firmware's preview at its end (`JRX` trailer), or
 //! an Exif thumbnail for a small target, is shown from that. Progressive and arithmetic JPEG: [`JpegError::Progressive`],
@@ -26,10 +26,10 @@
 //! **Encoding** is the hardware encoder's, 4:2:0, from NV21 planes: 640 x 480 in a few ms. Quality 1..100 (libjpeg's scale).
 //!
 //! **Memory:** 690 KB of buffers, 115 KB of it the [`Picture`]; while decoding in software, 7 KB of the heap and
-//! 4 KB of the stack. A program's Makefile must list `apx/src/jpeg/*.rs` among its Rust sources.
+//! 4 KB of the stack.
 //!
 //! **Times** in the emulator, card reading included: a camera photo to the screen about 50 ms and to the page 130 ms; 320 x 240
-//! 4:4:4 in software 0.6 s; 4000 x 3000 (12 MP, software) 4 s. The SDK measured 15 ms to decode and 5 to 8 ms to encode
+//! 4:4:4 in software 0.6 s; 4000 x 3000 (12 MP, software) 4 s. The C SDK measured 15 ms to decode and 5 to 8 ms to encode
 //! 640 x 480 with the hardware, on the sister board.
 //! **With the rest:** may run while the image sensors capture, while the microphone records and while the card is used (from the
 //! same thread of control: every call returns when done). Not from inside a print job. One engine: one [`Jpeg`].

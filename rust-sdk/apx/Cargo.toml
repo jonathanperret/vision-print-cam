@@ -20,8 +20,6 @@ global-allocator = ["jt5295/global-allocator"]
 # The synthesiser on the speaker. A program without sound
 # turns this off (default-features = false).
 sound = []
-# The panel's tearing-effect synchronisation.
-te-sync = []
 # The devices. Off by default.
 # The SPI flash, read only.
 flash = []
@@ -38,7 +36,7 @@ print-modes = ["printer"]
 # A function of the program called between the printer's lines, to stop a job or show how far it is (Printer::print_with).
 print-hook = ["printer"]
 # The two image sensors, ready to use. Buffers: 230 KB, 450 KB.
-camera = ["sensor", "te-sync"]
+camera = ["sensor"]
 # JPEG: encoding camera frames, decoding files to the screen and the printer's page (see src/jpeg).
 # Buffers: 576 KB, and 115 KB of the heap for a Picture.
 jpeg = ["camera", "global-allocator"]
@@ -51,15 +49,12 @@ printer = []
 usbdisk = ["card"]
 # Card::format.
 card-format = ["card"]
-# The card as a read-only disk all the time, the program still writing it (livedisk.rs), and the debug link's questions as
-# vendor requests meanwhile (usblink.rs).
-livedisk = ["usbdisk", "usblink"]
-# Launching and logs by vendor requests where there is no debug link.
-usblink = []
+# The card as a read-only disk all the time, the program still writing it (livedisk.rs).
+livedisk = ["usbdisk"]
 # Full-size pictures one after the other (Camera::poll_video). Buffer: 450 KB more in .large_buffer.
 video = ["camera"]
 # A webcam with microphone. Buffers: 192 KB besides the camera's.
-webcam = ["video", "usblink"]
+webcam = ["video"]
 # AVI files: recording and playing video (src/avi). Buffers: 150 KB.
 avi = ["card", "jpeg", "video"]
 

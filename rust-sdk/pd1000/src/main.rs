@@ -19,7 +19,8 @@
 use apx::display::raw::{self as display, State};
 use apx::sensor::{self, ACK, IdRead, Phase, RESULT_NAMES, SKIPPED, TIMEOUT};
 use apx::printhead::{self, Outcome};
-use apx::{capture, println, sys};
+use apx::hw::{audio::{self, speaker}, cache, keys::{self, Key}, service, usb};
+use apx::{capture, println};
 use core::mem::MaybeUninit;
 use pd1000_core::{hunt::Engine, lcd, receipt, sound};
 
@@ -99,7 +100,7 @@ fn engine() -> &'static mut Engine {
 
 // ------------------------------------------------------------------------------------------------------------------ time, polling
 fn ticks() -> u32 {
-    unsafe { sys::apx_ticks() }
+    apx::time::ticks()
 }
 fn ms_now() -> u32 {
     let t = ticks();
@@ -108,23 +109,8 @@ fn ms_now() -> u32 {
 fn expired(deadline: u32) -> bool {
     ticks().wrapping_sub(deadline) as i32 >= 0
 }
-/// photo-print's poll: the USB debug link, the keys, the screen DMA, the watchdog (and the UART and speaker, inside apx_maintenance).
 fn poll() {
-    unsafe {
-        sys::apx_debug_poll();
-        // The key ladder's conversion takes several polls (start, settle, read) and expires 5 ms after it starts; the game's
-        // frame keeps the CPU busy longer than that between polls, so each poll here runs one conversion to its end (at most
-        // about 120 us: four ticks of the 32768 Hz counter).
-        let t0 = sys::apx_ticks();
-        loop {
-            sys::apx_buttons_poll();
-            if sys::apx_ticks().wrapping_sub(t0) >= 4 {
-                break;
-            }
-        }
-        sys::apx_display_poll();
-        sys::apx_maintenance();
-    }
+    service::main();
 }
 fn wait_ms(ms: u32) {
     let end = ms_now().wrapping_add(ms);
@@ -278,29 +264,25 @@ fn play(cue: u32, level: u32) {
             return;
         }
         // The browser stops the voice that is playing before starting the next (playBuffer).
-        sys::apx_audio_stop();
+        speaker::stop();
         let pcm = &mut (*&raw mut PCM).0;
         let n = sound::render(pcm, cue, level);
-        let r = sys::apx_audio_play(pcm.as_ptr(), n * 2, sound::RATE);
-        if r != 0 {
-            println!("PD1000: sound {} refused ({})", cue, r);
+        if let Err(e) = speaker::play(&pcm[..n], sound::RATE) {
+            println!("PD1000: sound {} refused ({:?})", cue, e);
         }
     }
 }
 fn sound_quiet() {
     unsafe {
         if SOUND_READY {
-            sys::apx_audio_stop();
+            speaker::stop();
         }
     }
 }
 fn sound_wait(max_ms: u32) {
     let end = ms_now().wrapping_add(max_ms);
     loop {
-        let mut info: sys::apx_audio_info = unsafe { core::mem::zeroed() };
-        unsafe { sys::apx_audio_get_info(&mut info) };
-        let busy = info.state == sys::apx_audio_state_APX_AUDIO_PLAYING || info.state == sys::apx_audio_state_APX_AUDIO_DRAINING;
-        if !busy || (ms_now().wrapping_sub(end) as i32) >= 0 {
+        if !speaker::busy() || (ms_now().wrapping_sub(end) as i32) >= 0 {
             return;
         }
         poll();
@@ -332,10 +314,7 @@ struct Camera {
 
 impl Camera {
     fn frame_prepare(&self, n: usize) {
-        unsafe {
-            sys::apx_dma_clean(frame_ptr(n) as *const _, FRAME_BYTES);
-            sys::apx_dma_invalidate(frame_ptr(n) as *mut _, FRAME_BYTES);
-        }
+        cache::flush(frame_ptr(n) as u32, FRAME_BYTES);
     }
     fn frame_free(&self, n: usize) -> bool {
         self.pending != n as i32
@@ -389,7 +368,7 @@ impl Camera {
                     self.frame_prepare(1);
                     capture::scaled_start(frame_ptr(0), frame_ptr(0).add(PITCH * H), W as u32, H as u32, PITCH as u32);
                     orientation = sensor::orientation_id39(index);
-                    sys::apx_delay_ms(400);
+                    apx::hw::time::delay_ms(400);
                     capture::enable();
                     capture::disable();
                     effect = sensor::effect_none_id39();
@@ -470,7 +449,7 @@ impl Camera {
                 } else {
                     self.armed = -1;
                 }
-                unsafe { sys::apx_dma_invalidate(frame_ptr(done) as *mut _, FRAME_BYTES) };
+                cache::invalidate(frame_ptr(done) as u32, FRAME_BYTES);
                 self.frames += 1;
                 if self.frames == 1 {
                     println!("PD1000: sensor {}: first frame {} ms after capture on", self.lens, ticks().wrapping_sub(self.started_at) * 1000 / TICKS_PER_S);
@@ -540,8 +519,7 @@ impl Camera {
         self.stop();
         let photo = unsafe { (*&raw mut PHOTO).0.as_mut_ptr() };
         unsafe {
-            sys::apx_dma_clean(photo as *const _, PHOTO_BYTES);
-            sys::apx_dma_invalidate(photo as *mut _, PHOTO_BYTES);
+            cache::flush(photo as u32, PHOTO_BYTES);
             capture::scaled_start(photo, photo.add(PHOTO_W * PHOTO_H), PHOTO_W as u32, PHOTO_H as u32, PHOTO_W as u32);
             capture::enable();
         }
@@ -551,7 +529,7 @@ impl Camera {
             ok = self.wait_frame();
         }
         self.stop(); // stock 0x0202feb0(0): nothing writes into RAM from here on
-        unsafe { sys::apx_dma_invalidate(photo as *mut _, PHOTO_BYTES) };
+        cache::invalidate(photo as u32, PHOTO_BYTES);
         if !ok {
             println!("PD1000: photo: no frame came, b00c={:08x}", capture::status());
         }
@@ -846,43 +824,33 @@ impl LcdCell {
 }
 static LCD: LcdCell = LcdCell(core::cell::UnsafeCell::new(MaybeUninit::uninit()), core::cell::UnsafeCell::new(false));
 
-/// Drains the button driver's event queue: the keys pressed and the keys released since the last call.
+/// Drains the keys' event queue: the keys pressed and the keys released since the last call, a bit each.
 fn key_events() -> (u32, u32) {
     let (mut pressed, mut released) = (0, 0);
-    let mut ev: sys::apx_button_event = unsafe { core::mem::zeroed() };
-    while unsafe { sys::apx_buttons_next(&mut ev) } != 0 {
-        pressed |= ev.pressed;
-        released |= ev.released;
+    while let Some(e) = keys::next_event() {
+        *if e.pressed { &mut pressed } else { &mut released } |= 1 << e.key as u32;
     }
     (pressed, released)
 }
 
 fn keys_state() -> u32 {
-    let mut info: sys::apx_buttons_info = unsafe { core::mem::zeroed() };
-    unsafe { sys::apx_buttons_get_info(&mut info) };
-    info.state
+    keys::held().map_or(0, |k| 1 << k as u32)
 }
 
-const K_SHUTTER: u32 = sys::apx_button_APX_BUTTON_SHUTTER;
-const K_POWER: u32 = sys::apx_button_APX_BUTTON_POWER;
-const K_M: u32 = sys::apx_button_APX_BUTTON_MODE;
-const K_PRINT: u32 = sys::apx_button_APX_BUTTON_PRINT;
-const K_BACK: u32 = sys::apx_button_APX_BUTTON_EXIT;
+const K_SHUTTER: u32 = 1 << Key::Shutter as u32;
+const K_POWER: u32 = 1 << Key::Power as u32;
+const K_M: u32 = 1 << Key::M as u32;
+const K_PRINT: u32 = 1 << Key::Print as u32;
+const K_BACK: u32 = 1 << Key::Back as u32;
 
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
     let supply_found_high = printhead::supply_high();
-    unsafe {
-        if sys::apx_uart_init(115200, sys::APX_UART_NO_PIN, -1) == 0 {
-            sys::apx_uart_console_enable(1);
-        }
-    }
+    apx::hw::console::init();
     println!("PD1000: Pocket Dimensional 1000, build {}", apx::BUILD_ID);
     flush_uart();
-    unsafe {
-        sys::apx_usb_init();
-        sys::apx_buttons_init();
-    }
+    usb::debug::start();
+    keys::start();
     display::init();
     let end = ticks().wrapping_add(3 * TICKS_PER_S);
     while display::status() != State::Ready {
@@ -918,8 +886,8 @@ pub extern "C" fn main() -> i32 {
         }
         // the speaker, after the screen, as the DOOM port does
         unsafe {
-            if sys::apx_audio_init() == 0 {
-                sys::apx_audio_volume(VOLUME);
+            if audio::start().is_ok() {
+                speaker::set_volume(VOLUME);
                 SOUND_READY = true;
             } else {
                 println!("PD1000: speaker did not start");
@@ -1025,12 +993,6 @@ pub extern "C" fn main() -> i32 {
             key_events(); // what was pressed during the shot and the print does not count
         }
     }
-}
-
-// The SDK's audio driver asks whether the microphone owns a buffer before it plays one; this image has no microphone driver.
-#[unsafe(no_mangle)]
-pub extern "C" fn apx_mic_buffer_busy(_p: *const core::ffi::c_void, _n: usize) -> i32 {
-    0
 }
 
 #[panic_handler]

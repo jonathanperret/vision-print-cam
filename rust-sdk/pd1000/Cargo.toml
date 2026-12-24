@@ -14,4 +14,4 @@ bench = false
 [dependencies]
 pd1000-core = { path = "core" }
 # Our own panic handler (apx's draws 320 x 240 planes in the default orientation; this image sends panel-order frames), no heap.
-apx = { path = "../apx", default-features = false, features = ["global-allocator", "printer", "sensor", "te-sync"] }
+apx = { path = "../apx", default-features = false, features = ["global-allocator", "printer", "sensor"] }
