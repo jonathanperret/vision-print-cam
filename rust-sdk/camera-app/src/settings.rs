@@ -27,7 +27,7 @@ pub struct Settings {
 }
 
 impl Settings {
-    pub const DEFAULT: Settings = Settings { print: false, lang: Lang::Francais, dots: false, density: 2, stamp: false, saver: 2, off: 5, volume: 5, looped: 0 };
+    pub const DEFAULT: Settings = Settings { print: false, lang: Lang::Francais, dots: false, density: 3, stamp: false, saver: 2, off: 5, volume: 5, looped: 0 };
 
     pub fn to_text(self) -> String {
         format!(

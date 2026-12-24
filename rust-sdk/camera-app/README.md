@@ -50,7 +50,7 @@ power-off; never during a print or a recording. At 64 KB it becomes `/CAMERA.OLD
 
 **A print** is asked of the driver first (a feed of no line: pins, camera stopped, paper, temperature; nothing heats or moves),
 and only then does the screen show it. A failure says why, with a short code: `PIN` a printer pin not as it should be, `CAM`
-the sensors still writing, `LCD` the screen's transfer stuck, `THM` the head's temperature not read, `18S` stopped after 18 s,
+the sensors still writing, `LCD` the screen's transfer stuck, `THM` the head's temperature not read, `TIM` stopped after 19.5 s,
 `STB` the strobe or supply, `INIT` no printer at the start.
 
 **Settings** ends with "format card" (asked first, Cancel chosen): FAT or FAT32 by the card's size, the settings written back.
@@ -98,11 +98,13 @@ through the restart. The emulator carries the restart out with `--restart` (and 
 - **Zoom** runs from 1.0 to 4.0 in tenths. The live picture is made from the middle of the sensor's
   640 x 480 by the CPU, and the photo is that middle enlarged (bilinear, in quarters of a pixel). Stock shows up to 8.0X, with a
   bar and brackets; we stop where there is still something to see, and show four corners moving out as the zoom grows.
-- **Density** starts at Normal. At High (stock's default) a very dark picture needs about 18.2 s of head supply, as in stock,
-  and `apx` stops at 18 s: the print would end early with a printer error.
+- **Density** starts at High, what this camera's own settings had (its flash dump), so that prints are as dark as they were.
+  The stock firmware's "Default setting" chooses Normal (and dots). `CAMERA.CFG` on the card keeps the density it was written
+  with. At High a nearly black photo takes about 18 s of head supply (17.8 s in the emulator), so `apx` stops at 19.5 s here
+  and not at 18; the pulses are stock's, which has no limit.
 - **Printing** takes 13 to 16 s. Between two lines, with the strobe low, `apx` calls a function of the program's
   (`Printer::print_with`): it reads the keys and uncovers a few columns of the photo, about 1 ms, and is told not to draw
-  when the job is heading past 17 s. Pulses and their lengths are unchanged. The screen driver therefore writes, on its own
+  when the job is heading past 18.5 s. Pulses and their lengths are unchanged. The screen driver therefore writes, on its own
   pins only, while the head's supply is on. There is no live picture while printing: a frame's conversion costs most of a
   line's 28 ms, and the sensors' I2C is on the head's clock and data pins.
 - **Saving** while the sensors capture has not been tried on the camera.

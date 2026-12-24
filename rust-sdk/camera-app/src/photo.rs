@@ -367,7 +367,7 @@ fn why(t: &crate::lang::Texts, e: PrintError) -> String {
         PrintError::CameraRunning => "CAM",
         PrintError::ScreenBusy => "LCD",
         PrintError::Thermistor => "THM",
-        PrintError::TooLong => "18S",
+        PrintError::TooLong => "TIM",
         PrintError::Strobe => "STB",
         PrintError::InUse | PrintError::Empty => "INIT",
     };

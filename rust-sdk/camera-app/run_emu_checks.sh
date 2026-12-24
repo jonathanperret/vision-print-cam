@@ -170,7 +170,7 @@ expect plugged 'screen off'
 ! grep -q 'unused for' emu-out/plugged.log || echo 'PROBLEM: plugged: powered off with a computer connected'
 
 # the printed photo: what the head got is the page in memory
-python3 ../apx/tools/check_head.py emu-out/photo.head --buffer emu-out/page.raw --lines 512 --expect-lines 512 --cap 201 --base 150 > emu-out/photo.head.txt || true
+python3 ../apx/tools/check_head.py emu-out/photo.head --buffer emu-out/page.raw --lines 512 --expect-lines 512 --cap 201 --base 177 > emu-out/photo.head.txt || true
 grep "^problems" emu-out/photo.head.txt || echo "PROBLEM: no head check"
 
 # the card as a disk all the time
