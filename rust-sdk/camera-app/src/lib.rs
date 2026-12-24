@@ -212,6 +212,23 @@ impl App {
         self.go(Page::Menu);
     }
 
+    fn format(&mut self) {
+        let t = self.settings.lang.text();
+        self.photography.finish(&self.settings, &mut self.store);
+        photo::notice(&mut self.board, t.formatting);
+        self.setup.message = Some(match self.store.format() {
+            Ok(()) => {
+                println!("camera: card formatted");
+                self.store.save_settings(self.settings); // the one file that was worth keeping
+                t.formatted
+            }
+            Err(e) => {
+                println!("camera: card not formatted: {e:?}");
+                photo::card_trouble(t, e)
+            }
+        });
+    }
+
     fn key(&mut self, key: Key) {
         match self.page {
             Page::Menu => match key {
@@ -259,6 +276,9 @@ impl App {
                 if self.settings != before {
                     self.apply_volume();
                     self.store.save_settings(self.settings);
+                }
+                if core::mem::take(&mut self.setup.format) {
+                    self.format();
                 }
                 if !stay {
                     self.go(Page::Menu);

@@ -36,7 +36,9 @@ goes on in pieces, and when the card is full the oldest film is deleted.
 films share their numbers, which give the order, as the card's files have no dates): DOWN older, UP newer, SHUTTER prints a photo
 or plays a film (SHUTTER pauses, BACK stops), M deletes after asking, BACK leaves.
 
-Not in yet: formatting the card, the webcam. Films, their sound and playing them are emulator only.
+**Settings** ends with "format card" (asked first, Cancel chosen): FAT or FAT32 by the card's size, the settings written back.
+
+Not in yet: the webcam. Films, their sound, playing them and formatting are emulator only.
 
 ## What differs from stock, and what is not certain
 
@@ -71,7 +73,7 @@ One photo, one page: nothing is allocated twice for capture, saving and printing
 
 ## Building and checking
 
-`make` (as `../devices`), then `./run_emu_checks.sh` (about a minute): ten emulator sessions, and the printed page compared with what the
+`make` (as `../devices`), then `./run_emu_checks.sh` (about a minute): eleven emulator sessions, and the printed page compared with what the
 print head got. No flash driver is linked.
 
 The letters are DejaVu Sans ([LICENSE-DejaVu](LICENSE-DejaVu)), made into `src/font.rs` by `tools/gen_font.py`.

@@ -130,6 +130,14 @@ impl Store {
         self.card = Some(card);
     }
 
+    /// Erases the card. Not while [`Store::saving`].
+    pub fn format(&mut self) -> Result<(), CardError> {
+        self.card = None; // unmounted
+        self.next = None;
+        self.card = Some(Card::format()?);
+        Ok(())
+    }
+
     /// The settings as the card has them now.
     pub fn reread(&mut self) -> Option<Settings> {
         let data = self.card.as_ref()?.read(settings::PATH).ok()?;

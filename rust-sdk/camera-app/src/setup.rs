@@ -22,11 +22,12 @@ enum Item {
     AutoOff,
     Volume,
     Clock,
+    Format,
     Defaults,
 }
 
-const ITEMS: [Item; 11] = [
-    Item::Print, Item::Mode, Item::Density, Item::Stamp, Item::Loop, Item::Language, Item::Saver, Item::AutoOff, Item::Volume, Item::Clock, Item::Defaults,
+const ITEMS: [Item; 12] = [
+    Item::Print, Item::Mode, Item::Density, Item::Stamp, Item::Loop, Item::Language, Item::Saver, Item::AutoOff, Item::Volume, Item::Clock, Item::Format, Item::Defaults,
 ];
 /// The fields of the date and time: the year, then as printed.
 const FIELDS: usize = 6;
@@ -54,6 +55,7 @@ impl Item {
             Item::Saver => t.saver,
             Item::AutoOff => t.auto_off,
             Item::Volume => t.volume,
+            Item::Format => t.format,
             Item::Defaults => t.defaults,
         }
     }
@@ -75,7 +77,8 @@ impl Item {
             Item::Saver => minutes(&SAVER_MINUTES, s.saver),
             Item::AutoOff => minutes(&OFF_MINUTES, s.off),
             Item::Volume => ((0..=VOLUME_MAX).rev().map(|v| format!("{v}")).collect(), (VOLUME_MAX - s.volume) as usize),
-            Item::Defaults => (Vec::from([String::from(t.ok), String::from(t.cancel)]), 1),
+            // Cancel is chosen at first
+            Item::Format | Item::Defaults => (Vec::from([String::from(t.ok), String::from(t.cancel)]), 1),
         }
     }
     fn choose(self, s: &mut Settings, n: usize) {
@@ -92,7 +95,7 @@ impl Item {
             Item::Volume => s.volume = VOLUME_MAX - n as u8,
             // the language stays: the one who asks can read it
             Item::Defaults if n == 0 => *s = Settings { lang: s.lang, ..Settings::DEFAULT },
-            Item::Defaults => {}
+            Item::Format | Item::Defaults => {}
         }
     }
 }
@@ -105,6 +108,10 @@ pub struct Setup {
     popup: Option<usize>,
     /// The date being set, and the field at work.
     setting: Option<([u16; FIELDS], usize)>,
+    /// Formatting the card was asked for and confirmed.
+    pub format: bool,
+    /// How that went.
+    pub message: Option<&'static str>,
 }
 
 /// The next place in a list of `n` for UP and DOWN, round the ends.
@@ -120,6 +127,7 @@ impl Setup {
     /// Returns false when the page is left.
     pub fn key(&mut self, key: Key, s: &mut Settings) -> bool {
         let item = ITEMS[self.at];
+        self.message = None;
         if let Some((mut f, field)) = self.setting {
             let (first, last) = match field {
                 0 => (2000, 2099),
@@ -150,6 +158,7 @@ impl Setup {
             Some(n) => match key {
                 Key::Up | Key::Down => self.popup = Some(step(n, item.choices(s).0.len(), key)),
                 Key::Shutter => {
+                    self.format = item == Item::Format && n == 0;
                     item.choose(s, n);
                     self.popup = None;
                 }
@@ -190,7 +199,7 @@ impl Setup {
                     None => String::from(t.not_set),
                 };
                 ui::text(frame, &SMALL, &value, 308 - ui::width(&SMALL, &value), y + 8, style);
-            } else if *item != Item::Defaults {
+            } else if !matches!(item, Item::Format | Item::Defaults) {
                 let (choices, now) = item.choices(s);
                 let value = &choices[now];
                 ui::text(frame, &SMALL, value, 308 - ui::width(&SMALL, value), y + 8, style);
@@ -216,6 +225,10 @@ impl Setup {
                     x += if between.is_empty() { 0 } else { 9 };
                 }
             }
+        }
+        if let Some(text) = self.message {
+            ui::clear(frame, 20, 196, 280, 36, Style::Card);
+            ui::centred(frame, &TEXT, text, 160, 202, Style::Card);
         }
         if let Some(n) = self.popup {
             let item = ITEMS[self.at];
