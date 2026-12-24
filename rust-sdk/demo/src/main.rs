@@ -250,10 +250,11 @@ fn menu(sh: &mut Shell, selected: &mut usize) -> usize {
         // The keys as they sit on the camera.
         let (kx, ky) = (214, 70);
         ui::fill(f, kx, ky, 90, 104, ui::SHADOW);
-        ui::text(f, "SHUTTER open", kx + 6, ky + 6, &FONT_6X10, ui::TEXT);
-        ui::text(f, "UP/DOWN pick", kx + 6, ky + 22, &FONT_6X10, ui::TEXT);
-        ui::text(f, "BACK    back", kx + 6, ky + 38, &FONT_6X10, ui::TEXT);
-        ui::text(f, "POWER 3s end", kx + 6, ky + 54, &FONT_6X10, ui::TEXT);
+        for (row, keys, does) in [(0, "📷", "open"), (1, "△▽", "pick"), (2, "↩", "back"), (3, "⏻", "3s end")] {
+            let y = ky + 6 + 16 * row;
+            ui::keys(f, keys, kx + 6, y, &FONT_6X10, ui::TEXT_ON_SHADOW);
+            ui::text(f, does, kx + 44, y, &FONT_6X10, ui::TEXT);
+        }
         ui::text(f, "no flash,", kx + 6, ky + 74, &FONT_6X10, ui::DIM);
         ui::text(f, "card, printer", kx + 6, ky + 86, &FONT_6X10, ui::DIM);
         ui::footer(f, &format!("build {}   {}", apx::BUILD_ID, fps));

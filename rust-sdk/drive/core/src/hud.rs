@@ -2,8 +2,10 @@
 use crate::city::{GROUND, MASK, NAMES};
 use crate::fixed::{cos, heading, hypot, sin, sqrt};
 use crate::game::{Game, ITEMS, Item, Screen};
+use crate::keyicon::{self, Icon, IconSize, Piece};
 use crate::map::{self, TILE};
 use crate::palette::hud::*;
+use crate::palette::{ICON_PAIRS, ICON_SHADES};
 use crate::raster::{Raster, line, rect, span};
 use crate::{HEIGHT, Pixels, WIDTH};
 use core::convert::Infallible;
@@ -102,14 +104,65 @@ pub fn text(buf: &mut Pixels, s: &str, x: i32, y: i32, font: &'static MonoFont, 
     let _ = Text::with_baseline(s, Point::new(x, y), style, Baseline::Top).draw(&mut Canvas(buf));
 }
 pub fn width(s: &str, font: &MonoFont) -> i32 {
-    s.chars().count() as i32 * font.character_size.width as i32
+    keyicon::width(s, font.character_size.width as i32, IconSize::Small)
+}
+
+/// The keys named on the screen, as the markers of their icons: each help line takes its keys from here.
+mod keys {
+    pub const FORWARD: char = '△';
+    pub const BRAKE: char = '▽';
+    pub const LEFT: char = '↩';
+    pub const RIGHT: char = 'Ⓜ';
+    pub const VIEW: char = '⎙';
+    pub const HORN: char = '📷';
+    /// Held in the menu: the postcard.
+    pub const POSTCARD: &str = "TENIR ⎙";
+    /// The accelerator, when VITESSE is by hand.
+    pub const PEDAL: &str = "△ ENFONCÉ";
+}
+
+/// A key's icon. Smoothed where what is behind it has its shades in the palette; else a solid disc with a black symbol.
+fn key(buf: &mut Pixels, icon: Icon, x: i32, y: i32, colour: u8) {
+    let size = IconSize::Small;
+    let inside = |x: i32, y: i32| (x as u32) < WIDTH as u32 && (y as u32) < HEIGHT as u32;
+    // the corner of the icon's square is outside the disc: what is behind
+    let behind = if inside(x, y) { buf[y as usize * WIDTH + x as usize] } else { BLACK };
+    // on the menu's selected line a yellow disc is hard to see: white there, with a black symbol
+    let selected = behind == BLUE;
+    let colour = if selected { WHITE } else { colour };
+    match ICON_PAIRS.iter().position(|&p| p == (colour, behind)) {
+        Some(pair) => {
+            let first = ICON_SHADES + 2 * pair as u8;
+            icon.shades(size, x, y, |x, y, level| {
+                if inside(x, y) {
+                    buf[y as usize * WIDTH + x as usize] = [first, first + 1, colour][level as usize - 1];
+                }
+            });
+        }
+        None => icon.pixels(size, x, y, |x, y, cover, light| {
+            if cover >= 2 && inside(x, y) {
+                buf[y as usize * WIDTH + x as usize] = if light >= 2 { colour } else { BLACK };
+            }
+        }),
+    }
+    if selected {
+        icon.pixels(size, x, y, |x, y, cover, light| {
+            if cover == 3 && inside(x, y) {
+                buf[y as usize * WIDTH + x as usize] = if light >= 2 { colour } else { BLACK };
+            }
+        });
+    }
 }
 fn put(g: &Game, buf: &mut Pixels, s: &str, x: i32, y: i32, font: &'static MonoFont, colour: u8) {
-    match font.character_size.width {
-        6 => g.glyphs.draw(buf, s, x, y, false, colour),
-        7 => g.glyphs.draw(buf, s, x, y, true, colour),
-        _ => text(buf, s, x, y, font, colour),
-    }
+    let (advance, height) = (font.character_size.width as i32, font.character_size.height as i32);
+    keyicon::layout(s, x, advance, IconSize::Small, |piece| match piece {
+        Piece::Text(run, x) => match advance {
+            6 => g.glyphs.draw(buf, run, x, y, false, colour),
+            7 => g.glyphs.draw(buf, run, x, y, true, colour),
+            _ => text(buf, run, x, y, font, colour),
+        },
+        Piece::Key(icon, x) => key(buf, icon, x, keyicon::top(y, height, IconSize::Small), colour),
+    });
 }
 fn centred(g: &Game, buf: &mut Pixels, s: &str, x: i32, y: i32, font: &'static MonoFont, colour: u8) {
     put(g, buf, s, x - width(s, font) / 2, y, font, colour);
@@ -347,8 +400,8 @@ fn cockpit(g: &Game, buf: &mut Pixels) {
 fn menu(g: &Game, buf: &mut Pixels) {
     let n = g.items() as i32;
     let (x, y, w) = (52, 24, 216);
-    rect(buf, x - 1, y - 1, w + 2, n * 17 + 76, LIGHT);
-    rect(buf, x, y, w, n * 17 + 74, PANEL);
+    rect(buf, x - 1, y - 1, w + 2, n * 17 + 84, LIGHT);
+    rect(buf, x, y, w, n * 17 + 82, PANEL);
     centred(g, buf, "BALADE DU DIMANCHE", 160, y + 5, &BIG, WHITE);
     let s = &g.settings;
     for (i, item) in ITEMS[..n as usize].iter().enumerate() {
@@ -362,15 +415,18 @@ fn menu(g: &Game, buf: &mut Pixels) {
             Item::Trip => ("TRAJET", if s.errands { "LIVRAISONS" } else { "BALADE" }),
             Item::Help => ("CONDUITE", ["SANS AIDE", "AIDE DE VOIE", "AUTOMATIQUE"][s.help as usize]),
             Item::Light => ("LUMIÈRE", ["JOUR", "CRÉPUSCULE", "NUIT", "24 H EN 12 MIN"][s.light as usize]),
-            Item::Pedals => ("VITESSE", if s.pedals { "HAUT ENFONCÉ" } else { "RÉGULATEUR" }),
+            Item::Pedals => ("VITESSE", if s.pedals { keys::PEDAL } else { "RÉGULATEUR" }),
             Item::Tow => ("REMORQUAGE", "SUR LA ROUTE"),
-            Item::Postcard => ("CARTE POSTALE", "TENIR PRINT"),
+            Item::Postcard => ("CARTE POSTALE", keys::POSTCARD),
         };
         put(g, buf, a, x + 12, yy, &BOLD, if here { WHITE } else { LIGHT });
         put(g, buf, b, x + w - 12 - width(b, &BOLD), yy, &BOLD, if here { YELLOW } else { WHITE });
     }
     let yy = y + 34 + n * 17;
-    centred(g, buf, "HAUT avancer  BAS freiner, reculer", 160, yy, &SMALL, LIGHT);
-    centred(g, buf, "BACK, PRINT tourner  M vue", 160, yy + 12, &SMALL, LIGHT);
-    centred(g, buf, "DÉCLENCHEUR klaxon ou choisir", 160, yy + 24, &SMALL, LIGHT);
+    let drive = line_of!("{} avancer   {} freiner, reculer", keys::FORWARD, keys::BRAKE);
+    let turn = line_of!("{} {} tourner   {} vue", keys::LEFT, keys::RIGHT, keys::VIEW);
+    let horn = line_of!("{} klaxon ou choisir", keys::HORN);
+    for (i, help) in [drive, turn, horn].iter().enumerate() {
+        centred(g, buf, help.str(), 160, yy + 16 * i as i32, &SMALL, LIGHT);
+    }
 }

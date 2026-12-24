@@ -96,7 +96,7 @@ pub fn run(sh: &mut Shell) {
         let xb = x0 + (budget * scale_w / 40_000) as i32;
         ui::fill(f, xb, y0 - 2, 1, 10 * row.max(1) as u32 + 2, ui::YELLOW);
         ui::text(f, "33", xb + 3, y0 + 10 * row.max(1) - 9, &FONT_6X10, ui::YELLOW);
-        ui::footer(f, "BACK menu   hold PRINT 2 s: test the panic screen");
+        ui::footer(f, "↩ menu   hold ⎙ 2 s: test the panic screen");
         sh.end();
     }
 }

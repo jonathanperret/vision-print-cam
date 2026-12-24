@@ -45,6 +45,8 @@ const PAPER: Idx = Idx(0);
 const INK: Idx = Idx(1);
 const TITLE: Idx = Idx(2);
 const BAD: Idx = Idx(3);
+/// For the keys' icons among lines of INK: two shades from PAPER to it, at palette entries 4 and 5.
+const ICON: keyicon::Shades<Idx> = [Idx(4), Idx(5), INK];
 
 fn text<D: DrawTarget>(d: &mut D, s: &str, x: i32, y: i32, font: &MonoFont<'_>, color: D::Color) {
     let _ = Text::new(s, Point::new(x, y), MonoTextStyle::new(font, color)).draw(d);
@@ -59,7 +61,7 @@ fn page(frame: &mut Frame, title: &str, color: Idx, lines: &[String]) {
     text(frame, title, 10, 26, &FONT_10X20, color);
     for (i, line) in lines.iter().enumerate() {
         // (a key's marker in a line is drawn as its symbol)
-        keyicon::text(frame, line, Point::new(10, 41 + 17 * i as i32), &FONT_9X15, INK);
+        keyicon::text_shaded(frame, line, Point::new(10, 41 + 17 * i as i32), &FONT_9X15, ICON);
     }
 }
 
@@ -291,7 +293,7 @@ impl App {
             if shown != Some(state) {
                 shown = Some(state);
                 println!("devices: disk {state:?}");
-                self.show("USB DISK", TITLE, &[format!("{state:?}"), String::from("Eject it on the computer"), String::from("BACK: leave")]);
+                self.show("USB DISK", TITLE, &[format!("{state:?}"), String::from("Eject it on the computer"), String::from("↩ leave")]);
             }
             if matches!(state, DiskState::Ejected | DiskState::Unplugged) || self.pressed() == Some(Key::Back) {
                 break state;
@@ -507,8 +509,7 @@ impl App {
             Err(e) => lines.push(format!("Flash: {e:?}")),
         }
         lines.extend(card_lines());
-        lines.push(String::from("SHUTTER: USB disk"));
-        lines.push(String::from("PRINT: webcam"));
+        lines.push(String::from("📷 USB disk   ⎙ webcam"));
         self.show("FLASH AND CARD", TITLE, &lines);
         match self.pause(60_000) {
             Some(Key::Shutter) => self.disk(),
@@ -528,7 +529,9 @@ impl App {
             let ready = self.printer.is_ok();
             if let Some(mut picture) = self.camera.poll() {
                 let _ = picture.fill_solid(&Rectangle::new(Point::new(0, 220), Size::new(320, 20)), Gray8::BLACK);
-                centred(&mut picture, if ready { "SHUTTER: save   PRINT: print" } else { "SHUTTER: save  (no printer)" }, 160, 234, &FONT_9X15, Gray8::WHITE);
+                let hint = if ready { "📷 save   ⎙ print" } else { "📷 save  (no printer)" };
+                let grays = [Gray8::new(85), Gray8::new(170), Gray8::WHITE];
+                keyicon::text_center_shaded(&mut picture, hint, 160, 234 - FONT_9X15.baseline as i32, &FONT_9X15, grays);
                 self.board.display.present_live(&picture);
             }
             while let Some(event) = self.board.keys.next_event() {
@@ -573,6 +576,7 @@ pub extern "C" fn main() -> i32 {
     palette.set(INK.0, Rgb::new(225, 230, 240));
     palette.set(TITLE.0, Rgb::new(255, 205, 80));
     palette.set(BAD.0, Rgb::new(255, 110, 90));
+    keyicon::palette_shades(&mut palette, ICON[0].0, PAPER.0, INK.0);
     board.display.set_palette(&palette);
     println!("devices: printer {:?}", printer.as_ref().map(|_| "ready"));
 
