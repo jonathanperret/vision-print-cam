@@ -1,4 +1,6 @@
 //! Made by ../tools/gen_icons.py: our own drawings, smooth, coverage 0..3, four pixels a byte.
+/// `Games` waits for its tile.
+#[allow(dead_code)]
 #[derive(Clone, Copy)]
 pub enum Picture {
     Camera,

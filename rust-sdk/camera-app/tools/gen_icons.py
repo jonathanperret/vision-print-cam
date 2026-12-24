@@ -74,6 +74,7 @@ def pack(im,w):
         bits+=[row[x]|row[x+1]<<2|row[x+2]<<4|row[x+3]<<6 for x in range(0,w,4)]
     return bits
 out=['//! Made by ../tools/gen_icons.py: our own drawings, smooth, coverage 0..3, four pixels a byte.',
+     '/// `Games` waits for its tile.', '#[allow(dead_code)]',
      '#[derive(Clone, Copy)]','pub enum Picture {']+[f'    {n},' for n,_ in ICONS]+['}']
 for size in (24,48):
     all_=[]

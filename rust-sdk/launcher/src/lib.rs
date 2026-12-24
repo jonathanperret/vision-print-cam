@@ -15,6 +15,7 @@ mod font;
 mod kernel;
 
 use alloc::{format, string::String, vec::Vec};
+use apx::keyicon::Icon;
 use apx::{
     Board, Key,
     println,
@@ -184,7 +185,7 @@ impl App {
         }
         match self.message {
             Some((m, _)) => draw::centred(f, &SMALL, m, 220, draw::ORANGE),
-            None if n > 0 => draw::centred(f, &SMALL, "SHUTTER to start", 220, draw::GREY),
+            None if n > 0 => draw::key_hint(f, Icon::Shutter, " to start", 220, draw::GREY),
             None => {}
         }
         self.board.display.present(&self.board.frame);
