@@ -23,7 +23,9 @@ pub mod launch;
 mod panel;
 mod soc;
 pub mod stock;
+mod usbhost;
 
+pub use usbhost::UsbResults;
 pub use panel::{PANEL_H, PANEL_W, VIEW_H, VIEW_W};
 
 pub const DDR_BASE: u32 = 0x0200_0000;
@@ -283,6 +285,8 @@ pub struct Emu<H: Host> {
     pub(crate) lab: Option<Box<lab::Lab>>,
     /// Interrupts for RAM images (bench option IRQ, irq.rs).
     pub(crate) irq: Option<Box<irq::Irq>>,
+    /// A USB host on the cable (`--usb`, usbhost.rs).
+    pub(crate) usb: Option<Box<usbhost::UsbHost>>,
 }
 
 fn boxed<T: Clone, const N: usize>(value: T) -> Box<[T; N]> {
@@ -375,6 +379,7 @@ impl<H: Host> Emu<H> {
             watch: (0, 0),
             lab: None,
             irq: None,
+            usb: None,
         };
         emu.soc_init();
         emu

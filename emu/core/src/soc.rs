@@ -483,6 +483,11 @@ impl<H: Host> Emu<H> {
                 return v;
             }
         }
+        if self.usb.is_some() {
+            if let Some(v) = self.usb_spr_read(s) {
+                return v;
+            }
+        }
         match s {
             0x9804 => return ((self.now_ps() / TICK_PS) as u32) & 0x3fff,
             0xa804 => {
@@ -552,6 +557,10 @@ impl<H: Host> Emu<H> {
             return;
         }
         if self.lab.is_some() && self.lab_spr_write(s, old, v) {
+            return;
+        }
+        if self.usb.is_some() && self.usb_spr_write(s, v) {
+            self.lab_trace_write(s, old, v);
             return;
         }
         match s {

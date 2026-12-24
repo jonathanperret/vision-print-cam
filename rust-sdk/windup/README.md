@@ -9,7 +9,7 @@ UP or DOWN on the title.
 ![Title](shots/title.png) ![A street](shots/street.png) ![A vacuum](shots/vacuum.png) ![The sheet](shots/sheet.png)
 
 **Ran on the camera** on 2026-12-24, build `6dfae1ab43e104a5`, with the cameras and the printer: "it all works" (owner). The build in Git,
-`f4120d17d69acc36`, has the same sources of its own but for the way back to the launcher; it has run in the emulator only. On the web page: `?prog=windup`.
+`7b82d74b340ad1e2`, has the same sources of its own but for the way back to the launcher; it has run in the emulator only. On the web page: `?prog=windup`.
 
 ## Playing
 
