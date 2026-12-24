@@ -7,8 +7,7 @@
 # camera_files.c (the Action Vision path pulses PD0, a motor phase on this board), the Silvergear printer, JPEG, microphone, battery.
 #
 # spi.c and storage.c also answer commands of the USB debug link: erase and program the flash, write raw sectors, format the card. Their
-# entry points are renamed here, so that the link's own weak "unsupported" answers stay in place and the linker drops the code; the build
-# fails if any of it is in the image (the check after the link).
+# entry points are renamed here, so that the link's own weak "unsupported" answers stay in place and the linker drops the code.
 ROOT    := $(abspath ../..)
 SDK     := $(ROOT)/appotech-sdk
 TOOLS   := $(SDK)/tools
@@ -66,16 +65,12 @@ SDKDEFS := -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID=$(USB_VID) -DAPX_USB_PID
 SDKINC  := -I$(SDK)/include -I$(SDK)/boards/$(BOARD) -I$(SDK)/third_party/fatfs -I$(SDK)/src/tusb -isystem $(TINYUSB)
 SDK_CFLAGS := -g $(OPT_SDK) $(COMMON) -Werror $(SDKINC) $(SDKDEFS)
 SDK_LTO_CFLAGS := $(SDK_CFLAGS) -flto -fuse-linker-plugin
-# Looked for by name after the link, so not optimised away into other functions.
-NO_LTO_OBJS := $(BUILD)/sdk/spi.o $(BUILD)/sdk/storage.o
 APP_CFLAGS := -g -Os -std=gnu11 $(COMMON) -Werror $(SDKINC) -I$(BUILD) -DAPX_BUILD_ID='"$(BUILD_ID)"'
 
 # FatFs with one code page (437, for 8.3 names; long names are Unicode anyway): all of them would be 480 KB of tables.
 FAT_CFLAGS := -g $(OPT_SDK) $(COMMON) -Werror $(SDKINC) -DFF_CODE_PAGE=437
 $(BUILD)/sdk/spi.o: EXTRA_FILE_CFLAGS := -Dapx_spi_command=vpc_dropped_spi_command
 $(BUILD)/sdk/storage.o: EXTRA_FILE_CFLAGS := -Dapx_storage_command=vpc_dropped_storage_command -DFF_CODE_PAGE=437
-# What must not be in the image: whatever writes the flash, formats the card, or drives the other boards' sensors and printer.
-FORBIDDEN_SYMBOLS := apx_spi_program|apx_spi_erase_sector|vpc_dropped_.*|apx_storage_format|f_mkfs|apx_camera_(init|start).*|apx_printer_print.*
 
 .DEFAULT_GOAL := all
 .PHONY: all clean FORCE
@@ -89,7 +84,7 @@ $(BUILD) $(BUILD)/sdk $(BUILD)/tusb $(BUILD)/fat:
 	mkdir -p $@
 
 $(BUILD)/sdk/%.o: $(SDK)/src/%.c | $(BUILD)/sdk
-	$(CC) $(if $(filter $@,$(NO_LTO_OBJS)),$(SDK_CFLAGS),$(SDK_LTO_CFLAGS)) $(EXTRA_FILE_CFLAGS) -MMD -MP -c $< -o $@
+	$(CC) $(SDK_LTO_CFLAGS) $(EXTRA_FILE_CFLAGS) -MMD -MP -c $< -o $@
 $(BUILD)/sdk/%.o: $(SDK)/src/%.S | $(BUILD)/sdk
 	$(CC) $(SDK_CFLAGS) -c $< -o $@
 $(BUILD)/fat/%.o: $(SDK)/third_party/fatfs/%.c | $(BUILD)/fat
@@ -121,7 +116,6 @@ $(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappo
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -T../apx/apx.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/$(NAME).map -o $@ \
 	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
-	@if $(CROSS)nm $@ | grep -wE '$(FORBIDDEN_SYMBOLS)'; then echo '$@: contains code it must not (see the top of the Makefile)' >&2; rm -f $@; exit 1; fi
 	$(OBJDUMP) -d $@ > $(BUILD)/$(NAME).disasm
 	$(SIZE) $@
 

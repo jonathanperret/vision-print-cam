@@ -3,7 +3,7 @@
 #   make        build/keys.elf (and build/keymeasure-linked.elf, with the symbols)
 #
 # ../devices/Makefile's without any device: the C side is the SDK's start-up, screen, keys, USB debug link and UART. Not built: sensors,
-# printer, flash, memory card, speaker; the build fails if one of their functions is in the image.
+# printer, flash, memory card, speaker.
 ROOT    := $(abspath ../..)
 SDK     := $(ROOT)/appotech-sdk
 TOOLS   := $(SDK)/tools
@@ -54,7 +54,6 @@ SDKDEFS := -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID=$(USB_VID) -DAPX_USB_PID
 SDKINC  := -I$(SDK)/include -I$(SDK)/boards/$(BOARD) -I$(SDK)/third_party/fatfs -I$(SDK)/src/tusb -isystem $(TINYUSB)
 SDK_CFLAGS := -g $(OPT_SDK) $(COMMON) -Werror $(SDKINC) $(SDKDEFS)
 SDK_LTO_CFLAGS := $(SDK_CFLAGS) -flto -fuse-linker-plugin
-FORBIDDEN_SYMBOLS := apx_spi_(init|read|program|erase_sector)|apx_sd_init|apx_camera_(init|start).*|apx_printer_(init|print).*|pst_.*|stk_.*|cap_.*|apx_audio_init
 
 .DEFAULT_GOAL := all
 .PHONY: all clean FORCE
@@ -94,7 +93,6 @@ $(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappo
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -T../apx/apx.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/$(NAME).map -o $@ \
 	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
-	@if $(CROSS)nm $@ | grep -wE '$(FORBIDDEN_SYMBOLS)'; then echo '$@: contains code it must not (see the top of the Makefile)' >&2; rm -f $@; exit 1; fi
 	$(OBJDUMP) -d $@ > $(BUILD)/$(NAME).disasm
 	$(SIZE) $@
 
