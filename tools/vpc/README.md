@@ -36,7 +36,7 @@ order of the others in memory. [order.sh](../../rust-sdk/order.sh) makes them; w
 place of the calls to them. [drive](../../rust-sdk/drive/README.md) says what each step gives.
 
 The format of a program is described in [program.rs](src/program.rs). `thumbnail.png` (96 x 72) in the program's folder becomes its picture in
-the launcher. The build ID is a checksum of the program itself: the same sources and compiler give the same one, in any folder.
+the launcher. The build ID is a checksum of the program itself: the same sources and compiler give the same one in the same folder. Another folder may put a few things in another order, and so change it (seen 2026-12-24).
 
 `rust-sdk/` builds for the camera, so tests for this computer are started from the repository's folder.
 

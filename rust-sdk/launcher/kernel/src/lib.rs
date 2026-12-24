@@ -5,7 +5,8 @@
 //! first (../../Makefile), which fails if it needs anything from outside, a panic included. The card's driver and the rest of the hardware are those of
 //! ../../../jt5295, without its start: whatever is kept in variables starts from zero here.
 //!
-//! While a program runs, the kernel stays in RAM. The program ends by going to `kernel_return`, which loads the menu again (record.rs).
+//! While a program runs, the kernel stays in RAM. The program ends by going to `kernel_return`, which loads again whoever started it: the
+//! launcher, or the camera application; the one in the flash comes back by a restart (record.rs).
 #![no_std]
 #![feature(asm_experimental_arch)]
 
@@ -198,32 +199,42 @@ pub extern "C" fn kernel_returned(cluster: &mut u32, size: &mut u32) -> u32 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn kernel_start(stack: u32) -> ! {
+pub extern "C" fn kernel_start(stack: u32, home: u32) -> ! {
     let k = kernel();
     if !k.good {
         restart();
     }
     unsafe { IDLE = None };
+    // whoever called may have stopped a driver of its own for the card meanwhile: the camera application does
+    if k.card.start().is_err() {
+        restart()
+    }
     let unplugged = unplug();
     if load(k, k.cluster, k.size).is_err() {
         restart() // the menu is gone
     }
     let end = &raw const __kernel_fixed_end as u32;
-    Record { end, back: kernel_return as *const () as u32, stack, cluster: k.cluster, size: k.size, ..Record::EMPTY }.put();
+    Record { end, back: kernel_return as *const () as u32, stack, cluster: k.cluster, size: k.size, home, ..Record::EMPTY }.put();
     leave(k, stack, unplugged)
 }
 
-/// The end of a program: loads the menu below the kernel and starts it. `kernel_return` has cleared the kernel's variables.
+/// The end of a program: loads the menu (or the camera application) below the kernel and starts it. `kernel_return` has cleared the kernel's variables.
 #[unsafe(no_mangle)]
 extern "C" fn kernel_returned_to() -> ! {
     let record = unsafe { addr_of_mut!(RECORD).read_volatile() };
+    if record.home == record::HOME_FLASH {
+        restart();
+    }
     // As in the file, which it is about to be compared with.
     unsafe { addr_of_mut!(RECORD).write_volatile(Record::EMPTY) };
     let k = kernel();
     watchdog::poll();
     let unplugged = unplug();
-    if menu(k).is_err() {
+    if home(k, record.home).is_err() {
         put_away(k);
+        if record.home == record::HOME_CAMERA {
+            restart();
+        }
         match pm::read(0x54) {
             Some(supplies) => pm::cut(supplies),
             None => loop {},
@@ -233,11 +244,20 @@ extern "C" fn kernel_returned_to() -> ! {
     leave(k, record.stack, unplugged)
 }
 
-fn menu(k: &mut Kernel) -> Result<(), Error> {
+/// Loads what comes after a program.
+fn home(k: &mut Kernel, which: u32) -> Result<(), Error> {
     k.card.start()?;
     k.volume.mount(&mut k.card)?;
+    if which == record::HOME_CAMERA && from_apps(k, b"camera.elf", false).is_ok() {
+        return Ok(());
+    }
+    from_apps(k, b"launcher.elf", true)
+}
+
+/// Loads `APPS/name`. The `launcher` has this kernel as one of its pieces; anything else is a program like the others.
+fn from_apps(k: &mut Kernel, name: &[u8], launcher: bool) -> Result<(), Error> {
     let mut folder = k.volume.root();
-    for (name, is_folder) in [(&b"APPS"[..], true), (b"launcher.elf", false)] {
+    for (name, is_folder) in [(&b"APPS"[..], true), (name, false)] {
         k.list.find(&mut k.volume, &mut k.card, folder, name, &mut k.found)?;
         folder = k.found.cluster;
         if k.found.folder != is_folder || folder == 0 {
@@ -245,7 +265,7 @@ fn menu(k: &mut Kernel) -> Result<(), Error> {
         }
     }
     let (cluster, size) = (folder, k.found.size);
-    k.program.open(&mut k.volume, &mut k.card, cluster, size, kernel_start_address(), true)?;
+    k.program.open(&mut k.volume, &mut k.card, cluster, size, kernel_start_address(), launcher)?;
     while !k.program.read(&mut k.volume, &mut k.card, 64, 0, false)? {}
     load(k, cluster, size)
 }
@@ -283,7 +303,7 @@ fn leave(k: &mut Kernel, stack: u32, unplugged: u32) -> ! {
     unsafe { kernel_jump(stack, k.program.header.entry) }
 }
 
-/// The camera starts again, with the stock firmware: 0x02027f7c.
+/// The camera starts again, with what its flash holds: 0x02027f7c.
 fn restart() -> ! {
     watchdog::reset()
 }

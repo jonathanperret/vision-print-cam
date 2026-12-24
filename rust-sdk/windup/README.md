@@ -70,6 +70,6 @@ Fewer code cache misses, as in `../drive` (its README has the steps): 6.9 KB of 
 divide without calls, more of the CPU's instructions. In the emulator, before and after: play on foot 34.8 to 44.9 and 37.2 to 48.0 frames per
 second; at the wheel about 36 to 41 and 36 to 42, in other streets. [order-scenes](order-scenes) are the scenes it was chosen on
 (`../order.sh windup`). On the camera (2026-12-24), title
-screen: 25.2 before, 27.7 after. **Unverified**: that nothing of the sensors' or the printer's writes to that RAM.
+screen, with the C SDK: 25.2 before, 27.7 after; with the Rust drivers, emulator only: 27.4 and 30.8. **Unverified**: that nothing of the sensors' or the printer's writes to that RAM.
 
 Memory: 1167 of the 4004 KB for the program and its heap, about 900 KB of it buffers (`../apx/apx.ld`).

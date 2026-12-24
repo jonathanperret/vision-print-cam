@@ -10,7 +10,7 @@ const DATA_MISS: u64 = 38;
 const DATA_WRITE_BACK: u64 = 23; // measured: 27 when lines are far apart in time, about 18 in a run of stores
 const CODE_MISS: u64 = 39;
 const DIRTY: u32 = 1 << 31;
-/// Which lines a cache holds (not their contents: the emulated CPU always sees the RAM). Two ways per set, the last used first.
+/// Which lines a cache holds (for the time; what is in them: cache.rs). Two ways per set, the last used first.
 pub(crate) struct Cache([[u32; 2]; 256]);
 impl Cache {
     pub(crate) const fn new() -> Self {
@@ -163,6 +163,14 @@ impl<H: Host> Emu<H> {
 
     /// Run until the cycle counter reaches `until` or the emulator stops.
     pub fn run(&mut self, until: u64) {
+        if self.contents.is_some() {
+            self.run_with::<true>(until)
+        } else {
+            self.run_with::<false>(until)
+        }
+    }
+    /// `CONTENTS`: through what the caches hold.
+    fn run_with<const CONTENTS: bool>(&mut self, until: u64) {
         let mut pc = self.pc;
         let mut cy = self.cycles;
         let (mut f, mut c) = (self.f, self.cy);
@@ -227,8 +235,19 @@ impl<H: Host> Emu<H> {
                 let o = $ea.wrapping_sub(DDR_BASE);
                 if o <= DDR_SIZE - $n {
                     let mut b = [0u8; 4];
-                    // SAFETY: o + $n <= DDR_SIZE was just checked.
-                    unsafe { core::ptr::copy_nonoverlapping(ddr.add(o as usize), b.as_mut_ptr(), $n) };
+                    if CONTENTS && self.sprv[0x1800] & 1 != 0 {
+                        if let Some(c) = self.contents.as_mut() {
+                            b = c.load($ea, $n, &mut self.ddr[..]);
+                            if c.old_data($ea, &self.ddr[..]) && self.log_once(46, pc) {
+                                sync!();
+                                elog!(self, "OLD DATA: {:08x} read from the data cache, the RAM has changed since", $ea);
+                            }
+                        }
+                        reborrow!();
+                    } else {
+                        // SAFETY: o + $n <= DDR_SIZE was just checked.
+                        unsafe { core::ptr::copy_nonoverlapping(ddr.add(o as usize), b.as_mut_ptr(), $n) };
+                    }
                     free = cy + 2 + self.dcache.touch($ea, false, DATA_MISS);
                     ready = free;
                     loaded = (insn >> 21) & 31;
@@ -257,8 +276,15 @@ impl<H: Host> Emu<H> {
                 }
                 let o = $ea.wrapping_sub(DDR_BASE);
                 if o <= DDR_SIZE - $n {
-                    // SAFETY: o + $n <= DDR_SIZE was just checked.
-                    unsafe { core::ptr::copy_nonoverlapping($v.to_le_bytes().as_ptr(), ddr.add(o as usize), $n) };
+                    if CONTENTS && self.sprv[0x1800] & 1 != 0 {
+                        if let Some(c) = self.contents.as_mut() {
+                            c.store($ea, &$v.to_le_bytes()[..$n], &mut self.ddr[..]);
+                        }
+                        reborrow!();
+                    } else {
+                        // SAFETY: o + $n <= DDR_SIZE was just checked.
+                        unsafe { core::ptr::copy_nonoverlapping($v.to_le_bytes().as_ptr(), ddr.add(o as usize), $n) };
+                    }
                     free = cy + 2 + self.dcache.touch($ea, true, DATA_MISS);
                 } else {
                     if !self.slow_store($ea, $n, $v) {
@@ -271,6 +297,7 @@ impl<H: Host> Emu<H> {
         }
 
         let mut code_line = u32::MAX; // the last line fetched from
+        let mut code = [0u8; 16]; // with CONTENTS and the instruction cache on: what it holds there
         'run: while cy < until {
             let o = pc.wrapping_sub(DDR_BASE);
             insn = if o < DDR_SIZE && pc & 3 == 0 {
@@ -280,9 +307,24 @@ impl<H: Host> Emu<H> {
                         trace.push(pc);
                     }
                     cy += self.icache.touch(pc, false, CODE_MISS);
+                    if CONTENTS && self.sprv[0x2000] & 1 != 0 {
+                        if let Some(c) = self.contents.as_mut() {
+                            code = c.fetch(code_line, &mut self.ddr[..]);
+                            if c.old_code(code_line, &code, &self.ddr[..]) && self.log_once(45, code_line) {
+                                sync!();
+                                elog!(self, "OLD CODE: the instruction cache holds other instructions at {:08x} than were stored there", pc);
+                            }
+                        }
+                        reborrow!();
+                    }
                 }
-                // SAFETY: o is a multiple of 4 below DDR_SIZE (itself a multiple of 4), so o + 4 <= DDR_SIZE.
-                u32::from_le(unsafe { core::ptr::read_unaligned(ddr.add(o as usize) as *const u32) })
+                if CONTENTS && self.sprv[0x2000] & 1 != 0 {
+                    let i = (pc & 12) as usize;
+                    u32::from_le_bytes([code[i], code[i + 1], code[i + 2], code[i + 3]])
+                } else {
+                    // SAFETY: o is a multiple of 4 below DDR_SIZE (itself a multiple of 4), so o + 4 <= DDR_SIZE.
+                    u32::from_le(unsafe { core::ptr::read_unaligned(ddr.add(o as usize) as *const u32) })
+                }
             } else if pc < SRAM_SIZE && pc & 3 == 0 {
                 let o = pc as usize;
                 u32::from_le_bytes([self.sram[o], self.sram[o + 1], self.sram[o + 2], self.sram[o + 3]])

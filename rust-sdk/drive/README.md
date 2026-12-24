@@ -121,6 +121,6 @@ The code a frame goes through is 160 KB, the CPU's code cache 8 KB: which functi
 | the 12 functions of [code-inside.ld](code-inside.ld), 6.9 KB, in on-chip RAM at `0x3500` | 20.1 (13 to 16 KB would give about 21) |
 
 **On the camera** (2026-12-24), the ride by itself on the title screen, first ten seconds: 13.3 and 13.2 before, 17.5 and 17.0 with all this, of
-which the on-chip RAM 2 (15.5 and 15.1 without it). Those builds still had the C SDK; with the Rust drivers, in the emulator, 14.7 before and
-19.1 after. The on-chip RAM and what is free in it: `re/cpu.md`. Three scenes choose the order and the functions ([order-scenes](order-scenes), `../order.sh drive`); three others gain as
+which the on-chip RAM 2 (15.5 and 15.1 without it). Those builds still had the C SDK; with the Rust drivers, in the emulator, 14.4 before and
+19.2 after, and nothing on a camera. **Unverified**: that the printer's part of the chip writes nothing to that RAM while it prints. The on-chip RAM and what is free in it: `re/cpu.md`. Three scenes choose the order and the functions ([order-scenes](order-scenes), `../order.sh drive`); three others gain as
 much. Compiling `core/` for size (`opt-level = "s"`) made it slower.

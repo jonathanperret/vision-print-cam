@@ -84,6 +84,14 @@ fn any_crate_hash(s: &str) -> String {
     out
 }
 
+/// Whether nothing calls a function before the program's `main` has put it in on-chip RAM: the drivers' (jt5295) and the standard library's
+/// run in the start-up, which waits and prints. The first crate in Rust's name of it says whose it is. `vpc` checks the same when it links.
+fn can_go_inside(name: &str) -> bool {
+    let Some(rest) = name.strip_prefix("_R").and_then(|n| n.split_once("Cs")).and_then(|(_, n)| n.split_once('_')) else { return false };
+    let krate = rest.1.trim_start_matches(|c: char| c.is_ascii_digit());
+    !["core", "alloc", "compiler_builtins", "jt5295"].iter().any(|k| krate.starts_with(k)) && !name.contains("6jt5295")
+}
+
 /// The place of a line in on-chip RAM, where the cache is not used.
 const INSIDE: u32 = u32::MAX - 1;
 
@@ -208,8 +216,7 @@ fn main() {
     let first = base + chunks[0].lines;
     // to begin with, inside: those that miss most for their size
     let (mut kept, mut room) = (Vec::new(), inside);
-    // only a program's own Rust functions: the SDK's, memcpy and the like are called before they are in place
-    let movable: Vec<bool> = chunks.iter().map(|c| c.name.starts_with("_R") && !c.name.contains("compiler_builtins") && !c.name.ends_with('+')).collect();
+    let movable: Vec<bool> = chunks.iter().map(|c| can_go_inside(&c.name) && !c.name.ends_with('+')).collect();
     let mut dense: Vec<usize> = hot.iter().copied().filter(|&c| movable[c]).collect();
     dense.sort_by(|&a, &b| (by[b] * chunks[a].lines as u64).cmp(&(by[a] * chunks[b].lines as u64)));
     for c in dense {

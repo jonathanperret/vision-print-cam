@@ -88,7 +88,7 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 | Memory-to-memory DMA: source, destination, length at base + 4, + 8, + 0xc | read from the stock code; the overlay layer (status bars) stays empty without it |
 | l.rfe gives back the compare flag and carry as well as the registers | OpenRISC ESR; without it random wrong branches switched the camera off |
 | Camera, I2C sensors, frames: the bench's `--sensors --dvp --scene PICTURE` (a PPM gives colour) | **invented** (lab.rs); in stock mode `--sensors` hands the I2C bus to them |
-| Supply at power-on | a start from the flash finds the power chip as after a power-off (0x40 = 02, 0x44 = 10, from the SDK's notes; the other bits the stock firmware sets are clear: **inferred**), and the lab sensors require PM 0x58 bit 3 and 0x40 bit 4. In stock mode they also require SPR 0x8868 bit 5 (selector 0, [already on before the stock probe](../re/sensor/sensorid.md)). This dependency is **inferred**. No settling delay is modelled. Prompted by Julien Dorra's report of a program whose sensors worked in RAM but not from the flash; which bit really feeds them is unknown. RAM launches start with the supply on, as on the camera. A sensor addressed without it is reported in the log |
+| Supply at power-on | a start from the flash finds the power chip as after a power-off (0x40 = 02, 0x44 = 10, from the SDK's notes; the other bits the stock firmware sets are clear: **inferred**), and the lab sensors require PM 0x58 bit 3 and 0x40 bit 4. In stock mode they also require SPR 0x8868 bit 5 (selector 0, [already on before the stock probe](../re/sensor/sensorid.md)). This dependency is **inferred**. A sensor asked less than 500 ms after selector 0 comes on does not answer: **invented**, below the 525 ms that Julien Dorra's program waits on the camera. Prompted by Julien Dorra's report of a program whose sensors worked in RAM but not from the flash; which bit really feeds them is unknown. RAM launches start with the supplies and selector 0 on, as after the stock boot. A sensor addressed without it is reported in the log |
 | SD card: with `--sd IMAGE` the bench's card (invented) takes the SD registers; without, a card that never answers (bits 16 and 19 of 0x9880, as research/sd.md records bit 19) | **invented** |
 
     tools/stock-tour.sh OUT      # needs target/release/vpcemu, python3, bc; writes OUT/menu.png, photo.png, ..., tour.png
@@ -118,7 +118,7 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | Option | Variable | Model | Basis |
 |---|---|---|---|
 | `--wtrace FILE` | `VPCEMU_WTRACE` | every register write: `time pc register old new` | bookkeeping |
-| `--spr A=V,...` | `VPCEMU_SPR` | register start values (hex) on top of the loader state | bookkeeping |
+| `--spr A=V,...` | `VPCEMU_SPR` | register start values (hex) on top of the loader state, or at power-on in a start from the flash (all 0 otherwise: **invented**) | bookkeeping |
 | `--sd-eject T` | `VPCEMU_SD_EJECT` | the card is taken out at time T | it answers nothing from then on |
 | `--sd-old 1` | `VPCEMU_SD_OLD` | a card from before SDHC (up to 1 GB): byte addresses, no CMD8 | from the SD specification |
 | `--sd-busy N` | `VPCEMU_SD_BUSY` | the card is busy for N microseconds after each sector written and the command that ends a writing | **invented** |
@@ -126,6 +126,7 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--sd-fail N` | `VPCEMU_SD_FAIL` | one transfer in N ends with an error, without its data | **invented** |
 | `--adc1 N`, `--adc1-at T:N` | `VPCEMU_ADC1`, `VPCEMU_ADC1_AT` | ADC channel 1 (the head thermistor) reads N (from T on; several such steps may be given) | a fixed value |
 | (none) | `VPCEMU_IRQ=on,...` | interrupts for RAM images: controller 0x4800..0x480c, timers 1..3, vectors 0x50 and 0x80, `l.rfe` (words in `core/src/irq.rs`) | registers from the stock firmware; what the CPU does with registers, flags and enable bits as measured on the camera with `on`; the other words are invented variants; the delay to the handler is drawn from the figures measured with I8 (which interrupt is late is **invented**) |
+| `--alarm-wake` | `VPCEMU_ALARM_WAKE=1` | a start from the flash by the clock's alarm: marker `RTCA`, bits `21` of power register `58`, the alarm still pending | the first two from the stock alarm function (`0x02036228`); that it is still pending is **invented** |
 | `--timer3` | `VPCEMU_TIMER3=1` | timer 3, 0x9830..0x9838, free running | the stock set-up 0x020290b0 |
 | `--paper-sensor MODE` | `VPCEMU_PAPER` | PA7 reads 0 while PB6 is high and there is paper: `present`, `none`, `out:T` | measured on the camera (printer2) |
 | `--i2c W:R:V` | `VPCEMU_I2C` | an I2C device answering V for register R | **invented**; controller behaviour guessed from stock code |
@@ -138,6 +139,8 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--head-log FILE` | `VPCEMU_HEAD` | 384-dot head: shift register on PD13/PD15, latch PB5, strobe PA9 with PB6; P/M/L/S/X event lines | **invented** (the usual interface, as the stock driver drives it) |
 | `--paper FILE.png` | (`PAPER_STRIP=1` on the page) | the printed strip, written at the end of the run | **invented**, see below |
 | `--sd FILE`, `--sd-out FILE` | `VPCEMU_SD`, `VPCEMU_SD_OUT` | an SD card on the SD0 controller (0x9880..0x98a4) holding the image FILE (whole card, sector 0 first: MBR or bare volume); `--sd-out` writes the card back at the end if the image wrote to it | **invented**, see below |
+| `--restart` | | on a watchdog reset that a program asks for, the camera switches on again from the flash (default: the run ends). That the RAM, the on-chip RAM and the power chip keep their contents is **invented** |
+| `--from-flash` | | FILE.elf is started as `rust-sdk/flashboot` starts it, with r7 = `SPIB` |
 | `--flash-id HEX` | | what the flash chip answers to command `9f`: `5e4015` by default (read on this project's camera). Another 211646, Julien Dorra's, answers `856015` (their [DEVLOG.md](https://github.com/juliendorra/pocket-dimensional-1000/blob/main/DEVLOG.md)); our images built before 2026-12-23 refuse it. Only the identity changes, not the chip's behaviour |
 | `--flash-out FILE` | | at the end of the run, writes the 2 MiB flash as the firmware left it, only if the firmware programmed or erased something. Refuses the file the flash was loaded from and `dumps/stock-flash.bin` |
 
@@ -287,8 +290,17 @@ per emulated second, apart from the first seconds after loading and one second a
   occur in `doom.disasm` and the first screen test's disassembly, plus `l.cmov`, `l.ff1`, `l.ext*`, `l.rfe`, `l.addc`, the multiply-accumulate
   ones, `l.lwa` and `l.swa`. Odd cases do what the camera did when tried ([re/cpu.md](../re/cpu.md)): an unaligned load or store is
   **skipped** (and logged), and so are `l.sys`, `l.trap` and unknown instructions; `l.adrp` raises the illegal-instruction exception; a division by
-  zero gives 0. Not copied: the overflow bit of SPR 0x18, old code kept in the instruction cache, and the CPU stopping on a load from nowhere or a jump
+  zero gives 0. Not copied: the overflow bit of SPR 0x18, and the CPU stopping on a load from nowhere or a jump
   to an unaligned address (here an exception, which is easier to debug).
+- **What the caches hold** ([cache.rs](core/src/cache.rs)): an option, `--cache-contents` or `VPCEMU_CACHE_CONTENTS=1` (`tools/checks.sh` uses it; a run takes
+  about 1.4 times as long; the time inside the emulator does not change, and the web page does without). Old instructions go on running until the cache is
+  emptied, stores wait in the data cache, and a DMA sees the RAM. The log says `OLD CODE`, `OLD DATA` or `NOT WRITTEN BACK` where that matters.
+  `--after-stock T` launches the program from the stock firmware's RAM and caches, T seconds after its power-on. Measured: sizes, a store loads its
+  line, how the instruction cache is emptied. **Inferred**: the way not used last is replaced; the on-chip RAM is not cached (the stock routines skip it);
+  `0x180c` leaves its lines; `0x1814` writes back, then drops (re/cpu.md); `0x1804`, which nothing calls, drops; `0x2008` with the cache on does nothing;
+  a reset empties both; the loader's stores go through the data cache, and all have reached the RAM at the jump, since `tools/ramlaunch.py` reads
+  everything back and 8 KB more. It gives the camera's results of 2026-12-24: builds from before the fix run old code from the stock firmware, also with
+  the data cache or the interrupts seen to, and not once the instruction cache is emptied.
 - **Exceptions**: the SDK's layout (sdk/src/exception.c): 16-byte slots at address = vector number (0x20 bus error, 0x70 illegal
   instruction), EPCR/EEAR/ESR in SPRs 0x20/0x30/0x40. A fault with no handler installed stops the emulator. **No interrupts** in RAM
   launches: the SDK is polled throughout and keeps the interrupt mask (SPR 0x4800) closed.

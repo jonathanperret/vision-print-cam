@@ -150,7 +150,10 @@ impl Video {
             let mut recorder = match Recorder::create(card, &format!("/VIDEO/{name}"), &film) {
                 Ok(recorder) => recorder,
                 Err(AviError::Card(CardError::Full)) if s.looped > 0 && store::remove_oldest_video(card, None) => continue,
-                Err(e) => return self.fail(trouble(t, e)),
+                Err(e) => {
+                    println!("camera: {name} not started: {e:?}");
+                    return self.fail(trouble(t, e));
+                }
             };
             if let Err(e) = self.mic.start(RATE) {
                 println!("camera: microphone: {e:?}"); // a silent film then
@@ -158,6 +161,7 @@ impl Video {
             println!("camera: recording {name}");
             let (mut off, mut stop, mut failed) = (false, false, None);
             let mut status = Status::Recording;
+            let mut pictured = false;
             // the longest wait between two pictures
             let (mut last, mut longest, mut behind) = (None::<Instant>, 0, 0);
             while status == Status::Recording && !stop {
@@ -184,7 +188,7 @@ impl Video {
                     longest = last.map_or(0, |t| t.ms_since()).max(longest);
                     last = Some(Instant::now());
                     match recorder.video(store.jpeg(), frame.luma(), frame.chroma(), QUALITY) {
-                        Ok(now) => status = now,
+                        Ok(now) => (status, pictured) = (now, true),
                         Err(e) => failed = Some(e),
                     }
                     behind = card.behind().max(behind);
@@ -215,9 +219,16 @@ impl Video {
                 }
             }
             match recorder.finish(Some(self.mic.rate())) {
-                Ok(done) => println!("camera: {name}: {} frames, {} pictures, {} ms, {} bytes, {} blocks of sound lost; longest wait between two pictures {longest} ms, longest card write {} ms, {} over 100 ms, at most {behind} bytes behind",
-                    done.frames, done.pictures, done.ms, done.bytes, self.mic.lost(), done.longest_write_ms, done.slow_writes),
+                Ok(done) => {
+                    pictured = done.pictures > 0;
+                    println!("camera: {name}: {} frames, {} pictures, {} ms, {} bytes, {} blocks of sound lost; longest wait between two pictures {longest} ms, longest card write {} ms, {} over 100 ms, at most {behind} bytes behind",
+                        done.frames, done.pictures, done.ms, done.bytes, self.mic.lost(), done.longest_write_ms, done.slow_writes);
+                }
                 Err(e) => failed = failed.or(Some(e)),
+            }
+            // stopped before its first picture: the recorder leaves no file
+            if !pictured && card.metadata(&format!("/VIDEO/{name}")).is_err() {
+                println!("camera: {name} has no picture: removed");
             }
             if let Some(e) = failed {
                 println!("camera: recording: {e:?}");

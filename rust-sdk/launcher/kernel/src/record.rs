@@ -25,8 +25,17 @@ pub struct Record {
     pub stack: u32,
     pub cluster: u32,
     pub size: u32,
-    pub unused: u32,
+    /// Where the camera goes when the program ends: 0, the launcher; [`HOME_CAMERA`] or [`HOME_FLASH`], the camera application.
+    pub home: u32,
 }
+
+/// `APPS/camera.elf`, or the launcher if the card does not have it, or else a restart.
+#[allow(dead_code)]
+pub const HOME_CAMERA: u32 = 1;
+/// The application in the flash: a restart, whatever the card holds. The kernel leaves the record as it is, which tells the application
+/// where it comes from, if the RAM keeps it through the restart (not seen on the camera).
+#[allow(dead_code)]
+pub const HOME_FLASH: u32 = 2;
 
 /// Any single word that changes changes it.
 fn checksum(end: u32) -> u32 {
@@ -40,7 +49,7 @@ fn checksum(end: u32) -> u32 {
 
 #[allow(dead_code)]
 impl Record {
-    pub const EMPTY: Record = Record { magic: 0, checksum: 0, end: 0, back: 0, stack: 0, cluster: 0, size: 0, unused: 0 };
+    pub const EMPTY: Record = Record { magic: 0, checksum: 0, end: 0, back: 0, stack: 0, cluster: 0, size: 0, home: 0 };
 
     /// The kernel's side: `self` goes to its place. Nothing it covers may change afterwards.
     pub fn put(self) {

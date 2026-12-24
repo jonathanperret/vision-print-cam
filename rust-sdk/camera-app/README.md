@@ -5,19 +5,20 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 
 | Where | Keys |
 |---|---|
-| Menu | UP, DOWN choose; SHUTTER opens. The last tile, Computer, can be chosen with a computer on USB: it leads to the card as a disk and the webcam |
+| Menu | UP, DOWN choose; SHUTTER opens. Photo, Video, Play back, Applications, Settings, Computer; the last can be chosen with a computer on USB: it leads to the card as a disk and the webcam |
+| Applications | UP, DOWN choose a program; SHUTTER starts it; BACK or M menu |
 | Webcam | M the other lens; UP, DOWN the longest exposure; BACK menu |
 | Printing | BACK or POWER stops the print (the paper is still fed out) |
 | Video | SHUTTER start and stop (BACK stops too); M the other lens; UP, DOWN the longest exposure; BACK menu |
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens; UP, DOWN zoom (hold for more); BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
-| Anywhere | POWER held three seconds (a gauge fills up on the screen): back to the card launcher if it started the program, else off. With the screen saver on, the next key only wakes the screen |
+| Anywhere | POWER held three seconds (a gauge fills up on the screen): back to the card launcher if it started the program, else off. In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
 
 The Photo page has the sensor give 640 x 480 pictures all the time (`Camera::poll_zoomed`), and SHUTTER takes the one on the
 screen (`Camera::shoot`): a white frame says so, and the live picture goes on. Each press takes a photo: it is encoded at once
-(`apx::jpeg`, quality 90, with the date of that moment in Exif if the clock is set) into a queue in RAM (640 KB on the heap:
-10 photos of 64 KB, about 15 as they mostly are), and the queue is written to `/PHOTO/PHOnnnnn.JPG` in the order of the
+(`apx::jpeg`, quality 90, with the date of that moment in Exif if the clock is set) into a queue in RAM (576 KB on the heap:
+9 photos of 64 KB, about 13 as they mostly are), and the queue is written to `/PHOTO/PHOnnnnn.JPG` in the order of the
 presses, 4 KB at a time between live pictures. The status bar shows how many are left. A press is refused only when the queue is
 full. Before a print, play back, the USB disk and power-off, the queue is written out; if the card fails, the screen says how
 many photos were lost. The log names a card step over 30 ms, and gives the longest wait between two live pictures around each
@@ -35,7 +36,9 @@ goes on in pieces, and when the card is full the oldest film is deleted.
 **Play back** shows the card's photos and films, the newest first (any JPEG in `/PHOTO` and AVI in `/VIDEO`; our photos and
 films share their numbers, which give the order, as the card's files have no dates): DOWN older, UP newer, PRINT prints a photo,
 SHUTTER plays a film (SHUTTER pauses, BACK stops; UP forward and DOWN back, 5 s a press,
-and held they run through it, silently, faster and faster), M deletes after asking, BACK leaves.
+and held they run through it, silently, faster and faster), M deletes after asking, BACK leaves. A film without a picture (a
+recording cut off at its start) is shown as empty, a file that is no film as unreadable; "card error" is for a card that does not
+answer. A recording that ends before its first picture leaves no file.
 
 **Webcam** is `apx::webcam`, the camera and microphone for the computer, with the live picture on the screen too and a red dot
 while pictures arrive there. It borrows the photo queue's memory (written out first). Leaving the page, or unplugging, goes back
@@ -62,33 +65,33 @@ The computer showed one disk after two refreshes. The film: 204 frames in 10.2 s
 
 Not recorded as run on the camera: formatting, this program's webcam page, setting the clock.
 
-**The noise on resume** (a short hiss, heard by the owner with earlier builds, the last `b742d484d92090d9`): not settled. A
-microphone beside the camera caught no clear hiss that day, neither with this build nor with the one that had hissed, so it
-is still to be heard by ear. The cause is a **hypothesis**: the next block of sound was queued right after a shortened first
-one was started, the DMA took its length for the first block's, and read past the end. Resume now starts with a whole block
-and queues the next once the DMA is seen running.
+**The noise on resume** (a short hiss, heard by the owner with earlier builds, the last `b742d484d92090d9`): gone by ear. The
+owner listened to build `fc8f41c8abb83cb6` on the camera (2026-12-24, 15:17 to 15:20): no hiss on any resume. The cause stays a
+**hypothesis**: the next block of sound was queued right after a shortened first one was started, the DMA took its length for the
+first block's, and read past the end. Resume starts with a whole block and queues the next once the DMA is seen running.
 
-## Games: not built
+## Applications
 
-The menu keeps a place for a "Jeux" tile. What exists: the launcher's kernel stays at `0x023f2000` while a program runs, can
-load any program of the card, and on POWER held loads `APPS/launcher.elf`, which must hold the same kernel. This application
-uses nothing from `0x023f2000` up, so the kernel can stay resident beside it as beside any program. Three ways, for the owner
-to choose:
+The list is every `.elf` of the card's `APPS` folder but `camera.elf` and `launcher.elf` (from the flash, `camera.elf` is in it), with the programs' own pictures (the
+ones the launcher shows), four to a screen (`src/apps.rs`). The start is the card launcher's: this program carries the
+launcher's kernel as data (`../launcher/build/kernel.bin`, about 21 KB), puts it at `0x023f9000` when a program is chosen, and
+starts the program with the same code as the launcher (`../launcher/src/kernel.rs`), after putting away what it had running
+(`jt5295`'s `end::stop`, as for every program that ends). So a program gets the camera in the same state from both. A file that fails the kernel's check is not
+started and the page says so.
 
-1. **The tile goes to the launcher** (`apx::exit()`): a few lines. The games are the launcher's list, in the launcher's look;
-   leaving a game comes back to that list, and from there one picks the camera again. Needs the application to have been
-   started by the launcher (else the tile is left out).
-2. **The application's own list, and back to it after a game**: the application lists `/APPS` itself (names only, in this
-   look) and asks the kernel to start one and to load `APPS/camera.elf` afterwards: "start this file, come back to that one".
-   The kernel checks and loads as now; a damaged file brings the application back with a message. The kernel has 368 bytes
-   free of its 24 KB, so it grows into the 32 KB stack above it (its start stays). Programs built since they can go back
-   still can, as they only call the return address. Recommended.
-3. **The application is the launcher** (`APPS/launcher.elf`, with the kernel in its file and the list code): games come back to
-   it with no new request to the kernel, but one build must hold both, the same-build rule then ties the camera to the kernel,
-   and the video clip that starts all this would have to hold a program several times larger.
+Where the end of the program leads depends on how this program was come by:
 
-The list code need not be shared in ways 1 and 2: the launcher's is tied to its drawing and to the kernel's calls, and a list
-of names from `apx::card` is short.
+- **From the card or over USB**: `APPS/camera.elf`, and if the card does not have it (or it is damaged), `APPS/launcher.elf`,
+  which must hold the same kernel; with neither, a restart, into what the flash holds. So for the return the card needs this
+  program as `APPS/camera.elf`. If it had been started by a launcher with another kernel and a start fails, POWER held turns the
+  camera off.
+- **From the flash** (a plan: nothing here writes the flash): the starter enters it with r7 = `SPIB` (`jt5295`'s
+  `rt::from_flash`). The end of a program restarts the camera, whatever the card holds, and the flash's program comes up again.
+  The list then shows `APPS/camera.elf` too, to try a newer one; that one, and what it starts, also end in the flash's.
+
+Back from a program, the menu has Applications chosen. After a restart this rests on the kernel's note in the RAM living through
+it, which has not been seen on the camera; without it the menu is as at power-on. To be seen there too: that the camera stays on
+through the restart. The emulator carries the restart out with `--restart` (and `--from-flash` for the r7).
 
 ## What differs from stock, and what is not certain
 
@@ -113,18 +116,22 @@ of names from `apx::card` is short.
 
 ## Memory
 
-Program and heap share the 4004 KB below the stack (`../apx/apx.ld`). The program is 2353 KB, most of it `apx`'s buffers,
+Program and heap share the 4004 KB below the stack (`../apx/apx.ld`). The program is 2490 KB, most of it `apx`'s buffers,
 ordinary variables: the screen's (307 KB), the two live pictures (230 KB), the 640 x 480 photo (450 KB), the printer's page
-(192 KB), the codec's (576 KB). The heap has the rest, about 1650 KB: the second 640 x 480 picture (450 KB), the queue of
-photos not yet written (640 KB), play back's picture (115 KB), the microphone's buffer (64 KB), and the video recorder's
-buffers while it records (132 KB): 1401 KB in all.
+(192 KB), the codec's (576 KB). The heap has the rest, about 1514 KB: the second 640 x 480 picture (450 KB), the queue of
+photos not yet written (576 KB), play back's picture (115 KB), the microphone's buffer (64 KB), the video recorder's buffers
+while it records (132 KB) and, when the computer has asked for pictures of the screen, the debug link's copy of it (115 KB).
+That is 1452 KB: **little is left**, and what makes the program larger comes out of it (a film did not start after a screen
+picture, with the queue at 640 KB). The list's pictures are given back on leaving the page.
 
 One photo, one page: nothing is allocated twice for capture, saving and printing. The live picture goes to the screen through
 `present_live` with the status bar drawn into it, so it does not tear.
 
+The launcher's kernel is above the stack, outside all this.
+
 ## Building and checking
 
-`cargo build` here (or `cargo vpc build camera` in the repository's folder), then `./run_emu_checks.sh` (about a minute): sixteen emulator sessions, and the printed page compared with what the
+`cargo build` here (or `cargo vpc build camera` in the repository's folder), then `./run_emu_checks.sh` (about a minute): twenty-one emulator sessions, and the printed page compared with what the
 print head got. No flash driver is linked.
 
 The menu and the settings have their own look (`src/theme.rs`): bright tiles on cream, with smooth drawings of our own

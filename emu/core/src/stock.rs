@@ -17,6 +17,9 @@ use alloc::vec::Vec;
 /// pins (0x9000 = 0x01115205), and 0x103834, the SD card. The ROM's reset code proper (0x100300, reached from
 /// 0x104864) is not in the dump (its first 0x400 bytes read zero), so which of the three it tries first is not known.
 pub const ROM_SPI_BOOT: u32 = 0x0010_37bc;
+/// The ROM's SD card boot routine (table at 0x10670c: the pins of the camera's card slot). Whether the hidden reset code tries it, and
+/// whether before the flash, is **not known**: starting here only shows what the routine does with a card.
+pub const ROM_SD_BOOT: u32 = 0x0010_3834;
 /// The stack the ROM's reset stub sets (0x104864).
 pub const ROM_STACK: u32 = 0x0000_4f6c;
 /// Where the SPI boot routine returns to if it finds nothing to boot: not a real address, the emulator stops there.
@@ -59,6 +62,8 @@ struct Entry {
 }
 #[derive(Default)]
 pub struct Stock {
+    /// When selector 0 (SPR 0x8868 bit 5), the image sensors' supply, was switched on.
+    pub(crate) selector0_at: f64,
     timers: [Timer; 4],
     /// Interrupt handlers running, the innermost last: at most one of each vector.
     entries: Vec<Entry>,
@@ -82,11 +87,22 @@ impl<H: Host> Emu<H> {
     /// at its start, 0x54 bit 5, 0x58 bit 3 and 0x5a bit 3, clear: INFERRED), PC in the BootROM's SPI boot routine.
     pub fn stock_reset(&mut self) {
         self.sprv.fill(0);
+        for (a, b) in self.lab_options().map(|o| o.spr.clone()).unwrap_or_default() {
+            self.sprv[a as usize] = b; // --spr: what a register holds at power-on is mostly not known
+        }
         self.sram.fill(0);
         (self.pm[0x40], self.pm[0x44]) = (0x02, 0x10);
         self.pm[0x54] &= !0x20;
         self.pm[0x58] &= !0x08;
         self.pm[0x5a] &= !0x08;
+        if self.lab_options().is_some_and(|o| o.alarm_wake) {
+            self.pm[0x58] |= 0x21;
+            self.pm_ram[4..8].copy_from_slice(b"RTCA");
+            self.sprv[0x88e0] |= 2;
+        }
+        if self.contents.is_some() {
+            self.enable_cache_contents(); // empty after a reset: **inferred**
+        }
         self.rom_exec = true;
         self.stock = Some(Box::new(Stock::default()));
         // On-chip memory above the 64 KiB the RAM launches use: the application copies a 796-byte table to
@@ -98,6 +114,18 @@ impl<H: Host> Emu<H> {
         self.r[9] = BOOT_FAILED;
         self.pc = ROM_SPI_BOOT;
         self.stop_reason = RUNNING;
+    }
+
+    /// The restart a program asks the watchdog for: the power-on again, from the flash, with what a reset is taken to leave: the RAM and
+    /// the on-chip RAM, the power chip, the card. **INVENTED** that they are kept; the time goes on.
+    pub fn watchdog_restart(&mut self) {
+        let (sram, pm) = (self.sram.clone(), self.pm);
+        self.set_cpu_hz(96_000_000);
+        self.stock_reset();
+        (self.sram, self.pm) = (sram, pm);
+        self.pm_phase = 0;
+        self.icache.drop_all();
+        self.dcache.drop_all();
     }
 }
 
@@ -361,6 +389,7 @@ impl<H: Host> Emu<H> {
         if self.verbose > 0 && self.log_once(39, dst >> 12) {
             elog!(self, "DMA {:04x}: {} bytes {:08x} -> {:08x}", base, n, src, dst);
         }
+        self.dma_reads("copy", src, n);
         let data = self.mem(src, n).map(|m| m.to_vec());
         match (data, self.mem_mut(dst, n)) {
             (Some(data), Some(out)) => out.copy_from_slice(&data),
@@ -396,6 +425,8 @@ impl<H: Host> Emu<H> {
             self.sprv[0x89a8] |= 1;
             return;
         }
+        self.dma_reads("rotation", sy, sp * h);
+        self.dma_reads("rotation", suv, sp * (h / 2));
         let src_y = self.mem(sy, sp * h).map(|m| m.to_vec());
         let src_uv = self.mem(suv, sp * (h / 2)).map(|m| m.to_vec());
         if let Some(src) = src_y {
@@ -660,6 +691,7 @@ impl<H: Host> Emu<H> {
             if row < 0 || row as usize >= lh {
                 continue;
             }
+            self.dma_reads("compositor", buf.wrapping_add((row as usize * lw) as u32), lw as u32);
             let palette = if layer == 0 { 0x0005_0000 } else { 0x0005_07de };
             let src = match self.mem(buf.wrapping_add((row as usize * lw) as u32), lw as u32) {
                 Some(m) => m,

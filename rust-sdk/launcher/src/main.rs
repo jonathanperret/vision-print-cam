@@ -46,6 +46,11 @@ struct Program {
     picture: Option<Option<Box<[u8]>>>,
 }
 
+/// How thumbnail.rs gets the beginning of a file.
+fn front(file: File) -> impl FnOnce(&mut [u8]) -> Option<usize> {
+    move |to| file.read(to).ok()
+}
+
 /// The name without `.elf`, otherwise as it is on the card.
 fn title(name: &str) -> String {
     String::from(&name[..name.len() - 4])
@@ -102,6 +107,8 @@ impl App {
         self.checking = None;
         // A file the card could not give stays marked, or it would be tried again for ever.
         let bad: Vec<File> = self.programs.drain(..).filter(|p| p.checked == Some(Err(Error::Read))).map(|p| p.file).collect();
+        // the kernel's card, put away with the program's other devices
+        jt5295::service::on_stop(kernel::card_off);
         self.card = kernel::mount("APPS");
         while self.card.is_ok() {
             match kernel::next() {
@@ -128,7 +135,7 @@ impl App {
         while start.ms_since() < 60 {
             let missing = self.programs.iter().enumerate().take(PICTURES).filter(|(_, p)| p.picture.is_none());
             let Some((n, _)) = missing.min_by_key(|(n, _)| n.abs_diff(selected)) else { break };
-            self.programs[n].picture = Some(thumbnail::read(self.programs[n].file).map(|p| thumbnail::small(&p)));
+            self.programs[n].picture = Some(thumbnail::read(front(self.programs[n].file)).map(|p| thumbnail::small(&p)));
             some = true;
         }
         if some && self.programs.iter().take(PICTURES).all(|p| p.picture.is_some()) {
@@ -238,12 +245,12 @@ impl App {
         let Some(p) = self.programs.get(self.selected) else { return };
         let (file, name, colour) = (p.file, p.title.clone(), self.selected as u8);
         self.checking = None; // there is one check at a time
-        let picture = thumbnail::read(file);
+        let picture = thumbnail::read(front(file));
         self.splash(&name, colour, picture.as_deref(), "Starting...");
         self.board.display.wait_idle();
         println!("launcher: starting {}", self.programs[self.selected].name);
         match Check::begin(file).and_then(Check::finish) {
-            Ok(good) => kernel::start(good),
+            Ok(good) => kernel::start(good, 0),
             Err(e) => {
                 self.message = Some((reason(e), Instant::now()));
                 self.checked(self.selected, Err(e));
@@ -261,7 +268,7 @@ impl App {
         let Some(n) = self.programs.iter().position(|p| p.file == file) else { return };
         self.selected = n;
         let (name, colour) = (self.programs[n].title.clone(), n as u8);
-        let picture = thumbnail::read(file);
+        let picture = thumbnail::read(front(file));
         for left in (1..=3).rev() {
             self.splash(&name, colour, picture.as_deref(), &format!("Starting in {left}. Any key: list"));
             let second = Instant::now();

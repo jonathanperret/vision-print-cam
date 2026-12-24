@@ -47,12 +47,16 @@ pub fn update(register: u32, mask: u8, bits: u8) -> Option<()> {
     write(register, read(register)? & !mask | bits & mask)
 }
 
-/// Keeps the camera on and gives its devices their supplies. **Only a program started from the flash needs it**, first thing: from RAM, the
+/// Whether the camera keeps itself on and its devices have their supplies: so after the stock firmware, not after a start from the flash.
+pub fn supplies_on() -> Option<bool> {
+    spr::set(CONTROL, 0x40);
+    Some(read(0x40)? & 0x16 == 0x16 && read(0x58)? & 8 != 0)
+}
+/// Keeps the camera on and gives its devices their supplies. Every program's start calls it ([`crate::cold`]) if it is needed: from RAM, the
 /// stock firmware has done it, and this finds so and writes nothing. In the order of the stock start (0x0202ad48, 0x0202af3c, 0x0202a964).
 /// Without it the camera turns off when POWER is let go.
 pub fn enable_supplies() -> Option<()> {
-    spr::set(CONTROL, 0x40);
-    if read(0x40)? & 0x16 == 0x16 && read(0x58)? & 8 != 0 {
+    if supplies_on()? {
         return Some(());
     }
     write(0x40, 0x06)?;
@@ -65,6 +69,7 @@ pub fn enable_supplies() -> Option<()> {
     spr::write(CONTROL, 0x240);
     spr::write(0x88e4, 7);
     update(0x42, 0xe0, 0xe0)?;
+    write(0x54, 0x01)?; // 0x0202a9d0..0x0202a9f0, at a power-on; bit 0 is not known, bit 6 is the screen's light
     update(0x54, 0x20, 0x20) // 0x0202b130, at the opening of the battery driver
 }
 

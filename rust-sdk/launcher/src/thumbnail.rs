@@ -1,5 +1,5 @@
-//! The picture in a program's file (../../../tools/program_file.py), for the list and the page before the start.
-use crate::kernel::File;
+//! The picture in a program's file (../../../tools/program_file.py), for the list and the page before the start. The camera application
+//! uses it too.
 use alloc::{boxed::Box, vec, vec::Vec};
 
 pub const WIDTH: usize = 96;
@@ -11,9 +11,10 @@ const FRONT: usize = 22 * 512;
 pub const SMALL_WIDTH: usize = WIDTH / 2;
 
 /// The file's picture as the screen takes it, or `None`: it has none, or not one of ours, or the card did not give it.
-pub fn read(file: File) -> Option<Box<[u8]>> {
+/// `from` puts the file's beginning, as much as fits, where it is told and says how much that was.
+pub fn read(from: impl FnOnce(&mut [u8]) -> Option<usize>) -> Option<Box<[u8]>> {
     let mut front = vec![0; FRONT];
-    let length = file.read(&mut front).ok()?;
+    let length = from(&mut front)?.min(FRONT);
     let at = find(&front[..length])?;
     front.copy_within(at..at + BYTES, 0);
     front.truncate(BYTES);
