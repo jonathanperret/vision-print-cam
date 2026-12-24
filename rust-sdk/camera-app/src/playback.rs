@@ -1,6 +1,7 @@
 //! The Play back page: the card's photos and films, the newest first, with any JPEG in `/PHOTO` and AVI file in `/VIDEO`
-//! whatever made it. The keys are the stock firmware's: DOWN older, UP newer, SHUTTER prints a photo and plays a film (SHUTTER
-//! pauses it, BACK stops it), M deletes after asking, BACK leaves. PRINT prints too (stock switches the printing setting there).
+//! whatever made it. DOWN older, UP newer, SHUTTER plays a film (SHUTTER pauses it, BACK stops it), PRINT prints a photo, M
+//! deletes after asking, BACK leaves. The stock firmware's keys, but for two: there SHUTTER also prints a photo, which the owner
+//! did not expect, and PRINT switches the printing setting.
 use crate::font::{SMALL, TEXT};
 use crate::lang::Texts;
 use crate::photo::{Photography, card_trouble};
@@ -88,7 +89,7 @@ impl Playback {
             Key::Up => self.at = (self.at + 1) % n,
             Key::M => self.asking = Some(false),
             Key::Shutter if self.files[self.at].film => self.play(board, s, store),
-            Key::Shutter | Key::Print if !self.files[self.at].film => self.print(board, s, store, photography),
+            Key::Print if !self.files[self.at].film => self.print(board, s, store, photography),
             _ => {}
         }
         true
@@ -233,7 +234,7 @@ impl Playback {
 fn first_picture(item: &Item, store: &mut Store, picture: &mut Picture) -> Result<(), &'static str> {
     let (card, jpeg) = store.media().ok_or("no card")?;
     let mut player = Player::open(card, &item.path()).map_err(|_| "not a film this camera plays")?;
-    player.volume(0);
+    player.without_sound();
     let from = Instant::now();
     loop {
         apx::service();
