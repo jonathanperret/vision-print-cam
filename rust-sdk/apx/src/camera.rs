@@ -1,8 +1,7 @@
 //! The two image sensors: a live 320 x 240 picture, and 640 x 480 photos.
 //!
 //! The register sequences ([`crate::sensor`], [`crate::capture`]) are copied from this camera's own firmware; this module calls them in
-//! the order photo-print and Pocket Dimensional 1000 do (photo-print: the C program this was taken from, `re/printer/photo-print.md`). The SDK's own camera driver is for another
-//! board and must not be linked: it pulses PD0, a motor line of the printer here.
+//! the order photo-print and Pocket Dimensional 1000 do (photo-print: the C program this was taken from, `re/printer/photo-print.md`).
 //!
 //! ```ignore
 //! let mut camera = Camera::take().unwrap();
@@ -20,9 +19,10 @@
 //! Pictures are NV21: a plane of brightness (luma), then a plane of V, U pairs, one for each 2 x 2 pixels.
 use crate::println;
 use crate::sensor::{self, ACK, IdRead, Phase, SKIPPED, TIMEOUT};
-use crate::{capture, sys};
+use crate::capture;
 use crate::time::{Instant, TICK_HZ};
 use core::sync::atomic::{AtomicBool, Ordering};
+use jt5295::cache;
 use embedded_graphics::{Pixel, draw_target::DrawTarget, geometry::{OriginDimensions, Size}, pixelcolor::{Gray8, GrayColor}};
 
 pub const WIDTH: usize = 320;
@@ -159,13 +159,10 @@ pub struct Camera {
 
 /// Gives a buffer to the capture's DMA: nothing of it stays in the data cache.
 fn hand_over<T>(buffer: *mut T) {
-    unsafe {
-        sys::apx_dma_clean(buffer as *const _, size_of::<T>());
-        sys::apx_dma_invalidate(buffer.cast(), size_of::<T>());
-    }
+    cache::flush(buffer as u32, size_of::<T>());
 }
 fn take_back<T>(buffer: *mut T) {
-    unsafe { sys::apx_dma_invalidate(buffer.cast(), size_of::<T>()) };
+    cache::invalidate(buffer as u32, size_of::<T>());
 }
 
 impl Camera {
@@ -175,7 +172,7 @@ impl Camera {
             return None;
         }
         TAKEN.store(true, Ordering::Relaxed);
-        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, window_zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, fixed: None, rewrite: None, latest: None, given: 0, photo_at: 0, #[cfg(feature = "video")] full: false })
+        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, fixed: None, rewrite: None, latest: None, given: 0, photo_at: 0, #[cfg(feature = "video")] full: false })
     }
     pub fn state(&self) -> State {
         self.state
@@ -361,7 +358,7 @@ impl Camera {
         capture::dvp_setup_id39();
         self.arm_first();
         let orientation = sensor::orientation_id39(index);
-        unsafe { sys::apx_delay_ms(400) };
+        jt5295::time::delay_ms(400);
         capture::enable();
         capture::disable();
         let effect = sensor::effect_none_id39();
