@@ -40,7 +40,7 @@ cp emu-out/card.img emu-out/card-hold.img
 $EMU --sd emu-out/card-hold.img --key 3:SHUTTER:0.2 --key 5:UP:1.6 --key 8:UP:4 --key 13:DOWN:0.2 --key 15:BACK:0.2 \
     --key 16:DOWN:0.2 --key 17:SHUTTER:0.2 --key 18:UP:0.2 --key 19:UP:0.2 --key 20:SHUTTER:0.2 --key 21:UP:1.5 --key 23:SHUTTER:0.2 \
     --key 24:DOWN:0.2 --key 25:SHUTTER:0.2 --key 26:SHUTTER:0.2 --key 27:SHUTTER:0.2 --key 28:SHUTTER:0.2 --key 29:SHUTTER:0.2 --seconds 31 \
-    --shot 6.3:emu-out/zooming.png --shot 11.9:emu-out/zoomed.png --shot 14.6:emu-out/zoom-after.png --shot 22.8:emu-out/date.png > emu-out/hold.log 2>&1 || true &
+    --shot 5.7:emu-out/zoom-start.png --shot 6.3:emu-out/zooming.png --shot 11.9:emu-out/zoomed.png --shot 13.95:emu-out/zoom-fading.png --shot 14.6:emu-out/zoom-after.png --shot 22.8:emu-out/date.png > emu-out/hold.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-usb.img
 $EMU --sd emu-out/card-usb.img --usb emu-out/usb-disk --key 4:DOWN:0.2 --key 4.6:DOWN:0.2 --key 5.2:SHUTTER:0.2 --seconds 14 \
     --shot 3.5:emu-out/menu-usb.png --shot 5.5:emu-out/usb.png --shot 13.5:emu-out/usb-over.png > emu-out/usb.log 2>&1 || true &

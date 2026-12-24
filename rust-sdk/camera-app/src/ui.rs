@@ -103,6 +103,22 @@ impl Canvas for Live<'_, '_> {
     }
 }
 
+/// A live picture to write on faintly (`1`), half (`2`) or fully (`3`), with a dark edge under what is written.
+pub struct Faded<'a, 'b>(pub Live<'a, 'b>, pub u8);
+
+impl Canvas for Faded<'_, '_> {
+    fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8) {
+        let cover = (cover * self.1).div_ceil(3);
+        if (x + 1) as u32 >= WIDTH as u32 || (y + 1) as u32 >= 240 || (x as u32) >= WIDTH as u32 || (y as u32) >= 240 {
+            return;
+        }
+        let luma = self.0.0.planes_mut().0;
+        let under = &mut luma[(y + 1) as usize * WIDTH + (x + 1) as usize];
+        *under -= (*under as u32 * cover as u32 / 8) as u8;
+        self.0.dot(x, y, s, cover);
+    }
+}
+
 /// Darkens rows of a live picture, so that what is written on them can be read.
 pub fn shade(frame: &mut LiveFrame<'_>, y: usize, h: usize) {
     shade_part(frame, 0, y, WIDTH, h);

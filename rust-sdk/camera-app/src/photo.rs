@@ -24,8 +24,10 @@ pub struct Photography {
     pub shoot: bool,
     /// Since when the screen holds the shot, after the shutter.
     held: Option<Instant>,
-    /// When the zoom last changed: the brackets and the bar stay a moment.
+    /// When the zoom last changed: the brackets stay a moment.
     zoomed: Option<Instant>,
+    /// Where the brackets are, in sixteenths of a tenth of zoom: they glide after the zoom.
+    mark: i32,
     /// UP or DOWN is down.
     pub zooming: bool,
     /// A message over the picture, and since when.
@@ -58,6 +60,7 @@ impl Photography {
             message: None,
             held: None,
             zoomed: None,
+            mark: 160,
             zooming: false,
         }
     }
@@ -95,6 +98,9 @@ impl Photography {
     /// UP and DOWN: the digital zoom, 1.0 to 4.0 in tenths.
     pub fn zoom(&mut self, up: bool) {
         let now = self.camera.zoom();
+        if self.zoomed.is_none() {
+            self.mark = now as i32 * 16;
+        }
         self.camera.set_zoom(if up { now + 1 } else { now.saturating_sub(1) }.clamp(10, ZOOM_MAX));
         self.zoomed = Some(Instant::now());
         println!("camera: zoom {}.{}", self.camera.zoom() / 10, self.camera.zoom() % 10);
@@ -114,22 +120,26 @@ impl Photography {
         }
         self.held = None;
         let zoom = self.camera.zoom();
-        if self.zoomed.is_some_and(|t| t.ms_since() > 1200) && !self.zooming {
+        // the brackets: whole while UP or DOWN is down and for 0.9 s more, then fading in three steps of 0.1 s
+        let age = self.zoomed.map(|t| if self.zooming { 0 } else { t.ms_since() });
+        let fade = age.map_or(0, |ms| 3 - (ms.saturating_sub(900) / 100).min(3) as u8);
+        if age.is_some() && fade == 0 {
             self.zoomed = None;
         }
-        let feedback = self.zoomed.is_some().then_some(if self.zooming { Style::Title } else { Style::Bad });
         let Some(mut picture) = self.camera.poll() else { return };
         if self.message.as_ref().is_some_and(|m| m.2.ms_since() > 2500) {
             self.message = None;
         }
         let message = if self.shoot { Some((s.lang.text().saving, Style::Text)) } else { self.message.as_ref().map(|m| (m.0.as_str(), m.1)) };
 
-        overlay(&mut picture, s, store.present(), self.lens, zoom, message);
+        overlay(&mut picture, s, store.present(), self.lens, message);
         if store.saving() {
             ui::icon(&mut Live(&mut picture), Icon::Save, 182, 4, 1, Style::Title);
         }
-        if let Some(style) = feedback {
-            zoom_marks(&mut picture, zoom, style);
+        if fade > 0 {
+            let to = zoom as i32 * 16;
+            self.mark += (to - self.mark) / 2 + (to - self.mark).signum();
+            zoom_marks(&mut picture, self.mark, zoom, fade);
         }
         board.display.present_live(&picture);
         drop(picture);
@@ -279,15 +289,13 @@ fn stamp(photo: &mut Photo<'_>) {
 }
 
 /// The status bar, and a message in the lower part.
-fn overlay(picture: &mut LiveFrame<'_>, s: &Settings, card: bool, lens: Lens, zoom: u32, message: Option<(&str, Style)>) {
+fn overlay(picture: &mut LiveFrame<'_>, s: &Settings, card: bool, lens: Lens, message: Option<(&str, Style)>) {
     ui::shade(picture, 0, 22);
     if message.is_some() {
         ui::shade(picture, 190, 26);
     }
-    ui::shade_part(picture, 272, 218, 48, 22);
     let power = battery::read();
     let d = &mut Live(picture);
-    ui::text(d, &SMALL, &format!("{}.{}X", zoom / 10, zoom % 10), 280, 221, Style::Text);
     ui::battery(d, 290, 4, power.filter(|b: &Battery| !b.external).map(|b| b.level), power.is_some_and(|b| b.external));
     ui::icon(d, Icon::Camera, 6, 4, 1, Style::Text);
     ui::text(d, &SMALL, s.lang.text().photo, 28, 4, Style::Title);
@@ -307,16 +315,27 @@ fn overlay(picture: &mut LiveFrame<'_>, s: &Settings, card: bool, lens: Lens, zo
     }
 }
 
-/// While the zoom changes: brackets round the middle, and at the right a bar that fills.
-fn zoom_marks(picture: &mut LiveFrame<'_>, zoom: u32, brackets: Style) {
-    let d = &mut Live(picture);
-    for (x, dx) in [(98, 1), (222, -1)] {
-        for (y, dy) in [(68, 1), (172, -1)] {
-            d.rect(x.min(x + 20 * dx), y - 1, 20, 3, brackets);
-            d.rect(x - 1, y.min(y + 16 * dy), 3, 16, brackets);
+/// While the zoom changes: four corners round the middle, out at the picture's edges at 1.0 and closing in as it grows, with the
+/// value under them (inside, when they are at the edge). `mark` places them (sixteenths of a tenth), `fade` 1 to 3 shows them.
+fn zoom_marks(picture: &mut LiveFrame<'_>, mark: i32, zoom: u32, fade: u8) {
+    let along = mark.clamp(160, ZOOM_MAX as i32 * 16) - 160;
+    let range = (ZOOM_MAX as i32 - 10) * 16;
+    // half the width and height of the frame
+    let (w, h) = (150 - 104 * along / range, 92 - 62 * along / range);
+    let (cx, cy) = (160, 120);
+    let arm = 10 + 12 * (range - along) / range;
+    let y = if cy + h < 180 { cy + h + 4 } else { cy + h - 26 };
+    if fade == 3 {
+        ui::shade_part(picture, 138, y as usize & !1, 44, 22);
+    }
+    let d = &mut ui::Faded(Live(picture), fade);
+    for sx in [-1, 1] {
+        for sy in [-1, 1] {
+            let (x, y) = (cx + sx * w, cy + sy * h);
+            d.rect((x - sx * arm).min(x), y - 1, arm, 3, Style::Text);
+            d.rect(x - 1, (y - sy * arm).min(y), 3, arm, Style::Text);
         }
     }
-    let full = 150 * (zoom - 10) as i32 / (ZOOM_MAX - 10) as i32;
-    d.rect(302, 45, 8, 150 - full, Style::Dim);
-    d.rect(302, 195 - full, 8, full, Style::Title);
+    let value = format!("{}.{}x", zoom / 10, zoom % 10);
+    ui::centred(d, &TEXT, &value, cx, y + 1, Style::Text);
 }
