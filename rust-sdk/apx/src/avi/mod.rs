@@ -1,6 +1,6 @@
 //! AVI files of motion JPEG with 16-bit PCM sound: a recorder and a player. Feature `avi`; the program's Makefile builds `audio.c`
 //! (and lists `apx/src/avi/*.rs` among its Rust sources). Emulator only so far.
-//! Recording needs `.large_buffer` for two pictures (900 KB: LOW_RAM of 1024K in the program's linker script).
+//! Link with `apx.ld`.
 //!
 //! Recording: the program brings the pictures ([`crate::camera::Camera::poll_video`]) and the sound ([`crate::mic`]).
 //! ```ignore
@@ -14,7 +14,7 @@
 //!         status = rec.video(&mut jpeg, frame.luma(), frame.chroma(), 60)?;
 //!     }
 //!     if let Some(latest) = camera.latest() {                     // the screen, when it is free: with a red dot
-//!         board.display.present_latest(&latest, true);            // (or `VideoFrame::preview`, to draw on it first)
+//!         board.display.present_latest(&latest, true, None);      // (or `VideoFrame::preview`, to draw on it first)
 //!     }
 //!     let n = mic.read(&mut samples);
 //!     let heard = rec.audio(&samples[..n])?;
@@ -53,8 +53,8 @@
 //! stereo, at 8, 16 or 32 kHz (other sound is not heard). Every length read from the file is checked: a bad file ends early or
 //! gives [`AviError`], nothing else.
 //!
-//! **Memory:** recorder 132 KB, player 16 KB, both in `.jpeg_buffer`, besides [`crate::jpeg`]'s 690 KB and, when recording,
-//! [`crate::mic`]'s 64 KB and the camera's two 450 KB pictures in `.large_buffer`.
+//! **Memory:** recorder 132 KB (from the heap, while it exists), player 16 KB, besides [`crate::jpeg`]'s 690 KB and, when
+//! recording, [`crate::mic`]'s 64 KB and the camera's two 450 KB pictures, the second of them from the heap (kept).
 //! **With the rest:** not during a print job; the USB disk must not have the card. Neither borrows the [`Jpeg`](crate::jpeg::Jpeg)
 //! between calls, but the recorder writes from its input buffer and the player reads into it.
 //!
@@ -82,6 +82,8 @@ pub enum AviError {
     NotAvi,
     /// Another recorder or player exists.
     InUse,
+    /// The heap has no room for the recorder's buffers.
+    Memory,
 }
 
 impl From<CardError> for AviError {

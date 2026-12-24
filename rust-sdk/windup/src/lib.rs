@@ -37,9 +37,8 @@ static ALARM: [Note; 4] = [note(880, 90), note(622, 90), note(880, 90), note(622
 static CAUGHT: [Note; 4] = [note(440, 120), note(370, 120), note(311, 120), note(220, 320)];
 static OVER: [Note; 5] = [note(659, 160), note(554, 200), note(466, 240), note(392, 300), note(196, 500)];
 
-/// The letters and the player's pictures. The memory is not cleared at the start; `Album::open` does what is needed.
-#[unsafe(link_section = ".jpeg_buffer.album")]
-static mut ALBUM: Album = Album::new();
+/// The letters and the player's pictures. All zeros (a valid Album), so that it takes no room in the file.
+static mut ALBUM: Album = unsafe { core::mem::zeroed() };
 
 fn cue(c: Cue) {
     match c {
@@ -211,11 +210,8 @@ pub extern "C" fn main() -> i32 {
         p.set(i, Rgb::new(c.0, c.1, c.2));
     }
     board.display.set_palette(&p);
-    // SAFETY: main runs once, and nothing else uses it; all zeros are a valid Album.
-    let album = unsafe {
-        (&raw mut ALBUM).cast::<u8>().write_bytes(0, size_of::<Album>());
-        &mut *(&raw mut ALBUM)
-    };
+    // SAFETY: main runs once, and nothing else uses it.
+    let album = unsafe { &mut *(&raw mut ALBUM) };
     let mut game = Box::new(Game::new(apx::time::ticks() ^ 0x9e37_79b9, album));
     let mut pad = Pad::new();
     let mut sounding = SoundState::default();

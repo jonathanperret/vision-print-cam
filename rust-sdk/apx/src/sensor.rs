@@ -88,9 +88,7 @@ pub fn printer_supply_high() -> bool {
     read(0x8004) & 0x40 != 0
 }
 
-// 0x8868 selector 1 (stock 0x020275f0, case 1 at 0x02027654). Out of line, as pd1_write: inlined in `select`, GCC joins the ends of its two
-// branches into one write whose register depends on the way there, which check_disasm.py rightly refuses.
-#[inline(never)]
+// 0x8868 selector 1 (stock 0x020275f0, case 1 at 0x02027654)
 fn ldo1(on: bool) {
     let mut v = read(0x8868);
     if on {

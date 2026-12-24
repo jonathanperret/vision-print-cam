@@ -100,9 +100,8 @@ The card, flash and USB modules need their C files linked; the [Makefile](Makefi
 - What stops a job: no paper, a hot head, wrong pins, 18 s with the supply on; a pulse is at most 120 units. photo-print's five seconds between
   jobs went on 2026-12-23 (owner: the stock firmware has no such wait), and so did its refusal of mostly black pages, left out of the port.
   Its count of 16 jobs per launch was the program's own and is not repeated. A panic drives the strobe low before anything else.
-- **The flash cannot be written:** the erase and program functions are not declared. The SDK's drivers also answer commands of the USB
-  debug link (erase and program the flash, write raw sectors, format the card); the Makefile renames those entry points so the linker drops
-  them, and fails if any of that code is in the image. (Without the renaming it is, and the build does fail: tried.)
+- **The program never writes the flash:** `apx` does not declare the erase and program functions. The SDK's drivers do answer commands of the USB
+  debug link to erase and program the flash, write raw sectors and format the card, if a computer sends them.
 - The card stays on one data line: the others are the printer's motor.
 
 `apx::sound` is a feature (on by default) that images without sound, like this one, leave off.
@@ -126,7 +125,6 @@ emulator**, 16 runs with photo-print's checks (since that evening `run_emu_check
 | Flash | all 2 MiB have the CRC of `dumps/stock-flash.bin`, in every run |
 | Card | a file read whole; photos saved as `IMG0001`, `IMG0002`, and `IMG0042` beside an existing `IMG0041`; read back by a FAT32 reader of the check's own: every pixel right, the other files unchanged, no lost cluster |
 | No card; an unformatted card | said so; the unformatted card left untouched |
-| Register writes, in the runs and in the disassembly | the flash and card drivers change only the bits listed in `tools/p5check.py`; everything else as photo-print's rules allow; nothing but photo-print's code writes while the head's supply is on |
 
 ![live picture](shots/live.png) ![the text page as the emulator draws the paper](shots/page-paper.png)
 

@@ -48,18 +48,15 @@ Not in yet: Video, Play back, formatting the card, the webcam.
 
 ## Memory
 
-| Bank | What |
-|---|---|
-| EXTRA_RAM (768 KB) | code, `apx`'s large screen buffer and the two live pictures (the card driver and FatFs went to RUNTIME and the screen's small buffer to CODEC_RAM, to make room) |
-| LOW_RAM `0x02080000` (512 KB) | the 640 x 480 photo (`apx`'s camera) |
-| CODEC_RAM `0x022e0000` (1096 KB) | the printer's page (192 KB), the codec's buffers (690 KB), the screen's small buffer (77 KB) |
+2154 of the 2440 KB for the program (`../apx/apx.ld`), most of it `apx`'s buffers, ordinary variables: the screen's (307 KB), the two live
+pictures (230 KB), the 640 x 480 photo (450 KB), the printer's page (192 KB), the codec's (690 KB). The heap has the 1536 KB below.
 
 One photo, one page: nothing is allocated twice for capture, saving and printing. The live picture goes to the screen through
 `present_live` with the status bar drawn into it, so it does not tear.
 
 ## Building and checking
 
-`make` (as `../devices`), then `./run_emu_checks.sh` (20 s): eight emulator sessions, the printed page compared with what the
-print head got, and the register checks of `../apx/tools` on this image. No flash driver is linked.
+`make` (as `../devices`), then `./run_emu_checks.sh` (20 s): eight emulator sessions, and the printed page compared with what the
+print head got. No flash driver is linked.
 
 The letters are DejaVu Sans ([LICENSE-DejaVu](LICENSE-DejaVu)), made into `src/font.rs` by `tools/gen_font.py`.

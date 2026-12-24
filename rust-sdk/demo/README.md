@@ -26,8 +26,8 @@ memory card, the image sensors or the printer; no pin is driven by this program,
 ## How it is built
 
 `make RUST_GCC=… GCCJIT=…` as for [../example](../example): the same toolchain, target file and patches. Differences from that
-Makefile: the SDK's speaker driver (`audio.c`) is linked, the heap is 48 KiB, the build id reaches the Rust code, and the linker
-script ([../apx/apx.ld](../apx/apx.ld), included by `demo.ld`) defines the symbols `apx::mem` reads. `./run-emu.sh` then runs four scripted sessions in `emu`
+Makefile: the SDK's speaker driver (`audio.c`) is linked, the build id reaches the Rust code, and the linker
+script ([../apx/apx.ld](../apx/apx.ld)) defines the symbols `apx::mem` reads. `./run-emu.sh` then runs four scripted sessions in `emu`
 (a tour of every screen with the sound saved as WAV, the panic, power-off, the KEYS tone per key) and leaves screenshots and logs in `build/emu/`.
 
 ## What `apx` gives a program
