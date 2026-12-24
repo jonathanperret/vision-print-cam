@@ -1,8 +1,9 @@
 //! Smoothed drawing in the indexed picture. The palette is 32 ramps of 8 shades, each from one colour to another, so the edge of a shape
 //! is a shade of the right ramp. What lies below (the background or the highlight) is read from the picture, so shapes can slide.
-use crate::font::Font;
+use crate::font::{Font, SMALL};
 use alloc::string::String;
 use apx::display::{Frame, HEIGHT, Palette, Rgb, WIDTH};
+use apx::keyicon::{Icon, IconSize};
 
 const BG: Rgb = Rgb::new(16, 19, 30);
 const SEL: Rgb = Rgb::new(44, 53, 84);
@@ -163,6 +164,17 @@ pub fn text_within(f: &mut Frame, font: &Font, s: &str, x: i32, y: i32, right: i
 
 pub fn centred(f: &mut Frame, font: &Font, s: &str, y: i32, ink: Ink) {
     text(f, font, s, (WIDTH as i32 - width(font, s)) / 2, y, ink);
+}
+
+/// A key's icon and the words that go with it, centred: "(SHUTTER) to start". The icon stands on the middle of the small letters.
+pub fn key_hint(f: &mut Frame, icon: Icon, words: &str, y: i32, ink: Ink) {
+    let size = IconSize::Small;
+    let x = (WIDTH as i32 - size.advance() - width(&SMALL, words)) / 2;
+    let px = f.pixels_mut();
+    icon.shades(size, x, y + 1, |x, y, level| {
+        blend(&mut px[y as usize * WIDTH + x as usize], ink, (level * 7 / 3) as u8);
+    });
+    text(f, &SMALL, words, x + size.advance(), y, ink);
 }
 
 /// Clears whole lines, to cut off what scrolled out of the list.

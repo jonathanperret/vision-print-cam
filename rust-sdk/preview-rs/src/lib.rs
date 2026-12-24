@@ -13,14 +13,13 @@
 mod hw;
 
 use apx::display::raw::{self as display, State};
-use apx::{capture, sensor, sys};
+use apx::{capture, keyicon, sensor, sys};
 use core::fmt::{self, Write as _};
 use embedded_graphics::{
     Pixel,
-    mono_font::{MonoTextStyle, ascii::FONT_9X15_BOLD},
+    mono_font::ascii::FONT_9X15_BOLD,
     pixelcolor::Gray8,
     prelude::*,
-    text::{Baseline, Text},
 };
 use hw::{TICKS_PER_S, ticks};
 use sensor::{ACK, RESULT_NAMES, SKIPPED, TIMEOUT};
@@ -186,9 +185,10 @@ impl DrawTarget for Luma<'_> {
 fn draw_text(luma: &mut [u8], x: i32, y: i32, s: &str, shadow: bool) {
     let mut t = Luma(luma);
     if shadow {
-        let _ = Text::with_baseline(s, Point::new(x + 1, y + 1), MonoTextStyle::new(&FONT_9X15_BOLD, Gray8::new(0)), Baseline::Top).draw(&mut t);
+        keyicon::text(&mut t, s, Point::new(x + 1, y + 1), &FONT_9X15_BOLD, Gray8::new(0));
     }
-    let _ = Text::with_baseline(s, Point::new(x, y), MonoTextStyle::new(&FONT_9X15_BOLD, Gray8::new(255)), Baseline::Top).draw(&mut t);
+    let grays = [Gray8::new(85), Gray8::new(170), Gray8::new(255)];
+    keyicon::text_shaded(&mut t, s, Point::new(x, y), &FONT_9X15_BOLD, grays);
 }
 
 // ------------------------------------------------------------------ the screen
@@ -371,9 +371,9 @@ impl Preview {
         screen_line!(self, 2, "SENSOR {}: NO PICTURE", self.sensor_index);
         screen_line!(self, 4, "{line1}");
         screen_line!(self, 5, "{line2}");
-        screen_line!(self, 8, "SHUTTER/M: OTHER SENSOR");
-        screen_line!(self, 9, "UP: REPORT TO THE LOG");
-        screen_line!(self, 10, "POWER 3S: END");
+        screen_line!(self, 8, "📷/Ⓜ OTHER SENSOR");
+        screen_line!(self, 9, "△ REPORT TO THE LOG");
+        screen_line!(self, 10, "HOLD ⏻ 3S: END");
         self.tint_v = 200;
         self.tint_u = 100;
         self.screen_show();
@@ -396,7 +396,7 @@ impl Preview {
             screen_line!(self, 0, "PREVIEW-RS {:.16}", apx::BUILD_ID);
             screen_line!(self, 3, "ABORT: PB6 HIGH");
             screen_line!(self, 4, "SENSORS NOT TOUCHED");
-            screen_line!(self, 6, "POWER 3S: END");
+            screen_line!(self, 6, "HOLD ⏻ 3S: END");
             self.tint_v = 200;
             self.tint_u = 100;
             self.screen_show();

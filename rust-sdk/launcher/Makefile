@@ -39,7 +39,7 @@ TINYUSB := $(SDK)/third_party/tinyusb/src
 TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_disk.o $(BUILD)/tusb/tusb.o $(BUILD)/tusb/tusb_fifo.o $(BUILD)/tusb/usbd.o
 KERNEL_LIB  := target/kernel/$(TARGET_NAME)/$(PROFILE)/liblauncher_kernel.a
 KERNEL_SRCS := $(wildcard kernel/src/*.rs) kernel/Cargo.toml kernel/kernel.ld $(TARGET_JSON)
-RUST_SRCS := kernel/src/api.rs kernel/src/record.rs $(wildcard src/*.rs ../apx/src/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
+RUST_SRCS := kernel/src/api.rs kernel/src/record.rs $(wildcard src/*.rs ../apx/src/*.rs ../apx/src/keyicon/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
     $(RUST_SRCS) $(KERNEL_SRCS) launcher.ld Makefile; \

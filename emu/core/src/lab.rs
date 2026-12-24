@@ -912,6 +912,7 @@ impl<H: Host> Emu<H> {
                 if lab.dvp_capturing {
                     lab.dvp_capturing = false;
                     if let Some(s) = self.sensor_current(lab) {
+                        auto_exposure(lab, s);
                         self.dvp_frame_write(lab, s);
                     }
                     self.sprv[0xb00c] |= 2;
@@ -1441,4 +1442,21 @@ fn sensor_supply_on_flash_boot() {
     assert_eq!(probe(&mut e), Some(0x39));
     e.spr_write(0x8868, 0x0e);
     assert_eq!(probe(&mut e), None);
+}
+
+/// INVENTED automatic exposure: while page 1 register 32 bit 0 is set, the lines in page 0 registers 03/04 follow the
+/// scene's mean (brighter, shorter), under the cap of page 1 register 02 (151 lines a step). The pictures do not change.
+fn auto_exposure(lab: &mut Lab, s: usize) {
+    if lab.sensor_reg[s][1][0x32] & 1 == 0 {
+        return;
+    }
+    let scene = match &lab.opt.selfie {
+        Some(own) if s == 1 => Some(own),
+        _ => lab.opt.scene.as_ref(),
+    };
+    let mean = scene.map_or(100, |p| p.iter().step_by(97).map(|&v| v as u64).sum::<u64>() / p.len().div_ceil(97).max(1) as u64);
+    let cap = lab.sensor_reg[s][1][0x02] as u64 * 151;
+    let lines = (20_000 / mean.max(1)).min(cap).max(1);
+    lab.sensor_reg[s][0][0x03] = (lines >> 8) as u8;
+    lab.sensor_reg[s][0][0x04] = lines as u8;
 }

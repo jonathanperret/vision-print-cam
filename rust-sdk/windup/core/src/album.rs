@@ -1,6 +1,7 @@
 //! What is kept beside the game: the ground's tiles, the letters as rows of bits, and the player's pictures, small and in colour for the roofs of the town,
 //! larger and grey for the paper. The image gives it its memory.
-use crate::palette::{CUBE, cube};
+use crate::keyicon::{self, Icon, IconSize, Piece};
+use crate::palette::{BLACK, CUBE, ICON_INKS, ICON_SHADES, RUG3, cube};
 use crate::tiles::{Tile, Tiles, paint_all};
 use crate::town::tile;
 use crate::{HEIGHT, Pixels, WIDTH, hud};
@@ -20,6 +21,27 @@ pub const PRINT_H: usize = 108;
 pub const HUNG: usize = 4;
 /// The slot of the portrait, after those.
 pub const PORTRAIT: usize = HUNG;
+
+/// A key's icon: a disc in the letters' colour with a black symbol. Smoothed on a card, for the colours that have their shades.
+fn key(b: &mut Pixels, icon: Icon, x: i32, y: i32, ink: u8) {
+    let shades = ICON_INKS.iter().position(|&c| c == ink).map(|i| ICON_SHADES + 4 * i as u8);
+    icon.pixels(IconSize::Small, x, y, |x, y, cover, light| {
+        if (x as u32) < WIDTH as u32 && (y as u32) < HEIGHT as u32 {
+            let p = &mut b[y as usize * WIDTH + x as usize];
+            *p = match (shades, cover, light) {
+                (_, 3, 3) => ink,
+                (_, 3, 0) => BLACK,
+                // the edges of the symbol
+                (Some(first), 3, _) => first + 1 + light,
+                // the edge of the disc
+                (Some(first), _, _) if *p == RUG3 => first + cover - 1,
+                (_, 2.., 2..) => ink,
+                (_, 2.., _) => BLACK,
+                _ => *p,
+            };
+        }
+    });
+}
 
 /// From the space on: Latin 1, for the French accents.
 const CHARS: usize = 224;
@@ -80,11 +102,18 @@ impl Album {
         }
     }
     /// Latin 1 text, 7 x 13 or 10 x 20.
+    /// A key's marker (`keyicon`) is drawn as the key's icon.
     pub fn text(&self, b: &mut Pixels, s: &str, x: i32, y: i32, big: bool, colour: u8) {
-        self.letters(s, x, y, big, &mut |x, y| {
-            if (x as u32) < WIDTH as u32 && (y as u32) < HEIGHT as u32 {
-                b[y as usize * WIDTH + x as usize] = colour;
-            }
+        let height = if big { 20 } else { 13 };
+        keyicon::layout(s, x, if big { 10 } else { 7 }, IconSize::Small, |piece| match piece {
+            Piece::Text(run, x) => self.letters(run, x, y, big, &mut |x, y| {
+                if (x as u32) < WIDTH as u32 && (y as u32) < HEIGHT as u32 {
+                    b[y as usize * WIDTH + x as usize] = colour;
+                }
+            }),
+            // no shadow under an icon: it would muddy its edge
+            Piece::Key(_, _) if colour == BLACK => {}
+            Piece::Key(icon, x) => key(b, icon, x, keyicon::top(y, height, IconSize::Small), colour),
         });
     }
     /// The same, dot by dot.

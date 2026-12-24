@@ -264,7 +264,7 @@ impl Game {
         match self.phase {
             Phase::Ready(_) => {
                 ui::text_center(f, "GET READY", 160, 96, &FONT_10X20, ui::ACCENT);
-                ui::text_center(f, "UP/DOWN steer   SHUTTER fire", 160, 124, &FONT_7X13, ui::TEXT);
+                ui::keys_center(f, "△▽ steer   📷 fire", 160, 124, &FONT_7X13, ui::TEXT_ON_BLACK);
             }
             Phase::Over(_) => {
                 ui::fill(f, 70, 70, 180, 96, ui::SHADOW);
@@ -272,11 +272,11 @@ impl Game {
                 ui::text_center(f, "GAME OVER", 160, 80, &FONT_10X20, ui::RED);
                 ui::text_center(f, &format!("SCORE {}", self.score), 160, 108, &FONT_7X13, ui::TEXT);
                 ui::text_center(f, &format!("BEST {}", best), 160, 124, &FONT_7X13, ui::DIM);
-                ui::text_center(f, "SHUTTER again", 160, 144, &FONT_7X13, ui::ACCENT);
+                ui::keys_center(f, "📷 again", 160, 144, &FONT_7X13, ui::ACCENT_ON_SHADOW);
             }
             Phase::Playing => {}
         }
-        ui::footer(f, "UP/DOWN steer  SHUTTER fire (hold)  BACK menu");
+        ui::footer(f, "△▽ steer  📷 fire (hold)  ↩ menu");
     }
 }
 

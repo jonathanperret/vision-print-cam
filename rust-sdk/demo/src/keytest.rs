@@ -10,6 +10,7 @@ use apx::display::Rgb;
 use apx::sound::{self, Wave};
 use apx::time::Instant;
 use apx::Key;
+use apx::keyicon::{self, Icon, IconSize};
 use embedded_graphics::{
     mono_font::ascii::{FONT_6X10, FONT_7X13},
     prelude::*,
@@ -108,7 +109,8 @@ pub fn run(sh: &mut Shell) {
             let _ = RoundedRectangle::with_equal_corners(Rectangle::new(Point::new(x, y), Size::new(w, 30)), Size::new(6, 6))
                 .into_styled(PrimitiveStyle::with_fill(if down { ui::ACCENT } else { ui::PANEL }))
                 .draw(f);
-            ui::text_center(f, k.name(), x + w as i32 / 2, y + 4, &FONT_6X10, if down { ui::BLACK } else { ui::TEXT });
+            let label = format!("{}{}", Icon::from(*k).marker(), if *k == Key::M { "" } else { k.name() });
+            ui::keys_center(f, &label, x + w as i32 / 2, y + 4, &FONT_6X10, if down { ui::BLACK_ON_ACCENT } else { ui::TEXT_ON_PANEL });
             ui::text_center(f, &format!("{}", counts[i]), x + w as i32 / 2, y + 16, &FONT_6X10, if down { ui::BLACK } else { ui::DIM });
         }
         // The ladder: 0..1023 across, the stock centres marked.
@@ -118,7 +120,7 @@ pub fn run(sh: &mut Shell) {
         for k in Key::ALL {
             let x = xof(k.ladder_centre() as u32);
             ui::fill(f, x, by - 3, 1, 12, ui::LINE);
-            ui::text_center(f, &k.name()[..2.min(k.name().len())], x, by + 9, &FONT_6X10, ui::DIM);
+            keyicon::draw_shaded(f, Icon::from(k), IconSize::Small, Point::new(x - 7, by + 9), ui::DIM_ON_INK);
         }
         let x = xof(info.adc as u32);
         let _ = Triangle::new(Point::new(x - 5, by - 9), Point::new(x + 5, by - 9), Point::new(x, by - 1)).into_styled(PrimitiveStyle::with_fill(ui::ACCENT)).draw(f);
@@ -127,7 +129,7 @@ pub fn run(sh: &mut Shell) {
             ui::text_right(f, &format!("TONE {} HZ", hz), 300, 177, &FONT_7X13, ui::ACCENT);
         }
         ui::text_right(f, &format!("ADC TIMEOUTS {}  DROPPED {}", info.adc_timeouts, info.events_dropped), 186, 34, &FONT_6X10, ui::DIM);
-        ui::footer(f, "Press any key.  Hold BACK 1 s to leave.");
+        ui::footer(f, "Press any key.  Hold ↩ 1 s to leave.");
         sh.end();
     }
 }
