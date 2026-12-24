@@ -14,6 +14,10 @@
 //!     }                                              // the picture's buffer goes back to the capture here
 //! }
 //! ```
+//! **Exposure.** The sensor's auto exposure goes up to 80 ms in a dim room, which blurs what moves and holds the rate at 12
+//! pictures a second. For video, [`Camera::set_longest_exposure`] caps it. Off by default; photos are meant to be taken without.
+//! The keys and the band with which a user sets the cap: [`crate::exposure`].
+//!
 //! Pictures are NV21: a plane of brightness (luma), then a plane of V, U pairs, one for each 2 x 2 pixels.
 use crate::println;
 use crate::sensor::{self, ACK, IdRead, Phase, SKIPPED, TIMEOUT};
@@ -29,6 +33,11 @@ pub const PHOTO_HEIGHT: usize = 480;
 const FRAME_TIMEOUT_TICKS: u32 = TICK_HZ;
 const PHOTO_TIMEOUT_TICKS: u32 = 3 * TICK_HZ / 2;
 const RESTARTS: u32 = 2;
+/// The longest exposure of the sensor's register table (page 1, register 02), in steps of 151 lines of 66.6 us.
+const STOCK_EXPOSURE: u8 = 8;
+/// Mean brightness under which a capped exposure is let grow by a step, and over which it comes back down.
+const TOO_DARK: u32 = 50;
+const BRIGHT_AGAIN: u32 = 100;
 /// Four times.
 pub const ZOOM_MAX: u32 = 40;
 /// Up to here the capture's scaler takes a smaller part of the sensor's picture; beyond (the scaler cannot enlarge) the live picture
@@ -52,6 +61,22 @@ const _: () = assert!(LIVE_BYTES == WIDTH * HEIGHT * 3 / 2 && PHOTO_BYTES == PHO
 // NOLOAD sections: never stored in the image.
 static mut LIVE: [LiveBuf; 2] = [const { LiveBuf { luma: [0; WIDTH * HEIGHT], chroma: [0; WIDTH * HEIGHT / 2] } }; 2];
 static mut PHOTO: PhotoBuf = PhotoBuf { luma: [0; PHOTO_WIDTH * PHOTO_HEIGHT], chroma: [0; PHOTO_WIDTH * PHOTO_HEIGHT / 2] };
+/// The other buffer of [`Camera::poll_video`], taken from the heap at its first use and kept (450 KB: a program with all the big
+/// buffers as variables would not fit).
+#[cfg(feature = "video")]
+static SECOND: core::sync::atomic::AtomicPtr<PhotoBuf> = core::sync::atomic::AtomicPtr::new(core::ptr::null_mut());
+
+/// [`SECOND`], null if the heap has no room for it.
+#[cfg(feature = "video")]
+fn second() -> *mut PhotoBuf {
+    let mut p = SECOND.load(Ordering::Relaxed);
+    if p.is_null() {
+        // SAFETY: the layout has a size; zeros are a PhotoBuf.
+        p = unsafe { alloc::alloc::alloc_zeroed(core::alloc::Layout::new::<PhotoBuf>()) }.cast();
+        SECOND.store(p, Ordering::Relaxed);
+    }
+    p
+}
 
 fn live(n: usize) -> *mut LiveBuf {
     unsafe { (&raw mut LIVE).cast::<LiveBuf>().add(n) }
@@ -123,8 +148,16 @@ pub struct Camera {
     pictures: u32,
     errors: u32,
     restarts: u32,
-    /// The capture is filling full-size pictures, for [`Camera::poll_full`].
-    #[cfg(feature = "webcam")]
+    /// The cap asked for, and the one in the sensor.
+    exposure: Option<u8>,
+    cap: u8,
+    /// Whether the cap may grow in the dark.
+    adaptive: bool,
+    /// The buffer of the last picture given out, while nothing writes into it, and the pictures given out in all.
+    latest: Option<usize>,
+    given: u32,
+    /// The capture is filling full-size pictures, for [`Camera::poll_video`].
+    #[cfg(feature = "video")]
     full: bool,
 }
 
@@ -146,7 +179,7 @@ impl Camera {
             return None;
         }
         TAKEN.store(true, Ordering::Relaxed);
-        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, window_zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, #[cfg(feature = "webcam")] full: false })
+        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, window_zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, adaptive: true, latest: None, given: 0, #[cfg(feature = "video")] full: false })
     }
     pub fn state(&self) -> State {
         self.state
@@ -161,6 +194,71 @@ impl Camera {
     /// Error events of the capture block since the `Camera` was taken.
     pub fn errors(&self) -> u32 {
         self.errors
+    }
+
+    /// The longest exposure the sensor may choose, in steps of 10 ms (1 to 8), or `None` for the sensor's own (80 ms). From 3
+    /// down the sensor gives 30 pictures a second, 4: 25, 5: 20, 6: 16.6, 8: 12.4 (measured on a sister board with the same
+    /// sensor, appotech-sdk/research/camera-controls.md). The gain is already at its most, so in the dark the cap is let grow
+    /// a step at a time, up to the sensor's own, and comes back down with the light. Kept over changes of lens; give `None`
+    /// back when the video ends. Not tried on this camera yet.
+    pub fn set_longest_exposure(&mut self, steps: Option<u8>) {
+        self.adaptive = true;
+        self.exposure = steps.map(|n| n.clamp(1, STOCK_EXPOSURE));
+        if matches!(self.state, State::Live | State::Paused) {
+            self.write_exposure(self.exposure.unwrap_or(STOCK_EXPOSURE));
+        }
+    }
+    /// [`set_longest_exposure`](Self::set_longest_exposure) for a cap somebody chose by hand: it stays, dark or not.
+    pub fn keep_longest_exposure(&mut self, steps: u8) {
+        self.set_longest_exposure(Some(steps));
+        self.adaptive = false;
+    }
+    /// The cap in the sensor now, in steps of 10 ms.
+    pub fn exposure_cap(&self) -> u8 {
+        self.cap
+    }
+
+    /// Page 1, register 02 (the table and `effect_none_id39` leave page 1 selected).
+    fn write_exposure(&mut self, steps: u8) {
+        if steps != self.cap && !sensor::printer_supply_high() && sensor::reg_write(0x42, 0xfd, 0x01) == ACK && sensor::reg_write(0x42, 0x02, steps as u32) == ACK {
+            self.cap = steps;
+        }
+    }
+
+    /// Lets a capped exposure grow in the dark. `luma`: the picture just taken.
+    fn adapt(&mut self, luma: *const u8, len: usize) {
+        let Some(asked) = self.exposure.filter(|_| self.adaptive) else { return };
+        if self.given % 8 != 0 {
+            return;
+        }
+        let (mut sum, mut count) = (0u32, 0u32);
+        for at in (0..len).step_by(331) {
+            // SAFETY: inside the picture, which nothing writes.
+            sum += unsafe { *luma.add(at) } as u32;
+            count += 1;
+        }
+        let mean = sum / count.max(1);
+        if mean < TOO_DARK && self.cap < STOCK_EXPOSURE {
+            self.write_exposure(self.cap + 1);
+        } else if mean > BRIGHT_AGAIN && self.cap > asked {
+            self.write_exposure(self.cap - 1);
+        }
+    }
+
+    /// The last picture [`poll`](Self::poll) or [`poll_video`](Self::poll_video) gave, to look at again (to show on the screen
+    /// what has been encoded, say). `None` when its buffer has been taken back.
+    pub fn latest(&self) -> Option<Latest<'_>> {
+        let n = self.latest?;
+        #[cfg(feature = "video")]
+        if self.full {
+            let b = if n == 0 { &raw const PHOTO } else { SECOND.load(Ordering::Relaxed).cast_const() };
+            // SAFETY: the capture fills the other buffer, and cannot be re-armed while this borrows the Camera.
+            let b = unsafe { &*b };
+            return Some(Latest { luma: &b.luma, chroma: &b.chroma, width: PHOTO_WIDTH, number: self.given, lens: self.lens });
+        }
+        // SAFETY: as above.
+        let b = unsafe { &*live(n) };
+        Some(Latest { luma: &b.luma, chroma: &b.chroma, width: WIDTH, number: self.given, lens: self.lens })
     }
 
     /// Starts one lens (the other goes to sleep) and the live picture. Takes about a second.
@@ -224,12 +322,17 @@ impl Camera {
         if orientation != ACK || effect != ACK {
             println!("apx: camera: a write after the register table was not acknowledged; going on");
         }
+        self.cap = STOCK_EXPOSURE; // the table's
+        if let Some(steps) = self.exposure {
+            self.write_exposure(steps);
+        }
         self.capture_on();
         Ok(())
     }
 
     /// The scaler at 320 x 240, filling live buffer 0.
     fn arm_first(&mut self) {
+        self.latest = None;
         hand_over(live(0));
         hand_over(live(1));
         self.window_zoom = self.zoom.min(SCALER_ZOOM_MAX);
@@ -265,7 +368,7 @@ impl Camera {
         capture::scaled_off();
         self.armed = None;
         CAPTURING.store(false, Ordering::Relaxed);
-        #[cfg(feature = "webcam")]
+        #[cfg(feature = "video")]
         {
             self.full = false;
         }
@@ -303,7 +406,7 @@ impl Camera {
         if self.state != State::Live {
             return None;
         }
-        #[cfg(feature = "webcam")]
+        #[cfg(feature = "video")]
         if self.full {
             self.capture_off();
             self.arm_first();
@@ -333,6 +436,8 @@ impl Camera {
                     enlarge_live::<1>(&mut picture.luma, WIDTH, HEIGHT, x, y, w, h);
                     enlarge_live::<2>(&mut picture.chroma, WIDTH / 2, HEIGHT / 2, x / 2, y / 2, w / 2, h / 2);
                 }
+                (self.latest, self.given) = (Some(done), self.given.wrapping_add(1));
+                self.adapt(unsafe { &raw const (*live(done)).luma } as *const u8, WIDTH * HEIGHT);
                 return Some(LiveFrame { n: done, camera: self });
             }
         }
@@ -358,23 +463,29 @@ impl Camera {
         }
     }
 
-    /// A new live picture at 640 x 480 (brightness, then V, U), if one has come since the last call: [`poll`](Self::poll) at full
-    /// size, for [`crate::webcam`]. The pictures go in turn to the photo buffer and to `second`, which must be as big
-    /// (460,800 bytes), on a cache line boundary and nobody else's while the capture runs.
-    #[cfg(feature = "webcam")]
-    pub(crate) fn poll_full(&mut self, second: *mut u8) -> Option<(&[u8], &[u8])> {
-        self.kept = false;
-        const LUMA: usize = PHOTO_WIDTH * PHOTO_HEIGHT;
-        let buffer = |n: usize| if n == 0 { (&raw mut PHOTO).cast::<u8>() } else { second };
+    /// A new picture at 640 x 480, if one has come since the last call: [`poll`](Self::poll) at full size, for video and the
+    /// webcam. The pictures go in turn to two buffers, and the capture fills one while the program works on the other, so a program
+    /// that is done within a frame's time gets every picture of the sensor (about 12 a second).
+    /// [`poll`](Self::poll) goes back to the small live pictures.
+    #[cfg(feature = "video")]
+    pub fn poll_video(&mut self) -> Option<VideoFrame<'_>> {
+        self.kept = false; // the photo buffer is one of the two
+        let other = second();
+        if other.is_null() {
+            return None;
+        }
+        let buffer = |n: usize| if n == 0 { &raw mut PHOTO } else { other };
+        let parts = |b: *mut PhotoBuf| unsafe { (&raw mut (*b).luma as *mut u8, &raw mut (*b).chroma as *mut u8) };
         if self.state != State::Live {
             return None;
         }
         if !self.full {
             crate::display::wait_idle();
             self.capture_off();
-            let b = buffer(0);
-            hand_over(b.cast::<PhotoBuf>());
-            unsafe { capture::scaled_start(b, b.add(LUMA), PHOTO_WIDTH as u32, PHOTO_HEIGHT as u32, PHOTO_WIDTH as u32) };
+            self.latest = None;
+            hand_over(buffer(0));
+            let (luma, chroma) = parts(buffer(0));
+            unsafe { capture::scaled_start(luma, chroma, PHOTO_WIDTH as u32, PHOTO_HEIGHT as u32, PHOTO_WIDTH as u32) };
             self.capture_on();
             self.full = true;
         }
@@ -383,15 +494,16 @@ impl Camera {
             if status & capture::STATUS_SCALED_DONE != 0 && !capture::armed() {
                 capture::ack(status & !capture::STATUS_ERRORS);
                 let next = buffer(done ^ 1);
-                hand_over(next.cast::<PhotoBuf>());
-                unsafe { capture::rearm(next, next.add(LUMA)) };
+                hand_over(next);
+                let (luma, chroma) = parts(next);
+                unsafe { capture::rearm(luma, chroma) };
                 (self.armed, self.armed_since) = (Some(done ^ 1), Instant::now());
-                take_back(buffer(done).cast::<PhotoBuf>());
+                take_back(buffer(done));
                 self.pictures += 1;
-                // SAFETY: the capture fills the other buffer, and cannot be re-armed while these borrow the Camera.
-                return Some(unsafe {
-                    (core::slice::from_raw_parts(buffer(done), LUMA), core::slice::from_raw_parts(buffer(done).add(LUMA), LUMA / 2))
-                });
+                (self.latest, self.given) = (Some(done), self.given.wrapping_add(1));
+                self.adapt(unsafe { &raw const (*buffer(done)).luma } as *const u8, PHOTO_WIDTH * PHOTO_HEIGHT);
+                // SAFETY: the capture fills the other buffer, and cannot be re-armed while the frame borrows the Camera.
+                return Some(VideoFrame { buf: unsafe { &*buffer(done) }, _camera: self });
             }
         }
         self.watch();
@@ -428,6 +540,7 @@ impl Camera {
         }
         crate::display::wait_idle();
         self.capture_off();
+        self.latest = None;
         self.kept = false;
         let photo = &raw mut PHOTO;
         let (luma, chroma) = unsafe { (&raw mut (*photo).luma as *mut u8, &raw mut (*photo).chroma as *mut u8) };
@@ -627,6 +740,48 @@ impl DrawTarget for LiveFrame<'_> {
             }
         }
         Ok(())
+    }
+}
+
+/// [`Camera::latest`]: NV21, `width` 320 (240 lines) or 640 (480 lines).
+pub struct Latest<'a> {
+    pub luma: &'a [u8],
+    pub chroma: &'a [u8],
+    pub width: usize,
+    /// Goes up by one for each picture the camera gives.
+    pub number: u32,
+    pub lens: Lens,
+}
+
+/// A picture of [`Camera::poll_video`], 640 x 480.
+#[cfg(feature = "video")]
+pub struct VideoFrame<'a> {
+    buf: &'a PhotoBuf,
+    _camera: &'a mut Camera,
+}
+
+#[cfg(feature = "video")]
+impl VideoFrame<'_> {
+    pub fn luma(&self) -> &[u8; PHOTO_WIDTH * PHOTO_HEIGHT] {
+        &self.buf.luma
+    }
+    pub fn chroma(&self) -> &[u8; PHOTO_WIDTH * PHOTO_HEIGHT / 2] {
+        &self.buf.chroma
+    }
+    /// The picture at half size into the screen's [`crate::jpeg::Picture`], to show what is being filmed.
+    #[cfg(feature = "jpeg")]
+    pub fn preview(&self, out: &mut crate::jpeg::Picture) {
+        let (luma, chroma) = out.planes_mut_both();
+        for (o, rows) in luma.as_chunks_mut::<WIDTH>().0.iter_mut().zip(self.buf.luma.as_chunks::<{ 2 * PHOTO_WIDTH }>().0) {
+            for (o, l) in o.iter_mut().zip(rows[..PHOTO_WIDTH].as_chunks::<2>().0) {
+                *o = l[0];
+            }
+        }
+        for (o, rows) in chroma.as_chunks_mut::<WIDTH>().0.iter_mut().zip(self.buf.chroma.as_chunks::<{ 2 * PHOTO_WIDTH }>().0) {
+            for (o, c) in o.as_chunks_mut::<2>().0.iter_mut().zip(rows[..PHOTO_WIDTH].as_chunks::<4>().0) {
+                *o = [c[0], c[1]];
+            }
+        }
     }
 }
 

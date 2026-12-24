@@ -10,6 +10,8 @@
 //!
 //! Pictures from and to JPEG files are [`jpeg`] (feature `jpeg`).
 //!
+//! On screen and paper a key is shown by the symbol printed on it, not by its name: [`keyicon`].
+//!
 //! The seven keys share one ladder. [`Keys`] gives them one at a time, as the stock firmware does; [`multikeys`] tells several apart, by a
 //! prediction that has not been checked on the camera.
 //!
@@ -50,11 +52,14 @@ pub mod flash;
 pub mod heap;
 #[cfg(feature = "jpeg")]
 pub mod jpeg;
+pub mod keyicon;
 pub mod keys;
 pub mod ladder;
 pub mod mem;
 #[cfg(feature = "mic")]
 pub mod mic;
+#[cfg(feature = "avi")]
+pub mod avi;
 pub mod multikeys;
 mod nv21;
 #[cfg(feature = "panic-handler")]
@@ -81,6 +86,8 @@ pub mod usb;
 pub mod usbdisk;
 #[cfg(feature = "webcam")]
 pub mod webcam;
+#[cfg(feature = "video")]
+pub mod exposure;
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
