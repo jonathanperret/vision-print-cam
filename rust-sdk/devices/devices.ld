@@ -8,8 +8,8 @@ MEMORY { CODEC_RAM (rw) : ORIGIN = 0x022e0000, LENGTH = 1096K
          LOW_RAM (rw) : ORIGIN = 0x02080000, LENGTH = 1024K }
 SECTIONS {
  .entry : ALIGN(4) { KEEP(*(.text.entry)) } > RUNTIME
- /* EXTRA_RAM is full: the screen's small buffer (77 KB) goes after the picture buffers */
- .screen_small (NOLOAD) : ALIGN(32) { *(.screen_buffer.apx_frame) . = ALIGN(32); } > CODEC_RAM
+ /* EXTRA_RAM is full: the screen's small buffer (77 KB) goes after the pictures in LOW_RAM (CODEC_RAM is full in the media build) */
+ .screen_small (NOLOAD) : ALIGN(32) { *(.screen_buffer.apx_frame) . = ALIGN(32); } > LOW_RAM
  .low_code : ALIGN(4) { *uart.o(.text .text.*) *spi.o(.text .text.*) *sd.o(.text .text.*) *storage.o(.text .text.*)
     *fatfs_diskio.o(.text .text.*) *ff.o(.text .text.*) *ffunicode.o(.text .text.*) *audio.o(.text .text.*) *adc.o(.text .text.*)
     *libvpc_devices.a:*compiler_builtins-*(.text .text.*) } > RUNTIME
