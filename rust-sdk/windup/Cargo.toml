@@ -14,7 +14,8 @@ test = false
 bench = false
 
 [dependencies]
-apx = { path = "../apx" }
+apx = { path = "../apx", features = ["camera", "printer"] }
+embedded-graphics = "0.8"
 windup-core = { path = "core" }
 
 [profile.release]

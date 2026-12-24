@@ -1,29 +1,26 @@
-//! The ground, painted by the compiler: 32 x 32 pixels a tile.
+//! The ground, painted once at the start: 32 x 32 pixels a tile.
 use crate::palette::*;
 use crate::town::tile;
 
-pub type Tile = [u8; 1024];
-pub static TILES: [Tile; tile::COUNT] = {
-    let mut t = [[0; 1024]; tile::COUNT];
-    let mut k = 0;
-    while k < tile::COUNT {
-        let mut i = 0;
-        while i < 1024 {
-            t[k][i] = paint(k as u8, i as i32 % 32, i as i32 / 32);
-            i += 1;
+/// With a spare word: `draw`'s copy reads one ahead.
+#[repr(C, align(4))]
+pub struct Tile(pub [u8; 1028]);
+pub type Tiles = [Tile; tile::COUNT];
+pub fn paint_all(t: &mut Tiles) {
+    for (k, t) in t.iter_mut().enumerate() {
+        for i in 0..1024 {
+            t.0[i] = paint(k as u8, i as i32 % 32, i as i32 / 32);
         }
-        k += 1;
     }
-    t
-};
-const fn grain(x: i32, y: i32) -> i32 {
+}
+fn grain(x: i32, y: i32) -> i32 {
     (x * 7 + y * 13 + (x * y) % 11 * 5) % 23
 }
-const fn card(x: i32, y: i32) -> u8 {
+fn card(x: i32, y: i32) -> u8 {
     if grain(x, y) == 0 { CARD2 } else { CARD }
 }
 /// `edge`: pixels from the kerb; `along`: down the road.
-const fn road(x: i32, y: i32, edge: i32, along: i32) -> u8 {
+fn road(x: i32, y: i32, edge: i32, along: i32) -> u8 {
     if edge < 2 {
         CARD3
     } else if edge == 31 && along % 16 < 9 {
@@ -32,7 +29,7 @@ const fn road(x: i32, y: i32, edge: i32, along: i32) -> u8 {
         card(x, y)
     }
 }
-const fn paint(kind: u8, x: i32, y: i32) -> u8 {
+fn paint(kind: u8, x: i32, y: i32) -> u8 {
     match kind {
         tile::RUG | tile::RUG_FLOWER => {
             let (dx, dy) = (x - 16, y - 16);

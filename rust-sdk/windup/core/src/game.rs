@@ -1,5 +1,6 @@
 //! The rules: the postman, the tin cars, the townsfolk, the vacuums, the parcels.
 use crate::town::{DIRS, ROADS_X, ROADS_Y, TILE, Town, crossing, open, tile};
+use crate::album::{Album, HUNG, PORTRAIT};
 use crate::{Held, STEPS};
 use drive_core::fixed::{Rng, cos, heading, hypot, sin, wrap};
 
@@ -13,6 +14,8 @@ pub enum Screen {
     Play,
     Pause,
     Over,
+    /// The world waits while the player takes a picture: [`Game::snap`] asks for it, [`Game::photographed`] goes on.
+    Camera,
 }
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Cue {
@@ -26,6 +29,7 @@ pub enum Cue {
     Caught,
     Over,
     Low,
+    Shutter,
 }
 /// What sounds all the time: the wheels' pitch (0: none), the horn, the vacuums nearby (0..100).
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -37,7 +41,8 @@ pub struct SoundState {
 
 /// The makes of tin car.
 pub struct Kind {
-    pub name: &'static str,
+    /// In English and in French.
+    pub name: (&'static str, &'static str),
     /// Half the length and half the width, pixels.
     pub long: i32,
     pub wide: i32,
@@ -50,11 +55,11 @@ pub struct Kind {
     pub grip: i32,
 }
 pub static KINDS: [Kind; 5] = [
-    Kind { name: "TIN BUG", long: 15, wide: 9, top: 150, pull: 110, turn: 30, grip: 3 },
-    Kind { name: "COMET", long: 18, wide: 9, top: 205, pull: 160, turn: 36, grip: 2 },
-    Kind { name: "BREAD VAN", long: 19, wide: 10, top: 130, pull: 85, turn: 34, grip: 3 },
-    Kind { name: "TROLLEYBUS", long: 28, wide: 11, top: 110, pull: 60, turn: 46, grip: 4 },
-    Kind { name: "TRACTOR", long: 14, wide: 10, top: 90, pull: 130, turn: 24, grip: 5 },
+    Kind { name: ("TIN BUG", "COCCINELLE"), long: 15, wide: 9, top: 150, pull: 110, turn: 30, grip: 3 },
+    Kind { name: ("COMET", "COMÈTE"), long: 18, wide: 9, top: 205, pull: 160, turn: 36, grip: 2 },
+    Kind { name: ("BREAD VAN", "CAMION DU BOULANGER"), long: 19, wide: 10, top: 130, pull: 85, turn: 34, grip: 3 },
+    Kind { name: ("TROLLEYBUS", "TROLLEYBUS"), long: 28, wide: 11, top: 110, pull: 60, turn: 46, grip: 4 },
+    Kind { name: ("TRACTOR", "TRACTEUR"), long: 14, wide: 10, top: 90, pull: 130, turn: 24, grip: 5 },
 ];
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -80,6 +85,7 @@ pub struct Car {
     dir: u8,
     next: u8,
     blocked: u16,
+    ahead: bool,
     hurry: u16,
 }
 #[derive(Clone, Copy, Debug)]
@@ -112,6 +118,8 @@ pub struct Marble {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct Job {
     pub carrying: bool,
+    /// A picture postcard: the player takes the picture.
+    pub card: bool,
     pub x: i32,
     pub y: i32,
 }
@@ -124,6 +132,15 @@ pub const SPRING: i32 = 120;
 const MESS: i32 = 100;
 
 pub struct Game {
+    pub album: &'static mut Album,
+    pub french: bool,
+    /// What the picture is for: the stamp, or a postcard.
+    pub portrait: bool,
+    /// The lens on the screen's side.
+    pub selfie: bool,
+    pub snap: bool,
+    /// Steps PRINT has been held on the last screen; negative until it has been let go.
+    print_held: i32,
     pub town: Town,
     pub screen: Screen,
     pub cars: [Car; CARS],
@@ -163,12 +180,13 @@ pub struct Game {
     queue: [(u8, u8); 1024],
 }
 
+// 32 bits are enough up to 100 pixels, and four times as fast as 64 on this CPU.
 fn dot(vx: i32, vy: i32, a: i32) -> i32 {
-    ((vx as i64 * sin(a) as i64 - vy as i64 * cos(a) as i64) >> 14) as i32
+    (((vx >> 4) * (sin(a) >> 2)) >> 8) - (((vy >> 4) * (cos(a) >> 2)) >> 8)
 }
 /// `v` in the direction `a`.
 pub fn along(v: i32, a: i32) -> (i32, i32) {
-    (((v as i64 * sin(a) as i64) >> 14) as i32, ((-v as i64 * cos(a) as i64) >> 14) as i32)
+    (((v >> 4) * (sin(a) >> 2)) >> 8, -(((v >> 4) * (cos(a) >> 2)) >> 8))
 }
 fn near(ax: i32, ay: i32, bx: i32, by: i32, pixels: i32) -> bool {
     let (dx, dy) = ((ax - bx) >> 16, (ay - by) >> 16);
@@ -259,11 +277,18 @@ impl Car {
 
 impl Game {
     /// Sets up a game where it is: it is too large for the stack.
-    pub fn new(seed: u32) -> Self {
+    pub fn new(seed: u32, album: &'static mut Album) -> Self {
+        album.open();
         let car = Car {
-            kind: 0, colour: 0, driver: Driver::Nobody, x: 0, y: 0, heading: 0, vx: 0, vy: 0, key: 0, to: (0, 0), dir: 0, next: 0, blocked: 0, hurry: 0,
+            kind: 0, colour: 0, driver: Driver::Nobody, x: 0, y: 0, heading: 0, vx: 0, vy: 0, key: 0, to: (0, 0), dir: 0, next: 0, blocked: 0, ahead: false, hurry: 0,
         };
         let mut g = Game {
+            album,
+            french: true,
+            portrait: false,
+            selfie: false,
+            snap: false,
+            print_held: -1,
             town: Town { tiles: [[0; 64]; 64], buildings: [Default::default(); 200], count: 0 },
             screen: Screen::Title,
             cars: [car; CARS],
@@ -277,7 +302,7 @@ impl Game {
             walking: false,
             go: false,
             reverse: false,
-            job: Job { carrying: false, x: 0, y: 0 },
+            job: Job { carrying: false, card: false, x: 0, y: 0 },
             spring: 0,
             mess: 0,
             pouch: 0,
@@ -321,11 +346,15 @@ impl Game {
             self.place_folk(i, true);
         }
         self.new_job(false);
-        self.say("FETCH THE PARCEL");
+        self.say("FETCH THE PARCEL", "VA CHERCHER LE COLIS");
         self.screen = Screen::Play;
     }
-    fn say(&mut self, s: &'static str) {
-        (self.message, self.message_left) = (s, 150);
+    /// The text in the player's language.
+    pub fn tr(&self, en: &'static str, fr: &'static str) -> &'static str {
+        if self.french { fr } else { en }
+    }
+    fn say(&mut self, en: &'static str, fr: &'static str) {
+        (self.message, self.message_left) = (self.tr(en, fr), 150);
     }
     fn cue(&mut self, c: Cue) {
         if let Some(free) = self.cues.iter_mut().find(|q| q.is_none()) {
@@ -376,6 +405,7 @@ impl Game {
                 dir: dir as u8,
                 next: 0,
                 blocked: 0,
+                ahead: false,
                 hurry: 0,
             };
             if !car.fits(&self.town, car.x, car.y, car.heading) || self.cars.iter().enumerate().any(|(j, c)| j != i && near(c.x, c.y, car.x, car.y, 56)) {
@@ -418,7 +448,9 @@ impl Game {
             }
         }
         if best != i32::MAX {
-            self.job = Job { carrying, x: at.0, y: at.1 };
+            // the second parcel is a picture postcard, and every third one after it
+            let card = if carrying { self.job.card } else { self.delivered % 3 == 1 };
+            self.job = Job { carrying, card, x: at.0, y: at.1 };
         }
     }
     pub fn level(&self) -> i32 {
@@ -428,7 +460,7 @@ impl Game {
         let before = self.level();
         self.mess = (self.mess + n).min(5 * MESS - 1);
         if before == 0 && self.level() > 0 {
-            self.say("TIDY-UP TIME!");
+            self.say("TIDY-UP TIME!", "ON RANGE TOUT !");
             self.cue(Cue::Alarm);
         }
     }
@@ -439,7 +471,27 @@ impl Game {
         let pressed = Held(held.0 & !self.before.0);
         self.before = held;
         match self.screen {
+            Screen::Camera => {
+                if pressed.has(Held::BACK) {
+                    self.no_picture(false);
+                } else if pressed.has(Held::M) {
+                    self.selfie = !self.selfie;
+                } else if pressed.has(Held::SHUTTER) || pressed.has(Held::PRINT) {
+                    self.snap = true;
+                }
+                return;
+            }
             Screen::Title | Screen::Over => {
+                if self.screen == Screen::Over {
+                    self.print_held = if !held.has(Held::PRINT) { 0 } else if self.print_held < 0 { -1 } else { self.print_held + 1 };
+                }
+                if self.screen == Screen::Title && (pressed.has(Held::UP) || pressed.has(Held::DOWN)) {
+                    self.french = !self.french;
+                }
+                if pressed.has(Held::BACK) {
+                    (self.screen, self.portrait, self.selfie, self.snap) = (Screen::Camera, true, true, false);
+                    return;
+                }
                 if pressed.has(Held::SHUTTER) || pressed.has(Held::M) {
                     self.rng.0 = (self.rng.0 ^ self.clock.wrapping_mul(0x9e37_79b1)) | 1;
                     self.start();
@@ -470,6 +522,7 @@ impl Game {
                 }
                 if self.spring <= 0 {
                     self.best = self.best.max(self.score);
+                    self.print_held = -1;
                     self.screen = Screen::Over;
                     self.cue(Cue::Over);
                 }
@@ -551,7 +604,7 @@ impl Game {
         if let Some(i) = self.riding {
             let c = self.cars[i];
             if c.speed().abs() > 45 {
-                self.say("TOO FAST TO GET OUT");
+                self.say("TOO FAST TO GET OUT", "TROP VITE POUR DESCENDRE");
                 return;
             }
             // to the left, to the right, behind
@@ -581,7 +634,8 @@ impl Game {
         self.cars[i].driver = Driver::Postman;
         self.riding = Some(i);
         self.go = false;
-        self.say(self.cars[i].kind().name);
+        let name = self.cars[i].kind().name;
+        self.say(name.0, name.1);
         self.cue(Cue::Door);
     }
 
@@ -639,7 +693,11 @@ impl Game {
         let (ax, ay) = if dx != 0 { (px + dx * 40, ly) } else { (lx, py + dy * 40) };
         let error = wrap(heading(ax - px, py - ay) - c.heading);
         let steer = if error > 700 { 1 } else if error < -700 { -1 } else { 0 };
-        let ahead = self.obstacle(i);
+        // looking around costs the most here: each car does it at every fourth step
+        if (self.clock as usize + i) % 4 == 0 {
+            self.cars[i].ahead = self.obstacle(i);
+        }
+        let ahead = self.cars[i].ahead;
         let slow = left < 70 && turn % 2 == 1 || error.abs() > 5000;
         let mut top = if c.hurry > 0 { 100 } else if slow { 42 } else { 62 };
         let c = &mut self.cars[i];
@@ -891,7 +949,7 @@ impl Game {
         if self.mess > 0 && !close && self.clock % 9 == 0 {
             self.mess -= 1;
             if self.mess == MESS - 1 {
-                self.say("ALL TIDY AGAIN");
+                self.say("ALL TIDY AGAIN", "TOUT EST RANGÉ");
             }
         }
     }
@@ -908,7 +966,7 @@ impl Game {
         self.spring -= 15 * STEPS;
         self.pouch = self.pouch.max(4);
         self.new_job(false);
-        self.say("TIDIED AWAY! -15 S");
+        self.say("TIDIED AWAY! -15 S", "AU COFFRE ! -15 S");
         self.cue(Cue::Caught);
     }
     fn job_step(&mut self) {
@@ -916,8 +974,13 @@ impl Game {
             return;
         }
         if !self.job.carrying {
+            if self.job.card {
+                (self.screen, self.portrait, self.selfie, self.snap) = (Screen::Camera, false, false, false);
+                self.go = false;
+                return;
+            }
             self.new_job(true);
-            self.say("NOW DELIVER IT");
+            self.say("NOW DELIVER IT", "PORTE-LE À LA BOÎTE");
             self.cue(Cue::Parcel);
             return;
         }
@@ -926,9 +989,54 @@ impl Game {
         self.score += 100 * self.streak.min(9);
         self.spring = (self.spring + (34 - self.delivered as i32).max(20) * STEPS).min(SPRING * STEPS);
         self.pouch = (self.pouch + 4).min(12);
+        if self.job.card {
+            self.album.hung += 1;
+            self.score += 150;
+        }
+        if self.job.card {
+            self.say("YOUR PICTURE IS UP!", "TA PHOTO EST AFFICHÉE !");
+        } else {
+            self.say("DELIVERED! REWOUND", "LIVRÉ ! REMONTÉ !");
+        }
         self.new_job(false);
-        self.say("DELIVERED! REWOUND");
         self.cue(Cue::Delivered);
+    }
+
+    /// The picture is taken: 320 x 240, brightness and V, U pairs.
+    pub fn photographed(&mut self, luma: &[u8], chroma: &[u8]) {
+        self.cue(Cue::Shutter);
+        self.snap = false;
+        if self.portrait {
+            self.album.keep(PORTRAIT, luma, chroma);
+            self.album.portrait = true;
+            self.screen = Screen::Title;
+            return;
+        }
+        let slot = self.album.hung % HUNG;
+        self.album.keep(slot, luma, chroma);
+        self.screen = Screen::Play;
+        self.new_job(true);
+        self.say("POST YOUR PICTURE", "POSTE TA PHOTO");
+    }
+    /// The player does not want to, or the camera does not work: the postcard becomes a parcel.
+    pub fn no_picture(&mut self, broken: bool) {
+        self.snap = false;
+        if self.portrait {
+            self.screen = Screen::Title;
+            return;
+        }
+        self.job.card = false;
+        self.screen = Screen::Play;
+        self.new_job(true);
+        if broken {
+            self.say("NO CAMERA: A PARCEL", "PAS DE PHOTO : UN COLIS");
+        } else {
+            self.say("NOW DELIVER IT", "PORTE-LE À LA BOÎTE");
+        }
+    }
+    /// PRINT has just been held for a second after a shift. True for one step.
+    pub fn wants_print(&self) -> bool {
+        self.screen == Screen::Over && self.print_held == STEPS
     }
 
     pub fn sound(&self) -> SoundState {

@@ -29,3 +29,21 @@ colours! {
     GLASS = 48 72 98; SHINE = 170 214 232; TYRE = 40 36 46; BRASS = 230 186 84; BRASS2 = 176 130 50; SKIN = 250 206 166;
     VAC = 228 232 240; VAC2 = 176 184 200; MINT = 88 226 178; WARN = 255 84 96;
 }
+
+/// After the named colours: 5 reds x 6 greens x 5 blues, for the player's pictures.
+pub const CUBE: u8 = COLOURS.len() as u8;
+const _: () = assert!(COLOURS.len() + 150 <= 256);
+/// The nearest colour of the cube.
+pub fn cube(rgb: [i32; 3]) -> u8 {
+    let [r, g, b] = rgb.map(|v| v.clamp(0, 255));
+    ((r * 4 + 127) / 255 * 30 + (g * 5 + 127) / 255 * 5 + (b * 4 + 127) / 255) as u8
+}
+/// Any index's colour.
+pub fn colour(i: u8) -> (u8, u8, u8) {
+    if i < CUBE {
+        return COLOURS[i as usize];
+    }
+    let n = (i - CUBE) as u32;
+    let v = |k: u32, most: u32| (k.min(most) * 255 / most) as u8;
+    (v(n / 30, 4), v(n / 5 % 6, 5), v(n % 5, 4))
+}
