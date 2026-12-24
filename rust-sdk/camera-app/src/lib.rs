@@ -4,6 +4,7 @@
 //!   Photo      SHUTTER take a photo (saved on the card, printed if printing is on), PRINT printing on or off, M the other lens,
 //!              UP, DOWN zoom, BACK menu
 //!   Settings   UP, DOWN choose; SHUTTER opens and confirms; BACK or M goes back
+//!   USB disk   (in the menu while a computer is connected) BACK, or ejecting on the computer, ends it
 //!   anywhere   POWER held two seconds: off
 #![no_std]
 #![forbid(unsafe_op_in_unsafe_fn)]
@@ -17,6 +18,7 @@ mod settings;
 mod setup;
 mod store;
 mod ui;
+mod usb;
 
 use apx::{
     Board, Key, println,
@@ -34,6 +36,7 @@ enum Page {
     Menu,
     Photo,
     Settings,
+    Usb,
 }
 
 struct App {
@@ -42,6 +45,10 @@ struct App {
     store: Store,
     photography: Photography,
     setup: Setup,
+    /// The card on the computer.
+    disk: Option<usb::Disk>,
+    /// Whether a computer is on the cable: the menu then has an entry for it.
+    computer: bool,
     page: Page,
     /// The menu's selected entry.
     at: usize,
@@ -58,7 +65,8 @@ struct App {
     power_down: Option<Instant>,
 }
 
-const ENTRIES: [(Page, Icon); 2] = [(Page::Photo, Icon::Camera), (Page::Settings, Icon::Gear)];
+/// The menu; the last entry only while a computer is connected.
+const ENTRIES: [(Page, Icon); 3] = [(Page::Photo, Icon::Camera), (Page::Settings, Icon::Gear), (Page::Usb, Icon::Usb)];
 
 impl App {
     fn new() -> App {
@@ -73,6 +81,8 @@ impl App {
             store: Store::new(),
             photography,
             setup: Setup::default(),
+            disk: None,
+            computer: false,
             page: Page::Menu,
             at: 0,
             stale: true,
@@ -100,22 +110,33 @@ impl App {
         sound::set_volume(self.settings.volume as u32 * 100 / VOLUME_MAX as u32);
     }
 
+    fn entries(&self) -> &'static [(Page, Icon)] {
+        &ENTRIES[..if self.computer { 3 } else { 2 }]
+    }
+
     fn draw_menu(&mut self) {
         let t = self.settings.lang.text();
+        let entries = self.entries();
         let frame = &mut self.board.frame;
         ui::clear(frame, 0, 0, 320, 240, Style::Text);
-        for (i, &(page, icon)) in ENTRIES.iter().enumerate() {
-            let x = 16 + 152 * i as i32;
+        let width = 320 / entries.len() as i32;
+        for (i, &(page, icon)) in entries.iter().enumerate() {
+            let x = width * i as i32 + 6;
             let style = if i == self.at { Style::Selected } else { Style::Card };
-            ui::clear(frame, x, 56, 136, 128, style);
-            ui::icon(frame, icon, x + 36, 78, 4, style);
-            let name = if page == Page::Photo { t.photo } else { t.settings };
-            ui::centred(frame, &font::TEXT, name, x + 68, 154, style);
+            ui::clear(frame, x, 56, width - 12, 128, style);
+            ui::icon(frame, icon, x + (width - 12) / 2 - 32, 78, 4, style);
+            let name = match page {
+                Page::Photo => t.photo,
+                Page::Usb => t.usb_disk,
+                _ => t.settings,
+            };
+            let font = if ui::width(&font::TEXT, name) < width - 12 { &font::TEXT } else { &font::SMALL };
+            ui::centred(frame, font, name, x + (width - 12) / 2, 154, style);
         }
     }
 
     fn go(&mut self, page: Page) {
-        println!("camera: page {}", match page { Page::Menu => "menu", Page::Photo => "photo", Page::Settings => "settings" });
+        println!("camera: page {}", match page { Page::Menu => "menu", Page::Photo => "photo", Page::Settings => "settings", Page::Usb => "usb disk" });
         if self.page == Page::Photo {
             self.photography.close();
         }
@@ -128,15 +149,42 @@ impl App {
                 self.photography.open(&mut self.board, &self.settings)
             }
             Page::Settings => self.setup = Setup::default(),
+            Page::Usb => match self.store.take().and_then(|card| {
+                // the page first: leaving the bus and joining it again takes a while
+                usb::page(&mut self.board.frame, self.settings.lang, false);
+                self.board.display.present(&self.board.frame);
+                usb::Disk::start(card)
+            }) {
+                Ok(disk) => self.disk = Some(disk),
+                Err(e) => {
+                    println!("camera: usb disk: {e:?}");
+                    self.page = Page::Menu;
+                }
+            },
             Page::Menu => {}
         }
+    }
+
+    /// Gives the card back: the computer may have changed the settings file and the photos.
+    fn leave_disk(&mut self) {
+        if let Some(disk) = self.disk.take() {
+            match disk.stop() {
+                Ok(card) => self.store.give(card),
+                Err(e) => println!("camera: card after the usb disk: {e:?}"),
+            }
+            if let Some(found) = self.store.reread() {
+                self.settings = found;
+                self.apply_volume();
+            }
+        }
+        self.go(Page::Menu);
     }
 
     fn key(&mut self, key: Key) {
         match self.page {
             Page::Menu => match key {
-                Key::Up | Key::Down => self.at = setup::step(self.at, ENTRIES.len(), key),
-                Key::Shutter => self.go(ENTRIES[self.at].0),
+                Key::Up | Key::Down => self.at = setup::step(self.at, self.entries().len(), key),
+                Key::Shutter => self.go(self.entries()[self.at].0),
                 _ => {}
             },
             Page::Photo => match key {
@@ -151,6 +199,11 @@ impl App {
                 Key::Up | Key::Down => self.photography.zoom(key == Key::Up),
                 _ => {}
             },
+            Page::Usb => {
+                if key == Key::Back {
+                    self.leave_disk();
+                }
+            }
             Page::Settings => {
                 let before = self.settings;
                 let stay = self.setup.key(key, &mut self.settings);
@@ -201,7 +254,14 @@ impl App {
         // ticks wrap after 36 hours, far past the longest wait here
         let idle = self.used.ticks_since() / apx::time::TICK_HZ;
         // never while a computer is connected
-        if apx::computer_connected() {
+        // (two seconds of grace: the bus is left and joined again around the USB disk, which looks after the cable itself)
+        let computer = apx::computer_connected() || self.disk.is_some() || (self.computer && self.plugged.ms_since() < 2000);
+        if computer != self.computer {
+            self.computer = computer;
+            self.at = self.at.min(self.entries().len() - 1);
+            self.stale = true;
+        }
+        if apx::computer_connected() || self.disk.is_some() {
             self.plugged = Instant::now();
         }
         let unplugged = self.plugged.ticks_since() / apx::time::TICK_HZ;
@@ -220,6 +280,13 @@ impl App {
             self.logged = (Some((b.level, b.external)), Instant::now());
             self.stale = true;
         }
+        if let Some(disk) = &mut self.disk {
+            let (changed, over) = disk.poll();
+            self.stale |= changed;
+            if over {
+                self.leave_disk();
+            }
+        }
         if self.dark {
             return;
         }
@@ -227,10 +294,10 @@ impl App {
             Page::Photo => self.photography.run(&mut self.board, &self.settings, &mut self.store),
             _ if !self.stale => {}
             _ => {
-                if self.page == Page::Menu {
-                    self.draw_menu();
-                } else {
-                    self.setup.draw(&mut self.board.frame, &self.settings);
+                match (&self.disk, self.page) {
+                    (Some(disk), _) => disk.draw(&mut self.board.frame, self.settings.lang),
+                    (None, Page::Menu) => self.draw_menu(),
+                    _ => self.setup.draw(&mut self.board.frame, &self.settings),
                 }
                 self.stale = !self.board.display.present(&self.board.frame);
             }

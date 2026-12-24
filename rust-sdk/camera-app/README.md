@@ -1,26 +1,38 @@
 # camera-app: the camera's own application, in Rust
 
-The stock firmware's functions on `apx`. **Emulator only so far.** `build/camera.elf`, from the launcher or over USB
+The stock firmware's functions on `apx`. The first version of the Photo page ran on the camera (2026-12-24: both lenses,
+two photos saved, one print); **what came after it is emulator only**. `build/camera.elf`, from the launcher or over USB
 (`tools/ramlaunch.py rust-sdk/camera-app/build/camera.elf`).
 
 | Where | Keys |
 |---|---|
 | Menu | UP, DOWN choose; SHUTTER opens |
-| Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens; BACK menu |
+| Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens; UP, DOWN zoom; BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | POWER held two seconds: off. With the screen saver on, the next key only wakes the screen |
 
-A photo is saved as `/PHOTO/PHOnnnnn.BMP` (640 x 480) and, with printing on, printed (as `apx` prints: greys, the heating it has
-always used). Settings are kept in `/CAMERA.CFG`; without a card they last until the camera is off. The card is looked for at the start,
-on changing page and when a photo is saved.
+A photo is saved as `/PHOTO/PHOnnnnn.BMP` (640 x 480) and, with printing on, printed. Settings are kept in `/CAMERA.CFG`;
+without a card they last until the camera is off. The card is looked for at the start, on changing page and when a photo is saved.
 
-Not in yet: digital zoom, battery level, date and time, print mode and density, Video, Play back, formatting the card, USB disk and webcam.
+Not in yet: Video, Play back, formatting the card, USB disk and webcam.
+
+## What differs from stock, and what is not certain
+
+- **Zoom** runs from 1.0 to 2.0: the capture takes a smaller window for the live picture, and the photo is enlarged from its
+  centre. The stock page shows a fixed "1.0X" and uses UP and DOWN for its frames.
+- **Density** starts at Normal. At High (stock's default) a very dark picture needs about 18.2 s of head supply, as in stock,
+  and `apx` stops at 18 s: the print would end early with a printer error.
+- **Battery**: the reading follows the SDK's code for a sister board; the levels are stock's. Which bit says that power comes
+  from outside is inferred. **Clock**: kept by the power chip as stock does it; whether it runs with the camera off is not tried.
+- **Power-off** does not run while a computer is connected. What stock does then is not established.
+- The menus go to the screen on its tearing line (`Display::set_tear_free`), which the emulator cannot show: it does not model
+  the panel's scan.
 
 ## Memory
 
 | Bank | What |
 |---|---|
-| EXTRA_RAM (768 KB) | code, `apx`'s screen buffers and the two live pictures |
+| EXTRA_RAM (768 KB) | code, `apx`'s screen buffers and the two live pictures (the card driver and FatFs went to RUNTIME to make room) |
 | LOW_RAM `0x02080000` (512 KB) | the 640 x 480 photo (`apx`'s camera) |
 | CODEC_RAM `0x022e0000` (1152 KB) | the printer's page (192 KB); the rest is kept for the picture codec's buffers |
 
@@ -29,7 +41,7 @@ One photo, one page: nothing is allocated twice for capture, saving and printing
 
 ## Building and checking
 
-`make` (as `../devices`), then `./run_emu_checks.sh` (20 s): three emulator sessions, the printed page compared with what the print head
-got, and the register checks of `../apx/tools` on this image. No flash driver is linked.
+`make` (as `../devices`), then `./run_emu_checks.sh` (20 s): five emulator sessions, the printed page compared with what the
+print head got, and the register checks of `../apx/tools` on this image. No flash driver is linked.
 
 The letters are DejaVu Sans ([LICENSE-DejaVu](LICENSE-DejaVu)), made into `src/font.rs` by `tools/gen_font.py`.

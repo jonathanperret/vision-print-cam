@@ -41,6 +41,24 @@ impl Store {
         }
     }
 
+    /// Hands the card over (to the USB disk); [`Store::give`] brings one back.
+    pub fn take(&mut self) -> Result<Card, CardError> {
+        self.next = None;
+        match self.card.take() {
+            Some(card) => Ok(card),
+            None => Card::mount(),
+        }
+    }
+    pub fn give(&mut self, card: Card) {
+        self.card = Some(card);
+    }
+
+    /// The settings as the card has them now.
+    pub fn reread(&mut self) -> Option<Settings> {
+        let data = self.card.as_ref()?.read(settings::PATH).ok()?;
+        Some(Settings::parse(&String::from_utf8_lossy(&data)))
+    }
+
     /// Runs `what` on the card. A card that was changed answers with errors: it is then mounted again, once.
     fn with<T>(&mut self, mut what: impl FnMut(&Card) -> Result<T, CardError>) -> Result<T, CardError> {
         let had = self.card.is_some();

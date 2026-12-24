@@ -14,7 +14,7 @@ test = false
 bench = false
 
 [dependencies]
-apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "sound", "card", "camera", "printer", "print-modes", "clock", "battery"] }
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "sound", "card", "camera", "printer", "print-modes", "clock", "battery", "usbdisk"] }
 embedded-graphics = "0.8"
 
 [profile.release]
