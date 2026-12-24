@@ -246,17 +246,17 @@ the silicon, control reaches our code before any decode, and the decoder never s
 
 ## Reading the camera's own stack (`--capture`)
 
-`mkcodelaunch.py OUT.avi rust-sdk/demo/build/demo.elf --capture` (add `--on-play` for the other trigger) launches the demo as before,
-but the stub first saves, at `0x023f0000`:
+`mkcodelaunch.py OUT.avi rust-sdk/launcher/build/launcher.elf --capture` (add `--on-play` for the other trigger) starts the launcher as before,
+but the stub first saves, at `0x023e9000`:
 
 | Offset | What |
 |---|---|
-| `0x000` | r0 to r31 as they were on arrival; r9 is lost (it held `CODE_ADDR`) and holds `0x023f0000` instead |
+| `0x000` | r0 to r31 as they were on arrival; r9 is lost (it held `CODE_ADDR`) and holds `0x023e9000` instead |
 | `0x080` | `5354434b`, to tell a real capture from filler |
 | `0x100` | the top 512 bytes of RAM, `0x023ffe00..0x023fffff` |
 
-The demo uses nothing above `0x022e0000`, so the area stays as it was. With the demo running and the cable plugged in:
-`.venv/bin/python tools/apxd.py read 23f0000 300 stack.bin`.
+That is the low end of the launcher's stack, which it does not reach. With the launcher running and the cable plugged in:
+`.venv/bin/python tools/apxd.py read 23e9000 300 stack.bin`.
 
 **On play, run on the camera (test V4, 2026-12-24)**, script of commit `ffe5244`, demo build `8d35606eac01d21c`. The demo started and the
 debug link worked after a launch from a video. **189 of the 192 words read are the emulator's**, all the return addresses that survive

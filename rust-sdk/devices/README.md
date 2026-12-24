@@ -47,7 +47,7 @@ On the BACK page:
   from the sensor's registers, on that scale, with the camera's pictures a second, for 5 s in AUTO and 2 s otherwise. The choice
   is kept over a change of lens and over leaving the webcam. M says which lens for 2 s. The registers are as measured on a sister
   board with the same sensor; on this camera AUTO adjusts and a fixed exposure holds (owner, 2026-12-24, build
-  `fb09ab6d5c0b88a2`, before the first press only showed the band).
+  `fb09ab6d5c0b88a2`); that the first press only shows the band has run in the emulator only.
 
 While either runs the debug link of `tools/apxd.py` is gone; it comes back afterwards.
 
