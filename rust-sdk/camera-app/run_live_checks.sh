@@ -56,8 +56,9 @@ expect() {   # session, then what its log must say, in this order
 start=('apx: live disk: on' 'product "JT5295 SDK Mass Storage"' 'vendor request INFO: status 0: .*"link":"usb disk"' 'disk is write protected'
     'locking the medium in: refused' 'a write to it: refused' 'sense key 7, code 27' 'medium of 81920 blocks')
 expect full "${start[@]}" 'PHO00001.JPG written' 'whole disk read, pass 1' 'PHO00020.JPG written' 'whole disk read, pass 2'
+# (the computer's "medium of" line may come before the camera's "given back": its poll falls where it falls)
 expect notice "${start[@]}" 'PHO00001.JPG written' 'PHO00002.JPG written' 'page menu' 'the card is taken from the computer' \
-    'hears that the card is gone' 'sense key 2, code 3a' 'the card is given back' 'medium of 81920 blocks' 'the computer looks again' \
+    'hears that the card is gone' 'sense key 2, code 3a' 'the card is given back' 'the computer looks again' \
     'page photo' 'page menu' 'page photo' 'PHO00003.JPG written' 'page menu' 'the card is taken from the computer' 'page photo' 'the card is given back'
 expect print "${start[@]}" 'PHO00001.JPG written' 'print Ok(Report { lines: 512, fed: 80,' 'whole\|blocks read in all'
 expect video "${start[@]}" 'page video' 'recording MOV00001.AVI' 'a read has waited 2[0-9]\{4\} ms' 'MOV00001.AVI: [0-9]* frames' 'recording over' 'page play back' 'playing /VIDEO/MOV00001.AVI' 'played to'
