@@ -41,6 +41,25 @@ unsafe fn wait(most: u32, busy: impl Fn() -> bool) {
     }
 }
 
+/// Stops what a program may have had running, in the order of `apx_power_off`, but for the card, the keys, the screen and the UART.
+pub fn put_away() {
+    unsafe {
+        apx_printer_shutdown();
+        apx_camera_shutdown();
+        apx_mic_shutdown();
+        apx_audio_shutdown();
+        apx_jpeg_shutdown();
+        apx_spi_shutdown();
+        apx_battery_shutdown();
+    }
+}
+
+/// Stops the card's controller. The card must not be mounted; mounting it starts the controller again.
+#[allow(dead_code)]
+pub fn card_off() {
+    unsafe { apx_sd_shutdown() }
+}
+
 /// Whether [`to_launcher`] can work: the launcher started this program, and its kernel is undamaged.
 pub fn possible() -> bool {
     Record::find().is_some()
@@ -64,14 +83,8 @@ pub fn to_launcher() {
         }
         wait(SECOND / 2, || apx_usb_tx_idle() == 0);
         apx_delay_ms(100); // the last lines of the log go to the computer
-        apx_printer_shutdown();
-        apx_camera_shutdown();
-        apx_mic_shutdown();
-        apx_audio_shutdown();
-        apx_jpeg_shutdown();
+        put_away();
         apx_uart_shutdown();
-        apx_spi_shutdown();
-        apx_battery_shutdown();
         apx_buttons_shutdown();
         apx_display_shutdown();
         apx_sd_shutdown();

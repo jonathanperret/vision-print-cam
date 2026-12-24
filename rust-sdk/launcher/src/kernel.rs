@@ -1,4 +1,5 @@
-//! The menu's side of the kernel (../kernel): the card, its files, and starting a program.
+//! The menu's side of the kernel (../kernel): the card, its files, and starting a program. The camera application (../../camera-app) uses
+//! this file too: it is the one place where a program is started.
 #[path = "../kernel/src/api.rs"]
 mod api;
 use alloc::string::String;
@@ -110,20 +111,20 @@ unsafe extern "C" {
     static apx_boot_context: [u32; 6];
 }
 
-/// The SDK calls this before it gives the camera back to the BootROM or restarts it. Its own does nothing.
-#[unsafe(no_mangle)]
-pub extern "C" fn apx_sd_shutdown() {
+/// Stops the card's controller.
+pub fn card_off() {
     unsafe { kernel_card_off() }
 }
 
-/// Puts away what only the menu knows how to, then lets the kernel replace the menu by the program.
-pub fn start(_: Good) -> ! {
+/// Puts away what only the menu knows how to, then lets the kernel replace the menu by the program. `home`: what comes after it, 0 the
+/// launcher (../kernel/src/record.rs).
+pub fn start(_: Good, home: u32) -> ! {
     unsafe {
         sys::apx_delay_ms(100); // the last lines of the log go to the computer
         apx_exception_restore();
         sys::apx_uart_shutdown();
         sys::apx_buttons_shutdown();
         sys::apx_display_shutdown();
-        kernel_start(apx_boot_context[0])
+        kernel_start(apx_boot_context[0], home)
     }
 }

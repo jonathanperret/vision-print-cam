@@ -4,7 +4,8 @@
 //! Code, constants, variables and buffers are together at the top of the RAM, above the stack (../../launcher.ld). It is linked on its own
 //! first (../../Makefile), which fails if it needs anything from outside, a panic included.
 //!
-//! While a program runs, the kernel stays in RAM. The program ends by going to `kernel_return`, which loads the menu again (record.rs).
+//! While a program runs, the kernel stays in RAM. The program ends by going to `kernel_return`, which loads again whoever started it: the
+//! launcher, or the camera application (record.rs).
 #![no_std]
 #![feature(asm_experimental_arch)]
 
@@ -174,7 +175,7 @@ pub extern "C" fn kernel_returned(cluster: &mut u32, size: &mut u32) -> u32 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn kernel_start(stack: u32) -> ! {
+pub extern "C" fn kernel_start(stack: u32, home: u32) -> ! {
     let k = kernel();
     if !k.good {
         restart();
@@ -185,11 +186,11 @@ pub extern "C" fn kernel_start(stack: u32) -> ! {
         restart() // the menu is gone
     }
     let end = &raw const __kernel_fixed_end as u32;
-    Record { end, back: kernel_return as *const () as u32, stack, cluster: k.cluster, size: k.size, ..Record::EMPTY }.put();
+    Record { end, back: kernel_return as *const () as u32, stack, cluster: k.cluster, size: k.size, home, ..Record::EMPTY }.put();
     leave(k, stack, unplugged)
 }
 
-/// The end of a program: loads the menu below the kernel and starts it. `kernel_return` has cleared the kernel's variables.
+/// The end of a program: loads the menu (or the camera application) below the kernel and starts it. `kernel_return` has cleared the kernel's variables.
 #[unsafe(no_mangle)]
 extern "C" fn kernel_returned_to() -> ! {
     let record = unsafe { addr_of_mut!(RECORD).read_volatile() };
@@ -198,7 +199,7 @@ extern "C" fn kernel_returned_to() -> ! {
     let k = kernel();
     spr::feed_watchdog();
     let mut unplugged = unplug();
-    if menu(k, &mut unplugged).is_err() {
+    if home(k, record.home, &mut unplugged).is_err() {
         k.card.off();
         unsafe { apx_clock_apply_96() };
         spr::write::<0x880c>(0x5500);
@@ -208,11 +209,20 @@ extern "C" fn kernel_returned_to() -> ! {
     leave(k, record.stack, unplugged)
 }
 
-fn menu(k: &mut Kernel, unplugged: &mut Timer) -> Result<(), Error> {
+/// Loads what comes after a program.
+fn home(k: &mut Kernel, which: u32, unplugged: &mut Timer) -> Result<(), Error> {
     k.card.start()?;
     k.volume.mount(&mut k.card)?;
+    if which == record::HOME_CAMERA && from_apps(k, b"camera.elf", false, unplugged).is_ok() {
+        return Ok(());
+    }
+    from_apps(k, b"launcher.elf", true, unplugged)
+}
+
+/// Loads `APPS/name`. The `launcher` has this kernel as one of its pieces; anything else is a program like the others.
+fn from_apps(k: &mut Kernel, name: &[u8], launcher: bool, unplugged: &mut Timer) -> Result<(), Error> {
     let mut folder = k.volume.root();
-    for (name, is_folder) in [(&b"APPS"[..], true), (b"launcher.elf", false)] {
+    for (name, is_folder) in [(&b"APPS"[..], true), (name, false)] {
         k.list.find(&mut k.volume, &mut k.card, folder, name, &mut k.found)?;
         folder = k.found.cluster;
         if k.found.folder != is_folder || folder == 0 {
@@ -220,7 +230,7 @@ fn menu(k: &mut Kernel, unplugged: &mut Timer) -> Result<(), Error> {
         }
     }
     let (cluster, size) = (folder, k.found.size);
-    k.program.open(&mut k.volume, &mut k.card, cluster, size, kernel_start_address(), true)?;
+    k.program.open(&mut k.volume, &mut k.card, cluster, size, kernel_start_address(), launcher)?;
     while !k.program.read(&mut k.volume, &mut k.card, 64, 0, false)? {
         unplugged.ticks();
     }

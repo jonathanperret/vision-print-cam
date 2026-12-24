@@ -1,5 +1,5 @@
 #!/bin/bash
-# The camera application in the emulator, in sixteen sessions at once; about a minute. Host only: no USB, no camera.
+# The camera application in the emulator, in twenty-one sessions at once; about a minute. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the other lens
 #   hot     printing on in the settings file; a print stopped when the head gets hot.
@@ -15,6 +15,8 @@
 #   seek, cut  a film gone through with UP and DOWN, with and without an index: sound and picture at the places said
 #   thm     a photo, a film recorded and played, the photo printed: one bad reading of the head's temperature is read again; printed
 #           once more with the reading staying bad: stopped, said so, and the log on the card
+#   apps, home  Applications: a damaged program refused, the demo started and left: back to the camera, or to the launcher without camera.elf
+#   films, short  a film with no picture and a file that is none; a recording that ends before its first picture
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
 set -eu
@@ -36,8 +38,8 @@ VPCEMU_HEAD=emu-out/photo.head $EMU --paper-sensor present --sd emu-out/card.img
     --shot 29.3:emu-out/torn.png --shot 35.5:emu-out/selfie.png --dump "$PAGE:30000:emu-out/page.raw" --paper emu-out/paper.png > emu-out/photo.log 2>&1 || true &
 $EMU --paper-sensor present --sd emu-out/card-hot.img --sd-out emu-out/card-hot-after.img \
     --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --adc1-at 8.5:400 --seconds 11 --shot 10.5:emu-out/hot.png > emu-out/hot.log 2>&1 || true &
-$EMU --key 3:DOWN:0.1 --key 3.3:DOWN:0.1 --key 3.6:DOWN:0.1 --key 4:SHUTTER:0.2 --key 5:DOWN:0.2 --key 6:SHUTTER:0.2 --key 7:DOWN:0.2 --key 8:SHUTTER:0.2 --key 9:BACK:0.2 \
-    --key 9.4:UP:0.1 --key 9.8:UP:0.1 --key 10.3:UP:0.1 --key 11:SHUTTER:0.2 --key 14:SHUTTER:0.2 --key 17:POWER:2.8 --seconds 21 \
+$EMU --key 3:DOWN:0.1 --key 3.2:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.6:DOWN:0.1 --key 4:SHUTTER:0.2 --key 5:DOWN:0.2 --key 6:SHUTTER:0.2 --key 7:DOWN:0.2 --key 8:SHUTTER:0.2 --key 9:BACK:0.2 \
+    --key 9.4:UP:0.1 --key 9.8:UP:0.1 --key 10.2:UP:0.1 --key 10.6:UP:0.1 --key 11:SHUTTER:0.2 --key 14:SHUTTER:0.2 --key 17:POWER:2.8 --seconds 21 \
     --shot 4.6:emu-out/settings.png --shot 6.6:emu-out/popup.png --shot 8.6:emu-out/settings-en.png --shot 15.5:emu-out/nocard.png \
     > emu-out/nocard.log 2>&1 || true &
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-stop.img CAMERA.CFG=emu-out/print.cfg > /dev/null
@@ -45,11 +47,11 @@ $EMU --paper-sensor present --sd emu-out/card-stop.img --key 3:SHUTTER:0.2 --key
     > emu-out/stop.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-hold.img
 $EMU --sd emu-out/card-hold.img --key 3:SHUTTER:0.2 --key 5:UP:1.6 --key 8:UP:4 --key 13:DOWN:0.2 --key 15:BACK:0.2 \
-    --key 15.4:DOWN:0.1 --key 15.8:DOWN:0.1 --key 16.3:DOWN:0.1 --key 17:SHUTTER:0.2 --key 17.6:UP:0.1 --key 18:UP:0.1 --key 19:UP:0.2 --key 20:SHUTTER:0.2 --key 21:UP:1.5 --key 23:SHUTTER:0.2 \
+    --key 15.3:DOWN:0.1 --key 15.7:DOWN:0.1 --key 16.1:DOWN:0.1 --key 16.5:DOWN:0.1 --key 17:SHUTTER:0.2 --key 17.6:UP:0.1 --key 18:UP:0.1 --key 19:UP:0.2 --key 20:SHUTTER:0.2 --key 21:UP:1.5 --key 23:SHUTTER:0.2 \
     --key 24:DOWN:0.2 --key 25:SHUTTER:0.2 --key 26:SHUTTER:0.2 --key 27:SHUTTER:0.2 --key 28:SHUTTER:0.2 --key 29:SHUTTER:0.2 --seconds 31 \
     --shot 5.7:emu-out/zoom-start.png --shot 6.3:emu-out/zooming.png --shot 11.9:emu-out/zoomed.png --shot 13.95:emu-out/zoom-fading.png --shot 14.6:emu-out/zoom-after.png --shot 22.8:emu-out/date.png > emu-out/hold.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-usb.img
-$EMU --sd emu-out/card-usb.img --usb emu-out/usb-disk --usb-reader --key 3.6:DOWN:0.1 --key 4:DOWN:0.1 --key 4.4:DOWN:0.1 --key 4.8:DOWN:0.1 --key 5.2:SHUTTER:0.2 --key 5.7:SHUTTER:0.2 --seconds 14 \
+$EMU --sd emu-out/card-usb.img --usb emu-out/usb-disk --usb-reader --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.2:DOWN:0.1 --key 4.6:DOWN:0.1 --key 5:DOWN:0.1 --key 5.3:SHUTTER:0.2 --key 5.7:SHUTTER:0.2 --seconds 14 \
     --shot 3.5:emu-out/menu-usb.png --shot 5.6:emu-out/computer.png --shot 6.4:emu-out/usb.png --shot 13.5:emu-out/usb-over.png > emu-out/usb.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-play.img
 $EMU --paper-sensor present --sd emu-out/card-play.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 7.5:BACK:0.2 \
@@ -62,7 +64,7 @@ $EMU --dvp-ms 83 --sd emu-out/card-video.img --sd-out emu-out/card-video-after.i
     --key 23:M:0.2 --key 24:UP:0.2 --key 25:SHUTTER:0.2 --key 26:BACK:0.2 --seconds 28 --shot 5.5:emu-out/video.png --shot 6.5:emu-out/exposure.png \
     --shot 11.5:emu-out/recording.png --shot 17.5:emu-out/play-film.png --shot 19.5:emu-out/playing.png --shot 27.5:emu-out/menu4.png > emu-out/video.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-webcam.img
-$EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --usb-reader --key 3.6:DOWN:0.1 --key 4:DOWN:0.1 --key 4.4:DOWN:0.1 --key 4.8:DOWN:0.1 --key 5.2:SHUTTER:0.2 --key 5.5:DOWN:0.1 --key 5.8:SHUTTER:0.2 \
+$EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --usb-reader --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.2:DOWN:0.1 --key 4.6:DOWN:0.1 --key 5:DOWN:0.1 --key 5.3:SHUTTER:0.2 --key 5.5:DOWN:0.1 --key 5.8:SHUTTER:0.2 \
     --key 9:M:0.2 --key 10:BACK:0.2 --seconds 13 --shot 8.8:emu-out/webcam.png --shot 9.9:emu-out/webcam-selfie.png --shot 12.5:emu-out/webcam-over.png > emu-out/webcam.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-thm.img
 # (five bad readings of 16 ms: a line takes about 30 ms, and one window alone is met or missed by chance)
@@ -71,8 +73,8 @@ $EMU --dvp-ms 83 --paper-sensor present --sd emu-out/card-thm.img --sd-out emu-o
     --key 17:SHUTTER:0.2 --key 22:DOWN:0.2 --key 23:PRINT:0.2 --adc1-at 30:1023 --adc1-at 30.016:812 --adc1-at 31.021:1023 --adc1-at 31.037:812 --adc1-at 32.01:1023 --adc1-at 32.026:812 --adc1-at 33.007:1023 --adc1-at 33.023:812 --adc1-at 34.019:1023 --adc1-at 34.035:812 --key 45:PRINT:0.2 --adc1-at 50:1023 --seconds 56 \
     --shot 55:emu-out/thm.png > emu-out/thm.log 2>&1 || true &
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-format.img PHOTO/PHO00007.JPG=@old > /dev/null
-$EMU --sd emu-out/card-format.img --sd-out emu-out/card-format-after.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 \
-    --key 5:UP:0.1 --key 5.5:UP:0.1 --key 6:SHUTTER:0.2 --key 7:UP:0.1 --key 8:SHUTTER:0.2 --key 10:BACK:0.2 --key 10.6:UP:0.1 --key 11.2:SHUTTER:0.2 --seconds 14 \
+$EMU --sd emu-out/card-format.img --sd-out emu-out/card-format-after.img --key 3:DOWN:0.1 --key 3.3:DOWN:0.1 --key 3.6:DOWN:0.1 --key 3.9:DOWN:0.1 --key 4.3:SHUTTER:0.2 \
+    --key 5:UP:0.1 --key 5.5:UP:0.1 --key 6:SHUTTER:0.2 --key 7:UP:0.1 --key 8:SHUTTER:0.2 --key 10:BACK:0.2 --key 10.4:UP:0.1 --key 10.8:UP:0.1 --key 11.2:SHUTTER:0.2 --seconds 14 \
     --shot 7.5:emu-out/format-ask.png --shot 9.5:emu-out/formatted.png > emu-out/format.log 2>&1 || true &
 python3 ../apx/tools/check_resume.py make emu-out/resume.avi
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-resume.img VIDEO/MOV00001.AVI=emu-out/resume.avi > /dev/null
@@ -87,6 +89,27 @@ for film in seek cut; do
         --key 7:UP:0.2 --key 9:UP:1.5 --key 12:DOWN:5 --key 19:SHUTTER:0.2 --key 20:UP:0.2 --key 23:SHUTTER:0.2 --key 25:UP:5 --seconds 33 \
         --shot 22:emu-out/$film-paused.png --shot 6.5:emu-out/$film-playing.png > emu-out/$film.log 2>&1 || true &
 done
+# Applications: a damaged program refused, one started, left with POWER held: the camera comes back. Without camera.elf on the card, the launcher does.
+head -c 100000 ../demo/build/demo.elf > emu-out/broken.elf
+APPS="APPS/demo.elf=../demo/build/demo.elf APPS/broken.elf=emu-out/broken.elf APPS/launcher.elf=../launcher/build/launcher.elf"
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-apps.img APPS/camera.elf=build/camera.elf $APPS > /dev/null
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-home.img $APPS > /dev/null
+for card in apps home; do
+    $EMU --sd emu-out/card-$card.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 8:DOWN:0.2 \
+        --key 9.5:SHUTTER:0.2 --key 15:POWER:4 --key 25:SHUTTER:0.2 --key 27:BACK:0.2 --key 28:POWER:3 --seconds 33 \
+        --shot 5.5:emu-out/$card.png --shot 7:emu-out/$card-broken.png --shot 23:emu-out/$card-back.png > emu-out/$card.log 2>&1 || true &
+done
+# a film with no picture (a recording cut off at its start) and a file that is no film; a recording stopped before its first picture
+python3 ../apx/tools/check_resume.py make emu-out/whole.avi 2
+# cut just after the start of the frames' list: a header and no picture
+head -c "$(python3 -c "print(open('emu-out/whole.avi','rb').read().index(b'movi') + 4)")" emu-out/whole.avi > emu-out/empty.avi
+printf 'this is no film\n' > emu-out/junk.avi
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-films.img VIDEO/MOV00001.AVI=emu-out/junk.avi VIDEO/MOV00002.AVI=emu-out/empty.avi > /dev/null
+$EMU --sd emu-out/card-films.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 4:SHUTTER:0.2 --key 6:UP:0.2 --seconds 9 \
+    --shot 5:emu-out/film-empty.png --shot 7:emu-out/film-junk.png > emu-out/films.log 2>&1 || true &
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-short.img > /dev/null
+$EMU --dvp-ms 1500 --sd emu-out/card-short.img --sd-out emu-out/card-short-after.img --key 3:DOWN:0.1 --key 3.5:SHUTTER:0.2 --key 6:SHUTTER:0.2 \
+    --key 6.45:SHUTTER:0.1 --seconds 10 > emu-out/short.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --seconds 66 > emu-out/idle.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66 > emu-out/plugged.log 2>&1 || true &
 wait
@@ -108,6 +131,11 @@ expect nocard 'card: NoCard' 'page settings' 'settings not saved' 'page photo' '
 
 expect play 'PHO00002.JPG written' 'page play back' 'play back: 2 files' 'PHO00001.JPG deleted' 'print Ok(Report { lines: 512' 'page menu'
 expect video 'page video' 'recording MOV00001.AVI' 'MOV00001.AVI: [0-9]* frames' 'page play back' 'play back: 1 files' 'playing /VIDEO/MOV00001.AVI' 'played to' 'MOV00001.AVI deleted' 'page menu'
+expect apps 'page applications' '2 applications' 'broken.elf not started: Damaged' 'starting demo.elf' 'back to the launcher' 'camera: build' 'page applications' '2 applications' 'page menu' 'apx: power off'
+expect home 'page applications' 'broken.elf not started: Damaged' 'starting demo.elf' 'back to the launcher' 'launcher: build'
+expect films 'play back: 2 files' 'MOV00002.AVI: Film vide' 'MOV00001.AVI: Film illisible'
+expect short 'recording MOV00001.AVI' 'MOV00001.AVI has no picture: removed, Ok'
+! python3 $ROOT/emu/tools/mkfat32.py --list emu-out/card-short-after.img | grep -q 'MOV0' || echo 'PROBLEM: short: the empty film is still on the card'
 expect format 'page settings' 'card formatted' 'settings saved' 'play back: 0 files'
 expect usb 'apx: live disk: on' 'page computer' 'page usb disk' 'apx: live disk: off' 'disk ready' 'wrote 8 blocks and read them back: same' 'apx: usb disk: over, .* 0 errors' 'apx: live disk: on' 'page menu'
 expect webcam 'page computer' 'page webcam' 'apx: live disk: off' 'camera: webcam' 'vendor request INFO: status 0: .*"link":"usb webcam"' 'frame 640x480 of' 'lens Selfie' 'webcam over' 'apx: live disk: on' 'page menu'

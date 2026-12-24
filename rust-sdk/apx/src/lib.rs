@@ -43,9 +43,13 @@ pub mod capture;
 pub mod card;
 #[cfg(feature = "clock")]
 pub mod clock;
+pub mod code;
 pub mod console;
 pub mod display;
 mod exit;
+/// For a program that starts another one itself (with the launcher's kernel): [`put_away`] and [`card_off`] before it does.
+#[cfg(feature = "card")]
+pub use exit::{card_off, put_away};
 #[cfg(feature = "flash")]
 pub mod flash;
 #[cfg(feature = "global-allocator")]

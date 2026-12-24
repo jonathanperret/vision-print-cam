@@ -11,7 +11,7 @@ use crate::ui::{self, Canvas, Icon, Planes, Style};
 use alloc::{borrow::Cow, format, vec::Vec};
 use apx::{
     Board, Key,
-    avi::{PlayState, Player},
+    avi::{AviError, PlayState, Player},
     jpeg::{Picture, Rect},
     println,
     time::Instant,
@@ -114,8 +114,8 @@ impl Playback {
     fn print(&mut self, board: &mut Board, s: &Settings, store: &mut Store, photography: &mut Photography) {
         let t = s.lang.text();
         // the screen's picture without the words on it
-        if !self.decode(store) {
-            return self.say(t.card_error);
+        if let Err(why) = self.decode(store, t) {
+            return self.say(why);
         }
         if let Err(e) = store.decode_page(&self.files[self.at].name, photography.page()) {
             println!("camera: not printed: {e}");
@@ -127,17 +127,16 @@ impl Playback {
         }
     }
 
-    /// The photo, or the first picture of the film, into the screen's picture.
-    fn decode(&mut self, store: &mut Store) -> bool {
+    /// The photo, or the first picture of the film, into the screen's picture. `Err`: what to say instead.
+    fn decode(&mut self, store: &mut Store, t: &'static Texts) -> Result<(), &'static str> {
         let item = &self.files[self.at];
-        let result = if item.film { first_picture(item, store, &mut self.picture) } else { store.decode(&item.name, &mut self.picture) };
-        match result {
-            Ok(()) => true,
-            Err(e) => {
-                println!("camera: {}: {e}", item.name);
-                false
-            }
+        if item.film {
+            return first_picture(item, store, &mut self.picture, t).inspect_err(|why| println!("camera: {}: {why}", item.name));
         }
+        store.decode(&item.name, &mut self.picture).map_err(|e| {
+            println!("camera: {}: {e}", item.name);
+            t.card_error
+        })
     }
 
     /// Plays the film to its end, or until BACK.
@@ -149,7 +148,7 @@ impl Playback {
             Ok(player) => player,
             Err(e) => {
                 println!("camera: {path}: {e:?}");
-                return self.say(t.card_error);
+                return self.say(film_trouble(t, e));
             }
         };
         player.volume(s.volume as u32 * 100 / VOLUME_MAX as u32);
@@ -237,19 +236,18 @@ impl Playback {
     /// Draws the page and returns it, to be shown.
     pub fn draw(&mut self, s: &Settings, store: &mut Store, photography: &mut Photography) -> &Picture {
         let t = s.lang.text();
-        let shown = !self.files.is_empty() && self.decode(store);
-        if !shown {
+        let shown = if self.files.is_empty() { Err(self.failed.unwrap_or(t.no_files)) } else { self.decode(store, t) };
+        if shown.is_err() {
             self.picture.clear_black();
         }
         let torn = photography.tearing();
         let (luma, chroma) = self.picture.planes_mut_both();
         let d = &mut Planes(luma, chroma);
-        if !shown {
-            let text = if self.files.is_empty() { self.failed.unwrap_or(t.no_files) } else { t.card_error };
+        if let Err(text) = shown {
             ui::centred(d, &TEXT, text, 160, 112, Style::Text);
         }
         // a film says which key plays it
-        if shown && self.files[self.at].film && self.asking.is_none() {
+        if shown.is_ok() && self.files[self.at].film && self.asking.is_none() {
             d.shade(128, 88, 64, 64);
             ui::icon(d, Icon::Play, 136, 96, 3, Style::Title);
             d.key(apx::keyicon::Icon::Shutter, apx::keyicon::IconSize::Large, 150, 160, Style::Text);
@@ -306,9 +304,17 @@ fn position(picture: &mut Picture, at: u32, length: u32) {
     d.rect(x, 223, done, 6, Style::Title);
 }
 
-fn first_picture(item: &Item, store: &mut Store, picture: &mut Picture) -> Result<(), &'static str> {
-    let (card, jpeg) = store.media().ok_or("no card")?;
-    let mut player = Player::open(card, &item.path()).map_err(|_| "not a film this camera plays")?;
+/// Only a card that did not answer is a card error: a film can be empty (a recording cut off before its first picture) or not one.
+fn film_trouble(t: &'static Texts, e: AviError) -> &'static str {
+    match e {
+        AviError::Card(e) => card_trouble(t, e),
+        _ => t.film_bad,
+    }
+}
+
+fn first_picture(item: &Item, store: &mut Store, picture: &mut Picture, t: &'static Texts) -> Result<(), &'static str> {
+    let (card, jpeg) = store.media().ok_or(t.no_card)?;
+    let mut player = Player::open(card, &item.path()).map_err(|e| film_trouble(t, e))?;
     player.without_sound();
     let from = Instant::now();
     loop {
@@ -316,7 +322,9 @@ fn first_picture(item: &Item, store: &mut Store, picture: &mut Picture) -> Resul
         match player.poll(jpeg, picture, Rect::SCREEN) {
             Ok(PlayState::Frame) => return Ok(()),
             Ok(PlayState::Waiting | PlayState::Paused) if from.ms_since() < 1000 => {}
-            _ => return Err("no picture"),
+            Ok(PlayState::Ended) if player.bad() == 0 => return Err(t.film_empty),
+            Ok(_) => return Err(t.film_bad),
+            Err(e) => return Err(film_trouble(t, e)),
         }
     }
 }

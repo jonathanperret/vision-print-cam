@@ -26,6 +26,9 @@ BACKEND   ?= $(RUST_GCC)/target/release/librustc_codegen_gcc.$(DYLIB)
 TARGET_JSON := $(abspath ../or1k-appotech-none.json)
 TARGET_NAME := $(basename $(notdir $(TARGET_JSON)))
 PROFILE   ?= release
+# absolute: the launcher's Makefile names its targets so
+LAUNCHER := $(abspath ../launcher)
+KERNEL_NAMES := $(LAUNCHER)/build/kernel-names.ld
 RUST_LIB  := target/$(TARGET_NAME)/$(PROFILE)/libvpc_camera_app.a
 
 OPT_SDK  ?= -Os
@@ -42,7 +45,7 @@ SDK_S   := clock_pair.S hwmuldiv.S
 SDK_OBJS := $(patsubst %.c,$(BUILD)/sdk/%.o,$(SDK_C)) $(patsubst %.S,$(BUILD)/sdk/%.o,$(SDK_S)) $(patsubst %.c,$(BUILD)/fat/%.o,$(FAT_C))
 TINYUSB := $(SDK)/third_party/tinyusb/src
 TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_device.o $(BUILD)/tusb/video_device.o $(BUILD)/tusb/uvc.o $(BUILD)/tusb/uac.o $(BUILD)/tusb/tusb.o $(BUILD)/tusb/tusb_fifo.o $(BUILD)/tusb/usbd.o
-RUST_SRCS := $(wildcard src/*.rs ../apx/src/*.rs ../apx/src/jpeg/*.rs ../apx/src/avi/*.rs ../apx/src/keyicon/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
+RUST_SRCS := $(LAUNCHER)/src/kernel.rs $(LAUNCHER)/src/thumbnail.rs $(wildcard $(LAUNCHER)/kernel/src/*.rs) $(LAUNCHER)/kernel/Cargo.toml $(LAUNCHER)/kernel/kernel.ld $(wildcard src/*.rs ../apx/src/*.rs ../apx/src/jpeg/*.rs ../apx/src/avi/*.rs ../apx/src/keyicon/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
     $(addprefix $(SDK)/third_party/fatfs/,$(FAT_C) ff.h ffconf.h diskio.h) \
@@ -99,6 +102,11 @@ $(BUILD)/tusb/video_device.o: $(TINYUSB)/class/video/video_device.c | $(BUILD)/t
 $(BUILD)/libappotech.a: $(SDK_OBJS) $(TUSB_UNIT)
 	rm -f $@ && $(AR) rcs $@ $^
 
+# The card launcher's kernel, which starts the programs of the Applications page: built by the launcher's Makefile, carried as data
+# (build/kernel.bin, src/apps.rs), its functions' addresses in kernel-names.ld.
+$(KERNEL_NAMES): FORCE
+	$(MAKE) -C $(LAUNCHER) build/kernel.o build/kernel-names.ld
+
 # apx's sensor tables (../apx/src/stock_tables.rs) against this camera's dump.
 $(BUILD)/tables.stamp: ../apx/tools/gen_tables.py ../apx/src/stock_tables.rs $(DUMP) | $(BUILD)
 	python3 ../apx/tools/gen_tables.py --check && touch $@
@@ -106,15 +114,15 @@ $(BUILD)/tables.stamp: ../apx/tools/gen_tables.py ../apx/src/stock_tables.rs $(D
 RUSTFLAGS := -Zcodegen-backend=$(BACKEND) -Cpanic=abort \
     -Cllvm-args=-mappotech -Cllvm-args=-fno-delayed-branch -Cllvm-args=-fno-pic
 
-$(RUST_LIB): $(RUST_SRCS) $(BUILD)/tables.stamp $(BUILD)/buildid.stamp
+$(RUST_LIB): $(RUST_SRCS) $(KERNEL_NAMES) $(BUILD)/tables.stamp $(BUILD)/buildid.stamp
 	APX_BUILD_ID=$(BUILD_ID) CG_GCCJIT_LIBRARY_PATH=$(GCCJIT) PATH=$(abspath $(dir $(GCCJIT))../bin):$(PREFIX)/bin:$$PATH RUSTFLAGS='$(RUSTFLAGS)' \
 	    cargo +$(TOOLCHAIN) build $(if $(filter release,$(PROFILE)),--release) --target $(TARGET_JSON) \
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 
-$(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a ../apx/apx.ld
+$(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a $(KERNEL_NAMES) ../apx/apx.ld
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -T../apx/apx.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,-Map,$(BUILD)/$(NAME).map -o $@ \
-	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
+	    $(BUILD)/sdk/startup.o $(KERNEL_NAMES) -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
 	$(OBJDUMP) -d $@ > $(BUILD)/$(NAME).disasm
 	$(SIZE) $@
 
