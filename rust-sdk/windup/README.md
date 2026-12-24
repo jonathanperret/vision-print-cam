@@ -63,4 +63,4 @@ On the camera, build `6dfae1ab43e104a5`, from its log: title 24.3 frames per sec
 frame 42 ms, rules 3.7 ms and drawing 12.8 ms a frame; no sound underrun. A sheet of 436 lines: 27,904 pulses, longest 120 units, head supply
 on 9.5 s, thermistor 797 at the start, 748 at the lowest.
 
-Memory: 264 of the 2440 KB for the program, 945 of the 1536 KB for buffers and heap (`../apx/apx.ld`).
+Memory: 264 KB of program and 304 KB of printer buffers in the 2440 KB from `0x02180000`, 641 of the 1536 KB below it for the other buffers and the heap (`../apx/apx.ld`).
