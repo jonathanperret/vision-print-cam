@@ -14,8 +14,10 @@ Ran on the camera from the clip (owner, 2026-12-24). In the emulator: each of th
 30 frames per second while the list moves, 23 ms of work each, 14 of them the conversion of the picture. The log (`tools/apxd.py logs`) gives
 the same figures on the camera. The file headers are checked after the list is on the screen, one at a time.
 
-Memory: only the windows a clip can carry (`launcher.ld`). The SDK's loader must set aside what a new program puts over this one, at most
-504 KB, so the screen buffers are left out of what it protects; with them `DOOM.APX` is refused.
+Memory (`launcher.ld`): nothing is below `0x02151e00`, because a video clip can only fill the RAM from there up. The launcher is still running
+while it reads the chosen program from the card, so the parts of that program that belong where the launcher sits wait in low RAM until the
+end (`apx_app_launch`, in `appotech-sdk/src/app_launch.c`). There is room for 504 KB of them. The launcher's screen buffers are not kept
+intact during this: if they were, `DOOM.APX` would need more than that and be refused.
 
 The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `tools/gen_font.py`.
 
