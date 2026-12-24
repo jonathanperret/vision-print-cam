@@ -109,8 +109,7 @@ fn expired(deadline: u32) -> bool {
     ticks().wrapping_sub(deadline) as i32 >= 0
 }
 fn poll() {
-    service::poll();
-    service::waiting();
+    service::main();
 }
 fn wait_ms(ms: u32) {
     let end = ms_now().wrapping_add(ms);

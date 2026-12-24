@@ -67,19 +67,6 @@ fn page(frame: &mut Frame, title: &str, color: Idx, lines: &[String]) {
     }
 }
 
-/// The SDK's own lines about the video stream and its endpoint (`-DAPX_DCD_DIAG`), for a webcam that stopped sending.
-fn usb_state() {
-    unsafe extern "C" {
-        fn apx_uvc_diag();
-        fn apx_dcd_diag();
-    }
-    // SAFETY: they only read and print.
-    unsafe {
-        apx_uvc_diag();
-        apx_dcd_diag();
-    }
-}
-
 /// What the flash holds, read once at the start.
 struct FlashFacts {
     jedec: u32,
@@ -331,7 +318,6 @@ impl App {
         };
         let mut shown = None;
         let mut samples = [0i16; 256];
-        webcam.set_stall_report(usb_state);
         // A value just changed, over the picture; the camera's pictures a second tell what the exposure in use allows.
         let (mut label, mut labelled) = (String::new(), None::<Instant>);
         let (mut counted, mut rate) = ((Instant::now(), 0), 0);
