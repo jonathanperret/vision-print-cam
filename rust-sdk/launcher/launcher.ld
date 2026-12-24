@@ -1,5 +1,6 @@
-/* Memory map of the launcher: ../demo/demo.ld's windows only, so that a video clip can carry it (re/video/mkcodelaunch.py). What it
- * occupies here is what the loader must stage when it starts a program (appotech-sdk/src/app_launch.c): keep it small. */
+/* Memory map of the launcher. Everything is above 0x02151e00, because a video clip that starts it can only fill the RAM from there up
+ * (re/video/mkcodelaunch.py). What it occupies here is what the loader must set aside when it starts a program
+ * (appotech-sdk/src/app_launch.c): keep it small. */
 ENTRY(_start)
 MEMORY { RUNTIME (rwx) : ORIGIN = 0x02180000, LENGTH = 128K
          STACK (rw) : ORIGIN = 0x02200000, LENGTH = 16K
