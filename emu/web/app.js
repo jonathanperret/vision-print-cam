@@ -24,6 +24,14 @@ const PROGRAMS = {
         note: "DOOM, the nine levels of the shareware episode, read from the memory card: any key opens the menu, Space chooses. Up and Down arrows (UP, DOWN) walk, Left and " +
               "Right (BACK, M) turn, Space (SHUTTER) fires, Return (PRINT) opens doors, Esc (POWER) changes weapon, or opens the menu if held. " +
               "Walking, turning and firing go together." },
+    camera: { label: "Camera", files: ["camera.elf"], lab: PD1000_LAB, scene: true, ladder: "own",
+        card: { "APPS/camera.elf": "camera.elf", "APPS/Balade.elf": "drive.elf", "APPS/Grande Pagaille.elf": "pagaille.elf",
+            "APPS/Pocket 1000.elf": "pd1000.elf", "APPS/Poste à ressort.elf": "windup.elf" },
+        note: "The camera's own application, ours in place of the stock firmware's, in French (Réglages has the language): Up and Down arrows " +
+              "(UP, DOWN) choose, Space (SHUTTER) opens, Left arrow (BACK) returns. Photo: Space takes a picture, Return (PRINT) switches " +
+              "printing on or off, Right arrow (M) the other lens, Up and Down zoom. Voir shows the pictures and films, and Return prints one above the " +
+              "camera (its darkness curve is invented). Applications starts four games; Esc (POWER) held 3 s comes back from one. The memory card " +
+              "is made up by the page: what is saved on it is forgotten at a restart. The picture reaches the emulated sensor in grey." },
     rust: { label: "Rust hello", files: ["hello.elf"], lab: PAPER },
     demo: { label: "Rust demo", files: ["demo.elf"], lab: PAPER },
     pd1000: { label: "Pocket Dimensional 1000", files: ["pd1000.elf"], lab: PD1000_LAB, scene: true,

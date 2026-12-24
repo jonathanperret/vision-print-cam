@@ -6,5 +6,6 @@ set -eu
 cd "$(dirname "$0")"
 rm -rf web/assets; mkdir -p web/assets
 cp ../doom/image/doom.elf ../doom/image/doom.wad ../rust-sdk/example/build/hello.elf ../rust-sdk/demo/build/demo.elf ../rust-sdk/pd1000/build/pd1000.elf \
-   ../rust-sdk/drive/build/drive.elf ../rust-sdk/windup/build/windup.elf ../rust-sdk/pagaille/build/pagaille.elf ../dumps/stock-flash.bin ../dumps/bootrom.bin web/assets/
+   ../rust-sdk/drive/build/drive.elf ../rust-sdk/windup/build/windup.elf ../rust-sdk/pagaille/build/pagaille.elf ../rust-sdk/camera-app/build/camera.elf \
+   ../dumps/stock-flash.bin ../dumps/bootrom.bin web/assets/
 ls -l web/assets

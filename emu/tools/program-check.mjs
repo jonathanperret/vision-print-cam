@@ -23,6 +23,14 @@ const RUNS = [
         card: { "APPS/demo.elf": "rust-sdk/demo/build/demo.elf", "APPS/hello.elf": "rust-sdk/example/build/hello.elf" }, steps: [
         { at: 3.9, says: "launcher: card Ok(()), 2 programs", lit: 5000, what: "lists the two programs of its card" },
         { at: 9, says: "VPC-DEMO: MENU", lit: 20000, what: "SHUTTER starts the first of them" }] },
+    { name: "Camera, with a card", file: "rust-sdk/camera-app/build/camera.elf",
+        keys: "3:DOWN:0.15 3.5:DOWN:0.15 4:DOWN:0.15 4.6:SHUTTER:0.2 7:DOWN:0.15 7.5:UP:0.15 8.5:SHUTTER:0.2 15:POWER:3.5",
+        card: { "APPS/camera.elf": "rust-sdk/camera-app/build/camera.elf", "APPS/Balade.elf": "rust-sdk/drive/build/drive.elf",
+            "APPS/Poste à ressort.elf": "rust-sdk/windup/build/windup.elf" }, steps: [
+        { at: 2.9, says: "camera: build", lit: 20000, what: "shows its menu" },
+        { at: 6.5, says: "camera: 2 applications", lit: 20000, what: "Applications lists the two games of its card" },
+        { at: 14, says: "DRIVE: build", lit: 20000, what: "SHUTTER starts the first of them" },
+        { at: 25, says: "camera: build", lit: 20000, what: "POWER held comes back to the camera" }] },
     { name: "DOOM", file: "doom/image/doom.elf", keys: "4:SHUTTER:0.2 5:SHUTTER:0.2 6:SHUTTER:0.2 7:SHUTTER:0.2",
         card: { "APPS/doom.wad": "doom/image/doom.wad" }, steps: [
         { at: 3.9, says: "bytes always loaded", lit: 20000, what: "reads its data from the card and shows the title" },
