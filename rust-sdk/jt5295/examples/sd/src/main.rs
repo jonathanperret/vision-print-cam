@@ -1,6 +1,7 @@
 //! Tries the card's driver, sectors only: the card's last 512 sectors are OVERWRITTEN with random runs of every alignment, compared with a copy in
 //! RAM. Then it reads until the card is taken out, if `check.py` does so.
 #![no_std]
+#![no_main]
 extern crate alloc;
 use alloc::{format, vec, vec::Vec};
 use jt5295::{console, end, global::Global, println, sd, service, spr, time};

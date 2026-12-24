@@ -4,8 +4,9 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-[lib]
-crate-type = ["staticlib"]
+[[bin]]
+name = "audio"
+path = "src/main.rs"
 test = false
 bench = false
 
@@ -17,11 +18,5 @@ default = ["sound", "avi"]
 sound = []
 avi = []
 printer = []
-
-[profile.release]
-panic = "abort"
-opt-level = "s"
-debug = true
-codegen-units = 1
 
 [workspace]

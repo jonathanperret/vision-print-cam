@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""Runs build/sd-test.elf in the emulator on several cards, and compares what is in the card's image afterwards. Host only.
-    ../../build.sh . && python3 check.py"""
+"""Runs build/sd.elf in the emulator on several cards, and compares what is in the card's image afterwards. Host only.
+    cargo build && python3 check.py"""
 import random
 import re
 import subprocess
@@ -21,7 +21,7 @@ for name, options in CARDS.items():
     out = OUT / 'card-out.img'
     out.unlink(missing_ok=True)
     card = [] if options is None else ['--sd', OUT / 'card.img', '--sd-out', out, *(o.format(late=late) for o in options)]
-    log = subprocess.run([EMU, OUT / 'sd-test.elf', '--root', '.', '--seconds', '60', *card], capture_output=True, text=True, cwd=HERE)
+    log = subprocess.run([EMU, OUT / 'sd.elf', '--root', '.', '--seconds', '60', *card], capture_output=True, text=True, cwd=HERE)
     log = log.stdout + log.stderr
     lines = re.findall(r'\[uart +([\d.]+)s\] (.*)', log)
     text = '\n'.join(line for _, line in lines)

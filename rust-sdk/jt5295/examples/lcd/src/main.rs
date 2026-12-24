@@ -1,5 +1,6 @@
 //! The screen in both orders, a part of it, and the tearing effect. Every step shows about a second.
 #![no_std]
+#![no_main]
 extern crate alloc;
 use alloc::boxed::Box;
 use jt5295::{

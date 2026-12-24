@@ -2,6 +2,7 @@
 //! With a card in (`--sd`), apx's live disk first, 12 s long, during which the card "changes" once (`--usb-reader` reads it all the time); then the
 //! card itself as the disk.
 #![no_std]
+#![no_main]
 use jt5295::{
     console, end, println, sd, service,
     global::Global,

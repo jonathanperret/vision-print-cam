@@ -1,6 +1,7 @@
 //! The speaker and the microphone: single blocks, a stream, a stream that runs dry, the microphone at both rates with the speaker on, then
 //! `apx`'s synthesiser and video player, whose files are compiled in here. `check.py` reads the emulator's `--wav` of it.
 #![no_std]
+#![no_main]
 extern crate alloc;
 use alloc::{boxed::Box, vec::Vec};
 use jt5295::{
@@ -11,11 +12,8 @@ use jt5295::{
     },
     clock, console, end, spr,
 };
-pub(crate) use jt5295::println;
+pub(crate) use jt5295::{global, println};
 
-#[path = "../../../../apx/src/global.rs"]
-#[allow(dead_code)]
-mod global;
 #[path = "../../../../apx/src/avi/play.rs"]
 #[allow(dead_code)]
 mod play;

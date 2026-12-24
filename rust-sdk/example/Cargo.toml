@@ -2,6 +2,8 @@
 name = "hello-rust"
 version = "0.1.0"
 edition = "2024"
+description = "The smallest program with a picture and keys for the Vision Print Camera 211646, on jt5295 alone"
+publish = false
 
 [[bin]]
 name = "hello"
@@ -10,5 +12,6 @@ test = false
 bench = false
 
 [dependencies]
-# An unmodified no_std crate from crates.io, to see whether the GCC back end takes ordinary embedded Rust code.
+jt5295 = { path = "../jt5295" }
+# An unmodified no_std crate from crates.io.
 embedded-graphics = "0.8"

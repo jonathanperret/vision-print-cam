@@ -160,7 +160,8 @@ impl Program {
         for (n, w) in sector.iter_mut().enumerate() {
             *w = word(file, 4 * n);
         }
-        let header = format::Header::read(&sector, file.len() as u32).map_err(|refusal| match refusal {
+        let mut header = format::Header::EMPTY;
+        header.read(&sector, file.len() as u32).map_err(|refusal| match refusal {
             format::Refusal::NotElf => "not an ELF file for the camera",
             format::Refusal::NoNote => "an ELF file, but not a program as `vpc build` makes them: no note",
             format::Refusal::OtherBoard => "made for another board",

@@ -1,6 +1,7 @@
 //! The camera as a webcam with test pictures, two in turn for each size, and a tone of 1 kHz for its microphone. Over when the computer goes;
 //! then the debug link is back.
 #![no_std]
+#![no_main]
 use jt5295::{console, end, println, service, time, usb::video};
 
 #[panic_handler]

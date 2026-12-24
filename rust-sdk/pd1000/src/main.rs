@@ -849,7 +849,7 @@ pub extern "C" fn main() -> i32 {
     apx::hw::console::init();
     println!("PD1000: Pocket Dimensional 1000, build {}", apx::BUILD_ID);
     flush_uart();
-    usb::debug::start();
+    usb::start();
     keys::start();
     display::init();
     let end = ticks().wrapping_add(3 * TICKS_PER_S);

@@ -1,6 +1,7 @@
 //! The drivers of the board's small devices, and the files of `apx` over them: power chip, clock, flash, battery, keys, print head.
 //! It logs what it finds, then the keys until POWER. PRINT feeds the paper; SHUTTER prints 24 lines of grey, with the keys read meanwhile.
 #![no_std]
+#![no_main]
 #![feature(asm_experimental_arch)]
 #![allow(dead_code)]
 extern crate alloc;

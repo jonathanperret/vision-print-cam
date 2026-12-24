@@ -4,8 +4,9 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
-[lib]
-crate-type = ["staticlib"]
+[[bin]]
+name = "board"
+path = "src/main.rs"
 test = false
 bench = false
 
@@ -19,11 +20,5 @@ set-clock = []
 
 [dependencies]
 jt5295 = { path = "../.." }
-
-[profile.release]
-panic = "abort"
-opt-level = "s"
-debug = true
-codegen-units = 1
 
 [workspace]

@@ -629,7 +629,7 @@ pub extern "C" fn main() -> i32 {
     apx::hw::console::init();
     apx::println!("PREVIEW-RS: main");
     flush_uart();
-    usb::debug::start();
+    usb::start();
     apx::println!("PREVIEW-RS: usb up");
     flush_uart();
     keys::start();
