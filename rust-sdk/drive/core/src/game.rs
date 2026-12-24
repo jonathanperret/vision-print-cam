@@ -664,10 +664,12 @@ impl Game {
     pub fn draw(&mut self, buf: &mut Pixels) {
         self.draw_and(buf, &mut || {});
     }
-    /// Draws, and calls `between` every few milliseconds meanwhile.
+    /// Draws, and calls `between` about every half millisecond meanwhile.
     pub fn draw_and(&mut self, buf: &mut Pixels, between: &mut dyn FnMut()) {
         self.view(buf, between);
+        between();
         hud::draw(self, buf);
+        between();
     }
     /// The 3D view alone.
     pub fn town(&mut self, buf: &mut Pixels) {

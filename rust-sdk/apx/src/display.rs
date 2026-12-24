@@ -259,7 +259,7 @@ impl Display {
         self.present_and(frame, &mut || {})
     }
 
-    /// [`present`](Self::present), calling `between` about every millisecond of the conversion (not for a tear-free picture).
+    /// [`present`](Self::present), calling `between` about every half millisecond of the conversion (not for a tear-free picture).
     pub fn present_and(&mut self, frame: &Frame, between: &mut dyn FnMut()) -> bool {
         if !self.ready {
             return false;
@@ -488,7 +488,7 @@ impl Display {
         // the assertion makes sure, since the CPU skips an unaligned access without a word.
         let ((a, src, b), (c, y, d), (e, vu, f)) = unsafe { (src.align_to::<u32>(), y.align_to_mut::<u32>(), vu.align_to_mut::<u32>()) };
         assert!(a.len() + b.len() + c.len() + d.len() + e.len() + f.len() == 0);
-        const PART: usize = WIDTH / 4 * 30; // rows
+        const PART: usize = WIDTH / 4 * 16; // rows
         for ((src, y), vu) in src.chunks(PART).zip(y.chunks_mut(PART)).zip(vu.chunks_mut(PART / 2)) {
             nv21::convert::<{ WIDTH / 4 }>(&self.table, src, y, vu);
             between();

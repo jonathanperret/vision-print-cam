@@ -150,27 +150,3 @@ pub(crate) fn read_through() {
         unsafe { sys::apx_buttons_poll() };
     }
 }
-
-/// One reading of the ladder now, about 0.1 ms: the driver itself takes one every 5 ms. `None` if the converter is busy with something else.
-pub(crate) fn read_now() -> Option<u16> {
-    const BUTTONS: u32 = 1; // adc.h, APX_ADC_BUTTONS
-    const LADDER: u32 = 3;
-    let start = crate::time::Instant::now();
-    // SAFETY: the SDK's own calls. Begun and ended here, the conversion is never seen by the keys' driver, whose own is let finish first.
-    unsafe {
-        while sys::apx_adc_begin(BUTTONS, LADDER) != 0 {
-            if start.ticks_since() > 8 {
-                return None;
-            }
-            sys::apx_buttons_poll();
-        }
-        let mut value = 0;
-        loop {
-            match sys::apx_adc_result(BUTTONS, &mut value) {
-                0 => {}
-                1 => return Some(value),
-                _ => return None,
-            }
-        }
-    }
-}

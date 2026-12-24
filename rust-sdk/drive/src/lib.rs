@@ -72,7 +72,9 @@ impl Audio {
         self.last = SoundState { engine, ..s };
     }
     /// The horn alone, now, in the middle of the work for a picture.
+    #[inline(always)]
     fn now(&mut self, keys: &mut Wheel, driving: bool) {
+        keys.poll();
         let now = driving && keys.horn();
         if now != self.last.horn {
             self.horn(now, self.last.horn);
@@ -112,33 +114,39 @@ struct Wheel {
     last: Instant,
     held: Held,
     beside: BesideUp,
-    /// The horn's own look at the keys: the last one, and since when it has found SHUTTER before the decoder.
-    looked: Instant,
+    reader: multikeys::Reader,
+    polls: u32,
+    /// When the horn found SHUTTER, before the decoder.
     early: Option<Instant>,
 }
 impl Wheel {
     fn new() -> Self {
         let decoder = Decoder::new(&Calibration::this_camera(Wiring::OwnResistors), KeySet::ALL, 2, Rules::DEFAULT);
-        Wheel { decoder, last: Instant::now(), held: Held(0), beside: BesideUp::new(), looked: Instant::now(), early: None }
+        Wheel { decoder, last: Instant::now(), held: Held(0), beside: BesideUp::new(), reader: multikeys::Reader::new(), polls: 0, early: None }
     }
     /// Whether the horn sounds: on within a few milliseconds; off when the decoder says so.
-    fn horn(&mut self) -> bool {
-        if self.held.has(Held::SHUTTER) {
-            self.early = None;
-            return true;
-        }
-        if self.early.is_none() && self.looked.ticks_since() >= 80 {
-            // every 2.5 ms
-            self.looked = Instant::now();
-            self.early = multikeys::shutter_now().then(Instant::now);
-        }
-        // the decoder has it within 50 ms, or it was nothing
-        self.early = self.early.filter(|t| t.ms_since() < 50);
-        self.early.is_some()
+    fn horn(&self) -> bool {
+        self.held.has(Held::SHUTTER) || self.early.is_some()
     }
-    /// Takes a reading when one is due, every 6 ms. Three must agree.
-    fn poll(&mut self, keys: &apx::Keys) {
-        let Some(raw) = multikeys::next_reading(&mut self.last, keys) else { return };
+    /// Call it as often as possible, it takes some microseconds. The horn looks at every reading, the decoder at one every 6 ms; three
+    /// must agree.
+    #[inline(always)]
+    fn poll(&mut self) {
+        let Some(raw) = self.reader.poll() else { return };
+        if self.early.is_none() && !self.held.has(Held::SHUTTER) && self.reader.is_shutter(raw) {
+            self.early = Some(Instant::now());
+        }
+        // (the clock is a call, so not every time)
+        self.polls = self.polls.wrapping_add(1);
+        if self.polls % 4 == 0 && self.last.ticks_since() >= 180 {
+            self.settle(raw);
+        }
+    }
+    #[inline(never)]
+    fn settle(&mut self, raw: u16) {
+        self.last = Instant::now();
+        // the decoder has found SHUTTER within 50 ms, or it was nothing
+        self.early = self.early.filter(|t| t.ms_since() < 50);
         self.decoder.feed(raw);
         let set = self.decoder.keys();
         self.held = Held(if set.has(KeySet::UP) && !set.has(KeySet::POWER) {
@@ -213,7 +221,7 @@ pub extern "C" fn main() -> i32 {
 
         // keys: read here and while the picture is drawn
         apx::service();
-        keys.poll(&board.keys);
+        keys.poll();
         while board.keys.next_event().is_some() {} // the decoder reads the ladder itself
         let held = keys.held;
         let driving = game.screen == Screen::Drive;
@@ -246,6 +254,7 @@ pub extern "C" fn main() -> i32 {
             if held_print.get_or_insert_with(Instant::now).ms_since() >= 1000 {
                 held_print = None;
                 if let (Ok(printer), Some(page)) = (&mut printer, &mut page) {
+                    keys.reader.stop();
                     print(&mut board, &mut game, printer, page, &colours);
                     audio.last = SoundState::default();
                     keys = Wheel::new();
@@ -265,9 +274,7 @@ pub extern "C" fn main() -> i32 {
         let t = Instant::now();
         // a picture takes up to 80 ms: the keys are read meanwhile, and the horn does not wait for its end
         let driving = game.screen == Screen::Drive;
-        let board_keys = &board.keys;
         game.draw_and(board.frame.pixels_mut(), &mut || {
-            keys.poll(board_keys);
             audio.now(&mut keys, driving);
         });
         let drawn = t.us_since();
@@ -275,7 +282,7 @@ pub extern "C" fn main() -> i32 {
         meter.draw_most = meter.draw_most.max(drawn);
         meter.polygons = meter.polygons.max(game.work().0);
         apx::service();
-        keys.poll(&board.keys);
+        keys.poll();
         let t = Instant::now();
         board.display.present_and(&board.frame, &mut || audio.now(&mut keys, driving));
         meter.send += t.us_since() as u64;
