@@ -11,11 +11,13 @@ extern crate alloc;
 
 use alloc::{format, string::String, vec, vec::Vec};
 use apx::{Key, println};
-use vpc_flashwrite::{PAGE, SECTOR, SETTINGS, Screen, before, crc, inflate, read, sector, spi};
+use vpc_flashwrite::{PAGE, SECTOR, SETTINGS, Screen, before, crc, inflate, read, sector, since, spi};
 
 /// The stock flash below the settings, deflated (build.rs).
 static STOCK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/stock.deflate"));
 const MAGIC_AT: u32 = 4;
+/// The checksum of the dump's 0 to 0x1f7fff.
+const STOCK_CRC: u32 = 0x64fc_98f5;
 /// Everything this program can change.
 const ALLOWED: spi::Allowed = spi::Allowed { sectors: &[0..SETTINGS as u32], words: &[] };
 
@@ -115,6 +117,9 @@ fn run(screen: &mut Screen) -> Result<(), (String, &'static str)> {
     })
     .inflate(&mut stock)
     .ok_or_else(|| early("the stock copy in this program is damaged".into()))?;
+    if crc(0, &stock) != STOCK_CRC {
+        return Err(early("the stock copy in this program is damaged".into()));
+    }
     before(screen).map_err(early)?;
     screen.say("comparing the flash with stock, twice...");
     let differ = differing(screen, &stock).map_err(early)?;
@@ -137,7 +142,8 @@ fn run(screen: &mut Screen) -> Result<(), (String, &'static str)> {
     }
     jt5295::usb::debug::hold(true);
     screen.clear();
-    screen.say("WRITING. Do not switch off.");
+    screen.say("WRITING. Do not switch off, do not touch POWER.");
+    let started = jt5295::time::ticks();
     println!("FW mailbox {:08x} {}", &raw const MAILBOX as u32, PAGE);
     let mut passes = 0;
     loop {
@@ -153,6 +159,8 @@ fn run(screen: &mut Screen) -> Result<(), (String, &'static str)> {
                 if passes < 4 || passes % 50 == 0 {
                     screen.say(format!("pass {passes}: {why}"));
                     screen.say("HEADER OUT: DO NOT SWITCH OFF. Trying again.");
+                    // a computer may now send us to the loader: without a header the camera stays there
+                    jt5295::usb::debug::hold(false);
                 }
                 let start = jt5295::time::ticks();
                 while jt5295::time::ticks().wrapping_sub(start) < jt5295::time::ms(500) {
@@ -162,6 +170,7 @@ fn run(screen: &mut Screen) -> Result<(), (String, &'static str)> {
             }
         }
     }
+    screen.say(format!("written in {}", since(started)));
     Ok(())
 }
 
@@ -169,7 +178,7 @@ fn run(screen: &mut Screen) -> Result<(), (String, &'static str)> {
 pub extern "C" fn main() -> i32 {
     let mut screen = Screen::new();
     match run(&mut screen) {
-        Ok(()) => screen.end(&["DONE: the flash is stock again, read back.", "Power may be cut."]),
-        Err((why, state)) => screen.end(&[&format!("STOPPED: {why}"), state]),
+        Ok(()) => screen.end(&["DONE: the flash is stock again, read back.", "Power may be cut."], true),
+        Err((why, state)) => screen.end(&[&format!("STOPPED: {why}"), state], true),
     }
 }

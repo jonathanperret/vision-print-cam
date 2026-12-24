@@ -143,6 +143,7 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--restart` | | on a watchdog reset that a program asks for, the camera switches on again from the flash (default: the run ends). That the RAM, the on-chip RAM and the power chip keep their contents is **invented** |
 | `--from-flash` | | FILE.elf is started as `rust-sdk/flashboot` starts it, with r7 = `SPIB` |
 | `--flash-id HEX` | | what the flash chip answers to command `9f`: `5e4015` by default (read on this project's camera). Another 211646, Julien Dorra's, answers `856015` (their [DEVLOG.md](https://github.com/juliendorra/pocket-dimensional-1000/blob/main/DEVLOG.md)); our images built before 2026-12-23 refuse it. Only the identity changes, not the chip's behaviour |
+| `--flash-ms E,P` | | the flash chip is busy E ms after a sector erase and P ms after a page program | 0 by default; the status bit is the chip's, the times are the caller's |
 | `--flash-status HHHH`, `--flash-locked`, `--flash-fault ADDR:BIT:HOW` | | the chip's two status registers (block protection bits in the first stop programs and erases); a chip that ignores writes in silence; one bit that `wont-clear`, `wont-set` or is `weak` | **invented** ways of failing, to see what our writing code makes of them |
 | `--flash-out FILE` | | at the end of the run, writes the 2 MiB flash as the firmware left it, only if the firmware programmed or erased something. Refuses the file the flash was loaded from and `dumps/stock-flash.bin` |
 

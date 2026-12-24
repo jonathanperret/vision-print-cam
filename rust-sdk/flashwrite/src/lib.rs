@@ -89,16 +89,18 @@ impl Screen {
             }
         }
     }
-    /// For an end at which nothing is half done.
-    pub fn end(mut self, lines: &[&str]) -> ! {
+    /// The last screen. `may_leave`: whether POWER may end the program, which it must not while something is half done.
+    pub fn end(mut self, lines: &[&str], may_leave: bool) -> ! {
         jt5295::usb::debug::hold(false);
         for line in lines {
             self.say(*line);
         }
-        self.say("Hold POWER 3 s to leave.");
+        if may_leave {
+            self.say("Hold POWER 3 s to leave.");
+        }
         loop {
             self.serve();
-            if self.board.quit_asked() {
+            if may_leave && self.board.quit_asked() {
                 apx::exit();
             }
         }
@@ -194,13 +196,24 @@ fn power(screen: &mut Screen) -> Result<(), String> {
     Ok(())
 }
 
+/// Seconds and tenths since `start`, in ticks.
+pub fn since(start: u32) -> String {
+    let tenths = jt5295::time::ticks().wrapping_sub(start) / 3277;
+    format!("{}.{} s", tenths / 10, tenths % 10)
+}
+
 /// Erases and programs a sector until it reads back as `data`, a few times at most. `data` is not written if the sector holds it already.
 pub fn sector(screen: &mut Screen, allowed: &Allowed, at: usize, data: &[u8]) -> Result<(), String> {
     assert!(data.len() == SECTOR && at % SECTOR == 0);
     let mut got = vec![0; SECTOR];
     let mut why = String::new();
     for _ in 0..TRIES {
-        read(at, &mut got)?;
+        // a reading that fails counts as a try: it must not end a pass early
+        if let Err(e) = read(at, &mut got) {
+            why = e;
+            screen.serve();
+            continue;
+        }
         if got == data {
             return Ok(());
         }
@@ -214,7 +227,10 @@ pub fn sector(screen: &mut Screen, allowed: &Allowed, at: usize, data: &[u8]) ->
             Ok::<(), spi::Error>(())
         })();
         screen.serve();
-        read(at, &mut got)?;
+        if let Err(e) = read(at, &mut got) {
+            why = e;
+            continue;
+        }
         match done {
             Ok(()) if got == data => return Ok(()),
             Ok(()) => why = format!("sector {at:06x} reads back wrong"),

@@ -11,7 +11,7 @@ extern crate alloc;
 
 use alloc::{format, string::String, vec::Vec};
 use apx::Key;
-use vpc_flashwrite::{SECTOR, SETTINGS, Screen, before, crc, read, sector, spi, whole};
+use vpc_flashwrite::{SECTOR, SETTINGS, Screen, before, crc, read, sector, since, spi, whole};
 
 /// What `tools/flash_image.py payload` made: "VPIN", the number of sectors n, the checksum of each stock sector below the settings, then n
 /// times an address and 4096 bytes, and the checksum of all that. The program's sectors come first, then the copy's, then the starter's.
@@ -90,15 +90,27 @@ fn recognise(flash: &[u8], load: &Payload) -> Result<State, String> {
         }
         return Ok(State::Ours);
     }
-    // before the switch: the starter's sectors may hold stock, ours, or nothing
-    for i in STARTER.start as usize / SECTOR..STARTER.end as usize / SECTOR {
-        let at = (i * SECTOR) as u32;
-        let ours = wanted(STARTER).any(|&(a, data)| a == at && held(at) == data);
-        if !is_stock(i) && !ours && held(at).iter().any(|&b| b != 0xff) {
+    // Before the switch a write may have stopped anywhere in the starter's sectors. An erase only raises bits and a program only clears
+    // them down to what it writes: so every bit of what was being erased or written is still set. That is the stock sector (the copy's
+    // entry for this one) or ours.
+    let covers = |got: &[u8], base: &[u8]| got.iter().zip(base).all(|(g, b)| g & b == *b);
+    for &(at, stock) in wanted(COPY) {
+        let at = at - COPY.start + STARTER.start;
+        let ours = wanted(STARTER).any(|&(a, data)| a == at && covers(held(at), data));
+        if !covers(held(at), stock) && !ours {
             return Err(format!("sector {at:06x} is neither stock nor ours"));
         }
     }
     Ok(State::Stock)
+}
+
+/// The entry's word is neither stock nor the switch: an earlier run stopped in it. The camera may not start, and no message may say it does.
+static mut HALF: bool = false;
+const HALF_SAYS: &str = "SWITCH HALF WRITTEN: DO NOT SWITCH OFF.";
+
+fn half() -> bool {
+    // SAFETY: one core, no interrupts.
+    unsafe { HALF }
 }
 
 fn run(screen: &mut Screen) -> Result<(), (String, &'static str)> {
@@ -108,6 +120,9 @@ fn run(screen: &mut Screen) -> Result<(), (String, &'static str)> {
     let load = payload().map_err(early)?;
     before(screen).map_err(early)?;
     let flash = whole(screen).map_err(early)?;
+    let found = &flash[AT_ENTRY as usize..][..4];
+    // SAFETY: one core, no interrupts.
+    unsafe { HALF = found != ENTRY_STOCK && found != SWITCH }
     let state = recognise(&flash, &load).map_err(early)?;
     let writes: Vec<(u32, &[u8])> =
         load.sectors.iter().copied().filter(|&(at, data)| (state == State::Stock || PROGRAM.contains(&at)) && flash[at as usize..][..SECTOR] != *data).collect();
@@ -127,6 +142,14 @@ fn run(screen: &mut Screen) -> Result<(), (String, &'static str)> {
         screen.say(" then 4 bytes at 002618: the switch");
     }
     screen.say("Stock photo frames are lost. Settings, album kept.");
+    if !switch {
+        screen.say("Until the program is whole, the camera only");
+        screen.say("reaches the USB loader when it starts.");
+    }
+    if half() {
+        screen.say(HALF_SAYS);
+        screen.say("An earlier run stopped there. Write it now.");
+    }
     screen.say("Keep the cable in. Do not switch off.");
     screen.say("SHUTTER: write     BACK: leave");
     if screen.wait(&[Key::Shutter, Key::Back], true) == Key::Back {
@@ -134,8 +157,9 @@ fn run(screen: &mut Screen) -> Result<(), (String, &'static str)> {
     }
     jt5295::usb::debug::hold(true);
     screen.clear();
-    screen.say("WRITING. Do not switch off.");
+    screen.say("WRITING. Do not switch off, do not touch POWER.");
     screen.say("");
+    let started = jt5295::time::ticks();
     // What the sectors held is in `flash`, and goes back if something fails before the switch.
     let mut failed = None;
     let mut done = 0;
@@ -187,15 +211,21 @@ fn run(screen: &mut Screen) -> Result<(), (String, &'static str)> {
                 screen.say(format!("switch: {written:?}, reads {got:02x?}"));
             }
             // untouched: give up and leave stock as it starts. Part written: there is no way but on
-            if back.is_ok() && got == ENTRY_STOCK && tries >= vpc_flashwrite::TRIES {
+            if back.is_ok() && got == ENTRY_STOCK && tries >= vpc_flashwrite::TRIES && !half() {
                 return Err(("the switch cannot be written".into(), "Stock still starts. Power may be cut."));
             }
             if tries == vpc_flashwrite::TRIES {
-                screen.say("SWITCH HALF WRITTEN: DO NOT SWITCH OFF. Retrying.");
+                // SAFETY: one core, no interrupts.
+                unsafe { HALF = true }
+                screen.say(HALF_SAYS);
+                screen.say("It may not start now. Still retrying. If it goes");
+                screen.say("on, start the restorer over USB (ramlaunch.py).");
+                jt5295::usb::debug::hold(false);
             }
             screen.serve();
         }
     }
+    screen.say(format!("written in {}", since(started)));
     Ok(())
 }
 
@@ -203,7 +233,8 @@ fn run(screen: &mut Screen) -> Result<(), (String, &'static str)> {
 pub extern "C" fn main() -> i32 {
     let mut screen = Screen::new();
     match run(&mut screen) {
-        Ok(()) => screen.end(&["DONE, all read back.", "Power may be cut."]),
-        Err((why, state)) => screen.end(&[&format!("STOPPED: {why}"), state]),
+        Ok(()) => screen.end(&["DONE, all read back.", "Power may be cut."], true),
+        Err((why, _)) if half() => screen.end(&[&format!("STOPPED: {why}"), HALF_SAYS, "Run the installer again or the restorer, by USB."], false),
+        Err((why, state)) => screen.end(&[&format!("STOPPED: {why}"), state], true),
     }
 }
