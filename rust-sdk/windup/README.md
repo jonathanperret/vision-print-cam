@@ -17,12 +17,12 @@ UP or DOWN on the title.
 |---|---|---|
 | UP | walk while held | drive while held; let go, the car rolls to a halt |
 | DOWN | step back while held | brake; pressed again when standing: back up |
-| BACK, PRINT | turn left, right | steer left, right |
-| M | into the nearest car | out, when slow enough |
+| BACK, M | turn left, right | steer left, right |
+| PRINT | into the nearest car (let go of UP first) | out, when slow enough |
 | SHUTTER | roll a marble | horn: people and cars hurry away |
 | POWER | pause; held 3 s: the end, back to the launcher if it started the game, or else off | the same |
 
-Nothing moves with no key held (owner, 2026-12-24). Turning while UP is held is read as in `../drive`; PRINT beside UP is the weakest pair.
+Nothing moves with no key held (owner, 2026-12-24). Turning while UP is held is read as in `../drive`; PRINT beside UP is not read.
 
 The yellow arrow points to the parcel, the green one to its letter box. The mainspring (bottom left) runs down in 90 seconds; a delivery
 winds it by 33 seconds at first, 20 later on, and is worth 100 points times the deliveries in a row, up to 9. Taking a car with its driver
@@ -57,10 +57,13 @@ On the camera, the first version (`337974ec5b6b2fac`): 8.8 frames per second on 
 
 In the emulator, the first version and this one: title 14.3 and 25.4 frames per second; play 27 to 29 and 34 to 37. The rules went from 4.4 to
 2.7 ms a frame (32-bit products, each car looks ahead at every fourth step), drawing from 15 to 11 (letters kept as bits, tiles copied by
-words). `apx`'s conversion of the picture for the screen, 14.0 ms of each frame, takes about 9.4 since 2026-12-24 (`apx/src/nv21.rs`; both figures from the emulator). 
+words). `apx`'s conversion of the picture for the screen, 14.0 ms of each frame, takes about 9.4 since 2026-12-24 (`apx/src/nv21.rs`; both figures from the emulator).
+On the camera (2026-12-24, builds just before and after): 14.0 ms, then 8.5 on the title and 8.9 to 9.3 in play; title 19 and 27 to 29 frames per
+second, play 29 to 31 and 35 to 40. Not all of it is the conversion: the build before also drew its title more slowly (31 ms against 21 to 23,
+the same drawing code; seen twice, not explained). 
 
 On the camera, build `6dfae1ab43e104a5`, from its log: title 24.3 frames per second; play 25.7 to 33.3 over five-second windows, mean 31, longest
 frame 42 ms, rules 3.7 ms and drawing 12.8 ms a frame; no sound underrun. A sheet of 436 lines: 27,904 pulses, longest 120 units, head supply
 on 9.5 s, thermistor 797 at the start, 748 at the lowest.
 
-Memory: 1162 of the 2440 KB for the program, about 900 KB of it buffers; the heap has the 1536 KB below (`../apx/apx.ld`).
+Memory: 1167 of the 3976 KB for the program and its heap, about 900 KB of it buffers (`../apx/apx.ld`).

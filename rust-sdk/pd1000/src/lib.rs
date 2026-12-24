@@ -245,7 +245,7 @@ fn message(lines: &[&str], green: bool) {
     let n = lines.len() as i32;
     let mut y = 120 - n * 13;
     for (i, s) in lines.iter().enumerate() {
-        let x = (320 - s.len() as i32 * 12) / 2;
+        let x = (320 - lcd::label_width(s)) / 2;
         let ink = if i == 0 { if green { 0xbfe9 } else { 0xffff } } else { 0x5fff };
         lcd::label(d, x, y, s, ink);
         y += 26;
@@ -258,10 +258,10 @@ fn message(lines: &[&str], green: bool) {
 fn banner(top: &str, bottom: &str) {
     let d = rgb();
     lcd::fill(d, 0, 0, 320, 30, 0x0044);
-    lcd::label(d, (320 - top.len() as i32 * 12) / 2, 8, top, 0xbfe9);
+    lcd::label(d, (320 - lcd::label_width(top)) / 2, 8, top, 0xbfe9);
     if !bottom.is_empty() {
         lcd::fill(d, 0, 210, 320, 30, 0x0044);
-        lcd::label(d, (320 - bottom.len() as i32 * 12) / 2, 218, bottom, 0xffff);
+        lcd::label(d, (320 - lcd::label_width(bottom)) / 2, 218, bottom, 0xffff);
     }
     present();
     display_idle();
@@ -755,7 +755,7 @@ impl Game {
                 text(2),
                 text(3),
                 text(4),
-                self.t("PRESS PRINT TO PRINT", "PRINT POUR IMPRIMER"),
+                self.t("PRESS ⎙ TO PRINT", "⎙ POUR IMPRIMER"),
                 self.t("ANY OTHER KEY TO DROP", "AUTRE TOUCHE ABANDONNE"),
             ],
             true,
@@ -904,7 +904,7 @@ pub extern "C" fn main() -> i32 {
     if supply_found_high || printhead::supply_high() {
         printhead::strobe_low();
         cam.state = CamState::Aborted;
-        message(&["CHECK HARDWARE", "PRINT HEAD SUPPLY", "FOUND ON", "POWER 3S: END"], false);
+        message(&["CHECK HARDWARE", "PRINT HEAD SUPPLY", "FOUND ON", "⏻ 3S: END"], false);
     } else {
         printhead::strobe_low();
         printhead::cold_setup();
@@ -927,7 +927,7 @@ pub extern "C" fn main() -> i32 {
         message(&["POCKET", "DIMENSIONAL 1000", "RESONANCE CAMERA"], true);
         wait_ms(1200);
         if !cam.start(0) {
-            message(&["SENSOR UNAVAILABLE", "SHUTTER: TRY AGAIN"], false);
+            message(&["SENSOR UNAVAILABLE", "📷 TRY AGAIN"], false);
         }
     }
 
@@ -964,7 +964,7 @@ pub extern "C" fn main() -> i32 {
             if pressed & K_SHUTTER != 0 {
                 cam.restarts = 0;
                 if !cam.start(cam.lens) {
-                    message(&["SENSOR UNAVAILABLE", "SHUTTER: TRY AGAIN"], false);
+                    message(&["SENSOR UNAVAILABLE", "📷 TRY AGAIN"], false);
                 }
             }
             continue;
@@ -1000,7 +1000,7 @@ pub extern "C" fn main() -> i32 {
                 message(&[if lens != 0 { game.t("SELFIE LENS", "AUTOPORTRAIT") } else { game.t("FRONT LENS", "OBJECTIF AVANT") }], true);
                 cam.restarts = 0;
                 if !cam.start(lens) {
-                    message(&["SENSOR UNAVAILABLE", "SHUTTER: TRY AGAIN"], false);
+                    message(&["SENSOR UNAVAILABLE", "📷 TRY AGAIN"], false);
                 }
                 game.band = 0;
                 game.lock = 0;

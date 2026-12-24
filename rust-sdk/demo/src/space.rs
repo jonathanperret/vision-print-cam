@@ -149,7 +149,7 @@ pub fn run(sh: &mut Shell) {
         let f = &mut sh.board.frame;
         ui::header(f, "SPACE", &fps);
         ui::text(f, &format!("{}  {} EDGES  SPEED {}{}", solid.name, solid.edges.len(), speed, if spinning { "" } else { "  STOPPED" }), 8, 26, &FONT_7X13, ui::DIM);
-        ui::footer(f, "SHUTTER solid  UP/DOWN speed  M turn  BACK menu");
+        ui::footer(f, "📷 solid  △▽ speed  Ⓜ turn  ↩ menu");
         sh.end();
     }
 }

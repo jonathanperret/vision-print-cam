@@ -12,6 +12,10 @@ pub mod city;
 pub mod fixed;
 mod game;
 pub mod hud;
+/// The keys' icons, the pictures of the library (`apx::keyicon`), for this crate that does not depend on it.
+#[path = "../../../apx/src/keyicon/bits.rs"]
+#[allow(dead_code)]
+pub mod keyicon;
 pub mod map;
 pub mod palette;
 pub mod postcard;

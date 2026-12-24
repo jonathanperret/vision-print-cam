@@ -3,6 +3,7 @@
 //! comes here: the screen reports resonance and never shows the being.
 use crate::glyphs::GLYPHS;
 use crate::hunt::palette;
+use crate::keyicon::{self, Icon, IconSize, Piece};
 
 pub const LCD_W: usize = 320;
 pub const LCD_H: usize = 240;
@@ -21,8 +22,36 @@ pub fn fill(d: &mut [u16], x: i32, y: i32, w: i32, h: i32, ink: u16) {
     }
 }
 
-/// lcd.h's `label`: 5 x 7 glyphs at twice their size, 12 pixels per character; `@` is an E with an acute accent.
-pub fn label(d: &mut [u16], mut x: i32, y: i32, s: &str, ink: u16) {
+/// lcd.h's `label`: 5 x 7 glyphs at twice their size, 12 pixels per character; `@` is an E with an acute accent. Added for this
+/// camera: a key's marker (`keyicon`) is drawn as the key's icon.
+pub fn label(d: &mut [u16], x: i32, y: i32, s: &str, ink: u16) {
+    keyicon::layout(s, x, 12, IconSize::Small, |piece| match piece {
+        Piece::Text(run, x) => letters(d, x, y, run, ink),
+        // on the middle of the letters, which are 14 rows high
+        Piece::Key(icon, x) => key(d, icon, x, keyicon::top(y, 14, IconSize::Small), ink),
+    });
+}
+
+/// How wide `label` draws `s`.
+pub fn label_width(s: &str) -> i32 {
+    keyicon::width(s, 12, IconSize::Small)
+}
+
+/// An icon, its edges blended into what is already there.
+fn key(d: &mut [u16], icon: Icon, x: i32, y: i32, ink: u16) {
+    icon.shades(IconSize::Small, x, y, |x, y, level| {
+        if (x as u32) < 320 && (y as u32) < 240 {
+            let p = &mut d[(y * 320 + x) as usize];
+            let mix = |shift: u32, mask: u32| {
+                let (a, b) = ((*p as u32 >> shift) & mask, (ink as u32 >> shift) & mask);
+                ((a * (3 - level as u32) + b * level as u32) / 3) << shift
+            };
+            *p = (mix(11, 31) | mix(5, 63) | mix(0, 31)) as u16;
+        }
+    });
+}
+
+fn letters(d: &mut [u16], mut x: i32, y: i32, s: &str, ink: u16) {
     for ch in s.bytes() {
         let mut c = ch as i32;
         if c == b'@' as i32 {
