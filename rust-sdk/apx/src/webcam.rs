@@ -4,6 +4,7 @@
 //!
 //! ```ignore
 //! camera.start(Lens::Front)?;
+//! camera.set_longest_exposure(Some(5));                 // 20 pictures a second instead of 12 indoors; None afterwards
 //! let Ok(mut webcam) = Webcam::start(webcam::own_buffer().unwrap()) else { panic!() };
 //! loop {
 //!     apx::service();
@@ -15,7 +16,7 @@
 //! ```
 //! - The encoder is the program's (`apx` has none): a JPEG of an NV21 picture (planes `luma` and V, U `chroma`, rows of `width`,
 //!   on 32-byte boundaries) into `out` (on a 32-byte boundary, [`JPEG_BYTES`]), and its length.
-//! - [`Camera::poll`] must not be called while a webcam runs; [`Camera::poll`] afterwards gives the 320 x 240 picture again.
+//! - [`Camera::poll`] and `poll_video` are [`Webcam::poll`]'s while a webcam runs; [`Camera::poll`] afterwards gives the 320 x 240 picture again.
 //! - The microphone ring holds 64 ms. [`Webcam::set_audio_service`] gives a function that every USB poll calls, for a source
 //!   that must not wait for the program's loop.
 //! - The computer's controls (brightness, exposure...), which the SDK's descriptors offer, are accepted and do nothing.
@@ -84,6 +85,8 @@ pub struct Webcam<'a> {
     work: &'a mut [u8],
     watch: Watch,
     failures: u32,
+    /// The camera's picture number last sent.
+    sent: u32,
 }
 
 impl<'a> Webcam<'a> {
@@ -98,7 +101,7 @@ impl<'a> Webcam<'a> {
             return Err(work);
         }
         TAKEN.store(true, Relaxed);
-        Ok(Webcam { work, watch: Watch::new(), failures: 0 })
+        Ok(Webcam { work, watch: Watch::new(), failures: 0, sent: 0 })
     }
 
     /// The picture size the computer has chosen.
@@ -110,8 +113,16 @@ impl<'a> Webcam<'a> {
         unsafe { apx_usb_uvc_frames_sent(0) }
     }
 
-    /// Sends a new picture if the computer wants one and the last has gone. Call it with [`crate::service`] in a tight loop.
+    /// Takes the camera's new picture, and sends it if the computer wants one and the last has gone. Call it with
+    /// [`crate::service`] in a tight loop. The camera runs whether or not the computer is looking, so that the program can show
+    /// [`Camera::latest`] on the screen ([`crate::Display::present_latest`]), after this: the computer's pictures come first.
     pub fn poll(&mut self, camera: &mut Camera, encode: &mut dyn FnMut(&[u8], &[u8], usize, usize, &mut [u8]) -> Option<usize>) -> WebcamState {
+        // Every time, so that the capture is re-armed as soon as a picture is complete, also while one is being sent.
+        if self.size().0 == WIDTH {
+            camera.poll();
+        } else {
+            camera.poll_video();
+        }
         match self.watch.link() {
             Link::Waiting => return WebcamState::Waiting,
             Link::Lost => return WebcamState::Unplugged,
@@ -120,16 +131,17 @@ impl<'a> Webcam<'a> {
         if !unsafe { apx_usb_uvc_streaming(0) } {
             return WebcamState::Connected;
         }
-        if !unsafe { apx_usb_uvc_busy(0) } {
-            let width = self.size().0;
+        if !unsafe { apx_usb_uvc_busy(0) }
+            && let Some(picture) = camera.latest()
+            && picture.number != self.sent
+            && picture.width == self.size().0
+        {
+            self.sent = picture.number;
             // uvc.c is done with the buffer (not busy)
             let jpeg = &mut self.work[HEAD..HEAD + JPEG_BYTES];
             let t = Instant::now();
-            let length = if width == WIDTH {
-                camera.poll().and_then(|p| encode(p.luma(), p.chroma(), WIDTH, HEIGHT, jpeg))
-            } else {
-                camera.poll_video().and_then(|f| encode(f.luma(), f.chroma(), PHOTO_WIDTH, PHOTO_HEIGHT, jpeg))
-            };
+            let height = picture.width * 3 / 4;
+            let length = encode(picture.luma, picture.chroma, picture.width, height, jpeg);
             if let Some(n) = length.filter(|&n| n <= JPEG_BYTES)
                 && unsafe { apx_usb_uvc_send_frame(0, jpeg.as_ptr(), n) } != 0
             {

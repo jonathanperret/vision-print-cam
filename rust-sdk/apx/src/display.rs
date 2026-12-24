@@ -315,8 +315,34 @@ impl Display {
         self.present_planes(picture.luma(), picture.chroma())
     }
 
+    /// Shows [`crate::camera::Camera::latest`], a 640 x 480 picture at half size, without waiting: `false`, and nothing done,
+    /// while the picture before is still being sent. For video and the webcam, where the pictures' own way comes first: the board
+    /// is served between the parts of the work (about 15 ms in all). `mark`: a red dot at the top left.
+    #[cfg(feature = "camera")]
+    pub fn present_latest(&mut self, picture: &crate::camera::Latest<'_>, mark: bool) -> bool {
+        if !self.ready || unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_BUSY {
+            return false;
+        }
+        self.present_panel(|panel| {
+            let (luma, chroma) = (picture.luma, picture.chroma);
+            if let (Ok(l), Ok(c)) = (luma.try_into(), chroma.try_into()) {
+                turn(l, c, panel);
+            } else if let (Ok(l), Ok(c)) = (luma.try_into(), chroma.try_into()) {
+                turn_half(l, c, panel);
+            }
+            if mark {
+                dot(panel);
+            }
+        })
+    }
+
     #[cfg(feature = "camera")]
     fn present_planes(&mut self, luma: &[u8; WIDTH * HEIGHT], chroma: &[u8; WIDTH * HEIGHT / 2]) -> bool {
+        self.present_panel(|panel| turn(luma, chroma, panel))
+    }
+
+    #[cfg(feature = "camera")]
+    fn present_panel(&mut self, fill: impl FnOnce(&mut Panel)) -> bool {
         if !self.ready || !wait_idle() {
             self.stats.dropped += 1;
             return false;
@@ -335,7 +361,7 @@ impl Display {
         // SAFETY: no transfer runs (wait_idle), so nothing reads the planes; Panel is bytes, no larger and no more aligned than Planes.
         let panel = unsafe { &mut *(&raw mut PLANES).cast::<Panel>() };
         crate::keys::read_through();
-        turn(luma, chroma, panel);
+        fill(panel);
         crate::keys::read_through();
         self.stats.convert_us = t0.us_since();
         // SAFETY: the planes are static, and both present() and this function wait for this transfer before writing them.
@@ -401,6 +427,39 @@ struct Panel {
 /// The turned picture shares the memory of [`PLANES`]: only one of the two is ever being sent.
 #[cfg(feature = "camera")]
 const _: () = assert!(size_of::<Panel>() <= size_of::<Planes>() && align_of::<Panel>() <= align_of::<Planes>());
+
+/// 640 x 480 NV21 at half size (every second pixel and line) into the panel's, as [`turn`]; the board is served between blocks.
+#[cfg(feature = "camera")]
+fn turn_half(luma: &[u8; 4 * WIDTH * HEIGHT], chroma: &[u8; 2 * WIDTH * HEIGHT], out: &mut Panel) {
+    for (n, rows) in luma.as_chunks::<{ 64 * WIDTH }>().0.iter().enumerate() {
+        for (x, line) in out.luma.as_chunks_mut::<PANEL_PITCH>().0.iter_mut().rev().enumerate() {
+            for (o, two) in line[16 * n..16 * n + 16].iter_mut().zip(rows.as_chunks::<{ 4 * WIDTH }>().0) {
+                *o = two[2 * x];
+            }
+        }
+        crate::service();
+    }
+    for (n, rows) in chroma.as_chunks::<{ 32 * WIDTH }>().0.iter().enumerate() {
+        for (x, line) in out.chroma.as_chunks_mut::<PANEL_PITCH>().0.iter_mut().rev().enumerate() {
+            for (o, two) in line[16 * n..16 * n + 16].as_chunks_mut::<2>().0.iter_mut().zip(rows.as_chunks::<{ 4 * WIDTH }>().0) {
+                *o = [two[4 * x], two[4 * x + 1]];
+            }
+        }
+        crate::service();
+    }
+}
+
+/// A red square of 10 x 10 at the top left of the turned picture.
+#[cfg(feature = "camera")]
+fn dot(out: &mut Panel) {
+    for x in 4..14 {
+        out.luma[(WIDTH - 1 - x) * PANEL_PITCH + 4..][..10].fill(76);
+    }
+    for x in 2..7 {
+        let line = &mut out.chroma[(WIDTH / 2 - 1 - x) * PANEL_PITCH + 4..][..10];
+        line.as_chunks_mut::<2>().0.fill([255, 85]); // NV21: V first
+    }
+}
 
 /// 320 x 240 NV21 into the panel's 240 x 320: picture column x is panel line 319 - x. In blocks, for the cache.
 #[cfg(feature = "camera")]

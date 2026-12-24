@@ -1,5 +1,6 @@
 //! JPEG: camera frames to baseline JPEG, and JPEG files (also from other cameras) to the screen and to the printer's page.
-//! Feature `jpeg`. Needs no C file but the SDK's. Emulator only so far.
+//! Feature `jpeg`. Needs no C file but the SDK's. Encoding ran on the camera (the
+//! webcam, 640 x 480); decoding has run in the emulator only.
 //!
 //! ```ignore
 //! let mut jpeg = Jpeg::take().unwrap();

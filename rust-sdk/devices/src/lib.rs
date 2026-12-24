@@ -313,6 +313,11 @@ impl App {
         };
         let mut shown = None;
         let mut samples = [0i16; 256];
+        // The longest exposure, in steps of 10 ms: UP goes through these.
+        const EXPOSURES: [Option<u8>; 3] = [Some(5), Some(3), None];
+        let mut exposure = 0;
+        self.camera.set_longest_exposure(EXPOSURES[exposure]);
+        let (mut screen, mut frames, mut arrived, mut report) = (0, 0, None::<Instant>, (Instant::now(), 0, 0));
         if let Err(e) = self.mic.start(32_000) {
             println!("devices: no microphone: {e:?}");
         }
@@ -322,7 +327,30 @@ impl App {
             if shown != Some(state) {
                 shown = Some(state);
                 println!("devices: webcam {state:?} {:?}", webcam.size());
-                self.show("WEBCAM", TITLE, &[format!("{state:?}"), String::from("M: other lens"), String::from("BACK: leave")]);
+                if state != WebcamState::Streaming {
+                    self.show("WEBCAM", TITLE, &[format!("{state:?}"), String::from("M: lens  UP: exposure"), String::from("BACK: leave")]);
+                }
+            }
+            if webcam.frames() != frames {
+                (frames, arrived) = (webcam.frames(), Some(Instant::now()));
+            }
+            // the live picture, after the computer's; a red dot while pictures arrive there
+            if let Some(picture) = self.camera.latest()
+                && picture.number != screen
+                && self.board.display.present_latest(&picture, arrived.is_some_and(|t| t.ms_since() < 1000))
+            {
+                screen = picture.number;
+                report.2 += 1;
+            }
+            if report.0.ms_since() >= 5000 {
+                let ms = report.0.ms_since();
+                println!(
+                    "devices: webcam: {} frames sent and {} shown in {ms} ms, exposure cap {}",
+                    frames - report.1,
+                    report.2,
+                    self.camera.exposure_cap()
+                );
+                report = (Instant::now(), frames, 0);
             }
             loop {
                 let n = self.mic.read(&mut samples);
@@ -338,6 +366,11 @@ impl App {
                 Some(Key::M) => {
                     let _ = self.camera.start(self.camera.lens().other());
                 }
+                Some(Key::Up) => {
+                    exposure = (exposure + 1) % EXPOSURES.len();
+                    self.camera.set_longest_exposure(EXPOSURES[exposure]);
+                    println!("devices: webcam: longest exposure {:?}0 ms", EXPOSURES[exposure].unwrap_or(8));
+                }
                 _ => {}
             }
             if state == WebcamState::Unplugged || matches!(self.camera.state(), State::Failed(_)) {
@@ -346,6 +379,7 @@ impl App {
         };
         self.mic.stop();
         println!("devices: webcam over ({state:?}): {} frames", webcam.frames());
+        self.camera.set_longest_exposure(None);
         self.work = Some(webcam.stop());
     }
     fn live(&mut self) {
