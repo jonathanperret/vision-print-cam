@@ -27,7 +27,7 @@ mod webcam;
 
 use apx::{
     Board, Key, Repeat,
-    livedisk::{self, Notice},
+    livedisk,
     println,
     sound::{self, Tone, Wave},
     time::Instant,
@@ -143,14 +143,13 @@ impl App {
         let entries = self.entries();
         let frame = &mut self.board.frame;
         ui::clear(frame, 0, 0, 320, 240, Style::Text);
-        // two rows of at most three, each row in the middle; closer while there is a line under them
-        let (top, pitch, height) = if self.computer { (4, 108, 102) } else { (12, 112, 104) };
+        // two rows of at most three, each row in the middle
         let first_row = entries.len().div_ceil(2);
         for (i, &(page, icon)) in entries.iter().enumerate() {
             let (row, column, columns) = if i < first_row { (0, i, first_row) } else { (1, i - first_row, entries.len() - first_row) };
-            let (x, y) = (160 - 53 * columns as i32 + 106 * column as i32 + 4, top + pitch * row);
+            let (x, y) = (160 - 53 * columns as i32 + 106 * column as i32 + 4, 12 + 112 * row);
             let style = if i == self.at { Style::Selected } else { Style::Card };
-            ui::clear(frame, x, y, 98, height, style);
+            ui::clear(frame, x, y, 98, 104, style);
             ui::icon(frame, icon, x + 25, y + 14, 3, style);
             let name = match page {
                 Page::Photo => t.photo,
@@ -162,17 +161,6 @@ impl App {
             };
             let font = if ui::width(&font::TEXT, name) < 94 { &font::TEXT } else { &font::SMALL };
             ui::centred(frame, font, name, x + 49, y + 70, style);
-        }
-        if self.computer {
-            // M: when the computer is told of new files on its disk
-            let value = match livedisk::notice() {
-                Notice::Never => t.notice_never,
-                Notice::EachFile => t.notice_each,
-                Notice::WhenQuiet => t.notice_quiet,
-            };
-            let line = alloc::format!("Ⓜ {}: {value}", t.disk_notice);
-            let font = if ui::width(&font::TEXT, &line) < 316 { &font::TEXT } else { &font::SMALL };
-            ui::centred(frame, font, &line, 160, 218, Style::Text);
         }
     }
 
@@ -259,7 +247,7 @@ impl App {
         self.photography.finish(&self.settings, &mut self.store);
         photo::notice(&mut self.board, t.formatting);
         // whatever the computer remembers of the card is of no use afterwards
-        livedisk::reload();
+        livedisk::stale();
         self.setup.message = Some(match self.store.format() {
             Ok(()) => {
                 println!("camera: card formatted");
@@ -279,11 +267,6 @@ impl App {
             Page::Menu => match key {
                 Key::Up | Key::Down => self.at = setup::step(self.at, self.entries().len(), key),
                 Key::Shutter => self.go(self.entries()[self.at].0),
-                Key::M if self.computer => livedisk::set_notice(match livedisk::notice() {
-                    Notice::Never => Notice::EachFile,
-                    Notice::EachFile => Notice::WhenQuiet,
-                    Notice::WhenQuiet => Notice::Never,
-                }),
                 _ => {}
             },
             Page::Photo => match key {
@@ -363,7 +346,8 @@ impl App {
         apx::service();
         // the computer's reads of the card; short turns while a live picture runs
         let turn = if self.page == Page::Photo { livedisk::TURN } else { 4 * livedisk::TURN };
-        livedisk::serve(turn, self.store.saving());
+        // new and deleted files are shown to the computer on the menu, once all are written
+        livedisk::serve(turn, self.store.saving(), self.page == Page::Menu);
         while let Some(event) = self.board.keys.next_event() {
             // UP and DOWN there are the exposure's
             if self.page == Page::Video && !self.dark {

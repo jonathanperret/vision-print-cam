@@ -146,7 +146,8 @@ unsafe extern "C" fn tud_msc_inquiry_cb(_lun: u8, vendor: *mut [u8; 8], product:
 extern "C" fn tud_msc_test_unit_ready_cb(lun: u8) -> bool {
     #[cfg(feature = "livedisk")]
     if live() {
-        return medium(lun) && crate::livedisk::unit_ready(lun);
+        // (first: a card taken out answers for itself, and notes that the computer has heard)
+        return if crate::livedisk::away() { crate::livedisk::unit_ready(lun) } else { medium(lun) && crate::livedisk::unit_ready(lun) };
     }
     medium(lun)
 }

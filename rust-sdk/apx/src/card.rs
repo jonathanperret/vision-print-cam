@@ -78,7 +78,7 @@ pub(crate) fn changes() -> u32 {
     CHANGES.load(Ordering::Relaxed)
 }
 /// Runs `what`, whose writes are no news for a computer that has the card as a disk (a log, say): [`crate::livedisk`]'s
-/// [`Notice`](crate::livedisk::Notice) does not count them.
+/// card is not taken out to show them.
 pub fn unnoticed<T>(what: impl FnOnce() -> T) -> T {
     #[cfg(feature = "livedisk")]
     let before = changes();

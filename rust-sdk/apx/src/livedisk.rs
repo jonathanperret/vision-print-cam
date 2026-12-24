@@ -5,13 +5,16 @@
 //! livedisk::start();
 //! loop {
 //!     apx::service();
-//!     livedisk::serve(livedisk::TURN, busy);   // moves the disk's data: call it all the time
+//!     livedisk::serve(livedisk::TURN, busy, on_menu);   // moves the disk's data: call it all the time
 //!     // ... anything, the card included
 //! }
 //! ```
 //! - The USB callbacks never touch the card. A read is only noted; [`serve`] does it, from the program's main loop, so that it can never
 //!   fall inside one of the program's card commands. While the program writes, the computer waits.
-//! - [`Notice`] says when the computer is told that the medium has changed, which makes it mount the volume again and see new files.
+//! - A computer keeps what it has read, so new files show only when it reads the card afresh. When [`serve`] is told that this is a
+//!   good moment (`menu`, and not `busy`) and files were written, removed or renamed since the computer last read
+//!   the card ([`crate::card::unnoticed`] ones apart), the card is **taken out** for it, once: it is told that there is no medium, and
+//!   [`ABSENT_MS`] after it has heard so (macOS asks every second) the card is back. That goes on wherever the program is by then.
 //! - [`answer`] keeps the computer's questions answered where [`crate::service`] must not be called (between a print's lines).
 //! - The debug link is not there: [`crate::usblink`] takes its place.
 //! - [`stop`] before anything else takes USB (`apx::usbdisk`, `apx::exit`).
@@ -23,27 +26,26 @@ use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 
 pub use crate::usblink::hold;
 
-/// When the computer is told that the card has changed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Notice {
-    /// Never: it sees new files when the cable is plugged in again.
-    Never,
-    /// After each file the program writes, renames or removes.
-    EachFile,
-    /// Once nothing has changed for [`QUIET_SECONDS`] and the program is not busy.
-    WhenQuiet,
-}
-pub const QUIET_SECONDS: u32 = 5;
+/// How long the card stays away from a computer that has heard it is gone, for it to put the volume away.
+pub const ABSENT_MS: u32 = 3000;
+/// And from one that does not ask, at the longest.
+const UNHEARD_MS: u32 = 10_000;
 /// A turn of [`serve`] that leaves a live picture alone: 5 ms.
 pub const TURN: u32 = 32768 / 200;
 
-static NOTICE: AtomicU32 = AtomicU32::new(0);
-/// The computer is to hear of a change at its next question.
-static CHANGED: AtomicBool = AtomicBool::new(false);
+/// The card's count of changes ([`crate::card::changes`]) when the computer began to read it.
 static SEEN: AtomicU32 = AtomicU32::new(0);
-static DIRTY: AtomicBool = AtomicBool::new(false);
-static CHANGED_AT: AtomicU32 = AtomicU32::new(0);
-
+/// The card as taken out: not, taken and the computer not told yet, or the computer told.
+const THERE: u32 = 0;
+const TAKEN: u32 = 1;
+const HEARD: u32 = 2;
+static AWAY: AtomicU32 = AtomicU32::new(THERE);
+/// When it was taken, then when the computer heard of it.
+static SINCE: AtomicU32 = AtomicU32::new(0);
+/// The card has been given back, and the computer has not asked since.
+static RETURNED: AtomicBool = AtomicBool::new(false);
+/// Another card without a moment of none: told at the next question.
+static CHANGED: AtomicBool = AtomicBool::new(false);
 /// A read the computer waits for: its number (0: none), the block, and where TinyUSB wants it.
 static PENDING: AtomicU32 = AtomicU32::new(0);
 static NUMBER: AtomicU32 = AtomicU32::new(0);
@@ -108,7 +110,8 @@ pub fn stop() {
 fn forget() {
     PENDING.store(0, Relaxed);
     CHANGED.store(false, Relaxed);
-    DIRTY.store(false, Relaxed);
+    AWAY.store(THERE, Relaxed);
+    RETURNED.store(false, Relaxed);
 }
 
 /// No more card from here on: a read that waits is refused.
@@ -121,23 +124,13 @@ pub(crate) fn abandon() {
     }
 }
 
-/// The computer is to read everything afresh, whatever the [`Notice`]: the card has been formatted.
-pub fn reload() {
-    if running() {
-        CHANGED.store(true, Relaxed);
-    }
+/// What the computer remembers of the card is of no use any more (it has been formatted): as after a change of files.
+pub fn stale() {
+    SEEN.store(crate::card::changes().wrapping_sub(1), Relaxed);
 }
 
-pub fn set_notice(n: Notice) {
-    NOTICE.store(n as u32, Relaxed);
-    println!("apx: live disk: notice {n:?}");
-}
-pub fn notice() -> Notice {
-    match NOTICE.load(Relaxed) {
-        1 => Notice::EachFile,
-        2 => Notice::WhenQuiet,
-        _ => Notice::Never,
-    }
+fn ms_since(from: u32) -> u32 {
+    (ticks().wrapping_sub(from) as u64 * 1000 / 32768) as u32
 }
 
 // ---- called by the USB callbacks (usb.rs): no card here
@@ -150,15 +143,34 @@ pub(crate) fn read(block: u32, into: *mut u8) {
     ASKED_AT.store(ticks(), Relaxed);
     PENDING.store(number, Relaxed);
 }
-/// TEST UNIT READY with a card there: true, or the one refusal that says the medium changed.
+pub(crate) fn away() -> bool {
+    AWAY.load(Relaxed) != THERE
+}
+/// TEST UNIT READY: true, or refused with the sense set.
 pub(crate) fn unit_ready(lun: u8) -> bool {
-    if CHANGED.load(Relaxed) {
-        CHANGED.store(false, Relaxed);
-        println!("apx: live disk: the computer is told the card changed");
-        usb::changed(lun);
-        return false;
+    match AWAY.load(Relaxed) {
+        TAKEN => {
+            println!("apx: live disk: the computer asks and hears that the card is gone, {} ms after it was taken", ms_since(SINCE.load(Relaxed)));
+            SINCE.store(ticks(), Relaxed);
+            AWAY.store(HEARD, Relaxed);
+        }
+        HEARD => {}
+        _ => {
+            if RETURNED.load(Relaxed) {
+                RETURNED.store(false, Relaxed);
+                println!("apx: live disk: the computer looks again, {} ms after the card came back", ms_since(SINCE.load(Relaxed)));
+            }
+            if CHANGED.load(Relaxed) {
+                CHANGED.store(false, Relaxed);
+                println!("apx: live disk: the computer is told the card changed");
+                usb::changed(lun);
+                return false;
+            }
+            return true;
+        }
     }
-    true
+    usb::no_medium(lun);
+    false
 }
 
 // ---- the main loop
@@ -190,9 +202,10 @@ fn give(number: u32, block: u32) {
     }
 }
 
-/// Serves the disk: the computer's reads, for `most` ticks of 1/32768 s at the longest, and less if it stops asking. `busy` says that the
-/// program still has files to write (a [`Notice::WhenQuiet`] waits, and so does a request to leave).
-pub fn serve(most: u32, busy: bool) {
+/// Serves the disk: the computer's reads, for `most` ticks of 1/32768 s at the longest, and less if it stops asking. `busy` says that
+/// the program still has files to write (a request to leave waits). `menu` says that the user is not in the middle of something: a good
+/// moment, once nothing is being written, to take the card out for the computer if files have changed.
+pub fn serve(most: u32, busy: bool, menu: bool) {
     if !running() {
         return;
     }
@@ -204,32 +217,33 @@ pub fn serve(most: u32, busy: bool) {
     }
     let blocks = card_blocks();
     let before = usb::BLOCKS.load(Relaxed);
-    if blocks != before {
-        usb::BLOCKS.store(blocks, Relaxed);
-        println!("apx: live disk: {blocks} blocks");
-        // another card without a moment of none
-        if before != 0 && blocks != 0 {
-            CHANGED.store(true, Relaxed);
+    match AWAY.load(Relaxed) {
+        THERE => {
+            if menu && !busy && before != 0 && blocks != 0 && !usb::EJECTED.load(Relaxed) && crate::card::changes() != SEEN.load(Relaxed) {
+                println!("apx: live disk: files have changed: the card is taken from the computer");
+                usb::BLOCKS.store(0, Relaxed);
+                SINCE.store(ticks(), Relaxed);
+                AWAY.store(TAKEN, Relaxed);
+                RETURNED.store(false, Relaxed);
+            } else if blocks != before {
+                usb::BLOCKS.store(blocks, Relaxed);
+                println!("apx: live disk: {blocks} blocks");
+                if before != 0 && blocks != 0 {
+                    CHANGED.store(true, Relaxed);
+                }
+            }
         }
-    }
-
-    let changes = crate::card::changes();
-    if changes != SEEN.load(Relaxed) {
-        SEEN.store(changes, Relaxed);
-        CHANGED_AT.store(ticks(), Relaxed);
-        DIRTY.store(true, Relaxed);
-    }
-    if DIRTY.load(Relaxed) {
-        let due = match notice() {
-            Notice::Never => false,
-            Notice::EachFile => true,
-            Notice::WhenQuiet => !busy && ticks().wrapping_sub(CHANGED_AT.load(Relaxed)) >= QUIET_SECONDS * 32768,
-        };
-        if due {
-            CHANGED.store(true, Relaxed);
-        }
-        if due || notice() == Notice::Never {
-            DIRTY.store(false, Relaxed);
+        away => {
+            usb::BLOCKS.store(0, Relaxed);
+            if ms_since(SINCE.load(Relaxed)) >= if away == HEARD { ABSENT_MS } else { UNHEARD_MS } {
+                println!("apx: live disk: the card is given back{}", if away == HEARD { "" } else { " (the computer never asked)" });
+                AWAY.store(THERE, Relaxed);
+                usb::BLOCKS.store(blocks, Relaxed);
+                // what it reads from here on is as of now
+                SEEN.store(crate::card::changes(), Relaxed);
+                SINCE.store(ticks(), Relaxed);
+                RETURNED.store(true, Relaxed);
+            }
         }
     }
 

@@ -151,7 +151,7 @@ impl Video {
             while status == Status::Recording && !stop {
                 apx::service();
                 // the computer's reads, a few at a time: it gives up on one after 30 s
-                apx::livedisk::serve(apx::livedisk::TURN / 2, true);
+                apx::livedisk::serve(apx::livedisk::TURN / 2, true, false);
                 while let Some(e) = board.keys.next_event() {
                     self.exposure.event(&e, camera);
                     match e.key {

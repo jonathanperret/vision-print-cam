@@ -200,11 +200,12 @@ impl Store {
             return;
         }
         let text = s.to_text();
-        let r = self.with(|card| {
+        // no news for the computer that has the card as its disk
+        let r = apx::card::unnoticed(|| self.with(|card| {
             let mut f = card.open_with(settings::PATH, Mode::Replace)?;
             f.write(text.as_bytes())?;
             f.close()
-        });
+        }));
         match r {
             Ok(()) => println!("camera: settings saved"),
             Err(e) => println!("camera: settings not saved: {e:?}"),
