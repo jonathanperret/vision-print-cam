@@ -64,7 +64,7 @@ count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (mem
 Keys held together: `--ladder own` (default since 2026-12-23: each key has its own resistor, as **measured on the camera**,
 [`re/keys/README.md`](../re/keys/README.md); every measured pair and triple comes out within 3 counts, `cargo test -p vpc-core`), `last` (the key pressed last
 wins: the behaviour before, used by the recorded session) or `chain` (not this camera). `--key-noise N`: N counts of noise. The web page keeps
-`last` for programs that read one key at a time, because rolling from key to key is easier on a computer keyboard; Sunday Drive uses `own`; `?ladder=own` for the others.
+`last` for programs that read one key at a time, because rolling from key to key is easier on a computer keyboard; DOOM, Sunday Drive and Windup Post use `own`; `?ladder=own` for the others.
 
 `tools/stock-tour.sh OUTDIR` takes the stock firmware through its main menu, viewfinder and pages.
 
@@ -99,7 +99,7 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 addresses with r2..r6, r9, r12, r15, r18, r20 and the first two words at r3 (slow: one instruction per step), `--wtrace` now
 also lists the registers stock mode handles itself, `--code-trace FROM:TO:FILE` records the code lines the CPU goes through, for
 `code-order` ([cli/src/bin/code-order.rs](cli/src/bin/code-order.rs): which functions miss the code cache, and an order of them that misses less;
-used by [../rust-sdk/drive/order.sh](../rust-sdk/drive/order.sh)), `VPC_PROFILE_FROM/TO` limit `--profile` to a time window, `-vv` logs every
+used by [../rust-sdk/order.sh](../rust-sdk/order.sh)), `VPC_PROFILE_FROM/TO` limit `--profile` to a time window, `-vv` logs every
 rotation job, `-v` every JPEG decode.
 
 **Not working** (checked 2026-12-22 with `tools/stock-tour.sh` after merging the two stock-mode lines of work): taking a photo or
@@ -119,7 +119,7 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--wtrace FILE` | `VPCEMU_WTRACE` | every register write: `time pc register old new` | bookkeeping |
 | `--spr A=V,...` | `VPCEMU_SPR` | register start values (hex) on top of the loader state | bookkeeping |
 | `--sd-eject T` | `VPCEMU_SD_EJECT` | the card is taken out at time T | it answers nothing from then on |
-| `--adc1 N`, `--adc1-at T:N` | `VPCEMU_ADC1`, `VPCEMU_ADC1_AT` | ADC channel 1 (the head thermistor) reads N (from T on) | a fixed value |
+| `--adc1 N`, `--adc1-at T:N` | `VPCEMU_ADC1`, `VPCEMU_ADC1_AT` | ADC channel 1 (the head thermistor) reads N (from T on; several such steps may be given) | a fixed value |
 | (none) | `VPCEMU_IRQ=on,...` | interrupts for RAM images: controller 0x4800..0x480c, timers 1..3, vectors 0x50 and 0x80, `l.rfe` (words in `core/src/irq.rs`) | registers from the stock firmware; what the CPU does with registers, flags and enable bits as measured on the camera with `on`; the other words are invented variants; the delay to the handler is drawn from the figures measured with I8 (which interrupt is late is **invented**) |
 | `--timer3` | `VPCEMU_TIMER3=1` | timer 3, 0x9830..0x9838, free running | the stock set-up 0x020290b0 |
 | `--paper-sensor MODE` | `VPCEMU_PAPER` | PA7 reads 0 while PB6 is high and there is paper: `present`, `none`, `out:T` | measured on the camera (printer2) |

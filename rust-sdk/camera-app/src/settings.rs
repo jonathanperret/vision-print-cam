@@ -6,6 +6,7 @@ pub const PATH: &str = "/CAMERA.CFG";
 pub const VOLUME_MAX: u8 = 7;
 pub const SAVER_MINUTES: [u8; 4] = [0, 1, 2, 3];
 pub const OFF_MINUTES: [u8; 4] = [0, 1, 3, 5];
+pub const LOOP_MINUTES: [u8; 4] = [0, 1, 5, 10];
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Settings {
@@ -21,15 +22,17 @@ pub struct Settings {
     pub saver: u8,
     pub off: u8,
     pub volume: u8,
+    /// Loop recording: the minutes of a piece, 0 for one film.
+    pub looped: u8,
 }
 
 impl Settings {
-    pub const DEFAULT: Settings = Settings { print: false, lang: Lang::Francais, dots: false, density: 2, stamp: false, saver: 2, off: 5, volume: 5 };
+    pub const DEFAULT: Settings = Settings { print: false, lang: Lang::Francais, dots: false, density: 2, stamp: false, saver: 2, off: 5, volume: 5, looped: 0 };
 
     pub fn to_text(self) -> String {
         format!(
-            "print={}\nlanguage={}\ndots={}\ndensity={}\nstamp={}\nsaver={}\noff={}\nvolume={}\n",
-            self.print as u8, self.lang.code(), self.dots as u8, self.density, self.stamp as u8, self.saver, self.off, self.volume
+            "print={}\nlanguage={}\ndots={}\ndensity={}\nstamp={}\nsaver={}\noff={}\nvolume={}\nloop={}\n",
+            self.print as u8, self.lang.code(), self.dots as u8, self.density, self.stamp as u8, self.saver, self.off, self.volume, self.looped
         )
     }
     /// What it does not know or cannot read keeps the default.
@@ -46,6 +49,7 @@ impl Settings {
                 "saver" => s.saver = number.filter(|n| SAVER_MINUTES.contains(n)).unwrap_or(s.saver),
                 "off" => s.off = number.filter(|n| OFF_MINUTES.contains(n)).unwrap_or(s.off),
                 "volume" => s.volume = number.filter(|&n| n <= VOLUME_MAX).unwrap_or(s.volume),
+                "loop" => s.looped = number.filter(|n| LOOP_MINUTES.contains(n)).unwrap_or(s.looped),
                 _ => {}
             }
         }

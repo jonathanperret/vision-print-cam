@@ -1,6 +1,20 @@
 //! Code in on-chip RAM: no cache there and none needed, an instruction a cycle (`re/cpu.md`). The program's `code-inside.ld` says which
 //! functions run from it, only Rust ones: the SDK runs before [`load`]; the program file has them with the rest, and [`load`] puts them in place.
 
+/// Puts in place what the program's `code-inside.ld` lists. The first thing `main` does.
+#[macro_export]
+macro_rules! load_internal_code {
+    () => {{
+        unsafe extern "C" {
+            static mut __internal_start: u32;
+            static __internal_end: u32;
+            static __internal_source: u32;
+        }
+        // SAFETY: the linker script's, and nothing in there has been called yet
+        unsafe { $crate::internal::load(&raw mut __internal_start, &raw const __internal_end, &raw const __internal_source) }
+    }};
+}
+
 /// Copies `source`, as long as from `start` to `end`, to `start`, and has the CPU see it.
 ///
 /// # Safety

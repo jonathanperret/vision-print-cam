@@ -43,10 +43,10 @@ TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_
 RUST_SRCS := $(wildcard src/*.rs core/src/*.rs ../drive/core/src/*.rs ../apx/src/*.rs ../apx/src/keyicon/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) ../launcher/kernel/src/record.rs Cargo.toml core/Cargo.toml ../drive/core/Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
-    $(RUST_SRCS) ../apx/apx.ld Makefile $(DUMP); printf '%s\n' '$(OPT_SDK)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
+    $(RUST_SRCS) ../apx/apx.ld code-order.ld code-inside.ld $(ROOT)/tools/inline_muldiv.py Makefile $(DUMP); printf '%s\n' '$(OPT_SDK)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
 
 # Same as the firmware Makefile (COMMON, SDKDEFS, SDKINC, SDK_CFLAGS, SDK_LTO_CFLAGS) for this board.
-COMMON := -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections -fno-common -Wall -Wextra
+COMMON := -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections -fno-common -falign-functions=16 -Wall -Wextra
 SDKDEFS := -DAPX_NO_STORAGE_COMMAND -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID=$(USB_VID) -DAPX_USB_PID=$(USB_PID) -DAPX_USB_FORCE_FULL_SPEED=0 \
     -DAPX_CPU_MHZ=$(CPU_MHZ) -DAPX_SPI_TRACE=0 -DAPX_TRACE_KEEP_WDT=0 -DAPX_LAUNCH_SETTLE_TICKS=0 -DAPX_LAUNCH_TRACE_MODE=0 \
     -DAPX_NO_CACHE_ENABLE=0 -DAPX_USB_ENUM_TIMEOUT_TICKS=0 -DAPX_SPI_TRACE_RING_ONLY=0 -DAPX_LVGL_INSTRUMENT=0 \
@@ -86,18 +86,20 @@ $(BUILD)/libappotech.a: $(SDK_OBJS) $(TUSB_UNIT)
 
 # -Cllvm-args is how rustc_codegen_gcc takes GCC options: the same machine options as the C side.
 RUSTFLAGS := -Zcodegen-backend=$(BACKEND) -Cpanic=abort \
-    -Cllvm-args=-mappotech -Cllvm-args=-fno-delayed-branch -Cllvm-args=-fno-pic
+    -Cllvm-args=-mappotech -Cllvm-args=-fno-delayed-branch -Cllvm-args=-fno-pic -Cllvm-args=-falign-functions=16 \
+    -Cllvm-args=-mcmov -Cllvm-args=-msext -Cllvm-args=-msfimm -Cllvm-args=-mror -Cllvm-args=-mrori
 
-$(RUST_LIB): $(RUST_SRCS)
+$(RUST_LIB): $(RUST_SRCS) $(BUILD)/buildid.stamp
 	APX_BUILD_ID=$(BUILD_ID) CG_GCCJIT_LIBRARY_PATH=$(GCCJIT) PATH=$(abspath $(dir $(GCCJIT))../bin):$(PREFIX)/bin:$$PATH RUSTFLAGS='$(RUSTFLAGS)' \
 	    cargo +$(TOOLCHAIN) build $(if $(filter release,$(PROFILE)),--release) --target $(TARGET_JSON) \
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 
 # sensorid's link line, with the Rust library in the place of the C program's objects.
-$(BUILD)/windup-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a ../apx/apx.ld
-	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -T../apx/apx.ld \
-	    -Wl,-e,_start,--gc-sections,--build-id=none,-Map,$(BUILD)/windup.map -o $@ \
+$(BUILD)/windup-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a ../apx/apx.ld code-order.ld code-inside.ld $(ROOT)/tools/inline_muldiv.py
+	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tcode-inside.ld -T../apx/apx.ld \
+	    -Wl,-e,_start,--section-ordering-file=code-order.ld,--gc-sections,--build-id=none,-Map,$(BUILD)/windup.map -o $@ \
 	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
+	python3 $(ROOT)/tools/inline_muldiv.py $@
 	$(OBJDUMP) -d $@ > $(BUILD)/windup.disasm
 	$(SIZE) $@
 

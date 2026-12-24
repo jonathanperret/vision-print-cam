@@ -121,5 +121,5 @@ The code a frame goes through is 160 KB, the CPU's code cache 8 KB: which functi
 | the 12 functions of [code-inside.ld](code-inside.ld), 6.9 KB, in on-chip RAM at `0x3500` | 20.1 (13 to 16 KB would give about 21) |
 
 **On the camera** (2026-12-24), the ride by itself on the title screen, first ten seconds: 13.3 and 13.2 before, 17.7 and 17.4 with all this. The
-on-chip RAM and what is free in it: `re/cpu.md`. Three scenes choose the order and the functions ([order.sh](order.sh)); three others gain as
+on-chip RAM and what is free in it: `re/cpu.md`. Three scenes choose the order and the functions ([order-scenes](order-scenes), `../order.sh drive`); three others gain as
 much. Compiling `core/` for size (`opt-level = "s"`) made it slower.

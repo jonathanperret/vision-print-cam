@@ -3,8 +3,10 @@
 //!   menu       UP, DOWN choose; SHUTTER opens
 //!   Photo      SHUTTER take a photo (saved on the card, printed if printing is on), PRINT printing on or off, M the other lens,
 //!              UP, DOWN zoom, BACK menu
+//!   Video      SHUTTER start and stop (BACK stops too), M the other lens, UP, DOWN the longest exposure, BACK menu
 //!   Settings   UP, DOWN choose; SHUTTER opens and confirms; BACK or M goes back
 //!   USB disk   (in the menu while a computer is connected) BACK, or ejecting on the computer, ends it
+//!   Webcam     (likewise) M the other lens, UP, DOWN the longest exposure; BACK, or unplugging, ends it
 //!   anywhere   POWER held two seconds: back to the card launcher if it started the program, else off
 #![no_std]
 #![forbid(unsafe_op_in_unsafe_fn)]
@@ -12,17 +14,24 @@
 extern crate alloc;
 
 mod font;
+mod icons;
 mod lang;
 mod photo;
 mod playback;
 mod settings;
 mod setup;
 mod store;
+mod theme;
 mod ui;
 mod usb;
+mod video;
+mod webcam;
 
+use alloc::vec::Vec;
 use apx::{
-    Board, Key, Repeat, println,
+    Board, Key, Repeat,
+    livedisk,
+    println,
     sound::{self, Tone, Wave},
     time::Instant,
 };
@@ -31,15 +40,20 @@ use playback::Playback;
 use settings::{Settings, VOLUME_MAX};
 use setup::Setup;
 use store::Store;
-use ui::{Icon, Style};
+use icons::Picture;
+use video::Video;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Page {
     Menu,
     Photo,
+    Video,
     Play,
     Settings,
+    /// The choice between the two things a computer can have.
+    Computer,
     Usb,
+    Webcam,
 }
 
 struct App {
@@ -49,13 +63,15 @@ struct App {
     photography: Photography,
     setup: Setup,
     playback: Playback,
+    video: Video,
     /// The card on the computer.
     disk: Option<usb::Disk>,
     /// Whether a computer is on the cable: the menu then has an entry for it.
     computer: bool,
     page: Page,
-    /// The menu's selected entry.
+    /// The menu's selected entry, and the computer page's.
     at: usize,
+    other: usize,
     /// The screen picture has to be drawn again.
     stale: bool,
     /// UP or DOWN held.
@@ -66,13 +82,21 @@ struct App {
     plugged: Instant,
     /// The battery as last logged (level, external power), and when.
     logged: (Option<(u8, bool)>, Instant),
+    /// When the log last went to the card.
+    logged_at: Instant,
     /// The screen is dark: the next key only wakes it.
     dark: bool,
     power_down: Option<Instant>,
 }
 
 /// The menu; the last entry only while a computer is connected.
-const ENTRIES: [(Page, Icon); 4] = [(Page::Photo, Icon::Camera), (Page::Play, Icon::Play), (Page::Settings, Icon::Gear), (Page::Usb, Icon::Usb)];
+/// The menu's tiles, three to a row: the page, its drawing and its colour. The last one needs a computer on the cable.
+const ENTRIES: [(Page, Picture, u8); 5] = [
+    (Page::Photo, Picture::Camera, 0), (Page::Video, Picture::Video, 1), (Page::Play, Picture::Play, 2),
+    (Page::Settings, Picture::Gear, 3), (Page::Computer, Picture::Computer, 4),
+];
+/// The two tiles of the computer's page.
+const WITH_COMPUTER: [(Page, Picture, u8); 2] = [(Page::Usb, Picture::Usb, 4), (Page::Webcam, Picture::Webcam, 5)];
 
 impl App {
     fn new() -> App {
@@ -88,15 +112,18 @@ impl App {
             photography,
             setup: Setup::default(),
             playback: Playback::new(),
+            video: Video::new(),
             disk: None,
             computer: false,
             page: Page::Menu,
             at: 0,
+            other: 0,
             stale: true,
             repeat: Repeat::new(),
             used: Instant::now(),
             plugged: Instant::now(),
             logged: (None, Instant::now()),
+            logged_at: Instant::now(),
             dark: false,
             power_down: None,
         };
@@ -104,6 +131,8 @@ impl App {
         // every page is drawn on a change only: in step with the panel, as the live picture is
         app.board.display.set_tear_free(true);
         app.look_for_card();
+        // from here on the card is a read-only disk of whatever computer is plugged in
+        livedisk::start();
         app.apply_volume();
         app
     }
@@ -118,48 +147,64 @@ impl App {
         sound::set_volume(self.settings.volume as u32 * 100 / VOLUME_MAX as u32);
     }
 
-    fn entries(&self) -> &'static [(Page, Icon)] {
-        &ENTRIES[..if self.computer { 4 } else { 3 }]
+    /// How many of the menu's tiles can be chosen.
+    fn entries(&self) -> usize {
+        ENTRIES.len() - !self.computer as usize
     }
 
     fn draw_menu(&mut self) {
         let t = self.settings.lang.text();
-        let entries = self.entries();
         let frame = &mut self.board.frame;
-        ui::clear(frame, 0, 0, 320, 240, Style::Text);
-        let width = 320 / entries.len() as i32;
-        for (i, &(page, icon)) in entries.iter().enumerate() {
-            let x = width * i as i32 + 6;
-            let style = if i == self.at { Style::Selected } else { Style::Card };
-            ui::clear(frame, x, 56, width - 12, 128, style);
-            ui::icon(frame, icon, x + (width - 12) / 2 - 32, 78, 4, style);
+        theme::background(frame);
+        let tiles: Vec<theme::Tile> = ENTRIES.iter().enumerate().map(|(i, &(page, picture, colour))| {
+            let (row, column) = (i as i32 / 3, i as i32 % 3);
+            let columns = (ENTRIES.len() as i32 - 3 * row).min(3);
             let name = match page {
                 Page::Photo => t.photo,
+                Page::Video => t.video,
                 Page::Play => t.play,
-                Page::Usb => t.usb_disk,
+                Page::Computer => t.computer,
                 _ => t.settings,
             };
-            let font = if ui::width(&font::TEXT, name) < width - 12 { &font::TEXT } else { &font::SMALL };
-            let centre = x + (width - 12) / 2;
-            // a name too wide for its tile takes two lines
-            match name.split_once(' ').filter(|_| ui::width(font, name) > width - 14) {
-                Some((first, second)) => {
-                    ui::centred(frame, font, first, centre, 148, style);
-                    ui::centred(frame, font, second, centre, 164, style);
-                }
-                None => ui::centred(frame, font, name, centre, 154, style),
+            theme::Tile {
+                x: 160 - (106 * columns - 6) / 2 + 106 * column,
+                y: 6 + 118 * row,
+                w: 100,
+                h: 110,
+                picture,
+                name,
+                colour: (page != Page::Computer || self.computer).then_some(colour),
             }
+        }).collect();
+        // the chosen one last: its ring goes over what is beside it
+        for (i, tile) in tiles.iter().enumerate().filter(|&(i, _)| i != self.at) {
+            tile.draw(frame, i == self.at);
+        }
+        tiles[self.at].draw(frame, true);
+    }
+
+    fn draw_computer(&mut self) {
+        let t = self.settings.lang.text();
+        let frame = &mut self.board.frame;
+        theme::background(frame);
+        theme::centred(frame, theme::Pair::InkOnCream, &font::BIG, t.computer, 160, 10);
+        for (i, ((_, picture, colour), name)) in WITH_COMPUTER.into_iter().zip([t.usb_disk, t.webcam]).enumerate() {
+            let tile = theme::Tile { x: 10 + 156 * i as i32, y: 52, w: 144, h: 150, picture, name, colour: Some(colour) };
+            tile.draw(frame, i == self.other);
         }
     }
 
     fn go(&mut self, page: Page) {
-        println!("camera: page {}", match page { Page::Menu => "menu", Page::Photo => "photo", Page::Play => "play back", Page::Settings => "settings", Page::Usb => "usb disk" });
-        if self.page == Page::Photo {
+        println!("camera: page {}", match page { Page::Menu => "menu", Page::Video => "video", Page::Photo => "photo", Page::Play => "play back", Page::Settings => "settings", Page::Computer => "computer", Page::Usb => "usb disk", Page::Webcam => "webcam" });
+        if self.page == Page::Video {
+            self.video.close(self.photography.camera());
+        }
+        if self.page == Page::Photo || self.page == Page::Video {
             self.photography.close();
         }
         self.page = page;
         self.stale = true;
-        if page == Page::Usb || page == Page::Play {
+        if matches!(page, Page::Usb | Page::Play | Page::Video | Page::Webcam) {
             if self.store.pending() > 1 {
                 photo::notice(&mut self.board, self.settings.lang.text().saving);
             }
@@ -171,20 +216,43 @@ impl App {
                 self.store.prepare();
                 self.photography.open(&mut self.board, &self.settings)
             }
+            Page::Video => {
+                self.photography.open(&mut self.board, &self.settings);
+                self.video.open(self.photography.camera());
+            }
             Page::Settings => self.setup = Setup::default(),
+            Page::Computer => self.other = 0,
             Page::Play => self.playback.open(&self.settings, &mut self.store),
-            Page::Usb => match self.store.take().and_then(|card| {
+            Page::Usb => match { self.store.save_log(); self.store.take() }.and_then(|card| {
                 // the page first: leaving the bus and joining it again takes a while
                 usb::page(&mut self.board.frame, self.settings.lang, false);
                 self.board.display.present(&self.board.frame);
+                // this page's disk is another one, which the computer may write
+                livedisk::stop();
                 usb::Disk::start(card)
             }) {
                 Ok(disk) => self.disk = Some(disk),
                 Err(e) => {
                     println!("camera: usb disk: {e:?}");
                     self.page = Page::Menu;
+                    livedisk::start();
                 }
             },
+            Page::Webcam => {
+                self.photography.open(&mut self.board, &self.settings);
+                // the webcam is another device to the computer: the disk goes and comes back after
+                livedisk::stop();
+                let end = self.video.webcam(&mut self.board, &self.settings, &mut self.store, &mut self.photography);
+                if let webcam::End::Off = end {
+                    self.off(true);
+                }
+                livedisk::start();
+                self.repeat = Repeat::new();
+                self.power_down = None;
+                self.used = Instant::now();
+                self.photography.close();
+                self.go(Page::Menu);
+            }
             Page::Menu => {}
         }
     }
@@ -196,6 +264,7 @@ impl App {
                 Ok(card) => self.store.give(card),
                 Err(e) => println!("camera: card after the usb disk: {e:?}"),
             }
+            livedisk::start();
             if let Some(found) = self.store.reread() {
                 self.settings = found;
                 self.apply_volume();
@@ -204,11 +273,37 @@ impl App {
         self.go(Page::Menu);
     }
 
+    fn format(&mut self) {
+        let t = self.settings.lang.text();
+        self.photography.finish(&self.settings, &mut self.store);
+        photo::notice(&mut self.board, t.formatting);
+        // whatever the computer remembers of the card is of no use afterwards
+        livedisk::stale();
+        self.setup.message = Some(match self.store.format() {
+            Ok(()) => {
+                println!("camera: card formatted");
+                self.store.save_settings(self.settings); // the one file that was worth keeping
+                t.formatted
+            }
+            Err(e) => {
+                println!("camera: card not formatted: {e:?}");
+                photo::card_trouble(t, e)
+            }
+        });
+    }
+
     fn key(&mut self, key: Key) {
         match self.page {
+            Page::Webcam => {}
             Page::Menu => match key {
-                Key::Up | Key::Down => self.at = setup::step(self.at, self.entries().len(), key),
-                Key::Shutter => self.go(self.entries()[self.at].0),
+                Key::Up | Key::Down => self.at = setup::step(self.at, self.entries(), key),
+                Key::Shutter => self.go(ENTRIES[self.at].0),
+                _ => {}
+            },
+            Page::Computer => match key {
+                Key::Up | Key::Down => self.other = 1 - self.other,
+                Key::Shutter => self.go(WITH_COMPUTER[self.other].0),
+                Key::Back | Key::M => self.go(Page::Menu),
                 _ => {}
             },
             Page::Photo => match key {
@@ -221,6 +316,18 @@ impl App {
                 Key::M => self.photography.other_lens(&mut self.board, &self.settings),
                 Key::Back => self.go(Page::Menu),
                 Key::Up | Key::Down => self.photography.zoom(key == Key::Up),
+                _ => {}
+            },
+            Page::Video => match key {
+                Key::Shutter => {
+                    if let video::End::Off = self.video.record(&mut self.board, &self.settings, &mut self.store, &mut self.photography) {
+                        self.off(true);
+                    }
+                    self.repeat = Repeat::new();
+                    self.power_down = None;
+                }
+                Key::M => self.photography.other_lens(&mut self.board, &self.settings),
+                Key::Back => self.go(Page::Menu),
                 _ => {}
             },
             Page::Play => {
@@ -240,6 +347,9 @@ impl App {
                     self.apply_volume();
                     self.store.save_settings(self.settings);
                 }
+                if core::mem::take(&mut self.setup.format) {
+                    self.format();
+                }
                 if !stay {
                     self.go(Page::Menu);
                 }
@@ -251,6 +361,8 @@ impl App {
     /// Turns the camera off; on a POWER key, back to the card launcher if that started the program.
     fn off(&mut self, asked: bool) -> ! {
         self.photography.finish(&self.settings, &mut self.store);
+        println!("camera: turning off");
+        self.store.save_log();
         if asked {
             apx::exit();
         }
@@ -261,7 +373,7 @@ impl App {
         println!("camera: screen {}", if dark { "off" } else { "on" });
         self.dark = dark;
         apx::backlight(!dark);
-        if self.page == Page::Photo {
+        if self.page == Page::Photo || self.page == Page::Video {
             if dark { self.photography.close() } else { self.photography.open(&mut self.board, &self.settings) }
         }
         self.stale = true;
@@ -269,8 +381,18 @@ impl App {
 
     fn step(&mut self) {
         apx::service();
+        // the computer's reads of the card; short turns while a live picture runs
+        let turn = if self.page == Page::Photo { livedisk::TURN } else { 4 * livedisk::TURN };
+        // new and deleted files are shown to the computer on the menu, once all are written
+        livedisk::serve(turn, self.store.saving(), self.page == Page::Menu);
         while let Some(event) = self.board.keys.next_event() {
-            self.repeat.event(&event);
+            // UP and DOWN there are the exposure's
+            if self.page == Page::Video && !self.dark {
+                self.video.event(&event, self.photography.camera());
+            }
+            if self.page != Page::Video || !matches!(event.key, Key::Up | Key::Down) {
+                self.repeat.event(&event);
+            }
             if event.key == Key::Power {
                 self.power_down = event.pressed.then(Instant::now);
             }
@@ -301,6 +423,12 @@ impl App {
         }
         self.photography.zooming = self.repeat.held();
         self.photography.save(&self.settings, &mut self.store);
+        // the log goes to the card when the keys have been still for a moment, and at once after a print that failed
+        let quiet = self.used.ms_since() >= 3000 && self.logged_at.ms_since() >= 10_000;
+        if (quiet || core::mem::take(&mut self.photography.trouble)) && !self.store.saving() {
+            self.store.save_log();
+            self.logged_at = Instant::now();
+        }
         if self.power_down.is_some_and(|since| since.ms_since() >= 2000) {
             self.off(true);
         }
@@ -311,7 +439,10 @@ impl App {
         let computer = apx::computer_connected() || self.disk.is_some() || (self.computer && self.plugged.ms_since() < 2000);
         if computer != self.computer {
             self.computer = computer;
-            self.at = self.at.min(self.entries().len() - 1);
+            self.at = self.at.min(self.entries() - 1);
+            if !computer && self.page == Page::Computer {
+                self.go(Page::Menu);
+            }
             self.stale = true;
         }
         if apx::computer_connected() || self.disk.is_some() {
@@ -348,6 +479,7 @@ impl App {
         }
         match self.page {
             Page::Photo => self.photography.run(&mut self.board, &self.settings, &mut self.store),
+            Page::Video => self.video.preview(&mut self.board, self.photography.camera()),
             Page::Play if self.stale => {
                 let picture = self.playback.draw(&self.settings, &mut self.store, &mut self.photography);
                 self.stale = !self.board.display.present_picture(picture);
@@ -357,6 +489,7 @@ impl App {
                 match (&self.disk, self.page) {
                     (Some(disk), _) => disk.draw(&mut self.board.frame, self.settings.lang),
                     (None, Page::Menu) => self.draw_menu(),
+                    (None, Page::Computer) => self.draw_computer(),
                     _ => self.setup.draw(&mut self.board.frame, &self.settings),
                 }
                 self.stale = !self.board.display.present(&self.board.frame);

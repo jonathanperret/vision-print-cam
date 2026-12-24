@@ -39,3 +39,5 @@ rust-sdk/toolchain/
 
 # tools/checks.sh
 checks-out/
+
+camtest-out/

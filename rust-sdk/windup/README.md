@@ -66,4 +66,9 @@ On the camera, build `6dfae1ab43e104a5`, from its log: title 24.3 frames per sec
 frame 42 ms, rules 3.7 ms and drawing 12.8 ms a frame; no sound underrun. A sheet of 436 lines: 27,904 pulses, longest 120 units, head supply
 on 9.5 s, thermistor 797 at the start, 748 at the lowest.
 
+Fewer code cache misses, as in `../drive` (its README has the steps): 6.9 KB of functions in on-chip RAM, an order for the others, multiply and
+divide without calls, more of the CPU's instructions. In the emulator, before and after: play on foot 34.8 to 44.9 and 37.2 to 48.0 frames per
+second; at the wheel about 36 to 41 and 36 to 42, in other streets. [order-scenes](order-scenes) are the scenes it was chosen on
+(`../order.sh windup`). **Unverified**: on the camera; that nothing of the sensors' or the printer's writes to that RAM.
+
 Memory: 1167 of the 4004 KB for the program and its heap, about 900 KB of it buffers (`../apx/apx.ld`).

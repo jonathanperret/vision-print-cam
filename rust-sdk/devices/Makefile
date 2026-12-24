@@ -101,8 +101,9 @@ $(BUILD)/tusb/tusb.o: $(TINYUSB)/tusb.c | $(BUILD)/tusb
 	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
 $(BUILD)/tusb/tusb_fifo.o: $(TINYUSB)/common/tusb_fifo.c | $(BUILD)/tusb
 	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
+# Without LTO as well: apx's usblink.rs takes the place of its empty vendor request callback.
 $(BUILD)/tusb/usbd.o: $(TINYUSB)/device/usbd.c | $(BUILD)/tusb
-	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
+	$(CC) $(SDK_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
 # Without LTO: its weak callbacks must stay weak, for apx's (usb.rs) to take their place.
 $(BUILD)/tusb/msc_device.o: $(TINYUSB)/class/msc/msc_device.c | $(BUILD)/tusb
 	$(CC) $(SDK_CFLAGS) -Wno-error -MMD -MP -c $< -o $@

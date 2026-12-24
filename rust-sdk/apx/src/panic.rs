@@ -56,7 +56,11 @@ fn panic(info: &PanicInfo) -> ! {
         }
         crate::display::show_panic("RUST PANIC", &lines[..n]);
     }
+    #[cfg(feature = "livedisk")]
+    crate::livedisk::abandon();
     loop {
+        #[cfg(feature = "usblink")]
+        crate::usblink::poll();
         unsafe {
             crate::sys::apx_debug_poll();
             crate::sys::apx_display_poll();

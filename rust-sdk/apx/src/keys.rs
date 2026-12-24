@@ -122,6 +122,11 @@ impl Keys {
                 }
             }
         }
+        // the computer's presses (crate::remote) after the camera's own
+        #[cfg(feature = "usblink")]
+        if self.pending.is_empty() {
+            return crate::remote::next_event();
+        }
         self.pending.pop_front()
     }
 
@@ -138,6 +143,23 @@ impl Keys {
     pub fn info(&self) -> sys::apx_buttons_info {
         let mut info = sys::apx_buttons_info { state: 0, raw_state: 0, adc_timeouts: 0, events_dropped: 0, adc: 0, power: 0, led: 0 };
         unsafe { sys::apx_buttons_get_info(&mut info) };
+        #[cfg(feature = "usblink")]
+        {
+            let held = crate::remote::held();
+            if held != 0 {
+                for (i, key) in Key::ALL.into_iter().enumerate() {
+                    if held & 1 << i != 0 {
+                        info.state |= key.mask();
+                        info.raw_state |= key.mask();
+                    }
+                }
+                // and the ladder as these keys would pull it, for those who read it, unless a real key is down
+                if info.adc >= 990 {
+                    let keys = crate::ladder::KeySet(held);
+                    info.adc = crate::ladder::Calibration::this_camera(crate::ladder::Wiring::OwnResistors).value16(keys) / 16;
+                }
+            }
+        }
         info
     }
 }

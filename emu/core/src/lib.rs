@@ -26,7 +26,7 @@ mod soc;
 pub mod stock;
 mod usbhost;
 
-pub use usbhost::UsbResults;
+pub use usbhost::{UsbLeave, UsbResults};
 pub use panel::{PANEL_H, PANEL_W, VIEW_H, VIEW_W};
 
 pub const DDR_BASE: u32 = 0x0200_0000;

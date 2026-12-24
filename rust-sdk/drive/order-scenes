@@ -1,0 +1,4 @@
+# for ../order.sh: name, from when (0.2 s are recorded), vpcemu's options
+ahead 9.1 --key 3:SHUTTER:0.15 --key 3.6:SHUTTER:0.15 --key 5:UP:0.2
+view  9.1 --key 3:SHUTTER:0.15 --key 3.6:SHUTTER:0.15 --key 5:UP:0.2 --key 5.5:PRINT:0.15
+back  9.1 --key 3:SHUTTER:0.15 --key 3.6:SHUTTER:0.15 --key 4.5:DOWN:7
