@@ -10,13 +10,16 @@ pub struct Program {
     file: File,
     /// The next sector of the file, in bytes from its start.
     at: u32,
+    /// The address of the piece that is the running kernel, which is compared and not loaded; 0 if there is none.
+    own: u32,
 }
 
 impl Program {
-    pub const EMPTY: Program = Program { header: Header::EMPTY, running: !0, file: File::EMPTY, at: 0 };
+    pub const EMPTY: Program = Program { header: Header::EMPTY, running: 0, file: File::EMPTY, at: 0, own: 0 };
 
-    /// Reads and checks the first sector. `kernel` is where the kernel starts: nothing of the program may be from there on.
-    pub fn open(&mut self, volume: &mut Volume, disk: &mut dyn Disk, cluster: u32, size: u32, kernel: u32) -> Result<(), Error> {
+    /// Reads and checks the first sector. `kernel` is where the kernel starts: nothing of the program may be from there on. The `launcher`
+    /// is the exception, and must be: it has a piece there, the kernel itself.
+    pub fn open(&mut self, volume: &mut Volume, disk: &mut dyn Disk, cluster: u32, size: u32, kernel: u32, launcher: bool) -> Result<(), Error> {
         self.header = Header::EMPTY;
         let mut sector: Block = [0; 128];
         if size == 0 {
@@ -29,7 +32,9 @@ impl Program {
             Refusal::OtherBoard => Error::OtherBoard,
             Refusal::Damaged => Error::Damaged,
         })?;
-        if self.header.pieces.iter().any(|p| p.end > kernel) {
+        self.own = if launcher { kernel } else { 0 };
+        let (own, pieces) = (self.own, &self.header.pieces);
+        if pieces.iter().any(|p| p.end > kernel && p.address != own) || launcher && pieces.iter().all(|p| p.address != own) {
             return Err(Error::KernelMemory);
         }
         self.rewind(cluster, size);
@@ -40,16 +45,20 @@ impl Program {
         (self.file, self.at, self.running) = (File::open(cluster, size), 0, self.header.running);
     }
 
-    /// Reads up to `most` more sectors of the file. With `place`, each byte also goes to its address in RAM, plus `place` (0 on the
+    /// Reads up to `most` more sectors of the file. With `load`, each byte also goes to its address in RAM, plus `ram` (0 on the
     /// camera). Returns whether that was the end, and the checksum right.
-    pub fn read(&mut self, volume: &mut Volume, disk: &mut dyn Disk, most: u32, place: Option<usize>) -> Result<bool, Error> {
-        let (pieces, at, running) = (&self.header.pieces, &mut self.at, &mut self.running);
+    ///
+    /// Of the launcher's file, the kernel's piece is not looked at: what is in RAM is counted in the checksum in its place, which is then right
+    /// only if the two are the same. So a launcher made with another kernel is `Damaged`.
+    pub fn read(&mut self, volume: &mut Volume, disk: &mut dyn Disk, most: u32, ram: usize, load: bool) -> Result<bool, Error> {
+        let (pieces, own, at, running) = (&self.header.pieces, self.own, &mut self.at, &mut self.running);
         self.file.read(volume, disk, most, &mut |block| {
             for p in pieces {
                 let (from, to) = (p.from.max(*at), p.to.min(*at + 512));
                 if from < to {
-                    let there = place.map(|base| ((p.address + (from - p.from)) as usize).wrapping_add(base) as *mut u8);
-                    *running = take(block, from - *at, to - *at, *running, there);
+                    let there = ((p.address + (from - p.from)) as usize).wrapping_add(ram) as *mut u8;
+                    let what = if p.address == own { Use::Instead } else if load { Use::Load } else { Use::Check };
+                    *running = take(block, from - *at, to - *at, *running, there, what);
                 }
             }
             *at += 512;
@@ -61,40 +70,55 @@ impl Program {
     }
 }
 
-/// Adds the bytes `from..to` of a sector to a checksum, and copies them `there`, never one more: a sector's other bytes may be another
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Use {
+    Check,
+    Load,
+    /// What is `there` counts, not the sector.
+    Instead,
+}
+
+/// Adds the bytes `from..to` of a sector to a checksum, and copies them `there` if they are to be loaded, never one more: a sector's other bytes may be another
 /// piece's, or what is next to this one in RAM may be in use.
-fn take(block: &Block, mut from: u32, to: u32, mut crc: u32, there: Option<*mut u8>) -> u32 {
+fn take(block: &Block, mut from: u32, to: u32, mut crc: u32, mut there: *mut u8, what: Use) -> u32 {
     let word = |at: u32| block[(at >> 2 & 127) as usize];
-    let mut there = there.unwrap_or(core::ptr::null_mut());
-    let place = !there.is_null();
     while from < to {
         // Place in the sector and address are equal modulo 512 (elf.rs): whole words are whole in both.
         if from & 3 == 0 && to - from >= 4 {
-            let w = word(from);
+            let w = if what == Use::Instead { unsafe { (there as *const u32).read_volatile() } } else { word(from) };
             crc = crc_word(crc, w);
-            if place {
+            if what == Use::Load {
                 unsafe { (there as *mut u32).write(w) };
-                there = there.wrapping_add(4);
             }
+            there = there.wrapping_add(4);
             from += 4;
         } else {
-            let b = word(from) >> ((from & 3) * 8) & 0xff;
+            let b = if what == Use::Instead { unsafe { there.read_volatile() as u32 } } else { word(from) >> ((from & 3) * 8) & 0xff };
             crc = crc_byte(crc ^ b);
-            if place {
+            if what == Use::Load {
                 unsafe { there.write(b as u8) };
-                there = there.wrapping_add(1);
             }
+            there = there.wrapping_add(1);
             from += 1;
         }
     }
     crc
 }
 
-/// Clears what the file does not fill of a piece.
-pub fn clear(piece: &Piece, place: usize) {
+impl Program {
+    /// Clears what the file does not fill of each piece, but for the kernel's.
+    pub fn clear(&self, ram: usize, mut after_each: impl FnMut()) {
+        for p in self.header.pieces.iter().filter(|p| p.address != self.own) {
+            clear(p, ram);
+            after_each();
+        }
+    }
+}
+
+fn clear(piece: &Piece, ram: usize) {
     let (mut at, end) = (piece.address + (piece.to - piece.from), piece.end);
     while at < end {
-        let there = (at as usize).wrapping_add(place) as *mut u8;
+        let there = (at as usize).wrapping_add(ram) as *mut u8;
         if at & 3 == 0 && end - at >= 4 {
             unsafe { (there as *mut u32).write(0) };
             at += 4;

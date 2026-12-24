@@ -243,6 +243,10 @@ pub fn bus_setup(first_stop: &mut Phase) {
     write(0x9090, 144_000_000 / (5 * 200_000) - 1); // 0x0202b608..20: 143
     write(0x9094, read(0x9094) | 0x80); // 0x0202b624..30
     let _ = bus_stop(first_stop); // 0x020332f0
+    // Not stock: page 0, where the ID is. A program that used the sensor before this one leaves page 1 (`effect_none_id39`); whether the
+    // power-down pulse of `select` puts it back is unknown.
+    delay_ms(20);
+    reg_write(0x42, 0xfd, 0x00);
 }
 
 /// One ID read as the stock probe loop does it (0x0204930c -> 0x02047be0 -> 0x02033538).

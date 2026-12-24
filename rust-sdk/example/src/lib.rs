@@ -3,13 +3,15 @@
 //! Linked with the C SDK's start-up code (`startup.S` calls `main`) and linker script. Everything that touches the hardware
 //! goes through the C SDK over FFI (`apx.rs`). What it does: UART console, screen (colour bars, text, a computed pattern and
 //! shapes drawn by the embedded-graphics crate, through the same NV21 path as the DOOM port), `alloc` over picolibc's malloc, and a panic handler that reports on the
-//! UART. SHUTTER triggers a deliberate panic. Nothing here touches the flash, the card, the sensors or the printer.
+//! UART. SHUTTER triggers a deliberate panic; POWER held three seconds ends the program: back to the card launcher if it started it, or off. Nothing here touches the flash, the card, the sensors or the printer.
 #![no_std]
 #![no_main]
 
 extern crate alloc;
 
 mod apx;
+#[path = "../../apx/src/exit.rs"]
+mod exit;
 mod font;
 
 use alloc::{format, string::String, vec::Vec};
@@ -395,9 +397,10 @@ pub extern "C" fn main() -> i32 {
     let shown = screen.show();
     FRAMES.store(FRAMES.load(Ordering::Relaxed) + 1, Ordering::Relaxed);
     say!("HELLO-RUST: frame {} {}", FRAMES.load(Ordering::Relaxed), if shown { "sent" } else { "NOT sent" });
-    say!("HELLO-RUST: idle; SHUTTER panics on purpose");
+    say!("HELLO-RUST: idle; SHUTTER panics on purpose, POWER held ends");
 
     let mut samples = [0u16; 4];
+    let mut power_up = unsafe { apx::apx_ticks() }; // when POWER was last seen not pressed
     loop {
         poll();
         let mut info = apx::ButtonsInfo::default();
@@ -407,6 +410,14 @@ pub extern "C" fn main() -> i32 {
             let i = core::hint::black_box(info.adc as usize + 4);
             samples[i] = info.adc;
             say!("unreachable {}", samples[0]);
+        }
+        let now = unsafe { apx::apx_ticks() };
+        if info.state & apx::BUTTON_POWER == 0 {
+            power_up = now;
+        } else if now.wrapping_sub(power_up) >= 3 * 32768 {
+            say!("HELLO-RUST: end{}", if exit::possible() { ", back to the launcher" } else { "" });
+            exit::to_launcher();
+            unsafe { apx::apx_power_off() };
         }
     }
 }

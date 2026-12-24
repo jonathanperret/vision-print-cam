@@ -18,6 +18,7 @@ pub struct UartInfo {
 pub const APX_UART_NO_PIN: c_uint = 0;
 
 pub const BUTTON_SHUTTER: u32 = 1;
+pub const BUTTON_POWER: u32 = 32;
 
 #[repr(C)]
 #[derive(Default)]
@@ -29,6 +30,7 @@ pub struct ButtonsInfo {
 unsafe extern "C" {
     pub fn apx_buttons_get_info(info: *mut ButtonsInfo);
     pub fn apx_maintenance();
+    pub fn apx_power_off() -> u32;
     pub fn apx_ticks() -> u32;
     pub fn apx_uart_init(baud: c_uint, tx_route: c_uint, rx_route: c_int) -> c_int;
     pub fn apx_uart_poll();

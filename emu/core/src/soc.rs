@@ -124,6 +124,7 @@ impl<H: Host> Emu<H> {
                 self.pm_out = 0;
                 if reg == 0x54 && ((old ^ value) & 0x40) != 0 {
                     elog!(self, "backlight {} (PM 0x54 = {:02x})", if value & 0x40 != 0 { "ON" } else { "off" }, value & 255);
+                    self.panel_light();
                 } else if self.verbose != 0 {
                     elog!(self, "PM write {:02x} = {:02x}", reg, value & 255);
                 }

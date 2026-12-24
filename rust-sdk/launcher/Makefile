@@ -39,7 +39,7 @@ TINYUSB := $(SDK)/third_party/tinyusb/src
 TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_disk.o $(BUILD)/tusb/tusb.o $(BUILD)/tusb/tusb_fifo.o $(BUILD)/tusb/usbd.o
 KERNEL_LIB  := target/kernel/$(TARGET_NAME)/$(PROFILE)/liblauncher_kernel.a
 KERNEL_SRCS := $(wildcard kernel/src/*.rs) kernel/Cargo.toml kernel/kernel.ld $(TARGET_JSON)
-RUST_SRCS := kernel/src/api.rs $(wildcard src/*.rs ../apx/src/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
+RUST_SRCS := kernel/src/api.rs kernel/src/record.rs $(wildcard src/*.rs ../apx/src/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
     $(RUST_SRCS) $(KERNEL_SRCS) launcher.ld Makefile; \
@@ -104,7 +104,7 @@ $(KERNEL_LIB): $(KERNEL_SRCS)
 	    --manifest-path kernel/Cargo.toml --target-dir target/kernel
 
 # Whatever it needs that is not here stops the link. The SDK's clock change is here, and so in the image twice.
-KERNEL_CALLS := kernel_mount kernel_open_folder kernel_next kernel_find kernel_read kernel_check kernel_check_more kernel_card_off
+KERNEL_CALLS := kernel_mount kernel_open_folder kernel_next kernel_find kernel_read kernel_check kernel_check_more kernel_returned kernel_card_off
 $(BUILD)/kernel-linked.elf: $(KERNEL_LIB) $(BUILD)/sdk/clock_pair.o $(BUILD)/sdk/hwmuldiv.o kernel/kernel.ld tools/check_kernel.py
 	$(CROSS)ld -EL -Tkernel/kernel.ld --no-warn-rwx-segments --gc-sections -e kernel_start $(addprefix -u ,$(KERNEL_CALLS)) \
 	    -Map $(BUILD)/kernel.map -o $@ $(KERNEL_LIB) $(BUILD)/sdk/clock_pair.o $(BUILD)/sdk/hwmuldiv.o

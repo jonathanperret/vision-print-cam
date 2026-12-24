@@ -301,6 +301,44 @@ def programs():
     expect('300 files with damaged headers: no crash', [n for n, got in files.items() if got.startswith('CRASH')], [])
 
 
+def way_back():
+    """The launcher's own file, loaded by the kernel that stayed in RAM: its piece for the kernel is compared, not loaded."""
+    launcher, kernel = HERE.parent / 'build/launcher.elf', HERE.parent / 'build/kernel.bin'
+    if not kernel.exists():
+        print('no build/kernel.bin: the way back is not tested')
+        return
+    good, running = launcher.read_bytes(), OUT / 'kernel.bin'
+    _, build, entry, pieces = program_file.parse(good)
+    menu, own = ([p for p in pieces if (p[0] >= 0x023f2000) == there] for there in (False, True))
+    expect('the launcher: one piece for the kernel, the one of this build', [(a, c) for a, c, _ in own], [(0x023f2000, kernel.read_bytes())])
+
+    def built(*pieces):
+        return program_file.build(entry, 1, [(*p, 7) for p in pieces], build)
+    other = bytearray(own[0][1])
+    other[5000] ^= 1
+    middle = len(good) // 2
+    cases = [('of this build', good, 'loaded'), ('another menu, the same kernel', built((menu[0][0], menu[0][1][:-4] + b'menu', menu[0][2]), *menu[1:], *own), 'loaded'),
+             ('another kernel', built(*menu, (own[0][0], bytes(other), own[0][2])), 'Damaged'),
+             ('no kernel', built(*menu), 'KernelMemory'), ('a kernel elsewhere', built(*menu, (own[0][0] + 512, *own[0][1:])), 'KernelMemory'),
+             ('a menu with a byte changed', good[:middle] + bytes([good[middle] ^ 1]) + good[middle + 1:], 'Damaged'),
+             ('cut short', good[:-3000], 'Damaged'), ('empty', b'', 'Format'), ('a program', (HERE.parents[2] / 'rust-sdk/example/build/hello.elf').read_bytes(), 'KernelMemory')]
+    for scatter in (False, True):
+        card = Card(scatter=scatter)
+        apps = card.add(card.root, 'APPS')
+        for n, (_, data, _) in enumerate(cases):
+            card.add(apps, f'{n}.elf', data)
+        image = card.save(OUT / 'programs.img')
+        for n, (what, data, wanted) in enumerate(cases):
+            # What is in RAM where the kernel is, its variables included, must stay as it is.
+            running.write_bytes(own[0][1] + b'\xa5' * (0x6000 - len(own[0][1])))
+            got = run(image, 'menu', 'APPS', f'{n}.elf', str(running))
+            if not isinstance(got, str):
+                ram = bytearray(in_ram(data))
+                ram[0x3f2000:0x3f8000] = running.read_bytes()
+                got = 'loaded' if got == ram else 'wrong contents'
+            expect(f'way back{", in pieces" * scatter}: {what}', got, wanted)
+
+
 OUT.mkdir(parents=True, exist_ok=True)
 subprocess.run(['rustc', '--edition', '2024', '-O', '-C', 'overflow-checks=on', '-A', 'dead_code', '-A', 'static_mut_refs', '--cfg', 'feature="kernel"',
                 '-o', HOST, HERE.parent / 'kernel/host.rs'], check=True)
@@ -309,6 +347,7 @@ refused()
 chains()
 long_names()
 programs()
+way_back()
 for image in OUT.glob('*.img'):
     image.unlink()
 print('problems: ' + (str(problems) if problems else 'none'))

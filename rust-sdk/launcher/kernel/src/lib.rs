@@ -3,6 +3,8 @@
 //!
 //! Code, constants, variables and buffers are together at the top of the RAM, under the stack (../../launcher.ld). It is linked on its own
 //! first (../../Makefile), which fails if it needs anything from outside, a panic included.
+//!
+//! While a program runs, the kernel stays in RAM. The program ends by going to `kernel_return`, which loads the menu again (record.rs).
 #![no_std]
 #![feature(asm_experimental_arch)]
 
@@ -10,6 +12,8 @@ mod api;
 mod app;
 mod elf;
 mod fat;
+mod power;
+mod record;
 mod sd;
 mod spr;
 
@@ -18,7 +22,9 @@ use app::Program;
 use core::ptr::addr_of_mut;
 use elf::RAM_END;
 use fat::{File, Folder, Volume};
+use record::Record;
 use sd::Card;
+use spr::Timer;
 
 struct Kernel {
     card: Card,
@@ -30,8 +36,10 @@ struct Kernel {
     cluster: u32,
     size: u32,
     good: bool,
+    returned: bool,
     found: Entry,
 }
+// All zero: kernel_return clears it, and kernel.ld makes sure that no variable starts otherwise.
 static mut KERNEL: Kernel = Kernel {
     card: Card::NONE,
     volume: Volume::EMPTY,
@@ -41,6 +49,7 @@ static mut KERNEL: Kernel = Kernel {
     cluster: 0,
     size: 0,
     good: false,
+    returned: false,
     found: Entry::EMPTY,
 };
 /// One at a time: nothing here is called from an interrupt, nor from `idle`.
@@ -54,10 +63,17 @@ unsafe extern "C" {
     /// appotech-sdk/src/clock_pair.S, which the Makefile links into the kernel: from 144 MHz to the 96 MHz a program expects.
     fn apx_clock_apply_96();
     fn kernel_jump(stack: u32, entry: u32) -> !;
+    fn kernel_return() -> !;
+    /// The end of the code and constants (../kernel.ld).
+    static __kernel_fixed_end: u8;
 }
 fn kernel_start_address() -> u32 {
     &raw const __kernel_start as u32
 }
+
+/// At the kernel's first byte.
+#[unsafe(link_section = ".record")]
+static mut RECORD: Record = Record::EMPTY;
 
 fn code(result: Result<(), Error>) -> u32 {
     match result {
@@ -126,13 +142,13 @@ pub unsafe extern "C" fn kernel_read(cluster: u32, size: u32, to: *mut u8, most:
 pub extern "C" fn kernel_check(cluster: u32, size: u32) -> u32 {
     let k = kernel();
     (k.cluster, k.size, k.good) = (cluster, size, false);
-    code(k.program.open(&mut k.volume, &mut k.card, cluster, size, kernel_start_address()))
+    code(k.program.open(&mut k.volume, &mut k.card, cluster, size, kernel_start_address(), false))
 }
 
 #[unsafe(no_mangle)]
 pub extern "C" fn kernel_check_more(most: u32) -> u32 {
     let k = kernel();
-    match k.program.read(&mut k.volume, &mut k.card, most, None) {
+    match k.program.read(&mut k.volume, &mut k.card, most, 0, false) {
         Ok(true) => {
             k.good = true;
             0
@@ -148,35 +164,94 @@ pub extern "C" fn kernel_card_off() {
 }
 
 #[unsafe(no_mangle)]
+pub extern "C" fn kernel_returned(cluster: &mut u32, size: &mut u32) -> u32 {
+    let k = kernel();
+    if !core::mem::take(&mut k.returned) {
+        return Error::NotFound as u32;
+    }
+    (*cluster, *size) = (k.cluster, k.size);
+    0
+}
+
+#[unsafe(no_mangle)]
 pub extern "C" fn kernel_start(stack: u32) -> ! {
     let k = kernel();
     if !k.good {
         restart();
     }
     k.card.idle = None;
-    // The USB pull-up goes off, so that the computer sees the program as something newly plugged in.
-    spr::clear::<0xa004>(0x40);
-    let mut unplugged = spr::Timer::start();
+    let mut unplugged = unplug();
+    if load(k, k.cluster, k.size, &mut unplugged).is_err() {
+        restart() // the menu is gone
+    }
+    let end = &raw const __kernel_fixed_end as u32;
+    Record { end, back: kernel_return as *const () as u32, stack, cluster: k.cluster, size: k.size, ..Record::EMPTY }.put();
+    leave(k, stack, unplugged)
+}
 
-    for piece in &k.program.header.pieces {
-        app::clear(piece, 0);
+/// The end of a program: loads the menu below the kernel and starts it. `kernel_return` has cleared the kernel's variables.
+#[unsafe(no_mangle)]
+extern "C" fn kernel_returned_to() -> ! {
+    let record = unsafe { addr_of_mut!(RECORD).read_volatile() };
+    // As in the file, which it is about to be compared with.
+    unsafe { addr_of_mut!(RECORD).write_volatile(Record::EMPTY) };
+    let k = kernel();
+    spr::feed_watchdog();
+    let mut unplugged = unplug();
+    if menu(k, &mut unplugged).is_err() {
+        k.card.off();
+        unsafe { apx_clock_apply_96() };
+        spr::write::<0x880c>(0x5500);
+        power::off()
+    }
+    (k.cluster, k.size, k.returned) = (record.cluster, record.size, true);
+    leave(k, record.stack, unplugged)
+}
+
+fn menu(k: &mut Kernel, unplugged: &mut Timer) -> Result<(), Error> {
+    k.card.start()?;
+    k.volume.mount(&mut k.card)?;
+    let mut folder = k.volume.root();
+    for (name, is_folder) in [(&b"APPS"[..], true), (b"launcher.elf", false)] {
+        k.list.find(&mut k.volume, &mut k.card, folder, name, &mut k.found)?;
+        folder = k.found.cluster;
+        if k.found.folder != is_folder || folder == 0 {
+            return Err(Error::NotFound);
+        }
+    }
+    let (cluster, size) = (folder, k.found.size);
+    k.program.open(&mut k.volume, &mut k.card, cluster, size, kernel_start_address(), true)?;
+    while !k.program.read(&mut k.volume, &mut k.card, 64, 0, false)? {
+        unplugged.ticks();
+    }
+    load(k, cluster, size, unplugged)
+}
+
+/// The USB pull-up goes off, so that the computer sees what is started as something newly plugged in.
+fn unplug() -> Timer {
+    spr::clear::<0xa004>(0x40);
+    Timer::start()
+}
+
+/// Puts the program last checked in its place.
+fn load(k: &mut Kernel, cluster: u32, size: u32, unplugged: &mut Timer) -> Result<(), Error> {
+    k.program.clear(0, || {
         spr::feed_watchdog();
         unplugged.ticks();
-    }
-    k.program.rewind(k.cluster, k.size);
-    loop {
-        match k.program.read(&mut k.volume, &mut k.card, 64, Some(0)) {
-            Ok(true) => break,
-            Ok(false) => {}
-            Err(_) => restart(), // the menu is gone
-        }
+    });
+    k.program.rewind(cluster, size);
+    while !k.program.read(&mut k.volume, &mut k.card, 64, 0, true)? {
         unplugged.ticks();
     }
+    Ok(())
+}
+
+/// Goes to what was loaded, with the chip in the state apx_app_launch (appotech-sdk/src/app_launch.c) left it in, which is about that of
+/// a start over USB.
+fn leave(k: &mut Kernel, stack: u32, mut unplugged: Timer) -> ! {
     while unplugged.ticks() < 3277 {
         spr::feed_watchdog();
     }
-
-    // The state apx_app_launch (appotech-sdk/src/app_launch.c) left the chip in, which is about that of a start over USB.
     k.card.off();
     unsafe { apx_clock_apply_96() };
     spr::write::<0x880c>(0x5500); // the watchdog off
@@ -189,6 +264,31 @@ fn restart() -> ! {
         spr::write::<0x880c>(0x39);
     }
 }
+
+// Where a program goes at its end. Its memory, stack included, is of no use any more: the stack is the one above the kernel, the variables
+// are cleared.
+core::arch::global_asm!(
+    ".nodelay",
+    ".section .text.kernel_return,\"ax\",@progbits",
+    ".global kernel_return",
+    ".type kernel_return,@function",
+    "kernel_return:",
+    "l.movhi r1,{end}",
+    "l.movhi r3,hi(__kernel_variables)",
+    "l.ori r3,r3,lo(__kernel_variables)",
+    "l.movhi r4,hi(__kernel_end)",
+    "l.ori r4,r4,lo(__kernel_end)",
+    "1: l.sw 0(r3),r0",
+    "l.addi r3,r3,4",
+    "l.sfne r3,r4",
+    "l.bf 1b",
+    "l.nop",
+    "l.j kernel_returned_to",
+    "l.nop",
+    ".size kernel_return,.-kernel_return",
+    ".text",
+    end = const RAM_END >> 16,
+);
 
 // Writes the data cache back and empties it, 4 KB at a time, puts both caches off, and goes. No memory is used from the first line on.
 core::arch::global_asm!(

@@ -8,8 +8,8 @@ UP or DOWN on the title.
 
 ![Title](shots/title.png) ![A street](shots/street.png) ![A vacuum](shots/vacuum.png) ![The sheet](shots/sheet.png)
 
-**Ran on the camera** on 2026-12-24, build `6dfae1ab43e104a5`, with the cameras and the printer: "it all works" (owner). The build in Git
-has the same sources of its own. On the web page: `?prog=windup`.
+**Ran on the camera** on 2026-12-24, build `6dfae1ab43e104a5`, with the cameras and the printer: "it all works" (owner). The build in Git,
+`7b82d74b340ad1e2`, has the same sources of its own but for the way back to the launcher; it has run in the emulator only. On the web page: `?prog=windup`.
 
 ## Playing
 
@@ -20,7 +20,7 @@ has the same sources of its own. On the web page: `?prog=windup`.
 | BACK, PRINT | turn left, right | steer left, right |
 | M | into the nearest car | out, when slow enough |
 | SHUTTER | roll a marble | horn: people and cars hurry away |
-| POWER | pause; held 3 s: off | the same |
+| POWER | pause; held 3 s: the end, back to the launcher if it started the game, or else off | the same |
 
 Nothing moves with no key held (owner, 2026-12-24). Turning while UP is held is read as in `../drive`; PRINT beside UP is the weakest pair.
 

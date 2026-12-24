@@ -108,13 +108,13 @@ pub fn footer(f: &mut Frame, hint: &str) {
     text(f, hint, 6, FOOTER_Y + 3, &FONT_6X10, DIM);
 }
 
-/// "Hold POWER to turn off", with progress, while POWER is held.
+/// "Hold POWER to leave", with progress, while POWER is held.
 pub fn power_overlay(f: &mut Frame, held_ms: u32) {
     use embedded_graphics::mono_font::ascii::FONT_7X13;
     let (x, y, w, h) = (60, 96, 200u32, 48u32);
     fill(f, x, y, w, h, SHADOW);
     frame_rect(f, x, y, w, h, ACCENT);
-    text_center(f, "HOLD POWER TO TURN OFF", 160, y + 8, &FONT_7X13, TEXT);
+    text_center(f, "HOLD POWER TO LEAVE", 160, y + 8, &FONT_7X13, TEXT);
     let done = (held_ms.min(3000) * 176 / 3000) as u32;
     fill(f, x + 12, y + 28, 176, 8, PANEL);
     fill(f, x + 12, y + 28, done, 8, ACCENT);

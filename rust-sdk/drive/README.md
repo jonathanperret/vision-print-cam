@@ -8,7 +8,7 @@ game speaks French; its name on the screen is "Balade du dimanche".
 ![A street by day](shots/street.png) ![Night](shots/night-junction.png) ![The postcard, as the emulator draws it](shots/postcard-emu.png)
 
 **Ran on the camera** on 2026-12-23, build `f1c0a1d16afd47e5`: everything works (figures below, "On the camera"). The one here,
-`cce7e6cf58a32291` (`02613229199cdb32` until the change of file format of 2026-12-24), has the printer in Rust, sets its pins up for a start from the flash and puts the UART on no pin. The owner tested the game
+`b09967d17d01b08b` (`cce7e6cf58a32291` until it could go back to the launcher, `02613229199cdb32` until the change of file format of 2026-12-24), has the printer in Rust, sets its pins up for a start from the flash and puts the UART on no pin. The owner tested the game
 again the same evening, "it works perfectly" (build not noted, presumably `02613229199cdb32`). Town, names,
 sounds and drawings are made up here. On the web page: `?prog=drive`.
 
@@ -23,7 +23,7 @@ One key at a time is enough.
 | BACK, PRINT | steer left, right. With lane help, within 60 m of a junction: choose the way (arrow at the top; the other key takes it back) | change the line |
 | SHUTTER | horn | choose |
 | M | from behind, or from the driver's seat | choose |
-| POWER | menu; held 3 s: off | |
+| POWER | menu; held 3 s: the end, back to the launcher if it started the game, or else off | |
 
 Menu: TRAJET (BALADE: just drive; LIVRAISONS: fetch a parcel, bring it to another street, an arrow points there), CONDUITE (AIDE DE VOIE:
 you with lane help; SANS AIDE: without; AUTOMATIQUE: the car drives by itself), LUMIÈRE (day, dusk, night, a whole day in twelve

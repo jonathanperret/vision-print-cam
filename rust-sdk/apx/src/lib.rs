@@ -39,6 +39,7 @@ pub mod capture;
 pub mod card;
 pub mod console;
 pub mod display;
+mod exit;
 #[cfg(feature = "flash")]
 pub mod flash;
 #[cfg(feature = "global-allocator")]
@@ -138,6 +139,17 @@ pub fn service() {
 /// Turns the screen's backlight off or on.
 pub fn backlight(on: bool) {
     unsafe { sys::apx_display_backlight(on as core::ffi::c_int) };
+}
+
+/// The end of the program: back to the card launcher if that is what started it, or else [`power_off`]. For either, POWER must be let go
+/// first; the screen is dark meanwhile. If the launcher cannot be loaded again (no `APPS/launcher.elf` on the card), the camera turns off.
+pub fn exit() -> ! {
+    if exit::possible() {
+        println!("apx: back to the launcher");
+        console::flush();
+        exit::to_launcher();
+    }
+    power_off()
 }
 
 /// Turns the camera off: the screen goes dark at once, so that whoever holds POWER sees it was understood; then, as the stock firmware
