@@ -26,8 +26,8 @@ One script does everything (`mkcodelaunch.py`): give it an `.APX` path and it la
 
 `video/MOV00001.AVI` is the committed sample (deterministic): it starts **the launcher** (`rust-sdk/launcher`), which lists the card's
 `APPS` folder. Built by `mkcodelaunch.py MOV00001.AVI rust-sdk/launcher/build/LAUNCHER.APX --on-play`. Copy it to `VIDEO/MOV00001.AVI`, open
-Play Back, **play the clip**. This ran on the camera (owner, 2026-12-24), before the preview's chunk was aligned (below); the aligned clip,
-emulator only so far. The first sample, which started the Rust `demo`, ran on the camera too.
+Play Back, **play the clip**. This ran on the camera (owner, 2026-12-24), before the preview's chunk was aligned (below). With
+it aligned, the preview is clean on the camera (owner, 2026-12-24); starting the launcher from that build was seen in the emulator. The first sample, which started the Rust `demo`, ran on the camera too.
 
 ## The primitive
 
