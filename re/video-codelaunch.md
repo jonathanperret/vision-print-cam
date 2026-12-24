@@ -272,9 +272,9 @@ the first word the copy did not reach is `0x023fff4c`, and the return addresses 
 `020440c4` at `0x023fff7c`.
 
 **On page open, not captured on the camera.** Its one run (the build with the self-addressing fill, 2026-12-24) rebooted the camera after
-2 s. Likely cause, not proven: the card also held `MOV00002.AVI`. With two clips Play Back opens on the last one, and in `emu` moving from
-it to the page-open clip ends in an exception, with either fill; whether the owner moved between clips was not recorded. Alone on the
-card, the same clip works in `emu`. The on-play clip works in `emu` with one clip or two, and ran on the camera with `MOV00002.AVI` present.
+2 s. Likely cause: the card also held `MOV00002.AVI`. With two clips Play Back opens on the last one, and in `emu` moving from
+it to the page-open clip ends in an exception, with either fill; the owner did just that before the reboot. Not confirmed by a run with
+the clip alone on the card. Alone, the same clip works in `emu`. The on-play clip works in `emu` with one clip or two, and ran on the camera with `MOV00002.AVI` present.
 
 ## Relation to the audit
 
