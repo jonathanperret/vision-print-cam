@@ -15,8 +15,9 @@ those of plain English: accented Latin letters lose their accent, other characte
   the clip in the camera's Play Back page. Made by `python3 re/video/mkcodelaunch.py OUT.avi rust-sdk/launcher/build/launcher.elf --on-play`.
 - **Over USB**: `tools/ramlaunch.py rust-sdk/launcher/build/launcher.elf`.
 
-Ran on the camera from the clip (owner, 2026-12-24) with the SDK's card and file code; **the kernel described below has run in the emulator
-only**. The list moves at 30 frames per second, with 23 ms of work each, 14 of them the conversion of the picture (`tools/apxd.py logs` gives the
+Ran on the camera (2026-12-24, build `375b02571cae286a`), over USB and from the clip, with one 2 GB FAT32 card: all eight programs read with the right
+checksum, `demo` under a long name, `doom` and `DRIVE.ELF` started. The build before it, with the same card code, reported "no card" when the card was pulled out and listed the
+programs again once it was back. Not tried on the camera: other cards, FAT16, `AUTOBOOT.TXT`, a card pulled out during a read. The list moves at 30 frames per second, with 23 ms of work each, 14 of them the conversion of the picture (`tools/apxd.py logs` gives the
 same figures on the camera). Whole files are checked while the list is on the screen and nothing moves.
 
 ## The kernel
@@ -51,7 +52,7 @@ entry point with the chip as the SDK's `apx_app_launch` left it. There is no way
 `./run_emu_checks.sh` builds the launcher, tests the kernel's code on this computer over some 500 cards and files (`tools/check_fat.py`:
 FAT12/16/32, files in pieces, long names, damaged chains, damaged programs), then uses it in the emulator (`tools/check_emu.py`: each program in Git
 started, refused files, `AUTOBOOT.TXT`, long names, names in capitals and in small letters, the clip). The emulator's card is a model made from the SDK's driver: it cannot show that
-`sd.rs` suits a real card.
+`sd.rs` suits a real card; the camera did, for one card (above).
 
 The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `tools/gen_font.py`.
 

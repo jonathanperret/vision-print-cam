@@ -131,12 +131,12 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | (removed) | Our C programs, in Git only: `c-programs/irqtests/` and `cputests/` (interrupt and CPU tests) up to commit `66027d4`; `preview/` and `photo-print/` (`printer5` until 2026-12-23; sensors and printer) up to `c1ff899`; `printer1` to `printer4` and `sensorid` up to `686abc0`. Notes and results in `re/` |
 | **Rust** `rust-sdk/` | `REPORT.md`, `NOTES.md`: how Rust works on this CPU |
 | `rust-sdk/apx/`, `apx-sys/` | Our Rust library: screen, keys (several at once: `multikeys`), sensors, printer, card, flash (read only). The sensors need no C but the SDK's (feature `camera`; `sensor` for a program with its own buffers); neither does the printer (`printhead.rs`, feature `printer`). `apx.ld`: the linker script all the programs include; `tools/`: the register and print-head checks of the printing programs |
-| `rust-sdk/launcher/` | Lists the card's `APPS` folder and starts programs; `re/video/MOV00001.AVI` starts it from the card alone. Ran that way on the camera (owner, 2026-12-24) before its card reading was rewritten in Rust (`kernel/`, emulator only) |
+| `rust-sdk/launcher/` | Lists the card's `APPS` folder and starts programs; `re/video/MOV00001.AVI` starts it from the card alone. Ran both from the clip and over USB (owner, 2026-12-24), card reading in Rust included (`kernel/`) |
 | `rust-sdk/demo/`, `preview-rs/`, `keymeasure/` | Demo; live preview; key ladder measurements. Ran (the demo and keymeasure builds in Git are newer) |
 | `rust-sdk/devices/` | Example using sensors, printer, card and flash together. Ran |
 | `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's game, published with their agreement. Ran |
 | `rust-sdk/drive/` | Sunday Drive, a 3D driving game, in French. Ran (the build in Git is newer) |
-| **DOOM** `doom/image/` | An example program: the image, and a Makefile that rebuilds it from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `vision-211646`, not a submodule since 2026-12-24; **do not delete it**, it is the published image's GPL source). Ran, E1M1 only |
+| **DOOM** `doom/image/` | An example program: the image, and a Makefile that rebuilds it from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `elf`, not a submodule since 2026-12-24; **do not delete it**, it is the published image's GPL source). Ran, E1M1 only |
 | **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. The comparison with the other two cameras' firmware was removed on 2026-12-23 (in Git up to commit `305e923`) |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
 | `re/flash-id.md` | The stock firmware does not check the flash chip's ID |
