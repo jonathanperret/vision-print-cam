@@ -5,8 +5,8 @@ memory card**; the program may also be started with `cargo vpc launch`, but the 
 between two levels, 2.2 MB of RAM at most). Without the file, or without a card, the program says so and waits for it.
 
 Its source is our fork of the DOOM port,
-[Action_Digital_Kids_Camera_DOOM at commit `ad97e4e`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/ad97e4e32a5ad95bd011cdf043c276dd455129a3) (branch `episode1`; GPL v2, see its LICENSE),
-built by this repository's [Makefile](Makefile); build `0d4af4eb3bc85785`. The page's workflow does not build it, so both files are kept here.
+[Action_Digital_Kids_Camera_DOOM at commit `f1c80cc`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/f1c80cc140a5aa88a272d0a91e815efc53c2ad16) (branch `episode1`; GPL v2, see its LICENSE),
+built by this repository's [Makefile](Makefile); build `473899ff4db5fb38`. The page's workflow does not build it, so both files are kept here.
 
 Saved games (the level, weapons and ammunition, as on the GBA; not the place in the level) and the settings are in `APPS/doom.sav`, which the game writes.
 
@@ -30,11 +30,15 @@ together; SHUTTER with DOWN; and DOWN, BACK, M and PRINT two at a time. Not told
 beside POWER. UP + SHUTTER + BACK or M rests on computed values, 4 counts apart, not measured ones, and works on the camera ([re/keys](../../re/keys/README.md)). The
 decoder is `firmware/port/ladder_vision211646.h` in the fork. That was the build before, `aac05033b052d508`; this one has the same decoder, on readings from the Rust driver.
 
-It ran on the camera (2026-12-24, launched over USB): title, menu, the start of E1M1, at 34.7 to 35.0 frames per second with no sound underrun; `doom.wad` read at the start in
-0.49 s, E1M1 in 0.23 s. The other levels and saved games are **emulator only so far**: there a build that plays itself (`make TOUR=6`, `firmware/port/tour.c` in the fork) went through all nine levels, the
-secret one from E1M3 and back to E1M4, to the end of the episode, and never asked for data that was not loaded. The one-level build before it is in Git
-up to commit `4d35e28`.
+It **ran on the camera** (2026-12-24, launched over USB): a recorded game through E1M1 to E1M8 with its sound, five and a half minutes. The same day a build that plays itself
+(`make TOUR=20`, `firmware/port/tour.c` in the fork) went through all nine levels there, the secret one from E1M3 and back to E1M4, to the end of the episode, and a game was saved
+to the card. Measured there: 0.5 s to read what is always loaded, 0.2 to 0.4 s for a level (about 2.6 MB/s), 20 to 35 frames per second in the levels, the game itself always at its
+35 steps per second. Loading a saved game was tried in the emulator only. The one-level build before the nine levels is in Git up to commit `4d35e28`.
 
-`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/ad97e4e32a5ad95bd011cdf043c276dd455129a3/wad/README.md)
+**Recorded games.** A demo of Doom 1.9 (`doom -record`; version 109, 64 KB at most), put on the card as `APPS/doom.lmp`, plays 3 s after the title and each time the title comes back;
+any key brings the menu. Three speedruns of the episode match Chocolate Doom at every step (`tools/demo_compare.py` in the fork). They were made with the full game, whose E1M1
+differs from the shareware's: with this `doom.wad` they go wrong in the first level. A data file with the full game's E1M1 must not be put in Git.
+
+`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/f1c80cc140a5aa88a272d0a91e815efc53c2ad16/wad/README.md)
 says how it is made. `doom.elf` has the instrument table taken from the same game. DOOM is © 1993 id Software. The data is covered neither by the GPL nor by our licence; it is
 included on the strength of id Software's long-standing statement that the shareware data is freely distributable. The original `doom1.wad` is in the fork (`wad/`).
