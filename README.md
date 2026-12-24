@@ -9,7 +9,7 @@ What works on the real camera:
 
 - reading the flash and the BootROM over USB, read-only;
 - a first-light test that drives the screen from a 1.7 KB payload;
-- DOOM (its first level; all nine of the shareware episode in the emulator so far), with sound effects and FM music, at 35 frames per second;
+- DOOM (all nine levels of the shareware episode), with sound effects and FM music, at 35 frames per second;
 - live preview from both image sensors, about 12 frames per second, without tearing;
 - the thermal printer: paper feed, a test pattern, then a photo taken with the camera and printed;
 - programs written in Rust, from the drivers up: a demo, the live preview, an example that uses the sensors, printer, memory card and
@@ -41,7 +41,7 @@ Our programs were built on the SDK, in C, until 2026-12-24; Rust drivers written
 notes are in `re/soc/`. Two files of the third are copied in `tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule.
 Our board, `vision-211646`, lives on a branch of that name in forks of
 [the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (no longer used) and of
-[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/pure-rust) (there now branch `pure-rust`: the game in C, on our Rust drivers; not a submodule: `doom/image/` holds the built image and rebuilds it).
+[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/episode1) (there now branch `episode1`: the game in C, on our Rust drivers; not a submodule: `doom/image/` holds the built image and rebuilds it).
 
 ## Layout
 
@@ -77,7 +77,7 @@ disassembly from it.
 **Toolchain.** GNU binutils and a Rust compiler that goes through GCC, built from their sources by `tools/build-toolchain.sh` in
 [a workflow](.github/workflows/rust-toolchain-macos.yml); [rust-sdk/REPORT.md](rust-sdk/REPORT.md) says how it works.
 
-**DOOM.** The built image is in Git. To launch it, and to rebuild it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/pure-rust):
+**DOOM.** The built image is in Git. To launch it, and to rebuild it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/episode1):
 
 ```sh
 cargo vpc broker                               # the USB broker (asks for sudo), in its own terminal
