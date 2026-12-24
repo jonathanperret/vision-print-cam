@@ -6,7 +6,7 @@ two photos saved, one print); **what came after it is emulator only**. `build/ca
 
 | Where | Keys |
 |---|---|
-| Menu | UP, DOWN choose; SHUTTER opens. With a computer on USB there are also the card as a disk and the webcam |
+| Menu | UP, DOWN choose; SHUTTER opens. The last tile, Computer, can be chosen with a computer on USB: it leads to the card as a disk and the webcam |
 | Webcam | M the other lens; UP, DOWN the longest exposure; BACK menu |
 | Printing | BACK or POWER stops the print (the paper is still fed out) |
 | Video | SHUTTER start and stop (BACK stops too); M the other lens; UP, DOWN the longest exposure; BACK menu |
@@ -90,5 +90,8 @@ One photo, one page: nothing is allocated twice for capture, saving and printing
 
 `make` (as `../devices`), then `./run_emu_checks.sh` (about a minute): twelve emulator sessions, and the printed page compared with what the
 print head got. No flash driver is linked.
+
+The menu and the settings have their own look (`src/theme.rs`): bright tiles on cream, with smooth drawings of our own
+(`tools/gen_icons.py`, made into `src/icons.rs`). The other pages are dark blue.
 
 The letters are DejaVu Sans ([LICENSE-DejaVu](LICENSE-DejaVu)), made into `src/font.rs` by `tools/gen_font.py`.

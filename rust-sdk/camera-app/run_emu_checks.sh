@@ -47,8 +47,8 @@ $EMU --sd emu-out/card-hold.img --key 3:SHUTTER:0.2 --key 5:UP:1.6 --key 8:UP:4 
     --key 24:DOWN:0.2 --key 25:SHUTTER:0.2 --key 26:SHUTTER:0.2 --key 27:SHUTTER:0.2 --key 28:SHUTTER:0.2 --key 29:SHUTTER:0.2 --seconds 31 \
     --shot 5.7:emu-out/zoom-start.png --shot 6.3:emu-out/zooming.png --shot 11.9:emu-out/zoomed.png --shot 13.95:emu-out/zoom-fading.png --shot 14.6:emu-out/zoom-after.png --shot 22.8:emu-out/date.png > emu-out/hold.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-usb.img
-$EMU --sd emu-out/card-usb.img --usb emu-out/usb-disk --key 3.6:DOWN:0.1 --key 4:DOWN:0.1 --key 4.4:DOWN:0.1 --key 4.8:DOWN:0.1 --key 5.2:SHUTTER:0.2 --seconds 14 \
-    --shot 3.5:emu-out/menu-usb.png --shot 5.6:emu-out/usb.png --shot 13.5:emu-out/usb-over.png > emu-out/usb.log 2>&1 || true &
+$EMU --sd emu-out/card-usb.img --usb emu-out/usb-disk --key 3.6:DOWN:0.1 --key 4:DOWN:0.1 --key 4.4:DOWN:0.1 --key 4.8:DOWN:0.1 --key 5.2:SHUTTER:0.2 --key 5.7:SHUTTER:0.2 --seconds 14 \
+    --shot 3.5:emu-out/menu-usb.png --shot 5.6:emu-out/computer.png --shot 6.4:emu-out/usb.png --shot 13.5:emu-out/usb-over.png > emu-out/usb.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-play.img
 $EMU --paper-sensor present --sd emu-out/card-play.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 7.5:BACK:0.2 \
     --key 8.1:DOWN:0.1 --key 8.5:DOWN:0.1 --key 9:SHUTTER:0.2 --key 11:DOWN:0.2 --key 12:M:0.2 --key 13:UP:0.2 --key 14:SHUTTER:0.2 --key 16:SHUTTER:0.2 \
@@ -60,12 +60,12 @@ $EMU --dvp-ms 83 --sd emu-out/card-video.img --sd-out emu-out/card-video-after.i
     --key 23:M:0.2 --key 24:UP:0.2 --key 25:SHUTTER:0.2 --key 26:BACK:0.2 --seconds 28 --shot 5.5:emu-out/video.png --shot 6.5:emu-out/exposure.png \
     --shot 11.5:emu-out/recording.png --shot 17.5:emu-out/play-film.png --shot 19.5:emu-out/playing.png --shot 27.5:emu-out/menu4.png > emu-out/video.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-webcam.img
-$EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 3.6:DOWN:0.1 --key 4:DOWN:0.1 --key 4.4:DOWN:0.1 --key 4.8:DOWN:0.1 --key 5.2:DOWN:0.1 --key 5.6:SHUTTER:0.2 \
+$EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 3.6:DOWN:0.1 --key 4:DOWN:0.1 --key 4.4:DOWN:0.1 --key 4.8:DOWN:0.1 --key 5.2:SHUTTER:0.2 --key 5.5:DOWN:0.1 --key 5.8:SHUTTER:0.2 \
     --key 7.6:M:0.2 --key 8.4:BACK:0.2 --seconds 11 --shot 7.4:emu-out/webcam.png --shot 8.3:emu-out/webcam-selfie.png --shot 10.5:emu-out/webcam-over.png > emu-out/webcam.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-thm.img
 $EMU --dvp-ms 83 --paper-sensor present --sd emu-out/card-thm.img --sd-out emu-out/card-thm-after.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 \
     --key 6.5:BACK:0.2 --key 7:DOWN:0.1 --key 7.5:SHUTTER:0.2 --key 9:SHUTTER:0.2 --key 12:SHUTTER:0.2 --key 14:BACK:0.2 --key 15:DOWN:0.1 --key 15.6:SHUTTER:0.2 \
-    --key 17:SHUTTER:0.2 --key 22:DOWN:0.2 --key 23:SHUTTER:0.2 --adc1-at 30:1023 --adc1-at 30.016:812 --key 45:SHUTTER:0.2 --adc1-at 50:1023 --seconds 56 \
+    --key 17:SHUTTER:0.2 --key 22:DOWN:0.2 --key 23:SHUTTER:0.2 --adc1-at 30:1023 --adc1-at 30.016:812 --adc1-at 31:1023 --adc1-at 31.016:812 --adc1-at 32:1023 --adc1-at 32.016:812 --key 45:SHUTTER:0.2 --adc1-at 50:1023 --seconds 56 \
     --shot 55:emu-out/thm.png > emu-out/thm.log 2>&1 || true &
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-format.img PHOTO/PHO00007.JPG=@old > /dev/null
 $EMU --sd emu-out/card-format.img --sd-out emu-out/card-format-after.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 \
@@ -93,8 +93,8 @@ expect nocard 'card: NoCard' 'page settings' 'settings not saved' 'page photo' '
 expect play 'PHO00002.JPG written' 'page play back' 'play back: 2 files' 'PHO00001.JPG deleted' 'print Ok(Report { lines: 512' 'page menu'
 expect video 'page video' 'recording MOV00001.AVI' 'MOV00001.AVI: [0-9]* frames' 'page play back' 'play back: 1 files' 'playing /VIDEO/MOV00001.AVI' 'played to' 'MOV00001.AVI deleted' 'page menu'
 expect format 'page settings' 'card formatted' 'settings saved' 'play back: 0 files'
-expect usb 'page usb disk' 'disk ready' 'wrote 8 blocks and read them back: same' 'apx: usb disk: over, .* 0 errors' 'page menu'
-expect webcam 'page webcam' 'camera: webcam' 'frame 640x480 of' 'lens Selfie' 'webcam over' 'page menu'
+expect usb 'page computer' 'page usb disk' 'disk ready' 'wrote 8 blocks and read them back: same' 'apx: usb disk: over, .* 0 errors' 'page menu'
+expect webcam 'page computer' 'page webcam' 'camera: webcam' 'frame 640x480 of' 'lens Selfie' 'webcam over' 'page menu'
 expect thm 'PHO00001.JPG written' 'longest wait between two pictures' 'played to' 'print Ok(Report .*refusals: [1-9][0-9]*, refusal: Some(Value(1023))' 'Thermistor after Report { lines: [1-9]' 'message: .*(THM)'
 grep -a -q 'print Err(Thermistor)' emu-out/card-thm-after.img || echo 'PROBLEM: thm: no log on the card'
 expect hold 'zoom 4.0' 'zoom 3.9' 'clock set to DateTime { year: 2034, month: 11, day: 24,'
