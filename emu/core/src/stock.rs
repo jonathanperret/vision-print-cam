@@ -100,6 +100,9 @@ impl<H: Host> Emu<H> {
             self.pm_ram[4..8].copy_from_slice(b"RTCA");
             self.sprv[0x88e0] |= 2;
         }
+        if self.contents.is_some() {
+            self.enable_cache_contents(); // empty after a reset: **inferred**
+        }
         self.rom_exec = true;
         self.stock = Some(Box::new(Stock::default()));
         // On-chip memory above the 64 KiB the RAM launches use: the application copies a 796-byte table to

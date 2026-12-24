@@ -773,14 +773,31 @@ impl<H: Host> Emu<H> {
             0x2008 => {
                 self.sprv[i] = v;
                 self.icache.drop_all();
+                if let Some(c) = self.contents.as_mut() {
+                    // seen to work with the cache off (re/cpu.md); with it on: not tried, taken to do nothing
+                    if self.sprv[0x2000] & 1 == 0 {
+                        c.drop_code();
+                    } else if self.log_once(44, self.pc) {
+                        elog!(self, "the instruction cache told to forget its lines while it is on: does nothing (inferred)");
+                    }
+                }
                 return;
             }
-            0x181c | 0x180c | 0x1814 => {
-                // cache maintenance: the RAM is always up to date here, only the time of the next accesses changes
+            0x181c | 0x180c | 0x1814 | 0x1804 => {
+                // without the caches' contents the RAM is always up to date, and only the time of the next accesses changes
                 self.sprv[i] = v;
+                let lines = (self.sprv[0x181c] & 0xffff) + 1;
                 if s == 0x1814 {
-                    let lines = (self.sprv[0x181c] & 0xffff) + 1;
                     self.dcache.drop_range(v, lines);
+                }
+                let what = match s {
+                    0x180c => crate::cache::Range::WriteBack,
+                    0x1814 => crate::cache::Range::Drop,
+                    0x1804 => crate::cache::Range::Flush,
+                    _ => return,
+                };
+                if let Some(c) = self.contents.as_mut() {
+                    c.range(what, v, lines, &mut self.ddr[..]);
                 }
                 return;
             }
