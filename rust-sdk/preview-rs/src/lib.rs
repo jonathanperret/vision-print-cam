@@ -37,7 +37,7 @@ const PANEL_W: usize = 240;
 const PANEL_H: usize = 320;
 const PANEL_PITCH: usize = 256;
 
-// ------------------------------------------------------------------ buffers (EXTRA_RAM, NOLOAD, see preview.ld)
+// ------------------------------------------------------------------ buffers (not cleared: ../apx/apx.ld)
 #[repr(C, align(32))]
 struct Frames([[u8; FRAME_BYTES]; 2]);
 #[repr(C, align(32))]

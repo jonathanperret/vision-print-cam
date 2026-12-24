@@ -70,12 +70,12 @@ struct Pcm([i16; sound::SAMPLES]);
 #[repr(C, align(32))]
 struct Photo([u8; PHOTO_BYTES]);
 
-// EXTRA_RAM (NOLOAD): the two capture destinations and the frame sent to the panel, as photo-print.
+// Buffers, not cleared (../apx/apx.ld): the two capture destinations and the frame sent to the panel, as photo-print.
 #[unsafe(link_section = ".screen_buffer.frames")]
 static mut FRAMES: Frames = Frames([[0; FRAME_BYTES]; 2]);
 #[unsafe(link_section = ".screen_buffer.panel")]
 static mut PANEL: Panel = Panel([0; PANEL_BYTES]);
-// The codec bank (NOLOAD, claimed through .jpeg_buffer): the viewfinder picture, the frozen scene, the receipt, the sound.
+// The viewfinder picture, the frozen scene, the receipt, the sound.
 #[unsafe(link_section = ".jpeg_buffer.rgb")]
 static mut RGB: Rgb = Rgb([0; W * H]);
 #[unsafe(link_section = ".jpeg_buffer.scene")]
@@ -84,7 +84,7 @@ static mut SCENE: Scene = Scene([0; W * H]);
 static mut TICKET: Ticket = Ticket([0; TICKET_BYTES]);
 #[unsafe(link_section = ".jpeg_buffer.pcm")]
 static mut PCM: Pcm = Pcm([0; sound::SAMPLES]);
-// The application window (NOLOAD): the 640 x 480 photograph, as photo-print.
+// The 640 x 480 photograph, as photo-print.
 #[unsafe(link_section = ".large_buffer")]
 static mut PHOTO: Photo = Photo([0; PHOTO_BYTES]);
 

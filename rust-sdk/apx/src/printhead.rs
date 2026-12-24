@@ -6,8 +6,8 @@
 //! PE11, PA7 paper sensor (also the status LED), PA6 thermistor. Interrupts must be off, as they are in the SDK's images: one during a pulse would
 //! lengthen it.
 //!
-//! The functions that write registers keep the names of the C they were ported from, unmangled and out of line: the checks of the built
-//! images (`check_writes.py`, `check_disasm.py`) have their rules by those names.
+//! The functions that write registers keep the names of the C they were ported from, and stay out of line: their timing on the camera was
+//! measured that way.
 use crate::spr::{clear, number, read, set, write};
 use crate::{sys, time::ticks};
 use core::hint::black_box;

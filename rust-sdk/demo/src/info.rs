@@ -52,9 +52,8 @@ pub fn run(sh: &mut Shell) {
             ("UPTIME", format!("{}:{:02}", up / 60, up % 60)),
             ("HEAP", format!("{} B, peak {}", heap.in_use, heap.peak)),
             ("ALLOCS", format!("{}  failed {}", heap.allocations, heap.failures)),
-            ("RUNTIME", format!("{} KiB of 128", mem.runtime_used / 1024)),
-            ("RUST CODE", format!("{} KiB", mem.rust_code / 1024)),
-            ("BANK", format!("{} KiB of 768", mem.extra_used / 1024)),
+            ("PROGRAM", format!("{} KiB", mem.program / 1024)),
+            ("BUFFERS", format!("{} KiB", mem.buffers / 1024)),
         ];
         let right = [
             ("FRAMES", format!("{}", ds.frames)),

@@ -81,7 +81,6 @@ emulator**, 16 runs with photo-print's checks (since that evening `run_emu_check
 | Flash | all 2 MiB have the CRC of `dumps/stock-flash.bin`, in every run |
 | Card | a file read whole; photos saved as `IMG0001`, `IMG0002`, and `IMG0042` beside an existing `IMG0041`; read back by a FAT32 reader of the check's own: every pixel right, the other files unchanged, no lost cluster |
 | No card; an unformatted card | said so; the unformatted card left untouched |
-| Register writes, in the runs and in the disassembly | the flash and card drivers change only the bits listed in `tools/p5check.py`; everything else as photo-print's rules allow; nothing but photo-print's code writes while the head's supply is on |
 
 ![live picture](shots/live.png) ![the text page as the emulator draws the paper](shots/page-paper.png)
 

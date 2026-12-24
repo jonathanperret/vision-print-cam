@@ -53,7 +53,7 @@ RUST_SRCS := $(wildcard src/*.rs ../apx/src/*.rs ../apx/src/*.S ../apx-sys/src/*
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
     $(addprefix $(SDK)/third_party/fatfs/,$(FAT_C) ff.h ffconf.h diskio.h) \
-    $(RUST_SRCS) devices.ld ../apx/apx.ld Makefile $(DUMP); \
+    $(RUST_SRCS) ../apx/apx.ld Makefile $(DUMP); \
     printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
 
 # The flags of all our programs.
@@ -66,7 +66,8 @@ SDKDEFS := -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID=$(USB_VID) -DAPX_USB_PID
 SDKINC  := -I$(SDK)/include -I$(SDK)/boards/$(BOARD) -I$(SDK)/third_party/fatfs -I$(SDK)/src/tusb -isystem $(TINYUSB)
 SDK_CFLAGS := -g $(OPT_SDK) $(COMMON) -Werror $(SDKINC) $(SDKDEFS)
 SDK_LTO_CFLAGS := $(SDK_CFLAGS) -flto -fuse-linker-plugin
-LTO_PLACED_OBJS := $(BUILD)/sdk/uart.o $(BUILD)/sdk/adc.o $(BUILD)/sdk/spi.o $(BUILD)/sdk/sd.o $(BUILD)/sdk/storage.o $(BUILD)/sdk/fatfs_diskio.o
+# Looked for by name after the link, so not optimised away into other functions.
+NO_LTO_OBJS := $(BUILD)/sdk/spi.o $(BUILD)/sdk/storage.o
 APP_CFLAGS := -g -Os -std=gnu11 $(COMMON) -Werror $(SDKINC) -I$(BUILD) -DAPX_BUILD_ID='"$(BUILD_ID)"'
 
 # FatFs with one code page (437, for 8.3 names; long names are Unicode anyway): all of them would be 480 KB of tables.
@@ -88,7 +89,7 @@ $(BUILD) $(BUILD)/sdk $(BUILD)/tusb $(BUILD)/fat:
 	mkdir -p $@
 
 $(BUILD)/sdk/%.o: $(SDK)/src/%.c | $(BUILD)/sdk
-	$(CC) $(if $(filter $@,$(LTO_PLACED_OBJS)),$(SDK_CFLAGS),$(SDK_LTO_CFLAGS)) $(EXTRA_FILE_CFLAGS) -MMD -MP -c $< -o $@
+	$(CC) $(if $(filter $@,$(NO_LTO_OBJS)),$(SDK_CFLAGS),$(SDK_LTO_CFLAGS)) $(EXTRA_FILE_CFLAGS) -MMD -MP -c $< -o $@
 $(BUILD)/sdk/%.o: $(SDK)/src/%.S | $(BUILD)/sdk
 	$(CC) $(SDK_CFLAGS) -c $< -o $@
 $(BUILD)/fat/%.o: $(SDK)/third_party/fatfs/%.c | $(BUILD)/fat
@@ -101,9 +102,7 @@ $(BUILD)/tusb/tusb_fifo.o: $(TINYUSB)/common/tusb_fifo.c | $(BUILD)/tusb
 	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
 $(BUILD)/tusb/usbd.o: $(TINYUSB)/device/usbd.c | $(BUILD)/tusb
 	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
-$(BUILD)/sdk/usb_all.o: $(TUSB_UNIT) | $(BUILD)/sdk
-	$(CC) $(SDK_LTO_CFLAGS) -r -nostdlib -nostartfiles -flinker-output=nolto-rel -o $@ $^
-$(BUILD)/libappotech.a: $(SDK_OBJS) $(BUILD)/sdk/usb_all.o
+$(BUILD)/libappotech.a: $(SDK_OBJS) $(TUSB_UNIT)
 	rm -f $@ && $(AR) rcs $@ $^
 
 # apx's sensor tables (../apx/src/stock_tables.rs) against this camera's dump.
@@ -118,8 +117,8 @@ $(RUST_LIB): $(RUST_SRCS) $(BUILD)/tables.stamp $(BUILD)/buildid.stamp
 	    cargo +$(TOOLCHAIN) build $(if $(filter release,$(PROFILE)),--release) --target $(TARGET_JSON) \
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 
-$(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a devices.ld ../apx/apx.ld
-	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tdevices.ld \
+$(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a ../apx/apx.ld
+	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -T../apx/apx.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/$(NAME).map -o $@ \
 	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
 	@if $(CROSS)nm $@ | grep -wE '$(FORBIDDEN_SYMBOLS)'; then echo '$@: contains code it must not (see the top of the Makefile)' >&2; rm -f $@; exit 1; fi

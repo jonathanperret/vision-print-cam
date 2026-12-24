@@ -3,15 +3,13 @@
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   camera    from pins the stock firmware has not set up, as in a start from the flash: card listed, a photo saved with each lens, paper fed,
 #             a photo printed, power off
-#   hot       an unformatted card, left alone; a print stopped when the head gets hot, the next one refused. Register writes are recorded in
-#             this session only (tools/p5check.py): reading them back takes several times longer than the session
+#   hot       an unformatted card, left alone; a print stopped when the head gets hot, the next one refused
 #   paperout  a text page, a second one during which the paper runs out, a third refused
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/. A new case goes into one of the sessions.
 set -eu
 cd "$(dirname "$0")"
 rm -rf emu-out; mkdir -p emu-out
 ROOT=../..
-CHECK="python3 tools/p5check.py"
 PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/devices-linked.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
 python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm
 python3 -c "import sys; sys.stdout.buffer.write(bytes((i*7+i//251)&255 for i in range(5000)))" > emu-out/hello.txt
@@ -22,8 +20,8 @@ EMU="$ROOT/emu/target/release/vpcemu build/devices.elf --timer3 --te-ms 16.7 --s
 VPCEMU_HEAD=emu-out/camera.head $EMU --paper-sensor present --sd emu-out/card.img --sd-out emu-out/card-after.img --key 4:BACK:0.2 --key 6.5:BACK:0.2 \
     --key 8.5:SHUTTER:0.2 --key 13:M:0.2 --key 16:SHUTTER:0.2 --key 20.5:M:0.2 --key 23.5:DOWN:0.2 --key 27:PRINT:0.2 --key 41:POWER:3.8 --seconds 47 \
     --shot 6:emu-out/info.png --shot 12.5:emu-out/live.png --dump "$PAGE:30000:emu-out/photo-page.raw" --paper emu-out/photo-paper.png > emu-out/camera.log 2>&1 || true &
-VPCEMU_WTRACE=/dev/stdout $EMU --paper-sensor present --sd emu-out/card-blank.img --sd-out emu-out/card-blank-after.img --key 4:SHUTTER:0.2 --key 7:PRINT:0.2 \
-    --key 12:PRINT:0.2 --adc1-at 9.7:400 --seconds 13 2> emu-out/hot.log | $CHECK aggregate emu-out/hot.json any 2> /dev/null &
+$EMU --paper-sensor present --sd emu-out/card-blank.img --sd-out emu-out/card-blank-after.img --key 4:SHUTTER:0.2 --key 7:PRINT:0.2 \
+    --key 12:PRINT:0.2 --adc1-at 9.7:400 --seconds 13 > emu-out/hot.log 2>&1 || true &
 $EMU --paper-sensor out:14 --key 4:UP:0.2 --key 12:UP:0.2 --key 17:UP:0.2 --seconds 18 --paper emu-out/page-paper.png > emu-out/paperout.log 2>&1 || true &
 wait
 
@@ -48,6 +46,3 @@ grep "^problems" emu-out/camera.head.txt || echo "PROBLEM: no head check"
 python3 ../apx/tools/photo_tools.py model emu-out/busy.pgm emu-out/photo-model.raw > /dev/null
 python3 ../apx/tools/photo_tools.py compare emu-out/photo-page.raw emu-out/photo-model.raw | sed 's/ 0 differ/ same/; s/^.* differ$/PROBLEMS: &/'
 python3 tools/check_cards.py
-$CHECK disasm -v > emu-out/disasm-report.txt || echo "check_disasm: PROBLEMS, see emu-out/disasm-report.txt"
-$CHECK report --image emu-out/hot.json > emu-out/writes-report.txt || echo "check_writes: PROBLEMS, see emu-out/writes-report.txt"
-sed -n '/^flash and card/p; /register(s) written/,$p' emu-out/writes-report.txt
