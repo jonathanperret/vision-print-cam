@@ -22,6 +22,29 @@ fn scale_4_5(luma: &[u8; SOURCE_WIDTH * SOURCE_HEIGHT], out: &mut [u8; WIDTH * H
     }
 }
 
+/// [`stock_stretch`] over `part` of rows of `pitch` bytes: only the picture counts, not the white around it.
+#[cfg(feature = "jpeg")]
+pub fn stretch_part(page: &mut [u8], pitch: usize, part: crate::jpeg::Rect) {
+    // the histogram of the part alone: its rows are moved together, stretched, and put back
+    let (w, h) = (part.w, part.h);
+    for y in 0..h {
+        let from = (part.y + y) * pitch + part.x;
+        page.copy_within(from..from + w, y * w);
+    }
+    stock_stretch(&mut page[..w * h]);
+    for y in (0..h).rev() {
+        page.copy_within(y * w..(y + 1) * w, (part.y + y) * pitch + part.x);
+    }
+    for (y, row) in page.chunks_exact_mut(pitch).enumerate() {
+        if y < part.y || y >= part.y + h {
+            row.fill(255);
+        } else {
+            row[..part.x].fill(255);
+            row[part.x + w..].fill(255);
+        }
+    }
+}
+
 /// Stock 0x0204ba54: leaves out the darkest and the brightest 2 %, and spreads the rest over 20..=235.
 fn stock_stretch(buffer: &mut [u8]) {
     let mut hist = [0u32; 64];

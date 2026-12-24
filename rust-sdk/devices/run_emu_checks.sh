@@ -1,10 +1,14 @@
 #!/bin/bash
-# Uses the devices image in the emulator as a person would, in three sessions at once; about 30 s. Host only: no USB, no camera.
+# Uses the devices image in the emulator as a person would, in five sessions at once; then the media test program; about a minute. Host only: no real USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   camera    from pins the stock firmware has not set up, as in a start from the flash: card listed, a photo saved with each lens, paper fed,
 #             a photo printed, power off
 #   hot       an unformatted card, left alone; a print stopped when the head gets hot, the next one refused
 #   paperout  a text page, a second one during which the paper runs out, a third refused
+#   webcam    pictures (apx's JPEG encoder) and the microphone's sound, to the emulator's computer
+#   usb       the card as a USB disk for the emulator's computer (emu --usb): read, written, ejected; the debug link before and after
+#   media     build/media (make NAME=media, src/media.rs): every test JPEG decoded to the screen and the page and compared with
+#             Pillow (tools/check_media.py), photos encoded, one printed, sound recorded
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/. A new case goes into one of the sessions.
 set -eu
 cd "$(dirname "$0")"
@@ -23,6 +27,15 @@ VPCEMU_HEAD=emu-out/camera.head $EMU --paper-sensor present --sd emu-out/card.im
 $EMU --paper-sensor present --sd emu-out/card-blank.img --sd-out emu-out/card-blank-after.img --key 4:SHUTTER:0.2 --key 7:PRINT:0.2 \
     --key 12:PRINT:0.2 --adc1-at 9.7:400 --seconds 13 > emu-out/hot.log 2>&1 || true &
 $EMU --paper-sensor out:14 --key 4:UP:0.2 --key 12:UP:0.2 --key 17:UP:0.2 --seconds 18 --paper emu-out/page-paper.png > emu-out/paperout.log 2>&1 || true &
+cp emu-out/card.img emu-out/card-usb.img
+$EMU --sd emu-out/card-usb.img --usb emu-out/usb --key 4:BACK:0.2 --key 6:SHUTTER:0.2 --seconds 8 > emu-out/usb.log 2>&1 || true &
+cp emu-out/card.img emu-out/card-webcam.img
+$EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 4:BACK:0.2 --key 6:PRINT:0.2 --seconds 9 > emu-out/webcam.log 2>&1 || true &
+LC_ALL=C make NAME=media > emu-out/media-make.txt 2>&1 || { echo "PROBLEM: media does not build"; tail -20 emu-out/media-make.txt; }
+MEDIA_EMU="$ROOT/emu/target/release/vpcemu build/media/media.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812"
+python3 $ROOT/emu/tools/mkfat32.py emu-out/media.img $(python3 tools/check_media.py make emu-out) > /dev/null
+$MEDIA_EMU -v --paper-sensor present --sd emu-out/media.img --sd-out emu-out/media-after.img --key 3:BACK:0.2 --key 21:SHUTTER:0.2 --key 25:UP:0.2 \
+    --key 27:PRINT:0.2 --key 41:M:0.2 --seconds 48 > emu-out/media.log 2>&1 || true &
 wait
 
 expect() {   # session, then what its log must say, in this order
@@ -39,6 +52,9 @@ expect camera 'printer Ok("ready")' 'saved /PHOTOS/IMG0042.BMP' 'devices: M' 'sa
     'job Ok(Report { lines: 512, fed: 80,' 'apx: power off' 'power-off sequence sent'
 expect hot 'not saved: not formatted' 'TooHot after Report { lines: [1-9]' 'TooHot after Report { lines: 0, .*pulses: 0,'
 expect paperout 'CameraRunning' 'job Ok(Report { lines: 220, fed: 80,' 'NoPaper after Report { lines: [1-9]' 'NoPaper after Report { lines: 0, .*pulses: 0,'
+expect usb 'debug link: .*status 0' 'device 1908:3318' 'disk ready' 'wrote 8 blocks and read them back: same' 'devices: disk Ejected' \
+    '0 errors; card again: Ok(true)' 'debug link: .*status 0'
+expect webcam 'product "JT5295 SDK Camera"' 'frame 640x480 of' 'frame 320x240 of' 'microphone: [0-9]* samples, peak [1-9][0-9][0-9]' 'devices: webcam over'
 
 # the printed photo: what the head got is the page in memory, and the page is what a model written from the stock code apart from photo.rs gives
 python3 ../apx/tools/check_head.py emu-out/camera.head --buffer emu-out/photo-page.raw --lines 512 --expect-lines 512 > emu-out/camera.head.txt || true
@@ -46,3 +62,4 @@ grep "^problems" emu-out/camera.head.txt || echo "PROBLEM: no head check"
 python3 ../apx/tools/photo_tools.py model emu-out/busy.pgm emu-out/photo-model.raw > /dev/null
 python3 ../apx/tools/photo_tools.py compare emu-out/photo-page.raw emu-out/photo-model.raw | sed 's/ 0 differ/ same/; s/^.* differ$/PROBLEMS: &/'
 python3 tools/check_cards.py
+python3 tools/check_media.py results emu-out || echo "PROBLEM: media"

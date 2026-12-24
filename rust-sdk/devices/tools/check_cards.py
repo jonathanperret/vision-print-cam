@@ -88,24 +88,29 @@ def bmp_check(name, data, mirrored):
     check('%s: every pixel is the scene the capture model sent%s (green off by at most %d)' % (name, ', mirrored' if mirrored else '', worst), worst <= 1)
 
 
-dump = FLASH.read_bytes()
-for log in sorted(OUT.glob('*.log')):
-    m = re.search(r'devices: flash (\w+) "(.*?)" crc (\w+)', log.read_text(errors='replace'))
-    if not m or m.group(1) != '5e4015' or int(m.group(3), 16) != zlib.crc32(dump):
-        check('%s: the flash as read is the dump' % log.name, False)
-check('flash: all 2 MiB read in every run have the CRC of dumps/stock-flash.bin (%08x)' % zlib.crc32(dump), not failed)
-hello = (OUT / 'hello.txt').read_bytes()
-check('/HELLO.TXT read whole (%d bytes, crc %08x)' % (len(hello), zlib.crc32(hello)),
-      '/HELLO.TXT %d bytes, crc %08x' % (len(hello), zlib.crc32(hello)) in (OUT / 'camera.log').read_text(errors='replace'))
-for before, after, new in (('card.img', 'card-after.img', ['/PHOTOS/IMG0042.BMP', '/PHOTOS/IMG0043.BMP']),):
-    old, card = Fat32(OUT / before).files(), Fat32(OUT / after)
-    files = card.files()
-    check('%s: the new files are %s' % (after, ' '.join(new)), sorted(set(files) - set(old)) == new)
-    check('%s: the files that were there are unchanged' % after, all(files.get(k) == v for k, v in old.items()))
-    lost, same = card.lost()
-    check('%s: no lost cluster (%d; the media marks are not counted), both FAT copies alike' % (after, lost), lost == 0 and same)
-    for name in new:
-        bmp_check(name, files.get(name, b''), name == new[1])      # the second one: with the selfie lens
-blank = OUT / 'card-blank-after.img'
-check('an unformatted card is left as it was', not blank.exists() or not any(blank.read_bytes()))
-sys.exit(1 if failed else 0)
+def main():
+    dump = FLASH.read_bytes()
+    for log in [OUT / f'{session}.log' for session in ('camera', 'hot', 'paperout')]:
+        m = re.search(r'devices: flash (\w+) "(.*?)" crc (\w+)', log.read_text(errors='replace'))
+        if not m or m.group(1) != '5e4015' or int(m.group(3), 16) != zlib.crc32(dump):
+            check('%s: the flash as read is the dump' % log.name, False)
+    check('flash: all 2 MiB read in every run have the CRC of dumps/stock-flash.bin (%08x)' % zlib.crc32(dump), not failed)
+    hello = (OUT / 'hello.txt').read_bytes()
+    check('/HELLO.TXT read whole (%d bytes, crc %08x)' % (len(hello), zlib.crc32(hello)),
+          '/HELLO.TXT %d bytes, crc %08x' % (len(hello), zlib.crc32(hello)) in (OUT / 'camera.log').read_text(errors='replace'))
+    for before, after, new in (('card.img', 'card-after.img', ['/PHOTOS/IMG0042.BMP', '/PHOTOS/IMG0043.BMP']),):
+        old, card = Fat32(OUT / before).files(), Fat32(OUT / after)
+        files = card.files()
+        check('%s: the new files are %s' % (after, ' '.join(new)), sorted(set(files) - set(old)) == new)
+        check('%s: the files that were there are unchanged' % after, all(files.get(k) == v for k, v in old.items()))
+        lost, same = card.lost()
+        check('%s: no lost cluster (%d; the media marks are not counted), both FAT copies alike' % (after, lost), lost == 0 and same)
+        for name in new:
+            bmp_check(name, files.get(name, b''), name == new[1])      # the second one: with the selfie lens
+    blank = OUT / 'card-blank-after.img'
+    check('an unformatted card is left as it was', not blank.exists() or not any(blank.read_bytes()))
+
+
+if __name__ == '__main__':
+    main()
+    sys.exit(1 if failed else 0)

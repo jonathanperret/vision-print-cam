@@ -26,10 +26,11 @@ fn known_storage(s: u32, lab: bool) -> bool {
         (0x8000..=0x83fc).contains(&s) ||                                    // GPIO latches, direction, pulls, pin mux
         (0x8840..=0x887c).contains(&s) ||                                    // clock gates, dividers, analog control
         (0x9000..=0x900c).contains(&s) || (0x9244..=0x927c).contains(&s) ||  // SPI
-        (0x9080..=0x908c).contains(&s) || (0x9140..=0x9160).contains(&s) || (0x9170..=0x9178).contains(&s) ||
+        (0x9080..=0x908c).contains(&s) || (0x9100..=0x9120).contains(&s) || (0x9140..=0x9160).contains(&s) || (0x9170..=0x9178).contains(&s) ||
         (0x9800..=0x9808).contains(&s) || (0x9840..=0x9870).contains(&s) ||  // timer; USB vendor registers
         (0xa000..=0xa0fc).contains(&s) ||                                    // USB core
         (0xa800..=0xa86c).contains(&s) || (0xc800..=0xc92c).contains(&s) ||  // LCD and compositor
+        (0xc000..=0xc148).contains(&s) || s == 0x8880 || s == 0xb800 ||     // JPEG (jpeg.rs)
         (0xd800..=0xd840).contains(&s) || s == 0x880c || s == 0x88e0 || s == 0x88ec
 }
 
@@ -424,6 +425,7 @@ impl<H: Host> Emu<H> {
     /// Call regularly (every emulated millisecond): audio.
     pub fn service(&mut self) {
         self.audio_run();
+        self.mic_run();
         if self.lab.is_some() {
             self.lab_service();
         }
@@ -483,6 +485,11 @@ impl<H: Host> Emu<H> {
                 return v;
             }
         }
+        if self.usb.is_some() {
+            if let Some(v) = self.usb_spr_read(s) {
+                return v;
+            }
+        }
         match s {
             0x9804 => return ((self.now_ps() / TICK_PS) as u32) & 0x3fff,
             0xa804 => {
@@ -501,6 +508,10 @@ impl<H: Host> Emu<H> {
             0x9170 => return self.sprv[i] & !0xc0, // ADC: conversion finished
             0x9178 => return self.sprv[i],
             0x9248 => return self.spi_flags,
+            0x9114 => {
+                self.mic_run();
+                return self.sprv[i];
+            }
             0x9150 => {
                 self.audio_run();
                 return self.a_status;
@@ -552,6 +563,10 @@ impl<H: Host> Emu<H> {
             return;
         }
         if self.lab.is_some() && self.lab_spr_write(s, old, v) {
+            return;
+        }
+        if self.usb.is_some() && self.usb_spr_write(s, v) {
+            self.lab_trace_write(s, old, v);
             return;
         }
         match s {
@@ -606,6 +621,26 @@ impl<H: Host> Emu<H> {
             }
             0x9088 => {
                 self.uart_put(v & 255);
+                return;
+            }
+            0xc000 => {
+                self.jpeg_control(v); // JPEG decoder (jpeg.rs)
+                return;
+            }
+            0xc0a4 => {
+                self.sprv[i] = v;
+                if v == 800 && self.sprv[0xc000] & 0x100 != 0 {
+                    self.jpeg_encode();
+                }
+                return;
+            }
+            0xc0b0 => {
+                self.sprv[i] = v;
+                self.sprv[0xc040] &= !v; // JPEG status, cleared by writing ones (0x02032408)
+                return;
+            }
+            0x9100 | 0x9114 => {
+                self.mic_write(s, v);
                 return;
             }
             0x9170 => {

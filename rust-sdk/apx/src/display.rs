@@ -306,6 +306,17 @@ impl Display {
     /// call measures the panel's period, which takes about five refreshes. [`present`](Self::present) can be used in between.
     #[cfg(feature = "camera")]
     pub fn present_live(&mut self, picture: &crate::camera::LiveFrame<'_>) -> bool {
+        self.present_planes(picture.luma(), picture.chroma())
+    }
+
+    /// Shows a [`crate::jpeg::Picture`], the same way as a live picture.
+    #[cfg(feature = "jpeg")]
+    pub fn present_picture(&mut self, picture: &crate::jpeg::Picture) -> bool {
+        self.present_planes(picture.luma(), picture.chroma())
+    }
+
+    #[cfg(feature = "camera")]
+    fn present_planes(&mut self, luma: &[u8; WIDTH * HEIGHT], chroma: &[u8; WIDTH * HEIGHT / 2]) -> bool {
         if !self.ready || !wait_idle() {
             self.stats.dropped += 1;
             return false;
@@ -324,7 +335,7 @@ impl Display {
         // SAFETY: no transfer runs (wait_idle), so nothing reads the planes; Panel is bytes, no larger and no more aligned than Planes.
         let panel = unsafe { &mut *(&raw mut PLANES).cast::<Panel>() };
         crate::keys::read_through();
-        turn(picture.luma(), picture.chroma(), panel);
+        turn(luma, chroma, panel);
         crate::keys::read_through();
         self.stats.convert_us = t0.us_since();
         // SAFETY: the planes are static, and both present() and this function wait for this transfer before writing them.

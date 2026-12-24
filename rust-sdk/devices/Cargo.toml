@@ -14,8 +14,12 @@ test = false
 bench = false
 
 [dependencies]
-apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "flash", "card", "camera", "printer"] }
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "flash", "card", "camera", "printer", "usbdisk", "webcam", "jpeg", "mic"] }
 embedded-graphics = "0.8"
+
+[features]
+# The media test program (src/media.rs) in place of the devices program: `make NAME=media`.
+media = []
 
 [profile.release]
 panic = "abort"

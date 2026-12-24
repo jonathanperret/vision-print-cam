@@ -82,6 +82,17 @@ impl Page {
         self.lines = PHOTO_LINES;
         crate::photo::to_page(picture.luma(), self.data_mut().try_into().unwrap());
     }
+    /// For [`crate::jpeg`]: the page as a photo of [`PHOTO_LINES`] lines, rows of that length, one for each dot (the stock layout).
+    #[cfg(all(feature = "jpeg", feature = "camera"))]
+    pub(crate) fn photo_buffer(&mut self) -> &mut [u8] {
+        self.lines = PHOTO_LINES;
+        self.data_mut()
+    }
+    /// The stock contrast stretch over the part of [`photo_buffer`](Self::photo_buffer) the picture took.
+    #[cfg(all(feature = "jpeg", feature = "camera"))]
+    pub(crate) fn stretch_photo(&mut self, part: crate::jpeg::Rect) {
+        crate::photo::stretch_part(self.data_mut(), PHOTO_LINES, part);
+    }
     /// How much of the page is heated, in percent of what a black page would take.
     pub fn heat_percent(&self) -> u32 {
         printhead::heat_percent(self.data())

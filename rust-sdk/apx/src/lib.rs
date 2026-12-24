@@ -8,6 +8,8 @@
 //! Nothing here can write the camera's flash or format a card. The rules that keep the devices out of each other's way (the sensors
 //! and the print head share two pins) are enforced by the modules, not left to the program.
 //!
+//! Pictures from and to JPEG files are [`jpeg`] (feature `jpeg`).
+//!
 //! The seven keys share one ladder. [`Keys`] gives them one at a time, as the stock firmware does; [`multikeys`] tells several apart, by a
 //! prediction that has not been checked on the camera.
 //!
@@ -21,7 +23,7 @@
 //! }
 //! ```
 #![no_std]
-#![cfg_attr(any(feature = "sensor", feature = "printer"), feature(asm_experimental_arch))]
+#![feature(asm_experimental_arch)]
 
 extern crate alloc;
 
@@ -42,9 +44,13 @@ mod exit;
 pub mod flash;
 #[cfg(feature = "global-allocator")]
 pub mod heap;
+#[cfg(feature = "jpeg")]
+pub mod jpeg;
 pub mod keys;
 pub mod ladder;
 pub mod mem;
+#[cfg(feature = "mic")]
+pub mod mic;
 pub mod multikeys;
 #[cfg(feature = "panic-handler")]
 mod panic;
@@ -58,12 +64,18 @@ pub mod printhead;
 pub mod sensor;
 #[cfg(feature = "sound")]
 pub mod sound;
-#[cfg(any(feature = "sensor", feature = "printer"))]
+#[cfg(any(feature = "sensor", feature = "printer", feature = "mic"))]
 pub mod spr;
 #[cfg(feature = "sensor")]
 mod stock_tables;
 mod stubs;
 pub mod time;
+#[cfg(any(feature = "usbdisk", feature = "webcam"))]
+pub mod usb;
+#[cfg(feature = "usbdisk")]
+pub mod usbdisk;
+#[cfg(feature = "webcam")]
+pub mod webcam;
 
 use core::sync::atomic::{AtomicBool, Ordering};
 
