@@ -251,26 +251,28 @@ struct Head {
     sound: Option<([u8; 2], u32, u32)>,
 }
 
-/// Reads the header. `work` holds the `hdrl` list (its first 4096 bytes).
-fn header(file: &mut File<'_>, work: &mut [u8]) -> Result<Head, AviError> {
+/// A chunk's name and length, and for a list its kind.
+fn chunk_at(file: &mut File<'_>, at: u64) -> Result<Option<([u8; 4], u64, [u8; 4])>, CardError> {
+    let mut h = [0u8; 12];
+    file.seek(at)?;
+    let n = file.read(&mut h)?;
+    let kind = if n == 12 { [h[8], h[9], h[10], h[11]] } else { [0; 4] };
+    Ok((n >= 8).then(|| ([h[0], h[1], h[2], h[3]], le32(&h, 4) as u64, kind)))
+}
+
+/// Reads the header: the `avih` of the `hdrl` list and the start of each of its `strl` lists, and where `movi` is.
+fn header(file: &mut File<'_>) -> Result<Head, AviError> {
     let mut top = [0u8; 12];
     if file.read(&mut top)? < 12 || &top[..4] != b"RIFF" || &top[8..] != b"AVI " {
         return Err(AviError::NotAvi);
     }
     let total = file.len();
-    let (mut at, mut list, mut movi) = (12u64, 0usize, None);
+    let (mut at, mut hdrl, mut movi) = (12u64, None, None);
     for _ in 0..64 {
-        let mut h = [0u8; 12];
-        file.seek(at)?;
-        let n = file.read(&mut h)?;
-        if n < 8 {
-            break;
-        }
-        let length = le32(&h, 4) as u64;
-        if n == 12 && &h[..4] == b"LIST" && &h[8..] == b"hdrl" {
-            list = (length.saturating_sub(4) as usize).min(work.len());
-            list = file.read(&mut work[..list])?;
-        } else if n == 12 && &h[..4] == b"LIST" && &h[8..] == b"movi" {
+        let Some((id, length, kind)) = chunk_at(file, at)? else { break };
+        if &id == b"LIST" && &kind == b"hdrl" {
+            hdrl = Some((at + 12, (at + 8 + length).min(total)));
+        } else if &id == b"LIST" && &kind == b"movi" {
             // A file that was not closed says 0: to the end of the file.
             let end = if length < 4 { total } else { (at + 8 + length).min(total) };
             movi = Some((at + 12, end));
@@ -278,7 +280,7 @@ fn header(file: &mut File<'_>, work: &mut [u8]) -> Result<Head, AviError> {
         }
         at += 8 + length + (length & 1);
     }
-    let Some(movi) = movi else { return Err(AviError::NotAvi) };
+    let (Some((mut at, hdrl_end)), Some(movi)) = (hdrl, movi) else { return Err(AviError::NotAvi) };
     let mut head = Head {
         info: AviInfo { width: 0, height: 0, frames: 0, ms: 0, audio_rate: None },
         frame_us: 0,
@@ -286,19 +288,21 @@ fn header(file: &mut File<'_>, work: &mut [u8]) -> Result<Head, AviError> {
         video: [0; 2],
         sound: None,
     };
-    let list = &work[..list];
-    let (mut at, mut stream, mut found, mut avih_us) = (0usize, 0u8, false, 0);
-    while at + 8 <= list.len() {
-        let id = &list[at..at + 4];
-        let length = le32(list, at + 4) as usize;
-        if length > list.len() - at - 8 {
+    let (mut stream, mut found, mut avih_us) = (0u8, false, 0);
+    let mut work = [0u8; 192];
+    for _ in 0..32 {
+        if at + 8 > hdrl_end {
             break;
         }
-        let body = &list[at + 8..at + 8 + length];
-        if id == b"avih" {
+        let Some((id, length, kind)) = chunk_at(file, at)? else { break };
+        // the start of the chunk's data
+        file.seek(at + 8)?;
+        let n = file.read(&mut work[..length.min(192) as usize])?;
+        let body = &work[..n];
+        if &id == b"avih" {
             avih_us = le32(body, 0);
             (head.info.width, head.info.height, head.info.frames) = (le32(body, 32), le32(body, 36), le32(body, 16));
-        } else if id == b"LIST" && body.get(..4) == Some(b"strl") {
+        } else if &id == b"LIST" && &kind == b"strl" {
             // strh, then strf
             let strh_length = le32(body, 8) as usize;
             if body.get(4..8) == Some(b"strh") && strh_length <= body.len().saturating_sub(12) {
@@ -319,13 +323,10 @@ fn header(file: &mut File<'_>, work: &mut [u8]) -> Result<Head, AviError> {
                     }
                     Some(b"auds") if head.sound.is_none() => {
                         let (format, channels, rate, bits) = (le16(strf, 0), le16(strf, 2) as u32, le32(strf, 4), le16(strf, 14));
-                        if format == 1 && bits == 16 && (1..=2).contains(&channels) && matches!(rate, 8000 | 16_000 | 32_000) {
-                            head.sound = Some((name, rate, channels));
-                        } else if format == 1 && bits == 16 && (1..=2).contains(&channels) {
-                            // a measured rate, a little off: played at the nominal one
-                            if let Some(near) = [8000u32, 16_000, 32_000].into_iter().find(|n| rate.abs_diff(*n) < n / 20) {
-                                head.sound = Some((name, near, channels));
-                            }
+                        // a measured rate, a little off, is played at the nominal one
+                        let near = [8000u32, 16_000, 32_000].into_iter().find(|n| rate.abs_diff(*n) < n / 20);
+                        if format == 1 && bits == 16 && (1..=2).contains(&channels) {
+                            head.sound = near.map(|near| (name, near, channels));
                         }
                     }
                     _ => {}
@@ -357,9 +358,7 @@ impl<'c> Player<'c> {
             return Err(AviError::InUse);
         }
         let mut file = card.open(path)?;
-        let mut work = alloc::vec![0u8; 4096];
-        let head = header(&mut file, &mut work)?;
-        drop(work);
+        let head = header(&mut file)?;
         let (at, end) = head.movi;
         let video = Cursor { file, at, end, stream: head.video };
         let sound = match head.sound {

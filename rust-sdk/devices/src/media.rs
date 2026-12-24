@@ -1,6 +1,6 @@
 //! The media test program (`make NAME=media`): `apx`'s JPEG, microphone and video modules, one key each.
 //!
-//!   BACK     decode every `/IN/*.JPG` to the screen and to the printer's page, results in `/OUT` (for the checks)
+//!   BACK     decode every `/IN/*.JPG` to the screen and to the printer's page (results in `/OUT`) and play every AVI
 //!   UP DOWN  show the next or previous file of `/IN`; an AVI file is played (SHUTTER pauses, BACK stops)
 //!   SHUTTER  take a photo, save it as JPEG in `/OUT`
 //!   PRINT    print the file shown
@@ -95,6 +95,7 @@ impl App {
         for name in inputs(&card)? {
             let stem = name.split('.').next().unwrap_or("X");
             if name.ends_with(".AVI") {
+                self.play(&card, &format!("/IN/{name}"));
                 continue;
             }
             if self.show(&card, &name)? {
@@ -190,6 +191,10 @@ impl App {
             Ok(()) | Err(CardError::Exists) => {}
             Err(e) => return Err(e),
         }
+        if let Err(e) = self.camera.resume() {
+            println!("media: camera: {e:?}");
+        }
+        self.camera.set_longest_exposure(Some(6));
         for piece in 1..=2 {
             match self.film_piece(&card, &format!("/VIDEO/MOV0000{piece}.AVI")) {
                 Ok(Status::CardFull) => break,
@@ -200,6 +205,7 @@ impl App {
                 }
             }
         }
+        self.camera.set_longest_exposure(None);
         self.play(&card, "/VIDEO/MOV00001.AVI");
         card.unmount()
     }
@@ -218,9 +224,10 @@ impl App {
             if let Some(frame) = self.camera.poll_video() {
                 let t = Instant::now();
                 status = rec.video(&mut self.jpeg, frame.luma(), frame.chroma(), 60)?;
-                frame.preview(&mut self.picture);
                 drop(frame);
-                self.board.display.present_picture(&self.picture);
+                if let Some(latest) = self.camera.latest() {
+                    self.board.display.present_latest(&latest, true);
+                }
                 pictures += 1;
                 busy = busy.max(t.ms_since());
             }

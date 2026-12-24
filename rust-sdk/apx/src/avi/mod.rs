@@ -1,17 +1,20 @@
 //! AVI files of motion JPEG with 16-bit PCM sound: a recorder and a player. Feature `avi`; the program's Makefile builds `audio.c`
 //! (and lists `apx/src/avi/*.rs` among its Rust sources). Emulator only so far.
+//! Recording needs `.large_buffer` for two pictures (900 KB: LOW_RAM of 1024K in the program's linker script).
 //!
 //! Recording: the program brings the pictures ([`crate::camera::Camera::poll_video`]) and the sound ([`crate::mic`]).
 //! ```ignore
 //! let mut rec = Recorder::create(&card, "/VIDEO/MOV00001.AVI", &Settings { width: 640, height: 480, audio_rate: Some(16_000), max_ms: None })?;
+//! camera.set_longest_exposure(Some(6));                           // less blur, 16 pictures a second; None afterwards
 //! mic.start(16_000)?;                                             // after `create`, so that sound and pictures start together
 //! let status = loop {
 //!     apx::service();
 //!     let mut status = Status::Recording;
 //!     if let Some(frame) = camera.poll_video() {
 //!         status = rec.video(&mut jpeg, frame.luma(), frame.chroma(), 60)?;
-//!         frame.preview(&mut picture);
-//!         board.display.present_picture(&picture);
+//!     }
+//!     if let Some(latest) = camera.latest() {                     // the screen, when it is free: with a red dot
+//!         board.display.present_latest(&latest, true);            // (or `VideoFrame::preview`, to draw on it first)
 //!     }
 //!     let n = mic.read(&mut samples);
 //!     let heard = rec.audio(&samples[..n])?;
@@ -55,10 +58,10 @@
 //! **With the rest:** not during a print job; the USB disk must not have the card. Neither borrows the [`Jpeg`](crate::jpeg::Jpeg)
 //! between calls, but the recorder writes from its input buffer and the player reads into it.
 //!
-//! **The card.** At quality 60 a 640 x 480 picture is 30 to 40 KB, 12 a second: about 450 KB/s, and 32 KB/s of sound. The one-bit
-//! card driver writes 1.2 to 1.9 MB/s (appotech-sdk/research/sd.md). While a write runs the capture goes on and the sound is kept;
-//! a picture that comes while
-//! the program is busy is skipped.
+//! **The card.** The one-bit card driver writes 1.2 to 1.9 MB/s (appotech-sdk/research/sd.md); 733 KB/s was measured on this
+//! camera for the card as a USB disk. The recorder steers the quality so that a picture stays near 30 KB: at 16 a second
+//! (an exposure cap of 6) that is about 500 KB/s, and 32 KB/s of sound. While a write runs the capture goes on and the sound is
+//! kept; a picture that comes while the program is busy is skipped.
 //!
 //! **The file's rate** is 20 a second whatever the sensor's: a frame without a picture is an empty chunk, which players show as the
 //! one before. (The stock firmware's player does not open a file of 11 to 17 frames a second, the sensor's rate included: it sets

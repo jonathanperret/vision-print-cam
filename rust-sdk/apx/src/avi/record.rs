@@ -19,6 +19,11 @@ const LARGEST: u64 = 1 << 30;
 /// show the picture before): the stock firmware's player does not open a file between 11 and 17 a second.
 const SLOT: u64 = 50_000;
 const AUDIO: u32 = 1 << 31;
+/// A picture's size the quality is steered towards, to stay within what the card takes: over the first it goes down, under the
+/// second back up.
+const BIG: usize = 36 * 1024;
+const SMALL: usize = 26 * 1024;
+const LOWEST: u8 = 30;
 const SYNC_MS: u32 = 10_000;
 
 #[repr(C, align(32))]
@@ -74,6 +79,7 @@ pub struct Recorder<'c> {
     samples: u64,
     gathered: usize,
     largest: u32,
+    quality: u8,
     from: Instant,
     synced: u32,
     full: bool,
@@ -119,6 +125,7 @@ impl<'c> Recorder<'c> {
             samples: 0,
             gathered: 0,
             largest: 0,
+            quality: u8::MAX,
             from: Instant::now(),
             synced: 0,
             full: false,
@@ -151,7 +158,8 @@ impl<'c> Recorder<'c> {
         Ok(if long || self.entries + 200 >= ENTRIES || self.end >= LARGEST { Status::PieceDone } else { Status::Recording })
     }
 
-    /// Encodes a picture (NV21 planes of the settings' size, as the camera gives them) and writes it.
+    /// Encodes a picture (NV21 planes of the settings' size, as the camera gives them) and writes it. `quality` is the best to
+    /// use: it is lowered, a step at a time, while the pictures come out larger than 36 KB.
     pub fn video(&mut self, jpeg: &mut Jpeg, luma: &[u8], chroma: &[u8], quality: u8) -> Result<Status, AviError> {
         if self.full || self.entries + 80 >= ENTRIES {
             return self.status();
@@ -160,7 +168,13 @@ impl<'c> Recorder<'c> {
         let slot = self.from.ms_since() as u64 * 1000 / SLOT;
         let empty = if self.pictures == 0 { 0 } else { (slot.saturating_sub(self.frames as u64) as usize).min(60) };
         let (w, h) = (self.settings.width as usize, self.settings.height as usize);
-        let n = jpeg.encode_at_head(luma, chroma, w, h, quality)?;
+        self.quality = self.quality.min(quality);
+        let n = jpeg.encode_at_head(luma, chroma, w, h, self.quality)?;
+        if n > BIG {
+            self.quality = self.quality.saturating_sub(5).max(LOWEST.min(quality));
+        } else if n < SMALL {
+            self.quality = self.quality.saturating_add(5).min(quality);
+        }
         let start = HEAD_ROOM - 8 * (empty + 1);
         // to the next sector boundary, counting all the headers
         let length = (8 * (empty + 1) + n).next_multiple_of(512) - 8 * (empty + 1);
@@ -237,8 +251,15 @@ impl<'c> Recorder<'c> {
         }
         self.card.remove(&self.reserve)?;
         let rate = audio_rate.or(self.settings.audio_rate).unwrap_or(0);
-        // The sound's length is the video's; without sound, the clock's.
-        let us = if self.samples > 0 && rate > 0 { self.samples * 1_000_000 / rate as u64 } else { elapsed as u64 * 1000 };
+        // The sound's length is the video's; without sound, the clock's. With the card full the sound was cut short: the
+        // frames' own time then.
+        let us = if self.full {
+            self.frames as u64 * SLOT
+        } else if self.samples > 0 && rate > 0 {
+            self.samples * 1_000_000 / rate as u64
+        } else {
+            elapsed as u64 * 1000
+        };
         // Sound that goes on after the last picture: empty frames to its end.
         let mut tail = [0u8; 8 * 60];
         let n = (us / SLOT).saturating_sub(self.frames as u64).min(60) as usize;

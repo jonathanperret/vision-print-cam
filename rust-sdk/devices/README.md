@@ -34,21 +34,27 @@ On the BACK page:
 - **SHUTTER, the card as a USB disk** (`apx::usbdisk`): the program gives the card to the computer, and mounts it again
   when the computer ejects it or the cable is pulled. Eject before pulling: an unmount alone is not seen.
 - **PRINT, webcam** (`apx::webcam`): 640 x 480 or 320 x 240 Motion JPEG (`apx::jpeg`) and the microphone (`apx::mic`). M changes lens, BACK leaves, as does pulling the cable.
+  The screen shows the live picture, with a red dot while the computer receives it. UP goes through the longest exposure the sensor may
+  take: 50 ms (where it starts), 30 ms, the sensor's own 80 ms (`Camera::set_longest_exposure`). The exposure and the screen have run
+  in the emulator only.
 
 While either runs the debug link of `tools/apxd.py` is gone; it comes back afterwards.
 
 ## The media test program
 
-`make NAME=media` builds `build/media/media.elf` from [src/media.rs](src/media.rs), for `apx`'s JPEG and microphone modules (emulator only so far).
+`make NAME=media` builds `build/media/media.elf` from [src/media.rs](src/media.rs), for `apx`'s JPEG, microphone and video (`avi`) modules (video has run in the emulator only).
 It decodes the files of the card's `/IN` and writes what it made into `/OUT`.
 
 | Key | Action |
 |---|---|
 | UP, DOWN | show the next or previous file of `/IN` |
-| BACK | decode all of them to the screen and to the printer's page, results in `/OUT` (raw, for the checks) |
+| BACK | decode all of them to the screen and to the printer's page, results in `/OUT` (raw, for the checks); play the AVI files |
 | SHUTTER | take a photo, save it in `/OUT` as JPEG at qualities 90, 60 and 30 |
 | PRINT | print the file shown |
 | M | record four seconds of sound, save them as `/OUT/MIC.WAV` |
+| POWER, short | film two pieces of three seconds, `/VIDEO/MOV00001.AVI` and `MOV00002.AVI`, then play the first (SHUTTER pauses, BACK stops). Three seconds: off |
+
+A file of `/IN` whose name ends in `.AVI` is played when UP or DOWN comes to it.
 
 ## Using the modules
 
