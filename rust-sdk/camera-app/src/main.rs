@@ -443,6 +443,7 @@ impl App {
     fn watch_clock(&mut self) {
         match self.clock.poll(self.settings.alarm) {
             Some(true) => {
+                self.used = Instant::now();
                 if self.dark {
                     self.sleep(false);
                 }
@@ -627,7 +628,7 @@ impl App {
             self.plugged = Instant::now();
         }
         let unplugged = self.plugged.ticks_since() / apx::time::TICK_HZ;
-        if self.settings.off != 0 && !self.settings.alarm.on && idle.min(unplugged) >= 60 * self.settings.off as u32 {
+        if self.settings.off != 0 && !self.clock.ringing() && idle.min(unplugged) >= 60 * self.settings.off as u32 {
             println!("camera: unused for {} min", self.settings.off);
             self.off(false);
         }

@@ -79,12 +79,13 @@ tune that grows over a minute, whatever the volume of the settings. Unanswered f
 most. Stopped with SHUTTER, it prints a ticket, once: the greeting, the day and time, and a sun, the last photo or nothing
 (Settings). No ticket while it rings, none without paper or with a low battery.
 
-The application does not turn itself off while an alarm is set, and the page says to leave the camera on. The power chip's alarm
-is set too (`apx::alarm`), for the next time only: it turns a camera that was turned off back on, into what the flash holds. So
-that rings only once this program is in the flash. At its start the program rings if the clock is within three minutes past the
-alarm's time, or a snooze's, unless the alarm was stopped or set since (`alarm-done`, `alarm-snooze` in the settings file). Within
-ten minutes if the starter in the flash found the chip's alarm pending (`rt::alarm_from_flash`); whether that bit is still there
-after the alarm has switched the camera on is not known. The settings are on the card: without the card there is no alarm.
+The application is meant to be in the flash. The power chip's alarm is set (`apx::alarm`), for the next time only, and switches
+a camera that was turned off back on; so the camera turns itself off when unused, alarm or not (never while it rings). Run from
+RAM, a camera that is off wakes into the stock firmware instead. At its start the program rings if the clock is within three
+minutes past the alarm's time, or a snooze's, unless the alarm was stopped or set since (`alarm-done`, `alarm-snooze` in the
+settings file). Within ten minutes if the starter in the flash found the chip's alarm pending (`rt::alarm_from_flash`); whether
+that bit is still there after the alarm has switched the camera on is not known. The settings are on the card: without the card
+there is no alarm.
 
 `tests/alarm.py` sets the alarm a minute ahead on the camera, waits for it and stops it.
 

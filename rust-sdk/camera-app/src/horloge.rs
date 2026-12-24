@@ -1,7 +1,7 @@
 //! The Horloge page: the time, the alarm and its ringing, and the ticket printed when it is stopped.
 //!
-//! The alarm rings while the application runs (it then does not power itself off). The power chip's alarm is set too, for the next
-//! time only ([`apx::alarm`]): a camera that is off then turns on, into what its flash starts.
+//! The application is taken to be the one in the flash: the power chip's alarm is set, for the next time only ([`apx::alarm`]), and
+//! switches a camera that is off back on, into it. So the camera may turn off with an alarm set.
 use crate::font::{BIG, Font, HUGE, SMALL, TEXT};
 use crate::icons::Picture as Drawing;
 use crate::lang::Lang;
@@ -33,7 +33,6 @@ pub struct Words {
     weekdays: &'static str,
     weekend: &'static str,
     no_day: &'static str,
-    keep_on: &'static str,
     set_time: &'static str,
     hello: &'static str,
     /// From Monday.
@@ -45,28 +44,28 @@ const WORDS: [Words; 4] = [
     Words {
         clock: "Clock", ticket: "Alarm ticket", sun: "Sun", last_photo: "Last photo", nothing: "None",
         alarm: "Alarm", no_alarm: "no alarm", once: "once", every_day: "every day", weekdays: "Monday to Friday", weekend: "weekends",
-        no_day: "no day chosen: only once", keep_on: "leave the camera on", set_time: "set the time", hello: "Good morning!",
+        no_day: "no day chosen: only once", set_time: "set the time", hello: "Good morning!",
         days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"],
         months: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
     },
     Words {
         clock: "Uhr", ticket: "Weckzettel", sun: "Sonne", last_photo: "Letztes Foto", nothing: "Keiner",
         alarm: "Wecker", no_alarm: "kein Wecker", once: "einmal", every_day: "jeden Tag", weekdays: "Montag bis Freitag", weekend: "am Wochenende",
-        no_day: "kein Tag gewählt: nur einmal", keep_on: "Kamera eingeschaltet lassen", set_time: "Uhr stellen", hello: "Guten Morgen!",
+        no_day: "kein Tag gewählt: nur einmal", set_time: "Uhr stellen", hello: "Guten Morgen!",
         days: ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"],
         months: ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"],
     },
     Words {
         clock: "Klok", ticket: "Wekbriefje", sun: "Zon", last_photo: "Laatste foto", nothing: "Geen",
         alarm: "Wekker", no_alarm: "geen wekker", once: "één keer", every_day: "elke dag", weekdays: "maandag tot vrijdag", weekend: "in het weekend",
-        no_day: "geen dag gekozen: één keer", keep_on: "laat de camera aan", set_time: "zet de klok", hello: "Goedemorgen!",
+        no_day: "geen dag gekozen: één keer", set_time: "zet de klok", hello: "Goedemorgen!",
         days: ["maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag", "zondag"],
         months: ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"],
     },
     Words {
         clock: "Horloge", ticket: "Ticket du réveil", sun: "Soleil", last_photo: "Dernière photo", nothing: "Aucun",
         alarm: "Réveil", no_alarm: "pas de réveil", once: "une seule fois", every_day: "tous les jours", weekdays: "du lundi au vendredi", weekend: "le week-end",
-        no_day: "aucun jour choisi : une seule fois", keep_on: "laissez la caméra allumée", set_time: "réglez l'heure", hello: "Bonjour !",
+        no_day: "aucun jour choisi : une seule fois", set_time: "réglez l'heure", hello: "Bonjour !",
         days: ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"],
         months: ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
     },
@@ -438,7 +437,6 @@ impl Horloge {
             };
             theme::text(frame, on, &BIG, &time, 84, 144);
             theme::text(frame, on, &SMALL, &days_line(s.lang, a.days), 84, 174);
-            theme::centred(frame, Pair::InkOnCream, &SMALL, w.keep_on, 160, 212);
         } else {
             // struck
             for i in 0..40 {

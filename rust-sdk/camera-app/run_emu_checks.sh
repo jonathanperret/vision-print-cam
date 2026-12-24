@@ -1,5 +1,5 @@
 #!/bin/bash
-# The camera application in the emulator, in thirty-one sessions at once; about a minute. Host only: no USB, no camera.
+# The camera application in the emulator, in thirty-two sessions at once; about a minute. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the other lens
 #   hot     printing on in the settings file; a print stopped when the head gets hot.
@@ -19,6 +19,7 @@
 #   bare, flash  a card with only the demo: a restart when it is left; started as from the flash: camera.elf listed, the same restart
 #   films, short  a film with no picture and a file that is none; a recording that ends before its first picture
 #   clock  the Horloge page: the alarm set for the next morning
+#   armedoff  unused for a minute with an alarm set: off all the same
 #   woken, rebooted  started just after the alarm's time: rings; after it was stopped: does not
 #   flagged, stale  five minutes after: rings if the starter says the chip's alarm is pending, else not
 #   ring, stopalarm, unanswered  an alarm a minute ahead: snoozed with a key; stopped, its ticket printed; left alone, snoozing by itself
@@ -128,7 +129,13 @@ python3 $ROOT/emu/tools/mkfat32.py emu-out/card-clock.img > /dev/null
 $EMU --sd emu-out/card-clock.img --key 3:DOWN:0.1 --key 3.3:DOWN:0.1 --key 3.6:DOWN:0.1 --key 3.9:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 5.5:SHUTTER:0.2 \
     --key 6.5:UP:0.2 --key 7.5:BACK:0.2 --seconds 10 --shot 5:emu-out/clock.png --shot 7:emu-out/clock-edit.png --shot 9:emu-out/clock-set.png > emu-out/clock.log 2>&1 || true &
 printf 'alarm=12:01\nalarm-on=1\n' > emu-out/alarm.cfg
-for s in ring stopalarm unanswered; do python3 $ROOT/emu/tools/mkfat32.py emu-out/card-$s.img CAMERA.CFG=emu-out/alarm.cfg > /dev/null; done
+for s in ring stopalarm; do python3 $ROOT/emu/tools/mkfat32.py emu-out/card-$s.img CAMERA.CFG=emu-out/alarm.cfg > /dev/null; done
+# (unused for a minute it would turn off: not while it rings)
+printf 'alarm=12:01\nalarm-on=1\nsaver=1\noff=1\n' > emu-out/unanswered.cfg
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-unanswered.img CAMERA.CFG=emu-out/unanswered.cfg > /dev/null
+printf 'alarm=13:00\nalarm-on=1\nsaver=1\noff=1\n' > emu-out/armedoff.cfg
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-armedoff.img CAMERA.CFG=emu-out/armedoff.cfg > /dev/null
+$EMU --sd emu-out/card-armedoff.img --seconds 66 > emu-out/armedoff.log 2>&1 || true &
 $EMU --sd emu-out/card-ring.img --key 63:DOWN:0.2 --seconds 68 --shot 62:emu-out/ringing.png --shot 66:emu-out/snoozed.png > emu-out/ring.log 2>&1 || true &
 $EMU --paper-sensor present --sd emu-out/card-stopalarm.img --sd-out emu-out/card-stopalarm-after.img --key 63:SHUTTER:0.2 --seconds 92 \
     --shot 66:emu-out/ticket-printing.png --paper emu-out/ticket.png > emu-out/stopalarm.log 2>&1 || true &
@@ -169,7 +176,8 @@ expect clock 'camera: page clock' 'camera: clock 2026-12-24 12:00' 'alarm: edit 
 expect ring 'alarm: next 2026-12-24 12:01, chip set: true' 'alarm: ringing at 12:01, [01] s late, chip pending true' 'alarm: snoozed to 12:10, chip set: true'
 expect stopalarm 'alarm: ringing at 12:01' 'alarm: stopped, off' 'print Ok(Report'
 expect unanswered 'alarm: ringing at 12:01' 'alarm: snoozed to 12:12, chip set: true'
-! grep -q 'unused for' emu-out/unanswered.log || echo 'PROBLEM: unanswered: powered off with an alarm set'
+! grep -q 'unused for' emu-out/unanswered.log || echo 'PROBLEM: unanswered: turned off while ringing'
+expect armedoff 'alarm: next 2026-12-24 13:00, chip set: true' 'unused for 1 min' 'apx: power off'
 expect bare '1 applications' 'starting demo.elf' 'watchdog control = 0x39' 'restarting from the flash' 'PSRM:'
 expect flash '2 applications' 'starting demo.elf' 'watchdog control = 0x39' 'restarting from the flash' 'PSRM:'
 expect woken 'alarm: ringing at 12:00, from the start' 'alarm: stopped, off'
