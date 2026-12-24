@@ -3,7 +3,7 @@
 An example program, and the checks, for the four modules added to [`apx`](../apx) on 2026-12-23: `camera`, `printer`, `card`, `flash`.
 It ran on the camera on 2026-12-23 (below). Underneath are: for the sensors, Rust ports of photo-print's C files, first run in
 `preview-rs` (on the camera in `devices` since build `ef3c1ac2a99b3948`, below); for the printer, a Rust port too (`apx/src/printhead.rs`, `photo.rs`); the SDK's
-one-bit card driver (`sdboot/`); and the flash set-up, which writes the same registers with the same values in the same order as the reader
+one-bit card driver (`re/sd-pins.md`); and the flash set-up, which writes the same registers with the same values in the same order as the reader
 `tools/camdump.py` used to dump this camera's flash (compared line by line with `tools/flash-reader/flstub.py`, 2026-12-23).
 
 | Key | Action |

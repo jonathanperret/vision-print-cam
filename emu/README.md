@@ -157,7 +157,7 @@ APX_WT_FILE_MIB=3`, partition at sector 63) passes its 22 steps with no error or
 MBR and the gap as they were.
 
     python3 tools/mkfat32.py card.img APPS/PD1000.APX=PD1000.APX            # APPS/AUTOBOOT.TXT=@PD1000.APX starts it hands-free
-    target/release/vpcemu ../sdboot/build/SDBOOT.APX --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
+    target/release/vpcemu ../rust-sdk/launcher/build/LAUNCHER.APX --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
 
 (pd1000 itself also wants the photo-print and pd1000 bench: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
 VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=16.7`.)

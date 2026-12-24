@@ -15,7 +15,7 @@ the long version of this file as of 2026-12-23), with a line here only if others
   nothing has been. A RAM launch disappears at power-off; a flash write does not.
   The stock firmware itself does write its settings sector, `0x1f8000`.
 - **Never put a file named `DestBin.bin` in a card's root folder**: the stock firmware would erase the whole flash at power-on and
-  program the file in its place, with no check (`sdboot/STOCK-UPDATER.md`).
+  program the file in its place, with no check (`re/stock-updater.md`).
 - **Launching on the camera** (`ramlaunch.py`) and unmounting its card first: no need to ask while the owner's broker (`tools/camusb.py`) is
   running (owner, 2026-12-23). If it is not running, ask. This covers RAM launches only, never a flash write.
 - **Take pins and timings from this camera's own firmware**, not from the other boards. Do not launch
@@ -99,7 +99,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
   it), and merge to main without waiting when the images have not changed or the new code has been seen working on the camera; the suites
   then run on the `check/...` branch after the merge and you fix what they find. Otherwise merge when green.
 - New programs are in Rust, using only the SDK and `rust-sdk/`. Do not add drivers to the C SDK (owner, 2026-12-23).
-- Every program's `make` also makes an `.APX` file (8.3 name) for the card launcher; list: `sdboot/README.md`. It is the only form
+- Every program's `make` also makes an `.APX` file (8.3 name) for the card launcher; list: `rust-sdk/launcher/README.md`. It is the only form
   programs are launched and kept in Git in; **ELF files are not committed** (owner, 2026-12-23): `make` gives them, and GitHub's checks build `devices` from source. `doom/image/DOOM.APX` holds the
   shareware game data; the owner agreed to keep shareware data in this repository (2026-12-23).
 - Submodules: `appotech-sdk` (branch `vision-211646` of the owner's fork), `apxtool`
@@ -127,7 +127,6 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `appotech-sdk/` | The SDK all our images build on, the DOOM port included, with research notes (`research/*.md`) |
 | `dumps/` | `stock-flash.bin` (the restore image, sha256 `10a80f9b…987c`; original in `~/Backups/print-camera-211646/`) and `bootrom.bin` |
 | (removed) | Our C programs, in Git only: `c-programs/irqtests/` and `cputests/` (interrupt and CPU tests) up to commit `66027d4`; `preview/` and `photo-print/` (`printer5` until 2026-12-23; sensors and printer) up to `c1ff899`; `printer1` to `printer4` and `sensorid` up to `686abc0`. Notes and results in `re/` |
-| `sdboot/` | Launcher that starts images from the memory card. Ran, from RAM. `hook/`: the same at power-on, **would need the flash** |
 | **Rust** `rust-sdk/` | `REPORT.md`, `NOTES.md`: how Rust works on this CPU |
 | `rust-sdk/apx/`, `apx-sys/` | Our Rust library: screen, keys (several at once: `multikeys`), sensors, printer, card, flash (read only). The sensors need no C but the SDK's (feature `camera`; `sensor` for a program with its own buffers); neither does the printer (`printhead.rs`, feature `printer`). `tools/`: the register and print-head checks of the printing programs |
 | `rust-sdk/launcher/` | Lists the card's `APPS` folder and starts programs; `re/video/MOV00001.AVI` starts it from the card alone. Ran that way on the camera (owner, 2026-12-24) |

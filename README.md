@@ -49,7 +49,7 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 | `tools/` | Host side, Python: USB layer and root broker (`camusb.py`), read-only dump (`camdump.py`), RAM launcher (`ramlaunch.py`), talking to a running image (`apxd.py`), toolchain build script |
 | `emu/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
 | `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; and Sunday Drive (`drive/`, a driving game in French) |
-| `sdboot/` | Starting programs from the memory card (the launcher has run on the camera, from RAM) |
+| `rust-sdk/launcher/` | Starting programs from the memory card, without a computer (run on the camera) |
 | `appotech-sdk/` | The SDK (submodule), with our board `vision-211646` |
 | `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |
 | `doom/image/` | DOOM, built, and a Makefile that rebuilds it from our fork of the port |
@@ -83,7 +83,7 @@ make -C doom/image                             # rebuild: downloads the fork, re
 ```
 
 The program and the game data are in that one file. It also starts from the memory card: see
-[sdboot/README.md](sdboot/README.md). Every other program's `make` produces its `.APX` file too.
+[the launcher](rust-sdk/launcher/README.md). Every other program's `make` produces its `.APX` file too.
 
 The camera must be plugged in with a FAT32 memory card in it; without a card it only appears as a webcam.
 

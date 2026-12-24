@@ -25,7 +25,7 @@ logs/*
 # the DOOM port, downloaded by doom/image/Makefile
 doom/image/build/
 
-# our images (c-programs/, rust-sdk/, sdboot/): build outputs, emulator runs, and listings quoted from the stock firmware
+# our images (c-programs/, rust-sdk/): build outputs, emulator runs, and listings quoted from the stock firmware
 */build/
 *.elf
 c-programs/*/build/

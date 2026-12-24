@@ -1,7 +1,7 @@
 # The launcher
 
-Lists the `.APX` programs in the memory card's `APPS` folder and starts the chosen one. `build/LAUNCHER.APX`; it replaces the SDK's C
-example `sd-boot` for every use but the flash hook (`../../sdboot/README.md`), which needs an image that can start cold.
+Lists the `.APX` programs in the memory card's `APPS` folder and starts the chosen one. `build/LAUNCHER.APX`. It replaces the SDK's C
+example `sd-boot`.
 
 UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again, POWER held three seconds turns the camera off.
 `APPS/AUTOBOOT.TXT` naming a file starts it after three seconds unless a key is pressed. The card is only read.
@@ -18,3 +18,15 @@ Memory: only the windows a clip can carry (`launcher.ld`). The SDK's loader must
 504 KB, so the screen buffers are left out of what it protects; with them `DOOM.APX` is refused.
 
 The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `tools/gen_font.py`.
+
+## The programs
+
+Each program's `make` also makes its `.APX` file: `HELLO` (`example`), `DEMO`, `PREVIEWR` (`preview-rs`), `KEYS` (`keymeasure`), `DEVICES`,
+`PD1000` and `DRIVE` in their `build/` folders, and `DOOM` in `doom/image/` (it holds the game data). All but `PREVIEWR` are in Git.
+
+## Starting at power-on (removed)
+
+A hook in the flash that started the C launcher from the card at power-on, or else the stock firmware, was built and tried in the emulator
+only. It is in Git up to commit `08c640c`, in `sdboot/` (`README.md`: the design, the free flash space, the recovery). It needs a launcher
+that can start cold, which this one cannot. The SD driver's pins and the stock firmware's own updater are described in
+`re/sd-pins.md` and `re/stock-updater.md`.

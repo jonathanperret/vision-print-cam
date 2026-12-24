@@ -31,7 +31,7 @@ EXTRA = {
     # flash: the bits tools/camdump.py's reader (tools/flash-reader/flstub.py, INIT_UPD and INIT_WR) wrote on this camera. PA8 PA10 PA11
     'spi.c': {0x8850: 0xf0000000, 0x8844: 8, 0x8840: 1 << 20, 0x8344: 3 << 20, 0x8100: 0xd00, 0x8040: 0xd00, 0x8000: 0x400,
               **{r: ALL for r in (0x9000, 0x9004, 0x9008, 0x900c, *range(0x9244, 0x9280, 4))}},
-    # card: sdboot/SD-PINS.md. PA0 PA1 PA2, one data line
+    # card: re/sd-pins.md. PA0 PA1 PA2, one data line
     'sd.c': {0x8840: 1 << 22, 0x9280: 1 << 12, 0x8344: 1 << 16, 0x8100: 7, 0x8080: 7, 0x80c0: 7, 0x8000: 4, 0x8040: 6,
              **{r: ALL for r in range(0x9880, 0x98a0, 4)}},
 }

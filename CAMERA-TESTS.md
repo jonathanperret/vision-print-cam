@@ -47,7 +47,7 @@ Figures from its log: `rust-sdk/drive/README.md`, "On the camera".
 
 | # | Test | What it settles |
 |---|---|---|
-| O1 | `0:/APPS/AUTOBOOT.TXT` with the `sdboot/` launcher | starting a program without a key press |
+| O1 | `0:/APPS/AUTOBOOT.TXT` with the launcher (`rust-sdk/launcher/`) | starting a program without a key press |
 | O4 | Battery level | not measured; the stock read uses a BootROM routine and PE15, whose role is unknown. **Leave PE15 alone** until the routine is understood |
 
 Closed on 2026-12-23 (owner): O2, DOOM's E1M1 finished, the map restarts (in HISTORY.md); O3, power-off from DOOM, dropped as not
