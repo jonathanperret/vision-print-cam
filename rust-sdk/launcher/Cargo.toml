@@ -12,6 +12,7 @@ test = false
 bench = false
 
 [dependencies]
+jt5295 = { path = "../jt5295" }
 apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator"] }
 
 # kernel/src/api.rs is shared with the kernel, which has this feature.

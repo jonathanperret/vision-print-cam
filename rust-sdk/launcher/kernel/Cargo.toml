@@ -15,3 +15,6 @@ bench = false
 [features]
 default = ["kernel"]
 kernel = []
+
+[dependencies]
+jt5295 = { path = "../../jt5295", default-features = false }

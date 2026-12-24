@@ -98,6 +98,7 @@ const RAM: std::ops::RangeInclusive<i64> = 0x0200_0000..=0x0240_0000;
 pub fn kernel(linked: &Linked, code: &str) -> Result {
     let address = |name: &str| linked.symbol(name).map(|s| s.address as i64).ok_or_else(|| format!("the kernel has no {name}"));
     let (start, end) = (address("__kernel_start")?, address("__kernel_end")?);
+    address("clock_down_critical")?; // `linked` has looked at it
     let mut problems = Vec::new();
     for s in linked.loaded() {
         if (s.address as i64) < start || s.end() as i64 > end {

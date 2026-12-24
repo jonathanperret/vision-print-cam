@@ -165,11 +165,15 @@ impl Card {
         put::<ARGUMENT>(argument);
         Self::acknowledge(COMMAND_DONE);
         put::<LONG_REPLY>(REPLY_AT as u32);
-        put::<EVENT>(match command {
-            0 => 2,
-            2 | 9 => 3,
-            7 | 12 => 5,
-            _ => 1,
+        let among = |commands: u32| command < 32 && commands >> command & 1 != 0;
+        put::<EVENT>(if command == 0 {
+            2
+        } else if among(1 << 2 | 1 << 9) {
+            3
+        } else if among(1 << 7 | 1 << 12) {
+            5
+        } else {
+            1
         });
         let status = self.wait(COMMAND_DONE, SECOND / 10);
         let reply = get::<ARGUMENT>();
@@ -178,7 +182,7 @@ impl Card {
             return Err(Error::Io);
         }
         // The error bits of the usual reply; these commands have another.
-        if !matches!(command, 0 | 2 | 3 | 8 | 9 | 41) && reply & 0xfdff_e008 != 0 {
+        if command != 41 && !among(1 << 0 | 1 << 2 | 1 << 3 | 1 << 8 | 1 << 9) && reply & 0xfdff_e008 != 0 {
             self.protected |= reply & 1 << 26 != 0;
             return Err(Error::Io);
         }
@@ -508,13 +512,14 @@ impl Card {
         Ok(())
     }
 
-    /// Reads sectors that follow each other and gives each to `sink`, once.
-    pub fn read_each(&mut self, first: u32, count: u32, sink: &mut dyn FnMut(&Block)) -> Result<(), Error> {
-        self.each(first, count, false, |card, n| {
-            let block = card.fetch(first + n, null_mut(), null_mut(), n + 1 < count || card.read_end == first + n + 1)?;
-            sink(unsafe { &*block });
+    /// One sector, in a block of ours. `go_on`: the next one is asked for already, because it will be wanted.
+    pub fn read_block(&mut self, sector: u32, go_on: bool) -> Result<&Block, Error> {
+        let mut block = own(0) as *const Block;
+        self.each(sector, 1, false, |card, _| {
+            block = card.fetch(sector, null_mut(), null_mut(), go_on)?;
             Ok(())
-        })
+        })?;
+        Ok(unsafe { &*block })
     }
 
     /// # Safety

@@ -29,8 +29,8 @@ core::arch::global_asm!(
 #[unsafe(link_section = ".noinit")]
 static mut entry_context: [u32; 2] = [0; 2];
 
-/// The loader's stack pointer, which it wants back.
-pub(crate) fn loader_stack() -> u32 {
+/// The stack pointer of whoever started the program: the loader wants it back, and the launcher gives it to the next one.
+pub fn loader_stack() -> u32 {
     unsafe { (&raw const entry_context as *const u32).read_volatile() }
 }
 

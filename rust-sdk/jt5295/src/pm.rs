@@ -1,27 +1,36 @@
 //! The power chip, on a serial bus of its own: control 0x88e0, data 0x88ec (stock 0x0202a668, 0x0202a6b8). A register is read at an even
 //! address and written at the next one; other commands reach its clock and its memory.
-use crate::{spr, time};
+use crate::{
+    spr::{self, fixed},
+    time,
+};
 
 const CONTROL: u32 = 0x88e0;
 const DATA: u32 = 0x88ec;
 
 fn byte(value: u8) -> Option<u8> {
-    spr::write(DATA, value as u32);
-    time::wait_while(164, || spr::read(CONTROL) & 8 != 0).then(|| spr::read(DATA) as u8)
+    fixed::write::<DATA>(value as u32);
+    let start = time::ticks();
+    while spr::read(CONTROL) & 8 != 0 {
+        if time::ticks().wrapping_sub(start) > 164 {
+            return None;
+        }
+    }
+    Some(spr::read(DATA) as u8)
 }
 /// Sends the bytes of `send`, then fills `answer` (stock 0x0202a8dc, 0x0202a854). `None` if the chip stays busy.
 pub fn command(send: &[u8], answer: &mut [u8]) -> Option<()> {
     if spr::read(CONTROL) & 0x100 != 0 {
         return None;
     }
-    spr::set(CONTROL, 0x140);
+    fixed::set::<CONTROL>(0x140);
     let done = send.iter().try_for_each(|&b| byte(b).map(|_| ())).and_then(|()| {
         answer.iter_mut().try_for_each(|b| {
             *b = byte(0)?;
             Some(())
         })
     });
-    spr::clear(CONTROL, 0x100);
+    fixed::clear::<CONTROL>(0x100);
     done
 }
 /// Register 0x40 to 0x5a, even.
@@ -58,6 +67,7 @@ pub fn enable_supplies() -> Option<()> {
     update(0x42, 0xe0, 0xe0)?;
     update(0x54, 0x20, 0x20) // 0x0202b130, at the opening of the battery driver
 }
+
 /// Cuts the supply, as the stock firmware does (0x0200ad7c), given what [`read`] says of register 0x54. With the USB cable in, it may stay: the camera
 /// stays dark.
 pub fn cut(supplies: u8) -> ! {

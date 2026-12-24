@@ -27,5 +27,6 @@ pub mod sd;
 pub mod service;
 pub mod spr;
 pub mod time;
+#[cfg(feature = "rt")]
 pub mod usb;
 pub mod watchdog;
