@@ -68,7 +68,7 @@ SDKDEFS := -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID=$(USB_VID) -DAPX_USB_PID
     -DAPX_CPU_MHZ=$(CPU_MHZ) -DAPX_SPI_TRACE=0 -DAPX_TRACE_KEEP_WDT=0 -DAPX_LAUNCH_SETTLE_TICKS=0 -DAPX_LAUNCH_TRACE_MODE=0 \
     -DAPX_NO_CACHE_ENABLE=0 -DAPX_USB_ENUM_TIMEOUT_TICKS=0 -DAPX_SPI_TRACE_RING_ONLY=0 -DAPX_LVGL_INSTRUMENT=0 \
     -DAPX_LAUNCH_READS=0 -DAPX_LAUNCH_WDT_STOP=0 '-DAPX_LAUNCH_READ_LIST=0xd800' \
-    -DAPX_USB_TINYUSB=1 -DAPX_USB_MSC=$(USB_CLASSES) -DAPX_USB_UVC=$(USB_CLASSES) -DAPX_USB_UAC=$(USB_CLASSES) -DAPX_DCD_DIAG
+    -DAPX_USB_TINYUSB=1 -DAPX_USB_MSC=$(USB_CLASSES) -DAPX_USB_UVC=$(USB_CLASSES) -DAPX_USB_UAC=$(USB_CLASSES) -DAPX_DCD_DIAG -DAPX_ADC_SPARSE_POLL=1
 SDKINC  := -I$(SDK)/include -I$(SDK)/boards/$(BOARD) -I$(SDK)/third_party/fatfs -I$(SDK)/src/tusb -isystem $(TINYUSB)
 SDK_CFLAGS := -g $(OPT_SDK) $(COMMON) -Werror $(SDKINC) $(SDKDEFS)
 SDK_LTO_CFLAGS := $(SDK_CFLAGS) -flto -fuse-linker-plugin
@@ -131,9 +131,9 @@ $(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappo
 	$(SIZE) $@
 
 # The program: what is kept in Git, put on a memory card and started. The format is described in program_file.py.
-$(BUILD)/$(NAME).elf: $(BUILD)/$(NAME)-linked.elf $(ROOT)/tools/program_file.py
+$(BUILD)/$(NAME).elf: $(BUILD)/$(NAME)-linked.elf $(ROOT)/tools/program_file.py thumbnail.png
 	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/$(NAME).clock-check.json
-	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID)
+	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID) --thumbnail thumbnail.png
 
 clean:
 	rm -rf build target

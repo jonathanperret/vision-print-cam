@@ -17,4 +17,4 @@ LC_ALL=C make > emu-out/order.log 2>&1 || { tail -20 emu-out/order.log; exit 1; 
 scene() { n=$1; shift; $BIN/vpcemu build/drive.elf --timer3 --adc1 812 --paper-sensor present --key 3:SHUTTER:0.15 --key 3.6:SHUTTER:0.15 "$@" \
     --seconds 9.3 --code-trace 9.1:9.3:emu-out/$n.trace > /dev/null 2>&1; }
 scene ahead --key 5:UP:0.2 & scene view --key 5:UP:0.2 --key 5.5:PRINT:0.15 & scene back --key 4.5:DOWN:7 & wait
-$BIN/code-order --map build/drive.map --part 200000:1200000 --seconds "${1:-40}" --inside "${INSIDE:-5000:8192}" --out code-order.ld emu-out/{ahead,view,back}.trace
+$BIN/code-order --map build/drive.map --part 200000:1200000 --seconds "${1:-40}" --inside "${INSIDE:-3500:6912}" --out code-order.ld emu-out/{ahead,view,back}.trace

@@ -89,7 +89,7 @@ RUSTFLAGS := -Zcodegen-backend=$(BACKEND) -Cpanic=abort \
     -Cllvm-args=-mappotech -Cllvm-args=-fno-delayed-branch -Cllvm-args=-fno-pic -Cllvm-args=-falign-functions=16 \
     -Cllvm-args=-mcmov -Cllvm-args=-msext -Cllvm-args=-msfimm -Cllvm-args=-mror -Cllvm-args=-mrori
 
-$(RUST_LIB): $(RUST_SRCS)
+$(RUST_LIB): $(RUST_SRCS) $(BUILD)/buildid.stamp
 	APX_BUILD_ID=$(BUILD_ID) CG_GCCJIT_LIBRARY_PATH=$(GCCJIT) PATH=$(abspath $(dir $(GCCJIT))../bin):$(PREFIX)/bin:$$PATH RUSTFLAGS='$(RUSTFLAGS)' \
 	    cargo +$(TOOLCHAIN) build $(if $(filter release,$(PROFILE)),--release) --target $(TARGET_JSON) \
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
@@ -107,9 +107,9 @@ test:
 	cd core && cargo test
 
 # The program: what is kept in Git, put on a memory card and started. The format is described in program_file.py.
-$(BUILD)/drive.elf: $(BUILD)/drive-linked.elf $(ROOT)/tools/program_file.py
+$(BUILD)/drive.elf: $(BUILD)/drive-linked.elf $(ROOT)/tools/program_file.py thumbnail.png
 	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/drive.clock-check.json
-	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID)
+	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID) --thumbnail thumbnail.png
 
 clean:
 	rm -rf $(BUILD) target

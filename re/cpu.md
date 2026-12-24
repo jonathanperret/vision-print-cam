@@ -194,3 +194,15 @@ were on the vectors (`interrupts.md`), and each job was sent alone, since some s
 
 Sets: C1 instructions, C2 memory, C3 caches, C4 memory while a frame goes to the screen, C5 odd cases, C6 instructions the stock firmware never uses, C7 faults,
 C9 the rule for overlapping memory accesses. Not covered: memory speed while the image sensor's data come in.
+
+## On-chip RAM: how much, and code in it
+
+Measured on the camera on 2026-12-24 with a small program loaded in RAM (not kept):
+
+- It goes from `0x0000` to `0x4fff`, 20 KB: every KB from `0x2000` holds what is written, none repeats a lower one, and `0x5000` does not hold it.
+- Code there runs an instruction a cycle and leaves the code cache alone: 1536 `nop` run 200 times take 2166 us there, 2166 us in main RAM from the
+  cache, and 4364 us when the two take turns, though together they are larger than the cache.
+- Nothing of ours or of the hardware wrote in `0x400..0x1dff`, `0x2000..0x27ff` and `0x3500..0x4fff` in two seconds each, with the USB link and the
+  keys served (not tried: sound, sensors, printer, card). Known users: the exception vectors below `0x400`; the card's long replies at `0x2000`; the
+  SDK's trace ring `0x2800`, boot marks `0x2f00` and crash records `0x3000..0x34ff`; the BootROM loader's stack, down from `0x4f6c`, before a program starts.
+- Code written to main RAM and run at once, even after `apx_dma_clean`, was part of two builds that stopped; not looked into.

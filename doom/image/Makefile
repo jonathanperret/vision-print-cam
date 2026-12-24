@@ -15,6 +15,7 @@ OUT  := $(SRC)/firmware/build/vision-211646/card/doom.elf
 all: $(SRC)/firmware/Makefile
 	LC_ALL=C PATH="$(ROOT)/.venv/bin:$$PATH" $(MAKE) -C $(SRC)/firmware BOARD=vision-211646 SDK=$(SDK) VPC=$(ROOT) PREFIX=$(SDK)/toolchain/install
 	cp $(OUT) doom.elf
+	python3 $(ROOT)/tools/program_file.py thumbnail doom.elf thumbnail.png
 	@echo "doom/image/doom.elf replaced; its build ID is on the line above that starts with build/: write it in README.md"
 
 $(CURDIR)/build/$(COMMIT)/firmware/Makefile:

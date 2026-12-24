@@ -221,7 +221,10 @@ def programs():
     P, Q, N = 84, 116, 116
     OFFSET, ADDRESS, PHYSICAL, SIZE, MEMORY = 4, 8, 12, 16, 20
     offset = struct.unpack_from('<I', low, P + OFFSET)[0]
-    good = [('one piece', low), ('odd lengths', elf((0x02080000, noise(3001), 4999), (0x02090000, noise(1), 2))),
+    pictured = program_file.build(0x02080000, 1, [(0x02080000, code, 5000, 7), (0x02090000, code, 3004, 7)], 'test', picture=noise(program_file.THUMBNAIL_BYTES))
+    eight = [(0x02080000 + 8192 * n, noise(64), 64, 7) for n in range(8)]
+    good = [('one piece', low), ('with a thumbnail', pictured), ('8 pieces and a thumbnail', program_file.build(0x02080000, 1, eight, 'test', picture=noise(program_file.THUMBNAIL_BYTES))),
+            ('the thumbnail changed', pictured[:9000] + b'x' + pictured[9001:]), ('odd lengths', elf((0x02080000, noise(3001), 4999), (0x02090000, noise(1), 2))),
             ('something after the end', low + noise(2000)),
             ('all of the RAM below the stack', elf((ram, code, stack - ram))),
             ('up to the stack', elf((ram + 4, code, None), (stack - 512, noise(512), None))),

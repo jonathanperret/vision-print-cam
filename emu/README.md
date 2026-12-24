@@ -278,7 +278,7 @@ per emulated second, apart from the first seconds after loading and one second a
 - **Exceptions**: the SDK's layout (sdk/src/exception.c): 16-byte slots at address = vector number (0x20 bus error, 0x70 illegal
   instruction), EPCR/EEAR/ESR in SPRs 0x20/0x30/0x40. A fault with no handler installed stops the emulator. **No interrupts** in RAM
   launches: the SDK is polled throughout and keeps the interrupt mask (SPR 0x4800) closed.
-- **Memory**: DDR 0x02000000 + 4 MiB; on-chip RAM 0..0xffff; BootROM 0x100000 + 64 KiB from `dumps/bootrom.bin`, readable but not
+- **Memory**: DDR 0x02000000 + 4 MiB; on-chip RAM 0..0xffff (the camera has 0..0x4fff: `re/cpu.md`); BootROM 0x100000 + 64 KiB from `dumps/bootrom.bin`, readable but not
   executed. Anything else is a bus error.
 - **Launch state** ([launch.rs](core/src/launch.rs)): the program's pieces put in RAM and the rest of them cleared, everything else left as noise. A file without our
   note, for another board or with a wrong checksum is refused, without an option to load it anyway (`--ram` and `--entry` start anything);
@@ -317,7 +317,7 @@ per emulated second, apart from the first seconds after loading and one second a
   above, when asked for. Any other register is logged once with the PC and behaves as storage.
 - **Unverified**: frame
   transfer time (1.6 LCD clocks per byte, fitted to one figure for another board); the compositor's YUV arithmetic; MADCTL beyond 0x00
-  and 0xa0; the panel's state at launch; on-chip RAM size, r4/r5 at entry; the watchdog's periods on this camera, and selectors 0 to 3,
+  and 0xa0; the panel's state at launch; r4/r5 at entry; the watchdog's periods on this camera, and selectors 0 to 3,
   which were never timed and do not expire here; what survives a watchdog reset (the emulator stops instead of restarting).
 
 ## Differences from the C emulator
