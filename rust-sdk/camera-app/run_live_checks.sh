@@ -2,12 +2,13 @@
 # The card as a read-only disk while the application runs (apx::livedisk), in the emulator, its USB host reading like macOS
 # (--usb-reader); about a minute. Host only: no USB, no camera.  ./run_emu_checks.sh runs it.
 #   full    20 photos while the host reads the whole disk again and again: its last pass is the card as it ends, and fsck is content
-#   notice  M in the menu: the computer told after each photo, after a pause, never
+#   notice  new photos shown on the return to the menu: the card taken out for 3 s, once, also if the menu is left meanwhile
 #   print   a print while the host reads: the computer's questions are answered between the lines, the head gets the page
-#   video   a film recorded and played back while the host reads
+#   video   a film recorded and played back while the host reads: its reads wait for the recording, 20 s at a time
 #   leave   the debug link's way in, by vendor requests: info, the log, to the loader
 #   scsi    the same by the SCSI command 0xDA
 #   off     POWER held: the disk goes, the camera turns off
+#   tour    tests/tour.cam by tools/camtest.py: the computer presses the keys, reads the log and takes pictures of the screen
 # The host's timing is invented, and it is not macOS: see ../../emu/core/src/usbhost.rs.
 set -eu
 cd "$(dirname "$0")"
@@ -27,16 +28,18 @@ run() {     # session, card, seconds, more arguments
 }
 keys=(--key 3:SHUTTER:0.2); for t in $(seq 6 3 63); do keys+=(--key $t:SHUTTER:0.2); done
 run full card.img 200 "${keys[@]}" &
-run notice card.img 40 --key 3:M:0.2 --key 4:SHUTTER:0.2 --key 7:SHUTTER:0.2 --key 10:BACK:0.2 --key 11:M:0.2 --key 12:SHUTTER:0.2 \
-    --key 15:SHUTTER:0.2 --key 16:SHUTTER:0.2 --key 17:SHUTTER:0.2 --key 26:BACK:0.2 --key 27:M:0.2 --key 28:SHUTTER:0.2 --key 31:SHUTTER:0.2 \
-    --shot 2:$OUT/menu.png --shot 11.8:$OUT/menu-quiet.png &
+run notice card.img 36 --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 8:BACK:0.2 --key 16:SHUTTER:0.2 --key 18:BACK:0.2 \
+    --key 20:SHUTTER:0.2 --key 22:SHUTTER:0.2 --key 24:BACK:0.2 --key 24.6:SHUTTER:0.2 --shot 2:$OUT/menu.png &
 VPCEMU_HEAD=$OUT/print.head run print card-p.img 34 --paper-sensor present --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 \
     --dump "$PAGE:30000:$OUT/page.raw" &
-run video card.img 40 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 16:SHUTTER:0.2 --key 19:BACK:0.2 --key 20:DOWN:0.2 \
-    --key 21:SHUTTER:0.2 --key 24:SHUTTER:0.2 &
+run video card.img 72 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 32:SHUTTER:0.2 --key 35:BACK:0.2 --key 36:DOWN:0.2 \
+    --key 37:SHUTTER:0.2 --key 40:SHUTTER:0.2 &
 run leave card.img 12 --key 3:SHUTTER:0.2 --usb-leave 6:vendor &
 run scsi card.img 12 --usb-leave 6:scsi &
 run off card.img 12 --key 4:POWER:2.8 &
+# tests/tour.cam as the camera would be driven (tools/camtest.py): keys, log and pictures over the way in
+cp $OUT/card.img $OUT/card-tour.img
+python3 $ROOT/tools/camtest.py --emulator build/camera.elf --out $OUT/tour --emu "--timer3 --te-ms 16.7 --sensors --dvp --dvp-ms 83 --scene $OUT/busy.pgm --adc1 812 --paper-sensor present --sd $OUT/card-tour.img" tests/tour.cam > $OUT/tour.txt 2>&1 &
 wait
 
 expect() {   # session, then what its log must say, in this order
@@ -52,17 +55,18 @@ expect() {   # session, then what its log must say, in this order
 start=('apx: live disk: on' 'product "JT5295 SDK Mass Storage"' 'vendor request INFO: status 0: .*"link":"' 'disk is write protected'
     'locking the medium in: refused' 'a write to it: refused' 'sense key 7, code 27' 'medium of 81920 blocks')
 expect full "${start[@]}" 'PHO00001.JPG written' 'whole disk read, pass 1' 'PHO00020.JPG written' 'whole disk read, pass'
-expect notice "${start[@]}" 'notice EachFile' 'PHO00001.JPG written' 'computer is told the card changed' 'notice WhenQuiet' \
-    'PHO00004.JPG written' 'computer is told the card changed' 'notice Never' 'PHO00005.JPG written'
+expect notice "${start[@]}" 'PHO00001.JPG written' 'PHO00002.JPG written' 'page menu' 'the card is taken from the computer' \
+    'hears that the card is gone' 'sense key 2, code 3a' 'the card is given back' 'medium of 81920 blocks' 'the computer looks again' \
+    'page photo' 'page menu' 'page photo' 'PHO00003.JPG written' 'page menu' 'the card is taken from the computer' 'page photo' 'the card is given back'
 expect print "${start[@]}" 'PHO00001.JPG written' 'print Ok(Report { lines: 512, fed: 80,' 'whole\|blocks read in all'
-expect video "${start[@]}" 'page video' 'recording MOV00001.AVI' 'MOV00001.AVI: [0-9]* frames' 'page play back' 'playing /VIDEO/MOV00001.AVI' 'played to'
+expect video "${start[@]}" 'page video' 'recording MOV00001.AVI' 'a read has waited 2[0-9]\{4\} ms' 'MOV00001.AVI: [0-9]* frames' 'recording over' 'page play back' 'playing /VIDEO/MOV00001.AVI' 'played to'
 expect leave "${start[@]}" 'vendor request BOOTROM: status 0' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect scsi "${start[@]}" 'command 0xDA: taken' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect off "${start[@]}" 'apx: live disk: off' 'apx: power off' 'power-off sequence sent'
 
-told() { grep -c 'computer is told the card changed' $OUT/notice.log; }
-# one for the first photo (after each photo), one for the next three (after the pause), none for the last two (never)
-[ "$(told)" = 2 ] || echo "PROBLEM: notice: told $(told) times, not 2"
+# once for each return to the menu with new files: not while taking photos, not on a return with nothing new
+[ "$(grep -c 'the card is taken from the computer' $OUT/notice.log)" = 2 ] || echo "PROBLEM: notice: the card was not taken out twice"
+! sed -n '/page photo/,/page menu/p' $OUT/notice.log | head -20 | grep -q 'card is taken' || echo "PROBLEM: notice: told while in Photo"
 # Apple's poll gives up after 10 s, its reads and writes after 30 s
 for f in $OUT/*.log; do
     awk -v f="$f" '/longest wait so far for TEST UNIT READY/ && $(NF-1) >= 5000 { print "PROBLEM: " f ": " $0 }
@@ -85,5 +89,6 @@ if command -v fsck_msdos > /dev/null || command -v fsck.fat > /dev/null; then
 else
     echo "no fsck for FAT here: the images are not checked"
 fi
+grep -q '^PASS' $OUT/tour.txt && echo "tour (camtest.py): as expected" || { echo "PROBLEM: tour (camtest.py)"; grep -A2 '^FAIL' $OUT/tour.txt; tail -3 $OUT/tour.txt; }
 python3 ../apx/tools/check_head.py $OUT/print.head --buffer $OUT/page.raw --lines 512 --expect-lines 512 --cap 201 --base 150 > $OUT/print.head.txt || true
 grep "^problems" $OUT/print.head.txt || echo "PROBLEM: no head check"

@@ -61,6 +61,7 @@ pub mod mic;
 #[cfg(feature = "avi")]
 pub mod avi;
 pub mod multikeys;
+mod remote;
 mod nv21;
 #[cfg(feature = "panic-handler")]
 mod panic;
@@ -120,6 +121,7 @@ impl Board {
         jt5295::console::init();
         jt5295::usb::start();
         jt5295::keys::start();
+        remote::start();
         let display = Display::init();
         let frame = Frame::take();
         Board {

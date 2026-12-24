@@ -47,20 +47,23 @@ impl Keys {
 
     /// The next key event, if any.
     pub fn next_event(&mut self) -> Option<KeyEvent> {
-        keys::next_event()
+        // the computer's presses (crate::remote) after the camera's own
+        keys::next_event().or_else(crate::remote::next_event)
     }
 
     /// Whether a key is down now (debounced).
     pub fn held(&self, key: Key) -> bool {
-        keys::held() == Some(key)
+        keys::held() == Some(key) || crate::remote::held().has(crate::ladder::KeySet::of(key))
     }
 
     /// The last value read from the ladder, 0..1023 (1023 = no key).
     pub fn ladder(&self) -> u16 {
-        keys::info().adc
+        self.info().adc
     }
 
     pub fn info(&self) -> Info {
-        keys::info()
+        let mut info = keys::info();
+        info.adc = crate::remote::ladder(info.adc);
+        info
     }
 }

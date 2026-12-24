@@ -105,5 +105,5 @@ pub fn next_reading(last: &mut Instant, _keys: &Keys) -> Option<u16> {
         return None;
     }
     *last = Instant::now();
-    jt5295::keys::read_ladder()
+    jt5295::keys::read_ladder().map(crate::remote::ladder)
 }

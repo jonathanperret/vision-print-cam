@@ -124,7 +124,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 |---|---|
 | `CAMERA-TESTS.md` | Tests still to run on the camera, and their precautions |
 | `HISTORY.md` | How each result was obtained, in detail, up to 2026-12-23 |
-| **Host tools** `tools/` | `program_file.py` makes and shows program files, and puts in their picture for the launcher (`thumbnail.png` in the program's folder); `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`) |
+| **Host tools** `tools/` | `program_file.py` makes and shows program files, and puts in their picture for the launcher (`thumbnail.png` in the program's folder); `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camtest.py` runs a test on it from the computer (keys, log, pictures of the screen; any program of ours; emulator only so far); `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`) |
 | `emu/` | The emulator, native and in a web page. `vpcemu FILE.elf` for our programs; with no program it boots the flash, the stock firmware by default. No special cases for one program (owner, 2026-12-23). Its README lists the options, and what is measured, inferred or **invented** |
 | `rust-sdk/jt5295/` | The drivers and the start-up code, one file for each peripheral; `examples/` tries each alone, in the emulator only so far |
 | `rust-sdk/fat/` | FAT12/16/32 and exFAT: read, write, format. Tested on the Mac against a model, damaged volumes, power cuts and macOS's own tools; emulator only so far |

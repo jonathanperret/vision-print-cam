@@ -5,13 +5,18 @@
 //! livedisk::start();
 //! loop {
 //!     apx::service();
-//!     livedisk::serve(livedisk::TURN, busy);   // moves the disk's data: call it all the time
+//!     livedisk::serve(livedisk::TURN, busy, menu);   // moves the disk's data: call it all the time
 //!     // ... anything, the card included
 //! }
 //! ```
 //! - Serving USB never touches the card. A read is only noted; [`serve`] does it, from the program's main loop, so that it can never
 //!   fall inside one of the program's card commands. While the program writes, the computer waits.
-//! - [`Notice`] says when the computer is told that the medium has changed, which makes it mount the volume again and see new files.
+//! - A computer keeps what it has read, so new files show only when it reads the card afresh. When [`serve`] is told that this is a
+//!   good moment (`menu`, and not `busy`) and files were written, removed or renamed since the computer last read
+//!   the card ([`crate::card::unnoticed`] ones apart), the card is **taken out** for it, once: it is told that there is no medium, and
+//!   [`ABSENT_MS`] after it has heard so (macOS asks every second) the card is back. That goes on wherever the program is by then.
+//! - While the program records ([`hold_reads`]), the computer's reads wait: reading the card then would cost pictures. It gives up
+//!   on a command after 30 s, so one that has waited [`HOLD_MS`] is served whole, recording or not, and the next one waits again.
 //! - [`answer`] keeps the computer's questions answered where [`crate::service`] must not be called (between a print's lines).
 //! - The debug link's questions are answered on endpoint 0 ([`crate::usb`]).
 //! - [`stop`] before anything else takes USB (`apx::usbdisk`, `apx::exit`).
@@ -24,17 +29,12 @@ use jt5295::{sd, usb as link};
 /// While true, a computer's request to launch another program waits, 5 s at the most.
 pub use jt5295::usb::debug::hold;
 
-/// When the computer is told that the card has changed.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Notice {
-    /// Never: it sees new files when the cable is plugged in again.
-    Never,
-    /// After each file the program writes, renames or removes.
-    EachFile,
-    /// Once nothing has changed for [`QUIET_SECONDS`] and the program is not busy.
-    WhenQuiet,
-}
-pub const QUIET_SECONDS: u32 = 5;
+/// How long the card stays away from a computer that has heard it is gone, for it to put the volume away.
+pub const ABSENT_MS: u32 = 3000;
+/// And from one that does not ask, at the longest.
+const UNHEARD_MS: u32 = 10_000;
+/// The longest a command of the computer waits for a recording.
+pub const HOLD_MS: u32 = 20_000;
 /// A turn of [`serve`] that leaves a live picture alone: 5 ms.
 pub const TURN: u32 = HZ / 200;
 
@@ -47,32 +47,54 @@ enum Wanted {
     Ready { block: u32, bytes: usize },
     Failed { block: u32 },
 }
+/// The card as the computer sees it.
+#[derive(Clone, Copy, PartialEq)]
+enum Card {
+    There,
+    /// Taken out, and the computer not told yet.
+    Taken,
+    /// The computer has heard.
+    Heard,
+}
 struct State {
     running: bool,
-    notice: Notice,
     /// What the computer sees of the card: 0 for none.
     blocks: u32,
     /// The computer is to hear of a change at its next question.
     changed: bool,
-    /// [`crate::card`]'s count of changes when last looked at; whether the computer has not heard of the last ones, and when they were.
+    /// [`crate::card`]'s count of changes when the computer began to read the card.
     seen: u32,
-    dirty: bool,
-    changed_at: u32,
+    card: Card,
+    /// When it was taken, then when the computer heard of it, then when it was given back.
+    since: u32,
+    /// It has been given back, and the computer has not asked since.
+    returned: bool,
     wanted: Wanted,
     asked_at: u32,
+    /// The program records: reads wait.
+    holding: bool,
+    /// When the read command under way began (it has several reads, one after the other), and whether it had to be served while recording.
+    command_at: Option<u32>,
+    overdue: bool,
+    /// In this recording: commands served after [`HOLD_MS`].
+    forced: u32,
     /// Blocks read at the last line of the log about them, and when that was.
     reported: (u32, u32),
 }
 static STATE: Global<State> = Global::new(State {
     running: false,
-    notice: Notice::Never,
     blocks: 0,
     changed: false,
     seen: 0,
-    dirty: false,
-    changed_at: 0,
+    card: Card::There,
+    since: 0,
+    returned: false,
     wanted: Wanted::Nothing,
     asked_at: 0,
+    holding: false,
+    command_at: None,
+    overdue: false,
+    forced: 0,
     reported: (0, 0),
 });
 #[repr(C, align(32))]
@@ -81,7 +103,12 @@ static STAGE: Global<Stage> = Global::new(Stage([0; disk::BLOCKS * disk::BLOCK])
 
 impl State {
     fn forget(&mut self) {
-        (self.wanted, self.changed, self.dirty) = (Wanted::Nothing, false, false);
+        (self.wanted, self.changed) = (Wanted::Nothing, false);
+        (self.card, self.returned) = (Card::There, false);
+        self.command_over();
+    }
+    fn command_over(&mut self) {
+        (self.command_at, self.overdue) = (None, false);
     }
 }
 
@@ -93,11 +120,25 @@ impl Medium for Live {
         STATE.with(|s| s.blocks)
     }
     fn ready(&self) -> Result<(), Sense> {
+        let (returned, since) = STATE.with(|s| (core::mem::replace(&mut s.returned, false), s.since));
+        if returned {
+            println!("apx: live disk: the computer looks again, {} ms after the card came back", ms_since(since));
+        }
         if STATE.with(|s| core::mem::replace(&mut s.changed, false)) {
             println!("apx: live disk: the computer is told the card changed");
             return Err(Sense::CHANGED);
         }
         Ok(())
+    }
+    fn missed(&self) {
+        let (card, since) = STATE.with(|s| (s.card, s.since));
+        if card == Card::Taken {
+            println!("apx: live disk: the computer asks and hears that the card is gone, {} ms after it was taken", ms_since(since));
+            STATE.with(|s| (s.card, s.since) = (Card::Heard, ticks()));
+        }
+    }
+    fn command_over(&self) {
+        STATE.with(State::command_over)
     }
     /// Refuses to be locked in. macOS then asks every second whether the medium is still the same, and only then does it hear of a change
     /// (Apple's IOSCSIBlockCommandsDevice.cpp, PollForMediaRemoval).
@@ -119,6 +160,7 @@ impl Medium for Live {
             w => {
                 if w != asked {
                     (s.wanted, s.asked_at) = (asked, ticks());
+                    s.command_at.get_or_insert(s.asked_at);
                 }
                 Read::NotYet
             }
@@ -162,17 +204,41 @@ pub(crate) fn abandon() {
     STATE.with(|s| (s.blocks, s.wanted) = (0, Wanted::Nothing))
 }
 
-/// The computer is to read everything afresh, whatever the [`Notice`]: the card has been formatted.
-pub fn reload() {
-    STATE.with(|s| s.changed |= s.running)
+/// What the computer remembers of the card is of no use any more (it has been formatted): as after a change of files.
+pub fn stale() {
+    STATE.with(|s| s.seen = crate::card::changes().wrapping_sub(1))
 }
 
-pub fn set_notice(n: Notice) {
-    STATE.with(|s| s.notice = n);
-    println!("apx: live disk: notice {n:?}");
+fn ms_since(from: u32) -> u32 {
+    (ticks().wrapping_sub(from) as u64 * 1000 / HZ as u64) as u32
 }
-pub fn notice() -> Notice {
-    STATE.with(|s| s.notice)
+
+/// Says that a recording begins (`true`) or has ended: between the two the computer's reads wait, see above.
+pub fn hold_reads(on: bool) {
+    if STATE.with(|s| core::mem::replace(&mut s.holding, on)) == on {
+        return;
+    }
+    if on {
+        STATE.with(|s| s.forced = 0);
+    } else if running() {
+        let (waiting, forced) = STATE.with(|s| (if s.wanted == Wanted::Nothing { None } else { s.command_at }, s.forced));
+        match waiting {
+            None => println!("apx: live disk: recording over, no read waits ({forced} served during it)"),
+            Some(since) => println!("apx: live disk: recording over, the computer's read waited {} ms ({forced} served during it)", ms_since(since)),
+        }
+    }
+}
+/// Whether the read that waits must go on waiting. One that has waited long enough is let through, with the rest of its command.
+fn held() -> bool {
+    let (on, since) = STATE.with(|s| (s.holding && !s.overdue, s.command_at));
+    let Some(since) = since.filter(|_| on) else { return false };
+    let ms = ms_since(since);
+    if ms < HOLD_MS {
+        return true;
+    }
+    STATE.with(|s| (s.overdue, s.forced) = (true, s.forced + 1));
+    println!("apx: live disk: a read has waited {ms} ms for the recording: served now, before the computer gives up on it");
+    false
 }
 
 /// Does the read that is wanted, if any.
@@ -188,8 +254,9 @@ fn give() {
 }
 
 /// Serves the disk: the computer's reads, for `most` ticks of 1/32768 s at the longest, and less if it stops asking. `busy` says that the
-/// program still has files to write (a [`Notice::WhenQuiet`] waits, and so does a request to leave).
-pub fn serve(most: u32, busy: bool) {
+/// program still has files to write (a request to leave waits). `menu` says that the user is not in the middle of something: a good moment,
+/// once nothing is being written, to take the card out for the computer if files have changed.
+pub fn serve(most: u32, busy: bool, menu: bool) {
     if !running() {
         return;
     }
@@ -203,34 +270,42 @@ pub fn serve(most: u32, busy: bool) {
         disk::insert(); // an eject lasts until the cable is out
     }
     let blocks = sd::sectors();
-    let before = STATE.with(|s| core::mem::replace(&mut s.blocks, blocks));
-    if blocks != before {
-        println!("apx: live disk: {blocks} blocks");
-    }
-
+    let (card, before, since, seen) = STATE.with(|s| (s.card, s.blocks, s.since, s.seen));
     let now = ticks();
-    STATE.with(|s| {
-        // another card without a moment of none
-        s.changed |= blocks != before && before != 0 && blocks != 0;
-        if changes != s.seen {
-            (s.seen, s.changed_at, s.dirty) = (changes, now, true);
+    match card {
+        Card::There if menu && !busy && before != 0 && blocks != 0 && !disk::ejected() && changes != seen => {
+            println!("apx: live disk: files have changed: the card is taken from the computer");
+            STATE.with(|s| (s.blocks, s.card, s.since, s.returned) = (0, Card::Taken, now, false));
         }
-        if s.dirty {
-            let due = match s.notice {
-                Notice::Never => false,
-                Notice::EachFile => true,
-                Notice::WhenQuiet => !busy && now.wrapping_sub(s.changed_at) >= QUIET_SECONDS * HZ,
-            };
-            s.changed |= due;
-            s.dirty = !due && s.notice != Notice::Never;
+        Card::There if blocks != before => {
+            println!("apx: live disk: {blocks} blocks");
+            // another card without a moment of none
+            STATE.with(|s| (s.blocks, s.changed) = (blocks, s.changed || before != 0 && blocks != 0));
         }
-    });
+        Card::There => {}
+        Card::Taken | Card::Heard => {
+            let heard = card == Card::Heard;
+            if ms_since(since) >= if heard { ABSENT_MS } else { UNHEARD_MS } {
+                println!("apx: live disk: the card is given back{}", if heard { "" } else { " (the computer never asked)" });
+                // what it reads from here on is as of now
+                STATE.with(|s| (s.card, s.blocks, s.seen, s.since, s.returned) = (Card::There, blocks, changes, now, true));
+            }
+        }
+    }
 
     loop {
         link::poll();
+        let waits = STATE.with(|s| s.wanted != Wanted::Nothing);
+        if waits && held() {
+            break;
+        }
         give();
-        let (waits, asked_at) = STATE.with(|s| (s.wanted != Wanted::Nothing, s.asked_at));
+        let (waits, asked_at, overdue) = STATE.with(|s| (s.wanted != Wanted::Nothing, s.asked_at, s.holding && s.overdue));
         let then = ticks();
+        // a command served in the middle of a recording is served to its end, whatever the turn: it has few seconds left
+        if overdue && then.wrapping_sub(now) < 2 * HZ {
+            continue;
+        }
         // go on while the computer is in the middle of reading: its next request is milliseconds away
         if then.wrapping_sub(now) >= most || !waits && then.wrapping_sub(asked_at) > HZ / 300 {
             break;

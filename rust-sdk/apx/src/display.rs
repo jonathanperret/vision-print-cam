@@ -298,6 +298,7 @@ impl Display {
             return false;
         }
         let cur = self.cur;
+        crate::remote::screen_writing();
         // SAFETY: set `cur` is not being sent: the previous present() was accepted, so the transfer before it (from this set) ended.
         let planes = unsafe { &mut *&raw mut PLANES };
         let t0 = Instant::now();
@@ -321,6 +322,7 @@ impl Display {
             }
         }
         self.stats.wait_us = t1.us_since();
+        crate::remote::screen_linear(planes.y[cur].as_ptr(), planes.vu[cur].as_ptr(), WIDTH);
         self.stats.frames += 1;
         self.cur ^= 1;
         true
@@ -415,13 +417,15 @@ impl Display {
         lcd::set_te_sync(false); // present_turned switches it on again
         // SAFETY: no transfer runs; see present_turned.
         let panel = unsafe { &mut *(&raw mut PLANES).cast::<Panel>() };
-        half(luma, chroma, step, panel, from, to, dim);
+        crate::remote::screen_writing();
+        half(luma, chroma, step, panel, from, to, top..top + height, dim);
         let line = WIDTH - to;
         // SAFETY: the planes are static, and this waits for the transfer.
         let sent = unsafe {
             lcd::send(top as u32, line as u32, height as u32, (to - from) as u32, panel.luma.as_ptr().add(line * PANEL_PITCH + top),
                 panel.chroma.as_ptr().add(line / 2 * PANEL_PITCH + top), PANEL_PITCH as u32)
         };
+        crate::remote::screen_turned(panel.luma.as_ptr(), panel.chroma.as_ptr(), PANEL_PITCH);
         sent && drain()
     }
 
@@ -442,12 +446,14 @@ impl Display {
         let t0 = Instant::now();
         // SAFETY: no transfer runs (wait_idle), so nothing reads the planes; Panel is bytes, no larger and no more aligned than Planes.
         let panel = unsafe { &mut *(&raw mut PLANES).cast::<Panel>() };
+        crate::remote::screen_writing();
         jt5295::keys::poll();
         fill(self, panel);
         jt5295::keys::poll();
         self.stats.convert_us = t0.us_since();
         // SAFETY: the planes are static, and every present waits for this transfer before writing them.
         let sent = unsafe { lcd::send(0, 0, HEIGHT as u32, WIDTH as u32, panel.luma.as_ptr(), panel.chroma.as_ptr(), PANEL_PITCH as u32) };
+        crate::remote::screen_turned(panel.luma.as_ptr(), panel.chroma.as_ptr(), PANEL_PITCH);
         if sent {
             self.stats.frames += 1;
         } else {
@@ -528,17 +534,18 @@ fn drain() -> bool {
 
 /// Columns `from..to` of the screen from a 640 x 480 NV21 picture, every other pixel, into their panel lines.
 #[cfg(feature = "camera")]
-fn half(luma: &[u8], chroma: &[u8], step: usize, out: &mut Panel, from: usize, to: usize, dim: bool) {
+#[allow(clippy::too_many_arguments)]
+fn half(luma: &[u8], chroma: &[u8], step: usize, out: &mut Panel, from: usize, to: usize, rows: core::ops::Range<usize>, dim: bool) {
     let shade = |v: u8| if dim { v / 4 + 8 } else { v };
     let grey = |v: u8| if dim { v / 2 + 64 } else { v };
     for x in from..to {
         let line = &mut out.luma[(WIDTH - 1 - x) * PANEL_PITCH..][..HEIGHT];
-        for (y, o) in line.iter_mut().enumerate() {
+        for (y, o) in line.iter_mut().enumerate().take(rows.end).skip(rows.start) {
             *o = shade(luma[step * step * WIDTH * y + step * x]);
         }
         if x & 1 == 0 {
             let line = &mut out.chroma[(WIDTH / 2 - 1 - x / 2) * PANEL_PITCH..][..HEIGHT];
-            for (y, o) in line.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+            for (y, o) in line.as_chunks_mut::<2>().0.iter_mut().enumerate().take(rows.end / 2).skip(rows.start / 2) {
                 let at = step * step * WIDTH * y + step * x;
                 *o = [grey(chroma[at]), grey(chroma[at + 1])];
             }
@@ -665,6 +672,7 @@ pub(crate) fn show_panic(title: &str, lines: &[&str]) {
     for p in planes.vu[0].as_chunks_mut::<2>().0 {
         *p = [bv, bu];
     }
+    crate::remote::screen_linear(planes.y[0].as_ptr(), planes.vu[0].as_ptr(), WIDTH);
     let mut t = Luma(&mut planes.y[0]);
     let _ = Text::new(title, Point::new(12, 30), MonoTextStyle::new(&FONT_10X20, Idx(255))).draw(&mut t);
     for (i, line) in lines.iter().enumerate() {
@@ -675,10 +683,23 @@ pub(crate) fn show_panic(title: &str, lines: &[&str]) {
 
 /// The screen's driver itself, for programs that bring their own planes in the panel's order (the preview).
 pub mod raw {
-    pub use jt5295::lcd::{State, TeInfo, last_transfer_ticks, poll, send as blit_nv21, set_te_sync, start as init, state as status, te_info};
+    pub use jt5295::lcd::{State, TeInfo, last_transfer_ticks, poll, set_te_sync, start as init, state as status, te_info};
     use jt5295::lcd::{Order, set_order};
     /// The panel's own 240 x 320 order. Returns whether the driver took it.
     pub fn set_panel_order() -> bool {
         set_order(Order::Panel)
+    }
+    /// [`jt5295::lcd::send`].
+    ///
+    /// # Safety
+    /// The caller must not write `luma` or `chroma` before [`status`] is no longer `Busy`.
+    pub unsafe fn blit_nv21(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
+        // a whole screen is what a test's picture shows; parts of one are not followed
+        match (x, y, width, height) {
+            (0, 0, 320, 240) => crate::remote::screen_linear(luma, chroma, pitch as usize),
+            (0, 0, 240, 320) => crate::remote::screen_turned(luma, chroma, pitch as usize),
+            _ => {}
+        }
+        unsafe { jt5295::lcd::send(x, y, width, height, luma, chroma, pitch) }
     }
 }

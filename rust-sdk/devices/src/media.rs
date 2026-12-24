@@ -204,7 +204,7 @@ impl App {
         for piece in 1..=2 {
             if piece == 2 {
                 // the second one with writes that do not wait
-                card.write_behind(Some(alloc::vec![0; 256 << 10]))?;
+                card.write_behind(Some(alloc::vec![0; 256 << 10].leak()))?;
             }
             match self.film_piece(&card, &format!("/VIDEO/MOV0000{piece}.AVI")) {
                 Ok(Status::CardFull) => break,
@@ -216,7 +216,10 @@ impl App {
             }
         }
         self.camera.set_longest_exposure(None);
-        card.write_behind(None)?;
+        if let Some(buffer) = card.write_behind(None)? {
+            // SAFETY: the vector leaked above, whose capacity was its length.
+            drop(unsafe { alloc::boxed::Box::from_raw(buffer) });
+        }
         self.play(&card, "/VIDEO/MOV00001.AVI");
         card.unmount()
     }

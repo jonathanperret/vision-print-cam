@@ -40,6 +40,10 @@ pub trait Medium: Sync {
     fn ready(&self) -> Result<(), Sense> {
         Ok(())
     }
+    /// The computer asked, and heard that there is none.
+    fn missed(&self) {}
+    /// A command is over, all its blocks included.
+    fn command_over(&self) {}
     /// Whole blocks, inside the medium.
     fn read(&self, block: u32, to: &mut [u8]) -> Read;
     fn write(&self, _block: u32, _from: &[u8]) -> Result<(), Sense> {
@@ -326,7 +330,13 @@ fn step() -> bool {
             status[4..8].copy_from_slice(&tag.to_le_bytes());
             status[8..12].copy_from_slice(&residue.to_le_bytes());
             status[12] = failed as u8;
-            super::send(0x81, &status) && set(Stage::Command)
+            if !super::send(0x81, &status) {
+                return false;
+            }
+            if let Some(m) = STATE.with(|s| s.medium) {
+                m.command_over()
+            }
+            set(Stage::Command)
         }
     }
 }
@@ -367,7 +377,15 @@ fn command(c: &[u8]) -> bool {
     let size = medium.map_or(0, |m| m.blocks());
     match c[0] {
         // TEST UNIT READY
-        0x00 => done(medium.ok_or(Sense::NO_MEDIUM).and_then(|m| m.ready())),
+        0x00 => done(match medium {
+            Some(m) => m.ready(),
+            None => {
+                if let Some(m) = STATE.with(|s| s.medium) {
+                    m.missed()
+                }
+                Err(Sense::NO_MEDIUM)
+            }
+        }),
         // REQUEST SENSE
         0x03 => {
             let Sense(key, code, qualifier) = before;

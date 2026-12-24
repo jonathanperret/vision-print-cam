@@ -5,7 +5,7 @@
 //! What is written is safe from [`File::sync`] or [`File::close`] on; the end of the program closes what is still open.
 //!
 //! Paths are absolute, `/PHOTOS/IMG0001.BMP`. Up to 8 files are open at once.
-use alloc::{boxed::Box, string::String, vec::Vec};
+use alloc::{string::String, vec::Vec};
 use core::marker::PhantomData;
 use core::sync::atomic::{AtomicBool, Ordering};
 use fat::{Disk, DiskError, FileId, Listing, Volume};
@@ -154,7 +154,7 @@ pub(crate) fn changes() -> u32 {
     CHANGES.load(Ordering::Relaxed)
 }
 /// Runs `what`, whose writes are no news for a computer that has the card as a disk (a log, say): [`crate::livedisk`]'s
-/// [`Notice`](crate::livedisk::Notice) does not count them.
+/// card is not taken out to show them.
 pub fn unnoticed<T>(what: impl FnOnce() -> T) -> T {
     #[cfg(feature = "livedisk")]
     let before = changes();
@@ -214,17 +214,9 @@ impl Card {
     /// Writes that do not wait for the card, as long as there is room in `buffer`: they are copied there, and go to the card during
     /// [`crate::service`], which must be called often. For a film: some cards stop for a third of a second now and then. 256 KB holds one second at
     /// 230 KB/s. An error is told by a later write, or by [`File::close`], which waits for everything.
-    /// `None`: writes wait again. Returns the former buffer, once all of it is on the card.
-    pub fn write_behind(&self, buffer: Option<Vec<u8>>) -> Result<Option<Vec<u8>>, CardError> {
-        let given = buffer.map(|b| Box::into_raw(b.into_boxed_slice()));
-        // SAFETY: from `into_raw` just above; the driver has it until it is returned here.
-        match sd::write_behind(given.map(|b| unsafe { &mut *b })) {
-            Ok(former) => Ok(former.map(|b| Vec::from(unsafe { Box::from_raw(b) }))),
-            Err(_) => {
-                drop(given.map(|b| unsafe { Box::from_raw(b) }));
-                Err(CardError::InUse)
-            }
-        }
+    /// `None`: writes wait again. Returns the former buffer, once all of it is on the card. (`Vec::leak` makes such a buffer.)
+    pub fn write_behind(&self, buffer: Option<&'static mut [u8]>) -> Result<Option<&'static mut [u8]>, CardError> {
+        sd::write_behind(buffer).map_err(|_| CardError::InUse)
     }
     /// Bytes written that are still to go to the card.
     pub fn behind(&self) -> usize {

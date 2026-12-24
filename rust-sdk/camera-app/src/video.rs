@@ -46,9 +46,6 @@ pub enum End {
     Off,
 }
 
-/// More than a second of film.
-const BEHIND: usize = 256 << 10;
-
 impl Video {
     pub fn new() -> Video {
         Video { mic: Mic::take().unwrap(), exposure: Exposure::new(6), web_exposure: Exposure::new(5), count: (0, 0, Instant::now()), message: None }
@@ -118,13 +115,17 @@ impl Video {
             Err(e) => return self.fail(card_trouble(t, e)),
         };
         // some cards stop for a third of a second now and then: the film goes on meanwhile
-        if let Err(e) = card.write_behind(Some(vec![0; BEHIND])) {
-            println!("camera: writes will wait for the card: {e:?}");
+        let queue = store.film_memory();
+        if queue.is_none() || card.write_behind(queue).is_err() {
+            println!("camera: writes will wait for the card");
         }
+        // the computer's reads of the card wait: they cost pictures
+        apx::livedisk::hold_reads(true);
         let end = self.film(board, s, t, &card, store, photography.camera());
-        if let Err(e) = card.write_behind(None) {
-            println!("camera: the end of the film: {e:?}");
+        if let Ok(Some(memory)) = card.write_behind(None) {
+            store.memory_back(memory);
         }
+        apx::livedisk::hold_reads(false);
         store.give(card);
         end
     }
@@ -160,8 +161,8 @@ impl Video {
             let (mut last, mut longest, mut behind) = (None::<Instant>, 0, 0);
             while status == Status::Recording && !stop {
                 apx::service();
-                // the computer's reads, a few at a time: it gives up on one after 30 s
-                apx::livedisk::serve(apx::livedisk::TURN / 2, true);
+                // the computer's questions; its reads wait (hold_reads), but none so long that it gives up
+                apx::livedisk::serve(apx::livedisk::TURN / 2, true, false);
                 while let Some(e) = board.keys.next_event() {
                     self.exposure.event(&e, camera);
                     match e.key {

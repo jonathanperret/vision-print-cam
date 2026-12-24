@@ -51,6 +51,14 @@ pub enum Leave {
     Restart,
     PowerOff,
 }
+/// Operation, address, length, and where the answer goes ([`MOST`] bytes); its length, or `None` if it does not know the operation.
+pub type Other = fn(u8, u32, u32, &mut [u8]) -> Option<usize>;
+static OTHER: Global<Option<Other>> = Global::new(None);
+/// `f` answers the operations from 32 up, which bring no data. It must not serve the drivers.
+pub fn on_other(f: Other) {
+    OTHER.set(Some(f))
+}
+
 /// Ends the program soon: from the main loop, when the answer has gone and nothing holds it.
 pub fn leave(how: Leave) {
     STATE.with(|s| s.leave = Some((how, time::ticks())))
@@ -157,7 +165,7 @@ fn receive(mut got: usize) {
         }
         let length = word(&b.0, 16) as usize;
         let whole = HEADER + if carries_data(b.0[5]) { length } else { 0 };
-        if b.0[..4] != *b"APXD" || length > MOST || got > whole {
+        if b.0[..4] != *b"APXD" || length > MOST && b.0[5] != 32 || got > whole {
             Stage::Receiving { got: 0 }
         } else if got < whole {
             Stage::Receiving { got }
@@ -207,7 +215,7 @@ fn word(b: &[u8], at: usize) -> u32 {
     u32::from_le_bytes([b[at], b[at + 1], b[at + 2], b[at + 3]])
 }
 fn carries_data(operation: u8) -> bool {
-    !matches!(operation, 0 | 1 | 3 | 4)
+    !matches!(operation, 0 | 1 | 3 | 4 | 32..)
 }
 
 /// Text in a buffer; an error if it does not fit.
@@ -229,7 +237,7 @@ fn answer(b: &mut [u8], got: usize) -> usize {
     let (operation, space, width, raw) = (b[5], b[6], b[7] as u32 & 0x7f, b[7] & 0x80 != 0);
     let (address, length) = (word(b, 12), word(b, 16) as usize);
     let plain = space == 0 && width == 1;
-    let good = b[..5] == *b"APXD\x01" && word(b, 20) == 0 && length <= MOST && (!raw || operation == 2);
+    let good = b[..5] == *b"APXD\x01" && word(b, 20) == 0 && (length <= MOST || operation == 32) && (!raw || operation == 2);
     let has_data = got == HEADER + length;
     let body = &mut b[HEADER..HEADER + MOST];
     let result = match operation {
@@ -266,6 +274,8 @@ fn answer(b: &mut [u8], got: usize) -> usize {
             Ok(0)
         }
         0 | 3 => Err(INVALID),
+        // the length of 32 is a time
+        32.. => OTHER.get().and_then(|f| f(operation, address, length as u32, body)).ok_or(UNSUPPORTED),
         _ => Err(UNSUPPORTED),
     };
     let (length, status) = match result {
