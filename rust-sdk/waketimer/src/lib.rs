@@ -40,12 +40,13 @@ const ALARM_INTERRUPT: u32 = 0x400;
 /// The bits of chip register 0x58 that the stock firmware sets with the alarm; its other bits are left as they are.
 const ALARM_BITS: u8 = 0x21;
 
+/// The CPU's status register: 0x18 on this chip. With 0x11, the standard OpenRISC number, this program froze on the camera at its first screen, and with 0x18 it runs (2026-12-24), although 0x11 read 0 there without harm the day before (re/interrupts.md).
+const STATUS: u32 = 0x18;
+
 const READ_COUNT: u8 = 0xe0;
 const READ_MEMORY: u8 = 0x52;
 const WRITE_MEMORY: u8 = 0x53;
 const SET_ALARM: u8 = 0x51;
-/// Read by analogy (even reads, odd writes, as for the chip's registers and memory); this firmware never does it.
-const READ_ALARM: u8 = 0x50;
 
 fn write_spr(number: u32, value: u32) {
     unsafe { asm!("l.mtspr {},{},0", in(reg) number, in(reg) value, options(nostack)) };
@@ -94,12 +95,6 @@ fn memory() -> Option<[u8; 16]> {
     Some(b)
 }
 
-fn alarm_value() -> Option<u32> {
-    let mut b = [0; 4];
-    command(&[READ_ALARM], &mut b)?;
-    Some(u32::from_be_bytes(b))
-}
-
 fn power_register(address: u32) -> Option<u8> {
     let mut v = 0;
     (unsafe { sys::apx_power_read(address, &mut v) } == 0).then_some(v)
@@ -122,7 +117,7 @@ fn arm(after: u32) -> Result<(u32, u32), &'static str> {
     command(&[SET_ALARM], &mut b).ok_or("alarm not written")?;
     write_spr(ACK, spr::read(ACK) | ALARM_PENDING);
     // SR bit 1 and 2: the CPU's timer and external interrupts. With both off, the chip's interrupt line goes nowhere.
-    if spr::read(17) & 6 == 0 {
+    if spr::read(STATUS) & 6 == 0 {
         write_spr(CONTROL, spr::read(CONTROL) | ALARM_INTERRUPT);
     }
     if unsafe { sys::apx_power_update(0x58, ALARM_BITS, ALARM_BITS) } != 0 {
@@ -161,6 +156,27 @@ pub extern "C" fn main() -> ! {
     let mut seen: Option<u32> = None;
     let mut drawn = Instant::now();
     let mut logged = false;
+    // One line before each first read of the power chip, sent out at once: the last one seen names what froze.
+    let step = |name: &str| {
+        println!("waketimer: reading {name}");
+        let from = Instant::now();
+        while from.ms_since() < 150 {
+            apx::service();
+        }
+    };
+    step("count");
+    println!("= {:?}", count());
+    step("memory");
+    println!("= {:02x?}", memory());
+    step("clock::now");
+    println!("= {:?}", apx::clock::now());
+    for r in [0x40, 0x42, 0x44, 0x54, 0x58] {
+        step(&format!("register {r:02x}"));
+        println!("= {}", hex(power_register(r)));
+    }
+    step("computer_connected");
+    println!("= {}", apx::computer_connected());
+    step("nothing more: main loop");
     loop {
         apx::service();
         while let Some(event) = board.keys.next_event() {
@@ -221,7 +237,7 @@ pub extern "C" fn main() -> ! {
             format!("{:04}-{:02}-{:02} {:02}:{:02}:{:02}", t.year, t.month, t.day, t.hour, t.minute, t.second)
         });
         let lines = [
-            format!("count {}  alarm read {}", count().map_or(-1, |c| c as i64), alarm_value().map_or("--".into(), |v| format!("{v}"))),
+            format!("count {}", count().map_or(-1, |c| c as i64)),
             date,
             format!("mem 0 {}", m.map_or("--".into(), |m| bytes(&m[..8]))),
             format!("mem 8 {}", m.map_or("--".into(), |m| bytes(&m[8..]))),
@@ -233,7 +249,7 @@ pub extern "C" fn main() -> ! {
                 hex(power_register(0x54)),
                 hex(power_register(0x58))
             ),
-            format!("88e0={:08x} SR={:04x}", spr::read(CONTROL), spr::read(17)),
+            format!("88e0={:08x} SR={:04x}", spr::read(CONTROL), spr::read(STATUS)),
             if apx::computer_connected() { "computer connected".into() } else { "no computer".into() },
             message.clone(),
             "M: test, camera on (20 s)".into(),
