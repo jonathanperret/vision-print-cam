@@ -140,7 +140,15 @@ impl App {
                 _ => t.settings,
             };
             let font = if ui::width(&font::TEXT, name) < width - 12 { &font::TEXT } else { &font::SMALL };
-            ui::centred(frame, font, name, x + (width - 12) / 2, 154, style);
+            let centre = x + (width - 12) / 2;
+            // a name too wide for its tile takes two lines
+            match name.split_once(' ').filter(|_| ui::width(font, name) > width - 14) {
+                Some((first, second)) => {
+                    ui::centred(frame, font, first, centre, 148, style);
+                    ui::centred(frame, font, second, centre, 164, style);
+                }
+                None => ui::centred(frame, font, name, centre, 154, style),
+            }
         }
     }
 

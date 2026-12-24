@@ -191,7 +191,9 @@ impl Store {
 
     /// Encodes a photo into the queue; [`Store::step`] then writes it.
     pub fn start_photo(&mut self, photo: &Photo<'_>) -> Result<(), Refused> {
+        let asked = Instant::now();
         let date = clock::now().map(|c| DateTime { year: c.year as u16, month: c.month as u8, day: c.day as u8, hour: c.hour as u8, minute: c.minute as u8, second: c.second as u8 });
+        let dated = asked.ms_since();
         let from = Instant::now();
         let data = self.jpeg.encode_photo_to(photo.luma(), photo.chroma(), PHOTO_WIDTH, PHOTO_HEIGHT, QUALITY, date.as_ref()).map_err(|e| {
             println!("camera: jpeg: {}", e.text());
@@ -201,7 +203,7 @@ impl Store {
         let start = room(&self.queue, size_of_val(&self.memory[..]), length).ok_or(Refused::Full)?;
         part(&mut self.memory, start..start + length).copy_from_slice(self.jpeg.encoded(data));
         self.queue.push_back(start..start + length);
-        println!("camera: encoded {length} bytes in {} ms, {} to write", from.ms_since(), self.queue.len());
+        println!("camera: encoded {length} bytes in {} ms (the clock read in {dated} ms), {} to write", from.ms_since(), self.queue.len());
         Ok(())
     }
 
