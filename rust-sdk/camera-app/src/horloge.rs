@@ -84,8 +84,10 @@ const SNOOZE: u32 = 9 * 60;
 const UNANSWERED_MS: u32 = 120_000;
 /// How often an unanswered alarm snoozes by itself before it gives up.
 const BY_ITSELF: u8 = 3;
-/// An alarm whose time passed while the application was busy still rings, this long after.
+/// An alarm whose time passed while the application was busy still rings, this long after; so at a start that the chip says is the alarm's.
 const LATE: u32 = 10 * 60;
+/// At any other start, the clock has to be this close past the alarm's time.
+const JUST: u32 = 3 * 60;
 /// The fields of the editor: hour, minute, on or off, then the seven days.
 const HOUR: usize = 0;
 const MINUTE: usize = 1;
@@ -112,6 +114,23 @@ fn next_time(a: Alarm, now: u32) -> Option<u32> {
         .map(|day| (day, day * 86_400 + a.hour as u32 * 3600 + a.minute as u32 * 60))
         .find(|&(day, at)| at > now && (a.days == 0 || a.days >> weekday(day) & 1 != 0))
         .map(|(_, at)| at)
+}
+
+/// The last time up to `now` that the alarm was for.
+fn last_time(a: Alarm, now: u32) -> Option<u32> {
+    if !a.on {
+        return None;
+    }
+    let today = now / 86_400;
+    (today.saturating_sub(1)..=today)
+        .rev()
+        .map(|day| (day, day * 86_400 + a.hour as u32 * 3600 + a.minute as u32 * 60))
+        .find(|&(day, at)| at <= now && (a.days == 0 || a.days >> weekday(day) & 1 != 0))
+        .map(|(_, at)| at)
+}
+
+pub fn now() -> Option<u32> {
+    clock::now().map(DateTime::seconds)
 }
 
 fn hm(at: u32) -> String {
@@ -170,10 +189,6 @@ pub struct Horloge {
     seen: Option<(u32, Instant)>,
 }
 
-fn now() -> Option<u32> {
-    clock::now().map(DateTime::seconds)
-}
-
 impl Horloge {
     pub fn open(&mut self) {
         self.edit = None;
@@ -185,6 +200,27 @@ impl Horloge {
 
     pub fn ringing(&self) -> bool {
         self.ring.is_some()
+    }
+
+    /// At the start of the application. The camera may have been switched on by the chip's alarm, with nobody there: it rings if the
+    /// time of the alarm, or of a snooze, has just passed and nobody has stopped or set it since. `chip`: the alarm was pending when
+    /// the camera came on, which is not known to be seen then. Else as [`Horloge::schedule`].
+    pub fn start(&mut self, s: &Settings, chip: bool) {
+        let a = s.alarm;
+        let now = now();
+        let due = now.and_then(|n| {
+            let snooze = Some(s.alarm_snooze).filter(|&at| a.on && at <= n);
+            let at = last_time(a, n).max(snooze).filter(|&at| at > s.alarm_done && n - at <= if chip { LATE } else { JUST })?;
+            Some((n, at))
+        });
+        match due {
+            Some((n, at)) => {
+                println!("alarm: ringing at {}, from the start, {} s late, chip pending {chip}", hm(n), n - at);
+                self.seen = Some((n, Instant::now()));
+                self.ring = Some(Instant::now());
+            }
+            None => self.schedule(a),
+        }
     }
 
     /// Plans the alarm from now on, whatever was planned or snoozed, and sets the chip's.
@@ -264,6 +300,11 @@ impl Horloge {
         } else {
             Some(End::GiveUp)
         }
+    }
+
+    /// When it is to ring next, a snooze or not.
+    pub fn next(&self) -> Option<u32> {
+        self.next
     }
 
     pub fn snooze(&mut self) {

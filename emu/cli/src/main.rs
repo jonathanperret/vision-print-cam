@@ -5,7 +5,7 @@ use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 use vpc_core::lab::{LabOptions, Trace, DOTS};
-use vpc_core::{key_index, launch, Emu, Host, Keys, DDR_BASE, STOP_NAMES, VIEW_H, VIEW_W};
+use vpc_core::{key_index, launch, Emu, Host, Keys, DDR_BASE, STOP_NAMES, STOP_WDT_RESET, VIEW_H, VIEW_W};
 
 mod png;
 
@@ -99,6 +99,9 @@ fn usage() -> ! {
          \x20 --trace               after each screenshot, print cycle count, PC and hashes of picture, RAM and registers\n\
          \x20 --root DIR            the project folder (default: found from the program's own path, else the current folder)\n\
          \x20 --ram-at T:ADDR:FILE   put a file in RAM at emulated time T, address in hex (as writing to a running program over USB)\n\
+         \x20 --restart              on a watchdog reset a program asks for, switch on again from the flash (default: stop there)\n\
+         \x20 --from-flash           start FILE.elf as the starter in the flash does, with r7 = 'SPIB'\n\
+         \x20 --r8 HEX              with --from-flash, the word the starter hands on: the power chip's control word as it found it\n\
          \x20 --no-flash, --bootrom FILE, --no-bootrom,\n\
          \x20 --flash-id HEX        the flash chip's identity (default 5e4015, this project's camera; another 211646 has 856015)\n\
          \x20 --flash-out FILE      at the end, write the 2 MiB flash there if the firmware changed it (never over the image it came from)\n\
@@ -257,6 +260,8 @@ struct Run {
     trace: bool,
     profile: Option<std::collections::HashMap<u32, u32>>,
     pc_trace: Vec<u32>,
+    /// `--restart`.
+    restart: bool,
 }
 impl Run {
     fn screenshot(&mut self, path: &str) {
@@ -304,7 +309,14 @@ impl Run {
     /// Run the CPU for the given emulated time, in one-millisecond slices.
     fn advance(&mut self, seconds: f64) {
         let end = self.emu.now_ps() + (seconds * 1e12) as u64;
-        while self.emu.stop_reason == 0 && self.emu.now_ps() < end {
+        while self.emu.now_ps() < end {
+            if self.restart && self.emu.stop_reason == STOP_WDT_RESET {
+                eprintln!("vpcemu: [{:.4} s] restarting from the flash", self.emu.now());
+                self.emu.watchdog_restart();
+            }
+            if self.emu.stop_reason != 0 {
+                break;
+            }
             self.schedule(self.emu.now());
             if !self.pc_trace.is_empty() {
                 let list = self.pc_trace.clone();
@@ -348,6 +360,7 @@ fn main() {
     let mut usb_reader = false;
     let mut usb_keep = false;
     let mut usb_pipe = false;
+    let (mut restart, mut from_flash, mut r8) = (false, false, 0);
     let mut usb_leave: Option<(u64, vpc_core::UsbLeave)> = None;
     let mut flash_out: Option<String> = None;
     let mut flash_id: Option<[u8; 3]> = None;
@@ -432,6 +445,9 @@ fn main() {
             "--flash" => flash = Some(value()),
             "--bootrom" => bootrom = Some(value()),
             "--no-flash" => no_flash = true,
+            "--restart" => restart = true,
+            "--from-flash" => from_flash = true,
+            "--r8" => r8 = u32::from_str_radix(&value(), 16).unwrap_or_else(|_| die("--r8 HEX")),
             "--no-bootrom" => no_bootrom = true,
             "--ram-zero" => ram_zero = true,
             "--no-watchdog" => no_watchdog = true,
@@ -635,6 +651,10 @@ fn main() {
     match entry {
         Some(entry) => {
             emu.enter(entry, DDR_BASE);
+            if from_flash {
+                emu.r[7] = u32::from_be_bytes(*b"SPIB");
+                emu.r[8] = r8;
+            }
             eprintln!("  entry 0x{:08x}", entry);
         }
         None => {
@@ -646,7 +666,7 @@ fn main() {
         }
     }
 
-    let mut run = Run { emu, keys, loads, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone() };
+    let mut run = Run { emu, keys, loads, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone(), restart };
     if usb_pipe {
         pipe(&mut run, seconds);
     }

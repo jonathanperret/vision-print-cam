@@ -5,7 +5,9 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 
 | Where | Keys |
 |---|---|
-| Menu | UP, DOWN choose; SHUTTER opens. Photo, Video, Play back, Applications, Settings, Computer; the last can be chosen with a computer on USB: it leads to the card as a disk and the webcam |
+| Menu | UP, DOWN choose; SHUTTER opens. Photo, Video, Play back, Applications, Clock, Settings, Computer; the last can be chosen with a computer on USB: it leads to the card as a disk and the webcam |
+| Clock | SHUTTER sets the alarm (in it: UP, DOWN the value, SHUTTER the next one, BACK or M saves); M the date and time; BACK menu |
+| Ringing | SHUTTER stops; UP, DOWN, BACK, M, PRINT: again in 9 minutes |
 | Applications | UP, DOWN choose a program; SHUTTER starts it; BACK or M menu |
 | Webcam | M the other lens; UP, DOWN the longest exposure; BACK menu |
 | Printing | BACK or POWER stops the print (the paper is still fed out) |
@@ -70,27 +72,44 @@ owner listened to build `fc8f41c8abb83cb6` on the camera (2026-12-24, 15:17 to 1
 **hypothesis**: the next block of sound was queued right after a shortened first one was started, the DMA took its length for the
 first block's, and read past the end. Resume starts with a whole block and queues the next once the DMA is seen running.
 
+## Clock and alarm
+
+One alarm: a time, on or off, and days of the week (none chosen: once) (`src/horloge.rs`). It rings with the screen lit and a
+tune that grows over a minute, whatever the volume of the settings. Unanswered for 2 minutes it snoozes by itself, three times at
+most. Stopped with SHUTTER, it prints a ticket, once: the greeting, the day and time, and a sun, the last photo or nothing
+(Settings). No ticket while it rings, none without paper or with a low battery.
+
+The application does not turn itself off while an alarm is set, and the page says to leave the camera on. The power chip's alarm
+is set too (`apx::alarm`), for the next time only: it turns a camera that was turned off back on, into what the flash holds. So
+that rings only once this program is in the flash. At its start the program rings if the clock is within three minutes past the
+alarm's time, or a snooze's, unless the alarm was stopped or set since (`alarm-done`, `alarm-snooze` in the settings file). Within
+ten minutes if the starter in the flash found the chip's alarm pending (`rt::alarm_from_flash`); whether that bit is still there
+after the alarm has switched the camera on is not known. The settings are on the card: without the card there is no alarm.
+
+`tests/alarm.py` sets the alarm a minute ahead on the camera, waits for it and stops it.
+
 ## Applications
 
-The list is every `.elf` of the card's `APPS` folder but `camera.elf` and `launcher.elf`, with the programs' own pictures (the
+The list is every `.elf` of the card's `APPS` folder but `camera.elf` and `launcher.elf` (from the flash, `camera.elf` is in it), with the programs' own pictures (the
 ones the launcher shows), four to a screen (`src/apps.rs`). The start is the card launcher's: this program carries the
 launcher's kernel as data (`../launcher/build/kernel.bin`, about 21 KB), puts it at `0x023f9000` when a program is chosen, and
 starts the program with the same code as the launcher (`../launcher/src/kernel.rs`), after putting away what it had running
 (`jt5295`'s `end::stop`, as for every program that ends). So a program gets the camera in the same state from both. A file that fails the kernel's check is not
 started and the page says so.
 
-The kernel is told what to load at the program's end: `APPS/camera.elf`, and if the card does not have it (or it is damaged),
-`APPS/launcher.elf`, which must hold the same kernel; with neither, the camera turns off. So **for the return the card needs this
-program as `APPS/camera.elf`**, whichever way it was started the first time. Back from a program, the menu has Applications
-chosen. If the program had been started by a launcher with another kernel and a start fails, POWER held then turns the camera off.
+Where the end of the program leads depends on how this program was come by:
 
-**With this program in the flash** (a plan: nothing here writes the flash) no file of ours would be needed on the card. The
-kernel's part of the return would be to restart the chip, which it can already do (`restart()`), so that the BootROM loads the
-program from the flash again: one more value beside "launcher" and "camera", and no flash code in the kernel. To be tried on the
-camera then: that it stays on through that restart. What a program started from the flash must switch on itself is in
-`../../AGENTS.md` (power domain, printer pins). "Applications chosen" would have to be noted somewhere, or dropped.
+- **From the card or over USB**: `APPS/camera.elf`, and if the card does not have it (or it is damaged), `APPS/launcher.elf`,
+  which must hold the same kernel; with neither, a restart, into what the flash holds. So for the return the card needs this
+  program as `APPS/camera.elf`. If it had been started by a launcher with another kernel and a start fails, POWER held turns the
+  camera off.
+- **From the flash** (a plan: nothing here writes the flash): the starter enters it with r7 = `SPIB` (`jt5295`'s
+  `rt::from_flash`). The end of a program restarts the camera, whatever the card holds, and the flash's program comes up again.
+  The list then shows `APPS/camera.elf` too, to try a newer one; that one, and what it starts, also end in the flash's.
 
-**A seventh tile** (a clock page, not built): the menu then goes to four and three tiles of 74 pixels, long names set smaller.
+Back from a program, the menu has Applications chosen. After a restart this rests on the kernel's note in the RAM living through
+it, which has not been seen on the camera; without it the menu is as at power-on. To be seen there too: that the camera stays on
+through the restart. The emulator carries the restart out with `--restart` (and `--from-flash` for the r7).
 
 ## What differs from stock, and what is not certain
 

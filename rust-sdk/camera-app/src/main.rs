@@ -122,6 +122,7 @@ const WITH_COMPUTER: [(Page, Picture, u8); 2] = [(Page::Usb, Picture::Usb, 4), (
 
 impl App {
     fn new() -> App {
+        let origin = apps::origin();
         let board = Board::init();
         let photography = Photography::new();
         if !apx::battery::start() {
@@ -135,14 +136,14 @@ impl App {
             setup: Setup::default(),
             playback: Playback::new(),
             video: Video::new(),
-            apps: apps::Apps::default(),
+            apps: apps::Apps::new(origin),
             clock: Default::default(),
             disk: None,
             lent: None,
             computer: false,
             page: Page::Menu,
             // the return from a program started on the Applications page: its tile is chosen
-            at: if apps::returned() { ENTRIES.iter().position(|e| e.0 == Page::Apps).unwrap_or(0) } else { 0 },
+            at: if origin.returned { ENTRIES.iter().position(|e| e.0 == Page::Apps).unwrap_or(0) } else { 0 },
             other: 0,
             stale: true,
             repeat: Repeat::new(),
@@ -163,7 +164,7 @@ impl App {
         livedisk::start();
         usblink::offer_handover();
         app.apply_volume();
-        app.clock.schedule(app.settings.alarm);
+        app.clock.start(&app.settings, jt5295::rt::alarm_from_flash());
         app
     }
 
@@ -415,6 +416,7 @@ impl App {
                 }
                 horloge::Do::Save(alarm) => {
                     self.settings.alarm = alarm;
+                    self.settings.alarm_done = horloge::now().unwrap_or(0);
                     self.store.save_settings(self.settings);
                     self.clock.schedule(alarm);
                 }
@@ -459,13 +461,16 @@ impl App {
 
     fn ring_over(&mut self, end: horloge::End) {
         match end {
-            horloge::End::Snooze => self.clock.snooze(),
+            horloge::End::Snooze => {
+                self.clock.snooze();
+                self.settings.alarm_snooze = self.clock.next().unwrap_or(0);
+                self.store.save_settings(self.settings);
+            }
             horloge::End::Stop | horloge::End::GiveUp => {
                 let before = self.settings.alarm;
                 self.settings.alarm = self.clock.stop(before);
-                if self.settings.alarm != before {
-                    self.store.save_settings(self.settings);
-                }
+                self.settings.alarm_done = horloge::now().unwrap_or(0);
+                self.store.save_settings(self.settings);
                 if let horloge::End::Stop = end {
                     self.apply_volume();
                     self.ticket();

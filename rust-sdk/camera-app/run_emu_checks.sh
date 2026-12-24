@@ -1,5 +1,5 @@
 #!/bin/bash
-# The camera application in the emulator, in twenty-five sessions at once; about a minute. Host only: no USB, no camera.
+# The camera application in the emulator, in thirty-one sessions at once; about a minute. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the other lens
 #   hot     printing on in the settings file; a print stopped when the head gets hot.
@@ -16,9 +16,12 @@
 #   thm     a photo, a film recorded and played, the photo printed: one bad reading of the head's temperature is read again; printed
 #           once more with the reading staying bad: stopped, said so, and the log on the card
 #   apps, home  Applications: a damaged program refused, the demo started and left: back to the camera, or to the launcher without camera.elf
+#   bare, flash  a card with only the demo: a restart when it is left; started as from the flash: camera.elf listed, the same restart
 #   films, short  a film with no picture and a file that is none; a recording that ends before its first picture
 #   clock  the Horloge page: the alarm set for the next morning
-#   ring, stop, unanswered  an alarm a minute ahead: snoozed with a key; stopped, its ticket printed; left alone, snoozing by itself
+#   woken, rebooted  started just after the alarm's time: rings; after it was stopped: does not
+#   flagged, stale  five minutes after: rings if the starter says the chip's alarm is pending, else not
+#   ring, stopalarm, unanswered  an alarm a minute ahead: snoozed with a key; stopped, its ticket printed; left alone, snoozing by itself
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
 set -eu
@@ -101,6 +104,14 @@ for card in apps home; do
         --key 9.5:SHUTTER:0.2 --key 15:POWER:4 --key 25:SHUTTER:0.2 --key 27:BACK:0.2 --key 28:POWER:3.8 --seconds 34 \
         --shot 5.5:emu-out/$card.png --shot 7:emu-out/$card-broken.png --shot 23:emu-out/$card-back.png > emu-out/$card.log 2>&1 || true &
 done
+# Leaving a program restarts the camera: with no camera.elf or launcher.elf on the card, and always for the application in the flash, which
+# lists camera.elf too. (The emulator's flash holds the stock firmware: that is what comes up.)
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-bare.img APPS/demo.elf=../demo/build/demo.elf > /dev/null
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-flash.img APPS/camera.elf=build/camera.elf APPS/demo.elf=../demo/build/demo.elf > /dev/null
+$EMU --sd emu-out/card-bare.img --restart --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:SHUTTER:0.2 \
+    --key 10:POWER:4 --seconds 18 > emu-out/bare.log 2>&1 || true &
+$EMU --sd emu-out/card-flash.img --from-flash --restart --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 5.5:DOWN:0.2 \
+    --key 6:SHUTTER:0.2 --key 10:POWER:4 --seconds 18 --shot 5.2:emu-out/flash.png > emu-out/flash.log 2>&1 || true &
 # a film with no picture (a recording cut off at its start) and a file that is no film; a recording stopped before its first picture
 python3 ../apx/tools/check_resume.py make emu-out/whole.avi 2
 # cut just after the start of the frames' list: a header and no picture
@@ -122,6 +133,15 @@ $EMU --sd emu-out/card-ring.img --key 63:DOWN:0.2 --seconds 68 --shot 62:emu-out
 $EMU --paper-sensor present --sd emu-out/card-stopalarm.img --sd-out emu-out/card-stopalarm-after.img --key 63:SHUTTER:0.2 --seconds 92 \
     --shot 66:emu-out/ticket-printing.png --paper emu-out/ticket.png > emu-out/stopalarm.log 2>&1 || true &
 $EMU --sd emu-out/card-unanswered.img --seconds 185 > emu-out/unanswered.log 2>&1 || true &
+printf 'alarm=11:58\nalarm-on=1\n' > emu-out/woken.cfg
+printf 'alarm=11:58\nalarm-on=1\nalarm-done=851428740\n' > emu-out/rebooted.cfg
+for s in woken rebooted; do python3 $ROOT/emu/tools/mkfat32.py emu-out/card-$s.img CAMERA.CFG=emu-out/$s.cfg > /dev/null; done
+$EMU --sd emu-out/card-woken.img --sd-out emu-out/card-woken-after.img --key 5:SHUTTER:0.2 --seconds 9 --shot 4:emu-out/woken.png > emu-out/woken.log 2>&1 || true &
+$EMU --sd emu-out/card-rebooted.img --seconds 6 > emu-out/rebooted.log 2>&1 || true &
+printf 'alarm=11:55\nalarm-on=1\n' > emu-out/late.cfg
+for s in flagged stale; do python3 $ROOT/emu/tools/mkfat32.py emu-out/card-$s.img CAMERA.CFG=emu-out/late.cfg > /dev/null; done
+$EMU --sd emu-out/card-flagged.img --from-flash --r8 00220243 --key 5:DOWN:0.2 --seconds 9 > emu-out/flagged.log 2>&1 || true &
+$EMU --sd emu-out/card-stale.img --from-flash --r8 00220241 --seconds 6 > emu-out/stale.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --seconds 66 > emu-out/idle.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66 > emu-out/plugged.log 2>&1 || true &
 wait
@@ -150,6 +170,14 @@ expect ring 'alarm: next 2026-12-24 12:01, chip set: true' 'alarm: ringing at 12
 expect stopalarm 'alarm: ringing at 12:01' 'alarm: stopped, off' 'print Ok(Report'
 expect unanswered 'alarm: ringing at 12:01' 'alarm: snoozed to 12:12, chip set: true'
 ! grep -q 'unused for' emu-out/unanswered.log || echo 'PROBLEM: unanswered: powered off with an alarm set'
+expect bare '1 applications' 'starting demo.elf' 'watchdog control = 0x39' 'restarting from the flash' 'PSRM:'
+expect flash '2 applications' 'starting demo.elf' 'watchdog control = 0x39' 'restarting from the flash' 'PSRM:'
+expect woken 'alarm: ringing at 12:00, from the start' 'alarm: stopped, off'
+expect rebooted 'alarm: next 2026-12-25 11:58' 'camera: build'
+! grep -q 'alarm: ringing' emu-out/rebooted.log || echo 'PROBLEM: rebooted: rings again'
+expect flagged 'alarm: ringing at 12:00, from the start, 30[0-9] s late, chip pending true' 'alarm: snoozed to 12:09'
+expect stale 'alarm: next 2026-12-25 11:55' 'camera: build'
+! grep -q 'alarm: ringing' emu-out/stale.log || echo 'PROBLEM: stale: rings'
 expect films 'play back: 2 files' 'MOV00002.AVI: Film vide' 'MOV00001.AVI: Film illisible'
 expect short 'recording MOV00001.AVI' 'MOV00001.AVI has no picture: removed'
 ! python3 $ROOT/emu/tools/mkfat32.py --list emu-out/card-short-after.img | grep -q 'MOV0' || echo 'PROBLEM: short: the empty film is still on the card'

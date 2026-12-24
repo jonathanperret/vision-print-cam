@@ -41,17 +41,21 @@ pub struct Settings {
     pub looped: u8,
     pub alarm: Alarm,
     pub ticket: u8,
+    /// When the alarm was last set or stopped, seconds since 2000: no start rings for a time before it.
+    pub alarm_done: u32,
+    /// The time a snooze goes to, seconds since 2000: the alarm that may switch the camera on is then not the one set.
+    pub alarm_snooze: u32,
 }
 
 impl Settings {
     pub const DEFAULT: Settings = Settings { print: false, lang: Lang::Francais, dots: false, density: 2, stamp: false, saver: 2, off: 5, volume: 5, looped: 0,
-        alarm: Alarm { on: false, hour: 7, minute: 0, days: 0 }, ticket: TICKET_SUN };
+        alarm: Alarm { on: false, hour: 7, minute: 0, days: 0 }, ticket: TICKET_SUN, alarm_done: 0, alarm_snooze: 0 };
 
     pub fn to_text(self) -> String {
         let Alarm { on, hour, minute, days } = self.alarm;
         format!(
-            "print={}\nlanguage={}\ndots={}\ndensity={}\nstamp={}\nsaver={}\noff={}\nvolume={}\nloop={}\nalarm={hour:02}:{minute:02}\nalarm-on={}\nalarm-days={days}\nticket={}\n",
-            self.print as u8, self.lang.code(), self.dots as u8, self.density, self.stamp as u8, self.saver, self.off, self.volume, self.looped, on as u8, self.ticket
+            "print={}\nlanguage={}\ndots={}\ndensity={}\nstamp={}\nsaver={}\noff={}\nvolume={}\nloop={}\nalarm={hour:02}:{minute:02}\nalarm-on={}\nalarm-days={days}\nticket={}\nalarm-done={}\nalarm-snooze={}\n",
+            self.print as u8, self.lang.code(), self.dots as u8, self.density, self.stamp as u8, self.saver, self.off, self.volume, self.looped, on as u8, self.ticket, self.alarm_done, self.alarm_snooze
         )
     }
     /// What it does not know or cannot read keeps the default.
@@ -76,6 +80,8 @@ impl Settings {
                 }
                 "alarm-on" => s.alarm.on = value == "1",
                 "alarm-days" => s.alarm.days = number.filter(|&n| n < 128).unwrap_or(s.alarm.days),
+                "alarm-done" => s.alarm_done = value.parse().unwrap_or(s.alarm_done),
+                "alarm-snooze" => s.alarm_snooze = value.parse().unwrap_or(s.alarm_snooze),
                 "ticket" => s.ticket = number.filter(|&n| n <= TICKET_NONE).unwrap_or(s.ticket),
                 _ => {}
             }
