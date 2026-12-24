@@ -172,6 +172,9 @@ pub enum PrintError {
     TooLong,
     /// The strobe did not do as told, and the job was stopped.
     Strobe,
+    /// Stopped by the program's hook ([`Printer::print_with`]); the paper was fed out.
+    #[cfg(feature = "print-hook")]
+    Stopped,
 }
 
 static TAKEN: AtomicBool = AtomicBool::new(false);
@@ -205,19 +208,28 @@ impl Printer {
         if page.lines == 0 {
             return Err(PrintError::Empty);
         }
-        self.run(Some(page), TEAR_OFF_LINES)
+        self.run(Some(page), TEAR_OFF_LINES, None)
+    }
+    /// [`print`](Self::print) with a function of the program's called between the lines: see [`Hook`](printhead::Hook).
+    #[cfg(feature = "print-hook")]
+    pub fn print_with(&mut self, page: &Page, hook: printhead::Hook) -> Result<Report, PrintError> {
+        self.report = Report::default();
+        if page.lines == 0 {
+            return Err(PrintError::Empty);
+        }
+        self.run(Some(page), TEAR_OFF_LINES, Some(hook))
     }
     /// Moves the paper `lines` on (at most [`MAX_FEED`]), without heating.
     pub fn feed(&mut self, lines: u32) -> Result<Report, PrintError> {
         self.report = Report::default();
-        self.run(None, lines)
+        self.run(None, lines, None)
     }
     /// What the last job did; also after an error.
     pub fn last_report(&self) -> Report {
         self.report
     }
 
-    fn run(&mut self, page: Option<&Page>, feed: u32) -> Result<Report, PrintError> {
+    fn run(&mut self, page: Option<&Page>, feed: u32, hook: Option<printhead::Hook>) -> Result<Report, PrintError> {
         #[cfg(feature = "camera")]
         if crate::camera::capturing() {
             return Err(PrintError::CameraRunning);
@@ -234,7 +246,16 @@ impl Printer {
         crate::console::flush();
         #[cfg(feature = "sound")]
         crate::sound::halt();
-        let (outcome, report) = printhead::job(page.map(Page::data), feed);
+        #[cfg(feature = "print-hook")]
+        let (outcome, report) = match hook {
+            Some(hook) => printhead::job_with(page.map(Page::data), feed, hook),
+            None => printhead::job(page.map(Page::data), feed),
+        };
+        #[cfg(not(feature = "print-hook"))]
+        let (outcome, report) = {
+            let _ = hook;
+            printhead::job(page.map(Page::data), feed)
+        };
         self.report = report;
         if outcome != Outcome::Done {
             println!("apx: printer: {outcome:?} after {report:?}");
@@ -247,6 +268,8 @@ impl Printer {
             Outcome::Thermistor => PrintError::Thermistor,
             Outcome::TooLong => PrintError::TooLong,
             Outcome::Strobe => PrintError::Strobe,
+            #[cfg(feature = "print-hook")]
+            Outcome::Stopped => PrintError::Stopped,
         })
     }
 }

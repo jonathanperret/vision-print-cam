@@ -328,6 +328,49 @@ impl Display {
         self.ready && self.present_turned(|_, panel| turn(picture.luma(), picture.chroma(), panel))
     }
 
+    /// Columns `from..to` (even, of 320) of the screen as a photo has them, at half size, bright or dimmed; the rest of the screen
+    /// stays. For a print's hook: it sends those lines alone, at once (no tearing-effect wait) and waits until they are sent,
+    /// without [`crate::service`]. A few columns take well under a millisecond. The panel is left in its own order; any other
+    /// picture sent later puts things back.
+    #[cfg(feature = "camera")]
+    pub fn uncover(&mut self, photo: &crate::camera::Photo<'_>, from: usize, to: usize, dim: bool) -> bool {
+        let (from, to) = (from & !1, to.min(WIDTH) & !1);
+        if !self.ready || from >= to || !self.panel_order() {
+            return false;
+        }
+        if raw::te_info_enabled() {
+            raw::set_te_sync(false); // present_turned switches it on again
+        }
+        if !drain() {
+            return false;
+        }
+        // SAFETY: no transfer runs; see present_turned.
+        let panel = unsafe { &mut *(&raw mut PLANES).cast::<Panel>() };
+        half(photo.luma(), photo.chroma(), panel, from, to, dim);
+        let line = WIDTH - to;
+        // SAFETY: the planes are static, and this waits for the transfer.
+        let sent = unsafe {
+            raw::blit_nv21(0, line as u32, HEIGHT as u32, (to - from) as u32, panel.luma.as_ptr().add(line * PANEL_PITCH),
+                panel.chroma.as_ptr().add(line / 2 * PANEL_PITCH), PANEL_PITCH as u32)
+        };
+        sent && drain()
+    }
+
+    /// The panel in its own order, the rotation it had kept for [`Display::present`].
+    #[cfg(feature = "te-sync")]
+    fn panel_order(&mut self) -> bool {
+        if self.rotated.is_none() {
+            let before = unsafe { sys::apx_display_get_rotation() };
+            if !raw::set_panel_order() {
+                return false;
+            }
+            self.rotated = Some(before);
+            #[cfg(feature = "panic-handler")]
+            HOME_ROTATION.store(before as u32, core::sync::atomic::Ordering::Relaxed);
+        }
+        true
+    }
+
     /// Fills the panel-order planes with `fill` and sends them from the tearing-effect event.
     #[cfg(feature = "te-sync")]
     fn present_turned(&mut self, fill: impl FnOnce(&Display, &mut Panel)) -> bool {
@@ -337,17 +380,11 @@ impl Display {
             return false;
         }
         self.stats.wait_us = t1.us_since();
-        if self.rotated.is_none() {
-            let before = unsafe { sys::apx_display_get_rotation() };
-            if !raw::set_panel_order() {
-                return false;
-            }
-            self.rotated = Some(before);
-            #[cfg(feature = "panic-handler")]
-            HOME_ROTATION.store(before as u32, core::sync::atomic::Ordering::Relaxed);
-            if !raw::te_info_enabled() {
-                raw::set_te_sync(true);
-            }
+        if !self.panel_order() {
+            return false;
+        }
+        if !raw::te_info_enabled() {
+            raw::set_te_sync(true);
         }
         let t0 = Instant::now();
         // SAFETY: no transfer runs (wait_idle), so nothing reads the planes; Panel is bytes, no larger and no more aligned than Planes.
@@ -432,6 +469,39 @@ pub(crate) fn wait_idle() -> bool {
         }
     }
     true
+}
+
+/// Waits for the screen's DMA without serving anything else, 5 ms at most.
+#[cfg(feature = "camera")]
+fn drain() -> bool {
+    let start = Instant::now();
+    while unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_BUSY {
+        unsafe { sys::apx_display_poll() };
+        if start.ms_since() > 5 {
+            return false;
+        }
+    }
+    true
+}
+
+/// Columns `from..to` of the screen from a 640 x 480 NV21 picture, every other pixel, into their panel lines.
+#[cfg(feature = "camera")]
+fn half(luma: &[u8], chroma: &[u8], out: &mut Panel, from: usize, to: usize, dim: bool) {
+    let shade = |v: u8| if dim { v / 4 + 8 } else { v };
+    let grey = |v: u8| if dim { v / 2 + 64 } else { v };
+    for x in from..to {
+        let line = &mut out.luma[(WIDTH - 1 - x) * PANEL_PITCH..][..HEIGHT];
+        for (y, o) in line.iter_mut().enumerate() {
+            *o = shade(luma[4 * WIDTH * y + 2 * x]);
+        }
+        if x & 1 == 0 {
+            let line = &mut out.chroma[(WIDTH / 2 - 1 - x / 2) * PANEL_PITCH..][..HEIGHT];
+            for (y, o) in line.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                let at = 4 * WIDTH * y + 2 * x;
+                *o = [grey(chroma[at]), grey(chroma[at + 1])];
+            }
+        }
+    }
 }
 
 /// The rotation [`Display::present`] began with, for the panic screen; `u32::MAX` while the panel is still in it.

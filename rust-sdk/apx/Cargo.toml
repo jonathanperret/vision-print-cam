@@ -34,6 +34,8 @@ clock = []
 battery = []
 # The stock firmware's two print modes and three densities (printer.rs). Raises the longest pulse from 120 units to its 201.
 print-modes = ["printer"]
+# A function of the program called between the printer's lines, to stop a job or show how far it is (Printer::print_with).
+print-hook = ["printer"]
 # The two image sensors, ready to use. Needs no C file but the SDK's. Buffers: 230 KB in .screen_buffer, 450 KB in .large_buffer.
 camera = ["sensor", "te-sync"]
 # The thermal printer. Needs no C file but the SDK's. Buffer: 192 KB in .jpeg_buffer (none for a program that uses only `printhead`).

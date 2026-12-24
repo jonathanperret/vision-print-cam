@@ -400,7 +400,24 @@ pub enum Outcome {
     TooLong,
     /// The supply went off, or PA9 was no longer an output.
     Strobe,
+    /// The program's hook said to stop: the paper was still fed out.
+    #[cfg(feature = "print-hook")]
+    Stopped,
 }
+
+/// What a program gives [`job_with`]: called after each line with the lines done and whether there is time to draw. It returns false
+/// to stop the job. The head is cold then (strobe low) and stays so until it returns.
+///
+/// - Interrupts stay off and [`crate::service`] must not be called: it serves USB and starts the speaker. The keys are read for it
+///   (their events are in [`crate::Keys`]'s queue); the program needs `-DAPX_ADC_SPARSE_POLL=1`.
+/// - About a millisecond at most: the job has 18 s for all of it, and the second argument is false when it is heading past 17.
+#[cfg(feature = "print-hook")]
+pub type Hook<'a> = &'a mut dyn FnMut(u32, bool) -> bool;
+#[cfg(not(feature = "print-hook"))]
+pub type Hook<'a> = core::marker::PhantomData<&'a ()>;
+/// A job this far along that would take longer than this leaves the hook no time to draw: 17 s.
+#[cfg(feature = "print-hook")]
+const DRAWING_TICKS: u64 = 17 * 32768;
 
 /// What a job did, whether it went to its end or not.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -417,10 +434,17 @@ pub struct Report {
     /// The head's thermistor at the start and at its lowest during the print: raw ADC values, lower is hotter. 0 if not read.
     pub thermistor_start: u16,
     pub thermistor_lowest: u16,
+    /// The longest the hook took, in microseconds.
+    #[cfg(feature = "print-hook")]
+    pub hook_us: u32,
 }
 
 /// Stock 0x0204ab68.
-fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &mut Report) -> Result<(), Outcome> {
+fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &mut Report, hook: &mut Option<Hook>) -> Result<(), Outcome> {
+    #[cfg(feature = "print-hook")]
+    let from = ticks();
+    #[cfg(not(feature = "print-hook"))]
+    let _ = hook;
     let start = thermistor().ok_or(Outcome::Thermistor)?;
     let (base, binary) = heating(band(start)).ok_or(Outcome::TooHot)?;
     report.thermistor_lowest = start;
@@ -452,12 +476,26 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
         if band(now) == 8 {
             return Err(Outcome::TooHot);
         }
+        #[cfg(feature = "print-hook")]
+        if let Some(hook) = hook.as_mut() {
+            let done = line as u32 + 1;
+            // the pace so far, carried to the last line: the first lines are too few to tell
+            let may_draw = done < 16 || (ticks().wrapping_sub(from) as u64 * lines as u64) < DRAWING_TICKS * done as u64;
+            let t0 = ticks();
+            unsafe { sys::apx_buttons_poll() };
+            let go_on = hook(done, may_draw);
+            report.hook_us = report.hook_us.max((ticks().wrapping_sub(t0) as u64 * 1_000_000 / 32768) as u32);
+            unsafe { apx_watchdog_feed() };
+            if !go_on && done < lines as u32 {
+                return Err(Outcome::Stopped);
+            }
+        }
     }
     Ok(())
 }
 
 /// The stock job from its first wait to the end of the feed, with the supply on.
-fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report) -> Result<(), Outcome> {
+fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report, mut hook: Option<Hook>) -> Result<(), Outcome> {
     let start = ticks();
     let late = || ticks().wrapping_sub(start) >= MAX_TICKS;
     delay20(50);
@@ -474,9 +512,18 @@ fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report) -> 
     }
     motor_all_off();
     delay500(20);
+    #[allow(unused_mut)]
+    let mut printed = Ok(());
     if let Some((buffer, lines)) = page {
-        print_lines(buffer, lines, &late, report)?;
+        printed = print_lines(buffer, lines, &late, report, &mut hook);
     }
+    // a job the program stopped still feeds the paper out
+    #[cfg(feature = "print-hook")]
+    if printed != Err(Outcome::Stopped) {
+        printed?;
+    }
+    #[cfg(not(feature = "print-hook"))]
+    printed?;
     for _ in 0..feed.min(MAX_FEED) {
         if late() {
             return Err(Outcome::TooLong);
@@ -489,7 +536,7 @@ fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report) -> 
             return Err(Outcome::NoPaper);
         }
     }
-    Ok(())
+    printed
 }
 
 /// Prints a buffer if there is one, then feeds `feed` lines: the stock job 0x0204ae8c. The buffer has a row of bytes for each of the
@@ -497,11 +544,16 @@ fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report) -> 
 ///
 /// The caller has stopped the capture block, the screen's DMA and the speaker, and let the UART finish. Blocks: 20 ms a line, 13 ms fed.
 pub fn job(buffer: Option<&[u8]>, feed: u32) -> (Outcome, Report) {
-    pst_job(buffer, feed)
+    pst_job(buffer, feed, None)
+}
+/// [`job`] with a [`Hook`] between the lines.
+#[cfg(feature = "print-hook")]
+pub fn job_with(buffer: Option<&[u8]>, feed: u32, hook: Hook) -> (Outcome, Report) {
+    pst_job(buffer, feed, Some(hook))
 }
 #[unsafe(no_mangle)]
 #[inline(never)]
-fn pst_job(buffer: Option<&[u8]>, feed: u32) -> (Outcome, Report) {
+fn pst_job(buffer: Option<&[u8]>, feed: u32, hook: Option<Hook>) -> (Outcome, Report) {
     let mut report = Report::default();
     let page = buffer.map(|b| (b, b.len() / DOTS)).filter(|&(_, lines)| lines > 0);
     if let Some((b, lines)) = page {
@@ -521,7 +573,7 @@ fn pst_job(buffer: Option<&[u8]>, feed: u32) -> (Outcome, Report) {
     unsafe { apx_watchdog_start(4, WATCHDOG_MANUAL) }; // about half a second: a program that hangs does not leave the supply on
     let on = ticks();
     set(B, PB6); // 0x0204aef4
-    let result = with_supply(page, feed, &mut report);
+    let result = with_supply(page, feed, &mut report, hook);
     clear(A, PA9);
     motor_all_off(); // 0x0204afe8
     clear(B, PB6); // 0x0204a4d0

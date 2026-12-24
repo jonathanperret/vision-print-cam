@@ -1,8 +1,9 @@
 #!/bin/bash
-# The camera application in the emulator, in seven sessions at once; about a minute. Host only: no USB, no camera.
+# The camera application in the emulator, in eight sessions at once; about a minute. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, a second shot waits), printing switched on, one saved and printed, the other lens
 #   hot     printing on in the settings file; a print stopped when the head gets hot. Register writes are recorded here (tools/check.py)
+#   stop    a print stopped with BACK: the paper still fed out
 #   idle    saver and power-off both at one minute, left alone: off. With a computer on USB (plugged): dark, but on
 #   usb     the card as a disk of the emulator's computer: read, written, ejected; back to the menu
 #   hold    UP and DOWN held: the zoom to its end and one step back, the zoom's marks; a date set with held keys
@@ -32,6 +33,9 @@ $EMU --key 3:DOWN:0.2 --key 4:SHUTTER:0.2 --key 5:DOWN:0.2 --key 6:SHUTTER:0.2 -
     --key 10:UP:0.2 --key 11:SHUTTER:0.2 --key 14:SHUTTER:0.2 --key 17:POWER:2.8 --seconds 21 \
     --shot 4.6:emu-out/settings.png --shot 6.6:emu-out/popup.png --shot 8.6:emu-out/settings-en.png --shot 15.5:emu-out/nocard.png \
     > emu-out/nocard.log 2>&1 || true &
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-stop.img CAMERA.CFG=emu-out/print.cfg > /dev/null
+$EMU --paper-sensor present --sd emu-out/card-stop.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 11:BACK:0.3 --seconds 15 --shot 10.5:emu-out/uncovering.png \
+    > emu-out/stop.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-hold.img
 $EMU --sd emu-out/card-hold.img --key 3:SHUTTER:0.2 --key 5:UP:1.6 --key 8:UP:4 --key 13:DOWN:0.2 --key 15:BACK:0.2 \
     --key 16:DOWN:0.2 --key 17:SHUTTER:0.2 --key 18:UP:0.2 --key 19:UP:0.2 --key 20:SHUTTER:0.2 --key 21:UP:1.5 --key 23:SHUTTER:0.2 \
@@ -61,6 +65,7 @@ expect nocard 'card: NoCard' 'page settings' 'settings not saved' 'page photo' '
 
 expect usb 'page usb disk' 'disk ready' 'wrote 8 blocks and read them back: same' 'apx: usb disk: over, .* 0 errors' 'page menu'
 expect hold 'zoom 4.0' 'zoom 3.9' 'clock set to DateTime { year: 2034, month: 11, day: 24,'
+expect stop 'PHO00001.BMP written' 'print Err(Stopped)' 'message: '
 expect idle 'unused for 1 min' 'apx: power off'
 expect plugged 'screen off'
 ! grep -q 'unused for' emu-out/plugged.log || echo 'PROBLEM: plugged: powered off with a computer connected'

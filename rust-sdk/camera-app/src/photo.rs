@@ -5,7 +5,7 @@ use crate::store::Store;
 use crate::ui::{self, Canvas, Icon, Live, Style};
 use alloc::{format, string::String};
 use apx::{
-    Board,
+    Board, Key,
     battery::{self, Battery},
     camera::{Camera, Lens, LiveFrame, PHOTO_HEIGHT, PHOTO_WIDTH, Photo, State, ZOOM_MAX},
     card::CardError,
@@ -139,6 +139,29 @@ impl Photography {
         }
     }
 
+    /// Prints the page, the photo dim on the screen and uncovering as the paper comes out: along the paper, its left edge first.
+    /// BACK or POWER stops the job.
+    fn print(&mut self, board: &mut Board) -> Result<Option<printer::Report>, PrintError> {
+        let Some(printer) = self.printer.as_mut() else { return Ok(None) };
+        let Some(photo) = self.camera.last_photo() else { return Ok(None) };
+        let Board { display, keys, .. } = board;
+        display.uncover(&photo, 0, 320, true);
+        let (lines, mut shown, mut stop) = (self.page.lines(), 0, false);
+        let report = printer.print_with(&self.page, &mut |done, may_draw| {
+            while let Some(e) = keys.next_event() {
+                stop |= e.pressed && matches!(e.key, Key::Back | Key::Power);
+            }
+            // four columns at a time: the screen is half as wide as the page is long
+            let to = done as usize * 320 / lines & !3;
+            if may_draw && to > shown {
+                display.uncover(&photo, shown, to.min(shown + 8), false);
+                shown = to.min(shown + 8);
+            }
+            !stop
+        });
+        report.map(Some)
+    }
+
     /// The next piece of the photo being saved, on any page.
     pub fn save(&mut self, s: &Settings, store: &mut Store) {
         if !store.saving() {
@@ -209,16 +232,16 @@ impl Photography {
                 self.page.dither();
             }
             printer::set_style(s.density, s.dots);
-            notice(board, t.printing);
-            let result = match self.printer.as_mut() {
-                Some(printer) => printer.print(&self.page).map(Some),
-                None => Ok(None),
-            };
+            let result = self.print(board);
             println!("camera: print {result:?}");
             failure = match result {
                 Ok(Some(_)) => failure,
                 Err(PrintError::NoPaper) => Some(t.no_paper),
                 Err(PrintError::TooHot) => Some(t.too_hot),
+                Err(PrintError::Stopped) => {
+                    board.keys.next_event(); // and whatever follows it in the queue is for the Photo page
+                    Some(t.stopped)
+                }
                 Ok(None) | Err(_) => Some(t.print_error),
             };
         }

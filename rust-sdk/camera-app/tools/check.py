@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """../../devices/tools/p5check.py (the register checks) on this image. No flash driver is linked here; besides the card driver (its table
 is there), two writers have their table below: the battery measurement (the SDK's battery.c) and the clock (apx's clock.rs). The print
-head's cap is apx's `print-modes` one, 201 units. Host only. Same arguments."""
+head's cap is apx's `print-modes` one, 201 units, and the screen driver may write while the head's supply is on (below). Host only. Same arguments."""
 import runpy
 import sys
 from pathlib import Path
@@ -24,6 +24,9 @@ g['EXTRA'].update({
     'clock.rs': {0x88e0: 0x100, 0x88ec: 0xffffffff},
 })
 g['cw'].IMAGE_ELF, g['cw'].SILENT_FILES = g['ELF'], g['SILENT']
+# The print's hook draws on the screen while the head's supply is on, between lines: the screen driver writes then too, held to
+# its own registers and pins by tools/sdk_writes.txt (none of the head's or the motor's).
+g['cw'].DURING_SUPPLY_FILES += ('display_st7789.c',)
 
 a = sys.argv
 if len(a) >= 2 and a[1] == 'disasm':
