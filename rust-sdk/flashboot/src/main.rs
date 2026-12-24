@@ -1,9 +1,9 @@
 //! What the camera runs from its flash before our program: it takes the program from the flash, puts it in the RAM, checks it and starts it.
 //! When anything is wrong, or BACK is held, it goes to the BootROM's USB loader instead, which takes a program from a computer.
 //!
-//! How it gets here (tools/flash_image.py, re/flash-replacement.md): the BootROM loads the stock application's place in the flash into RAM
-//! at 0x02000000; the stock entry (0x02000418), one instruction of it changed, jumps to 0x02050418, where the first instructions of this
-//! program copy the rest to 0x02380000 and enter it. It never writes the flash.
+//! How it gets here (tools/flash_image.py, re/flash-replacement.md): the stock bootstrap enters 0x02000418, where either the stock entry has
+//! been made a jump to this program, or the flash header names this program in place of the stock application. Its first instructions copy
+//! the rest to 0x02380000 and enter it. It never writes the flash.
 #![feature(asm_experimental_arch)]
 #![no_std]
 #![no_main]
@@ -14,13 +14,15 @@ use jt5295::{
     pm, println, rt, time,
 };
 
-// The first instructions, at 0x02050418: they copy the rest to where it is linked and enter it. No stack, no address of their own. The data
+// The first instructions, wherever they are run from: they copy the rest to where it is linked and enter it. No stack, no address of their own. The data
 // cache is written back as in jt5295's `_start`, which does the rest.
 core::arch::global_asm!(
     ".nodelay",
     ".section .prologue, \"ax\"",
-    "l.movhi r4, hi(__blob_source)",
-    "l.ori r4, r4, lo(__blob_source)",
+    // r9 gets the address of the l.nop; what is to be copied follows these instructions
+    "l.jal 0f",
+    "9: l.nop",
+    "0: l.addi r4, r9, 8f - 9b",
     "l.movhi r5, hi(__blob)",
     "l.ori r5, r5, lo(__blob)",
     "l.movhi r6, hi(__blob_end)",
@@ -53,6 +55,7 @@ core::arch::global_asm!(
     "l.ori r3, r3, lo(_start)",
     "l.jr r3",
     "l.nop",
+    "8:",
 );
 
 #[path = "../../launcher/kernel/src/elf.rs"]

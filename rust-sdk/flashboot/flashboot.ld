@@ -1,12 +1,11 @@
 /* apx.ld moved up: the program that is loaded has everything below 0x02380000. */
 ENTRY(_start)
 MEMORY { PROGRAM (rwx) : ORIGIN = 0x02380000, LENGTH = 256K
-         BOOT (rx) : ORIGIN = 0x02050418, LENGTH = 256
+         BOOT (rx) : ORIGIN = 0x02000418, LENGTH = 256
          STACK (rw) : ORIGIN = 0x023c0000, LENGTH = 64K }
 SECTIONS {
- /* Where the patched stock entry jumps (flash 0x52618). The rest of this program lies behind it in the flash. */
+ /* The first instructions run wherever the tool puts them (they are position independent); the rest of this program lies behind them. */
  .prologue : ALIGN(4) { KEEP(*(.prologue)) } > BOOT
- __blob_source = ORIGIN(BOOT) + SIZEOF(.prologue);
  .text : ALIGN(4) { FILL(0x00000015) KEEP(*(.text.entry)) *(.text .text.*) } > PROGRAM
  .rodata : ALIGN(4) { *(.rodata .rodata.*) } > PROGRAM
  .data : ALIGN(4) { __data_start = .; *(.data .data.* .sdata .sdata.*) __data_end = .; } > PROGRAM
