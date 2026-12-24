@@ -27,7 +27,6 @@ pub const PHOTO_LINES: usize = crate::photo::WIDTH;
 
 #[repr(C, align(32))]
 struct PageBuf([u8; DOTS * MAX_LINES]);
-#[unsafe(link_section = ".jpeg_buffer.apx_page")]
 static mut PAGE: PageBuf = PageBuf([0; DOTS * MAX_LINES]);
 static PAGE_TAKEN: AtomicBool = AtomicBool::new(false);
 

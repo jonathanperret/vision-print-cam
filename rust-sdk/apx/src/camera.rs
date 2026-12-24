@@ -55,9 +55,7 @@ const PHOTO_BYTES: usize = size_of::<PhotoBuf>();
 const _: () = assert!(LIVE_BYTES == WIDTH * HEIGHT * 3 / 2 && PHOTO_BYTES == PHOTO_WIDTH * PHOTO_HEIGHT * 3 / 2);
 
 // NOLOAD sections: never stored in the image.
-#[unsafe(link_section = ".screen_buffer.apx_live")]
 static mut LIVE: [LiveBuf; 2] = [const { LiveBuf { luma: [0; WIDTH * HEIGHT], chroma: [0; WIDTH * HEIGHT / 2] } }; 2];
-#[unsafe(link_section = ".large_buffer")]
 static mut PHOTO: PhotoBuf = PhotoBuf { luma: [0; PHOTO_WIDTH * PHOTO_HEIGHT], chroma: [0; PHOTO_WIDTH * PHOTO_HEIGHT / 2] };
 /// The other buffer of [`Camera::poll_video`].
 #[cfg(feature = "video")]

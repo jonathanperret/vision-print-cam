@@ -174,7 +174,6 @@ static SYNTH: Global<Synth> = Global::new(Synth { ready: false, next: 0, voices:
 struct Blocks([[i16; BLOCK]; 2]);
 
 // DMA buffers: 32-byte aligned, whole cache lines (2048 bytes each), in DDR, as apx_audio_play() requires.
-#[unsafe(link_section = ".screen_buffer.apx_audio")]
 static mut BLOCKS: Blocks = Blocks([[0; BLOCK]; 2]);
 
 pub(crate) fn init() -> bool {

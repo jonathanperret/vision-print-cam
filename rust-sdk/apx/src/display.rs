@@ -95,7 +95,6 @@ impl Palette {
 struct FrameBuf([u8; WIDTH * HEIGHT]);
 
 // NOLOAD: in the 768 KiB bank, never stored in the image.
-#[unsafe(link_section = ".screen_buffer.apx_frame")]
 static mut FRAME_BUF: FrameBuf = FrameBuf([0; WIDTH * HEIGHT]);
 
 /// The picture: one byte (a palette index) per pixel, rows of 320, top left first, as the camera is held for a landscape picture.
@@ -168,7 +167,6 @@ struct Planes {
     vu: [[u8; WIDTH * HEIGHT / 2]; 2],
 }
 
-#[unsafe(link_section = ".screen_buffer.apx_planes")]
 static mut PLANES: Planes = Planes { y: [[0; WIDTH * HEIGHT]; 2], vu: [[0; WIDTH * HEIGHT / 2]; 2] };
 
 /// Figures about the frames sent so far.

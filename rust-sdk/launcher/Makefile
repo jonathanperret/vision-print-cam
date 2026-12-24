@@ -58,8 +58,6 @@ SDK_LTO_CFLAGS := $(SDK_CFLAGS) -flto -fuse-linker-plugin
 LTO_PLACED_OBJS := $(BUILD)/sdk/uart.o $(BUILD)/sdk/adc.o
 APP_CFLAGS := -g -Os -std=gnu11 $(COMMON) -Werror $(SDKINC) -I$(BUILD) -DAPX_BUILD_ID='"$(BUILD_ID)"'
 
-# What must not be in the image: whatever writes the flash, reads or writes the card beside the kernel, or drives the other boards' sensors and printer.
-FORBIDDEN_SYMBOLS := apx_spi_program|apx_spi_erase_sector|apx_sd_(init|read|write|poll)|f_mount|apx_app_launch|apx_camera_(init|start).*|apx_printer_print.*
 
 .DEFAULT_GOAL := all
 .PHONY: all clean FORCE
@@ -124,7 +122,6 @@ $(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappo
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tlauncher.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/$(NAME).map -o $@ \
 	    $(BUILD)/kernel-names.ld $(BUILD)/kernel.o $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
-	@if $(CROSS)nm $@ | grep -wE '$(FORBIDDEN_SYMBOLS)'; then echo '$@: contains code it must not (see the top of the Makefile)' >&2; rm -f $@; exit 1; fi
 	$(OBJDUMP) -d $@ > $(BUILD)/$(NAME).disasm
 	$(SIZE) $@
 

@@ -33,7 +33,6 @@ PROFILE   ?= release
 RUST_LIB  := target/$(TARGET_NAME)/$(PROFILE)/libvpc_pd1000.a
 
 OPT_SDK  ?= -Os
-HEAP_SIZE ?= 12288
 USB_VID  ?= 0x1908
 USB_PID  ?= 0x3319
 CPU_MHZ  ?= 144
@@ -46,8 +45,8 @@ TUSB_UNIT := $(BUILD)/tusb/dcd_apx.o $(BUILD)/tusb/usb_tusb.o $(BUILD)/tusb/msc_
 RUST_SRCS := $(wildcard src/*.rs core/src/*.rs ../apx/src/*.rs ../apx/src/*.S ../apx-sys/src/*.rs) ../launcher/kernel/src/record.rs Cargo.toml core/Cargo.toml ../apx/Cargo.toml ../apx-sys/Cargo.toml $(TARGET_JSON)
 
 BUILD_ID := $(shell { cat $(addprefix $(SDK)/src/,$(SDK_C) $(SDK_S) startup.S) $(SDK)/src/tusb/* $(SDK)/include/appotech/*.h $(SDK)/boards/$(BOARD)/* \
-    $(RUST_SRCS) pd1000.ld ../apx/apx.ld Makefile $(DUMP); \
-    printf '%s\n' '$(OPT_SDK)' '$(HEAP_SIZE)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
+    $(RUST_SRCS) ../apx/apx.ld Makefile $(DUMP); \
+    printf '%s\n' '$(OPT_SDK)' '$(USB_VID)' '$(USB_PID)' '$(CPU_MHZ)'; } | sha256sum | cut -c1-16)
 
 # The flags of all our programs.
 COMMON := -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections -fno-common -Wall -Wextra
@@ -59,7 +58,6 @@ SDKDEFS := -DAPX_BUILD_ID='"$(BUILD_ID)"' -DAPX_USB_VID=$(USB_VID) -DAPX_USB_PID
 SDKINC  := -I$(SDK)/include -I$(SDK)/boards/$(BOARD) -I$(SDK)/third_party/fatfs -I$(SDK)/src/tusb -isystem $(TINYUSB)
 SDK_CFLAGS := -g $(OPT_SDK) $(COMMON) -Werror $(SDKINC) $(SDKDEFS)
 SDK_LTO_CFLAGS := $(SDK_CFLAGS) -flto -fuse-linker-plugin
-LTO_PLACED_OBJS := $(BUILD)/sdk/uart.o $(BUILD)/sdk/adc.o $(BUILD)/sdk/audio.o
 APP_CFLAGS := -g -Os -std=gnu11 $(COMMON) -Werror $(SDKINC) -I$(BUILD) -DAPX_BUILD_ID='"$(BUILD_ID)"'
 
 .DEFAULT_GOAL := all
@@ -74,7 +72,7 @@ $(BUILD) $(BUILD)/sdk $(BUILD)/tusb:
 	mkdir -p $@
 
 $(BUILD)/sdk/%.o: $(SDK)/src/%.c | $(BUILD)/sdk
-	$(CC) $(if $(filter $@,$(LTO_PLACED_OBJS)),$(SDK_CFLAGS),$(SDK_LTO_CFLAGS)) -MMD -MP -c $< -o $@
+	$(CC) $(SDK_LTO_CFLAGS) -MMD -MP -c $< -o $@
 $(BUILD)/sdk/%.o: $(SDK)/src/%.S | $(BUILD)/sdk
 	$(CC) $(SDK_CFLAGS) -c $< -o $@
 $(BUILD)/tusb/%.o: $(SDK)/src/tusb/%.c | $(BUILD)/tusb
@@ -85,9 +83,7 @@ $(BUILD)/tusb/tusb_fifo.o: $(TINYUSB)/common/tusb_fifo.c | $(BUILD)/tusb
 	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
 $(BUILD)/tusb/usbd.o: $(TINYUSB)/device/usbd.c | $(BUILD)/tusb
 	$(CC) $(SDK_LTO_CFLAGS) -Wno-error -MMD -MP -c $< -o $@
-$(BUILD)/sdk/usb_all.o: $(TUSB_UNIT) | $(BUILD)/sdk
-	$(CC) $(SDK_LTO_CFLAGS) -r -nostdlib -nostartfiles -flinker-output=nolto-rel -o $@ $^
-$(BUILD)/libappotech.a: $(SDK_OBJS) $(BUILD)/sdk/usb_all.o
+$(BUILD)/libappotech.a: $(SDK_OBJS) $(TUSB_UNIT)
 	rm -f $@ && $(AR) rcs $@ $^
 
 # apx's sensor tables (../apx/src/stock_tables.rs) against this camera's dump.
@@ -102,9 +98,9 @@ $(RUST_LIB): $(RUST_SRCS) $(BUILD)/tables.stamp $(BUILD)/buildid.stamp
 	    cargo +$(TOOLCHAIN) build $(if $(filter release,$(PROFILE)),--release) --target $(TARGET_JSON) \
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 
-$(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a pd1000.ld ../apx/apx.ld
-	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tpd1000.ld \
-	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/$(NAME).map -o $@ \
+$(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a ../apx/apx.ld
+	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -T../apx/apx.ld \
+	    -Wl,-e,_start,--gc-sections,--build-id=none,-Map,$(BUILD)/$(NAME).map -o $@ \
 	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
 	$(OBJDUMP) -d $@ > $(BUILD)/$(NAME).disasm
 	$(SIZE) $@

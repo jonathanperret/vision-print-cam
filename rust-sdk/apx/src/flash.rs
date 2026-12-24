@@ -1,5 +1,5 @@
 //! The camera's 2 MiB SPI flash, **read only**. It holds the camera's own firmware, and this crate has no way to change it: the SDK's
-//! erase and program functions are not declared, and an image linked as `../devices/Makefile` does it does not contain them.
+//! erase and program functions are not declared. The SDK's USB debug link has commands for them in a program that links `spi.c`.
 //!
 //! The register sequence is the SDK's `spi.c`. Its set-up writes the same registers with the same values as the reader
 //! `tools/camdump.py` ran on this camera to dump its flash (twice, identical), so the pins (PA8, PA10, PA11) are known good here.

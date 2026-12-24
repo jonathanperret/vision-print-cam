@@ -38,7 +38,7 @@ Memory (`launcher.ld`), all at the top of the RAM:
 
 | From | What | In `launcher.elf` |
 |---|---|---|
-| `0x02358000` | heap, screen buffers | no |
+| `0x02350000` | heap, variables, screen buffers | no, but the variables are cleared |
 | `0x023bc000` | menu and SDK | yes |
 | `0x023f2000` | kernel, 24 KB (24,208 bytes used, 21,060 of them in the file) | yes |
 | `0x023f8000` | stack, 32 KB, to the end | no |

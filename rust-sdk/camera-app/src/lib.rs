@@ -152,6 +152,9 @@ impl App {
         self.page = page;
         self.stale = true;
         if page == Page::Usb || page == Page::Play {
+            if self.store.pending() > 1 {
+                photo::notice(&mut self.board, self.settings.lang.text().saving);
+            }
             self.photography.finish(&self.settings, &mut self.store);
         }
         self.look_for_card();
@@ -201,7 +204,7 @@ impl App {
                 _ => {}
             },
             Page::Photo => match key {
-                Key::Shutter => self.photography.shoot = true,
+                Key::Shutter => self.photography.shoot = self.photography.shoot.saturating_add(1),
                 Key::Print => {
                     self.settings.print = !self.settings.print;
                     self.photography.toggled_print(&self.settings);

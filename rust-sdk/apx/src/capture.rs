@@ -81,11 +81,9 @@ pub unsafe fn scaled_start(luma: *mut u8, chroma: *mut u8, width: u32, height: u
     write(0xb180, (height << 16) | width);
     write(0xb184, (STK39_WIDTH << 16) / (width >> 1));
     write(0xb188, (STK39_HEIGHT << 16) / (height >> 1));
-    // one by one, not in a loop: every write's register is then a constant in the listing, which check_disasm.py asks for
-    macro_rules! filter {
-        ($($n:literal)*) => { $(write(0xb18c + 4 * $n, STK_SCALER_FILTER[$n]);)* };
+    for (register, &value) in (0xb18c..).step_by(4).zip(&STK_SCALER_FILTER) {
+        write(register, value);
     }
-    filter!(0 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23);
     write(0xb068, pitch);
     set(0xb004, 0x0040_0000);
     set(0xb008, 0x0008_0000);
