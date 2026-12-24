@@ -73,6 +73,8 @@ pub mod printhead;
 pub mod sensor;
 #[cfg(feature = "sound")]
 pub mod sound;
+#[cfg(feature = "sound")]
+mod voice;
 #[cfg(feature = "sensor")]
 mod stock_tables;
 pub mod time;

@@ -20,9 +20,9 @@ One key at a time is enough.
 |---|---|---|
 | UP | go; again, or held: cruise faster (30, 40, 50, 70, 90 km/h) | up |
 | DOWN | brake while held (afterwards the car keeps the lower speed; braked to a stand it stays there); pressed again when standing: back up | down |
-| BACK, PRINT | steer left, right. With lane help, within 60 m of a junction: choose the way (arrow at the top; the other key takes it back) | change the line |
+| BACK, M | steer left, right. With lane help, within 60 m of a junction: choose the way (arrow at the top; the other key takes it back) | change the line (M on ROULER, REMORQUAGE: choose) |
 | SHUTTER | horn | choose |
-| M | from behind, or from the driver's seat | choose |
+| PRINT | from behind, or from the driver's seat | change the line |
 | POWER | menu; held 3 s: the end, back to the launcher if it started the game, or else off | |
 
 Menu: TRAJET (BALADE: just drive; LIVRAISONS: fetch a parcel, bring it to another street, an arrow points there), CONDUITE (AIDE DE VOIE:
@@ -38,12 +38,19 @@ not stop at red lights: that is the driver's job. Running one costs a remark.
 The values of key pairs were measured on the camera (`re/keys/README.md`).
 
 - DOWN, BACK, M and PRINT are read two at a time, through `apx::ladder`: brake and steer together.
-- Beside UP, a second key moves the reading by little (BACK 15 counts, PRINT 5; a held key's readings span 3 to 7). `core/src/beside.rs`
+- Beside UP, a second key moves the reading by little (BACK 15 counts, M 7; a held key's readings span 3 to 7). `core/src/beside.rs`
   reads it from fixed bands, so that with VITESSE on HAUT ENFONCÉ one thumb goes and the other steers. It prefers missing a key to
   inventing one: **steering right while UP is held is the weakest**, and with 3 counts of noise in the emulator it can be missed.
-  It is only believed once UP alone has read 130 or more. SHUTTER beside UP sounds the horn; M is not read.
+  It is only believed once UP alone has read 130 or more. SHUTTER beside UP sounds the horn; PRINT is not read, being too close to
+  UP alone: hence M to the right and PRINT for the view (owner, 2026-12-24; the other way round before).
 - DOWN cannot be read beside UP (2 counts): UP wins. DOWN pressed while SHUTTER is held is not read; a brake already on stays on.
 - Beside POWER nothing can be read.
+- The keys are read all through the picture, after each thing drawn (`multikeys::Reader`: it takes a reading that has ended and starts the
+  next, inlined, because the functions of the SDK called that often cost the instruction cache more than one frame per second). For the horn, three
+  readings within a millisecond are enough, and `apx::sound` starts a sound 2 ms ahead of the one being played, in what is already mixed.
+  From press to horn: about 190 ms before (170 to 230 on the owner's recording of the camera, 158 to 216 in the emulator); 4 to 10 in the
+  emulator since 2026-12-24. Letting go takes 40: the decoder decides, so that a bouncing contact does not sound twice. In all it costs
+  0.6 frame per second in 17.5.
 
 ## Parts
 

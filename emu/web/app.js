@@ -32,15 +32,13 @@ const PROGRAMS = {
               "French (hold 1 s: sound), Left arrow (BACK) held 1 s: the other lens. The camera's picture reaches the emulated " +
               "sensor in grey; the paper's darkness curve is invented." },
     drive: { label: "Sunday Drive", files: ["drive.elf"], lab: PRINTER_LAB, ladder: "own",
-        keyboard: { ArrowRight: 5, KeyD: 5 },     // the right key steers here
         note: "Sunday Drive, in French: any key, then ROULER with Space. Up arrow or W (UP) goes, and once more cruises faster; Down arrow " +
-              "or S (DOWN) brakes, and pressed again backs up; Left and Right (BACK and PRINT) steer, or choose the way before a " +
+              "or S (DOWN) brakes, and pressed again backs up; Left and Right (BACK and M) steer, or choose the way before a " +
               "junction. Space (SHUTTER) is the horn, Esc (POWER) opens the menu: errands, night, who drives, and a postcard of the " +
               "drive (Return held for a second prints it above the camera; its darkness curve is invented)." },
     windup: { label: "Windup Post", files: ["windup.elf"], lab: PD1000_LAB, scene: true, ladder: "own",
-        keyboard: { ArrowRight: 5, KeyD: 5 },     // the right key steers here
         note: "Windup Post, in French or English (Up or Down arrow on the title), a toy town seen from above: Space starts. Up arrow or W (UP) " +
-              "held goes, Down arrow or S (DOWN) brakes and backs up; Left and Right (BACK and PRINT) turn; the M button gets in and out of a car; Space " +
+              "held goes, Down arrow or S (DOWN) brakes and backs up; Left and Right (BACK and M) turn; Return (PRINT) gets in and out of a car; Space " +
               "(SHUTTER) rolls a marble, or is the horn at the wheel; Esc (POWER) pauses. Follow the arrow to the parcel, then to its letter " +
               "box. Some parcels are pictures you take yourself; they hang on the roofs afterwards. Left arrow on the title: your portrait on " +
               "a stamp. Return held for a second after a shift prints a sheet above the camera (its darkness curve is invented)." },
