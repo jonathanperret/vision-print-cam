@@ -58,6 +58,8 @@ pub mod ladder;
 pub mod mem;
 #[cfg(feature = "mic")]
 pub mod mic;
+#[cfg(feature = "avi")]
+pub mod avi;
 pub mod multikeys;
 mod nv21;
 #[cfg(feature = "panic-handler")]
@@ -84,6 +86,8 @@ pub mod usb;
 pub mod usbdisk;
 #[cfg(feature = "webcam")]
 pub mod webcam;
+#[cfg(feature = "video")]
+pub mod exposure;
 
 use core::sync::atomic::{AtomicBool, Ordering};
 

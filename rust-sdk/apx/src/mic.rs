@@ -1,5 +1,5 @@
 //! The microphone: mono, 16 bits, at 16 or 32 kHz. Feature `mic`; the program's Makefile builds the SDK's `audio.c` (the shared audio clock
-//! and analog stage). Emulator only so far.
+//! and analog stage). Ran on the camera (32 kHz, as a webcam; the 16 kHz setting not yet).
 //!
 //! ```ignore
 //! let mut mic = Mic::take().unwrap();

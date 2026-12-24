@@ -34,7 +34,7 @@ class Fat32:
         return struct.unpack_from('<I', self.d, self.fat + 4 * c)[0] & 0x0fffffff
 
     def chain(self, c, owner):
-        out = b''
+        out = bytearray()
         while 2 <= c < 0x0ffffff8:
             if c in self.used:
                 raise ValueError('cluster %d of %s also belongs to %s' % (c, owner, self.used[c]))
@@ -42,7 +42,7 @@ class Fat32:
             at = self.data + (c - 2) * self.spc * 512
             out += self.d[at:at + self.spc * 512]
             c = self.next(c)
-        return out
+        return bytes(out)
 
     def files(self, cluster=None, prefix='/'):
         raw, found = self.chain(cluster or self.root, prefix), {}

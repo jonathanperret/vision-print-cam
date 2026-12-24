@@ -137,6 +137,87 @@ def page(name, data, want):
     check('%s: the printed page' % name, d < 8, '(mean difference %.1f)' % d)
 
 
+def videos():
+    """AVI files as another program writes them (re/video/mkavi.py): a good one, two the stock player is upset by, one cut short"""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 're' / 'video'))
+    import mkavi
+    good = mkavi.make('ok')
+    return {'ZOK': good, 'ZNEG': mkavi.make('neg'), 'ZSOS': mkavi.make('sos'), 'ZCUT': good[:len(good) // 2]}
+
+
+def chunks(data):
+    """an AVI file the recorder wrote: its header's numbers, the movi chunks, and whether idx1 lists exactly them"""
+    movi = data.index(b'movi')
+    size = struct.unpack_from('<I', data, movi - 4)[0]
+    at, found = movi + 4, []
+    while at + 8 <= movi + size:
+        n = struct.unpack_from('<I', data, at + 4)[0]
+        found.append((data[at:at + 4], at - movi, data[at + 8:at + 8 + n]))
+        at += 8 + n + (n & 1)
+    head = struct.unpack_from('<14I', data, 32)
+    index = data[at + 8:]
+    listed = [struct.unpack_from('<4sIII', index, i) for i in range(0, len(index), 16)]
+    sound_index = data[at:at + 4] == b'idx1' and listed == [(t, 0x10, o, len(b)) for t, o, b in found]
+    whole = struct.unpack_from('<I', data, 4)[0] + 8 == len(data)
+    return head, found, sound_index and whole
+
+
+def video(name, data, scene):
+    head, found, indexed = chunks(data) if data[:4] == b'RIFF' else ((0,) * 14, [], False)
+    check('%s: an AVI file with its index' % name, indexed, '(%d bytes)' % len(data))
+    frames = [b for t, _, b in found if t == b'00dc']
+    pictures = [b for b in frames if b]
+    pcm = b''.join(b for t, _, b in found if t == b'01wb')
+    seconds = head[0] * head[4] / 1e6
+    ok = head[4] == len(frames) and head[8:10] == (640, 480) and pictures and abs(len(pcm) / 32000 - seconds) < 0.1
+    check('%s: 640 x 480, as long as its sound' % name, ok, '(%d frames, %d pictures, %.2f s, %.2f s of sound)' % (len(frames), len(pictures), seconds, len(pcm) / 32000))
+    worst = 0
+    for b in pictures[::8]:
+        im = Image.open(io.BytesIO(b))
+        worst = max(worst, difference(im.convert('YCbCr').split()[0].tobytes(), scene))
+    check('%s: its pictures are the scene' % name, bool(pictures) and worst < 12, '(mean difference %.1f)' % worst)
+    s = struct.unpack('<%dh' % (len(pcm) // 2), pcm)
+    gaps = sum(1 for a, b in zip(s, s[1:]) if abs(b - a) != 1000)
+    check('%s: its sound has no break' % name, bool(s) and gaps == 0, '(%d breaks)' % gaps)
+    return len(pictures), seconds
+
+
+def filmed(d, files, log):
+    scene = (d / 'busy.pgm').read_bytes()[-640 * 480:]
+    for n in (1, 2):
+        name = 'MOV0000%d.AVI' % n
+        pictures, seconds = video(name, files.get('/VIDEO/' + name, b''), scene)
+        check('%s: about three seconds, twenty frames a second' % name, 2.8 < seconds < 3.5 and pictures > 25, '(%.2f s)' % seconds)
+    check('the reserve is gone', not any('RESERVE' in n for n in files))
+    def said(path):
+        """what the log says when `path` was played: the line after its header's"""
+        after = log.split('media: %s: ' % path, 1)
+        lines = [l.split('media: ', 1)[1] for l in after[1].splitlines() if 'media: ' in l] if len(after) == 2 else []
+        first = after[1].split('\n')[0] if len(after) == 2 else 'not played'
+        return first if first.startswith('play error') else next((l for l in lines if l.startswith('played')), first)
+
+    good = said('/IN/ZOK.AVI')
+    check('ZOK.AVI: every picture of its three seconds', good.startswith('played 30 pictures to 3000 ms in 30') and ' 0 bad' in good, good)
+    check('ZSOS.AVI: a picture it cannot decode is passed over', said('/IN/ZSOS.AVI').startswith('played 29 pictures to 3000 ms'))
+    check('ZNEG.AVI: a chunk of negative size ends it', said('/IN/ZNEG.AVI').startswith('play error: NotAvi'))
+    check('ZCUT.AVI: a file cut short plays to where it ends', said('/IN/ZCUT.AVI').startswith('played'), said('/IN/ZCUT.AVI'))
+    last = log.rsplit('media: played ', 1)[-1].split('\n')[0]
+    check('the film was played', ' 0 bad' in last and int(last.split()[0]) > 20, last)
+
+
+def full(d):
+    """a card with about 2 MB left: the film stops by itself and the file is whole"""
+    from check_cards import Fat32
+    card = Fat32(d / 'full-after.img')
+    files = card.files()
+    log = (d / 'full.log').read_text(errors='replace')
+    check('card full: the recorder says so', 'MOV00001.AVI: CardFull' in log)
+    head, found, indexed = chunks(files.get('/VIDEO/MOV00001.AVI', bytes(64)) or bytes(64))
+    check('card full: the file has its index, and the reserve is gone', indexed and '/VIDEO/RESERVE.TMP' not in files and 45000 < head[0] < 55000,
+          '(%d frames of %d us)' % (head[4], head[0]))
+    check('card full: the file system is whole', card.lost() == (0, True), str(card.lost()))
+
+
 def results(d):
     from check_cards import Fat32
     files = Fat32(d / 'media-after.img').files()
@@ -151,6 +232,8 @@ def results(d):
         page(name, files.get('/OUT/%s.PAG' % name, b''), want)
     encoded(d, files, log)
     sound(files, log)
+    filmed(d, files, log)
+    full(d)
 
 
 def encoded(d, files, log):
@@ -198,6 +281,9 @@ if __name__ == '__main__':
         for name, (data, _, _) in cases().items():
             (d / 'in' / (name + '.JPG')).write_bytes(data)
             print('IN/%s.JPG=%s' % (name, d / 'in' / (name + '.JPG')))
+        for name, data in videos().items():
+            (d / 'in' / (name + '.AVI')).write_bytes(data)
+            print('IN/%s.AVI=%s' % (name, d / 'in' / (name + '.AVI')))
     else:
         results(d)
     sys.exit(1 if failed else 0)

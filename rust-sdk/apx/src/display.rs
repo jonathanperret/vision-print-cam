@@ -91,6 +91,9 @@ impl Palette {
     }
 }
 
+/// The rows of a frame [`Display::present_latest`] shows as a label.
+pub const LABEL_ROWS: usize = 24;
+
 #[repr(C, align(32))]
 struct FrameBuf([u8; WIDTH * HEIGHT]);
 
@@ -329,6 +332,31 @@ impl Display {
         self.present_planes(picture.luma(), picture.chroma())
     }
 
+    /// Shows [`crate::camera::Camera::latest`], a 640 x 480 picture at half size, without waiting: `false`, and nothing done,
+    /// while the picture before is still being sent. For video and the webcam, where the pictures' own way comes first: the board
+    /// is served between the parts of the work (about 15 ms in all). `mark`: a red dot at the top left. `label`: a frame whose
+    /// top [`LABEL_ROWS`] rows are shown across the bottom of the picture (the value being changed, say).
+    #[cfg(feature = "camera")]
+    pub fn present_latest(&mut self, picture: &crate::camera::Latest<'_>, mark: bool, label: Option<&Frame>) -> bool {
+        if !self.ready || unsafe { sys::apx_display_status() } == sys::apx_display_state_APX_DISPLAY_BUSY {
+            return false;
+        }
+        self.present_turned(|display, panel| {
+            let (luma, chroma) = (picture.luma, picture.chroma);
+            if let (Ok(l), Ok(c)) = (luma.try_into(), chroma.try_into()) {
+                turn(l, c, panel);
+            } else if let (Ok(l), Ok(c)) = (luma.try_into(), chroma.try_into()) {
+                turn_half(l, c, panel);
+            }
+            if mark {
+                dot(panel);
+            }
+            if let Some(frame) = label {
+                band(frame.px, &display.table, panel);
+            }
+        })
+    }
+
     #[cfg(feature = "camera")]
     fn present_planes(&mut self, luma: &[u8; WIDTH * HEIGHT], chroma: &[u8; WIDTH * HEIGHT / 2]) -> bool {
         self.ready && self.present_turned(|_, panel| turn(luma, chroma, panel))
@@ -518,6 +546,55 @@ struct Panel {
 /// The turned picture shares the memory of [`PLANES`]: only one of the two is ever being sent.
 #[cfg(feature = "te-sync")]
 const _: () = assert!(size_of::<Panel>() <= size_of::<Planes>() && align_of::<Panel>() <= align_of::<Planes>());
+
+/// 640 x 480 NV21 at half size (every second pixel and line) into the panel's, as [`turn`]; the board is served between blocks.
+#[cfg(feature = "camera")]
+fn turn_half(luma: &[u8; 4 * WIDTH * HEIGHT], chroma: &[u8; 2 * WIDTH * HEIGHT], out: &mut Panel) {
+    for (n, rows) in luma.as_chunks::<{ 64 * WIDTH }>().0.iter().enumerate() {
+        for (x, line) in out.luma.as_chunks_mut::<PANEL_PITCH>().0.iter_mut().rev().enumerate() {
+            for (o, two) in line[16 * n..16 * n + 16].iter_mut().zip(rows.as_chunks::<{ 4 * WIDTH }>().0) {
+                *o = two[2 * x];
+            }
+        }
+        crate::service();
+    }
+    for (n, rows) in chroma.as_chunks::<{ 32 * WIDTH }>().0.iter().enumerate() {
+        for (x, line) in out.chroma.as_chunks_mut::<PANEL_PITCH>().0.iter_mut().rev().enumerate() {
+            for (o, two) in line[16 * n..16 * n + 16].as_chunks_mut::<2>().0.iter_mut().zip(rows.as_chunks::<{ 4 * WIDTH }>().0) {
+                *o = [two[4 * x], two[4 * x + 1]];
+            }
+        }
+        crate::service();
+    }
+}
+
+/// The frame's top rows across the bottom of the turned picture; the colour of a 2 x 2 block is that of its first pixel.
+#[cfg(feature = "camera")]
+fn band(src: &[u8; WIDTH * HEIGHT], table: &nv21::Table, out: &mut Panel) {
+    for (y, row) in src.as_chunks::<WIDTH>().0.iter().take(LABEL_ROWS).enumerate() {
+        let at = HEIGHT - LABEL_ROWS + y;
+        for (x, &index) in row.iter().enumerate() {
+            let entry = table[index as usize];
+            out.luma[(WIDTH - 1 - x) * PANEL_PITCH + at] = entry as u8;
+            if x % 2 == 0 && at % 2 == 0 {
+                let c = (WIDTH / 2 - 1 - x / 2) * PANEL_PITCH + at;
+                [out.chroma[c], out.chroma[c + 1]] = [(entry >> 10) as u8, (entry >> 20) as u8]; // NV21: V first
+            }
+        }
+    }
+}
+
+/// A red square of 10 x 10 at the top left of the turned picture.
+#[cfg(feature = "camera")]
+fn dot(out: &mut Panel) {
+    for x in 4..14 {
+        out.luma[(WIDTH - 1 - x) * PANEL_PITCH + 4..][..10].fill(76);
+    }
+    for x in 2..7 {
+        let line = &mut out.chroma[(WIDTH / 2 - 1 - x) * PANEL_PITCH + 4..][..10];
+        line.as_chunks_mut::<2>().0.fill([255, 85]); // NV21: V first
+    }
+}
 
 /// 320 x 240 NV21 into the panel's 240 x 320: picture column x is panel line 319 - x. In blocks, for the cache.
 #[cfg(feature = "camera")]
