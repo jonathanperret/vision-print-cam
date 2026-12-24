@@ -2,6 +2,7 @@
 use crate::ladder::{Decoder, KeySet};
 use crate::time::Instant;
 use crate::{Key, Keys};
+use jt5295::adc;
 
 impl KeySet {
     pub const fn of(key: Key) -> KeySet {
@@ -37,16 +38,10 @@ impl MultiKeys {
 
 /// Readings of the ladder one after the other, without waiting for them: each [`poll`](Self::poll) takes the one that has ended (0.1 ms)
 /// and starts the next. It is made of a few instructions, in the caller: in the middle of drawing, every function called costs the
-/// instruction cache some microseconds. From the first poll until [`stop`](Self::stop) the converter is held: the keys' driver finds no
-/// more events, and the printer cannot read its temperature.
+/// instruction cache some microseconds. From the first poll until [`stop`](Self::stop) the keys' driver rests: it finds no more events.
 pub struct Reader {
     begun: bool,
 }
-const BUTTONS: u32 = 1; // adc.h, APX_ADC_BUTTONS
-const LADDER: u32 = 3;
-/// The converter, as in the SDK's adc.c: channel, start (bit 7), busy (bit 6); result.
-const CONTROL: u32 = 0x9170;
-const RESULT: u32 = 0x9178;
 
 impl Reader {
     pub const fn new() -> Self {
@@ -54,7 +49,8 @@ impl Reader {
     }
     #[inline(always)]
     pub fn poll(&mut self) -> Option<u16> {
-        use crate::spr::{read, write};
+        use jt5295::adc::{CONTROL, RESULT};
+        use jt5295::spr::{read, write};
         if !self.begun {
             self.begin();
             return None;
@@ -70,13 +66,8 @@ impl Reader {
     }
     #[cold]
     fn begin(&mut self) {
-        // SAFETY: the SDK's own call. It fails while a reading of the driver's is under way.
-        self.begun = unsafe { crate::sys::apx_adc_begin(BUTTONS, LADDER) } == 0;
-        if self.begun {
-            let t = Instant::now();
-            while t.ticks_since() < 2 {} // for the channel to settle, as the SDK does
-            crate::spr::set(CONTROL, 0x80);
-        }
+        adc::hold(jt5295::keys::CHANNEL);
+        self.begun = true;
     }
     /// Whether `first`, just read, is SHUTTER, for what must follow the finger (a horn): two more readings within a millisecond have to
     /// agree. For SHUTTER alone, and not for its end: a contact that bounces would be let go and pressed again. For both, the decoder.
@@ -99,21 +90,20 @@ impl Reader {
         let t = Instant::now();
         while t.ticks_since() < ticks {}
     }
-    /// Ends the reading under way and leaves the converter free.
+    /// Gives the converter back to the keys' driver.
     pub fn stop(&mut self) {
-        let mut value = 0;
-        // (the SDK has it end, or gives it up, within 5 ms of `begin`)
-        while self.begun && unsafe { crate::sys::apx_adc_result(BUTTONS, &mut value) } == 0 {}
+        if self.begun {
+            adc::release();
+        }
         self.begun = false;
     }
 }
 
-/// The next raw reading of the ladder, when 6 ms have passed since `last` (the SDK starts one every 5 ms).
-pub fn next_reading(last: &mut Instant, keys: &Keys) -> Option<u16> {
+/// The next raw reading of the ladder, when 6 ms have passed since `last`.
+pub fn next_reading(last: &mut Instant, _keys: &Keys) -> Option<u16> {
     if last.ticks_since() < 200 {
         return None;
     }
     *last = Instant::now();
-    crate::keys::read_through();
-    Some(keys.ladder()).filter(|&v| v <= 1023) // ffff after a conversion that did not end
+    jt5295::keys::read_ladder()
 }

@@ -1,14 +1,14 @@
 //! A small synthesiser on the speaker: four voices (square, pulse, triangle, saw, noise), each with a pitch slide and a fade,
-//! and melodies of notes. Output is 16 kHz mono through the SDK's gapless streaming: two blocks of 64 ms, played in turn, mixed up to
+//! and melodies of notes. Output is 16 kHz mono through [`speaker`]: two blocks of 64 ms, played in turn, mixed up to
 //! 128 ms ahead, so that a program may leave [`crate::service`], which keeps it fed, alone for 64 ms.
 //!
 //! A sound starts within some milliseconds all the same: at the next `service` after the call, what is mixed but not played yet is mixed
 //! again from there, the speaker's DMA reading the samples from RAM as it plays them. For that, the voices are remembered every 8 ms.
 use crate::global::Global;
-use crate::sys;
 use crate::voice::{Change, Voice};
 pub use crate::voice::{Note, RATE, Tone, Wave, note};
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use jt5295::{audio::{self, speaker}, cache};
 
 const BLOCK: usize = 1024;
 /// Samples mixed at a time: 8 ms, whole cache lines.
@@ -29,30 +29,29 @@ struct Synth {
     voices: [Voice; VOICES],
     /// The voices at the start of each piece in the blocks, or at the sample of it where they last changed.
     marks: [([Voice; VOICES], u32); PIECES],
-    /// Samples mixed, and given to the speaker, since it was started.
+    /// Samples mixed, and given to the speaker, since it was started; both 0 while it is stopped.
     mixed: u32,
     queued: u32,
     changes: [(usize, Change); 16],
     waiting: usize,
     blocks: u32,
+    dry: u32,
 }
 
 static SYNTH: Global<Synth> = Global::new(Synth {
     ready: false, voices: [Voice::IDLE; VOICES], marks: [([Voice::IDLE; VOICES], 0); PIECES], mixed: 0, queued: 0,
-    changes: [(0, Change::Release(0)); 16], waiting: 0, blocks: 0,
+    changes: [(0, Change::Release(0)); 16], waiting: 0, blocks: 0, dry: 0,
 });
 
 #[repr(C, align(32))]
 struct Blocks([[i16; PIECE]; PIECES]);
 
-// DMA buffers, two of 2048 bytes: 32-byte aligned, whole cache lines, in DDR, as apx_audio_play() requires.
+// DMA buffers, two of 2048 bytes: 32-byte aligned, whole cache lines, as the speaker requires.
 static mut BLOCKS: Blocks = Blocks([[0; PIECE]; PIECES]);
 
 pub(crate) fn init() -> bool {
-    let ok = unsafe { sys::apx_audio_init() } == 0;
-    if ok {
-        unsafe { sys::apx_audio_volume(70) }; // the DOOM port's level
-    } else {
+    let ok = audio::start().is_ok();
+    if !ok {
         crate::println!("apx: speaker did not start");
     }
     SYNTH.with(|s| s.ready = ok);
@@ -61,7 +60,7 @@ pub(crate) fn init() -> bool {
 
 /// The speaker's level, 0 (silent) to 100. It starts at 70.
 pub fn set_volume(percent: u32) {
-    unsafe { sys::apx_audio_volume(percent.min(100)) };
+    speaker::set_volume(percent)
 }
 
 /// Plays `tone` on `voice` (0..3), replacing what it was playing.
@@ -109,9 +108,9 @@ pub fn busy(voice: usize) -> bool {
     })
 }
 
-/// Blocks mixed and queued, and the SDK's count of times the speaker ran dry.
+/// Blocks given to the speaker, and how many times it ran out of them.
 pub fn stats() -> (u32, u32) {
-    (SYNTH.with(|s| s.blocks), unsafe { sys::apx_audio_stream_underruns() })
+    SYNTH.with(|s| (s.blocks, s.dry))
 }
 
 /// Silences every voice and stops the speaker's DMA; [`crate::service`] starts it again. For the printer, which wants nothing running.
@@ -122,8 +121,9 @@ pub(crate) fn halt() {
         for v in &mut s.voices {
             *v = Voice::IDLE;
         }
+        (s.mixed, s.queued) = (0, 0);
         if s.ready {
-            unsafe { sys::apx_audio_stop() };
+            speaker::stop();
         }
     });
 }
@@ -150,17 +150,20 @@ pub(crate) fn pump() {
         // SAFETY: the blocks belong to the synthesiser. The speaker's DMA only reads them, and only the part `mix` stays away from.
         let blocks = unsafe { &mut *&raw mut BLOCKS };
         let block = |n: u32| blocks_at(n as usize / BLOCK % 2 * (BLOCK / PIECE));
-        if unsafe { sys::apx_audio_stream_active() } == 0 {
+        if !speaker::playing() {
+            s.dry += (s.queued > 0) as u32;
             (s.mixed, s.queued) = (0, 0);
             s.change();
             s.mix(2 * BLOCK as u32, blocks);
-            if unsafe { sys::apx_audio_stream_start(block(0), BLOCK * 2, RATE) } != 0 {
+            // SAFETY: the blocks are never freed.
+            if unsafe { speaker::play(block(0), RATE) }.is_err() {
                 return;
             }
             s.queued = BLOCK as u32;
             s.blocks += 1;
         }
-        if unsafe { sys::apx_audio_stream_ready() != 0 && sys::apx_audio_stream_queue(block(s.queued), BLOCK * 2) == 0 } {
+        // SAFETY: as above.
+        if speaker::ready() && unsafe { speaker::queue(block(s.queued)) }.is_ok() {
             s.queued += BLOCK as u32;
             s.blocks += 1;
         }
@@ -170,7 +173,7 @@ pub(crate) fn pump() {
             s.mixed -= 1 << 29;
         }
         // played: what is given to the speaker less what it has left
-        let played = s.queued.saturating_sub(crate::spr::read(SAMPLES_LEFT));
+        let played = s.queued.saturating_sub(speaker::left());
         let mut until = (played / PIECE as u32 + PIECES as u32) * PIECE as u32;
         if s.waiting > 0 {
             let from = (played + AHEAD).next_multiple_of(LINE);
@@ -189,12 +192,9 @@ pub(crate) fn pump() {
     });
 }
 
-/// The DAC's count of samples still to play, all blocks given to it together (the SDK's audio.c, measured on the camera).
-const SAMPLES_LEFT: u32 = 0x9158;
-
-fn blocks_at(piece: usize) -> *const i16 {
-    // SAFETY: only the address is taken; `piece` is 0 or half of them
-    unsafe { (&raw const BLOCKS).cast::<i16>().add(piece * PIECE) }
+fn blocks_at(piece: usize) -> *const [i16] {
+    // only the address is taken; `piece` is 0 or half of them
+    core::ptr::slice_from_raw_parts((&raw const BLOCKS).cast::<i16>().wrapping_add(piece * PIECE), BLOCK)
 }
 
 impl Synth {
@@ -237,8 +237,7 @@ impl Synth {
             for (o, a) in piece.iter_mut().zip(&*acc) {
                 *o = (*a).clamp(-32768, 32767) as i16;
             }
-            // SAFETY: whole cache lines of our own block
-            unsafe { sys::apx_dma_clean(piece.as_ptr().cast(), size_of_val(piece)) };
+            cache::clean_slice(piece);
             self.mixed += piece.len() as u32;
         }
     }
