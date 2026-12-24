@@ -104,15 +104,15 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 - **Do not let the checks hold work up** (owner, 2026-12-23): push once per finished piece of work (each push cancels the branch's run before
   it), and merge to main without waiting when the images have not changed or the new code has been seen working on the camera; the suites
   then run on the `check/...` branch after the merge and you fix what they find. Otherwise merge when green.
-- **Everything on the camera is Rust, with no C and no Makefile** (owner, 2026-12-24), but `doom/image/`. `cargo vpc` builds, checks and launches: [tools/vpc/README.md](tools/vpc/README.md).
+- **Everything on the camera is Rust, with no C and no Makefile** (owner, 2026-12-24), but the game of `doom/image/`, which is C on a Rust library (`rust-sdk/doom-platform`). `cargo vpc` builds, checks and launches: [tools/vpc/README.md](tools/vpc/README.md).
   A new program: copy `rust-sdk/example`. Nothing uses interrupts: drivers are polled by `apx::service()`; what a driver must have called regularly it registers
   itself (`jt5295/src/service.rs`).
 - Programs are **stripped ELF files, `build/NAME.elf`** (since 2026-12-24; before, `.APX`), made from the linker's output by
-  `tools/vpc/src/program.rs`, which describes the format (`tools/program_file.py` still does it for `doom/image` and the video clip). It is the only form programs are launched and kept in Git in. The linker's own output,
+  `tools/vpc/src/program.rs`, which describes the format (`tools/program_file.py` still does it for the video clip). It is the only form programs are launched and kept in Git in. The linker's own output,
   with symbols, is `build/...-linked.elf`, a build product left out of Git (`.gitignore`). Source paths in our files are fine (owner, 2026-12-24); GitHub's checks build `devices` from
   source to have it. Our names are in small letters (owner, 2026-12-24), but any case must work wherever a name is read. List:
   `rust-sdk/launcher/README.md`. `doom/image/doom.elf` holds the shareware game data; the owner agreed to keep shareware data in this repository (2026-12-23).
-- Submodule: `apxtool` (unmodified, for the Python host tools). The C SDK was one until 2026-12-24; `doom/image/Makefile` fetches it by itself. Its notes are in `re/soc/`.
+- Submodule: `apxtool` (unmodified, for the Python host tools). The C SDK was one until 2026-12-24; nothing uses it any more. Its notes are in `re/soc/`.
 - Compiler: `rust-sdk/toolchain`, not in Git: `cargo vpc setup` downloads it from this project's releases; `tools/build-toolchain.sh` builds it from its sources (on GitHub).
 - `.venv/`: `uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools`.
 - The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt and published from main by `.github/workflows/pages.yml`, from
@@ -143,7 +143,8 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's game, published with their agreement. Ran |
 | `rust-sdk/drive/` | Sunday Drive, a 3D driving game, in French. Ran (the build in Git is newer) |
 | `rust-sdk/windup/` | Windup Post, a game of parcels in a toy town seen from above, with pictures taken by the player and a printed sheet, in French or English. Ran |
-| **DOOM** `doom/image/` | An example program: the image, and a Makefile that rebuilds it from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `vision-211646`, not a submodule since 2026-12-24; **do not delete it**, it is the published image's GPL source). Ran, E1M1 only |
+| `rust-sdk/doom-platform/` | What a program in C needs, as a static library on `apx`; `platform.h` is the interface |
+| **DOOM** `doom/image/` | An example program: the image, and a Makefile that rebuilds it from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `pure-rust`, before it `vision-211646`; not a submodule since 2026-12-24; **do not delete it**, it is the published image's GPL source). Ran, E1M1 only (the build in Git, the first without the C SDK, is newer) |
 | **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. The comparison with the other two cameras' firmware was removed on 2026-12-23 (in Git up to commit `305e923`) |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
 | `re/soc/` | What the C SDK's author found on the SoC, on two other cameras |
