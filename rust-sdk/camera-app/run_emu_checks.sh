@@ -63,7 +63,7 @@ $EMU --dvp-ms 83 --sd emu-out/card-video.img --sd-out emu-out/card-video-after.i
     --shot 11.5:emu-out/recording.png --shot 17.5:emu-out/play-film.png --shot 19.5:emu-out/playing.png --shot 27.5:emu-out/menu4.png > emu-out/video.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-webcam.img
 $EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --usb-reader --key 3.6:DOWN:0.1 --key 4:DOWN:0.1 --key 4.4:DOWN:0.1 --key 4.8:DOWN:0.1 --key 5.2:SHUTTER:0.2 --key 5.5:DOWN:0.1 --key 5.8:SHUTTER:0.2 \
-    --key 9:M:0.2 --key 10:BACK:0.2 --seconds 13 --shot 8.8:emu-out/webcam.png --shot 9.9:emu-out/webcam-selfie.png --shot 12.5:emu-out/webcam-over.png > emu-out/webcam.log 2>&1 || true &
+    --key 7.95:M:0.1 --key 8.7:BACK:0.2 --seconds 13 --shot 7.9:emu-out/webcam.png --shot 12.5:emu-out/webcam-over.png > emu-out/webcam.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-thm.img
 # (five bad readings of 16 ms: a line takes about 30 ms, and one window alone is met or missed by chance)
 $EMU --dvp-ms 83 --paper-sensor present --sd emu-out/card-thm.img --sd-out emu-out/card-thm-after.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 \
