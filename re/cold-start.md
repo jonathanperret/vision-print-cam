@@ -1,0 +1,55 @@
+# Starting with no stock firmware before us
+
+2026-12-24, **in the emulator only**; nothing was written to a flash and no camera was used. The question: what do our programs inherit from the
+stock firmware when they are started from RAM, and miss when they are the first thing that runs?
+
+## How it was compared
+
+- `vpcemu --wtrace` lists every register write. The stock boot (5 s) gives three states: what the BootROM and the bootstrap leave when the
+  application is entered (0.06 s), and what the stock firmware has set by its menu.
+- [mkcoldboot.py](../emu/tools/mkcoldboot.py) makes a **test** flash image: the stock header and bootstrap, then one of our programs, moved into
+  place by a small copier. Not the image for a camera: that is [flash-replacement.md](flash-replacement.md).
+- The camera application was run from that image and from RAM with the stock state, with the same keys (photo, photo printed, film with sound),
+  and the registers compared at four moments. The first run also had all clock gates closed and noise in both RAMs.
+- Checked at each change by `rust-sdk/jt5295/run_cold_checks.sh` (suite `cold`).
+
+## What was missing, and is now set
+
+`rust-sdk/jt5295/src/cold.rs`, called by the start of every program (`rt.rs`), with the values and the order of the stock firmware. From RAM it finds
+everything done and writes nothing. Supplies and chip are looked at apart: a watchdog reset leaves the power chip's supplies on.
+
+| What | Stock firmware | Without it |
+|---|---|---|
+| Power chip: `40` = 06 then bit 4, `42` = e0, `44` = 00, `58` bit 3, `5a` = 08, `54` = 01 then bit 5 | `0x0202ad48`, `0x0202af3c`, `0x0202a964`, `0x0202b130` | the camera goes off when POWER is let go; sensors dead |
+| SPR `8868`: bit 15 (reference), field 13..14 = 2, 40 ms, selector 0 at code 16 (low six bits `30`) | `0x02027aa8`..`0x02027ae8` | sensors dead |
+| Clock gates `8840` bits 17, 26, 27, 31 opened | `0x02027af4`..`0x02027b18` | not known; the drivers open the ones they are known to need |
+| SPR `886c` bits 0..4, 11..13: the microphone's analog stage, never switched off | `0x0202c5d8` | not known: sound is played with it on after a RAM start |
+| Pins: PA9 (strobe) low, then PB6 (head supply) low; PA7 (blue LED) and PB0 (lamp) low | sets PA9 high; the others at their drivers' opening | they would keep their reset state |
+
+**Julien Dorra** started a program of their own from the flash of a real 211646 and found selector 0 to be the one difference that mattered to them:
+low six bits of `8868` to `30`, then 525 ms before the first word to a sensor ([issue 1](https://github.com/juliendorra/pocket-dimensional-1000/issues/1);
+the least that works is not known). Same value here. The stock firmware speaks to a sensor 2.05 s after switching selector 0 on, busy with other
+things: no delay of its own to copy. `cold::sensors_ready` waits for what is left of the 525 ms, at the first use of a sensor, after a cold start only.
+
+## What was in doubt, and is right
+
+- **The clock**: the bootstrap leaves PLL1 at 144 MHz, `9800` = `701` and `9808` = `3fff`: one of the states `clock::start` accepts. No endless restart.
+- **The stack**: ours is our own. The bootstrap's is kept only for a return to the USB loader.
+- **The battery's calibration word** (`1fec`) is written by the bootstrap: a level is read after a cold start. The bootstrap also sets bits 16..20 of
+  `8868`, from what is in the on-chip RAM or from the chip itself: a trim, not looked into.
+- **POWER still held from switching on** does not count for the 3 s that switch off: the key must have been up once (`apx/src/hold.rs`).
+- **The clock chip** keeps its count and the `RTC` marker through a power-off. On a camera that never had them the clock is "not set" until it is set.
+- PA10 (the flash's select) and the flash's clock bits (`8850`) differ until the flash driver is used, which sets them itself.
+
+## Left as they are
+
+- **PE15**: the stock firmware makes it an input; we do not touch it, so after a cold start it keeps its reset state. Its role is still unknown.
+- `kernel::restart` and `end::reboot` restart whatever is in the flash: with our application there, that is our application.
+
+## What the emulator cannot tell
+
+- What registers hold at power-on: it starts them at 0. `--spr A=V` gives another value; the gates were tried closed.
+- Whether a supply needs time, but for the sensors': a sensor asked less than 500 ms after selector 0 comes on does not answer (invented).
+- Everything analog: the sound's level, the reference, the head.
+
+So the first start on a camera must look at: POWER let go at once (it stays on), both lenses, sound played before any recording, the battery's level.

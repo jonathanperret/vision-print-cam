@@ -10,6 +10,7 @@ pub mod audio;
 pub mod battery;
 pub mod cache;
 pub mod clock;
+pub mod cold;
 pub mod console;
 pub mod end;
 pub mod exception;

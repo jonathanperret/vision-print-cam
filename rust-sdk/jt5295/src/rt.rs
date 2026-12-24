@@ -1,6 +1,6 @@
 //! The start of a program. It is entered by the BootROM's loader or the launcher's kernel at 96 MHz, with their stack and return address;
 //! or by code from the flash, which then has set r7 to 'SPIB' (not used yet). It calls the program's `main`.
-use crate::{cache, clock, exception, heap, println, service, time, watchdog};
+use crate::{cache, clock, cold, exception, heap, println, service, time, watchdog};
 
 core::arch::global_asm!(
     ".nodelay",
@@ -110,7 +110,13 @@ extern "C" fn rt_start() -> ! {
         watchdog::reset();
     }
     time::init();
+    let found = cold::start();
     heap::init();
+    match found.supplies {
+        Some(true) if found.chip => {}
+        Some(on) => println!("cold start: supplies were {}, chip {}", if on { "on" } else { "off" }, if found.chip { "set up" } else { "not set up" }),
+        None => println!("the power chip does not answer"),
+    }
     if let Some(crash) = exception::previous() {
         println!("previous run died in CPU exception {:#x} ({}): {crash:x?}", crash.vector, exception::name(crash.vector));
     }

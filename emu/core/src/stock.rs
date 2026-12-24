@@ -62,6 +62,8 @@ struct Entry {
 }
 #[derive(Default)]
 pub struct Stock {
+    /// When selector 0 (SPR 0x8868 bit 5), the image sensors' supply, was switched on.
+    pub(crate) selector0_at: f64,
     timers: [Timer; 4],
     /// Interrupt handlers running, the innermost last: at most one of each vector.
     entries: Vec<Entry>,
@@ -85,6 +87,9 @@ impl<H: Host> Emu<H> {
     /// at its start, 0x54 bit 5, 0x58 bit 3 and 0x5a bit 3, clear: INFERRED), PC in the BootROM's SPI boot routine.
     pub fn stock_reset(&mut self) {
         self.sprv.fill(0);
+        for (a, b) in self.lab_options().map(|o| o.spr.clone()).unwrap_or_default() {
+            self.sprv[a as usize] = b; // --spr: what a register holds at power-on is mostly not known
+        }
         self.sram.fill(0);
         (self.pm[0x40], self.pm[0x44]) = (0x02, 0x10);
         self.pm[0x54] &= !0x20;

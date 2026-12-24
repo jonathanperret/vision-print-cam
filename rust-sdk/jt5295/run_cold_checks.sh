@@ -1,0 +1,46 @@
+#!/bin/bash
+# A program started with nothing before it but the BootROM and the flash's bootstrap (re/cold-start.md), in the emulator; half a minute.
+#   (cd ../../emu && cargo build --release -p vpcemu) && cargo vpc build camera && ./run_cold_checks.sh
+#   cold   the camera application from a flash image: a photo, a photo printed, a film, off with POWER. The on-chip RAM and the RAM hold noise,
+#          the clock gates are closed.
+#   ram    the same from RAM, as after the stock firmware: the same pictures on the screen, and no set-up
+#   early  the live preview, which asks the sensor at once: it has to wait for the supply
+set -eu
+cd "$(dirname "$0")"
+rm -rf emu-out; mkdir -p emu-out
+ROOT=../..
+EMU="$ROOT/emu/target/release/vpcemu"
+[ -f ../preview-rs/build/previewr.elf ] || (cd $ROOT && cargo vpc build previewr)
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-cold.img > /dev/null
+cp emu-out/card-cold.img emu-out/card-ram.img
+python3 $ROOT/emu/tools/mkcoldboot.py ../camera-app/build/camera.elf emu-out/camera.bin > /dev/null
+python3 $ROOT/emu/tools/mkcoldboot.py ../preview-rs/build/previewr.elf emu-out/preview.bin > /dev/null
+COLD=(--guard-boot --sram-noise --spr 8840=ffffffff,8844=ffffffff,8848=ffffffff)
+BENCH=(--te-ms 19.04 --timer3 --sensors --dvp --dvp-ms 83 --adc1 812 --paper-sensor present)
+KEYS=(--key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 7:PRINT:0.2 --key 9:SHUTTER:0.2 --key 28:BACK:0.2 --key 28.6:DOWN:0.1 --key 29.1:SHUTTER:0.2
+    --key 31:SHUTTER:0.2 --key 35:SHUTTER:0.2 --key 36:BACK:0.2 --key 37:POWER:3.5 --seconds 43)
+for run in cold ram; do
+    [ $run = cold ] && start=(--flash emu-out/camera.bin "${COLD[@]}") || start=(../camera-app/build/camera.elf --spr 88e0=240) # no cable, as in the other
+    $EMU "${start[@]}" "${BENCH[@]}" "${KEYS[@]}" --sd emu-out/card-$run.img --shot 2.5:emu-out/$run-menu.png --shot 6:emu-out/$run-photo.png \
+        --shot 34:emu-out/$run-film.png > emu-out/$run.log 2>&1 < /dev/null || true &
+done
+$EMU --flash emu-out/preview.bin "${COLD[@]}" "${BENCH[@]}" --seconds 4 > emu-out/early.log 2>&1 < /dev/null || true &
+wait
+expect() {   # session, then what its log must say, in this order
+    local session=$1 text at=0 found; shift
+    for text in "$@"; do
+        found=$(tail -n +$((at + 1)) emu-out/"$session".log | grep -n -m1 -- "$text" | cut -d: -f1) || true
+        if [ -z "$found" ]; then echo "PROBLEM: $session: no \"$text\"$([ $at = 0 ] || echo " after line $at of its log")"; return; fi
+        at=$((at + found))
+    done
+    ! grep -E "RUST PANIC|no answer|refused" emu-out/"$session".log | sed "s/^/PROBLEM: $session: /" | grep . || return 0
+    echo "$session: as expected"
+}
+app=('lens Front' 'PHO00001.JPG written' 'print Ok(Report { lines: 512' 'MOV0000[0-9].AVI: [0-9]* frames' 'apx: power off' 'power-off sequence sent')
+expect cold 'cold start: supplies were off, chip not set up' "${app[@]}"
+expect ram "${app[@]}"
+! grep 'cold start' emu-out/ram.log | sed 's/^/PROBLEM: ram: /' | grep . || true
+expect early 'cold start' '[1-9][0-9]* frames sent'
+for shot in menu photo film; do
+    cmp -s emu-out/cold-$shot.png emu-out/ram-$shot.png || echo "PROBLEM: $shot: another picture from a cold start than from RAM"
+done

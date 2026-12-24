@@ -495,6 +495,12 @@ impl<H: Host> Emu<H> {
     pub(crate) fn lab_spr_write(&mut self, s: u32, old: u32, v: u32) -> bool {
         let Some(mut lab) = self.lab.take() else { return false };
         let i = s as usize;
+        if s == 0x8868 && v & !old & 0x20 != 0 {
+            let now = self.now();
+            if let Some(stock) = self.stock.as_mut() {
+                stock.selector0_at = now;
+            }
+        }
         if lab.opt.write_trace {
             let _ = write!(lab.line, "{:.6} {:08x} {:04x} {:08x} {:08x}", self.now(), self.pc, s, old, v);
             self.lab_trace(Trace::Writes, &mut lab);
@@ -711,9 +717,10 @@ impl<H: Host> Emu<H> {
     }
     /// In stock mode also require selector 0 (re/sensor/sensorid.md, point 6). A flash image that passed
     /// the PM check in the emulator failed on a 211646 until it enabled selector 0 and waited before probing.
-    /// This is inferred. No settling time is modelled. RAM launches can omit the SPR preset.
+    /// This is inferred. That program waits 525 ms, which works on the camera; that a sensor asked before 500 ms does not answer is
+    /// **invented**, to catch a program that does not wait. RAM launches can omit the SPR preset.
     fn sensor_supply(&self) -> bool {
-        self.sensor_pm_on() && (self.stock.is_none() || self.sprv[0x8868] & 0x20 != 0)
+        self.sensor_pm_on() && self.stock.as_ref().is_none_or(|s| self.sprv[0x8868] & 0x20 != 0 && self.now() - s.selector0_at >= 0.5)
     }
     /// Says so once when an image addresses a sensor (0x42) that has no supply.
     fn sensor_unsupplied(&mut self, byte: u32) {
@@ -721,7 +728,7 @@ impl<H: Host> Emu<H> {
             if !self.sensor_pm_on() {
                 elog!(self, "sensor addressed before its supply is on (PM 0x58 bit 3 and 0x40 bit 4, apx_power_domain_enable): no answer");
             } else {
-                elog!(self, "sensor addressed before selector 0 is on (SPR 0x8868 bit 5): no answer");
+                elog!(self, "sensor addressed before selector 0 (SPR 0x8868 bit 5) has been on for 500 ms: no answer");
             }
         }
     }
@@ -1520,6 +1527,8 @@ fn sensor_supply_on_flash_boot() {
     e.spr_write(0x8868, 0x1000);
     assert_eq!(probe(&mut e), None); // PM alone is insufficient
     e.spr_write(0x8868, 0x1030);
+    assert_eq!(probe(&mut e), None); // not at once
+    e.stock.as_mut().unwrap().selector0_at = -1.0;
     assert_eq!(probe(&mut e), Some(0x39));
     e.spr_write(0x804c, 0);
     e.spr_write(0x800c, 2); // sensor 0 asleep
