@@ -1,3 +1,4 @@
 target/
-build/
+build/*
+!build/devices.elf
 emu-out/

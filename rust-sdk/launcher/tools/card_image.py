@@ -46,13 +46,16 @@ class Card:
             yield c
             c = self.fat[c]
 
-    def add(self, folder, name, data=None):
-        """A file, or a folder if there is no `data`. Returns its first cluster."""
-        long, short = entries_for(name, self.taken.setdefault(folder, set()))
+    def add(self, folder, name, data=None, flags=False):
+        """A file, or a folder if there is no `data`. `flags`: a short name in small letters is noted in the short entry alone, as Windows does.
+        Returns its first cluster."""
+        long, short = entries_for(name.upper() if flags else name, self.taken.setdefault(folder, set()))
+        assert not (flags and long)
         first = 0 if data == b'' else self.put(data if data is not None else b'')
         if data is None:
             self.folders[first] = entry(b'.          ', 16, first, 0) + entry(b'..         ', 16, 0, 0)
-        self.folders[folder] += long + entry(short, 0x10 if data is None else 0x20, first, len(data or b''))
+        e = entry(short, 0x10 if data is None else 0x20, first, len(data or b''))
+        self.folders[folder] += long + (e[:12] + b'\x18' + e[13:] if flags else e)
         return first
 
     def save(self, path, damage=None):

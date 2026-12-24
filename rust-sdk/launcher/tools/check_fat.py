@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the kernel's FAT and .APX code (../kernel/src/fat.rs, app.rs) on this computer, over card images made here. Host only.
+"""Tests of the kernel's code for FAT and programs (../kernel/src/fat.rs, app.rs, elf.rs) on this computer, over card images made here. Host only.
 
     python3 tools/check_fat.py [FOLDER]      where to put the images (default: build/cards)
 """
@@ -11,7 +11,9 @@ import zlib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-from card_image import Card, entry, long_entries
+sys.path.insert(0, str(HERE.parents[2] / 'tools'))
+import program_file  # noqa: E402
+from card_image import Card, entry, long_entries  # noqa: E402
 
 OUT = Path(sys.argv[1]) if len(sys.argv) > 1 else HERE.parent / 'build/cards'
 HOST = OUT / 'host'
@@ -120,8 +122,8 @@ def chains():
 
 
 def long_names():
-    wanted = ['A.apx', 'exactly13.apx', 'a name of exactly 26.apx__', 'A long name in several parts, with spaces.apx', 'Éléphant à la plage.apx',
-              '日本語のプログラム.apx', 'Camera 📷 two.apx', 'x' * 251 + '.apx', 'Long name one.apx', 'Long name two.apx', '.DEMO.APX', '._Demo.apx', 'SHORT.APX']
+    wanted = ['A.elf', 'exactly13.elf', 'a name of exactly 26.apx__', 'A long name in several parts, with spaces.elf', 'Éléphant à la plage.elf',
+              '日本語のプログラム.elf', 'Camera 📷 two.elf', 'x' * 251 + '.elf', 'Long name one.elf', 'Long name two.elf', '.demo.elf', '._Demo.elf', 'SHORT.ELF']
     assert len(wanted[1]) == 13 and len(wanted[2]) == 26
     for options in ({}, dict(bits=16), dict(spc=4, scatter=True)):
         card = Card(**options)
@@ -134,8 +136,8 @@ def long_names():
         expect(f'{label}: opened by it', [run(image, 'read', 'aPPS', w) for w in wanted], [b'%d' % n for n in range(len(wanted))])
         shorts = names(image, column=1)
         expect(f'{label}: opened by the short name', [run(image, 'read', 'APPS', w.lower()) for w in shorts], [b'%d' % n for n in range(len(wanted))])
-    expect('short names that differ by ~1 and ~2', shorts[8:10], ['LONGNA~1.APX', 'LONGNA~2.APX'])
-    expect('case of A to Z ignored, not of é', (run(image, 'read', 'APPS', 'LONG NAME TWO.APX'), run(image, 'read', 'APPS', 'éléphant à la plage.apx')), (b'9', 'NotFound'))
+    expect('short names that differ by ~1 and ~2', shorts[8:10], ['LONGNA~1.ELF', 'LONGNA~2.ELF'])
+    expect('case of A to Z ignored, not of é', (run(image, 'read', 'APPS', 'LONG NAME TWO.ELF'), run(image, 'read', 'APPS', 'éléphant à la plage.elf')), (b'9', 'NotFound'))
 
     def raw(what, wanted, *entries, before=0):
         """`before` other entries first, to choose where in the sector these fall."""
@@ -146,34 +148,44 @@ def long_names():
         card.folders[apps] += b''.join(entries)
         expect(f'long names: {what}', names(card.save(OUT / 'raw.img')), wanted)
         return card
-    short, name = b'ANAMEO~1APX', 'A name of three parts, no less.apx'
+    short, name = b'ANAMEO~1ELF', 'A name of three parts, no less.elf'
     file, long = entry(short, 0x20, 0, 0), long_entries(name, short)
     three, two, one = long[:32], long[32:64], long[64:]
-    other = entry(b'OTHER   APX', 0x20, 0, 0)
+    other = entry(b'OTHER   ELF', 0x20, 0, 0)
     for before in range(9, 15):        # with . and .., the 16 entries of a sector, which is also the cluster, end inside the name
         raw(f'across two clusters, {14 - before} entries before the end', [name], long, file, before=before)
-    raw('wrong checksum', ['ANAMEO~1.APX'], long_entries(name, b'ANAMEO~2APX'), file)
-    raw('one part of another name', ['ANAMEO~1.APX'], three, long_entries(name, b'ANAMEO~2APX')[32:64], one, file)
-    raw('no last part', ['ANAMEO~1.APX'], two, one, file)
-    raw('no middle part', ['ANAMEO~1.APX'], three, one, file)
-    raw('no first part', ['ANAMEO~1.APX'], three, two, file)
-    raw('parts in the wrong order', ['ANAMEO~1.APX'], three, one, two, file)
-    raw('parts left by a deleted file', ['OTHER.APX'], long, b'\xe5' + file[1:], other)
-    raw('deleted parts', ['ANAMEO~1.APX'], b'\xe5' + three[1:], b'\xe5' + two[1:], b'\xe5' + one[1:], file)
-    raw('a deleted part in the middle', ['ANAMEO~1.APX'], three, b'\xe5' + two[1:], one, file)
-    raw('parts left alone, then another long name', ['OTHER.APX', name], three, two, other, long, file)
+    raw('wrong checksum', ['ANAMEO~1.ELF'], long_entries(name, b'ANAMEO~2ELF'), file)
+    raw('one part of another name', ['ANAMEO~1.ELF'], three, long_entries(name, b'ANAMEO~2ELF')[32:64], one, file)
+    raw('no last part', ['ANAMEO~1.ELF'], two, one, file)
+    raw('no middle part', ['ANAMEO~1.ELF'], three, one, file)
+    raw('no first part', ['ANAMEO~1.ELF'], three, two, file)
+    raw('parts in the wrong order', ['ANAMEO~1.ELF'], three, one, two, file)
+    raw('parts left by a deleted file', ['OTHER.ELF'], long, b'\xe5' + file[1:], other)
+    raw('deleted parts', ['ANAMEO~1.ELF'], b'\xe5' + three[1:], b'\xe5' + two[1:], b'\xe5' + one[1:], file)
+    raw('a deleted part in the middle', ['ANAMEO~1.ELF'], three, b'\xe5' + two[1:], one, file)
+    raw('parts left alone, then another long name', ['OTHER.ELF', name], three, two, other, long, file)
     raw('a name begun twice', [name], three, two, long, file)
-    raw('a part numbered 0, 21 or 63', ['ANAMEO~1.APX'] * 3, *(bytes([0x40 | n]) + one[1:] + file for n in (0, 21, 63)))
-    raw('an end in a part that is not the last', ['ANAMEO~1.APX'], three, two[:1] + bytes(10) + two[11:], one, file)
-    raw('20 parts, 260 letters', ['ANAMEO~1.APX'], long_entries('y' * 260, short), file)
-    raw('half a surrogate pair', ['a\ufffdb\ufffd.apx'], long_entries('a\ud83db\udcf7.apx', short), file)
-    raw('small letters noted by Windows', ['demo.APX', 'DEMO.apx', 'demo.apx'], *(entry(b'DEMO    APX', 0x20, 0, 0)[:12] + bytes([c]) + bytes(19) for c in (8, 16, 24)))
+    raw('a part numbered 0, 21 or 63', ['ANAMEO~1.ELF'] * 3, *(bytes([0x40 | n]) + one[1:] + file for n in (0, 21, 63)))
+    raw('an end in a part that is not the last', ['ANAMEO~1.ELF'], three, two[:1] + bytes(10) + two[11:], one, file)
+    raw('20 parts, 260 letters', ['ANAMEO~1.ELF'], long_entries('y' * 260, short), file)
+    raw('half a surrogate pair', ['a\ufffdb\ufffd.elf'], long_entries('a\ud83db\udcf7.elf', short), file)
+    raw('small letters noted by Windows', ['demo.ELF', 'DEMO.elf', 'demo.elf'], *(entry(b'DEMO    ELF', 0x20, 0, 0)[:12] + bytes([c]) + bytes(19) for c in (8, 16, 24)))
     raw('no extension, a letter beyond ASCII', ['README', '\ufffdT.TXT'], entry(b'README     ', 0x20, 0, 0), entry(b'\x90T      TXT', 0x20, 0, 0))
-    raw('volume label', ['OTHER.APX'], long, entry(b'LABEL      ', 8, 0, 0), other)
+    raw('volume label', ['OTHER.ELF'], long, entry(b'LABEL      ', 8, 0, 0), other)
+
+
+def in_ram(data):
+    """The 4 MB of RAM a program should give, by the other reader of the format (tools/program_file.py)."""
+    ram = bytearray(b'\x5a' * (4 << 20))
+    for address, contents, memory in program_file.parse(data)[3]:
+        at = address - program_file.RAM_BASE
+        ram[at:at + memory] = contents.ljust(memory, b'\0')
+    return bytes(ram)
 
 
 def programs():
-    paths = [p for p in sorted(HERE.parents[2].glob('rust-sdk/*/build/*.APX')) if p.name != 'LAUNCHER.APX'] + [HERE.parents[2] / 'doom/image/DOOM.APX']
+    found = [*HERE.parents[2].glob('rust-sdk/*/build/*.elf'), HERE.parents[2] / 'doom/image/doom.elf']
+    paths = [p for p in sorted(found) if p.name != 'launcher.elf' and not p.name.endswith('-linked.elf')]
     for scatter in (False, True):
         card = Card(scatter=scatter)
         apps = card.add(card.root, 'APPS')
@@ -181,52 +193,112 @@ def programs():
             card.add(apps, p.name, p.read_bytes())
         image = card.save(OUT / 'programs.img')
         for p in paths:
-            d = p.read_bytes()
-            ranges, segments = struct.unpack_from('<2I', d, 16)
-            ram = bytearray(b'\x5a' * (4 << 20))
-            for n in range(segments):
-                address, size, _, _, at = struct.unpack_from('<5I', d, 96 + 8 * ranges + 20 * n)
-                ram[address - 0x02000000:address - 0x02000000 + size] = d[at:at + size]
-            expect(f'{p.name}{", in pieces" * scatter}: in RAM', run(image, 'apx', 'APPS', p.name) == bytes(ram), True)
+            expect(f'{p.name}{", in pieces" * scatter}: in RAM', run(image, 'load', 'APPS', p.name) == in_ram(p.read_bytes()), True)
 
-    def apx(segments, ranges=((0x02080000, 0x380000),), entry_at=0x02080000, board=b'vision-211646', magic=b'APXA', crc=0, extra=b''):
-        head = 96 + 8 * len(ranges) + 20 * len(segments)
-        table, data = b''.join(struct.pack('<2I', *r) for r in ranges), b''
-        for address, content, memory in segments:
-            table += struct.pack('<5I', address, len(content), memory, zlib.crc32(content), head + len(data))
-            data += content + bytes(-len(content) % 4)
-        fields = struct.pack('<4s5I32s24sI', magic, 1, head, entry_at, len(ranges), len(segments), board, b'test', 1)
-        crc ^= zlib.crc32(fields + bytes(12) + table)
-        return fields + struct.pack('<3I', crc, 0, 0) + table + data + extra
-    code, kernel = noise(3001), 0x023f2000
-    good = apx([(0x02080000, code, 3001)])
-    cases = [('odd length', good, None), ('something after the end', apx([(0x02080000, code, 3004)], extra=noise(2000)), None),
-             ('up to the kernel', apx([(0x02080000, code, 4000), (kernel - 512, noise(512), 512)]), None),
-             ('16 segments', apx([(0x02080000 + 256 * n, noise(100 + n), 128) for n in range(16)]), None),
-             ('variables one word into the kernel', apx([(0x02080000, code, 4000), (kernel - 512, noise(512), 516)]), 'KernelMemory'),
-             ('all of it in the kernel or the stack', apx([(0x02080000, code, 4000), (0x023ff000, noise(512), 512)]), 'KernelMemory'),
-             ('one byte changed', good[:2000] + bytes([good[2000] ^ 1]) + good[2001:], 'Damaged'), ('cut short', good[:-600], 'Damaged'),
-             ('only the header', good[:200], 'Damaged'), ('less than a header', good[:95], 'Format'), ('empty', b'', 'Format'),
-             ('something else', noise(3000), 'Format'), ('header changed', good[:70] + b'x' + good[71:], 'Damaged'),
-             ('another camera', apx([(0x02080000, code, 3004)], board=b'silvergear-3222882'), 'OtherBoard'),
-             ('starts outside its data', apx([(0x02080000, code, 8000)], entry_at=0x02080fa0), 'Damaged'),
-             ('segment outside its ranges', apx([(0x02080000, code, 4000)], ranges=((0x02080000, 2000),)), 'Damaged'),
-             ('segments that overlap', apx([(0x02080000, code, 4000), (0x02080f00, code, 4000)]), 'Damaged'),
-             ('range below 0x02080000', apx([(0x02080000, code, 4000)], ranges=((0x02000000, 0x100000),)), 'Damaged'),
-             ('range beyond the RAM', apx([(0x02080000, code, 4000)], ranges=((0x02080000, 0x380004),)), 'Damaged'),
-             ('9 ranges', apx([(0x02080000, code, 4000)], ranges=[(0x02080000 + 8192 * n, 4096) for n in range(9)]), 'Damaged')]
+    ram, end, kernel, code = 0x02000000, 0x02400000, 0x023f2000, noise(3004)
+
+    def elf(*pieces, entry_at=None, board='vision-211646'):
+        pieces = [(a, c, len(c) if m is None else m, 7) for a, c, m in pieces]
+        return program_file.build(pieces[0][0] if entry_at is None else entry_at, 1, pieces, 'test', board)
+
+    def patched(data, *words, crc=True):
+        """`words`: (offset, value). The checksum is made right again: only the words are wrong."""
+        data = bytearray(data)
+        note = 52 + 32 * (struct.unpack_from('<H', data, 44)[0] & 15)
+        sizes = [struct.unpack_from('<2I', data, 52 + 32 * n + 4 * k) for n in range(1, (note - 52) // 32) for k in (1,)]
+        lengths = [struct.unpack_from('<I', data, 52 + 32 * n + 16)[0] for n in range(1, (note - 52) // 32)]
+        for at, value in words:
+            struct.pack_into('<I', data, at, value)
+        if crc:
+            total = zlib.crc32(data[:note + 64])
+            for (offset, _), length in zip(sizes, lengths):
+                total = zlib.crc32(data[offset:offset + length], total)
+            struct.pack_into('<I', data, note + 64, total)
+        return bytes(data)
+    low = elf((0x02080000, code, 5000))
+    two = elf((0x02080000, code, 5000), (0x02090000, code, None))
+    # The words of the first piece's program header, of the second's, and of the note of a file with one piece.
+    P, Q, N = 84, 116, 116
+    OFFSET, ADDRESS, PHYSICAL, SIZE, MEMORY = 4, 8, 12, 16, 20
+    offset = struct.unpack_from('<I', low, P + OFFSET)[0]
+    good = [('one piece', low), ('odd lengths', elf((0x02080000, noise(3001), 4999), (0x02090000, noise(1), 2))),
+            ('something after the end', low + noise(2000)),
+            ('all of the RAM below the kernel', elf((ram, code, kernel - ram))),
+            ('up to the kernel', elf((ram + 4, code, None), (kernel - 512, noise(512), None))),
+            ('8 pieces that share sectors, in RAM and in the file', elf(*((0x02080000 + 100 * n, noise(60 + n), 100 if n < 7 else 90) for n in range(8)))),
+            ('pieces next to each other, at any address', elf((0x02080000, noise(1001), 1001), (0x020803e9, noise(777), 779), (0x020806f4, noise(3), None))),
+            ('a piece with nothing in the file', elf((0x02080000, code, None), (0x02090001, b'', 7001))),
+            ('unused bytes between the pieces changed', two[:offset + 3010] + b'x' + two[offset + 3011:])]
+    bad = [('variables one byte into the kernel', elf((0x02080000, code, None), (kernel - 512, noise(512), 513)), 'KernelMemory'),
+           ('all of it in the kernel or the stack', elf((0x02080000, code, None), (0x023ff000, noise(512), None)), 'KernelMemory'),
+           ('one byte changed', low[:2000] + bytes([low[2000] ^ 1]) + low[2001:], 'Damaged'), ('cut short', low[:-600], 'Damaged'),
+           ('one byte short', low[:-1], 'Damaged'), ('only the headers', low[:N + 68], 'Damaged'), ('half a note', low[:N + 40], 'NotOurs'),
+           ('only the ELF header', low[:52], 'NotOurs'), ('less than a header', low[:51], 'Format'), ('empty', b'', 'Format'),
+           ('something else', noise(3000), 'Format'), ('text', b'hello\n', 'Format'),
+           ('build ID changed', patched(low, (N + 40, 0x41414141), crc=False), 'Damaged'),
+           ('for a PC', patched(low, (16, 62 << 16 | 2)), 'Format'), ('big endian', patched(low, (4, 0x00010201)), 'Format'),
+           ('an object file', patched(low, (16, 92 << 16 | 1)), 'Format'),
+           ('another format version', patched(low, (N + 20, 2)), 'NotOurs'), ('another note', patched(low, (N + 12, 0x00554e47)), 'NotOurs'),
+           ('another camera', elf((0x02080000, code, None), board='silvergear'), 'OtherBoard'),
+           ('a longer board name', elf((0x02080000, code, None), board='vision-2116467'), 'OtherBoard'),
+           ('9 pieces', elf(*((0x02080000 + 8192 * n, noise(64), None) for n in range(9))), 'NotOurs'),
+           ('65535 pieces', patched(low, (44, 0xffff)), 'NotOurs'), ('no piece', patched(low, (44, 1), crc=False), 'NotOurs'),
+           ('starts in cleared memory', elf((0x02080000, code, 5000), entry_at=0x02080fa0), 'Damaged'),
+           ('starts outside', elf((0x02080000, code, None), entry_at=0x02070000), 'Damaged'),
+           ('starts at an odd address', elf((0x02080000, code, None), entry_at=0x02080002), 'Damaged'),
+           ('pieces that overlap', elf((0x02080000, code, None), (0x02080800, code, None)), 'Damaged'),
+           ('variables over the next piece', elf((0x02080000, code, 0x10001), (0x02090000, code, None)), 'Damaged'),
+           ('pieces in the wrong order', patched(two, (P + ADDRESS, 0x020a0000), (P + PHYSICAL, 0x020a0000), (24, 0x020a0000)), 'Damaged'),
+           ('pieces that share their data', patched(two, (Q + OFFSET, offset)), 'Damaged'),
+           ('below the RAM', elf((ram - 512, code, None)), 'Damaged'), ('beyond the RAM', elf((end, noise(4), None)), 'Damaged'),
+           ('one byte beyond the RAM', elf((end - 512, noise(512), 513)), 'Damaged'),
+           ('in the on-chip RAM', elf((0x2000, code, None)), 'Damaged'),
+           ('no memory', patched(low, (P + SIZE, 0), (P + MEMORY, 0)), 'Damaged'),
+           ('more data than memory', patched(low, (P + MEMORY, 3000)), 'Damaged'),
+           ('file and address unequal modulo 512', patched(low, (P + ADDRESS, 0x02080004), (P + PHYSICAL, 0x02080004)), 'Damaged'),
+           ('another physical address', patched(low, (P + PHYSICAL, 0x02070000)), 'Damaged'),
+           ('dynamic linking', patched(low, (P, 2)), 'Damaged')]
+    for field in OFFSET, ADDRESS, SIZE, MEMORY:
+        bad += [(f'{value:#x} in field {field}', patched(low, (P + field, value)), 'Damaged') for value in (0, 0x7ffffe00, 0x80000000, 0xfffffe00, 0xffffffff)
+                if not (field == SIZE and value == 0)]
+    launcher = HERE.parent / 'build/launcher.elf'
+    bad += [('the launcher itself', launcher.read_bytes(), 'KernelMemory')] if launcher.exists() else []
+    bad += [('the launcher as linked, not stripped', p.read_bytes(), 'NotOurs') for p in HERE.parent.glob('build/launcher-linked.elf')]
+
+    def reader(data):
+        try:
+            return in_ram(data)
+        except program_file.Refused:
+            return 'refused'
     card = Card(scatter=True)
     apps = card.add(card.root, 'APPS')
-    for n, (_, data, _) in enumerate(cases):
-        card.add(apps, f'{n}.APX', data)
-    launcher = HERE.parent / 'build/LAUNCHER.APX'
-    if launcher.exists():
-        cases.append(('the launcher itself', None, 'KernelMemory'))
-        card.add(apps, f'{len(cases) - 1}.APX', launcher.read_bytes())
+    for n, (_, data, *_) in enumerate(good + bad):
+        card.add(apps, f'{n}.elf', data)
     image = card.save(OUT / 'programs.img')
-    for n, (what, _, error) in enumerate(cases):
-        got = run(image, 'apx', 'APPS', f'{n}.APX')
-        expect(f'program: {what}', got if isinstance(got, str) else None, error)
+    for n, (what, data, *error) in enumerate(good + bad):
+        got = run(image, 'load', 'APPS', f'{n}.elf')
+        expect(f'program: {what}', got if isinstance(got, str) else 'loaded' if got == in_ram(data) else 'wrong contents', *(error or ['loaded']))
+        # The other reader refuses the same files, but for the launcher's memory, which is not its business.
+        if error != ['KernelMemory']:
+            expect(f'program_file.py: {what}', reader(data) == 'refused', bool(error))
+
+    # Damage anywhere in the headers: refused, never a crash.
+    card = Card()
+    apps = card.add(card.root, 'APPS')
+    size = 52 + 32 * 3 + 68
+    for n in range(300):
+        words = [(4 * random.randrange(size // 4 - 1), random.choice((0, 1, 512, 0x7fffffff, 0x80000000, 0xffffffff, random.getrandbits(32)))) for _ in range(random.randrange(1, 4))]
+        try:
+            data = patched(two, *words, crc=n % 3 != 0)
+        except struct.error:
+            data = two[:n]
+        card.add(apps, f'{n}.elf', data)
+    image = card.save(OUT / 'programs.img')
+    files = {}
+    for n in range(300):
+        got = run(image, 'load', 'APPS', f'{n}.elf')
+        files[n] = got if isinstance(got, str) else 'loaded'
+    expect('300 files with damaged headers: no crash', [n for n, got in files.items() if got.startswith('CRASH')], [])
 
 
 OUT.mkdir(parents=True, exist_ok=True)

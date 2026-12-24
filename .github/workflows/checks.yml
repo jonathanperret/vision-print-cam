@@ -53,7 +53,7 @@ jobs:
           python3 -m pip install -q --break-system-packages pyelftools pillow
           echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
 
-      # Two builds at once. devices comes from its sources: its checks need the symbols, and only the .APX is in Git (LC_ALL: the build ID depends on the sorting order).
+      # Two builds at once. devices comes from its sources: its checks need the symbols, and only the stripped devices.elf is in Git (LC_ALL: the build ID depends on the sorting order).
       - name: The emulator and devices
         run: |
           (cd emu && cargo build --release -p vpcemu) > emu.log 2>&1 & emu=$!

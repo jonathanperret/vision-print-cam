@@ -1,6 +1,6 @@
 # keymeasure: what several keys held together read on the ladder. RAM image.
 #
-#   make        build/keymeasure.elf + build/keymeasure.manifest.json (same format as the other images)
+#   make        build/keys.elf (and build/keymeasure-linked.elf, with the symbols)
 #
 # ../devices/Makefile's without any device: the C side is the SDK's start-up, screen, keys, USB debug link and UART. Not built: sensors,
 # printer, flash, memory card, speaker; the build fails if one of their functions is in the image.
@@ -63,7 +63,7 @@ FORCE:
 $(BUILD)/buildid.stamp: FORCE | $(BUILD)
 	@echo $(BUILD_ID) > $@.tmp; if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 $(BUILD)/sdk/debug.o $(BUILD)/sdk/trace.o: $(BUILD)/buildid.stamp
-all: $(BUILD)/$(NAME).manifest.json $(BUILD)/KEYS.APX
+all: $(BUILD)/keys.elf
 
 $(BUILD) $(BUILD)/sdk $(BUILD)/tusb:
 	mkdir -p $@
@@ -93,23 +93,18 @@ $(RUST_LIB): $(RUST_SRCS) $(BUILD)/buildid.stamp
 	    cargo +$(TOOLCHAIN) build $(if $(filter release,$(PROFILE)),--release) --target $(TARGET_JSON) \
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 
-$(BUILD)/$(NAME).elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a keymeasure.ld ../apx/apx.ld
+$(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a keymeasure.ld ../apx/apx.ld
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tkeymeasure.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/$(NAME).map -o $@ \
 	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
 	@if $(CROSS)nm $@ | grep -wE '$(FORBIDDEN_SYMBOLS)'; then echo '$@: contains code it must not (see the top of the Makefile)' >&2; rm -f $@; exit 1; fi
-	@python3 ../devices/tools/hide_home.py $@
 	$(OBJDUMP) -d $@ > $(BUILD)/$(NAME).disasm
 	$(SIZE) $@
 
-$(BUILD)/$(NAME).manifest.json: $(BUILD)/$(NAME).elf
+# The program: what is kept in Git, put on a memory card and started. The format is described in program_file.py.
+$(BUILD)/keys.elf: $(BUILD)/$(NAME)-linked.elf $(ROOT)/tools/program_file.py
 	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/$(NAME).clock-check.json
-	python3 $(TOOLS)/manifest.py $< --prefix "$(PREFIX)" --build-id $(BUILD_ID) --vid $(USB_VID) --pid $(USB_PID) \
-	    --opt=$(OPT_SDK) --lto=1 --heap $(HEAP_SIZE) --full-speed 0 --cpu-mhz $(CPU_MHZ) --board $(BOARD)
-
-# The same image as one file for the memory card (../../sdboot).
-$(BUILD)/KEYS.APX: $(BUILD)/$(NAME).manifest.json
-	python3 $(TOOLS)/pack_app.py $< --output $@
+	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID)
 
 clean:
 	rm -rf $(BUILD) target

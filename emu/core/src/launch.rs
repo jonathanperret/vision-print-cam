@@ -1,25 +1,7 @@
-//! Loads a program's .APX file (made by its `make`, format: appotech-sdk/tools/pack_app.py) into RAM, as tools/ramlaunch.py
-//! does on the camera: each RAM range the file lists is zeroed, then gets the file's segments.
-use crate::{Emu, Host};
+//! Puts a program's file (NAME.elf, made by its `make`; format: tools/program_file.py) into RAM, as tools/ramlaunch.py does on the camera.
+use crate::{Emu, Host, elf};
 use alloc::format;
-use alloc::string::{String, ToString};
-
-pub const BOARD: &str = "vision-211646";
-/// The RAM a program may claim, as in the card launcher.
-const CLAIM_START: u32 = 0x0208_0000;
-const CLAIM_END: u32 = 0x0240_0000;
-const HEADER: usize = 96;
-
-fn crc32(parts: &[&[u8]]) -> u32 {
-    let mut crc = !0u32;
-    for &byte in parts.iter().copied().flatten() {
-        crc ^= byte as u32;
-        for _ in 0..8 {
-            crc = (crc >> 1) ^ (0xedb8_8320 & (crc & 1).wrapping_neg());
-        }
-    }
-    !crc
-}
+use alloc::string::String;
 
 /// Fill the DDR RAM with pseudo-random words (on the camera it holds old data).
 pub fn fill_noise<H: Host>(emu: &mut Emu<H>) {
@@ -32,54 +14,29 @@ pub fn fill_noise<H: Host>(emu: &mut Emu<H>) {
     }
 }
 
-/// Load the program and return its entry point (then `Emu::enter`). Each step is reported through `note`.
-pub fn load<H: Host>(emu: &mut Emu<H>, apx: &[u8], note: &mut dyn FnMut(String)) -> Result<u32, String> {
-    if apx.len() < HEADER || &apx[..4] != b"APXA" {
-        return Err("not an .APX file".to_string());
+/// Load the program and return its entry point (then `Emu::enter`). Each piece is reported through `note`.
+pub fn load<H: Host>(emu: &mut Emu<H>, file: &[u8], note: &mut dyn FnMut(String)) -> Result<u32, &'static str> {
+    let mut sector = [0u32; 128];
+    for (word, bytes) in sector.iter_mut().zip(file.chunks_exact(4)) {
+        *word = u32::from_le_bytes([bytes[0], bytes[1], bytes[2], bytes[3]]);
     }
-    let word = |at: usize| u32::from_le_bytes([apx[at], apx[at + 1], apx[at + 2], apx[at + 3]]);
-    let (version, header_bytes, entry, windows, segments) = (word(4), word(8) as usize, word(12), word(16) as usize, word(20) as usize);
-    if version != 1 || !(1..=8).contains(&windows) || !(1..=16).contains(&segments) || header_bytes != HEADER + 8 * windows + 20 * segments || apx.len() < header_bytes {
-        return Err("unsupported or damaged .APX file".to_string());
+    let header = elf::Header::read(&sector, file.len() as u32).map_err(|why| match why {
+        elf::Refusal::NotElf => "not an ELF file for the camera",
+        elf::Refusal::NoNote => "an ELF file, but not made by tools/program_file.py: no note",
+        elf::Refusal::OtherBoard => "made for another camera",
+        elf::Refusal::Damaged => "damaged: impossible headers",
+    })?;
+    let contents = |p: &elf::Piece| &file[p.from as usize..p.to as usize];
+    let crc = header.pieces.iter().flat_map(contents).fold(header.running, |crc, &b| elf::crc_byte(crc ^ b as u32) );
+    if !crc != header.crc {
+        return Err("damaged: wrong checksum");
     }
-    if crc32(&[&apx[..84], &[0; 4], &apx[88..header_bytes]]) != word(84) {
-        return Err("damaged .APX file: header checksum".to_string());
+    for piece in header.pieces.iter().filter(|p| p.end != 0) {
+        let (bytes, memory) = (piece.to - piece.from, piece.end - piece.address);
+        let ram = emu.mem_mut(piece.address, memory).ok_or("a piece is outside the memory")?;
+        ram.fill(0);
+        ram[..bytes as usize].copy_from_slice(contents(piece));
+        note(format!("  0x{:08x} {} bytes, {} cleared", piece.address, bytes, memory - bytes));
     }
-    let board = &apx[24..56];
-    if &board[..BOARD.len()] != BOARD.as_bytes() || board[BOARD.len()] != 0 {
-        return Err(format!("the program is not for board {}", BOARD));
-    }
-    let mut last = CLAIM_START;
-    for i in 0..windows {
-        let (address, length) = (word(HEADER + 8 * i), word(HEADER + 8 * i + 4));
-        if address < last || address > CLAIM_END || length > CLAIM_END - address {
-            return Err("the RAM ranges overlap or are outside the memory a program may use".to_string());
-        }
-        last = address + length;
-        emu.mem_mut(address, length).ok_or("RAM range outside memory")?.fill(0);
-        note(format!("  range 0x{:08x} + {}", address, length));
-    }
-    let mut started = false;
-    for i in 0..segments {
-        let at = HEADER + 8 * windows + 20 * i;
-        let (address, bytes, memory, checksum, offset) = (word(at), word(at + 4), word(at + 8), word(at + 12), word(at + 16) as usize);
-        let data = offset.checked_add(bytes as usize).and_then(|end| apx.get(offset..end));
-        let Some(data) = data.filter(|d| crc32(&[d]) == checksum && bytes <= memory) else {
-            return Err(format!("damaged .APX file: segment at 0x{:08x}", address));
-        };
-        let inside = (0..windows).any(|w| {
-            let (base, length) = (word(HEADER + 8 * w), word(HEADER + 8 * w + 4));
-            address >= base && memory <= length && address - base <= length - memory
-        });
-        if !inside {
-            return Err("a segment is outside the RAM ranges of the program".to_string());
-        }
-        emu.mem_mut(address, bytes).ok_or("segment outside memory")?.copy_from_slice(data);
-        started |= entry >= address && entry - address < bytes;
-        note(format!("  segment 0x{:08x} {} bytes", address, bytes));
-    }
-    if entry % 4 != 0 || !started {
-        return Err("entry point outside the program".to_string());
-    }
-    Ok(entry)
+    Ok(header.entry)
 }

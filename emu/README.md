@@ -21,7 +21,7 @@ scripted session. The page was only run in headless Chrome: **nobody has looked 
 | [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports. No wasm-bindgen, no imports |
 | [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, fetching the image), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
-| [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers (their committed `.APX` files), the flash dump and the BootROM into `web/assets/` |
+| [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers (their committed `.elf` files), the flash dump and the BootROM into `web/assets/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
 | [tools/](tools/check-equivalence.sh) | The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [session.ref](tools/session.ref) (its recording), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [program-check.mjs](tools/program-check.mjs), [browser-check.mjs](tools/browser-check.mjs) |
 | [shots/](shots) | Screenshots from the checks |
@@ -42,15 +42,15 @@ No crates are downloaded: the workspace has no dependencies outside itself.
 
 ## Run
 
-The emulator starts the camera with what it is given: the contents of the flash, of the RAM, and an entry point. A program's `.APX` file
+The emulator starts the camera with what it is given: the contents of the flash, of the RAM, and an entry point. A program's `.elf` file
 gives the last two. Nothing in the emulator is particular to one program.
 
-    target/release/vpcemu ../doom/image/DOOM.APX --seconds 9 --shot 6:/tmp/title.png --key 6.5:PRINT:0.2 --shot 8:/tmp/menu.png
+    target/release/vpcemu ../doom/image/doom.elf --seconds 9 --shot 6:/tmp/title.png --key 6.5:PRINT:0.2 --shot 8:/tmp/menu.png
     target/release/vpcemu --seconds 6 --shot 5:/tmp/menu.png        # switched on: the BootROM boots the flash, here the stock firmware
 
 | Option | What |
 |---|---|
-| `FILE.APX` | RAM contents and entry point of a program, started in the state the USB loader leaves |
+| `FILE.elf` | RAM contents and entry point of a program (whatever the file's name), started in the state the BootROM's USB mode leaves. A damaged file, or one for another camera, is refused |
 | `--ram ADDR:FILE` | More initial RAM contents, address in hex (repeatable) |
 | `--entry ADDR` | Where to start (default: the program's) |
 | `--flash FILE` | Contents of the flash (default `dumps/stock-flash.bin`; the file is never written) |
@@ -151,13 +151,13 @@ rounded up to 512 KiB), answers CMD0/2/3/6/7/8/9/12/13/16/17/18/24/25/55 and ACM
 no timing, no CRC errors; anything else gets no reply. Writes change the copy in memory only. With `-vv` every command and its reply is
 logged; the end-of-run line counts commands and blocks. [tools/mkfat32.py](tools/mkfat32.py) makes a FAT32 image, with long names where needed, without mkfs.fat
 (and lists one: `--list`). Checked on 2026-12-21 with three SDK images built for this board: `examples/sd-boot` lists
-`0:/APPS/PD1000.APX` (made by `../appotech-sdk/tools/pack_app.py` from `../rust-sdk/pd1000`) and starts it on SHUTTER, and by itself
+`0:/APPS/pd1000.elf` (made by `../rust-sdk/pd1000`) and starts it on SHUTTER, and by itself
 through `AUTOBOOT.TXT` (behind an MBR and on a bare volume); `examples/sd-write-test` (built with `APX_WT_START_SECONDS=1
 APX_WT_FILE_MIB=3`, partition at sector 63) passes its 22 steps with no error or retry, raw CMD24/CMD25 and FatFs files, and leaves the
 MBR and the gap as they were.
 
-    python3 tools/mkfat32.py card.img APPS/PD1000.APX=PD1000.APX            # APPS/AUTOBOOT.TXT=@PD1000.APX starts it hands-free
-    target/release/vpcemu ../rust-sdk/launcher/build/LAUNCHER.APX --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
+    python3 tools/mkfat32.py card.img APPS/pd1000.elf=pd1000.elf            # APPS/AUTOBOOT.TXT=@pd1000.elf starts it hands-free
+    target/release/vpcemu ../rust-sdk/launcher/build/launcher.elf --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
 
 (pd1000 itself also wants the photo-print and pd1000 bench: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
 VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=16.7`.)
@@ -176,7 +176,7 @@ If `web/assets/` is empty, the page says so and asks for `./copy-assets.sh`.
 
 The page is at https://code.jonathanperret.net/vision-print-cam/. `.github/workflows/pages.yml` republishes it on every push to main (and
 on demand, `gh workflow run pages.yml`) with GitHub's Pages actions: it builds `vpc.wasm`, and takes everything else from this repository:
-the page files, the programs (the `.APX` files `copy-assets.sh` names), the stock firmware dump and `web/camera.png`. `assemble-site.sh` lists the files.
+the page files, the programs (the `.elf` files `copy-assets.sh` names), the stock firmware dump and `web/camera.png`. `assemble-site.sh` lists the files.
 Until 2026-12-23 the built page was kept in a `gh-pages` branch.
 
 ### Keys
@@ -205,10 +205,10 @@ tab) emulated time is dropped rather than caught up. The C window uses 100 ms; 5
 
 By hand only since 2026-12-23 (owner), for work on the emulator that should change nothing, such as making it faster
 (the script says how):
-`tools/check-equivalence.sh OUTDIR` runs one scripted session ([tools/session.sh](tools/session.sh), 17 emulated seconds of `DOOM.APX`;
+`tools/check-equivalence.sh OUTDIR` runs one scripted session ([tools/session.sh](tools/session.sh), 17 emulated seconds of `doom.elf`;
 ten screenshots; WAV) in the native build and the wasm build under node, and compares the native run with
 [tools/session.ref](tools/session.ref), recorded with this emulator on 2026-12-23. The earlier recording came from the C emulator, before its
-removal on 2026-12-21, and matched until the DOOM image itself changed. When the emulator was changed to load `.APX` files only, the other ten
+removal on 2026-12-21, and matched until the DOOM image itself changed. When the emulator was changed to take one file format for programs only (`.APX`, until 2026-12-24), the other ten
 programs and the stock firmware gave the same machine state (cycle count, PC, picture, RAM and registers) as before. Recorded once more when the
 camera's measured timing went in, the same day. Results of 2026-12-20,
 when both emulators still existed:
@@ -276,7 +276,8 @@ per emulated second, apart from the first seconds after loading and one second a
   launches: the SDK is polled throughout and keeps the interrupt mask (SPR 0x4800) closed.
 - **Memory**: DDR 0x02000000 + 4 MiB; on-chip RAM 0..0xffff; BootROM 0x100000 + 64 KiB from `dumps/bootrom.bin`, readable but not
   executed. Anything else is a bus error.
-- **Launch state** ([launch.rs](core/src/launch.rs)): the RAM ranges the program lists zeroed, then its segments;
+- **Launch state** ([launch.rs](core/src/launch.rs)): the program's pieces put in RAM and the rest of them cleared, everything else left as noise. A file without our
+  note, for another board or with a wrong checksum is refused, without an option to load it anyway (`--ram` and `--entry` start anything);
   entry with r3 = 0x02000000 and r9 = 0x102564 as the BootROM's 0xCB helper at 0x102530 does, r1 just
   below the loader's stack 0x4f6c. Registers start with the values the first screen test (removed since) read from the real camera in loader mode
   (logs/lcdprobe-20261220-165202.json, "before"), the PM chip likewise, plus the 96 MHz PLL pair and timer set-up that sdk/src/clock.c

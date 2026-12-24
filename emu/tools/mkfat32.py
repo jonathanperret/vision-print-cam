@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Make a FAT32 card image for the emulator's invented SD card (vpcemu --sd), with no mkfs.fat or mtools.
 
-    python3 mkfat32.py card.img APPS/PD1000.APX=path/to/pd1000.apx APPS/AUTOBOOT.TXT=@PD1000.APX
+    python3 mkfat32.py card.img APPS/pd1000.elf=path/to/pd1000.elf APPS/AUTOBOOT.TXT=@pd1000.elf
     python3 mkfat32.py --list card.img          # print the files of an image (8.3 names), e.g. after --sd-out
 
 A source starting with @ is the literal text that follows (a newline is added). A name that is not 8.3 in

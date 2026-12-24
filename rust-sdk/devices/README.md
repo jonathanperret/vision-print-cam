@@ -65,11 +65,11 @@ The card and flash modules need their C files linked; the [Makefile](Makefile) n
 ## Build and check
 
 ```sh
-make                      # build/devices.elf, build/DEVICES.APX (Rust toolchain: ../toolchain)
-./run_emu_checks.sh       # after make: it needs the ELF, which is not in Git; about 5 minutes; reports in emu-out/
+make                      # build/devices.elf and, with the symbols, build/devices-linked.elf (Rust toolchain: ../toolchain)
+./run_emu_checks.sh       # after make: it needs devices-linked.elf, which is not in Git; about 5 minutes; reports in emu-out/
 ```
 
-The built image is in Git (`build/DEVICES.APX`; build `a79de60e0cd82cd1`, made on the Mac). Results of 2026-12-23, **in the
+The built image is in Git (`build/devices.elf`; build `42f332450600edee`, made on the Mac; `a79de60e0cd82cd1`, which ran on the camera, until the change of file format of 2026-12-24). Results of 2026-12-23, **in the
 emulator**, 16 runs with photo-print's checks (since that evening `run_emu_checks.sh` plays three longer sessions instead, without the found-high pins):
 
 | What | Result |
@@ -107,7 +107,7 @@ only run in the emulator.
 Steps for R1 (RAM only; the flash is only read; **SHUTTER adds files to the card**, in `/PHOTOS`, so use the 2 GB card whose contents are
 backed up; paper in the camera, battery charged):
 
-1. Camera on with the card, plugged in, the broker running. `.venv/bin/python tools/ramlaunch.py rust-sdk/devices/build/DEVICES.APX`.
+1. Camera on with the card, plugged in, the broker running. `.venv/bin/python tools/ramlaunch.py rust-sdk/devices/build/devices.elf`.
    After a second or two the front lens's live picture shows, with a line of help at the bottom. Is it upright, in natural colours, free of tearing?
 2. `.venv/bin/python tools/apxd.py logs`: expect `printer Ok("ready")` and `flash 5e4015 ... crc 7a82267d` (the CRC of `dumps/stock-flash.bin`;
    another value means the flash was read wrongly, or has changed since the dump).

@@ -14,7 +14,7 @@ const option = name => { const i = process.argv.indexOf(name); return i < 0 ? nu
 const seconds = Number(option("--seconds") ?? session.SESSION_SECONDS), rgbaDir = option("--rgba");
 
 const vpc = await Vpc.load(readFileSync(join(web, "vpc.wasm")));
-vpc.addFile("PROGRAM.APX", readFileSync(join(here, "..", "..", session.SESSION_PROGRAM)));
+vpc.addFile("program.elf", readFileSync(join(here, "..", "..", session.SESSION_PROGRAM)));
 process.stderr.write(vpc.launch());
 for (const k of session.SESSION_KEYS.split(" ")) { const [at, name, d] = k.split(":"); vpc.scriptKey(Number(at), Number(d), KEY_NAMES.indexOf(name)); }
 

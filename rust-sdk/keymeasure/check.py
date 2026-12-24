@@ -25,7 +25,7 @@ else:
     args += ['--key', f'{live}:DOWN:3', '--key', f'{live + 1}:BACK:1', '--shot', f'{live + 1.6:.1f}:emu-out/{mode}-table.png', '--key', f'{live + 4}:SHUTTER:0.4']
     t = live + 5.5
 noise = [] if mode == 'poweroff' else ['--key-noise', '3']
-r = subprocess.run([EMU, 'build/KEYS.APX', '--ladder', mode if mode != 'poweroff' else 'last', *noise, '--seconds', str(t),
+r = subprocess.run([EMU, 'build/keys.elf', '--ladder', mode if mode != 'poweroff' else 'last', *noise, '--seconds', str(t),
                     '--wtrace', f'emu-out/{mode}.writes', *args], capture_output=True, text=True, errors='replace')
 log = r.stderr
 open(f'emu-out/{mode}.log', 'w').write(log)

@@ -165,7 +165,7 @@ jobs:
           make -C rust-sdk/example RUST_GCC="$CG" GCCJIT="$WORK/gcc-install/lib/libgccjit.dylib" \
                BACKEND="$CG/target/release/librustc_codegen_gcc.dylib" PREFIX="$PWD/appotech-sdk/toolchain/install"
           E=rust-sdk/example/build/emu; mkdir -p $E
-          emu/target/release/vpcemu rust-sdk/example/build/HELLO.APX \
+          emu/target/release/vpcemu rust-sdk/example/build/hello.elf \
               --seconds 6 --shot 2.5:$E/hello.png --key 3:SHUTTER:0.3 --shot 5.5:$E/hello-panic.png --scale 2 2>&1 | tee $E/hello-emu.log
 
       - name: Sizes
@@ -221,8 +221,6 @@ jobs:
           name: hello-rust
           path: |
             rust-sdk/example/build/*.elf
-            rust-sdk/example/build/*.json
-            rust-sdk/example/build/*.bin
             rust-sdk/example/build/emu/
             logs/
 

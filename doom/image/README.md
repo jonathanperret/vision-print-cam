@@ -1,8 +1,9 @@
 # The DOOM image
 
-`DOOM.APX`, for `/APPS` on a memory card, `tools/ramlaunch.py`, the emulator and its web page. Its source is our fork of the DOOM port,
-[Action_Digital_Kids_Camera_DOOM at commit `f2be410`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/f2be41068652f5dd502b20358bb16f572f1e8366) (GPL v2, see its LICENSE),
-built with `appotech-sdk` at `8f4fb00`; build `726b292c702efab7`. The page's workflow does not build it, so the image is kept here.
+`doom.elf`, for `/APPS` on a memory card, `tools/ramlaunch.py`, the emulator and its web page. Its source is our fork of the DOOM port,
+[Action_Digital_Kids_Camera_DOOM at commit `cf4ca60`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/cf4ca60d53d338fd56cc286f9c156ac602a7daf2) (GPL v2, see its LICENSE),
+built with [`appotech-sdk` at commit `a629caf`](https://github.com/jonathanperret/appotech-sdk/tree/a629cafe61ce81cf1630dde23d5a69df625c659b) and written by this repository's
+[tools/program_file.py](../../tools/program_file.py) and [Makefile](Makefile); build `25fcdd3ecc962636`. The page's workflow does not build it, so the image is kept here.
 
 To rebuild it, from the top folder:
 
@@ -15,7 +16,7 @@ It needs the C toolchain and TinyUSB in `appotech-sdk`, and Python with `pyelfto
 it, then put the new commit in the [Makefile](Makefile) and the commit and build ID here. The build date is in the image, so two builds of
 the same source differ by a few bytes.
 
-This build differs from `769c297270a7a9a8`, the one before it, only in its build ID, date and checksums.
+This build differs from `726b292c702efab7`, the one before it, in the format of its file (`.APX` until 2026-12-24) and one message.
 
 The image holds game data: id Software's shareware DOOM, converted and cut down to E1M1, and the music scores and instrument table taken from
 it. DOOM is © 1993 id Software. The data is covered neither by the GPL nor by our licence; it is included on the strength of id Software's

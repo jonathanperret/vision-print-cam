@@ -26,8 +26,6 @@ te-sync = []
 flash = ["apx-sys/flash"]
 # The memory card (FAT32, exFAT): sd.c, storage.c, fatfs_diskio.c and FatFs of the standalone SDK.
 card = ["apx-sys/card"]
-# Starting another program from the card: app_launch.c and app_launch_tramp.S of the SDK (../launcher/Makefile).
-launch = ["card"]
 # The registers of the two image sensors and of the capture block, all in Rust, without buffers: for a program that has its own.
 sensor = []
 # The two image sensors, ready to use. Needs no C file but the SDK's. Buffers: 230 KB in .screen_buffer, 450 KB in .large_buffer.

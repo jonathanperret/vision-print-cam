@@ -38,7 +38,7 @@ def fingerprint() -> str:
 
 class Handler(SimpleHTTPRequestHandler):
     extensions_map = {**SimpleHTTPRequestHandler.extensions_map, ".wasm": "application/wasm", ".js": "text/javascript",
-                      ".mjs": "text/javascript", ".json": "application/json", ".APX": "application/octet-stream",
+                      ".mjs": "text/javascript", ".json": "application/json", ".elf": "application/octet-stream",
                       ".bin": "application/octet-stream"}
 
     def __init__(self, *args, **kwargs):

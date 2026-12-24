@@ -13,10 +13,10 @@ const wasm = readFileSync(join(root, "emu", "web", "vpc.wasm"));
 // steps: at `at` emulated seconds the console has said `says` since the step before, and the picture is a new one with more than `lit`
 // pixels that are not black. keys: at:NAME:seconds, as vpcemu's --key.
 const RUNS = [
-    { name: "Rust example", file: "rust-sdk/example/build/HELLO.APX", keys: "3:SHUTTER:0.3", steps: [
+    { name: "Rust example", file: "rust-sdk/example/build/hello.elf", keys: "3:SHUTTER:0.3", steps: [
         { at: 2.9, says: "HELLO-RUST: idle", lit: 20000, what: "runs and draws its picture" },
         { at: 5, says: "RUST PANIC: panicked at", lit: 0, what: "SHUTTER makes it panic (message on the console, panic screen)" }] },
-    { name: "Rust demo", file: "rust-sdk/demo/build/DEMO.APX", keys: "3:SHUTTER:0.3", steps: [
+    { name: "Rust demo", file: "rust-sdk/demo/build/demo.elf", keys: "3:SHUTTER:0.3", steps: [
         { at: 2.9, says: "VPC-DEMO: MENU", lit: 20000, what: "shows its menu" },
         { at: 6, says: "VPC-DEMO: FIRE", lit: 20000, what: "SHUTTER opens its FIRE screen" }] },
 ];
@@ -24,7 +24,7 @@ const RUNS = [
 let failures = 0;
 for (const { name, file, keys, steps } of RUNS) {
     const vpc = await Vpc.load(wasm);
-    vpc.addFile("PROGRAM.APX", readFileSync(join(root, file)));
+    vpc.addFile("program.elf", readFileSync(join(root, file)));
     vpc.launch();
     for (const k of keys.split(" ")) { const [at, key, d] = k.split(":"); vpc.scriptKey(Number(at), Number(d), KEY_NAMES.indexOf(key)); }
     let before = vpc.hash(0);

@@ -1,11 +1,13 @@
-//! The kernel's FAT and `.APX` code on the computer, over a card's image. Built and used by ../tools/check_fat.py.
+//! The kernel's code for FAT and programs on the computer, over a card's image. Built and used by ../tools/check_fat.py.
 //!   host IMAGE list FOLDER         one line per entry: long or short name, short name, size, cluster, `d` for a folder
 //!   host IMAGE read FOLDER NAME    the file's contents
-//!   host IMAGE apx FOLDER NAME     checks a program, then loads it and gives the 4 MB of RAM; what no segment covers is 0x5a
+//!   host IMAGE load FOLDER NAME    checks a program, then loads it and gives the 4 MB of RAM; what no piece covers is 0x5a
 #[path = "src/api.rs"]
 mod api;
 #[path = "src/app.rs"]
 mod app;
+#[path = "src/elf.rs"]
+mod elf;
 #[path = "src/fat.rs"]
 mod fat;
 use api::{Entry, Error};
@@ -63,9 +65,10 @@ fn go(arguments: &[String]) -> Result<Vec<u8>, Error> {
     out.resize(4 << 20, 0x5a);
     program.rewind(e.cluster, e.size);
     let there = (out.as_mut_ptr() as usize).wrapping_sub(0x0200_0000);
+    program.header.pieces.iter().for_each(|p| app::clear(p, there));
     disk.1 = 0;
     while !program.read(&mut volume, &mut disk, 64, Some(there))? {}
-    eprintln!("entry {:#x}, {} ranges, {} readings", program.entry, program.ranges.iter().filter(|r| r.end != 0).count(), disk.1);
+    eprintln!("entry {:#x}, {} readings", program.header.entry, disk.1);
     Ok(out)
 }
 

@@ -17,8 +17,8 @@ WRITES = {
     0x9880: '0205c494', 0x9884: '0205c4cc', 0x9888: '0205c4bc', 0x988c: '0205c628', 0x9890: '0205c7c8', 0x9894: '0205c7e4', 0x9898: '0205c608', 0x989c: '0205c610',
     0x880c: '02027f6c 02027f88, watchdog.c', 0x8858: 'clock_pair.S', 0x885c: 'clock_pair.S', 0xa004: 'app_launch.c: USB pull-up',
     0x181c: 'app_launch_tramp.S: caches', 0x180c: 'the same', 0x1814: 'the same', 0x1800: 'the same', 0x2000: 'the same'}
-# Not the kernel's: the RAM's limits, where a program may start, and the second 4 KB of the emptying of the data cache (kernel_jump).
-OTHERS = {0x02000000, 0x02001000, 0x02080000, 0x02400000}
+# Not the kernel's: the RAM's limits and the second 4 KB of the emptying of the data cache (kernel_jump).
+OTHERS = {0x02000000, 0x02001000, 0x02400000}
 
 problems = []
 with open(sys.argv[1], 'rb') as f:

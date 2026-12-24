@@ -21,7 +21,7 @@ TOOLS = HERE.parent / 'apx' / 'tools'
 sys.path.insert(0, str(TOOLS))
 import check_writes as cw
 
-ELF = HERE / 'build' / 'devices.elf'
+ELF = HERE / 'build' / 'devices-linked.elf'
 SILENT = ('lib.rs', 'camera.rs', 'card.rs', 'display.rs', 'flash.rs', 'printer.rs', 'keys.rs', 'console.rs', 'time.rs', 'panic.rs', 'photo.rs',
           'storage.c', 'fatfs_diskio.c', 'ff.c', 'ffunicode.c', 'stock_loops.S')
 cw.IMAGE_ELF, cw.SILENT_FILES = ELF, SILENT

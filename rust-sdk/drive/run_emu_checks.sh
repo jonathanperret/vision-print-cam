@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")"
 mkdir -p emu-out
-EMU="../../emu/target/release/vpcemu build/DRIVE.APX --timer3 --adc1 812 --paper-sensor present --key 3:M:0.15 --key 3.6:UP:0.15 -v"
+EMU="../../emu/target/release/vpcemu build/drive.elf --timer3 --adc1 812 --paper-sensor present --key 3:M:0.15 --key 3.6:UP:0.15 -v"
 $EMU --key 4.3:PRINT:1.5 --seconds 18 --paper emu-out/paper.png > emu-out/card.log 2>&1 &
 $EMU --key 4.3:DOWN:0.15 --key 4.8:SHUTTER:0.15 --key 6:UP:0.2 --key 7:UP:0.2 --seconds 10 --shot 9.8:emu-out/drive.png > emu-out/drive.log 2>&1 &
 wait

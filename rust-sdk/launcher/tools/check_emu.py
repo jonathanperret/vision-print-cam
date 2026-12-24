@@ -8,28 +8,28 @@ driver: these runs say nothing about real cards. Output: emu-out/NAME.log, .png 
 -before.png (before the last key).
 """
 import re
-import struct
 import subprocess
 import sys
-import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-sys.path.insert(0, str(HERE))
+sys.path[:0] = [str(HERE), str(HERE.parents[2] / 'tools')]
+import program_file  # noqa: E402
 from card_image import Card  # noqa: E402
 
 ROOT, OUT = HERE.parents[2], HERE.parent / 'emu-out'
-EMU, LAUNCHER = ROOT / 'emu/target/release/vpcemu', HERE.parent / 'build/LAUNCHER.APX'
-PROGRAMS = {p.name: p for p in [*sorted(ROOT.glob('rust-sdk/*/build/*.APX')), ROOT / 'doom/image/DOOM.APX'] if p.name != 'LAUNCHER.APX'}
-HELLO, DEMO = PROGRAMS['HELLO.APX'].read_bytes(), PROGRAMS['DEMO.APX'].read_bytes()
+EMU, LAUNCHER = ROOT / 'emu/target/release/vpcemu', HERE.parent / 'build/launcher.elf'
+PROGRAMS = {p.name: p for p in [*sorted(ROOT.glob('rust-sdk/*/build/*.elf')), ROOT / 'doom/image/doom.elf']
+            if p.name != 'launcher.elf' and not p.name.endswith('-linked.elf')}
+HELLO, DEMO = PROGRAMS['hello.elf'].read_bytes(), PROGRAMS['demo.elf'].read_bytes()
 KERNEL = 0x023f2000, 0x023f8000
 sessions = {}
 
 
-def session(name, files, keys, expected, seconds, never=(), clip=False, writes=False, folder='APPS', **card):
+def session(name, files, keys, expected, seconds, never=(), clip=False, writes=False, folder='APPS', flags=False, **card):
     """`files`: name -> contents. `keys`: 'TIME:NAME ...'. `expected`: what the log must have, in this order."""
-    sessions[name] = dict(files=files, keys=keys, expected=expected, seconds=seconds, never=never, clip=clip, writes=writes, folder=folder, card=card)
+    sessions[name] = dict(files=files, keys=keys, expected=expected, seconds=seconds, never=never, clip=clip, writes=writes, folder=folder, flags=flags, card=card)
 
 
 def damaged(data):
@@ -38,39 +38,44 @@ def damaged(data):
     return bytes(data)
 
 
-def header(data, at, value):
-    data = bytearray(data)
-    struct.pack_into('<I', data, at, value)
-    struct.pack_into('<I', data, 84, 0)
-    length, = struct.unpack_from('<I', data, 8)
-    struct.pack_into('<I', data, 84, zlib.crc32(data[:length]))
-    return bytes(data)
+def other_board(data):
+    pieces = [(a, c, m, 7) for a, c, m in program_file.parse(data)[3]]
+    return program_file.build(program_file.parse(data)[2], 1, pieces, 'test', 'silvergear')
 
 
+LINKED = b'\x7fELF' + DEMO[4:16] + DEMO[16:28] + bytes(400)       # as the linker's: an ELF file for the camera without our note
 STARTED = ['CPU clock 96000000', 'CPU clock 144000000', 'panel: hardware reset', 'backlight ON']      # by the program: the launcher is gone
-LONG = 'Été à la mer, le grand programme de démonstration.apx'
+LONG = 'Été à la mer, le grand programme de démonstration.elf'
 
 for name, path in PROGRAMS.items():
-    session(f'start {name}', {name: path.read_bytes()}, '2:SHUTTER', ['1 programs', f'starting {name}', *STARTED], 8, writes=name == 'HELLO.APX')
+    session(f'start {name}', {name: path.read_bytes()}, '2:SHUTTER', ['1 programs', f'starting {name}', *STARTED], 8, writes=name == 'hello.elf')
 session('list', {n: p.read_bytes() for n, p in PROGRAMS.items()}, '2:DOWN 2.6:DOWN 3.2:M',
-        [f'{len(PROGRAMS)} programs', 'starting DOOM.APX', *STARTED], 8)
-session('refused', {'a damaged one.apx': damaged(HELLO), 'B.APX': header(HELLO, 24, 0x64636261), 'C.APX': LAUNCHER.read_bytes(), 'D.APX': HELLO[:50000],
-                    'E.APX': HELLO, 'NOTES.TXT': b'x', '._E.APX': b'x' * 4096}, '1.2:SHUTTER 4:DOWN 4.5:DOWN 5:SHUTTER 6:DOWN 6.6:DOWN 7.2:SHUTTER',
-        ['5 programs', 'starting a damaged one.apx', 'a damaged one.apx Err(Damaged)', 'starting C.APX', 'C.APX Err(KernelMemory)', 'starting E.APX', *STARTED], 11)
-session('long name', {'HELLO.APX': HELLO, LONG: DEMO}, '2:DOWN 3:SHUTTER', ['2 programs', f'starting {LONG}', *STARTED, 'VPC-DEMO: start'], 9)
-session('two alike', {'Program one.apx': HELLO, 'Program two.apx': DEMO}, '2:DOWN 3:SHUTTER', ['starting Program two.apx', *STARTED, 'VPC-DEMO: start'], 9)
-session('autoboot short', {'DEMO.APX': DEMO, 'HELLO.APX': HELLO, 'AUTOBOOT.TXT': b'demo.apx\r\n'}, '', ['starting DEMO.APX', *STARTED], 8)
-session('autoboot long', {'HELLO.APX': HELLO, LONG: DEMO, 'Autoboot.txt': b'\xef\xbb\xbf' + LONG.encode()}, '', [f'starting {LONG}', *STARTED], 8)
-session('autoboot stopped', {'DEMO.APX': DEMO, 'AUTOBOOT.TXT': b'DEMO.APX'}, '2:DOWN', ['DEMO.APX Ok'], 7, never=['starting'])
-session('in pieces', {'DEMO.APX': DEMO}, '2:SHUTTER', ['starting DEMO.APX', *STARTED], 8, scatter=True)
-session('FAT16', {'DEMO.APX': DEMO}, '2:SHUTTER', ['starting DEMO.APX', *STARTED], 8, bits=16, spc=4, scatter=True)
-session('FAT12', {'DEMO.APX': DEMO}, '', ['card Err(NoFilesystem), 0 programs'], 3, bits=12)
-session('no folder', {'DEMO.APX': DEMO}, '', ['card Ok(()), 0 programs'], 3, folder='OTHER')
+        [f'{len(PROGRAMS)} programs', 'starting doom.elf', *STARTED], 8)
+session('refused', {'a damaged one.elf': damaged(HELLO), 'b.elf': other_board(HELLO), 'c.elf': LAUNCHER.read_bytes(), 'd.elf': HELLO[:50000], 'e.elf': LINKED,
+                    'f.elf': b'something else', 'g.elf': HELLO, 'NOTES.TXT': b'x', '._g.elf': b'x' * 4096}, '1.2:SHUTTER 4:DOWN 4.5:DOWN 5:SHUTTER 9:UP 9.5:UP 10:UP 11:SHUTTER',
+        ['7 programs', 'starting a damaged one.elf', 'a damaged one.elf Err(Damaged)', 'starting c.elf', 'c.elf Err(KernelMemory)', 'starting g.elf', *STARTED], 15)
+session('refused, reasons', {'b.elf': other_board(HELLO), 'd.elf': HELLO[:50000], 'e.elf': LINKED, 'f.elf': b'something else'}, '',
+        ['4 programs', 'b.elf Err(OtherBoard)', 'd.elf Err(Damaged)', 'e.elf Err(NotOurs)', 'f.elf Err(Format)'], 5)
+# Names: ours are in small letters, any others are as good. An 8.3 name in capitals is a short entry alone.
+session('capitals', {'DEMO.ELF': DEMO}, '2:SHUTTER', ['1 programs', 'starting DEMO.ELF', *STARTED, 'VPC-DEMO: start'], 8, folder='APPS')
+session('small letters, noted by flags', {'demo.elf': DEMO}, '2:SHUTTER', ['1 programs', 'starting demo.elf', *STARTED, 'VPC-DEMO: start'], 8, folder='apps', flags=True)
+session('mixed letters', {'Mixed Case Demo.Elf': DEMO}, '2:SHUTTER', ['1 programs', 'starting Mixed Case Demo.Elf', *STARTED, 'VPC-DEMO: start'], 8, folder='Apps')
+session('autoboot in other letters', {'demo.elf': DEMO, 'hello.elf': HELLO, 'autoboot.txt': b'Demo.ELF\n'}, '', ['starting demo.elf', *STARTED, 'VPC-DEMO: start'], 8, folder='apps')
+session('autoboot of capitals', {'DEMO.ELF': DEMO, 'HELLO.ELF': HELLO, 'AutoBoot.Txt': b'demo.elf'}, '', ['starting DEMO.ELF', *STARTED, 'VPC-DEMO: start'], 8)
+session('long name', {'hello.elf': HELLO, LONG: DEMO}, '2:DOWN 3:SHUTTER', ['2 programs', f'starting {LONG}', *STARTED, 'VPC-DEMO: start'], 9)
+session('two alike', {'Program one.elf': HELLO, 'Program two.elf': DEMO}, '2:DOWN 3:SHUTTER', ['starting Program two.elf', *STARTED, 'VPC-DEMO: start'], 9)
+session('autoboot short', {'demo.elf': DEMO, 'hello.elf': HELLO, 'AUTOBOOT.TXT': b'demo.elf\r\n'}, '', ['starting demo.elf', *STARTED], 8)
+session('autoboot long', {'hello.elf': HELLO, LONG: DEMO, 'Autoboot.txt': b'\xef\xbb\xbf' + LONG.encode()}, '', [f'starting {LONG}', *STARTED], 8)
+session('autoboot stopped', {'demo.elf': DEMO, 'AUTOBOOT.TXT': b'demo.elf'}, '2:DOWN', ['demo.elf Ok'], 7, never=['starting'])
+session('in pieces', {'demo.elf': DEMO}, '2:SHUTTER', ['starting demo.elf', *STARTED], 8, scatter=True)
+session('FAT16', {'demo.elf': DEMO}, '2:SHUTTER', ['starting demo.elf', *STARTED], 8, bits=16, spc=4, scatter=True)
+session('FAT12', {'demo.elf': DEMO}, '', ['card Err(NoFilesystem), 0 programs'], 3, bits=12)
+session('no folder', {'demo.elf': DEMO}, '', ['card Ok(()), 0 programs'], 3, folder='OTHER')
 session('no card', None, '', ['card Err(NoCard), 0 programs'] * 2, 5)
-session('clip', {'DEMO.APX': DEMO}, '2.6:DOWN:0.4 3.8:DOWN:0.4 5.6:SHUTTER:0.4 7.5:SHUTTER:0.4 13:SHUTTER:0.4',
-        ['launcher: build', '1 programs', 'starting DEMO.APX', *STARTED], 19, clip=1)
-session('two clips', {'DEMO.APX': DEMO}, '2.6:DOWN:0.4 3.8:DOWN:0.4 5.6:SHUTTER:0.4 8:DOWN:0.3 10:SHUTTER:0.4 16:SHUTTER:0.4',
-        ['launcher: build', '1 programs', 'starting DEMO.APX', *STARTED], 22, clip=2)
+session('clip', {'demo.elf': DEMO}, '2.6:DOWN:0.4 3.8:DOWN:0.4 5.6:SHUTTER:0.4 7.5:SHUTTER:0.4 13:SHUTTER:0.4',
+        ['launcher: build', '1 programs', 'starting demo.elf', *STARTED], 19, clip=1)
+session('two clips', {'demo.elf': DEMO}, '2.6:DOWN:0.4 3.8:DOWN:0.4 5.6:SHUTTER:0.4 8:DOWN:0.3 10:SHUTTER:0.4 16:SHUTTER:0.4',
+        ['launcher: build', '1 programs', 'starting demo.elf', *STARTED], 22, clip=2)
 
 
 def run(name):
@@ -84,9 +89,9 @@ def run(name):
                         *(f'VIDEO/MOV{n + 1:05}.AVI={OUT / clip}' for n, clip in enumerate(clips))], check=True, capture_output=True)
     elif s['files'] is not None:
         card = Card(**s['card'])
-        folder = card.add(card.root, s['folder'])
+        folder = card.add(card.root, s['folder'], flags=s['flags'])
         for file, data in s['files'].items():
-            card.add(folder, file, data)
+            card.add(folder, file, data, s['flags'])
         card.save(image)
     if image.exists():
         command += ['--sd', image]

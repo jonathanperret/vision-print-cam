@@ -1,5 +1,5 @@
 #!/bin/bash
-# Runs build/DEMO.APX in emu with scripted keys, in four sessions, or only the panic one (./run-emu.sh panic, what the checks run). Host only: no USB, no camera.
+# Runs build/demo.elf in emu with scripted keys, in four sessions, or only the panic one (./run-emu.sh panic, what the checks run). Host only: no USB, no camera.
 #   tour      every screen in turn; screenshots and the sound as WAV
 #   panic     INFO, PRINT held 2.5 s: the deliberate panic and its screen
 #   poweroff  POWER held 3.5 s from the menu: the emulator must stop with "power off"
@@ -8,7 +8,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 EMU=../../emu/target/release/vpcemu
-M=build/DEMO.APX
+M=build/demo.elf
 OUT=build/emu
 mkdir -p $OUT
 keys() { for k in "$@"; do printf -- '--key %s ' "$k"; done; }

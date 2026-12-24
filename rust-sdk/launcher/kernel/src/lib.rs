@@ -8,13 +8,15 @@
 
 mod api;
 mod app;
+mod elf;
 mod fat;
 mod sd;
 mod spr;
 
 use api::{Entry, Error, MORE};
-use app::{Program, RAM_END};
+use app::Program;
 use core::ptr::addr_of_mut;
+use elf::RAM_END;
 use fat::{File, Folder, Volume};
 use sd::Card;
 
@@ -156,14 +158,8 @@ pub extern "C" fn kernel_start(stack: u32) -> ! {
     spr::clear::<0xa004>(0x40);
     let mut unplugged = spr::Timer::start();
 
-    // What the program does not find at zero, if it reserved it: the kernel and the stack.
-    let kernel = kernel_start_address();
-    for range in &k.program.ranges {
-        let mut at = range.start;
-        while at < range.end.min(kernel) {
-            unsafe { (at as *mut u32).write(0) };
-            at += 4;
-        }
+    for piece in &k.program.header.pieces {
+        app::clear(piece, 0);
         spr::feed_watchdog();
         unplugged.ticks();
     }
@@ -184,7 +180,7 @@ pub extern "C" fn kernel_start(stack: u32) -> ! {
     k.card.off();
     unsafe { apx_clock_apply_96() };
     spr::write::<0x880c>(0x5500); // the watchdog off
-    unsafe { kernel_jump(stack, k.program.entry) }
+    unsafe { kernel_jump(stack, k.program.header.entry) }
 }
 
 /// The camera starts again, with the stock firmware: 0x02027f7c.

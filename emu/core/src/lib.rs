@@ -13,6 +13,8 @@ use alloc::vec::Vec;
 use core::fmt;
 
 mod cpu;
+#[path = "../../../rust-sdk/launcher/kernel/src/elf.rs"]
+mod elf;
 pub mod guard;
 mod jpeg;
 mod irq;

@@ -160,7 +160,7 @@ make -C rust-sdk/example ... PREFIX=$M/ctool GCCJIT=$M/jit/libgccjit-stripped.so
 
 ## Remaining steps
 
-- Run the image on the camera (`ramlaunch.py` takes an `.APX` file): minutes, the owner's decision.
+- Run the image on the camera (`ramlaunch.py` takes the `.elf` file): minutes, the owner's decision.
 - Replace the stand-in by a real `or1k` architecture in rustc (about 40 lines plus a rustc build), or keep the stand-in and the
   ten-case check as a regression test: 1 to 2 days for the former.
 - Offer the two rustc_codegen_gcc fixes upstream: half a day. Nothing was sent to anyone.
@@ -264,5 +264,5 @@ Linker script addition (in `example/hello.ld` then; now in `apx/apx.ld`, for any
 Patches: [patches/rustc_codegen_gcc.patch](patches/rustc_codegen_gcc.patch),
 [patches/gcc-or1k-appotech-no-msync.patch](patches/gcc-or1k-appotech-no-msync.patch).
 
-Run: `emu/target/release/vpcemu rust-sdk/example/build/HELLO.APX --seconds 6
+Run: `emu/target/release/vpcemu rust-sdk/example/build/hello.elf --seconds 6
 --shot 2.5:hello.png --key 3:SHUTTER:0.3 --shot 5.5:hello-panic.png --scale 2`

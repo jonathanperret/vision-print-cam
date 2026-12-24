@@ -1,6 +1,6 @@
 # drive: "Sunday Drive", a quiet drive through a small town, for the Vision Print Camera 211646. RAM image.
 #
-#   make        build/drive.elf + build/drive.manifest.json (same format as the other images)
+#   make        build/drive.elf (and build/drive-linked.elf, with the symbols)
 #   make test   the tests of core/ on this machine
 #
 # ../demo/Makefile's: the SDK's speaker driver plays without gaps. The postcard's printer is Rust, in apx. Not built: sensors, flash driver, SD, FatFs, the
@@ -68,7 +68,7 @@ FORCE:
 $(BUILD)/buildid.stamp: FORCE | $(BUILD)
 	@echo $(BUILD_ID) > $@.tmp; if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 $(BUILD)/sdk/debug.o $(BUILD)/sdk/trace.o: $(BUILD)/buildid.stamp
-all: $(BUILD)/drive.manifest.json $(BUILD)/DRIVE.APX
+all: $(BUILD)/drive.elf
 
 $(BUILD) $(BUILD)/sdk $(BUILD)/tusb:
 	mkdir -p $@
@@ -100,27 +100,21 @@ $(RUST_LIB): $(RUST_SRCS)
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 
 # sensorid's link line, with the Rust library in the place of the C program's objects.
-$(BUILD)/drive.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a drive.ld ../apx/apx.ld
+$(BUILD)/drive-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a drive.ld ../apx/apx.ld
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tdrive.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/drive.map -o $@ \
 	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
 	@if $(CROSS)nm $@ | grep -wE '$(FORBIDDEN_SYMBOLS)'; then echo '$@: contains code it must not' >&2; rm -f $@; exit 1; fi
-	@python3 tools/hide_home.py $@
 	$(OBJDUMP) -d $@ > $(BUILD)/drive.disasm
 	$(SIZE) $@
-
-# The reference project's own checks and manifest writer, run from where they are.
-$(BUILD)/drive.manifest.json: $(BUILD)/drive.elf
-	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/drive.clock-check.json
-	python3 $(TOOLS)/manifest.py $< --prefix "$(PREFIX)" --build-id $(BUILD_ID) --vid $(USB_VID) --pid $(USB_PID) \
-	    --opt=$(OPT_SDK) --lto=1 --heap $(HEAP_SIZE) --full-speed 0 --cpu-mhz $(CPU_MHZ) --board $(BOARD)
 
 test:
 	cd core && cargo test
 
-# The same image as one file for the memory card (../../sdboot).
-$(BUILD)/DRIVE.APX: $(BUILD)/drive.manifest.json
-	python3 $(TOOLS)/pack_app.py $< --output $@
+# The program: what is kept in Git, put on a memory card and started. The format is described in program_file.py.
+$(BUILD)/drive.elf: $(BUILD)/drive-linked.elf $(ROOT)/tools/program_file.py
+	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/drive.clock-check.json
+	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID)
 
 clean:
 	rm -rf $(BUILD) target

@@ -79,7 +79,7 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
 
 1. The owner starts the root broker once per work session: `sudo .venv/bin/python tools/camusb.py`. The other tools then run
    without sudo. It passes any SCSI command to those USB ids; it does not protect the flash.
-2. Unmount the card, then `.venv/bin/python tools/ramlaunch.py DIR/build/NAME.APX` (`--dry-run` opens no USB).
+2. Unmount the card, then `.venv/bin/python tools/ramlaunch.py DIR/build/NAME.elf` (`--dry-run` opens no USB).
    It uploads what is in the file and starts it, nothing else.
    It works from stock mode, from a running image of ours, or from the loader.
 3. `tools/apxd.py`: `info`, `logs`, `follow`, `keys [seconds]`, `read ADDR LENGTH [FILE]` (memory, hex), `reboot`.
@@ -99,9 +99,11 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
   it), and merge to main without waiting when the images have not changed or the new code has been seen working on the camera; the suites
   then run on the `check/...` branch after the merge and you fix what they find. Otherwise merge when green.
 - New programs are in Rust, using only the SDK and `rust-sdk/`. Do not add drivers to the C SDK (owner, 2026-12-23).
-- Every program's `make` also makes an `.APX` file (8.3 name) for the card launcher; list: `rust-sdk/launcher/README.md`. It is the only form
-  programs are launched and kept in Git in; **ELF files are not committed** (owner, 2026-12-23): `make` gives them, and GitHub's checks build `devices` from source. `doom/image/DOOM.APX` holds the
-  shareware game data; the owner agreed to keep shareware data in this repository (2026-12-23).
+- Programs are **stripped ELF files, `build/NAME.elf`** (since 2026-12-24; before, `.APX`), made from the linker's output by
+  `tools/program_file.py`, which describes the format. It is the only form programs are launched and kept in Git in. The linker's own output,
+  with symbols and personal paths, is **`build/...-linked.elf` and is never committed** (`.gitignore` refuses it); GitHub's checks build `devices` from
+  source to have it. Our names are in small letters (owner, 2026-12-24), but any case must work wherever a name is read. List:
+  `rust-sdk/launcher/README.md`. `doom/image/doom.elf` holds the shareware game data; the owner agreed to keep shareware data in this repository (2026-12-23).
 - Submodules: `appotech-sdk` (branch `vision-211646` of the owner's fork), `apxtool`
   (unmodified). Push a fork before the commit here that points to it. TinyUSB must be initialised inside `appotech-sdk`.
 - One SDK for everything, `appotech-sdk`, since 2026-12-23 (the DOOM port had its own copy). Two options from that copy are off unless a
@@ -111,7 +113,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
   `rust-sdk/REPORT.md`). Neither is in Git.
 - `.venv/`: `uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools`.
 - The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt and published from main by `.github/workflows/pages.yml`, from
-  committed files only. It runs the committed `.APX` files (`doom/image/DOOM.APX`: rebuilt by `make -C doom/image`); `emu/web/camera.png` is a picture of
+  committed files only. It runs the committed `.elf` files (`doom/image/doom.elf`: rebuilt by `make -C doom/image`); `emu/web/camera.png` is a picture of
   Julien Dorra's mock-up, third-party.
 
 ## Where things are
@@ -122,8 +124,8 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 |---|---|
 | `CAMERA-TESTS.md` | Tests still to run on the camera, and their precautions |
 | `HISTORY.md` | How each result was obtained, in detail, up to 2026-12-23 |
-| **Host tools** `tools/` | `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`) |
-| `emu/` | The emulator, native and in a web page. `vpcemu FILE.APX` for our programs; with no program it boots the flash, the stock firmware by default. No special cases for one program (owner, 2026-12-23). Its README lists the options, and what is measured, inferred or **invented** |
+| **Host tools** `tools/` | `program_file.py` makes and shows program files; `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`) |
+| `emu/` | The emulator, native and in a web page. `vpcemu FILE.elf` for our programs; with no program it boots the flash, the stock firmware by default. No special cases for one program (owner, 2026-12-23). Its README lists the options, and what is measured, inferred or **invented** |
 | `appotech-sdk/` | The SDK all our images build on, the DOOM port included, with research notes (`research/*.md`) |
 | `dumps/` | `stock-flash.bin` (the restore image, sha256 `10a80f9b…987c`; original in `~/Backups/print-camera-211646/`) and `bootrom.bin` |
 | (removed) | Our C programs, in Git only: `c-programs/irqtests/` and `cputests/` (interrupt and CPU tests) up to commit `66027d4`; `preview/` and `photo-print/` (`printer5` until 2026-12-23; sensors and printer) up to `c1ff899`; `printer1` to `printer4` and `sensorid` up to `686abc0`. Notes and results in `re/` |
@@ -138,7 +140,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. The comparison with the other two cameras' firmware was removed on 2026-12-23 (in Git up to commit `305e923`) |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
 | `re/flash-id.md` | The stock firmware does not check the flash chip's ID |
-| `re/usb-entry.md`, `re/video-parser.md`, `re/video-codelaunch.md` | Ways into the stock firmware: USB commands; an AVI file that overruns the video player and runs our OpenRISC code in RAM. **Ran on the camera (2026-12-23): the `--marker` build froze the device without rebooting = our own code running from a card file, no flash write, no loader; the three RAM constants transfer from emu.** `mkcodelaunch.py --lamp` then **lit the lamp on the camera** (our code calls the stock GPIO routines and drives PB0, staying frozen). Then `mkcodelaunch.py OUT.avi APX` **launched a full image of ours — the Rust `demo` — on the camera, flawlessly** (menu drew, keys worked), which **solves the screen** (our images drive the real LCD); the one hardware need was a timer-control write-poll loop (`clock.c` `apx_clock_prepare_spi`, a single `0x9800` write is dropped). The bare compositor band-draw alone does not transfer. `--on-play` defers the trigger from page-open to **playing** the clip (even frame >= 2 lands in buffer A, return slot `0x023fff14`); ran on the camera 2026-12-23 (menu fine on open, froze on play). One script does both small builds and `.APX` launches; `mklaunch.py` was merged into it. Committed card-ready sample: `re/video/MOV00001.AVI` (on-play, starts `rust-sdk/launcher`) |
+| `re/usb-entry.md`, `re/video-parser.md`, `re/video-codelaunch.md` | Ways into the stock firmware: USB commands; an AVI file that overruns the video player and runs our OpenRISC code in RAM. **Ran on the camera (2026-12-23): the `--marker` build froze the device without rebooting = our own code running from a card file, no flash write, no loader; the three RAM constants transfer from emu.** `mkcodelaunch.py --lamp` then **lit the lamp on the camera** (our code calls the stock GPIO routines and drives PB0, staying frozen). Then `mkcodelaunch.py OUT.avi PROGRAM` **launched a full image of ours — the Rust `demo` — on the camera, flawlessly** (menu drew, keys worked), which **solves the screen** (our images drive the real LCD); the one hardware need was a timer-control write-poll loop (`clock.c` `apx_clock_prepare_spi`, a single `0x9800` write is dropped). The bare compositor band-draw alone does not transfer. `--on-play` defers the trigger from page-open to **playing** the clip (even frame >= 2 lands in buffer A, return slot `0x023fff14`); ran on the camera 2026-12-23 (menu fine on open, froze on play). One script does both small builds and launches of programs; `mklaunch.py` was merged into it. Committed card-ready sample: `re/video/MOV00001.AVI` (on-play, starts `rust-sdk/launcher`) |
 | `apxtool/` | Third-party: the USB host library |
 
 ## Not done

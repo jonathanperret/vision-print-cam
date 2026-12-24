@@ -1,3 +1,4 @@
 target/
-build/
+build/*
+!build/keys.elf
 emu-out/

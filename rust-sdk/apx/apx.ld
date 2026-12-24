@@ -6,11 +6,12 @@
  *   0x02210000  LCD_DMA     64K  the display driver's working memory
  *   0x02220000  EXTRA_RAM  768K  what does not fit in RUNTIME: some SDK drivers, TinyUSB, the Rust code and tables, the SDK's .extra_bss,
  *                                then the screen buffers
- *   0x022e0000  CODEC_RAM 1152K  optional: .jpeg_buffer, the name by which the SDK's manifest.py reserves this range; any large buffer
+ *   0x022e0000  CODEC_RAM 1152K  optional: .jpeg_buffer, any large buffer (the name is the SDK's)
  *   0x02080000  LOW_RAM    512K  optional: .large_buffer
  *
- * A program without an optional range gives it a length of 0: the section stays empty, nothing is reserved, and putting something in it by
- * mistake fails the link. RAM that is NOLOAD here is cleared by whatever starts the program (.bss by the SDK's start-up code). */
+ * A program without an optional range gives it a length of 0: the section stays empty, and putting something in it by mistake fails
+ * the link. .bss and .extra_bss are cleared. The other NOLOAD sections are not: they start with whatever was in the RAM, and so does a Rust
+ * static put in one of them, whatever its initial value says. The list is in tools/program_file.py. */
 ENTRY(_start)
 MEMORY { RUNTIME (rwx) : ORIGIN = 0x02180000, LENGTH = 128K
          STACK (rw) : ORIGIN = 0x02200000, LENGTH = 16K

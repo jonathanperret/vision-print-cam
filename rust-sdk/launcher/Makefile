@@ -1,5 +1,5 @@
 # The launcher: a Rust RAM image that lists the memory card's APPS folder and starts the programs in it. Build only.
-#   make        build/LAUNCHER.APX (also build/launcher.elf and its manifest)
+#   make        build/launcher.elf (and build/launcher-linked.elf, with the symbols)
 # From ../devices/Makefile, without the C drivers of the flash and the card: the card is the business of kernel/, a program of its own that is
 # linked first, by itself, then put in the image as it is.
 ROOT    := $(abspath ../..)
@@ -67,7 +67,7 @@ FORCE:
 $(BUILD)/buildid.stamp: FORCE | $(BUILD)
 	@echo $(BUILD_ID) > $@.tmp; if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 $(BUILD)/sdk/debug.o $(BUILD)/sdk/trace.o: $(BUILD)/buildid.stamp
-all: $(BUILD)/$(NAME).manifest.json $(BUILD)/LAUNCHER.APX
+all: $(BUILD)/launcher.elf
 
 $(BUILD) $(BUILD)/sdk $(BUILD)/tusb:
 	mkdir -p $@
@@ -105,7 +105,7 @@ $(KERNEL_LIB): $(KERNEL_SRCS)
 
 # Whatever it needs that is not here stops the link. The SDK's clock change is here, and so in the image twice.
 KERNEL_CALLS := kernel_mount kernel_open_folder kernel_next kernel_find kernel_read kernel_check kernel_check_more kernel_card_off
-$(BUILD)/kernel.elf: $(KERNEL_LIB) $(BUILD)/sdk/clock_pair.o $(BUILD)/sdk/hwmuldiv.o kernel/kernel.ld tools/check_kernel.py
+$(BUILD)/kernel-linked.elf: $(KERNEL_LIB) $(BUILD)/sdk/clock_pair.o $(BUILD)/sdk/hwmuldiv.o kernel/kernel.ld tools/check_kernel.py
 	$(CROSS)ld -EL -Tkernel/kernel.ld --no-warn-rwx-segments --gc-sections -e kernel_start $(addprefix -u ,$(KERNEL_CALLS)) \
 	    -Map $(BUILD)/kernel.map -o $@ $(KERNEL_LIB) $(BUILD)/sdk/clock_pair.o $(BUILD)/sdk/hwmuldiv.o
 	python3 $(TOOLS)/check_clock_elf.py $@ --output $(BUILD)/kernel.clock-check.json
@@ -114,29 +114,24 @@ $(BUILD)/kernel.elf: $(KERNEL_LIB) $(BUILD)/sdk/clock_pair.o $(BUILD)/sdk/hwmuld
 	$(SIZE) $@
 
 # Its contents, and the addresses of its functions for the menu.
-$(BUILD)/kernel.o: $(BUILD)/kernel.elf
+$(BUILD)/kernel.o: $(BUILD)/kernel-linked.elf
 	$(CROSS)objcopy -O binary $< $(BUILD)/kernel.bin
 	printf '.nodelay\n.section .kernel,"ax"\n.incbin "$(BUILD)/kernel.bin"\n' | $(CC) $(COMMON) -x assembler -c - -o $@
-$(BUILD)/kernel-names.ld: $(BUILD)/kernel.elf
+$(BUILD)/kernel-names.ld: $(BUILD)/kernel-linked.elf
 	$(CROSS)nm $< | awk '$$3 ~ /^(kernel_[a-z_]*|__kernel_start|__kernel_end)$$/ { print $$3 " = 0x" $$1 ";" }' > $@
 
-$(BUILD)/$(NAME).elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a $(BUILD)/kernel.o $(BUILD)/kernel-names.ld launcher.ld
+$(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a $(BUILD)/kernel.o $(BUILD)/kernel-names.ld launcher.ld
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tlauncher.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/$(NAME).map -o $@ \
 	    $(BUILD)/kernel-names.ld $(BUILD)/kernel.o $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
 	@if $(CROSS)nm $@ | grep -wE '$(FORBIDDEN_SYMBOLS)'; then echo '$@: contains code it must not (see the top of the Makefile)' >&2; rm -f $@; exit 1; fi
-	@python3 ../devices/tools/hide_home.py $@
 	$(OBJDUMP) -d $@ > $(BUILD)/$(NAME).disasm
 	$(SIZE) $@
 
-$(BUILD)/$(NAME).manifest.json: $(BUILD)/$(NAME).elf
+# The program: what is kept in Git, put on a memory card and started. The format is described in program_file.py.
+$(BUILD)/launcher.elf: $(BUILD)/$(NAME)-linked.elf $(ROOT)/tools/program_file.py
 	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/$(NAME).clock-check.json
-	python3 $(TOOLS)/manifest.py $< --prefix "$(PREFIX)" --build-id $(BUILD_ID) --vid $(USB_VID) --pid $(USB_PID) \
-	    --opt=$(OPT_SDK) --lto=1 --heap $(HEAP_SIZE) --full-speed 0 --cpu-mhz $(CPU_MHZ) --board $(BOARD)
-
-# The same image as one file.
-$(BUILD)/LAUNCHER.APX: $(BUILD)/$(NAME).manifest.json
-	python3 $(TOOLS)/pack_app.py $< --output $@
+	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID)
 
 clean:
 	rm -rf $(BUILD) target

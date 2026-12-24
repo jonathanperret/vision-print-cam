@@ -13,12 +13,14 @@ pub enum Error {
     NotFound = 4,
     /// The file system or the file contradicts itself, or a checksum is wrong.
     Damaged = 5,
-    /// Not an `.APX` file.
+    /// Not an ELF file for the camera.
     Format = 6,
-    /// An `.APX` for another camera.
+    /// A program for another camera.
     OtherBoard = 7,
     /// Its data or variables would cover the kernel or its stack.
     KernelMemory = 8,
+    /// An ELF file for the camera, but without the note our `make` puts in (tools/program_file.py).
+    NotOurs = 9,
 }
 
 /// The longest name: 255 UTF-16 units, at most three bytes of UTF-8 each.

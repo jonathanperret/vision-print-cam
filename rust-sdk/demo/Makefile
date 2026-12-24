@@ -1,7 +1,7 @@
 # vpc-demo: a Rust RAM image for the Vision Print Camera 211646 (five screens, sound), linked with the C SDK. Build only.
 #
 #   make RUST_GCC=/path/to/rustc_codegen_gcc GCCJIT=/path/to/cross/libgccjit.so
-#       build/vpc-demo.elf + build/vpc-demo.manifest.json (same format as the DOOM and sensorid builds)
+#       build/demo.elf (and build/vpc-demo-linked.elf, with the symbols)
 #
 # The same as ../example/Makefile but for: the SDK's speaker driver (audio.c) is built, the heap is 48 KiB, the build id goes to
 # the Rust code (APX_BUILD_ID), and there is no C half of a calling-convention check.
@@ -69,7 +69,7 @@ FORCE:
 $(BUILD)/buildid.stamp: FORCE | $(BUILD)
 	@echo $(BUILD_ID) > $@.tmp; if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 $(BUILD)/sdk/debug.o $(BUILD)/sdk/trace.o: $(BUILD)/buildid.stamp
-all: $(BUILD)/vpc-demo.manifest.json $(BUILD)/DEMO.APX
+all: $(BUILD)/demo.elf
 
 $(BUILD) $(BUILD)/sdk $(BUILD)/tusb:
 	mkdir -p $@
@@ -101,23 +101,17 @@ $(RUST_LIB): $(RUST_SRCS)
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 
 # sensorid's link line, with the Rust library in the place of the C program's objects.
-$(BUILD)/vpc-demo.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a demo.ld ../apx/apx.ld
+$(BUILD)/vpc-demo-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a demo.ld ../apx/apx.ld
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tdemo.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/vpc-demo.map -o $@ \
 	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
-	@python3 ../devices/tools/hide_home.py $@
 	$(OBJDUMP) -d $@ > $(BUILD)/vpc-demo.disasm
 	$(SIZE) $@
 
-# The reference project's own checks and manifest writer, run from where they are.
-$(BUILD)/vpc-demo.manifest.json: $(BUILD)/vpc-demo.elf
+# The program: what is kept in Git, put on a memory card and started. The format is described in program_file.py.
+$(BUILD)/demo.elf: $(BUILD)/vpc-demo-linked.elf $(ROOT)/tools/program_file.py
 	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/vpc-demo.clock-check.json
-	python3 $(TOOLS)/manifest.py $< --prefix "$(PREFIX)" --build-id $(BUILD_ID) --vid $(USB_VID) --pid $(USB_PID) \
-	    --opt=$(OPT_SDK) --lto=1 --heap $(HEAP_SIZE) --full-speed 0 --cpu-mhz $(CPU_MHZ) --board $(BOARD)
-
-# The same image as one file for the memory card (../../sdboot).
-$(BUILD)/DEMO.APX: $(BUILD)/vpc-demo.manifest.json
-	python3 $(TOOLS)/pack_app.py $< --output $@
+	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID)
 
 clean:
 	rm -rf $(BUILD) target

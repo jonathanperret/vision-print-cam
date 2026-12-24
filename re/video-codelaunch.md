@@ -11,7 +11,7 @@ ours booted** (2026-12-23, below).
 > is our own code running in RAM from a single file: the redirect lands and our code holds the CPU (see **On the camera** below). The
 > three RAM constants (below) transfer from the emulator unchanged. And it can **drive hardware**: `mkcodelaunch.py --lamp` called the
 > stock GPIO routines and **lit the lamp** on the camera while staying frozen. Strongest of all, it can **launch a whole image of
-> ours**: a crafted AVI (`mkcodelaunch.py` with the `.APX`) **booted the full Rust `demo` on the camera** — its menu drew and the keys worked,
+> ours**: a crafted AVI (`mkcodelaunch.py` with the program's file) **booted the full Rust `demo` on the camera** — its menu drew and the keys worked,
 > flawlessly (owner, 2026-12-23) — which also **solves the screen**, since our own images run the real LCD path. The one
 > hardware-specific need is normalising the clock timer in a write-poll loop (below). Power off at the
 > first unexpected behaviour.
@@ -21,11 +21,11 @@ It builds the AVI with `video/mkcodelaunch.py`, boots the stock firmware to Play
 (no exceptions, the marker `0xdeadbeef` at `0x023a0000`, and the six bands dark→light in the screenshot). `mkcodelaunch.py OUT.avi`
 writes the file on its own; `--marker` builds the minimal version (write the marker, feed the watchdog, spin) and `--lamp` builds one
 that lights the lamp (PB0) through the stock GPIO helpers instead of the screen draw. All three keep the camera's watchdog fed.
-One script does everything (`mkcodelaunch.py`): give it an `.APX` path and it launches that whole image instead of a small build
+One script does everything (`mkcodelaunch.py`): give it a program (`NAME.elf`) and it launches that whole image instead of a small build
 (see **Launching one of our own images**), and `--on-play` fires on play instead of on page open (see **Triggering on play**).
 
 `video/MOV00001.AVI` is the committed sample (deterministic): it starts **the launcher** (`rust-sdk/launcher`), which lists the card's
-`APPS` folder. Built by `mkcodelaunch.py MOV00001.AVI rust-sdk/launcher/build/LAUNCHER.APX --on-play`. Copy it to `VIDEO/MOV00001.AVI`, open
+`APPS` folder. Built by `mkcodelaunch.py MOV00001.AVI rust-sdk/launcher/build/launcher.elf --on-play`. Copy it to `VIDEO/MOV00001.AVI`, open
 Play Back, **play the clip**. This ran on the camera (owner, 2026-12-24), before the preview's chunk was aligned (below). With
 it aligned, the preview is clean and the launcher starts, both on the camera (owner, 2026-12-24). The first sample, which started the Rust `demo`, ran on the camera too.
 The present file holds the launcher with its own card reading (`rust-sdk/launcher/kernel`); this exact build has run in `emu` only.
@@ -127,7 +127,7 @@ and the numbers both carry over.
 ## Triggering on play instead of on page open (`--on-play`)
 
 By default the oversized chunk is **frame 0**, so the overrun fires the instant the Play Back page opens — opening the page reads
-frame 0 as its preview. `--on-play` (for a small build or an `.APX` launch alike) instead makes frame 0 a real thumbnail picture and
+frame 0 as its preview. `--on-play` (for a small build or a program alike) instead makes frame 0 a real thumbnail picture and
 puts the oversized chunk on a **later frame**, so nothing happens until the clip is actually *played*. The `run_codelaunch_check.sh`
 on-play case fires on play with 0 exceptions and the marker set, and stays quiet when the page is only opened.
 
@@ -207,9 +207,9 @@ hardware, avoiding the compositor entirely. The call mechanism (`jabs`/`_call`, 
 silicon.
 
 **Launching one of our own images — done, flawlessly.** The strongest result, and the one that solves the screen: instead of driving
-the LCD from the stub, let the overrun deposit a whole `.APX` image into RAM and jump to its entry. The file data maps linearly to RAM,
-so an image laid out at its own load addresses is placed by the read itself. `mkcodelaunch.py OUT.avi APX` builds this from any
-image via `tools/ramlaunch.py`'s `load_apx`: zero-fill (cookies in the 2026-12-23 camera build), overlay each image range verbatim (zeroed BSS included), a small stub at
+the LCD from the stub, let the overrun deposit a whole program into RAM and jump to its entry. The file data maps linearly to RAM,
+so an image laid out at its own load addresses is placed by the read itself. `mkcodelaunch.py OUT.avi PROGRAM` builds this from any
+image via `tools/program_file.py`: zero-fill (cookies in the 2026-12-23 camera build), overlay each image range verbatim (zeroed BSS included), a small stub at
 `0x02152000` that jumps to the entry. On the camera (owner, 2026-12-23) a crafted AVI **booted the full Rust `demo`** (`rust-sdk/demo/`)
 — its "Rust on the JT5295" menu drew and the keys drove it. Because our images run the real LCD path, there is no compositor to
 misfire: **the screen is solved.**
@@ -246,7 +246,7 @@ the silicon, control reaches our code before any decode, and the decoder never s
 
 ## Reading the camera's own stack (`--capture`)
 
-`mkcodelaunch.py OUT.avi rust-sdk/demo/build/DEMO.APX --capture` (add `--on-play` for the other trigger) launches the demo as before,
+`mkcodelaunch.py OUT.avi rust-sdk/demo/build/demo.elf --capture` (add `--on-play` for the other trigger) launches the demo as before,
 but the stub first saves, at `0x023f0000`:
 
 | Offset | What |

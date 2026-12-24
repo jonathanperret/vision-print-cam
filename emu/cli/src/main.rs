@@ -79,13 +79,13 @@ fn die(message: impl AsRef<str>) -> ! {
 }
 fn usage() -> ! {
     eprint!(
-        "usage: vpcemu [FILE.APX] [options]\n\
+        "usage: vpcemu [FILE.elf] [options]\n\
          What the camera starts with:\n\
-         \x20 FILE.APX              a program: its RAM contents and entry point, started as the USB loader would\n\
-         \x20 --ram ADDR:FILE       initial RAM contents, address in hex (repeatable; after FILE.APX's)\n\
-         \x20 --entry ADDR          where to start, in hex (default: FILE.APX's entry point)\n\
+         \x20 FILE.elf              a program: its RAM contents and entry point, started as tools/ramlaunch.py does\n\
+         \x20 --ram ADDR:FILE       initial RAM contents, address in hex (repeatable; after FILE.elf's)\n\
+         \x20 --entry ADDR          where to start, in hex (default: FILE.elf's entry point)\n\
          \x20 --flash FILE          contents of the flash (default dumps/stock-flash.bin; the file is never written)\n\
-         \x20 Without FILE.APX or --entry the camera is switched on: the BootROM starts what is in the flash.\n\
+         \x20 Without FILE.elf or --entry the camera is switched on: the BootROM starts what is in the flash.\n\
          Options:\n\
          \x20 --seconds N           emulated seconds to run (default 10)\n\
          \x20 --shot T:FILE.png     screenshot at emulated time T (repeatable)\n\
@@ -587,8 +587,8 @@ fn main() {
     let mut entry = entry_at;
     if let Some(program) = &program {
         eprintln!("launching {}", program);
-        let apx = fs::read(program).unwrap_or_else(|_| die(format!("cannot open {}", program)));
-        let own = launch::load(&mut emu, &apx, &mut |line| eprintln!("{}", line)).unwrap_or_else(|e| die(format!("{}: {}", program, e)));
+        let file = fs::read(program).unwrap_or_else(|_| die(format!("cannot open {}", program)));
+        let own = launch::load(&mut emu, &file, &mut |line| eprintln!("{}", line)).unwrap_or_else(|e| die(format!("{}: {}", program, e)));
         entry = entry.or(Some(own));
     }
     for (address, data) in &ram {

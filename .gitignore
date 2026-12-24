@@ -25,12 +25,11 @@ logs/*
 # the DOOM port, downloaded by doom/image/Makefile
 doom/image/build/
 
-# our images (c-programs/, rust-sdk/): build outputs, emulator runs, and listings quoted from the stock firmware
-*/build/
-*.elf
-c-programs/*/build/
+# our images (rust-sdk/): emulator runs, and listings quoted from the stock firmware. Build outputs are in each program's .gitignore, which
+# lets one file through: build/NAME.elf, the program itself, stripped by tools/program_file.py. What the linker wrote, with symbols and
+# source paths, is build/NAME-linked.elf and never goes into Git.
+*-linked.elf
 */emu-out/
-c-programs/*/emu-out/
 */stock-listing.txt
 re/**/*stock-listing.txt
 .vscode/

@@ -1,6 +1,6 @@
 # preview-rs: the live picture of the image sensors of the Vision Print Camera 211646, in Rust over the C SDK. Build only.
 #
-#   make        build/preview-rs.elf + build/preview-rs.manifest.json (same format as the DOOM, preview and vpc-demo builds)
+#   make        build/previewr.elf (and build/preview-rs-linked.elf, with the symbols)
 #
 # The C side is the standalone SDK (../../appotech-sdk, which has the panel's TE sync), the same
 # files, flags and defines. Deliberately NOT built, as there: camera.c and camera_files.c (the Action Vision path pulses PD0, a motor
@@ -66,7 +66,7 @@ FORCE:
 $(BUILD)/buildid.stamp: FORCE | $(BUILD)
 	@echo $(BUILD_ID) > $@.tmp; if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 $(BUILD)/sdk/debug.o $(BUILD)/sdk/trace.o: $(BUILD)/buildid.stamp
-all: $(BUILD)/$(NAME).manifest.json $(BUILD)/PREVIEWR.APX
+all: $(BUILD)/previewr.elf
 
 $(BUILD) $(BUILD)/sdk $(BUILD)/tusb:
 	mkdir -p $@
@@ -100,21 +100,17 @@ $(RUST_LIB): $(RUST_SRCS) $(BUILD)/tables.stamp $(BUILD)/buildid.stamp
 	    cargo +$(TOOLCHAIN) build $(if $(filter release,$(PROFILE)),--release) --target $(TARGET_JSON) \
 	    -Zbuild-std=core,alloc,compiler_builtins -Zjson-target-spec
 
-$(BUILD)/$(NAME).elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a preview.ld ../apx/apx.ld
+$(BUILD)/$(NAME)-linked.elf: $(BUILD)/sdk/startup.o $(RUST_LIB) $(BUILD)/libappotech.a preview.ld ../apx/apx.ld
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Tpreview.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/$(NAME).map -o $@ \
 	    $(BUILD)/sdk/startup.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
 	$(OBJDUMP) -d $@ > $(BUILD)/$(NAME).disasm
 	$(SIZE) $@
 
-$(BUILD)/$(NAME).manifest.json: $(BUILD)/$(NAME).elf
+# The program: what is kept in Git, put on a memory card and started. The format is described in program_file.py.
+$(BUILD)/previewr.elf: $(BUILD)/$(NAME)-linked.elf $(ROOT)/tools/program_file.py
 	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/$(NAME).clock-check.json
-	python3 $(TOOLS)/manifest.py $< --prefix "$(PREFIX)" --build-id $(BUILD_ID) --vid $(USB_VID) --pid $(USB_PID) \
-	    --opt=$(OPT_SDK) --lto=1 --heap $(HEAP_SIZE) --full-speed 0 --cpu-mhz $(CPU_MHZ) --board $(BOARD)
-
-# The same image as one file for the memory card (../../sdboot).
-$(BUILD)/PREVIEWR.APX: $(BUILD)/$(NAME).manifest.json
-	python3 $(TOOLS)/pack_app.py $< --output $@
+	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID)
 
 clean:
 	rm -rf $(BUILD) target

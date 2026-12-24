@@ -46,17 +46,17 @@ the same being back.
 ## Build and launch
 
 ```sh
-make -C rust-sdk/pd1000                                    # build/pd1000.elf + build/PD1000.APX (Rust toolchain: ../toolchain)
-.venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/PD1000.APX    # the owner's decision, with the broker running
+make -C rust-sdk/pd1000                                    # build/pd1000.elf (Rust toolchain: ../toolchain)
+.venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/pd1000.elf    # the owner's decision, with the broker running
 ```
 
-The built image is in Git (`build/PD1000.APX`; build `7ff302303b9fe4c8`, rebuilt on 2026-12-23 with sensor selector 0 switched on and the printer's pins set up for a start from the flash (in an emulated one it takes a shot and prints it) and with `apx`'s sensor and printer code instead of the C files, and since with the UART on no pin; ran on the camera the same day, below), so the launch needs no toolchain.
+The built image is in Git (`build/pd1000.elf`; build `54f60863b9a662db`; until the change of file format of 2026-12-24 `7ff302303b9fe4c8`, rebuilt on 2026-12-23 with sensor selector 0 switched on and the printer's pins set up for a start from the flash (in an emulated one it takes a shot and prints it) and with `apx`'s sensor and printer code instead of the C files, and since with the UART on no pin; ran on the camera the same day, below), so the launch needs no toolchain.
 Nothing goes to the flash or the card; a power cycle brings the stock firmware back. In the emulator:
 
 ```sh
 python3 tools/gen_scene.py busy /tmp/busy.pgm
 VPCEMU_TIMER3=1 VPCEMU_TE_MS=16.7 VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_PAPER=present VPCEMU_ADC1=812 \
-  ../../emu/target/release/vpcemu build/PD1000.APX --scene /tmp/busy.pgm --key 5:SHUTTER:0.2 \
+  ../../emu/target/release/vpcemu build/pd1000.elf --scene /tmp/busy.pgm --key 5:SHUTTER:0.2 \
   --seconds 25 --paper /tmp/paper.png --wav /tmp/sound.wav --shot-every 1:/tmp/s -v
 ```
 

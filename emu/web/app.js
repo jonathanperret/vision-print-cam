@@ -5,7 +5,7 @@ const $ = id => document.getElementById(id);
 const canvas = $("screen"), context = canvas.getContext("2d", { alpha: false });
 const image = context.createImageData(VIEW_W, VIEW_H);
 /** The images the page can run, chosen with ?prog=NAME or the menu in the bar (the first by default). `files`: what is
- *  fetched for it from assets/ (copy-assets.sh): its .APX file, or the dumps the stock firmware boots from. `lab`: the
+ *  fetched for it from assets/ (copy-assets.sh): its .elf file, or the dumps the stock firmware boots from. `lab`: the
  *  emulator's bench models for it (emu/core/src/lab.rs); every image gets the paper strip, so whatever drives the printer
  *  shows its paper. `keyboard`: computer keys that differ from KEYBOARD below. `ladder`: how
  *  keys held together read, see README.md (default: the last one pressed). `hidden`: not in the menu, only reachable by ?prog= (and its files are only copied for the local page). */
@@ -19,19 +19,19 @@ const PRINTER_LAB = "SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6
  *  test scene: see "scene" below) and the panel's TE line. */
 const PD1000_LAB = PRINTER_LAB.replace("9094=00000080", "9090=0000008f,9094=00000080") + ";SENSOR=1;DVP=1;TE_MS=16.7";
 const PROGRAMS = {
-    doom: { label: "DOOM", files: ["DOOM.APX"], lab: PAPER,
+    doom: { label: "DOOM", files: ["doom.elf"], lab: PAPER,
         note: "DOOM, first map of the shareware episode: any key opens the menu, Space chooses. Up and Down arrows (UP, DOWN) walk, Left and " +
               "Right (BACK, M) turn, Space (SHUTTER) fires, Return (PRINT) opens doors, Esc (POWER) changes weapon, or opens the menu if held." },
-    rust: { label: "Rust hello", files: ["HELLO.APX"], lab: PAPER },
-    demo: { label: "Rust demo", files: ["DEMO.APX"], lab: PAPER },
-    pd1000: { label: "Pocket Dimensional 1000", files: ["PD1000.APX"], lab: PD1000_LAB, scene: true,
+    rust: { label: "Rust hello", files: ["hello.elf"], lab: PAPER },
+    demo: { label: "Rust demo", files: ["demo.elf"], lab: PAPER },
+    pd1000: { label: "Pocket Dimensional 1000", files: ["pd1000.elf"], lab: PD1000_LAB, scene: true,
         note: "Pocket Dimensional 1000 (Julien Dorra's photographic hunt): aim the reticle at a detailed thing that stands out " +
               "from a plainer background, and hold it there until the corner gauge fills and the HUD turns green (PRESENCE DETECTED); " +
               "the test scene drifts from one such place to the next by itself. Then SHUTTER (Space) develops the shot and shows its " +
               "readings: PRINT (Return) prints the receipt above the camera, another key drops it. Right arrow (M) switches English / " +
               "French (hold 1 s: sound), Left arrow (BACK) held 1 s: the other lens. The camera's picture reaches the emulated " +
               "sensor in grey; the paper's darkness curve is invented." },
-    drive: { label: "Sunday Drive", files: ["DRIVE.APX"], lab: PRINTER_LAB, ladder: "own",
+    drive: { label: "Sunday Drive", files: ["drive.elf"], lab: PRINTER_LAB, ladder: "own",
         keyboard: { ArrowRight: 5, KeyD: 5 },     // the right key steers here
         note: "Sunday Drive, in French: any key, then ROULER with Space. Up arrow or W (UP) goes, and once more cruises faster; Down arrow " +
               "or S (DOWN) brakes, and pressed again backs up; Left and Right (BACK and PRINT) steer, or choose the way before a " +

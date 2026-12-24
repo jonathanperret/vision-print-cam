@@ -26,6 +26,7 @@ fn result(code: u32) -> Result<(), Error> {
         6 => Error::Format,
         7 => Error::OtherBoard,
         8 => Error::KernelMemory,
+        9 => Error::NotOurs,
         _ => Error::Damaged,
     })
 }

@@ -7,7 +7,7 @@ set -eu
 cd "$(dirname "$0")"
 mkdir -p emu-out
 python3 tools/gen_scene.py busy emu-out/busy.pgm
-../../emu/target/release/vpcemu build/PD1000.APX --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812 --paper-sensor present \
+../../emu/target/release/vpcemu build/pd1000.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812 --paper-sensor present \
     --key 6.5:SHUTTER:0.2 --key 12:PRINT:0.2 --shot 11.4:emu-out/offer.png --shot 24:emu-out/result.png --paper emu-out/paper.png \
     --seconds 25 -v > emu-out/game.log 2>&1 || true
 grep "PD1000: \(shot\|print\)" emu-out/game.log

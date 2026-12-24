@@ -29,7 +29,7 @@ export class Vpc {
         this.bytes(pointer, data.length).set(data);
         return pointer;
     }
-    /** A program (*.APX), or bootrom.bin and *flash.bin to boot from the flash. */
+    /** A program (*.elf), or bootrom.bin and *flash.bin to boot from the flash. */
     addFile(name, data) {
         const n = this.encoder.encode(name), np = this.give(n), dp = this.give(data);
         this.x.vpc_add_file(np, n.length, dp, data.length);

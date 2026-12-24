@@ -3,7 +3,7 @@
 The rules come from the C programs photo-print and preview, whose drivers apx's printhead.rs, sensor.rs and capture.rs are ports of (in Git
 up to commit c1ff899); "printer4" and the like below are the steps before them.
 
-    VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu IMAGE.APX ... | python3 check_writes.py aggregate out.json window|refuse|abort
+    VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu IMAGE.elf ... | python3 check_writes.py aggregate out.json window|refuse|abort
     python3 check_writes.py report --image emu-out/printer3-*.json
     python3 check_writes.py list emu-out/printer3-*.json          every write site with its PC
     python3 check_writes.py phases emu-out/printer3-*.json        the motor phase sequence over time, against the stock table
@@ -39,7 +39,7 @@ value written. `report` names the function of every PC with addr2line and checks
   * end of run against start of run, every pin register: only PA9 (this experiment), PA7's level bit (written back as read while an input), the screen's pins (PC5..PC12,
     PE1..PE4) and the sensor's bank D pins PD1..PD15 (set up by the sensor start) differ.
 
-    VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu IMAGE.APX ... | python3 check_writes.py aggregate out.json [expect]
+    VPCEMU_WTRACE=/dev/stdout ../../emu/target/release/vpcemu IMAGE.elf ... | python3 check_writes.py aggregate out.json [expect]
 expect = "steps:H1,H2,..." (one PB6 window per press, H half-steps in each: print + feed), "any" (windows and half-steps not counted), "refuse" (PB6 must not be written, bank A config
 writes allowed) or "abort" (no write from printhead.rs but pst_strobe_low: PA9 low).
 

@@ -8,7 +8,7 @@
 
 The image copies one complete frame aside (before it draws its text on it): frame 30 after every sensor start, and the next frame
 whenever BACK is pressed. This script reads that copy with the debug link's ordinary memory reads, 4096 bytes at a time: the header
-`preview_snapshot` (found by its symbol in build/preview-rs.elf, so the ELF must be the build that is running: the build ids are compared),
+`preview_snapshot` (found by its symbol in build/preview-rs-linked.elf, which must be the build that is running: the build ids are compared),
 then the pixels, then the header again to see that the copy did not change meanwhile. It changes nothing on the camera.
 
 USB use is exactly that of tools/apxd.py (the same client from apxtool). The preview loses a few frames while it answers.
@@ -18,8 +18,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-ELF = HERE / 'build' / 'preview-rs.elf'
-APX = HERE / 'build' / 'PREVIEWR.APX'
+ELF = HERE / 'build' / 'preview-rs-linked.elf'
+PROGRAM = HERE / 'build' / 'previewr.elf'
 NM = ROOT / 'appotech-sdk' / 'toolchain' / 'install' / 'bin' / 'or1k-appotech-elf-nm'
 MAGIC = 0x53435056      # "VPCS"
 RAM_BASE, RAM_SIZE = 0x02000000, 0x00400000
@@ -41,7 +41,9 @@ def usb_reader():
     from apxtool.debug import DebugClient, USBTransport
     client = DebugClient(USBTransport(timeout_ms=2000))
     info = client.info()
-    built = APX.read_bytes()[56:80].rstrip(b'\0').decode()
+    sys.path.insert(0, str(ROOT / 'tools'))
+    import program_file
+    built = program_file.load(PROGRAM)[1]
     if info.get('build_id') != built:
         client.transport.close()
         sys.exit(f'the running image is build {info.get("build_id")}, {ELF} is build {built}: addresses would not match')

@@ -78,17 +78,17 @@ and binutils sources in `compilers/`, as described in the DOOM project's `docs/T
 
 ```sh
 sudo .venv/bin/python tools/camusb.py          # the USB broker, in its own terminal
-.venv/bin/python tools/ramlaunch.py doom/image/DOOM.APX
-make -C doom/image                             # rebuild: downloads the fork, replaces DOOM.APX (doom/image/README.md)
+.venv/bin/python tools/ramlaunch.py doom/image/doom.elf
+make -C doom/image                             # rebuild: downloads the fork, replaces doom.elf (doom/image/README.md)
 ```
 
 The program and the game data are in that one file. It also starts from the memory card: see
-[the launcher](rust-sdk/launcher/README.md). Every other program's `make` produces its `.APX` file too.
+[the launcher](rust-sdk/launcher/README.md). Every other program's `make` produces its `NAME.elf` file too (format: [program_file.py](tools/program_file.py)).
 
 The camera must be plugged in with a FAT32 memory card in it; without a card it only appears as a webcam.
 
 **Emulator.** In Rust, native and in a browser: [try it](https://code.jonathanperret.net/vision-print-cam/), or
-`cd emu && cargo build --release -p vpcemu`, then `target/release/vpcemu ../doom/image/DOOM.APX --shot 7:title.png`. When an image drives the
+`cd emu && cargo build --release -p vpcemu`, then `target/release/vpcemu ../doom/image/doom.elf --shot 7:title.png`. When an image drives the
 printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md). (The first emulator, in C, was retired on
 2026-12-21; it is in the Git history.)
 
@@ -103,7 +103,7 @@ printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md
 - Our own code and notes: MIT, see [LICENSE](LICENSE).
 - The DOOM port is GPL v2, our changes to it too; so is its built image in `doom/image/`, whose README points to the source.
 - `emu/web/camera.png` is a picture from Julien Dorra's Pocket Dimensional 1000 mock-up, not covered by our licence.
-- `doom/image/DOOM.APX` also contains a converted part of id Software's shareware DOOM data, covered by neither licence. See the README
+- `doom/image/doom.elf` also contains a converted part of id Software's shareware DOOM data, covered by neither licence. See the README
   beside it.
 - The small configuration tables copied from the stock firmware (screen initialisation, for instance) are
   facts about the hardware, published as the upstream projects publish theirs.

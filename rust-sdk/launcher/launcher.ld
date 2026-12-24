@@ -5,7 +5,7 @@
  *   KERNEL  what reads the card and starts a program (kernel/, linked on its own by kernel/kernel.ld)
  *   STACK   32 KB, up to the end of the RAM
  *
- * A program may take the place of everything below the kernel. MENU and KERNEL are in LAUNCHER.APX; WORK and STACK are not. */
+ * A program may take the place of everything below the kernel. MENU and KERNEL are in launcher.elf; WORK and STACK are not. */
 ENTRY(_start)
 MEMORY { WORK (rw) : ORIGIN = 0x02358000, LENGTH = 0x023bc000 - 0x02358000
          MENU (rwx) : ORIGIN = 0x023bc000, LENGTH = 0x023f2000 - 0x023bc000
@@ -31,8 +31,8 @@ SECTIONS {
  /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) }
 }
 ASSERT(ADDR(.kernel) == __kernel_start, "the kernel was linked for another address (kernel/kernel.ld)")
-/* What LAUNCHER.APX reserves (appotech-sdk/tools/manifest.py), and what the debug link does not let anyone write. */
-__app_window_start = ORIGIN(MENU); __app_window_end = ORIGIN(STACK) + LENGTH(STACK); __app_loaded_end = __kernel_end;
+/* What the debug link does not let anyone write. */
+__app_window_start = ORIGIN(MENU); __app_window_end = ORIGIN(STACK) + LENGTH(STACK);
 /* Ranges other programs have, which the SDK asks about. */
 __extra_ram_start = 0; __extra_ram_end = 0;
 __large_buffer_start = 0; __large_buffer_end = 0;

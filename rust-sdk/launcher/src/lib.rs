@@ -1,4 +1,4 @@
-//! The launcher: lists the `.APX` programs in the memory card's `APPS` folder and starts the chosen one.
+//! The launcher: lists the programs (`.elf` files) in the memory card's `APPS` folder and starts the chosen one.
 //!
 //! UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again, POWER held three seconds turns the camera off.
 //! `/APPS/AUTOBOOT.TXT` naming a file starts it after three seconds unless a key is pressed. The card is only read.
@@ -36,28 +36,23 @@ struct Program {
     checked: Option<Result<(), Error>>,
 }
 
-/// `DEMO.APX` is shown as `Demo`; a name with digits or small letters stays as it is.
+/// The name without `.elf`, otherwise as it is on the card.
 fn title(name: &str) -> String {
-    let stem = &name[..name.len() - 4];
-    if stem.bytes().all(|b| b.is_ascii_uppercase()) {
-        let mut t = String::from(&stem[..1]);
-        t.push_str(&stem[1..].to_ascii_lowercase());
-        t
-    } else {
-        String::from(stem)
-    }
+    String::from(&name[..name.len() - 4])
 }
 
 fn is_program(name: &str) -> bool {
     let b = name.as_bytes();
     // Names in dots are what macOS leaves beside the files it copies.
-    b.len() > 4 && b[0] != b'.' && b[b.len() - 4..].eq_ignore_ascii_case(b".APX")
+    b.len() > 4 && b[0] != b'.' && b[b.len() - 4..].eq_ignore_ascii_case(b".elf")
 }
 
 fn reason(e: Error) -> &'static str {
     match e {
         Error::OtherBoard => "For another camera",
-        Error::Format | Error::Damaged => "Damaged file",
+        Error::Format => "Not a program for the camera",
+        Error::NotOurs => "Not made for this launcher",
+        Error::Damaged => "Damaged file",
         Error::KernelMemory => "Needs the launcher's memory",
         _ => "Cannot be read",
     }
@@ -145,7 +140,7 @@ impl App {
         let scroll = self.scroll / FINE;
         if self.programs.is_empty() {
             let (head, hint) = match &self.card {
-                Ok(_) => ("No programs yet", "Copy .APX files into the card's APPS folder"),
+                Ok(_) => ("No programs yet", "Copy .elf files into the card's APPS folder"),
                 Err(Error::NoFilesystem) => ("Card not formatted", "It must be FAT32"),
                 Err(Error::Damaged) => ("Card not readable", "Its file system is damaged"),
                 Err(_) => ("No memory card", "Put one in to see its programs"),

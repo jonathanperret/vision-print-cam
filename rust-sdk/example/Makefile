@@ -1,7 +1,7 @@
 # hello-rust: a Rust (no_std, no_main) RAM image for the Vision Print Camera 211646, linked with the C SDK. Build only.
 #
 #   make RUST_GCC=/path/to/rustc_codegen_gcc GCCJIT=/path/to/cross/libgccjit.so
-#       build/hello-rust.elf + build/hello-rust.manifest.json (same format as the DOOM and sensorid builds)
+#       build/hello.elf (and build/hello-rust-linked.elf, with the symbols)
 #
 # The C side is sensorid/Makefile's: the SDK sources are compiled from appotech-sdk, unchanged, with fixed flags, into build/libappotech.a. Not built: camera, printer, flash driver, SD, FatFs, JPEG, audio.
 # The Rust side is one cargo call: the program, core and alloc are compiled from source (-Zbuild-std) by rustc_codegen_gcc into
@@ -66,7 +66,7 @@ FORCE:
 $(BUILD)/buildid.stamp: FORCE | $(BUILD)
 	@echo $(BUILD_ID) > $@.tmp; if cmp -s $@.tmp $@; then rm $@.tmp; else mv $@.tmp $@; fi
 $(BUILD)/sdk/debug.o $(BUILD)/sdk/trace.o: $(BUILD)/buildid.stamp
-all: $(BUILD)/hello-rust.manifest.json $(BUILD)/HELLO.APX
+all: $(BUILD)/hello.elf
 
 $(BUILD) $(BUILD)/sdk $(BUILD)/tusb:
 	mkdir -p $@
@@ -102,23 +102,17 @@ $(BUILD)/ffi_check.o: ffi_check.c | $(BUILD)
 	$(CC) -g $(OPT_SDK) -std=gnu11 $(COMMON) -Werror -c $< -o $@
 
 # sensorid's link line, with the Rust library in the place of the C program's objects.
-$(BUILD)/hello-rust.elf: $(BUILD)/sdk/startup.o $(BUILD)/ffi_check.o $(RUST_LIB) $(BUILD)/libappotech.a hello.ld ../apx/apx.ld
+$(BUILD)/hello-rust-linked.elf: $(BUILD)/sdk/startup.o $(BUILD)/ffi_check.o $(RUST_LIB) $(BUILD)/libappotech.a hello.ld ../apx/apx.ld
 	$(CC) $(SDK_LTO_CFLAGS) -Wl,-u,stdout,-u,sbrk,-u,__mulsi3,-u,__udivsi3,-u,__divsi3,-u,__umodsi3,-u,__modsi3 -nostartfiles -Thello.ld \
 	    -Wl,-e,_start,--gc-sections,--build-id=none,--defsym=APX_HEAP_SIZE=$(HEAP_SIZE),-Map,$(BUILD)/hello-rust.map -o $@ \
 	    $(BUILD)/sdk/startup.o $(BUILD)/ffi_check.o -Wl,--start-group $(RUST_LIB) $(BUILD)/libappotech.a -Wl,--end-group
-	@python3 ../devices/tools/hide_home.py $@
 	$(OBJDUMP) -d $@ > $(BUILD)/hello-rust.disasm
 	$(SIZE) $@
 
-# The reference project's own checks and manifest writer, run from where they are.
-$(BUILD)/hello-rust.manifest.json: $(BUILD)/hello-rust.elf
+# The program: what is kept in Git, put on a memory card and started. The format is described in program_file.py.
+$(BUILD)/hello.elf: $(BUILD)/hello-rust-linked.elf $(ROOT)/tools/program_file.py
 	python3 $(TOOLS)/check_clock_elf.py $< --output $(BUILD)/hello-rust.clock-check.json
-	python3 $(TOOLS)/manifest.py $< --prefix "$(PREFIX)" --build-id $(BUILD_ID) --vid $(USB_VID) --pid $(USB_PID) \
-	    --opt=$(OPT_SDK) --lto=1 --heap $(HEAP_SIZE) --full-speed 0 --cpu-mhz $(CPU_MHZ) --board $(BOARD)
-
-# The same image as one file for the memory card (../../sdboot).
-$(BUILD)/HELLO.APX: $(BUILD)/hello-rust.manifest.json
-	python3 $(TOOLS)/pack_app.py $< --output $@
+	python3 $(ROOT)/tools/program_file.py pack $< $@ --build-id $(BUILD_ID)
 
 clean:
 	rm -rf $(BUILD) target

@@ -99,7 +99,7 @@ pub unsafe extern "C" fn vpc_add_file(name: *const u8, name_length: usize, data:
     s.files.retain(|(n, _)| *n != name);
     s.files.push((name, bytes(data, data_length).to_vec()));
 }
-/// Start the camera with the files given. With a program (a name ending in .APX): its RAM contents and entry point. Without one: switched
+/// Start the camera with the files given. With a program (known by its contents, an ELF file, whatever its name): its RAM contents and entry point. Without one: switched
 /// on, the BootROM (`bootrom.bin`, 64 KiB) boots the flash (a name ending in `flash.bin`, 2 MiB; what is written to it stays in memory).
 /// Call after `vpc_reset`. 0 when done, 1 on an error (text through `vpc_message_*`).
 #[no_mangle]
@@ -116,7 +116,7 @@ pub extern "C" fn vpc_launch() -> i32 {
     }
     launch::fill_noise(&mut s.emu);
     let message = &mut s.message;
-    let Some((_, apx)) = s.files.iter().find(|(n, _)| n.to_ascii_lowercase().ends_with(".apx")) else {
+    let Some((_, program)) = s.files.iter().find(|(_, d)| d.starts_with(b"\x7fELF")) else {
         if flash.is_none() || find("bootrom.bin").map_or(true, |d| d.len() != 0x1_0000) {
             message.push_str("no program, and no BootROM (64 KiB) and flash image (2 MiB) to boot from");
             return 1;
@@ -125,7 +125,7 @@ pub extern "C" fn vpc_launch() -> i32 {
         message.push_str("power-on: booting from the flash\n");
         return 0;
     };
-    match launch::load(&mut s.emu, apx, &mut |line| {
+    match launch::load(&mut s.emu, program, &mut |line| {
         message.push_str(&line);
         message.push('\n');
     }) {
@@ -136,7 +136,7 @@ pub extern "C" fn vpc_launch() -> i32 {
         }
         Err(e) => {
             message.clear();
-            message.push_str(&e);
+            message.push_str(e);
             1
         }
     }

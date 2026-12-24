@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """Build the code-launch / image-launch AVI of ../video-codelaunch.md.
 
-    python3 mkcodelaunch.py OUT.avi [APX] [--marker|--lamp] [--on-play] [--clean-sp] [--no-timer-retry] [--capture]
+    python3 mkcodelaunch.py OUT.avi [NAME.elf] [--marker|--lamp] [--on-play] [--clean-sp] [--no-timer-retry] [--capture]
 
 A single malformed AVI that, opened (or played) in the stock firmware's Play Back page, overruns the
 first frame buffer, redirects a saved return address, and runs our own OpenRISC code in RAM.
 
-Two modes, chosen by whether an APX path is given:
+Two modes, chosen by whether a program is given:
 
-  * no APX -- run a small bit of our own code planted at CODE_ADDR.  By default it paints six grey
+  * no program -- run a small bit of our own code planted at CODE_ADDR.  By default it paints six grey
     bands on the LCD (a synthetic test pattern the stock firmware never draws); --marker only writes
     0xdeadbeef to 0x023a0000 and spins (the minimal proof our code ran); --lamp lights the lamp (PB0)
     through the stock GPIO helpers.  All three mask interrupts (SPR 0x18) and feed the watchdog.
 
-  * with APX -- launch a whole .APX image: lay its full RAM image into the overflow so the read
+  * with a program (the NAME.elf its make produces) -- lay its contents into the overflow so the read
     deposits it across RAM, then jump to its entry.  The stub normalises the SDK clock-init
     preconditions first (see launch_stub).  --clean-sp sets a fresh SP; --no-timer-retry uses the
     single (hardware-dropped) timer write instead of the write-poll retry loop.  --capture first saves
@@ -26,7 +26,7 @@ shown as the preview), and valid filler frames surround the chunk so the earlier
 On a card the file must be VIDEO/MOV00001.AVI (MOV and five digits).
 
 RAN ON THE CAMERA (owner, 2026-12-23): --marker froze the Play Back menu without rebooting (RAM code
-execution through a single file); --lamp lit the lamp; an APX launch booted the full Rust `demo` (menu
+execution through a single file); --lamp lit the lamp; launching a program booted the full Rust `demo` (menu
 + keys), which also solves the screen; and --on-play fired both on play instead of on page open.  So
 the magic numbers (FRAME_BUFFER, CODE_ADDR, RETURN_SLOT, RETURN_SLOT_PLAY) transfer from emu unchanged.
 The band-draw (compositor sequence) does NOT transfer -- the draw build rebooted the camera.  See the
@@ -276,53 +276,37 @@ def code_frame(draw=True, lamp=False, return_slot=None):
     return b''.join(struct.pack('<I', w & 0xffffffff) for w in words)
 
 
-def launch_frame(apx_path, clean_sp=False, timer_retry=True, return_slot=None, capture=False):
-    """The oversized frame for an .APX image: a zero fill with each image range overlaid verbatim
-    (BSS stays zero), the launch stub at CODE_ADDR, the stack-pointer word set to its own address, and
-    the return slot bent to the stub.  Returns (frame_bytes, entry, ranges, stub_len)."""
-    import importlib.util as _u
-    from pathlib import Path as _Path
-    repo_tools = str(_Path(__file__).resolve().parent.parent.parent / 'tools')
-    if repo_tools not in sys.path:
-        sys.path.insert(0, repo_tools)
-    import ramlaunch  # provides load_apx (repo tools)
+def launch_frame(path, clean_sp=False, timer_retry=True, return_slot=None, capture=False):
+    """The oversized frame for a program (NAME.elf): zeros, with each of its pieces at its place, the launch stub at CODE_ADDR,
+    the stack-pointer word set to its own address, and the return slot bent to the stub.
+    Returns (frame_bytes, entry, pieces, stub_len)."""
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+    import program_file
 
     slot = RETURN_SLOT if return_slot is None else return_slot
-    _build, entry, ranges = ramlaunch.load_apx(_Path(apx_path))
+    _, _, entry, pieces = program_file.load(path)
+    frame, taken = bytearray(FRAME_LEN), []
 
-    # 1. zero fill of [PAYLOAD_AT, RAM_END)
-    n = FRAME_LEN // 4
-    words = [0] * n
+    def put(address, contents, memory, what):
+        end = address + memory
+        if address < PAYLOAD_AT or end > RAM_END:
+            sys.exit(f'{path}: {what} at {address:#x}..{end:#x} is outside what the clip can fill, {PAYLOAD_AT:#x}..{RAM_END:#x}')
+        for start, stop, other in taken:
+            if address < stop and start < end:
+                sys.exit(f'{path}: {what} at {address:#x}..{end:#x} covers {other}')
+        taken.append((address, end, what))
+        frame[address - PAYLOAD_AT:address - PAYLOAD_AT + len(contents)] = contents
 
-    def off(addr):
-        return (addr - PAYLOAD_AT) // 4
-
-    # 2. overlay each range's FULL contents verbatim (zeros where no segment -> BSS)
-    for address, contents in ranges:
-        assert address >= PAYLOAD_AT and address + len(contents) <= RAM_END
-        assert len(contents) % 4 == 0 and address % 4 == 0
-        for i in range(len(contents) // 4):
-            words[off(address) + i] = struct.unpack('<I', contents[4 * i:4 * i + 4])[0]
-
-    # 3. place the stub at CODE_ADDR
     code = launch_stub(entry, clean_sp, timer_retry=timer_retry, capture=capture)
-    assert len(code) % 4 == 0
-    for i in range(len(code) // 4):
-        words[off(CODE_ADDR) + i] = struct.unpack('<I', code[4 * i:4 * i + 4])[0]
-
-    # 4. the word memcpy reloads as its stack pointer (its own address), then the bent return slot
-    words[off(slot - SP_OFFSET)] = slot - SP_OFFSET
-    words[off(slot)] = CODE_ADDR
-
-    # sanity: stub region must not collide with any image range, nor the slot sit inside one
-    stub_lo, stub_hi = CODE_ADDR, CODE_ADDR + len(code)
-    for address, contents in ranges:
-        assert stub_hi <= address or address + len(contents) <= stub_lo, 'stub collides image'
-        assert not (address <= slot < address + len(contents)), 'return slot inside image'
-        assert not (address <= slot - SP_OFFSET < address + len(contents)), 'SP slot inside image'
-        assert not capture or address + len(contents) <= CAPTURE, 'image covers the capture or the stack'
-
-    return b''.join(struct.pack('<I', w & 0xffffffff) for w in words), entry, ranges, len(code)
+    put(CODE_ADDR, code, len(code), 'the stub')
+    put(slot - SP_OFFSET, struct.pack('<I', slot - SP_OFFSET), 4, 'the stack-pointer word')   # what memcpy reloads: its own address
+    put(slot, struct.pack('<I', CODE_ADDR), 4, 'the return slot')
+    if capture:
+        taken.append((CAPTURE, RAM_END, 'the capture or the stack'))
+    for address, contents, memory in pieces:
+        put(address, contents, memory, 'a piece')
+    return bytes(frame), entry, pieces, len(code)
 
 
 # --- trigger on PLAY instead of on page open --------------------------------------------------
@@ -450,27 +434,27 @@ if __name__ == '__main__':
     if not pos:
         sys.exit(__doc__)
     out = pos[0]
-    apx = pos[1] if len(pos) > 1 else None
+    program = pos[1] if len(pos) > 1 else None
     on_play = '--on-play' in argv
     slot = RETURN_SLOT_PLAY if on_play else RETURN_SLOT
     when = f'on play (frame {ON_PLAY_FRAME})' if on_play else 'on page open (frame 0)'
 
-    if apx:                                   # launch a whole .APX image
+    if program:
         clean_sp = '--clean-sp' in argv
         capture = '--capture' in argv
         timer_retry = '--no-timer-retry' not in argv
-        frame, entry, ranges, codelen = launch_frame(apx, clean_sp, timer_retry, return_slot=slot, capture=capture)
+        frame, entry, pieces, codelen = launch_frame(program, clean_sp, timer_retry, return_slot=slot, capture=capture)
         open(out, 'wb').write(avi_on_play(frame) if on_play else avi(frame))
-        print(f"wrote {out} (launch {apx}); {when}; entry {entry:#x}, stub {CODE_ADDR:#x} ({codelen} B), "
+        print(f"wrote {out} (launch {program}); {when}; entry {entry:#x}, stub {CODE_ADDR:#x} ({codelen} B), "
               f"return slot {slot:#x}" + ("" if timer_retry else " [single timer write]")
               + (" (clean SP)" if clean_sp else ""))
-        for address, contents in ranges:
-            print(f"  range {address:#010x}..{address + len(contents):#010x} ({len(contents)} bytes)")
+        for address, contents, memory in pieces:
+            print(f"  {address:#010x}..{address + memory:#010x} ({len(contents)} bytes, {memory - len(contents)} cleared)")
         if capture:
             print(f"  once it runs: .venv/bin/python tools/apxd.py read {CAPTURE:x} {CAPTURE_LEN:x} stack.bin")
     else:                                     # run a small bit of our own code
         if '--capture' in argv:
-            sys.exit('--capture needs an APX: the image is what lets the computer read the result')
+            sys.exit('--capture needs a program: it is what lets the computer read the result')
         lamp = '--lamp' in argv
         draw = not lamp and '--marker' not in argv
         frame = code_frame(draw, lamp, return_slot=(slot if on_play else None))
