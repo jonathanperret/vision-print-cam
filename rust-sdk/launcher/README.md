@@ -7,6 +7,10 @@ UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again
 `APPS/AUTOBOOT.TXT` naming a file starts it after three seconds unless a key is pressed. The card is only read. Small and capital letters are
 the same everywhere: `demo.elf`, `DEMO.ELF`, `apps`, `autoboot.txt`.
 
+The camera application (`../camera-app`) carries this kernel too and starts programs with it, from its Applications page; those
+come back to `APPS/camera.elf`, or to the launcher if the card does not have it, or restart without either; the application in the
+flash comes back by a restart (the record's last word, `record.rs`).
+
 **Back from a program** (a gauge on the screen fills up meanwhile: `apx::Board::quit_asked`, `../apx/src/hold.rs`; DOOM has its own copy; not in `hello`, which does not use our
 library; emulator only so far): hold POWER for three seconds, then let go. The list returns about a second later, on the same program (1.0 s in the
 emulator, whose card timing is invented). This needs a copy of `build/launcher.elf` as `APPS/launcher.elf`, also when the launcher itself was started

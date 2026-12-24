@@ -99,13 +99,6 @@ fn ldo0_on_id39() {
     let v = (read(0x8868) & !0x1f) | 0x20 | STK39_SEL0_CODE; // 0x02027638..0x02027644
     write(0x8868, v); // 0x020276f0
 }
-// Selector 0 on, code 16, unless it is on already: the stock boot (0x02027ae8). An image started from the flash finds it off (sensor_stock.c).
-fn ldo0_on_if_off() {
-    let v = read(0x8868);
-    if v & 0x20 == 0 {
-        write(0x8868, (v & !0x1f) | 0x20 | 16);
-    }
-}
 fn mux_mclk() {
     write(0x8348, (read(0x8348) & !0xc00) | (2 << 10)); // selector 15, value 2: 0x02028168
 }
@@ -130,7 +123,7 @@ fn pd1_write(high: bool) {
 /// Stock 0x02049048: index 0 at 0x02049110, index 1 at 0x020490a0.
 #[inline(never)]
 pub fn select(index: u32) {
-    ldo0_on_if_off(); // the stock boot, 0x02027ae8
+    jt5295::cold::sensors_ready(); // selector 0, on since the stock boot (0x02027ae8) or our own start
     if index == 0 {
         ldo1(true);
         delay_ms(50);

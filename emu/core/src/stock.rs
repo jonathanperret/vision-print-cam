@@ -62,6 +62,8 @@ struct Entry {
 }
 #[derive(Default)]
 pub struct Stock {
+    /// When selector 0 (SPR 0x8868 bit 5), the image sensors' supply, was switched on.
+    pub(crate) selector0_at: f64,
     timers: [Timer; 4],
     /// Interrupt handlers running, the innermost last: at most one of each vector.
     entries: Vec<Entry>,
@@ -85,11 +87,19 @@ impl<H: Host> Emu<H> {
     /// at its start, 0x54 bit 5, 0x58 bit 3 and 0x5a bit 3, clear: INFERRED), PC in the BootROM's SPI boot routine.
     pub fn stock_reset(&mut self) {
         self.sprv.fill(0);
+        for (a, b) in self.lab_options().map(|o| o.spr.clone()).unwrap_or_default() {
+            self.sprv[a as usize] = b; // --spr: what a register holds at power-on is mostly not known
+        }
         self.sram.fill(0);
         (self.pm[0x40], self.pm[0x44]) = (0x02, 0x10);
         self.pm[0x54] &= !0x20;
         self.pm[0x58] &= !0x08;
         self.pm[0x5a] &= !0x08;
+        if self.lab_options().is_some_and(|o| o.alarm_wake) {
+            self.pm[0x58] |= 0x21;
+            self.pm_ram[4..8].copy_from_slice(b"RTCA");
+            self.sprv[0x88e0] |= 2;
+        }
         self.rom_exec = true;
         self.stock = Some(Box::new(Stock::default()));
         // On-chip memory above the 64 KiB the RAM launches use: the application copies a 796-byte table to
@@ -101,6 +111,18 @@ impl<H: Host> Emu<H> {
         self.r[9] = BOOT_FAILED;
         self.pc = ROM_SPI_BOOT;
         self.stop_reason = RUNNING;
+    }
+
+    /// The restart a program asks the watchdog for: the power-on again, from the flash, with what a reset is taken to leave: the RAM and
+    /// the on-chip RAM, the power chip, the card. **INVENTED** that they are kept; the time goes on.
+    pub fn watchdog_restart(&mut self) {
+        let (sram, pm) = (self.sram.clone(), self.pm);
+        self.set_cpu_hz(96_000_000);
+        self.stock_reset();
+        (self.sram, self.pm) = (sram, pm);
+        self.pm_phase = 0;
+        self.icache.drop_all();
+        self.dcache.drop_all();
     }
 }
 

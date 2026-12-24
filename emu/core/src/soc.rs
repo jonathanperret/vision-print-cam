@@ -56,7 +56,7 @@ impl<H: Host> Emu<H> {
             self.stop_reason = STOP_WDT_EXPIRED;
         }
     }
-    fn set_cpu_hz(&mut self, hz: u32) {
+    pub(crate) fn set_cpu_hz(&mut self, hz: u32) {
         self.base_ps = self.now_ps();
         self.base_cycles = self.cycles;
         self.cpu_hz = hz;
@@ -80,6 +80,9 @@ impl<H: Host> Emu<H> {
         for (s, v) in SEEN {
             self.sprv[s] = v;
         }
+        // Not in that log: the sensors' supply and the printer's pins, as the stock boot leaves them (traced in this emulator, re/cold-start.md).
+        self.sprv[0x8868] = 0x0440da2e;
+        self.sprv[0x8380] = 0x288;
         // What sdk/src/clock.c requires of a USB launch ("loader-96"): the 96 MHz PLL pair and the timer set-up.
         self.sprv[0x8858] = 0x1623;
         self.sprv[0x885c] = 0x0b71b000;

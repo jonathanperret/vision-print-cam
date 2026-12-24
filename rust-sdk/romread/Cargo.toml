@@ -1,0 +1,17 @@
+[package]
+name = "vpc-romread"
+version = "0.1.0"
+edition = "2024"
+description = "Reads the first 2 KiB of the BootROM in five ways"
+publish = false
+
+[[bin]]
+name = "romread"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator"] }
+embedded-graphics = "0.8"
+jt5295 = { path = "../jt5295" }

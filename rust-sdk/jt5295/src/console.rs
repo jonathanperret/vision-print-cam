@@ -37,6 +37,14 @@ pub fn init() {
         spr::write(0x908c, 0x30);
         spr::write(0x9080, 0x10);
         (u.head, u.tail, u.sending, u.on) = (0, 0, None, true);
+        // what was printed before, by the start of the program
+        LOG.with(|l| {
+            let count = l.head.wrapping_sub(l.tail).min(QUEUE as u32);
+            for i in 0..count {
+                u.queue[i as usize] = l.ring[l.head.wrapping_sub(count - i) as usize % RING];
+            }
+            u.head = count;
+        });
     });
     service::on_poll(poll);
     service::on_stop(stop);
