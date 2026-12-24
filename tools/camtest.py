@@ -16,6 +16,9 @@ A step per argument, or per line of a file (# starts a comment):
     shot NAME.png             what the program last sent to the screen, 320 x 240 (in --out)
     log [NAME]                print the log so far, or write it
     info                      what is running
+    handover [ANSWER]         ask the program for the card, read and write; ANSWER: what it must say (ok, filming, printing, webcam)
+    wait-card [SECONDS]       until the program has its card again (120 s)
+    put FILE... DIR           copy files to the card and compare them (tools/camput.py); not in the emulator
 
 It ends with PASS (exit 0) or FAIL (exit 1) at the first step that fails; the log goes to --out/camera.log either way.
 The program must have apx's feature `usblink` (the camera application, devices): see rust-sdk/apx/src/remote.rs. A key is let go
@@ -28,7 +31,9 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 
 KEYS = ('UP', 'DOWN', 'BACK', 'M', 'SHUTTER', 'PRINT', 'POWER')     # bit n: rust-sdk/apx/src/keys.rs, Key::ALL
-INFO, LOG, SYSTEM, KEY, SHOT, PIXELS = 0, 4, 7, 32, 33, 34
+INFO, LOG, SYSTEM, KEY, SHOT, PIXELS, HANDOVER = 0, 4, 7, 32, 33, 34, 35
+PROGRAM, ASKED, COMPUTER = 0, 1, 2          # HANDOVER's answer: rust-sdk/apx/src/usblink.rs
+REFUSED = {10: 'filming', 11: 'printing', 12: 'webcam', 13: 'this program does not hand its card over'}
 PICTURE = 320 * 240 * 3 // 2
 MOST_MS = 10_000
 
@@ -99,7 +104,7 @@ class Emulator:
             raise Failed(f'the emulator ended (see emulator.log)')
         self.process.stdin.write(request.hex() + '\n')
         self.process.stdin.flush()
-        end = time.monotonic() + 3
+        end = time.monotonic() + 8       # (a LOG asked again loses what the first one took from the ring)
         while True:
             try:
                 answer = self.answers.get(timeout=max(0.01, end - time.monotonic()))
@@ -138,7 +143,7 @@ class Test:
 
     def request(self, operation, address=0, length=0, patience=10.0):
         """The answer's payload. A camera that is away is waited for."""
-        end = time.monotonic() + patience
+        end, tries = time.monotonic() + patience, 0
         while True:
             self.sequence = (self.sequence + 1) & 0xffffffff
             frame = struct.pack('<4sBBBBIIII', b'APXD', 1, operation, 0, 1, self.sequence, address, length, 0)
@@ -151,7 +156,8 @@ class Test:
                     raise Failed(f'the camera refused request {operation} (status {status}): does the program have apx\'s usblink?')
                 return answer[24:24 + size]
             except Gone as exc:
-                if time.monotonic() > end:
+                tries += 1
+                if time.monotonic() > end and tries > 1:
                     raise Failed(f'the camera does not answer: {exc}') from None
                 time.sleep(0.2)
 
@@ -209,6 +215,36 @@ class Test:
             data += piece
         path.write_bytes(png(data))
 
+    def card(self, ask=False, patience=10.0):
+        return self.request(HANDOVER, int(ask), patience=patience)[0]
+
+    def given(self):
+        """How many times the program has given the card: it may have it back before anyone asks."""
+        return self.request(HANDOVER, 0)[1]
+
+    def wait_card(self, state, seconds, what):
+        end = time.monotonic() + seconds
+        while True:
+            now = self.card(patience=max(1.0, end - time.monotonic()))
+            if now == state:
+                return
+            if time.monotonic() > end:
+                raise Failed(f'{what} (after {seconds:g} s)')
+            self.wait(0.2)
+
+    def handover(self, expected='ok'):
+        given = self.given()
+        answer = self.card(ask=True)
+        said = REFUSED.get(answer, 'ok')
+        if said != expected:
+            raise Failed(f'the program answers {said!r}, not {expected!r}')
+        if said == 'ok' and answer != COMPUTER:
+            end = time.monotonic() + 20
+            while (now := self.card()) != COMPUTER and self.given() == given:
+                if now == PROGRAM and self.given() == given or time.monotonic() > end:
+                    raise Failed('the program could not give the card (see its log)')
+                time.sleep(0.1)
+
     def step(self, words):
         what, args = words[0], words[1:]
         if what == 'launch' and len(args) == 1:
@@ -245,6 +281,15 @@ class Test:
                 (self.out / args[0]).write_text(self.text)
             else:
                 print(self.text, end='')
+        elif what == 'handover' and len(args) <= 1:
+            self.handover(*args)
+        elif what == 'wait-card' and len(args) <= 1:
+            self.wait_card(PROGRAM, float(args[0]) if args else 120.0, 'the program has not got its card back')
+        elif what == 'put' and len(args) >= 2:
+            if isinstance(self.camera, Emulator):
+                raise Failed('put needs the camera: the emulator has no disk for this computer')
+            import camput
+            camput.put(self, args[:-1], args[-1])
         elif what == 'info' and not args:
             print(json.loads(self.request(INFO)))
         else:

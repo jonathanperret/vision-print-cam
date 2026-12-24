@@ -23,6 +23,11 @@ impl Disk {
         self.connected = connected;
         (changed, matches!(state, DiskState::Ejected | DiskState::Unplugged))
     }
+    /// Blocks the computer has read and written: its traffic.
+    pub fn traffic(&self) -> u32 {
+        let (read, written, _) = self.disk.counts();
+        read.wrapping_add(written)
+    }
     pub fn stop(self) -> Result<Card, CardError> {
         self.disk.stop()
     }

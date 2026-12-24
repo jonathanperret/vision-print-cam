@@ -116,8 +116,10 @@ impl Video {
         };
         // the computer's reads of the card wait: they cost pictures
         apx::livedisk::hold_reads(true);
+        apx::usblink::busy_with(Some(apx::usblink::Handover::Filming));
         let end = self.film(board, s, t, &card, store, photography.camera());
         apx::livedisk::hold_reads(false);
+        apx::usblink::busy_with(None);
         store.give(card);
         end
     }
@@ -156,6 +158,11 @@ impl Video {
             let (mut last, mut longest) = (None::<Instant>, 0);
             while status == Status::Recording && !stop {
                 apx::service();
+                // a launch or a restart asked for by the computer: the film is finished first
+                if apx::usblink::leaving() {
+                    println!("camera: the computer asks the camera to leave: the film is finished first");
+                    stop = true;
+                }
                 // the computer's questions; its reads wait (hold_reads), but none so long that it gives up
                 apx::livedisk::serve(apx::livedisk::TURN / 2, true, false);
                 while let Some(e) = board.keys.next_event() {

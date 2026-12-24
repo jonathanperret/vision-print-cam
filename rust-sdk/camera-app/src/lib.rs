@@ -7,6 +7,7 @@
 //!   Applications  UP, DOWN choose a program of the card's `APPS` folder; SHUTTER starts it; BACK or M menu
 //!   Settings   UP, DOWN choose; SHUTTER opens and confirms; BACK or M goes back
 //!   USB disk   (in the menu while a computer is connected) BACK, or ejecting on the computer, ends it
+//!              A computer can ask for this page (tools/camput.py); the card then comes back by itself after 90 s without traffic
 //!   Webcam     (likewise) M the other lens, UP, DOWN the longest exposure; BACK, or unplugging, ends it
 //!   anywhere   POWER held three seconds (a gauge fills up): back to the card launcher if it started the program, else off (in a program started from
 //!              Applications, POWER held comes back here)
@@ -35,6 +36,7 @@ use apx::{
     Board, Key, Repeat,
     livedisk,
     println,
+    usblink::{self, Handover},
     sound::{self, Tone, Wave},
     time::Instant,
 };
@@ -71,6 +73,8 @@ struct App {
     apps: apps::Apps,
     /// The card on the computer.
     disk: Option<usb::Disk>,
+    /// The computer asked for it: its traffic so far, and since when there has been none.
+    lent: Option<(u32, Instant)>,
     /// Whether a computer is on the cable: the menu then has an entry for it.
     computer: bool,
     page: Page,
@@ -92,6 +96,16 @@ struct App {
     /// The screen is dark: the next key only wakes it.
     dark: bool,
 }
+
+fn step(next: &str) {
+    println!("camera: starting: {next}");
+    for _ in 0..50 {
+        apx::service();
+    }
+}
+
+/// A card lent on the computer's asking comes back after this long without a block read or written.
+const LENT_IDLE_MS: u32 = 90_000;
 
 /// The menu's tiles, three to a row, four if there are ever more than six (a clock page is to come): the page, its drawing and its colour.
 /// The last one needs a computer on the cable.
@@ -119,6 +133,7 @@ impl App {
             video: Video::new(),
             apps: apps::Apps::default(),
             disk: None,
+            lent: None,
             computer: false,
             page: Page::Menu,
             // the return from a program started on the Applications page: its tile is chosen
@@ -135,9 +150,13 @@ impl App {
         app.board.display.set_palette(&ui::palette());
         // every page is drawn on a change only: in step with the panel, as the live picture is
         app.board.display.set_tear_free(true);
+        // (each step said and sent before it is tried: a computer following the log then has the last one of a start that fails)
+        step("the card");
         app.look_for_card();
+        step("the disk");
         // from here on the card is a read-only disk of whatever computer is plugged in
         livedisk::start();
+        usblink::offer_handover();
         app.apply_volume();
         app
     }
@@ -243,10 +262,14 @@ impl App {
                 livedisk::stop();
                 usb::Disk::start(card)
             }) {
-                Ok(disk) => self.disk = Some(disk),
+                Ok(disk) => {
+                    self.disk = Some(disk);
+                    usblink::card_given(true);
+                }
                 Err(e) => {
                     println!("camera: usb disk: {e:?}");
                     self.page = Page::Menu;
+                    usblink::card_given(false);
                     livedisk::start();
                 }
             },
@@ -254,10 +277,12 @@ impl App {
                 self.photography.open(&mut self.board, &self.settings);
                 // the webcam is another device to the computer: the disk goes and comes back after
                 livedisk::stop();
+                usblink::busy_with(Some(Handover::Webcam));
                 let end = self.video.webcam(&mut self.board, &self.settings, &mut self.store, &mut self.photography);
                 if let webcam::End::Off = end {
                     self.off(true);
                 }
+                usblink::busy_with(None);
                 livedisk::start();
                 self.repeat = Repeat::new();
                 self.used = Instant::now();
@@ -275,6 +300,8 @@ impl App {
                 Ok(card) => self.store.give(card),
                 Err(e) => println!("camera: card after the usb disk: {e:?}"),
             }
+            self.lent = None;
+            usblink::card_given(false);
             livedisk::start();
             if let Some(found) = self.store.reread() {
                 self.settings = found;
@@ -282,6 +309,22 @@ impl App {
             }
         }
         self.go(Page::Menu);
+    }
+
+    /// A computer has asked for the card: the USB disk page, as from the menu.
+    fn lend(&mut self) {
+        if self.dark {
+            self.sleep(false);
+        }
+        self.used = Instant::now();
+        self.repeat = Repeat::new();
+        if self.page != Page::Usb {
+            self.go(Page::Usb);
+        }
+        match &self.disk {
+            Some(disk) => self.lent = Some((disk.traffic(), Instant::now())),
+            None => usblink::card_given(false),
+        }
     }
 
     fn format(&mut self) {
@@ -410,6 +453,9 @@ impl App {
 
     fn step(&mut self) {
         apx::service();
+        if usblink::handover_asked() {
+            self.lend();
+        }
         // the computer's reads of the card; short turns while a live picture runs
         let turn = if self.page == Page::Photo { livedisk::TURN } else { 4 * livedisk::TURN };
         // new and deleted files are shown to the computer on the menu, once all are written
@@ -493,7 +539,17 @@ impl App {
         if let Some(disk) = &mut self.disk {
             let (changed, over) = disk.poll();
             self.stale |= changed;
-            if over {
+            let idle = self.lent.as_mut().is_some_and(|(traffic, since)| {
+                let now = disk.traffic();
+                if now != *traffic {
+                    (*traffic, *since) = (now, Instant::now());
+                }
+                since.ms_since() >= LENT_IDLE_MS
+            });
+            if idle {
+                println!("camera: the computer has not used the card for {} s: taken back", LENT_IDLE_MS / 1000);
+            }
+            if over || idle {
                 self.leave_disk();
             }
         }
