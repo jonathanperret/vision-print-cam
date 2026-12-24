@@ -58,3 +58,14 @@ pub fn enable_supplies() -> Option<()> {
     update(0x42, 0xe0, 0xe0)?;
     update(0x54, 0x20, 0x20) // 0x0202b130, at the opening of the battery driver
 }
+/// Cuts the supply, as the stock firmware does (0x0200ad7c), given what [`read`] says of register 0x54. With the USB cable in, it may stay: the camera
+/// stays dark.
+pub fn cut(supplies: u8) -> ! {
+    let _ = write(0x54, supplies & !0x20)
+        .and_then(|_| write(0x44, 0x10))
+        .and_then(|_| write(0x42, 0xe0))
+        .and_then(|_| write(0x40, 0x02));
+    loop {
+        core::hint::spin_loop();
+    }
+}

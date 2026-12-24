@@ -3,8 +3,8 @@ use super::{Function, Setup, debug};
 use crate::{global::Global, sd};
 
 pub const BLOCK: usize = 512;
-/// Blocks read or written at once.
-const BLOCKS: usize = 16;
+/// Blocks read or written at once, at the most.
+pub const BLOCKS: usize = 16;
 
 /// Why a command failed, as SCSI has it: the sense key, the additional code, its qualifier.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,11 +63,12 @@ impl Medium for Card {
         sd::sectors()
     }
     fn writable(&self) -> bool {
-        true
+        !sd::write_protected()
     }
     fn read(&self, block: u32, to: &mut [u8]) -> Read {
         match sd::read(block, to) {
             Ok(()) => Read::Done,
+            Err(sd::Error::Busy) => Read::NotYet,
             Err(_) => Read::Failed(Sense::READ_ERROR),
         }
     }

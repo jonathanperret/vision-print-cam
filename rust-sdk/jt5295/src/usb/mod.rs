@@ -77,6 +77,8 @@ pub use self::core::become_function;
 pub use self::core::is;
 /// Serves only the link: for a program that must not have anything else served just now. The services above do it otherwise.
 pub use self::core::poll;
+/// For a panic handler, before it goes on serving the link: the panic may have come out of the link's own service.
+pub use self::core::after_panic;
 
 /// The debug link, at the program's start and when another function is over.
 pub fn start() {

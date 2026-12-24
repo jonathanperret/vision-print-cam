@@ -1,11 +1,36 @@
-//! USB in the emulator: the debug link, then a disk in RAM until it is ejected or left, then the debug link again.
-//! With a card in (`--sd`) that starts, the disk is the card.
+//! USB in the emulator (`--usb DIR`): the debug link, then a disk in RAM until it is ejected or left, then the debug link again.
+//! With a card in (`--sd`), apx's live disk first, 12 s long, during which the card "changes" once (`--usb-reader` reads it all the time); then the
+//! card itself as the disk.
 #![no_std]
 use jt5295::{
-    console, end, println, sd, service, time,
+    console, end, println, sd, service,
     global::Global,
-    usb::{self, disk::{self, Medium, Read, Sense}},
+    usb::{self as link, disk::{self, Medium, Read, Sense}},
 };
+
+// the files of apx that stand by themselves
+#[path = "../../../../apx/src/livedisk.rs"]
+#[allow(dead_code)]
+mod livedisk;
+#[path = "../../../../apx/src/time.rs"]
+#[allow(dead_code)]
+mod apx_time;
+mod time {
+    pub use crate::apx_time::Instant;
+    pub use jt5295::time::*;
+}
+#[path = "../../../../apx/src/usb.rs"]
+#[allow(dead_code)]
+mod usb;
+mod card {
+    pub static CHANGES: super::Global<u32> = super::Global::new(0);
+    pub fn changes() -> u32 {
+        CHANGES.get()
+    }
+}
+fn service() {
+    service::main()
+}
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
@@ -65,13 +90,27 @@ fn main_loop(ms: u32, mut until: impl FnMut() -> bool) {
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
     console::init();
-    usb::start();
+    link::start();
     main_loop(500, || false);
-    println!("connected {}, high speed {}", usb::connected(), usb::high_speed());
+    println!("connected {}, high speed {}", link::connected(), link::high_speed());
     RAM.with(|r| (r.0[510], r.0[511]) = (0x55, 0xaa));
     let medium: &dyn Medium = match sd::start() {
         Ok(sectors) => {
             println!("card of {sectors} sectors");
+            livedisk::set_notice(livedisk::Notice::WhenQuiet);
+            livedisk::start();
+            let start = time::Instant::now();
+            let mut changed = false;
+            while start.ms_since() < 12_000 {
+                service::main();
+                livedisk::serve(livedisk::TURN, false);
+                if !changed && start.ms_since() > 3000 {
+                    changed = true;
+                    card::CHANGES.set(1);
+                }
+            }
+            livedisk::stop();
+            main_loop(1000, || false);
             &disk::CARD
         }
         Err(_) => &MEDIUM,
@@ -80,9 +119,9 @@ pub extern "C" fn main() -> i32 {
     main_loop(3000, disk::ejected);
     main_loop(300, || false);
     println!("disk: ejected {}, {:?}", disk::ejected(), disk::counts());
-    usb::start();
+    link::start();
     main_loop(1000, || false);
-    println!("connected {}: done", usb::connected());
+    println!("connected {}: done", link::connected());
     console::flush();
     end::to_loader();
     0

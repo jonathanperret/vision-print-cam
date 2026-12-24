@@ -12,7 +12,7 @@ bench = false
 [features]
 # Off for a program linked by itself that brings its own (the launcher's kernel).
 default = ["rt", "global-allocator"]
-# The entry point, the exception handlers, the arithmetic routines: what a program needs to start.
+# The entry point and what it sets up.
 rt = []
 global-allocator = []
 
