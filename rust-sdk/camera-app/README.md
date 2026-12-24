@@ -87,6 +87,9 @@ settings file). Within ten minutes if the chip's alarm was pending when the prog
 that bit is still there after the alarm has switched the camera on is not known. The settings are on the card: without the card
 there is no alarm.
 
+It cannot ring while a program started from Applications runs: one chosen within two hours before it is asked about first
+(SHUTTER starts it, BACK stays).
+
 `tests/alarm.py` sets the alarm a minute ahead on the camera, waits for it and stops it.
 
 ## Applications

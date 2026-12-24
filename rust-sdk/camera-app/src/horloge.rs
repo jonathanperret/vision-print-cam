@@ -301,6 +301,13 @@ impl Horloge {
         }
     }
 
+    /// The time of the alarm, or of a snooze, that is due within two hours.
+    pub fn soon(&self) -> Option<(u8, u8)> {
+        let at = self.next.filter(|&at| now().is_some_and(|n| at.saturating_sub(n) <= 2 * 3600))?;
+        let t = DateTime::from_seconds(at);
+        Some((t.hour, t.minute))
+    }
+
     /// When it is to ring next, a snooze or not.
     pub fn next(&self) -> Option<u32> {
         self.next

@@ -400,7 +400,10 @@ impl App {
             Page::Apps => match self.apps.key(key) {
                 apps::Do::Stay => {}
                 apps::Do::Leave => self.go(Page::Menu),
-                apps::Do::Start => self.start_program(),
+                apps::Do::Start => match self.clock.soon() {
+                    Some((hour, minute)) if self.apps.warn(hour, minute) => self.stale = true,
+                    _ => self.start_program(),
+                },
             },
             Page::Usb => {
                 if key == Key::Back {

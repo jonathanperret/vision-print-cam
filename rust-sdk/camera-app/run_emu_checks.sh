@@ -1,5 +1,5 @@
 #!/bin/bash
-# The camera application in the emulator, in thirty-two sessions at once; about a minute. Host only: no USB, no camera.
+# The camera application in the emulator, in thirty-three sessions at once; about a minute. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the other lens
 #   hot     printing on in the settings file; a print stopped when the head gets hot.
@@ -19,6 +19,7 @@
 #   bare, flash  a card with only the demo: a restart when it is left; started as from the flash: camera.elf listed, the same restart
 #   films, short  a film with no picture and a file that is none; a recording that ends before its first picture
 #   clock  the Horloge page: the alarm set for the next morning
+#   warn  a program chosen an hour before the alarm: asked first; BACK stays, SHUTTER twice starts it
 #   armedoff  unused for a minute with an alarm set: off all the same
 #   woken, rebooted  started just after the alarm's time: rings; after it was stopped: does not
 #   alarmwake, stale  five minutes after: rings if the chip's alarm switched the camera on (no key, from a flash image), else not
@@ -153,6 +154,10 @@ $ROOT/emu/target/release/vpcemu --flash emu-out/camera.bin --guard-boot --sram-n
     --sensors --dvp --scene emu-out/busy.pgm --adc1 812 -v --alarm-wake --sd emu-out/card-alarmwake.img --key 5:DOWN:0.2 --seconds 9 --shot 4:emu-out/alarm-wake.png \
     > emu-out/alarmwake.log 2>&1 < /dev/null || true &
 $EMU --sd emu-out/card-stale.img --seconds 6 > emu-out/stale.log 2>&1 || true &
+printf 'alarm=13:00\nalarm-on=1\n' > emu-out/warn.cfg
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-warn.img CAMERA.CFG=emu-out/warn.cfg APPS/demo.elf=../demo/build/demo.elf > /dev/null
+$EMU --sd emu-out/card-warn.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 7.5:BACK:0.2 \
+    --key 9:SHUTTER:0.2 --key 10.5:SHUTTER:0.2 --seconds 14 --shot 7:emu-out/warn.png --shot 8.5:emu-out/warn-back.png > emu-out/warn.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --seconds 66 > emu-out/idle.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66 > emu-out/plugged.log 2>&1 || true &
 wait
@@ -190,6 +195,7 @@ expect rebooted 'alarm: next 2026-12-25 11:58' 'camera: build'
 expect alarmwake 'cold start: supplies were off, chip not set up, alarm pending' 'alarm: ringing at 12:00, from the start, 30[0-9] s late, chip pending true' 'alarm: snoozed to 12:09'
 expect stale 'alarm: next 2026-12-25 11:55' 'camera: build'
 ! grep -q 'alarm: ringing' emu-out/stale.log || echo 'PROBLEM: stale: rings'
+expect warn 'alarm due' 'alarm due' 'camera: starting demo.elf'
 expect films 'play back: 2 files' 'MOV00002.AVI: Film vide' 'MOV00001.AVI: Film illisible'
 expect short 'recording MOV00001.AVI' 'MOV00001.AVI has no picture: removed'
 ! python3 $ROOT/emu/tools/mkfat32.py --list emu-out/card-short-after.img | grep -q 'MOV0' || echo 'PROBLEM: short: the empty film is still on the card'
