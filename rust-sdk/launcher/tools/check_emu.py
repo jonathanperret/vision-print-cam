@@ -19,23 +19,26 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path[:0] = [str(HERE), str(HERE.parents[2] / 'tools')]
 import program_file  # noqa: E402
+from PIL import Image  # noqa: E402
 from card_image import Card  # noqa: E402
 
 ROOT, OUT = HERE.parents[2], HERE.parent / 'emu-out'
 EMU, LAUNCHER = ROOT / 'emu/target/release/vpcemu', HERE.parent / 'build/launcher.elf'
+# All but the launcher, and the tests' media, whose way out is to turn the camera off.
 PROGRAMS = {p.name: p for p in [*sorted(ROOT.glob('rust-sdk/*/build/*.elf')), ROOT / 'doom/image/doom.elf']
-            if p.name != 'launcher.elf' and not p.name.endswith('-linked.elf')}
+            if p.name not in ('launcher.elf', 'media.elf') and not p.name.endswith('-linked.elf')}
 HELLO, DEMO = PROGRAMS['hello.elf'].read_bytes(), PROGRAMS['demo.elf'].read_bytes()
 MENU, STACK, KERNEL = 0x023b3000, 0x023e9000, (0x023f9000, 0x02400000)
 sessions = {}
 
 
 def session(name, files, keys, expected, seconds, never=(), clip=False, writes=False, folder='APPS', flags=False, launcher={}, options='', off=False,
-            direct=None, **card):
+            direct=None, gauge=None, **card):
     """`files`: name -> contents. `keys`: 'TIME:NAME ...'. `expected`: what the log must have, in this order. `launcher`: the launcher's own file.
-    `options`: more for the emulator. `off`: the camera must turn off at the end. `direct`: a program to start in place of the launcher."""
+    `options`: more for the emulator. `off`: the camera must turn off at the end. `direct`: a program to start in place of the launcher.
+    `gauge`: a time at which POWER has been held for 1.5 s: the screen must show it (apx/src/hold.rs)."""
     sessions[name] = dict(files=files, keys=keys, expected=expected, seconds=seconds, never=never, clip=clip, writes=writes, folder=folder, flags=flags,
-                          launcher={'launcher.elf': LAUNCHER.read_bytes()} if launcher == {} else launcher, options=options, off=off, direct=direct, card=card)
+                          launcher={'launcher.elf': LAUNCHER.read_bytes()} if launcher == {} else launcher, options=options, off=off, direct=direct, gauge=gauge, card=card)
 
 
 def damaged(data, at=-1000):
@@ -59,10 +62,11 @@ BACK = ['back to the launcher', 'CPU clock 96000000', 'CPU clock 144000000', 'la
 OFF = 'main power domain released'
 SENSORS = '--timer3 --te-ms 16.7 --sensors --dvp --adc1 812 --paper-sensor present'
 
+NO_GAUGE = 'hello.elf',                                             # it does not use our library
 for name, path in PROGRAMS.items():
     session(f'start {name}, back', {'a first.elf': HELLO, name: path.read_bytes(), 'z last.elf': DEMO}, '2:DOWN 2.6:SHUTTER 11:POWER:3.5 17:DOWN 17.6:SHUTTER',
             ['3 programs', f'starting {name}', *STARTED, *BACK, 'starting z last.elf', *DEMO_STARTED], 23, options=SENSORS,
-            writes=name == 'hello.elf')
+            writes=name == 'hello.elf', gauge=None if name in NO_GAUGE else 12.5)
 session('list', {n: p.read_bytes() for n, p in PROGRAMS.items()}, '1.6:DOWN 2:DOWN 2.6:DOWN 3.2:M',
         [f'{len(PROGRAMS)} programs', f'launcher: {len(PROGRAMS)} pictures', 'starting doom.elf', *STARTED], 8)
 session('refused', {'a damaged one.elf': damaged(HELLO), 'b.elf': other_board(HELLO), 'c.elf': LAUNCHER.read_bytes(), 'd.elf': HELLO[:50000], 'e.elf': LINKED,
@@ -113,7 +117,8 @@ session('two clips', {'demo.elf': DEMO}, '2.6:DOWN:0.4 3.8:DOWN:0.4 5.6:SHUTTER:
 # Back to the launcher.
 def launcher_with(kernel=lambda c: c, menu=lambda c: c):
     _, build, entry, pieces = program_file.parse(LAUNCHER.read_bytes())
-    return program_file.build(entry, 1, [(a, bytes((kernel if a == KERNEL[0] else menu)(bytearray(c))), m, 7) for a, c, m in pieces], build)
+    changed = [(a, bytes((kernel if a == KERNEL[0] else menu)(bytearray(c))), m) for a, c, m in pieces]
+    return program_file.build(entry, 1, [(a, c, max(m, len(c)), 7) for a, c, m in changed], build)
 
 
 def filling_the_ram():
@@ -178,6 +183,8 @@ def run(name):
         command += ['--key', key if key.count(':') == 2 else key + ':0.2']
     if s['keys']:                                         # what was on the screen just before the last key
         command += ['--shot', f"{float(s['keys'].split()[-1].split(':')[0]) - 0.1}:{base}-before.png"]
+    if s['gauge']:
+        command += ['--shot', f"{s['gauge']}:{base}-gauge.png"]
     if s['writes']:
         command += ['--wtrace', base.with_suffix('.writes')]
     log = subprocess.run(command, capture_output=True, text=True, errors='replace', check=False)
@@ -194,9 +201,21 @@ def run(name):
     problems += [f'has "{text}"' for text in (*s['never'], 'RUST PANIC', 'unaligned access', 'unknown instruction', 'watchdog expired', 'lit with an old picture', 'reset with the backlight on') if text in log]
     if ('power-off sequence sent' if s['off'] else 'still running') not in log:
         problems.append('did not run to the end')
+    if s['gauge']:
+        problems += gauge(f'{base}-gauge.png')
     if s['writes']:
         problems += usb(base.with_suffix('.writes')) + pins(base.with_suffix('.writes'))
     return problems
+
+
+def gauge(path):
+    """The POWER gauge: its white edge all round, and the bar about half full."""
+    screen = Image.open(path).convert('L')
+    edge = [screen.getpixel(p) for x in range(88, 232) for p in ((x, 104), (x, 135))] + [screen.getpixel(p) for y in range(104, 136) for p in ((88, y), (231, y))]
+    if min(edge) < 200:
+        return ['no gauge while POWER is held']
+    full = sum(screen.getpixel((x, 120)) > 200 for x in range(124, 220))
+    return [] if 34 <= full <= 54 else [f'the gauge is at {full} of 96, not 48']
 
 
 def usb(path):
@@ -215,7 +234,7 @@ def usb(path):
 
 
 def pins(path):
-    """The kernel's register writes that change a pin: only PA0 to PA2, the card's (tools/check_kernel.py has the list of registers)."""
+    """The kernel's register writes that change a pin: only PA0 to PA2, the card's (tools/vpc/src/check.rs has the list of registers)."""
     changed, count = {}, 0
     for line in open(path):
         _, pc, register, old, new = line.split()

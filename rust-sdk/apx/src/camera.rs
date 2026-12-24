@@ -1,8 +1,7 @@
 //! The two image sensors: a live 320 x 240 picture, and 640 x 480 photos.
 //!
 //! The register sequences ([`crate::sensor`], [`crate::capture`]) are copied from this camera's own firmware; this module calls them in
-//! the order photo-print and Pocket Dimensional 1000 do (photo-print: the C program this was taken from, `re/printer/photo-print.md`). The SDK's own camera driver is for another
-//! board and must not be linked: it pulses PD0, a motor line of the printer here.
+//! the order photo-print and Pocket Dimensional 1000 do (photo-print: the C program this was taken from, `re/printer/photo-print.md`).
 //!
 //! ```ignore
 //! let mut camera = Camera::take().unwrap();
@@ -20,9 +19,10 @@
 //! Pictures are NV21: a plane of brightness (luma), then a plane of V, U pairs, one for each 2 x 2 pixels.
 use crate::println;
 use crate::sensor::{self, ACK, IdRead, Phase, SKIPPED, TIMEOUT};
-use crate::{capture, sys};
+use crate::capture;
 use crate::time::{Instant, TICK_HZ};
 use core::sync::atomic::{AtomicBool, Ordering};
+use jt5295::cache;
 use embedded_graphics::{Pixel, draw_target::DrawTarget, geometry::{OriginDimensions, Size}, pixelcolor::{Gray8, GrayColor}};
 
 pub const WIDTH: usize = 320;
@@ -144,7 +144,7 @@ pub struct Camera {
     /// The cap asked for, and the one in the sensor.
     exposure: Option<u8>,
     cap: u8,
-    /// A fixed exposure in lines (the automatic one off), and when it was written, until it has been written again.
+    /// Whether the cap may grow in the dark.
     fixed: Option<u16>,
     rewrite: Option<Instant>,
     /// The buffer of the last picture given out, while nothing writes into it, and the pictures given out in all.
@@ -162,13 +162,10 @@ pub struct Camera {
 
 /// Gives a buffer to the capture's DMA: nothing of it stays in the data cache.
 fn hand_over<T>(buffer: *mut T) {
-    unsafe {
-        sys::apx_dma_clean(buffer as *const _, size_of::<T>());
-        sys::apx_dma_invalidate(buffer.cast(), size_of::<T>());
-    }
+    cache::flush(buffer as u32, size_of::<T>());
 }
 fn take_back<T>(buffer: *mut T) {
-    unsafe { sys::apx_dma_invalidate(buffer.cast(), size_of::<T>()) };
+    cache::invalidate(buffer as u32, size_of::<T>());
 }
 
 impl Camera {
@@ -178,7 +175,7 @@ impl Camera {
             return None;
         }
         TAKEN.store(true, Ordering::Relaxed);
-        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, fixed: None, rewrite: None, latest: None, given: 0, #[cfg(feature = "video")] full: false, zoom: 10, photo_at: 0, kept: false })
+        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, fixed: None, rewrite: None, latest: None, given: 0, photo_at: 0, #[cfg(feature = "video")] full: false })
     }
     pub fn state(&self) -> State {
         self.state
@@ -197,7 +194,7 @@ impl Camera {
 
     /// The longest exposure the sensor may choose, in steps of 10 ms (1 to 8), or `None` for the sensor's own (80 ms). From 3
     /// down the sensor gives 30 pictures a second, 4: 25, 5: 20, 6: 16.6, 8: 12.4 (measured on a sister board with the same
-    /// sensor, appotech-sdk/research/camera-controls.md). The gain is already at its most, so in the dark the cap is let grow
+    /// sensor, re/soc/camera-controls.md). The gain is already at its most, so in the dark the cap is let grow
     /// a step at a time, up to the sensor's own, and comes back down with the light. Kept over changes of lens; give `None`
     /// back when the video ends. Not tried on this camera yet.
     pub fn set_longest_exposure(&mut self, steps: Option<u8>) {
@@ -213,7 +210,7 @@ impl Camera {
 
     /// An exposure of so many lines of 66.6 us, the sensor's automatic exposure off; `None`: automatic again, under the cap of
     /// [`set_longest_exposure`](Self::set_longest_exposure). Kept over changes of lens. Registers as measured on a sister board
-    /// with the same sensor (appotech-sdk/research/camera-controls.md); they work on this camera, from 37 to 604 lines tried: the
+    /// with the same sensor (re/soc/camera-controls.md); they work on this camera, from 37 to 604 lines tried: the
     /// pictures follow after about 100 ms (../bracket/README.md).
     pub fn set_fixed_exposure(&mut self, lines: Option<u16>) {
         if lines.is_none() && self.fixed.is_none() {
@@ -242,7 +239,7 @@ impl Camera {
     }
 
     /// The sensor's automatic white balance on or off, until the sensor is started again (which puts it on). Page 1, register 32,
-    /// bit 4, measured on the sister board only (appotech-sdk/research/camera-controls.md): there the colours shifted when it was
+    /// bit 4, measured on the sister board only (re/soc/camera-controls.md): there the colours shifted when it was
     /// put off, so it may go to fixed gains rather than keep those in use. Says whether the sensor took it.
     pub fn set_automatic_white_balance(&mut self, on: bool) -> bool {
         matches!(self.state, State::Live | State::Paused) && switch(4, on)
@@ -372,7 +369,7 @@ impl Camera {
         capture::dvp_setup_id39();
         self.arm_first();
         let orientation = sensor::orientation_id39(index);
-        unsafe { sys::apx_delay_ms(400) };
+        jt5295::time::delay_ms(400);
         capture::enable();
         capture::disable();
         let effect = sensor::effect_none_id39();
@@ -793,9 +790,9 @@ fn band_brightness(buffer: *mut PhotoBuf) -> u32 {
         // SAFETY: a row inside the buffer, which the capture has finished; rows are 640 bytes, whole cache lines.
         unsafe {
             let row = (&raw mut (*buffer).luma).cast::<u8>().add(y * PHOTO_WIDTH);
-            sys::apx_dma_invalidate(row.cast(), PHOTO_WIDTH);
+            cache::invalidate(row as u32, PHOTO_WIDTH);
             sum += (0..PHOTO_WIDTH).step_by(5).map(|x| *row.add(x) as u32).sum::<u32>();
-            sys::apx_dma_invalidate(row.cast(), PHOTO_WIDTH);
+            cache::invalidate(row as u32, PHOTO_WIDTH);
         }
     }
     sum * 10 / (16 * (PHOTO_WIDTH as u32 / 5))

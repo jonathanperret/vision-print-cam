@@ -5,7 +5,8 @@ const $ = id => document.getElementById(id);
 const canvas = $("screen"), context = canvas.getContext("2d", { alpha: false });
 const image = context.createImageData(VIEW_W, VIEW_H);
 /** The images the page can run, chosen with ?prog=NAME or the menu in the bar (the first by default). `files`: what is
- *  fetched for it from assets/ (copy-assets.sh): its .elf file, or the dumps the stock firmware boots from. `lab`: the
+ *  fetched for it from assets/ (copy-assets.sh): its .elf file, or the dumps the stock firmware boots from. `card`: the files on its
+ *  memory card, { "path on the card": "file in assets/" }; without it there is no card, nor if one of them is missing. `lab`: the
  *  emulator's bench models for it (emu/core/src/lab.rs); every image gets the paper strip, so whatever drives the printer
  *  shows its paper. `keyboard`: computer keys that differ from KEYBOARD below. `ladder`: how
  *  keys held together read, see README.md (default: the last one pressed). `hidden`: not in the menu, only reachable by ?prog= (and its files are only copied for the local page). */
@@ -19,8 +20,8 @@ const PRINTER_LAB = "SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6
  *  test scene: see "scene" below) and the panel's TE line. */
 const PD1000_LAB = PRINTER_LAB.replace("9094=00000080", "9090=0000008f,9094=00000080") + ";SENSOR=1;DVP=1;TE_MS=16.7";
 const PROGRAMS = {
-    doom: { label: "DOOM", files: ["doom.elf"], lab: PAPER, ladder: "own",
-        note: "DOOM, first map of the shareware episode: any key opens the menu, Space chooses. Up and Down arrows (UP, DOWN) walk, Left and " +
+    doom: { label: "DOOM", files: ["doom.elf"], card: { "APPS/doom.wad": "doom.wad" }, lab: PAPER, ladder: "own",
+        note: "DOOM, the nine levels of the shareware episode, read from the memory card: any key opens the menu, Space chooses. Up and Down arrows (UP, DOWN) walk, Left and " +
               "Right (BACK, M) turn, Space (SHUTTER) fires, Return (PRINT) opens doors, Esc (POWER) changes weapon, or opens the menu if held. " +
               "Walking, turning and firing go together." },
     rust: { label: "Rust hello", files: ["hello.elf"], lab: PAPER },
@@ -43,6 +44,12 @@ const PROGRAMS = {
               "(SHUTTER) rolls a marble, or is the horn at the wheel; Esc (POWER) pauses. Follow the arrow to the parcel, then to its letter " +
               "box. Some parcels are pictures you take yourself; they hang on the roofs afterwards. Left arrow on the title: your portrait on " +
               "a stamp. Return held for a second after a shift prints a sheet above the camera (its darkness curve is invented)." },
+    pagaille: { label: "La Grande Pagaille", files: ["pagaille.elf"], lab: PRINTER_LAB, ladder: "own",
+        note: "La Grande Pagaille, in French: silly races in odd vehicles, on land, water, snow, the Moon and Mars. Any key, then Up and Down " +
+              "arrows pick a line, Left and Right change it, Space starts. The vehicle accelerates by itself: Left and Right (BACK and M) steer, " +
+              "Down arrow or S (DOWN) brakes and backs up, Up arrow or W (UP) is the turbo, Space (SHUTTER) the horn, Return (PRINT) the view, " +
+              "Esc (POWER) pauses. Return held for a second over the results, or in the pause, prints a diploma above the camera (its " +
+              "darkness curve is invented)." },
     stock: { label: "Stock firmware", files: ["bootrom.bin", "stock-flash.bin"], lab: null,
         note: "The camera's own firmware, booted from its flash dump: the menu appears after about 2 seconds. Up/Down arrows move, SHUTTER " +
               "(Space) opens, Left arrow (BACK) returns, holding Esc (POWER) switches off. Settings, games and sounds work; there is " +
@@ -62,6 +69,7 @@ const MAX_STEP = 0.05;
 
 let vpc = null;
 const files = new Map();            // name -> Uint8Array: the program's, as fetched from assets/
+const cardFiles = new Map();        // path on the memory card -> Uint8Array
 let running = false, stopShown = false;
 let hostStart = 0, emuStart = 0, lag = 0;
 const stats = { fps: 0, speed: 0, workMs: 0, dropped: 0, text: "" };
@@ -86,8 +94,12 @@ async function fetchBytes(url) {
     if (!response.ok) throw new Error(`${url}: HTTP ${response.status}`);
     return new Uint8Array(await response.arrayBuffer());
 }
+/** The program's files and its card's, as [name, bytes] pairs. */
 async function fetchAssets() {
-    await Promise.all(program().files.map(async name => files.set(name, await fetchBytes("assets/" + name))));
+    const { files, card = {} } = program();
+    const all = pairs => Promise.all(pairs.map(async ([name, asset]) => [name, await fetchBytes("assets/" + asset)]));
+    return Promise.all([all(files.map(name => [name, name])),
+        all(Object.entries(card)).catch(error => { log(`(no memory card: ${error.message})`); return []; })]);
 }
 const needed = () => `Not found next to the page: ${program().files.map(name => "assets/" + name).join(", ")}.\n` +
     "Run emu/copy-assets.sh, then reload.";
@@ -99,6 +111,7 @@ function start() {
         if (program().lab) vpc.setLab(program().lab);
         vpc.setLadder(new URLSearchParams(location.search).get("ladder") ?? program().ladder ?? "last");
         for (const [name, data] of files) vpc.addFile(name, data);
+        for (const [path, data] of cardFiles) vpc.addCardFile(path, data);
         log(vpc.launch());
     } catch (error) {
         running = false; show(`Cannot launch: ${error.message}`); return;
@@ -398,13 +411,17 @@ for (const [name, { label, hidden }] of Object.entries(PROGRAMS)) if (!hidden ||
 let loads = 0;                      // a later choice wins over a fetch still in flight
 async function load() {
     const mine = ++loads;
-    running = false; files.clear(); releaseAll(); logLines.length = 0; log("");
-    try { await fetchAssets(); }
+    running = false; files.clear(); cardFiles.clear(); releaseAll(); logLines.length = 0; log("");
+    let fetched;
+    try { fetched = await fetchAssets(); }
     catch (error) {
         if (mine !== loads) return;
         console.info("assets not fetched:", error.message); files.clear(); show(needed()); $("stats").textContent = "image not found"; return;
     }
-    if (mine === loads) start();
+    if (mine !== loads) return;
+    for (const [name, data] of fetched[0]) files.set(name, data);
+    for (const [path, data] of fetched[1]) cardFiles.set(path, data);
+    start();
 }
 choice.addEventListener("change", () => {
     programName = choice.value;

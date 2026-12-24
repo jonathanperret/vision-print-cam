@@ -14,7 +14,7 @@ It does not judge the commands: anything the loader accepts, a client of the soc
 Scripts use `Cam()`, which talks to the broker when it is running and straight to USB when the script
 itself runs as root. The device constants below come from device/kdc_dump.py of github.com/tbelbek/luxorparts-kdc030d-re.
 """
-import hashlib, json, os, signal, socket, struct, sys, time
+import hashlib, json, os, signal, socket, struct, subprocess, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -30,6 +30,7 @@ ROM_REF_SHA = 'f5b68ff45bff5f4f21c49008ed0a4bcbab01f2a2cb5aeff8f832ee41be460e39'
 STOCK_DEV = bytes.fromhex('120110010000004019028032000101020001')
 STOCK_CFG = bytes.fromhex('0902200001010080320904040002080650000705810200020107050102000201')
 STOCK_SDK = '20160418V1.000'
+DISK_IDENT = ('appotech', 'cameracard')            # INQUIRY of an image of ours that keeps the card as a disk, under the loader's ids
 LOADER_INQUIRY = bytes.fromhex('008002022c0000004275696c6457696e566964656f3035304c6f616465722020312e3030')
 LOADER_DEV = {bytes.fromhex('120100020000004008191933000101020001'), bytes.fromhex('120110010000004008191933000101020001')}
 LOADER_CFG = {bytes.fromhex('0902200001010080300904000002080650000705810240000007050102400000'),
@@ -257,6 +258,11 @@ def connect():
         return Broker()
     except OSError:
         pass
+    try:        # in a worktree: the broker runs from the main folder
+        import camclaim
+        return Broker(camclaim.claim_file().parent / 'camusb.sock')
+    except (OSError, subprocess.SubprocessError):
+        pass
     if os.geteuid() == 0:
         return Direct()
     sys.exit('The camera USB broker is not running. Start it in another terminal and leave it running:\n'
@@ -369,7 +375,11 @@ class Cam:
                 if self.select('loader'):
                     self.claim()
                     ident = self.inquiry()
-                    print(f'  {now:6.2f}s loader answered INQUIRY {ident}')
+                    if ident == DISK_IDENT:     # an image of ours that has not left the bus yet
+                        ident = None
+                        self.release()
+                    else:
+                        print(f'  {now:6.2f}s loader answered INQUIRY {ident}')
             except Error as exc:      # also 'no mass-storage interface': an image leaving has the loader's USB id
                 if repr(exc) != last_error:
                     print(f'  {now:6.2f}s loader present but not usable yet: {exc!r}')

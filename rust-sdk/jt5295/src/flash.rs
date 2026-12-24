@@ -1,0 +1,184 @@
+//! The 2 MiB SPI flash, **read only**: the two commands below are all this file can send. The register sequence is the stock firmware's
+//! (set-up 0x02029e74 at 6 MHz, bytes 0x0202a094 and 0x0202a0e8, blocks 0x0202a1f4, chip select 0x0202a2ac).
+use crate::{cache, global::Global, service, spr, time};
+
+/// Bytes in the flash.
+pub const SIZE: u32 = 0x20_0000;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Error {
+    /// A [`Flash`] is already open.
+    InUse,
+    /// The range does not fit in the flash.
+    OutOfRange,
+    Timeout,
+    /// No chip answers.
+    Hardware,
+}
+
+#[derive(Clone, Copy)]
+enum Command {
+    Read = 0x03,
+    Id = 0x9f,
+}
+
+const CONTROL: u32 = 0x9000;
+const DMA: u32 = 0x900c;
+const START: u32 = 0x9244;
+const DONE: u32 = 0x9248;
+const DATA: u32 = 0x9250;
+const RECEIVE: u32 = 0x80;
+const DESELECT: u32 = 0x4000;
+/// The most in one command, so that the rest of the program is served in between: 5.5 ms.
+const PIECE: usize = 4096;
+
+/// What the set-up changes of registers that are not the controller's own: the clock, its gate, the route, and the pins PA8, PA10, PA11.
+const SHARED: [(u32, u32); 7] =
+    [(0x8850, 0xf000_0000), (0x8844, 8), (0x8840, 1 << 20), (0x8344, 3 << 20), (0x8100, 0xd00), (0x8040, 0xd00), (0x8000, 0x400)];
+/// Those as they were, while the flash is open.
+static SAVED: Global<Option<[u32; SHARED.len()]>> = Global::new(None);
+
+fn set_up() {
+    SAVED.set(Some(SHARED.map(|(register, _)| spr::read(register))));
+    for ((register, mask), value) in SHARED.into_iter().zip([0x3000_0000, 0, 0, 1 << 20, 0xd00, 0, 0x400]) {
+        spr::update(register, mask, value);
+    }
+    spr::write(CONTROL, 0x0111_5005);
+    for register in [0x9004, 0x9008, DMA] {
+        spr::write(register, 0);
+    }
+    spr::write(START, 0x03ff_0000);
+    spr::write(DONE, 0);
+    spr::write(0x924c, 36_000_000 / 6_000_000 - 1);
+    for register in [DATA, 0x9254, 0x9258, 0x925c] {
+        spr::write(register, 0);
+    }
+    spr::write(0x9260, 0xffff);
+    spr::write(0x9264, !0);
+    spr::write(0x9268, 0);
+    spr::write(0x9270, 0x0fff_ffff);
+    spr::write(0x926c, 0x0fff_ffff);
+    for register in [0x9274, 0x9278, 0x927c] {
+        spr::write(register, 0);
+    }
+}
+fn stop() {
+    if let Some(saved) = SAVED.get() {
+        end_block();
+        spr::set(CONTROL, DESELECT);
+        spr::clear(CONTROL, 1);
+        for ((register, mask), value) in SHARED.into_iter().zip(saved) {
+            spr::update(register, mask, value);
+        }
+        SAVED.set(None);
+    }
+}
+
+fn wait(flag: u32, ticks: u32) -> Result<(), Error> {
+    time::wait_while(ticks, || spr::read(DONE) & flag == 0).then_some(()).ok_or(Error::Timeout)
+}
+fn send(byte: u8) -> Result<(), Error> {
+    spr::clear(CONTROL, RECEIVE);
+    spr::write(DATA, byte as u32);
+    spr::write(START, 1);
+    wait(1, 164)
+}
+fn receive() -> Result<u8, Error> {
+    spr::set(CONTROL, RECEIVE);
+    spr::write(DATA, 0xff);
+    spr::write(START, 1);
+    wait(1, 164)?;
+    Ok(spr::read(DATA) as u8)
+}
+/// Whole cache lines, by DMA.
+fn receive_block(to: &mut [u8]) -> Result<(), Error> {
+    cache::invalidate_slice(to);
+    spr::set(CONTROL, 2);
+    spr::set(DMA, 0x85);
+    spr::write(0x9254, to.len() as u32 / 4 - 1);
+    spr::write(0x9258, to.as_mut_ptr() as u32);
+    spr::write(0x925c, 0x0600_0000);
+    spr::write(START, 0x2_0000);
+    spr::write(START, 2);
+    let done = wait(2, time::ms(100));
+    end_block();
+    cache::invalidate_slice(to);
+    done
+}
+fn end_block() {
+    spr::clear(CONTROL, 2);
+    spr::clear(DMA, 0xc_00ff);
+}
+/// One command from chip select to chip select.
+fn command(what: Command, then: impl FnOnce() -> Result<(), Error>) -> Result<(), Error> {
+    spr::clear(CONTROL, DESELECT);
+    let result = send(what as u8).and_then(|()| then());
+    spr::set(CONTROL, DESELECT);
+    result
+}
+fn read_piece(address: u32, to: &mut [u8]) -> Result<(), Error> {
+    command(Command::Read, || {
+        for shift in [16, 8, 0] {
+            send((address >> shift) as u8)?;
+        }
+        // the ends of a buffer that are not whole cache lines, byte by byte
+        let first = to.as_ptr().align_offset(cache::LINE).min(to.len());
+        let (head, rest) = to.split_at_mut(first);
+        let (lines, tail) = rest.split_at_mut(rest.len() / cache::LINE * cache::LINE);
+        for byte in head {
+            *byte = receive()?;
+        }
+        if !lines.is_empty() {
+            receive_block(lines)?;
+        }
+        for byte in tail {
+            *byte = receive()?;
+        }
+        Ok(())
+    })
+}
+
+/// The flash, open for reading. Dropping it puts the shared registers back.
+pub struct Flash {
+    jedec: u32,
+}
+impl Flash {
+    /// Any chip is accepted, as by the stock firmware: this model of camera is not always fitted with the same one.
+    pub fn open() -> Result<Flash, Error> {
+        if SAVED.get().is_some() {
+            return Err(Error::InUse);
+        }
+        set_up();
+        service::on_stop(stop);
+        let mut flash = Flash { jedec: 0 };
+        command(Command::Id, || {
+            for _ in 0..3 {
+                flash.jedec = flash.jedec << 8 | receive()? as u32;
+            }
+            Ok(())
+        })?;
+        if matches!(flash.jedec, 0 | 0xff_ffff) { Err(Error::Hardware) } else { Ok(flash) }
+    }
+    /// Fills `to` from `address` on.
+    pub fn read(&mut self, address: u32, to: &mut [u8]) -> Result<(), Error> {
+        if address > SIZE || to.len() > (SIZE - address) as usize {
+            return Err(Error::OutOfRange);
+        }
+        let mut at = address;
+        for piece in to.chunks_mut(PIECE) {
+            read_piece(at, piece)?;
+            at += piece.len() as u32;
+            service::poll();
+        }
+        Ok(())
+    }
+    /// The chip's JEDEC number (`0x5e4015` on this project's camera, `0x856015` on another of the same model).
+    pub fn jedec(&self) -> u32 {
+        self.jedec
+    }
+}
+impl Drop for Flash {
+    fn drop(&mut self) {
+        stop();
+    }
+}

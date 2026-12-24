@@ -1,0 +1,242 @@
+//! A test run from the computer (`tools/camtest.py`), over the debug link's requests ([`jt5295::usb::debug::on_other`]): **keys** pressed as if on
+//! the camera, and the **picture** the program last sent to the screen. A program does nothing for either: [`crate::Keys`] gives the computer's
+//! presses beside the real ones, and [`crate::Display`] notes where the picture it sends is.
+//!
+//! - A key pressed this way is let go by itself when its time is over (10 s at most for one request), and when the cable goes, so that a
+//!   computer that falls silent leaves nothing held. [`crate::Keys::held`], `info` and `ladder` (so [`crate::multikeys::MultiKeys`] too) see it.
+//!   Code that reads the keys' driver itself does not, nor does [`crate::multikeys::Reader`].
+//! - The picture is the program's own buffer, the one the screen was sent: nothing is copied and no memory taken until the computer
+//!   asks; then 115 KB of heap until it has fetched them. Nothing here touches the panel.
+//! - The requests: KEYS (32; address = keys, bit n = key n of `Key::ALL`; length = for how many ms, 0 lets go), SHOT (33; takes a picture of the
+//!   screen: answers 0 ask again, 1 ready, 2 none, 3 no memory) and PIXELS (34; address = from which byte of its NV21).
+use crate::keys::{Key, KeyEvent};
+use crate::ladder::{Calibration, KeySet, Wiring};
+use jt5295::time::ticks;
+use jt5295::{service, usb};
+use alloc::vec::Vec;
+use core::cell::UnsafeCell;
+
+const W: usize = 320;
+const H: usize = 240;
+/// NV21 of the screen.
+const PICTURE_BYTES: usize = W * H * 3 / 2;
+const MOST_MS: u32 = 10_000;
+const QUEUE: usize = 32;
+
+struct State {
+    /// Keys held for the computer, bit n = key n of `Key::ALL`, and the tick each is let go at.
+    held: u8,
+    until: [u32; 7],
+    events: [KeyEvent; QUEUE],
+    first: usize,
+    count: usize,
+    /// Luma, chroma, pitch and whether in the panel's order.
+    screen: Option<(*const u8, *const u8, usize, bool)>,
+    writing: bool,
+    wanted: bool,
+    picture: Vec<u8>,
+}
+struct Shared(UnsafeCell<State>);
+// SAFETY: one core, no interrupts; no reference is held across a call that serves the board.
+unsafe impl Sync for Shared {}
+static STATE: Shared = Shared(UnsafeCell::new(State {
+    held: 0,
+    until: [0; 7],
+    events: [KeyEvent { key: Key::Up, pressed: false, ticks: 0 }; QUEUE],
+    first: 0,
+    count: 0,
+    screen: None,
+    writing: false,
+    wanted: false,
+    picture: Vec::new(),
+}));
+fn state() -> &'static mut State {
+    // SAFETY: see Shared.
+    unsafe { &mut *STATE.0.get() }
+}
+
+/// Called once, by `Board::init`.
+pub(crate) fn start() {
+    usb::debug::on_other(answer);
+    service::on_main(tick);
+}
+fn answer(operation: u8, address: u32, length: u32, body: &mut [u8]) -> Option<usize> {
+    match operation {
+        32 => {
+            press(address as u8 & 0x7f, length);
+            Some(0)
+        }
+        33 => {
+            body[0] = ask_picture() as u8;
+            Some(1)
+        }
+        34 => Some(picture(address as usize, &mut body[..length as usize])),
+        35 => {
+            body[..2].copy_from_slice(&crate::usblink::answer(address));
+            Some(2)
+        }
+        _ => None,
+    }
+}
+
+fn event(s: &mut State, key: Key, pressed: bool) {
+    if s.count < QUEUE {
+        s.events[(s.first + s.count) % QUEUE] = KeyEvent { key, pressed, ticks: ticks() };
+        s.count += 1;
+    }
+}
+fn let_go(s: &mut State, keys: u8) {
+    for (i, key) in Key::ALL.into_iter().enumerate() {
+        if s.held & keys & 1 << i != 0 {
+            s.held &= !(1 << i);
+            event(s, key, false);
+        }
+    }
+}
+
+/// Holds `keys` for `ms` from now; 0 lets them go. A key already held is held on, without a new press.
+fn press(keys: u8, ms: u32) {
+    tick();
+    let s = state();
+    if ms == 0 {
+        return let_go(s, keys);
+    }
+    let until = ticks().wrapping_add(ms.min(MOST_MS) * 32768 / 1000);
+    for (i, key) in Key::ALL.into_iter().enumerate() {
+        if keys & 1 << i != 0 {
+            s.until[i] = until;
+            if s.held & 1 << i == 0 {
+                s.held |= 1 << i;
+                event(s, key, true);
+            }
+        }
+    }
+}
+
+/// Lets go what is due. `apx::service` and the keys call it.
+fn tick() {
+    let s = state();
+    if s.held == 0 {
+        return;
+    }
+    let now = ticks();
+    let mut due = if usb::connected() { 0 } else { 0x7f };
+    for i in 0..7 {
+        if now.wrapping_sub(s.until[i]) < 1 << 31 {
+            due |= 1 << i;
+        }
+    }
+    let_go(s, due);
+}
+pub(crate) fn held() -> KeySet {
+    tick();
+    KeySet(state().held)
+}
+/// The ladder's value as these keys would pull it, unless a real key is down.
+pub(crate) fn ladder(value: u16) -> u16 {
+    let keys = held();
+    if keys.0 == 0 || value < 990 { value } else { Calibration::this_camera(Wiring::OwnResistors).value16(keys) / 16 }
+}
+pub(crate) fn next_event() -> Option<KeyEvent> {
+    tick();
+    let s = state();
+    if s.count == 0 {
+        return None;
+    }
+    let e = s.events[s.first];
+    (s.first, s.count) = ((s.first + 1) % QUEUE, s.count - 1);
+    Some(e)
+}
+
+pub(crate) fn screen_writing() {
+    state().writing = true;
+}
+pub(crate) fn screen_linear(luma: *const u8, chroma: *const u8, pitch: usize) {
+    sent(luma, chroma, pitch, false);
+}
+pub(crate) fn screen_turned(luma: *const u8, chroma: *const u8, pitch: usize) {
+    sent(luma, chroma, pitch, true);
+}
+fn sent(luma: *const u8, chroma: *const u8, pitch: usize, turned: bool) {
+    let s = state();
+    (s.screen, s.writing) = (Some((luma, chroma, pitch, turned)), false);
+    if s.wanted {
+        copy(s);
+    }
+}
+
+/// What [`ask_picture`] found.
+#[derive(Clone, Copy)]
+enum Asked {
+    /// Being drawn: ask again.
+    Later = 0,
+    Ready = 1,
+    /// The program has not sent a picture by a way that is watched.
+    Nothing = 2,
+    NoMemory = 3,
+}
+
+/// Takes a picture of the screen for [`picture`].
+fn ask_picture() -> Asked {
+    let s = state();
+    if s.screen.is_none() {
+        return Asked::Nothing;
+    }
+    if s.picture.len() != PICTURE_BYTES {
+        if s.picture.try_reserve_exact(PICTURE_BYTES).is_err() {
+            return Asked::NoMemory;
+        }
+        s.picture.resize(PICTURE_BYTES, 0);
+        s.wanted = true;
+    }
+    if s.wanted && !s.writing {
+        copy(s);
+    }
+    if s.wanted { Asked::Later } else { Asked::Ready }
+}
+
+fn copy(s: &mut State) {
+    s.wanted = false;
+    let Some((luma, chroma, pitch, turned)) = s.screen else { return };
+    if s.picture.len() != PICTURE_BYTES {
+        return;
+    }
+    let (y_out, c_out) = s.picture.split_at_mut(W * H);
+    // SAFETY: the planes noted by the display, static and of these sizes.
+    unsafe {
+        if turned {
+            for (y, row) in y_out.as_chunks_mut::<W>().0.iter_mut().enumerate() {
+                for (x, out) in row.iter_mut().enumerate() {
+                    *out = *luma.add((W - 1 - x) * pitch + y);
+                }
+            }
+            for (y, row) in c_out.as_chunks_mut::<W>().0.iter_mut().enumerate() {
+                for (x, out) in row.as_chunks_mut::<2>().0.iter_mut().enumerate() {
+                    let at = chroma.add((W / 2 - 1 - x) * pitch + 2 * y);
+                    *out = [*at, *at.add(1)];
+                }
+            }
+        } else {
+            for (y, row) in y_out.as_chunks_mut::<W>().0.iter_mut().enumerate() {
+                core::ptr::copy_nonoverlapping(luma.add(y * pitch), row.as_mut_ptr(), W);
+            }
+            for (y, row) in c_out.as_chunks_mut::<W>().0.iter_mut().enumerate() {
+                core::ptr::copy_nonoverlapping(chroma.add(y * pitch), row.as_mut_ptr(), W);
+            }
+        }
+    }
+}
+
+/// Bytes of the picture taken, from `at`; the memory is given back with the last of them.
+fn picture(at: usize, out: &mut [u8]) -> usize {
+    let s = state();
+    if s.wanted || at >= s.picture.len() {
+        return 0;
+    }
+    let n = out.len().min(s.picture.len() - at);
+    out[..n].copy_from_slice(&s.picture[at..at + n]);
+    if at + n == s.picture.len() {
+        s.picture = Vec::new();
+    }
+    n
+}

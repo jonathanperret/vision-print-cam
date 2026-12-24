@@ -3,15 +3,13 @@
 //! Interrupt 14 stays masked; the status is polled.
 use crate::spr::{clear, read, set, write};
 use crate::stock_tables::*;
-use crate::{sys, time::ticks};
+use jt5295::{service, time::ticks};
 
 pub const STATUS_SCALED_DONE: u32 = 0x0000_0002;
 pub const STATUS_ERRORS: u32 = 0x000e_0970;
 
 const _: () = assert!(STK39_TYPE == 3 && STK39_CFG8 == 0 && STK39_CFG12 == 0 && STK39_CFG16 == 0 && STK39_CFG20 == 0);
 const _: () = assert!(STK39_CFG32 == 2 && STK39_CFG36 == 1 && STK39_CFG40 == 1 && STK39_WIDTH == 640 && STK39_HEIGHT == 480);
-
-static mut USED: bool = false;
 
 pub const REGS: [u32; 17] =
     [0xb000, 0xb004, 0xb008, 0xb00c, 0xb014, 0xb018, 0xb01c, 0xb030, 0xb034, 0xb060, 0xb064, 0xb068, 0xb180, 0xb184, 0xb188, 0x8840, 0x4800];
@@ -22,7 +20,7 @@ pub fn snapshot() -> [u32; 17] {
 /// Stock 0x0202f40c..0x0202f414: clear 0x8840 bit 27.
 #[inline(never)]
 pub fn gate_on() {
-    unsafe { USED = true };
+    service::on_stop(stop);
     clear(0x8840, 0x0800_0000);
 }
 /// Stock 0x0202feb0(0).
@@ -32,7 +30,7 @@ pub fn disable() {
     clear(0xb000, 1);
     clear(0x4800, 0x4000);
 }
-/// Stock 0x0202feb0(1), without unmasking interrupt 14 (NOT stock: the bit is cleared, as the SDK's camera.c does).
+/// Stock 0x0202feb0(1), without unmasking interrupt 14 (NOT stock: the bit is cleared, the status is polled).
 #[inline(never)]
 pub fn enable() {
     set(0xb014, 0x8000_0000);
@@ -98,7 +96,7 @@ pub unsafe fn scaled_start(luma: *mut u8, chroma: *mut u8, width: u32, height: u
             latched = true;
             break;
         }
-        unsafe { sys::apx_maintenance() };
+        service::poll();
     }
     write(0xb00c, 0x5a);
     set(0xb014, 0x8008_005a);
@@ -148,12 +146,8 @@ pub fn recover(status: u32) {
     }
 }
 
-/// Called by the SDK before power-off or a return to the BootROM loader (a weak empty function otherwise).
-#[unsafe(no_mangle)]
-pub extern "C" fn apx_camera_shutdown() {
-    if unsafe { !USED } {
-        return;
-    }
+/// At the end of the program: nothing more is written to the RAM.
+fn stop() {
     disable();
     scaled_off();
 }

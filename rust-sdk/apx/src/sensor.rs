@@ -8,14 +8,10 @@
 //! refuse at compile time anything else (PD0 is a printer motor phase; the other banks hold the printer, the LED, PE15).
 use crate::spr::{read, write};
 use crate::stock_tables::*;
-use crate::{sys, time::ticks};
+use jt5295::{service, time::{delay_ms, ticks}};
 
 /// Pairs in the ID 39 register table: what [`program_id39`] returns when it wrote them all.
 pub const TABLE_PAIRS: u32 = STK39_PAIRS;
-
-fn delay_ms(ms: u32) {
-    unsafe { sys::apx_delay_ms(ms) }
-}
 
 pub const ACK: u8 = 0;
 pub const NACK: u8 = 1;
@@ -322,10 +318,8 @@ pub fn program_id39() -> (u32, u8) {
             delay_ms(10); // 0x020494a4
         } else if n & 15 == 0 {
             // not stock: watchdog and USB during the 0.1 s the table takes
-            unsafe {
-                sys::apx_maintenance();
-                sys::apx_delay_service();
-            }
+            service::poll();
+            service::waiting();
         }
         n += 1;
     }

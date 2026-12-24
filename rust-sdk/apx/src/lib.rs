@@ -1,7 +1,6 @@
-//! Safe layer over the C SDK for the Vision Print Camera 211646 (AppoTech JT5295), board `vision-211646`.
+//! What programs for the Vision Print Camera 211646 are written with, on the drivers of `../jt5295`.
 //!
-//! The C SDK does the hardware (start-up, clocks, USB debug link, UART, key ladder, screen DMA, speaker DMA); this crate gives it a
-//! Rust shape. Everything is polled, as in the SDK: call [`service`] at least every few milliseconds (every wait in this crate does).
+//! Everything is polled: call [`service`] at least every few milliseconds (every wait in this crate does).
 //!
 //! The flash (read only), the memory card, the image sensors and the printer are in [`flash`], [`card`], [`camera`] and [`printer`],
 //! each behind a feature of the same name, off by default: without them the image contains no code that touches those devices.
@@ -19,20 +18,25 @@
 //! let mut board = apx::Board::init();
 //! loop {
 //!     apx::service();
+//!     if board.quit_asked() {
+//!         apx::exit();
+//!     }
 //!     while let Some(ev) = board.keys.next_event() { /* ... */ }
 //!     board.frame.clear(apx::display::Idx(0));
 //!     board.display.present(&board.frame);
 //! }
 //! ```
 #![no_std]
-#![feature(asm_experimental_arch)]
+#![cfg_attr(feature = "printer", feature(asm_experimental_arch))]
 
 extern crate alloc;
 
-pub use apx_sys as sys;
+/// The drivers themselves.
+pub use jt5295 as hw;
+pub use jt5295::spr;
 
 #[cfg(feature = "sound")]
-mod global;
+use jt5295::global;
 #[cfg(feature = "battery")]
 pub mod battery;
 #[cfg(feature = "camera")]
@@ -48,10 +52,10 @@ pub mod display;
 mod exit;
 #[cfg(feature = "flash")]
 pub mod flash;
-#[cfg(feature = "global-allocator")]
-pub mod heap;
 #[cfg(feature = "hdr")]
 pub mod hdr;
+pub use jt5295::heap;
+pub mod hold;
 #[cfg(feature = "jpeg")]
 pub mod jpeg;
 pub mod keyicon;
@@ -63,6 +67,8 @@ pub mod mic;
 #[cfg(feature = "avi")]
 pub mod avi;
 pub mod multikeys;
+mod remote;
+pub mod usblink;
 mod nv21;
 #[cfg(feature = "panic-handler")]
 mod panic;
@@ -78,15 +84,15 @@ pub mod sensor;
 pub mod sound;
 #[cfg(feature = "sound")]
 mod voice;
-pub mod spr;
 #[cfg(feature = "sensor")]
 mod stock_tables;
-mod stubs;
 pub mod time;
 #[cfg(any(feature = "usbdisk", feature = "webcam"))]
 pub mod usb;
 #[cfg(feature = "usbdisk")]
 pub mod usbdisk;
+#[cfg(feature = "livedisk")]
+pub mod livedisk;
 #[cfg(feature = "webcam")]
 pub mod webcam;
 #[cfg(feature = "video")]
@@ -111,21 +117,18 @@ pub struct Board {
 static TAKEN: AtomicBool = AtomicBool::new(false);
 
 impl Board {
-    /// Starts the UART console, the USB debug link, the keys, the screen (about 0.5 s) and the speaker, in the order the C
-    /// examples use. Panics if called twice.
+    /// Starts the UART console, the USB debug link, the keys, the screen (about 0.5 s) and the speaker, in this
+    /// order. Panics if called twice.
     pub fn init() -> Board {
-        // One core and no interrupts in this SDK: a load and a store are enough (the target has no compare-and-swap).
+        // One core and no interrupts: a load and a store are enough (the target has no compare-and-swap).
         if TAKEN.load(Ordering::Relaxed) {
             panic!("apx::Board::init called twice");
         }
         TAKEN.store(true, Ordering::Relaxed);
-        unsafe {
-            if sys::apx_uart_init(115_200, sys::APX_UART_NO_PIN, -1) == 0 {
-                sys::apx_uart_console_enable(1);
-            }
-            sys::apx_usb_init();
-            sys::apx_buttons_init();
-        }
+        jt5295::console::init();
+        jt5295::usb::start();
+        jt5295::keys::start();
+        remote::start();
         let display = Display::init();
         let frame = Frame::take();
         Board {
@@ -136,36 +139,46 @@ impl Board {
             sound: sound::init(),
         }
     }
+
+    /// Whether the user wants out: POWER held three seconds. Ask at every turn of the program's loop, and on `true` call [`exit`]. While
+    /// POWER is held a gauge fills up on the screen, also when the program sends no picture ([`hold`]).
+    pub fn quit_asked(&mut self) -> bool {
+        self.quit_asked_by(self.keys.held(Key::Power))
+    }
+
+    /// [`quit_asked`](Self::quit_asked) for a program that reads the ladder itself ([`multikeys::Reader`]), which leaves [`Keys`] blind:
+    /// `power` is whether it finds POWER down.
+    pub fn quit_asked_by(&mut self, power: bool) -> bool {
+        let asked = hold::quit_asked(power);
+        self.display.refresh_gauge();
+        asked
+    }
 }
 
 /// Serves the USB debug link, the keys, the screen DMA, the watchdog, the UART, and the speaker. Call it often: the key ladder
 /// wants a poll every 5 ms, the tick counter one every 0.5 s.
 pub fn service() {
-    unsafe {
-        sys::apx_debug_poll();
-        sys::apx_buttons_poll();
-        sys::apx_display_poll();
-        sys::apx_maintenance(); // watchdog, UART, speaker DMA
-    }
-    #[cfg(feature = "battery")]
-    battery::poll();
+    jt5295::service::main(); // the watchdog, and all the drivers that were started
     #[cfg(feature = "sound")]
     sound::pump();
 }
 
 /// Whether a computer is on the USB cable: it has set the camera up and is not asleep. A charger alone does not count.
 pub fn computer_connected() -> bool {
-    unsafe { sys::apx_usb_configured() != 0 && sys::apx_usb_suspended() == 0 }
+    jt5295::usb::connected()
 }
 
 /// Turns the screen's backlight off or on.
 pub fn backlight(on: bool) {
-    unsafe { sys::apx_display_backlight(on as core::ffi::c_int) };
+    jt5295::lcd::backlight(on)
 }
 
 /// The end of the program: back to the card launcher if that is what started it, or else [`power_off`]. For either, POWER must be let go
 /// first; the screen is dark meanwhile. If the launcher cannot be loaded again (no `APPS/launcher.elf` on the card), the camera turns off.
 pub fn exit() -> ! {
+    // whoever runs next starts USB afresh: the computer must see the disk go
+    #[cfg(feature = "livedisk")]
+    livedisk::stop();
     if exit::possible() {
         println!("apx: back to the launcher");
         console::flush();
@@ -176,20 +189,23 @@ pub fn exit() -> ! {
 
 /// Turns the camera off: the screen goes dark at once, so that whoever holds POWER sees it was understood; then, as the stock firmware
 /// does, waits for the POWER key to be released (still held, it would start the camera again), stops the peripherals, cuts the supply.
-/// If the SDK refuses, the screen comes back and the refusal is reported.
+/// If the card could not be closed, the screen comes back and that is reported.
 pub fn power_off() -> ! {
+    #[cfg(feature = "livedisk")]
+    livedisk::stop();
     println!("apx: power off");
     console::flush();
     backlight(false);
-    let error = unsafe { sys::apx_power_off() };
+    jt5295::keys::wait_for_release();
+    jt5295::end::power_off();
     backlight(true);
-    println!("apx: power off refused ({error:#x})");
+    println!("apx: power off refused");
     loop {
         service();
     }
 }
 
-/// The SDK's build identifier (`APX_BUILD_ID` at compile time of the program, when the Makefile passes it).
+/// The program's build identifier (`APX_BUILD_ID` when it is compiled, which `vpc` sets).
 pub const BUILD_ID: &str = match option_env!("APX_BUILD_ID") {
     Some(id) => id,
     None => "unknown",

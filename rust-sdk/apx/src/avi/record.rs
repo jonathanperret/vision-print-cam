@@ -61,12 +61,34 @@ pub struct Recorded {
     pub pictures: u32,
     pub ms: u32,
     pub bytes: u64,
+    /// The longest one write to the card took, and how many took more than 100 ms.
+    pub longest_write_ms: u32,
+    pub slow_writes: u32,
+}
+
+/// The card writes' times.
+#[derive(Default)]
+struct Waits {
+    longest: u32,
+    slow: u32,
+}
+
+impl Waits {
+    fn time<T>(&mut self, write: impl FnOnce() -> T) -> T {
+        let from = Instant::now();
+        let result = write();
+        let ms = from.ms_since();
+        self.longest = self.longest.max(ms);
+        self.slow += (ms > 100) as u32;
+        result
+    }
 }
 
 pub struct Recorder<'c> {
     card: &'c Card,
     file: Option<File<'c>>,
     reserve: String,
+    path: String,
     settings: Settings,
     buffers: Box<Buffers>,
     entries: usize,
@@ -82,6 +104,7 @@ pub struct Recorder<'c> {
     from: Instant,
     synced: u32,
     full: bool,
+    waits: Waits,
 }
 
 fn put(b: &mut [u8], at: usize, v: u32) {
@@ -115,12 +138,19 @@ impl<'c> Recorder<'c> {
             card.remove(&reserve)?;
             return Err(CardError::Full.into());
         }
-        let file = card.open_with(path, Mode::Replace)?;
+        let file = match card.open_with(path, Mode::Replace) {
+            Ok(file) => file,
+            Err(e) => {
+                let _ = card.remove(&reserve);
+                return Err(e.into());
+            }
+        };
         TAKEN.store(true, Relaxed);
         let mut r = Recorder {
             card,
             file: Some(file),
             reserve,
+            path: path.into(),
             settings: *settings,
             buffers,
             entries: 0,
@@ -134,6 +164,7 @@ impl<'c> Recorder<'c> {
             from: Instant::now(),
             synced: 0,
             full: false,
+            waits: Waits::default(),
         };
         r.header(0, settings.audio_rate.unwrap_or(0), 0)?;
         r.file.as_mut().unwrap().sync()?;
@@ -156,8 +187,9 @@ impl<'c> Recorder<'c> {
         }
         let ms = self.ms();
         if ms.wrapping_sub(self.synced) >= SYNC_MS {
+            let file = self.file.as_mut().unwrap();
+            self.waits.time(|| file.sync())?;
             self.synced = ms;
-            self.file.as_mut().unwrap().sync()?;
         }
         let long = self.settings.max_ms.is_some_and(|max| ms >= max);
         Ok(if long || self.entries + 200 >= ENTRIES || self.end >= LARGEST { Status::PieceDone } else { Status::Recording })
@@ -227,7 +259,8 @@ impl<'c> Recorder<'c> {
         self.buffers.chunk[..4].copy_from_slice(b"01wb");
         put(&mut self.buffers.chunk, 4, n as u32);
         let chunk = &self.buffers.chunk[..8 + n];
-        if write(self.file.as_mut().unwrap(), chunk, &mut self.full)? {
+        let (file, full) = (self.file.as_mut().unwrap(), &mut self.full);
+        if self.waits.time(|| write(file, chunk, full))? {
             self.end += 8 + n as u64;
             self.entry(n as u32 | AUDIO);
             self.samples += n as u64 / 2;
@@ -236,7 +269,8 @@ impl<'c> Recorder<'c> {
     }
 
     fn append(&mut self, chunk: &[u8]) -> Result<bool, AviError> {
-        let ok = write(self.file.as_mut().unwrap(), chunk, &mut self.full)?;
+        let (file, full) = (self.file.as_mut().unwrap(), &mut self.full);
+        let ok = self.waits.time(|| write(file, chunk, full))?;
         if ok {
             self.end += chunk.len() as u64;
         }
@@ -305,7 +339,7 @@ impl<'c> Recorder<'c> {
         let bytes = self.end + 8 + size as u64;
         self.header(bytes, rate, us)?;
         self.file.take().unwrap().close()?;
-        Ok(Recorded { frames: self.frames, pictures: self.pictures, ms: (us / 1000) as u32, bytes })
+        Ok(Recorded { longest_write_ms: self.waits.longest, slow_writes: self.waits.slow,  frames: self.frames, pictures: self.pictures, ms: (us / 1000) as u32, bytes })
     }
 
     /// The header at the start of the file; `bytes` 0 while recording.
@@ -384,7 +418,16 @@ fn write(file: &mut File<'_>, chunk: &[u8], full: &mut bool) -> Result<bool, Avi
 }
 
 impl Drop for Recorder<'_> {
+    /// Not finished, or without a picture: nothing is left on the card of a film that cannot be played. One that broke off later stays: its
+    /// pictures up to the last time it was made safe are there.
     fn drop(&mut self) {
+        let unfinished = self.file.take().is_some();
+        if unfinished {
+            let _ = self.card.remove(&self.reserve);
+        }
+        if self.pictures == 0 || unfinished && self.synced == 0 {
+            let _ = self.card.remove(&self.path);
+        }
         TAKEN.store(false, Relaxed);
     }
 }

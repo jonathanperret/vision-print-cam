@@ -17,18 +17,20 @@ use api::{Entry, Error};
 use fat::{Block, Disk, File, Folder, Volume};
 use std::io::Write;
 
-struct Image(Vec<u8>, u32);
+/// The card, the sector just read, the one that would continue it, and the number of times the reading had to begin elsewhere.
+struct Image(Vec<u8>, Block, u32, u32);
 impl Disk for Image {
     fn sectors(&self) -> u32 {
         (self.0.len() / 512) as u32
     }
-    fn read(&mut self, first: u32, count: u32, sink: &mut dyn FnMut(&Block)) -> Result<(), Error> {
-        assert!(count > 0 && first < self.sectors() && count <= self.sectors() - first, "sectors outside the card");
-        self.1 += 1;
-        for bytes in self.0[first as usize * 512..][..count as usize * 512].chunks_exact(512) {
-            sink(&core::array::from_fn(|n| u32::from_le_bytes(bytes[4 * n..4 * n + 4].try_into().unwrap())));
-        }
-        Ok(())
+    fn read(&mut self, sector: u32, go_on: bool) -> Result<&Block, Error> {
+        assert!(sector < self.sectors(), "sector outside the card");
+        assert!(self.2 == 0 || sector == self.2, "the sector asked for ahead was not the one wanted");
+        self.3 += (self.2 == 0) as u32;
+        self.2 = if go_on { sector + 1 } else { 0 };
+        let bytes = &self.0[sector as usize * 512..][..512];
+        self.1 = core::array::from_fn(|n| u32::from_le_bytes(bytes[4 * n..4 * n + 4].try_into().unwrap()));
+        Ok(&self.1)
     }
 }
 
@@ -37,7 +39,7 @@ fn text(bytes: &[u8]) -> &str {
 }
 
 fn go(arguments: &[String]) -> Result<Vec<u8>, Error> {
-    let (mut disk, mut volume, mut folder) = (Image(std::fs::read(&arguments[0]).unwrap(), 0), Volume::EMPTY, Folder::EMPTY);
+    let (mut disk, mut volume, mut folder) = (Image(std::fs::read(&arguments[0]).unwrap(), [0; 128], 0, 0), Volume::EMPTY, Folder::EMPTY);
     let mut e = Entry::EMPTY;
     volume.mount(&mut disk)?;
     let root = volume.root();
@@ -58,7 +60,10 @@ fn go(arguments: &[String]) -> Result<Vec<u8>, Error> {
     }
     folder.find(&mut volume, &mut disk, at, arguments[3].as_bytes(), &mut e)?;
     if arguments[1] == "read" {
-        File::open(e.cluster, e.size).read_all(&mut volume, &mut disk, &mut |b| out.extend(b.iter().flat_map(|w| w.to_le_bytes())))?;
+        let mut file = File::open(e.cluster, e.size);
+        while file.left != 0 {
+            out.extend(file.next(&mut volume, &mut disk)?.iter().flat_map(|w| w.to_le_bytes()));
+        }
         out.truncate(e.size as usize);
         return Ok(out);
     }
@@ -75,9 +80,9 @@ fn go(arguments: &[String]) -> Result<Vec<u8>, Error> {
     while !program.read(&mut volume, &mut disk, 7, ram, false)? {}
     program.clear(ram, || {});
     program.rewind(e.cluster, e.size);
-    disk.1 = 0;
+    disk.3 = 0;
     while !program.read(&mut volume, &mut disk, 64, ram, true)? {}
-    eprintln!("entry {:#x}, {} readings", program.header.entry, disk.1);
+    eprintln!("entry {:#x}, {} readings", program.header.entry, disk.3);
     Ok(out)
 }
 

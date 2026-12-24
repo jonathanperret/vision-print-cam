@@ -1,5 +1,8 @@
 #!/usr/bin/env python3
 """Talk to a running SDK image (USB 1908:3319 "JT5295 SDK Debug") with the reference project's debug protocol. No root needed.
+An image that keeps the card as a USB disk (apx's livedisk, product "JT5295 SDK Mass Storage") or is a webcam (product
+"JT5295 SDK Camera") answers the same questions as vendor
+requests on endpoint 0 (rust-sdk/apx/src/usblink.rs): info, logs, follow, read and reboot, with the disk mounted or not; no keys, no irq.
 
     .venv/bin/python tools/apxd.py info | logs | follow | keys [seconds] | irq | read ADDR LENGTH [FILE] | reboot
 
@@ -15,16 +18,58 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'apxtool' / 'src'))
-import usb.core, usb.backend.libusb1
+import usb.core, usb.util, usb.backend.libusb1
 
 _backend = usb.backend.libusb1.get_backend(find_library=lambda _: '/opt/homebrew/lib/libusb-1.0.dylib')
 _find = usb.core.find
 usb.core.find = lambda *a, **k: _find(*a, **{**k, 'backend': _backend})     # apxtool looks libusb up by name, which fails here
 from apxtool.debug import DebugClient, USBTransport, Operation, Space
+from apxtool.errors import ApxError, TransferError
+
+
+DISK_PRODUCT = 'JT5295 SDK Mass Storage'
+CAMERA_PRODUCT = 'JT5295 SDK Camera'
+# where there is no debug link: the camera as a disk (3318; 3319, the loader's, in builds with the C SDK), and as a webcam
+CONTROL_LINKS = ((0x3318, DISK_PRODUCT), (0x3319, DISK_PRODUCT), (0x3317, CAMERA_PRODUCT))
+VENDOR_REQUEST = 0xa0
+
+
+class DiskTransport:
+    """The debug protocol over endpoint 0 of a camera that is a disk or a webcam. No interface is claimed, so macOS keeps them."""
+    def __init__(self, device, timeout_ms=2000):
+        self.device, self.timeout_ms = device, timeout_ms
+
+    @classmethod
+    def find(cls):
+        for product_id, product in CONTROL_LINKS:
+            for device in usb.core.find(find_all=True, idVendor=0x1908, idProduct=product_id):
+                try:        # the BootROM loader has the disk's ids: its product string is another one
+                    if device.product == product:
+                        return cls(device)
+                except (usb.core.USBError, ValueError):
+                    pass
+        return None
+
+    def exchange(self, data):
+        try:
+            if self.device.ctrl_transfer(0x40, VENDOR_REQUEST, 0, 0, data, self.timeout_ms) != len(data):
+                raise TransferError('short USB write')
+            return bytes(self.device.ctrl_transfer(0xc0, VENDOR_REQUEST, 0, 0, 24 + 4096, self.timeout_ms))
+        except OSError as exc:
+            raise TransferError(f'USB transfer failed: {exc}') from exc
+
+    def close(self):
+        usb.util.dispose_resources(self.device)
 
 
 def client():
-    return DebugClient(USBTransport(timeout_ms=2000))
+    try:
+        return DebugClient(USBTransport(timeout_ms=2000))
+    except ApxError:
+        disk = DiskTransport.find()
+        if disk is None:
+            raise
+        return DebugClient(disk)
 
 
 def irq(c):

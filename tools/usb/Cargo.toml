@@ -1,0 +1,24 @@
+[package]
+name = "vpc-usb"
+version = "0.1.0"
+edition = "2024"
+description = "Talks to the camera over USB: broker, RAM launcher, debug link, read-only dump, claim"
+publish = false
+
+[lib]
+name = "vpc_usb"
+
+[[bin]]
+name = "vpc-usb"
+path = "src/main.rs"
+
+[dependencies]
+libc = "0.2"
+# Links the system's libusb if pkg-config finds it (Homebrew's, the one the Python tools used), else builds its own copy.
+rusb = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+sha2 = "0.10"
+
+[dev-dependencies]
+vpc-core = { path = "../../emu/core" }

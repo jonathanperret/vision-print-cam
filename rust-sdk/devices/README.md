@@ -27,7 +27,7 @@ after a new mount at 1895 KB/s, identical; ejected from the Mac: the page closed
 **Webcam on the camera** (2026-12-24, build `01e4e05d3709de56`, a Mac, no driver): 640 x 480 at 12.3 frames per second with one gap of 161 ms in 8 s,
 sound at 32 kHz from the microphone; also in QuickTime (owner: "works great"). The first run of the hardware JPEG encoder and of the microphone on
 this camera. When the camera is swung, upright lines lean and bend: that is the sensor reading its rows one after the other (rolling shutter),
-about 32 ms from top to bottom by the timing in `appotech-sdk/research/camera-controls.md`. It is not tearing: no frame of the owner's recording has a break. Not tried: Windows, Linux.
+about 32 ms from top to bottom by the timing in `re/soc/camera-controls.md`. It is not tearing: no frame of the owner's recording has a break. Not tried: Windows, Linux.
 
 **Its second build on the camera** (`b9de8dc526bbd1d2`, same Mac, Photo Booth): the picture on the screen, but no video on the computer. After a
 computer closes the video in the middle of a frame, the SDK's endpoint stays claimed or busy and nothing more goes: the emulator's computer,
@@ -53,7 +53,7 @@ While either runs the debug link of `tools/apxd.py` is gone; it comes back after
 
 ## The media test program
 
-`make NAME=media` builds `build/media/media.elf` from [src/media.rs](src/media.rs), for `apx`'s JPEG, microphone and video (`avi`) modules (video has run in the emulator only).
+`cargo build` also makes `build/media.elf` from [src/media.rs](src/media.rs), for `apx`'s JPEG, microphone and video (`avi`) modules (video has run in the emulator only).
 It decodes the files of the card's `/IN` and writes what it made into `/OUT`.
 
 | Key | Action |
@@ -63,7 +63,7 @@ It decodes the files of the card's `/IN` and writes what it made into `/OUT`.
 | SHUTTER | take a photo, save it in `/OUT` as JPEG at qualities 90, 60 and 30 |
 | PRINT | print the file shown |
 | M | record four seconds of sound, save them as `/OUT/MIC.WAV` |
-| POWER, short | film two pieces of three seconds, `/VIDEO/MOV00001.AVI` and `MOV00002.AVI`, then play the first (SHUTTER pauses, BACK stops). Three seconds: off |
+| POWER, short | film two pieces of three seconds, `/VIDEO/MOV00001.AVI` and `MOV00002.AVI`, then play the first (SHUTTER pauses, BACK stops). Three seconds: back to the launcher, or off |
 
 A file of `/IN` whose name ends in `.AVI` is played when UP or DOWN comes to it.
 
@@ -95,7 +95,7 @@ let mut header = [0; 512];
 Flash::open()?.read(0, &mut header)?;               // read only
 ```
 
-The card, flash and USB modules need their C files linked; the [Makefile](Makefile) names them. What the modules enforce, so that programs need not know:
+What the modules enforce, so that programs need not know:
 
 - **Printer and sensors share two pins** (PD13, PD15): a job is refused (`CameraRunning`) while the capture runs, and the sensors do not
   start if the head's supply reads on.
@@ -113,8 +113,8 @@ The card, flash and USB modules need their C files linked; the [Makefile](Makefi
 ## Build and check
 
 ```sh
-make                      # build/devices.elf and, with the symbols, build/devices-linked.elf (Rust toolchain: ../toolchain)
-./run_emu_checks.sh       # after make: it needs devices-linked.elf, which is not in Git; about 5 minutes; reports in emu-out/
+cargo build               # build/devices.elf and, with the symbols, build/devices-linked.elf; build/media.elf
+./run_emu_checks.sh       # after that: it needs devices-linked.elf, which is not in Git; about 5 minutes; reports in emu-out/
 ```
 
 The built image is in Git (`build/devices.elf`; build `6b31310be6450db2`, with the way back to the launcher and a screen that stays dark until its first picture, not yet run on the camera; it selects the sensor's register page 0 before reading its ID; `a79de60e0cd82cd1`, which ran on the camera, until the change of file format of 2026-12-24). Results of 2026-12-23, **in the

@@ -2,7 +2,8 @@
 //! the rest. The menu lists, checks and starts programs with these functions, so it cannot show a file that is then read differently.
 //!
 //! Code, constants, variables and buffers are together at the top of the RAM, above the stack (../../launcher.ld). It is linked on its own
-//! first (../../Makefile), which fails if it needs anything from outside, a panic included.
+//! first (../../Makefile), which fails if it needs anything from outside, a panic included. The card's driver and the rest of the hardware are those of
+//! ../../../jt5295, without its start: whatever is kept in variables starts from zero here.
 //!
 //! While a program runs, the kernel stays in RAM. The program ends by going to `kernel_return`, which loads the menu again (record.rs).
 #![no_std]
@@ -12,19 +13,16 @@ mod api;
 mod app;
 mod elf;
 mod fat;
-mod power;
 mod record;
-mod sd;
-mod spr;
 
 use api::{Entry, Error, MORE};
 use app::Program;
+use core::ffi::c_void;
 use core::ptr::addr_of_mut;
 use elf::RAM_END;
-use fat::{File, Folder, Volume};
+use fat::{Block, Disk, File, Folder, Volume};
+use jt5295::{clock, pm, sd, sd::Card, spr::fixed, time, watchdog};
 use record::Record;
-use sd::Card;
-use spr::Timer;
 
 struct Kernel {
     card: Card,
@@ -52,6 +50,28 @@ static mut KERNEL: Kernel = Kernel {
     returned: false,
     found: Entry::EMPTY,
 };
+impl From<sd::Error> for Error {
+    fn from(e: sd::Error) -> Error {
+        if e == sd::Error::Range { Error::Damaged } else { Error::Read }
+    }
+}
+impl Disk for Card {
+    fn sectors(&self) -> u32 {
+        Card::sectors(self)
+    }
+    fn read(&mut self, sector: u32, go_on: bool) -> Result<&Block, Error> {
+        Ok(self.read_block(sector, go_on)?)
+    }
+}
+
+/// What the menu wants done while the card is waited for; nothing once the menu is overwritten.
+static mut IDLE: Option<extern "C" fn()> = None;
+fn idle() {
+    if let Some(idle) = unsafe { IDLE } {
+        idle()
+    }
+}
+
 /// One at a time: nothing here is called from an interrupt, nor from `idle`.
 fn kernel() -> &'static mut Kernel {
     unsafe { &mut *addr_of_mut!(KERNEL) }
@@ -60,8 +80,6 @@ fn kernel() -> &'static mut Kernel {
 unsafe extern "C" {
     /// The kernel's first byte (../../launcher.ld): the only name that comes from outside.
     static __kernel_start: u8;
-    /// appotech-sdk/src/clock_pair.S, which the Makefile links into the kernel: from 144 MHz to the 96 MHz a program expects.
-    fn apx_clock_apply_96();
     fn kernel_jump(stack: u32, entry: u32) -> !;
     fn kernel_return() -> !;
     /// The end of the code and constants (../kernel.ld).
@@ -83,10 +101,11 @@ fn code(result: Result<(), Error>) -> u32 {
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn kernel_mount(idle: extern "C" fn()) -> u32 {
+pub extern "C" fn kernel_mount(meanwhile: extern "C" fn()) -> u32 {
     let k = kernel();
     k.good = false;
-    k.card.idle = Some(idle);
+    unsafe { IDLE = Some(meanwhile) };
+    k.card.serve = Some(idle);
     if k.card.start().is_err() {
         return Error::NoCard as u32;
     }
@@ -131,11 +150,16 @@ pub unsafe extern "C" fn kernel_read(cluster: u32, size: u32, to: *mut u8, most:
     let wanted = most.min(size as usize);
     *read = 0;
     let mut file = File::open(cluster, wanted as u32);
-    code(file.read_all(&mut k.volume, &mut k.card, &mut |block| {
+    while *read < wanted {
+        let block = match file.next(&mut k.volume, &mut k.card) {
+            Ok(block) => block,
+            Err(e) => return e as u32,
+        };
         let count = (wanted - *read).min(512);
         unsafe { core::ptr::copy_nonoverlapping(block.as_ptr() as *const u8, to.add(*read), count) };
         *read += count;
-    }))
+    }
+    0
 }
 
 #[unsafe(no_mangle)]
@@ -160,7 +184,7 @@ pub extern "C" fn kernel_check_more(most: u32) -> u32 {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn kernel_card_off() {
-    kernel().card.off();
+    kernel().card.stop();
 }
 
 #[unsafe(no_mangle)]
@@ -179,9 +203,9 @@ pub extern "C" fn kernel_start(stack: u32) -> ! {
     if !k.good {
         restart();
     }
-    k.card.idle = None;
-    let mut unplugged = unplug();
-    if load(k, k.cluster, k.size, &mut unplugged).is_err() {
+    unsafe { IDLE = None };
+    let unplugged = unplug();
+    if load(k, k.cluster, k.size).is_err() {
         restart() // the menu is gone
     }
     let end = &raw const __kernel_fixed_end as u32;
@@ -196,19 +220,20 @@ extern "C" fn kernel_returned_to() -> ! {
     // As in the file, which it is about to be compared with.
     unsafe { addr_of_mut!(RECORD).write_volatile(Record::EMPTY) };
     let k = kernel();
-    spr::feed_watchdog();
-    let mut unplugged = unplug();
-    if menu(k, &mut unplugged).is_err() {
-        k.card.off();
-        unsafe { apx_clock_apply_96() };
-        spr::write::<0x880c>(0x5500);
-        power::off()
+    watchdog::poll();
+    let unplugged = unplug();
+    if menu(k).is_err() {
+        put_away(k);
+        match pm::read(0x54) {
+            Some(supplies) => pm::cut(supplies),
+            None => loop {},
+        }
     }
     (k.cluster, k.size, k.returned) = (record.cluster, record.size, true);
     leave(k, record.stack, unplugged)
 }
 
-fn menu(k: &mut Kernel, unplugged: &mut Timer) -> Result<(), Error> {
+fn menu(k: &mut Kernel) -> Result<(), Error> {
     k.card.start()?;
     k.volume.mount(&mut k.card)?;
     let mut folder = k.volume.root();
@@ -221,48 +246,46 @@ fn menu(k: &mut Kernel, unplugged: &mut Timer) -> Result<(), Error> {
     }
     let (cluster, size) = (folder, k.found.size);
     k.program.open(&mut k.volume, &mut k.card, cluster, size, kernel_start_address(), true)?;
-    while !k.program.read(&mut k.volume, &mut k.card, 64, 0, false)? {
-        unplugged.ticks();
-    }
-    load(k, cluster, size, unplugged)
+    while !k.program.read(&mut k.volume, &mut k.card, 64, 0, false)? {}
+    load(k, cluster, size)
 }
 
-/// The USB pull-up goes off, so that the computer sees what is started as something newly plugged in.
-fn unplug() -> Timer {
-    spr::clear::<0xa004>(0x40);
-    Timer::start()
+/// The USB pull-up goes off, so that the computer sees what is started as something newly plugged in. Returns when.
+fn unplug() -> u32 {
+    fixed::clear::<0xa004>(0x40);
+    time::ticks()
 }
 
-/// Puts the program last checked in its place.
-fn load(k: &mut Kernel, cluster: u32, size: u32, unplugged: &mut Timer) -> Result<(), Error> {
+/// Puts the program last checked in its place. (Reading the card keeps the time and feeds the watchdog.)
+fn load(k: &mut Kernel, cluster: u32, size: u32) -> Result<(), Error> {
     k.program.clear(0, || {
-        spr::feed_watchdog();
-        unplugged.ticks();
+        watchdog::poll();
+        time::ticks();
     });
     k.program.rewind(cluster, size);
-    while !k.program.read(&mut k.volume, &mut k.card, 64, 0, true)? {
-        unplugged.ticks();
-    }
+    while !k.program.read(&mut k.volume, &mut k.card, 64, 0, true)? {}
     Ok(())
 }
 
-/// Goes to what was loaded, with the chip in the state apx_app_launch (appotech-sdk/src/app_launch.c) left it in, which is about that of
-/// a start over USB.
-fn leave(k: &mut Kernel, stack: u32, mut unplugged: Timer) -> ! {
-    while unplugged.ticks() < 3277 {
-        spr::feed_watchdog();
+/// The card, the clock and the watchdog as a start over USB has them.
+fn put_away(k: &mut Kernel) {
+    k.card.stop();
+    clock::restore();
+    watchdog::stop();
+}
+
+/// Goes to what was loaded, 100 ms after the USB was unplugged.
+fn leave(k: &mut Kernel, stack: u32, unplugged: u32) -> ! {
+    while time::ticks().wrapping_sub(unplugged) < const { time::ms(100) } {
+        watchdog::poll();
     }
-    k.card.off();
-    unsafe { apx_clock_apply_96() };
-    spr::write::<0x880c>(0x5500); // the watchdog off
+    put_away(k);
     unsafe { kernel_jump(stack, k.program.header.entry) }
 }
 
 /// The camera starts again, with the stock firmware: 0x02027f7c.
 fn restart() -> ! {
-    loop {
-        spr::write::<0x880c>(0x39);
-    }
+    watchdog::reset()
 }
 
 // Where a program goes at its end. Its memory, stack included, is of no use any more: the kernel takes that stack from its top, the variables
@@ -322,6 +345,24 @@ core::arch::global_asm!(
     start = const 0x0200,
     end = const RAM_END >> 16,
 );
+
+/// The compiler's own is 500 bytes longer, for speed that nothing here needs.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn memcpy(start: *mut c_void, from: *const c_void, length: usize) -> *mut c_void {
+    let (to, from, mut at) = (start as *mut u8, from as *const u8, 0);
+    unsafe {
+        while at < length {
+            if (to as usize | from as usize | length) & 3 == 0 {
+                (to.add(at) as *mut u32).write_volatile((from.add(at) as *const u32).read_volatile());
+                at += 4;
+            } else {
+                to.add(at).write_volatile(from.add(at).read_volatile());
+                at += 1;
+            }
+        }
+    }
+    start
+}
 
 unsafe extern "C" {
     /// Exists nowhere: the kernel does not link if the compiler left a way to panic in it.

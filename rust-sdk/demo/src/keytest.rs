@@ -105,7 +105,7 @@ pub fn run(sh: &mut Shell) {
         }
         for (i, k) in Key::ALL.iter().enumerate() {
             let (x, y, w) = place(*k);
-            let down = info.state & k.mask() != 0;
+            let down = sh.board.keys.held(*k);
             let _ = RoundedRectangle::with_equal_corners(Rectangle::new(Point::new(x, y), Size::new(w, 30)), Size::new(6, 6))
                 .into_styled(PrimitiveStyle::with_fill(if down { ui::ACCENT } else { ui::PANEL }))
                 .draw(f);

@@ -3,13 +3,13 @@
 //! board around it; use this directly only for a program with its own buffer.
 //!
 //! Pins: PB6 head supply, PA9 strobe (high heats), PB5 latch, PD13 clock, PD15 data (both shared with the sensors' I2C), motor PD0 PE10 PA3
-//! PE11, PA7 paper sensor (also the status LED), PA6 thermistor. Interrupts must be off, as they are in the SDK's images: one during a pulse would
+//! PE11, PA7 paper sensor (also the status LED), PA6 thermistor. Interrupts must be off, as they are in our programs: one during a pulse would
 //! lengthen it.
 //!
 //! The functions that write registers keep the names of the C they were ported from, and stay out of line: their timing on the camera was
 //! measured that way.
-use crate::spr::{clear, number, read, set, write};
-use crate::{sys, time::ticks};
+use jt5295::spr::{clear, number, read, set, write};
+use jt5295::{adc, service, time::ticks, watchdog};
 use core::hint::black_box;
 #[cfg(feature = "print-modes")]
 use core::sync::atomic::AtomicBool;
@@ -62,12 +62,7 @@ core::arch::global_asm!(include_str!("stock_loops.S"), options(raw));
 unsafe extern "C" {
     fn pst_stock_delay20(units: u32); // units of 1.67 us
     fn pst_stock_delay500(units: u32); // units of 42 us
-    // appotech/watchdog.h, which the bindings leave out
-    fn apx_watchdog_start(selector: u32, mode: u32) -> i32;
-    fn apx_watchdog_feed() -> i32;
 }
-const WATCHDOG_MANUAL: u32 = 0;
-const WATCHDOG_AUTOMATIC: u32 = 1;
 
 fn delay20(units: u32) {
     unsafe { pst_stock_delay20(units) }
@@ -133,10 +128,17 @@ fn pst_strobe_low() {
 }
 
 /// After [`strobe_low`]: the other printer pins as the stock boot sets them (0x0204a9dc), if it has not run: a program started from the
-/// flash. Started from RAM, or with the supply reading on, this writes nothing.
+/// flash. Started from RAM, or with the supply reading on, this writes nothing. The head is put to rest when the program ends.
 #[inline(never)]
 pub fn cold_setup() {
+    service::on_stop(stop);
     pst_cold_setup()
+}
+/// At the end of the program: strobe low, motor and supply off, in this order.
+fn stop() {
+    clear(A, PA9);
+    motor_all_off();
+    clear(B, PB6);
 }
 /// Unlike the stock boot, the levels go before the directions, and the supply is not raised for a moment first (0x0204aa28).
 #[unsafe(no_mangle)]
@@ -277,31 +279,40 @@ fn no_paper() -> bool {
     read(A) & PA7 != 0
 }
 
-/// ADC channel 1; lower is hotter. `None` when no plausible value comes within 10 ms.
-fn thermistor() -> Option<u16> {
-    let start = ticks();
-    let late = || ticks().wrapping_sub(start) >= 328;
-    let mut value = 0;
-    unsafe {
-        loop {
-            match sys::apx_adc_begin(sys::APX_ADC_PRINTER, 1) {
-                0 => break,
-                1 if !late() => sys::apx_buttons_poll(),
-                _ => return None,
+/// Why a reading of the head's temperature was not taken.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The conversion did not end.
+    NoResult,
+    /// A value no thermistor gives (only 51 to 999 are believed).
+    Value(u16),
+}
+
+/// ADC channel 1; lower is hotter. A refused reading is taken again, up to five times within 20 ms (the strobe is low between
+/// two lines, so nothing heats meanwhile); `None` when none of them is good. No value is ever taken from an earlier line.
+fn thermistor(report: &mut Report) -> Option<u16> {
+    let from = ticks();
+    for _ in 0..5 {
+        match reading() {
+            Ok(value) => return Some(value),
+            Err(why) => {
+                report.refusals += 1;
+                report.refusal = Some(why);
             }
         }
-        loop {
-            match sys::apx_adc_result(sys::APX_ADC_PRINTER, &mut value) {
-                1 => return (51..1000).contains(&value).then_some(value),
-                0 if !late() => {}
-                _ => {
-                    sys::apx_adc_release(sys::APX_ADC_PRINTER);
-                    sys::apx_adc_acquire(sys::APX_ADC_PRINTER);
-                    return None;
-                }
-            }
+        watchdog::feed();
+        if ticks().wrapping_sub(from) >= 655 {
+            break;
         }
+        // 4 ms apart: a disturbance has time to pass
+        let tried = ticks();
+        while ticks().wrapping_sub(tried) < 131 {}
     }
+    None
+}
+fn reading() -> Result<u16, Refusal> {
+    let value = adc::read(1).ok_or(Refusal::NoResult)?;
+    if (51..1000).contains(&value) { Ok(value) } else { Err(Refusal::Value(value)) }
 }
 /// Stock 0x02049a74: 0 the coolest; 8 is too hot to print.
 fn band(adc: u16) -> usize {
@@ -409,7 +420,7 @@ pub enum Outcome {
 /// to stop the job. The head is cold then (strobe low) and stays so until it returns.
 ///
 /// - Interrupts stay off and [`crate::service`] must not be called: it serves USB and starts the speaker. The keys are read for it
-///   (their events are in [`crate::Keys`]'s queue); the program needs `-DAPX_ADC_SPARSE_POLL=1`.
+///   (their events are in [`crate::Keys`]'s queue).
 /// - About a millisecond at most: the job has 18 s for all of it, and the second argument is false when it is heading past 17.
 #[cfg(feature = "print-hook")]
 pub type Hook<'a> = &'a mut dyn FnMut(u32, bool) -> bool;
@@ -434,6 +445,9 @@ pub struct Report {
     /// The head's thermistor at the start and at its lowest during the print: raw ADC values, lower is hotter. 0 if not read.
     pub thermistor_start: u16,
     pub thermistor_lowest: u16,
+    /// Readings of it that were refused and taken again, and why the last of them was.
+    pub refusals: u32,
+    pub refusal: Option<Refusal>,
     /// The longest the hook took, in microseconds.
     #[cfg(feature = "print-hook")]
     pub hook_us: u32,
@@ -445,7 +459,7 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
     let from = ticks();
     #[cfg(not(feature = "print-hook"))]
     let _ = hook;
-    let start = thermistor().ok_or(Outcome::Thermistor)?;
+    let start = thermistor(report).ok_or(Outcome::Thermistor)?;
     let (base, binary) = heating(band(start)).ok_or(Outcome::TooHot)?;
     report.thermistor_lowest = start;
     for line in 0..lines {
@@ -464,14 +478,14 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
                 report.pulses += 1;
                 report.longest_pulse = report.longest_pulse.max(units);
             }
-            unsafe { apx_watchdog_feed() };
+            watchdog::feed();
             if no_paper() {
                 return Err(Outcome::NoPaper);
             }
         }
         report.lines += 1;
         // not stock, which reads it once a print
-        let now = thermistor().ok_or(Outcome::Thermistor)?;
+        let now = thermistor(report).ok_or(Outcome::Thermistor)?;
         report.thermistor_lowest = report.thermistor_lowest.min(now);
         if band(now) == 8 {
             return Err(Outcome::TooHot);
@@ -482,10 +496,10 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
             // the pace so far, carried to the last line: the first lines are too few to tell
             let may_draw = done < 16 || (ticks().wrapping_sub(from) as u64 * lines as u64) < DRAWING_TICKS * done as u64;
             let t0 = ticks();
-            unsafe { sys::apx_buttons_poll() };
+            jt5295::keys::poll();
             let go_on = hook(done, may_draw);
             report.hook_us = report.hook_us.max((ticks().wrapping_sub(t0) as u64 * 1_000_000 / 32768) as u32);
-            unsafe { apx_watchdog_feed() };
+            watchdog::feed();
             if !go_on && done < lines as u32 {
                 return Err(Outcome::Stopped);
             }
@@ -506,7 +520,7 @@ fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report, mut
     if no_paper() {
         return Err(Outcome::NoPaper);
     }
-    report.thermistor_start = thermistor().ok_or(Outcome::Thermistor)?;
+    report.thermistor_start = thermistor(report).ok_or(Outcome::Thermistor)?;
     if band(report.thermistor_start) == 8 {
         return Err(Outcome::TooHot);
     }
@@ -531,7 +545,7 @@ fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report, mut
         feed_line();
         delay500(120);
         report.fed += 1;
-        unsafe { apx_watchdog_feed() };
+        watchdog::feed();
         if no_paper() {
             return Err(Outcome::NoPaper);
         }
@@ -564,13 +578,12 @@ fn pst_job(buffer: Option<&[u8]>, feed: u32, hook: Option<Hook>) -> (Outcome, Re
         return (Outcome::Pins(bad), report);
     }
     let entry = Entry::read();
-    unsafe { sys::apx_adc_acquire(sys::APX_ADC_PRINTER) };
     thermistor_pin_setup();
     paper_pin_setup();
     if page.is_some() {
         i2c_off();
     }
-    unsafe { apx_watchdog_start(4, WATCHDOG_MANUAL) }; // about half a second: a program that hangs does not leave the supply on
+    watchdog::manual(4); // about half a second: a program that hangs does not leave the supply on
     let on = ticks();
     set(B, PB6); // 0x0204aef4
     let result = with_supply(page, feed, &mut report, hook);
@@ -578,7 +591,7 @@ fn pst_job(buffer: Option<&[u8]>, feed: u32, hook: Option<Hook>) -> (Outcome, Re
     motor_all_off(); // 0x0204afe8
     clear(B, PB6); // 0x0204a4d0
     report.supply_ms = ticks().wrapping_sub(on) * 125 / 4096;
-    unsafe { apx_watchdog_start(5, WATCHDOG_AUTOMATIC) }; // the SDK's own setting
+    watchdog::start();
     if page.is_some() {
         i2c_route_restore(&entry);
         head_pins_restore(&entry);
@@ -586,7 +599,6 @@ fn pst_job(buffer: Option<&[u8]>, feed: u32, hook: Option<Hook>) -> (Outcome, Re
     }
     paper_pin_restore(&entry);
     thermistor_pin_restore(&entry);
-    unsafe { sys::apx_adc_release(sys::APX_ADC_PRINTER) };
     (result.err().unwrap_or(Outcome::Done), report)
 }
 

@@ -1,0 +1,24 @@
+[package]
+name = "board"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "board"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+# as in apx, whose files this program takes in
+default = ["print-hook", "print-modes"]
+print-hook = []
+print-modes = []
+# Writes the date in the power chip.
+set-clock = []
+
+[dependencies]
+jt5295 = { path = "../.." }
+
+[workspace]

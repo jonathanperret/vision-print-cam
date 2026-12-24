@@ -1,29 +1,33 @@
-//! The memory card, through the SDK's one-bit SD driver and FatFs (FAT12/16/32, exFAT; long names, UTF-8).
+//! The memory card: its volume (FAT12, 16, 32 or exFAT; long names, UTF-8) by the `fat` crate, on the card driver of `jt5295`.
 //!
-//! The card in the camera is the owner's: nothing here writes unless the program opens a file for writing, creates a directory or
-//! removes something, and there is no way to format. One data line only: the three others are the printer's motor on this board.
-//! Files and directory listings borrow the [`Card`], so it cannot be unmounted under them.
+//! The card in the camera is the owner's: nothing here writes unless the program opens a file for writing, creates a directory, removes or
+//! renames something, or asks for [`Card::format`]. Files and directory listings borrow the [`Card`], so it cannot be unmounted under them.
+//! What is written is safe from [`File::sync`] or [`File::close`] on; the end of the program closes what is still open.
 //!
-//! Paths are absolute, `/PHOTOS/IMG0001.BMP`.
-use crate::sys::card as sys;
-use alloc::{boxed::Box, string::String, vec::Vec};
+//! Paths are absolute, `/PHOTOS/IMG0001.BMP`. Up to 8 files are open at once.
+use alloc::{string::String, vec::Vec};
 use core::marker::PhantomData;
-use core::mem::MaybeUninit;
 use core::sync::atomic::{AtomicBool, Ordering};
+use fat::{Disk, DiskError, FileId, Listing, Volume};
+use jt5295::{global::Global, println, sd, service};
+
+pub use fat::Mode;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CardError {
-    /// A [`Card`] is already mounted.
+    /// A [`Card`] is already mounted, or at work for the caller of the function this happens in.
     InUse,
     /// No card, or it does not answer.
     NoCard,
     /// The card holds no FAT or exFAT volume.
     NoFilesystem,
+    /// The volume says things that cannot be; a computer may repair it.
+    Damaged,
     NotFound,
     Exists,
     /// The path is not absolute, or holds characters a FAT name cannot have.
     BadPath,
-    /// Read-only file, full or missing directory entry space, or a directory that is not empty.
+    /// Read-only file, full directory, or a directory that is not empty.
     Denied,
     WriteProtected,
     /// The card is full.
@@ -33,73 +37,165 @@ pub enum CardError {
     NoMemory,
     /// The card failed during a transfer.
     Io,
-    /// Another FatFs result code.
+    /// Something else, by a number of whoever says it; 18: too many open files.
     Other(u32),
 }
 
-#[allow(non_upper_case_globals)]
-fn check(r: sys::FRESULT) -> Result<(), CardError> {
-    use sys::*;
-    Err(match r {
-        FRESULT_FR_OK => return Ok(()),
-        FRESULT_FR_DISK_ERR | FRESULT_FR_TIMEOUT => CardError::Io,
-        FRESULT_FR_NOT_READY => CardError::NoCard,
-        FRESULT_FR_NO_FILE | FRESULT_FR_NO_PATH => CardError::NotFound,
-        FRESULT_FR_INVALID_NAME => CardError::BadPath,
-        FRESULT_FR_DENIED => CardError::Denied,
-        FRESULT_FR_EXIST => CardError::Exists,
-        FRESULT_FR_WRITE_PROTECTED => CardError::WriteProtected,
-        FRESULT_FR_NO_FILESYSTEM => CardError::NoFilesystem,
-        FRESULT_FR_LOCKED => CardError::Locked,
-        FRESULT_FR_NOT_ENOUGH_CORE => CardError::NoMemory,
-        other => CardError::Other(other),
-    })
+impl From<fat::Error> for CardError {
+    fn from(e: fat::Error) -> CardError {
+        use fat::Error::*;
+        match e {
+            NoCard | Closed => CardError::NoCard,
+            Io => CardError::Io,
+            WriteProtected => CardError::WriteProtected,
+            NoFilesystem => CardError::NoFilesystem,
+            Damaged => CardError::Damaged,
+            NotFound => CardError::NotFound,
+            Exists => CardError::Exists,
+            BadName => CardError::BadPath,
+            Denied => CardError::Denied,
+            Full => CardError::Full,
+            Locked => CardError::Locked,
+            TooMany => CardError::Other(18),
+        }
+    }
 }
 
-/// FatFs's form of a path: `0:/...`, ending in a zero.
-pub(crate) fn c_path(path: &str) -> Result<Vec<u8>, CardError> {
-    if !path.starts_with('/') || path.as_bytes().contains(&0) {
-        return Err(CardError::BadPath);
+struct Sectors;
+
+fn done(r: Result<(), sd::Error>) -> Result<(), DiskError> {
+    r.map_err(|e| if e == sd::Error::NoCard { DiskError::Gone } else { DiskError::Failed })
+}
+impl Disk for Sectors {
+    fn sectors(&self) -> u32 {
+        sd::sectors()
     }
-    let mut p = Vec::with_capacity(path.len() + 3);
-    p.extend_from_slice(b"0:");
-    p.extend_from_slice(path.as_bytes());
-    p.push(0);
-    Ok(p)
+    fn read(&mut self, sector: u32, to: &mut [u8]) -> Result<(), DiskError> {
+        done(sd::read(sector, to))
+    }
+    fn write(&mut self, sector: u32, from: &[u8]) -> Result<(), DiskError> {
+        if sd::write_protected() {
+            return Err(DiskError::ReadOnly);
+        }
+        done(sd::write(sector, from))
+    }
+    // Only the order matters to the file system. Who needs it on the card calls `on_card`.
+    fn sync(&mut self) -> Result<(), DiskError> {
+        done(sd::in_order())
+    }
+}
+
+/// The volume, with 24 KB of cache.
+static VOLUME: Global<Volume<Sectors, 6, 8>> = Global::new(Volume::new(Sectors));
+static BUSY: AtomicBool = AtomicBool::new(false);
+
+/// Runs `f` on the volume. The card's driver serves the program's functions while it waits: one that uses the card gets an error.
+fn volume<R>(f: impl FnOnce(&mut Volume<Sectors, 6, 8>) -> Result<R, fat::Error>) -> Result<R, CardError> {
+    if BUSY.load(Ordering::Relaxed) {
+        return Err(CardError::InUse);
+    }
+    BUSY.store(true, Ordering::Relaxed);
+    // SAFETY: BUSY keeps all others from it. (Not inside `with`, since those functions run meanwhile.)
+    let r = f(unsafe { &mut *VOLUME.with(|v| v as *mut _) });
+    BUSY.store(false, Ordering::Relaxed);
+    Ok(r?)
+}
+
+/// Waits for what [`Card::write_behind`] left to be written; `r` if that was an error already.
+fn on_card<T>(r: Result<T, CardError>) -> Result<T, CardError> {
+    if sd::sectors() == 0 && r.is_err() {
+        return r;
+    }
+    match sd::sync() {
+        Err(sd::Error::NoCard) if r.is_ok() => Err(CardError::NoCard),
+        Err(_) if r.is_ok() => Err(CardError::Io),
+        _ => r,
+    }
+}
+
+/// At the end of the program. A card that fails twice does not keep the camera from being turned off.
+fn close_all() -> bool {
+    if let Err(e) = on_card(volume(|v| v.flush())).or_else(|_| on_card(volume(|v| v.flush()))) {
+        println!("apx: card: not all was written: {e:?}");
+    }
+    true
+}
+
+#[cfg(feature = "clock")]
+fn now() -> fat::Time {
+    match crate::clock::now() {
+        Some(t) => fat::Time { year: t.year, month: t.month, day: t.day, hour: t.hour, minute: t.minute, second: t.second },
+        None => fat::Time::DEFAULT,
+    }
+}
+
+/// Mounts what the card holds; the card is started if it is not, or if it does not answer (it may be another one).
+fn mount() -> Result<(), CardError> {
+    service::on_close(close_all);
+    #[cfg(feature = "clock")]
+    volume(|v| Ok(v.set_clock(now)))?;
+    if sd::sectors() != 0 {
+        match volume(|v| v.mount()) {
+            Err(CardError::Io | CardError::NoCard) => {}
+            r => return r,
+        }
+    }
+    sd::start().map_err(|_| CardError::NoCard)?;
+    volume(|v| v.mount())
 }
 
 static MOUNTED: AtomicBool = AtomicBool::new(false);
 
+/// How many times a written file was closed, or a name removed or changed, through this module.
+#[cfg(feature = "livedisk")]
+static CHANGES: core::sync::atomic::AtomicU32 = core::sync::atomic::AtomicU32::new(0);
+#[cfg(feature = "livedisk")]
+pub(crate) fn changes() -> u32 {
+    CHANGES.load(Ordering::Relaxed)
+}
+/// Runs `what`, whose writes are no news for a computer that has the card as a disk (a log, say): [`crate::livedisk`]'s
+/// card is not taken out to show them.
+pub fn unnoticed<T>(what: impl FnOnce() -> T) -> T {
+    #[cfg(feature = "livedisk")]
+    let before = changes();
+    let done = what();
+    #[cfg(feature = "livedisk")]
+    CHANGES.store(before, Ordering::Relaxed);
+    done
+}
+fn changed() {
+    #[cfg(feature = "livedisk")]
+    CHANGES.store(CHANGES.load(Ordering::Relaxed).wrapping_add(1), Ordering::Relaxed);
+}
+
 /// The mounted card. Dropping it unmounts it; [`Card::unmount`] does so and says whether it worked.
 pub struct Card(());
-
-/// How [`Card::open_with`] opens a file.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Mode {
-    /// Reading only.
-    Read,
-    /// Reading and writing a file that exists.
-    Edit,
-    /// Writing (and reading back) a new file; fails if the name exists.
-    CreateNew,
-    /// Writing (and reading back), emptying the file if it exists.
-    Replace,
-    /// Writing at the end, creating the file if needed.
-    Append,
-}
 
 impl Card {
     pub fn mount() -> Result<Card, CardError> {
         if MOUNTED.load(Ordering::Relaxed) {
             return Err(CardError::InUse);
         }
-        check(unsafe { sys::apx_storage_mount() })?;
+        mount()?;
+        MOUNTED.store(true, Ordering::Relaxed);
+        Ok(Card(()))
+    }
+    /// Formats the card as FAT or FAT32 (by its size), which erases all on it, and mounts it. Also takes a card that does not
+    /// mount. There must be no [`Card`]. Takes seconds, during which nothing else is served but by the card's driver.
+    #[cfg(feature = "card-format")]
+    pub fn format() -> Result<Card, CardError> {
+        if MOUNTED.load(Ordering::Relaxed) {
+            return Err(CardError::InUse);
+        }
+        sd::start().map_err(|_| CardError::NoCard)?;
+        on_card(volume(|v| v.format()))?;
+        mount()?;
         MOUNTED.store(true, Ordering::Relaxed);
         Ok(Card(()))
     }
     /// Writes out what is pending and lets the card go: after this it may be taken out.
     pub fn unmount(self) -> Result<(), CardError> {
-        let r = check(unsafe { sys::apx_storage_unmount() });
+        let r = on_card(volume(|v| v.unmount()));
         core::mem::forget(self);
         MOUNTED.store(false, Ordering::Relaxed);
         r
@@ -107,7 +203,7 @@ impl Card {
     /// Unmounts for [`crate::usbdisk`]: nobody can mount until [`Card::lent_done`].
     #[cfg(feature = "usbdisk")]
     pub(crate) fn lend(self) -> Result<(), CardError> {
-        check(unsafe { sys::apx_storage_unmount() })?; // on an error `self` is dropped, which frees it
+        on_card(volume(|v| v.unmount()))?; // on an error `self` is dropped, which frees it
         core::mem::forget(self);
         Ok(())
     }
@@ -115,14 +211,32 @@ impl Card {
     pub(crate) fn lent_done() {
         MOUNTED.store(false, Ordering::Relaxed);
     }
+    /// Writes that do not wait for the card, as long as there is room in `buffer`: they are copied there, and go to the card during
+    /// [`crate::service`], which must be called often. For a film: some cards stop for a third of a second now and then. 256 KB holds one second at
+    /// 230 KB/s. An error is told by a later write, or by [`File::close`], which waits for everything.
+    /// `None`: writes wait again. Returns the former buffer, once all of it is on the card. (`Vec::leak` makes such a buffer.)
+    pub fn write_behind(&self, buffer: Option<&'static mut [u8]>) -> Result<Option<&'static mut [u8]>, CardError> {
+        sd::write_behind(buffer).map_err(|_| CardError::InUse)
+    }
+    /// Bytes written that are still to go to the card.
+    pub fn behind(&self) -> usize {
+        sd::behind()
+    }
+    /// Waits until all that was written, removed and renamed is safely on the card.
+    pub fn sync(&self) -> Result<(), CardError> {
+        on_card(volume(|v| v.flush()))
+    }
     /// The size of the card (not of its volume).
     pub fn bytes(&self) -> u64 {
-        // SAFETY: the SDK returns the address of its own static structure.
-        unsafe { (*sys::apx_sd_get_info()).sectors * 512 }
+        sd::sectors() as u64 * 512
     }
-    /// Data lines in use: 1 on this board.
+    /// Data lines in use: the three others are the printer's motor on this board.
     pub fn bus_width(&self) -> u32 {
-        unsafe { (*sys::apx_sd_get_info()).bus_width }
+        1
+    }
+    /// What is free on the volume. The first time it may have to look through the whole FAT.
+    pub fn free_bytes(&self) -> Result<u64, CardError> {
+        volume(|v| v.free_bytes())
     }
 
     pub fn open(&self, path: &str) -> Result<File<'_>, CardError> {
@@ -150,48 +264,35 @@ impl Card {
         Ok(v)
     }
     pub fn read_dir(&self, path: &str) -> Result<ReadDir<'_>, CardError> {
-        let path = c_path(path)?;
-        let mut dir: Box<MaybeUninit<sys::DIR>> = Box::new(MaybeUninit::zeroed());
-        check(unsafe { sys::f_opendir(dir.as_mut_ptr(), path.as_ptr().cast()) })?;
-        Ok(ReadDir { dir, done: false, card: PhantomData })
+        Ok(ReadDir { listing: volume(|v| v.list(path))?, done: false, card: PhantomData })
     }
     pub fn metadata(&self, path: &str) -> Result<Entry, CardError> {
-        let path = c_path(path)?;
-        let mut info: sys::FILINFO = unsafe { core::mem::zeroed() };
-        check(unsafe { sys::f_stat(path.as_ptr().cast(), &mut info) })?;
-        Ok(Entry::from(&info))
+        let mut e = fat::Entry::EMPTY;
+        volume(|v| v.stat(path, &mut e))?;
+        Ok(Entry::from(&e))
     }
     pub fn exists(&self, path: &str) -> bool {
         self.metadata(path).is_ok()
     }
     pub fn create_dir(&self, path: &str) -> Result<(), CardError> {
-        let path = c_path(path)?;
-        check(unsafe { sys::f_mkdir(path.as_ptr().cast()) })
+        volume(|v| v.create_dir(path))
     }
     /// Removes a file, or a directory that is empty.
     pub fn remove(&self, path: &str) -> Result<(), CardError> {
-        let path = c_path(path)?;
-        check(unsafe { sys::f_unlink(path.as_ptr().cast()) })
+        volume(|v| v.remove(path))?;
+        changed();
+        Ok(())
     }
     pub fn rename(&self, from: &str, to: &str) -> Result<(), CardError> {
-        let (from, to) = (c_path(from)?, c_path(to)?);
-        check(unsafe { sys::f_rename(from.as_ptr().cast(), to.as_ptr().cast()) })
+        volume(|v| v.rename(from, to))?;
+        changed();
+        Ok(())
     }
 }
 
 /// The open itself; who calls decides what the file borrows.
 fn open_file<'c>(path: &str, mode: Mode) -> Result<File<'c>, CardError> {
-    let flags = match mode {
-        Mode::Read => sys::FA_READ,
-        Mode::Edit => sys::FA_READ | sys::FA_WRITE,
-        Mode::CreateNew => sys::FA_READ | sys::FA_WRITE | sys::FA_CREATE_NEW,
-        Mode::Replace => sys::FA_READ | sys::FA_WRITE | sys::FA_CREATE_ALWAYS,
-        Mode::Append => sys::FA_WRITE | sys::FA_OPEN_APPEND,
-    };
-    let path = c_path(path)?;
-    let mut fil: Box<MaybeUninit<sys::FIL>> = Box::new(MaybeUninit::zeroed());
-    check(unsafe { sys::f_open(fil.as_mut_ptr(), path.as_ptr().cast(), flags as u8) })?;
-    Ok(File { fil: Some(fil), card: PhantomData })
+    Ok(File { id: Some(volume(|v| v.open(path, mode))?), written: false, card: PhantomData })
 }
 
 /// An open file and the card under it (see [`Card::into_file`]). Dropping it closes the file, then unmounts the card.
@@ -214,8 +315,7 @@ impl OwnedFile {
 
 impl Drop for Card {
     fn drop(&mut self) {
-        // A File leaked with mem::forget keeps the volume locked: it then stays mounted, and mount() finds it as it is.
-        unsafe { sys::apx_storage_unmount() };
+        let _ = on_card(volume(|v| v.unmount()));
         MOUNTED.store(false, Ordering::Relaxed);
     }
 }
@@ -223,69 +323,68 @@ impl Drop for Card {
 /// Before a print: no write left open on the card, so nothing talks to it while the head heats.
 #[cfg(feature = "printer")]
 pub(crate) fn settle() {
-    unsafe {
-        if (*sys::apx_sd_get_info()).initialized != 0 {
-            sys::apx_sd_sync();
-        }
+    if sd::sectors() != 0 {
+        let _ = sd::sync();
     }
 }
 
 /// An open file. Dropping it closes it; [`File::close`] does so and says whether the last writes reached the card.
 pub struct File<'c> {
-    /// In a box, because FatFs keeps its address; `None` once closed.
-    fil: Option<Box<MaybeUninit<sys::FIL>>>,
+    /// `None` once closed.
+    id: Option<FileId>,
+    written: bool,
     card: PhantomData<&'c Card>,
 }
 
 impl File<'_> {
-    fn raw(&mut self) -> *mut sys::FIL {
-        self.fil.as_mut().unwrap().as_mut_ptr()
+    fn id(&self) -> Result<FileId, fat::Error> {
+        self.id.ok_or(fat::Error::Closed)
     }
-    fn fields(&self) -> &sys::FIL {
-        // SAFETY: f_open filled it in, on top of zeroes.
-        unsafe { self.fil.as_ref().unwrap().assume_init_ref() }
-    }
-    /// Reads until `out` is full or the file ends; returns the bytes read.
+    /// Reads until `out` is full or the file ends; returns the bytes read. Whole sectors go straight to `out`, the fastest way if it is
+    /// aligned to 16 bytes and `position` to 512.
     pub fn read(&mut self, out: &mut [u8]) -> Result<usize, CardError> {
-        let mut n = 0;
-        check(unsafe { sys::f_read(self.raw(), out.as_mut_ptr().cast(), out.len() as u32, &mut n) })?;
-        Ok(n as usize)
+        volume(|v| v.read(self.id()?, out))
     }
-    /// Writes all of `data`, or fails with [`CardError::Full`].
+    /// Writes all of `data`, or what there is room for and fails with [`CardError::Full`].
     pub fn write(&mut self, data: &[u8]) -> Result<(), CardError> {
-        let mut n = 0;
-        check(unsafe { sys::f_write(self.raw(), data.as_ptr().cast(), data.len() as u32, &mut n) })?;
-        if n as usize == data.len() { Ok(()) } else { Err(CardError::Full) }
+        self.written = true;
+        volume(|v| v.write(self.id()?, data))
     }
-    /// Moves to `position` bytes from the start. Past the end, a file open for writing grows; one open for reading stops at its end.
+    /// Moves to `position` bytes from the start. Past the end, a file open for writing grows (as far as there is room, see
+    /// [`File::position`]); one open for reading stops at its end.
     pub fn seek(&mut self, position: u64) -> Result<(), CardError> {
-        check(unsafe { sys::f_lseek(self.raw(), position) })
+        volume(|v| v.seek(self.id()?, position))
     }
     pub fn position(&self) -> u64 {
-        self.fields().fptr
+        volume(|v| Ok(v.position(self.id()?))).unwrap_or(0)
     }
     pub fn len(&self) -> u64 {
-        self.fields().obj.objsize
+        volume(|v| Ok(v.len(self.id()?))).unwrap_or(0)
     }
     pub fn is_empty(&self) -> bool {
         self.len() == 0
     }
     /// Cuts the file at the present position.
     pub fn truncate(&mut self) -> Result<(), CardError> {
-        check(unsafe { sys::f_truncate(self.raw()) })
+        self.written = true;
+        volume(|v| v.truncate(self.id()?))
     }
-    /// Writes out what is pending, the directory entry included.
+    /// Writes out what is pending, the directory entry included. With [`Card::write_behind`] it does not wait for the card: what is written later cannot
+    /// reach it before this, which is what a file needs to survive a power cut.
     pub fn sync(&mut self) -> Result<(), CardError> {
-        check(unsafe { sys::f_sync(self.raw()) })
+        volume(|v| v.sync(self.id()?))
     }
     pub fn close(mut self) -> Result<(), CardError> {
         self.close_now()
     }
     fn close_now(&mut self) -> Result<(), CardError> {
-        match self.fil.take() {
-            Some(mut fil) => check(unsafe { sys::f_close(fil.as_mut_ptr()) }),
-            None => Ok(()),
+        let Some(id) = self.id.take() else { return Ok(()) };
+        let mut closed = volume(|v| v.close(id));
+        if self.written {
+            closed = on_card(closed);
+            changed();
         }
+        closed
     }
 }
 
@@ -310,16 +409,14 @@ pub struct Entry {
 }
 
 impl Entry {
-    fn from(info: &sys::FILINFO) -> Entry {
-        // SAFETY: FatFs ends the name with a zero, and it is UTF-8 (FF_LFN_UNICODE 2).
-        let name = unsafe { core::ffi::CStr::from_ptr(info.fname.as_ptr()) };
-        Entry { name: name.to_string_lossy().into_owned(), size: info.fsize, is_dir: info.fattrib as u32 & sys::AM_DIR != 0 }
+    fn from(e: &fat::Entry) -> Entry {
+        Entry { name: e.name().collect(), size: e.size(), is_dir: e.is_dir() }
     }
 }
 
 /// The entries of a directory, in the card's order.
 pub struct ReadDir<'c> {
-    dir: Box<MaybeUninit<sys::DIR>>,
+    listing: Listing,
     done: bool,
     card: PhantomData<&'c Card>,
 }
@@ -330,21 +427,13 @@ impl Iterator for ReadDir<'_> {
         if self.done {
             return None;
         }
-        let mut info: sys::FILINFO = unsafe { core::mem::zeroed() };
-        if let Err(e) = check(unsafe { sys::f_readdir(self.dir.as_mut_ptr(), &mut info) }) {
-            self.done = true;
-            return Some(Err(e));
+        let mut e = fat::Entry::EMPTY;
+        let r = volume(|v| v.next(&mut self.listing, &mut e));
+        self.done = !matches!(r, Ok(true));
+        match r {
+            Ok(true) => Some(Ok(Entry::from(&e))),
+            Ok(false) => None,
+            Err(e) => Some(Err(e)),
         }
-        if info.fname[0] == 0 {
-            self.done = true;
-            return None;
-        }
-        Some(Ok(Entry::from(&info)))
-    }
-}
-
-impl Drop for ReadDir<'_> {
-    fn drop(&mut self) {
-        unsafe { sys::f_closedir(self.dir.as_mut_ptr()) };
     }
 }

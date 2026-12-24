@@ -2,8 +2,8 @@
 
 The same scene at several exposures, saved raw on the card, to work out an HDR photo from. RAM image; the image sensors and the card only.
 
-- `make`: `build/bracket.elf`. `./run_emu_checks.sh`: a short run in the emulator.
-- What the program does and the files it writes: top of `src/lib.rs`.
+- `cargo vpc build bracket`: `build/bracket.elf`. `./run_emu_checks.sh`: a short run in the emulator (`HDR_SHOTS=.../B001`: with shots of the camera).
+- What the program does and the files it writes: top of `src/main.rs`.
 - `fuse.py FOLDER OUT` (numpy, pillow): each burst made into one picture, beside the automatic exposure. `--test`: a made-up scene.
 
 ## On the camera (2026-12-24, build `95a2bd4ef945e0a2`, a window seen from inside, overcast; two bursts, nothing moving)
@@ -32,4 +32,5 @@ show, no double edges seen. The shots took 0.52, 0.94 and 0.53 s, the merge 1.4 
 453 lines, so that the middle shot had to change it too) waited 13 frames for its middle shot for want of a brightness to compare with; since changed
 to compare with its first frame, not tried yet (the emulator does not come to this case).
 
-The program was launched as a copy made by `tools/bootmarks.py clean` (branch `check/camtest`); not tried without it.
+The program was launched as a copy made by `tools/bootmarks.py clean`; not tried without it. All of the above ran on the C SDK's drivers (up to commit
+`f8d1a28`); on the Rust drivers, in the emulator only: same results.

@@ -56,11 +56,10 @@ fn panic(info: &PanicInfo) -> ! {
         }
         crate::display::show_panic("RUST PANIC", &lines[..n]);
     }
+    #[cfg(feature = "livedisk")]
+    crate::livedisk::abandon();
+    jt5295::usb::after_panic();
     loop {
-        unsafe {
-            crate::sys::apx_debug_poll();
-            crate::sys::apx_display_poll();
-            crate::sys::apx_maintenance();
-        }
+        jt5295::service::main();
     }
 }

@@ -46,7 +46,7 @@ the same being back.
 ## Build and launch
 
 ```sh
-make -C rust-sdk/pd1000                                    # build/pd1000.elf (Rust toolchain: ../toolchain)
+cargo vpc build pd1000                                     # build/pd1000.elf
 .venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/pd1000.elf    # the owner's decision, with the broker running
 ```
 
@@ -73,14 +73,13 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
 | Path | What |
 |---|---|
 | `core/` | `pd1000-core`, no_std, no allocation: `hunt.rs` (scan, place memory, anchors, the six forms, development: the game's `hunt.c` and `place.h`), `lcd.rs` (viewfinder, `lcd.h`), `sound.rs` (the four 8 kHz cues, `sound.h`), `receipt.rs` (readings with the browser's rounding, the ticket layout of `web/game.js` and the grey curve of `web/thermal.js`), `glyphs.rs` |
-| `check/` | Host crate that compiles the game's own C (`PD_UPSTREAM=…/pocket-dimensional-1000 cargo run --release -- FIXTURES`) and compares it with `core/` call by call |
 | `src/lib.rs` | The camera program: screen (RGB565 to the panel's NV21 order as the game's `survey.c` does), sound (the SDK's speaker driver), keys, the camera (photo-print's `main.c` sequences around `apx`'s `sensor` and `capture`, Rust ports of its C files), the print (`apx`'s `printhead`, a port of `printer_stock.c`: a 500-line receipt and the stock 80-line feed) |
 | `run_emu_checks.sh` | plays one game in the emulator, receipt included |
 | `tools/gen_scene.py` | synthetic scenes for the emulator's capture block (`--scene`) |
 
 ## What was checked
 
-- **The engine against the original C** (`check/`): 32 scenes (24 photographs, each at 320 x 240 and 640 x 480, and 8 synthetic ones), every
+- **The engine against the original C** (a program that compiled the game's own `hunt.c`; removed on 2026-12-24, in Git up to commit `7713e6f`, `rust-sdk/pd1000/check/`): 32 scenes (24 photographs, each at 320 x 240 and 640 x 480, and 8 synthetic ones), every
   public function (scan at every reticle position, palette, exposure, encounter, morphology, place memory across shots, LCD frames, the
   four sound cues): 49,864 comparisons, **0 different** (37,107 positions with a presence, 535 developments covering the six forms,
   406 encounters that recognised a place). A deliberate one-constant change in the Rust (1100 to 1101) gave 943 differences, so the
@@ -106,7 +105,7 @@ http://127.0.0.1:8642/?prog=pd1000): the buttons under the camera choose what th
 - The reticle is fixed at the centre (the game's camera ports fix its column; the first version here also moved its row with UP / DOWN,
   which the owner, having played it, found of no use, 2026-12-21). A second analyser, not in the game, runs down the right side: per
   3 rows, the bottom analyser's detail count over the reticle's 64-pixel width (`Profiles` and `Lcd::draw_side` in `core/src/lcd.rs`, drawn after the
-  ported `draw`, so `check/` still compares the game's own screen). The corner covers the bottom analyser's last seven bins.
+  ported `draw`, which so stays the game's own). The corner covers the bottom analyser's last seven bins.
 - A presence is harder than in the game (owner: "the detection is too easy", 2026-12-21): the game's `scan` reaches 100 on any
   texture. Here it also needs the reticle's bins to average at least 1.8 times the other bins on both analysers (`STANDOUT` in
   `src/lib.rs`), held for 1 s (`LOCK_MS`; the gauge drains twice as fast as it fills). The figures are first guesses: the image

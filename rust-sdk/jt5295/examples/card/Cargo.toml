@@ -1,0 +1,25 @@
+[package]
+name = "card"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["card-format"]
+card-format = []
+clock = []
+livedisk = []
+printer = []
+usbdisk = []
+
+[[bin]]
+name = "card"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+jt5295 = { path = "../.." }
+fat = { path = "../../../fat" }
+
+[workspace]

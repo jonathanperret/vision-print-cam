@@ -1,0 +1,19 @@
+[package]
+name = "vpc-pagaille"
+version = "0.1.0"
+edition = "2024"
+description = "La Grande Pagaille: silly races in odd vehicles, for the Vision Print Camera 211646"
+publish = false
+
+[[bin]]
+name = "pagaille"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+apx = { path = "../apx", features = ["printer"] }
+pagaille-core = { path = "core" }
+
+[workspace]
+exclude = ["core", "host"]

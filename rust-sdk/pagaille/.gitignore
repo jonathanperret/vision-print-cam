@@ -1,0 +1,3 @@
+build/*
+!build/pagaille.elf
+emu-out/
