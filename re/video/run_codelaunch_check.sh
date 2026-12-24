@@ -51,11 +51,11 @@ P
 }
 
 check "draw: our code ran with no exceptions"        '[ "$(exc draw)"   = 0 ]'
-check "draw: marker 0xdeadbeef written"              '[ "$(mark draw)"  = efbeadde04003a02 ]'
+check "draw: marker 0xdeadbeef written"              '[ "$(mark draw)"  = efbeadde00000000 ]'
 check "draw: six grey bands painted dark->light"     'b=($(bands draw)); [ ${#b[@]} = 6 ] && (( 0x${b[0]} < 0x${b[5]} && 0x${b[0]} < 0x40 && 0x${b[5]} > 0xc0 ))'
 check "marker: our code ran with no exceptions"      '[ "$(exc marker)" = 0 ]'
-check "marker: marker 0xdeadbeef written"            '[ "$(mark marker)" = efbeadde04003a02 ]'
+check "marker: marker 0xdeadbeef written"            '[ "$(mark marker)" = efbeadde00000000 ]'
 check "on-play: fires on play, no exceptions"        '[ "$(exc markerplay)" = 0 ]'
-check "on-play: marker 0xdeadbeef written on play"   '[ "$(mark markerplay)" = efbeadde04003a02 ]'
-check "on-play: does NOT fire at page open"          '[ "$(openmark markerplay)" != efbeadde04003a02 ]'
+check "on-play: marker 0xdeadbeef written on play"   '[ "$(mark markerplay)" = efbeadde00000000 ]'
+check "on-play: does NOT fire at page open"          '[ "$(openmark markerplay)" != efbeadde00000000 ]'
 exit $fail

@@ -40,11 +40,13 @@ import sys
 FRAME_BUFFER = 0x02151e00   # first video frame buffer (../video-parser.md, finding 1)
 PAYLOAD_AT   = 0x02151e08   # where the '00dc' chunk data actually lands (buffer + 8)
 RAM_END      = 0x02400000   # DDR end; writes past here are dropped
+FRAME_LEN    = RAM_END - FRAME_BUFFER  # 0x2ae200 = 2810368 B = 5489 whole 512-byte sectors; chunk data length we declare
 CODE_ADDR = 0x02152000 # where we plant our code (low in the buffer, never a return slot)
 # The word the sector read (0x02036500) takes as its return address, once memcpy has reloaded its stack
 # pointer from our filler, 8 bytes too low.  The real slots are 8 higher: 0x023ffeb4 and 0x023fff1c.
 RETURN_SLOT    = 0x023ffeac # on PAGE OPEN (frame 0 preview); measured
 RETURN_SLOT_PLAY = 0x023fff14 # while PLAYING frame ON_PLAY_FRAME (measured; stable for the thumbnail filler)
+SP_OFFSET      = 0x20       # RETURN_SLOT minus the filler word memcpy reloads as its stack pointer (0x20 on both paths; measured)
 CAPTURE        = 0x023f0000 # --capture: r0..r31 (r9 holds this address instead), CAPTURE_MAGIC at +0x80, the top 512 bytes of RAM at +0x100
 CAPTURE_MAGIC  = 0x5354434b # "STCK"
 CAPTURE_LEN    = 0x300
@@ -248,34 +250,36 @@ def avi(frame0):
 
 
 def code_frame(draw=True, lamp=False, return_slot=None):
-    """The oversized first frame: a self-addressing fill with our code planted and one slot bent.
+    """The oversized frame: a zero fill with our code planted and two words set.
 
-    Each 4-byte word holds its own landing address ("cookie").  The last 512-byte copy overwrites the
-    stack frames of the memcpy doing it and of the sector read that called it.  memcpy then reloads
-    its stack pointer from our filler, so the filler must be a valid address near the right one; a
-    single constant is not, and the next load faults.  The cookie read there is 8 too low, so the
-    sector read takes its return address 8 below the real slot: that word is RETURN_SLOT, and we set
-    it to CODE_ADDR.  Our code sits at CODE_ADDR, a low address away from the stack.
+    The last 512-byte copy overwrites the stack frames of the memcpy doing it and of the sector read
+    that called it.  memcpy reloads its stack pointer from one filler word, and the sector read then
+    takes its return address from the word SP_OFFSET above that.  So we set exactly two words: the
+    stack-pointer word to its own address (a valid pointer, 8 below the real slot), and the word
+    SP_OFFSET above it -- RETURN_SLOT -- to CODE_ADDR.  Everything else is zero; our code sits at
+    CODE_ADDR, a low address away from the stack.  (A self-addressing fill of every word was the
+    earlier form; the trace shows the two words alone suffice.)
     """
-    n = (RAM_END - FRAME_BUFFER - 8) // 4
-    words = [PAYLOAD_AT + 4 * k for k in range(n)]        # cookie = each word's own address
+    n = FRAME_LEN // 4
+    words = [0] * n                                       # zero filler
 
     def off(addr):
         return (addr - PAYLOAD_AT) // 4
 
+    slot = RETURN_SLOT if return_slot is None else return_slot
+    words[off(slot - SP_OFFSET)] = slot - SP_OFFSET       # the word memcpy reloads as its stack pointer: its own address
+    words[off(slot)] = CODE_ADDR                          # the word the sector read takes as its return: our code
     code = payload(draw, lamp)
     code += b'\0' * ((-len(code)) % 4)
     for i in range(len(code) // 4):
         words[off(CODE_ADDR) + i] = struct.unpack('<I', code[4 * i:4 * i + 4])[0]
-    slot = RETURN_SLOT if return_slot is None else return_slot
-    words[off(slot)] = CODE_ADDR                     # bend the redirected return to our code
     return b''.join(struct.pack('<I', w & 0xffffffff) for w in words)
 
 
 def launch_frame(apx_path, clean_sp=False, timer_retry=True, return_slot=None, capture=False):
-    """The oversized frame for an .APX image: cookie fill, each image range overlaid verbatim (BSS
-    zeroed), the launch stub at CODE_ADDR, and one return slot bent to the stub.  Returns
-    (frame_bytes, entry, ranges, stub_len)."""
+    """The oversized frame for an .APX image: a zero fill with each image range overlaid verbatim
+    (BSS stays zero), the launch stub at CODE_ADDR, the stack-pointer word set to its own address, and
+    the return slot bent to the stub.  Returns (frame_bytes, entry, ranges, stub_len)."""
     import importlib.util as _u
     from pathlib import Path as _Path
     repo_tools = str(_Path(__file__).resolve().parent.parent.parent / 'tools')
@@ -286,9 +290,9 @@ def launch_frame(apx_path, clean_sp=False, timer_retry=True, return_slot=None, c
     slot = RETURN_SLOT if return_slot is None else return_slot
     _build, entry, ranges = ramlaunch.load_apx(_Path(apx_path))
 
-    # 1. cookie fill of [PAYLOAD_AT, RAM_END): word at A holds A
-    n = (RAM_END - FRAME_BUFFER - 8) // 4
-    words = [PAYLOAD_AT + 4 * k for k in range(n)]
+    # 1. zero fill of [PAYLOAD_AT, RAM_END)
+    n = FRAME_LEN // 4
+    words = [0] * n
 
     def off(addr):
         return (addr - PAYLOAD_AT) // 4
@@ -306,7 +310,8 @@ def launch_frame(apx_path, clean_sp=False, timer_retry=True, return_slot=None, c
     for i in range(len(code) // 4):
         words[off(CODE_ADDR) + i] = struct.unpack('<I', code[4 * i:4 * i + 4])[0]
 
-    # 4. bend the redirected return to the stub
+    # 4. the word memcpy reloads as its stack pointer (its own address), then the bent return slot
+    words[off(slot - SP_OFFSET)] = slot - SP_OFFSET
     words[off(slot)] = CODE_ADDR
 
     # sanity: stub region must not collide with any image range, nor the slot sit inside one
@@ -314,6 +319,7 @@ def launch_frame(apx_path, clean_sp=False, timer_retry=True, return_slot=None, c
     for address, contents in ranges:
         assert stub_hi <= address or address + len(contents) <= stub_lo, 'stub collides image'
         assert not (address <= slot < address + len(contents)), 'return slot inside image'
+        assert not (address <= slot - SP_OFFSET < address + len(contents)), 'SP slot inside image'
         assert not capture or address + len(contents) <= CAPTURE, 'image covers the capture or the stack'
 
     return b''.join(struct.pack('<I', w & 0xffffffff) for w in words), entry, ranges, len(code)

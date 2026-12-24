@@ -33,8 +33,10 @@ it aligned, the preview is clean and the launcher starts, both on the camera (ow
 
 `video-parser.md` finding 1: the player (`0x02043eb4`) asks for the first frame's length (`0x020440b0..0x020440c0`, from the index)
 and reads *length + 8* bytes into `0x02151e00` through `0x02060228` → `0x02063a34`, which clips only to the bytes left in the file.
-A frame sized to `0x02400000 - 0x02151e08` fills the buffer, the free heap above it, and the **stack** near the end of RAM, where the
-player's call chain has its saved return registers. The whole file data lands at `0x02151e08` (buffer + 8).
+A frame sized to `0x02400000 - 0x02151e00` (`0x2ae200` = 2810368 bytes = exactly 5489 sectors of 512, a whole number so the
+sector-by-sector copy below has no ragged tail) fills the buffer, the free heap above it, and the **stack** near the end of RAM, where
+the player's call chain has its saved return registers. The whole file data lands at `0x02151e08` (buffer + 8); the redirect fires long
+before the copy would reach `0x02400000`, so the few bytes past the end never arrive.
 
 The chain of calls during the frame read, with the place where each keeps its return address (page open, frame 0; stack captured in `emu`
 in the middle of the read):
@@ -65,18 +67,20 @@ player's or the block loop's return.)
 1. **The filler must be usable as a stack pointer.** With one constant everywhere, the return fails with a bus error at `0x020366cc`, then
    the fault handler at `0x00001c2c` loops for ever. That address is in the epilogue of `0x02036500`, just after it reloads r1: the stack
    pointer that memcpy took from the file leads it to a word that is no address.
-   *Fix:* fill the overflow with a **self-addressing pattern**: each 4-byte word holds its own landing address ("cookie"). Whichever word is
-   reloaded as a stack pointer is then a valid address near the right one. Then overwrite **just the one word** that is read as the return
-   address (`0x023ffeac`) with the address of our code.
-   *Checked in `emu`:* with the letter A everywhere but our code and two words, our code runs without an exception, either with
-   `[0x023ffe8c] = 023ffe8c` and `[0x023ffeac] = CODE_ADDR`, or with the right stack pointer, `[0x023ffe8c] = 023ffe94` and
-   `[0x023ffeb4] = CODE_ADDR`. (This note used to say that the pattern keeps the card interrupt's handler alive. The trace shows no
-   interrupt between the last copy and the fault: the last one is 9 ms earlier.)
+   *Fix:* fill the overflow with **zeros** and set just two words: the stack-pointer word (`0x023ffe8c` on page open, `0x023ffef4` on play)
+   to its own address, so the reload gives a valid pointer 8 below the right one, and the word read as the return address (`0x023ffeac` /
+   `0x023fff14`, `SP_OFFSET = 0x20` higher) to the address of our code. Nothing else need be a pointer.
+   *Checked in `emu`:* `run_codelaunch_check.sh` runs our code with no exception on both paths with this zero fill. Any constant filler does
+   once the two words are right — the letter A everywhere gives the same, as does the right stack pointer (`[0x023ffe8c] = 023ffe94` and
+   `[0x023ffeb4] = CODE_ADDR`). A **self-addressing pattern** (each word its own address, "cookie") was the earlier form and is what ran on
+   the camera; it makes *every* reloaded word a valid pointer, where the zero fill covers only the one that matters. (This note used to say
+   the pattern keeps the card interrupt's handler alive. The trace shows no interrupt between the last copy and the fault: the last one is
+   9 ms earlier.)
 
 2. **Code at the frame start corrupts the decoder.** Placing the code at `0x02151e08` (the frame start) makes the JPEG/frame
    path read those bytes as a picture and derive garbage pointers, which crash before any return is taken.
-   *Fix:* plant the code at a **low fixed address that is never itself a return slot** (`0x02152000`), inside the cookie field, and
-   point the bent slot at it. The decoder still reads cookies (harmless addresses) where it expects a frame.
+   *Fix:* plant the code at a **low fixed address that is never itself a return slot** (`0x02152000`), inside the filler, and
+   point the bent slot at it. The decoder still reads filler (zeros) where it expects a frame.
 
 3. **A false positive to beware of.** An early "the CPU reached our code N times" was an artefact: `grep 02151e08` matched the value
    appearing as a *register in the fault handler's dump*, not as an executed PC. Only a trace of the form `] <addr> r2=…` (an actual
@@ -203,7 +207,7 @@ silicon.
 **Launching one of our own images — done, flawlessly.** The strongest result, and the one that solves the screen: instead of driving
 the LCD from the stub, let the overrun deposit a whole `.APX` image into RAM and jump to its entry. The file data maps linearly to RAM,
 so an image laid out at its own load addresses is placed by the read itself. `mkcodelaunch.py OUT.avi APX` builds this from any
-image via `tools/ramlaunch.py`'s `load_apx`: cookie-fill, overlay each image range verbatim (zeroed BSS included), a small stub at
+image via `tools/ramlaunch.py`'s `load_apx`: zero-fill (cookies in the 2026-12-23 camera build), overlay each image range verbatim (zeroed BSS included), a small stub at
 `0x02152000` that jumps to the entry. On the camera (owner, 2026-12-23) a crafted AVI **booted the full Rust `demo`** (`rust-sdk/demo/`)
 — its "Rust on the JT5295" menu drew and the keys drove it. Because our images run the real LCD path, there is no compositor to
 misfire: **the screen is solved.**
@@ -230,7 +234,7 @@ from the raw frame *read*'s corrupted return, before the player ever reaches its
 decoder's logic or output.
 
 One caveat keeps the decoder in the picture: **the frame head is still read early** (obstacle 2) — code bytes at the frame start
-(`0x02151e08`) crash an early read of the frame before any return is taken, which is why the fill is cookies (valid RAM addresses) and
+(`0x02151e08`) crash an early read of the frame before any return is taken, which is why the filler is inert (zeros now, cookies in the camera build) and
 the code sits at `0x02152000`. So the method *does* depend on whatever peeks at the frame head tolerating the injected bytes; it is
 shaped so it does, and that shaping clearly survives on hardware (our code ran).
 
