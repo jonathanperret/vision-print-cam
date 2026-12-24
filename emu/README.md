@@ -136,6 +136,8 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--head-log FILE` | `VPCEMU_HEAD` | 384-dot head: shift register on PD13/PD15, latch PB5, strobe PA9 with PB6; P/M/L/S/X event lines | **invented** (the usual interface, as the stock driver drives it) |
 | `--paper FILE.png` | (`PAPER_STRIP=1` on the page) | the printed strip, written at the end of the run | **invented**, see below |
 | `--sd FILE`, `--sd-out FILE` | `VPCEMU_SD`, `VPCEMU_SD_OUT` | an SD card on the SD0 controller (0x9880..0x98a4) holding the image FILE (whole card, sector 0 first: MBR or bare volume); `--sd-out` writes the card back at the end if the image wrote to it | **invented**, see below |
+| `--restart` | | on a watchdog reset that a program asks for, the camera switches on again from the flash (default: the run ends). That the RAM, the on-chip RAM and the power chip keep their contents is **invented** |
+| `--from-flash` | | FILE.elf is started as `rust-sdk/flashboot` starts it, with r7 = `SPIB` |
 | `--flash-id HEX` | | what the flash chip answers to command `9f`: `5e4015` by default (read on this project's camera). Another 211646, Julien Dorra's, answers `856015` (their [DEVLOG.md](https://github.com/juliendorra/pocket-dimensional-1000/blob/main/DEVLOG.md)); our images built before 2026-12-23 refuse it. Only the identity changes, not the chip's behaviour |
 | `--flash-out FILE` | | at the end of the run, writes the 2 MiB flash as the firmware left it, only if the firmware programmed or erased something. Refuses the file the flash was loaded from and `dumps/stock-flash.bin` |
 

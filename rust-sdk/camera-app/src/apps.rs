@@ -1,6 +1,7 @@
 //! The Applications page: the programs of the card's `APPS` folder with their pictures, and starting one. The start is the card launcher's:
 //! its kernel (../../launcher/kernel), which this program carries, reads the program into our place and, at its end, loads `APPS/camera.elf`
-//! again, or the launcher if the card does not have it.
+//! again, or the launcher if the card does not have it. The application in the flash comes back by a restart instead, and lists
+//! `APPS/camera.elf` too, to try a newer one.
 #[path = "../../launcher/src/kernel.rs"]
 #[allow(dead_code)]
 mod kernel;
@@ -51,6 +52,8 @@ impl Program {
 pub struct Apps {
     programs: Vec<Program>,
     at: usize,
+    /// [`Origin::flash`].
+    flash: bool,
     /// Why there is no list, or why the chosen one did not start.
     trouble: Option<Trouble>,
 }
@@ -68,10 +71,10 @@ pub enum Do {
     Start,
 }
 
-/// The camera itself and the launcher are not in the list, nor what macOS leaves beside the files it copies.
-fn listed(name: &str) -> bool {
+/// The launcher is not in the list, nor the camera itself unless this one is in the flash, nor what macOS leaves beside the files it copies.
+fn listed(name: &str, flash: bool) -> bool {
     let b = name.as_bytes();
-    b.len() > 4 && b[0] != b'.' && b[b.len() - 4..].eq_ignore_ascii_case(b".elf") && !["camera.elf", "launcher.elf"].iter().any(|ours| name.eq_ignore_ascii_case(ours))
+    b.len() > 4 && b[0] != b'.' && b[b.len() - 4..].eq_ignore_ascii_case(b".elf") && !name.eq_ignore_ascii_case("launcher.elf") && (flash || !name.eq_ignore_ascii_case("camera.elf"))
 }
 
 /// Whether the kernel in RAM is the one we carry, its first bytes apart, which are what it noted for a program.
@@ -80,9 +83,31 @@ fn resident() -> bool {
     unsafe { core::slice::from_raw_parts(there, KERNEL.len() - 32) == &KERNEL[32..] }
 }
 
-/// Whether this is the return from a program started here. Once.
-pub fn returned() -> bool {
+/// Whether the kernel has loaded us again after a program started here. Once.
+fn returned() -> bool {
     resident() && kernel::returned().is_some()
+}
+
+/// How this run of the application was come by.
+#[derive(Clone, Copy, Default)]
+pub struct Origin {
+    /// It is the application in the flash, or was started from that one's list: its programs end in the one in the flash.
+    pub flash: bool,
+    /// It is the return from a program.
+    pub returned: bool,
+}
+
+/// Once, before anything else of this file.
+pub fn origin() -> Origin {
+    let chain = record::Record::find().is_some_and(|r| r.home == record::HOME_FLASH);
+    if jt5295::rt::from_flash() {
+        // Nothing to go back to from here. The note goes: POWER would take it for one.
+        // SAFETY: the kernel's place, where no part of this program is.
+        unsafe { (record::AT as *mut u32).write_volatile(0) };
+        Origin { flash: true, returned: chain }
+    } else {
+        Origin { flash: chain, returned: returned() }
+    }
 }
 
 fn install() {
@@ -116,12 +141,16 @@ impl Apps {
     }
 
     /// Looks through the folder again. The program chosen before stays chosen.
+    pub fn new(origin: Origin) -> Apps {
+        Apps { flash: origin.flash, ..Apps::default() }
+    }
+
     pub fn open(&mut self, store: &mut Store) {
         let chosen = self.programs.get(self.at).map(|p| p.name.clone());
         (self.programs, self.trouble) = (Vec::new(), None);
         match store.programs() {
             Ok(names) => {
-                self.programs.extend(names.into_iter().filter(|n| listed(n)).map(|name| Program { name, picture: None }));
+                self.programs.extend(names.into_iter().filter(|n| listed(n, self.flash)).map(|name| Program { name, picture: None }));
                 self.programs.sort_by_cached_key(|p| p.name.to_lowercase());
             }
             Err(e) => {
@@ -227,7 +256,7 @@ impl Apps {
         let found = kernel::mount("APPS").and_then(|()| kernel::find(name.as_bytes()));
         match found.and_then(kernel::Check::begin).and_then(kernel::Check::finish) {
             Ok(good) => {
-                kernel::start(good, record::HOME_CAMERA)
+                kernel::start(good, if self.flash { record::HOME_FLASH } else { record::HOME_CAMERA })
             }
             Err(e) => {
                 println!("camera: {name} not started: {e:?}");

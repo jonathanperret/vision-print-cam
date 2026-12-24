@@ -72,25 +72,26 @@ first block's, and read past the end. Resume starts with a whole block and queue
 
 ## Applications
 
-The list is every `.elf` of the card's `APPS` folder but `camera.elf` and `launcher.elf`, with the programs' own pictures (the
+The list is every `.elf` of the card's `APPS` folder but `camera.elf` and `launcher.elf` (from the flash, `camera.elf` is in it), with the programs' own pictures (the
 ones the launcher shows), four to a screen (`src/apps.rs`). The start is the card launcher's: this program carries the
 launcher's kernel as data (`../launcher/build/kernel.bin`, about 21 KB), puts it at `0x023f9000` when a program is chosen, and
 starts the program with the same code as the launcher (`../launcher/src/kernel.rs`), after putting away what it had running
 (`jt5295`'s `end::stop`, as for every program that ends). So a program gets the camera in the same state from both. A file that fails the kernel's check is not
 started and the page says so.
 
-The kernel is told what to load at the program's end: `APPS/camera.elf`, and if the card does not have it (or it is damaged),
-`APPS/launcher.elf`, which must hold the same kernel; with neither, the camera turns off. So **for the return the card needs this
-program as `APPS/camera.elf`**, whichever way it was started the first time. Back from a program, the menu has Applications
-chosen. If the program had been started by a launcher with another kernel and a start fails, POWER held then turns the camera off.
+Where the end of the program leads depends on how this program was come by:
 
-**With this program in the flash** (a plan: nothing here writes the flash) no file of ours would be needed on the card. The
-kernel's part of the return would be to restart the chip, which it can already do (`restart()`), so that the BootROM loads the
-program from the flash again: one more value beside "launcher" and "camera", and no flash code in the kernel. To be tried on the
-camera then: that it stays on through that restart. What a program started from the flash must switch on itself is in
-`../../AGENTS.md` (power domain, printer pins). "Applications chosen" would have to be noted somewhere, or dropped.
+- **From the card or over USB**: `APPS/camera.elf`, and if the card does not have it (or it is damaged), `APPS/launcher.elf`,
+  which must hold the same kernel; with neither, a restart, into what the flash holds. So for the return the card needs this
+  program as `APPS/camera.elf`. If it had been started by a launcher with another kernel and a start fails, POWER held turns the
+  camera off.
+- **From the flash** (a plan: nothing here writes the flash): the starter enters it with r7 = `SPIB` (`jt5295`'s
+  `rt::from_flash`). The end of a program restarts the camera, whatever the card holds, and the flash's program comes up again.
+  The list then shows `APPS/camera.elf` too, to try a newer one; that one, and what it starts, also end in the flash's.
 
-**A seventh tile** (a clock page, not built): the menu then goes to four and three tiles of 74 pixels, long names set smaller.
+Back from a program, the menu has Applications chosen. After a restart this rests on the kernel's note in the RAM living through
+it, which has not been seen on the camera; without it the menu is as at power-on. To be seen there too: that the camera stays on
+through the restart. The emulator carries the restart out with `--restart` (and `--from-flash` for the r7).
 
 ## What differs from stock, and what is not certain
 

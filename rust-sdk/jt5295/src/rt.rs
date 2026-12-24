@@ -1,5 +1,5 @@
 //! The start of a program. It is entered by the BootROM's loader or the launcher's kernel at 96 MHz, with their stack and return address;
-//! or by code from the flash, which then has set r7 to 'SPIB' (not used yet). It calls the program's `main`.
+//! or by code from the flash, which then has set r7 to 'SPIB' ([`from_flash`]). It calls the program's `main`.
 use crate::{cache, clock, exception, heap, println, service, time, watchdog};
 
 core::arch::global_asm!(
@@ -47,6 +47,7 @@ core::arch::global_asm!(
     "l.ori r10, r10, lo(entry_context)",
     "l.sw 0(r10), r1",
     "l.sw 4(r10), r9",
+    "l.sw 8(r10), r7",
     // interrupts off (bits 1 and 2 of the status register), the rest of it as it is
     "l.ori r4, r0, 0x18",
     "l.mfspr r5, r4, 0",
@@ -59,14 +60,20 @@ core::arch::global_asm!(
     "l.nop",
 );
 
-/// The stack pointer and the return address at the entry. Not cleared with the other variables.
+/// The stack pointer, the return address and r7 at the entry. Not cleared with the other variables.
 #[unsafe(no_mangle)]
 #[unsafe(link_section = ".noinit")]
-static mut entry_context: [u32; 2] = [0; 2];
+static mut entry_context: [u32; 3] = [0; 3];
 
 /// The stack pointer of whoever started the program: the loader wants it back, and the launcher gives it to the next one.
 pub fn loader_stack() -> u32 {
     unsafe { (&raw const entry_context as *const u32).read_volatile() }
+}
+
+/// Whether code of the flash started the program (rust-sdk/flashboot): r7 was 'SPIB'. The loader, the stock firmware's ways in and the
+/// launcher's kernel leave something else there.
+pub fn from_flash() -> bool {
+    unsafe { (&raw const entry_context as *const u32).add(2).read_volatile() == u32::from_be_bytes(*b"SPIB") }
 }
 
 unsafe extern "C" {

@@ -119,6 +119,7 @@ const WITH_COMPUTER: [(Page, Picture, u8); 2] = [(Page::Usb, Picture::Usb, 4), (
 
 impl App {
     fn new() -> App {
+        let origin = apps::origin();
         let board = Board::init();
         let photography = Photography::new();
         if !apx::battery::start() {
@@ -132,13 +133,13 @@ impl App {
             setup: Setup::default(),
             playback: Playback::new(),
             video: Video::new(),
-            apps: apps::Apps::default(),
+            apps: apps::Apps::new(origin),
             disk: None,
             lent: None,
             computer: false,
             page: Page::Menu,
             // the return from a program started on the Applications page: its tile is chosen
-            at: if apps::returned() { ENTRIES.iter().position(|e| e.0 == Page::Apps).unwrap_or(0) } else { 0 },
+            at: if origin.returned { ENTRIES.iter().position(|e| e.0 == Page::Apps).unwrap_or(0) } else { 0 },
             other: 0,
             stale: true,
             repeat: Repeat::new(),

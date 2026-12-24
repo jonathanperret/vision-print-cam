@@ -1,5 +1,5 @@
 #!/bin/bash
-# The camera application in the emulator, in twenty-one sessions at once; about a minute. Host only: no USB, no camera.
+# The camera application in the emulator, in twenty-three sessions at once; about a minute. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the other lens
 #   hot     printing on in the settings file; a print stopped when the head gets hot.
@@ -16,6 +16,7 @@
 #   thm     a photo, a film recorded and played, the photo printed: one bad reading of the head's temperature is read again; printed
 #           once more with the reading staying bad: stopped, said so, and the log on the card
 #   apps, home  Applications: a damaged program refused, the demo started and left: back to the camera, or to the launcher without camera.elf
+#   bare, flash  a card with only the demo: a restart when it is left; started as from the flash: camera.elf listed, the same restart
 #   films, short  a film with no picture and a file that is none; a recording that ends before its first picture
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
@@ -99,6 +100,14 @@ for card in apps home; do
         --key 9.5:SHUTTER:0.2 --key 15:POWER:4 --key 25:SHUTTER:0.2 --key 27:BACK:0.2 --key 28:POWER:3.8 --seconds 34 \
         --shot 5.5:emu-out/$card.png --shot 7:emu-out/$card-broken.png --shot 23:emu-out/$card-back.png > emu-out/$card.log 2>&1 || true &
 done
+# Leaving a program restarts the camera: with no camera.elf or launcher.elf on the card, and always for the application in the flash, which
+# lists camera.elf too. (The emulator's flash holds the stock firmware: that is what comes up.)
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-bare.img APPS/demo.elf=../demo/build/demo.elf > /dev/null
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-flash.img APPS/camera.elf=build/camera.elf APPS/demo.elf=../demo/build/demo.elf > /dev/null
+$EMU --sd emu-out/card-bare.img --restart --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:SHUTTER:0.2 \
+    --key 10:POWER:4 --seconds 18 > emu-out/bare.log 2>&1 || true &
+$EMU --sd emu-out/card-flash.img --from-flash --restart --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 5.5:DOWN:0.2 \
+    --key 6:SHUTTER:0.2 --key 10:POWER:4 --seconds 18 --shot 5.2:emu-out/flash.png > emu-out/flash.log 2>&1 || true &
 # a film with no picture (a recording cut off at its start) and a file that is no film; a recording stopped before its first picture
 python3 ../apx/tools/check_resume.py make emu-out/whole.avi 2
 # cut just after the start of the frames' list: a header and no picture
@@ -133,6 +142,8 @@ expect play 'PHO00002.JPG written' 'page play back' 'play back: 2 files' 'PHO000
 expect video 'page video' 'recording MOV00001.AVI' 'MOV00001.AVI: [0-9]* frames' 'page play back' 'play back: 1 files' 'playing /VIDEO/MOV00001.AVI' 'played to' 'MOV00001.AVI deleted' 'page menu'
 expect apps 'page applications' '2 applications' 'broken.elf not started: Damaged' 'starting demo.elf' 'back to the launcher' 'camera: build' 'page applications' '2 applications' 'page menu' 'apx: power off'
 expect home 'page applications' 'broken.elf not started: Damaged' 'starting demo.elf' 'back to the launcher' 'launcher: build'
+expect bare '1 applications' 'starting demo.elf' 'watchdog control = 0x39' 'restarting from the flash' 'PSRM:'
+expect flash '2 applications' 'starting demo.elf' 'watchdog control = 0x39' 'restarting from the flash' 'PSRM:'
 expect films 'play back: 2 files' 'MOV00002.AVI: Film vide' 'MOV00001.AVI: Film illisible'
 expect short 'recording MOV00001.AVI' 'MOV00001.AVI has no picture: removed'
 ! python3 $ROOT/emu/tools/mkfat32.py --list emu-out/card-short-after.img | grep -q 'MOV0' || echo 'PROBLEM: short: the empty film is still on the card'

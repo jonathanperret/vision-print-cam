@@ -6,7 +6,7 @@
 //! ../../../jt5295, without its start: whatever is kept in variables starts from zero here.
 //!
 //! While a program runs, the kernel stays in RAM. The program ends by going to `kernel_return`, which loads again whoever started it: the
-//! launcher, or the camera application (record.rs).
+//! launcher, or the camera application; the one in the flash comes back by a restart (record.rs).
 #![no_std]
 #![feature(asm_experimental_arch)]
 
@@ -222,6 +222,9 @@ pub extern "C" fn kernel_start(stack: u32, home: u32) -> ! {
 #[unsafe(no_mangle)]
 extern "C" fn kernel_returned_to() -> ! {
     let record = unsafe { addr_of_mut!(RECORD).read_volatile() };
+    if record.home == record::HOME_FLASH {
+        restart();
+    }
     // As in the file, which it is about to be compared with.
     unsafe { addr_of_mut!(RECORD).write_volatile(Record::EMPTY) };
     let k = kernel();
@@ -229,6 +232,9 @@ extern "C" fn kernel_returned_to() -> ! {
     let unplugged = unplug();
     if home(k, record.home).is_err() {
         put_away(k);
+        if record.home == record::HOME_CAMERA {
+            restart();
+        }
         match pm::read(0x54) {
             Some(supplies) => pm::cut(supplies),
             None => loop {},
@@ -297,7 +303,7 @@ fn leave(k: &mut Kernel, stack: u32, unplugged: u32) -> ! {
     unsafe { kernel_jump(stack, k.program.header.entry) }
 }
 
-/// The camera starts again, with the stock firmware: 0x02027f7c.
+/// The camera starts again, with what its flash holds: 0x02027f7c.
 fn restart() -> ! {
     watchdog::reset()
 }
