@@ -1,5 +1,6 @@
 //! Colours, text and icons. Everything is drawn on a [`Canvas`]: the indexed screen picture of the menus, or straight onto a live
 //! picture of the sensors, so that the overlay goes out with it and nothing tears.
+use apx::keyicon::{Icon as Key, IconSize};
 use crate::font::{Font, Glyph};
 use apx::{
     Frame,
@@ -58,6 +59,10 @@ pub fn palette() -> Palette {
 pub trait Canvas {
     /// One pixel: `cover` 0 (background) to 3 (all foreground).
     fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8);
+    /// A key's picture, its top left at (x, y). On a plain page: a disc of the style's colour with the symbol cut out of it.
+    fn key(&mut self, key: Key, size: IconSize, x: i32, y: i32, s: Style) {
+        key.shades(size, x, y, |x, y, level| self.dot(x, y, s, level));
+    }
     fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, s: Style) {
         for y in y..y + h {
             for x in x..x + w {
@@ -82,24 +87,67 @@ pub fn clear(frame: &mut Frame, x: i32, y: i32, w: i32, h: i32, s: Style) {
     }
 }
 
-/// A live picture as a canvas.
-pub struct Live<'a, 'b>(pub &'a mut LiveFrame<'b>);
+/// The planes of a 320 x 240 NV21 picture as a canvas.
+pub struct Planes<'a>(pub &'a mut [u8], pub &'a mut [u8]);
 
-impl Canvas for Live<'_, '_> {
+impl Canvas for Planes<'_> {
     fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8) {
         if cover == 0 || x as u32 >= WIDTH as u32 || y as u32 >= 240 {
             return;
         }
         let (fy, u, v) = s.colours().0.yuv();
         let (x, y) = (x as usize, y as usize);
-        let (luma, chroma) = self.0.planes_mut();
-        let at = &mut luma[y * WIDTH + x];
+        let at = &mut self.0[y * WIDTH + x];
         *at = ((*at as u32 * (3 - cover as u32) + fy as u32 * cover as u32) / 3) as u8;
         if cover >= 2 {
             let c = y / 2 * WIDTH + (x & !1);
-            chroma[c] = v;
-            chroma[c + 1] = u;
+            self.1[c] = v;
+            self.1[c + 1] = u;
         }
+    }
+    /// Over a picture: a white disc with the symbol dark on it, whatever the style.
+    fn key(&mut self, key: Key, size: IconSize, x: i32, y: i32, _: Style) {
+        key.pixels(size, x, y, |x, y, cover, light| {
+            if x as u32 >= WIDTH as u32 || y as u32 >= 240 {
+                return;
+            }
+            let (x, y, cover, light) = (x as usize, y as usize, cover as u32, light as u32);
+            let at = &mut self.0[y * WIDTH + x];
+            *at = ((*at as u32 * (3 - cover) + 235 * light + 24 * (cover - light)) / 3) as u8;
+            if cover >= 2 {
+                self.1[y / 2 * WIDTH + (x & !1)..][..2].fill(128);
+            }
+        });
+    }
+}
+
+impl Planes<'_> {
+    /// Darkens a part, so that what is written on it can be read. `x`, `y`, `w` and `h` even.
+    pub fn shade(&mut self, x: usize, y: usize, w: usize, h: usize) {
+        for line in y..y + h {
+            for v in &mut self.0[line * WIDTH + x..line * WIDTH + x + w] {
+                *v = *v / 3 + 8;
+            }
+        }
+        for line in y / 2..(y + h) / 2 {
+            for v in &mut self.1[line * WIDTH + x..line * WIDTH + x + w] {
+                *v = (*v / 2).wrapping_add(64);
+            }
+        }
+    }
+}
+
+/// A live picture as a canvas.
+pub struct Live<'a, 'b>(pub &'a mut LiveFrame<'b>);
+
+impl Canvas for Live<'_, '_> {
+    fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8) {
+        let (luma, chroma) = self.0.planes_mut();
+        Planes(luma, chroma).dot(x, y, s, cover);
+    }
+    fn key(&mut self, key: Key, size: IconSize, x: i32, y: i32, s: Style) {
+        let (luma, chroma) = self.0.planes_mut();
+        Planes(luma, chroma).key(key, size, x, y, s);
     }
 }
 
@@ -126,16 +174,7 @@ pub fn shade(frame: &mut LiveFrame<'_>, y: usize, h: usize) {
 /// `x`, `y`, `w` and `h` even.
 pub fn shade_part(frame: &mut LiveFrame<'_>, x: usize, y: usize, w: usize, h: usize) {
     let (luma, chroma) = frame.planes_mut();
-    for line in y..y + h {
-        for v in &mut luma[line * WIDTH + x..line * WIDTH + x + w] {
-            *v = *v / 3 + 8;
-        }
-    }
-    for line in y / 2..(y + h) / 2 {
-        for v in &mut chroma[line * WIDTH + x..line * WIDTH + x + w] {
-            *v = (*v / 2).wrapping_add(64);
-        }
-    }
+    Planes(luma, chroma).shade(x, y, w, h);
 }
 
 fn glyph<'f>(font: &'f Font, c: char) -> &'f Glyph {
@@ -144,12 +183,24 @@ fn glyph<'f>(font: &'f Font, c: char) -> &'f Glyph {
 }
 
 pub fn width(font: &Font, s: &str) -> i32 {
-    s.chars().map(|c| glyph(font, c).advance as i32).sum()
+    s.chars().map(|c| if Key::from_marker(c).is_some() { key_size(font).advance() } else { glyph(font, c).advance as i32 }).sum()
 }
 
-/// Writes `s` with its top left corner at (x, y).
+/// The size a key's picture takes in a line of this font.
+fn key_size(font: &Font) -> IconSize {
+    if core::ptr::eq(font, &crate::font::SMALL) { IconSize::Small } else { IconSize::Large }
+}
+
+/// Writes `s` with its top left corner at (x, y). A key's marker (`apx::keyicon`: `↩` for BACK and so on) shows the key's picture:
+/// nothing on screen names a key in words.
 pub fn text(d: &mut impl Canvas, font: &Font, s: &str, mut x: i32, y: i32, style: Style) {
     for c in s.chars() {
+        if let Some(key) = Key::from_marker(c) {
+            let size = key_size(font);
+            d.key(key, size, x, y, style);
+            x += size.advance();
+            continue;
+        }
         let g = glyph(font, c);
         let stride = (g.w as usize).div_ceil(4);
         for row in 0..g.h as usize {
@@ -177,6 +228,7 @@ pub enum Icon {
     Face,
     Usb,
     Save,
+    Play,
 }
 
 /// 16 x 14 drawings, a bit a pixel, the left pixel in the highest bit.
@@ -199,6 +251,9 @@ const fn icon_rows(i: Icon) -> [u16; 14] {
         ],
         Icon::Save => [
             0x0180, 0x0180, 0x0180, 0x0180, 0x0180, 0x0ff0, 0x07e0, 0x03c0, 0x0180, 0x0000, 0xc003, 0xc003, 0xffff, 0xffff,
+        ],
+        Icon::Play => [
+            0x0000, 0x1800, 0x1e00, 0x1f80, 0x1fe0, 0x1ff8, 0x1ffe, 0x1ffe, 0x1ff8, 0x1fe0, 0x1f80, 0x1e00, 0x1800, 0x0000,
         ],
         Icon::Face => [
             0x07e0, 0x1818, 0x2004, 0x4002, 0x4c32, 0x8c31, 0x8001, 0x8001, 0x9009, 0x4812, 0x47e2, 0x2004, 0x1818, 0x07e0,
@@ -260,6 +315,12 @@ impl Canvas for Doubled<'_> {
         for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
             self.0.dot(2 * x + dx, 2 * y + dy, s, cover);
         }
+    }
+    fn key(&mut self, key: Key, size: IconSize, x: i32, y: i32, _: Style) {
+        key.pixels(size, x, y, |x, y, cover, light| {
+            self.dot(x, y, Style::Text, light);
+            self.dot(x, y, Style::Dim, cover - light);
+        });
     }
 }
 
