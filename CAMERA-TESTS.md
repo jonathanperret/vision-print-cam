@@ -8,6 +8,20 @@ moving its result, with date, build and log name, to the file it belongs to (AGE
 I1 to I8 are done (2026-12-23); results in `re/interrupts.md`.
 Do not enable interrupts while the print head supply (PB6) is on: anything that delays the end of a strobe lengthens the heating.
 
+## The Rust drivers, in place of the C SDK (2026-12-24)
+
+Everything passes in the emulator, which was itself written from the C drivers in part. In this order, each step only if the one before works:
+
+| # | Test | What it settles |
+|---|---|---|
+| P1 | `demo`, launched with the Python tools: colours, menu, sound, keys; then `apxd.py info`, `logs`, `reboot` | start-up, clock change, screen, tearing line, speaker, debug link |
+| P2 | The same with `cargo vpc launch` and `cargo vpc apxd` through the Python broker, once from the stock firmware and once from a running program | the host tools in Rust |
+| P3 | `launcher`: list, start a program, POWER held 3 s to come back | the kernel, reading the card |
+| P4 | `devices`: both lenses, a photo saved, the USB disk written from the Mac and ejected, the webcam opened, closed, resized, with sound; pull the card out once | sensors, card writes, USB. The C driver reset a silent webcam endpoint once a second; ours does not: a picture that freezes for good is the sign it was needed |
+| P5 | `devices`: print a photo; `windup`: its sheet | printer timing without the C code around it |
+| P6 | `media`: record and play a film, the microphone; then an exFAT card | writing speed (the emulator proves nothing about it), sound rate, exFAT |
+| P7 | `cargo vpc broker` in place of `camusb.py` (needs the owner's sudo), then `cargo vpc camdump` | after this the Python tools can go |
+
 ## The CPU itself (background: `re/cpu.md`)
 
 C1 to C7 **done on 2026-12-23**: `re/cpu.md`. Left: C8, the vendor's own opcodes, only if they are ever needed (`c-programs/cputests/run.py --cust`, in Git up to commit `66027d4`).
