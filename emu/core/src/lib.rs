@@ -470,6 +470,14 @@ impl<H: Host> Emu<H> {
         }
         Some(bytes)
     }
+    /// A DMA is about to read the RAM here: is something the program stored still in the data cache?
+    pub(crate) fn dma_reads(&mut self, what: &str, a: u32, n: u32) {
+        if let Some(at) = self.contents.as_ref().and_then(|c| c.unwritten(a, n)) {
+            if self.log_once(47, at >> 8) {
+                elog!(self, "NOT WRITTEN BACK: {} reads {:08x} + {:x}, and {:08x} is still in the data cache", what, a, n, at);
+            }
+        }
+    }
     /// Before a program is loaded: the RAM and the caches as the running stock firmware (`before`) leaves them. The BootROM's loader touches no
     /// cache register (none in its dump), so the caches are still on.
     pub fn launched_from(&mut self, before: &Emu<H>) {

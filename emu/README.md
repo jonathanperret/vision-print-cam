@@ -288,8 +288,17 @@ per emulated second, apart from the first seconds after loading and one second a
   occur in `doom.disasm` and the first screen test's disassembly, plus `l.cmov`, `l.ff1`, `l.ext*`, `l.rfe`, `l.addc`, the multiply-accumulate
   ones, `l.lwa` and `l.swa`. Odd cases do what the camera did when tried ([re/cpu.md](../re/cpu.md)): an unaligned load or store is
   **skipped** (and logged), and so are `l.sys`, `l.trap` and unknown instructions; `l.adrp` raises the illegal-instruction exception; a division by
-  zero gives 0. Not copied: the overflow bit of SPR 0x18, old code kept in the instruction cache, and the CPU stopping on a load from nowhere or a jump
+  zero gives 0. Not copied: the overflow bit of SPR 0x18, and the CPU stopping on a load from nowhere or a jump
   to an unaligned address (here an exception, which is easier to debug).
+- **What the caches hold** ([cache.rs](core/src/cache.rs)): an option, `--cache-contents` or `VPCEMU_CACHE_CONTENTS=1` (`tools/checks.sh` uses it; a run takes
+  about 1.4 times as long; the time inside the emulator does not change, and the web page does without). Old instructions go on running until the cache is
+  emptied, stores wait in the data cache, and a DMA sees the RAM. The log says `OLD CODE`, `OLD DATA` or `NOT WRITTEN BACK` where that matters.
+  `--after-stock T` launches the program from the stock firmware's RAM and caches, T seconds after its power-on. Measured: sizes, a store loads its
+  line, how the instruction cache is emptied. **Inferred**: the way not used last is replaced; the on-chip RAM is not cached (the stock routines skip it);
+  `0x180c` leaves its lines; `0x1814` writes back, then drops (re/cpu.md); `0x1804`, which nothing calls, drops; `0x2008` with the cache on does nothing;
+  a reset empties both; the loader's stores go through the data cache, and all have reached the RAM at the jump, since `tools/ramlaunch.py` reads
+  everything back and 8 KB more. It gives the camera's results of 2026-12-24: builds from before the fix run old code from the stock firmware, also with
+  the data cache or the interrupts seen to, and not once the instruction cache is emptied.
 - **Exceptions**: the SDK's layout (sdk/src/exception.c): 16-byte slots at address = vector number (0x20 bus error, 0x70 illegal
   instruction), EPCR/EEAR/ESR in SPRs 0x20/0x30/0x40. A fault with no handler installed stops the emulator. **No interrupts** in RAM
   launches: the SDK is polled throughout and keeps the interrupt mask (SPR 0x4800) closed.

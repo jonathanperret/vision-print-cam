@@ -1447,6 +1447,7 @@ impl<H: Host> Emu<H> {
                 return;
             };
             let o = next as usize * 512;
+            self.dma_reads("card", a, n);
             let data = self.mem(a, n).unwrap().to_vec();
             let sd = lab.sd.as_mut().unwrap();
             sd.image[o..o + n as usize].copy_from_slice(&data);

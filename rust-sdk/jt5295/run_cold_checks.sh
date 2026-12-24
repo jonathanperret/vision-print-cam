@@ -7,6 +7,7 @@
 #   alarm  switched on by the clock's alarm, no key held: the power chip is told to keep the camera on within a millisecond, the alarm is
 #          noticed, and its settings are still there
 #   handed the same news from the flash's starter, in r7 and r8, the chip itself no longer saying so
+#   stock  launched from the running stock firmware, whose code is still in the instruction cache: none of it runs
 #   early  the live preview, which asks the sensor at once: it has to wait for the supply
 set -eu
 cd "$(dirname "$0")"
@@ -31,7 +32,9 @@ done
 $EMU --flash emu-out/preview.bin "${COLD[@]}" "${BENCH[@]}" --seconds 4 > emu-out/early.log 2>&1 < /dev/null || true &
 $EMU --flash emu-out/preview.bin "${COLD[@]}" "${BENCH[@]}" --alarm-wake --wtrace emu-out/alarm.writes --seconds 2 > emu-out/alarm.log 2>&1 < /dev/null || true &
 $EMU --flash emu-out/handed.bin "${COLD[@]}" "${BENCH[@]}" --seconds 1 > emu-out/handed.log 2>&1 < /dev/null || true &
+$EMU ../camera-app/build/camera.elf --after-stock 3 "${BENCH[@]}" --seconds 2 --shot 1.9:emu-out/stock.png > emu-out/stock.log 2>&1 < /dev/null || true &
 wait
+if grep -aE 'OLD CODE|OLD DATA|EXCEPTION' emu-out/stock.log; then echo 'PROBLEM: stock: the caches were not put in order'; fi
 expect() {   # session, then what its log must say, in this order
     local session=$1 text at=0 found; shift
     for text in "$@"; do
@@ -46,6 +49,7 @@ app=('lens Front' 'PHO00001.JPG written' 'print Ok(Report { lines: 512' 'MOV0000
 expect cold 'cold start: supplies were off, chip not set up, alarm not pending' "${app[@]}"
 expect ram "${app[@]}"
 ! grep 'cold start' emu-out/ram.log | sed 's/^/PROBLEM: ram: /' | grep . || true
+expect stock 'launched from the running firmware' 'backlight ON'
 expect early 'cold start' '[1-9][0-9]* frames sent'
 expect alarm 'cold start: supplies were off, chip not set up, alarm pending'
 expect handed 'cold start: .*alarm pending'

@@ -103,7 +103,7 @@ fn usage() -> ! {
          \x20 --from-flash           start FILE.elf as the starter in the flash does, with r7 = 'SPIB'\n\
          \x20 --no-flash, --bootrom FILE, --no-bootrom,\n\
          \x20 --flash-id HEX        the flash chip's identity (default 5e4015, this project's camera; another 211646 has 856015)\n\
-         \x20 --cache-contents      the caches hold their contents: old code and data are seen where the camera would (core/src/cache.rs)\n\
+         \x20 --cache-contents      the caches hold their contents: old code and data are seen where the camera would (core/src/cache.rs) [VPCEMU_CACHE_CONTENTS=1]\n\
          \x20 --after-stock T       the same, and FILE.elf is launched from the stock firmware, T seconds after its power-on\n\
          \x20 --boot-card           without a program: start in the BootROM's card routine (with --sd) instead of its flash routine\n\
          \x20 --sram-noise          without a program: the on-chip RAM starts with noise too\n\
@@ -388,7 +388,7 @@ fn main() {
             }
             _ => {}
         }
-        if key != "DUMP" {
+        if !matches!(key, "DUMP" | "CACHE_CONTENTS") {
             lab.set(key, &value).unwrap_or_else(|e| die(format!("{}: {}", name, e)));
             lab_on = true;
         }
@@ -398,7 +398,7 @@ fn main() {
     let (mut no_flash, mut no_bootrom, mut ram_zero, mut trace, mut profile, mut no_watchdog, mut no_guard, mut flash_writes) =
         (false, false, false, false, false, false, false, false);
     let (mut from_card, mut sram_noise, mut judge) = (false, false, false);
-    let (mut cache_contents, mut after_stock) = (false, None::<f64>);
+    let (mut cache_contents, mut after_stock) = (std::env::var_os("VPCEMU_CACHE_CONTENTS").is_some_and(|v| v != "0" && !v.is_empty()), None::<f64>);
     let (mut seconds, mut verbose, mut scale) = (0.0f64, 0u8, 1usize);
     let mut wav_path: Option<String> = None;
     let mut keys = Keys::default();

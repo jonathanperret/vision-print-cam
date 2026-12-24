@@ -289,6 +289,8 @@ impl<H: Host> Emu<H> {
         }
         let pitch = w.next_multiple_of(32);
         let t = self.mem(0x0006_6000, 0x1000)?.to_vec();
+        self.dma_reads("JPEG encoder", y_at, (pitch * h) as u32);
+        self.dma_reads("JPEG encoder", vu_at, (pitch * (h / 2)) as u32);
         let luma = self.mem(y_at, (pitch * h) as u32)?.to_vec();
         let vu = self.mem(vu_at, (pitch * (h / 2)) as u32)?.to_vec();
         let mut out = Out { data: alloc::vec![0xff, 0xd8], hold: 0, held: 0 };

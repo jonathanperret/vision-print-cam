@@ -1,5 +1,5 @@
 //! The two caches, 8 KB each, lines of 16 bytes. Range operations: number of lines less one (at most 256 lines) in SPR 0x181c, then the
-//! address in 0x180c to write back or 0x1814 to drop, with the numbers in the instructions, as the stock firmware does.
+//! address in 0x180c to write back or 0x1814 to write back and drop (re/cpu.md), with the numbers in the instructions, as the stock firmware does.
 use crate::spr::{self, fixed};
 
 pub const RAM: u32 = 0x0200_0000;
@@ -23,7 +23,7 @@ pub fn clean(address: u32, length: usize) {
         fixed::write::<0x180c>(at);
     });
 }
-/// Before a device writes this memory, and again before the CPU reads it. What the CPU had changed in the lines it touches is lost: the range must
+/// Before a device writes this memory, and again before the CPU reads it. A line the CPU changes in between is written over the device's: the range must
 /// be whole lines, or else nothing next to it may be in use.
 pub fn invalidate(address: u32, length: usize) {
     each_block(address, length, |lines, at| {

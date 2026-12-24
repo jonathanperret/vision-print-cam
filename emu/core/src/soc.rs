@@ -259,6 +259,11 @@ impl<H: Host> Emu<H> {
         let (w, h, pitch, cpitch) = (w as usize, h as usize, pitch as usize, cpitch as usize);
         // The chroma row is read up to column w-1 even when its pitch is shorter (the C code does the same through a
         // raw pointer); a read past the end of the memory area gives 0 here.
+        for ((region, at), length) in [(&luma, pitch * ph as usize), (&chroma, cpitch * (ph as usize / 2))] {
+            if matches!(region, Region::Ddr) {
+                self.dma_reads("screen", crate::DDR_BASE + *at as u32, length as u32);
+            }
+        }
         let mut line = [0u16; 1024];
         let mut y = 0;
         while y < h && sent.wrapping_add(2) <= bytes {
@@ -428,6 +433,7 @@ impl<H: Host> Emu<H> {
                     self.audio_stop_playing();
                 } else {
                     let address = self.aq[0].0.wrapping_add(self.a_position.wrapping_mul(2));
+                    self.dma_reads("sound", address, 2);
                     if let Some(p) = self.mem(address, 2) {
                         sample = i16::from_le_bytes([p[0], p[1]]);
                     }
@@ -792,10 +798,14 @@ impl<H: Host> Emu<H> {
                 }
                 let what = match s {
                     0x180c => crate::cache::Range::WriteBack,
-                    0x1814 => crate::cache::Range::Drop,
-                    0x1804 => crate::cache::Range::Flush,
+                    0x1814 => crate::cache::Range::Flush,
+                    0x1804 => crate::cache::Range::Drop,
                     _ => return,
                 };
+                let lost = self.contents.as_ref().filter(|_| s == 0x1804).and_then(|c| c.unwritten(v, lines * 16 - (v & 15)));
+                if let (Some(at), true) = (lost, self.log_once(48, self.pc ^ lost.unwrap_or(0) >> 8)) {
+                    elog!(self, "changed lines dropped: {:08x} + {:x}, from {:08x} (r9={:08x})", v, lines * 16, at, self.r[9]);
+                }
                 if let Some(c) = self.contents.as_mut() {
                     c.range(what, v, lines, &mut self.ddr[..]);
                 }

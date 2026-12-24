@@ -389,6 +389,7 @@ impl<H: Host> Emu<H> {
         if self.verbose > 0 && self.log_once(39, dst >> 12) {
             elog!(self, "DMA {:04x}: {} bytes {:08x} -> {:08x}", base, n, src, dst);
         }
+        self.dma_reads("copy", src, n);
         let data = self.mem(src, n).map(|m| m.to_vec());
         match (data, self.mem_mut(dst, n)) {
             (Some(data), Some(out)) => out.copy_from_slice(&data),
@@ -424,6 +425,8 @@ impl<H: Host> Emu<H> {
             self.sprv[0x89a8] |= 1;
             return;
         }
+        self.dma_reads("rotation", sy, sp * h);
+        self.dma_reads("rotation", suv, sp * (h / 2));
         let src_y = self.mem(sy, sp * h).map(|m| m.to_vec());
         let src_uv = self.mem(suv, sp * (h / 2)).map(|m| m.to_vec());
         if let Some(src) = src_y {
@@ -688,6 +691,7 @@ impl<H: Host> Emu<H> {
             if row < 0 || row as usize >= lh {
                 continue;
             }
+            self.dma_reads("compositor", buf.wrapping_add((row as usize * lw) as u32), lw as u32);
             let palette = if layer == 0 { 0x0005_0000 } else { 0x0005_07de };
             let src = match self.mem(buf.wrapping_add((row as usize * lw) as u32), lw as u32) {
                 Some(m) => m,

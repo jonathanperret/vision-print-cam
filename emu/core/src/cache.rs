@@ -65,10 +65,11 @@ impl Side {
 pub(crate) enum Range {
     /// 0x180c. **Inferred** that the lines stay, clean.
     WriteBack,
-    /// 0x1814.
-    Drop,
-    /// 0x1804, in a stock routine that nothing calls (0x020274bc). **Inferred**: both.
+    /// 0x1814: written back, then dropped. **Inferred**: the stock firmware draws its menu with the CPU and does only this before the screen's DMA
+    /// reads it; without the writing back the emulated menu has stripes, which the camera's does not.
     Flush,
+    /// 0x1804, in a stock routine that nothing calls (0x020274bc). **Inferred**, as what is left: dropped, changes lost.
+    Drop,
 }
 
 #[derive(Clone)]
@@ -148,6 +149,12 @@ impl Contents {
             }
         }
     }
+    /// The first line of these `n` bytes that the program changed and the RAM does not have yet.
+    pub(crate) fn unwritten(&self, a: u32, n: u32) -> Option<u32> {
+        let (first, last) = (a >> 4, a.saturating_add(n.max(1) - 1) >> 4);
+        let tags = self.data.tags.iter().flatten().filter(|&&t| t & DIRTY != 0).map(|&t| t & !DIRTY);
+        tags.filter(|t| (first..=last).contains(t)).min().map(|line| line << 4)
+    }
     /// (code lines, data lines, of these not in the RAM yet) held.
     pub(crate) fn held(&self) -> (usize, usize, usize) {
         let count = |side: &Side, dirty: u32| side.tags.iter().flatten().filter(|&&t| t & !DIRTY != NONE && t & dirty == dirty).count();
@@ -172,7 +179,7 @@ fn as_on_the_camera() {
     // a DMA's bytes are not seen before the line is dropped
     ddr[0] = 3;
     assert_eq!(c.load(DDR_BASE, 1, &mut ddr)[0], 2);
-    c.range(Range::Drop, DDR_BASE, 1, &mut ddr);
+    c.range(Range::Flush, DDR_BASE, 1, &mut ddr);
     assert_eq!(c.load(DDR_BASE, 1, &mut ddr)[0], 3);
     // two more lines of the same set push a changed one out, to the RAM
     c.store(DDR_BASE, &[4], &mut ddr);

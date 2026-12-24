@@ -44,6 +44,12 @@ over, it always started (6 of 6).
 Two of 8 KB, one for data and one for code; 16-byte lines, 2 ways. A miss costs about 41 cycles in all for a load or a store (stores load the line first),
 43 for a jump; 68 when the line it replaces had been written to.
 
+`0x1814` (lines less one in `0x181c`, then the address) **writes changed lines back before it drops them** (inferred, 2026-12-24, emulator with
+`--cache-contents`): the stock firmware draws its menu with the CPU and does only this on the buffer (`0x020155b4`, `0x0201f6d0`) before the screen's DMA reads
+it. If changes were lost there, the menu would have stripes; the camera's has none. So after a DMA has written to memory, a line the program
+had changed there would overwrite it: drop the range before the DMA too, as our drivers and the stock ones do. What is left for `0x1804`, whose
+routine (`0x020274c0`) nothing calls, is to drop without writing back; not tried.
+
 ## Speed
 
 A load or store takes 1 cycle itself, then keeps the memory busy while the CPU goes on: 3 cycles in all from the start of the access (on-chip RAM: 2, but
