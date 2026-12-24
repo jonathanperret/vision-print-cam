@@ -40,10 +40,12 @@ On the BACK page:
 - **SHUTTER, the card as a USB disk** (`apx::usbdisk`): the program gives the card to the computer, and mounts it again
   when the computer ejects it or the cable is pulled. Eject before pulling: an unmount alone is not seen.
 - **PRINT, webcam** (`apx::webcam`): 640 x 480 or 320 x 240 Motion JPEG (`apx::jpeg`) and the microphone (`apx::mic`). M changes lens, BACK leaves, as does pulling the cable.
-  The screen shows the live picture, with a red dot while the computer receives it. UP and DOWN set the longest exposure the sensor may
-  take (`apx::exposure`), 10 ms a press from 10 to 80 ms, slowly on while held; a band shows the value on its scale for 2 s, with the camera's
-  pictures a second. Until a key is pressed the cap is 50 ms and lets itself grow in the dark; a chosen one stays, also over M and leaving the
-  webcam. M says which lens for 2 s. The exposure the sensor actually uses is not read; 10 ms has not been tried on the camera.
+  The screen shows the live picture, with a red dot while the computer receives it. UP and DOWN set the exposure (`apx::exposure`):
+  AUTO (the sensor's own, at most 50 ms), then fixed at 1, 2, 4, 8, 16, 33, 50 or 80 ms, a step a press, slowly on while held,
+  stopping at both ends; UP out of AUTO goes to the first step longer than what the sensor is using. A band shows the exposure read
+  from the sensor's registers, on that scale, with the camera's pictures a second, for 5 s in AUTO and 2 s otherwise. The choice
+  is kept over a change of lens and over leaving the webcam. M says which lens for 2 s. The registers are as measured on a sister
+  board with the same sensor; fixed exposures have not been tried on this camera.
 
 While either runs the debug link of `tools/apxd.py` is gone; it comes back afterwards.
 
