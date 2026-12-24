@@ -49,6 +49,17 @@ pub struct Texts {
     pub camera_error: &'static str,
     pub print_on: &'static str,
     pub print_off: &'static str,
+    pub mode: &'static str,
+    pub greys: &'static str,
+    pub dots: &'static str,
+    pub density: &'static str,
+    pub high: &'static str,
+    pub normal: &'static str,
+    pub low: &'static str,
+    pub stamp: &'static str,
+    pub clock: &'static str,
+    pub not_set: &'static str,
+    pub battery_low: &'static str,
 }
 
 const TEXTS: [Texts; 4] = [
@@ -57,7 +68,9 @@ const TEXTS: [Texts; 4] = [
         auto_off: "Auto power-off", volume: "Volume", defaults: "Default settings", off: "Off", on: "On", ok: "OK", cancel: "Cancel",
         minute: "min", starting: "Starting...", saving: "Saving...", printing: "Printing...", saved: "Saved", no_card: "No card",
         card_error: "Card error", card_full: "Card full", no_paper: "No paper", too_hot: "Printer too hot",
-        print_error: "Printer error", camera_error: "Camera error", print_on: "Printing on", print_off: "Printing off",
+        print_error: "Printer error", camera_error: "Camera error", print_on: "Printing on", print_off: "Printing off", mode: "Print mode", greys: "Greys", dots: "Dots",
+        density: "Print density", high: "High", normal: "Normal", low: "Low", stamp: "Date on photos", clock: "Date and time",
+        not_set: "not set", battery_low: "Battery too low",
     },
     Texts {
         photo: "Foto", settings: "Einstellungen", print: "Foto drucken", language: "Sprache", saver: "Bildschirmschoner",
@@ -65,7 +78,9 @@ const TEXTS: [Texts; 4] = [
         cancel: "Abbrechen", minute: "Min", starting: "Start...", saving: "Speichern...", printing: "Drucken...", saved: "Gespeichert",
         no_card: "Keine Karte", card_error: "Kartenfehler", card_full: "Karte voll", no_paper: "Kein Papier",
         too_hot: "Drucker zu heiß", print_error: "Druckerfehler", camera_error: "Kamerafehler", print_on: "Drucken ein",
-        print_off: "Drucken aus",
+        print_off: "Drucken aus", mode: "Druckart", greys: "Graustufen", dots: "Punkte", density: "Druckdichte", high: "Hoch",
+        normal: "Normal", low: "Niedrig", stamp: "Datum auf Fotos", clock: "Datum und Uhrzeit", not_set: "nicht gestellt",
+        battery_low: "Akku zu schwach",
     },
     Texts {
         photo: "Foto", settings: "Instellingen", print: "Foto afdrukken", language: "Taal", saver: "Schermbeveiliging",
@@ -73,6 +88,8 @@ const TEXTS: [Texts; 4] = [
         cancel: "Annuleren", minute: "min", starting: "Starten...", saving: "Opslaan...", printing: "Afdrukken...", saved: "Opgeslagen",
         no_card: "Geen kaart", card_error: "Kaartfout", card_full: "Kaart vol", no_paper: "Geen papier", too_hot: "Printer te heet",
         print_error: "Printerfout", camera_error: "Camerafout", print_on: "Afdrukken aan", print_off: "Afdrukken uit",
+        mode: "Afdrukmodus", greys: "Grijstinten", dots: "Punten", density: "Afdrukdichtheid", high: "Hoog", normal: "Normaal",
+        low: "Laag", stamp: "Datum op foto's", clock: "Datum en tijd", not_set: "niet ingesteld", battery_low: "Batterij te zwak",
     },
     Texts {
         photo: "Photo", settings: "Réglages", print: "Imprimer la photo", language: "Langue", saver: "Écran de veille",
@@ -81,5 +98,7 @@ const TEXTS: [Texts; 4] = [
         saved: "Enregistrée", no_card: "Pas de carte", card_error: "Erreur de carte", card_full: "Carte pleine",
         no_paper: "Plus de papier", too_hot: "Imprimante trop chaude", print_error: "Erreur d'impression",
         camera_error: "Erreur de caméra", print_on: "Impression activée", print_off: "Impression coupée",
+        mode: "Mode d'impression", greys: "Gris", dots: "Points", density: "Densité", high: "Forte", normal: "Normale", low: "Faible",
+        stamp: "Date sur les photos", clock: "Date et heure", not_set: "pas réglée", battery_low: "Batterie trop faible",
     },
 ];

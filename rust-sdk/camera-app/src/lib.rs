@@ -2,7 +2,7 @@
 //!
 //!   menu       UP, DOWN choose; SHUTTER opens
 //!   Photo      SHUTTER take a photo (saved on the card, printed if printing is on), PRINT printing on or off, M the other lens,
-//!              BACK menu
+//!              UP, DOWN zoom, BACK menu
 //!   Settings   UP, DOWN choose; SHUTTER opens and confirms; BACK or M goes back
 //!   anywhere   POWER held two seconds: off
 #![no_std]
@@ -49,6 +49,10 @@ struct App {
     stale: bool,
     /// The last key, for the screen saver and the power-off.
     used: Instant,
+    /// The last time a computer was on the cable: the power-off counts from then too.
+    plugged: Instant,
+    /// The battery as last logged (level, external power), and when.
+    logged: (Option<(u8, bool)>, Instant),
     /// The screen is dark: the next key only wakes it.
     dark: bool,
     power_down: Option<Instant>,
@@ -60,6 +64,9 @@ impl App {
     fn new() -> App {
         let board = Board::init();
         let photography = Photography::new();
+        if !apx::battery::start() {
+            println!("camera: battery not measured: no calibration");
+        }
         let mut app = App {
             board,
             settings: Settings::DEFAULT,
@@ -70,10 +77,14 @@ impl App {
             at: 0,
             stale: true,
             used: Instant::now(),
+            plugged: Instant::now(),
+            logged: (None, Instant::now()),
             dark: false,
             power_down: None,
         };
         app.board.display.set_palette(&ui::palette());
+        // every page is drawn on a change only: in step with the panel, as the live picture is
+        app.board.display.set_tear_free(true);
         app.look_for_card();
         app.apply_volume();
         app
@@ -112,7 +123,10 @@ impl App {
         self.stale = true;
         self.look_for_card();
         match page {
-            Page::Photo => self.photography.open(&mut self.board, &self.settings),
+            Page::Photo => {
+                self.store.prepare();
+                self.photography.open(&mut self.board, &self.settings)
+            }
             Page::Settings => self.setup = Setup::default(),
             Page::Menu => {}
         }
@@ -134,6 +148,7 @@ impl App {
                 }
                 Key::M => self.photography.other_lens(&mut self.board, &self.settings),
                 Key::Back => self.go(Page::Menu),
+                Key::Up | Key::Down => self.photography.zoom(key == Key::Up),
                 _ => {}
             },
             Page::Settings => {
@@ -185,12 +200,25 @@ impl App {
         }
         // ticks wrap after 36 hours, far past the longest wait here
         let idle = self.used.ticks_since() / apx::time::TICK_HZ;
-        if self.settings.off != 0 && idle >= 60 * self.settings.off as u32 {
+        // never while a computer is connected
+        if apx::computer_connected() {
+            self.plugged = Instant::now();
+        }
+        let unplugged = self.plugged.ticks_since() / apx::time::TICK_HZ;
+        if self.settings.off != 0 && idle.min(unplugged) >= 60 * self.settings.off as u32 {
             println!("camera: unused for {} min", self.settings.off);
             apx::power_off();
         }
         if !self.dark && self.settings.saver != 0 && idle >= 60 * self.settings.saver as u32 {
             self.sleep(true);
+        }
+        if let Some(b) = apx::battery::read()
+            && self.logged.0 != Some((b.level, b.external))
+            && (self.logged.0.is_none() || self.logged.1.ms_since() > 5000)
+        {
+            println!("camera: battery {} mV, level {}, external power {}", b.millivolts, b.level, b.external);
+            self.logged = (Some((b.level, b.external)), Instant::now());
+            self.stale = true;
         }
         if self.dark {
             return;

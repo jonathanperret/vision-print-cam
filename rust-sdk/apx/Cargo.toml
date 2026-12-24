@@ -28,6 +28,12 @@ flash = ["apx-sys/flash"]
 card = ["apx-sys/card"]
 # The registers of the two image sensors and of the capture block, all in Rust, without buffers: for a program that has its own.
 sensor = []
+# The date and time in the power chip (clock.rs).
+clock = []
+# Battery level and external power. The program's Makefile needs the SDK's battery.c.
+battery = []
+# The stock firmware's two print modes and three densities (printer.rs). Raises the longest pulse from 120 units to its 201.
+print-modes = ["printer"]
 # The two image sensors, ready to use. Needs no C file but the SDK's. Buffers: 230 KB in .screen_buffer, 450 KB in .large_buffer.
 camera = ["sensor", "te-sync"]
 # The thermal printer. Needs no C file but the SDK's. Buffer: 192 KB in .jpeg_buffer (none for a program that uses only `printhead`).

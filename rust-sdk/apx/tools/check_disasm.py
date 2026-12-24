@@ -48,6 +48,8 @@ from sdk_writes import Allowed, strip
 from spr_flow import LINE, M, describe, zeros, image as _image
 from check_writes import PA3, PD0, PE10, PE11, MOTOR_BITS, MOTOR_FUNCTIONS, PB5, PD13, PD15, HEAD_FUNCTIONS, HEAD_PINS, I2C_REGS, SETUP_FUNCTION, SETUP_PINS
 
+CAP = 0x78                 # printhead.rs MAX_PULSE; an image with the feature print-modes sets 201
+
 def image(disasm, elf): return _image(disasm, elf, where)
 
 STOCK_LOOPS = (('pst_stock_delay20', 0x020499c0, 16), ('pst_stock_delay_ms', 0x020272d8, 15), ('pst_stock_delay500', 0x02049984, 15))
@@ -147,12 +149,12 @@ def main():
     set_pc = next((pc for pc, n, f in pa9_sets if strip(n) == 'strobe_pulse'), None)
     before = [(m, o) for pc, m, o in body if set_pc is not None and pc < set_pc]
     after = [(m, o) for pc, m, o in body if set_pc is not None and pc > set_pc]
-    cap = any(m == 'l.ori' and o.replace(' ', '').endswith(',r0,0x78') for m, o in before) and any(m in ('l.sfgtu', 'l.sfleu', 'l.sfgtui', 'l.sfleui') for m, o in before)
+    cap = any(m == 'l.ori' and o.replace(' ', '').endswith(',r0,0x%x' % CAP) for m, o in before) and any(m in ('l.sfgtu', 'l.sfleu', 'l.sfgtui', 'l.sfleui') for m, o in before)
     pb6 = any(m == 'l.ori' and o.replace(' ', '').endswith(',r0,0x8004') for m, o in before) and any(m == 'l.andi' and o.replace(' ', '').endswith(',0x40') for m, o in before)
     delay = any(m == 'l.jal' and 'pst_stock_delay20' in line for line in text[start:start + len(body) + 1] for m in ['l.jal'] if 'l.jal' in line)
     clear = any(m == 'l.xori' and o.replace(' ', '').endswith(',r0,-513') for m, o in after)
-    print('  strobe_pulse: cap compare with 0x78 before the set: %s; PB6 read (0x8004 & 0x40) before the set: %s; calls pst_stock_delay20: %s; '
-          'bit 9 cleared (xori -513) after the set: %s' % (cap, pb6, delay, clear))
+    print('  strobe_pulse: cap compare with 0x%x before the set: %s; PB6 read (0x8004 & 0x40) before the set: %s; calls pst_stock_delay20: %s; '
+          'bit 9 cleared (xori -513) after the set: %s' % (CAP, cap, pb6, delay, clear))
     if not (cap and pb6 and delay and clear): problems.append('strobe_pulse: cap, PB6 check, delay or clear not found around the PA9 set')
 
     print('\n1b. motor phases: every constant-target write that does not keep a phase bit as read, whole image')

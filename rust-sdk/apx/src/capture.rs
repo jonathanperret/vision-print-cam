@@ -73,14 +73,23 @@ pub fn dvp_setup_id39() {
 /// # Safety
 /// Once [`enable`]d, the capture block writes a picture at these addresses: `pitch * height` bytes of luma, half as many of chroma, on
 /// cache line boundaries, that nothing else uses until [`disable`].
-#[inline(never)]
 pub unsafe fn scaled_start(luma: *mut u8, chroma: *mut u8, width: u32, height: u32, pitch: u32) -> bool {
-    write(0xb030, STK39_WIDTH << 16);
-    write(0xb034, STK39_HEIGHT << 16);
+    unsafe { scaled_window((0, STK39_WIDTH), (0, STK39_HEIGHT), luma, chroma, width, height, pitch) }
+}
+
+/// [`scaled_start`] from the columns `x.0..x.1` and lines `y.0..y.1` of the sensor's picture only, as the stock scaler takes a part of
+/// it (its digital zoom). The output must not be larger than that part.
+///
+/// # Safety
+/// As [`scaled_start`].
+#[inline(never)]
+pub unsafe fn scaled_window(x: (u32, u32), y: (u32, u32), luma: *mut u8, chroma: *mut u8, width: u32, height: u32, pitch: u32) -> bool {
+    write(0xb030, x.1 << 16 | x.0);
+    write(0xb034, y.1 << 16 | y.0);
     set(0xb004, 0x0002_0000);
     write(0xb180, (height << 16) | width);
-    write(0xb184, (STK39_WIDTH << 16) / (width >> 1));
-    write(0xb188, (STK39_HEIGHT << 16) / (height >> 1));
+    write(0xb184, ((x.1 - x.0) << 16) / (width >> 1));
+    write(0xb188, ((y.1 - y.0) << 16) / (height >> 1));
     // one by one, not in a loop: every write's register is then a constant in the listing, which check_disasm.py asks for
     macro_rules! filter {
         ($($n:literal)*) => { $(write(0xb18c + 4 * $n, STK_SCALER_FILTER[$n]);)* };

@@ -5,15 +5,18 @@ use apx::{
     camera::{PHOTO_HEIGHT, PHOTO_WIDTH, Photo},
     card::{Card, CardError, Mode},
     println,
+    time::Instant,
 };
 
 pub struct Store {
     card: Option<Card>,
+    /// The number of the next photo, once `/PHOTO` has been looked through.
+    next: Option<u32>,
 }
 
 impl Store {
     pub const fn new() -> Store {
-        Store { card: None }
+        Store { card: None, next: None }
     }
     pub fn present(&self) -> bool {
         self.card.is_some()
@@ -28,6 +31,7 @@ impl Store {
                 let found = card.read(settings::PATH).ok().map(|d| Settings::parse(&String::from_utf8_lossy(&d)));
                 println!("camera: card mounted, settings {}", if found.is_some() { "read" } else { "not there" });
                 self.card = Some(card);
+                self.next = None;
                 found
             }
             Err(e) => {
@@ -43,6 +47,7 @@ impl Store {
         for again in [had, false] {
             if self.card.is_none() {
                 self.card = Some(Card::mount()?);
+                self.next = None;
             }
             match what(self.card.as_ref().unwrap()) {
                 Err(e @ (CardError::Io | CardError::NoCard | CardError::Other(_))) => {
@@ -70,33 +75,69 @@ impl Store {
         }
     }
 
+    /// Makes `/PHOTO` and finds the next free number ahead of the first photo, so that it does not wait for that.
+    pub fn prepare(&mut self) {
+        if self.card.is_none() || self.next.is_some() {
+            return;
+        }
+        let from = Instant::now();
+        match self.with(next_number) {
+            Ok(n) => {
+                println!("camera: /PHOTO: next {n}, found in {} ms", from.ms_since());
+                self.next = Some(n);
+            }
+            Err(e) => println!("camera: /PHOTO: {e:?}"),
+        }
+    }
+
     /// The photo under the next free number; returns the name.
     pub fn save_photo(&mut self, photo: &Photo<'_>) -> Result<String, CardError> {
-        self.with(|card| {
-            match card.create_dir("/PHOTO") {
-                Ok(()) | Err(CardError::Exists) => {}
-                Err(e) => return Err(e),
-            }
-            let mut last = 0;
-            for entry in card.read_dir("/PHOTO")? {
-                let name = entry?.name.to_ascii_uppercase();
-                let number = name.strip_prefix("PHO").and_then(|s| s.split_once('.')).and_then(|(n, _)| n.parse::<u32>().ok());
-                last = last.max(number.unwrap_or(0));
-            }
-            let name = format!("PHO{:05}.BMP", last + 1);
-            let path = format!("/PHOTO/{name}");
-            let mut file = card.open_with(&path, Mode::CreateNew)?;
+        let known = self.next.take();
+        let (name, number) = self.with(|card| {
+            let mut number = match known {
+                Some(n) => n,
+                None => next_number(card)?,
+            };
+            let from = Instant::now();
+            let (name, mut file) = loop {
+                let name = format!("PHO{number:05}.BMP");
+                match card.open_with(&format!("/PHOTO/{name}"), Mode::CreateNew) {
+                    Ok(file) => break (name, file),
+                    // another card than the one looked through, or files added meanwhile
+                    Err(CardError::Exists | CardError::NotFound) => number = next_number(card)?,
+                    Err(e) => return Err(e),
+                }
+            };
+            println!("camera: {name} created in {} ms", from.ms_since());
+            let from = Instant::now();
             match write_bmp(&mut file, photo) {
                 Ok(()) => file.close()?,
                 Err(e) => {
                     drop(file);
-                    let _ = card.remove(&path); // no half photo left behind
+                    let _ = card.remove(&format!("/PHOTO/{name}")); // no half photo left behind
                     return Err(e);
                 }
             }
-            Ok(name)
-        })
+            println!("camera: {name} written in {} ms", from.ms_since());
+            Ok((name, number))
+        })?;
+        self.next = Some(number + 1);
+        Ok(name)
     }
+}
+
+fn next_number(card: &Card) -> Result<u32, CardError> {
+    match card.create_dir("/PHOTO") {
+        Ok(()) | Err(CardError::Exists) => {}
+        Err(e) => return Err(e),
+    }
+    let mut last = 0;
+    for entry in card.read_dir("/PHOTO")? {
+        let name = entry?.name.to_ascii_uppercase();
+        let number = name.strip_prefix("PHO").and_then(|s| s.split_once('.')).and_then(|(n, _)| n.parse::<u32>().ok());
+        last = last.max(number.unwrap_or(0));
+    }
+    Ok(last + 1)
 }
 
 fn write_bmp(file: &mut apx::card::File<'_>, photo: &Photo<'_>) -> Result<(), CardError> {

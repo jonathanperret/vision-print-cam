@@ -34,7 +34,7 @@ USB_VID  ?= 0x1908
 USB_PID  ?= 0x3319
 CPU_MHZ  ?= 144
 
-SDK_C   := adc.c audio.c boot_marks.c buttons.c clock.c debug.c display_st7789.c exception.c gpio.c power.c runtime.c trace.c uart.c watchdog.c \
+SDK_C   := adc.c audio.c battery.c boot_marks.c buttons.c clock.c debug.c display_st7789.c exception.c gpio.c power.c runtime.c trace.c uart.c watchdog.c \
     sd.c storage.c fatfs_diskio.c
 FAT_C   := ff.c ffunicode.c
 SDK_S   := clock_pair.S hwmuldiv.S

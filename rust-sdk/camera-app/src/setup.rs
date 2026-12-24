@@ -4,19 +4,38 @@ use crate::lang::{Lang, Texts};
 use crate::settings::{OFF_MINUTES, SAVER_MINUTES, Settings, VOLUME_MAX};
 use crate::ui::{self, Style};
 use alloc::{format, string::String, vec::Vec};
-use apx::{Frame, Key};
+use apx::{
+    Frame, Key,
+    clock::{self, DateTime},
+    println,
+};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Item {
     Print,
+    Mode,
+    Density,
+    Stamp,
     Language,
     Saver,
     AutoOff,
     Volume,
+    Clock,
     Defaults,
 }
 
-const ITEMS: [Item; 6] = [Item::Print, Item::Language, Item::Saver, Item::AutoOff, Item::Volume, Item::Defaults];
+const ITEMS: [Item; 10] = [
+    Item::Print, Item::Mode, Item::Density, Item::Stamp, Item::Language, Item::Saver, Item::AutoOff, Item::Volume, Item::Clock, Item::Defaults,
+];
+/// The fields of the date and time: the year, then as printed.
+const FIELDS: usize = 6;
+fn fields(t: DateTime) -> [u16; FIELDS] {
+    [t.year, t.month as u16, t.day as u16, t.hour as u16, t.minute as u16, t.second as u16]
+}
+fn date(f: [u16; FIELDS]) -> DateTime {
+    let day = f[2].min(clock::days_in_month(f[0], f[1] as u8) as u16);
+    DateTime { year: f[0], month: f[1] as u8, day: day as u8, hour: f[3] as u8, minute: f[4] as u8, second: f[5] as u8 }
+}
 /// Rows of the list and of a popup that fit on the screen.
 const ROWS: usize = 6;
 const POPUP_ROWS: usize = 5;
@@ -25,6 +44,10 @@ impl Item {
     fn name(self, t: &Texts) -> &'static str {
         match self {
             Item::Print => t.print,
+            Item::Mode => t.mode,
+            Item::Density => t.density,
+            Item::Stamp => t.stamp,
+            Item::Clock => t.clock,
             Item::Language => t.language,
             Item::Saver => t.saver,
             Item::AutoOff => t.auto_off,
@@ -41,6 +64,10 @@ impl Item {
         };
         match self {
             Item::Print => (Vec::from([String::from(t.off), String::from(t.on)]), s.print as usize),
+            Item::Mode => (Vec::from([String::from(t.greys), String::from(t.dots)]), s.dots as usize),
+            Item::Density => (Vec::from([String::from(t.high), String::from(t.normal), String::from(t.low)]), 3 - s.density as usize),
+            Item::Stamp => (Vec::from([String::from(t.off), String::from(t.on)]), s.stamp as usize),
+            Item::Clock => (Vec::new(), 0),
             Item::Language => (Lang::ALL.iter().map(|l| String::from(l.name())).collect(), s.lang as usize),
             Item::Saver => minutes(&SAVER_MINUTES, s.saver),
             Item::AutoOff => minutes(&OFF_MINUTES, s.off),
@@ -51,6 +78,10 @@ impl Item {
     fn choose(self, s: &mut Settings, n: usize) {
         match self {
             Item::Print => s.print = n == 1,
+            Item::Mode => s.dots = n == 1,
+            Item::Density => s.density = 3 - n as u8,
+            Item::Stamp => s.stamp = n == 1,
+            Item::Clock => {}
             Item::Language => s.lang = Lang::ALL[n],
             Item::Saver => s.saver = SAVER_MINUTES[n],
             Item::AutoOff => s.off = OFF_MINUTES[n],
@@ -68,6 +99,8 @@ pub struct Setup {
     top: usize,
     /// The popup's selected line, when it is open.
     popup: Option<usize>,
+    /// The date being set, and the field at work.
+    setting: Option<([u16; FIELDS], usize)>,
 }
 
 /// The next place in a list of `n` for UP and DOWN, round the ends.
@@ -83,6 +116,32 @@ impl Setup {
     /// Returns false when the page is left.
     pub fn key(&mut self, key: Key, s: &mut Settings) -> bool {
         let item = ITEMS[self.at];
+        if let Some((mut f, field)) = self.setting {
+            let (first, last) = match field {
+                0 => (2000, 2099),
+                1 => (1, 12),
+                2 => (1, clock::days_in_month(f[0], f[1] as u8) as u16),
+                3 => (0, 23),
+                _ => (0, 59),
+            };
+            match key {
+                // round the ends
+                Key::Up => f[field] = if f[field] >= last { first } else { f[field] + 1 },
+                Key::Down => f[field] = if f[field] <= first || f[field] > last { last } else { f[field] - 1 },
+                Key::Back | Key::M => self.setting = None,
+                Key::Shutter if field == FIELDS - 1 => {
+                    let ok = clock::set_time(date(f));
+                    println!("camera: clock set to {:?}: {ok}", date(f));
+                    self.setting = None;
+                }
+                Key::Shutter => self.setting = Some((f, field + 1)),
+                _ => {}
+            }
+            if matches!(key, Key::Up | Key::Down) {
+                self.setting = Some((f, field));
+            }
+            return true;
+        }
         match self.popup {
             Some(n) => match key {
                 Key::Up | Key::Down => self.popup = Some(step(n, item.choices(s).0.len(), key)),
@@ -97,6 +156,10 @@ impl Setup {
                 Key::Up | Key::Down => {
                     self.at = step(self.at, ITEMS.len(), key);
                     self.top = self.top.clamp((self.at + 1).saturating_sub(ROWS), self.at);
+                }
+                Key::Shutter if item == Item::Clock => {
+                    let now = clock::now().unwrap_or(DateTime { year: 2027, month: 1, day: 1, hour: 12, minute: 0, second: 0 });
+                    self.setting = Some((fields(now), 0));
                 }
                 Key::Shutter => self.popup = Some(item.choices(s).1),
                 Key::Back | Key::M => return false,
@@ -117,10 +180,37 @@ impl Setup {
             let style = if i == self.at { Style::Selected } else { Style::Text };
             ui::clear(frame, 4, y, 312, 30, style);
             ui::text(frame, &TEXT, item.name(t), 12, y + 5, style);
-            if *item != Item::Defaults {
+            if *item == Item::Clock {
+                let value = match clock::now() {
+                    Some(c) => format!("{:04}-{:02}-{:02} {:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute),
+                    None => String::from(t.not_set),
+                };
+                ui::text(frame, &SMALL, &value, 308 - ui::width(&SMALL, &value), y + 8, style);
+            } else if *item != Item::Defaults {
                 let (choices, now) = item.choices(s);
                 let value = &choices[now];
                 ui::text(frame, &SMALL, value, 308 - ui::width(&SMALL, value), y + 8, style);
+            }
+        }
+        if let Some((f, field)) = self.setting {
+            ui::clear(frame, 5, 62, 310, 116, Style::Selected);
+            ui::clear(frame, 8, 65, 304, 110, Style::Card);
+            ui::centred(frame, &TEXT, t.clock, 160, 74, Style::Card);
+            let parts = [format!("{:04}", f[0]), format!("{:02}", f[1]), format!("{:02}", f[2]), format!("{:02}", f[3]), format!("{:02}", f[4]), format!("{:02}", f[5])];
+            let mut x = 24;
+            for (i, part) in parts.iter().enumerate() {
+                let w = ui::width(&TEXT, part) + 8;
+                let style = if i == field { Style::Selected } else { Style::Card };
+                ui::clear(frame, x, 116, w, 26, style);
+                ui::text(frame, &TEXT, part, x + 4, 119, style);
+                x += w;
+                let between = ["-", "-", "", ":", ":", ""][i];
+                if i == 2 {
+                    x += 12;
+                } else {
+                    ui::text(frame, &TEXT, between, x + 1, 119, Style::Card);
+                    x += if between.is_empty() { 0 } else { 9 };
+                }
             }
         }
         if let Some(n) = self.popup {

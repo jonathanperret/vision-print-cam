@@ -11,6 +11,8 @@
 use crate::spr::{clear, number, read, set, write};
 use crate::{sys, time::ticks};
 use core::hint::black_box;
+#[cfg(feature = "print-modes")]
+use core::sync::atomic::AtomicBool;
 use core::sync::atomic::{AtomicU8, Ordering::Relaxed};
 
 /// Dots of the head.
@@ -23,8 +25,12 @@ pub const MAX_FEED: u32 = 200;
 pub const TEAR_OFF_LINES: u32 = 80;
 
 const PASSES: u32 = 32;
-/// The stock maximum for this head's coolest band and 192 dots, in units of 1.67 us.
+/// The longest pulse, in units of 1.67 us: the stock firmware's for this head's coolest band, 192 dots and density 0.
+#[cfg(not(feature = "print-modes"))]
 const MAX_PULSE: u32 = 120;
+/// The same at the stock firmware's density High, its default: 81 units more.
+#[cfg(feature = "print-modes")]
+const MAX_PULSE: u32 = 201;
 const MAX_TICKS: u32 = 18 * 32768;
 
 const PA3: u32 = 1 << 3;
@@ -304,6 +310,37 @@ fn band(adc: u16) -> usize {
 /// Stock 0x0204abe8..0x0204acc4, by band, for a full battery and density 0.
 const BASE_PULSE: [u32; 8] = [96, 84, 84, 72, 48, 36, 0, 0];
 
+// The stock density, 1 (low) to 3 (high), 0 for this library's own heating, and whether the page is in dots.
+#[cfg(feature = "print-modes")]
+static DENSITY: AtomicU8 = AtomicU8::new(0);
+#[cfg(feature = "print-modes")]
+static DOTS_MODE: AtomicBool = AtomicBool::new(false);
+/// Stock 0x0204b054, the print of its dots mode: by band, before the 18 units, the battery and the density.
+#[cfg(feature = "print-modes")]
+const DOTS_PULSE: [u32; 8] = [60, 54, 48, 42, 36, 30, 24, 24];
+
+/// How the next jobs heat: the stock firmware's density (1 low, 2 normal, 3 high; 0 as without this feature) and its dots mode, for a
+/// page dithered to black and white.
+#[cfg(feature = "print-modes")]
+pub fn set_style(density: u8, dots: bool) {
+    DENSITY.store(density.min(3), Relaxed);
+    DOTS_MODE.store(dots, Relaxed);
+}
+/// The heating of a band: units before the dots' share, and whether that is the dots mode's.
+fn heating(band: usize) -> Option<(u32, bool)> {
+    let grey = *BASE_PULSE.get(band)?;
+    #[cfg(feature = "print-modes")]
+    {
+        let density = DENSITY.load(Relaxed) as u32;
+        return Some(match DOTS_MODE.load(Relaxed) {
+            false => (grey + 27 * density, false),
+            true => (DOTS_PULSE[band] + 18 + 30 * density, true),
+        });
+    }
+    #[cfg(not(feature = "print-modes"))]
+    Some((grey, false))
+}
+
 /// Bit 0 PD0, 1 PE10, 2 PA3, 3 PE11.
 const HALF_STEPS: [u8; 8] = [0x5, 0x4, 0x6, 0x2, 0xa, 0x8, 0x9, 0x1];
 // where the feed and the print routines are in the cycle, as two bytes of the stock firmware
@@ -374,7 +411,7 @@ pub struct Report {
     pub fed: u32,
     /// How long the head's supply was on.
     pub supply_ms: u32,
-    /// Heating pulses, and the longest one in units of 1.67 us (120 at most).
+    /// Heating pulses, and the longest one in units of 1.67 us (120 at most; 201 with the feature `print-modes`).
     pub pulses: u32,
     pub longest_pulse: u32,
     /// The head's thermistor at the start and at its lowest during the print: raw ADC values, lower is hotter. 0 if not read.
@@ -385,7 +422,7 @@ pub struct Report {
 /// Stock 0x0204ab68.
 fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &mut Report) -> Result<(), Outcome> {
     let start = thermistor().ok_or(Outcome::Thermistor)?;
-    let base = *BASE_PULSE.get(band(start)).ok_or(Outcome::TooHot)?;
+    let (base, binary) = heating(band(start)).ok_or(Outcome::TooHot)?;
     report.thermistor_lowest = start;
     for line in 0..lines {
         for half in 0..2 {
@@ -394,9 +431,9 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
             }
             for pass in 0..PASSES {
                 print_step(pass, half);
-                let dots = head_shift_pass(buffer, lines, line, 8 * pass, half as usize);
+                let dots = head_shift_pass(buffer, lines, line, if binary { 128 } else { 8 * pass }, half as usize);
                 head_latch();
-                let units = ((dots >> 3) + base).min(MAX_PULSE);
+                let units = (if binary { base } else { (dots >> 3) + base }).min(MAX_PULSE);
                 if !strobe_pulse(units) {
                     return Err(Outcome::Strobe);
                 }

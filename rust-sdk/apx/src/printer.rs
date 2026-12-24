@@ -14,6 +14,8 @@
 //! printer.print(&page)?;
 //! ```
 pub use crate::printhead::{DOTS, MAX_FEED, MAX_LINES, Report, TEAR_OFF_LINES};
+#[cfg(feature = "print-modes")]
+pub use crate::printhead::set_style;
 use crate::printhead::{self, Outcome};
 use crate::println;
 use core::sync::atomic::{AtomicBool, Ordering};
@@ -82,10 +84,46 @@ impl Page {
         self.lines = PHOTO_LINES;
         crate::photo::to_page(picture.luma(), self.data_mut().try_into().unwrap());
     }
+    /// The page in black and white dots, as the stock firmware's dots mode makes them (0x02020954, its error spread).
+    #[cfg(feature = "print-modes")]
+    pub fn dither(&mut self) {
+        let (lines, data) = (self.lines, self.data_mut());
+        dither(data, lines);
+    }
     /// How much of the page is heated, in percent of what a black page would take.
     pub fn heat_percent(&self) -> u32 {
         printhead::heat_percent(self.data())
     }
+}
+
+/// Rows of `w` bytes. The stock code's arithmetic on the one flat buffer, its ends included: a neighbour past a row's end is in the
+/// next row. The first row is left as it is.
+#[cfg(feature = "print-modes")]
+fn dither(buf: &mut [u8], w: usize) {
+    let h = buf.len().checked_div(w).unwrap_or(0);
+    if w < 3 || h < 3 {
+        return;
+    }
+    let threshold = |v: &mut u8| *v = if *v >= 128 { 255 } else { 0 };
+    for y in 1..h - 1 {
+        let row = y * w;
+        for at in row + 1..row + w - 1 {
+            let v = buf[at] as i32;
+            let (out, error) = if v < 128 { (0, v) } else { (255, v - 255) };
+            buf[at] = out;
+            let (e8, e4, e2, e1) = ((error << 3) / 42, (error << 2) / 42, error / 21, error / 42);
+            for (to, e) in [(at + 1, e8), (at + 2, e4), (at + w - 2, e4), (at + w - 1, e2), (at + w, e8), (at + w + 1, e4), (at + w + 2, e2),
+                (at + 2 * w - 2, e2), (at + 2 * w - 1, e1), (at + 2 * w, e4), (at + 2 * w + 1, e2), (at + 2 * w + 2, e1)]
+            {
+                if let Some(n) = buf.get_mut(to) {
+                    *n = (*n as i32 + e).clamp(0, 255) as u8;
+                }
+            }
+        }
+        threshold(&mut buf[row]);
+        threshold(&mut buf[row + w - 1]);
+    }
+    buf[(h - 1) * w..].iter_mut().for_each(threshold);
 }
 
 impl Drop for Page {
@@ -186,6 +224,8 @@ impl Printer {
         }
         #[cfg(feature = "card")]
         crate::card::settle();
+        #[cfg(feature = "battery")]
+        crate::battery::defer();
         if !crate::display::wait_idle() {
             return Err(PrintError::ScreenBusy);
         }

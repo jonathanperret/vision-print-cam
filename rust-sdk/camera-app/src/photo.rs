@@ -6,10 +6,11 @@ use crate::ui::{self, Icon, Live, Style};
 use alloc::{format, string::String};
 use apx::{
     Board,
-    camera::{Camera, Lens, LiveFrame, State},
+    battery::{self, Battery},
+    camera::{Camera, Lens, LiveFrame, PHOTO_HEIGHT, PHOTO_WIDTH, Photo, State, ZOOM_MAX},
     card::CardError,
-    println,
-    printer::{Page, PrintError, Printer},
+    clock, println,
+    printer::{self, Page, PrintError, Printer},
     sound::{self, Tone, Wave},
     time::Instant,
 };
@@ -82,6 +83,12 @@ impl Photography {
         self.lens = self.lens.other();
         self.open(board, s);
     }
+    /// UP and DOWN: the digital zoom, from 1.0 to 2.0.
+    pub fn zoom(&mut self, up: bool) {
+        let now = self.camera.zoom();
+        self.camera.set_zoom(if up { (now + 2).min(ZOOM_MAX) } else { now.saturating_sub(2) });
+        println!("camera: zoom {}.{}", self.camera.zoom() / 10, self.camera.zoom() % 10);
+    }
     pub fn toggled_print(&mut self, s: &Settings) {
         let t = s.lang.text();
         self.say(if s.print { t.print_on } else { t.print_off }, Style::Good);
@@ -92,12 +99,14 @@ impl Photography {
         if matches!(self.camera.state(), State::Failed(_)) {
             return;
         }
+        let zoom = self.camera.zoom();
         let Some(mut picture) = self.camera.poll() else { return };
         if self.message.as_ref().is_some_and(|m| m.2.ms_since() > 2500) {
             self.message = None;
         }
         let message = if self.shoot { Some((s.lang.text().saving, Style::Text)) } else { self.message.as_ref().map(|m| (m.0.as_str(), m.1)) };
-        overlay(&mut picture, s, store.present(), self.lens, message);
+
+        overlay(&mut picture, s, store.present(), self.lens, zoom, message);
         board.display.present_live(&picture);
         drop(picture);
         if self.shoot {
@@ -112,7 +121,7 @@ impl Photography {
         sound::play(0, Tone::new(Wave::Noise, 5000, 70).volume(200));
         apx::time::delay_ms(120);
         let from = Instant::now();
-        let photo = match self.camera.take_photo() {
+        let mut photo = match self.camera.take_photo() {
             Ok(p) => p,
             Err(e) => {
                 println!("camera: no photo: {e:?}");
@@ -120,6 +129,9 @@ impl Photography {
                 return self.say(t.camera_error, Style::Bad);
             }
         };
+        if s.stamp {
+            stamp(&mut photo);
+        }
         let saved = store.save_photo(&photo);
         match &saved {
             Ok(name) => println!("camera: saved /PHOTO/{name} in {} ms", from.ms_since()),
@@ -130,8 +142,17 @@ impl Photography {
             CardError::Full => t.card_full,
             _ => t.card_error,
         });
-        if s.print {
+        // the lowest level: the print's current would take the voltage lower still
+        let empty = battery::read().is_some_and(|b| b.level == 0 && !b.external);
+        if s.print && empty {
+            println!("camera: not printed: battery low");
+            failure = Some(t.battery_low);
+        } else if s.print {
             self.page.photo(&photo);
+            if s.dots {
+                self.page.dither();
+            }
+            printer::set_style(s.density, s.dots);
             notice(board, t.printing);
             let result = match self.printer.as_mut() {
                 Some(printer) => printer.print(&self.page).map(Some),
@@ -154,27 +175,47 @@ impl Photography {
     }
 }
 
+/// The date and time at the bottom right of a photo, if the clock is set.
+fn stamp(photo: &mut Photo<'_>) {
+    let Some(c) = clock::now() else {
+        println!("camera: no date: the clock is not set");
+        return;
+    };
+    let text = format!("{:04}-{:02}-{:02} {:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute);
+    let (x, y) = (PHOTO_WIDTH as i32 - 16 - ui::width(&crate::font::BIG, &text), PHOTO_HEIGHT as i32 - 36);
+    let (luma, chroma) = photo.planes_mut();
+    let d = &mut ui::Stamp(luma, chroma);
+    for (dx, dy) in [(-2, 0), (2, 0), (0, -2), (0, 2), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
+        ui::text(d, &crate::font::BIG, &text, x + dx, y + dy, Style::Dim);
+    }
+    ui::text(d, &crate::font::BIG, &text, x, y, Style::Text);
+}
+
 /// The status bar, and a message in the lower part.
-fn overlay(picture: &mut LiveFrame<'_>, s: &Settings, card: bool, lens: Lens, message: Option<(&str, Style)>) {
+fn overlay(picture: &mut LiveFrame<'_>, s: &Settings, card: bool, lens: Lens, zoom: u32, message: Option<(&str, Style)>) {
     ui::shade(picture, 0, 22);
     if message.is_some() {
-        ui::shade(picture, 200, 26);
+        ui::shade(picture, 190, 26);
     }
+    ui::shade_part(picture, 0, 218, 48, 22);
+    let power = battery::read();
     let d = &mut Live(picture);
+    ui::text(d, &SMALL, &format!("{}.{}X", zoom / 10, zoom % 10), 8, 221, Style::Text);
+    ui::battery(d, 290, 4, power.map(|b: Battery| b.level), power.is_some_and(|b| b.external));
     ui::icon(d, Icon::Camera, 6, 4, 1, Style::Text);
     ui::text(d, &SMALL, s.lang.text().photo, 28, 4, Style::Title);
     if lens == Lens::Selfie {
-        ui::icon(d, Icon::Face, 240, 4, 1, Style::Text);
+        ui::icon(d, Icon::Face, 208, 4, 1, Style::Text);
     }
-    ui::icon(d, Icon::Printer, 270, 4, 1, if s.print { Style::Text } else { Style::Dim });
+    ui::icon(d, Icon::Printer, 236, 4, 1, if s.print { Style::Text } else { Style::Dim });
     if !s.print {
-        ui::strike(d, 270, 4, Style::Bad);
+        ui::strike(d, 236, 4, Style::Bad);
     }
-    ui::icon(d, Icon::Card, 298, 4, 1, if card { Style::Text } else { Style::Dim });
+    ui::icon(d, Icon::Card, 262, 4, 1, if card { Style::Text } else { Style::Dim });
     if !card {
-        ui::strike(d, 298, 4, Style::Bad);
+        ui::strike(d, 262, 4, Style::Bad);
     }
     if let Some((text, style)) = message {
-        ui::centred(d, &TEXT, text, 160, 203, style);
+        ui::centred(d, &TEXT, text, 160, 193, style);
     }
 }

@@ -115,6 +115,8 @@ impl<H: Host> Emu<H> {
         if self.pm_phase == 0 {
             self.pm_address = value as u8;
             self.pm_out = 0;
+        } else if matches!(self.pm_address, 0xe0 | 0xf0 | 0x52 | 0x53) {
+            self.pm_clock(value as u8);
         } else if self.pm_phase == 1 {
             if self.pm_address & 1 != 0 {
                 let reg = (self.pm_address & 0xfe) as usize;
@@ -137,6 +139,37 @@ impl<H: Host> Emu<H> {
         self.pm_phase = self.pm_phase.wrapping_add(1);
     }
 
+    // The chip's clock and its few bytes of memory, as the stock firmware uses them (0x0202a854, 0x0202a8dc, 0x0202a71c, 0x0202a7b8):
+    // e0 reads a count of seconds (4 bytes, high first), f0 sets it; 52 and 53 read and write the memory, an address first.
+    // That the count goes on by itself at one a second is **invented** from how the firmware uses it.
+    fn pm_clock(&mut self, value: u8) {
+        let n = self.pm_phase - 1;
+        let seconds = (self.now_ps() / 1_000_000_000_000) as u32;
+        match self.pm_address {
+            0xe0 => self.pm_out = self.rtc.wrapping_add(seconds).to_be_bytes()[n as usize & 3],
+            0xf0 => {
+                let mut b = self.rtc.wrapping_add(seconds).to_be_bytes();
+                b[n as usize & 3] = value;
+                self.rtc = u32::from_be_bytes(b).wrapping_sub(seconds);
+            }
+            _ if n == 0 => self.pm_ram_at = value,
+            command => {
+                let at = (self.pm_ram_at as u32 + n - 1) as usize % self.pm_ram.len();
+                if command == 0x52 {
+                    self.pm_out = self.pm_ram[at];
+                } else {
+                    self.pm_ram[at] = value;
+                }
+            }
+        }
+    }
+
+    /// The chip as a stock firmware that has run leaves it, its clock at `seconds` since 2000: for a program launched into RAM.
+    pub fn set_clock(&mut self, seconds: u32) {
+        self.rtc = seconds;
+        self.pm_ram[4..8].copy_from_slice(b"RTC\0");
+    }
+
     // ---- key ladder and the other ADC channels (sdk/src/adc.c)
     /// What ADC channel 3 reads: one of [`crate::KEYS`] or [`crate::ADC_IDLE`].
     pub fn set_key_adc(&mut self, value: u32) {
@@ -146,9 +179,9 @@ impl<H: Host> Emu<H> {
         match channel {
             3 => self.key_adc,
             1 if self.lab_adc1().is_some() => self.lab_adc1().unwrap_or(0), // bench model: the head thermistor
-            // battery divider: invented value. Stock mode: 600, which the stock battery driver (0x02002a78, which
+            // battery divider: invented value, 600, which the stock battery driver (0x02002a78, which
             // refuses to start below 3.25 V) and the SDK's formula with calibration 800 both read as about 3.9 V
-            9 => if self.stock.is_some() { 600 } else { 500 },
+            9 => 600,
             11 => 246, // internal reference: the value research/battery-spi.md quotes
             _ => {
                 if self.log_once(11, channel) {

@@ -12,15 +12,15 @@ ROOT=../..
 CHECK="python3 tools/check.py"
 PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/camera-linked.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
 python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm
-printf 'print=1\n' > emu-out/print.cfg
+printf 'print=1\nstamp=1\ndensity=3\n' > emu-out/print.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card.img > /dev/null
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-hot.img CAMERA.CFG=emu-out/print.cfg > /dev/null
 EMU="$ROOT/emu/target/release/vpcemu build/camera.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812 -v"
 
 VPCEMU_HEAD=emu-out/photo.head $EMU --paper-sensor present --sd emu-out/card.img --sd-out emu-out/card-after.img \
-    --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 9:PRINT:0.2 --key 12:SHUTTER:0.2 --key 28:M:0.2 --key 31:BACK:0.2 --seconds 33 \
+    --key 3:SHUTTER:0.2 --key 5:UP:0.2 --key 6:SHUTTER:0.2 --key 9:PRINT:0.2 --key 12:SHUTTER:0.2 --key 33:M:0.2 --key 36:BACK:0.2 --seconds 38 \
     --shot 2.5:emu-out/menu.png --shot 5.5:emu-out/photo.png --shot 7.5:emu-out/saved.png --shot 16:emu-out/printing.png \
-    --shot 30.5:emu-out/selfie.png --dump "$PAGE:30000:emu-out/page.raw" --paper emu-out/paper.png > emu-out/photo.log 2>&1 || true &
+    --shot 35.5:emu-out/selfie.png --dump "$PAGE:30000:emu-out/page.raw" --paper emu-out/paper.png > emu-out/photo.log 2>&1 || true &
 VPCEMU_WTRACE=/dev/stdout $EMU --paper-sensor present --sd emu-out/card-hot.img --sd-out emu-out/card-hot-after.img \
     --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --adc1-at 8.5:400 --seconds 11 --shot 10.5:emu-out/hot.png 2> emu-out/hot.log | $CHECK aggregate emu-out/hot.json any 2> /dev/null &
 $EMU --key 3:DOWN:0.2 --key 4:SHUTTER:0.2 --key 5:DOWN:0.2 --key 6:SHUTTER:0.2 --key 7:DOWN:0.2 --key 8:SHUTTER:0.2 --key 9:BACK:0.2 \
@@ -39,13 +39,13 @@ expect() {   # session, then what its log must say, in this order
     ! grep "RUST PANIC" emu-out/"$session".log | sed 's/^/PROBLEM: /' | grep . || return 0
     echo "$session: as expected"
 }
-expect photo 'page photo' 'lens Front' 'saved /PHOTO/PHO00001.BMP' 'settings saved' 'saved /PHOTO/PHO00002.BMP' \
+expect photo 'page photo' 'lens Front' 'zoom 1.2' 'saved /PHOTO/PHO00001.BMP' 'settings saved' 'saved /PHOTO/PHO00002.BMP' \
     'print Ok(Some(Report { lines: 512, fed: 80,' 'lens Selfie' 'page menu'
 expect hot 'printing on' 'saved /PHOTO/PHO00001.BMP' 'TooHot after Report { lines: [1-9]'
 expect nocard 'card: NoCard' 'page settings' 'settings not saved' 'page photo' 'photo not saved: NoCard' 'apx: power off' 'power-off sequence sent'
 
 # the printed photo: what the head got is the page in memory
-python3 ../apx/tools/check_head.py emu-out/photo.head --buffer emu-out/page.raw --lines 512 --expect-lines 512 > emu-out/photo.head.txt || true
+python3 ../apx/tools/check_head.py emu-out/photo.head --buffer emu-out/page.raw --lines 512 --expect-lines 512 --cap 201 --base 150 > emu-out/photo.head.txt || true
 grep "^problems" emu-out/photo.head.txt || echo "PROBLEM: no head check"
 $CHECK disasm -v > emu-out/disasm-report.txt || echo "check_disasm: PROBLEMS, see emu-out/disasm-report.txt"
 $CHECK report --image emu-out/hot.json > emu-out/writes-report.txt || echo "check_writes: PROBLEMS, see emu-out/writes-report.txt"

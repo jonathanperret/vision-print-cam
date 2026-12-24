@@ -10,7 +10,7 @@ CHARS = ''.join(map(chr, range(32, 127))) + '°ÀÂÄÇÈÉÊËÎÏÔÖÙÛÜß�
 regular, bold = sys.argv[1], sys.argv[2]
 out = ['//! Made by ../tools/gen_font.py from DejaVu Sans (see ../LICENSE-DejaVu). Coverage 0..3, four pixels a byte, rows padded to a byte.',
        'pub struct Glyph { pub c: u16, pub at: u16, pub w: u8, pub h: u8, pub x: i8, pub y: i8, pub advance: u8 }',
-       "pub struct Font { pub height: u8, pub glyphs: &'static [Glyph], pub bits: &'static [u8] }"]
+       "pub struct Font { pub glyphs: &'static [Glyph], pub bits: &'static [u8] }"]
 for name, path, size in (('SMALL', bold, 12), ('TEXT', regular, 16), ('BIG', bold, 20)):
     font = ImageFont.truetype(path, size)
     glyphs, bits = [], []
@@ -25,6 +25,5 @@ for name, path, size in (('SMALL', bold, 12), ('TEXT', regular, 16), ('BIG', bol
                 row = [(im.getpixel((x, y)) * 3 + 127) // 255 for x in range(w)] + [0, 0, 0]
                 bits += [row[x] | row[x + 1] << 2 | row[x + 2] << 4 | row[x + 3] << 6 for x in range(0, w, 4)]
     assert len(bits) < 65536
-    height = sum(font.getmetrics())
-    out.append(f'pub static {name}: Font = Font {{ height: {height}, glyphs: &[\n    ' + ',\n    '.join(glyphs) + f'],\n    bits: &{bits} }};')
+    out.append(f'pub static {name}: Font = Font {{ glyphs: &[\n    ' + ',\n    '.join(glyphs) + f'],\n    bits: &{bits} }};')
 Path(__file__).resolve().parent.parent.joinpath('src/font.rs').write_text('\n'.join(out) + '\n')

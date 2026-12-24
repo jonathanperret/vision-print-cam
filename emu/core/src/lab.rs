@@ -814,6 +814,9 @@ impl<H: Host> Emu<H> {
             return;
         }
         let mirror = lab.sensor_reg[s][0][0x31] & 4 == 0;
+        // the part of the sensor's picture the scaler takes (stock 0x0202f9d4: end << 16 | start); nothing written: all of it
+        let part = |v: u32, all: u32| if v >> 16 > (v & 0xffff) && v >> 16 <= all { (v & 0xffff, (v >> 16) - (v & 0xffff)) } else { (0, all) };
+        let ((left, across), (top, down)) = (part(self.sprv[0xb030], 640), part(self.sprv[0xb034], 480));
         let bar = (lab.dvp_frames * 4 % w as u64) as u32;
         let luma = self.mem_mut(ya, pitch * h).unwrap();
         let (scene, scene_vu) = match &lab.opt.selfie {
@@ -823,10 +826,10 @@ impl<H: Host> Emu<H> {
         if let Some(scene) = scene {
             // the scene picture, box-averaged over the source pixels each output pixel covers, mirrored as the test pattern is
             for y in 0..h {
-                let (y0, y1) = (y * 480 / h, ((y + 1) * 480 / h).max(y * 480 / h + 1));
+                let (y0, y1) = (top + y * down / h, top + ((y + 1) * down / h).max(y * down / h + 1));
                 for x in 0..w {
                     let sx = if mirror { w - 1 - x } else { x };
-                    let (x0, x1) = (sx * 640 / w, ((sx + 1) * 640 / w).max(sx * 640 / w + 1));
+                    let (x0, x1) = (left + sx * across / w, left + ((sx + 1) * across / w).max(sx * across / w + 1));
                     let (mut sum, mut n) = (0u32, 0u32);
                     for yy in y0..y1 {
                         for xx in x0..x1 {
@@ -839,11 +842,11 @@ impl<H: Host> Emu<H> {
             }
             let chroma = self.mem_mut(ca, pitch * (h / 2)).unwrap();
             for y in 0..h / 2 {
-                let sy = (y * 2 + 1) * 480 / h / 2; // source chroma row (320 x 240 grid)
+                let sy = (top + (y * 2 + 1) * down / h) / 2; // source chroma row (320 x 240 grid)
                 let mut x = 0;
                 while x < w {
                     let sx = if mirror { w - 1 - x } else { x };
-                    let sx = (sx * 640 / w / 2).min(319);
+                    let sx = ((left + sx * across / w) / 2).min(319);
                     let (v, u) = match scene_vu {
                         Some(vu) => (vu[((sy * 320 + sx) * 2) as usize], vu[((sy * 320 + sx) * 2 + 1) as usize]),
                         None => (128, 128),

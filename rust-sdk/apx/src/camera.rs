@@ -29,6 +29,8 @@ pub const PHOTO_HEIGHT: usize = 480;
 const FRAME_TIMEOUT_TICKS: u32 = TICK_HZ;
 const PHOTO_TIMEOUT_TICKS: u32 = 3 * TICK_HZ / 2;
 const RESTARTS: u32 = 2;
+/// Twice: a part of the sensor's picture as wide as the live picture, which the scaler cannot enlarge.
+pub const ZOOM_MAX: u32 = 20;
 
 #[repr(C, align(32))]
 struct LiveBuf {
@@ -111,6 +113,8 @@ pub struct Camera {
     /// The live buffer being filled, if any.
     armed: Option<usize>,
     armed_since: Instant,
+    /// The digital zoom in tenths, 10 (none) to [`ZOOM_MAX`].
+    zoom: u32,
     pictures: u32,
     errors: u32,
     restarts: u32,
@@ -134,7 +138,7 @@ impl Camera {
             return None;
         }
         TAKEN.store(true, Ordering::Relaxed);
-        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), pictures: 0, errors: 0, restarts: 0 })
+        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, pictures: 0, errors: 0, restarts: 0 })
     }
     pub fn state(&self) -> State {
         self.state
@@ -220,7 +224,27 @@ impl Camera {
     fn arm_first(&mut self) {
         hand_over(live(0));
         hand_over(live(1));
-        unsafe { capture::scaled_start(&raw mut (*live(0)).luma as *mut u8, &raw mut (*live(0)).chroma as *mut u8, WIDTH as u32, HEIGHT as u32, WIDTH as u32) };
+        let ((x, w), (y, h)) = window(self.zoom);
+        let (x, y) = ((x as u32, (x + w) as u32), (y as u32, (y + h) as u32));
+        unsafe { capture::scaled_window(x, y, &raw mut (*live(0)).luma as *mut u8, &raw mut (*live(0)).chroma as *mut u8, WIDTH as u32, HEIGHT as u32, WIDTH as u32) };
+    }
+
+    pub fn zoom(&self) -> u32 {
+        self.zoom
+    }
+    /// The middle of the sensor's picture, enlarged `tenths` / 10 times, 10 to [`ZOOM_MAX`]: in the live picture by the capture's
+    /// scaler, in [`take_photo`](Self::take_photo)'s by computation.
+    pub fn set_zoom(&mut self, tenths: u32) {
+        let tenths = tenths.clamp(10, ZOOM_MAX);
+        if tenths == self.zoom {
+            return;
+        }
+        self.zoom = tenths;
+        if self.state == State::Live {
+            self.capture_off();
+            self.arm_first();
+            self.capture_on();
+        }
     }
     fn capture_on(&mut self) {
         CAPTURING.store(true, Ordering::Relaxed);
@@ -342,6 +366,13 @@ impl Camera {
         self.capture_off();
         take_back(photo);
         self.state = State::Paused;
+        if ok && self.zoom > 10 {
+            // SAFETY: the capture is stopped and the photo is ours.
+            let photo = unsafe { &mut *photo };
+            let ((x, w), (y, h)) = window(self.zoom);
+            enlarge::<1>(&mut photo.luma, PHOTO_WIDTH, PHOTO_HEIGHT, x, y, w, h);
+            enlarge::<2>(&mut photo.chroma, PHOTO_WIDTH / 2, PHOTO_HEIGHT / 2, x / 2, y / 2, w / 2, h / 2);
+        }
         if ok { Ok(Photo { camera: self }) } else { Err(CameraError::NoPicture) }
     }
     fn wait_photo(&mut self) -> bool {
@@ -355,6 +386,46 @@ impl Camera {
             }
         }
         false
+    }
+}
+
+/// (first column, columns), (first line, lines) of the sensor's picture at a zoom.
+fn window(zoom: u32) -> ((usize, usize), (usize, usize)) {
+    let w = (PHOTO_WIDTH * 10 / zoom as usize) & !3;
+    let h = (PHOTO_HEIGHT * 10 / zoom as usize) & !3;
+    (((PHOTO_WIDTH - w) / 2 & !1, w), ((PHOTO_HEIGHT - h) / 2 & !1, h))
+}
+
+/// The `w` x `h` part at (x, y) of a `width` x `height` plane of `N`-byte pixels, enlarged to the whole plane, in place: the part is
+/// moved to the start, then read back to front with the two source rows of the line kept aside (bilinear).
+fn enlarge<const N: usize>(plane: &mut [u8], width: usize, height: usize, x: usize, y: usize, w: usize, h: usize) {
+    let stride = width * N;
+    for row in 0..h {
+        let from = (y + row) * stride + x * N;
+        plane.copy_within(from..from + w * N, row * stride);
+    }
+    let mut rows = [[0u8; PHOTO_WIDTH]; 2];
+    let mut held = [usize::MAX; 2];
+    for out in (0..height).rev() {
+        let at = (out * h * 256 / height).min((h - 1) * 256);
+        let (top, fy) = (at >> 8, (at & 255) as u32);
+        for line in [top, (top + 1).min(h - 1)] {
+            if held[line & 1] != line {
+                rows[line & 1][..w * N].copy_from_slice(&plane[line * stride..line * stride + w * N]);
+                held[line & 1] = line;
+            }
+        }
+        let (a, b) = (&rows[top & 1], &rows[(top + 1).min(h - 1) & 1]);
+        let line = &mut plane[out * stride..(out + 1) * stride];
+        for (i, pixel) in line.chunks_exact_mut(N).enumerate() {
+            let at = (i * w * 256 / width).min((w - 1) * 256);
+            let (left, fx) = (at >> 8, (at & 255) as u32);
+            let right = (left + 1).min(w - 1);
+            for (c, v) in pixel.iter_mut().enumerate() {
+                let mix = |r: &[u8]| r[left * N + c] as u32 * (256 - fx) + r[right * N + c] as u32 * fx;
+                *v = ((mix(a) * (256 - fy) + mix(b) * fy + 32768) >> 16) as u8;
+            }
+        }
     }
 }
 
@@ -444,6 +515,12 @@ impl Photo<'_> {
     }
     pub fn chroma(&self) -> &[u8; PHOTO_WIDTH * PHOTO_HEIGHT / 2] {
         &self.buf().chroma
+    }
+    /// Both planes, to write on the photo before it is saved or printed.
+    pub fn planes_mut(&mut self) -> (&mut [u8; PHOTO_WIDTH * PHOTO_HEIGHT], &mut [u8; PHOTO_WIDTH * PHOTO_HEIGHT / 2]) {
+        // SAFETY: as above.
+        let b = unsafe { &mut *&raw mut PHOTO };
+        (&mut b.luma, &mut b.chroma)
     }
     /// Row `y` in colour, `[red, green, blue]` for each pixel (full-range BT.601, as the screen path uses).
     pub fn row_rgb(&self, y: usize, out: &mut [[u8; 3]; PHOTO_WIDTH]) {

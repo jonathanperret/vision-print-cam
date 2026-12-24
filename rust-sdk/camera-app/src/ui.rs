@@ -105,12 +105,20 @@ impl Canvas for Live<'_, '_> {
 
 /// Darkens rows of a live picture, so that what is written on them can be read.
 pub fn shade(frame: &mut LiveFrame<'_>, y: usize, h: usize) {
+    shade_part(frame, 0, y, WIDTH, h);
+}
+/// `x`, `y`, `w` and `h` even.
+pub fn shade_part(frame: &mut LiveFrame<'_>, x: usize, y: usize, w: usize, h: usize) {
     let (luma, chroma) = frame.planes_mut();
-    for v in &mut luma[y * WIDTH..(y + h) * WIDTH] {
-        *v = *v / 3 + 8;
+    for line in y..y + h {
+        for v in &mut luma[line * WIDTH + x..line * WIDTH + x + w] {
+            *v = *v / 3 + 8;
+        }
     }
-    for v in &mut chroma[y / 2 * WIDTH..(y + h) / 2 * WIDTH] {
-        *v = (*v / 2).wrapping_add(64);
+    for line in y / 2..(y + h) / 2 {
+        for v in &mut chroma[line * WIDTH + x..line * WIDTH + x + w] {
+            *v = (*v / 2).wrapping_add(64);
+        }
     }
 }
 
@@ -181,6 +189,41 @@ pub fn icon(d: &mut impl Canvas, i: Icon, x: i32, y: i32, scale: i32, style: Sty
             if bits & (0x8000 >> col) != 0 {
                 d.rect(x + col * scale, y + row as i32 * scale, scale, scale, style);
             }
+        }
+    }
+}
+
+/// The battery, 24 x 13: its level in bars (`None`: not measured), and a mark when the camera is powered from outside.
+pub fn battery(d: &mut impl Canvas, x: i32, y: i32, level: Option<u8>, external: bool) {
+    for (dx, dy, w, h) in [(0, 0, 21, 2), (0, 11, 21, 2), (0, 2, 2, 9), (19, 2, 2, 9), (21, 4, 2, 5)] {
+        d.rect(x + dx, y + dy, w, h, Style::Text);
+    }
+    let style = if level == Some(0) { Style::Bad } else { Style::Text };
+    // five levels above the lowest, which shows one red line
+    match level {
+        Some(0) => d.rect(x + 3, y + 3, 2, 7, style),
+        Some(n) => (0..n as i32).for_each(|i| d.rect(x + 3 + 3 * i, y + 3, 2, 7, style)),
+        None => {}
+    }
+    if external {
+        for (dx, dy, w) in [(10, 1, 3), (9, 3, 3), (8, 5, 6), (10, 7, 3), (9, 9, 3)] {
+            d.rect(x + dx, y + dy, w, 2, Style::Title);
+        }
+    }
+}
+
+/// A photo's brightness plane as a canvas: white letters ([`Style::Text`]) or black (anything else).
+pub struct Stamp<'a>(pub &'a mut [u8], pub &'a mut [u8]);
+
+impl Canvas for Stamp<'_> {
+    fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8) {
+        use apx::camera::{PHOTO_HEIGHT as H, PHOTO_WIDTH as W};
+        if (x as u32) < W as u32 && (y as u32) < H as u32 {
+            let (x, y) = (x as usize, y as usize);
+            let to = if s == Style::Text { 255 } else { 0 };
+            let at = &mut self.0[y * W + x];
+            *at = ((*at as u32 * (3 - cover as u32) + to * cover as u32) / 3) as u8;
+            self.1[y / 2 * W + (x & !1)..][..2].fill(128);
         }
     }
 }
