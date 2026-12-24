@@ -1,0 +1,15 @@
+[package]
+name = "vpc"
+version = "0.1.0"
+edition = "2024"
+description = "Builds, checks and runs the programs of the Vision Print Camera 211646"
+publish = false
+
+[dependencies]
+# The programs' pictures.
+png = "0.18"
+
+[profile.release]
+debug = false
+
+[workspace]

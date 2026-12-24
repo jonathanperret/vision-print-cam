@@ -3,9 +3,9 @@
 use super::{AviError, le16, le32};
 use crate::card::{Card, CardError, File};
 use crate::jpeg::{IN_BYTES, Jpeg, Picture, Rect};
-use crate::sys;
 use crate::time::Instant;
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use jt5295::audio::{self, speaker};
 
 /// Samples in a block of the speaker's.
 const BLOCK: usize = 4096;
@@ -80,6 +80,7 @@ struct Sound<'c> {
     left: u32,
     rate: u32,
     channels: u32,
+    /// The DMA reads them until `speaker::stop`, which `Player`'s drop calls.
     blocks: &'static mut Blocks,
     /// Of each block: its first sample's number in the file and its samples (0: empty).
     start: [u64; 2],
@@ -141,26 +142,20 @@ impl Sound<'_> {
         if !self.running {
             return self.base;
         }
-        let mut info: sys::apx_audio_info = unsafe { core::mem::zeroed() };
-        // polled first: `bytes` counts a block as soon as it is queued, `remaining` only from a poll
-        unsafe {
-            sys::apx_audio_poll();
-            sys::apx_audio_get_info(&mut info);
-        }
-        self.base + (info.bytes as u64 / 2).saturating_sub(info.remaining as u64)
+        self.base + speaker::played() as u64
     }
 
-    fn pcm(&self, n: usize, from: usize) -> *const i16 {
-        self.blocks.0[n][2 * from..].as_ptr().cast()
+    /// Block `n` from sample `from` on.
+    fn pcm(&self, n: usize, from: usize) -> *const [i16] {
+        core::ptr::slice_from_raw_parts(self.blocks.0[n][2 * from..].as_ptr().cast(), self.length[n] - from)
     }
 
     /// Keeps the speaker fed; `done` when the sound has been played to its end.
     fn pump(&mut self) -> Result<(), CardError> {
-        unsafe { sys::apx_audio_poll() };
         if self.done {
             return Ok(());
         }
-        if self.running && unsafe { sys::apx_audio_stream_active() } == 0 {
+        if self.running && !speaker::playing() {
             // ran out: everything handed over has been played
             self.running = false;
             let other = self.next ^ 1;
@@ -173,13 +168,13 @@ impl Sound<'_> {
             }
             if self.length[n] == 0 {
                 self.done = true;
-            } else if unsafe { sys::apx_audio_stream_start(self.pcm(n, 0), 2 * self.length[n], self.rate) } == 0 {
+            } else if unsafe { speaker::play(self.pcm(n, 0), self.rate) }.is_ok() {
                 (self.base, self.running) = (self.start[n], true);
                 self.next ^= 1;
                 self.fill(self.next)?;
                 self.queue();
             }
-        } else if unsafe { sys::apx_audio_stream_ready() } != 0 {
+        } else if speaker::ready() {
             // The block not playing: fill it, unless that was done and it was not handed over.
             let n = self.next;
             if self.start[n] < self.start[n ^ 1] || self.length[n] == 0 {
@@ -192,14 +187,14 @@ impl Sound<'_> {
 
     fn queue(&mut self) {
         let n = self.next;
-        if self.length[n] > 0 && unsafe { sys::apx_audio_stream_queue(self.pcm(n, 0), 2 * self.length[n]) } == 0 {
+        if self.length[n] > 0 && unsafe { speaker::queue(self.pcm(n, 0)) }.is_ok() {
             self.next ^= 1;
         }
     }
 
     fn pause(&mut self) {
         let heard = self.heard();
-        unsafe { sys::apx_audio_stop() };
+        speaker::stop();
         (self.base, self.running) = (heard, false);
     }
 
@@ -211,7 +206,7 @@ impl Sound<'_> {
             if self.length[n] > 0 && (self.start[n]..end).contains(&at) {
                 // from a whole 32-byte line
                 let from = (at - self.start[n]) as usize & !15;
-                if unsafe { sys::apx_audio_stream_start(self.pcm(n, from), 2 * (self.length[n] - from), self.rate) } == 0 {
+                if unsafe { speaker::play(self.pcm(n, from), self.rate) }.is_ok() {
                     (self.base, self.running) = (self.start[n] + from as u64, true);
                     self.next = n ^ 1;
                     if self.start[self.next] > self.start[n] {
@@ -361,7 +356,7 @@ impl<'c> Player<'c> {
         let (at, end) = head.movi;
         let video = Cursor { file, at, end, stream: head.video };
         let sound = match head.sound {
-            Some((stream, rate, channels)) if unsafe { sys::apx_audio_init() } == 0 => {
+            Some((stream, rate, channels)) if audio::start().is_ok() => {
                 let file = card.open(path)?;
                 // SAFETY: TAKEN, set below, makes this the only reference.
                 let blocks = unsafe { &mut *&raw mut BLOCKS };
@@ -389,7 +384,7 @@ impl<'c> Player<'c> {
     }
     /// 0..=100; the speaker's level, which stays for the program's other sounds.
     pub fn volume(&mut self, percent: u32) {
-        unsafe { sys::apx_audio_volume(percent.min(100)) };
+        speaker::set_volume(percent)
     }
 
     fn now_us(&self) -> u64 {
@@ -480,7 +475,7 @@ impl<'c> Player<'c> {
 impl Drop for Player<'_> {
     fn drop(&mut self) {
         if self.sound.is_some() {
-            unsafe { sys::apx_audio_stop() };
+            speaker::stop();
         }
         #[cfg(feature = "sound")]
         crate::sound::lend(false);

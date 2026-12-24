@@ -2,7 +2,7 @@
 name = "apx"
 version = "0.1.0"
 edition = "2024"
-description = "Safe layer over the AppoTech JT5295 C SDK for the Vision Print Camera 211646: board, keys, display, sound, console, panic"
+description = "What programs for the Vision Print Camera 211646 are written with: board, keys, display, sound, console, panic, and its devices"
 publish = false
 
 [lib]
@@ -10,52 +10,54 @@ test = false
 bench = false
 
 [features]
+# The time on each line of the log, and a copy of it for the program (console::unsaved).
+log-keep = []
 default = ["panic-handler", "global-allocator", "sound"]
 # A panic handler that reports on the UART and the USB log and shows the message on the screen.
 panic-handler = []
-# Rust's heap over picolibc's malloc (the SDK's sbrk, the area set in apx.ld).
-global-allocator = []
-# The synthesiser on the speaker, over the SDK's gapless streaming (apx_audio_stream_*): the image must build audio.c. One without sound
+# The heap: what the program leaves of the RAM (apx.ld).
+global-allocator = ["jt5295/global-allocator"]
+# The synthesiser on the speaker. A program without sound
 # turns this off (default-features = false).
 sound = []
-# The panel's tearing-effect synchronisation (apx_display_set_te_sync, apx_display_get_te_info): only with the ST7789 driver
-# (appotech-sdk, display_st7789.c with APX_LCD_TE_SYNC), not in the DOOM port's copy the demo links, hence opt-in.
-te-sync = []
-# The devices. Off by default; each needs the C files behind it linked by the program's Makefile (../devices/Makefile has all four).
-# The SPI flash, read only: spi.c of the standalone SDK.
-flash = ["apx-sys/flash"]
-# The memory card (FAT32, exFAT): sd.c, storage.c, fatfs_diskio.c and FatFs of the standalone SDK.
-card = ["apx-sys/card"]
+# The devices. Off by default.
+# The SPI flash, read only.
+flash = []
+# The memory card (FAT, exFAT).
+card = []
 # The registers of the two image sensors and of the capture block, all in Rust, without buffers: for a program that has its own.
 sensor = []
 # The date and time in the power chip (clock.rs).
 clock = []
-# Battery level and external power. The program's Makefile needs the SDK's battery.c.
+# Battery level and external power.
 battery = []
 # The stock firmware's two print modes and three densities (printer.rs). Raises the longest pulse from 120 units to its 201.
 print-modes = ["printer"]
 # A function of the program called between the printer's lines, to stop a job or show how far it is (Printer::print_with).
 print-hook = ["printer"]
-# The two image sensors, ready to use. Needs no C file but the SDK's. Buffers: 230 KB, 450 KB.
-camera = ["sensor", "te-sync"]
-# JPEG: encoding camera frames, decoding files to the screen and the printer's page (see src/jpeg). Needs no C file but the SDK's.
-# Buffers: 700 KB.
-jpeg = ["camera"]
-# The microphone (needs the SDK's audio.c). Buffer: 64 KB.
-mic = []
-# The thermal printer. Needs no C file but the SDK's. Buffer: 192 KB (none for a program that uses only `printhead`).
+# The two image sensors, ready to use. Buffers: 230 KB, 450 KB.
+camera = ["sensor"]
+# JPEG: encoding camera frames, decoding files to the screen and the printer's page (see src/jpeg).
+# Buffers: 576 KB, and 115 KB of the heap for a Picture.
+jpeg = ["camera", "global-allocator"]
+# The microphone. Buffer: 64 KB.
+mic = ["global-allocator"]
+# The thermal printer. Buffer: 192 KB (none for a program that uses only `printhead`).
 printer = []
-# USB modes besides the debug link (usb.rs). The program's Makefile must build the SDK's USB with them: see the modules.
-# The memory card as a USB disk (-DAPX_USB_MSC=1, TinyUSB's msc_device.c).
+# USB modes besides the debug link (usb.rs).
+# The memory card as a USB disk.
 usbdisk = ["card"]
+# Card::format.
+card-format = ["card"]
+# The card as a read-only disk all the time, the program still writing it (livedisk.rs).
+livedisk = ["usbdisk"]
 # Full-size pictures one after the other (Camera::poll_video). Buffer: 450 KB more in .large_buffer.
 video = ["camera"]
-# A webcam with microphone (-DAPX_USB_MSC=1 -DAPX_USB_UVC=1 -DAPX_USB_UAC=1; uvc.c, uac.c, msc_device.c, video_device.c).
-# Buffers: 192 KB besides the camera's.
+# A webcam with microphone. Buffers: 192 KB besides the camera's.
 webcam = ["video"]
-# AVI files: recording and playing video (src/avi). Plays on the speaker with audio.c. Buffers: 150 KB.
+# AVI files: recording and playing video (src/avi). Buffers: 150 KB.
 avi = ["card", "jpeg", "video"]
 
 [dependencies]
-apx-sys = { path = "../apx-sys" }
+jt5295 = { path = "../jt5295", default-features = false, features = ["rt"] }
 embedded-graphics = "0.8"

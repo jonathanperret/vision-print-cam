@@ -2,24 +2,16 @@
 name = "vpc-preview"
 version = "0.1.0"
 edition = "2024"
-description = "The live picture of the image sensors of the Vision Print Camera 211646, in Rust over the C SDK (a port of the C program preview)"
+description = "The live picture of the image sensors of the Vision Print Camera 211646 (a port of the C program preview)"
 publish = false
 
-# A static library linked by the Makefile with the SDK's start-up code, which calls `main` (see ../REPORT.md).
-[lib]
-name = "vpc_preview"
-path = "src/lib.rs"
-crate-type = ["staticlib"]
+[[bin]]
+name = "previewr"
+path = "src/main.rs"
 test = false
 bench = false
 
 [dependencies]
 # No panic handler from apx: its panic screen owns 230 KB of planes, which do not fit beside preview's five frames.
-apx = { path = "../apx", default-features = false, features = ["global-allocator", "sensor", "te-sync"] }
+apx = { path = "../apx", default-features = false, features = ["global-allocator", "sensor"] }
 embedded-graphics = "0.8"
-
-[profile.release]
-panic = "abort"
-opt-level = 2
-debug = true
-codegen-units = 1

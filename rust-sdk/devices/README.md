@@ -40,16 +40,18 @@ On the BACK page:
 - **SHUTTER, the card as a USB disk** (`apx::usbdisk`): the program gives the card to the computer, and mounts it again
   when the computer ejects it or the cable is pulled. Eject before pulling: an unmount alone is not seen.
 - **PRINT, webcam** (`apx::webcam`): 640 x 480 or 320 x 240 Motion JPEG (`apx::jpeg`) and the microphone (`apx::mic`). M changes lens, BACK leaves, as does pulling the cable.
-  The screen shows the live picture, with a red dot while the computer receives it. UP and DOWN set the longest exposure the sensor may
-  take (`apx::exposure`), 10 ms a press from 10 to 80 ms, slowly on while held; a band shows the value on its scale for 2 s, with the camera's
-  pictures a second. Until a key is pressed the cap is 50 ms and lets itself grow in the dark; a chosen one stays, also over M and leaving the
-  webcam. M says which lens for 2 s. The exposure the sensor actually uses is not read; 10 ms has not been tried on the camera.
+  The screen shows the live picture, with a red dot while the computer receives it. UP and DOWN set the exposure (`apx::exposure`):
+  AUTO (the sensor's own, at most 50 ms), then fixed at 1, 2, 4, 8, 16, 33, 50 or 80 ms, a step a press, slowly on while held,
+  stopping at both ends; UP out of AUTO goes to the first step longer than what the sensor is using. A band shows the exposure read
+  from the sensor's registers, on that scale, with the camera's pictures a second, for 5 s in AUTO and 2 s otherwise. The choice
+  is kept over a change of lens and over leaving the webcam. M says which lens for 2 s. The registers are as measured on a sister
+  board with the same sensor; fixed exposures have not been tried on this camera.
 
 While either runs the debug link of `tools/apxd.py` is gone; it comes back afterwards.
 
 ## The media test program
 
-`make NAME=media` builds `build/media/media.elf` from [src/media.rs](src/media.rs), for `apx`'s JPEG, microphone and video (`avi`) modules (video has run in the emulator only).
+`cargo build` also makes `build/media.elf` from [src/media.rs](src/media.rs), for `apx`'s JPEG, microphone and video (`avi`) modules (video has run in the emulator only).
 It decodes the files of the card's `/IN` and writes what it made into `/OUT`.
 
 | Key | Action |
@@ -91,7 +93,7 @@ let mut header = [0; 512];
 Flash::open()?.read(0, &mut header)?;               // read only
 ```
 
-The card, flash and USB modules need their C files linked; the [Makefile](Makefile) names them. What the modules enforce, so that programs need not know:
+What the modules enforce, so that programs need not know:
 
 - **Printer and sensors share two pins** (PD13, PD15): a job is refused (`CameraRunning`) while the capture runs, and the sensors do not
   start if the head's supply reads on.
@@ -109,8 +111,8 @@ The card, flash and USB modules need their C files linked; the [Makefile](Makefi
 ## Build and check
 
 ```sh
-make                      # build/devices.elf and, with the symbols, build/devices-linked.elf (Rust toolchain: ../toolchain)
-./run_emu_checks.sh       # after make: it needs devices-linked.elf, which is not in Git; about 5 minutes; reports in emu-out/
+cargo build               # build/devices.elf and, with the symbols, build/devices-linked.elf; build/media.elf
+./run_emu_checks.sh       # after that: it needs devices-linked.elf, which is not in Git; about 5 minutes; reports in emu-out/
 ```
 
 The built image is in Git (`build/devices.elf`; build `6b31310be6450db2`, with the way back to the launcher and a screen that stays dark until its first picture, not yet run on the camera; it selects the sensor's register page 0 before reading its ID; `a79de60e0cd82cd1`, which ran on the camera, until the change of file format of 2026-12-24). Results of 2026-12-23, **in the

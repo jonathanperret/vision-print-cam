@@ -13,7 +13,7 @@ It uses the screen, the keys and the USB link. `check.py` checks that the only p
 
 The steps for the owner are K1 in [`re/keys/README.md`](../../re/keys/README.md).
 
-    make && ./run_emu_checks.sh      # needs emu built; about 40 s; by hand only, GitHub no longer runs it
+    cargo build && ./run_emu_checks.sh      # needs emu built; about 40 s; by hand only, GitHub no longer runs it
 
 `run_emu_checks.sh own chain last poweroff` plays the owner on each of the emulator's **invented** ladders (`--ladder own`, `chain`, `last`) with 3 counts of noise. On 2026-12-23
 each gave the right verdict and table, the live line was right on the first two, and POWER turned the camera off.

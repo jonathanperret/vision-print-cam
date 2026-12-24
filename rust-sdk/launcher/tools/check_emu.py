@@ -10,6 +10,7 @@ driver: these runs say nothing about real cards. Output: emu-out/NAME.log, .png 
 """
 import random
 import re
+import struct
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
@@ -63,12 +64,31 @@ for name, path in PROGRAMS.items():
             ['3 programs', f'starting {name}', *STARTED, *BACK, 'starting z last.elf', *DEMO_STARTED], 23, options=SENSORS,
             writes=name == 'hello.elf')
 session('list', {n: p.read_bytes() for n, p in PROGRAMS.items()}, '1.6:DOWN 2:DOWN 2.6:DOWN 3.2:M',
-        [f'{len(PROGRAMS)} programs', 'starting doom.elf', *STARTED], 8)
+        [f'{len(PROGRAMS)} programs', f'launcher: {len(PROGRAMS)} pictures', 'starting doom.elf', *STARTED], 8)
 session('refused', {'a damaged one.elf': damaged(HELLO), 'b.elf': other_board(HELLO), 'c.elf': LAUNCHER.read_bytes(), 'd.elf': HELLO[:50000], 'e.elf': LINKED,
                     'f.elf': b'something else', 'g.elf': HELLO, 'NOTES.TXT': b'x', '._g.elf': b'x' * 4096}, '1.2:SHUTTER 4:DOWN 4.5:DOWN 5:SHUTTER 9:UP 9.5:UP 10:UP 11:SHUTTER',
         ['7 programs', 'starting a damaged one.elf', 'a damaged one.elf Err(Damaged)', 'starting c.elf', 'c.elf Err(KernelMemory)', 'starting g.elf', *STARTED], 15)
 session('refused, reasons', {'b.elf': other_board(HELLO), 'd.elf': HELLO[:50000], 'e.elf': LINKED, 'f.elf': b'something else'}, '',
         ['4 programs', 'b.elf Err(OtherBoard)', 'd.elf Err(Damaged)', 'e.elf Err(NotOurs)', 'f.elf Err(Format)'], 5)
+# Pictures: a table of sections that leads anywhere must not hurt the list (nothing has been checked yet when it is read). Of these files only
+# one still leads to its picture, that with too high a count.
+def table_at(data, *words):
+    """`words`: (offset, format, value). The checksum is left wrong: the file will be refused, but only later."""
+    data = bytearray(data)
+    for at, form, value in words:
+        struct.pack_into(form, data, at, value)
+    return bytes(data)
+
+
+TABLE = struct.unpack_from('<I', DEMO, 32)[0]
+WILD = {f'wild {n:02}.elf': table_at(DEMO, *words) for n, words in enumerate([
+    *([(32, '<I', at)] for at in (0, 1, 11000, 11263, 11264, 0x7fffffff, 0xffffffff)), [(48, '<H', 0xffff)], [(48, '<H', 0)], [(50, '<H', 0xffff)], [(46, '<H', 0)],
+    *([(TABLE + 40 + field, '<I', value)] for field in (0, 16, 20) for value in (0x7fffffff, 0xffffffff, 0xffffd800)),
+    *([(TABLE + 80 + 16, '<I', value)] for value in (11263, 0xffffffff))])}
+session('pictures', {'demo.elf': DEMO, 'without.elf': program_file.build(program_file.parse(DEMO)[2], 1, [(*p, 7) for p in program_file.parse(DEMO)[3]], 'test'),
+                     'short.elf': DEMO[:9000], **WILD}, '3:UP 4:DOWN 5:SHUTTER', [f'{len(WILD) + 3} programs', 'launcher: 2 pictures', 'demo.elf Ok', *DEMO_STARTED], 12)
+session('more programs than pictures', {f'p{n:02}.elf': HELLO if n % 2 else DEMO for n in range(40)}, '3:UP 5:SHUTTER', ['40 programs', 'launcher: 32 pictures', 'starting p39.elf', *STARTED], 11)
+
 # Names: ours are in small letters, any others are as good. An 8.3 name in capitals is a short entry alone.
 session('capitals', {'DEMO.ELF': DEMO}, '2:SHUTTER', ['1 programs', 'starting DEMO.ELF', *DEMO_STARTED], 8, folder='APPS')
 session('small letters, noted by flags', {'demo.elf': DEMO}, '2:SHUTTER', ['1 programs', 'starting demo.elf', *DEMO_STARTED], 8, folder='apps', flags=True)
@@ -195,7 +215,7 @@ def usb(path):
 
 
 def pins(path):
-    """The kernel's register writes that change a pin: only PA0 to PA2, the card's (tools/check_kernel.py has the list of registers)."""
+    """The kernel's register writes that change a pin: only PA0 to PA2, the card's (tools/vpc/src/check.rs has the list of registers)."""
     changed, count = {}, 0
     for line in open(path):
         _, pc, register, old, new = line.split()

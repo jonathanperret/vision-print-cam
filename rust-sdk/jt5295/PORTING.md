@@ -18,7 +18,7 @@ Goal (owner, 2026-12-24): the whole C SDK (`appotech-sdk`) and its tooling repla
 - Then convert the `apx` files you own from `apx_sys`/`extern "C"` to `jt5295`, keeping `apx`'s public API unless you see a clear improvement. `apx` will not compile until all are converted
   and merged; read your file over carefully instead, and test through `jt5295`.
 - Comments: few, factual, plain English. No history of the change.
-- Test: a program of your own in `rust-sdk/jt5295/examples/NAME/` (copy `hello`), built by `rust-sdk/jt5295/build.sh FOLDER` (with `PYTHON=$PWD/.venv/bin/python`), run in the emulator:
+- Test: a program of your own in `rust-sdk/jt5295/examples/NAME/` (copy `hello`), built by `cargo build` in its folder, run in the emulator:
   `emu/target/release/vpcemu build/NAME.elf --root . --seconds N` (options in `emu/README.md`: `--key`, `--sd`, `--usb`, `--shot`, `--wav`...). Where it can, compare the register writes
   (`--wtrace`) with a C-based program's (`rust-sdk/devices/build/devices.elf`, committed). Pure logic also gets host tests.
 - The emulator models what the C SDK does; if the stock-like behaviour needs the emulator changed, change it.

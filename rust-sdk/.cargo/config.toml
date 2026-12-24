@@ -1,0 +1,33 @@
+# How Cargo builds the camera's programs: `cargo build` in a program's folder makes build/NAME.elf, `cargo run` starts it in the emulator.
+# It needs tools/vpc built once (`cargo vpc setup` in the repository's folder does that, and downloads the compiler).
+#
+# It is in force in every folder under this one. Tests and tools for this computer are run from the repository's folder: `cargo vpc test`.
+[build]
+target = "or1k-appotech-none.json"
+target-dir = "target"
+rustc-wrapper = "../tools/vpc/target/release/vpc"
+
+[target.or1k-appotech-none]
+linker = "../tools/vpc/target/release/vpc"
+runner = ["../tools/vpc/target/release/vpc", "run-linked"]
+# GCC's options: -Cllvm-args is how rustc_codegen_gcc takes them.
+rustflags = ["-Cllvm-args=-mappotech", "-Cllvm-args=-fno-delayed-branch", "-Cllvm-args=-fno-pic", "-Cllvm-args=-w"]
+
+[unstable]
+json-target-spec = true
+build-std = ["core", "alloc", "compiler_builtins"]
+build-std-features = ["compiler-builtins-mem"]
+
+[env]
+# The linker puts the build ID in its place: a checksum of the program.
+APX_BUILD_ID = "@build-id-here-@"
+
+# The one way the programs are built.
+[profile.dev]
+opt-level = 2
+debug = true
+debug-assertions = false
+overflow-checks = false
+incremental = false
+codegen-units = 1
+panic = "abort"

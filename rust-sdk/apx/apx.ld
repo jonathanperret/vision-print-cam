@@ -1,4 +1,4 @@
-/* Where our Rust programs are in the RAM: the only linker script they need (-T../apx/apx.ld). The launcher has its own.
+/* Where our Rust programs are in the RAM: the only linker script they need (`vpc` gives it to ld). The launcher has its own.
  *
  *   0x02000000  PROGRAM  3976K  code, constants, variables, big buffers included: all that is in the program's file, and what is
  *                               cleared when it starts; then the heap, up to the stack
@@ -6,7 +6,7 @@
  *   0x023f2000                  the card launcher's kernel, which stays there and brings the launcher back when the program ends
  *                               (../launcher/README.md): not ours to touch
  *
- * tools/program_file.py leaves out of the file, and does not have cleared, .stack and .noinit. */
+ * `vpc` leaves out of the file, and does not have cleared, .stack and .noinit. */
 ENTRY(_start)
 MEMORY { PROGRAM (rwx) : ORIGIN = 0x02000000, LENGTH = 3976K
          STACK (rw) : ORIGIN = 0x023e2000, LENGTH = 64K }

@@ -2,7 +2,7 @@
 //! All are plain functions called one after the other; adding one twice changes nothing.
 use crate::{global::Global, watchdog};
 
-const MOST: usize = 12;
+const MOST: usize = 24;
 struct List([Option<fn()>; MOST]);
 impl List {
     const NEW: Global<List> = Global::new(List([None; MOST]));
@@ -31,6 +31,7 @@ fn run(list: &'static Global<List>, last_first: bool) {
 static POLL: Global<List> = List::NEW;
 static WAITING: Global<List> = List::NEW;
 static STOP: Global<List> = List::NEW;
+static MAIN: Global<List> = List::NEW;
 static CLOSE: Global<Option<fn() -> bool>> = Global::new(None);
 
 /// `f` is called by every [`poll`]: every few milliseconds, also while a driver waits. It must be short and never wait itself.
@@ -40,6 +41,10 @@ pub fn on_poll(f: fn()) {
 /// `f` is called besides by the waits of 1 ms or more ([`crate::time::delay_ms`]): the USB link, which must be served meanwhile.
 pub fn on_waiting(f: fn()) {
     add(&WAITING, f)
+}
+/// `f` is called by [`main`] only, never from inside a wait: for what must not fall in the middle of a driver's work.
+pub fn on_main(f: fn()) {
+    add(&MAIN, f)
 }
 /// `f` puts a device back as the BootROM and the launcher expect it, when the program ends. The device started last goes first.
 pub fn on_stop(f: fn()) {
@@ -57,6 +62,12 @@ pub fn poll() {
 }
 pub fn waiting() {
     run(&WAITING, false);
+}
+/// Everything, for a program's main loop.
+pub fn main() {
+    poll();
+    waiting();
+    run(&MAIN, false);
 }
 /// Everything written to the card. False if that failed.
 pub fn close() -> bool {

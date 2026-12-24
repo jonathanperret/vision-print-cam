@@ -1,0 +1,5 @@
+# The compiler rustc_codegen_gcc was built for (toolchain/rustc_codegen_gcc/rust-toolchain.toml).
+[toolchain]
+channel = "nightly-2026-12-20"
+profile = "minimal"
+components = ["rust-src"]

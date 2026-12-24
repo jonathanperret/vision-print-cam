@@ -31,14 +31,14 @@ same figures on the camera). Whole files are checked while the list is on the sc
 (`elf.rs`, which the emulator uses too, and `app.rs`). The menu lists, checks and starts programs with its functions, so what is shown is what is started. A program is checked by the
 same reading that loads it, only without putting the data in place.
 
-It is a program of its own, linked by itself at a fixed address: the link fails if it lacks anything, and `tools/check_kernel.py` checks the
+It is a program of its own, linked by itself at a fixed address: the link fails if it lacks anything, and `vpc` checks the
 addresses it uses and the registers it writes. Its file is then put in the launcher as it is.
 
 Memory (`launcher.ld`), all at the top of the RAM:
 
 | From | What | In `launcher.elf` |
 |---|---|---|
-| `0x02350000` | heap, variables, screen buffers | no, but the variables are cleared |
+| `0x02330000` | heap, variables, screen buffers | no, but the variables are cleared |
 | `0x023bc000` | menu and SDK | yes |
 | `0x023f2000` | kernel, 24 KB (24,208 bytes used, 21,060 of them in the file) | yes |
 | `0x023f8000` | stack, 32 KB, to the end | no |
@@ -80,13 +80,19 @@ The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `
 
 ## The programs
 
-Each program's `make` gives `build/NAME.elf`: `hello` (`example`), `demo`, `previewr` (`preview-rs`), `keys` (`keymeasure`), `devices`, `camera` (`camera-app`), `pd1000`,
+`cargo build` in each program's folder gives `build/NAME.elf`: `hello` (`example`), `demo`, `previewr` (`preview-rs`), `keys` (`keymeasure`), `devices`, `camera` (`camera-app`), `pd1000`,
 `drive` and `windup`; `doom/image/` has `doom.elf`, which holds the game data. All but `previewr` are in Git.
 
-They are ordinary ELF files, as `readelf -hlnW` shows, without symbols or sections, and with a note: the camera they are for, a build ID and a
-checksum of the whole file. [tools/program_file.py](../../tools/program_file.py) makes them from what the linker wrote
+They are ordinary ELF files, as `readelf -hSlnW` shows, without symbols, and with a note: the camera they are for, a build ID and a
+checksum of the whole file. [`vpc`](../../tools/vpc/README.md) makes them from what the linker wrote
 (`build/...-linked.elf`, never in Git) and describes the format. The menu lists any other `.elf` file too, and says why it does not start it.
 A program does not have to be in small letters or have a short name.
+
+A program's file can hold a picture of 96 x 72 pixels, which the list shows at half size and the page before the start whole. It is
+`thumbnail.png` in the program's folder; the build puts it in, or `cargo vpc thumbnail NAME.elf PICTURE` without building anything.
+Without one the list shows the first letter of the name. It is the menu that reads it (`src/thumbnail.rs`), 11 KB at the start of the file: the kernel
+is the same as before the pictures, so a launcher and programs from before and after work together. Up to 32 programs have their picture in the list.
+Tried in the emulator only.
 
 ## Starting at power-on (removed)
 

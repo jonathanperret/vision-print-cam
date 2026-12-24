@@ -5,7 +5,7 @@ use alloc::string::String;
 use api::{
     Entry, MORE, kernel_card_off, kernel_check, kernel_check_more, kernel_find, kernel_mount, kernel_next, kernel_open_folder, kernel_read, kernel_returned, kernel_start,
 };
-use apx::sys;
+use jt5295::{end, global::Global, rt, service};
 
 pub use api::Error;
 
@@ -32,11 +32,13 @@ fn result(code: u32) -> Result<(), Error> {
 }
 
 extern "C" fn idle() {
-    apx::service();
+    service::poll();
+    service::waiting();
 }
 
 /// Starts the card and chooses a folder of its root.
 pub fn mount(folder: &str) -> Result<(), Error> {
+    service::on_stop(card_off);
     result(unsafe { kernel_mount(idle) })?;
     result(unsafe { kernel_open_folder(folder.as_ptr(), folder.len()) })
 }
@@ -104,26 +106,17 @@ impl Check {
     }
 }
 
-unsafe extern "C" {
-    fn apx_exception_restore();
-    /// What the start-up code found: the stack pointer first (appotech-sdk/src/startup.S).
-    static apx_boot_context: [u32; 6];
-}
-
-/// The SDK calls this before it gives the camera back to the BootROM or restarts it. Its own does nothing.
-#[unsafe(no_mangle)]
-pub extern "C" fn apx_sd_shutdown() {
-    unsafe { kernel_card_off() }
+/// Whether the card is to stay on when everything else is put away.
+static STARTING: Global<bool> = Global::new(false);
+fn card_off() {
+    if !STARTING.get() {
+        unsafe { kernel_card_off() }
+    }
 }
 
 /// Puts away what only the menu knows how to, then lets the kernel replace the menu by the program.
 pub fn start(_: Good) -> ! {
-    unsafe {
-        sys::apx_delay_ms(100); // the last lines of the log go to the computer
-        apx_exception_restore();
-        sys::apx_uart_shutdown();
-        sys::apx_buttons_shutdown();
-        sys::apx_display_shutdown();
-        kernel_start(apx_boot_context[0])
-    }
+    STARTING.set(true);
+    end::stop(); // the menu has no file open that could refuse
+    unsafe { kernel_start(rt::loader_stack()) }
 }

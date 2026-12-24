@@ -1,4 +1,4 @@
-//! From palette indices to NV21, the form in which the SDK's compositor takes a picture: a plane of brightness, then V, U pairs, one for
+//! From palette indices to NV21, the form in which the compositor takes a picture: a plane of brightness, then V, U pairs, one for
 //! each 2 x 2 pixels (their mean). Computation only; tested on the computer: `rustc --test -O nv21.rs`.
 //!
 //! This runs for every frame of every program, so it goes by what the CPU charges (re/cpu.md): a load or store takes three cycles whatever its

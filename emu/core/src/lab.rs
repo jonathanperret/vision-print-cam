@@ -68,7 +68,7 @@ pub struct LabOptions {
     pub write_trace: bool,
     pub adc1: Option<u32>,
     /// (from time, value): ADC 1 reads value from that emulated time on (VPCEMU_ADC1_AT=T:n).
-    pub adc1_at: Option<(f64, u32)>,
+    pub adc1_at: Vec<(f64, u32)>,
     pub timer3: bool,
     /// Interrupts for RAM images: the words of irq.rs, checked when set.
     pub irq: Option<String>,
@@ -98,6 +98,12 @@ pub struct LabOptions {
     pub sd_image: Option<Vec<u8>>,
     /// The card is taken out at this emulated time: from then on it answers nothing (VPCEMU_SD_EJECT).
     pub sd_eject: Option<f64>,
+    /// A card of up to 1 GB as they were before SDHC: byte addresses, no CMD8 (VPCEMU_SD_OLD).
+    pub sd_old: bool,
+    /// Microseconds the card is busy after each sector it is given and after CMD12 (VPCEMU_SD_BUSY).
+    pub sd_busy: f64,
+    /// Every so many sectors, one transfer ends with an error (VPCEMU_SD_FAIL); 0: never.
+    pub sd_fail: u64,
 }
 impl Default for LabOptions {
     fn default() -> Self {
@@ -105,7 +111,7 @@ impl Default for LabOptions {
             spr: Vec::new(),
             write_trace: false,
             adc1: None,
-            adc1_at: None,
+            adc1_at: Vec::new(),
             timer3: false,
             irq: None,
             paper_sensor: None,
@@ -124,6 +130,9 @@ impl Default for LabOptions {
             selfie_vu: None,
             sd_image: None,
             sd_eject: None,
+            sd_old: false,
+            sd_busy: 0.0,
+            sd_fail: 0,
         }
     }
 }
@@ -137,7 +146,7 @@ fn num<T: core::str::FromStr>(s: &str) -> Result<T, String> {
 
 impl LabOptions {
     /// Set one option by the name of the C copies' environment variable without its `VPCEMU_` prefix (SPR, ADC1,
-    /// ADC1_AT, TIMER3, PAPER, HEAD, I2C, SENSOR, SENSOR_LOG, DVP, DVP_MS, DVP_STALL, TE_MS, SD_EJECT, WTRACE), plus
+    /// ADC1_AT, TIMER3, PAPER, HEAD, I2C, SENSOR, SENSOR_LOG, DVP, DVP_MS, DVP_STALL, TE_MS, SD_EJECT, SD_OLD, SD_BUSY, SD_FAIL, WTRACE), plus
     /// PAPER_STRIP (keep the printed strip). The values of HEAD, SENSOR_LOG and WTRACE (file names) are the front
     /// end's business: here they only switch the trace on.
     pub fn set(&mut self, name: &str, value: &str) -> Result<(), String> {
@@ -150,9 +159,12 @@ impl LabOptions {
             }
             "ADC1" => self.adc1 = Some(num(value)?),
             "SD_EJECT" => self.sd_eject = Some(num(value)?),
+            "SD_OLD" => self.sd_old = value != "0",
+            "SD_BUSY" => self.sd_busy = num(value)?,
+            "SD_FAIL" => self.sd_fail = num(value)?,
             "ADC1_AT" => {
                 let (t, n) = value.split_once(':').ok_or("ADC1_AT: T:n expected")?;
-                self.adc1_at = Some((num(t)?, num(n)?));
+                self.adc1_at.push((num(t)?, num(n)?));
             }
             "TIMER3" => self.timer3 = value != "0",
             "IRQ" => {
@@ -310,7 +322,7 @@ pub(crate) struct Lab {
 
 impl Lab {
     fn new(mut opt: LabOptions) -> Self {
-        let sd = opt.sd_image.take().map(|image| Box::new(Sd::new(image)));
+        let sd = opt.sd_image.take().map(|image| Box::new(Sd::new(image, opt.sd_old)));
         Lab {
             opt,
             timer3_base_cycles: 0,
@@ -402,12 +414,9 @@ impl<H: Host> Emu<H> {
     /// ADC channel 1, if modelled.
     pub(crate) fn lab_adc1(&self) -> Option<u32> {
         let lab = self.lab.as_ref()?;
-        if let Some((from, value)) = lab.opt.adc1_at {
-            if self.now() >= from {
-                return Some(value);
-            }
-        }
-        lab.opt.adc1
+        let now = self.now();
+        let step = lab.opt.adc1_at.iter().filter(|(from, _)| now >= *from).max_by(|a, b| a.0.total_cmp(&b.0));
+        step.map(|&(_, value)| value).or(lab.opt.adc1)
     }
 
     fn timer3_count(&self, lab: &Lab) -> u32 {
@@ -442,7 +451,11 @@ impl<H: Host> Emu<H> {
                     Some(if paper { v & !0x80 } else { v | 0x80 })
                 }
             }
-            0x9880..=0x98a4 if lab.sd.is_some() => Some(lab.sd.as_mut().unwrap().read(s)),
+            0x9880..=0x98a4 if lab.sd.is_some() => {
+                let now = self.now();
+                let sd = lab.sd.as_mut().unwrap();
+                Some(if s == 0x9880 && now < sd.busy_until { sd.read(s) & !SD_CARD_READY } else { sd.read(s) })
+            }
             0x9280 if lab.sd.is_some() => Some(self.sprv[i]),
             0xb008 | 0xb00c | 0xb018 if lab.opt.dvp => {
                 self.dvp_poll(&mut lab);
@@ -912,6 +925,7 @@ impl<H: Host> Emu<H> {
                 if lab.dvp_capturing {
                     lab.dvp_capturing = false;
                     if let Some(s) = self.sensor_current(lab) {
+                        auto_exposure(lab, s);
                         self.dvp_frame_write(lab, s);
                     }
                     self.sprv[0xb00c] |= 2;
@@ -1021,13 +1035,16 @@ pub(crate) struct Sd {
     four_bit: bool,
     sending: SdData,
     receiving: SdData,
+    old: bool,
+    busy_until: f64,
+    transfers: u64,
     pub commands: u64,
     pub blocks_read: u64,
     pub blocks_written: u64,
 }
 
 impl Sd {
-    fn new(mut image: Vec<u8>) -> Self {
+    fn new(mut image: Vec<u8>, old: bool) -> Self {
         // capacity in whole C_SIZE units of 512 KiB, at least one
         let unit = 512 * 1024;
         let size = image.len().max(1).div_ceil(unit) * unit;
@@ -1053,6 +1070,9 @@ impl Sd {
             four_bit: false,
             sending: SdData::None,
             receiving: SdData::None,
+            old,
+            busy_until: 0.0,
+            transfers: 0,
             commands: 0,
             blocks_read: 0,
             blocks_written: 0,
@@ -1088,12 +1108,17 @@ impl Sd {
                 }
             }
         };
-        set(127, 126, 1); // CSD version 2.0 (SDHC/SDXC)
+        set(127, 126, if self.old { 0 } else { 1 }); // CSD version 2.0 (SDHC/SDXC)
         set(119, 112, 0x0e); // TAAC
         set(103, 96, 0x32); // TRAN_SPEED 25 MHz
         set(95, 84, 0x5b5); // command classes 0, 2, 4, 5, 7, 8, 10 (10 = CMD6)
         set(83, 80, 9); // READ_BL_LEN 512
-        set(69, 48, self.sectors / 1024 - 1); // C_SIZE
+        if self.old {
+            set(73, 62, self.sectors / 512 - 1); // C_SIZE
+            set(49, 47, 7); // C_SIZE_MULT
+        } else {
+            set(69, 48, self.sectors / 1024 - 1); // C_SIZE
+        }
         set(46, 46, 1); // ERASE_BLK_EN
         set(45, 39, 0x7f); // SECTOR_SIZE
         set(28, 26, 2); // R2W_FACTOR
@@ -1167,6 +1192,7 @@ impl<H: Host> Emu<H> {
 
     fn sd_command(&mut self, lab: &mut Lab, mode: u32) {
         let out = self.sd_out(lab);
+        let (now, busy) = (self.now(), lab.opt.sd_busy * 1e-6);
         let gate_on = self.sprv[0x8840] & (1 << 22) == 0;
         let sd = lab.sd.as_mut().unwrap();
         let index = sd.command & 0x3f;
@@ -1203,7 +1229,7 @@ impl<H: Host> Emu<H> {
                         sd.state = SdState::Ready;
                     }
                     // powered up, high capacity if the host said it supports it (CMD8 sent), 2.7..3.6 V
-                    Some(0x8000_0000 | (arg & 0x4000_0000) | 0x00ff_8000)
+                    Some(0x8000_0000 | if sd.old { 0 } else { arg & 0x4000_0000 } | 0x00ff_8000)
                 }
                 51 => {
                     sd.sending = SdData::Fixed(vec![0x02, 0x35, 0x80, 0x00, 0, 0, 0, 0]);
@@ -1253,13 +1279,16 @@ impl<H: Host> Emu<H> {
                         None // deselect: no reply
                     }
                 }
-                8 => Some(arg & 0xfff), // voltage accepted, check pattern echoed
+                8 if !sd.old => Some(arg & 0xfff), // voltage accepted, check pattern echoed
                 9 if sd.state == SdState::Stby && arg & 0xffff_0000 == sd.rca => {
                     long = Some(sd.csd());
                     Some(0)
                 }
                 12 => {
                     let r = sd.r1();
+                    if sd.state == SdState::Rcv {
+                        sd.busy_until = now + busy;
+                    }
                     sd.sending = SdData::None;
                     sd.receiving = SdData::None;
                     if matches!(sd.state, SdState::Data | SdState::Rcv) {
@@ -1271,7 +1300,9 @@ impl<H: Host> Emu<H> {
                 16 => Some(sd.r1()),
                 17 | 18 | 24 | 25 if sd.state == SdState::Tran => {
                     let r = sd.r1();
-                    if arg >= sd.sectors {
+                    let misplaced = sd.old && arg % 512 != 0;
+                    let arg = if sd.old { arg / 512 } else { arg };
+                    if arg >= sd.sectors || misplaced {
                         Some(r | 1 << 31) // OUT_OF_RANGE
                     } else {
                         let data = SdData::Sectors { next: arg, stream: index == 18 || index == 25 };
@@ -1324,6 +1355,7 @@ impl<H: Host> Emu<H> {
         if self.sd_out(lab) {
             return;
         }
+        let now = self.now();
         let sd = lab.sd.as_mut().unwrap();
         let Some(transmit) = sd.transmit else { return };
         if !sd.armed {
@@ -1335,6 +1367,18 @@ impl<H: Host> Emu<H> {
         }
         sd.armed = false;
         let (a, n) = (sd.dma_address, sd.dma_length);
+        if transmit && now < sd.busy_until {
+            sd.status |= SD_XFER_ERROR | SD_DATA_DONE;
+            elog!(self, "sd: a sector sent while the card is busy");
+            return;
+        }
+        if n == 512 {
+            sd.transfers += 1;
+            if lab.opt.sd_fail != 0 && sd.transfers % lab.opt.sd_fail == 0 {
+                sd.status |= SD_XFER_ERROR | SD_DATA_DONE;
+                return;
+            }
+        }
         if n > 512 {
             sd.status |= SD_XFER_ERROR | SD_DATA_DONE;
             if self.log_once(51, n) {
@@ -1360,6 +1404,7 @@ impl<H: Host> Emu<H> {
             sd.image[o..o + n as usize].copy_from_slice(&data);
             sd.written = true;
             sd.blocks_written += 1;
+            sd.busy_until = now + lab.opt.sd_busy * 1e-6;
             sd.status |= 2 << 21; // data-response token "accepted"
             if stream && next + 1 < sd.sectors {
                 sd.receiving = SdData::Sectors { next: next + 1, stream };
@@ -1441,4 +1486,21 @@ fn sensor_supply_on_flash_boot() {
     assert_eq!(probe(&mut e), Some(0x39));
     e.spr_write(0x8868, 0x0e);
     assert_eq!(probe(&mut e), None);
+}
+
+/// INVENTED automatic exposure: while page 1 register 32 bit 0 is set, the lines in page 0 registers 03/04 follow the
+/// scene's mean (brighter, shorter), under the cap of page 1 register 02 (151 lines a step). The pictures do not change.
+fn auto_exposure(lab: &mut Lab, s: usize) {
+    if lab.sensor_reg[s][1][0x32] & 1 == 0 {
+        return;
+    }
+    let scene = match &lab.opt.selfie {
+        Some(own) if s == 1 => Some(own),
+        _ => lab.opt.scene.as_ref(),
+    };
+    let mean = scene.map_or(100, |p| p.iter().step_by(97).map(|&v| v as u64).sum::<u64>() / p.len().div_ceil(97).max(1) as u64);
+    let cap = lab.sensor_reg[s][1][0x02] as u64 * 151;
+    let lines = (20_000 / mean.max(1)).min(cap).max(1);
+    lab.sensor_reg[s][0][0x03] = (lines >> 8) as u8;
+    lab.sensor_reg[s][0][0x04] = lines as u8;
 }

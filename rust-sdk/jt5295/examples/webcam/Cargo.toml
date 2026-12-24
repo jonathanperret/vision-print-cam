@@ -1,0 +1,16 @@
+[package]
+name = "webcam"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[[bin]]
+name = "webcam"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+jt5295 = { path = "../.." }
+
+[workspace]

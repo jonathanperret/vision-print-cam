@@ -7,7 +7,7 @@
 #   paperout  a text page, a second one during which the paper runs out, a third refused
 #   webcam    pictures (apx's JPEG encoder) and the microphone's sound, to the emulator's computer
 #   usb       the card as a USB disk for the emulator's computer (emu --usb): read, written, ejected; the debug link before and after
-#   media     build/media (make NAME=media, src/media.rs): every test JPEG decoded to the screen and the page and compared with
+#   media     build/media.elf (src/media.rs): every test JPEG decoded to the screen and the page and compared with
 #             Pillow (tools/check_media.py), AVI files played, photos encoded, one printed, sound recorded, a film of two pieces recorded and
 #             played; in a session of its own a film on a nearly full card
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/. A new case goes into one of the sessions.
@@ -15,10 +15,12 @@ set -eu
 cd "$(dirname "$0")"
 rm -rf emu-out; mkdir -p emu-out
 ROOT=../..
-# the screen's colour conversion, against the plain way of doing it, on the computer
-rustc --edition 2024 --test -O ../apx/src/nv21.rs -o emu-out/nv21 2> emu-out/nv21.txt && emu-out/nv21 >> emu-out/nv21.txt 2>&1 && echo "colour conversion: as expected" \
-    || { echo "PROBLEM: colour conversion"; tail -5 emu-out/nv21.txt; }
-PAGE=$($ROOT/appotech-sdk/toolchain/install/bin/or1k-appotech-elf-nm build/devices-linked.elf | awk '$3 ~ /printer4PAGE$/ { print $1 }')
+# the screen's colour conversion and the sounds' mixing, against the plain way of doing them, on the computer
+for part in nv21 voice; do
+    rustc --edition 2024 --test -O ../apx/src/$part.rs -o emu-out/$part 2> emu-out/$part.txt && emu-out/$part >> emu-out/$part.txt 2>&1 && echo "$part: as expected" \
+        || { echo "PROBLEM: $part"; tail -5 emu-out/$part.txt; }
+done
+PAGE=$($ROOT/tools/vpc/target/release/vpc symbol devices printer4PAGE)
 python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm
 python3 -c "import sys; sys.stdout.buffer.write(bytes((i*7+i//251)&255 for i in range(5000)))" > emu-out/hello.txt
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card.img HELLO.TXT=emu-out/hello.txt PHOTOS/IMG0041.BMP=@x PHOTOS/NOTES.TXT=@y > /dev/null
@@ -35,8 +37,14 @@ cp emu-out/card.img emu-out/card-usb.img
 $EMU --sd emu-out/card-usb.img --usb emu-out/usb --key 4:BACK:0.2 --key 6:SHUTTER:0.2 --seconds 8 > emu-out/usb.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-webcam.img
 $EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 4:BACK:0.2 --key 6:PRINT:0.2 --seconds 11 > emu-out/webcam.log 2>&1 || true &
-LC_ALL=C make NAME=media > emu-out/media-make.txt 2>&1 || { echo "PROBLEM: media does not build"; tail -20 emu-out/media-make.txt; }
-MEDIA_EMU="$ROOT/emu/target/release/vpcemu build/media/media.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812"
+# the webcam with the way in over endpoint 0 asked in the middle of video frames (apx's usblink.rs)
+for how in link leave; do
+    cp emu-out/card.img emu-out/card-webcam-$how.img
+    $EMU --sd emu-out/card-webcam-$how.img --usb emu-out/webcam-$how --usb-reader $([ $how = leave ] && echo --usb-leave 7.5:vendor) \
+        --key 4:BACK:0.2 --key 6:PRINT:0.2 --seconds 11 > emu-out/webcam-$how.log 2>&1 || true &
+done
+$ROOT/tools/vpc/target/release/vpc build media > emu-out/media-make.txt 2>&1 || { echo "PROBLEM: media does not build"; tail -20 emu-out/media-make.txt; }
+MEDIA_EMU="$ROOT/emu/target/release/vpcemu build/media.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812"
 python3 $ROOT/emu/tools/mkfat32.py emu-out/media.img $(python3 tools/check_media.py make emu-out) > /dev/null
 $MEDIA_EMU -v --dvp-ms 83 --paper-sensor present --sd emu-out/media.img --sd-out emu-out/media-after.img --key 3:BACK:0.2 --key 31:SHUTTER:0.2 --key 35:UP:0.2 \
     --key 37:PRINT:0.2 --key 51:M:0.2 --key 58:POWER:0.2 --seconds 72 > emu-out/media.log 2>&1 || true &
@@ -61,6 +69,10 @@ expect hot 'not saved: not formatted' 'TooHot after Report { lines: [1-9]' 'TooH
 expect paperout 'CameraRunning' 'job Ok(Report { lines: 220, fed: 80,' 'NoPaper after Report { lines: [1-9]' 'NoPaper after Report { lines: 0, .*pulses: 0,'
 expect usb 'debug link: .*status 0' 'device 1908:3318' 'disk ready' 'wrote 8 blocks and read them back: same' 'devices: disk Ejected' \
     '0 errors; card again: Ok(true)' 'debug link: .*status 0'
+expect webcam-link 'product "JT5295 SDK Camera"' 'vendor request INFO: status 0: .*"link":"usb webcam"' 'frame 640x480 of' \
+    'devices: webcam over' 'USB host: 9 video frames'
+expect webcam-leave 'vendor request INFO' 'frame 640x480 of' 'to its loader, in the middle of the video' 'vendor request BOOTROM: status 0' \
+    'apx: usb: leaving, to the loader' 'jumped to the BootROM loader'
 expect webcam 'product "JT5295 SDK Camera"' 'frame 640x480 of' 'video closed in the middle of a frame' 'no frame for [0-9]* ms: .*resetting it' \
     'uvc s0: busy' 'frame 320x240 of' 'video closed in the middle of a frame' 'frame 640x480 of' 'microphone: [0-9]* samples, peak [1-9][0-9][0-9]' \
     'devices: webcam over' 'USB host: 9 video frames'

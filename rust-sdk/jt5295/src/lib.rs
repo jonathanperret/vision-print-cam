@@ -17,7 +17,6 @@ pub mod flash;
 pub mod global;
 pub mod gpio;
 pub mod heap;
-#[cfg(feature = "rt")]
 mod intrinsics;
 pub mod keys;
 pub mod lcd;
@@ -28,5 +27,6 @@ pub mod sd;
 pub mod service;
 pub mod spr;
 pub mod time;
+#[cfg(feature = "rt")]
 pub mod usb;
 pub mod watchdog;

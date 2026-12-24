@@ -1,20 +1,22 @@
-//! The exposure cap as the user sets it on a video or webcam page: UP 10 ms longer, DOWN 10 ms shorter, from 10 to 80 ms, a
-//! step a press, slowly on while held, and a band that shows it. Feature `video`.
+//! The exposure as the user sets it on a video or webcam page, and a band that shows the one in use. Feature `video`.
 //!
-//! As long as neither key has been pressed the cap is the program's and lets itself grow in the dark
-//! ([`Camera::set_longest_exposure`]); from the first press it stays as chosen ([`Camera::keep_longest_exposure`]). Keep one
-//! `Exposure` for the whole run: the choice then survives a change of lens and leaving the page.
+//! AUTO first: the sensor's automatic exposure, under the program's cap ([`Camera::set_longest_exposure`]). Then fixed exposures
+//! of 1, 2, 4, 8, 16, 33, 50 and 80 ms ([`Camera::set_fixed_exposure`]). UP: longer, DOWN: shorter, one step a press, slowly on
+//! while held, stopping at both ends; below 1 ms is AUTO. UP out of AUTO goes to the first step longer than what the sensor is
+//! using. The band shows what the sensor's registers say, so in AUTO its mark moves by itself.
+//!
+//! Keep one `Exposure` for the whole run: the choice then survives a change of lens and leaving the page.
 //!
 //! ```ignore
 //! exposure.enter(&mut camera);                              // on coming to the page
 //! loop {
 //!     if let Some(event) = board.keys.next_event() { exposure.event(&event, &mut camera); }
-//!     exposure.poll(&mut camera);                           // UP or DOWN held
-//!     if exposure.showing() {                               // for 2 s after a change
-//!         exposure.draw(&mut board.frame, &camera, pictures_per_second, PAPER, INK);
+//!     exposure.poll(&mut camera);                           // keys held, and the registers 4 times a second
+//!     if exposure.showing() {                               // after a press: 5 s in AUTO, else 2 s
+//!         exposure.draw(&mut board.frame, pictures_per_second, PAPER, INK);
 //!     }                                                     // then present_latest(.., Some(&board.frame))
 //! }
-//! exposure.leave(&mut camera);                              // photos get the sensor's own again
+//! exposure.leave(&mut camera);                              // photos get the automatic exposure again
 //! ```
 use crate::camera::Camera;
 use crate::display::{Frame, Idx, LABEL_ROWS};
@@ -29,45 +31,50 @@ use embedded_graphics::{
     text::Text,
 };
 
-/// The longest choice, in steps of 10 ms; the shortest is 1.
-const LONGEST: u8 = 8;
+/// The fixed exposures, in ms, and the same in the sensor's lines of 66.6 us.
+const MS: [u32; 8] = [1, 2, 4, 8, 16, 33, 50, 80];
+const LINES: [u16; 8] = [15, 30, 60, 120, 240, 495, 750, 1201];
 /// A press this soon after the same key's release is the same press: the key ladder's value leaving its range for a moment.
 const BOUNCE_TICKS: u32 = TICK_HZ / 10;
 /// Between steps while a key is held.
 const REPEAT_MS: u32 = 300;
-const SHOWN_MS: u32 = 2000;
+/// Between readings of the sensor while the band shows.
+const READ_MS: u32 = 250;
 
 pub struct Exposure {
-    /// The cap until a key is pressed.
+    /// The cap of AUTO, in steps of 10 ms.
     automatic: u8,
-    chosen: Option<u8>,
+    /// An index in [`MS`]; `None`: AUTO.
+    chosen: Option<usize>,
     repeat: Repeat,
     /// The tick of the last release of UP and of DOWN.
     released: [Option<u32>; 2],
     changed: Option<Instant>,
-    logged: Option<u8>,
+    /// The lines the sensor was using, and when that was read.
+    lines: Option<u16>,
+    read: Option<Instant>,
+    logged: Option<usize>,
     bounces: u32,
 }
 
 impl Exposure {
-    /// `automatic`: the cap, in steps of 10 ms, until the user chooses one.
+    /// `automatic`: the cap of AUTO, in steps of 10 ms.
     pub fn new(automatic: u8) -> Exposure {
-        Exposure { automatic, chosen: None, repeat: Repeat::new(), released: [None; 2], changed: None, logged: None, bounces: 0 }
+        Exposure { automatic, chosen: None, repeat: Repeat::new(), released: [None; 2], changed: None, lines: None, read: None, logged: None, bounces: 0 }
     }
-    /// The user's choice, in steps of 10 ms.
-    pub fn chosen(&self) -> Option<u8> {
-        self.chosen
+    /// The user's fixed exposure in ms; `None`: AUTO.
+    pub fn chosen(&self) -> Option<u32> {
+        self.chosen.map(|n| MS[n])
     }
     pub fn enter(&mut self, camera: &mut Camera) {
-        (self.repeat, self.released, self.changed) = (Repeat::new(), [None; 2], None);
-        match self.chosen {
-            Some(steps) => camera.keep_longest_exposure(steps),
-            None => camera.set_longest_exposure(Some(self.automatic)),
-        }
+        (self.repeat, self.released, self.changed, self.lines, self.read) = (Repeat::new(), [None; 2], None, None, None);
+        camera.set_longest_exposure(Some(self.automatic));
+        camera.set_fixed_exposure(self.chosen.map(|n| LINES[n]));
     }
     /// The sensor's own exposure again. The choice is kept.
     pub fn leave(&mut self, camera: &mut Camera) {
         self.log();
+        camera.set_fixed_exposure(None);
         camera.set_longest_exposure(None);
     }
     /// Every key event goes here.
@@ -86,55 +93,96 @@ impl Exposure {
             self.step(e.key, camera);
         }
     }
-    /// Steps again while UP or DOWN is held. Call it often.
+    /// Steps again while UP or DOWN is held, and reads the sensor while the band shows. Call it often.
     pub fn poll(&mut self, camera: &mut Camera) {
         if let Some(key) = self.repeat.poll(|_| REPEAT_MS) {
             self.step(key, camera);
         }
         if !self.showing() {
             self.log();
+        } else if self.read.is_none_or(|t| t.ms_since() >= READ_MS) {
+            self.read(camera);
         }
     }
+    fn read(&mut self, camera: &mut Camera) {
+        self.lines = camera.exposure_lines().or(self.lines);
+        self.read = Some(Instant::now());
+    }
     fn step(&mut self, key: Key, camera: &mut Camera) {
-        // From what is in the sensor: in the dark that may be more than the automatic cap.
-        let now = self.chosen.unwrap_or_else(|| camera.exposure_cap());
-        let steps = if key == Key::Up { (now + 1).min(LONGEST) } else { now.saturating_sub(1).max(1) };
-        self.chosen = Some(steps);
-        camera.keep_longest_exposure(steps);
+        let up = key == Key::Up;
+        let next = match self.chosen {
+            Some(n) if up => Some((n + 1).min(MS.len() - 1)),
+            Some(n) => n.checked_sub(1),
+            None if up => {
+                self.read(camera);
+                // from what the sensor is using: the first step longer than it by more than a tenth
+                let lines = self.lines.map_or(LINES[5], |l| l) as u32;
+                Some(LINES.iter().position(|&s| s as u32 * 10 > lines * 11).unwrap_or(LINES.len() - 1))
+            }
+            None => None, // the end of the scale
+        };
+        if next != self.chosen {
+            self.chosen = next;
+            camera.set_fixed_exposure(next.map(|n| LINES[n]));
+            // what was read before belongs to the old choice; the new one shows until the next reading
+            (self.lines, self.read) = (next.map(|n| LINES[n]).or(self.lines), Some(Instant::now()));
+        }
         self.changed = Some(Instant::now());
     }
     /// The value, once it has stopped changing, not once a step: the log is a small ring.
     fn log(&mut self) {
-        if let Some(steps) = self.chosen.filter(|&s| self.logged != Some(s)) {
-            println!("apx: exposure: up to {} ms chosen ({} repeated presses ignored so far)", steps as u32 * 10, self.bounces);
-            self.logged = Some(steps);
+        if self.changed.is_none() || self.logged == Some(self.chosen.map_or(MS.len(), |n| n)) {
+            return;
         }
+        let tenths = tenths(self.lines.unwrap_or(0));
+        let (whole, tenth, bounces) = (tenths / 10, tenths % 10, self.bounces);
+        match self.chosen {
+            Some(n) => println!("apx: exposure: fixed {} ms chosen, the sensor says {whole}.{tenth} ms ({bounces} repeated presses ignored)", MS[n]),
+            None => println!("apx: exposure: AUTO chosen, the sensor says {whole}.{tenth} ms ({bounces} repeated presses ignored)"),
+        }
+        self.logged = Some(self.chosen.map_or(MS.len(), |n| n));
     }
     /// Whether the band belongs on the screen.
     pub fn showing(&self) -> bool {
-        self.changed.is_some_and(|t| t.ms_since() < SHOWN_MS)
+        let ms = if self.chosen.is_none() { 5000 } else { 2000 };
+        self.changed.is_some_and(|t| t.ms_since() < ms)
     }
-    /// The band, in the frame's top [`LABEL_ROWS`] rows: the value on a scale from 10 to 80 ms between the two keys, and the
-    /// camera's pictures a second, which tell what the exposure in use allows.
-    pub fn draw(&self, frame: &mut Frame, camera: &Camera, pictures_per_second: u32, paper: Idx, ink: Idx) {
-        let steps = self.chosen.unwrap_or_else(|| camera.exposure_cap()) as i32;
+    /// The band, in the frame's top [`LABEL_ROWS`] rows: AUTO (inverted when on) and the scale between the two keys, the exposure
+    /// in use marked on it and written out, and the camera's pictures a second.
+    pub fn draw(&self, frame: &mut Frame, pictures_per_second: u32, paper: Idx, ink: Idx) {
+        const LEFT: i32 = 58;
+        const STEP: i32 = 20;
         let fill = |frame: &mut Frame, x: i32, y: i32, w: u32, h: u32, colour: Idx| {
             let _ = Rectangle::new(Point::new(x, y), Size::new(w, h)).into_styled(PrimitiveStyle::with_fill(colour)).draw(frame);
         };
         fill(frame, 0, 0, 320, LABEL_ROWS as u32, paper);
         keyicon::draw(frame, Icon::Down, IconSize::Small, Point::new(3, 4), ink);
-        keyicon::draw(frame, Icon::Up, IconSize::Small, Point::new(218, 4), ink);
-        let small = MonoTextStyle::new(&FONT_6X10, ink);
-        let _ = Text::new("10", Point::new(23, 15), small).draw(frame);
-        let _ = Text::new("80", Point::new(201, 15), small).draw(frame);
-        const LEFT: i32 = 44;
-        const STEP: i32 = 21;
+        keyicon::draw(frame, Icon::Up, IconSize::Small, Point::new(206, 4), ink);
+        let auto = self.chosen.is_none();
+        if auto {
+            fill(frame, 20, 5, 28, 14, ink);
+        }
+        let _ = Text::new("AUTO", Point::new(22, 15), MonoTextStyle::new(&FONT_6X10, if auto { paper } else { ink })).draw(frame);
         fill(frame, LEFT, 11, 7 * STEP as u32 + 1, 2, ink);
-        for n in 0..LONGEST as i32 {
+        for n in 0..MS.len() as i32 {
             fill(frame, LEFT + n * STEP, 9, 1, 6, ink);
         }
-        fill(frame, LEFT + (steps - 1) * STEP - 3, 4, 7, 16, ink);
-        let _ = Text::new(&alloc::format!("{} ms", steps * 10), Point::new(238, 16), MonoTextStyle::new(&FONT_9X15, ink)).draw(frame);
-        let _ = Text::new(&alloc::format!("{pictures_per_second}/s"), Point::new(292, 15), small).draw(frame);
+        let Some(lines) = self.lines else { return };
+        // between two steps, in proportion; the ends hold what is beyond them
+        let at = match LINES.iter().position(|&l| lines <= l) {
+            Some(0) => 0,
+            Some(n) => (n as i32 - 1) * STEP + (lines - LINES[n - 1]) as i32 * STEP / (LINES[n] - LINES[n - 1]) as i32,
+            None => 7 * STEP,
+        };
+        fill(frame, LEFT + at - 3, 4, 7, 16, ink);
+        let t = tenths(lines);
+        let value = if t < 100 { alloc::format!("{}.{} ms", t / 10, t % 10) } else { alloc::format!("{} ms", (t + 5) / 10) };
+        let _ = Text::new(&value, Point::new(224, 16), MonoTextStyle::new(&FONT_9X15, ink)).draw(frame);
+        let _ = Text::new(&alloc::format!("{pictures_per_second}/s"), Point::new(290, 15), MonoTextStyle::new(&FONT_6X10, ink)).draw(frame);
     }
+}
+
+/// Lines of 66.6 us in tenths of a ms.
+fn tenths(lines: u16) -> u32 {
+    (lines as u32 * 666 + 500) / 1000
 }

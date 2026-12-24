@@ -8,7 +8,7 @@
 
 The image copies one complete frame aside (before it draws its text on it): frame 30 after every sensor start, and the next frame
 whenever BACK is pressed. This script reads that copy with the debug link's ordinary memory reads, 4096 bytes at a time: the header
-`preview_snapshot` (found by its symbol in build/preview-rs-linked.elf, which must be the build that is running: the build ids are compared),
+`preview_snapshot` (found by its symbol in build/previewr-linked.elf, which must be the build that is running: the build ids are compared),
 then the pixels, then the header again to see that the copy did not change meanwhile. It changes nothing on the camera.
 
 USB use is exactly that of tools/apxd.py (the same client from apxtool). The preview loses a few frames while it answers.
@@ -18,18 +18,14 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
-ELF = HERE / 'build' / 'preview-rs-linked.elf'
 PROGRAM = HERE / 'build' / 'previewr.elf'
-NM = ROOT / 'appotech-sdk' / 'toolchain' / 'install' / 'bin' / 'or1k-appotech-elf-nm'
+VPC = ROOT / 'tools/vpc/target/release/vpc'
 MAGIC = 0x53435056      # "VPCS"
 RAM_BASE, RAM_SIZE = 0x02000000, 0x00400000
 
 
 def symbol(name):
-    for line in subprocess.run([str(NM), str(ELF)], capture_output=True, text=True, check=True).stdout.split('\n'):
-        parts = line.split()
-        if len(parts) == 3 and parts[2] == name: return int(parts[0], 16)
-    sys.exit(f'{name} not found in {ELF}')
+    return int(subprocess.run([str(VPC), 'symbol', 'previewr', name], stdout=subprocess.PIPE, text=True, check=True).stdout, 16)
 
 
 def usb_reader():
