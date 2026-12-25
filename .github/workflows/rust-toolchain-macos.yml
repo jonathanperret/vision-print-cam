@@ -5,9 +5,11 @@
 #
 # The upstream sources are fetched from the owner's forks (github.com/jonathanperret/gcc, binutils-gdb, rustc_codegen_gcc), where a tag
 # vpc-<name>-<commit> keeps each pinned commit available.
-# With "release" set (gh workflow run rust-toolchain-macos.yml -f release=true), everything is built from source in this run, without the cache,
-# and the run publishes a GitHub release with the toolchain, the licence texts inside it, and directions to the corresponding source (GPL v3
-# section 6(d)): those tags, and our patches and scripts at the release tag. Then put its name in tools/vpc/src/setup.rs.
+# With "release" set (gh workflow run rust-toolchain-macos.yml -f release=true --ref BRANCH), everything is built from source in this run, without
+# the cache, and the run publishes a GitHub release: the toolchain, the licence texts inside it, directions to the corresponding source (GPL v3
+# section 6(d): those tags, and our patches and scripts at the release tag), and how to start with the SDK, which is this repository at that
+# tag. The release takes its name from TAG in tools/vpc/src/setup.rs, so that the tagged source downloads its own compiler: change it there
+# first, on a branch, and merge the branch once the release is out.
 # Nothing here talks to USB or to a camera.
 name: Rust toolchain (macOS)
 
@@ -39,7 +41,9 @@ jobs:
       - name: Release tag
         if: inputs.release
         run: |
-          TAG=toolchain-$(date -u +%Y%m%d)-${GITHUB_SHA:0:7}
+          TAG=$(sed -n 's/^const TAG: &str = "\(.*\)";/\1/p' tools/vpc/src/setup.rs)
+          [ -n "$TAG" ] || { echo "no TAG in tools/vpc/src/setup.rs"; exit 1; }
+          if git ls-remote --exit-code "https://github.com/${{ github.repository }}" "refs/tags/$TAG"; then echo "$TAG is taken: change TAG in setup.rs"; exit 1; fi
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "SOURCES=https://github.com/${{ github.repository }}/releases/tag/$TAG" >> "$GITHUB_ENV"
 
@@ -94,7 +98,7 @@ jobs:
             ${{ env.WORK }}/hello
             ${{ env.WORK }}/*.log
 
-      - name: Publish the release (binaries, licences, directions to the source)
+      - name: Publish the release (binaries, licences, directions to the source, how to start)
         if: inputs.release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -108,13 +112,36 @@ jobs:
           done
           (cd "$WORK" && shasum -a 256 *.tar.gz > SHA256SUMS)
           cat > "$WORK/notes.md" <<EOF
-          The toolchain that compiles Rust for the Vision Print Camera 211646 (AppoTech JT5295, OpenRISC), built for **macOS on Apple Silicon** by this repository's workflow, run ${{ github.run_id }} at commit ${{ github.sha }}. Everything in it was built from source in that run.
+          What it takes to write programs in Rust for the Vision Print Camera 211646 (AppoTech JT5295, OpenRISC): the SDK, which is this repository at this tag, and the compiler it needs, built for **macOS on Apple Silicon**.
 
-          \`rust-jt5295-macos-arm64.tar.gz\` holds binutils 2.47, a cross libgccjit (rust-lang's GCC fork, with its GCC driver) and \`librustc_codegen_gcc.dylib\`. \`cargo vpc setup\` puts it in \`rust-sdk/toolchain/\`. It needs Homebrew's \`gmp mpfr libmpc isl zstd\` (linked dynamically, not included) and the nightly Rust named in \`rust-sdk/rust-toolchain.toml\`.
+          ## Getting started
+
+          With [rustup](https://rustup.rs) and Homebrew's \`gmp mpfr libmpc isl zstd\`:
+
+          \`\`\`sh
+          git clone --branch $TAG https://github.com/${{ github.repository }} && cd vision-print-cam
+          cargo vpc setup                                # downloads the compiler below into rust-sdk/toolchain
+          (cd emu && cargo build --release -p vpcemu)    # the emulator
+          cargo vpc run demo                             # builds rust-sdk/demo and starts it in the emulator
+          \`\`\`
+
+          A new program is a copy of [rust-sdk/example]($R/rust-sdk/example); [tools/vpc]($R/tools/vpc/README.md) has the commands, and the [README]($R/README.md) says how a program gets onto a camera. This is for the model 211646 only: other cameras of the family have other pins.
+
+          | In the source | What |
+          |---|---|
+          | [rust-sdk/jt5295]($R/rust-sdk/jt5295) | the drivers and the start-up code, one file for each peripheral |
+          | [rust-sdk/fat]($R/rust-sdk/fat) | FAT12/16/32 and exFAT for the memory card |
+          | [rust-sdk/apx]($R/rust-sdk/apx) | the library programs are written with: screen, keys, sensors, printer, card, USB, JPEG, sound, video |
+          | [tools/vpc]($R/tools/vpc), [emu]($R/emu) | \`cargo vpc\`, which builds, checks and launches; the emulator |
+          | [rust-sdk/launcher]($R/rust-sdk/launcher), [camera-app]($R/rust-sdk/camera-app) and the others | programs: the launcher for the memory card, the camera's own application, games |
+
+          ## The compiler
+
+          \`rust-jt5295-macos-arm64.tar.gz\` holds binutils 2.47, a cross libgccjit (rust-lang's GCC fork, with its GCC driver) and \`librustc_codegen_gcc.dylib\`, all built from source by this repository's workflow, run ${{ github.run_id }} at commit ${{ github.sha }}. It is used with the nightly Rust named in \`rust-sdk/rust-toolchain.toml\`, which rustup installs. On other systems, [tools/build-toolchain.sh]($R/tools/build-toolchain.sh) builds the same from the sources.
 
           ## Licences and source
 
-          binutils, GCC and libgccjit are free software under the GNU General Public License, version 3 or later; rustc_codegen_gcc is under MIT or Apache 2.0. The licence texts are in \`LICENSES/\` inside the archive.
+          binutils, GCC and libgccjit are free software under the GNU General Public License, version 3 or later; rustc_codegen_gcc is under MIT or Apache 2.0. The licence texts are in \`LICENSES/\` inside the archive. Our own code is under the MIT licence; the [README]($R/README.md#licences) lists what in the repository is not ours.
 
           The complete corresponding source of these binaries is the following; the workflow fetched exactly these trees.
 
@@ -126,6 +153,6 @@ jobs:
 
           Everything was configured and built by [tools/build-toolchain.sh]($R/tools/build-toolchain.sh) and [the workflow]($R/.github/workflows/rust-toolchain-macos.yml). \`SHA256SUMS\` has the archive's checksum. Nothing here talks to a camera.
           EOF
-          gh release create "$TAG" --target "${{ github.sha }}" --title "Toolchain $TAG (macOS arm64)" --notes-file "$WORK/notes.md" \
+          gh release create "$TAG" --target "${{ github.sha }}" --title "Rust SDK and toolchain $TAG" --notes-file "$WORK/notes.md" \
               "$WORK/rust-jt5295-macos-arm64.tar.gz" "$WORK/SHA256SUMS"
           gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")' | tee -a "$GITHUB_STEP_SUMMARY"

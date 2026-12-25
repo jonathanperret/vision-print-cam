@@ -67,7 +67,8 @@ cargo vpc setup                                           # downloads the compil
 cargo vpc run demo                                        # builds rust-sdk/demo and starts it in the emulator
 ```
 
-[tools/vpc](tools/vpc/README.md) has the other commands. In a program's folder, `cargo build` and `cargo run` work too.
+The compiler comes from [a release of this repository](https://github.com/jonathanperret/vision-print-cam/releases), whose tag is also a
+state of the SDK known to build with it. [tools/vpc](tools/vpc/README.md) has the other commands. In a program's folder, `cargo build` and `cargo run` work too.
 
 **The stock firmware.** `dumps/stock-flash.bin` is this camera's 2 MiB flash as read over USB (see
 [dumps/README.md](dumps/README.md)). `cargo vpc camdump` reads your own camera's flash and BootROM into

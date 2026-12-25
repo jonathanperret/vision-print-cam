@@ -3,11 +3,10 @@ use crate::{Result, paths, sha256};
 use std::path::Path;
 use std::process::Command;
 
-const RELEASE: &str = "https://github.com/jonathanperret/vision-print-cam/releases/download/toolchain-20261221-c2d557d";
-const RUST: &str = "rust-jt5295-macos-arm64.tar.gz";
-/// The C toolchain, of which only binutils is used. Newer releases have them in the first file.
-const C: &str = "or1k-appotech-elf-macos-arm64.tar.gz";
-const TOOLS: [&str; 10] = ["as", "ld", "objdump", "objcopy", "nm", "size", "readelf", "addr2line", "ar", "strip"];
+/// The release that holds the compiler. .github/workflows/rust-toolchain-macos.yml publishes it under this name, at the commit that names it:
+/// to make a new one, change the name here first.
+const TAG: &str = "sdk-20261225";
+const ARCHIVE: &str = "rust-jt5295-macos-arm64.tar.gz";
 /// What the compiler's programs need from Homebrew.
 const LIBRARIES: [&str; 5] = ["gmp", "mpfr", "libmpc", "isl", "zstd"];
 
@@ -39,7 +38,7 @@ fn fetch(place: &Path) -> Result {
     io(&work, std::fs::create_dir_all(&work))?;
     let get = |name: &str| {
         let to = work.join(name);
-        paths::succeed(Command::new("curl").args(["-fL", "--retry", "3", "-o"]).arg(&to).arg(format!("{RELEASE}/{name}")))
+        paths::succeed(Command::new("curl").args(["-fL", "--retry", "3", "-o"]).arg(&to).arg(format!("https://github.com/jonathanperret/vision-print-cam/releases/download/{TAG}/{name}")))
     };
     get("SHA256SUMS")?;
     let sums = String::from_utf8_lossy(&paths::read(&work.join("SHA256SUMS"))?).into_owned();
@@ -51,45 +50,17 @@ fn fetch(place: &Path) -> Result {
         }
         if good() { Ok(()) } else { Err(format!("{name} is not what SHA256SUMS says")) }
     };
-    let unpack = |name: &str, what: &[String]| {
-        let to = work.join(name.trim_end_matches(".tar.gz"));
+    both(ARCHIVE)?;
+    let unpacked = work.join("unpacked");
+    let _ = std::fs::remove_dir_all(&unpacked);
+    io(&unpacked, std::fs::create_dir_all(&unpacked))?;
+    paths::succeed(Command::new("tar").arg("-xzf").arg(work.join(ARCHIVE)).arg("-C").arg(&unpacked))?;
+    // The archive is laid out as the folder. The back end last: `setup` takes it as the sign that all is there.
+    for name in ["gcc-install", "bin", "LICENSES", "SOURCES.txt", "rustc_codegen_gcc"] {
+        let to = place.join(name);
         let _ = std::fs::remove_dir_all(&to);
-        io(&to, std::fs::create_dir_all(&to))?;
-        paths::succeed(Command::new("tar").arg("-xzf").arg(work.join(name)).arg("-C").arg(&to).args(what)).map(|_| to)
-    };
-    let put = |from: &Path, to: &Path| {
-        let _ = std::fs::remove_dir_all(to);
-        io(from, std::fs::rename(from, to))
-    };
-    both(RUST)?;
-    let rust = unpack(RUST, &[])?;
-    let gcc = place.join("gcc-install");
-    put(&rust.join("gcc-install"), &gcc)?;
-    // A release of the present workflow holds everything, laid out as here.
-    let whole = rust.join("bin").exists();
-    if whole {
-        for name in ["bin", "LICENSES", "SOURCES.txt"] {
-            put(&rust.join(name), &place.join(name))?;
-        }
-    } else {
-        both(C)?;
-        let mut wanted: Vec<_> = TOOLS.iter().map(|t| format!("install/bin/or1k-appotech-elf-{t}")).collect();
-        // hard links to the files here
-        wanted.extend(["install/or1k-appotech-elf/bin".into(), "install/LICENSES/binutils-gdb".into(), "install/SOURCES.txt".into()]);
-        let c = unpack(C, &wanted)?;
-        put(&c.join("install/bin"), &place.join("bin"))?;
-        put(&c.join("install/LICENSES/binutils-gdb"), &place.join("bin/LICENSES"))?;
-        put(&c.join("install/SOURCES.txt"), &place.join("bin/SOURCES.txt"))?;
-        // libgccjit's GCC driver looks for them here; else it would run the Mac's own.
-        let theirs = gcc.join("or1k-appotech-elf/bin");
-        io(&theirs, std::fs::create_dir_all(&theirs))?;
-        for tool in ["as", "ld"] {
-            let link = theirs.join(tool);
-            let _ = std::fs::remove_file(&link);
-            io(&link, std::os::unix::fs::symlink(format!("../../../bin/or1k-appotech-elf-{tool}"), &link))?;
-        }
+        let _ = std::fs::remove_file(&to);
+        io(&to, std::fs::rename(unpacked.join(name), &to))?;
     }
-    // last: `setup` takes it as the sign that all is there
-    put(&rust.join(if whole { "rustc_codegen_gcc" } else { "pkg/rustc_codegen_gcc" }), &place.join("rustc_codegen_gcc"))?;
     io(&work, std::fs::remove_dir_all(&work))
 }
