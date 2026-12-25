@@ -16,7 +16,7 @@ def load(n):
 REGIONS=[(0x000,0x054,'Entry table: one jump every 8 bytes to the readable ROM (reset, interrupt, loader helpers)'),
  (0x054,0x080,'Two more jumps (to 0x100174 and 0x100198) two returns from an exception (l.rfe, 0x54 and 0x74), three words that change nothing (0x58, 0x70, 0x78), zero words, and 0x6c, a call past the end of the ROM'),
  (0x080,0x0a4,'Routine: calls 0x1001c4 with the word at 4(r3)'),
- (0x0a4,0x0ec,'Routine: compares two words of the structure in r3, and calls 0x1001c4 with one of them XOR 0x5e0651f1'),
+ (0x0a4,0x0ec,'Routine: compares two words of the structure in r3, and calls 0x1001c4 with the second, XOR 0x5e0651f1 only when they are equal'),
  (0x0ec,0x174,'Dispatcher on the number in r4: 0 and 4 return; 1 calls 0x100bdc; 2 calls 0x100c00; 3 calls 0x1000a4; 5 calls 0x103b08 (reads register 0x9268); 6 calls 0x103ad8 (clears bit 5 of 0x9000); 7 calls 0x100080'),
  (0x174,0x1c4,'Two entry points: 0x100174 calls the dispatcher with number 0; 0x100198 with number ((r4 >> 2) & 3) + 4'),
  (0x1c4,0x1f8,'Routine taking a key in r3: writes it to register 0x9268, 0xeff43caf to 0x9264, sets bit 5 of register 0x9000 (the flash SPI control) and returns'),

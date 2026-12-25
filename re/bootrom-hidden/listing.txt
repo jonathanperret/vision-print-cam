@@ -223,7 +223,7 @@ The hidden first KiB of the BootROM, as worked out from probes (re/bootrom-hidde
 100370  sure    l.ori r18,r18,0x1d (r18 = 0x5001d, the watchdog value)
 100374  sure    l.ori r20,r20,0x6230 (r20 = 0x106230, the number of entries, just under the table)
 100378  sure    l.jal 0x100bbc
-10037c  sure    l.mtspr r0,r18,0x880c (feeds the watchdog; head of the loop). Not seen in the register, which reads the same whatever is written: another value in r18 restarted the camera
+10037c  sure    l.mtspr r0,r18,0x880c (feeds the watchdog; head of the loop). Deduced, not seen: the register reads the same whatever is written, but another value in r18 restarted the camera
 100380  sure    l.movhi r1,0x0
 100384  sure    l.ori r1,r1,0x4f6c (the stack is reset)
 100388  sure    l.andi r3,r14,1
