@@ -97,6 +97,7 @@ pub unsafe fn scaled_start(luma: *mut u8, chroma: *mut u8, width: u32, height: u
             break;
         }
         service::poll();
+        service::waiting();
     }
     write(0xb00c, 0x5a);
     set(0xb014, 0x8008_005a);

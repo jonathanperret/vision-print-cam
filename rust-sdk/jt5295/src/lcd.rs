@@ -498,6 +498,7 @@ pub fn set_te_sync(on: bool) -> bool {
     let period = te_event().and_then(|first| {
         let mut last = first;
         for _ in 0..4 {
+            service::waiting(); // the speaker: this takes 60 ms and more
             last = te_event()?;
         }
         Some(last.wrapping_sub(first) / 4)
