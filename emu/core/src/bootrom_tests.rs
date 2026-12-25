@@ -160,7 +160,8 @@ fn the_runs_made_on_the_camera_come_out_the_same() {
     e.load_rom(&file("dumps/bootrom.bin"));
     let (mut same, mut wrong) = (0, Vec::new());
     // {"t": "...", "key": "1000ec/0/200", "result": {"v": 80, "epc": 1048820, "sr": 49280, "d": {"1": [34668800, 34668792]}, "n": 1, "ch": [[34668792, 34668800]]}, ...
-    for line in text.lines() {
+    // (the other results in there have no "v": they are not runs of sweep.py)
+    for line in text.lines().filter(|l| l.contains("\"result\": {\"v\": ")) {
         let Some((key, result)) = line.split_once("\"key\": \"").and_then(|(_, l)| l.split_once("\", \"result\": {")) else { continue };
         let result = result.split('}').take(2).collect::<Vec<_>>().join("}");
         let hex: Vec<u32> = key.split('/').map(|n| u32::from_str_radix(n, 16).unwrap()).collect();

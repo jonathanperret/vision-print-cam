@@ -6,9 +6,8 @@ own read helper (`0x102620`, so code running in the ROM reads zeros too), and th
 (`l.jal 0x100174`, `0x100198`, `0x1001c4`; the reset stub at `0x104864` goes to `0x100300`), so it holds code.
 
 On 2026-12-25 we worked out what that code does without reading it, on the second camera (chip `5e4015`), from RAM only.
-The result is [bootrom-hidden/listing.txt](bootrom-hidden/listing.txt): of 256 words, 255 worked out (among them the zero words), one that
-does nothing visible (`0x100070`); that one and `0x10006c` are
-not understood ("Still open", below). It is a reconstruction of what each word does, not a dump.
+The result is [bootrom-hidden/listing.txt](bootrom-hidden/listing.txt): what each of the 256 words does is worked out
+(among them the zero words). Three only change nothing, so which instruction they are is not known; nor is what `0x10006c` is for ("Still open", below). It is a reconstruction of what each word does, not a dump.
 
 ## Method
 
@@ -61,14 +60,16 @@ Seen on the camera:
   for three addresses, like an `l.rfe` of ours in RAM; a run without `l.rfe` does not. After an `l.rfe` SPR `0x40` reads `0x100010`, the entry of
   the start-up, so the earlier runs were sent there (inferred). Why the watchdog brought the camera back from `0x54` and not from `0x74` is not known.
 - A zero word is `l.j` to itself: a run entered there stays there however long the timer. The words listed as zero were each seen to do so;
-  `0x100058`, `0x100070` and `0x100078` move on to the next word and change nothing.
+  `0x100058`, `0x100070` and `0x100078` move on to the next word and change nothing: no register, flag or memory, and none of 184 of the chip's
+  special registers (`bootrom-hidden/regcmp.py`, camera, 2026-12-25; the same comparison sees the write of `0x1001c8`). Nor SPR `0x40`: a run
+  through `0x100070` into the `l.rfe` arrives where it points.
 
 ## What it holds
 
 | Range | What |
 |---|---|
 | `0x100000..0x100053` | Entry table: `l.j` every 8 bytes, each followed by a word that does nothing. Targets `0x1025e4`, `0x102620` (the read helper), `0x104864` (reset), `0x1020f8`, `0x101f44`, `0x10200c`, `0x10220c`, `0x102254`, `0x100c44`, `0x103d94`, `0x104878` (interrupt entry, vector `0x50`) |
-| `0x100054..0x10007f` | `0x60`: `l.j 0x100174`; `0x68`: `l.j 0x100198`; zero words at `0x5c`, `0x64`, `0x7c`; `0x58` and `0x78` change nothing and move on. `0x6c` executes as `l.jal 0x13ee58` (one step lands there), past the end of the ROM, which makes no sense as code (the word is `0x0400fb7b`); `0x54` and `0x74`: `l.rfe`; `0x70` changes nothing: not understood |
+| `0x100054..0x10007f` | `0x60`: `l.j 0x100174`; `0x68`: `l.j 0x100198`; zero words at `0x5c`, `0x64`, `0x7c`; `0x58` and `0x78` change nothing and move on. `0x6c` executes as `l.jal 0x13ee58` (one step lands there), past the end of the ROM, which makes no sense as code (the word is `0x0400fb7b`); `0x54` and `0x74`: `l.rfe`; `0x70` changes nothing either |
 | `0x100080..0x1000a3` | Routine: `0x1001c4(word at 4(r3))` |
 | `0x1000a4..0x1000eb` | Routine: compares the words at 4(r3) and 8(r3); calls `0x1001c4` with the word at 8(r3), XORed with `0x5e0651f1` unless the compare skips it |
 | `0x1000ec..0x100173` | Dispatcher on the number in r4: 0 and 4 return; 1 `0x100bdc`; 2 `0x100c00`; 3 `0x1000a4`; 5 `0x103b08` (reads register `0x9268`); 6 `0x103ad8` (clears bit 5 of `0x9000`); 7 `0x100080` |
@@ -129,7 +130,7 @@ corrected.
 ## Still open
 
 - The three words the start-up reads from the port `0x9940..0x9948` (`0x1039d0`), of which the first, XORed with `0x5e0651f1`, is the key passed to `0x100bbc`: not read on the camera.
-- `0x100070` and `0x10006c`: not understood. "Data" is doubtful: no program can read them as such. The KiB's own load at
+- What `0x10006c` is for, and whether `0x100070` is a plain `l.nop`. "Data" is doubtful: no program can read them as such. The KiB's own load at
   `0x100088`, entered with r3 = the address less 4, gives the true words of the readable ROM and zeros for eight words of the KiB, these two
   among them (`bootrom-hidden/inside.py`, camera, 2026-12-25). Nothing in the readable ROM jumps to them, holds their address or builds it, and nor
   does the known code of the KiB. Left: words that nothing uses, words that something else than the CPU reads (a check of the ROM at the factory),

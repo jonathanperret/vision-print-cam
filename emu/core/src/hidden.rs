@@ -25,14 +25,14 @@ pub static WORDS: [u32; 256] = [
     0x00000f53, // 100048 l.j 0x103d94
     0x00000000, // 10004c zero: l.j to itself
     0x0000120a, // 100050 l.j 0x104878
-    0x24000000, // 100054 l.rfe: goes where SPR 0x40 points, as an l.rfe of ours does (three addresses). Without that, to 0x100010, the start-up: why runs entered here did not come back
+    0x24000000, // 100054 l.rfe: goes where SPR 0x40 points, as an l.rfe of ours does (three addresses). Without that, runs entered here did not come back
     0x15000000, // 100058 changes nothing and moves on to the next word: l.nop, or something with the same effect
     0x00000000, // 10005c zero: l.j to itself
     0x00000045, // 100060 l.j 0x100174
     0x00000000, // 100064 zero: l.j to itself
     0x0000004c, // 100068 l.j 0x100198
     0x0400fb7b, // 10006c l.jal 0x13ee58 (one step lands there with r9 = 0x100070). Past the end of the ROM, so it makes no sense as code. The word is 0x0400fb7b
-    0x15000000, // 100070 likely: does nothing that can be seen in one step: registers, flag, carry and memory unchanged
+    0x15000000, // 100070 changes nothing and moves on to the next word: l.nop, or something with the same effect
     0x24000000, // 100074 l.rfe: goes where SPR 0x40 points, as an l.rfe of ours does (three addresses). Without that, runs entered here did not come back
     0x15000000, // 100078 changes nothing and moves on to the next word: l.nop, or something with the same effect
     0x00000000, // 10007c zero: l.j to itself
