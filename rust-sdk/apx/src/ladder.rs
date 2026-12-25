@@ -106,6 +106,16 @@ impl Calibration {
         }
         self
     }
+    /// Whether these keys together were measured, not computed. The calibration file has UP with PRINT only for a camera on which that is clear of UP
+    /// with M (`../keycal`): the decoders look for it only then.
+    pub fn is_measured(&self, keys: KeySet) -> bool {
+        self.measured[..self.n].iter().any(|m| m.0 == keys)
+    }
+    /// UP with PRINT, if it can be told.
+    pub fn up_print16(&self) -> Option<u16> {
+        let keys = KeySet::UP.with(KeySet::PRINT);
+        self.is_measured(keys).then(|| self.value16(keys))
+    }
     /// What these keys together read, in sixteenths of a count.
     pub fn value16(&self, keys: KeySet) -> u16 {
         if let Some(&(_, v)) = self.measured[..self.n].iter().find(|m| m.0 == keys) {

@@ -4,9 +4,12 @@ The seven keys share one analogue value ([`re/keys/README.md`](../../re/keys/REA
 these change the value by 15 and 7 counts out of 1023: on a second camera, whose resistors differ a little, the values measured on the first do not fit.
 In the emulator, a camera on which UP alone reads 128.5 instead of 131.4 loses M beside UP, or takes it for BACK (`check.py`).
 
-It asks for the six keys other than POWER, then UP with M and UP with BACK: eight steps of about three seconds, with arrows towards where the keys
-are. A pair not held properly within 30 seconds is computed from the single keys, and the last page says so (`?`). It then writes `/KEYS.CFG` on the card, a
-line `KEY=counts` for each, and shows a page to try the keys, with what a game finds now and what it found without the calibration. To do it
+It asks for the six keys other than POWER, then UP with M, with BACK and with PRINT: nine steps of about three seconds, with arrows towards where the keys
+are. A pair not held properly within 30 seconds is computed from the single keys, and the last page says so (`?`). UP with PRINT
+is 2 counts from UP with M: it is kept only if their readings do not come closer (`x` on the last page if they do), and the games look for PRINT beside UP only
+then. It then writes `/KEYS.CFG` on the card, a
+line `KEY=counts` for each, and shows a page to try the keys: what the driving games find (two keys at most), what DOOM finds (three in some cases), and what the driving games
+found without the calibration. To do it
 again, start it again. POWER held 3 s leaves at any time; before the last step nothing is written.
 
 `apx::multikeys::calibration()` (feature `card`) reads the file; without it, or if it makes no sense, a program uses the first camera's values. **Sunday
@@ -15,8 +18,9 @@ one key at a time do not need it: they allow 29 counts.
 
 The file belongs to the camera but is on the card: a card moved to another camera brings the wrong calibration along.
 
-    cargo build && ./run_emu_checks.sh      # needs emu, drive and DOOM built; about 30 s; by hand only
+    cargo build && ./run_emu_checks.sh      # needs emu, drive and DOOM built; about 40 s; by hand only
 
 **Ran on the camera** (the second 211646, 2026-12-25, build `0974da9969c6847f`), all eight steps measured, about 145 readings each, which hardly move: UP 133, DOWN 915,
 BACK 512, M 705, PRINT 787, SHUTTER 254, UP with M 126, UP with BACK 118. The games' fixed band took a new M beside UP up to 125.0 only, and kept one
-already found up to 126: right was missed when M came after UP.
+already found up to 126: right was missed when M came after UP. With the
+calibration Sunday Drive turns right every time (owner, the same day). The step for UP with PRINT came after that run.

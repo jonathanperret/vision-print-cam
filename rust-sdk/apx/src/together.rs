@@ -2,7 +2,7 @@
 //! [`Decoder`](crate::ladder::Decoder) wants. Arithmetic only, tested in `../ladder-test`; [`crate::multikeys::HeldKeys`] takes the readings.
 //!
 //! Told apart: UP, SHUTTER, or both, each with BACK or M; SHUTTER with DOWN; DOWN, BACK, M, PRINT up to two at once, and BACK, M and PRINT. Not told:
-//! DOWN and PRINT beside UP, PRINT beside SHUTTER (the first key counts), and anything beside POWER, which hides all the others.
+//! DOWN beside UP, PRINT beside UP unless the camera's calibration has it, PRINT beside SHUTTER (the first key counts), and anything beside POWER, which hides all the others.
 //!
 //! The limits between two combinations were chosen on the first camera, where they worked for DOOM (2026-12-24). On another they are put at the same
 //! place between what its calibration says those two read.
@@ -39,6 +39,8 @@ struct Limits {
     both: [u32; 5],
     /// Beside UP: BACK, M, and M while it is held.
     up: [u32; 3],
+    /// PRINT beside UP, if it can be told: from the first (then M is below it) to the second.
+    up_print: Option<[u32; 2]>,
     up_alone: u32,
     /// Beside SHUTTER: BACK, M.
     shutter: [u32; 2],
@@ -73,6 +75,11 @@ impl Limits {
                 place(92_25, both_m, both),
             ],
             up: [place(120_50, up_back, up_m), place(125_25, up_m, UP), place(126_00, up_m, UP)],
+            up_print: cal.up_print16().map(|print| {
+                let (m, print, up) = (cal.value16(up_m) as u32 / 2, print as u32 / 2, cal.value16(UP) as u32 / 2);
+                // DOWN beside UP reads 2 counts below UP alone
+                [(m + print) / 2, (print + up - 2 * COUNT) / 2]
+            }),
             up_alone: place(130_00, up_m, UP),
             shutter: [place(210_00, back, m), place(233_00, m, SHUTTER.with(PRINT))],
             shutter_alone: place(251_50, down, SHUTTER),
@@ -88,6 +95,8 @@ pub struct Together {
     keys: KeySet,
     /// The sum of the burst before.
     last: Option<u32>,
+    /// How far apart the readings of that burst were.
+    last_spread: u16,
     /// UP alone has read its usual value: only then are the 7 counts to UP and M believed.
     up_seen: bool,
     /// The same for SHUTTER alone, during this press: DOWN is 7 counts below.
@@ -96,7 +105,7 @@ pub struct Together {
 
 impl Together {
     pub fn new(cal: &Calibration) -> Self {
-        Together { limits: Limits::new(cal), keys: KeySet::NONE, last: None, up_seen: false, shutter_seen: false }
+        Together { limits: Limits::new(cal), keys: KeySet::NONE, last: None, last_spread: 0, up_seen: false, shutter_seen: false }
     }
     /// Other values from now on; the keys down stay.
     pub fn calibrate(&mut self, cal: &Calibration) {
@@ -114,16 +123,19 @@ impl Together {
             self.last = None;
             return self.keys;
         }
+        let last_spread = core::mem::replace(&mut self.last_spread, high - low);
         let sum = burst.iter().map(|&v| v as u32).sum::<u32>();
         if let Some(before) = self.last.replace(sum)
             && sum.abs_diff(before) <= 5 * BURST as u32
         {
-            self.keys = self.decode(sum + before);
+            let steady = high - low <= 2 && last_spread <= 2 && sum.abs_diff(before) <= BURST as u32;
+            self.keys = self.decode(sum + before, steady);
         }
         self.keys
     }
 
-    fn decode(&mut self, v: u32) -> KeySet {
+    /// `steady`: the two bursts are within a count or two, so nothing is on its way.
+    fn decode(&mut self, v: u32, steady: bool) -> KeySet {
         let l = &self.limits;
         let turn = |back: u32, m: u32| if v < back { BACK } else if v < m { M } else { KeySet::NONE };
         if v < 40 * COUNT {
@@ -140,6 +152,16 @@ impl Together {
         }
         if v < l.up_end {
             self.up_seen |= v >= l.up_alone;
+            if let Some([from, end]) = l.up_print {
+                // the key already found holds on a quarter of a count
+                let from = if self.keys.has(PRINT) { from - 2 } else if self.keys.has(M) { from + 2 } else { from };
+                // the value of UP and M passes here on its way back to UP
+                if v >= from && v < end && !steady && self.keys.has(UP) && !self.keys.has(SHUTTER) {
+                    return self.keys;
+                }
+                let beside = if v < from { turn(l.up[0], from) } else if v < end { if steady { PRINT } else { KeySet::NONE } } else { KeySet::NONE };
+                return if self.up_seen || beside == BACK { UP.with(beside) } else { UP };
+            }
             let turn = turn(l.up[0], if self.keys.has(M) { l.up[2] } else { l.up[1] });
             return if turn == M && !self.up_seen { UP } else { UP.with(turn) };
         }

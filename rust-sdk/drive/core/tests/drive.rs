@@ -397,13 +397,30 @@ fn second_key_beside_up() {
     // a camera with other resistors: M is found once calibrated, and UP alone and with DOWN still never steer
     for shift in [-6i16, -3, 4] {
         let at = |v: u16| (v as i16 + shift) as u16;
-        let new = || BesideUp::calibrated(2102u16.wrapping_add_signed(shift * 16), 1861u16.wrapping_add_signed(shift * 16), 1987u16.wrapping_add_signed(shift * 16), 1506u16.wrapping_add_signed(shift * 16));
+        let new = || BesideUp::calibrated(2102u16.wrapping_add_signed(shift * 16), 1861u16.wrapping_add_signed(shift * 16), 1987u16.wrapping_add_signed(shift * 16), 1506u16.wrapping_add_signed(shift * 16), None);
         for (lo, hi, want) in [(130, 133, 0), (127, 130, 0), (115, 118, Held::BACK), (123, 126, Held::M), (93, 96, Held::SHUTTER)] {
             let mut b = new();
             beside(&mut b, 0, &[at(131); 8]);
             let got = beside(&mut b, 0, &noisy(at(lo), at(hi)));
             assert!(got.iter().all(|&k| k == want || k == 0), "{shift} {lo}: {got:?}");
             assert!(got.iter().filter(|&&k| k == want).count() > 150, "{shift} {lo}");
+        }
+    }
+    // the second camera, whose readings hardly move: PRINT too. DOWN is still not taken for it, nor M
+    let new = || BesideUp::calibrated(133 * 16, 118 * 16, 126 * 16, 95 * 16, Some(128 * 16));
+    for (v, want) in [(133, 0), (131, 0), (128, Held::PRINT), (126, Held::M), (118, Held::BACK), (95, Held::SHUTTER)] {
+        let mut b = new();
+        beside(&mut b, 0, &[133; 8]);
+        // now and then one count off
+        let readings: Vec<u16> = (0..200).map(|i| if i % 7 == 3 { v - 1 } else if i % 11 == 5 { v + 1 } else { v }).collect();
+        let got = beside(&mut b, 0, &readings);
+        assert!(got[8..].iter().all(|&k| k == want), "{v}: {got:?}");
+        // and on the way from one to another nothing else is found
+        for (next, other) in [(133, 0), (126, Held::M), (128, Held::PRINT)] {
+            let got = beside(&mut b, want, &[next; 12]);
+            assert!(got.iter().all(|&k| k == want || k == other || k == 0), "{v} to {next}: {got:?}");
+            assert_eq!(*got.last().unwrap(), other);
+            beside(&mut b, other, &[v; 12]);
         }
     }
     // a camera on which UP reads low: no phantom to the right

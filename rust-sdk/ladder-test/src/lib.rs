@@ -294,4 +294,35 @@ mod tests {
             assert!(wrong[1] < 500, "{single:?}: {wrong:?}");
         }
     }
+
+    /// PRINT beside UP: only with a calibration that has it (the second camera, 2026-12-25), and then neither M nor DOWN is taken for it.
+    #[test]
+    fn print_beside_up() {
+        use super::together::Together;
+        let (u, m, p) = (KeySet::UP, KeySet::M, KeySet::PRINT);
+        let text = "UP=133\nDOWN=915\nBACK=512\nM=705\nSHUTTER=254\nPRINT=787\nUP+M=126\nUP+BACK=118\n";
+        for (text, print) in [(text.to_string(), KeySet::NONE), (format!("{text}UP+PRINT=128\n"), p)] {
+            let mut t = Together::new(&Calibration::parse(&text).unwrap());
+            for (v, want) in [(133, u), (128, u.with(print)), (133, u), (126, u.with(m)), (128, u.with(print)), (126, u.with(m)), (133, u), (131, u), (118, u.with(KeySet::BACK))] {
+                let got = (0..4).map(|i| t.feed([v, v, v + (i == 2) as u16, v])).last().unwrap();
+                // without it, M already found holds on up to 126 + 1.8 counts: 128 is above
+                assert_eq!(got, want, "{v} {print:?}");
+            }
+        }
+            // from one to another, the change falling anywhere in a burst, with a reading caught between or not: PRINT is never found on the way
+        let cal = Calibration::parse(&format!("{text}UP+PRINT=128\n")).unwrap();
+        let mut phantoms = 0;
+        for (from, to) in [(126u16, 133u16), (133, 126), (118, 133), (133, 118), (131, 133), (133, 131), (126, 131), (95, 133), (133, 95), (1023, 133), (133, 1023), (1023, 126), (126, 1023)] {
+            for at in 8..12 {
+                for between in 0..=10 {
+                    let caught = (from as i32 + (to as i32 - from as i32) * between / 10) as u16;
+                    let mut t = Together::new(&cal);
+                    (0..3).for_each(|_| _ = t.feed([133; 4]));
+                    let readings: Vec<u16> = (0..28).map(|i| if i < at { from } else if i == at { caught } else { to }).collect();
+                    phantoms += readings.chunks(4).filter(|b| t.feed((*b).try_into().unwrap()).has(p)).count();
+                }
+            }
+        }
+        assert_eq!(phantoms, 0);
+}
 }

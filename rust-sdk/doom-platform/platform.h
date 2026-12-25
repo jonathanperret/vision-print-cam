@@ -37,7 +37,7 @@ int platform_screen_send(void);
 
 /* The keys held now, as printed on the camera: UP, DOWN and POWER are left of the screen, BACK, M and PRINT right of it, SHUTTER on top. Ask once per
  * picture: it takes half a millisecond, looks at the keys at most every 10 ms, and a key counts once two looks agree. Told apart: UP, SHUTTER, or both,
- * each with BACK or M; SHUTTER with DOWN; DOWN, BACK, M and PRINT two at a time. Not told: DOWN and PRINT beside UP, PRINT beside SHUTTER,
+ * each with BACK or M; SHUTTER with DOWN; DOWN, BACK, M and PRINT two at a time. PRINT beside UP on a camera whose calibration has it. Not told: DOWN beside UP, PRINT beside SHUTTER,
  * and anything beside POWER, which hides all the others. The camera's own calibration (rust-sdk/keycal) is read when the card is mounted. Keys pressed
  * from the computer (tools/camtest.py) are in it. */
 enum {

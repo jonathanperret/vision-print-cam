@@ -122,7 +122,7 @@ impl Wheel {
     fn new(cal: &Calibration) -> Self {
         let decoder = Decoder::new(cal, KeySet::ALL, 2, Rules::DEFAULT);
         let up = |key| cal.value16(KeySet::UP.with(key));
-        let beside = BesideUp::calibrated(up(KeySet::NONE), up(KeySet::BACK), up(KeySet::M), up(KeySet::SHUTTER));
+        let beside = BesideUp::calibrated(up(KeySet::NONE), up(KeySet::BACK), up(KeySet::M), up(KeySet::SHUTTER), cal.up_print16());
         Wheel { decoder, last: Instant::now(), held: Held(0), beside, reader: multikeys::Reader::calibrated(cal), polls: 0 }
     }
     /// Call it as often as possible, it takes some microseconds; the decoder gets a reading every 6 ms.
