@@ -5,7 +5,9 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 
 | Where | Keys |
 |---|---|
-| Menu | UP, DOWN choose; SHUTTER opens. Photo, Video, Play back, Applications, Settings, Computer; the last can be chosen with a computer on USB: it leads to the card as a disk and the webcam |
+| Menu | UP, DOWN choose; SHUTTER opens. Photo, Video, Play back, Applications, Clock, Settings, Computer; the last can be chosen with a computer on USB: it leads to the card as a disk and the webcam |
+| Clock | SHUTTER sets the alarm (in it: UP, DOWN the value, SHUTTER the next one, BACK or M saves); M the date and time; BACK menu |
+| Ringing | SHUTTER stops; UP, DOWN, BACK, M, PRINT: again in 9 minutes |
 | Applications | UP, DOWN choose a program; SHUTTER starts it; BACK or M menu |
 | Webcam | M the other lens; UP, DOWN the longest exposure; BACK menu |
 | Printing | BACK or POWER stops the print (the paper is still fed out) |
@@ -13,7 +15,7 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens; UP, DOWN zoom (hold for more); BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
-| Anywhere | POWER held three seconds (a gauge fills up on the screen): back to the card launcher if it started the program, else off. In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
+| Anywhere | POWER held 2 s (a gauge fills up on the screen): back to the card launcher if it started the program, else off. In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
 
 The Photo page has the sensor give 640 x 480 pictures all the time (`Camera::poll_zoomed`), and SHUTTER takes the one on the
 screen (`Camera::shoot`): a white frame says so, and the live picture goes on. Each press takes a photo: it is encoded at once
@@ -50,7 +52,7 @@ power-off; never during a print or a recording. At 64 KB it becomes `/CAMERA.OLD
 
 **A print** is asked of the driver first (a feed of no line: pins, camera stopped, paper, temperature; nothing heats or moves),
 and only then does the screen show it. A failure says why, with a short code: `PIN` a printer pin not as it should be, `CAM`
-the sensors still writing, `LCD` the screen's transfer stuck, `THM` the head's temperature not read, `18S` stopped after 18 s,
+the sensors still writing, `LCD` the screen's transfer stuck, `THM` the head's temperature not read, `TIM` stopped after 19.5 s,
 `STB` the strobe or supply, `INIT` no printer at the start.
 
 **Settings** ends with "format card" (asked first, Cancel chosen): FAT or FAT32 by the card's size, the settings written back.
@@ -70,6 +72,26 @@ owner listened to build `fc8f41c8abb83cb6` on the camera (2026-12-24, 15:17 to 1
 **hypothesis**: the next block of sound was queued right after a shortened first one was started, the DMA took its length for the
 first block's, and read past the end. Resume starts with a whole block and queues the next once the DMA is seen running.
 
+## Clock and alarm
+
+One alarm: a time, on or off, and days of the week (none chosen: once) (`src/horloge.rs`). It rings with the screen lit and a
+tune that grows over a minute, whatever the volume of the settings. Unanswered for 2 minutes it snoozes by itself, three times at
+most. Stopped with SHUTTER, it prints a ticket, once: the greeting, the day and time, and a sun, the last photo or nothing
+(Settings). No ticket while it rings, none without paper or with a low battery.
+
+The application is meant to be in the flash. The power chip's alarm is set (`apx::alarm`), for the next time only, and switches
+a camera that was turned off back on; so the camera turns itself off when unused, alarm or not (never while it rings). Run from
+RAM, a camera that is off wakes into the stock firmware instead. At its start the program rings if the clock is within three
+minutes past the alarm's time, or a snooze's, unless the alarm was stopped or set since (`alarm-done`, `alarm-snooze` in the
+settings file). Within ten minutes if the chip's alarm was pending when the program started (`jt5295::cold::alarm_at_start`); whether
+that bit is still there after the alarm has switched the camera on is not known. The settings are on the card: without the card
+there is no alarm.
+
+It cannot ring while a program started from Applications runs: one chosen within two hours before it is asked about first
+(SHUTTER starts it, BACK stays).
+
+`tests/alarm.py` sets the alarm a minute ahead on the camera, waits for it and stops it.
+
 ## Applications
 
 The list is every `.elf` of the card's `APPS` folder but `camera.elf` and `launcher.elf` (from the flash, `camera.elf` is in it), with the programs' own pictures (the
@@ -79,30 +101,49 @@ starts the program with the same code as the launcher (`../launcher/src/kernel.r
 (`jt5295`'s `end::stop`, as for every program that ends). So a program gets the camera in the same state from both. A file that fails the kernel's check is not
 started and the page says so.
 
+**Hidden programs.** A program of `APPS` whose file ends in `.hidden` in place of `.elf` is not listed. UP UP DOWN DOWN UP DOWN UP
+DOWN on the page (the selection moves meanwhile) adds all of them to the list and chooses the first, until the page is left: after
+a program ends, the keys are asked for again. A file that is not a program for this camera is left out. The card launcher never lists them.
+
 Where the end of the program leads depends on how this program was come by:
 
 - **From the card or over USB**: `APPS/camera.elf`, and if the card does not have it (or it is damaged), `APPS/launcher.elf`,
   which must hold the same kernel; with neither, a restart, into what the flash holds. So for the return the card needs this
   program as `APPS/camera.elf`. If it had been started by a launcher with another kernel and a start fails, POWER held turns the
   camera off.
-- **From the flash** (a plan: nothing here writes the flash): the starter enters it with r7 = `SPIB` (`jt5295`'s
-  `rt::from_flash`). The end of a program restarts the camera, whatever the card holds, and the flash's program comes up again.
+- **From the flash**: the starter enters it with r7 = `SPIB` (`jt5295`'s `rt::from_flash`). At the end of a program the kernel unpacks
+  the application from the flash again, whatever the card holds, without a restart (`../launcher/README.md`, "The loader"; emulator only
+  so far); if that fails, or after a program built before 2026-12-25, the camera restarts.
   The list then shows `APPS/camera.elf` too, to try a newer one; that one, and what it starts, also end in the flash's.
+
+Meanwhile the screen says "Retour au menu..." over the program's last picture, in the application's language (from the card too): in the
+emulator 1.1 s from the end of POWER's two seconds to the menu, where the restart took 3.4 s of dark screen.
 
 Back from a program, the menu has Applications chosen. After a restart this rests on the kernel's note in the RAM living through
 it, which has not been seen on the camera; without it the menu is as at power-on. To be seen there too: that the camera stays on
 through the restart. The emulator carries the restart out with `--restart` (and `--from-flash` for the r7).
+
+**A program that starts by itself**: if the card has `APPS/autostart.elf` (in any letter case), the application starts it in place
+of its menu, for whoever tries a program again and again; the log says `camera: autostart: ...` either way. Not with PRINT held when
+the application starts or in the second after (0.7 s if no computer is there), by a finger or by a computer:
+`tools/camtest.py --who SESSION stay` restarts the camera and keeps the menu (the call-off itself ran on the camera,
+10 times out of 10, with the application in the RAM, 2026-12-25; it is asked for before the camera becomes a disk, or the computer sees it too late). And not on the way back from a program, so leaving it leads to the menu (`App::autostart` in `src/main.rs`).
+One that cannot be started leaves the Applications page saying so. The way back is known by the kernel's note, as above: after a
+restart that the RAM would not keep, the program would start again each time it is left, until PRINT is held or the card is taken
+out. Emulator only: from the RAM, and from a flash image through a restart.
 
 ## What differs from stock, and what is not certain
 
 - **Zoom** runs from 1.0 to 4.0 in tenths. The live picture is made from the middle of the sensor's
   640 x 480 by the CPU, and the photo is that middle enlarged (bilinear, in quarters of a pixel). Stock shows up to 8.0X, with a
   bar and brackets; we stop where there is still something to see, and show four corners moving out as the zoom grows.
-- **Density** starts at Normal. At High (stock's default) a very dark picture needs about 18.2 s of head supply, as in stock,
-  and `apx` stops at 18 s: the print would end early with a printer error.
+- **Density** starts at High, what this camera's own settings had (its flash dump), so that prints are as dark as they were.
+  The stock firmware's "Default setting" chooses Normal (and dots). `CAMERA.CFG` on the card keeps the density it was written
+  with. At High a nearly black photo takes about 18 s of head supply (17.8 s in the emulator), so `apx` stops at 19.5 s here
+  and not at 18; the pulses are stock's, which has no limit.
 - **Printing** takes 13 to 16 s. Between two lines, with the strobe low, `apx` calls a function of the program's
   (`Printer::print_with`): it reads the keys and uncovers a few columns of the photo, about 1 ms, and is told not to draw
-  when the job is heading past 17 s. Pulses and their lengths are unchanged. The screen driver therefore writes, on its own
+  when the job is heading past 18.5 s. Pulses and their lengths are unchanged. The screen driver therefore writes, on its own
   pins only, while the head's supply is on. There is no live picture while printing: a frame's conversion costs most of a
   line's 28 ms, and the sensors' I2C is on the head's clock and data pins.
 - **Saving** while the sensors capture has not been tried on the camera.

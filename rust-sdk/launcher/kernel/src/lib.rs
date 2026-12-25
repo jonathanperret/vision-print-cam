@@ -6,7 +6,8 @@
 //! ../../../jt5295, without its start: whatever is kept in variables starts from zero here.
 //!
 //! While a program runs, the kernel stays in RAM. The program ends by going to `kernel_return`, which loads again whoever started it: the
-//! launcher, or the camera application; the one in the flash comes back by a restart (record.rs).
+//! launcher, or the camera application, from the card (`home`) or from the flash (flash.rs). If its starter gave a message, the screen shows it meanwhile
+//! (screen.rs).
 #![no_std]
 #![feature(asm_experimental_arch)]
 
@@ -14,7 +15,9 @@ mod api;
 mod app;
 mod elf;
 mod fat;
+mod flash;
 mod record;
+mod screen;
 
 use api::{Entry, Error, MORE};
 use app::Program;
@@ -23,7 +26,13 @@ use core::ptr::addr_of_mut;
 use elf::RAM_END;
 use fat::{Block, Disk, File, Folder, Volume};
 use jt5295::{clock, pm, sd, sd::Card, spr::fixed, time, watchdog};
-use record::Record;
+use record::{Message, Record, SAYS};
+
+/// Free memory once a program has ended, above what is loaded from the flash and below the stack. What is loaded from the card may lie over it.
+///   +0x0000  the kernel's variables as the program left them: the message
+///   +0x2000  the message's picture (screen.rs)
+///   +0x6000  the flash's data (flash.rs)
+const WORK: u32 = 0x0239_0000;
 
 struct Kernel {
     card: Card,
@@ -36,6 +45,8 @@ struct Kernel {
     size: u32,
     good: bool,
     returned: bool,
+    /// The message is on the screen, and its light on.
+    shown: bool,
     found: Entry,
 }
 // All zero: kernel_return clears it, and kernel.ld makes sure that no variable starts otherwise.
@@ -49,6 +60,7 @@ static mut KERNEL: Kernel = Kernel {
     size: 0,
     good: false,
     returned: false,
+    shown: false,
     found: Entry::EMPTY,
 };
 impl From<sd::Error> for Error {
@@ -81,10 +93,15 @@ fn kernel() -> &'static mut Kernel {
 unsafe extern "C" {
     /// The kernel's first byte (../../launcher.ld): the only name that comes from outside.
     static __kernel_start: u8;
-    fn kernel_jump(stack: u32, entry: u32) -> !;
+    fn kernel_jump(stack: u32, entry: u32, r7: u32, r8: u32) -> !;
     fn kernel_return() -> !;
     /// The end of the code and constants (../kernel.ld).
     static __kernel_fixed_end: u8;
+    /// The loader (../kernel.ld).
+    static __loader_start: u8;
+    static __loader_end: u8;
+    /// The variables, a message in their place while a program runs.
+    static mut __kernel_variables: u8;
 }
 fn kernel_start_address() -> u32 {
     &raw const __kernel_start as u32
@@ -93,6 +110,10 @@ fn kernel_start_address() -> u32 {
 /// At the kernel's first byte.
 #[unsafe(link_section = ".record")]
 static mut RECORD: Record = Record::EMPTY;
+
+fn loader_sum() -> u32 {
+    record::sum(&raw const __loader_start as u32, &raw const __loader_end as u32)
+}
 
 fn code(result: Result<(), Error>) -> u32 {
     match result {
@@ -198,8 +219,14 @@ pub extern "C" fn kernel_returned(cluster: &mut u32, size: &mut u32) -> u32 {
     0
 }
 
+/// Whether the message of the last start is on the screen: only after `kernel_returned` has said yes.
 #[unsafe(no_mangle)]
-pub extern "C" fn kernel_start(stack: u32, home: u32) -> ! {
+pub extern "C" fn kernel_shown() -> u32 {
+    kernel().shown as u32
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn kernel_start(stack: u32, home: u32, message: Option<&Message>) -> ! {
     let k = kernel();
     if !k.good {
         restart();
@@ -213,23 +240,51 @@ pub extern "C" fn kernel_start(stack: u32, home: u32) -> ! {
     if load(k, k.cluster, k.size).is_err() {
         restart() // the menu is gone
     }
-    let end = &raw const __kernel_fixed_end as u32;
-    Record { end, back: kernel_return as *const () as u32, stack, cluster: k.cluster, size: k.size, home, ..Record::EMPTY }.put();
-    leave(k, stack, unplugged)
+    let (entry, cluster, size) = (k.program.header.entry, k.cluster, k.size);
+    leave(k, unplugged);
+    // From here on the variables are of no use. (The message is on the caller's stack, which nothing was loaded over.)
+    let end = match message {
+        Some(message) => unsafe {
+            let there = &raw mut __kernel_variables as *mut Message;
+            memcpy(there as *mut c_void, message as *const Message as *const c_void, size_of::<Message>());
+            let words = there.add(1) as *mut u32;
+            words.write_volatile(loader_sum());
+            words.add(1).write_volatile(SAYS);
+            words.add(2) as u32
+        },
+        None => &raw const __kernel_fixed_end as u32,
+    };
+    Record { end, back: kernel_return as *const () as u32, stack, cluster, size, home, ..Record::EMPTY }.put();
+    unsafe { kernel_jump(stack, entry, 0, 0) }
 }
 
 /// The end of a program: loads the menu (or the camera application) below the kernel and starts it. `kernel_return` has cleared the kernel's variables.
 #[unsafe(no_mangle)]
 extern "C" fn kernel_returned_to() -> ! {
     let record = unsafe { addr_of_mut!(RECORD).read_volatile() };
-    if record.home == record::HOME_FLASH {
-        restart();
-    }
-    // As in the file, which it is about to be compared with.
-    unsafe { addr_of_mut!(RECORD).write_volatile(Record::EMPTY) };
     let k = kernel();
     watchdog::poll();
     let unplugged = unplug();
+    let fixed_end = &raw const __kernel_fixed_end as u32;
+    let message = WORK as *const Message;
+    // A program made before the loader had its place has put its stack there: then as without a message.
+    let loader = record.end > fixed_end && unsafe { (message.add(1) as *const u32).read_volatile() } == loader_sum();
+    if loader {
+        k.shown = screen::show(unsafe { &*message });
+    }
+    if record.home == record::HOME_FLASH {
+        // without the message, whose place is taken
+        Record { end: fixed_end, ..record }.put();
+        if !loader || flash::load(&mut k.program).is_err() {
+            restart();
+        }
+        (k.cluster, k.size, k.returned) = (record.cluster, record.size, true);
+        leave(k, unplugged);
+        // as the starter does: `SPIB`, and the power chip's control word, which says whether the clock's alarm has come
+        unsafe { kernel_jump(record.stack, k.program.header.entry, 0x5350_4942, fixed::read::<0x88e0>()) }
+    }
+    // As in the file, which it is about to be compared with.
+    unsafe { addr_of_mut!(RECORD).write_volatile(Record::EMPTY) };
     if home(k, record.home).is_err() {
         put_away(k);
         if record.home == record::HOME_CAMERA {
@@ -241,7 +296,8 @@ extern "C" fn kernel_returned_to() -> ! {
         }
     }
     (k.cluster, k.size, k.returned) = (record.cluster, record.size, true);
-    leave(k, record.stack, unplugged)
+    leave(k, unplugged);
+    unsafe { kernel_jump(record.stack, k.program.header.entry, 0, 0) }
 }
 
 /// Loads what comes after a program.
@@ -294,13 +350,12 @@ fn put_away(k: &mut Kernel) {
     watchdog::stop();
 }
 
-/// Goes to what was loaded, 100 ms after the USB was unplugged.
-fn leave(k: &mut Kernel, stack: u32, unplugged: u32) -> ! {
+/// The last things before what was loaded is entered, 100 ms after the USB was unplugged.
+fn leave(k: &mut Kernel, unplugged: u32) {
     while time::ticks().wrapping_sub(unplugged) < const { time::ms(100) } {
         watchdog::poll();
     }
     put_away(k);
-    unsafe { kernel_jump(stack, k.program.header.entry) }
 }
 
 /// The camera starts again, with what its flash holds: 0x02027f7c.
@@ -322,7 +377,12 @@ core::arch::global_asm!(
     "l.ori r3,r3,lo(__kernel_variables)",
     "l.movhi r4,hi(__kernel_end)",
     "l.ori r4,r4,lo(__kernel_end)",
-    "1: l.sw 0(r3),r0",
+    // the message, if there is one, first goes to free memory
+    "l.movhi r5,{work}",
+    "1: l.lwz r6,0(r3)",
+    "l.sw 0(r5),r6",
+    "l.sw 0(r3),r0",
+    "l.addi r5,r5,4",
     "l.addi r3,r3,4",
     "l.sfne r3,r4",
     "l.bf 1b",
@@ -331,6 +391,7 @@ core::arch::global_asm!(
     "l.nop",
     ".size kernel_return,.-kernel_return",
     ".text",
+    work = const WORK >> 16,
 );
 
 // Writes the data cache back and empties it, 4 KB at a time, puts both caches off, and goes. No memory is used from the first line on.
@@ -340,23 +401,25 @@ core::arch::global_asm!(
     ".global kernel_jump",
     ".type kernel_jump,@function",
     "kernel_jump:",
-    "l.movhi r5,{start}",
-    "l.movhi r6,{end}",
-    "l.addi r8,r0,255",
-    "1: l.mtspr r0,r8,0x181c",
-    "l.mtspr r0,r5,0x180c",
-    "l.mtspr r0,r8,0x181c",
-    "l.mtspr r0,r5,0x1814",
-    "l.addi r5,r5,4096",
-    "l.sfne r5,r6",
+    "l.movhi r11,{start}",
+    "l.movhi r13,{end}",
+    "l.addi r15,r0,255",
+    "1: l.mtspr r0,r15,0x181c",
+    "l.mtspr r0,r11,0x180c",
+    "l.mtspr r0,r15,0x181c",
+    "l.mtspr r0,r11,0x1814",
+    "l.addi r11,r11,4096",
+    "l.sfne r11,r13",
     "l.bf 1b",
     "l.nop",
-    "l.mfspr r7,r0,0x1800",
-    "l.andi r7,r7,0xfffe",
-    "l.mtspr r0,r7,0x1800",
-    "l.mfspr r7,r0,0x2000",
-    "l.andi r7,r7,0xfffe",
-    "l.mtspr r0,r7,0x2000",
+    "l.mfspr r11,r0,0x1800",
+    "l.andi r11,r11,0xfffe",
+    "l.mtspr r0,r11,0x1800",
+    "l.mfspr r11,r0,0x2000",
+    "l.andi r11,r11,0xfffe",
+    "l.mtspr r0,r11,0x2000",
+    "l.ori r7,r5,0",
+    "l.ori r8,r6,0",
     "l.ori r1,r3,0",
     "l.jr r4",
     "l.nop",

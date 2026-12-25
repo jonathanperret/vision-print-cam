@@ -11,7 +11,7 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | How big is the on-chip RAM, and does it repeat? | parts in use only ([memory-map](soc/memory-map.md)) | Camera: write marks upwards from the last known address, on a program that uses none of it |
 | How long do an interrupt's entry and exit take while the capture, sound or the card use the RAM, or through vector `0x80`? | idle and with the screen: [interrupts](soc/interrupts.md) | Camera: timer 1 interrupt that reads its own count, with each block running |
 | What do the RAM chip's bandwidth and its order of access (`0x92a4`…) allow? | each user has a priority | Camera: a copy loop timed with each block on, then with the fields changed |
-| What are the factory words, are they the same on two cameras? | how the ROM reads them | Camera: read `0x4fa4`, `0x4fa8`, `0x4fac` before anything overwrites them |
+| Are the factory words the same on two cameras? | how the ROM reads them; one camera has `00000000`, `00000043`, `ce000000` ([clocks-power](soc/clocks-power.md)) | Another camera: read `0x4fa4` (XOR `5e0651f1`), `0x4fa8`, `0x4fac` before anything overwrites them |
 | Does the BootROM start from the card if the flash holds no valid header? | by its code, yes, third in order; with a valid flash it does not | Camera with a flash that can be lost, or one whose flash select is held off |
 | Does a program stored scrambled start (header flags 7 and 1), from the flash and from a card? | [boot](soc/boot.md#the-header) | From the flash the code does it, tried in the emulator only. From a card it cannot: the key does not change a card's data ([cardkey.py](../../re/bootrom-hidden/cardkey.py), camera). Camera with a flash that can be lost: a scrambled image |
 

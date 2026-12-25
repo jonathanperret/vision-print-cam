@@ -50,6 +50,16 @@ it. If changes were lost there, the menu would have stripes; the camera's has no
 had changed there would overwrite it: drop the range before the DMA too, as our drivers and the stock ones do. What is left for `0x1804`, whose
 routine (`0x020274c0`) nothing calls, is to drop without writing back; not tried.
 
+## The BootROM's first KiB, and the memory copy channels
+
+Read on the camera on 2026-12-24 with `romread` (in Git up to `f384c67`; run by the session that had the camera). The ROM's first KiB, `0x100000..0x1003ff`, gives
+zeros by loads, data cache on or off, while the second KiB is as in the dump. The chip's memory copy channels (`0x8900`, `0x8910`, `0x8920`) do not
+read the ROM at all: not done after 10 ms, nothing written. So we know no way to read the hidden KiB.
+
+From RAM to RAM, channels 0 and 1 copied 2 KiB right as `romread` drove them; channel 2 did not. After the copies that did not end, no program launched next
+found the card, until a watchdog restart; that a stuck channel is the reason is a guess. Nothing of ours uses the channels: whoever starts to must
+not leave a copy unfinished, nor give one the ROM as its source.
+
 ## Speed
 
 A load or store takes 1 cycle itself, then keeps the memory busy while the CPU goes on: 3 cycles in all from the start of the access (on-chip RAM: 2, but

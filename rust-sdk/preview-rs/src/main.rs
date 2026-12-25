@@ -4,7 +4,7 @@
 //! frame at the panel's tearing-effect event. The text is drawn with embedded-graphics instead of preview's 5 x 7 font.
 //!
 //! Keys: SHUTTER or M  other sensor            BACK  keep a copy of the next frame (fetch_frame.py reads it)
-//!       UP            print the report again  DOWN  print the status lines      POWER held 3 s  the end          PRINT  nothing
+//!       UP            print the report again  DOWN  print the status lines      POWER held 2 s  the end          PRINT  nothing
 //!
 //! Nothing here touches the flash, the SD card or the printer.
 #![no_std]

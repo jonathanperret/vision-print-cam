@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs check suites of our programs in the emulator, by name or all, and says which failed. The whole lot is meant for GitHub
 # (.github/workflows/checks.yml). Host only, nothing talks to a camera.
-#   tools/checks.sh [NAME...]      demo devices camera-app drive windup pagaille launcher pd1000 wasm browser
+#   tools/checks.sh [NAME...]      demo devices camera-app drive windup pagaille launcher pd1000 cold flashboot flashwrite flashtest wasm browser
 # Needs: emu built (cargo build --release -p vpcemu), devices, media and camera too (cargo vpc build devices media camera), python3 with pillow. Output: checks-out/NAME.txt
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$PWD OUT=$PWD/checks-out; mkdir -p "$OUT"
@@ -11,12 +11,12 @@ EXPECTED='problems: none'
 # (Not the stock firmware's own start-up sound, in the line at 02113aa0.)
 export VPCEMU_CACHE_CONTENTS=1
 bad=0
-[ $# -gt 0 ] || set -- demo devices camera-app drive windup pagaille launcher pd1000 wasm browser
+[ $# -gt 0 ] || set -- demo devices camera-app drive windup pagaille launcher pd1000 cold flashboot flashwrite flashtest wasm browser
 for name in "$@"; do
     case $name in
         demo) dir=rust-sdk/demo run="./run-emu.sh panic" ;;
         cold) dir=rust-sdk/jt5295 run=./run_cold_checks.sh ;;
-        devices|camera-app|drive|windup|pagaille|launcher|pd1000) dir=rust-sdk/$name run=./run_emu_checks.sh ;;
+        devices|camera-app|drive|windup|pagaille|launcher|pd1000|flashboot|flashwrite|flashtest) dir=rust-sdk/$name run=./run_emu_checks.sh ;;
         wasm) dir=emu run="node tools/program-check.mjs" ;;
         browser) dir=emu run="node tools/browser-check.mjs $OUT/browser" ;;
         *) echo "no suite $name"; exit 2 ;;

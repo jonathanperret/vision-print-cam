@@ -16,11 +16,11 @@ Everything passes in the emulator, which was itself written from the C drivers i
 |---|---|---|
 | P1 | `demo`, launched with the Python tools: colours, menu, sound, keys; then `apxd.py info`, `logs`, `reboot` | start-up, clock change, screen, tearing line, speaker, debug link |
 | P2 | The same with `cargo vpc launch` and `cargo vpc apxd` through the Python broker, once from the stock firmware and once from a running program | the host tools in Rust |
-| P3 | `launcher`: list, start a program, POWER held 3 s to come back | the kernel, reading the card |
+| P3 | `launcher`: list, start a program, POWER held 2 s to come back | the kernel, reading the card |
 | P4 | `devices`: both lenses, a photo saved, the USB disk written from the Mac and ejected, the webcam opened, closed, resized, with sound; pull the card out once | sensors, card writes, USB. The C driver reset a silent webcam endpoint once a second; ours does not: a picture that freezes for good is the sign it was needed |
 | P5 | `devices`: print a photo; `windup`: its sheet | printer timing without the C code around it |
 | P6 | `media`: record and play a film, the microphone; then an exFAT card | filming ran in `camera-app` (2026-12-24, build `6ccfbc0d2634f83d`: films of 12, 26 and 12 s, 17 pictures a second, one wait of 251 ms, the others 91 ms at most, no card error); still to do: playing, sound rate, exFAT |
-| P8 | (ran, 2026-12-24: the nine levels, their loading times, saving, a recorded game: `doom/image/README.md`) `doom/image/doom.elf` by hand: UP + SHUTTER + BACK or M, loading a saved game from the menu, POWER held 3 s with its gauge | the key readings, whose limits are about 4 counts apart; the way back to the launcher |
+| P8 | (ran, 2026-12-24: the nine levels, their loading times, saving, a recorded game: `doom/image/README.md`) `doom/image/doom.elf` by hand: UP + SHUTTER + BACK or M, loading a saved game from the menu, POWER held 2 s with its gauge | the key readings, whose limits are about 4 counts apart; the way back to the launcher |
 | P7 | `cargo vpc broker` in place of `camusb.py` (needs the owner's sudo), then `cargo vpc camdump` | after this the Python tools can go |
 
 ## The CPU itself (background: `re/cpu.md`)
@@ -28,7 +28,7 @@ Everything passes in the emulator, which was itself written from the C drivers i
 C1 to C7 **done on 2026-12-23**: `re/cpu.md`. Left: C8, the vendor's own opcodes, only if they are ever needed (`c-programs/cputests/run.py --cust`, in Git up to commit `66027d4`).
 Launching from stock mode worked every time that day; sending a running image back to the loader is what left the camera black (last section).
 
-- **What the cache operations do** (RAM only, a few seconds, nobody at the camera). On a buffer of our own, compared through a memory copy channel, which sees
+- **What the cache operations do** (RAM only, a few seconds, nobody at the camera). On a buffer of our own, compared through memory copy channel 0 or 1 (RAM to RAM they work, `re/cpu.md`), which sees
   the RAM: does `0x1814` write changed lines back (we think so); does `0x1804` lose them; does `0x180c` leave the lines in the cache; do these work with
   the data cache off; does `0x2008` = 0 do anything with the instruction cache on; which of two ways is replaced. All are inferred in the emulator
   (`emu/README.md`, "What the caches hold").
@@ -65,13 +65,13 @@ Copy `rust-sdk/camera-app/build/camera.elf` and `rust-sdk/launcher/build/launche
 | # | What | How | Tells |
 |---|---|---|---|
 | A1 | Start a program | menu, Applications, choose one, SHUTTER | the kernel carried by the camera program loads and starts it |
-| A2 | Come back | hold POWER 3 s in that program, let go | the camera's menu returns, Applications chosen |
+| A2 | Come back | Hold POWER 2 s in that program, let go | the camera's menu returns, Applications chosen |
 | A3 | Again, and another program | A1, A2 twice more | the kernel stays good |
 | A4 | Turn off | in the menu, hold POWER | the camera turns off (or goes to the launcher if that started it) |
 
 ## To the USB loader after a start from the flash (background: `re/cold-start.md`)
 
-The application in the flash (`23bc932089652388`) does not reach the loader (2026-12-25). The corrected hand-over can be tried with no flash
+**Done, 2026-12-25: from the corrected application the loader answered in 1.09 s.** The one before it (`23bc932089652388`) does not reach the loader. The corrected hand-over can be tried with no flash
 write, since a program started from Applications is given the same stack as the one in the flash:
 
 | # | What | How | Tells |
@@ -81,6 +81,15 @@ write, since a program started from Applications is given the same stack as the 
 | L3 | Start it | menu, Applications, `camera`, SHUTTER | the same menu again, now the corrected build running from RAM |
 | L4 | To the loader | `.venv/bin/python tools/ramlaunch.py --who SESSION --what "loader fix" rust-sdk/demo/build/demo.elf` | **`1908:3319` usable within a second or two and the demo starts**: fixed. Six seconds of nothing and the flash's application again: not this cause |
 | L5 | Without the fix, as a control | power off and on, then L4 at once | fails as on 2026-12-25 |
+
+## The update with the wait before autostart.elf (background: `re/flash-replacement.md`, "The next update")
+
+| # | What | How | Tells |
+|---|---|---|---|
+| U1 | From RAM, `camera.elf` build `4441dd8260715fb6` | menu, a photo, a program started and left, switched off | the update as a whole; the wait itself ran on the camera in another build of the same sources (10 times out of 10) **Done, 2026-12-25** |
+| U2 | From RAM, a card with `APPS/autostart.elf` | started alone; with PRINT held; `tools/camtest.py --who SESSION stay` | program; menu; menu **Done, 2026-12-25, but for PRINT held by a finger** |
+| U3 | Installed | the starter's time comes before the wait: PRINT held at power-on, POWER let go at once | menu; with POWER held too, PRINT is not seen and the program starts |
+| U4 | Installed, that card | cable plugged in with the camera off; the program left with POWER; switched off, then POWER | program; menu; program again |
 
 ## Back to the launcher
 

@@ -2,7 +2,7 @@
 
 The BootROM holds about 26 KiB at `0x100000` (the last code and data are at `0x1069xx`). Its first KiB, `0x100000..0x1003ff`, reads as zeros: by loads with the cache on or off, through the ROM's
 own read helper (`0x102620`, so code running in the ROM reads zeros too), and the chip's copy channels cannot read the ROM at all
-(`rust-sdk/romread`, 2026-12-24). `dumps/bootrom.bin` therefore has zeros there. The readable part calls into it
+(`rust-sdk/romread`, 2026-12-24; in Git up to `bbe8404`). `dumps/bootrom.bin` therefore has zeros there. The readable part calls into it
 (`l.jal 0x100174`, `0x100198`, `0x1001c4`; the reset stub at `0x104864` goes to `0x100300`), so it holds code.
 
 On 2026-12-25 we worked out what that code does without reading it, on the second camera (chip `5e4015`), from RAM only.
@@ -158,7 +158,7 @@ the next. The first word read by DMA is XORed with the key itself, so this hides
   - second, S+4: the word at H+16, whose low half is also the CRC the ROM compares;
   - third, S+8: with bit 1, H+20 ^ H+24 ^ H+28 (the last two are also the flash's read settings, so H+20 is the free one); without it, what the port
     `0x9940` gave at the start-up, ^ `0x5e0651f1` (`0x1039d0`, `0x100b84`, `0x100bbc`). By the use of the three words
-    it gives, they are set at the factory ([clocks-power.md](../docs/hardware/soc/clocks-power.md)); their values, and whether two chips have the same, are **not known**.
+    it gives, they are set at the factory ([clocks-power.md](../docs/hardware/soc/clocks-power.md)); the first is 0 on one camera, so the third part is there `0x5e0651f1`; whether two chips have the same is **not known**.
   So with bit 1 the whole key is in the header, in plain; without it, two of the three parts are.
 - The flags say what `0x100174` does before a read (bits 0, 1: 2 = make the key, switch on) and `0x100198` after it (bits 2, 3: 2 = switch off). Code in a
   header can use them too: a word of the stock one's data, at `0x84`, is the flags for the bootstrap's read.
@@ -197,7 +197,9 @@ the same in effect (`l.ori` for `l.addi`, `l.lws` for `l.lwz`, operands exchange
 
 ## Still open
 
-- The three words, factory settings by their use, that the start-up reads from the port `0x9940..0x9948` (`0x1039d0`), of which the first, XORed with `0x5e0651f1`, is the key passed to `0x100bbc`: not read on the camera.
+- Whether two cameras have the same factory words (the port `0x9940..0x9948`, `0x1039d0`). On one 211646 (read 2026-12-25 from the ROM's copies in RAM, `0x4fa4`, `0x4fa8`, `0x4fac`; the port itself was
+  not asked again): `00000000`, `00000043`, `ce000000`. The first copy holds `5e0651f1`: the word is kept already XORed with that constant (`0x100b84`), and that is the key's third part when the header does not give it.
+  On such a camera nothing in the key is secret.
 - What `0x10006c` is for. "Data" is doubtful: no program can read them as such. The KiB's own load at
   `0x100088`, entered with r3 = the address less 4, gives the true words of the readable ROM and zeros for eight words of the KiB, these two
   among them (`bootrom-hidden/inside.py`, camera, 2026-12-25). Nothing in the readable ROM jumps to them, holds their address or builds it, and nor

@@ -18,7 +18,7 @@ A file for another camera is refused.
 
 Needs the broker (`broker`, as root) and the camera on, with a card it accepts, plugged in; --dry-run needs neither. An image that keeps
 the card as a USB disk is sent to the loader by a vendor request; --scsi uses the stock command 0xDA through the broker instead.
-To get the stock firmware back afterwards: hold POWER 3 s, `apxd reboot`, or unplug and power-cycle.";
+To get the stock firmware back afterwards: hold POWER 2 s, `apxd reboot`, or unplug and power-cycle.";
 
 const WRITE_CHUNK: usize = 0x200;
 
@@ -180,7 +180,7 @@ pub fn main(host: &Host, args: &[String]) -> Outcome {
     if !watch(host, seconds) {
         println!("the image did not answer over USB in {seconds} s; look at the screen");
     }
-    println!("Look at the screen. To return to the stock firmware: hold POWER 3 s, or unplug and power-cycle.");
+    println!("Look at the screen. To return to the stock firmware: hold POWER 2 s, or unplug and power-cycle.");
     Ok(0)
 }
 

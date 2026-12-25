@@ -120,7 +120,7 @@ impl<H: Host> Emu<H> {
         if self.pm_phase == 0 {
             self.pm_address = value as u8;
             self.pm_out = 0;
-        } else if matches!(self.pm_address, 0xe0 | 0xf0 | 0x52 | 0x53) {
+        } else if matches!(self.pm_address, 0xe0 | 0xf0 | 0x51 | 0x52 | 0x53) {
             self.pm_clock(value as u8);
         } else if self.pm_phase == 1 {
             if self.pm_address & 1 != 0 {
@@ -146,7 +146,7 @@ impl<H: Host> Emu<H> {
     }
 
     // The chip's clock and its few bytes of memory, as the stock firmware uses them (0x0202a854, 0x0202a8dc, 0x0202a71c, 0x0202a7b8):
-    // e0 reads a count of seconds (4 bytes, high first), f0 sets it; 52 and 53 read and write the memory, an address first.
+    // e0 reads a count of seconds (4 bytes, high first), f0 sets it; 51 sets the alarm, a count too; 52 and 53 read and write the memory, an address first.
     // That the count goes on by itself at one a second is **invented** from how the firmware uses it.
     fn pm_clock(&mut self, value: u8) {
         let n = self.pm_phase - 1;
@@ -158,6 +158,12 @@ impl<H: Host> Emu<H> {
                 b[n as usize & 3] = value;
                 self.rtc = u32::from_be_bytes(b).wrapping_sub(seconds);
             }
+            0x51 => {
+                let mut b = self.alarm_at.to_be_bytes();
+                b[n as usize & 3] = value;
+                self.alarm_at = u32::from_be_bytes(b);
+                self.alarm_set = n == 3;
+            }
             _ if n == 0 => self.pm_ram_at = value,
             command => {
                 let at = (self.pm_ram_at as u32 + n - 1) as usize % self.pm_ram.len();
@@ -168,6 +174,16 @@ impl<H: Host> Emu<H> {
                 }
             }
         }
+    }
+
+    // Bit 1 of 0x88e0 once the count has reached the alarm, while bits 0x21 of register 0x58 are set; a 1 written to bit 1 of
+    // 0x88e4 clears it. The camera's waking was seen; that the bit comes of those two register bits is **invented**.
+    fn alarm_poll(&mut self) -> u32 {
+        let now = self.rtc.wrapping_add((self.now_ps() / 1_000_000_000_000) as u32);
+        if self.alarm_set && self.pm[0x58] & 0x21 == 0x21 && now >= self.alarm_at {
+            (self.alarm_set, self.alarm_pending) = (false, true);
+        }
+        (self.alarm_pending as u32) << 1
     }
 
     /// The chip as a stock firmware that has run leaves it, its clock at `seconds` since 2000: for a program launched into RAM.
@@ -329,17 +345,21 @@ impl<H: Host> Emu<H> {
         if n == 0 {
             self.flash_command = out;
             self.flash_address = 0;
-            if !matches!(out, 0x9f | 0x05 | 0x06 | 0x03 | 0x02 | 0x20) && !(self.stock.is_some() && matches!(out, 0xd8 | 0xc7 | 0x60)) && self.log_once(16, out) {
+            if !matches!(out, 0x9f | 0x05 | 0x35 | 0x06 | 0x03 | 0x02 | 0x20) && !(self.stock.is_some() && matches!(out, 0xd8 | 0xc7 | 0x60)) && self.log_once(16, out) {
                 elog!(self, "SPI flash command {:02x} is not modelled", out);
             }
-            if out == 0x06 {
+            // a busy chip takes nothing but the reading of its status
+            if self.now_ps() < self.flash_busy_until && !matches!(out, 0x05 | 0x35) {
+                self.flash_command = 0;
+            } else if out == 0x06 {
                 self.flash_wel = true;
             }
             return input;
         }
         match self.flash_command {
             0x9f => input = self.flash_id[((n - 1) % 3) as usize] as u32,
-            0x05 => input = if self.flash_wel { 2 } else { 0 },
+            0x05 => input = self.flash_status[0] as u32 | if self.flash_wel { 2 } else { 0 } | (self.now_ps() < self.flash_busy_until) as u32,
+            0x35 => input = self.flash_status[1] as u32,
             0x03 => {
                 if n <= 3 {
                     self.flash_address = self.flash_address << 8 | out;
@@ -350,24 +370,45 @@ impl<H: Host> Emu<H> {
                         Some(flash) => flash[a] as u32,
                         None => 0xff,
                     };
+                    if let Some((at, bit, crate::FlashFault::Weak)) = self.flash_fault {
+                        if a == at as usize && input & 1 << bit == 0 {
+                            self.flash_fault_reads += 1;
+                            input |= (self.flash_fault_reads & 1) << bit;
+                        }
+                    }
                 }
             }
             0x02 => {
                 if n <= 3 {
                     self.flash_address = self.flash_address << 8 | out;
-                } else if self.flash_wel && !self.guard_flash() {
+                } else if self.flash_wel && !self.guard_flash() && !self.flash_locked && self.flash_status[0] & 0x1c == 0 {
                     let a = (self.flash_address % FLASH_SIZE) as usize;
                     self.flash_address = self.flash_address.wrapping_add(1);
-                    self.flash_mut()[a] &= out as u8;
+                    let mut value = out as u8;
+                    if let Some((at, bit, crate::FlashFault::WontClear)) = self.flash_fault {
+                        value |= ((a == at as usize) as u8) << bit;
+                    }
+                    self.flash_mut()[a] &= value;
+                    self.flash_busy_until = self.now_ps() + self.flash_times.1;
                 }
             }
             0x20 => {
                 if n <= 3 {
                     self.flash_address = self.flash_address << 8 | out;
                 }
-                if n == 3 && self.flash_wel && !self.guard_flash() {
+                if n == 3 && self.flash_wel && !self.guard_flash() && !self.flash_locked && self.flash_status[0] & 0x1c == 0 {
                     let start = (self.flash_address % FLASH_SIZE & !0xfff) as usize;
+                    let kept = match self.flash_fault {
+                        Some((at, bit, crate::FlashFault::WontSet)) if at as usize & !0xfff == start => {
+                            Some((at as usize, self.flash_mut()[at as usize] | !(1 << bit)))
+                        }
+                        _ => None,
+                    };
                     self.flash_mut()[start..start + 0x1000].fill(0xff);
+                    if let Some((at, value)) = kept {
+                        self.flash_mut()[at] &= value;
+                    }
+                    self.flash_busy_until = self.now_ps() + self.flash_times.0;
                     elog!(self, "SPI flash sector {:06x} erased (in the emulator's memory copy only)", self.flash_address & !0xfff);
                 }
             }
@@ -564,7 +605,8 @@ impl<H: Host> Emu<H> {
                 self.lcd_poll();
                 return self.sprv[i];
             }
-            0x88e0 => return self.sprv[i] & !8, // PM transfer never busy
+            // PM transfer never busy; the alarm; bit 21, external power (stock 0x0202aef4), with a computer on the cable
+            0x88e0 => return self.sprv[i] & !0xa | self.alarm_poll() | (self.usb.is_some() as u32) << 21,
             0x88ec => return self.pm_out as u32,
             0x908c => return 2, // UART: transmitter idle, nothing received
             0x9088 => return 0,
@@ -671,6 +713,7 @@ impl<H: Host> Emu<H> {
                 self.sprv[i] = v;
                 return;
             }
+            0x88e4 if v & 2 != 0 => self.alarm_pending = false,
             0x88ec => {
                 self.pm_byte(v & 255);
                 return;
@@ -737,6 +780,10 @@ impl<H: Host> Emu<H> {
                 if (v ^ old) & 0x4000 != 0 {
                     if self.stock.is_some() && v & 0x4000 != 0 {
                         self.stock_flash_deselect();
+                    }
+                    // a real chip drops the write enable latch when it has done a program or an erase
+                    if matches!(self.flash_command, 0x02 | 0x20) && self.flash_count > 3 {
+                        self.flash_wel = false;
                     }
                     self.flash_count = 0;
                 }

@@ -3,16 +3,16 @@
 Lists the programs (`.elf` files) in the memory card's `APPS` folder and starts the chosen one. The launcher itself is `build/launcher.elf`. It replaces the SDK's C
 example `sd-boot`.
 
-UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again, POWER held three seconds turns the camera off.
+UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again, POWER held 2 s turns the camera off.
 `APPS/AUTOBOOT.TXT` naming a file starts it after three seconds unless a key is pressed. The card is only read. Small and capital letters are
 the same everywhere: `demo.elf`, `DEMO.ELF`, `apps`, `autoboot.txt`.
 
 The camera application (`../camera-app`) carries this kernel too and starts programs with it, from its Applications page; those
 come back to `APPS/camera.elf`, or to the launcher if the card does not have it, or restart without either; the application in the
-flash comes back by a restart (the record's last word, `record.rs`).
+flash is unpacked again from there, or restarted if that fails (the record's last word, `record.rs`; "The loader" below).
 
 **Back from a program** (a gauge on the screen fills up meanwhile: `apx::Board::quit_asked`, `../apx/src/hold.rs`; DOOM has its own copy; not in `hello`, which does not use our
-library; emulator only so far): hold POWER for three seconds, then let go. The list returns about a second later, on the same program (1.0 s in the
+library; emulator only so far): hold POWER for two seconds, then let go. The list returns about a second later, on the same program (1.0 s in the
 emulator, whose card timing is invented). This needs a copy of `build/launcher.elf` as `APPS/launcher.elf`, also when the launcher itself was started
 from the clip or over USB, and of the same build as the one that was started; the list does not show it. Without it, the camera turns off instead.
 
@@ -44,8 +44,8 @@ Memory (`launcher.ld`), all at the top of the RAM:
 
 | From | What | In `launcher.elf` |
 |---|---|---|
-| `0x023f9000` | kernel, 28 KB, to the end (24,140 bytes used, 20,956 of them in the file) | yes |
-| `0x023e9000` | stack, 64 KB: the menu's, then the kernel's, then the program's, then the kernel's again | no |
+| `0x023f9000` | kernel, 28 KB, to the end (about 27 KB used, 23.8 of them in the file) | yes |
+| `0x023e9000` | stack, 64 KB: the menu's, then the kernel's, then the program's, then the kernel's again. A program made since 2026-12-25 uses the upper 56 KB only: the loader may be below | no |
 | `0x023b3000` | menu | yes |
 | `0x02327000` | variables, screen buffers, then the heap | no, but the variables are cleared |
 
@@ -74,6 +74,19 @@ A program sent over USB after the launcher has run may still find the kernel in 
 - A program may be anywhere in the RAM up to `0x023e9000`, where the stack starts; one that has data or cleared variables from there up is refused ("Needs the launcher's
   memory"). None of ours has any.
 - Memory a program uses but does not ask to have cleared (its stack, heap and picture buffers) holds whatever was there before.
+
+### The loader
+
+`kernel/src/flash.rs` and `screen.rs`, for which the kernel has no room: 7 KB at `0x023e9000`, linked with the kernel but a file of their own
+(`loader.bin`), which only the camera application carries and puts there when it starts a program, with a message for the screen. While the program
+runs, that message and the loader's checksum lie over the kernel's variables, of no use then. When the program ends, with POWER still down or not:
+
+- the program leaves its last picture lit (`Record::says`, `../apx/src/exit.rs`), and the kernel puts the message over its middle;
+- for the application in the flash (`HOME_FLASH`), the loader reads it from `0x083000` as the starter does, unpacks it at `0x02280000`, puts it in its
+  place, checks its checksum, and the kernel enters it with r7 = `SPIB`. The starter is not used. Anything wrong: a restart, through the starter;
+- the application keeps the message until its first picture (`lcd::already_up`), and does not set the panel up again.
+
+A program made before, whose stack is 64 KB, writes over the loader; the checksum says so, and the return is a restart as before.
 
 ## Checks
 

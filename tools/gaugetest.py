@@ -158,7 +158,7 @@ def hold(camera, program, seconds):
     except Exception:
         if seconds > 3:                                                 # held to the end: the program leaves; the launcher's log tells if it did
             return seen
-        # Never leave the key down: held for 3 s, it can turn the camera off.
+        # Never leave the key down: held for 2 s, it can turn the camera off.
         try:
             camera.connect(2)
             camera.write(address, up)

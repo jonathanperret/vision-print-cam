@@ -5,8 +5,8 @@ memory card**; the program may also be started with `cargo vpc launch`, but the 
 between two levels, 2.2 MB of RAM at most). Without the file, or without a card, the program says so and waits for it.
 
 Its source is our fork of the DOOM port,
-[Action_Digital_Kids_Camera_DOOM at commit `b85754d`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/b85754de690b4fbf09955c3f06819e6901fe7bd2) (branch `platform-keys`; GPL v2, see its LICENSE),
-built by this repository's [Makefile](Makefile); build `111161eafd13d85f`. The page's workflow does not build it, so both files are kept here.
+[Action_Digital_Kids_Camera_DOOM at commit `748a069`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/748a06983a160d8966a414a60f03d62f17aea43f) (branch `platform-keys`; GPL v2, see its LICENSE),
+built by this repository's [Makefile](Makefile); build `921d4eddfc3c177a`. The page's workflow does not build it, so both files are kept here.
 
 Saved games (the level, weapons and ammunition, as on the GBA; not the place in the level) and the settings are in `APPS/doom.sav`, which the game writes.
 
@@ -41,6 +41,6 @@ to the card. Measured there: 0.5 s to read what is always loaded, 0.2 to 0.4 s f
 any key brings the menu. Three speedruns of the episode match Chocolate Doom at every step (`tools/demo_compare.py` in the fork). They were made with the full game, whose E1M1
 differs from the shareware's: with this `doom.wad` they go wrong in the first level. A data file with the full game's E1M1 must not be put in Git.
 
-`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/b85754de690b4fbf09955c3f06819e6901fe7bd2/wad/README.md)
+`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/748a06983a160d8966a414a60f03d62f17aea43f/wad/README.md)
 says how it is made. `doom.elf` has the instrument table taken from the same game. DOOM is © 1993 id Software. The data is covered neither by the GPL nor by our licence; it is
 included on the strength of id Software's long-standing statement that the shareware data is freely distributable. The original `doom1.wad` is in the fork (`wad/`).

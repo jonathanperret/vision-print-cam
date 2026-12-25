@@ -108,6 +108,10 @@ fn usage() -> ! {
          \x20 --flash-id HEX        the flash chip's identity (default 5e4015, this project's camera; another 211646 has 856015)\n\
          \x20 --cache-contents      the caches hold their contents: old code and data are seen where the camera would (core/src/cache.rs) [VPCEMU_CACHE_CONTENTS=1]\n\
          \x20 --after-stock T       the same, and FILE.elf is launched from the stock firmware, T seconds after its power-on\n\
+         \x20 --flash-status HHHH   the flash chip's status registers 1 and 2; block protection bits stop programs and erases\n\
+         \x20 --flash-locked        the flash chip ignores programs and erases without saying so\n\
+         \x20 --flash-ms E,P        the flash chip is busy E ms after a sector erase, P ms after a page program (default 0)\n\
+         \x20 --flash-fault A:B:HOW bit B of the flash byte at A (hex) is wont-clear, wont-set or weak\n\
          \x20 --boot-card           without a program: start in the BootROM's card routine (with --sd), whatever is in the flash\n\
          \x20 --sram-noise          without a program: the on-chip RAM starts with noise too\n\
          \x20 --guard-boot          without a program: judge the writes as for a program (for our own flash images, not the stock one)\n\
@@ -372,6 +376,8 @@ fn main() {
     let mut usb_leave: Option<(u64, vpc_core::UsbLeave)> = None;
     let mut flash_out: Option<String> = None;
     let mut flash_id: Option<[u8; 3]> = None;
+    let mut flash_times = (0, 0);
+    let (mut flash_status, mut flash_locked, mut flash_fault) = (None::<[u8; 2]>, false, None);
     // the C copies' environment variables
     for (name, value) in std::env::vars() {
         let Some(key) = name.strip_prefix("VPCEMU_") else { continue };
@@ -575,6 +581,32 @@ fn main() {
                 lab_on = true;
             }
             "--flash-out" => flash_out = Some(value()),
+            "--flash-status" => {
+                let v = value();
+                let n = u16::from_str_radix(&v, 16).ok().filter(|_| v.len() == 4).unwrap_or_else(|| usage());
+                flash_status = Some(n.to_be_bytes());
+            }
+            "--flash-locked" => flash_locked = true,
+            "--flash-ms" => {
+                let v = value();
+                let ps = |s: &str| s.parse::<f64>().ok().filter(|&ms| (0.0..10_000.0).contains(&ms)).map(|ms| (ms * 1e9) as u64);
+                let Some((Some(erase), Some(page))) = v.split_once(',').map(|(e, p)| (ps(e), ps(p))) else { usage() };
+                flash_times = (erase, page);
+            }
+            "--flash-fault" => {
+                let v = value();
+                let mut part = v.split(':');
+                let at = part.next().and_then(|s| u32::from_str_radix(s, 16).ok()).filter(|&a| a < 0x20_0000);
+                let bit = part.next().and_then(|s| s.parse::<u8>().ok()).filter(|&b| b < 8);
+                let how = match part.next() {
+                    Some("wont-clear") => Some(vpc_core::FlashFault::WontClear),
+                    Some("wont-set") => Some(vpc_core::FlashFault::WontSet),
+                    Some("weak") => Some(vpc_core::FlashFault::Weak),
+                    _ => None,
+                };
+                let (Some(at), Some(bit), Some(how)) = (at, bit, how) else { usage() };
+                flash_fault = Some((at, bit, how));
+            }
             "--flash-id" => {
                 let v = value();
                 let n = u32::from_str_radix(&v, 16).ok().filter(|_| v.len() == 6).unwrap_or_else(|| usage());
@@ -615,6 +647,10 @@ fn main() {
     if let Some(id) = flash_id {
         emu.flash_id = id;
     }
+    if let Some(status) = flash_status {
+        emu.flash_status = status;
+    }
+    (emu.flash_locked, emu.flash_fault, emu.flash_times) = (flash_locked, flash_fault, flash_times);
     emu.verbose = verbose;
     emu.watch = watch;
     for (k, path) in trace_files.iter().enumerate() {
