@@ -1,9 +1,10 @@
 //! Which keys are down, several at once: the one place where it is decided, for every program. From bursts of readings.
 //! Arithmetic only, tested in `../ladder-test`; [`crate::multikeys::HeldKeys`] takes the readings.
 //!
-//! Told apart: every pair (DOWN and PRINT beside UP only if the camera's calibration has them), and of three keys all those without UP, and
-//! UP and SHUTTER with BACK or M. Not told: the other threes with UP, 1 to 2 counts from another combination, and anything beside POWER, which hides all
-//! the others. DOWN, SHUTTER and PRINT read nearly what SHUTTER and M do: what was down before decides.
+//! Told apart: every pair (DOWN and PRINT beside UP only if the camera's calibration has them), and of three keys all those without UP,
+//! UP and SHUTTER with BACK or M, and, if the calibration has both DOWN and PRINT beside UP, UP with any two of BACK, M, PRINT and DOWN but
+//! PRINT and DOWN. Not told: those (they read what UP and M do), UP and SHUTTER with DOWN or PRINT, and anything beside POWER, which hides
+//! all the others. DOWN, SHUTTER and PRINT read nearly what SHUTTER and M do: what was down before decides.
 //!
 //! With UP, the limits between two combinations were chosen on the first camera, where they worked for DOOM (2026-12-24). On another they are put at the same
 //! place between what its calibration says those two read.
@@ -29,6 +30,11 @@ const WITHOUT_UP: [KeySet; 26] = [
     M.with(PRINT).with(DOWN), M.with(PRINT), M.with(DOWN), M, PRINT.with(DOWN), PRINT, DOWN,
     KeySet::NONE,
 ];
+/// UP with none, one or two of the others, 1.8 counts apart at least on the second camera; the nearest is taken, on a camera steady enough for it.
+const WITH_UP: [KeySet; 10] = [
+    UP, UP.with(DOWN), UP.with(PRINT), UP.with(M), UP.with(M).with(DOWN), UP.with(M).with(PRINT), UP.with(BACK), UP.with(BACK).with(DOWN),
+    UP.with(BACK).with(PRINT), UP.with(BACK).with(M),
+];
 /// What one more key changing weighs against the distance: one count and a half.
 const CHANGE: u32 = 12;
 
@@ -47,6 +53,8 @@ struct Limits {
     up_print: Option<[u32; 2]>,
     /// DOWN beside UP, the same.
     up_down: Option<[u32; 2]>,
+    /// What [`WITH_UP`] reads, if the calibration has PRINT and DOWN beside UP: it is used in place of the three above.
+    with_up: Option<[u32; WITH_UP.len()]>,
     up_alone: u32,
     /// From here up SHUTTER is alone.
     shutter_alone: u32,
@@ -83,6 +91,7 @@ impl Limits {
                 let (down, up) = (down as u32 / 2, cal.value16(UP) as u32 / 2);
                 [cal.up_print16().map_or(down - COUNT, |print| (print as u32 / 2 + down) / 2), (down + up) / 2]
             }),
+            with_up: (cal.up_print16().is_some() && cal.up_down16().is_some()).then(|| WITH_UP.map(|keys| cal.value16(keys) as u32 / 2)),
             up_alone: place(130_00, up_m, UP),
             shutter_alone: place(251_50, SHUTTER.with(DOWN), SHUTTER),
             without_up: WITHOUT_UP.map(|keys| cal.value16(keys) as u32 / 2),
@@ -188,6 +197,19 @@ impl Decoder {
         }
         if v < l.up_end {
             self.up_seen |= v >= l.up_alone;
+            if let Some(values) = &l.with_up {
+                let nearest = (0..WITH_UP.len()).min_by_key(|&i| values[i].abs_diff(v)).unwrap_or(0);
+                let found = WITH_UP[nearest];
+                return if found == UP || found == UP.with(BACK) || found == UP.with(M) && self.up_seen {
+                    found
+                } else if !steady && self.keys.has(UP) && !self.keys.has(SHUTTER) {
+                    self.keys // on its way from one to another
+                } else if steady && self.up_seen {
+                    found
+                } else {
+                    UP
+                };
+            }
             // the key already found holds on a quarter of a count
             let from_print = l.up_print.map(|[from, _]| if self.keys.has(PRINT) { from - 2 } else if self.keys.has(M) { from + 2 } else { from });
             let print = from_print.is_some_and(|from| v >= from) && l.up_print.is_some_and(|[_, end]| v < end);

@@ -6,7 +6,7 @@
 //! - KEYS: the key ladder, live.
 //! - INFO: frame times, memory, sound and build figures.
 //!
-//! Keys: UP/DOWN choose, SHUTTER opens, BACK returns; POWER held 3 s ends the program, from any screen: back to the launcher, or off.
+//! Keys: UP/DOWN choose, SHUTTER opens, BACK returns; POWER held 2 s ends the program, from any screen: back to the launcher, or off.
 //! Nothing here touches the flash, the memory card, the image sensors or the printer.
 #![no_std]
 #![no_main]
@@ -79,7 +79,7 @@ impl Shell {
         println!("VPC-DEMO: {} (heap {} bytes in use)", SCREENS[n], apx::heap::stats().in_use);
     }
 
-    /// Starts a frame: the key events since the last one. POWER held 3 s ends the program from here.
+    /// Starts a frame: the key events since the last one. POWER held 2 s ends the program from here.
     pub fn begin(&mut self) -> Vec<KeyEvent> {
         apx::service();
         self.frame_start = Instant::now();
@@ -148,7 +148,6 @@ impl Shell {
     }
 
     fn leave(&mut self) -> ! {
-        apx::backlight(false);
         sound::melody(0, &GOODBYE, Wave::Triangle, 160);
         apx::time::delay_ms(400);
         apx::exit();

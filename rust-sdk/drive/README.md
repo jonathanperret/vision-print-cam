@@ -23,7 +23,7 @@ One key at a time is enough.
 | BACK, M | steer left, right. With lane help, within 60 m of a junction: choose the way (arrow at the top; the other key takes it back) | change the line (M on ROULER, REMORQUAGE: choose) |
 | SHUTTER | horn | choose |
 | PRINT | from behind, or from the driver's seat | change the line |
-| POWER | menu; held 3 s: the end, back to the launcher if it started the game, or else off | |
+| POWER | menu; held 2 s: the end, back to the launcher if it started the game, or else off | |
 
 Menu: TRAJET (BALADE: just drive; LIVRAISONS: fetch a parcel, bring it to another street, an arrow points there), CONDUITE (AIDE DE VOIE:
 you with lane help; SANS AIDE: without; AUTOMATIQUE: the car drives by itself), LUMIÈRE (day, dusk, night, a whole day in twelve
@@ -38,7 +38,7 @@ not stop at red lights: that is the driver's job. Running one costs a remark.
 The values of key pairs were measured on the camera (`re/keys/README.md`).
 
 - Which keys are down is the library's to say (`apx::decoder`, [re/keys](../../re/keys/README.md)): brake and steer, go and steer, and the horn with either. Until 2026-12-25 the game had
-  its own detection beside UP. PRINT and DOWN beside UP are told only on a camera whose calibration has them.
+  its own detection beside UP. PRINT and DOWN beside UP, and two keys beside UP, are told only on a camera whose calibration has them.
 - The keys are read all through the picture, after each thing drawn (`multikeys::Reader`: it takes a reading that has ended and starts the
   next, inlined, because the functions of the SDK called that often cost the instruction cache more than one frame per second). The horn follows the same keys as
   the rest (until 2026-12-25 it had its own test), 7 ms after the press in the emulator (5 to 13), and `apx::sound` starts a sound 2 ms ahead of the one being played, in what is already mixed.

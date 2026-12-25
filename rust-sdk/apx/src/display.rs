@@ -244,6 +244,8 @@ enum Last {
     /// Set 0 or 1 of [`PLANES`].
     Plain(usize),
     Turned,
+    /// One of the two of [`Display::planes_turned`].
+    TurnedRows,
 }
 
 /// The screen. Made by [`crate::Board::init`].
@@ -260,6 +262,8 @@ pub struct Display {
     stats: DisplayStats,
     /// [`Display::set_tear_free`].
     tear_free: bool,
+    /// The tearing-effect event has been looked for.
+    te_measured: bool,
 }
 
 impl Display {
@@ -274,7 +278,7 @@ impl Display {
             planes.y[i].fill(0);
             planes.vu[i].fill(128);
         }
-        let mut d = Display { last: Last::None, sent: Instant::now(), gauge: None, ready, cur: 0, table: [nv21::entry(0, 128, 128); 256], stats: DisplayStats::default(), tear_free: false };
+        let mut d = Display { last: Last::None, sent: Instant::now(), gauge: None, ready, cur: 0, table: [nv21::entry(0, 128, 128); 256], stats: DisplayStats::default(), tear_free: false, te_measured: false };
         d.set_palette(&Palette::black());
         d
     }
@@ -334,6 +338,57 @@ impl Display {
     /// Queues what was drawn in [`planes`](Self::planes), as [`present`](Self::present) does.
     pub fn present_drawn(&mut self) -> bool {
         self.ready && self.send_planes(self.cur)
+    }
+
+    /// For a program that makes its pictures itself and sends them all the time, without tearing: planes in the panel's own order for `rows` of the
+    /// screen (even, 224 at most), and their pitch. Column x is line 319 - x, from `rows.start` down; its chroma is line 159 - x / 2. There are two sets, so
+    /// that one is drawn while the other is sent. The rest of the screen stays as it is. `None` if the screen did not start or stays busy.
+    pub fn planes_turned(&mut self, rows: core::ops::Range<usize>) -> Option<(&'static mut [u8], &'static mut [u8], usize)> {
+        let pitch = (rows.len() + 31) & !31;
+        if !self.ready || rows.is_empty() || rows.end > HEIGHT || (rows.start | rows.end) & 1 != 0 || pitch > MOST_ROWS {
+            return None;
+        }
+        if !matches!(self.last, Last::TurnedRows) && !wait_idle() {
+            self.stats.dropped += 1;
+            return None;
+        }
+        self.last = Last::TurnedRows;
+        crate::remote::screen_writing();
+        // SAFETY: set `cur` is not being sent: either nothing is, or the other set (see send_planes).
+        let set = unsafe { core::slice::from_raw_parts_mut((&raw mut PLANES).cast::<u8>().add(self.cur * TURNED_SET), TURNED_SET) };
+        let (luma, chroma) = set.split_at_mut(pitch * WIDTH);
+        Some((luma, &mut chroma[..pitch * WIDTH / 2], pitch))
+    }
+
+    /// Sends what was drawn in [`planes_turned`](Self::planes_turned) for the same `rows`, at a moment when the panel's refresh does not cross it
+    /// ([`lcd::send_untorn`]): it waits for the picture before, then 7 ms at most, mostly nothing. The first one measures the panel's period, a tenth of a second.
+    pub fn present_drawn_turned(&mut self, rows: core::ops::Range<usize>) -> bool {
+        let pitch = (rows.len() + 31) & !31;
+        if !matches!(self.last, Last::TurnedRows) || pitch > MOST_ROWS {
+            return false;
+        }
+        let t1 = Instant::now();
+        if !wait_idle() || !lcd::set_order(Order::Panel) {
+            self.stats.dropped += 1;
+            return false;
+        }
+        if !core::mem::replace(&mut self.te_measured, true) {
+            lcd::set_te_sync(true);
+        }
+        let luma = unsafe { (&raw const PLANES).cast::<u8>().add(self.cur * TURNED_SET) };
+        let chroma = unsafe { luma.add(pitch * WIDTH) };
+        // SAFETY: this set is not written before the picture after the next, which waits for this transfer.
+        let sent = unsafe { lcd::send_untorn(rows.start as u32, 0, rows.len() as u32, WIDTH as u32, luma, chroma, pitch as u32) };
+        self.stats.wait_us = t1.us_since();
+        if sent {
+            crate::remote::screen_turned_rows(luma, chroma, pitch, (rows.start, rows.end));
+            self.stats.frames += 1;
+            self.sent = Instant::now();
+            self.cur ^= 1;
+        } else {
+            self.stats.dropped += 1;
+        }
+        sent
     }
 
     fn next_planes(&mut self) -> Option<(usize, &'static mut [u8; WIDTH * HEIGHT], &'static mut [u8; WIDTH * HEIGHT / 2])> {
@@ -559,7 +614,7 @@ impl Display {
         // SAFETY: the screen is READY, so no transfer reads the planes; Panel: see present_turned.
         let (layout, luma, chroma): (_, &mut [u8], &mut [u8]) = unsafe {
             match self.last {
-                Last::None => return,
+                Last::None | Last::TurnedRows => return,
                 Last::Plain(n) => (Layout::Plain, &mut (*&raw mut PLANES).y[n], &mut (*&raw mut PLANES).vu[n]),
                 Last::Turned => {
                     let panel = &mut *(&raw mut PLANES).cast::<Panel>();
@@ -663,6 +718,11 @@ fn half(luma: &[u8], chroma: &[u8], step: usize, out: &mut Panel, from: usize, t
 }
 
 const PANEL_PITCH: usize = 256;
+/// Rows of [`Display::planes_turned`], at most: two sets of them fit in [`PLANES`].
+const MOST_ROWS: usize = 224;
+const TURNED_SET: usize = MOST_ROWS * WIDTH * 3 / 2;
+const _: () = assert!(2 * TURNED_SET <= size_of::<Planes>() && TURNED_SET % 32 == 0);
+
 #[repr(C, align(32))]
 struct Panel {
     luma: [u8; PANEL_PITCH * WIDTH],

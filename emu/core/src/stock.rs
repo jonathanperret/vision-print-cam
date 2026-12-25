@@ -107,7 +107,8 @@ impl<H: Host> Emu<H> {
         if self.lab_options().is_some_and(|o| o.alarm_wake) {
             self.pm[0x58] |= 0x21;
             self.pm_ram[4..8].copy_from_slice(b"RTCA");
-            self.sprv[0x88e0] |= 2;
+            self.rtc = 851_428_800; // the clock as for a launch: 24 December 2026, 12:00
+            self.alarm_pending = true;
         }
         if self.contents.is_some() {
             self.enable_cache_contents(); // empty after a reset: **inferred**

@@ -24,6 +24,9 @@ def together(values, *keys):
     return 1023 / (1 + sum(1023 / values[k] - 1 for k in keys))
 
 
+THREES = [('M', 'PRINT'), ('M', 'DOWN'), ('BACK', 'M'), ('BACK', 'PRINT'), ('BACK', 'DOWN')]
+
+
 def script(start=2.5, first=(), up_stays=False):
     """The keys in the order asked for, two seconds each, then the page to try them: UP, with M for a second."""
     out, t = list(first), start
@@ -36,7 +39,9 @@ def script(start=2.5, first=(), up_stays=False):
     return out + ['--key', f'{t + 1:.2f}:UP:3', '--key', f'{t + 2:.2f}:M:1',
                   '--key', f'{t + 5:.2f}:UP:3', '--key', f'{t + 6:.2f}:PRINT:1', '--key', f'{t + 9:.2f}:UP:2', '--key', f'{t + 9.4:.2f}:SHUTTER:1.6', '--key', f'{t + 9.8:.2f}:M:1.2',
                   '--key', f'{t + 11.5:.2f}:UP:2.5', '--key', f'{t + 12:.2f}:DOWN:1',
-                  '--key', f'{t + 14.5:.2f}:SHUTTER:2.6', '--key', f'{t + 15:.2f}:PRINT:.6', '--key', f'{t + 16:.2f}:PRINT:1', '--key', f'{t + 16.4:.2f}:M:.6'], t
+                  '--key', f'{t + 14.5:.2f}:SHUTTER:2.6', '--key', f'{t + 15:.2f}:PRINT:.6', '--key', f'{t + 16:.2f}:PRINT:1', '--key', f'{t + 16.4:.2f}:M:.6',
+                  # UP and two more
+                  '--key', f'{t + 18:.2f}:UP:6', *[x for i, (one, two) in enumerate(THREES) for x in ('--key', f'{t + 18.5 + i:.2f}:{one}:.8', '--key', f'{t + 18.8 + i:.2f}:{two}:.3')]], t
 
 
 def emu(name, program, seconds, *args, values=None):
@@ -57,7 +62,7 @@ def config(path):
 
 def calibrate(name, values):
     keys, t = script(up_stays=values is SECOND)
-    log = emu(name, 'build/keycal.elf', round(t + 17.6, 1), '--sd', f'{OUT}/empty.img', '--sd-out', f'{OUT}/{name}.img', '--key-noise', '0' if values is SECOND else '2', *keys,
+    log = emu(name, 'build/keycal.elf', round(t + 24.6, 1), '--sd', f'{OUT}/empty.img', '--sd-out', f'{OUT}/{name}.img', '--key-noise', '0' if values is SECOND else '2', *keys,
               *[x for i in range(10) for x in ('--shot', f'{2.45 + 2.7 * i + (.9 if i % 2 else 0):.2f}:{OUT}/{name}-step{i + 1}.png')], values=values)
     found = config(OUT / f'{name}.img')
     if not found:
@@ -77,6 +82,10 @@ def calibrate(name, values):
         problems.append(f'{name}: found: {tried}')
     if any(tried.count(k) != print_too for k in ('UP+PRINT', 'UP+DOWN')):
         problems.append(f'{name}: PRINT or DOWN found where they are not held: {tried}')
+    # the log names keys in the order of apx's Key::ALL
+    threes = [sorted(k.split('+')) for k in tried if k.count('+') == 2 and 'UP' in k.split('+') and 'SHUTTER' not in k.split('+')]
+    if threes != ([sorted(('UP', *pair)) for pair in THREES] if print_too else []):
+        problems.append(f'{name}: UP and two more: {tried}')
     if 'SHUTTER+PRINT' not in tried or 'M+SHUTTER+PRINT' not in tried:
         problems.append(f'{name}: SHUTTER with PRINT, and M: {tried}')
     if tried[:7] != ['nothing', 'UP', 'UP+M', 'UP', 'nothing', 'UP', 'UP+PRINT' if print_too else 'nothing']:

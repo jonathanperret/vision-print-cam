@@ -334,7 +334,7 @@ enum Mover {
 
 pub struct Renderer {
     pub raster: Raster,
-    /// On the heap: the camera's stack is 64 KB.
+    /// On the heap: the camera's stack is 56 KB.
     grid: Vec<Vertex>,
     frame: u32,
     /// How far each column and each row of the grid is to the right and ahead: a corner is the sum of two.

@@ -1,0 +1,6 @@
+# After leave.cam: the pages read again, then erased.
+wait-log "SHUTTER: erase it" 60
+shot found.png
+key SHUTTER
+wait-log "PASS: sector blank again" 60
+shot erased.png

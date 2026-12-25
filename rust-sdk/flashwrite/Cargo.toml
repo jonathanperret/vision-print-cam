@@ -1,0 +1,30 @@
+[package]
+name = "vpc-flashwrite"
+version = "0.1.0"
+edition = "2024"
+description = "Puts our starter and program in the camera's flash, and puts the stock flash back. THESE PROGRAMS WRITE THE FLASH"
+publish = false
+
+[lib]
+test = false
+bench = false
+
+[[bin]]
+name = "installer"
+test = false
+bench = false
+
+[[bin]]
+name = "restorer"
+test = false
+bench = false
+
+[[bin]]
+name = "rescue"
+test = false
+bench = false
+
+[dependencies]
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "battery"] }
+jt5295 = { path = "../jt5295" }
+embedded-graphics = "0.8"

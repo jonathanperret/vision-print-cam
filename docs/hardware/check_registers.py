@@ -25,8 +25,8 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent.parent
 REFERENCE = HERE / 'soc' / 'registers.md'
 # Numbers of our programs that look like a register and are not: constants, bounds of a range (833c, 83bc), values for the codec (a014, c19c), half of a
-# PLL value (8800), and the start of a loop that never uses it (9848).
-NOT_REGISTERS = {0x0c61, 0x76b0, 0x833c, 0x83bc, 0x8800, 0x9848, 0xa014, 0xc19c}
+# PLL value (8800), the start of a loop that never uses it (9848), and data of the camera application that reads like an instruction (0a02, 1082).
+NOT_REGISTERS = {0x0a02, 0x0c61, 0x1082, 0x76b0, 0x833c, 0x83bc, 0x8800, 0x9848, 0xa014, 0xc19c}
 # Registers that code reaches through a table or a number added, which the search below cannot follow: (first, last, step, who). Read by hand: the pin
 # helpers of the stock application (0x020281dc..0x02028740) take the bank as an argument; the BootROM takes the USB controller's from a table at 0x106794.
 INDEXED = [(base, base + 0x10, 4, 'stock') for base in (0x8000, 0x8040, 0x8080, 0x80c0, 0x8100, 0x8140, 0x8180, 0x81c0, 0x8200, 0x8380)]

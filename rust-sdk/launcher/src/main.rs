@@ -1,6 +1,6 @@
 //! The launcher: lists the programs (`.elf` files) in the memory card's `APPS` folder and starts the chosen one.
 //!
-//! UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again, POWER held three seconds turns the camera off.
+//! UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again, POWER held 2 s turns the camera off.
 //! `/APPS/AUTOBOOT.TXT` naming a file starts it after three seconds unless a key is pressed. The card is only read.
 //!
 //! A program that ends (`apx::exit`) comes back here: the kernel loads this menu again from `/APPS/launcher.elf`.
@@ -250,7 +250,7 @@ impl App {
         self.board.display.wait_idle();
         println!("launcher: starting {}", self.programs[self.selected].name);
         match Check::begin(file).and_then(Check::finish) {
-            Ok(good) => kernel::start(good, 0),
+            Ok(good) => kernel::start(good, 0, None),
             Err(e) => {
                 self.message = Some((reason(e), Instant::now()));
                 self.checked(self.selected, Err(e));

@@ -135,7 +135,7 @@ impl HeldKeys {
     }
 }
 
-/// Readings of the ladder one after the other, without waiting for them: each [`poll`](Self::poll) takes the one that has ended (4 us)
+/// Readings of the ladder one after the other, without waiting for them: each [`poll`](Self::poll) takes the one that has ended (11.5 us)
 /// and starts the next. It is made of a few instructions, in the caller: in the middle of drawing, every function called costs the
 /// instruction cache some microseconds. From the first poll until [`stop`](Self::stop) the keys' driver rests: it finds no more events.
 pub struct Reader {

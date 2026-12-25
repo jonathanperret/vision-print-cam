@@ -20,7 +20,7 @@ UP or DOWN on the title.
 | BACK, M | turn left, right | steer left, right |
 | PRINT | into the nearest car (let go of UP first) | out, when slow enough |
 | SHUTTER | roll a marble | horn: people and cars hurry away |
-| POWER | pause; held 3 s: the end, back to the launcher if it started the game, or else off | the same |
+| POWER | pause; held 2 s: the end, back to the launcher if it started the game, or else off | the same |
 
 Nothing moves with no key held (owner, 2026-12-24). Turning while UP is held is read as in `../drive`.
 

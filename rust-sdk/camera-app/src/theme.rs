@@ -147,6 +147,11 @@ pub fn centred(f: &mut Frame, pair: Pair, font: &Font, s: &str, x: i32, y: i32) 
     text(f, pair, font, s, x - ui::width(font, s) / 2, y);
 }
 
+/// A small drawing of [`ui`], in a pair's colours.
+pub fn icon(f: &mut Frame, pair: Pair, which: ui::Icon, x: i32, y: i32) {
+    ui::icon(&mut Ink(f, pair), which, x, y, 1, Style::Text);
+}
+
 /// A tile of the menu: a drawing and a name on a colour, ringed when chosen. `colour`: `None` for one that cannot be chosen.
 pub struct Tile<'a> {
     pub x: i32,
@@ -172,9 +177,9 @@ impl Tile<'_> {
         };
         round(f, on, x, y, w, h, 16);
         picture(f, inside, self.picture, 48, x + (w - 48) / 2, y + (h - 48 - 28) / 2 + 2);
-        // the same letters everywhere; a long word is set a little closer, and smaller in the narrow tiles of a menu of seven
+        // one size for the tiles of a row: smaller in the narrow ones of the menu; a long word is set a little closer
         let letters = self.name.chars().count() as i32 - 1;
-        let font = if ui::width(&font::TEXT, self.name) - letters > w - 2 { &font::SMALL } else { &font::TEXT };
+        let font = if w < 90 { &font::SMALL } else { &font::TEXT };
         let width = ui::width(font, self.name);
         let ny = y + h - 30;
         if width <= w - 4 {

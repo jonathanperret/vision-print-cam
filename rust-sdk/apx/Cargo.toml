@@ -29,6 +29,8 @@ card = ["dep:fat"]
 sensor = []
 # The date and time in the power chip (clock.rs).
 clock = []
+# The alarm of the power chip's clock (alarm.rs).
+alarm = ["clock"]
 # Battery level and external power.
 battery = []
 # The stock firmware's two print modes and three densities (printer.rs). Raises the longest pulse from 120 units to its 201.

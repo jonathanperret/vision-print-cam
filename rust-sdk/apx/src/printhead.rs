@@ -30,11 +30,18 @@ const PASSES: u32 = 32;
 /// The longest pulse, in units of 1.67 us: the stock firmware's for this head's coolest band, 192 dots and density 0.
 #[cfg(not(feature = "print-modes"))]
 const MAX_PULSE: u32 = 120;
-/// The same at the stock firmware's density High, its default: 81 units more.
+/// The same at the stock firmware's density High (its factory reset chooses Normal; this camera was set to High): 81 units more.
 #[cfg(feature = "print-modes")]
 const MAX_PULSE: u32 = 201;
-/// The longest job. Not stock, which has no limit. A line takes 20 to 22 ms.
-const MAX_TICKS: u32 = if cfg!(feature = "long-page") { 24 } else { 18 } * 32768;
+/// How long the supply may stay on in a job, in ticks: 18 s. At density High a nearly black page takes about 18 s: 19.5 s with `print-modes`. 24 s
+/// with `long-page`. Not stock, which has no limit. A line takes 20 to 22 ms.
+const MAX_TICKS: u32 = if cfg!(feature = "long-page") {
+    24 * 32768
+} else if cfg!(feature = "print-modes") {
+    39 * 32768 / 2
+} else {
+    18 * 32768
+};
 
 const PA3: u32 = 1 << 3;
 const PA6: u32 = 1 << 6;
@@ -410,7 +417,7 @@ pub enum Outcome {
     TooHot,
     /// The head's temperature could not be read.
     Thermistor,
-    /// Stopped after 18 s, or 24 with `long-page`.
+    /// Stopped after 18 s: 19.5 with the feature `print-modes`, 24 with `long-page`.
     TooLong,
     /// The supply went off, or PA9 was no longer an output.
     Strobe,
@@ -424,14 +431,15 @@ pub enum Outcome {
 ///
 /// - Interrupts stay off and [`crate::service`] must not be called: it serves USB and starts the speaker. The keys are read for it
 ///   (their events are in [`crate::Keys`]'s queue).
-/// - About a millisecond at most: the job has 18 s for all of it, and the second argument is false when it is heading past 17.
+/// - About a millisecond at most: the job has 18 s for all of it (19.5 with `print-modes`), and the second argument
+///   is false when it is heading past one second less.
 #[cfg(feature = "print-hook")]
 pub type Hook<'a> = &'a mut dyn FnMut(u32, bool) -> bool;
 #[cfg(not(feature = "print-hook"))]
 pub type Hook<'a> = core::marker::PhantomData<&'a ()>;
-/// A job this far along that would take longer than this leaves the hook no time to draw: 17 s.
+/// A job this far along that would take longer than this leaves the hook no time to draw: a second under the limit.
 #[cfg(feature = "print-hook")]
-const DRAWING_TICKS: u64 = 17 * 32768;
+const DRAWING_TICKS: u64 = MAX_TICKS as u64 - 32768;
 
 /// What a job did, whether it went to its end or not.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]

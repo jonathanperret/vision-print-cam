@@ -62,7 +62,10 @@ Sunday Drive ([`rust-sdk/drive`](../../rust-sdk/drive)) goes with UP, brakes wit
   on every camera, PRINT and DOWN only on one whose calibration has them (below).
 - UP + SHUTTER with BACK or M, computed as 87 and 91 beside 94 for the two alone, is told apart; it works on the camera (DOOM, owner, 2026-12-24).
 - SHUTTER with PRINT reads 236, 6 counts from its nearest neighbour; told since 2026-12-25.
-- Of the other threes with UP, most are 2 counts from another combination: UP + M + PRINT reads 121 on the second camera and is taken for UP + BACK (log of 2026-12-25).
+- UP with two of BACK, M, PRINT and DOWN, computed for the second camera: M and DOWN 123.8, M and PRINT 121.2, BACK and DOWN 116.1, BACK and PRINT 113.8, BACK and M 111.9; the nearest
+  other combination is 1.8 counts away. Told apart since 2026-12-25, only with a calibration that has both PRINT and DOWN beside UP; before, M and PRINT were taken for BACK (log of the camera).
+  Tested with the camera up to 0.4 counts off what is computed (`rust-sdk/ladder-test`, `two_beside_up`). The five values are not measured, but all five combinations worked on that camera, in DOOM (owner, 2026-12-25). PRINT and DOWN together read what M does,
+  and are not told.
 - Leave POWER out: it hides everything, and held it turns the camera off.
 
 ## Another camera
@@ -88,7 +91,7 @@ A program that draws for long gives `HeldKeys::reading` what a `multikeys::Reade
 A burst of four readings every 10 ms, and at once when a reading differs from the last burst by more than 3 counts; two bursts have to agree, half a
 millisecond apart for a change. Polled: no timer, no interrupt; each conversion is started by the program. `read` waits for its conversions, 25 us each on the camera, 14 of them the
 driver's settling time (measured 2026-12-25; the ladder needs less: right after 5 looks at the register instead of 200, following channel 9). With the channel kept selected (`Reader`)
-a conversion takes 4 us and nothing waits. A value within 0.6 counts of a limit has to hold for four decisions. Without UP the nearest combination is taken, with a preference for
+a conversion takes 11.5 us and nothing waits. A value within 0.6 counts of a limit has to hold for four decisions. Without UP the nearest combination is taken, with a preference for
 the one that changes fewer keys. `apx::Keys` and its events are unchanged.
 
 **How long a contact takes to settle** (second camera, 2026-12-25; 54 presses and 54 releases by the owner, one reading every 61 us, [settling.csv](settling.csv)): 0.3 ms at most, mostly less than one reading, then
