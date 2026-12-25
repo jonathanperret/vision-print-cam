@@ -28,10 +28,11 @@ enum Item {
     Format,
     Defaults,
     Ticket,
+    Keys,
 }
 
-const ITEMS: [Item; 13] = [
-    Item::Print, Item::Mode, Item::Density, Item::Stamp, Item::Loop, Item::Language, Item::Saver, Item::AutoOff, Item::Volume, Item::Ticket, Item::Clock, Item::Format, Item::Defaults,
+const ITEMS: [Item; 14] = [
+    Item::Print, Item::Mode, Item::Density, Item::Stamp, Item::Loop, Item::Language, Item::Saver, Item::AutoOff, Item::Volume, Item::Ticket, Item::Clock, Item::Keys, Item::Format, Item::Defaults,
 ];
 /// The fields of the date and time: the year, then as printed.
 const FIELDS: usize = 6;
@@ -51,6 +52,7 @@ impl Item {
         let t = lang.text();
         match self {
             Item::Ticket => horloge::words(lang).ticket,
+            Item::Keys => crate::calibrate::words(lang).name,
             Item::Print => t.print,
             Item::Mode => t.mode,
             Item::Density => t.density,
@@ -78,6 +80,7 @@ impl Item {
             Item::Volume => Picture::Speaker,
             Item::Clock => Picture::Clock,
             Item::Ticket => Picture::Bell,
+            Item::Keys => Picture::Apps,
             Item::Format => Picture::Card,
             Item::Defaults => Picture::Reset,
         }
@@ -94,7 +97,7 @@ impl Item {
             Item::Mode => (Vec::from([String::from(t.greys), String::from(t.dots)]), s.dots as usize),
             Item::Density => (Vec::from([String::from(t.high), String::from(t.normal), String::from(t.low)]), 3 - s.density as usize),
             Item::Stamp => (Vec::from([String::from(t.off), String::from(t.on)]), s.stamp as usize),
-            Item::Clock => (Vec::new(), 0),
+            Item::Clock | Item::Keys => (Vec::new(), 0),
             Item::Ticket => {
                 let w = horloge::words(s.lang);
                 (Vec::from([w.sun, w.last_photo, w.nothing].map(String::from)), s.ticket as usize)
@@ -114,7 +117,7 @@ impl Item {
             Item::Mode => s.dots = n == 1,
             Item::Density => s.density = 3 - n as u8,
             Item::Stamp => s.stamp = n == 1,
-            Item::Clock => {}
+            Item::Clock | Item::Keys => {}
             Item::Ticket => s.ticket = n as u8,
             Item::Language => s.lang = Lang::ALL[n],
             Item::Loop => s.looped = LOOP_MINUTES[n],
@@ -138,6 +141,8 @@ pub struct Setup {
     setting: Option<([u16; FIELDS], usize)>,
     /// Formatting the card was asked for and confirmed.
     pub format: bool,
+    /// The keys are to be measured.
+    pub keys: bool,
     /// How that went.
     pub message: Option<&'static str>,
 }
@@ -212,6 +217,7 @@ impl Setup {
                 Key::Shutter if item == Item::Clock => {
                     self.setting = Some((fields(start_time()), 0));
                 }
+                Key::Shutter if item == Item::Keys => self.keys = true,
                 Key::Shutter => self.popup = Some(item.choices(s).1),
                 Key::Back | Key::M => return false,
                 _ => {}
@@ -245,7 +251,7 @@ impl Setup {
                     Some(c) => format!("{:04}-{:02}-{:02}", c.year, c.month, c.day),
                     None => String::from(t.not_set),
                 },
-                Item::Format | Item::Defaults => String::new(),
+                Item::Keys | Item::Format | Item::Defaults => String::new(),
                 _ => {
                     let (mut choices, now) = item.choices(s);
                     choices.swap_remove(now)
