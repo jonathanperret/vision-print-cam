@@ -165,7 +165,7 @@ fn contacts() {
     assert!((800..1200).contains(&bouncing), "1 in 27: {bouncing}");
 }
 
-/// The second camera's pairs, as `keycal` measured them.
+/// The second camera's pairs, as the calibration measured them.
 #[test]
 fn second_camera() {
     for (names, value) in [(&["UP", "M"][..], 126.0), (&["UP", "BACK"], 117.9), (&["UP", "PRINT"], 127.8), (&["UP", "DOWN"], 130.9), (&["UP", "SHUTTER"], 95.0), (&["PRINT"], 787.1)] {

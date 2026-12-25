@@ -65,7 +65,7 @@ count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (mem
 Keys held together: `--ladder own` (default since 2026-12-23: each key has its own resistor, as **measured on the camera**,
 [`re/keys/README.md`](../re/keys/README.md); every measured pair and triple comes out within 3 counts, `cargo test -p vpc-core`), `last` (the key pressed last
 wins: the behaviour before, used by the recorded session) or `chain` (not this camera). `--key-noise N`: N counts of noise. `--key-camera second`: the values of the second
-camera (UP 133, SHUTTER 254, BACK 512, M 705, PRINT 787.1, DOWN 915, **measured** by `rust-sdk/keycal`, 2026-12-25; its POWER is the first's). `--key-value M=690` (repeatable): that key alone
+camera (UP 133, SHUTTER 254, BACK 512, M 705, PRINT 787.1, DOWN 915, **measured** by our calibration, 2026-12-25; its POWER is the first's). `--key-value M=690` (repeatable): that key alone
 reads 690, for a camera whose resistors are a little different. On the page: `?keys=second` or `?keys=UP=133,M=690`. A key changes at its own time, not at the next millisecond.
 `--key-bounce measured|always|never`: presses whose contact opens again from 0.20 to 0.26 ms after the press; `measured`, the default, is 1 in 27
 (2 of the 54 presses recorded on the second camera, no release: [settling.csv](../re/keys/settling.csv)); which ones is **invented**. The web page keeps

@@ -117,7 +117,7 @@ mod tests {
             k(&[d, b]), k(&[d, m]), k(&[d, p]), k(&[b, m]), k(&[b, p]), k(&[m, p]), k(&[d, s]), k(&[s, p]),
             k(&[s, b, m]), k(&[s, b, p]), k(&[s, b, d]), k(&[s, m, p]), k(&[s, m, d]), k(&[s, p, d]), k(&[b, m, p]), k(&[b, m, d]), k(&[b, p, d]), k(&[m, p, d])];
         const FIRST: [f64; 7] = [131.4, 913.8, 513.8, 705.0, 254.3, 787.0, 6.0];
-        // the first camera, the one of ../keycal/check.py, and others with each key off by up to 1.5 %
+        // the first camera, one of ../camera-app/tests/keys.py, and others with each key off by up to 1.5 %
         let mut rng = Rng(11);
         let mut cameras = vec![FIRST, [128.5, 910.0, 508.0, 697.0, 250.0, 781.0, 6.0]];
         cameras.extend((0..6).map(|_| FIRST.map(|v| v * (1.0 + 0.015 * rng.unit()))));
@@ -212,7 +212,7 @@ mod tests {
                         let mut feed = |t: &mut Decoder, keys| {
                             let mut v = || (reads(keys).round() as i32 + rng.below(2 * noise as u32 + 1) as i32 - noise) as u16;
                             let first = v();
-                            // on the second camera single readings wander, 127 to 129 (2026-12-25); with more, keycal does not keep PRINT and DOWN
+                            // on the second camera single readings wander, 127 to 129 (2026-12-25); with more, the calibration does not keep PRINT and DOWN
                             t.feed(core::array::from_fn(|_| if print_too { v() } else { first }))
                         };
                         (0..30).for_each(|_| _ = feed(&mut t, k(&[])));
