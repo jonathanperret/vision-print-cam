@@ -4,9 +4,9 @@ All nine levels of the shareware episode, secret level and ending included: `doo
 memory card**; the program may also be started with `cargo vpc launch`, but the data is always read from the card, one level at a time (0.5 to 1 MB
 between two levels, 2.2 MB of RAM at most). Without the file, or without a card, the program says so and waits for it.
 
-Its source is our fork of the DOOM port,
+Its source, but for the time POWER is held (one line, changed by the [Makefile](Makefile)), is our fork of the DOOM port,
 [Action_Digital_Kids_Camera_DOOM at commit `f1c80cc`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/f1c80cc140a5aa88a272d0a91e815efc53c2ad16) (branch `episode1`; GPL v2, see its LICENSE),
-built by this repository's [Makefile](Makefile); build ``. The page's workflow does not build it, so both files are kept here.
+built by this repository's [Makefile](Makefile); build `b4bdca536f376bb5`. The page's workflow does not build it, so both files are kept here.
 
 Saved games (the level, weapons and ammunition, as on the GBA; not the place in the level) and the settings are in `APPS/doom.sav`, which the game writes.
 
