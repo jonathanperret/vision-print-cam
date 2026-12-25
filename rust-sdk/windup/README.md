@@ -72,6 +72,6 @@ second; at the wheel about 36 to 41 and 36 to 42, in other streets. [order-scene
 (`../order.sh windup`). On the camera (2026-12-24), title
 screen, with the C SDK: 25.2 before, 27.7 after; with the Rust drivers, in the emulator, 27.7 and 30.6. On another camera
 (2026-12-25, a build that tests itself, with 6.9 KB there): 24.7 on foot, one picture of two of the screen's, and the on-chip code intact after a
-picture of the player.
+picture of the player. The build with 6 KB, `1aa5e55045c34689`: 29.4 and 29.7 on the title screen.
 
 Memory: 1167 of the 4004 KB for the program and its heap, about 900 KB of it buffers (`../apx/apx.ld`).

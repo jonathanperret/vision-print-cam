@@ -118,6 +118,6 @@ The code a frame goes through is 160 KB, the CPU's code cache 8 KB: which functi
 which the on-chip RAM 2 (15.5 and 15.1 without it). Those builds still had the C SDK; with the Rust drivers, in the emulator, 14.4 before and
 19.2 after; on another camera (2026-12-25, a build that tests itself), 18.6 with its menu open, and a complete postcard, the on-chip code intact after it.
 Since then [code-inside.ld](code-inside.ld) stops at `0x4cff`, 6 KB, to leave the BootROM's stack and variables alone: in the emulator 15.3 without all this and
-18.8 with; that build has not been on a camera. Only a game's own functions may go there: the start-up runs before `main` puts them in
+18.8 with; on the camera (build `50e2b2dce4df1a7b`, title screen) 18.0 and 17.1, no sound underrun. Only a game's own functions may go there: the start-up runs before `main` puts them in
 place (`vpc` refuses others). The on-chip RAM and what is free in it: `re/cpu.md`. Three scenes choose the order and the functions ([order-scenes](order-scenes), `../order.sh drive`); three others gain as
 much. Compiling `core/` for size (`opt-level = "s"`) made it slower.
