@@ -12,7 +12,7 @@ test = false
 bench = false
 
 [dependencies]
-apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "sound", "card", "camera", "printer", "print-modes", "clock", "battery", "livedisk", "print-hook", "jpeg", "video", "avi", "mic", "card-format", "log-keep", "webcam"] }
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "sound", "card", "camera", "printer", "print-modes", "clock", "battery", "livedisk", "print-hook", "jpeg", "video", "hdr", "avi", "mic", "card-format", "log-keep", "webcam"] }
 embedded-graphics = "0.8"
 jt5295 = { path = "../jt5295" }
 

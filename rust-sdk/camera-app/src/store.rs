@@ -81,16 +81,20 @@ const LOG_BYTES: u64 = 64 * 1024;
 /// libjpeg's scale.
 const QUALITY: u8 = 90;
 
+/// Without it the camera still works: every photo is then refused, with a message.
+fn queue_memory() -> Vec<Block> {
+    let mut memory = Vec::new();
+    if memory.try_reserve_exact(QUEUE_BYTES / 32).is_ok() {
+        memory.resize(QUEUE_BYTES / 32, Block([0; 32]));
+    } else {
+        println!("camera: no memory for the photos' queue");
+    }
+    memory
+}
+
 impl Store {
     pub fn new() -> Store {
-        // without its memory the camera still works: every photo is then refused, with a message
-        let mut memory = Vec::new();
-        if memory.try_reserve_exact(QUEUE_BYTES / 32).is_ok() {
-            memory.resize(QUEUE_BYTES / 32, Block([0; 32]));
-        } else {
-            println!("camera: no memory for the photos' queue");
-        }
-        Store { jpeg: Jpeg::take().unwrap(), card: None, next: None, memory, queue: VecDeque::new(), job: None, later: None }
+        Store { jpeg: Jpeg::take().unwrap(), card: None, next: None, memory: queue_memory(), queue: VecDeque::new(), job: None, later: None }
     }
     pub fn present(&self) -> bool {
         self.card.is_some() || self.job.is_some()
@@ -233,6 +237,15 @@ impl Store {
         assert!(self.queue.is_empty());
         let size = size_of_val(&self.memory[..]);
         part(&mut self.memory, 0..size)
+    }
+
+    /// Does `work` with the queue's memory back in the heap, for what needs much of it for a moment. Nothing may be queued.
+    pub fn without_queue<T>(&mut self, work: impl FnOnce() -> T) -> T {
+        assert!(self.queue.is_empty());
+        self.memory = Vec::new();
+        let result = work();
+        self.memory = queue_memory();
+        result
     }
 
     /// The queue's memory for a film's writes, if nothing is queued; until [`Store::memory_back`] no photo can be queued.

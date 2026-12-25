@@ -20,6 +20,7 @@ use apx::{
 
 /// The lines at the top of a print's screen with its words; a multiple of 32 ([`apx::Display::uncover`]).
 const STRIP: usize = 32;
+const SHUTTER: Tone = Tone::new(Wave::Noise, 5000, 70).volume(200);
 
 pub struct Photography {
     camera: Camera,
@@ -127,6 +128,11 @@ impl Photography {
         self.say(if s.print { t.print_on } else { t.print_off }, Style::Good);
     }
 
+    pub fn toggled_hdr(&mut self, s: &Settings) {
+        let t = s.lang.text();
+        self.say(if s.hdr { t.hdr_on } else { t.hdr_off }, Style::Good);
+    }
+
     /// Shows the next picture, if one has come, and takes the photo asked for.
     pub fn run(&mut self, board: &mut Board, s: &Settings, store: &mut Store) {
         if matches!(self.camera.state(), State::Failed(_)) {
@@ -143,7 +149,9 @@ impl Photography {
         if self.message.as_ref().is_some_and(|m| m.2.ms_since() > 2500) {
             self.message = None;
         }
-        let message = self.message.as_ref().map(|m| (m.0.as_str(), m.1));
+        // an HDR photo needs the queue's memory: it waits for the photos before it to be written
+        let ready = self.shoot > 0 && !(s.hdr && store.saving());
+        let message = if ready && s.hdr { Some((s.lang.text().hold_still, Style::Good)) } else { self.message.as_ref().map(|m| (m.0.as_str(), m.1)) };
 
         overlay(&mut picture, s, store.present(), self.lens, message);
         // how many are still to be written
@@ -181,7 +189,7 @@ impl Photography {
                 self.watched = None;
             }
         }
-        if self.shoot > 0 {
+        if ready {
             self.shoot -= 1;
             self.take(board, s, store);
         }
@@ -247,8 +255,30 @@ impl Photography {
         let t = s.lang.text();
         self.watched = Some((Instant::now(), 0));
         let from = Instant::now();
-        let Some(mut photo) = self.camera.shoot() else {
+        let taken = if s.hdr {
+            // the live picture stands still from here on, with the words to hold the camera still
+            self.watched = None;
+            let camera = &mut self.camera;
+            let taken = store.without_queue(|| camera.take_hdr(&mut || {
+                sound::play(0, SHUTTER);
+                notice(board, t.wait);
+            }));
+            match taken {
+                Ok((photo, report)) => {
+                    println!("camera: hdr: {report:?}");
+                    Some(photo)
+                }
+                Err(e) => {
+                    println!("camera: hdr: {e:?}");
+                    None
+                }
+            }
+        } else {
+            self.camera.shoot()
+        };
+        let Some(mut photo) = taken else {
             println!("camera: no photo");
+            let _ = self.camera.resume();
             return self.say(t.camera_error, Style::Bad);
         };
         if s.stamp {
@@ -260,7 +290,9 @@ impl Photography {
         let mut failure: Option<String> = None;
         match store.start_photo(&photo) {
             Ok(()) => {
-                sound::play(0, Tone::new(Wave::Noise, 5000, 70).volume(200));
+                if !s.hdr {
+                    sound::play(0, SHUTTER);
+                }
                 println!("camera: photo ready to be written after {} ms", from.ms_since());
             }
             Err(Refused::Full) => {
@@ -293,7 +325,7 @@ impl Photography {
                 failure = result.or(failure);
             }
         }
-        if s.print {
+        if s.print || s.hdr {
             let _ = self.camera.resume();
         }
         match failure {
@@ -416,6 +448,9 @@ fn overlay(picture: &mut LiveFrame<'_>, s: &Settings, card: bool, lens: Lens, me
     ui::battery(d, 290, 4, power.filter(|b: &Battery| !b.external).map(|b| b.level), power.is_some_and(|b| b.external));
     ui::icon(d, Icon::Camera, 6, 4, 1, Style::Text);
     ui::text(d, &SMALL, s.lang.text().photo, 28, 4, Style::Title);
+    if s.hdr {
+        ui::text(d, &SMALL, "HDR", 100, 4, Style::Good);
+    }
     if lens == Lens::Selfie {
         ui::icon(d, Icon::Face, 208, 4, 1, Style::Text);
     }
