@@ -20,10 +20,6 @@ const PRINTER_LAB = "SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6
  *  test scene: see "scene" below) and the panel's TE line. */
 const PD1000_LAB = PRINTER_LAB.replace("9094=00000080", "9090=0000008f,9094=00000080") + ";SENSOR=1;DVP=1;TE_MS=16.7";
 const PROGRAMS = {
-    doom: { label: "DOOM", files: ["doom.elf"], card: { "APPS/doom.wad": "doom.wad" }, lab: PAPER, ladder: "own",
-        note: "DOOM, the nine levels of the shareware episode, read from the memory card: any key opens the menu, Space chooses. Up and Down arrows (UP, DOWN) walk, Left and " +
-              "Right (BACK, M) turn, Space (SHUTTER) fires, Return (PRINT) opens doors, Esc (POWER) changes weapon, or opens the menu if held. " +
-              "Walking, turning and firing go together." },
     camera: { label: "Camera", files: ["camera.elf"], lab: PD1000_LAB, scene: true, ladder: "own",
         card: { "APPS/camera.elf": "camera.elf", "APPS/Balade.elf": "drive.elf", "APPS/Grande Pagaille.elf": "pagaille.elf",
             "APPS/Pocket 1000.elf": "pd1000.elf", "APPS/Poste à ressort.elf": "windup.elf" },
@@ -32,6 +28,10 @@ const PROGRAMS = {
               "printing on or off, Right arrow (M) the other lens, Up and Down zoom. Voir shows the pictures and films, and Return prints one above the " +
               "camera (its darkness curve is invented). Applications starts four games; Esc (POWER) held 3 s comes back from one. The memory card " +
               "is made up by the page: what is saved on it is forgotten at a restart. The picture reaches the emulated sensor in grey." },
+    doom: { label: "DOOM", files: ["doom.elf"], card: { "APPS/doom.wad": "doom.wad" }, lab: PAPER, ladder: "own",
+        note: "DOOM, the nine levels of the shareware episode, read from the memory card: any key opens the menu, Space chooses. Up and Down arrows (UP, DOWN) walk, Left and " +
+              "Right (BACK, M) turn, Space (SHUTTER) fires, Return (PRINT) opens doors, Esc (POWER) changes weapon, or opens the menu if held. " +
+              "Walking, turning and firing go together." },
     rust: { label: "Rust hello", files: ["hello.elf"], lab: PAPER },
     demo: { label: "Rust demo", files: ["demo.elf"], lab: PAPER },
     pd1000: { label: "Pocket Dimensional 1000", files: ["pd1000.elf"], lab: PD1000_LAB, scene: true,

@@ -122,12 +122,12 @@ check(navigations > before && origin2 !== origin, `touching web/style.css reload
 // 4. another program through the menu, without a reload
 await reach(1.5);
 const before4 = navigations, ran = (await emulated()).now;
-await evaluate(`(c => { c.value = "doom"; c.dispatchEvent(new Event("change")); })(document.getElementById("prog"))`);
+await evaluate(`(c => { c.value = "camera"; c.dispatchEvent(new Event("change")); })(document.getElementById("prog"))`);
 await until("the other program's start", async () => (await emulated()).now < ran);      // the clock goes back to 0
 await reach(1);
-s = await report("menu set to DOOM, 1 emulated second later:");
-check(navigations === before4 && await evaluate("location.search") === "" && s.overlay === null && await evaluate("window.vpcemu.program") === "doom" &&
-    !(await uart()).includes("HELLO-RUST"), "the menu switches to another program without reloading the page (and drops ?prog from the address)");
+s = await report("menu set to Camera, 1 emulated second later:");
+check(navigations === before4 && await evaluate("location.search") === "" && s.overlay === null && await evaluate("window.vpcemu.program") === "camera" &&
+    !(await uart()).includes("HELLO-RUST"), "the menu switches to another program without reloading the page (and drops ?prog from the address: it is the first)");
 
 console.log(problems.length ? "console problems:\n  " + problems.join("\n  ") : "console: no errors, no warnings, no exceptions");
 console.log("console.info lines:", consoleLines.filter(l => l.startsWith("info")).length);
