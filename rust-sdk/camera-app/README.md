@@ -13,7 +13,7 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens; UP, DOWN zoom (hold for more); BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
-| Anywhere | POWER held three seconds (a gauge fills up on the screen): back to the card launcher if it started the program, else off. In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
+| Anywhere | POWER held 2 s (a gauge fills up on the screen): back to the card launcher if it started the program, else off. In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
 
 The Photo page has the sensor give 640 x 480 pictures all the time (`Camera::poll_zoomed`), and SHUTTER takes the one on the
 screen (`Camera::shoot`): a white frame says so, and the live picture goes on. Each press takes a photo: it is encoded at once
@@ -78,6 +78,10 @@ launcher's kernel as data (`../launcher/build/kernel.bin`, about 21 KB), puts it
 starts the program with the same code as the launcher (`../launcher/src/kernel.rs`), after putting away what it had running
 (`jt5295`'s `end::stop`, as for every program that ends). So a program gets the camera in the same state from both. A file that fails the kernel's check is not
 started and the page says so.
+
+**Hidden programs.** A program of `APPS` whose file ends in `.hidden` in place of `.elf` is not listed. UP UP DOWN DOWN UP DOWN UP
+DOWN on the page (the selection moves meanwhile) adds all of them to the list and chooses the first, until the page is left: after
+a program ends, the keys are asked for again. A file that is not a program for this camera is left out. The card launcher never lists them.
 
 Where the end of the program leads depends on how this program was come by:
 

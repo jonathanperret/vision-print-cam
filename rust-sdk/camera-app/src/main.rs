@@ -9,7 +9,7 @@
 //!   USB disk   (in the menu while a computer is connected) BACK, or ejecting on the computer, ends it
 //!              A computer can ask for this page (tools/camput.py); the card then comes back by itself after 90 s without traffic
 //!   Webcam     (likewise) M the other lens, UP, DOWN the longest exposure; BACK, or unplugging, ends it
-//!   anywhere   POWER held three seconds (a gauge fills up): back to the card launcher if it started the program, else off (in a program started from
+//!   anywhere   POWER held 2 s (a gauge fills up): back to the card launcher if it started the program, else off (in a program started from
 //!              Applications, POWER held comes back here)
 #![no_std]
 #![no_main]
@@ -394,6 +394,7 @@ impl App {
                 apps::Do::Stay => {}
                 apps::Do::Leave => self.go(Page::Menu),
                 apps::Do::Start => self.start_program(),
+                apps::Do::Reveal => self.apps.reveal(&mut self.store),
             },
             Page::Usb => {
                 if key == Key::Back {

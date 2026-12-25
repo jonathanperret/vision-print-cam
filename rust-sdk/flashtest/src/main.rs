@@ -6,7 +6,7 @@
 //!   M        write and check, and leave the pages: started again, the program reads them and SHUTTER erases them
 //!
 //! A sector that holds part of what this program writes (an interrupted run) is only erased. Any other contents: nothing is written.
-//! The rest of the flash is summed before the first write and after the last. POWER held 3 s quits.
+//! The rest of the flash is summed before the first write and after the last. POWER held 2 s quits.
 #![no_std]
 #![no_main]
 
@@ -80,7 +80,7 @@ impl Screen {
     }
     fn end(mut self, verdict: String) -> ! {
         self.say(verdict);
-        self.say("Hold POWER 3 s to leave".into());
+        self.say("Hold POWER 2 s to leave".into());
         loop {
             self.serve();
         }

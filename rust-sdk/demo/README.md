@@ -14,7 +14,7 @@ logs end there. The owner reports that it "worked great on the camera" (2026-12-
 | KEYS | The seven keys where they sit on the camera, lit while held, with counts; the ladder value against the stock centres; the last events; a continuous tone whose pitch is the ladder value itself | any; BACK held 1 s leaves |
 | INFO | Build, uptime, heap, memory layout, display, sound and UART counters, frame time per screen against 33 ms | PRINT held 2 s panics on purpose |
 
-Everywhere: BACK returns to the menu, POWER held 3 s ends the demo (a progress bar from 0.3 s; the screen goes dark at 3 s): back to the card launcher if it started the demo, or else the camera switches off, once the key is let go. Nothing touches the flash, the
+Everywhere: BACK returns to the menu, POWER held 2 s ends the demo (a progress bar from 0.3 s; the screen goes dark at 2 s): back to the card launcher if it started the demo, or else the camera switches off, once the key is let go. Nothing touches the flash, the
 memory card, the image sensors or the printer; no pin is driven by this program, nor by `apx` with the features it uses.
 
 ![menu](../shots/demo/menu.png) ![fire](../shots/demo/fire.png)

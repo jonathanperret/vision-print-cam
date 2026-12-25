@@ -1,5 +1,5 @@
 //! A small program on the chip's own library, `jt5295`, without `apx`: a picture drawn by the embedded-graphics crate, the log, the keys, the
-//! heap, and a panic. SHUTTER panics on purpose; POWER held three seconds ends the program: back to the card launcher if it started it, or off.
+//! heap, and a panic. SHUTTER panics on purpose; POWER held 2 s ends the program: back to the card launcher if it started it, or off.
 #![no_std]
 #![no_main]
 

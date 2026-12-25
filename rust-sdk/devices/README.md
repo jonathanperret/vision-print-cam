@@ -14,7 +14,7 @@ one-bit card driver (`re/sd-pins.md`); and the flash set-up, which writes the sa
 | DOWN | move the paper on, 80 lines |
 | M | the other lens |
 | BACK | what the flash and the card hold; on that page SHUTTER is the USB disk (ran on the camera) and PRINT the webcam (ran on the camera) |
-| POWER held 3 s | back to the launcher if it started the program, or else off: the screen goes dark at 3 s, the rest happens when the key is let go |
+| POWER held 2 s | back to the launcher if it started the program, or else off: the screen goes dark at 2 s, the rest happens when the key is let go |
 
 Only SHUTTER writes to the card: a new file, and the directory the first time. Nothing can write the flash.
 
@@ -63,7 +63,7 @@ It decodes the files of the card's `/IN` and writes what it made into `/OUT`.
 | SHUTTER | take a photo, save it in `/OUT` as JPEG at qualities 90, 60 and 30 |
 | PRINT | print the file shown |
 | M | record four seconds of sound, save them as `/OUT/MIC.WAV` |
-| POWER, short | film two pieces of three seconds, `/VIDEO/MOV00001.AVI` and `MOV00002.AVI`, then play the first (SHUTTER pauses, BACK stops). Three seconds: back to the launcher, or off |
+| POWER, short | film two pieces of three seconds, `/VIDEO/MOV00001.AVI` and `MOV00002.AVI`, then play the first (SHUTTER pauses, BACK stops). Held two seconds: back to the launcher, or off |
 
 A file of `/IN` whose name ends in `.AVI` is played when UP or DOWN comes to it.
 
@@ -161,10 +161,10 @@ backed up; paper in the camera, battery charged):
 3. BACK: the screen lists the flash and the card's files. BACK again: the live picture returns.
 4. SHUTTER: "SAVING...", then `/PHOTOS/IMG0001.BMP`. Then M (the other lens) and SHUTTER again.
 5. DOWN: the paper moves 80 lines, nothing is heated. If it does not, stop here.
-6. UP: a framed text page with sixteen greys. Is the text readable, not mirrored? At any smell or smoke: POWER held 3 s once the job ends, unplug, and do not go on.
+6. UP: a framed text page with sixteen greys. Is the text readable, not mirrored? At any smell or smoke: POWER held 2 s once the job ends, unplug, and do not go on.
 7. PRINT: a photo.
 8. `tools/apxd.py logs` again and keep it in `logs/` (it has the saving time and each job's pulses and temperatures).
-9. POWER held 3 s: off. Then look at the two BMP files on a computer, and that the card's other files are intact.
+9. POWER held 2 s: off. Then look at the two BMP files on a computer, and that the card's other files are intact.
 
 **R1 result** (2026-12-23, launched at 10:35, logs `logs/devices-r1-20261223-*.log`, not in Git). Owner, asked about each of steps 1 and 3 to 7:
 "all steps done, everything worked". From the image's log:
@@ -180,7 +180,7 @@ backed up; paper in the camera, battery charged):
   (`tools/camdump.py`, 10:43, two identical passes, kept out of Git) has that very CRC. It differs from `dumps/stock-flash.bin` in two bytes, both
   in the stock firmware's settings sector: `0x1f8090` `16` -> `15` and `0x1f81fc` `ec` -> `eb`. The second looks like the sector's checksum (it moved by
   the same amount; inferred). Which setting the first is, is not known. The expected CRC in step 2 therefore holds only for unchanged settings.
-- POWER held 3 s: the camera goes off when the key is released (owner), as coded (`wait_for_power_release` in the SDK's `power.c`).
+- POWER held 2 s: the camera goes off when the key is released (owner), as coded (`wait_for_power_release` in the SDK's `power.c`).
 - The two BMP files open on the Mac: 640x480, upright, natural colours, one from each lens. Compared by name, size and date, the card's other files
   are unchanged except `VIDEO.LST` (same size, new date; probably the stock firmware at start-up) and macOS's own index files.
 

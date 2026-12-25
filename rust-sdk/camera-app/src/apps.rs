@@ -2,6 +2,9 @@
 //! its kernel (../../launcher/kernel), which this program carries, reads the program into our place and, at its end, loads `APPS/camera.elf`
 //! again, or the launcher if the card does not have it. The application in the flash comes back by a restart instead, and lists
 //! `APPS/camera.elf` too, to try a newer one.
+//!
+//! A program whose file ends in `.hidden` in place of `.elf` is not listed, until UP UP DOWN DOWN UP DOWN UP DOWN on this page shows all
+//! of them, until the page is left.
 #[path = "../../launcher/src/kernel.rs"]
 #[allow(dead_code)]
 mod kernel;
@@ -36,7 +39,7 @@ const CARD_W: i32 = 148;
 const CARD_H: i32 = 98;
 
 struct Program {
-    /// The file's name, `.elf` included.
+    /// The file's name, `.elf` or `.hidden` included.
     name: String,
     /// Its picture, once looked for.
     picture: Option<Option<Box<[u8]>>>,
@@ -44,7 +47,7 @@ struct Program {
 
 impl Program {
     fn title(&self) -> &str {
-        &self.name[..self.name.len() - 4]
+        self.name.rsplit_once('.').map_or(&self.name, |(title, _)| title)
     }
 }
 
@@ -52,6 +55,10 @@ impl Program {
 pub struct Apps {
     programs: Vec<Program>,
     at: usize,
+    /// The files that [`REVEAL`] adds to the list.
+    hidden: Vec<String>,
+    /// The last eight keys, 1 for UP and 0 for DOWN, the last one lowest; another key clears them.
+    keys: u8,
     /// [`Origin::flash`].
     flash: bool,
     /// Why there is no list, or why the chosen one did not start.
@@ -69,12 +76,22 @@ pub enum Do {
     Stay,
     Leave,
     Start,
+    /// Show the hidden programs: [`Apps::reveal`].
+    Reveal,
 }
+
+/// UP UP DOWN DOWN UP DOWN UP DOWN, as in [`Apps::keys`].
+const REVEAL: u8 = 0b1100_1010;
 
 /// The launcher is not in the list, nor the camera itself unless this one is in the flash, nor what macOS leaves beside the files it copies.
 fn listed(name: &str, flash: bool) -> bool {
     let b = name.as_bytes();
     b.len() > 4 && b[0] != b'.' && b[b.len() - 4..].eq_ignore_ascii_case(b".elf") && !name.eq_ignore_ascii_case("launcher.elf") && (flash || !name.eq_ignore_ascii_case("camera.elf"))
+}
+
+fn hidden(name: &str) -> bool {
+    let b = name.as_bytes();
+    b.len() > 7 && b[0] != b'.' && b[b.len() - 7..].eq_ignore_ascii_case(b".hidden")
 }
 
 /// Whether the kernel in RAM is the one we carry, its first bytes apart, which are what it noted for a program.
@@ -147,11 +164,12 @@ impl Apps {
 
     pub fn open(&mut self, store: &mut Store) {
         let chosen = self.programs.get(self.at).map(|p| p.name.clone());
-        (self.programs, self.trouble) = (Vec::new(), None);
+        (self.programs, self.trouble, self.hidden, self.keys) = (Vec::new(), None, Vec::new(), 0);
         match store.programs() {
             Ok(names) => {
-                self.programs.extend(names.into_iter().filter(|n| listed(n, self.flash)).map(|name| Program { name, picture: None }));
-                self.programs.sort_by_cached_key(|p| p.name.to_lowercase());
+                let (hidden, others): (Vec<_>, Vec<_>) = names.into_iter().partition(|n| hidden(n));
+                self.hidden = hidden;
+                self.add(others.into_iter().filter(|n| listed(n, self.flash)).collect());
             }
             Err(e) => {
                 println!("camera: applications: {e:?}");
@@ -162,14 +180,40 @@ impl Apps {
         println!("camera: {} applications", self.programs.len());
     }
 
+    fn add(&mut self, names: Vec<String>) {
+        self.programs.extend(names.into_iter().map(|name| Program { name, picture: None }));
+        self.programs.sort_by_cached_key(|p| p.name.to_lowercase());
+    }
+
+    /// Adds the hidden files that are programs for this camera to the list, the first of them chosen.
+    pub fn reveal(&mut self, store: &mut Store) {
+        let mut names = core::mem::take(&mut self.hidden);
+        names.retain(|name| {
+            // its header; the whole file is checked when it is started, as any other
+            let mut front = [0; 512];
+            store.front(name, &mut front).is_some() && front.starts_with(b"\x7fELF") && front.windows(13).any(|w| w == b"vision-211646")
+        });
+        println!("camera: {} hidden applications shown", names.len());
+        if names.is_empty() {
+            return;
+        }
+        self.add(names);
+        self.at = self.programs.iter().position(|p| hidden(&p.name)).unwrap_or(0);
+    }
+
     pub fn key(&mut self, key: Key) -> Do {
         let n = self.programs.len();
         let failed = self.trouble == Some(Trouble::NotStarted);
         if failed {
             self.trouble = None;
         }
+        self.keys = match key {
+            Key::Up | Key::Down => self.keys << 1 | (key == Key::Up) as u8,
+            _ => 0,
+        };
         match key {
             Key::Back | Key::M => return Do::Leave,
+            Key::Up | Key::Down if self.keys == REVEAL && !self.hidden.is_empty() => return Do::Reveal,
             Key::Up | Key::Down if n > 0 => self.at = setup::step(self.at, n, key),
             Key::Shutter if n > 0 && !failed => return Do::Start,
             _ => {}

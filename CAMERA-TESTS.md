@@ -16,11 +16,11 @@ Everything passes in the emulator, which was itself written from the C drivers i
 |---|---|---|
 | P1 | `demo`, launched with the Python tools: colours, menu, sound, keys; then `apxd.py info`, `logs`, `reboot` | start-up, clock change, screen, tearing line, speaker, debug link |
 | P2 | The same with `cargo vpc launch` and `cargo vpc apxd` through the Python broker, once from the stock firmware and once from a running program | the host tools in Rust |
-| P3 | `launcher`: list, start a program, POWER held 3 s to come back | the kernel, reading the card |
+| P3 | `launcher`: list, start a program, POWER held 2 s to come back | the kernel, reading the card |
 | P4 | `devices`: both lenses, a photo saved, the USB disk written from the Mac and ejected, the webcam opened, closed, resized, with sound; pull the card out once | sensors, card writes, USB. The C driver reset a silent webcam endpoint once a second; ours does not: a picture that freezes for good is the sign it was needed |
 | P5 | `devices`: print a photo; `windup`: its sheet | printer timing without the C code around it |
 | P6 | `media`: record and play a film, the microphone; then an exFAT card | filming ran in `camera-app` (2026-12-24, build `6ccfbc0d2634f83d`: films of 12, 26 and 12 s, 17 pictures a second, one wait of 251 ms, the others 91 ms at most, no card error); still to do: playing, sound rate, exFAT |
-| P8 | (ran, 2026-12-24: the nine levels, their loading times, saving, a recorded game: `doom/image/README.md`) `doom/image/doom.elf` by hand: UP + SHUTTER + BACK or M, loading a saved game from the menu, POWER held 3 s with its gauge | the key readings, whose limits are about 4 counts apart; the way back to the launcher |
+| P8 | (ran, 2026-12-24: the nine levels, their loading times, saving, a recorded game: `doom/image/README.md`) `doom/image/doom.elf` by hand: UP + SHUTTER + BACK or M, loading a saved game from the menu, POWER held 2 s with its gauge | the key readings, whose limits are about 4 counts apart; the way back to the launcher |
 | P7 | `cargo vpc broker` in place of `camusb.py` (needs the owner's sudo), then `cargo vpc camdump` | after this the Python tools can go |
 
 ## The CPU itself (background: `re/cpu.md`)
@@ -65,7 +65,7 @@ Copy `rust-sdk/camera-app/build/camera.elf` and `rust-sdk/launcher/build/launche
 | # | What | How | Tells |
 |---|---|---|---|
 | A1 | Start a program | menu, Applications, choose one, SHUTTER | the kernel carried by the camera program loads and starts it |
-| A2 | Come back | hold POWER 3 s in that program, let go | the camera's menu returns, Applications chosen |
+| A2 | Come back | Hold POWER 2 s in that program, let go | the camera's menu returns, Applications chosen |
 | A3 | Again, and another program | A1, A2 twice more | the kernel stays good |
 | A4 | Turn off | in the menu, hold POWER | the camera turns off (or goes to the launcher if that started it) |
 

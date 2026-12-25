@@ -1,4 +1,4 @@
-//! POWER held three seconds asks a program to end, and a gauge that fills up on the screen meanwhile says so.
+//! POWER held two seconds asks a program to end, and a gauge that fills up on the screen meanwhile says so.
 //!
 //! The program asks [`crate::Board::quit_asked`] at every turn of its loop and, on `true`, puts its things away and calls [`crate::exit`].
 //! The gauge is drawn over the picture on its way to the screen ([`crate::display`]), never in the program's own: nothing to redraw or
@@ -8,7 +8,7 @@ use crate::keyicon::{Icon, IconSize};
 use crate::time::Instant;
 
 /// How long POWER is held.
-pub const HOLD_MS: u32 = 3000;
+pub const HOLD_MS: u32 = 2000;
 /// The gauge shows from then on, so that a short press shows nothing.
 const SHOW_MS: u32 = 300;
 /// POWER is up once it has been for this long: a reading of the keys can be missed while the program is busy.

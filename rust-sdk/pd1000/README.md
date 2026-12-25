@@ -41,7 +41,7 @@ the same being back.
 | M | English / French |
 | M held 1 s | sound on / off |
 | BACK held 1 s | the other lens (front / selfie); forgets the places seen |
-| POWER held 3 s | back to the launcher if it started the program, or else off: the screen goes dark at 3 s, the rest happens when the key is let go |
+| POWER held 2 s | back to the launcher if it started the program, or else off: the screen goes dark at 2 s, the rest happens when the key is let go |
 
 ## Build and launch
 
