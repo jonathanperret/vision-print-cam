@@ -115,5 +115,5 @@ pub fn read() -> Option<Battery> {
 }
 /// Stock 0x0202aef4.
 pub fn external_power() -> bool {
-    spr::read(0x88e0) & 1 << 21 != 0
+    pm::external_power()
 }

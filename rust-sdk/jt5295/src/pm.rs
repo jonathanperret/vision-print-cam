@@ -1,6 +1,7 @@
 //! The power chip, on a serial bus of its own: control 0x88e0, data 0x88ec (stock 0x0202a668, 0x0202a6b8). A register is read at an even
 //! address and written at the next one; other commands reach its clock and its memory.
 use crate::{
+    adc,
     spr::{self, fixed},
     time,
 };
@@ -73,14 +74,61 @@ pub fn enable_supplies() -> Option<()> {
     update(0x54, 0x20, 0x20) // 0x0202b130, at the opening of the battery driver
 }
 
-/// Cuts the supply, as the stock firmware does (0x0200ad7c), given what [`read`] says of register 0x54. With the USB cable in, it may stay: the camera
-/// stays dark.
+/// Whether something supplies the camera from outside: the USB cable (stock 0x0202aef4).
+pub fn external_power() -> bool {
+    spr::read(CONTROL) & 1 << 21 != 0
+}
+
+/// Cuts the supply, given what [`read`] says of register 0x54: the registers, values and order of the stock firmware (0x0200c828..0x0200c83c).
+/// With the USB cable in, the supply may stay, and the program go on: then the camera stays dark until [`wait_dark`] sees a reason to restart it.
 pub fn cut(supplies: u8) -> ! {
-    let _ = write(0x54, supplies & !0x20)
-        .and_then(|_| write(0x44, 0x10))
-        .and_then(|_| write(0x42, 0xe0))
-        .and_then(|_| write(0x40, 0x02));
+    let off = || {
+        write(0x54, supplies & !0x20)?;
+        write(0x44, 0x10)?;
+        write(0x42, 0xe0)?;
+        write(0x40, 0x02)
+    };
+    let _ = off();
+    wait_dark(off)
+}
+
+/// The camera looks off, but the program still runs. Restarts it when the cable is plugged in again, or when POWER is pressed again; never
+/// because the cable is there. The stock firmware only waits here (0x0200c870), its watchdog still on.
+fn wait_dark(off: impl Fn() -> Option<()>) -> ! {
+    const PERIOD: u32 = time::ms(10);
+    // Readings in a row that count: 0.5 s without the cable or without a key, 0.1 s with the cable back or with POWER down.
+    const GONE: u32 = 50;
+    const BACK: u32 = 10;
+    let (mut unplugged, mut released) = (false, false);
+    let (mut cable, mut key, mut between) = (0, 0, 0);
     loop {
-        core::hint::spin_loop();
+        let start = time::ticks();
+        while time::ticks().wrapping_sub(start) < PERIOD {
+            core::hint::spin_loop();
+        }
+        cable = if external_power() == unplugged { cable + 1 } else { 0 };
+        if !unplugged && cable >= GONE {
+            (unplugged, cable) = (true, 0);
+            let _ = off(); // nothing holds the supply any more
+        }
+        // Without its supply the ladder could sink to a low reading by itself: POWER counts only straight after readings without a key,
+        // with two at most in between.
+        let value = adc::once(LADDER);
+        let wanted = value.is_some_and(|v| if released { v <= POWER } else { v >= NO_KEY });
+        key = if wanted { key + 1 } else { 0 };
+        if !released {
+            released = key >= GONE;
+            key = if released { 0 } else { key };
+        } else {
+            between = if wanted || value.is_some_and(|v| v >= NO_KEY) { 0 } else { between + 1 };
+            released = between <= 2;
+        }
+        if unplugged && cable >= BACK || released && key >= BACK {
+            crate::watchdog::reset()
+        }
     }
 }
+/// The key ladder's channel, and what it reads with POWER down and with no key ([`crate::keys`]).
+const LADDER: u32 = 3;
+const POWER: u16 = 44;
+const NO_KEY: u16 = 1000;

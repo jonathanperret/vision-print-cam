@@ -75,6 +75,28 @@ The bits `21` of register `58` that arm the alarm are left as found, and so is t
 (SPR `88e4` = 7, as the stock firmware does): `cold::alarm_at_start()` keeps what it was. Whether it is still set after such a start is not known, so an
 alarm clock should also compare the time with the alarm's. Emulator: `--alarm-wake`.
 
+## Switched on by the USB cable, and switched off with it in
+
+Read in the stock firmware on 2026-12-25, not tried on the camera.
+
+- **Start.** The stock firmware secures the supplies first (`0x02036398`, `0x0202af3c`), whatever woke it. It then notes what did: with PE15 low and
+  the cable in (bit 21 of SPR `88e0`), byte `0x02083d24` is 1, else 0. It switches off again only if the battery is low (3.3 V) or cannot be read
+  **and** no cable is in (`0x020001c4`). PE15 looks like the POWER key's own line, high while it is pressed (**inferred** from this and from the
+  switch-off, which waits for it to go low); we still leave it alone.
+- **While it runs**, `0x0200c9e0` watches that bit 21 and tells the application of a change of cable. No switch-on is there: a
+  camera that is off is switched on by its power chip.
+- **Switch-off**, `0x0200c7b4`: light off, devices closed, then `54` bit 5 cleared, `44` = `10`, `42` = `e0`, `40` = `02` (`0x0200c828` to
+  `0x0200c83c`), then an endless wait. `pm::cut` writes the same. The stock watchdog, on since the start (7.3 s) and fed by other code, is not stopped:
+  if the supply stays because of the cable, the camera should start again some seconds later (**inferred**).
+- **Ours** needs no key at the start either: the starter and `cold.rs` secure the supplies at once, so plugging the cable in should already switch
+  on a camera that is really off. The difference was after a switch-off with the cable in: we stop the watchdog, so a camera whose supply
+  stays waited for ever, and neither POWER nor the cable brought it back while it had power. Since 2026-12-25 `pm::cut` restarts it when the cable
+  has been out for half a second and comes back, or when POWER is pressed after having been let go; never because the cable is there. When
+  the cable goes it also cuts the supply once more.
+
+Emulator: `--cable T,T,...`, runs `dark`, `dark-key`, `dark-plug` of the suite `cold`. That the supply stays with the cable in, and that the keys
+and bit 21 can still be read then, is **invented** there: only the camera can tell. Steps in [CAMERA-TESTS.md](../CAMERA-TESTS.md).
+
 ## Left as they are
 
 - **PE15**: the stock firmware makes it an input; we do not touch it, so after a cold start it keeps its reset state. Its role is still unknown.

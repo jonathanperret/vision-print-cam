@@ -121,8 +121,8 @@ pub fn reboot() {
     }
 }
 
-/// Cuts the supply, as the stock firmware does (0x0200ad7c). Whoever calls it has waited for the POWER key to be let go, or the camera starts
-/// again. With the USB cable in, the supply may stay: the camera stays dark. Returns if the card could not be closed or the power chip
+/// Cuts the supply, as the stock firmware does (0x0200c7b4). Whoever calls it has waited for the POWER key to be let go, or the camera starts
+/// again. With the USB cable in, the supply may stay: the camera stays dark until it is plugged in again or POWER is pressed ([`pm::cut`]). Returns if the card could not be closed or the power chip
 /// does not answer.
 pub fn power_off() {
     let Some(supplies) = pm::read(0x54) else { return };

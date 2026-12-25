@@ -59,7 +59,7 @@ pub fn files(args: &[String]) -> Result {
 }
 
 /// The registers the launcher's kernel may write, and where each was found: the stock firmware's routine, or what starts a program.
-const WRITES: [(u32, &str); 74] = [
+const WRITES: [(u32, &str); 76] = [
     (0x8840, "0205c3b8"),
     (0x9280, "0205c3c4"),
     (0x8344, "0205c3d0"),
@@ -78,6 +78,8 @@ const WRITES: [(u32, &str); 74] = [
     (0x989c, "0205c610"),
     (0x88e0, "0202a8dc: the power chip"),
     (0x88ec, "0202a668, the same"),
+    (0x9170, "0202c11c 0202c1b4: the ADC, for the key ladder once the power is cut"),
+    (0x9174, "0202c184, the same"),
     (0x880c, "02027f6c 02027f88: the watchdog"),
     (0x8858, "the clock"),
     (0x885c, "the clock"),

@@ -10,6 +10,8 @@
 #   stock  launched from the running stock firmware, whose code is still in the instruction cache: none of it runs
 #   leave  the camera application from the flash image, sent to the BootROM's USB loader by a computer: the loader gets the BootROM's own
 #          stack, in the on-chip RAM, not the bootstrap's in the RAM chip (the loader did not come up on the camera, 2026-12-25)
+#   dark, dark-key, dark-plug   turned off with the USB cable in, where the supply stays (invented): dark and nothing more; POWER pressed again;
+#          the cable out and in again. The last two restart the camera
 #   early  the live preview, which asks the sensor at once: it has to wait for the supply
 set -eu
 cd "$(dirname "$0")"
@@ -38,6 +40,10 @@ $EMU --flash emu-out/preview.bin "${COLD[@]}" "${BENCH[@]}" --seconds 4 > emu-ou
 $EMU --flash emu-out/preview.bin "${COLD[@]}" "${BENCH[@]}" --alarm-wake --wtrace emu-out/alarm.writes --seconds 2 > emu-out/alarm.log 2>&1 < /dev/null || true &
 $EMU --flash emu-out/handed.bin "${COLD[@]}" "${BENCH[@]}" --seconds 1 > emu-out/handed.log 2>&1 < /dev/null || true &
 $EMU ../camera-app/build/camera.elf --after-stock 3 "${BENCH[@]}" --seconds 2 --shot 1.9:emu-out/stock.png > emu-out/stock.log 2>&1 < /dev/null || true &
+OFF=(../camera-app/build/camera.elf "${BENCH[@]}" --key 1.5:POWER:3.5)
+$EMU "${OFF[@]}" --cable 1000 --seconds 14 > emu-out/dark.log 2>&1 < /dev/null || true &
+$EMU "${OFF[@]}" --cable 1000 --key 9:POWER:0.3 --seconds 14 > emu-out/dark-key.log 2>&1 < /dev/null || true &
+$EMU "${OFF[@]}" --cable 8,10 --seconds 14 > emu-out/dark-plug.log 2>&1 < /dev/null || true &
 wait
 if grep -aE 'OLD CODE|OLD DATA|EXCEPTION' emu-out/stock.log; then echo 'PROBLEM: stock: the caches were not put in order'; fi
 expect() {   # session, then what its log must say, in this order
@@ -61,6 +67,10 @@ elif grep 'BootROM loader entered' emu-out/leave.log | grep -q PROBLEM || ! grep
     echo "PROBLEM: leave: $(grep 'BootROM loader entered' emu-out/leave.log || echo 'the loader was not entered')"
 elif grep -E 'RUST PANIC|EXCEPTION' emu-out/leave.log | sed 's/^/PROBLEM: leave: /' | grep .; then :
 else echo 'leave: as expected'; fi
+expect dark 'apx: power off' 'the supply stays' 'emulated seconds.*still running'
+! grep -E 'backlight ON.*|watchdog' emu-out/dark.log | tail -n +2 | sed 's/^/PROBLEM: dark: /' | grep . || true
+expect dark-key 'apx: power off' 'the supply stays' '^\[emu *9\.[0-9]*s.*immediate reset'
+expect dark-plug 'apx: power off' 'the supply stays' '^\[emu *8\..*main power domain released' '^\[emu *10\.[0-9]*s.*immediate reset'
 expect early 'cold start' '[1-9][0-9]* frames sent'
 expect alarm 'cold start: supplies were off, chip not set up, alarm pending'
 expect handed 'cold start: .*alarm pending'

@@ -2,7 +2,7 @@
 //! internal reference.
 //!
 //! A reading waits for its conversion, as the stock firmware's does (0x02032c74), so nothing of it is left under way between two drivers.
-use crate::{global::Global, service, spr, time};
+use crate::{global::Global, service, spr::{self, fixed}, time};
 
 /// Channel, on (bit 4), busy (bit 6), start (bit 7: a conversion starts when it goes up).
 pub const CONTROL: u32 = 0x9170;
@@ -39,18 +39,18 @@ fn stop() {
 }
 
 fn convert(channel: u32) {
-    spr::write(CONTROL, 0x10 | channel); // 0x0202c11c
-    spr::write(DIVIDER, 71); // 144 MHz / 2 / 72 = 1 MHz, 0x0202c184
+    fixed::write::<CONTROL>(0x10 | channel); // 0x0202c11c
+    fixed::write::<DIVIDER>(71); // 144 MHz / 2 / 72 = 1 MHz, 0x0202c184
     // some microseconds for the input to settle; the stock firmware leaves it the time of a few calls
     for _ in 0..200 {
         spr::read(CONTROL);
     }
-    spr::set(CONTROL, 0x80); // 0x0202c1b4
+    fixed::set::<CONTROL>(0x80); // 0x0202c1b4
 }
 
-/// One conversion, 0 to 1023. `None` if it does not end within 5 ms.
-pub fn read(channel: u32) -> Option<u16> {
-    start();
+/// One conversion, with nothing kept: for the end of a program too, when the drivers have been stopped.
+pub(crate) fn once(channel: u32) -> Option<u16> {
+    fixed::clear::<GATES>(GATE);
     convert(channel);
     // the stock firmware first looks at the busy bit some instructions after the start
     for _ in 0..4 {
@@ -58,10 +58,17 @@ pub fn read(channel: u32) -> Option<u16> {
     }
     let done = time::wait_while(164, || spr::read(CONTROL) & 0x40 != 0);
     let value = spr::read(RESULT) & 1023;
+    done.then_some(value as u16)
+}
+
+/// One conversion, 0 to 1023. `None` if it does not end within 5 ms.
+pub fn read(channel: u32) -> Option<u16> {
+    start();
+    let value = once(channel);
     if let Some(channel) = STATE.with(|s| s.held) {
         convert(channel);
     }
-    done.then_some(value as u16)
+    value
 }
 
 /// For a program that reads one channel all the time with its own few instructions: selects it and starts a conversion. The program then

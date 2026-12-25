@@ -109,6 +109,11 @@ impl<H: Host> Emu<H> {
     pub fn backlight(&self) -> bool {
         self.pm[0x54] & 0x40 != 0
     }
+    /// Whether the cable is in, with `--cable`.
+    fn cable(&self) -> Option<bool> {
+        let changes = self.lab_options()?.cable.as_ref()?;
+        Some(changes.iter().filter(|&&t| self.now() >= t).count() % 2 == 0)
+    }
     fn pm_byte(&mut self, value: u32) {
         if self.sprv[0x88e0] & 0x100 == 0 {
             if self.log_once(10, self.pc) {
@@ -135,7 +140,11 @@ impl<H: Host> Emu<H> {
                 }
                 if reg == 0x40 && value == 0x02 {
                     elog!(self, "PM 0x40 = 02: main power domain released");
-                    self.stop_reason = STOP_POWER_OFF;
+                    if self.cable().is_some() {
+                        elog!(self, "the supply stays (--cable)");
+                    } else {
+                        self.stop_reason = STOP_POWER_OFF;
+                    }
                 }
             } else {
                 self.pm_out = self.pm[self.pm_address as usize];
@@ -584,7 +593,13 @@ impl<H: Host> Emu<H> {
                 return self.sprv[i];
             }
             // PM transfer never busy; the alarm; bit 21, external power (stock 0x0202aef4), with a computer on the cable
-            0x88e0 => return self.sprv[i] & !0xa | self.alarm_poll() | (self.usb.is_some() as u32) << 21,
+            0x88e0 => {
+                let v = self.sprv[i] & !0xa | self.alarm_poll();
+                return match self.cable() {
+                    Some(plugged) => v & !(1 << 21) | (plugged as u32) << 21,
+                    None => v | (self.usb.is_some() as u32) << 21,
+                };
+            }
             0x88ec => return self.pm_out as u32,
             0x908c => return 2, // UART: transmitter idle, nothing received
             0x9088 => return 0,

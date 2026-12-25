@@ -82,6 +82,16 @@ write, since a program started from Applications is given the same stack as the 
 | L4 | To the loader | `.venv/bin/python tools/ramlaunch.py --who SESSION --what "loader fix" rust-sdk/demo/build/demo.elf` | **`1908:3319` usable within a second or two and the demo starts**: fixed. Six seconds of nothing and the flash's application again: not this cause |
 | L5 | Without the fix, as a control | power off and on, then L4 at once | fails as on 2026-12-25 |
 
+## Switching on with the USB cable (background: `re/cold-start.md`)
+
+With our application in the flash. The card may stay in.
+
+1. Cable out, camera switched off with POWER. Wait 10 s, plug it into the computer: the application should come up without a key (by the code, the
+   builds before 2026-12-25 too).
+2. Cable in, switch off with POWER, wait 15 s: it must stay dark.
+3. Then press POWER: with the new `pm::cut` it should come on; before, it is expected to stay dark if the cable keeps the supply.
+4. Cable in, switch off again, wait 15 s. Pull the cable, wait 5 s, plug it in: it should come on.
+
 ## Back to the launcher
 
 L1 to L3 done, 2026-12-24, launcher build `25937a2b927931bd` (owner): what was tried is in `rust-sdk/launcher/README.md`. Not tried: `previewr` and `devices`,

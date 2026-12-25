@@ -75,6 +75,9 @@ pub struct LabOptions {
     pub paper_sensor: Option<PaperSensor>,
     /// Switched on by the clock's alarm: marker `RTCA`, bits 0x21 of power register 0x58 set, the alarm pending (that it still is: **invented**).
     pub alarm_wake: bool,
+    /// The USB cable's power is there from the start and goes, comes back... at these times; and the supply stays after a power-off, cable or
+    /// not (VPCEMU_CABLE=T,T...). All of it **invented**: what the camera does then is not known.
+    pub cable: Option<Vec<f64>>,
     /// Write the head's event lines (Trace::Head).
     pub head_log: bool,
     /// Keep the printed strip (the head model runs whenever this or head_log is on).
@@ -120,6 +123,7 @@ impl Default for LabOptions {
             irq: None,
             paper_sensor: None,
             alarm_wake: false,
+            cable: None,
             head_log: false,
             paper: false,
             i2c: None,
@@ -166,6 +170,7 @@ impl LabOptions {
             "ADC1" => self.adc1 = Some(num(value)?),
             "SD_EJECT" => self.sd_eject = Some(num(value)?),
             "ALARM_WAKE" => self.alarm_wake = value != "0",
+            "CABLE" => self.cable = Some(value.split(',').filter(|s| !s.trim().is_empty()).map(num).collect::<Result<_, _>>()?),
             "SD_OLD" => self.sd_old = value != "0",
             "SD_BUSY" => self.sd_busy = num(value)?,
             "SD_STALL" => self.sd_stall = num(value)?,

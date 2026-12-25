@@ -126,6 +126,7 @@ fn usage() -> ! {
          \x20 --spr A=V,...         register start values, hex [VPCEMU_SPR]\n\
          \x20 --adc1 N              ADC channel 1 (head thermistor) reads N [VPCEMU_ADC1]\n\
          \x20 --adc1-at T:N         ... and N from emulated time T on; several steps may be given [VPCEMU_ADC1_AT]\n\
+         \x20 --cable T,T,...       the cable's power goes, comes back... at these times, and the supply stays after a power-off (invented) [VPCEMU_CABLE]\n\
          \x20 --alarm-wake          without a program: switched on by the clock's alarm instead of a key [VPCEMU_ALARM_WAKE=1]\n\
          \x20 --timer3              timer 3 at 0x9830..0x9838 [VPCEMU_TIMER3=1]\n\
          \x20 --paper-sensor MODE   paper sensor on PA7 powered by PB6: present, none, out:T [VPCEMU_PAPER]\n\
@@ -519,7 +520,7 @@ fn main() {
                 lab_on = true;
             }
             "--wtrace" | "--spr" | "--adc1" | "--adc1-at" | "--paper-sensor" | "--head-log" | "--i2c" | "--sensor-log" | "--dvp-ms"
-            | "--dvp-stall" | "--te-ms" | "--sd-eject" | "--sd-old" | "--sd-busy" | "--sd-stall" | "--sd-fail" => {
+            | "--dvp-stall" | "--te-ms" | "--sd-eject" | "--cable" | "--sd-old" | "--sd-busy" | "--sd-stall" | "--sd-fail" => {
                 let v = value();
                 let key = match a {
                     "--paper-sensor" => "PAPER".to_string(),
