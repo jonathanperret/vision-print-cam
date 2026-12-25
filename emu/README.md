@@ -23,7 +23,7 @@ scripted session. The page was only run in headless Chrome: **nobody has looked 
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
 | [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers (their committed `.elf` files), the files for their memory cards, the flash dump and the BootROM into `web/assets/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
-| [tools/](tools/check-equivalence.sh) | The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [session.ref](tools/session.ref) (its recording), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [program-check.mjs](tools/program-check.mjs), [browser-check.mjs](tools/browser-check.mjs) |
+| [tools/](tools/check-equivalence.sh) | [scramble.py](tools/scramble.py) (a flash or card image, scrambled as the BootROM reads it). The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [session.ref](tools/session.ref) (its recording), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [program-check.mjs](tools/program-check.mjs), [browser-check.mjs](tools/browser-check.mjs) |
 | [shots/](shots) | Screenshots from the checks |
 
 The flash dump and the BootROM (`../dumps/`) are what the camera boots from when no program is given. Programs need neither: without them
@@ -92,6 +92,8 @@ ROM's own loop tries the start-up sources in turn; the log names each (`BootROM:
 | Other registers at power-on (0), and the CPU's clock then (96 MHz, whatever `0x8848` and `0x8850` hold) | **invented** |
 | `0x9940..0x9948`, a port from which the ROM reads three words, the first of them its key | the exchange is read in the ROM; that the words come at once and are 0 is **invented** (`--spr 9940=V` gives another) |
 | `0x9268`, `0x9264`, bit 5 of `0x9000`: the flash's key | with the bit set, what comes in from the flash is XORed with a shift register, as **measured on the camera** ([how](../re/bootrom-hidden.md), "What the flash key does"). Whether what is sent to the flash changes too was not tried: here it does not (**invented**). The stock flash does not use the key |
+| A program stored scrambled (header flag bit 7; images made by [tools/scramble.py](tools/scramble.py)) | how the ROM makes the key and when it sets it: **read in the ROM** ([how](../re/bootrom-hidden.md), "How a scrambled program starts"). It starts from the flash only with another word at `0x10017c` than the listed one, `l.andi r4,r4,3`, which is **not settled** on the camera; the tests run both |
+| The key and the card | the ROM sets the key around the card's reads too. Here the card's data does not go through it: **not known** on the camera |
 | The flash on other pins (`0x8344` bits 21:20 = 2) | nothing there: `ff`. **Inferred** from the ROM's tables |
 
 A program launched into RAM can call the BootROM too, and gets the same instructions, but for the USB loader's entry and the place it was launched from: those two

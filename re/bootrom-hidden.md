@@ -147,6 +147,47 @@ sequence made by a 32-bit shift register. `0x9268` is its state, not a fixed key
 It explains the ROM: `0x103b08` keeps `0x9268` after a read and `0x100bdc` puts it back before the next, so the sequence goes on from one read to
 the next. The first word read by DMA is XORed with the key itself, so this hides little. The stock flash does not use it.
 
+## How a scrambled program starts
+
+2026-12-25, no camera. **Read in the ROM** unless marked. H is the header plus `(byte 9 + 1) * 16` (`0x20` in the stock header), S = `0x4f74`.
+
+- Flag byte +10 (`0x100678`, `0x1005f4`): **bit 7**: the program is read with flags 10 instead of 0, that is with the key. **Bit 1**: the key's third part
+  is in the header. The header itself is always read without the key (flags 0), so it is never scrambled.
+- **Key** (`0x100c00`) = first ^ second ^ third, or `0x5e0651f1` if that is 0:
+  - first, S+0: the word at H+4, the program's first sector;
+  - second, S+4: the word at H+16, whose low half is also the CRC the ROM compares;
+  - third, S+8: with bit 1, H+20 ^ H+24 ^ H+28 (the last two are also the flash's read settings, so H+20 is the free one); without it, what the port
+    `0x9940` gave at the start-up, ^ `0x5e0651f1` (`0x1039d0`, `0x100b84`, `0x100bbc`). What that port holds, and whether each chip has its own, is **not known**.
+  So with bit 1 the whole key is in the header, in plain; without it, two of the three parts are.
+- The flags say what `0x100174` does before a read (bits 0, 1: 2 = make the key, switch on) and `0x100198` after it (bits 2, 3: 2 = switch off). Code in a
+  header can use them too: a word of the stock one's data, at `0x84`, is the flags for the bootstrap's read.
+- **The sequence starts again at each call of a source's read function and goes on through all the sectors of that call.** `0x101278` (this flash) sets the key
+  once, then reads block after block. `0x101340` (a flash read by pages) keeps `0x9268` before each page command (`0x103b08`) and puts it back after
+  (`0x100bdc`). A destination at `0x04xxxxxx` (`0x1010c8`) is read without the key, whatever the flags.
+- **The card** (`0x101990`): the same header routine, the same key, the same two calls around its read. But nothing in the ROM links the card's controller
+  (`0x9880..0x989c`, which writes to memory by itself) to the flash's, where the switch and the key are; the flash's is even off by then (`0x9000` = 0,
+  table at `0x10658c`). **Whether a card's data passes through the key is not known.** Two hints, one each way: the ROM makes the calls; but when a sector fails
+  it reads it again without putting `0x9268` back (`0x101a8c`), which would give wrong data if the key had moved. `bootrom-hidden/cardkey.py` would settle it on a
+  camera (reads sector 0 of the card with the key on and off; **not run**). A program on a card with bit 7 clear does not depend on the answer.
+- **The stock header**: flags `05`, bits 7 and 1 clear: the key is made of nothing and used for nothing. Its words `01234567` at H+16 and H+20 look like
+  placeholders. The port's word does not matter for it.
+
+**The word at `0x10017c` decides.** As listed, `l.addi r4,r0,0`, `0x100174` would never set the key, and a scrambled program would never start.
+`l.andi r4,r4,0x3` fits the same camera runs (r4 was a multiple of 256 in all of them) and the code around: `0x1013b4` tests the same two bits, `0x100198` takes the next two, and
+the numbers 1 to 3 of the dispatcher are reached in no other way. To be settled on the camera by one step.
+
+**In the emulator** (`a_scrambled_flash_starts`, `a_scrambled_card_gets_the_same_key` in `bootrom_tests.rs`; images made by `emu/tools/scramble.py`), with the key as measured on
+the camera for the flash: with `l.andi`, the stock program and a small one of ours, scrambled, are plain in the RAM and run, with the third part in the header or
+from the port, and not with another key; with `l.addi` they stay scrambled. Plain images start with both. From a card the ROM makes the same key and sets
+the same switch; the emulator then loads the data as it is on the card, which is **its choice, not a finding**.
+
+## Words the runs cannot tell from another
+
+`bootrom-hidden/doubt.py` does the camera's runs again with other instructions at each address, and prints those that agree with every run; `--steps`
+gives one step on the camera, with register values, for each that matters. Besides `0x10017c`: `0x1001a4` (`l.srli r4,r4,30`), `0x100388` (masks `f9`, `e1f9`), `0x1003a0`
+(`83`, `e083`), the shifts at `0x100198`, `0x10039c`, `0x1003fc`, `0x1003d0` (bit 31 never set, low bits never set), the zeros of `0x1003d8`, `0x100338`, `0x100380`. The others are
+the same in effect (`l.ori` for `l.addi`, `l.lws` for `l.lwz`, operands exchanged): the listing's words are then one choice of several.
+
 ## Still open
 
 - The three words the start-up reads from the port `0x9940..0x9948` (`0x1039d0`), of which the first, XORed with `0x5e0651f1`, is the key passed to `0x100bbc`: not read on the camera.
@@ -169,5 +210,6 @@ the next. The first word read by DMA is XORed with the key itself, so this hides
   frozen), `relaunch.sh` (starts `APPS/00probe.elf` from the application's list by keys over USB, because the hand-over to the USB loader
   fails from an application started from the flash: `re/cold-start.md`), `trace.py`, `p.py` (the addresses of that build), `hand.py` (probes by hand: restarts the probe by itself, asks the owner when the camera is frozen, one instruction at a time, the chip's registers), `pair.py` (one register changed at a time),
   `cand.py` (the instructions, by hand, with how sure) and `detail.py` (the map on the owner's page, `run/camera-detail.html`),
+  `doubt.py` (no camera: which words the runs cannot tell from others), `cardkey.py` (does the key change what is read from the card: not run yet),
   `listing.txt` (made from `cand.py`), `history.jsonl` (every probe: 1,387 up to the first pass, with approximate times before 12:41, then
   one line per probe).

@@ -244,3 +244,124 @@ fn the_runs_made_on_the_camera_come_out_the_same() {
     std::println!("{same} the same, not: {wrong:?}");
     assert!(wrong.is_empty() && same > 1000, "{same} the same, not: {wrong:?}");
 }
+
+// ---- a program stored scrambled (re/bootrom-hidden.md, "How a scrambled program starts")
+
+/// The word at 0x10017c, which says what 0x100174 does before a read: `l.addi r4,r0,0`, or `l.andi r4,r4,3`.
+const SWITCH_WORD: u32 = 0x10_017c;
+const NEVER: u32 = 0x9c80_0000;
+const BY_FLAGS: u32 = 0xa484_0003;
+
+/// tools/scramble.py, all in memory.
+fn scrambled(image: &[u8], options: &[&str]) -> Vec<u8> {
+    use std::io::{Read, Write};
+    use std::process::{Command, Stdio};
+    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/scramble.py");
+    let mut p = Command::new("python3").args([script, "-", "-"]).args(options).stdin(Stdio::piped()).stdout(Stdio::piped()).spawn().expect("python3");
+    p.stdin.take().unwrap().write_all(image).unwrap();
+    let mut out = Vec::new();
+    p.stdout.take().unwrap().read_to_end(&mut out).unwrap();
+    assert!(p.wait().unwrap().success() && out.len() == image.len());
+    out
+}
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum From {
+    Flash,
+    Card,
+}
+/// Switched on with this image, up to the jump from the header routine to the program (0x100728).
+fn up_to_the_jump(image: &[u8], from: From, word: u32, port: u32) -> Emu<Log> {
+    let mut e = Emu::new(Log::default());
+    e.load_rom(&file("dumps/bootrom.bin"));
+    let mut lab = LabOptions { spr: std::vec![(0x9940, port)], ..Default::default() };
+    match from {
+        From::Flash => e.load_flash(image),
+        From::Card => lab.sd_image = Some(image.to_vec()),
+    }
+    e.set_lab(lab);
+    e.stock_reset();
+    e.hidden_word = Some((SWITCH_WORD, word));
+    while e.pc != 0x10_0728 && e.now() < 1.0 && e.stop_reason == RUNNING {
+        e.run(e.cycles + 1);
+    }
+    e
+}
+/// A header without code or settings of its own but how the flash is read, and a program of three sectors, not a multiple of the ROM's
+/// buffers: it goes to on-chip RAM 0x2000, puts 0x600d in r10 and stays there; the rest is not zeros, to be compared.
+fn small_image() -> Vec<u8> {
+    let mut image = std::vec![0u8; 0x1000];
+    image[2..8].copy_from_slice(b"\x02\0BLDR");
+    (image[9], image[510], image[511]) = (1, 0x55, 0xaa);
+    for (n, w) in [0x2000u32, 2, 3, 0x2000, 0x89ab_cdef, 0, 0x800, 0x0313_c00f, 5, 0, 0].iter().enumerate() {
+        image[0x20 + 4 * n..][..4].copy_from_slice(&w.to_le_bytes());
+    }
+    image[11] = image[..512].iter().fold(0u8, |s, b| s.wrapping_sub(*b));
+    for (n, w) in [0xa940_600du32, 0].iter().chain(std::iter::repeat(&0x1234_5678)).take(3 * 128).enumerate() {
+        image[0x400 + 4 * n..][..4].copy_from_slice(&w.wrapping_add(if n > 1 { n as u32 } else { 0 }).to_le_bytes());
+    }
+    image
+}
+const THIRD: [&str; 2] = ["--third", "13579bdf"];
+const PORT: [&str; 2] = ["--port", "2468ace1"];
+
+/// From the flash: the ROM's code, and the key as measured on the camera.
+#[test]
+fn a_scrambled_flash_starts() {
+    let stock = file("dumps/stock-flash.bin");
+    let small = small_image();
+    for (plain, to, at, length) in [(&stock, DDR_BASE, 0x2200, 994 * 512), (&small, 0x2000, 0x400, 1536)] {
+        let whole = |e: &Emu<Log>| e.pc == 0x10_0728 && e.mem(to, length).unwrap() == &plain[at..][..length as usize];
+        for word in [NEVER, BY_FLAGS] {
+            let say = |what: &str, e: &Emu<Log>| {
+                std::println!("{length} bytes, {word:08x}, {what}: plain in the RAM {}, 9268 {:08x}, 9000 {:08x}, pc {:x}", whole(e), e.spr_peek(0x9268), e.spr_peek(0x9000), e.pc)
+            };
+            let e = up_to_the_jump(plain, From::Flash, word, 0);
+            say("plain", &e);
+            assert!(whole(&e) && e.spr_peek(0x9268) == 0);
+            // the third part of the key in the header, whatever the port gives; then from the port
+            for (options, port) in [(THIRD, 0), (THIRD, 0x2468_ace1), (PORT, 0x2468_ace1)] {
+                let e = up_to_the_jump(&scrambled(plain, &options), From::Flash, word, port);
+                say(options[0], &e);
+                assert_eq!(whole(&e), word == BY_FLAGS);
+                assert_eq!(e.spr_peek(0x9000) & 0x20, 0, "the switch is off again");
+            }
+            // another key than the one it was made with
+            let e = up_to_the_jump(&scrambled(plain, &PORT), From::Flash, word, 0x2468_ace0);
+            say("wrong port", &e);
+            assert!(!whole(&e));
+            let mut wrong = scrambled(plain, &THIRD);
+            wrong[0x34] ^= 1;
+            assert!(!whole(&up_to_the_jump(&wrong, From::Flash, word, 0)));
+        }
+    }
+    // and they run: the small one, and the stock one up to its memory test and beyond, its bootstrap scrambled too
+    let mut e = up_to_the_jump(&scrambled(&small, &THIRD), From::Flash, BY_FLAGS, 0);
+    run(&mut e, 0.001);
+    assert_eq!((e.r[10], e.pc), (0x600d, 0x2004));
+    for options in [&THIRD[..], &["--third", "13579bdf", "--bootstrap"]] {
+        let mut e = up_to_the_jump(&scrambled(&stock, options), From::Flash, BY_FLAGS, 0);
+        assert_eq!(e.mem(DDR_BASE, 994 * 512).unwrap(), &stock[0x2200..][..994 * 512]);
+        run(&mut e, 0.3);
+        assert_eq!((sources(&e), e.stop_reason), ((std::vec![5], true), RUNNING));
+        assert!(e.pc >= DDR_BASE || e.pc < SRAM_SIZE, "{:x}", e.pc);
+    }
+}
+/// From the card, only what the ROM's code does: it makes the same key and sets the same switch around the card's reads. Whether the card's data
+/// then changes on the camera is NOT KNOWN; the emulator applies the key to the flash alone, so it is loaded as it is on the card.
+#[test]
+fn a_scrambled_card_gets_the_same_key() {
+    let plain = small_image();
+    for (options, port, key) in [(THIRD, 0, 0x13579bdf), (PORT, 0x2468_ace1, 0x2468_ace1 ^ 0x5e06_51f1)] {
+        let image = scrambled(&plain, &options);
+        for word in [NEVER, BY_FLAGS] {
+            let e = up_to_the_jump(&image, From::Card, word, port);
+            assert_eq!((e.pc, sources(&e).0), (0x10_0728, std::vec![5, 4, 3, 2]));
+            assert_eq!(e.mem(0x2000, 1536).unwrap(), &image[0x400..][..1536]);
+            let key = if word == BY_FLAGS { 2 ^ 0x89ab_cdef ^ key } else { 0 };
+            assert_eq!((e.spr_peek(0x9268), e.spr_peek(0x9000)), (key, 0), "{options:?} {word:08x}");
+        }
+    }
+    let mut e = up_to_the_jump(&plain, From::Card, BY_FLAGS, 0);
+    run(&mut e, 0.001);
+    assert_eq!((e.r[10], e.pc), (0x600d, 0x2004));
+}
