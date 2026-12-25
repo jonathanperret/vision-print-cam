@@ -73,6 +73,14 @@ export class Vpc {
     releaseAll() { this.x.vpc_release_all(); }
     /** "last" (one key at a time), or two guesses at what several keys read together: "own", "chain". */
     setLadder(name) { this.x.vpc_set_ladder(Math.max(0, ["last", "own", "chain"].indexOf(name))); }
+    /** The keys' own values: "first" or "second" (the two cameras measured), or "UP=133,M=705" for some of them. */
+    setKeys(text) {
+        if (text === "first" || text === "second") return this.x.vpc_set_key_camera(text === "second" ? 1 : 0);
+        for (const [name, value] of text.split(",").map(part => part.split("="))) {
+            const key = KEY_NAMES.indexOf(name.toUpperCase());
+            if (key >= 0) this.x.vpc_set_key_value(key, Number(value));
+        }
+    }
     scriptKey(at, duration, index) { this.x.vpc_script_key(at, duration, index); }
     /** Runs `seconds` of emulated time; returns the stop reason (0 = still running). */
     advance(seconds) { return this.x.vpc_advance(seconds); }

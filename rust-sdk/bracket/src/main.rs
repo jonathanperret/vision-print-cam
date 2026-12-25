@@ -8,7 +8,7 @@
 //!   DOWN     the shots of the last burst on the card, merged by the same code: `/HDR/B00N.OUT`
 //!   BACK     how the picture follows a change of exposure, frame by frame, noted in the text of a burst it ends with
 //!   M        the other lens
-//!   POWER    held three seconds: the end
+//!   POWER    held two seconds: the end
 //!
 //! A burst is four pictures: the sensor's automatic exposure, then three fixed ones, two stops apart. The longest is two stops over
 //! what the automatic exposure chose, or the sensor's 80 ms. Burst N is `/HDR/B00N_0.YUV` to `_3.YUV` (NV21, 640 x 480, no header) and
@@ -301,7 +301,6 @@ impl App {
 
     fn run(&mut self) -> ! {
         println!("bracket: ready");
-        let mut power = None::<Instant>;
         loop {
             apx::service();
             if let Some(mut picture) = self.camera.poll() {
@@ -311,7 +310,6 @@ impl App {
             }
             while let Some(event) = self.board.keys.next_event() {
                 match event.key {
-                    Key::Power => power = event.pressed.then(Instant::now),
                     Key::Shutter if event.pressed => self.burst_and_save(true, ""),
                     Key::Print if event.pressed => self.burst_and_save(false, ""),
                     Key::Up if event.pressed => {
@@ -335,7 +333,7 @@ impl App {
                     _ => {}
                 }
             }
-            if power.is_some_and(|t| t.ms_since() >= 3000) {
+            if self.board.quit_asked() {
                 apx::exit();
             }
             if let State::Failed(e) = self.camera.state() {

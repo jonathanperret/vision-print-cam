@@ -91,7 +91,7 @@ A program that draws for long gives `HeldKeys::reading` what a `multikeys::Reade
 A burst of four readings every 10 ms, and at once when a reading differs from the last burst by more than 3 counts; two bursts have to agree, half a
 millisecond apart for a change. Polled: no timer, no interrupt; each conversion is started by the program. `read` waits for its conversions, 25 us each on the camera, 14 of them the
 driver's settling time (measured 2026-12-25; the ladder needs less: right after 5 looks at the register instead of 200, following channel 9). With the channel kept selected (`Reader`)
-a conversion takes 4 us and nothing waits. A value within 0.6 counts of a limit has to hold for four decisions. Without UP the nearest combination is taken, with a preference for
+a conversion takes 11.5 us and nothing waits. A value within 0.6 counts of a limit has to hold for four decisions. Without UP the nearest combination is taken, with a preference for
 the one that changes fewer keys. `apx::Keys` and its events are unchanged.
 
 **How long a contact takes to settle** (second camera, 2026-12-25; 54 presses and 54 releases by the owner, one reading every 61 us, [settling.csv](settling.csv)): 0.3 ms at most, mostly less than one reading, then
