@@ -17,7 +17,7 @@ for a,t,l in (
  (0x148,'compare or branch: not settled','O'),(0x14c,'l.bf 0x100158','L'),(0x150,'l.jal 0x103ad8','L'),(0x154,E,'L'),
  (0x158,'compare on r4 (sets the flag)','L'),(0x15c,'l.bf 0x100164','L'),(0x160,'l.jal 0x100080','S'),
  (0x164,'l.addi r1,r1,8','S'),(0x168,'l.lwz r9,-4(r1)','S'),(0x16c,'l.lwz r1,-8(r1)','S'),(0x170,'l.jr r9','S'),
- (0x174,'l.sw -4(r1),r9','S'),(0x178,'l.sw -8(r1),r1','S'),(0x17c,'l.addi r4,r0,0','L'),(0x180,'l.addi r1,r1,-8','S'),(0x184,'l.jal 0x1000ec','S'),
+ (0x174,'l.sw -4(r1),r9','S'),(0x178,'l.sw -8(r1),r1','S'),(0x17c,'l.andi r4,r4,0x3','L'),(0x180,'l.addi r1,r1,-8','S'),(0x184,'l.jal 0x1000ec','S'),
  (0x188,'l.addi r1,r1,8','S'),(0x18c,'l.lwz r9,-4(r1)','S'),(0x190,'l.lwz r1,-8(r1)','S'),(0x194,'l.jr r9','S'),
  (0x198,'l.srli r4,r4,2','L'),(0x19c,'l.sw -4(r1),r9','S'),(0x1a0,'l.sw -8(r1),r1','S'),(0x1a4,'l.andi r4,r4,MASK (mask not known; gave 0 here)','O'),(0x1a8,'l.addi r1,r1,-8','S'),(0x1ac,'l.addi r4,r4,4','S'),(0x1b0,'l.jal 0x1000ec','S'),
  (0x1b4,'l.addi r1,r1,8','S'),(0x1b8,'l.lwz r9,-4(r1)','S'),(0x1bc,'l.lwz r1,-8(r1)','S'),(0x1c0,'l.jr r9','S'),
@@ -27,8 +27,8 @@ for a,t,l in (
  (0x300,'l.ori r3,r0,0x8850','S'),(0x304,'l.sw -4(r1),r9','S'),(0x308,'l.sw -28(r1),r14','S'),(0x30c,'l.sw -24(r1),r18','S'),(0x310,'l.sw -20(r1),r20','S'),(0x314,'l.sw -16(r1),r22','S'),
  (0x318,'l.sw -36(r1),r1','S'),(0x31c,'l.sw -32(r1),r2','S'),(0x320,'l.sw -12(r1),r24','S'),(0x324,'l.sw -8(r1),r26','S'),(0x328,'l.addi r4,r0,-4','S'),
  (0x32c,'l.mfspr r3,r3,0 (reads register 0x8850: 0x13000001 here)','S'),(0x330,'l.addi r1,r1,-36','S'),
- (0x334,'l.and r3,r3,r4 (r4 = -4: clears the two low bits)','S'),(0x338,'l.movhi r22,0','S'),
- (0x33c,'l.mtspr r0,r3,0x8850 (seen in the register itself; with bit 0 cleared it freezes a camera running as ours does)','S'),(0x340,'l.ori r3,r0,0x8848','S'),(0x344,'l.mfspr r3,r3,0 (reads register 0x8848: 0x01000003 here)','S'),
+ (0x334,'l.ori r3,r3,0x1 (sets bit 0 of what 0x8850 holds)','S'),(0x338,'l.movhi r22,0','S'),
+ (0x33c,'l.mtspr r0,r3,0x8850 (seen in the register itself; another value froze a camera running as ours does)','S'),(0x340,'l.ori r3,r0,0x8848','S'),(0x344,'l.mfspr r3,r3,0 (reads register 0x8848: 0x01000003 here)','S'),
  (0x348,"l.ori r22,r22,0x4f74 (r22 = 0x4f74, the ROM's variables)",'S'),(0x350,'l.movhi r18,0x5','S')):
     put(a,t,l)
 N='a zero word: l.j to itself (a run entered here stays here, however long)'
@@ -60,7 +60,7 @@ for a,t,l in ((0xf4,'l.sfeqi r4,0','S'),(0xfc,E2+' (number 0: return)','S'),(0x1
  (0x110,'l.sfnei r4,2','S'),(0x114,'l.bf 0x100120','S'),(0x11c,'l.j 0x100164','S'),(0x120,'l.sfnei r4,3','S'),(0x124,'l.bf 0x100130','S'),(0x12c,'l.j 0x100164','S'),
  (0x130,'l.sfeqi r4,4','S'),(0x134,E2+' (number 4: return)','S'),(0x138,'l.sfnei r4,5','S'),(0x13c,'l.bf 0x100148','S'),(0x144,'l.j 0x100164','S'),
  (0x148,'l.sfnei r4,6','S'),(0x14c,'l.bf 0x100158','S'),(0x150,'l.jal 0x103ad8','S'),(0x154,'l.j 0x100164','S'),(0x158,'l.sfnei r4,7','S'),(0x15c,E2,'S'),
- (0x60,'l.j 0x100174','S'),(0x68,'l.j 0x100198','S'),(0x17c,'l.addi r4,r0,0','S'),(0x198,'l.srli r4,r4,2','S'),(0x1a4,'l.andi r4,r4,0x3','S'),
+ (0x60,'l.j 0x100174','S'),(0x68,'l.j 0x100198','S'),(0x17c,'l.andi r4,r4,0x3','S'),(0x198,'l.srli r4,r4,2','S'),(0x1a4,'l.andi r4,r4,0x3','S'),
  (0xa4,'l.ori r4,r3,0 (copy r3 to r4)','S'),(0xbc,'compare r3 with r4 (l.sfne r3,r4 fits; only unequal values tried)','L'),(0xc4,'l.bf 0x1000d4 (skips the XOR with the constant)','S'),
  (0x6c,'l.jal 0x13ee58: a real call, to an address past the end of the 18 KiB ROM','L'),
  (0x3a8,'l.bnf 0x1003fc (flag set: goes on to 0x1003c8 by a path not settled)','O'),(0x3b0,'branch on the flag: set, to 0x1003e8; clear, on towards 0x100400','L'),(0x3b8,'branch on the flag: clear, to 0x100400; set, on to 0x1003bc','L'),

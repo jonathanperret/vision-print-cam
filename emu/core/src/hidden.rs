@@ -99,7 +99,7 @@ pub static WORDS: [u32; 256] = [
     0x44004800, // 100170 l.jr r9
     0xd7e14ffc, // 100174 l.sw -4(r1),r9
     0xd7e10ff8, // 100178 l.sw -8(r1),r1
-    0x9c800000, // 10017c l.addi r4,r0,0
+    0xa4840003, // 10017c l.andi r4,r4,0x3
     0x9c21fff8, // 100180 l.addi r1,r1,-8
     0x07ffffda, // 100184 l.jal 0x1000ec
     0x9c210008, // 100188 l.addi r1,r1,8
@@ -209,9 +209,9 @@ pub static WORDS: [u32; 256] = [
     0x9c80fffc, // 100328 l.addi r4,r0,-4
     0xb4630000, // 10032c l.mfspr r3,r3,0 (reads register 0x8850: 0x13000001 here)
     0x9c21ffdc, // 100330 l.addi r1,r1,-36
-    0xe0632003, // 100334 l.and r3,r3,r4 (r4 = -4: clears the two low bits)
+    0xa8630001, // 100334 l.ori r3,r3,0x1 (sets bit 0 of what 0x8850 holds)
     0x1ac00000, // 100338 l.movhi r22,0
-    0xc2201850, // 10033c l.mtspr r0,r3,0x8850 (seen in the register itself; with bit 0 cleared it freezes a camera running as ours does)
+    0xc2201850, // 10033c l.mtspr r0,r3,0x8850 (seen in the register itself; another value froze a camera running as ours does)
     0xa8608848, // 100340 l.ori r3,r0,0x8848
     0xb4630000, // 100344 l.mfspr r3,r3,0 (reads register 0x8848: 0x01000003 here)
     0xaad64f74, // 100348 l.ori r22,r22,0x4f74 (r22 = 0x4f74, the variables of the ROM)

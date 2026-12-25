@@ -11,7 +11,8 @@ is there: **which source it tries first, and what it does when all fail, cannot 
 **The header** (routine `0x00100478`, the same for flash and card):
 - reads sector 0. If it begins with an x86 jump (`EB xx` or `E9 xx`, a FAT boot sector), the header is looked for further in;
 - wants `02 00` at +2, `BLDR` at +4, `55 AA` at byte 510 (or at +14);
-- flag byte +10 (ours `05`): bit 2 clear = the sum of the 512 bytes must be 0; bit 1 = a scrambling key; bit 0 = run the code at +0x4c first;
+- flag byte +10 (ours `05`): bit 2 clear = the sum of the 512 bytes must be 0; bit 7 = the program is stored scrambled; bit 1 = the third part of its key is in the header
+  ([bootrom-hidden.md](bootrom-hidden.md), "How a scrambled program starts"); bit 0 = run the code at +0x4c first;
 - +0x20 load address (`0x02000000`), +0x24 first sector (17), +0x28 sector count (994), of 512 bytes. No limit on the count is checked;
 - +0x30: a CRC-16 of the loaded data is compared with it, but a mismatch is **ignored** when the header gives its own read settings at
   +0x38, as the stock one does (byte `ctx+21`, `0x001006e8..0x00100708`; the stock value `4567` is a placeholder). So **the ROM does
