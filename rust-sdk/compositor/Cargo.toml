@@ -1,0 +1,16 @@
+[package]
+name = "vpc-compositor"
+version = "0.1.0"
+edition = "2024"
+description = "Tries what the compositor, the rotation engine and the overlays of the camera's chip can do"
+publish = false
+
+[[bin]]
+name = "compositor"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator"] }
+embedded-graphics = "0.8"
