@@ -11,7 +11,7 @@ use apx::{
     camera::{Camera, Lens, State},
     keyicon,
     display::{Palette, Rgb},
-    ladder::{Calibration, Decoder, KeySet, Rules, Wiring},
+    ladder::{Calibration, Decoder, KeySet, Rules},
     multikeys, println,
     printer::{Page, PrintError, Printer},
     sound::{self, Note, Tone, Wave, note},
@@ -97,9 +97,11 @@ struct Pad {
     beside: BesideUp,
 }
 impl Pad {
-    fn new() -> Self {
-        let decoder = Decoder::new(&Calibration::this_camera(Wiring::OwnResistors), KeySet::ALL, 2, Rules::DEFAULT);
-        Pad { decoder, last: Instant::now(), held: Held(0), beside: BesideUp::new() }
+    fn new(cal: &Calibration) -> Self {
+        let decoder = Decoder::new(cal, KeySet::ALL, 2, Rules::DEFAULT);
+        let up = |key| cal.value16(KeySet::UP.with(key));
+        let beside = BesideUp::calibrated(up(KeySet::NONE), up(KeySet::BACK), up(KeySet::M), up(KeySet::SHUTTER));
+        Pad { decoder, last: Instant::now(), held: Held(0), beside }
     }
     fn poll(&mut self, keys: &apx::Keys) {
         let Some(raw) = multikeys::next_reading(&mut self.last, keys) else { return };
@@ -218,7 +220,8 @@ pub extern "C" fn main() -> i32 {
     // SAFETY: main runs once, and nothing else uses it.
     let album = unsafe { &mut *(&raw mut ALBUM) };
     let mut game = Box::new(Game::new(apx::time::ticks() ^ 0x9e37_79b9, album));
-    let mut pad = Pad::new();
+    let cal = multikeys::calibration();
+    let mut pad = Pad::new(&cal);
     let mut sounding = SoundState::default();
     let (mut last, mut since, mut owed) = (Instant::now(), Instant::now(), 0);
     let (mut frames, mut slowest, mut stepping, mut drawing, mut polygons) = (0u32, 0u32, 0u32, 0u32, 0u32);
@@ -256,7 +259,7 @@ pub extern "C" fn main() -> i32 {
                 apx::time::delay_ms(1500);
             }
             sounding = SoundState::default();
-            pad = Pad::new();
+            pad = Pad::new(&cal);
             (last, owed) = (Instant::now(), 0);
         }
         if game.screen == Screen::Camera {

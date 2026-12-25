@@ -1,19 +1,14 @@
 //! What is down beside UP, from the raw readings of the key ladder. UP is the accelerator, and a second key moves its reading by little:
 //! UP alone 131, +DOWN 129, +PRINT 126.5, +M 124, +BACK 116, +SHUTTER 94 (measured on the camera, re/keys/README.md; a held key's
-//! readings span 3 to 7 counts). The bands are fixed and apart from UP alone; in doubt, nothing is read: a phantom steer is worse
+//! readings span 3 to 7 counts). The bands lie around what this camera reads, apart from UP alone; in doubt, nothing is read: a phantom steer is worse
 //! than a missed one.
 use crate::game::Held;
 
-/// Sums of four readings.
-const SHUTTER: u16 = 4 * 105; // below
-const BACK: core::ops::RangeInclusive<u16> = 4 * 108..=4 * 121;
-/// M comes up to 125, and once found stays up to 126: from there on it may be PRINT or DOWN, which are not read.
-const M: core::ops::RangeInclusive<u16> = 4 * 122..=4 * 125;
-const STILL_M: core::ops::RangeInclusive<u16> = 4 * 122..=4 * 126;
-/// UP alone, as this camera reads it.
-const ALONE: u16 = 4 * 130;
-/// From here up, nothing else is down (DOWN aside).
-const ALONE_STILL: u16 = 4 * 129;
+/// What each of them reads on the first camera, in sixteenths of a count.
+const UP: u16 = 2102;
+const UP_BACK: u16 = 1861;
+const UP_M: u16 = 1987;
+const UP_SHUTTER: u16 = 1506;
 
 pub struct BesideUp {
     last: [u16; 4],
@@ -21,12 +16,46 @@ pub struct BesideUp {
     found: u8,
     next: u8,
     missed: bool,
-    /// UP alone has read 130 or more: only then are the 4 to 10 counts to M believed.
+    /// UP alone has read what it should: only then are the 4 to 10 counts to M believed.
     nominal: bool,
+    // The bands, for sums of four readings.
+    /// Below.
+    shutter: u16,
+    back: (u16, u16),
+    /// M comes up to the second, and once found stays up to the third: from there on it may be PRINT or DOWN, which are not read.
+    m: (u16, u16, u16),
+    /// UP alone.
+    alone: u16,
+    /// From here up, nothing else is down (DOWN aside).
+    alone_still: u16,
+    /// A single reading above this: UP is on its way up.
+    leaving: u16,
 }
 impl BesideUp {
     pub const fn new() -> Self {
-        BesideUp { last: [0; 4], n: 0, found: 0, next: 0, missed: false, nominal: false }
+        Self::calibrated(UP, UP_BACK, UP_M, UP_SHUTTER)
+    }
+    /// For a camera on which UP alone, and UP with BACK, M and SHUTTER, read these, in sixteenths of a count.
+    pub const fn calibrated(up: u16, back: u16, m: u16, shutter: u16) -> Self {
+        // sums of four
+        let (up4, back4, m4, shutter4) = ((up + 2) / 4, (back + 2) / 4, (m + 2) / 4, (shutter + 2) / 4);
+        const fn least(a: u16, b: u16) -> u16 {
+            if a < b { a } else { b }
+        }
+        BesideUp {
+            last: [0; 4],
+            n: 0,
+            found: 0,
+            next: 0,
+            missed: false,
+            nominal: false,
+            shutter: shutter4 + 43,
+            back: (back4 - 33, back4 + 19),
+            m: (m4 - 9, least(m4 + 3, up4 - 14), least(m4 + 7, up4 - 11)),
+            alone: up4 - 6,
+            alone_still: up4 - 10,
+            leaving: up / 16 + 29,
+        }
     }
     /// UP is not down.
     pub fn release(&mut self) {
@@ -40,7 +69,7 @@ impl BesideUp {
             self.next = 0;
             self.missed = false;
         }
-        if raw > 160 {
+        if raw > self.leaving {
             return self.found; // UP is on its way up
         }
         self.last[self.n % 4] = raw;
@@ -50,12 +79,12 @@ impl BesideUp {
         }
         let sum: u16 = self.last.iter().sum();
         let steady = self.last.iter().max().unwrap_or(&0) - self.last.iter().min().unwrap_or(&0) <= 4;
-        self.nominal |= steady && sum >= ALONE;
-        let what = if sum < SHUTTER {
+        self.nominal |= steady && sum >= self.alone;
+        let what = if sum < self.shutter {
             Held::SHUTTER
-        } else if BACK.contains(&sum) {
+        } else if (self.back.0..=self.back.1).contains(&sum) {
             Held::BACK
-        } else if self.nominal && (M.contains(&sum) || self.found == Held::M && STILL_M.contains(&sum)) {
+        } else if self.nominal && sum >= self.m.0 && sum <= if self.found == Held::M { self.m.2 } else { self.m.1 } {
             Held::M
         } else {
             0
@@ -63,7 +92,7 @@ impl BesideUp {
         // a key only comes when two steady windows in a row say so (a key on its way reads in between); it goes at once when the
         // reading is back at UP alone, else after two windows without it
         if what == 0 {
-            if sum >= ALONE_STILL || self.missed {
+            if sum >= self.alone_still || self.missed {
                 self.found = 0;
             }
         } else if steady && what == self.next {

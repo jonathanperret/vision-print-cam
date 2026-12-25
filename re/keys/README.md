@@ -65,6 +65,11 @@ Sunday Drive ([`rust-sdk/drive`](../../rust-sdk/drive)) goes with UP, brakes wit
   fork: bursts of four readings, two bursts that agree); it works on the camera (owner, 2026-12-24). So does DOWN added to SHUTTER.
 - Leave POWER out: it hides everything, and held it turns the camera off.
 
+## Another camera
+
+Its resistors differ a little, and beside UP a few counts decide. `rust-sdk/keycal` measures the camera at hand and leaves `/KEYS.CFG` on its card;
+the driving games read it (`apx::multikeys::calibration`) and place their bands around its values. The values above are the first camera's (2026-12-23).
+
 ## The decoder
 
 `apx::ladder` (integers, no hardware) and `apx::multikeys` (readings from the camera), in [`rust-sdk/apx`](../../rust-sdk/apx/src/ladder.rs):

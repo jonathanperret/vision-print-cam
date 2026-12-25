@@ -1,0 +1,302 @@
+//! Calibrates the keys: asks for each of them, then for the two pairs that the driving games tell apart by a few counts (UP with M, UP with
+//! BACK), and keeps what they read in `/KEYS.CFG` on the card (`apx::ladder::PATH`), where the games find it. Then a page to try the keys, which
+//! shows what a game finds with the calibration and what it found without. POWER held 3 s ends it at any time; nothing is written before the
+//! last step.
+#![no_std]
+#![no_main]
+
+extern crate alloc;
+
+use alloc::{format, string::String, string::ToString};
+use apx::{
+    Board, Frame, Key,
+    card::{Card, CardError, Mode},
+    display::{Idx, Palette, Rgb},
+    keyicon::{self, Icon},
+    ladder::{Calibration, Decoder, KeySet, MEASURED, PATH, PLAUSIBLE, PLAUSIBLE_TOGETHER16, Rules, Wiring},
+    multikeys::next_reading,
+    println,
+    time::Instant,
+};
+use drive_core::{BesideUp, Held};
+use embedded_graphics::{
+    mono_font::{MonoFont, ascii::{FONT_6X10, FONT_9X15, FONT_10X20}},
+    prelude::*,
+    primitives::{PrimitiveStyle, Rectangle},
+};
+
+const BG: Idx = Idx(0);
+const INK: Idx = Idx(1);
+const TITLE: Idx = Idx(2);
+const DIM: Idx = Idx(3);
+const BAR: Idx = Idx(4);
+/// Two shades from the background to each colour of text, for the keys' icons.
+const INK_ICON: keyicon::Shades<Idx> = [Idx(5), Idx(6), INK];
+const TITLE_ICON: keyicon::Shades<Idx> = [Idx(7), Idx(8), TITLE];
+const DIM_ICON: keyicon::Shades<Idx> = [Idx(9), Idx(10), DIM];
+
+/// Above this no key is down (DOWN, the highest, reads 914).
+const IDLE: u16 = 980;
+/// Readings looked at to say that the finger is steady (about 0.1 s), and how far apart they may be.
+const WINDOW: usize = 16;
+const STEADY: u16 = 8;
+const SETTLE_MS: u32 = 300;
+const RECORD_MS: u32 = 1000;
+/// A pair that is not found after this long is computed from the single keys.
+const PAIR_MS: u32 = 15_000;
+
+const SINGLE: [Key; 6] = [Key::Up, Key::Down, Key::Back, Key::M, Key::Print, Key::Shutter];
+const WITH_UP: [Key; 2] = [Key::M, Key::Back];
+const STEPS: usize = SINGLE.len() + WITH_UP.len();
+
+/// The key's icon and name; M's icon says it all.
+fn label(key: Key) -> String {
+    let icon = Icon::from(key);
+    if icon == Icon::M { String::from(icon.marker()) } else { format!("{} {}", icon.marker(), key.name()) }
+}
+fn names(keys: KeySet) -> String {
+    let mut s = String::new();
+    for key in Key::ALL.into_iter().filter(|&k| keys.held(k)) {
+        if !s.is_empty() {
+            s += " + ";
+        }
+        s += &label(key);
+    }
+    if s.is_empty() { "-".into() } else { s }
+}
+fn tenths(v16: u16) -> String {
+    let t = (v16 as u32 * 10 + 8) / 16;
+    format!("{}.{}", t / 10, t % 10)
+}
+
+/// The keys as the driving games read them.
+struct Reads {
+    decoder: Decoder,
+    beside: BesideUp,
+    held: u8,
+}
+impl Reads {
+    fn new(cal: &Calibration) -> Self {
+        let up = |key| cal.value16(KeySet::UP.with(key));
+        let beside = BesideUp::calibrated(up(KeySet::NONE), up(KeySet::BACK), up(KeySet::M), up(KeySet::SHUTTER));
+        Reads { decoder: Decoder::new(cal, KeySet::ALL, 2, Rules::DEFAULT), beside, held: 0 }
+    }
+    fn feed(&mut self, raw: u16) {
+        self.decoder.feed(raw);
+        let set = self.decoder.keys();
+        self.held = if set.has(KeySet::UP) && !set.has(KeySet::POWER) {
+            Held::UP | self.beside.reading(raw, self.held)
+        } else {
+            self.beside.release();
+            set.0
+        };
+    }
+}
+
+struct App {
+    board: Board,
+    last: Instant,
+}
+
+impl App {
+    /// The next reading, every 6 ms. Ends the program when POWER is held for 3 s.
+    fn reading(&mut self) -> u16 {
+        loop {
+            apx::service();
+            while self.board.keys.next_event().is_some() {}
+            if self.board.quit_asked() {
+                apx::exit();
+            }
+            if let Some(v) = next_reading(&mut self.last, &self.board.keys) {
+                return v;
+            }
+        }
+    }
+    fn wait_idle(&mut self) {
+        let mut quiet = 0;
+        while quiet < 30 {
+            quiet = if self.reading() > IDLE { quiet + 1 } else { 0 };
+        }
+    }
+    fn ask(&mut self, step: usize, head: &str, what: &str, foot: &str, done: u32) {
+        let f = &mut self.board.frame;
+        let _ = f.clear(BG);
+        text(f, &format!("KEY CALIBRATION  {}/{STEPS}", step + 1), 10, 8, &FONT_9X15, DIM_ICON);
+        centred(f, head, 62, &FONT_9X15, INK_ICON);
+        centred(f, what, 98, &FONT_10X20, TITLE_ICON);
+        let _ = Rectangle::new(Point::new(40, 150), Size::new(240, 14)).into_styled(PrimitiveStyle::with_stroke(DIM, 1)).draw(f);
+        let _ = Rectangle::new(Point::new(42, 152), Size::new(236 * done.min(100) / 100, 10)).into_styled(PrimitiveStyle::with_fill(BAR)).draw(f);
+        centred(f, foot, 186, &FONT_9X15, INK_ICON);
+        centred(f, "HOLD ⏻ 3 S: LEAVE, NOTHING SAVED", 222, &FONT_6X10, DIM_ICON);
+        self.board.display.present(&self.board.frame);
+    }
+
+    /// What the keys of this step read, in sixteenths: the mean of one second. `expected` and `tolerance` in sixteenths too. `None` if the
+    /// value never came near in `within` ms.
+    fn measure(&mut self, step: usize, keys: KeySet, expected: u16, tolerance: u16, within: Option<u32>) -> Option<u16> {
+        let what = names(keys);
+        self.ask(step, "LET GO OF EVERY KEY", "", "", 0);
+        self.wait_idle();
+        let head = if keys.count() > 1 { "HOLD BOTH" } else { "HOLD" };
+        self.ask(step, head, &what, "", 0);
+        let asked = Instant::now();
+        let (mut window, mut n) = ([0u16; WINDOW], 0usize);
+        // since when the reading is steady and likely; then sum, count, lowest and highest of the recording
+        let mut steady: Option<Instant> = None;
+        let (mut sum, mut count, mut low, mut high) = (0u32, 0u32, u16::MAX, 0u16);
+        let (mut drawn, mut shown) = (Instant::now(), (0, false));
+        loop {
+            let raw = self.reading();
+            window[n % WINDOW] = raw;
+            n += 1;
+            let (lo, hi) = window.iter().fold((u16::MAX, 0), |(l, h), &v| (l.min(v), h.max(v)));
+            let still = n >= WINDOW && hi <= IDLE && hi - lo <= STEADY;
+            let mean16 = window.iter().map(|&v| v as u32).sum::<u32>() * 16 / WINDOW as u32;
+            let likely = mean16.abs_diff(expected as u32) <= tolerance as u32;
+            if !still || !likely {
+                steady = None;
+                (sum, count, low, high) = (0, 0, u16::MAX, 0);
+            } else if steady.get_or_insert_with(Instant::now).ms_since() >= SETTLE_MS {
+                sum += raw as u32;
+                count += 1;
+                (low, high) = (low.min(raw), high.max(raw));
+            }
+            let ms = steady.map_or(0, |t| t.ms_since());
+            if ms >= SETTLE_MS + RECORD_MS && count > 0 {
+                let mean = ((sum * 16 + count / 2) / count) as u16;
+                println!("KC {} = {} ({low} to {high}, {count} readings; expected {})", plain(keys), tenths(mean), tenths(expected));
+                return Some(mean);
+            }
+            if within.is_some_and(|w| asked.ms_since() > w) && steady.is_none() {
+                println!("KC {} not found: last {}, expected {}", plain(keys), tenths(mean16 as u16), tenths(expected));
+                return None;
+            }
+            // redrawn only when something changes: each picture takes some readings' time
+            let odd = still && !likely;
+            let now = (ms * 100 / (SETTLE_MS + RECORD_MS) / 10, odd);
+            if now != shown && drawn.ms_since() > 80 {
+                (drawn, shown) = (Instant::now(), now);
+                let foot = match (odd, ms > 0, keys.count() > 1) {
+                    (true, _, true) => format!("PRESS BOTH FIRMLY ({})", tenths(mean16 as u16)),
+                    (true, _, false) => format!("ANOTHER KEY? ({})", tenths(mean16 as u16)),
+                    (_, true, _) => "KEEP HOLDING".into(),
+                    _ => String::new(),
+                };
+                self.ask(step, head, &what, &foot, now.0 * 10);
+            }
+        }
+    }
+
+    fn calibrate(&mut self) -> Calibration {
+        let mut single = MEASURED.map(|v| v * 16);
+        for (step, key) in SINGLE.into_iter().enumerate() {
+            let i = key as usize;
+            // without a time limit there is always a value
+            single[i] = self.measure(step, KeySet::of(key), MEASURED[i] * 16, PLAUSIBLE * 16, None).unwrap_or(single[i]);
+        }
+        let computed = Calibration::new16(single, Wiring::OwnResistors);
+        let mut cal = computed;
+        for (i, key) in WITH_UP.into_iter().enumerate() {
+            let keys = KeySet::UP.with(KeySet::of(key));
+            if let Some(v) = self.measure(SINGLE.len() + i, keys, computed.value16(keys), PLAUSIBLE_TOGETHER16, Some(PAIR_MS)) {
+                cal = cal.with_measured16(keys, v);
+            }
+        }
+        cal
+    }
+}
+
+/// For the log, which has no icons.
+fn plain(keys: KeySet) -> String {
+    let mut s = String::new();
+    for key in Key::ALL.into_iter().filter(|&k| keys.held(k)) {
+        if !s.is_empty() {
+            s += "+";
+        }
+        s += key.name();
+    }
+    if s.is_empty() { "nothing".into() } else { s }
+}
+
+fn save(cal: &Calibration) -> Result<(), CardError> {
+    let card = Card::mount()?;
+    let mut f = card.open_with(PATH, Mode::Replace)?;
+    f.write(cal.to_string().as_bytes())?;
+    f.close()?;
+    card.unmount()
+}
+
+fn text(f: &mut Frame, s: &str, x: i32, y: i32, font: &MonoFont<'_>, shades: keyicon::Shades<Idx>) {
+    keyicon::text_shaded(f, s, Point::new(x, y), font, shades);
+}
+fn centred(f: &mut Frame, s: &str, y: i32, font: &MonoFont<'_>, shades: keyicon::Shades<Idx>) {
+    keyicon::text_center_shaded(f, s, 160, y, font, shades);
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn main() -> i32 {
+    let mut board = Board::init();
+    println!("keycal {}", apx::BUILD_ID);
+    let mut p = Palette::black();
+    p.set(1, Rgb::new(232, 236, 242));
+    p.set(2, Rgb::new(250, 212, 72));
+    p.set(3, Rgb::new(140, 150, 170));
+    p.set(4, Rgb::new(90, 214, 120));
+    for shades in [INK_ICON, TITLE_ICON, DIM_ICON] {
+        keyicon::palette_shades(&mut p, shades[0].0, BG.0, shades[2].0);
+    }
+    board.display.set_palette(&p);
+    let mut app = App { board, last: Instant::now() };
+
+    let cal = app.calibrate();
+    let saved = save(&cal);
+    println!("KC saved: {saved:?}");
+    for line in cal.to_string().lines() {
+        println!("KC {line}");
+    }
+
+    let usual = Calibration::this_camera(Wiring::OwnResistors);
+    let (mut with, mut without) = (Reads::new(&cal), Reads::new(&usual));
+    let message = match saved {
+        Ok(()) => "SAVED ON THE CARD".into(),
+        Err(CardError::NoCard) => "NOT SAVED: NO CARD".into(),
+        Err(e) => format!("NOT SAVED: {e:?}"),
+    };
+    let up_and = |key: Key| KeySet::UP.with(KeySet::of(key));
+    let rows = SINGLE.map(KeySet::of).into_iter().chain(WITH_UP.map(up_and));
+    let mut drawn = Instant::now();
+    let mut shown = None;
+    app.wait_idle();
+    loop {
+        let raw = app.reading();
+        with.feed(raw);
+        without.feed(raw);
+        let now = (with.held, without.held);
+        if shown == Some(now) && drawn.ms_since() < 300 {
+            continue;
+        }
+        if shown != Some(now) {
+            println!("KC try {raw}: {}; without calibration {}", plain(KeySet(now.0)), plain(KeySet(now.1)));
+        }
+        (shown, drawn) = (Some(now), Instant::now());
+        let f = &mut app.board.frame;
+        let _ = f.clear(BG);
+        text(f, &message, 10, 6, &FONT_10X20, if saved.is_ok() { TITLE_ICON } else { INK_ICON });
+        text(f, "THIS CAMERA (FIRST CAMERA)", 10, 30, &FONT_6X10, DIM_ICON);
+        for (i, keys) in rows.clone().enumerate() {
+            let line = format!("{:<6}({})", tenths(cal.value16(keys)), tenths(usual.value16(keys)));
+            let (x, y) = (10 + 150 * (i as i32 / 4), 44 + 16 * (i as i32 % 4));
+            // the pairs as icons alone, there is no room for their names
+            let name = if keys.count() > 1 { Key::ALL.into_iter().filter(|&k| keys.held(k)).map(|k| Icon::from(k).marker()).collect() } else { names(keys) };
+            text(f, &name, x, y, &FONT_6X10, INK_ICON);
+            text(f, &line, x + 64, y, &FONT_6X10, INK_ICON);
+        }
+        text(f, &format!("TRY THE KEYS, ALSO △ WITH Ⓜ OR ↩      {raw}"), 10, 118, &FONT_6X10, DIM_ICON);
+        text(f, "FOUND NOW", 10, 134, &FONT_6X10, DIM_ICON);
+        text(f, &names(KeySet(with.held)), 10, 146, &FONT_10X20, TITLE_ICON);
+        text(f, "FOUND WITHOUT CALIBRATION", 10, 174, &FONT_6X10, DIM_ICON);
+        text(f, &names(KeySet(without.held)), 10, 186, &FONT_10X20, INK_ICON);
+        text(f, "HOLD ⏻ 3 S: LEAVE", 10, 224, &FONT_6X10, DIM_ICON);
+        app.board.display.present(&app.board.frame);
+    }
+}

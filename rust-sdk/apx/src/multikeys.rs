@@ -1,5 +1,5 @@
 //! [`ladder`](crate::ladder)'s decoder on the camera's key ladder. Beside [`Keys`], which goes on giving single-key events.
-use crate::ladder::{Decoder, KeySet};
+use crate::ladder::{Calibration, Decoder, KeySet};
 use crate::time::Instant;
 use crate::{Key, Keys};
 use jt5295::adc;
@@ -11,6 +11,23 @@ impl KeySet {
     pub const fn held(self, key: Key) -> bool {
         self.has(KeySet::of(key))
     }
+}
+
+/// This camera's calibration: what `keycal` left on the card, or else the values of the first camera measured. Takes the card for a moment,
+/// so call it before the program mounts it.
+#[cfg(feature = "card")]
+pub fn calibration() -> Calibration {
+    use crate::ladder::{PATH, Wiring};
+    let read = crate::card::Card::mount().and_then(|card| card.read(PATH));
+    let found = read.as_ref().ok().and_then(|d| Calibration::parse(core::str::from_utf8(d).ok()?));
+    match (&read, &found) {
+        (_, Some(_)) => jt5295::println!("keys: calibration read from the card"),
+        (Ok(_), None) => jt5295::println!("keys: {PATH} makes no sense: not used"),
+        (Err(e), _) => jt5295::println!("keys: no calibration ({e:?})"),
+    }
+    let cal = found.unwrap_or(Calibration::this_camera(Wiring::OwnResistors));
+    crate::remote::calibrate(&cal);
+    cal
 }
 
 /// Several keys at once. Call [`poll`](Self::poll) as often as possible: it takes a reading every 6 ms, about 0.1 ms each.
@@ -41,11 +58,16 @@ impl MultiKeys {
 /// instruction cache some microseconds. From the first poll until [`stop`](Self::stop) the keys' driver rests: it finds no more events.
 pub struct Reader {
     begun: bool,
+    /// What SHUTTER alone reads.
+    shutter: u16,
 }
 
 impl Reader {
     pub const fn new() -> Self {
-        Reader { begun: false }
+        Reader { begun: false, shutter: crate::ladder::MEASURED[4] }
+    }
+    pub fn calibrated(cal: &Calibration) -> Self {
+        Reader { begun: false, shutter: (cal.value16(KeySet::SHUTTER) + 8) / 16 }
     }
     #[inline(always)]
     pub fn poll(&mut self) -> Option<u16> {
@@ -73,8 +95,8 @@ impl Reader {
     /// agree. For SHUTTER alone, and not for its end: a contact that bounces would be let go and pressed again. For both, the decoder.
     #[inline(always)]
     pub fn is_shutter(&mut self, first: u16) -> bool {
-        // read on this camera: 236 to 262 (re/keys/README.md); with BACK 204 at most, with M 232
-        (236..=262).contains(&first) && self.stays(first)
+        // 254 read as 236 to 262 on the first camera (re/keys/README.md); with BACK 204 at most, with M 232
+        (self.shutter - 18..=self.shutter + 8).contains(&first) && self.stays(first)
     }
     #[cold]
     fn stays(&mut self, first: u16) -> bool {

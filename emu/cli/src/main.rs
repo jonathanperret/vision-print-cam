@@ -94,6 +94,7 @@ fn usage() -> ! {
          \x20 --key T:NAME:D        press POWER/UP/SHUTTER/BACK/M/PRINT/DOWN at T for D seconds (repeatable)\n\
          \x20 --ladder KIND         keys held together read: own (each key its own resistor, as measured on the camera; default), last\n\
          \x20                                 (only the last one), chain (the lowest hides the others): neither is this camera (re/keys/README.md)\n\
+         \x20 --key-value NAME=N    this key alone reads N: a camera with other resistors (repeatable; with --ladder own)\n\
          \x20 --key-noise N         the key ladder's value moves by up to N counts (invented)\n\
          \x20 --wav FILE            write the DAC's samples\n\
          \x20 --scale N             enlarge screenshots N times\n\
@@ -442,6 +443,12 @@ fn main() {
                 keys.script.push((at, at + d, key_index(parts[1]).unwrap_or_else(|| usage())));
             }
             "--ladder" => keys.ladder = vpc_core::Ladder::from_name(&value()).unwrap_or_else(|| usage()),
+            "--key-value" => {
+                let v = value();
+                let (name, n) = v.split_once('=').unwrap_or_else(|| usage());
+                let n = n.parse().ok().filter(|n| (1.0..1023.0).contains(n)).unwrap_or_else(|| usage());
+                keys.set_value(key_index(name).unwrap_or_else(|| usage()), n);
+            }
             "--key-noise" => keys.noise = value().parse().unwrap_or_else(|_| usage()),
             "--wav" => wav_path = Some(value()),
             "--scale" => {

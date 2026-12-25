@@ -129,8 +129,14 @@ pub struct Keys {
     pub ladder: Ladder,
     /// Counts of noise either way on a key's value, changing every millisecond (INVENTED; 0 = none).
     pub noise: u32,
+    /// What the single keys read instead of [`KEYS_K1`], in the order of [`KEYS`]: a camera with other resistors ([`Ladder::OwnResistors`]).
+    pub values: Option<[f64; KEYS.len()]>,
 }
 impl Keys {
+    /// What key `key` alone reads, from now on.
+    pub fn set_value(&mut self, key: usize, value: f64) {
+        self.values.get_or_insert(KEYS_K1)[key] = value;
+    }
     pub fn press(&mut self, key: usize) {
         self.release(key);
         if self.held.len() < KEYS.len() {
@@ -164,7 +170,7 @@ impl Keys {
         match self.ladder {
             Ladder::Chain => KEYS.iter().zip(down).filter(|(_, d)| *d).map(|((_, v), _)| *v).min().unwrap_or(ADC_IDLE),
             _ => {
-                let g: f64 = KEYS_K1.iter().zip(down).filter(|(_, d)| *d).map(|(v, _)| ADC_IDLE as f64 / v - 1.0).sum();
+                let g: f64 = self.values.unwrap_or(KEYS_K1).iter().zip(down).filter(|(_, d)| *d).map(|(v, _)| ADC_IDLE as f64 / v - 1.0).sum();
                 (ADC_IDLE as f64 / (1.0 + g) + 0.5) as u32
             }
         }

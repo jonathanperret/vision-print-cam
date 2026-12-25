@@ -35,6 +35,8 @@ struct State {
     writing: bool,
     wanted: bool,
     picture: Vec<u8>,
+    /// What the program takes the keys to read.
+    calibration: Calibration,
 }
 struct Shared(UnsafeCell<State>);
 // SAFETY: one core, no interrupts; no reference is held across a call that serves the board.
@@ -49,6 +51,7 @@ static STATE: Shared = Shared(UnsafeCell::new(State {
     writing: false,
     wanted: false,
     picture: Vec::new(),
+    calibration: Calibration::this_camera(Wiring::OwnResistors),
 }));
 fn state() -> &'static mut State {
     // SAFETY: see Shared.
@@ -135,7 +138,11 @@ pub(crate) fn held() -> KeySet {
 /// The ladder's value as these keys would pull it, unless a real key is down.
 pub(crate) fn ladder(value: u16) -> u16 {
     let keys = held();
-    if keys.0 == 0 || value < 990 { value } else { Calibration::this_camera(Wiring::OwnResistors).value16(keys) / 16 }
+    if keys.0 == 0 || value < 990 { value } else { (state().calibration.value16(keys) + 8) / 16 }
+}
+#[cfg(feature = "card")]
+pub(crate) fn calibrate(cal: &Calibration) {
+    state().calibration = *cal;
 }
 pub(crate) fn next_event() -> Option<KeyEvent> {
     tick();

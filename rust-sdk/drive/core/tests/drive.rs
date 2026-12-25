@@ -394,6 +394,18 @@ fn second_key_beside_up() {
         b.release();
         assert!(beside(&mut b, key, &[v; 20]).iter().all(|&k| k == key));
     }
+    // a camera with other resistors: M is found once calibrated, and UP alone and with DOWN still never steer
+    for shift in [-6i16, -3, 4] {
+        let at = |v: u16| (v as i16 + shift) as u16;
+        let new = || BesideUp::calibrated(2102u16.wrapping_add_signed(shift * 16), 1861u16.wrapping_add_signed(shift * 16), 1987u16.wrapping_add_signed(shift * 16), 1506u16.wrapping_add_signed(shift * 16));
+        for (lo, hi, want) in [(130, 133, 0), (127, 130, 0), (115, 118, Held::BACK), (123, 126, Held::M), (93, 96, Held::SHUTTER)] {
+            let mut b = new();
+            beside(&mut b, 0, &[at(131); 8]);
+            let got = beside(&mut b, 0, &noisy(at(lo), at(hi)));
+            assert!(got.iter().all(|&k| k == want || k == 0), "{shift} {lo}: {got:?}");
+            assert!(got.iter().filter(|&&k| k == want).count() > 150, "{shift} {lo}");
+        }
+    }
     // a camera on which UP reads low: no phantom to the right
     let mut b = BesideUp::new();
     assert!(beside(&mut b, 0, &noisy(127, 129)).iter().all(|&k| k == 0));

@@ -99,6 +99,28 @@ mod tests {
     }
 
     #[test]
+    fn calibration_file() {
+        let up_m = KeySet::UP.with(KeySet::M);
+        let single = [2060, 14500, 8300, 11100, 4000, 12500, 96];
+        let c = Calibration::new16(single, Wiring::OwnResistors);
+        let c = c.with_measured16(up_m, c.value16(up_m) - 10);
+        let text = c.to_string();
+        for text in [text.clone(), text.to_lowercase().replace('\n', "\r\n"), format!("# a remark\n{text}")] {
+            let d = Calibration::parse(&text).unwrap();
+            // the file has tenths: each key within a sixteenth, two together within two
+            for bits in 0..=KeySet::ALL.0 {
+                assert!(d.value16(KeySet(bits)).abs_diff(c.value16(KeySet(bits))) <= 2, "{bits} {text}");
+            }
+        }
+        // a key missing or impossible: nothing is believed; an impossible pair is computed
+        assert!(Calibration::parse("").is_none());
+        assert!(Calibration::parse(&text.replace("PRINT=", "PRONT=")).is_none());
+        assert!(Calibration::parse(&text.replace("UP=128.8\n", "UP=300\n")).is_none());
+        let d = Calibration::parse(&format!("{}UP+M=60\n", Calibration::new16(single, Wiring::OwnResistors))).unwrap();
+        assert!(d.value16(up_m).abs_diff(c.value16(up_m)) <= 11);
+    }
+
+    #[test]
     fn single_keys_with_every_key_asked_for() {
         for i in 0..7 {
             let mut d = Decoder::new(&own(), KeySet::ALL, 1, Rules::DEFAULT);

@@ -12,7 +12,7 @@ use alloc::boxed::Box;
 use apx::{
     Board, Key,
     display::{Palette, Rgb},
-    ladder::{Calibration, Decoder, KeySet, Rules, Wiring},
+    ladder::{Calibration, Decoder, KeySet, Rules},
     multikeys,
     println,
     printer::{Page, PrintError, Printer},
@@ -121,9 +121,11 @@ struct Wheel {
     early: Option<Instant>,
 }
 impl Wheel {
-    fn new() -> Self {
-        let decoder = Decoder::new(&Calibration::this_camera(Wiring::OwnResistors), KeySet::ALL, 2, Rules::DEFAULT);
-        Wheel { decoder, last: Instant::now(), held: Held(0), beside: BesideUp::new(), reader: multikeys::Reader::new(), polls: 0, early: None }
+    fn new(cal: &Calibration) -> Self {
+        let decoder = Decoder::new(cal, KeySet::ALL, 2, Rules::DEFAULT);
+        let up = |key| cal.value16(KeySet::UP.with(key));
+        let beside = BesideUp::calibrated(up(KeySet::NONE), up(KeySet::BACK), up(KeySet::M), up(KeySet::SHUTTER));
+        Wheel { decoder, last: Instant::now(), held: Held(0), beside, reader: multikeys::Reader::calibrated(cal), polls: 0, early: None }
     }
     /// Whether the horn sounds: on within a few milliseconds; off when the decoder says so.
     fn horn(&self) -> bool {
@@ -202,7 +204,8 @@ pub extern "C" fn main() -> i32 {
     let mut colours = [(0, 0, 0); 256];
     let mut shown = -1;
     let mut audio = Audio { last: SoundState::default(), pitch: 0 };
-    let mut keys = Wheel::new();
+    let cal = multikeys::calibration();
+    let mut keys = Wheel::new(&cal);
     let mut held_print: Option<Instant> = None;
 
     let mut meter = Meter::default();
@@ -252,7 +255,7 @@ pub extern "C" fn main() -> i32 {
                     keys.reader.stop();
                     print(&mut board, &mut game, printer, page, &colours);
                     audio.last = SoundState::default();
-                    keys = Wheel::new();
+                    keys = Wheel::new(&cal);
                     last = Instant::now();
                     since = Instant::now();
                     meter = Meter::default();

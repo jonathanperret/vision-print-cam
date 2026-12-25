@@ -1,0 +1,112 @@
+"""The emulator runs of run_emu_checks.sh."""
+import re
+import subprocess
+import sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+sys.path.insert(0, '../launcher/tools')
+from card_image import Card  # noqa: E402
+from PIL import Image, ImageChops  # noqa: E402
+
+EMU = '../../emu/target/release/vpcemu'
+OUT = Path('emu-out')
+KEYS = ['UP', 'DOWN', 'BACK', 'M', 'PRINT', 'SHUTTER']
+USUAL = dict(UP=131.4, DOWN=913.8, BACK=513.8, M=705.0, PRINT=787.0, SHUTTER=254.3)
+# a camera on which M beside UP was not found: UP alone reads less than 130
+OTHER = dict(UP=128.5, DOWN=910.0, BACK=508.0, M=697.0, PRINT=781.0, SHUTTER=250.0)
+problems = []
+
+
+def together(values, *keys):
+    return 1023 / (1 + sum(1023 / values[k] - 1 for k in keys))
+
+
+def script(start=2.5, first=()):
+    """The keys in the order asked for, two seconds each, then the page to try them: UP, with M for a second."""
+    out, t = list(first), start
+    for keys in [(k,) for k in KEYS] + [('UP', 'M'), ('UP', 'BACK')]:
+        for i, k in enumerate(keys):
+            out += ['--key', f'{t + .1 * i:.2f}:{k}:{2.1 - .1 * i:.2f}']
+        t += 2.7
+    return out + ['--key', f'{t + 1:.2f}:UP:3', '--key', f'{t + 2:.2f}:M:1'], t
+
+
+def emu(name, program, seconds, *args, values=None):
+    values = [x for k, v in (values or {}).items() for x in ('--key-value', f'{k}={v}')]
+    r = subprocess.run([EMU, program, '--seconds', str(seconds), '--shot', f'{seconds - .1:.1f}:{OUT}/{name}.png', *values, *args],
+                       capture_output=True, text=True, errors='replace')
+    (OUT / f'{name}.log').write_text(r.stderr)
+    if 'PANIC' in r.stderr:
+        problems.append(f'{name}: panic')
+    return r.stderr
+
+
+def config(path):
+    """KEYS.CFG as it lies on the card image."""
+    m = re.search(rb'UP=[\d.]+\n(?:[A-Z+]+=[\d.]+\n)+', Path(path).read_bytes()) if Path(path).exists() else None
+    return {k: float(v) for k, v in (l.split('=') for l in m[0].decode().split())} if m else None
+
+
+def calibrate(name, values):
+    keys, t = script()
+    log = emu(name, 'build/keycal.elf', round(t + 4.5, 1), '--sd', f'{OUT}/empty.img', '--sd-out', f'{OUT}/{name}.img', '--key-noise', '2', *keys, values=values)
+    found = config(OUT / f'{name}.img')
+    if not found:
+        return problems.append(f'{name}: nothing on the card')
+    wanted = {**values, 'UP+M': together(values, 'UP', 'M'), 'UP+BACK': together(values, 'UP', 'BACK')}
+    for k, v in wanted.items():
+        if abs(found.get(k, 0) - v) > .7:
+            problems.append(f'{name}: {k} is {found.get(k)}, not {v:.1f}')
+    tried = re.findall(r'KC try \d+: (\S+); without calibration (\S+)', log)
+    # with the calibration M comes and goes once; without it, on the other camera, it flickers, is missed or passes for BACK
+    now = [a for i, (a, _) in enumerate(tried) if i == 0 or tried[i - 1][0] != a]
+    if now[:4] != ['nothing', 'UP', 'UP+M', 'UP']:
+        problems.append(f'{name}: found with the calibration: {now}')
+    if (values is OTHER) != any(b != 'UP+M' for a, b in tried if a == 'UP+M'):
+        problems.append(f'{name}: found without the calibration: {tried}')
+
+
+def wrong_key():
+    # PRINT first where UP is asked for; and no card
+    keys, t = script(5.0, ['--key', '2.5:PRINT:2'])
+    log = emu('wrong', 'build/keycal.elf', round(t + 1, 1), '--shot', f'4:{OUT}/wrong-key.png', *keys)
+    if 'KC UP = 131' not in log or 'KC saved: Err(NoCard)' not in log:
+        problems.append('wrong: no calibration after a wrong key, or no word of the missing card')
+
+
+def leave():
+    log = emu('leave', 'build/keycal.elf', 12, '--sd', f'{OUT}/empty.img', '--sd-out', f'{OUT}/leave.img', '--key', '2.5:UP:2', '--key', '5.5:POWER:4')
+    if 'power-off' not in log or (OUT / 'leave.img').exists():
+        problems.append('leave: POWER did not turn it off, or something was written')
+
+
+def drive(name, card):
+    """UP held, M too from 6.5 s on; returns the last picture. Seen on 2026-12-25: right with the calibration, left without."""
+    log = emu(name, '../drive/build/drive.elf', 7.4, '--timer3', '--adc1', '812', '--sd', f'{OUT}/{card}.img', '--key', '3:SHUTTER:0.2', '--key', '4:SHUTTER:0.2',
+              '--key', '5:UP:2.4', *(['--key', '6.5:M:0.9'] if 'straight' not in name else []), values=OTHER)
+    if ('calibration read from the card' in log) != (card == 'other'):
+        problems.append(f'{name}: calibration read or not, wrongly')
+    return Image.open(OUT / f'{name}.png').convert('RGB')
+
+
+for old in OUT.glob('*'):
+    old.unlink()
+Card().save(OUT / 'empty.img')
+with ThreadPoolExecutor(3) as pool:
+    for job in [pool.submit(calibrate, 'other', OTHER), pool.submit(calibrate, 'usual', USUAL), pool.submit(wrong_key), pool.submit(leave)]:
+        job.result()
+    jobs = [pool.submit(drive, *a) for a in [('drive-calibrated', 'other'), ('drive-straight', 'other'), ('drive-not', 'empty'), ('drive-not-straight', 'empty')]]
+    turned, straight, not_turned, not_straight = [j.result() for j in jobs]
+
+
+def differ(a, b):
+    return 1 - ImageChops.difference(a, b).convert('L').histogram()[0] / (320 * 240)
+
+
+print(f'pictures against one without M: calibrated {differ(turned, straight):.0%}, not calibrated {differ(not_turned, not_straight):.0%}')
+if min(differ(turned, straight), differ(turned, not_turned)) < .3:
+    problems.append('drive: M beside UP does not turn with the calibration')
+for p in problems:
+    print('PROBLEM', p)
+print('done' if problems else 'OK')

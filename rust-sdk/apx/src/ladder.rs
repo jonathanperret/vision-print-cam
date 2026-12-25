@@ -63,6 +63,7 @@ pub const MEASURED: [u16; 7] = [131, 914, 514, 705, 254, 787, 6];
 /// Values of the ladder, in sixteenths of a count.
 #[derive(Clone, Copy, Debug)]
 pub struct Calibration {
+    /// In sixteenths too.
     single: [u16; 7],
     wiring: Wiring,
     measured: [(KeySet, u16); 32],
@@ -70,7 +71,18 @@ pub struct Calibration {
 }
 
 impl Calibration {
+    /// From the seven keys' values in whole counts, in the order of [`KeySet`]'s bits.
     pub const fn new(single: [u16; 7], wiring: Wiring) -> Self {
+        let mut single16 = single;
+        let mut i = 0;
+        while i < 7 {
+            single16[i] = single[i] * 16;
+            i += 1;
+        }
+        Self::new16(single16, wiring)
+    }
+    /// The same in sixteenths of a count.
+    pub const fn new16(single: [u16; 7], wiring: Wiring) -> Self {
         Calibration { single, wiring, measured: [(KeySet::NONE, 0); 32], n: 0 }
     }
     /// This camera's single keys.
@@ -78,7 +90,11 @@ impl Calibration {
         Self::new(MEASURED, wiring)
     }
     /// Uses a measured value for a combination instead of the prediction (at most 32; more are ignored).
-    pub fn with_measured(mut self, keys: KeySet, value: u16) -> Self {
+    pub fn with_measured(self, keys: KeySet, value: u16) -> Self {
+        self.with_measured16(keys, value * 16)
+    }
+    /// The same in sixteenths of a count.
+    pub fn with_measured16(mut self, keys: KeySet, value: u16) -> Self {
         if self.n < self.measured.len() {
             self.measured[self.n] = (keys, value);
             self.n += 1;
@@ -88,22 +104,93 @@ impl Calibration {
     /// What these keys together read, in sixteenths of a count.
     pub fn value16(&self, keys: KeySet) -> u16 {
         if let Some(&(_, v)) = self.measured[..self.n].iter().find(|m| m.0 == keys) {
-            return v * 16;
+            return v;
         }
-        let mut lowest = FULL;
+        let mut lowest = FULL * 16;
         // conductances relative to the pull-up, 16.16
         let mut g = 1 << 16;
         for (i, &v) in self.single.iter().enumerate() {
             if keys.0 >> i & 1 != 0 {
-                let v = (v as u32).clamp(1, FULL);
+                let v = (v as u32).clamp(16, FULL * 16);
                 lowest = lowest.min(v);
-                g += (FULL << 16) / v - (1 << 16);
+                g += (FULL << 20) / v - (1 << 16);
             }
         }
         match self.wiring {
-            Wiring::Chain => lowest as u16 * 16,
+            Wiring::Chain => lowest as u16,
             Wiring::OwnResistors => (((FULL << 20) + g / 2) / g) as u16,
         }
+    }
+}
+
+/// Where a camera's own calibration is kept on its card. `../keycal` writes it; [`crate::multikeys::calibration`] reads it.
+pub const PATH: &str = "/KEYS.CFG";
+/// The names in the file, in the order of [`KeySet`]'s bits.
+const NAMES: [&str; 7] = ["UP", "DOWN", "BACK", "M", "SHUTTER", "PRINT", "POWER"];
+/// A key farther than this from [`MEASURED`] is not believed: the nearest two keys are 82 counts apart.
+pub const PLAUSIBLE: u16 = 40;
+/// The same for keys held together, from the value computed from the single ones (1.5 at most on the first camera).
+pub const PLAUSIBLE_TOGETHER16: u16 = 56;
+
+impl Calibration {
+    /// The text of [`PATH`]: a line `KEY=counts` or `KEY+KEY=counts` for each value, own resistors. `None` unless the six keys other than POWER
+    /// are there with values that can be true; a combination that cannot is left out, and so computed.
+    pub fn parse(text: &str) -> Option<Calibration> {
+        let lines = || {
+            text.lines().filter_map(|l| {
+                let (names, value) = l.split_once('=')?;
+                let mut keys = KeySet::NONE;
+                for name in names.split('+') {
+                    let i = NAMES.iter().position(|n| n.eq_ignore_ascii_case(name.trim()))?;
+                    keys = keys.with(KeySet(1 << i));
+                }
+                Some((keys, counts16(value.trim())?))
+            })
+        };
+        let mut single = MEASURED.map(|v| v * 16);
+        let mut found = KeySet::POWER;
+        for (keys, v) in lines().filter(|l| l.0.count() == 1) {
+            let i = keys.0.trailing_zeros() as usize;
+            if v.abs_diff(MEASURED[i] * 16) > PLAUSIBLE * 16 {
+                return None;
+            }
+            single[i] = v;
+            found = found.with(keys);
+        }
+        if found != KeySet::ALL {
+            return None;
+        }
+        let computed = Calibration::new16(single, Wiring::OwnResistors);
+        let mut c = computed;
+        for (keys, v) in lines().filter(|l| l.0.count() > 1 && computed.value16(l.0).abs_diff(l.1) <= PLAUSIBLE_TOGETHER16) {
+            c = c.with_measured16(keys, v);
+        }
+        Some(c)
+    }
+}
+/// `131` or `131.4`, up to 1023, in sixteenths.
+fn counts16(s: &str) -> Option<u16> {
+    let (whole, tenths) = s.split_once('.').unwrap_or((s, "0"));
+    let whole = whole.parse::<u16>().ok().filter(|&n| n <= FULL as u16)?;
+    let tenths = tenths.parse::<u16>().ok().filter(|&n| n < 10)?;
+    Some(whole * 16 + (tenths * 16 + 5) / 10)
+}
+/// What [`Calibration::parse`] reads.
+impl core::fmt::Display for Calibration {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        let mut line = |keys: KeySet, v: u16| {
+            let mut plus = "";
+            for (_, name) in NAMES.iter().enumerate().filter(|(i, _)| keys.0 >> i & 1 != 0) {
+                write!(f, "{plus}{name}")?;
+                plus = "+";
+            }
+            let t = (v as u32 * 10 + 8) / 16;
+            writeln!(f, "={}.{}", t / 10, t % 10)
+        };
+        for (i, &v) in self.single.iter().enumerate() {
+            line(KeySet(1 << i), v)?;
+        }
+        self.measured[..self.n].iter().try_for_each(|&(keys, v)| line(keys, v))
     }
 }
 
