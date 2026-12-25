@@ -285,7 +285,7 @@ pub struct Emu<H: Host> {
     pub rom_exec: bool,
     /// There is a BootROM (`load_rom`).
     pub(crate) rom_loaded: bool,
-    /// Tests only: another instruction at one address of the hidden KiB, for a word whose reading is in doubt.
+    /// Tests only: another instruction at one address of the hidden KiB, to show what a word decides.
     #[cfg(test)]
     pub(crate) hidden_word: Option<(u32, u32)>,
     /// USB core registers read back what was last stored in them: a test (`fuzz/`) plays the controller. Off otherwise.

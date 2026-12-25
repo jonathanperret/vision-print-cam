@@ -13,7 +13,7 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | What do the RAM chip's bandwidth and its order of access (`0x92a4`…) allow? | each user has a priority | Camera: a copy loop timed with each block on, then with the fields changed |
 | What are the factory words, are they the same on two cameras? | how the ROM reads them | Camera: read `0x4fa4`, `0x4fa8`, `0x4fac` before anything overwrites them |
 | Does the BootROM start from the card if the flash holds no valid header? | by its code, yes, third in order; with a valid flash it does not | Camera with a flash that can be lost, or one whose flash select is held off |
-| Does a program stored scrambled start (header flags 7 and 1), from the flash and from a card? | [boot](soc/boot.md#the-header) | From the flash the code does it, tried in the emulator, if `0x10017c` is `l.andi r4,r4,3`. Camera: one step at `0x10017c` with r4 = `9aa5e3ff` (3: yes, 0: no); a card sector read with bit 5 of `0x9000` set and clear ([cardkey.py](../../re/bootrom-hidden/cardkey.py), not run) |
+| Does a program stored scrambled start (header flags 7 and 1), from the flash and from a card? | [boot](soc/boot.md#the-header) | From the flash the code does it, tried in the emulator only. Camera: a card sector read with bit 5 of `0x9000` set and clear ([cardkey.py](../../re/bootrom-hidden/cardkey.py), not run) |
 
 ## Clocks, power
 

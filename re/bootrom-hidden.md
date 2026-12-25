@@ -78,13 +78,13 @@ Seen on the camera:
 | `0x100080..0x1000a3` | Routine: `0x1001c4(word at 4(r3))` |
 | `0x1000a4..0x1000eb` | Routine: compares the words at 4(r3) and 8(r3); calls `0x1001c4` with the word at 8(r3), XORed with `0x5e0651f1` only when the two are equal |
 | `0x1000ec..0x100173` | Dispatcher on the number in r4: 0 and 4 return; 1 `0x100bdc`; 2 `0x100c00`; 3 `0x1000a4`; 5 `0x103b08` (reads register `0x9268`); 6 `0x103ad8` (clears bit 5 of `0x9000`); 7 `0x100080` |
-| `0x100174..0x100197` | Calls the dispatcher with number 0: does nothing. The readable ROM calls it from `0x1012e4`, `0x10138c`, `0x1019f0` |
+| `0x100174..0x100197` | Calls the dispatcher with number `r4 & 3`, before a read: 0 does nothing, 2 sets the flash key. The readable ROM calls it from `0x1012e4`, `0x10138c`, `0x1019f0` |
 | `0x100198..0x1001c3` | Calls the dispatcher with number `((r4 >> 2) & 3) + 4` |
 | `0x1001c4..0x1001f7` | Takes a key in r3: writes it to register `0x9268`, writes `0xeff43caf` to `0x9264`, then sets bit 5 of `0x9000` (the flash's SPI control). All three seen in the registers |
 | `0x1001f8..0x1002ff` | 66 zero words |
 | `0x100300..0x1003ff` | Start-up, where the reset stub goes. Saves r14..r26; clears bits 0 and 1 of `0x8850` then of `0x8848`; r22 = `0x4f74` (the ROM's variables); calls `0x103c74`, `0x1039d0`, `0x100b84`; passes the key at 48(r22) to `0x100bbc`; then the loop over the table of sources, which goes on in the readable part at `0x100400` |
 
-Numbers 1, 2 and 3 of the dispatcher are not reached through `0x100174` or `0x100198`.
+Numbers 0 to 3 of the dispatcher are reached through `0x100174`, 4 to 7 through `0x100198`.
 
 ## The order of start-up sources
 
@@ -173,19 +173,18 @@ the next. The first word read by DMA is XORed with the key itself, so this hides
 - **The stock header**: flags `05`, bits 7 and 1 clear: the key is made of nothing and used for nothing. Its words `01234567` at H+16 and H+20 look like
   placeholders. The port's word does not matter for it.
 
-**The word at `0x10017c` decides.** As listed, `l.addi r4,r0,0`, `0x100174` would never set the key, and a scrambled program would never start.
-`l.andi r4,r4,0x3` fits the same camera runs (r4 was a multiple of 256 in all of them) and the code around: `0x1013b4` tests the same two bits, `0x100198` takes the next two, and
-the numbers 1 to 3 of the dispatcher are reached in no other way. To be settled on the camera by one step.
+**The word at `0x10017c` decides**, and it is `l.andi r4,r4,0x3`: seen on the camera (2026-12-25, one step: r4 = `02140407` gives 3, `ffffffff` 3, `0210000a` 2; 1, 2 and 3 stay).
+It was first listed as `l.addi r4,r0,0`, with which the key would never be set: r4 had been a multiple of 256 in all the runs before.
 
 **In the emulator** (`a_scrambled_flash_starts`, `a_scrambled_card_gets_the_same_key` in `bootrom_tests.rs`; images made by `emu/tools/scramble.py`), with the key as measured on
 the camera for the flash: with `l.andi`, the stock program and a small one of ours, scrambled, are plain in the RAM and run, with the third part in the header or
-from the port, and not with another key; with `l.addi` they stay scrambled. Plain images start with both. From a card the ROM makes the same key and sets
+from the port, and not with another key; with the `l.addi` first listed they stay scrambled. Plain images start with both. From a card the ROM makes the same key and sets
 the same switch; the emulator then loads the data as it is on the card, which is **its choice, not a finding**.
 
 ## Words the runs cannot tell from another
 
 `bootrom-hidden/doubt.py` does the camera's runs again with other instructions at each address, and prints those that agree with every run; `--steps`
-gives one step on the camera, with register values, for each that matters. Besides `0x10017c`: `0x1001a4` (`l.srli r4,r4,30`), `0x100388` (masks `f9`, `e1f9`), `0x1003a0`
+gives one step on the camera, with register values, for each that matters. `0x10017c` is settled (above). As of its first run, the others: `0x1001a4` (`l.srli r4,r4,30`), `0x100388` (masks `f9`, `e1f9`), `0x1003a0`
 (`83`, `e083`), the shifts at `0x100198`, `0x10039c`, `0x1003fc`, `0x1003d0` (bit 31 never set, low bits never set), the zeros of `0x1003d8`, `0x100338`, `0x100380`. The others are
 the same in effect (`l.ori` for `l.addi`, `l.lws` for `l.lwz`, operands exchanged): the listing's words are then one choice of several.
 

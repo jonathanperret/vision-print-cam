@@ -50,8 +50,8 @@ The stock header has **no check of the application**: a damaged one is started.
 
 **The key** of a program stored scrambled ([what it does](spi-flash.md#the-key)) is the first sector (`0x024`) XOR the word at `0x030` XOR a third part (F, `0x100c00`): from the header with flag 1, else the first factory word XOR `5e0651f1`. The card uses the same header and makes the same calls; whether the chip changes what comes from a card is unknown.
 If the result is 0, `5e0651f1` is the key. The header itself is never scrambled. The sequence starts again at each call of the reading routine and goes on through all its sectors (F, `0x101278`).
-**It hangs on one word of the hidden KiB**, `0x10017c`: only as `l.andi r4,r4,3`, not as first listed, is the key ever set, and that is not yet checked on the camera. With it, scrambled images start from the flash
-in the emulator, with the third part from either place, and not with another key ([bootrom-hidden.md](../../../re/bootrom-hidden.md#how-a-scrambled-program-starts)). Flags 1 and 7 were not tried on a camera.
+The word that lets the flags set the key, `0x10017c`, was seen on the camera (M). Scrambled images start from the flash in the emulator, with the third part from either place, and not with another
+key ([bootrom-hidden.md](../../../re/bootrom-hidden.md#how-a-scrambled-program-starts)). Flags 1 and 7 were not tried on a camera.
 
 ## The bootstrap in the flash
 

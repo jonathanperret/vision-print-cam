@@ -107,7 +107,7 @@ fn the_watchdog_restarts_through_the_bootrom() {
 
 #[test]
 fn the_hidden_part_runs_but_reads_as_zeros() {
-    // r5 = the OR of the 256 words from 0x100000, r6 = their number; then the routine 0x100174 is called, which does nothing
+    // r5 = the OR of the 256 words from 0x100000, r6 = their number; then the routine 0x100174 is called, which does nothing with this r4
     let mut e = program(&[
         0x1880_0010, 0xa8a0_0000, 0xa8c0_0000, // l.movhi r4,0x10; l.ori r5,r0,0; l.ori r6,r0,0
         0x84e4_0000, 0xe0a5_3804, 0x9c84_0004, 0x9cc6_0001, // l.lwz r7,0(r4); l.or r5,r5,r7; l.addi r4,r4,4; l.addi r6,r6,1
@@ -247,7 +247,7 @@ fn the_runs_made_on_the_camera_come_out_the_same() {
 
 // ---- a program stored scrambled (re/bootrom-hidden.md, "How a scrambled program starts")
 
-/// The word at 0x10017c, which says what 0x100174 does before a read: `l.addi r4,r0,0`, or `l.andi r4,r4,3`.
+/// The word at 0x10017c, which says what 0x100174 does before a read: `l.andi r4,r4,3`, seen on the camera, and not `l.addi r4,r0,0`, as first listed.
 const SWITCH_WORD: u32 = 0x10_017c;
 const NEVER: u32 = 0x9c80_0000;
 const BY_FLAGS: u32 = 0xa484_0003;
