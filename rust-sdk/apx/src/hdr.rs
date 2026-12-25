@@ -243,16 +243,17 @@ pub fn merge(luma: &mut [u8], chroma: &mut [u8], others: [Shot<'_>; 2], waiting:
         counts.iter().position(|n| { seen += n; seen > goal }).unwrap_or(765) as i32
     };
     // (NARROW, where the base is strengthened as much as the detail): that one is widened around its middle, so that a dim room, whose shots
-    // are all short of light, does not come out darker than an ordinary photo; what is black stays so
+    // are all short of light, does not come out darker than an ordinary photo
     let (low, high) = (quantile(SMALL as u32 / 50), quantile(SMALL as u32 * 49 / 50));
     let more = (NARROW - (high - low)).max(0);
     let low = (low - more / 2).clamp(0, 765 - NARROW);
     let high = high.max(low + NARROW);
-    // for each base: the brightness given, in sixteenths. The base takes 65 % of the brightness, around the middle
+    // for each base: the brightness given, in sixteenths. The base takes 65 % of the brightness, around the middle; but no more than the sum of
+    // the shots, so that black stays black
     let mut spread = [0i32; 768];
     for (base, s) in spread.iter_mut().enumerate() {
         let part = ((base as i32 - low) * 1024 / (high - low)).clamp(-102, 1126); // in 1024ths
-        *s = 2040 + (part - 512) * 2652 / 1024;
+        *s = (2040 + (part - 512) * 2652 / 1024).min(base as i32 * 16);
     }
     // the ends are bent, not cut
     let mut bent = [0u8; 1024];
@@ -368,6 +369,7 @@ mod tests {
             let done = merge(&mut luma, &mut chroma, [Shot { luma: &same, chroma: &grey }, Shot { luma: &same, chroma: &grey }], &mut || ());
             assert_eq!(done.moved, [(0, 0); 2]);
             assert!(luma.iter().all(|&l| l == luma[0]));
+            assert!(if value == 0 { luma[0] < 12 } else { luma[0] > 60 }, "{value} {}", luma[0]);
         }
     }
 

@@ -179,7 +179,7 @@ One photo, one page: nothing is allocated twice for capture, saving and printing
 
 The launcher's kernel is above the stack, outside all this.
 
-The program's own code is built for size (`Cargo.toml`), `apx` for speed: 342,597 bytes packed of the 344,064 there are in the flash (2026-12-26;
+The program's own code is built for size (`Cargo.toml`), `apx` for speed: 342,486 bytes packed of the 344,064 there are in the flash (2026-12-26;
 the library's own sort took 8.6 KB of it for two lists, hence `src/order.rs`), and 220 KB free below `0x02280000`; the live picture's longest waits are within 5 ms of the build for speed (emulator).
 
 ## Building and checking
