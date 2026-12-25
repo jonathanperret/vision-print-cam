@@ -99,7 +99,7 @@ pub static WORDS: [u32; 256] = [
     0x44004800, // 100170 l.jr r9
     0xd7e14ffc, // 100174 l.sw -4(r1),r9
     0xd7e10ff8, // 100178 l.sw -8(r1),r1
-    0x9c800000, // 10017c l.addi r4,r0,0
+    0xa4840003, // 10017c l.andi r4,r4,0x3
     0x9c21fff8, // 100180 l.addi r1,r1,-8
     0x07ffffda, // 100184 l.jal 0x1000ec
     0x9c210008, // 100188 l.addi r1,r1,8
