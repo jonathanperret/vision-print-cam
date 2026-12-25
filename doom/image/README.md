@@ -6,7 +6,7 @@ between two levels, 2.2 MB of RAM at most). Without the file, or without a card,
 
 Its source is our fork of the DOOM port,
 [Action_Digital_Kids_Camera_DOOM at commit `1526949`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/15269498b02a6b5a36d750038ff2c5bf4088e0d6) (branch `platform-keys`; GPL v2, see its LICENSE),
-built by this repository's [Makefile](Makefile); build `78c11aba32bdf21d`. The page's workflow does not build it, so both files are kept here.
+built by this repository's [Makefile](Makefile); build `dde6eea4dfab09b3`. The page's workflow does not build it, so both files are kept here.
 
 Saved games (the level, weapons and ammunition, as on the GBA; not the place in the level) and the settings are in `APPS/doom.sav`, which the game writes.
 
