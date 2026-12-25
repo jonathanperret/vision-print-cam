@@ -261,7 +261,7 @@ class Test:
                 print('  nothing answers: waiting for the camera to restart', flush=True)
         if not isinstance(self.camera, Emulator):       # there the program has just begun
             restart()
-        end, seen, since = time.monotonic() + seconds, '', None
+        end, seen, since, pressed = time.monotonic() + seconds, '', None, False
         while time.monotonic() < end:
             self.sequence = (self.sequence + 1) & 0xffffffff
             ask = lambda operation, address, length: struct.pack('<4sBBBBIIII', b'APXD', 1, operation, 0, 1, self.sequence, address, length, 0)
@@ -274,14 +274,21 @@ class Test:
                     self.request(KEY, 0x7f, 0)
                     print('  the application stays in its menu:', next(l for l in reversed(seen.splitlines()) if 'autostart: ' in l), flush=True)
                     return
+                pressed = pressed and 'leaving for a program' not in seen
+                # a log fetched as the camera leaves the bus is lost with it; a disk is what the application becomes in its menu
+                if pressed and getattr(getattr(self.camera, 'device', None), 'product', '') == 'JT5295 SDK Mass Storage':
+                    self.request(KEY, 0x7f, 0)
+                    print('  the application stays in its menu (its log line was lost on the way)', flush=True)
+                    return
                 if 'camera: starting: the card' in seen and 'leaving for a program' not in seen:
+                    pressed = True
                     self.camera.exchange(ask(KEY, 1 << KEYS.index('PRINT'), 1500), self.sequence)
                     since = None
                 elif since is None:
                     since = time.monotonic()
                 elif time.monotonic() - since > 3:      # another program: it came too late, or that one is slow to go
                     restart()
-                    since = None
+                    since, pressed = None, False
             except Gone:
                 seen, since = '', None
             time.sleep(0.01)

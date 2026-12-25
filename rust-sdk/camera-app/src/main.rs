@@ -167,13 +167,18 @@ impl App {
         // (each step said and sent before it is tried: a computer following the log then has the last one of a start that fails)
         step("the card");
         app.look_for_card();
-        step("the disk");
-        // from here on the card is a read-only disk of whatever computer is plugged in
-        livedisk::start();
-        usblink::offer_handover();
         app.apply_volume();
         app.clock.start(&app.settings, jt5295::cold::alarm_at_start());
         app
+    }
+
+    /// From here on the card is a read-only disk of whatever computer is plugged in.
+    fn open_to_computer(&mut self) {
+        if !livedisk::running() {
+            step("the disk");
+            livedisk::start();
+        }
+        usblink::offer_handover();
     }
 
     fn look_for_card(&mut self) {
@@ -560,7 +565,6 @@ impl App {
         println!("camera: autostart: PRINT calls it off");
         loop {
             apx::service();
-            livedisk::serve(livedisk::TURN, false, false);
             if self.board.keys.held(Key::Print) {
                 // the press has done its work
                 while self.board.keys.next_event().is_some() {}
@@ -751,7 +755,10 @@ impl App {
 pub extern "C" fn main() -> ! {
     let mut app = App::new();
     println!("camera: build {}, printing {}", apx::BUILD_ID, if app.settings.print { "on" } else { "off" });
+    // Before the disk: the camera goes off the bus and comes back as one, and a computer needs about a second to see it again. The debug link
+    // has been there since the start.
     app.autostart();
+    app.open_to_computer();
     loop {
         app.step();
     }
