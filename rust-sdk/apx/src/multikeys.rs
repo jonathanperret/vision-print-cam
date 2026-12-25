@@ -1,6 +1,7 @@
 //! [`ladder`](crate::ladder)'s decoder on the camera's key ladder. Beside [`Keys`], which goes on giving single-key events.
 use crate::ladder::{Calibration, Decoder, KeySet};
 use crate::time::Instant;
+use crate::together::{BURST, Together};
 use crate::{Key, Keys};
 use jt5295::adc;
 
@@ -13,21 +14,59 @@ impl KeySet {
     }
 }
 
-/// This camera's calibration: what `keycal` left on the card, or else the values of the first camera measured. Takes the card for a moment,
-/// so call it before the program mounts it.
+/// This camera's calibration: what `keycal` left on the card, or else the first camera's values. Takes the card for a moment, so call it before
+/// the program mounts it; or else [`calibration_on`].
 #[cfg(feature = "card")]
 pub fn calibration() -> Calibration {
-    use crate::ladder::{PATH, Wiring};
-    let read = crate::card::Card::mount().and_then(|card| card.read(PATH));
+    match crate::card::Card::mount() {
+        Ok(card) => calibration_on(&card),
+        Err(e) => {
+            jt5295::println!("keys: no calibration ({e:?})");
+            Calibration::FIRST_CAMERA
+        }
+    }
+}
+/// [`calibration`] from a card that is mounted.
+#[cfg(feature = "card")]
+pub fn calibration_on(card: &crate::card::Card) -> Calibration {
+    use crate::ladder::PATH;
+    let read = card.read(PATH);
     let found = read.as_ref().ok().and_then(|d| Calibration::parse(core::str::from_utf8(d).ok()?));
     match (&read, &found) {
         (_, Some(_)) => jt5295::println!("keys: calibration read from the card"),
         (Ok(_), None) => jt5295::println!("keys: {PATH} makes no sense: not used"),
         (Err(e), _) => jt5295::println!("keys: no calibration ({e:?})"),
     }
-    let cal = found.unwrap_or(Calibration::this_camera(Wiring::OwnResistors));
+    let cal = found.unwrap_or(Calibration::FIRST_CAMERA);
     crate::remote::calibrate(&cal);
     cal
+}
+
+/// The keys held, for a program that asks once per picture: what [`Together`] tells apart. Asking takes half a millisecond, at most every 10 ms.
+pub struct HeldKeys {
+    together: Together,
+    last: Instant,
+}
+impl HeldKeys {
+    pub fn new(cal: &Calibration) -> Self {
+        HeldKeys { together: Together::new(cal), last: Instant::now() }
+    }
+    pub fn calibrate(&mut self, cal: &Calibration) {
+        self.together.calibrate(cal);
+    }
+    /// The keys down. A key counts once two calls agree.
+    pub fn read(&mut self) -> KeySet {
+        if self.last.ticks_since() < 328 {
+            return self.together.keys();
+        }
+        self.last = Instant::now();
+        let mut burst = [0; BURST];
+        for v in &mut burst {
+            let Some(raw) = reading() else { return self.together.keys() };
+            *v = raw;
+        }
+        self.together.feed(burst)
+    }
 }
 
 /// Several keys at once. Call [`poll`](Self::poll) as often as possible: it takes a reading every 6 ms, about 0.1 ms each.

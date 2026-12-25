@@ -35,9 +35,16 @@ enum { PLATFORM_SCREEN_WIDTH = 320, PLATFORM_SCREEN_HEIGHT = 240 };
 int platform_screen_planes(uint8_t **luma, uint8_t **chroma);
 int platform_screen_send(void);
 
-/* What the key ladder reads now (0 to 1023, 1023: no key), in about 0.1 ms; -1 if the converter does not answer. Keys pressed from the
- * computer (tools/camtest.py) are in it. Several keys at once: re/keys/README.md. */
-int platform_ladder(void);
+/* The keys held now, as printed on the camera: UP, DOWN and POWER are left of the screen, BACK, M and PRINT right of it, SHUTTER on top. Ask once per
+ * picture: it takes half a millisecond, looks at the keys at most every 10 ms, and a key counts once two looks agree. Told apart: UP, SHUTTER, or both,
+ * each with BACK or M; SHUTTER with DOWN; DOWN, BACK, M and PRINT two at a time. Not told: DOWN and PRINT beside UP, PRINT beside SHUTTER,
+ * and anything beside POWER, which hides all the others. The camera's own calibration (rust-sdk/keycal) is read when the card is mounted. Keys pressed
+ * from the computer (tools/camtest.py) are in it. */
+enum {
+    PLATFORM_KEY_UP = 1, PLATFORM_KEY_DOWN = 2, PLATFORM_KEY_BACK = 4, PLATFORM_KEY_M = 8, PLATFORM_KEY_SHUTTER = 16, PLATFORM_KEY_PRINT = 32,
+    PLATFORM_KEY_POWER = 64,
+};
+uint32_t platform_keys(void);
 
 /* The speaker: 16-bit mono at 8000, 16000 or 32000 Hz, read from RAM while it plays, a block at a time and one more waiting. Blocks are aligned to
  * 32 bytes, of 16 to 32768 samples, a multiple of 16. These return 0 for no (not started, wrong block, too late). */

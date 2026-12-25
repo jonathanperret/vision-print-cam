@@ -255,7 +255,7 @@ pub extern "C" fn main() -> i32 {
         println!("KC {line}");
     }
 
-    let usual = Calibration::this_camera(Wiring::OwnResistors);
+    let usual = Calibration::FIRST_CAMERA;
     let (mut with, mut without) = (Reads::new(&cal), Reads::new(&usual));
     let message = match saved {
         Ok(()) => "SAVED ON THE CARD".into(),

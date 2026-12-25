@@ -10,7 +10,7 @@
 //! - The requests: KEYS (32; address = keys, bit n = key n of `Key::ALL`; length = for how many ms, 0 lets go), SHOT (33; takes a picture of the
 //!   screen: answers 0 ask again, 1 ready, 2 none, 3 no memory) and PIXELS (34; address = from which byte of its NV21).
 use crate::keys::{Key, KeyEvent};
-use crate::ladder::{Calibration, KeySet, Wiring};
+use crate::ladder::{Calibration, KeySet};
 use jt5295::time::ticks;
 use jt5295::{service, usb};
 use alloc::vec::Vec;
@@ -51,7 +51,7 @@ static STATE: Shared = Shared(UnsafeCell::new(State {
     writing: false,
     wanted: false,
     picture: Vec::new(),
-    calibration: Calibration::this_camera(Wiring::OwnResistors),
+    calibration: Calibration::FIRST_CAMERA,
 }));
 fn state() -> &'static mut State {
     // SAFETY: see Shared.

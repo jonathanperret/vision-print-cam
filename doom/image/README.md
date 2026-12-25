@@ -5,8 +5,8 @@ memory card**; the program may also be started with `cargo vpc launch`, but the 
 between two levels, 2.2 MB of RAM at most). Without the file, or without a card, the program says so and waits for it.
 
 Its source is our fork of the DOOM port,
-[Action_Digital_Kids_Camera_DOOM at commit `f1c80cc`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/f1c80cc140a5aa88a272d0a91e815efc53c2ad16) (branch `episode1`; GPL v2, see its LICENSE),
-built by this repository's [Makefile](Makefile); build `61c5048d21f8efd9`. The page's workflow does not build it, so both files are kept here.
+[Action_Digital_Kids_Camera_DOOM at commit `b85754d`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/b85754de690b4fbf09955c3f06819e6901fe7bd2) (branch `platform-keys`; GPL v2, see its LICENSE),
+built by this repository's [Makefile](Makefile); build `1ba2838f9e582f7f`. The page's workflow does not build it, so both files are kept here.
 
 Saved games (the level, weapons and ammunition, as on the GBA; not the place in the level) and the settings are in `APPS/doom.sav`, which the game writes.
 
@@ -28,9 +28,10 @@ of the same source on different days differ.
 It reads several keys at once (2026-12-24; the combinations tried on the camera all work, owner): UP, SHUTTER or both, each with BACK or M, so walking, turning and firing go
 together; SHUTTER with DOWN; and DOWN, BACK, M and PRINT two at a time. Not told: PRINT or DOWN beside UP, PRINT beside SHUTTER (the first key counts), anything
 beside POWER. UP + SHUTTER + BACK or M rests on computed values, 4 counts apart, not measured ones, and works on the camera ([re/keys](../../re/keys/README.md)). The
-decoder is `firmware/port/ladder_vision211646.h` in the fork. That was the build before, `aac05033b052d508`; this one has the same decoder, on readings from the Rust driver.
+decoder was C code in the fork then; since 2026-12-25 it is in Rust, `apx::together`, and the game asks `platform_keys()` which keys are down. It uses the
+camera's own calibration if [keycal](../../rust-sdk/keycal/README.md) left one on the card. This build has run in the emulator only.
 
-It **ran on the camera** (2026-12-24, launched over USB): a recorded game through E1M1 to E1M8 with its sound, five and a half minutes. The same day a build that plays itself
+The build before **ran on the camera** (2026-12-24, launched over USB): a recorded game through E1M1 to E1M8 with its sound, five and a half minutes. The same day a build that plays itself
 (`make TOUR=20`, `firmware/port/tour.c` in the fork) went through all nine levels there, the secret one from E1M3 and back to E1M4, to the end of the episode, and a game was saved
 to the card. Measured there: 0.5 s to read what is always loaded, 0.2 to 0.4 s for a level (about 2.6 MB/s), 20 to 35 frames per second in the levels, the game itself always at its
 35 steps per second. Loading a saved game was tried in the emulator only. The one-level build before the nine levels is in Git up to commit `4d35e28`.
@@ -39,6 +40,6 @@ to the card. Measured there: 0.5 s to read what is always loaded, 0.2 to 0.4 s f
 any key brings the menu. Three speedruns of the episode match Chocolate Doom at every step (`tools/demo_compare.py` in the fork). They were made with the full game, whose E1M1
 differs from the shareware's: with this `doom.wad` they go wrong in the first level. A data file with the full game's E1M1 must not be put in Git.
 
-`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/f1c80cc140a5aa88a272d0a91e815efc53c2ad16/wad/README.md)
+`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/b85754de690b4fbf09955c3f06819e6901fe7bd2/wad/README.md)
 says how it is made. `doom.elf` has the instrument table taken from the same game. DOOM is © 1993 id Software. The data is covered neither by the GPL nor by our licence; it is
 included on the strength of id Software's long-standing statement that the shareware data is freely distributable. The original `doom1.wad` is in the fork (`wad/`).

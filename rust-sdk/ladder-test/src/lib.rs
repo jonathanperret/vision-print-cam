@@ -2,6 +2,8 @@
 //! random. The noise is an assumption: no recording of the camera's ladder exists yet. `cargo test --release -- --nocapture` prints the rates.
 #[path = "../../apx/src/ladder.rs"]
 pub mod ladder;
+#[path = "../../apx/src/together.rs"]
+pub mod together;
 
 #[cfg(test)]
 mod tests {
@@ -245,6 +247,51 @@ mod tests {
                 d.feed(6);
             }
             assert_eq!((d.keys(), d.sure()), (KeySet::POWER, KeySet::POWER));
+        }
+    }
+
+    /// `together`, on the first camera and on others: every state it is said to tell, one key more or less each time. The noise is an
+    /// assumption: half of it is taken as the same for a whole burst.
+    #[test]
+    fn bursts() {
+        use super::together::Together;
+        let k = |bits: &[KeySet]| bits.iter().fold(KeySet::NONE, |a, &b| a.with(b));
+        let (u, d, b, m, s, p) = (KeySet::UP, KeySet::DOWN, KeySet::BACK, KeySet::M, KeySet::SHUTTER, KeySet::PRINT);
+        let sets = [KeySet::NONE, u, d, b, m, s, p, KeySet::POWER, k(&[u, b]), k(&[u, m]), k(&[u, s]), k(&[u, s, b]), k(&[u, s, m]), k(&[s, b]), k(&[s, m]),
+            k(&[d, b]), k(&[d, m]), k(&[d, p]), k(&[b, m]), k(&[b, p]), k(&[m, p]), k(&[d, s])];
+        const FIRST: [f64; 7] = [131.4, 913.8, 513.8, 705.0, 254.3, 787.0, 6.0];
+        // the first camera, the one of ../keycal/check.py, and others with each key off by up to 1.5 %
+        let mut rng = Rng(11);
+        let mut cameras = vec![FIRST, [128.5, 910.0, 508.0, 697.0, 250.0, 781.0, 6.0]];
+        cameras.extend((0..6).map(|_| FIRST.map(|v| v * (1.0 + 0.015 * rng.unit()))));
+        for single in cameras {
+            let reads = |keys: KeySet| 1023.0 / (1.0 + (0..7).filter(|i| keys.0 >> i & 1 != 0).map(|i| 1023.0 / single[i] - 1.0).sum::<f64>());
+            let cal = Calibration::new16(single.map(|v| (v * 16.0).round() as u16), Wiring::OwnResistors);
+            let mut wrong = [0; 2];
+            for (which, cal) in [Calibration::FIRST_CAMERA, cal].iter().enumerate() {
+                let mut t = Together::new(cal);
+                let mut feed = |rng: &mut Rng, keys| {
+                    let slow = rng.unit();
+                    t.feed(core::array::from_fn(|_| (reads(keys) + slow + rng.unit()).round().clamp(0.0, 1023.0) as u16))
+                };
+                (0..5).for_each(|_| _ = feed(&mut rng, u));
+                let (mut now, mut n) = (KeySet::NONE, 0);
+                while n < 50_000 {
+                    let mut next = sets[rng.below(sets.len() as u32) as usize];
+                    if (next.0 ^ now.0).count_ones() != 1 {
+                        if rng.below(8) != 0 {
+                            continue;
+                        }
+                        next = KeySet::NONE;
+                    }
+                    now = next;
+                    let got = (0..4).map(|_| feed(&mut rng, now)).last().unwrap();
+                    n += 1;
+                    wrong[which] += (got != now) as u32;
+                }
+            }
+            println!("{single:.1?}: of 50000 states wrong, not calibrated {}, calibrated {}", wrong[0], wrong[1]);
+            assert!(wrong[1] < 500, "{single:?}: {wrong:?}");
         }
     }
 }

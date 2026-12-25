@@ -5,7 +5,7 @@
 # macOS on Apple Silicon, with Homebrew's gmp mpfr libmpc isl zstd; `cargo vpc setup` once, for the Rust compiler.
 
 GITHUB     := https://github.com/jonathanperret
-COMMIT     := f1c80cc140a5aa88a272d0a91e815efc53c2ad16
+COMMIT     := b85754de690b4fbf09955c3f06819e6901fe7bd2
 COMPILER   := https://github.com/jonathanperret/vision-print-cam/releases/download/toolchain-20261221-c2d557d/or1k-appotech-elf-macos-arm64.tar.gz
 COMPILER_SHA256 := 9c12ee96c19a8d4dfe348c02bb121885603effeb7c38c8f509f498eabfd37c18
 

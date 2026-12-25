@@ -85,6 +85,11 @@ impl Calibration {
     pub const fn new16(single: [u16; 7], wiring: Wiring) -> Self {
         Calibration { single, wiring, measured: [(KeySet::NONE, 0); 32], n: 0 }
     }
+    /// The first camera, to the tenth, with the two pairs that `../keycal` measures too (keymeasure, 2026-12-23): what a camera without a
+    /// calibration of its own is taken for.
+    pub const FIRST_CAMERA: Calibration = Self::new16([2102, 14621, 8221, 11280, 4069, 12592, 96], Wiring::OwnResistors)
+        .with_measured16(KeySet(1 | 8), 1987)
+        .with_measured16(KeySet(1 | 4), 1861);
     /// This camera's single keys.
     pub const fn this_camera(wiring: Wiring) -> Self {
         Self::new(MEASURED, wiring)
@@ -94,7 +99,7 @@ impl Calibration {
         self.with_measured16(keys, value * 16)
     }
     /// The same in sixteenths of a count.
-    pub fn with_measured16(mut self, keys: KeySet, value: u16) -> Self {
+    pub const fn with_measured16(mut self, keys: KeySet, value: u16) -> Self {
         if self.n < self.measured.len() {
             self.measured[self.n] = (keys, value);
             self.n += 1;

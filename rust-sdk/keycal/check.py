@@ -90,14 +90,31 @@ def drive(name, card):
     return Image.open(OUT / f'{name}.png').convert('RGB')
 
 
+def doom(name, card, *held):
+    """The first level, then UP and these keys; returns the last picture."""
+    keys = [x for t in (4, 5, 6, 7) for x in ('--key', f'{t}:SHUTTER:0.2')] + ['--key', '10:UP:1.4'] + [x for k in held for x in ('--key', f'10.4:{k}:1')]
+    log = emu(name, '../../doom/image/doom.elf', 11.1, '--sd', f'{OUT}/{card}.img', *keys, values=OTHER)
+    if 'E1M1: ' not in log or ('calibration read from the card' in log) != (card == 'doom-other'):
+        problems.append(f'{name}: no level, or calibration read or not, wrongly')
+    return Image.open(OUT / f'{name}.png').convert('RGB')
+
+
 for old in OUT.glob('*'):
     old.unlink()
 Card().save(OUT / 'empty.img')
+for name, files in [('doom-other', {'KEYS.CFG': ''.join(f'{k}={v}\n' for k, v in OTHER.items()).encode()}), ('doom-empty', {})]:
+    card = Card()
+    card.add(card.add(card.root, 'APPS'), 'doom.wad', Path('../../doom/image/doom.wad').read_bytes())
+    for file, data in files.items():
+        card.add(card.root, file, data)
+    card.save(OUT / f'{name}.img')
 with ThreadPoolExecutor(3) as pool:
     for job in [pool.submit(calibrate, 'other', OTHER), pool.submit(calibrate, 'usual', USUAL), pool.submit(wrong_key), pool.submit(leave)]:
         job.result()
     jobs = [pool.submit(drive, *a) for a in [('drive-calibrated', 'other'), ('drive-straight', 'other'), ('drive-not', 'empty'), ('drive-not-straight', 'empty')]]
-    turned, straight, not_turned, not_straight = [j.result() for j in jobs]
+    jobs += [pool.submit(doom, *a) for a in [('doom-right', 'doom-other', 'M'), ('doom-left', 'doom-other', 'BACK'), ('doom-straight', 'doom-other'),
+                                             ('doom-fire-right', 'doom-other', 'SHUTTER', 'M'), ('doom-not', 'doom-empty', 'M')]]
+    turned, straight, not_turned, not_straight, *dooms = [j.result() for j in jobs]
 
 
 def differ(a, b):
@@ -107,6 +124,10 @@ def differ(a, b):
 print(f'pictures against one without M: calibrated {differ(turned, straight):.0%}, not calibrated {differ(not_turned, not_straight):.0%}')
 if min(differ(turned, straight), differ(turned, not_turned)) < .3:
     problems.append('drive: M beside UP does not turn with the calibration')
+right, left, ahead, firing, missed = dooms
+if min(differ(right, ahead), differ(right, left), differ(firing, ahead), differ(left, ahead)) < .3:
+    problems.append('doom: UP with M, with BACK, or with SHUTTER and M does not turn with the calibration')
+print(f'DOOM, right against straight ahead: calibrated {differ(right, ahead):.0%}, not calibrated {differ(missed, ahead):.0%}')
 for p in problems:
     print('PROBLEM', p)
 print('done' if problems else 'OK')

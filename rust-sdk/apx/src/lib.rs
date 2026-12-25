@@ -65,6 +65,7 @@ pub mod mic;
 #[cfg(feature = "avi")]
 pub mod avi;
 pub mod multikeys;
+pub mod together;
 mod remote;
 pub mod usblink;
 mod nv21;

@@ -9,11 +9,11 @@ line `KEY=counts` for each, and shows a page to try the keys, with what a game f
 again, start it again. POWER held 3 s leaves at any time; before the last step nothing is written.
 
 `apx::multikeys::calibration()` (feature `card`) reads the file; without it, or if it makes no sense, a program uses the first camera's values. **Sunday
-Drive, Windup Post and La Grande Pagaille** read it when they start. DOOM does not (its own bands, in its fork), and programs that read one key at a time
-do not need it: they allow 29 counts.
+Drive, Windup Post, La Grande Pagaille** and **DOOM** read it when they start (DOOM when it mounts the card, in `platform_card_mount`). Programs that read
+one key at a time do not need it: they allow 29 counts.
 
 The file belongs to the camera but is on the card: a card moved to another camera brings the wrong calibration along.
 
-    cargo build && ./run_emu_checks.sh      # needs emu and drive built; about 15 s; by hand only
+    cargo build && ./run_emu_checks.sh      # needs emu, drive and DOOM built; about 20 s; by hand only
 
 **Emulator only so far.**
