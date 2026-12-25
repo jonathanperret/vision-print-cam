@@ -68,7 +68,7 @@ Sunday Drive ([`rust-sdk/drive`](../../rust-sdk/drive)) goes with UP, brakes wit
 ## Another camera
 
 Its resistors differ a little, and beside UP a few counts decide. `rust-sdk/keycal` measures the camera at hand and leaves `/KEYS.CFG` on its card;
-the driving games read it (`apx::multikeys::calibration`) and place their bands around its values. The values above are the first camera's (2026-12-23).
+the driving games read it (`apx::multikeys::calibration`) and place their bands around its values. The values above are the first camera's (2026-12-23). The second (2026-12-25): UP 133, UP with M 126, UP with BACK 118, the others within 2 counts.
 
 ## The decoder
 

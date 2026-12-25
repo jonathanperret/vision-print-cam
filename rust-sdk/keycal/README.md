@@ -17,4 +17,6 @@ The file belongs to the camera but is on the card: a card moved to another camer
 
     cargo build && ./run_emu_checks.sh      # needs emu, drive and DOOM built; about 30 s; by hand only
 
-It started on the camera on 2026-12-25 and wrote its file, but the owner does not remember going through all the steps: to be done again.
+**Ran on the camera** (the second 211646, 2026-12-25, build `0974da9969c6847f`), all eight steps measured, about 145 readings each, which hardly move: UP 133, DOWN 915,
+BACK 512, M 705, PRINT 787, SHUTTER 254, UP with M 126, UP with BACK 118. The games' fixed band took a new M beside UP up to 125.0 only, and kept one
+already found up to 126: right was missed when M came after UP.

@@ -162,6 +162,11 @@ impl App {
     /// What the keys of this step read, in sixteenths: the mean of one second. `expected` and `tolerance` in sixteenths too. `None` if the
     /// value never came near in `within` ms.
     fn measure(&mut self, step: usize, keys: KeySet, expected: u16, tolerance: u16, within: Option<u32>) -> Option<u16> {
+        // the full bar of the step before is seen for a moment
+        let done = Instant::now();
+        while step > 0 && done.ms_since() < 250 {
+            self.reading();
+        }
         self.ask(step, "LET GO OF EVERY KEY", KeySet::NONE, "", 0);
         self.wait_idle();
         let head = if keys.count() > 1 { "HOLD BOTH" } else { "HOLD" };
@@ -195,6 +200,8 @@ impl App {
             if ms >= SETTLE_MS + RECORD_MS && count > 0 {
                 let mean = ((sum * 16 + count / 2) / count) as u16;
                 println!("KC {} = {} ({low} to {high}, {count} readings; expected {})", plain(keys), tenths(mean), tenths(expected));
+                // the full bar; it stays while the card is written after the last step
+                self.ask(step, head, keys, if step + 1 == STEPS { "SAVING..." } else { "DONE" }, 100);
                 return Some(mean);
             }
             if within.is_some_and(|w| pressed.is_some_and(|t| t.ms_since() > w)) && steady.is_none() {
@@ -281,8 +288,9 @@ pub extern "C" fn main() -> i32 {
     let mut app = App { board, last: Instant::now() };
 
     let (cal, measured) = app.calibrate();
+    let from = Instant::now();
     let saved = save(&cal);
-    println!("KC saved: {saved:?}");
+    println!("KC saved: {saved:?} in {} ms", from.ms_since());
     for line in cal.to_string().lines() {
         println!("KC {line}");
     }
