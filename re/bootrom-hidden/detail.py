@@ -14,7 +14,7 @@ def load(n):
     try: return json.load(open(D+n))
     except Exception: return {}
 REGIONS=[(0x000,0x054,'Entry table: one jump every 8 bytes to the readable ROM (reset, interrupt, loader helpers)'),
- (0x054,0x080,'Two more jumps (to 0x100174 and 0x100198) among words that are probably data: 0x6c runs as a call past the end of the ROM, 0x54 and 0x74 stop the processor, 0x70 changes nothing'),
+ (0x054,0x080,'Two more jumps (to 0x100174 and 0x100198) two returns from an exception (l.rfe, 0x54 and 0x74), three words that change nothing (0x58, 0x70, 0x78), zero words, and 0x6c, a call past the end of the ROM'),
  (0x080,0x0a4,'Routine: calls 0x1001c4 with the word at 4(r3)'),
  (0x0a4,0x0ec,'Routine: compares two words of the structure in r3, and calls 0x1001c4 with one of them XOR 0x5e0651f1'),
  (0x0ec,0x174,'Dispatcher on the number in r4: 0 and 4 return; 1 calls 0x100bdc; 2 calls 0x100c00; 3 calls 0x1000a4; 5 calls 0x103b08 (reads register 0x9268); 6 calls 0x103ad8 (clears bit 5 of 0x9000); 7 calls 0x100080'),
@@ -29,7 +29,7 @@ def nexts(a):
     if m:
         x=int(m.group(2),16)
         return [x] if m.group(1) in ('j','jal') else [a+4,x]
-    if t.startswith('l.jr') or t.startswith('l.jalr'): return []
+    if t.startswith(('l.jr','l.rfe')) or t.startswith('l.jalr'): return []
     return [a+4]
 def inside(a): return 0x100000<=a<0x100400
 def covered(a,epc):
@@ -99,7 +99,7 @@ def build(current=None, doing='probing'):
         if a==current: c+=' now'
         count[c.split()[0]]+=1
         h3=hist.get(a,{'ok':0,'froze':0,'bad':0,'used':0,'cal':0}); n=h3['used'] if (k and k[1] in 'SL') else h3['ok']+h3['froze']
-        t+=f"  Runs that executed it: {h3['ok']}, of which {h3['used']} before it was settled; {h3['froze']} froze or stopped the program" + (f", {h3['bad']} did not reach the code" if h3['bad'] else '') + (f", {h3['cal']} timing runs by hand, not counted" if h3['cal'] else '')
+        t+=f"  Runs that executed it: {h3['ok']+h3['froze']}, of which {h3['used']} before it was settled; {h3['froze']} of them froze or stopped the program" + (f", {h3['bad']} did not reach the code" if h3['bad'] else '') + (f", {h3['cal']} timing runs by hand, not counted" if h3['cal'] else '')
         cells.append(f'<i class="{c}">{n or ""}<span><b>{a:#x}</b> {html.escape(t)}</span></i>')
     rows=''.join(f'<div class="r"><b>{0x100000+r*0x40:#x}</b>'+''.join(cells[r*16:r*16+16])+'</div>' for r in range(16))
     reg=''.join(f'<li><b>{0x100000+a:#x}–{0x100000+b-1:#x}</b> {html.escape(t)}</li>' for a,b,t in REGIONS)
