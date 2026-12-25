@@ -36,10 +36,11 @@ At the start of the flash or card, or of a partition of the card; if the first b
 | `0x004` | 4 | `BLDR` | |
 | `0x009` | 1 | number of 16-byte steps before the fields below, less one | 1, so they are at `0x20` |
 | `0x00a` | 1 | flags: 0 call the code at `0x4c` first; 1 the third part of the key is in the header (`0x1005f4`); 2 **no** sum over the sector (else its bytes must add up to 0); 7 the program is read with the key (`0x100688`–`0x1006ac`) | `05` |
-| `0x020` | 4 | address to load to, and to enter | `02000000` |
+| `0x020` | 4 | address to load to | `02000000` |
 | `0x024` | 4 | first sector, from the header | `11` (17, flash `0x2200`) |
 | `0x028` | 4 | number of sectors of 512 bytes | `3e2` (994) |
-| `0x030` | 4 | its low half is compared with the CRC-16 of what was loaded, a mismatch being ignored when the settings below are used (`0x1006e8`); also the second part of the key | `01234567` |
+| `0x02c` | 4 | address to enter (`0x10070c`) | `00000000`, the bootstrap in on-chip RAM |
+| `0x030` | 4 | its low half is compared with the CRC-16 of what was loaded; from the flash a mismatch counts only if bit 7 of the byte at `0x039` is set, from a card never (`0x1006e8`, `0x101f24`); also the second part of the key | `01234567` |
 | `0x034`, `0x038`, `0x03c` | 4 each | with flag 1: XORed together, the third part of the key | |
 | `0x038`–`0x04b` | | settings for the source: divider of the flash clock at `0x40` (goes to `0x924c`), of the card's (to `0x9888`) | `5` at `0x40` |
 | `0x04c` | | code called before loading, if flag 0 | clock and RAM chip |
@@ -47,7 +48,10 @@ At the start of the flash or card, or of a partition of the card; if the first b
 
 The stock header has **no check of the application**: a damaged one is started.
 
-**The key** of a program stored scrambled ([what it does](spi-flash.md#the-key)) is the first sector (`0x024`) XOR the word at `0x030` XOR a third part (F, `0x100c00`): from the header with flag 1, else the first factory word XOR `5e0651f1`. The card uses the same header and makes the same calls; whether the chip changes what comes from a card is unknown. Flags 1 and 7 were not tried on a camera.
+**The key** of a program stored scrambled ([what it does](spi-flash.md#the-key)) is the first sector (`0x024`) XOR the word at `0x030` XOR a third part (F, `0x100c00`): from the header with flag 1, else the first factory word XOR `5e0651f1`. The card uses the same header and makes the same calls; whether the chip changes what comes from a card is unknown.
+If the result is 0, `5e0651f1` is the key. The header itself is never scrambled. The sequence starts again at each call of the reading routine and goes on through all its sectors (F, `0x101278`).
+**It hangs on one word of the hidden KiB**, `0x10017c`: only as `l.andi r4,r4,3`, not as first listed, is the key ever set, and that is not yet checked on the camera. With it, scrambled images start from the flash
+in the emulator, with the third part from either place, and not with another key ([bootrom-hidden.md](../../../re/bootrom-hidden.md#how-a-scrambled-program-starts)). Flags 1 and 7 were not tried on a camera.
 
 ## The bootstrap in the flash
 
@@ -125,7 +129,7 @@ They are fixed in the chip, so they can be called. No program of ours does, but 
 | `0x103d94` | set up a RAM chip from a record (`0x98c0`…) | F |
 | `0x103b90`, `0x103c08` | power chip: read, write a byte | F |
 | `0x1044d8` | set PLLs from a record; its waits are counted on the stack | F |
-| `0x10494c` | print on the UART | F |
+| `0x10494c` | write registers from a table at r3: register, value; or register + 1, bits to clear, bits to set; ended by 0 | F |
 | `0x1001c4` | sets the flash key given in r3 ([spi-flash.md](spi-flash.md#the-key)) | M |
 | `0x100300` | start all over, as at power-on | M |
 

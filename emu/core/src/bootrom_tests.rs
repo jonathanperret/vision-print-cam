@@ -287,17 +287,17 @@ fn up_to_the_jump(image: &[u8], from: From, word: u32, port: u32) -> Emu<Log> {
     e
 }
 /// A header without code or settings of its own but how the flash is read, and a program of three sectors, not a multiple of the ROM's
-/// buffers: it goes to on-chip RAM 0x2000, puts 0x600d in r10 and stays there; the rest is not zeros, to be compared.
+/// buffers: it goes to on-chip RAM 0x2000, is entered at 0x2004, puts 0x600d in r10 and stays there; the rest is not zeros, to be compared.
 fn small_image() -> Vec<u8> {
     let mut image = std::vec![0u8; 0x1000];
     image[2..8].copy_from_slice(b"\x02\0BLDR");
     (image[9], image[510], image[511]) = (1, 0x55, 0xaa);
-    for (n, w) in [0x2000u32, 2, 3, 0x2000, 0x89ab_cdef, 0, 0x800, 0x0313_c00f, 5, 0, 0].iter().enumerate() {
+    for (n, w) in [0x2000u32, 2, 3, 0x2004, 0x89ab_cdef, 0, 0x800, 0x0313_c00f, 5, 0, 0].iter().enumerate() {
         image[0x20 + 4 * n..][..4].copy_from_slice(&w.to_le_bytes());
     }
     image[11] = image[..512].iter().fold(0u8, |s, b| s.wrapping_sub(*b));
-    for (n, w) in [0xa940_600du32, 0].iter().chain(std::iter::repeat(&0x1234_5678)).take(3 * 128).enumerate() {
-        image[0x400 + 4 * n..][..4].copy_from_slice(&w.wrapping_add(if n > 1 { n as u32 } else { 0 }).to_le_bytes());
+    for (n, w) in [0xffff_ffffu32, 0xa940_600d, 0].iter().chain(std::iter::repeat(&0x1234_5678)).take(3 * 128).enumerate() {
+        image[0x400 + 4 * n..][..4].copy_from_slice(&w.wrapping_add(if n > 2 { n as u32 } else { 0 }).to_le_bytes());
     }
     image
 }
@@ -337,7 +337,7 @@ fn a_scrambled_flash_starts() {
     // and they run: the small one, and the stock one up to its memory test and beyond, its bootstrap scrambled too
     let mut e = up_to_the_jump(&scrambled(&small, &THIRD), From::Flash, BY_FLAGS, 0);
     run(&mut e, 0.001);
-    assert_eq!((e.r[10], e.pc), (0x600d, 0x2004));
+    assert_eq!((e.r[10], e.pc), (0x600d, 0x2008));
     for options in [&THIRD[..], &["--third", "13579bdf", "--bootstrap"]] {
         let mut e = up_to_the_jump(&scrambled(&stock, options), From::Flash, BY_FLAGS, 0);
         assert_eq!(e.mem(DDR_BASE, 994 * 512).unwrap(), &stock[0x2200..][..994 * 512]);
@@ -363,5 +363,5 @@ fn a_scrambled_card_gets_the_same_key() {
     }
     let mut e = up_to_the_jump(&plain, From::Card, BY_FLAGS, 0);
     run(&mut e, 0.001);
-    assert_eq!((e.r[10], e.pc), (0x600d, 0x2004));
+    assert_eq!((e.r[10], e.pc), (0x600d, 0x2008));
 }

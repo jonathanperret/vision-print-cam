@@ -157,7 +157,8 @@ the next. The first word read by DMA is XORed with the key itself, so this hides
   - first, S+0: the word at H+4, the program's first sector;
   - second, S+4: the word at H+16, whose low half is also the CRC the ROM compares;
   - third, S+8: with bit 1, H+20 ^ H+24 ^ H+28 (the last two are also the flash's read settings, so H+20 is the free one); without it, what the port
-    `0x9940` gave at the start-up, ^ `0x5e0651f1` (`0x1039d0`, `0x100b84`, `0x100bbc`). What that port holds, and whether each chip has its own, is **not known**.
+    `0x9940` gave at the start-up, ^ `0x5e0651f1` (`0x1039d0`, `0x100b84`, `0x100bbc`). By the use of the three words
+    it gives, they are set at the factory ([clocks-power.md](../docs/hardware/soc/clocks-power.md)); their values, and whether two chips have the same, are **not known**.
   So with bit 1 the whole key is in the header, in plain; without it, two of the three parts are.
 - The flags say what `0x100174` does before a read (bits 0, 1: 2 = make the key, switch on) and `0x100198` after it (bits 2, 3: 2 = switch off). Code in a
   header can use them too: a word of the stock one's data, at `0x84`, is the flags for the bootstrap's read.
