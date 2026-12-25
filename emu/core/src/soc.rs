@@ -22,6 +22,7 @@ fn known_storage(s: u32, lab: bool) -> bool {
     (lab && crate::lab::lab_storage(s)) ||
     s == 0x11 || s == 0x18 || s == 0x20 || s == 0x30 || s == 0x40 ||       // CPU status and exception registers
         (0x1800..=0x181c).contains(&s) || (0x2000..=0x2008).contains(&s) ||  // cache control and maintenance
+        (0x9940..=0x9948).contains(&s) || s == 0x8808 || s == 0x8878 ||      // the BootROM's start-up: stock.rs
         s == 0x4800 ||                                                       // interrupt mask
         (0x8000..=0x83fc).contains(&s) ||                                    // GPIO latches, direction, pulls, pin mux
         (0x8840..=0x887c).contains(&s) ||                                    // clock gates, dividers, analog control
@@ -380,7 +381,8 @@ impl<H: Host> Emu<H> {
     }
     fn spi_start(&mut self, value: u32) {
         self.spi_flags &= !((value >> 16) & 0x3ff);
-        let selected = self.sprv[0x9000] & 0x4000 == 0;
+        // 0x8344 bits 20 and 21 put the port on this camera's flash pins or on others (BootROM tables 0x10663c and 0x1065dc): nothing is there
+        let selected = self.sprv[0x9000] & 0x4000 == 0 && self.sprv[0x8344] >> 20 & 3 != 2;
         if value & 1 != 0 {
             let input = if selected { self.flash_byte(self.sprv[0x9250] & 255) } else { 0xff };
             if self.sprv[0x9000] & 0x80 != 0 {
@@ -704,8 +706,18 @@ impl<H: Host> Emu<H> {
                 self.spi_flags = v;
                 return;
             }
+            0x9940 => {
+                // A port the BootROM's start-up reads three words from (0x1039d0): it writes 0 here, waits for bit 3 of 0x9944, then reads this
+                // register. INVENTED: the word is there at once, and it is 0 (`--spr 9940=V`: another), what is at the other end being unknown.
+                self.sprv[0x9944] |= 8;
+                return;
+            }
             0x9000 => {
                 self.sprv[i] = v;
+                if v & 0x20 != 0 && self.log_once(49, self.sprv[0x9268]) {
+                    // the BootROM's 0x1001c4, with a key in 0x9268
+                    elog!(self, "flash key {:08x} switched on: what it does to the data is not known, the flash is read as it is", self.sprv[0x9268]);
+                }
                 if (v ^ old) & 0x4000 != 0 {
                     if self.stock.is_some() && v & 0x4000 != 0 {
                         self.stock_flash_deselect();

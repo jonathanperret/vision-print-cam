@@ -2,9 +2,9 @@
 // (tools/node-run.mjs). The module has no imports; everything goes through its exports and its memory.
 export const KEY_NAMES = ["POWER", "UP", "SHUTTER", "BACK", "M", "PRINT", "DOWN"];
 export const STOP_NAMES = ["running", "the payload returned to the BootROM loader", "the image jumped to the BootROM loader entry",
-    "execution entered the BootROM (not emulated)", "CPU fault without a handler", "watchdog reset requested",
+    "execution entered the BootROM, and there is none", "CPU fault without a handler", "watchdog reset requested",
     "power-off sequence sent to the PM chip", "quit", "the watchdog expired: the camera would restart here",
-    "the emulator refused a write that could damage the camera"];
+    "the emulator refused a write that could damage the camera", "execution reached a word of the BootROM that is not known"];
 export const VIEW_W = 320, VIEW_H = 240, PAPER_DOTS = 384;
 
 export class Vpc {

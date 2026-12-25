@@ -12,11 +12,14 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
 
+#[cfg(test)]
+mod bootrom_tests;
 pub mod cache;
 mod cpu;
 #[path = "../../../rust-sdk/launcher/kernel/src/elf.rs"]
 mod elf;
 pub mod guard;
+pub mod hidden;
 mod jpeg;
 mod mic;
 mod irq;
@@ -25,7 +28,6 @@ pub mod launch;
 mod panel;
 mod soc;
 pub mod stock;
-pub use stock::ROM_SD_BOOT;
 mod usbhost;
 
 pub use usbhost::{UsbLeave, UsbResults};
@@ -57,17 +59,20 @@ pub const STOP_POWER_OFF: u8 = 6;
 pub const STOP_QUIT: u8 = 7;
 pub const STOP_WDT_EXPIRED: u8 = 8;
 pub const STOP_REFUSED: u8 = 9;
-pub const STOP_NAMES: [&str; 10] = [
+/// A word of the BootROM's hidden first KiB whose effect is not known (hidden.rs).
+pub const STOP_HIDDEN: u8 = 10;
+pub const STOP_NAMES: [&str; 11] = [
     "running",
     "the payload returned to the BootROM loader",
     "the image jumped to the BootROM loader entry",
-    "execution entered the BootROM (not emulated)",
+    "execution entered the BootROM, and there is none",
     "CPU fault without a handler",
     "watchdog reset requested",
     "power-off sequence sent to the PM chip",
     "quit",
     "the watchdog expired: the camera would restart here",
     "the emulator refused a write that could damage the camera",
+    "execution reached a word of the BootROM that is not known",
 ];
 
 /// The seven keys and the ladder values a running image read on the real camera (AGENTS.md, logs/keys-165958.log).
@@ -279,8 +284,10 @@ pub struct Emu<H: Host> {
     // panel.c
     pub(crate) panel: panel::Panel,
 
-    /// Stock-firmware mode (stock.rs): the BootROM is executable.
+    /// Stock-firmware mode (stock.rs): all of the BootROM runs, its USB loader included.
     pub rom_exec: bool,
+    /// There is a BootROM (`load_rom`).
+    pub(crate) rom_loaded: bool,
     /// USB core registers read back what was last stored in them: a test (`fuzz/`) plays the controller. Off otherwise.
     pub usb_raw: bool,
     /// Stock-firmware mode: the extra peripheral models of stock.rs are consulted first. `None` for RAM launches,
@@ -387,6 +394,7 @@ impl<H: Host> Emu<H> {
             wdt_fed_pc: 0,
             panel: panel::Panel::new(),
             rom_exec: false,
+            rom_loaded: false,
             usb_raw: false,
             stock: None,
             mic: Default::default(),
@@ -522,8 +530,10 @@ impl<H: Host> Emu<H> {
         &mut self.ddr[..]
     }
 
-    /// The BootROM contents (64 KiB at 0x100000, readable, never executed). Without it the area reads zero.
+    /// The BootROM contents (64 KiB at 0x100000). Without it the area reads zero and is not executed. Its first KiB reads zero in any case, as
+    /// on the camera: the CPU fetches hidden.rs there.
     pub fn load_rom(&mut self, data: &[u8]) {
+        self.rom_loaded = true;
         let n = data.len().min(ROM_SIZE as usize);
         self.rom[..n].copy_from_slice(&data[..n]);
     }
