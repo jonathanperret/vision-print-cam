@@ -59,9 +59,7 @@ pub const STOP_POWER_OFF: u8 = 6;
 pub const STOP_QUIT: u8 = 7;
 pub const STOP_WDT_EXPIRED: u8 = 8;
 pub const STOP_REFUSED: u8 = 9;
-/// A word of the BootROM's hidden first KiB whose effect is not known (hidden.rs).
-pub const STOP_HIDDEN: u8 = 10;
-pub const STOP_NAMES: [&str; 11] = [
+pub const STOP_NAMES: [&str; 10] = [
     "running",
     "the payload returned to the BootROM loader",
     "the image jumped to the BootROM loader entry",
@@ -72,7 +70,6 @@ pub const STOP_NAMES: [&str; 11] = [
     "quit",
     "the watchdog expired: the camera would restart here",
     "the emulator refused a write that could damage the camera",
-    "execution reached a word of the BootROM that is not known",
 ];
 
 /// The seven keys and the ladder values a running image read on the real camera (AGENTS.md, logs/keys-165958.log).

@@ -2,9 +2,6 @@
 //! camera. MADE BY tools/hidden_rom.py from re/bootrom-hidden/listing.txt: change that, not this. Not a dump: each word is encoded
 //! from what it was seen to do on the camera.
 
-/// Stands for a word whose effect is not known: the emulator stops there. (Not an instruction of this CPU.)
-pub const UNKNOWN: u32 = 0xffff_ffff;
-
 #[rustfmt::skip]
 pub static WORDS: [u32; 256] = [
     0x00000979, // 100000 l.j 0x1025e4
@@ -35,8 +32,8 @@ pub static WORDS: [u32; 256] = [
     0x00000000, // 100064 zero: l.j to itself
     0x0000004c, // 100068 l.j 0x100198
     0x0400fb7b, // 10006c l.jal 0x13ee58 (one step lands there with r9 = 0x100070). Past the end of the ROM, so it makes no sense as code. The word is 0x0400fb7b
-    UNKNOWN,    // 100070 likely: NOT KNOWN: does nothing that can be seen in one step: registers, flag, carry and memory unchanged
-    UNKNOWN,    // 100074 open: NOT KNOWN: not understood: this word alone freezes the camera until it is switched off and on (one step)
+    0x15000000, // 100070 likely: does nothing that can be seen in one step: registers, flag, carry and memory unchanged
+    0x24000000, // 100074 l.rfe: goes where SPR 0x40 points, as an l.rfe of ours does (three addresses). Without that, runs entered here did not come back
     0x15000000, // 100078 changes nothing and moves on to the next word: l.nop, or something with the same effect
     0x00000000, // 10007c zero: l.j to itself
     0xd7e14ffc, // 100080 l.sw -4(r1),r9

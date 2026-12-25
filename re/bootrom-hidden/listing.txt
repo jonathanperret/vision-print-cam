@@ -29,7 +29,7 @@ The hidden first KiB of the BootROM, as worked out from probes (re/bootrom-hidde
 100068  sure    l.j 0x100198
 10006c  sure    l.jal 0x13ee58 (one step lands there with r9 = 0x100070). Past the end of the ROM, so it makes no sense as code. The word is 0x0400fb7b
 100070  likely  does nothing that can be seen in one step: registers, flag, carry and memory unchanged
-100074  open    not understood: this word alone freezes the camera until it is switched off and on (one step)
+100074  sure    l.rfe: goes where SPR 0x40 points, as an l.rfe of ours does (three addresses). Without that, runs entered here did not come back
 100078  sure    changes nothing and moves on to the next word: l.nop, or something with the same effect
 10007c  sure    a zero word: l.j to itself (a run entered here stays here, however long)
 100080  sure    l.sw -4(r1),r9

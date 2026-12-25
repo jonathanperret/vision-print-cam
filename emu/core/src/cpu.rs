@@ -3,7 +3,7 @@
 //! Behaviour in odd cases and time: as measured on the camera (re/cpu.md). One cycle per instruction, three
 //! more for a taken branch or jump, multiply and divide 16. A load or store also takes one, but keeps the memory busy longer: only the
 //! next one, or a reader of the loaded value, waits. Two caches of 8 KB (16-byte lines, 2 ways) in front of the DDR RAM.
-use crate::{elog, hidden, Emu, Host, Region, DDR_BASE, DDR_SIZE, ROM_BASE, ROM_LOADER, ROM_RETURN, ROM_SIZE, SRAM_SIZE, STOP_FAULT, STOP_HIDDEN, STOP_LOADER, STOP_RETURN, STOP_ROM};
+use crate::{elog, hidden, Emu, Host, Region, DDR_BASE, DDR_SIZE, ROM_BASE, ROM_LOADER, ROM_RETURN, ROM_SIZE, SRAM_SIZE, STOP_FAULT, STOP_LOADER, STOP_RETURN, STOP_ROM};
 
 /// Cycles a cache miss adds, and what is added when the line it replaces had been written to.
 const DATA_MISS: u64 = 38;
@@ -114,30 +114,24 @@ impl<H: Host> Emu<H> {
     fn rom_runs(&self, pc: u32) -> bool {
         self.rom_exec || (self.rom_loaded && pc != ROM_LOADER && pc != ROM_RETURN)
     }
-    /// The instruction at `pc` in the BootROM. `None`: a word of its hidden first KiB (hidden.rs) that nobody knows; the emulator stops.
-    /// `self.pc` and `self.cycles` are up to date; of the registers it gets
+    /// The instruction at `pc` in the BootROM; its first KiB is in hidden.rs. `self.pc` and `self.cycles` are up to date; of the registers it gets
     /// what it logs, by value (the interpreter's copy of them stays its own: speed).
     #[cold]
     #[inline(never)]
-    fn rom_fetch(&mut self, pc: u32, r1: u32, r2: u32, r9: u32) -> Option<u32> {
+    fn rom_fetch(&mut self, pc: u32, r1: u32, r2: u32) -> u32 {
         let o = (pc - ROM_BASE) as usize;
         if let Some(&word) = hidden::WORDS.get(o / 4) {
-            if word == hidden::UNKNOWN {
-                elog!(self, "the word at {:08x}, in the hidden part of the BootROM, is not known (re/bootrom-hidden.md): stopping (r9={:08x})", pc, r9);
-                self.stop_reason = STOP_HIDDEN;
-                return None;
-            }
             if pc == crate::stock::ROM_START && self.stock.is_none() {
                 elog!(self, "the BootROM's start-up is run by a program in RAM: without the models of a power-on (stock.rs)");
             }
-            return Some(word);
+            return word;
         }
         match pc {
             ROM_LOADER => self.loader_entered(r1),
             crate::stock::ROM_TRY => self.source_tried(r2),
             _ => {}
         }
-        Some(u32::from_le_bytes([self.rom[o], self.rom[o + 1], self.rom[o + 2], self.rom[o + 3]]))
+        u32::from_le_bytes([self.rom[o], self.rom[o + 1], self.rom[o + 2], self.rom[o + 3]])
     }
 
     /// Exception entry as the SDK's handlers expect it (sdk/src/exception.c): 16-byte slots at address = vector
@@ -371,12 +365,9 @@ impl<H: Host> Emu<H> {
                 u32::from_le_bytes([self.sram[o], self.sram[o + 1], self.sram[o + 2], self.sram[o + 3]])
             } else if pc.wrapping_sub(ROM_BASE) < ROM_SIZE && pc & 3 == 0 && self.rom_runs(pc) {
                 sync!();
-                let word = self.rom_fetch(pc, r[1], r[2], r[9]);
+                let word = self.rom_fetch(pc, r[1], r[2]);
                 reborrow!();
-                match word {
-                    Some(word) => word,
-                    None => break 'run,
-                }
+                word
             } else {
                 sync!();
                 if pc == ROM_RETURN {

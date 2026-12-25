@@ -4,8 +4,7 @@
     hidden_rom.py            writes it
     hidden_rom.py --check    says whether it is current (cargo test -p vpc-core runs this)
 
-The words are encoded from what each was seen to do on the camera; they are not a dump. A word whose effect is not known has no encoding:
-the emulator stops there."""
+The words are encoded from what each was seen to do on the camera; they are not a dump."""
 import re
 import sys
 from pathlib import Path
@@ -14,8 +13,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 're/bootrom-hidden'
 OUT = ROOT / 'emu/core/src/hidden.rs'
 BASE, SIZE = 0x100000, 0x400
-UNKNOWN = {0x100070, 0x100074}        # what they are cannot be told from what they do
-NO_OPS = {0x100058, 0x100078}                   # seen to change nothing: l.nop, or something with the same effect
+NO_OPS = {0x100058, 0x100070, 0x100078}         # seen to change nothing: l.nop, or something with the same effect
 L_NOP = 0x15000000
 
 JUMPS = {'l.j': 0x00, 'l.jal': 0x01, 'l.bnf': 0x03, 'l.bf': 0x04}
@@ -77,7 +75,7 @@ def encode(address, name, operands):
 
 
 def words():
-    """(address, word or None, how sure, text) for the 256 words."""
+    """(address, word, how sure, text) for the 256 words."""
     sys.path.insert(0, str(SOURCE))
     sys.dont_write_bytecode = True
     import cand
@@ -89,10 +87,7 @@ def words():
         address, sure, text = int(m[1], 16), m[2], m[3]
         assert cand.C[address] == (text, {'sure': 'S', 'likely': 'L', 'open': 'O'}[sure]), f'listing.txt and cand.py differ at {address:x}'
         code = re.match(r'(l\.\w+)(?: (\S+))?', text)
-        if address in UNKNOWN:
-            assert not code
-            found.append((address, None, sure, 'NOT KNOWN: ' + text))
-        elif address in NO_OPS:
+        if address in NO_OPS:
             assert not code
             found.append((address, L_NOP, sure, text))
         elif text.startswith('a zero word'):
@@ -108,14 +103,10 @@ def source():
              '//! camera. MADE BY tools/hidden_rom.py from re/bootrom-hidden/listing.txt: change that, not this. Not a dump: each word is encoded',
              '//! from what it was seen to do on the camera.',
              '',
-             '/// Stands for a word whose effect is not known: the emulator stops there. (Not an instruction of this CPU.)',
-             'pub const UNKNOWN: u32 = 0xffff_ffff;',
-             '',
              '#[rustfmt::skip]',
              f'pub static WORDS: [u32; {SIZE // 4}] = [']
     for address, word, sure, text in words():
-        value = 'UNKNOWN,   ' if word is None else f'0x{word:08x},'
-        lines.append(f'    {value} // {address:x} {"" if sure == "sure" else sure + ": "}{text}')
+        lines.append(f'    0x{word:08x}, // {address:x} {"" if sure == "sure" else sure + ": "}{text}')
     return '\n'.join(lines + ['];', ''])
 
 

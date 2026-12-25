@@ -3251,3 +3251,6 @@
 {"t": "2026-12-25 16:22 to 16:25", "key": "100054/rfe", "result": "l.rfe", "raw": "100054 with SPR 40 = 2240000: went there and came back"}
 {"t": "2026-12-25 16:22 to 16:25", "key": "100054/rfe", "result": "l.rfe", "raw": "100054 with SPR 40 = 2180000: went there and came back"}
 {"t": "2026-12-25 16:22 to 16:25", "key": "100054/rfe", "result": "l.rfe", "raw": "100054 with SPR 40 = 2200000: went there and came back"}
+{"t": "2026-12-25 16:24 to 16:27", "key": "100074/rfe", "result": "l.rfe", "raw": "100074 with SPR 40 = 2200000: went there and came back"}
+{"t": "2026-12-25 16:24 to 16:27", "key": "100074/rfe", "result": "l.rfe", "raw": "100074 with SPR 40 = 2240000: went there and came back"}
+{"t": "2026-12-25 16:24 to 16:27", "key": "100074/rfe", "result": "l.rfe", "raw": "100074 with SPR 40 = 2180000: went there and came back"}
