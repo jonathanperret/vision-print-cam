@@ -70,7 +70,7 @@ for name, path in PROGRAMS.items():
     session(f'start {name}, back', {'a first.elf': HELLO, name: path.read_bytes(), 'z last.elf': DEMO}, '2:DOWN 2.6:SHUTTER 11:POWER:3.5 17:DOWN 17.6:SHUTTER',
             ['3 programs', f'starting {name}', *STARTED, *BACK, 'starting z last.elf', *DEMO_STARTED], 23, options=SENSORS,
             writes=name == 'hello.elf', gauge=None if name in NO_GAUGE else 12)
-session('list', {n: p.read_bytes() for n, p in PROGRAMS.items()}, '1.6:DOWN 2:DOWN 2.6:DOWN 3.2:M',
+session('list', {n: p.read_bytes() for n, p in PROGRAMS.items()}, ' '.join(f'{1.6 + 0.4 * n:.1f}:DOWN' for n in range(sorted(PROGRAMS).index('doom.elf'))) + ' 3.8:M',
         [f'{len(PROGRAMS)} programs', f'launcher: {PICTURES} pictures', 'starting doom.elf', *STARTED], 8)
 session('refused', {'a damaged one.elf': damaged(HELLO), 'b.elf': other_board(HELLO), 'c.elf': LAUNCHER.read_bytes(), 'd.elf': HELLO[:50000], 'e.elf': LINKED,
                     'f.elf': b'something else', 'g.elf': HELLO, 'NOTES.TXT': b'x', '._g.elf': b'x' * 4096}, '1.2:SHUTTER 4:DOWN 4.5:DOWN 5:SHUTTER 9:UP 9.5:UP 10:UP 11:SHUTTER',
