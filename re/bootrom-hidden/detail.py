@@ -21,7 +21,7 @@ REGIONS=[(0x000,0x054,'Entry table: one jump every 8 bytes to the readable ROM (
  (0x174,0x1c4,'Two entry points: 0x100174 calls the dispatcher with number r4 & 3 (before a read); 0x100198 with number ((r4 >> 2) & 3) + 4'),
  (0x1c4,0x1f8,'Routine taking a key in r3: writes it to register 0x9268, 0xeff43caf to 0x9264, sets bit 5 of register 0x9000 (the flash SPI control) and returns'),
  (0x1f8,0x300,'Padding: 66 zero words (each a jump to itself)'),
- (0x300,0x400,'Start-up routine (reset goes here): saves registers, clears bits 0 and 1 of registers 0x8850 and 0x8848, calls four set-up routines, then walks the table of start-up sources at 0x106234 from its last entry to its first; the loop continues at 0x100400')]
+ (0x300,0x400,'Start-up routine (reset goes here): saves registers, sets bit 0 of register 0x8850, clears bits 0 and 1 of 0x8848, calls four set-up routines, then walks the table of start-up sources at 0x106234 from its last entry to its first; the loop continues at 0x100400')]
 def nexts(a):
     """where the instruction at A can go on to, from what has been worked out"""
     t=cand.C.get(a,('',''))[0]

@@ -1,4 +1,4 @@
-# Does the flash key (bit 5 of 0x9000) change what is read from the CARD? NOT RUN YET. Reads the card's sector 0 only; nothing is sent to the flash or
+# Does the flash key (bit 5 of 0x9000) change what is read from the CARD? No (camera, 2026-12-25). Reads the card's sector 0 only; nothing is sent to the flash or
 # written to the card. The BootROM sets the key around its reads of the card too (0x101990), but the card has its own controller, 0x9880..0x989c.
 #   python cardkey.py       (romprobe running, a card in; restart the camera afterwards: the card is left as no driver expects it)
 # Each reading goes to memory not used before, so nothing of it is in the data cache. The key's state 0x9268 is read after each: a block that passes

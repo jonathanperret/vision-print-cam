@@ -346,8 +346,8 @@ fn a_scrambled_flash_starts() {
         assert!(e.pc >= DDR_BASE || e.pc < SRAM_SIZE, "{:x}", e.pc);
     }
 }
-/// From the card, only what the ROM's code does: it makes the same key and sets the same switch around the card's reads. Whether the card's data
-/// then changes on the camera is NOT KNOWN; the emulator applies the key to the flash alone, so it is loaded as it is on the card.
+/// From the card, only what the ROM's code does: it makes the same key and sets the same switch around the card's reads. The card's data
+/// does not go through it (measured on the camera, re/bootrom-hidden/cardkey.py), so it is loaded as it is on the card.
 #[test]
 fn a_scrambled_card_gets_the_same_key() {
     let plain = small_image();

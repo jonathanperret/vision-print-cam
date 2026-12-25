@@ -205,9 +205,9 @@ The hidden first KiB of the BootROM, as worked out from probes (re/bootrom-hidde
 100328  sure    l.addi r4,r0,-4
 10032c  sure    l.mfspr r3,r3,0 (reads register 0x8850: 0x13000001 here)
 100330  sure    l.addi r1,r1,-36
-100334  sure    l.and r3,r3,r4 (r4 = -4: clears the two low bits)
+100334  sure    l.ori r3,r3,0x1 (sets bit 0 of what 0x8850 holds)
 100338  sure    l.movhi r22,0
-10033c  sure    l.mtspr r0,r3,0x8850 (seen in the register itself; with bit 0 cleared it freezes a camera running as ours does)
+10033c  sure    l.mtspr r0,r3,0x8850 (seen in the register itself; another value froze a camera running as ours does)
 100340  sure    l.ori r3,r0,0x8848
 100344  sure    l.mfspr r3,r3,0 (reads register 0x8848: 0x01000003 here)
 100348  sure    l.ori r22,r22,0x4f74 (r22 = 0x4f74, the variables of the ROM)

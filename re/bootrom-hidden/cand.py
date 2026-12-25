@@ -27,8 +27,8 @@ for a,t,l in (
  (0x300,'l.ori r3,r0,0x8850','S'),(0x304,'l.sw -4(r1),r9','S'),(0x308,'l.sw -28(r1),r14','S'),(0x30c,'l.sw -24(r1),r18','S'),(0x310,'l.sw -20(r1),r20','S'),(0x314,'l.sw -16(r1),r22','S'),
  (0x318,'l.sw -36(r1),r1','S'),(0x31c,'l.sw -32(r1),r2','S'),(0x320,'l.sw -12(r1),r24','S'),(0x324,'l.sw -8(r1),r26','S'),(0x328,'l.addi r4,r0,-4','S'),
  (0x32c,'l.mfspr r3,r3,0 (reads register 0x8850: 0x13000001 here)','S'),(0x330,'l.addi r1,r1,-36','S'),
- (0x334,'l.and r3,r3,r4 (r4 = -4: clears the two low bits)','S'),(0x338,'l.movhi r22,0','S'),
- (0x33c,'l.mtspr r0,r3,0x8850 (seen in the register itself; with bit 0 cleared it freezes a camera running as ours does)','S'),(0x340,'l.ori r3,r0,0x8848','S'),(0x344,'l.mfspr r3,r3,0 (reads register 0x8848: 0x01000003 here)','S'),
+ (0x334,'l.ori r3,r3,0x1 (sets bit 0 of what 0x8850 holds)','S'),(0x338,'l.movhi r22,0','S'),
+ (0x33c,'l.mtspr r0,r3,0x8850 (seen in the register itself; another value froze a camera running as ours does)','S'),(0x340,'l.ori r3,r0,0x8848','S'),(0x344,'l.mfspr r3,r3,0 (reads register 0x8848: 0x01000003 here)','S'),
  (0x348,"l.ori r22,r22,0x4f74 (r22 = 0x4f74, the ROM's variables)",'S'),(0x350,'l.movhi r18,0x5','S')):
     put(a,t,l)
 N='a zero word: l.j to itself (a run entered here stays here, however long)'

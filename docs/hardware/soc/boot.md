@@ -48,7 +48,7 @@ At the start of the flash or card, or of a partition of the card; if the first b
 
 The stock header has **no check of the application**: a damaged one is started.
 
-**The key** of a program stored scrambled ([what it does](spi-flash.md#the-key)) is the first sector (`0x024`) XOR the word at `0x030` XOR a third part (F, `0x100c00`): from the header with flag 1, else the first factory word XOR `5e0651f1`. The card uses the same header and makes the same calls; whether the chip changes what comes from a card is unknown.
+**The key** of a program stored scrambled ([what it does](spi-flash.md#the-key)) is the first sector (`0x024`) XOR the word at `0x030` XOR a third part (F, `0x100c00`): from the header with flag 1, else the first factory word XOR `5e0651f1`. The card uses the same header and makes the same calls; but the chip does not change what comes from a card (M, `cardkey.py`).
 If the result is 0, `5e0651f1` is the key. The header itself is never scrambled. The sequence starts again at each call of the reading routine and goes on through all its sectors (F, `0x101278`).
 The word that lets the flags set the key, `0x10017c`, was seen on the camera (M). Scrambled images start from the flash in the emulator, with the third part from either place, and not with another
 key ([bootrom-hidden.md](../../../re/bootrom-hidden.md#how-a-scrambled-program-starts)). Flags 1 and 7 were not tried on a camera.
@@ -133,7 +133,7 @@ They are fixed in the chip, so they can be called. No program of ours does, but 
 | `0x1001c4` | sets the flash key given in r3 ([spi-flash.md](spi-flash.md#the-key)) | M |
 | `0x100300` | start all over, as at power-on | M |
 
-**Do not enter** `0x100054`, `0x100070` or `0x100074` (they return from an exception that was not taken and stop the camera), nor clear bits 0 and 1 of `0x8848` and `0x8850` as the start-up does while running on PLL1: the camera freezes until it is
+**Do not enter** `0x100054`, `0x100070` or `0x100074` (they return from an exception that was not taken and stop the camera), nor clear bits 0 and 1 of `0x8848` as the start-up does while running on PLL1: the camera freezes until it is
 switched off or its reset button is pressed (M).
 
 ## Traps

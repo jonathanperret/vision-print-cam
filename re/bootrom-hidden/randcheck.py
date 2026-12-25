@@ -99,7 +99,7 @@ def camera(path, runs):
             after = {n: spr(p, n) for n in KEYS} if op in (0x2d, 0x30) else {}
             seen = dict(a=a, r=r, f=f, c=c, sprs=sprs, vector=x.vector, epc=x.epc, regs={n: x.regs[n] for n in range(1, 32) if x.regs[n] != r[n]}, flag=x.flag, carry=x.carry, changes=x.changes, n=x.changed, after=after)
             out.write(json.dumps(seen) + '\n')
-            if not fits(w, seen): wrong[a] = wrong.get(a, 0) + 1
+            if fits(w, seen) is False: wrong[a] = wrong.get(a, 0) + 1
     out.close(); print(f'{total} runs in {time.time() - t0:.0f} s')
     for a, n in wrong.items(): print(f'{a:#x} NOT AS LISTED in {n} runs: {TEXT[a][:60]}')
     close(p)

@@ -53,7 +53,7 @@ Seen on the camera:
   (whatever is written), `0x8878` = `0x7fff`, `0x8808` = 0. Reading a register that does not exist gives `0x65803200` and vector `0x20`
   at the next instruction; writing one does nothing.
 - **A write made harmless shows its instruction**: entered with r3 holding what the register already holds and r4 = -1, the stretch
-  `0x10032c..0x100354` runs through. With the ROM's own r4 = -4 it clears bits 0 and 1 of `0x8850` and `0x8848`, the clock selection our
+  `0x10032c..0x100354` runs through. With the ROM's own r4 = -4 it clears bits 0 and 1 of `0x8848`, the clock selection our
   programs run on, and the camera freezes for good (no watchdog restart: off and on, or the reset button).
 - **`0x100054` and `0x100074` are `l.rfe`** (`bootrom-hidden/rfe.py`, camera, 2026-12-25). Runs entered there did not come back, whatever the
   registers held (tried at `0x54`), because what `l.rfe` takes is not in them: with SPR `0x40` pointed at a routine of ours in RAM each goes there,
@@ -82,7 +82,7 @@ Seen on the camera:
 | `0x100198..0x1001c3` | Calls the dispatcher with number `((r4 >> 2) & 3) + 4` |
 | `0x1001c4..0x1001f7` | Takes a key in r3: writes it to register `0x9268`, writes `0xeff43caf` to `0x9264`, then sets bit 5 of `0x9000` (the flash's SPI control). All three seen in the registers |
 | `0x1001f8..0x1002ff` | 66 zero words |
-| `0x100300..0x1003ff` | Start-up, where the reset stub goes. Saves r14..r26; clears bits 0 and 1 of `0x8850` then of `0x8848`; r22 = `0x4f74` (the ROM's variables); calls `0x103c74`, `0x1039d0`, `0x100b84`; passes the key at 48(r22) to `0x100bbc`; then the loop over the table of sources, which goes on in the readable part at `0x100400` |
+| `0x100300..0x1003ff` | Start-up, where the reset stub goes. Saves r14..r26; sets bit 0 of `0x8850`, clears bits 0 and 1 of `0x8848`; r22 = `0x4f74` (the ROM's variables); calls `0x103c74`, `0x1039d0`, `0x100b84`; passes the key at 48(r22) to `0x100bbc`; then the loop over the table of sources, which goes on in the readable part at `0x100400` |
 
 Numbers 0 to 3 of the dispatcher are reached through `0x100174`, 4 to 7 through `0x100198`.
 
@@ -167,9 +167,9 @@ the next. The first word read by DMA is XORed with the key itself, so this hides
   (`0x100bdc`). A destination at `0x04xxxxxx` (`0x1010c8`) is read without the key, whatever the flags.
 - **The card** (`0x101990`): the same header routine, the same key, the same two calls around its read. But nothing in the ROM links the card's controller
   (`0x9880..0x989c`, which writes to memory by itself) to the flash's, where the switch and the key are; the flash's is even off by then (`0x9000` = 0,
-  table at `0x10658c`). **Whether a card's data passes through the key is not known.** Two hints, one each way: the ROM makes the calls; but when a sector fails
-  it reads it again without putting `0x9268` back (`0x101a8c`), which would give wrong data if the key had moved. `bootrom-hidden/cardkey.py` would settle it on a
-  camera (reads sector 0 of the card with the key on and off; **not run**). A program on a card with bit 7 clear does not depend on the answer.
+  table at `0x10658c`). **A card's data does not pass through the key** (`bootrom-hidden/cardkey.py`, camera, 2026-12-25): sector 0, read by a program of ours with
+  bit 5 of `0x9000` set, two keys and three values of `0x9000`, came the same as without, and `0x9268` did not move. So the ROM's calls have no effect there, and a
+  program on a card must be stored plain, whatever its flags (inferred; no start from a card was tried).
 - **The stock header**: flags `05`, bits 7 and 1 clear: the key is made of nothing and used for nothing. Its words `01234567` at H+16 and H+20 look like
   placeholders. The port's word does not matter for it.
 
@@ -179,12 +179,19 @@ It was first listed as `l.addi r4,r0,0`, with which the key would never be set: 
 **In the emulator** (`a_scrambled_flash_starts`, `a_scrambled_card_gets_the_same_key` in `bootrom_tests.rs`; images made by `emu/tools/scramble.py`), with the key as measured on
 the camera for the flash: with `l.andi`, the stock program and a small one of ours, scrambled, are plain in the RAM and run, with the third part in the header or
 from the port, and not with another key; with the `l.addi` first listed they stay scrambled. Plain images start with both. From a card the ROM makes the same key and sets
-the same switch; the emulator then loads the data as it is on the card, which is **its choice, not a finding**.
+the same switch; the emulator then loads the data as it is on the card, as **the camera's controller does**.
+
+## Every word again, with random registers
+
+`bootrom-hidden/randcheck.py`, camera, 2026-12-25: 254 words (all but the two `l.rfe`), 40 runs each and 3 for a zero word, one step at a time, with random registers and flags
+(7,237 runs, 14 s). All did what the listing says but one: **`0x100334` is `l.ori r3,r3,0x1`**, not `l.and r3,r3,r4`: `0x8850` always had bit 0 set and bit 1 clear in the runs before, so with
+the ROM's r4 = -4 the difference had not been seen. The start-up sets that bit. The script then tries the instructions near each word: 176 words agree with nothing else it tries, the others
+mostly with words that differ in bits that change nothing, or have the same effect. Three writes to registers (`0x10033c`, `0x100354`, `0x10037c`) it cannot judge, since they can only be given harmless values.
 
 ## Words the runs cannot tell from another
 
 `bootrom-hidden/doubt.py` does the camera's runs again with other instructions at each address, and prints those that agree with every run; `--steps`
-gives one step on the camera, with register values, for each that matters. `0x10017c` is settled (above). As of its first run, the others: `0x1001a4` (`l.srli r4,r4,30`), `0x100388` (masks `f9`, `e1f9`), `0x1003a0`
+gives one step on the camera, with register values, for each that matters. All are settled since by the random registers (above), but for words with the same effect. As of its first run: `0x1001a4` (`l.srli r4,r4,30`), `0x100388` (masks `f9`, `e1f9`), `0x1003a0`
 (`83`, `e083`), the shifts at `0x100198`, `0x10039c`, `0x1003fc`, `0x1003d0` (bit 31 never set, low bits never set), the zeros of `0x1003d8`, `0x100338`, `0x100380`. The others are
 the same in effect (`l.ori` for `l.addi`, `l.lws` for `l.lwz`, operands exchanged): the listing's words are then one choice of several.
 
@@ -210,6 +217,6 @@ the same in effect (`l.ori` for `l.addi`, `l.lws` for `l.lwz`, operands exchange
   frozen), `relaunch.sh` (starts `APPS/00probe.elf` from the application's list by keys over USB, because the hand-over to the USB loader
   fails from an application started from the flash: `re/cold-start.md`), `trace.py`, `p.py` (the addresses of that build), `hand.py` (probes by hand: restarts the probe by itself, asks the owner when the camera is frozen, one instruction at a time, the chip's registers), `pair.py` (one register changed at a time),
   `cand.py` (the instructions, by hand, with how sure) and `detail.py` (the map on the owner's page, `run/camera-detail.html`),
-  `doubt.py` (no camera: which words the runs cannot tell from others), `cardkey.py` (does the key change what is read from the card: not run yet),
+  `doubt.py` (no camera: which words the runs cannot tell from others), `randcheck.py` (every word with random registers), `cardkey.py` (does the key change what is read from the card: no),
   `listing.txt` (made from `cand.py`), `history.jsonl` (every probe: 1,387 up to the first pass, with approximate times before 12:41, then
   one line per probe).
