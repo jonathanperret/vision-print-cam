@@ -2,7 +2,7 @@
 //! [`Decoder`](crate::ladder::Decoder) wants. Arithmetic only, tested in `../ladder-test`; [`crate::multikeys::HeldKeys`] takes the readings.
 //!
 //! Told apart: UP, SHUTTER, or both, each with BACK or M; SHUTTER with DOWN; DOWN, BACK, M, PRINT up to two at once, and BACK, M and PRINT. Not told:
-//! DOWN beside UP, PRINT beside UP unless the camera's calibration has it, PRINT beside SHUTTER (the first key counts), and anything beside POWER, which hides all the others.
+//! DOWN and PRINT beside UP unless the camera's calibration has them, PRINT beside SHUTTER (the first key counts), and anything beside POWER, which hides all the others.
 //!
 //! The limits between two combinations were chosen on the first camera, where they worked for DOOM (2026-12-24). On another they are put at the same
 //! place between what its calibration says those two read.
@@ -41,6 +41,8 @@ struct Limits {
     up: [u32; 3],
     /// PRINT beside UP, if it can be told: from the first (then M is below it) to the second.
     up_print: Option<[u32; 2]>,
+    /// DOWN beside UP, the same.
+    up_down: Option<[u32; 2]>,
     up_alone: u32,
     /// Beside SHUTTER: BACK, M.
     shutter: [u32; 2],
@@ -78,7 +80,11 @@ impl Limits {
             up_print: cal.up_print16().map(|print| {
                 let (m, print, up) = (cal.value16(up_m) as u32 / 2, print as u32 / 2, cal.value16(UP) as u32 / 2);
                 // DOWN beside UP reads 2 counts below UP alone
-                [(m + print) / 2, (print + up - 2 * COUNT) / 2]
+                [(m + print) / 2, (print + cal.up_down16().map_or(up - 2 * COUNT, |v| v as u32 / 2)) / 2]
+            }),
+            up_down: cal.up_down16().map(|down| {
+                let (down, up) = (down as u32 / 2, cal.value16(UP) as u32 / 2);
+                [cal.up_print16().map_or(down - COUNT, |print| (print as u32 / 2 + down) / 2), (down + up) / 2]
             }),
             up_alone: place(130_00, up_m, UP),
             shutter: [place(210_00, back, m), place(233_00, m, SHUTTER.with(PRINT))],
@@ -152,15 +158,23 @@ impl Together {
         }
         if v < l.up_end {
             self.up_seen |= v >= l.up_alone;
-            if let Some([from, end]) = l.up_print {
-                // the key already found holds on a quarter of a count
-                let from = if self.keys.has(PRINT) { from - 2 } else if self.keys.has(M) { from + 2 } else { from };
+            // the key already found holds on a quarter of a count
+            let from_print = l.up_print.map(|[from, _]| if self.keys.has(PRINT) { from - 2 } else if self.keys.has(M) { from + 2 } else { from });
+            let print = from_print.is_some_and(|from| v >= from) && l.up_print.is_some_and(|[_, end]| v < end);
+            let down = l.up_down.is_some_and(|[from, end]| v >= from && v < if self.keys.has(DOWN) { end + 2 } else { end });
+            if print || down {
                 // the value of UP and M passes here on its way back to UP
-                if v >= from && v < end && !steady && self.keys.has(UP) && !self.keys.has(SHUTTER) {
-                    return self.keys;
-                }
-                let beside = if v < from { turn(l.up[0], from) } else if v < end { if steady { PRINT } else { KeySet::NONE } } else { KeySet::NONE };
-                return if self.up_seen || beside == BACK { UP.with(beside) } else { UP };
+                return if !steady && self.keys.has(UP) && !self.keys.has(SHUTTER) {
+                    self.keys
+                } else if steady && self.up_seen {
+                    UP.with(if print { PRINT } else { DOWN })
+                } else {
+                    UP
+                };
+            }
+            if let Some(from) = from_print {
+                let turn = if v < from { turn(l.up[0], from) } else { KeySet::NONE };
+                return if turn == M && !self.up_seen { UP } else { UP.with(turn) };
             }
             let turn = turn(l.up[0], if self.keys.has(M) { l.up[2] } else { l.up[1] });
             return if turn == M && !self.up_seen { UP } else { UP.with(turn) };

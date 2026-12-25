@@ -46,10 +46,11 @@ pub fn calibration_on(card: &crate::card::Card) -> Calibration {
 pub struct HeldKeys {
     together: Together,
     last: Instant,
+    raw: u16,
 }
 impl HeldKeys {
     pub fn new(cal: &Calibration) -> Self {
-        HeldKeys { together: Together::new(cal), last: Instant::now() }
+        HeldKeys { together: Together::new(cal), last: Instant::now(), raw: 1023 }
     }
     pub fn calibrate(&mut self, cal: &Calibration) {
         self.together.calibrate(cal);
@@ -65,7 +66,12 @@ impl HeldKeys {
             let Some(raw) = reading() else { return self.together.keys() };
             *v = raw;
         }
+        self.raw = burst[BURST - 1];
         self.together.feed(burst)
+    }
+    /// The last reading.
+    pub fn raw(&self) -> u16 {
+        self.raw
     }
 }
 

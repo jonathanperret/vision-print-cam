@@ -24,6 +24,8 @@ pub struct BesideUp {
     back: (u16, u16),
     /// M comes up to the second, and once found stays up to the third: from there on it may be PRINT or DOWN, which are not read.
     m: (u16, u16, u16),
+    /// DOWN, on a camera that tells it from UP alone: from the first to the second, or the third once found.
+    down: Option<(u16, u16, u16)>,
     /// PRINT, on a camera that tells it from M: from the first, or the second once found, to the third.
     print: Option<(u16, u16, u16)>,
     /// UP alone.
@@ -35,11 +37,11 @@ pub struct BesideUp {
 }
 impl BesideUp {
     pub const fn new() -> Self {
-        Self::calibrated(UP, UP_BACK, UP_M, UP_SHUTTER, None)
+        Self::calibrated(UP, UP_BACK, UP_M, UP_SHUTTER, None, None)
     }
-    /// For a camera on which UP alone, and UP with BACK, M and SHUTTER, read these, in sixteenths of a count; and with PRINT, if
-    /// that is clear of M (else PRINT is not looked for).
-    pub const fn calibrated(up: u16, back: u16, m: u16, shutter: u16, print: Option<u16>) -> Self {
+    /// For a camera on which UP alone, and UP with BACK, M and SHUTTER, read these, in sixteenths of a count; and with PRINT and
+    /// with DOWN, if those are clear of M and of UP alone (else they are not looked for).
+    pub const fn calibrated(up: u16, back: u16, m: u16, shutter: u16, print: Option<u16>, down: Option<u16>) -> Self {
         // sums of four
         let (up4, back4, m4, shutter4) = ((up + 2) / 4, (back + 2) / 4, (m + 2) / 4, (shutter + 2) / 4);
         const fn least(a: u16, b: u16) -> u16 {
@@ -50,9 +52,24 @@ impl BesideUp {
                 let print4 = (print + 2) / 4;
                 let middle = (m4 + print4) / 2;
                 // DOWN reads 2 counts below UP alone
-                ((m4 - 9, middle - 1, middle), Some((middle + 1, middle, (print4 + up4 - 8) / 2 - 1)))
+                let down4 = match down {
+                    Some(down) => (down + 2) / 4,
+                    None => up4 - 8,
+                };
+                ((m4 - 9, middle - 1, middle), Some((middle + 1, middle, (print4 + down4) / 2 - 1)))
             }
             None => ((m4 - 9, least(m4 + 3, up4 - 14), least(m4 + 7, up4 - 11)), None),
+        };
+        let down_band = match down {
+            Some(down) => {
+                let (down4, print4) = ((down + 2) / 4, match print {
+                    Some(print) => (print + 2) / 4,
+                    None => (down + 2) / 4 - 8,
+                });
+                let middle = (down4 + up4) / 2;
+                Some(((print4 + down4) / 2, middle - 1, middle))
+            }
+            None => None,
         };
         BesideUp {
             last: [0; 4],
@@ -65,6 +82,7 @@ impl BesideUp {
             back: (back4 - 33, back4 + 19),
             m: m_band,
             print: print_band,
+            down: down_band,
             alone: up4 - 6,
             alone_still: up4 - 10,
             leaving: up / 16 + 29,
@@ -78,7 +96,7 @@ impl BesideUp {
     pub fn reading(&mut self, raw: u16, before: u8) -> u8 {
         if self.n == 0 {
             // a key that was down as UP came stays until there are four readings
-            self.found = before & (Held::BACK | Held::M | Held::SHUTTER | if self.print.is_some() { Held::PRINT } else { 0 });
+            self.found = before & (Held::BACK | Held::M | Held::SHUTTER | if self.print.is_some() { Held::PRINT } else { 0 } | if self.down.is_some() { Held::DOWN } else { 0 });
             self.next = 0;
             self.missed = false;
         }
@@ -101,6 +119,8 @@ impl BesideUp {
             Held::M
         } else if self.nominal && self.print.is_some_and(|p| sum >= if self.found == Held::PRINT { p.1 } else { p.0 } && sum <= p.2) {
             Held::PRINT
+        } else if self.nominal && self.down.is_some_and(|d| sum >= d.0 && sum <= if self.found == Held::DOWN { d.2 } else { d.1 }) {
+            Held::DOWN
         } else {
             0
         };

@@ -100,7 +100,7 @@ impl Pad {
     fn new(cal: &Calibration) -> Self {
         let decoder = Decoder::new(cal, KeySet::ALL, 2, Rules::DEFAULT);
         let up = |key| cal.value16(KeySet::UP.with(key));
-        let beside = BesideUp::calibrated(up(KeySet::NONE), up(KeySet::BACK), up(KeySet::M), up(KeySet::SHUTTER), cal.up_print16());
+        let beside = BesideUp::calibrated(up(KeySet::NONE), up(KeySet::BACK), up(KeySet::M), up(KeySet::SHUTTER), cal.up_print16(), cal.up_down16());
         Pad { decoder, last: Instant::now(), held: Held(0), beside }
     }
     fn poll(&mut self, keys: &apx::Keys) {

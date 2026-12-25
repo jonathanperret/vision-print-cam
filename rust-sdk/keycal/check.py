@@ -28,13 +28,14 @@ def script(start=2.5, first=(), up_stays=False):
     """The keys in the order asked for, two seconds each, then the page to try them: UP, with M for a second."""
     out, t = list(first), start
     if up_stays:            # UP is not let go between the pairs
-        out += ['--key', f'{start + 6 * 2.7:.2f}:UP:7.5']
-    for keys in [(k,) for k in KEYS] + [('UP', 'M'), ('UP', 'BACK'), ('UP', 'PRINT')]:
+        out += ['--key', f'{start + 6 * 2.7:.2f}:UP:10.2']
+    for keys in [(k,) for k in KEYS] + [('UP', 'M'), ('UP', 'BACK'), ('UP', 'PRINT'), ('UP', 'DOWN')]:
         for i, k in enumerate(keys):
             out += ['--key', f'{t + .1 * i:.2f}:{k}:{2.1 - .1 * i:.2f}']
         t += 2.7
     return out + ['--key', f'{t + 1:.2f}:UP:3', '--key', f'{t + 2:.2f}:M:1',
-                  '--key', f'{t + 5:.2f}:UP:3', '--key', f'{t + 6:.2f}:PRINT:1', '--key', f'{t + 9:.2f}:UP:2', '--key', f'{t + 9.4:.2f}:SHUTTER:1.6', '--key', f'{t + 9.8:.2f}:M:1.2'], t
+                  '--key', f'{t + 5:.2f}:UP:3', '--key', f'{t + 6:.2f}:PRINT:1', '--key', f'{t + 9:.2f}:UP:2', '--key', f'{t + 9.4:.2f}:SHUTTER:1.6', '--key', f'{t + 9.8:.2f}:M:1.2',
+                  '--key', f'{t + 11.5:.2f}:UP:2.5', '--key', f'{t + 12:.2f}:DOWN:1'], t
 
 
 def emu(name, program, seconds, *args, values=None):
@@ -55,8 +56,8 @@ def config(path):
 
 def calibrate(name, values):
     keys, t = script(up_stays=values is SECOND)
-    log = emu(name, 'build/keycal.elf', round(t + 10.8, 1), '--sd', f'{OUT}/empty.img', '--sd-out', f'{OUT}/{name}.img', '--key-noise', '0' if values is SECOND else '2', *keys,
-              *[x for i in range(9) for x in ('--shot', f'{2.45 + 2.7 * i + (.9 if i % 2 else 0):.2f}:{OUT}/{name}-step{i + 1}.png')], values=values)
+    log = emu(name, 'build/keycal.elf', round(t + 14.4, 1), '--sd', f'{OUT}/empty.img', '--sd-out', f'{OUT}/{name}.img', '--key-noise', '0' if values is SECOND else '2', *keys,
+              *[x for i in range(10) for x in ('--shot', f'{2.45 + 2.7 * i + (.9 if i % 2 else 0):.2f}:{OUT}/{name}-step{i + 1}.png')], values=values)
     found = config(OUT / f'{name}.img')
     if not found:
         return problems.append(f'{name}: nothing on the card')
@@ -68,15 +69,15 @@ def calibrate(name, values):
     # with the calibration M comes and goes once; without it, on the other camera, it flickers, is missed or passes for BACK
     # PRINT beside UP only on the camera that tells it from M; three keys only by DOOM's way
     print_too = values is SECOND
-    if ('UP+PRINT' in found) != print_too or ('UP+PRINT is not clear' in log) == print_too:
+    if any((k in found) != print_too or (f'{k} is not clear' in log) == print_too for k in ('UP+PRINT', 'UP+DOWN')):
         problems.append(f'{name}: UP+PRINT kept or not, wrongly: {found}')
     if name == 'second' and 'UP+PRINT = 128' not in log:
         problems.append('second: UP+PRINT not measured')
     doom = [b for _, b, _ in tried]
-    if ('UP+PRINT' in doom) != print_too or 'UP+M+SHUTTER' not in doom or 'UP+M' not in doom:
+    if ('UP+PRINT' in doom) != print_too or ('UP+DOWN' in doom) != print_too or 'UP+M+SHUTTER' not in doom or 'UP+M' not in doom:
         problems.append(f'{name}: found by DOOM: {doom}')
-    if sum(b == 'UP+PRINT' and doom[i - 1] != b for i, b in enumerate(doom)) != print_too:
-        problems.append(f'{name}: PRINT found by DOOM where it is not held: {doom}')
+    if any(sum(b == k and doom[i - 1] != b for i, b in enumerate(doom)) != print_too for k in ('UP+PRINT', 'UP+DOWN')):
+        problems.append(f'{name}: PRINT or DOWN found by DOOM where they are not held: {doom}')
     tried = [(a, c) for a, _, c in tried]
     now = [a for i, (a, _) in enumerate(tried) if i == 0 or tried[i - 1][0] != a]
     if now[:7] != ['nothing', 'UP', 'UP+M', 'UP', 'nothing', 'UP', 'UP+PRINT' if print_too else 'nothing']:
@@ -96,8 +97,8 @@ def wrong_key():
 def skipped():
     # UP alone where UP and M are asked for: computed, and said so
     keys, t = script()
-    keys = keys[:keys.index('--key', 12)] + ['--key', '18.7:UP:31', '--key', '51.5:UP:2.1', '--key', '51.6:BACK:2', '--key', '54.2:UP:2.1', '--key', '54.3:PRINT:2']
-    log = emu('skipped', 'build/keycal.elf', 59.5, '--sd', f'{OUT}/empty.img', '--sd-out', f'{OUT}/skipped.img', *keys)
+    keys = keys[:keys.index('--key', 12)] + ['--key', '18.7:UP:31', '--key', '51.5:UP:2.1', '--key', '51.6:BACK:2', '--key', '54.2:UP:2.1', '--key', '54.3:PRINT:2', '--key', '56.9:UP:2.1', '--key', '57:DOWN:2']
+    log = emu('skipped', 'build/keycal.elf', 62.5, '--sd', f'{OUT}/empty.img', '--sd-out', f'{OUT}/skipped.img', *keys)
     found = config(OUT / 'skipped.img') or {}
     if 'KC UP+M not found' not in log or 'UP+M' in found or 'UP+BACK' not in found:
         problems.append(f'skipped: a pair that was not held: {found}')

@@ -1,4 +1,4 @@
-//! Calibrates the keys: asks for each of them, then for the pairs that the games tell apart by a few counts (UP with M, with BACK, with PRINT), and keeps what they read in `/KEYS.CFG` on the card (`apx::ladder::PATH`), where the games find it. Then a page to try the keys, which
+//! Calibrates the keys: asks for each of them, then for the pairs that the games tell apart by a few counts (UP with M, BACK, PRINT and DOWN), and keeps what they read in `/KEYS.CFG` on the card (`apx::ladder::PATH`), where the games find it. Then a page to try the keys, which
 //! shows what a game finds with the calibration and what it found without. POWER held 3 s ends it at any time; nothing is written before the
 //! last step.
 #![no_std]
@@ -13,10 +13,9 @@ use apx::{
     display::{Idx, Palette, Rgb},
     keyicon::{self, Icon},
     ladder::{Calibration, Decoder, KeySet, MEASURED, PATH, PLAUSIBLE, PLAUSIBLE_TOGETHER16, Rules, Wiring},
-    multikeys::next_reading,
+    multikeys::{HeldKeys, next_reading},
     println,
     time::Instant,
-    together::{BURST, Together},
 };
 use drive_core::{BesideUp, Held};
 use embedded_graphics::{
@@ -50,9 +49,9 @@ const FULL: u32 = 196;
 const PAIR_MS: u32 = 30_000;
 
 const SINGLE: [Key; 6] = [Key::Up, Key::Down, Key::Back, Key::M, Key::Print, Key::Shutter];
-const WITH_UP: [Key; 3] = [Key::M, Key::Back, Key::Print];
-/// UP with PRINT is kept only if it stays this far above UP with M, in sums of four readings, which is what the games look at: one count. Else a game
-/// would turn when PRINT is pressed. On the first camera the two overlap; on the second, 126 and 128, with a 127 now and then.
+const WITH_UP: [Key; 4] = [Key::M, Key::Back, Key::Print, Key::Down];
+/// UP with PRINT is kept only if it stays this far above UP with M, and UP with DOWN if it does above those and below UP alone, in sums of four readings, which is what the games look at: one count. Else a game
+/// would turn when PRINT is pressed, or brake for nothing. On the first camera the two overlap; on the second, 126 and 128, with a 127 now and then.
 const CLEAR: u16 = 4;
 const STEPS: usize = SINGLE.len() + WITH_UP.len();
 
@@ -76,21 +75,17 @@ fn tenths(v16: u16) -> String {
     format!("{}.{}", t / 10, t % 10)
 }
 
-/// The keys as the driving games read them.
+/// The keys as the driving games read them, for the log.
 struct Reads {
     decoder: Decoder,
     beside: BesideUp,
     held: u8,
-    /// As DOOM reads them.
-    together: Together,
-    burst: [u16; BURST],
-    n: usize,
 }
 impl Reads {
     fn new(cal: &Calibration) -> Self {
         let up = |key| cal.value16(KeySet::UP.with(key));
-        let beside = BesideUp::calibrated(up(KeySet::NONE), up(KeySet::BACK), up(KeySet::M), up(KeySet::SHUTTER), cal.up_print16());
-        Reads { decoder: Decoder::new(cal, KeySet::ALL, 2, Rules::DEFAULT), beside, held: 0, together: Together::new(cal), burst: [0; BURST], n: 0 }
+        let beside = BesideUp::calibrated(up(KeySet::NONE), up(KeySet::BACK), up(KeySet::M), up(KeySet::SHUTTER), cal.up_print16(), cal.up_down16());
+        Reads { decoder: Decoder::new(cal, KeySet::ALL, 2, Rules::DEFAULT), beside, held: 0 }
     }
     fn feed(&mut self, raw: u16) {
         self.decoder.feed(raw);
@@ -101,11 +96,6 @@ impl Reads {
             self.beside.release();
             set.0
         };
-        self.burst[self.n] = raw;
-        self.n = (self.n + 1) % BURST;
-        if self.n == 0 {
-            self.together.feed(self.burst);
-        }
     }
 }
 
@@ -135,6 +125,46 @@ fn arrow(f: &mut Frame, key: Key, full: bool) {
     let _ = Polyline::new(&p).into_styled(PrimitiveStyle::with_stroke(TITLE, 2)).draw(f);
 }
 
+/// The arrows as pictures, outline and full: drawing one takes long enough to be felt.
+struct Arrows([[Vec<u8>; 2]; 7]);
+impl Arrows {
+    /// Left, top, width and height.
+    fn place(key: Key) -> (usize, usize, usize, usize) {
+        match key {
+            Key::Up => (0, 46, 49, 32),
+            Key::Down => (0, 134, 49, 32),
+            Key::Power => (0, 208, 49, 32),
+            Key::Back => (271, 46, 49, 32),
+            Key::M => (271, 134, 49, 32),
+            Key::Print => (271, 208, 49, 32),
+            Key::Shutter => (286, 0, 34, 45),
+        }
+    }
+    /// Uses the frame.
+    fn new(f: &mut Frame) -> Arrows {
+        Arrows(Key::ALL.map(|key| {
+            [false, true].map(|full| {
+                let _ = f.clear(BG);
+                arrow(f, key, full);
+                let (x, y, w, h) = Self::place(key);
+                (y..y + h).flat_map(|y| f.pixels()[y * 320 + x..][..w].to_vec()).collect()
+            })
+        }))
+    }
+    fn put(&self, f: &mut Frame, key: Key, full: bool) {
+        let (x, y, w, h) = Self::place(key);
+        for (row, line) in self.0[key as usize][full as usize].chunks(w).enumerate().take(h) {
+            f.pixels_mut()[(y + row) * 320 + x..][..w].copy_from_slice(line);
+        }
+    }
+}
+/// Empties these rows between the arrows.
+fn empty(f: &mut Frame, rows: core::ops::Range<usize>) {
+    for y in rows {
+        f.pixels_mut()[y * 320 + 50..y * 320 + 270].fill(BG.0);
+    }
+}
+
 /// A key's mean, in sixteenths, and the lowest and highest sum of four readings one after the other.
 struct Reading {
     mean: u16,
@@ -147,6 +177,7 @@ struct App {
     last: Instant,
     /// What the key of the step before reads.
     before: u16,
+    arrows: Arrows,
     /// Readings taken while a picture was made, the oldest first.
     waiting: Vec<u16>,
 }
@@ -196,7 +227,7 @@ impl App {
         centred(f, head, 62, &FONT_9X15, INK_ICON);
         centred(f, &what, 98, &FONT_10X20, TITLE_ICON);
         for key in Key::ALL.into_iter().filter(|&k| keys.held(k)) {
-            arrow(f, key, done > 0);
+            self.arrows.put(f, key, done > 0);
         }
         let _ = Rectangle::new(Point::new(60, 143), Size::new(200, 14)).into_styled(PrimitiveStyle::with_stroke(DIM, 1)).draw(f);
         let _ = Rectangle::new(Point::new(62, 145), Size::new(done, 10)).into_styled(PrimitiveStyle::with_fill(TITLE)).draw(f);
@@ -281,27 +312,37 @@ impl App {
     /// And what became of the pairs.
     fn calibrate(&mut self) -> (Calibration, [Pair; WITH_UP.len()]) {
         let mut single = MEASURED.map(|v| v * 16);
+        let mut up_low = 0;
         for (step, key) in SINGLE.into_iter().enumerate() {
             let i = key as usize;
             // without a time limit there is always a value
-            single[i] = self.measure(step, KeySet::of(key), MEASURED[i] * 16, PLAUSIBLE * 16, None).map_or(single[i], |r| r.mean);
+            if let Some(r) = self.measure(step, KeySet::of(key), MEASURED[i] * 16, PLAUSIBLE * 16, None) {
+                single[i] = r.mean;
+                if key == Key::Up {
+                    up_low = r.low4;
+                }
+            }
         }
         let computed = Calibration::new16(single, Wiring::OwnResistors);
         let (mut cal, mut measured) = (computed, [Pair::Computed; WITH_UP.len()]);
-        let mut m_high = None;
+        let mut highest = None;
         for (i, key) in WITH_UP.into_iter().enumerate() {
             let keys = KeySet::UP.with(KeySet::of(key));
-            let Some(r) = self.measure(SINGLE.len() + i, keys, computed.value16(keys), PLAUSIBLE_TOGETHER16, Some(PAIR_MS)) else { continue };
-            if key == Key::M {
-                m_high = Some(r.high4);
+            // UP alone is 2 counts above UP with DOWN, and UP with PRINT 3 below: neither may be taken for it
+            let tolerance = if key == Key::Down { 19 } else { PLAUSIBLE_TOGETHER16 };
+            let Some(r) = self.measure(SINGLE.len() + i, keys, computed.value16(keys), tolerance, Some(PAIR_MS)) else { continue };
+            // PRINT and DOWN are close to what was measured below them, and DOWN to UP alone
+            if matches!(key, Key::Print | Key::Down) {
+                let Some(below) = highest else { continue }; // nothing to compare it with: as if not measured
+                if r.low4 < below + CLEAR || r.high4 + CLEAR > up_low {
+                    println!("KC {} is not clear of the others: not kept", plain(keys));
+                    measured[i] = Pair::Unclear;
+                    highest = highest.map(|h: u16| h.max(r.high4));
+                    continue;
+                }
             }
-            if key == Key::Print && m_high.is_none() {
-                continue; // nothing to compare it with: as if not measured
-            }
-            if key == Key::Print && m_high.is_some_and(|m| r.low4 < m + CLEAR) {
-                println!("KC UP+PRINT is not clear of UP+M: not kept");
-                measured[i] = Pair::Unclear;
-                continue;
+            if key != Key::Back {
+                highest = Some(r.high4);
             }
             cal = cal.with_measured16(keys, r.mean);
             measured[i] = Pair::Measured;
@@ -357,7 +398,8 @@ pub extern "C" fn main() -> i32 {
         keyicon::palette_shades(&mut p, shades[0].0, BG.0, shades[2].0);
     }
     board.display.set_palette(&p);
-    let mut app = App { board, last: Instant::now(), before: 1023, waiting: Vec::with_capacity(32) };
+    let arrows = Arrows::new(&mut board.frame);
+    let mut app = App { board, arrows, last: Instant::now(), before: 1023, waiting: Vec::with_capacity(32) };
 
     let (cal, measured) = app.calibrate();
     let from = Instant::now();
@@ -367,7 +409,8 @@ pub extern "C" fn main() -> i32 {
         println!("KC {line}");
     }
 
-    // what is shown is found with `together`, which tells the most apart; the log has the driving games' way too, and theirs without the calibration
+    // what is shown is found with `HeldKeys`, which tells the most apart; the log has the driving games' way too, and theirs without the calibration
+    let mut keys = HeldKeys::new(&cal);
     let (mut with, mut without) = (Reads::new(&cal), Reads::new(&Calibration::FIRST_CAMERA));
     let message = match saved {
         Ok(()) if measured.contains(&Pair::Computed) => "SAVED".into(),
@@ -381,45 +424,67 @@ pub extern "C" fn main() -> i32 {
         match m {
             Pair::Measured => None,
             Pair::Computed => Some(format!("{pair} NOT MEASURED")),
-            Pair::Unclear => Some(format!("{pair} CANNOT BE TOLD FROM {} + {}", Icon::from(Key::Up).marker(), Icon::M.marker())),
+            Pair::Unclear => Some(format!("{pair} CANNOT BE TOLD APART")),
         }
     }).collect();
-    let mut drawn = Instant::now();
-    let mut shown = None;
     app.wait_idle();
+    let f = &mut app.board.frame;
+    let _ = f.clear(BG);
+    text(f, &message, 10, 8, &FONT_9X15, if saved.is_ok() { DIM_ICON } else { INK_ICON });
+    centred(f, "TRY THE KEYS,", 52, &FONT_9X15, INK_ICON);
+    centred(f, "ALSO SEVERAL TOGETHER", 68, &FONT_9X15, INK_ICON);
+    for (i, note) in notes.iter().enumerate() {
+        centred(f, note, 164 + 14 * i as i32, &FONT_6X10, INK_ICON);
+    }
+    centred(f, "HOLD ⏻ 3 S: LEAVE", 224, &FONT_6X10, DIM_ICON);
+    for key in Key::ALL {
+        app.arrows.put(f, key, false);
+    }
+    app.board.display.present(&app.board.frame);
+
+    // Only what changes is drawn, and the arrows are sent first: a whole picture takes a fifth of a second.
+    let (mut arrows, mut named, mut number) = (KeySet::NONE, KeySet::NONE, 0);
+    let (mut numbered, mut logged) = (Instant::now(), None);
     loop {
-        let raw = app.reading();
-        with.feed(raw);
-        without.feed(raw);
-        let now = (with.held, with.together.keys().0, without.held);
-        if shown == Some(now) && drawn.ms_since() < 300 {
-            continue;
+        apx::service();
+        while app.board.keys.next_event().is_some() {}
+        if app.board.quit_asked() {
+            apx::exit();
         }
-        if shown != Some(now) {
+        let found = keys.read();
+        let raw = keys.raw();
+        if let Some(v) = next_reading(&mut app.last, &app.board.keys) {
+            with.feed(v);
+            without.feed(v);
+        }
+        let f = &mut app.board.frame;
+        if found != arrows {
+            for key in Key::ALL.into_iter().filter(|&k| found.held(k) != arrows.held(k)) {
+                app.arrows.put(f, key, found.held(key));
+            }
+            arrows = found;
+            app.board.display.present(&app.board.frame);
+        } else if found != named {
+            named = found;
+            // three names are too wide for one line: icons alone then
+            let what = match found.count() {
+                0 => String::new(),
+                1 | 2 => names(found),
+                _ => Key::ALL.into_iter().filter(|&k| found.held(k)).map(|k| format!("{} ", Icon::from(k).marker())).collect(),
+            };
+            empty(f, 104..132);
+            centred(f, what.trim_end(), 108, &FONT_10X20, TITLE_ICON);
+            app.board.display.present(&app.board.frame);
+        } else if raw != number && numbered.ms_since() >= 100 {
+            (number, numbered) = (raw, Instant::now());
+            empty(f, 140..158);
+            centred(f, &format!("{raw}"), 142, &FONT_9X15, DIM_ICON);
+            app.board.display.present(&app.board.frame);
+        }
+        let now = (with.held, found.0, without.held);
+        if logged != Some(now) {
+            logged = Some(now);
             println!("KC try {raw}: {}; doom {}; without calibration {}", plain(KeySet(now.0)), plain(KeySet(now.1)), plain(KeySet(now.2)));
         }
-        (shown, drawn) = (Some(now), Instant::now());
-        let f = &mut app.board.frame;
-        let _ = f.clear(BG);
-        text(f, &message, 10, 8, &FONT_9X15, if saved.is_ok() { DIM_ICON } else { INK_ICON });
-        centred(f, "TRY THE KEYS,", 52, &FONT_9X15, INK_ICON);
-        centred(f, "ALSO SEVERAL TOGETHER", 68, &FONT_9X15, INK_ICON);
-        let found = with.together.keys();
-        for key in Key::ALL {
-            arrow(f, key, found.held(key));
-        }
-        // three names are too wide for one line: icons alone then
-        let what = match found.count() {
-            0 => String::new(),
-            1 | 2 => names(found),
-            _ => Key::ALL.into_iter().filter(|&k| found.held(k)).map(|k| format!("{} ", Icon::from(k).marker())).collect(),
-        };
-        centred(f, what.trim_end(), 108, &FONT_10X20, TITLE_ICON);
-        centred(f, &format!("{raw}"), 142, &FONT_9X15, DIM_ICON);
-        for (i, note) in notes.iter().enumerate() {
-            centred(f, note, 170 + 16 * i as i32, &FONT_6X10, INK_ICON);
-        }
-        centred(f, "HOLD ⏻ 3 S: LEAVE", 222, &FONT_6X10, DIM_ICON);
-        app.board.display.present(&app.board.frame);
     }
 }
