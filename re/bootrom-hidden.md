@@ -119,7 +119,11 @@ card with an invalid flash**; what the flash routine returns for a bad header wa
   `0x100088`, entered with r3 = the address less 4, gives the true words of the readable ROM and zeros for eight words of the KiB, these four
   among them (`bootrom-hidden/inside.py`, camera, 2026-12-25). Nothing in the readable ROM jumps to them, holds their address or builds it, and nor
   does the known code of the KiB. Left: words that nothing uses, words that something else than the CPU reads (a check of the ROM at the factory),
-  or a KiB that is hidden only once the ROM has started. None of the three has been tested.
+  or a KiB that is hidden only once the ROM has started. For the last, no lock was found: on the way to a normal start the ROM writes the clocks
+  (`0x8850`, `0x8848`), pins, the serial port (`0x9940..9948`), the watchdog and `0x8878`, whose bit 15 it clears once. That bit can be set
+  again and stays set, and the KiB still reads as zeros (`bootrom-hidden/latch.py`, camera, 2026-12-25). The flash bootstrap's writes (clocks, pins, RAM
+  chip, power chip) were listed too, and none looks like one; they were not tried. So most likely the KiB can be fetched and never read, by
+  design (inferred): it holds the code that makes the flash key (`0x100080..0x1000e8`, `0x1001c4`).
 - `0x100058` and `0x100078`: change nothing and move on; `l.nop` or data, not told apart.
 - `0x10037c`: the write to the watchdog is deduced (r18 holds its value, another value in r18 restarted the camera), not seen in the register.
 - What the key registers `0x9268` and `0x9264` and bit 5 of `0x9000` do to what is read from the flash.
