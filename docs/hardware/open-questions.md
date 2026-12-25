@@ -45,14 +45,13 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 
 | Question | What we know | Test |
 |---|---|---|
-| What is the **format of the overlays**, and what does the block at `0xd000` make? | registers, not the coding | Firmware: compare a menu's resource, the block's output and the picture. Then camera: one overlay of ours |
-| What are the scaler's limits? | 1 to 1 works; the stock firmware uses other ratios | Camera: 320 x 240 from 640 x 480, 160 x 120, and odd ones |
-| Does the compositor take other formats than NV21? | none seen | Camera: field by field of `0xc818`, with a test picture |
+| How opaque is an **overlay's** colour by byte 2 of its palette word, what are the options of `0xc85c`, where is the second palette, does the compositor unpack runs? | one byte a pixel, palette, packed runs: [display](soc/display.md#0xc818-parts-on) | Camera: page 4 of [compositor](../../rust-sdk/compositor/README.md), to be looked at |
+| Is a scaled picture right, and how does its filter look? | enlarging to 3 times and making smaller to 1/2 end, 1/3 does not: [display](soc/display.md#the-scaler) | Camera: page 3 of [compositor](../../rust-sdk/compositor/README.md), to be looked at |
+| Does the compositor take other formats than NV21? | the stock driver has no field for one; overlays have 8 bits and a palette | Camera: page 5 of [compositor](../../rust-sdk/compositor/README.md), to be looked at |
 | Which line is the panel refreshing? | only the start is known | none: there is no way to read it. The time since the event stands for it |
-| Which of the seven orders of `0xc818` 10:8 is which? | [display](soc/display.md) | Camera: a picture with four marked corners |
+| What do the orders of `0xc818` 10:8 show, and which sizes go with 4 to 6? | where each starts: [display](soc/display.md#0xc818-parts-on) | Camera: pages 1, 2, 7 to 9 and 12 of [compositor](../../rust-sdk/compositor/README.md), to be looked at |
 | How far can the screen's bus clock go? | divider 11 of the stock firmware | Camera: smaller values of `0x887c`, look at the picture |
 | Has the backlight steps? | on and off | Camera: PWM by the program on the power chip's bit, look for flicker |
-| Which way do the two directions of the rotation engine turn, and how fast? | [copy](soc/copy.md#rotation-engine) | Camera: a marked picture; time against our loop |
 
 ## Capture, JPEG, sound, card, USB
 

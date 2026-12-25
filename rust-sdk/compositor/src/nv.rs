@@ -46,11 +46,11 @@ pub struct Nv {
     at_vu: usize,
 }
 impl Nv {
-    /// With a margin of 32 pixels all round.
+    /// With a margin of 32 lines and 64 pixels: the rotation engine takes planes at multiples of 64.
     pub fn new(w: u32, h: u32) -> Nv {
-        let pitch = (w + 64).next_multiple_of(32);
+        let pitch = (w + 128).next_multiple_of(32);
         let size = (pitch * (h + 64)) as usize;
-        let n = Nv { w, h, pitch, y: bytes(size), vu: bytes(size / 2), at_y: (32 * pitch + 32) as usize, at_vu: (16 * pitch + 32) as usize };
+        let n = Nv { w, h, pitch, y: bytes(size), vu: bytes(size / 2), at_y: (32 * pitch + 64) as usize, at_vu: (16 * pitch + 64) as usize };
         let (y, v, u) = yuv(OUTSIDE);
         n.y.fill(y);
         n.vu.chunks_exact_mut(2).for_each(|c| c.copy_from_slice(&[v, u]));

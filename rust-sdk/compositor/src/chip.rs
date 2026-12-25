@@ -39,6 +39,8 @@ pub struct Job {
     pub overlays: [Option<Overlay>; 2],
     /// 0xc85c.
     pub options: u32,
+    /// 0xc920 and 0xc924, if not source / target.
+    pub ratio: Option<(u32, u32)>,
     /// Any other register, last.
     pub extra: Option<(u32, u32)>,
 }
@@ -72,10 +74,11 @@ pub fn start(j: &Job) -> bool {
     spr::set(0x8010, 4);
     settle();
     let out = size((w, h));
+    let ratio = j.ratio.unwrap_or(((j.before.0 << 16) / j.after.0, (j.before.1 << 16) / j.after.1));
     for (r, v) in [
         (0xa800, 0), (0xc800, 0), (0xa804, 0x0080_9f00), (0xc80c, 0), (0xc810, out), (0xc820, size(j.picture)), (0xc824, 0),
         (0xc828, j.luma), (0xc830, j.chroma), (0xc82c, j.pitch / 4), (0xc834, j.pitch / 4),
-        (0xc920, (j.before.0 << 16) / j.after.0), (0xc924, (j.before.1 << 16) / j.after.1), (0xc928, size(j.before)), (0xc92c, size(j.after)),
+        (0xc920, ratio.0), (0xc924, ratio.1), (0xc928, size(j.before)), (0xc92c, size(j.after)),
         (0xc85c, j.options),
     ] {
         spr::write(r, v);
@@ -112,6 +115,7 @@ pub fn finish(j: &Job) {
         Some((0xc804, _)) => spr::write(0xc804, 15),
         Some((0xc808, _)) => spr::write(0xc808, 0),
         Some((0xc81c, _)) => spr::write(0xc81c, 0x707),
+        Some((0x887c, _)) => spr::write(0x887c, 10 << 2),
         Some((0xc860, _)) => spr::write(0xc860, 0),
         _ => {}
     }
@@ -166,7 +170,8 @@ pub fn palette(which: u32, words: &[u32; 256]) {
 // ------------------------------------------------------------------ the rotation engine
 
 pub struct Turn {
-    pub other_way: bool,
+    /// One plane of bytes, as an overlay, and no colour plane.
+    pub bytes_only: bool,
     pub w: u32,
     pub h: u32,
     pub from: (u32, u32, u32),
@@ -180,7 +185,7 @@ pub fn turn_open() {
 }
 /// The stock firmware's 0x0202dc78.
 pub fn turn_start(t: &Turn) {
-    spr::write(0x898c, 1 | (t.other_way as u32) << 1);
+    spr::write(0x898c, 1 | (t.bytes_only as u32) << 1);
     spr::write(0x89a8, 1);
     spr::write(0x89a0, size((t.w, t.h)));
     spr::write(0x8990, t.from.0);

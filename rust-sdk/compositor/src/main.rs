@@ -32,8 +32,7 @@ const INK: Idx = Idx(1);
 const TITLE: Idx = Idx(2);
 const LANDSCAPE: u8 = 0xa0;
 const PANEL: u8 = 0;
-const PAGES: usize = 7;
-const FULL: usize = PAGES - 1;
+const PAGES: usize = 12;
 
 struct Lab {
     board: Board,
@@ -48,7 +47,8 @@ struct Lab {
     overlay: &'static mut [u8],
     packed: [(&'static mut [u8], u32); 2],
     big: &'static mut [u8],
-    full: usize,
+    /// The big overlay and the whole picture turned by the rotation engine, 256 bytes a line.
+    turned: [&'static mut [u8]; 3],
 }
 
 /// `n` sent as it is to a window of its size.
@@ -67,16 +67,29 @@ fn plain(n: &Nv, x: u32, y: u32) -> Job {
         overlays: [None; 2],
         options: 0,
         extra: None,
+        ratio: None,
     }
 }
+/// `n` made larger or smaller. 0xc820 is the size it ends with: with the size it has, enlarging stops with an error (camera, 2026-12-25).
 fn scaled(n: &Nv, x: u32, y: u32, w: u32, h: u32) -> Job {
-    Job { window: (x, y, w, h), after: (w, h), ..plain(n, x, y) }
+    Job { window: (x, y, w, h), picture: (w, h), after: (w, h), ..plain(n, x, y) }
+}
+/// `j` read in `order`, from the corner the stock firmware starts that order from (0x0203dd14): the last line for 1 and 5, the last pixel of
+/// the line for 2 and 4, both for 3. It knows no 6 and 7 there: 6 from the first pixel, 7 from the last.
+fn ordered(n: &Nv, order: u32, j: Job) -> Job {
+    let (last_line, last_pixel) = (matches!(order, 1 | 3 | 5 | 7) as u32, matches!(order, 2 | 3 | 4 | 7) as u32);
+    Job {
+        luma: j.luma + last_line * (n.h - 1) * n.pitch + last_pixel * (n.w - 1),
+        chroma: j.chroma + last_line * (n.h / 2 - 1) * n.pitch + last_pixel * (n.w - 1),
+        parts: j.parts | order << 8,
+        ..j
+    }
 }
 /// The three guesses at what the sizes must be when the order swaps width and height.
 fn turned(n: &Nv, order: u32, guess: usize, x: u32, y: u32) -> Job {
     let (s, t) = ((n.w, n.h), (n.h, n.w));
     let (picture, before, after) = [(s, s, s), (t, t, t), (s, t, t)][guess];
-    Job { window: (x, y, n.h, n.w), picture, before, after, parts: PLAIN | order << 8, ..plain(n, x, y) }
+    ordered(n, order, Job { window: (x, y, n.h, n.w), picture, before, after, ..plain(n, x, y) })
 }
 
 /// A palette word: RGB565, and in byte 2 what looks like how opaque it is, 0 to 31.
@@ -153,7 +166,7 @@ impl Lab {
             0 => {
                 for order in 0..8 {
                     let (x, y) = (4 + 80 * (order % 4), 24 + 100 * (order / 4));
-                    jobs.push((format!("order {order}"), Job { parts: PLAIN | order << 8, ..plain(&self.square, x, y) }));
+                    jobs.push((format!("order {order}"), ordered(&self.square, order, plain(&self.square, x, y))));
                 }
                 "1 orders, square"
             }
@@ -189,7 +202,7 @@ impl Lab {
                 jobs.push(("option 0f".into(), Job { options: 0x0f, ..base(2) }));
                 jobs.push(("option 08".into(), Job { options: 0x08, ..base(3) }));
                 jobs.push(("no picture".into(), Job { parts: base(4).parts & !1, ..base(4) }));
-                jobs.push(("order 3".into(), Job { parts: base(5).parts | 3 << 8, ..base(5) }));
+                jobs.push(("order 3".into(), ordered(&self.cell, 3, base(5))));
                 let (x, y) = grid(6);
                 jobs.push(("picture x2".into(), Job { parts: PLAIN | 2, overlays: base(6).overlays, ..scaled(&self.half, x, y, 72, 56) }));
                 jobs.push(("at -8,-4".into(), Job { overlays: [Some(Overlay { place: (-8, -4), ..o }), None], ..base(7) }));
@@ -224,16 +237,30 @@ impl Lab {
                 }
                 "5 unknown bits"
             }
-            5 => {
-                println!("page: 6 overlay alone, whole screen");
-                let o = Overlay { size: (320, 240), place: (0, 0), data: self.big.as_ptr() as u32, length: 320 * 240 };
-                chip::run("overlay alone 320x240", &Job { parts: PLAIN & !1 | 2, overlays: [Some(o), None], ..plain(&self.screen, 0, 0) });
-                return;
-            }
             _ => {
-                let (guess, order) = (self.full / 6, self.full as u32 % 6 + 1);
-                println!("page: 7 whole screen, panel order, sizes {} order {order}", ["a", "b", "c"][guess]);
-                chip::run("whole", &Job { madctl: PANEL, ..turned(&self.screen, order, guess, 0, 0) });
+                let o = Overlay { size: (320, 240), place: (0, 0), data: self.big.as_ptr() as u32, length: 320 * 240 };
+                let whole = plain(&self.screen, 0, 0);
+                let alone = Job { parts: PLAIN & !1 | 2, overlays: [Some(o), None], ..whole };
+                let panel = |guess| Job { madctl: PANEL, ..turned(&self.screen, 4, guess, 0, 0) };
+                let upright = (240, 320);
+                let engine = Job {
+                    madctl: PANEL, window: (0, 0, 240, 320), picture: upright, before: upright, after: upright,
+                    luma: self.turned[1].as_ptr() as u32, chroma: self.turned[2].as_ptr() as u32, pitch: 256, ..whole
+                };
+                // an overlay has no line length: 256 bytes a line, of which the panel takes 240
+                let turned_overlay = Overlay { size: (256, 320), data: self.turned[0].as_ptr() as u32, length: 256 * 320, ..o };
+                let (name, j) = match page {
+                    5 => ("6 overlay alone", alone),
+                    6 => ("7 order 4, sizes a", panel(0)),
+                    7 => ("8 order 4, sizes b", panel(1)),
+                    8 => ("9 order 4, sizes c", panel(2)),
+                    9 => ("10 rotation engine", engine),
+                    10 => ("11 overlay, engine", Job { parts: PLAIN & !1 | 2, overlays: [Some(turned_overlay), None], ..engine }),
+                    _ => ("12 overlay, order 4", Job { parts: PLAIN & !1 | 2 | 4 << 8, overlays: [Some(o), None], ..panel(1) }),
+                };
+                self.page(name, &[]);
+                time::delay_ms(1200);
+                chip::run(name, &j);
                 return;
             }
         };
@@ -263,6 +290,34 @@ impl Lab {
         }
     }
 
+    /// Enlarging does not end as the stock firmware's routine would set it: which setting does?
+    fn enlarge(&mut self) {
+        println!("enlarging");
+        let q = scaled(&self.quarter, 0, 0, 320, 240);
+        let (small, large) = ((160, 120), (320, 240));
+        let tries: [(&str, Job); 13] = [
+            ("c820 small", Job { picture: small, ..q }),
+            ("as it should be", q),
+            ("ratio inverted", Job { ratio: Some((2 << 16, 2 << 16)), ..q }),
+            ("c928 c92c swapped", Job { before: large, after: small, ratio: Some((1 << 15, 1 << 15)), ..q }),
+            ("ratio 1", Job { ratio: Some((1 << 16, 1 << 16)), ..q }),
+            ("ratio of size - 1", Job { ratio: Some(((159 << 16) / 319, (119 << 16) / 239)), ..q }),
+            ("bus half as fast", Job { extra: Some((0x887c, 21 << 2)), ..q }),
+            ("bus a quarter as fast", Job { extra: Some((0x887c, 43 << 2)), ..q }),
+            ("bit 11", Job { parts: q.parts | 1 << 11, ..q }),
+            ("bit 12", Job { parts: q.parts | 1 << 12, ..q }),
+            ("to 164x120", scaled(&self.quarter, 0, 0, 164, 120)),
+            ("to 160x124", scaled(&self.quarter, 0, 0, 160, 124)),
+            ("to 176x132", scaled(&self.quarter, 0, 0, 176, 132)),
+        ];
+        for (name, j) in &tries {
+            chip::run(name, j);
+        }
+        for (w, h) in [(160, 120), (240, 180), (300, 200), (80, 60), (40, 30), (20, 16)] {
+            chip::run(&format!("320x240 to {w}x{h}"), &scaled(&self.screen, 0, 0, w, h));
+        }
+    }
+
     /// The rotation engine, checked against the CPU.
     fn turns(&mut self) {
         const W: usize = 320;
@@ -278,14 +333,14 @@ impl Lab {
         cache::clean_slice(sy);
         cache::clean_slice(svu);
         chip::turn_open();
-        for other_way in [false, true] {
+        for bytes_only in [false, true] {
             for during in [false, true] {
                 dy.fill(0);
                 dvu.fill(0);
                 cache::flush(dy.as_ptr() as u32, dy.len());
                 cache::flush(dvu.as_ptr() as u32, dvu.len());
                 let t = Turn {
-                    other_way,
+                    bytes_only,
                     w: W as u32,
                     h: H as u32,
                     from: (sy.as_ptr() as u32, svu.as_ptr() as u32, W as u32),
@@ -315,27 +370,36 @@ impl Lab {
                 }
                 cache::invalidate_slice(dy);
                 cache::invalidate_slice(dvu);
-                // right: the first line of the source becomes the last column; left: the first column, from the bottom
-                let (mut right, mut left) = ([0u32; 2], [0u32; 2]);
+                // to the left: the last column of the source becomes the first line; the wrong bytes, with the first and last places they are at
+                let (mut wrong, mut places) = ([0u32; 2], [(0, 0); 2]);
+                // of the wrong ones: those that were ff, those in the last byte of a word, and what they became, all or-ed and and-ed
+                let mut how = (0u32, 0u32, 0u8, 0xffu8);
                 for y in 0..H {
                     for x in 0..W {
-                        let v = sy[y * W + x];
-                        right[0] += (dy[x * TO + H - 1 - y] != v) as u32;
-                        left[0] += (dy[(W - 1 - x) * TO + y] != v) as u32;
+                        if dy[(W - 1 - x) * TO + y] != sy[y * W + x] {
+                            if wrong[0] == 0 {
+                                places[0] = (x, y);
+                            }
+                            places[1] = (x, y);
+                            wrong[0] += 1;
+                            let found = dy[(W - 1 - x) * TO + y];
+                            how = (how.0 + (sy[y * W + x] == 0xff) as u32, how.1 + (y % 4 == 3) as u32, how.2 | found, how.3 & found);
+                        }
                     }
                     service::main();
                 }
                 for y in 0..H / 2 {
                     for x in 0..W / 2 {
-                        let v = &svu[y * W + 2 * x..][..2];
-                        right[1] += (&dvu[x * TO + H - 2 - 2 * y..][..2] != v) as u32;
-                        left[1] += (&dvu[(W / 2 - 1 - x) * TO + 2 * y..][..2] != v) as u32;
+                        wrong[1] += (dvu[(W / 2 - 1 - x) * TO + 2 * y..][..2] != svu[y * W + 2 * x..][..2]) as u32;
                     }
                 }
+                let untouched = dvu.iter().all(|&b| b == 0);
                 println!(
-                    "turn bit {} {}: {turned:?} ticks, picture sent {sent:?}; pixels wrong if to the right {right:?}, if to the left {left:?}",
-                    other_way as u32,
-                    if during { "while a picture is sent" } else { "alone" }
+                    "turn bit {} {}: {turned:?} ticks, picture sent {sent:?}; wrong {wrong:?} from {:?} to {:?}, colour untouched {untouched}, {how:x?}",
+                    bytes_only as u32,
+                    if during { "while a picture is sent" } else { "alone" },
+                    places[0],
+                    places[1],
                 );
                 service::main();
             }
@@ -362,6 +426,7 @@ impl Lab {
                         line += &format!("{b:02x}");
                     }
                     println!("  {line}");
+                    println!("  ... {:02x?}", &to[(n as usize).saturating_sub(8)..n as usize]);
                 }
                 service::main();
             }
@@ -393,7 +458,7 @@ pub extern "C" fn main() -> i32 {
         overlay: bytes(72 * 56),
         packed: [(bytes(16384), 0), (bytes(16384), 0)],
         big: bytes(320 * 240),
-        full: 0,
+        turned: [bytes(256 * 320), bytes(256 * 320), bytes(256 * 160)],
     };
     for n in [&lab.square, &lab.wide, &lab.cell, &lab.half, &lab.small, &lab.screen, &lab.quarter] {
         n.clean();
@@ -402,7 +467,8 @@ pub extern "C" fn main() -> i32 {
     cache::clean_slice(lab.overlay);
     for (i, b) in lab.big.iter_mut().enumerate() {
         let (x, y) = (i % 320, i / 320);
-        *b = if x < 40 && y < 40 { 20 } else if y / 8 % 2 == 0 { 128 + (x * 128 / 320) as u8 } else { 128 + (y * 128 / 240) as u8 };
+        let f = (100..124).contains(&x) && (40..200).contains(&y) || (100..200).contains(&x) && (40..64).contains(&y) || (100..170).contains(&x) && (100..124).contains(&y);
+        *b = if x < 40 && y < 40 { 20 } else if f { 23 } else if y / 8 % 2 == 0 { 128 + (x * 128 / 320) as u8 } else { 128 + (y * 128 / 240) as u8 };
     }
     cache::clean_slice(lab.big);
     let _ = lab.board.frame.clear(BG);
@@ -412,6 +478,15 @@ pub extern "C" fn main() -> i32 {
     chip::filter(true);
     lab.packs();
     lab.turns();
+    let (w, h, to) = (320, 240, 256);
+    for (bytes_only, from, to) in [
+        (true, (lab.big.as_ptr() as u32, 0, w), (lab.turned[0].as_ptr() as u32, 0, to)),
+        (false, (lab.screen.luma(), lab.screen.chroma(), lab.screen.pitch), (lab.turned[1].as_ptr() as u32, lab.turned[2].as_ptr() as u32, to)),
+    ] {
+        chip::turn_start(&Turn { bytes_only, w, h, from, to });
+        println!("turned for the pages: {}", chip::turn_wait());
+    }
+    lab.enlarge();
     lab.times();
     println!("compositor: ready");
     let mut page = 0;
@@ -425,14 +500,16 @@ pub extern "C" fn main() -> i32 {
             match e.key {
                 Key::Down => page = (page + 1) % PAGES,
                 Key::Up => page = (page + PAGES - 1) % PAGES,
-                Key::M if page == FULL => lab.full = (lab.full + 1) % 18,
                 Key::Shutter => {}
                 // the log holds 4 KB: one part at a time, for a computer that reads it (`tools/apxd.py follow`)
                 Key::Back => {
                     lab.packs();
                     lab.turns();
                 }
-                Key::Print => lab.times(),
+                Key::Print => {
+                    lab.enlarge();
+                    lab.times();
+                }
                 _ => continue,
             }
             lab.draw(page);
