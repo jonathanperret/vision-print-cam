@@ -521,7 +521,7 @@ impl<H: Host> Emu<H> {
         for n in 0..4 {
             self.stock_timer_update(n);
         }
-        let mut lines = 0;
+        let mut lines = crate::irq::ALWAYS;
         if let Some(st) = &self.stock {
             for (n, t) in st.timers.iter().enumerate() {
                 if t.pending {
@@ -567,9 +567,8 @@ impl<H: Host> Emu<H> {
     fn stock_irq_number(&mut self) -> u32 {
         let pending = self.stock_irq_lines() & self.sprv[0x4800];
         let route = self.sprv[0x4804];
-        let first = |m: u32| if m == 0 { 0 } else { m.trailing_zeros() };
         let served = self.stock.as_ref().map_or(0, |st| crate::irq::serving(st.entries.iter().map(|e| e.vector)));
-        first(pending & !route) | first(pending & route) << 16 | served
+        crate::irq::number(pending, route) | served
     }
 
     /// Called after every emulated millisecond: delivers one pending interrupt if the CPU accepts it. Interrupts are

@@ -95,6 +95,8 @@ fn usage() -> ! {
          \x20 --ladder KIND         keys held together read: own (each key its own resistor, as measured on the camera; default), last\n\
          \x20                                 (only the last one), chain (the lowest hides the others): neither is this camera (re/keys/README.md)\n\
          \x20 --key-value NAME=N    this key alone reads N: a camera with other resistors (repeatable; with --ladder own)\n\
+         \x20 --key-camera NAME     the keys of the first camera measured (default) or the second\n\
+         \x20 --key-bounce WHICH    presses whose contact opens once more within 0.3 ms: measured (1 in 27, default), always, never\n\
          \x20 --key-noise N         the key ladder's value moves by up to N counts (invented)\n\
          \x20 --wav FILE            write the DAC's samples\n\
          \x20 --scale N             enlarge screenshots N times\n\
@@ -292,7 +294,7 @@ impl Run {
         }
     }
     fn schedule(&mut self, t: f64) {
-        self.emu.set_key_adc(self.keys.adc_at(t));
+        self.keys.drive(&mut self.emu);
         let emu = &mut self.emu;
         self.loads.retain(|(at, address, data)| {
             if t < *at {
@@ -455,6 +457,12 @@ fn main() {
                 let n = n.parse().ok().filter(|n| (1.0..1023.0).contains(n)).unwrap_or_else(|| usage());
                 keys.set_value(key_index(name).unwrap_or_else(|| usage()), n);
             }
+            "--key-camera" => {
+                if !keys.set_camera(&value()) {
+                    usage()
+                }
+            }
+            "--key-bounce" => keys.bounce = vpc_core::Bounce::from_name(&value()).unwrap_or_else(|| usage()),
             "--key-noise" => keys.noise = value().parse().unwrap_or_else(|_| usage()),
             "--wav" => wav_path = Some(value()),
             "--scale" => {

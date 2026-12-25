@@ -26,7 +26,9 @@ One converter of 10 bits, 0 to 1023, for all channels. Works on the camera (M) a
 4. Set bit 7 of `0x9170`. Wait while bit 6 is 1; it goes up a few instructions after the start, so do not look at once.
 5. Read `0x9178`.
 
-One conversion after the other on the same channel takes 4.0 us each at 1 MHz; a reading by our driver 25 us, 14 of them its wait for the input to settle. That wait can be shorter for the keys: channel 3 after channel 9 read
+One reading after the other on the same channel took 4.0 us each (divider 71); a reading by our driver 25 us, 14 of them its wait for the input to settle, so **its conversion takes about 11.5 us** and not 4. A
+loop that watches bit 6 agrees with 11.5, and divider 127 gave the same length as 71 (I, by running the same programs in the emulator). Why readings in a row are shorter is not known.
+The bits are decided one after the other while the input goes on moving: a key that changes during a conversion gives 896, 960, 511, 767 and the like (I, from [settling.csv](../../../re/keys/settling.csv)). That wait can be shorter for the keys: channel 3 after channel 9 read
 right with 5 looks at the register in place of 200, and wrong with none (M, 2026-12-25). Our driver gives up after 5 ms.
 
 **No interrupt and no free running found** (M, 2026-12-25). Each unknown bit of `0x9170` (5, 8 to 31) and of `0x9174` (7 to 31) was set, alone and all at once, and a conversion done with every interrupt line looked at
