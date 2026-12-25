@@ -69,6 +69,19 @@ Copy `rust-sdk/camera-app/build/camera.elf` and `rust-sdk/launcher/build/launche
 | A3 | Again, and another program | A1, A2 twice more | the kernel stays good |
 | A4 | Turn off | in the menu, hold POWER | the camera turns off (or goes to the launcher if that started it) |
 
+## To the USB loader after a start from the flash (background: `re/cold-start.md`)
+
+The application in the flash (`23bc932089652388`) does not reach the loader (2026-12-25). The corrected hand-over can be tried with no flash
+write, since a program started from Applications is given the same stack as the one in the flash:
+
+| # | What | How | Tells |
+|---|---|---|---|
+| L1 | The copy of the ROM's stack | camera on from the flash, plugged in: `.venv/bin/python tools/apxd.py read 0x1e6c 256` (if the debug link answers in that state) | first word between `4000` and `4f68`: the bootstrap's copy is there, and what the fix will use |
+| L2 | The corrected program on the card | `.venv/bin/python tools/camput.py --who SESSION rust-sdk/camera-app/build/camera.elf /APPS` (branch `check/loader-fix`, build `d444d65bcc57c70e`) | compared after writing |
+| L3 | Start it | menu, Applications, `camera`, SHUTTER | the same menu again, now the corrected build running from RAM |
+| L4 | To the loader | `.venv/bin/python tools/ramlaunch.py --who SESSION --what "loader fix" rust-sdk/demo/build/demo.elf` | **`1908:3319` usable within a second or two and the demo starts**: fixed. Six seconds of nothing and the flash's application again: not this cause |
+| L5 | Without the fix, as a control | power off and on, then L4 at once | fails as on 2026-12-25 |
+
 ## Back to the launcher
 
 L1 to L3 done, 2026-12-24, launcher build `25937a2b927931bd` (owner): what was tried is in `rust-sdk/launcher/README.md`. Not tried: `previewr` and `devices`,
