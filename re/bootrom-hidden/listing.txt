@@ -95,7 +95,7 @@ The hidden first KiB of the BootROM, as worked out from probes (re/bootrom-hidde
 100170  sure    l.jr r9
 100174  sure    l.sw -4(r1),r9
 100178  sure    l.sw -8(r1),r1
-10017c  sure    l.addi r4,r0,0
+10017c  sure    l.andi r4,r4,0x3
 100180  sure    l.addi r1,r1,-8
 100184  sure    l.jal 0x1000ec
 100188  sure    l.addi r1,r1,8
