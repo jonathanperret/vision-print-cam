@@ -21,17 +21,10 @@ impl Program {
     /// Reads and checks the first sector. `kernel` is where the kernel starts: nothing of the program may be there, nor in the
     /// stack below it. The `launcher` is the exception, and must be: it has a piece there, the kernel itself.
     pub fn open(&mut self, volume: &mut Volume, disk: &mut dyn Disk, cluster: u32, size: u32, kernel: u32, launcher: bool) -> Result<(), Error> {
-        self.header = Header::EMPTY;
         if size == 0 {
             return Err(Error::Format);
         }
-        let sector = File::open(cluster, 1).next(volume, disk)?;
-        self.header.read(sector, size).map_err(|why| match why {
-            Refusal::NotElf => Error::Format,
-            Refusal::NoNote => Error::NotOurs,
-            Refusal::OtherBoard => Error::OtherBoard,
-            Refusal::Damaged => Error::Damaged,
-        })?;
+        self.header(File::open(cluster, 1).next(volume, disk)?, size)?;
         self.own = if launcher { kernel } else { 0 };
         let (own, pieces) = (self.own, &self.header.pieces);
         if pieces.iter().any(|p| p.end > kernel - STACK && p.address != own) || launcher && pieces.iter().all(|p| p.address != own) {
@@ -39,6 +32,16 @@ impl Program {
         }
         self.rewind(cluster, size);
         Ok(())
+    }
+
+    fn header(&mut self, sector: &Block, size: u32) -> Result<(), Error> {
+        self.header = Header::EMPTY;
+        self.header.read(sector, size).map_err(|why| match why {
+            Refusal::NotElf => Error::Format,
+            Refusal::NoNote => Error::NotOurs,
+            Refusal::OtherBoard => Error::OtherBoard,
+            Refusal::Damaged => Error::Damaged,
+        })
     }
 
     pub fn rewind(&mut self, cluster: u32, size: u32) {
@@ -52,22 +55,49 @@ impl Program {
     /// only if the two are the same. So a launcher made with another kernel is `Damaged`.
     pub fn read(&mut self, volume: &mut Volume, disk: &mut dyn Disk, most: u32, ram: usize, load: bool) -> Result<bool, Error> {
         for _ in 0..most.min(self.file.left) {
-            let (own, at) = (self.own, self.at);
             let block = self.file.next(volume, disk)?;
-            for p in &self.header.pieces {
-                let (from, to) = (p.from.max(at), p.to.min(at + 512));
-                if from < to {
-                    let there = ((p.address + (from - p.from)) as usize).wrapping_add(ram) as *mut u8;
-                    let what = if p.address == own { Use::Instead } else if load { Use::Load } else { Use::Check };
-                    self.running = take(block, from - at, to - at, self.running, there, what);
-                }
-            }
-            self.at += 512;
+            // (borrowed from `disk`, not from `self`)
+            Self::sector(&self.header, self.own, &mut self.running, &mut self.at, block, ram, load);
         }
         if self.file.left != 0 {
             return Ok(false);
         }
-        if !self.running != self.header.crc { Err(Error::Damaged) } else { Ok(true) }
+        self.whole().map(|()| true)
+    }
+
+    fn whole(&self) -> Result<(), Error> {
+        if !self.running != self.header.crc { Err(Error::Damaged) } else { Ok(()) }
+    }
+
+    /// What is in the next sector of the file, `block`.
+    fn sector(header: &Header, own: u32, running: &mut u32, next: &mut u32, block: &Block, ram: usize, load: bool) {
+        let at = *next;
+        for p in &header.pieces {
+            let (from, to) = (p.from.max(at), p.to.min(at + 512));
+            if from < to {
+                let there = ((p.address + (from - p.from)) as usize).wrapping_add(ram) as *mut u8;
+                let what = if p.address == own { Use::Instead } else if load { Use::Load } else { Use::Check };
+                *running = take(block, from - at, to - at, *running, there, what);
+            }
+        }
+        *next = at + 512;
+    }
+
+    /// Puts a program in its place and checks it, from its file at `file` in the RAM, a multiple of 512. Nothing of it may be from `limit` on.
+    #[inline(never)]
+    pub fn from_memory(&mut self, file: *const u8, size: u32, limit: u32, after_each: fn()) -> Result<(), Error> {
+        let block = |at: u32| unsafe { &*(file.add(at as usize) as *const Block) };
+        self.header(block(0), size)?;
+        if self.header.pieces.iter().any(|p| p.end > limit) {
+            return Err(Error::KernelMemory);
+        }
+        (self.own, self.at, self.running) = (0, 0, self.header.running);
+        self.clear(0, after_each);
+        while self.at < size {
+            let there = block(self.at);
+            Self::sector(&self.header, 0, &mut self.running, &mut self.at, there, 0, true);
+        }
+        self.whole()
     }
 }
 

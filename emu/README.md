@@ -137,9 +137,14 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--head-log FILE` | `VPCEMU_HEAD` | 384-dot head: shift register on PD13/PD15, latch PB5, strobe PA9 with PB6; P/M/L/S/X event lines | **invented** (the usual interface, as the stock driver drives it) |
 | `--paper FILE.png` | (`PAPER_STRIP=1` on the page) | the printed strip, written at the end of the run | **invented**, see below |
 | `--sd FILE`, `--sd-out FILE` | `VPCEMU_SD`, `VPCEMU_SD_OUT` | an SD card on the SD0 controller (0x9880..0x98a4) holding the image FILE (whole card, sector 0 first: MBR or bare volume); `--sd-out` writes the card back at the end if the image wrote to it | **invented**, see below |
+| `--boot-card` | | with no program: power-on starts in the BootROM's card routine (0x00103834) instead of its flash routine; the image is raw on the card, `--sd FILE` | the routine is the real one; whether the chip tries the card at power-on is **unknown** |
+| `--sram-noise` | | the chip's SRAM holds noise at power-on instead of zeroes | |
+| `--guard-boot` | | with no program: the pin guard judges from power-on, as it does for our programs, not only after the stock boot | |
 | `--restart` | | on a watchdog reset that a program asks for, the camera switches on again from the flash (default: the run ends). That the RAM, the on-chip RAM and the power chip keep their contents is **invented** |
 | `--from-flash` | | FILE.elf is started as `rust-sdk/flashboot` starts it, with r7 = `SPIB` |
 | `--flash-id HEX` | | what the flash chip answers to command `9f`: `5e4015` by default (read on this project's camera). Another 211646, Julien Dorra's, answers `856015` (their [DEVLOG.md](https://github.com/juliendorra/pocket-dimensional-1000/blob/main/DEVLOG.md)); our images built before 2026-12-23 refuse it. Only the identity changes, not the chip's behaviour |
+| `--flash-ms E,P` | | the flash chip is busy E ms after a sector erase and P ms after a page program | 0 by default; the status bit is the chip's, the times are the caller's |
+| `--flash-status HHHH`, `--flash-locked`, `--flash-fault ADDR:BIT:HOW` | | the chip's two status registers (block protection bits in the first stop programs and erases); a chip that ignores writes in silence; one bit that `wont-clear`, `wont-set` or is `weak` | **invented** ways of failing, to see what our writing code makes of them |
 | `--flash-out FILE` | | at the end of the run, writes the 2 MiB flash as the firmware left it, only if the firmware programmed or erased something. Refuses the file the flash was loaded from and `dumps/stock-flash.bin` |
 
 `VPCEMU_DUMP=ADDR:LEN:FILE` (LEN in decimal) is `--dump`. The paper: the stepper phases PD0, PE10, PA3, PE11 move it through the stock
@@ -208,7 +213,7 @@ Until 2026-12-23 the built page was kept in a `gh-pages` branch.
 | Right, D | M |
 | Space, Ctrl | SHUTTER |
 | Return, E | PRINT |
-| Esc, P, Tab | POWER (held 3 s: most programs switch off; the emulator stops, "Restart" starts again) |
+| Esc, P, Tab | POWER (held 2 s: most programs switch off; the emulator stops, "Restart" starts again) |
 
 A program can have its own mapping (`keyboard` in its entry of `PROGRAMS`) and its own notes on the page.
 
@@ -325,7 +330,7 @@ per emulated second, apart from the first seconds after loading and one second a
   and starts as magenta and green stripes; the log says so when the panel is lit with pixels not written since the reset, and when it is reset
   with the backlight on. The view is the owner's: panel origin top right, 240 axis down, 320 axis right to left.
 - **Keys**: ADC channel 3 returns the values a running image read on the camera (6, 131, 240, 514, 705, 788, 916; idle 1023).
-- **PM chip** (SPRs 0x88e0/0x88ec: its registers, and the clock and memory the stock firmware keeps there), **watchdog** (0x880c; a write of 0x39 stops the
+- **PM chip** (SPRs 0x88e0/0x88ec: its registers, and the clock and memory the stock firmware keeps there; its alarm, command 51, raises bit 1 of 0x88e0 when the count reaches it with bits 21 of register 58 set, **invented**), **watchdog** (0x880c; a write of 0x39 stops the
   emulator as a reset, and so does going unfed for 0.46, 1.82, 7.31 or 29.1 s with selector 4, 5, 6 or 7, checked every millisecond; `--no-watchdog`
   turns that off. The periods were measured on another camera with this SoC, `re/soc/watchdog-power.md`), **UART** transmit, **SPI
   flash** (JEDEC 5e4015, read, status; program and erase only change a copy in memory), **audio DAC** (blocks by DMA with the one-deep

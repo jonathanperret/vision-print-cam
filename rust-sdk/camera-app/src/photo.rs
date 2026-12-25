@@ -226,6 +226,14 @@ impl Photography {
         failure
     }
 
+    /// Prints a page that `fill` draws, the screen left as it is. A failure is returned in words.
+    pub fn print_ticket(&mut self, board: &mut Board, s: &Settings, fill: impl FnOnce(&mut Page)) -> Option<String> {
+        fill(&mut self.page);
+        let failure = print_page(&mut self.printer, &mut self.page, board, s, |_, _, _, _, _| {});
+        self.trouble |= failure.is_some();
+        failure
+    }
+
     /// The next pieces of the photos being saved, on any page: as many as a few milliseconds hold.
     pub fn save(&mut self, s: &Settings, store: &mut Store) {
         if !store.saving() {
@@ -265,7 +273,7 @@ impl Photography {
             }));
             match taken {
                 Ok((photo, report)) => {
-                    println!("camera: hdr: {report:?}");
+                    println!("camera: hdr: shots in {} ms, merged in {} ms, exposure {}", report.shots_ms, report.merge_ms, report.used);
                     Some(photo)
                 }
                 Err(e) => {
@@ -399,7 +407,7 @@ fn why(t: &crate::lang::Texts, e: PrintError) -> String {
         PrintError::CameraRunning => "CAM",
         PrintError::ScreenBusy => "LCD",
         PrintError::Thermistor => "THM",
-        PrintError::TooLong => "18S",
+        PrintError::TooLong => "TIM",
         PrintError::Strobe => "STB",
         PrintError::InUse | PrintError::Empty => "INIT",
     };

@@ -1,0 +1,67 @@
+#!/bin/bash
+# The installer and the restorer on an emulated flash that already starts one of our programs: the update, starts from what it leaves, the
+# update stopped at several points and run again, and the way back to the stock flash, byte for byte. Host only: no USB, no camera.
+#   run_emu_checks.sh [OLD.elf]     the program that is in the flash before the update; the demo if not given
+# The new program is camera-app's. The starter is the one that is in the cameras (../flashboot/installed).
+# Leaves the installer built with that program in build/installer.elf.
+set -euo pipefail
+cd "$(dirname "$0")/../.."
+OLD=${1:-rust-sdk/demo/build/demo.elf} NEW=rust-sdk/camera-app/build/camera.elf
+OUT=rust-sdk/flashwrite/emu-out BUILD=rust-sdk/flashwrite/build
+STARTER="--starter rust-sdk/flashboot/installed/flashboot.elf"
+EMU=emu/target/release/vpcemu
+rm -rf $OUT; mkdir -p $OUT
+python3 tools/flash_image.py $STARTER build $OLD $OUT/old.bin
+python3 tools/flash_image.py $STARTER build $NEW $OUT/new.bin
+python3 tools/flash_image.py payload $OUT/new.bin $OUT/payload
+FLASH_PAYLOAD=$PWD/$OUT/payload tools/vpc/target/release/vpc build installer restorer > $OUT/build.txt 2>&1 || { cat $OUT/build.txt; exit 1; }
+
+expect() {      # NAME TEXT: its log must have TEXT
+    if grep -aq -- "$2" $OUT/$1.log; then echo "ok $1: $2"; else echo "PROBLEM: $1: no '$2'"; fi
+}
+same() { if cmp -s "$1" "$2"; then echo "ok $3"; else echo "PROBLEM: $3: $1 and $2 differ"; fi; }
+write() {       # NAME PROGRAM FLASH SECONDS: SHUTTER as soon as it is asked for; the flash as it is after SECONDS in NAME.bin
+    # the chip busy as long as its datasheet allows, or nearly; a computer on the cable
+    $EMU $BUILD/$2.elf --flash $3 --timer3 --te-ms 16.7 --usb $OUT/usb-$1 --allow-flash-writes --flash-out $OUT/$1.bin --flash-ms 300,3 \
+        --key 10:SHUTTER:0.2 --seconds $4 --shot 9.5:$OUT/$1-asks.png --shot $4:$OUT/$1-end.png > $OUT/$1.log 2>&1 || true
+}
+start() {       # NAME FLASH [emulator options]: from the BootROM, with noise in the RAM
+    local name=$1 flash=$2; shift 2
+    $EMU --flash $flash --sram-noise --guard-boot --restart --timer3 --te-ms 16.7 --sensors --dvp --adc1 812 --paper-sensor present "$@" > $OUT/$name.log 2>&1 || true
+}
+
+write update installer $OUT/old.bin 60 &
+for at in 11 15 25 38; do write stopped-$at installer $OUT/old.bin $at & done
+wait
+expect update 'an update of the program'
+expect update 'DONE, all read back'
+same $OUT/update.bin $OUT/new.bin 'update: the flash is the image'
+
+# a photo, saved and printed; then a program started and left
+python3 emu/tools/mkfat32.py $OUT/card.img APPS/demo.elf=rust-sdk/demo/build/demo.elf > /dev/null
+printf 'print=1\n' > $OUT/print.cfg
+python3 emu/tools/mkfat32.py $OUT/card-print.img CAMERA.CFG=$OUT/print.cfg > /dev/null
+start photo $OUT/update.bin --sd $OUT/card-print.img --key 5:SHUTTER:0.2 --key 7:SHUTTER:0.2 --seconds 32 --paper $OUT/paper.png &
+start program $OUT/update.bin --sd $OUT/card.img --key 5:DOWN:0.1 --key 5.4:DOWN:0.1 --key 5.8:DOWN:0.1 --key 6.3:SHUTTER:0.2 --key 8:SHUTTER:0.2 \
+    --key 12:POWER:2.5 --seconds 17 --shot 16.5:$OUT/program-back.png &
+for at in 11 15 25 38; do
+    start start-$at $OUT/stopped-$at.bin --seconds 3 &
+    write again-$at installer $OUT/stopped-$at.bin 60 &
+done
+write restore restorer $OUT/update.bin 160 &
+wait
+BUILD_ID=$(python3 -c 'import sys; sys.path.insert(0, "tools"); import program_file; print(program_file.load(sys.argv[1])[1])' $NEW)
+expect photo "camera: build $BUILD_ID"
+expect photo 'PHO00001.JPG written'
+expect photo 'print Ok(Report'
+expect program 'VPC-DEMO: MENU'
+expect program 'back to the launcher'
+[ "$(grep -ac "camera: build $BUILD_ID" $OUT/program.log)" = 2 ] && ! grep -aq 'restarting from the flash' $OUT/program.log && echo 'ok program: back without a restart' || echo 'PROBLEM: program: not back as it should'
+for at in 11 15 25 38; do
+    if cmp -s $OUT/stopped-$at.bin $OUT/new.bin || cmp -s $OUT/stopped-$at.bin $OUT/old.bin; then echo "PROBLEM: stopped-$at: not in the middle of the writing"; fi
+    expect start-$at 'to the USB loader'
+    expect again-$at 'an update of the program'
+    same $OUT/again-$at.bin $OUT/new.bin "again-$at: the second run finishes"
+done
+expect restore 'DONE'
+same $OUT/restore.bin dumps/stock-flash.bin 'restore: the stock flash, byte for byte'

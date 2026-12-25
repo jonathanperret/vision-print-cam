@@ -8,7 +8,7 @@
 //! receipt comes out of the printer with its four readings.
 //!
 //! Keys: SHUTTER  capture and develop (only with a presence), then PRINT prints the receipt, any other key drops it      M  English / French      M held 1 s  sound on / off
-//!       BACK held 1 s  the other lens (front / selfie), forgetting the places seen        POWER held 3 s  the end
+//!       BACK held 1 s  the other lens (front / selfie), forgetting the places seen        POWER held 2 s  the end
 //!
 //! The game (`pd1000-core`) is the original C ported to Rust and checked against it output for output (`check/`). The camera side is
 //! that of the C program photo-print (`re/printer/photo-print.md`), run on the camera on 2026-12-21: its printer, sensor and capture code are

@@ -13,7 +13,7 @@ once, zeros included, and verified. Nothing else is written. A file for another 
 Needs the USB broker (sudo .venv/bin/python tools/camusb.py) and the camera on, with a card it accepts, plugged in; --dry-run needs
 neither. An image that keeps the card as a USB disk is sent to the loader by a vendor request (no root, the disk mounted or not; the
 disk is unmounted first so that macOS does not complain); --scsi uses the stock command 0xDA through the broker instead.
-To get the stock firmware back afterwards: what the image offers (the SDK images power off when POWER is held 3 s;
+To get the stock firmware back afterwards: what the image offers (the SDK images power off when POWER is held 2 s;
 `tools/apxd.py reboot`), otherwise unplug and power-cycle.
 """
 import argparse, json, os, plistlib, struct, subprocess, sys, time
@@ -185,7 +185,7 @@ def main():
     cam.release()
     if not watch_sdk(int(os.environ.get("RAMLAUNCH_WATCH", "25"))):
         print('the image did not answer over USB in 25 s; look at the screen')
-    print('Look at the screen. To return to the stock firmware: hold POWER 3 s, or unplug and power-cycle.')
+    print('Look at the screen. To return to the stock firmware: hold POWER 2 s, or unplug and power-cycle.')
 
 
 if __name__ == '__main__':

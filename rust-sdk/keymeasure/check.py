@@ -33,7 +33,7 @@ lines = [m[1] for m in re.finditer(r'\[uart[^\]]*\] (.*)', log)]
 problems = []
 if mode == 'poweroff':
     if 'power-off' not in log:
-        problems.append('POWER held 3 s did not turn the camera off')
+        problems.append('POWER held 2 s did not turn the camera off')
 else:
     want = {'own': 'OWN RESISTORS', 'chain': 'CHAIN', 'last': 'NEITHER MODEL'}[mode]
     verdict = [l for l in lines if l.startswith('KM verdict')]

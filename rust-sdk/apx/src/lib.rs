@@ -45,6 +45,8 @@ pub mod camera;
 pub mod capture;
 #[cfg(feature = "card")]
 pub mod card;
+#[cfg(feature = "alarm")]
+pub mod alarm;
 #[cfg(feature = "clock")]
 pub mod clock;
 pub mod console;
@@ -140,7 +142,7 @@ impl Board {
         }
     }
 
-    /// Whether the user wants out: POWER held three seconds. Ask at every turn of the program's loop, and on `true` call [`exit`]. While
+    /// Whether the user wants out: POWER held 2 s. Ask at every turn of the program's loop, and on `true` call [`exit`]. While
     /// POWER is held a gauge fills up on the screen, also when the program sends no picture ([`hold`]).
     pub fn quit_asked(&mut self) -> bool {
         self.quit_asked_by(self.keys.held(Key::Power))

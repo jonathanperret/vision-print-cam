@@ -1,8 +1,9 @@
 //! The Settings page: a list, and for each entry a popup with its choices.
+use crate::horloge;
 use crate::font::{BIG, SMALL, TEXT};
 use crate::icons::Picture;
 use crate::theme::{self, Pair};
-use crate::lang::{Lang, Texts};
+use crate::lang::Lang;
 use crate::settings::{LOOP_MINUTES, OFF_MINUTES, SAVER_MINUTES, Settings, VOLUME_MAX};
 use crate::ui;
 use alloc::{format, string::String, vec::Vec};
@@ -27,10 +28,11 @@ enum Item {
     Clock,
     Format,
     Defaults,
+    Ticket,
 }
 
-const ITEMS: [Item; 13] = [
-    Item::Print, Item::Mode, Item::Density, Item::Stamp, Item::Hdr, Item::Loop, Item::Language, Item::Saver, Item::AutoOff, Item::Volume, Item::Clock, Item::Format, Item::Defaults,
+const ITEMS: [Item; 14] = [
+    Item::Print, Item::Mode, Item::Density, Item::Stamp, Item::Hdr, Item::Loop, Item::Language, Item::Saver, Item::AutoOff, Item::Volume, Item::Ticket, Item::Clock, Item::Format, Item::Defaults,
 ];
 /// The fields of the date and time: the year, then as printed.
 const FIELDS: usize = 6;
@@ -46,8 +48,10 @@ const ROWS: usize = 4;
 const POPUP_ROWS: usize = 5;
 
 impl Item {
-    fn name(self, t: &Texts) -> &'static str {
+    fn name(self, lang: Lang) -> &'static str {
+        let t = lang.text();
         match self {
+            Item::Ticket => horloge::words(lang).ticket,
             Item::Print => t.print,
             Item::Mode => t.mode,
             Item::Density => t.density,
@@ -76,6 +80,7 @@ impl Item {
             Item::AutoOff => Picture::Power,
             Item::Volume => Picture::Speaker,
             Item::Clock => Picture::Clock,
+            Item::Ticket => Picture::Bell,
             Item::Format => Picture::Card,
             Item::Defaults => Picture::Reset,
         }
@@ -94,6 +99,10 @@ impl Item {
             Item::Stamp => (Vec::from([String::from(t.off), String::from(t.on)]), s.stamp as usize),
             Item::Hdr => (Vec::from([String::from(t.off), String::from(t.on)]), s.hdr as usize),
             Item::Clock => (Vec::new(), 0),
+            Item::Ticket => {
+                let w = horloge::words(s.lang);
+                (Vec::from([w.sun, w.last_photo, w.nothing].map(String::from)), s.ticket as usize)
+            }
             Item::Language => (Lang::ALL.iter().map(|l| String::from(l.name())).collect(), s.lang as usize),
             Item::Loop => minutes(&LOOP_MINUTES, s.looped),
             Item::Saver => minutes(&SAVER_MINUTES, s.saver),
@@ -111,13 +120,14 @@ impl Item {
             Item::Stamp => s.stamp = n == 1,
             Item::Hdr => s.hdr = n == 1,
             Item::Clock => {}
+            Item::Ticket => s.ticket = n as u8,
             Item::Language => s.lang = Lang::ALL[n],
             Item::Loop => s.looped = LOOP_MINUTES[n],
             Item::Saver => s.saver = SAVER_MINUTES[n],
             Item::AutoOff => s.off = OFF_MINUTES[n],
             Item::Volume => s.volume = VOLUME_MAX - n as u8,
             // the language stays: the one who asks can read it
-            Item::Defaults if n == 0 => *s = Settings { lang: s.lang, ..Settings::DEFAULT },
+            Item::Defaults if n == 0 => *s = Settings { lang: s.lang, alarm: s.alarm, ..Settings::DEFAULT },
             Item::Format | Item::Defaults => {}
         }
     }
@@ -137,6 +147,11 @@ pub struct Setup {
     pub message: Option<&'static str>,
 }
 
+/// What the editor of the date starts from.
+fn start_time() -> DateTime {
+    clock::now().unwrap_or(DateTime { year: 2027, month: 1, day: 1, hour: 12, minute: 0, second: 0 })
+}
+
 /// The next place in a list of `n` for UP and DOWN, round the ends.
 pub fn step(at: usize, n: usize, key: Key) -> usize {
     match key {
@@ -147,6 +162,12 @@ pub fn step(at: usize, n: usize, key: Key) -> usize {
 }
 
 impl Setup {
+    /// The page with the date and time open, as from the Horloge page.
+    pub fn at_clock() -> Setup {
+        let at = ITEMS.iter().position(|&i| i == Item::Clock).unwrap_or(0);
+        Setup { at, top: (at + 1).saturating_sub(ROWS), setting: Some((fields(start_time()), 0)), ..Setup::default() }
+    }
+
     /// Returns false when the page is left.
     pub fn key(&mut self, key: Key, s: &mut Settings) -> bool {
         let item = ITEMS[self.at];
@@ -194,8 +215,7 @@ impl Setup {
                     self.top = self.top.clamp((self.at + 1).saturating_sub(ROWS), self.at);
                 }
                 Key::Shutter if item == Item::Clock => {
-                    let now = clock::now().unwrap_or(DateTime { year: 2027, month: 1, day: 1, hour: 12, minute: 0, second: 0 });
-                    self.setting = Some((fields(now), 0));
+                    self.setting = Some((fields(start_time()), 0));
                 }
                 Key::Shutter => self.popup = Some(item.choices(s).1),
                 Key::Back | Key::M => return false,
@@ -223,7 +243,7 @@ impl Setup {
                 theme::picture(frame, Pair::OnHue(colour), item.picture(), 24, 17, y + 11);
                 (Pair::InkOnWhite, y + 16)
             };
-            theme::text(frame, on, &TEXT, item.name(t), 52, y + 13);
+            theme::text(frame, on, &TEXT, item.name(s.lang), 52, y + 13);
             let value = match item {
                 Item::Clock => match clock::now() {
                     // the time does not fit beside the longest name; the date says whether it was set
@@ -279,7 +299,7 @@ impl Setup {
             let (w, h) = (220, 34 + 30 * rows + 8);
             let (x, y) = (50, (240 - h) / 2);
             panel(frame, colour, x, y, w, h);
-            theme::centred(frame, Pair::InkOnWhite, &TEXT, item.name(t), 160, y + 8);
+            theme::centred(frame, Pair::InkOnWhite, &TEXT, item.name(s.lang), 160, y + 8);
             for (row, (i, choice)) in choices.iter().enumerate().skip(top).take(POPUP_ROWS).enumerate() {
                 let y = y + 36 + 30 * row as i32;
                 let on = if i == n {

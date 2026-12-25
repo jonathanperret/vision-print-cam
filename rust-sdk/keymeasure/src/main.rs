@@ -2,7 +2,7 @@
 //!
 //! It asks for one thing at a time ("HOLD UP + BACK"), waits until something is pressed, gives the fingers 1.5 s to settle, then
 //! records for one second. At the end: the table, on the screen and in the log (`tools/apxd.py logs`), which wiring it fits, and a live
-//! page to try the decoder. SHUTTER there writes the table to the log again. POWER is never asked for; held 3 s at any time it turns
+//! page to try the decoder. SHUTTER there writes the table to the log again. POWER is never asked for; held 2 s at any time it turns
 //! the camera off. Nothing but the screen, the keys and the USB link is used.
 #![no_std]
 #![no_main]
@@ -107,7 +107,7 @@ struct App {
 }
 
 impl App {
-    /// The next reading. Serves the board while it waits, and ends the program when POWER alone is held for 3 s.
+    /// The next reading. Serves the board while it waits, and ends the program when POWER alone is held for 2 s.
     fn reading(&mut self) -> u16 {
         loop {
             apx::service();

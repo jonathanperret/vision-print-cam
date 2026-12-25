@@ -19,7 +19,7 @@ played it there yet, nor looked at the screen, heard it or printed. On the web p
 | UP | turbo while it lasts (it fills up again by itself, faster with slides and hops) | up |
 | SHUTTER | horn: whoever is close ahead moves over | start |
 | PRINT | from behind, or from the driver's seat | change the line |
-| POWER | pause; held 3 s (a gauge fills up): the end, back to the launcher if it started the game, or else off | |
+| POWER | pause; held 2 s (a gauge fills up): the end, back to the launcher if it started the game, or else off | |
 
 The vehicle accelerates by itself, because a second key beside UP is hard to read on this key ladder (`../drive/README.md`, "Two keys at once") and
 braking and steering together is not. With GAZ on `△`, UP is the accelerator and SHUTTER the turbo.

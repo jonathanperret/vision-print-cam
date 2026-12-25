@@ -23,7 +23,7 @@ One key at a time is enough.
 | BACK, M | steer left, right. With lane help, within 60 m of a junction: choose the way (arrow at the top; the other key takes it back) | change the line (M on ROULER, REMORQUAGE: choose) |
 | SHUTTER | horn | choose |
 | PRINT | from behind, or from the driver's seat | change the line |
-| POWER | menu; held 3 s: the end, back to the launcher if it started the game, or else off | |
+| POWER | menu; held 2 s: the end, back to the launcher if it started the game, or else off | |
 
 Menu: TRAJET (BALADE: just drive; LIVRAISONS: fetch a parcel, bring it to another street, an arrow points there), CONDUITE (AIDE DE VOIE:
 you with lane help; SANS AIDE: without; AUTOMATIQUE: the car drives by itself), LUMIÈRE (day, dusk, night, a whole day in twelve

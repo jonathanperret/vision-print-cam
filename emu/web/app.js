@@ -26,7 +26,7 @@ const PROGRAMS = {
         note: "The camera's own application, ours in place of the stock firmware's, in French (Réglages has the language): Up and Down arrows " +
               "(UP, DOWN) choose, Space (SHUTTER) opens, Left arrow (BACK) returns. Photo: Space takes a picture, Return (PRINT) switches " +
               "printing on or off, Right arrow (M) the other lens, Up and Down zoom. Voir shows the pictures and films, and Return prints one above the " +
-              "camera (its darkness curve is invented). Applications starts four games; Esc (POWER) held 3 s comes back from one. The memory card " +
+              "camera (its darkness curve is invented). Applications starts four games; Esc (POWER) held 2 s comes back from one. The memory card " +
               "is made up by the page: what is saved on it is forgotten at a restart. The picture reaches the emulated sensor in grey." },
     doom: { label: "DOOM", files: ["doom.elf"], card: { "APPS/doom.wad": "doom.wad" }, lab: PAPER, ladder: "own",
         note: "DOOM, the nine levels of the shareware episode, read from the memory card: any key opens the menu, Space chooses. Up and Down arrows (UP, DOWN) walk, Left and " +

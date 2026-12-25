@@ -5,7 +5,7 @@ use super::{AviError, le16, le32};
 use crate::card::{Card, CardError, File};
 use crate::jpeg::{IN_BYTES, Jpeg, Picture, Rect};
 use crate::time::Instant;
-use alloc::{vec, vec::Vec};
+use alloc::{boxed::Box, vec, vec::Vec};
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use jt5295::audio::{self, speaker};
 
@@ -14,7 +14,6 @@ const BLOCK: usize = 4096;
 
 #[repr(C, align(32))]
 struct Blocks([[u8; 2 * BLOCK]; 2]);
-static mut BLOCKS: Blocks = Blocks([[0; 2 * BLOCK]; 2]);
 static TAKEN: AtomicBool = AtomicBool::new(false);
 
 #[derive(Clone, Copy, Debug)]
@@ -169,7 +168,8 @@ struct Sound<'c> {
     rate: u32,
     channels: u32,
     /// The DMA reads them until `speaker::stop`, which `Player`'s drop calls.
-    blocks: &'static mut Blocks,
+    /// The speaker's DMA reads them: `Player`'s drop stops it before they go.
+    blocks: Box<Blocks>,
     /// Of each block: its first sample's number in the file and its samples (0: empty).
     start: [u64; 2],
     length: [usize; 2],
@@ -479,8 +479,15 @@ impl<'c> Player<'c> {
         let sound = match head.sound {
             Some((stream, rate, channels)) if audio::start().is_ok() => {
                 let file = card.open(path)?;
-                // SAFETY: TAKEN, set below, makes this the only reference.
-                let blocks = unsafe { &mut *&raw mut BLOCKS };
+                let layout = core::alloc::Layout::new::<Blocks>();
+                // SAFETY: the layout has a size, and zeros are Blocks.
+                let blocks = unsafe {
+                    let new = alloc::alloc::alloc_zeroed(layout).cast::<Blocks>();
+                    if new.is_null() {
+                        return Err(AviError::Memory);
+                    }
+                    Box::from_raw(new)
+                };
                 let cursor = Cursor { file, at, end, stream };
                 Some(Sound { cursor, pos: 0, left: 0, rate, channels, blocks, start: [0; 2], length: [0; 2], next: 0, read: 0, base: 0, running: false, done: false, ran_out: false, dry: 0 })
             }

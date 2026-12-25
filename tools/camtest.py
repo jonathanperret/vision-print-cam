@@ -11,7 +11,7 @@ A step per argument, or per line of a file (# starts a comment):
     key KEY [SECONDS]         press and let go (0.2 s); KEY: UP DOWN BACK M SHUTTER PRINT POWER, several as UP+PRINT
     hold KEY SECONDS          as key, for as long as that
     release                   let every key go
-                              POWER held 3 s or more switches a camera off: refused, unless --may-switch-off, or --home BUILD is given
+                              POWER held 2 s or more switches a camera off: refused, unless --may-switch-off, or --home BUILD is given
                               and the program running is another one (started from that one, POWER held goes back to it)
     wait-log TEXT [SECONDS]   until the log has TEXT, after what the last wait-log found (10 s)
     sleep SECONDS
@@ -266,7 +266,7 @@ class Test:
             self.request(INFO, patience=30)
         elif what in ('key', 'hold') and len(args) in (1, 2) and (what == 'key' or len(args) == 2):
             bits, seconds = self.keys(args[0]), float(args[1]) if len(args) == 2 else 0.2
-            if bits >> KEYS.index('POWER') & 1 and seconds >= 3 and not self.may_switch_off:
+            if bits >> KEYS.index('POWER') & 1 and seconds >= 2 and not self.may_switch_off:
                 self.may_hold_power()
             self.hold(bits, seconds)
         elif what == 'release' and not args:
@@ -325,7 +325,7 @@ def main():
     parser.add_argument('--who', default='', help='the name of the session, or "owner" (the camera\'s claim)')
     parser.add_argument('--out', type=Path, default=Path('camtest-out'), help='where pictures and logs go (camtest-out)')
     parser.add_argument('--emulator', type=Path, metavar='NAME.elf', help='run in the emulator, not on the camera')
-    parser.add_argument('--may-switch-off', action='store_true', help='allow POWER held 3 s or more')
+    parser.add_argument('--may-switch-off', action='store_true', help='allow POWER held 2 s or more')
     parser.add_argument('--home', metavar='BUILD', help='allow it too while the program running is not this build')
     parser.add_argument('--emu', default='', help='more options for the emulator, in one string')
     args = parser.parse_args()

@@ -18,7 +18,7 @@
     <div class="side left">
       <button class="key" data-key="1" title="Arrow up, W">UP</button>
       <button class="key" data-key="6" title="Arrow down, S">DOWN</button>
-      <button class="key power" data-key="0" title="Esc, P, Tab (held 3 s: power off)">POWER</button>
+      <button class="key power" data-key="0" title="Esc, P, Tab (held 2 s: power off)">POWER</button>
     </div>
     <div class="screen">
       <canvas id="screen" width="320" height="240"></canvas>
@@ -61,11 +61,11 @@
       <tr><td>Right, D</td><td>M</td></tr>
       <tr><td>Space, Ctrl</td><td>SHUTTER</td></tr>
       <tr><td>Return, E</td><td>PRINT</td></tr>
-      <tr><td>Esc, P, Tab</td><td>POWER (held 3 s: most programs switch off, and the emulator stops)</td></tr>
+      <tr><td>Esc, P, Tab</td><td>POWER (held 2 s: most programs switch off, and the emulator stops)</td></tr>
     </table>
     <p>The keys are one resistor ladder; for most programs here the key pressed last wins.</p>
     <p>DOOM (<a href="?prog=doom">?prog=doom</a>): on the title screen any key opens the menu, where UP/DOWN choose, SHUTTER or M enters, BACK returns and PRINT lowers a value. In the game UP/DOWN walk, BACK and M turn, SHUTTER fires, PRINT opens; POWER tapped: next weapon, held 0.65 s: menu.</p>
-    <p>Camera (<a href="?prog=camera">?prog=camera</a>): the application that takes the stock firmware's place on the camera, in Rust: photos, films, play back, printing, settings, and the games on its memory card. UP/DOWN choose, SHUTTER opens or takes the picture, BACK returns, PRINT prints or switches printing on, M changes lens. In a game, POWER held 3 s comes back to the camera. The card is made up by the page and forgotten at a restart.</p>
+    <p>Camera (<a href="?prog=camera">?prog=camera</a>): the application that takes the stock firmware's place on the camera, in Rust: photos, films, play back, printing, settings, and the games on its memory card. UP/DOWN choose, SHUTTER opens or takes the picture, BACK returns, PRINT prints or switches printing on, M changes lens. In a game, POWER held 2 s comes back to the camera. The card is made up by the page and forgotten at a restart.</p>
     <p>Rust hello (the menu next to the Restart button, or <a href="?prog=rust">?prog=rust</a>): a no_std Rust program draws text and shapes, then waits; SHUTTER makes it panic on purpose (red band; the message is in the console below).</p>
     <p>Rust demo (<a href="?prog=demo">?prog=demo</a>): a larger Rust program over a safe layer on the same SDK, five screens behind a menu: a fire effect, turning 3D shapes, ROCKS (a small game with sound), a key tester, information. UP/DOWN (arrows up/down) pick, SHUTTER (Space) opens, BACK (left arrow) returns to the menu; in ROCKS UP/DOWN steer and SHUTTER held fires.</p>
     <p>Pocket Dimensional 1000 (<a href="?prog=pd1000">?prog=pd1000</a>): Julien Dorra's photographic hunt, ported to the camera in Rust. Hold the reticle on a detailed thing that stands out until PRESENCE DETECTED, then SHUTTER (Space) develops the shot and shows its readings, and PRINT (Return) prints the receipt. Right arrow (M): English / French, held 1 s: sound; Left arrow (BACK) held 1 s: the other lens. The buttons under the camera choose what the emulated sensors see: your computer's camera, an animated test scene (the selfie lens sees a face), or a picture (choose two files and the selfie lens sees the second).</p>
