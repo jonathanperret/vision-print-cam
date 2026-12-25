@@ -31,6 +31,8 @@ questions. Read it before running anything. [HISTORY.md](HISTORY.md) tells how e
 | Keys | seven, on one resistor ladder |
 | Also | two image sensors, thermal printer, speaker, microphone, SD card slot, USB |
 
+**[Hardware reference](docs/hardware/README.md)**: the chip, its registers, the camera's parts and pins, and how each fact is known.
+
 It is a close relative of two cameras that already have an SDK and a DOOM port, which this work began from:
 
 - [matu6968/Action_Digital_Kids_Camera_DOOM](https://github.com/matu6968/Action_Digital_Kids_Camera_DOOM): the DOOM port;
