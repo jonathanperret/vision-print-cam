@@ -50,7 +50,8 @@ def config(path):
 
 def calibrate(name, values):
     keys, t = script()
-    log = emu(name, 'build/keycal.elf', round(t + 4.5, 1), '--sd', f'{OUT}/empty.img', '--sd-out', f'{OUT}/{name}.img', '--key-noise', '2', *keys, values=values)
+    log = emu(name, 'build/keycal.elf', round(t + 4.5, 1), '--sd', f'{OUT}/empty.img', '--sd-out', f'{OUT}/{name}.img', '--key-noise', '2', *keys,
+              *[x for i in range(8) for x in ('--shot', f'{2.45 + 2.7 * i + (.9 if i % 2 else 0):.2f}:{OUT}/{name}-step{i + 1}.png')], values=values)
     found = config(OUT / f'{name}.img')
     if not found:
         return problems.append(f'{name}: nothing on the card')
@@ -73,6 +74,16 @@ def wrong_key():
     log = emu('wrong', 'build/keycal.elf', round(t + 1, 1), '--shot', f'4:{OUT}/wrong-key.png', *keys)
     if 'KC UP = 131' not in log or 'KC saved: Err(NoCard)' not in log:
         problems.append('wrong: no calibration after a wrong key, or no word of the missing card')
+
+
+def skipped():
+    # UP alone where UP and M are asked for: computed, and said so
+    keys, t = script()
+    keys = keys[:keys.index('--key', 12)] + ['--key', '18.7:UP:31', '--key', '51.5:UP:2.1', '--key', '51.6:BACK:2']
+    log = emu('skipped', 'build/keycal.elf', 57, '--sd', f'{OUT}/empty.img', '--sd-out', f'{OUT}/skipped.img', *keys)
+    found = config(OUT / 'skipped.img') or {}
+    if 'KC UP+M not found' not in log or 'UP+M' in found or 'UP+BACK' not in found:
+        problems.append(f'skipped: a pair that was not held: {found}')
 
 
 def leave():
@@ -109,7 +120,7 @@ for name, files in [('doom-other', {'KEYS.CFG': ''.join(f'{k}={v}\n' for k, v in
         card.add(card.root, file, data)
     card.save(OUT / f'{name}.img')
 with ThreadPoolExecutor(3) as pool:
-    for job in [pool.submit(calibrate, 'other', OTHER), pool.submit(calibrate, 'usual', USUAL), pool.submit(wrong_key), pool.submit(leave)]:
+    for job in [pool.submit(calibrate, 'other', OTHER), pool.submit(calibrate, 'usual', USUAL), pool.submit(wrong_key), pool.submit(leave), pool.submit(skipped)]:
         job.result()
     jobs = [pool.submit(drive, *a) for a in [('drive-calibrated', 'other'), ('drive-straight', 'other'), ('drive-not', 'empty'), ('drive-not-straight', 'empty')]]
     jobs += [pool.submit(doom, *a) for a in [('doom-right', 'doom-other', 'M'), ('doom-left', 'doom-other', 'BACK'), ('doom-straight', 'doom-other'),

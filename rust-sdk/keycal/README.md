@@ -4,7 +4,8 @@ The seven keys share one analogue value ([`re/keys/README.md`](../../re/keys/REA
 these change the value by 15 and 7 counts out of 1023: on a second camera, whose resistors differ a little, the values measured on the first do not fit.
 In the emulator, a camera on which UP alone reads 128.5 instead of 131.4 loses M beside UP, or takes it for BACK (`check.py`).
 
-It asks for the six keys other than POWER, then UP with M and UP with BACK: eight steps of about three seconds. It then writes `/KEYS.CFG` on the card, a
+It asks for the six keys other than POWER, then UP with M and UP with BACK: eight steps of about three seconds, with arrows towards where the keys
+are. A pair not held properly within 30 seconds is computed from the single keys, and the last page says so (`?`). It then writes `/KEYS.CFG` on the card, a
 line `KEY=counts` for each, and shows a page to try the keys, with what a game finds now and what it found without the calibration. To do it
 again, start it again. POWER held 3 s leaves at any time; before the last step nothing is written.
 
@@ -14,6 +15,6 @@ one key at a time do not need it: they allow 29 counts.
 
 The file belongs to the camera but is on the card: a card moved to another camera brings the wrong calibration along.
 
-    cargo build && ./run_emu_checks.sh      # needs emu, drive and DOOM built; about 20 s; by hand only
+    cargo build && ./run_emu_checks.sh      # needs emu, drive and DOOM built; about 30 s; by hand only
 
-**Emulator only so far.**
+It started on the camera on 2026-12-25 and wrote its file, but the owner does not remember going through all the steps: to be done again.
