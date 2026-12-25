@@ -24,9 +24,9 @@ pub enum State {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Order {
     /// 240 x 320, as the panel is refreshed: held normally, its origin is at the top right, the lines go down and follow each other to the left.
-    /// The only order in which a picture sent from the tearing-effect event shows no tear.
     Panel,
-    /// 320 x 240, as the camera is held: from the top left, rows to the right.
+    /// 320 x 240, as the camera is held: from the top left, rows to the right. Sent by [`send`] the panel turns it, and it can show a tear;
+    /// by [`send_turning`] the compositor does, and it does not.
     Landscape,
 }
 impl Order {
@@ -223,6 +223,9 @@ const COEFFICIENTS: [[u32; 8]; 5] = [
     [0x4000_0000, 0, 0x4000_0000, 0, 0x4000_0000, 0, 0x4000_0000, 0],
 ];
 
+/// In 0xc818: the compositor's order 4 (bits 8 to 10; docs/hardware/soc/display.md).
+const QUARTER_LEFT: u32 = 4 << 8;
+
 fn engines_off() {
     fixed::write::<0xa800>(0);
     fixed::write::<0xc800>(0);
@@ -359,8 +362,16 @@ fn fail() {
 /// # Safety
 /// `luma` (`pitch * height` bytes) and `chroma` (half as many) stay as they are until the state is no longer [`State::Busy`].
 pub unsafe fn send(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
+    unsafe { transfer(LCD.get().order, false, x, y, width, height, luma, chroma, pitch) }
+}
+/// `turn`: the picture is [`Order::Landscape`] in memory, and the compositor turns it into the panel's order as it sends it.
+///
+/// # Safety
+/// As [`send`].
+#[allow(clippy::too_many_arguments)]
+unsafe fn transfer(order: Order, turn: bool, x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
     let l = LCD.get();
-    let (across, down) = l.order.size();
+    let (across, down) = order.size();
     let in_ram = |plane: u32, lines: u32| plane % 32 == 0 && (cache::RAM..cache::RAM_END).contains(&plane) && pitch * lines <= cache::RAM_END - plane;
     if l.state != State::Ready
         || width == 0
@@ -387,7 +398,9 @@ pub unsafe fn send(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chr
         let to = from + length - 1;
         [(from >> 8) as u8, from as u8, (to >> 8) as u8, to as u8]
     };
-    if !(command(0x36, &[l.order.madctl()]) && command(0x2a, &range(x, width)) && command(0x2b, &range(y, height)) && command(0x2c, &[])) {
+    // What the panel gets: turned, the picture's columns from the right one, each from the top.
+    let (panel, px, py, w, h) = if turn { (Order::Panel, y, PANEL_HEIGHT - x - width, height, width) } else { (order, x, y, width, height) };
+    if !(command(0x36, &[panel.madctl()]) && command(0x2a, &range(px, w)) && command(0x2b, &range(py, h)) && command(0x2c, &[])) {
         fail();
         return false;
     }
@@ -395,27 +408,28 @@ pub unsafe fn send(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chr
     settle();
     cache::clean(luma as u32, (pitch * height) as usize);
     cache::clean(chroma as u32, (pitch * height / 2) as usize);
-    let size = (height - 1) << 16 | (width - 1);
+    let (size, sent) = ((height - 1) << 16 | (width - 1), (h - 1) << 16 | (w - 1));
+    let first = if turn { width - 1 } else { 0 }; // the pixel sent first
     fixed::write::<0xa800>(0);
     fixed::write::<0xc800>(0);
     fixed::write::<0xa804>(0x0080_9f00);
     fixed::write::<0xc80c>(0);
-    fixed::write::<0xc810>(size);
-    fixed::write::<0xc820>(size);
-    fixed::write::<0xc828>(luma as u32);
-    fixed::write::<0xc830>(chroma as u32);
+    fixed::write::<0xc810>(sent);
+    fixed::write::<0xc820>(size); // as in memory
+    fixed::write::<0xc828>(luma as u32 + first);
+    fixed::write::<0xc830>(chroma as u32 + first);
     fixed::write::<0xc82c>(pitch / 4);
     fixed::write::<0xc834>(pitch / 4);
     // The scaler, one to one: without it the rows come out scrambled.
     fixed::write::<0xc920>(1 << 16);
     fixed::write::<0xc924>(1 << 16);
-    fixed::write::<0xc928>(size);
-    fixed::write::<0xc92c>(size);
-    fixed::write::<0xc818>(0x52081); // RGB565 out, from YUV, the scaler, the main picture alone
-    fixed::write::<0xa840>(width);
-    fixed::write::<0xa844>(height);
-    fixed::write::<0xa848>(width - 1);
-    fixed::write::<0xa84c>(height - 1);
+    fixed::write::<0xc928>(sent);
+    fixed::write::<0xc92c>(sent);
+    fixed::write::<0xc818>(0x52081 | if turn { QUARTER_LEFT } else { 0 }); // RGB565 out, from YUV, the scaler, the main picture alone
+    fixed::write::<0xa840>(w);
+    fixed::write::<0xa844>(h);
+    fixed::write::<0xa848>(w - 1);
+    fixed::write::<0xa84c>(h - 1);
     fixed::write::<0xa854>(width * height * 2 - 1);
     fixed::write::<0xa85c>(PACKING);
     fixed::write::<0xa868>(0);
@@ -442,6 +456,19 @@ pub unsafe fn send(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chr
 /// # Safety
 /// As [`send`].
 pub unsafe fn send_untorn(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
+    unsafe { untorn(LCD.get().order, false, x, y, width, height, luma, chroma, pitch) }
+}
+/// [`send_untorn`] for a picture that is [`Order::Landscape`] in memory, whatever the current order: the compositor turns it on the way, in the same time.
+///
+/// # Safety
+/// As [`send`].
+pub unsafe fn send_turning(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
+    unsafe { untorn(Order::Landscape, true, x, y, width, height, luma, chroma, pitch) }
+}
+/// # Safety
+/// As [`send`].
+#[allow(clippy::too_many_arguments)]
+unsafe fn untorn(order: Order, turn: bool, x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
     /// A whole picture's 12.1 ms (measured, docs/hardware/camera/screen.md), and 0.7 more for what the period and the event are off.
     const WHOLE: u32 = 397;
     const MARGIN: u32 = 24;
@@ -449,7 +476,7 @@ pub unsafe fn send_untorn(x: u32, y: u32, width: u32, height: u32, luma: *const 
     if state() != State::Ready {
         return false;
     }
-    let TeInfo { period_ticks: period, at, .. } = te_info();
+    let TeInfo { period_ticks: period, at, enabled, .. } = te_info();
     let since = || time::ticks().wrapping_sub(at);
     let at_event = period != 0 && (since() > 32768 || since() % period + SOON >= period);
     if period != 0 && !at_event {
@@ -459,8 +486,8 @@ pub unsafe fn send_untorn(x: u32, y: u32, width: u32, height: u32, luma: *const 
         }
     }
     LCD.with(|l| l.te.enabled = at_event);
-    let sent = unsafe { send(x, y, width, height, luma, chroma, pitch) };
-    LCD.with(|l| l.te.enabled = false);
+    let sent = unsafe { transfer(order, turn, x, y, width, height, luma, chroma, pitch) };
+    LCD.with(|l| l.te.enabled = enabled && l.te_misses < 3); // as set_te_sync left it
     sent
 }
 

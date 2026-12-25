@@ -295,11 +295,9 @@ impl Display {
         }
     }
 
-    /// How [`present`](Self::present) sends a frame. Without this (the default) the picture is rotated by the panel itself and sent at
-    /// once: the fastest, but the panel's refresh runs across it and a change shows a diagonal tear. With it, the picture is turned into
-    /// the panel's own order and sent from the panel's tearing-effect event, as the live pictures are: no tearing, but the turn has one
-    /// buffer only, so it waits for the transfer before it. For menus and other pages that are drawn on a change; a game that redraws
-    /// all the time loses frames. The first frame measures the panel's period, which takes about five refreshes.
+    /// How [`present`](Self::present) sends a frame. No picture tears either way. Without this (the default) the compositor turns the picture as it
+    /// sends it, and there are two buffers, so that the next is drawn meanwhile. With it, the CPU turns the picture, in one buffer, and it
+    /// goes out from the panel's tearing-effect event: slower. Kept for the menus that were tried on the camera with it.
     pub fn set_tear_free(&mut self, on: bool) {
         self.tear_free = on;
     }
@@ -372,9 +370,7 @@ impl Display {
             self.stats.dropped += 1;
             return false;
         }
-        if !core::mem::replace(&mut self.te_measured, true) {
-            lcd::set_te_sync(true);
-        }
+        self.measure_te();
         let luma = unsafe { (&raw const PLANES).cast::<u8>().add(self.cur * TURNED_SET) };
         let chroma = unsafe { luma.add(pitch * WIDTH) };
         // SAFETY: this set is not written before the picture after the next, which waits for this transfer.
@@ -404,16 +400,24 @@ impl Display {
         Some((cur, &mut planes.y[cur], &mut planes.vu[cur]))
     }
 
+    /// The first picture measures the panel's period, a tenth of a second.
+    fn measure_te(&mut self) {
+        if !self.te_measured && wait_idle() {
+            self.te_measured = lcd::set_te_sync(true);
+        }
+    }
+
     fn send_planes(&mut self, cur: usize) -> bool {
         let planes = unsafe { &mut *&raw mut PLANES };
         self.gauge = put_gauge(Layout::Plain, &mut planes.y[cur], &mut planes.vu[cur]);
         self.last = Last::None; // until this one is accepted
+        self.measure_te();
         let (luma, chroma) = unsafe { ((&raw const PLANES.y[cur]).cast::<u8>(), (&raw const PLANES.vu[cur]).cast::<u8>()) };
         let t1 = Instant::now();
         loop {
             lcd::set_order(Order::Landscape);
             // SAFETY: set `cur` is not written before the next picture, which is after this send has been accepted, and so after this transfer.
-            if unsafe { lcd::send(0, 0, WIDTH as u32, HEIGHT as u32, luma, chroma, WIDTH as u32) } {
+            if unsafe { lcd::send_turning(0, 0, WIDTH as u32, HEIGHT as u32, luma, chroma, WIDTH as u32) } {
                 break;
             }
             crate::service();
@@ -636,12 +640,14 @@ impl Display {
                 self.gauge = None;
             }
         }
-        let (width, height, pitch) = match layout {
-            Layout::Plain => (WIDTH, HEIGHT, WIDTH),
-            Layout::Turned => (HEIGHT, WIDTH, PANEL_PITCH),
-        };
+        let (luma, chroma) = (luma.as_ptr(), chroma.as_ptr());
         // SAFETY: the planes are static, and every present waits for this transfer before writing them.
-        unsafe { lcd::send(0, 0, width as u32, height as u32, luma.as_ptr(), chroma.as_ptr(), pitch as u32) };
+        unsafe {
+            match layout {
+                Layout::Plain => lcd::send_turning(0, 0, WIDTH as u32, HEIGHT as u32, luma, chroma, WIDTH as u32),
+                Layout::Turned => lcd::send(0, 0, HEIGHT as u32, WIDTH as u32, luma, chroma, PANEL_PITCH as u32),
+            }
+        };
     }
 
     pub fn stats(&self) -> DisplayStats {
