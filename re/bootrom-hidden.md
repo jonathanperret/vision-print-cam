@@ -115,7 +115,11 @@ card with an invalid flash**; what the flash routine returns for a bad header wa
 
 ## Still open
 
-- `0x100054`, `0x100070`, `0x100074` and `0x10006c`: probably data; their values, but for `0x10006c`'s, cannot be had this way.
+- `0x100054`, `0x100070`, `0x100074` and `0x10006c`: not understood. "Data" is doubtful: no program can read them as such. The KiB's own load at
+  `0x100088`, entered with r3 = the address less 4, gives the true words of the readable ROM and zeros for eight words of the KiB, these four
+  among them (`bootrom-hidden/inside.py`, camera, 2026-12-25). Nothing in the readable ROM jumps to them, holds their address or builds it, and nor
+  does the known code of the KiB. Left: words that nothing uses, words that something else than the CPU reads (a check of the ROM at the factory),
+  or a KiB that is hidden only once the ROM has started. None of the three has been tested.
 - `0x100058` and `0x100078`: change nothing and move on; `l.nop` or data, not told apart.
 - `0x10037c`: the write to the watchdog is deduced (r18 holds its value, another value in r18 restarted the camera), not seen in the register.
 - What the key registers `0x9268` and `0x9264` and bit 5 of `0x9000` do to what is read from the flash.
