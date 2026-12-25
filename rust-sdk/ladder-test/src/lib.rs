@@ -235,6 +235,42 @@ mod tests {
         }
     }
 
+    /// UP and two more, on the second camera: one key more or less each time, found soon, and nothing else on the way.
+    #[test]
+    fn two_beside_up() {
+        let (u, d, b, m, p) = (KeySet::UP, KeySet::DOWN, KeySet::BACK, KeySet::M, KeySet::PRINT);
+        let text = "UP=133\nDOWN=915\nBACK=512\nM=705\nSHUTTER=254\nPRINT=787.1\nUP+M=126\nUP+BACK=117.9\nUP+PRINT=127.8\nUP+DOWN=130.9\n";
+        let cal = Calibration::parse(text).unwrap();
+        let mut rng = Rng(31);
+        for (x, y) in [(m, p), (m, d), (b, m), (b, p), (b, d)] {
+            for (x, y) in [(x, y), (y, x)] {
+                let (one, two) = (u.with(x), u.with(x).with(y));
+                // how far the camera may be from what is computed for the three keys, in tenths of a count
+                for off in [-4i32, 0, 4] {
+                    let (mut slowest, mut wrong) = (0, 0);
+                    for _ in 0..1000 {
+                        let mut t = Decoder::new(&cal);
+                        for (i, keys) in [u, one, two, one, u].into_iter().enumerate() {
+                            let v = cal.value16(keys) as f64 / 16.0 + if keys == two { off as f64 / 10.0 } else { 0.0 };
+                            let was = t.keys();
+                            let got: Vec<_> = (0..40).map(|_| t.feed(core::array::from_fn(|_| (v + 0.8 * rng.unit()).round() as u16))).collect();
+                            let at = got.iter().position(|&k| k == keys).unwrap_or(40);
+                            slowest = slowest.max(at);
+                            wrong += (got[..at].iter().any(|&k| k != was) || got[at..].iter().any(|&k| k != keys)) as u32;
+                            assert!(i == 0 || at < 40, "{keys:?} never found, {off}");
+                        }
+                    }
+                    println!("UP, {x:?}, then {y:?}, {off} tenths off ({:.1}): found after {slowest} bursts at most; {wrong} of 5000 changes not clean", cal.value16(two) as f64 / 16.0);
+                    assert!(wrong < 50, "{two:?} {off}: {wrong}");
+                }
+            }
+        }
+        // without PRINT and DOWN beside UP in the calibration they are not looked for
+        let mut t = Decoder::new(&Calibration::parse(&text.replace("UP+DOWN=130.9\n", "")).unwrap());
+        hold(&mut t, 12, || 133);
+        assert_eq!(hold(&mut t, 24, || 112)[5], u.with(b));
+    }
+
     /// PRINT beside UP: only with a calibration that has it (the second camera, 2026-12-25), and then neither M nor DOWN is taken for it.
     #[test]
     fn print_beside_up() {
