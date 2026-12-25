@@ -309,6 +309,9 @@ pub struct Emu<H: Host> {
     pub rom_exec: bool,
     /// There is a BootROM (`load_rom`).
     pub(crate) rom_loaded: bool,
+    /// Tests only: another instruction at one address of the hidden KiB, to show what a word decides.
+    #[cfg(test)]
+    pub(crate) hidden_word: Option<(u32, u32)>,
     /// USB core registers read back what was last stored in them: a test (`fuzz/`) plays the controller. Off otherwise.
     pub usb_raw: bool,
     /// Stock-firmware mode: the extra peripheral models of stock.rs are consulted first. `None` for RAM launches,
@@ -424,6 +427,8 @@ impl<H: Host> Emu<H> {
             wdt_fed_pc: 0,
             panel: panel::Panel::new(),
             rom_exec: false,
+            #[cfg(test)]
+            hidden_word: None,
             rom_loaded: false,
             usb_raw: false,
             stock: None,

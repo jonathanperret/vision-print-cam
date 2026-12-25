@@ -124,6 +124,10 @@ impl<H: Host> Emu<H> {
             if pc == crate::stock::ROM_START && self.stock.is_none() {
                 elog!(self, "the BootROM's start-up is run by a program in RAM: without the models of a power-on (stock.rs)");
             }
+            #[cfg(test)]
+            if let Some((_, other)) = self.hidden_word.filter(|w| w.0 == pc) {
+                return other;
+            }
             return word;
         }
         match pc {

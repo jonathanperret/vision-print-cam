@@ -431,6 +431,8 @@ impl<H: Host> Emu<H> {
         let selected = self.sprv[0x9000] & 0x4000 == 0 && self.sprv[0x8344] >> 20 & 3 != 2;
         // The flash key, as measured on the camera (re/bootrom-hidden.md, "What the flash key does"): what comes in is XORed with the shift
         // register, bytes after a step, DMA words before it. Whether what is sent changes was not tried: here it does not, and makes no step.
+        // Only here: the BootROM sets the key around its reads of the card too (0x1019f0), whose data comes in by another controller (lab.rs).
+        // That data is not changed: measured on the camera (re/bootrom-hidden/cardkey.py).
         let key = self.sprv[0x9000] & 0x20 != 0;
         if value & 1 != 0 {
             let mut input = if selected { self.flash_byte(self.sprv[0x9250] & 255) } else { 0xff };
