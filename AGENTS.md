@@ -11,8 +11,8 @@ the long version of this file as of 2026-12-23), with a line here only if others
 
 ## Rules
 
-- **Nothing is written to the camera's flash without the owner's explicit go-ahead**, each time. So far
-  nothing has been. A RAM launch disappears at power-off; a flash write does not.
+- **Nothing is written to the camera's flash without the owner's explicit go-ahead**, each time. Written so
+  far, each time on the owner's yes: our camera application, on two cameras (2026-12-24 and 25; "Installed in the flash" below). A RAM launch disappears at power-off; a flash write does not.
   The stock firmware itself does write its settings sector, `0x1f8000`.
 - **Never put a file named `DestBin.bin` in a card's root folder**: the stock firmware would erase the whole flash at power-on and
   program the file in its place, with no check (`re/stock-updater.md`).
@@ -46,6 +46,16 @@ the long version of this file as of 2026-12-23), with a line here only if others
   stored on the flash may hold them: look before committing a new one.
 - Do not delete the owner's forks `gcc`, `binutils-gdb`, `picolibc`, `rustc_codegen_gcc` or their `vpc-*` tags: the published Rust
   toolchain release points to them for its sources (GPL).
+
+## Installed in the flash
+
+- Two 211646 (both with flash chip `5e4015`) start `rust-sdk/camera-app` (build `23bc932089652388`) by themselves: seen by the owner after a power off
+  and on. The first was given away; the second is the one at hand. The settings sector and the album are the stock ones, the stock photo frames are gone.
+- The installer, the restorer (**emulator only**), the starter and the notes are on the branch `check/flash-boot`, not on main:
+  `rust-sdk/flashwrite`, `rust-sdk/flashboot`, `re/flash-replacement.md`. The four-byte switch over stock code took without an erase, as did 16 test pages.
+- With our application in the flash the camera is no longer in stock mode after a restart. On BACK held at power-on the starter goes to the USB loader
+  (from the flash: emulator only).
+- The BootROM does not start from the card while the flash is valid (tried on the camera, by a restart and by a power-on, 2026-12-24).
 
 ## Hardware
 
@@ -159,6 +169,6 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 ## Not done
 
 - **The Rust drivers (2026-12-24) on the camera**: the "Ran" of the table is of the programs as built on the C SDK. List in `CAMERA-TESTS.md`.
-- Anything on the flash, so no start at power-on; reading the battery level.
+- Putting the stock firmware back on a real camera.
 - Whether the stock firmware can print a JPEG it did not take; what PE15 is (not the sensors, not the printer).
 - Seen once, unexplained: after an image was sent back to the loader, the loader stayed for more than 4 s instead of resetting.
