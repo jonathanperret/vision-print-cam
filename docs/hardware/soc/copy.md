@@ -11,7 +11,7 @@ Three equal channels, at `0x8900`, `0x8910` and `0x8920`; the stock firmware's r
 3. +c = bytes − 1: it goes.
 4. Wait for bit 1 of the control.
 
-Clean the source from the data cache first and drop the destination after. Used on the camera by [romread](../../../rust-sdk/romread) (it reads the ROM's hidden KiB as zeros, as the CPU does: M in [bootrom-hidden.md](../../../re/bootrom-hidden.md)). Speed against a loop of loads and stores, alignment
+Clean the source from the data cache first and drop the destination after. **They cannot read the BootROM** (M, [bootrom-hidden.md](../../../re/bootrom-hidden.md)). Speed against a loop of loads and stores, alignment
 and the longest length are unknown. There is no fill mode that we know of.
 
 ## Rotation engine

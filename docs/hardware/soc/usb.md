@@ -52,7 +52,7 @@ A loop that only sends was measured at 44 MB/s; what limits a program is the CPU
 
 ## The other controller
 
-`0xd800`–`0xd850`: the ROM has a second set of USB routines (`0x105c68`, line 29) for a controller with a command register (`0xd810`) in place of the MUSB's. It is chosen by bit 0 of the third factory word or the like (`0x1038cc`, not worked out).
+`0xd800`–`0xd850`: the ROM has a second set of USB routines (`0x105c68`, line 29) for a controller with a command register (`0xd810`) in place of the MUSB's. The loader starts and watches both: it serves the first when bits 31:30 of `0x9840` are 0, the second when bits 9:8 of `0xd800` are (`0x1038cc`, F). Whether this camera's connector is on the second, or on nothing, is not known.
 `0xd840`–`0xd850` copy a packet between two addresses: control, address, address, length less one, and bit 0 of `0xd844` when done (F). The stock firmware has the copy routine; no caller was found.
 
 ## Traps

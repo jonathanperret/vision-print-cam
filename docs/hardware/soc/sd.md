@@ -61,7 +61,7 @@ Writing (24, 25) goes the other way round: command first, then the DMA, then wai
 
 ## Rates
 
-Bus at 48 MHz on one line: 6 MB/s. Seen on other cameras with a 2 GB card: 5.3 MB/s reading many sectors, 0.8 MB/s single ones at random, 1.2 to 2 MB/s writing in one go, 0.26 MB/s with a command for each sector (O). On this camera: used every day, not measured with care.
+Bus at 48 MHz on one line: 6 MB/s. Seen on another camera with a 2 GB card: 5.3 MB/s reading many sectors, 0.8 MB/s single ones at random, 1.2 to 1.9 MB/s writing in one go, 0.26 MB/s with a command for each sector (O). On this camera: used every day, not measured with care.
 
 ## Traps
 

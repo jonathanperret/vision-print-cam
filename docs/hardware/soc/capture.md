@@ -53,6 +53,6 @@ After an error the stock handler, and ours, does this: bit 4: bits 27:26 of `0xb
 
 ## Traps
 
-- **The stock firmware stops for good after about a hundred errors in a row** (`0x0202f0fc`): a program that starts it with a wrong clock or pin sees a frozen camera.
+- **The stock firmware stops for good after more than 100 errors with no good event between them** (`0x0202f0f0`–`0x0202f0fc`): a program that starts it with a wrong clock or pin sees a frozen camera.
 - Stop the block before the RAM is reused: clear bit 31 of `0xb014` and bit 0 of `0xb000`.
 - 640 x 480 at 12 pictures a second is what the sensors give with the stock table, not a limit of the block, which is unknown.

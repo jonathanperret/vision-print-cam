@@ -48,7 +48,7 @@ How a program can tell which of these it was: [soc/boot.md](../soc/boot.md#which
 
 ## Turning off
 
-Wait until POWER is let go, else it starts again. Stop the watchdog. Clear bit 5 of `54`; `44` = `10`; `42` = `e0`; `40` = `02` (F `0x0200ad7c`; M). With the cable in, the supply may stay and the CPU go on running: the program should then stay dark and wait. The reset button in its hole works when nothing else does.
+Wait until POWER is let go, else it starts again. Stop the watchdog. Clear bit 5 of `54`; `44` = `10`; `42` = `e0`; `40` = `02` (M). In this camera's stock firmware: `0x0200c7b4`–`0x0200c840`, which first closes the clock gates and does `54`, `44`, `42`, `40` (F). `0x0200ad7c`, which some of our comments give, is the place in another camera's firmware. With the cable in, the supply may stay and the CPU go on running: the program should then stay dark and wait. The reset button in its hole works when nothing else does.
 
 ## The clock
 

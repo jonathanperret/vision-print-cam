@@ -25,7 +25,7 @@ Sending a frame, engines idle (M):
 | 8 | `0xa800` = `11`, `0xc800` = 3, `0xa800` = `13`: it goes |
 | 9 | done when bits 31 and 3 of `0xa804` and bit 0 of `0xc80c` are 1. Then `0xc800`, `0xc818`, planes, `0xc80c` = 0, `0xa804` = `00800800` |
 
-320 x 240 takes some 19 ms at this camera's bus speed. The CPU is free meanwhile. **Bit 7 of `0xc818`, the scaler, is needed even at 1 to 1**: without it the rows come out scrambled (O, and kept).
+A full frame takes about 12 ms at this camera's bus speed (M: 165 in 2 s one after the other, [interrupts.md](../../../re/interrupts.md)). The CPU is free meanwhile. **Bit 7 of `0xc818`, the scaler, is needed even at 1 to 1**: without it the rows come out scrambled (O, and kept).
 
 ## The scaler
 
@@ -77,7 +77,7 @@ The panel refreshes itself from its memory, and tells when it starts over by its
 2. Wait for bit 4 of `0xa804`, at most 40 ms.
 3. `0xa800` = `33`.
 
-Or let the interrupt do step 3, as the stock firmware does. On this camera an event comes every 19.04 ms (M), and a full frame takes just less.
+Or let the interrupt do step 3, as the stock firmware does. On this camera an event comes every 19.04 ms (M), and a full frame takes about 12.
 
 ## Single bytes
 

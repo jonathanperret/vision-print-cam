@@ -268,7 +268,7 @@ Written once at the stock start from a table at `0x0206a20c`. That they decide w
 
 | Register | What | Seen | Used by | Known |
 |---|---|---|---|---|
-| `9840` | **Transceiver control**: many bits, set in steps (`0x0202cee8` from `21307400`; ROM `0x105d20`). Bits 0, 2, 18, 19 cleared to let go of the bus | – | R rw, S rw, P rw | F, ? · [core.rs](../../../rust-sdk/jt5295/src/usb/core.rs) |
+| `9840` | **Transceiver control**: many bits, set in steps (`0x0202cee8` from `21307400`; ROM `0x105d20`). Bit 8 set by the ROM if bit 0 of the third factory word is 1. 31:30 read 0 when the ROM may serve this controller (`0x1038cc`). Bits 0, 2, 18, 19 cleared to let go of the bus | – | R rw, S rw, P rw | F, ? · [core.rs](../../../rust-sdk/jt5295/src/usb/core.rs) |
 | `9844` | **Packet to send**: 12:0 length, bit 13 + n endpoint n. Read: bit 19 + n which of the two buffers is next for sending on n; 26 for receiving on 1 | – | S w, P rw | O, F · [usb-musb.md](../../../re/soc/usb-musb.md) |
 | `984c` | Endpoint 0: address of its packets, `8000` | – | R w, S w, P w | F, O · [usb-musb.md](../../../re/soc/usb-musb.md) |
 | `9850`, `9858`, `9860`, `9868` | Endpoints 1–4: address of the packets **to** the computer | – | R w, S w | F, O · [usb-musb.md](../../../re/soc/usb-musb.md) |

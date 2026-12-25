@@ -12,7 +12,7 @@ CPU of that size could not do in time: scaling, JPEG, sending pictures to a scre
 | Caches | 8 KiB for data, 8 KiB for code | M |
 | RAM | 4 MiB, a separate chip or die at `0x02000000` | M |
 | On-chip RAM | the low end from 0, as fast as the cache; tables of the JPEG blocks and of the compositor | M F · [memory-map.md](memory-map.md) |
-| BootROM | 18 KiB at `0x00100000`, starts from flash, card or USB | M F · [boot.md](boot.md) |
+| BootROM | 26.5 KiB used, at `0x00100000`, starts from flash, card or USB | M F · [boot.md](boot.md) |
 | Pins | five banks of 16 with pulls and interrupts | F · [gpio.md](gpio.md) |
 | Interrupts | 32 lines, two vectors | M · [interrupts.md](interrupts.md) |
 | Timers | four, one of them on the 32768 Hz oscillator; a free counter; a watchdog | M F · [timers.md](timers.md) |

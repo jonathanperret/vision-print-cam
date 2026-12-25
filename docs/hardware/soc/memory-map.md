@@ -6,7 +6,7 @@ One address space of 32 bits for code and data. **The blocks' registers are not 
 |---|---|---|---|
 | above `0x02400000` | | nothing known. A load from `0x7ffffff0` stops the CPU for good. The bootstrap has a branch for a chip of 8 MiB, up to `0x027fffff` | M, F |
 | `0x02000000`–`0x023fffff` | 4 MiB | **RAM**, a chip of its own. Cached | M |
-| `0x00100000`–`0x001047ff` | 18 KiB | **BootROM**. Its first KiB runs but reads as zeros; the copy channels cannot read the ROM at all | M |
+| `0x00100000`–`0x001069ff` | 26.5 KiB | **BootROM**. Zeros from there to `0x0010ffff` in the [dump](../../../dumps/README.md). Its first KiB runs but reads as zeros; the copy channels cannot read the ROM at all | M |
 | `0x00066000`–`0x00066cff` | | tables of the JPEG block: encoder `0x66000`, `0x66800`, decoder `0x66400` | M |
 | `0x00064000`–`0x000648ff` | | tables of the second JPEG block | F |
 | `0x00050800`–`0x00050dff` | 3 x 512 | gamma tables of the compositor | F |

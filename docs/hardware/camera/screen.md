@@ -35,10 +35,10 @@ The others of the set-up table (31 commands with those above, flash `0x7e884`; c
 | What | Value | Known |
 |---|---|---|
 | Panel's own refresh, from one tearing event to the next | 624 / 32768 s = 19.04 ms, 52.5 Hz | M |
-| Sending a full frame | 18.8 to 20 ms | M |
+| Sending a full frame | 12.1 ms: 165 one after the other in 2 s ([interrupts.md](../../../re/interrupts.md)). A game's log says 14.3 with the program's own delays ([drive](../../../rust-sdk/drive/README.md)) | M |
 | Line being refreshed | cannot be read | ? |
 
-So a full frame each refresh is the most, and only just; smaller windows take less time.
+So a full frame fits in each refresh, with some 7 ms to spare. The emulator takes 18.8 ms, fitted to another board, and a comment in our driver says 20: neither is this camera.
 
 ## Backlight
 
