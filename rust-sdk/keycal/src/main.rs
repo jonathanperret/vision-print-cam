@@ -94,7 +94,8 @@ impl Reads {
 }
 
 /// An arrow at the edge of the screen, towards where the key is on the camera (positions from emu/web/style.css, which has them from a picture
-/// of it): the lowest keys are level with the screen's lower edge, SHUTTER is on top, beyond its right corner.
+/// of it): the lowest keys are level with the screen's lower edge, SHUTTER is on top, 69 degrees up from
+/// its right corner (emu/web/camera.png: 148 to the right and 389 up from the arrow's tip).
 fn arrow(f: &mut Frame, key: Key, colour: Idx) {
     let fill = PrimitiveStyle::with_fill(colour);
     let (left, y) = match key {
@@ -105,8 +106,8 @@ fn arrow(f: &mut Frame, key: Key, colour: Idx) {
         Key::M => (false, 150),
         Key::Print => (false, 225),
         Key::Shutter => {
-            let _ = Triangle::new(Point::new(317, 2), Point::new(289, 6), Point::new(313, 30)).into_styled(fill).draw(f);
-            let _ = Line::new(Point::new(302, 17), Point::new(280, 39)).into_styled(PrimitiveStyle::with_stroke(colour, 11)).draw(f);
+            let _ = Triangle::new(Point::new(312, 2), Point::new(291, 18), Point::new(317, 28)).into_styled(fill).draw(f);
+            let _ = Line::new(Point::new(304, 22), Point::new(296, 45)).into_styled(PrimitiveStyle::with_stroke(colour, 11)).draw(f);
             return;
         }
     };
