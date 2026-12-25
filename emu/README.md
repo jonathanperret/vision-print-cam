@@ -77,7 +77,7 @@ ROM's own loop tries the start-up sources in turn; the log names each (`BootROM:
 | Flash | Card (`--sd`) | What happens here |
 |---|---|---|
 | valid | any | source 5, the flash, starts, as on the camera |
-| invalid (`--no-flash`, or `--flash` with no `BLDR` header) | with the same header in its first sector or at the start of a partition | 5, 4 (the flash again), 3 (the flash on other pins), 2: the card starts. **Not seen on a camera**: it is what the ROM's code does here |
+| invalid (`--no-flash`, or `--flash` with no `BLDR` header) | with the same header in its first sector (tried with the stock flash image as the card; the ROM also looks at the start of each partition and finds it there, but this image then asks for the card's sector 1, not the partition's, and hangs) | 5, 4 (the flash again), 3 (the flash on other pins), 2: the card starts. **Not seen on a camera**: it is what the ROM's code does here |
 | invalid | none, or nothing to start on it | 5, 4, 3, 2, 1: the USB loader, which waits. The whole way was **not seen on a camera** either |
 
 `--restart` goes the same way after a watchdog reset that a program asks for. `--boot-card` goes straight to the card's routine, whatever is in the flash (not what the camera does).
