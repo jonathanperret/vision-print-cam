@@ -59,6 +59,11 @@ Seen on the camera:
   registers held (tried at `0x54`), because what `l.rfe` takes is not in them: with SPR `0x40` pointed at a routine of ours in RAM each goes there,
   for three addresses, like an `l.rfe` of ours in RAM; a run without `l.rfe` does not. After an `l.rfe` SPR `0x40` reads `0x100010`, the entry of
   the start-up, so the earlier runs were sent there (inferred). Why the watchdog brought the camera back from `0x54` and not from `0x74` is not known.
+- **Exact words, where the effect does not give every bit.** "Sure" in the listing is about the effect. A jump uses all its bits, so the zero words and
+  `0x10006c` (`0x0400fb7b`) are known exactly. `l.rfe` and `l.nop` have bits that change nothing, so these are guesses. In the readable ROM the one
+  `l.rfe` in code (`0x104944`) is `0x24000000`, the word after it is `0x15000000`, and all six `l.nop` are `0x15000000`. Hence:
+  `0x100054` and `0x100074`: `0x24000000`, very likely; `0x100058` and `0x100078`, each just after an `l.rfe`: `0x15000000`, very likely;
+  `0x100070`, before one: `0x15000000`, plausible only. Running them cannot confirm it.
 - A zero word is `l.j` to itself: a run entered there stays there however long the timer. The words listed as zero were each seen to do so;
   `0x100058`, `0x100070` and `0x100078` move on to the next word and change nothing: no register, flag or memory, and none of 184 of the chip's
   special registers (`bootrom-hidden/regcmp.py`, camera, 2026-12-25; the same comparison sees the write of `0x1001c8`). Nor SPR `0x40`: a run
