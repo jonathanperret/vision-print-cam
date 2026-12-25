@@ -68,6 +68,8 @@ def calibrate(name, values):
     print_too = values is SECOND
     if ('UP+PRINT' in found) != print_too or ('UP+PRINT is not clear' in log) == print_too:
         problems.append(f'{name}: UP+PRINT kept or not, wrongly: {found}')
+    if name == 'second' and 'UP+PRINT = 128' not in log:
+        problems.append('second: UP+PRINT not measured')
     doom = [b for _, b, _ in tried]
     if ('UP+PRINT' in doom) != print_too or 'UP+M+SHUTTER' not in doom or 'UP+M' not in doom:
         problems.append(f'{name}: found by DOOM: {doom}')

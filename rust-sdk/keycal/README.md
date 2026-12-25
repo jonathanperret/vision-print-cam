@@ -5,11 +5,11 @@ these change the value by 15 and 7 counts out of 1023: on a second camera, whose
 In the emulator, a camera on which UP alone reads 128.5 instead of 131.4 loses M beside UP, or takes it for BACK (`check.py`).
 
 It asks for the six keys other than POWER, then UP with M, with BACK and with PRINT: nine steps of about three seconds, with arrows towards where the keys
-are. A pair not held properly within 30 seconds is computed from the single keys, and the last page says so (`?`). UP with PRINT
-is 2 counts from UP with M: it is kept only if their readings do not come closer (`x` on the last page if they do), and the games look for PRINT beside UP only
+are. A pair not held properly within 30 seconds is computed from the single keys, and the last page says so. UP with PRINT
+is 2 counts from UP with M: it is kept only if the sums of four readings, which the games look at, stay a count apart (else the last page says so), and the games look for PRINT beside UP only
 then. It then writes `/KEYS.CFG` on the card, a
-line `KEY=counts` for each, and shows a page to try the keys: what the driving games find (two keys at most), what DOOM finds (three in some cases), and what the driving games
-found without the calibration. To do it
+line `KEY=counts` for each, and shows a page to try the keys, whose arrows fill for
+those found (`apx::together`, as in DOOM; the driving games tell two at most). The log also has what the driving games find, with the calibration and without. To do it
 again, start it again. POWER held 3 s leaves at any time; before the last step nothing is written.
 
 `apx::multikeys::calibration()` (feature `card`) reads the file; without it, or if it makes no sense, a program uses the first camera's values. **Sunday

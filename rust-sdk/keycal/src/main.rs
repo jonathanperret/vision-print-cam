@@ -6,7 +6,7 @@
 
 extern crate alloc;
 
-use alloc::{format, string::String, string::ToString};
+use alloc::{format, string::String, string::ToString, vec::Vec};
 use apx::{
     Board, Frame, Key,
     card::{Card, CardError, Mode},
@@ -22,14 +22,13 @@ use drive_core::{BesideUp, Held};
 use embedded_graphics::{
     mono_font::{MonoFont, ascii::{FONT_6X10, FONT_9X15, FONT_10X20}},
     prelude::*,
-    primitives::{Line, PrimitiveStyle, Rectangle, Triangle},
+    primitives::{Polyline, PrimitiveStyle, Rectangle, Triangle},
 };
 
 const BG: Idx = Idx(0);
 const INK: Idx = Idx(1);
 const TITLE: Idx = Idx(2);
 const DIM: Idx = Idx(3);
-const BAR: Idx = Idx(4);
 /// Two shades from the background to each colour of text, for the keys' icons.
 const INK_ICON: keyicon::Shades<Idx> = [Idx(5), Idx(6), INK];
 const TITLE_ICON: keyicon::Shades<Idx> = [Idx(7), Idx(8), TITLE];
@@ -47,9 +46,9 @@ const PAIR_MS: u32 = 30_000;
 
 const SINGLE: [Key; 6] = [Key::Up, Key::Down, Key::Back, Key::M, Key::Print, Key::Shutter];
 const WITH_UP: [Key; 3] = [Key::M, Key::Back, Key::Print];
-/// UP with PRINT is kept only if its lowest reading is this far above the highest of UP with M, 2 counts apart: else a game would turn when PRINT is
-/// pressed. On the first camera the two overlap.
-const CLEAR: u16 = 2;
+/// UP with PRINT is kept only if it stays this far above UP with M, in sums of four readings, which is what the games look at: one count. Else a game
+/// would turn when PRINT is pressed. On the first camera the two overlap; on the second, 126 and 128, with a 127 now and then.
+const CLEAR: u16 = 4;
 const STEPS: usize = SINGLE.len() + WITH_UP.len();
 
 /// The key's icon and name; M's icon says it all.
@@ -107,33 +106,35 @@ impl Reads {
 
 /// An arrow at the edge of the screen, towards where the key is on the camera (positions from emu/web/style.css, which has them from a picture
 /// of it): the lowest keys are level with the screen's lower edge, SHUTTER is on top, 69 degrees up from
-/// its right corner (emu/web/camera.png: 148 to the right and 389 up from the arrow's tip).
-fn arrow(f: &mut Frame, key: Key, colour: Idx) {
-    let fill = PrimitiveStyle::with_fill(colour);
-    let (left, y) = match key {
-        Key::Up => (true, 62),
-        Key::Down => (true, 150),
-        Key::Power => (true, 225),
-        Key::Back => (false, 62),
-        Key::M => (false, 150),
-        Key::Print => (false, 225),
-        Key::Shutter => {
-            let _ = Triangle::new(Point::new(312, 2), Point::new(291, 18), Point::new(317, 28)).into_styled(fill).draw(f);
-            let _ = Line::new(Point::new(304, 22), Point::new(296, 45)).into_styled(PrimitiveStyle::with_stroke(colour, 11)).draw(f);
-            return;
-        }
+/// its right corner (emu/web/camera.png: 148 to the right and 389 up from the arrow's tip). An outline, or full for a key that is
+/// held: no two colours to tell apart.
+fn arrow(f: &mut Frame, key: Key, full: bool) {
+    // the tip, then round the arrow, back to the tip
+    let side = |left: bool, y: i32| {
+        [(2, 0), (24, -14), (24, -5), (46, -5), (46, 5), (24, 5), (24, 14), (2, 0)].map(|(x, dy)| Point::new(if left { x } else { 319 - x }, y + dy))
     };
-    // drawn for the left, and mirrored
-    let x = |x: i32| if left { x } else { 319 - x };
-    let _ = Triangle::new(Point::new(x(2), y), Point::new(x(24), y - 14), Point::new(x(24), y + 14)).into_styled(fill).draw(f);
-    let _ = Rectangle::with_corners(Point::new(x(24), y - 5), Point::new(x(46), y + 5)).into_styled(fill).draw(f);
+    let p = match key {
+        Key::Up => side(true, 62),
+        Key::Down => side(true, 150),
+        Key::Power => side(true, 225),
+        Key::Back => side(false, 62),
+        Key::M => side(false, 150),
+        Key::Print => side(false, 225),
+        Key::Shutter => [(312, 2), (291, 18), (300, 21), (293, 38), (302, 41), (309, 24), (317, 28), (312, 2)].map(|(x, y)| Point::new(x, y)),
+    };
+    if full {
+        for t in [[p[0], p[1], p[6]], [p[2], p[3], p[4]], [p[2], p[4], p[5]]] {
+            let _ = Triangle::new(t[0], t[1], t[2]).into_styled(PrimitiveStyle::with_fill(TITLE)).draw(f);
+        }
+    }
+    let _ = Polyline::new(&p).into_styled(PrimitiveStyle::with_stroke(TITLE, 2)).draw(f);
 }
 
-/// A key's mean, in sixteenths, and its lowest and highest reading.
+/// A key's mean, in sixteenths, and the lowest and highest sum of four readings one after the other.
 struct Reading {
     mean: u16,
-    low: u16,
-    high: u16,
+    low4: u16,
+    high4: u16,
 }
 
 struct App {
@@ -169,10 +170,10 @@ impl App {
         centred(f, head, 62, &FONT_9X15, INK_ICON);
         centred(f, &what, 98, &FONT_10X20, TITLE_ICON);
         for key in Key::ALL.into_iter().filter(|&k| keys.held(k)) {
-            arrow(f, key, if done > 0 { BAR } else { TITLE });
+            arrow(f, key, done > 0);
         }
         let _ = Rectangle::new(Point::new(60, 143), Size::new(200, 14)).into_styled(PrimitiveStyle::with_stroke(DIM, 1)).draw(f);
-        let _ = Rectangle::new(Point::new(62, 145), Size::new(196 * done.min(100) / 100, 10)).into_styled(PrimitiveStyle::with_fill(BAR)).draw(f);
+        let _ = Rectangle::new(Point::new(62, 145), Size::new(196 * done.min(100) / 100, 10)).into_styled(PrimitiveStyle::with_fill(TITLE)).draw(f);
         centred(f, foot, 186, &FONT_9X15, INK_ICON);
         centred(f, "HOLD ⏻ 3 S: LEAVE, NOTHING SAVED", 222, &FONT_6X10, DIM_ICON);
         self.board.display.present(&self.board.frame);
@@ -195,6 +196,7 @@ impl App {
         // since when the reading is steady and likely; then sum, count, lowest and highest of the recording
         let mut steady: Option<Instant> = None;
         let (mut sum, mut count, mut low, mut high) = (0u32, 0u32, u16::MAX, 0u16);
+        let (mut low4, mut high4) = (u16::MAX, 0u16);
         let (mut drawn, mut shown) = (Instant::now(), (0, false));
         loop {
             let raw = self.reading();
@@ -210,10 +212,13 @@ impl App {
             if !still || !likely {
                 steady = None;
                 (sum, count, low, high) = (0, 0, u16::MAX, 0);
+                (low4, high4) = (u16::MAX, 0);
             } else if steady.get_or_insert_with(Instant::now).ms_since() >= SETTLE_MS {
                 sum += raw as u32;
                 count += 1;
                 (low, high) = (low.min(raw), high.max(raw));
+                let four = (1..=4).map(|i| window[(n - i) % WINDOW]).sum::<u16>();
+                (low4, high4) = (low4.min(four), high4.max(four));
             }
             let ms = steady.map_or(0, |t| t.ms_since());
             if ms >= SETTLE_MS + RECORD_MS && count > 0 {
@@ -221,7 +226,7 @@ impl App {
                 println!("KC {} = {} ({low} to {high}, {count} readings; expected {})", plain(keys), tenths(mean), tenths(expected));
                 // the full bar; it stays while the card is written after the last step
                 self.ask(step, head, keys, if step + 1 == STEPS { "SAVING..." } else { "DONE" }, 100);
-                return Some(Reading { mean, low, high });
+                return Some(Reading { mean, low4, high4 });
             }
             if within.is_some_and(|w| pressed.is_some_and(|t| t.ms_since() > w)) && steady.is_none() {
                 println!("KC {} not found: last {}, expected {}", plain(keys), tenths(mean16 as u16), tenths(expected));
@@ -258,9 +263,12 @@ impl App {
             let keys = KeySet::UP.with(KeySet::of(key));
             let Some(r) = self.measure(SINGLE.len() + i, keys, computed.value16(keys), PLAUSIBLE_TOGETHER16, Some(PAIR_MS)) else { continue };
             if key == Key::M {
-                m_high = Some(r.high);
+                m_high = Some(r.high4);
             }
-            if key == Key::Print && m_high.is_none_or(|m| r.low < m + CLEAR) {
+            if key == Key::Print && m_high.is_none() {
+                continue; // nothing to compare it with: as if not measured
+            }
+            if key == Key::Print && m_high.is_some_and(|m| r.low4 < m + CLEAR) {
                 println!("KC UP+PRINT is not clear of UP+M: not kept");
                 measured[i] = Pair::Unclear;
                 continue;
@@ -315,7 +323,6 @@ pub extern "C" fn main() -> i32 {
     p.set(1, Rgb::new(232, 236, 242));
     p.set(2, Rgb::new(250, 212, 72));
     p.set(3, Rgb::new(140, 150, 170));
-    p.set(4, Rgb::new(90, 214, 120));
     for shades in [INK_ICON, TITLE_ICON, DIM_ICON] {
         keyicon::palette_shades(&mut p, shades[0].0, BG.0, shades[2].0);
     }
@@ -330,16 +337,23 @@ pub extern "C" fn main() -> i32 {
         println!("KC {line}");
     }
 
-    let usual = Calibration::FIRST_CAMERA;
-    let (mut with, mut without) = (Reads::new(&cal), Reads::new(&usual));
+    // what is shown is found with `together`, which tells the most apart; the log has the driving games' way too, and theirs without the calibration
+    let (mut with, mut without) = (Reads::new(&cal), Reads::new(&Calibration::FIRST_CAMERA));
     let message = match saved {
-        Ok(()) if measured.contains(&Pair::Computed) => "SAVED, NOT ALL MEASURED".into(),
+        Ok(()) if measured.contains(&Pair::Computed) => "SAVED".into(),
         Ok(()) => "SAVED ON THE CARD".into(),
         Err(CardError::NoCard) => "NOT SAVED: NO CARD".into(),
         Err(e) => format!("NOT SAVED: {e:?}"),
     };
-    let up_and = |key: Key| KeySet::UP.with(KeySet::of(key));
-    let rows = SINGLE.map(KeySet::of).into_iter().chain(WITH_UP.map(up_and));
+    // what a pair's step has to be told of
+    let notes: Vec<String> = WITH_UP.into_iter().zip(measured).filter_map(|(key, m)| {
+        let pair = format!("{} + {}", Icon::from(Key::Up).marker(), Icon::from(key).marker());
+        match m {
+            Pair::Measured => None,
+            Pair::Computed => Some(format!("{pair} NOT MEASURED")),
+            Pair::Unclear => Some(format!("{pair} CANNOT BE TOLD FROM {} + {}", Icon::from(Key::Up).marker(), Icon::M.marker())),
+        }
+    }).collect();
     let mut drawn = Instant::now();
     let mut shown = None;
     app.wait_idle();
@@ -357,30 +371,25 @@ pub extern "C" fn main() -> i32 {
         (shown, drawn) = (Some(now), Instant::now());
         let f = &mut app.board.frame;
         let _ = f.clear(BG);
-        text(f, &message, 10, 6, &FONT_10X20, if saved.is_ok() { TITLE_ICON } else { INK_ICON });
-        text(f, "THIS CAMERA (FIRST CAMERA)", 10, 30, &FONT_6X10, DIM_ICON);
-        for (i, keys) in rows.clone().enumerate() {
-            // a pair that was not measured, or is too near another, is marked
-            let mark = match i.checked_sub(SINGLE.len()).map(|i| measured[i]) {
-                Some(Pair::Computed) => "?",
-                Some(Pair::Unclear) => "x",
-                _ => "",
-            };
-            let line = format!("{:<6}({})", format!("{}{mark}", tenths(cal.value16(keys))), tenths(usual.value16(keys)));
-            let (x, y) = (10 + 150 * (i as i32 / 5), 43 + 14 * (i as i32 % 5));
-            // the pairs as icons alone, there is no room for their names
-            let name = if keys.count() > 1 { Key::ALL.into_iter().filter(|&k| keys.held(k)).map(|k| Icon::from(k).marker()).collect() } else { names(keys) };
-            text(f, &name, x, y, &FONT_6X10, INK_ICON);
-            text(f, &line, x + 64, y, &FONT_6X10, INK_ICON);
+        text(f, &message, 10, 8, &FONT_9X15, if saved.is_ok() { DIM_ICON } else { INK_ICON });
+        centred(f, "TRY THE KEYS,", 52, &FONT_9X15, INK_ICON);
+        centred(f, "ALSO SEVERAL TOGETHER", 68, &FONT_9X15, INK_ICON);
+        let found = with.together.keys();
+        for key in Key::ALL {
+            arrow(f, key, found.held(key));
         }
-        text(f, &format!("TRY THE KEYS, SEVERAL TOGETHER TOO      {raw}"), 10, 118, &FONT_6X10, DIM_ICON);
-        text(f, "FOUND BY THE DRIVING GAMES (TWO KEYS AT MOST)", 10, 132, &FONT_6X10, DIM_ICON);
-        text(f, &names(KeySet(with.held)), 10, 143, &FONT_9X15, TITLE_ICON);
-        text(f, "FOUND BY DOOM", 10, 163, &FONT_6X10, DIM_ICON);
-        text(f, &names(with.together.keys()), 10, 174, &FONT_9X15, TITLE_ICON);
-        text(f, "DRIVING GAMES WITHOUT CALIBRATION", 10, 194, &FONT_6X10, DIM_ICON);
-        text(f, &names(KeySet(without.held)), 10, 205, &FONT_9X15, INK_ICON);
-        text(f, "HOLD ⏻ 3 S: LEAVE", 10, 226, &FONT_6X10, DIM_ICON);
+        // three names are too wide for one line: icons alone then
+        let what = match found.count() {
+            0 => String::new(),
+            1 | 2 => names(found),
+            _ => Key::ALL.into_iter().filter(|&k| found.held(k)).map(|k| format!("{} ", Icon::from(k).marker())).collect(),
+        };
+        centred(f, what.trim_end(), 108, &FONT_10X20, TITLE_ICON);
+        centred(f, &format!("{raw}"), 142, &FONT_9X15, DIM_ICON);
+        for (i, note) in notes.iter().enumerate() {
+            centred(f, note, 170 + 16 * i as i32, &FONT_6X10, INK_ICON);
+        }
+        centred(f, "HOLD ⏻ 3 S: LEAVE", 222, &FONT_6X10, DIM_ICON);
         app.board.display.present(&app.board.frame);
     }
 }
