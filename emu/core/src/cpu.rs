@@ -556,6 +556,7 @@ impl<H: Host> Emu<H> {
                         (self.f, self.cy) = (f, c); // the bench may show them in SPR 0x18
                     }
                     let a = self.spr_read(r[ra!()] | ui!());
+                    cy = self.cycles; // some registers take longer
                     r[rd!()] = a;
                     reborrow!();
                     if self.stop_reason != 0 {
