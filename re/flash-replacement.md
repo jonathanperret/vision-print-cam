@@ -41,7 +41,18 @@ Nothing is written before SHUTTER. **Installer**: program, copy, starter, each s
 checked against the dump's checksum. Built programs are not kept in Git.
 
 In the emulator: install, start from noise in RAM to the camera menu and a photo; update; restore, byte-equal to the dump; stuck and weak
-bits, a locked chip, an interrupted starter sector, a half-written switch. With the chip made busy 300 ms an erase and 3 ms a page, the
+bits, a locked chip, an interrupted starter sector, a half-written switch.
+
+**An update** (`rust-sdk/flashwrite/run_emu_checks.sh`, on GitHub too; emulator only): over the application the cameras have, only the
+program's sectors are written (82, 30 s at the chip's slowest); stopped at four points the starter goes to the USB loader and a second run
+finishes; the restorer then gives the stock dump byte for byte. The installer refuses another starter than its own, and a build of the
+starter in another folder has two instructions in another order, so images for the cameras are made with the very file that was
+installed: `flash_image.py --starter rust-sdk/flashboot/installed/flashboot.elf`. The program is packed with zopfli (`vpc deflate`), 4 %
+smaller than with zlib; the starter takes 0.06 s more for the larger application.
+
+**What the starter's time goes into** (2.1 s, emulator): about 1.5 s in its inflate, which goes bit by bit, 0.4 s waiting for the flash. The
+kernel's own loader (`rust-sdk/launcher/kernel/src/flash.rs`), with tables and reading ahead, does the same in 0.75 s. The starter was left alone.
+ With the chip made busy 300 ms an erase and 3 ms a page, the
 writing takes 38 s. **Not done**: a sweep over every point where the writing can stop, for the programs as built. The emulator does not show
 the battery or USB power measurement as the chip gives it.
 
