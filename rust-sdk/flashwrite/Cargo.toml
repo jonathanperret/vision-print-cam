@@ -19,6 +19,11 @@ name = "restorer"
 test = false
 bench = false
 
+[[bin]]
+name = "rescue"
+test = false
+bench = false
+
 [dependencies]
 apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "battery"] }
 jt5295 = { path = "../jt5295" }

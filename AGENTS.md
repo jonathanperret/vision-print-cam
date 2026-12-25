@@ -55,7 +55,8 @@ the long version of this file as of 2026-12-23), with a line here only if others
   An image or installer for a camera that has our starter is made with `--starter rust-sdk/flashboot/installed/flashboot.elf`, the installed one. The
   four-byte switch over stock code took without an erase, as did 16 test pages.
 - With our application in the flash the camera is no longer in stock mode after a restart. On BACK held at power-on the starter goes to the USB loader
-  (from the flash: emulator only).
+  in the emulator; on the camera that very likely fails (`re/cold-start.md`: the loader's stack; the starter in the cameras does not have the correction).
+  M held gives the stock firmware (emulator only).
 - The BootROM does not start from the card while the flash is valid (tried on the camera, by a restart and by a power-on, 2026-12-24).
 
 ## Hardware

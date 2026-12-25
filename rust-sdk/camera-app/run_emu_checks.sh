@@ -1,5 +1,5 @@
 #!/bin/bash
-# The camera application in the emulator, in thirty-five sessions at once; about a minute. Host only: no USB, no camera.
+# The camera application in the emulator, in thirty-eight sessions at once; about a minute. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the other lens
 #   hot     printing on in the settings file; a print stopped when the head gets hot.

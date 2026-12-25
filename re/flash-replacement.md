@@ -26,7 +26,7 @@ Dorra's own starter did start from the flash on another 211646.
 
 | What goes wrong | Way back |
 |---|---|
-| The program is bad or missing | the starter goes to the loader by itself; BACK at power-on does too |
+| The program is bad or missing | M at power-on: the stock firmware. The starter's own way to the loader, BACK included, very likely does not work ("If an update is interrupted") |
 | The running app | `tools/ramlaunch.py` from it, then the restorer |
 | A failure during the install, before the switch | the installer puts the sectors back; stock still starts |
 | The switch half written | the installer keeps trying and says not to switch off; the restorer can be started over USB |
@@ -44,11 +44,18 @@ In the emulator: install, start from noise in RAM to the camera menu and a photo
 bits, a locked chip, an interrupted starter sector, a half-written switch.
 
 **An update** (`rust-sdk/flashwrite/run_emu_checks.sh`, on GitHub too; emulator only): over the application the cameras have, only the
-program's sectors are written (82, 30 s at the chip's slowest); stopped at four points the starter goes to the USB loader and a second run
-finishes; the restorer then gives the stock dump byte for byte. The installer refuses another starter than its own, and a build of the
+program's sectors are written, about 31 s at the chip's slowest. The installer refuses another starter than its own, and a build of the
 starter in another folder has two instructions in another order, so images for the cameras are made with the very file that was
 installed: `flash_image.py --starter rust-sdk/flashboot/installed/flashboot.elf`. The program is packed with zopfli (`vpc deflate`), 4 %
-smaller than with zlib; the starter takes 0.06 s more for the larger application.
+smaller than with zlib. The installer can be started from the camera application's own list (`APPS/installer.elf`): no USB loader needed.
+
+**If an update is interrupted.** There is one place for the program, so the old one cannot be kept. The installed starter then goes to the USB
+loader, but with the stack that the loader does not come up with (`cold-start.md`): **on a camera it very likely restarts every six seconds
+instead**, and BACK at power-on does the same. So while an update is written the first three sectors hold a small program (`rescue.rs`) that has
+the corrected hand-over; only while those three are written, about 0.1 s at the start and again at the end, is there no whole program. In every case
+**M at power-on** gives the stock firmware from its copy, and a card with `re/video/MOV00001.AVI` as `VIDEO/MOV00001.AVI`, `APPS/launcher.elf` and
+`APPS/installer.elf` then starts the installer again, with no USB loader (emulator, from both kinds of interruption). M has never been tried on a
+camera with our starter; it writes nothing.
 
 **What the starter's time goes into** (2.1 s, emulator): about 1.5 s in its inflate, which goes bit by bit, 0.4 s waiting for the flash. The
 kernel's own loader (`rust-sdk/launcher/kernel/src/flash.rs`), with tables and reading ahead, does the same in 0.75 s. The starter was left alone.

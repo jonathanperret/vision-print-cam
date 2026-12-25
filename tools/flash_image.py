@@ -289,8 +289,9 @@ def verify(image, program=None, starter=STARTER):
     return wrong
 
 
-def payload(image):
-    """What the installer (rust-sdk/flashwrite) carries: the sectors to write in its order, and the checksum of every stock sector."""
+def payload(image, rescue):
+    """What the installer (rust-sdk/flashwrite) carries: the sectors to write in its order, the checksum of every stock sector, and the
+    sectors of the small program that takes the place of the first ones while an update is written."""
     before = stock()
     if switch_of(image) != 'jump' or not keeps_stock(image):
         sys.exit('the installer writes the `jump` layout with the copy for M, and no other')
@@ -302,9 +303,14 @@ def payload(image):
     sectors = list(range(PROGRAM_AT, (used + SECTOR - 1) & ~(SECTOR - 1), SECTOR))
     sectors += range(COPY_AT, COPY_AT + DISPLACED_END - DISPLACED_AT, SECTOR)
     sectors += [at for at in range(DISPLACED_AT, DISPLACED_END, SECTOR) if differs(at)]
-    out = b'VPIN' + len(sectors).to_bytes(4, 'little')
+    small = packed(bare(rescue))
+    small += b'\xff' * (-len(small) % SECTOR)
+    meanwhile = [(PROGRAM_AT + n, small[n:n + SECTOR]) for n in range(0, len(small), SECTOR)]
+    if used - PROGRAM_AT < len(small):
+        sys.exit('the program is smaller than what stands in for it')
+    out = b'VPI2' + len(sectors).to_bytes(4, 'little') + len(meanwhile).to_bytes(4, 'little')
     out += b''.join(zlib.crc32(before[at:at + SECTOR]).to_bytes(4, 'little') for at in range(0, SETTINGS, SECTOR))
-    out += b''.join(at.to_bytes(4, 'little') + image[at:at + SECTOR] for at in sectors)
+    out += b''.join(at.to_bytes(4, 'little') + data for at, data in [(at, image[at:at + SECTOR]) for at in sectors] + meanwhile)
     return out + zlib.crc32(out).to_bytes(4, 'little')
 
 
@@ -369,6 +375,7 @@ def main():
     p = commands.add_parser('payload')
     p.add_argument('image', type=Path)
     p.add_argument('out', type=Path)
+    p.add_argument('--rescue', type=Path, default=ROOT / 'rust-sdk' / 'flashwrite' / 'build' / 'rescue.elf')
     p = commands.add_parser('stock')
     p.add_argument('out', type=Path)
     p = commands.add_parser('verify')
@@ -401,7 +408,7 @@ def main():
         return
     image = args.image.read_bytes()
     if args.command == 'payload':
-        args.out.write_bytes(payload(image))
+        args.out.write_bytes(payload(image, args.rescue))
         return
     if args.command == 'verify':
         wrong = verify(image, args.program, args.starter)
