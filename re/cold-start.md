@@ -75,6 +75,29 @@ The bits `21` of register `58` that arm the alarm are left as found, and so is t
 (SPR `88e4` = 7, as the stock firmware does): `cold::alarm_at_start()` keeps what it was. Whether it is still set after such a start is not known, so an
 alarm clock should also compare the time with the alarm's. Emulator: `--alarm-wake`.
 
+## Switched on by the USB cable, and switched off with it in
+
+**Seen by the owner on 2026-12-25**, with the application `532abc7204576650` in the flash:
+
+- cable out, switched off with POWER, 10 s, plugged into the computer: the camera turns on by itself;
+- cable in, switched off, 15 s: it stays dark;
+- then the cable out, 5 s, and in again: it turns on;
+- cable in, switched off, 5 s, POWER pressed: it turns on.
+
+It works as installed, no change needed. (Most likely the supply is cut with the cable in too, and the power chip switches the camera on again: inferred,
+the supply itself was not measured. A change that restarted the camera from the program after a switch-off is on the branch `check/usb-power-on`, left out.)
+
+Read in the stock firmware the same day:
+
+- **Start.** It secures the supplies first (`0x02036398`, `0x0202af3c`), whatever woke it. It then notes what did: with PE15 low and
+  the cable in (bit 21 of SPR `88e0`), byte `0x02083d24` is 1, else 0. It switches off again only if the battery is low (3.3 V) or cannot be read
+  **and** no cable is in (`0x020001c4`). PE15 looks like the POWER key's own line, high while it is pressed (**inferred** from this and from the
+  switch-off, which waits for it to go low); we still leave it alone.
+- **While it runs**, `0x0200c9e0` watches that bit 21 and tells the application of a change of cable. No switch-on is there: a
+  camera that is off is switched on by its power chip.
+- **Switch-off**, `0x0200c7b4`: light off, devices closed, then `54` bit 5 cleared, `44` = `10`, `42` = `e0`, `40` = `02` (`0x0200c828` to
+  `0x0200c83c`), then an endless wait, the watchdog still on. `pm::cut` writes the same, after stopping the watchdog.
+
 ## Left as they are
 
 - **PE15**: the stock firmware makes it an input; we do not touch it, so after a cold start it keeps its reset state. Its role is still unknown.
