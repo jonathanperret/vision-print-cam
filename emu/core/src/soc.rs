@@ -39,6 +39,14 @@ fn known_storage(s: u32, lab: bool) -> bool {
 /// (re/soc/watchdog-power.md), so a little long; the oscillator is approximate. 0: never timed, does not expire here.
 const WDT_US: [u64; 8] = [0, 0, 0, 0, 459_400, 1_816_600, 7_306_600, 29_103_000];
 
+/// One conversion, from the start to the result. Fitted to the camera's times (2026-12-25; dividers 71 and 127, which took the same): a reading by the
+/// driver 25.2 us, 13.9 of them its wait before the start.
+const ADC_PS: u64 = 11_500_000;
+/// One started as soon as the one before has ended: 1000 in a row took 4.0 us each, the loop included.
+const ADC_NEXT_PS: u64 = 3_870_000;
+/// How soon that is: **invented**. Conversions 61 us apart seem to be of the long kind (the share of readings caught by a key's change).
+const ADC_SOON_PS: u64 = 1_000_000;
+
 impl<H: Host> Emu<H> {
     /// Once a slice (1 ms): stops the emulator if the watchdog is on and was not fed for its period.
     pub(crate) fn watchdog_poll(&mut self) {
@@ -97,6 +105,9 @@ impl<H: Host> Emu<H> {
         self.pm[0x58] = 0x0c;
         self.pm[0x5a] = 0x08; // same log
         self.pm_phase = 0;
+        self.key_wave.clear();
+        self.adc_running = false;
+        self.adc_end_ps = 0;
         self.lcd_flags = 0x10;
         self.dma_busy = false;
         self.aq_count = 0;
@@ -177,13 +188,62 @@ impl<H: Host> Emu<H> {
     }
 
     // ---- key ladder and the other ADC channels (sdk/src/adc.c)
-    /// What ADC channel 3 reads: one of [`crate::KEYS`] or [`crate::ADC_IDLE`].
+    /// What ADC channel 3 reads from now on.
     pub fn set_key_adc(&mut self, value: u32) {
-        self.key_adc = value;
+        self.set_key_wave(&[(self.now_ps(), value)]);
+    }
+    /// What ADC channel 3 reads from each of these times on (ps, in order), in place of what was set for those times before.
+    pub fn set_key_wave(&mut self, wave: &[(u64, u32)]) {
+        self.adc_run();
+        let Some(&(from, _)) = wave.first() else { return };
+        self.key_wave.retain(|e| e.0 < from);
+        // a conversion under way may still ask for what was there when it began
+        let begun = if self.adc_running { self.adc_start_ps } else { from };
+        let old = self.key_wave.iter().rposition(|e| e.0 <= begun).unwrap_or(0);
+        self.key_wave.drain(..old);
+        self.key_wave.extend_from_slice(wave);
+    }
+    fn key_at(&self, ps: u64) -> u32 {
+        self.key_wave.iter().rev().find(|e| e.0 <= ps).or(self.key_wave.first()).map_or(crate::ADC_IDLE, |e| e.1)
+    }
+    /// Ends the conversion under way once its time has come.
+    fn adc_run(&mut self) {
+        if !self.adc_running || self.now_ps() < self.adc_end_ps {
+            return;
+        }
+        self.adc_running = false;
+        let bit = (self.adc_end_ps - self.adc_start_ps) * 2 / 23; // 1 us of the 11.5
+        let control = self.sprv[0x9170];
+        self.sprv[0x9178] = match control & 15 {
+            // One bit after the other from the highest down, each against the input of its moment: a key pressed or let go meanwhile gives
+            // 896, 960, 511, 767 and so on, as 13 of the 108 changes recorded on the camera did (re/keys/settling.csv). Inferred from those.
+            3 => (0..10).fold(0, |found, n| {
+                let tried = found | 0x200 >> n;
+                if self.key_at(self.adc_end_ps - (9 - n) * bit) >= tried { tried } else { found }
+            }),
+            channel => self.adc_convert(channel),
+        };
+        let next = if control & 0x1000 != 0 { control >> 8 & 15 } else { control & 15 };
+        self.sprv[0x9170] = control & !0x8f | next;
+    }
+    /// 0x9170: bits 13 to 31 read 0, and bit 7 too (seen after a conversion).
+    fn adc_control(&mut self) -> u32 {
+        self.adc_run();
+        self.sprv[0x9170] & 0x1f3f | (self.adc_running as u32) << 6
+    }
+    fn adc_write_control(&mut self, v: u32) {
+        self.adc_run();
+        let rises = v & !self.sprv[0x9170] & 0x80 != 0;
+        self.sprv[0x9170] = v & 0x1fbf;
+        if rises && !self.adc_running {
+            let now = self.now_ps();
+            let soon = self.adc_end_ps != 0 && now < self.adc_end_ps + ADC_SOON_PS;
+            (self.adc_running, self.adc_start_ps) = (true, now);
+            self.adc_end_ps = now + if soon { ADC_NEXT_PS } else { ADC_PS };
+        }
     }
     fn adc_convert(&mut self, channel: u32) -> u32 {
         match channel {
-            3 => self.key_adc,
             1 if self.lab_adc1().is_some() => self.lab_adc1().unwrap_or(0), // bench model: the head thermistor
             // battery divider: invented value, 600, which the stock battery driver (0x02002a78, which
             // refuses to start below 3.25 V) and the SDK's formula with calibration 800 both read as about 3.9 V
@@ -569,8 +629,15 @@ impl<H: Host> Emu<H> {
             0x908c => return 2, // UART: transmitter idle, nothing received
             0x9088 => return 0,
             0x9084 => return 0,                     // write-only divider reads zero (board.h)
-            0x9170 => return self.sprv[i] & !0xc0, // ADC: conversion finished
-            0x9178 => return self.sprv[i],
+            0x9170 => {
+                self.cycles += 1; // measured: 200 looks take 13.9 us, one cycle each more than the loop's instructions
+                return self.adc_control();
+            }
+            0x480c => return self.idle_irq_number(),
+            0x9178 => {
+                self.adc_run();
+                return self.sprv[i];
+            }
             0x9248 => return self.spi_flags,
             0x9114 => {
                 self.mic_run();
@@ -708,10 +775,7 @@ impl<H: Host> Emu<H> {
                 return;
             }
             0x9170 => {
-                self.sprv[i] = v;
-                if v & 0x80 != 0 {
-                    self.sprv[0x9178] = self.adc_convert(v & 15);
-                }
+                self.adc_write_control(v);
                 return;
             }
             0x9244 => {
