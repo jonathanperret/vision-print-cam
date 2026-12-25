@@ -16,15 +16,24 @@ and the longest length are unknown. There is no fill mode that we know of.
 
 ## Rotation engine
 
-`0x898c`–`0x89a8`, line 23. Turns an NV21 picture by a quarter, one way or the other; the stock firmware's use is at `0x0202dc5c`–`0x0202dd58`.
+`0x898c`–`0x89a8`, line 23. **Turns a picture by a quarter to the left**, always that way: the last column of the source becomes the first line of the result (M, every byte compared; sent to the panel, whole and upright, seen 2026-12-26). It is what the screen wants: a landscape picture comes out in the
+[panel's own order](display.md#tearing-or-when-to-send). The stock firmware's use is at `0x0202dc5c`–`0x0202dd8c`.
 
-1. `0x898c` = 1, bit 1 for the direction, bit 2 to interrupt. `0x89a8` = 1.
-2. `0x89a0` = (h − 1) << 16, w − 1; both even.
-3. Source planes in `0x8990`, `0x8994`, multiples of 64; destination in `0x8998`, `0x899c`, multiples of 32.
-4. `0x89a4` = bytes from line to line, divided by 4, of source and destination.
+1. Gate `0x8844` bit 2 open. `0x898c` = 1, bit 2 to interrupt; **bit 1: one plane of bytes only**, as an overlay (F, `0x020350a8`; M). `0x89a8` = 1.
+2. `0x89a0` = (h − 1) << 16, w − 1 of the source; both even.
+3. Source planes in `0x8990`, `0x8994`, multiples of 64; destination in `0x8998`, `0x899c`, multiples of 32. Clean the source from the data cache before, drop the destination after.
+4. `0x89a4` = bytes from line to line, divided by 4: destination << 16, source.
 5. Bit 31 of `0x898c`: it goes. Bit 0 of `0x89a8`: done; write 1 back.
 
-Which direction is which is an [open question](../open-questions.md).
+| 320 x 240, to 256 bytes a line | Ticks of 1/32768 s | Known |
+|---|---|---|
+| NV21 | 44 (**1.34 ms**) | M |
+| one plane of bytes | 30 (0.92 ms) | M |
+| NV21, while the compositor sends a picture | 46, and the picture takes no longer | M |
+
+**With bit 1 a byte `ff` becomes `fe` in the last place of a word of the result** (M: all the 86 bytes that differed), so that it is not taken for the mark of a packed run ([below](#block-at-0xd000)). An overlay has no register for a line's length and must fit the screen, so for one the destination should have 240 bytes a line, not 256: with 256 it came out in
+slanting stripes (seen); 240 has not been tried. To turn the other way, turn, then send with the
+compositor's order 3, as the stock firmware does (F).
 
 ## Block at `0x8980`
 
@@ -32,12 +41,19 @@ Three registers: control `0x8980` (0 on, 1, 2), two coordinates in `0x8984`, a s
 
 ## Block at `0xd000`
 
-Line 27; `0x0202df14` waits for the end, `0x0202e080` returns at once. It reads a list of words and writes another, longer or shorter, whose length it tells: a packer or unpacker for the overlays of the screen, by the place of its calls (I). The format is unknown.
+Line 27; `0x0202df14` starts it and returns, `0x0202e080` waits for the end. **It packs runs of equal bytes**, for the overlays of the screen (F by the place of its calls; the format M):
 
-1. `0xd018` = 1, bit 4 for the direction.
-2. `0xd000` = address of the **last** word of the source, `0xd004` = words, `0xd008` = destination, `0xd010` = room, in words.
+- a word whose last byte is `ff` is a run: length − 1 in the first two bytes, the value in the third. 1024 times `f9` give `ff 03 f9 ff`.
+- any other word is four pixels as they are.
+
+Runs were seen from 20 bytes on; a single word of four equal bytes stays as it is. Data that ends a word with `ff` comes out unchanged, and the compositor reads it as a run (seen).
+
+1. Gate `0x8844` bit 1 open. `0xd018` = 1; bit 4: read backwards, which turns a picture by a half; bits 12 and 13, set by `0x0202df14`, changed nothing in what we gave it (M).
+2. `0xd000` = address of the first word of the source, or of the **last** one to read backwards; `0xd004` = words, `0xd008` = destination, `0xd010` = room, in words.
 3. `0xd014` = 3: acknowledge. Bit 1 of `0xd018`: it goes.
-4. Wait for `0xd014` bits 1:0 and for bit 1 of `0xd018` to go back to 0. `0xd00c` = words written.
+4. Wait for bit 0 or 1 of `0xd014`, then for bit 1 of `0xd018` to go back to 0. Bit 1 of `0xd014` is a failure (F). `0xd00c` = words written.
+
+1024 and 4032 bytes took 1 and 2 ticks of 1/32768 s (M).
 
 ## Second SPI
 

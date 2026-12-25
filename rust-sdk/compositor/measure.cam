@@ -1,0 +1,45 @@
+# what the program (build/compositor.elf, just started) measures by itself, no one needed at the camera: tools/camtest.py measure.cam
+wait-log "compositor: ready" 30
+key BACK 0.2
+wait-log "turn bit 1 while" 20
+sleep 1
+key PRINT 0.2
+wait-log "320x240 to 20x16" 30
+wait-log "overlay alone" 30
+sleep 1
+key DOWN 0.2
+wait-log "page: 2 orders" 10
+sleep 2
+key DOWN 0.2
+wait-log "page: 3 scaler" 10
+sleep 2
+key DOWN 0.2
+wait-log "page: 4 overlays" 10
+sleep 2
+key DOWN 0.2
+wait-log "page: 5 unknown" 10
+sleep 2
+key DOWN 0.2
+wait-log "page: 6 overlay" 10
+sleep 2
+key DOWN 0.2
+wait-log "page: 7 order" 10
+sleep 2
+key DOWN 0.2
+wait-log "page: 8 order" 10
+sleep 2
+key DOWN 0.2
+wait-log "page: 9 order" 10
+sleep 2
+key DOWN 0.2
+wait-log "page: 10 rotation" 10
+sleep 2
+key DOWN 0.2
+wait-log "page: 11 overlay" 10
+sleep 2
+key DOWN 0.2
+wait-log "page: 12 overlay" 10
+sleep 2
+key DOWN 0.2
+wait-log "page: 1 orders" 10
+sleep 2
