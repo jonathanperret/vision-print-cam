@@ -35,7 +35,8 @@ def script(start=2.5, first=(), up_stays=False):
         t += 2.7
     return out + ['--key', f'{t + 1:.2f}:UP:3', '--key', f'{t + 2:.2f}:M:1',
                   '--key', f'{t + 5:.2f}:UP:3', '--key', f'{t + 6:.2f}:PRINT:1', '--key', f'{t + 9:.2f}:UP:2', '--key', f'{t + 9.4:.2f}:SHUTTER:1.6', '--key', f'{t + 9.8:.2f}:M:1.2',
-                  '--key', f'{t + 11.5:.2f}:UP:2.5', '--key', f'{t + 12:.2f}:DOWN:1'], t
+                  '--key', f'{t + 11.5:.2f}:UP:2.5', '--key', f'{t + 12:.2f}:DOWN:1',
+                  '--key', f'{t + 14.5:.2f}:SHUTTER:2.6', '--key', f'{t + 15:.2f}:PRINT:.6', '--key', f'{t + 16:.2f}:PRINT:1', '--key', f'{t + 16.4:.2f}:M:.6'], t
 
 
 def emu(name, program, seconds, *args, values=None):
@@ -56,7 +57,7 @@ def config(path):
 
 def calibrate(name, values):
     keys, t = script(up_stays=values is SECOND)
-    log = emu(name, 'build/keycal.elf', round(t + 14.4, 1), '--sd', f'{OUT}/empty.img', '--sd-out', f'{OUT}/{name}.img', '--key-noise', '0' if values is SECOND else '2', *keys,
+    log = emu(name, 'build/keycal.elf', round(t + 17.6, 1), '--sd', f'{OUT}/empty.img', '--sd-out', f'{OUT}/{name}.img', '--key-noise', '0' if values is SECOND else '2', *keys,
               *[x for i in range(10) for x in ('--shot', f'{2.45 + 2.7 * i + (.9 if i % 2 else 0):.2f}:{OUT}/{name}-step{i + 1}.png')], values=values)
     found = config(OUT / f'{name}.img')
     if not found:
@@ -65,25 +66,21 @@ def calibrate(name, values):
     for k, v in wanted.items():
         if abs(found.get(k, 0) - v) > .7:
             problems.append(f'{name}: {k} is {found.get(k)}, not {v:.1f}')
-    tried = re.findall(r'KC try \d+: (\S+); doom (\S+); without calibration (\S+)', log)
-    # with the calibration M comes and goes once; without it, on the other camera, it flickers, is missed or passes for BACK
-    # PRINT beside UP only on the camera that tells it from M; three keys only by DOOM's way
+    tried = re.findall(r'KC try \d+: (\S+)', log)
+    # PRINT and DOWN beside UP only on the camera that tells them from M and from UP alone
     print_too = values is SECOND
     if any((k in found) != print_too or (f'{k} is not clear' in log) == print_too for k in ('UP+PRINT', 'UP+DOWN')):
         problems.append(f'{name}: UP+PRINT kept or not, wrongly: {found}')
     if name == 'second' and 'UP+PRINT = 128' not in log:
         problems.append('second: UP+PRINT not measured')
-    doom = [b for _, b, _ in tried]
-    if ('UP+PRINT' in doom) != print_too or ('UP+DOWN' in doom) != print_too or 'UP+M+SHUTTER' not in doom or 'UP+M' not in doom:
-        problems.append(f'{name}: found by DOOM: {doom}')
-    if any(sum(b == k and doom[i - 1] != b for i, b in enumerate(doom)) != print_too for k in ('UP+PRINT', 'UP+DOWN')):
-        problems.append(f'{name}: PRINT or DOWN found by DOOM where they are not held: {doom}')
-    tried = [(a, c) for a, _, c in tried]
-    now = [a for i, (a, _) in enumerate(tried) if i == 0 or tried[i - 1][0] != a]
-    if now[:7] != ['nothing', 'UP', 'UP+M', 'UP', 'nothing', 'UP', 'UP+PRINT' if print_too else 'nothing']:
-        problems.append(f'{name}: found with the calibration: {now}')
-    if (values is not USUAL) != any(b != 'UP+M' for a, b in tried if a == 'UP+M'):
-        problems.append(f'{name}: found without the calibration: {tried}')
+    if ('UP+PRINT' in tried) != print_too or ('UP+DOWN' in tried) != print_too or 'UP+M+SHUTTER' not in tried or 'UP+M' not in tried:
+        problems.append(f'{name}: found: {tried}')
+    if any(tried.count(k) != print_too for k in ('UP+PRINT', 'UP+DOWN')):
+        problems.append(f'{name}: PRINT or DOWN found where they are not held: {tried}')
+    if 'SHUTTER+PRINT' not in tried or 'M+SHUTTER+PRINT' not in tried:
+        problems.append(f'{name}: SHUTTER with PRINT, and M: {tried}')
+    if tried[:7] != ['nothing', 'UP', 'UP+M', 'UP', 'nothing', 'UP', 'UP+PRINT' if print_too else 'nothing']:
+        problems.append(f'{name}: not found one after the other as pressed: {tried}')
 
 
 def wrong_key():

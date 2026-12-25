@@ -12,14 +12,14 @@ use alloc::boxed::Box;
 use apx::{
     Board, Key,
     display::{Palette, Rgb},
-    ladder::{Calibration, Decoder, KeySet, Rules},
-    multikeys, println,
+    ladder::{Calibration, KeySet},
+    multikeys::{self, HeldKeys}, println,
     printer::{Page, PrintError, Printer},
     sound::{self, Note, Tone, Wave, note},
     time::Instant,
 };
 use pagaille_core::{
-    BesideUp, Cue, Game, Held, STEPS, SoundState, diploma,
+    Cue, Game, Held, STEPS, SoundState, diploma,
     hud::Letters,
     palette::{self, hud},
     raster,
@@ -109,49 +109,24 @@ const _: () = assert!(
     KeySet::UP.0 == Held::UP && KeySet::DOWN.0 == Held::DOWN && KeySet::BACK.0 == Held::BACK && KeySet::M.0 == Held::M
         && KeySet::SHUTTER.0 == Held::SHUTTER && KeySet::PRINT.0 == Held::PRINT && KeySet::POWER.0 == Held::POWER
 );
-/// The keys down, as Sunday Drive reads them: DOWN, BACK, M and PRINT two at a time (re/keys/README.md); beside UP, `BesideUp`.
+/// The keys down, read while the picture is drawn too. Which they are is the library's to say (`apx::decoder`).
 struct Wheel {
-    decoder: Decoder,
-    last: Instant,
-    held: Held,
-    beside: BesideUp,
+    keys: HeldKeys,
     reader: multikeys::Reader,
-    polls: u32,
 }
 impl Wheel {
     fn new(cal: &Calibration) -> Self {
-        let decoder = Decoder::new(cal, KeySet::ALL, 2, Rules::DEFAULT);
-        let up = |key| cal.value16(KeySet::UP.with(key));
-        let beside = BesideUp::calibrated(up(KeySet::NONE), up(KeySet::BACK), up(KeySet::M), up(KeySet::SHUTTER), cal.up_print16(), cal.up_down16());
-        Wheel { decoder, last: Instant::now(), held: Held(0), beside, reader: multikeys::Reader::calibrated(cal), polls: 0 }
+        Wheel { keys: HeldKeys::new(cal), reader: multikeys::Reader::new() }
     }
-    /// Call it as often as possible, it takes some microseconds; the decoder gets a reading every 6 ms.
+    fn held(&self) -> Held {
+        Held(self.keys.keys().0)
+    }
+    /// Call it as often as possible, it takes some microseconds.
     #[inline(always)]
     fn poll(&mut self) {
-        let Some(raw) = self.reader.poll() else { return };
-        // (the clock is a call, so not every time)
-        self.polls = self.polls.wrapping_add(1);
-        if self.polls % 4 == 0 && self.last.ticks_since() >= 180 {
-            self.settle(raw);
+        if let Some(raw) = self.reader.poll() {
+            self.keys.reading(raw);
         }
-    }
-    #[inline(never)]
-    fn settle(&mut self, raw: u16) {
-        self.last = Instant::now();
-        self.decoder.feed(raw);
-        let set = self.decoder.keys();
-        self.held = Held(if set.has(KeySet::UP) && !set.has(KeySet::POWER) {
-            Held::UP | self.beside.reading(raw, self.held.0)
-        } else {
-            self.beside.release();
-            if set.has(KeySet::POWER) {
-                Held::POWER
-            } else if set.has(KeySet::SHUTTER) {
-                Held::SHUTTER | (self.held.0 & set.0 & Held::DOWN)
-            } else {
-                set.0
-            }
-        });
     }
 }
 
@@ -199,7 +174,7 @@ pub extern "C" fn main() -> i32 {
         apx::service();
         keys.poll();
         while board.keys.next_event().is_some() {} // the decoder reads the ladder itself
-        let held = keys.held;
+        let held = keys.held();
         while owed >= STEP {
             owed -= STEP;
             game.step(held);

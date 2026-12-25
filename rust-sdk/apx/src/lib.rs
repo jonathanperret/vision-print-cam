@@ -11,8 +11,7 @@
 //!
 //! On screen and paper a key is shown by the symbol printed on it, not by its name: [`keyicon`].
 //!
-//! The seven keys share one ladder. [`Keys`] gives them one at a time, as the stock firmware does; [`multikeys`] tells several apart, by a
-//! prediction that has not been checked on the camera.
+//! The seven keys share one ladder. [`Keys`] gives them one at a time, as the stock firmware does; [`multikeys`] tells several apart.
 //!
 //! ```ignore
 //! let mut board = apx::Board::init();
@@ -65,7 +64,7 @@ pub mod mic;
 #[cfg(feature = "avi")]
 pub mod avi;
 pub mod multikeys;
-pub mod together;
+pub mod decoder;
 mod remote;
 pub mod usblink;
 mod nv21;

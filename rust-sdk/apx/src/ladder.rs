@@ -4,9 +4,7 @@
 //! `../keymeasure` (`re/keys/README.md`): own resistors, all 15 pairs and 3 triples within 1.5 counts of the computed values. POWER was not
 //! part of it. [`Calibration::with_measured`] can still replace a computed value.
 //!
-//! Many combinations look alike, so a program names the keys it wants ([`Decoder::new`]): the fewer, the farther apart their values. What
-//! still looks alike is settled by history (the state that needs the fewest keys to change), and [`Decoder::sure`] says which keys
-//! are down in every reading that fits.
+//! Which keys a reading means is decided in one place, for every program: [`crate::decoder`].
 
 /// A set of keys, bit n = key n of `Key::ALL`: UP, DOWN, BACK, M, SHUTTER, PRINT, POWER.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
@@ -107,7 +105,7 @@ impl Calibration {
         self
     }
     /// Whether these keys together were measured, not computed. The calibration file has UP with PRINT, and UP with DOWN, only for a camera on
-    /// which they are clear of UP with M and of UP alone (`../keycal`): the decoders look for it only then.
+    /// which they are clear of UP with M and of UP alone (`../keycal`): [`crate::decoder`] looks for it only then.
     pub fn is_measured(&self, keys: KeySet) -> bool {
         self.measured[..self.n].iter().any(|m| m.0 == keys)
     }
@@ -211,139 +209,5 @@ impl core::fmt::Display for Calibration {
             line(KeySet(1 << i), v)?;
         }
         self.measured[..self.n].iter().try_for_each(|&(keys, v)| line(keys, v))
-    }
-}
-
-/// Numbers of the decoder, in counts unless said. Measured noise: a held key's readings span 3 to 7 counts
-/// in one second.
-#[derive(Clone, Copy, Debug)]
-pub struct Rules {
-    /// Readings that must agree before they count (one every 6 ms or so).
-    pub settle: u8,
-    /// How far apart they may be.
-    pub spread: u16,
-    /// Farther than this from every state: nothing changes.
-    pub tolerance: u16,
-    /// What one more key changing weighs, in sixteenths of a count.
-    pub toggle16: u16,
-    /// How much better another state must be than the present one, in sixteenths.
-    pub stay16: u16,
-    /// States this close to the best one are held possible ([`Decoder::sure`]).
-    pub doubt: u16,
-}
-impl Rules {
-    pub const DEFAULT: Rules = Rules { settle: 3, spread: 8, tolerance: 14, toggle16: 24, stay16: 32, doubt: 4 };
-}
-
-const STATES: usize = 64; // up to three of seven keys
-const WINDOW: usize = 8;
-
-/// Turns ladder readings into sets of keys.
-pub struct Decoder {
-    states: [(u16, KeySet); STATES],
-    n: usize,
-    rules: Rules,
-    window: [u16; WINDOW],
-    seen: usize,
-    now: KeySet,
-    sure: KeySet,
-    unknown: bool,
-}
-
-impl Decoder {
-    /// `keys`: the ones the program uses (others pressed are read as the nearest thing among these, or as nothing). `most`: how many at
-    /// once, 1 to 3.
-    pub fn new(cal: &Calibration, keys: KeySet, most: u32, rules: Rules) -> Self {
-        let mut d = Decoder {
-            states: [(0, KeySet::NONE); STATES],
-            n: 0,
-            rules,
-            window: [0; WINDOW],
-            seen: 0,
-            now: KeySet::NONE,
-            sure: KeySet::NONE,
-            unknown: false,
-        };
-        d.rules.settle = rules.settle.clamp(1, WINDOW as u8);
-        for bits in 0..=KeySet::ALL.0 {
-            let set = KeySet(bits);
-            if keys.has(set) && set.count() <= most.min(3) {
-                d.states[d.n] = (cal.value16(set), set);
-                d.n += 1;
-            }
-        }
-        d
-    }
-
-    /// One reading, 0..1023. Returns the keys when they changed.
-    pub fn feed(&mut self, raw: u16) -> Option<KeySet> {
-        let settle = self.rules.settle as usize;
-        self.window.copy_within(1..settle, 0);
-        self.window[settle - 1] = raw;
-        self.seen += 1;
-        if self.seen < settle {
-            return None;
-        }
-        let w = &self.window[..settle];
-        let (lo, hi) = w.iter().fold((u16::MAX, 0), |(l, h), &v| (l.min(v), h.max(v)));
-        if hi - lo > self.rules.spread {
-            return None; // a key is on its way down or up
-        }
-        let value = w.iter().map(|&v| v as u32).sum::<u32>() * 16 / settle as u32;
-        self.decide(value as u16)
-    }
-
-    fn decide(&mut self, value: u16) -> Option<KeySet> {
-        let states = &self.states[..self.n];
-        let distance = |s: &(u16, KeySet)| s.0.abs_diff(value) as u32;
-        let nearest = states.iter().map(distance).min().unwrap_or(u32::MAX);
-        self.unknown = nearest > self.rules.tolerance as u32 * 16;
-        if self.unknown {
-            return None;
-        }
-        let cost = |s: &(u16, KeySet)| {
-            let changes = (s.1.0 ^ self.now.0).count_ones();
-            distance(s) + if changes == 0 { 0 } else { self.rules.stay16 as u32 + changes * self.rules.toggle16 as u32 }
-        };
-        let mut best = states[0];
-        for s in states {
-            if cost(s) < cost(&best) {
-                best = *s;
-            }
-        }
-        let doubt = nearest + self.rules.doubt as u32 * 16;
-        self.sure = states.iter().filter(|s| distance(s) <= doubt).fold(best.1, |a, s| a.common(s.1));
-        if best.1 == self.now {
-            return None;
-        }
-        self.now = best.1;
-        Some(best.1)
-    }
-
-    /// The keys down now, best guess.
-    pub fn keys(&self) -> KeySet {
-        self.now
-    }
-    /// The keys that are down in every combination that fits the reading.
-    pub fn sure(&self) -> KeySet {
-        self.sure
-    }
-    /// The last settled reading fits no combination of the keys asked for.
-    pub fn unknown(&self) -> bool {
-        self.unknown
-    }
-    /// The distance in sixteenths of a count between the two closest states with different values, and those states: how good a choice of
-    /// keys is.
-    pub fn closest(&self) -> (u16, KeySet, KeySet) {
-        let mut best = (u16::MAX, KeySet::NONE, KeySet::NONE);
-        for (i, a) in self.states[..self.n].iter().enumerate() {
-            for b in &self.states[..i] {
-                let d = a.0.abs_diff(b.0);
-                if d < best.0 {
-                    best = (d, a.1, b.1);
-                }
-            }
-        }
-        best
     }
 }

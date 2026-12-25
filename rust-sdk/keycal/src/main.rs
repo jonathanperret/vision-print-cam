@@ -1,5 +1,5 @@
 //! Calibrates the keys: asks for each of them, then for the pairs that the games tell apart by a few counts (UP with M, BACK, PRINT and DOWN), and keeps what they read in `/KEYS.CFG` on the card (`apx::ladder::PATH`), where the games find it. Then a page to try the keys, which
-//! shows what a game finds with the calibration and what it found without. POWER held 3 s ends it at any time; nothing is written before the
+//! shows what every program finds. POWER held 3 s ends it at any time; nothing is written before the
 //! last step.
 #![no_std]
 #![no_main]
@@ -12,12 +12,11 @@ use apx::{
     card::{Card, CardError, Mode},
     display::{Idx, Palette, Rgb},
     keyicon::{self, Icon},
-    ladder::{Calibration, Decoder, KeySet, MEASURED, PATH, PLAUSIBLE, PLAUSIBLE_TOGETHER16, Rules, Wiring},
+    ladder::{Calibration, KeySet, MEASURED, PATH, PLAUSIBLE, PLAUSIBLE_TOGETHER16, Wiring},
     multikeys::{HeldKeys, next_reading},
     println,
     time::Instant,
 };
-use drive_core::{BesideUp, Held};
 use embedded_graphics::{
     mono_font::{MonoFont, ascii::{FONT_6X10, FONT_9X15, FONT_10X20}},
     prelude::*,
@@ -73,30 +72,6 @@ fn names(keys: KeySet) -> String {
 fn tenths(v16: u16) -> String {
     let t = (v16 as u32 * 10 + 8) / 16;
     format!("{}.{}", t / 10, t % 10)
-}
-
-/// The keys as the driving games read them, for the log.
-struct Reads {
-    decoder: Decoder,
-    beside: BesideUp,
-    held: u8,
-}
-impl Reads {
-    fn new(cal: &Calibration) -> Self {
-        let up = |key| cal.value16(KeySet::UP.with(key));
-        let beside = BesideUp::calibrated(up(KeySet::NONE), up(KeySet::BACK), up(KeySet::M), up(KeySet::SHUTTER), cal.up_print16(), cal.up_down16());
-        Reads { decoder: Decoder::new(cal, KeySet::ALL, 2, Rules::DEFAULT), beside, held: 0 }
-    }
-    fn feed(&mut self, raw: u16) {
-        self.decoder.feed(raw);
-        let set = self.decoder.keys();
-        self.held = if set.has(KeySet::UP) && !set.has(KeySet::POWER) {
-            Held::UP | self.beside.reading(raw, self.held)
-        } else {
-            self.beside.release();
-            set.0
-        };
-    }
 }
 
 /// An arrow at the edge of the screen, towards where the key is on the camera (positions from emu/web/style.css, which has them from a picture
@@ -178,6 +153,8 @@ struct App {
     /// What the key of the step before reads.
     before: u16,
     arrows: Arrows,
+    /// The reading on the screen, and since when.
+    number: (u16, Instant),
     /// Readings taken while a picture was made, the oldest first.
     waiting: Vec<u16>,
 }
@@ -194,7 +171,7 @@ impl App {
             if !self.waiting.is_empty() {
                 return self.waiting.remove(0);
             }
-            if let Some(v) = next_reading(&mut self.last, &self.board.keys) {
+            if let Some(v) = next_reading(&mut self.last) {
                 return v;
             }
         }
@@ -203,10 +180,25 @@ impl App {
     fn show(&mut self) {
         let App { board, last, waiting, .. } = self;
         board.display.present_and(&board.frame, &mut || {
-            if let Some(v) = next_reading(last, &board.keys) {
+            if let Some(v) = next_reading(last) {
                 waiting.push(v);
             }
         });
+    }
+    /// What the keys read, on every page at the same place, in whole counts. In the picture, not sent yet.
+    fn draw_number(&mut self) {
+        let f = &mut self.board.frame;
+        empty(f, 164..182);
+        centred(f, &format!("{}", self.number.0), 166, &FONT_9X15, DIM_ICON);
+    }
+    /// The same if there is another to show, ten times a second at most.
+    fn renew_number(&mut self, raw: u16) -> bool {
+        let due = raw != self.number.0 && self.number.1.ms_since() >= 100;
+        if due {
+            self.number = (raw, Instant::now());
+            self.draw_number();
+        }
+        due
     }
     /// Only the bar, grown to `done`.
     fn grow(&mut self, done: u32) {
@@ -231,8 +223,9 @@ impl App {
         }
         let _ = Rectangle::new(Point::new(60, 143), Size::new(200, 14)).into_styled(PrimitiveStyle::with_stroke(DIM, 1)).draw(f);
         let _ = Rectangle::new(Point::new(62, 145), Size::new(done, 10)).into_styled(PrimitiveStyle::with_fill(TITLE)).draw(f);
-        centred(f, foot, 186, &FONT_9X15, INK_ICON);
+        centred(f, foot, 190, &FONT_9X15, INK_ICON);
         centred(f, "HOLD ⏻ 3 S: LEAVE, NOTHING SAVED", 222, &FONT_6X10, DIM_ICON);
+        self.draw_number();
         self.show();
     }
 
@@ -291,7 +284,16 @@ impl App {
             // redrawn when something changes, the bar as it grows
             let odd = left && still && !likely;
             let now = ((ms * FULL / (SETTLE_MS + RECORD_MS)).min(FULL), odd);
-            if now != shown && drawn.ms_since() >= DRAW_MS {
+            if drawn.ms_since() < DRAW_MS {
+                continue;
+            }
+            let renewed = self.renew_number(raw);
+            if now == shown {
+                if renewed {
+                    drawn = Instant::now();
+                    self.show();
+                }
+            } else {
                 let same = now.0 > shown.0 && shown.0 > 0 && now.1 == shown.1;
                 (drawn, shown) = (Instant::now(), now);
                 if same {
@@ -299,12 +301,12 @@ impl App {
                     continue;
                 }
                 let foot = match (odd, ms > 0, keys.count() > 1) {
-                    (true, _, true) => format!("PRESS BOTH FIRMLY ({})", tenths(mean16 as u16)),
-                    (true, _, false) => format!("ANOTHER KEY? ({})", tenths(mean16 as u16)),
-                    (_, true, _) => "KEEP HOLDING".into(),
-                    _ => String::new(),
+                    (true, _, true) => "PRESS BOTH FIRMLY",
+                    (true, _, false) => "ANOTHER KEY?",
+                    (_, true, _) => "KEEP HOLDING",
+                    _ => "",
                 };
-                self.ask(step, head, keys, &foot, now.0);
+                self.ask(step, head, keys, foot, now.0);
             }
         }
     }
@@ -399,7 +401,7 @@ pub extern "C" fn main() -> i32 {
     }
     board.display.set_palette(&p);
     let arrows = Arrows::new(&mut board.frame);
-    let mut app = App { board, arrows, last: Instant::now(), before: 1023, waiting: Vec::with_capacity(32) };
+    let mut app = App { board, arrows, last: Instant::now(), before: 1023, number: (1023, Instant::now()), waiting: Vec::with_capacity(32) };
 
     let (cal, measured) = app.calibrate();
     let from = Instant::now();
@@ -409,9 +411,7 @@ pub extern "C" fn main() -> i32 {
         println!("KC {line}");
     }
 
-    // what is shown is found with `HeldKeys`, which tells the most apart; the log has the driving games' way too, and theirs without the calibration
     let mut keys = HeldKeys::new(&cal);
-    let (mut with, mut without) = (Reads::new(&cal), Reads::new(&Calibration::FIRST_CAMERA));
     let message = match saved {
         Ok(()) if measured.contains(&Pair::Computed) => "SAVED".into(),
         Ok(()) => "SAVED ON THE CARD".into(),
@@ -434,17 +434,17 @@ pub extern "C" fn main() -> i32 {
     centred(f, "TRY THE KEYS,", 52, &FONT_9X15, INK_ICON);
     centred(f, "ALSO SEVERAL TOGETHER", 68, &FONT_9X15, INK_ICON);
     for (i, note) in notes.iter().enumerate() {
-        centred(f, note, 164 + 14 * i as i32, &FONT_6X10, INK_ICON);
+        centred(f, note, 186 + 12 * i as i32, &FONT_6X10, INK_ICON);
     }
     centred(f, "HOLD ⏻ 3 S: LEAVE", 224, &FONT_6X10, DIM_ICON);
     for key in Key::ALL {
         app.arrows.put(f, key, false);
     }
+    app.draw_number();
     app.board.display.present(&app.board.frame);
 
     // Only what changes is drawn, and the arrows are sent first: a whole picture takes a fifth of a second.
-    let (mut arrows, mut named, mut number) = (KeySet::NONE, KeySet::NONE, 0);
-    let (mut numbered, mut logged) = (Instant::now(), None);
+    let (mut arrows, mut named, mut logged) = (KeySet::NONE, KeySet::NONE, None);
     loop {
         apx::service();
         while app.board.keys.next_event().is_some() {}
@@ -453,10 +453,6 @@ pub extern "C" fn main() -> i32 {
         }
         let found = keys.read();
         let raw = keys.raw();
-        if let Some(v) = next_reading(&mut app.last, &app.board.keys) {
-            with.feed(v);
-            without.feed(v);
-        }
         let f = &mut app.board.frame;
         if found != arrows {
             for key in Key::ALL.into_iter().filter(|&k| found.held(k) != arrows.held(k)) {
@@ -475,16 +471,12 @@ pub extern "C" fn main() -> i32 {
             empty(f, 104..132);
             centred(f, what.trim_end(), 108, &FONT_10X20, TITLE_ICON);
             app.board.display.present(&app.board.frame);
-        } else if raw != number && numbered.ms_since() >= 100 {
-            (number, numbered) = (raw, Instant::now());
-            empty(f, 140..158);
-            centred(f, &format!("{raw}"), 142, &FONT_9X15, DIM_ICON);
+        } else if app.renew_number(raw) {
             app.board.display.present(&app.board.frame);
         }
-        let now = (with.held, found.0, without.held);
-        if logged != Some(now) {
-            logged = Some(now);
-            println!("KC try {raw}: {}; doom {}; without calibration {}", plain(KeySet(now.0)), plain(KeySet(now.1)), plain(KeySet(now.2)));
+        if logged != Some(found) {
+            logged = Some(found);
+            println!("KC try {raw}: {}", plain(found));
         }
     }
 }

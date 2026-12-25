@@ -3,7 +3,7 @@
 //! presses beside the real ones, and [`crate::Display`] notes where the picture it sends is.
 //!
 //! - A key pressed this way is let go by itself when its time is over (10 s at most for one request), and when the cable goes, so that a
-//!   computer that falls silent leaves nothing held. [`crate::Keys::held`], `info` and `ladder` (so [`crate::multikeys::MultiKeys`] too) see it.
+//!   computer that falls silent leaves nothing held. [`crate::Keys::held`], `info` and `ladder` (so [`crate::multikeys::HeldKeys`] too) see it.
 //!   Code that reads the keys' driver itself does not, nor does [`crate::multikeys::Reader`].
 //! - The picture is the program's own buffer, the one the screen was sent: nothing is copied and no memory taken until the computer
 //!   asks; then 115 KB of heap until it has fetched them. Nothing here touches the panel.

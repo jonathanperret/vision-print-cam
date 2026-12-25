@@ -30,13 +30,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "34fb07aac3b9f547c7af8dc897dfe73c10847b6c71130c364bdd7891d979c816"
 
 [[package]]
-name = "drive-core"
-version = "0.1.0"
-dependencies = [
- "embedded-graphics",
-]
-
-[[package]]
 name = "embedded-graphics"
 version = "0.8.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -96,6 +89,5 @@ name = "vpc-keycal"
 version = "0.1.0"
 dependencies = [
  "apx",
- "drive-core",
  "embedded-graphics",
 ]

@@ -13,7 +13,7 @@ pub mod sheet;
 mod tiles;
 pub mod town;
 
-pub use drive_core::{BesideUp, HEIGHT, Held, Pixels, STEPS, WIDTH, hud, keyicon, raster};
+pub use drive_core::{HEIGHT, Held, Pixels, STEPS, WIDTH, hud, keyicon, raster};
 
 /// The keys named on the screen, as the markers of their icons: each help line takes its keys from here.
 pub mod keys {

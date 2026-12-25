@@ -1,10 +1,11 @@
-//! Several keys at once for a program that looks at the keys once per picture: a burst of readings each time, instead of one every 6 ms as
-//! [`Decoder`](crate::ladder::Decoder) wants. Arithmetic only, tested in `../ladder-test`; [`crate::multikeys::HeldKeys`] takes the readings.
+//! Which keys are down, several at once: the one place where it is decided, for every program. From bursts of readings, at least 10 ms apart.
+//! Arithmetic only, tested in `../ladder-test`; [`crate::multikeys::HeldKeys`] takes the readings.
 //!
-//! Told apart: UP, SHUTTER, or both, each with BACK or M; SHUTTER with DOWN; DOWN, BACK, M, PRINT up to two at once, and BACK, M and PRINT. Not told:
-//! DOWN and PRINT beside UP unless the camera's calibration has them, PRINT beside SHUTTER (the first key counts), and anything beside POWER, which hides all the others.
+//! Told apart: every pair (DOWN and PRINT beside UP only if the camera's calibration has them), and of three keys all those without UP, and
+//! UP and SHUTTER with BACK or M. Not told: the other threes with UP, 1 to 2 counts from another combination, and anything beside POWER, which hides all
+//! the others. DOWN, SHUTTER and PRINT read nearly what SHUTTER and M do: what was down before decides.
 //!
-//! The limits between two combinations were chosen on the first camera, where they worked for DOOM (2026-12-24). On another they are put at the same
+//! With UP, the limits between two combinations were chosen on the first camera, where they worked for DOOM (2026-12-24). On another they are put at the same
 //! place between what its calibration says those two read.
 use crate::ladder::{Calibration, KeySet};
 
@@ -20,20 +21,23 @@ const M: KeySet = KeySet::M;
 const SHUTTER: KeySet = KeySet::SHUTTER;
 const PRINT: KeySet = KeySet::PRINT;
 
-/// Combinations far enough apart to take the nearest, from the lowest value up.
-const FAR_APART: [KeySet; 12] = [
-    BACK.with(M).with(PRINT), BACK.with(M), BACK.with(PRINT), BACK.with(DOWN), BACK, M.with(PRINT), M.with(DOWN), M, PRINT.with(DOWN), PRINT, DOWN,
+/// Every combination of up to three keys without UP and POWER; the nearest is taken.
+const WITHOUT_UP: [KeySet; 26] = [
+    SHUTTER.with(BACK).with(M), SHUTTER.with(BACK).with(PRINT), SHUTTER.with(BACK).with(DOWN), SHUTTER.with(BACK), SHUTTER.with(M).with(PRINT),
+    SHUTTER.with(M).with(DOWN), SHUTTER.with(M), SHUTTER.with(PRINT).with(DOWN), SHUTTER.with(PRINT), SHUTTER.with(DOWN), SHUTTER,
+    BACK.with(M).with(PRINT), BACK.with(M).with(DOWN), BACK.with(M), BACK.with(PRINT).with(DOWN), BACK.with(PRINT), BACK.with(DOWN), BACK,
+    M.with(PRINT).with(DOWN), M.with(PRINT), M.with(DOWN), M, PRINT.with(DOWN), PRINT, DOWN,
     KeySet::NONE,
 ];
+/// What one more key changing weighs against the distance: one count and a half.
+const CHANGE: u32 = 12;
 
 /// The limits, in eighths of a count.
 #[derive(Clone, Copy)]
 struct Limits {
-    /// Below it UP and SHUTTER; from there to `up_end` UP; from `shutter_from` to `shutter_end` SHUTTER.
+    /// Below it UP and SHUTTER; from there to `up_end` UP; above it no UP.
     both_end: u32,
     up_end: u32,
-    shutter_from: u32,
-    shutter_end: u32,
     /// The turn beside UP and SHUTTER: below the first it is BACK, below the second M. Then the first while BACK is held, and while M is; the
     /// second while M is.
     both: [u32; 5],
@@ -44,13 +48,9 @@ struct Limits {
     /// DOWN beside UP, the same.
     up_down: Option<[u32; 2]>,
     up_alone: u32,
-    /// Beside SHUTTER: BACK, M.
-    shutter: [u32; 2],
+    /// From here up SHUTTER is alone.
     shutter_alone: u32,
-    /// DOWN beside SHUTTER comes between these two; it goes at the next three: with BACK, with M, with neither.
-    down: [u32; 2],
-    down_gone: [u32; 3],
-    far_apart: [u32; 12],
+    without_up: [u32; WITHOUT_UP.len()],
 }
 
 impl Limits {
@@ -65,16 +65,13 @@ impl Limits {
         };
         let both = UP.with(SHUTTER);
         let (up_back, up_m) = (UP.with(BACK), UP.with(M));
-        let (back, m, down) = (SHUTTER.with(BACK), SHUTTER.with(M), SHUTTER.with(DOWN));
         let (both_back, both_m) = (both.with(BACK), both.with(M));
         Limits {
             both_end: place(105_00, both, up_back),
-            up_end: place(140_00, UP, back),
-            shutter_from: place(175_00, UP, back),
-            shutter_end: place(280_00, SHUTTER, FAR_APART[0]),
+            up_end: place(158_00, UP, WITHOUT_UP[0]),
             both: [
-                place(88_75, both_back, both_m), place(91_75, both_m, both), place(89_50, both_back, both_m), place(88_00, both_back, both_m),
-                place(92_25, both_m, both),
+                place(88_75, both_back, both_m), place(92_00, both_m, both), place(89_50, both_back, both_m), place(88_00, both_back, both_m),
+                place(93_00, both_m, both),
             ],
             up: [place(120_50, up_back, up_m), place(125_25, up_m, UP), place(126_00, up_m, UP)],
             up_print: cal.up_print16().map(|print| {
@@ -87,18 +84,24 @@ impl Limits {
                 [cal.up_print16().map_or(down - COUNT, |print| (print as u32 / 2 + down) / 2), (down + up) / 2]
             }),
             up_alone: place(130_00, up_m, UP),
-            shutter: [place(210_00, back, m), place(233_00, m, SHUTTER.with(PRINT))],
-            shutter_alone: place(251_50, down, SHUTTER),
-            down: [place(243_00, SHUTTER.with(PRINT), down), place(249_50, down, SHUTTER)],
-            down_gone: [place(201_00, back.with(DOWN), back), place(225_25, m.with(DOWN), m), place(250_50, down, SHUTTER)],
-            far_apart: FAR_APART.map(|keys| cal.value16(keys) as u32 / 2),
+            shutter_alone: place(251_50, SHUTTER.with(DOWN), SHUTTER),
+            without_up: WITHOUT_UP.map(|keys| cal.value16(keys) as u32 / 2),
         }
     }
 }
 
-pub struct Together {
+/// How far past a limit a value has to be to count at once, in eighths of a count; nearer, the same keys have to be found [`AGAIN`] times in a row.
+const CLEAR: u32 = 5;
+const AGAIN: u8 = 4;
+
+pub struct Decoder {
+    cal: Calibration,
     limits: Limits,
     keys: KeySet,
+    /// What `keys` read by the calibration, in eighths of a count.
+    expected: u32,
+    /// Found near a limit, and how many times in a row.
+    maybe: (KeySet, u8),
     /// The sum of the burst before.
     last: Option<u32>,
     /// How far apart the readings of that burst were.
@@ -109,13 +112,13 @@ pub struct Together {
     shutter_seen: bool,
 }
 
-impl Together {
+impl Decoder {
     pub fn new(cal: &Calibration) -> Self {
-        Together { limits: Limits::new(cal), keys: KeySet::NONE, last: None, last_spread: 0, up_seen: false, shutter_seen: false }
+        Decoder { cal: *cal, limits: Limits::new(cal), keys: KeySet::NONE, expected: 1023 * COUNT, maybe: (KeySet::NONE, 0), last: None, last_spread: 0, up_seen: false, shutter_seen: false }
     }
     /// Other values from now on; the keys down stay.
     pub fn calibrate(&mut self, cal: &Calibration) {
-        *self = Together { keys: self.keys, ..Self::new(cal) };
+        *self = Decoder { keys: self.keys, expected: cal.value16(self.keys) as u32 / 2, ..Self::new(cal) };
     }
     /// The keys down, by the last burst.
     pub fn keys(&self) -> KeySet {
@@ -135,9 +138,28 @@ impl Together {
             && sum.abs_diff(before) <= 5 * BURST as u32
         {
             let steady = high - low <= 2 && last_spread <= 2 && sum.abs_diff(before) <= BURST as u32;
-            self.keys = self.decode(sum + before, steady);
+            self.settle(sum + before, steady);
         }
         self.keys
+    }
+
+    fn settle(&mut self, v: u32, steady: bool) {
+        let found = self.decode(v, steady);
+        if found == self.keys {
+            self.maybe.1 = 0;
+            return;
+        }
+        // would it still be found a little nearer to what is held now?
+        let nearer = if v < self.expected { (v + CLEAR).min(self.expected) } else { v.saturating_sub(CLEAR).max(self.expected) };
+        if self.decode(nearer, steady) == self.keys {
+            self.maybe = (found, if self.maybe.0 == found { self.maybe.1 + 1 } else { 1 });
+            if self.maybe.1 < AGAIN {
+                return;
+            }
+        }
+        self.maybe.1 = 0;
+        self.keys = found;
+        self.expected = self.cal.value16(found) as u32 / 2;
     }
 
     /// `steady`: the two bursts are within a count or two, so nothing is on its way.
@@ -179,25 +201,18 @@ impl Together {
             let turn = turn(l.up[0], if self.keys.has(M) { l.up[2] } else { l.up[1] });
             return if turn == M && !self.up_seen { UP } else { UP.with(turn) };
         }
-        if v >= l.shutter_from && v < l.shutter_end {
-            let turn = turn(l.shutter[0], l.shutter[1]);
-            if !self.keys.has(SHUTTER) {
-                self.shutter_seen = false;
-            }
-            self.shutter_seen |= turn.is_empty() && v >= l.shutter_alone;
-            let down = if self.keys.has(DOWN) {
-                // it was down already: until the reading is back at the one without it
-                v < match turn {
-                    BACK => l.down_gone[0],
-                    M => l.down_gone[1],
-                    _ => l.down_gone[2],
-                }
-            } else {
-                turn.is_empty() && self.shutter_seen && v >= l.down[0] && v < l.down[1]
-            };
-            return SHUTTER.with(turn).with(if down { DOWN } else { KeySet::NONE });
+        if !self.keys.has(SHUTTER) {
+            self.shutter_seen = false;
         }
-        let nearest = (0..FAR_APART.len()).min_by_key(|&i| l.far_apart[i].abs_diff(v)).unwrap_or(0);
-        if l.far_apart[nearest].abs_diff(v) <= 14 * COUNT { FAR_APART[nearest] } else { self.keys } // fits nothing: no change
+        let far = |i: usize| l.without_up[i].abs_diff(v);
+        // of two that fit, the one that needs fewer keys to change
+        let cost = |&i: &usize| far(i) + CHANGE * WITHOUT_UP[i].without(self.keys).with(self.keys.without(WITHOUT_UP[i])).count();
+        let nearest = (0..WITHOUT_UP.len()).min_by_key(cost).unwrap_or(0);
+        if far(nearest) > 14 * COUNT {
+            return self.keys; // fits nothing: no change
+        }
+        let found = WITHOUT_UP[nearest];
+        self.shutter_seen |= found == SHUTTER && v >= l.shutter_alone;
+        if found == SHUTTER.with(DOWN) && !self.shutter_seen && !self.keys.has(DOWN) { SHUTTER } else { found }
     }
 }

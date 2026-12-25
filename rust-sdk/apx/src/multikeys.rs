@@ -1,8 +1,9 @@
-//! [`ladder`](crate::ladder)'s decoder on the camera's key ladder. Beside [`Keys`], which goes on giving single-key events.
-use crate::ladder::{Calibration, Decoder, KeySet};
+//! Which keys are held, several at once: [`HeldKeys`], the one way for every program ([`Decoder`] decides). Beside [`Keys`](crate::Keys), which
+//! goes on giving single-key events.
+use crate::ladder::{Calibration, KeySet};
 use crate::time::Instant;
-use crate::together::{BURST, Together};
-use crate::{Key, Keys};
+use crate::decoder::{BURST, Decoder};
+use crate::Key;
 use jt5295::adc;
 
 impl KeySet {
@@ -42,59 +43,68 @@ pub fn calibration_on(card: &crate::card::Card) -> Calibration {
     cal
 }
 
-/// The keys held, for a program that asks once per picture: what [`Together`] tells apart. Asking takes half a millisecond, at most every 10 ms.
+/// Between two bursts, in ticks: 10 ms.
+const APART: u32 = 328;
+
+/// The keys held: what [`Decoder`] tells apart, a key once two bursts of readings agree. A program that looks once per picture calls
+/// [`read`](Self::read); one that must not wait for its picture's end gives [`reading`](Self::reading) what a [`Reader`] finds while it draws.
 pub struct HeldKeys {
-    together: Together,
+    decoder: Decoder,
     last: Instant,
     raw: u16,
+    burst: [u16; BURST],
+    n: usize,
+    calls: u32,
 }
 impl HeldKeys {
     pub fn new(cal: &Calibration) -> Self {
-        HeldKeys { together: Together::new(cal), last: Instant::now(), raw: 1023 }
+        HeldKeys { decoder: Decoder::new(cal), last: Instant::now(), raw: 1023, burst: [0; BURST], n: 0, calls: 0 }
     }
     pub fn calibrate(&mut self, cal: &Calibration) {
-        self.together.calibrate(cal);
+        self.decoder.calibrate(cal);
     }
-    /// The keys down. A key counts once two calls agree.
+    /// The keys down, as last found.
+    pub fn keys(&self) -> KeySet {
+        self.decoder.keys()
+    }
+    /// The keys down, after a burst of readings if the last is 10 ms old: half a millisecond.
     pub fn read(&mut self) -> KeySet {
-        if self.last.ticks_since() < 328 {
-            return self.together.keys();
+        if self.last.ticks_since() >= APART {
+            self.last = Instant::now();
+            self.n = 0;
+            for _ in 0..BURST {
+                let Some(raw) = reading() else { break };
+                self.add(raw);
+            }
         }
-        self.last = Instant::now();
-        let mut burst = [0; BURST];
-        for v in &mut burst {
-            let Some(raw) = reading() else { return self.together.keys() };
-            *v = raw;
+        self.keys()
+    }
+    /// One reading, as often as there are any: of those that follow each other it takes a burst every 10 ms.
+    #[inline(always)]
+    pub fn reading(&mut self, raw: u16) {
+        if self.n == 0 {
+            // (the clock is a call, so not every time)
+            self.calls = self.calls.wrapping_add(1);
+            if self.calls % 4 != 0 || self.last.ticks_since() < APART {
+                return;
+            }
+            self.last = Instant::now();
         }
-        self.raw = burst[BURST - 1];
-        self.together.feed(burst)
+        self.add(raw);
+    }
+    #[inline(never)]
+    fn add(&mut self, raw: u16) {
+        self.raw = raw;
+        self.burst[self.n] = raw;
+        self.n += 1;
+        if self.n == BURST {
+            self.n = 0;
+            self.decoder.feed(self.burst);
+        }
     }
     /// The last reading.
     pub fn raw(&self) -> u16 {
         self.raw
-    }
-}
-
-/// Several keys at once. Call [`poll`](Self::poll) as often as possible: it takes a reading every 6 ms, about 0.1 ms each.
-pub struct MultiKeys {
-    decoder: Decoder,
-    last: Instant,
-}
-
-impl MultiKeys {
-    pub fn new(decoder: Decoder) -> Self {
-        MultiKeys { decoder, last: Instant::now() }
-    }
-    /// Takes a reading when one is due. Returns the keys when they changed.
-    pub fn poll(&mut self, keys: &Keys) -> Option<KeySet> {
-        let raw = next_reading(&mut self.last, keys)?;
-        self.decoder.feed(raw)
-    }
-    pub fn keys(&self) -> KeySet {
-        self.decoder.keys()
-    }
-    pub fn decoder(&self) -> &Decoder {
-        &self.decoder
     }
 }
 
@@ -103,16 +113,11 @@ impl MultiKeys {
 /// instruction cache some microseconds. From the first poll until [`stop`](Self::stop) the keys' driver rests: it finds no more events.
 pub struct Reader {
     begun: bool,
-    /// What SHUTTER alone reads.
-    shutter: u16,
 }
 
 impl Reader {
     pub const fn new() -> Self {
-        Reader { begun: false, shutter: crate::ladder::MEASURED[4] }
-    }
-    pub fn calibrated(cal: &Calibration) -> Self {
-        Reader { begun: false, shutter: (cal.value16(KeySet::SHUTTER) + 8) / 16 }
+        Reader { begun: false }
     }
     #[inline(always)]
     pub fn poll(&mut self) -> Option<u16> {
@@ -136,27 +141,6 @@ impl Reader {
         adc::hold(jt5295::keys::CHANNEL);
         self.begun = true;
     }
-    /// Whether `first`, just read, is SHUTTER, for what must follow the finger (a horn): two more readings within a millisecond have to
-    /// agree. For SHUTTER alone, and not for its end: a contact that bounces would be let go and pressed again. For both, the decoder.
-    #[inline(always)]
-    pub fn is_shutter(&mut self, first: u16) -> bool {
-        // 254 read as 236 to 262 on the first camera (re/keys/README.md); with BACK 204 at most, with M 232
-        (self.shutter - 18..=self.shutter + 8).contains(&first) && self.stays(first)
-    }
-    #[cold]
-    fn stays(&mut self, first: u16) -> bool {
-        (0..2).all(|_| {
-            // 0.3 ms: on its way to another key's value, the ladder does not stand still
-            self.pause(10);
-            self.poll(); // started before the pause
-            self.pause(4);
-            self.poll().is_some_and(|v| v.abs_diff(first) <= 8)
-        })
-    }
-    fn pause(&self, ticks: u32) {
-        let t = Instant::now();
-        while t.ticks_since() < ticks {}
-    }
     /// Gives the converter back to the keys' driver.
     pub fn stop(&mut self) {
         if self.begun {
@@ -167,7 +151,7 @@ impl Reader {
 }
 
 /// The next raw reading of the ladder, when 6 ms have passed since `last`.
-pub fn next_reading(last: &mut Instant, _keys: &Keys) -> Option<u16> {
+pub fn next_reading(last: &mut Instant) -> Option<u16> {
     if last.ticks_since() < 200 {
         return None;
     }

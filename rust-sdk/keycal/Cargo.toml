@@ -13,5 +13,4 @@ bench = false
 
 [dependencies]
 apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "card"] }
-drive-core = { path = "../drive/core" }
 embedded-graphics = "0.8"

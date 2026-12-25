@@ -58,40 +58,41 @@ Sunday Drive ([`rust-sdk/drive`](../../rust-sdk/drive)) goes with UP, brakes wit
 (2026-12-23: DOWN to go was unexpected).
 
 - Braking and steering are clear of each other and of either key alone (measured).
-- Going and steering are not: beside UP, BACK reads 115..118, M 123..126 and PRINT 125..128, UP alone 130..133. The game reads them from fixed bands
-  (`rust-sdk/drive/core/src/beside.rs`), not with the decoder: BACK and M are read, PRINT is not, its margin being the smallest. M turns right well on the camera (owner, 2026-12-24).
-- DOWN beside UP (127..130) is not told: pressing both goes.
-- UP + SHUTTER with BACK or M, computed as 87 and 91 beside 94 for the two alone, is told apart by DOOM (`apx::together`, until 2026-12-25 C code in its
-  fork: bursts of four readings, two bursts that agree); it works on the camera (owner, 2026-12-24). So does DOWN added to SHUTTER.
+- Going and steering are 7 counts apart at best: beside UP, BACK reads 115..118, M 123..126 and PRINT 125..128, UP alone 130..133, DOWN with UP 127..130. BACK and M are told
+  on every camera, PRINT and DOWN only on one whose calibration has them (below).
+- UP + SHUTTER with BACK or M, computed as 87 and 91 beside 94 for the two alone, is told apart; it works on the camera (DOOM, owner, 2026-12-24).
+- SHUTTER with PRINT reads 236, 6 counts from its nearest neighbour; told since 2026-12-25.
+- Of the other threes with UP, most are 2 counts from another combination: UP + M + PRINT reads 121 on the second camera and is taken for UP + BACK (log of 2026-12-25).
 - Leave POWER out: it hides everything, and held it turns the camera off.
 
 ## Another camera
 
 Its resistors differ a little, and beside UP a few counts decide. `rust-sdk/keycal` measures the camera at hand and leaves `/KEYS.CFG` on its card;
-the driving games read it (`apx::multikeys::calibration`) and place their bands around its values. The values above are the first camera's (2026-12-23). The second (2026-12-25): UP 133, UP with M 126, UP with BACK 118, the others within 2 counts.
+the games read it (`apx::multikeys::calibration`), and the decoder places its limits around its values. The values above are the first camera's (2026-12-23). The second (2026-12-25): UP 133, UP with M 126, UP with BACK 118, the others within 2 counts.
 
 ## The decoder
 
-`apx::ladder` (integers, no hardware) and `apx::multikeys` (readings from the camera), in [`rust-sdk/apx`](../../rust-sdk/apx/src/ladder.rs):
+Which keys are down is decided in one place for every program (owner, 2026-12-25): [`apx::decoder`](../../rust-sdk/apx/src/decoder.rs), arithmetic only. Programs use `HeldKeys`
+(`apx::multikeys`), which takes the readings:
 
 ```rust
-use apx::{ladder::{Calibration, Decoder, KeySet, Rules, Wiring}, multikeys::MultiKeys};
+use apx::{ladder::KeySet, multikeys::{self, HeldKeys}};
 
-let drive = KeySet::DOWN.with(KeySet::BACK).with(KeySet::PRINT).with(KeySet::UP);
-let mut keys = MultiKeys::new(Decoder::new(Calibration::this_camera(Wiring::OwnResistors), drive, 2, Rules::DEFAULT));
-// every frame, as often as possible:
-keys.poll(&board.keys);
-if keys.keys().has(KeySet::DOWN) { /* accelerate */ }
+let mut keys = HeldKeys::new(&multikeys::calibration());
+// every picture; it returns at once, and takes readings (0.5 ms) if the last are 10 ms old:
+if keys.read().has(KeySet::UP) { /* accelerate */ }
 ```
 
-It lists the states the program can meet and takes the nearest once three readings (about 18 ms) agree. When two states are close it prefers the one that
-changes fewest keys. `sure()` gives only the keys held in every state that fits. `apx::Keys` and its events are unchanged.
+A program that draws for long gives `HeldKeys::reading` what a `multikeys::Reader` finds meanwhile, some microseconds each time (Sunday Drive).
 
-[`rust-sdk/ladder-test`](../../rust-sdk/ladder-test) (`cargo test --release`) plays random presses to it on a simulated ladder with bouncing contacts and
-noise. With the driving keys, 60,000 states: none wrong with resistors as measured or 1 % off, one wrong at 5 % off, none at 5 % once calibrated with
-`with_measured`. With DOWN, BACK, M, PRINT up to two at once: at most 0.01 % wrong. Sets that rely on UP plus another key: 4 to 6 % wrong. These are
-results on the model. On the camera, keymeasure's last page (DOWN, BACK, M, PRINT and SHUTTER, up to two at once) named DOWN with BACK, M, PRINT and
-SHUTTER, and SHUTTER with BACK, M and PRINT (log of K1). It does not ask for UP, so UP shows its value there and no name.
+A burst of four readings every 10 ms; two bursts have to agree, so a key is found 10 to 20 ms after it is pressed. A value within 0.6 counts of a limit has to hold for four
+decisions. Without UP the nearest combination is taken, with a preference for the one that changes fewer keys. `apx::Keys` and its events are unchanged.
+
+Until 2026-12-25 Sunday Drive, Windup Post and La Grande Pagaille had a detection of their own beside UP, and a nearest-value decoder for the rest. In Sunday Drive in the emulator, a
+second key beside UP was found after 34 to 37 ms then, 18 to 23 now (medians of 12 presses).
+
+[`rust-sdk/ladder-test`](../../rust-sdk/ladder-test) (`cargo vpc test rust-sdk/ladder-test`) plays every combination told, on cameras with keys up to 1.5 % off: at most 19 of 50,000 states wrong
+once calibrated, up to 2,762 with the first camera's values. These are results on the model, whose noise is an assumption.
 
 ## Test K1: how it was done
 
