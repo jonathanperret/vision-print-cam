@@ -12,7 +12,7 @@ test = false
 bench = false
 
 [dependencies]
-apx = { path = "../apx", features = ["printer"] }
+apx = { path = "../apx", features = ["printer", "card"] }
 drive-core = { path = "core" }
 
 [workspace]

@@ -1,7 +1,7 @@
 //! Sunday Drive on the camera: keys, screen, speaker and printer around the game in `core/`.
 //!
 //! One key at a time is enough; two are read where the ladder allows it. BACK and M steer (near a junction: choose the way), UP goes and cruises faster, DOWN brakes and backs, SHUTTER is the horn, PRINT the
-//! view, POWER the menu; held three seconds it ends the game (back to the launcher, or off).
+//! view, POWER the menu; held two seconds it ends the game (back to the launcher, or off).
 #![no_std]
 #![no_main]
 #![forbid(unsafe_op_in_unsafe_fn)]
@@ -12,14 +12,14 @@ use alloc::boxed::Box;
 use apx::{
     Board, Key,
     display::{Palette, Rgb},
-    ladder::{Calibration, Decoder, KeySet, Rules, Wiring},
-    multikeys,
+    ladder::{Calibration, KeySet},
+    multikeys::{self, HeldKeys},
     println,
     printer::{Page, PrintError, Printer},
     sound::{self, Note, Tone, Wave, note},
     time::Instant,
 };
-use drive_core::{BesideUp, Cue, Game, Held, STEPS, Screen, SoundState, hud, palette, postcard};
+use drive_core::{Cue, Game, Held, STEPS, Screen, SoundState, hud, palette, postcard};
 
 /// Ticks of the 32768 Hz counter in one step of the game.
 const STEP: u32 = apx::time::TICK_HZ / STEPS as u32;
@@ -76,7 +76,7 @@ impl Audio {
     #[inline(always)]
     fn now(&mut self, keys: &mut Wheel, driving: bool) {
         keys.poll();
-        let now = driving && keys.horn();
+        let now = driving && keys.held().has(Held::SHUTTER);
         if now != self.last.horn {
             self.horn(now, self.last.horn);
             self.last.horn = now;
@@ -107,61 +107,24 @@ const _: () = assert!(
     KeySet::UP.0 == Held::UP && KeySet::DOWN.0 == Held::DOWN && KeySet::BACK.0 == Held::BACK && KeySet::M.0 == Held::M
         && KeySet::SHUTTER.0 == Held::SHUTTER && KeySet::PRINT.0 == Held::PRINT && KeySet::POWER.0 == Held::POWER
 );
-/// The keys down, for the game. Two at once are told apart for DOWN, BACK, M and PRINT (measured on the camera, re/keys/README.md): brake
-/// and steer together. Beside UP, the accelerator, the decoder cannot tell the second key: `core`'s `BesideUp` reads it. Beside POWER only
-/// POWER counts; beside SHUTTER only DOWN, and only if it was braking already.
+/// The keys down, read while the picture is drawn too. Which they are is the library's to say (`apx::decoder`).
 struct Wheel {
-    decoder: Decoder,
-    last: Instant,
-    held: Held,
-    beside: BesideUp,
+    keys: HeldKeys,
     reader: multikeys::Reader,
-    polls: u32,
-    /// When the horn found SHUTTER, before the decoder.
-    early: Option<Instant>,
 }
 impl Wheel {
-    fn new() -> Self {
-        let decoder = Decoder::new(&Calibration::this_camera(Wiring::OwnResistors), KeySet::ALL, 2, Rules::DEFAULT);
-        Wheel { decoder, last: Instant::now(), held: Held(0), beside: BesideUp::new(), reader: multikeys::Reader::new(), polls: 0, early: None }
+    fn new(cal: &Calibration) -> Self {
+        Wheel { keys: HeldKeys::new(cal), reader: multikeys::Reader::new() }
     }
-    /// Whether the horn sounds: on within a few milliseconds; off when the decoder says so.
-    fn horn(&self) -> bool {
-        self.held.has(Held::SHUTTER) || self.early.is_some()
+    fn held(&self) -> Held {
+        Held(self.keys.keys().0)
     }
-    /// Call it as often as possible, it takes some microseconds. The horn looks at every reading, the decoder at one every 6 ms; three
-    /// must agree.
+    /// Call it as often as possible, it takes some microseconds.
     #[inline(always)]
     fn poll(&mut self) {
-        let Some(raw) = self.reader.poll() else { return };
-        if self.early.is_none() && !self.held.has(Held::SHUTTER) && self.reader.is_shutter(raw) {
-            self.early = Some(Instant::now());
+        if let Some(raw) = self.reader.poll() {
+            self.keys.reading(raw);
         }
-        // (the clock is a call, so not every time)
-        self.polls = self.polls.wrapping_add(1);
-        if self.polls % 4 == 0 && self.last.ticks_since() >= 180 {
-            self.settle(raw);
-        }
-    }
-    #[inline(never)]
-    fn settle(&mut self, raw: u16) {
-        self.last = Instant::now();
-        // the decoder has found SHUTTER within 50 ms, or it was nothing
-        self.early = self.early.filter(|t| t.ms_since() < 50);
-        self.decoder.feed(raw);
-        let set = self.decoder.keys();
-        self.held = Held(if set.has(KeySet::UP) && !set.has(KeySet::POWER) {
-            Held::UP | self.beside.reading(raw, self.held.0)
-        } else {
-            self.beside.release();
-            if set.has(KeySet::POWER) {
-                Held::POWER
-            } else if set.has(KeySet::SHUTTER) {
-                Held::SHUTTER | (self.held.0 & set.0 & Held::DOWN)
-            } else {
-                set.0
-            }
-        });
     }
 }
 
@@ -203,7 +166,8 @@ pub extern "C" fn main() -> i32 {
     let mut colours = [(0, 0, 0); 256];
     let mut shown = -1;
     let mut audio = Audio { last: SoundState::default(), pitch: 0 };
-    let mut keys = Wheel::new();
+    let cal = multikeys::calibration();
+    let mut keys = Wheel::new(&cal);
     let mut held_print: Option<Instant> = None;
 
     let mut meter = Meter::default();
@@ -223,8 +187,8 @@ pub extern "C" fn main() -> i32 {
         // keys: read here and while the picture is drawn
         apx::service();
         keys.poll();
-        while board.keys.next_event().is_some() {} // the decoder reads the ladder itself
-        let held = keys.held;
+        while board.keys.next_event().is_some() {} // `Wheel` reads the ladder itself
+        let held = keys.held();
         let driving = game.screen == Screen::Drive;
 
         while owed >= STEP {
@@ -236,7 +200,7 @@ pub extern "C" fn main() -> i32 {
             }
         }
         let mut s = game.sound();
-        s.horn |= game.screen == Screen::Drive && keys.horn();
+        s.horn |= game.screen == Screen::Drive && keys.held().has(Held::SHUTTER);
         audio.follow(s);
         apx::service();
 
@@ -253,7 +217,7 @@ pub extern "C" fn main() -> i32 {
                     keys.reader.stop();
                     print(&mut board, &mut game, printer, page, &colours);
                     audio.last = SoundState::default();
-                    keys = Wheel::new();
+                    keys = Wheel::new(&cal);
                     last = Instant::now();
                     since = Instant::now();
                     meter = Meter::default();

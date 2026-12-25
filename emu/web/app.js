@@ -20,6 +20,14 @@ const PRINTER_LAB = "SPR=8000=00000280,8004=00000022,8044=0000001e,800c=0000f8f6
  *  test scene: see "scene" below) and the panel's TE line. */
 const PD1000_LAB = PRINTER_LAB.replace("9094=00000080", "9090=0000008f,9094=00000080") + ";SENSOR=1;DVP=1;TE_MS=16.7";
 const PROGRAMS = {
+    camera: { label: "Camera", files: ["camera.elf"], lab: PD1000_LAB, scene: true, ladder: "own",
+        card: { "APPS/camera.elf": "camera.elf", "APPS/Balade.elf": "drive.elf", "APPS/Grande Pagaille.elf": "pagaille.elf",
+            "APPS/Pocket 1000.elf": "pd1000.elf", "APPS/Poste à ressort.elf": "windup.elf" },
+        note: "The camera's own application, ours in place of the stock firmware's, in French (Réglages has the language): Up and Down arrows " +
+              "(UP, DOWN) choose, Space (SHUTTER) opens, Left arrow (BACK) returns. Photo: Space takes a picture, Return (PRINT) switches " +
+              "printing on or off, Right arrow (M) the other lens, Up and Down zoom. Voir shows the pictures and films, and Return prints one above the " +
+              "camera (its darkness curve is invented). Applications starts four games; Esc (POWER) held 2 s comes back from one. The memory card " +
+              "is made up by the page: what is saved on it is forgotten at a restart. The picture reaches the emulated sensor in grey." },
     doom: { label: "DOOM", files: ["doom.elf"], card: { "APPS/doom.wad": "doom.wad" }, lab: PAPER, ladder: "own",
         note: "DOOM, the nine levels of the shareware episode, read from the memory card: any key opens the menu, Space chooses. Up and Down arrows (UP, DOWN) walk, Left and " +
               "Right (BACK, M) turn, Space (SHUTTER) fires, Return (PRINT) opens doors, Esc (POWER) changes weapon, or opens the menu if held. " +
@@ -27,11 +35,11 @@ const PROGRAMS = {
     rust: { label: "Rust hello", files: ["hello.elf"], lab: PAPER },
     demo: { label: "Rust demo", files: ["demo.elf"], lab: PAPER },
     pd1000: { label: "Pocket Dimensional 1000", files: ["pd1000.elf"], lab: PD1000_LAB, scene: true,
-        note: "Pocket Dimensional 1000 (Julien Dorra's photographic hunt): aim the reticle at a detailed thing that stands out " +
-              "from a plainer background, and hold it there until the corner gauge fills and the HUD turns green (PRESENCE DETECTED); " +
-              "the test scene drifts from one such place to the next by itself. Then SHUTTER (Space) develops the shot and shows its " +
-              "readings: PRINT (Return) prints the receipt above the camera, another key drops it. Right arrow (M) switches English / " +
-              "French (hold 1 s: sound), Left arrow (BACK) held 1 s: the other lens. The camera's picture reaches the emulated " +
+        note: "Pocket Dimensional 1000 (Julien Dorra's photographic hunt), in French or English (Right arrow, M): aim the reticle at a " +
+              "detailed thing that stands out from a plainer background, and hold it there until the line at the top is full and the screen " +
+              "turns green; the test scene drifts from one such place to the next by itself. Then Space (SHUTTER) takes the shot and shows " +
+              "which species it holds: Space or Return (PRINT) prints the receipt above the camera, Left arrow (BACK) drops it. Held 1 s: " +
+              "Right arrow, the sound; Left arrow, the other lens. The camera's picture reaches the emulated " +
               "sensor in grey; the paper's darkness curve is invented." },
     drive: { label: "Sunday Drive", files: ["drive.elf"], lab: PRINTER_LAB, ladder: "own",
         note: "Sunday Drive, in French: any key, then ROULER with Space. Up arrow or W (UP) goes, and once more cruises faster; Down arrow " +

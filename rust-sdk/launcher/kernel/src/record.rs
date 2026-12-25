@@ -32,14 +32,32 @@ pub struct Record {
 /// `APPS/camera.elf`, or the launcher if the card does not have it, or else a restart.
 #[allow(dead_code)]
 pub const HOME_CAMERA: u32 = 1;
-/// The application in the flash: a restart, whatever the card holds. The kernel leaves the record as it is, which tells the application
-/// where it comes from, if the RAM keeps it through the restart (not seen on the camera).
+/// The application in the flash, whatever the card holds: the kernel unpacks it from there, or restarts the camera if that fails. The record
+/// stays, which tells the application where it comes from (after a restart too, if the RAM keeps it).
 #[allow(dead_code)]
 pub const HOME_FLASH: u32 = 2;
 
+/// What the screen shows while the way home is loaded: 224 x 32 pixels, each two bits from the ground (0) to the ink (3), the leftmost
+/// lowest. While a program runs it lies over the kernel's variables, which are of no use then. The [`sum`] of the loader (../kernel.ld) follows it,
+/// then [`SAYS`], the last word that the record covers.
+#[derive(Clone, Copy)]
+#[repr(C, align(4))]
+pub struct Message(pub [u8; Self::WIDTH / 4 * Self::HEIGHT]);
+#[allow(dead_code)]
+impl Message {
+    pub const WIDTH: usize = 224;
+    pub const HEIGHT: usize = 32;
+    pub const EMPTY: Message = Message([0; Self::WIDTH / 4 * Self::HEIGHT]);
+}
+#[allow(dead_code)]
+pub const SAYS: u32 = u32::from_le_bytes(*b"SAYS");
+
 /// Any single word that changes changes it.
 fn checksum(end: u32) -> u32 {
-    let (mut sum, mut at) = (0u32, AT + 8);
+    sum(AT + 8, end)
+}
+pub fn sum(from: u32, end: u32) -> u32 {
+    let (mut sum, mut at) = (0u32, from);
     while at < end {
         sum = (sum.rotate_left(5) ^ unsafe { (at as *const u32).read_volatile() }).wrapping_mul(0x9e37_79b1);
         at += 4;
@@ -65,5 +83,11 @@ impl Record {
         let r = unsafe { (AT as *const Record).read_volatile() };
         let whole = r.magic == MAGIC && r.end > AT && r.end <= AT + SIZE && r.end & 3 == 0 && r.checksum == checksum(r.end);
         whole.then_some(r)
+    }
+
+    /// Whether the kernel has a [`Message`] to show: the screen's light can stay on, and nobody has to let POWER go first. For a record
+    /// that [`Record::find`] gave.
+    pub fn says(&self) -> bool {
+        unsafe { ((self.end - 4) as *const u32).read_volatile() == SAYS }
     }
 }

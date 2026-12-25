@@ -22,6 +22,8 @@ mod ladder;
 mod multikeys;
 #[path = "../../../../apx/src/printhead.rs"]
 mod printhead;
+#[path = "../../../../apx/src/decoder.rs"]
+mod decoder;
 mod time {
     #[derive(Clone, Copy, Debug, PartialEq, Eq)]
     pub struct Instant(u32);
@@ -38,7 +40,7 @@ mod time {
     }
 }
 use keys::{Key, Keys};
-use ladder::{Calibration, Decoder, KeySet, Rules, Wiring};
+use ladder::{Calibration, KeySet};
 
 #[panic_handler]
 fn panic(info: &core::panic::PanicInfo) -> ! {
@@ -124,12 +126,13 @@ pub extern "C" fn main() -> i32 {
 
     hw_keys::start();
     let mut keys = Keys::new();
-    let decoder = || Decoder::new(&Calibration::this_camera(Wiring::OwnResistors), KeySet::CLEAR_FOUR, 2, Rules::DEFAULT);
-    let mut several = multikeys::MultiKeys::new(decoder());
+    let (mut several, mut before) = (multikeys::HeldKeys::new(&Calibration::FIRST_CAMERA), KeySet::NONE);
     println!("keys: ready");
     loop {
         service::poll();
-        if let Some(set) = several.poll(&keys) {
+        let set = several.read();
+        if set != before {
+            before = set;
             println!("several: {:07b}", set.0);
         }
         while let Some(e) = keys.next_event() {

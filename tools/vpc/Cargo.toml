@@ -8,6 +8,8 @@ publish = false
 [dependencies]
 # The programs' pictures.
 png = "0.18"
+# `deflate`: a smaller stream than zlib's, for the program in the flash.
+zopfli = { version = "0.8", default-features = false, features = ["std"] }
 
 [profile.release]
 debug = false

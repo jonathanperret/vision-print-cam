@@ -1,0 +1,36 @@
+# ADC
+
+One converter of 10 bits, 0 to 1023, for all channels. Works on the camera (M) as in [adc.rs](../../../rust-sdk/jt5295/src/adc.rs); stock `0x0202c11c`–`0x0202c1e0`, `0x02032c74` (F).
+
+| Register | Meaning |
+|---|---|
+| `0x9170` | 3:0 channel; 4 on; 6 busy (read); 7 start: a conversion begins when it goes from 0 to 1; 11:8 and 12: with bit 12 set, the channel becomes the one in 11:8 when the conversion ends (M). Bit 5 can be written, use unknown; 13 to 31 read 0 (M) |
+| `0x9174` | divider, 7 bits: 144 MHz / (2 f) − 1. 71 for 1 MHz. Reads 0 |
+| `0x9178` | result, 9:0 |
+| `0x8840` bit 29 | clock gate, 0 to use it |
+| `0x8868` bit 15 | the reference that channel 11 measures. Without it channel 11 reads about 620 in place of 246 (M) |
+
+| Channel | On this camera |
+|---|---|
+| 1 | PA6, thermistor of the print head |
+| 3 | the seven keys |
+| 9 | battery, through a divider of 2 that bit 5 of power chip register `54` connects |
+| 11 | internal reference |
+| others | not looked at |
+
+**One reading**
+
+1. Clear bit 29 of `0x8840`.
+2. `0x9170` = `10` + channel; `0x9174` = 71.
+3. Wait some microseconds after a change of channel.
+4. Set bit 7 of `0x9170`. Wait while bit 6 is 1; it goes up a few instructions after the start, so do not look at once.
+5. Read `0x9178`.
+
+One conversion after the other on the same channel takes 4.0 us each at 1 MHz; a reading by our driver 25 us, 14 of them its wait for the input to settle. That wait can be shorter for the keys: channel 3 after channel 9 read
+right with 5 looks at the register in place of 200, and wrong with none (M, 2026-12-25). Our driver gives up after 5 ms.
+
+**No interrupt and no free running found** (M, 2026-12-25). Each unknown bit of `0x9170` (5, 8 to 31) and of `0x9174` (7 to 31) was set, alone and all at once, and a conversion done with every interrupt line looked at
+in turn: none followed it, and one start gave one conversion. (Of the first round, the lines for bits 5 and 8 were lost from the log; bits 5 and 8 were looked at again with line 12 only.) The stock firmware polls too
+(`0x0202c1d8`). An interrupt that needs a register outside this block is not ruled out. The full scale is probably the supply of the keys' resistors, since no key reads 1023 (I).
+
+Whoever changes the channel while another reading runs spoils it: one owner at a time.

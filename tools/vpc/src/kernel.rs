@@ -4,7 +4,7 @@ use crate::{Result, check, elf::Linked, paths};
 use std::path::Path;
 
 /// What the menu calls.
-const CALLS: [&str; 9] = [
+const CALLS: [&str; 10] = [
     "kernel_mount",
     "kernel_open_folder",
     "kernel_next",
@@ -13,6 +13,7 @@ const CALLS: [&str; 9] = [
     "kernel_check",
     "kernel_check_more",
     "kernel_returned",
+    "kernel_shown",
     "kernel_card_off",
 ];
 
@@ -38,7 +39,10 @@ pub fn build(out: &Path) -> Result {
 
     let start = kernel.symbol("__kernel_start").map_or(0, |s| s.address);
     let mut image: Vec<u8> = Vec::new();
-    for s in kernel.loaded().into_iter().filter(|s| !s.empty) {
+    // the loader is a file of its own, below the kernel
+    let (loader, mut there): (Vec<_>, Vec<_>) = kernel.loaded().into_iter().filter(|s| !s.empty).partition(|s| s.address < start);
+    paths::write(&out.join("loader.bin"), &loader.iter().flat_map(|s| kernel.data(s).to_vec()).collect::<Vec<u8>>())?;
+    for s in there.drain(..) {
         image.resize((s.address - start) as usize, 0);
         image.extend(kernel.data(s));
     }
@@ -46,7 +50,7 @@ pub fn build(out: &Path) -> Result {
     paths::write(&out.join("kernel.s"), format!(".nodelay\n.section .kernel,\"ax\"\n.incbin \"{}\"\n", out.join("kernel.bin").display()).as_bytes())?;
     paths::succeed(paths::binutil("as")?.arg("-EL").arg("-o").arg(out.join("kernel.o")).arg(out.join("kernel.s")))?;
 
-    let ours = |name: &str| matches!(name, "__kernel_start" | "__kernel_end") || name.strip_prefix("kernel_").is_some_and(|n| n.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'));
+    let ours = |name: &str| matches!(name, "__kernel_start" | "__kernel_end" | "__loader_start") || name.strip_prefix("kernel_").is_some_and(|n| n.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'));
     let names: String = kernel.symbols.iter().filter(|s| !s.undefined && ours(&s.name)).map(|s| format!("{} = {:#010x};\n", s.name, s.address)).collect();
     paths::write(&out.join("kernel-names.ld"), names.as_bytes())
 }

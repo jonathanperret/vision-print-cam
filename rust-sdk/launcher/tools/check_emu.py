@@ -26,7 +26,8 @@ ROOT, OUT = HERE.parents[2], HERE.parent / 'emu-out'
 EMU, LAUNCHER = ROOT / 'emu/target/release/vpcemu', HERE.parent / 'build/launcher.elf'
 # All but the launcher, and the tests' media, whose way out is to turn the camera off.
 PROGRAMS = {p.name: p for p in [*sorted(ROOT.glob('rust-sdk/*/build/*.elf')), ROOT / 'doom/image/doom.elf']
-            if p.name not in ('launcher.elf', 'media.elf') and not p.name.endswith('-linked.elf')}
+            if p.name not in ('launcher.elf', 'media.elf', 'romprobe.elf') and not p.name.endswith('-linked.elf')
+            and not p.parts[-3].startswith('flash')}        # what is for the flash is not in Git, and not started from a list
 HELLO, DEMO = PROGRAMS['hello.elf'].read_bytes(), PROGRAMS['demo.elf'].read_bytes()
 MENU, STACK, KERNEL = 0x023b3000, 0x023e9000, (0x023f9000, 0x02400000)
 sessions = {}
@@ -36,7 +37,7 @@ def session(name, files, keys, expected, seconds, never=(), clip=False, writes=F
             direct=None, gauge=None, **card):
     """`files`: name -> contents. `keys`: 'TIME:NAME ...'. `expected`: what the log must have, in this order. `launcher`: the launcher's own file.
     `options`: more for the emulator. `off`: the camera must turn off at the end. `direct`: a program to start in place of the launcher.
-    `gauge`: a time at which POWER has been held for 1.5 s: the screen must show it (apx/src/hold.rs)."""
+    `gauge`: a time at which POWER has been held for 1 s: the screen must show it (apx/src/hold.rs)."""
     sessions[name] = dict(files=files, keys=keys, expected=expected, seconds=seconds, never=never, clip=clip, writes=writes, folder=folder, flags=flags,
                           launcher={'launcher.elf': LAUNCHER.read_bytes()} if launcher == {} else launcher, options=options, off=off, direct=direct, gauge=gauge, card=card)
 
@@ -66,10 +67,9 @@ NO_GAUGE = 'hello.elf',                                             # it does no
 for name, path in PROGRAMS.items():
     session(f'start {name}, back', {'a first.elf': HELLO, name: path.read_bytes(), 'z last.elf': DEMO}, '2:DOWN 2.6:SHUTTER 11:POWER:3.5 17:DOWN 17.6:SHUTTER',
             ['3 programs', f'starting {name}', *STARTED, *BACK, 'starting z last.elf', *DEMO_STARTED], 23, options=SENSORS,
-            writes=name == 'hello.elf', gauge=None if name in NO_GAUGE else 12.5)
-WITHOUT_PICTURE = {'romread.elf'}                                 # a test for the bench
+            writes=name == 'hello.elf', gauge=None if name in NO_GAUGE else 12)
 session('list', {n: p.read_bytes() for n, p in PROGRAMS.items()}, '1.6:DOWN 2:DOWN 2.6:DOWN 3.2:M',
-        [f'{len(PROGRAMS)} programs', f'launcher: {len(PROGRAMS) - len(WITHOUT_PICTURE)} pictures', 'starting doom.elf', *STARTED], 8)
+        [f'{len(PROGRAMS)} programs', f'launcher: {len(PROGRAMS)} pictures', 'starting doom.elf', *STARTED], 8)
 session('refused', {'a damaged one.elf': damaged(HELLO), 'b.elf': other_board(HELLO), 'c.elf': LAUNCHER.read_bytes(), 'd.elf': HELLO[:50000], 'e.elf': LINKED,
                     'f.elf': b'something else', 'g.elf': HELLO, 'NOTES.TXT': b'x', '._g.elf': b'x' * 4096}, '1.2:SHUTTER 4:DOWN 4.5:DOWN 5:SHUTTER 9:UP 9.5:UP 10:UP 11:SHUTTER',
         ['7 programs', 'starting a damaged one.elf', 'a damaged one.elf Err(Damaged)', 'starting c.elf', 'c.elf Err(KernelMemory)', 'starting g.elf', *STARTED], 15)

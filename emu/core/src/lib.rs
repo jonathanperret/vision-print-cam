@@ -12,11 +12,14 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
 
+#[cfg(test)]
+mod bootrom_tests;
 pub mod cache;
 mod cpu;
 #[path = "../../../rust-sdk/launcher/kernel/src/elf.rs"]
 mod elf;
 pub mod guard;
+pub mod hidden;
 mod jpeg;
 mod mic;
 mod irq;
@@ -25,11 +28,21 @@ pub mod launch;
 mod panel;
 mod soc;
 pub mod stock;
-pub use stock::ROM_SD_BOOT;
 mod usbhost;
 
 pub use usbhost::{UsbLeave, UsbResults};
 pub use panel::{PANEL_H, PANEL_W, VIEW_H, VIEW_W};
+
+/// How [`Emu::flash_fault`]'s bit misbehaves.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FlashFault {
+    /// Programming does not clear it.
+    WontClear,
+    /// Erasing does not set it again.
+    WontSet,
+    /// Once programmed, it reads 0 and 1 by turns.
+    Weak,
+}
 
 pub const DDR_BASE: u32 = 0x0200_0000;
 pub const DDR_SIZE: u32 = 0x0040_0000;
@@ -61,7 +74,7 @@ pub const STOP_NAMES: [&str; 10] = [
     "running",
     "the payload returned to the BootROM loader",
     "the image jumped to the BootROM loader entry",
-    "execution entered the BootROM (not emulated)",
+    "execution entered the BootROM, and there is none",
     "CPU fault without a handler",
     "watchdog reset requested",
     "power-off sequence sent to the PM chip",
@@ -127,8 +140,14 @@ pub struct Keys {
     pub ladder: Ladder,
     /// Counts of noise either way on a key's value, changing every millisecond (INVENTED; 0 = none).
     pub noise: u32,
+    /// What the single keys read instead of [`KEYS_K1`], in the order of [`KEYS`]: a camera with other resistors ([`Ladder::OwnResistors`]).
+    pub values: Option<[f64; KEYS.len()]>,
 }
 impl Keys {
+    /// What key `key` alone reads, from now on.
+    pub fn set_value(&mut self, key: usize, value: f64) {
+        self.values.get_or_insert(KEYS_K1)[key] = value;
+    }
     pub fn press(&mut self, key: usize) {
         self.release(key);
         if self.held.len() < KEYS.len() {
@@ -162,7 +181,7 @@ impl Keys {
         match self.ladder {
             Ladder::Chain => KEYS.iter().zip(down).filter(|(_, d)| *d).map(|((_, v), _)| *v).min().unwrap_or(ADC_IDLE),
             _ => {
-                let g: f64 = KEYS_K1.iter().zip(down).filter(|(_, d)| *d).map(|(v, _)| ADC_IDLE as f64 / v - 1.0).sum();
+                let g: f64 = self.values.unwrap_or(KEYS_K1).iter().zip(down).filter(|(_, d)| *d).map(|(v, _)| ADC_IDLE as f64 / v - 1.0).sum();
                 (ADC_IDLE as f64 / (1.0 + g) + 0.5) as u32
             }
         }
@@ -240,6 +259,9 @@ pub struct Emu<H: Host> {
     pub(crate) pm_phase: u32,
     /// The power chip's clock (its count at the start of the emulation) and memory.
     pub(crate) rtc: u32,
+    pub(crate) alarm_at: u32,
+    pub(crate) alarm_set: bool,
+    pub(crate) alarm_pending: bool,
     pub(crate) pm_ram: [u8; 16],
     pub(crate) pm_ram_at: u8,
     pub(crate) key_adc: u32,
@@ -256,6 +278,16 @@ pub struct Emu<H: Host> {
     pub(crate) flash_command: u32,
     pub(crate) flash_count: u32,
     pub(crate) flash_wel: bool,
+    /// The chip's status registers 1 and 2 (commands 05 and 35), bit 1 of the first aside, which is the write enable latch.
+    pub flash_status: [u8; 2],
+    /// The chip takes no program and no erase, and says nothing of it.
+    pub flash_locked: bool,
+    /// One bit of the flash that misbehaves: address, bit, how.
+    pub flash_fault: Option<(u32, u8, FlashFault)>,
+    /// How long the flash chip stays busy after a sector erase and after a page program, in ps (0: not at all), and until when it is.
+    pub flash_times: (u64, u64),
+    pub(crate) flash_busy_until: u64,
+    pub(crate) flash_fault_reads: u32,
     /// Bytes exchanged with the SPI flash while it was selected.
     pub flash_bytes: u64,
     pub(crate) aq: [(u32, u32); 4],
@@ -281,8 +313,13 @@ pub struct Emu<H: Host> {
     // panel.c
     pub(crate) panel: panel::Panel,
 
-    /// Stock-firmware mode (stock.rs): the BootROM is executable.
+    /// Stock-firmware mode (stock.rs): all of the BootROM runs, its USB loader included.
     pub rom_exec: bool,
+    /// There is a BootROM (`load_rom`).
+    pub(crate) rom_loaded: bool,
+    /// Tests only: another instruction at one address of the hidden KiB, to show what a word decides.
+    #[cfg(test)]
+    pub(crate) hidden_word: Option<(u32, u32)>,
     /// USB core registers read back what was last stored in them: a test (`fuzz/`) plays the controller. Off otherwise.
     pub usb_raw: bool,
     /// Stock-firmware mode: the extra peripheral models of stock.rs are consulted first. `None` for RAM launches,
@@ -358,6 +395,9 @@ impl<H: Host> Emu<H> {
             pm_out: 0,
             pm_phase: 0,
             rtc: 0,
+            alarm_at: 0,
+            alarm_set: false,
+            alarm_pending: false,
             pm_ram: [0; 16],
             pm_ram_at: 0,
             key_adc: ADC_IDLE,
@@ -372,6 +412,12 @@ impl<H: Host> Emu<H> {
             flash_command: 0,
             flash_count: 0,
             flash_wel: false,
+            flash_status: [0; 2],
+            flash_locked: false,
+            flash_fault: None,
+            flash_times: (0, 0),
+            flash_busy_until: 0,
+            flash_fault_reads: 0,
             flash_bytes: 0,
             aq: [(0, 0); 4],
             aq_count: 0,
@@ -390,6 +436,9 @@ impl<H: Host> Emu<H> {
             wdt_fed_pc: 0,
             panel: panel::Panel::new(),
             rom_exec: false,
+            #[cfg(test)]
+            hidden_word: None,
+            rom_loaded: false,
             usb_raw: false,
             stock: None,
             mic: Default::default(),
@@ -525,8 +574,10 @@ impl<H: Host> Emu<H> {
         &mut self.ddr[..]
     }
 
-    /// The BootROM contents (64 KiB at 0x100000, readable, never executed). Without it the area reads zero.
+    /// The BootROM contents (64 KiB at 0x100000). Without it the area reads zero and is not executed. Its first KiB reads zero in any case, as
+    /// on the camera: the CPU fetches hidden.rs there.
     pub fn load_rom(&mut self, data: &[u8]) {
+        self.rom_loaded = true;
         let n = data.len().min(ROM_SIZE as usize);
         self.rom[..n].copy_from_slice(&data[..n]);
     }

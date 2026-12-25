@@ -58,6 +58,8 @@ def reset(d):
     el(d,(50,52),40); el(d,(50,52),26,0); poly(d,[(50,52),(0,10),(0,52)],0); poly(d,[(38,30),(4,48),(4,10)])
 def clock(d):
     el(d,(50,50),46); el(d,(50,50),34,0); line(d,[(50,50),(50,26)],9); line(d,[(50,50),(68,60)],9)
+def bell(d):
+    el(d,(50,14),9); el(d,(50,44),30); poly(d,[(20,44),(20,66),(8,78),(92,78),(80,66),(80,44)]); el(d,(50,84),11)
 def infinity(d):
     for c in (28,72): el(d,(c,50),26); el(d,(c,50),13,0)
 def computer(d):
@@ -69,7 +71,7 @@ def apps(d):
     for x,y in ((6,6),(54,6),(6,54)): rr(d,(x,y,x+40,y+40),11)
     el(d,(74,74),22)
 ICONS=[('Camera',camera),('Video',video),('Play',play),('Gear',gear),('Usb',usb),('Webcam',webcam),('Computer',computer),('Printer',printer),('Dots',dots),('Drop',drop),
-    ('Calendar',calendar),('Infinity',infinity),('Speech',speech),('Moon',moon),('Power',power),('Speaker',speaker),('Clock',clock),('Card',card),('Reset',reset),('Apps',apps),('Games',games)]
+    ('Calendar',calendar),('Infinity',infinity),('Speech',speech),('Moon',moon),('Power',power),('Speaker',speaker),('Clock',clock),('Card',card),('Reset',reset),('Apps',apps),('Games',games),('Bell',bell)]
 def pack(im,w):
     im=im.resize((w,w),Image.LANCZOS); bits=[]
     for y in range(w):

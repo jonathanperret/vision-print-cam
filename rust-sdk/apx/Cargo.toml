@@ -29,12 +29,16 @@ card = ["dep:fat"]
 sensor = []
 # The date and time in the power chip (clock.rs).
 clock = []
+# The alarm of the power chip's clock (alarm.rs).
+alarm = ["clock"]
 # Battery level and external power.
 battery = []
 # The stock firmware's two print modes and three densities (printer.rs). Raises the longest pulse from 120 units to its 201.
 print-modes = ["printer"]
 # A function of the program called between the printer's lines, to stop a job or show how far it is (Printer::print_with).
 print-hook = ["printer"]
+# Pages of up to 736 lines instead of 512 (printhead::MAX_LINES).
+long-page = ["printer"]
 # The two image sensors, ready to use. Buffers: 230 KB, 450 KB.
 camera = ["sensor"]
 # JPEG: encoding camera frames, decoding files to the screen and the printer's page (see src/jpeg).

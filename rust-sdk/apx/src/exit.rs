@@ -16,9 +16,14 @@ pub fn possible() -> bool {
 /// turns the camera off. Returns only if nothing was done: see [`possible`]; or a file could not be closed.
 pub fn to_launcher() {
     let Some(record) = Record::find() else { return };
-    // Dark at once, so that whoever holds POWER lets go: held for longer, the key would reach the launcher.
-    lcd::backlight(false);
-    keys::wait_for_release();
+    if record.says() {
+        // Our last picture stays until the kernel puts its message over it. What comes back does not mind a POWER that is still down.
+        lcd::stay_lit();
+    } else {
+        // Dark at once, so that whoever holds POWER lets go: held for longer, the key would reach the launcher.
+        lcd::backlight(false);
+        keys::wait_for_release();
+    }
     if !end::stop() {
         return;
     }

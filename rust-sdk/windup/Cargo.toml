@@ -12,7 +12,7 @@ test = false
 bench = false
 
 [dependencies]
-apx = { path = "../apx", features = ["camera", "printer"] }
+apx = { path = "../apx", features = ["camera", "printer", "card"] }
 embedded-graphics = "0.8"
 windup-core = { path = "core" }
 

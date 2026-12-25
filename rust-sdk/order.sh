@@ -3,6 +3,7 @@
 # (PROGRAM/code-order.ld), for few code cache misses: builds it without either, records in the emulator the code lines its scenes
 # (PROGRAM/order-scenes) go through, searches. To be done when what a frame does has changed a lot; without it the program works, only slower.
 #      (cd ../emu && cargo build --release) && ./order.sh drive|windup [SECONDS] && (cd .. && cargo vpc build drive|windup)
+# On-chip RAM: 0x3500 to 0x4cff. Above it are the BootROM's stack and variables, for the way back to the loader (jt5295/src/end.rs).
 set -eu
 cd "$(dirname "$0")/$1"
 mkdir -p emu-out
@@ -21,4 +22,4 @@ while read -r name from arguments; do
     traces+=(emu-out/$name.trace)
 done < order-scenes
 wait
-$BIN/code-order --map build/$1.map --part 200000:1200000 --seconds "${2:-40}" --inside "${INSIDE:-3500:6912}" --out code-order.ld "${traces[@]}"
+$BIN/code-order --map build/$1.map --part 200000:1200000 --seconds "${2:-40}" --inside "${INSIDE:-3500:6144}" --out code-order.ld "${traces[@]}"

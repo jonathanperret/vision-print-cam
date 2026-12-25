@@ -25,7 +25,8 @@ from elftools.elf.elffile import ELFFile  # noqa: E402
 
 KEYS = ['POWER', 'UP', 'SHUTTER', 'BACK', 'M', 'PRINT', 'DOWN']         # the order of APX_BUTTON_CENTERS
 CENTERS = struct.pack('<7H', 15, 132, 255, 514, 712, 791, 921)
-DOOM_IDLE = struct.pack('<HBxHBx', 7310, 2, 8182, 0)                    # the end of far_apart, ladder_vision211646.h
+# WITHOUT_UP in rust-sdk/apx/src/decoder.rs; the last is no key
+DOOM_KEYS = bytes([28, 52, 22, 20, 56, 26, 24, 50, 48, 18, 16, 44, 14, 12, 38, 36, 6, 4, 42, 40, 10, 8, 34, 32, 2, 0])
 X, Y, W, H, BAR = 88, 104, 144, 32, range(36, 132)                      # the gauge
 
 
@@ -44,10 +45,10 @@ class Program:
 
     def key(self, key):
         """(address, bytes that press the key, bytes that let it go)."""
-        if self.name == 'doom.elf':                                     # reads the ladder itself
-            at = [a + d.find(DOOM_IDLE) for a, d in self.sections if DOOM_IDLE in d]
+        if self.name == 'doom.elf':                                     # has its own way to read several keys
+            at = [a + d.find(DOOM_KEYS) for a, d in self.sections if DOOM_KEYS in d]
             assert key == 'POWER' and len(at) == 1, at
-            return at[0] + 6, b'\x40', b'\x00'
+            return at[0] + len(DOOM_KEYS) - 1, b'\x40', b'\x00'
         if self.name == 'drive.elf':                                    # holds the converter: the driver's last reading stays
             assert key == 'POWER'
             return self.symbol(r'^info(\.|$)', 20) + 4, struct.pack('<I', 32), bytes(4)
@@ -157,7 +158,7 @@ def hold(camera, program, seconds):
     except Exception:
         if seconds > 3:                                                 # held to the end: the program leaves; the launcher's log tells if it did
             return seen
-        # Never leave the key down: held for 3 s, it can turn the camera off.
+        # Never leave the key down: held for 2 s, it can turn the camera off.
         try:
             camera.connect(2)
             camera.write(address, up)

@@ -11,8 +11,7 @@
 //!
 //! On screen and paper a key is shown by the symbol printed on it, not by its name: [`keyicon`].
 //!
-//! The seven keys share one ladder. [`Keys`] gives them one at a time, as the stock firmware does; [`multikeys`] tells several apart, by a
-//! prediction that has not been checked on the camera.
+//! The seven keys share one ladder. [`Keys`] gives them one at a time, as the stock firmware does; [`multikeys`] tells several apart.
 //!
 //! ```ignore
 //! let mut board = apx::Board::init();
@@ -45,6 +44,8 @@ pub mod camera;
 pub mod capture;
 #[cfg(feature = "card")]
 pub mod card;
+#[cfg(feature = "alarm")]
+pub mod alarm;
 #[cfg(feature = "clock")]
 pub mod clock;
 pub mod console;
@@ -66,6 +67,7 @@ pub mod mic;
 #[cfg(feature = "avi")]
 pub mod avi;
 pub mod multikeys;
+pub mod decoder;
 mod remote;
 pub mod usblink;
 mod nv21;
@@ -139,7 +141,7 @@ impl Board {
         }
     }
 
-    /// Whether the user wants out: POWER held three seconds. Ask at every turn of the program's loop, and on `true` call [`exit`]. While
+    /// Whether the user wants out: POWER held 2 s. Ask at every turn of the program's loop, and on `true` call [`exit`]. While
     /// POWER is held a gauge fills up on the screen, also when the program sends no picture ([`hold`]).
     pub fn quit_asked(&mut self) -> bool {
         self.quit_asked_by(self.keys.held(Key::Power))

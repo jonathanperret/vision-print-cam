@@ -34,10 +34,24 @@ void platform_log(const char *text, size_t length);
 enum { PLATFORM_SCREEN_WIDTH = 320, PLATFORM_SCREEN_HEIGHT = 240 };
 int platform_screen_planes(uint8_t **luma, uint8_t **chroma);
 int platform_screen_send(void);
+/* The panel is refreshed column by column, from the right to the left, so whatever moves in pictures sent as above shows a slanted edge. In pictures sent as
+ * below nothing does. Their planes are for `rows` rows of the screen (even, 224 at most) from row `from` (even), and in the panel's order: column x of the
+ * picture is line 319 - x, from the top down (chroma: line 159 - x / 2). platform_screen_planes_turned returns the bytes from a line to the next, or 0. The
+ * rest of the screen stays as it is. Sending waits for the picture before, then 7 ms at most, mostly nothing; the first one takes a tenth of a second
+ * more. These planes and those above share their memory: neither keeps a picture when the other kind is asked for. */
+size_t platform_screen_planes_turned(size_t from, size_t rows, uint8_t **luma, uint8_t **chroma);
+int platform_screen_send_turned(size_t from, size_t rows);
 
-/* What the key ladder reads now (0 to 1023, 1023: no key), in about 0.1 ms; -1 if the converter does not answer. Keys pressed from the
- * computer (tools/camtest.py) are in it. Several keys at once: re/keys/README.md. */
-int platform_ladder(void);
+/* The keys held now, as printed on the camera: UP, DOWN and POWER are left of the screen, BACK, M and PRINT right of it, SHUTTER on top. Ask once per
+ * picture: it takes half a millisecond, looks at the keys at most every 10 ms, and a key counts once two looks agree. Told apart: any two or three
+ * without UP; UP, or UP and SHUTTER, with BACK or M; on a camera whose calibration has DOWN and PRINT beside UP, those too, and UP with two of BACK, M, PRINT
+ * and DOWN but the last two together. Not told: UP and SHUTTER with DOWN or PRINT, and anything beside POWER, which hides all the others. The camera's own calibration (rust-sdk/keycal) is read when the card is mounted. Keys pressed
+ * from the computer (tools/camtest.py) are in it. */
+enum {
+    PLATFORM_KEY_UP = 1, PLATFORM_KEY_DOWN = 2, PLATFORM_KEY_BACK = 4, PLATFORM_KEY_M = 8, PLATFORM_KEY_SHUTTER = 16, PLATFORM_KEY_PRINT = 32,
+    PLATFORM_KEY_POWER = 64,
+};
+uint32_t platform_keys(void);
 
 /* The speaker: 16-bit mono at 8000, 16000 or 32000 Hz, read from RAM while it plays, a block at a time and one more waiting. Blocks are aligned to
  * 32 bytes, of 16 to 32768 samples, a multiple of 16. These return 0 for no (not started, wrong block, too late). */

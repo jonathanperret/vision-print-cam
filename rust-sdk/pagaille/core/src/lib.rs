@@ -21,6 +21,6 @@ pub mod tracks;
 pub mod vehicles;
 pub mod world;
 
-pub use drive_core::{BesideUp, HEIGHT, Held, Pixels, STEPS, WIDTH, fixed, hud::Line, keyicon, raster};
+pub use drive_core::{HEIGHT, Held, Pixels, STEPS, WIDTH, fixed, hud::Line, keyicon, raster};
 pub use game::{Cue, Game, Item, Mode, Screen, SoundState};
 pub use race::{Controls, Race, Racer};

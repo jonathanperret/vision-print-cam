@@ -8,6 +8,8 @@
 #          noticed, and its settings are still there
 #   handed the same news from the flash's starter, in r7 and r8, the chip itself no longer saying so
 #   stock  launched from the running stock firmware, whose code is still in the instruction cache: none of it runs
+#   leave  the camera application from the flash image, sent to the BootROM's USB loader by a computer: the loader gets the BootROM's own
+#          stack, in the on-chip RAM, not the bootstrap's in the RAM chip (the loader did not come up on the camera, 2026-12-25)
 #   early  the live preview, which asks the sensor at once: it has to wait for the supply
 set -eu
 cd "$(dirname "$0")"
@@ -17,6 +19,7 @@ EMU="$ROOT/emu/target/release/vpcemu"
 [ -f ../preview-rs/build/previewr.elf ] || (cd $ROOT && cargo vpc build previewr)
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-cold.img > /dev/null
 cp emu-out/card-cold.img emu-out/card-ram.img
+cp emu-out/card-cold.img emu-out/card-leave.img
 python3 $ROOT/emu/tools/mkcoldboot.py ../camera-app/build/camera.elf emu-out/camera.bin > /dev/null
 python3 $ROOT/emu/tools/mkcoldboot.py ../preview-rs/build/previewr.elf emu-out/preview.bin > /dev/null
 python3 $ROOT/emu/tools/mkcoldboot.py ../preview-rs/build/previewr.elf emu-out/handed.bin 2 > /dev/null
@@ -29,6 +32,8 @@ for run in cold ram; do
     $EMU "${start[@]}" "${BENCH[@]}" "${KEYS[@]}" --sd emu-out/card-$run.img --shot 2.5:emu-out/$run-menu.png --shot 6:emu-out/$run-photo.png \
         --shot 34:emu-out/$run-film.png > emu-out/$run.log 2>&1 < /dev/null || true &
 done
+$EMU --flash emu-out/camera.bin "${COLD[@]}" "${BENCH[@]}" --sd emu-out/card-leave.img --usb emu-out/leave --usb-reader --usb-leave 4:vendor --seconds 6 \
+    > emu-out/leave.log 2>&1 < /dev/null || true &
 $EMU --flash emu-out/preview.bin "${COLD[@]}" "${BENCH[@]}" --seconds 4 > emu-out/early.log 2>&1 < /dev/null || true &
 $EMU --flash emu-out/preview.bin "${COLD[@]}" "${BENCH[@]}" --alarm-wake --wtrace emu-out/alarm.writes --seconds 2 > emu-out/alarm.log 2>&1 < /dev/null || true &
 $EMU --flash emu-out/handed.bin "${COLD[@]}" "${BENCH[@]}" --seconds 1 > emu-out/handed.log 2>&1 < /dev/null || true &
@@ -50,10 +55,17 @@ expect cold 'cold start: supplies were off, chip not set up, alarm not pending' 
 expect ram "${app[@]}"
 ! grep 'cold start' emu-out/ram.log | sed 's/^/PROBLEM: ram: /' | grep . || true
 expect stock 'launched from the running firmware' 'backlight ON'
+# not `expect`: the computer's own log has "refused" for what a read-only disk refuses
+if ! grep -q 'usb: leaving, Loader' emu-out/leave.log; then echo 'PROBLEM: leave: the computer did not send the camera to its loader'
+elif grep 'BootROM loader entered' emu-out/leave.log | grep -q PROBLEM || ! grep -q 'BootROM loader entered, stack 00004' emu-out/leave.log; then
+    echo "PROBLEM: leave: $(grep 'BootROM loader entered' emu-out/leave.log || echo 'the loader was not entered')"
+elif grep -E 'RUST PANIC|EXCEPTION' emu-out/leave.log | sed 's/^/PROBLEM: leave: /' | grep .; then :
+else echo 'leave: as expected'; fi
 expect early 'cold start' '[1-9][0-9]* frames sent'
 expect alarm 'cold start: supplies were off, chip not set up, alarm pending'
 expect handed 'cold start: .*alarm pending'
 python3 tools/alarm.py emu-out/alarm.writes || true
+python3 check_call.py "$EMU" ../example/build/hello.elf emu-out/call || true
 for shot in menu photo film; do
     cmp -s emu-out/cold-$shot.png emu-out/ram-$shot.png || echo "PROBLEM: $shot: another picture from a cold start than from RAM"
 done

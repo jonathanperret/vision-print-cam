@@ -1,6 +1,6 @@
 # vpc
 
-Builds the camera's programs, checks them, and runs them. In Rust, with one dependency (`png`).
+Builds the camera's programs, checks them, and runs them. In Rust, with two dependencies (`png`, `zopfli`).
 
 From the repository's folder (`vpc` is an alias in [.cargo/config.toml](../../.cargo/config.toml)):
 

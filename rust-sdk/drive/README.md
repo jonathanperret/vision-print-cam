@@ -23,7 +23,7 @@ One key at a time is enough.
 | BACK, M | steer left, right. With lane help, within 60 m of a junction: choose the way (arrow at the top; the other key takes it back) | change the line (M on ROULER, REMORQUAGE: choose) |
 | SHUTTER | horn | choose |
 | PRINT | from behind, or from the driver's seat | change the line |
-| POWER | menu; held 3 s: the end, back to the launcher if it started the game, or else off | |
+| POWER | menu; held 2 s: the end, back to the launcher if it started the game, or else off | |
 
 Menu: TRAJET (BALADE: just drive; LIVRAISONS: fetch a parcel, bring it to another street, an arrow points there), CONDUITE (AIDE DE VOIE:
 you with lane help; SANS AIDE: without; AUTOMATIQUE: the car drives by itself), LUMIÈRE (day, dusk, night, a whole day in twelve
@@ -37,18 +37,12 @@ not stop at red lights: that is the driver's job. Running one costs a remark.
 
 The values of key pairs were measured on the camera (`re/keys/README.md`).
 
-- DOWN, BACK, M and PRINT are read two at a time, through `apx::ladder`: brake and steer together.
-- Beside UP, a second key moves the reading by little (BACK 15 counts, M 7; a held key's readings span 3 to 7). `core/src/beside.rs`
-  reads it from fixed bands, so that with VITESSE on HAUT ENFONCÉ one thumb goes and the other steers. It prefers missing a key to
-  inventing one: **steering right while UP is held is the weakest**, and with 3 counts of noise in the emulator it can be missed.
-  It is only believed once UP alone has read 130 or more. SHUTTER beside UP sounds the horn; PRINT is not read, being too close to
-  UP alone: hence M to the right and PRINT for the view (owner, 2026-12-24; the other way round before).
-- DOWN cannot be read beside UP (2 counts): UP wins. DOWN pressed while SHUTTER is held is not read; a brake already on stays on.
-- Beside POWER nothing can be read.
+- Which keys are down is the library's to say (`apx::decoder`, [re/keys](../../re/keys/README.md)): brake and steer, go and steer, and the horn with either. Until 2026-12-25 the game had
+  its own detection beside UP. PRINT and DOWN beside UP, and two keys beside UP, are told only on a camera whose calibration has them.
 - The keys are read all through the picture, after each thing drawn (`multikeys::Reader`: it takes a reading that has ended and starts the
-  next, inlined, because the functions of the SDK called that often cost the instruction cache more than one frame per second). For the horn, three
-  readings within a millisecond are enough, and `apx::sound` starts a sound 2 ms ahead of the one being played, in what is already mixed.
-  From press to horn: about 190 ms before (170 to 230 on the owner's recording of the camera, 158 to 216 in the emulator); 4 to 10 in the
+  next, inlined, because the functions of the SDK called that often cost the instruction cache more than one frame per second). The horn follows the same keys as
+  the rest (until 2026-12-25 it had its own test), 7 ms after the press in the emulator (5 to 13), and `apx::sound` starts a sound 2 ms ahead of the one being played, in what is already mixed.
+  From press to horn, before 2026-12-25: about 190 ms at first (170 to 230 on the owner's recording of the camera, 158 to 216 in the emulator); 4 to 10 in the
   emulator since 2026-12-24, and 6 to 13 on the camera (five presses recorded by the owner, to 2 or 3 ms: the key's own click covers the
   first milliseconds; no crackle). Letting go takes 40: the decoder decides, so that a bouncing contact does not sound twice. In all it costs
   0.6 frame per second in 17.5.
@@ -118,9 +112,12 @@ The code a frame goes through is 160 KB, the CPU's code cache 8 KB: which functi
 | the order of [code-order.ld](code-order.ld) | 17.2 |
 | `l.cmov`, `l.ext*`, `l.sf*i`, `l.ror` allowed to the compiler (`re/cpu.md`: right on the camera) | 17.8 |
 | multiply and divide in the place of the calls to them ([`cargo vpc`](../../tools/vpc/src/link.rs) does it after the link) | 18.6 |
-| the 12 functions of [code-inside.ld](code-inside.ld), 6.9 KB, in on-chip RAM at `0x3500` | 20.1 (13 to 16 KB would give about 21) |
+| 12 functions, 6.9 KB, in on-chip RAM at `0x3500` | 20.1 (13 to 16 KB would give about 21) |
 
 **On the camera** (2026-12-24), the ride by itself on the title screen, first ten seconds: 13.3 and 13.2 before, 17.5 and 17.0 with all this, of
 which the on-chip RAM 2 (15.5 and 15.1 without it). Those builds still had the C SDK; with the Rust drivers, in the emulator, 14.4 before and
-19.2 after, and nothing on a camera. **Unverified**: that the printer's part of the chip writes nothing to that RAM while it prints. The on-chip RAM and what is free in it: `re/cpu.md`. Three scenes choose the order and the functions ([order-scenes](order-scenes), `../order.sh drive`); three others gain as
+19.2 after; on another camera (2026-12-25, a build that tests itself), 18.6 with its menu open, and a complete postcard, the on-chip code intact after it.
+Since then [code-inside.ld](code-inside.ld) stops at `0x4cff`, 6 KB, to leave the BootROM's stack and variables alone: in the emulator 15.3 without all this and
+18.8 with; that build has not been on a camera. Only a game's own functions may go there: the start-up runs before `main` puts them in
+place (`vpc` refuses others). The on-chip RAM and what is free in it: `re/cpu.md`. Three scenes choose the order and the functions ([order-scenes](order-scenes), `../order.sh drive`); three others gain as
 much. Compiling `core/` for size (`opt-level = "s"`) made it slower.

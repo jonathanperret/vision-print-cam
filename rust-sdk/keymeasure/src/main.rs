@@ -2,7 +2,7 @@
 //!
 //! It asks for one thing at a time ("HOLD UP + BACK"), waits until something is pressed, gives the fingers 1.5 s to settle, then
 //! records for one second. At the end: the table, on the screen and in the log (`tools/apxd.py logs`), which wiring it fits, and a live
-//! page to try the decoder. SHUTTER there writes the table to the log again. POWER is never asked for; held 3 s at any time it turns
+//! page to try the decoder. SHUTTER there writes the table to the log again. POWER is never asked for; held 2 s at any time it turns
 //! the camera off. Nothing but the screen, the keys and the USB link is used.
 #![no_std]
 #![no_main]
@@ -14,8 +14,8 @@ use apx::{
     Board, Frame, Key,
     display::{Idx, Palette, Rgb},
     keyicon::{self, Icon},
-    ladder::{Calibration, Decoder, KeySet, Rules, Wiring},
-    multikeys::next_reading,
+    ladder::{Calibration, KeySet, Wiring},
+    multikeys::{HeldKeys, next_reading},
     println,
     time::Instant,
 };
@@ -107,7 +107,7 @@ struct App {
 }
 
 impl App {
-    /// The next reading. Serves the board while it waits, and ends the program when POWER alone is held for 3 s.
+    /// The next reading. Serves the board while it waits, and ends the program when POWER alone is held for 2 s.
     fn reading(&mut self) -> u16 {
         loop {
             apx::service();
@@ -115,7 +115,7 @@ impl App {
             if self.board.quit_asked() {
                 apx::exit();
             }
-            if let Some(v) = next_reading(&mut self.last, &self.board.keys) {
+            if let Some(v) = next_reading(&mut self.last) {
                 return v;
             }
         }
@@ -306,17 +306,21 @@ pub extern "C" fn main() -> i32 {
     let result = Result::new(rows);
     result.log();
 
-    // the decoder, live, with what was just measured
-    let mut cal = if result.wiring() == Some(Wiring::Chain) { result.chain } else { result.own };
-    for r in result.rows.iter().filter(|r| r.keys.count() > 1) {
-        cal = cal.with_measured(r.keys, ((r.mean16 + 8) / 16) as u16);
+    // the keys as the library finds them, live, with what was just measured. Not UP with PRINT or DOWN: whether they can be told is keycal's to say
+    let unsaid = [KeySet::UP.with(KeySet::PRINT), KeySet::UP.with(KeySet::DOWN)];
+    let mut cal = result.own;
+    for r in result.rows.iter().filter(|r| r.keys.count() > 1 && !unsaid.contains(&r.keys)) {
+        cal = cal.with_measured16(r.keys, r.mean16 as u16);
     }
-    let mut decoder = Decoder::new(&cal, KeySet::CLEAR_FOUR.with(KeySet::SHUTTER), 2, Rules::DEFAULT);
+    let mut held = HeldKeys::new(&cal);
     app.wait_idle();
-    let (mut drawn, mut fresh) = (Instant::now(), true);
+    let (mut drawn, mut fresh, mut before) = (Instant::now(), true, KeySet::NONE);
     loop {
-        let v = app.reading();
-        if let Some(keys) = decoder.feed(v) {
+        app.reading();
+        let keys = held.read();
+        let v = held.raw();
+        if keys != before {
+            before = keys;
             println!("KM live {v} {}", name(keys));
             if keys == KeySet::SHUTTER {
                 result.log();
@@ -331,7 +335,7 @@ pub extern "C" fn main() -> i32 {
             let baseline = FONT_6X10.baseline as i32;
             keyicon::text_shaded(f, "TRY: ▽ ↩ Ⓜ ⎙  ONE OR TWO", Point::new(6, 200 - baseline), &FONT_6X10, DIM_ICON);
             keyicon::text_shaded(f, "📷 TABLE TO THE LOG   HOLD ⏻ 3S: END", Point::new(6, 234 - baseline), &FONT_6X10, DIM_ICON);
-            let live = format!("{v:4} {}", marked(&name(decoder.keys())));
+            let live = format!("{v:4} {}", marked(&name(held.keys())));
             keyicon::text_shaded(f, &live, Point::new(6, 219 - FONT_9X15.baseline as i32), &FONT_9X15, TITLE_ICON);
             app.show();
         }

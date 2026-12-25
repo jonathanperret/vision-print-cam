@@ -50,6 +50,16 @@ it. If changes were lost there, the menu would have stripes; the camera's has no
 had changed there would overwrite it: drop the range before the DMA too, as our drivers and the stock ones do. What is left for `0x1804`, whose
 routine (`0x020274c0`) nothing calls, is to drop without writing back; not tried.
 
+## The BootROM's first KiB, and the memory copy channels
+
+Read on the camera on 2026-12-24 with `romread` (in Git up to `f384c67`; run by the session that had the camera). The ROM's first KiB, `0x100000..0x1003ff`, gives
+zeros by loads, data cache on or off, while the second KiB is as in the dump. The chip's memory copy channels (`0x8900`, `0x8910`, `0x8920`) do not
+read the ROM at all: not done after 10 ms, nothing written. So we know no way to read the hidden KiB.
+
+From RAM to RAM, channels 0 and 1 copied 2 KiB right as `romread` drove them; channel 2 did not. After the copies that did not end, no program launched next
+found the card, until a watchdog restart; that a stuck channel is the reason is a guess. Nothing of ours uses the channels: whoever starts to must
+not leave a copy unfinished, nor give one the ROM as its source.
+
 ## Speed
 
 A load or store takes 1 cycle itself, then keeps the memory busy while the CPU goes on: 3 cycles in all from the start of the access (on-chip RAM: 2, but
@@ -216,6 +226,7 @@ Measured on the camera on 2026-12-24 with a small program loaded in RAM (not kep
 - Code there runs an instruction a cycle and leaves the code cache alone: 1536 `nop` run 200 times take 2166 us there, 2166 us in main RAM from the
   cache, and 4364 us when the two take turns, though together they are larger than the cache.
 - Nothing of ours or of the hardware wrote in `0x400..0x1dff`, `0x2000..0x27ff` and `0x3500..0x4fff` in two seconds each, with the USB link and the
-  keys served (not tried: sound, sensors, printer, card). Known users: the exception vectors below `0x400`; the card's long replies at `0x2000`; the
-  SDK's trace ring `0x2800`, boot marks `0x2f00` and crash records `0x3000..0x34ff`; the BootROM loader's stack, down from `0x4f6c`, before a program starts.
+  keys served. Later, with code of Sunday Drive and Windup Post at `0x3500..0x4fff` compared with what was put there (camera, 2026-12-25): the same
+  after a printed postcard, and after a picture taken with the selfie lens, then 90 s of play with sound (not tried: the front lens, the card). Known users: the exception vectors below `0x400`; the card's long replies at `0x2000`; the
+  SDK's trace ring `0x2800`, boot marks `0x2f00` and crash records `0x3000..0x34ff`; the BootROM loader's stack, down from `0x4f6c`, before a program starts, and its variables from `0x4f74`: our games stop at `0x4cff`.
 - Code written to main RAM and run at once, even after `apx_dma_clean`, was part of two builds that stopped; not looked into.

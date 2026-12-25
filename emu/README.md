@@ -16,18 +16,18 @@ scripted session. The page was only run in headless Chrome: **nobody has looked 
 
 | Path | What |
 |---|---|
-| [core/](core/src/lib.rs) | `vpc-core`: CPU ([cpu.rs](core/src/cpu.rs)), SoC registers and peripherals ([soc.rs](core/src/soc.rs)), panel ([panel.rs](core/src/panel.rs)), RAM launch ([launch.rs](core/src/launch.rs)), the experiments' bench models and the paper ([lab.rs](core/src/lab.rs)), stock-firmware mode ([stock.rs](core/src/stock.rs), its JPEG decoder [jpeg.rs](core/src/jpeg.rs)). `no_std` + `alloc`, no dependencies, no platform code: log lines, UART lines and audio samples leave through the `Host` trait |
+| [core/](core/src/lib.rs) | `vpc-core`: CPU ([cpu.rs](core/src/cpu.rs)), SoC registers and peripherals ([soc.rs](core/src/soc.rs)), panel ([panel.rs](core/src/panel.rs)), RAM launch ([launch.rs](core/src/launch.rs)), the experiments' bench models and the paper ([lab.rs](core/src/lab.rs)), the BootROM's hidden first KiB ([hidden.rs](core/src/hidden.rs), made by [tools/hidden_rom.py](tools/hidden_rom.py)), the power-on and the stock firmware ([stock.rs](core/src/stock.rs), its JPEG decoder [jpeg.rs](core/src/jpeg.rs)). `no_std` + `alloc`, no dependencies, no platform code: log lines, UART lines and audio samples leave through the `Host` trait |
 | [cli/](cli/src/main.rs) | `vpcemu`: headless command line with the C emulator's scripted options, the bench models; its own small PNG writer ([png.rs](cli/src/png.rs)) |
 | [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports, and the page's memory card ([card.rs](wasm/src/card.rs)). No wasm-bindgen, no imports |
 | [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, fetching the image), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
 | [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers (their committed `.elf` files), the files for their memory cards, the flash dump and the BootROM into `web/assets/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
-| [tools/](tools/check-equivalence.sh) | The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [session.ref](tools/session.ref) (its recording), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [program-check.mjs](tools/program-check.mjs), [browser-check.mjs](tools/browser-check.mjs) |
+| [tools/](tools/check-equivalence.sh) | [scramble.py](tools/scramble.py) (a flash or card image, scrambled as the BootROM reads it). The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [session.ref](tools/session.ref) (its recording), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [program-check.mjs](tools/program-check.mjs), [browser-check.mjs](tools/browser-check.mjs) |
 | [shots/](shots) | Screenshots from the checks |
 
 The flash dump and the BootROM (`../dumps/`) are what the camera boots from when no program is given. Programs need neither: without them
-the BootROM area reads zero and the flash reads `ff`.
+the BootROM area reads zero, a jump into it stops the emulator, and the flash reads `ff`.
 
 ## Build
 
@@ -57,22 +57,53 @@ gives the last two. Nothing in the emulator is particular to one program.
 | `--flash FILE` | Contents of the flash (default `dumps/stock-flash.bin`; the file is never written) |
 | `--ram-at T:ADDR:FILE` | Put a file in RAM while the program runs, as over the USB debug link |
 
-Without a program or `--entry` the camera is switched on. Times are emulated seconds; the program's UART console and the emulator's log go
+Without a program or `--entry` the camera is switched on (next section). Times are emulated seconds; the program's UART console and the emulator's log go
 to stderr. Other options: `--seconds N`, `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:PREFIX`, `--wav FILE`, `--scale N`,
-`--no-flash`, `--ram-zero` (RAM starts at zero instead of noise), `-v`, `-vv`, `--bootrom FILE`,
+`--no-flash` (an erased flash), `--ram-zero` (RAM starts at zero instead of noise), `-v`, `-vv`, `--bootrom FILE`,
 `--no-bootrom`, `--root DIR` (the project folder, otherwise found from the program's path), `--trace` (after each screenshot: cycle
 count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (memory at the end, hex). `vpcemu` alone lists them.
 Keys held together: `--ladder own` (default since 2026-12-23: each key has its own resistor, as **measured on the camera**,
 [`re/keys/README.md`](../re/keys/README.md); every measured pair and triple comes out within 3 counts, `cargo test -p vpc-core`), `last` (the key pressed last
-wins: the behaviour before, used by the recorded session) or `chain` (not this camera). `--key-noise N`: N counts of noise. The web page keeps
+wins: the behaviour before, used by the recorded session) or `chain` (not this camera). `--key-noise N`: N counts of noise. `--key-value M=690` (repeatable): that key alone
+reads 690, for a camera whose resistors are a little different. The web page keeps
 `last` for programs that read one key at a time, because rolling from key to key is easier on a computer keyboard; DOOM, Sunday Drive and Windup Post use `own`; `?ladder=own` for the others.
 
 `tools/stock-tour.sh OUTDIR` takes the stock firmware through its main menu, viewfinder and pages.
 
-### Stock firmware (no program given)
+### Power-on (no program given): the BootROM
 
-Boots `dumps/stock-flash.bin` from the real BootROM (`dumps/bootrom.bin`, in Git since 2026-12-22; `--bootrom`/`--flash`/`--root` say where
-they are) and runs the camera's own firmware: boot logo, **main menu with its six icons, keys moving the selection, the live
+The CPU starts at its reset address and runs the BootROM (`dumps/bootrom.bin`; `--bootrom` for another file), its hidden first KiB included. The
+ROM's own loop tries the start-up sources in turn; the log names each (`BootROM: start-up source 5, the flash`).
+
+| Flash | Card (`--sd`) | What happens here |
+|---|---|---|
+| valid | any | source 5, the flash, starts, as on the camera |
+| invalid (`--no-flash`, or `--flash` with no `BLDR` header) | with the same header in its first sector (tried with the stock flash image as the card; the ROM also looks at the start of each partition and finds it there, but this image then asks for the card's sector 1, not the partition's, and hangs) | 5, 4 (the flash again), 3 (the flash on other pins), 2: the card starts. **Not seen on a camera**: it is what the ROM's code does here |
+| invalid | none, or nothing to start on it | 5, 4, 3, 2, 1: the USB loader, which waits. The whole way was **not seen on a camera** either |
+
+`--restart` goes the same way after a watchdog reset that a program asks for. `--boot-card` goes straight to the card's routine, whatever is in the flash (not what the camera does).
+
+| Part | Basis |
+|---|---|
+| The instructions of `0x100000..0x1003ff` | encoded from [the listing](../re/bootrom-hidden/listing.txt), that is from what each word was **seen to do** on the camera; not a dump. A test repeats the 1,031 usable runs made on the camera by `sweep.py`: same place, registers, flag and memory. Loads read zeros there, as on the camera |
+| `0x100054`, `0x100074` | an `l.rfe`, as seen on the camera: it goes where SPR `0x40` points. The exact word, `0x24000000`, is **inferred**: it is that of the one `l.rfe` in the readable ROM's code. That SPR `0x40` then reads `0x100010` was seen there after an `l.rfe` outside an interrupt; that it does after every `l.rfe` is **inferred** |
+| `0x100058`, `0x100070`, `0x100078` | on the camera they change nothing. The exact word, `0x15000000` (`l.nop`), is **inferred**: all six `l.nop` of the readable ROM are that. `0x100070` is the weakest of these guesses ([why](../re/bootrom-hidden.md), "Exact words"). `0x10006c`, not understood either, runs as the call it was seen to be, to an address with nothing at it. The write at `0x10037c` (watchdog) was deduced on the camera, not seen in the register |
+| Reset address `0x100010` | **inferred**: the exceptions' place in the ROM (SPR `0x18` bit 14 clear), offset `0x10`, whose jump goes to the reset stub |
+| `0x8878` = `7fff`, `0x8808` = 0 at power-on, so sources 9 to 6 (serial port and others) are left out | read on the camera from a program in RAM, so after the ROM had run; sources 9 to 7 were seen to be left out there |
+| Other registers at power-on (0), and the CPU's clock then (96 MHz, whatever `0x8848` and `0x8850` hold) | **invented** |
+| `0x9940..0x9948`, a port from which the ROM reads three words, the first of them its key | the exchange is read in the ROM; that the words come at once and are 0 is **invented** (`--spr 9940=V` gives another) |
+| `0x9268`, `0x9264`, bit 5 of `0x9000`: the flash's key | with the bit set, what comes in from the flash is XORed with a shift register, as **measured on the camera** ([how](../re/bootrom-hidden.md), "What the flash key does"). Whether what is sent to the flash changes too was not tried: here it does not (**invented**). The stock flash does not use the key |
+| A program stored scrambled (header flag bit 7; images made by [tools/scramble.py](tools/scramble.py)) | how the ROM makes the key and when it sets it: **read in the ROM** ([how](../re/bootrom-hidden.md), "How a scrambled program starts"). It starts from the flash because the word at `0x10017c` is `l.andi r4,r4,3`, **seen on the camera**; the tests also run the word first listed, with which it does not. A scrambled start itself was **not tried on a camera** |
+| The key and the card | the ROM sets the key around the card's reads too, but the card's data does not go through it: **measured on the camera** (`re/bootrom-hidden/cardkey.py`) |
+| The flash on other pins (`0x8344` bits 21:20 = 2) | nothing there: `ff`. **Inferred** from the ROM's tables |
+
+A program launched into RAM can call the BootROM too, and gets the same instructions, but for the USB loader's entry and the place it was launched from: those two
+stop the emulator, as before. Started again that way through `0x100300`, the camera lacks the models of a power-on; the log says so.
+
+### Stock firmware
+
+Without other options that is what the flash holds: `dumps/stock-flash.bin` (`--flash`/`--root` say where
+it is), and the emulator runs the camera's own firmware: boot logo, **main menu with its six icons, keys moving the selection, the live
 viewfinder** in the photo and video pages, the Play Back, Settings, Game and Music pages. What each part rests on is in the header of [core/src/stock.rs](core/src/stock.rs); in short:
 
 | Part | Basis |
@@ -139,9 +170,14 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--head-log FILE` | `VPCEMU_HEAD` | 384-dot head: shift register on PD13/PD15, latch PB5, strobe PA9 with PB6; P/M/L/S/X event lines | **invented** (the usual interface, as the stock driver drives it) |
 | `--paper FILE.png` | (`PAPER_STRIP=1` on the page) | the printed strip, written at the end of the run | **invented**, see below |
 | `--sd FILE`, `--sd-out FILE` | `VPCEMU_SD`, `VPCEMU_SD_OUT` | an SD card on the SD0 controller (0x9880..0x98a4) holding the image FILE (whole card, sector 0 first: MBR or bare volume); `--sd-out` writes the card back at the end if the image wrote to it | **invented**, see below |
-| `--restart` | | on a watchdog reset that a program asks for, the camera switches on again from the flash (default: the run ends). That the RAM, the on-chip RAM and the power chip keep their contents is **invented** |
+| `--boot-card` | | with no program: power-on starts in the BootROM's card routine (0x00103834) whatever is in the flash; the image is raw on the card, `--sd FILE` | the routine is the real one; the camera tries the flash first ("Power-on" above) |
+| `--sram-noise` | | the chip's SRAM holds noise at power-on instead of zeroes | |
+| `--guard-boot` | | with no program: the pin guard judges from power-on, as it does for our programs, not only after the stock boot | |
+| `--restart` | | on a watchdog reset that a program asks for, the camera switches on again from the flash (default: the run ends). That the RAM, the on-chip RAM and the power chip keep their contents is **invented**; the BootROM's start-up clears none of them |
 | `--from-flash` | | FILE.elf is started as `rust-sdk/flashboot` starts it, with r7 = `SPIB` |
 | `--flash-id HEX` | | what the flash chip answers to command `9f`: `5e4015` by default (read on this project's camera). Another 211646, Julien Dorra's, answers `856015` (their [DEVLOG.md](https://github.com/juliendorra/pocket-dimensional-1000/blob/main/DEVLOG.md)); our images built before 2026-12-23 refuse it. Only the identity changes, not the chip's behaviour |
+| `--flash-ms E,P` | | the flash chip is busy E ms after a sector erase and P ms after a page program | 0 by default; the status bit is the chip's, the times are the caller's |
+| `--flash-status HHHH`, `--flash-locked`, `--flash-fault ADDR:BIT:HOW` | | the chip's two status registers (block protection bits in the first stop programs and erases); a chip that ignores writes in silence; one bit that `wont-clear`, `wont-set` or is `weak` | **invented** ways of failing, to see what our writing code makes of them |
 | `--flash-out FILE` | | at the end of the run, writes the 2 MiB flash as the firmware left it, only if the firmware programmed or erased something. Refuses the file the flash was loaded from and `dumps/stock-flash.bin` |
 
 `VPCEMU_DUMP=ADDR:LEN:FILE` (LEN in decimal) is `--dump`. The paper: the stepper phases PD0, PE10, PA3, PE11 move it through the stock
@@ -210,7 +246,7 @@ Until 2026-12-23 the built page was kept in a `gh-pages` branch.
 | Right, D | M |
 | Space, Ctrl | SHUTTER |
 | Return, E | PRINT |
-| Esc, P, Tab | POWER (held 3 s: most programs switch off; the emulator stops, "Restart" starts again) |
+| Esc, P, Tab | POWER (held 2 s: most programs switch off; the emulator stops, "Restart" starts again) |
 
 A program can have its own mapping (`keyboard` in its entry of `PROGRAMS`) and its own notes on the page.
 
@@ -224,7 +260,11 @@ tab) emulated time is dropped rather than caught up. The C window uses 100 ms; 5
 
 ## What is checked
 
-By hand only since 2026-12-23 (owner), for work on the emulator that should change nothing, such as making it faster
+`cargo test -p vpc-core` (also part of `cargo vpc test`, on GitHub): the caches, the keys, the watchdog, the refused writes, and the start through the BootROM
+([bootrom_tests.rs](core/src/bootrom_tests.rs)): a valid flash, an invalid one with a card and without, the restart by the watchdog, the hidden KiB (loads give
+zeros, the two `l.rfe`, `hidden.rs` is what the listing gives, the camera's runs come out the same).
+
+The rest of this section: by hand only since 2026-12-23 (owner), for work on the emulator that should change nothing, such as making it faster
 (the script says how):
 `tools/check-equivalence.sh OUTDIR` runs one scripted session ([tools/session.sh](tools/session.sh), 17 emulated seconds of `doom.elf`;
 ten screenshots; WAV) in the native build and the wasm build under node, and compares the native run with
@@ -304,8 +344,8 @@ per emulated second, apart from the first seconds after loading and one second a
 - **Exceptions**: the SDK's layout (sdk/src/exception.c): 16-byte slots at address = vector number (0x20 bus error, 0x70 illegal
   instruction), EPCR/EEAR/ESR in SPRs 0x20/0x30/0x40. A fault with no handler installed stops the emulator. **No interrupts** in RAM
   launches: the SDK is polled throughout and keeps the interrupt mask (SPR 0x4800) closed.
-- **Memory**: DDR 0x02000000 + 4 MiB; on-chip RAM 0..0xffff (the camera has 0..0x4fff: `re/cpu.md`); BootROM 0x100000 + 64 KiB from `dumps/bootrom.bin`, readable but not
-  executed. Anything else is a bus error.
+- **Memory**: DDR 0x02000000 + 4 MiB; on-chip RAM 0..0xffff (the camera has 0..0x4fff: `re/cpu.md`); BootROM 0x100000 + 64 KiB from `dumps/bootrom.bin`, read
+  and executed ("Power-on" above). Anything else is a bus error.
 - **Launch state** ([launch.rs](core/src/launch.rs)): the program's pieces put in RAM and the rest of them cleared, everything else left as noise. A file without our
   note, for another board or with a wrong checksum is refused, without an option to load it anyway (`--ram` and `--entry` start anything);
   entry with r3 = 0x02000000 and r9 = 0x102564 as the BootROM's 0xCB helper at 0x102530 does, r1 just
@@ -327,7 +367,7 @@ per emulated second, apart from the first seconds after loading and one second a
   and starts as magenta and green stripes; the log says so when the panel is lit with pixels not written since the reset, and when it is reset
   with the backlight on. The view is the owner's: panel origin top right, 240 axis down, 320 axis right to left.
 - **Keys**: ADC channel 3 returns the values a running image read on the camera (6, 131, 240, 514, 705, 788, 916; idle 1023).
-- **PM chip** (SPRs 0x88e0/0x88ec: its registers, and the clock and memory the stock firmware keeps there), **watchdog** (0x880c; a write of 0x39 stops the
+- **PM chip** (SPRs 0x88e0/0x88ec: its registers, and the clock and memory the stock firmware keeps there; its alarm, command 51, raises bit 1 of 0x88e0 when the count reaches it with bits 21 of register 58 set, **invented**), **watchdog** (0x880c; a write of 0x39 stops the
   emulator as a reset, and so does going unfed for 0.46, 1.82, 7.31 or 29.1 s with selector 4, 5, 6 or 7, checked every millisecond; `--no-watchdog`
   turns that off. The periods were measured on another camera with this SoC, `re/soc/watchdog-power.md`), **UART** transmit, **SPI
   flash** (JEDEC 5e4015, read, status; program and erase only change a copy in memory), **audio DAC** (blocks by DMA with the one-deep
@@ -344,7 +384,7 @@ per emulated second, apart from the first seconds after loading and one second a
 - **Unverified**: frame
   transfer time (1.6 LCD clocks per byte, fitted to one figure for another board); the compositor's YUV arithmetic; MADCTL beyond 0x00
   and 0xa0; the panel's state at launch; r4/r5 at entry; the watchdog's periods on this camera, and selectors 0 to 3,
-  which were never timed and do not expire here; what survives a watchdog reset (the emulator stops instead of restarting).
+  which were never timed and do not expire here; what survives a watchdog reset (the emulator stops, or restarts with `--restart`).
 
 ## Differences from the C emulator
 

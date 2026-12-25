@@ -1,26 +1,21 @@
-//! The engine of Pocket Dimensional 1000, ported from `core/hunt.c` and `core/place.h` of
-//! github.com/juliendorra/pocket-dimensional-1000 (commit ba2c30fe, 2026-12-20). Function for function and line for line: the
-//! same integer arithmetic (C's `int` is `i32` here, with the same truncating `/` and `%`; C's `unsigned` is `u32`, wrapping), the
-//! same order of random draws. `check/` compares this port with the original C on the host, output for output.
+//! The engine of Pocket Dimensional 1000, ported from `core/hunt.c` of github.com/juliendorra/pocket-dimensional-1000 (commit 409d040,
+//! 2026-12-24, built with `PD_ZONE` as the game is): the same integer arithmetic (C's `int` is `i32` here, with the same truncating `/` and
+//! `%`; C's `unsigned` is `u32`, wrapping), the same order of random draws, so the same picture gives the same print. Compared with the C
+//! (README, "What was checked").
 //!
-//! Not ported: the lab's tuning (`PD_LAB`: the game build has bend = warp = strands = brightness = 100, lift = 30, no forced form,
-//! variation 0, no inset) and the WebAssembly exports.
+//! [`crate::zone`] chooses the being, this file draws those made of filaments, `anatomy.rs` their six later plans, `relief.rs` the others.
+//! Not ported: the lab's tuning, the atlas's proofs, the older engine with a memory of places.
 #![allow(clippy::too_many_arguments)]
 
-// The game build's constants (hunt.c: the #else branch of PD_LAB).
-const BEND: i32 = 100;
-const WARP: i32 = 100;
-const STRANDS: i32 = 100;
-const BRIGHTNESS: i32 = 100;
-const LIFT: i32 = 30;
-const FORCED: i32 = 0;
-const VARIATION: u32 = 0;
-const INSET: i32 = 0;
+use crate::relief::Room;
+use crate::zone::{self, COLOR_BYTES, Material, Tint, Zone};
 
-fn clamp(x: i32, a: i32, b: i32) -> i32 {
+pub(crate) const LIFT: i32 = 30;
+
+pub(crate) fn clamp(x: i32, a: i32, b: i32) -> i32 {
     if x < a { a } else if x > b { b } else { x }
 }
-fn magnitude(n: i32) -> i32 {
+pub(crate) fn magnitude(n: i32) -> i32 {
     if n < 0 { -n } else { n }
 }
 
@@ -65,7 +60,7 @@ pub struct Edge {
 }
 
 /// `p` is the picture from its first row of interest (hunt.c passes `p + offset`); w x h is what may be read from there.
-fn anchor(p: &[u8], w: i32, h: i32, x: i32, y: i32, radius: i32) -> Edge {
+pub(crate) fn anchor(p: &[u8], w: i32, h: i32, x: i32, y: i32, radius: i32) -> Edge {
     let mut best = Edge::default();
     let mut merit = 0;
     let w_ = w as usize;
@@ -95,104 +90,78 @@ fn anchor(p: &[u8], w: i32, h: i32, x: i32, y: i32, radius: i32) -> Edge {
 }
 
 #[derive(Clone, Copy, Default, Debug, PartialEq, Eq)]
-struct Pt {
-    x: i32,
-    y: i32,
+pub(crate) struct Pt {
+    pub x: i32,
+    pub y: i32,
 }
 #[derive(Clone, Copy, Default, Debug)]
-struct Arc {
-    a: Pt,
-    b: Pt,
-    c: Pt,
-    d: Pt,
-    width: i32,
-    opacity: i32,
+pub(crate) struct Arc {
+    pub a: Pt,
+    pub b: Pt,
+    pub c: Pt,
+    pub d: Pt,
+    pub width: i32,
+    pub opacity: i32,
 }
 
 const ARCS: usize = 144;
 const ROWS: i32 = 8;
 
-struct Field {
-    w: i32,
-    h: i32,
-    s: i32,
-    ax: i32,
-    ay: i32,
-    bx: i32,
-    by: i32,
-    band: i32,
-    n: usize,
-    links: i32,
-    phase: i32,
-    flow: i32,
-    state: u32,
-    origin: Pt,
-    arc: [Arc; ARCS],
+pub(crate) struct Field {
+    pub w: i32,
+    pub h: i32,
+    pub s: i32,
+    pub ax: i32,
+    pub ay: i32,
+    pub bx: i32,
+    pub by: i32,
+    pub band: i32,
+    pub n: usize,
+    pub links: i32,
+    pub phase: i32,
+    pub flow: i32,
+    pub state: u32,
+    pub origin: Pt,
+    pub arc: [Arc; ARCS],
 }
 
-fn mix32(mut n: u32) -> u32 {
+pub(crate) fn mix32(mut n: u32) -> u32 {
     n ^= n >> 16;
     n = n.wrapping_mul(0x7feb352d);
     n ^= n >> 15;
     n = n.wrapping_mul(0x846ca68b);
     n ^ (n >> 16)
 }
-fn plus(a: Pt, b: Pt) -> Pt {
+pub(crate) fn plus(a: Pt, b: Pt) -> Pt {
     Pt { x: a.x + b.x, y: a.y + b.y }
 }
-fn lerp(a: Pt, b: Pt, t: i32) -> Pt {
+pub(crate) fn lerp(a: Pt, b: Pt, t: i32) -> Pt {
     Pt { x: a.x + (b.x - a.x) * t / 256, y: a.y + (b.y - a.y) * t / 256 }
 }
-fn cubic(a: &Arc, t: i32) -> Pt {
+pub(crate) fn cubic(a: &Arc, t: i32) -> Pt {
     let q = lerp(a.b, a.c, t);
     lerp(lerp(lerp(a.a, a.b, t), q, t), lerp(q, lerp(a.c, a.d, t), t), t)
 }
 
-// ------------------------------------------------------------------------------------------------------------- place.h
-const PLACES: usize = 12;
-const GRID: i32 = 40;
-const MAP_ROWS: i32 = 30;
-const LANDMARKS: usize = 9 * 7;
-const MAP: usize = (GRID * MAP_ROWS) as usize;
-
-#[derive(Clone, Copy, Default)]
-struct Mark {
-    sign: u8,
-    valid: u8,
-    light: u8,
-}
-#[derive(Clone, Copy)]
-struct Place {
-    reference: [Mark; LANDMARKS],
-    key: u32,
-    used: u32,
-    x: i32,
-    y: i32,
-    band: i32,
-}
-const EMPTY_PLACE: Place = Place { reference: [Mark { sign: 0, valid: 0, light: 0 }; LANDMARKS], key: 0, used: 0, x: 0, y: 0, band: 0 };
-
-fn bits(mut n: u32) -> i32 {
-    n = n.wrapping_sub((n >> 1) & 85);
-    n = (n & 51) + ((n >> 2) & 51);
-    ((n + (n >> 4)) & 15) as i32
-}
-fn project(a: i32, center: i32, z: i32, off: i32) -> i32 {
-    center + ((a - center) * z + 1024 + 8) / 16 - 64 + off
+pub(crate) fn service(poll: Option<fn()>) {
+    if let Some(f) = poll {
+        f();
+    }
 }
 
-/// The engine: one printer job at a time (hunt.c keeps a single static `Field`), plus the session's memory of places.
+/// The engine: one printer job at a time (hunt.c keeps a single static `Field`), and the being it drew last.
 pub struct Engine {
-    field: Field,
+    pub(crate) field: Field,
     shadow: [u8; ROWS as usize * 640],
     glint: [u8; ROWS as usize * 640],
-    places: [Place; PLACES],
-    tick: u32,
-    reused: i32,
+    shape: Zone,
+    /// -2 to 2: how large this species is among those of its plan.
+    pub(crate) growth: i32,
     last_form: i32,
-    map: [Mark; MAP],
-    gray: [u8; MAP],
-    service: Option<fn()>,
+    pub(crate) last_species: i32,
+    pub(crate) room: Room,
+    cells: [u8; 80 * 60],
+    pub(crate) service: Option<fn()>,
 }
 
 impl Engine {
@@ -217,37 +186,37 @@ impl Engine {
             },
             shadow: [0; ROWS as usize * 640],
             glint: [0; ROWS as usize * 640],
-            places: [EMPTY_PLACE; PLACES],
-            tick: 0,
-            reused: 0,
+            shape: Zone { form: 0, variant: 0, t: [0; 4] },
+            growth: 0,
             last_form: 0,
-            map: [Mark { sign: 0, valid: 0, light: 0 }; MAP],
-            gray: [0; MAP],
+            last_species: 0,
+            room: Room::new(),
+            cells: [0; 80 * 60],
             service: None,
         }
     }
 
-    /// What hunt.c calls `pd_service()` (with PD_COOPERATIVE) during long work: the place search and every 8 rows of development.
+    /// What hunt.c calls `pd_service()` (with PD_COOPERATIVE) during long work: the scene's measure and every few rows of development.
     pub fn set_service(&mut self, service: fn()) {
         self.service = Some(service);
     }
 
-    pub fn matched(&self) -> i32 {
-        self.reused
-    }
+    /// The plan of the last being, 1 to 12.
     pub fn morphology(&self) -> i32 {
         self.last_form
     }
-    pub fn forget(&mut self) {
-        for p in self.places.iter_mut() {
-            p.used = 0;
-        }
-        self.tick = 0;
-        self.reused = 0;
+    /// The species of the last being, 1 to 237; 0 if there was none.
+    pub fn species(&self) -> i32 {
+        self.last_species
+    }
+
+    /// One of the scene's four proportions, as -amplitude to amplitude.
+    pub(crate) fn trait_(&self, i: usize, amplitude: i32) -> i32 {
+        self.shape.t[i] * amplitude / 128
     }
 
     // --------------------------------------------------------------------------------------------- the random generator
-    fn rnd(&mut self, n: i32) -> i32 {
+    pub(crate) fn rnd(&mut self, n: i32) -> i32 {
         self.field.state = self.field.state.wrapping_mul(1664525).wrapping_add(1013904223);
         ((self.field.state >> 8) % (n as u32)) as i32
     }
@@ -256,19 +225,19 @@ impl Engine {
     }
 
     // --------------------------------------------------------------------------------------------- geometry
-    fn delta(&self, x: i32, y: i32) -> Pt {
+    pub(crate) fn delta(&self, x: i32, y: i32) -> Pt {
         let f = &self.field;
         Pt { x: (x * f.ax + y * f.bx) / 16, y: (x * f.ay + y * f.by) / 16 }
     }
-    fn local(&self, x: i32, y: i32) -> Pt {
+    pub(crate) fn local(&self, x: i32, y: i32) -> Pt {
         plus(self.field.origin, self.delta(x, y))
     }
-    fn pin(&mut self, src: &[u8], x: i32, y: i32, r: i32) -> Pt {
+    pub(crate) fn pin(&mut self, src: &[u8], x: i32, y: i32, r: i32) -> Pt {
         let q = self.local(x, y);
         let f = &self.field;
         let s = f.s;
         let cx = clamp(q.x / 16, 9 * s, f.w - 9 * s);
-        let pad = (INSET + 6) * s;
+        let pad = 6 * s;
         let height = f.h - 2 * pad;
         let cy = clamp(q.y / 16, pad + 6 * s, f.h - pad - 6 * s);
         let start = &src[(pad * f.w) as usize..];
@@ -282,19 +251,20 @@ impl Engine {
         }
         Pt { x: cx * 16, y: cy * 16 }
     }
-    fn thread(&mut self, a: Pt, b: Pt, c: Pt, d: Pt, width: i32, opacity: i32) {
-        if self.field.n >= ARCS || STRANDS == 0 {
+    pub(crate) fn thread(&mut self, a: Pt, b: Pt, c: Pt, d: Pt, width: i32, opacity: i32) {
+        if self.field.n >= ARCS {
             return;
         }
-        let b = lerp(lerp(a, d, 85), b, BEND * 256 / 100);
-        let c = lerp(lerp(a, d, 171), c, BEND * 256 / 100);
+        let bend = (100 + self.trait_(2, 27) + self.growth * 14) * 256 / 100;
+        let b = lerp(lerp(a, d, 85), b, bend);
+        let c = lerp(lerp(a, d, 171), c, bend);
         let s = self.field.s;
         let n = self.field.n;
         self.field.arc[n] = Arc { a, b, c, d, width: (width + 1) * s, opacity };
         self.field.n += 1;
     }
-    fn ribbon(&mut self, a: Pt, b: Pt, c: Pt, d: Pt, count: i32, fan: i32, twist: i32) {
-        let n = clamp((count * STRANDS + 50) / 100, 1, 25);
+    pub(crate) fn ribbon(&mut self, a: Pt, b: Pt, c: Pt, d: Pt, count: i32, fan: i32, twist: i32) {
+        let n = clamp(count, 1, 25);
         let dx = d.x - a.x;
         let dy = d.y - a.y;
         let norm = magnitude(dx) + magnitude(dy) + 1;
@@ -320,15 +290,15 @@ impl Engine {
             self.thread(a, m, l, d, width, opacity);
         }
     }
-    fn many(&self, n: i32) -> i32 {
-        clamp((n * STRANDS + 50) / 100, 1, 32)
+    pub(crate) fn many(&self, n: i32) -> i32 {
+        clamp((n * (100 + self.growth * 15) + 50) / 100, 2, 32)
     }
 
     /// Comb of sweeping streamers emerging from a translucent, ribbed bell.
     fn mantle(&mut self, src: &[u8]) {
-        let r = 39 + self.rnd(21);
-        let top = 64 + self.rnd(32);
-        let drift = self.vary(42);
+        let r = 39 + self.rnd(21) + self.trait_(3, 10);
+        let top = 64 + self.rnd(32) + self.trait_(0, 14);
+        let drift = self.vary(42) + self.trait_(1, 28);
         let left = self.pin(src, -r, -13, 15);
         let right = self.pin(src, r, -13, 15);
         let rim = Arc { a: left, b: self.local(-r / 2, -27), c: self.local(r / 2, 4), d: right, width: 0, opacity: 0 };
@@ -363,7 +333,7 @@ impl Engine {
     fn sails(&mut self, src: &[u8]) {
         let root = self.field.origin;
         let base = self.pin(src, 0, 20, 10);
-        let sweep = 33 + self.rnd(33);
+        let sweep = 33 + self.rnd(33) + self.trait_(2, 16);
         let mut sign = -1;
         while sign <= 1 {
             let l = 78 + self.rnd(25);
@@ -396,7 +366,7 @@ impl Engine {
 
     /// A twisting spine with membranous, periodically crossing ribs.
     fn coil(&mut self, src: &[u8]) {
-        let amp = 60 + self.rnd(61);
+        let amp = 60 + self.rnd(61) + self.trait_(0, 25);
         let flip = if self.rnd(2) != 0 { -1 } else { 1 };
         let ay = self.vary(31);
         let a = self.pin(src, -108, ay, 20);
@@ -433,9 +403,9 @@ impl Engine {
     fn dendrite(&mut self, src: &[u8]) {
         let start = self.pin(src, -78, 49, 20);
         let tip = self.pin(src, 66, -54, 19);
-        let trunk = Arc { a: start, b: self.local(-36, 70), c: self.local(-27, -58), d: tip, width: 0, opacity: 0 };
+        let trunk = Arc { a: start, b: self.local(-36, 70 + self.trait_(3, 26)), c: self.local(-27 + self.trait_(1, 23), -58), d: tip, width: 0, opacity: 0 };
         self.ribbon(trunk.a, trunk.b, trunk.c, trunk.d, 8, 18, -57);
-        let n = 6 + self.field.band + self.rnd(3);
+        let n = 6 + self.field.band + self.rnd(3) + self.growth;
         for i in 0..n {
             let t = 27 + i * 180 / n;
             let sign = if i % 2 != 0 { -1 } else { 1 };
@@ -466,15 +436,15 @@ impl Engine {
 
     /// Quarter turns of a contracting spiral, with a free streaming tail.
     fn vortex(&mut self, src: &[u8]) {
-        let mut r = 54 + self.rnd(23);
-        let fall = 74 + self.rnd(14);
+        let mut r = 54 + self.rnd(23) + self.trait_(1, 11);
+        let fall = 74 + self.rnd(14) + self.trait_(0, 6);
         let a = self.pin(src, -106, -46, 17);
         let mut d = self.pin(src, 0, -r, 15);
         let (b, c) = (self.local(-79, 73), self.local(-102, -r - 25));
         self.ribbon(a, b, c, d, 9, 35, 62);
         static VX: [i32; 4] = [0, 1, 0, -1];
         static VY: [i32; 4] = [-1, 0, 1, 0];
-        for i in 0..10 {
+        for i in 0..10 + self.growth * 2 {
             let j = (i % 4) as usize;
             let k = ((i + 1) % 4) as usize;
             let next = r * fall / 100;
@@ -506,7 +476,7 @@ impl Engine {
     fn plume(&mut self, src: &[u8]) {
         let base = self.pin(src, -100, 48, 16);
         let tip = self.pin(src, 92, -41, 18);
-        let bow = 57 + self.rnd(47);
+        let bow = 57 + self.rnd(47) + self.trait_(1, 23);
         let spine = Arc { a: base, b: self.local(-47, 51), c: self.local(-45, -bow), d: tip, width: 0, opacity: 0 };
         self.ribbon(base, spine.b, spine.c, tip, 7, 16, 131);
         let n = self.many(24);
@@ -577,7 +547,7 @@ impl Engine {
         let z = f.phase;
         let a = wave(2 * x + y + z) + wave(x - 4 * y + z) / 3;
         let b = wave(x - 2 * y - z) + wave(5 * x + y - z) / 4;
-        let k = f.flow * env / 256 * f.s * BEND / 100;
+        let k = f.flow * env / 256 * f.s;
         pt.x += a * k / 112;
         pt.y += b * k / 104;
         if weight < 16 {
@@ -597,15 +567,15 @@ impl Engine {
     fn fit(&self, a: Pt) -> Pt {
         let f = &self.field;
         let border = 6 * f.s * 16;
-        let pad = (INSET + 6) * f.s * 16;
+        let pad = 6 * f.s * 16;
         Pt { x: self.soft_edge(a.x, border, f.w * 16 - border), y: self.soft_edge(a.y, pad, f.h * 16 - pad) }
     }
     fn draw_arc(&mut self, a: Arc, y0: i32) {
         let lo = y0 * 16 - 96;
         let hi = (y0 + ROWS) * 16 + 96;
         let (s, flow, h) = (self.field.s, self.field.flow, self.field.h);
-        let slack = s * flow * BEND / 22;
-        let pad = (INSET + 6) * s * 16;
+        let slack = s * flow * 100 / 22;
+        let pad = 6 * s * 16;
         if (lo > pad && a.a.y < lo - slack && a.b.y < lo - slack && a.c.y < lo - slack && a.d.y < lo - slack)
             || (hi < h * 16 - pad && a.a.y > hi + slack && a.b.y > hi + slack && a.c.y > hi + slack && a.d.y > hi + slack)
         {
@@ -632,7 +602,8 @@ impl Engine {
             prev = q;
         }
     }
-    fn develop(&mut self, p: &mut [u8]) {
+    /// `lift`: how much paler the photograph gets, in percent.
+    pub(crate) fn develop(&mut self, p: &mut [u8], lift: i32) {
         let w = self.field.w;
         let wu = w as usize;
         let mut line = [0u8; 640];
@@ -640,18 +611,12 @@ impl Engine {
         let mut spread = [0u8; 640];
         for (i, v) in paper.iter_mut().enumerate() {
             let i = i as i32;
-            *v = (i + (255 - i) * LIFT / 100) as u8;
+            *v = (i + (255 - i) * lift / 100) as u8;
         }
         let mut y = 0;
         while y < self.field.h {
-            if let Some(f) = self.service {
-                f();
-            }
+            service(self.service);
             let (s, h) = (self.field.s, self.field.h);
-            if y + ROWS < INSET * s || y >= h - INSET * s {
-                y += ROWS;
-                continue;
-            }
             for i in 0..wu * ROWS as usize {
                 self.shadow[i] = 0;
                 self.glint[i] = 0;
@@ -692,13 +657,13 @@ impl Engine {
                         continue;
                     }
                     let dir = wave((i + 2 * (y + j)) / s + self.field.phase);
-                    let offset = (left - right + pressure * dir / 128) * WARP * s / 3900;
+                    let offset = (left - right + pressure * dir / 128) * 100 * s / 3900;
                     let reference = clamp(i + offset, 0, w - 1);
-                    let depth = clamp(pressure * s * WARP / 4550, 0, h - 1 - y - j);
+                    let depth = clamp(pressure * s * 100 / 4550, 0, h - 1 - y - j);
                     let shade = if depth != 0 { p[row + (reference + depth * w) as usize] as i32 } else { line[reference as usize] as i32 };
                     let mut v = paper[shade as usize] as i32;
-                    let a = clamp((mask[iu] as i32 + pressure * 3 / 4) * BRIGHTNESS / 100, 0, 255);
-                    let light = clamp((shine[iu] as i32 + left / 8) * BRIGHTNESS / 100, 0, 255);
+                    let a = clamp(mask[iu] as i32 + pressure * 3 / 4, 0, 255);
+                    let light = clamp(shine[iu] as i32 + left / 8, 0, 255);
                     let ink = (shade * shade) / 1100;
                     // Preserve a thin bright seam inside textured shadow.
                     v += ((ink - v) * a) / 255;
@@ -710,259 +675,75 @@ impl Engine {
         }
     }
 
-    // --------------------------------------------------------------------------------------------- place.h
-    fn describe(&mut self, p: &[u8], s: i32) {
-        for y in 0..MAP_ROWS {
-            for x in 0..GRID {
-                let mut sum = 0i32;
-                let mut j = 1;
-                while j < 8 {
-                    let mut i = 1;
-                    while i < 8 {
-                        sum += p[((8 * y + j) * s * 320 * s + (8 * x + i) * s) as usize] as i32;
-                        i += 2;
-                    }
-                    j += 2;
-                }
-                self.gray[(y * GRID + x) as usize] = (sum / 16) as u8;
-            }
-        }
-        // Ordinal comparisons tolerate changes in exposure. Ignore weak votes.
-        static D: [i32; 8] = [2, 82, 80, 78, -2, -82, -80, -78];
-        for y in 2..MAP_ROWS - 2 {
-            for x in 2..GRID - 2 {
-                let k = (y * GRID + x) as usize;
-                let mut m = Mark { sign: 0, valid: 0, light: self.gray[k] };
-                for (i, d) in D.iter().enumerate() {
-                    let diff = self.gray[(k as i32 + d) as usize] as i32 - self.gray[k] as i32;
-                    if magnitude(diff) >= 5 {
-                        m.valid |= 1 << i;
-                    }
-                    if diff > 0 {
-                        m.sign |= 1 << i;
-                    }
-                }
-                self.map[k] = m;
-            }
-        }
-    }
-    fn agrees(&self, a: &Place, z: i32, dx: i32, dy: i32) -> bool {
-        let (mut n, mut k, mut bias, mut light) = (0usize, 0usize, 0i32, 0i32);
-        let mut diff = [0i32; LANDMARKS];
-        let mut reference = [0i32; LANDMARKS];
-        let mut j = 3;
-        while j <= 27 {
-            let v = project(j, 15, z, dy);
-            let mut i = 4;
-            while i <= 36 {
-                let u = project(i, 20, z, dx);
-                if !(u < 2 || u >= GRID - 2 || v < 2 || v >= MAP_ROWS - 2) {
-                    reference[n] = a.reference[k].light as i32;
-                    light += reference[n];
-                    diff[n] = self.map[(v * GRID + u) as usize].light as i32 - reference[n];
-                    bias += diff[n];
-                    n += 1;
-                }
-                i += 4;
-                k += 1;
-            }
-            j += 4;
-        }
-        if n == 0 {
-            return false;
-        }
-        let n_ = n as i32;
-        let (mut err, mut spread) = (0, 0);
-        for i in 0..n {
-            err += magnitude(diff[i] - bias / n_);
-            spread += magnitude(reference[i] - light / n_);
-        }
-        err * 10 < spread * 5 + 55 * n_
-    }
-    fn locate(&mut self, p: &[u8], s: i32, root: &mut Edge, key: &mut u32, band: &mut i32, x: i32, y: i32) -> i32 {
-        self.describe(p, s);
-        let mut old = 0usize;
-        let mut best: Option<usize> = None;
-        let (mut top, mut bx, mut by, mut zoom) = (54, 0, 0, 16);
-        for ai in 0..PLACES {
-            if self.places[ai].used < self.places[old].used {
-                old = ai;
-            }
-            if self.places[ai].used == 0 {
-                continue;
-            }
-            {
-                let a = &self.places[ai];
-                if *key == a.key && root.x / s == a.x && root.y / s == a.y {
-                    *band = a.band;
-                    self.tick += 1;
-                    self.places[ai].used = self.tick;
-                    self.reused = 1;
-                    return 16;
-                }
-            }
-            for z in 11..=24 {
-                for dy in -5..=5 {
-                    for dx in -6..=6 {
-                        if dx == -6 && dy == -5 {
-                            if let Some(f) = self.service {
-                                f();
-                            }
-                        }
-                        let a = &self.places[ai];
-                        let px = 160 + (a.x - 160) * z / 16 + 8 * dx;
-                        let py = 120 + (a.y - 120) * z / 16 + 8 * dy;
-                        if magnitude(px - x) > 72 || magnitude(py - y) > 64 {
-                            continue;
-                        }
-                        let (mut votes, mut bad, mut support, mut k) = (0, 0, 0, 0usize);
-                        let mut j = 3;
-                        while j <= 27 {
-                            let v = project(j, 15, z, dy);
-                            let mut i = 4;
-                            while i <= 36 {
-                                let u = project(i, 20, z, dx);
-                                if !(u < 2 || u >= GRID - 2 || v < 2 || v >= MAP_ROWS - 2) {
-                                    let b = self.map[(v * GRID + u) as usize];
-                                    let r = a.reference[k];
-                                    let valid = (r.valid & b.valid) as u32;
-                                    votes += bits(valid);
-                                    bad += bits(valid & (b.sign ^ r.sign) as u32);
-                                    support += (bits(valid) >= 3) as i32;
-                                }
-                                i += 4;
-                                k += 1;
-                            }
-                            j += 4;
-                        }
-                        if support < 13 || votes < 75 {
-                            continue;
-                        }
-                        let score = (votes - 2 * bad) * 100 / (votes + 14) - (magnitude(dx) + magnitude(dy) + magnitude(z - 16)) / 4;
-                        if score > top && self.agrees(a, z, dx, dy) {
-                            top = score;
-                            best = Some(ai);
-                            bx = px;
-                            by = py;
-                            zoom = z;
-                        }
-                    }
-                }
-            }
-        }
-        if let Some(bi) = best {
-            let mut e = anchor(p, 320 * s, 240 * s, bx * s, by * s, 10 * s);
-            if e.strength == 0 {
-                e = anchor(p, 320 * s, 240 * s, bx * s, by * s, 22 * s);
-            }
-            if e.strength != 0 {
-                *key = self.places[bi].key;
-                *band = self.places[bi].band;
-                *root = e;
-                self.tick += 1;
-                self.places[bi].used = self.tick;
-                self.reused = 1;
-                return zoom;
-            }
-        }
-        let mut k = 0;
-        let mut j = 3;
-        while j <= 27 {
-            let mut i = 4;
-            while i <= 36 {
-                self.places[old].reference[k] = self.map[(j * GRID + i) as usize];
-                k += 1;
-                i += 4;
-            }
-            j += 4;
-        }
-        let o = &mut self.places[old];
-        o.x = root.x / s;
-        o.y = root.y / s;
-        o.band = *band;
-        o.key = *key;
-        self.tick += 1;
-        o.used = self.tick;
-        16
-    }
-
     // --------------------------------------------------------------------------------------------- render
-    fn render(&mut self, p: &mut [u8], s: i32, x: i32, row: i32, mut band: i32, remember: bool) -> u32 {
-        self.reused = 0;
+    /// Develops `p` (Y8, 320 x 240 for s = 1, 640 x 480 for s = 2) around (x, row) in LCD pixels. `forced`: a species in place of the scene's
+    /// own, 0 for that one.
+    fn render(&mut self, p: &mut [u8], s: i32, x: i32, row: i32, band: i32, tint: Tint, forced: i32) -> u32 {
         self.last_form = 0;
+        self.last_species = 0;
         if !(1..=3).contains(&band) || (s != 1 && s != 2) {
             return 0;
         }
-        let w = 320 * s;
-        let h = 240 * s;
-        let x = clamp(x, 33, 286) * s;
-        let row = clamp(row, 33, 206) * s;
-        let crop = INSET * s;
-        let mut c = anchor(&p[(crop * w) as usize..], w, h - 2 * crop, x, row - crop, 34 * s);
-        c.y += crop;
+        let (w, h) = (320 * s, 240 * s);
+        let (x, row) = (clamp(x, 33, 286), clamp(row, 33, 206));
+        let c = anchor(p, w, h, x * s, row * s, 34 * s);
         if c.strength == 0 {
             return 0;
         }
-        let mut fingerprint = (c.gx + 257 * c.gy + 641 * c.y + 137 * c.x) as u32;
-        let mut j = -24;
-        while j <= 24 {
-            let mut i = -24;
-            while i <= 24 {
-                fingerprint = fingerprint.wrapping_mul(16777619) ^ p[((row + j * s) * w + x + i * s) as usize] as u32;
-                i += 12;
-            }
-            j += 12;
+        self.shape = zone::seed(p, s, x, row, tint, &mut self.cells, self.service);
+        if forced != 0 {
+            self.shape.form = (1..12).find(|&form| forced <= zone::base_id(form + 1)).unwrap_or(12);
+            self.shape.variant = forced - zone::base_id(self.shape.form) - 1;
         }
-        let mut key = mix32(fingerprint);
-        let zoom = if remember { self.locate(p, s, &mut c, &mut key, &mut band, x / s, row / s) } else { 16 };
-        let form = if FORCED != 0 { FORCED } else { 1 + ((key % 6 + VARIATION % 6) % 6) as i32 };
+        let form = self.shape.form;
         self.last_form = form;
-        self.field.state = mix32(key.wrapping_add(VARIATION.wrapping_mul(2593)).wrapping_add((form as u32).wrapping_mul(733)));
-        {
-            let f = &mut self.field;
-            f.w = w;
-            f.h = h;
-            f.s = s;
-            f.n = 0;
-            f.links = 0;
-            f.band = band;
-            f.phase = (key % 256) as i32;
-            f.flow = (f.state % 45) as i32 + 28;
+        self.last_species = zone::base_id(form) + self.shape.variant + 1;
+        self.growth = self.shape.variant % 5 - 2;
+        let material = zone::material(self.last_species);
+        if material != Material::Filaments {
+            return self.relief(p, s, c, material == Material::Hybrid);
         }
+        // the same draws for a whole plan: a small change of the scene must not change the whole anatomy
+        let key = mix32(7331 * form as u32);
+        let state = mix32(key.wrapping_add(form as u32 * 733));
+        let (phase, flow) = ((key % 256) as i32 + self.trait_(3, 62), (state % 45) as i32 + 28 + self.trait_(0, 15));
+        let f = &mut self.field;
+        (f.w, f.h, f.s, f.n, f.links, f.band) = (w, h, s, 0, 0, 2);
+        (f.state, f.phase, f.flow) = (state, phase, flow);
         // Rotate around the detected edge. Steer inward near a frame boundary.
-        let cx = clamp(c.x, 76 * s, 244 * s);
-        let cy = clamp(c.y, 72 * s, 168 * s);
-        self.field.origin = Pt { x: cx * 16, y: cy * 16 };
+        f.origin = Pt { x: clamp(c.x, 76 * s, 244 * s) * 16, y: clamp(c.y, 72 * s, 168 * s) * 16 };
         static SN: [i32; 16] = [0, 98, 181, 237, 256, 237, 181, 98, 0, -98, -181, -237, -256, -237, -181, -98];
         let mut angle = self.rnd(5) - 2;
         if self.rnd(2) != 0 {
             angle += 8;
         }
-        let co = SN[((angle + 4) & 15) as usize];
-        let si = SN[((angle + 16) & 15) as usize];
-        let mut scale = (88 + self.rnd(22) + band * 3) * s;
-        let mut aspect = (76 + self.rnd(34)) * s;
-        scale = scale * (zoom + 16) / 32;
-        aspect = aspect * (zoom + 16) / 32;
-        let shear = self.vary(49);
+        let turn = angle * 64 + self.trait_(3, 90) + 1024;
+        let (i, t) = ((turn / 64 % 16) as usize, turn % 64);
+        let co = (SN[(i + 4) % 16] * (64 - t) + SN[(i + 5) % 16] * t) / 64;
+        let si = (SN[i] * (64 - t) + SN[(i + 1) % 16] * t) / 64;
+        let scale = (99 + self.trait_(0, 21) - self.growth * 9) * s;
+        let aspect = (92 + self.trait_(1, 26) + self.growth * 13) * s;
+        let shear = self.vary(49) + self.trait_(2, 42);
         let flip = if self.rnd(2) != 0 { 1 } else { -1 };
-        {
-            let f = &mut self.field;
-            f.ax = co * scale / 100;
-            f.ay = si * scale / (if INSET != 0 { 127 } else { 110 });
-            f.bx = (-si + shear) * aspect * flip / 100;
-            f.by = co * aspect * flip / (if INSET != 0 { 111 } else { 100 });
-        }
-        {
-            let src: &[u8] = p;
-            match form {
-                1 => self.mantle(src),
-                2 => self.sails(src),
-                3 => self.coil(src),
-                4 => self.dendrite(src),
-                5 => self.vortex(src),
-                _ => self.plume(src),
-            }
+        let f = &mut self.field;
+        f.ax = co * scale / 100;
+        f.ay = si * scale / 110;
+        f.bx = (-si + shear) * aspect * flip / 100;
+        f.by = co * aspect * flip / 100;
+        let src: &[u8] = p;
+        match form {
+            1 => self.mantle(src),
+            2 => self.sails(src),
+            3 => self.coil(src),
+            4 => self.dendrite(src),
+            5 => self.vortex(src),
+            7 => self.corona(src),
+            8 => self.strider(src),
+            9 => self.colony(src),
+            10 => self.loom(src),
+            11 => self.baleen(src),
+            12 => self.carapace(src),
+            _ => self.plume(src),
         }
         if self.field.n == 0 {
             return 0;
@@ -974,17 +755,18 @@ impl Engine {
             let b = plus(root, self.delta(-10, 6));
             self.ribbon(root, b, lerp(root, join, 155), join, 3, 10, 70);
         }
-        self.develop(p);
+        self.develop(p, LIFT);
         (self.field.links + 1) as u32
     }
 
-    /// Develop `p` (Y8, 320 x 240 for s = 1, 640 x 480 for s = 2) around (x, row) in LCD pixels. Stateless.
-    pub fn expose(&mut self, p: &mut [u8], s: i32, x: i32, row: i32, band: i32) -> u32 {
-        self.render(p, s, x, row, band, false)
+    /// `encounter_color`: develops a 640 x 480 photograph around its middle. `colors`: 40 x 30 pairs V, U. Returns one more than the edges the
+    /// being holds on to, or 0 without a being.
+    pub fn encounter(&mut self, p: &mut [u8], band: i32, colors: &[u8; COLOR_BYTES]) -> u32 {
+        self.render(p, 2, 160, 120, band, zone::tint(colors), 0)
     }
-    /// The same with the session's memory of places: a view that overlaps a recent one keeps its being.
-    pub fn encounter(&mut self, p: &mut [u8], s: i32, x: i32, row: i32, band: i32) -> u32 {
-        self.render(p, s, x, row, band, true)
+    /// The same without colours, at either size and around any point, and with a given species unless `forced` is 0: for comparisons.
+    pub fn expose(&mut self, p: &mut [u8], s: i32, x: i32, row: i32, band: i32, forced: i32) -> u32 {
+        self.render(p, s, x, row, band, Tint::default(), forced)
     }
 }
 
@@ -995,7 +777,7 @@ impl Default for Engine {
 }
 
 /// Shared, smooth pressure waves: an integer parabola approximating a sine, period 256.
-fn wave(t: i32) -> i32 {
+pub(crate) fn wave(t: i32) -> i32 {
     let u = ((t as u32) & 127) as i32;
     let v = u * (128 - u) / 16;
     if (t as u32) & 128 != 0 { -v } else { v }
