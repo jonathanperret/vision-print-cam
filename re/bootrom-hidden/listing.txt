@@ -42,8 +42,8 @@ The hidden first KiB of the BootROM, as worked out from probes (re/bootrom-hidde
 10009c  sure    l.lwz r1,-8(r1)
 1000a0  sure    l.jr r9
 1000a4  sure    l.ori r4,r3,0 (copy r3 to r4)
-1000a8  sure    l.lwz r4,4(r4)
-1000ac  sure    l.lwz r3,8(r3)
+1000a8  sure    l.lwz r3,8(r3)
+1000ac  sure    l.lwz r4,4(r4)
 1000b0  sure    l.sw -4(r1),r9
 1000b4  sure    l.sw -12(r1),r1
 1000b8  sure    l.sw -8(r1),r2

@@ -169,7 +169,7 @@ pub fn symbols(args: &[String]) -> Result<i32> {
 
 /// Tests that run on this computer. Not from rust-sdk/, whose Cargo configuration is the camera's.
 pub fn test(args: &[String]) -> Result {
-    let default = ["tools/vpc", "tools/usb", "rust-sdk/ladder-test", "rust-sdk/drive/core", "rust-sdk/windup/core", "rust-sdk/pagaille/core", "rust-sdk/fat", "rust-sdk/jt5295/examples/webcam/host-test"].map(|f| paths::root().join(f));
+    let default = ["tools/vpc", "tools/usb", "emu/core", "rust-sdk/ladder-test", "rust-sdk/drive/core", "rust-sdk/windup/core", "rust-sdk/pagaille/core", "rust-sdk/fat", "rust-sdk/jt5295/examples/webcam/host-test"].map(|f| paths::root().join(f));
     let given: Vec<_> = args.iter().map(|a| Path::new(a).canonicalize().map_err(|e| format!("{a}: {e}"))).collect::<Result<_>>()?;
     for folder in if given.is_empty() { &default[..] } else { &given[..] } {
         println!("{}", paths::shown(folder));
