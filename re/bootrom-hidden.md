@@ -117,8 +117,20 @@ does not match, and the card routine returns 6 without a card.
 
 The walk goes from 9 down to 1: on the camera, with r26 = 0, entries 9, 8 and 7 were each left with code 6. So in normal use: the flash
 twice, the flash on the other pins, the card, the USB loader, where it stays (the first entry has no entry before). This agrees with what
-cameras did: no start from the card while the flash is valid, and the loader when the flash cannot be read. **Not tried: a start from the
-card with an invalid flash**; what the flash routine returns for a bad header was not read.
+cameras did: no start from the card while the flash is valid, and the loader when the flash cannot be read. **Not tried on a camera: a start from the
+card with an invalid flash.** Read in the ROM: the header routine `0x100478`, which the flash and the card share, returns 6 (the entry before) when it
+finds no header (`0x1006d4`).
+
+**In the emulator** (2026-12-25) this code runs from the reset on: with an invalid flash it goes 5, 4, 3, 2 and starts a card that holds the header, and
+without one it ends in the USB loader ([emu/README.md](../emu/README.md), "Power-on"). That is what the code does with the emulator's flash and card,
+not something seen on a camera.
+
+## Checked again in the emulator
+
+`emu/core/src/hidden.rs` holds the listing as instructions, made by `emu/tools/hidden_rom.py` (run it after a change of the listing). A test repeats there the 1,031 runs of `sweep.py`
+in `history.jsonl` that were not stopped before the jump, with the same registers: each comes by the place where the camera's was stopped, with the same registers, flag and memory.
+This found two words listed the wrong way round, `0x1000a8` and `0x1000ac` (the two loads of the routine `0x1000a4`; the routine does the same either way), now
+corrected.
 
 ## What the flash key does
 
@@ -137,6 +149,7 @@ the next. The first word read by DMA is XORed with the key itself, so this hides
 
 ## Still open
 
+- The three words the start-up reads from the port `0x9940..0x9948` (`0x1039d0`), of which the first, XORed with `0x5e0651f1`, is the key passed to `0x100bbc`: not read on the camera.
 - What `0x10006c` is for. "Data" is doubtful: no program can read them as such. The KiB's own load at
   `0x100088`, entered with r3 = the address less 4, gives the true words of the readable ROM and zeros for eight words of the KiB, these two
   among them (`bootrom-hidden/inside.py`, camera, 2026-12-25). Nothing in the readable ROM jumps to them, holds their address or builds it, and nor
