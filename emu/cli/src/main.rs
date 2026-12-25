@@ -123,6 +123,7 @@ fn usage() -> ! {
          \x20 --no-guard            carry out writes that could damage the camera (default: refuse them and stop; core/src/guard.rs)\n\
          \x20 --allow-flash-writes  let a program write the emulated SPI flash\n\
          \x20 --profile             sample the PC (VPC_PROFILE_OUT=FILE writes \"pc count\" lines)\n\
+         \x20 --code-trace FROM:TO:FILE  the code lines the CPU goes through between two times (s), in order: for ../tools/code_order.py\n\
          \x20 --dump ADDR:LEN:FILE  write LEN bytes of memory at ADDR (hex) to FILE, raw, at the end of the run\n\
          \x20 --pc-trace A,B,...   log each execution of these PCs (hex) with r3..r6, r9 (slow)\n\
          \x20 --watch LO:HI         log CPU stores in [LO, HI) (hex); needs a build with --features watch\n\
@@ -274,10 +275,21 @@ struct Run {
     trace: bool,
     profile: Option<std::collections::HashMap<u32, u32>>,
     pc_trace: Vec<u32>,
+    code_trace: Option<(f64, f64, String)>,
     /// `--restart`.
     restart: bool,
 }
 impl Run {
+    /// Writes what `--code-trace` recorded, 32-bit little-endian addresses, and stops recording.
+    fn save_code_trace(&mut self) {
+        if let (Some((_, _, path)), Some(lines)) = (self.code_trace.take(), self.emu.code_trace.take()) {
+            let bytes: Vec<u8> = lines.iter().flat_map(|pc| pc.to_le_bytes()).collect();
+            match fs::write(&path, bytes) {
+                Ok(()) => eprintln!("[code-trace] {} lines in {}", lines.len(), path),
+                Err(e) => eprintln!("[code-trace] {}: {}", path, e),
+            }
+        }
+    }
     fn screenshot(&mut self, path: &str) {
         let mut image = vec![0u32; VIEW_W * VIEW_H];
         self.emu.render_argb(&mut image);
@@ -332,6 +344,13 @@ impl Run {
                 break;
             }
             self.schedule(self.emu.now());
+            if let Some((from, to, _)) = &self.code_trace {
+                if self.emu.code_trace.is_none() && self.emu.now() >= *from && self.emu.now() < *to {
+                    self.emu.code_trace = Some(Vec::new());
+                } else if self.emu.code_trace.is_some() && self.emu.now() >= *to {
+                    self.save_code_trace();
+                }
+            }
             if !self.pc_trace.is_empty() {
                 let list = self.pc_trace.clone();
                 self.emu.step_slice_hooked(|e| {
@@ -412,6 +431,7 @@ fn main() {
     let (mut cache_contents, mut after_stock) = (std::env::var_os("VPCEMU_CACHE_CONTENTS").is_some_and(|v| v != "0" && !v.is_empty()), None::<f64>);
     let (mut seconds, mut verbose, mut scale) = (0.0f64, 0u8, 1usize);
     let mut wav_path: Option<String> = None;
+    let mut code_trace = None;
     let mut keys = Keys::default();
     let mut shots = Vec::new();
     let mut dumps: Vec<(u32, u32, String)> = Vec::new();
@@ -489,6 +509,14 @@ fn main() {
             "--allow-flash-writes" => flash_writes = true,
             "--trace" => trace = true,
             "--profile" => profile = true,
+            "--code-trace" => {
+                let v = value();
+                let part: Vec<&str> = v.splitn(3, ':').collect();
+                match (part.first().and_then(|t| t.parse().ok()), part.get(1).and_then(|t| t.parse().ok()), part.get(2)) {
+                    (Some(from), Some(to), Some(file)) => code_trace = Some((from, to, file.to_string())),
+                    _ => usage(),
+                }
+            }
             "--pc-trace" => {
                 // ADDR,ADDR,...: log every execution of these instructions with r3..r6, r9 (slow; debugging)
                 pc_trace = value().split(',').map(|t| u32::from_str_radix(t.trim_start_matches("0x"), 16).unwrap_or_else(|_| usage())).collect();
@@ -762,11 +790,12 @@ fn main() {
         }
     }
 
-    let mut run = Run { emu, keys, loads, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone(), restart };
+    let mut run = Run { emu, keys, loads, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone(), code_trace, restart };
     if usb_pipe {
         pipe(&mut run, seconds);
     }
     finish(&mut run, if usb_pipe { 0.001 } else { seconds });
+    run.save_code_trace();
     if entry.is_none() {
         eprintln!("vpcemu: interrupts by line {:?}, enabled lines {:08x}", run.emu.stock_irq_counts(), run.emu.stock_irq_enabled());
     }

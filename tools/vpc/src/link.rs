@@ -7,6 +7,11 @@ fn script() -> PathBuf {
     paths::sdk().join("apx/apx.ld")
 }
 
+/// Two files a program's folder may have, for its speed: the functions it runs from on-chip RAM (`apx::load_internal_code!`), and the order of
+/// the others. `rust-sdk/order.sh` makes both.
+const INSIDE: &str = "code-inside.ld";
+const ORDER: &str = "code-order.ld";
+
 /// e_machine of an ELF file.
 const OPENRISC: [u8; 2] = [92, 0];
 
@@ -87,7 +92,8 @@ fn depend(args: &[String]) {
     let Ok(text) = std::fs::read_to_string(&path) else { return };
     let mut more = vec![script()];
     more.extend(std::env::current_exe());
-    more.extend(std::env::var_os("CARGO_MANIFEST_DIR").map(|f| Path::new(&f).join("thumbnail.png")).filter(|p| p.exists()));
+    let folder = std::env::var_os("CARGO_MANIFEST_DIR").map(PathBuf::from);
+    more.extend(folder.iter().flat_map(|f| ["thumbnail.png", INSIDE, ORDER].map(|n| f.join(n))).filter(|p| p.exists()));
     let more: String = more.iter().map(|p| format!(" {}", p.display().to_string().replace(' ', "\\ "))).collect();
     // Cargo reads the first line that has files.
     let mut done = false;
@@ -104,6 +110,14 @@ pub fn link(args: &[String]) -> Result {
     ld.args(["-EL", "--no-warn-rwx-segments", "--build-id=none"]);
     std::fs::create_dir_all(folder.join("build")).map_err(|e| e.to_string())?;
     ld.arg(format!("-Map={}", folder.join("build").join(format!("{name}.map")).display()));
+    // before the main script: it adds a section to it
+    if folder.join(INSIDE).exists() {
+        ld.arg(format!("-T{}", folder.join(INSIDE).display()));
+    }
+    let ordered = folder.join(ORDER).exists();
+    if ordered {
+        ld.arg(format!("--section-ordering-file={}", folder.join(ORDER).display()));
+    }
     if !args.iter().any(|a| a.starts_with("-T")) {
         ld.arg(format!("-T{}", script().display()));
     }
@@ -113,7 +127,44 @@ pub fn link(args: &[String]) -> Result {
     let (scripts, others): (Vec<_>, Vec<_>) = args.iter().filter(|a| !foreign(a)).partition(|a| a.ends_with(".ld"));
     ld.args(scripts).arg("--start-group").args(others).arg("--end-group");
     paths::succeed(&mut ld)?;
+    if ordered {
+        multiply_in_place(&out)?;
+    }
     finish(&out, &folder, &name)
+}
+
+/// Puts the CPU's multiply and divide in the place of the calls to them. The compiler calls `__mulsi3`, `__divsi3` and `__udivsi3`, which are one
+/// instruction and a return (jt5295's `intrinsics.rs`). `l.jal __mulsi3` is as long as that instruction, and nothing after a call counts on the
+/// link register: the one can stand where the other was. Saves about 8 cycles of 24 each time, and the cache a line.
+fn multiply_in_place(path: &Path) -> Result {
+    let linked = Linked::read(paths::read(path)?)?;
+    let mut file = linked.file.clone();
+    let code: Vec<_> = linked.sections.iter().filter(|s| s.alloc && s.code && !s.empty).collect();
+    let word = |at: usize| u32::from_le_bytes([linked.file[at], linked.file[at + 1], linked.file[at + 2], linked.file[at + 3]]);
+    let mut routines = Vec::new();
+    for name in ["__mulsi3", "__divsi3", "__udivsi3"] {
+        let Some(symbol) = linked.symbol(name) else { continue };
+        let section = code.iter().find(|s| (s.address..s.end()).contains(&symbol.address)).ok_or_else(|| format!("{name} is not in the code"))?;
+        let at = section.offset + (symbol.address - section.address) as usize;
+        // opcode 0x38, to r11 from r3 and r4; then l.jr r9
+        if word(at) & 0xffff_f800 != 0xe163_2000 || word(at + 4) != 0x4400_4800 {
+            return Err(format!("{name} is not one instruction and a return"));
+        }
+        routines.push((symbol.address, word(at)));
+    }
+    for s in code {
+        for n in (0..s.size as usize / 4 * 4).step_by(4) {
+            let call = word(s.offset + n);
+            // l.jal, its distance in words in 26 bits with a sign
+            let to = (s.address + n as u32).wrapping_add(((call << 6) as i32 >> 4) as u32);
+            if call >> 26 == 1
+                && let Some((_, instruction)) = routines.iter().find(|r| r.0 == to)
+            {
+                file[s.offset + n..][..4].copy_from_slice(&instruction.to_le_bytes());
+            }
+        }
+    }
+    paths::write(path, &file)
 }
 
 /// Checks what was linked and makes the program of it: FOLDER/build/NAME.elf, and NAME-linked.elf, the same with its symbols.

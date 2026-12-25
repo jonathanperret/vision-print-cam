@@ -10,6 +10,8 @@ pub struct Section {
     /// Nothing of it in the file.
     pub empty: bool,
     pub address: u32,
+    /// Where a program has it when it starts: elsewhere than `address` for code that the program moves itself.
+    pub loaded_at: u32,
     pub size: u32,
     /// Its place in the file.
     pub offset: usize,
@@ -51,6 +53,14 @@ impl Linked {
         let (table, count, names) = (u32_at(32)? as usize, u16_at(48)?, u16_at(50)?);
         let field = |section: usize, n: usize| u32_at(table + 40 * section + 4 * n);
         let names_at = field(names, 4)? as usize;
+        let (segments, segment_count) = (u32_at(28)? as usize, u16_at(44)?);
+        let loaded_at = |address: u32| {
+            (0..segment_count).find_map(|n| {
+                let field = |k: usize| u32_at(segments + 32 * n + 4 * k);
+                let (kind, virt, phys, memory) = (field(0)?, field(2)?, field(3)?, field(5)?);
+                (kind == 1 && (virt..virt + memory).contains(&address)).then(|| address - virt + phys)
+            })
+        };
         let (mut sections, mut symbols) = (Vec::new(), Vec::new());
         for n in 0..count {
             let (kind, flags, offset, size) = (field(n, 1)?, field(n, 2)?, field(n, 4)? as usize, field(n, 5)?);
@@ -61,6 +71,7 @@ impl Linked {
                 code: flags & 4 != 0,
                 empty: kind == 8,
                 address: field(n, 3)?,
+                loaded_at: loaded_at(field(n, 3)?).unwrap_or(field(n, 3)?),
                 size,
                 offset,
             });

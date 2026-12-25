@@ -70,7 +70,9 @@ impl Program {
     /// From the linker's file. `free`: more sections that need not be cleared.
     pub fn from_linked(linked: &Linked, free: &[&str]) -> Program {
         let mut pieces: Vec<Piece> = Vec::new();
-        for s in linked.loaded() {
+        let mut sections = linked.loaded();
+        sections.sort_by_key(|s| s.loaded_at);
+        for s in sections {
             if s.empty && (FREE.contains(&&*s.name) || free.contains(&&*s.name)) {
                 continue;
             }
@@ -78,15 +80,15 @@ impl Program {
             let data = linked.data(s);
             // The same piece as the section before, but for the few bytes of an alignment. Nothing of the file can follow cleared bytes.
             match pieces.last_mut() {
-                Some(last) if (s.address as i64) < last.address as i64 + last.memory as i64 + 64 && (s.empty || last.memory as usize == last.contents.len()) => {
+                Some(last) if (s.loaded_at as i64) < last.address as i64 + last.memory as i64 + 64 && (s.empty || last.memory as usize == last.contents.len()) => {
                     if !s.empty {
-                        last.contents.resize((s.address - last.address) as usize, 0);
+                        last.contents.resize((s.loaded_at - last.address) as usize, 0);
                         last.contents.extend(data);
                     }
-                    last.memory = s.end() - last.address;
+                    last.memory = s.loaded_at + s.size - last.address;
                     last.access |= access;
                 }
-                _ => pieces.push(Piece { address: s.address, contents: data.to_vec(), memory: s.size, access }),
+                _ => pieces.push(Piece { address: s.loaded_at, contents: data.to_vec(), memory: s.size, access }),
             }
         }
         Program { entry: linked.entry, flags: linked.flags, pieces, build_id: String::new(), picture: None }

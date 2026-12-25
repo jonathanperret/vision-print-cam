@@ -1,0 +1,5 @@
+# for ../order.sh: name, from when (0.2 s are recorded), vpcemu's options
+walk 8.0  --te-ms 16.7 --sensors --dvp --key 3:SHUTTER:0.15 --key 5:UP:9
+turn 8.0  --te-ms 16.7 --sensors --dvp --key 3:SHUTTER:0.15 --key 5:UP:2.5 --key 7.7:M:1
+# to the edge of the road, PRINT until a car can be taken, then drive
+car  14.8 --te-ms 16.7 --sensors --dvp --key 3:SHUTTER:0.15 --key 4.5:BACK:0.45 --key 5.5:UP:0.5 --key 6.6:PRINT:0.12 --key 7.05:PRINT:0.12 --key 7.5:PRINT:0.12 --key 7.95:PRINT:0.12 --key 8.4:PRINT:0.12 --key 8.85:PRINT:0.12 --key 9.3:PRINT:0.12 --key 9.75:PRINT:0.12 --key 10.2:PRINT:0.12 --key 10.65:PRINT:0.12 --key 11.1:PRINT:0.12 --key 11.55:PRINT:0.12 --key 12:PRINT:0.12 --key 12.45:PRINT:0.12 --key 12.9:PRINT:0.12 --key 13.4:UP:12
