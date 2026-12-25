@@ -11,8 +11,8 @@ use apx::{
     camera::{Camera, Lens, State},
     keyicon,
     display::{Palette, Rgb},
-    ladder::{Calibration, Decoder, KeySet, Rules, Wiring},
-    multikeys, println,
+    ladder::KeySet,
+    multikeys::{self, HeldKeys}, println,
     printer::{Page, PrintError, Printer},
     sound::{self, Note, Tone, Wave, note},
     time::Instant,
@@ -24,7 +24,7 @@ use embedded_graphics::{
     primitives::{PrimitiveStyle, Rectangle},
     text::{Alignment, Text},
 };
-use windup_core::{keys, Album, BesideUp, Cue, Game, Held, STEPS, Screen, SoundState, palette, raster, sheet};
+use windup_core::{keys, Album, Cue, Game, Held, STEPS, Screen, SoundState, palette, raster, sheet};
 
 /// Ticks of the 32768 Hz counter in one step of the game.
 const STEP: u32 = apx::time::TICK_HZ / STEPS as u32;
@@ -88,37 +88,6 @@ const _: () = assert!(
     KeySet::UP.0 == Held::UP && KeySet::DOWN.0 == Held::DOWN && KeySet::BACK.0 == Held::BACK && KeySet::M.0 == Held::M
         && KeySet::SHUTTER.0 == Held::SHUTTER && KeySet::PRINT.0 == Held::PRINT && KeySet::POWER.0 == Held::POWER
 );
-/// The keys down. Beside UP the ladder's decoder cannot tell a second key: `BesideUp` reads it (as in ../drive). Beside POWER and SHUTTER
-/// nothing else counts.
-struct Pad {
-    decoder: Decoder,
-    last: Instant,
-    held: Held,
-    beside: BesideUp,
-}
-impl Pad {
-    fn new() -> Self {
-        let decoder = Decoder::new(&Calibration::this_camera(Wiring::OwnResistors), KeySet::ALL, 2, Rules::DEFAULT);
-        Pad { decoder, last: Instant::now(), held: Held(0), beside: BesideUp::new() }
-    }
-    fn poll(&mut self, keys: &apx::Keys) {
-        let Some(raw) = multikeys::next_reading(&mut self.last, keys) else { return };
-        self.decoder.feed(raw);
-        let set = self.decoder.keys();
-        self.held = Held(if set.has(KeySet::UP) && !set.has(KeySet::POWER) {
-            Held::UP | self.beside.reading(raw, self.held.0)
-        } else {
-            self.beside.release();
-            if set.has(KeySet::POWER) {
-                Held::POWER
-            } else if set.has(KeySet::SHUTTER) {
-                Held::SHUTTER
-            } else {
-                set.0
-            }
-        });
-    }
-}
 
 /// The viewfinder, one turn of the main loop: the sensors' picture goes to the screen instead of the town's.
 fn viewfinder(board: &mut Board, camera: &mut Camera, game: &mut Game) {
@@ -218,7 +187,8 @@ pub extern "C" fn main() -> i32 {
     // SAFETY: main runs once, and nothing else uses it.
     let album = unsafe { &mut *(&raw mut ALBUM) };
     let mut game = Box::new(Game::new(apx::time::ticks() ^ 0x9e37_79b9, album));
-    let mut pad = Pad::new();
+    let cal = multikeys::calibration();
+    let mut pad = HeldKeys::new(&cal);
     let mut sounding = SoundState::default();
     let (mut last, mut since, mut owed) = (Instant::now(), Instant::now(), 0);
     let (mut frames, mut slowest, mut stepping, mut drawing, mut polygons) = (0u32, 0u32, 0u32, 0u32, 0u32);
@@ -230,12 +200,12 @@ pub extern "C" fn main() -> i32 {
         slowest = slowest.max(frame * 1000 / apx::time::TICK_HZ);
 
         apx::service();
-        pad.poll(&board.keys);
-        while board.keys.next_event().is_some() {} // the decoder reads the ladder itself
+        pad.read();
+        while board.keys.next_event().is_some() {} // `HeldKeys` reads the ladder itself
         let t = Instant::now();
         while owed >= STEP {
             owed -= STEP;
-            game.step(pad.held);
+            game.step(Held(pad.keys().0));
             game.cues.into_iter().flatten().for_each(cue);
         }
         stepping += t.us_since();
@@ -256,7 +226,7 @@ pub extern "C" fn main() -> i32 {
                 apx::time::delay_ms(1500);
             }
             sounding = SoundState::default();
-            pad = Pad::new();
+            pad = HeldKeys::new(&cal);
             (last, owed) = (Instant::now(), 0);
         }
         if game.screen == Screen::Camera {
@@ -272,7 +242,7 @@ pub extern "C" fn main() -> i32 {
         polygons = polygons.max(game.draw(board.frame.pixels_mut()));
         drawing += t.us_since();
         apx::service();
-        pad.poll(&board.keys);
+        pad.read();
         board.display.present(&board.frame);
 
         if since.ms_since() >= 5000 {

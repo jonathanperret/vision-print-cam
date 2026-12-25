@@ -3,14 +3,14 @@
 //! presses beside the real ones, and [`crate::Display`] notes where the picture it sends is.
 //!
 //! - A key pressed this way is let go by itself when its time is over (10 s at most for one request), and when the cable goes, so that a
-//!   computer that falls silent leaves nothing held. [`crate::Keys::held`], `info` and `ladder` (so [`crate::multikeys::MultiKeys`] too) see it.
+//!   computer that falls silent leaves nothing held. [`crate::Keys::held`], `info` and `ladder` (so [`crate::multikeys::HeldKeys`] too) see it.
 //!   Code that reads the keys' driver itself does not, nor does [`crate::multikeys::Reader`].
 //! - The picture is the program's own buffer, the one the screen was sent: nothing is copied and no memory taken until the computer
 //!   asks; then 115 KB of heap until it has fetched them. Nothing here touches the panel.
 //! - The requests: KEYS (32; address = keys, bit n = key n of `Key::ALL`; length = for how many ms, 0 lets go), SHOT (33; takes a picture of the
 //!   screen: answers 0 ask again, 1 ready, 2 none, 3 no memory) and PIXELS (34; address = from which byte of its NV21).
 use crate::keys::{Key, KeyEvent};
-use crate::ladder::{Calibration, KeySet, Wiring};
+use crate::ladder::{Calibration, KeySet};
 use jt5295::time::ticks;
 use jt5295::{service, usb};
 use alloc::vec::Vec;
@@ -30,11 +30,13 @@ struct State {
     events: [KeyEvent; QUEUE],
     first: usize,
     count: usize,
-    /// Luma, chroma, pitch and whether in the panel's order.
-    screen: Option<(*const u8, *const u8, usize, bool)>,
+    /// Luma, chroma, pitch, whether in the panel's order, and from which row to which (the others are black).
+    screen: Option<(*const u8, *const u8, usize, bool, (usize, usize))>,
     writing: bool,
     wanted: bool,
     picture: Vec<u8>,
+    /// What the program takes the keys to read.
+    calibration: Calibration,
 }
 struct Shared(UnsafeCell<State>);
 // SAFETY: one core, no interrupts; no reference is held across a call that serves the board.
@@ -49,6 +51,7 @@ static STATE: Shared = Shared(UnsafeCell::new(State {
     writing: false,
     wanted: false,
     picture: Vec::new(),
+    calibration: Calibration::FIRST_CAMERA,
 }));
 fn state() -> &'static mut State {
     // SAFETY: see Shared.
@@ -135,7 +138,11 @@ pub(crate) fn held() -> KeySet {
 /// The ladder's value as these keys would pull it, unless a real key is down.
 pub(crate) fn ladder(value: u16) -> u16 {
     let keys = held();
-    if keys.0 == 0 || value < 990 { value } else { Calibration::this_camera(Wiring::OwnResistors).value16(keys) / 16 }
+    if keys.0 == 0 || value < 990 { value } else { (state().calibration.value16(keys) + 8) / 16 }
+}
+#[cfg(feature = "card")]
+pub(crate) fn calibrate(cal: &Calibration) {
+    state().calibration = *cal;
 }
 pub(crate) fn next_event() -> Option<KeyEvent> {
     tick();
@@ -152,14 +159,17 @@ pub(crate) fn screen_writing() {
     state().writing = true;
 }
 pub(crate) fn screen_linear(luma: *const u8, chroma: *const u8, pitch: usize) {
-    sent(luma, chroma, pitch, false);
+    sent(luma, chroma, pitch, false, (0, H));
 }
 pub(crate) fn screen_turned(luma: *const u8, chroma: *const u8, pitch: usize) {
-    sent(luma, chroma, pitch, true);
+    sent(luma, chroma, pitch, true, (0, H));
 }
-fn sent(luma: *const u8, chroma: *const u8, pitch: usize, turned: bool) {
+pub(crate) fn screen_turned_rows(luma: *const u8, chroma: *const u8, pitch: usize, rows: (usize, usize)) {
+    sent(luma, chroma, pitch, true, rows);
+}
+fn sent(luma: *const u8, chroma: *const u8, pitch: usize, turned: bool, rows: (usize, usize)) {
     let s = state();
-    (s.screen, s.writing) = (Some((luma, chroma, pitch, turned)), false);
+    (s.screen, s.writing) = (Some((luma, chroma, pitch, turned, rows)), false);
     if s.wanted {
         copy(s);
     }
@@ -197,7 +207,7 @@ fn ask_picture() -> Asked {
 
 fn copy(s: &mut State) {
     s.wanted = false;
-    let Some((luma, chroma, pitch, turned)) = s.screen else { return };
+    let Some((luma, chroma, pitch, turned, (from, to))) = s.screen else { return };
     if s.picture.len() != PICTURE_BYTES {
         return;
     }
@@ -205,12 +215,14 @@ fn copy(s: &mut State) {
     // SAFETY: the planes noted by the display, static and of these sizes.
     unsafe {
         if turned {
-            for (y, row) in y_out.as_chunks_mut::<W>().0.iter_mut().enumerate() {
+            y_out.fill(0);
+            c_out.fill(128);
+            for (y, row) in y_out.as_chunks_mut::<W>().0[from..to].iter_mut().enumerate() {
                 for (x, out) in row.iter_mut().enumerate() {
                     *out = *luma.add((W - 1 - x) * pitch + y);
                 }
             }
-            for (y, row) in c_out.as_chunks_mut::<W>().0.iter_mut().enumerate() {
+            for (y, row) in c_out.as_chunks_mut::<W>().0[from / 2..to / 2].iter_mut().enumerate() {
                 for (x, out) in row.as_chunks_mut::<2>().0.iter_mut().enumerate() {
                     let at = chroma.add((W / 2 - 1 - x) * pitch + 2 * y);
                     *out = [*at, *at.add(1)];

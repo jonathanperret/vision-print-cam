@@ -35,11 +35,11 @@ const PROGRAMS = {
     rust: { label: "Rust hello", files: ["hello.elf"], lab: PAPER },
     demo: { label: "Rust demo", files: ["demo.elf"], lab: PAPER },
     pd1000: { label: "Pocket Dimensional 1000", files: ["pd1000.elf"], lab: PD1000_LAB, scene: true,
-        note: "Pocket Dimensional 1000 (Julien Dorra's photographic hunt): aim the reticle at a detailed thing that stands out " +
-              "from a plainer background, and hold it there until the corner gauge fills and the HUD turns green (PRESENCE DETECTED); " +
-              "the test scene drifts from one such place to the next by itself. Then SHUTTER (Space) develops the shot and shows its " +
-              "readings: PRINT (Return) prints the receipt above the camera, another key drops it. Right arrow (M) switches English / " +
-              "French (hold 1 s: sound), Left arrow (BACK) held 1 s: the other lens. The camera's picture reaches the emulated " +
+        note: "Pocket Dimensional 1000 (Julien Dorra's photographic hunt), in French or English (Right arrow, M): aim the reticle at a " +
+              "detailed thing that stands out from a plainer background, and hold it there until the line at the top is full and the screen " +
+              "turns green; the test scene drifts from one such place to the next by itself. Then Space (SHUTTER) takes the shot and shows " +
+              "which species it holds: Space or Return (PRINT) prints the receipt above the camera, Left arrow (BACK) drops it. Held 1 s: " +
+              "Right arrow, the sound; Left arrow, the other lens. The camera's picture reaches the emulated " +
               "sensor in grey; the paper's darkness curve is invented." },
     drive: { label: "Sunday Drive", files: ["drive.elf"], lab: PRINTER_LAB, ladder: "own",
         note: "Sunday Drive, in French: any key, then ROULER with Space. Up arrow or W (UP) goes, and once more cruises faster; Down arrow " +

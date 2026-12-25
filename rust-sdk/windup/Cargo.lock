@@ -7,6 +7,7 @@ name = "apx"
 version = "0.1.0"
 dependencies = [
  "embedded-graphics",
+ "fat",
  "jt5295",
 ]
 
@@ -57,6 +58,10 @@ dependencies = [
  "az",
  "byteorder",
 ]
+
+[[package]]
+name = "fat"
+version = "0.1.0"
 
 [[package]]
 name = "float-cmp"

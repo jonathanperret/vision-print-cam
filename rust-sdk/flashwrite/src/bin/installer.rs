@@ -3,7 +3,11 @@
 //!
 //! The order: the program, the copy of what the starter lies over, the starter, each sector read back; then, and only if all of it is right,
 //! the four bytes of the switch. Until those, the camera starts the stock firmware as before; if something fails before them, what the
-//! sectors held is put back. If our starter is in already, only the program's sectors are written.
+//! sectors held is put back.
+//!
+//! If our starter is in already, only the program's sectors are written, and there is nowhere to keep the old program whole meanwhile. So
+//! the first sectors get a small one (rescue.rs), which goes to the USB loader; then all the others are written; the first come last. Stopped
+//! at any time but while those few are written (twice about 0.1 s), the camera starts what brings it to the loader, and this can be run again.
 #![no_std]
 #![no_main]
 
@@ -13,8 +17,9 @@ use alloc::{format, string::String, vec::Vec};
 use apx::Key;
 use vpc_flashwrite::{SECTOR, SETTINGS, Screen, before, crc, read, sector, since, spi, whole};
 
-/// What `tools/flash_image.py payload` made: "VPIN", the number of sectors n, the checksum of each stock sector below the settings, then n
-/// times an address and 4096 bytes, and the checksum of all that. The program's sectors come first, then the copy's, then the starter's.
+/// What `tools/flash_image.py payload` made: "VPI2", the number of sectors n, that of the small program's, the checksum of each stock sector
+/// below the settings, then for all of them an address and 4096 bytes, and the checksum of all that. The program's sectors come first, then the
+/// copy's, the starter's, and the small program's.
 static PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload.bin"));
 const STOCK_SECTORS: usize = SETTINGS / SECTOR;
 
@@ -35,23 +40,29 @@ fn word(at: usize) -> u32 {
 struct Payload {
     stock: Vec<u32>,
     sectors: Vec<(u32, &'static [u8])>,
+    /// The small program, in the place of as many of the program's first sectors.
+    rescue: Vec<(u32, &'static [u8])>,
 }
 
 fn payload() -> Result<Payload, String> {
-    let head = 8 + 4 * STOCK_SECTORS;
-    if PAYLOAD.len() < head + 4 || &PAYLOAD[..4] != b"VPIN" {
+    let head = 12 + 4 * STOCK_SECTORS;
+    if PAYLOAD.len() < head + 4 || &PAYLOAD[..4] != b"VPI2" {
         return Err("built without anything to install".into());
     }
-    let n = word(4) as usize;
+    let (own, n) = (word(4) as usize, word(4) as usize + word(8) as usize);
     let end = head + n * (4 + SECTOR);
     if PAYLOAD.len() != end + 4 || crc(0, &PAYLOAD[..end]) != word(end) {
         return Err("what was to be installed is damaged".into());
     }
-    let sectors: Vec<_> = (0..n).map(|i| head + i * (4 + SECTOR)).map(|at| (word(at), &PAYLOAD[at + 4..][..SECTOR])).collect();
+    let mut sectors: Vec<_> = (0..n).map(|i| head + i * (4 + SECTOR)).map(|at| (word(at), &PAYLOAD[at + 4..][..SECTOR])).collect();
     if sectors.iter().any(|&(at, _)| at as usize % SECTOR != 0 || !ALLOWED.sectors.iter().any(|r| r.contains(&at))) {
         return Err("asked to write outside its places".into());
     }
-    Ok(Payload { stock: (0..STOCK_SECTORS).map(|i| word(8 + 4 * i)).collect(), sectors })
+    let rescue = sectors.split_off(own);
+    if rescue.is_empty() || rescue.iter().zip(&sectors).any(|(small, own)| small.0 != own.0 || !PROGRAM.contains(&own.0)) {
+        return Err("the small program is not in the program's place".into());
+    }
+    Ok(Payload { stock: (0..STOCK_SECTORS).map(|i| word(12 + 4 * i)).collect(), sectors, rescue })
 }
 
 /// What the flash holds.
@@ -124,12 +135,19 @@ fn run(screen: &mut Screen) -> Result<(), (String, &'static str)> {
     // SAFETY: one core, no interrupts.
     unsafe { HALF = found != ENTRY_STOCK && found != SWITCH }
     let state = recognise(&flash, &load).map_err(early)?;
-    let writes: Vec<(u32, &[u8])> =
+    let mut writes: Vec<(u32, &[u8])> =
         load.sectors.iter().copied().filter(|&(at, data)| (state == State::Stock || PROGRAM.contains(&at)) && flash[at as usize..][..SECTOR] != *data).collect();
     let switch = state == State::Stock;
     if writes.is_empty() && !switch {
         screen.say("All of it is in the flash already.");
         return Ok(());
+    }
+    let small = load.rescue.len();
+    if !switch {
+        // the small program, the rest, then the first sectors
+        writes.retain(|(at, _)| load.rescue.iter().all(|(small, _)| small != at));
+        writes.splice(0..0, load.rescue.iter().copied());
+        writes.extend_from_slice(&load.sectors[..small]);
     }
     screen.clear();
     screen.say(if switch { "The flash holds stock (or a part install)." } else { "Our starter is in: an update of the program." });
@@ -143,8 +161,8 @@ fn run(screen: &mut Screen) -> Result<(), (String, &'static str)> {
     }
     screen.say("Stock photo frames are lost. Settings, album kept.");
     if !switch {
-        screen.say("Until the program is whole, the camera only");
-        screen.say("reaches the USB loader when it starts.");
+        screen.say(format!("Meanwhile the first {small} hold a small program: started"));
+        screen.say("then, the camera waits for a computer, screen dark.");
     }
     if half() {
         screen.say(HALF_SAYS);
@@ -184,7 +202,7 @@ fn run(screen: &mut Screen) -> Result<(), (String, &'static str)> {
     if let Some(why) = failed {
         screen.say(why.clone());
         if !switch {
-            return Err((why, "The program is not whole: run this again, or BACK at power-on. Power may be cut."));
+            return Err((why, "NOT WHOLE: run this again before switching off."));
         }
         screen.say("putting back what was there...");
         screen.say("");

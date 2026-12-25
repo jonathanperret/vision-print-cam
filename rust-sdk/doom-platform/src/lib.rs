@@ -17,7 +17,8 @@ use apx::hw::{
 use apx::{
     Board,
     card::{Card, CardError, File, Mode},
-    multikeys,
+    ladder::{Calibration, KeySet},
+    multikeys::{self, HeldKeys},
 };
 use core::{
     alloc::Layout,
@@ -27,6 +28,8 @@ use core::{
 };
 
 static BOARD: Global<Option<Board>> = Global::new(None);
+/// Made by the first question, calibrated when the card is mounted.
+static KEYS: Global<Option<HeldKeys>> = Global::new(None);
 static ON_SERVICE: Global<Option<extern "C" fn()>> = Global::new(None);
 
 fn board() -> &'static mut Board {
@@ -111,10 +114,32 @@ extern "C" fn platform_screen_send() -> i32 {
     board().display.present_drawn().into()
 }
 
+/// # Safety
+/// Both are places for a pointer.
 #[unsafe(no_mangle)]
-extern "C" fn platform_ladder() -> i32 {
-    multikeys::reading().map_or(-1, i32::from)
+unsafe extern "C" fn platform_screen_planes_turned(from: usize, rows: usize, luma: *mut *mut u8, chroma: *mut *mut u8) -> usize {
+    let Some((y, vu, pitch)) = board().display.planes_turned(from..from.saturating_add(rows)) else { return 0 };
+    unsafe {
+        *luma = y.as_mut_ptr();
+        *chroma = vu.as_mut_ptr();
+    }
+    pitch
 }
+
+#[unsafe(no_mangle)]
+extern "C" fn platform_screen_send_turned(from: usize, rows: usize) -> i32 {
+    board().display.present_drawn_turned(from..from.saturating_add(rows)).into()
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn platform_keys() -> u32 {
+    KEYS.with(|k| k.get_or_insert_with(|| HeldKeys::new(&Calibration::FIRST_CAMERA)).read()).0.into()
+}
+/// The bits of `PLATFORM_KEY_...` in platform.h.
+const _: () = assert!(
+    KeySet::UP.0 == 1 && KeySet::DOWN.0 == 2 && KeySet::BACK.0 == 4 && KeySet::M.0 == 8 && KeySet::SHUTTER.0 == 16 && KeySet::PRINT.0 == 32
+        && KeySet::POWER.0 == 64
+);
 
 #[unsafe(no_mangle)]
 extern "C" fn platform_speaker_start() -> i32 {
@@ -198,7 +223,11 @@ extern "C" fn platform_card_mount() -> i32 {
     if card().is_ok() {
         return 0;
     }
-    told(Card::mount().map(|card| CARD.with(|c| *c = Some(card))))
+    told(Card::mount().map(|card| {
+        let cal = multikeys::calibration_on(&card);
+        KEYS.with(|k| k.get_or_insert_with(|| HeldKeys::new(&cal)).calibrate(&cal));
+        CARD.with(|c| *c = Some(card));
+    }))
 }
 
 #[unsafe(no_mangle)]

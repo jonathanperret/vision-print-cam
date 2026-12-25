@@ -4,13 +4,16 @@ An image that keeps the card as a USB disk (apx's livedisk, product "JT5295 SDK 
 "JT5295 SDK Camera") answers the same questions as vendor
 requests on endpoint 0 (rust-sdk/apx/src/usblink.rs): info, logs, follow, read and reboot, with the disk mounted or not; no keys, no irq.
 
-    .venv/bin/python tools/apxd.py info | logs | follow | keys [seconds] | irq | read ADDR LENGTH [FILE] | reboot
+    .venv/bin/python tools/apxd.py info | logs | follow | keys [seconds] | irq | read ADDR LENGTH [FILE] | call ADDR|FILE [VALUE...] | reboot
 
 `follow` prints the log as it is written, until the image goes away or Ctrl-C; it also waits up to 60 s for the image to appear.
 `keys` prints the key ladder's ADC value and the decoded key state whenever they change, to find which key is which.
 `irq` reads the interrupt registers (test I1 in CAMERA-TESTS.md): 4804 routing, 4800 enables, 480c pending line, 18 CPU enables. Reads only,
 and only registers the stock firmware or the SDK reads itself. The SDK never writes 4804, so it shows what the stock firmware or the reset left.
 `read` prints LENGTH bytes of memory at ADDR as 32-bit words (both in hex, multiples of 4), and writes them to FILE if given.
+`call` runs a routine in the middle of the program and prints what it leaves in r11: the one at ADDR (hex), or the machine code in FILE, which is
+sent along and must not depend on its address. Up to six VALUEs (hex) go to r3..r8. For programs built since 2026-12-25. A routine that does not
+come back takes the program down, and most often the watchdog restarts the camera; not always.
 `reboot` asks the image to restart the camera, which brings the stock firmware back.
 """
 import json, sys, time
@@ -113,6 +116,21 @@ def words(address, data):
     return [f'{address + 4 * i:08x}: ' + ' '.join(f'{v:08x}' for v in w[i:i + 4]) for i in range(0, len(w), 4)]
 
 
+CALL = 16
+
+
+def call(c, routine, values=()):
+    """Runs a routine on the camera; its r11. `routine`: an address, or bytes of machine code. `values`: r3 to r8."""
+    values = [*values, *[0] * (6 - len(values))]
+    if len(values) != 6:
+        raise ValueError('six values at most')
+    payload = b''.join((v & 0xffffffff).to_bytes(4, 'little') for v in values)
+    carried = not isinstance(routine, int)
+    if carried:
+        payload += bytes(routine)
+    return int.from_bytes(c.request(CALL, width=4, address=0 if carried else routine, length=len(payload), payload=payload), 'little')
+
+
 def main():
     what = sys.argv[1] if len(sys.argv) > 1 else 'info'
     if what == 'follow':
@@ -124,6 +142,15 @@ def main():
             sys.exit(__doc__)
         if address % 4 or length % 4 or not 0x02000000 <= address < address + length <= 0x02400000:
             sys.exit('read: multiples of 4, inside the RAM (2000000..2400000)')
+    if what == 'call':
+        try:
+            routine = Path(sys.argv[2])
+            routine = routine.read_bytes() if routine.is_file() else int(sys.argv[2], 16)
+            values = [int(v, 16) for v in sys.argv[3:]]
+        except (IndexError, ValueError):
+            sys.exit(__doc__)
+        if len(values) > 6 or (routine % 4 or not routine if isinstance(routine, int) else len(routine) % 4 or not 0 < len(routine) <= 4072):
+            sys.exit('call: an address, or a file, in multiples of 4 (4072 bytes at most), and six values at most')
     c = client()
     try:
         if what == 'info':
@@ -146,6 +173,8 @@ def main():
             if len(sys.argv) > 4:
                 Path(sys.argv[4]).write_bytes(data)
             print('\n'.join(words(address, data)))
+        elif what == 'call':
+            print(f'{call(c, routine, values):08x}')
         elif what == 'reboot':
             from apxtool.system import SystemClient
             SystemClient(c).reboot()

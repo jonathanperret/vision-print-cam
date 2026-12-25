@@ -79,6 +79,8 @@ pub struct Texts {
     pub webcam: &'static str,
     pub computer: &'static str,
     pub apps: &'static str,
+    /// The title of its page, which has more room than the menu.
+    pub apps_title: &'static str,
     pub no_apps: &'static str,
     pub not_started: &'static str,
     pub film_empty: &'static str,
@@ -100,7 +102,7 @@ const TEXTS: [Texts; 4] = [
         not_set: "not set", battery_low: "Battery too low",
         usb_disk: "USB disk", usb_wait: "Waiting for the computer", usb_connected: "The card is on the computer", usb_eject: "Eject it there,", usb_back: "then ↩",
         stopped: "Printing stopped",
-        play: "Play back", no_files: "No files", delete: "Delete?", video: "Video", looped: "Loop recording", format: "Format card", formatting: "Formatting...", webcam: "Webcam", formatted: "Card formatted", computer: "Computer", apps: "Apps", no_apps: "No apps", not_started: "Cannot start it", film_empty: "Empty film", film_bad: "Film cannot be read",
+        play: "Play back", no_files: "No files", delete: "Delete?", video: "Video", looped: "Loop recording", format: "Format card", formatting: "Formatting...", webcam: "Webcam", formatted: "Card formatted", computer: "Computer", apps: "Apps", apps_title: "Apps", no_apps: "No apps", not_started: "Cannot start it", film_empty: "Empty film", film_bad: "Film cannot be read",
         hdr: "HDR photos", hdr_on: "HDR on", hdr_off: "HDR off", hold_still: "Hold still",
     },
     Texts {
@@ -114,7 +116,7 @@ const TEXTS: [Texts; 4] = [
         battery_low: "Akku zu schwach",
         usb_disk: "USB-Laufwerk", usb_wait: "Warte auf den Computer", usb_connected: "Die Karte ist am Computer", usb_eject: "Dort auswerfen,", usb_back: "dann ↩",
         stopped: "Druck abgebrochen",
-        play: "Ansehen", no_files: "Keine Dateien", delete: "Löschen?", video: "Video", looped: "Endlosaufnahme", format: "Karte formatieren", formatting: "Formatiere...", webcam: "Webcam", formatted: "Karte formatiert", computer: "Computer", apps: "Apps", no_apps: "Keine Apps", not_started: "Startet nicht", film_empty: "Leerer Film", film_bad: "Film nicht lesbar",
+        play: "Ansehen", no_files: "Keine Dateien", delete: "Löschen?", video: "Video", looped: "Endlosaufnahme", format: "Karte formatieren", formatting: "Formatiere...", webcam: "Webcam", formatted: "Karte formatiert", computer: "Computer", apps: "Apps", apps_title: "Apps", no_apps: "Keine Apps", not_started: "Startet nicht", film_empty: "Leerer Film", film_bad: "Film nicht lesbar",
         hdr: "HDR-Fotos", hdr_on: "HDR ein", hdr_off: "HDR aus", hold_still: "Stillhalten",
     },
     Texts {
@@ -127,7 +129,7 @@ const TEXTS: [Texts; 4] = [
         low: "Laag", stamp: "Datum op foto's", clock: "Datum en tijd", not_set: "niet ingesteld", battery_low: "Batterij te zwak",
         usb_disk: "USB-schijf", usb_wait: "Wachten op de computer", usb_connected: "De kaart is op de computer", usb_eject: "Daar uitwerpen,", usb_back: "dan ↩",
         stopped: "Afdrukken gestopt",
-        play: "Bekijken", no_files: "Geen bestanden", delete: "Wissen?", video: "Video", looped: "Lusopname", format: "Kaart formatteren", formatting: "Formatteren...", webcam: "Webcam", formatted: "Kaart geformatteerd", computer: "Computer", apps: "Apps", no_apps: "Geen apps", not_started: "Start niet", film_empty: "Lege film", film_bad: "Film onleesbaar",
+        play: "Bekijken", no_files: "Geen bestanden", delete: "Wissen?", video: "Video", looped: "Lusopname", format: "Kaart formatteren", formatting: "Formatteren...", webcam: "Webcam", formatted: "Kaart geformatteerd", computer: "Computer", apps: "Apps", apps_title: "Apps", no_apps: "Geen apps", not_started: "Start niet", film_empty: "Lege film", film_bad: "Film onleesbaar",
         hdr: "HDR-foto's", hdr_on: "HDR aan", hdr_off: "HDR uit", hold_still: "Stilhouden",
     },
     Texts {
@@ -141,7 +143,7 @@ const TEXTS: [Texts; 4] = [
         stamp: "Date sur les photos", clock: "Date et heure", not_set: "pas réglée", battery_low: "Batterie trop faible",
         usb_disk: "Disque USB", usb_wait: "En attente de l'ordinateur", usb_connected: "La carte est sur l'ordinateur", usb_eject: "Éjectez-la là-bas,", usb_back: "puis ↩",
         stopped: "Impression arrêtée",
-        play: "Voir", no_files: "Pas de fichiers", delete: "Supprimer ?", video: "Vidéo", looped: "Vidéo en boucle", format: "Formater la carte", formatting: "Formatage...", webcam: "Webcam", formatted: "Carte formatée", computer: "Ordinateur", apps: "Applications", no_apps: "Aucune application", not_started: "Impossible de démarrer", film_empty: "Film vide", film_bad: "Film illisible",
+        play: "Voir", no_files: "Pas de fichiers", delete: "Supprimer ?", video: "Vidéo", looped: "Vidéo en boucle", format: "Formater la carte", formatting: "Formatage...", webcam: "Webcam", formatted: "Carte formatée", computer: "Ordinateur", apps: "Apps", apps_title: "Applications", no_apps: "Aucune application", not_started: "Impossible de démarrer", film_empty: "Film vide", film_bad: "Film illisible",
         hdr: "Photos HDR", hdr_on: "HDR activé", hdr_off: "HDR coupé", hold_still: "Ne bougez plus",
     },
 ];

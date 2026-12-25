@@ -17,8 +17,10 @@ use core::sync::atomic::{AtomicU8, Ordering::Relaxed};
 
 /// Dots of the head.
 pub const DOTS: usize = 384;
-/// Lines of the longest print: a photo's.
-pub const MAX_LINES: usize = 512;
+/// Lines of the longest print: a photo's, or with `long-page` 736.
+pub const MAX_LINES: usize = if cfg!(feature = "long-page") { 736 } else { PHOTO_LINES };
+/// Lines of a photo.
+const PHOTO_LINES: usize = 512;
 /// Lines of the longest feed.
 pub const MAX_FEED: u32 = 200;
 /// Lines the stock firmware feeds after a print.
@@ -31,12 +33,15 @@ const MAX_PULSE: u32 = 120;
 /// The same at the stock firmware's density High (its factory reset chooses Normal; this camera was set to High): 81 units more.
 #[cfg(feature = "print-modes")]
 const MAX_PULSE: u32 = 201;
-/// How long the supply may stay on in a job: 18 s.
-#[cfg(not(feature = "print-modes"))]
-const MAX_TICKS: u32 = 18 * 32768;
-/// At density High a nearly black page takes about 18 s: 19.5 s (the stock firmware has no limit).
-#[cfg(feature = "print-modes")]
-const MAX_TICKS: u32 = 39 * 32768 / 2;
+/// How long the supply may stay on in a job, in ticks: 18 s. At density High a nearly black page takes about 18 s: 19.5 s with `print-modes`. 24 s
+/// with `long-page`. Not stock, which has no limit. A line takes 20 to 22 ms.
+const MAX_TICKS: u32 = if cfg!(feature = "long-page") {
+    24 * 32768
+} else if cfg!(feature = "print-modes") {
+    39 * 32768 / 2
+} else {
+    18 * 32768
+};
 
 const PA3: u32 = 1 << 3;
 const PA6: u32 = 1 << 6;
@@ -412,7 +417,7 @@ pub enum Outcome {
     TooHot,
     /// The head's temperature could not be read.
     Thermistor,
-    /// Stopped after 18 s (19.5 s with the feature `print-modes`).
+    /// Stopped after 18 s: 19.5 with the feature `print-modes`, 24 with `long-page`.
     TooLong,
     /// The supply went off, or PA9 was no longer an output.
     Strobe,
@@ -466,7 +471,7 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
     #[cfg(not(feature = "print-hook"))]
     let _ = hook;
     let start = thermistor(report).ok_or(Outcome::Thermistor)?;
-    let (base, binary) = heating(band(start)).ok_or(Outcome::TooHot)?;
+    let (mut base, binary) = heating(band(start)).ok_or(Outcome::TooHot)?;
     report.thermistor_lowest = start;
     for line in 0..lines {
         for half in 0..2 {
@@ -495,6 +500,11 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
         report.thermistor_lowest = report.thermistor_lowest.min(now);
         if band(now) == 8 {
             return Err(Outcome::TooHot);
+        }
+        // Not stock, whose longest page is a photo: as the head warms up, a longer one is heated less, never more (Julien Dorra's way, in
+        // Pocket Dimensional 1000).
+        if cfg!(feature = "long-page") && lines > PHOTO_LINES && let Some((cooler, _)) = heating(band(now)) {
+            base = base.min(cooler);
         }
         #[cfg(feature = "print-hook")]
         if let Some(hook) = hook.as_mut() {

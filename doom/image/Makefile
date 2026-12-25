@@ -5,7 +5,7 @@
 # macOS on Apple Silicon, with Homebrew's gmp mpfr libmpc isl zstd; `cargo vpc setup` once, for the Rust compiler.
 
 GITHUB     := https://github.com/jonathanperret
-COMMIT     := f1c80cc140a5aa88a272d0a91e815efc53c2ad16
+COMMIT     := 15269498b02a6b5a36d750038ff2c5bf4088e0d6
 COMPILER   := https://github.com/jonathanperret/vision-print-cam/releases/download/toolchain-20261221-c2d557d/or1k-appotech-elf-macos-arm64.tar.gz
 COMPILER_SHA256 := 9c12ee96c19a8d4dfe348c02bb121885603effeb7c38c8f509f498eabfd37c18
 
@@ -24,9 +24,6 @@ $(BUILD)/$(COMMIT)/firmware/Makefile:
 	rm -rf $(BUILD)/$(COMMIT) $(BUILD)/$(COMMIT).new && mkdir -p $(BUILD)/$(COMMIT).new && git -C $(BUILD)/$(COMMIT).new init -q
 	git -C $(BUILD)/$(COMMIT).new fetch -q --depth 1 $(GITHUB)/Action_Digital_Kids_Camera_DOOM $(COMMIT)
 	git -C $(BUILD)/$(COMMIT).new checkout -q FETCH_HEAD
-	# POWER held 2 s ends it, as in our other programs; the fork has 3 (until it is changed there)
-	sed -i '' 's/\(BOARD_POWER_OFF_MS  *\)3000u/\12000u/' $(BUILD)/$(COMMIT).new/firmware/boards/vision-211646/doom_board.h
-	grep -q 'BOARD_POWER_OFF_MS  *2000u' $(BUILD)/$(COMMIT).new/firmware/boards/vision-211646/doom_board.h
 	mv $(BUILD)/$(COMMIT).new $(BUILD)/$(COMMIT)
 
 $(BUILD)/install/bin/or1k-appotech-elf-gcc:

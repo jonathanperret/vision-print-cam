@@ -18,6 +18,9 @@ A step per argument, or per line of a file (# starts a comment):
     shot NAME.png             what the program last sent to the screen, 320 x 240 (in --out)
     log [NAME]                print the log so far, or write it
     info                      what is running
+    stay [SECONDS]            the camera application in its menu, not the program that starts by itself (APPS/autostart.elf): restarts what is running
+                              and holds PRINT for the application, which waits up to a second for it. A program that does not answer: restart
+                              the camera by hand meanwhile (60 s)
     handover [ANSWER]         ask the program for the card, read and write; ANSWER: what it must say (ok, filming, printing, webcam)
     wait-card [SECONDS]       until the program has its card again (120 s)
     put FILE... DIR           copy files to the card and compare them (tools/camput.py); not in the emulator
@@ -248,6 +251,49 @@ class Test:
                     raise Failed('the program could not give the card (see its log)')
                 time.sleep(0.1)
 
+    def stay(self, seconds):
+        """Until the application says that it stays in its menu. PRINT goes to no other program."""
+        def restart():
+            try:
+                self.request(SYSTEM, 4, patience=0)
+                print('  what is running is asked to restart', flush=True)
+            except Failed:
+                print('  nothing answers: waiting for the camera to restart', flush=True)
+        if not isinstance(self.camera, Emulator):       # there the program has just begun
+            restart()
+        end, seen, since, pressed = time.monotonic() + seconds, '', None, False
+        while time.monotonic() < end:
+            self.sequence = (self.sequence + 1) & 0xffffffff
+            ask = lambda operation, address, length: struct.pack('<4sBBBBIIII', b'APXD', 1, operation, 0, 1, self.sequence, address, length, 0)
+            try:
+                piece = self.camera.exchange(ask(LOG, 0, 4096), self.sequence)[24:].decode('utf-8', 'replace')
+                self.text += piece
+                # the log of each start begins afresh
+                seen = piece if 'camera: starting: the card' in piece else seen + piece
+                if 'autostart: skipped' in seen or 'autostart: no APPS/' in seen or 'autostart: not after' in seen:
+                    self.request(KEY, 0x7f, 0)
+                    print('  the application stays in its menu:', next(l for l in reversed(seen.splitlines()) if 'autostart: ' in l), flush=True)
+                    return
+                pressed = pressed and 'leaving for a program' not in seen
+                # a log fetched as the camera leaves the bus is lost with it; a disk is what the application becomes in its menu
+                if pressed and getattr(getattr(self.camera, 'device', None), 'product', '') == 'JT5295 SDK Mass Storage':
+                    self.request(KEY, 0x7f, 0)
+                    print('  the application stays in its menu (its log line was lost on the way)', flush=True)
+                    return
+                if 'camera: starting: the card' in seen and 'leaving for a program' not in seen:
+                    pressed = True
+                    self.camera.exchange(ask(KEY, 1 << KEYS.index('PRINT'), 1500), self.sequence)
+                    since = None
+                elif since is None:
+                    since = time.monotonic()
+                elif time.monotonic() - since > 3:      # another program: it came too late, or that one is slow to go
+                    restart()
+                    since, pressed = None, False
+            except Gone:
+                seen, since = '', None
+            time.sleep(0.01)
+        raise Failed(f'the application was not seen starting within {seconds:g} s')
+
     def may_hold_power(self):
         running = json.loads(self.request(INFO)).get('build_id')
         if not self.home or running == self.home:
@@ -302,6 +348,8 @@ class Test:
                 raise Failed('put needs the camera: the emulator has no disk for this computer')
             import camput
             camput.put(self, args[:-1], args[-1])
+        elif what == 'stay' and len(args) <= 1:
+            self.stay(float(args[0]) if args else 60.0)
         elif what == 'info' and not args:
             print(json.loads(self.request(INFO)))
         else:

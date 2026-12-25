@@ -77,6 +77,10 @@ pub unsafe fn load(code: &[u8], at: *mut u8, end: *mut u8) {
         core::ptr::write_bytes(at.add(code.len()), 0, end as usize - at as usize - code.len());
     }
     flush(at as u32, end as usize - at as usize);
+    drop_code();
+}
+/// Empties the instruction cache, which else goes on giving the code that was there before. What was written must be in RAM already ([`clean`]).
+pub fn drop_code() {
     let control = spr::read(0x2000);
     spr::write(0x2000, control & !1);
     spr::write(0x2008, 0);

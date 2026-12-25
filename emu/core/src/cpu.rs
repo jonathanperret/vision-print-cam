@@ -3,7 +3,7 @@
 //! Behaviour in odd cases and time: as measured on the camera (re/cpu.md). One cycle per instruction, three
 //! more for a taken branch or jump, multiply and divide 16. A load or store also takes one, but keeps the memory busy longer: only the
 //! next one, or a reader of the loaded value, waits. Two caches of 8 KB (16-byte lines, 2 ways) in front of the DDR RAM.
-use crate::{elog, Emu, Host, Region, DDR_BASE, DDR_SIZE, ROM_BASE, ROM_LOADER, ROM_RETURN, ROM_SIZE, SRAM_SIZE, STOP_FAULT, STOP_LOADER, STOP_RETURN, STOP_ROM};
+use crate::{elog, hidden, Emu, Host, Region, DDR_BASE, DDR_SIZE, ROM_BASE, ROM_LOADER, ROM_RETURN, ROM_SIZE, SRAM_SIZE, STOP_FAULT, STOP_LOADER, STOP_RETURN, STOP_ROM};
 
 /// Cycles a cache miss adds, and what is added when the line it replaces had been written to.
 const DATA_MISS: u64 = 38;
@@ -96,6 +96,48 @@ fn shift(kind: u32, a: u32, b: u32) -> u32 {
 }
 
 impl<H: Host> Emu<H> {
+    /// The BootROM's USB loader is entered (0x10385c). Its own stack is in the on-chip RAM, 0x4f6c at reset (0x104864), and the stock
+    /// bootstrap gives that stack back before the loader runs (flash 0x584). The loader first changes the clock, with the counts of its waits
+    /// in words of its stack (0x1044d8); what the RAM chip does meanwhile is not modelled. Entered with the bootstrap's stack, in the RAM
+    /// chip, it did not come up on the camera (2026-12-25).
+    fn loader_entered(&mut self, stack: u32) {
+        if (0x4000..=0x4f6c).contains(&stack) && stack & 3 == 0 {
+            elog!(self, "BootROM loader entered, stack {:08x}", stack);
+        } else {
+            elog!(self, "BootROM loader entered, stack {:08x}: PROBLEM, not the BootROM's own in the on-chip RAM; on the camera the loader does not come up", stack);
+        }
+    }
+
+    /// Is the BootROM's code run at `pc`? After a power-on, all of it. In a program launched into RAM too, if there is a BootROM, but for the
+    /// USB loader's entry and the place a program returns to: the emulator stops there, since no computer launches the next program.
+    #[inline(always)]
+    fn rom_runs(&self, pc: u32) -> bool {
+        self.rom_exec || (self.rom_loaded && pc != ROM_LOADER && pc != ROM_RETURN)
+    }
+    /// The instruction at `pc` in the BootROM; its first KiB is in hidden.rs. `self.pc` and `self.cycles` are up to date; of the registers it gets
+    /// what it logs, by value (the interpreter's copy of them stays its own: speed).
+    #[cold]
+    #[inline(never)]
+    fn rom_fetch(&mut self, pc: u32, r1: u32, r2: u32) -> u32 {
+        let o = (pc - ROM_BASE) as usize;
+        if let Some(&word) = hidden::WORDS.get(o / 4) {
+            if pc == crate::stock::ROM_START && self.stock.is_none() {
+                elog!(self, "the BootROM's start-up is run by a program in RAM: without the models of a power-on (stock.rs)");
+            }
+            #[cfg(test)]
+            if let Some((_, other)) = self.hidden_word.filter(|w| w.0 == pc) {
+                return other;
+            }
+            return word;
+        }
+        match pc {
+            ROM_LOADER => self.loader_entered(r1),
+            crate::stock::ROM_TRY => self.source_tried(r2),
+            _ => {}
+        }
+        u32::from_le_bytes([self.rom[o], self.rom[o + 1], self.rom[o + 2], self.rom[o + 3]])
+    }
+
     /// Exception entry as the SDK's handlers expect it (sdk/src/exception.c): 16-byte slots at address = vector
     /// number, EPCR in SPR 0x40 (as measured for interrupts), EEAR in SPR 0x30. Returns false when no handler is installed
     /// (the emulator stops).
@@ -325,26 +367,17 @@ impl<H: Host> Emu<H> {
             } else if pc < SRAM_SIZE && pc & 3 == 0 {
                 let o = pc as usize;
                 u32::from_le_bytes([self.sram[o], self.sram[o + 1], self.sram[o + 2], self.sram[o + 3]])
-            } else if self.rom_exec && pc.wrapping_sub(ROM_BASE) < ROM_SIZE && pc & 3 == 0 {
-                // stock mode only: the BootROM is executed (the RAM launches never do this)
-                let o = (pc - ROM_BASE) as usize;
-                if o < 0x400 {
-                    // The first 0x400 bytes of the BootROM are missing from the dump (they read zero). INVENTED:
-                    // a call into them returns at once with r11 = 0.
-                    sync!();
-                    if self.log_once(30, pc) {
-                        elog!(self, "call into the undumped part of the BootROM at {:08x} from {:08x} (r3={:08x} r4={:08x}): returns 0 at once", pc, r[9].wrapping_sub(4), r[3], r[4]);
-                    }
-                    r[11] = 0;
-                    pc = r[9];
-                    continue 'run;
-                }
-                u32::from_le_bytes([self.rom[o], self.rom[o + 1], self.rom[o + 2], self.rom[o + 3]])
+            } else if pc.wrapping_sub(ROM_BASE) < ROM_SIZE && pc & 3 == 0 && self.rom_runs(pc) {
+                sync!();
+                let word = self.rom_fetch(pc, r[1], r[2]);
+                reborrow!();
+                word
             } else {
                 sync!();
                 if pc == ROM_RETURN {
                     self.stop_reason = STOP_RETURN;
                 } else if pc == ROM_LOADER {
+                    self.loader_entered(r[1]);
                     self.stop_reason = STOP_LOADER;
                 } else if pc.wrapping_sub(ROM_BASE) < ROM_SIZE {
                     elog!(self, "jump into the BootROM at {:08x} from r9={:08x}", pc, r[9]);
@@ -447,6 +480,9 @@ impl<H: Host> Emu<H> {
                 }
                 0x09 => {
                     npc = self.sprv[0x40]; // l.rfe: the return address is in SPR 0x40 (measured, irqtests)
+                    // What it reads afterwards on the camera, seen at one point only: after an l.rfe outside an interrupt (re/bootrom-hidden.md).
+                    // That it is so after every l.rfe is INFERRED.
+                    self.sprv[0x40] = crate::stock::ROM_RESET;
                     cy += 3;
                     if self.stock.is_some() {
                         if let Some((saved, flags)) = self.stock_rfe(r) {

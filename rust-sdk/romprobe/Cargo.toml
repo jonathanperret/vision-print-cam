@@ -1,0 +1,15 @@
+[package]
+name = "romprobe"
+version = "0.1.0"
+edition = "2024"
+description = "A probe server: runs code at an address the computer names, with the registers it names, and says where a timer interrupt found it. For the BootROM's first KiB, which cannot be read"
+publish = false
+
+[[bin]]
+name = "romprobe"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+jt5295 = { path = "../jt5295" }

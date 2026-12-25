@@ -5,11 +5,20 @@
 
 ## Where it stands
 
-**The installer (`rust-sdk/flashwrite`) is built and passes in the emulator; the owner agreed to the write on 2026-12-24 (17:57).** It puts
-our starter and `camera.elf` `23bc932089652388` in the flash (`jump` layout, below); the restorer puts the stock flash back. Its result on
-the camera is not recorded here yet.
+**Two cameras start our application from their flash** (`jump` layout, below), each written on the owner's yes: `23bc932089652388` on
+2026-12-24 and 25 (the first camera, given away, still has it), and on the one at hand `4441dd8260715fb6` since the evening of 2026-12-25, by an update (before it `532abc7204576650`, by another).
+The restorer, which puts the stock flash back, has not been used on a camera.
 
-On the camera before that:
+On the camera, 2026-12-25:
+- **the update**: installer `5f86dc1311b4ba62` started from the Applications list of the application in the flash; 86 sectors in 6.7 s, all read back;
+- **M at power-on gives the stock firmware, if POWER is let go early**. The starter waits 2 s at most for POWER to be let go, then looks for
+  0.3 s, and POWER hides every other key: with both held until the menu, the window is missed and ours starts. From there the clip's
+  launcher listed the installer: the way back below, up to starting it;
+- **the USB loader from the application** (`ramlaunch.py`) came up in 1.09 s with the corrected hand-over, from the new application. Not seen yet from the small
+  program of the installer, and the starter does not have the correction;
+- a program that is left gives the menu back in 0.7 s, without a restart.
+
+On the camera before the first install:
 - the flash write test passed on our chip (`5e4015`): 16 pages, no wrong or unstable bit; four bytes programmed over without an erase in
   30 us at most, a page in 152 to 183 us, a sector erase in 31 ms, the rest of the flash unchanged;
 - the starter run from RAM reaches the USB loader, and from RAM starts the packed app;
@@ -19,14 +28,14 @@ On the camera before that:
 
 ### The worst case
 
-**The starter has never been entered from the flash, cold, on this camera.** If it does not run there, BACK and M do nothing (they are its
+**Written before the first install; the starter has since run from the flash on both cameras.** If it did not run there, BACK and M do nothing (they are its
 own), the reset hole only starts it again, and the card does not help. What is left is to open the camera and short the flash's data line
 while plugging USB in, so that the ROM goes to its loader (seen on sibling cameras, never on a 211646), then run the restorer. Julien
 Dorra's own starter did start from the flash on another 211646.
 
 | What goes wrong | Way back |
 |---|---|
-| The program is bad or missing | the starter goes to the loader by itself; BACK at power-on does too |
+| The program is bad or missing | M at power-on: the stock firmware. The starter's own way to the loader, BACK included, very likely does not work ("If an update is interrupted") |
 | The running app | `tools/ramlaunch.py` from it, then the restorer |
 | A failure during the install, before the switch | the installer puts the sectors back; stock still starts |
 | The switch half written | the installer keeps trying and says not to switch off; the restorer can be started over USB |
@@ -43,18 +52,46 @@ checked against the dump's checksum. Built programs are not kept in Git.
 In the emulator: install, start from noise in RAM to the camera menu and a photo; update; restore, byte-equal to the dump; stuck and weak
 bits, a locked chip, an interrupted starter sector, a half-written switch.
 
-**An update** (`rust-sdk/flashwrite/run_emu_checks.sh`, on GitHub too; emulator only): over the application the cameras have, only the
-program's sectors are written (82, 30 s at the chip's slowest); stopped at four points the starter goes to the USB loader and a second run
-finishes; the restorer then gives the stock dump byte for byte. The installer refuses another starter than its own, and a build of the
+**An update** (`rust-sdk/flashwrite/run_emu_checks.sh`, on GitHub too): over the application the cameras have, only the
+program's sectors are written, about 31 s at the chip's slowest; 6.7 s on the camera. The installer refuses another starter than its own, and a build of the
 starter in another folder has two instructions in another order, so images for the cameras are made with the very file that was
 installed: `flash_image.py --starter rust-sdk/flashboot/installed/flashboot.elf`. The program is packed with zopfli (`vpc deflate`), 4 %
-smaller than with zlib; the starter takes 0.06 s more for the larger application.
+smaller than with zlib. The installer can be started from the camera application's own list (`APPS/installer.elf`): no USB loader needed.
+
+**If an update is interrupted.** There is one place for the program, so the old one cannot be kept. The installed starter then goes to the USB
+loader, but with the stack that the loader does not come up with (`cold-start.md`): **on a camera it very likely restarts every six seconds
+instead**, and BACK at power-on does the same. So while an update is written the first three sectors hold a small program (`rescue.rs`) that has
+the corrected hand-over; only while those three are written, about 0.1 s at the start and again at the end, is there no whole program. In every case
+**M at power-on** gives the stock firmware from its copy, and a card with `re/video/MOV00001.AVI` as `VIDEO/MOV00001.AVI`, `APPS/launcher.elf` and
+`APPS/installer.elf` then starts the installer again, with no USB loader (emulator, from both kinds of interruption). On the camera
+M and the launcher's list have been seen, with a whole program in the flash; an interrupted update has not.
 
 **What the starter's time goes into** (2.1 s, emulator): about 1.5 s in its inflate, which goes bit by bit, 0.4 s waiting for the flash. The
 kernel's own loader (`rust-sdk/launcher/kernel/src/flash.rs`), with tables and reading ahead, does the same in 0.75 s. The starter was left alone.
  With the chip made busy 300 ms an erase and 3 ms a page, the
 writing takes 38 s. **Not done**: a sweep over every point where the writing can stop, for the programs as built. The emulator does not show
 the battery or USB power measurement as the chip gives it.
+
+### The update of the evening of 2026-12-25
+
+**Installed on the camera at hand on the owner's yes**, the keys pressed over USB (`camtest.py`): 86 sectors in 6.7 s, "DONE, all read back". After a restart it starts from the
+flash; with `APPS/autostart.elf` that program starts by itself, and `camtest.py stay` keeps the menu. Before it, from RAM: photo, play back, a program left by POWER (owner), the call-off
+3 times out of 3. **Not tried**: PRINT held by a finger; a start by the cable with `autostart.elf` on the card; the way-back installer.
+
+`rust-sdk/camera-app/build/camera.elf`, build `4441dd8260715fb6`, in place of `532abc7204576650`. What it adds: the wait of a second at most before
+`APPS/autostart.elf`, which PRINT calls off; and the debug link's `call`. Packed 336,290 bytes of 344,064. Any write needs the owner's yes.
+
+1. Make the installer, in the folder of the repository (the build must be this very one: `flash_image.py` prints it):
+   `cargo vpc build rescue`; `python3 tools/flash_image.py --starter rust-sdk/flashboot/installed/flashboot.elf build rust-sdk/camera-app/build/camera.elf new.bin`;
+   `python3 tools/flash_image.py payload new.bin payload`; `FLASH_PAYLOAD=$PWD/payload cargo vpc build installer`: `rust-sdk/flashwrite/build/installer.elf`.
+   The same with the `camera.elf` of commit `a6eef71` gives the way back to the installed build. Have both ready, and on the card.
+2. On the card: `APPS/installer.elf`, and for an interruption `APPS/launcher.elf` and `re/video/MOV00001.AVI` as `VIDEO/MOV00001.AVI`. No `APPS/autostart.elf`.
+3. Cable in, camera on: Applications, `installer`, SHUTTER. It reads the flash twice and says what it will write: **"Our starter is in: an update of the
+   program", 86 sectors in 083000..0d7000**. Anything else: BACK. SHUTTER writes, about 7 s. "DONE, all read back", then POWER held 2 s.
+
+Written: 83 sectors, `0x083000..0x0d6000`, the first three twice. Nothing else: not the starter, the switch, the stock code, nor `0x1f8000..0x200000`.
+Emulator, from the installed build's own list, on a flash with the settings of the camera at hand: the flash is then the image, the
+settings and the album as before, and the new application starts; the installer of the old build then puts back every byte.
 
 ## The card start
 
@@ -159,7 +196,8 @@ is there: **which source it tries first, and what it does when all fail, cannot 
 **The header** (routine `0x00100478`, the same for flash and card):
 - reads sector 0. If it begins with an x86 jump (`EB xx` or `E9 xx`, a FAT boot sector), the header is looked for further in;
 - wants `02 00` at +2, `BLDR` at +4, `55 AA` at byte 510 (or at +14);
-- flag byte +10 (ours `05`): bit 2 clear = the sum of the 512 bytes must be 0; bit 1 = a scrambling key; bit 0 = run the code at +0x4c first;
+- flag byte +10 (ours `05`): bit 2 clear = the sum of the 512 bytes must be 0; bit 7 = the program is stored scrambled; bit 1 = the third part of its key is in the header
+  ([bootrom-hidden.md](bootrom-hidden.md), "How a scrambled program starts"); bit 0 = run the code at +0x4c first;
 - +0x20 load address (`0x02000000`), +0x24 first sector (17), +0x28 sector count (994), of 512 bytes. No limit on the count is checked;
 - +0x30: a CRC-16 of the loaded data is compared with it, but a mismatch is **ignored** when the header gives its own read settings at
   +0x38, as the stock one does (byte `ctx+21`, `0x001006e8..0x00100708`; the stock value `4567` is a placeholder). So **the ROM does

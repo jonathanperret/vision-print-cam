@@ -1,5 +1,5 @@
 //! Stock-firmware mode: what is needed on top of soc.rs to run the camera's own firmware from its SPI flash image,
-//! starting in the BootROM's SPI boot routine. Nothing here is used by the RAM launches (DOOM and the SDK images):
+//! from the CPU's reset, through the BootROM. Nothing here is used by the RAM launches (DOOM and the SDK images):
 //! `Emu::stock` is `None` for them and soc.rs behaves exactly as before.
 //!
 //! Every behaviour is marked with where it comes from: "ROM"/"stock" = read from the code that uses the register
@@ -11,19 +11,23 @@ use crate::{elog, Emu, Host, RUNNING};
 use alloc::boxed::Box;
 use alloc::vec::Vec;
 
-/// The BootROM's SPI flash boot routine (0x1037bc: applies the register table at 0x10663c, which among others sets
-/// SPI control 0x9000 = 0x01115005 as the SDK does, sets the sector size 1024?, then 0x1014c0 probes the flash and
-/// hands the sector reader 0x101484 to the header loader 0x100478). Its siblings: 0x1037f8, the same on other
-/// pins (0x9000 = 0x01115205), and 0x103834, the SD card. The ROM's reset code proper (0x100300, reached from
-/// 0x104864) is not in the dump (its first 0x400 bytes read zero), so which of the three it tries first is not known.
-pub const ROM_SPI_BOOT: u32 = 0x0010_37bc;
-/// The ROM's SD card boot routine (table at 0x10670c: the pins of the camera's card slot). Whether the hidden reset code tries it, and
-/// whether before the flash, is **not known**: starting here only shows what the routine does with a card.
-pub const ROM_SD_BOOT: u32 = 0x0010_3834;
+/// Where the CPU starts after a reset: the third entry of the BootROM's table, `l.j 0x104864`, which sets the stack and goes to [`ROM_START`].
+/// INFERRED: with bit 14 of SPR 0x18 clear the exceptions go to the BootROM (re/interrupts.md), and 0x10 is the place of the reset, where the
+/// BootROM's own loaders enter what they put at address 0.
+pub const ROM_RESET: u32 = 0x0010_0010;
+/// The start-up, in the hidden first KiB (hidden.rs), and the call of a start-up source in its loop, with r2 = the source's entry in the table.
+pub const ROM_START: u32 = 0x0010_0300;
+pub const ROM_TRY: u32 = 0x0010_0460;
+/// The table of the nine start-up sources, 16 bytes each, tried from the last to the first.
+const ROM_SOURCES: u32 = 0x0010_6234;
+const SOURCES: [&str; 9] = ["the USB loader", "the SD card", "the flash on other pins", "the flash", "the flash", "the serial port",
+    "the second SPI port", "the second SPI port", "the clocked port"];
+/// The start-up source for a card (table at 0x10670c: the pins of the camera's card slot), for [`Emu::start_at_card`].
+const ROM_SD_BOOT: u32 = 0x0010_3834;
 /// The stack the ROM's reset stub sets (0x104864).
-pub const ROM_STACK: u32 = 0x0000_4f6c;
-/// Where the SPI boot routine returns to if it finds nothing to boot: not a real address, the emulator stops there.
-pub const BOOT_FAILED: u32 = 0xffff_fff0;
+const ROM_STACK: u32 = 0x0000_4f6c;
+/// Where the card's routine returns to if there is nothing to start, when it is not called from the loop: not a real address, the emulator stops there.
+const BOOT_FAILED: u32 = 0xffff_fff0;
 
 /// End of the on-chip memory modelled in stock mode.
 pub const EXTRA_END: u32 = 0x0008_0000;
@@ -82,11 +86,16 @@ pub struct Stock {
 }
 
 impl<H: Host> Emu<H> {
-    /// Cold start of the stock firmware: registers zero (INVENTED: the reset values are unknown), on-chip RAM zero,
+    /// Power-on: the CPU at its reset address, in the BootROM, which looks for something to start (the flash, the flash on other pins, the card)
+    /// and ends in its USB loader. Registers zero (INVENTED: most reset values are unknown), on-chip RAM zero,
     /// the PM chip as after a power-off (0x40 = 02, 0x44 = 10: re/soc/spi-boot-recovery.md; the bits the stock firmware sets
-    /// at its start, 0x54 bit 5, 0x58 bit 3 and 0x5a bit 3, clear: INFERRED), PC in the BootROM's SPI boot routine.
+    /// at its start, 0x54 bit 5, 0x58 bit 3 and 0x5a bit 3, clear: INFERRED). The CPU's clock then is INVENTED: 96 MHz, whatever the BootROM
+    /// does to 0x8848 and 0x8850.
     pub fn stock_reset(&mut self) {
         self.sprv.fill(0);
+        // Read on the camera from a program in RAM (re/bootrom-hidden.md): the start-up then takes the pins PA2, PA3 for 0, which leaves out the
+        // sources 9 to 6. The BootROM clears bit 15 of 0x8878 itself: what it is before that is not known, but 0x8808 = 0 gives the same.
+        self.sprv[0x8878] = 0x7fff;
         for (a, b) in self.lab_options().map(|o| o.spr.clone()).unwrap_or_default() {
             self.sprv[a as usize] = b; // --spr: what a register holds at power-on is mostly not known
         }
@@ -111,13 +120,23 @@ impl<H: Host> Emu<H> {
         // really lives there (more SRAM, or a hardware table) is unknown.
         self.extra.fill(0);
         self.r = [0; 32];
-        self.r[1] = ROM_STACK;
-        self.r[9] = BOOT_FAILED;
-        self.pc = ROM_SPI_BOOT;
+        self.pc = ROM_RESET;
         self.stop_reason = RUNNING;
     }
+    /// After [`Emu::stock_reset`]: straight into the BootROM's card routine, as if the flash had been tried before. Not what the camera does with a
+    /// valid flash.
+    pub fn start_at_card(&mut self) {
+        self.r[1] = ROM_STACK;
+        self.r[9] = BOOT_FAILED;
+        self.pc = ROM_SD_BOOT;
+    }
+    /// The BootROM's loop calls a start-up source, whose entry in its table is at `entry`.
+    pub(crate) fn source_tried(&mut self, entry: u32) {
+        let n = (entry.wrapping_sub(ROM_SOURCES) / 16) as usize;
+        elog!(self, "BootROM: start-up source {}, {}", n + 1, SOURCES.get(n).unwrap_or(&"not in the table"));
+    }
 
-    /// The restart a program asks the watchdog for: the power-on again, from the flash, with what a reset is taken to leave: the RAM and
+    /// The restart a program asks the watchdog for: the power-on again, through the BootROM, with what a reset is taken to leave: the RAM and
     /// the on-chip RAM, the power chip, the card. **INVENTED** that they are kept; the time goes on.
     pub fn watchdog_restart(&mut self) {
         let (sram, pm) = (self.sram.clone(), self.pm);
@@ -585,7 +604,7 @@ impl<H: Host> Emu<H> {
         }
         self.sprv[0x40] = self.pc;
         self.sprv[0x18] = sr & !own;
-        self.pc = vector;
+        self.pc = if sr & 0x4000 != 0 { vector } else { crate::ROM_BASE + vector }; // as in the USB loader (re/interrupts.md)
     }
     /// l.rfe in stock mode: the end of an interrupt handler gives back SPR 0x18, the flags and the registers saved on entry.
     /// Without the flags an interrupt between a compare and its branch sent the firmware the wrong way (seen: random power-offs).

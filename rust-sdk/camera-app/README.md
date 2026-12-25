@@ -129,6 +129,15 @@ Back from a program, the menu has Applications chosen. After a restart this rest
 it, which has not been seen on the camera; without it the menu is as at power-on. To be seen there too: that the camera stays on
 through the restart. The emulator carries the restart out with `--restart` (and `--from-flash` for the r7).
 
+**A program that starts by itself**: if the card has `APPS/autostart.elf` (in any letter case), the application starts it in place
+of its menu, for whoever tries a program again and again; the log says `camera: autostart: ...` either way. Not with PRINT held when
+the application starts or in the second after (0.7 s if no computer is there), by a finger or by a computer:
+`tools/camtest.py --who SESSION stay` restarts the camera and keeps the menu (the call-off itself ran on the camera,
+10 times out of 10, with the application in the RAM, 2026-12-25; it is asked for before the camera becomes a disk, or the computer sees it too late). And not on the way back from a program, so leaving it leads to the menu (`App::autostart` in `src/main.rs`).
+One that cannot be started leaves the Applications page saying so. The way back is known by the kernel's note, as above: after a
+restart that the RAM would not keep, the program would start again each time it is left, until PRINT is held or the card is taken
+out. Emulator only: from the RAM, and from a flash image through a restart.
+
 ## What differs from stock, and what is not certain
 
 - **Zoom** runs from 1.0 to 4.0 in tenths. The live picture is made from the middle of the sensor's
@@ -167,7 +176,7 @@ One photo, one page: nothing is allocated twice for capture, saving and printing
 
 The launcher's kernel is above the stack, outside all this.
 
-The program's own code is built for size (`Cargo.toml`), `apx` for speed: with HDR, 330,299 bytes packed of the 344,064 there are in the flash, and
+The program's own code is built for size (`Cargo.toml`), `apx` for speed: with HDR, 331,749 bytes packed of the 344,064 there are in the flash, and
 16 KB free below `0x02280000`; the live picture's longest waits are within 5 ms of the build for speed (emulator).
 
 ## Building and checking

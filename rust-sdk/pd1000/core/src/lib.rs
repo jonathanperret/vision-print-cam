@@ -1,14 +1,15 @@
 //! Pocket Dimensional 1000 (github.com/juliendorra/pocket-dimensional-1000, by Julien Dorra) in Rust: the engine, the viewfinder,
-//! the sounds and the receipt. `no_std`, no allocation, no hardware: the camera image (`../`) and the host checks (`../check`) both
-//! use it.
+//! the sounds and the receipt. `no_std`, no allocation, no hardware: it also builds on a computer, to be
+//! compared with the original.
 #![no_std]
 
+pub mod aim;
+mod anatomy;
 pub mod glyphs;
-/// The keys' icons, the pictures of the library (`apx::keyicon`), for this crate that does not depend on it.
-#[path = "../../../apx/src/keyicon/bits.rs"]
-#[allow(dead_code)]
-pub mod keyicon;
 pub mod hunt;
 pub mod lcd;
 pub mod receipt;
+mod relief;
 pub mod sound;
+pub mod species;
+pub mod zone;

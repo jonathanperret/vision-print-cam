@@ -85,7 +85,8 @@ fn usage() -> ! {
          \x20 --ram ADDR:FILE       initial RAM contents, address in hex (repeatable; after FILE.elf's)\n\
          \x20 --entry ADDR          where to start, in hex (default: FILE.elf's entry point)\n\
          \x20 --flash FILE          contents of the flash (default dumps/stock-flash.bin; the file is never written)\n\
-         \x20 Without FILE.elf or --entry the camera is switched on: the BootROM starts what is in the flash.\n\
+         \x20 Without FILE.elf or --entry the camera is switched on: the BootROM starts what is in the flash, else on the card (--sd), else waits\n\
+         \x20 in its USB loader.\n\
          Options:\n\
          \x20 --seconds N           emulated seconds to run (default 10)\n\
          \x20 --shot T:FILE.png     screenshot at emulated time T (repeatable)\n\
@@ -93,15 +94,17 @@ fn usage() -> ! {
          \x20 --key T:NAME:D        press POWER/UP/SHUTTER/BACK/M/PRINT/DOWN at T for D seconds (repeatable)\n\
          \x20 --ladder KIND         keys held together read: own (each key its own resistor, as measured on the camera; default), last\n\
          \x20                                 (only the last one), chain (the lowest hides the others): neither is this camera (re/keys/README.md)\n\
+         \x20 --key-value NAME=N    this key alone reads N: a camera with other resistors (repeatable; with --ladder own)\n\
          \x20 --key-noise N         the key ladder's value moves by up to N counts (invented)\n\
          \x20 --wav FILE            write the DAC's samples\n\
          \x20 --scale N             enlarge screenshots N times\n\
          \x20 --trace               after each screenshot, print cycle count, PC and hashes of picture, RAM and registers\n\
          \x20 --root DIR            the project folder (default: found from the program's own path, else the current folder)\n\
          \x20 --ram-at T:ADDR:FILE   put a file in RAM at emulated time T, address in hex (as writing to a running program over USB)\n\
-         \x20 --restart              on a watchdog reset a program asks for, switch on again from the flash (default: stop there)\n\
+         \x20 --restart              on a watchdog reset a program asks for, start again from the BootROM (default: stop there)\n\
          \x20 --from-flash           start FILE.elf as the starter in the flash does, with r7 = 'SPIB'\n\
-         \x20 --no-flash, --bootrom FILE, --no-bootrom,\n\
+         \x20 --no-flash            the flash is erased\n\
+         \x20 --bootrom FILE, --no-bootrom\n\
          \x20 --flash-id HEX        the flash chip's identity (default 5e4015, this project's camera; another 211646 has 856015)\n\
          \x20 --cache-contents      the caches hold their contents: old code and data are seen where the camera would (core/src/cache.rs) [VPCEMU_CACHE_CONTENTS=1]\n\
          \x20 --after-stock T       the same, and FILE.elf is launched from the stock firmware, T seconds after its power-on\n\
@@ -109,7 +112,7 @@ fn usage() -> ! {
          \x20 --flash-locked        the flash chip ignores programs and erases without saying so\n\
          \x20 --flash-ms E,P        the flash chip is busy E ms after a sector erase, P ms after a page program (default 0)\n\
          \x20 --flash-fault A:B:HOW bit B of the flash byte at A (hex) is wont-clear, wont-set or weak\n\
-         \x20 --boot-card           without a program: start in the BootROM's card routine (with --sd) instead of its flash routine\n\
+         \x20 --boot-card           without a program: start in the BootROM's card routine (with --sd), whatever is in the flash\n\
          \x20 --sram-noise          without a program: the on-chip RAM starts with noise too\n\
          \x20 --guard-boot          without a program: judge the writes as for a program (for our own flash images, not the stock one)\n\
          \x20 --flash-out FILE      at the end, write the 2 MiB flash there if the firmware changed it (never over the image it came from)\n\
@@ -446,6 +449,12 @@ fn main() {
                 keys.script.push((at, at + d, key_index(parts[1]).unwrap_or_else(|| usage())));
             }
             "--ladder" => keys.ladder = vpc_core::Ladder::from_name(&value()).unwrap_or_else(|| usage()),
+            "--key-value" => {
+                let v = value();
+                let (name, n) = v.split_once('=').unwrap_or_else(|| usage());
+                let n = n.parse().ok().filter(|n| (1.0..1023.0).contains(n)).unwrap_or_else(|| usage());
+                keys.set_value(key_index(name).unwrap_or_else(|| usage()), n);
+            }
             "--key-noise" => keys.noise = value().parse().unwrap_or_else(|_| usage()),
             "--wav" => wav_path = Some(value()),
             "--scale" => {
@@ -727,16 +736,17 @@ fn main() {
             eprintln!("  entry 0x{:08x}", entry);
         }
         None => {
-            if no_bootrom || no_flash {
-                die("without a program the camera boots from its flash: that needs the BootROM and the flash image");
+            if no_bootrom {
+                die("without a program the camera starts in its BootROM: it cannot do without");
             }
+            let flash = if no_flash { "erased" } else { flash.as_str() };
             emu.stock_reset();
             if sram_noise {
                 launch::fill_sram_noise(&mut emu);
             }
             emu.guard.judge_boot = judge;
             if from_card {
-                emu.pc = vpc_core::ROM_SD_BOOT;
+                emu.start_at_card();
                 eprintln!("power-on: BootROM {}, started in its card routine; flash {}", bootrom, flash);
             } else {
                 eprintln!("power-on: BootROM {}, flash {}", bootrom, flash);

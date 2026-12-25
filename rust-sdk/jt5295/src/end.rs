@@ -35,7 +35,40 @@ pub fn to_loader() {
     if !clock::restore() {
         watchdog::reset();
     }
-    unsafe { jump_to_loader(crate::rt::loader_stack()) }
+    unsafe { jump_to_loader(rom_stack(crate::rt::loader_stack())) }
+}
+
+/// Where the stock bootstrap keeps the BootROM's stack while a program of the flash runs: the pointer, then the rest of its 256-byte page
+/// (bootstrap 0x340, flash 0x540). The bootstrap puts the page back and takes that stack again when the program returns (0x384), which is how
+/// the stock firmware gets to the loader.
+#[cfg(feature = "rt")]
+const KEPT_ROM_STACK: *const u32 = 0x1e6c as _;
+/// The stack the BootROM's reset code starts with (0x104864). Its variables are from 0x4f74 on.
+#[cfg(feature = "rt")]
+const ROM_STACK_TOP: u32 = 0x4f6c;
+
+/// The stack for the loader: it must be in the on-chip RAM. The loader changes the clock at once, counting its waits in words of its stack
+/// (0x1044d8), and the RAM chip does not answer during a change of clock (clock.rs). After a start from RAM `given` is the loader's own. After
+/// a start from the flash it is the bootstrap's, at the top of the RAM chip, and the loader did not come up from there (camera, 2026-12-25:
+/// nothing on USB for six seconds, then a restart): the BootROM's own is taken back, as the bootstrap does.
+#[cfg(feature = "rt")]
+fn rom_stack(given: u32) -> u32 {
+    let good = |stack: u32| (0x4000..=ROM_STACK_TOP).contains(&stack) && stack & 3 == 0;
+    if good(given) {
+        return given;
+    }
+    // SAFETY: on-chip RAM, which is always there; the bootstrap's own variables, read only.
+    let kept = unsafe { KEPT_ROM_STACK.read_volatile() };
+    // the bootstrap has pushed its return address there: the stack as it was is one word up
+    if !good(kept) || !good(kept + 4) {
+        return ROM_STACK_TOP;
+    }
+    let page = (kept & !0xff) as *mut u32;
+    for word in 0..64 {
+        // SAFETY: the BootROM's stack page, which nothing of ours uses, and the bootstrap's copy of it.
+        unsafe { page.add(word).write_volatile(KEPT_ROM_STACK.add(word).read_volatile()) };
+    }
+    kept + 4
 }
 #[cfg(feature = "rt")]
 unsafe extern "C" {
@@ -88,7 +121,7 @@ pub fn reboot() {
     }
 }
 
-/// Cuts the supply, as the stock firmware does (0x0200ad7c). Whoever calls it has waited for the POWER key to be let go, or the camera starts
+/// Cuts the supply, as the stock firmware does (0x0200c7b4). Whoever calls it has waited for the POWER key to be let go, or the camera starts
 /// again. With the USB cable in, the supply may stay: the camera stays dark. Returns if the card could not be closed or the power chip
 /// does not answer.
 pub fn power_off() {
