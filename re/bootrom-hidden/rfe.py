@@ -1,6 +1,5 @@
-# Is 0x100054 an l.rfe? SPR 0x40 is pointed at a routine in RAM that leaves 0x1234 in r11 and returns: an l.rfe comes back with it.
-#   python rfe.py control        an l.rfe of ours, in RAM
-#   python rfe.py word           the control, then 0x100054
+# Is a word of the KiB an l.rfe (0x100054: yes)? SPR 0x40 is pointed at a routine in RAM that leaves 0x1234 in r11 and returns: an l.rfe comes back with it.
+#   python rfe.py [ADDRESS]      two controls in RAM (no l.rfe, an l.rfe of ours), then the word at ADDRESS (hex)
 import struct, sys
 CODE, MARK = 0x02200000, 0x1234
 def prepare(c, call):
@@ -18,8 +17,10 @@ if __name__ == '__main__':
     from hand import *
     p = probe(); t = p.run(p.selftest, period=12)
     assert t.vector == 0x50, 'the probe\'s timer does not work'
-    prepare(p.c, apxd.call); print(run(p, CODE + 0x10), flush=True)
-    if sys.argv[1] == 'word':
-        try: print(run(p, 0x100054), flush=True)
-        except BaseException as e: print('0x100054: no answer,', repr(e)[:100], flush=True)
+    prepare(p.c, apxd.call); a, b = run(p, CODE + 0x14), run(p, CODE + 0x10); print('no l.rfe: ' + a + '\nl.rfe:    ' + b, flush=True)
+    assert 'did not' in a and 'went' in b, 'the controls fail'
+    if sys.argv[1:]:
+        word = int(sys.argv[1], 16)
+        try: print(run(p, word), flush=True)
+        except BaseException as e: print(f'{word:#x}: no answer,', repr(e)[:100], flush=True)
     close(p)
