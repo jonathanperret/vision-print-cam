@@ -56,7 +56,8 @@ Seen on the camera:
 - **A write made harmless shows its instruction**: entered with r3 holding what the register already holds and r4 = -1, the stretch
   `0x10032c..0x100354` runs through. With the ROM's own r4 = -4 it clears bits 0 and 1 of `0x8850` and `0x8848`, the clock selection our
   programs run on, and the camera freezes for good (no watchdog restart: off and on, or the reset button).
-- **Words that stop the processor by themselves**, in one step: `0x100054` (the watchdog restarts the camera) and `0x100074` (frozen until
+- **Words that stop the processor by themselves**, in one step: `0x100054` (the watchdog restarts the camera; the same with all registers equal and with
+  each of r1 to r31 but r9 changed in turn, so it takes nothing from them; one step less, the word reached and not executed, comes back) and `0x100074` (frozen until
   switched off and on). A long run entered at `0x100070` reaches `0x100074`.
 - A zero word is `l.j` to itself: a run entered there stays there however long the timer. The words listed as zero were each seen to do so;
   `0x100058`, `0x100070` and `0x100078` move on to the next word and change nothing.

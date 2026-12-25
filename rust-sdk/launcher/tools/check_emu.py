@@ -26,7 +26,7 @@ ROOT, OUT = HERE.parents[2], HERE.parent / 'emu-out'
 EMU, LAUNCHER = ROOT / 'emu/target/release/vpcemu', HERE.parent / 'build/launcher.elf'
 # All but the launcher, and the tests' media, whose way out is to turn the camera off.
 PROGRAMS = {p.name: p for p in [*sorted(ROOT.glob('rust-sdk/*/build/*.elf')), ROOT / 'doom/image/doom.elf']
-            if p.name not in ('launcher.elf', 'media.elf') and not p.name.endswith('-linked.elf')}
+            if p.name not in ('launcher.elf', 'media.elf', 'romprobe.elf') and not p.name.endswith('-linked.elf')}
 HELLO, DEMO = PROGRAMS['hello.elf'].read_bytes(), PROGRAMS['demo.elf'].read_bytes()
 MENU, STACK, KERNEL = 0x023b3000, 0x023e9000, (0x023f9000, 0x02400000)
 sessions = {}

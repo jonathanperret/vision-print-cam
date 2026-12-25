@@ -3213,3 +3213,37 @@
 {"t": "2026-12-25 14:45:30", "key": "100070/step", "result": "HANG", "through": [1048688, 1048692], "raw": "second single step from 0x100070: executed 0x100070 then 0x100074; froze the camera, written to the history afterwards"}
 {"t": "2026-12-25 14:55:04", "key": "100070/step", "result": "HANG", "through": [1048688, 1048692], "raw": "second single step from 0x100070 (helper left running): executed 0x100070 then 0x100074; froze the camera, written to the history afterwards"}
 {"t": "2026-12-25 14:58:14", "key": "100070/step", "result": "HANG", "through": [1048688, 1048692], "raw": "long run from 0x100070 (my mistake in the zero-word check): executed 0x100070 then 0x100074; froze the camera, written to the history afterwards"}
+{"t": "2026-12-25 15:29:52", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {1: 35127296, 2: 35127296, 3: 35127296, 4: 35127296, 5: 35127296, 6: 35127296, 7: 35127296, 8: 35127296, 10: 35127296, 11: 35127296, 12: 35127296, 13: 35127296, 14: 35127296, 15: 35127296, 16: 35127296, 17: 35127296, 18: 35127296, 19: 35127296, 20: 35127296, 21: 35127296, 22: 35127296, 23: 35127296, 24: 35127296, 25: 35127296, 26: 35127296, 27: 35127296, 28: 35127296, 29: 35127296, 30: 35127296, 31: 35127296}: did not come back"}
+{"t": "2026-12-25 15:30:13", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {1: 35127296}: did not come back"}
+{"t": "2026-12-25 15:30:28", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {2: 35127296}: did not come back"}
+{"t": "2026-12-25 15:30:42", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {3: 35127296}: did not come back"}
+{"t": "2026-12-25 15:30:56", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {4: 35127296}: did not come back"}
+{"t": "2026-12-25 15:31:13", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {5: 35127296}: did not come back"}
+{"t": "2026-12-25 15:40:47", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {5: 35127296}: did not come back"}
+{"t": "2026-12-25 15:41:01", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {6: 35127296}: did not come back"}
+{"t": "2026-12-25 15:41:19", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {7: 35127296}: did not come back"}
+{"t": "2026-12-25 15:41:33", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {8: 35127296}: did not come back"}
+{"t": "2026-12-25 15:41:47", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {10: 35127296}: did not come back"}
+{"t": "2026-12-25 15:42:05", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {10: 35127296}: did not come back"}
+{"t": "2026-12-25 15:42:19", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {11: 35127296}: did not come back"}
+{"t": "2026-12-25 15:42:33", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {12: 35127296}: did not come back"}
+{"t": "2026-12-25 15:42:50", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {13: 35127296}: did not come back"}
+{"t": "2026-12-25 15:43:15", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {14: 35127296}: did not come back"}
+{"t": "2026-12-25 15:43:29", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {15: 35127296}: did not come back"}
+{"t": "2026-12-25 15:43:46", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {16: 35127296}: did not come back"}
+{"t": "2026-12-25 15:44:00", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {17: 35127296}: did not come back"}
+{"t": "2026-12-25 15:44:14", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {18: 35127296}: did not come back"}
+{"t": "2026-12-25 15:44:31", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {19: 35127296}: did not come back"}
+{"t": "2026-12-25 15:44:45", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {20: 35127296}: did not come back"}
+{"t": "2026-12-25 15:44:59", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {21: 35127296}: did not come back"}
+{"t": "2026-12-25 15:45:16", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {22: 35127296}: did not come back"}
+{"t": "2026-12-25 15:45:30", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {23: 35127296}: did not come back"}
+{"t": "2026-12-25 15:45:44", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {24: 35127296}: did not come back"}
+{"t": "2026-12-25 15:46:01", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {25: 35127296}: did not come back"}
+{"t": "2026-12-25 15:46:15", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {26: 35127296}: did not come back"}
+{"t": "2026-12-25 15:46:29", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {27: 35127296}: did not come back"}
+{"t": "2026-12-25 15:46:47", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {28: 35127296}: did not come back"}
+{"t": "2026-12-25 15:47:02", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {29: 35127296}: did not come back"}
+{"t": "2026-12-25 15:47:16", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {30: 35127296}: did not come back"}
+{"t": "2026-12-25 15:47:35", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {31: 35127296}: did not come back"}
+{"t": "2026-12-25 15:50:30", "key": "100054/step", "raw": "100054 control: periods 1 with delays 8, 9, 10 stop at 0x100054 before it is executed and come back; with delay 7, one instruction, it does not, while 0x100058, 0x10005c, 0x1001c4 do"}

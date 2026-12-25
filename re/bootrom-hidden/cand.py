@@ -106,7 +106,7 @@ put(0x3fc,'l.srli r14,r14,2 (what is left of the code goes to the count of tries
 put(0x070,'no effect seen in one step (registers, flag); probably a data word','O')
 put(0x074,'this word alone freezes the camera (single step); probably a data word','O')
 put(0x054,'froze the camera when entered; not stepped alone yet','O')
-put(0x054,'not code that can be worked out: this word alone stops the program (one step; the watchdog brings it back). Probably a data word','O')
+put(0x054,'not code that can be worked out: this word alone stops the program (one step; the watchdog brings it back), whatever the registers hold. Probably a data word','O')
 put(0x070,'does nothing that can be seen in one step: registers, flag, carry and memory unchanged. A no-op, or a data word','L')
 put(0x074,'not code that can be worked out: this word alone freezes the camera until it is switched off and on (one step). Probably a data word','O')
 put(0x58,'changes nothing and moves on to the next word: l.nop, or data')

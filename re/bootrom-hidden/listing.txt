@@ -21,7 +21,7 @@ The hidden first KiB of the BootROM, as worked out from probes (re/bootrom-hidde
 100048  sure    l.j 0x103d94
 10004c  sure    a zero word: l.j to itself (a run entered here stays here, however long)
 100050  sure    l.j 0x104878
-100054  open    not code that can be worked out: this word alone stops the program (one step; the watchdog brings it back). Probably a data word
+100054  open    not code that can be worked out: this word alone stops the program (one step; the watchdog brings it back), whatever the registers hold. Probably a data word
 100058  sure    changes nothing and moves on to the next word: l.nop, or data
 10005c  sure    a zero word: l.j to itself (a run entered here stays here, however long)
 100060  sure    l.j 0x100174

@@ -40,7 +40,6 @@ def start(what='ROM probe by hand'):
                 while b'= 13081' in usb(): time.sleep(0.5)
                 claim('ask', WHO, ''); since = {}; tried = False
         elif state == 'app' and age > 4:
-            subprocess.run('D=$(diskutil list external physical | grep -o "^/dev/disk[0-9]*" | tail -1); [ -n "$D" ] && diskutil unmountDisk $D', shell=True, capture_output=True)
             subprocess.run([M + '/.venv/bin/python', M + '/tools/ramlaunch.py', M + '/rust-sdk/romprobe/build/romprobe.elf', '--who', WHO, '--what', what], capture_output=True, timeout=120)
             since = {}
         time.sleep(0.3)
