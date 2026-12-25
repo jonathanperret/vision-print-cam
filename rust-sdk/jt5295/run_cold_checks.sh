@@ -65,6 +65,7 @@ expect early 'cold start' '[1-9][0-9]* frames sent'
 expect alarm 'cold start: supplies were off, chip not set up, alarm pending'
 expect handed 'cold start: .*alarm pending'
 python3 tools/alarm.py emu-out/alarm.writes || true
+python3 check_call.py "$EMU" ../example/build/hello.elf emu-out/call || true
 for shot in menu photo film; do
     cmp -s emu-out/cold-$shot.png emu-out/ram-$shot.png || echo "PROBLEM: $shot: another picture from a cold start than from RAM"
 done

@@ -1,5 +1,5 @@
 # the picture of the hidden KiB for the owner's page: run/camera-detail.html
-import json, os, html, sys, importlib
+import json, os, html, sys, importlib, re
 import cand
 D=os.path.dirname(os.path.abspath(__file__))+'/'
 MAIN=os.environ.get('VPC_MAIN') or os.path.abspath(D+'../..')   # the folder whose run/ the owner's page reads
@@ -14,30 +14,68 @@ def load(n):
     try: return json.load(open(D+n))
     except Exception: return {}
 REGIONS=[(0x000,0x054,'Entry table: one jump every 8 bytes to the readable ROM (reset, interrupt, loader helpers)'),
- (0x054,0x080,'Two more jumps (to 0x100174 and 0x100198), then five words not understood: 0x54, 0x70 and 0x74 froze the camera'),
+ (0x054,0x080,'Two more jumps (to 0x100174 and 0x100198) among words that are probably data: 0x6c runs as a call past the end of the ROM, 0x54 and 0x74 stop the processor, 0x70 changes nothing'),
  (0x080,0x0a4,'Routine: calls 0x1001c4 with the word at 4(r3)'),
  (0x0a4,0x0ec,'Routine: compares two words of the structure in r3, and calls 0x1001c4 with one of them XOR 0x5e0651f1'),
  (0x0ec,0x174,'Dispatcher on the number in r4: 0 and 4 return; 1 calls 0x100bdc; 2 calls 0x100c00; 3 calls 0x1000a4; 5 calls 0x103b08 (reads register 0x9268); 6 calls 0x103ad8 (clears bit 5 of 0x9000); 7 calls 0x100080'),
  (0x174,0x1c4,'Two entry points: 0x100174 calls the dispatcher with number 0; 0x100198 with number ((r4 >> 2) & 3) + 4'),
- (0x1c4,0x1f8,'Routine taking a key in r3: sets bit 5 of register 0x9000 (the flash SPI control) and returns'),
- (0x1f8,0x300,'Padding: 66 words that do nothing'),
- (0x300,0x400,'Start-up routine (reset goes here): saves registers, writes hardware registers (0x8848, 0x8850: the stretch that freezes), calls four set-up routines, then walks the table of start-up steps at 0x106234; the loop continues at 0x100400')]
+ (0x1c4,0x1f8,'Routine taking a key in r3: writes it to register 0x9268, 0xeff43caf to 0x9264, sets bit 5 of register 0x9000 (the flash SPI control) and returns'),
+ (0x1f8,0x300,'Padding: 66 zero words (each a jump to itself)'),
+ (0x300,0x400,'Start-up routine (reset goes here): saves registers, clears bits 0 and 1 of registers 0x8850 and 0x8848, calls four set-up routines, then walks the table of start-up sources at 0x106234 from its last entry to its first; the loop continues at 0x100400')]
+def nexts(a):
+    """where the instruction at A can go on to, from what has been worked out"""
+    t=cand.C.get(a,('',''))[0]
+    m=re.match(r'l\.(jal|j|bf|bnf) 0x([0-9a-f]+)',t)
+    if m:
+        x=int(m.group(2),16)
+        return [x] if m.group(1) in ('j','jal') else [a+4,x]
+    if t.startswith('l.jr') or t.startswith('l.jalr'): return []
+    return [a+4]
+def inside(a): return 0x100000<=a<0x100400
+def covered(a,epc):
+    """the hidden instructions a run executed: from its entry A to where it was stopped (that one was not executed)"""
+    if not inside(a): return []
+    if epc==a: return [a]
+    if epc is not None and inside(epc):
+        paths=[[a]]
+        for _ in range(40):
+            more=[]
+            for p in paths:
+                for x in nexts(p[-1]):
+                    if x==epc: return p
+                    if inside(x) and x not in p: more.append(p+[x])
+            paths=more[:64]
+            if not paths: break
+        return [a]
+    if epc is None: return [a]
+    p=[a]                       # stopped outside: straight on until the code leaves the hidden part
+    for _ in range(16):
+        n=nexts(p[-1])
+        if len(n)!=1 or not inside(n[0]) or n[0] in p: break
+        p.append(n[0])
+    return p
 def tries():
+    """for each address: the runs that executed it (ok), those that took the program down from it (froze), and how many of them came before it was settled (used)"""
     n={}
-    try:
-        for l in open(D+'history.jsonl'):
+    settled=getattr(cand,'SETTLED',{})
+    try: lines=list(open(D+'history.jsonl'))
+    except Exception: lines=[]
+    for l in lines:
+        try:
             e=json.loads(l)
-            if e['key']=='by hand':
-                m=__import__('re').match(r'(?:gadget read |0x)?(10[0-9a-f]{4})',e['raw']); a=m and int(m.group(1),16)
-                if not a or 'gadget' in e['raw']: continue
-                k='cal'
+            if e['key']=='by hand': continue
+            a=int(e['key'].split('/')[0],16); r=e.get('result'); epc=None; k='ok'
+            if r=='HANG': k='froze'
+            elif not e.get('valid',True): k='bad'
+            elif isinstance(r,dict): epc=r['epc']
             else:
-                a=int(e['key'].split('/')[0],16)
-                k='froze' if e['result']=='HANG' else 'ok' if e.get('valid',True) else 'bad'
-            c=n.setdefault(a,{'ok':0,'froze':0,'bad':0,'used':0,'cal':0}); c[k]+=1
-            # the tries a candidate was worked out from: those made before the second pass began (12:50)
-            if k=='ok' and not e['t'].startswith('2026-12-25 12:5') and not e['t'].startswith('2026-12-25 13') and not e['t'].startswith('2026-12-25 14'): c['used']+=1
-    except Exception: pass
+                m=re.search(r': [0-9a-f]+@([0-9a-f]+)',e.get('raw',''))
+                if not m: continue
+                epc=int(m.group(1),16)
+            for x in (e.get('through',[a]) if k!='ok' else covered(a,epc)):
+                c=n.setdefault(x,{'ok':0,'froze':0,'bad':0,'used':0,'cal':0}); c[k]+=1
+                if k!='bad' and e['t']<=settled.get(x,'2026-12-25 12:50'): c['used']+=1
+        except Exception: pass
     return n
 def build(current=None, doing='probing'):
     hist=tries()
@@ -56,16 +94,16 @@ def build(current=None, doing='probing'):
             t=f"stopped at {v['epc']:#x}" + (f'; {d}' if d else '') + (f'; wrote {ch}' if ch else '') + ('; does nothing' if nothing else '')
             c='seen'
         k=cand.C.get(a)
-        if k and 'froze' not in c: c={'S':'known','L':'likely','O':'seen'}[k[1]] if c!='todo' else c
+        if k and ('froze' not in c or k[1] in 'SL'): c={'S':'known','L':'likely','O':'seen'}[k[1]] if c!='todo' else c
         if k: t=f'{k[0]}  ({ {"S":"sure","L":"likely","O":"open"}[k[1]] })  Probe: '+t
         if a==current: c+=' now'
         count[c.split()[0]]+=1
         h3=hist.get(a,{'ok':0,'froze':0,'bad':0,'used':0,'cal':0}); n=h3['used'] if (k and k[1] in 'SL') else h3['ok']+h3['froze']
-        t+=f"  Tries: {h3['ok']} with a result, {h3['froze']} froze or stopped the program" + (f", {h3['bad']} did not reach the code" if h3['bad'] else '') + (f", {h3['cal']} timing runs by hand, not counted" if h3['cal'] else '')
+        t+=f"  Runs that executed it: {h3['ok']}, of which {h3['used']} before it was settled; {h3['froze']} froze or stopped the program" + (f", {h3['bad']} did not reach the code" if h3['bad'] else '') + (f", {h3['cal']} timing runs by hand, not counted" if h3['cal'] else '')
         cells.append(f'<i class="{c}">{n or ""}<span><b>{a:#x}</b> {html.escape(t)}</span></i>')
     rows=''.join(f'<div class="r"><b>{0x100000+r*0x40:#x}</b>'+''.join(cells[r*16:r*16+16])+'</div>' for r in range(16))
     reg=''.join(f'<li><b>{0x100000+a:#x}–{0x100000+b-1:#x}</b> {html.escape(t)}</li>' for a,b,t in REGIONS)
-    lst=''.join(f'<tr class="{l}"><td>{a:#x}</td><td>{html.escape(t)}</td><td>{ {"S":"sure","L":"likely","O":"open"}[l] }</td></tr>' for a,(t,l) in sorted(cand.C.items()) if 'does nothing' not in t)
+    lst=''.join(f'<tr class="{l}"><td>{a:#x}</td><td>{html.escape(t)}</td><td>{ {"S":"sure","L":"likely","O":"open"}[l] }</td></tr>' for a,(t,l) in sorted(cand.C.items()) if 'a zero word' not in t)
     import time
     done=256-count['todo']
     now=(f'<p id="now"><b>{current:#x}</b> {doing} &middot; {done} of 256 addresses probed &middot; {time.strftime("%H:%M:%S")}</p>' if current else f'<p id="now">No probe running &middot; {done} of 256 addresses probed</p>')

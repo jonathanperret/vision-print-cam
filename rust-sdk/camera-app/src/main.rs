@@ -109,6 +109,10 @@ fn step(next: &str) {
     }
 }
 
+/// How long a computer, or PRINT, has to call off `APPS/autostart.elf`; and how long a computer has to be there at all.
+const CALL_OFF_MS: u32 = 1000;
+const COMPUTER_MS: u32 = 700;
+
 /// A card lent on the computer's asking comes back after this long without a block read or written.
 const LENT_IDLE_MS: u32 = 90_000;
 
@@ -534,18 +538,38 @@ impl App {
     }
 
     /// `APPS/autostart.elf` takes the menu's place when the application starts, for whoever tries a program again and again: not on the way
-    /// back from a program (it would never end), nor with PRINT held. One that cannot be started leaves the Applications page saying so.
+    /// back from a program (it would never end), nor with PRINT held, by a finger or by a computer
+    /// (`stay` of tools/camtest.py), which has a moment for it. One that cannot be started leaves the Applications page saying so.
     fn autostart(&mut self) {
         if self.apps.returned {
             println!("camera: autostart: not after a program");
         } else if !self.apps.autostart(&mut self.store) {
             println!("camera: autostart: no APPS/autostart.elf");
-        } else if self.board.keys.held(Key::Print) {
+        } else if self.called_off() {
             println!("camera: autostart: skipped, PRINT is held");
         } else {
             println!("camera: autostart: APPS/autostart.elf");
             self.start_program();
             self.page = Page::Apps;
+        }
+    }
+
+    /// Whether PRINT is held within the next second.
+    fn called_off(&mut self) -> bool {
+        let start = Instant::now();
+        println!("camera: autostart: PRINT calls it off");
+        loop {
+            apx::service();
+            livedisk::serve(livedisk::TURN, false, false);
+            if self.board.keys.held(Key::Print) {
+                // the press has done its work
+                while self.board.keys.next_event().is_some() {}
+                return true;
+            }
+            let ms = start.ms_since();
+            if ms >= CALL_OFF_MS || ms >= COMPUTER_MS && !apx::computer_connected() {
+                return false;
+            }
         }
     }
 

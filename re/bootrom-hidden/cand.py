@@ -3,10 +3,10 @@ C={}
 def put(a,t,l='S'): C[0x100000+a]=(t,l)
 for a,t in ((0x00,0x1025e4),(0x08,0x102620),(0x10,0x104864),(0x18,0x1020f8),(0x20,0x101f44),(0x28,0x10200c),(0x30,0x10220c),(0x38,0x102254),(0x40,0x100c44),(0x48,0x103d94),(0x50,0x104878)):
     put(a,f'l.j {t:#x}'); 
-for a in range(0x04,0x50,8): put(a,'does nothing (l.nop or a zero word)')
-for a in range(0x1f8,0x300,4): put(a,'does nothing (l.nop or a zero word)')
-put(0x58,'does nothing (l.nop or a zero word)'); put(0x5c,'does nothing (l.nop or a zero word)')
-put(0x60,'l.j 0x100174','L'); put(0x64,'does nothing'); put(0x68,'l.j 0x100198','L')
+for a in range(0x04,0x50,8): put(a,'a zero word: l.j to itself (a run entered here stays here, however long)')
+for a in range(0x1f8,0x300,4): put(a,'a zero word: l.j to itself (a run entered here stays here, however long)')
+put(0x58,'a zero word: l.j to itself (a run entered here stays here, however long)'); put(0x5c,'a zero word: l.j to itself (a run entered here stays here, however long)')
+put(0x60,'l.j 0x100174','L'); put(0x64,'a zero word: l.j to itself (a run entered here stays here, however long)'); put(0x68,'l.j 0x100198','L')
 E='l.j 0x100164'
 for a,t,l in (
  (0xec,'l.sw -4(r1),r9','S'),(0xf0,'l.sw -8(r1),r1','S'),(0xf4,'compare on r4 or branch: no effect seen','O'),(0xf8,'l.addi r1,r1,-8','S'),
@@ -24,14 +24,14 @@ for a,t,l in (
  (0x1c4,'l.sw -4(r1),r1','S'),(0x1c8,'no effect seen: perhaps a register write using r3','O'),(0x1cc,'no effect seen','O'),(0x1d0,'l.ori r4,r0,0x9000','L'),(0x1d4,'no effect seen','O'),(0x1d8,'l.addi r1,r1,-4','L'),
  (0x1dc,'no effect seen','O'),(0x1e0,'l.mfspr r3,r4,0 (reads register 0x9000: 0x01115084)','L'),(0x1e4,'l.ori r3,r3,0x20','L'),(0x1e8,'l.mtspr r4,r3,0 (writes it back with bit 5 set)','L'),
  (0x1ec,'l.addi r1,r1,4','S'),(0x1f0,'l.lwz r1,-4(r1)','S'),(0x1f4,'l.jr r9','S'),
- (0x300,'l.ori r3,r0,0x8850','L'),(0x304,'l.sw -4(r1),r9','S'),(0x308,'l.sw -28(r1),r14','S'),(0x30c,'l.sw -24(r1),r18','S'),(0x310,'l.sw -20(r1),r20','S'),(0x314,'l.sw -16(r1),r22','S'),
+ (0x300,'l.ori r3,r0,0x8850','S'),(0x304,'l.sw -4(r1),r9','S'),(0x308,'l.sw -28(r1),r14','S'),(0x30c,'l.sw -24(r1),r18','S'),(0x310,'l.sw -20(r1),r20','S'),(0x314,'l.sw -16(r1),r22','S'),
  (0x318,'l.sw -36(r1),r1','S'),(0x31c,'l.sw -32(r1),r2','S'),(0x320,'l.sw -12(r1),r24','S'),(0x324,'l.sw -8(r1),r26','S'),(0x328,'l.addi r4,r0,-4','S'),
- (0x32c,'l.ori r3,r0,0x8848 or l.addi r1,r1,-36 (these two, order not settled)','L'),(0x330,'l.addi r1,r1,-36 or l.ori r3,r0,0x8848','L'),
- (0x334,'one of: l.movhi r22,0 / l.mfspr r3,r3,0 (register 0x8848 read 0x01000003)','O'),(0x338,'as 0x100334','O'),
- (0x33c,'froze the camera: probably l.and with r4 then l.mtspr to register 0x8848 (clears its two low bits)','O'),(0x340,'froze the camera: see 0x10033c','O'),(0x344,'froze the camera: see 0x10033c','O'),
- (0x348,'l.ori r22,r22,0x4f74','L'),(0x350,'l.movhi r18,0x5','L')):
+ (0x32c,'l.mfspr r3,r3,0 (reads register 0x8850: 0x13000001 here)','S'),(0x330,'l.addi r1,r1,-36','S'),
+ (0x334,'l.and r3,r3,r4 (r4 = -4: clears the two low bits)','S'),(0x338,'l.movhi r22,0','S'),
+ (0x33c,'l.mtspr r0,r3,0x8850 (seen in the register itself; with bit 0 cleared it freezes a camera running as ours does)','S'),(0x340,'l.ori r3,r0,0x8848','S'),(0x344,'l.mfspr r3,r3,0 (reads register 0x8848: 0x01000003 here)','S'),
+ (0x348,"l.ori r22,r22,0x4f74 (r22 = 0x4f74, the ROM's variables)",'S'),(0x350,'l.movhi r18,0x5','S')):
     put(a,t,l)
-N='does nothing (l.nop or a zero word)'
+N='a zero word: l.j to itself (a run entered here stays here, however long)'
 for a,t,l in (
  (0x6c,'l.jal 0x13ee58 if code (outside the ROM): probably data, not an instruction','O'),(0x78,N,'S'),(0x7c,N,'S'),
  (0x80,'l.sw -4(r1),r9','S'),(0x84,'l.sw -8(r1),r1','S'),(0x88,'l.lwz r3,4(r3)','S'),(0x8c,'l.addi r1,r1,-8','S'),(0x90,'l.jal 0x1001c4','S'),
@@ -43,7 +43,7 @@ for a,t,l in (
  (0x128,'l.jal 0x1000a4','S'),
  (0x1c8,'no effect seen: probably writes r3 (the key) to a hardware register','O'),(0x1cc,'r3 = 0xeff40000 (l.movhi r3,0xeff4, or a register read)','L'),
  (0x1e0,'l.mfspr r3,r4,0 (reads register 0x9000, the flash SPI control: 0x01115084)','L'),
- (0x348,'froze the camera; sets r22 = 0x4f74 (l.ori r22,r22,0x4f74) seen from earlier entries','O'),(0x34c,'froze the camera','O'),(0x350,'froze the camera; l.movhi r18,0x5 seen from earlier entries','O'),(0x354,'froze the camera','O'),
+ (0x348,'froze the camera; sets r22 = 0x4f74 (l.ori r22,r22,0x4f74) seen from earlier entries','O'),(0x34c,'l.and r3,r3,r4','S'),(0x350,'froze the camera; l.movhi r18,0x5 seen from earlier entries','O'),(0x354,'l.mtspr r0,r3,0x8848 (any value but the one already there took the program down)','S'),
  (0x358,'l.movhi r20,0x10','S'),(0x35c,'l.jal 0x103c74','S'),(0x360,'l.jal 0x1039d0','S'),(0x364,'l.jal 0x100b84','S'),
  (0x368,'l.addi r14,r0,5','S'),(0x36c,'l.ori r18,r18,0x1d (r18 = 0x5001d)','L'),(0x370,'l.ori r20,r20,0x6230 (r20 = 0x106230, just under the table at 0x106234)','L'),(0x374,'no effect seen','O'),(0x378,'l.jal 0x100bbc','S'),
  (0x37c,'froze the camera: head of the table loop, calls the routine of the current entry','O'),
@@ -66,3 +66,51 @@ for a,t,l in ((0xf4,'l.sfeqi r4,0','S'),(0xfc,E2+' (number 0: return)','S'),(0x1
  (0x3a8,'l.bnf 0x1003fc (flag set: goes on to 0x1003c8 by a path not settled)','O'),(0x3b0,'branch on the flag: set, to 0x1003e8; clear, on towards 0x100400','L'),(0x3b8,'branch on the flag: clear, to 0x100400; set, on to 0x1003bc','L'),
  (0x3f4,'branch on the flag: set, skips the step back of 0x1003f8','L'),(0x390,'branch on the flag: set, to 0x10039c; clear, on to the call','L'),(0x38c,'no effect seen','O'),(0x388,'compare (sets the flag)','L')):
     put(a,t,l)
+
+put(0xbc,'l.sfne r3,r4 (each register changed alone flips the flag)')
+put(0x348,'l.ori r22,r22,0x4f74 (r22 = 0x4f74, the variables of the ROM)')
+put(0x350,'l.movhi r18,0x5')
+put(0x6c,'l.jal 0x13ee58 (one step lands there with r9 = 0x100070). Past the end of the ROM: probably a data word, 0x0400fb7b')
+put(0x1c8,'l.mtspr r0,r3,0x9268 (the key; seen in the register)')
+put(0x1cc,'l.movhi r3,0xeff4')
+put(0x1d0,'l.ori r4,r0,0x9000')
+put(0x1d4,'l.ori r3,r3,0x3caf (r3 = 0xeff43caf)')
+put(0x1d8,'l.addi r1,r1,-4')
+put(0x1dc,'l.mtspr r0,r3,0x9264 (seen in the register)')
+put(0x1e0,'l.mfspr r3,r4,0 (reads register 0x9000, the flash SPI control)')
+put(0x1e4,'l.ori r3,r3,0x20')
+put(0x1e8,'l.mtspr r4,r3,0 (writes 0x9000 back with bit 5 set; with r4 changed the register is left alone, so the number comes from r4)')
+put(0x368,'l.lwz r3,48(r22) (the key kept in the variables of the ROM)')
+put(0x36c,'l.addi r14,r0,5 (the first code: sample the pins, start from the last entry)')
+put(0x370,'l.ori r18,r18,0x1d (r18 = 0x5001d, the watchdog value)')
+put(0x374,'l.ori r20,r20,0x6230 (r20 = 0x106230, the number of entries, just under the table)')
+put(0x37c,'l.mtspr r0,r18,0x880c (feeds the watchdog; head of the loop). Not seen in the register, which reads the same whatever is written: another value in r18 restarted the camera')
+put(0x388,'l.andi r3,r14,1')
+put(0x38c,'l.sfeqi r3,0')
+put(0x390,'l.bf 0x10039c (bit 0 of the code clear: the pins are not sampled)')
+put(0x398,'l.ori r26,r11,0 (keeps the sampled pins)')
+put(0x39c,'l.srli r14,r14,1')
+put(0x3a0,'l.andi r3,r14,3 (what to do: 0 stay, 1 first entry, 2 last entry, 3 previous entry)')
+put(0x3a4,'l.sfeqi r3,2')
+put(0x3a8,'l.bf 0x1003c8')
+put(0x3ac,'l.sfeqi r3,3')
+put(0x3b0,'l.bf 0x1003e8')
+put(0x3b4,'l.sfeqi r3,1')
+put(0x3b8,'l.bnf 0x1003fc')
+put(0x3c4,'l.j 0x1003fc')
+put(0x3d8,'l.addi r24,r0,0 (the count of tries)')
+put(0x3e4,'l.j 0x1003fc')
+put(0x3f0,'l.sfeq r2,r4 (already at the first entry?)')
+put(0x3f4,'l.bf 0x1003fc')
+put(0x3fc,'l.srli r14,r14,2 (what is left of the code goes to the count of tries, at 0x100400)')
+put(0x070,'no effect seen in one step (registers, flag); probably a data word','O')
+put(0x074,'this word alone freezes the camera (single step); probably a data word','O')
+put(0x054,'froze the camera when entered; not stepped alone yet','O')
+put(0x054,'not code that can be worked out: this word alone stops the program (one step; the watchdog brings it back), whatever the registers hold. Probably a data word','O')
+put(0x070,'does nothing that can be seen in one step: registers, flag, carry and memory unchanged. A no-op, or a data word','L')
+put(0x074,'not code that can be worked out: this word alone freezes the camera until it is switched off and on (one step). Probably a data word','O')
+put(0x58,'changes nothing and moves on to the next word: l.nop, or data')
+put(0x78,'changes nothing and moves on to the next word: l.nop, or data')
+
+# when a cell was settled after the two passes: its count of tries stops there
+SETTLED={0x100070:'2026-12-25 14:59:25',0x100058:'2026-12-25 14:59:25',0x100078:'2026-12-25 14:59:25',0x10006c:'2026-12-25 14:55:38',0x1001c8:'2026-12-25 14:55:38',0x1001cc:'2026-12-25 14:55:38',0x1001d0:'2026-12-25 14:55:38',0x1001d4:'2026-12-25 14:55:38',0x1001d8:'2026-12-25 14:55:38',0x1001dc:'2026-12-25 14:55:38',0x1001e0:'2026-12-25 14:55:38',0x1001e4:'2026-12-25 14:55:38',0x1001e8:'2026-12-25 14:55:38',0x100368:'2026-12-25 14:55:38',0x10036c:'2026-12-25 14:55:38',0x100370:'2026-12-25 14:55:38',0x100374:'2026-12-25 14:55:38',0x10037c:'2026-12-25 14:55:38',0x100388:'2026-12-25 14:55:38',0x10038c:'2026-12-25 14:55:38',0x100390:'2026-12-25 14:55:38',0x100398:'2026-12-25 14:55:38',0x10039c:'2026-12-25 14:55:38',0x1003a0:'2026-12-25 14:55:38',0x1003a4:'2026-12-25 14:55:38',0x1003a8:'2026-12-25 14:55:38',0x1003ac:'2026-12-25 14:55:38',0x1003b0:'2026-12-25 14:55:38',0x1003b4:'2026-12-25 14:55:38',0x1003b8:'2026-12-25 14:55:38',0x1003c4:'2026-12-25 14:55:38',0x1003d8:'2026-12-25 14:55:38',0x1003e4:'2026-12-25 14:55:38',0x1003f0:'2026-12-25 14:55:38',0x1003f4:'2026-12-25 14:55:38',0x1003fc:'2026-12-25 14:55:38',0x1000bc:'2026-12-25 14:05:00',0x1000bc:'2026-12-25 14:35:55',0x100300:'2026-12-25 14:35:55',0x10032c:'2026-12-25 14:35:55',0x100330:'2026-12-25 14:35:55',0x100334:'2026-12-25 14:35:55',0x100338:'2026-12-25 14:35:55',0x10033c:'2026-12-25 14:35:55',0x100340:'2026-12-25 14:35:55',0x100344:'2026-12-25 14:35:55',0x100348:'2026-12-25 14:35:55',0x10034c:'2026-12-25 14:35:55',0x100350:'2026-12-25 14:35:55',0x100354:'2026-12-25 14:35:55'}

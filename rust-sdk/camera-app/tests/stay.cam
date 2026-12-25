@@ -1,0 +1,4 @@
+# APPS/autostart.elf is on the card: the computer keeps the menu
+stay 20
+sleep 2
+shot stay.png
