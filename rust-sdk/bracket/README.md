@@ -30,7 +30,13 @@ the camera's shots too; the merge takes 1.4 s in the emulator.
 On the camera (2026-12-24, build `ae81b63f02e92a0c`), three photos by the owner, camera in hand: a window twice, a room with a lamp. Bright and dark both
 show, no double edges seen. The shots took 0.52, 0.94 and 0.53 s, the merge 1.4 to 1.5 s; the shots were moved by up to 9 pixels. The slow one (automatic exposure
 453 lines, so that the middle shot had to change it too) waited 13 frames for its middle shot for want of a brightness to compare with; since changed
-to compare with its first frame, not tried yet (the emulator does not come to this case).
+to compare with its first frame: in a dim room (automatic exposure 1208 lines) the shots then took 0.68 to 0.76 s (2026-12-25).
 
 The program was launched as a copy made by `tools/bootmarks.py clean`; not tried without it. All of the above ran on the C SDK's drivers (up to commit
 `f8d1a28`); on the Rust drivers, in the emulator only: same results.
+
+On the Rust drivers, in the camera application (`rust-sdk/camera-app`, 2026-12-25 and 26, from RAM, keys pressed over USB): six HDR photos, HDR
+switched on and off with M held. In a dim room of little contrast they came out darker than an ordinary photo (mean 93 against 127, build
+`8dd4e0bd94d8d24e`): no shot can be longer than the automatic exposure there, and the brightness was spread upwards only. Since corrected (`NARROW` in
+`hdr.rs`), build `174f03b3199f5e2f`: 155 against 138, on the screen's copy of the photos. A room at night with lit lamps: the shape of a lamp shade shows
+where it was a white patch, the dark parts are greyer, the picture as a whole is a little darker (97 against 110) and flatter. Not printed on the camera yet.
