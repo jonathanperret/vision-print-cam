@@ -19,6 +19,7 @@ extern crate alloc;
 
 mod apps;
 mod font;
+mod horloge;
 mod icons;
 mod lang;
 mod photo;
@@ -56,6 +57,7 @@ enum Page {
     Video,
     Play,
     Apps,
+    Clock,
     Settings,
     /// The choice between the two things a computer can have.
     Computer,
@@ -72,6 +74,7 @@ struct App {
     playback: Playback,
     video: Video,
     apps: apps::Apps,
+    clock: horloge::Horloge,
     /// The card on the computer.
     disk: Option<usb::Disk>,
     /// The computer asked for it: its traffic so far, and since when there has been none.
@@ -108,11 +111,11 @@ fn step(next: &str) {
 /// A card lent on the computer's asking comes back after this long without a block read or written.
 const LENT_IDLE_MS: u32 = 90_000;
 
-/// The menu's tiles, three to a row, four if there are ever more than six (a clock page is to come): the page, its drawing and its colour.
+/// The menu's tiles, four to a row (three with six or fewer): the page, its drawing and its colour.
 /// The last one needs a computer on the cable.
-const ENTRIES: [(Page, Picture, u8); 6] = [
+const ENTRIES: [(Page, Picture, u8); 7] = [
     (Page::Photo, Picture::Camera, 0), (Page::Video, Picture::Video, 1), (Page::Play, Picture::Play, 2),
-    (Page::Apps, Picture::Apps, 5), (Page::Settings, Picture::Gear, 3), (Page::Computer, Picture::Computer, 4),
+    (Page::Apps, Picture::Apps, 5), (Page::Clock, Picture::Clock, 1), (Page::Settings, Picture::Gear, 3), (Page::Computer, Picture::Computer, 4),
 ];
 /// The two tiles of the computer's page.
 const WITH_COMPUTER: [(Page, Picture, u8); 2] = [(Page::Usb, Picture::Usb, 4), (Page::Webcam, Picture::Webcam, 5)];
@@ -137,6 +140,7 @@ impl App {
             playback: Playback::new(),
             video: Video::new(),
             apps: apps::Apps::new(origin),
+            clock: Default::default(),
             disk: None,
             lent: None,
             computer: false,
@@ -163,6 +167,7 @@ impl App {
         livedisk::start();
         usblink::offer_handover();
         app.apply_volume();
+        app.clock.start(&app.settings, jt5295::cold::alarm_at_start());
         app
     }
 
@@ -195,6 +200,7 @@ impl App {
                 Page::Video => t.video,
                 Page::Play => t.play,
                 Page::Apps => t.apps,
+                Page::Clock => horloge::words(self.settings.lang).clock,
                 Page::Computer => t.computer,
                 _ => t.settings,
             };
@@ -227,7 +233,7 @@ impl App {
     }
 
     fn go(&mut self, page: Page) {
-        println!("camera: page {}", match page { Page::Menu => "menu", Page::Video => "video", Page::Photo => "photo", Page::Play => "play back", Page::Apps => "applications", Page::Settings => "settings", Page::Computer => "computer", Page::Usb => "usb disk", Page::Webcam => "webcam" });
+        println!("camera: page {}", match page { Page::Menu => "menu", Page::Video => "video", Page::Photo => "photo", Page::Play => "play back", Page::Apps => "applications", Page::Clock => "clock", Page::Settings => "settings", Page::Computer => "computer", Page::Usb => "usb disk", Page::Webcam => "webcam" });
         if self.page == Page::Video {
             self.video.close(self.photography.camera());
         }
@@ -256,6 +262,7 @@ impl App {
                 self.video.open(self.photography.camera());
             }
             Page::Settings => self.setup = Setup::default(),
+            Page::Clock => self.clock.open(),
             Page::Apps => self.apps.open(&mut self.store),
             Page::Computer => self.other = 0,
             Page::Play => self.playback.open(&self.settings, &mut self.store),
@@ -396,7 +403,10 @@ impl App {
             Page::Apps => match self.apps.key(key) {
                 apps::Do::Stay => {}
                 apps::Do::Leave => self.go(Page::Menu),
-                apps::Do::Start => self.start_program(),
+                apps::Do::Start => match self.clock.soon() {
+                    Some((hour, minute)) if self.apps.warn(hour, minute) => self.stale = true,
+                    _ => self.start_program(),
+                },
                 apps::Do::Reveal => self.apps.reveal(&mut self.store),
             },
             Page::Usb => {
@@ -404,6 +414,20 @@ impl App {
                     self.leave_disk();
                 }
             }
+            Page::Clock => match self.clock.key(key, &self.settings) {
+                horloge::Do::Stay => {}
+                horloge::Do::Leave => self.go(Page::Menu),
+                horloge::Do::SetTime => {
+                    self.go(Page::Settings);
+                    self.setup = Setup::at_clock();
+                }
+                horloge::Do::Save(alarm) => {
+                    self.settings.alarm = alarm;
+                    self.settings.alarm_done = horloge::now().unwrap_or(0);
+                    self.store.save_settings(self.settings);
+                    self.clock.schedule(alarm);
+                }
+            },
             Page::Settings => {
                 let before = self.settings;
                 let stay = self.setup.key(key, &mut self.settings);
@@ -420,6 +444,78 @@ impl App {
             }
         }
         self.stale = true;
+    }
+
+    /// The alarm: started when its time comes, whatever the page.
+    fn watch_clock(&mut self) {
+        match self.clock.poll(self.settings.alarm) {
+            Some(true) => {
+                self.used = Instant::now();
+                if self.dark {
+                    self.sleep(false);
+                }
+                if self.page == Page::Usb {
+                    self.leave_disk();
+                } else if self.page != Page::Menu {
+                    self.go(Page::Menu);
+                }
+                self.repeat = Repeat::new();
+                self.stale = true;
+            }
+            Some(false) => self.stale |= self.page == Page::Clock,
+            None => {}
+        }
+    }
+
+    fn ring_over(&mut self, end: horloge::End) {
+        match end {
+            horloge::End::Snooze => {
+                self.clock.snooze();
+                self.settings.alarm_snooze = self.clock.next().unwrap_or(0);
+                self.store.save_settings(self.settings);
+            }
+            horloge::End::Stop | horloge::End::GiveUp => {
+                let before = self.settings.alarm;
+                self.settings.alarm = self.clock.stop(before);
+                self.settings.alarm_done = horloge::now().unwrap_or(0);
+                self.store.save_settings(self.settings);
+                if let horloge::End::Stop = end {
+                    self.apply_volume();
+                    self.ticket();
+                }
+            }
+        }
+        self.apply_volume();
+        self.used = Instant::now();
+        self.repeat = Repeat::new();
+        self.stale = true;
+    }
+
+    /// Prints the alarm's ticket, if one is wanted.
+    fn ticket(&mut self) {
+        if self.settings.ticket == settings::TICKET_NONE {
+            return;
+        }
+        self.photography.finish(&self.settings, &mut self.store);
+        let frame = &mut self.board.frame;
+        theme::background(frame);
+        theme::picture(frame, theme::Pair::InkOnCream, Picture::Printer, 48, 136, 70);
+        let line = alloc::format!("{} {}", apx::keyicon::Icon::Back.marker(), self.settings.lang.text().cancel);
+        theme::centred(frame, theme::Pair::InkOnCream, &font::TEXT, &line, 160, 150);
+        self.board.display.present(&self.board.frame);
+        let photo = if self.settings.ticket == settings::TICKET_PHOTO { self.playback.newest_photo(&mut self.store) } else { None };
+        let s = self.settings;
+        match self.photography.print_ticket(&mut self.board, &s, |page| horloge::ticket(page, &s, photo)) {
+            None => println!("alarm: ticket printed"),
+            Some(why) => {
+                println!("alarm: ticket not printed: {why}");
+                photo::notice(&mut self.board, &why);
+                let from = Instant::now();
+                while from.ms_since() < 2500 {
+                    apx::service();
+                }
+            }
+        }
     }
 
     /// Lets the chosen program take our place. Comes back only if it could not be started.
@@ -466,7 +562,19 @@ impl App {
         let turn = if self.page == Page::Photo { livedisk::TURN } else { 4 * livedisk::TURN };
         // new and deleted files are shown to the computer on the menu, once all are written
         livedisk::serve(turn, self.store.saving(), self.page == Page::Menu);
+        self.watch_clock();
+        if let Some(end) = self.clock.unanswered() {
+            println!("alarm: unanswered");
+            self.ring_over(end);
+        }
         while let Some(event) = self.board.keys.next_event() {
+            if self.clock.ringing() {
+                if event.pressed && let Some(end) = self.clock.ring_key(event.key) {
+                    println!("camera: key {}", event.key.name());
+                    self.ring_over(end);
+                }
+                continue;
+            }
             // UP and DOWN there are the exposure's
             if self.page == Page::Video && !self.dark {
                 self.video.event(&event, self.photography.camera());
@@ -512,7 +620,7 @@ impl App {
         }
         // ticks wrap after 36 hours, far past the longest wait here
         let idle = self.used.ticks_since() / apx::time::TICK_HZ;
-        // never while a computer is connected
+        // never while a computer is connected, or while an alarm is to ring (the screen may go dark)
         // (two seconds of grace: the bus is left and joined again around the USB disk, which looks after the cable itself)
         let computer = apx::computer_connected() || self.disk.is_some() || (self.computer && self.plugged.ms_since() < 2000);
         if computer != self.computer {
@@ -527,7 +635,7 @@ impl App {
             self.plugged = Instant::now();
         }
         let unplugged = self.plugged.ticks_since() / apx::time::TICK_HZ;
-        if self.settings.off != 0 && idle.min(unplugged) >= 60 * self.settings.off as u32 {
+        if self.settings.off != 0 && !self.clock.ringing() && idle.min(unplugged) >= 60 * self.settings.off as u32 {
             println!("camera: unused for {} min", self.settings.off);
             self.off(false);
         }
@@ -541,6 +649,13 @@ impl App {
             println!("camera: battery {} mV, level {}, external power {}", b.millivolts, b.level, b.external);
             self.logged = (Some((b.level, b.external)), Instant::now());
             self.stale = true;
+        }
+        if self.clock.ringing() {
+            self.used = Instant::now();
+            self.clock.sound(self.settings.volume as u32 * 100 / VOLUME_MAX as u32);
+            self.clock.draw_ringing(&mut self.board.frame, &self.settings);
+            self.board.display.present(&self.board.frame);
+            return;
         }
         if let Some(disk) = &mut self.disk {
             let (changed, over) = disk.poll();
@@ -574,6 +689,10 @@ impl App {
             }
             _ if !self.stale => {}
             Page::Apps => self.stale = !self.apps.present(&mut self.board, &mut self.store, self.settings.lang.text()),
+            Page::Clock => {
+                self.clock.draw(&mut self.board.frame, &self.settings);
+                self.stale = !self.board.display.present(&self.board.frame);
+            }
             _ => {
                 match (&self.disk, self.page) {
                     (Some(disk), _) => disk.draw(&mut self.board.frame, self.settings.lang),

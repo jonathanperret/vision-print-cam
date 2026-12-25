@@ -5,7 +5,9 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 
 | Where | Keys |
 |---|---|
-| Menu | UP, DOWN choose; SHUTTER opens. Photo, Video, Play back, Applications, Settings, Computer; the last can be chosen with a computer on USB: it leads to the card as a disk and the webcam |
+| Menu | UP, DOWN choose; SHUTTER opens. Photo, Video, Play back, Applications, Clock, Settings, Computer; the last can be chosen with a computer on USB: it leads to the card as a disk and the webcam |
+| Clock | SHUTTER sets the alarm (in it: UP, DOWN the value, SHUTTER the next one, BACK or M saves); M the date and time; BACK menu |
+| Ringing | SHUTTER stops; UP, DOWN, BACK, M, PRINT: again in 9 minutes |
 | Applications | UP, DOWN choose a program; SHUTTER starts it; BACK or M menu |
 | Webcam | M the other lens; UP, DOWN the longest exposure; BACK menu |
 | Printing | BACK or POWER stops the print (the paper is still fed out) |
@@ -69,6 +71,26 @@ Not recorded as run on the camera: formatting, this program's webcam page, setti
 owner listened to build `fc8f41c8abb83cb6` on the camera (2026-12-24, 15:17 to 15:20): no hiss on any resume. The cause stays a
 **hypothesis**: the next block of sound was queued right after a shortened first one was started, the DMA took its length for the
 first block's, and read past the end. Resume starts with a whole block and queues the next once the DMA is seen running.
+
+## Clock and alarm
+
+One alarm: a time, on or off, and days of the week (none chosen: once) (`src/horloge.rs`). It rings with the screen lit and a
+tune that grows over a minute, whatever the volume of the settings. Unanswered for 2 minutes it snoozes by itself, three times at
+most. Stopped with SHUTTER, it prints a ticket, once: the greeting, the day and time, and a sun, the last photo or nothing
+(Settings). No ticket while it rings, none without paper or with a low battery.
+
+The application is meant to be in the flash. The power chip's alarm is set (`apx::alarm`), for the next time only, and switches
+a camera that was turned off back on; so the camera turns itself off when unused, alarm or not (never while it rings). Run from
+RAM, a camera that is off wakes into the stock firmware instead. At its start the program rings if the clock is within three
+minutes past the alarm's time, or a snooze's, unless the alarm was stopped or set since (`alarm-done`, `alarm-snooze` in the
+settings file). Within ten minutes if the chip's alarm was pending when the program started (`jt5295::cold::alarm_at_start`); whether
+that bit is still there after the alarm has switched the camera on is not known. The settings are on the card: without the card
+there is no alarm.
+
+It cannot ring while a program started from Applications runs: one chosen within two hours before it is asked about first
+(SHUTTER starts it, BACK stays).
+
+`tests/alarm.py` sets the alarm a minute ahead on the camera, waits for it and stops it.
 
 ## Applications
 

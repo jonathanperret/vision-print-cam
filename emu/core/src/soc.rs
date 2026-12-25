@@ -119,7 +119,7 @@ impl<H: Host> Emu<H> {
         if self.pm_phase == 0 {
             self.pm_address = value as u8;
             self.pm_out = 0;
-        } else if matches!(self.pm_address, 0xe0 | 0xf0 | 0x52 | 0x53) {
+        } else if matches!(self.pm_address, 0xe0 | 0xf0 | 0x51 | 0x52 | 0x53) {
             self.pm_clock(value as u8);
         } else if self.pm_phase == 1 {
             if self.pm_address & 1 != 0 {
@@ -145,7 +145,7 @@ impl<H: Host> Emu<H> {
     }
 
     // The chip's clock and its few bytes of memory, as the stock firmware uses them (0x0202a854, 0x0202a8dc, 0x0202a71c, 0x0202a7b8):
-    // e0 reads a count of seconds (4 bytes, high first), f0 sets it; 52 and 53 read and write the memory, an address first.
+    // e0 reads a count of seconds (4 bytes, high first), f0 sets it; 51 sets the alarm, a count too; 52 and 53 read and write the memory, an address first.
     // That the count goes on by itself at one a second is **invented** from how the firmware uses it.
     fn pm_clock(&mut self, value: u8) {
         let n = self.pm_phase - 1;
@@ -157,6 +157,12 @@ impl<H: Host> Emu<H> {
                 b[n as usize & 3] = value;
                 self.rtc = u32::from_be_bytes(b).wrapping_sub(seconds);
             }
+            0x51 => {
+                let mut b = self.alarm_at.to_be_bytes();
+                b[n as usize & 3] = value;
+                self.alarm_at = u32::from_be_bytes(b);
+                self.alarm_set = n == 3;
+            }
             _ if n == 0 => self.pm_ram_at = value,
             command => {
                 let at = (self.pm_ram_at as u32 + n - 1) as usize % self.pm_ram.len();
@@ -167,6 +173,16 @@ impl<H: Host> Emu<H> {
                 }
             }
         }
+    }
+
+    // Bit 1 of 0x88e0 once the count has reached the alarm, while bits 0x21 of register 0x58 are set; a 1 written to bit 1 of
+    // 0x88e4 clears it. The camera's waking was seen; that the bit comes of those two register bits is **invented**.
+    fn alarm_poll(&mut self) -> u32 {
+        let now = self.rtc.wrapping_add((self.now_ps() / 1_000_000_000_000) as u32);
+        if self.alarm_set && self.pm[0x58] & 0x21 == 0x21 && now >= self.alarm_at {
+            (self.alarm_set, self.alarm_pending) = (false, true);
+        }
+        (self.alarm_pending as u32) << 1
     }
 
     /// The chip as a stock firmware that has run leaves it, its clock at `seconds` since 2000: for a program launched into RAM.
@@ -567,7 +583,7 @@ impl<H: Host> Emu<H> {
                 self.lcd_poll();
                 return self.sprv[i];
             }
-            0x88e0 => return self.sprv[i] & !8, // PM transfer never busy
+            0x88e0 => return self.sprv[i] & !0xa | self.alarm_poll(), // PM transfer never busy; the alarm
             0x88ec => return self.pm_out as u32,
             0x908c => return 2, // UART: transmitter idle, nothing received
             0x9088 => return 0,
@@ -674,6 +690,7 @@ impl<H: Host> Emu<H> {
                 self.sprv[i] = v;
                 return;
             }
+            0x88e4 if v & 2 != 0 => self.alarm_pending = false,
             0x88ec => {
                 self.pm_byte(v & 255);
                 return;

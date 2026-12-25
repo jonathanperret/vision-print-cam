@@ -18,7 +18,9 @@ Files only: nothing here talks to the camera or writes its flash.
 The same inputs give the same image. Why this layout: re/flash-replacement.md."""
 import argparse
 import hashlib
+import subprocess
 import sys
+import tempfile
 import zlib
 from pathlib import Path
 from random import Random
@@ -28,6 +30,7 @@ import program_file
 ROOT = Path(__file__).resolve().parent.parent
 STOCK = ROOT / 'dumps' / 'stock-flash.bin'
 STARTER = ROOT / 'rust-sdk' / 'flashboot' / 'build' / 'flashboot.elf'
+VPC = ROOT / 'tools' / 'vpc' / 'target' / 'release' / 'vpc'     # its packer is better than zlib's
 STOCK_SHA256 = '10a80f9bdc0a1333d26387b8885d9f05381e58f366f6cab7aa3cb02969e7987c'
 SIZE, SECTOR = 0x200000, 0x1000
 STOCK_ENTRY, OWN_AT = 0x02000418, 0x02380000     # where the bootstrap goes; where the starter runs
@@ -105,8 +108,15 @@ def switch_of(image):
 
 def packed(blob):
     """The program as it lies in the flash."""
-    packer = zlib.compressobj(9, zlib.DEFLATED, -15)
-    data = packer.compress(blob) + packer.flush()
+    with tempfile.TemporaryDirectory() as folder:
+        plain, small = Path(folder, 'plain'), Path(folder, 'small')
+        plain.write_bytes(blob)
+        if not VPC.exists():
+            sys.exit(f'{VPC} is not built: `cargo vpc` builds it')
+        subprocess.run([VPC, 'deflate', plain, small], check=True)
+        data = small.read_bytes()
+    if zlib.decompress(data, -15) != blob:
+        sys.exit('vpc deflate: not what went in')
     return b'PACK' + len(data).to_bytes(4, 'little') + len(blob).to_bytes(4, 'little') + data
 
 

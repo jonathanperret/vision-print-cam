@@ -14,13 +14,14 @@ mod thumbnail;
 
 use crate::font::{self, BIG, TEXT};
 use kernel::record::{self, Message};
+use crate::icons::Picture as Drawing;
 use crate::lang::Texts;
 use crate::setup;
 use crate::store::Store;
 use crate::theme::{self, Pair};
 use crate::ui;
 use alloc::{boxed::Box, format, string::String, vec::Vec};
-use apx::{Board, Frame, Key, display::Picture, println};
+use apx::{Board, Frame, Key, display::Picture, keyicon::Icon as KeyIcon, println};
 
 /// The kernel, as build.rs has it built.
 static KERNEL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kernel.bin"));
@@ -61,6 +62,8 @@ pub struct Apps {
     hidden: Vec<String>,
     /// The last eight keys, 1 for UP and 0 for DOWN, the last one lowest; another key clears them.
     keys: u8,
+    /// The alarm that is soon due, while the page asks whether to start the program even so.
+    due: Option<(u8, u8)>,
     /// [`Origin::flash`].
     flash: bool,
     /// Why there is no list, or why the chosen one did not start.
@@ -134,8 +137,8 @@ pub fn origin() -> Origin {
 }
 
 /// The kernel's message: a box as the POWER gauge's, in its place, with a text.
-struct Drawing(Message);
-impl ui::Canvas for Drawing {
+struct Sign(Message);
+impl ui::Canvas for Sign {
     fn dot(&mut self, x: i32, y: i32, _: ui::Style, cover: u8) {
         if (0..Message::WIDTH as i32).contains(&x) && (0..Message::HEIGHT as i32).contains(&y) {
             let (byte, bit) = (y as usize * Message::WIDTH / 4 + x as usize / 4, x as usize % 4 * 2);
@@ -144,7 +147,7 @@ impl ui::Canvas for Drawing {
     }
 }
 fn message(text: &str) -> Message {
-    let mut to = Drawing(Message::EMPTY);
+    let mut to = Sign(Message::EMPTY);
     let (w, h, style) = (Message::WIDTH as i32, Message::HEIGHT as i32, ui::Style::Text);
     for (x, y, w, h) in [(0, 0, w, 1), (0, h - 1, w, 1), (0, 0, 1, h), (w - 1, 0, 1, h)] {
         ui::Canvas::rect(&mut to, x, y, w, h, style);
@@ -229,7 +232,27 @@ impl Apps {
         self.at = self.programs.iter().position(|p| hidden(&p.name)).unwrap_or(0);
     }
 
+    /// Asks before a start: the alarm, at `hour`:`minute`, cannot ring while another program runs. False if it has been asked: go on.
+    pub fn warn(&mut self, hour: u8, minute: u8) -> bool {
+        let first = self.due.is_none();
+        self.due = first.then_some((hour, minute));
+        if first {
+            println!("alarm due");
+        }
+        first
+    }
+
     pub fn key(&mut self, key: Key) -> Do {
+        if self.due.is_some() {
+            return match key {
+                Key::Shutter => Do::Start,
+                Key::Back | Key::M => {
+                    self.due = None;
+                    Do::Stay
+                }
+                _ => Do::Stay,
+            };
+        }
         let n = self.programs.len();
         let failed = self.trouble == Some(Trouble::NotStarted);
         if failed {
@@ -251,6 +274,16 @@ impl Apps {
 
     /// Draws the page and puts it on the screen; `false` if the screen was busy.
     pub fn present(&mut self, board: &mut Board, store: &mut Store, t: &Texts) -> bool {
+        if let Some((hour, minute)) = self.due {
+            let frame = &mut board.frame;
+            theme::background(frame);
+            // the bell, the alarm's time, and what the two keys do
+            theme::picture(frame, Pair::InkOnCream, Drawing::Bell, 48, 136, 30);
+            theme::centred(frame, Pair::InkOnCream, &font::HUGE, &format!("{hour:02}:{minute:02}"), 160, 80);
+            let keys = format!("{} OK  {}", KeyIcon::Shutter.marker(), KeyIcon::Back.marker());
+            theme::centred(frame, Pair::InkOnCream, &TEXT, &keys, 160, 190);
+            return board.display.present_with(&board.frame, &[], 0..240);
+        }
         let first = self.at / SHOWN * SHOWN;
         for p in self.programs.iter_mut().skip(first).take(SHOWN) {
             if p.picture.is_none() {

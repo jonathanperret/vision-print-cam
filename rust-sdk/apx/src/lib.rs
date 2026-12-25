@@ -45,6 +45,8 @@ pub mod camera;
 pub mod capture;
 #[cfg(feature = "card")]
 pub mod card;
+#[cfg(feature = "alarm")]
+pub mod alarm;
 #[cfg(feature = "clock")]
 pub mod clock;
 pub mod console;

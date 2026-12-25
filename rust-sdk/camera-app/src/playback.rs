@@ -234,6 +234,16 @@ impl Playback {
         println!("camera: played to {} ms, {} bad pictures", player.ms(), player.bad());
     }
 
+    /// The newest photo of the card, decoded: its brightness, 320 x 240. For the alarm's ticket.
+    pub fn newest_photo(&mut self, store: &mut Store) -> Option<&[u8]> {
+        let name = store.files().ok()?.into_iter().rev().find(|i| !i.film)?.name;
+        if let Err(e) = store.decode(&name, &mut self.picture) {
+            println!("camera: {name} not decoded: {e}");
+            return None;
+        }
+        Some(self.picture.planes_mut_both().0)
+    }
+
     /// Draws the page and returns it, to be shown.
     pub fn draw(&mut self, s: &Settings, store: &mut Store, photography: &mut Photography) -> &Picture {
         let t = s.lang.text();
