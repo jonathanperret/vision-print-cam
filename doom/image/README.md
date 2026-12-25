@@ -33,7 +33,8 @@ camera's own calibration if [keycal](../../rust-sdk/keycal/README.md) left one o
 walking, firing and turning all worked (owner). This one adds the threes with UP; all five new ones worked there too (owner, same day).
 
 **Tearing.** The build before tore, a slanted edge best seen when the whole screen flashes (owner, 2026-12-25). Pictures now go out in the panel's own order, at a
-moment when its refresh does not cross them (`lcd::send_untorn`). In the emulator the picture is the same dot for dot and the frame rate about the same; not seen on the camera yet.
+moment when its refresh does not cross them (`lcd::send_untorn`). In the emulator the picture is the same dot for dot and the frame rate about the same; on the camera no
+tearing is left (owner, 2026-12-25).
 
 The build before **ran on the camera** (2026-12-24, launched over USB): a recorded game through E1M1 to E1M8 with its sound, five and a half minutes. The same day a build that plays itself
 (`make TOUR=20`, `firmware/port/tour.c` in the fork) went through all nine levels there, the secret one from E1M3 and back to E1M4, to the end of the episode, and a game was saved
