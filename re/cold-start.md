@@ -34,7 +34,30 @@ things: no delay of its own to copy. `cold::sensors_ready` waits for what is lef
 ## What was in doubt, and is right
 
 - **The clock**: the bootstrap leaves PLL1 at 144 MHz, `9800` = `701` and `9808` = `3fff`: one of the states `clock::start` accepts. No endless restart.
-- **The stack**: ours is our own. The bootstrap's is kept only for a return to the USB loader.
+- **The stack**: ours is our own. For the USB loader, see below.
+
+## To the USB loader after a start from the flash
+
+Seen on the camera (2026-12-25, twice, our application started from the flash, `tools/ramlaunch.py`): nothing on USB for six seconds, then a
+restart from the flash; the loader never answered. From RAM the same hand-over works.
+
+- The BootROM's stack is in the on-chip RAM (`0x4f6c` at reset, `0x104864`), with its variables from `0x4f74`. A program started over USB is
+  entered with that stack and gives it back.
+- The stock bootstrap copies the 256-byte page of that stack to on-chip RAM `0x1e6c` (first word: the pointer; bootstrap `0x340`, flash
+  `0x540`), takes its own at `0x023ffffc`, in the RAM chip, and when the application returns puts the page back and returns to the ROM on
+  the ROM's stack (`0x384`). That is how the stock firmware reaches the loader after command `0xDA`: it returns.
+- Our programs jump to the loader's entry instead, and gave it the stack they were entered with: after a start from the flash, the
+  bootstrap's. The loader begins by switching the clock away from PLL1 and back, with the counts of its waits kept in words of its stack
+  (`0x1044d8`, called from `0x104604`), and the RAM chip does not answer while the clock changes (`clock.rs`). **Read in the ROM; that this is what
+  stopped it is inferred, not seen.**
+- `end::to_loader` now takes the BootROM's stack back as the bootstrap would (`rom_stack`), when the one it was entered with is not in the
+  on-chip RAM; `0x4f6c` if the copy is not there. The former C SDK did the same on two sibling cameras (`re/soc/spi-boot-recovery.md`).
+- The emulator runs the loader the same with either stack, since its RAM always answers: it now says where the loader's stack is when the
+  loader is entered, and the suite `cold` (`leave`) fails on one outside the on-chip RAM. Not modelled: the RAM chip during a clock change,
+  a computer talking to the loader.
+- The flash's starter (`rust-sdk/flashboot`: BACK held, or a bad program) uses the same function, and so has the fault until it is built
+  again and written. With M held it enters the stock firmware with the loader's entry as return address and a stack in the RAM chip: `0xDA`
+  from there should fail the same way (inferred).
 - **The battery's calibration word** (`1fec`) is written by the bootstrap: a level is read after a cold start. The bootstrap also sets bits 16..20 of
   `8868`, from what is in the on-chip RAM or from the chip itself: a trim, not looked into.
 - **POWER still held from switching on** does not count for the 3 s that switch off: the key must have been up once (`apx/src/hold.rs`).

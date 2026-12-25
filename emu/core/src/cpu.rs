@@ -96,6 +96,18 @@ fn shift(kind: u32, a: u32, b: u32) -> u32 {
 }
 
 impl<H: Host> Emu<H> {
+    /// The BootROM's USB loader is entered (0x10385c). Its own stack is in the on-chip RAM, 0x4f6c at reset (0x104864), and the stock
+    /// bootstrap gives that stack back before the loader runs (flash 0x584). The loader first changes the clock, with the counts of its waits
+    /// in words of its stack (0x1044d8); what the RAM chip does meanwhile is not modelled. Entered with the bootstrap's stack, in the RAM
+    /// chip, it did not come up on the camera (2026-12-25).
+    fn loader_entered(&mut self, stack: u32) {
+        if (0x4000..=0x4f6c).contains(&stack) && stack & 3 == 0 {
+            elog!(self, "BootROM loader entered, stack {:08x}", stack);
+        } else {
+            elog!(self, "BootROM loader entered, stack {:08x}: PROBLEM, not the BootROM's own in the on-chip RAM; on the camera the loader does not come up", stack);
+        }
+    }
+
     /// Exception entry as the SDK's handlers expect it (sdk/src/exception.c): 16-byte slots at address = vector
     /// number, EPCR in SPR 0x40 (as measured for interrupts), EEAR in SPR 0x30. Returns false when no handler is installed
     /// (the emulator stops).
@@ -339,12 +351,18 @@ impl<H: Host> Emu<H> {
                     pc = r[9];
                     continue 'run;
                 }
+                if pc == ROM_LOADER {
+                    sync!();
+                    self.loader_entered(r[1]);
+                    reborrow!();
+                }
                 u32::from_le_bytes([self.rom[o], self.rom[o + 1], self.rom[o + 2], self.rom[o + 3]])
             } else {
                 sync!();
                 if pc == ROM_RETURN {
                     self.stop_reason = STOP_RETURN;
                 } else if pc == ROM_LOADER {
+                    self.loader_entered(r[1]);
                     self.stop_reason = STOP_LOADER;
                 } else if pc.wrapping_sub(ROM_BASE) < ROM_SIZE {
                     elog!(self, "jump into the BootROM at {:08x} from r9={:08x}", pc, r[9]);
