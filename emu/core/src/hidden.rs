@@ -1,6 +1,6 @@
 //! The hidden first KiB of the BootROM (re/bootrom-hidden.md), as instructions for the CPU to fetch. Loads read zeros there, as on the
 //! camera. MADE BY tools/hidden_rom.py from re/bootrom-hidden/listing.txt: change that, not this. Not a dump: each word is encoded
-//! from what it was seen to do on the camera.
+//! from what it was seen to do on the camera. BITS INFERRED: the effect was seen, the exact bits are guessed from the readable ROM.
 
 #[rustfmt::skip]
 pub static WORDS: [u32; 256] = [
@@ -25,16 +25,16 @@ pub static WORDS: [u32; 256] = [
     0x00000f53, // 100048 l.j 0x103d94
     0x00000000, // 10004c zero: l.j to itself
     0x0000120a, // 100050 l.j 0x104878
-    0x24000000, // 100054 l.rfe: goes where SPR 0x40 points, as an l.rfe of ours does (three addresses). Without that, runs entered here did not come back
-    0x15000000, // 100058 changes nothing and moves on to the next word: l.nop, or something with the same effect
+    0x24000000, // 100054 BITS INFERRED: l.rfe: goes where SPR 0x40 points, as an l.rfe of ours does (three addresses). Without that, runs entered here did not come back. Very likely word: 0x24000000
+    0x15000000, // 100058 BITS INFERRED: changes nothing and moves on to the next word: l.nop, or something with the same effect. Very likely word: 0x15000000
     0x00000000, // 10005c zero: l.j to itself
     0x00000045, // 100060 l.j 0x100174
     0x00000000, // 100064 zero: l.j to itself
     0x0000004c, // 100068 l.j 0x100198
     0x0400fb7b, // 10006c l.jal 0x13ee58 (one step lands there with r9 = 0x100070). Past the end of the ROM, so it makes no sense as code. The word is 0x0400fb7b
-    0x15000000, // 100070 changes nothing and moves on to the next word: l.nop, or something with the same effect
-    0x24000000, // 100074 l.rfe: goes where SPR 0x40 points, as an l.rfe of ours does (three addresses). Without that, runs entered here did not come back
-    0x15000000, // 100078 changes nothing and moves on to the next word: l.nop, or something with the same effect
+    0x15000000, // 100070 BITS INFERRED: changes nothing and moves on to the next word: l.nop, or something with the same effect. Plausible word: 0x15000000
+    0x24000000, // 100074 BITS INFERRED: l.rfe: goes where SPR 0x40 points, as an l.rfe of ours does (three addresses). Without that, runs entered here did not come back. Very likely word: 0x24000000
+    0x15000000, // 100078 BITS INFERRED: changes nothing and moves on to the next word: l.nop, or something with the same effect. Very likely word: 0x15000000
     0x00000000, // 10007c zero: l.j to itself
     0xd7e14ffc, // 100080 l.sw -4(r1),r9
     0xd7e10ff8, // 100084 l.sw -8(r1),r1

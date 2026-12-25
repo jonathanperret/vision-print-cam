@@ -127,16 +127,24 @@ fn the_key_routine_writes_the_registers_seen_on_the_camera() {
     run(&mut e, 0.01);
     assert_eq!((e.spr_peek(0x9268), e.spr_peek(0x9264), e.spr_peek(0x9000), e.stop_reason), (0x1234_5678, 0xeff4_3caf, 0x0111_50a4, STOP_RETURN));
 }
-/// As seen on the camera (re/bootrom-hidden/rfe.py): these two are an `l.rfe`, which goes where SPR 0x40 points, also outside an interrupt.
-/// 0x100070 does nothing and goes on to the second.
+/// As seen on the camera, with these three addresses (re/bootrom-hidden/rfe.py, regcmp.py): 0x100054 and 0x100074 are an `l.rfe`, which goes where
+/// SPR 0x40 points, also outside an interrupt; a run entered at 0x100070 passes into the second.
 #[test]
 fn the_words_at_100054_and_100074_are_l_rfe() {
-    for at in [0x54, 0x70, 0x74] {
-        let mut e = program(&[0xa960_1234, 0x4400_4800]); // l.ori r11,r0,0x1234; l.jr r9
-        e.enter(ROM_BASE + at, 0);
-        e.spr_poke(0x40, DDR_BASE);
-        run(&mut e, 0.01);
-        assert_eq!((e.r[11], e.stop_reason, e.spr_peek(0x40)), (0x1234, STOP_RETURN, stock::ROM_RESET));
+    for (from, path) in [(0x54, &[0x54][..]), (0x74, &[0x74]), (0x70, &[0x70, 0x74])] {
+        for to in [0x0220_0000, 0x0224_0000, 0x0218_0000] {
+            let mut e = program(&[]);
+            e.enter(ROM_BASE + from, 0);
+            e.spr_poke(0x40, to);
+            let mut went = Vec::new();
+            while went.last() != Some(&to) && went.len() < 5 {
+                went.push(e.pc);
+                e.run(e.cycles + 1);
+            }
+            std::println!("{:x} with SPR 40 = {to:x}: {went:x?}", ROM_BASE + from);
+            assert_eq!(went, path.iter().map(|o| ROM_BASE + o).chain([to]).collect::<Vec<_>>());
+            assert_eq!(e.spr_peek(0x40), stock::ROM_RESET);
+        }
     }
 }
 #[test]

@@ -4,7 +4,8 @@
     hidden_rom.py            writes it
     hidden_rom.py --check    says whether it is current (cargo test -p vpc-core runs this)
 
-The words are encoded from what each was seen to do on the camera; they are not a dump."""
+The words are encoded from what each was seen to do on the camera; they are not a dump. Of the five in INFERRED only the effect was seen:
+their bits are guessed."""
 import re
 import sys
 from pathlib import Path
@@ -13,8 +14,9 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 're/bootrom-hidden'
 OUT = ROOT / 'emu/core/src/hidden.rs'
 BASE, SIZE = 0x100000, 0x400
-NO_OPS = {0x100058, 0x100070, 0x100078}         # seen to change nothing: l.nop, or something with the same effect
-L_NOP = 0x15000000
+# INFERRED: the effect of these was seen on the camera, but it does not give every bit. The words are those the readable ROM uses for the same
+# (re/bootrom-hidden.md, "Exact words"): its one l.rfe in code, and all its l.nop. The weakest guess is 0x100070.
+INFERRED = {0x100054: 0x24000000, 0x100074: 0x24000000, 0x100058: 0x15000000, 0x100070: 0x15000000, 0x100078: 0x15000000}
 
 JUMPS = {'l.j': 0x00, 'l.jal': 0x01, 'l.bnf': 0x03, 'l.bf': 0x04}
 WITH_NUMBER = {'l.addi': 0x27, 'l.andi': 0x29, 'l.ori': 0x2a}
@@ -40,9 +42,6 @@ def encode(address, name, operands):
         away = int(a[0], 16) - address
         assert away % 4 == 0 and len(a) == 1
         return JUMPS[name] << 26 | away >> 2 & 0x3ffffff
-    if name == 'l.rfe':
-        assert not a
-        return 0x09 << 26
     if name == 'l.jr':
         return 0x11 << 26 | reg(a[0]) << 11
     if name == 'l.movhi':
@@ -87,9 +86,10 @@ def words():
         address, sure, text = int(m[1], 16), m[2], m[3]
         assert cand.C[address] == (text, {'sure': 'S', 'likely': 'L', 'open': 'O'}[sure]), f'listing.txt and cand.py differ at {address:x}'
         code = re.match(r'(l\.\w+)(?: (\S+))?', text)
-        if address in NO_OPS:
-            assert not code
-            found.append((address, L_NOP, sure, text))
+        if address in INFERRED:
+            word = INFERRED[address]
+            assert f'0x{word:08x}' in text, f'listing.txt gives another word at {address:x}'
+            found.append((address, word, sure, 'BITS INFERRED: ' + text))
         elif text.startswith('a zero word'):
             found.append((address, 0, sure, 'zero: l.j to itself'))
         else:
@@ -101,7 +101,7 @@ def words():
 def source():
     lines = ['//! The hidden first KiB of the BootROM (re/bootrom-hidden.md), as instructions for the CPU to fetch. Loads read zeros there, as on the',
              '//! camera. MADE BY tools/hidden_rom.py from re/bootrom-hidden/listing.txt: change that, not this. Not a dump: each word is encoded',
-             '//! from what it was seen to do on the camera.',
+             '//! from what it was seen to do on the camera. BITS INFERRED: the effect was seen, the exact bits are guessed from the readable ROM.',
              '',
              '#[rustfmt::skip]',
              f'pub static WORDS: [u32; {SIZE // 4}] = [']
