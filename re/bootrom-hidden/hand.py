@@ -79,7 +79,13 @@ def steps(p, a, over=None, fl=0, most=24, stop=lambda epc: False, log=True, scan
     out = []; last = None
     for k in range(most + 32):
         per, sled = 1 + k // 8, 7 - k % 8
+        pos = None
+        if log:
+            with open('history.jsonl', 'a+') as f:
+                f.seek(0, 2); pos = f.tell(); f.write(json.dumps(dict(t=time.strftime('%Y-%m-%d %H:%M:%S'), key=f'{a:x}/step', result='HANG', raw=f'{a:x} F{fl>>9} step {k} over {over}: did not come back')) + '\n')
         r = p.run(a, list(pre), period=per, sled=sled, flags=fl, scan=scan)
+        if pos is not None:
+            with open('history.jsonl', 'r+') as f: f.truncate(pos)          # it came back: the line written below takes its place
         if r.changed: p.fill()
         ref = list(pre); ref[9] = ref[9] or p.back
         d = ' '.join(f'r{i}={rn(r.regs[i])}' for i in range(32) if r.regs[i] != ref[i])

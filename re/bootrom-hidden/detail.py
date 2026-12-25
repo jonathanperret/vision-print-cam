@@ -72,7 +72,7 @@ def tries():
                 m=re.search(r': [0-9a-f]+@([0-9a-f]+)',e.get('raw',''))
                 if not m: continue
                 epc=int(m.group(1),16)
-            for x in ([a] if k!='ok' else covered(a,epc)):
+            for x in (e.get('through',[a]) if k!='ok' else covered(a,epc)):
                 c=n.setdefault(x,{'ok':0,'froze':0,'bad':0,'used':0,'cal':0}); c[k]+=1
                 if k!='bad' and e['t']<=settled.get(x,'2026-12-25 12:50'): c['used']+=1
         except Exception: pass

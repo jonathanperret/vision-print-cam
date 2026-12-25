@@ -3210,3 +3210,6 @@
 {"t": "2026-12-25 14:58:38", "key": "1002f4/step", "raw": "1002f4 one step and a long run: 50@1002f4 then 50@1002f4"}
 {"t": "2026-12-25 14:58:38", "key": "1002f8/step", "raw": "1002f8 one step and a long run: 50@1002f8 then 50@1002f8"}
 {"t": "2026-12-25 14:58:38", "key": "1002fc/step", "raw": "1002fc one step and a long run: 50@1002fc then 50@1002fc"}
+{"t": "2026-12-25 14:45:30", "key": "100070/step", "result": "HANG", "through": [1048688, 1048692], "raw": "second single step from 0x100070: executed 0x100070 then 0x100074; froze the camera, written to the history afterwards"}
+{"t": "2026-12-25 14:55:04", "key": "100070/step", "result": "HANG", "through": [1048688, 1048692], "raw": "second single step from 0x100070 (helper left running): executed 0x100070 then 0x100074; froze the camera, written to the history afterwards"}
+{"t": "2026-12-25 14:58:14", "key": "100070/step", "result": "HANG", "through": [1048688, 1048692], "raw": "long run from 0x100070 (my mistake in the zero-word check): executed 0x100070 then 0x100074; froze the camera, written to the history afterwards"}
