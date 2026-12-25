@@ -72,6 +72,23 @@ kernel's own loader (`rust-sdk/launcher/kernel/src/flash.rs`), with tables and r
 writing takes 38 s. **Not done**: a sweep over every point where the writing can stop, for the programs as built. The emulator does not show
 the battery or USB power measurement as the chip gives it.
 
+### The next update, prepared on 2026-12-25 and not installed
+
+`rust-sdk/camera-app/build/camera.elf`, build `4441dd8260715fb6`, in place of `532abc7204576650`. What it adds: the wait of a second at most before
+`APPS/autostart.elf`, which PRINT calls off; and the debug link's `call`. Packed 336,290 bytes of 344,064. **It needs the owner's yes.**
+
+1. Make the installer, in the folder of the repository (the build must be this very one: `flash_image.py` prints it):
+   `cargo vpc build rescue`; `python3 tools/flash_image.py --starter rust-sdk/flashboot/installed/flashboot.elf build rust-sdk/camera-app/build/camera.elf new.bin`;
+   `python3 tools/flash_image.py payload new.bin payload`; `FLASH_PAYLOAD=$PWD/payload cargo vpc build installer`: `rust-sdk/flashwrite/build/installer.elf`.
+   The same with the `camera.elf` of commit `a6eef71` gives the way back to the installed build. Have both ready, and on the card.
+2. On the card: `APPS/installer.elf`, and for an interruption `APPS/launcher.elf` and `re/video/MOV00001.AVI` as `VIDEO/MOV00001.AVI`. No `APPS/autostart.elf`.
+3. Cable in, camera on: Applications, `installer`, SHUTTER. It reads the flash twice and says what it will write: **"Our starter is in: an update of the
+   program", 86 sectors in 083000..0d7000**. Anything else: BACK. SHUTTER writes, about 7 s. "DONE, all read back", then POWER held 2 s.
+
+Written: 83 sectors, `0x083000..0x0d6000`, the first three twice. Nothing else: not the starter, the switch, the stock code, nor `0x1f8000..0x200000`.
+Emulator, from the installed build's own list, on a flash with the settings of the camera at hand: the flash is then the image, the
+settings and the album as before, and the new application starts; the installer of the old build then puts back every byte.
+
 ## The card start
 
 `tools/cardboot.py` puts our header above the card's own partition table in sector 0, the stock bootstrap in 1..16 and a program after it,

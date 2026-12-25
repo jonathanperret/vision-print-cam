@@ -82,6 +82,15 @@ write, since a program started from Applications is given the same stack as the 
 | L4 | To the loader | `.venv/bin/python tools/ramlaunch.py --who SESSION --what "loader fix" rust-sdk/demo/build/demo.elf` | **`1908:3319` usable within a second or two and the demo starts**: fixed. Six seconds of nothing and the flash's application again: not this cause |
 | L5 | Without the fix, as a control | power off and on, then L4 at once | fails as on 2026-12-25 |
 
+## The update with the wait before autostart.elf (background: `re/flash-replacement.md`, "The next update")
+
+| # | What | How | Tells |
+|---|---|---|---|
+| U1 | From RAM, `camera.elf` build `4441dd8260715fb6` | menu, a photo, a program started and left, switched off | the update as a whole; the wait itself ran on the camera in another build of the same sources (10 times out of 10) |
+| U2 | From RAM, a card with `APPS/autostart.elf` | started alone; with PRINT held; `tools/camtest.py --who SESSION stay` | program; menu; menu |
+| U3 | Installed | the starter's time comes before the wait: PRINT held at power-on, POWER let go at once | menu; with POWER held too, PRINT is not seen and the program starts |
+| U4 | Installed, that card | cable plugged in with the camera off; the program left with POWER; switched off, then POWER | program; menu; program again |
+
 ## Back to the launcher
 
 L1 to L3 done, 2026-12-24, launcher build `25937a2b927931bd` (owner): what was tried is in `rust-sdk/launcher/README.md`. Not tried: `previewr` and `devices`,
