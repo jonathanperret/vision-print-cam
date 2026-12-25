@@ -10,19 +10,26 @@ Python standard library only. Stop it with Ctrl-C.
 import argparse
 import hashlib
 import os
+import subprocess
 import sys
+import tempfile
+import threading
 import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 WEB = Path(__file__).resolve().parent / "web"
+DOCS = WEB.parent.parent / "docs"
+REFERENCE = Path(tempfile.mkdtemp(prefix="vpc-reference-")) / "hardware"   # made from DOCS
 POLL_SECONDS = 0.3
 
 
-def fingerprint() -> str:
-    """Changes when any file under web/ is added, removed, resized or touched."""
+def fingerprint(tree=None) -> str:
+    """Changes when any file under `tree` (by default web/, and the reference's pages) is added, removed, resized or touched."""
+    if tree is None:
+        return fingerprint(WEB) + fingerprint(REFERENCE)
     h = hashlib.sha1()
-    for folder, folders, names in os.walk(WEB):
+    for folder, folders, names in os.walk(tree):
         folders.sort()
         for name in sorted(names):
             if name.startswith("."):
@@ -32,8 +39,20 @@ def fingerprint() -> str:
                 st = os.stat(path)
             except OSError:
                 continue
-            h.update(f"{os.path.relpath(path, WEB)}\0{st.st_size}\0{st.st_mtime_ns}\n".encode())
+            h.update(f"{os.path.relpath(path, tree)}\0{st.st_size}\0{st.st_mtime_ns}\n".encode())
     return h.hexdigest()[:16]
+
+
+def make_reference():
+    """Makes the hardware reference's pages, again each time a file of docs/ changes."""
+    last = None
+    while True:
+        now = fingerprint(DOCS)
+        if now != last:
+            last = now
+            done = subprocess.run([sys.executable, DOCS / "web/build.py", REFERENCE], capture_output=True, text=True)
+            print("hardware reference: " + ((done.stdout or done.stderr).strip().splitlines() or ["?"])[-1], file=sys.stderr)
+        time.sleep(POLL_SECONDS)
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -43,6 +62,11 @@ class Handler(SimpleHTTPRequestHandler):
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(WEB), **kwargs)
+
+    def translate_path(self, path):
+        if path.split("?")[0].startswith("/hardware/"):
+            return super().translate_path(path).replace(str(WEB), str(REFERENCE.parent), 1)
+        return super().translate_path(path)
 
     def end_headers(self):
         self.send_header("Cache-Control", "no-store")
@@ -92,6 +116,7 @@ def main():
     for needed, hint in (("vpc.wasm", "./build-web.sh"), ("assets", "./copy-assets.sh")):
         if not (WEB / needed).exists():
             print(f"note: web/{needed} is missing: run {hint}", file=sys.stderr)
+    threading.Thread(target=make_reference, daemon=True).start()
     server = Server(("127.0.0.1", args.port), Handler)
     print(f"serving {WEB} at http://127.0.0.1:{args.port}/  (reloads the page when a file changes; Ctrl-C to stop)", file=sys.stderr)
     try:

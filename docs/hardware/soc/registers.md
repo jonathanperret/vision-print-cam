@@ -119,10 +119,10 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 
 | Register | What | Seen | Used by | Known |
 |---|---|---|---|---|
-| `8900`, `8910`, `8920` | **Control**: 0 on, 1 done, 3 written 1 acknowledges | – | R rw, S rw | F, M · [romread](../../../rust-sdk/romread) |
-| `8904`, `8914`, `8924` | Source address | – | R w, S w | F, M · [romread](../../../rust-sdk/romread) |
-| `8908`, `8918`, `8928` | Destination address | – | R w, S w | F, M · [romread](../../../rust-sdk/romread) |
-| `890c`, `891c`, `892c` | Length in bytes less one; **starts the copy** | – | R w, S w | F, M · [romread](../../../rust-sdk/romread) |
+| `8900`, `8910`, `8920` | **Control**: 0 on, 1 done, 3 written 1 acknowledges | – | R rw, S rw | F, M · [cpu.md](../../../re/cpu.md) |
+| `8904`, `8914`, `8924` | Source address | – | R w, S w | F, M · [cpu.md](../../../re/cpu.md) |
+| `8908`, `8918`, `8928` | Destination address | – | R w, S w | F, M · [cpu.md](../../../re/cpu.md) |
+| `890c`, `891c`, `892c` | Length in bytes less one; **starts the copy** | – | R w, S w | F, M · [cpu.md](../../../re/cpu.md) |
 
 ## Time stamp block and rotation engine (`0x8980`–`0x89a8`)
 

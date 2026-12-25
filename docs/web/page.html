@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="{{ROOT}}/reference.css">
+<script type="module" src="{{ROOT}}/search.js" data-root="{{ROOT}}"></script>
+</head>
+<body>
+<header>
+  <button id="menubutton" aria-expanded="false" aria-controls="menu">Menu</button>
+  <a class="home" href="{{ROOT}}/index.html">Camera 211646 <span>hardware reference</span></a>
+  <div class="search" role="search">
+    <input id="search" type="search" placeholder="Register or word: 8840, backlight" aria-label="Search the reference" autocomplete="off" spellcheck="false">
+    <ol id="found" hidden></ol>
+  </div>
+  <a class="emulator" href="{{ROOT}}/../">Emulator</a>
+</header>
+<div class="columns">
+  <nav id="menu" aria-label="Pages">{{MENU}}</nav>
+  <main>
+{{BODY}}
+    <p class="source"><a href="{{SOURCE}}">This page's source on GitHub</a></p>
+  </main>
+  {{CONTENTS}}
+</div>
+</body>
+</html>

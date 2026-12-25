@@ -223,7 +223,8 @@ The page runs the first program of its list (`PROGRAMS` in [web/app.js](web/app.
 
 The server binds to 127.0.0.1 only, sends `.wasm` as `application/wasm`, disables caching, and **reloads the page by itself when
 any file under `web/` changes** (also after `./build-web.sh`): `/__reload` is a server-sent event stream giving a fingerprint of the
-tree, and the page reloads when it changes. The page also works from any other static server (without the reload).
+tree, and the page reloads when it changes. The hardware reference is at `/hardware/` when the Python that runs the server has `../docs/web/requirements.txt`, made again and
+reloaded when a file of `docs/` changes. The page also works from any other static server (without the reload).
 
 If `web/assets/` is empty, the page says so and asks for `./copy-assets.sh`.
 
@@ -241,6 +242,8 @@ lost at "Restart". A program without `card` has no card; if one of the files can
 The page is at https://code.jonathanperret.net/vision-print-cam/. `.github/workflows/pages.yml` republishes it on every push to main (and
 on demand, `gh workflow run pages.yml`) with GitHub's Pages actions: it builds `vpc.wasm`, and takes everything else from this repository:
 the page files, the programs (the `.elf` files `copy-assets.sh` names), the stock firmware dump and `web/camera.png`. `assemble-site.sh` lists the files.
+The hardware reference is published with it, at https://code.jonathanperret.net/vision-print-cam/hardware/: `../docs/web/build.py` makes its pages from `docs/hardware/`, and
+a link there that leads nowhere stops the publishing.
 Until 2026-12-23 the built page was kept in a `gh-pages` branch.
 
 ### Keys
