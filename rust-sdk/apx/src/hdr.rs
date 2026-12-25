@@ -20,6 +20,8 @@ const SMALL: usize = SW * SH;
 const RADIUS: usize = 8;
 const EDGE: u32 = 5852;
 const SIDE: u32 = 2 * RADIUS as u32 + 1;
+/// The least range of sums spread over the brightness.
+const NARROW: i32 = 230;
 
 pub struct Shot<'a> {
     pub luma: &'a [u8],
@@ -240,8 +242,12 @@ pub fn merge(luma: &mut [u8], chroma: &mut [u8], others: [Shot<'_>; 2], waiting:
         let mut seen = 0;
         counts.iter().position(|n| { seen += n; seen > goal }).unwrap_or(765) as i32
     };
-    let low = quantile(SMALL as u32 / 50).min(230);
-    let high = quantile(SMALL as u32 * 49 / 50).max(459);
+    // (NARROW, where the base is strengthened as much as the detail): that one is widened around its middle, so that a dim room, whose shots
+    // are all short of light, does not come out darker than an ordinary photo; what is black stays so
+    let (low, high) = (quantile(SMALL as u32 / 50), quantile(SMALL as u32 * 49 / 50));
+    let more = (NARROW - (high - low)).max(0);
+    let low = (low - more / 2).clamp(0, 765 - NARROW);
+    let high = high.max(low + NARROW);
     // for each base: the brightness given, in sixteenths. The base takes 65 % of the brightness, around the middle
     let mut spread = [0i32; 768];
     for (base, s) in spread.iter_mut().enumerate() {
@@ -342,6 +348,16 @@ mod tests {
             let (rim, inside) = (mean(&luma, 382..405, 100..310), mean(&luma, 428..451, 100..310));
             assert!((rim - inside).abs() < 25.0, "rim {rim}, inside {inside}");
         }
+    }
+
+    /// A dim room with little contrast: the longest shot is an ordinary photo, the others are darker. The result is not darker than it.
+    #[test]
+    fn a_dim_room() {
+        let shot = |less: f32| (0..W * H).map(|i| (255.0 * ((0.2 + 0.08 * f32::sin((i % W) as f32 / 90.0)) / less).powf(1.0 / 2.2)) as u8).collect::<Vec<u8>>();
+        let (long, mut luma, short, grey) = (shot(1.0), shot(4.0), shot(16.0), vec![128u8; W * H / 2]);
+        merge(&mut luma, &mut grey.clone(), [Shot { luma: &long, chroma: &grey }, Shot { luma: &short, chroma: &grey }], &mut || ());
+        let (ordinary, merged) = (mean(&long, 0..W, 0..H), mean(&luma, 0..W, 0..H));
+        assert!((ordinary - 10.0..ordinary + 45.0).contains(&merged), "{ordinary} {merged}");
     }
 
     #[test]
