@@ -90,4 +90,5 @@ version = "0.1.0"
 dependencies = [
  "apx",
  "embedded-graphics",
+ "jt5295",
 ]

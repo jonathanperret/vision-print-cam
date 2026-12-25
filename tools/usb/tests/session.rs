@@ -33,6 +33,9 @@ const CASES: &[Case] = &[
 ];
 const DUMP: Case = ("camdump", Mode::Stock, &["camdump"]);
 
+/// One test at a time: a broker that starts narrows the umask of the whole process for a moment, and what another test makes just then is closed to it.
+static ALONE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 struct Folder(PathBuf);
 impl Folder {
     fn new() -> Folder {
@@ -203,6 +206,7 @@ fn check(case: Case, done: &Done) {
 
 #[test]
 fn the_calls_are_those_of_the_python_tools() {
+    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     let folder = Folder::new();
     let file = folder.0.join("test.elf");
     std::fs::write(&file, program()).unwrap();
@@ -216,6 +220,7 @@ fn the_calls_are_those_of_the_python_tools() {
 #[test]
 #[ignore = "needs the Python tools, pyusb and apxtool"]
 fn python_side_by_side() {
+    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     let folder = Folder::new();
     let made = folder.0.join("test.elf");
     std::fs::write(&made, program()).unwrap();
@@ -243,6 +248,7 @@ fn python_side_by_side() {
 
 #[test]
 fn a_camera_claimed_by_another_is_left_alone() {
+    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     let folder = Folder::new();
     let (camera, file) = (Shared::new(Mode::Stock), folder.0.join("test.elf"));
     std::fs::write(&file, program()).unwrap();
@@ -256,6 +262,7 @@ fn a_camera_claimed_by_another_is_left_alone() {
 
 #[test]
 fn the_broker_refuses_nonsense_and_goes_on() {
+    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     use std::io::{BufRead, BufReader, Write};
     use std::os::unix::fs::PermissionsExt;
     let folder = Folder::new();

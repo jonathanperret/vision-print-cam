@@ -45,9 +45,10 @@ pub enum Refused {
     Failed(CardError),
 }
 
-/// Room for photos not yet written, on the heap: ten of 64 KB, about fifteen as they mostly are. The rest of the heap is for
-/// the camera's second 640 x 480 picture, the video recorder's buffers, the microphone and play back's picture (761 KB).
-const QUEUE_BYTES: usize = 640 * 1024;
+/// Room for photos not yet written, on the heap: nine of 64 KB, about thirteen as they mostly are. The rest of the heap is for
+/// the camera's second 640 x 480 picture, the video recorder's buffers, the microphone, play back's picture (761 KB) and the
+/// debug link's copy of the screen (115 KB): all of them must fit.
+const QUEUE_BYTES: usize = 576 * 1024;
 /// The card's transfers like their alignment.
 #[repr(C, align(32))]
 #[derive(Clone, Copy)]
@@ -370,6 +371,39 @@ impl Store {
             all.sort_by_cached_key(|i| (number(&i.name), i.name.to_ascii_uppercase()));
             Ok(all)
         })
+    }
+
+    /// The names of the files in `/APPS`.
+    pub fn programs(&mut self) -> Result<Vec<String>, CardError> {
+        self.with(|card| {
+            let entries = match card.read_dir("/APPS") {
+                Ok(entries) => entries,
+                Err(CardError::NotFound) => return Ok(Vec::new()),
+                Err(e) => return Err(e),
+            };
+            entries.filter(|e| !e.as_ref().is_ok_and(|e| e.is_dir)).map(|e| e.map(|e| e.name)).collect()
+        })
+    }
+
+    /// The beginning of a file of `/APPS`, as much as `to` holds.
+    pub fn front(&mut self, name: &str, to: &mut [u8]) -> Option<usize> {
+        self.with(|card| {
+            let mut f = card.open(&format!("/APPS/{name}"))?;
+            let mut read = 0;
+            while read < to.len() {
+                match f.read(&mut to[read..])? {
+                    0 => break,
+                    n => read += n,
+                }
+            }
+            Ok(read)
+        })
+        .ok()
+    }
+
+    /// Lets go of the card, for someone else to use it. Not while [`Store::saving`].
+    pub fn release(&mut self) {
+        (self.card, self.next) = (None, None);
     }
 
     /// The card and the codec together, to play a film with.

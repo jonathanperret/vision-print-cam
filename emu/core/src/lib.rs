@@ -12,6 +12,7 @@ use alloc::vec;
 use alloc::vec::Vec;
 use core::fmt;
 
+pub mod cache;
 mod cpu;
 #[path = "../../../rust-sdk/launcher/kernel/src/elf.rs"]
 mod elf;
@@ -24,6 +25,7 @@ pub mod launch;
 mod panel;
 mod soc;
 pub mod stock;
+pub use stock::ROM_SD_BOOT;
 mod usbhost;
 
 pub use usbhost::{UsbLeave, UsbResults};
@@ -208,6 +210,8 @@ pub struct Emu<H: Host> {
     pub(crate) reserved: u32,
     pub(crate) icache: cpu::Cache,
     pub(crate) dcache: cpu::Cache,
+    /// What the caches hold (cache.rs); `None`: the CPU sees the RAM.
+    pub(crate) contents: Option<Box<cache::Contents>>,
     pub(crate) memory: (u64, u64, u32),
     pub(crate) ddr: Box<[u8; DDR_SIZE as usize]>,
     pub(crate) sram: Box<[u8; SRAM_SIZE as usize]>,
@@ -325,6 +329,7 @@ impl<H: Host> Emu<H> {
             reserved: u32::MAX,
             icache: cpu::Cache::new(),
             dcache: cpu::Cache::new(),
+            contents: None,
             memory: (0, 0, 0),
             ddr: boxed(0u8),
             sram: boxed(0u8),
@@ -452,6 +457,62 @@ impl<H: Host> Emu<H> {
             Region::Rom => None,
             Region::Extra => Some(&mut self.extra[o..o + n]),
         }
+    }
+    /// The caches hold their contents from now on, empty.
+    pub fn enable_cache_contents(&mut self) {
+        self.contents = Some(Box::new(cache::Contents::EMPTY));
+    }
+    /// Memory as the CPU sees it: what it stored and is still in the data cache included.
+    pub fn mem_seen(&self, a: u32, n: u32) -> Option<Vec<u8>> {
+        let mut bytes = self.mem(a, n)?.to_vec();
+        if let (Some(c), true) = (&self.contents, a >= DDR_BASE) {
+            c.overlay(a, &mut bytes);
+        }
+        Some(bytes)
+    }
+    /// A DMA is about to read the RAM here: is something the program stored still in the data cache?
+    pub(crate) fn dma_reads(&mut self, what: &str, a: u32, n: u32) {
+        if let Some(at) = self.contents.as_ref().and_then(|c| c.unwritten(a, n)) {
+            if self.log_once(47, at >> 8) {
+                elog!(self, "NOT WRITTEN BACK: {} reads {:08x} + {:x}, and {:08x} is still in the data cache", what, a, n, at);
+            }
+        }
+    }
+    /// Before a program is loaded: the RAM and the caches as the running stock firmware (`before`) leaves them. The BootROM's loader touches no
+    /// cache register (none in its dump), so the caches are still on.
+    pub fn launched_from(&mut self, before: &Emu<H>) {
+        self.ddr = before.ddr.clone();
+        self.contents = before.contents.clone();
+        for s in [0x1800, 0x1808, 0x2000] {
+            self.sprv[s] = before.sprv[s];
+        }
+        if let Some((code, data, changed)) = self.contents.as_ref().map(|c| c.held()) {
+            elog!(self, "launched from the running firmware: {} code lines of its own, {} data lines, {} of these not in the RAM", code, data, changed);
+        }
+    }
+    /// A piece of a program put in RAM as the loader does: by stores, through the data cache if it is on (**inferred**). False when outside the memory.
+    pub fn upload(&mut self, a: u32, bytes: &[u8]) -> bool {
+        let cached = self.sprv[0x1800] & 1 != 0 && a >= DDR_BASE;
+        if self.mem(a, bytes.len() as u32).is_none() {
+            return false;
+        }
+        match self.contents.as_mut().filter(|_| cached) {
+            Some(c) => {
+                for (i, b) in bytes.iter().enumerate() {
+                    c.store(a + i as u32, core::slice::from_ref(b), &mut self.ddr[..]);
+                }
+                // tools/ramlaunch.py reads the piece back, then 8 KB from the RAM's start before the jump: all of it has reached the RAM by then
+                for at in (a..a + bytes.len() as u32).chain(DDR_BASE..DDR_BASE + 0x2000).step_by(16) {
+                    c.load(at & !15, 4, &mut self.ddr[..]);
+                }
+            }
+            None => {
+                if let Some(to) = self.mem_mut(a, bytes.len() as u32) {
+                    to.copy_from_slice(bytes);
+                }
+            }
+        }
+        true
     }
     /// The whole 4 MiB of DDR RAM.
     pub fn ddr(&self) -> &[u8] {

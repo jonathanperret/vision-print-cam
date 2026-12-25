@@ -56,7 +56,7 @@ impl<H: Host> Emu<H> {
             self.stop_reason = STOP_WDT_EXPIRED;
         }
     }
-    fn set_cpu_hz(&mut self, hz: u32) {
+    pub(crate) fn set_cpu_hz(&mut self, hz: u32) {
         self.base_ps = self.now_ps();
         self.base_cycles = self.cycles;
         self.cpu_hz = hz;
@@ -80,6 +80,9 @@ impl<H: Host> Emu<H> {
         for (s, v) in SEEN {
             self.sprv[s] = v;
         }
+        // Not in that log: the sensors' supply and the printer's pins, as the stock boot leaves them (traced in this emulator, re/cold-start.md).
+        self.sprv[0x8868] = 0x0440da2e;
+        self.sprv[0x8380] = 0x288;
         // What sdk/src/clock.c requires of a USB launch ("loader-96"): the 96 MHz PLL pair and the timer set-up.
         self.sprv[0x8858] = 0x1623;
         self.sprv[0x885c] = 0x0b71b000;
@@ -256,6 +259,11 @@ impl<H: Host> Emu<H> {
         let (w, h, pitch, cpitch) = (w as usize, h as usize, pitch as usize, cpitch as usize);
         // The chroma row is read up to column w-1 even when its pitch is shorter (the C code does the same through a
         // raw pointer); a read past the end of the memory area gives 0 here.
+        for ((region, at), length) in [(&luma, pitch * ph as usize), (&chroma, cpitch * (ph as usize / 2))] {
+            if matches!(region, Region::Ddr) {
+                self.dma_reads("screen", crate::DDR_BASE + *at as u32, length as u32);
+            }
+        }
         let mut line = [0u16; 1024];
         let mut y = 0;
         while y < h && sent.wrapping_add(2) <= bytes {
@@ -425,6 +433,7 @@ impl<H: Host> Emu<H> {
                     self.audio_stop_playing();
                 } else {
                     let address = self.aq[0].0.wrapping_add(self.a_position.wrapping_mul(2));
+                    self.dma_reads("sound", address, 2);
                     if let Some(p) = self.mem(address, 2) {
                         sample = i16::from_le_bytes([p[0], p[1]]);
                     }
@@ -770,14 +779,35 @@ impl<H: Host> Emu<H> {
             0x2008 => {
                 self.sprv[i] = v;
                 self.icache.drop_all();
+                if let Some(c) = self.contents.as_mut() {
+                    // seen to work with the cache off (re/cpu.md); with it on: not tried, taken to do nothing
+                    if self.sprv[0x2000] & 1 == 0 {
+                        c.drop_code();
+                    } else if self.log_once(44, self.pc) {
+                        elog!(self, "the instruction cache told to forget its lines while it is on: does nothing (inferred)");
+                    }
+                }
                 return;
             }
-            0x181c | 0x180c | 0x1814 => {
-                // cache maintenance: the RAM is always up to date here, only the time of the next accesses changes
+            0x181c | 0x180c | 0x1814 | 0x1804 => {
+                // without the caches' contents the RAM is always up to date, and only the time of the next accesses changes
                 self.sprv[i] = v;
+                let lines = (self.sprv[0x181c] & 0xffff) + 1;
                 if s == 0x1814 {
-                    let lines = (self.sprv[0x181c] & 0xffff) + 1;
                     self.dcache.drop_range(v, lines);
+                }
+                let what = match s {
+                    0x180c => crate::cache::Range::WriteBack,
+                    0x1814 => crate::cache::Range::Flush,
+                    0x1804 => crate::cache::Range::Drop,
+                    _ => return,
+                };
+                let lost = self.contents.as_ref().filter(|_| s == 0x1804).and_then(|c| c.unwritten(v, lines * 16 - (v & 15)));
+                if let (Some(at), true) = (lost, self.log_once(48, self.pc ^ lost.unwrap_or(0) >> 8)) {
+                    elog!(self, "changed lines dropped: {:08x} + {:x}, from {:08x} (r9={:08x})", v, lines * 16, at, self.r[9]);
+                }
+                if let Some(c) = self.contents.as_mut() {
+                    c.range(what, v, lines, &mut self.ddr[..]);
                 }
                 return;
             }

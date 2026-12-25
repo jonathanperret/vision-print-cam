@@ -1,4 +1,5 @@
-//! The menu's side of the kernel (../kernel): the card, its files, and starting a program.
+//! The menu's side of the kernel (../kernel): the card, its files, and starting a program. The camera application (../../camera-app) uses
+//! this file too: it is the one place where a program is started.
 #[path = "../kernel/src/api.rs"]
 mod api;
 use alloc::string::String;
@@ -38,7 +39,6 @@ extern "C" fn idle() {
 
 /// Starts the card and chooses a folder of its root.
 pub fn mount(folder: &str) -> Result<(), Error> {
-    service::on_stop(card_off);
     result(unsafe { kernel_mount(idle) })?;
     result(unsafe { kernel_open_folder(folder.as_ptr(), folder.len()) })
 }
@@ -108,15 +108,16 @@ impl Check {
 
 /// Whether the card is to stay on when everything else is put away.
 static STARTING: Global<bool> = Global::new(false);
-fn card_off() {
+pub fn card_off() {
     if !STARTING.get() {
         unsafe { kernel_card_off() }
     }
 }
 
-/// Puts away what only the menu knows how to, then lets the kernel replace the menu by the program.
-pub fn start(_: Good) -> ! {
+/// Puts away what only the menu knows how to, then lets the kernel replace the menu by the program. `home`: what comes after it, 0 the
+/// launcher (../kernel/src/record.rs).
+pub fn start(_: Good, home: u32) -> ! {
     STARTING.set(true);
     end::stop(); // the menu has no file open that could refuse
-    unsafe { kernel_start(rt::loader_stack()) }
+    unsafe { kernel_start(rt::loader_stack(), home) }
 }

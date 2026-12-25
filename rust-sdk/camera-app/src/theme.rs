@@ -172,18 +172,20 @@ impl Tile<'_> {
         };
         round(f, on, x, y, w, h, 16);
         picture(f, inside, self.picture, 48, x + (w - 48) / 2, y + (h - 48 - 28) / 2 + 2);
-        // the same letters everywhere; a long word is set a little closer
-        let width = ui::width(&font::TEXT, self.name);
+        // the same letters everywhere; a long word is set a little closer, and smaller in the narrow tiles of a menu of seven
+        let letters = self.name.chars().count() as i32 - 1;
+        let font = if ui::width(&font::TEXT, self.name) - letters > w - 2 { &font::SMALL } else { &font::TEXT };
+        let width = ui::width(font, self.name);
         let ny = y + h - 30;
         if width <= w - 4 {
-            centred(f, inside, &font::TEXT, self.name, x + w / 2, ny);
+            centred(f, inside, font, self.name, x + w / 2, ny);
         } else {
-            let mut at = x + (w - width + self.name.chars().count() as i32 - 1) / 2;
+            let mut at = x + (w - width + letters) / 2;
             for c in self.name.chars() {
                 let mut one = [0; 4];
                 let one = c.encode_utf8(&mut one);
-                text(f, inside, &font::TEXT, one, at, ny);
-                at += ui::width(&font::TEXT, one) - 1;
+                text(f, inside, font, one, at, ny);
+                at += ui::width(font, one) - 1;
             }
         }
     }

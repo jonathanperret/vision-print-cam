@@ -30,7 +30,7 @@ jobs:
       fail-fast: false
       matrix:
         # `tests`: those that run on this computer. The others are suites of tools/checks.sh, in shares of about the same length.
-        part: ${{ fromJSON(inputs.suites && '["asked"]' || '["tests", "camera-app drive pagaille pd1000 wasm browser", "launcher devices windup demo"]') }}
+        part: ${{ fromJSON(inputs.suites && '["asked"]' || '["tests", "camera-app drive pagaille pd1000 wasm browser", "launcher devices windup demo cold"]') }}
     steps:
       - uses: actions/checkout@v7
 
