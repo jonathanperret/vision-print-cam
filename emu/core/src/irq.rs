@@ -108,12 +108,26 @@ impl Irq {
     }
 }
 
+/// Lines pending whatever a program does: 12, whose block is not known (measured in our programs, the ADC on, off and without its clock, 2026-12-25).
+/// The camera had 5 (power chip) and 6 (loudspeaker) pending as well at that moment; not here.
+pub(crate) const ALWAYS: u32 = 1 << 12;
+
+/// 0x480c for the lines pending and let through: the lowest of vector 0x50 in bits 0..4, of 0x80 in 16..20.
+pub(crate) fn number(pending: u32, route: u32) -> u32 {
+    let first = |m: u32| if m == 0 { 0 } else { m.trailing_zeros() };
+    first(pending & !route) | first(pending & route) << 16
+}
+
 /// Line n's timer registers (control, count, reload), or None for timer 0, which soc.rs models.
 fn timer_of(s: u32) -> Option<usize> {
     (0x9810..=0x983c).contains(&s).then(|| ((s - 0x9800) >> 4) as usize)
 }
 
 impl<H: Host> Emu<H> {
+    /// 0x480c without the interrupt model (nothing is delivered then).
+    pub(crate) fn idle_irq_number(&self) -> u32 {
+        number(ALWAYS & self.sprv[0x4800], self.sprv[0x4804])
+    }
     fn irq_timer_update(&mut self, n: usize) {
         let now = self.now_ps();
         let (ctl, period) = (self.sprv[0x9800 + 0x10 * n], self.sprv[0x9808 + 0x10 * n] as u64);
@@ -133,7 +147,7 @@ impl<H: Host> Emu<H> {
         t.count = (c % (period + 1)) as u32;
     }
     fn irq_pending(&mut self) -> u32 {
-        let mut lines = 0;
+        let mut lines = ALWAYS;
         for n in 1..4 {
             self.irq_timer_update(n);
             lines |= (self.irq.as_ref().unwrap().timers[n].pending as u32) << n;
@@ -149,9 +163,8 @@ impl<H: Host> Emu<H> {
         match s {
             0x480c => {
                 let (pending, route) = (self.irq_pending(), self.sprv[0x4804]);
-                let first = |m: u32| if m == 0 { 0 } else { m.trailing_zeros() };
                 let served = serving(self.irq.as_ref()?.entries.iter().map(|e| e.vector));
-                Some(first(pending & !route) | first(pending & route) << 16 | served)
+                Some(number(pending, route) | served)
             }
             0x18 => Some(self.sprv[0x18] & !0x600 | (self.f as u32) << 9 | (self.cy as u32) << 10),
             _ if s & 0xf == 4 && timer_of(s).is_some() => {

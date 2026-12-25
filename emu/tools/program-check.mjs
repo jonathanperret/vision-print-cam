@@ -11,7 +11,7 @@ import { Vpc, KEY_NAMES, STOP_NAMES } from "../web/vpc.js";
 const root = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const wasm = readFileSync(join(root, "emu", "web", "vpc.wasm"));
 // steps: at `at` emulated seconds the console has said `says` since the step before, and the picture is a new one with more than `lit`
-// pixels that are not black. keys: at:NAME:seconds, as vpcemu's --key. card: path on the memory card -> file (none: no card).
+// pixels that are not black. keys: at:NAME:seconds, as vpcemu's --key. values: whose keys (setKeys in vpc.js). card: path on the memory card -> file (none: no card).
 const RUNS = [
     { name: "Rust example", file: "rust-sdk/example/build/hello.elf", keys: "3:SHUTTER:0.3", steps: [
         { at: 2.9, says: "HELLO-RUST: idle", lit: 20000, what: "runs and draws its picture" },
@@ -31,6 +31,8 @@ const RUNS = [
         { at: 6.5, says: "camera: 2 applications", lit: 20000, what: "Applications lists the two games of its card" },
         { at: 14, says: "DRIVE: build", lit: 20000, what: "SHUTTER starts the first of them" },
         { at: 25, says: "camera: build", lit: 20000, what: "POWER held comes back to the camera" }] },
+    { name: "Key measurement, the second camera's keys", file: "rust-sdk/keymeasure/build/keys.elf", keys: "1:UP:6", values: "second", steps: [
+        { at: 6, says: "KM NOTHING 133 133", lit: 1000, what: "reads UP as on that camera (it asks for no key: UP is what it finds)" }] },
     { name: "DOOM", file: "doom/image/doom.elf", keys: "4:SHUTTER:0.2 5:SHUTTER:0.2 6:SHUTTER:0.2 7:SHUTTER:0.2",
         card: { "APPS/doom.wad": "doom/image/doom.wad" }, steps: [
         { at: 3.9, says: "bytes always loaded", lit: 20000, what: "reads its data from the card and shows the title" },
@@ -38,10 +40,11 @@ const RUNS = [
 ];
 
 let failures = 0;
-for (const { name, file, card = {}, keys, steps } of RUNS) {
+for (const { name, file, card = {}, keys, values, steps } of RUNS) {
     const vpc = await Vpc.load(wasm);
     vpc.addFile("program.elf", readFileSync(join(root, file)));
     for (const [path, source] of Object.entries(card)) vpc.addCardFile(path, readFileSync(join(root, source)));
+    if (values) { vpc.setLadder("own"); vpc.setKeys(values); }
     vpc.launch();
     for (const k of keys.split(" ")) { const [at, key, d] = k.split(":"); vpc.scriptKey(Number(at), Number(d), KEY_NAMES.indexOf(key)); }
     let before = vpc.hash(0);

@@ -42,6 +42,16 @@ pub fn linked(linked: &Linked, whole_program: bool) -> Result {
         if names.is_empty() { Ok(()) } else { Err(format!("{what}: {}", names.into_iter().take(12).collect::<Vec<_>>().join(", "))) }
     };
     named("undefined names", &|s| s.undefined && !s.weak && !s.name.is_empty())?;
+    // Code that runs from on-chip RAM is not there before `main`: the start-up, which waits and prints, must not need it. The first crate in
+    // Rust's name of a function says whose it is; emu/cli/src/bin/code-order.rs chooses by the same rule.
+    let early = |name: &str| {
+        let Some((_, rest)) = name.strip_prefix("_R").and_then(|n| n.split_once("Cs")).and_then(|(_, n)| n.split_once('_')) else { return true };
+        let krate = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+        ["core", "alloc", "compiler_builtins", "jt5295"].iter().any(|k| krate.starts_with(k)) || name.contains("6jt5295")
+    };
+    named("in on-chip RAM (code-inside.ld), but the start-up may call them", &|s| {
+        s.size != 0 && s.section.is_some_and(|n| linked.sections[n].name == ".internal") && early(&s.name)
+    })?;
     named("names of the C SDK", &|s| s.name.starts_with("apx_"))
 }
 

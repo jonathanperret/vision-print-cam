@@ -14,6 +14,8 @@ const BLOCK: usize = 4096;
 
 #[repr(C, align(32))]
 struct Blocks([[u8; 2 * BLOCK]; 2]);
+/// Written before it is played. Not cleared at the start: so it does not count in what a program in the flash may take (tools/flash_image.py).
+#[unsafe(link_section = ".noinit")]
 static mut BLOCKS: Blocks = Blocks([[0; 2 * BLOCK]; 2]);
 static TAKEN: AtomicBool = AtomicBool::new(false);
 

@@ -13,6 +13,8 @@ use alloc::vec::Vec;
 use core::fmt;
 
 #[cfg(test)]
+mod adc_tests;
+#[cfg(test)]
 mod bootrom_tests;
 pub mod cache;
 mod cpu;
@@ -90,6 +92,8 @@ pub const ADC_IDLE: u32 = 1023;
 /// The same keys read again on the camera, mean of about 153 readings each (test K1, 2026-12-23, `re/keys/README.md`; POWER is the
 /// value of 2026-12-20, it was not part of K1). [`Ladder::OwnResistors`] uses these.
 const KEYS_K1: [f64; 7] = [6.0, 131.4, 254.3, 513.8, 705.0, 787.0, 913.8];
+/// The second camera, calibrated by `rust-sdk/keycal` on 2026-12-25 (POWER is the first camera's: `keycal` does not ask for it).
+const KEYS_SECOND: [f64; 7] = [6.0, 133.0, 254.0, 512.0, 705.0, 787.1, 915.0];
 
 /// Index into [`KEYS`] for a camera key name, case ignored.
 pub fn key_index(name: &str) -> Option<usize> {
@@ -131,6 +135,28 @@ impl Ladder {
     }
 }
 
+/// Which presses bounce: the contact closes, opens again from [`BOUNCE`].0 to [`BOUNCE`].1 seconds after the press, and stays closed.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+pub enum Bounce {
+    /// 1 press in 27, as recorded on the second camera (2 of 54; no release did). Which ones is **invented**: drawn from the time of the press.
+    #[default]
+    Measured,
+    Always,
+    Never,
+}
+impl Bounce {
+    pub fn from_name(name: &str) -> Option<Bounce> {
+        Some(match name {
+            "measured" => Bounce::Measured,
+            "always" => Bounce::Always,
+            "never" => Bounce::Never,
+            _ => return None,
+        })
+    }
+}
+/// The two recorded bounces were open for one reading, 61 us apart, the fourth and the fifth after the press (`re/keys/settling.csv`); settled within 0.3 ms.
+const BOUNCE: (f64, f64) = (200e-6, 260e-6);
+
 /// Scripted and held keys on the one ladder.
 #[derive(Default)]
 pub struct Keys {
@@ -142,8 +168,20 @@ pub struct Keys {
     pub noise: u32,
     /// What the single keys read instead of [`KEYS_K1`], in the order of [`KEYS`]: a camera with other resistors ([`Ladder::OwnResistors`]).
     pub values: Option<[f64; KEYS.len()]>,
+    pub bounce: Bounce,
+    /// When each held key was pressed.
+    since: [f64; KEYS.len()],
 }
 impl Keys {
+    /// The single keys' values of one of the two cameras measured, `first` or `second`.
+    pub fn set_camera(&mut self, name: &str) -> bool {
+        self.values = match name {
+            "first" => None,
+            "second" => Some(KEYS_SECOND),
+            _ => return false,
+        };
+        true
+    }
     /// What key `key` alone reads, from now on.
     pub fn set_value(&mut self, key: usize, value: f64) {
         self.values.get_or_insert(KEYS_K1)[key] = value;
@@ -152,10 +190,38 @@ impl Keys {
         self.release(key);
         if self.held.len() < KEYS.len() {
             self.held.push(key);
+            self.since[key] = f64::INFINITY; // the coming slice
         }
     }
     pub fn release(&mut self, key: usize) {
         self.held.retain(|&k| k != key);
+    }
+    fn closed(&self, pressed: f64, t: f64) -> bool {
+        let bounces = match self.bounce {
+            Bounce::Always => true,
+            Bounce::Never => false,
+            Bounce::Measured => ((pressed * 1e6) as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15) >> 32 & 0xffff < 0x10000 / 27,
+        };
+        !(bounces && (pressed + BOUNCE.0..pressed + BOUNCE.1).contains(&t))
+    }
+    /// Gives the emulator the ladder for the coming slice, every change at its own time. Before each slice.
+    pub fn drive<H: Host>(&mut self, emu: &mut Emu<H>) {
+        let now = emu.now();
+        self.held.iter().for_each(|&k| self.since[k] = self.since[k].min(now));
+        let end = now + 2e-3; // longer than any slice
+        let held = self.held.iter().map(|&k| self.since[k]);
+        let mut times: Vec<f64> = (self.script.iter().flat_map(|&(at, until, _)| [at, until, at + BOUNCE.0, at + BOUNCE.1]))
+            .chain(held.flat_map(|at| [at + BOUNCE.0, at + BOUNCE.1]))
+            .filter(|&t| t > now && t < end)
+            .collect();
+        if self.noise != 0 {
+            let ms = (now * 1000.0) as u32;
+            times.extend([(ms + 1) as f64 / 1000.0, (ms + 2) as f64 / 1000.0]);
+        }
+        times.sort_by(f64::total_cmp);
+        let mut wave = vec![(emu.now_ps(), self.adc_at(now))];
+        wave.extend(times.iter().map(|&t| ((t * 1e12) as u64, self.adc_at(t))));
+        emu.set_key_wave(&wave);
     }
     /// The ladder value at emulated time `t` (seconds), as `schedule()` of the C emulator picks it.
     pub fn adc_at(&self, t: f64) -> u32 {
@@ -173,10 +239,10 @@ impl Keys {
     fn together(&self, t: f64) -> u32 {
         let mut down = [false; KEYS.len()];
         for &(at, until, k) in &self.script {
-            down[k] |= t >= at && t < until;
+            down[k] |= t >= at && t < until && self.closed(at, t);
         }
         for &k in &self.held {
-            down[k] = true;
+            down[k] |= self.closed(self.since[k], t);
         }
         match self.ladder {
             Ladder::Chain => KEYS.iter().zip(down).filter(|(_, d)| *d).map(|((_, v), _)| *v).min().unwrap_or(ADC_IDLE),
@@ -197,7 +263,7 @@ impl Keys {
             key = self.held.last().copied();
         }
         match key {
-            Some(k) => KEYS[k].1,
+            Some(k) => self.values.map_or(KEYS[k].1, |v| (v[k] + 0.5) as u32),
             None => ADC_IDLE,
         }
     }
@@ -228,6 +294,8 @@ pub struct Emu<H: Host> {
     /// The address of the last `l.lwa`, until an `l.swa`.
     pub(crate) reserved: u32,
     pub(crate) icache: cpu::Cache,
+    /// When there is one, the PC is added each time the CPU goes to another 16-byte line of code in RAM: what the code cache is asked for.
+    pub code_trace: Option<Vec<u32>>,
     pub(crate) dcache: cpu::Cache,
     /// What the caches hold (cache.rs); `None`: the CPU sees the RAM.
     pub(crate) contents: Option<Box<cache::Contents>>,
@@ -262,10 +330,16 @@ pub struct Emu<H: Host> {
     pub(crate) alarm_pending: bool,
     pub(crate) pm_ram: [u8; 16],
     pub(crate) pm_ram_at: u8,
-    pub(crate) key_adc: u32,
+    pub(crate) key_wave: Vec<(u64, u32)>,
+    pub(crate) adc_running: bool,
+    pub(crate) adc_start_ps: u64,
+    /// Of the conversion under way, or of the last one.
+    pub(crate) adc_end_ps: u64,
     pub(crate) lcd_flags: u32,
     pub(crate) dma_busy: bool,
     pub(crate) dma_done_ps: u64,
+    /// When the rotation engine's job ends.
+    pub(crate) rotation_done_ps: Option<u64>,
     /// SPI flash contents. `None` reads as erased (ff) and is only allocated if the image programs or erases.
     pub(crate) flash: Option<Vec<u8>>,
     pub(crate) flash_written: bool,
@@ -365,6 +439,7 @@ impl<H: Host> Emu<H> {
             mac: 0,
             reserved: u32::MAX,
             icache: cpu::Cache::new(),
+            code_trace: None,
             dcache: cpu::Cache::new(),
             contents: None,
             memory: (0, 0, 0),
@@ -397,10 +472,14 @@ impl<H: Host> Emu<H> {
             alarm_pending: false,
             pm_ram: [0; 16],
             pm_ram_at: 0,
-            key_adc: ADC_IDLE,
+            key_wave: Vec::new(),
+            adc_running: false,
+            adc_start_ps: 0,
+            adc_end_ps: 0,
             lcd_flags: 0x10,
             dma_busy: false,
             dma_done_ps: 0,
+            rotation_done_ps: None,
             flash: None,
             flash_written: false,
             flash_id: soc::JEDEC,
@@ -613,7 +692,7 @@ impl<H: Host> Emu<H> {
     }
 
     /// One slice of the C emulator's `advance()`: a millisecond of CPU at the current clock, then the audio service.
-    /// Set the key with [`Emu::set_key_adc`] before each slice.
+    /// Set the keys with [`Keys::drive`] before each slice.
     pub fn step_slice(&mut self) {
         let end = self.cycles + (self.cpu_hz / 1000) as u64;
         if self.irq.is_some() {

@@ -55,7 +55,10 @@ and only then does the screen show it. A failure says why, with a short code: `P
 the sensors still writing, `LCD` the screen's transfer stuck, `THM` the head's temperature not read, `TIM` stopped after 19.5 s,
 `STB` the strobe or supply, `INIT` no printer at the start.
 
-**Settings** ends with "format card" (asked first, Cancel chosen): FAT or FAT32 by the card's size, the settings written back.
+**Settings** ends with "format card" (asked first, Cancel chosen): FAT or FAT32 by the card's size, the settings written back. The keys' calibration is written back too.
+
+**Calibrate keys** (settings) does what [`../keycal`](../keycal/README.md) does, on the same code (`apx::calibrator`): it asks for the six keys, then four pairs with UP,
+and writes `/KEYS.CFG`, which the games read; then the keys can be tried. A short press of POWER leaves it. In the emulator only so far.
 
 ## On the camera
 

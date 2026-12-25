@@ -118,6 +118,7 @@ function start() {
         vpc.reset(); vpc.clearFiles();
         if (program().lab) vpc.setLab(program().lab);
         vpc.setLadder(new URLSearchParams(location.search).get("ladder") ?? program().ladder ?? "last");
+        vpc.setKeys(new URLSearchParams(location.search).get("keys") ?? "first");
         for (const [name, data] of files) vpc.addFile(name, data);
         for (const [path, data] of cardFiles) vpc.addCardFile(path, data);
         log(vpc.launch());

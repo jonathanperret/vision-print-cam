@@ -1,10 +1,13 @@
 //! The screen: a 320 x 240 picture of palette indices that the program draws in ([`Frame`], an embedded-graphics `DrawTarget`),
-//! a 256-colour [`Palette`], and [`Display::present`], which turns the picture into the NV21 planes the compositor takes
-//! and queues them. Two plane sets are used in turn (as in the DOOM port), so the next picture can be drawn while one is sent.
+//! a 256-colour [`Palette`], and [`Display::present`], which turns the picture into the NV21 planes the compositor takes,
+//! has the rotation engine turn them into the panel's order, and queues them for a moment without a tear. The next picture can be drawn meanwhile.
 use crate::hold::{self, Layout, Under};
 use crate::nv21;
 use crate::time::Instant;
-use jt5295::lcd::{self, Order, State};
+use jt5295::{
+    lcd::{self, Order, State},
+    rotate,
+};
 use core::convert::Infallible;
 use embedded_graphics::{
     Pixel,
@@ -166,13 +169,19 @@ impl DrawTarget for Frame {
     }
 }
 
-#[repr(C, align(32))]
+/// The picture as the program makes it, and as the panel takes it: one is drawn while the other is sent. Other pictures use this memory in other ways,
+/// see [`Last`].
+#[repr(C, align(64))]
 struct Planes {
-    y: [[u8; WIDTH * HEIGHT]; 2],
-    vu: [[u8; WIDTH * HEIGHT / 2]; 2],
+    y: [u8; WIDTH * HEIGHT],
+    vu: [u8; WIDTH * HEIGHT / 2],
+    turned: Panel,
 }
 
-static mut PLANES: Planes = Planes { y: [[0; WIDTH * HEIGHT]; 2], vu: [[0; WIDTH * HEIGHT / 2]; 2] };
+/// Not cleared at the start: [`Display::init`] fills what is shown before anything is drawn.
+#[unsafe(link_section = ".noinit")]
+static mut PLANES: Planes =
+    Planes { y: [0; WIDTH * HEIGHT], vu: [0; WIDTH * HEIGHT / 2], turned: Panel { luma: [0; PANEL_PITCH * WIDTH], chroma: [0; PANEL_PITCH * WIDTH / 2] } };
 
 /// Figures about the frames sent so far.
 #[derive(Clone, Copy, Debug, Default)]
@@ -241,8 +250,9 @@ const GAUGE_MS: u32 = 33;
 #[derive(Clone, Copy)]
 enum Last {
     None,
-    /// Set 0 or 1 of [`PLANES`].
-    Plain(usize),
+    /// In `y` and `vu` of [`PLANES`], and turned.
+    Plain,
+    /// A [`Panel`] at the start of [`PLANES`].
     Turned,
     /// One of the two of [`Display::planes_turned`].
     TurnedRows,
@@ -274,10 +284,8 @@ impl Display {
         }
         // SAFETY: the planes belong to the one Display; no transfer has been started yet.
         let planes = unsafe { &mut *&raw mut PLANES };
-        for i in 0..2 {
-            planes.y[i].fill(0);
-            planes.vu[i].fill(128);
-        }
+        planes.y.fill(0);
+        planes.vu.fill(128);
         let mut d = Display { last: Last::None, sent: Instant::now(), gauge: None, ready, cur: 0, table: [nv21::entry(0, 128, 128); 256], stats: DisplayStats::default(), tear_free: false, te_measured: false };
         d.set_palette(&Palette::black());
         d
@@ -295,11 +303,9 @@ impl Display {
         }
     }
 
-    /// How [`present`](Self::present) sends a frame. Without this (the default) the picture is rotated by the panel itself and sent at
-    /// once: the fastest, but the panel's refresh runs across it and a change shows a diagonal tear. With it, the picture is turned into
-    /// the panel's own order and sent from the panel's tearing-effect event, as the live pictures are: no tearing, but the turn has one
-    /// buffer only, so it waits for the transfer before it. For menus and other pages that are drawn on a change; a game that redraws
-    /// all the time loses frames. The first frame measures the panel's period, which takes about five refreshes.
+    /// How [`present`](Self::present) sends a frame. No picture tears either way. Without this (the default) the rotation engine turns the picture, and the
+    /// next is drawn while it is sent. With it, the CPU turns the picture, in one buffer, and it goes out from the panel's tearing-effect event: slower.
+    /// Kept for the menus that were tried on the camera with it.
     pub fn set_tear_free(&mut self, on: bool) {
         self.tear_free = on;
     }
@@ -318,26 +324,26 @@ impl Display {
         if self.tear_free {
             return self.present_turned(|d, panel| d.convert_panel(frame.px, panel));
         }
-        let Some((cur, luma, chroma)) = self.next_planes() else { return false };
+        let Some((luma, chroma)) = self.next_planes() else { return false };
         let t0 = Instant::now();
         self.convert(frame.px, luma, chroma, between);
         self.stats.convert_us = t0.us_since();
-        self.send_planes(cur)
+        self.send_planes()
     }
 
     /// For a program that makes its pictures itself: the NV21 planes to draw the next one in (320 x 240; V before U), which
-    /// [`present_drawn`](Self::present_drawn) then sends. The picture sent last is not in them but the one before it. `None` if the
+    /// [`present_drawn`](Self::present_drawn) then sends. They hold the picture sent last, unless it was a tear-free one of another kind. `None` if the
     /// screen did not start, or is still busy with a tear-free picture after half a second.
     pub fn planes(&mut self) -> Option<(&'static mut [u8; WIDTH * HEIGHT], &'static mut [u8; WIDTH * HEIGHT / 2])> {
         if !self.ready {
             return None;
         }
-        self.next_planes().map(|(_, luma, chroma)| (luma, chroma))
+        self.next_planes()
     }
 
     /// Queues what was drawn in [`planes`](Self::planes), as [`present`](Self::present) does.
     pub fn present_drawn(&mut self) -> bool {
-        self.ready && self.send_planes(self.cur)
+        self.ready && self.send_planes()
     }
 
     /// For a program that makes its pictures itself and sends them all the time, without tearing: planes in the panel's own order for `rows` of the
@@ -361,7 +367,7 @@ impl Display {
     }
 
     /// Sends what was drawn in [`planes_turned`](Self::planes_turned) for the same `rows`, at a moment when the panel's refresh does not cross it
-    /// ([`lcd::send_untorn`]): it waits for the picture before, then 7 ms at most, mostly nothing. The first one measures the panel's period, a tenth of a second.
+    /// ([`lcd::send_untorn`]): it waits for the picture before. The first one measures the panel's period, a tenth of a second.
     pub fn present_drawn_turned(&mut self, rows: core::ops::Range<usize>) -> bool {
         let pitch = (rows.len() + 31) & !31;
         if !matches!(self.last, Last::TurnedRows) || pitch > MOST_ROWS {
@@ -372,9 +378,7 @@ impl Display {
             self.stats.dropped += 1;
             return false;
         }
-        if !core::mem::replace(&mut self.te_measured, true) {
-            lcd::set_te_sync(true);
-        }
+        self.measure_te();
         let luma = unsafe { (&raw const PLANES).cast::<u8>().add(self.cur * TURNED_SET) };
         let chroma = unsafe { luma.add(pitch * WIDTH) };
         // SAFETY: this set is not written before the picture after the next, which waits for this transfer.
@@ -391,47 +395,47 @@ impl Display {
         sent
     }
 
-    fn next_planes(&mut self) -> Option<(usize, &'static mut [u8; WIDTH * HEIGHT], &'static mut [u8; WIDTH * HEIGHT / 2])> {
-        // After a turned picture, which lies across both sets.
-        if lcd::order() == Order::Panel && !wait_idle() {
+    fn next_planes(&mut self) -> Option<(&'static mut [u8; WIDTH * HEIGHT], &'static mut [u8; WIDTH * HEIGHT / 2])> {
+        // A picture of another kind lies across them.
+        if !matches!(self.last, Last::Plain) && !wait_idle() {
             self.stats.dropped += 1;
             return None;
         }
-        let cur = self.cur;
         crate::remote::screen_writing();
-        // SAFETY: set `cur` is not being sent: the previous send_planes() was accepted, so the transfer before it (from this set) ended.
+        // SAFETY: these are never sent themselves, only their turned copy.
         let planes = unsafe { &mut *&raw mut PLANES };
-        Some((cur, &mut planes.y[cur], &mut planes.vu[cur]))
+        Some((&mut planes.y, &mut planes.vu))
     }
 
-    fn send_planes(&mut self, cur: usize) -> bool {
-        let planes = unsafe { &mut *&raw mut PLANES };
-        self.gauge = put_gauge(Layout::Plain, &mut planes.y[cur], &mut planes.vu[cur]);
-        self.last = Last::None; // until this one is accepted
-        let (luma, chroma) = unsafe { ((&raw const PLANES.y[cur]).cast::<u8>(), (&raw const PLANES.vu[cur]).cast::<u8>()) };
-        let t1 = Instant::now();
-        loop {
-            lcd::set_order(Order::Landscape);
-            // SAFETY: set `cur` is not written before the next picture, which is after this send has been accepted, and so after this transfer.
-            if unsafe { lcd::send(0, 0, WIDTH as u32, HEIGHT as u32, luma, chroma, WIDTH as u32) } {
-                break;
-            }
-            crate::service();
-            if t1.ticks_since() > crate::time::TICK_HZ / 10 {
-                if lcd::state() == State::Error {
-                    lcd::start();
-                }
-                self.stats.dropped += 1;
-                self.stats.wait_us = t1.us_since();
-                return false;
-            }
+    /// The first picture measures the panel's period, a tenth of a second.
+    fn measure_te(&mut self) {
+        if !self.te_measured && wait_idle() {
+            self.te_measured = lcd::set_te_sync(true);
         }
-        self.stats.wait_us = t1.us_since();
-        crate::remote::screen_linear(luma, chroma, WIDTH);
-        self.stats.frames += 1;
-        (self.last, self.sent) = (Last::Plain(cur), Instant::now());
-        self.cur ^= 1;
-        true
+    }
+
+    fn send_planes(&mut self) -> bool {
+        // SAFETY: only the turned copy is ever being sent.
+        let planes = unsafe { &mut *&raw mut PLANES };
+        self.gauge = put_gauge(Layout::Plain, &mut planes.y, &mut planes.vu);
+        let before = core::mem::replace(&mut self.last, Last::None); // until this one is accepted
+        let t1 = Instant::now();
+        if lcd::state() == State::Error {
+            lcd::start();
+        }
+        self.measure_te();
+        let sent = wait_idle() && {
+            self.stats.wait_us = t1.us_since();
+            turn_and_send(!matches!(before, Last::Plain))
+        };
+        crate::remote::screen_linear(planes.y.as_ptr(), planes.vu.as_ptr(), WIDTH);
+        if sent {
+            self.stats.frames += 1;
+            (self.last, self.sent) = (Last::Plain, Instant::now());
+        } else {
+            self.stats.dropped += 1;
+        }
+        sent
     }
 
     /// [`present`](Self::present) with [`Picture`]s over the frame, in their own colours, tear-free whatever
@@ -615,7 +619,7 @@ impl Display {
         let (layout, luma, chroma): (_, &mut [u8], &mut [u8]) = unsafe {
             match self.last {
                 Last::None | Last::TurnedRows => return,
-                Last::Plain(n) => (Layout::Plain, &mut (*&raw mut PLANES).y[n], &mut (*&raw mut PLANES).vu[n]),
+                Last::Plain => (Layout::Plain, &mut (*&raw mut PLANES).y, &mut (*&raw mut PLANES).vu),
                 Last::Turned => {
                     let panel = &mut *(&raw mut PLANES).cast::<Panel>();
                     (Layout::Turned, &mut panel.luma, &mut panel.chroma)
@@ -636,12 +640,11 @@ impl Display {
                 self.gauge = None;
             }
         }
-        let (width, height, pitch) = match layout {
-            Layout::Plain => (WIDTH, HEIGHT, WIDTH),
-            Layout::Turned => (HEIGHT, WIDTH, PANEL_PITCH),
+        match layout {
+            Layout::Plain => turn_and_send(false),
+            // SAFETY: the planes are static, and every present waits for this transfer before writing them.
+            Layout::Turned => unsafe { lcd::send(0, 0, HEIGHT as u32, WIDTH as u32, luma.as_ptr(), chroma.as_ptr(), PANEL_PITCH as u32) },
         };
-        // SAFETY: the planes are static, and every present waits for this transfer before writing them.
-        unsafe { lcd::send(0, 0, width as u32, height as u32, luma.as_ptr(), chroma.as_ptr(), pitch as u32) };
     }
 
     pub fn stats(&self) -> DisplayStats {
@@ -659,6 +662,27 @@ impl Display {
             nv21::convert::<{ WIDTH / 4 }>(&self.table, src, y, vu);
             between();
         }
+    }
+}
+
+/// The picture in `y` and `vu` of [`PLANES`] to the screen, which must be at rest. `written`: the CPU has written where its turned copy goes.
+fn turn_and_send(written: bool) -> bool {
+    let from = &raw const PLANES;
+    // SAFETY: only addresses are made; the planes are static. No transfer runs, and the next is waited for before they are written.
+    unsafe {
+        let (y, vu) = ((&raw const (*from).y).cast::<u8>(), (&raw const (*from).vu).cast::<u8>());
+        let (luma, chroma) = ((&raw const (*from).turned.luma).cast::<u8>(), (&raw const (*from).turned.chroma).cast::<u8>());
+        if written {
+            jt5295::cache::flush(luma as u32, size_of::<Panel>());
+        }
+        lcd::set_order(Order::Panel)
+            && rotate::left(
+                rotate::Planes { luma: y as u32, chroma: vu as u32, pitch: WIDTH as u32 },
+                rotate::Planes { luma: luma as u32, chroma: chroma as u32, pitch: PANEL_PITCH as u32 },
+                WIDTH as u32,
+                HEIGHT as u32,
+            )
+            && lcd::send_untorn(0, 0, HEIGHT as u32, WIDTH as u32, luma, chroma, PANEL_PITCH as u32)
     }
 }
 
@@ -837,17 +861,17 @@ pub(crate) fn show_panic(title: &str, lines: &[&str]) {
     // SAFETY: the program is stopped and no transfer runs.
     let planes = unsafe { &mut *&raw mut PLANES };
     let (by, bu, bv) = Rgb::new(120, 12, 16).yuv();
-    planes.y[0].fill(by);
-    for p in planes.vu[0].as_chunks_mut::<2>().0 {
+    planes.y.fill(by);
+    for p in planes.vu.as_chunks_mut::<2>().0 {
         *p = [bv, bu];
     }
-    crate::remote::screen_linear(planes.y[0].as_ptr(), planes.vu[0].as_ptr(), WIDTH);
-    let mut t = Luma(&mut planes.y[0]);
+    crate::remote::screen_linear(planes.y.as_ptr(), planes.vu.as_ptr(), WIDTH);
+    let mut t = Luma(&mut planes.y);
     let _ = Text::new(title, Point::new(12, 30), MonoTextStyle::new(&FONT_10X20, Idx(255))).draw(&mut t);
     for (i, line) in lines.iter().enumerate() {
         let _ = Text::new(line, Point::new(12, 60 + 15 * i as i32), MonoTextStyle::new(&FONT_7X13, Idx(235))).draw(&mut t);
     }
-    unsafe { lcd::send(0, 0, WIDTH as u32, HEIGHT as u32, planes.y[0].as_ptr(), planes.vu[0].as_ptr(), WIDTH as u32) };
+    unsafe { lcd::send(0, 0, WIDTH as u32, HEIGHT as u32, planes.y.as_ptr(), planes.vu.as_ptr(), WIDTH as u32) };
 }
 
 /// The screen's driver itself, for programs that bring their own planes in the panel's order (the preview).

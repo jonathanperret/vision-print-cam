@@ -12,9 +12,9 @@ One address space of 32 bits for code and data. **The blocks' registers are not 
 | `0x00050800`–`0x00050dff` | 3 x 512 | gamma tables of the compositor | F |
 | `0x000507de`… | | palettes of the overlays, probably | F I |
 | `0x00008000`–`0x00008fff` | 4 KiB | packets of the USB controller. `0x9000` and above reads 0 | O |
-| `0x00000000`–`0x00004fff` at least | | **on-chip RAM**, as fast as the cache, works without the RAM chip | M |
+| `0x00000000`–`0x00004fff` | 20 KiB | **on-chip RAM**, as fast as the cache, works without the RAM chip | M |
 
-The end of the on-chip RAM was not looked for: nothing above `0x4fff` is known to be used but the areas in the table. A program in RAM may ignore it, but for the vectors.
+The on-chip RAM ends at `0x4fff`: `0x5000` does not hold what is written, and no KB from `0x2000` repeats a lower one (camera, `re/cpu.md`). Nothing above `0x4fff` is known to be used but the areas in the table. A program in RAM may ignore it, but for the vectors.
 
 ## On-chip RAM
 
@@ -23,6 +23,7 @@ The end of the on-chip RAM was not looked for: nothing above `0x4fff` is known t
 | `0x4f74`–`0x4fff` | BootROM | its variables: from the header read `0x4f74`, sources `0x4fcc`, factory words `0x4fa4`–`0x4faf` | F M |
 | below `0x4f6c` | BootROM | its stack | F |
 | `0x4a00`–`0x4bff` | BootROM | the sector it looks for a header in | F |
+| `0x3500`–`0x4cff` | Sunday Drive, Windup Post | code of theirs that runs often (`apx::load_internal_code!`); taking a picture and printing leave it as it is | M |
 | `0x3400`–`0x34bf` | our programs | report of the last crash | M |
 | `0x2000`–`0x200f` | SD card controller | the card's long replies | M |
 | `0x1fec` | bootstrap | calibration of the battery's reference | M |

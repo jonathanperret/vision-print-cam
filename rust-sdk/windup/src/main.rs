@@ -169,6 +169,7 @@ fn say(board: &mut Board, game: &Game, a: &str, b: &str) {
 
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
+    apx::load_internal_code!();
     let mut board = Board::init();
     println!("WINDUP: build {}", apx::BUILD_ID);
     // first of all: this drives the print head's strobe low

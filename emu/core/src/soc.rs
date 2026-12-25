@@ -39,6 +39,14 @@ fn known_storage(s: u32, lab: bool) -> bool {
 /// (re/soc/watchdog-power.md), so a little long; the oscillator is approximate. 0: never timed, does not expire here.
 const WDT_US: [u64; 8] = [0, 0, 0, 0, 459_400, 1_816_600, 7_306_600, 29_103_000];
 
+/// One conversion, from the start to the result. Fitted to the camera's times (2026-12-25; dividers 71 and 127, which took the same): a reading by the
+/// driver 25.2 us, 13.9 of them its wait before the start.
+const ADC_PS: u64 = 11_500_000;
+/// One started as soon as the one before has ended: 1000 in a row took 4.0 us each, the loop included.
+const ADC_NEXT_PS: u64 = 3_870_000;
+/// How soon that is: **invented**. Conversions 61 us apart seem to be of the long kind (the share of readings caught by a key's change).
+const ADC_SOON_PS: u64 = 1_000_000;
+
 impl<H: Host> Emu<H> {
     /// Once a slice (1 ms): stops the emulator if the watchdog is on and was not fed for its period.
     pub(crate) fn watchdog_poll(&mut self) {
@@ -97,6 +105,9 @@ impl<H: Host> Emu<H> {
         self.pm[0x58] = 0x0c;
         self.pm[0x5a] = 0x08; // same log
         self.pm_phase = 0;
+        self.key_wave.clear();
+        self.adc_running = false;
+        self.adc_end_ps = 0;
         self.lcd_flags = 0x10;
         self.dma_busy = false;
         self.aq_count = 0;
@@ -193,13 +204,62 @@ impl<H: Host> Emu<H> {
     }
 
     // ---- key ladder and the other ADC channels (sdk/src/adc.c)
-    /// What ADC channel 3 reads: one of [`crate::KEYS`] or [`crate::ADC_IDLE`].
+    /// What ADC channel 3 reads from now on.
     pub fn set_key_adc(&mut self, value: u32) {
-        self.key_adc = value;
+        self.set_key_wave(&[(self.now_ps(), value)]);
+    }
+    /// What ADC channel 3 reads from each of these times on (ps, in order), in place of what was set for those times before.
+    pub fn set_key_wave(&mut self, wave: &[(u64, u32)]) {
+        self.adc_run();
+        let Some(&(from, _)) = wave.first() else { return };
+        self.key_wave.retain(|e| e.0 < from);
+        // a conversion under way may still ask for what was there when it began
+        let begun = if self.adc_running { self.adc_start_ps } else { from };
+        let old = self.key_wave.iter().rposition(|e| e.0 <= begun).unwrap_or(0);
+        self.key_wave.drain(..old);
+        self.key_wave.extend_from_slice(wave);
+    }
+    fn key_at(&self, ps: u64) -> u32 {
+        self.key_wave.iter().rev().find(|e| e.0 <= ps).or(self.key_wave.first()).map_or(crate::ADC_IDLE, |e| e.1)
+    }
+    /// Ends the conversion under way once its time has come.
+    fn adc_run(&mut self) {
+        if !self.adc_running || self.now_ps() < self.adc_end_ps {
+            return;
+        }
+        self.adc_running = false;
+        let bit = (self.adc_end_ps - self.adc_start_ps) * 2 / 23; // 1 us of the 11.5
+        let control = self.sprv[0x9170];
+        self.sprv[0x9178] = match control & 15 {
+            // One bit after the other from the highest down, each against the input of its moment: a key pressed or let go meanwhile gives
+            // 896, 960, 511, 767 and so on, as 13 of the 108 changes recorded on the camera did (re/keys/settling.csv). Inferred from those.
+            3 => (0..10).fold(0, |found, n| {
+                let tried = found | 0x200 >> n;
+                if self.key_at(self.adc_end_ps - (9 - n) * bit) >= tried { tried } else { found }
+            }),
+            channel => self.adc_convert(channel),
+        };
+        let next = if control & 0x1000 != 0 { control >> 8 & 15 } else { control & 15 };
+        self.sprv[0x9170] = control & !0x8f | next;
+    }
+    /// 0x9170: bits 13 to 31 read 0, and bit 7 too (seen after a conversion).
+    fn adc_control(&mut self) -> u32 {
+        self.adc_run();
+        self.sprv[0x9170] & 0x1f3f | (self.adc_running as u32) << 6
+    }
+    fn adc_write_control(&mut self, v: u32) {
+        self.adc_run();
+        let rises = v & !self.sprv[0x9170] & 0x80 != 0;
+        self.sprv[0x9170] = v & 0x1fbf;
+        if rises && !self.adc_running {
+            let now = self.now_ps();
+            let soon = self.adc_end_ps != 0 && now < self.adc_end_ps + ADC_SOON_PS;
+            (self.adc_running, self.adc_start_ps) = (true, now);
+            self.adc_end_ps = now + if soon { ADC_NEXT_PS } else { ADC_PS };
+        }
     }
     fn adc_convert(&mut self, channel: u32) -> u32 {
         match channel {
-            3 => self.key_adc,
             1 if self.lab_adc1().is_some() => self.lab_adc1().unwrap_or(0), // bench model: the head thermistor
             // battery divider: invented value, 600, which the stock battery driver (0x02002a78, which
             // refuses to start below 3.25 V) and the SDK's formula with calibration 800 both read as about 3.9 V
@@ -252,6 +312,9 @@ impl<H: Host> Emu<H> {
         // Play Back page: 180 x 320 at x = 30, pitch 192). Size 0, a program that never set it: the whole screen.
         let (size, at) = (self.sprv[0xc820], self.sprv[0xc824]);
         let (pw, ph) = if size == 0 { (w, h) } else { ((size & 0xffff) + 1, (size >> 16) + 1) };
+        if self.sprv[0xc818] == 0x52481 {
+            return self.lcd_frame_turned(w, h, pw, ph);
+        }
         let (px, py) = ((at & 0xffff) as i16 as i32, (at >> 16) as i16 as i32);
         let luma = self.locate(self.sprv[0xc828], pitch.wrapping_mul(ph), false);
         let chroma = self.locate(self.sprv[0xc830], cpitch.wrapping_mul((ph + 1) / 2), false);
@@ -325,11 +388,52 @@ impl<H: Host> Emu<H> {
             y += 1;
         }
         self.frames_dma += 1;
-        // Duration: one byte per 1.6 LCD clocks, fitted to the one figure in research/display-dma.md (220x176 in
-        // about 17 ms at divider 20). Unverified.
+        // Duration: one byte per LCD clock. A whole screen takes 11.8 ms at divider 11, measured on the camera (docs/hardware/soc/display.md).
         let divider = (self.sprv[0x887c] >> 2) + 1;
         self.dma_busy = true;
-        self.dma_done_ps = self.now_ps() + sent as u64 * divider as u64 * 8 / 5 * self.period_ps as u64;
+        self.dma_done_ps = self.now_ps() + sent as u64 * divider as u64 * self.period_ps as u64;
+    }
+
+    /// The compositor's order 4, a quarter turn to the left: the plane's columns from the right one, each from the top. The plane's address is its first
+    /// line's last byte, 0xc820 the size in memory, 0xc928 and 0xc92c the size sent (seen on the camera: docs/hardware/soc/display.md).
+    fn lcd_frame_turned(&mut self, w: u32, h: u32, pw: u32, ph: u32) {
+        let (pitch, cpitch) = (self.sprv[0xc82c].wrapping_mul(4), self.sprv[0xc834].wrapping_mul(4));
+        let first = |end: u32| end.wrapping_sub(pw - 1);
+        let (y, c) = (first(self.sprv[0xc828]), first(self.sprv[0xc830]));
+        let sent = self.sprv[0xc810];
+        let planes = (self.locate(y, pitch.wrapping_mul(ph), false), self.locate(c, cpitch.wrapping_mul(ph / 2), false));
+        let (Some(luma), Some(chroma)) = planes else {
+            elog!(self, "LCD frame, turned, with bad planes (Y {y:08x} VU {c:08x}): ignored");
+            return;
+        };
+        if (pw, ph) != (h, w) || pw > 1024 || ph > 1024 || pitch < pw || cpitch < pw || self.sprv[0xc824] != 0 || self.sprv[0xc928] != sent || self.sprv[0xc92c] != sent {
+            elog!(self, "LCD frame, turned, with sizes that do not match (in memory {pw}x{ph}, sent {w}x{h}, c928={:x}, c92c={:x}): ignored", self.sprv[0xc928], self.sprv[0xc92c]);
+            return;
+        }
+        for ((region, at), length) in [(&luma, pitch * ph), (&chroma, cpitch * (ph / 2))] {
+            if matches!(region, Region::Ddr) {
+                self.dma_reads("screen", crate::DDR_BASE + *at as u32, length);
+            }
+        }
+        let data = self.rs_is_data();
+        for x in (0..pw as usize).rev() {
+            for row in 0..ph as usize {
+                let yy = self.region(&luma.0)[luma.1 + row * pitch as usize + x] as i32;
+                let at = chroma.1 + row / 2 * cpitch as usize + (x & !1);
+                let vu = &self.region(&chroma.0)[at..at + 2];
+                let (v, u) = (vu[0] as i32 - 128, vu[1] as i32 - 128);
+                let r = clamp8(yy + ((359 * v) >> 8));
+                let g = clamp8(yy - ((88 * u + 183 * v) >> 8));
+                let b = clamp8(yy + ((454 * u) >> 8));
+                let pixel = ((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)) as u32;
+                self.panel_byte(pixel >> 8, data);
+                self.panel_byte(pixel & 255, data);
+            }
+        }
+        self.frames_dma += 1;
+        let divider = (self.sprv[0x887c] >> 2) + 1;
+        self.dma_busy = true;
+        self.dma_done_ps = self.now_ps() + (2 * w * h) as u64 * divider as u64 * self.period_ps as u64; // as above
     }
 
     // ---- SPI NOR flash on 0x9000/0x9244.. (sdk/src/spi.c). Writes change the in-memory copy only.
@@ -575,6 +679,9 @@ impl<H: Host> Emu<H> {
         self.spr_reads += 1;
         let s = s & 0xffff;
         let i = s as usize;
+        if s == 0x89a8 {
+            self.rotation_poll();
+        }
         if self.stock.is_some() {
             if let Some(v) = self.stock_spr_read(s) {
                 return v;
@@ -611,8 +718,15 @@ impl<H: Host> Emu<H> {
             0x908c => return 2, // UART: transmitter idle, nothing received
             0x9088 => return 0,
             0x9084 => return 0,                     // write-only divider reads zero (board.h)
-            0x9170 => return self.sprv[i] & !0xc0, // ADC: conversion finished
-            0x9178 => return self.sprv[i],
+            0x9170 => {
+                self.cycles += 1; // measured: 200 looks take 13.9 us, one cycle each more than the loop's instructions
+                return self.adc_control();
+            }
+            0x480c => return self.idle_irq_number(),
+            0x9178 => {
+                self.adc_run();
+                return self.sprv[i];
+            }
             0x9248 => return self.spi_flags,
             0x9114 => {
                 self.mic_run();
@@ -660,9 +774,12 @@ impl<H: Host> Emu<H> {
         if self.guard_write(s, v) {
             return;
         }
-        if self.stock.is_some() && self.stock_spr_write(s, v) {
+        if self.rotation_write(s, v) || self.stock.is_some() && self.stock_spr_write(s, v) {
             self.lab_trace_write(s, old, v); // --wtrace also lists the writes stock mode handles itself
             return;
+        }
+        if s == 0x18 && v & 6 != 0 && v & 0x4000 != 0 && self.stock.is_none() && self.irq.is_none() {
+            self.irq = Some(Default::default()); // the program takes interrupts: irq.rs from here on
         }
         if self.irq.is_some() && self.irq_spr_write(s, v) {
             self.lab_trace_write(s, old, v);
@@ -751,10 +868,7 @@ impl<H: Host> Emu<H> {
                 return;
             }
             0x9170 => {
-                self.sprv[i] = v;
-                if v & 0x80 != 0 {
-                    self.sprv[0x9178] = self.adc_convert(v & 15);
-                }
+                self.adc_write_control(v);
                 return;
             }
             0x9244 => {

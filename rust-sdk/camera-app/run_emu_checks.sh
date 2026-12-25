@@ -1,5 +1,5 @@
 #!/bin/bash
-# The camera application in the emulator, in thirty-nine sessions at once; about a minute. Host only: no USB, no camera.
+# The camera application in the emulator, in forty sessions at once; about a minute. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the other lens
 #   hot     printing on in the settings file; a print stopped when the head gets hot.
@@ -29,6 +29,7 @@
 #   woken, rebooted  started just after the alarm's time: rings; after it was stopped: does not
 #   alarmwake, stale  five minutes after: rings if the chip's alarm switched the camera on (no key, from a flash image), else not
 #   ring, stopalarm, unanswered  an alarm a minute ahead: snoozed with a key; stopped, its ticket printed; left alone, snoozing by itself
+#   keys    Settings, Calibrate keys, on a camera with other values (tests/keys.py)
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
 set -eu
@@ -59,7 +60,7 @@ $EMU --paper-sensor present --sd emu-out/card-stop.img --key 3:SHUTTER:0.2 --key
     > emu-out/stop.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-hold.img
 $EMU --sd emu-out/card-hold.img --key 3:SHUTTER:0.2 --key 5:UP:1.6 --key 8:UP:4 --key 13:DOWN:0.2 --key 15:BACK:0.2 \
-    --key 15.3:DOWN:0.1 --key 15.7:DOWN:0.1 --key 16.1:DOWN:0.1 --key 16.5:DOWN:0.1 --key 16.75:DOWN:0.1 --key 17:SHUTTER:0.2 --key 17.6:UP:0.1 --key 18:UP:0.1 --key 19:UP:0.2 --key 20:SHUTTER:0.2 --key 21:UP:1.5 --key 23:SHUTTER:0.2 \
+    --key 15.3:DOWN:0.1 --key 15.7:DOWN:0.1 --key 16.1:DOWN:0.1 --key 16.5:DOWN:0.1 --key 16.75:DOWN:0.1 --key 17:SHUTTER:0.2 --key 17.6:UP:0.1 --key 18:UP:0.1 --key 18.5:UP:0.1 --key 19:UP:0.2 --key 20:SHUTTER:0.2 --key 21:UP:1.5 --key 23:SHUTTER:0.2 \
     --key 24:DOWN:0.2 --key 25:SHUTTER:0.2 --key 26:SHUTTER:0.2 --key 27:SHUTTER:0.2 --key 28:SHUTTER:0.2 --key 29:SHUTTER:0.2 --seconds 31 \
     --shot 5.7:emu-out/zoom-start.png --shot 6.3:emu-out/zooming.png --shot 11.9:emu-out/zoomed.png --shot 13.95:emu-out/zoom-fading.png --shot 14.6:emu-out/zoom-after.png --shot 22.8:emu-out/date.png > emu-out/hold.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-usb.img
@@ -183,6 +184,8 @@ $EMU --sd emu-out/card-warn.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DO
     --key 9:SHUTTER:0.2 --key 10.5:SHUTTER:0.2 --seconds 14 --shot 7:emu-out/warn.png --shot 8.5:emu-out/warn-back.png > emu-out/warn.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --seconds 66 > emu-out/idle.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66 > emu-out/plugged.log 2>&1 || true &
+cp emu-out/card.img emu-out/card-keys.img
+python3 tests/keys.py > emu-out/keys.txt 2>&1 || true &
 wait
 
 expect() {   # session, then what its log must say, in this order
@@ -263,6 +266,7 @@ expect plugged 'screen off'
 
 # the printed photo: what the head got is the page in memory
 python3 ../apx/tools/check_head.py emu-out/photo.head --buffer emu-out/page.raw --lines 512 --expect-lines 512 --cap 201 --base 177 > emu-out/photo.head.txt || true
+grep -q '^keys: as expected' emu-out/keys.txt || { echo 'PROBLEM: keys:'; cat emu-out/keys.txt; }
 grep "^problems" emu-out/photo.head.txt || echo "PROBLEM: no head check"
 
 # the card as a disk all the time

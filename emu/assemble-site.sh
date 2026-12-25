@@ -10,6 +10,8 @@ cp web/index.html web/style.css web/app.js web/vpc.js web/audio-worklet.js web/v
 cp web/camera.png "$out/"
 # the programs, and the flash dump and BootROM of the stock firmware
 cp -R web/assets "$out/"
+# the hardware reference, from docs/hardware (PYTHON: one that has docs/web/requirements.txt)
+"${PYTHON:-python3}" ../docs/web/build.py "$out/hardware"
 python3 - "$out" <<'P'
 import sys, pathlib
 out = pathlib.Path(sys.argv[1])
