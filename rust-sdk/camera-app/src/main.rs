@@ -5,6 +5,7 @@
 //!              UP, DOWN zoom, BACK menu
 //!   Video      SHUTTER start and stop (BACK stops too), M the other lens, UP, DOWN the longest exposure, BACK menu
 //!   Applications  UP, DOWN choose a program of the card's `APPS` folder; SHUTTER starts it; BACK or M menu
+//!                 `APPS/autostart.elf` is started by itself in place of the menu, unless PRINT is held
 //!   Settings   UP, DOWN choose; SHUTTER opens and confirms; BACK or M goes back
 //!   USB disk   (in the menu while a computer is connected) BACK, or ejecting on the computer, ends it
 //!              A computer can ask for this page (tools/camput.py); the card then comes back by itself after 90 s without traffic
@@ -432,6 +433,22 @@ impl App {
         self.repeat = Repeat::new();
     }
 
+    /// `APPS/autostart.elf` takes the menu's place when the application starts, for whoever tries a program again and again: not on the way
+    /// back from a program (it would never end), nor with PRINT held. One that cannot be started leaves the Applications page saying so.
+    fn autostart(&mut self) {
+        if self.apps.returned {
+            println!("camera: autostart: not after a program");
+        } else if !self.apps.autostart(&mut self.store) {
+            println!("camera: autostart: no APPS/autostart.elf");
+        } else if self.board.keys.held(Key::Print) {
+            println!("camera: autostart: skipped, PRINT is held");
+        } else {
+            println!("camera: autostart: APPS/autostart.elf");
+            self.start_program();
+            self.page = Page::Apps;
+        }
+    }
+
     /// Turns the camera off; on a POWER key, back to the card launcher if that started the program.
     fn off(&mut self, asked: bool) -> ! {
         self.photography.finish(&self.settings, &mut self.store);
@@ -587,6 +604,7 @@ impl App {
 pub extern "C" fn main() -> ! {
     let mut app = App::new();
     println!("camera: build {}, printing {}", apx::BUILD_ID, if app.settings.print { "on" } else { "off" });
+    app.autostart();
     loop {
         app.step();
     }
