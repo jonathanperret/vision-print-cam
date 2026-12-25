@@ -123,6 +123,13 @@ Back from a program, the menu has Applications chosen. After a restart this rest
 it, which has not been seen on the camera; without it the menu is as at power-on. To be seen there too: that the camera stays on
 through the restart. The emulator carries the restart out with `--restart` (and `--from-flash` for the r7).
 
+**A program that starts by itself**: if the card has `APPS/autostart.elf` (in any letter case), the application starts it in place
+of its menu, for whoever tries a program again and again; the log says `camera: autostart: ...` either way. Not with PRINT held when
+the application starts, and not on the way back from a program, so leaving it leads to the menu (`App::autostart` in `src/main.rs`).
+One that cannot be started leaves the Applications page saying so. The way back is known by the kernel's note, as above: after a
+restart that the RAM would not keep, the program would start again each time it is left, until PRINT is held or the card is taken
+out. Emulator only: from the RAM, and from a flash image through a restart.
+
 ## What differs from stock, and what is not certain
 
 - **Zoom** runs from 1.0 to 4.0 in tenths. The live picture is made from the middle of the sensor's

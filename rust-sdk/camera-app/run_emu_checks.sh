@@ -13,6 +13,8 @@
 #   webcam  pictures and sound to the emulator's computer, the other lens, BACK to the menu
 #   resume  a film paused and resumed: the speaker gets the film's samples and no others
 #   seek, cut  a film gone through with UP and DOWN, with and without an index: sound and picture at the places said
+#   auto, auto-skip, auto-broken  APPS/autostart.elf (in other letters) started in place of the menu, and not again when it is left; not
+#           with PRINT held; a damaged one refused on the Applications page
 #   thm     a photo, a film recorded and played, the photo printed: one bad reading of the head's temperature is read again; printed
 #           once more with the reading staying bad: stopped, said so, and the log on the card
 #   apps, home  Applications: a damaged program refused, the demo started and left: back to the camera, or to the launcher without camera.elf
@@ -135,6 +137,12 @@ printf 'this is no film\n' > emu-out/junk.avi
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-films.img VIDEO/MOV00001.AVI=emu-out/junk.avi VIDEO/MOV00002.AVI=emu-out/empty.avi > /dev/null
 $EMU --sd emu-out/card-films.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 4:SHUTTER:0.2 --key 6:UP:0.2 --seconds 9 \
     --shot 5:emu-out/film-empty.png --shot 7:emu-out/film-junk.png > emu-out/films.log 2>&1 || true &
+# APPS/autostart.elf starts with the application, once: left with POWER held, the menu comes. PRINT held: the menu. A damaged one: said.
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-auto.img APPS/camera.elf=build/camera.elf APPS/AutoStart.ELF=../demo/build/demo.elf > /dev/null
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-auto-broken.img APPS/autostart.elf=emu-out/broken.elf > /dev/null
+$EMU --sd emu-out/card-auto.img --key 8:POWER:4 --seconds 20 --shot 7:emu-out/auto.png --shot 19:emu-out/auto-back.png > emu-out/auto.log 2>&1 || true &
+$EMU --sd emu-out/card-auto.img --key 0:PRINT:5 --seconds 8 --shot 7:emu-out/auto-skip.png > emu-out/auto-skip.log 2>&1 || true &
+$EMU --sd emu-out/card-auto-broken.img --key 7:BACK:0.2 --seconds 9 --shot 6:emu-out/auto-broken.png > emu-out/auto-broken.log 2>&1 || true &
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-short.img > /dev/null
 $EMU --dvp-ms 1500 --sd emu-out/card-short.img --sd-out emu-out/card-short-after.img --key 3:DOWN:0.1 --key 3.5:SHUTTER:0.2 --key 6:SHUTTER:0.2 \
     --key 6.45:SHUTTER:0.1 --seconds 10 > emu-out/short.log 2>&1 || true &
@@ -219,6 +227,12 @@ expect stale 'alarm: next 2026-12-25 11:55' 'camera: build'
 ! grep -q 'alarm: ringing' emu-out/stale.log || echo 'PROBLEM: stale: rings'
 expect warn 'alarm due' 'alarm due' 'camera: starting demo.elf'
 expect films 'play back: 2 files' 'MOV00002.AVI: Film vide' 'MOV00001.AVI: Film illisible'
+expect apps 'camera: build' 'autostart: no APPS/autostart.elf' 'page applications'
+expect auto 'camera: build' 'autostart: APPS/autostart.elf' 'starting AutoStart.ELF' 'VPC-DEMO: MENU' 'back to the launcher' 'camera: build' 'autostart: not after a program'
+[ "$(grep -c 'starting AutoStart.ELF' emu-out/auto.log)" = 1 ] || echo 'PROBLEM: auto: the program was not started exactly once'
+expect auto-skip 'camera: build' 'autostart: skipped, PRINT is held'
+! grep -q 'camera: starting AutoStart' emu-out/auto-skip.log || echo 'PROBLEM: auto-skip: started with PRINT held'
+expect auto-broken 'autostart: APPS/autostart.elf' 'autostart.elf not started: Damaged' 'page menu'
 expect short 'recording MOV00001.AVI' 'MOV00001.AVI has no picture: removed'
 ! python3 $ROOT/emu/tools/mkfat32.py --list emu-out/card-short-after.img | grep -q 'MOV0' || echo 'PROBLEM: short: the empty film is still on the card'
 expect format 'page settings' 'card formatted' 'settings saved' 'play back: 0 files'

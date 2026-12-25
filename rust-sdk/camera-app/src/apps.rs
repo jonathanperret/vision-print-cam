@@ -40,6 +40,8 @@ const COLUMNS: usize = 2;
 const SHOWN: usize = 2 * COLUMNS;
 const CARD_W: i32 = 148;
 const CARD_H: i32 = 98;
+/// The program of `APPS` that starts with the application, with no key asked: [`Apps::autostart`].
+const AUTOSTART: &str = "autostart.elf";
 
 struct Program {
     /// The file's name, `.elf` or `.hidden` included.
@@ -66,6 +68,8 @@ pub struct Apps {
     due: Option<(u8, u8)>,
     /// [`Origin::flash`].
     flash: bool,
+    /// [`Origin::returned`].
+    pub returned: bool,
     /// Why there is no list, or why the chosen one did not start.
     trouble: Option<Trouble>,
 }
@@ -190,7 +194,7 @@ impl Apps {
 
     /// Looks through the folder again. The program chosen before stays chosen.
     pub fn new(origin: Origin) -> Apps {
-        Apps { flash: origin.flash, ..Apps::default() }
+        Apps { flash: origin.flash, returned: origin.returned, ..Apps::default() }
     }
 
     pub fn open(&mut self, store: &mut Store) {
@@ -348,6 +352,14 @@ impl Apps {
             apx::service();
         }
         board.display.wait_idle();
+    }
+
+    /// Lists the folder and chooses `autostart.elf` (in any letter case) if it is there: [`Apps::start`] is next.
+    pub fn autostart(&mut self, store: &mut Store) -> bool {
+        self.open(store);
+        let found = self.programs.iter().position(|p| p.name.eq_ignore_ascii_case(AUTOSTART));
+        self.at = found.unwrap_or(0);
+        found.is_some()
     }
 
     /// Starts the chosen program. The card must be free. Returns only if that was not possible, the card free again.
