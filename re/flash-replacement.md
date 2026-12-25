@@ -6,7 +6,7 @@
 ## Where it stands
 
 **Two cameras start our application from their flash** (`jump` layout, below), each written on the owner's yes: `23bc932089652388` on
-2026-12-24 and 25 (the first camera, given away, still has it), and on the one at hand `532abc7204576650` since 2026-12-25, by an update.
+2026-12-24 and 25 (the first camera, given away, still has it), and on the one at hand `4441dd8260715fb6` since the evening of 2026-12-25, by an update (before it `532abc7204576650`, by another).
 The restorer, which puts the stock flash back, has not been used on a camera.
 
 On the camera, 2026-12-25:
@@ -72,10 +72,14 @@ kernel's own loader (`rust-sdk/launcher/kernel/src/flash.rs`), with tables and r
 writing takes 38 s. **Not done**: a sweep over every point where the writing can stop, for the programs as built. The emulator does not show
 the battery or USB power measurement as the chip gives it.
 
-### The next update, prepared on 2026-12-25 and not installed
+### The update of the evening of 2026-12-25
+
+**Installed on the camera at hand on the owner's yes**, the keys pressed over USB (`camtest.py`): 86 sectors in 6.7 s, "DONE, all read back". After a restart it starts from the
+flash; with `APPS/autostart.elf` that program starts by itself, and `camtest.py stay` keeps the menu. Before it, from RAM: photo, play back, a program left by POWER (owner), the call-off
+3 times out of 3. **Not tried**: PRINT held by a finger; a start by the cable with `autostart.elf` on the card; the way-back installer.
 
 `rust-sdk/camera-app/build/camera.elf`, build `4441dd8260715fb6`, in place of `532abc7204576650`. What it adds: the wait of a second at most before
-`APPS/autostart.elf`, which PRINT calls off; and the debug link's `call`. Packed 336,290 bytes of 344,064. **It needs the owner's yes.**
+`APPS/autostart.elf`, which PRINT calls off; and the debug link's `call`. Packed 336,290 bytes of 344,064. Any write needs the owner's yes.
 
 1. Make the installer, in the folder of the repository (the build must be this very one: `flash_image.py` prints it):
    `cargo vpc build rescue`; `python3 tools/flash_image.py --starter rust-sdk/flashboot/installed/flashboot.elf build rust-sdk/camera-app/build/camera.elf new.bin`;

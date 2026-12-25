@@ -50,7 +50,7 @@ the long version of this file as of 2026-12-23), with a line here only if others
 ## Installed in the flash
 
 - Two 211646 (both with flash chip `5e4015`) start `rust-sdk/camera-app` by themselves: seen by the owner after a power off and on. The first, given
-  away, has build `23bc932089652388`; the one at hand has `532abc7204576650` since 2026-12-25 (86 sectors, 6.7 s, read back). The settings sector and the album are the stock ones, the stock photo frames are gone.
+  away, has build `23bc932089652388`; the one at hand has `4441dd8260715fb6` since 2026-12-25 (evening; 86 sectors, 6.7 s, read back). The settings sector and the album are the stock ones, the stock photo frames are gone.
 - The installer is started from the application's own list (`APPS/installer.elf`, USB cable in), as done on 2026-12-25. It, the restorer (**emulator only**), the starter and the notes: `rust-sdk/flashwrite`, `rust-sdk/flashboot`, `re/flash-replacement.md`.
   An image or installer for a camera that has our starter is made with `--starter rust-sdk/flashboot/installed/flashboot.elf`, the installed one. The
   four-byte switch over stock code took without an erase, as did 16 test pages.

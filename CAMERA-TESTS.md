@@ -86,8 +86,8 @@ write, since a program started from Applications is given the same stack as the 
 
 | # | What | How | Tells |
 |---|---|---|---|
-| U1 | From RAM, `camera.elf` build `4441dd8260715fb6` | menu, a photo, a program started and left, switched off | the update as a whole; the wait itself ran on the camera in another build of the same sources (10 times out of 10) |
-| U2 | From RAM, a card with `APPS/autostart.elf` | started alone; with PRINT held; `tools/camtest.py --who SESSION stay` | program; menu; menu |
+| U1 | From RAM, `camera.elf` build `4441dd8260715fb6` | menu, a photo, a program started and left, switched off | the update as a whole; the wait itself ran on the camera in another build of the same sources (10 times out of 10) **Done, 2026-12-25** |
+| U2 | From RAM, a card with `APPS/autostart.elf` | started alone; with PRINT held; `tools/camtest.py --who SESSION stay` | program; menu; menu **Done, 2026-12-25, but for PRINT held by a finger** |
 | U3 | Installed | the starter's time comes before the wait: PRINT held at power-on, POWER let go at once | menu; with POWER held too, PRINT is not seen and the program starts |
 | U4 | Installed, that card | cable plugged in with the camera off; the program left with POWER; switched off, then POWER | program; menu; program again |
 
