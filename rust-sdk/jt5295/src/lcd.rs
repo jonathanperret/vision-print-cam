@@ -24,9 +24,9 @@ pub enum State {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Order {
     /// 240 x 320, as the panel is refreshed: held normally, its origin is at the top right, the lines go down and follow each other to the left.
+    /// The only order in which a picture can be sent without a tear ([`send_untorn`]); [`crate::rotate`] turns one into it.
     Panel,
-    /// 320 x 240, as the camera is held: from the top left, rows to the right. Sent by [`send`] the panel turns it, and it can show a tear;
-    /// by [`send_turning`] the compositor does, and it does not.
+    /// 320 x 240, as the camera is held: from the top left, rows to the right. The panel turns it, and it can show a tear.
     Landscape,
 }
 impl Order {
@@ -65,6 +65,8 @@ struct Lcd {
     order: Order,
     /// By when the transfer that runs must be done. None: there is none, or [`send`] is still setting it up.
     running: Option<Deadline>,
+    /// The transfer is set up and timer 2's interrupt starts it, at this tick ([`send_untorn`]).
+    from: Option<u32>,
     started: u32,
     last_transfer: u32,
     transfers: u32,
@@ -80,6 +82,7 @@ static LCD: Global<Lcd> = Global::new(Lcd {
     state: State::Off,
     order: Order::Landscape,
     running: None,
+    from: None,
     started: 0,
     last_transfer: 0,
     transfers: 0,
@@ -223,9 +226,6 @@ const COEFFICIENTS: [[u32; 8]; 5] = [
     [0x4000_0000, 0, 0x4000_0000, 0, 0x4000_0000, 0, 0x4000_0000, 0],
 ];
 
-/// In 0xc818: the compositor's order 4 (bits 8 to 10; docs/hardware/soc/display.md).
-const QUARTER_LEFT: u32 = 4 << 8;
-
 fn engines_off() {
     fixed::write::<0xa800>(0);
     fixed::write::<0xc800>(0);
@@ -335,6 +335,7 @@ pub fn stop() {
     off(State::Off);
 }
 fn off(state: State) {
+    starter::remove();
     if !STAY_LIT.get() {
         light(false);
     }
@@ -362,16 +363,16 @@ fn fail() {
 /// # Safety
 /// `luma` (`pitch * height` bytes) and `chroma` (half as many) stay as they are until the state is no longer [`State::Busy`].
 pub unsafe fn send(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
-    unsafe { transfer(LCD.get().order, false, x, y, width, height, luma, chroma, pitch) }
+    unsafe { transfer(None, x, y, width, height, luma, chroma, pitch) }
 }
-/// `turn`: the picture is [`Order::Landscape`] in memory, and the compositor turns it into the panel's order as it sends it.
+/// `wait`: it starts by itself after so many ticks.
 ///
 /// # Safety
 /// As [`send`].
 #[allow(clippy::too_many_arguments)]
-unsafe fn transfer(order: Order, turn: bool, x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
+unsafe fn transfer(wait: Option<u32>, x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
     let l = LCD.get();
-    let (across, down) = order.size();
+    let (across, down) = l.order.size();
     let in_ram = |plane: u32, lines: u32| plane % 32 == 0 && (cache::RAM..cache::RAM_END).contains(&plane) && pitch * lines <= cache::RAM_END - plane;
     if l.state != State::Ready
         || width == 0
@@ -391,16 +392,14 @@ unsafe fn transfer(order: Order, turn: bool, x: u32, y: u32, width: u32, height:
     }
     LCD.with(|l| {
         l.state = State::Busy;
-        l.running = None;
+        (l.running, l.from) = (None, None);
         l.started = time::ticks();
     });
     let range = |from: u32, length: u32| {
         let to = from + length - 1;
         [(from >> 8) as u8, from as u8, (to >> 8) as u8, to as u8]
     };
-    // What the panel gets: turned, the picture's columns from the right one, each from the top.
-    let (panel, px, py, w, h) = if turn { (Order::Panel, y, PANEL_HEIGHT - x - width, height, width) } else { (order, x, y, width, height) };
-    if !(command(0x36, &[panel.madctl()]) && command(0x2a, &range(px, w)) && command(0x2b, &range(py, h)) && command(0x2c, &[])) {
+    if !(command(0x36, &[l.order.madctl()]) && command(0x2a, &range(x, width)) && command(0x2b, &range(y, height)) && command(0x2c, &[])) {
         fail();
         return false;
     }
@@ -408,40 +407,40 @@ unsafe fn transfer(order: Order, turn: bool, x: u32, y: u32, width: u32, height:
     settle();
     cache::clean(luma as u32, (pitch * height) as usize);
     cache::clean(chroma as u32, (pitch * height / 2) as usize);
-    let (size, sent) = ((height - 1) << 16 | (width - 1), (h - 1) << 16 | (w - 1));
-    let first = if turn { width - 1 } else { 0 }; // the pixel sent first
+    let size = (height - 1) << 16 | (width - 1);
     fixed::write::<0xa800>(0);
     fixed::write::<0xc800>(0);
     fixed::write::<0xa804>(0x0080_9f00);
     fixed::write::<0xc80c>(0);
-    fixed::write::<0xc810>(sent);
-    fixed::write::<0xc820>(size); // as in memory
-    fixed::write::<0xc828>(luma as u32 + first);
-    fixed::write::<0xc830>(chroma as u32 + first);
+    fixed::write::<0xc810>(size);
+    fixed::write::<0xc820>(size);
+    fixed::write::<0xc828>(luma as u32);
+    fixed::write::<0xc830>(chroma as u32);
     fixed::write::<0xc82c>(pitch / 4);
     fixed::write::<0xc834>(pitch / 4);
     // The scaler, one to one: without it the rows come out scrambled.
     fixed::write::<0xc920>(1 << 16);
     fixed::write::<0xc924>(1 << 16);
-    fixed::write::<0xc928>(sent);
-    fixed::write::<0xc92c>(sent);
-    fixed::write::<0xc818>(0x52081 | if turn { QUARTER_LEFT } else { 0 }); // RGB565 out, from YUV, the scaler, the main picture alone
-    fixed::write::<0xa840>(w);
-    fixed::write::<0xa844>(h);
-    fixed::write::<0xa848>(w - 1);
-    fixed::write::<0xa84c>(h - 1);
+    fixed::write::<0xc928>(size);
+    fixed::write::<0xc92c>(size);
+    fixed::write::<0xc818>(0x52081); // RGB565 out, from YUV, the scaler, the main picture alone
+    fixed::write::<0xa840>(width);
+    fixed::write::<0xa844>(height);
+    fixed::write::<0xa848>(width - 1);
+    fixed::write::<0xa84c>(height - 1);
     fixed::write::<0xa854>(width * height * 2 - 1);
     fixed::write::<0xa85c>(PACKING);
     fixed::write::<0xa868>(0);
     fixed::write::<0xa86c>(0);
-    if l.te.enabled {
+    if let Some(wait) = wait {
+        starter::arm(wait)
+    } else if l.te.enabled {
         trigger_at_te()
     } else {
-        fixed::write::<0xa800>(0x11);
-        fixed::write::<0xc800>(3);
-        fixed::write::<0xa800>(0x13);
+        trigger()
     }
     LCD.with(|l| {
+        l.from = wait.map(|w| time::ticks().wrapping_add(w));
         l.running = Some(Deadline::after_ms(1000));
         l.transfers += 1;
     });
@@ -450,25 +449,12 @@ unsafe fn transfer(order: Order, turn: bool, x: u32, y: u32, width: u32, height:
 
 /// [`send`] for a picture in the [`Order::Panel`], without a tear and mostly without a wait. The panel shows its lines in 19 ms and a picture is written
 /// in 12, so one begun early in a refresh overtakes it, which shows as a tear; one begun later stays behind it to the end, and ahead of the next. So this
-/// goes at once but in the first 7 ms of a refresh, and waits for them to pass. When the refreshes are is known from the last event seen; one is waited
+/// goes at once but in the first 7 ms of a refresh: then it is set up, and a timer's interrupt starts it when they have passed, whatever the program does. When the refreshes are is known from the last event seen; one is waited
 /// for when it is due within 2 ms, or none was seen for a second. Without a period ([`set_te_sync`] measures it) it is [`send`].
 ///
 /// # Safety
 /// As [`send`].
 pub unsafe fn send_untorn(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
-    unsafe { untorn(LCD.get().order, false, x, y, width, height, luma, chroma, pitch) }
-}
-/// [`send_untorn`] for a picture that is [`Order::Landscape`] in memory, whatever the current order: the compositor turns it on the way, in the same time.
-///
-/// # Safety
-/// As [`send`].
-pub unsafe fn send_turning(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
-    unsafe { untorn(Order::Landscape, true, x, y, width, height, luma, chroma, pitch) }
-}
-/// # Safety
-/// As [`send`].
-#[allow(clippy::too_many_arguments)]
-unsafe fn untorn(order: Order, turn: bool, x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
     /// A whole picture's 12.1 ms (measured, docs/hardware/camera/screen.md), and 0.7 more for what the period and the event are off.
     const WHOLE: u32 = 397;
     const MARGIN: u32 = 24;
@@ -479,22 +465,126 @@ unsafe fn untorn(order: Order, turn: bool, x: u32, y: u32, width: u32, height: u
     let TeInfo { period_ticks: period, at, enabled, .. } = te_info();
     let since = || time::ticks().wrapping_sub(at);
     let at_event = period != 0 && (since() > 32768 || since() % period + SOON >= period);
-    if period != 0 && !at_event {
-        let from = (period + MARGIN).saturating_sub(WHOLE * width * height / (PANEL_WIDTH * PANEL_HEIGHT));
-        while since() % period < from {
-            service::poll();
-        }
-    }
+    let from = (period + MARGIN).saturating_sub(WHOLE * width * height / (PANEL_WIDTH * PANEL_HEIGHT));
+    let phase = if period == 0 { 0 } else { since() % period };
+    let wait = (period != 0 && !at_event && phase < from).then(|| from - phase);
     LCD.with(|l| l.te.enabled = at_event);
-    let sent = unsafe { transfer(order, turn, x, y, width, height, luma, chroma, pitch) };
+    let sent = unsafe { transfer(wait, x, y, width, height, luma, chroma, pitch) };
     LCD.with(|l| l.te.enabled = enabled && l.te_misses < 3); // as set_te_sync left it
     sent
+}
+
+fn trigger() {
+    fixed::write::<0xa800>(0x11);
+    fixed::write::<0xc800>(3);
+    fixed::write::<0xa800>(0x13);
+}
+
+/// Timer 2 ends once, and its interrupt does what [`trigger`] does: the only interrupt of our programs. Everything else is polled. The panel is
+/// refreshed every 19 ms and a picture must start at the right moment of that, while a game may draw for 40 without calling any driver.
+mod starter {
+    use super::*;
+    const SLOT: *mut u32 = core::ptr::without_provenance_mut(0x50);
+    const LINE: u32 = 1 << 2;
+    const RUN: u32 = 0x3809; // the CPU's clock / 128
+    const PER_SECOND: u32 = 144_000_000 / 128;
+    /// What was in the vector and in the status register.
+    static BEFORE: Global<Option<([u32; 4], u32)>> = Global::new(None);
+
+    // The vector's hardware keeps no register and writes nothing to the stack; below r1 a function may use 128 bytes. r3 is saved in the vector.
+    core::arch::global_asm!(
+        ".nodelay",
+        ".section .text.lcd_starter, \"ax\"",
+        ".global lcd_starter",
+        ".type lcd_starter, @function",
+        "lcd_starter:",
+        "l.sw -204(r1), r4",
+        "l.ori r3, r0, 0xa800",
+        "l.ori r4, r0, 0x11",
+        "l.mtspr r3, r4, 0",
+        "l.ori r3, r0, 0xc800",
+        "l.ori r4, r0, 3",
+        "l.mtspr r3, r4, 0",
+        "l.ori r3, r0, 0xa800",
+        "l.ori r4, r0, 0x13",
+        "l.mtspr r3, r4, 0",
+        // the timer off, its interrupt acknowledged
+        "l.ori r3, r0, 0x9820",
+        "l.mtspr r3, r0, 0",
+        "l.ori r3, r0, 0x98b0",
+        "l.ori r4, r0, 0x20",
+        "l.mtspr r3, r4, 0",
+        "l.lwz r4, -204(r1)",
+        "l.lwz r3, -200(r1)",
+        "l.rfe",
+        "l.nop",
+    );
+    unsafe extern "C" {
+        fn lcd_starter();
+    }
+
+    pub fn arm(ticks: u32) {
+        if BEFORE.get().is_none() {
+            let handler = lcd_starter as *const () as u32;
+            // l.sw -200(r1),r3; l.movhi r3,hi; l.ori r3,r3,lo; l.jr r3
+            let code = [0xd7e1_1f38, 0x1860_0000 | handler >> 16, 0xa863_0000 | handler & 0xffff, 0x4400_1800];
+            let mut old = [0; 4];
+            for i in 0..4 {
+                // SAFETY: the vector is on-chip RAM and nobody else's; interrupts are off.
+                unsafe {
+                    old[i] = SLOT.add(i).read_volatile();
+                    SLOT.add(i).write_volatile(code[i]);
+                }
+            }
+            cache::drop_code();
+            BEFORE.set(Some((old, spr::read(0x18) & 0x4006)));
+            spr::write(0x50, 0); // the vectors' base
+            spr::set(0x18, 0x4000); // which counts, not the BootROM's
+            spr::clear(0x8840, 1 << 12); // the timer's clock
+            spr::clear(0x4804, LINE);
+        }
+        spr::write(0x4800, LINE); // the only one ever let through
+        spr::set(0x18, 2);
+        fixed::write::<0x9820>(0);
+        fixed::write::<0x98b0>(0x20);
+        fixed::write::<0x9824>(0);
+        fixed::write::<0x9828>((ticks.min(1000) * PER_SECOND >> 15).max(1));
+        fixed::write::<0x9820>(RUN);
+    }
+    /// True if it had not ended yet.
+    pub fn disarm() -> bool {
+        spr::clear(0x18, 2);
+        let armed = fixed::read::<0x9820>() & 1 != 0;
+        fixed::write::<0x9820>(0);
+        fixed::write::<0x98b0>(0x20);
+        armed
+    }
+    /// As it was before the first [`arm`].
+    pub fn remove() {
+        let Some((old, status)) = BEFORE.get() else { return };
+        disarm();
+        spr::clear(0x4800, LINE);
+        spr::update(0x18, 0x4006, status & 0x4000);
+        for (i, word) in old.into_iter().enumerate() {
+            // SAFETY: as in `arm`.
+            unsafe { SLOT.add(i).write_volatile(word) };
+        }
+        cache::drop_code();
+        BEFORE.set(None);
+    }
 }
 
 /// Ends the transfer when both engines are done. Called by [`service::poll`].
 pub fn poll() {
     let l = LCD.get();
     let Some(deadline) = l.running else { return };
+    // A millisecond late: the program has had the interrupts off.
+    if l.from.is_some_and(|from| (time::ticks().wrapping_sub(from) as i32) > 33) {
+        LCD.with(|l| l.from = None);
+        if starter::disarm() {
+            trigger()
+        }
+    }
     if fixed::read::<0xa804>() & 0x8000_0008 != 0x8000_0008 || fixed::read::<0xc80c>() & 1 == 0 {
         if deadline.passed() {
             fail()

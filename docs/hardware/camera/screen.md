@@ -11,7 +11,7 @@ Held normally, the camera is landscape, 320 across. The panel is mounted on its 
 | `00` | in the panel's own order: from the top right, down, then the next column to the left | 240 x 320 | free of tearing |
 | `a0` | as one reads, left to right and top to bottom | 320 x 240 | simple; a break can show in moving pictures |
 
-To avoid the break, turn the picture in RAM and send it with `00`, from the tearing event. It need not start at the event: writing takes 12 ms and a refresh 19, so one that starts 7 ms or more after it is not crossed either (`lcd::send_untorn`; DOOM on the camera, no tearing seen, owner, 2026-12-25).
+To avoid the break, turn the picture in RAM (by the CPU or the [rotation engine](../soc/copy.md#rotation-engine)) and send it with `00`, from the tearing event. It need not start at the event: writing takes 12 ms and a refresh 19, so one that starts 7 ms or more after it is not crossed either (`lcd::send_untorn`; DOOM on the camera, no tearing seen, owner, 2026-12-25).
 
 ## Commands used
 

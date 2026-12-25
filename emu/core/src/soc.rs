@@ -388,11 +388,10 @@ impl<H: Host> Emu<H> {
             y += 1;
         }
         self.frames_dma += 1;
-        // Duration: one byte per 1.6 LCD clocks, fitted to the one figure in research/display-dma.md (220x176 in
-        // about 17 ms at divider 20). Unverified.
+        // Duration: one byte per LCD clock. A whole screen takes 11.8 ms at divider 11, measured on the camera (docs/hardware/soc/display.md).
         let divider = (self.sprv[0x887c] >> 2) + 1;
         self.dma_busy = true;
-        self.dma_done_ps = self.now_ps() + sent as u64 * divider as u64 * 8 / 5 * self.period_ps as u64;
+        self.dma_done_ps = self.now_ps() + sent as u64 * divider as u64 * self.period_ps as u64;
     }
 
     /// The compositor's order 4, a quarter turn to the left: the plane's columns from the right one, each from the top. The plane's address is its first
@@ -434,7 +433,7 @@ impl<H: Host> Emu<H> {
         self.frames_dma += 1;
         let divider = (self.sprv[0x887c] >> 2) + 1;
         self.dma_busy = true;
-        self.dma_done_ps = self.now_ps() + (2 * w * h) as u64 * divider as u64 * 8 / 5 * self.period_ps as u64; // as above
+        self.dma_done_ps = self.now_ps() + (2 * w * h) as u64 * divider as u64 * self.period_ps as u64; // as above
     }
 
     // ---- SPI NOR flash on 0x9000/0x9244.. (sdk/src/spi.c). Writes change the in-memory copy only.
@@ -680,6 +679,9 @@ impl<H: Host> Emu<H> {
         self.spr_reads += 1;
         let s = s & 0xffff;
         let i = s as usize;
+        if s == 0x89a8 {
+            self.rotation_poll();
+        }
         if self.stock.is_some() {
             if let Some(v) = self.stock_spr_read(s) {
                 return v;
@@ -772,9 +774,12 @@ impl<H: Host> Emu<H> {
         if self.guard_write(s, v) {
             return;
         }
-        if self.stock.is_some() && self.stock_spr_write(s, v) {
+        if self.rotation_write(s, v) || self.stock.is_some() && self.stock_spr_write(s, v) {
             self.lab_trace_write(s, old, v); // --wtrace also lists the writes stock mode handles itself
             return;
+        }
+        if s == 0x18 && v & 6 != 0 && v & 0x4000 != 0 && self.stock.is_none() && self.irq.is_none() {
+            self.irq = Some(Default::default()); // the program takes interrupts: irq.rs from here on
         }
         if self.irq.is_some() && self.irq_spr_write(s, v) {
             self.lab_trace_write(s, old, v);

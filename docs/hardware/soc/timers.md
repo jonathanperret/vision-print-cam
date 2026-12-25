@@ -6,7 +6,7 @@ Four timers of the same layout, a free counter, and the watchdog ([clocks-power.
 |---|---|---|---|---|---|---|---|
 | 0 | `0x9800` | `0x9804` | `0x9808` | `0x980c` | `0x98a8` | 0 | **32768 Hz clock**, started by the ROM; every driver of ours counts time with it. Leave it |
 | 1 | `0x9810` | `0x9814` | `0x9818` | `0x981c` | `0x98ac` | 1 | free in our programs |
-| 2 | `0x9820` | `0x9824` | `0x9828` | `0x982c` | `0x98b0` | 2 | free |
+| 2 | `0x9820` | `0x9824` | `0x9828` | `0x982c` | `0x98b0` | 2 | starts a picture at its moment, by interrupt ([lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs)) |
 | 3 | `0x9830` | `0x9834` | `0x9838` | `0x983c` | `0x98b4` | 3 | free; measures cycles in our tests |
 
 Sources: stock `0x02029040`–`0x02029950` (F), [cpu.md](../../../re/cpu.md) (M).

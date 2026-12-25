@@ -91,7 +91,8 @@ What a tear-free picture needs, with neither the CPU nor a second buffer. Seen w
 | `c818` | `52481` | the usual `52081`, order 4 |
 | `a840`, `a844`, `a848`, `a84c`, `a854` | 240, 320, 239, 319, `257ff` | what goes out |
 
-The rest as in the [table above](#from-picture-to-panel). With all three sizes as in memory only 240 of the 320 lines come, in wrong colours; with all three turned, stripes (M). Not tried: while a program works hard on the memory, and from the tearing event.
+The rest as in the [table above](#from-picture-to-panel). With all three sizes as in memory only 240 of the 320 lines come, in wrong colours; with all three turned, stripes (M). **It slows the CPU's work on the memory down**: read across its lines, the picture keeps the RAM busy. While one goes out, turning 320 x 240 colour numbers into NV21 takes 12.5 ms in place of 8.4, and a game that sends every picture this way
+went from 29 to 24.5 pictures a second (M, 2026-12-26, a buffer of 320 bytes a line at a multiple of 32; the picture itself was whole). With the [rotation engine](copy.md#rotation-engine) first, then order 0, the 8.4 ms stay and the game makes 27.5: that is what `Display::present` does.
 
 **Overlays**: two (F). One byte a pixel, with a palette each.
 

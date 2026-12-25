@@ -122,7 +122,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
   it), and merge to main without waiting when the images have not changed or the new code has been seen working on the camera; the suites
   then run on the `check/...` branch after the merge and you fix what they find. Otherwise merge when green.
 - **Everything on the camera is Rust, with no C and no Makefile** (owner, 2026-12-24), but the game of `doom/image/`, which is C on a Rust library (`rust-sdk/doom-platform`). `cargo vpc` builds, checks and launches: [tools/vpc/README.md](tools/vpc/README.md).
-  A new program: copy `rust-sdk/example`. Nothing uses interrupts: drivers are polled by `apx::service()`; what a driver must have called regularly it registers
+  A new program: copy `rust-sdk/example`. Drivers are polled by `apx::service()`; the one interrupt is timer 2's, which starts a picture at its moment (`jt5295/src/lcd.rs`, `starter`; never while a print runs, which waits for the screen first); what a driver must have called regularly it registers
   itself (`jt5295/src/service.rs`).
 - Programs are **stripped ELF files, `build/NAME.elf`** (since 2026-12-24; before, `.APX`), made from the linker's output by
   `tools/vpc/src/program.rs`, which describes the format (`tools/program_file.py` still does it for the video clip). It is the only form programs are launched and kept in Git in. The linker's own output,

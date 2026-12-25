@@ -111,7 +111,7 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 
 | Part | Basis |
 |---|---|
-| CPU, SPI boot, timers, PM chip, ADC key ladder, UART, DMA channels 0x8900, rotation engine 0x898c, compositor planes and OSD layers | read from the stock code that drives them (addresses in the comments) |
+| CPU, SPI boot, timers, PM chip, ADC key ladder, UART, DMA channels 0x8900, rotation engine 0x898c (its result and time measured on the camera, for every program; docs/hardware/soc/copy.md), compositor planes and OSD layers | read from the stock code that drives them (addresses in the comments) |
 | ADC (`0x9170`..`0x9178`): a conversion takes 11.5 us, 3.9 when it is started as soon as the one before has ended; busy (bit 6) at once and until then; the result is the old one meanwhile; bits 13 to 31 read 0; with bit 12, the channel of bits 11:8 at the end | **measured** (2026-12-25): the driver's reading 25.2 us, 13.9 of them its own wait, which the emulator gets by running it; 1000 readings in a row 4.0 us each; the same with dividers 71 and 127. Which conversions are short, and "as soon as" (within 1 us), are **inferred** from three timings: nobody has looked further |
 | ... its ten bits are decided one after the other during the conversion, against the input of that moment | **inferred** from the odd readings recorded as a key changed: 896, 960, 511, 767 ([settling.csv](../re/keys/settling.csv)); `cargo test -p vpc-core readings_during`. The moment of each bit is **invented** |
 | ... no interrupt, no free running (bits 5 and 8 are plain storage), and no settling of the input after a change of channel (the camera reads 729 to 1023 with no wait at all, right with a short one) | none found on the camera; the last is **not modelled** |
@@ -163,7 +163,7 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--sd-stall N` | `VPCEMU_SD_STALL` | the card is busy for N milliseconds after every 500th sector written and at the end of every 50th writing, whose command (CMD12) is answered only then | the lengths (up to 347 ms) and the late answer (207 ms) were measured on the camera while filming; how often is **invented** |
 | `--sd-fail N` | `VPCEMU_SD_FAIL` | one transfer in N ends with an error, without its data | **invented** |
 | `--adc1 N`, `--adc1-at T:N` | `VPCEMU_ADC1`, `VPCEMU_ADC1_AT` | ADC channel 1 (the head thermistor) reads N (from T on; several such steps may be given) | a fixed value |
-| (none) | `VPCEMU_IRQ=on,...` | interrupts for RAM images: controller 0x4800..0x480c, timers 1..3, vectors 0x50 and 0x80, `l.rfe` (words in `core/src/irq.rs`) | registers from the stock firmware; what the CPU does with registers, flags and enable bits as measured on the camera with `on`; the other words are invented variants; the delay to the handler is drawn from the figures measured with I8 (which interrupt is late is **invented**) |
+| (none) | `VPCEMU_IRQ=on,...` | interrupts for RAM images (`on` by itself as soon as a program lets them in, bits 1 or 2 with bit 14 of SPR 0x18): controller 0x4800..0x480c, timers 1..3, vectors 0x50 and 0x80, `l.rfe` (words in `core/src/irq.rs`) | registers from the stock firmware; what the CPU does with registers, flags and enable bits as measured on the camera with `on`; the other words are invented variants; the delay to the handler is drawn from the figures measured with I8 (which interrupt is late is **invented**) |
 | `--alarm-wake` | `VPCEMU_ALARM_WAKE=1` | a start from the flash by the clock's alarm: marker `RTCA`, bits `21` of power register `58`, the alarm still pending | the first two from the stock alarm function (`0x02036228`); that it is still pending is **invented** |
 | `--timer3` | `VPCEMU_TIMER3=1` | timer 3, 0x9830..0x9838, free running | the stock set-up 0x020290b0 |
 | `--paper-sensor MODE` | `VPCEMU_PAPER` | PA7 reads 0 while PB6 is high and there is paper: `present`, `none`, `out:T` | measured on the camera (printer2) |
@@ -389,7 +389,7 @@ per emulated second, apart from the first seconds after loading and one second a
   logs the first access to each). Battery ADC channels 9 and 11 return 600 and 246; a launch finds 800 as the calibration word at 0x1fec and a clock set to 2026-12-24 12:00 (**invented**). Sensors, printer, capture: only the bench models
   above, when asked for. Any other register is logged once with the PC and behaves as storage.
 - **Unverified**: frame
-  transfer time (1.6 LCD clocks per byte, fitted to one figure for another board); the compositor's YUV arithmetic; MADCTL beyond 0x00
+  transfer time for other sizes than the whole screen's 11.8 ms, measured (one LCD clock per byte); the compositor's YUV arithmetic; MADCTL beyond 0x00
   and 0xa0; the panel's state at launch; r4/r5 at entry; the watchdog's periods on this camera, and selectors 0 to 3,
   which were never timed and do not expire here; what survives a watchdog reset (the emulator stops, or restarts with `--restart`).
 
