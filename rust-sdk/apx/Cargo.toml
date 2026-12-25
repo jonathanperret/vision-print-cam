@@ -35,6 +35,8 @@ battery = []
 print-modes = ["printer"]
 # A function of the program called between the printer's lines, to stop a job or show how far it is (Printer::print_with).
 print-hook = ["printer"]
+# Pages of up to 736 lines instead of 512 (printhead::MAX_LINES).
+long-page = ["printer"]
 # The two image sensors, ready to use. Buffers: 230 KB, 450 KB.
 camera = ["sensor"]
 # JPEG: encoding camera frames, decoding files to the screen and the printer's page (see src/jpeg).

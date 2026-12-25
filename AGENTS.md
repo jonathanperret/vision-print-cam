@@ -153,7 +153,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `rust-sdk/romread/` | Reads the BootROM's first 2 KiB by loads and through the chip's three memory copy channels (`8900`, `8910`, `8920`): is the first KiB, zeros by loads, readable otherwise? Emulator only |
 | `rust-sdk/devices/` | Example using sensors, printer, card and flash together. Ran |
 | `rust-sdk/camera-app/` | The camera's own application, the stock firmware's functions in Rust: photo, video, play back, applications, settings, USB disk, webcam. Meant to take the flash's place. Ran (2026-12-24: photo, print, film, play back; not since the move to the Rust drivers); its README says what did and what is left |
-| `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's game, published with their agreement. Ran |
+| `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's own version for this camera (their commit `409d040`), with nothing of ours added to the game (owner, 2026-12-25). An earlier version ran; this one, emulator only |
 | `rust-sdk/drive/` | Sunday Drive, a 3D driving game, in French. Ran (the build in Git is newer) |
 | `rust-sdk/windup/` | Windup Post, a game of parcels in a toy town seen from above, with pictures taken by the player and a printed sheet, in French or English. Ran |
 | `rust-sdk/pagaille/` | La Grande Pagaille, races in odd vehicles on eight circuits, in French, in the spirit of Big Red Racing (1995). Ran by itself for two minutes, not played yet |
