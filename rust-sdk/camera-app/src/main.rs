@@ -19,10 +19,12 @@
 extern crate alloc;
 
 mod apps;
+mod calibrate;
 mod font;
 mod horloge;
 mod icons;
 mod lang;
+mod order;
 mod photo;
 mod playback;
 mod settings;
@@ -454,6 +456,12 @@ impl App {
                 }
                 if core::mem::take(&mut self.setup.format) {
                     self.format();
+                }
+                if core::mem::take(&mut self.setup.keys) {
+                    self.photography.finish(&self.settings, &mut self.store);
+                    calibrate::run(&mut self.board, self.settings.lang, &mut self.store);
+                    self.used = Instant::now();
+                    self.repeat = Repeat::new();
                 }
                 if !stay {
                     self.go(Page::Menu);

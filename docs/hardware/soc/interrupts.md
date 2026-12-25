@@ -1,7 +1,7 @@
 # Interrupts
 
-32 lines, each sent to one of two vectors. Measured on the camera on 2026-12-23 (**M**) unless marked; source and logs: [re/interrupts.md](../../../re/interrupts.md). None of our programs uses interrupts:
-their drivers are polled. The stock firmware does.
+32 lines, each sent to one of two vectors. Measured on the camera on 2026-12-23 (**M**) unless marked; source and logs: [re/interrupts.md](../../../re/interrupts.md). Our programs' drivers are polled, but for one interrupt since 2026-12-26: timer 2 starts a picture at the right
+moment of the panel's refresh ([lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs), `starter`; ran on the camera). The stock firmware does.
 
 ## Registers
 

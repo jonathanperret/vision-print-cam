@@ -57,6 +57,7 @@ pub mod flash;
 pub mod hdr;
 pub use jt5295::heap;
 pub mod hold;
+pub mod internal;
 #[cfg(feature = "jpeg")]
 pub mod jpeg;
 pub mod keyicon;
@@ -68,6 +69,7 @@ pub mod mic;
 #[cfg(feature = "avi")]
 pub mod avi;
 pub mod multikeys;
+pub mod calibrator;
 pub mod decoder;
 mod remote;
 pub mod usblink;

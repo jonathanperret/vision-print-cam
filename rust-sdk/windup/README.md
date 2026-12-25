@@ -66,4 +66,12 @@ On the camera, build `6dfae1ab43e104a5`, from its log: title 24.3 frames per sec
 frame 42 ms, rules 3.7 ms and drawing 12.8 ms a frame; no sound underrun. A sheet of 436 lines: 27,904 pulses, longest 120 units, head supply
 on 9.5 s, thermistor 797 at the start, 748 at the lowest.
 
+Fewer code cache misses, as in `../drive` (its README has the steps): 6 KB of functions in on-chip RAM, an order for the others, multiply and
+divide without calls, more of the CPU's instructions. In the emulator, before and after: play on foot 34.8 to 44.9 and 37.2 to 48.0 frames per
+second; at the wheel about 36 to 41 and 36 to 42, in other streets. [order-scenes](order-scenes) are the scenes it was chosen on
+(`../order.sh windup`). On the camera (2026-12-24), title
+screen, with the C SDK: 25.2 before, 27.7 after; with the Rust drivers, in the emulator, 27.7 and 30.6. On another camera
+(2026-12-25, a build that tests itself, with 6.9 KB there): 24.7 on foot, one picture of two of the screen's, and the on-chip code intact after a
+picture of the player. The build with 6 KB, `1aa5e55045c34689`: 29.4 and 29.7 on the title screen.
+
 Memory: 1167 of the 4004 KB for the program and its heap, about 900 KB of it buffers (`../apx/apx.ld`).

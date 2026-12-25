@@ -294,6 +294,8 @@ pub struct Emu<H: Host> {
     /// The address of the last `l.lwa`, until an `l.swa`.
     pub(crate) reserved: u32,
     pub(crate) icache: cpu::Cache,
+    /// When there is one, the PC is added each time the CPU goes to another 16-byte line of code in RAM: what the code cache is asked for.
+    pub code_trace: Option<Vec<u32>>,
     pub(crate) dcache: cpu::Cache,
     /// What the caches hold (cache.rs); `None`: the CPU sees the RAM.
     pub(crate) contents: Option<Box<cache::Contents>>,
@@ -336,6 +338,8 @@ pub struct Emu<H: Host> {
     pub(crate) lcd_flags: u32,
     pub(crate) dma_busy: bool,
     pub(crate) dma_done_ps: u64,
+    /// When the rotation engine's job ends.
+    pub(crate) rotation_done_ps: Option<u64>,
     /// SPI flash contents. `None` reads as erased (ff) and is only allocated if the image programs or erases.
     pub(crate) flash: Option<Vec<u8>>,
     pub(crate) flash_written: bool,
@@ -435,6 +439,7 @@ impl<H: Host> Emu<H> {
             mac: 0,
             reserved: u32::MAX,
             icache: cpu::Cache::new(),
+            code_trace: None,
             dcache: cpu::Cache::new(),
             contents: None,
             memory: (0, 0, 0),
@@ -474,6 +479,7 @@ impl<H: Host> Emu<H> {
             lcd_flags: 0x10,
             dma_busy: false,
             dma_done_ps: 0,
+            rotation_done_ps: None,
             flash: None,
             flash_written: false,
             flash_id: soc::JEDEC,

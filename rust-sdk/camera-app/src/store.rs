@@ -9,6 +9,7 @@ use apx::{
     card::{Card, CardError, Mode, OwnedFile},
     clock,
     jpeg::{DateTime, Jpeg, Picture, Rect},
+    ladder::Calibration,
     printer::Page,
     println,
     time::Instant,
@@ -138,12 +139,26 @@ impl Store {
         self.card = Some(card);
     }
 
-    /// Erases the card. Not while [`Store::saving`].
+    /// Erases the card but for the keys' calibration. Not while [`Store::saving`].
     pub fn format(&mut self) -> Result<(), CardError> {
+        let keys = self.card.as_ref().and_then(|c| c.read(apx::ladder::PATH).ok()).and_then(|d| Calibration::parse(core::str::from_utf8(&d).ok()?));
         self.card = None; // unmounted
         self.next = None;
         self.card = Some(Card::format()?);
+        if let Some(keys) = keys {
+            println!("camera: keys written back: {:?}", self.save_keys(&keys));
+        }
         Ok(())
+    }
+
+    /// What the keys of this camera read, for the games.
+    pub fn save_keys(&mut self, keys: &Calibration) -> Result<(), CardError> {
+        let text = format!("{keys}");
+        self.with(|card| {
+            let mut f = card.open_with(apx::ladder::PATH, Mode::Replace)?;
+            f.write(text.as_bytes())?;
+            f.close()
+        })
     }
 
     /// The settings as the card has them now.
@@ -381,7 +396,7 @@ impl Store {
         self.with(|card| {
             let mut all = list(card, false)?;
             all.extend(list(card, true)?);
-            all.sort_by_cached_key(|i| (number(&i.name), i.name.to_ascii_uppercase()));
+            crate::order::by_key(&mut all, |i| (number(&i.name), i.name.to_ascii_uppercase()));
             Ok(all)
         })
     }

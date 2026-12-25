@@ -61,7 +61,10 @@ and only then does the screen show it. A failure says why, with a short code: `P
 the sensors still writing, `LCD` the screen's transfer stuck, `THM` the head's temperature not read, `TIM` stopped after 19.5 s,
 `STB` the strobe or supply, `INIT` no printer at the start.
 
-**Settings** ends with "format card" (asked first, Cancel chosen): FAT or FAT32 by the card's size, the settings written back.
+**Settings** ends with "format card" (asked first, Cancel chosen): FAT or FAT32 by the card's size, the settings written back. The keys' calibration is written back too.
+
+**Calibrate keys** (settings) does what [`../keycal`](../keycal/README.md) does, on the same code (`apx::calibrator`): it asks for the six keys, then four pairs with UP,
+and writes `/KEYS.CFG`, which the games read; then the keys can be tried. A short press of POWER leaves it. In the emulator only so far.
 
 ## On the camera
 
@@ -176,8 +179,8 @@ One photo, one page: nothing is allocated twice for capture, saving and printing
 
 The launcher's kernel is above the stack, outside all this.
 
-The program's own code is built for size (`Cargo.toml`), `apx` for speed: with HDR, 331,749 bytes packed of the 344,064 there are in the flash, and
-16 KB free below `0x02280000`; the live picture's longest waits are within 5 ms of the build for speed (emulator).
+The program's own code is built for size (`Cargo.toml`), `apx` for speed: 342,597 bytes packed of the 344,064 there are in the flash (2026-12-26;
+the library's own sort took 8.6 KB of it for two lists, hence `src/order.rs`), and 220 KB free below `0x02280000`; the live picture's longest waits are within 5 ms of the build for speed (emulator).
 
 ## Building and checking
 

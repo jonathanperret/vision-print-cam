@@ -1,0 +1,4 @@
+# With ../../.cargo/config.toml, whose options stay: functions start on cache lines, and the compiler may use more of the CPU's instructions
+# (right on the camera: re/cpu.md).
+[target.or1k-appotech-none]
+rustflags = ["-Cllvm-args=-falign-functions=16", "-Cllvm-args=-mcmov", "-Cllvm-args=-msext", "-Cllvm-args=-msfimm", "-Cllvm-args=-mror", "-Cllvm-args=-mrori"]

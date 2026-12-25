@@ -20,6 +20,6 @@ jt5295 = { path = "../jt5295" }
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("kernel"))'] }
 
-# The pages are not what takes time (apx is, and keeps its speed): smaller, so that the program fits in the flash.
+# It has 344064 bytes of the flash, packed (tools/flash_image.py): pages and menus are made small. What has to be fast is in apx.
 [profile.dev.package.vpc-camera-app]
 opt-level = "s"

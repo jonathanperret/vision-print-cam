@@ -312,6 +312,9 @@ impl<H: Host> Emu<H> {
         // Play Back page: 180 x 320 at x = 30, pitch 192). Size 0, a program that never set it: the whole screen.
         let (size, at) = (self.sprv[0xc820], self.sprv[0xc824]);
         let (pw, ph) = if size == 0 { (w, h) } else { ((size & 0xffff) + 1, (size >> 16) + 1) };
+        if self.sprv[0xc818] == 0x52481 {
+            return self.lcd_frame_turned(w, h, pw, ph);
+        }
         let (px, py) = ((at & 0xffff) as i16 as i32, (at >> 16) as i16 as i32);
         let luma = self.locate(self.sprv[0xc828], pitch.wrapping_mul(ph), false);
         let chroma = self.locate(self.sprv[0xc830], cpitch.wrapping_mul((ph + 1) / 2), false);
@@ -385,11 +388,52 @@ impl<H: Host> Emu<H> {
             y += 1;
         }
         self.frames_dma += 1;
-        // Duration: one byte per 1.6 LCD clocks, fitted to the one figure in research/display-dma.md (220x176 in
-        // about 17 ms at divider 20). Unverified.
+        // Duration: one byte per LCD clock. A whole screen takes 11.8 ms at divider 11, measured on the camera (docs/hardware/soc/display.md).
         let divider = (self.sprv[0x887c] >> 2) + 1;
         self.dma_busy = true;
-        self.dma_done_ps = self.now_ps() + sent as u64 * divider as u64 * 8 / 5 * self.period_ps as u64;
+        self.dma_done_ps = self.now_ps() + sent as u64 * divider as u64 * self.period_ps as u64;
+    }
+
+    /// The compositor's order 4, a quarter turn to the left: the plane's columns from the right one, each from the top. The plane's address is its first
+    /// line's last byte, 0xc820 the size in memory, 0xc928 and 0xc92c the size sent (seen on the camera: docs/hardware/soc/display.md).
+    fn lcd_frame_turned(&mut self, w: u32, h: u32, pw: u32, ph: u32) {
+        let (pitch, cpitch) = (self.sprv[0xc82c].wrapping_mul(4), self.sprv[0xc834].wrapping_mul(4));
+        let first = |end: u32| end.wrapping_sub(pw - 1);
+        let (y, c) = (first(self.sprv[0xc828]), first(self.sprv[0xc830]));
+        let sent = self.sprv[0xc810];
+        let planes = (self.locate(y, pitch.wrapping_mul(ph), false), self.locate(c, cpitch.wrapping_mul(ph / 2), false));
+        let (Some(luma), Some(chroma)) = planes else {
+            elog!(self, "LCD frame, turned, with bad planes (Y {y:08x} VU {c:08x}): ignored");
+            return;
+        };
+        if (pw, ph) != (h, w) || pw > 1024 || ph > 1024 || pitch < pw || cpitch < pw || self.sprv[0xc824] != 0 || self.sprv[0xc928] != sent || self.sprv[0xc92c] != sent {
+            elog!(self, "LCD frame, turned, with sizes that do not match (in memory {pw}x{ph}, sent {w}x{h}, c928={:x}, c92c={:x}): ignored", self.sprv[0xc928], self.sprv[0xc92c]);
+            return;
+        }
+        for ((region, at), length) in [(&luma, pitch * ph), (&chroma, cpitch * (ph / 2))] {
+            if matches!(region, Region::Ddr) {
+                self.dma_reads("screen", crate::DDR_BASE + *at as u32, length);
+            }
+        }
+        let data = self.rs_is_data();
+        for x in (0..pw as usize).rev() {
+            for row in 0..ph as usize {
+                let yy = self.region(&luma.0)[luma.1 + row * pitch as usize + x] as i32;
+                let at = chroma.1 + row / 2 * cpitch as usize + (x & !1);
+                let vu = &self.region(&chroma.0)[at..at + 2];
+                let (v, u) = (vu[0] as i32 - 128, vu[1] as i32 - 128);
+                let r = clamp8(yy + ((359 * v) >> 8));
+                let g = clamp8(yy - ((88 * u + 183 * v) >> 8));
+                let b = clamp8(yy + ((454 * u) >> 8));
+                let pixel = ((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)) as u32;
+                self.panel_byte(pixel >> 8, data);
+                self.panel_byte(pixel & 255, data);
+            }
+        }
+        self.frames_dma += 1;
+        let divider = (self.sprv[0x887c] >> 2) + 1;
+        self.dma_busy = true;
+        self.dma_done_ps = self.now_ps() + (2 * w * h) as u64 * divider as u64 * self.period_ps as u64; // as above
     }
 
     // ---- SPI NOR flash on 0x9000/0x9244.. (sdk/src/spi.c). Writes change the in-memory copy only.
@@ -635,6 +679,9 @@ impl<H: Host> Emu<H> {
         self.spr_reads += 1;
         let s = s & 0xffff;
         let i = s as usize;
+        if s == 0x89a8 {
+            self.rotation_poll();
+        }
         if self.stock.is_some() {
             if let Some(v) = self.stock_spr_read(s) {
                 return v;
@@ -727,9 +774,12 @@ impl<H: Host> Emu<H> {
         if self.guard_write(s, v) {
             return;
         }
-        if self.stock.is_some() && self.stock_spr_write(s, v) {
+        if self.rotation_write(s, v) || self.stock.is_some() && self.stock_spr_write(s, v) {
             self.lab_trace_write(s, old, v); // --wtrace also lists the writes stock mode handles itself
             return;
+        }
+        if s == 0x18 && v & 6 != 0 && v & 0x4000 != 0 && self.stock.is_none() && self.irq.is_none() {
+            self.irq = Some(Default::default()); // the program takes interrupts: irq.rs from here on
         }
         if self.irq.is_some() && self.irq_spr_write(s, v) {
             self.lab_trace_write(s, old, v);

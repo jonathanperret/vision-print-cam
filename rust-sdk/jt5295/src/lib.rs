@@ -22,6 +22,7 @@ mod intrinsics;
 pub mod keys;
 pub mod lcd;
 pub mod pm;
+pub mod rotate;
 #[cfg(feature = "rt")]
 pub mod rt;
 pub mod sd;

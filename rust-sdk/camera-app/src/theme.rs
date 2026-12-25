@@ -45,7 +45,7 @@ impl Pair {
             Pair::GreyOnCream => 3 * h + 4,
         }
     }
-    fn entry(self, cover: u8) -> Idx {
+    pub fn entry(self, cover: u8) -> Idx {
         Idx(BASE + 4 * self.number() + cover)
     }
 }

@@ -345,6 +345,9 @@ impl<H: Host> Emu<H> {
             insn = if o < DDR_SIZE && pc & 3 == 0 {
                 if pc >> 4 != code_line {
                     code_line = pc >> 4;
+                    if let Some(trace) = &mut self.code_trace {
+                        trace.push(pc);
+                    }
                     cy += self.icache.touch(pc, false, CODE_MISS);
                     if CONTENTS && self.sprv[0x2000] & 1 != 0 {
                         if let Some(c) = self.contents.as_mut() {

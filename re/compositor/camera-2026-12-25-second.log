@@ -1,0 +1,342 @@
+block at 0xd000
+all f9:
+pack option 0 backwards 0: 1024 -> 4 bytes, 1 ticks, state 1
+  ff03f9ff
+all f9:
+pack option 1 backwards 0: 1024 -> 4 bytes, 1 ticks, state 1
+  ff03f9ff
+all f9:
+pack option 1 backwards 1: 1024 -> 4 bytes, 0 ticks, state 1
+  ff03f9ff
+0 1 2 3:
+pack option 0 backwards 0: 1024 -> 1024 bytes, 1 ticks, state 1
+  000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f
+0 1 2 3:
+pack option 1 backwards 0: 1024 -> 1024 bytes, 1 ticks, state 1
+  000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f
+0 1 2 3:
+pack option 1 backwards 1: 1024 -> 1024 bytes, 1 ticks, state 1
+  fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0dfdedddcdbdad9d8d7d6d5d4d3d2d1d0cfcecdcccbcac9c8c7c6c5c4c3c2c1c0bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0afaeadacabaaa9a8a7a6a5a4a3a2a1a0
+words:
+pack option 0 backwards 0: 1024 -> 1024 bytes, 1 ticks, state 1
+  000000000101010102020202030303030404040405050505060606060707070708080808090909090a0a0a0a0b0b0b0b0c0c0c0c0d0d0d0d0e0e0e0e0f0f0f0f1010101011111111121212121313131314141414151515151616161617171717
+words:
+pack option 1 backwards 0: 1024 -> 1024 bytes, 2 ticks, state 1
+  000000000101010102020202030303030404040405050505060606060707070708080808090909090a0a0a0a0b0b0b0b0c0c0c0c0d0d0d0d0e0e0e0e0f0f0f0f1010101011111111121212121313131314141414151515151616161617171717
+words:
+pack option 1 backwards 1: 1024 -> 1024 bytes, 0 ticks, state 1
+  fffffffffefefefefdfdfdfdfcfcfcfcfbfbfbfbfafafafaf9f9f9f9f8f8f8f8f7f7f7f7f6f6f6f6f5f5f5f5f4f4f4f4f3f3f3f3f2f2f2f2f1f1f1f1f0f0f0f0efefefefeeeeeeeeededededececececebebebebeaeaeaeae9e9e9e9e8e8e8e8
+runs of 20:
+pack option 0 backwards 0: 1024 -> 208 bytes, 1 ticks, state 1
+  130000ff130001ff130002ff130003ff130004ff130005ff130006ff130007ff130008ff130009ff13000aff13000bff13000cff13000dff13000eff13000fff130010ff130011ff130012ff130013ff130014ff130015ff130016ff130017ff
+runs of 20:
+pack option 1 backwards 0: 1024 -> 208 bytes, 1 ticks, state 1
+  130000ff130001ff130002ff130003ff130004ff130005ff130006ff130007ff130008ff130009ff13000aff13000bff13000cff13000dff13000eff13000fff130010ff130011ff130012ff130013ff130014ff130015ff130016ff130017ff
+runs of 20:
+pack option 1 backwards 1: 1024 -> 208 bytes, 0 ticks, state 1
+  33333333130032ff130031ff130030ff13002fff13002eff13002dff13002cff13002bff13002aff130029ff130028ff130027ff130026ff130025ff130024ff130023ff130022ff130021ff130020ff13001fff13001eff13001dff13001cff
+half and half:
+pack option 0 backwards 0: 1024 -> 516 bytes, 1 ticks, state 1
+  ff0107ff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b
+half and half:
+pack option 1 backwards 0: 1024 -> 516 bytes, 0 ticks, state 1
+  ff0107ff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b
+half and half:
+pack option 1 backwards 1: 1024 -> 516 bytes, 1 ticks, state 1
+  fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0dfdedddcdbdad9d8d7d6d5d4d3d2d1d0cfcecdcccbcac9c8c7c6c5c4c3c2c1c0bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0afaeadacabaaa9a8a7a6a5a4a3a2a1a0
+pack option 0 backwards 0: 4032 -> 1444 bytes, 2 ticks, state 1
+pack option 1 backwards 0: 4032 -> 1444 bytes, 3 ticks, state 1
+rotation engine, 320x240
+turn bit 0 alone: Some(44) ticks, picture sent Some(0); wrong [0, 0] from (0, 0) to (0, 0), colour untouched false
+turn bit 0 while a picture is sent: Some(46) ticks, picture sent Some(388); wrong [0, 0] from (0, 0) to (0, 0), colour untouched false
+turn bit 1 alone: Some(30) ticks, picture sent Some(0); wrong [86, 19200] from (81, 3) to (68, 239), colour untouched true
+turn bit 1 while a picture is sent: Some(31) ticks, picture sent Some(387); wrong [86, 19200] from (81, 3) to (68, 239), colour untouched true
+turned for the pages: true
+turned for the pages: true
+enlarging
+c820 large: 387 ticks a804=80800008 c80c=1
+ratio inverted: NOT DONE a804=80800088 c80c=200 c800=1
+c820 large, ratio inverted: 388 ticks a804=80800008 c80c=1
+c928 c92c swapped: 388 ticks a804=80800008 c80c=1
+ratio 1: NOT DONE a804=80800088 c80c=200 c800=1
+ratio of size - 1: NOT DONE a804=80800088 c80c=200 c800=1
+bus half as fast: NOT DONE a804=80800088 c80c=200 c800=1
+bus a quarter as fast: NOT DONE a804=80800088 c80c=200 c800=1
+bit 11: NOT DONE a804=80800088 c80c=200 c800=1
+bit 12: NOT DONE a804=80800088 c80c=200 c800=1
+to 164x120: NOT DONE a804=80800088 c80c=200 c800=1
+to 160x124: NOT DONE a804=80800088 c80c=200 c800=1
+to 176x132: NOT DONE a804=80800088 c80c=200 c800=1
+320x240 to 160x120: 97 ticks a804=80800008 c80c=1
+320x240 to 240x180: 218 ticks a804=80800008 c80c=1
+320x240 to 300x200: 303 ticks a804=80800008 c80c=1
+320x240 to 80x60: 24 ticks a804=80800008 c80c=1
+320x240 to 40x30: 6 ticks a804=80800008 c80c=1
+320x240 to 20x16: 2 ticks a804=80800008 c80c=1
+times of whole pictures
+landscape 320x240: 387 ticks a804=80800008 c80c=1
+landscape 320x240: 387 ticks a804=80800008 c80c=1
+scaled 160x120 to 320x240: NOT DONE a804=80800088 c80c=200 c800=1
+panel order, sizes 0 order 1: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 1: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 2: 386 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 2: 386 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 3: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 3: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 4: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 4: 386 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 5: 386 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 5: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 6: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 6: 386 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 1: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 1: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 2: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 2: 386 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 3: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 3: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 4: 386 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 4: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 5: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 5: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 6: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 6: 386 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 1: 386 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 1: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 2: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 2: 386 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 3: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 3: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 4: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 4: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 5: 386 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 5: 386 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 6: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 6: 387 ticks a804=80800008 c80c=1
+picture and overlay: 388 ticks a804=80800008 c80c=1
+picture and overlay: 387 ticks a804=80800008 c80c=1
+overlay alone: 387 ticks a804=80800008 c80c=1
+overlay alone: 388 ticks a804=80800008 c80c=1
+compositor: ready
+page: 1 orders, square
+order 0: 27 ticks a804=80800008 c80c=1
+order 1: 27 ticks a804=80800008 c80c=1
+order 2: 27 ticks a804=80800008 c80c=1
+order 3: 26 ticks a804=80800008 c80c=1
+order 4: 27 ticks a804=80800008 c80c=1
+order 5: 27 ticks a804=80800008 c80c=1
+order 6: 26 ticks a804=80800008 c80c=1
+order 7: 27 ticks a804=80800008 c80c=1
+block at 0xd000
+all f9:
+pack option 0 backwards 0: 1024 -> 4 bytes, 1 ticks, state 1
+  ff03f9ff
+all f9:
+pack option 1 backwards 0: 1024 -> 4 bytes, 0 ticks, state 1
+  ff03f9ff
+all f9:
+pack option 1 backwards 1: 1024 -> 4 bytes, 1 ticks, state 1
+  ff03f9ff
+0 1 2 3:
+pack option 0 backwards 0: 1024 -> 1024 bytes, 1 ticks, state 1
+  000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f
+0 1 2 3:
+pack option 1 backwards 0: 1024 -> 1024 bytes, 1 ticks, state 1
+  000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f
+0 1 2 3:
+pack option 1 backwards 1: 1024 -> 1024 bytes, 1 ticks, state 1
+  fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0dfdedddcdbdad9d8d7d6d5d4d3d2d1d0cfcecdcccbcac9c8c7c6c5c4c3c2c1c0bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0afaeadacabaaa9a8a7a6a5a4a3a2a1a0
+words:
+pack option 0 backwards 0: 1024 -> 1024 bytes, 1 ticks, state 1
+  000000000101010102020202030303030404040405050505060606060707070708080808090909090a0a0a0a0b0b0b0b0c0c0c0c0d0d0d0d0e0e0e0e0f0f0f0f1010101011111111121212121313131314141414151515151616161617171717
+words:
+pack option 1 backwards 0: 1024 -> 1024 bytes, 2 ticks, state 1
+  000000000101010102020202030303030404040405050505060606060707070708080808090909090a0a0a0a0b0b0b0b0c0c0c0c0d0d0d0d0e0e0e0e0f0f0f0f1010101011111111121212121313131314141414151515151616161617171717
+words:
+pack option 1 backwards 1: 1024 -> 1024 bytes, 0 ticks, state 1
+  fffffffffefefefefdfdfdfdfcfcfcfcfbfbfbfbfafafafaf9f9f9f9f8f8f8f8f7f7f7f7f6f6f6f6f5f5f5f5f4f4f4f4f3f3f3f3f2f2f2f2f1f1f1f1f0f0f0f0efefefefeeeeeeeeededededececececebebebebeaeaeaeae9e9e9e9e8e8e8e8
+runs of 20:
+pack option 0 backwards 0: 1024 -> 208 bytes, 0 ticks, state 1
+  130000ff130001ff130002ff130003ff130004ff130005ff130006ff130007ff130008ff130009ff13000aff13000bff13000cff13000dff13000eff13000fff130010ff130011ff130012ff130013ff130014ff130015ff130016ff130017ff
+runs of 20:
+pack option 1 backwards 0: 1024 -> 208 bytes, 1 ticks, state 1
+  130000ff130001ff130002ff130003ff130004ff130005ff130006ff130007ff130008ff130009ff13000aff13000bff13000cff13000dff13000eff13000fff130010ff130011ff130012ff130013ff130014ff130015ff130016ff130017ff
+runs of 20:
+pack option 1 backwards 1: 1024 -> 208 bytes, 1 ticks, state 1
+  33333333130032ff130031ff130030ff13002fff13002eff13002dff13002cff13002bff13002aff130029ff130028ff130027ff130026ff130025ff130024ff130023ff130022ff130021ff130020ff13001fff13001eff13001dff13001cff
+half and half:
+pack option 0 backwards 0: 1024 -> 516 bytes, 1 ticks, state 1
+  ff0107ff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b
+half and half:
+pack option 1 backwards 0: 1024 -> 516 bytes, 1 ticks, state 1
+  ff0107ff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b
+half and half:
+pack option 1 backwards 1: 1024 -> 516 bytes, 1 ticks, state 1
+  fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0dfdedddcdbdad9d8d7d6d5d4d3d2d1d0cfcecdcccbcac9c8c7c6c5c4c3c2c1c0bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0afaeadacabaaa9a8a7a6a5a4a3a2a1a0
+pack option 0 backwards 0: 4032 -> 1444 bytes, 2 ticks, state 1
+pack option 1 backwards 0: 4032 -> 1444 bytes, 3 ticks, state 1
+rotation engine, 320x240
+turn bit 0 alone: Some(44) ticks, picture sent Some(0); wrong [0, 0] from (0, 0) to (0, 0), colour untouched false
+turn bit 0 while a picture is sent: Some(46) ticks, picture sent Some(387); wrong [0, 0] from (0, 0) to (0, 0), colour untouched false
+turn bit 1 alone: Some(30) ticks, picture sent Some(0); wrong [86, 19200] from (81, 3) to (68, 239), colour untouched true
+turn bit 1 while a picture is sent: Some(32) ticks, picture sent Some(387); wrong [86, 19200] from (81, 3) to (68, 239), colour untouched true
+page: 1 orders, square
+order 0: 26 ticks a804=80800008 c80c=1
+order 1: 26 ticks a804=80800008 c80c=1
+order 2: 27 ticks a804=80800008 c80c=1
+order 3: 26 ticks a804=80800008 c80c=1
+order 4: 27 ticks a804=80800008 c80c=1
+order 5: 27 ticks a804=80800008 c80c=1
+order 6: 27 ticks a804=80800008 c80c=1
+order 7: 27 ticks a804=80800008 c80c=1
+enlarging
+c820 large: 387 ticks a804=80800008 c80c=1
+ratio inverted: NOT DONE a804=80800088 c80c=200 c800=1
+c820 large, ratio inverted: 387 ticks a804=80800008 c80c=1
+c928 c92c swapped: 387 ticks a804=80800008 c80c=1
+ratio 1: NOT DONE a804=80800088 c80c=200 c800=1
+ratio of size - 1: NOT DONE a804=80800088 c80c=200 c800=1
+bus half as fast: NOT DONE a804=80800088 c80c=200 c800=1
+bus a quarter as fast: NOT DONE a804=80800088 c80c=200 c800=1
+bit 11: NOT DONE a804=80800088 c80c=200 c800=1
+bit 12: NOT DONE a804=80800088 c80c=200 c800=1
+to 164x120: NOT DONE a804=80800088 c80c=200 c800=1
+to 160x124: NOT DONE a804=80800088 c80c=200 c800=1
+to 176x132: NOT DONE a804=80800088 c80c=200 c800=1
+320x240 to 160x120: 97 ticks a804=80800008 c80c=1
+320x240 to 240x180: 219 ticks a804=80800008 c80c=1
+320x240 to 300x200: 303 ticks a804=80800008 c80c=1
+320x240 to 80x60: 25 ticks a804=80800008 c80c=1
+320x240 to 40x30: 6 ticks a804=80800008 c80c=1
+320x240 to 20x16: 2 ticks a804=80800008 c80c=1
+times of whole pictures
+landscape 320x240: 388 ticks a804=80800008 c80c=1
+landscape 320x240: 388 ticks a804=80800008 c80c=1
+scaled 160x120 to 320x240: NOT DONE a804=80800088 c80c=200 c800=1
+panel order, sizes 0 order 1: 386 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 1: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 2: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 2: 386 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 3: 386 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 3: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 4: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 4: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 5: 386 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 5: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 6: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 6: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 1: 386 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 1: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 2: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 2: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 3: 386 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 3: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 4: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 4: 386 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 5: 386 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 5: 386 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 6: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 6: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 1: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 1: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 2: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 2: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 3: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 3: 386 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 4: 386 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 4: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 5: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 5: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 6: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 6: 386 ticks a804=80800008 c80c=1
+picture and overlay: 387 ticks a804=80800008 c80c=1
+picture and overlay: 388 ticks a804=80800008 c80c=1
+overlay alone: 388 ticks a804=80800008 c80c=1
+overlay alone: 387 ticks a804=80800008 c80c=1
+page: 1 orders, square
+order 0: 26 ticks a804=80800008 c80c=1
+order 1: 26 ticks a804=80800008 c80c=1
+order 2: 27 ticks a804=80800008 c80c=1
+order 3: 26 ticks a804=80800008 c80c=1
+order 4: 27 ticks a804=80800008 c80c=1
+order 5: 27 ticks a804=80800008 c80c=1
+order 6: 26 ticks a804=80800008 c80c=1
+order 7: 26 ticks a804=80800008 c80c=1
+page: 2 orders, turned
+a1: 15 ticks a804=80800008 c80c=1
+a2: 14 ticks a804=80800008 c80c=1
+a3: 15 ticks a804=80800008 c80c=1
+a4: 15 ticks a804=80800008 c80c=1
+a5: 15 ticks a804=80800008 c80c=1
+a6: 14 ticks a804=80800008 c80c=1
+b1: 14 ticks a804=80800008 c80c=1
+b2: 14 ticks a804=80800008 c80c=1
+b3: 15 ticks a804=80800008 c80c=1
+b4: 15 ticks a804=80800008 c80c=1
+b5: 15 ticks a804=80800008 c80c=1
+b6: 15 ticks a804=80800008 c80c=1
+c1: NOT DONE a804=80800088 c80c=200 c800=1
+c2: 15 ticks a804=80800008 c80c=1
+c3: 14 ticks a804=80800008 c80c=1
+c4: 14 ticks a804=80800008 c80c=1
+c5: 14 ticks a804=80800008 c80c=1
+c6: 14 ticks a804=80800008 c80c=1
+page: 3 scaler
+1:1: 7 ticks a804=80800008 c80c=1
+x2: NOT DONE a804=80800088 c80c=200 c800=1
+x3: NOT DONE a804=80800088 c80c=200 c800=1
+x1.5: NOT DONE a804=80800088 c80c=200 c800=1
+1/2: 25 ticks a804=80800008 c80c=1
+1/3: 11 ticks a804=80800008 c80c=1
+1/4: 6 ticks a804=80800008 c80c=1
+wide only x2: NOT DONE a804=80800088 c80c=200 c800=1
+high only x2: NOT DONE a804=80800088 c80c=200 c800=1
+page: 4 overlays
+plain: 20 ticks a804=80800008 c80c=1
+option 20: 21 ticks a804=80800008 c80c=1
+option 0f: 21 ticks a804=80800008 c80c=1
+option 08: 21 ticks a804=80800008 c80c=1
+no picture: 21 ticks a804=80800008 c80c=1
+order 3: 21 ticks a804=80800008 c80c=1
+picture x2: NOT DONE a804=80800088 c80c=200 c800=1
+at -8,-4: 21 ticks a804=80800008 c80c=1
+packed 0: 21 ticks a804=80800008 c80c=1
+packed 1: 21 ticks a804=80800008 c80c=1
+overlay 1: 21 ticks a804=80800008 c80c=1
+both: 21 ticks a804=80800008 c80c=1
+page: 5 unknown bits
+as usual: 21 ticks a804=80800008 c80c=1
+bit 11: 21 ticks a804=80800008 c80c=1
+bit 12: 21 ticks a804=80800008 c80c=1
+bit 19: 21 ticks a804=80800008 c80c=1
+bit 21: 21 ticks a804=80800008 c80c=1
+bits 21 22: 21 ticks a804=80800008 c80c=1
+bits 21 27: 21 ticks a804=80800008 c80c=1
+bit 4: 21 ticks a804=80800008 c80c=1
+c804=0: 21 ticks a804=80800008 c80c=1
+c808=1: 21 ticks a804=80800008 c80c=1
+c81c=0: 21 ticks a804=80800008 c80c=1
+bits 5 6: 21 ticks a804=80800008 c80c=1
+page: 6 overlay alone
+6 overlay alone: 388 ticks a804=80800008 c80c=1
+page: 7 order 4, sizes a
+7 order 4, sizes a: 386 ticks a804=80800008 c80c=1
+page: 8 order 4, sizes b
+8 order 4, sizes b: 387 ticks a804=80800008 c80c=1
+page: 9 order 4, sizes c
+9 order 4, sizes c: 386 ticks a804=80800008 c80c=1
+page: 10 rotation engine
+10 rotation engine: 387 ticks a804=80800008 c80c=1
+page: 11 overlay, engine
+11 overlay, engine: 387 ticks a804=80800008 c80c=1
+page: 12 overlay, order 4
+12 overlay, order 4: 387 ticks a804=80800008 c80c=1
+page: 1 orders, square
+order 0: 27 ticks a804=80800008 c80c=1
+order 1: 27 ticks a804=80800008 c80c=1
+order 2: 26 ticks a804=80800008 c80c=1
+order 3: 27 ticks a804=80800008 c80c=1
+order 4: 26 ticks a804=80800008 c80c=1
+order 5: 27 ticks a804=80800008 c80c=1
+order 6: 27 ticks a804=80800008 c80c=1
+order 7: 26 ticks a804=80800008 c80c=1

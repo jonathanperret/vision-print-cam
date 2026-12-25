@@ -285,28 +285,6 @@ impl<H: Host> Emu<H> {
                 self.stock_dma_copy(s - 0xc);
                 true
             }
-            0x898c => {
-                // rotation engine control; bit 31 starts a job (0x0202dd60) and reads as "busy" (0x0202dc0c)
-                self.sprv[0x898c] = v & 0x7fff_ffff;
-                if self.log_once(37, v) {
-                    elog!(self, "rotation engine control 898c = {:08x}", v);
-                }
-                if v & 0x8000_0000 != 0 {
-                    self.stock_rotate();
-                }
-                true
-            }
-            0x89a8 => {
-                // rotation engine status: bit 0 = job done, cleared by writing 1 (0x0202de08)
-                if v & 1 != 0 {
-                    self.sprv[0x89a8] &= !1;
-                }
-                true
-            }
-            0x8990..=0x89a4 => {
-                self.sprv[s as usize] = v;
-                true
-            }
             0x90a0 if self.lab_has_sensors() => false, // --sensors: lab.rs's two sensors take the bus
             0x90a0 => {
                 self.stock_i2c_command(v);
@@ -426,10 +404,11 @@ impl<H: Host> Emu<H> {
     /// of the source (0x00ef013f: 320 x 240), 0x8990/0x8994 = source Y and VU planes, 0x8998/0x899c = destination
     /// Y and VU planes, 0x89a4 = destination pitch / 4 << 16 | source pitch / 4 (0x00400050: 256 and 320), then
     /// 0x898c bit 31. The compositor shows 240 x 320 with pitch 256 (0xc810, 0xc82c), so the engine turns a
-    /// landscape 320 x 240 NV21 picture into the portrait one the panel takes. INVENTED: the direction (a quarter
-    /// turn chosen so that the picture is upright with the panel as the emulator shows it), that it completes at
-    /// once, and the meaning of 0x898c's low bits (ignored).
-    fn stock_rotate(&mut self) {
+    /// landscape 320 x 240 NV21 picture into the portrait one the panel takes. Measured on the camera (docs/hardware/soc/copy.md): the direction, every
+    /// byte, the time (1.34 ms for 320 x 240; other sizes in proportion, inferred), bit 1 of 0x898c: one plane of bytes, in 0.92 ms, where `ff` in the last
+    /// place of a word becomes `fe`.
+    fn rotate(&mut self) {
+        let bytes_only = self.sprv[0x898c] & 2 != 0;
         let size = self.sprv[0x89a0];
         let (w, h) = ((size & 0xffff) + 1, (size >> 16) + 1);
         let pitches = self.sprv[0x89a4];
@@ -445,16 +424,25 @@ impl<H: Host> Emu<H> {
             self.sprv[0x89a8] |= 1;
             return;
         }
+        if (sy | if bytes_only { 0 } else { suv }) & 63 != 0 || (dy | if bytes_only { 0 } else { duv }) & 31 != 0 {
+            elog!(self, "rotation engine: planes at {:08x} {:08x} to {:08x} {:08x}, not multiples of 64 and 32: ignored", sy, suv, dy, duv);
+            self.sprv[0x89a8] |= 1;
+            return;
+        }
         self.dma_reads("rotation", sy, sp * h);
-        self.dma_reads("rotation", suv, sp * (h / 2));
+        if !bytes_only {
+            self.dma_reads("rotation", suv, sp * (h / 2));
+        }
         let src_y = self.mem(sy, sp * h).map(|m| m.to_vec());
-        let src_uv = self.mem(suv, sp * (h / 2)).map(|m| m.to_vec());
+        let src_uv = if bytes_only { None } else { self.mem(suv, sp * (h / 2)).map(|m| m.to_vec()) };
         if let Some(src) = src_y {
             if let Some(out) = self.mem_mut(dy, dp * w) {
                 for y in 0..h as usize {
                     for x in 0..w as usize {
                         // destination column = source row, destination row = w-1 - source column
-                        out[(w as usize - 1 - x) * dp as usize + y] = src[y * sp as usize + x];
+                        let at = (w as usize - 1 - x) * dp as usize + y;
+                        let b = src[y * sp as usize + x];
+                        out[at] = if bytes_only && b == 0xff && at % 4 == 3 { 0xfe } else { b };
                     }
                 }
             }
@@ -471,7 +459,31 @@ impl<H: Host> Emu<H> {
                 }
             }
         }
-        self.sprv[0x89a8] |= 1;
+        let ticks = if bytes_only { 30 } else { 44 };
+        self.rotation_done_ps = Some(self.now_ps() + ticks * crate::TICK_PS * (w * h) as u64 / (320 * 240));
+    }
+    /// Its registers, for every program. True when `s` is one.
+    pub(crate) fn rotation_write(&mut self, s: u32, v: u32) -> bool {
+        match s {
+            0x898c => {
+                // bit 31 starts a job (0x0202dd60) and reads as "busy" (0x0202dc0c)
+                self.sprv[0x898c] = v & 0x7fff_ffff;
+                if v & 0x8000_0000 != 0 {
+                    self.rotate();
+                }
+            }
+            // bit 0 = job done, cleared by writing 1 (0x0202de08)
+            0x89a8 => self.sprv[0x89a8] &= !(v & 1),
+            0x8990..=0x89a4 => self.sprv[s as usize] = v,
+            _ => return false,
+        }
+        true
+    }
+    pub(crate) fn rotation_poll(&mut self) {
+        if self.rotation_done_ps.is_some_and(|t| self.now_ps() >= t) {
+            self.rotation_done_ps = None;
+            self.sprv[0x89a8] |= 1;
+        }
     }
 
     /// soc.rs's handling of a DAC command (7 stop, 8 start) without the stock-mode intercept.
@@ -541,6 +553,7 @@ impl<H: Host> Emu<H> {
         if self.lab_has_dvp() && self.sprv[0xb00c] & 0x83ff != 0 {
             lines |= 1 << 14;
         }
+        self.rotation_poll();
         if self.sprv[0x89a8] & 1 != 0 {
             lines |= 1 << 23; // rotation engine done (handler 0x0202dde4)
         }

@@ -12,8 +12,8 @@ const CONTROL: u32 = 0x88e0;
 const ACK: u32 = 0x88e4;
 const PENDING: u32 = 2;
 const INTERRUPT: u32 = 0x400;
-/// The CPU's status register (0x18 on this chip); its bits 1 and 2 let the timer's and the outside interrupts in.
-const STATUS: u32 = 0x18;
+/// The interrupt lines let through; 5 is the power chip's.
+const LINES: u32 = 0x4800;
 const SET_ALARM: u8 = 0x51;
 const READ_MEMORY: u8 = 0x52;
 const WRITE_MEMORY: u8 = 0x53;
@@ -44,8 +44,8 @@ pub fn arm(at: u32) -> bool {
         let [a, b, c, d] = at.to_be_bytes();
         pm::command(&[SET_ALARM, a, b, c, d], &mut [])?;
         spr::set(ACK, PENDING);
-        // the alarm's interrupt, as the stock firmware enables it, only while the CPU takes none
-        if spr::read(STATUS) & 6 == 0 {
+        // the alarm's interrupt, as the stock firmware enables it, only while the CPU does not take it
+        if spr::read(LINES) & 1 << 5 == 0 {
             spr::set(CONTROL, INTERRUPT);
         }
         register(true)

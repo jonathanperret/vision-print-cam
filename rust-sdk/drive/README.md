@@ -99,3 +99,25 @@ overflow checks, and one of those runs twice the same; 6000 views from anywhere;
   one is quietly put elsewhere. The self-driving car bumps something about once in a quarter of an hour.
 - Turning right, the car's middle can brush the corner of the pavement. Houses are solid boxes for the bumper, trees thin posts.
 - The engine is one saw-tooth voice.
+
+## Speed: where the code is
+
+The code a frame goes through is 160 KB, the CPU's code cache 8 KB: which functions fall on the same places of the cache changed the speed by
+1 frame per second from one build to the next. Emulator, driving ahead, 2026-12-24, each step with those above it:
+
+| Step | Frames per second |
+|---|---|
+| as it was | 15.9 |
+| functions start on cache lines (`-falign-functions=16`) | 16.5 |
+| the order of [code-order.ld](code-order.ld) | 17.2 |
+| `l.cmov`, `l.ext*`, `l.sf*i`, `l.ror` allowed to the compiler (`re/cpu.md`: right on the camera) | 17.8 |
+| multiply and divide in the place of the calls to them ([`cargo vpc`](../../tools/vpc/src/link.rs) does it after the link) | 18.6 |
+| 12 functions, 6.9 KB, in on-chip RAM at `0x3500` | 20.1 (13 to 16 KB would give about 21) |
+
+**On the camera** (2026-12-24), the ride by itself on the title screen, first ten seconds: 13.3 and 13.2 before, 17.5 and 17.0 with all this, of
+which the on-chip RAM 2 (15.5 and 15.1 without it). Those builds still had the C SDK; with the Rust drivers, in the emulator, 14.4 before and
+19.2 after; on another camera (2026-12-25, a build that tests itself), 18.6 with its menu open, and a complete postcard, the on-chip code intact after it.
+Since then [code-inside.ld](code-inside.ld) stops at `0x4cff`, 6 KB, to leave the BootROM's stack and variables alone: in the emulator 15.3 without all this and
+18.8 with; on the camera (build `50e2b2dce4df1a7b`, title screen) 18.0 and 17.1, no sound underrun. Only a game's own functions may go there: the start-up runs before `main` puts them in
+place (`vpc` refuses others). The on-chip RAM and what is free in it: `re/cpu.md`. Three scenes choose the order and the functions ([order-scenes](order-scenes), `../order.sh drive`); three others gain as
+much. Compiling `core/` for size (`opt-level = "s"`) made it slower.

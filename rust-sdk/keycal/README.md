@@ -10,7 +10,7 @@ is 2 counts from UP with M: it is kept only if the sums of four readings, which 
 then. The same goes for UP with DOWN, 2 counts below UP alone. It then writes `/KEYS.CFG` on the card, a
 line `KEY=counts` for each, and shows a page to try the keys, whose arrows fill for
 those found (`apx::decoder`, the detection all programs use). What the keys read is always under the bar, on every page. To do it
-again, start it again. POWER held 3 s leaves at any time; before the last step nothing is written.
+again, start it again. POWER held 2 s leaves at any time; before the last step nothing is written.
 
 `apx::multikeys::calibration()` (feature `card`) reads the file; without it, or if it makes no sense, a program uses the first camera's values. **Sunday
 Drive, Windup Post, La Grande Pagaille** and **DOOM** read it when they start (DOOM when it mounts the card, in `platform_card_mount`). Programs that read

@@ -1,5 +1,5 @@
 //! Calibrates the keys: asks for each of them, then for the pairs that the games tell apart by a few counts (UP with M, BACK, PRINT and DOWN), and keeps what they read in `/KEYS.CFG` on the card (`apx::ladder::PATH`), where the games find it. Then a page to try the keys, which
-//! shows what every program finds. POWER held 3 s ends it at any time; nothing is written before the
+//! shows what every program finds. POWER held 2 s ends it at any time; nothing is written before the
 //! last step.
 #![no_std]
 #![no_main]
@@ -12,7 +12,8 @@ use apx::{
     card::{Card, CardError, Mode},
     display::{Idx, Palette, Rgb},
     keyicon::{self, Icon},
-    ladder::{Calibration, KeySet, MEASURED, PATH, PLAUSIBLE, PLAUSIBLE_TOGETHER16, Wiring},
+    calibrator::{Calibrator, IDLE, PAIRS, Pair, STEPS, Step},
+    ladder::{Calibration, KeySet, PATH},
     multikeys::{HeldKeys, next_reading},
     println,
     time::Instant,
@@ -32,28 +33,11 @@ const INK_ICON: keyicon::Shades<Idx> = [Idx(5), Idx(6), INK];
 const TITLE_ICON: keyicon::Shades<Idx> = [Idx(7), Idx(8), TITLE];
 const DIM_ICON: keyicon::Shades<Idx> = [Idx(9), Idx(10), DIM];
 
-/// Above this no key is down (DOWN, the highest, reads 914).
-const IDLE: u16 = 980;
-/// Readings looked at to say that the finger is steady (about 0.1 s), and how far apart they may be.
-const WINDOW: usize = 16;
-const STEADY: u16 = 8;
-const SETTLE_MS: u32 = 300;
-const RECORD_MS: u32 = 1000;
 /// Between two pictures of the bar. Sooner, the second waits for the first to be sent, and two readings in three are lost (measured in the emulator:
 /// 54 readings a second at 15 ms, 164 at 20).
 const DRAW_MS: u32 = 20;
 /// The length of the full bar, in pixels.
 const FULL: u32 = 196;
-/// A pair that is not found this long after it is first pressed (some key down) is computed from the single keys, and the last page says so.
-const PAIR_MS: u32 = 30_000;
-
-const SINGLE: [Key; 6] = [Key::Up, Key::Down, Key::Back, Key::M, Key::Print, Key::Shutter];
-const WITH_UP: [Key; 4] = [Key::M, Key::Back, Key::Print, Key::Down];
-/// UP with PRINT is kept only if it stays this far above UP with M, and UP with DOWN if it does above those and below UP alone, in sums of four readings, which is what the games look at: one count. Else a game
-/// would turn when PRINT is pressed, or brake for nothing. On the first camera the two overlap; on the second, 126 and 128, with a 127 now and then.
-const CLEAR: u16 = 4;
-const STEPS: usize = SINGLE.len() + WITH_UP.len();
-
 /// The key's icon and name; M's icon says it all.
 fn label(key: Key) -> String {
     let icon = Icon::from(key);
@@ -140,18 +124,9 @@ fn empty(f: &mut Frame, rows: core::ops::Range<usize>) {
     }
 }
 
-/// A key's mean, in sixteenths, and the lowest and highest sum of four readings one after the other.
-struct Reading {
-    mean: u16,
-    low4: u16,
-    high4: u16,
-}
-
 struct App {
     board: Board,
     last: Instant,
-    /// What the key of the step before reads.
-    before: u16,
     arrows: Arrows,
     /// The reading on the screen, and since when.
     number: (u16, Instant),
@@ -160,7 +135,7 @@ struct App {
 }
 
 impl App {
-    /// The next reading, every 6 ms. Ends the program when POWER is held for 3 s.
+    /// The next reading, every 6 ms. Ends the program when POWER is held for 2 s.
     fn reading(&mut self) -> u16 {
         loop {
             apx::service();
@@ -224,141 +199,69 @@ impl App {
         let _ = Rectangle::new(Point::new(60, 143), Size::new(200, 14)).into_styled(PrimitiveStyle::with_stroke(DIM, 1)).draw(f);
         let _ = Rectangle::new(Point::new(62, 145), Size::new(done, 10)).into_styled(PrimitiveStyle::with_fill(TITLE)).draw(f);
         centred(f, foot, 190, &FONT_9X15, INK_ICON);
-        centred(f, "HOLD ⏻ 3 S: LEAVE, NOTHING SAVED", 222, &FONT_6X10, DIM_ICON);
+        centred(f, "HOLD ⏻ 2 S: LEAVE, NOTHING SAVED", 222, &FONT_6X10, DIM_ICON);
         self.draw_number();
         self.show();
     }
 
-    /// What the keys of this step read, in sixteenths: the mean of one second. `expected` and `tolerance` in sixteenths too. `None` if the
-    /// value never came near in `within` ms.
-    fn measure(&mut self, step: usize, keys: KeySet, expected: u16, tolerance: u16, within: Option<u32>) -> Option<Reading> {
-        let head = if keys.count() > 1 { "HOLD BOTH" } else { "HOLD" };
-        self.ask(step, head, keys, "", 0);
-        let mut pressed: Option<Instant> = None;
-        // the key of the step before may still be down: its value is far from the one asked for, so it cannot be recorded, and nothing is said of it
-        let mut left = false;
-        let (mut window, mut n) = ([0u16; WINDOW], 0usize);
-        // since when the reading is steady and likely; then sum, count, lowest and highest of the recording
-        let mut steady: Option<Instant> = None;
-        let (mut sum, mut count, mut low, mut high) = (0u32, 0u32, u16::MAX, 0u16);
-        let (mut low4, mut high4) = (u16::MAX, 0u16);
+    /// Asks for one after the other, and shows how far each is.
+    fn calibrate(&mut self) -> Calibrator {
+        let mut c = Calibrator::new();
+        let start = Instant::now();
+        self.ask(0, "HOLD", c.keys(), "", 0);
+        // the bar, and whether another key is held
         let (mut drawn, mut shown) = (Instant::now(), (0, false));
         loop {
             let raw = self.reading();
-            window[n % WINDOW] = raw;
-            n += 1;
-            left |= n >= WINDOW && raw.abs_diff(self.before) > 4;
-            if left && raw <= IDLE {
-                pressed.get_or_insert_with(Instant::now);
-            }
-            let (lo, hi) = window.iter().fold((u16::MAX, 0), |(l, h), &v| (l.min(v), h.max(v)));
-            let still = n >= WINDOW && hi <= IDLE && hi - lo <= STEADY;
-            let mean16 = window.iter().map(|&v| v as u32).sum::<u32>() * 16 / WINDOW as u32;
-            let likely = mean16.abs_diff(expected as u32) <= tolerance as u32;
-            if !still || !likely {
-                steady = None;
-                (sum, count, low, high) = (0, 0, u16::MAX, 0);
-                (low4, high4) = (u16::MAX, 0);
-            } else if steady.get_or_insert_with(Instant::now).ms_since() >= SETTLE_MS {
-                sum += raw as u32;
-                count += 1;
-                (low, high) = (low.min(raw), high.max(raw));
-                let four = (1..=4).map(|i| window[(n - i) % WINDOW]).sum::<u16>();
-                (low4, high4) = (low4.min(four), high4.max(four));
-            }
-            let ms = steady.map_or(0, |t| t.ms_since());
-            if ms >= SETTLE_MS + RECORD_MS && count > 0 {
-                let mean = ((sum * 16 + count / 2) / count) as u16;
-                println!("KC {} = {} ({low} to {high}, {count} readings; expected {})", plain(keys), tenths(mean), tenths(expected));
-                self.before = (mean + 8) / 16;
-                if step + 1 == STEPS {
-                    // it stays while the card is written
-                    self.ask(step, head, keys, "SAVING...", FULL);
+            let (step, keys) = (c.step(), c.keys());
+            let head = |keys: KeySet| if keys.count() > 1 { "HOLD BOTH" } else { "HOLD" };
+            match c.feed(raw, start.ms_since()) {
+                Some(Step::Measured { mean, expected, low, high, readings, unclear }) => {
+                    println!("KC {} = {} ({low} to {high}, {readings} readings; expected {})", plain(keys), tenths(mean), tenths(expected));
+                    if unclear {
+                        println!("KC {} is not clear of the others: not kept", plain(keys));
+                    }
                 }
-                return Some(Reading { mean, low4, high4 });
-            }
-            if within.is_some_and(|w| pressed.is_some_and(|t| t.ms_since() > w)) && steady.is_none() {
-                println!("KC {} not found: last {}, expected {}", plain(keys), tenths(mean16 as u16), tenths(expected));
-                return None;
-            }
-            // redrawn when something changes, the bar as it grows
-            let odd = left && still && !likely;
-            let now = ((ms * FULL / (SETTLE_MS + RECORD_MS)).min(FULL), odd);
-            if drawn.ms_since() < DRAW_MS {
-                continue;
-            }
-            let renewed = self.renew_number(raw);
-            if now == shown {
-                if renewed {
-                    drawn = Instant::now();
-                    self.show();
-                }
-            } else {
-                let same = now.0 > shown.0 && shown.0 > 0 && now.1 == shown.1;
-                (drawn, shown) = (Instant::now(), now);
-                if same {
-                    self.grow(now.0);
-                    continue;
-                }
-                let foot = match (odd, ms > 0, keys.count() > 1) {
-                    (true, _, true) => "PRESS BOTH FIRMLY",
-                    (true, _, false) => "ANOTHER KEY?",
-                    (_, true, _) => "KEEP HOLDING",
-                    _ => "",
-                };
-                self.ask(step, head, keys, foot, now.0);
-            }
-        }
-    }
-
-    /// And what became of the pairs.
-    fn calibrate(&mut self) -> (Calibration, [Pair; WITH_UP.len()]) {
-        let mut single = MEASURED.map(|v| v * 16);
-        let mut up_low = 0;
-        for (step, key) in SINGLE.into_iter().enumerate() {
-            let i = key as usize;
-            // without a time limit there is always a value
-            if let Some(r) = self.measure(step, KeySet::of(key), MEASURED[i] * 16, PLAUSIBLE * 16, None) {
-                single[i] = r.mean;
-                if key == Key::Up {
-                    up_low = r.low4;
-                }
-            }
-        }
-        let computed = Calibration::new16(single, Wiring::OwnResistors);
-        let (mut cal, mut measured) = (computed, [Pair::Computed; WITH_UP.len()]);
-        let mut highest = None;
-        for (i, key) in WITH_UP.into_iter().enumerate() {
-            let keys = KeySet::UP.with(KeySet::of(key));
-            // UP alone is 2 counts above UP with DOWN, and UP with PRINT 3 below: neither may be taken for it
-            let tolerance = if key == Key::Down { 19 } else { PLAUSIBLE_TOGETHER16 };
-            let Some(r) = self.measure(SINGLE.len() + i, keys, computed.value16(keys), tolerance, Some(PAIR_MS)) else { continue };
-            // PRINT and DOWN are close to what was measured below them, and DOWN to UP alone
-            if matches!(key, Key::Print | Key::Down) {
-                let Some(below) = highest else { continue }; // nothing to compare it with: as if not measured
-                if r.low4 < below + CLEAR || r.high4 + CLEAR > up_low {
-                    println!("KC {} is not clear of the others: not kept", plain(keys));
-                    measured[i] = Pair::Unclear;
-                    highest = highest.map(|h: u16| h.max(r.high4));
+                Some(Step::NotFound { last, expected }) => println!("KC {} not found: last {}, expected {}", plain(keys), tenths(last), tenths(expected)),
+                None => {
+                    // redrawn when something changes, the bar as it grows
+                    if drawn.ms_since() < DRAW_MS {
+                        continue;
+                    }
+                    let now = (c.done() * FULL / 1000, c.odd());
+                    let renewed = self.renew_number(raw);
+                    if now == shown {
+                        if renewed {
+                            drawn = Instant::now();
+                            self.show();
+                        }
+                        continue;
+                    }
+                    let same = now.0 > shown.0 && shown.0 > 0 && now.1 == shown.1;
+                    (drawn, shown) = (Instant::now(), now);
+                    if same {
+                        self.grow(now.0);
+                        continue;
+                    }
+                    let foot = match (now.1, now.0 > 0, keys.count() > 1) {
+                        (true, _, true) => "PRESS BOTH FIRMLY",
+                        (true, _, false) => "ANOTHER KEY?",
+                        (_, true, _) => "KEEP HOLDING",
+                        _ => "",
+                    };
+                    self.ask(step, head(keys), keys, foot, now.0);
                     continue;
                 }
             }
-            if key != Key::Back {
-                highest = Some(r.high4);
+            if c.finished() {
+                // it stays while the card is written
+                self.ask(step, head(keys), keys, "SAVING...", FULL);
+                return c;
             }
-            cal = cal.with_measured16(keys, r.mean);
-            measured[i] = Pair::Measured;
+            (drawn, shown) = (Instant::now(), (0, false));
+            self.ask(c.step(), head(c.keys()), c.keys(), "", 0);
         }
-        (cal, measured)
     }
-}
-
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Pair {
-    Measured,
-    Computed,
-    /// Measured, and too near another: not in the file.
-    Unclear,
 }
 
 /// For the log, which has no icons.
@@ -401,9 +304,10 @@ pub extern "C" fn main() -> i32 {
     }
     board.display.set_palette(&p);
     let arrows = Arrows::new(&mut board.frame);
-    let mut app = App { board, arrows, last: Instant::now(), before: 1023, number: (1023, Instant::now()), waiting: Vec::with_capacity(32) };
+    let mut app = App { board, arrows, last: Instant::now(), number: (1023, Instant::now()), waiting: Vec::with_capacity(32) };
 
-    let (cal, measured) = app.calibrate();
+    let done = app.calibrate();
+    let (cal, measured) = (done.calibration(), done.pairs());
     let from = Instant::now();
     let saved = save(&cal);
     println!("KC saved: {saved:?} in {} ms", from.ms_since());
@@ -419,8 +323,8 @@ pub extern "C" fn main() -> i32 {
         Err(e) => format!("NOT SAVED: {e:?}"),
     };
     // what a pair's step has to be told of
-    let notes: Vec<String> = WITH_UP.into_iter().zip(measured).filter_map(|(key, m)| {
-        let pair = format!("{} + {}", Icon::from(Key::Up).marker(), Icon::from(key).marker());
+    let notes: Vec<String> = PAIRS.into_iter().zip(measured).filter_map(|(key, m)| {
+        let pair = Key::ALL.into_iter().filter(|&k| KeySet::UP.with(key).held(k)).map(|k| Icon::from(k).marker().to_string()).collect::<Vec<_>>().join(" + ");
         match m {
             Pair::Measured => None,
             Pair::Computed => Some(format!("{pair} NOT MEASURED")),
@@ -436,7 +340,7 @@ pub extern "C" fn main() -> i32 {
     for (i, note) in notes.iter().enumerate() {
         centred(f, note, 186 + 12 * i as i32, &FONT_6X10, INK_ICON);
     }
-    centred(f, "HOLD ⏻ 3 S: LEAVE", 224, &FONT_6X10, DIM_ICON);
+    centred(f, "HOLD ⏻ 2 S: LEAVE", 224, &FONT_6X10, DIM_ICON);
     for key in Key::ALL {
         app.arrows.put(f, key, false);
     }
