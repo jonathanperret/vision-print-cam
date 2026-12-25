@@ -70,7 +70,7 @@ for a,t,l in ((0xf4,'l.sfeqi r4,0','S'),(0xfc,E2+' (number 0: return)','S'),(0x1
 put(0xbc,'l.sfne r3,r4 (each register changed alone flips the flag)')
 put(0x348,'l.ori r22,r22,0x4f74 (r22 = 0x4f74, the variables of the ROM)')
 put(0x350,'l.movhi r18,0x5')
-put(0x6c,'l.jal 0x13ee58 (one step lands there with r9 = 0x100070). Past the end of the ROM: probably a data word, 0x0400fb7b')
+put(0x6c,'l.jal 0x13ee58 (one step lands there with r9 = 0x100070). Past the end of the ROM, so it makes no sense as code. The word is 0x0400fb7b')
 put(0x1c8,'l.mtspr r0,r3,0x9268 (the key; seen in the register)')
 put(0x1cc,'l.movhi r3,0xeff4')
 put(0x1d0,'l.ori r4,r0,0x9000')
@@ -106,11 +106,11 @@ put(0x3fc,'l.srli r14,r14,2 (what is left of the code goes to the count of tries
 put(0x070,'no effect seen in one step (registers, flag); probably a data word','O')
 put(0x074,'this word alone freezes the camera (single step); probably a data word','O')
 put(0x054,'froze the camera when entered; not stepped alone yet','O')
-put(0x054,'not code that can be worked out: this word alone stops the program (one step; the watchdog brings it back), whatever the registers hold. Probably a data word','O')
-put(0x070,'does nothing that can be seen in one step: registers, flag, carry and memory unchanged. A no-op, or a data word','L')
-put(0x074,'not code that can be worked out: this word alone freezes the camera until it is switched off and on (one step). Probably a data word','O')
-put(0x58,'changes nothing and moves on to the next word: l.nop, or data')
-put(0x78,'changes nothing and moves on to the next word: l.nop, or data')
+put(0x054,'not understood: this word alone stops the program, whatever the registers hold (one step; the watchdog brings it back)','O')
+put(0x070,'does nothing that can be seen in one step: registers, flag, carry and memory unchanged','L')
+put(0x074,'not understood: this word alone freezes the camera until it is switched off and on (one step)','O')
+put(0x58,'changes nothing and moves on to the next word: l.nop, or something with the same effect')
+put(0x78,'changes nothing and moves on to the next word: l.nop, or something with the same effect')
 
 # when a cell was settled after the two passes: its count of tries stops there
 SETTLED={0x100070:'2026-12-25 14:59:25',0x100058:'2026-12-25 14:59:25',0x100078:'2026-12-25 14:59:25',0x10006c:'2026-12-25 14:55:38',0x1001c8:'2026-12-25 14:55:38',0x1001cc:'2026-12-25 14:55:38',0x1001d0:'2026-12-25 14:55:38',0x1001d4:'2026-12-25 14:55:38',0x1001d8:'2026-12-25 14:55:38',0x1001dc:'2026-12-25 14:55:38',0x1001e0:'2026-12-25 14:55:38',0x1001e4:'2026-12-25 14:55:38',0x1001e8:'2026-12-25 14:55:38',0x100368:'2026-12-25 14:55:38',0x10036c:'2026-12-25 14:55:38',0x100370:'2026-12-25 14:55:38',0x100374:'2026-12-25 14:55:38',0x10037c:'2026-12-25 14:55:38',0x100388:'2026-12-25 14:55:38',0x10038c:'2026-12-25 14:55:38',0x100390:'2026-12-25 14:55:38',0x100398:'2026-12-25 14:55:38',0x10039c:'2026-12-25 14:55:38',0x1003a0:'2026-12-25 14:55:38',0x1003a4:'2026-12-25 14:55:38',0x1003a8:'2026-12-25 14:55:38',0x1003ac:'2026-12-25 14:55:38',0x1003b0:'2026-12-25 14:55:38',0x1003b4:'2026-12-25 14:55:38',0x1003b8:'2026-12-25 14:55:38',0x1003c4:'2026-12-25 14:55:38',0x1003d8:'2026-12-25 14:55:38',0x1003e4:'2026-12-25 14:55:38',0x1003f0:'2026-12-25 14:55:38',0x1003f4:'2026-12-25 14:55:38',0x1003fc:'2026-12-25 14:55:38',0x1000bc:'2026-12-25 14:05:00',0x1000bc:'2026-12-25 14:35:55',0x100300:'2026-12-25 14:35:55',0x10032c:'2026-12-25 14:35:55',0x100330:'2026-12-25 14:35:55',0x100334:'2026-12-25 14:35:55',0x100338:'2026-12-25 14:35:55',0x10033c:'2026-12-25 14:35:55',0x100340:'2026-12-25 14:35:55',0x100344:'2026-12-25 14:35:55',0x100348:'2026-12-25 14:35:55',0x10034c:'2026-12-25 14:35:55',0x100350:'2026-12-25 14:35:55',0x100354:'2026-12-25 14:35:55'}
