@@ -485,6 +485,9 @@ impl<H: Host> Emu<H> {
                 }
                 0x09 => {
                     npc = self.sprv[0x40]; // l.rfe: the return address is in SPR 0x40 (measured, irqtests)
+                    // What it reads afterwards on the camera, seen at one point only: after an l.rfe outside an interrupt (re/bootrom-hidden.md).
+                    // That it is so after every l.rfe is INFERRED.
+                    self.sprv[0x40] = crate::stock::ROM_RESET;
                     cy += 3;
                     if self.stock.is_some() {
                         if let Some((saved, flags)) = self.stock_rfe(r) {

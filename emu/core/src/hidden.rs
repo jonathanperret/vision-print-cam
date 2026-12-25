@@ -28,7 +28,7 @@ pub static WORDS: [u32; 256] = [
     0x00000f53, // 100048 l.j 0x103d94
     0x00000000, // 10004c zero: l.j to itself
     0x0000120a, // 100050 l.j 0x104878
-    UNKNOWN,    // 100054 open: NOT KNOWN: not understood: this word alone stops the program, whatever the registers hold (one step; the watchdog brings it back)
+    0x24000000, // 100054 l.rfe: goes where SPR 0x40 points, as an l.rfe of ours does (three addresses). Without that, to 0x100010, the start-up: why runs entered here did not come back
     0x15000000, // 100058 changes nothing and moves on to the next word: l.nop, or something with the same effect
     0x00000000, // 10005c zero: l.j to itself
     0x00000045, // 100060 l.j 0x100174

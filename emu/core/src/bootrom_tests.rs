@@ -127,9 +127,18 @@ fn the_key_routine_writes_the_registers_seen_on_the_camera() {
     run(&mut e, 0.01);
     assert_eq!((e.spr_peek(0x9268), e.spr_peek(0x9264), e.spr_peek(0x9000), e.stop_reason), (0x1234_5678, 0xeff4_3caf, 0x0111_50a4, STOP_RETURN));
 }
+/// As seen on the camera (re/bootrom-hidden/rfe.py): 0x100054 is an `l.rfe`, which goes where SPR 0x40 points, also outside an interrupt.
+#[test]
+fn the_word_at_100054_is_an_l_rfe() {
+    let mut e = program(&[0xa960_1234, 0x4400_4800]); // l.ori r11,r0,0x1234; l.jr r9
+    e.enter(ROM_BASE + 0x54, 0);
+    e.spr_poke(0x40, DDR_BASE);
+    run(&mut e, 0.01);
+    assert_eq!((e.r[11], e.stop_reason, e.spr_peek(0x40)), (0x1234, STOP_RETURN, stock::ROM_RESET));
+}
 #[test]
 fn words_not_known_stop_the_emulator() {
-    for at in [0x54, 0x70, 0x74] {
+    for at in [0x70, 0x74] {
         let mut e = program(&[]);
         e.enter(ROM_BASE + at, 0);
         run(&mut e, 0.01);

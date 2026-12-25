@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 SOURCE = ROOT / 're/bootrom-hidden'
 OUT = ROOT / 'emu/core/src/hidden.rs'
 BASE, SIZE = 0x100000, 0x400
-UNKNOWN = {0x100054, 0x100070, 0x100074}        # what they are cannot be told from what they do
+UNKNOWN = {0x100070, 0x100074}        # what they are cannot be told from what they do
 NO_OPS = {0x100058, 0x100078}                   # seen to change nothing: l.nop, or something with the same effect
 L_NOP = 0x15000000
 
@@ -42,6 +42,9 @@ def encode(address, name, operands):
         away = int(a[0], 16) - address
         assert away % 4 == 0 and len(a) == 1
         return JUMPS[name] << 26 | away >> 2 & 0x3ffffff
+    if name == 'l.rfe':
+        assert not a
+        return 0x09 << 26
     if name == 'l.jr':
         return 0x11 << 26 | reg(a[0]) << 11
     if name == 'l.movhi':
