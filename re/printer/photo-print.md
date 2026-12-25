@@ -126,3 +126,13 @@ Until then every printing program refused all jobs after a start from the flash:
 PB5 is not a high output (`pst_check` 8). `pst_cold_setup` now does that init, but for the moment PB6 is raised (`0x0204aa28`) and PA9 left
 high (`0x0204ab54`). It acts only when PB5 is not a high output and PB6 reads low; in a start from RAM it writes nothing. The `zero` case
 starts from pins that are inputs with pull-ups, so each write shows; the real state at power-on is unknown. It replaces the `latchlow` case.
+
+## Print darkness: stock's settings, and ours against them (2026-12-24, emulator)
+
+- Settings sector `0x1f8000`, item 37 = print density, item 38 = print mode. This camera's dump has **High and greys** (the stock menu
+  says so in the emulator); with the sector's checksum spoiled the menu says **Normal and dot print**, which is what the stock
+  "Default setting" function (`0x0200316c`) writes.
+- The stock firmware printed a JPEG from the card in the emulator (Play back, SHUTTER; `--paper`, `--head-log`). `camera.elf`
+  printing the same file: at Normal, pulses 250..290 us, 16.8 ms of strobe a line; at High 295..335 us and 19.7 ms, as stock
+  (19.75 ms; mean heating per dot 3.389 ms in both). `camera-app`'s default is High since.
+- Not compared: the stock firmware lengthens its pulses when the battery is below full (`0x0204ac3c`: 27 units or more); ours does not.

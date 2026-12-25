@@ -80,7 +80,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "vpc-romread"
+name = "vpc-flashwrite"
 version = "0.1.0"
 dependencies = [
  "apx",

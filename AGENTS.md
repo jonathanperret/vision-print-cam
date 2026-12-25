@@ -49,12 +49,15 @@ the long version of this file as of 2026-12-23), with a line here only if others
 
 ## Installed in the flash
 
-- Two 211646 (both with flash chip `5e4015`) start `rust-sdk/camera-app` (build `23bc932089652388`) by themselves: seen by the owner after a power off
-  and on. The first was given away; the second is the one at hand. The settings sector and the album are the stock ones, the stock photo frames are gone.
-- The installer, the restorer (**emulator only**), the starter and the notes are on the branch `check/flash-boot`, not on main:
-  `rust-sdk/flashwrite`, `rust-sdk/flashboot`, `re/flash-replacement.md`. The four-byte switch over stock code took without an erase, as did 16 test pages.
+- Two 211646 (both with flash chip `5e4015`) start `rust-sdk/camera-app` by themselves: seen by the owner after a power off and on. The first, given
+  away, has build `23bc932089652388`; the one at hand has `532abc7204576650` since 2026-12-25 (86 sectors, 6.7 s, read back). The settings sector and the album are the stock ones, the stock photo frames are gone.
+- The installer is started from the application's own list (`APPS/installer.elf`, USB cable in), as done on 2026-12-25. It, the restorer (**emulator only**), the starter and the notes: `rust-sdk/flashwrite`, `rust-sdk/flashboot`, `re/flash-replacement.md`.
+  An image or installer for a camera that has our starter is made with `--starter rust-sdk/flashboot/installed/flashboot.elf`, the installed one. The
+  four-byte switch over stock code took without an erase, as did 16 test pages.
 - With our application in the flash the camera is no longer in stock mode after a restart. On BACK held at power-on the starter goes to the USB loader
-  (from the flash: emulator only).
+  in the emulator; on the camera that very likely fails (`re/cold-start.md`: the loader's stack; the starter in the cameras does not have the correction).
+  From the application itself `ramlaunch.py` works since build `532abc7204576650` (loader there in 1.09 s, 2026-12-25).
+  M held gives the stock firmware (camera, 2026-12-25), **if POWER is let go early**: with both held until the menu shows, it is ours that starts.
 - The BootROM does not start from the card while the flash is valid (tried on the camera, by a restart and by a power-on, 2026-12-24).
 
 ## Hardware
@@ -103,6 +106,7 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
    It works from stock mode, from a running image of ours, or from the loader.
 3. `tools/apxd.py`: `info`, `logs`, `follow`, `keys [seconds]`, `read ADDR LENGTH [FILE]` (memory, hex), `call ADDR|FILE [VALUE...]` (runs a routine in the middle of any program built since
    2026-12-25, one sent along included, and prints its r11; a program that hangs does not answer), `reboot`.
+   `tools/camtest.py --who SESSION stay`: restarts the camera into the application's menu, not into `APPS/autostart.elf`.
 
 Do not ask the loader for a USB string it lacks (string 3 is suspected of breaking the next command). The broker's `seen` does not
 find a running image of ours (unexplained). USB trouble seen so far: end of [CAMERA-TESTS.md](CAMERA-TESTS.md).
@@ -149,7 +153,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | (removed) | The C SDK (`appotech-sdk`), `apx-sys` and the Makefiles: replaced by Rust on 2026-12-24; the last commit with them has the tag `c-sdk-last`. Our C programs, in Git only: `c-programs/irqtests/` and `cputests/` (interrupt and CPU tests) up to commit `66027d4`; `preview/` and `photo-print/` (`printer5` until 2026-12-23; sensors and printer) up to `c1ff899`; `printer1` to `printer4` and `sensorid` up to `686abc0`. Notes and results in `re/` |
 | **Rust** `rust-sdk/` | `REPORT.md`, `NOTES.md`: how Rust works on this CPU |
 | `rust-sdk/apx/` | Our Rust library, on `jt5295` and `fat`: screen, keys (several at once: `multikeys`), sensors, printer, card, flash (read only), USB disk and webcam, JPEG both ways (`jpeg`), the microphone (`mic`) (the webcam uses both and ran on the camera) and AVI video (`avi`: recorder and player, ran in `camera-app`); tested by `media` in `devices`. Sensors: feature `camera` (`sensor` for a program with its own buffers). Printer: `printhead.rs`, feature `printer`. `apx.ld`: the one linker script of all the programs but the launcher (memory map at its top); `tools/`: checks of what is printed |
-| `rust-sdk/launcher/` | Lists the card's `APPS` folder and starts programs; `re/video/MOV00001.AVI` starts it from the card alone. Ran both from the clip and over USB (owner, 2026-12-24), card reading in Rust included (`kernel/`). The kernel stays in RAM from `0x023f9000` while a program runs: POWER held 3 s (`apx::Board::quit_asked`, with a gauge on the screen; then `apx::exit()`) goes back to the list if `APPS/launcher.elf` is on the card, of the same build, and else turns the camera off. Ran (owner, 2026-12-24) `camera-app` carries the kernel too (Applications): its programs come back to `APPS/camera.elf`, or restart the camera without one; started from the flash they restart it (round trip ran on the camera with the C build, 2026-12-24; on the Rust drivers, and the restarts, emulator only); a change to `kernel/` changes `launcher.elf`, the clip and `camera.elf` |
+| `rust-sdk/launcher/` | Lists the card's `APPS` folder and starts programs; `re/video/MOV00001.AVI` starts it from the card alone. Ran both from the clip and over USB (owner, 2026-12-24), card reading in Rust included (`kernel/`). The kernel stays in RAM from `0x023f9000` while a program runs: POWER held 2 s (`apx::Board::quit_asked`, with a gauge on the screen; then `apx::exit()`) goes back to the list if `APPS/launcher.elf` is on the card, of the same build, and else turns the camera off. Ran (owner, 2026-12-24) `camera-app` carries the kernel too (Applications): its programs come back to `APPS/camera.elf`, or restart the camera without one; started from the flash, they come back to the application there, unpacked again with a message on the screen and no restart (a loader of 8 KB at `0x023e9000`; ran on the camera, 0.7 s, 2026-12-25) (round trip ran on the camera with the C build, 2026-12-24; on the Rust drivers, and the restarts, emulator only); a change to `kernel/` changes `launcher.elf`, the clip and `camera.elf` |
 | `rust-sdk/demo/`, `preview-rs/`, `keymeasure/` | Demo; live preview; key ladder measurements. Ran (the demo and keymeasure builds in Git are newer) |
 | `rust-sdk/romread/` | Reads the BootROM's first 2 KiB by loads and through the chip's three memory copy channels (`8900`, `8910`, `8920`): is the first KiB, zeros by loads, readable otherwise? Emulator only |
 | `rust-sdk/romprobe/`, `re/bootrom-hidden.md` | What the BootROM's hidden first KiB does, worked out on the camera without reading it: the program jumps into it with known registers, a timer stops it one instruction later each time, and the computer (`tools/romprobe.py`, `re/bootrom-hidden/`) compares. Ran (2026-12-25): what each of the 256 words does worked out, listing in `re/bootrom-hidden/listing.txt`. It holds the start-up: **the BootROM tries the flash (twice), the flash on other pins, the SD card, then the USB loader**, seen step by step. `hand.py` there also reads and writes the chip's registers on the camera from the computer. **Entering `0x100054`, `0x100070` or `0x100074` stops or freezes the camera unless SPR `0x40` points at code of ours** (the first and last are `l.rfe`); so do the ROM's own writes to `0x8848` and `0x8850` |

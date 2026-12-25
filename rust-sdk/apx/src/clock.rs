@@ -35,7 +35,8 @@ pub fn days_in_month(year: u16, month: u8) -> u8 {
 }
 
 impl DateTime {
-    fn from_seconds(s: u32) -> DateTime {
+    /// `s` seconds after the start of 2000.
+    pub fn from_seconds(s: u32) -> DateTime {
         let (mut days, rest) = (s / 86_400, s % 86_400);
         let mut year = 2000;
         while days >= 365 + year_is_leap(year) {
@@ -49,7 +50,8 @@ impl DateTime {
         }
         DateTime { year, month, day: days as u8 + 1, hour: (rest / 3600) as u8, minute: (rest / 60 % 60) as u8, second: (rest % 60) as u8 }
     }
-    fn seconds(self) -> u32 {
+    /// Seconds since the start of 2000, the chip's count.
+    pub fn seconds(self) -> u32 {
         let years: u32 = (2000..self.year).map(|y| 365 + year_is_leap(y)).sum();
         let months: u32 = (1..self.month).map(|m| days_in_month(self.year, m) as u32).sum();
         let days = years + months + self.day as u32 - 1;

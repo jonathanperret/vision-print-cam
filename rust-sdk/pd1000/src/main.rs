@@ -7,7 +7,7 @@
 //! name and four readings, never the being: that is on the receipt only.
 //!
 //! Keys: SHUTTER or PRINT  the shot, then the receipt      BACK  drops the shot, held 1 s the other lens (front / selfie)
-//!       M  French / English, held 1 s sound on / off      UP  the lamp      POWER held 3 s  the end
+//!       M  French / English, held 1 s sound on / off      UP  the lamp      POWER held 2 s  the end
 //!
 //! The game (`pd1000-core`) is the original C ported to Rust and compared with it output for output. The camera side is that of the C
 //! program photo-print (`re/printer/photo-print.md`): `apx`'s printer, sensor and capture code, in the order of its main.c. Nothing here

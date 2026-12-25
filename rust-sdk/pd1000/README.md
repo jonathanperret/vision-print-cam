@@ -25,7 +25,7 @@ never the being itself: that is on the receipt only.
 | BACK | on the analysis, drops the shot (so does a minute without a key); held 1 s while aiming, the other lens |
 | M | French / English, also on the analysis; held 1 s, sound on / off |
 | UP | while aiming, the lamp; it goes off by itself after 30 s, at the shot and on a change of lens |
-| POWER held 3 s | back to the launcher if it started the program, or else off |
+| POWER held 2 s | back to the launcher if it started the program, or else off |
 
 ## Differences from Julien Dorra's version
 

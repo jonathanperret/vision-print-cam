@@ -59,7 +59,7 @@ pub fn files(args: &[String]) -> Result {
 }
 
 /// The registers the launcher's kernel may write, and where each was found: the stock firmware's routine, or what starts a program.
-const WRITES: [(u32, &str); 28] = [
+const WRITES: [(u32, &str); 74] = [
     (0x8840, "0205c3b8"),
     (0x9280, "0205c3c4"),
     (0x8344, "0205c3d0"),
@@ -88,10 +88,68 @@ const WRITES: [(u32, &str); 28] = [
     (0x1800, "caches"),
     (0x2000, "caches"),
     (0x2008, "caches"),
+    (0x8850, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x8844, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x9000, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x9004, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x9008, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x900c, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x9244, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x9248, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x924c, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x9250, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x9254, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x9258, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x925c, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x9260, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x9264, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x9268, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x926c, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x9270, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x9274, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x9278, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x927c, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
+    (0x8010, "lcd.rs of jt5295, after 02034b0c"),
+    (0xa800, "lcd.rs of jt5295, after 02034b0c"),
+    (0xa804, "lcd.rs of jt5295, after 02034b0c"),
+    (0xa840, "lcd.rs of jt5295, after 02034b0c"),
+    (0xa844, "lcd.rs of jt5295, after 02034b0c"),
+    (0xa848, "lcd.rs of jt5295, after 02034b0c"),
+    (0xa84c, "lcd.rs of jt5295, after 02034b0c"),
+    (0xa854, "lcd.rs of jt5295, after 02034b0c"),
+    (0xa858, "lcd.rs of jt5295, after 02034b0c"),
+    (0xa85c, "lcd.rs of jt5295, after 02034b0c"),
+    (0xa868, "lcd.rs of jt5295, after 02034b0c"),
+    (0xa86c, "lcd.rs of jt5295, after 02034b0c"),
+    (0xc800, "lcd.rs of jt5295, after 02034b0c"),
+    (0xc80c, "lcd.rs of jt5295, after 02034b0c"),
+    (0xc810, "lcd.rs of jt5295, after 02034b0c"),
+    (0xc818, "lcd.rs of jt5295, after 02034b0c"),
+    (0xc820, "lcd.rs of jt5295, after 02034b0c"),
+    (0xc828, "lcd.rs of jt5295, after 02034b0c"),
+    (0xc82c, "lcd.rs of jt5295, after 02034b0c"),
+    (0xc830, "lcd.rs of jt5295, after 02034b0c"),
+    (0xc834, "lcd.rs of jt5295, after 02034b0c"),
+    (0xc920, "lcd.rs of jt5295, after 02034b0c"),
+    (0xc924, "lcd.rs of jt5295, after 02034b0c"),
+    (0xc928, "lcd.rs of jt5295, after 02034b0c"),
+    (0xc92c, "lcd.rs of jt5295, after 02034b0c"),
 ];
 /// Not the kernel's: the RAM's limits and the second 4 KB of the emptying of the data cache (kernel_jump).
-const OTHERS: [i64; 3] = [0x0200_0000, 0x0200_1000, 0x0240_0000];
+const OTHERS: [i64; 6] = [
+    0x0200_0000,
+    0x0200_1000,
+    0x0240_0000,
+    // not addresses: how the screen's controller cuts a pixel (screen.rs), and four of deflate's numbers (flash.rs, ORDER)
+    0x0210_0000,
+    0x0210_0008,
+    0x020d_030c,
+];
 const RAM: std::ops::RangeInclusive<i64> = 0x0200_0000..=0x0240_0000;
+/// Free memory once a program has ended, which the kernel uses then: from flash.rs's BUFFER to the end of lib.rs's WORK.
+const FREE: std::ops::Range<i64> = 0x0228_0000..0x023a_0000;
+/// Its loader's place (kernel.ld), and its end, which is an address in the kernel too.
+const LOADER: std::ops::RangeInclusive<i64> = 0x023e_9000..=0x023e_b000;
 
 /// The kernel is linked by itself, so a name it lacks already stopped the link. Here: every address in its code and constants that is in the RAM is
 /// its own, apart from the few above, and every register it writes is in the list. `code`: what objdump -d --no-show-raw-insn says.
@@ -101,13 +159,14 @@ pub fn kernel(linked: &Linked, code: &str) -> Result {
     address("clock_down_critical")?; // `linked` has looked at it
     let mut problems = Vec::new();
     for s in linked.loaded() {
-        if (s.address as i64) < start || s.end() as i64 > end {
+        let loader = LOADER.contains(&(s.address as i64)) && LOADER.contains(&(s.end() as i64));
+        if !loader && ((s.address as i64) < start || s.end() as i64 > end) {
             problems.push(format!("{} is outside {start:#x}..{end:#x}", s.name));
         }
-        if !s.empty && s.name != ".text" {
+        if !s.empty && s.name != ".text" && s.name != ".loader" {
             for (n, w) in linked.data(s).chunks_exact(4).enumerate() {
                 let word = u32::from_le_bytes([w[0], w[1], w[2], w[3]]) as i64;
-                if RAM.contains(&word) && !(start..end).contains(&word) && !OTHERS.contains(&word) {
+                if RAM.contains(&word) && !(start..end).contains(&word) && !FREE.contains(&word) && !LOADER.contains(&word) && !OTHERS.contains(&word) {
                     problems.push(format!("{}+{:#x}: address {word:#x}", s.name, 4 * n));
                 }
             }
@@ -117,7 +176,7 @@ pub fn kernel(linked: &Linked, code: &str) -> Result {
         let (sign, text) = text.strip_prefix('-').map_or((1, text), |t| (-1, t));
         text.strip_prefix("0x").map_or_else(|| text.parse().ok(), |t| i64::from_str_radix(t, 16).ok()).map(|n| sign * n)
     };
-    let foreign = |value: i64| RAM.contains(&value) && !(start..=end).contains(&value) && !OTHERS.contains(&value);
+    let foreign = |value: i64| RAM.contains(&value) && !(start..=end).contains(&value) && !FREE.contains(&value) && !LOADER.contains(&value) && !OTHERS.contains(&value);
     let (mut high, mut written, mut seen) = (BTreeMap::<&str, i64>::new(), BTreeSet::new(), 0);
     for line in code.lines() {
         let parts: Vec<&str> = line.split_whitespace().collect();
@@ -134,13 +193,13 @@ pub fn kernel(linked: &Linked, code: &str) -> Result {
         let memory = operands.iter().find_map(|o| o.strip_suffix(')')?.split_once('('));
         match name {
             "l.j" | "l.jal" | "l.bf" | "l.bnf" => {
-                if !i64::from_str_radix(operands[0], 16).is_ok_and(|to| (start..end).contains(&to)) {
+                if !i64::from_str_radix(operands[0], 16).is_ok_and(|to| (start..end).contains(&to) || LOADER.contains(&to)) {
                     problems.push(format!("{at}: goes to {}", operands[0]));
                 }
             }
             "l.movhi" => {
                 let value = operands.get(1).and_then(|o| number(o)).unwrap_or(0) << 16;
-                if (0x0200_0000..0x0240_0000).contains(&value) && !(start & !0xffff..end).contains(&value) && !OTHERS.contains(&value) {
+                if (0x0200_0000..0x0240_0000).contains(&value) && !(start & !0xffff..end).contains(&value) && !FREE.contains(&value) && !LOADER.contains(&value) && !OTHERS.contains(&value) {
                     problems.push(format!("{at}: address {value:#x}"));
                 }
                 high.insert(operands[0], value);

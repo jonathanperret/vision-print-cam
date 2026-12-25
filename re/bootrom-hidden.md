@@ -2,7 +2,7 @@
 
 The BootROM is 18 KiB at `0x100000`. Its first KiB, `0x100000..0x1003ff`, reads as zeros: by loads with the cache on or off, through the ROM's
 own read helper (`0x102620`, so code running in the ROM reads zeros too), and the chip's copy channels cannot read the ROM at all
-(`rust-sdk/romread`, 2026-12-24). `dumps/bootrom.bin` therefore has zeros there. The readable part calls into it
+(`rust-sdk/romread`, 2026-12-24; in Git up to `bbe8404`). `dumps/bootrom.bin` therefore has zeros there. The readable part calls into it
 (`l.jal 0x100174`, `0x100198`, `0x1001c4`; the reset stub at `0x104864` goes to `0x100300`), so it holds code.
 
 On 2026-12-25 we worked out what that code does without reading it, on the second camera (chip `5e4015`), from RAM only.

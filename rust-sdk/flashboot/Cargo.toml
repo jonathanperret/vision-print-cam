@@ -1,0 +1,23 @@
+[package]
+name = "vpc-flashboot"
+version = "0.1.0"
+edition = "2024"
+description = "Starts our program from the SPI flash of the Vision Print Camera 211646. Emulator only so far"
+publish = false
+
+[[bin]]
+name = "flashboot"
+path = "src/main.rs"
+test = false
+bench = false
+
+[features]
+# For a run from the RAM that writes nothing: the packed program is read from the RAM, where rehearsal.py puts it, not from the flash.
+from-ram = []
+# M at power-on gives the stock firmware: a second way to run our code (its USB command 0xDA), until the first is proven on the camera.
+# Without it: `cargo build --no-default-features`, and tools/flash_image.py --no-stock.
+stock-mode = []
+default = ["stock-mode"]
+
+[dependencies]
+jt5295 = { path = "../jt5295" }

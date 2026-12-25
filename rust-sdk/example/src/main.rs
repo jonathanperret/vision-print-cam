@@ -1,5 +1,5 @@
 //! A small program on the chip's own library, `jt5295`, without `apx`: a picture drawn by the embedded-graphics crate, the log, the keys, the
-//! heap, and a panic. SHUTTER panics on purpose; POWER held three seconds ends the program: back to the card launcher if it started it, or off.
+//! heap, and a panic. SHUTTER panics on purpose; POWER held 2 s ends the program: back to the card launcher if it started it, or off.
 #![no_std]
 #![no_main]
 
@@ -170,7 +170,7 @@ pub extern "C" fn main() -> i32 {
                 _ => {}
             }
         }
-        if power.is_some_and(|since| time::ticks().wrapping_sub(since) >= time::ms(3000)) {
+        if power.is_some_and(|since| time::ticks().wrapping_sub(since) >= time::ms(2000)) {
             println!("HELLO-RUST: end{}", if exit::possible() { ", back to the launcher" } else { "" });
             exit::to_launcher();
             lcd::backlight(false);

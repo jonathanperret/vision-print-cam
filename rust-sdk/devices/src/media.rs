@@ -5,7 +5,7 @@
 //!   SHUTTER  take a photo, save it as JPEG in `/OUT`
 //!   PRINT    print the file shown
 //!   M        record four seconds of sound, save them as `/OUT/MIC.WAV`
-//!   POWER    short: film two pieces of three seconds (/VIDEO/MOV00001.AVI and 2) and play the first; three seconds: off
+//!   POWER    short: film two pieces of three seconds (/VIDEO/MOV00001.AVI and 2) and play the first; held two seconds: off
 #![no_std]
 #![no_main]
 #![forbid(unsafe_op_in_unsafe_fn)]

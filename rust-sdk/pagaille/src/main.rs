@@ -1,7 +1,7 @@
 //! La Grande Pagaille on the camera: keys, screen, speaker and printer around the game in `core/`.
 //!
 //! BACK and M steer, DOWN brakes and backs, UP is the turbo (or the accelerator), SHUTTER the horn, PRINT the view, POWER the pause;
-//! held three seconds it ends the game (back to the launcher, or off).
+//! held two seconds it ends the game (back to the launcher, or off).
 #![no_std]
 #![no_main]
 #![forbid(unsafe_op_in_unsafe_fn)]

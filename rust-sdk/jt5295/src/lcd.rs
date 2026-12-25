@@ -87,6 +87,9 @@ static LCD: Global<Lcd> = Global::new(Lcd {
     te: TeInfo { enabled: false, synced: 0, timeouts: 0, last_wait_ticks: 0, max_wait_ticks: 0, period_ticks: 0 },
     te_misses: 0,
 });
+/// What [`stay_lit`] and [`already_up`] asked for.
+static STAY_LIT: Global<bool> = Global::new(false);
+static ALREADY_UP: Global<bool> = Global::new(false);
 
 pub fn state() -> State {
     LCD.get().state
@@ -263,12 +266,24 @@ fn set_up() {
     fixed::write::<0xa800>(0x11);
 }
 
+/// The end of the program leaves the light and the last picture on: for whoever comes next to put something else there at once.
+pub fn stay_lit() {
+    STAY_LIT.set(true);
+}
+/// Whoever ran before has left the panel as [`start`] sets it up, showing a picture, its light on: the next [`start`] keeps that picture until the
+/// program's first, and takes no time.
+pub fn already_up() {
+    ALREADY_UP.set(true);
+}
+
 /// Starts the panel, dark until the first picture: about half a second, with everything served meanwhile. Also after [`State::Error`].
 pub fn start() -> bool {
+    let up = ALREADY_UP.get();
+    ALREADY_UP.set(false); // once: after an error it is a whole start
     LCD.with(|l| {
         l.state = State::Initializing;
         l.running = None;
-        l.drawn = false;
+        l.drawn = up;
         l.light = true;
         l.te.enabled = false;
     });
@@ -276,6 +291,11 @@ pub fn start() -> bool {
     service::on_stop(stop);
     engines_off(); // whoever was here before may have left a transfer running
     spr::clear(0x8840, 1 << 25 | 1 << 7);
+    if up {
+        set_up();
+        LCD.with(|l| l.state = State::Ready);
+        return true;
+    }
     light(false);
     // The times of the reset: 50, 100, 50 ms, seen to do; stock 0x02002bac has 10, 10, 50, 200, 50.
     reset_line(true);
@@ -310,7 +330,9 @@ pub fn stop() {
     off(State::Off);
 }
 fn off(state: State) {
-    light(false);
+    if !STAY_LIT.get() {
+        light(false);
+    }
     engines_off();
     spr::clear(0xa804, 0x001f_0000);
     fixed::write::<0xa85c>(0);
@@ -498,6 +520,7 @@ pub fn set_te_sync(on: bool) -> bool {
     let period = te_event().and_then(|first| {
         let mut last = first;
         for _ in 0..4 {
+            service::waiting(); // the speaker: this takes 60 ms and more
             last = te_event()?;
         }
         Some(last.wrapping_sub(first) / 4)

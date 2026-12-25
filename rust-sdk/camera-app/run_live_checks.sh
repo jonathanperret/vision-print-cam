@@ -10,6 +10,7 @@
 #   off     POWER held: the disk goes, the camera turns off
 #   hand    the card asked for (tests/hand.cam): refused while filming and printing, a film closed first, given, ejected, back
 #   idle    asked for by a computer that then does nothing: back after 90 s (tests/idle.cam)
+#   auto-on, stay  APPS/autostart.elf started after the second given to the computer; called off by it (`stay` of tools/camtest.py, tests/stay.cam)
 #   leave-record, leave-play
 #           the way to the loader while a film is recorded (it is finished first) and while one is played
 #   tour    tests/tour.cam by tools/camtest.py: the computer presses the keys, reads the log and takes pictures of the screen
@@ -24,6 +25,7 @@ python3 ../pd1000/tools/gen_scene.py busy $OUT/busy.pgm
 printf 'print=1\n' > $OUT/print.cfg
 python3 $ROOT/emu/tools/mkfat32.py $OUT/card.img --size-mib 40 > /dev/null
 python3 $ROOT/emu/tools/mkfat32.py $OUT/card-p.img --size-mib 40 CAMERA.CFG=$OUT/print.cfg > /dev/null
+python3 $ROOT/emu/tools/mkfat32.py $OUT/card-auto.img APPS/autostart.elf=../demo/build/demo.elf > /dev/null
 run() {     # session, card, seconds, more arguments
     local name=$1 card=$2 seconds=$3; shift 3
     cp $OUT/$card $OUT/card-$name.img
@@ -41,6 +43,7 @@ run video card.img 72 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2
 run leave card.img 12 --key 3:SHUTTER:0.2 --usb-leave 6:vendor &
 run scsi card.img 12 --usb-leave 6:scsi &
 run off card.img 12 --key 4:POWER:3.8 &
+run auto-on card-auto.img 8 &
 film=(--key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2)
 run leave-record card.img 24 "${film[@]}" --usb-leave 11:vendor &
 run leave-play card.img 34 "${film[@]}" --key 14:SHUTTER:0.2 --key 17:BACK:0.2 --key 18:DOWN:0.2 --key 19:SHUTTER:0.2 --key 21:SHUTTER:0.2 --usb-leave 24:vendor &
@@ -56,6 +59,8 @@ camtest() {     # session, card, more options for the emulator
 }
 camtest hand card.img "" &
 camtest idle card.img "--usb-keep" &
+# a program that starts by itself, called off by the computer (`auto`: not called off)
+camtest stay card-auto.img "" &
 wait
 
 expect() {   # session, then what its log must say, in this order
@@ -82,7 +87,8 @@ expect scsi "${start[@]}" 'command 0xDA: taken' 'usb: leaving, Loader' 'jumped t
 expect off "${start[@]}" 'apx: live disk: off' 'apx: power off' 'power-off sequence sent'
 expect leave-record "${start[@]}" 'recording MOV00001.AVI' 'the film is finished first' 'MOV00001.AVI: [0-9]* frames' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect leave-play "${start[@]}" 'playing /VIDEO/MOV00001.AVI' 'vendor request BOOTROM: status 0' 'played to' 'usb: leaving, Loader' 'jumped to the BootROM loader'
-for t in hand idle; do
+expect auto-on 'product "JT5295 SDK Debug"' 'autostart: PRINT calls it off' 'autostart: APPS/autostart.elf' 'starting autostart.elf' 'VPC-DEMO: MENU'
+for t in hand idle stay; do
     grep -q '^PASS' $OUT/$t.txt && echo "$t (camtest.py): as expected" || { echo "PROBLEM: $t (camtest.py)"; grep -A2 '^FAIL' $OUT/$t.txt; tail -3 $OUT/$t.txt; }
 done
 

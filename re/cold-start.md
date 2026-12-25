@@ -50,6 +50,7 @@ restart from the flash; the loader never answered. From RAM the same hand-over w
   bootstrap's. The loader begins by switching the clock away from PLL1 and back, with the counts of its waits kept in words of its stack
   (`0x1044d8`, called from `0x104604`), and the RAM chip does not answer while the clock changes (`clock.rs`). **Read in the ROM; that this is what
   stopped it is inferred, not seen.**
+- **Seen on the camera, 2026-12-25**: with the correction below, the application in the flash (`532abc7204576650`) reaches the loader, which answers in 1.09 s.
 - `end::to_loader` now takes the BootROM's stack back as the bootstrap would (`rom_stack`), when the one it was entered with is not in the
   on-chip RAM; `0x4f6c` if the copy is not there. The former C SDK did the same on two sibling cameras (`re/soc/spi-boot-recovery.md`).
 - The emulator runs the loader the same with either stack, since its RAM always answers: it now says where the loader's stack is when the
