@@ -123,7 +123,8 @@ The watchdog goes on through a crash and through a long wait of ours. It does no
 (F, M.) What voltage a level gives was not measured. 20:16 of `0x8868` is a trim that the bootstrap takes from the third factory word.
 
 **Factory words.** The ROM reads three words through `0x9940`–`0x9948` and keeps them at `0x4fa4`, `0x4fa8`, `0x4fac` (F, `0x1039d0`). The first, XORed with `5e0651f1`, becomes the flash key of the start-up; bits 6:0 of the second, + 737, the calibration of the battery's reference (800 if they are 0);
-28:24 of the third the trim. Probably fuses, set for each chip (I). They were not read on this camera.
+28:24 of the third the trim. Probably fuses, set for each chip (I).
+On one camera (M, 2026-12-25, read from those copies; the first is kept already XORed): `00000000`, `00000043`, `ce000000`. So the first gives a key the plain constant `5e0651f1`, as if it was never set (I), the battery's calibration is 737 + 67 = 804, and the trim is `e`. Another camera's were not read.
 
 ## Using less power
 
