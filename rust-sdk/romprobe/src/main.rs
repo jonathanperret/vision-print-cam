@@ -9,9 +9,14 @@
 #![no_std]
 #![no_main]
 
+#[allow(dead_code)]
+#[path = "../../apx/src/exit.rs"]
+mod exit;
+
 use jt5295::{
     console,
     gpio::{Bank, Pin},
+    keys::{self, Key},
     println, service, spr, time, usb, watchdog,
 };
 
@@ -217,6 +222,7 @@ fn panic(info: &core::panic::PanicInfo) -> ! {
 pub extern "C" fn main() -> i32 {
     console::init();
     usb::start();
+    keys::start();
     // the stub's last jump goes to the on-chip RAM, which the assembler cannot be told
     let jump = probe_jump as *const () as u32;
     unsafe { (jump as *mut u32).write_volatile((TRAMP as u32).wrapping_sub(jump) >> 2 & 0x03ff_ffff) };
@@ -229,8 +235,19 @@ pub extern "C" fn main() -> i32 {
     );
     let mut last = 0;
     let mut runs = 0u32;
+    let mut power = None; // since when POWER is held
     loop {
         service::main();
+        while let Some(event) = keys::next_event() {
+            if event.key == Key::Power {
+                power = event.pressed.then_some(event.ticks);
+            }
+        }
+        if power.is_some_and(|since| time::ticks().wrapping_sub(since) >= time::ms(3000)) {
+            println!("ROMPROBE: end");
+            exit::to_launcher();
+            watchdog::reset(); // nothing to go back to: what the flash holds
+        }
         let seq = unsafe { (&raw const REQ.seq).read_volatile() };
         if seq == last {
             continue;

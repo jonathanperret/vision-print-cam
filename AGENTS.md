@@ -101,7 +101,8 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
 2. Unmount the card, then `.venv/bin/python tools/ramlaunch.py DIR/build/NAME.elf` (`--dry-run` opens no USB).
    It uploads what is in the file and starts it, nothing else.
    It works from stock mode, from a running image of ours, or from the loader.
-3. `tools/apxd.py`: `info`, `logs`, `follow`, `keys [seconds]`, `read ADDR LENGTH [FILE]` (memory, hex), `reboot`.
+3. `tools/apxd.py`: `info`, `logs`, `follow`, `keys [seconds]`, `read ADDR LENGTH [FILE]` (memory, hex), `call ADDR|FILE [VALUE...]` (runs a routine in the middle of any program built since
+   2026-12-25, one sent along included, and prints its r11; a program that hangs does not answer), `reboot`.
 
 Do not ask the loader for a USB string it lacks (string 3 is suspected of breaking the next command). The broker's `seen` does not
 find a running image of ours (unexplained). USB trouble seen so far: end of [CAMERA-TESTS.md](CAMERA-TESTS.md).

@@ -7,9 +7,14 @@
 //! - with any function, vendor requests on endpoint 0, which a computer can send to a disk it has mounted: `0x40, 0xa0` gives the request,
 //!   `0xc0, 0xa0` fetches the answer.
 //!
+//! Operation 16 calls a routine in the middle of the main loop, for looking at the chip without a program of one's own: six values (r3 to r8), then,
+//! if the address is 0, the routine itself, which runs where it was received (it must not depend on its address). The answer is what it leaves in
+//! r11. It is an ordinary function: it keeps r1, r2, r9, r10 and the even registers from r14, and must not serve the drivers. The watchdog runs.
+//! On endpoint 0 a request is 512 bytes at most, so a routine 464.
+//!
 //! What ends the program (loader, restart, power off) is done by the program's main loop, once the answer has gone.
 use super::{Function, core};
-use crate::{clock, console, end, exception, global::Global, keys, println, spr, time};
+use crate::{cache, clock, console, end, exception, global::Global, keys, println, spr, time};
 use ::core::fmt::{self, Write};
 
 pub(super) const REQUEST: u8 = 0xa0;
@@ -278,6 +283,8 @@ fn answer(b: &mut [u8], got: usize) -> usize {
             Ok(0)
         }
         0 | 3 => Err(INVALID),
+        16 if space != 0 || width != 4 || raw || !has_data => Err(INVALID),
+        16 => call(address, &mut body[..length]),
         // the length of 32 is a time
         32.. => OTHER.get().and_then(|f| f(operation, address, length as u32, body)).ok_or(UNSUPPORTED),
         _ => Err(UNSUPPORTED),
@@ -289,6 +296,25 @@ fn answer(b: &mut [u8], got: usize) -> usize {
     b[16..20].copy_from_slice(&(length as u32).to_le_bytes());
     b[20..24].copy_from_slice(&status.to_le_bytes());
     HEADER + length
+}
+
+/// Calls the routine at `address`, or the one in `body` after its six values, and puts its result there.
+fn call(address: u32, body: &mut [u8]) -> Result<usize, u32> {
+    const VALUES: usize = 24;
+    let carried = address == 0;
+    if address % 4 != 0 || body.len() % 4 != 0 || body.len() < VALUES || carried == (body.len() == VALUES) {
+        return Err(INVALID);
+    }
+    let r: [u32; 6] = ::core::array::from_fn(|n| word(body, 4 * n));
+    let at = if carried { body[VALUES..].as_ptr() as u32 } else { address };
+    // what the computer wrote is still in the data cache, wherever it wrote it
+    cache::clean(cache::RAM, (cache::RAM_END - cache::RAM) as usize);
+    cache::drop_code();
+    // SAFETY: none: the computer answers for the address, as it does for what it writes to memory.
+    let routine: extern "C" fn(u32, u32, u32, u32, u32, u32) -> u32 = unsafe { ::core::mem::transmute(at as usize) };
+    let result = routine(r[0], r[1], r[2], r[3], r[4], r[5]);
+    body[..4].copy_from_slice(&result.to_le_bytes());
+    Ok(4)
 }
 
 /// The program's memory, its heap and its stack.
