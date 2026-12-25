@@ -86,7 +86,7 @@ ROM's own loop tries the start-up sources in turn; the log names each (`BootROM:
 |---|---|
 | The instructions of `0x100000..0x1003ff` | encoded from [the listing](../re/bootrom-hidden/listing.txt), that is from what each word was **seen to do** on the camera; not a dump. A test repeats the 1,031 usable runs made on the camera by `sweep.py`: same place, registers, flag and memory. Loads read zeros there, as on the camera |
 | `0x100054`, `0x100070`, `0x100074` | not known: the emulator stops there and says so. (On the camera the first restarts it, the second shows no effect, the third freezes it) |
-| `0x100058`, `0x100078` | run as `l.nop`; they may be data. `0x10006c` runs as the call it was seen to be, to an address with nothing at it. The write at `0x10037c` (watchdog) was deduced on the camera, not seen in the register |
+| `0x100058`, `0x100078` | run as `l.nop`, or something with the same effect. `0x10006c` runs as the call it was seen to be, to an address with nothing at it. The write at `0x10037c` (watchdog) was deduced on the camera, not seen in the register |
 | Reset address `0x100010` | **inferred**: the exceptions' place in the ROM (SPR `0x18` bit 14 clear), offset `0x10`, whose jump goes to the reset stub |
 | `0x8878` = `7fff`, `0x8808` = 0 at power-on, so sources 9 to 6 (serial port and others) are left out | read on the camera from a program in RAM, so after the ROM had run; sources 9 to 7 were seen to be left out there |
 | Other registers at power-on (0), and the CPU's clock then (96 MHz, whatever `0x8848` and `0x8850` hold) | **invented** |

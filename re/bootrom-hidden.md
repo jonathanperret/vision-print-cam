@@ -8,7 +8,7 @@ own read helper (`0x102620`, so code running in the ROM reads zeros too), and th
 On 2026-12-25 we worked out what that code does without reading it, on the second camera (chip `5e4015`), from RAM only.
 The result is [bootrom-hidden/listing.txt](bootrom-hidden/listing.txt): of 256 words, 253 worked out (among them the zero words), one that
 does nothing visible (`0x100070`) and two that stop the processor when executed (`0x100054`, `0x100074`); those three and `0x10006c` are
-probably data. It is a reconstruction of what each word does, not a dump: a word that is data cannot be recovered this way.
+not understood ("Still open", below). It is a reconstruction of what each word does, not a dump.
 
 ## Method
 
@@ -67,7 +67,7 @@ Seen on the camera:
 | Range | What |
 |---|---|
 | `0x100000..0x100053` | Entry table: `l.j` every 8 bytes, each followed by a word that does nothing. Targets `0x1025e4`, `0x102620` (the read helper), `0x104864` (reset), `0x1020f8`, `0x101f44`, `0x10200c`, `0x10220c`, `0x102254`, `0x100c44`, `0x103d94`, `0x104878` (interrupt entry, vector `0x50`) |
-| `0x100054..0x10007f` | `0x60`: `l.j 0x100174`; `0x68`: `l.j 0x100198`; zero words at `0x5c`, `0x64`, `0x7c`; `0x58` and `0x78` change nothing and move on. `0x6c` executes as `l.jal 0x13ee58` (one step lands there), past the end of the ROM: so a data word, `0x0400fb7b`, and probably `0x54`, `0x70` and `0x74` with it (`0x54` and `0x74` stop the processor, `0x70` changes nothing) |
+| `0x100054..0x10007f` | `0x60`: `l.j 0x100174`; `0x68`: `l.j 0x100198`; zero words at `0x5c`, `0x64`, `0x7c`; `0x58` and `0x78` change nothing and move on. `0x6c` executes as `l.jal 0x13ee58` (one step lands there), past the end of the ROM, which makes no sense as code (the word is `0x0400fb7b`); `0x54` and `0x74` stop the processor, `0x70` changes nothing: not understood |
 | `0x100080..0x1000a3` | Routine: `0x1001c4(word at 4(r3))` |
 | `0x1000a4..0x1000eb` | Routine: compares the words at 4(r3) and 8(r3); calls `0x1001c4` with the word at 8(r3), XORed with `0x5e0651f1` unless the compare skips it |
 | `0x1000ec..0x100173` | Dispatcher on the number in r4: 0 and 4 return; 1 `0x100bdc`; 2 `0x100c00`; 3 `0x1000a4`; 5 `0x103b08` (reads register `0x9268`); 6 `0x103ad8` (clears bit 5 of `0x9000`); 7 `0x100080` |
@@ -128,9 +128,16 @@ corrected.
 ## Still open
 
 - The three words the start-up reads from the port `0x9940..0x9948` (`0x1039d0`), of which the first, XORed with `0x5e0651f1`, is the key passed to `0x100bbc`: not read on the camera.
-
-- `0x100054`, `0x100070`, `0x100074` and `0x10006c`: probably data; their values, but for `0x10006c`'s, cannot be had this way.
-- `0x100058` and `0x100078`: change nothing and move on; `l.nop` or data, not told apart.
+- `0x100054`, `0x100070`, `0x100074` and `0x10006c`: not understood. "Data" is doubtful: no program can read them as such. The KiB's own load at
+  `0x100088`, entered with r3 = the address less 4, gives the true words of the readable ROM and zeros for eight words of the KiB, these four
+  among them (`bootrom-hidden/inside.py`, camera, 2026-12-25). Nothing in the readable ROM jumps to them, holds their address or builds it, and nor
+  does the known code of the KiB. Left: words that nothing uses, words that something else than the CPU reads (a check of the ROM at the factory),
+  or a KiB that is hidden only once the ROM has started. For the last, no lock was found: on the way to a normal start the ROM writes the clocks
+  (`0x8850`, `0x8848`), pins, the serial port (`0x9940..9948`), the watchdog and `0x8878`, whose bit 15 it clears once. That bit can be set
+  again and stays set, and the KiB still reads as zeros (`bootrom-hidden/latch.py`, camera, 2026-12-25). The flash bootstrap's writes (clocks, pins, RAM
+  chip, power chip) were listed too, and none looks like one; they were not tried. So most likely the KiB can be fetched and never read, by
+  design (inferred): it holds the code that makes the flash key (`0x100080..0x1000e8`, `0x1001c4`).
+- `0x100058` and `0x100078`: change nothing and move on; `l.nop` or something with the same effect.
 - `0x10037c`: the write to the watchdog is deduced (r18 holds its value, another value in r18 restarted the camera), not seen in the register.
 - What the key registers `0x9268` and `0x9264` and bit 5 of `0x9000` do to what is read from the flash.
 

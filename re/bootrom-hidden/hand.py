@@ -55,20 +55,10 @@ def one(p, a, over=None, fl=0, period=1):
         close(p)
         return None
 
-# the chip's special registers, through two small routines written to the camera's RAM once and run like any probe target
-STUB = 0x02380000
-def stubs(p):
-    import struct
-    want = struct.pack('<4I', 0xb4640000, 0x44004800, 0xc0041800, 0x44004800)   # l.mfspr r3,r4,0; l.jr r9 / l.mtspr r4,r3,0; l.jr r9
-    if p.read(STUB, 16) != want: p.c.write(STUB, want, raw=True)
-def spr(p, n):
-    stubs(p); r = preset(0); r[9] = 0; r[4] = n
-    x = p.run(STUB, r, period=1000)
-    assert x.vector == 0, hex(x.vector)
-    return x.regs[3]
-def spr_write(p, n, v):
-    stubs(p); r = preset(0); r[9] = 0; r[4] = n; r[3] = v
-    assert p.run(STUB + 8, r, period=1000).vector == 0
+# the chip's special registers, by the debug link. (Before 2026-12-25 16:00: two routines written to RAM and run; what was written could still be in the
+# data cache, and the CPU ran something else.)
+def spr(p, n): return int.from_bytes(p.c.read(n, 4, space=apxd.Space.SPR, width=4), 'little')
+def spr_write(p, n, v): p.c.write(n, v.to_bytes(4, 'little'), space=apxd.Space.SPR, width=4)
 
 def steps(p, a, over=None, fl=0, most=24, stop=lambda epc: False, log=True, scan=ARENA):
     """The run from A one instruction at a time: the timer's period and the one-cycle delay before the jump (8 of them to a period) are stepped

@@ -28,16 +28,16 @@ pub static WORDS: [u32; 256] = [
     0x00000f53, // 100048 l.j 0x103d94
     0x00000000, // 10004c zero: l.j to itself
     0x0000120a, // 100050 l.j 0x104878
-    UNKNOWN,    // 100054 open: NOT KNOWN: not code that can be worked out: this word alone stops the program (one step; the watchdog brings it back), whatever the registers hold. Probably a data word
-    0x15000000, // 100058 changes nothing and moves on to the next word: l.nop, or data
+    UNKNOWN,    // 100054 open: NOT KNOWN: not understood: this word alone stops the program, whatever the registers hold (one step; the watchdog brings it back)
+    0x15000000, // 100058 changes nothing and moves on to the next word: l.nop, or something with the same effect
     0x00000000, // 10005c zero: l.j to itself
     0x00000045, // 100060 l.j 0x100174
     0x00000000, // 100064 zero: l.j to itself
     0x0000004c, // 100068 l.j 0x100198
-    0x0400fb7b, // 10006c l.jal 0x13ee58 (one step lands there with r9 = 0x100070). Past the end of the ROM: probably a data word, 0x0400fb7b
-    UNKNOWN,    // 100070 likely: NOT KNOWN: does nothing that can be seen in one step: registers, flag, carry and memory unchanged. A no-op, or a data word
-    UNKNOWN,    // 100074 open: NOT KNOWN: not code that can be worked out: this word alone freezes the camera until it is switched off and on (one step). Probably a data word
-    0x15000000, // 100078 changes nothing and moves on to the next word: l.nop, or data
+    0x0400fb7b, // 10006c l.jal 0x13ee58 (one step lands there with r9 = 0x100070). Past the end of the ROM, so it makes no sense as code. The word is 0x0400fb7b
+    UNKNOWN,    // 100070 likely: NOT KNOWN: does nothing that can be seen in one step: registers, flag, carry and memory unchanged
+    UNKNOWN,    // 100074 open: NOT KNOWN: not understood: this word alone freezes the camera until it is switched off and on (one step)
+    0x15000000, // 100078 changes nothing and moves on to the next word: l.nop, or something with the same effect
     0x00000000, // 10007c zero: l.j to itself
     0xd7e14ffc, // 100080 l.sw -4(r1),r9
     0xd7e10ff8, // 100084 l.sw -8(r1),r1

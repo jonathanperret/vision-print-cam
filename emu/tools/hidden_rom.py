@@ -15,7 +15,7 @@ SOURCE = ROOT / 're/bootrom-hidden'
 OUT = ROOT / 'emu/core/src/hidden.rs'
 BASE, SIZE = 0x100000, 0x400
 UNKNOWN = {0x100054, 0x100070, 0x100074}        # what they are cannot be told from what they do
-NO_OPS = {0x100058, 0x100078}                   # seen to change nothing: l.nop, or data
+NO_OPS = {0x100058, 0x100078}                   # seen to change nothing: l.nop, or something with the same effect
 L_NOP = 0x15000000
 
 JUMPS = {'l.j': 0x00, 'l.jal': 0x01, 'l.bnf': 0x03, 'l.bf': 0x04}
