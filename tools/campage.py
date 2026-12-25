@@ -45,7 +45,13 @@ def state():
     claim = read('camera-claim.json', None)
     if claim and claim['until'] < time.time():
         claim = None
-    return {'version': VERSION, 'now': time.time(), 'claim': claim, 'usb': usb()} | read('camera-board.json', {'queue': [], 'asks': []})
+    # what the session that has the camera wants shown about its test: a piece of HTML it writes to run/camera-detail.html
+    try:
+        detail = CLAIM.with_name('camera-detail.html')
+        detail = detail.read_text() if claim and time.time() - detail.stat().st_mtime < 3600 else ''
+    except OSError:
+        detail = ''
+    return {'version': VERSION, 'now': time.time(), 'claim': claim, 'usb': usb(), 'detail': detail} | read('camera-board.json', {'queue': [], 'asks': []})
 
 
 PAGE = r'''<!DOCTYPE html>
@@ -55,7 +61,9 @@ PAGE = r'''<!DOCTYPE html>
 :root { color-scheme: light dark; --paper: #f6f5f1; --ink: #1d1f22; --soft: #62666d; --line: #d9d7d0; --call: #ffcf3f; --call-ink: #221a00; }
 @media (prefers-color-scheme: dark) { :root { --paper: #17191c; --ink: #eceae4; --soft: #9a9ea6; --line: #33373d; } }
 * { box-sizing: border-box; margin: 0 }
-body { background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; padding: 24px; max-width: 720px; margin: auto; overflow-wrap: anywhere }
+body { background: var(--paper); color: var(--ink); font: 16px/1.5 system-ui, sans-serif; padding: 24px; max-width: 760px; margin: auto; overflow-wrap: anywhere }
+body.call { background: var(--call); color: var(--call-ink); --soft: #5c4a00; --line: #22190055; --ink: #221a00; --paper: #ffcf3f }
+body.call #you { background: #fff3c4; border: 3px solid var(--call-ink) }
 #you { border-radius: 10px; padding: 20px 24px; border: 1px solid var(--line); margin-bottom: 32px }
 #you.call { background: var(--call); color: var(--call-ink); border-color: transparent }
 h1 { font-size: 26px; line-height: 1.25; font-weight: 650; text-wrap: balance }
@@ -69,16 +77,18 @@ section { margin-bottom: 28px } .who { font-weight: 600; font-size: 18px } .soft
 <section><h2>Using the camera</h2><div id="claim"></div></section>
 <section id="waiting"><h2>Waiting for it</h2><ol id="queue"></ol></section>
 <section><h2>USB</h2><div id="usb"></div></section>
+<section id="more" hidden><h2>The test in detail</h2><div id="detail"></div></section>
 <script>
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text) e.textContent = text; if (cls) e.className = cls; return e };
 const minutes = s => s < 60 ? 'less than a minute' : Math.round(s / 60) === 1 ? '1 minute' : Math.round(s / 60) + ' minutes';
 const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
-let version, last;
+let version, last, shown = '';
 function draw(s) {
   const calls = s.asks.length;
   document.title = calls ? '\u25cf Your turn - Camera' : 'Camera';
   $('you').className = calls ? 'call' : '';
+  document.body.className = calls ? 'call' : '';
   $('you').firstElementChild.textContent = calls ? 'Your turn' : 'Nothing for you to do';
   $('asks').replaceChildren(...s.asks.map(a => {
     const d = el('div', '', 'ask'), l = el('ol', '', a.steps.length === 1 ? 'one' : '');
@@ -88,6 +98,8 @@ function draw(s) {
   }));
   $('claim').replaceChildren(...(s.claim ? [el('div', s.claim.who, 'who'), el('div', s.claim.what),
     el('div', `Until ${clock(s.claim.until)} at the latest, ${minutes(s.claim.until - s.now)} from now`, 'soft')] : [el('div', 'Nobody: it is free', 'who')]));
+  $('more').hidden = !s.detail;
+  if (s.detail !== shown) $('detail').innerHTML = shown = s.detail;
   $('waiting').hidden = !s.queue.length;
   $('queue').replaceChildren(...s.queue.map(q => {
     const l = el('li'); l.append(el('span', q.who, 'who'), el('div', q.what), el('div', `About ${minutes(q.minutes * 60)}`, 'soft')); return l;
@@ -99,7 +111,7 @@ async function turn() {
     const s = await (await fetch('state', { cache: 'no-store' })).json();
     if (version && s.version !== version) return location.reload();
     version = s.version;
-    const key = JSON.stringify([s.claim, s.queue, s.asks, s.usb, Math.floor(s.now / 15)]);
+    const key = JSON.stringify([s.claim, s.queue, s.asks, s.usb, s.detail, Math.floor(s.now / 15)]);
     if (key !== last) draw(s);
     last = key;
   } catch {

@@ -301,7 +301,7 @@ impl Apps {
             theme::round(frame, Pair::InkOnCream, 4, 3, 312, 30, 12);
             theme::centred(frame, Pair::OnHue(0), &TEXT, t.not_started, 160, 8);
         } else {
-            theme::centred(frame, Pair::InkOnCream, &BIG, t.apps, 160, 4);
+            theme::centred(frame, Pair::InkOnCream, &BIG, t.apps_title, 160, 4);
         }
         let mut pictures = Vec::new();
         if self.programs.is_empty() {

@@ -71,7 +71,7 @@ Copy `rust-sdk/camera-app/build/camera.elf` and `rust-sdk/launcher/build/launche
 
 ## To the USB loader after a start from the flash (background: `re/cold-start.md`)
 
-The application in the flash (`23bc932089652388`) does not reach the loader (2026-12-25). The corrected hand-over can be tried with no flash
+**Done, 2026-12-25: from the corrected application the loader answered in 1.09 s.** The one before it (`23bc932089652388`) does not reach the loader. The corrected hand-over can be tried with no flash
 write, since a program started from Applications is given the same stack as the one in the flash:
 
 | # | What | How | Tells |
