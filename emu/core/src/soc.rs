@@ -8,7 +8,7 @@ use alloc::vec;
 pub(crate) const JEDEC: [u8; 3] = [0x5e, 0x40, 0x15];
 
 #[inline]
-fn clamp8(v: i32) -> u32 {
+pub(crate) fn clamp8(v: i32) -> u32 {
     if v < 0 {
         0
     } else if v > 255 {
@@ -30,7 +30,7 @@ fn known_storage(s: u32, lab: bool) -> bool {
         (0x9080..=0x908c).contains(&s) || (0x9100..=0x9120).contains(&s) || (0x9140..=0x9160).contains(&s) || (0x9170..=0x9178).contains(&s) ||
         (0x9800..=0x9808).contains(&s) || (0x9840..=0x9870).contains(&s) ||  // timer; USB vendor registers
         (0xa000..=0xa0fc).contains(&s) ||                                    // USB core
-        (0xa800..=0xa86c).contains(&s) || (0xc800..=0xc92c).contains(&s) ||  // LCD and compositor
+        (0xa800..=0xa86c).contains(&s) || (0xc800..=0xc92c).contains(&s) || (0xd000..=0xd018).contains(&s) ||  // LCD, compositor and its packer
         (0xc000..=0xc148).contains(&s) || s == 0x8880 || s == 0xb800 ||     // JPEG (jpeg.rs)
         (0xd800..=0xd840).contains(&s) || s == 0x880c || s == 0x88e0 || s == 0x88ec
 }
@@ -89,6 +89,8 @@ impl<H: Host> Emu<H> {
         for (s, v) in SEEN {
             self.sprv[s] = v;
         }
+        // Not in that log: the colours' strength, not 0 (see stock_reset).
+        self.sprv[0xc81c] = 0x707;
         // Not in that log: the sensors' supply and the printer's pins, as the stock boot leaves them (traced in this emulator, re/cold-start.md).
         self.sprv[0x8868] = 0x0440da2e;
         self.sprv[0x8380] = 0x288;
@@ -276,7 +278,7 @@ impl<H: Host> Emu<H> {
 
     // ---- screen: PIO bytes through 0xa858, frames through the compositor (sdk/src/display_st7789.c)
     #[inline]
-    fn rs_is_data(&self) -> bool {
+    pub(crate) fn rs_is_data(&self) -> bool {
         (self.sprv[0x8010] >> 2) & 1 != 0 // PE2
     }
     pub(crate) fn lcd_poll(&mut self) {
@@ -289,151 +291,13 @@ impl<H: Host> Emu<H> {
             self.lab_lcd_poll();
         }
     }
-    fn region(&self, region: &Region) -> &[u8] {
+    pub(crate) fn region(&self, region: &Region) -> &[u8] {
         match region {
             Region::Ddr => &self.ddr[..],
             Region::Sram => &self.sram[..],
             Region::Rom => &self.rom[..],
             Region::Extra => &self.extra[..],
         }
-    }
-    pub(crate) fn lcd_frame(&mut self) {
-        if self.sprv[0xc800] & 1 == 0 || self.sprv[0xc818] & 1 == 0 {
-            if self.log_once(12, self.pc) {
-                elog!(self, "LCD frame trigger without the compositor's main plane (c800={:x} c818={:x}): not modelled", self.sprv[0xc800], self.sprv[0xc818]);
-            }
-            return;
-        }
-        let w = (self.sprv[0xc810] & 0xffff) + 1;
-        let h = (self.sprv[0xc810] >> 16) + 1;
-        let pitch = self.sprv[0xc82c].wrapping_mul(4);
-        let cpitch = self.sprv[0xc834].wrapping_mul(4);
-        // The main plane can be smaller than the screen: size at 0xc820, position at 0xc824, laid out as the overlay's (stock
-        // Play Back page: 180 x 320 at x = 30, pitch 192). Size 0, a program that never set it: the whole screen.
-        let (size, at) = (self.sprv[0xc820], self.sprv[0xc824]);
-        let (pw, ph) = if size == 0 { (w, h) } else { ((size & 0xffff) + 1, (size >> 16) + 1) };
-        if self.sprv[0xc818] == 0x52481 {
-            return self.lcd_frame_turned(w, h, pw, ph);
-        }
-        let (px, py) = ((at & 0xffff) as i16 as i32, (at >> 16) as i16 as i32);
-        let luma = self.locate(self.sprv[0xc828], pitch.wrapping_mul(ph), false);
-        let chroma = self.locate(self.sprv[0xc830], cpitch.wrapping_mul((ph + 1) / 2), false);
-        let (luma, chroma) = match (luma, chroma) {
-            (Some(l), Some(c)) if pitch >= pw && w <= 1024 && h <= 1024 && ph <= 1024 => (l, c),
-            _ => {
-                if self.log_once(13, self.pc) {
-                    elog!(self, "LCD frame with bad planes (Y {:08x} VU {:08x} pitch {}, {}x{}): ignored", self.sprv[0xc828], self.sprv[0xc830], pitch, pw, ph);
-                }
-                return;
-            }
-        };
-        if self.sprv[0xc818] != 0x52081 && self.log_once(14, self.sprv[0xc818]) {
-            elog!(self, "compositor mode c818={:x} is not the SDK's 0x52081: treated the same (NV21 to RGB565, 1:1)", self.sprv[0xc818]);
-        }
-        if self.sprv[0xa85c] != 0x02100008 && self.log_once(15, self.sprv[0xa85c]) {
-            elog!(self, "LCD packing word a85c={:08x} is not the SDK's 02100008: treated the same", self.sprv[0xa85c]);
-        }
-        let bytes = self.sprv[0xa854].wrapping_add(1);
-        let mut sent: u32 = 0;
-        let data = self.rs_is_data();
-        let (w, h, pitch, cpitch) = (w as usize, h as usize, pitch as usize, cpitch as usize);
-        // The chroma row is read up to column w-1 even when its pitch is shorter (the C code does the same through a
-        // raw pointer); a read past the end of the memory area gives 0 here.
-        for ((region, at), length) in [(&luma, pitch * ph as usize), (&chroma, cpitch * (ph as usize / 2))] {
-            if matches!(region, Region::Ddr) {
-                self.dma_reads("screen", crate::DDR_BASE + *at as u32, length as u32);
-            }
-        }
-        let mut line = [0u16; 1024];
-        let mut y = 0;
-        while y < h && sent.wrapping_add(2) <= bytes {
-            let mut n = 0;
-            {
-                let sy = y as i32 - py;
-                let inside = sy >= 0 && sy < ph as i32;
-                let sy = sy.max(0) as usize;
-                let yr = self.region(&luma.0).get(luma.1 + sy * pitch..).unwrap_or(&[]);
-                let cr = self.region(&chroma.0).get(chroma.1 + (sy / 2) * cpitch..).unwrap_or(&[]);
-                let mut x = 0;
-                while x < w && sent.wrapping_add(2) <= bytes {
-                    let sx = x as i32 - px;
-                    if !inside || sx < 0 || sx >= pw as i32 {
-                        line[n] = 0; // beside the plane: black, invented
-                        n += 1;
-                        x += 1;
-                        sent = sent.wrapping_add(2);
-                        continue;
-                    }
-                    let sx = sx as usize;
-                    // full-range BT.601, V first
-                    let yy = yr.get(sx).copied().unwrap_or(0) as i32;
-                    let v = cr.get(sx & !1).copied().unwrap_or(0) as i32 - 128;
-                    let u = cr.get(sx | 1).copied().unwrap_or(0) as i32 - 128;
-                    let r = clamp8(yy + ((359 * v) >> 8));
-                    let g = clamp8(yy - ((88 * u + 183 * v) >> 8));
-                    let b = clamp8(yy + ((454 * u) >> 8));
-                    line[n] = ((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)) as u16;
-                    n += 1;
-                    x += 1;
-                    sent = sent.wrapping_add(2);
-                }
-            }
-            if self.stock.is_some() {
-                self.stock_overlay(y, &mut line[..n]);
-            }
-            for &pixel in &line[..n] {
-                self.panel_byte(pixel as u32 >> 8, data);
-                self.panel_byte(pixel as u32 & 255, data);
-            }
-            y += 1;
-        }
-        self.frames_dma += 1;
-        // Duration: one byte per LCD clock. A whole screen takes 11.8 ms at divider 11, measured on the camera (docs/hardware/soc/display.md).
-        let divider = (self.sprv[0x887c] >> 2) + 1;
-        self.dma_busy = true;
-        self.dma_done_ps = self.now_ps() + sent as u64 * divider as u64 * self.period_ps as u64;
-    }
-
-    /// The compositor's order 4, a quarter turn to the left: the plane's columns from the right one, each from the top. The plane's address is its first
-    /// line's last byte, 0xc820 the size in memory, 0xc928 and 0xc92c the size sent (seen on the camera: docs/hardware/soc/display.md).
-    fn lcd_frame_turned(&mut self, w: u32, h: u32, pw: u32, ph: u32) {
-        let (pitch, cpitch) = (self.sprv[0xc82c].wrapping_mul(4), self.sprv[0xc834].wrapping_mul(4));
-        let first = |end: u32| end.wrapping_sub(pw - 1);
-        let (y, c) = (first(self.sprv[0xc828]), first(self.sprv[0xc830]));
-        let sent = self.sprv[0xc810];
-        let planes = (self.locate(y, pitch.wrapping_mul(ph), false), self.locate(c, cpitch.wrapping_mul(ph / 2), false));
-        let (Some(luma), Some(chroma)) = planes else {
-            elog!(self, "LCD frame, turned, with bad planes (Y {y:08x} VU {c:08x}): ignored");
-            return;
-        };
-        if (pw, ph) != (h, w) || pw > 1024 || ph > 1024 || pitch < pw || cpitch < pw || self.sprv[0xc824] != 0 || self.sprv[0xc928] != sent || self.sprv[0xc92c] != sent {
-            elog!(self, "LCD frame, turned, with sizes that do not match (in memory {pw}x{ph}, sent {w}x{h}, c928={:x}, c92c={:x}): ignored", self.sprv[0xc928], self.sprv[0xc92c]);
-            return;
-        }
-        for ((region, at), length) in [(&luma, pitch * ph), (&chroma, cpitch * (ph / 2))] {
-            if matches!(region, Region::Ddr) {
-                self.dma_reads("screen", crate::DDR_BASE + *at as u32, length);
-            }
-        }
-        let data = self.rs_is_data();
-        for x in (0..pw as usize).rev() {
-            for row in 0..ph as usize {
-                let yy = self.region(&luma.0)[luma.1 + row * pitch as usize + x] as i32;
-                let at = chroma.1 + row / 2 * cpitch as usize + (x & !1);
-                let vu = &self.region(&chroma.0)[at..at + 2];
-                let (v, u) = (vu[0] as i32 - 128, vu[1] as i32 - 128);
-                let r = clamp8(yy + ((359 * v) >> 8));
-                let g = clamp8(yy - ((88 * u + 183 * v) >> 8));
-                let b = clamp8(yy + ((454 * u) >> 8));
-                let pixel = ((r >> 3) << 11 | (g >> 2) << 5 | (b >> 3)) as u32;
-                self.panel_byte(pixel >> 8, data);
-                self.panel_byte(pixel & 255, data);
-            }
-        }
-        self.frames_dma += 1;
-        let divider = (self.sprv[0x887c] >> 2) + 1;
-        self.dma_busy = true;
-        self.dma_done_ps = self.now_ps() + (2 * w * h) as u64 * divider as u64 * self.period_ps as u64; // as above
     }
 
     // ---- SPI NOR flash on 0x9000/0x9244.. (sdk/src/spi.c). Writes change the in-memory copy only.
@@ -708,6 +572,10 @@ impl<H: Host> Emu<H> {
                 self.lcd_poll();
                 return (if self.dma_busy { 0 } else { 0x8000_0000 }) | (self.sprv[i] & 0x00ff_0000) | self.lcd_flags;
             }
+            0xd014 | 0xd018 => {
+                self.packer_poll();
+                return self.sprv[i];
+            }
             0xc80c => {
                 self.lcd_poll();
                 return self.sprv[i];
@@ -774,7 +642,7 @@ impl<H: Host> Emu<H> {
         if self.guard_write(s, v) {
             return;
         }
-        if self.rotation_write(s, v) || self.stock.is_some() && self.stock_spr_write(s, v) {
+        if self.rotation_write(s, v) || self.packer_write(s, v) || self.stock.is_some() && self.stock_spr_write(s, v) {
             self.lab_trace_write(s, old, v); // --wtrace also lists the writes stock mode handles itself
             return;
         }
@@ -956,7 +824,7 @@ impl<H: Host> Emu<H> {
             }
             0xa804 => {
                 self.sprv[i] = v & 0x00ff_0000;
-                self.lcd_flags &= !((v >> 8) & 0x1f);
+                self.lcd_flags &= !((v >> 8) & 0x9f);
                 return;
             }
             0xa858 => {

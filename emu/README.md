@@ -111,7 +111,7 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 
 | Part | Basis |
 |---|---|
-| CPU, SPI boot, timers, PM chip, ADC key ladder, UART, DMA channels 0x8900, rotation engine 0x898c (its result and time measured on the camera, for every program; docs/hardware/soc/copy.md), compositor planes and OSD layers | read from the stock code that drives them (addresses in the comments) |
+| CPU, SPI boot, timers, PM chip, ADC key ladder, UART, DMA channels 0x8900, rotation engine 0x898c (its result and time measured on the camera, for every program; docs/hardware/soc/copy.md) | read from the stock code that drives them (addresses in the comments) |
 | ADC (`0x9170`..`0x9178`): a conversion takes 11.5 us, 3.9 when it is started as soon as the one before has ended; busy (bit 6) at once and until then; the result is the old one meanwhile; bits 13 to 31 read 0; with bit 12, the channel of bits 11:8 at the end | **measured** (2026-12-25): the driver's reading 25.2 us, 13.9 of them its own wait, which the emulator gets by running it; 1000 readings in a row 4.0 us each; the same with dividers 71 and 127. Which conversions are short, and "as soon as" (within 1 us), are **inferred** from three timings: nobody has looked further |
 | ... its ten bits are decided one after the other during the conversion, against the input of that moment | **inferred** from the odd readings recorded as a key changed: 896, 960, 511, 767 ([settling.csv](../re/keys/settling.csv)); `cargo test -p vpc-core readings_during`. The moment of each bit is **invented** |
 | ... no interrupt, no free running (bits 5 and 8 are plain storage), and no settling of the input after a change of channel (the camera reads 729 to 1023 with no wait at all, right with a short one) | none found on the camera; the last is **not modelled** |
@@ -122,7 +122,9 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 | Capture block interrupt (line 14: event bits of 0xb00c) | from the handler 0x0202efa8; the events themselves come from the bench's capture model |
 | Hardware JPEG decoder (0xc000..): baseline 4:2:0 / 4:2:2, tables from 0x66400, output NV21, done at once, interrupt line 22 | the SDK's reading of the block (re/soc/jpeg.md, src/jpeg.c) and this camera's driver (0x02031c80..0x02032570); nearest-pixel scaling and the timing are **invented** (core/src/jpeg.rs). Shows the boot logo |
 | Frame start: 0xc800 bit 1 cleared when a frame starts, a start during a frame ignored | **invented**, from the driver (0x0202e26c, 0x02033a60); without it each tearing pulse restarted the frame |
-| Main picture smaller than the screen: size at 0xc820, position at 0xc824 (stock Play Back page) | read from the values the stock firmware writes there, laid out as the overlay's; black beside it is **invented** |
+| Compositor (0xc800..), for every program: orders 0 to 5 and 7; the sizes 0xc810, 0xc820, 0xc928, 0xc92c, matching or not; the error when the pixels run out; the two overlays with palettes, opacity and packed runs, alone or on the picture, not turned by the order, spoilt or absent when they do not lie inside of what goes out; no scaling, whatever is asked | measured or seen on the camera (docs/hardware/soc/display.md). The twelve pages of `rust-sdk/compositor` look here as in their photographs, but for the cells named under "Unverified" |
+| The packer (0xd000..), backwards too | result and time measured on the camera (docs/hardware/soc/copy.md); its interrupt, line 27, and its failure when there is no room: read from the stock code |
+| Main picture smaller than the screen, its place at 0xc824 (stock Play Back page) | read from the values the stock firmware writes there; black beside it is **inferred** from the overlay alone, which stands on black |
 | Memory-to-memory DMA: source, destination, length at base + 4, + 8, + 0xc | read from the stock code; the overlay layer (status bars) stays empty without it |
 | l.rfe gives back the compare flag and carry as well as the registers | OpenRISC ESR; without it random wrong branches switched the camera off |
 | Camera, I2C sensors, frames: the bench's `--sensors --dvp --scene PICTURE` (a PPM gives colour) | **invented** (lab.rs); in stock mode `--sensors` hands the I2C bus to them |
@@ -367,7 +369,7 @@ per emulated second, apart from the first seconds after loading and one second a
   the SDK's calibration loop (2390 ticks at 96 MHz, 1593 at 144 MHz) exactly. The CPU frequency follows the PLL1 coefficient (SPR
   0x885c / 2). SPR 0x9804 is the 14-bit 32768 Hz counter. The DOOM image reports 35.0 frames per second, as on the camera.
 - **Screen** ([panel.rs](core/src/panel.rs), LCD part of [soc.rs](core/src/soc.rs)): bytes through SPR 0xa858 with the command/data
-  line on PE2; frames through the compositor (NV21 planes at c828/c830, pitch c82c, size c810, trigger a800 bit 1, completion a804 bit 3
+  line on PE2; frames through the compositor ([compositor.rs](core/src/compositor.rs): trigger a800 bit 1, completion a804 bit 3
   and c80c bit 0) converted with full-range BT.601 to RGB565 and fed to the panel. Panel: 2a/2b/2c/3c, 36, 20/21, 3a (16 and 18 bit),
   10/11, 28/29, 01, the reset line (SPR 0x8874 bit 8) and the backlight (PM register 0x54 bit 6): the picture is black unless the panel
   is awake, on and lit. Its memory keeps the picture over a reset (**assumed**: the camera showed flashes of the last program's picture, 2026-12-24)
@@ -388,6 +390,12 @@ per emulated second, apart from the first seconds after loading and one second a
   reports "SD: NOT READY"). GPIO, pin mux, clock gates, cache control, compositor coefficients, codec registers: plain storage (`-vv`
   logs the first access to each). Battery ADC channels 9 and 11 return 600 and 246; a launch finds 800 as the calibration word at 0x1fec and a clock set to 2026-12-24 12:00 (**invented**). Sensors, printer, capture: only the bench models
   above, when asked for. Any other register is logged once with the PC and behaves as storage.
+- **Compositor, logged once and left out**: the scaler off (bit 7 of c818; done as if on), a background with a place (bit 4), bits 11 and 12 (light blue a little
+  bluer on the camera), the colour adjustment (bit 13 with c838 other than 4000), gamma tables, the matrix, other output formats, options of c85c but the
+  one that hides, order 6 (coloured bars on the camera; black here), a picture at a negative place. After an error the window is left as it was here; on
+  the camera it comes out in one light colour. That c81c is not 0 at power-on is **inferred**: with 0 the colours are gone, and the stock firmware shows
+  colours without writing it. The colours' stream for sizes that do not match, and a linear mix for the opacity, are inferred too. Sending does not
+  slow the CPU's memory accesses here; on the camera order 4 does, by 40%.
 - **Unverified**: frame
   transfer time for other sizes than the whole screen's 11.8 ms, measured (one LCD clock per byte); the compositor's YUV arithmetic; MADCTL beyond 0x00
   and 0xa0; the panel's state at launch; r4/r5 at entry; the watchdog's periods on this camera, and selectors 0 to 3,
@@ -396,8 +404,7 @@ per emulated second, apart from the first seconds after loading and one second a
 ## Differences from the C emulator
 
 - The flash copy is only allocated if an image programs or erases it; reads without a dump give `ff` either way.
-- If the compositor's chroma plane is narrower than the picture, the C code reads past the row through a raw pointer; here a read
-  past the end of the memory area gives 0. The SDK never sets it up that way.
+- The compositor is written anew from what the camera does (2026-12-26). A read past the end of the memory area gives 0.
 - `log_once`, the UART line buffer and the audio queue are the same fixed sizes; the core counts BootROM reads, flash bytes and
   register accesses for the final report line.
 - The interpreter keeps the registers in a local copy and reaches RAM through a raw pointer inside `Emu::run` (each access after
