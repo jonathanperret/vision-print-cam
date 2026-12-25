@@ -16,6 +16,14 @@ STOPS="10.6 12 15 25 38"
 rm -rf $OUT; mkdir -p $OUT
 python3 tools/flash_image.py $STARTER build $OLD $OUT/old.bin
 python3 tools/flash_image.py $STARTER build $NEW $OUT/new.bin
+# what an update makes of it: a longer old program leaves its last sectors after the new one's, where nothing reads them
+python3 - $OUT <<'P'
+import sys
+old, new = (bytearray(open(f'{sys.argv[1]}/{n}.bin', 'rb').read()) for n in ('old', 'new'))
+end = 0x83000 + 12 + int.from_bytes(new[0x83004:0x83008], 'little') + 4095 & ~4095
+new[end:0xd7000] = old[end:0xd7000]
+open(f'{sys.argv[1]}/updated.bin', 'wb').write(new)
+P
 tools/vpc/target/release/vpc build rescue > $OUT/build-rescue.txt 2>&1 || { cat $OUT/build-rescue.txt; exit 1; }
 python3 tools/flash_image.py payload $OUT/new.bin $OUT/payload
 FLASH_PAYLOAD=$PWD/$OUT/payload tools/vpc/target/release/vpc build installer restorer > $OUT/build.txt 2>&1 || { cat $OUT/build.txt; exit 1; }
@@ -39,7 +47,7 @@ for at in $STOPS; do write stopped-$at installer $OUT/old.bin $at & done
 wait
 expect update 'an update of the program'
 expect update 'DONE, all read back'
-same $OUT/update.bin $OUT/new.bin 'update: the flash is the image'
+same $OUT/update.bin $OUT/updated.bin 'update: the flash is the image'
 
 # a photo, saved and printed; then a program started and left
 python3 emu/tools/mkfat32.py $OUT/card.img APPS/demo.elf=rust-sdk/demo/build/demo.elf > /dev/null
@@ -74,18 +82,18 @@ expect program 'VPC-DEMO: MENU'
 expect program 'back to the launcher'
 [ "$(grep -ac "camera: build $BUILD_ID" $OUT/program.log)" = 2 ] && ! grep -aq 'restarting from the flash' $OUT/program.log && echo 'ok program: back without a restart' || echo 'PROBLEM: program: not back as it should'
 for at in $STOPS; do
-    if cmp -s $OUT/stopped-$at.bin $OUT/new.bin || cmp -s $OUT/stopped-$at.bin $OUT/old.bin; then echo "PROBLEM: stopped-$at: not in the middle of the writing"; fi
+    if cmp -s $OUT/stopped-$at.bin $OUT/updated.bin || cmp -s $OUT/stopped-$at.bin $OUT/old.bin; then echo "PROBLEM: stopped-$at: not in the middle of the writing"; fi
     if [ $at = 10.6 ]; then expect start-$at 'to the USB loader'      # by the starter, which on a camera is not known to work
     else expect start-$at 'program loaded'; expect start-$at 'BootROM loader entered, stack 00004'; fi
     expect again-$at 'an update of the program'
-    same $OUT/again-$at.bin $OUT/new.bin "again-$at: the second run finishes"
+    same $OUT/again-$at.bin $OUT/updated.bin "again-$at: the second run finishes"
 done
 expect auto 'autostart: APPS/autostart.elf'
 expect auto 'VPC-DEMO: MENU'
 expect auto 'autostart: not after a program'
 expect list 'an update of the program'
 expect list 'DONE, all read back'
-same $OUT/list.bin $OUT/new.bin 'list: the flash is the image'
+same $OUT/list.bin $OUT/updated.bin 'list: the flash is the image'
 expect list "camera: build $BUILD_ID"
 expect restore 'DONE'
 same $OUT/restore.bin dumps/stock-flash.bin 'restore: the stock flash, byte for byte'
