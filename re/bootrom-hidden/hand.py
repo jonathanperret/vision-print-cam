@@ -19,6 +19,29 @@ def close(p):
     try:
         import usb.util; usb.util.dispose_resources(p.c.transport.device)
     except Exception: pass
+def drain():
+    """Reads away replies that nobody read: with one left, every request gets the reply to the one before it."""
+    try: c = apxd.client()
+    except BaseException: return 0
+    n = 0
+    try:
+        while n < 20: c.transport.device.read(0x81, 16384, timeout=200); n += 1
+    except BaseException: pass
+    finally:
+        try: c.transport.close()
+        except Exception: pass
+    return n
+def alive():
+    drain()
+    try: c = apxd.client()
+    except BaseException: return False
+    try: c.info(); return True
+    except BaseException: return False
+    finally:
+        try: c.transport.close()
+        except Exception: pass
+def launch(what):
+    subprocess.run([M + '/.venv/bin/python', M + '/tools/ramlaunch.py', M + '/rust-sdk/romprobe/build/romprobe.elf', '--who', WHO, '--what', what], capture_output=True, timeout=120)
 LAST = [None]
 def start(what='ROM probe by hand'):
     """The probe program running and answering, whatever state the camera is in. With APPS/autostart.elf on the card the application starts it
@@ -33,14 +56,17 @@ def start(what='ROM probe by hand'):
         age = time.time() - since[state]
         if state == 'probe':
             p = answers()
+            if not p and drain(): p = answers()
             if p:
                 claim('ask', WHO, ''); p.fill(); return p
-            if age > 8:
+            if age > 8 and alive():         # it answers: only the tests' own exchange is out of step
+                launch(what); since = {}
+            elif age > 8:
                 claim('ask', WHO, 'The camera is frozen by the ROM probe: switch it off and on again (or press the reset button), leave it plugged in. The probe goes on by itself')
                 while b'= 13081' in usb(): time.sleep(0.5)
                 claim('ask', WHO, ''); since = {}; tried = False
         elif state == 'app' and age > 4:
-            subprocess.run([M + '/.venv/bin/python', M + '/tools/ramlaunch.py', M + '/rust-sdk/romprobe/build/romprobe.elf', '--who', WHO, '--what', what], capture_output=True, timeout=120)
+            launch(what)
             since = {}
         time.sleep(0.3)
     raise SystemExit('cannot start the probe program')

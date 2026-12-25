@@ -3247,3 +3247,7 @@
 {"t": "2026-12-25 15:47:16", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {30: 35127296}: did not come back"}
 {"t": "2026-12-25 15:47:35", "key": "100054/step", "result": "HANG", "raw": "100054 F0 step 0 over {31: 35127296}: did not come back"}
 {"t": "2026-12-25 15:50:30", "key": "100054/step", "raw": "100054 control: periods 1 with delays 8, 9, 10 stop at 0x100054 before it is executed and come back; with delay 7, one instruction, it does not, while 0x100058, 0x10005c, 0x1001c4 do"}
+{"t": "2026-12-25 16:22 to 16:25", "key": "100054/rfe", "result": "l.rfe", "raw": "100054 with SPR 40 = 2200000: went there and came back"}
+{"t": "2026-12-25 16:22 to 16:25", "key": "100054/rfe", "result": "l.rfe", "raw": "100054 with SPR 40 = 2240000: went there and came back"}
+{"t": "2026-12-25 16:22 to 16:25", "key": "100054/rfe", "result": "l.rfe", "raw": "100054 with SPR 40 = 2180000: went there and came back"}
+{"t": "2026-12-25 16:22 to 16:25", "key": "100054/rfe", "result": "l.rfe", "raw": "100054 with SPR 40 = 2200000: went there and came back"}
