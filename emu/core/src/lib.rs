@@ -31,6 +31,17 @@ mod usbhost;
 pub use usbhost::{UsbLeave, UsbResults};
 pub use panel::{PANEL_H, PANEL_W, VIEW_H, VIEW_W};
 
+/// How [`Emu::flash_fault`]'s bit misbehaves.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum FlashFault {
+    /// Programming does not clear it.
+    WontClear,
+    /// Erasing does not set it again.
+    WontSet,
+    /// Once programmed, it reads 0 and 1 by turns.
+    Weak,
+}
+
 pub const DDR_BASE: u32 = 0x0200_0000;
 pub const DDR_SIZE: u32 = 0x0040_0000;
 /// On-chip RAM from address 0; real size unverified (the loader's stack is at 0x4f6c).
@@ -254,6 +265,16 @@ pub struct Emu<H: Host> {
     pub(crate) flash_command: u32,
     pub(crate) flash_count: u32,
     pub(crate) flash_wel: bool,
+    /// The chip's status registers 1 and 2 (commands 05 and 35), bit 1 of the first aside, which is the write enable latch.
+    pub flash_status: [u8; 2],
+    /// The chip takes no program and no erase, and says nothing of it.
+    pub flash_locked: bool,
+    /// One bit of the flash that misbehaves: address, bit, how.
+    pub flash_fault: Option<(u32, u8, FlashFault)>,
+    /// How long the flash chip stays busy after a sector erase and after a page program, in ps (0: not at all), and until when it is.
+    pub flash_times: (u64, u64),
+    pub(crate) flash_busy_until: u64,
+    pub(crate) flash_fault_reads: u32,
     /// Bytes exchanged with the SPI flash while it was selected.
     pub flash_bytes: u64,
     pub(crate) aq: [(u32, u32); 4],
@@ -369,6 +390,12 @@ impl<H: Host> Emu<H> {
             flash_command: 0,
             flash_count: 0,
             flash_wel: false,
+            flash_status: [0; 2],
+            flash_locked: false,
+            flash_fault: None,
+            flash_times: (0, 0),
+            flash_busy_until: 0,
+            flash_fault_reads: 0,
             flash_bytes: 0,
             aq: [(0, 0); 4],
             aq_count: 0,
