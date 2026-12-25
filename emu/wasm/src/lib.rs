@@ -184,6 +184,18 @@ pub extern "C" fn vpc_set_ladder(kind: u32) {
     use vpc_core::Ladder;
     state().keys.ladder = [Ladder::LastKey, Ladder::OwnResistors, Ladder::Chain][kind.min(2) as usize];
 }
+/// The keys' values of one of the cameras measured: 0 the first, 1 the second (core `Keys::set_camera`).
+#[no_mangle]
+pub extern "C" fn vpc_set_key_camera(which: u32) {
+    state().keys.set_camera(if which == 1 { "second" } else { "first" });
+}
+/// What this key alone reads (as `--key-value` of the command line).
+#[no_mangle]
+pub extern "C" fn vpc_set_key_value(key: u32, value: f64) {
+    if (key as usize) < KEYS.len() && value > 1.0 && value < 1023.0 {
+        state().keys.set_value(key as usize, value);
+    }
+}
 #[no_mangle]
 pub extern "C" fn vpc_release_all() {
     state().keys.held.clear();
@@ -201,7 +213,7 @@ pub extern "C" fn vpc_advance(seconds: f64) -> u32 {
     let s = state();
     let end = s.emu.now_ps() + (seconds * 1e12) as u64;
     while s.emu.stop_reason == 0 && s.emu.now_ps() < end {
-        s.emu.set_key_adc(s.keys.adc_at(s.emu.now()));
+        s.keys.drive(&mut s.emu);
         s.emu.step_slice();
     }
     s.emu.stop_reason as u32

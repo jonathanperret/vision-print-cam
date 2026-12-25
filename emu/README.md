@@ -64,8 +64,11 @@ to stderr. Other options: `--seconds N`, `--key T:NAME:D`, `--shot T:FILE.png`, 
 count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (memory at the end, hex). `vpcemu` alone lists them.
 Keys held together: `--ladder own` (default since 2026-12-23: each key has its own resistor, as **measured on the camera**,
 [`re/keys/README.md`](../re/keys/README.md); every measured pair and triple comes out within 3 counts, `cargo test -p vpc-core`), `last` (the key pressed last
-wins: the behaviour before, used by the recorded session) or `chain` (not this camera). `--key-noise N`: N counts of noise. `--key-value M=690` (repeatable): that key alone
-reads 690, for a camera whose resistors are a little different. The web page keeps
+wins: the behaviour before, used by the recorded session) or `chain` (not this camera). `--key-noise N`: N counts of noise. `--key-camera second`: the values of the second
+camera (UP 133, SHUTTER 254, BACK 512, M 705, PRINT 787.1, DOWN 915, **measured** by `rust-sdk/keycal`, 2026-12-25; its POWER is the first's). `--key-value M=690` (repeatable): that key alone
+reads 690, for a camera whose resistors are a little different. On the page: `?keys=second` or `?keys=UP=133,M=690`. A key changes at its own time, not at the next millisecond.
+`--key-bounce measured|always|never`: presses whose contact opens again from 0.20 to 0.26 ms after the press; `measured`, the default, is 1 in 27
+(2 of the 54 presses recorded on the second camera, no release: [settling.csv](../re/keys/settling.csv)); which ones is **invented**. The web page keeps
 `last` for programs that read one key at a time, because rolling from key to key is easier on a computer keyboard; DOOM, Sunday Drive and Windup Post use `own`; `?ladder=own` for the others.
 
 `tools/stock-tour.sh OUTDIR` takes the stock firmware through its main menu, viewfinder and pages.
@@ -109,6 +112,10 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 | Part | Basis |
 |---|---|
 | CPU, SPI boot, timers, PM chip, ADC key ladder, UART, DMA channels 0x8900, rotation engine 0x898c, compositor planes and OSD layers | read from the stock code that drives them (addresses in the comments) |
+| ADC (`0x9170`..`0x9178`): a conversion takes 11.5 us, 3.9 when it is started as soon as the one before has ended; busy (bit 6) at once and until then; the result is the old one meanwhile; bits 13 to 31 read 0; with bit 12, the channel of bits 11:8 at the end | **measured** (2026-12-25): the driver's reading 25.2 us, 13.9 of them its own wait, which the emulator gets by running it; 1000 readings in a row 4.0 us each; the same with dividers 71 and 127. Which conversions are short, and "as soon as" (within 1 us), are **inferred** from three timings: nobody has looked further |
+| ... its ten bits are decided one after the other during the conversion, against the input of that moment | **inferred** from the odd readings recorded as a key changed: 896, 960, 511, 767 ([settling.csv](../re/keys/settling.csv)); `cargo test -p vpc-core readings_during`. The moment of each bit is **invented** |
+| ... no interrupt, no free running (bits 5 and 8 are plain storage), and no settling of the input after a change of channel (the camera reads 729 to 1023 with no wait at all, right with a short one) | none found on the camera; the last is **not modelled** |
+| Interrupt line 12 is always pending, whatever the ADC does; `0x480c` shows it when bit 12 of `0x4800` lets it through | **measured** in our programs (2026-12-25); in stock mode **inferred**. Lines 5 and 6 were pending too then: not modelled |
 | Interrupts: line n on vector 0x50 when bit n of 0x4804 is 0, else on 0x80; 0x480c = 0 when nothing is pending | read on the camera (irqtests, 2026-12-23) |
 | Interrupt entry in stock mode: only the vector's own enable bit is cleared, 0x80 goes first and interrupts a handler of 0x50, not the reverse; 0x480c bits 24..26 show what is served | measured on the camera (irqtests, 2026-12-23); still delivered at millisecond boundaries only (**invented**) |
 | Panel tearing-effect period 624/32768 s (19.04 ms) | measured on the real camera (AGENTS.md, preview-te); the earlier 1/60 s was shorter than the modelled 18.8 ms frame transfer, so "frame done" never came and the picture was never swapped |
@@ -364,7 +371,7 @@ per emulated second, apart from the first seconds after loading and one second a
   is awake, on and lit. Its memory keeps the picture over a reset (**assumed**: the camera showed flashes of the last program's picture, 2026-12-24)
   and starts as magenta and green stripes; the log says so when the panel is lit with pixels not written since the reset, and when it is reset
   with the backlight on. The view is the owner's: panel origin top right, 240 axis down, 320 axis right to left.
-- **Keys**: ADC channel 3 returns the values a running image read on the camera (6, 131, 240, 514, 705, 788, 916; idle 1023).
+- **Keys**: ADC channel 3 converts the ladder's value, 1023 with no key; see `--ladder` and the ADC's lines in the table above.
 - **PM chip** (SPRs 0x88e0/0x88ec: its registers, and the clock and memory the stock firmware keeps there; its alarm, command 51, raises bit 1 of 0x88e0 when the count reaches it with bits 21 of register 58 set, **invented**), **watchdog** (0x880c; a write of 0x39 stops the
   emulator as a reset, and so does going unfed for 0.46, 1.82, 7.31 or 29.1 s with selector 4, 5, 6 or 7, checked every millisecond; `--no-watchdog`
   turns that off. The periods were measured on another camera with this SoC, `re/soc/watchdog-power.md`), **UART** transmit, **SPI
