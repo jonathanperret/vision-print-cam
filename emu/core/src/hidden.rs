@@ -227,7 +227,7 @@ pub static WORDS: [u32; 256] = [
     0xaa52001d, // 100370 l.ori r18,r18,0x1d (r18 = 0x5001d, the watchdog value)
     0xaa946230, // 100374 l.ori r20,r20,0x6230 (r20 = 0x106230, the number of entries, just under the table)
     0x04000211, // 100378 l.jal 0x100bbc
-    0xc220900c, // 10037c l.mtspr r0,r18,0x880c (feeds the watchdog; head of the loop). Not seen in the register, which reads the same whatever is written: another value in r18 restarted the camera
+    0xc220900c, // 10037c l.mtspr r0,r18,0x880c (feeds the watchdog; head of the loop). Deduced, not seen: the register reads the same whatever is written, but another value in r18 restarted the camera
     0x18200000, // 100380 l.movhi r1,0x0
     0xa8214f6c, // 100384 l.ori r1,r1,0x4f6c (the stack is reset)
     0xa46e0001, // 100388 l.andi r3,r14,1

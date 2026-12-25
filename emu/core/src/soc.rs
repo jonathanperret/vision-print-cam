@@ -379,13 +379,25 @@ impl<H: Host> Emu<H> {
         }
         input
     }
+    /// One step of the flash key's shift register: 0x9268 is its state, 0x9264 its feedback.
+    fn flash_key_step(&mut self) {
+        let k = self.sprv[0x9268];
+        self.sprv[0x9268] = if k & 1 != 0 { (k ^ self.sprv[0x9264]) >> 1 | 0x8000_0000 } else { k >> 1 };
+    }
     fn spi_start(&mut self, value: u32) {
         self.spi_flags &= !((value >> 16) & 0x3ff);
         // 0x8344 bits 20 and 21 put the port on this camera's flash pins or on others (BootROM tables 0x10663c and 0x1065dc): nothing is there
         let selected = self.sprv[0x9000] & 0x4000 == 0 && self.sprv[0x8344] >> 20 & 3 != 2;
+        // The flash key, as measured on the camera (re/bootrom-hidden.md, "What the flash key does"): what comes in is XORed with the shift
+        // register, bytes after a step, DMA words before it. Whether what is sent changes was not tried: here it does not, and makes no step.
+        let key = self.sprv[0x9000] & 0x20 != 0;
         if value & 1 != 0 {
-            let input = if selected { self.flash_byte(self.sprv[0x9250] & 255) } else { 0xff };
+            let mut input = if selected { self.flash_byte(self.sprv[0x9250] & 255) } else { 0xff };
             if self.sprv[0x9000] & 0x80 != 0 {
+                if key {
+                    self.flash_key_step();
+                    input ^= self.sprv[0x9268] & 0xff;
+                }
                 self.sprv[0x9250] = input;
             }
             self.spi_flags |= 1;
@@ -399,7 +411,13 @@ impl<H: Host> Emu<H> {
                 }
             } else if self.sprv[0x900c] & 0x80 != 0 {
                 for i in 0..length {
-                    let byte = if selected { self.flash_byte(0xff) as u8 } else { 0xff };
+                    let mut byte = if selected { self.flash_byte(0xff) as u8 } else { 0xff };
+                    if key {
+                        byte ^= self.sprv[0x9268].to_le_bytes()[i as usize & 3];
+                        if i & 3 == 3 {
+                            self.flash_key_step();
+                        }
+                    }
                     if let Some(p) = self.mem_mut(address.wrapping_add(i), 1) {
                         p[0] = byte;
                     }
@@ -714,10 +732,6 @@ impl<H: Host> Emu<H> {
             }
             0x9000 => {
                 self.sprv[i] = v;
-                if v & 0x20 != 0 && self.log_once(49, self.sprv[0x9268]) {
-                    // the BootROM's 0x1001c4, with a key in 0x9268
-                    elog!(self, "flash key {:08x} switched on: what it does to the data is not known, the flash is read as it is", self.sprv[0x9268]);
-                }
                 if (v ^ old) & 0x4000 != 0 {
                     if self.stock.is_some() && v & 0x4000 != 0 {
                         self.stock_flash_deselect();

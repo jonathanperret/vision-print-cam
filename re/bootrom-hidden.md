@@ -76,7 +76,7 @@ Seen on the camera:
 | `0x100000..0x100053` | Entry table: `l.j` every 8 bytes, each followed by a word that does nothing. Targets `0x1025e4`, `0x102620` (the read helper), `0x104864` (reset), `0x1020f8`, `0x101f44`, `0x10200c`, `0x10220c`, `0x102254`, `0x100c44`, `0x103d94`, `0x104878` (interrupt entry, vector `0x50`) |
 | `0x100054..0x10007f` | `0x60`: `l.j 0x100174`; `0x68`: `l.j 0x100198`; zero words at `0x5c`, `0x64`, `0x7c`; `0x58` and `0x78` change nothing and move on. `0x6c` executes as `l.jal 0x13ee58` (one step lands there), past the end of the ROM, which makes no sense as code (the word is `0x0400fb7b`); `0x54` and `0x74`: `l.rfe`; `0x70` changes nothing either |
 | `0x100080..0x1000a3` | Routine: `0x1001c4(word at 4(r3))` |
-| `0x1000a4..0x1000eb` | Routine: compares the words at 4(r3) and 8(r3); calls `0x1001c4` with the word at 8(r3), XORed with `0x5e0651f1` unless the compare skips it |
+| `0x1000a4..0x1000eb` | Routine: compares the words at 4(r3) and 8(r3); calls `0x1001c4` with the word at 8(r3), XORed with `0x5e0651f1` only when the two are equal |
 | `0x1000ec..0x100173` | Dispatcher on the number in r4: 0 and 4 return; 1 `0x100bdc`; 2 `0x100c00`; 3 `0x1000a4`; 5 `0x103b08` (reads register `0x9268`); 6 `0x103ad8` (clears bit 5 of `0x9000`); 7 `0x100080` |
 | `0x100174..0x100197` | Calls the dispatcher with number 0: does nothing. The readable ROM calls it from `0x1012e4`, `0x10138c`, `0x1019f0` |
 | `0x100198..0x1001c3` | Calls the dispatcher with number `((r4 >> 2) & 3) + 4` |
@@ -132,10 +132,25 @@ in `history.jsonl` that were not stopped before the jump, with the same register
 This found two words listed the wrong way round, `0x1000a8` and `0x1000ac` (the two loads of the routine `0x1000a4`; the routine does the same either way), now
 corrected.
 
+## What the flash key does
+
+Tried on the camera (2026-12-25, `bootrom-hidden/keytest.py`, reads only): with bit 5 of `0x9000` set, what comes in from the flash is XORed with a
+sequence made by a 32-bit shift register. `0x9268` is its state, not a fixed key, and `0x9264` is its feedback:
+
+    step(k) = k & 1 ? ((k ^ feedback) >> 1) | 0x80000000 : k >> 1
+
+- By DMA: each 32-bit word (little endian) is XORed with the state, then one step.
+- Byte by byte: one step, then the byte is XORed with the low 8 bits of the state. So the two ways give different data.
+- The flash address plays no part. A state of 0 changes nothing. Bit 0 of the feedback does not count.
+- This gives all 4,352 bytes of 16 readings exactly, and `0x9268` after each: two flash addresses, four keys, four feedbacks.
+
+It explains the ROM: `0x103b08` keeps `0x9268` after a read and `0x100bdc` puts it back before the next, so the sequence goes on from one read to
+the next. The first word read by DMA is XORed with the key itself, so this hides little. The stock flash does not use it.
+
 ## Still open
 
 - The three words the start-up reads from the port `0x9940..0x9948` (`0x1039d0`), of which the first, XORed with `0x5e0651f1`, is the key passed to `0x100bbc`: not read on the camera.
-- What `0x10006c` is for, and whether `0x100070` is a plain `l.nop`. "Data" is doubtful: no program can read them as such. The KiB's own load at
+- What `0x10006c` is for. "Data" is doubtful: no program can read them as such. The KiB's own load at
   `0x100088`, entered with r3 = the address less 4, gives the true words of the readable ROM and zeros for eight words of the KiB, these two
   among them (`bootrom-hidden/inside.py`, camera, 2026-12-25). Nothing in the readable ROM jumps to them, holds their address or builds it, and nor
   does the known code of the KiB. Left: words that nothing uses, words that something else than the CPU reads (a check of the ROM at the factory),
@@ -144,9 +159,7 @@ corrected.
   again and stays set, and the KiB still reads as zeros (`bootrom-hidden/latch.py`, camera, 2026-12-25). The flash bootstrap's writes (clocks, pins, RAM
   chip, power chip) were listed too, and none looks like one; they were not tried. So most likely the KiB can be fetched and never read, by
   design (inferred): it holds the code that makes the flash key (`0x100080..0x1000e8`, `0x1001c4`).
-- `0x100058` and `0x100078`: change nothing and move on; `l.nop` or something with the same effect.
-- `0x10037c`: the write to the watchdog is deduced (r18 holds its value, another value in r18 restarted the camera), not seen in the register.
-- What the key registers `0x9268` and `0x9264` and bit 5 of `0x9000` do to what is read from the flash.
+- What reads `0x9264` other than this, and whether data sent to the flash is changed too (not tried: a changed command could be an erase).
 
 ## Files
 

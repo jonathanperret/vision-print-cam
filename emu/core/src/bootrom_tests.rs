@@ -127,6 +127,43 @@ fn the_key_routine_writes_the_registers_seen_on_the_camera() {
     run(&mut e, 0.01);
     assert_eq!((e.spr_peek(0x9268), e.spr_peek(0x9264), e.spr_peek(0x9000), e.stop_reason), (0x1234_5678, 0xeff4_3caf, 0x0111_50a4, STOP_RETURN));
 }
+/// The values are the camera's (re/bootrom-hidden/keytest.py): the flash read from 0 with this key, by DMA and byte by byte.
+#[test]
+fn the_flash_key_changes_what_is_read_as_on_the_camera() {
+    let flash = file("dumps/stock-flash.bin");
+    let start = |key_on: u32, sent: &[u32]| {
+        let mut e = program(&[]);
+        e.load_flash(&flash);
+        for (s, v) in [(0x9000, 0x4000), (0x9000, 0), (0x9264, 0xeff4_3caf), (0x9268, 0x1234_5678)] {
+            e.spr_write(s, v);
+        }
+        e.spr_write(0x9000, key_on);
+        for &b in sent {
+            e.spr_write(0x9250, b);
+            e.spr_write(0x9244, 1);
+        }
+        e
+    };
+    let command = [3, 0, 0, 0];
+    // what is sent is left alone, and makes no step
+    let mut e = start(0x20, &command);
+    assert_eq!(e.spr_peek(0x9268), 0x1234_5678);
+    e.spr_write(0x9000, 0xa0);
+    let bytes: Vec<u8> = (0..8).map(|n| {
+        e.spr_write(0x9250, 0xff);
+        e.spr_write(0x9244, 1);
+        e.spr_peek(0x9250) as u8 ^ flash[n]
+    }).collect();
+    assert_eq!(bytes, [0x3c, 0x9e, 0xcf, 0x30, 0x98, 0xcc, 0x66, 0xb3]);
+
+    let mut e = start(0, &command);
+    for (s, v) in [(0x9000, 0x22), (0x900c, 0x85), (0x9254, 512 / 4 - 1), (0x9258, DDR_BASE + 0x1000), (0x9244, 2)] {
+        e.spr_write(s, v);
+    }
+    let block: Vec<u8> = e.mem(DDR_BASE + 0x1000, 512).unwrap().iter().zip(&flash).map(|(a, b)| a ^ b).collect();
+    assert_eq!(block[..12], [0x78, 0x56, 0x34, 0x12, 0x3c, 0x2b, 0x1a, 0x09, 0x9e, 0x15, 0x8d, 0x04]);
+    assert_eq!(e.spr_peek(0x9268), 0xc42b_45db);
+}
 /// As seen on the camera, with these three addresses (re/bootrom-hidden/rfe.py, regcmp.py): 0x100054 and 0x100074 are an `l.rfe`, which goes where
 /// SPR 0x40 points, also outside an interrupt; a run entered at 0x100070 passes into the second.
 #[test]

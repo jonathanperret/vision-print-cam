@@ -91,7 +91,7 @@ ROM's own loop tries the start-up sources in turn; the log names each (`BootROM:
 | `0x8878` = `7fff`, `0x8808` = 0 at power-on, so sources 9 to 6 (serial port and others) are left out | read on the camera from a program in RAM, so after the ROM had run; sources 9 to 7 were seen to be left out there |
 | Other registers at power-on (0), and the CPU's clock then (96 MHz, whatever `0x8848` and `0x8850` hold) | **invented** |
 | `0x9940..0x9948`, a port from which the ROM reads three words, the first of them its key | the exchange is read in the ROM; that the words come at once and are 0 is **invented** (`--spr 9940=V` gives another) |
-| `0x9268`, `0x9264`, bit 5 of `0x9000`: the flash's key | the registers keep what is written, as on the camera; what it does to the data read is not known: the flash is read as it is, and the log says so. The stock flash does not use it |
+| `0x9268`, `0x9264`, bit 5 of `0x9000`: the flash's key | with the bit set, what comes in from the flash is XORed with a shift register, as **measured on the camera** ([how](../re/bootrom-hidden.md), "What the flash key does"). Whether what is sent to the flash changes too was not tried: here it does not (**invented**). The stock flash does not use the key |
 | The flash on other pins (`0x8344` bits 21:20 = 2) | nothing there: `ff`. **Inferred** from the ROM's tables |
 
 A program launched into RAM can call the BootROM too, and gets the same instructions, but for the USB loader's entry and the place it was launched from: those two
