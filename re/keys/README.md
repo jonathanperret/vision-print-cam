@@ -64,7 +64,7 @@ Sunday Drive ([`rust-sdk/drive`](../../rust-sdk/drive)) goes with UP, brakes wit
 - SHUTTER with PRINT reads 236, 6 counts from its nearest neighbour; told since 2026-12-25.
 - UP with two of BACK, M, PRINT and DOWN, computed for the second camera: M and DOWN 123.8, M and PRINT 121.2, BACK and DOWN 116.1, BACK and PRINT 113.8, BACK and M 111.9; the nearest
   other combination is 1.8 counts away. Told apart since 2026-12-25, only with a calibration that has both PRINT and DOWN beside UP; before, M and PRINT were taken for BACK (log of the camera).
-  Tested with the camera up to 0.4 counts off what is computed (`rust-sdk/ladder-test`, `two_beside_up`). The five values are not measured. PRINT and DOWN together read what M does,
+  Tested with the camera up to 0.4 counts off what is computed (`rust-sdk/ladder-test`, `two_beside_up`). The five values are not measured, but all five combinations worked on that camera, in DOOM (owner, 2026-12-25). PRINT and DOWN together read what M does,
   and are not told.
 - Leave POWER out: it hides everything, and held it turns the camera off.
 
