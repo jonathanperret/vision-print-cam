@@ -4,13 +4,13 @@ Two blocks in a row. The **compositor** (`0xc800`…) reads pictures from the RA
 this camera, its commands and orientations: [../camera/screen.md](../camera/screen.md).
 
 Our [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) works on the camera for one picture without overlays (M). The rest is read in the stock firmware, which draws its menus with overlays (F), and tried with
-[rust-sdk/compositor](../../../rust-sdk/compositor/README.md) ([story](../../../re/compositor.md)), where M stands for what the program measured; what the screen showed has not been looked at yet: `0x02030300`–`0x02030aff` for the controller, `0x0202e228`–`0x0202ef40` for the compositor.
+[rust-sdk/compositor](../../../rust-sdk/compositor/README.md) ([story](../../../re/compositor.md)), where M stands for what the program measured, or what was seen on the camera's screen (photographs of every page, 2026-12-26): `0x02030300`–`0x02030aff` for the controller, `0x0202e228`–`0x0202ef40` for the compositor.
 
 There are no tiles, sprites nor scroll registers, and no palette for the main picture (the overlays have one): moving things are drawn by the program in the picture. A scroll can be had by moving the address of the picture.
 
 ## From picture to panel
 
-**Main picture**: NV21, that is one byte of brightness a pixel, then for each 2 x 2 pixels one byte V and one byte U, in a plane of its own. Widths and heights are even; both planes and the bytes from line to line are multiples of 32. The stock driver has no field for another format (F); bits 5, 6, 11, 12, 19 and 21 of `0xc818` change nothing in the time (M), what they show is to be looked at (?).
+**Main picture**: NV21, that is one byte of brightness a pixel, then for each 2 x 2 pixels one byte V and one byte U, in a plane of its own. Widths and heights are even; both planes and the bytes from line to line are multiples of 32. The stock driver has no field for another format (F), and none of the bits 4, 5, 6, 11, 12, 19 and 21 of `0xc818` gives one (M). With `0xc81c` = 0 instead of `707` the colours are gone (M): their strength? (I)
 
 Sending a frame, engines idle (M):
 
@@ -30,16 +30,16 @@ A full frame takes about 12 ms at this camera's bus speed (M: 165 in 2 s one aft
 
 ## The scaler
 
-Ratios in `0xc920` (across) and `0xc924` (down): (source << 16) / target. `0xc928` = source size, `0xc92c` = target size (F, `0x0202ed60`). 40 words of filter from `0xc880`; the one stock table is at `0x0206ad54`.
+Ratios in `0xc920` (across) and `0xc924` (down): (source << 16) / target. `0xc928` = size before, `0xc92c` = after (F, `0x0202ed60`). 40 words of filter from `0xc880`; the one stock table is at `0x0206ad54`.
 
-- **For any ratio but 1, `0xc820` is the target size** (M). The stock routine writes the source size there, but both its callers (`0x02033a1c`, `0x02034c08`) ask for 1 to 1, so it never matters to it (F).
-- With the source size there, enlarging stops: bit 7 of `0xa804` comes, bit 0 of `0xc80c` never does (M).
-- Transfers that ended, with the target size in `0xc820` (M): enlarged 2 times (160 x 120 to the whole screen), 3 times, 1.5, 1.1, 1.03, one direction alone; made smaller to 300 x 200, 240 x 180 and 160 x 120. From 320 x 240 to 80 x 60 and
-  less, and to 52 x 40 from 160 x 120, it stops with the same error: the limit is between 1/2 and 1/3.
-- **It costs no time**: 160 x 120 to 320 x 240 takes the 11.8 ms of any whole picture (M).
-- The filter: five groups of 8 words. Four let the nearest pixel through; the third looks like four weights (sum 64) for each of 8 positions between two pixels (I). Which group is for which direction: ?
+**We have not made it enlarge or reduce anything**, and the stock firmware only ever asks for 1 to 1 (both callers, `0x02033a1c` and `0x02034c08`, F).
 
-That a transfer ends does not say that the picture is right: that has to be looked at (?).
+- `0xc820` is the size of what is read from memory. With the small size there, as the stock routine would have it, enlarging stops: bit 7 of `0xa804` comes, bit 0 of `0xc80c` never does (M).
+- With the large size there, the transfer ends in the usual time (M), but the picture stays at its own size, and memory from around it fills the rest: 2, 3 and 1.5 times, one direction alone (M).
+- To 1/2 with the small size in `0xc820`: a corner of the picture at its own size (M). To 1/3 and 1/4 it stops with the same error (M).
+- To 1/2, 1/4 and less with the large size in `0xc820` the transfers end (M); what they show was not looked at (?).
+
+So something is missing to turn it on, or these registers are not what their use suggests (?).
 
 ## `0xc818`, parts on
 
@@ -49,41 +49,62 @@ That a transfer ends does not say that the picture is right: that has to be look
 | 1, 2 | overlays 0, 1 | F |
 | 4 | main picture at the place in `0xc860` on a background | F |
 | 7 | scaler | F M |
-| 10:8 | order in which the pixels are read: turns and mirrors, below | F, I |
-| 12 | cleared at the set-up | ? |
+| 10:8 | order in which the pixels are read: turns and mirrors, below | F M |
+| 11, 12 | 12 is cleared at the set-up. Either one: light blue comes out a little bluer | M, ? |
 | 13 | colour adjustment by the four fields of `0xc838` | F I |
 | 14 | gamma tables | F |
 | 18:15 | output format: `a` for RGB565 | F M |
-| 19 | something with `0xc864`, `0xc868` | ? |
+| 19 | something with `0xc864`, `0xc868`; with both left alone, no colours | M, ? |
 | 20 | matrix `0xc86c`–`0xc878`, three rows of three numbers of 10 bits, then three of 5 bits | F I |
 | 21, 31:22 | on, and a number, the sum of two of the panel's settings less one (`0x02034340`): a line? | ? |
 
 **The order.** The addresses in `0xc828` and `0xc830` are those of the pixel read first, not of the picture; it may be the last byte of a line. The stock firmware's rule (`0x0203dd14`, F), for a picture of w x h, `pitch` bytes a line:
 
-| Order | First pixel | So, probably (I) |
+| Order | First pixel | Shows (M) |
 |---|---|---|
 | 0 | the first | as it is |
-| 1 | (h − 1) `pitch` | upside down, mirrored |
-| 2 | w − 1 | mirrored left to right |
+| 1 | (h − 1) `pitch` | top and bottom swapped |
+| 2 | w − 1 | left and right swapped |
 | 3 | both | turned by a half |
-| 4 | w − 1 | turned by a quarter to the left |
+| 4 | w − 1 | **turned by a quarter to the left** |
 | 5 | (h − 1) `pitch` | turned by a quarter to the right |
-| 6 | the first (no rule in the firmware) | lines and columns swapped |
+| 6 | no rule in the firmware; tried from the first | nothing usable, coloured bars |
+| 7 | the firmware refuses it; tried from both | corners top left and bottom right swapped |
 
-In the colour plane the same with h / 2 lines. What each shows, and which size goes with 4 to 6, is still to be looked at (?). **No order makes the transfer longer**, and none stops it: 386 to 388 ticks for a whole picture, landscape or in the
-panel's order (M). The stock firmware does not use 4 and 5: it turns the picture with the [rotation engine](copy.md#rotation-engine), then sends it in the order 0 or 3 (`0x0203df68`, F).
+In the colour plane the same with h / 2 lines: the address is that of the last byte, w − 1, not of the last pair. **No order makes the transfer longer**: 386 to 388 ticks for a whole picture, landscape or in the panel's order (M). The order is for the main picture only:
+overlays stay as they are (M, orders 3 and 4). The stock firmware does not use 4 and 5 here: it turns the picture with the [rotation engine](copy.md#rotation-engine), then sends it in the order 0 or 3 (`0x0203df68`, F).
+
+### A landscape picture in the panel's order
+
+What a tear-free picture needs, with neither the CPU nor a second buffer. Seen whole and upright (M), 11.8 ms (M), for 320 x 240 of a buffer with 448 bytes a line, the picture at a multiple of 64. With w = 320, h = 240 of the picture in memory:
+
+| Register | Value | |
+|---|---|---|
+| panel | `36` = `00`, columns 0 to 239, lines 0 to 319 | its own order |
+| `c810` | `013f00ef` | what goes out: (w − 1) << 16, h − 1 |
+| `c820` | `00ef013f` | **as in memory**: (h − 1) << 16, w − 1 |
+| `c824` | 0 | |
+| `c828`, `c830` | luma + 319, chroma + 319 | the last byte of the first line of each |
+| `c82c`, `c834` | bytes from line to line / 4 | as in memory |
+| `c920`, `c924` | `10000` | |
+| `c928`, `c92c` | `013f00ef` | **turned**, as `c810` |
+| `c818` | `52481` | the usual `52081`, order 4 |
+| `a840`, `a844`, `a848`, `a84c`, `a854` | 240, 320, 239, 319, `257ff` | what goes out |
+
+The rest as in the [table above](#from-picture-to-panel). With all three sizes as in memory only 240 of the 320 lines come, in wrong colours; with all three turned, stripes (M). Not tried: while a program works hard on the memory, and from the tearing event.
 
 **Overlays**: two (F). One byte a pixel, with a palette each.
 
 | What | How | Known |
 |---|---|---|
-| Size, place, address, length | `0xc83c`–`0xc848`, `0xc84c`–`0xc858`. Place: signed. Length: up to a multiple of 8, less one | F |
+| Size, place, address, length | `0xc83c`–`0xc848`, `0xc84c`–`0xc858`. Length: up to a multiple of 8, less one | F M |
+| Fit | **It has to lie inside of what goes out.** 256 wide in 240, each line starts 16 pixels late; at −8, −4 it does not show at all, though the stock routine takes signed places | M |
 | Lines | follow each other with no gap: there is no register for a line's length | F |
-| Palette | 256 words at `0x50000` for overlay 0, by the firmware's copy. For overlay 1 it has the odd `0x507de` and never uses it; `0x50400` is a guess | F, ? |
-| A palette word | RGB565 in the low half; byte 2 is 0 or `1f` in the firmware's palettes: how opaque, 0 to 31? | F, I |
-| Packed data | runs, as the [block at `0xd000`](copy.md#block-at-0xd000) writes them. A byte `ff` in the last place of a word marks a run, so colour 255 is not to be used there | F M, I that the compositor unpacks it |
-| Options `0xc85c` | per overlay 16 bits, `2f` of them used; always 0 in the firmware | F, ? |
-| Alone, without the main picture | bit 0 of `0xc818` off: the transfer ends as usual | M |
+| Palette | 256 words at `0x50000` for overlay 0, by the firmware's copy. For overlay 1: `0x50400` (the firmware has the odd `0x507de`, and never uses it) | F M |
+| A palette word | RGB565 in the low half; byte 2: how opaque, 0 clear to 31 | F M |
+| Packed data | runs, as the [block at `0xd000`](copy.md#block-at-0xd000) writes them. A byte `ff` in the last place of a word marks a run, so colour 255 is not to be used there. The compositor unpacks them by itself, in any overlay | F M |
+| Options `0xc85c` | per overlay 16 bits, `2f` of them used; always 0 in the firmware. With `20` the overlay does not show; `08` and `0f` change nothing that we saw | F M, ? |
+| Alone, without the main picture | bit 0 of `0xc818` off: the overlay on black. Seen at 72 x 56; at 320 x 240 the transfer ends as usual, but our picture was spoilt by a `ff` | M |
 | Time | none: a whole picture takes 11.8 ms with, without, or only an overlay | M |
 
 **Gamma**: three tables of 512 bytes at `0x50800`, `0x50a00`, `0x50c00` (red, green, blue by their order, I).
@@ -106,7 +127,7 @@ panel's order (M). The stock firmware does not use 4 and 5: it turns the picture
 
 ## Tearing, or when to send
 
-The panel refreshes itself from its memory, and tells when it starts over by its tearing line. A frame sent from that moment on, **in the panel's own order**, stays behind the refresh and shows no break. The [rotation engine](copy.md#rotation-engine) turns a landscape picture into that order in 1.3 ms, without the CPU. There is no register with the line being refreshed: the event is all there is.
+The panel refreshes itself from its memory, and tells when it starts over by its tearing line. A frame sent from that moment on, **in the panel's own order**, stays behind the refresh and shows no break. The [rotation engine](copy.md#rotation-engine) turns a landscape picture into that order in 1.3 ms, and the compositor's order 4 does it [while it sends](#a-landscape-picture-in-the-panels-order). There is no register with the line being refreshed: the event is all there is.
 
 1. `0xa800` = `31`, `0xc800` = 3; clear event 4 (`0xa804` = `00901000`).
 2. Wait for bit 4 of `0xa804`, at most 40 ms.

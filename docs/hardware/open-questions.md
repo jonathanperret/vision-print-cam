@@ -45,11 +45,11 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 
 | Question | What we know | Test |
 |---|---|---|
-| How opaque is an **overlay's** colour by byte 2 of its palette word, what are the options of `0xc85c`, where is the second palette, does the compositor unpack runs? | one byte a pixel, palette, packed runs: [display](soc/display.md#0xc818-parts-on) | Camera: page 4 of [compositor](../../rust-sdk/compositor/README.md), to be looked at |
-| Is a scaled picture right, and how does its filter look? | enlarging to 3 times and making smaller to 1/2 end, 1/3 does not: [display](soc/display.md#the-scaler) | Camera: page 3 of [compositor](../../rust-sdk/compositor/README.md), to be looked at |
-| Does the compositor take other formats than NV21? | the stock driver has no field for one; overlays have 8 bits and a palette | Camera: page 5 of [compositor](../../rust-sdk/compositor/README.md), to be looked at |
+| Does a **whole-screen overlay** alone show, landscape and turned by the rotation engine to 240 bytes a line? What are the options of `0xc85c`? | it works at 72 x 56, with palette, opacity and runs: [display](soc/display.md#0xc818-parts-on) | Camera: pages 6 and 11 of [compositor](../../rust-sdk/compositor/README.md), with a picture that has no colour 255 |
+| How is the **scaler** turned on? | at every ratio tried the picture kept its own size: [display](soc/display.md#the-scaler) | Firmware: nothing more to read there, it only asks for 1 to 1. Camera: `0xc820` as in memory and a reduction, looked at |
+| Does the compositor take other formats than NV21? | the stock driver has no field for one, and the seven unexplained bits tried give none; overlays have 8 bits and a palette | none planned |
 | Which line is the panel refreshing? | only the start is known | none: there is no way to read it. The time since the event stands for it |
-| What do the orders of `0xc818` 10:8 show, and which sizes go with 4 to 6? | where each starts: [display](soc/display.md#0xc818-parts-on) | Camera: pages 1, 2, 7 to 9 and 12 of [compositor](../../rust-sdk/compositor/README.md), to be looked at |
+| Does the compositor's order 4 keep up while the program works hard on the memory? | alone it does: [display](soc/display.md#a-landscape-picture-in-the-panels-order) | Camera: a game, looking at bit 7 of `0xa804` |
 | How far can the screen's bus clock go? | divider 11 of the stock firmware | Camera: smaller values of `0x887c`, look at the picture |
 | Has the backlight steps? | on and off | Camera: PWM by the program on the power chip's bit, look for flicker |
 

@@ -16,7 +16,7 @@ and the longest length are unknown. There is no fill mode that we know of.
 
 ## Rotation engine
 
-`0x898c`–`0x89a8`, line 23. **Turns a picture by a quarter to the left**, always that way: the last column of the source becomes the first line of the result (M, every byte compared). It is what the screen wants: a landscape picture comes out in the
+`0x898c`–`0x89a8`, line 23. **Turns a picture by a quarter to the left**, always that way: the last column of the source becomes the first line of the result (M, every byte compared; sent to the panel, whole and upright, seen 2026-12-26). It is what the screen wants: a landscape picture comes out in the
 [panel's own order](display.md#tearing-or-when-to-send). The stock firmware's use is at `0x0202dc5c`–`0x0202dd8c`.
 
 1. Gate `0x8844` bit 2 open. `0x898c` = 1, bit 2 to interrupt; **bit 1: one plane of bytes only**, as an overlay (F, `0x020350a8`; M). `0x89a8` = 1.
@@ -31,7 +31,8 @@ and the longest length are unknown. There is no fill mode that we know of.
 | one plane of bytes | 30 (0.92 ms) | M |
 | NV21, while the compositor sends a picture | 46, and the picture takes no longer | M |
 
-**With bit 1 a byte `ff` becomes `fe` in the last place of a word of the result** (M: all the 86 bytes that differed), so that it is not taken for the mark of a packed run ([below](#block-at-0xd000)). To turn the other way, turn, then send with the
+**With bit 1 a byte `ff` becomes `fe` in the last place of a word of the result** (M: all the 86 bytes that differed), so that it is not taken for the mark of a packed run ([below](#block-at-0xd000)). An overlay has no register for a line's length and must fit the screen, so for one the destination should have 240 bytes a line, not 256: with 256 it came out in
+slanting stripes (seen); 240 has not been tried. To turn the other way, turn, then send with the
 compositor's order 3, as the stock firmware does (F).
 
 ## Block at `0x8980`
@@ -45,7 +46,7 @@ Line 27; `0x0202df14` starts it and returns, `0x0202e080` waits for the end. **I
 - a word whose last byte is `ff` is a run: length − 1 in the first two bytes, the value in the third. 1024 times `f9` give `ff 03 f9 ff`.
 - any other word is four pixels as they are.
 
-Runs were seen from 20 bytes on; a single word of four equal bytes stays as it is. Data that ends a word with `ff` comes out unchanged, and would be read as a run.
+Runs were seen from 20 bytes on; a single word of four equal bytes stays as it is. Data that ends a word with `ff` comes out unchanged, and the compositor reads it as a run (seen).
 
 1. Gate `0x8844` bit 1 open. `0xd018` = 1; bit 4: read backwards, which turns a picture by a half; bits 12 and 13, set by `0x0202df14`, changed nothing in what we gave it (M).
 2. `0xd000` = address of the first word of the source, or of the **last** one to read backwards; `0xd004` = words, `0xd008` = destination, `0xd010` = room, in words.

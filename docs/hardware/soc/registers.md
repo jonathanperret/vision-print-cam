@@ -450,8 +450,8 @@ ROM only.
 | `c810` | (height − 1) << 16, width − 1 of what goes out | – | S w, P w | F, M · [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) |
 | `c814` | Background colour, 8 bits each | – | S w, P w | F · [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) |
 | `c818` | **Parts on**: 0 main picture, 1 and 2 overlays 0 and 1, 4 its place in `0xc860`, 7 scaler, 10:8 order of the pixels, 12 option, 13 conversion of `0xc838`, 14 gamma tables, 18:15 output format, 19 with `0xc864`, 20 the matrix, 21–31 more. `52081` for a plain picture | – | S rw, P w | F, M, ? · [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) |
-| `c81c` | Three numbers (`0x0202e408`); `707` | – | S w, P w | F, ? · [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) |
-| `c820` | (height − 1) << 16, width − 1 of the main picture **as it comes out of the scaler** | – | S w, P w | F, M · [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) |
+| `c81c` | Three numbers (`0x0202e408`); `707`. With 0 no colours | – | S w, P w | F, ? · [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) |
+| `c820` | (height − 1) << 16, width − 1 of the main picture as it is read from memory, before the order turns it | – | S w, P w | F, M · [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) |
 | `c824` | Its place, y << 16, x | – | S w, P w | F · [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) |
 | `c828`, `c830` | Its brightness and colour planes, multiples of 32; the pixel read first, by the order | – | S rw, P w | F, M · [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) |
 | `c82c`, `c834` | Their bytes from line to line, divided by 4 | – | S w, P w | F, M · [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) |
@@ -465,7 +465,7 @@ ROM only.
 | `c87c` | Read only by the stock firmware | – | S r | F, ? |
 | `c880`–`c91c` | The scaler's 40 filter words | – | S w | F, M · [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) |
 | `c920`, `c924` | Ratios, x and y: source / target, `10000` for 1 | – | S w, P w | F, M · [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) |
-| `c928`, `c92c` | Size before and after the scaler | – | S w, P w | F, M · [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) |
+| `c928`, `c92c` | Size before and after the scaler, both turned with orders 4 and 5 | – | S w, P w | F, M · [lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs) |
 
 ## Block at `0xd000`
 

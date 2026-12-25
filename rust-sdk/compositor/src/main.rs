@@ -70,7 +70,7 @@ fn plain(n: &Nv, x: u32, y: u32) -> Job {
         ratio: None,
     }
 }
-/// `n` made larger or smaller. 0xc820 is the size it ends with: with the size it has, enlarging stops with an error (camera, 2026-12-25).
+/// An attempt to make `n` larger or smaller, which does not: 0xc820 is the size read from memory, and it comes out as it is (seen on the camera).
 fn scaled(n: &Nv, x: u32, y: u32, w: u32, h: u32) -> Job {
     Job { window: (x, y, w, h), picture: (w, h), after: (w, h), ..plain(n, x, y) }
 }
