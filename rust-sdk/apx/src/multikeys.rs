@@ -43,22 +43,33 @@ pub fn calibration_on(card: &crate::card::Card) -> Calibration {
     cal
 }
 
-/// Between two bursts, in ticks: 10 ms.
+/// Between two bursts, in ticks: 10 ms while nothing changes, so that slow noise is averaged; half a millisecond to confirm a change.
 const APART: u32 = 328;
+const CONFIRM: u32 = 16;
+/// Between two looks for a change by [`HeldKeys::read`]: 2 ms.
+const LOOK: u32 = 66;
+/// A reading this far from the last burst is a change.
+const CHANGE: u16 = 3;
 
 /// The keys held: what [`Decoder`] tells apart, a key once two bursts of readings agree. A program that looks once per picture calls
 /// [`read`](Self::read); one that must not wait for its picture's end gives [`reading`](Self::reading) what a [`Reader`] finds while it draws.
+/// Polled: no timer and no interrupt, only the clock compared with the time of the last burst.
 pub struct HeldKeys {
     decoder: Decoder,
+    /// When the last burst began.
     last: Instant,
+    looked: Instant,
     raw: u16,
+    /// The mean of the last burst.
+    rest: u16,
     burst: [u16; BURST],
     n: usize,
     calls: u32,
 }
 impl HeldKeys {
     pub fn new(cal: &Calibration) -> Self {
-        HeldKeys { decoder: Decoder::new(cal), last: Instant::now(), raw: 1023, burst: [0; BURST], n: 0, calls: 0 }
+        let now = Instant::now();
+        HeldKeys { decoder: Decoder::new(cal), last: now, looked: now, raw: 1023, rest: 1023, burst: [0; BURST], n: 0, calls: 0 }
     }
     pub fn calibrate(&mut self, cal: &Calibration) {
         self.decoder.calibrate(cal);
@@ -67,25 +78,40 @@ impl HeldKeys {
     pub fn keys(&self) -> KeySet {
         self.decoder.keys()
     }
-    /// The keys down, after a burst of readings if the last is 10 ms old: half a millisecond.
+    /// The keys down now. Mostly one reading, or none if the last is less than 2 ms old; when it differs from the ones before, or 10 ms have passed, a
+    /// burst (0.1 ms), and for a change the one that confirms it, half a millisecond later.
     pub fn read(&mut self) -> KeySet {
-        if self.last.ticks_since() >= APART {
-            self.last = Instant::now();
+        if self.looked.ticks_since() < LOOK {
+            return self.keys();
+        }
+        self.looked = Instant::now();
+        let Some(raw) = reading() else { return self.keys() };
+        self.raw = raw;
+        if raw.abs_diff(self.rest) > CHANGE || self.last.ticks_since() >= APART {
             self.n = 0;
-            for _ in 0..BURST {
-                let Some(raw) = reading() else { break };
-                self.add(raw);
+            // a contact that still moves after these is looked at again by the next call
+            for _ in 0..3 {
+                self.last = Instant::now();
+                for _ in 0..BURST {
+                    let Some(raw) = reading() else { return self.keys() };
+                    self.add(raw);
+                }
+                if !self.decoder.moving() {
+                    break;
+                }
+                while self.last.ticks_since() < CONFIRM {}
             }
         }
         self.keys()
     }
-    /// One reading, as often as there are any: of those that follow each other it takes a burst every 10 ms.
+    /// One reading, as often as there are any: a burst is made of those that follow each other.
     #[inline(always)]
     pub fn reading(&mut self, raw: u16) {
         if self.n == 0 {
             // (the clock is a call, so not every time)
             self.calls = self.calls.wrapping_add(1);
-            if self.calls % 4 != 0 || self.last.ticks_since() < APART {
+            let changed = raw.abs_diff(self.rest) > CHANGE || self.decoder.moving();
+            if !changed && self.calls % 4 != 0 || self.last.ticks_since() < if changed { CONFIRM } else { APART } {
                 return;
             }
             self.last = Instant::now();
@@ -99,6 +125,7 @@ impl HeldKeys {
         self.n += 1;
         if self.n == BURST {
             self.n = 0;
+            self.rest = (self.burst.iter().sum::<u16>() + BURST as u16 / 2) / BURST as u16;
             self.decoder.feed(self.burst);
         }
     }
@@ -108,7 +135,7 @@ impl HeldKeys {
     }
 }
 
-/// Readings of the ladder one after the other, without waiting for them: each [`poll`](Self::poll) takes the one that has ended (0.1 ms)
+/// Readings of the ladder one after the other, without waiting for them: each [`poll`](Self::poll) takes the one that has ended (4 us)
 /// and starts the next. It is made of a few instructions, in the caller: in the middle of drawing, every function called costs the
 /// instruction cache some microseconds. From the first poll until [`stop`](Self::stop) the keys' driver rests: it finds no more events.
 pub struct Reader {
@@ -159,7 +186,7 @@ pub fn next_reading(last: &mut Instant) -> Option<u16> {
     reading()
 }
 
-/// A raw reading of the ladder now, about 0.1 ms, the computer's presses included: for a program with its own rhythm or decoder.
+/// A raw reading of the ladder now, 25 us spent waiting, the computer's presses included: for a program with its own rhythm or decoder.
 pub fn reading() -> Option<u16> {
     jt5295::keys::read_ladder().map(crate::remote::ladder)
 }

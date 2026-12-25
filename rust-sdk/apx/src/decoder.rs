@@ -1,4 +1,4 @@
-//! Which keys are down, several at once: the one place where it is decided, for every program. From bursts of readings, at least 10 ms apart.
+//! Which keys are down, several at once: the one place where it is decided, for every program. From bursts of readings.
 //! Arithmetic only, tested in `../ladder-test`; [`crate::multikeys::HeldKeys`] takes the readings.
 //!
 //! Told apart: every pair (DOWN and PRINT beside UP only if the camera's calibration has them), and of three keys all those without UP, and
@@ -104,6 +104,8 @@ pub struct Decoder {
     maybe: (KeySet, u8),
     /// The sum of the burst before.
     last: Option<u32>,
+    /// The last burst did not agree with itself or with the one before.
+    moving: bool,
     /// How far apart the readings of that burst were.
     last_spread: u16,
     /// UP alone has read its usual value: only then are the 7 counts to UP and M believed.
@@ -114,7 +116,7 @@ pub struct Decoder {
 
 impl Decoder {
     pub fn new(cal: &Calibration) -> Self {
-        Decoder { cal: *cal, limits: Limits::new(cal), keys: KeySet::NONE, expected: 1023 * COUNT, maybe: (KeySet::NONE, 0), last: None, last_spread: 0, up_seen: false, shutter_seen: false }
+        Decoder { cal: *cal, limits: Limits::new(cal), keys: KeySet::NONE, expected: 1023 * COUNT, maybe: (KeySet::NONE, 0), last: None, moving: false, last_spread: 0, up_seen: false, shutter_seen: false }
     }
     /// Other values from now on; the keys down stay.
     pub fn calibrate(&mut self, cal: &Calibration) {
@@ -124,10 +126,15 @@ impl Decoder {
     pub fn keys(&self) -> KeySet {
         self.keys
     }
-    /// One burst, at least 10 ms after the one before: two in a row have to agree, so that a contact on its way down or up is not taken for
-    /// another key. Returns the keys down.
+    /// Whether another burst is wanted soon, to confirm a change.
+    pub fn moving(&self) -> bool {
+        self.moving
+    }
+    /// One burst: two in a row have to agree, so that a contact on its way down or up is not taken for another key. That lasts 0.3 ms at most
+    /// (108 presses and releases on the second camera, re/keys/settling.csv), so half a millisecond between two is enough. Returns the keys down.
     pub fn feed(&mut self, burst: [u16; BURST]) -> KeySet {
         let (low, high) = burst.iter().fold((u16::MAX, 0), |(l, h), &v| (l.min(v), h.max(v)));
+        self.moving = true;
         if high - low > 8 {
             self.last = None;
             return self.keys;
@@ -137,6 +144,7 @@ impl Decoder {
         if let Some(before) = self.last.replace(sum)
             && sum.abs_diff(before) <= 5 * BURST as u32
         {
+            self.moving = false;
             let steady = high - low <= 2 && last_spread <= 2 && sum.abs_diff(before) <= BURST as u32;
             self.settle(sum + before, steady);
         }

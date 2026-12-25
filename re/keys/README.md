@@ -79,17 +79,23 @@ Which keys are down is decided in one place for every program (owner, 2026-12-25
 use apx::{ladder::KeySet, multikeys::{self, HeldKeys}};
 
 let mut keys = HeldKeys::new(&multikeys::calibration());
-// every picture; it returns at once, and takes readings (0.5 ms) if the last are 10 ms old:
+// every picture:
 if keys.read().has(KeySet::UP) { /* accelerate */ }
 ```
 
 A program that draws for long gives `HeldKeys::reading` what a `multikeys::Reader` finds meanwhile, some microseconds each time (Sunday Drive).
 
-A burst of four readings every 10 ms; two bursts have to agree, so a key is found 10 to 20 ms after it is pressed. A value within 0.6 counts of a limit has to hold for four
-decisions. Without UP the nearest combination is taken, with a preference for the one that changes fewer keys. `apx::Keys` and its events are unchanged.
+A burst of four readings every 10 ms, and at once when a reading differs from the last burst by more than 3 counts; two bursts have to agree, half a
+millisecond apart for a change. Polled: no timer, no interrupt; each conversion is started by the program. `read` waits for its conversions, 25 us each on the camera, 14 of them the
+driver's settling time (measured 2026-12-25; the ladder needs less: right after 5 looks at the register instead of 200, following channel 9). With the channel kept selected (`Reader`)
+a conversion takes 4 us and nothing waits. A value within 0.6 counts of a limit has to hold for four decisions. Without UP the nearest combination is taken, with a preference for
+the one that changes fewer keys. `apx::Keys` and its events are unchanged.
+
+**How long a contact takes to settle** (second camera, 2026-12-25; 54 presses and 54 releases by the owner, one reading every 61 us, [settling.csv](settling.csv)): 0.3 ms at most, mostly less than one reading, then
+nothing in 27 ms. On the way a single reading may be any value, another key's included: 511 as SHUTTER was let go, which is BACK. So one reading is never believed.
 
 Until 2026-12-25 Sunday Drive, Windup Post and La Grande Pagaille had a detection of their own beside UP, and a nearest-value decoder for the rest. In Sunday Drive in the emulator, a
-second key beside UP was found after 34 to 37 ms then, 18 to 23 now (medians of 12 presses).
+second key beside UP was found after 34 to 37 ms then, 5 to 8 now (medians of 12 presses).
 
 [`rust-sdk/ladder-test`](../../rust-sdk/ladder-test) (`cargo vpc test rust-sdk/ladder-test`) plays every combination told, on cameras with keys up to 1.5 % off: at most 19 of 50,000 states wrong
 once calibrated, up to 2,762 with the first camera's values. These are results on the model, whose noise is an assumption.

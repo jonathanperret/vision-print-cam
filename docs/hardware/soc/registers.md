@@ -215,7 +215,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `9158` | Loudspeaker: samples of the next block; reads as the samples left | – | S w, P rw | F, M · [speaker.rs](../../../rust-sdk/jt5295/src/audio/speaker.rs) |
 | `915c` | **Codec's registers**: 31 busy, 30 write, 29:24 number, 23:0 value | – | S rw, P w | F, M · [mod.rs](../../../rust-sdk/jt5295/src/audio/mod.rs) |
 | `9160` | Value read from the codec | – | S r, P r | F, M · [mod.rs](../../../rust-sdk/jt5295/src/audio/mod.rs) |
-| `9170` | ADC **control**: 3:0 channel, 4 on, 6 busy, 7 start (when it goes up) | – | B rw, S rw, P rw | M, F · [adc.rs](../../../rust-sdk/jt5295/src/adc.rs) |
+| `9170` | ADC **control**: 3:0 channel, 4 on, 6 busy, 7 start (when it goes up), 11:8 the channel after this conversion if 12 is set | – | B rw, S rw, P rw | M, F · [adc.rs](../../../rust-sdk/jt5295/src/adc.rs) |
 | `9174` | ADC **divider**: clock / (2 f) − 1; 71 for 1 MHz. Write only | – | B w, S w, P w | F · [adc.rs](../../../rust-sdk/jt5295/src/adc.rs) |
 | `9178` | ADC **result**, 10 bits | – | B r, S r, P r | M · [adc.rs](../../../rust-sdk/jt5295/src/adc.rs) |
 

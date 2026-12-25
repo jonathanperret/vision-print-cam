@@ -41,7 +41,7 @@ The values of key pairs were measured on the camera (`re/keys/README.md`).
   its own detection beside UP. PRINT and DOWN beside UP are told only on a camera whose calibration has them.
 - The keys are read all through the picture, after each thing drawn (`multikeys::Reader`: it takes a reading that has ended and starts the
   next, inlined, because the functions of the SDK called that often cost the instruction cache more than one frame per second). The horn follows the same keys as
-  the rest (until 2026-12-25 it had its own quicker test), and `apx::sound` starts a sound 2 ms ahead of the one being played, in what is already mixed.
+  the rest (until 2026-12-25 it had its own test), 7 ms after the press in the emulator (5 to 13), and `apx::sound` starts a sound 2 ms ahead of the one being played, in what is already mixed.
   From press to horn, before 2026-12-25: about 190 ms at first (170 to 230 on the owner's recording of the camera, 158 to 216 in the emulator); 4 to 10 in the
   emulator since 2026-12-24, and 6 to 13 on the camera (five presses recorded by the owner, to 2 or 3 ms: the key's own click covers the
   first milliseconds; no crackle). Letting go takes 40: the decoder decides, so that a bouncing contact does not sound twice. In all it costs

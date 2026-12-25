@@ -38,7 +38,8 @@ The stock firmware's tables of handlers are at `0x0206a17c` (vector `0x50`) and 
 | 26 | parallel output | `0x0202daf0` | `0x9030` | F |
 | 27 | the block at `0xd000` | `0x0202e188` | `0xd014` | F |
 | 29 | second USB controller (BootROM) | ROM `0x105c68` | | F |
-| 9–13, 17, 19, 20, 24, 25, 28, 30, 31 | | no handler | | ? |
+| 12 | not known; pending all the time in our programs, whatever the ADC does, its clock off included (M, 2026-12-25) | no handler | | ? |
+| 9–11, 13, 17, 19, 20, 24, 25, 28, 30, 31 | | no handler | | ? |
 
 The stock firmware sends only line 7 to vector `0x80` (`0x0203d374`). The BootROM uses vector `0x50` only.
 

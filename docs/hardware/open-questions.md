@@ -38,7 +38,7 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | What do the registers `0x8140`, `0x8180` of a bank set: strength, speed? | written at some pins | An oscilloscope on PB0's lamp |
 | Which pins can raise a pin interrupt, and on which edge? | registers `0x83c4`, `0x83c8` ([gpio](soc/gpio.md#pin-interrupts)) | Camera: PA7 with paper moved in and out, once each bit is set |
 | Do the timers' pulse outputs work, on which pins? | read in the firmware | Camera: a pulse output on PB0 (lamp) if it is one of them |
-| How long does one ADC conversion take, and what are the other channels? | 1, 3, 9, 11 are known | Camera: count timer ticks for 1000 conversions; read all 16 with and without the cable |
+| What are the other ADC channels? | 1, 3, 9, 11 are known | Camera: read all 16 with and without the cable |
 | Does the UART receive on this camera, on any free pin? | the stock firmware routes no input | An open camera |
 
 ## Screen and pictures

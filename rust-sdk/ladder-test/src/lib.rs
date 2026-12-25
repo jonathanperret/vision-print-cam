@@ -157,6 +157,40 @@ mod tests {
         }
     }
 
+    /// Presses and releases recorded on the second camera at full speed (`re/keys/settling.csv`): bursts half a millisecond apart, begun anywhere, find
+    /// the keys before, then the keys after, and nothing on the way.
+    #[test]
+    fn recorded_contacts() {
+        let text = "UP=133\nDOWN=915\nBACK=512\nM=705\nSHUTTER=254\nPRINT=787.1\nUP+M=126\nUP+BACK=117.9\nUP+PRINT=127.8\nUP+DOWN=130.9\n";
+        let cal = Calibration::parse(text).unwrap();
+        let (mut n, mut slowest) = (0, 0);
+        for line in include_str!("../../../re/keys/settling.csv").lines().filter(|l| !l.starts_with('#')) {
+            let readings: Vec<u16> = line.split(',').skip(1).map(|v| v.parse().unwrap()).collect();
+            for apart in [4, 5, 8, 11] {
+                for phase in 0..apart {
+                    let mut t = Decoder::new(&cal);
+                    (0..4).for_each(|_| _ = t.feed([133; BURST])); // UP has been read alone
+                    let at = |i: usize| readings[i.min(readings.len() - 1)];
+                    let find = |t: &mut Decoder, v: u16| (0..8).map(|_| t.feed([v; BURST])).last().unwrap();
+                    let after = find(&mut Decoder::new(&cal), at(99));
+                    let before = find(&mut t, at(0));
+                    let after = if after.has(KeySet::UP) { find(&mut { let mut t = Decoder::new(&cal); find(&mut t, 133); t }, at(99)) } else { after };
+                    let mut bursts = 0;
+                    for start in (phase..readings.len() + 40).step_by(apart) {
+                        let got = t.feed(core::array::from_fn(|i| at(start + i)));
+                        assert!(got == before || got == after, "{line} {apart} {phase}: {got:?}");
+                        bursts += (got != after && start + BURST > 8) as usize;
+                    }
+                    assert_eq!(t.keys(), after, "{line}");
+                    slowest = slowest.max(bursts);
+                    n += 1;
+                }
+            }
+        }
+        println!("{n} runs; at most {slowest} bursts after a change before it is found");
+        assert!(n > 2000 && slowest <= 4);
+    }
+
     /// With the emulator's noise (`--key-noise`), the same for a whole burst, and the second camera's: a second key held beside UP comes once and goes once, soon.
     #[test]
     fn noise_shared_by_a_burst() {
