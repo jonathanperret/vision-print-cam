@@ -1,6 +1,6 @@
 # The hidden first KiB of the BootROM
 
-The BootROM is 18 KiB at `0x100000`. Its first KiB, `0x100000..0x1003ff`, reads as zeros: by loads with the cache on or off, through the ROM's
+The BootROM holds about 26 KiB at `0x100000` (the last code and data are at `0x1069xx`). Its first KiB, `0x100000..0x1003ff`, reads as zeros: by loads with the cache on or off, through the ROM's
 own read helper (`0x102620`, so code running in the ROM reads zeros too), and the chip's copy channels cannot read the ROM at all
 (`rust-sdk/romread`, 2026-12-24). `dumps/bootrom.bin` therefore has zeros there. The readable part calls into it
 (`l.jal 0x100174`, `0x100198`, `0x1001c4`; the reset stub at `0x104864` goes to `0x100300`), so it holds code.
@@ -92,7 +92,7 @@ Seen one instruction at a time on the camera, and read in the readable part (`0x
 
 The table has nine entries of 16 bytes: routine, mask, wanted value (16 bits), code when the mask does not match, number of tries, code when
 they are used up. The word before it (`0x106230`) is their number, 9. r2 is the current entry, r24 the count of tries, r26 the pins sampled
-by `0x103c9c` (0 unless `0x8878` bit 15 and `0x8808` bit 0 are set: then PA2, PA3 and bit 1, so 2, 6, 10 or 14).
+by `0x103c9c` (0 unless `0x8878` bit 15 and `0x8808` bit 0 are set: then PE10 as bit 2, PA3 as bit 3, and bit 1, so 2, 6, 10 or 14).
 
 Each turn of the loop (`0x10037c`) feeds the watchdog (`0x880c` = r18 = `0x5001d`), resets the stack to `0x4f6c` and reads the code in r14:
 
@@ -149,13 +149,13 @@ the next. The first word read by DMA is XORed with the key itself, so this hides
 
 ## Still open
 
-- The three words the start-up reads from the port `0x9940..0x9948` (`0x1039d0`), of which the first, XORed with `0x5e0651f1`, is the key passed to `0x100bbc`: not read on the camera.
+- The three words, factory settings by their use, that the start-up reads from the port `0x9940..0x9948` (`0x1039d0`), of which the first, XORed with `0x5e0651f1`, is the key passed to `0x100bbc`: not read on the camera.
 - What `0x10006c` is for. "Data" is doubtful: no program can read them as such. The KiB's own load at
   `0x100088`, entered with r3 = the address less 4, gives the true words of the readable ROM and zeros for eight words of the KiB, these two
   among them (`bootrom-hidden/inside.py`, camera, 2026-12-25). Nothing in the readable ROM jumps to them, holds their address or builds it, and nor
   does the known code of the KiB. Left: words that nothing uses, words that something else than the CPU reads (a check of the ROM at the factory),
   or a KiB that is hidden only once the ROM has started. For the last, no lock was found: on the way to a normal start the ROM writes the clocks
-  (`0x8850`, `0x8848`), pins, the serial port (`0x9940..9948`), the watchdog and `0x8878`, whose bit 15 it clears once. That bit can be set
+  (`0x8850`, `0x8848`), pins, the port of the factory words (`0x9940..9948`), the watchdog and `0x8878`, whose bit 15 it clears once. That bit can be set
   again and stays set, and the KiB still reads as zeros (`bootrom-hidden/latch.py`, camera, 2026-12-25). The flash bootstrap's writes (clocks, pins, RAM
   chip, power chip) were listed too, and none looks like one; they were not tried. So most likely the KiB can be fetched and never read, by
   design (inferred): it holds the code that makes the flash key (`0x100080..0x1000e8`, `0x1001c4`).

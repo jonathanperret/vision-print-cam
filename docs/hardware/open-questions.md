@@ -13,7 +13,7 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | What do the RAM chip's bandwidth and its order of access (`0x92a4`…) allow? | each user has a priority | Camera: a copy loop timed with each block on, then with the fields changed |
 | What are the factory words, are they the same on two cameras? | how the ROM reads them | Camera: read `0x4fa4`, `0x4fa8`, `0x4fac` before anything overwrites them |
 | Does the BootROM start from the card if the flash holds no valid header? | by its code, yes, third in order; with a valid flash it does not | Camera with a flash that can be lost, or one whose flash select is held off |
-| What is the header's flag 7, and does its check word (flag 1) work as read? | [boot](soc/boot.md#the-header) | Emulator for the sum; flag 7: firmware |
+| Does a program stored scrambled start (header flags 7 and 1), from the flash and from a card? | [boot](soc/boot.md#the-header) | Emulator for the code (whether `0x10017c` lets the number 2 through is being checked); camera: read a card sector with bit 5 of `0x9000` set and clear |
 
 ## Clocks, power
 
