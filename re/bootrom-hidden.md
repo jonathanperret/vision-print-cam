@@ -6,9 +6,9 @@ own read helper (`0x102620`, so code running in the ROM reads zeros too), and th
 (`l.jal 0x100174`, `0x100198`, `0x1001c4`; the reset stub at `0x104864` goes to `0x100300`), so it holds code.
 
 On 2026-12-25 we worked out what that code does without reading it, on the second camera (chip `5e4015`), from RAM only.
-The result is [bootrom-hidden/listing.txt](bootrom-hidden/listing.txt): of 256 words, 210 instructions worked out, 23 likely, and 23 open
-(11 of which freeze the camera when entered with made-up register values). It is a reconstruction of what each word does, not a dump:
-a word that is data cannot be recovered this way.
+The result is [bootrom-hidden/listing.txt](bootrom-hidden/listing.txt): of 256 words, 253 worked out (among them the zero words), one that
+does nothing visible (`0x100070`) and two that stop the processor when executed (`0x100054`, `0x100074`); those three and `0x10006c` are
+probably data. It is a reconstruction of what each word does, not a dump: a word that is data cannot be recovered this way.
 
 ## Method
 
@@ -42,35 +42,82 @@ Seen on the camera:
 - A probe that returns to the probe program (through r9) is reported as vector 0 with a stale stop address `0x100010`.
 - After one probe (`0x10006c`, a call to `0x13ee58`) every later probe was stopped in our own code before the jump: some interrupt stays
   pending. The sweep therefore runs the self-test after every probe and restarts the program when it fails.
-- **Some entries freeze the camera for good** (the debug link stays listed and answers nothing; no watchdog restart; power off and on, or the
-  reset button, brings it back): `0x100054`, `0x100074`, `0x10033c..0x100354`, `0x10037c`. Others only stop the program and the watchdog
-  restarts the camera (`0x100070` once). The stretch `0x10033c..0x100354` writes hardware registers whose numbers it has just loaded
-  (`0x8848`, a clock select, and `0x8850`); with made-up values that most likely stops the clock the watchdog counts on (inferred).
+- **One instruction at a time** (found late, 2026-12-25 afternoon): with the timer's period and the delay before the jump (`sled`, one cycle
+  each, eight to a period, kept to 7 or less) stepped together, each run stops exactly one instruction after the one before, from the first
+  instruction on (`hand.py` `steps`). The registers at each stop then name every instruction, branches included; this settled the loop at
+  `0x100388..0x1003fc`. The memory scan after a run must be left out when the code under test moves the stack (`0x100380`): with it the
+  program went down.
+- **The chip's registers can be read and written from the computer**: two routines of two instructions written to RAM (`l.mfspr r3,r4,0`,
+  `l.mtspr r4,r3,0`, each with `l.jr r9`) and run like any target (`hand.py` `spr`, `spr_write`). A register read before and after one step
+  shows a write that changes no CPU register: `0x9268` and `0x9264` took the values given (`0x1001c8`, `0x1001dc`), `0x8850` too (`0x10033c`).
+  Read on this camera, running our probe: `0x8848` = `0x01000003`, `0x8850` = `0x13000001`, `0x9000` = `0x01115084`, `0x880c` = `0x1d`
+  (whatever is written), `0x8878` = `0x7fff`, `0x8808` = 0. Reading a register that does not exist gives `0x65803200` and vector `0x20`
+  at the next instruction; writing one does nothing.
+- **A write made harmless shows its instruction**: entered with r3 holding what the register already holds and r4 = -1, the stretch
+  `0x10032c..0x100354` runs through. With the ROM's own r4 = -4 it clears bits 0 and 1 of `0x8850` and `0x8848`, the clock selection our
+  programs run on, and the camera freezes for good (no watchdog restart: off and on, or the reset button).
+- **Words that stop the processor by themselves**, in one step: `0x100054` (the watchdog restarts the camera) and `0x100074` (frozen until
+  switched off and on). A long run entered at `0x100070` reaches `0x100074`.
+- A zero word is `l.j` to itself: a run entered there stays there however long the timer. The words listed as zero were each seen to do so;
+  `0x100058`, `0x100070` and `0x100078` move on to the next word and change nothing.
 
 ## What it holds
 
 | Range | What |
 |---|---|
 | `0x100000..0x100053` | Entry table: `l.j` every 8 bytes, each followed by a word that does nothing. Targets `0x1025e4`, `0x102620` (the read helper), `0x104864` (reset), `0x1020f8`, `0x101f44`, `0x10200c`, `0x10220c`, `0x102254`, `0x100c44`, `0x103d94`, `0x104878` (interrupt entry, vector `0x50`) |
-| `0x100054..0x10007f` | `0x60`: `l.j 0x100174`; `0x68`: `l.j 0x100198`; `0x6c`: `l.jal 0x13ee58`, past the end of the 18 KiB we dumped (more ROM there, or data); `0x54`, `0x70`, `0x74` not understood (they freeze or stop the camera) |
+| `0x100054..0x10007f` | `0x60`: `l.j 0x100174`; `0x68`: `l.j 0x100198`; zero words at `0x5c`, `0x64`, `0x7c`; `0x58` and `0x78` change nothing and move on. `0x6c` executes as `l.jal 0x13ee58` (one step lands there), past the end of the ROM: so a data word, `0x0400fb7b`, and probably `0x54`, `0x70` and `0x74` with it (`0x54` and `0x74` stop the processor, `0x70` changes nothing) |
 | `0x100080..0x1000a3` | Routine: `0x1001c4(word at 4(r3))` |
 | `0x1000a4..0x1000eb` | Routine: compares the words at 4(r3) and 8(r3); calls `0x1001c4` with the word at 8(r3), XORed with `0x5e0651f1` unless the compare skips it |
 | `0x1000ec..0x100173` | Dispatcher on the number in r4: 0 and 4 return; 1 `0x100bdc`; 2 `0x100c00`; 3 `0x1000a4`; 5 `0x103b08` (reads register `0x9268`); 6 `0x103ad8` (clears bit 5 of `0x9000`); 7 `0x100080` |
 | `0x100174..0x100197` | Calls the dispatcher with number 0: does nothing. The readable ROM calls it from `0x1012e4`, `0x10138c`, `0x1019f0` |
 | `0x100198..0x1001c3` | Calls the dispatcher with number `((r4 >> 2) & 3) + 4` |
-| `0x1001c4..0x1001f7` | Takes a key in r3; reads register `0x9000` (the flash's SPI control; `0x01115084` when probed), sets bit 5, very likely writes it back. Four of its words show no effect: probably register writes with the key |
-| `0x1001f8..0x1002ff` | 66 words that do nothing |
-| `0x100300..0x1003ff` | Start-up, where the reset stub goes: saves r14..r26, writes hardware registers (the stretch that freezes), calls `0x103c74`, `0x1039d0`, `0x100b84`, `0x100bbc`, then walks the table of start-up steps at `0x106234` (entry number to address: shift by 4, add the base, minus 16). The loop continues in the readable part at `0x100400` |
+| `0x1001c4..0x1001f7` | Takes a key in r3: writes it to register `0x9268`, writes `0xeff43caf` to `0x9264`, then sets bit 5 of `0x9000` (the flash's SPI control). All three seen in the registers |
+| `0x1001f8..0x1002ff` | 66 zero words |
+| `0x100300..0x1003ff` | Start-up, where the reset stub goes. Saves r14..r26; clears bits 0 and 1 of `0x8850` then of `0x8848`; r22 = `0x4f74` (the ROM's variables); calls `0x103c74`, `0x1039d0`, `0x100b84`; passes the key at 48(r22) to `0x100bbc`; then the loop over the table of sources, which goes on in the readable part at `0x100400` |
 
 Numbers 1, 2 and 3 of the dispatcher are not reached through `0x100174` or `0x100198`.
 
+## The order of start-up sources
+
+Seen one instruction at a time on the camera, and read in the readable part (`0x100400..0x100477`, the table at `0x106234`).
+
+The table has nine entries of 16 bytes: routine, mask, wanted value (16 bits), code when the mask does not match, number of tries, code when
+they are used up. The word before it (`0x106230`) is their number, 9. r2 is the current entry, r24 the count of tries, r26 the pins sampled
+by `0x103c9c` (0 unless `0x8878` bit 15 and `0x8808` bit 0 are set: then PA2, PA3 and bit 1, so 2, 6, 10 or 14).
+
+Each turn of the loop (`0x10037c`) feeds the watchdog (`0x880c` = r18 = `0x5001d`), resets the stack to `0x4f6c` and reads the code in r14:
+
+- bit 0: sample the pins first;
+- bits 1 and 2: 0 stay on the entry, 1 go to the first entry, 2 go to the last entry (and clear the count of tries), 3 go to the entry before,
+  unless already on the first;
+- bits 3 and 4: 1 clears the count of tries, 2 adds one to it.
+
+Then (`0x100420`): tries used up, the entry's last code is taken; mask and pins not matching, its other code; else its routine is called and
+what it returns is the next code. The first code is 5 (sample, last entry). The entries all give code 6 (the entry before) when their mask
+does not match, and the card routine returns 6 without a card.
+
+| # | Routine | Mask, wanted | What |
+|---|---|---|---|
+| 9 | `0x103364` | `0xe`, 2 | Loader on a clocked port (register `0x8804`): 16-bit words to on-chip RAM from 0 until PA3 is high, then jumps to `0x10` |
+| 8, 7 | `0x103484`, `0x1035e4` | `0xe`, 6 and 10 | Loaders on the second SPI port (`0x9010..0x9020`, as we read them): a length of two bytes, the data to on-chip RAM, jump to `0x10` |
+| 6 | `0x103730` | `0xe`, 14 | Serial port loader: sends `S`, waits for `:` |
+| 5, 4 | `0x1037bc` | none | The flash on this camera's pins (`0x8344` bit 20, PA8, 10, 11), twice |
+| 3 | `0x1037f8` | none | The flash on other pins (`0x8344` bit 21, chip select PA9) |
+| 2 | `0x103834` | none | The SD card (bank A 0, 1, 3), then the same header routine `0x100478` |
+| 1 | `0x10385c` | none | The USB loader |
+
+The walk goes from 9 down to 1: on the camera, with r26 = 0, entries 9, 8 and 7 were each left with code 6. So in normal use: the flash
+twice, the flash on the other pins, the card, the USB loader, where it stays (the first entry has no entry before). This agrees with what
+cameras did: no start from the card while the flash is valid, and the loader when the flash cannot be read. **Not tried: a start from the
+card with an invalid flash**; what the flash routine returns for a bad header was not read.
+
 ## Still open
 
-- `0x10033c..0x100354`: probe again with r3 and r4 holding what the real start-up would have (`0x8848`, `-4`), so that the write is harmless.
-- `0x100054`, `0x100070`, `0x100074`.
-- `0x1001c8`, `0x1001d4`, `0x1001dc` and which register the key goes to.
-- Branch targets in `0x100388..0x1003f4`: traces with longer periods.
-- What is at `0x13ee58`.
+- `0x100054`, `0x100070`, `0x100074` and `0x10006c`: probably data; their values, but for `0x10006c`'s, cannot be had this way.
+- `0x100058` and `0x100078`: change nothing and move on; `l.nop` or data, not told apart.
+- `0x10037c`: the write to the watchdog is deduced (r18 holds its value, another value in r18 restarted the camera), not seen in the register.
+- What the key registers `0x9268` and `0x9264` and bit 5 of `0x9000` do to what is read from the flash.
 
 ## Files
 
@@ -78,7 +125,7 @@ Numbers 1, 2 and 3 of the dispatcher are not reached through `0x100174` or `0x10
 - `tools/romprobe.py`: the computer's side of one probe.
 - `bootrom-hidden/`: `sweep.py` (a pass over a range, with the self-test, the restarts and the request to the owner when the camera is
   frozen), `relaunch.sh` (starts `APPS/00probe.elf` from the application's list by keys over USB, because the hand-over to the USB loader
-  fails from an application started from the flash: `re/cold-start.md`), `trace.py`, `p.py` (the addresses of that build),
+  fails from an application started from the flash: `re/cold-start.md`), `trace.py`, `p.py` (the addresses of that build), `hand.py` (probes by hand: restarts the probe by itself, asks the owner when the camera is frozen, one instruction at a time, the chip's registers), `pair.py` (one register changed at a time),
   `cand.py` (the instructions, by hand, with how sure) and `detail.py` (the map on the owner's page, `run/camera-detail.html`),
   `listing.txt` (made from `cand.py`), `history.jsonl` (every probe: 1,387 up to the first pass, with approximate times before 12:41, then
   one line per probe).
