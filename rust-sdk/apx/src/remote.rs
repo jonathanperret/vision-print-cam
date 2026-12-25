@@ -30,8 +30,8 @@ struct State {
     events: [KeyEvent; QUEUE],
     first: usize,
     count: usize,
-    /// Luma, chroma, pitch and whether in the panel's order.
-    screen: Option<(*const u8, *const u8, usize, bool)>,
+    /// Luma, chroma, pitch, whether in the panel's order, and from which row to which (the others are black).
+    screen: Option<(*const u8, *const u8, usize, bool, (usize, usize))>,
     writing: bool,
     wanted: bool,
     picture: Vec<u8>,
@@ -159,14 +159,17 @@ pub(crate) fn screen_writing() {
     state().writing = true;
 }
 pub(crate) fn screen_linear(luma: *const u8, chroma: *const u8, pitch: usize) {
-    sent(luma, chroma, pitch, false);
+    sent(luma, chroma, pitch, false, (0, H));
 }
 pub(crate) fn screen_turned(luma: *const u8, chroma: *const u8, pitch: usize) {
-    sent(luma, chroma, pitch, true);
+    sent(luma, chroma, pitch, true, (0, H));
 }
-fn sent(luma: *const u8, chroma: *const u8, pitch: usize, turned: bool) {
+pub(crate) fn screen_turned_rows(luma: *const u8, chroma: *const u8, pitch: usize, rows: (usize, usize)) {
+    sent(luma, chroma, pitch, true, rows);
+}
+fn sent(luma: *const u8, chroma: *const u8, pitch: usize, turned: bool, rows: (usize, usize)) {
     let s = state();
-    (s.screen, s.writing) = (Some((luma, chroma, pitch, turned)), false);
+    (s.screen, s.writing) = (Some((luma, chroma, pitch, turned, rows)), false);
     if s.wanted {
         copy(s);
     }
@@ -204,7 +207,7 @@ fn ask_picture() -> Asked {
 
 fn copy(s: &mut State) {
     s.wanted = false;
-    let Some((luma, chroma, pitch, turned)) = s.screen else { return };
+    let Some((luma, chroma, pitch, turned, (from, to))) = s.screen else { return };
     if s.picture.len() != PICTURE_BYTES {
         return;
     }
@@ -212,12 +215,14 @@ fn copy(s: &mut State) {
     // SAFETY: the planes noted by the display, static and of these sizes.
     unsafe {
         if turned {
-            for (y, row) in y_out.as_chunks_mut::<W>().0.iter_mut().enumerate() {
+            y_out.fill(0);
+            c_out.fill(128);
+            for (y, row) in y_out.as_chunks_mut::<W>().0[from..to].iter_mut().enumerate() {
                 for (x, out) in row.iter_mut().enumerate() {
                     *out = *luma.add((W - 1 - x) * pitch + y);
                 }
             }
-            for (y, row) in c_out.as_chunks_mut::<W>().0.iter_mut().enumerate() {
+            for (y, row) in c_out.as_chunks_mut::<W>().0[from / 2..to / 2].iter_mut().enumerate() {
                 for (x, out) in row.as_chunks_mut::<2>().0.iter_mut().enumerate() {
                     let at = chroma.add((W / 2 - 1 - x) * pitch + 2 * y);
                     *out = [*at, *at.add(1)];

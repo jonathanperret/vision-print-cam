@@ -55,6 +55,8 @@ pub struct TeInfo {
     pub max_wait_ticks: u32,
     /// As [`set_te_sync`] measured it; 0 if it saw no event.
     pub period_ticks: u32,
+    /// When the last one seen came.
+    pub at: u32,
 }
 
 #[derive(Clone, Copy)]
@@ -84,7 +86,7 @@ static LCD: Global<Lcd> = Global::new(Lcd {
     timeouts: 0,
     drawn: false,
     light: true,
-    te: TeInfo { enabled: false, synced: 0, timeouts: 0, last_wait_ticks: 0, max_wait_ticks: 0, period_ticks: 0 },
+    te: TeInfo { enabled: false, synced: 0, timeouts: 0, last_wait_ticks: 0, max_wait_ticks: 0, period_ticks: 0, at: 0 },
     te_misses: 0,
 });
 /// What [`stay_lit`] and [`already_up`] asked for.
@@ -432,6 +434,36 @@ pub unsafe fn send(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chr
     true
 }
 
+/// [`send`] for a picture in the [`Order::Panel`], without a tear and mostly without a wait. The panel shows its lines in 19 ms and a picture is written
+/// in 12, so one begun early in a refresh overtakes it, which shows as a tear; one begun later stays behind it to the end, and ahead of the next. So this
+/// goes at once but in the first 7 ms of a refresh, and waits for them to pass. When the refreshes are is known from the last event seen; one is waited
+/// for when it is due within 2 ms, or none was seen for a second. Without a period ([`set_te_sync`] measures it) it is [`send`].
+///
+/// # Safety
+/// As [`send`].
+pub unsafe fn send_untorn(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
+    /// A whole picture's 12.1 ms (measured, docs/hardware/camera/screen.md), and 0.7 more for what the period and the event are off.
+    const WHOLE: u32 = 397;
+    const MARGIN: u32 = 24;
+    const SOON: u32 = 66;
+    if state() != State::Ready {
+        return false;
+    }
+    let TeInfo { period_ticks: period, at, .. } = te_info();
+    let since = || time::ticks().wrapping_sub(at);
+    let at_event = period != 0 && (since() > 32768 || since() % period + SOON >= period);
+    if period != 0 && !at_event {
+        let from = (period + MARGIN).saturating_sub(WHOLE * width * height / (PANEL_WIDTH * PANEL_HEIGHT));
+        while since() % period < from {
+            service::poll();
+        }
+    }
+    LCD.with(|l| l.te.enabled = at_event);
+    let sent = unsafe { send(x, y, width, height, luma, chroma, pitch) };
+    LCD.with(|l| l.te.enabled = false);
+    sent
+}
+
 /// Ends the transfer when both engines are done. Called by [`service::poll`].
 pub fn poll() {
     let l = LCD.get();
@@ -495,6 +527,7 @@ fn trigger_at_te() {
     LCD.with(|l| match event {
         Some(at) => {
             l.te.synced += 1;
+            l.te.at = at;
             l.te_misses = 0;
             l.te.last_wait_ticks = at.wrapping_sub(from);
             l.te.max_wait_ticks = l.te.max_wait_ticks.max(l.te.last_wait_ticks);
@@ -523,12 +556,12 @@ pub fn set_te_sync(on: bool) -> bool {
             service::waiting(); // the speaker: this takes 60 ms and more
             last = te_event()?;
         }
-        Some(last.wrapping_sub(first) / 4)
+        Some((last.wrapping_sub(first) / 4, last))
     });
     fixed::write::<0xa804>(0x0080_1000);
     fixed::write::<0xa800>(0x11);
     LCD.with(|l| {
-        l.te.period_ticks = period.unwrap_or(0);
+        (l.te.period_ticks, l.te.at) = period.unwrap_or((0, 0));
         l.te_misses = 0;
         l.te.enabled = true;
     });

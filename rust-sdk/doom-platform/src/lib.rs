@@ -114,6 +114,23 @@ extern "C" fn platform_screen_send() -> i32 {
     board().display.present_drawn().into()
 }
 
+/// # Safety
+/// Both are places for a pointer.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn platform_screen_planes_turned(from: usize, rows: usize, luma: *mut *mut u8, chroma: *mut *mut u8) -> usize {
+    let Some((y, vu, pitch)) = board().display.planes_turned(from..from.saturating_add(rows)) else { return 0 };
+    unsafe {
+        *luma = y.as_mut_ptr();
+        *chroma = vu.as_mut_ptr();
+    }
+    pitch
+}
+
+#[unsafe(no_mangle)]
+extern "C" fn platform_screen_send_turned(from: usize, rows: usize) -> i32 {
+    board().display.present_drawn_turned(from..from.saturating_add(rows)).into()
+}
+
 #[unsafe(no_mangle)]
 extern "C" fn platform_keys() -> u32 {
     KEYS.with(|k| k.get_or_insert_with(|| HeldKeys::new(&Calibration::FIRST_CAMERA)).read()).0.into()
