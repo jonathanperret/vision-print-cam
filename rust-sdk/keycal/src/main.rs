@@ -41,6 +41,11 @@ const WINDOW: usize = 16;
 const STEADY: u16 = 8;
 const SETTLE_MS: u32 = 300;
 const RECORD_MS: u32 = 1000;
+/// Between two pictures of the bar. Sooner, the second waits for the first to be sent, and two readings in three are lost (measured in the emulator:
+/// 54 readings a second at 15 ms, 164 at 20).
+const DRAW_MS: u32 = 20;
+/// The length of the full bar, in pixels.
+const FULL: u32 = 196;
 /// A pair that is not found this long after it is first pressed (some key down) is computed from the single keys, and the last page says so.
 const PAIR_MS: u32 = 30_000;
 
@@ -140,6 +145,10 @@ struct Reading {
 struct App {
     board: Board,
     last: Instant,
+    /// What the key of the step before reads.
+    before: u16,
+    /// Readings taken while a picture was made, the oldest first.
+    waiting: Vec<u16>,
 }
 
 impl App {
@@ -151,10 +160,27 @@ impl App {
             if self.board.quit_asked() {
                 apx::exit();
             }
+            if !self.waiting.is_empty() {
+                return self.waiting.remove(0);
+            }
             if let Some(v) = next_reading(&mut self.last, &self.board.keys) {
                 return v;
             }
         }
+    }
+    /// Sends the picture; the readings go on meanwhile.
+    fn show(&mut self) {
+        let App { board, last, waiting, .. } = self;
+        board.display.present_and(&board.frame, &mut || {
+            if let Some(v) = next_reading(last, &board.keys) {
+                waiting.push(v);
+            }
+        });
+    }
+    /// Only the bar, grown to `done`.
+    fn grow(&mut self, done: u32) {
+        let _ = Rectangle::new(Point::new(62, 145), Size::new(done, 10)).into_styled(PrimitiveStyle::with_fill(TITLE)).draw(&mut self.board.frame);
+        self.show();
     }
     fn wait_idle(&mut self) {
         let mut quiet = 0;
@@ -173,25 +199,20 @@ impl App {
             arrow(f, key, done > 0);
         }
         let _ = Rectangle::new(Point::new(60, 143), Size::new(200, 14)).into_styled(PrimitiveStyle::with_stroke(DIM, 1)).draw(f);
-        let _ = Rectangle::new(Point::new(62, 145), Size::new(196 * done.min(100) / 100, 10)).into_styled(PrimitiveStyle::with_fill(TITLE)).draw(f);
+        let _ = Rectangle::new(Point::new(62, 145), Size::new(done, 10)).into_styled(PrimitiveStyle::with_fill(TITLE)).draw(f);
         centred(f, foot, 186, &FONT_9X15, INK_ICON);
         centred(f, "HOLD ⏻ 3 S: LEAVE, NOTHING SAVED", 222, &FONT_6X10, DIM_ICON);
-        self.board.display.present(&self.board.frame);
+        self.show();
     }
 
     /// What the keys of this step read, in sixteenths: the mean of one second. `expected` and `tolerance` in sixteenths too. `None` if the
     /// value never came near in `within` ms.
     fn measure(&mut self, step: usize, keys: KeySet, expected: u16, tolerance: u16, within: Option<u32>) -> Option<Reading> {
-        // the full bar of the step before is seen for a moment
-        let done = Instant::now();
-        while step > 0 && done.ms_since() < 250 {
-            self.reading();
-        }
-        self.ask(step, "LET GO OF EVERY KEY", KeySet::NONE, "", 0);
-        self.wait_idle();
         let head = if keys.count() > 1 { "HOLD BOTH" } else { "HOLD" };
         self.ask(step, head, keys, "", 0);
         let mut pressed: Option<Instant> = None;
+        // the key of the step before may still be down: its value is far from the one asked for, so it cannot be recorded, and nothing is said of it
+        let mut left = false;
         let (mut window, mut n) = ([0u16; WINDOW], 0usize);
         // since when the reading is steady and likely; then sum, count, lowest and highest of the recording
         let mut steady: Option<Instant> = None;
@@ -202,7 +223,8 @@ impl App {
             let raw = self.reading();
             window[n % WINDOW] = raw;
             n += 1;
-            if raw <= IDLE {
+            left |= n >= WINDOW && raw.abs_diff(self.before) > 4;
+            if left && raw <= IDLE {
                 pressed.get_or_insert_with(Instant::now);
             }
             let (lo, hi) = window.iter().fold((u16::MAX, 0), |(l, h), &v| (l.min(v), h.max(v)));
@@ -224,26 +246,34 @@ impl App {
             if ms >= SETTLE_MS + RECORD_MS && count > 0 {
                 let mean = ((sum * 16 + count / 2) / count) as u16;
                 println!("KC {} = {} ({low} to {high}, {count} readings; expected {})", plain(keys), tenths(mean), tenths(expected));
-                // the full bar; it stays while the card is written after the last step
-                self.ask(step, head, keys, if step + 1 == STEPS { "SAVING..." } else { "DONE" }, 100);
+                self.before = (mean + 8) / 16;
+                if step + 1 == STEPS {
+                    // it stays while the card is written
+                    self.ask(step, head, keys, "SAVING...", FULL);
+                }
                 return Some(Reading { mean, low4, high4 });
             }
             if within.is_some_and(|w| pressed.is_some_and(|t| t.ms_since() > w)) && steady.is_none() {
                 println!("KC {} not found: last {}, expected {}", plain(keys), tenths(mean16 as u16), tenths(expected));
                 return None;
             }
-            // redrawn only when something changes: each picture takes some readings' time
-            let odd = still && !likely;
-            let now = (ms * 100 / (SETTLE_MS + RECORD_MS) / 10, odd);
-            if now != shown && drawn.ms_since() > 80 {
+            // redrawn when something changes, the bar as it grows
+            let odd = left && still && !likely;
+            let now = ((ms * FULL / (SETTLE_MS + RECORD_MS)).min(FULL), odd);
+            if now != shown && drawn.ms_since() >= DRAW_MS {
+                let same = now.0 > shown.0 && shown.0 > 0 && now.1 == shown.1;
                 (drawn, shown) = (Instant::now(), now);
+                if same {
+                    self.grow(now.0);
+                    continue;
+                }
                 let foot = match (odd, ms > 0, keys.count() > 1) {
                     (true, _, true) => format!("PRESS BOTH FIRMLY ({})", tenths(mean16 as u16)),
                     (true, _, false) => format!("ANOTHER KEY? ({})", tenths(mean16 as u16)),
                     (_, true, _) => "KEEP HOLDING".into(),
                     _ => String::new(),
                 };
-                self.ask(step, head, keys, &foot, now.0 * 10);
+                self.ask(step, head, keys, &foot, now.0);
             }
         }
     }
@@ -327,7 +357,7 @@ pub extern "C" fn main() -> i32 {
         keyicon::palette_shades(&mut p, shades[0].0, BG.0, shades[2].0);
     }
     board.display.set_palette(&p);
-    let mut app = App { board, last: Instant::now() };
+    let mut app = App { board, last: Instant::now(), before: 1023, waiting: Vec::with_capacity(32) };
 
     let (cal, measured) = app.calibrate();
     let from = Instant::now();

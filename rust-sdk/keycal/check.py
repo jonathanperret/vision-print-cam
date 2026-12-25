@@ -24,9 +24,11 @@ def together(values, *keys):
     return 1023 / (1 + sum(1023 / values[k] - 1 for k in keys))
 
 
-def script(start=2.5, first=()):
+def script(start=2.5, first=(), up_stays=False):
     """The keys in the order asked for, two seconds each, then the page to try them: UP, with M for a second."""
     out, t = list(first), start
+    if up_stays:            # UP is not let go between the pairs
+        out += ['--key', f'{start + 6 * 2.7:.2f}:UP:7.5']
     for keys in [(k,) for k in KEYS] + [('UP', 'M'), ('UP', 'BACK'), ('UP', 'PRINT')]:
         for i, k in enumerate(keys):
             out += ['--key', f'{t + .1 * i:.2f}:{k}:{2.1 - .1 * i:.2f}']
@@ -52,7 +54,7 @@ def config(path):
 
 
 def calibrate(name, values):
-    keys, t = script()
+    keys, t = script(up_stays=values is SECOND)
     log = emu(name, 'build/keycal.elf', round(t + 10.8, 1), '--sd', f'{OUT}/empty.img', '--sd-out', f'{OUT}/{name}.img', '--key-noise', '0' if values is SECOND else '2', *keys,
               *[x for i in range(9) for x in ('--shot', f'{2.45 + 2.7 * i + (.9 if i % 2 else 0):.2f}:{OUT}/{name}-step{i + 1}.png')], values=values)
     found = config(OUT / f'{name}.img')
