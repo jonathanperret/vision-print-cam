@@ -148,7 +148,6 @@ impl Shell {
     }
 
     fn leave(&mut self) -> ! {
-        apx::backlight(false);
         sound::melody(0, &GOODBYE, Wave::Triangle, 160);
         apx::time::delay_ms(400);
         apx::exit();

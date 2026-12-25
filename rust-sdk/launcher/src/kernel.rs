@@ -2,9 +2,12 @@
 //! this file too: it is the one place where a program is started.
 #[path = "../kernel/src/api.rs"]
 mod api;
+#[path = "../kernel/src/record.rs"]
+#[allow(dead_code)]
+pub mod record;
 use alloc::string::String;
 use api::{
-    Entry, MORE, kernel_card_off, kernel_check, kernel_check_more, kernel_find, kernel_mount, kernel_next, kernel_open_folder, kernel_read, kernel_returned, kernel_start,
+    Entry, MORE, kernel_card_off, kernel_check, kernel_check_more, kernel_find, kernel_mount, kernel_next, kernel_open_folder, kernel_read, kernel_returned, kernel_shown, kernel_start,
 };
 use jt5295::{end, global::Global, rt, service};
 
@@ -71,6 +74,11 @@ pub fn returned() -> Option<File> {
     result(unsafe { kernel_returned(&mut cluster, &mut size) }).ok().map(|_| File { cluster, size })
 }
 
+/// Whether the message given to [`start`] is on the screen, once [`returned`] has given the program.
+pub fn shown() -> bool {
+    unsafe { kernel_shown() != 0 }
+}
+
 impl File {
     /// The beginning of the file, as much as `to` holds.
     pub fn read(self, to: &mut [u8]) -> Result<usize, Error> {
@@ -115,9 +123,9 @@ pub fn card_off() {
 }
 
 /// Puts away what only the menu knows how to, then lets the kernel replace the menu by the program. `home`: what comes after it, 0 the
-/// launcher (../kernel/src/record.rs).
-pub fn start(_: Good, home: u32) -> ! {
+/// launcher (../kernel/src/record.rs). `message`: what the screen shows while that is loaded; on the stack, as all else is written over.
+pub fn start(_: Good, home: u32, message: Option<&record::Message>) -> ! {
     STARTING.set(true);
     end::stop(); // the menu has no file open that could refuse
-    unsafe { kernel_start(rt::loader_stack(), home) }
+    unsafe { kernel_start(rt::loader_stack(), home, message) }
 }

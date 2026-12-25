@@ -250,7 +250,7 @@ impl App {
         self.board.display.wait_idle();
         println!("launcher: starting {}", self.programs[self.selected].name);
         match Check::begin(file).and_then(Check::finish) {
-            Ok(good) => kernel::start(good, 0),
+            Ok(good) => kernel::start(good, 0, None),
             Err(e) => {
                 self.message = Some((reason(e), Instant::now()));
                 self.checked(self.selected, Err(e));

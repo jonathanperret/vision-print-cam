@@ -170,7 +170,7 @@ pub extern "C" fn main() -> i32 {
                 _ => {}
             }
         }
-        if power.is_some_and(|since| time::ticks().wrapping_sub(since) >= time::ms(3000)) {
+        if power.is_some_and(|since| time::ticks().wrapping_sub(since) >= time::ms(2000)) {
             println!("HELLO-RUST: end{}", if exit::possible() { ", back to the launcher" } else { "" });
             exit::to_launcher();
             lcd::backlight(false);

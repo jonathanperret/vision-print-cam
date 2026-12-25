@@ -1,21 +1,19 @@
 //! The Applications page: the programs of the card's `APPS` folder with their pictures, and starting one. The start is the card launcher's:
 //! its kernel (../../launcher/kernel), which this program carries, reads the program into our place and, at its end, loads `APPS/camera.elf`
-//! again, or the launcher if the card does not have it. The application in the flash comes back by a restart instead, and lists
-//! `APPS/camera.elf` too, to try a newer one.
+//! again, or the launcher if the card does not have it. The application in the flash comes back from there, unpacked again by the kernel's
+//! loader, or by a restart if that fails; it lists `APPS/camera.elf` too, to try a newer one. The screen says so meanwhile.
 //!
 //! A program whose file ends in `.hidden` in place of `.elf` is not listed, until UP UP DOWN DOWN UP DOWN UP DOWN on this page shows all
 //! of them, until the page is left.
 #[path = "../../launcher/src/kernel.rs"]
 #[allow(dead_code)]
 mod kernel;
-#[path = "../../launcher/kernel/src/record.rs"]
-#[allow(dead_code)]
-mod record;
 #[path = "../../launcher/src/thumbnail.rs"]
 #[allow(dead_code)]
 mod thumbnail;
 
 use crate::font::{self, BIG, TEXT};
+use kernel::record::{self, Message};
 use crate::lang::Texts;
 use crate::setup;
 use crate::store::Store;
@@ -26,7 +24,11 @@ use apx::{Board, Frame, Key, display::Picture, println};
 
 /// The kernel, as build.rs has it built.
 static KERNEL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kernel.bin"));
+/// And its loader (../../launcher/kernel/kernel.ld).
+static LOADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/loader.bin"));
 unsafe extern "C" {
+    /// The loader's place.
+    static __loader_start: u8;
     /// The end of the kernel's variables (kernel-names.ld, beside it).
     static __kernel_end: u8;
 }
@@ -112,19 +114,43 @@ pub struct Origin {
     pub flash: bool,
     /// It is the return from a program.
     pub returned: bool,
+    /// The kernel's message is on the screen.
+    pub shown: bool,
 }
 
 /// Once, before anything else of this file.
 pub fn origin() -> Origin {
+    let back = returned();
+    let shown = back && kernel::shown();
     let chain = record::Record::find().is_some_and(|r| r.home == record::HOME_FLASH);
     if jt5295::rt::from_flash() {
         // Nothing to go back to from here. The note goes: POWER would take it for one.
         // SAFETY: the kernel's place, where no part of this program is.
         unsafe { (record::AT as *mut u32).write_volatile(0) };
-        Origin { flash: true, returned: chain }
+        Origin { flash: true, returned: chain, shown }
     } else {
-        Origin { flash: chain, returned: returned() }
+        Origin { flash: chain, returned: back, shown }
     }
+}
+
+/// The kernel's message: a box as the POWER gauge's, in its place, with a text.
+struct Drawing(Message);
+impl ui::Canvas for Drawing {
+    fn dot(&mut self, x: i32, y: i32, _: ui::Style, cover: u8) {
+        if (0..Message::WIDTH as i32).contains(&x) && (0..Message::HEIGHT as i32).contains(&y) {
+            let (byte, bit) = (y as usize * Message::WIDTH / 4 + x as usize / 4, x as usize % 4 * 2);
+            self.0.0[byte] = self.0.0[byte] & !(3 << bit) | (cover & 3) << bit;
+        }
+    }
+}
+fn message(text: &str) -> Message {
+    let mut to = Drawing(Message::EMPTY);
+    let (w, h, style) = (Message::WIDTH as i32, Message::HEIGHT as i32, ui::Style::Text);
+    for (x, y, w, h) in [(0, 0, w, 1), (0, h - 1, w, 1), (0, 0, 1, h), (w - 1, 0, 1, h)] {
+        ui::Canvas::rect(&mut to, x, y, w, h, style);
+    }
+    ui::text(&mut to, &TEXT, text, (w - ui::width(&TEXT, text)) / 2, 6, style);
+    to.0
 }
 
 fn install() {
@@ -137,6 +163,8 @@ fn install() {
         } else {
             jt5295::cache::load(KERNEL, at, end);
         }
+        let there = &raw const __loader_start as *mut u8;
+        jt5295::cache::load(LOADER, there, there.add(LOADER.len()));
     }
 }
 
@@ -300,7 +328,8 @@ impl Apps {
         let found = kernel::mount("APPS").and_then(|()| kernel::find(name.as_bytes()));
         match found.and_then(kernel::Check::begin).and_then(kernel::Check::finish) {
             Ok(good) => {
-                kernel::start(good, if self.flash { record::HOME_FLASH } else { record::HOME_CAMERA })
+                let message = message(t.returning);
+                kernel::start(good, if self.flash { record::HOME_FLASH } else { record::HOME_CAMERA }, Some(&message))
             }
             Err(e) => {
                 println!("camera: {name} not started: {e:?}");

@@ -89,9 +89,13 @@ Where the end of the program leads depends on how this program was come by:
   which must hold the same kernel; with neither, a restart, into what the flash holds. So for the return the card needs this
   program as `APPS/camera.elf`. If it had been started by a launcher with another kernel and a start fails, POWER held turns the
   camera off.
-- **From the flash** (a plan: nothing here writes the flash): the starter enters it with r7 = `SPIB` (`jt5295`'s
-  `rt::from_flash`). The end of a program restarts the camera, whatever the card holds, and the flash's program comes up again.
+- **From the flash**: the starter enters it with r7 = `SPIB` (`jt5295`'s `rt::from_flash`). At the end of a program the kernel unpacks
+  the application from the flash again, whatever the card holds, without a restart (`../launcher/README.md`, "The loader"; emulator only
+  so far); if that fails, or after a program built before 2026-12-25, the camera restarts.
   The list then shows `APPS/camera.elf` too, to try a newer one; that one, and what it starts, also end in the flash's.
+
+Meanwhile the screen says "Retour au menu..." over the program's last picture, in the application's language (from the card too): in the
+emulator 1.1 s from the end of POWER's two seconds to the menu, where the restart took 3.4 s of dark screen.
 
 Back from a program, the menu has Applications chosen. After a restart this rests on the kernel's note in the RAM living through
 it, which has not been seen on the camera; without it the menu is as at power-on. To be seen there too: that the camera stays on

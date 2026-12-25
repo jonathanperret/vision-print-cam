@@ -1,5 +1,5 @@
 #!/bin/bash
-# The camera application in the emulator, in twenty-four sessions at once; about a minute. Host only: no USB, no camera.
+# The camera application in the emulator, in twenty-five sessions at once; about a minute. Host only: no USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the other lens
 #   hot     printing on in the settings file; a print stopped when the head gets hot.
@@ -18,6 +18,7 @@
 #   apps, home  Applications: a damaged program refused, the demo started and left: back to the camera, or to the launcher without camera.elf
 #   hidden  a program named .hidden: shown by its keys only, started, left; a file that is none stays out
 #   bare, flash  a card with only the demo: a restart when it is left; started as from the flash: camera.elf listed, the same restart
+#   again   the application in a flash image, started by the starter: back from a program without a restart, the message on the screen meanwhile
 #   films, short  a film with no picture and a file that is none; a recording that ends before its first picture
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
@@ -107,7 +108,7 @@ python3 $ROOT/emu/tools/mkfat32.py emu-out/card-hidden.img APPS/camera.elf=build
 $EMU --sd emu-out/card-hidden.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:UP:0.1 --key 6.3:UP:0.1 --key 6.6:DOWN:0.1 --key 6.9:DOWN:0.1 \
     --key 7.2:UP:0.1 --key 7.5:DOWN:0.1 --key 7.8:UP:0.1 --key 8.1:DOWN:0.1 --key 9:SHUTTER:0.2 --key 14:POWER:3 --key 21:SHUTTER:0.2 --seconds 24 \
     --shot 5.5:emu-out/hidden-not.png --shot 8.8:emu-out/hidden-shown.png --shot 23:emu-out/hidden-again.png > emu-out/hidden.log 2>&1 || true &
-# Leaving a program restarts the camera: with no camera.elf or launcher.elf on the card, and always for the application in the flash, which
+# Leaving a program restarts the camera with no camera.elf or launcher.elf on the card, and when the flash does not hold our application, which
 # lists camera.elf too. (The emulator's flash holds the stock firmware: that is what comes up.)
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-bare.img APPS/demo.elf=../demo/build/demo.elf > /dev/null
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-flash.img APPS/camera.elf=build/camera.elf APPS/demo.elf=../demo/build/demo.elf > /dev/null
@@ -115,6 +116,11 @@ $EMU --sd emu-out/card-bare.img --restart --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --
     --key 10:POWER:4 --seconds 18 > emu-out/bare.log 2>&1 || true &
 $EMU --sd emu-out/card-flash.img --from-flash --restart --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 5.5:DOWN:0.2 \
     --key 6:SHUTTER:0.2 --key 10:POWER:4 --seconds 18 --shot 5.2:emu-out/flash.png > emu-out/flash.log 2>&1 || true &
+python3 $ROOT/tools/flash_image.py --starter ../flashboot/installed/flashboot.elf build build/camera.elf emu-out/flash.bin > emu-out/flash-image.txt
+cp emu-out/card-bare.img emu-out/card-again.img
+$ROOT/emu/target/release/vpcemu --flash emu-out/flash.bin --sram-noise --guard-boot --restart --timer3 --te-ms 16.7 -v --sd emu-out/card-again.img \
+    --key 5:DOWN:0.1 --key 5.4:DOWN:0.1 --key 5.8:DOWN:0.1 --key 6.3:SHUTTER:0.2 --key 8:SHUTTER:0.2 --key 12:POWER:2.5 --seconds 17 \
+    --shot 13.9:emu-out/again-end.png --shot 14.9:emu-out/again-message.png --shot 16.5:emu-out/again.png > emu-out/again.log 2>&1 || true &
 # a film with no picture (a recording cut off at its start) and a file that is no film; a recording stopped before its first picture
 python3 ../apx/tools/check_resume.py make emu-out/whole.avi 2
 # cut just after the start of the frames' list: a header and no picture
@@ -152,6 +158,14 @@ expect home 'page applications' 'broken.elf not started: Damaged' 'starting demo
 expect hidden 'page applications' ' 1 applications' '1 hidden applications shown' 'starting demo.hidden' 'VPC-DEMO: MENU' 'back to the launcher' 'camera: build' 'page applications' ' 1 applications'
 expect bare '1 applications' 'starting demo.elf' 'watchdog control = 0x39' 'restarting from the flash' 'PSRM:'
 expect flash '2 applications' 'starting demo.elf' 'watchdog control = 0x39' 'restarting from the flash' 'PSRM:'
+expect again 'FLASHBOOT: program loaded' 'camera: build' '1 applications' 'starting demo.elf' 'VPC-DEMO: MENU' 'back to the launcher' 'camera: build'
+! grep -q 'restarting from the flash' emu-out/again.log || echo 'PROBLEM: again: the return was a restart'
+python3 - <<'P' || echo 'PROBLEM: again: no message on the screen'
+from PIL import Image
+box, end = (Image.open(f'emu-out/again-{n}.png').convert('L').crop((48, 104, 272, 136)) for n in ('message', 'end'))
+# the box: its frame white, its ground dark, and not what the program or its gauge showed
+assert min(box.crop((0, 0, 224, 1)).getdata()) > 200 and box.getpixel((3, 3)) < 40 and box.tobytes() != end.tobytes()
+P
 expect films 'play back: 2 files' 'MOV00002.AVI: Film vide' 'MOV00001.AVI: Film illisible'
 expect short 'recording MOV00001.AVI' 'MOV00001.AVI has no picture: removed'
 ! python3 $ROOT/emu/tools/mkfat32.py --list emu-out/card-short-after.img | grep -q 'MOV0' || echo 'PROBLEM: short: the empty film is still on the card'

@@ -120,6 +120,9 @@ const WITH_COMPUTER: [(Page, Picture, u8); 2] = [(Page::Usb, Picture::Usb, 4), (
 impl App {
     fn new() -> App {
         let origin = apps::origin();
+        if origin.shown {
+            jt5295::lcd::already_up();
+        }
         let board = Board::init();
         let photography = Photography::new();
         if !apx::battery::start() {
