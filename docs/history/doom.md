@@ -102,3 +102,34 @@ The same six views as above, on the camera, from RAM, means of two runs (volume 
 
 All nine levels ran to the end on the camera (`make TOUR=5`), without an error, 30 to 35 frames per second from E1M2 on, one audio underrun in 2 minutes. A saved game of the engine before loads (emulator). 98 KB
 are left for the heap; a screen capture over USB took 115 KB, and takes 78 KB for a picture of colour numbers now. Build `1c07ba67ecab4132`.
+
+**The original doom1.wad again** (2026-12-26). The build of `doom/image` (the fork's `doom1-wad`, `9791a63`) reads id Software's file, unmodified, in place of the converted `doom.wad`: `port/wad.c` and
+`port/wad_convert.c` do on the camera, while loading, what `GbaWadUtil` and `tools/pack_upstream.py` did on the computer. The engine tables which upstream's converter puts in the file (`infotables.cpp`)
+are compiled in. The file is recognised by its length, its number of lumps and the CRC-32 of its directory.
+
+Compared on the computer with the converted file: every map lump, sprite, flat, picture, music and palette is byte for byte the same; sides name the same textures; the columns of every wall texture are the same.
+Sounds are the file's samples at their own rate (11,025 Hz, one at 22,050) and no longer resampled to 13,379 Hz. **`pack_upstream.py` had a bug**, which this removes: it used texture numbers of
+the original list on the converted, shorter one, so some doors, switches and computer walls showed another texture's columns, on every level (`SW1STRTN` and `TEKWALL1` on E1M1, for instance).
+200 damaged files under the address sanitizer (the fork's `make check`): no error. In the emulator, the same six views are pixel for pixel those of the build before.
+
+On the camera, from RAM, volume at 1. Frames per second are for the whole picture; "before" is one run, "after" the mean of two:
+
+| | 3D view, before | 3D view, after | Frames per second, before | Frames per second, after |
+|---|---|---|---|---|
+| start | 21.2 ms | 21.7 ms | 33.5 | 33.0 |
+| wall | 9.8 ms | 10.4 ms | 50.4 | 50.1 |
+| pool | 16.9 ms | 17.2 ms | 35.2 | 34.8 |
+| hall | 8.9 ms | 9.7 ms | 49.9 | 49.5 |
+| yard | 20.2 ms | 20.4 ms | 29.0 | 28.6 |
+| zigzag | 19.7 ms | 19.9 ms | 29.0 | 28.8 |
+| mean | 16.1 ms | 16.5 ms | 35.9 | 35.5 |
+
+The cause of the difference is not established.
+
+| Loading | Start | E1M1 | E1M2 | E1M3 | E1M4 | E1M5 | E1M6 | E1M7 | E1M8 | E1M9 |
+|---|---|---|---|---|---|---|---|---|---|---|
+| before | 633 ms | 220 ms | 376 ms | 381 ms | 371 ms | 332 ms | 337 ms | 317 ms | 289 ms | 209 ms |
+| after | 617 ms | 407 ms | 688 ms | 689 ms | 640 ms | 528 ms | 599 ms | 520 ms | 386 ms | 324 ms |
+
+All nine levels ran to the end (`make TOUR=5`), 30 to 35 frames per second, no audio underrun in 2 minutes; one in each run of the six views. 137 KB are left for the heap, 98 before. Builds `1330613a3c7817ba`
+(tour) and `2d5a2c9e2d032e89` (one of the two runs of the views).

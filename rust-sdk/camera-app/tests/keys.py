@@ -94,7 +94,7 @@ with ThreadPoolExecutor(3) as pool:
     Card().save(Path(f'{S}/card-keys-none.img'))
     for name, files in [('card-keys-doom', {'KEYS.CFG': ''.join(f'{k}={v}\n' for k, v in OTHER.items()).encode()}), ('card-keys-doom-none', {})]:
         card = Card()
-        card.add(card.add(card.root, 'APPS'), 'doom.wad', Path('../../doom/image/build/doom.wad').read_bytes())
+        card.add(card.add(card.root, 'APPS'), 'doom1.wad', Path('../../doom/image/build/doom1.wad').read_bytes())
         for file, data in files.items(): card.add(card.root, file, data)
         card.save(Path(f'{S}/{name}.img'))
     if Path(f'{S}/card-keys-other.img').exists():

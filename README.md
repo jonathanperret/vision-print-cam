@@ -42,7 +42,7 @@ It is a close relative of two cameras that others had already explored, which th
 
 Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); two files of the third are copied in
 `tools/flash-reader/`, and three of [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, in `tools/apxtool/`. DOOM is built from
-[our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/upstream-2026).
+[our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/doom1-wad).
 
 ## Layout
 
@@ -119,15 +119,15 @@ disassembly from it.
 **Toolchain.** GNU binutils and a Rust compiler that goes through GCC, with a C library for the one program in C, built from their sources by `tools/build-toolchain.sh` in
 [a workflow](.github/workflows/rust-toolchain.yml) for macOS (arm64) and Linux (x86-64, arm64), or by you [on Linux](#on-linux). Those steps are all you need to build.
 
-**DOOM.** The web page has it to download, `doom.elf` and `doom.wad`. To build it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/upstream-2026), and launch it:
+**DOOM.** The web page has it to download, `doom.elf` and `doom1.wad`. To build it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/doom1-wad), and launch it:
 
 ```sh
 cargo vpc broker                               # the USB broker (asks for sudo), in its own terminal
-make -C doom/image                             # downloads the fork, makes build/doom.elf and doom.wad there (doom/image/README.md)
+make -C doom/image                             # downloads the fork, makes build/doom.elf, puts doom1.wad beside it (doom/image/README.md)
 cargo vpc launch doom/image/build/doom.elf
 ```
 
-The game data, all nine levels of the shareware episode, is in `doom.wad`: copy it to the folder `APPS` of the camera's memory card.
+The game data, all nine levels of the shareware episode, is id Software's `doom1.wad`: copy it to the folder `APPS` of the camera's memory card.
 The program also starts from the card: see
 [the launcher](rust-sdk/launcher/README.md). `cargo vpc build` makes the other programs' `NAME.elf` files.
 
@@ -150,7 +150,7 @@ printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md
 - The DOOM port is GPL v2, our changes to it too; so is the built image on the web page; the README of `doom/image/` points to the source.
 - The BootROM in `dumps/`, which the emulator has built in, and the stock flash image there are their makers': see [dumps/README.md](dumps/README.md).
 - `emu/web/camera.png` is a picture from Julien Dorra's Pocket Dimensional 1000 mock-up, not covered by our licence.
-- `doom.wad`, on the web page, is id Software's shareware DOOM data, converted, and `doom.elf` has its instrument table: covered by neither licence. See the README
+- `doom1.wad`, on the web page, is id Software's shareware DOOM data, unmodified, and `doom.elf` has its instrument table: covered by neither licence. See the README
   of `doom/image/`.
 - The small configuration tables copied from the stock firmware (screen initialisation, for instance) are
   facts about the hardware, published as the upstream projects publish theirs.

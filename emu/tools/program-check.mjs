@@ -34,7 +34,7 @@ const RUNS = [
     { name: "Key measurement, the second camera's keys", file: "rust-sdk/keymeasure/build/keys.elf", keys: "1:UP:6", values: "second", steps: [
         { at: 6, says: "KM NOTHING 133 133", lit: 1000, what: "reads UP as on that camera (it asks for no key: UP is what it finds)" }] },
     { name: "DOOM", file: "doom/image/build/doom.elf", keys: "4:SHUTTER:0.2 5:SHUTTER:0.2 6:SHUTTER:0.2 7:SHUTTER:0.2",
-        card: { "APPS/doom.wad": "doom/image/build/doom.wad" }, steps: [
+        card: { "APPS/doom1.wad": "doom/image/build/doom1.wad" }, steps: [
         { at: 3.9, says: "bytes always loaded", lit: 20000, what: "reads its data from the card and shows the title" },
         { at: 11, says: "E1M1: ", lit: 20000, what: "a new game loads the first level" }] },
 ];
