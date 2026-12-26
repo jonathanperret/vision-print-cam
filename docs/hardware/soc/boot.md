@@ -58,6 +58,39 @@ start; numbers are little endian. "Here": what to write for this camera's flash,
 | `0x04c` | | code called before loading, if flag 0 | [below](#code-before-the-load) |
 | `0x1fe` | 2 | `55 aa` | |
 
+**The least header for this camera's flash**, whole: sector 0 is these bytes and zeros everywhere else, and the program is in the sectors after it. Here a program of 2 sectors, loaded to on-chip RAM at `0x2000` and
+entered there:
+
+```
+000  00 00 02 00 42 4c 44 52  00 01 04 00 00 00 00 00      . . . . B L D R   0x009 = 01, flags 0x00a = 04: no sum
+010  00 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00
+020  00 20 00 00 01 00 00 00  02 00 00 00 00 20 00 00      load to 0x2000, from sector 1, 2 sectors, enter 0x2000
+030  00 00 00 00 00 00 00 00  00 08 00 00 0f c0 13 03      0x039 = 08: by DMA.  0x03c-0x03f: the commands, 03 = read
+040  05 00 00 00 00 00 00 00  00 00 00 00 00 00 00 00      the flash's clock divider
+050  00 … (zeros)
+1f0  00 00 00 00 00 00 00 00  00 00 00 00 00 00 55 aa      0x1fe: 55 aa
+200  the program's first sector
+```
+
+What each needs, and what happens without (F, in the ROM's code. The image above, and the lines on `BLDR`, the sum, `55 aa`, `0x03f`, `0x039` and `0x040`, were each run in an emulator that executes the ROM; **none on a camera**):
+
+| Bytes | Without them |
+|---|---|
+| `02 00` at `0x002` and `BLDR` at `0x004` | no header: the ROM takes the sector for a partition table if it ends with `55 aa`, finds no partition with one, and goes to its next source |
+| `0x009` = 1 | the fields are looked for elsewhere: with 0 the address to load to is at `0x010`, and so on |
+| bit 2 of `0x00a`, or the 512 bytes adding up to 0 | the header is passed over, and the next source has its turn |
+| **`55 aa` at `0x1fe`** (or at `0x00e`) | the same: passed over. With nothing valid in the flash or on a card the ROM ends in its USB loader, and the camera shows nothing |
+| **`0x03f` = `0x03`**, the read command | **not passed over**: the ROM sends the chip the command `00` in its place, loads whatever comes back and enters it. `0x03c`–`0x03e` are not used with a NOR chip once the header is read; write `0f c0 13` as the cameras do |
+| `0x039` = `0x08` | 0 there reads byte by byte and loaded the same in the emulator |
+| `0x040` = 5 | 0 there loaded the same in the emulator, which does not model the flash's clock: keep the cameras' 5 |
+| the four words at `0x020` | they are the program's |
+
+Bit 0 of `0x00a` is clear here, so no code of the header is called: a program for the PSRAM needs it set, and that code ([below](#code-before-the-load)). The cameras' own header has `0x05` there.
+
+**Before the ROM reads the header** it sends a flash, whatever its kind, three commands of a NAND chip (F, `0x1014c0`): `ff` (reset); `0f c0` (read the status), up to ten times while the answer says busy; and `13` with a
+page number if it still does. They are the ROM's own, the same values as the cameras' `0x03c`–`0x03e`, sent before any header is known. A NOR chip knows none of them, and what it answers does not matter:
+the ROM then reads sector 0 with `0x03` (M: this camera's NOR flash starts so at every power-on). Seen on the wires or in an emulator's log, they are not a fault of the image.
+
 - The fields from `0x038` to `0x03f` and `0x044` on are taken from a flash only; from a card only the divider is.
 - How the CRC-16 is computed is not known (the chip does it, register `0x9260`): leave bit 7 of `0x039` clear, as the cameras as sold do. Their program is not checked at all.
 - With `0x03` as the read command the ROM sends `0x03`, three address bytes, and reads: every NOR chip of this kind takes it.

@@ -170,13 +170,21 @@ In this order (M: the screen works after exactly this, on a camera whose pins we
 | Step | Write |
 |---|---|
 | 1 | clear bits 25 and 7 of `0x8840` |
-| 2 | the pins: `0x8348` bits 9:6 = 13. PC5–PC12 (mask `1fe0` of bank C) and PE1, PE2, PE4 (mask `0x16` of bank E): set in `0x8380`, outputs in `0x8040`, set in `0x8100`. PE3 (mask `8`): the same, as an input. PE2 is then still driven by the program through its level bit, bit 2 of `0x8010`, although its bit in `0x8110` is set like the others (F M) |
+| 2 | the pins: `0x8348` bits 9:6 = 13; then the bits of the table below. PE2 is then still driven by the program through its level bit, bit 2 of `0x8010`, although its bit in `0x8110` is set like the others (F M) |
 | 3 | `0xa804` = `00809f00`; `0xa808` = 6; `0xa80c` = `0x44`; `0xa810` = `090000ff`; `0x887c` = `0x28` |
 | 4 | `0xa814`, `0xa818`, … `0xa838` (ten registers), `0xa860`, `0xa864` = 0 |
 | 5 | `0xc804` = `f`; `0xc808`, `0xc80c`, `0xc814` = 0; `0xc81c` = `0x707`; `0xc824` = 0; `0xc838` = `0x4000`; `0xc83c`, `0xc840`, … `0xc878` (sixteen registers) = 0 |
 | 6 | the 40 filter words to `0xc880`, `0xc884`, … `0xc91c` |
 | 7 | `0xa800` = `0x11` |
 | 8 | the panel: its reset line, then its commands as single bytes ([../camera/screen.md](../camera/screen.md#set-up)) |
+
+The pins of step 2. **Each bank has its own registers**, at the address of [bank A's](gpio.md#registers-of-a-bank) + 8 for bank C and + `0x10` for bank E:
+
+| Pins | Mask | In use: set | Direction: clear for an output, set for an input | Peripheral: set |
+|---|---|---|---|---|
+| PC5–PC12, the eight data lines | `0x1fe0` | `0x8388` | `0x8048`: clear | `0x8108` |
+| PE1, PE2, PE4, outputs | `0x16` | `0x8390` | `0x8050`: clear | `0x8110` |
+| PE3, the TE line, an input | `0x08` | `0x8390` | `0x8050`: set | `0x8110` |
 
 The filter words: 0 to 15 and 24 to 39 are `0x40000000` and `0x00000000` by turns, beginning with `0x40000000`; 16 to 23 are
 
