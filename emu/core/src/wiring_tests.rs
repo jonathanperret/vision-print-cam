@@ -717,3 +717,22 @@ fn the_sensor_sends_pictures_once_its_timing_registers_are_set_and_the_latch_cle
     assert_eq!(e.spr_read(0xb00c) & 2, 0);
     assert!(said(&e, "the sensor's clock or data pins are not set up"));
 }
+
+/// A program file that breaks a rule of the format is refused with the rule's name: here a piece linked for on-chip RAM, and pieces whose
+/// places in the file and addresses differ modulo 512.
+#[test]
+fn a_refused_program_file_is_told_which_rule_it_breaks() {
+    let good = file("images/demo.elf");
+    let refusal = |change: &dyn Fn(&mut Vec<u8>)| {
+        let mut bad = good.clone();
+        change(&mut bad);
+        launch::load(&mut Emu::new(Heard::default()), &bad, &mut |_| ()).unwrap_err()
+    };
+    // the first PT_LOAD is the second program header, at 52 + 32: p_vaddr at +8, p_paddr at +12
+    let onchip = refusal(&|f| (f[84 + 8..84 + 12].fill(0), f[84 + 12..84 + 16].fill(0)).0);
+    assert!(onchip.contains("outside the RAM chip"), "{onchip}");
+    let shifted = refusal(&|f| (f[84 + 8] ^= 4, f[84 + 12] ^= 4).0);
+    assert!(shifted.contains("modulo 512"), "{shifted}");
+    let entry = refusal(&|f| f[24..28].copy_from_slice(&0x0230_0000u32.to_le_bytes()));
+    assert!(entry.contains("entry address is not in"), "{entry}");
+}

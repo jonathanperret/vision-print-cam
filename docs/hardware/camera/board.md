@@ -25,7 +25,7 @@ No infrared part, no radio, no accelerometer and no second chip with a program a
 
 | Pin | Direction | What | Active | Known |
 |---|---|---|---|---|
-| PA0, PA1, PA2 | the SD block's | card (PA1 input, PA2 output) | | M |
+| PA0, PA1, PA2 | the SD block's | card, on one data line. The block drives them once routed; only the direction bits of PA1 (input) and PA2 (output) are written, PA0's is left as it is, and all three get a pull-up (F, M). **Which of the three is the clock, the command and the data is not known**: the block decides, and nothing read or measured tells them apart. By the directions PA2 is probably the clock and PA1 the data (I) | | M, ? |
 | PA3 | output | **printer motor** | | M |
 | PA6 | input | print head temperature, ADC channel 1 | | M |
 | PA7 | both | **paper sensor** (0 = paper; valid only with PB6 high); **blue of the status LED** (1 = lit); **UART** output, as the BootROM routes it | | M |

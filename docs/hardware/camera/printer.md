@@ -89,7 +89,7 @@ During a photo of 512 lines the thermistor went from 806 to 752 (M).
 
 - **A camera's original firmware leaves PA9 high**: a program loaded over USB after it must drive it low before anything else (M).
 - Paper jams, an open cover and a stuck motor are not seen by anything.
-- Nothing else runs meanwhile: no USB, no sound; the watchdog must be fed. Let the screen finish its picture and the UART its text first.
+- Nothing else runs meanwhile: no USB, no sound; the watchdog must be fed. **A feed starts a stopped watchdog** ([soc/clocks-power.md](../soc/clocks-power.md#watchdog)): a program that had stopped it must stop it again after the job (`5500` to `0x880c`), or go on feeding it, else the camera restarts some seconds later. Let the screen finish its picture and the UART its text first.
 - Paper width, dots to the millimetre and the head's type are not known.
 
 **Sources.** [The print of a photo, measured](../../../re/printer/photo-print.md); the steps before it: [1](../../../re/printer/printer1.md), [2](../../../re/printer/printer2.md), [3](../../../re/printer/printer3.md), [4](../../../re/printer/printer4.md).

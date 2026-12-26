@@ -108,8 +108,10 @@ may read it.
 - Right after the ELF header (52 bytes): the program headers, then one note, which is the first program header's (`PT_NOTE`). All of this lies in the first 512 bytes.
 - The other program headers, 1 to 8 of them, are `PT_LOAD`: pieces by rising address and rising place in the file, without overlap. `p_filesz` bytes come from the file, the rest up
   to `p_memsz` is cleared; `p_paddr` equals `p_vaddr`. Nothing else is loaded or cleared.
+- **Every piece lies in the RAM chip**, `0x02000000` to `0x023fffff`, all of its `p_memsz` included. A file linked for on-chip RAM (a boot image's first part, for one) is not a program file: it goes in a
+  [boot image](#2-from-a-memory-card) instead.
 - A piece's place in the file and its address are equal modulo 512, so that whole sectors of a card go straight to their place.
-- `e_entry` lies in the part of a piece that comes from the file.
+- `e_entry` is a multiple of 4 and lies in the part of a piece that comes from the file.
 - The note: name `VPCAM`, type 1, 48 bytes: format version (1, four bytes), board (16 bytes, `vision-211646` and zeros), a build number as text (24 bytes, zeros after it), CRC-32.
   The CRC-32 (zlib's) is of all the bytes from the start of the file up to it, then of the `p_filesz` bytes of each piece in order.
 
