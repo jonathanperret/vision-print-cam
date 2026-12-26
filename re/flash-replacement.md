@@ -65,10 +65,12 @@ Dorra's own starter did start from the flash on another 211646.
   lies over code that the stock firmware runs.
 - **The starter** reads the program at 18 MHz while the screen starts, and once more at 6 MHz if the checksum is wrong. 18 MHz has been tried on
   the camera with chip `5e4015` only; blocks of 32 KB as the starter asks for, 20 readings of 327 KB without a wrong byte.
-- **How it starts** (`flashboot/src/main.rs`, `Start`): POWER held: the face, and a ring that is full one second after power-on; let go before, the eye closes and
-  the camera goes off. The cable: the face, no ring; **BACK held then leads to the USB loader**. The clock's alarm (the chip's bit, and an alarm that is set), or a restart of a camera that was on: no face, and no wait for POWER.
+- **How it starts** (`flashboot/src/main.rs`, `Start`): POWER still held when it looks: the face, and the camera is on; let go before, it goes off
+  and has shown nothing. The cable: the face too; **BACK held then leads to the USB loader**. The clock's alarm (the chip's bit, and an alarm that is set), or a restart of a camera that was on: no face, and no wait for POWER.
   A program that is damaged or missing: the USB loader. There is no way to the stock firmware any more.
-- **The program finds the screen on** (`rt::starter_shows`, r8 bit 31); the camera application's menu opens out of the eye.
+- **The starter in the camera is an older one**: a ring fills while POWER is held, for one second, and only then does the program start. The one above has only been run in the emulator: the menu
+  whole at 1.38 s there, 2.20 s with the older one and its application.
+- **The program finds the screen on, its variables cleared and the panel's period measured** (r8 bits 31 and 29:20, `rt::starter_shows`, `rt::starter_period`), and does none of that again; the camera application's menu opens out of the eye.
 - **The installer** goes from 1 to 2 in two runs: program, starter, the jump; then, once BACK while plugging in has been seen to work, the count. In layout 2
   it writes the program only; stopped in the middle, the starter goes to the USB loader. It does not replace a starter of layout 2 by another.
 - In the emulator, from power-on with POWER held: first picture at 0.5 s, the program entered at 1.5 s.

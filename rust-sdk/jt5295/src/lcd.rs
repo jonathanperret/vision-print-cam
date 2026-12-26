@@ -95,6 +95,7 @@ static LCD: Global<Lcd> = Global::new(Lcd {
 /// What [`stay_lit`] and [`already_up`] asked for.
 static STAY_LIT: Global<bool> = Global::new(false);
 static ALREADY_UP: Global<bool> = Global::new(false);
+static KNOWN_PERIOD: Global<Option<u32>> = Global::new(None);
 
 pub fn state() -> State {
     LCD.get().state
@@ -279,6 +280,11 @@ pub fn stay_lit() {
 /// program's first, and takes no time.
 pub fn already_up() {
     ALREADY_UP.set(true);
+}
+
+/// Whoever ran before has measured the panel's period, in ticks: the next [`set_te_sync`] only waits for one event.
+pub fn period_known(ticks: u32) {
+    KNOWN_PERIOD.set(Some(ticks));
 }
 
 /// Milliseconds: the reset line high, low, high again, then after "out of sleep" and after "on".
@@ -730,6 +736,9 @@ pub fn set_te_sync(on: bool) -> bool {
     }
     fixed::write::<0xa800>(0x31);
     let period = te_event().and_then(|first| {
+        if let Some(known) = KNOWN_PERIOD.get() {
+            return Some((known, first));
+        }
         let mut last = first;
         for _ in 0..4 {
             service::waiting(); // the speaker: this takes 60 ms and more
@@ -744,5 +753,6 @@ pub fn set_te_sync(on: bool) -> bool {
         l.te_misses = 0;
         l.te.enabled = true;
     });
+    KNOWN_PERIOD.set(None); // once: a panel started anew is measured
     true
 }

@@ -280,8 +280,9 @@ extern "C" fn kernel_returned_to() -> ! {
         }
         (k.cluster, k.size, k.returned) = (record.cluster, record.size, true);
         leave(k, unplugged);
-        // as the starter does: `SPIB`, and the PMIC's control word, which says whether the clock's alarm has come
-        unsafe { kernel_jump(record.stack, k.program.header.entry, 0x5350_4942, fixed::read::<0x88e0>()) }
+        // as the starter does: `SPIB`, and the PMIC's control word, which says whether the clock's alarm has come;
+        // without the bits from 20 on, where the starter says that its face is on the screen (jt5295, rt.rs)
+        unsafe { kernel_jump(record.stack, k.program.header.entry, 0x5350_4942, fixed::read::<0x88e0>() & 0xf_ffff) }
     }
     // As in the file, which it is about to be compared with.
     unsafe { addr_of_mut!(RECORD).write_volatile(Record::EMPTY) };

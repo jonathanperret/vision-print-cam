@@ -463,7 +463,15 @@ fn start_controller() {
     spr::update(0x8850, 0x0b00_0000, 0x0300_0000);
     spr::clear(0x8844, 1);
     wr(POWER, rd(POWER) & !SOFT_CONNECT);
-    time::delay_ms(100);
+    // for the computer to see the camera go; there is nothing to go when the flash's starter has just switched it on: it shows its face then only,
+    // not after a reset
+    #[cfg(feature = "rt")]
+    let was_on = !crate::rt::starter_shows();
+    #[cfg(not(feature = "rt"))]
+    let was_on = true;
+    if was_on {
+        time::delay_ms(100);
+    }
     spr::clear(0xd840, 1);
     spr::write(0xd804, 31);
     let end = time::Deadline::after_ms(1000);

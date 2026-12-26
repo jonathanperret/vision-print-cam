@@ -55,10 +55,10 @@ wait
 
 has held 'started by Held'
 has held 'VPC-DEMO: MENU'
-has early 'POWER let go: off'
-has early 'power-off sequence sent'
-never early 'to the program'
+has early 'VPC-DEMO: MENU'
 has tapped 'POWER let go: off'
+has tapped 'power-off sequence sent'
+never tapped 'FLASHBOOT: screen'
 never tapped 'to the program'
 has plugged 'started by Alone'
 has plugged 'VPC-DEMO: MENU'

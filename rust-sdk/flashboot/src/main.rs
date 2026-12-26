@@ -6,7 +6,7 @@
 //! They copy the rest to 0x02380000 and enter it.
 //!
 //! What happens then depends on how the camera was started:
-//!   POWER held       the eye opens and a ring fills while the key stays down; let go before the ring is full, the camera goes back to sleep
+//!   POWER held       the eye opens. Let go before this program looks, a tap: the camera goes off again and has shown nothing
 //!   the cable        the eye opens by itself. BACK held: the BootROM's USB loader, for a program that does not start
 //!   a reset          likewise
 //!   the alarm        nothing is shown, the program starts as soon as it is there
@@ -167,12 +167,8 @@ fn loader() -> ! {
     loop {}
 }
 
-/// How long POWER is held, from the start of this program; it has been down for a moment by then.
-const HOLD: u32 = time::ms(1000);
-/// Without a finger on POWER the eye opens in this time.
+/// The eye opens in this time, about what the program takes to come.
 const WAKE: u32 = time::ms(350);
-const JUMP: u32 = time::ms(160);
-const SLEEP: u32 = time::ms(300);
 
 /// Which key is down: three readings alike, 5 ms apart, since the ladder passes other keys' values while it changes.
 #[derive(Clone, Copy)]
@@ -181,12 +177,10 @@ struct Finger {
     last: Option<Key>,
     times: u32,
     down: Option<Key>,
-    /// POWER has been let go since the start.
-    let_go: bool,
     /// BACK has been seen.
     back: bool,
 }
-static FINGER: Global<Finger> = Global::new(Finger { next: 0, last: None, times: 0, down: None, let_go: false, back: false });
+static FINGER: Global<Finger> = Global::new(Finger { next: 0, last: None, times: 0, down: None, back: false });
 
 fn feel() {
     let now = time::ticks();
@@ -200,7 +194,6 @@ fn feel() {
         f.last = key;
         if f.times >= 3 {
             f.down = key;
-            f.let_go |= key != Some(Key::Power);
             f.back |= key == Some(Key::Back);
         }
     })
@@ -270,15 +263,12 @@ struct Face {
     /// The face is drawn, and which of the two pictures have it in its usual size.
     ready: bool,
     usual: [bool; 2],
-    /// The time that drawing the last picture took.
-    drawing: u32,
 }
 impl Face {
     fn show(&mut self, look: &splash::Look) {
         const ORDER: splash::Order = splash::Order::Panel;
         // SAFETY: the picture before this one may still be on its way to the screen; this is the other.
         let [one, two, face] = unsafe { &mut (*&raw mut PICTURES).0 };
-        let start = time::ticks();
         if !self.ready {
             splash::draw_face(face, ORDER, 256);
             one.copy_from_slice(face);
@@ -292,7 +282,6 @@ impl Face {
             splash::draw(px, ORDER, look);
         }
         self.usual[self.next] = look.size == 256;
-        self.drawing = time::ticks().wrapping_sub(start);
         while lcd::state() == lcd::State::Busy {
             service::poll();
         }
@@ -334,7 +323,7 @@ fn off() -> ! {
 pub extern "C" fn main() -> i32 {
     // jt5295's start has switched the supplies on already, before anything else, and noted whether the clock's alarm was pending, which that
     // clears: the program is told in r8, the PMIC's control word with that bit as it was.
-    let power = spr::read(0x88e0) & !(2 | rt::SCREEN_LIT) | if cold::alarm_at_start() { 2 } else { 0 };
+    let power = spr::read(0x88e0) & !(2 | rt::SCREEN_LIT | rt::PERIOD_MOST << rt::PERIOD_AT) | if cold::alarm_at_start() { 2 } else { 0 };
     let supplies = pmic::enable_supplies();
     console::init();
     if cfg!(feature = "from-ram") {
@@ -350,32 +339,14 @@ pub extern "C" fn main() -> i32 {
     if start == Start::Touched {
         off()
     }
-    let mut face = Face { next: 0, shown: 0, ready: false, usual: [true; 2], drawing: 0 };
+    let mut face = Face { next: 0, shown: 0, ready: false, usual: [true; 2] };
     let lit = !matches!(start, Start::Alarm | Start::Again) && lcd::start_quickly();
-    let (held, let_go, back) = (start == Start::Held, || FINGER.with(|f| f.let_go), || FINGER.with(|f| f.back));
+    let back = || FINGER.with(|f| f.back);
     if lit {
         println!("FLASHBOOT: screen, ticks {}", time::ticks());
-        // the ring starts empty with the first picture and is full when the key has been down long enough
-        let ticks = if held { HOLD.saturating_sub(time::ticks()).max(WAKE) } else { WAKE };
-        let reached = core::cell::Cell::new(0);
-        let look = |t| {
-            reached.set(t);
-            splash::Look { ring: held.then_some(t), ..splash::waking(t) }
-        };
-        if !face.play(ticks, look, || if held { !let_go() } else { !back() }) && held {
-            let from = reached.get();
-            face.play(SLEEP, |t| splash::waking(from * (256 - t) >> 8), || true);
-            off()
-        }
-    } else if held {
-        while time::ticks() < HOLD {
-            wait(1);
-            if let_go() {
-                off()
-            }
-        }
+        face.play(WAKE, |t| splash::Look { ring: None, ..splash::waking(t) }, || !back());
     }
-    println!("FLASHBOOT: awake, {} pictures, {} ticks to draw one, ticks {}", face.shown, face.drawing, time::ticks());
+    println!("FLASHBOOT: awake, {} pictures, ticks {}", face.shown, time::ticks());
     while !Loading::over() && !back() {
         wait(1);
     }
@@ -386,7 +357,6 @@ pub extern "C" fn main() -> i32 {
     match Loading::result() {
         Ok(entry) => {
             if lit {
-                face.play(JUMP, if held { splash::jump } else { |_| splash::AWAKE }, || true);
                 // the last picture has to be whole on the screen
                 while lcd::state() == lcd::State::Busy {
                     service::poll();
@@ -396,13 +366,18 @@ pub extern "C" fn main() -> i32 {
             // the sensors' supply has had its time when the program starts, however quickly it was loaded
             cold::sensors_ready();
             println!("FLASHBOOT: to the program, entry {entry:08x}, ticks {}", time::ticks());
-            let lit = lit && lcd::state() == lcd::State::Ready;
+            let shown = if lit && lcd::state() == lcd::State::Ready {
+                let period = lcd::te_info().period_ticks;
+                rt::SCREEN_LIT | if period <= rt::PERIOD_MOST { period << rt::PERIOD_AT } else { 0 }
+            } else {
+                0
+            };
             // The UART, the flash's pins, the ADC, the exception slots, the watchdog, as they were.
             end::stop_at_once();
             jt5295::watchdog::stop();
             // SAFETY: loaded and checked just now. r7 = 'SPIB': from the flash. r8: the PMIC's control word as it was before anything
-            // here wrote to it, and whether the face is on the screen.
-            unsafe { enter(entry, rt::loader_stack(), rt::FROM_FLASH, power | if lit { rt::SCREEN_LIT } else { 0 }) }
+            // here wrote to it, whether the face is on the screen, and the panel's period.
+            unsafe { enter(entry, rt::loader_stack(), rt::FROM_FLASH, power | shown) }
         }
         Err(why) => {
             println!("FLASHBOOT: {why}");

@@ -67,6 +67,9 @@ pub const FROM_FLASH: u32 = 0x5350_4942;
 /// With it, in r8, a bit that SPR 0x88e0 does not have: the starter has left the screen on, as [`crate::lcd::already_up`] wants it, showing
 /// `splash::AWAKE`.
 pub const SCREEN_LIT: u32 = 1 << 31;
+/// And there too, the panel's period as the starter has measured it, in ticks (0: it has not): ten bits from here on.
+pub const PERIOD_AT: u32 = 20;
+pub const PERIOD_MOST: u32 = 0x3ff;
 
 /// The stack pointer, the return address, r7 and r8 at the entry. Not cleared with the other variables.
 #[unsafe(no_mangle)]
@@ -77,6 +80,10 @@ static mut entry_context: [u32; 4] = [0; 4];
 pub(crate) fn power_word_of_starter() -> Option<u32> {
     let [_, _, from, word] = unsafe { (&raw const entry_context).read_volatile() };
     (from == FROM_FLASH).then_some(word)
+}
+/// The panel's period, if the starter has measured it: for [`crate::lcd::period_known`].
+pub fn starter_period() -> Option<u32> {
+    power_word_of_starter().map(|word| word >> PERIOD_AT & PERIOD_MOST).filter(|&period| period != 0)
 }
 
 /// The stack pointer of whoever started the program: the loader wants it back, and the launcher gives it to the next one.
@@ -118,15 +125,17 @@ extern "C" fn rt_start() -> ! {
     // Before all else, the variables included: a camera switched on by its clock's alarm has no finger on POWER to keep it on.
     let power = cold::power();
     unsafe {
+        // before the stack is painted: 50 ms without them
+        cache::enable();
         let here = 0u32;
         let (mut p, end) = (&raw mut __stack_bottom, &raw const here as usize - 512);
         while (p as usize) < end {
             p.write_volatile(PAINT);
             p = p.add(1);
         }
-        cache::enable();
         let mut p = &raw mut __bss_start;
-        while (p as usize) < &raw const __bss_end as usize {
+        // (the starter that leaves the screen on has cleared them, and written that back: 60 ms for the camera application's)
+        while !starter_shows() && (p as usize) < &raw const __bss_end as usize {
             p.write_volatile(0);
             p = p.add(1);
         }

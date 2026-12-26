@@ -141,6 +141,9 @@ impl App {
         if origin.shown || opening {
             jt5295::lcd::already_up();
         }
+        if let Some(period) = jt5295::rt::starter_period().filter(|_| opening) {
+            jt5295::lcd::period_known(period);
+        }
         let board = Board::init();
         let photography = Photography::new();
         if !apx::battery::start() {
