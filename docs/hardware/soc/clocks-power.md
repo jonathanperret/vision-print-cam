@@ -65,7 +65,7 @@ Blocks count their dividers from 144 MHz: change the clock first, then set them 
 | 2 | rotation engine |
 | 3 | flash clock |
 
-(F.) The other bits are unknown. Timer 0's gate must stay open: it is the clock.
+(F.) The other bits are unknown. **No gate is known for the UART, the I2C, the GPIO or the copy channels**: they work with nothing opened (M), and no code opens one for them (F). Timer 0's gate must stay open: it is the clock.
 
 **After a reset some gates are open** (F, from what the code that runs first does without opening them; the two registers were never read then). The BootROM never writes `0x8840`, and of `0x8844` only clears bit 0, for USB; yet it reads the flash (M) and has code to read the card. So bit 20 of `0x8840` and bit 3 of `0x8844` are open, and probably bit 22. The first code of the cameras as sold talks to the power chip without opening bit 17, which is therefore open too, but opens bit 29 before it uses the ADC. **A program should still open each gate it needs**: whatever ran before it may have closed them.
 

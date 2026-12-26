@@ -184,6 +184,9 @@ impl<H: Host> Emu<H> {
         if self.verbose > 0 {
             elog!(self, "JPEG decode: {}x{} 4:2:{} from {:08x} bit {} to {}x{} pitch {} at {:08x}/{:08x}", w, h, if rows == 2 { 0 } else { 2 }, data, first_bit, ow, oh, pitch, y_out, vu_out);
         }
+        if select & 7 != 2 && self.log_once(82, select & 7) {
+            elog!(self, "JPEG decode: the first component's horizontal sampling is given as {} (c04c bits 2:0), not 2: never tried on the camera, and decoded here as 2, so the picture is wrong for a 4:4:4 file", select & 7);
+        }
         if w == 0 || h == 0 || ow == 0 || oh == 0 || w > 4096 || h > 4096 || ow > 4096 || oh > 4096 || pitch < ow {
             elog!(self, "JPEG decode: sizes not understood");
             return None;

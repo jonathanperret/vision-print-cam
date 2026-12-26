@@ -789,6 +789,18 @@ fn a_buffer_off_its_multiple_is_said_and_used() {
     assert_eq!(e.host.log.len(), lines);
 }
 
+/// Text sent without an end of line is shown at the end of the run.
+#[test]
+fn the_uart_shows_an_unfinished_line_at_the_end() {
+    let mut e = launched();
+    for (register, value) in [(0x8340, 0xc0), (0x8100, 0x80), (0x9080, 0x10)] {
+        e.spr_write(register, value);
+    }
+    b"no end".iter().for_each(|&c| e.spr_write(0x9088, c as u32));
+    assert!(e.host.uart.is_empty());
+    e.uart_flush();
+    assert_eq!(e.host.uart, ["no end"]);
+}
 /// The alarm's time reads back with command 50 what command 51 wrote.
 #[test]
 fn the_alarm_reads_back() {

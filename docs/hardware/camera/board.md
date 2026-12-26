@@ -42,7 +42,7 @@ No infrared part, no radio, no accelerometer and no second chip with a program a
 | PD2–PD9, PD11, PD12, PD14 | input | sensor data and sync | | M |
 | PD10 | output | sensor clock, 24 MHz | | M |
 | PD13 | output | I2C clock; **print head clock** | | M |
-| PD15 | both | I2C data; **print head data** | | M |
+| PD15 | both | I2C data (its direction bit set to input for the I2C; the block drives it all the same: [soc/i2c.md](../soc/i2c.md)); **print head data** (an output then) | | M |
 | PE1 | the screen's | screen: write | low pulse | M · [screen](screen.md#reading-back) |
 | PE2 | output | screen: command (0) or data (1) | | M |
 | PE3 | input | screen's tearing line | | M |

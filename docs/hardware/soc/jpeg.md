@@ -31,7 +31,7 @@ Tables, in the on-chip memory at `0x66400`:
 
 | From | Bytes | What |
 |---|---|---|
-| +0, +64 | 64 each | the two quantizers, in the file's order |
+| +0, +64 | 64 each | the two quantizers: the 64 bytes of each as they stand in the file's `DQT` segment, which is zigzag order; not reordered |
 | +256 + 32 j | 2 x 16 | table j: first code of each length |
 | +384 + 16 j | 16 | table j: number of symbols before each length |
 | +448, +460 | 12 | symbols of DC tables 0 and 1 |
@@ -42,7 +42,7 @@ so far, then code = (code + number of codes of this length) x 2. Clear the 796 b
 
 | Register | Value |
 |---|---|
-| `0xc000` | `60000023`; with bit 16 set when the first component's vertical sampling is 1 (4:2:2, 4:4:4) |
+| `0xc000` | `60000023`; with bit 16 set when the first component's vertical sampling is 1 (4:2:2). A 4:4:4 file, whose first component has horizontal sampling 1, was never given to the block: see `0xc04c` |
 | `0xc004` | 0 |
 | `0xc00c` | width << 16, height, of the file's picture |
 | `0xc010`, `0xc014` | where the result goes: the plane of brightness (Y), the plane of colour (VU pairs), which may follow it |
@@ -82,6 +82,9 @@ ratio = e << 18 | ((r << 16) + t - 1) / t
 
 Set `20000063` in `0xc000`: it goes. Wait for bit 6 of `0xc040`; an error is any of `3120`. Then set bit 7 of `0xc000`; `0xc000` = 0; `0xc0b0` = `ffc`; `0xc010`, `0xc014`, `0xc020`, `0xc024` = 0.
 
+**The result** is an NV21 picture in rows, not in blocks: at `0xc010` the plane of brightness, one byte a pixel, each line starting the number of bytes given in the low half of `0xc0c0` after the one before; at
+`0xc014` the plane of colour, half as many lines, the same distance apart, each a row of pairs V, U for two pixels across and two lines down. For a file of 4:2:2 the block halves the colour's lines itself (M).
+
 (M: files of this camera and of others decode this way, to their own size and smaller.)
 
 **The block has no end of input**: check first that the data ends in `ff d9`, else it reads on; and leave 64 bytes of zeros after it.
@@ -105,12 +108,12 @@ files open everywhere (M). After the reset above, in this order:
 | `0xc07c`, `0xc080` | `10000` |
 | `0xc03c` | `80000055` |
 | `0xc0b0` | `ffffffff` |
-| `0xc030` | `03000258` |
+| `0xc030` | `03000258` (F: the value the cameras as sold write; what it means is not known) |
 | `0xc010` | where the file goes |
 | `0xc014` | its end (room in bytes, a multiple of 32, added to the start), with bits 29:28 set |
 | `0xc020`, `0xc024` | the picture: plane of brightness, plane of colour (NV21, lines a multiple of 32 bytes apart) |
 
-Set bit 8 of `0xc000`, then write 8 to `0xc0a4`, then **`320`** (800 in decimal) to `0xc0a4` (F M). Wait for bit 6 of `0xc040`; an error is any of `89` with bit 6 clear, or any of `3120`. `0xc01c` is the end of the file, rounded up to 8 bytes:
+Set bit 8 of `0xc000`, then write 8 to `0xc0a4`, then **`320`** (800 in decimal) to `0xc0a4` (F M). Read `0xc040` again and again until bit 6 is set: done. It has failed if at any reading one of bits 13, 12, 8 or 5 is set (mask `3120`), or if one of bits 7, 3 or 0 (mask `89`) is set while bit 6 is still clear; give the wait an end as well. `0xc01c` is the end of the file, rounded up to 8 bytes:
 look back up to 7 bytes for `ff d9`. The block writes the header too. Then stop it as after a decode.
 
 Three overlays can be put on the picture while it is encoded, `0xc050`–`0xc074`, to stamp a date for one (F, I; not tried, their registers not worked out).

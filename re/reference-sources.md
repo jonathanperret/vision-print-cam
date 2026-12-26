@@ -17,6 +17,19 @@ What was added to the reference the same day, and where it was read:
 | The header's bytes `0x38`–`0x4b`, the header's code | flash `0x00`–`0xbf`; the ROM's `0x100478` |
 | The panel's commands | flash `0x7e884`; equal to `PANEL` in `rust-sdk/jt5295/src/lcd.rs` but for `21` |
 | The screen's pins and fixed registers, the 40 filter words | `rust-sdk/jt5295/src/lcd.rs`; the eight words at stock `0x0206ad54` |
+| A sector written to a card, the bit that makes a transfer a sending, the end of a transfer | stock `0x0205c814` (send: `0x9890`, bit 15, `0x9894`, bits 4 and 5 of `0x9884`), `0x0205c7c0` (receive: bit 4), `0x02036500` (write), `0x0203647c` (command 12, then `0x0205c84c`: bit 1 of `0x9880`, bit 20), `0x020363e0` (command 13 until `& 1e00` is `800`), `0x0205c96c` (bits 22:21, bit 16); kinds of reply `0x0205c5a8`; command 41's argument `0x020367b0`–`0x020367d8` |
+| The JPEG encoder's code entries | the table at stock `0x0206a364` (flash `0x6c564`), copied by `0x0202c87c`: all 348 entries are `(length − 1) << 12 \| code & fff` |
+| The I2C's four steps, no "done" after a start | stock `0x0202b68c` (start), `0x0202b734` (send), `0x0202b784` (receive), `0x0202b6a8` (stop), a read at `0x020333c0`; the set-up, PD15 an input, `0x0202b588` |
+| What the watchdog reads | [soc/watchdog-power.md](soc/watchdog-power.md), on another camera |
+| The scaler's two sizes | stock `0x0202eec8` |
+| The header's sector at `0x4f84`, the code that reads from it | the ROM's `0x1005a0` and `0x1006b0`; tried in the emulator only, from the flash and from a partition of a card (`emu/core/src/bootrom_tests.rs`) |
+| The data cache's start, the range commands with no wait | stock `0x0202733c` (data cache), `0x02027380` (instruction cache), `0x020273c4`, `0x02027440`, `0x020274bc` (ranges of `0x180c`, `0x1814`, `0x1804`); `0x1810` at `0x020275d4` |
+| Where the "in use" bit is set | stock `0x0203300c` (sets `0x8380`, clears `0x8100`), `0x020330b4` (clears both), the I2C's set-up `0x0202b5b4`, the screen's `0x02030a2c`; no write of `0x8380` in the bootstrap or the ROM |
+| The microphone's stage, with the screen's reset bit in it | stock `0x0202c5d8`: `1000`, then `2c1f` |
+| The card's pins | [sd-pins.md](sd-pins.md): stock `0x0205c39c`; the ROM's table `0x10670c` |
+| The packer read backwards | [compositor.md](compositor.md): stock `0x020350a8`; the bytes' order within a word was seen in the emulator's model only |
+| The alarm is written and never read | the callers of stock `0x0202a854` and `0x0202a8dc` (`re/calls.py`): `51` with four bytes, no `50` |
+| The traps of the assembler | tried with binutils 2.42 on 2026-12-26 |
 | The sensor table | flash `0x7f6bc`, 349 pairs, equal to `STK39_TABLE` in `rust-sdk/apx/src/stock_tables.rs` |
 | The sensor input's 24 filter words | flash `0x7e704` |
 | The JPEG block's 40 filter words, `0xc04c`, the ratios, 800 to `0xc0a4` | `rust-sdk/apx/src/jpeg/hw.rs`; stock immediates near `0x0203195c`, `0x02031fb4`, `0x0203264c`; `l.addi r4,r0,800` at `0x02032900` and `0x02032b10` |

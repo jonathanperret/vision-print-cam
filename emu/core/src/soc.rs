@@ -598,6 +598,14 @@ impl<H: Host> Emu<H> {
         }
         true
     }
+    /// The UART's text is shown line by line: this shows what was sent since the last end of line, for the end of a run.
+    pub fn uart_flush(&mut self) {
+        if self.uart_n != 0 {
+            let now = self.now_ps();
+            self.host.uart_line(now, &self.uart_line[..self.uart_n]);
+            self.uart_n = 0;
+        }
+    }
     /// A byte written to the UART's data register. It is sent if the UART is on (0x9080 bit 4), and leaves the chip if its output has a
     /// pin: PA7 on this camera. Text that has no pin is shown all the same, since our programs send theirs that way for the emulator, unless
     /// `uart_pin_only`.

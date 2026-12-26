@@ -30,6 +30,13 @@ limit: .word 0x023fffff
 text: .ascii "hello\n"
 ```
 
+**Traps of the GNU tools** (seen with binutils 2.42):
+
+- `l.ori` and `l.andi` take 16 bits, and **the assembler cuts a longer constant to its low 16 bits without a word**: `l.ori r3,r3,0x01000000` assembles as `l.ori r3,r3,0`. Build a 32-bit constant with `l.movhi` and
+  `l.ori`, or with `hi()` and `lo()`, and set or clear a high bit through a second register.
+- `l.andi` extends its 16 bits with zeros, so it always clears the upper half of the register: to clear a bit and keep the rest, load the mask into a register and use `l.and`.
+- `or1k-elf-ld -Ttext` reads its number as hexadecimal, with or without `0x`.
+
 ```
 or1k-elf-as -o p.o p.S
 or1k-elf-ld -Ttext=0x02000000 --section-start=.words=0x02001000 --section-start=.bytes=0x02002000 -o p.elf p.o

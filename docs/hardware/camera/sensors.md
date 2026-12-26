@@ -20,7 +20,7 @@ I2C on PD13 and PD15 (**shared with the print head**), clock PD10, data and sync
    - index 1: PD1 output, high; 50 ms; bit 12 off; 50 ms; on; 20 ms; off.
 3. 50 ms; clock at 16 MHz on PD10 (`0x884c` 12:8 = 288 MHz / f − 1); I2C at 200 kHz; a stop on the bus; 20 ms.
 4. Read register 1 of page 0 (`fd` = 0): `39`.
-5. 1 ms; selector 0 at level `0e`; 1 ms; clock at 24 MHz.
+5. 1 ms; selector 0 at level `0e` (bits 4:0 of `0x8868`, bit 5 kept on; the level was `10` since the [power-up](power.md#turning-on), and this step lowers it for this sensor: both values are the code's, F M); 1 ms; clock at 24 MHz.
 6. Write [the table](#the-register-table): 349 pairs of register and value, with a wait of 10 ms after the first.
 7. Page 0 register `31` = `07` for index 0, `03` for index 1: orientation.
 8. Then the capture.
@@ -67,14 +67,14 @@ fd 00
 
 ## Registers of the sensor
 
-In pages chosen by register `fd`. The table leaves page 1 chosen. Meanings were found by trying, on another camera with the same ID (O); on this camera the ID, the table, the orientation and the exposure registers have run (M).
+In pages chosen by register `fd`. The table leaves page 0 chosen (its last pair is `fd 00`); write `fd` before a register of another page. Meanings were found by trying, on another camera with the same ID (O); on this camera the ID, the table, the orientation and the exposure registers have run (M).
 
 | Page, register | Meaning |
 |---|---|
 | 0, `01` | ID |
 | 0, `03`, `04` | exposure in lines of 66.6 us, high byte first; keeps what is written only with the automatic off |
 | 0, `05`, `06` | extra lines in each picture, high byte first: slows the rate |
-| 0, `08`–`29` | timing. **Writing any stops the pictures**, and putting the value back does not start them |
+| 0, `08`–`29` | timing; the table sets 17 of them, before the pictures start. **Writing any of them later, while pictures come, stops the pictures**, and putting the value back does not start them (O) |
 | 0, `31` | bits 0 and 1 mirror; this camera's values above |
 | 1, `02` | longest exposure of the automatic, in steps of 10 ms, 8 by the table. 3 or less gives 30 pictures a second, 4 25, 5 20, 8 12.4 |
 | 1, `04` | gain |

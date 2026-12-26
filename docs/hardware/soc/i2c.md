@@ -13,7 +13,7 @@ Two controllers of the same layout. The first speaks to the image sensors and wo
 | `0x8348` 2:0 = 3 | `0x8348` 5:3 = 7 | pins PD13 clock, PD15 data; PD0, PD1 |
 
 **To set the first up** (M): for PD13 and PD15 (mask `a000`) set the bits in `0x838c`, `0x810c` and the level `0x800c`; PD13 an output, PD15 an input (`0x804c`); pull-ups on (`0x808c`), pull-downs off (`0x80cc`);
-`0x8348` bits 2:0 = 3; `0x9090` = 143; set bit 7 of `0x9094`.
+`0x8348` bits 2:0 = 3; `0x9090` = 143; set bit 7 of `0x9094`. PD15, the data line, is marked an input although both sides drive it: these are the values the cameras as sold write (F), and once the pin is the block's the block drives it when it has to, whatever the direction bit says (I, from its working so, M).
 
 **The four steps** (F, M). Only three of them end with "done", bit 0 of the status:
 

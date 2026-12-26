@@ -52,7 +52,7 @@ start; numbers are little endian. "Here": what to write for this camera's flash,
 | `0x038` | 1 | flash: 0 for a NOR chip, else the page size of a NAND chip as a power of 2 | `00` |
 | `0x039` | 1 | flash, how it is read, by bit: 1:0 lines the chip sends data on, less one; 2 those lines for the address too; 3 by DMA, else byte by byte; 5 one more address byte, the highest; 6 the address byte 23:16 is not sent; 7 a wrong CRC makes the header invalid | `08` |
 | `0x03a`, `0x03b` | 1, 1 | flash: number of bytes sent after the address before the data, and their value | `00 00` |
-| `0x03c`–`0x03f` | 1 each | flash commands: read status, which status register, read page (NAND), **read** | `0f c0 13 03` |
+| `0x03c`–`0x03f` | 1 each | flash commands: read status, which status register, read page, **read**. The first three are those of a NAND flash (`0f c0`: its status; `13`: load a page): the ROM sends them, with these same values of its own, before it reads the header, to whatever chip is there, and a NOR chip's answer to them does not matter; after the header they are used only when byte `0x038` says the flash is a NAND one. **For a NOR chip, as this camera's, only the last counts**: `03`, read. A NOR chip's own status command, `05`, is not part of the header: the ROM never asks a NOR chip for its status | `0f c0 13 03` |
 | `0x040` | 4 | clock divider: of the flash (to `0x924c`), or of the card (to `0x9888`) | `05 00 00 00` |
 | `0x044`, `0x048` | 4, 4 | flash: two settings for a routine of the ROM that maps the flash (they go to `0x9008` and `0x9278`); the start-up does not use them | `10 00 08 00`, `03 02 00 00` |
 | `0x04c` | | code called before loading, if flag 0 | [below](#code-before-the-load) |

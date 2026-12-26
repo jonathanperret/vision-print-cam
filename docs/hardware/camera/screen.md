@@ -22,7 +22,7 @@ To avoid the break, turn the picture in RAM (by the CPU or the [rotation engine]
 | `11` | | out of sleep; the driver then waits 200 ms |
 | `20` | | not inverted: **use this one**, with `0xa85c` = `02100008`. (`21`, inverted, goes with bit 31 of `0xa85c` set, which inverts the other way: the cameras as sold do that) |
 | `29` | | on |
-| `2a`, `2b` | first and last, 16 bits each, high byte first | columns, rows |
+| `2a`, `2b` | first and last, 16 bits each, high byte first | columns, rows, **counted in the order chosen by `36`**: with `00`, `2a` = 0 to 239 (`00 00 00 ef`) and `2b` = 0 to 319 (`00 00 01 3f`); with `a0`, `2a` = 0 to 319 and `2b` = 0 to 239 |
 | `2c` | pixels | write. Through the compositor the pixels come as they should. Sent as single bytes: high byte of the RGB565 word first, by the datasheet (G, not tried) |
 | `35` | `00` | tearing line on |
 | `36` | see above | order |
@@ -33,7 +33,7 @@ To avoid the break, turn the picture in RAM (by the CPU or the [rotation engine]
 After the chip's side is set up ([soc/display.md](../soc/display.md#set-up)):
 
 1. **Reset line**, which is not a pin of the banks. Each level is several writes, in this order:
-   - **high**, three writes: set bits 1:0 of `0x886c`; then clear bit 8 of `0x8874`; then `0x886c` = (old & ~`38000400`) | `10000400`;
+   - **high**, three writes: set bits 1:0 of `0x886c`; then clear bit 8 of `0x8874`; then `0x886c` = (old & ~`38000400`) | `10000400`: bit 10 is the line, and field 29:27 = 2 goes with it (F: the value the cameras as sold write there, probably the line's level, I; other values not tried);
    - **low**, two writes: clear bit 10 of `0x886c`; then set bit 8 of `0x8874`.
 
    High for 50 ms, low for 100 ms, high for 50 ms (M).

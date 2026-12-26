@@ -811,6 +811,7 @@ fn main() {
 /// After the run: the bench models' closing lines and files, memory dumps.
 fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&str>, sd_out: Option<&str>, flash_out: Option<&str>, usb_out: Option<&str>) {
     let e = &mut run.emu;
+    e.uart_flush();
     e.lab_finish();
     if let Some((commands, read, written)) = e.sd_counts() {
         eprintln!("vpcemu: SD card: {} commands, {} blocks read, {} blocks written", commands, read, written);

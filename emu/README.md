@@ -387,6 +387,10 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   engine alone refuses, 64 and 32); the RAM chip started without its delays having been looked at (0xf818 never read; the chip's answers there are not modelled, it reads 0);
   the JPEG block used with its reset bit clear; a program of the flash or the card that has not told the power chip to keep the camera on (06 in its register 40) one second
   after power-on, where a camera turns off once POWER is let go. Each gives one line of the log, and the run goes on.
+- **The UART's text** is shown a line at a time, when its end of line comes or 255 bytes are there; `vpcemu` shows an unfinished last line when the run ends.
+- **Without effect here**, their effect on the camera being unknown or not modelled: the bits of the microphone's analog stage (0x886c: the microphone gives its invented wave
+  without them); the set-up of PE3, the tearing line's pin (the event comes whatever the pin's direction and pulls); a JPEG file of 4:4:4 is decoded wrongly (the block is always
+  given 2 as the first component's horizontal sampling by the stock firmware; the log says when it is given something else).
 - **Refused writes** ([guard.rs](core/src/guard.rs)): a program that would damage the camera is stopped, and the write is not carried out: the
   strobe PA9 or a motor phase raised without the supply PB6, PB6 switched on while PA9 is high, any of them pulled up or forced high, PE15
   changed, PA9 high for more than 1 ms, PB6 on for more than 20 s, the SPI flash erased or programmed. Only changes are judged, and
