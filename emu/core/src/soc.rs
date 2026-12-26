@@ -24,12 +24,12 @@ fn known_storage(s: u32, lab: bool) -> bool {
     s == 0x11 || s == 0x18 || s == 0x20 || s == 0x30 || s == 0x40 ||       // CPU status and exception registers
         (0x1800..=0x181c).contains(&s) || (0x2000..=0x2008).contains(&s) ||  // cache control and maintenance
         (0x9940..=0x9948).contains(&s) || s == 0x8808 || s == 0x8878 ||      // the BootROM's start-up: stock.rs
-        s == 0x4800 ||                                                       // interrupt mask
+        s == 0x50 || s == 0x4800 || s == 0x4804 || s == 0x4814 ||            // vector base; interrupt mask, routing, 0x4814
         (0x8000..=0x83fc).contains(&s) ||                                    // GPIO latches, direction, pulls, pin mux
         (0x8840..=0x887c).contains(&s) ||                                    // clock gates, dividers, analog control
         (0x9000..=0x900c).contains(&s) || (0x9244..=0x927c).contains(&s) ||  // SPI
         (0x9080..=0x908c).contains(&s) || (0x9100..=0x9120).contains(&s) || (0x9140..=0x9160).contains(&s) || (0x9170..=0x9178).contains(&s) ||
-        (0x9800..=0x9808).contains(&s) || (0x9840..=0x9870).contains(&s) ||  // timer; USB vendor registers
+        (0x9800..=0x983c).contains(&s) || (0x98a8..=0x98b4).contains(&s) || (0x9840..=0x9870).contains(&s) ||  // timer; USB vendor registers
         (0xa000..=0xa0fc).contains(&s) ||                                    // USB core
         (0xa800..=0xa86c).contains(&s) || (0xc800..=0xc92c).contains(&s) || (0xd000..=0xd018).contains(&s) ||  // LCD, compositor and its packer
         (0xc000..=0xc148).contains(&s) || s == 0x8880 || s == 0xb800 ||     // JPEG (jpeg.rs)
@@ -118,6 +118,7 @@ impl<H: Host> Emu<H> {
         self.pm[0x54] = 0x21;
         self.pm[0x58] = 0x0c;
         self.pm[0x5a] = 0x08; // same log
+        self.timers = Default::default();
         self.pm_phase = 0;
         self.key_wave.clear();
         self.adc_running = false;
@@ -711,6 +712,9 @@ impl<H: Host> Emu<H> {
                 return v;
             }
         }
+        if let Some(v) = self.timer_read(s) {
+            return v; // timers 1 to 3 count for every program, polled or not
+        }
         if self.lab.is_some() {
             if let Some(v) = self.lab_spr_read(s) {
                 return v;
@@ -818,10 +822,11 @@ impl<H: Host> Emu<H> {
             self.lab_trace_write(s, old, v); // --wtrace also lists the writes stock mode handles itself
             return;
         }
-        if s == 0x18 && v & 6 != 0 && v & 0x4000 != 0 && self.stock.is_none() && self.irq.is_none() {
-            self.irq = Some(Default::default()); // the program takes interrupts: irq.rs from here on
+        if s == 0x18 && v & 6 != 0 && self.stock.is_none() && self.irq.is_none() {
+            // the program lets interrupts in: irq.rs from here on. Without bit 14 too: the first one then goes to the BootROM (irq_deliver)
+            self.irq = Some(Default::default());
         }
-        if self.irq.is_some() && self.irq_spr_write(s, v) {
+        if self.timer_write(s, v) {
             self.lab_trace_write(s, old, v);
             return;
         }

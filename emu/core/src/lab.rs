@@ -7,9 +7,6 @@
 //! What each model rests on:
 //! * write trace, register presets: plain bookkeeping;
 //! * ADC channel 1 (the head thermistor on this camera): a fixed value, optionally changing at a given time;
-//! * timer 3 (0x9830..0x9838) as the stock set-up 0x020290b0 implies: control = prescaler << 11 | 9, the counter
-//!   runs at the CPU clock >> prescaler and wraps after the reload value 0x9838. Only the free-running use, no
-//!   interrupt. The real rate is what an image measures;
 //! * paper sensor on PA7, powered by PB6, as step 2 measured it on the camera (logs/printer2-*.log): with PA7 an
 //!   input (0x8040 bit 7), a read of 0x8000 gives bit 7 = 0 if PB6 is high (0x8004 bit 6) and there is paper;
 //! * I2C controller and devices: INVENTED. The controller behaviour is a guess that fits the stock transfer code
@@ -69,6 +66,7 @@ pub struct LabOptions {
     pub adc1: Option<u32>,
     /// (from time, value): ADC 1 reads value from that emulated time on (VPCEMU_ADC1_AT=T:n).
     pub adc1_at: Vec<(f64, u32)>,
+    /// Accepted and without effect: timers 1 to 3 count for every program (irq.rs).
     pub timer3: bool,
     /// Interrupts for RAM images: the words of irq.rs, checked when set.
     pub irq: Option<String>,
@@ -293,8 +291,6 @@ impl Paper {
 
 pub(crate) struct Lab {
     pub opt: LabOptions,
-    timer3_base_cycles: u64,
-    timer3_base_count: u32,
     // head
     sr: [u8; DOTS],
     latched: [u8; DOTS],
@@ -333,8 +329,6 @@ impl Lab {
         let sd = opt.sd_image.take().map(|image| Box::new(Sd::new(image, opt.sd_old)));
         Lab {
             opt,
-            timer3_base_cycles: 0,
-            timer3_base_count: 0,
             sr: [0; DOTS],
             latched: [0; DOTS],
             clocks: 0,
@@ -369,7 +363,7 @@ impl Lab {
 /// Registers that are plain storage for the bench models (the C copies listed them as known, which only changes
 /// which "unmodelled SPR" lines the log gets).
 pub(crate) fn lab_storage(s: u32) -> bool {
-    (0x9830..=0x9838).contains(&s) || (0x9090..=0x90a4).contains(&s) || (0xb000..=0xb1e8).contains(&s)
+    (0x9090..=0x90a4).contains(&s) || (0xb000..=0xb1e8).contains(&s)
 }
 
 impl<H: Host> Emu<H> {
@@ -436,15 +430,6 @@ impl<H: Host> Emu<H> {
         step.map(|&(_, value)| value).or(lab.opt.adc1)
     }
 
-    fn timer3_count(&self, lab: &Lab) -> u32 {
-        let control = self.sprv[0x9830];
-        let period = (self.sprv[0x9838] & 0xffff) + 1;
-        if control & 1 == 0 {
-            return lab.timer3_base_count;
-        }
-        ((lab.timer3_base_count as u64 + ((self.cycles - lab.timer3_base_cycles) >> ((control >> 11) & 7))) % period as u64) as u32
-    }
-
     fn paper_present(&self, lab: &Lab) -> bool {
         match lab.opt.paper_sensor {
             None | Some(PaperSensor::Present) => true,
@@ -458,7 +443,6 @@ impl<H: Host> Emu<H> {
         let mut lab = self.lab.take()?;
         let i = s as usize;
         let result = match s {
-            0x9834 if lab.opt.timer3 && self.clocked(crate::wiring::Block::Timer(3)) => Some(self.timer3_count(&lab)),
             0x8000 if lab.opt.paper_sensor.is_some() => {
                 let v = self.sprv[i];
                 if self.sprv[0x8040] & 0x80 == 0 {
@@ -530,15 +514,6 @@ impl<H: Host> Emu<H> {
                 self.sprv[i] &= !v; // write one to clear
                 done = true;
             }
-        } else if lab.opt.timer3 && matches!(s, 0x9830 | 0x9834 | 0x9838) {
-            if s == 0x9834 {
-                lab.timer3_base_count = v & 0xffff;
-            } else {
-                lab.timer3_base_count = self.timer3_count(&lab);
-            }
-            lab.timer3_base_cycles = self.cycles;
-            self.sprv[i] = v;
-            done = true;
         }
         self.lab = Some(lab);
         done

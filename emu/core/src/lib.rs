@@ -441,6 +441,8 @@ pub struct Emu<H: Host> {
     pub(crate) lab: Option<Box<lab::Lab>>,
     /// Interrupts for RAM images (bench option IRQ, irq.rs).
     pub(crate) irq: Option<Box<irq::Irq>>,
+    /// Timers 1 to 3 of a program in RAM (irq.rs); the stock firmware's are in stock.rs.
+    pub(crate) timers: [irq::Timer; 4],
     /// A USB host on the cable (`--usb`, usbhost.rs).
     pub(crate) usb: Option<Box<usbhost::UsbHost>>,
 }
@@ -565,6 +567,7 @@ impl<H: Host> Emu<H> {
             watch: (0, 0),
             lab: None,
             irq: None,
+            timers: Default::default(),
             usb: None,
         };
         emu.soc_init();

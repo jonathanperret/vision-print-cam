@@ -162,9 +162,9 @@ exactly the plain one (the DOOM session is unchanged). Most options can also be 
 | `--sd-stall N` | `VPCEMU_SD_STALL` | the card is busy for N milliseconds after every 500th sector written and at the end of every 50th writing, whose command (CMD12) is answered only then | the lengths (up to 347 ms) and the late answer (207 ms) were measured on the camera while filming; how often is **invented** |
 | `--sd-fail N` | `VPCEMU_SD_FAIL` | one transfer in N ends with an error, without its data | **invented** |
 | `--adc1 N`, `--adc1-at T:N` | `VPCEMU_ADC1`, `VPCEMU_ADC1_AT` | ADC channel 1 (the head thermistor) reads N (from T on; several such steps may be given) | a fixed value |
-| (none) | `VPCEMU_IRQ=on,...` | interrupts for RAM images (`on` by itself as soon as a program lets them in, bits 1 or 2 with bit 14 of SPR 0x18): controller 0x4800..0x480c, timers 1..3, vectors 0x50 and 0x80, `l.rfe` (words in `core/src/irq.rs`) | registers from the stock firmware; what the CPU does with registers, flags and enable bits as measured on the camera with `on`; the other words are invented variants; the delay to the handler is drawn from the figures measured with I8 (which interrupt is late is **invented**) |
+| (none) | `VPCEMU_IRQ=on,...` | interrupts for RAM images (`on` by itself as soon as a program lets them in, bits 1 or 2 of SPR 0x18): controller 0x4800..0x480c, the lines of timers 1..3, vectors 0x50 and 0x80, `l.rfe` (words in `core/src/irq.rs`). An interrupt that comes with bit 14 of SPR 0x18 clear ends the run, as the camera stops then (seen there; what the BootROM's vector does with it is not followed) | registers from the stock firmware; what the CPU does with registers, flags and enable bits as measured on the camera with `on`; the other words are invented variants; the delay to the handler is drawn from the figures measured with I8 (which interrupt is late is **invented**) |
 | `--alarm-wake` | `VPCEMU_ALARM_WAKE=1` | a start from the flash by the clock's alarm: marker `RTCA`, bits `21` of power register `58`, the alarm still pending | the first two from the stock alarm function (`0x02036228`); that it is still pending is **invented** |
-| `--timer3` | `VPCEMU_TIMER3=1` | timer 3, 0x9830..0x9838, free running | the stock set-up 0x020290b0 |
+| `--timer3` | `VPCEMU_TIMER3=1` | nothing any more: timers 1 to 3 count for every program (below, "Timers"). Still accepted | |
 | `--paper-sensor MODE` | `VPCEMU_PAPER` | PA7 reads 0 while PB6 is high and there is paper: `present`, `none`, `out:T` | measured on the camera (printer2) |
 | `--i2c W:R:V` | `VPCEMU_I2C` | an I2C device answering V for register R | **invented**; controller behaviour guessed from stock code |
 | `--sensors`, `--sensor-log FILE` | `VPCEMU_SENSOR=1`, `VPCEMU_SENSOR_LOG` | two ID 39 sensors at 42, page register fd, power-downs PD1 and 0x8868 bit 12. **A sensor sends pictures when its timing registers (page 0, 08 to 29) hold the values of the stock table**, the 17 of them that the table sets; they are 0 after it wakes | **invented**. The rule too: of the sensor's registers only those are known to decide whether pictures come (a write to one stopped them on another camera, `re/soc/camera-controls.md`); which ones start them is not known, so a program that writes the stock table gets pictures and one that writes something else is told why not |
@@ -265,7 +265,7 @@ tab) emulated time is dropped rather than caught up. A longer limit would make t
 
 `cargo test -p vpc-core` (also part of `cargo vpc test`, on GitHub): the caches, the keys, the watchdog, the refused writes, what a block needs before it works
 ([wiring_tests.rs](core/src/wiring_tests.rs): clocks and pins of the flash, the card, the screen, the UART, the power chip, the ADC, the sound; the RAM chip's start; the copy
-channels; the overflow bit, the CPU's stops, the end of the on-chip RAM, registers 1 and 3; the free counter; the tearing event; the sensor's and the capture's rules), and the start through the BootROM
+channels; the overflow bit, the CPU's stops, the end of the on-chip RAM, registers 1 and 3; timers 1 to 3 read without interrupts, an interrupt without bit 14; the free counter; the tearing event; the sensor's and the capture's rules), and the start through the BootROM
 ([bootrom_tests.rs](core/src/bootrom_tests.rs)): a valid flash, an invalid one with a card and without, the restart by the watchdog, the hidden KiB (loads give
 zeros, the two `l.rfe`, `hidden.rs` is what the listing gives, the camera's runs come out the same).
 
@@ -312,7 +312,7 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   the data cache or the interrupts seen to, and not once the instruction cache is emptied.
 - **Exceptions**: 16-byte slots at address = vector number (0x20 after a read of registers 0 to 3, 0x70 illegal
   instruction), SPR 0x40 holding the illegal instruction's own address, or that of the instruction after the read. A fault with no handler installed stops the emulator. Interrupts are
-  delivered to a program in RAM as soon as it lets them in (bits 1 or 2 with bit 14 of SPR 0x18, and its lines in 0x4800): `VPCEMU_IRQ` above has the model and its variants.
+  delivered to a program in RAM as soon as it lets them in (bits 1 or 2 of SPR 0x18, and its lines in 0x4800; without bit 14 the run ends at the first one): `VPCEMU_IRQ` above has the model and its variants.
 - **Memory**: the RAM chip, 0x02000000 + 4 MiB, once started (the table above); on-chip RAM 0..0x4fff, 20 KiB as **measured** (`re/cpu.md`); the USB controller's
   packets at 0x8000..0x8fff, plain memory. The rest of the first 64 KiB holds nothing: a store there is lost (seen at 0x5000 on the camera) and the log says so,
   a load gives 0 (**invented**: what it gives on the camera is not known). BootROM 0x100000 + 64 KiB from `dumps/bootrom.bin`, read
@@ -330,6 +330,9 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   stays busy (3 cycles from the start of the access, on-chip RAM 2) and only the next access, or a reader of the loaded value, waits; a data and a code cache of
   8 KB each (2 ways, 16-byte lines), a miss 38 or 39 cycles more, 23 more again when the line replaced had been written to. Run by `cputests`, this gives the
   camera's figures within 6 %. Always as if both caches were on. Not modelled: DMA slowing the CPU (3 % at most while a frame goes out).
+  **Timers 1 to 3** (0x9810..0x983c, status 0x98ac..0x98b4) count for every program, whether it reads them or takes their interrupts: bit 0 of the control runs one, bits 13:11 divide the
+  CPU's clock, the count starts again after the period and the line is then pending until bit 5 of the status is written (read from the stock firmware's set-up and handlers; the
+  cycle counts **measured** with timer 3). The clock choice of bits 10:8 is not looked at for them (only timer 0 is known to count the oscillator), and the compare register and the pulse outputs do nothing.
   Otherwise one cycle per instruction, three more for a taken branch or jump. That reproduces both figures [clock.md](../re/soc/clock.md) gives for
   its calibration loop (2390 ticks at 96 MHz, 1593 at 144 MHz) exactly. The CPU frequency follows the PLL1 coefficient (SPR
   0x885c / 2). SPR 0x9804 is the 14-bit 32768 Hz counter. The DOOM image reports 35.0 frames per second, as on the camera.

@@ -487,6 +487,73 @@ fn reading_register_1_or_3_gives_the_number_and_vector_20() {
     assert_eq!((e.r[5], e.stop_reason), (1, RUNNING));
 }
 
+// ---- the timers and the interrupts of a program in RAM
+
+const fn mtspr(a: u32, b: u32, k: u32) -> u32 {
+    0xc000_0000 | (k >> 11) << 21 | a << 16 | b << 11 | k & 0x7ff
+}
+#[test]
+fn timers_1_to_3_count_for_a_program_that_only_reads_them() {
+    for n in 1..4u32 {
+        let base = 0x9800 + 0x10 * n;
+        let mut e = launched();
+        e.spr_write(0x8840, e.spr_peek(0x8840) & !(1 << (10 + n)));
+        // the CPU's clock, period ffff: a stop watch of cycles
+        e.spr_write(base, 9);
+        e.spr_write(base + 8, 0xffff);
+        e.spr_write(base + 4, 0);
+        e.cycles += 6000;
+        assert_eq!(e.spr_read(base + 4), 6000);
+        // divided by 128, 100 times a second at 96 MHz: the count starts again at the period, and the line is pending until the status is written
+        e.spr_write(base, 0x3809);
+        e.spr_write(base + 8, 96_000_000 / 100 / 128 - 1);
+        e.spr_write(base + 4, 0);
+        e.spr_write(0x4800, 1 << n);
+        e.spr_write(0x4804, 0);
+        assert_eq!(e.spr_read(0x480c), 0);
+        e.cycles += 96_000_000 / 100 + 128 * 5;
+        assert_eq!((e.spr_read(base + 4), e.spr_read(0x480c)), (5, n));
+        e.spr_write(0x98a8 + 4 * n, 0x20);
+        assert_eq!(e.spr_read(0x480c), 0);
+        // stopped (bits 0 and 3 clear), it keeps its count
+        e.spr_write(base, 0x3800);
+        e.cycles += 96_000;
+        assert_eq!(e.spr_read(base + 4), 5);
+        // with its clock stopped it stands still
+        e.spr_write(base, 9);
+        e.spr_write(base + 4, 0);
+        e.spr_write(0x8840, e.spr_peek(0x8840) | 1 << (10 + n));
+        e.cycles += 6000;
+        assert_eq!(e.spr_read(base + 4), 0);
+        assert!(said(&e, "with its clock stopped"));
+        assert!(!said(&e, "unmodelled"), "{:?}", e.host.log);
+    }
+}
+#[test]
+fn an_interrupt_without_bit_14_of_spr_18_stops_the_camera() {
+    // timer 1 every 0.1 ms, its line on, vector 0x50 let in: with bit 14 the handler at 0x50 runs, without it the run ends
+    let run = |status: u32| {
+        let mut e = launched();
+        let code = [
+            ori(3, 0, 0x3809), mtspr(0, 3, 0x9810), ori(3, 0, 74), mtspr(0, 3, 0x9818), mtspr(0, 0, 0x9814),
+            ori(3, 0, 2), mtspr(0, 3, 0x4800), mtspr(0, 0, 0x4804), mtspr(0, 0, 0x50), ori(3, 0, status), mtspr(0, 3, 0x18), HERE,
+        ];
+        let bytes: Vec<u8> = code.iter().flat_map(|w| w.to_le_bytes()).collect();
+        e.mem_mut(DDR_BASE, bytes.len() as u32).unwrap().copy_from_slice(&bytes);
+        e.mem_mut(0x50, 8).unwrap().copy_from_slice(&[ori(7, 0, 0x50).to_le_bytes(), HERE.to_le_bytes()].concat());
+        e.spr_write(0x8840, e.spr_peek(0x8840) & !(1 << 11));
+        e.enter(DDR_BASE, 0);
+        e.step_slice();
+        e.step_slice();
+        e
+    };
+    let e = run(0x4002);
+    assert_eq!((e.r[7], e.stop_reason), (0x50, RUNNING));
+    let e = run(2);
+    assert_eq!((e.r[7], e.stop_reason), (0, STOP_FAULT));
+    assert!(said(&e, "bit 14 of SPR 0x18 clear"));
+}
+
 // ---- the free counter, the tearing event, the capture
 
 #[test]
