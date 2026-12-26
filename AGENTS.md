@@ -69,7 +69,9 @@ Everything known about the chip and the board is in the hardware reference, [doc
   Our programs put the UART on no pin (`jt5295/src/console.rs`): their UART log is for the emulator only.
 - A program started from the flash finds nothing set up. Every program's start does it when it is not done (`rust-sdk/jt5295/src/cold.rs`, suite `cold`);
   a printing program also calls `printhead::cold_setup` after `strobe_low`.
-- The stock firmware's layout and the addresses of its routines: `re/stock-routines.md`.
+- Writing a program from nothing, in assembly: `soc/programs.md`; starting the RAM chip: `soc/ram.md`.
+- The stock firmware: the map of its flash in `re/stock-flash.md`, its bootstrap in `re/bootstrap.md`, the addresses of its routines in `re/stock-routines.md`;
+  what each page of the reference was read from: `re/reference-sources.md`.
 
 ## Talking to the camera
 

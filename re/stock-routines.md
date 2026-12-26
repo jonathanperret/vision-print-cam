@@ -3,8 +3,7 @@
 Addresses in the application of `dumps/stock-flash.bin` as loaded in RAM, read from the disassembly (`prepare.py`).
 For work on the stock firmware itself (the ways into it, comparing a driver with it); a program of ours calls none of them.
 
-- Header `BLDR`; application at flash `0x2200`, 994 sectors, loaded to RAM `0x02000000`
-  (`RAM = flash offset + 0x01ffde00`). Asset table `SFAT` at `0x304`. Build strings `Ax3295B-V3.0`, `20260302V3.6`.
+- Where the application is in the flash and in RAM (`RAM = flash offset + 0x01ffde00`): [stock-flash.md](stock-flash.md).
 - Text log: UART at 115200 on PA7, from power-on; in the emulator a normal boot prints only `PSRM:`, `4MB`, `pass` and `RC128k`.
   The application's other messages are JPEG register dumps and memory pool errors.
 - Device table at RAM `0x020787bc` (name, open, ioctl): battery `2002a78/20026ec`, sd-card
