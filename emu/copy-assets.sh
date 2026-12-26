@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")"
 rm -rf web/assets; mkdir -p web/assets
-cp ../doom/image/doom.elf ../doom/image/doom.wad ../images/hello.elf ../images/demo.elf ../rust-sdk/pd1000/build/pd1000.elf \
+cp ../doom/image/doom.elf ../doom/image/doom.wad ../images/hello.elf ../images/demo.elf ../images/pd1000.elf \
    ../images/drive.elf ../images/windup.elf ../images/pagaille.elf ../images/camera.elf \
    ../dumps/stock-flash.bin ../dumps/bootrom.bin web/assets/
 ls -l web/assets
