@@ -1,24 +1,26 @@
 #!/bin/bash
 # Builds, from their sources, the assembler, the linker and the Rust compiler back end for the camera's processor (AppoTech JT5295, OpenRISC).
-# `cargo vpc setup` downloads the same thing ready made: this is for .github/workflows/rust-toolchain-macos.yml, which publishes it, and for
-# other machines.
+# `cargo vpc setup` downloads the same thing ready made: this is for .github/workflows/rust-toolchain.yml, which publishes it for macOS
+# (arm64) and Linux (x64, arm64), and for other machines.
 #   tools/build-toolchain.sh FOLDER [binutils|gccjit|backend|package]...      all four by default, in this order
 # Result: FOLDER/out, to be put in place of rust-sdk/toolchain, and from `package` FOLDER/rust-jt5295-SYSTEM.tar.gz.
-# Needs git, make, bison, flex, texinfo, perl, a C++ compiler, rustup, and gmp, mpfr, mpc, isl (macOS: brew install gmp mpfr libmpc isl texinfo).
+# Needs git, make, bison, flex, texinfo, perl, a C++ compiler, rustup, and gmp, mpfr, mpc, isl (macOS: brew install gmp mpfr libmpc isl texinfo;
+# Linux: README.md, "On Linux").
 set -euo pipefail
 BINUTILS=6ce87bbc521cf46eaee9a1f7ef61cee2cdfb3e32     # 2.47
 BACKEND=43c8b8dc57b474a066cad0e720065d67acd6d334      # rustc_codegen_gcc; it names its GCC in libgccjit.version
 FROM=https://github.com/jonathanperret                # forks, where tags vpc-... keep these commits
 
-[ $# -ge 1 ] || { sed -n '2,8s/^# \{0,1\}//p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2; }
 PATCHES=$(cd "$(dirname "$0")/../rust-sdk/patches" && pwd)
 mkdir -p "$1"; WORK=$(cd "$1" && pwd); shift
 OUT=$WORK/out LICENSES=$WORK/licenses TARGET=or1k-appotech-elf
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN)}
 [ $# -gt 0 ] || set -- binutils gccjit backend package
-LIBRARIES=() DYLIB=so SYSTEM=$(uname -s | tr A-Z a-z)-$(uname -m)
+case $(uname -m) in aarch64|arm64) ARCH=arm64 ;; x86_64) ARCH=x64 ;; *) ARCH=$(uname -m) ;; esac     # as the archives are named
+LIBRARIES=() DYLIB=so SYSTEM=$(uname -s | tr A-Z a-z)-$ARCH
 if [ "$(uname -s)" = Darwin ]; then
-    B=$(brew --prefix)/opt DYLIB=dylib SYSTEM=macos-$(uname -m)
+    B=$(brew --prefix)/opt DYLIB=dylib SYSTEM=macos-$ARCH
     LIBRARIES=(--with-gmp="$B/gmp" --with-mpfr="$B/mpfr" --with-mpc="$B/libmpc" --with-isl="$B/isl")
     export PATH="$B/texinfo/bin:$PATH"
 fi

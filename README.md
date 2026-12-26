@@ -88,7 +88,7 @@ A build goes to `build/` in the program's folder, which Git ignores. One program
 
 ### On Linux
 
-The compiler is not published for Linux: `cargo vpc setup` only checks one that is already in place. Build it from its sources (tried on Ubuntu 24.04, x86-64), from the repository's folder:
+The release that `cargo vpc setup` downloads from has no archive for Linux: there it only checks a compiler that is already in place. [The workflow](.github/workflows/rust-toolchain-macos.yml) builds one for x86-64 and one for arm64 (on Ubuntu 22.04, for glibc 2.35 or newer), and `cargo vpc setup` downloads the one for your system from a release that has it; the libraries it needs are `libgmp10 libmpfr6 libmpc3 libisl23 libzstd1`. Until then, or on another system, build it from its sources (tried on Ubuntu 24.04, x86-64), from the repository's folder:
 
 ```sh
 sudo apt-get update && sudo apt-get install git build-essential perl bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev
@@ -109,7 +109,7 @@ What is left in `~/vpc-toolchain` (1 GB: logs, sources, an archive of the result
 disassembly from it.
 
 **Toolchain.** GNU binutils and a Rust compiler that goes through GCC, built from their sources by `tools/build-toolchain.sh` in
-[a workflow](.github/workflows/rust-toolchain-macos.yml) for macOS, or by you [on Linux](#on-linux). Those steps are all you need to build.
+[a workflow](.github/workflows/rust-toolchain-macos.yml) for macOS (arm64) and Linux (x86-64, arm64), or by you [on Linux](#on-linux). Those steps are all you need to build.
 
 **DOOM.** The web page has it to download, `doom.elf` and `doom.wad`. To build it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad), on macOS, and launch it:
 
