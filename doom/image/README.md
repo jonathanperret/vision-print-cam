@@ -6,7 +6,9 @@ between two levels, 2.2 MB of RAM at most). Without the file, or without a card,
 
 Instead of `doom.wad` the card may have **the original `doom1.wad`** of the shareware game, version 1.9, exactly as id Software released it, under that name or as `doom.wad`: the camera then
 does the conversion itself, 0.8 s more at the start. The same bytes are loaded for all nine levels, and three recorded games go the same way at every step
-(emulator, 2026-12-26; **this build has not run on the camera yet**; the one that did there, on 2026-12-25, is `78c11aba32bdf21d`, in Git up to commit `acf48c7`). Other games' files are refused.
+(emulator, 2026-12-26). **This build ran on the camera** the same day, from RAM, with the original file: the menu, a new game, walking, turning and firing by keys sent over USB, and a
+build that plays itself through all nine levels to the end of the episode. Measured there: 1.4 s for the start, 0.2 to 0.4 s for a level. Nobody has watched it or listened to it yet.
+Other games' files are refused.
 A `doom.wad` made anew differs from the one here in 25 bytes, by 1 each: the rounding of the sounds.
 
 Its source is our fork of the DOOM port,
@@ -53,3 +55,6 @@ differs from the shareware's: with this `doom.wad` they go wrong in the first le
 `doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/b7da8d27561ea73f21a9b9375dd400c0af62f8b2/wad/README.md)
 says how it is made. `doom.elf` has the instrument table taken from the same game. DOOM is © 1993 id Software. The data is covered neither by the GPL nor by our licence; it is
 included on the strength of id Software's long-standing statement that the shareware data is freely distributable. The original `doom1.wad` is in the fork (`wad/`).
+
+**Memory.** 67.6 KB are left for the heap (the linker wants 64). The table of reciprocals (`m_recip.c`, 256 KB) could go: a division gives the same numbers, all 65,535 compared on the
+camera, and the 3D view then takes 14.5 ms instead of 14.2 to 14.3 (1256 pictures of id's DEMO1, 2026-12-26). `apx`'s own drawing surface (75 KB) serves only its crash message here.
