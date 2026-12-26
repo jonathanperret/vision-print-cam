@@ -125,59 +125,59 @@ The reset, and a picture of 320 x 240 at `0x02100000` encoded to a file at `0x02
     .equ    CHROMA, LUMA + 320 * 240
     .equ    FILE,   0x02200000
     .equ    ROOM,   0x10000                 # bytes, a multiple of 32
-    clrb    0x4800, 0x00410000              # "Reset", 1: lines 16 and 22 masked, clock gate 31
-    clrb    0x8840, 0x80000000
-    clrb    0x8880, 4                       # 2
+    clrb    PIC_IE, PIC_IE_JPEG1 | PIC_IE_JPEG0 # "Reset", 1: lines 16 and 22 masked, clock gate 31
+    clrb    CLK_GAT0, CLK_GAT0_JPEG0
+    clrb    RST_CON0, RST_CON0_JPEG0        # 2
     wait    1
-    setb    0x8880, 4
+    setb    RST_CON0, RST_CON0_JPEG0
     wait    1
-    wr      0xc000, 0                       # 3
-    wr      0xb800, 0
-    la      r7, jpeg_filter                 #    the filter words: eight from 0xc084,
-    li      r5, 0xc084
+    wr      JPEG0_CON1, 0                   # 3
+    wr      JPEG1_CON1, 0
+    la      r7, jpeg_filter                 #    the filter words: eight from JPEG0_COEF0,
+    li      r5, JPEG0_COEF0
     l.addi  r6, r0, 8
     l.jal   jpeg_words
-    li      r5, 0xc0c4                      #    32 from 0xc0c4
+    li      r5, JPEG0_COEF8                 #    32 from JPEG0_COEF8
     l.addi  r6, r0, 32
     l.jal   jpeg_words
-    wr      0xc148, 0x22105105
-    wr      0xc0b0, 0xffc
+    wr      JPEG0_DEBLOCK, 0x22105105
+    wr      JPEG0_FLG_CLR, 0xffc
 #   here: the tables at 0x66000, and the picture's two planes written back from the data cache
-    wr      0xc000, 0x0440ec01              # "Encode"
-    wr      0xc00c, 320 << 16 | 240
-    wr      0xc078, 320 << 16 | 240
-    wr      0xc07c, 0x10000
-    wr      0xc080, 0x10000
-    wr      0xc03c, 0x80000055
-    wr      0xc0b0, 0xffffffff
-    wr      0xc030, 0x03000258
-    wr      0xc010, FILE
-    wr      0xc014, (FILE + ROOM) | 0x30000000
-    wr      0xc020, LUMA
-    wr      0xc024, CHROMA
-    setb    0xc000, 0x100                   # bit 8,
-    wr      0xc0a4, 8                       # then 8,
-    wr      0xc0a4, 0x320                   # then 0x320: it goes
-3:  l.mfspr r5, r0, 0xc040                  # read again and again; give this wait an end
-    l.andi  r3, r5, 0x3120
+    wr      JPEG0_CON1, 0x0440ec01          # "Encode"
+    wr      JPEG0_SIZE0, 320 << 16 | 240
+    wr      JPEG0_SIZE1, 320 << 16 | 240
+    wr      JPEG0_XSCALE, 0x10000
+    wr      JPEG0_YSCALE, 0x10000
+    wr      JPEG0_INTCON, JPEG0_INTCON_ENC
+    wr      JPEG0_FLG_CLR, 0xffffffff
+    wr      JPEG0_HCNT, JPEG0_HCNT_ENC
+    wr      JPEG0_OBAS, FILE
+    wr      JPEG0_OEND, (FILE + ROOM) | 0x30000000
+    wr      JPEG0_IBAS, LUMA
+    wr      JPEG0_IEND, CHROMA
+    setb    JPEG0_CON1, JPEG0_CON1_ENCSTART # bit 8,
+    wr      JPEG0_ELINECNT, 8               # then 8,
+    wr      JPEG0_ELINECNT, 0x320           # then 0x320: it goes
+3:  l.mfspr r5, r0, JPEG0_FLG               # read again and again; give this wait an end
+    l.andi  r3, r5, JPEG0_FLG_DECERR
     l.sfnei r3, 0
     l.bf    jpeg_failed
-    l.andi  r3, r5, 0x40
+    l.andi  r3, r5, JPEG0_FLG_DONE
     l.sfnei r3, 0
     l.bf    4f                              # bit 6: done
-    l.andi  r3, r5, 0x89
+    l.andi  r3, r5, JPEG0_FLG_ENCERR
     l.sfnei r3, 0
     l.bf    jpeg_failed
     l.j     3b
-4:  l.mfspr r6, r0, 0xc01c                  # the file's end, rounded up to 8 bytes: look back for ff d9
+4:  l.mfspr r6, r0, JPEG0_OLTA              # the file's end, rounded up to 8 bytes: look back for ff d9
 jpeg_failed:
-    setb    0xc000, 0x80                    # stop it, as after a decode
-    wr      0xc000, 0
-    wr      0xc0b0, 0xffc
-    wr      0xc010, 0
-    wr      0xc014, 0
-    wr      0xc020, 0
-    wr      0xc024, 0
+    setb    JPEG0_CON1, JPEG0_CON1_STOP     # stop it, as after a decode
+    wr      JPEG0_CON1, 0
+    wr      JPEG0_FLG_CLR, 0xffc
+    wr      JPEG0_OBAS, 0
+    wr      JPEG0_OEND, 0
+    wr      JPEG0_IBAS, 0
+    wr      JPEG0_IEND, 0
 #   here: the file's cache lines invalidated before the CPU reads it
     l.j     jpeg_end
 jpeg_words:                                 # r6 words from r7 on, to the registers from r5 on

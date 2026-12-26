@@ -50,19 +50,19 @@ The start, and one picture of 320 x 240 to `0x02100000`. It takes as given [the 
 ```
     .equ    LUMA,   0x02100000              # 320 x 240 bytes of brightness
     .equ    CHROMA, LUMA + 320 * 240        # then 320 x 120 of colour
-    clrb    0x8840, 0x08000000              # 1: clock gate 27
-    wr      0xb000, 0
-    wr      0xb000, 0x286                   # 2
-    wr      0xb01c, 0x01df027f              # 3
-    wr      0xb014, 0x8002f818
-    wr      0xb030, 640 << 16               # 4: the scaler
-    wr      0xb034, 480 << 16
-    setb    0xb004, 0x00020000              #    bit 17
-    wr      0xb180, 240 << 16 | 320         #    h << 16, w
-    wr      0xb184, (640 << 16) / (320 / 2)
-    wr      0xb188, (480 << 16) / (240 / 2)
-    li      r5, 0xb18c                      #    the 24 filter words
-    li      r6, 0xb1e8
+    clrb    CLK_GAT0, CLK_GAT0_DVP          # 1: clock gate 27
+    wr      DVP_CON, 0
+    wr      DVP_CON, 0x286                  # 2
+    wr      DVP_SIZE, 0x01df027f            # 3
+    wr      DVP_IE, 0x8002f818
+    wr      DVP_SCAX, 640 << 16             # 4: the scaler
+    wr      DVP_SCAY, 480 << 16
+    setb    DVP_PARTS, DVP_PARTS_SCALER     #    bit 17
+    wr      DVP_SCASIZE, 240 << 16 | 320    #    h << 16, w
+    wr      DVP_XSCALE, (640 << 16) / (320 / 2)
+    wr      DVP_YSCALE, (480 << 16) / (240 / 2)
+    li      r5, DVP_COEF0                   #    the 24 filter words
+    li      r6, DVP_COEF23
     la      r7, capture_filter
 1:  l.lwz   r3, 0(r7)
     l.mtspr r5, r3, 0
@@ -70,32 +70,32 @@ The start, and one picture of 320 x 240 to `0x02100000`. It takes as given [the 
     l.addi  r5, r5, 4
     l.sfleu r5, r6
     l.bf    1b
-    wr      0xb068, 320                     # 5: bytes from line to line
-    setb    0xb004, 0x00400000              #    bit 22
-    setb    0xb008, 0x00080000              # 6: bit 19
-    clrb    0xb018, 0x00020000
-    setb    0xb018, 0x00200000
+    wr      DVP_STRIDE, 320                 # 5: bytes from line to line
+    setb    DVP_PARTS, 0x00400000           #    bit 22
+    setb    DVP_UPD, DVP_UPD_TAKE           # 6: bit 19
+    clrb    DVP_XFER, 0x00020000
+    setb    DVP_XFER, DVP_XFER_SCALEDONCE
 #   here: invalidate the picture's cache lines (cpu.md, "Caches and DMA")
-    wr      0xb060, LUMA                    # 7
-    wr      0xb064, CHROMA
-2:  l.mfspr r3, r0, 0xb008                  #    until bit 19 is 0; give this wait an end, 60 ms
+    wr      DVP_YADR, LUMA                  # 7
+    wr      DVP_UVADR, CHROMA
+2:  l.mfspr r3, r0, DVP_UPD                 #    until bit 19 is 0; give this wait an end, 60 ms
     li      r4, 0x00080000
     l.and   r3, r3, r4
     l.sfnei r3, 0
     l.bf    2b
-    wr      0xb00c, 0x5a                    # 8
-    setb    0xb014, 0x8008005a
-    setb    0xb018, 0x00040000              #    bit 18
-    setb    0xb014, 0x80000000              # 9
-    setb    0xb000, 1
+    wr      DVP_PND, 0x5a                   # 8
+    setb    DVP_IE, 0x8008005a
+    setb    DVP_XFER, DVP_XFER_SCALED       #    bit 18
+    setb    DVP_IE, DVP_IE_ALL              # 9
+    setb    DVP_CON, DVP_CON_EN
 
-3:  l.mfspr r3, r0, 0xb00c                  # a picture: wait for bit 1; give this wait an end too
-    l.andi  r4, r3, 2
+3:  l.mfspr r3, r0, DVP_PND                 # a picture: wait for bit 1; give this wait an end too
+    l.andi  r4, r3, DVP_PND_SCALED
     l.sfeqi r4, 0
     l.bf    3b
-    l.mtspr r0, r3, 0xb00c                  # acknowledge what was read
+    l.mtspr r0, r3, DVP_PND                 # acknowledge what was read
 #   here: invalidate the picture's cache lines again, then look at the picture.
-#   For the next one: 0xb060, 0xb064, then setb 0xb018, 0x00040000
+#   For the next one: DVP_YADR, DVP_UVADR, then setb DVP_XFER, 0x00040000
     l.j     captured
 capture_filter:
     .word   0x2113fefe, 0x01fefe13, 0x2010fdff, 0x01fdff17, 0x220cfcff, 0x01fc001a, 0x1f09fc00, 0x00fc031d

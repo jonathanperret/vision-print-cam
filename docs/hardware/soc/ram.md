@@ -85,57 +85,57 @@ It ends at `psram_runs` or at `psram_not_this_chip`.
     l.bf    8b
     .endm
 # "Before it: clocks"
-    field   0x8868, 0x6000, 2 << 13         # 1
+    field   PWR_CON0, PWR_CON0_OUT3LVL, 2 << PWR_CON0_OUT3LVL_POS # 1
     turns   20
-    field   0x8868, 0x0f800000, 8 << 23     # 2
-    setb    0x8868, 0x00400000
+    field   PWR_CON0, 0x0f800000, 8 << 23   # 2
+    setb    PWR_CON0, 0x00400000
     turns   500
-    wr      0x880c, 0x5500                  # 3: the watchdog stopped
-    setb    0x8848, 0x01000000              # 4: timer 0 on the 32768 Hz oscillator
-    wr      0x9800, 0x700
-    wr      0x9808, 0x3fff
-    wr      0x9804, 0
-    setb    0x9800, 1
-1:  l.mfspr r3, r0, 0x9804                  #    until it is above 16: the oscillator runs
+    wr      WDT_CON, WDT_CON_STOP           # 3: the watchdog stopped
+    setb    CLK_CON0, CLK_CON0_OSC32K       # 4: timer 0 on the 32768 Hz oscillator
+    wr      TMR0_CON, TMR0_CON_CLKSEL_OSC32K
+    wr      TMR0_PR, 0x3fff
+    wr      TMR0_CNT, 0
+    setb    TMR0_CON, TMR0_CON_EN
+1:  l.mfspr r3, r0, TMR0_CNT                #    until it is above 16: the oscillator runs
     l.sfleui r3, 16
     l.bf    1b
-    wr      0x885c, 0x112a8800              # 5: PLL1, 144 MHz
-    wr      0x8858, 0x1123
-    wr      0x8864, 0x0bebc200              # 6: PLL2
-    wr      0x8860, 0x1623
-    field   0x884c, 0xff, 1                 # 7
-    setb    0x8848, 3
+    wr      PLL1_RATE, PLL1_RATE_F144M      # 5: PLL1, 144 MHz
+    wr      PLL1_CON, PLL1_CON_F144M
+    wr      PLL2_RATE, 0x0bebc200           # 6: PLL2
+    wr      PLL2_CON, 0x1623
+    field   CLK_CON1, CLK_CON1_SYSDIV, 1    # 7
+    setb    CLK_CON0, CLK_CON0_CPUSEL
     turns   500
 # "The pins": for i from 0 to 12
     l.addi  r5, r0, 0
 2:  l.addi  r6, r0, 1
     l.sll   r6, r6, r5                      # bit i
     l.slli  r7, r6, 14                      # bit 14 + i
-    l.mfspr r3, r0, 0x8288
+    l.mfspr r3, r0, GPIO_288
     l.or    r3, r3, r7
-    l.mtspr r0, r3, 0x8288
+    l.mtspr r0, r3, GPIO_288
     l.or    r3, r3, r6
-    l.mtspr r0, r3, 0x8288
-    l.mfspr r3, r0, 0x8280
+    l.mtspr r0, r3, GPIO_288
+    l.mfspr r3, r0, GPIO_280
     l.or    r3, r3, r7
-    l.mtspr r0, r3, 0x8280
+    l.mtspr r0, r3, GPIO_280
     l.addi  r5, r5, 1
     l.sfnei r5, 13
     l.bf    2b
 # "The controller"
-    clrb    0x8884, 1                       # 1
+    clrb    RST_CON1, RST_CON1_PSRAM        # 1
     turns   100
-    setb    0x8884, 1
+    setb    RST_CON1, RST_CON1_PSRAM
     turns   1000
     l.addi  r7, r0, 0                       # 2: r7 = 1 once a look has found none of the three bits
-3:  l.mfspr r5, r0, 0xf818
+3:  l.mfspr r5, r0, PSRAM_CAL
     li      r6, 0x80808000                  #    bits 31, 23, 15
     l.and   r6, r5, r6
     l.sfeqi r6, 0
     l.bf    4f
     l.srli  r6, r6, 7                       #    1 for the field below each bit that is set
     l.add   r5, r5, r6
-    l.mtspr r0, r5, 0xf818
+    l.mtspr r0, r5, PSRAM_CAL
     l.addi  r7, r0, 0
     l.j     3b
 4:  l.sfnei r7, 0
@@ -152,27 +152,27 @@ It ends at `psram_runs` or at `psram_not_this_chip`.
     l.addi  r6, r6, -1
     l.sfnei r6, 0
     l.bf    6b
-7:  l.mfspr r3, r0, 0xf860                  # 4: until it reads 3. Give this wait an end
+7:  l.mfspr r3, r0, PSRAM_STA               # 4: until it reads 3. Give this wait an end
     l.sfnei r3, 3
     l.bf    7b
-    l.mfspr r3, r0, 0xf840                  # 5: what the chip says of itself
-    l.mfspr r3, r0, 0xf844
-    l.andi  r3, r3, 0x1f
+    l.mfspr r3, r0, PSRAM_ID0               # 5: what the chip says of itself
+    l.mfspr r3, r0, PSRAM_ID1
+    l.andi  r3, r3, PSRAM_ID1_ID
     l.sfnei r3, 0x0d
     l.bf    psram_not_this_chip
-    l.mfspr r3, r0, 0xf848
-    l.andi  r3, r3, 0x18
+    l.mfspr r3, r0, PSRAM_ID2
+    l.andi  r3, r3, PSRAM_ID2_SIZE
     l.sfnei r3, 1 << 3
     l.bf    psram_not_this_chip
-    clrb    0xf8ac, 0x6000                  # 6
+    clrb    PSRAM_AC, 0x6000                # 6
     l.j     psram_runs
 psram_table:
-    .word   0xf804, 0x80000001,  0xf828, 0x0140752b,  0xf82c, 0x00000191,  0xf830, 0x0000024b
-    .word   0xf834, 0x00030d40,  0xf838, 0x000186a0,  0xf868, 0x00007536,  0xf86c, 0x00000010
-    .word   0xf870, 0x00007534,  0xf874, 0x000186a6,  0xf878, 0x00000010,  0xf87c, 0x00007534
-    .word   0xf858, 0x0008000b,  0xf85c, 0x0103000c,  0xf864, 0x80030d40,  0xf83c, 0x00008019
-    .word   0xf810, 0x000f0003,  0xf884, 0x0000408a,  0xf880, 0x01070007,  0xf8a4, 0x00000000
-    .word   0xf890, 0x000000c9,  0xf894, 0x00000005,  0xf800, 0x00000001
+    .word   PSRAM_04, 0x80000001,  PSRAM_28, 0x0140752b,  PSRAM_2C, 0x00000191,  PSRAM_30, 0x0000024b
+    .word   PSRAM_34, 0x00030d40,  PSRAM_38, 0x000186a0,  PSRAM_68, 0x00007536,  PSRAM_6C, 0x00000010
+    .word   PSRAM_70, 0x00007534,  PSRAM_74, 0x000186a6,  PSRAM_78, 0x00000010,  PSRAM_7C, 0x00007534
+    .word   PSRAM_58, 0x0008000b,  PSRAM_5C, 0x0103000c,  PSRAM_64, 0x80030d40,  PSRAM_3C, 0x00008019
+    .word   PSRAM_10, 0x000f0003,  PSRAM_84, 0x0000408a,  PSRAM_80, 0x01070007,  PSRAM_A4, 0x00000000
+    .word   PSRAM_90, 0x000000c9,  PSRAM_94, 0x00000005,  PSRAM_START, 0x00000001
 ```
 
 Run in an emulator of this camera only, as a program of 2 sectors that the BootROM loaded from a flash image to on-chip `0x1000` and entered in a chip just reset: it came to `psram_runs`, the emulator's PSRAM, which answers nothing before, then kept what

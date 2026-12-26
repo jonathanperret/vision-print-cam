@@ -86,45 +86,45 @@ The core needs the transceiver first. The order is the BootROM's (`0x105d20`) an
 The 14 steps, for a program that polls. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros. What comes after them, the requests of endpoint 0, is a program of its own and is not shown.
 
 ```
-    clrb    0x0018, 2                       # 1
-    clrb    0x4800, 0x8000
-    setb    0x884c, 0x80000000              # 2
-    setb    0x9840, 0x10000                 # 3
+    clrb    CPU_SR, CPU_SR_IE50             # 1
+    clrb    PIC_IE, PIC_IE_USB0
+    setb    CLK_CON1, CLK_CON1_USB          # 2
+    setb    USBPHY_CON, 0x10000             # 3
     wait    1
-    field   0x9840, ~0xfc0df3ff, 0x1080     # 4: (old & fc0df3ff) | 0x1080
+    field   USBPHY_CON, ~0xfc0df3ff, 0x1080 # 4: (old & fc0df3ff) | 0x1080
     wait    1
-    setb    0x9840, 0x40                    # 5
+    setb    USBPHY_CON, 0x40                # 5
     wait    10
-    setb    0x9840, 1                       # 6
+    setb    USBPHY_CON, 1                   # 6
     wait    1
-    setb    0x9840, 4                       # 7
+    setb    USBPHY_CON, 4                   # 7
     wait    1
-    field   0x9870, 0xc0000000, 0x80000000  # 8: bits 31:30 = 2
-    setb    0x8850, 0x03000000              # 9
-    clrb    0x8850, 0x08000000
-    clrb    0x8844, 1                       # 10: the clock gate
-    clrb    0xa004, 0x40
+    field   USBPHY_30, 0xc0000000, 0x80000000 # 8: bits 31:30 = 2
+    setb    CLK_CON2, CLK_CON2_USB          # 9
+    clrb    CLK_CON2, CLK_CON2_USB27
+    clrb    CLK_GAT1, CLK_GAT1_USB          # 10: the clock gate
+    clrb    USB0_POWER, USB0_POWER_SOFTCONN
     wait    100
-    clrb    0xd840, 1                       # 11
-    wr      0xd804, 0x1f
-    l.addi  r5, r0, 1000                    #     until bit 3 of 0xd804, 1 s at most
+    clrb    USB1_40, 1                      # 11
+    wr      USB1_04, 0x1f
+    l.addi  r5, r0, 1000                    #     until bit 3 of USB1_04, 1 s at most
 1:  wait    1
-    l.mfspr r3, r0, 0xd804
+    l.mfspr r3, r0, USB1_04
     l.andi  r3, r3, 8
     l.sfnei r3, 0
     l.bf    2f
     l.addi  r5, r5, -1
     l.sfnei r5, 0
     l.bf    1b
-2:  wr      0xd800, 0xf0                    # 12
-    wr      0xd808, 0
-    setb    0xd80c, 0x1800
-    wr      0x984c, 0x8000                  # 13
-    wr      0xa018, 1                       # 14: INTRTXE, INTRRXE, INTRUSBE
-    wr      0xa020, 0
-    wr      0xa02c, 7
-    wr      0xa004, 0x60                    #     POWER: the computer sees the device
-#   from here on read 0xa028, 0xa008 and 0xa010 again and again
+2:  wr      USB1_00, 0xf0                   # 12
+    wr      USB1_08, 0
+    setb    USB1_0C, 0x1800
+    wr      USBEP_ADR0, 0x8000              # 13
+    wr      USB0_INTRTXE, 1                 # 14: INTRTXE, INTRRXE, INTRUSBE
+    wr      USB0_INTRRXE, 0
+    wr      USB0_INTRUSBE, 7
+    wr      USB0_POWER, USB0_POWER_HSEN | USB0_POWER_SOFTCONN #     POWER: the computer sees the device
+#   from here on read USB0_INTRUSB, USB0_INTRTX and USB0_INTRRX again and again
 ```
 
 Run in an emulator of this camera only, with its model of a computer on the cable: the 14 steps went through without a complaint, bit 3 of `USB1_04` (`0xd804`) came at the first look, and after the last write the model's computer reset the bus (bit 2 of `USB0_INTRUSB` (`0xa028`)) and

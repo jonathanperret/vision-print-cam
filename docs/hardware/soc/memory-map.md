@@ -55,8 +55,8 @@ The least that would work was not tried.
 
 ```
 l.ori   r3, r0, 0x8800
-l.mfspr r4, r3, 0x40       # clock gates, 0x8840
-l.mtspr r0, r5, 0x880c     # or the whole number in the instruction, with r0
+l.mfspr r4, r3, 0x40       # clock gates, CLK_GAT0
+l.mtspr r0, r5, WDT_CON    # or the whole number in the instruction, with r0
 ```
 
 | Numbers | Peripheral | Page |

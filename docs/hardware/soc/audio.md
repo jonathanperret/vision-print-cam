@@ -43,20 +43,20 @@ It takes as given [the start-up of the examples](programs.md#the-start-up-of-the
     li      r3, (\number) << 24 | (\value)
     l.jal   codec_write
     .endm
-    clrb    0x4800, 0x00040040              # lines 6 and 18 masked
-    clrb    0x8848, 0x300
-    field   0x884c, 0x0f000000, 0x0b000000  # bits 27:24 = b
-    clrb    0x8840, 0x41000000              # clock gates 24 and 30
-    setb    0x886c, 0x0158360f
-    wr      0x8870, 0x124
-    setb    0x886c, 0x0158260f
-    setb    0x8870, 0x24
-    clrb    0x886c, 0xc0000200
-    setb    0x8870, 2
-    clrb    0x8870, 0x200
-    setb    0x8870, 1
-    wr      0x8874, 0x200
-    wr      0x9140, 0x10020
+    clrb    PIC_IE, PIC_IE_SPK | PIC_IE_MIC # lines 6 and 18 masked
+    clrb    CLK_CON0, CLK_CON0_AUD
+    field   CLK_CON1, CLK_CON1_AUDDIV, 0x0b000000 # bits 27:24 = b
+    clrb    CLK_GAT0, CLK_GAT0_AUD0 | CLK_GAT0_AUD1 # clock gates 24 and 30
+    setb    PWR_CON1, 0x0158360f
+    wr      PWR_CON2, 0x124
+    setb    PWR_CON1, 0x0158260f
+    setb    PWR_CON2, 0x24
+    clrb    PWR_CON1, 0xc0000200
+    setb    PWR_CON2, 2
+    clrb    PWR_CON2, 0x200
+    setb    PWR_CON2, 1
+    wr      PWR_CON3, PWR_CON3_AUD
+    wr      SPK_CON, SPK_CON_IDLE
     la      r7, coefficients                # register 15, 27 times: 0x800000 + i << 18 + coefficient
     l.addi  r8, r0, 0
 1:  l.lwz   r3, 0(r7)
@@ -82,8 +82,8 @@ It takes as given [the start-up of the examples](programs.md#the-start-up-of-the
 codec_write:                                # r3: number << 24 | value
     l.movhi r4, 0x4000                      # bit 30: write
     l.or    r3, r3, r4
-    l.mtspr r0, r3, 0x915c
-2:  l.mfspr r3, r0, 0x915c                  # until bit 31 is 0
+    l.mtspr r0, r3, CODEC_CMD
+2:  l.mfspr r3, r0, CODEC_CMD               # until bit 31 is 0
     l.sfltsi r3, 0
     l.bf    2b
     l.jr    r9
@@ -119,23 +119,23 @@ One second of sound: 16000 samples at `0x02100000`, at 16 kHz. It takes as given
     codec   3, 0x4000
     codec   4, 7
     codec   2, 0x10
-    field   0x8874, 0xff, 0xbb              # 2: the amplifier on
-    clrb    0x8870, 0x100
-    wr      0x9140, 0x202c
-    wr      0x914c, 7
+    field   PWR_CON3, PWR_CON3_AMP, PWR_CON3_AMP_ON # 2: the amplifier on
+    clrb    PWR_CON2, 0x100
+    wr      SPK_CON, SPK_CON_PLAY
+    wr      SPK_CMD, SPK_CMD_STOP
 #   3: here: the samples written back from the data cache (cpu.md)
-    wr      0x9148, 0x02100000
-    wr      0x9144, 16000 / 2 - 1
-    wr      0x9158, 16000
-    wr      0x914c, 8                       # 4: it plays
+    wr      SPK_ADR, 0x02100000
+    wr      SPK_LEN, 16000 / 2 - 1
+    wr      SPK_CNT, 16000
+    wr      SPK_CMD, SPK_CMD_START          # 4: it plays
 #   5: the next block can be given now, with the same three registers
-1:  wait    1                               # 6: until bit 2 of 0x9150; the wait feeds the watchdog
-    l.mfspr r3, r0, 0x9150
-    l.andi  r3, r3, 4
+1:  wait    1                               # 6: until bit 2 of SPK_STA; the wait feeds the watchdog
+    l.mfspr r3, r0, SPK_STA
+    l.andi  r3, r3, SPK_STA_EMPTY
     l.sfeqi r3, 0
     l.bf    1b
     wait    1                               #    16 more samples
-    field   0x8874, 0xff, 0                 #    the amplifier off
+    field   PWR_CON3, PWR_CON3_AMP, 0       #    the amplifier off
 ```
 
 Run in an emulator of this camera only: the sound it wrote to a file was the second of 500 Hz that had been stored as samples, at 16000 samples a second, and bit 2 of `SPK_STA` (`0x9150`) came 1.000 s after the start. **Not run on a camera.**
@@ -163,37 +163,37 @@ Whether both can run at once was not tried.
 4096 samples at 16 kHz to `0x02100000`, a quarter of a second. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, CPU clock 144 MHz as that start-up sets it (the rate follows it), and [the start above](#example-the-start) done.
 
 ```
-    setb    0x886c, 0x1000
-    setb    0x886c, 0x281f
-    wr      0x9100, 0x174000        # 16 kHz at 144 MHz
-    wr      0x9104, 0x007c0002
-    wr      0x9110, 0x780a0005
-    wr      0x9118, 0x55500000
-    wr      0x9114, 0x40000000
-    wr      0x911c, 0x40003000
-    wr      0x9120, 0x01007800
-    wr      0x9118, 0x5553330f
-    setb    0x9100, 2
+    setb    PWR_CON1, 0x1000
+    setb    PWR_CON1, 0x281f
+    wr      MIC_CON, 0x174000       # 16 kHz at 144 MHz
+    wr      MIC_04, 0x007c0002
+    wr      MIC_GAIN0, 0x780a0005
+    wr      MIC_GAIN1, 0x55500000
+    wr      MIC_STA, 0x40000000
+    wr      MIC_1C, 0x40003000
+    wr      MIC_20, 0x01007800
+    wr      MIC_GAIN1, 0x5553330f
+    setb    MIC_CON, MIC_CON_ANA
 #   here: the block's cache lines invalidated (cpu.md)
-    wr      0x9108, 0x02100000      # a block given
-    wr      0x910c, 4096 / 2 - 1
-    clrb    0x9100, 8
-    setb    0x9100, 4
-    setb    0x9100, 8
-    setb    0x9114, 0x80000000
-1:  l.mfspr r3, r0, 0x9114          # wait for bit 2: ready to start. Give this wait an end
-    l.andi  r3, r3, 4
+    wr      MIC_ADR, 0x02100000     # a block given
+    wr      MIC_LEN, 4096 / 2 - 1
+    clrb    MIC_CON, 8
+    setb    MIC_CON, 4
+    setb    MIC_CON, 8
+    setb    MIC_STA, 0x80000000
+1:  l.mfspr r3, r0, MIC_STA         # wait for bit 2: ready to start. Give this wait an end
+    l.andi  r3, r3, MIC_STA_READY
     l.sfeqi r3, 0
     l.bf    1b
-    wr      0x9114, 0x400           # acknowledge it
-    setb    0x9100, 1               # it records
-    wr      0x9114, 0x30000
+    wr      MIC_STA, MIC_STA_CLRREADY # acknowledge it
+    setb    MIC_CON, MIC_CON_REC    # it records
+    wr      MIC_STA, 0x30000
 2:  wait    1                       # until bit 0: the block is full; the wait feeds the watchdog.
-    l.mfspr r3, r0, 0x9114          # (bit 1, half full, is the moment to give the next block)
-    l.andi  r3, r3, 1
+    l.mfspr r3, r0, MIC_STA         # (bit 1, half full, is the moment to give the next block)
+    l.andi  r3, r3, MIC_STA_FULL
     l.sfeqi r3, 0
     l.bf    2b
-    wr      0x9114, 0x30100         # acknowledge, bits 17:16 kept
+    wr      MIC_STA, 0x30100        # acknowledge, bits 17:16 kept
 #   here: the block's cache lines invalidated again, before the CPU reads the samples
 ```
 

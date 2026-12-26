@@ -87,14 +87,14 @@ no interrupt may come while PB6 is high; and every way out, the errors included,
 ```
     .equ    LINES, 32
     .macro  pin bank, mask, direction       # pins made the program's. bank: 0 A, 4 B, 0xc D, 0x10 E.
-    setb    0x8380 + \bank, \mask           # direction: clrb for outputs, setb for inputs. No pulls
-    clrb    0x8100 + \bank, \mask
-    clrb    0x8140 + \bank, \mask
-    \direction 0x8040 + \bank, \mask
-    clrb    0x81c0 + \bank, \mask
-    clrb    0x8200 + \bank, \mask
-    clrb    0x8080 + \bank, \mask
-    clrb    0x80c0 + \bank, \mask
+    setb    GPIOA_DE + \bank, \mask       # direction: clrb for outputs, setb for inputs. No pulls
+    clrb    GPIOA_FEN + \bank, \mask
+    clrb    GPIOA_140 + \bank, \mask
+    \direction GPIOA_DIR + \bank, \mask
+    clrb    GPIOA_FORCEH + \bank, \mask
+    clrb    GPIOA_FORCEL + \bank, \mask
+    clrb    GPIOA_PU + \bank, \mask
+    clrb    GPIOA_PD + \bank, \mask
     .endm
     .macro  pause units                     # a wait in units of 1.667 us
     l.addi  r3, r0, \units
@@ -103,52 +103,52 @@ no interrupt may come while PB6 is high; and every way out, the errors included,
 
 # "Pins", once at the program's start, the level before the direction: PA9 LOW FIRST, then PB6 low,
 # PB5 high, the motor's phases PD0, PE10, PE11, PA3 low
-    clrb    0x8000, 0x200
+    clrb    GPIOA, 0x200
     pin     0, 0x200, clrb
-    clrb    0x8004, 0x40
+    clrb    GPIOB, 0x40
     pin     4, 0x40, clrb
-    setb    0x8004, 0x20
+    setb    GPIOB, 0x20
     pin     4, 0x20, clrb
-    clrb    0x800c, 1
+    clrb    GPIOD, 1
     pin     0xc, 1, clrb
-    clrb    0x8010, 0xc00
+    clrb    GPIOE, 0xc00
     pin     0x10, 0xc00, clrb
-    clrb    0x8000, 8
+    clrb    GPIOA, 8
     pin     0, 8, clrb
 # "A job", 1: PA9 low; the I2C off
-    clrb    0x8000, 0x200
-    field   0x8348, 7, 0
-    clrb    0x9094, 0x80
+    clrb    GPIOA, 0x200
+    field   PMUX_CON2, PMUX_CON2_I2C0, 0
+    clrb    I2C0_CON, I2C0_CON_EN
 # 2: PA7 not the UART's, a plain input; PA6 an input with pull-up
-    field   0x8340, 0x3e0, 0
+    field   PMUX_CON0, PMUX_CON0_UARTTX, 0
     pin     0, 0x80, setb
     pin     0, 0x40, setb
-    setb    0x8080, 0x40
+    setb    GPIOA_PU, 0x40
 # 3: interrupts are off. PB6 HIGH: the head has its supply. From here on every way out is `finish`
-    setb    0x8004, 0x40
+    setb    GPIOB, 0x40
 # 4
     pause   50                              # 83 us
-    clrb    0x800c, 0x8000                  # PD15, then PD13: plain outputs, low
+    clrb    GPIOD, 0x8000                   # PD15, then PD13: plain outputs, low
     pin     0xc, 0x8000, clrb
-    clrb    0x800c, 0x2000
+    clrb    GPIOD, 0x2000
     pin     0xc, 0x2000, clrb
     pause   500                             # 833 us
 # 5: paper? (PA7: 1 is none.) The thermistor, ADC channel 1 (soc/adc.md), to r5
-    l.mfspr r3, r0, 0x8000
+    l.mfspr r3, r0, GPIOA
     l.andi  r3, r3, 0x80
     l.sfnei r3, 0
     l.bf    finish                          # NO PAPER: stop
-    clrb    0x8840, 0x20000000
-    wr      0x9170, 0x11
-    wr      0x9174, 71
+    clrb    CLK_GAT0, CLK_GAT0_ADC
+    wr      ADC_CON, ADC_CON_EN | 1
+    wr      ADC_BAUD, 71
     pause   9                               # 14 us or more
-    setb    0x9170, 0x80
+    setb    ADC_CON, ADC_CON_START
     pause   1
-1:  l.mfspr r5, r0, 0x9170                  # while bit 6 is 1; give this wait an end, 5 ms
-    l.andi  r5, r5, 0x40
+1:  l.mfspr r5, r0, ADC_CON                 # while bit 6 is 1; give this wait an end, 5 ms
+    l.andi  r5, r5, ADC_CON_BUSY
     l.sfnei r5, 0
     l.bf    1b
-    l.mfspr r5, r0, 0x9178
+    l.mfspr r5, r0, ADC_DATA
     l.sfleui r5, 404
     l.bf    finish                          # TOO HOT (or, below 51, no thermistor): stop
     l.sfgtui r5, 999
@@ -176,7 +176,7 @@ pass:
     l.bf    3f
     l.jal   step
     pause   504
-3:  l.mfspr r11, r0, 0x800c                 # 2: 384 bits, dot 383 first. r11: bank D with PD13, PD15 low
+3:  l.mfspr r11, r0, GPIOD                  # 2: 384 bits, dot 383 first. r11: bank D with PD13, PD15 low
     li      r4, ~0xa000
     l.and   r11, r11, r4
     l.addi  r22, r0, 383
@@ -193,22 +193,22 @@ dot:
     l.sfeqi r4, 0
     l.bf    4f
     l.ori   r5, r11, 0x8000                 # PD15 high: the dot will be heated
-4:  l.mtspr r0, r5, 0x800c                  # the data,
+4:  l.mtspr r0, r5, GPIOD                   # the data,
     l.ori   r3, r5, 0x2000
-    l.mtspr r0, r3, 0x800c                  # then PD13 high,
-    l.mtspr r0, r5, 0x800c                  # then PD13 low
+    l.mtspr r0, r3, GPIOD                   # then PD13 high,
+    l.mtspr r0, r5, GPIOD                   # then PD13 low
     l.addi  r22, r22, -1
     l.sfgesi r22, 0
     l.bf    dot
-    clrb    0x8004, 0x20                    # 3: the latch: PB5 low, then high
-    setb    0x8004, 0x20
+    clrb    GPIOB, 0x20                     # 3: the latch: PB5 low, then high
+    setb    GPIOB, 0x20
     l.or    r3, r20, r0                     # 4: the strobe
     l.jal   strobe
     l.addi  r18, r18, 1
     l.sfnei r18, 32
     l.bf    pass
-    wr      0x880c, 0x50005                 # after each half-line: the watchdog, and the paper
-    l.mfspr r3, r0, 0x8000
+    wr      WDT_CON, WDT_CON_FEED | 5       # after each half-line: the watchdog, and the paper
+    l.mfspr r3, r0, GPIOA
     l.andi  r3, r3, 0x80
     l.sfnei r3, 0
     l.bf    finish                          # NO PAPER: stop
@@ -228,16 +228,16 @@ feed:
     l.sfnei r16, 0
     l.bf    5b
     pause   3000
-    wr      0x880c, 0x50005
+    wr      WDT_CON, WDT_CON_FEED | 5
     l.addi  r14, r14, -1
     l.sfnei r14, 0
     l.bf    feed
 # 9, ALWAYS: PA9 low, the motor's phases 0, PB6 low, in this order
 finish:
-    clrb    0x8000, 0x200
+    clrb    GPIOA, 0x200
     l.addi  r5, r0, 0
     l.jal   phases
-    clrb    0x8004, 0x40
+    clrb    GPIOB, 0x40
 #   here: PD13, PD15, PA6, PA7 and the I2C back as they were. The watchdog runs: go on feeding it, or stop it
     l.j     printed
 
@@ -247,15 +247,15 @@ strobe:
     l.bf    1f
     l.addi  r3, r0, 120                     # the limit
 1:  l.muli  r3, r3, 40                      # a unit is 40 turns of 6 cycles at 144 MHz
-    l.mfspr r4, r0, 0x8000
+    l.mfspr r4, r0, GPIOA
     l.addi  r5, r0, -513                    # the mask fffffdff
     l.and   r4, r4, r5
     l.ori   r5, r4, 0x200
-    l.mtspr r0, r5, 0x8000                  # PA9 high: heating
+    l.mtspr r0, r5, GPIOA                   # PA9 high: heating
 2:  l.addi  r3, r3, -1
     l.sfnei r3, 0
     l.bf    2b
-    l.mtspr r0, r4, 0x8000                  # PA9 LOW
+    l.mtspr r0, r4, GPIOA                   # PA9 LOW
     l.jr    r9
 # The motor's next half-step. r10: the place in the cycle
 step:
@@ -267,24 +267,24 @@ step:
     l.andi  r10, r10, 7
 # The phases in r5: PD0 in bit 0, PA3 in bit 3, PE10 and PE11 in bits 10 and 11
 phases:
-    l.mfspr r3, r0, 0x800c
+    l.mfspr r3, r0, GPIOD
     l.addi  r4, r0, -2
     l.and   r3, r3, r4
     l.andi  r4, r5, 1
     l.or    r3, r3, r4
-    l.mtspr r0, r3, 0x800c                  # PD0
-    l.mfspr r3, r0, 0x8000
+    l.mtspr r0, r3, GPIOD                   # PD0
+    l.mfspr r3, r0, GPIOA
     l.addi  r4, r0, -521                    # the mask fffffdf7: PA3, and PA9 written low
     l.and   r3, r3, r4
     l.andi  r4, r5, 8
     l.or    r3, r3, r4
-    l.mtspr r0, r3, 0x8000                  # PA3
-    l.mfspr r3, r0, 0x8010
+    l.mtspr r0, r3, GPIOA                   # PA3
+    l.mfspr r3, r0, GPIOE
     l.addi  r4, r0, -3073                   # the mask fffff3ff
     l.and   r3, r3, r4
     l.andi  r4, r5, 0xc00
     l.or    r3, r3, r4
-    l.mtspr r0, r3, 0x8010                  # PE10, PE11
+    l.mtspr r0, r3, GPIOE                   # PE10, PE11
     l.jr    r9
 wait_units:                                 # r3 units of 1.667 us: 40 turns of 6 cycles each at 144 MHz
     l.muli  r3, r3, 40

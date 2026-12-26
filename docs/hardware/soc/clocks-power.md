@@ -27,12 +27,12 @@ since it must come before the PSRAM is started (F).
 **The PSRAM does not answer while the clock changes.** The two writes and a wait of 500 loops must sit in one line of the instruction cache, or on chip:
 
 ```
-    l.movhi r5, 0x112a
-    l.ori   r5, r5, 0x8800
-    l.addi  r6, r0, 0x1123
+    l.movhi r5, hi(PLL1_RATE_F144M)   # 0x112a8800
+    l.ori   r5, r5, lo(PLL1_RATE_F144M)
+    l.addi  r6, r0, PLL1_CON_F144M    # 0x1123
     .balignl 32, 0x15000000    # l.nop
-1:  l.mtspr r0, r5, 0x885c     # 28 bytes from here on
-    l.mtspr r0, r6, 0x8858
+1:  l.mtspr r0, r5, PLL1_RATE  # 28 bytes from here on
+    l.mtspr r0, r6, PLL1_CON
     l.addi  r4, r0, 500
 2:  l.addi  r4, r4, -1
     l.sfnei r4, 0
@@ -48,21 +48,21 @@ since it must come before the PSRAM is started (F).
 All of it, for a program entered by the USB loader at 96 MHz. It takes as given r0 = 0, a stack, the watchdog fed and the macros of [the start-up of the examples](programs.md#the-start-up-of-the-examples), which holds these same steps.
 
 ```
-    clrb    0x2000, 1               # the instruction cache emptied and on: the switch must run from it
-    wr      0x2008, 0
-    setb    0x2000, 1
-    clrb    0xa004, 0x40            # USB let go: bit 6 of POWER (usb.md)
-    wr      0x9800, 0x721           # timer 0 runs
-    wr      0x9808, 0x3fff
-    li      r5, 0x112a8800          # 0x885c: twice 144,000,000
-    l.addi  r6, r0, 0x1123          # 0x8858
+    clrb    ICACHE_CON, ICACHE_CON_EN # the instruction cache emptied and on: the switch must run from it
+    wr      ICACHE_INV, 0
+    setb    ICACHE_CON, ICACHE_CON_EN
+    clrb    USB0_POWER, USB0_POWER_SOFTCONN # USB let go: bit 6 of POWER (usb.md)
+    wr      TMR0_CON, 0x721         # timer 0 runs
+    wr      TMR0_PR, 0x3fff
+    li      r5, PLL1_RATE_F144M     # 0x112a8800: twice 144,000,000
+    l.addi  r6, r0, PLL1_CON_F144M  # 0x1123
     l.jal   to_144
     l.j     at_144
 
     .balignl 32, 0x15000000         # l.nop: the next seven instructions in one block of 32 bytes
 to_144:
-    l.mtspr r0, r5, 0x885c
-    l.mtspr r0, r6, 0x8858
+    l.mtspr r0, r5, PLL1_RATE
+    l.mtspr r0, r6, PLL1_CON
     l.addi  r4, r0, 500             # the PSRAM does not answer meanwhile
 1:  l.addi  r4, r4, -1
     l.sfnei r4, 0
@@ -107,9 +107,9 @@ That a peripheral does not react while its bit is set is read from that code too
 It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros.
 
 ```
-    clrb    0x8840, 0x20000000      # bit 29, the ADC: open, before the first write to the ADC
-    setb    0x8840, 0x20000000      # closed again, when the ADC is no longer used
-    clrb    0x8844, 4               # bit 2 of the other register, the rotation engine: open
+    clrb    CLK_GAT0, CLK_GAT0_ADC  # bit 29, the ADC: open, before the first write to the ADC
+    setb    CLK_GAT0, CLK_GAT0_ADC  # closed again, when the ADC is no longer used
+    clrb    CLK_GAT1, CLK_GAT1_ROT  # bit 2 of the other register, the rotation engine: open
 ```
 
 Run in an emulator of this camera only: the two registers held what was written, and the ADC, closed, gave no reading there. **Not run on a camera.**
@@ -166,10 +166,10 @@ Read: 2:0 the time n, bits 4 and 3 set while it runs: `0x18` + n. After `0x5500`
 It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros.
 
 ```
-    wr      0x880c, 0x50005         # feed it: 1.82 s more. In every loop that may last
-    wr      0x880c, 0x50007         # or give it 29.1 s
-    wr      0x880c, 0x5500          # or stop it
-#   wr      0x880c, 0x39            # this one resets the chip at once
+    wr      WDT_CON, WDT_CON_FEED | 5 # feed it: 1.82 s more. In every loop that may last
+    wr      WDT_CON, WDT_CON_FEED | 7 # or give it 29.1 s
+    wr      WDT_CON, WDT_CON_STOP   # or stop it
+#   wr      WDT_CON, WDT_CON_RESET  # this one resets the chip at once
 ```
 
 Run in an emulator of this camera only: after the third line a program that fed nothing ran on past 30 s; with the first line alone it was ended 1.82 s later, and the last line, alone, ended it at once. **Not run on a camera.**

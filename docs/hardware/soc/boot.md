@@ -211,18 +211,18 @@ A program hands the camera back to the loader. It takes as given [the start-up o
 
 ```
 #   1: here: files closed, peripherals stopped
-    clrb    0xa004, 0x40            #    USB detached
+    clrb    USB0_POWER, USB0_POWER_SOFTCONN #    USB detached
     wait    100
-    clrb    0x0018, 0x4006          # 2: bits 1, 2 and 14
-    clrb    0x4800, 0x8000
-    clrb    0x9840, 0x000c0005      #    bits 0, 2, 18, 19
-    setb    0xd804, 8
+    clrb    CPU_SR, CPU_SR_IE50 | CPU_SR_IE80 | CPU_SR_VBEN # 2: bits 1, 2 and 14
+    clrb    PIC_IE, PIC_IE_USB0
+    clrb    USBPHY_CON, 0x000c0005  #    bits 0, 2, 18, 19
+    setb    USB1_04, 8
     li      r5, 0x0b71b000          # 3: PLL1 back to 96 MHz
     l.addi  r6, r0, 0x1623
     l.jal   set_clock
 #   4: here: every range the program stored to, written back from the data cache (cpu.md)
-    clrb    0x1800, 1               #    both caches off
-    clrb    0x2000, 1
+    clrb    DCACHE_CON, DCACHE_CON_EN #    both caches off
+    clrb    ICACHE_CON, ICACHE_CON_EN
     li      r1, 0x4f6c              # 5: the stack in on-chip RAM
     li      r3, 0x0010385c          # 6
     l.jr    r3

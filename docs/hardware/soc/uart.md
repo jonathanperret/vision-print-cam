@@ -25,29 +25,29 @@ There is no queue (FIFO) known: one byte at a time each way. A byte takes 87 us 
 The set-up for PA7 at 115200, a byte sent, a byte received. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, CPU clock 144 MHz as that start-up sets it.
 
 ```
-    field   0x8340, 0x3ff, 6 << 5   # pin mux: output (bits 9:5) = 6, PA7; input (bits 4:0) = 0, none
-    setb    0x8100, 0x80            # PA7 is the peripheral's
-    clrb    0x8040, 0x80            # and an output
-    wr      0x9084, 1249            # divider: 144,000,000 / 115200 - 1
-    setb    0x908c, 0x30
-    setb    0x9080, 0x10            # on
+    field   PMUX_CON0, PMUX_CON0_UARTTX | PMUX_CON0_UARTRX, PMUX_CON0_UARTTX_PA7 # pin mux: output (bits 9:5) = 6, PA7; input (bits 4:0) = 0, none
+    setb    GPIOA_FEN, 0x80         # PA7 is the peripheral's
+    clrb    GPIOA_DIR, 0x80         # and an output
+    wr      UART0_BAUD, 1249        # divider: 144,000,000 / 115200 - 1
+    setb    UART0_STA, 0x30
+    setb    UART0_CON, UART0_CON_EN # on
 
     l.addi  r3, r0, 'A'             # send a byte
-    l.mtspr r0, r3, 0x9088
-1:  l.mfspr r4, r0, 0x908c          # wait for bit 1: it is sent
-    l.andi  r4, r4, 2
+    l.mtspr r0, r3, UART0_DATA
+1:  l.mfspr r4, r0, UART0_STA       # wait for bit 1: it is sent
+    l.andi  r4, r4, UART0_STA_TX
     l.sfeqi r4, 0
     l.bf    1b
-    l.addi  r4, r0, 1               # acknowledge
-    l.mtspr r0, r4, 0x908c
+    l.addi  r4, r0, UART0_STA_CLRTX # acknowledge
+    l.mtspr r0, r4, UART0_STA
 
-2:  l.mfspr r4, r0, 0x908c          # receive a byte: wait for bit 0
-    l.andi  r4, r4, 1
+2:  l.mfspr r4, r0, UART0_STA       # receive a byte: wait for bit 0
+    l.andi  r4, r4, UART0_STA_RX
     l.sfeqi r4, 0
     l.bf    2b
-    l.mfspr r5, r0, 0x9088          # the byte, to r5
-    l.addi  r4, r0, 0x10            # acknowledge
-    l.mtspr r0, r4, 0x908c
+    l.mfspr r5, r0, UART0_DATA      # the byte, to r5
+    l.addi  r4, r0, UART0_STA_CLRRX # acknowledge
+    l.mtspr r0, r4, UART0_STA
 ```
 
 The set-up and the sending were run in an emulator of this camera only: the `A` left by PA7, and the emulator, which computes the rate from the clock and the divider, gave 115200 baud. The receiving was **assembled, not run**: the emulator's UART never receives, and on this camera

@@ -31,38 +31,38 @@ Steps 2 to 7 for index 0, the front lens. It takes as given [the start-up of the
 of [the example of soc/i2c.md](../soc/i2c.md#example), whose set-up of the bus stands where step 3 names it.
 
 ```
-    setb    0x8868, 0x1000          # 2, index 0: the selfie sensor's power-down on
+    setb    PWR_CON0, PWR_CON0_OUT1EN # 2, index 0: the selfie sensor's power-down on
     wait    50
-    clrb    0x800c, 2               #    PD1 the program's, an output, low
-    setb    0x838c, 2
-    clrb    0x810c, 2
-    clrb    0x814c, 2
-    clrb    0x804c, 2
+    clrb    GPIOD, 2                #    PD1 the program's, an output, low
+    setb    GPIOD_DE, 2
+    clrb    GPIOD_FEN, 2
+    clrb    GPIOD_140, 2
+    clrb    GPIOD_DIR, 2
     wait    50
-    setb    0x800c, 2               #    high
+    setb    GPIOD, 2                #    high
     wait    20
-    clrb    0x800c, 2               #    low: the front sensor is awake
+    clrb    GPIOD, 2                #    low: the front sensor is awake
     wait    50                      # 3
-    setb    0x804c, 0x5bfc          #    data and sync: inputs, the peripheral's (with PD10)
-    setb    0x810c, 0x5ffc
-    clrb    0x804c, 0x400           #    the clock on PD10: an output
-    clrb    0x8850, 0x04000000      #    bit 26 cleared, then set
-    setb    0x8850, 0x04000000
-    field   0x8348, 0xc00, 2 << 10  #    pin mux 15 = 2
-    clrb    0x8848, 0x20
-    field   0x884c, 0x1f00, 17 << 8 #    288,000,000 / 16,000,000 - 1
+    setb    GPIOD_DIR, 0x5bfc       #    data and sync: inputs, the peripheral's (with PD10)
+    setb    GPIOD_FEN, 0x5ffc
+    clrb    GPIOD_DIR, 0x400        #    the clock on PD10: an output
+    clrb    CLK_CON2, CLK_CON2_SENRST #    bit 26 cleared, then set
+    setb    CLK_CON2, CLK_CON2_SENRST
+    field   PMUX_CON2, PMUX_CON2_SENCLK, PMUX_CON2_SENCLK_PD10 #    pin mux 15 = 2
+    clrb    CLK_CON0, CLK_CON0_SENCLK
+    field   CLK_CON1, CLK_CON1_SENDIV, 17 << CLK_CON1_SENDIV_POS #    288,000,000 / 16,000,000 - 1
 #   here: the set-up of the I2C (soc/i2c.md)
     l.jal   i2c_stop                #    a stop on the bus
     wait    20
 #   4: here: read register 1 as in soc/i2c.md; it is 0x39
     wait    1                       # 5
-    field   0x8868, 0x1f, 0x0e      #    supply output 0 at level 0e, bit 5 kept
+    field   PWR_CON0, PWR_CON0_OUT0LVL, 0x0e #    supply output 0 at level 0e, bit 5 kept
     wait    1
-    field   0x884c, 0x1f00, 11 << 8 #    the clock at 24 MHz
+    field   CLK_CON1, CLK_CON1_SENDIV, 11 << CLK_CON1_SENDIV_POS #    the clock at 24 MHz
     la      r7, table               # 6: the table, a word for each pair: register << 8, value
     l.addi  r8, r0, 349
 pair:
-    wr      0x90a0, 0x80            #    start
+    wr      I2C0_CMD, I2C0_CMD_START #    start
     send    0x42
     l.lwz   r3, 0(r7)
     l.srli  r3, r3, 8               #    the register
@@ -77,7 +77,7 @@ pair:
     l.addi  r8, r8, -1
     l.sfnei r8, 0
     l.bf    pair
-    wr      0x90a0, 0x80            # 7: orientation, register 31 of page 0 = 07 for index 0
+    wr      I2C0_CMD, I2C0_CMD_START # 7: orientation, register 31 of page 0 = 07 for index 0
     send    0x42
     send    0x31
     send    0x07

@@ -36,7 +36,7 @@ Each is one run from chip select low to chip select high: the command byte, then
 `flash_send` and `flash_receive` of [the example of soc/spi-flash.md](../soc/spi-flash.md#example). **Reading only: a command that erases or programs is left out on purpose.**
 
 ```
-    clrb    0x9000, 0x4000          # chip select low: the command begins
+    clrb    SPI0_CON, SPI0_CON_DESEL # chip select low: the command begins
     l.addi  r3, r0, 0x03            # read
     l.jal   flash_send
     l.addi  r3, r0, 0x00            # the address, three bytes, highest first
@@ -53,7 +53,7 @@ Each is one run from chip select low to chip select high: the command byte, then
     l.addi  r8, r8, -1
     l.sfnei r8, 0
     l.bf    1b
-    setb    0x9000, 0x4000          # chip select high: the command ends
+    setb    SPI0_CON, SPI0_CON_DESEL # chip select high: the command ends
 ```
 
 Run in an emulator of this camera only, with the image of a camera's flash: the 16 bytes were the image's first, `BLDR` at offset 4 among them. **Not run on a camera.**

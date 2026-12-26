@@ -19,21 +19,21 @@ and the longest length are unknown. There is no fill mode that we know of.
 4096 bytes from `0x02100000` to `0x02200000` on channel 0. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, the data cache on.
 
 ```
-    wr      0x181c, 255             # the source's 256 cache lines written back,
-    wr      0x180c, 0x02100000
-    wr      0x181c, 255             # the destination's invalidated
-    wr      0x1814, 0x02200000
-    wr      0x8900, 8               # 1: acknowledge, then on
-    wr      0x8900, 1
-    wr      0x8904, 0x02100000      # 2: source, destination
-    wr      0x8908, 0x02200000
-    wr      0x890c, 4096 - 1        # 3: it goes
-1:  l.mfspr r3, r0, 0x8900          # 4: wait for bit 1
-    l.andi  r3, r3, 2
+    wr      DCACHE_LEN, 255         # the source's 256 cache lines written back,
+    wr      DCACHE_WBADR, 0x02100000
+    wr      DCACHE_LEN, 255         # the destination's invalidated
+    wr      DCACHE_WBINVADR, 0x02200000
+    wr      DMA0_CON, DMA0_CON_ACK  # 1: acknowledge, then on
+    wr      DMA0_CON, DMA0_CON_EN
+    wr      DMA0_SADR, 0x02100000   # 2: source, destination
+    wr      DMA0_DADR, 0x02200000
+    wr      DMA0_LEN, 4096 - 1      # 3: it goes
+1:  l.mfspr r3, r0, DMA0_CON        # 4: wait for bit 1
+    l.andi  r3, r3, DMA0_CON_DONE
     l.sfeqi r3, 0
     l.bf    1b
-    wr      0x181c, 255             # the destination invalidated again before the CPU looks
-    wr      0x1814, 0x02200000
+    wr      DCACHE_LEN, 255         # the destination invalidated again before the CPU looks
+    wr      DCACHE_WBINVADR, 0x02200000
 ```
 
 Run in an emulator of this camera only, which keeps count of what the caches hold: the CPU then read at the destination the 4096 bytes it had stored at the source; without the first two lines the copy was of what the RAM held before. **Not run on a camera.**
@@ -68,25 +68,25 @@ An NV21 picture of 320 x 240 at `0x02100000`, 320 bytes a line, turned to 240 x 
     .equ    SOURCE, 0x02100000              # 320 x 240 of brightness, then 320 x 120 of colour
     .equ    RESULT, 0x02200000              # 256 x 320, then 256 x 160
 #   here: the source written back from the data cache, the result's lines invalidated (cpu.md)
-    clrb    0x8844, 4                       # 1: clock gate, bit 2
-    clrb    0x8880, 8                       #    bit 3 cleared, then set
+    clrb    CLK_GAT1, CLK_GAT1_ROT          # 1: clock gate, bit 2
+    clrb    RST_CON0, RST_CON0_ROT          #    bit 3 cleared, then set
     wait    1
-    setb    0x8880, 8
+    setb    RST_CON0, RST_CON0_ROT
     wait    1
-    wr      0x898c, 1
-    wr      0x89a8, 1
-    wr      0x89a0, (240 - 1) << 16 | (320 - 1)     # 2
-    wr      0x8990, SOURCE                  # 3
-    wr      0x8994, SOURCE + 320 * 240
-    wr      0x8998, RESULT
-    wr      0x899c, RESULT + 256 * 320
-    wr      0x89a4, (256 / 4) << 16 | (320 / 4)     # 4
-    setb    0x898c, 0x80000000              # 5: it goes
-1:  l.mfspr r3, r0, 0x89a8                  #    wait for bit 0
-    l.andi  r3, r3, 1
+    wr      ROT_CON, ROT_CON_EN
+    wr      ROT_PND, ROT_PND_DONE
+    wr      ROT_SIZE, (240 - 1) << 16 | (320 - 1)   # 2
+    wr      ROT_SYADR, SOURCE               # 3
+    wr      ROT_SUVADR, SOURCE + 320 * 240
+    wr      ROT_DYADR, RESULT
+    wr      ROT_DUVADR, RESULT + 256 * 320
+    wr      ROT_STRIDE, (256 / 4) << 16 | (320 / 4) # 4
+    setb    ROT_CON, ROT_CON_START          # 5: it goes
+1:  l.mfspr r3, r0, ROT_PND                 #    wait for bit 0
+    l.andi  r3, r3, ROT_PND_DONE
     l.sfeqi r3, 0
     l.bf    1b
-    wr      0x89a8, 1
+    wr      ROT_PND, ROT_PND_DONE
 #   here: the result's lines invalidated again
 ```
 
@@ -118,23 +118,23 @@ Runs were seen from 20 bytes on; a single word of four equal bytes stays as it i
 
 ```
 #   here: the source written back from the data cache, the destination's lines invalidated (cpu.md)
-    clrb    0x8844, 2               # 1: clock gate, bit 1
-    wr      0xd018, 1
-    wr      0xd000, 0x02100000      # 2: the source, 256 words of it,
-    wr      0xd004, 256
-    wr      0xd008, 0x02200000      #    the destination, with room for 256 words
-    wr      0xd010, 256
-    wr      0xd014, 3               # 3: acknowledge; then it goes
-    setb    0xd018, 2
-1:  l.mfspr r5, r0, 0xd014          # 4: wait for bit 0 or 1; bit 1 is a failure
-    l.andi  r5, r5, 3
+    clrb    CLK_GAT1, CLK_GAT1_RLE  # 1: clock gate, bit 1
+    wr      RLE_CON, RLE_CON_EN
+    wr      RLE_SADR, 0x02100000    # 2: the source, 256 words of it,
+    wr      RLE_SLEN, 256
+    wr      RLE_DADR, 0x02200000    #    the destination, with room for 256 words
+    wr      RLE_DLEN, 256
+    wr      RLE_PND, RLE_PND_DONE | RLE_PND_FAIL # 3: acknowledge; then it goes
+    setb    RLE_CON, RLE_CON_START
+1:  l.mfspr r5, r0, RLE_PND         # 4: wait for bit 0 or 1; bit 1 is a failure
+    l.andi  r5, r5, RLE_PND_DONE | RLE_PND_FAIL
     l.sfeqi r5, 0
     l.bf    1b
-2:  l.mfspr r3, r0, 0xd018          #    then for bit 1 here to be 0 again
-    l.andi  r3, r3, 2
+2:  l.mfspr r3, r0, RLE_CON         #    then for bit 1 here to be 0 again
+    l.andi  r3, r3, RLE_CON_START
     l.sfnei r3, 0
     l.bf    2b
-    l.mfspr r6, r0, 0xd00c          #    words written, to r6
+    l.mfspr r6, r0, RLE_DCNT        #    words written, to r6
 #   here: the destination's lines invalidated again
 ```
 

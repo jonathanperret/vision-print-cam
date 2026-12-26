@@ -189,29 +189,29 @@ The picture in memory has changed and is sent again, from the moment the panel s
     l.addi  r3, r0, 0x2c            #    "write memory", the last command,
     l.jal   panel_command
     l.jal   pe2_high                #    and the data line high
-    wr      0xa800, 0               # 3
-    wr      0xc800, 0
-    wr      0xa804, 0x00809f00
-    wr      0xc80c, 0
-    wr      0xa800, 0x31            # "Tearing", 1: in place of step 8
-    wr      0xc800, 3
-    wr      0xa804, 0x00901000      #    event 4 cleared
-1:  l.mfspr r3, r0, 0xa804          # 2: wait for bit 4; give this wait an end, 40 ms
-    l.andi  r3, r3, 0x10
+    wr      LCD_CON, 0              # 3
+    wr      COMP_CON, 0
+    wr      LCD_PND, 0x00809f00
+    wr      COMP_STA, 0
+    wr      LCD_CON, LCD_CON_EN | LCD_CON_USE | LCD_CON_TE # "Tearing", 1: in place of step 8
+    wr      COMP_CON, COMP_CON_EN | COMP_CON_START
+    wr      LCD_PND, LCD_PND_CLRTE | LCD_PND_TEIE | LCD_PND_B23 #    event 4 cleared
+1:  l.mfspr r3, r0, LCD_PND         # 2: wait for bit 4; give this wait an end, 40 ms
+    l.andi  r3, r3, LCD_PND_TE
     l.sfeqi r3, 0
     l.bf    1b
-    wr      0xa800, 0x33            # 3: it goes
-    li      r4, 0x80000008          # 9: bits 31 and 3 of 0xa804, then bit 0 of 0xc80c
-2:  l.mfspr r3, r0, 0xa804
+    wr      LCD_CON, LCD_CON_EN | LCD_CON_SEND | LCD_CON_USE | LCD_CON_TE # 3: it goes
+    li      r4, 0x80000008          # 9: bits 31 and 3 of LCD_PND, then bit 0 of COMP_STA
+2:  l.mfspr r3, r0, LCD_PND
     l.and   r3, r3, r4
     l.sfne  r3, r4
     l.bf    2b
-3:  l.mfspr r3, r0, 0xc80c
-    l.andi  r3, r3, 1
+3:  l.mfspr r3, r0, COMP_STA
+    l.andi  r3, r3, COMP_STA_DONE
     l.sfeqi r3, 0
     l.bf    3b
-    wr      0xc80c, 0               # 10
-    wr      0xa804, 0x00800800
+    wr      COMP_STA, 0             # 10
+    wr      LCD_PND, LCD_PND_CLRFRAME | LCD_PND_B23
 ```
 
 Run in an emulator of this camera only, put before the last loop of that program, after a black band was drawn into its picture: the band was on the screen, the frame having started at the emulator's next TE event, 13.1 ms after the wait began, and the log had no complaint. **Not run on a camera.**

@@ -36,56 +36,56 @@ Give every wait of the three steps that have one an end: with no device, or no p
 The first controller set up, a register of a device written, and one read. The device is this camera's image sensor (`0x42`), [powered and chosen](../camera/sensors.md#start) before. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, CPU clock 144 MHz as that start-up sets it.
 
 ```
-    setb    0x838c, 0xa000          # PD13 and PD15: in use, the peripheral's, level high
-    setb    0x810c, 0xa000
-    setb    0x800c, 0xa000
-    clrb    0x804c, 0x2000          # PD13 an output
-    setb    0x804c, 0x8000          # PD15 an input
-    setb    0x808c, 0xa000          # pull-ups on, pull-downs off
-    clrb    0x80cc, 0xa000
-    field   0x8348, 7, 3            # pin mux 18 = 3
-    wr      0x9090, 143             # divider: 144,000,000 / (5 x 200,000) - 1
-    setb    0x9094, 0x80            # on
+    setb    GPIOD_DE, 0xa000        # PD13 and PD15: in use, the peripheral's, level high
+    setb    GPIOD_FEN, 0xa000
+    setb    GPIOD, 0xa000
+    clrb    GPIOD_DIR, 0x2000       # PD13 an output
+    setb    GPIOD_DIR, 0x8000       # PD15 an input
+    setb    GPIOD_PU, 0xa000        # pull-ups on, pull-downs off
+    clrb    GPIOD_PD, 0xa000
+    field   PMUX_CON2, PMUX_CON2_I2C0, PMUX_CON2_I2C0_PD13_15 # pin mux 18 = 3
+    wr      I2C0_BAUD, 143          # divider: 144,000,000 / (5 x 200,000) - 1
+    setb    I2C0_CON, I2C0_CON_EN   # on
 
     .macro  send byte
     l.addi  r3, r0, \byte
     l.jal   i2c_send
     .endm
-    wr      0x90a0, 0x80            # write register fd = 0: start (no wait after a start),
+    wr      I2C0_CMD, I2C0_CMD_START # write register fd = 0: start (no wait after a start),
     send    0x42                    # the address,
     send    0xfd                    # the register,
     send    0x00                    # the value,
     l.jal   i2c_stop                # stop
 
-    wr      0x90a0, 0x80            # read register 1: start, the address, the register, stop;
+    wr      I2C0_CMD, I2C0_CMD_START # read register 1: start, the address, the register, stop;
     send    0x42
     send    0x01
     l.jal   i2c_stop
-    wr      0x90a0, 0x80            # start, the address + 1,
+    wr      I2C0_CMD, I2C0_CMD_START # start, the address + 1,
     send    0x43
-    setb    0x90a0, 0x28            # receive, and answer "no more",
+    setb    I2C0_CMD, I2C0_CMD_NACK | I2C0_CMD_RECV # receive, and answer "no more",
     l.jal   i2c_done
-    l.mfspr r5, r0, 0x9098          # the byte, to r5,
+    l.mfspr r5, r0, I2C0_RDATA      # the byte, to r5,
     l.jal   i2c_stop                # stop
     l.j     i2c_end
 
 i2c_send:                           # the byte in r3
-    l.mtspr r0, r3, 0x909c
-    l.mfspr r3, r0, 0x90a0
-    l.ori   r3, r3, 0x10
-    l.mtspr r0, r3, 0x90a0
+    l.mtspr r0, r3, I2C0_WDATA
+    l.mfspr r3, r0, I2C0_CMD
+    l.ori   r3, r3, I2C0_CMD_SEND
+    l.mtspr r0, r3, I2C0_CMD
 i2c_done:                           # wait for "done"; give this wait an end, 3 ms
-    l.mfspr r3, r0, 0x90a4
-    l.andi  r3, r3, 1               # here bit 7 of 0x90a4 says: nobody answered
+    l.mfspr r3, r0, I2C0_STA
+    l.andi  r3, r3, I2C0_STA_DONE   # here bit 7 of I2C0_STA says: nobody answered
     l.sfeqi r3, 0
     l.bf    i2c_done
-    l.mfspr r3, r0, 0x90a0          # acknowledge it
-    l.ori   r3, r3, 1
-    l.mtspr r0, r3, 0x90a0
+    l.mfspr r3, r0, I2C0_CMD        # acknowledge it
+    l.ori   r3, r3, I2C0_CMD_ACK
+    l.mtspr r0, r3, I2C0_CMD
     l.jr    r9
 i2c_stop:
     l.addi  r3, r0, 0x40
-    l.mtspr r0, r3, 0x90a0
+    l.mtspr r0, r3, I2C0_CMD
     l.j     i2c_done
 i2c_end:
 ```

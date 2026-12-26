@@ -89,22 +89,22 @@ Line 1, timer 1, on vector `0x50`, with a handler that counts in a word of memor
     l.addi  r3, r3, -0x50           #    its word is the distance in instructions (l.j is opcode 0)
     l.srli  r3, r3, 2
     l.sw    0x50(r0), r3            # 2: nothing to do, on-chip RAM is not cached
-    wr      0x0050, 0               # 3: the base, then bit 14
-    setb    0x0018, 0x4000
-    wr      0x4800, 0               #    lines that a program before left on: off
-    clrb    0x4804, 2               # 4: line 1 to vector 0x50
-    wr      0x98ac, 0x20            #    acknowledge the peripheral
-    setb    0x4800, 2               #    line 1 on
-    setb    0x0018, 2               #    vector 0x50 let in
+    wr      CPU_VBASE, 0            # 3: the base, then bit 14
+    setb    CPU_SR, CPU_SR_VBEN
+    wr      PIC_IE, 0               #    lines that a program before left on: off
+    clrb    PIC_VEC, PIC_VEC_TMR1   # 4: line 1 to vector 0x50
+    wr      TMR1_STA, TMR1_STA_ACK  #    acknowledge the peripheral
+    setb    PIC_IE, PIC_IE_TMR1     #    line 1 on
+    setb    CPU_SR, CPU_SR_IE50     #    vector 0x50 let in
     l.j     program                 # the program goes on; the handler comes in between its instructions
 
 handler:
     l.addi  r1, r1, -8              # vector 0x50: save every register the handler changes
     l.sw    0(r1), r3
     l.sw    4(r1), r4
-    l.mfspr r3, r0, 0x480c          # bits 4:0: the line. With several lines on, decide by it
+    l.mfspr r3, r0, PIC_PND         # bits 4:0: the line. With several lines on, decide by it
     l.addi  r3, r0, 0x20            # acknowledge in the peripheral: timer 1's status, bit 5
-    l.mtspr r0, r3, 0x98ac
+    l.mtspr r0, r3, TMR1_STA
     li      r4, TICKS               # the work
     l.lwz   r3, 0(r4)
     l.addi  r3, r3, 1
@@ -115,7 +115,7 @@ handler:
     l.rfe
 
 program:                            # the program's loop. Feed the watchdog on every pass: feeding only while waiting
-    wr      0x880c, 0x50005         # for the next tick starves it once the work of a pass takes longer than a tick
+    wr      WDT_CON, WDT_CON_FEED | 5 # for the next tick starves it once the work of a pass takes longer than a tick
 #   the work of one pass goes here
     l.j     program
 ```

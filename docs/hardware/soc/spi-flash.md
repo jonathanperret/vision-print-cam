@@ -49,34 +49,34 @@ The chip's commands are in [../camera/flash.md](../camera/flash.md#commands).
 The set-up, and one command: the chip's identity (`9f`, three bytes) to r5. Only reading is shown: **commands that erase or program are left out on purpose.** It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, CPU clock 144 MHz as that start-up sets it.
 
 ```
-    field   0x8850, 0xf0000000, 0x30000000  # 1
-    clrb    0x8844, 8                       #    clock gates: bit 3 there, bit 20 here
-    clrb    0x8840, 0x00100000
-    field   0x8344, 0x00300000, 1 << 20     # 2: pin mux 5 = 1
-    setb    0x8000, 0x400                   #    PA10, the chip select, high
-    setb    0x8100, 0xd00
-    clrb    0x8040, 0xd00
-    wr      0x9000, 0x01115005              # 3
-    wr      0x9004, 0
-    wr      0x9008, 0
-    wr      0x900c, 0
-    wr      0x9244, 0x03ff0000              # 4
-    wr      0x9248, 0
-    wr      0x924c, 5                       #    6 MHz at 144 MHz
-    wr      0x9250, 0
-    wr      0x9254, 0
-    wr      0x9258, 0
-    wr      0x925c, 0
-    wr      0x9260, 0xffff
-    wr      0x9264, 0xffffffff
-    wr      0x9268, 0
-    wr      0x926c, 0x0fffffff
-    wr      0x9270, 0x0fffffff
-    wr      0x9274, 0
-    wr      0x9278, 0
-    wr      0x927c, 0
+    field   CLK_CON2, CLK_CON2_SPI0DIV, 0x30000000 # 1
+    clrb    CLK_GAT1, CLK_GAT1_SPI0CLK      #    clock gates: bit 3 there, bit 20 here
+    clrb    CLK_GAT0, CLK_GAT0_SPI0
+    field   PMUX_CON1, PMUX_CON1_SPI0, PMUX_CON1_SPI0_PA8_10_11 # 2: pin mux 5 = 1
+    setb    GPIOA, 0x400                    #    PA10, the chip select, high
+    setb    GPIOA_FEN, 0xd00
+    clrb    GPIOA_DIR, 0xd00
+    wr      SPI0_CON, 0x01115005            # 3
+    wr      SPI0_04, 0
+    wr      SPI0_08, 0
+    wr      SPI0_DMACON, 0
+    wr      SPI0_START, 0x03ff0000          # 4
+    wr      SPI0_PND, 0
+    wr      SPI0_BAUD, 5                    #    6 MHz at 144 MHz
+    wr      SPI0_DATA, 0
+    wr      SPI0_DMALEN, 0
+    wr      SPI0_DMAADR, 0
+    wr      SPI0_25C, 0
+    wr      SPI0_260, 0xffff
+    wr      SPI0_KEYFB, 0xffffffff
+    wr      SPI0_KEY, 0
+    wr      SPI0_26C, 0x0fffffff
+    wr      SPI0_270, 0x0fffffff
+    wr      SPI0_274, 0
+    wr      SPI0_278, 0
+    wr      SPI0_27C, 0
 
-    clrb    0x9000, 0x4000          # 1: selected
+    clrb    SPI0_CON, SPI0_CON_DESEL # 1: selected
     l.addi  r3, r0, 0x9f            # 2: the command
     l.jal   flash_send
     l.jal   flash_receive           # 3: three bytes, the first highest
@@ -86,28 +86,28 @@ The set-up, and one command: the chip's identity (`9f`, three bytes) to r5. Only
     l.or    r5, r5, r3
     l.jal   flash_receive
     l.or    r5, r5, r3
-    setb    0x9000, 0x4000          # 5: deselected: the command ends
+    setb    SPI0_CON, SPI0_CON_DESEL # 5: deselected: the command ends
     l.j     flash_end
 
 flash_send:                         # sends the byte in r3
-    l.mfspr r4, r0, 0x9000
+    l.mfspr r4, r0, SPI0_CON
     l.addi  r6, r0, -129            # clear bit 7: the mask ffffff7f
     l.and   r4, r4, r6
     l.j     flash_byte
 flash_receive:                      # the byte received comes in r3
-    l.mfspr r4, r0, 0x9000
-    l.ori   r4, r4, 0x80            # set bit 7
+    l.mfspr r4, r0, SPI0_CON
+    l.ori   r4, r4, SPI0_CON_RX     # set bit 7
     l.addi  r3, r0, 0xff
 flash_byte:
-    l.mtspr r0, r4, 0x9000
-    l.mtspr r0, r3, 0x9250
+    l.mtspr r0, r4, SPI0_CON
+    l.mtspr r0, r3, SPI0_DATA
     l.addi  r4, r0, 1
-    l.mtspr r0, r4, 0x9244          # start: one byte
-1:  l.mfspr r4, r0, 0x9248          # wait for bit 0
-    l.andi  r4, r4, 1
+    l.mtspr r0, r4, SPI0_START      # start: one byte
+1:  l.mfspr r4, r0, SPI0_PND        # wait for bit 0
+    l.andi  r4, r4, SPI0_PND_BYTE
     l.sfeqi r4, 0
     l.bf    1b
-    l.mfspr r3, r0, 0x9250
+    l.mfspr r3, r0, SPI0_DATA
     l.jr    r9
 flash_end:
 ```

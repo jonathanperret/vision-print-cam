@@ -74,26 +74,26 @@ An output and an input, in assembler. It takes as given [the start-up of the exa
 
 ```
 # The lamp (torch) on: PB0 the program's, an output, high
-    setb    0x8004, 1               # the level first: high
-    setb    0x8384, 1               # in use
-    clrb    0x8104, 1               # the program's
-    clrb    0x8144, 1
-    clrb    0x8044, 1               # direction: output
-    clrb    0x81c4, 1               # no force
-    clrb    0x8204, 1
-    clrb    0x8084, 1               # no pulls
-    clrb    0x80c4, 1
+    setb    GPIOB, 1                # the level first: high
+    setb    GPIOB_DE, 1             # in use
+    clrb    GPIOB_FEN, 1            # the program's
+    clrb    GPIOB_140, 1
+    clrb    GPIOB_DIR, 1            # direction: output
+    clrb    GPIOB_FORCEH, 1         # no force
+    clrb    GPIOB_FORCEL, 1
+    clrb    GPIOB_PU, 1             # no pulls
+    clrb    GPIOB_PD, 1
 
 # PB2, a pin with no use known on this camera: an input with its pull-up. Its level to r5
-    setb    0x8384, 4
-    clrb    0x8104, 4
-    clrb    0x8144, 4
-    setb    0x8044, 4               # direction: input
-    clrb    0x81c4, 4
-    clrb    0x8204, 4
-    setb    0x8084, 4               # pull-up on
-    clrb    0x80c4, 4               # pull-down off
-    l.mfspr r5, r0, 0x8004          # the pins of bank B as they are
+    setb    GPIOB_DE, 4
+    clrb    GPIOB_FEN, 4
+    clrb    GPIOB_140, 4
+    setb    GPIOB_DIR, 4            # direction: input
+    clrb    GPIOB_FORCEH, 4
+    clrb    GPIOB_FORCEL, 4
+    setb    GPIOB_PU, 4             # pull-up on
+    clrb    GPIOB_PD, 4             # pull-down off
+    l.mfspr r5, r0, GPIOB           # the pins of bank B as they are
     l.srli  r5, r5, 2
     l.andi  r5, r5, 1               # 1: PB2 is high
 ```

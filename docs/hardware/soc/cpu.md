@@ -125,7 +125,7 @@ l.ori   r3, r0, 0x2000
 l.mfspr r4, r3, 0          # control
 l.andi  r5, r4, 0xfffe
 l.mtspr r3, r5, 0          # off
-l.mtspr r0, r0, 0x2008     # empty
+l.mtspr r0, r0, ICACHE_INV # empty
 l.mtspr r3, r4, 0          # as it was
 ```
 
@@ -134,12 +134,12 @@ l.mtspr r3, r4, 0          # as it was
 Both caches on, and a range written back. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros. The range is from the address in r5, r6 bytes long, of any length.
 
 ```
-    clrb    0x2000, 1               # the instruction cache: off, emptied, on
-    wr      0x2008, 0
-    setb    0x2000, 1
-    clrb    0x1800, 1               # the data cache: off, 0x1808, on
-    wr      0x1808, 0x02000000
-    setb    0x1800, 1
+    clrb    ICACHE_CON, ICACHE_CON_EN # the instruction cache: off, emptied, on
+    wr      ICACHE_INV, 0
+    setb    ICACHE_CON, ICACHE_CON_EN
+    clrb    DCACHE_CON, DCACHE_CON_EN # the data cache: off, DCACHE_08, on
+    wr      DCACHE_08, 0x02000000
+    setb    DCACHE_CON, DCACHE_CON_EN
 
     l.add   r6, r5, r6              # the range's end
     l.addi  r4, r0, -16
@@ -150,8 +150,8 @@ Both caches on, and a range written back. It takes as given [the start-up of the
     l.addi  r3, r0, 4096
 2:  l.addi  r3, r3, -1
     l.srli  r3, r3, 4               # lines less one
-    l.mtspr r0, r3, 0x181c
-    l.mtspr r0, r5, 0x180c          # write back and keep. 0x1814 here: write back, then invalidate
+    l.mtspr r0, r3, DCACHE_LEN
+    l.mtspr r0, r5, DCACHE_WBADR    # write back and keep. DCACHE_WBINVADR here: write back, then invalidate
     l.addi  r5, r5, 4096
     l.sfltu r5, r6
     l.bf    1b

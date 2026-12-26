@@ -97,19 +97,19 @@ Every wait here needs an end, and the loop of command 41 a feed of the watchdog:
     l.addi  r5, r0, \kind
     l.jal   sd_command
     .endm
-    clrb    0x8840, 0x00400000              # clock gate 22
-    setb    0x9280, 0x1000
-    setb    0x8344, 0x10000                 # pin mux 7 = 1
-    setb    0x8100, 7                       # PA0-PA2 the peripheral's, pull-ups
-    setb    0x8080, 7
-    clrb    0x8000, 4                       # PA2 a low output, PA1 an input
-    clrb    0x8040, 4
-    setb    0x8040, 2
-    wr      0x9880, 0
-    wr      0x9880, 0x42
-    wr      0x9888, 239                     # 600 kHz at 144 MHz, for identifying
-    wr      0x9884, 0
-    setb    0x9880, 1
+    clrb    CLK_GAT0, CLK_GAT0_SD           # clock gate 22
+    setb    ARB_00, 0x1000
+    setb    PMUX_CON1, PMUX_CON1_SD         # pin mux 7 = 1
+    setb    GPIOA_FEN, 7                    # PA0-PA2 the peripheral's, pull-ups
+    setb    GPIOA_PU, 7
+    clrb    GPIOA, 4                        # PA2 a low output, PA1 an input
+    clrb    GPIOA_DIR, 4
+    setb    GPIOA_DIR, 2
+    wr      SD_CON, 0
+    wr      SD_CON, 0x42
+    wr      SD_BAUD, 239                    # 600 kHz at 144 MHz, for identifying
+    wr      SD_EVENT, 0
+    setb    SD_CON, SD_CON_EN
 
     l.addi  r4, r0, 0
     cmd     0, 2
@@ -133,42 +133,42 @@ Every wait here needs an end, and the loop of command 41 a feed of the watchdog:
     cmd     7, 5
     l.addi  r4, r0, 512
     cmd     16, 1
-    wr      0x9888, 5                       # 24 MHz at 144 MHz
+    wr      SD_BAUD, 5                      # 24 MHz at 144 MHz
 
-    wr      0x181c, 31                      # reading: 1: the buffer's 32 cache lines invalidated
-    wr      0x1814, 0x02100000
-    wr      0x9890, 0x02100000
-    wr      0x9884, 0x8000                  #    acknowledge bit 15
-    wr      0x9894, 512
-    wr      0x9884, 0x10                    #    bit 4: receive
-    clrb    0x9880, 2
+    wr      DCACHE_LEN, 31                  # reading: 1: the buffer's 32 cache lines invalidated
+    wr      DCACHE_WBINVADR, 0x02100000
+    wr      SD_DMAADR, 0x02100000
+    wr      SD_EVENT, SD_EVENT_CLRDATA      #    acknowledge bit 15
+    wr      SD_DMALEN, 512
+    wr      SD_EVENT, SD_EVENT_RECV         #    bit 4: receive
+    clrb    SD_CON, SD_CON_BUSYWATCH
     l.addi  r4, r0, 0                       # 2: command 17, sector 0
     cmd     17, 1
-2:  l.mfspr r3, r0, 0x9880                  # 3: wait for bit 15; bit 16 then says: error
-    l.andi  r4, r3, 0x8000
+2:  l.mfspr r3, r0, SD_CON                  # 3: wait for bit 15; bit 16 then says: error
+    l.andi  r4, r3, SD_CON_DATADONE
     l.sfeqi r4, 0
     l.bf    2b
-    wr      0x9884, 0x8000
-    wr      0x181c, 31                      #    invalidated again before the CPU looks
-    wr      0x1814, 0x02100000
+    wr      SD_EVENT, SD_EVENT_CLRDATA
+    wr      DCACHE_LEN, 31                  #    invalidated again before the CPU looks
+    wr      DCACHE_WBINVADR, 0x02100000
     l.j     sd_end
 
 sd_command:                                 # number + 0x40 in r3, argument in r4, kind of reply in r5
-    l.mtspr r0, r3, 0x9898                  # 1
-    l.mtspr r0, r4, 0x989c
+    l.mtspr r0, r3, SD_CMD                  # 1
+    l.mtspr r0, r4, SD_ARG
     l.movhi r3, 2                           # 2: acknowledge bit 17
-    l.mtspr r0, r3, 0x9884
+    l.mtspr r0, r3, SD_EVENT
     l.addi  r3, r0, 0x2000
-    l.mtspr r0, r3, 0x988c
-    l.mtspr r0, r5, 0x9884                  # 3: it goes
-3:  l.mfspr r3, r0, 0x9880                  # 4: wait for bit 17; bit 19 says: no reply
+    l.mtspr r0, r3, SD_REPLYADR
+    l.mtspr r0, r5, SD_EVENT                # 3: it goes
+3:  l.mfspr r3, r0, SD_CON                  # 4: wait for bit 17; bit 19 says: no reply
     l.srli  r3, r3, 17
     l.andi  r3, r3, 5
     l.sfeqi r3, 0
     l.bf    3b
-    l.mfspr r3, r0, 0x989c                  #    the reply
+    l.mfspr r3, r0, SD_ARG                  #    the reply
     l.movhi r4, 2
-    l.mtspr r0, r4, 0x9884
+    l.mtspr r0, r4, SD_EVENT
     l.jr    r9
 sd_end:
 ```

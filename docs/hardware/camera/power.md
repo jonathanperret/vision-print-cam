@@ -46,8 +46,8 @@ Voltages and which supply feeds what: unknown.
 The backlight on: register `0x54` read, bit 6 set, written back, each in a command of its own. It takes as given [the start-up of the examples](../soc/programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros.
 
 ```
-    clrb    0x8840, 0x00020000      # the bus's clock gate, bit 17
-    setb    0x88e0, 0x40            # once
+    clrb    CLK_GAT0, CLK_GAT0_PMIC # the bus's clock gate, bit 17
+    setb    PMIC_CON, PMIC_CON_EN   # once
     l.addi  r5, r0, 0x54
     l.jal   pmic_read               # register 0x54, to r6
     l.ori   r6, r6, 0x40            # bit 6, the backlight
@@ -56,30 +56,30 @@ The backlight on: register `0x54` read, bit 6 set, written back, each in a comma
 
 pmic_read:                          # the register's number in r5; its value comes in r6
     l.or    r8, r9, r0
-    setb    0x88e0, 0x140           # 1: selected
+    setb    PMIC_CON, PMIC_CON_EN | PMIC_CON_SEL # 1: selected
     l.or    r3, r5, r0              # 2: the command, which is the number
     l.jal   pmic_byte
     l.addi  r3, r0, 0               #    0 sent, to read the answer
     l.jal   pmic_byte
     l.or    r6, r3, r0
-    clrb    0x88e0, 0x100           # 3: done
+    clrb    PMIC_CON, PMIC_CON_SEL  # 3: done
     l.jr    r8
 pmic_write:                         # the register's number in r5, the value in r6
     l.or    r8, r9, r0
-    setb    0x88e0, 0x140           # 1: selected again: a command of its own
+    setb    PMIC_CON, PMIC_CON_EN | PMIC_CON_SEL # 1: selected again: a command of its own
     l.addi  r3, r5, 1               # 2: the command, which is the number + 1
     l.jal   pmic_byte
     l.or    r3, r6, r0              #    the value
     l.jal   pmic_byte
-    clrb    0x88e0, 0x100           # 3: done
+    clrb    PMIC_CON, PMIC_CON_SEL  # 3: done
     l.jr    r8
 pmic_byte:                          # sends r3; the answer comes in r3
-    l.mtspr r0, r3, 0x88ec
-1:  l.mfspr r3, r0, 0x88e0          # until bit 3 is 0; give this wait an end, 5 ms
-    l.andi  r3, r3, 8
+    l.mtspr r0, r3, PMIC_DATA
+1:  l.mfspr r3, r0, PMIC_CON        # until bit 3 is 0; give this wait an end, 5 ms
+    l.andi  r3, r3, PMIC_CON_BUSY
     l.sfnei r3, 0
     l.bf    1b
-    l.mfspr r3, r0, 0x88ec
+    l.mfspr r3, r0, PMIC_DATA
     l.jr    r9
 pmic_end:
 ```
@@ -121,41 +121,41 @@ It is for the program that runs first after power-on, whose code is then in on-c
     l.ori   r6, r6, \bits
     l.jal   pmic_write
     .endm
-    clrb    0x8000, 0x200                   # 1: PA9 low, an output (soc/gpio.md: the level first)
-    setb    0x8380, 0x200
-    clrb    0x8100, 0x200
-    clrb    0x8140, 0x200
-    clrb    0x8040, 0x200
-    clrb    0x81c0, 0x200
-    clrb    0x8200, 0x200
-    clrb    0x8004, 0x40                    #    then PB6 low, an output
-    setb    0x8384, 0x40
-    clrb    0x8104, 0x40
-    clrb    0x8144, 0x40
-    clrb    0x8044, 0x40
-    clrb    0x81c4, 0x40
-    clrb    0x8204, 0x40
-    setb    0x88e0, 0x40                    # 2
+    clrb    GPIOA, 0x200                    # 1: PA9 low, an output (soc/gpio.md: the level first)
+    setb    GPIOA_DE, 0x200
+    clrb    GPIOA_FEN, 0x200
+    clrb    GPIOA_140, 0x200
+    clrb    GPIOA_DIR, 0x200
+    clrb    GPIOA_FORCEH, 0x200
+    clrb    GPIOA_FORCEL, 0x200
+    clrb    GPIOB, 0x40                     #    then PB6 low, an output
+    setb    GPIOB_DE, 0x40
+    clrb    GPIOB_FEN, 0x40
+    clrb    GPIOB_140, 0x40
+    clrb    GPIOB_DIR, 0x40
+    clrb    GPIOB_FORCEH, 0x40
+    clrb    GPIOB_FORCEL, 0x40
+    setb    PMIC_CON, PMIC_CON_EN           # 2
     pmic    0x40, 0x06                      # 3: the camera stays on
     pmic    0x42, 0xe0                      # 4
     pmic    0x44, 0x00
     pmic_set 0x58, 0x08                     # 5
     pmic_set 0x40, 0x10
     pmic    0x5a, 0x08
-    l.mfspr r7, r0, 0x88e0                  # 6: bit 1 of r7: started by the alarm
-    clrb    0x8840, 0x00020000
-    wr      0x88e0, 0x240
-    wr      0x88e4, 7
+    l.mfspr r7, r0, PMIC_CON                # 6: bit 1 of r7: started by the alarm
+    clrb    CLK_GAT0, CLK_GAT0_PMIC
+    wr      PMIC_CON, PMIC_CON_EN | PMIC_CON_SECIE
+    wr      PMIC_CPND, 7
     pmic_set 0x42, 0xe0                     # 7
     pmic    0x54, 0x01
     pmic_set 0x54, 0x20
-    setb    0x8868, 0x8000                  # 8
-    field   0x8868, 0x6000, 2 << 13
+    setb    PWR_CON0, PWR_CON0_OUT3EN       # 8
+    field   PWR_CON0, PWR_CON0_OUT3LVL, 2 << PWR_CON0_OUT3LVL_POS
     wait    40
-    field   0x8868, 0x1f, 0x10              # 9: the level, then bit 5
-    setb    0x8868, 0x20
-    setb    0x886c, 0x1000                  # 10
-    setb    0x886c, 0x281f
+    field   PWR_CON0, PWR_CON0_OUT0LVL, 0x10 # 9: the level, then bit 5
+    setb    PWR_CON0, PWR_CON0_OUT0EN
+    setb    PWR_CON1, 0x1000                # 10
+    setb    PWR_CON1, 0x281f
 ```
 
 Run in an emulator of this camera only, in a program that the BootROM loaded from a flash image to on-chip RAM in a chip just reset: its PMIC then held `0x16` in register `0x40`, `e0` in `0x42`, `0x00` in `0x44`, `0x21` in `0x54`, `0c` in `0x58` (`0x04` before) and `0x08` in `5a`,
@@ -186,8 +186,8 @@ Wait until POWER is let go, else it starts again. Stop the watchdog. Backlight o
 It takes as given [the start-up of the examples](../soc/programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, and the routines `pmic_read` and `pmic_write` of [the example above](#example-a-register-read-and-written), with the bus set up as there. POWER has been let go ([keys.md](keys.md)).
 
 ```
-    wr      0x880c, 0x5500          # the watchdog stopped
-    clrb    0x8004, 0x40            # the print head's supply off: PB6 low
+    wr      WDT_CON, WDT_CON_STOP   # the watchdog stopped
+    clrb    GPIOB, 0x40             # the print head's supply off: PB6 low
     l.addi  r5, r0, 0x54
     l.jal   pmic_read
     l.andi  r6, r6, 0x9f            # the backlight off (bit 6), and bit 5 cleared
