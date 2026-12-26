@@ -3,7 +3,7 @@
 //! Behaviour in odd cases and time: as measured on the camera (re/cpu.md). One cycle per instruction, three
 //! more for a taken branch or jump, multiply and divide 16. A load or store also takes one, but keeps the memory busy longer: only the
 //! next one, or a reader of the loaded value, waits. Two caches of 8 KB (16-byte lines, 2 ways) in front of the DDR RAM.
-use crate::{elog, hidden, Emu, Host, Region, DDR_BASE, DDR_SIZE, ROM_BASE, ROM_LOADER, ROM_RETURN, ROM_SIZE, SRAM_SIZE, STOP_FAULT, STOP_LOADER, STOP_RETURN, STOP_ROM};
+use crate::{elog, Emu, Host, Region, DDR_BASE, DDR_SIZE, ROM_BASE, ROM_LOADER, ROM_RETURN, ROM_SIZE, SRAM_SIZE, STOP_CPU, STOP_FAULT, STOP_LOADER, STOP_NO_RAM, STOP_RETURN, STOP_ROM};
 
 /// Cycles a cache miss adds, and what is added when the line it replaces had been written to.
 const DATA_MISS: u64 = 38;
@@ -16,10 +16,10 @@ impl Cache {
     pub(crate) const fn new() -> Self {
         Cache([[u32::MAX >> 1; 2]; 256])
     }
-    pub(crate) fn drop_all(&mut self) {
+    pub(crate) fn invalidate_all(&mut self) {
         *self = Self::new();
     }
-    pub(crate) fn drop_range(&mut self, start: u32, lines: u32) {
+    pub(crate) fn invalidate_range(&mut self, start: u32, lines: u32) {
         for line in (start >> 4)..(start >> 4).saturating_add(lines) {
             for way in &mut self.0[(line & 255) as usize] {
                 if *way & !DIRTY == line {
@@ -98,8 +98,8 @@ fn shift(kind: u32, a: u32, b: u32) -> u32 {
 impl<H: Host> Emu<H> {
     /// The BootROM's USB loader is entered (0x10385c). Its own stack is in the on-chip RAM, 0x4f6c at reset (0x104864), and the stock
     /// bootstrap gives that stack back before the loader runs (flash 0x584). The loader first changes the clock, with the counts of its waits
-    /// in words of its stack (0x1044d8); what the RAM chip does meanwhile is not modelled. Entered with the bootstrap's stack, in the RAM
-    /// chip, it did not come up on the camera (2026-12-25).
+    /// in words of its stack (0x1044d8); what the PSRAM does meanwhile is not modelled. Entered with the bootstrap's stack, in the
+    /// PSRAM, it did not come up on the camera (2026-12-25).
     fn loader_entered(&mut self, stack: u32) {
         if (0x4000..=0x4f6c).contains(&stack) && stack & 3 == 0 {
             elog!(self, "BootROM loader entered, stack {:08x}", stack);
@@ -114,13 +114,13 @@ impl<H: Host> Emu<H> {
     fn rom_runs(&self, pc: u32) -> bool {
         self.rom_exec || (self.rom_loaded && pc != ROM_LOADER && pc != ROM_RETURN)
     }
-    /// The instruction at `pc` in the BootROM; its first KiB is in hidden.rs. `self.pc` and `self.cycles` are up to date; of the registers it gets
+    /// The instruction at `pc` in the BootROM; its first KiB is apart (`rom_hidden`). `self.pc` and `self.cycles` are up to date; of the registers it gets
     /// what it logs, by value (the interpreter's copy of them stays its own: speed).
     #[cold]
     #[inline(never)]
     fn rom_fetch(&mut self, pc: u32, r1: u32, r2: u32) -> u32 {
         let o = (pc - ROM_BASE) as usize;
-        if let Some(&word) = hidden::WORDS.get(o / 4) {
+        if let Some(&word) = self.rom_hidden.get(o / 4) {
             if pc == crate::stock::ROM_START && self.stock.is_none() {
                 elog!(self, "the BootROM's start-up is run by a program in RAM: without the models of a power-on (stock.rs)");
             }
@@ -133,17 +133,18 @@ impl<H: Host> Emu<H> {
         match pc {
             ROM_LOADER => self.loader_entered(r1),
             crate::stock::ROM_TRY => self.source_tried(r2),
+            crate::stock::ROM_SECTOR_READ => self.rom_looks = false,
+            crate::stock::ROM_SECTOR_HERE => self.rom_looks = true,
+            crate::stock::ROM_SECTOR_PASSED => self.sector_passed_over(),
             _ => {}
         }
         u32::from_le_bytes([self.rom[o], self.rom[o + 1], self.rom[o + 2], self.rom[o + 3]])
     }
 
-    /// Exception entry as the SDK's handlers expect it (sdk/src/exception.c): 16-byte slots at address = vector
+    /// Exception entry as the SDK's handlers expect it (sdk/src/exception.c): 16-byte slots at the base of SPR 0x50 + the vector's
     /// number, EPCR in SPR 0x40 (as measured for interrupts), EEAR in SPR 0x30. Returns false when no handler is installed
     /// (the emulator stops).
     fn exception(&mut self, vector: u32, ea: u32, what: &str) -> bool {
-        let v = vector as usize;
-        let slot = u32::from_le_bytes([self.sram[v], self.sram[v + 1], self.sram[v + 2], self.sram[v + 3]]);
         elog!(self, "EXCEPTION 0x{:02x} ({}), address {:08x}, r1={:08x} r9={:08x}", vector, what, ea, self.r[1], self.r[9]);
         if self.stock.is_some() {
             let r = self.r;
@@ -151,14 +152,21 @@ impl<H: Host> Emu<H> {
             elog!(self, "  r11..r15 {:08x} {:08x} {:08x} {:08x} {:08x}", r[11], r[12], r[13], r[14], r[15]);
             elog!(self, "  r16..r31 {:08x?}", &r[16..32]);
         }
-        if slot == 0 {
-            elog!(self, "no handler installed at 0x{:02x}: stopping", vector);
+        if self.stock.is_none() && self.sprv[0x18] & 0x4000 == 0 {
+            // as for an interrupt (irq.rs): the vectors are the BootROM's then, and the camera was seen to stop
+            elog!(self, "exception 0x{:02x} with bit 14 of SPR CPU_SR (0018) clear: it goes to the BootROM, not to the program's vector; stopping", vector);
+            self.stop_reason = STOP_FAULT;
+            return false;
+        }
+        let (at, empty) = self.vector_slot(vector, "exception");
+        if empty {
+            elog!(self, "no handler installed at 0x{:08x}: stopping", at);
             self.stop_reason = STOP_FAULT;
             return false;
         }
         self.sprv[0x30] = ea;
         self.sprv[0x40] = self.pc;
-        self.pc = vector;
+        self.pc = at;
         true
     }
 
@@ -166,6 +174,10 @@ impl<H: Host> Emu<H> {
     #[cold]
     #[inline(never)]
     fn slow_load(&mut self, a: u32, n: u32) -> Option<u32> {
+        if !self.psram_started && a.wrapping_sub(DDR_BASE) < DDR_SIZE {
+            self.psram_missing(a);
+            return Some(0);
+        }
         let (region, o) = self.locate(a, n, false)?;
         let m: &[u8] = match region {
             Region::Ddr => &self.ddr[..],
@@ -185,13 +197,37 @@ impl<H: Host> Emu<H> {
     #[cold]
     #[inline(never)]
     fn slow_store(&mut self, a: u32, n: u32, v: u32) -> bool {
-        match self.mem_mut(a, n) {
-            Some(m) => {
-                m.copy_from_slice(&v.to_le_bytes()[..n as usize]);
-                true
-            }
-            None => false,
+        if let Some(m) = self.mem_mut(a, n) {
+            m.copy_from_slice(&v.to_le_bytes()[..n as usize]);
+            return true;
         }
+        if a < SRAM_SIZE && n <= SRAM_SIZE - a {
+            // Above the on-chip RAM, where the camera does not hold what is written (0x5000 tried): the store is lost.
+            if self.log_once(64, a >> 12) {
+                elog!(self, "store to {:08x}, above the on-chip RAM (0..4fff): lost, as on the camera", a);
+            }
+            return true;
+        }
+        if !self.psram_started && a.wrapping_sub(DDR_BASE) < DDR_SIZE {
+            self.psram_missing(a);
+            return true;
+        }
+        false
+    }
+    /// The PSRAM is used before its controller was started. What the camera does then is not known: here stores are lost and loads give 0.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn psram_missing(&mut self, a: u32) {
+        if self.log_once(65, 0) {
+            elog!(self, "the PSRAM is used ({:08x}) and nothing has started it (registers PSRAM_START (f800)..): stores are lost, loads give 0 (r9={:08x})", a, self.r[9]);
+        }
+    }
+    /// What the camera's CPU does not come back from (re/cpu.md): a load from where there is nothing, a jump to an unaligned address.
+    #[cold]
+    #[inline(never)]
+    fn cpu_stops(&mut self, what: &str, a: u32) {
+        elog!(self, "{} {:08x}: the CPU stops (r1={:08x} r9={:08x})", what, a, self.r[1], self.r[9]);
+        self.stop_reason = STOP_CPU;
     }
     #[cold]
     #[inline(never)]
@@ -215,7 +251,7 @@ impl<H: Host> Emu<H> {
     fn run_with<const CONTENTS: bool>(&mut self, until: u64) {
         let mut pc = self.pc;
         let mut cy = self.cycles;
-        let (mut f, mut c) = (self.f, self.cy);
+        let (mut f, mut c, mut ov) = (self.f, self.cy, self.ov);
         if self.stop_reason != 0 {
             return;
         }
@@ -226,13 +262,16 @@ impl<H: Host> Emu<H> {
         // The pointer is taken again after every call that borrows `self` (such a call may itself use the RAM).
         let mut r = self.r;
         let mut ddr: *mut u8 = self.ddr.as_mut_ptr();
+        // 0 while the PSRAM is not started: nothing is in the fast path's range then
+        let mut ddr_size = if self.psram_started { DDR_SIZE } else { 0 };
         // the cycle at which the memory is free again, the one at which the last load's value is there, and its register (0: none)
         let (mut free, mut ready, mut loaded) = self.memory;
         let mut insn: u32;
         macro_rules! reborrow {
-            () => {
-                ddr = self.ddr.as_mut_ptr()
-            };
+            () => {{
+                ddr = self.ddr.as_mut_ptr();
+                ddr_size = if self.psram_started { DDR_SIZE } else { 0 };
+            }};
         }
 
         macro_rules! sync {
@@ -250,6 +289,15 @@ impl<H: Host> Emu<H> {
                     reborrow!();
                     continue $l;
                 }
+                break $l;
+            }};
+        }
+        // a load or store where there is nothing
+        macro_rules! nowhere {
+            ($l:lifetime, $ea:expr, $what:expr) => {{
+                sync!();
+                self.r = r;
+                self.cpu_stops($what, $ea);
                 break $l;
             }};
         }
@@ -275,7 +323,7 @@ impl<H: Host> Emu<H> {
         macro_rules! load {
             ($l:lifetime, $ea:expr, $n:expr) => {{
                 let o = $ea.wrapping_sub(DDR_BASE);
-                if o <= DDR_SIZE - $n {
+                if o < ddr_size && o <= ddr_size - $n {
                     let mut b = [0u8; 4];
                     if CONTENTS && self.sprv[0x1800] & 1 != 0 {
                         if let Some(c) = self.contents.as_mut() {
@@ -303,7 +351,7 @@ impl<H: Host> Emu<H> {
                             loaded = (insn >> 21) & 31;
                             v
                         }
-                        None => fault!($l, 0x20, $ea, "bus error: load"),
+                        None => nowhere!($l, $ea, "load from nowhere,"),
                     }
                 }
             }};
@@ -317,7 +365,7 @@ impl<H: Host> Emu<H> {
                     reborrow!();
                 }
                 let o = $ea.wrapping_sub(DDR_BASE);
-                if o <= DDR_SIZE - $n {
+                if o < ddr_size && o <= ddr_size - $n {
                     if CONTENTS && self.sprv[0x1800] & 1 != 0 {
                         if let Some(c) = self.contents.as_mut() {
                             c.store($ea, &$v.to_le_bytes()[..$n], &mut self.ddr[..]);
@@ -330,7 +378,7 @@ impl<H: Host> Emu<H> {
                     free = cy + 2 + self.dcache.touch($ea, true, DATA_MISS);
                 } else {
                     if !self.slow_store($ea, $n, $v) {
-                        fault!($l, 0x20, $ea, "bus error: store");
+                        nowhere!($l, $ea, "store to nowhere,");
                     }
                     reborrow!();
                     free = cy + 1;
@@ -342,7 +390,7 @@ impl<H: Host> Emu<H> {
         let mut code = [0u8; 16]; // with CONTENTS and the instruction cache on: what it holds there
         'run: while cy < until {
             let o = pc.wrapping_sub(DDR_BASE);
-            insn = if o < DDR_SIZE && pc & 3 == 0 {
+            insn = if o < ddr_size && pc & 3 == 0 {
                 if pc >> 4 != code_line {
                     code_line = pc >> 4;
                     if let Some(trace) = &mut self.code_trace {
@@ -385,10 +433,15 @@ impl<H: Host> Emu<H> {
                 } else if pc.wrapping_sub(ROM_BASE) < ROM_SIZE {
                     elog!(self, "jump into the BootROM at {:08x} from r9={:08x}", pc, r[9]);
                     self.stop_reason = STOP_ROM;
-                } else if { self.r = r; self.exception(0x20, pc, "bus error: instruction fetch") } {
-                    pc = self.pc;
-                    reborrow!();
-                    continue 'run;
+                } else if pc & 3 != 0 {
+                    self.r = r;
+                    self.cpu_stops("jump to an unaligned address,", pc);
+                } else if o < DDR_SIZE {
+                    elog!(self, "jump to {:08x}, in the PSRAM, which nothing has started (registers PSRAM_START (f800)..), from r9={:08x}", pc, r[9]);
+                    self.stop_reason = STOP_NO_RAM;
+                } else {
+                    self.r = r;
+                    self.cpu_stops("jump to nowhere,", pc);
                 }
                 break 'run;
             };
@@ -533,32 +586,49 @@ impl<H: Host> Emu<H> {
                 }
                 0x27 => {
                     let a = r[ra!()]; // l.addi
-                    let b = a.wrapping_add(si!());
+                    let i = si!();
+                    let b = a.wrapping_add(i);
                     c = b < a;
+                    ov = (!(a ^ i) & (a ^ b)) >> 31 != 0;
                     r[rd!()] = b;
                 }
                 0x28 => {
                     let a = r[ra!()]; // l.addic
-                    let b = a.wrapping_add(si!()).wrapping_add(c as u32);
+                    let i = si!();
+                    let b = a.wrapping_add(i).wrapping_add(c as u32);
                     c = if c { b <= a } else { b < a };
+                    ov = (!(a ^ i) & (a ^ b)) >> 31 != 0;
                     r[rd!()] = b;
                 }
                 0x29 => r[rd!()] = r[ra!()] & ui!(),
                 0x2a => r[rd!()] = r[ra!()] | ui!(),
                 0x2b => r[rd!()] = r[ra!()] ^ si!(),
                 0x2c => {
-                    r[rd!()] = r[ra!()].wrapping_mul(si!()); // l.muli
+                    let wide = (r[ra!()] as i32 as i64) * (si!() as i32 as i64); // l.muli
+                    ov = wide != wide as i32 as i64;
+                    r[rd!()] = wide as u32;
                     cy += 15;
                 }
                 0x2d => {
                     sync!(); // l.mfspr
-                    if self.irq.is_some() {
-                        (self.f, self.cy) = (f, c); // the bench may show them in SPR 0x18
-                    }
+                    (self.f, self.cy, self.ov) = (f, c, ov); // SPR 0x18 shows them
                     let a = self.spr_read(r[ra!()] | ui!());
                     cy = self.cycles; // some registers take longer
                     r[rd!()] = a;
                     reborrow!();
+                    if self.no_register {
+                        // measured on the camera for registers 1 and 3: the read gives a fixed number, and vector 0x20 is taken at the next instruction
+                        self.no_register = false;
+                        r[0] = 0;
+                        self.r = r;
+                        self.pc = npc;
+                        if self.exception(0x20, r[ra!()] | ui!(), "read of a register that faults") {
+                            pc = self.pc;
+                            continue 'run;
+                        }
+                        pc = npc;
+                        break 'run;
+                    }
                     if self.stop_reason != 0 {
                         r[0] = 0;
                         pc = npc;
@@ -575,10 +645,10 @@ impl<H: Host> Emu<H> {
                     if self.stock.is_some() {
                         self.r = r; // stock mode logs callers (flash writes)
                     }
-                    code_line = u32::MAX; // it may drop the caches
+                    code_line = u32::MAX; // it may invalidate the caches
                     self.spr_write(r[ra!()] | (((insn >> 10) & 0xf800) | (insn & 0x7ff)), r[rb!()]);
-                    if self.irq.is_some() && r[ra!()] | (((insn >> 10) & 0xf800) | (insn & 0x7ff)) == 0x18 {
-                        (f, c) = (r[rb!()] & 0x200 != 0, r[rb!()] & 0x400 != 0); // SPR 0x18 holds the flags
+                    if r[ra!()] | (((insn >> 10) & 0xf800) | (insn & 0x7ff)) == 0x18 {
+                        (f, c, ov) = (r[rb!()] & 0x200 != 0, r[rb!()] & 0x400 != 0, r[rb!()] & 0x800 != 0); // SPR 0x18 holds the flags
                     }
                     reborrow!();
                     if self.stop_reason != 0 {
@@ -614,22 +684,32 @@ impl<H: Host> Emu<H> {
                         0x0 => {
                             let sum = a.wrapping_add(b);
                             c = sum < a;
+                            ov = (!(a ^ b) & (a ^ sum)) >> 31 != 0;
                             r[rd!()] = sum;
                         }
                         0x1 => {
                             let sum = a.wrapping_add(b).wrapping_add(c as u32);
                             c = if c { sum <= a } else { sum < a };
+                            ov = (!(a ^ b) & (a ^ sum)) >> 31 != 0;
                             r[rd!()] = sum;
                         }
                         0x2 => {
                             c = a < b;
-                            r[rd!()] = a.wrapping_sub(b);
+                            let difference = a.wrapping_sub(b);
+                            ov = ((a ^ b) & (a ^ difference)) >> 31 != 0;
+                            r[rd!()] = difference;
                         }
                         0x3 => r[rd!()] = a & b,
                         0x4 => r[rd!()] = a | b,
                         0x5 => r[rd!()] = a ^ b,
-                        0x6 | 0xb => {
-                            r[rd!()] = a.wrapping_mul(b); // l.mul l.mulu
+                        0x6 => {
+                            let wide = (a as i32 as i64) * (b as i32 as i64); // l.mul
+                            ov = wide != wide as i32 as i64;
+                            r[rd!()] = wide as u32;
+                            cy += 15;
+                        }
+                        0xb => {
+                            r[rd!()] = a.wrapping_mul(b); // l.mulu
                             cy += 15;
                         }
                         0x7 | 0xc if (insn >> 8) & 3 == 3 => {
@@ -647,7 +727,9 @@ impl<H: Host> Emu<H> {
                                     reborrow!();
                                 }
                                 r[rd!()] = 0;
+                                ov = true;
                             } else {
+                                ov = a == 0x8000_0000 && b == u32::MAX;
                                 r[rd!()] = (a as i32).wrapping_div(b as i32) as u32;
                             }
                         }
@@ -660,7 +742,9 @@ impl<H: Host> Emu<H> {
                                     reborrow!();
                                 }
                                 r[rd!()] = 0;
+                                ov = true;
                             } else {
+                                ov = false;
                                 r[rd!()] = a / b;
                             }
                         }
@@ -699,5 +783,6 @@ impl<H: Host> Emu<H> {
         self.r = r;
         self.f = f;
         self.cy = c;
+        self.ov = ov;
     }
 }

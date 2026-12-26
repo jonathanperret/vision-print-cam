@@ -116,7 +116,7 @@ PARTS = {
     l.mtspr r3,r4,0
 """,
     "dcache": """
-    l.ori r3,r0,0x1800          /* the data cache, if it is on: 4 KB at a time, written back, then dropped */
+    l.ori r3,r0,0x1800          /* the data cache, if it is on: 4 KB at a time, written back, then invalidated */
     l.mfspr r4,r3,0
     l.andi r5,r4,1
     l.sfeqi r5,0

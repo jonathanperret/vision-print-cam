@@ -76,6 +76,28 @@
     <p>Stock firmware (<a href="?prog=stock">?prog=stock</a>): the camera's own firmware, cold-booted from its BootROM and flash dump. UP/DOWN move, SHUTTER opens, BACK returns, POWER held switches off. There is no model of the camera picture, the memory card or the printer behind it, and what it writes to its flash is forgotten at a restart.</p>
     <p>Paper: when an image drives the printer, the printed strip grows out of the top of the camera (an emulator model of the head and the paper: the stepper moves it 1/8 mm per 4 half-steps, darkness follows the heating time by an invented curve). "Tear off" empties it, "Save PNG" downloads it.</p>
   </details>
+  <details>
+    <summary>Programs for the camera</summary>
+    <p>For the memory card's <code>APPS</code> folder or for <code>cargo vpc launch</code>: see <a href="https://github.com/jonathanperret/vision-print-cam/blob/main/rust-sdk/launcher/README.md">the launcher</a>.</p>
+    <table>
+      <tr><td><a href="assets/demo.elf" download>demo.elf</a></td><td>Demo</td></tr>
+      <tr><td><a href="assets/hello.elf" download>hello.elf</a></td><td>The example to start a program from</td></tr>
+      <tr><td><a href="assets/camera.elf" download>camera.elf</a></td><td>The camera's own application</td></tr>
+      <tr><td><a href="assets/launcher.elf" download>launcher.elf</a></td><td>Starts programs from the memory card (<code>APPS/launcher.elf</code>)</td></tr>
+      <tr><td><a href="assets/MOV00001.AVI" download>MOV00001.AVI</a></td><td>The clip that starts this launcher from the stock firmware's Play Back page (<code>VIDEO/MOV00001.AVI</code>); take both together</td></tr>
+      <tr><td><a href="assets/drive.elf" download>drive.elf</a></td><td>Sunday Drive</td></tr>
+      <tr><td><a href="assets/windup.elf" download>windup.elf</a></td><td>Windup Post</td></tr>
+      <tr><td><a href="assets/pagaille.elf" download>pagaille.elf</a></td><td>La Grande Pagaille</td></tr>
+      <tr><td><a href="assets/pd1000.elf" download>pd1000.elf</a></td><td>Pocket Dimensional 1000</td></tr>
+      <tr><td><a href="assets/doom.elf" download>doom.elf</a></td><td>DOOM; it needs <code>doom.wad</code>. <a href="https://github.com/jonathanperret/vision-print-cam/tree/main/doom/image">Its source and licences</a></td></tr>
+      <tr><td><a href="assets/doom.wad" download>doom.wad</a></td><td>DOOM's data (<code>APPS/doom.wad</code>)</td></tr>
+      <tr><td><a href="assets/bracket.elf" download>bracket.elf</a></td><td>HDR photos</td></tr>
+      <tr><td><a href="assets/devices.elf" download>devices.elf</a></td><td>Sensors, printer, card and flash together</td></tr>
+      <tr><td><a href="assets/media.elf" download>media.elf</a></td><td>JPEG, microphone and video</td></tr>
+      <tr><td><a href="assets/compositor.elf" download>compositor.elf</a></td><td>What the screen's circuits can do</td></tr>
+      <tr><td><a href="assets/keys.elf" download>keys.elf</a></td><td>Measures the keys</td></tr>
+    </table>
+  </details>
   <details id="logbox">
     <summary>Console of the image (UART) and emulator log</summary>
     <pre id="log"></pre>

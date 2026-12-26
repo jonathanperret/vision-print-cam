@@ -4,8 +4,10 @@
     build.py OUT        (needs: pip install -r docs/web/requirements.txt)
 
 The Markdown files stay the only source. A link from one to another becomes a link between the pages; one to anything else of the repository goes to
-GitHub. Stops at a link or a heading that does not exist, and at a page that the README does not name (the menu is made from its links).
-Each register's row in registers.html has the address #r-NUMBER; search.json has the rows and the sections, for search.js."""
+GitHub, but a file of docs/hardware that is not a page (the registers' source and the assembler's include file), which is copied beside the pages.
+Stops at a link or a heading that does not exist, at a page that the README does not name (the menu is made from its links), and when
+tools/registers.py finds the registers' names, or a file written from them, out of step with their source.
+Each register's row in registers.html has the address #r-NUMBER; search.json has the rows, with the registers' names, and the sections, for search.js."""
 import html
 import json
 import os
@@ -22,7 +24,11 @@ SOURCE = ROOT / 'docs/hardware'
 GITHUB = 'https://github.com/jonathanperret/vision-print-cam'
 GROUPS = {'soc': 'The chip', 'camera': 'The camera', '': 'Reference'}
 
+sys.path.insert(0, str(ROOT / 'tools'))
+import registers                        # noqa: E402  (tools/registers.py)
+
 problems = []
+files = set()                           # of docs/hardware, linked to and not pages: copied
 
 
 def slug(text, taken):
@@ -74,7 +80,7 @@ class Page:
                     if new:
                         row.attrs['id'] = f'r-{new[0]}'
                         cells[0].meta['anchors'] = new[1:]
-                    self.rows.append((found, plain(cells[1]) if len(cells) > 1 else ''))
+                    self.rows.append((found, plain(cells[2]) if len(cells) > 2 else ''))
                 cells = None
         self.title = self.headings[0][1]
         self.short = 'About' if self.name == 'README.md' else self.title     # in the menu, the search and links
@@ -98,6 +104,9 @@ def link(page, href, pages):
     if not path.is_relative_to(ROOT) or not path.exists():
         problems.append(f'{page.name}: {href} does not exist')
         return href
+    if path.suffix in ('.inc', '.toml') and path.is_relative_to(SOURCE):
+        files.add(path)
+        return relative(page, path.relative_to(SOURCE).as_posix())
     kind = 'tree' if path.is_dir() else 'blob'
     return f'{GITHUB}/{kind}/main/{path.relative_to(ROOT).as_posix()}' + ('#' + anchor if anchor else '')
 
@@ -142,6 +151,13 @@ def menu(page, order):
 
 
 def main(out):
+    known, wrong = registers.load()
+    wrong = registers.check(known, wrong)
+    wrong += [f'{path.relative_to(ROOT)} is not what the source gives: run  python3 tools/registers.py write'
+              for path, text in registers.generated(known).items() if not path.exists() or path.read_text() != text]
+    if wrong:
+        sys.exit('\n'.join(wrong))
+    names = {f'{r.number:04x}': r.name for r in known}
     pages = {p: Page(p) for p in sorted(SOURCE.rglob('*.md'))}
     first = pages[SOURCE / 'README.md']
     order = [first]
@@ -168,13 +184,15 @@ def main(out):
         text = re.sub(r'\{\{(\w+)\}\}', lambda m: fill[m[1]], template)
         (out / p.out).parent.mkdir(parents=True, exist_ok=True)
         (out / p.out).write_text(text)
-    index = [{'n': found, 't': text, 'u': f'soc/registers.html#r-{found[0]}'} for p in order for found, text in p.rows]
+    index = [{'n': found, 'm': [names[n] for n in found], 't': text, 'u': f'soc/registers.html#r-{found[0]}'} for p in order for found, text in p.rows]
     for p in order:
         if p.name != 'soc/registers.md':
             index += [{'p': p.short, 'h': p.short if h == p.title else h, 't': ' '.join(text), 'u': f'{p.out}#{i}'} for h, i, text in p.sections]
     (out / 'search.json').write_text(json.dumps(index, ensure_ascii=False, separators=(',', ':')))
     for f in 'reference.css', 'search.js':
         shutil.copy(HERE / f, out)
+    for f in files:
+        shutil.copy(f, out / f.relative_to(SOURCE))
     if problems:
         sys.exit('\n'.join(problems))
     print(f'{len(order)} pages, {sum(len(e["n"]) for e in index if "n" in e)} registers, {len(index)} places to search')

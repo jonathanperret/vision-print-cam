@@ -1,5 +1,5 @@
 //! The ways out of a program: the BootROM's USB loader, a reset, power off. The launcher's kernel is a fourth (apx's exit.rs), which uses [`stop`].
-use crate::{clock, console, exception, pm, service, spr, time, watchdog};
+use crate::{clock, console, exception, pmic, service, spr, time, watchdog};
 
 /// Files closed, the last USB packets sent, every device put away. False, and nothing stopped, if the card could not be closed.
 pub fn stop() -> bool {
@@ -48,8 +48,8 @@ const KEPT_ROM_STACK: *const u32 = 0x1e6c as _;
 const ROM_STACK_TOP: u32 = 0x4f6c;
 
 /// The stack for the loader: it must be in the on-chip RAM. The loader changes the clock at once, counting its waits in words of its stack
-/// (0x1044d8), and the RAM chip does not answer during a change of clock (clock.rs). After a start from RAM `given` is the loader's own. After
-/// a start from the flash it is the bootstrap's, at the top of the RAM chip, and the loader did not come up from there (camera, 2026-12-25:
+/// (0x1044d8), and the PSRAM does not answer during a change of clock (clock.rs). After a start from RAM `given` is the loader's own. After
+/// a start from the flash it is the bootstrap's, at the top of the PSRAM, and the loader did not come up from there (camera, 2026-12-25:
 /// nothing on USB for six seconds, then a restart): the BootROM's own is taken back, as the bootstrap does.
 #[cfg(feature = "rt")]
 fn rom_stack(given: u32) -> u32 {
@@ -75,7 +75,7 @@ unsafe extern "C" {
     fn jump_to_loader(stack: u32) -> !;
 }
 #[cfg(feature = "rt")]
-// Without the stack from the first cache operation on: all of the RAM written back and dropped, both caches off (the loader runs without, and what
+// Without the stack from the first cache operation on: all of the RAM written back and invalidated, both caches off (the loader runs without, and what
 // it starts turns them on), then the loader's entry in the BootROM.
 core::arch::global_asm!(
     ".nodelay",
@@ -122,10 +122,10 @@ pub fn reboot() {
 }
 
 /// Cuts the supply, as the stock firmware does (0x0200c7b4). Whoever calls it has waited for the POWER key to be let go, or the camera starts
-/// again. With the USB cable in, the supply may stay: the camera stays dark. Returns if the card could not be closed or the power chip
+/// again. With the USB cable in, the supply may stay: the camera stays dark. Returns if the card could not be closed or the PMIC
 /// does not answer.
 pub fn power_off() {
-    let Some(supplies) = pm::read(0x54) else { return };
+    let Some(supplies) = pmic::read(0x54) else { return };
     if !stop() {
         return;
     }
@@ -133,5 +133,5 @@ pub fn power_off() {
     detach_usb();
     spr::clear(0x18, 2);
     clock::restore();
-    pm::cut(supplies)
+    pmic::cut(supplies)
 }

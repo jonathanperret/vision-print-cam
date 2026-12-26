@@ -30,7 +30,7 @@ pub unsafe fn load(start: *mut u32, end: *const u32, source: *const u32) {
             from = from.add(1);
         }
     }
-    // the instruction cache off, dropped, on again if it was on: the way that works (`re/cpu.md`)
+    // the instruction cache off, invalidated, on again if it was on: the way that works (`re/cpu.md`)
     let control = crate::spr::read(0x2000);
     crate::spr::write(0x2000, control & !1);
     crate::spr::write(0x2008, 0);

@@ -1,6 +1,6 @@
 //! The Horloge page: the time, the alarm and its ringing, and the ticket printed when it is stopped.
 //!
-//! The application is taken to be the one in the flash: the power chip's alarm is set, for the next time only ([`apx::alarm`]), and
+//! The application is taken to be the one in the flash: the PMIC's alarm is set, for the next time only ([`apx::alarm`]), and
 //! switches a camera that is off back on, into it. So the camera may turn off with an alarm set.
 use crate::font::{BIG, Font, HUGE, SMALL, TEXT};
 use crate::icons::Picture as Drawing;

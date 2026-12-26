@@ -3,7 +3,7 @@
 //! misses is counted (cpu.rs), as it still is with it.
 //!
 //! Known (re/cpu.md): 8 KB each, 2 ways, 16-byte lines, a store loads its line first; turning the instruction cache off and on keeps the old code,
-//! 0x2008 = 0 in between drops it. The stock firmware's routines skip addresses below 0x44000: the on-chip RAM is not cached. **Inferred**:
+//! 0x2008 = 0 in between invalidates it. The stock firmware's routines skip addresses below 0x44000: the on-chip RAM is not cached. **Inferred**:
 //! everything marked so below.
 use crate::DDR_BASE;
 
@@ -65,11 +65,11 @@ impl Side {
 pub(crate) enum Range {
     /// 0x180c. **Inferred** that the lines stay, clean.
     WriteBack,
-    /// 0x1814: written back, then dropped. **Inferred**: the stock firmware draws its menu with the CPU and does only this before the screen's DMA
+    /// 0x1814: written back, then invalidated. **Inferred**: the stock firmware draws its menu with the CPU and does only this before the screen's DMA
     /// reads it; without the writing back the emulated menu has stripes, which the camera's does not.
     Flush,
-    /// 0x1804, in a stock routine that nothing calls (0x020274bc). **Inferred**, as what is left: dropped, changes lost.
-    Drop,
+    /// 0x1804, in a stock routine that nothing calls (0x020274bc). **Inferred**, as what is left: invalidated, changes lost.
+    Invalidate,
 }
 
 #[derive(Clone)]
@@ -119,7 +119,7 @@ impl Contents {
         let set = line as usize % SETS;
         self.data.find(line).is_some_and(|way| self.data.tags[set][way] & DIRTY == 0 && self.data.data[set][way] != ddr[at..at + LINE])
     }
-    pub(crate) fn drop_code(&mut self) {
+    pub(crate) fn invalidate_code(&mut self) {
         self.code = Side::EMPTY;
     }
     /// Lines from the one of `start` on. **Inferred** that it works with the cache off too.
@@ -127,7 +127,7 @@ impl Contents {
         for line in (start >> 4)..(start >> 4).saturating_add(lines) {
             if let Some(way) = self.data.find(line) {
                 let set = line as usize % SETS;
-                if what != Range::Drop {
+                if what != Range::Invalidate {
                     self.data.write_back(set, way, ddr);
                 }
                 if what != Range::WriteBack {
@@ -169,14 +169,14 @@ fn as_on_the_camera() {
     let line = DDR_BASE >> 4;
     ddr[0] = 1;
     assert_eq!(c.fetch(line, &mut ddr)[0], 1);
-    // new code, written through the data cache and then back: still the old one, until the code is dropped
+    // new code, written through the data cache and then back: still the old one, until the code is invalidated
     c.store(DDR_BASE, &[2], &mut ddr);
     assert_eq!((ddr[0], c.load(DDR_BASE, 1, &mut ddr)[0]), (1, 2));
     c.range(Range::WriteBack, DDR_BASE, 1, &mut ddr);
     assert_eq!((ddr[0], c.fetch(line, &mut ddr)[0]), (2, 1));
-    c.drop_code();
+    c.invalidate_code();
     assert_eq!(c.fetch(line, &mut ddr)[0], 2);
-    // a DMA's bytes are not seen before the line is dropped
+    // a DMA's bytes are not seen before the line is invalidated
     ddr[0] = 3;
     assert_eq!(c.load(DDR_BASE, 1, &mut ddr)[0], 2);
     c.range(Range::Flush, DDR_BASE, 1, &mut ddr);

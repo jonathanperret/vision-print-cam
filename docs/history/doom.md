@@ -1,0 +1,46 @@
+# The DOOM image: history
+
+Moved here from [its README](../../doom/image/README.md) on 2026-12-26, as it was written. Not instructions.
+
+## The original data file
+
+The same bytes are loaded for all nine levels, and three recorded games go the same way at every step
+(emulator, 2026-12-26). **This build ran on the camera** the same day, from RAM, with the original file: the menu, a new game, walking, turning and firing by keys sent over USB, and a
+build that plays itself through all nine levels to the end of the episode. Measured there: 1.4 s for the start, 0.2 to 0.4 s for a level. Nobody has watched it or listened to it yet.
+
+What is under the game: until 2026-12-24 that was the C SDK, with
+TinyUSB and FatFs.
+
+## Keys
+
+It reads several keys at once (2026-12-24; the combinations tried on the camera all work, owner): UP, SHUTTER or both, each with BACK or M, so walking, turning and firing go
+together; and any two or three of the others. DOWN and PRINT beside UP, and UP with any two of BACK, M, PRINT and DOWN but the last two together, on a camera whose calibration
+has UP with PRINT and UP with DOWN. Not told: anything beside POWER, and UP and SHUTTER with DOWN or PRINT. UP + SHUTTER + BACK or M rests on computed values, 4 counts apart, not measured ones, and works on the camera ([re/keys](../../re/keys/README.md)). The
+decoder was C code in the fork then; since 2026-12-25 it is in Rust, `apx::decoder`, and the game asks `platform_keys()` which keys are down. It uses the
+camera's own calibration if the [camera application's settings](../../rust-sdk/camera-app/README.md) left one on the card. The build before this one ran on the second camera (2026-12-25): walking with a turn either way, walking or firing while opening a door, and
+walking, firing and turning all worked (owner). This one adds the threes with UP; all five new ones worked there too (owner, same day).
+
+**Tearing.** Builds up to 2026-12-25 tore, a slanted edge best seen when the whole screen flashes (owner, 2026-12-25). Pictures now go out in the panel's own order, at a
+moment when its refresh does not cross them (`lcd::send_untorn`). In the emulator the picture is the same dot for dot and the frame rate about the same; on the camera no
+tearing is left (owner, 2026-12-25).
+
+An earlier build **ran on the camera** (2026-12-24, launched over USB): a recorded game through E1M1 to E1M8 with its sound, five and a half minutes. The same day a build that plays itself
+(`make TOUR=20`, `firmware/port/tour.c` in the fork) went through all nine levels there, the secret one from E1M3 and back to E1M4, to the end of the episode, and a game was saved
+to the card. Measured there: 0.5 s to read what is always loaded, 0.2 to 0.4 s for a level (about 2.6 MB/s), 20 to 35 frames per second in the levels, the game itself always at its
+35 steps per second. Loading a saved game was tried in the emulator only. The one-level build before the nine levels is in Git up to commit `4d35e28`.
+
+**Memory.** 67.6 KB are left for the heap (the linker wants 64). The table of reciprocals (`m_recip.c`, 256 KB) could go: a division gives the same numbers, all 65,535 compared on the
+camera, and the 3D view then takes 14.5 ms instead of 14.2 to 14.3 (1256 pictures of id's DEMO1, 2026-12-26). `apx`'s own drawing surface (75 KB) serves only its crash message here.
+
+**Compiler.** Up to 2026-12-26 the game was compiled by a GCC 16.2.1 of its own, with picolibc, downloaded by the Makefile from the release `toolchain-20261221-c2d557d` and
+published for macOS only. Since then it is compiled by the GCC 17 that the Rust compiler goes through (rust-lang's fork), which already had its C front end; picolibc 1.8.12 and libgcc
+were added to that toolchain (release `toolchain-20261226-f0541b1`, macOS arm64 and Linux x64 and arm64). Compared on Linux x64, in the emulator, both built the same day from the
+fork's `b7da8d2`: 950,592 bytes of code against 950,092; over a 30 s session (title, menu, new game, walking, turning) the same frame counts, the same free heap, and the same
+picture at 25 s, byte for byte. The game built this way has not run on the camera.
+
+**Colour numbers to the screen** (2026-12-26). Pictures were sent as NV21, one colour for four dots and every other column of the text left out: small text was a blur. Now the palette
+is in the screen's hardware. The picture is the game's own at every dot (emulator, compared), and read back right from the camera's memory. Making one takes 5.2 ms there in place of
+8.85; 55 s of the same recorded game: 1718 pictures in place of 1430, 31 a second in place of 26. Build `c822aaaa742943c7`, from RAM.
+
+**The table of reciprocals is gone** (2026-12-26): a division, the same for all 65,537 entries. 321 KB for the heap in place of 65. On the camera, from RAM, 50 s of the same recorded
+game: 30.0 pictures a second, 30.1 with the table; no error, no gap in the sound. Build `f16c1f718c337f00`, by the old compiler.

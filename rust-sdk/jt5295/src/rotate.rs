@@ -1,4 +1,4 @@
-//! The rotation engine (0x898c.., gate 0x8844 bit 2): turns an NV21 picture by a quarter to the left, a landscape picture into the panel's own order.
+//! The rotation engine (0x898c.., clock gate 0x8844 bit 2): turns an NV21 picture by a quarter to the left, a landscape picture into the panel's own order.
 //! As the stock firmware does at 0x0202dc5c; docs/hardware/soc/copy.md.
 use crate::{cache, global::Global, service, spr, spr::fixed, time};
 

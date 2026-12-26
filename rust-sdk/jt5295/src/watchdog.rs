@@ -17,17 +17,17 @@ pub fn start() {
     MODE.set((Mode::Automatic, 0));
     feed();
 }
-/// For work that must be cut short if the program hangs: the time `selector` (4 is about half a second), and nothing but [`feed`] feeds it.
+/// For work that must be cut short if the program hangs: the time `time` (4 is about half a second), and nothing but [`feed`] feeds it.
 /// [`start`] ends this.
-pub fn manual(selector: u32) {
+pub fn manual(time: u32) {
     write::<0x880c>(0x5500);
-    MODE.set((Mode::Manual, selector & 7));
+    MODE.set((Mode::Manual, time & 7));
     feed();
 }
 pub fn feed() {
     match MODE.get() {
         (Mode::Automatic, _) => write::<0x880c>(0x0005_0005),
-        (Mode::Manual, selector) => write::<0x880c>(0x0005_0000 | selector),
+        (Mode::Manual, time) => write::<0x880c>(0x0005_0000 | time),
         (Mode::Off, _) => {}
     }
 }

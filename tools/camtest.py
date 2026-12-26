@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run a test on the camera from the computer: press its keys, wait for lines of its log, take pictures of its screen. No root.
 
-    .venv/bin/python tools/camtest.py [--who SESSION] test.cam
-    .venv/bin/python tools/camtest.py [--who SESSION] "key SHUTTER" "wait-log written 20" "shot after.png"
+    .venv/bin/python tools/camtest.py test.cam
+    .venv/bin/python tools/camtest.py "key SHUTTER" "wait-log written 20" "shot after.png"
     .venv/bin/python tools/camtest.py --emulator rust-sdk/camera-app/build/camera.elf [--emu "--sensors ..."] test.cam
 
 A step per argument, or per line of a file (# starts a comment):
@@ -142,8 +142,8 @@ def png(nv21):
 
 
 class Test:
-    def __init__(self, camera, out, who):
-        self.camera, self.out, self.who = camera, out, who
+    def __init__(self, camera, out):
+        self.camera, self.out = camera, out
         self.sequence, self.text, self.found = 0, '', 0
         self.home, self.may_switch_off = None, False
 
@@ -306,7 +306,7 @@ class Test:
             if isinstance(self.camera, Emulator):
                 raise Failed('launch is for the camera: give the program with --emulator')
             self.camera.close()
-            done = subprocess.run([sys.executable, str(ROOT / 'tools/ramlaunch.py'), args[0], '--who', self.who, '--what', 'a test'])
+            done = subprocess.run([sys.executable, str(ROOT / 'tools/ramlaunch.py'), args[0]])
             if done.returncode:
                 raise Failed('the launch failed')
             self.request(INFO, patience=30)
@@ -370,7 +370,6 @@ def steps(arguments):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('steps', nargs='+', help='files of steps, or steps')
-    parser.add_argument('--who', default='', help='the name of the session, or "owner" (the camera\'s claim)')
     parser.add_argument('--out', type=Path, default=Path('camtest-out'), help='where pictures and logs go (camtest-out)')
     parser.add_argument('--emulator', type=Path, metavar='NAME.elf', help='run in the emulator, not on the camera')
     parser.add_argument('--may-switch-off', action='store_true', help='allow POWER held 2 s or more')
@@ -382,15 +381,8 @@ def main():
     if args.emulator:
         camera = Emulator(args.emulator, shlex.split(args.emu), args.out)
     else:
-        import camclaim
-        if not args.who and os.environ.get('CLAUDECODE'):
-            sys.exit('say which session tests: --who "SESSION" (see camclaim.py)')
-        args.who = args.who or 'owner'
-        other = camclaim.take(args.who, 'a test (camtest.py)')
-        if other:
-            sys.exit(f'the camera is taken by {camclaim.text(other)}\nnothing was done to the camera')
         camera = Camera()
-    test = Test(camera, args.out, args.who)
+    test = Test(camera, args.out)
     test.home, test.may_switch_off = args.home, args.may_switch_off
     failure = None
     try:

@@ -10,7 +10,7 @@ the first image that moves anything. No flash, SD, I2C, camera or printer driver
 pages as printer2.
 
 Labels: **stock** = read from `re/stock-211646.dis` at the address given (`sh re/printer/dis.sh START END`); **SDK** = read from
-[appotech-sdk](../../appotech-sdk); **device** = measured on the camera in an earlier step; **inference** = reasoned, not read.
+[appotech-sdk](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646); **device** = measured on the camera in an earlier step; **inference** = reasoned, not read.
 
 ## Files
 

@@ -84,8 +84,8 @@ pub fn printer_supply_high() -> bool {
     read(0x8004) & 0x40 != 0
 }
 
-// 0x8868 selector 1 (stock 0x020275f0, case 1 at 0x02027654)
-fn ldo1(on: bool) {
+// 0x8868 supply output 1 (stock 0x020275f0, case 1 at 0x02027654)
+fn supply1(on: bool) {
     let mut v = read(0x8868);
     if on {
         v = (v & !0xf80) | (20 << 7) | 0x1000; // 0x02027660..0x02027670
@@ -94,16 +94,16 @@ fn ldo1(on: bool) {
     }
     write(0x8868, v); // 0x020276f0 / 0x0202771c
 }
-// selector 0 (stock case 0 at 0x0202762c)
-fn ldo0_on_id39() {
-    let v = (read(0x8868) & !0x1f) | 0x20 | STK39_SEL0_CODE; // 0x02027638..0x02027644
+// supply output 0 (stock case 0 at 0x0202762c)
+fn supply0_on_id39() {
+    let v = (read(0x8868) & !0x1f) | 0x20 | STK39_SUPPLY0_CODE; // 0x02027638..0x02027644
     write(0x8868, v); // 0x020276f0
 }
 fn mux_mclk() {
-    write(0x8348, (read(0x8348) & !0xc00) | (2 << 10)); // selector 15, value 2: 0x02028168
+    write(0x8348, (read(0x8348) & !0xc00) | (2 << 10)); // pin mux 15, value 2: 0x02028168
 }
 fn mux_i2c(value: u32) {
-    write(0x8348, (read(0x8348) & !7) | (value & 7)); // selector 18: 0x020281b0
+    write(0x8348, (read(0x8348) & !7) | (value & 7)); // pin mux 18: 0x020281b0
 }
 fn pd1_configure_output() {
     pin_set::<0x838c, 2>(); // 0x02033040
@@ -123,9 +123,9 @@ fn pd1_write(high: bool) {
 /// Stock 0x02049048: index 0 at 0x02049110, index 1 at 0x020490a0.
 #[inline(never)]
 pub fn select(index: u32) {
-    jt5295::cold::sensors_ready(); // selector 0, on since the stock boot (0x02027ae8) or our own start
+    jt5295::cold::sensors_ready(); // supply output 0, on since the stock boot (0x02027ae8) or our own start
     if index == 0 {
-        ldo1(true);
+        supply1(true);
         delay_ms(50);
         pd1_configure_output();
         pd1_write(false);
@@ -137,11 +137,11 @@ pub fn select(index: u32) {
         pd1_configure_output();
         pd1_write(true);
         delay_ms(50);
-        ldo1(false);
+        supply1(false);
         delay_ms(50);
-        ldo1(true);
+        supply1(true);
         delay_ms(20);
-        ldo1(false);
+        supply1(false);
     }
 }
 
@@ -296,7 +296,7 @@ pub fn reg_read(write_address: u32, reg: u32) -> Option<u8> {
 #[inline(never)]
 pub fn program_id39() -> (u32, u8) {
     delay_ms(1); // 0x020493f8
-    ldo0_on_id39(); // 0x0204940c
+    supply0_on_id39(); // 0x0204940c
     delay_ms(1); // 0x02049414
     mclk_id39(); // 0x02049420
     let mut result = ACK;

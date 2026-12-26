@@ -5,7 +5,7 @@
 The SRAM flasher now returns raw JEDEC IDs and bounds reads using capacity code
 `0x15` (2 MiB) or `0x16` (4 MiB), checked again for each flash access. Erase/program
 accept the same chips, whatever the rest of the ID (since 2026-12-23; before, only `5e4015`). The sibling apxtool adds full-chip dump metadata
-and `rom-rescue verify`; see its [Silvergear printer-camera procedure](../../apxtool/docs/silvergear-printer-backup.md).
+and `rom-rescue verify`; see its [Silvergear printer-camera procedure](https://github.com/matu6968/apxtool/blob/main/docs/silvergear-printer-backup.md).
 The printer camera was verified as `944016`, 4 MiB. Its initial loader state left
 SPI disabled, so after user approval the capture used `--spi-init sdk`, with no
 PM sequence applied. A full backup matched an independent byte-for-byte reread;

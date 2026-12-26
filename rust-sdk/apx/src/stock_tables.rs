@@ -12,7 +12,7 @@ pub const STK39_HEIGHT: u32 = 480;
 pub const STK39_CFG32: u32 = 2;
 pub const STK39_CFG36: u32 = 1;
 pub const STK39_CFG40: u32 = 1;
-pub const STK39_SEL0_CODE: u32 = 14;
+pub const STK39_SUPPLY0_CODE: u32 = 14;
 pub const STK39_PAIRS: u32 = 349;
 pub static STK39_TABLE: [[u8; 2]; 349] = [
     [0xfd, 0x00], [0x1d, 0x25], [0x31, 0x07], [0x32, 0x01], [0x30, 0x01], [0xf0, 0xff], [0xf1, 0xff], [0xf2, 0xff],

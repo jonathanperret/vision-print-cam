@@ -23,6 +23,6 @@ chips it did not know. The size is the board header's, not the chip's.
 The recovery flash writer does not check it either: `boot/flasher.c` erases and programs any chip whose ID ends in `15` (2 MiB) or `16`
 (4 MiB), and stays inside that size. Its host side is `tools/rescue.sh` of the owner's DOOM fork, whose `restore` takes 2 MiB chips
 only. A full restore to a modelled `856015` chip passed, with the real host and payload code; never tried on a camera. The third-party
-`apxtool/` submodule is unmodified and still refuses to write anything but a `5e4015`.
+[apxtool](https://github.com/matu6968/apxtool) (commit `ae9d505`; its flash writer is not copied here) refuses to write anything but a `5e4015`.
 
 What still compares the ID: the flight recorder (`trace.c`, never built in here) and the Silvergear's own restore build of `flasher.c`.

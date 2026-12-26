@@ -29,7 +29,7 @@ def symbol(name):
 
 
 def usb_reader():
-    sys.path.insert(0, str(ROOT / 'apxtool' / 'src'))
+    sys.path.insert(0, str(ROOT / 'tools'))
     import usb.core, usb.backend.libusb1
     backend = usb.backend.libusb1.get_backend(find_library=lambda _: '/opt/homebrew/lib/libusb-1.0.dylib')
     find = usb.core.find

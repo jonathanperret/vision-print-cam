@@ -1,4 +1,4 @@
-//! The start through the BootROM, and its hidden first KiB (hidden.rs). They need `dumps/`, `re/bootrom-hidden/` and python3.
+//! The start through the BootROM, and its hidden first KiB (dumps/bootrom-hidden.bin). They need `dumps/`, `testdata/` and python3.
 extern crate std;
 use crate::lab::LabOptions;
 use crate::*;
@@ -24,7 +24,6 @@ fn file(name: &str) -> Vec<u8> {
 /// A camera switched on with this flash and this card.
 fn camera(flash: Option<&[u8]>, card: Option<Vec<u8>>) -> Emu<Log> {
     let mut e = Emu::new(Log::default());
-    e.load_rom(&file("dumps/bootrom.bin"));
     if let Some(flash) = flash {
         e.load_flash(flash);
     }
@@ -37,7 +36,6 @@ fn camera(flash: Option<&[u8]>, card: Option<Vec<u8>>) -> Emu<Log> {
 /// A program in RAM: these instructions, on the BootROM's stack.
 fn program(code: &[u32]) -> Emu<Log> {
     let mut e = Emu::new(Log::default());
-    e.load_rom(&file("dumps/bootrom.bin"));
     let bytes: Vec<u8> = code.iter().flat_map(|w| w.to_le_bytes()).collect();
     e.mem_mut(DDR_BASE, bytes.len() as u32).unwrap().copy_from_slice(&bytes);
     e.enter(DDR_BASE, 0);
@@ -62,6 +60,80 @@ fn a_valid_flash_starts() {
     run(&mut e, 0.3);
     assert_eq!((sources(&e), e.stop_reason), ((std::vec![5], true), RUNNING));
     assert!(e.pc >= DDR_BASE || e.pc < SRAM_SIZE, "{:x}", e.pc);
+}
+/// The three commands of a NAND flash that the ROM sends before it reads the header are its own business: nothing is said of them.
+#[test]
+fn the_roms_nand_commands_are_not_reported() {
+    let mut e = camera(Some(&file("dumps/stock-flash.bin")), None);
+    run(&mut e, 0.3);
+    assert!(!e.host.0.iter().any(|l| l.contains("SPI flash command")), "{:?}", e.host.0);
+    assert!(!e.host.0.iter().any(|l| l.contains("BootROM: no header") || l.contains("passed over")));
+}
+/// The least header the reference gives (docs/hardware/soc/boot.md, "The header"), with a program of one instruction for the on-chip RAM.
+fn least_image(change: impl Fn(&mut [u8])) -> Vec<u8> {
+    let mut image = std::vec![0xff; FLASH_SIZE as usize];
+    image[..1024].fill(0);
+    image[0x002] = 2;
+    image[0x004..0x008].copy_from_slice(b"BLDR");
+    (image[0x009], image[0x00a]) = (1, 4);
+    for (n, word) in [0x2000u32, 1, 1, 0x2000].into_iter().enumerate() {
+        image[0x020 + 4 * n..][..4].copy_from_slice(&word.to_le_bytes());
+    }
+    image[0x039] = 8;
+    image[0x03c..0x040].copy_from_slice(&[0x0f, 0xc0, 0x13, 0x03]);
+    image[0x040] = 5;
+    image[0x1fe..0x200].copy_from_slice(&[0x55, 0xaa]);
+    change(&mut image); // sector 1 is the program: 0, a jump to itself
+    image
+}
+#[test]
+fn the_least_header_starts_its_program() {
+    let mut e = camera(Some(&least_image(|_| {})), None);
+    run(&mut e, 0.01);
+    assert_eq!((sources(&e).0, e.pc, e.stop_reason), (std::vec![5], 0x2000, RUNNING), "{:?}", e.host.0);
+    // with 55 aa at 0x00e in place of 0x1fe too
+    let mut e = camera(Some(&least_image(|i| (i[0x1fe], i[0x1ff], i[0x00e], i[0x00f]) = (0, 0, 0x55, 0xaa))), None);
+    run(&mut e, 0.01);
+    assert_eq!((sources(&e).0, e.pc), (std::vec![5], 0x2000));
+}
+/// A sector the ROM passes over, and why, by the bytes it compares.
+#[test]
+fn a_header_passed_over_is_said_with_the_reason() {
+    let unsigned = |i: &mut [u8]| i[0x1fe] = 0;
+    let summed = |i: &mut [u8]| i[0x00a] = 0;
+    let other = |i: &mut [u8]| i[0x004] = b'b';
+    for (change, why) in [
+        (&unsigned as &dyn Fn(&mut [u8]), "BootROM: the header is passed over: no 55 aa at 0x1fe (00 aa) nor at 0x00e (00 00)"),
+        (&summed, "BootROM: the header is passed over: its 512 bytes add up to"),
+        (&other, "BootROM: no header in the sector read: bytes 0x002 to 0x007 are 02 00 62 4c 44 52, not 02 00 and BLDR; it ends with 55 aa: taken for a partition table"),
+    ] {
+        let mut e = camera(Some(&least_image(change)), None);
+        run(&mut e, 0.01);
+        assert_eq!(sources(&e).0, std::vec![5, 4, 3, 2, 1]);
+        assert!(e.host.0.iter().any(|l| l.starts_with(why)), "{:?}", e.host.0);
+    }
+    // the sum left in: a header whose bytes add up to 0 starts
+    let mut e = camera(Some(&least_image(|i| (i[0x00a], i[0x008]) = (0, 0u8.wrapping_sub(i[..512].iter().fold(0u8, |s, b| s.wrapping_add(*b))).wrapping_add(4)))), None);
+    run(&mut e, 0.01);
+    assert_eq!((sources(&e).0, e.pc), (std::vec![5], 0x2000), "{:?}", e.host.0);
+    // without the read command at 0x03f the chip is sent 00: nothing comes, and the ROM enters what it did not load all the same
+    let mut e = camera(Some(&least_image(|i| i[0x03f] = 0)), None);
+    run(&mut e, 0.01);
+    assert_eq!(sources(&e).0, std::vec![5]);
+    assert!(e.host.0.iter().any(|l| l.starts_with("SPI flash command 00 is not modelled")) && e.pc != 0x2000, "{:?}", e.host.0);
+}
+/// What a launch over USB finds of the panel (panel.rs, `stock_left`): the stock firmware, run here to its menu, has the panel awake, on,
+/// inverted, with its pulses, and a launch into RAM starts so. That nothing changes it afterwards is read in the firmware's code, not run
+/// here; and the backlight, on at the menu, was read dark on the camera in the loader (soc.rs, `soc_init`).
+#[test]
+fn the_stock_firmware_leaves_the_panel_as_a_launch_finds_it() {
+    let state = |e: &Emu<Log>| (e.te_on(), e.panel.is_awake_on_inverted());
+    let mut e = camera(Some(&file("dumps/stock-flash.bin")), None);
+    assert_eq!(state(&e), (false, (false, false, false)), "at power-on: asleep, off");
+    run(&mut e, 2.0);
+    assert_eq!(state(&e), (true, (true, true, true)));
+    assert_eq!(state(&Emu::new(Log::default())), state(&e));
+    assert!(e.backlight() && !Emu::new(Log::default()).backlight());
 }
 #[test]
 fn a_valid_flash_goes_before_the_card() {
@@ -100,9 +172,11 @@ fn the_watchdog_restarts_through_the_bootrom() {
     run(&mut e, 0.1);
     assert_eq!(e.stop_reason, STOP_WDT_RESET);
     e.watchdog_restart();
-    assert_eq!((e.pc, e.stop_reason, e.mem(DDR_BASE + 0x30_0000, 4).unwrap()), (stock::ROM_RESET, RUNNING, &b"kept"[..]));
+    // the PSRAM has to be started again before it answers; what it held is still there then
+    assert_eq!((e.pc, e.stop_reason, e.mem(DDR_BASE + 0x30_0000, 4), &e.ddr()[0x30_0000..0x30_0004]), (stock::ROM_RESET, RUNNING, None, &b"kept"[..]));
     run(&mut e, 0.1);
     assert_eq!(sources(&e), (std::vec![5], true));
+    assert_eq!(e.mem(DDR_BASE + 0x30_0000, 4), Some(&b"kept"[..]));
 }
 
 #[test]
@@ -184,28 +258,21 @@ fn the_words_at_100054_and_100074_are_l_rfe() {
         }
     }
 }
-#[test]
-fn hidden_rs_is_current() {
-    let script = concat!(env!("CARGO_MANIFEST_DIR"), "/../tools/hidden_rom.py");
-    assert!(std::process::Command::new("python3").args([script, "--check"]).status().expect("python3").success());
-}
 
 /// The numbers of a JSON text, in order.
 fn numbers(text: &str) -> Vec<u32> {
     text.split(|c: char| !c.is_ascii_digit()).filter_map(|n| n.parse().ok()).collect()
 }
-/// The runs made on the camera (re/bootrom-hidden/history.jsonl, by sweep.py): each entered the ROM at one address with known registers and was
+/// The runs made on the camera (testdata/bootrom-runs.jsonl: those of the hidden KiB's analysis that got as far as the jump): each entered the ROM at one address with known registers and was
 /// stopped by a timer some instructions later. The same runs here must come by the same place with the same registers, flags and memory.
 #[test]
 fn the_runs_made_on_the_camera_come_out_the_same() {
     const AREA: u32 = DDR_BASE + 0x10_0000;
     let pattern: Vec<u8> = (AREA..AREA + 0x20_0000).step_by(4).flat_map(|a| (0x0800_0000 | (a - DDR_BASE) >> 2).to_le_bytes()).collect();
-    let text = String::from_utf8(file("re/bootrom-hidden/history.jsonl")).unwrap();
+    let text = String::from_utf8(file("emu/core/testdata/bootrom-runs.jsonl")).unwrap();
     let mut e = Emu::new(Log::default());
-    e.load_rom(&file("dumps/bootrom.bin"));
     let (mut same, mut wrong) = (0, Vec::new());
     // {"t": "...", "key": "1000ec/0/200", "result": {"v": 80, "epc": 1048820, "sr": 49280, "d": {"1": [34668800, 34668792]}, "n": 1, "ch": [[34668792, 34668800]]}, ...
-    // (the other results in there have no "v": they are not runs of sweep.py)
     for line in text.lines().filter(|l| l.contains("\"result\": {\"v\": ")) {
         let Some((key, result)) = line.split_once("\"key\": \"").and_then(|(_, l)| l.split_once("\", \"result\": {")) else { continue };
         let result = result.split('}').take(2).collect::<Vec<_>>().join("}");
@@ -272,7 +339,6 @@ enum From {
 /// Switched on with this image, up to the jump from the header routine to the program (0x100728).
 fn up_to_the_jump(image: &[u8], from: From, word: u32, port: u32) -> Emu<Log> {
     let mut e = Emu::new(Log::default());
-    e.load_rom(&file("dumps/bootrom.bin"));
     let mut lab = LabOptions { spr: std::vec![(0x9940, port)], ..Default::default() };
     match from {
         From::Flash => e.load_flash(image),
@@ -300,6 +366,36 @@ fn small_image() -> Vec<u8> {
         image[0x400 + 4 * n..][..4].copy_from_slice(&w.wrapping_add(if n > 2 { n as u32 } else { 0 }).to_le_bytes());
     }
     image
+}
+/// What the code does here. Never tried on a camera.
+#[test]
+fn a_headers_code_in_a_partition_reads_from_the_headers_sector() {
+    // the header's code reads the sector behind the header to on-chip 0x1000: read(to, m32(0x4f84) + 1, 1, 0)
+    let code = [
+        0xd7e1_4ffcu32, 0x9c21_fffc, 0xa8e4_0000, 0x8480_4f84, 0x9c84_0001, 0xa860_1000, 0x9ca0_0001, 0x9cc0_0000, 0x4800_3800, 0xa960_0000,
+        0x9c21_0004, 0x8521_fffc, 0x4400_4800,
+    ];
+    let mut image = small_image();
+    image[10] |= 1;
+    for (n, w) in code.iter().enumerate() {
+        image[0x4c + 4 * n..][..4].copy_from_slice(&w.to_le_bytes());
+    }
+    image[0x200..0x204].copy_from_slice(b"here");
+    image[11] = 0;
+    image[11] = image[..512].iter().fold(0u8, |s, b| s.wrapping_sub(*b));
+    for partition in [0usize, 64] {
+        let mut card = std::vec![0u8; 4 << 20];
+        if partition != 0 {
+            card[0x1be + 4] = 0x0c;
+            card[0x1be + 8..][..4].copy_from_slice(&(partition as u32).to_le_bytes());
+            card[0x1be + 12..][..4].copy_from_slice(&8000u32.to_le_bytes());
+            (card[510], card[511]) = (0x55, 0xaa);
+        }
+        card[partition * 512..][..image.len()].copy_from_slice(&image);
+        let mut e = camera(None, Some(card));
+        run(&mut e, 0.1);
+        assert_eq!((e.mem(0x1000, 4).unwrap(), e.mem(0x4f84, 4).unwrap(), e.r[10]), (&b"here"[..], &(partition as u32).to_le_bytes()[..], 0x600d), "{partition}");
+    }
 }
 const THIRD: [&str; 2] = ["--third", "13579bdf"];
 const PORT: [&str; 2] = ["--port", "2468ace1"];
@@ -364,4 +460,32 @@ fn a_scrambled_card_gets_the_same_key() {
     let mut e = up_to_the_jump(&plain, From::Card, BY_FLAGS, 0);
     run(&mut e, 0.001);
     assert_eq!((e.r[10], e.pc), (0x600d, 0x2008));
+}
+
+/// The ROM's copies of the factory words are those read on a camera, and the stock bootstrap makes the battery's reference of the second.
+#[test]
+fn the_factory_words_are_those_of_the_camera_read() {
+    let mut e = camera(Some(&file("dumps/stock-flash.bin")), None);
+    run(&mut e, 1.0);
+    assert_eq!(e.mem(0x4fa4, 12).unwrap(), [0xf1, 0x51, 0x06, 0x5e, 0x43, 0, 0, 0, 0, 0, 0, 0xce]);
+    assert_eq!(e.mem(0x1fec, 4).unwrap(), 804u32.to_le_bytes());
+}
+
+/// A program of the flash that does not tell the PMIC to keep the camera on: the camera stays on here, and the log says what a
+/// camera would do. The stock firmware does tell it, and nothing is said.
+#[test]
+fn a_flash_program_that_does_not_secure_the_supplies_is_told() {
+    let said = |e: &Emu<Log>| e.host.0.iter().any(|l| l.contains("would turn off when POWER is let go"));
+    let mut image = small_image();
+    // its three instructions become: stop the watchdog (0x880c = 0x5500), then stay
+    for (n, w) in [0xa860_5500u32, 0xc000_180c | 0x11 << 21, 0].iter().enumerate() {
+        image[0x404 + 4 * n..][..4].copy_from_slice(&w.to_le_bytes());
+    }
+    let mut e = camera(Some(&image), None);
+    run(&mut e, 1.2);
+    assert_eq!(e.stop_reason, RUNNING);
+    assert!(said(&e));
+    let mut e = camera(Some(&file("dumps/stock-flash.bin")), None);
+    run(&mut e, 1.2);
+    assert!(!said(&e));
 }

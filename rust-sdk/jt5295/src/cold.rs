@@ -4,7 +4,7 @@
 use crate::{
     global::Global,
     gpio::{Bank, Pin},
-    pm, spr,
+    pmic, spr,
     time::{self, Deadline},
 };
 
@@ -14,7 +14,7 @@ const HEAD: Pin = Pin::new(Bank::B, 6);
 const BLUE_LED: Pin = Pin::new(Bank::A, 7);
 const LAMP: Pin = Pin::new(Bank::B, 0);
 
-/// The power chip as the program found it.
+/// The PMIC as the program found it.
 #[derive(Clone, Copy)]
 pub(crate) struct Power {
     /// The supplies on; `None` if it does not answer.
@@ -40,19 +40,19 @@ pub(crate) fn power() -> Power {
     #[cfg(not(feature = "rt"))]
     let before = 0;
     let alarm = (spr::read(0x88e0) | before) & 2 != 0;
-    let supplies = pm::supplies_on();
+    let supplies = pmic::supplies_on();
     if supplies == Some(false) {
-        let _ = pm::enable_supplies();
+        let _ = pmic::enable_supplies();
     }
     Power { supplies, alarm }
 }
 
-/// From selector 0 on to the first word to a sensor: 525 ms works on a camera started from the flash (Julien Dorra, 2026-12-24,
+/// From supply output 0 on to the first word to a sensor: 525 ms works on a camera started from the flash (Julien Dorra, 2026-12-24,
 /// github.com/juliendorra/pocket-dimensional-1000/issues/1; the least is not known). The stock firmware takes two seconds, busy with other things.
 const SETTLE_MS: u32 = 525;
 static SETTLED: Global<Option<Deadline>> = Global::new(None);
 
-/// Selector 0, the image sensors' supply, on at code 16 (0x020275f0), unless it is on already.
+/// Supply output 0, the image sensors' supply, on at code 16 (0x020275f0), unless it is on already.
 fn sensors_on() {
     if spr::read(0x8868) & 0x20 == 0 {
         spr::update(0x8868, 0x1f, 16);
@@ -94,7 +94,7 @@ fn chip_set_up() {
     spr::update(0x8868, 0x6000, 0x4000);
     time::delay_ms(40);
     sensors_on();
-    // The clock gates it opens for good (0x02027af4..0x02027b18): capture, 26 (not known), the JPEG decoder, the power chip's bus. The other
+    // The clock gates it opens for good (0x02027af4..0x02027b18): capture, 26 (not known), the JPEG decoder, the PMIC's bus. The other
     // drivers open theirs.
     spr::clear(0x8840, 1 << 27 | 1 << 26 | 1 << 31 | 1 << 17);
     // The microphone's analog stage (0x0202c5d8), which it never switches off, playing included. Not bit 10, the screen's reset.

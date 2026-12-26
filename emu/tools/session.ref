@@ -27,7 +27,7 @@ stderr
 [uart    0.2406s] DOOM: image in place
 [uart    0.3013s] DOOM: engine state cleared
 [uart    0.3020s] DOOM for the Vision print camera, build 769c297270a7a9a8
-[emu    0.7342s pc=021826a8] backlight ON (PM 0x54 = 61)
+[emu    0.7342s pc=021826a8] backlight ON (PMIC 0x54 = 61)
 [uart    0.7588s] DOOM: display ready
 [shot    1.0006s] shot-1.png
 [trace] t_ps=1000632868592 cycles=140402307 pc=022c6530 fb=d0dd2d9b4c494655 ram=4d98cf893b6caf00 regs=02fa9b59d7a2fa8c frames=1 pixels=76800

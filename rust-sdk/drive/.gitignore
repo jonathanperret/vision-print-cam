@@ -1,3 +1,2 @@
-build/*
-!build/drive.elf
+build/
 emu-out/

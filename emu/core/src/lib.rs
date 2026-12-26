@@ -20,20 +20,23 @@ pub mod cache;
 mod compositor;
 #[cfg(test)]
 mod compositor_tests;
+#[cfg(test)]
+mod wiring_tests;
 mod cpu;
 #[path = "../../../rust-sdk/launcher/kernel/src/elf.rs"]
 mod elf;
 pub mod guard;
-pub mod hidden;
 mod jpeg;
 mod mic;
 mod irq;
 pub mod lab;
 pub mod launch;
 mod panel;
+pub mod regnames;
 mod soc;
 pub mod stock;
 mod usbhost;
+mod wiring;
 
 pub use usbhost::{UsbLeave, UsbResults};
 pub use panel::{PANEL_H, PANEL_W, VIEW_H, VIEW_W};
@@ -51,10 +54,20 @@ pub enum FlashFault {
 
 pub const DDR_BASE: u32 = 0x0200_0000;
 pub const DDR_SIZE: u32 = 0x0040_0000;
-/// On-chip RAM from address 0; real size unverified (the loader's stack is at 0x4f6c).
+/// The low 64 KiB of the chip's own addresses, kept as one array. Of them only [`SRAM_END`] and the USB controller's packets hold what is written.
 pub const SRAM_SIZE: u32 = 0x0001_0000;
+/// On-chip RAM is 0..0x4fff, 20 KiB: measured on the camera (re/cpu.md), where 0x5000 does not hold what is written.
+pub const SRAM_END: u32 = 0x5000;
+/// The USB controller's packets, 4 KiB (re/soc, another camera with this chip): plain memory here.
+pub const USB_PACKETS: core::ops::Range<u32> = 0x8000..0x9000;
 pub const ROM_BASE: u32 = 0x0010_0000;
 pub const ROM_SIZE: u32 = 0x0001_0000;
+/// The start of the BootROM that runs but reads as zeros (re/bootrom-hidden.md).
+pub const ROM_HIDDEN: u32 = 0x400;
+/// The camera's BootROM, in every emulator from the start: what loads read, and what the CPU fetches in its first KiB, which loads read as
+/// zeros (dumps/README.md; third-party, not under this repository's licence).
+pub static BOOTROM: &[u8; ROM_SIZE as usize] = include_bytes!("../../../dumps/bootrom.bin");
+pub static BOOTROM_HIDDEN: &[u8; ROM_HIDDEN as usize] = include_bytes!("../../../dumps/bootrom-hidden.bin");
 /// BootROM 0xCB helper: the instruction after its `l.jalr r6`.
 pub const ROM_RETURN: u32 = 0x0010_2564;
 /// BootROM loader entry the SDK jumps to (apx_bootrom).
@@ -74,18 +87,27 @@ pub const STOP_WDT_RESET: u8 = 5;
 pub const STOP_POWER_OFF: u8 = 6;
 pub const STOP_QUIT: u8 = 7;
 pub const STOP_WDT_EXPIRED: u8 = 8;
+/// The sound filter's 27 coefficients as the stock firmware sets them (its table at RAM 0x0206a32c).
+pub const STOCK_FILTER: [u16; 27] = [
+    0x0034, 0x7f98, 0xc067, 0x0068, 0x7f2d, 0xc0cf, 0x00ce, 0x7e54, 0xc19c, 0x0196, 0x7c94, 0xc32d, 0x031a, 0x78d7, 0xc634, 0x0603, 0x704f, 0xcc06, 0x0a00,
+    0x5eda, 0xd3ff, 0x11f1, 0x3287, 0xe3e2, 0x19a8, 0xe37a, 0xf350,
+];
 pub const STOP_REFUSED: u8 = 9;
-pub const STOP_NAMES: [&str; 10] = [
+pub const STOP_NO_RAM: u8 = 10;
+pub const STOP_CPU: u8 = 11;
+pub const STOP_NAMES: [&str; 12] = [
     "running",
     "the payload returned to the BootROM loader",
     "the image jumped to the BootROM loader entry",
     "execution entered the BootROM, and there is none",
     "CPU fault without a handler",
     "watchdog reset requested",
-    "power-off sequence sent to the PM chip",
+    "power-off sequence sent to the PMIC",
     "quit",
     "the watchdog expired: the camera would restart here",
     "the emulator refused a write that could damage the camera",
+    "the CPU went to run code in the PSRAM, which nothing has started",
+    "the CPU stopped, as the camera's does: there it stays so until the watchdog restarts it",
 ];
 
 /// The seven keys and the ladder values a running image read on the real camera (AGENTS.md, logs/keys-165958.log).
@@ -292,6 +314,8 @@ pub struct Emu<H: Host> {
     pub pc: u32,
     pub(crate) f: bool,
     pub(crate) cy: bool,
+    /// The overflow bit, SPR 0x18 bit 11.
+    pub(crate) ov: bool,
     pub cycles: u64,
     pub(crate) mac: i64,
     /// The address of the last `l.lwa`, until an `l.swa`.
@@ -304,11 +328,19 @@ pub struct Emu<H: Host> {
     pub(crate) contents: Option<Box<cache::Contents>>,
     pub(crate) memory: (u64, u64, u32),
     pub(crate) ddr: Box<[u8; DDR_SIZE as usize]>,
+    /// The PSRAM answers: its controller (0xf800..) was started. True for a program launched into RAM, which finds that done.
+    pub(crate) psram_started: bool,
+    /// 0xf818 was read: the step of the PSRAM's start that sets its delays.
+    pub(crate) psram_delays_read: bool,
+    /// Which of the three factory words the port at 0x9940 gives next.
+    pub(crate) factory_next: u8,
     pub(crate) sram: Box<[u8; SRAM_SIZE as usize]>,
     pub(crate) rom: Box<[u8; ROM_SIZE as usize]>,
+    /// What the CPU fetches in the first KiB of the BootROM, which loads do not see.
+    pub(crate) rom_hidden: [u32; ROM_HIDDEN as usize / 4],
     pub stop_reason: u8,
     once: Box<[u64; ONCE_SLOTS]>,
-    /// Bytes read from the BootROM area by the image (the area reads zero unless `load_rom` was called).
+    /// Bytes read from the BootROM area by the image (it reads zero after `remove_rom`).
     pub rom_reads: u64,
     /// How many times the image read and wrote a peripheral register.
     pub spr_reads: u64,
@@ -322,17 +354,17 @@ pub struct Emu<H: Host> {
     pub(crate) base_ps: u64,
     pub(crate) base_cycles: u64,
     pub(crate) period_ps: u32,
-    pub(crate) pm: [u8; 256],
-    pub(crate) pm_address: u8,
-    pub(crate) pm_out: u8,
-    pub(crate) pm_phase: u32,
-    /// The power chip's clock (its count at the start of the emulation) and memory.
+    pub(crate) pmic: [u8; 256],
+    pub(crate) pmic_address: u8,
+    pub(crate) pmic_out: u8,
+    pub(crate) pmic_phase: u32,
+    /// The PMIC's clock (its count at the start of the emulation) and memory.
     pub(crate) rtc: u32,
     pub(crate) alarm_at: u32,
     pub(crate) alarm_set: bool,
     pub(crate) alarm_pending: bool,
-    pub(crate) pm_ram: [u8; 16],
-    pub(crate) pm_ram_at: u8,
+    pub(crate) pmic_ram: [u8; 16],
+    pub(crate) pmic_ram_at: u8,
     pub(crate) key_wave: Vec<(u64, u32)>,
     pub(crate) adc_running: bool,
     pub(crate) adc_start_ps: u64,
@@ -341,8 +373,8 @@ pub struct Emu<H: Host> {
     pub(crate) lcd_flags: u32,
     pub(crate) dma_busy: bool,
     pub(crate) dma_done_ps: u64,
-    /// The block at 0xd000: when it is done, and what its state becomes.
-    pub(crate) packer_done_ps: Option<(u64, u32)>,
+    /// The run-length encoder at 0xd000: when it is done, and what its state becomes.
+    pub(crate) run_length_done_ps: Option<(u64, u32)>,
     /// When the rotation engine's job ends.
     pub(crate) rotation_done_ps: Option<u64>,
     /// SPI flash contents. `None` reads as erased (ff) and is only allocated if the image programs or erases.
@@ -378,6 +410,20 @@ pub struct Emu<H: Host> {
     pub(crate) a_time_ps: u64,
     pub(crate) uart_line: [u8; 256],
     pub(crate) uart_n: usize,
+    /// The UART's rate as the log last gave it (0: not yet).
+    pub(crate) uart_rate: u32,
+    /// The BootROM has read a sector to look for a header in it, and has not yet started it or passed it over.
+    pub(crate) rom_looks: bool,
+    /// Only text that leaves the chip by a pin is shown (`--uart-pin`); else all that the UART sends, on a pin or not.
+    pub uart_pin_only: bool,
+    /// The codec's filter, its 27 coefficients (register 15).
+    pub(crate) filter: [u32; 27],
+    /// The register just read is one whose read faults: vector 0x20 at the next instruction.
+    pub(crate) no_register: bool,
+    /// The TE event: which period of the panel's was seen last.
+    pub(crate) te_epoch: u64,
+    /// The free-running counter (0x9900..0x9908): the count when it was last set or stopped, and the cycle it runs from, if it runs.
+    pub(crate) counter: (u32, Option<u64>),
 
     /// Refuses writes that could damage the camera (guard.rs).
     pub guard: guard::Guard,
@@ -392,7 +438,7 @@ pub struct Emu<H: Host> {
 
     /// Stock-firmware mode (stock.rs): all of the BootROM runs, its USB loader included.
     pub rom_exec: bool,
-    /// There is a BootROM (`load_rom`).
+    /// There is a BootROM: not after `remove_rom`.
     pub(crate) rom_loaded: bool,
     /// Tests only: another instruction at one address of the hidden KiB, to show what a word decides.
     #[cfg(test)]
@@ -403,14 +449,18 @@ pub struct Emu<H: Host> {
     /// which then behave exactly as the C emulator.
     pub(crate) stock: Option<Box<stock::Stock>>,
     pub(crate) mic: mic::Mic,
-    /// On-chip memory from SRAM_SIZE up to stock::EXTRA_END: the JPEG block's tables at 0x66000.
+    /// On-chip memory from SRAM_SIZE up to stock::EXTRA_END: the JPEG peripheral's tables at 0x66000.
     pub(crate) extra: Vec<u8>,
     /// With the `watch` feature: stores into [lo, hi) are logged once per PC.
     pub watch: (u32, u32),
     /// Bench models of the experiments (lab.rs). `None`: the plain emulator.
     pub(crate) lab: Option<Box<lab::Lab>>,
+    /// The card controller's status bits while the slot is empty (soc.rs, `empty_slot_write`).
+    pub(crate) sd_empty: u32,
     /// Interrupts for RAM images (bench option IRQ, irq.rs).
     pub(crate) irq: Option<Box<irq::Irq>>,
+    /// Timers 1 to 3 of a program in RAM (irq.rs); the stock firmware's are in stock.rs.
+    pub(crate) timers: [irq::Timer; 4],
     /// A USB host on the cable (`--usb`, usbhost.rs).
     pub(crate) usb: Option<Box<usbhost::UsbHost>>,
 }
@@ -440,6 +490,7 @@ impl<H: Host> Emu<H> {
             pc: 0,
             f: false,
             cy: false,
+            ov: false,
             cycles: 0,
             mac: 0,
             reserved: u32::MAX,
@@ -449,8 +500,12 @@ impl<H: Host> Emu<H> {
             contents: None,
             memory: (0, 0, 0),
             ddr: boxed(0u8),
+            psram_started: true,
+            psram_delays_read: false,
+            factory_next: 0,
             sram: boxed(0u8),
             rom: boxed(0u8),
+            rom_hidden: [0; ROM_HIDDEN as usize / 4],
             stop_reason: RUNNING,
             once: boxed(0u64),
             rom_reads: 0,
@@ -467,16 +522,16 @@ impl<H: Host> Emu<H> {
             base_ps: 0,
             base_cycles: 0,
             period_ps: 0,
-            pm: [0; 256],
-            pm_address: 0,
-            pm_out: 0,
-            pm_phase: 0,
+            pmic: [0; 256],
+            pmic_address: 0,
+            pmic_out: 0,
+            pmic_phase: 0,
             rtc: 0,
             alarm_at: 0,
             alarm_set: false,
             alarm_pending: false,
-            pm_ram: [0; 16],
-            pm_ram_at: 0,
+            pmic_ram: [0; 16],
+            pmic_ram_at: 0,
             key_wave: Vec::new(),
             adc_running: false,
             adc_start_ps: 0,
@@ -484,7 +539,7 @@ impl<H: Host> Emu<H> {
             lcd_flags: 0x10,
             dma_busy: false,
             dma_done_ps: 0,
-            packer_done_ps: None,
+            run_length_done_ps: None,
             rotation_done_ps: None,
             flash: None,
             flash_written: false,
@@ -512,6 +567,13 @@ impl<H: Host> Emu<H> {
             a_time_ps: 0,
             uart_line: [0; 256],
             uart_n: 0,
+            uart_rate: 0,
+            rom_looks: false,
+            uart_pin_only: false,
+            filter: [0; 27],
+            no_register: false,
+            te_epoch: 0,
+            counter: (0, None),
             guard: guard::Guard::default(),
             watchdog: true,
             wdt_fed_ps: 0,
@@ -527,10 +589,14 @@ impl<H: Host> Emu<H> {
             extra: vec![0; (stock::EXTRA_END - SRAM_SIZE) as usize],
             watch: (0, 0),
             lab: None,
+            sd_empty: 0,
             irq: None,
+            timers: Default::default(),
             usb: None,
         };
         emu.soc_init();
+        emu.panel.stock_left();
+        emu.load_rom(BOOTROM, BOOTROM_HIDDEN);
         emu
     }
 
@@ -555,10 +621,13 @@ impl<H: Host> Emu<H> {
     pub(crate) fn locate(&self, a: u32, n: u32, writing: bool) -> Option<(Region, usize)> {
         let o = a.wrapping_sub(DDR_BASE);
         if o < DDR_SIZE && n <= DDR_SIZE - o {
-            return Some((Region::Ddr, o as usize));
+            return self.psram_started.then_some((Region::Ddr, o as usize));
         }
         if a < SRAM_SIZE && n <= SRAM_SIZE - a {
-            return Some((Region::Sram, a as usize));
+            // Above the on-chip RAM nothing holds what is written but the USB controller's packets; it all reads 0 (what it reads on the camera
+            // is not known but for 0x9000 and above, 0 on another camera).
+            let holds = a + n <= SRAM_END || (a >= USB_PACKETS.start && a + n <= USB_PACKETS.end);
+            return (holds || !writing).then_some((Region::Sram, a as usize));
         }
         let o = a.wrapping_sub(ROM_BASE);
         if !writing && o < ROM_SIZE && n <= ROM_SIZE - o {
@@ -656,12 +725,22 @@ impl<H: Host> Emu<H> {
         &mut self.ddr[..]
     }
 
-    /// The BootROM contents (64 KiB at 0x100000). Without it the area reads zero and is not executed. Its first KiB reads zero in any case, as
-    /// on the camera: the CPU fetches hidden.rs there.
-    pub fn load_rom(&mut self, data: &[u8]) {
+    /// Another BootROM than the camera's, which is there from the start: `data`, 64 KiB at 0x100000, is what loads read; `hidden`, what the CPU
+    /// fetches in the first KiB.
+    pub fn load_rom(&mut self, data: &[u8], hidden: &[u8]) {
+        self.remove_rom();
         self.rom_loaded = true;
         let n = data.len().min(ROM_SIZE as usize);
         self.rom[..n].copy_from_slice(&data[..n]);
+        for (word, b) in self.rom_hidden.iter_mut().zip(hidden.chunks_exact(4)) {
+            *word = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        }
+    }
+    /// No BootROM: its area reads zero, and a jump there stops the emulator.
+    pub fn remove_rom(&mut self) {
+        self.rom_loaded = false;
+        self.rom.fill(0);
+        self.rom_hidden.fill(0);
     }
     /// The SPI flash contents (2 MiB). Without it the flash reads ff. Never written back anywhere.
     pub fn load_flash(&mut self, data: &[u8]) {

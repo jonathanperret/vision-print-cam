@@ -2,17 +2,16 @@
 use crate::cam::Cam;
 use crate::error::{Error, Kind, Result};
 use crate::program::{self, BOARD, RAM_BASE, RAM_END};
-use crate::{Host, Outcome, apxd, claim};
+use crate::{Host, Outcome, apxd};
 use serde_json::{Map, Value};
 use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 const USAGE: &str = "\
-launch DIR/build/NAME.elf --who \"SESSION\" --what \"WHAT FOR\"    load a program into the camera's RAM and start it
-launch DIR/build/NAME.elf --dry-run                            check the file, print the plan, touch nothing
+launch DIR/build/NAME.elf              load a program into the camera's RAM and start it
+launch DIR/build/NAME.elf --dry-run    check the file, print the plan, touch nothing
 
-Only one session at a time has the camera (`claim`): this takes or renews the claim, and does nothing if another has it.
 Each piece of the program is sent once, zeros included, and verified. Nothing else is written, and nothing at all to the flash.
 A file for another camera is refused.
 
@@ -27,24 +26,14 @@ struct Options {
     program: String,
     dry_run: bool,
     scsi: bool,
-    who: String,
-    what: Option<String>,
 }
 fn options(args: &[String]) -> std::result::Result<Options, String> {
     let mut found = Options::default();
-    let mut args = args.iter();
-    while let Some(arg) = args.next() {
-        let (name, inline) = match arg.split_once('=') {
-            Some((name, value)) if name.starts_with("--") => (name, Some(value.to_string())),
-            _ => (arg.as_str(), None),
-        };
-        let mut value = || inline.clone().or_else(|| args.next().cloned()).ok_or(format!("{name} needs a value"));
-        match name {
-            "--who" => found.who = value()?,
-            "--what" => found.what = Some(value()?),
-            "--dry-run" if inline.is_none() => found.dry_run = true,
-            "--scsi" if inline.is_none() => found.scsi = true,
-            _ if !name.starts_with('-') && found.program.is_empty() => found.program = arg.clone(),
+    for arg in args {
+        match arg.as_str() {
+            "--dry-run" => found.dry_run = true,
+            "--scsi" => found.scsi = true,
+            _ if !arg.starts_with('-') && found.program.is_empty() => found.program = arg.clone(),
             _ => return Err(format!("{arg:?} not understood\n{USAGE}")),
         }
     }
@@ -159,13 +148,6 @@ pub fn main(host: &Host, args: &[String]) -> Outcome {
         println!("dry run: no USB device and no socket is opened");
         return Ok(0);
     }
-    if options.who.is_empty() && std::env::var("CLAUDECODE").is_ok_and(|v| !v.is_empty()) {
-        return Err("say which session launches: --who \"SESSION\" --what \"WHAT FOR\" (see `claim`)".into());
-    }
-    let who = if options.who.is_empty() { "owner" } else { &options.who };
-    if let Some(other) = claim::take(&host.run, who, options.what.as_deref().unwrap_or("a test"), 30.0)? {
-        return Err(format!("the camera is taken by {other}\nnothing was changed on the camera"));
-    }
     let mut cam = Cam::connect(host)?;
     if let Err(why) = reach_loader(host, &mut cam, options.scsi) {
         cam.release();
@@ -245,9 +227,9 @@ mod tests {
     #[test]
     fn command_line() {
         let parse = |line: &str| options(&line.split(' ').map(String::from).collect::<Vec<_>>());
-        let got = parse("a.elf --who me --what=b=c --scsi").unwrap();
-        assert_eq!((got.program.as_str(), got.who.as_str(), got.what.as_deref(), got.scsi, got.dry_run), ("a.elf", "me", Some("b=c"), true, false));
-        for bad in ["a.elf --dry", "a.elf b.elf", "--dry-run", "a.elf --who", "a.elf --dry-run=no"] {
+        let got = parse("a.elf --scsi").unwrap();
+        assert_eq!((got.program.as_str(), got.scsi, got.dry_run), ("a.elf", true, false));
+        for bad in ["a.elf --dry", "a.elf b.elf", "--dry-run", "a.elf --dry-run=no"] {
             assert!(parse(bad).is_err(), "{bad}");
         }
     }

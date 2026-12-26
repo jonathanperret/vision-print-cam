@@ -24,7 +24,7 @@ of luma, then 3456 of chroma, V before U, full range BT.601), 10368 bytes. The t
 and the first piece, all in the first 11264 bytes. PICTURE is any file Pillow reads; it is needed for this only.
 
 Who reads it: the launcher's kernel and the emulator (both with rust-sdk/launcher/kernel/src/elf.rs), and load() below for tools/ramlaunch.py and
-re/video/mkcodelaunch.py. A program may use all of the RAM; what else is running then may refuse it: the launcher if a piece covers its kernel
+tools/mkcodelaunch.py. A program may use all of the RAM; what else is running then may refuse it: the launcher if a piece covers its kernel
 or its stack, the video clip if a piece is outside the frame it is made of."""
 import argparse
 import struct

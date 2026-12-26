@@ -33,7 +33,7 @@ Its original build predates only the final CPU compositor IRQ-mask correction.
 The original small-strip attempt is superseded. The driver still converts two
 RGB rows per poll, but completes the whole source frame before starting DMA.
 This gives one frame transaction and keeps source ownership straightforward.
-Discarded assumptions and experimental scripts remain in [archive](archive/README.md).
+Discarded assumptions and experimental scripts were kept in the SDK author's archive, which is not published.
 Their completion flags alone are not evidence of correct optical output.
 
 ## Vendor trace and implemented sequence

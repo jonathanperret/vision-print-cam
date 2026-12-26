@@ -15,9 +15,14 @@ use alloc::vec::Vec;
 /// INFERRED: with bit 14 of SPR 0x18 clear the exceptions go to the BootROM (re/interrupts.md), and 0x10 is the place of the reset, where the
 /// BootROM's own loaders enter what they put at address 0.
 pub const ROM_RESET: u32 = 0x0010_0010;
-/// The start-up, in the hidden first KiB (hidden.rs), and the call of a start-up source in its loop, with r2 = the source's entry in the table.
+/// The start-up, in the hidden first KiB (`rom_hidden`), and the call of a start-up source in its loop, with r2 = the source's entry in the table.
 pub const ROM_START: u32 = 0x0010_0300;
 pub const ROM_TRY: u32 = 0x0010_0460;
+/// In the routine that looks for a header (0x100478, `start_from` in docs/hardware/soc/bootrom.md): the call that reads a sector to on-chip
+/// 0x4a00, the instruction reached when that went well, and the place where a sector that started nothing is left for the next.
+pub const ROM_SECTOR_READ: u32 = 0x0010_04dc;
+pub const ROM_SECTOR_HERE: u32 = 0x0010_04ec;
+pub const ROM_SECTOR_PASSED: u32 = 0x0010_0804;
 /// The table of the nine start-up sources, 16 bytes each, tried from the last to the first.
 const ROM_SOURCES: u32 = 0x0010_6234;
 const SOURCES: [&str; 9] = ["the USB loader", "the SD card", "the flash on other pins", "the flash", "the flash", "the serial port",
@@ -66,15 +71,18 @@ struct Entry {
 }
 #[derive(Default)]
 pub struct Stock {
-    /// When selector 0 (SPR 0x8868 bit 5), the image sensors' supply, was switched on.
-    pub(crate) selector0_at: f64,
+    /// When supply output 0 (SPR 0x8868 bit 5), the image sensors' supply, was switched on.
+    pub(crate) supply0_at: f64,
+    /// When the camera was switched on, and whether the log has said that the supplies were not secured.
+    pub(crate) on_since: f64,
+    pub(crate) supplies_said: bool,
     timers: [Timer; 4],
     /// Interrupt handlers running, the innermost last: at most one of each vector.
     entries: Vec<Entry>,
     i2c: I2c,
     /// SD controller status bits as the emulator raises them (0x9880 bits 16, 17).
     sd_status: u32,
-    /// When the panel's next tearing-effect pulse is due.
+    /// When the panel's next TE pulse is due.
     next_te_ps: u64,
     /// Interrupts delivered, by line.
     pub irq_count: [u64; 32],
@@ -85,14 +93,22 @@ pub struct Stock {
     pub erased: u64,
 }
 
+impl Stock {
+    pub(crate) fn last_te_ps(&self) -> u64 {
+        self.next_te_ps.saturating_sub(624 * crate::TICK_PS)
+    }
+}
+
 impl<H: Host> Emu<H> {
     /// Power-on: the CPU at its reset address, in the BootROM, which looks for something to start (the flash, the flash on other pins, the card)
     /// and ends in its USB loader. Registers zero (INVENTED: most reset values are unknown), on-chip RAM zero,
-    /// the PM chip as after a power-off (0x40 = 02, 0x44 = 10: re/soc/spi-boot-recovery.md; the bits the stock firmware sets
+    /// the PMIC as after a power-off (0x40 = 02, 0x44 = 10: re/soc/spi-boot-recovery.md; the bits the stock firmware sets
     /// at its start, 0x54 bit 5, 0x58 bit 3 and 0x5a bit 3, clear: INFERRED). The CPU's clock then is INVENTED: 96 MHz, whatever the BootROM
     /// does to 0x8848 and 0x8850.
     pub fn stock_reset(&mut self) {
         self.sprv.fill(0);
+        self.factory_next = 0;
+        self.psram_delays_read = false;
         // Read on the camera from a program in RAM (re/bootrom-hidden.md): the start-up then takes the pins PA2, PA3 for 0, which leaves out the
         // sources 9 to 6. The BootROM clears bit 15 of 0x8878 itself: what it is before that is not known, but 0x8808 = 0 gives the same.
         self.sprv[0x8878] = 0x7fff;
@@ -103,23 +119,28 @@ impl<H: Host> Emu<H> {
             self.sprv[a as usize] = b; // --spr: what a register holds at power-on is mostly not known
         }
         self.sram.fill(0);
-        (self.pm[0x40], self.pm[0x44]) = (0x02, 0x10);
-        self.pm[0x54] &= !0x20;
-        self.pm[0x58] &= !0x08;
-        self.pm[0x5a] &= !0x08;
+        (self.pmic[0x40], self.pmic[0x44]) = (0x02, 0x10);
+        self.pmic[0x54] &= !0x20;
+        self.pmic[0x58] &= !0x08;
+        self.pmic[0x5a] &= !0x08;
         if self.lab_options().is_some_and(|o| o.alarm_wake) {
-            self.pm[0x58] |= 0x21;
-            self.pm_ram[4..8].copy_from_slice(b"RTCA");
+            self.pmic[0x58] |= 0x21;
+            self.pmic_ram[4..8].copy_from_slice(b"RTCA");
             self.rtc = 851_428_800; // the clock as for a launch: 24 December 2026, 12:00
             self.alarm_pending = true;
         }
         if self.contents.is_some() {
             self.enable_cache_contents(); // empty after a reset: **inferred**
         }
+        // The camera was off: the panel is as its reset leaves it, asleep, with the display off.
+        self.panel_not_set_up();
         self.rom_exec = true;
-        self.stock = Some(Box::new(Stock::default()));
+        // The PSRAM does not answer until its controller is started, which the bootstrap in the flash does (soc.rs, `psram_control`).
+        self.psram_started = false;
+        self.filter = [0; 27];
+        self.stock = Some(Box::new(Stock { on_since: self.now(), ..Stock::default() }));
         // On-chip memory above the 64 KiB the RAM launches use: the application copies a 796-byte table to
-        // 0x00066400 (0x02031f28, next to its set-up of the 0xc000 block). INVENTED: plain RAM up to 0x80000; what
+        // 0x00066400 (0x02031f28, next to its set-up of the JPEG peripheral (0xc000)). INVENTED: plain RAM up to 0x80000; what
         // really lives there (more SRAM, or a hardware table) is unknown.
         self.extra.fill(0);
         self.r = [0; 32];
@@ -139,16 +160,44 @@ impl<H: Host> Emu<H> {
         elog!(self, "BootROM: start-up source {}, {}", n + 1, SOURCES.get(n).unwrap_or(&"not in the table"));
     }
 
+    /// The BootROM passes over the sector it has read to on-chip 0x4a00: the log says which of its checks the sector fails, by the same bytes
+    /// (docs/hardware/soc/boot.md, "The header"; bootrom.md, `start_from`). Nothing is said of a sector that could not be read.
+    pub(crate) fn sector_passed_over(&mut self) {
+        if !core::mem::take(&mut self.rom_looks) {
+            return;
+        }
+        let s = &self.sram[0x4a00..0x4c00];
+        let at = match s[0] {
+            0xeb => (s[1] as usize + 17) & !15,
+            0xe9 => (s[1] as usize + 18) & !15,
+            _ => 0,
+        };
+        let h = &s[at.min(0x1f0)..];
+        let signed = |b: &[u8]| b[0] == 0x55 && b[1] == 0xaa;
+        let sum = s.iter().fold(0u8, |sum, b| sum.wrapping_add(*b));
+        if h[2..8] != *b"\x02\0BLDR" {
+            let then = if signed(&s[0x1fe..]) { "it ends with 55 aa: taken for a partition table" } else { "nor 55 aa at 0x1fe for a partition table" };
+            elog!(self, "BootROM: no header in the sector read: bytes 0x002 to 0x007 are {:02x} {:02x} {:02x} {:02x} {:02x} {:02x}, not 02 00 and BLDR; {}",
+                h[2], h[3], h[4], h[5], h[6], h[7], then);
+        } else if !signed(&s[0x1fe..]) && !signed(&h[0x0e..]) {
+            elog!(self, "BootROM: the header is passed over: no 55 aa at 0x1fe ({:02x} {:02x}) nor at 0x00e ({:02x} {:02x})", s[0x1fe], s[0x1ff], h[0x0e], h[0x0f]);
+        } else if h[10] & 4 == 0 && sum != 0 {
+            elog!(self, "BootROM: the header is passed over: its 512 bytes add up to {:02x}, not 00, and bit 2 of its byte 0x00a, which leaves the sum out, is clear", sum);
+        }
+    }
+
     /// The restart a program asks the watchdog for: the power-on again, through the BootROM, with what a reset is taken to leave: the RAM and
-    /// the on-chip RAM, the power chip, the card. **INVENTED** that they are kept; the time goes on.
+    /// the on-chip RAM, the PMIC, the card. **INVENTED** that they are kept; the time goes on.
     pub fn watchdog_restart(&mut self) {
-        let (sram, pm) = (self.sram.clone(), self.pm);
+        let (sram, pmic) = (self.sram.clone(), self.pmic);
+        // the panel has a reset line of its own, which a reset of the chip does not pull: it stays as it was, and keeps its picture
+        let panel = core::mem::replace(&mut self.panel, crate::panel::Panel::new());
         self.set_cpu_hz(96_000_000);
         self.stock_reset();
-        (self.sram, self.pm) = (sram, pm);
-        self.pm_phase = 0;
-        self.icache.drop_all();
-        self.dcache.drop_all();
+        (self.sram, self.pmic, self.panel) = (sram, pmic, panel);
+        self.pmic_phase = 0;
+        self.icache.invalidate_all();
+        self.dcache.invalidate_all();
     }
 }
 
@@ -157,8 +206,7 @@ impl<H: Host> Emu<H> {
     pub(crate) fn stock_spr_read(&mut self, s: u32) -> Option<u32> {
         Some(match s {
             // PSRAM/DDR controller of the flash bootstrap (SRAM 0x17b8.., flash 0x19b8..): after 0xf800 = 1 it
-            // polls 0xf860 until it reads 3. INVENTED: the controller is ready at once.
-            0xf860 => 3,
+            // polls 0xf860 until it reads 3 (soc.rs: ready at once, once started).
             // What it then reads back from the memory chip (SRAM 0x1894..0x1b88): it accepts its first set-up when
             // 0xf844 & 0x1f == 13 (AP Memory's vendor code in a PSRAM's mode register) and 0xf848 & 0x18 == 8, and
             // prints "4MB pass"; with 16 it prints "8MB pass". INVENTED: the 4 MB answer, to match the 4 MiB of RAM
@@ -220,14 +268,14 @@ impl<H: Host> Emu<H> {
                 // keeps it: INVENTED, it acts once and reads back as zero.
                 self.sprv[0xa800] = v & !2;
                 if self.log_once(32, v) {
-                    elog!(self, "LCD control a800 = {:08x}", v);
+                    elog!(self, "LCD control LCD_CON (a800) = {:08x}", v);
                 }
                 if v & 1 == 0 {
                     self.dma_busy = false;
                 }
                 if v & 2 != 0 && !self.dma_busy {
                     // 0xc800 bit 1 = "something new to show": the driver sets it after every change (0x0202e26c) and its
-                    // tearing-effect handler starts a frame only when it is set (0x02033a60, 0x0202e290). INVENTED: starting the
+                    // TE handler starts a frame only when it is set (0x02033a60, 0x0202e290). INVENTED: starting the
                     // frame clears it, and a start while a frame is being sent does nothing. Without this each pulse restarted the
                     // frame before its end, and the frame-done callback, which moves on to the next queued picture
                     // (0x02033a20), never ran.
@@ -239,7 +287,7 @@ impl<H: Host> Emu<H> {
             0xc828 | 0xc830 | 0xc818 | 0xc844 | 0xc854 => {
                 // compositor plane addresses and mode: storage, logged once per value (stock-mode diagnostics)
                 if self.log_once(33, s << 16 ^ v) && self.verbose > 0 {
-                    elog!(self, "compositor {:04x} = {:08x}", s, v);
+                    elog!(self, "compositor {} = {:08x}", crate::regnames::Label(s), v);
                 }
                 self.sprv[s as usize] = v;
                 true
@@ -268,24 +316,6 @@ impl<H: Host> Emu<H> {
             }
             0x9880 | 0x9888..=0x989c => {
                 self.sprv[s as usize] = v; // SD controller set-up: storage
-                true
-            }
-            0x8900 | 0x8910 | 0x8920 => {
-                // memory-to-memory DMA channel control: 8 clears "done" (bit 1), 1 enables (0x020278ac..)
-                let mut c = v & !0xa;
-                if v & 8 == 0 {
-                    c |= self.sprv[s as usize] & 2;
-                }
-                self.sprv[s as usize] = c;
-                true
-            }
-            0x8904 | 0x8908 | 0x8914 | 0x8918 | 0x8924 | 0x8928 => {
-                self.sprv[s as usize] = v;
-                true
-            }
-            0x890c | 0x891c | 0x892c => {
-                self.sprv[s as usize] = v;
-                self.stock_dma_copy(s - 0xc);
                 true
             }
             0x90a0 if self.lab_has_sensors() => false, // --sensors: lab.rs's two sensors take the bus
@@ -379,30 +409,6 @@ impl<H: Host> Emu<H> {
         self.sprv[0x90a4] = status;
     }
 
-    /// The three memory-to-memory DMA channels at 0x8900, 0x8910, 0x8920, as the stock memcpy routines use them
-    /// (0x02027834, 0x02027954, 0x020278f4, 0x020279f8): source at +4, destination at +8, length - 1 at +c, then
-    /// they poll control bit 1 and acknowledge with bit 3. The routines flush the source from the cache and
-    /// invalidate the destination around channel 0, so +4 is the source. INVENTED: the length write starts the
-    /// copy, which completes at once, byte by byte.
-    fn stock_dma_copy(&mut self, base: u32) {
-        let b = base as usize;
-        let (src, dst, n) = (self.sprv[b + 4], self.sprv[b + 8], self.sprv[b + 0xc].wrapping_add(1));
-        if self.verbose > 0 && self.log_once(39, dst >> 12) {
-            elog!(self, "DMA {:04x}: {} bytes {:08x} -> {:08x}", base, n, src, dst);
-        }
-        self.dma_reads("copy", src, n);
-        let data = self.mem(src, n).map(|m| m.to_vec());
-        match (data, self.mem_mut(dst, n)) {
-            (Some(data), Some(out)) => out.copy_from_slice(&data),
-            _ => {
-                if self.log_once(36, base) {
-                    elog!(self, "DMA {:04x}: copy of {} bytes from {:08x} to {:08x} outside memory: ignored", base, n, src, dst);
-                }
-            }
-        }
-        self.sprv[b] |= 2;
-    }
-
     /// The rotation engine at 0x8980.. as the stock driver sets it up (0x0202dc8c): 0x89a0 = (h-1) << 16 | (w-1)
     /// of the source (0x00ef013f: 320 x 240), 0x8990/0x8994 = source Y and VU planes, 0x8998/0x899c = destination
     /// Y and VU planes, 0x89a4 = destination pitch / 4 << 16 | source pitch / 4 (0x00400050: 256 and 320), then
@@ -471,7 +477,7 @@ impl<H: Host> Emu<H> {
             0x898c => {
                 // bit 31 starts a job (0x0202dd60) and reads as "busy" (0x0202dc0c)
                 self.sprv[0x898c] = v & 0x7fff_ffff;
-                if v & 0x8000_0000 != 0 {
+                if v & 0x8000_0000 != 0 && self.clocked(crate::wiring::Peripheral::Rotation) {
                     self.rotate();
                 }
             }
@@ -550,7 +556,7 @@ impl<H: Host> Emu<H> {
         if self.sprv[0xc040] & 0xfff != 0 {
             lines |= 1 << 22; // JPEG decoder (handler 0x02032320)
         }
-        // Capture block (0xb000..): the handler 0x0202efa8 (vector table entry 14) serves the event bits 0..9 of 0xb00c
+        // Sensor input (0xb000..): the handler 0x0202efa8 (vector table entry 14) serves the event bits 0..9 of 0xb00c
         // (acknowledged by writing the bit back) and 0xb00c bit 15. Wired from reading the handler; only the bench's
         // capture model (--dvp) ever raises the bits: INVENTED events, see lab.rs.
         if self.lab_has_dvp() && self.sprv[0xb00c] & 0x83ff != 0 {
@@ -560,20 +566,20 @@ impl<H: Host> Emu<H> {
         if self.sprv[0x89a8] & 1 != 0 {
             lines |= 1 << 23; // rotation engine done (handler 0x0202dde4)
         }
-        self.packer_poll();
+        self.run_length_poll();
         if self.sprv[0xd014] & 3 != 0 {
-            lines |= 1 << 27; // the packer at 0xd000
+            lines |= 1 << 27; // the run-length encoder at 0xd000
         }
         // LCD (the handler 0x020307d8 serves 0xa804 bits 0..3 and 7; soc.rs sets bit 3 when a frame is sent).
-        // Bit 4 is the panel's tearing-effect pulse, served when 0xa804 bit 20 enables it (0x020308f0); the stock
+        // Bit 4 is the panel's TE pulse, served when 0xa804 bit 20 enables it (0x020308f0); the stock
         // firmware starts each frame from it (callback 0x02033a60, set up at 0x02034d70 when the panel record at
         // flash 0x7e600 asks for TE mode). The period is the one measured on the camera (AGENTS.md: 624/32768 s).
         self.lcd_poll();
-        let now = self.now_ps();
+        let (now, te) = (self.now_ps(), self.te_on());
         if let Some(st) = &mut self.stock {
             if now >= st.next_te_ps {
                 st.next_te_ps = now + 624 * crate::TICK_PS;
-                self.lcd_flags |= 0x10;
+                self.lcd_flags |= if te { 0x10 } else { 0 };
             }
         }
         if self.lcd_flags & 0x8f != 0 || (self.lcd_flags & 0x10 != 0 && self.sprv[0xa804] & 0x10_0000 != 0) {
@@ -623,7 +629,7 @@ impl<H: Host> Emu<H> {
         }
         self.sprv[0x40] = self.pc;
         self.sprv[0x18] = sr & !own;
-        self.pc = if sr & 0x4000 != 0 { vector } else { crate::ROM_BASE + vector }; // as in the USB loader (re/interrupts.md)
+        self.pc = if sr & 0x4000 != 0 { self.vector_slot(vector, "interrupt").0 } else { crate::ROM_BASE + vector }; // as in the USB loader (re/interrupts.md)
     }
     /// l.rfe in stock mode: the end of an interrupt handler gives back SPR 0x18, the flags and the registers saved on entry.
     /// Without the flags an interrupt between a compare and its branch sent the firmware the wrong way (seen: random power-offs).

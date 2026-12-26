@@ -17,7 +17,7 @@ ours booted** (2026-12-23, below).
 > first unexpected behaviour.
 
 Reproduce: `video/run_codelaunch_check.sh OUTDIR` (needs `emu/target/release/vpcemu`, or `B=path`; no Pillow; a few seconds).
-It builds the AVI with `video/mkcodelaunch.py`, boots the stock firmware to Play Back, plays the file, and checks that our code ran
+It builds the AVI with `tools/mkcodelaunch.py`, boots the stock firmware to Play Back, plays the file, and checks that our code ran
 (no exceptions, the marker `0xdeadbeef` at `0x023a0000`, and the six bands dark→light in the screenshot). `mkcodelaunch.py OUT.avi`
 writes the file on its own; `--marker` builds the minimal version (write the marker, feed the watchdog, spin) and `--lamp` builds one
 that lights the lamp (PB0) through the stock GPIO helpers instead of the screen draw. All three keep the camera's watchdog fed.

@@ -572,7 +572,7 @@ fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report, mut
 /// Prints a buffer if there is one, then feeds `feed` lines: the stock job 0x0204ae8c. The buffer has a row of bytes for each of the
 /// [`DOTS`] dots, as long as there are lines (at most [`MAX_LINES`]); 0 is black, 255 white.
 ///
-/// The caller has stopped the capture block, the screen's DMA and the speaker, and let the UART finish. Blocks: 20 ms a line, 13 ms fed.
+/// The caller has stopped the sensor input, the screen's DMA and the speaker, and let the UART finish. Blocks: 20 ms a line, 13 ms fed.
 pub fn job(buffer: Option<&[u8]>, feed: u32) -> (Outcome, Report) {
     pst_job(buffer, feed, None)
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthetic 640 x 480 grey scenes for the emulator's capture block (vpcemu --scene FILE). Host only, deterministic.
+"""Synthetic 640 x 480 grey scenes for the emulator's sensor input (vpcemu --scene FILE). Host only, deterministic.
 
     python3 tools/gen_scene.py busy OUT.pgm     a desk-like scene: soft light, boxes, cables, a striped board (edges around the reticle)
     python3 tools/gen_scene.py blank OUT.pgm    an even grey wall: nothing for the scan to find

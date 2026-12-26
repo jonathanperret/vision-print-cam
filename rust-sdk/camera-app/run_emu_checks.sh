@@ -177,7 +177,7 @@ printf 'alarm=11:55\nalarm-on=1\n' > emu-out/late.cfg
 for s in alarmwake stale; do python3 $ROOT/emu/tools/mkfat32.py emu-out/card-$s.img CAMERA.CFG=emu-out/late.cfg > /dev/null; done
 # switched on from off by the clock's alarm: from a flash image, as jt5295's cold checks start it
 python3 $ROOT/emu/tools/mkcoldboot.py build/camera.elf emu-out/camera.bin > /dev/null
-$ROOT/emu/target/release/vpcemu --flash emu-out/camera.bin --guard-boot --sram-noise --spr 8840=ffffffff,8844=ffffffff,8848=ffffffff --timer3 --te-ms 16.7 \
+$ROOT/emu/target/release/vpcemu --flash emu-out/camera.bin --guard-boot --sram-noise --spr 8840=ffedffff,8844=fffffff7,8848=ffffffff --timer3 --te-ms 16.7 \
     --sensors --dvp --scene emu-out/busy.pgm --adc1 812 -v --alarm-wake --sd emu-out/card-alarmwake.img --key 5:DOWN:0.2 --seconds 9 --shot 4:emu-out/alarm-wake.png \
     > emu-out/alarmwake.log 2>&1 < /dev/null || true &
 $EMU --sd emu-out/card-stale.img --seconds 6 > emu-out/stale.log 2>&1 || true &

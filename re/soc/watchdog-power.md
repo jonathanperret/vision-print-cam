@@ -92,7 +92,7 @@ POWER_OFF without changing the 24-byte v1 header. Invalid length, mode,
 selector, width or address space is rejected. Reboot/off are deferred until
 the ACK is transmitted. Host commands report acknowledgement; test tools
 separately observe the physical-port transition and validate file persistence.
-The [SDK README](../README.md) records exact frames, CLI commands and C APIs.
+The [SDK README](https://github.com/jonathanperret/appotech-sdk/blob/vision-211646/README.md) records exact frames, CLI commands and C APIs.
 
 In `gpio-demo`, a short Power press still updates the tile. Two seconds of
 debounced high state requests graceful power-off. A lock/sync error keeps the

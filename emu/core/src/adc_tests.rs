@@ -112,7 +112,7 @@ fn caught(a: u32, b: u32) -> Vec<u32> {
 #[test]
 fn readings_during_a_change() {
     let (mut found, mut others) = (0, vec![]);
-    for line in include_str!("../../../re/keys/settling.csv").lines().filter(|l| !l.starts_with('#')) {
+    for line in include_str!("../testdata/key-settling.csv").lines().filter(|l| !l.starts_with('#')) {
         let v: Vec<i32> = line.split(',').skip(1).map(|v| v.parse().unwrap()).collect();
         let (a, b) = (v[0], v[39]);
         let odd: Vec<i32> = v.iter().copied().filter(|x| (x - a).abs() > 4 && (x - b).abs() > 4).collect();

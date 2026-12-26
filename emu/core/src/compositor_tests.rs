@@ -1,4 +1,4 @@
-//! The compositor and the packer against what was measured or seen on the camera on 2026-12-26 (docs/hardware/soc/display.md, copy.md).
+//! The compositor and the run-length encoder against what was measured or seen on the camera on 2026-12-26 (docs/hardware/soc/display.md, copy.md).
 use super::*;
 struct Silent;
 impl Host for Silent {
@@ -200,7 +200,7 @@ fn pack(e: &mut Emu<Silent>, source: &[u8], backwards: bool) -> Vec<u8> {
 }
 
 #[test]
-fn the_packer() {
+fn the_run_length_encoder() {
     let mut e = emu();
     assert_eq!(pack(&mut e, &[0xf9; 1024], false), [0xff, 0x03, 0xf9, 0xff]);
     let source = [1, 2, 3, 4, 5, 5, 5, 5, 6, 7, 8, 0xff, 9, 9, 9, 9, 9, 9, 9, 9];

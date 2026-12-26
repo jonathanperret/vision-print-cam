@@ -18,7 +18,7 @@
 //!
 //! **What decodes.** Baseline (and extended 8-bit) JPEG, grey or YCbCr, any usual subsampling, any size up to 16384 x 16384.
 //! Files of up to 256 KB, up to 2048 x 1536, 4:2:0 or 4:2:2 go through the hardware decoder (this camera's firmware's
-//! block at 0xc000): milliseconds. All others are decoded in software while being read, at 1/1, 1/2, 1/4 or 1/8 of their size:
+//! peripheral at 0xc000): milliseconds. All others are decoded in software while being read, at 1/1, 1/2, 1/4 or 1/8 of their size:
 //! a large photo takes seconds, mostly reading the card. A file with the stock firmware's preview at its end (`JRX` trailer), or
 //! an Exif thumbnail for a small target, is shown from that. Progressive and arithmetic JPEG: [`JpegError::Progressive`],
 //! [`JpegError::Unsupported`].

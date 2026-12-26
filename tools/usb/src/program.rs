@@ -57,7 +57,7 @@ mod tests {
 
     #[test]
     fn a_real_program_and_what_is_refused() {
-        let file = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../rust-sdk/demo/build/demo.elf")).unwrap();
+        let file = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../images/demo.elf")).unwrap();
         let program = parse(&file).unwrap();
         assert!(!program.pieces.is_empty() && program.entry >= RAM_BASE);
         assert!(!program.build.is_empty() && program.build.is_ascii());

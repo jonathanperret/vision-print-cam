@@ -1,3 +1,2 @@
-build/*
-!build/bracket.elf
+build/
 emu-out/

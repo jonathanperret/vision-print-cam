@@ -9,12 +9,59 @@ use vpc_core::{key_index, launch, Emu, Host, Keys, DDR_BASE, STOP_NAMES, STOP_WD
 
 mod png;
 
+/// `--wav`: one file at one rate, the one the program first plays sound at. Until a sample that is not 0 comes, only the time is counted: the
+/// codec gives silence from the start, at a rate the program may not have set yet. If the rate changes later (another code, another CPU clock),
+/// the file keeps its rate and what follows is brought to it by repeating or leaving out samples, so that times stay right; stderr says so once.
 struct Wav {
     file: fs::File,
     samples: u32,
     rate: u32,
+    /// Silence not yet written, in seconds, while no rate is settled.
+    silence: Option<f64>,
+    /// The part of a sample of the file left over by the samples brought to its rate.
+    part: f64,
+    told: bool,
 }
 impl Wav {
+    fn take(&mut self, samples: &[i16], rate: u32, pending: &mut Vec<u8>) {
+        pending.clear();
+        if let Some(silence) = &mut self.silence {
+            if samples.iter().all(|&s| s == 0) {
+                *silence += samples.len() as f64 / rate as f64;
+                self.rate = rate;
+                return;
+            }
+            self.rate = rate;
+            pending.resize((*silence * rate as f64).round() as usize * 2, 0);
+            self.silence = None;
+        }
+        if rate == self.rate {
+            pending.extend(samples.iter().flat_map(|s| s.to_le_bytes()));
+        } else {
+            if !self.told {
+                self.told = true;
+                eprintln!("vpcemu: --wav: the rate changes from {} to {} samples a second: the file stays at {}, and what follows is brought to it by repeating or leaving out samples", self.rate, rate, self.rate);
+            }
+            for s in samples {
+                self.part += self.rate as f64 / rate as f64;
+                while self.part >= 1.0 {
+                    self.part -= 1.0;
+                    pending.extend(s.to_le_bytes());
+                }
+            }
+        }
+        let _ = self.file.write_all(pending);
+        self.samples += pending.len() as u32 / 2;
+    }
+    /// At the end of a run without a sound: the silence, at the last rate.
+    fn end(&mut self) {
+        if let Some(silence) = self.silence.take() {
+            let zeros = vec![0u8; (silence * self.rate as f64).round() as usize * 2];
+            let _ = self.file.write_all(&zeros);
+            self.samples += zeros.len() as u32 / 2;
+        }
+        self.header();
+    }
     fn header(&mut self) {
         let bytes = self.samples * 2;
         let h: [u32; 11] = [0x46464952, 36 + bytes, 0x45564157, 0x20746d66, 16, 0x00010001, self.rate, self.rate * 2, 0x00100002, 0x61746164, bytes];
@@ -54,15 +101,7 @@ impl Host for Cli {
     }
     fn audio(&mut self, samples: &[i16], rate: u32) {
         if let Some(wav) = &mut self.wav {
-            if wav.samples == 0 {
-                wav.rate = rate;
-            }
-            self.pending.clear();
-            for s in samples {
-                self.pending.extend_from_slice(&s.to_le_bytes());
-            }
-            let _ = wav.file.write_all(&self.pending);
-            wav.samples += samples.len() as u32;
+            wav.take(samples, rate, &mut self.pending);
         }
     }
     fn lab_line(&mut self, kind: Trace, line: &str) {
@@ -79,7 +118,7 @@ fn die(message: impl AsRef<str>) -> ! {
 }
 fn usage() -> ! {
     eprint!(
-        "usage: vpcemu [FILE.elf] [options]\n\
+        "usage: vpcemu [FILE.elf] [options]        (vpcemu --help prints this)\n\
          What the camera starts with:\n\
          \x20 FILE.elf              a program: its RAM contents and entry point, started as tools/ramlaunch.py does\n\
          \x20 --ram ADDR:FILE       initial RAM contents, address in hex (repeatable; after FILE.elf's)\n\
@@ -98,7 +137,7 @@ fn usage() -> ! {
          \x20 --key-camera NAME     the keys of the first camera measured (default) or the second\n\
          \x20 --key-bounce WHICH    presses whose contact opens once more within 0.3 ms: measured (1 in 27, default), always, never\n\
          \x20 --key-noise N         the key ladder's value moves by up to N counts (invented)\n\
-         \x20 --wav FILE            write the DAC's samples\n\
+         \x20 --wav FILE            write the loudspeaker's samples, at the rate the program first plays sound at\n\
          \x20 --scale N             enlarge screenshots N times\n\
          \x20 --trace               after each screenshot, print cycle count, PC and hashes of picture, RAM and registers\n\
          \x20 --root DIR            the project folder (default: found from the program's own path, else the current folder)\n\
@@ -106,7 +145,8 @@ fn usage() -> ! {
          \x20 --restart              on a watchdog reset a program asks for, start again from the BootROM (default: stop there)\n\
          \x20 --from-flash           start FILE.elf as the starter in the flash does, with r7 = 'SPIB'\n\
          \x20 --no-flash            the flash is erased\n\
-         \x20 --bootrom FILE, --no-bootrom\n\
+         \x20 --bootrom FILE        another BootROM (default: the camera's, built in); --no-bootrom: none\n\
+         \x20 --bootrom-hidden FILE what runs in the BootROM's first KiB, which reads as zeros (default: built in)\n\
          \x20 --flash-id HEX        the flash chip's identity (default 5e4015, this project's camera; another 211646 has 856015)\n\
          \x20 --cache-contents      the caches hold their contents: old code and data are seen where the camera would (core/src/cache.rs) [VPCEMU_CACHE_CONTENTS=1]\n\
          \x20 --after-stock T       the same, and FILE.elf is launched from the stock firmware, T seconds after its power-on\n\
@@ -116,6 +156,9 @@ fn usage() -> ! {
          \x20 --flash-fault A:B:HOW bit B of the flash byte at A (hex) is wont-clear, wont-set or weak\n\
          \x20 --boot-card           without a program: start in the BootROM's card routine (with --sd), whatever is in the flash\n\
          \x20 --sram-noise          without a program: the on-chip RAM starts with noise too\n\
+         \x20 --panel-reset         FILE.elf or --entry: the panel is as after its reset (asleep, display off), not as the stock firmware leaves it\n\
+         \x20 --uart-pin            show only the UART text that leaves the chip by a pin (PA7), as a cable on the camera would\n\
+         \x20 --register-names      print every register's number and its name in the hardware reference, and end\n\
          \x20 --guard-boot          without a program: judge the writes as for a program (for our own flash images, not the stock one)\n\
          \x20 --flash-out FILE      at the end, write the 2 MiB flash there if the firmware changed it (never over the image it came from)\n\
          \x20 --ram-zero, -v, -vv\n\
@@ -133,15 +176,15 @@ fn usage() -> ! {
          \x20 --adc1 N              ADC channel 1 (head thermistor) reads N [VPCEMU_ADC1]\n\
          \x20 --adc1-at T:N         ... and N from emulated time T on; several steps may be given [VPCEMU_ADC1_AT]\n\
          \x20 --alarm-wake          without a program: switched on by the clock's alarm instead of a key [VPCEMU_ALARM_WAKE=1]\n\
-         \x20 --timer3              timer 3 at 0x9830..0x9838 [VPCEMU_TIMER3=1]\n\
+         \x20 --timer3              nothing any more: timers 1 to 3 always count [VPCEMU_TIMER3=1]\n\
          \x20 --paper-sensor MODE   paper sensor on PA7 powered by PB6: present, none, out:T [VPCEMU_PAPER]\n\
          \x20 --head-log FILE       the invented thermal head's events (P M L S X lines) [VPCEMU_HEAD]\n\
          \x20 --paper FILE.png      the printed paper strip at the end of the run (dot 383 left, first line on top; --scale)\n\
          \x20 --i2c W:R:V           an invented I2C device at write address W answering V for register R [VPCEMU_I2C]\n\
          \x20 --sensors             two invented ID 39 sensors at I2C 42 [VPCEMU_SENSOR=1]\n\
          \x20 --sensor-log FILE     the register writes they receive [VPCEMU_SENSOR_LOG]\n\
-         \x20 --dvp, --dvp-ms MS, --dvp-stall N  the invented capture block [VPCEMU_DVP=1, VPCEMU_DVP_MS, VPCEMU_DVP_STALL]\n\
-         \x20 --te-ms MS            the panel's tearing-effect line, one event per MS (invented) [VPCEMU_TE_MS]\n\
+         \x20 --dvp, --dvp-ms MS, --dvp-stall N  the invented sensor input [VPCEMU_DVP=1, VPCEMU_DVP_MS, VPCEMU_DVP_STALL]\n\
+         \x20 --te-ms MS            the panel's TE (tearing-effect) line, one event per MS (invented) [VPCEMU_TE_MS]\n\
          \x20 --sd FILE             an invented SD card holding this image (whole card, sector 0 first; SDHC, size rounded up to 512 KiB) [VPCEMU_SD]\n\
          \x20 --sd-out FILE         at the end, write the card image there if the image wrote to it [VPCEMU_SD_OUT]\n\
          \x20 --sd-eject T          the card is taken out at emulated time T: it answers nothing from then on [VPCEMU_SD_EJECT]\n\
@@ -153,7 +196,7 @@ fn usage() -> ! {
          \x20 --usb-reader          ... which reads a write-protected disk again and again, and asks for the log by vendor requests\n\
          \x20 --usb-keep            ... which does not eject the disk it may write\n\
          \x20 --usb-leave T:HOW     ... and at T sends the camera to its loader: vendor (request) or scsi (command 0xDA)\n\
-         \x20 --scene FILE          the capture block sends this 640 x 480 picture (binary PGM, raw luma, or colour PPM) instead of its test pattern\n\
+         \x20 --scene FILE          the sensor input sends this 640 x 480 picture (binary PGM, raw luma, or colour PPM) instead of its test pattern\n\
          \x20 --selfie-scene FILE   the same for the selfie lens (sensor 1) alone; without it both lenses see --scene\n\
          \x20 (VPCEMU_DUMP=ADDR:LEN:FILE is --dump with LEN in decimal, as in the C copies)\n"
     );
@@ -424,10 +467,11 @@ fn main() {
         }
     }
     let mut root: Option<PathBuf> = None;
-    let (mut flash, mut bootrom): (Option<String>, Option<String>) = (None, None);
+    let (mut flash, mut bootrom, mut hidden): (Option<String>, Option<String>, Option<String>) = (None, None, None);
     let (mut no_flash, mut no_bootrom, mut ram_zero, mut trace, mut profile, mut no_watchdog, mut no_guard, mut flash_writes) =
         (false, false, false, false, false, false, false, false);
     let (mut from_card, mut sram_noise, mut judge) = (false, false, false);
+    let (mut uart_pin, mut panel_reset) = (false, false);
     let (mut cache_contents, mut after_stock) = (std::env::var_os("VPCEMU_CACHE_CONTENTS").is_some_and(|v| v != "0" && !v.is_empty()), None::<f64>);
     let (mut seconds, mut verbose, mut scale) = (0.0f64, 0u8, 1usize);
     let mut wav_path: Option<String> = None;
@@ -494,6 +538,7 @@ fn main() {
             "--root" => root = Some(PathBuf::from(value())),
             "--flash" => flash = Some(value()),
             "--bootrom" => bootrom = Some(value()),
+            "--bootrom-hidden" => hidden = Some(value()),
             "--no-flash" => no_flash = true,
             "--restart" => restart = true,
             "--from-flash" => from_flash = true,
@@ -501,6 +546,14 @@ fn main() {
             "--cache-contents" => cache_contents = true,
             "--after-stock" => after_stock = Some(value().parse().unwrap_or_else(|_| usage())),
             "--boot-card" => from_card = true,
+            "--uart-pin" => uart_pin = true,
+            "--register-names" => {
+                for (number, name) in vpc_core::regnames::NAMES {
+                    println!("{number:04x} {name}");
+                }
+                std::process::exit(0);
+            }
+            "--panel-reset" => panel_reset = true,
             "--sram-noise" => sram_noise = true,
             "--guard-boot" => judge = true,
             "--ram-zero" => ram_zero = true,
@@ -659,7 +712,15 @@ fn main() {
     let root = root.unwrap_or_else(find_root);
     let path = |given: Option<String>, default: &str| given.unwrap_or_else(|| root.join(default).to_string_lossy().into_owned());
     let flash = path(flash, "dumps/stock-flash.bin");
-    let bootrom = path(bootrom, "dumps/bootrom.bin");
+    // the built-in BootROM, or the files given in place of its parts
+    let given = |p: &Option<String>| p.as_ref().map(|p| fs::read(p).unwrap_or_else(|e| die(format!("{}: {}", p, e))));
+    let (rom, rom_hidden) = (given(&bootrom), given(&hidden));
+    let set_rom = |emu: &mut Emu<Cli>| {
+        if rom.is_some() || rom_hidden.is_some() {
+            emu.load_rom(rom.as_deref().unwrap_or(vpc_core::BOOTROM), rom_hidden.as_deref().unwrap_or(vpc_core::BOOTROM_HIDDEN));
+        }
+    };
+    let bootrom = bootrom.as_deref().unwrap_or("built in");
 
     if let Ok(spec) = std::env::var("VPCEMU_DUMP") {
         // ADDR(hex):LEN(decimal):FILE, as the preview copy of the C emulator took it
@@ -688,6 +749,7 @@ fn main() {
     }
     (emu.flash_locked, emu.flash_fault, emu.flash_times) = (flash_locked, flash_fault, flash_times);
     emu.verbose = verbose;
+    emu.uart_pin_only = uart_pin;
     emu.watch = watch;
     for (k, path) in trace_files.iter().enumerate() {
         if let Some(path) = path {
@@ -707,11 +769,9 @@ fn main() {
     if lab_on {
         emu.set_lab(lab);
     }
-    if !no_bootrom {
-        match fs::read(&bootrom) {
-            Ok(data) => emu.load_rom(&data),
-            Err(_) => eprintln!("vpcemu: no {}: the BootROM area reads zero", bootrom),
-        }
+    set_rom(&mut emu);
+    if no_bootrom {
+        emu.remove_rom();
     }
     if !no_flash {
         match fs::read(&flash) {
@@ -721,7 +781,7 @@ fn main() {
     }
     if let Some(p) = &wav_path {
         let file = fs::File::create(p).unwrap_or_else(|_| die(format!("cannot write {}", p)));
-        let mut wav = Wav { file, samples: 0, rate: 16000 };
+        let mut wav = Wav { file, samples: 0, rate: 16000, silence: Some(0.0), part: 0.0, told: false };
         wav.header();
         emu.host.wav = Some(wav);
     }
@@ -734,12 +794,10 @@ fn main() {
     }
     if let Some(seconds) = after_stock {
         let mut before = Emu::new(Cli::default());
-        match (fs::read(&bootrom), fs::read(root.join("dumps/stock-flash.bin"))) {
-            (Ok(rom), Ok(image)) => {
-                before.load_rom(&rom);
-                before.load_flash(&image);
-            }
-            _ => die("--after-stock needs the BootROM and the stock flash image"),
+        set_rom(&mut before);
+        match fs::read(root.join("dumps/stock-flash.bin")) {
+            Ok(image) => before.load_flash(&image),
+            _ => die("--after-stock needs the stock flash image"),
         }
         before.enable_cache_contents();
         launch::fill_noise(&mut before);
@@ -758,6 +816,8 @@ fn main() {
         let file = fs::read(program).unwrap_or_else(|_| die(format!("cannot open {}", program)));
         let own = launch::load(&mut emu, &file, &mut |line| eprintln!("{}", line)).unwrap_or_else(|e| die(format!("{}: {}", program, e)));
         entry = entry.or(Some(own));
+    } else if entry.is_some() {
+        launch::stock_leaves(&mut emu); // a start in RAM finds the same whatever put the program there
     }
     for (address, data) in &ram {
         emu.mem_mut(*address, data.len() as u32).unwrap_or_else(|| die(format!("--ram: {:08x} + {} is outside memory", address, data.len()))).copy_from_slice(data);
@@ -766,6 +826,9 @@ fn main() {
     match entry {
         Some(entry) => {
             emu.enter(entry, DDR_BASE);
+            if panel_reset {
+                emu.panel_not_set_up();
+            }
             if from_flash {
                 emu.r[7] = u32::from_be_bytes(*b"SPIB");
             }
@@ -805,6 +868,7 @@ fn main() {
 /// After the run: the bench models' closing lines and files, memory dumps.
 fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&str>, sd_out: Option<&str>, flash_out: Option<&str>, usb_out: Option<&str>) {
     let e = &mut run.emu;
+    e.uart_flush();
     e.lab_finish();
     if let Some((commands, read, written)) = e.sd_counts() {
         eprintln!("vpcemu: SD card: {} commands, {} blocks read, {} blocks written", commands, read, written);
@@ -933,7 +997,8 @@ fn finish(run: &mut Run, seconds: f64) {
         e.rom_reads, e.flash_bytes, e.spr_reads, e.spr_writes, e.cycles
     );
     if let Some(wav) = &mut run.emu.host.wav {
-        wav.header();
+        wav.end();
+        eprintln!("vpcemu: --wav: {} samples at {} a second", wav.samples, wav.rate);
     }
     if let Some(profile) = &run.profile {
         // where the CPU was at each emulated millisecond, most frequent first
@@ -959,5 +1024,33 @@ fn finish(run: &mut Run, seconds: f64) {
         }
         eprintln!("[stack] {}", ra.join(" "));
         eprintln!("[regs] r1={:08x} r2={:08x} r3={:08x} r4={:08x} r5={:08x} r9={:08x} r11={:08x}", e.r[1], e.r[2], e.r[3], e.r[4], e.r[5], e.r[9], e.r[11]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The file has the rate of the first sound: the silence before it is written at that rate, and what comes at another rate afterwards is
+    /// brought to it, so that a second stays a second.
+    #[test]
+    fn the_wav_has_the_rate_first_played_and_keeps_time() {
+        let path = std::env::temp_dir().join(format!("vpcemu-wav-test-{}.wav", std::process::id()));
+        let mut wav = Wav { file: fs::File::create(&path).unwrap(), samples: 0, rate: 16000, silence: Some(0.0), part: 0.0, told: false };
+        let mut pending = Vec::new();
+        wav.header();
+        wav.take(&[0; 8000], 16000, &mut pending); // half a second of silence at the launch's rate
+        wav.take(&[100; 10667], 10667, &mut pending); // a second of sound, code 6 at 96 MHz
+        wav.take(&[200; 16000], 16000, &mut pending); // a second more, the clock at 144 MHz
+        wav.end();
+        let bytes = fs::read(&path).unwrap();
+        let _ = fs::remove_file(&path);
+        let word = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        let sample = |n: usize| i16::from_le_bytes(bytes[44 + 2 * n..][..2].try_into().unwrap());
+        assert_eq!((word(24), word(28)), (10667, 21334));
+        let total = (bytes.len() - 44) / 2;
+        assert_eq!((word(40) as usize, wav.samples as usize), (total * 2, total));
+        assert!(total.abs_diff(5334 + 10667 + 10667) <= 2, "{total}");
+        assert_eq!((sample(0), sample(5333), sample(5334), sample(16000), sample(16002), sample(total - 1)), (0, 0, 100, 100, 200, 200));
     }
 }

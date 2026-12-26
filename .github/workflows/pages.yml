@@ -1,8 +1,10 @@
 # Rebuilds the web emulator (emu/web) on every push to main and publishes it with GitHub's Pages actions at
 # https://code.jonathanperret.net/vision-print-cam/ . Nothing here talks to USB or to a camera.
 #
-# Everything comes from this repository: the WebAssembly module is built here; the page files, the programs (.elf files,
-# listed in emu/copy-assets.sh), the flash dump and the camera picture are committed. The hardware reference (hardware/) is made from docs/hardware by docs/web/build.py. The file list and the text at the bottom of the page are in emu/assemble-site.sh.
+# The WebAssembly module and the programs, DOOM too, are built here; the page files, the flash dump and the camera picture are committed. The hardware
+# reference (hardware/) is made from docs/hardware by docs/web/build.py. The programs are listed in emu/copy-assets.sh; the file list and the text at the
+# bottom of the page are in emu/assemble-site.sh.
+# Nothing is published unless the reference's assembler examples assemble and run (the job `examples`, as in checks.yml).
 name: Web page
 
 on:
@@ -12,29 +14,60 @@ on:
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages-publish
   cancel-in-progress: false
 
 jobs:
-  publish:
+  examples:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+    timeout-minutes: 15
     steps:
-      - name: Checkout main, without submodules (the page build needs none)
+      - uses: actions/checkout@v7
+
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q binutils-or1k-elf python3-pil
+
+      - name: The emulator
+        run: cd emu && cargo build --release -p vpcemu
+
+      - name: The reference's examples, assembled and run
+        run: |
+          python3 tools/registers.py
+          tools/checks.sh examples || { cat checks-out/examples.txt; exit 1; }
+          tail -2 checks-out/examples.txt
+
+  build:
+    runs-on: macos-latest           # Apple Silicon: the compilers are released for it only
+    timeout-minutes: 30
+    steps:
+      - name: Checkout main
         uses: actions/checkout@v7
 
-      - name: Build the WebAssembly module and copy the images
+      # the same cache as checks.yml
+      - uses: actions/cache@v6
+        with:
+          path: rust-sdk/toolchain
+          key: toolchain-${{ hashFiles('tools/vpc/src/setup.rs') }}
+
+      - name: Tools
+        run: |
+          brew install -q gmp mpfr libmpc isl zstd
+          cargo vpc setup
+
+      - name: Build the programs
+        run: |
+          cargo vpc build
+          make -C doom/image
+
+      - name: Build the WebAssembly module and copy the programs
         run: |
           rustup target add wasm32-unknown-unknown
           emu/build-web.sh
-          emu/copy-assets.sh
+          emu/copy-assets.sh --all
 
       - name: Assemble the site
         run: |
@@ -47,6 +80,16 @@ jobs:
         with:
           path: ${{ runner.temp }}/site
 
+  publish:
+    needs: [build, examples]
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - name: Publish
         id: deploy
         uses: actions/deploy-pages@v5

@@ -236,7 +236,7 @@ bootstrap, blank32 then sparse32 then feed80. In all three the owner confirmed
 "blank section then three recognizable bars". Every blank finished with zero
 strobes, every sparse with1,536, maximum242counts, no errors or battery ADC
 timeouts, and all three outputs off. Each ended in verified BootROM recovery.
-See [separate operator acceptance records](printer-acceptance/hardware-acceptance-20261107.json)
+See separate operator acceptance records (`printer-acceptance/hardware-acceptance-20261107.json`, not published)
 and the individual run JSONs for build hashes, raster hashes and readback.
 
 ### Camera workflow

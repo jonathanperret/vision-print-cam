@@ -2,9 +2,9 @@
 
 All of the ROM's code (`0x100000`–`0x1060cb`) and its tables (to `0x10690b`), routine by routine. What it means for a program is in [boot](boot.md); this page is for the details.
 
-**How it is known.** F throughout: read in [dumps/bootrom.bin](../../../dumps/bootrom.bin), which has no names: names of routines, variables and bits are ours. The first KiB reads as zeros and was worked out on the
-camera ([bootrom-hidden.md](../../../re/bootrom-hidden.md), M). What was also seen on a camera or tried in the emulator is said where it stands. Code for parts this camera does not have (NAND flash, clocked port, a RAM chip on
-`0x98c0`) was only read. [check_bootrom.py](check_bootrom.py) checks that no routine of the ROM is missing here.
+**How it is known.** F throughout: read in a dump of the ROM, which has no names: names of routines, variables and bits are ours. The first KiB reads as zeros and was worked out on the
+camera (M). What was also seen on a camera is said where it stands. Code for parts this camera does not have (NAND flash, clocked port, a RAM chip on
+`RAMSET_00` (`0x98c0`)) was only read. [check_bootrom.py](check_bootrom.py) checks that no routine of the ROM is missing here.
 
 **How it is written.** C, shortened. `R[x]` is special register x; `m8`, `m16`, `m32` are memory; numbers in code are hexadecimal with `0x`, else decimal. `V` is the ROM's variables at `0x4f74`; `feed()` is `R[0x880c] = 0x5001d`, the watchdog.
 `delay(n)` counts n turns of a loop that feeds the watchdog. Left out: saving of registers, and `feed()` in loops that only wait, but where its absence matters. The address before a routine is its entry.
@@ -22,7 +22,7 @@ camera ([bootrom-hidden.md](../../../re/bootrom-hidden.md), M). What was also se
 | `0x101f44`–`0x102f13` | USB loader: disk commands, control requests |
 | `0x102f14`–`0x103363` | Intel HEX loader for the serial port |
 | `0x103364`–`0x10392b` | the nine sources |
-| `0x10392c`–`0x104a9b` | serial port, factory words, power chip, RAM chips, clocks, entries, services for a header's code |
+| `0x10392c`–`0x104a9b` | serial port, factory words (probably eFuse), PMIC, RAM chips, clocks, entries, services for a header's code |
 | `0x104a9c`–`0x105017` | flash port and card port, the lowest level |
 | `0x105018`–`0x105f73` | the two USB controllers |
 | `0x105f74`–`0x1060cb` | `memcpy` |
@@ -35,7 +35,7 @@ At `0x4f74`; the offset is the one in the code. The stack is below `0x4f6c`.
 | Offset | Address | Name here | What |
 |---|---|---|---|
 | 0, 4, 8 | `4f74` | `key_a`, `key_b`, `key_c` | what the flash key is made from: first sector, word `+0x30`, third part. The low half of `key_b` is also the CRC wanted. The start-up puts the first factory word (XORed) in `key_c` |
-| 12 | `4f80` | `key_state` | `0x9268` as it was before a page command |
+| 12 | `4f80` | `key_state` | `SPI0_KEY` (`0x9268`) as it was before a page command |
 | 16 | `4f84` | `base` | sector where the header was found |
 | 20 | `4f88` | `page_log2` | flash: 0 NOR, else NAND page size as a power of 2. Card: kind (word) |
 | 21 | `4f89` | `mode` | flash: see below |
@@ -57,7 +57,7 @@ At `0x4f74`; the offset is the one in the code. The stack is below `0x4f6c`.
 | 128 | `4ff4` | `csd` | in a long reply of the card, which the port writes from `0x4ff0` |
 | 136 | `4ffc` | `crystal` | not 0: a crystal gives the clock |
 
-`mode`, from the header's byte `0x39` (stock `08`):
+`mode`, from the header's byte `0x39` (`0x08` in the cameras as sold):
 
 | Bit | Meaning |
 |---|---|
@@ -168,7 +168,7 @@ One routine for the flash and the card. `read(to, sector, count, key)` returns 0
         V.base = sector
         if (m16(h) != 0) { entry = h; goto enter } // the header is itself the program
 
-        f = h + (h[9] + 1) * 16                    // the fields: h + 0x20 in the stock header
+        f = h + (h[9] + 1) * 16                    // the fields: h + 0x20 when h[9] is 1  
         V.key_a = f[0x04];  V.key_b = f[0x10]
         if (h[10] & 2) V.key_c = f[0x14] ^ f[0x18] ^ f[0x1c]
         if (V.mode & 0x80) {                       // from the flash
@@ -210,8 +210,7 @@ fail:                                              // 0x1006d4
 
 - `close` is called on failure only: a program starts with the pins of its source still set, and gets `read` and `close` to go on with.
 - The four partitions are put on the stack last one first, so the first is looked at first.
-- **A wrong CRC**, with bit 7 of byte `0x39` set, ends in `fail` like a missing header, and the start-up goes on with the source before. Tried in the emulator (2026-12-26) with the stock flash and that byte changed from `08` to `88`: sources 5, 4, 3, 2,
-  then the USB loader; with the CRC field equal to what the register gave, it starts. The emulator does not work the CRC out (its register keeps `ffff`), so **how the chip computes it is not known**.
+- **A wrong CRC**, with bit 7 of byte `0x39` set, ends in `fail` like a missing header, and the start-up goes on with the source before. **How the chip computes the CRC is not known.**
   Not tried on a camera.
 - `fail` ends the search: other partitions are not tried after a header that was good but whose program was not.
 - A card never sets bit 7 of `mode`: its CRC does not count.
@@ -232,9 +231,9 @@ that follow the call, and the service returns behind them.
 | 24 | `0x1049e0` | read sectors with the r14 of the caller: to, sector, count, key | 4 |
 | 28 | `0x1049c8` | find the delay of a RAM chip, `0x1040ac` | 3 |
 | 32 | `0x1049bc` | start the delay line, `0x103ea4` | 2 |
-| 36 | `0x1049d4` | wait if the power chip's mark is not the one given, `0x104434` | 2 |
+| 36 | `0x1049d4` | wait if the PMIC's mark is not the one given, `0x104434` | 2 |
 
-The stock header uses 12 with an empty table, then 24 to read sectors 1 to 16 to on-chip address 0, then calls `0x1238` there.
+A worked use of service 24: [boot.md](boot.md#code-before-the-load).
 
 ```c
 0x104a68 services(p):  goto *(p + 12)
@@ -250,7 +249,7 @@ The stock header uses 12 with an empty table, then 24 to read sectors 1 to 16 to
 
 ## The flash key
 
-`0x9268` is the key, `0x9264` its feedback, bit 5 of `0x9000` the switch ([what it does](spi-flash.md#the-key)). The last argument of a read says what to do before (bits 1:0) and after it (bits 3:2).
+`SPI0_KEY` (`0x9268`) is the key, `SPI0_KEYFB` (`0x9264`) its feedback, bit 5 of `SPI0_CON` (`0x9000`) the switch ([what it does](spi-flash.md#the-key)). The last argument of a read says what to do before (bits 1:0) and after it (bits 3:2).
 
 ```c
 0x1001c4 set_key(k):  R[0x9268] = k;  R[0x9264] = 0xeff43caf;  R[0x9000] |= 0x20         // hidden, M
@@ -359,13 +358,13 @@ A program is read with 10: `key_make`, then `key_off`. The ROM uses no other val
 0x101018 map_pins():    R[0x810c] |= 1;  R[0x804c] &= ~1;  R[0x9000] |= 0xa000
 0x101068 map_pins_4():  R[0x8344] |= 0x300000;  R[0x8100] |= 0xc0;  R[0x8040] |= 0xc0;  R[0x8080] |= 0xc0
 
-0x100fb4 copy(to, from, bytes):                    // memory copy channel 0
+0x100fb4 copy(to, from, bytes):                    // DMA copy channel 0
     R[0x8900] = 8;  R[0x8900] = 1
     R[0x8904] = from;  R[0x8908] = to;  R[0x890c] = bytes - 1
     until (R[0x8900] & 2);  R[0x8900] |= 8
 ```
 
-The bit fields of `0x9004` in `flash_map` are as the code shifts them; what they mean was not worked out.
+The bit fields of `SPI0_04` (`0x9004`) in `flash_map` are as the code shifts them; what they mean was not worked out.
 
 ```c
 0x10155c spi_transfer(how, out, in):               // no caller in the ROM
@@ -396,7 +395,7 @@ The port itself (`0x9000`: 1 mapped window or DMA, 4 CRC, 5 key, 7 receive, 9:8 
 0x103b60 crc_off():       R[0x9000] &= ~0x10
 ```
 
-So **`0x9260` is the CRC** of what comes in while bit 4 of `0x9000` is set, started at `ffff` for each read (F for the use, I for the function).
+So **`SPI0_260` (`0x9260`) is the CRC** of what comes in while bit 4 of `SPI0_CON` (`0x9000`) is set, started at `ffff` for each read (F for the use, I for the function).
 
 ## Card
 
@@ -557,8 +556,8 @@ After a command of a wrong length or signature, `disk` ends with that length as 
 ```
 
 **Command `0xCB` is the whole of the loader**: bytes 1 to 4 of the command are the address of a routine, called with no arguments; it finds its own in the command, still at `0x4fd0`. With `f` = `0x100008` it moves data between the computer and address `a`
-(bytes 5 to 8), in the direction of the command, and calls `b` (bytes 9 to 12) before sending or after receiving, unless it is `ffffffff`. With `f` = 0 it runs `b`. There is no limit on any address. The multi-byte fields are little endian, unlike in SCSI. Our
-[tools](../../../tools/ramlaunch.py) use it.
+(bytes 5 to 8), in the direction of the command, and calls `b` (bytes 9 to 12) before sending or after receiving, unless it is `ffffffff`. With `f` = 0 it runs `b`. There is no limit on any address. The multi-byte fields are little endian, unlike in SCSI. The
+commands in use: [programs.md](programs.md#1-over-usb-by-the-bootroms-loader).
 
 ```c
 0x102254 send_all(p, n), 0x10220c receive_all(p, n):
@@ -665,14 +664,14 @@ The first is a Mentor MUSB at `0xa000`, register n at `0xa000 + 4 * n`; the ROM 
 
 | Name | Number, first | Number, second | |
 |---|---|---|---|
-| `FADDR` | `00` | `00` | address on the bus |
-| `INTRTX` | `02` | `02` | events of endpoint 0 and the IN endpoints |
-| `INTRUSB`, `INTRUSBE` | `0a`, `0b` | `06`, `0b` | events of the bus, and which are wanted |
+| `FADDR` | `0x00` | `0x00` | address on the bus |
+| `INTRTX` | `0x02` | `0x02` | events of endpoint 0 and the IN endpoints |
+| `INTRUSB`, `INTRUSBE` | `0a`, `0b` | `0x06`, `0b` | events of the bus, and which are wanted |
 | `INDEX` | `0e` | `0e` | endpoint the next ones are for |
-| `TXCSR`, `TXCSRH` | `12`, `13` | `11`, `12` | state of the IN endpoint, or of endpoint 0 (`CSR0`) |
-| `RXCSR` | `16` | `14` | state of the OUT endpoint |
-| `RXCOUNT` | `18`, `19` | `16`, `17` | bytes received |
-| FIFO 0, FIFO 1 | `20`, `24` | by DMA | data |
+| `TXCSR`, `TXCSRH` | `0x12`, `0x13` | `0x11`, `0x12` | state of the IN endpoint, or of endpoint 0 (`CSR0`) |
+| `RXCSR` | `0x16` | `0x14` | state of the OUT endpoint |
+| `RXCOUNT` | `0x18`, `0x19` | `0x16`, `0x17` | bytes received |
+| FIFO 0, FIFO 1 | `0x20`, `0x24` | by DMA | data |
 
 ```c
 0x104fa8 second_write(n, v):  R[0xd810] = v << 8 | 0x80 | n
@@ -730,7 +729,7 @@ The first is a Mentor MUSB at `0xa000`, register n at `0xa000 + 4 * n`; the ROM 
     R[0xd800] = 0xf0;  R[0xd808] = 0;  R[0xd80c] |= 0x1800
 ```
 
-"Interrupts off" and "on" are bit 1 of register `0x0018`.
+"Interrupts off" and "on" are bit 1 of register `CPU_SR` (`0x0018`).
 
 ## Serial port
 
@@ -793,7 +792,7 @@ The errors go out as `!` (not a hexadecimal digit), `"` (wrong sum) or `#` (both
     until (R[0x9010] & 0x80);  R[0x8040] |= 1;  goto 0x10
 ```
 
-`0x1035e4` differs: it calls `pll_96()` first and `stop_sampling()` at the end, writes `70` to `0x9010` instead of `30`, and leaves PA2 alone. All three leave with the stack at `0xe9ff0`, an address at which this chip is not known to have memory.
+`0x1035e4` differs: it calls `pll_96()` first and `stop_sampling()` at the end, writes `0x70` to `SPI1_CON` (`0x9010`) instead of `0x30`, and leaves PA2 alone. All three leave with the stack at `0xe9ff0`, an address at which this chip is not known to have memory.
 
 ## Clocks, power, RAM chips
 
@@ -837,9 +836,9 @@ The errors go out as `!` (not a hexadecimal digit), `"` (wrong sum) or `#` (both
     delay(100000);  R[0x8848] |= 3
 ```
 
-In `0x103b90` and `0x103c08` the register numbers are those of the [power chip](../camera/power.md), odd numbers being the write addresses of the even ones (I).
+In `0x103b90` and `0x103c08` the register numbers are those of the [PMIC](../camera/power.md), odd numbers being the write addresses of the even ones (I).
 
-A RAM chip on `0x98c0`, not this camera's (which has its own set-up in the flash's bootstrap):
+A RAM chip on `RAMSET_00` (`0x98c0`), **not this camera's**, whose PSRAM the ROM does not start ([ram.md](ram.md)):
 
 ```c
 0x103d94 ram_setup(p):
@@ -886,7 +885,7 @@ Its code is LZO1X's, instruction classes and all (F, by comparison with what is 
 | `0x1061e6`, `0x1061f0` | qualifier; device: `1908:3319`, version 1.00 |
 | `0x106214` | the seven record types of the HEX loader: `0x1031b0`, `0x1031c8`, `0x103258`, `0x10326c`, `0x103290`, `0x1032a8`, `0x1032bc` |
 | `0x106230`, `0x106234` | number of sources, 9; the sources |
-| `0x10634c` | PLL: `0b71`, `b000`, `0600`, 1: 96 MHz |
+| `0x10634c` | PLL: `0b71`, `b000`, `0x0600`, 1: 96 MHz |
 | `0x106354`, `0x106454` | test pattern and addresses for a RAM chip |
 | `0x106764`, `0x106778` | end points of the two USB controllers: pairs of MUSB register and value, `ff` at the end |
 | `0x106794`, `0x106854` | MUSB register numbers of the first controller; of the second, only the address of its pairs |
@@ -895,12 +894,14 @@ Register tables, for `write_table`:
 
 | Address | For | Writes |
 |---|---|---|
-| `0x1062c4`–`0x106307` | serial port | `8340` &= ~`3ff`, \|= `22`; `8100` &= ~`0`, \|= `3`; `8040` &= ~`1`, \|= `2`; `8080` &= ~`0`, \|= `2`; `9084` = `340`; `9080` = `10` |
-| `0x106554`–`0x106567` | after sampling the pins | `8080` = `0`; `8090` = `0` |
-| `0x106568`–`0x10657b` | before sampling the pins | `8080` = `8`; `8090` = `400` |
-| `0x10657c`–`0x10658b` | crystal pins | `80c0` &= ~`2`, \|= `0` |
-| `0x10658c`–`0x1065db` | flash port closed | `8850` &= ~`f0000000`, \|= `0`; `8344` &= ~`300000`, \|= `0`; `8100` &= ~`f00`, \|= `0`; `8080` &= ~`300`, \|= `0`; `8040` &= ~`0`, \|= `d00`; `9000` = `0`; `900c` = `0` |
-| `0x1065dc`–`0x10663b` | flash, other pins | `8850` &= ~`f0000000`, \|= `10000000`; `8344` &= ~`0`, \|= `200000`; `8100` &= ~`0`, \|= `f00`; `8080` &= ~`0`, \|= `200`; `8040` &= ~`d00`, \|= `200`; `924c` = `1`; `9000` = `1115205`; `900c` = `200`; `9244` = `3ff0000` |
-| `0x10663c`–`0x10669b` | flash | `8850` &= ~`f0000000`, \|= `10000000`; `8344` &= ~`0`, \|= `100000`; `8100` &= ~`0`, \|= `d00`; `8080` &= ~`0`, \|= `100`; `8040` &= ~`c00`, \|= `100`; `924c` = `1`; `9000` = `1115005`; `900c` = `0`; `9244` = `3ff0000` |
-| `0x10669c`–`0x1066d7` | card port closed | `8344` &= ~`10000`, \|= `0`; `8100` &= ~`c0f`, \|= `0`; `8080` &= ~`c0b`, \|= `0`; `8040` &= ~`0`, \|= `4`; `9880` = `0` |
-| `0x10670c`–`0x106763` | card | `8868` &= ~`0`, \|= `200000`; `8344` &= ~`0`, \|= `10000`; `8100` &= ~`0`, \|= `f`; `8080` &= ~`0`, \|= `b`; `8040` &= ~`4`, \|= `0`; `8110` &= ~`0`, \|= `c00`; `8090` &= ~`0`, \|= `c00` |
+| `0x1062c4`–`0x106307` | serial port | `PMUX_CON0` (`0x8340`) &= ~`3ff`, \|= `0x22`; `GPIOA_FEN` (`0x8100`) &= ~`0`, \|= `3`; `GPIOA_DIR` (`0x8040`) &= ~`1`, \|= `2`; `GPIOA_PU` (`0x8080`) &= ~`0`, \|= `2`; `UART0_BAUD` (`0x9084`) = `0x340`; `UART0_CON` (`0x9080`) = `0x10` |
+| `0x106554`–`0x106567` | after sampling the pins | `GPIOA_PU` = `0`; `GPIOE_PU` (`0x8090`) = `0` |
+| `0x106568`–`0x10657b` | before sampling the pins | `GPIOA_PU` = `8`; `GPIOE_PU` = `0x400` |
+| `0x10657c`–`0x10658b` | crystal pins | `GPIOA_PD` (`0x80c0`) &= ~`2`, \|= `0` |
+| `0x10658c`–`0x1065db` | flash port closed | `CLK_CON2` (`0x8850`) &= ~`f0000000`, \|= `0`; `PMUX_CON1` (`0x8344`) &= ~`0x300000`, \|= `0`; `GPIOA_FEN` &= ~`f00`, \|= `0`; `GPIOA_PU` &= ~`0x300`, \|= `0`; `GPIOA_DIR` &= ~`0`, \|= `d00`; `SPI0_CON` (`0x9000`) = `0`; `SPI0_DMACON` (`0x900c`) = `0` |
+| `0x1065dc`–`0x10663b` | flash, other pins | `CLK_CON2` &= ~`f0000000`, \|= `0x10000000`; `PMUX_CON1` &= ~`0`, \|= `0x200000`; `GPIOA_FEN` &= ~`0`, \|= `f00`; `GPIOA_PU` &= ~`0`, \|= `0x200`; `GPIOA_DIR` &= ~`d00`, \|= `0x200`; `SPI0_BAUD` (`0x924c`) = `1`; `SPI0_CON` = `0x1115205`; `SPI0_DMACON` = `0x200`; `SPI0_START` (`0x9244`) = `3ff0000` |
+| `0x10663c`–`0x10669b` | flash | `CLK_CON2` &= ~`f0000000`, \|= `0x10000000`; `PMUX_CON1` &= ~`0`, \|= `0x100000`; `GPIOA_FEN` &= ~`0`, \|= `d00`; `GPIOA_PU` &= ~`0`, \|= `0x100`; `GPIOA_DIR` &= ~`c00`, \|= `0x100`; `SPI0_BAUD` = `1`; `SPI0_CON` = `0x1115005`; `SPI0_DMACON` = `0`; `SPI0_START` = `3ff0000` |
+| `0x10669c`–`0x1066d7` | card port closed | `PMUX_CON1` &= ~`0x10000`, \|= `0`; `GPIOA_FEN` &= ~`c0f`, \|= `0`; `GPIOA_PU` &= ~`c0b`, \|= `0`; `GPIOA_DIR` &= ~`0`, \|= `4`; `SD_CON` (`0x9880`) = `0` |
+| `0x10670c`–`0x106763` | card | `PWR_CON0` (`0x8868`) &= ~`0`, \|= `0x200000`; `PMUX_CON1` &= ~`0`, \|= `0x10000`; `GPIOA_FEN` &= ~`0`, \|= `f`; `GPIOA_PU` &= ~`0`, \|= `b`; `GPIOA_DIR` &= ~`4`, \|= `0`; `GPIOE_FEN` (`0x8110`) &= ~`0`, \|= `c00`; `GPIOE_PU` &= ~`0`, \|= `c00` |
+
+**Sources.** [The dump](../../../dumps/README.md); [how the hidden KiB was worked out](../../../re/bootrom-hidden.md).

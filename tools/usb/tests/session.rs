@@ -1,6 +1,6 @@
 //! Whole sessions of the tools with a made-up camera (fake/mod.rs): every USB call is written down and compared with what the Python tools
 //! made of the same camera. Their calls are in golden/; `python` below, which needs the Python tools and pyusb, compares the two directly:
-//!     cargo test --test session -- --ignored           with rust-sdk/demo/build/demo.elf, and each side with the other's broker
+//!     cargo test --test session -- --ignored           with images/demo.elf, and each side with the other's broker
 //!     VPC_GOLDEN=1 cargo test --test session -- --ignored           the same, and writes golden/ from the Python tools' calls
 mod fake;
 use fake::{Mode, Shared};
@@ -8,19 +8,19 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
-use vpc_usb::{Host, apxd, broker, claim, dump, launch, scsi};
+use vpc_usb::{Host, apxd, broker, dump, launch, scsi};
 
 const HERE: &str = env!("CARGO_MANIFEST_DIR");
 
 /// Name, the state the camera is in, the command.
 type Case = (&'static str, Mode, &'static [&'static str]);
 const CASES: &[Case] = &[
-    ("launch-stock", Mode::Stock, &["launch", "PROGRAM", "--who", "test"]),
-    ("launch-loader", Mode::Loader, &["launch", "PROGRAM", "--who", "test"]),
-    ("launch-image", Mode::Image, &["launch", "PROGRAM", "--who", "test"]),
-    ("launch-disk", Mode::Disk, &["launch", "PROGRAM", "--who", "test"]),
-    ("launch-disk-scsi", Mode::Disk, &["launch", "PROGRAM", "--who", "test", "--scsi"]),
-    ("launch-other-board", Mode::OtherBoard, &["launch", "PROGRAM", "--who", "test"]),
+    ("launch-stock", Mode::Stock, &["launch", "PROGRAM"]),
+    ("launch-loader", Mode::Loader, &["launch", "PROGRAM"]),
+    ("launch-image", Mode::Image, &["launch", "PROGRAM"]),
+    ("launch-disk", Mode::Disk, &["launch", "PROGRAM"]),
+    ("launch-disk-scsi", Mode::Disk, &["launch", "PROGRAM", "--scsi"]),
+    ("launch-other-board", Mode::OtherBoard, &["launch", "PROGRAM"]),
     ("launch-dry", Mode::Stock, &["launch", "PROGRAM", "--dry-run"]),
     ("apxd-info", Mode::Image, &["apxd", "info"]),
     ("apxd-logs", Mode::Image, &["apxd", "logs"]),
@@ -122,7 +122,7 @@ fn python(camera: &Shared, folder: &Path, tool: &str, args: &[String]) -> Child 
         camera.serve(&link);
     }
     let mut command = Command::new(main.join(".venv/bin/python"));
-    command.arg(format!("{HERE}/tests/python/shim.py")).arg(link).arg(folder).arg(main.join("apxtool/src")).arg(tool).args(args);
+    command.arg(format!("{HERE}/tests/python/shim.py")).arg(link).arg(folder).arg(tool).args(args);
     command.env("HOME", folder).env("PYTHONDONTWRITEBYTECODE", "1").env_remove("CLAUDECODE").stdout(Stdio::null()).spawn().unwrap()
 }
 
@@ -218,13 +218,13 @@ fn the_calls_are_those_of_the_python_tools() {
 }
 
 #[test]
-#[ignore = "needs the Python tools, pyusb and apxtool"]
+#[ignore = "needs the Python tools and pyusb"]
 fn python_side_by_side() {
     let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     let folder = Folder::new();
     let made = folder.0.join("test.elf");
     std::fs::write(&made, program()).unwrap();
-    let demo = PathBuf::from(format!("{HERE}/../../rust-sdk/demo/build/demo.elf"));
+    let demo = PathBuf::from(format!("{HERE}/../../images/demo.elf"));
     let write = std::env::var_os("VPC_GOLDEN").is_some();
     for case in CASES.iter().chain([&DUMP]) {
         let is_launch = case.2[0] == "launch";
@@ -244,20 +244,6 @@ fn python_side_by_side() {
             eprintln!("{} {}: {} calls, the same", case.0, file.file_name().unwrap().display(), reference.log.len());
         }
     }
-}
-
-#[test]
-fn a_camera_claimed_by_another_is_left_alone() {
-    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
-    let folder = Folder::new();
-    let (camera, file) = (Shared::new(Mode::Stock), folder.0.join("test.elf"));
-    std::fs::write(&file, program()).unwrap();
-    assert_eq!(claim::take(&folder.0, "someone", "a test", 5.0).unwrap(), None);
-    let args = [file.display().to_string(), "--who".into(), "me".into()];
-    let why = launch::main(&host(&camera, &folder.0), &args).unwrap_err();
-    assert!(why.contains("taken by someone"), "{why}");
-    assert!(camera.0.lock().unwrap().log.is_empty());
-    assert_eq!(claim::holder(&folder.0).unwrap().unwrap().who, "someone");
 }
 
 #[test]

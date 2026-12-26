@@ -7,8 +7,7 @@ floating point, no 3D hardware). RAM image: nothing is written to flash or card,
 
 ![Mars](shots/mars.png) ![The lake](shots/lac.png) ![A diploma for giving up, as the emulator draws it](shots/diplome-emu.png)
 
-**Ran on the camera** on 2026-12-24, build `48e8f2c6ebe35dc2`: two minutes of the title's race by itself, read over USB (figures below). Nobody has
-played it there yet, nor looked at the screen, heard it or printed. On the web page: `?prog=pagaille`.
+It starts and runs by itself on the camera; nobody has played it there yet. On the web page: `?prog=pagaille`.
 
 ## Keys
 
@@ -41,21 +40,6 @@ How it works: the land is 64 x 64 cells of 10 m, two flat triangles each, drawn 
 cut along those triangles when the circuit is loaded, so that it lies on them exactly and each piece is drawn with its cell. So are the vehicles, with the cell three
 metres nearer than theirs. A new circuit is a dozen points and some colours in `tracks.rs`.
 
-## Measured (emulator, 2026-12-24; its timing, not the camera's)
-
-- 14 frames per second on the starting grid with everybody in view, 19 to 29 driving; drawing takes 22 to 59 ms on average, 62 at most.
-- Loading a circuit: 0.5 to 0.9 s, the first picture included. No sound underrun.
-- Memory: 949 of the 4004 KB for the program and its big buffers; the circuits are on the heap besides.
-- Diploma: 512 lines, 23 % heated, 32,768 pulses, longest 118 units, head supply on 12.2 s.
-- A lap takes the computer drivers about 60 to 95 s, a race two laps.
-
-## On the camera
-
-2026-12-24, build `48e8f2c6ebe35dc2`, from the program's log (five-second windows), the title's race on Le Bocage for 105 s:
-
-- 12.0 to 15.7 frames per second, the longest frame 95 ms. Drawing takes 49 to 66 ms on average, 78 at most; sending to the screen 7.8 ms.
-- The first circuit and picture: 831 ms. Sound: no underrun in 1652 blocks.
-
 ## Weak points
 
 - It is slow with everybody in view: 12 frames per second.
@@ -63,3 +47,5 @@ metres nearer than theirs. A new circuit is a dozen points and some colours in `
 - How hard the opponents are was set by calculation, not by playing.
 - Vehicles that follow closely, between the camera and the player's, are not drawn.
 - Off the road one can cut corners, but only the way round counts: the next points of the road are looked for near the last one.
+
+What was tried and measured, with dates and builds: [history](../../docs/history/pagaille.md).

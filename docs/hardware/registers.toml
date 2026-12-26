@@ -1,0 +1,2995 @@
+# The registers of the JT5295 and their names: the one source of the names.
+#
+# Made from it by tools/registers.py (python3 tools/registers.py write), which also checks it against the list of registers:
+#   soc/jt5295.inc                 the names for an assembler
+#   soc/fields.md                  the fields and values, as a page
+#   soc/registers.md               its column Name
+#   emu/core/src/regnames.rs       the names the emulator prints
+#
+# The chip has no public datasheet: THE NAMES ARE THIS PROJECT'S, and the number stays the key. What a register does, and how that is known, is
+# in the pages of docs/hardware; `description` here is one line to tell registers apart, and `known` repeats the letters of the list
+# (README.md, "How far to trust it": M measured, F read in code, O other cameras, I inferred, G public manual, ? unknown).
+#
+# How a register gets its name
+#   role known, or inferred   PERIPHERAL_STEM: the peripheral, then what the register is for. Stems: CON control, STA status, PND pending
+#                             (events, and their acknowledge when it is in the same register), CPND clear pending, IE interrupt enable,
+#                             BAUD a divider of the clock, DATA data, CNT count, PR period, CMP compare, ADR address, LEN length,
+#                             DIR direction, PU pull-up, PD pull-down, FEN function enable. A register with `name`.
+#   role unknown, or guessed  PERIPHERAL_xx: the peripheral, then the register's offset from the peripheral's `base` in hexadecimal, two
+#                             digits or more. It claims nothing. A register WITHOUT `name` gets this form by itself.
+#   no peripheral known       SPR_nnnn, the whole number (the peripheral SPR below, base 0, four digits).
+# A second or third peripheral of a kind has a number from 0: SPI0 the flash SPI, SPI1 the second SPI; TMR0 to TMR3 are timers 0 to 3.
+#
+# The form of this file (TOML)
+#   [[space]]                 an address space. There is one: the special registers (SPRs), read with l.mfspr and written with l.mtspr.
+#                             They are not memory: no register of this chip is known in memory.
+#   [[type]]                  a peripheral that exists several times, described once: its registers have `offset`.
+#   [[peripheral]]            a peripheral in its place: `name` (the prefix of its registers' names), `base`, and either `type` or its
+#                             own registers, each with its `number`. With `type`, `known` replaces the type's letters for this one.
+#   register                  `name` (see above; "" means the peripheral's name alone, as GPIOA), `description`, `known`,
+#                             `access` only where it is known (r, w, rw),
+#                             `dim` for so many registers 4 apart, numbered from `first` (0) where the name has %s,
+#                             `values` for named values of the whole register,
+#                             `fields`: name, bits ("9:5" or "4"), description, values (of the field, not shifted),
+#                             `fields_as` to take the fields of a register before it in the same peripheral,
+#                             `fields_N` for the fields of register N of a `dim`.
+#                             A field that shares bits with another one (the same bits read and written, say) has `overlaps = true`.
+# No reset value is given anywhere: no register was ever read right after power-on.
+# Fields: those a page tells the reader to set, clear, test or write. A bit that is not here is not named, not absent.
+
+[[space]]
+name = "spr"
+description = "Special registers of the CPU, reached with l.mfspr and l.mtspr; the number is 16 bits, a register 32 bits"
+
+[[type]]
+name = "GPIO"
+description = "A bank of 16 pins; bit n is pin n"
+
+[[type.register]]
+offset = 0x00
+name = ""
+description = "Level: read the pin, write the output"
+known = "M, F"
+
+[[type.register]]
+offset = 0x40
+name = "DIR"
+description = "Direction: 1 input, 0 output"
+known = "M, F"
+
+[[type.register]]
+offset = 0x80
+name = "PU"
+description = "Pull-up: 1 on"
+known = "F"
+
+[[type.register]]
+offset = 0xc0
+name = "PD"
+description = "Pull-down: 1 on"
+known = "F"
+
+[[type.register]]
+offset = 0x100
+name = "FEN"
+description = "Function enable: set for a pin that a peripheral drives, cleared for a pin the program drives"
+known = "F, ?"
+
+[[type.register]]
+offset = 0x140
+description = "Cleared for a pin the program drives"
+known = "F, ?"
+
+[[type.register]]
+offset = 0x180
+description = "Written by code that nothing calls"
+known = "F, ?"
+
+[[type.register]]
+offset = 0x1c0
+name = "FORCEH"
+description = "Set: the pin is held high whatever the level says; cleared for a pin the program drives"
+known = "F, I"
+
+[[type.register]]
+offset = 0x200
+name = "FORCEL"
+description = "Set: the pin is held low whatever the level says; cleared for a pin the program drives"
+known = "F, I"
+
+[[type.register]]
+offset = 0x380
+name = "USE"
+description = "Use as a pin: set when the pin is configured; what it changes is not known"
+known = "F"
+
+[[type]]
+name = "DMA"
+description = "A DMA copy channel, memory to memory"
+
+[[type.register]]
+offset = 0x00
+name = "CON"
+description = "Control"
+known = "F, M"
+fields = [
+    { name = "EN", bits = "0", description = "on" },
+    { name = "DONE", bits = "1", description = "the copy is done" },
+    { name = "ACK", bits = "3", description = "written 1: acknowledge" },
+]
+
+[[type.register]]
+offset = 0x04
+name = "SADR"
+description = "Source address"
+known = "F, M"
+
+[[type.register]]
+offset = 0x08
+name = "DADR"
+description = "Destination address"
+known = "F, M"
+
+[[type.register]]
+offset = 0x0c
+name = "LEN"
+description = "Length in bytes less one; the write starts the copy"
+known = "F, M"
+
+[[type]]
+name = "I2C"
+description = "An I2C controller"
+
+[[type.register]]
+offset = 0x00
+name = "BAUD"
+description = "Divider: CPU clock / (5 f) - 1"
+known = "F, M"
+
+[[type.register]]
+offset = 0x04
+name = "CON"
+description = "Control"
+known = "F, M"
+fields = [
+    { name = "EN", bits = "7", description = "on" },
+]
+
+[[type.register]]
+offset = 0x08
+name = "RDATA"
+description = "Byte received"
+known = "F, M"
+
+[[type.register]]
+offset = 0x0c
+name = "WDATA"
+description = "Byte to send"
+known = "F, M"
+
+[[type.register]]
+offset = 0x10
+name = "CMD"
+description = "Command"
+known = "F, M"
+fields = [
+    { name = "ACK", bits = "0", description = "acknowledge the end of a step" },
+    { name = "NACK", bits = "3", description = "with RECV: answer \"no more\" after the byte" },
+    { name = "SEND", bits = "4", description = "send the byte of WDATA" },
+    { name = "RECV", bits = "5", description = "receive a byte" },
+    { name = "STOP", bits = "6", description = "stop" },
+    { name = "START", bits = "7", description = "start" },
+]
+
+[[type.register]]
+offset = 0x14
+name = "STA"
+description = "Status"
+known = "F, M"
+fields = [
+    { name = "DONE", bits = "0", description = "the step is done" },
+    { name = "NOACK", bits = "7", description = "the other side did not acknowledge" },
+]
+
+[[type]]
+name = "TMR"
+description = "A timer"
+
+[[type.register]]
+offset = 0x00
+name = "CON"
+description = "Control"
+known = "M, F"
+fields = [
+    { name = "EN", bits = "0", description = "counts; set and cleared together with EN3 to count and interrupt" },
+    { name = "PWM", bits = "1", description = "PWM output mode" },
+    { name = "EN3", bits = "3", description = "set and cleared together with EN" },
+    { name = "CLKSEL", bits = "10:8", description = "what is counted", values = { CPU = 0, OSC32K = 7 } },
+    { name = "DIV", bits = "13:11", description = "divider: 2 to the power of n" },
+]
+
+[[type.register]]
+offset = 0x04
+name = "CNT"
+description = "Count"
+known = "M"
+
+[[type.register]]
+offset = 0x08
+name = "PR"
+description = "Period less one"
+known = "M, F"
+
+[[type.register]]
+offset = 0x0c
+name = "CMP"
+description = "Compare, for the PWM output"
+known = "F"
+
+[[type]]
+name = "TMRSTA"
+description = "A timer's status register"
+
+[[type.register]]
+offset = 0x00
+name = ""
+description = "Status: writing it with ACK set acknowledges the interrupt"
+known = "F"
+values = { PWM = 0x30 }
+fields = [
+    { name = "ACK", bits = "5", description = "written 1: acknowledge the interrupt" },
+]
+
+[[peripheral]]
+name = "CPU"
+base = 0x0000
+description = "The CPU's own registers, group 0"
+
+[[peripheral.register]]
+number = 0x0000
+description = "In the manual: version, units present, CPU configuration"
+known = "M, G"
+
+[[peripheral.register]]
+number = 0x0001
+description = "In the manual: version, units present, CPU configuration"
+known = "M, G"
+
+[[peripheral.register]]
+number = 0x0002
+description = "In the manual: version, units present, CPU configuration"
+known = "M, G"
+
+[[peripheral.register]]
+number = 0x0005
+description = "In the manual: cache configuration"
+known = "M, G"
+
+[[peripheral.register]]
+number = 0x0006
+description = "In the manual: cache configuration"
+known = "M, G"
+
+[[peripheral.register]]
+number = 0x0011
+description = "In the manual: the status register"
+known = "M"
+
+[[peripheral.register]]
+number = 0x0018
+name = "SR"
+description = "Status register"
+known = "M"
+fields = [
+    { name = "IE50", bits = "1", description = "lets vector 0x50 in" },
+    { name = "IE80", bits = "2", description = "lets vector 0x80 in" },
+    { name = "F", bits = "9", description = "compare flag" },
+    { name = "CY", bits = "10", description = "carry" },
+    { name = "OV", bits = "11", description = "overflow" },
+    { name = "VBEN", bits = "14", description = "the vector base of CPU_VBASE counts (0: the BootROM's vectors)" },
+]
+
+[[peripheral.register]]
+number = 0x0020
+description = "In the manual the return address"
+known = "M"
+
+[[peripheral.register]]
+number = 0x0030
+description = "In the manual the faulting address"
+known = "?"
+
+[[peripheral.register]]
+number = 0x0040
+name = "EPC"
+description = "Return address of an interrupt or exception; l.rfe jumps to it"
+known = "M"
+
+[[peripheral.register]]
+number = 0x0050
+name = "VBASE"
+description = "Vector base, counts when VBEN of CPU_SR is set"
+known = "M, F"
+
+[[peripheral.register]]
+number = 0x0400
+dim = 16
+description = "In the manual: copies of the CPU's registers"
+known = "M"
+
+[[peripheral]]
+name = "DCACHE"
+base = 0x1800
+description = "Data cache"
+
+[[peripheral.register]]
+number = 0x1800
+name = "CON"
+description = "Data cache control"
+known = "F"
+fields = [
+    { name = "EN", bits = "0", description = "on" },
+]
+
+[[peripheral.register]]
+number = 0x1804
+description = "Data cache range operation, in code that nothing calls"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0x1808
+description = "Written with 0x02000000 before the data cache is switched on"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x180c
+name = "WBADR"
+description = "Address of a range to write back; the write starts the operation"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0x1810
+description = "Data cache range operation, seen used once at a start"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x1814
+name = "WBINVADR"
+description = "Address of a range to write back and invalidate; the write starts the operation"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0x181c
+name = "LEN"
+description = "Lines of 16 bytes in the range, less one; written before each of the range operations"
+known = "F"
+
+[[peripheral]]
+name = "ICACHE"
+base = 0x2000
+description = "Instruction cache"
+
+[[peripheral.register]]
+number = 0x2000
+name = "CON"
+description = "Instruction cache control"
+known = "M"
+fields = [
+    { name = "EN", bits = "0", description = "on" },
+]
+
+[[peripheral.register]]
+number = 0x2008
+name = "INV"
+description = "0 written while the cache is off empties the instruction cache"
+known = "M"
+
+[[peripheral]]
+name = "SPR"
+base = 0x0000
+description = "Registers of no known peripheral, named by their whole number: two that the BootROM keeps numbers in, three beside the sensor input"
+offset_digits = 4
+
+[[peripheral.register]]
+number = 0x2800
+description = "Written by the ROM with bits 2 and 3 of 0x2804 (0x103d68), then read back"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x2804
+description = "The same: the ROM keeps here what it sampled from PA3 and PE10 (0x103d54), after a copy of 0x8808"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x8980
+description = "Bit 0 on, 1 and 2 options"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x8984
+description = "Two coordinates: y (even) << 16, x (multiple of 4)"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x8988
+description = "Two coordinates, or 0"
+known = "F, ?"
+
+[[peripheral]]
+name = "PIC"
+base = 0x4800
+description = "Interrupt controller"
+
+[[peripheral.register]]
+number = 0x4800
+name = "IE"
+description = "Enable: bit n lets line n through"
+known = "M"
+fields = [
+    { name = "TMR0", bits = "0", description = "timer 0" },
+    { name = "TMR1", bits = "1", description = "timer 1" },
+    { name = "TMR2", bits = "2", description = "timer 2" },
+    { name = "TMR3", bits = "3", description = "timer 3" },
+    { name = "LCD", bits = "4", description = "screen controller" },
+    { name = "PMIC", bits = "5", description = "PMIC: a second has passed, alarm" },
+    { name = "SPK", bits = "6", description = "loudspeaker" },
+    { name = "PINT", bits = "7", description = "pins" },
+    { name = "UART0", bits = "8", description = "UART" },
+    { name = "DVP", bits = "14", description = "sensor input" },
+    { name = "USB0", bits = "15", description = "USB" },
+    { name = "JPEG1", bits = "16", description = "second JPEG peripheral" },
+    { name = "MIC", bits = "18", description = "microphone" },
+    { name = "COMP", bits = "21", description = "compositor" },
+    { name = "JPEG0", bits = "22", description = "JPEG peripheral" },
+    { name = "ROT", bits = "23", description = "rotation engine" },
+    { name = "PAR", bits = "26", description = "parallel output" },
+    { name = "RLE", bits = "27", description = "run-length encoder" },
+    { name = "USB1", bits = "29", description = "second USB controller" },
+]
+
+[[peripheral.register]]
+number = 0x4804
+name = "VEC"
+description = "Vector: bit n = 0 sends line n to vector 0x50, 1 to 0x80"
+known = "M"
+fields_as = "IE"
+
+[[peripheral.register]]
+number = 0x480c
+name = "PND"
+description = "Pending"
+access = "r"
+known = "M"
+fields = [
+    { name = "LINE50", bits = "4:0", description = "the line pending for vector 0x50" },
+    { name = "LINE80", bits = "20:16", description = "the line pending for vector 0x80" },
+    { name = "IN50", bits = "24", description = "a handler of 0x50 runs" },
+    { name = "IN80", bits = "25", description = "a handler of 0x80 runs" },
+    { name = "NESTED", bits = "26", description = "a handler of 0x80 interrupted one of 0x50" },
+]
+
+[[peripheral.register]]
+number = 0x4814
+description = "Bit 1 is set once at start-up by the cameras as sold"
+known = "F, ?"
+
+[[peripheral]]
+name = "GPIOA"
+base = 0x8000
+type = "GPIO"
+
+[[peripheral]]
+name = "GPIOB"
+base = 0x8004
+type = "GPIO"
+
+[[peripheral]]
+name = "GPIOC"
+base = 0x8008
+type = "GPIO"
+
+[[peripheral]]
+name = "GPIOD"
+base = 0x800c
+type = "GPIO"
+
+[[peripheral]]
+name = "GPIOE"
+base = 0x8010
+type = "GPIO"
+
+[[peripheral]]
+name = "GPIO"
+base = 0x8000
+description = "Registers of the pins' range whose role is not known"
+
+[[peripheral.register]]
+number = 0x8280
+description = "Bits 14–26 and 0–12 of 0x8288 and 14–26 of 0x8280 are set, one by one, before the PSRAM is started (ram.md): probably the 13 lines to that chip"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x8288
+description = "Bits 14–26 and 0–12 of 0x8288 and 14–26 of 0x8280 are set, one by one, before the PSRAM is started (ram.md): probably the 13 lines to that chip"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x834c
+dim = 2
+description = "Bits set once at start-up by the cameras as sold"
+known = "F, ?"
+
+[[peripheral]]
+name = "PMUX"
+base = 0x8340
+description = "Pin mux: which pins a function is routed to"
+
+[[peripheral.register]]
+number = 0x8340
+name = "CON0"
+description = "Pin mux 0-3"
+known = "F"
+fields = [
+    { name = "MUX0", bits = "19:15", description = "pin mux 0, function unknown" },
+    { name = "MUX1", bits = "14:10", description = "pin mux 1, function unknown" },
+    { name = "UARTTX", bits = "9:5", description = "pin mux 2, UART output", values = { NONE = 0, PA7 = 6 } },
+    { name = "UARTRX", bits = "4:0", description = "pin mux 3, UART input", values = { NONE = 0 } },
+]
+
+[[peripheral.register]]
+number = 0x8344
+name = "CON1"
+description = "Pin mux 4-11"
+known = "F"
+fields = [
+    { name = "MUX4", bits = "24:22", description = "pin mux 4, function unknown" },
+    { name = "SPI0", bits = "21:20", description = "pin mux 5, flash: 1 = PA8, PA10, PA11; 2 = with the chip select on PA9", values = { PA8_10_11 = 1, PA8_9_10_11 = 2 } },
+    { name = "MUX6", bits = "19:17", description = "pin mux 6, function unknown" },
+    { name = "SD", bits = "16", description = "pin mux 7, SD card: 1 = PA0, PA1, PA2", values = { PA0_1_2 = 1 } },
+    { name = "TMR3", bits = "15:12", description = "pin mux 8, timer 3's PWM output", values = { PA3 = 1, PA9 = 2, PE1 = 3, PE9 = 4, PD2 = 5 } },
+    { name = "TMR2", bits = "11:8", description = "pin mux 9, timer 2's PWM output", values = { PA2 = 1, PA6 = 2, PC0 = 3, PE0 = 4, PE8 = 5, PD1 = 6 } },
+    { name = "TMR1", bits = "7:4", description = "pin mux 10, timer 1's PWM output", values = { PA1 = 1, PA5 = 2, PB4 = 3, PC3 = 4, PC10 = 5, PE7 = 6, PD0 = 7 } },
+    { name = "TMR0", bits = "3:0", description = "pin mux 11, timer 0's PWM output", values = { PA1 = 1, PA4 = 2, PB0 = 3, PB1 = 4, PB5 = 5, PB6 = 6, PC2 = 7, PE2 = 8, PE11 = 9, PD15 = 0xa } },
+]
+
+[[peripheral.register]]
+number = 0x8348
+name = "CON2"
+description = "Pin mux 12-18"
+known = "F, M"
+fields = [
+    { name = "MUX12", bits = "20", description = "pin mux 12, function unknown" },
+    { name = "MUX13", bits = "19:17", description = "pin mux 13, function unknown" },
+    { name = "PAR", bits = "16:14", description = "pin mux 14, parallel output: 1 = PC5-10, PE1-4; 7 = PD4-13", values = { PC5_10_PE1_4 = 1, PD4_13 = 7 } },
+    { name = "SENCLK", bits = "11:10", description = "pin mux 15, sensor clock", values = { PD10 = 2 } },
+    { name = "LCD", bits = "9:6", description = "pin mux 16, screen: 13 = PC5-12, PE1-4", values = { PC5_12_PE1_4 = 0xd } },
+    { name = "I2C1", bits = "5:3", description = "pin mux 17, second I2C", values = { PD0_1 = 7 } },
+    { name = "I2C0", bits = "2:0", description = "pin mux 18, I2C", values = { PD13_15 = 3 } },
+]
+
+[[peripheral]]
+name = "PINT"
+base = 0x83c0
+description = "Pin interrupts, line 7"
+
+[[peripheral.register]]
+number = 0x83c0
+name = "IE"
+description = "Pin interrupts: bit n lets source n through"
+known = "F"
+
+[[peripheral.register]]
+number = 0x83c4
+name = "MODE0"
+description = "Pin interrupts, kind of event, first bit of each source; which mode is which is not worked out"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x83c8
+name = "MODE1"
+description = "Pin interrupts, kind of event, second bit of each source"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x83cc
+name = "PND"
+description = "Pin interrupts: pending, and their acknowledge"
+known = "F"
+fields = [
+    { name = "PND", bits = "15:0", description = "read: source n is pending" },
+    { name = "ACK", bits = "31:16", description = "written 1 << (n + 16): acknowledge source n" },
+]
+
+[[peripheral]]
+name = "SYS"
+base = 0x8800
+description = "Registers of the range of clocks, supplies and resets whose role is not known"
+
+[[peripheral.register]]
+number = 0x8804
+description = "Data of the loader on a clocked port: the ROM reads it eight times for each word (0x1033f4)"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0x8808
+description = "Bit 0, with bit 15 of 0x8878, makes the ROM sample the pins that choose a loader (0x103ce0)"
+known = "M, F"
+
+[[peripheral.register]]
+number = 0x8814
+description = "Four units of 1 to 3 bits, in code that nothing calls"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x8838
+description = "Set up by the ROM for a RAM chip (0x103eb4): bits 4, 5, 8, 11, 14–17, 18, 19 in steps with waits, 22:15 a value tried out one after the other"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0x8854
+description = "0x80000000 + n << 26, a sensor input option"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x8878
+description = "Bit 15: the ROM samples the pins that choose a loader, then clears it"
+known = "M, F, ?"
+
+[[peripheral.register]]
+number = 0x88dc
+description = "0x60 is written once at the start of the cameras as sold"
+known = "F, ?"
+
+[[peripheral]]
+name = "WDT"
+base = 0x880c
+description = "Watchdog"
+
+[[peripheral.register]]
+number = 0x880c
+name = "CON"
+description = "Watchdog"
+known = "M, F"
+values = { STOP = 0x5500, FEED = 0x50000, RESET = 0x39 }
+fields = [
+    { name = "TIME", bits = "2:0", description = "the time n: 5 is 1.8 s, each step four times the one before" },
+    { name = "RUN", bits = "4", description = "read as 1: it runs" },
+]
+
+[[peripheral]]
+name = "CLK"
+base = 0x8840
+description = "Clock gates, selection and dividers"
+
+[[peripheral.register]]
+number = 0x8840
+name = "GAT0"
+description = "Clock gates 0-31 (inferred to be clock gates), 1 = clock off"
+known = "F"
+fields = [
+    { name = "COMP", bits = "7", description = "compositor" },
+    { name = "TMR0", bits = "10", description = "timer 0" },
+    { name = "TMR1", bits = "11", description = "timer 1" },
+    { name = "TMR2", bits = "12", description = "timer 2" },
+    { name = "TMR3", bits = "13", description = "timer 3" },
+    { name = "PMIC", bits = "17", description = "the PMIC's bus" },
+    { name = "SPI0", bits = "20", description = "flash SPI" },
+    { name = "SPI1", bits = "21", description = "second SPI and parallel output" },
+    { name = "SD", bits = "22", description = "SD card" },
+    { name = "AUD0", bits = "24", description = "sound, with AUD1" },
+    { name = "LCD", bits = "25", description = "screen controller" },
+    { name = "JPEG1", bits = "26", description = "second JPEG peripheral" },
+    { name = "DVP", bits = "27", description = "sensor input" },
+    { name = "ADC", bits = "29", description = "ADC" },
+    { name = "AUD1", bits = "30", description = "sound, with AUD0" },
+    { name = "JPEG0", bits = "31", description = "JPEG peripheral" },
+]
+
+[[peripheral.register]]
+number = 0x8844
+name = "GAT1"
+description = "Clock gates 32- (inferred to be clock gates), 1 = clock off"
+known = "F"
+fields = [
+    { name = "USB", bits = "0", description = "USB" },
+    { name = "RLE", bits = "1", description = "run-length encoder" },
+    { name = "ROT", bits = "2", description = "rotation engine" },
+    { name = "SPI0CLK", bits = "3", description = "flash clock" },
+]
+
+[[peripheral.register]]
+number = 0x8848
+name = "CON0"
+description = "Clock selection"
+known = "M, F"
+fields = [
+    { name = "CPUSEL", bits = "1:0", description = "the CPU's clock; 3 with PLL1" },
+    { name = "SENCLK", bits = "5", description = "cleared for the sensor clock" },
+    { name = "AUD", bits = "9:8", description = "cleared for sound" },
+    { name = "USB", bits = "16:14", description = "5 for USB" },
+    { name = "OSC32K", bits = "24", description = "set for the 32 kHz oscillator" },
+    { name = "DVPOPT", bits = "26", description = "a sensor input option" },
+]
+
+[[peripheral.register]]
+number = 0x884c
+name = "CON1"
+description = "Clock dividers"
+known = "M, F"
+fields = [
+    { name = "SYSDIV", bits = "7:0", description = "system" },
+    { name = "SENDIV", bits = "12:8", description = "sensor clock: 288 MHz / (n + 1)" },
+    { name = "AUDDIV", bits = "27:24", description = "b for sound" },
+    { name = "USB", bits = "31", description = "set for USB" },
+]
+
+[[peripheral.register]]
+number = 0x8850
+name = "CON2"
+description = "Clock dividers and resets"
+known = "M, F"
+fields = [
+    { name = "USBPHYRST", bits = "16", description = "USB transceiver reset" },
+    { name = "USB", bits = "25:24", description = "set for USB" },
+    { name = "SENRST", bits = "26", description = "sensor clock restart: cleared, then set" },
+    { name = "USB27", bits = "27", description = "cleared for USB" },
+    { name = "SPI0DIV", bits = "31:28", description = "flash; 1 and 3 both read it" },
+]
+
+[[peripheral.register]]
+number = 0x887c
+name = "LCDDIV"
+description = "Screen bus divider: (n - 1) << 2"
+known = "F"
+
+[[peripheral]]
+name = "PLL1"
+base = 0x8858
+description = "PLL1, the CPU's clock"
+
+[[peripheral.register]]
+number = 0x8858
+name = "CON"
+description = "PLL1 control"
+known = "M, F"
+values = { F144M = 0x1123, F96M = 0x1623, F144M_NOOSC = 0x1163 }
+
+[[peripheral.register]]
+number = 0x885c
+name = "RATE"
+description = "PLL1 rate: twice the frequency in Hz"
+known = "M, F"
+values = { F144M = 0x112a8800, F96M = 0xb71b000, F144M_NOOSC = 0x4650000 }
+
+[[peripheral]]
+name = "PLL2"
+base = 0x8860
+description = "PLL2"
+
+[[peripheral.register]]
+number = 0x8860
+name = "CON"
+description = "PLL2 control"
+known = "F"
+
+[[peripheral.register]]
+number = 0x8864
+name = "RATE"
+description = "PLL2 rate"
+known = "F"
+
+[[peripheral]]
+name = "PWR"
+base = 0x8868
+description = "Analog supplies and analog stages of the chip"
+
+[[peripheral.register]]
+number = 0x8868
+name = "CON0"
+description = "Analog supplies: supply outputs 0, 1 and 3"
+known = "F, M"
+fields = [
+    { name = "OUT0LVL", bits = "4:0", description = "supply output 0 (the sensors'), voltage" },
+    { name = "OUT0EN", bits = "5", description = "supply output 0 on" },
+    { name = "OUT1LVL", bits = "11:7", description = "supply output 1, voltage" },
+    { name = "OUT1EN", bits = "12", description = "supply output 1 on" },
+    { name = "OUT3LVL", bits = "14:13", description = "supply output 3, level: 2" },
+    { name = "OUT3EN", bits = "15", description = "supply output 3 on: the ADC's reference" },
+    { name = "TRIM", bits = "20:16", description = "trim from the third factory word" },
+]
+
+[[peripheral.register]]
+number = 0x886c
+name = "CON1"
+description = "Analog supplies of the screen's reset and of sound"
+known = "F, ?"
+fields = [
+    { name = "OUT2EN", bits = "10", description = "supply output 2: the screen's reset" },
+]
+
+[[peripheral.register]]
+number = 0x8870
+name = "CON2"
+description = "Sound's analog stage, switched on in steps"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x8874
+name = "CON3"
+description = "Loudspeaker's amplifier, screen's reset"
+known = "F, M"
+fields = [
+    { name = "AMP", bits = "7:0", description = "the loudspeaker's amplifier", values = { OFF = 0, ON = 0xbb } },
+    { name = "LCDRST", bits = "8", description = "pulls the screen's reset low" },
+    { name = "AUD", bits = "9", description = "set with sound" },
+]
+
+[[peripheral]]
+name = "RST"
+base = 0x8880
+description = "Resets of peripherals"
+
+[[peripheral.register]]
+number = 0x8880
+name = "CON0"
+description = "Resets, 0 = held in reset"
+known = "F"
+fields = [
+    { name = "JPEG1", bits = "1", description = "second JPEG peripheral" },
+    { name = "JPEG0", bits = "2", description = "JPEG peripheral" },
+    { name = "ROT", bits = "3", description = "rotation engine" },
+    { name = "RLE", bits = "4", description = "run-length encoder" },
+]
+
+[[peripheral.register]]
+number = 0x8884
+name = "CON1"
+description = "Probably the reset of the PSRAM's controller"
+known = "F, I"
+fields = [
+    { name = "PSRAM", bits = "0", description = "cleared then set before the PSRAM is started" },
+]
+
+[[peripheral]]
+name = "PMIC"
+base = 0x88e0
+description = "The bus to the PMIC, with its clock events"
+
+[[peripheral.register]]
+number = 0x88e0
+name = "CON"
+description = "PMIC bus, control"
+known = "F, M"
+fields = [
+    { name = "SEC", bits = "0", description = "a second has passed" },
+    { name = "ALARM", bits = "1", description = "the alarm has come" },
+    { name = "BUSY", bits = "3", description = "busy" },
+    { name = "EN", bits = "6", description = "on" },
+    { name = "SEL", bits = "8", description = "select" },
+    { name = "SECIE", bits = "9", description = "interrupt each second" },
+    { name = "ALARMIE", bits = "10", description = "interrupt at the alarm" },
+    { name = "EXTPWR", bits = "21", description = "external power is there" },
+]
+
+[[peripheral.register]]
+number = 0x88e4
+name = "CPND"
+description = "PMIC bus, acknowledge: 1 written clears bit 0, 1 or 2 of PMIC_CON"
+known = "F"
+
+[[peripheral.register]]
+number = 0x88ec
+name = "DATA"
+description = "PMIC bus, data: writing sends a byte, then it holds the byte received"
+known = "F, M"
+
+[[peripheral]]
+name = "DMA0"
+base = 0x8900
+type = "DMA"
+
+[[peripheral]]
+name = "DMA1"
+base = 0x8910
+type = "DMA"
+
+[[peripheral]]
+name = "DMA2"
+base = 0x8920
+type = "DMA"
+
+[[peripheral]]
+name = "ROT"
+base = 0x898c
+description = "Rotation engine, line 23"
+
+[[peripheral.register]]
+number = 0x898c
+name = "CON"
+description = "Rotation engine, control"
+known = "F, M"
+fields = [
+    { name = "EN", bits = "0", description = "on" },
+    { name = "ONEPLANE", bits = "1", description = "one plane of bytes only" },
+    { name = "IE", bits = "2", description = "interrupt" },
+    { name = "START", bits = "31", description = "start" },
+]
+
+[[peripheral.register]]
+number = 0x8990
+name = "SYADR"
+description = "Source, brightness plane; a multiple of 64"
+known = "F"
+
+[[peripheral.register]]
+number = 0x8994
+name = "SUVADR"
+description = "Source, colour plane; a multiple of 64"
+known = "F"
+
+[[peripheral.register]]
+number = 0x8998
+name = "DYADR"
+description = "Destination, brightness plane; a multiple of 32"
+known = "F"
+
+[[peripheral.register]]
+number = 0x899c
+name = "DUVADR"
+description = "Destination, colour plane; a multiple of 32"
+known = "F"
+
+[[peripheral.register]]
+number = 0x89a0
+name = "SIZE"
+description = "(height - 1) << 16, width - 1 of the source"
+known = "F"
+
+[[peripheral.register]]
+number = 0x89a4
+name = "STRIDE"
+description = "Bytes from line to line, divided by 4: destination << 16, source"
+known = "F"
+
+[[peripheral.register]]
+number = 0x89a8
+name = "PND"
+description = "Done; written back to acknowledge"
+known = "F"
+fields = [
+    { name = "DONE", bits = "0", description = "done; write 1 to acknowledge" },
+]
+
+[[peripheral]]
+name = "SPI0"
+base = 0x9000
+description = "Flash SPI"
+
+[[peripheral.register]]
+number = 0x9000
+name = "CON"
+description = "Control"
+known = "M, F"
+fields = [
+    { name = "EN", bits = "0", description = "on" },
+    { name = "DMA", bits = "1", description = "DMA" },
+    { name = "CHECK", bits = "4", description = "SPI0_260 takes a check value of what is read" },
+    { name = "KEY", bits = "5", description = "the key counts" },
+    { name = "RX", bits = "7", description = "receive" },
+    { name = "DESEL", bits = "14", description = "deselect the chip" },
+]
+
+[[peripheral.register]]
+number = 0x9004
+dim = 2
+description = "Written 0"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x900c
+name = "DMACON"
+description = "DMA mode"
+known = "F"
+values = { READ = 0x85, WRITE = 5 }
+
+[[peripheral.register]]
+number = 0x9244
+name = "START"
+description = "Start of a transfer"
+known = "F, M"
+values = { BYTE = 1, DMA = 2, DMAPREP = 0x20000 }
+
+[[peripheral.register]]
+number = 0x9248
+name = "PND"
+description = "Done"
+known = "F, M"
+fields = [
+    { name = "BYTE", bits = "0", description = "the byte is done" },
+    { name = "DMA", bits = "1", description = "the DMA transfer is done" },
+]
+
+[[peripheral.register]]
+number = 0x924c
+name = "BAUD"
+description = "Divider: 36 MHz / f - 1"
+known = "F"
+
+[[peripheral.register]]
+number = 0x9250
+name = "DATA"
+description = "Data, one byte"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0x9254
+name = "DMALEN"
+description = "DMA: words less one"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0x9258
+name = "DMAADR"
+description = "DMA: address in RAM"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0x925c
+description = "DMA: 0x06000000 written before each transfer"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x9260
+description = "16-bit check value (a CRC, I) of what the flash sends while bit 4 of 0x9000 is set; ffff to start (0x103b34, compared at 0x1006e8)"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x9264
+name = "KEYFB"
+description = "Key feedback: the polynomial of the sequence that changes what is read"
+known = "M"
+
+[[peripheral.register]]
+number = 0x9268
+name = "KEY"
+description = "Key state: moves on with each word or byte while KEY of SPI0_CON is set; 0 changes nothing"
+known = "M"
+
+[[peripheral.register]]
+number = 0x926c
+dim = 2
+description = "Written 0fffffff at the set-up"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x9274
+dim = 3
+description = "Written 0 at the set-up; the ROM writes the first two for a DMA (0x101220)"
+known = "F, ?"
+
+[[peripheral]]
+name = "SPI1"
+base = 0x9010
+description = "Second SPI"
+
+[[peripheral.register]]
+number = 0x9010
+name = "CON"
+description = "Second SPI, control"
+known = "F"
+fields = [
+    { name = "EN", bits = "0", description = "on" },
+    { name = "RX", bits = "5", description = "receive" },
+    { name = "DONE", bits = "7", description = "done" },
+]
+
+[[peripheral.register]]
+number = 0x9014
+name = "DATA"
+description = "Second SPI, data"
+known = "F"
+
+[[peripheral.register]]
+number = 0x9018
+name = "BAUD"
+description = "Second SPI, divider: CPU clock / (2 f) - 1"
+known = "F"
+
+[[peripheral.register]]
+number = 0x901c
+name = "DMALEN"
+description = "Second SPI, words of DMA less one; the write starts it"
+known = "F"
+
+[[peripheral.register]]
+number = 0x9020
+name = "DMAADR"
+description = "Second SPI, address of DMA"
+known = "F"
+
+[[peripheral]]
+name = "PAR"
+base = 0x9024
+description = "Parallel output, line 26"
+
+[[peripheral.register]]
+number = 0x9024
+name = "CON"
+description = "Parallel output, control"
+known = "F"
+
+[[peripheral.register]]
+number = 0x9028
+name = "DATA"
+description = "Parallel output, value"
+known = "F"
+
+[[peripheral.register]]
+number = 0x902c
+name = "BAUD"
+description = "Parallel output, divider"
+known = "F"
+
+[[peripheral.register]]
+number = 0x9030
+name = "PND"
+description = "Parallel output, done and its acknowledge"
+known = "F"
+fields = [
+    { name = "DONE", bits = "0", description = "done; written to acknowledge" },
+]
+
+[[peripheral.register]]
+number = 0x9034
+name = "RDATA"
+description = "Parallel output, what was read"
+known = "F"
+
+[[peripheral.register]]
+number = 0x9038
+name = "DMALEN"
+description = "Parallel output, words of DMA; the write starts it"
+known = "F"
+
+[[peripheral.register]]
+number = 0x903c
+name = "DMAADR"
+description = "Parallel output, address of DMA"
+known = "F"
+
+[[peripheral]]
+name = "UART0"
+base = 0x9080
+description = "UART"
+
+[[peripheral.register]]
+number = 0x9080
+name = "CON"
+description = "UART control"
+known = "F"
+fields = [
+    { name = "EN", bits = "4", description = "on" },
+]
+
+[[peripheral.register]]
+number = 0x9084
+name = "BAUD"
+description = "UART divider: CPU clock / rate - 1"
+access = "w"
+known = "M, F"
+
+[[peripheral.register]]
+number = 0x9088
+name = "DATA"
+description = "UART data: write to send, read what came"
+known = "F"
+
+[[peripheral.register]]
+number = 0x908c
+name = "STA"
+description = "UART status"
+known = "F"
+fields = [
+    { name = "RX", bits = "0", description = "read: a byte has come" },
+    { name = "TX", bits = "1", description = "read: the byte is sent" },
+    { name = "CLRTX", bits = "0", description = "written 1: acknowledge TX", overlaps = true },
+    { name = "CLRRX", bits = "4", description = "written 1: acknowledge RX" },
+]
+
+[[peripheral]]
+name = "I2C0"
+base = 0x9090
+type = "I2C"
+
+[[peripheral]]
+name = "I2C1"
+base = 0x90cc
+type = "I2C"
+known = "F"
+
+[[peripheral]]
+name = "MIC"
+base = 0x9100
+description = "Microphone, line 18"
+
+[[peripheral.register]]
+number = 0x9100
+name = "CON"
+description = "Microphone control"
+known = "F, M"
+fields = [
+    { name = "REC", bits = "0", description = "record" },
+    { name = "ANA", bits = "1", description = "analog part on" },
+    { name = "RATE", bits = "21:16", description = "the rate", values = { F16K = 0x17, F32K = 0xb } },
+]
+
+[[peripheral.register]]
+number = 0x9104
+description = "Microphone: written 007c0002"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x9108
+name = "ADR"
+description = "Microphone: address of the next block"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0x910c
+name = "LEN"
+description = "Microphone: words of the next block, less one"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0x9110
+name = "GAIN0"
+description = "Microphone: 780a0000 + a gain"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0x9114
+name = "STA"
+description = "Microphone status"
+known = "F, M"
+fields = [
+    { name = "FULL", bits = "0", description = "block full" },
+    { name = "HALF", bits = "1", description = "block half full" },
+    { name = "READY", bits = "2", description = "the microphone is ready to start" },
+    { name = "CLRFULL", bits = "8", description = "written 1: acknowledge FULL" },
+    { name = "CLRHALF", bits = "9", description = "written 1: acknowledge HALF" },
+    { name = "CLRREADY", bits = "10", description = "written 1: acknowledge READY" },
+]
+
+[[peripheral.register]]
+number = 0x9118
+name = "GAIN1"
+description = "Microphone: gains"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0x911c
+description = "Microphone: written 0x40003000"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x9120
+description = "Microphone: written 0x01007800"
+known = "F, ?"
+
+[[peripheral]]
+name = "SPK"
+base = 0x9140
+description = "Loudspeaker, line 6"
+
+[[peripheral.register]]
+number = 0x9140
+name = "CON"
+description = "Loudspeaker mode"
+known = "F"
+values = { PLAY = 0x202c, IDLE = 0x10020 }
+
+[[peripheral.register]]
+number = 0x9144
+name = "LEN"
+description = "Loudspeaker: words of the next block, less one"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0x9148
+name = "ADR"
+description = "Loudspeaker: address of the next block"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0x914c
+name = "CMD"
+description = "Loudspeaker: start, stop and acknowledge"
+known = "F, M"
+values = { START = 8, STOP = 7 }
+
+[[peripheral.register]]
+number = 0x9150
+name = "STA"
+description = "Loudspeaker status"
+known = "F, M"
+fields = [
+    { name = "EMPTY", bits = "2", description = "nothing left to play" },
+]
+
+[[peripheral.register]]
+number = 0x9158
+name = "CNT"
+description = "Loudspeaker: samples of the next block; reads as the samples left"
+known = "F, M"
+
+[[peripheral]]
+name = "CODEC"
+base = 0x915c
+description = "The codec's registers, reached through two of the chip's"
+
+[[peripheral.register]]
+number = 0x915c
+name = "CMD"
+description = "Codec's registers: a read or a write of one"
+known = "F, M"
+fields = [
+    { name = "VALUE", bits = "23:0", description = "value" },
+    { name = "REG", bits = "29:24", description = "number of the register" },
+    { name = "WRITE", bits = "30", description = "write" },
+    { name = "BUSY", bits = "31", description = "busy" },
+]
+
+[[peripheral.register]]
+number = 0x9160
+name = "RDATA"
+description = "Value read from the codec"
+known = "F, M"
+
+[[peripheral]]
+name = "ADC"
+base = 0x9170
+description = "ADC"
+
+[[peripheral.register]]
+number = 0x9170
+name = "CON"
+description = "ADC control"
+known = "M, F"
+fields = [
+    { name = "CH", bits = "3:0", description = "channel" },
+    { name = "EN", bits = "4", description = "on" },
+    { name = "BUSY", bits = "6", description = "busy" },
+    { name = "START", bits = "7", description = "start, when it goes up" },
+    { name = "NEXTCH", bits = "11:8", description = "the channel after this conversion, if NEXT is set" },
+    { name = "NEXT", bits = "12", description = "take NEXTCH when the conversion ends" },
+]
+
+[[peripheral.register]]
+number = 0x9174
+name = "BAUD"
+description = "ADC divider: CPU clock / (2 f) - 1"
+access = "w"
+known = "F"
+
+[[peripheral.register]]
+number = 0x9178
+name = "DATA"
+description = "ADC result, 10 bits"
+known = "M"
+
+[[peripheral]]
+name = "ARB"
+base = 0x9280
+description = "Order of access to the PSRAM (inferred): a priority and a limit for each of twelve users"
+
+[[peripheral.register]]
+number = 0x9280
+description = "One bit for each of the same users? Bit 12 is set for the SD card (sd.md)"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x92a4
+description = "One user each: 31:16 a limit, 15:8 a code of its own (0x10–0x1e), 7:3 a priority, 0 on"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x92b4
+dim = 2
+description = "One user each: 31:16 a limit, 15:8 a code of its own (0x10–0x1e), 7:3 a priority, 0 on"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x92c0
+dim = 9
+description = "One user each: 31:16 a limit, 15:8 a code of its own (0x10–0x1e), 7:3 a priority, 0 on"
+known = "F, ?"
+
+[[peripheral]]
+name = "TMR0"
+base = 0x9800
+type = "TMR"
+
+[[peripheral]]
+name = "TMR1"
+base = 0x9810
+type = "TMR"
+
+[[peripheral]]
+name = "TMR2"
+base = 0x9820
+type = "TMR"
+
+[[peripheral]]
+name = "TMR3"
+base = 0x9830
+type = "TMR"
+
+[[peripheral]]
+name = "TMR0_STA"
+base = 0x98a8
+type = "TMRSTA"
+
+[[peripheral]]
+name = "TMR1_STA"
+base = 0x98ac
+type = "TMRSTA"
+
+[[peripheral]]
+name = "TMR2_STA"
+base = 0x98b0
+type = "TMRSTA"
+
+[[peripheral]]
+name = "TMR3_STA"
+base = 0x98b4
+type = "TMRSTA"
+
+[[peripheral]]
+name = "FRC"
+base = 0x9900
+description = "Free-running counter"
+
+[[peripheral.register]]
+number = 0x9900
+name = "CON"
+description = "Free-running counter, control"
+known = "F"
+values = { RUN = 0x42, STOP = 0x40 }
+
+[[peripheral.register]]
+number = 0x9904
+name = "PR"
+description = "Free-running counter: limit"
+known = "F"
+
+[[peripheral.register]]
+number = 0x9908
+name = "CNT"
+description = "Free-running counter: count, 32 bits"
+known = "F, I"
+
+[[peripheral]]
+name = "USBPHY"
+base = 0x9840
+description = "USB transceiver"
+
+[[peripheral.register]]
+number = 0x9840
+name = "CON"
+description = "Transceiver control: many bits, set in steps"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x9870
+description = "Transceiver: 31:30 = 2 (ROM 0x105ecc)"
+known = "F, ?"
+
+[[peripheral]]
+name = "USBEP"
+base = 0x9844
+description = "USB: the endpoints' packets in the packet RAM"
+
+[[peripheral.register]]
+number = 0x9844
+name = "PKT"
+description = "Packet to send; read: which of the two buffers is next"
+known = "O, F"
+fields = [
+    { name = "LEN", bits = "12:0", description = "length of the packet to send" },
+]
+
+[[peripheral.register]]
+number = 0x984c
+name = "ADR0"
+description = "Endpoint 0: address of its packets"
+known = "F, O"
+
+[[peripheral.register]]
+number = 0x9850
+name = "TXADR1"
+description = "Endpoint 1: address of the packets to the computer"
+known = "F, O"
+
+[[peripheral.register]]
+number = 0x9854
+name = "RXADR1"
+description = "Endpoint 1: address of the packets from the computer"
+known = "F, O"
+
+[[peripheral.register]]
+number = 0x9858
+name = "TXADR2"
+description = "Endpoint 2: address of the packets to the computer"
+known = "F, O"
+
+[[peripheral.register]]
+number = 0x9860
+name = "TXADR3"
+description = "Endpoint 3: address of the packets to the computer"
+known = "F, O"
+
+[[peripheral.register]]
+number = 0x9868
+name = "TXADR4"
+description = "Endpoint 4: address of the packets to the computer"
+known = "F, O"
+
+[[peripheral]]
+name = "SD"
+base = 0x9880
+description = "SD card"
+
+[[peripheral.register]]
+number = 0x9880
+name = "CON"
+description = "Control and state"
+known = "F, M"
+fields = [
+    { name = "EN", bits = "0", description = "on" },
+    { name = "BUSYWATCH", bits = "1", description = "watch whether the card is busy" },
+    { name = "WIDE", bits = "2", description = "four data lines" },
+    { name = "ERR11", bits = "11", description = "read: a transfer error" },
+    { name = "DATADONE", bits = "15", description = "read: data done" },
+    { name = "ERR16", bits = "16", description = "read: a transfer error" },
+    { name = "CMDDONE", bits = "17", description = "read: command done" },
+    { name = "NOREPLY", bits = "19", description = "read: no reply" },
+    { name = "READY", bits = "20", description = "read: card ready" },
+    { name = "STATE", bits = "22:21", description = "read: 2 = sector taken" },
+]
+
+[[peripheral.register]]
+number = 0x9884
+name = "EVENT"
+description = "Event: sends a command, receives data, acknowledges"
+known = "F, M"
+fields = [
+    { name = "SEND", bits = "2:0", description = "written: sends the command", values = { SHORT = 1, NONE = 2, LONG = 3, SHORTBUSY = 5 } },
+    { name = "RECV", bits = "4", description = "written: receives data" },
+    { name = "CLRDATA", bits = "15", description = "written 1: acknowledge DATADONE" },
+    { name = "CLRCMD", bits = "17", description = "written 1: acknowledge CMDDONE" },
+]
+
+[[peripheral.register]]
+number = 0x9888
+name = "BAUD"
+description = "Divider, 8 bits: CPU clock / f - 1"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0x988c
+name = "REPLYADR"
+description = "Address of a long reply"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0x9890
+name = "DMAADR"
+description = "DMA: address in RAM"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0x9894
+name = "DMALEN"
+description = "DMA: bytes; 0 at the end of a transfer"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0x9898
+name = "CMD"
+description = "Command: number + 0x40"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0x989c
+name = "ARG"
+description = "Argument; then the short reply"
+known = "F, M"
+
+[[peripheral]]
+name = "RAMSET"
+base = 0x98c0
+description = "Set-up of a RAM chip by the BootROM"
+
+[[peripheral.register]]
+number = 0x98c0
+description = "Set-up of a RAM chip (0x103d94): control, from the caller's record, then bit 7"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0x98c4
+description = "The same: commands 0x11, 0x16, 0x13, 0x12 one after the other; bit 6 done"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x98c8
+description = "The same: from the caller's record"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0x98cc
+description = "The same: a word that goes with command 0x13"
+known = "F, ?"
+
+[[peripheral]]
+name = "FACT"
+base = 0x9940
+description = "Factory words (probably eFuse)"
+
+[[peripheral.register]]
+number = 0x9940
+name = "DATA"
+description = "Factory words: write 0, wait for DONE of FACT_CON, read a word"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0x9944
+name = "CON"
+description = "Factory words, control"
+known = "F, I"
+fields = [
+    { name = "EN", bits = "0", description = "on" },
+    { name = "DONE", bits = "3", description = "done" },
+]
+
+[[peripheral.register]]
+number = 0x9948
+name = "BAUD"
+description = "Factory words: divider"
+known = "F, I"
+
+[[peripheral]]
+name = "USB0"
+base = 0xa000
+description = "USB controller, a Mentor MUSB: byte register n of its manual is at 0xa000 + 4 n; the names are the manual's"
+
+[[peripheral.register]]
+number = 0xa000
+name = "FADDR"
+description = "FADDR: the address the computer gave"
+known = "O, F"
+
+[[peripheral.register]]
+number = 0xa004
+name = "POWER"
+description = "POWER"
+known = "M, F"
+fields = [
+    { name = "HSMODE", bits = "4", description = "high speed is on" },
+    { name = "HSEN", bits = "5", description = "high speed allowed" },
+    { name = "SOFTCONN", bits = "6", description = "connect" },
+]
+
+[[peripheral.register]]
+number = 0xa008
+name = "INTRTX"
+description = "INTRTX: bit n, endpoint n has sent; bit 0 endpoint 0"
+known = "O, F"
+
+[[peripheral.register]]
+number = 0xa010
+name = "INTRRX"
+description = "INTRRX: bit n, endpoint n has received"
+known = "O, F"
+
+[[peripheral.register]]
+number = 0xa018
+name = "INTRTXE"
+description = "INTRTXE, low byte: which of INTRTX may interrupt"
+known = "F, G"
+
+[[peripheral.register]]
+number = 0xa01c
+name = "INTRTXEH"
+description = "INTRTXE, high byte"
+known = "F, G"
+
+[[peripheral.register]]
+number = 0xa020
+name = "INTRRXE"
+description = "INTRRXE, low byte: which of INTRRX may interrupt"
+known = "F, G"
+
+[[peripheral.register]]
+number = 0xa024
+name = "INTRRXEH"
+description = "INTRRXE, high byte"
+known = "F, G"
+
+[[peripheral.register]]
+number = 0xa028
+name = "INTRUSB"
+description = "INTRUSB"
+known = "F, G"
+fields = [
+    { name = "SUSPEND", bits = "0", description = "suspend" },
+    { name = "RESUME", bits = "1", description = "resume" },
+    { name = "RESET", bits = "2", description = "reset" },
+]
+
+[[peripheral.register]]
+number = 0xa02c
+name = "INTRUSBE"
+description = "INTRUSBE: which of INTRUSB may interrupt"
+known = "F, G"
+
+[[peripheral.register]]
+number = 0xa038
+name = "INDEX"
+description = "INDEX: the endpoint chosen"
+known = "F, O"
+
+[[peripheral.register]]
+number = 0xa03c
+name = "TESTMODE"
+description = "TESTMODE"
+known = "F, G"
+
+[[peripheral.register]]
+number = 0xa040
+name = "TXMAXP"
+description = "TXMAXP, low byte: largest packet to send"
+known = "F, O"
+
+[[peripheral.register]]
+number = 0xa044
+name = "TXMAXPH"
+description = "TXMAXP, high byte"
+known = "F, O"
+
+[[peripheral.register]]
+number = 0xa048
+name = "TXCSRL"
+description = "TXCSRL, or CSR0 with endpoint 0"
+known = "F, O"
+
+[[peripheral.register]]
+number = 0xa04c
+name = "TXCSRH"
+description = "TXCSRH"
+known = "F, O"
+fields = [
+    { name = "MODE", bits = "5", description = "send" },
+    { name = "ISO", bits = "6", description = "isochronous" },
+]
+
+[[peripheral.register]]
+number = 0xa050
+name = "RXMAXP"
+description = "RXMAXP, low byte: largest packet to receive"
+known = "F, O"
+
+[[peripheral.register]]
+number = 0xa054
+name = "RXMAXPH"
+description = "RXMAXP, high byte"
+known = "F, O"
+
+[[peripheral.register]]
+number = 0xa058
+name = "RXCSRL"
+description = "RXCSRL"
+known = "F, O"
+fields = [
+    { name = "RXPKTRDY", bits = "0", description = "a packet is there" },
+    { name = "FLUSHFIFO", bits = "4", description = "drop it" },
+    { name = "SENDSTALL", bits = "5", description = "stall" },
+    { name = "CLRDATATOG", bits = "7", description = "count from DATA0" },
+]
+
+[[peripheral.register]]
+number = 0xa05c
+name = "RXCSRH"
+description = "RXCSRH"
+known = "F, G"
+
+[[peripheral.register]]
+number = 0xa060
+name = "RXCOUNT"
+description = "RXCOUNT, low byte: bytes received"
+known = "F, O"
+
+[[peripheral.register]]
+number = 0xa064
+name = "RXCOUNTH"
+description = "RXCOUNT, high byte"
+known = "F, O"
+
+[[peripheral.register]]
+number = 0xa080
+name = "FIFO0"
+description = "Endpoint 0's data, byte by byte"
+known = "O"
+
+[[peripheral.register]]
+number = 0xa180
+description = "3 is written once at the start of the cameras as sold"
+known = "F, G, ?"
+
+[[peripheral]]
+name = "LCD"
+base = 0xa800
+description = "Screen controller, line 4"
+
+[[peripheral.register]]
+number = 0xa800
+name = "CON"
+description = "Control"
+known = "F, M"
+fields = [
+    { name = "EN", bits = "0", description = "on" },
+    { name = "SEND", bits = "1", description = "send the frame" },
+    { name = "USE", bits = "4", description = "on during use" },
+    { name = "TE", bits = "5", description = "wait for the tearing-effect (TE) line" },
+    { name = "TEOPT", bits = "6", description = "another option of the TE line" },
+]
+
+[[peripheral.register]]
+number = 0xa804
+name = "PND"
+description = "Events: what happened, their acknowledge and their interrupt enable"
+known = "F, M"
+fields = [
+    { name = "FRAME", bits = "3", description = "event 3: the frame is sent" },
+    { name = "TE", bits = "4", description = "event 4: the TE line went up" },
+    { name = "ERR", bits = "7", description = "an error: the compositor stopped before it had given all the pixels" },
+    { name = "CLRFRAME", bits = "11", description = "written 1: acknowledge FRAME" },
+    { name = "CLRTE", bits = "12", description = "written 1: acknowledge TE" },
+    { name = "CLRERR", bits = "15", description = "written 1: acknowledge ERR" },
+    { name = "FRAMEIE", bits = "19", description = "FRAME may interrupt" },
+    { name = "TEIE", bits = "20", description = "TE may interrupt" },
+    { name = "B23", bits = "23", description = "set in every value written" },
+    { name = "READY", bits = "31", description = "ready for the next byte" },
+]
+
+[[peripheral.register]]
+number = 0xa808
+name = "PULSE"
+description = "Bus pulse length less one"
+known = "F"
+
+[[peripheral.register]]
+number = 0xa80c
+description = "Polarities and options; 0x44 here"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xa810
+description = "Which data lines count (low 24 bits, ff) and options (31:24, 0x09)"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xa814
+dim = 10
+description = "Written 0 here"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xa840
+name = "WIDTH"
+description = "Width"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xa844
+name = "HEIGHT"
+description = "Height"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xa848
+name = "WIDTHM1"
+description = "Width - 1"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xa84c
+name = "HEIGHTM1"
+description = "Height - 1"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xa854
+name = "LEN"
+description = "Bytes to send, less one"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xa858
+name = "DATA"
+description = "One byte to the panel; wait for READY of LCD_PND after"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xa85c
+name = "PACK"
+description = "How a pixel is cut into bytes"
+known = "F, M"
+values = { RGB565 = 0x2100008 }
+fields = [
+    { name = "INV", bits = "31", description = "inverts" },
+]
+
+[[peripheral.register]]
+number = 0xa860
+dim = 2
+description = "Written 0 here"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xa868
+dim = 2
+description = "More of the cutting: 0 here"
+known = "F, ?"
+
+[[peripheral]]
+name = "DVP"
+base = 0xb000
+description = "Sensor input (camera interface, DVP), line 14"
+
+[[peripheral.register]]
+number = 0xb000
+name = "CON"
+description = "Control"
+known = "F, M"
+fields = [
+    { name = "EN", bits = "0", description = "on" },
+]
+
+[[peripheral.register]]
+number = 0xb004
+name = "PARTS"
+description = "Parts on"
+known = "F"
+fields = [
+    { name = "SWIN", bits = "16", description = "window of the smaller picture" },
+    { name = "SCALER", bits = "17", description = "scaler" },
+]
+
+[[peripheral.register]]
+number = 0xb008
+name = "UPD"
+description = "Take the settings"
+known = "F, M"
+fields = [
+    { name = "TAKE", bits = "19", description = "written: take the settings; reads 0 once they are taken" },
+]
+
+[[peripheral.register]]
+number = 0xb00c
+name = "PND"
+description = "Events; writing 1 acknowledges"
+known = "F, M"
+fields = [
+    { name = "RAW", bits = "0", description = "raw picture done" },
+    { name = "SCALED", bits = "1", description = "scaled picture done" },
+    { name = "FRAME", bits = "3", description = "frame start" },
+]
+
+[[peripheral.register]]
+number = 0xb014
+name = "IE"
+description = "Events that may interrupt"
+known = "F, M"
+fields = [
+    { name = "ALL", bits = "31", description = "all of them" },
+]
+
+[[peripheral.register]]
+number = 0xb018
+name = "XFER"
+description = "Transfers on"
+known = "F, M"
+fields = [
+    { name = "SCALED", bits = "18", description = "the next scaled picture" },
+    { name = "SCALEDONCE", bits = "21", description = "SCALED is needed each time" },
+]
+
+[[peripheral.register]]
+number = 0xb01c
+name = "SIZE"
+description = "(height - 1) << 16, width - 1 of the sensor's picture"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xb020
+name = "WINSTART"
+description = "Window: start"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb024
+name = "WINEND"
+description = "Window: end"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb028
+name = "SWINX"
+description = "Window of a smaller picture, x"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb02c
+name = "SWINY"
+description = "Window of a smaller picture, y"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb030
+name = "SCAX"
+description = "Part to scale, x: end << 16, start"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xb034
+name = "SCAY"
+description = "Part to scale, y: end << 16, start"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xb038
+dim = 2
+description = "Second reduction, x and y"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xb040
+name = "RAW1ADR0"
+description = "Raw picture, second set: first address"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb044
+name = "RAW1ADR1"
+description = "Raw picture, second set: second address"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb048
+name = "RAW1STRIDE"
+description = "Raw picture, second set: bytes in a line"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb04c
+name = "RAW1LEN"
+description = "Raw picture, second set: bytes in all"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb050
+name = "RAW0ADR0"
+description = "Raw picture, first set: first address"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb054
+name = "RAW0ADR1"
+description = "Raw picture, first set: second address"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb058
+name = "RAW0STRIDE"
+description = "Raw picture, first set: bytes in a line"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb05c
+name = "RAW0LEN"
+description = "Raw picture, first set: bytes in all"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb060
+name = "YADR"
+description = "Scaled picture: address of brightness"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xb064
+name = "UVADR"
+description = "Scaled picture: address of colour"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xb068
+name = "STRIDE"
+description = "Bytes from line to line of the scaled picture"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xb070
+description = "Written by code of the raw picture path"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xb180
+name = "SCASIZE"
+description = "height << 16, width of the scaled picture"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xb184
+name = "XSCALE"
+description = "Ratio, x: (source << 16) / (target / 2)"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xb188
+name = "YSCALE"
+description = "Ratio, y: (source << 16) / (target / 2)"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xb18c
+name = "COEF%s"
+dim = 24
+description = "The scaler's 24 filter words"
+known = "F, M"
+
+[[peripheral]]
+name = "JPEG1"
+base = 0xb800
+description = "Second JPEG peripheral, line 16; the names are those of the first one, whose places its first registers have"
+
+[[peripheral.register]]
+number = 0xb800
+name = "CON1"
+description = "Control"
+known = "F"
+fields = [
+    { name = "START", bits = "8", description = "start" },
+    { name = "STOP", bits = "9", description = "stop" },
+    { name = "MODE", bits = "20:19", description = "mode" },
+    { name = "QT", bits = "26:23", description = "number of the quantizer" },
+]
+
+[[peripheral.register]]
+number = 0xb80c
+name = "SIZE0"
+description = "Size of the picture: width << 16, height"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb810
+name = "OBAS"
+description = "Output: start"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb814
+name = "OEND"
+description = "Output: end, with bits 29:28 set"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb818
+name = "OPTR"
+description = "Output: where it is"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xb81c
+name = "OLTA"
+description = "Output: end of the last picture"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xb820
+name = "IBAS"
+description = "Input: brightness"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb824
+name = "IEND"
+description = "Input: colour"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb830
+name = "HCNT"
+description = "Written with the set-up; JPHCNT in the first one"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xb83c
+name = "INTCON"
+description = "Interrupt choice"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb840
+name = "FLG"
+description = "Flags"
+known = "F"
+fields = [
+    { name = "DONE0", bits = "0", description = "done, with DONE" },
+    { name = "DONE", bits = "6", description = "done" },
+]
+
+[[peripheral.register]]
+number = 0xb850
+name = "TINF"
+description = "Overlays burnt into the picture: colours and on"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xb854
+name = "T%sSIZE"
+dim = 3
+description = "Overlays burnt into the picture: sizes"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xb860
+name = "T%sPOS"
+dim = 3
+description = "Overlays burnt into the picture: places"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xb86c
+name = "T%sBASE"
+dim = 3
+description = "Overlays burnt into the picture: addresses"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xb878
+name = "SIZE1"
+description = "Size after scaling"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb87c
+name = "XSCALE"
+description = "Ratio, x"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb880
+name = "YSCALE"
+description = "Ratio, y"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb884
+name = "COEF%s"
+dim = 8
+description = "The scaler's 40 filter words: the first eight"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb8a4
+name = "ELINECNT"
+description = "A count of lines, as JPELINECNT"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xb8b0
+name = "FLG_CLR"
+description = "Clears flags"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb8c4
+name = "COEF%s"
+dim = 32
+first = 8
+description = "The scaler's 40 filter words: the other 32"
+known = "F"
+
+[[peripheral.register]]
+number = 0xb94c
+dim = 3
+description = "A fourth overlay"
+known = "F, I"
+
+[[peripheral]]
+name = "JPEG0"
+base = 0xc000
+description = "JPEG peripheral, line 22; the names are the maker's, less their JP, from a text of the cameras' original firmware"
+
+[[peripheral.register]]
+number = 0xc000
+name = "CON1"
+description = "JPCON1, control"
+known = "F, M"
+fields = [
+    { name = "EN", bits = "0", description = "on" },
+    { name = "DEC", bits = "5", description = "decode" },
+    { name = "DECSTART", bits = "6", description = "start decoding, with DECSTART2" },
+    { name = "STOP", bits = "7", description = "stop" },
+    { name = "ENCSTART", bits = "8", description = "start encoding" },
+    { name = "VSAMP", bits = "16", description = "vertical colour sampling 1" },
+    { name = "QT", bits = "26:23", description = "quantizer number" },
+    { name = "DECSTART2", bits = "29", description = "start decoding, with DECSTART" },
+]
+
+[[peripheral.register]]
+number = 0xc004
+name = "CON2"
+description = "JPCON2"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xc008
+name = "CON3"
+description = "JPCON3, only printed"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xc00c
+name = "SIZE0"
+description = "JPSIZE0: width << 16, height of the file's picture"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc010
+name = "OBAS"
+description = "JPOBAS, also JPOYADR: encoding, start of the file; decoding, brightness"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc014
+name = "OEND"
+description = "JPOEND, also JPOUVADR: encoding, end of the file with bits 29:28 set; decoding, colour"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc018
+name = "OPTR"
+description = "JPOPTR: where the output is"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc01c
+name = "OLTA"
+description = "JPOLTA: end of the file written, rounded up to 8"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc020
+name = "IBAS"
+description = "JPIBAS, also JPIYADR: decoding, start of the file; encoding, brightness"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc024
+name = "IEND"
+description = "JPIEND, also JPIUVADR: decoding, end of the file (0: none given); encoding, colour"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc028
+name = "IPTR"
+description = "JPIPTR"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc02c
+name = "UBIT"
+description = "JPUBIT: bits to skip in the first word, 0, 8, 16 or 24"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc030
+name = "HCNT"
+description = "JPHCNT"
+known = "F, ?"
+values = { ENC = 0x3000258 }
+
+[[peripheral.register]]
+number = 0xc034
+name = "DRI"
+description = "JPDRI: restart interval"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc038
+name = "BSHADDR"
+description = "JPBSHADDR, only printed"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xc03c
+name = "INTCON"
+description = "JPINTCON"
+known = "F"
+values = { DEC = 0x80000160, ENC = 0x80000055 }
+
+[[peripheral.register]]
+number = 0xc040
+name = "FLG"
+description = "JPFLG, flags"
+known = "F, M"
+values = { DECERR = 0x3120, ENCERR = 0x89 }
+fields = [
+    { name = "DONE", bits = "6", description = "done" },
+]
+
+[[peripheral.register]]
+number = 0xc044
+name = "LS"
+description = "JPLS, only printed"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xc048
+name = "ES"
+description = "JPES, only printed"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xc04c
+name = "COM"
+description = "JPCOM: tables of the three components and vertical sampling"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc050
+name = "TINF"
+description = "JPTINF: colour of the overlays, bit 26 - n overlay n on"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xc054
+name = "T%sSIZE"
+dim = 3
+description = "JPT0SIZE...: sizes of the three overlays"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc060
+name = "T%sPOS"
+dim = 3
+description = "JPT0POS...: places of the three overlays"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc06c
+name = "T%sBASE"
+dim = 3
+description = "JPT0BASE...: addresses of the three overlays"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc078
+name = "SIZE1"
+description = "JPSIZE1: size after scaling"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc07c
+name = "XSCALE"
+description = "JPXSCALE"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc080
+name = "YSCALE"
+description = "JPYSCALE"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc084
+name = "COEF%s"
+dim = 8
+description = "The scaler's 40 filter words: the first eight"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc0a4
+name = "ELINECNT"
+description = "JPELINECNT: lines ready to encode"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xc0a8
+name = "DCXCROP"
+description = "JPDCXCROP, only printed: a crop when decoding"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xc0ac
+name = "DCYCROP"
+description = "JPDCYCROP, only printed: a crop when decoding"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xc0b0
+name = "FLG_CLR"
+description = "JPFLG_CLR: clears flags"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc0b4
+name = "PAUSECNT"
+description = "JPPAUSECNT, only printed"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xc0b8
+name = "DCYBASE"
+description = "JPDCYBASE"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xc0bc
+name = "DCUVBASE"
+description = "JPDCUVBASE"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xc0c0
+name = "DMAOUTX32"
+description = "JPDMAOUTX32: source width << 16, bytes from line to line of the output"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc0c4
+name = "COEF%s"
+dim = 32
+first = 8
+description = "The scaler's 40 filter words: the other 32"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc144
+name = "DCTIMER"
+description = "DCTIMER: a time limit?"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xc148
+name = "DEBLOCK"
+description = "DEBLOCK"
+known = "F, ?"
+
+[[peripheral]]
+name = "COMP"
+base = 0xc800
+description = "Compositor (the display layers), line 21"
+
+[[peripheral.register]]
+number = 0xc800
+name = "CON"
+description = "Control"
+known = "F, M"
+fields = [
+    { name = "EN", bits = "0", description = "on" },
+    { name = "START", bits = "1", description = "start" },
+]
+
+[[peripheral.register]]
+number = 0xc804
+dim = 2
+description = "Written f and 0"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xc80c
+name = "STA"
+description = "State"
+known = "F, M"
+fields = [
+    { name = "DONE", bits = "0", description = "done; cleared by writing 0" },
+]
+
+[[peripheral.register]]
+number = 0xc810
+name = "OSIZE"
+description = "(height - 1) << 16, width - 1 of what goes out"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc814
+name = "BG"
+description = "Background colour, 8 bits each"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc818
+name = "PARTS"
+description = "Parts on"
+known = "F, M, ?"
+values = { PLAIN = 0x52081 }
+fields = [
+    { name = "MAIN", bits = "0", description = "main picture" },
+    { name = "OV0", bits = "1", description = "overlay 0" },
+    { name = "OV1", bits = "2", description = "overlay 1" },
+    { name = "POS", bits = "4", description = "main picture at the place in COMP_BGPOS on a background" },
+    { name = "SCALER", bits = "7", description = "scaler; needed even at 1 to 1" },
+    { name = "ORDER", bits = "10:8", description = "order in which the pixels are read: turns and mirrors" },
+    { name = "ADJ", bits = "13", description = "colour adjustment of COMP_ADJ" },
+    { name = "GAMMA", bits = "14", description = "gamma tables" },
+    { name = "OFMT", bits = "18:15", description = "output format", values = { RGB565 = 0xa } },
+    { name = "MATRIX", bits = "20", description = "the matrix of COMP_MAT0 to COMP_MAT3" },
+]
+
+[[peripheral.register]]
+number = 0xc81c
+description = "Three numbers; 0x707"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xc820
+name = "SIZE"
+description = "(height - 1) << 16, width - 1 of the main picture as it is read from memory"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc824
+name = "POS"
+description = "The main picture's place, y << 16, x"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc828
+name = "YADR"
+description = "The main picture's brightness plane, a multiple of 32; the pixel read first, by the order"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc82c
+name = "YSTRIDE"
+description = "The brightness plane's bytes from line to line, divided by 4"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc830
+name = "UVADR"
+description = "The main picture's colour plane, a multiple of 32; the pixel read first, by the order"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc834
+name = "UVSTRIDE"
+description = "The colour plane's bytes from line to line, divided by 4"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc838
+name = "ADJ"
+description = "Colour adjustment, four fields"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xc83c
+name = "OV0SIZE"
+description = "Overlay 0: size"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc840
+name = "OV0POS"
+description = "Overlay 0: place"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc844
+name = "OV0ADR"
+description = "Overlay 0: address"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc848
+name = "OV0LEN"
+description = "Overlay 0: length"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc84c
+name = "OV1SIZE"
+description = "Overlay 1: size"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc850
+name = "OV1POS"
+description = "Overlay 1: place"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc854
+name = "OV1ADR"
+description = "Overlay 1: address"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc858
+name = "OV1LEN"
+description = "Overlay 1: length"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc85c
+description = "Options of the overlays"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xc860
+name = "BGPOS"
+description = "Place of the main picture on the background"
+known = "F"
+
+[[peripheral.register]]
+number = 0xc864
+dim = 2
+description = "With bit 19 of 0xc818"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xc86c
+name = "MAT%s"
+dim = 4
+description = "A 3 by 3 matrix, with MATRIX of COMP_PARTS"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xc87c
+description = "Only seen read"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xc880
+name = "COEF%s"
+dim = 40
+description = "The scaler's 40 filter words"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc920
+name = "XSCALE"
+description = "Ratio, x: source / target, 0x10000 for 1"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc924
+name = "YSCALE"
+description = "Ratio, y: source / target, 0x10000 for 1"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc928
+name = "SCAISIZE"
+description = "Size before the scaler"
+known = "F, M"
+
+[[peripheral.register]]
+number = 0xc92c
+name = "SCAOSIZE"
+description = "Size after the scaler"
+known = "F, M"
+
+[[peripheral]]
+name = "RLE"
+base = 0xd000
+description = "Run-length encoder, line 27"
+
+[[peripheral.register]]
+number = 0xd000
+name = "SADR"
+description = "Address of the first word of the source, or of the last to read it backwards"
+known = "F"
+
+[[peripheral.register]]
+number = 0xd004
+name = "SLEN"
+description = "Words of the source"
+known = "F"
+
+[[peripheral.register]]
+number = 0xd008
+name = "DADR"
+description = "Destination"
+known = "F"
+
+[[peripheral.register]]
+number = 0xd00c
+name = "DCNT"
+description = "Words written, read at the end"
+known = "F"
+
+[[peripheral.register]]
+number = 0xd010
+name = "DLEN"
+description = "Words the destination has room for"
+known = "F"
+
+[[peripheral.register]]
+number = 0xd014
+name = "PND"
+description = "State; written back to acknowledge"
+known = "F"
+fields = [
+    { name = "DONE", bits = "0", description = "done" },
+    { name = "FAIL", bits = "1", description = "done, a failure" },
+]
+
+[[peripheral.register]]
+number = 0xd018
+name = "CON"
+description = "Control"
+known = "F"
+fields = [
+    { name = "EN", bits = "0", description = "on" },
+    { name = "START", bits = "1", description = "start" },
+    { name = "BACK", bits = "4", description = "direction: read backwards" },
+    { name = "IE", bits = "13:12", description = "interrupts" },
+]
+
+[[peripheral]]
+name = "USB1"
+base = 0xd800
+description = "Second USB controller, line 29"
+
+[[peripheral.register]]
+number = 0xd800
+description = "f0 is written once 0xd804 is ready"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xd804
+description = "Written 1f; bit 3 read as 1: ready"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xd808
+description = "Written 0; the ROM also puts a number there (0x1020c0)"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xd80c
+description = "Bits 12:11 set"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xd810
+description = "Command, with many values (0x104fcc…)"
+known = "F, I, ?"
+
+[[peripheral.register]]
+number = 0xd818
+dim = 3
+description = "Written 0, 0x300, 0x100 at the set-up"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xd834
+description = "State or data, read after a command"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xd840
+description = "Copy of a packet: 0 on, 2 direction (ROM 0x105028)"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xd844
+description = "Bit 0 done"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xd848
+dim = 2
+description = "Two addresses"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xd850
+description = "Length less one; starts it"
+known = "F, I"
+
+[[peripheral]]
+name = "PSRAM"
+base = 0xf800
+description = "PSRAM controller"
+
+[[peripheral.register]]
+number = 0xf800
+name = "START"
+description = "1, written last: starts the controller"
+known = "F"
+
+[[peripheral.register]]
+number = 0xf804
+description = "0x80000001 for the 4 MiB chip"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xf810
+description = "000f0003"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xf818
+name = "CAL"
+description = "Calibration before the set-up"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xf81c
+name = "TIM"
+description = "Two timing numbers from 0 to 255"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xf820
+description = "Set-up values (ram.md); f820 is written only for other kinds of chip"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xf828
+dim = 6
+description = "Set-up values (ram.md); f820 is written only for other kinds of chip"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xf840
+name = "ID%s"
+dim = 3
+description = "What the chip says of itself after the start"
+known = "F, I"
+fields_1 = [
+    { name = "ID", bits = "4:0", description = "0d" },
+]
+fields_2 = [
+    { name = "SIZE", bits = "4:3", description = "size of the chip", values = { S4M = 1, S8M = 2 } },
+]
+
+[[peripheral.register]]
+number = 0xf858
+dim = 2
+description = "0008000b, 0103000c"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xf860
+name = "STA"
+description = "Reads 3 when the start is done"
+known = "F"
+
+[[peripheral.register]]
+number = 0xf864
+dim = 13
+description = "Set-up values (ram.md); f888 and f88c are written only for other kinds of chip"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xf898
+name = "TIMSTA"
+description = "The two timing numbers in force"
+known = "F, I"
+
+[[peripheral.register]]
+number = 0xf8a4
+description = "0"
+known = "F, ?"
+
+[[peripheral.register]]
+number = 0xf8ac
+description = "Bits 14:13 cleared at the end of the start"
+known = "F, ?"

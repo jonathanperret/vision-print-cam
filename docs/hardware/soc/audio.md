@@ -1,57 +1,206 @@
 # Sound
 
-A converter for one loudspeaker and one microphone, each with its DMA, 16 bits, one channel. There is no sound generator: every sound is computed by the CPU into samples. Both work on the camera (M), the loudspeaker at 8, 16 and 32 kHz, the microphone at 16 and 32: [speaker.rs](../../../rust-sdk/jt5295/src/audio/speaker.rs),
-[microphone.rs](../../../rust-sdk/jt5295/src/audio/microphone.rs), what they share in [mod.rs](../../../rust-sdk/jt5295/src/audio/mod.rs). Stock: `0x0202bab0`–`0x0202c6e0` (F). Studied on other cameras: [soc/audio.md](../../../re/soc/audio.md), [soc/microphone.md](../../../re/soc/microphone.md) (O).
+An audio codec (DAC and ADC) for one loudspeaker and one microphone, each with its DMA, 16 bits, one channel. **A sample, both ways, is 16 bits, signed (two's complement, silence is 0), low byte first**, one after the other with nothing between (M: sound computed so plays right, and the microphone's blocks saved as such are right). There is no sound generator: every sound is computed by the CPU into samples. Both work on the camera (M), the loudspeaker at 8, 16 and 32 kHz, the microphone at 16 and 32. They were first studied on other cameras (O).
 
-## Registers of the converter
+## Registers of the codec
 
-They are behind `0x915c`: write number << 24, with bit 30 and the value (24 bits) to write; wait until bit 31 is 0; a value read is in `0x9160`.
+They are behind `CODEC_CMD` (`0x915c`): write number << 24, with bit 30 and the value (24 bits) to write; wait until bit 31 is 0; a value read is in `CODEC_RDATA` (`0x9160`).
 
 | Number | Meaning | Known |
 |---|---|---|
 | 0 | bit 0 on; 7:4 rate | F M |
-| 2 | `80` at the set-up; `10` makes a new volume count | F I |
+| 2 | `0x80` at the set-up; `0x10` makes a new volume count | F I |
 | 3 | volume, 0 to `7fff` | F M |
 | 4 | 7 with each volume | F, ? |
-| 10, 11, 12, 13, 14 | `a014`, `19814`, `19833`, `19833`, `33` | F, ? |
-| 15 | filter: `800000` + i << 18 + coefficient, i from 0 to 26 (table at `0x0206a32c`) | F |
+| 10, 11, 12, 13, 14 | `a014`, `0x19814`, `0x19833`, `0x19833`, `0x33` | F, ? |
+| 15 | filter: `0x800000` + i << 18 + coefficient, i from 0 to 26; the 27 coefficients are below | F M |
 
-Rates, field 7:4 of register 0, from the stock table (`0x0206b2d0`): 0 48000, 1 44100, 2 32000, 4 24000, 5 22050, 6 16000, 8 12000, 9 11025, 10 8000. Those of 2, 6 and 10 were measured (O) with the CPU at 144 MHz.
+Rates, field 7:4 of register 0 (F): 0 48000, 1 44100, 2 32000, 4 24000, 5 22050, 6 16000, 8 12000, 9 11025, 10 8000. Those of 2, 6 and 10 were measured (O) with the CPU at 144 MHz.
+
+**The rates follow the CPU's clock**: at 96 MHz, where a program started over USB runs, each code gives two thirds of its rate. Measured on another camera at 96 MHz (O): code 6 played about 10667 samples a second in place of 16000, and codes 8, 4 and 0 gave 8003, 16006 and 32012, so those three stand for 8, 16 and 32 kHz there. Rate = the table's x CPU clock / 144 MHz fits both clocks (I: the cause was not looked into, and no other clock was tried). Not checked on this camera at 96 MHz.
 
 ## Start
 
-Mask lines 6 and 18; clear bits 9:8 of `0x8848`; `0x884c` 27:24 = `b`; open gates 24 and 30; then in this order: `0x886c` set `0158360f`; `0x8870` = `124`; `0x886c` set `0158260f`; `0x8870` set `24`; `0x886c` clear `c0000200`; `0x8870` set 2, clear `200`, set 1; `0x8874` = `200`; `0x9140` = `10020`;
-then the converter's registers 15, 10 to 14, 2, 0, 3.
+Mask lines 6 and 18; clear bits 9:8 of `CLK_CON0` (`0x8848`); `CLK_CON1` (`0x884c`) 27:24 = `b`; open clock gates 24 and 30; then in this order: `PWR_CON1` (`0x886c`) set `0158360f`; `PWR_CON2` (`0x8870`) = `0x124`; `PWR_CON1` set `0158260f`; `PWR_CON2` set `0x24`; `PWR_CON1` clear `c0000200`; `PWR_CON2` set 2, clear `0x200`, set 1; `PWR_CON3` (`0x8874`) = `0x200`; `SPK_CON` (`0x9140`) = `0x10020`;
+then the codec's registers: 15, 27 times with the coefficients; 10 = `a014`; 11 = `0x19814`; 12 = `0x19833`; 13 = `0x19833`; 14 = `0x33`; 2 = `0x80`; 0 with bit 0 set; 3 = 0.
 
-**Bit 10 of `0x886c` is also this camera's screen reset output**: do not clear it when sound stops.
+The coefficients of the filter, i = 0 first (F: the values the cameras as sold write; M: sound is right with them; what filter they make was not worked out):
+
+```
+0034 7f98 c067   0068 7f2d c0cf   00ce 7e54 c19c
+0196 7c94 c32d   031a 78d7 c634   0603 704f cc06
+0a00 5eda d3ff   11f1 3287 e3e2   19a8 e37a f350
+```
+
+**Bit 10 of `PWR_CON1` (`0x886c`) is also this camera's screen reset output**: do not clear it when sound stops.
+
+### Example: the start
+
+It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, CPU clock 144 MHz as that start-up sets it. The routine `codec_write` and the macro `codec` serve the example of playing too.
+
+```
+    .macro  codec number, value             # a register of the codec = value
+    li      r3, (\number) << 24 | (\value)
+    l.jal   codec_write
+    .endm
+    clrb    PIC_IE, PIC_IE_SPK | PIC_IE_MIC # lines 6 and 18 masked
+    clrb    CLK_CON0, CLK_CON0_AUD
+    field   CLK_CON1, CLK_CON1_AUDDIV, 0x0b000000 # bits 27:24 = b
+    clrb    CLK_GAT0, CLK_GAT0_AUD0 | CLK_GAT0_AUD1 # clock gates 24 and 30
+    setb    PWR_CON1, 0x0158360f
+    wr      PWR_CON2, 0x124
+    setb    PWR_CON1, 0x0158260f
+    setb    PWR_CON2, 0x24
+    clrb    PWR_CON1, 0xc0000200
+    setb    PWR_CON2, 2
+    clrb    PWR_CON2, 0x200
+    setb    PWR_CON2, 1
+    wr      PWR_CON3, PWR_CON3_AUD
+    wr      SPK_CON, SPK_CON_IDLE
+    la      r7, coefficients                # register 15, 27 times: 0x800000 + i << 18 + coefficient
+    l.addi  r8, r0, 0
+1:  l.lwz   r3, 0(r7)
+    l.slli  r4, r8, 18
+    l.or    r3, r3, r4
+    li      r4, 15 << 24 | 0x800000
+    l.or    r3, r3, r4
+    l.jal   codec_write
+    l.addi  r7, r7, 4
+    l.addi  r8, r8, 1
+    l.sfnei r8, 27
+    l.bf    1b
+    codec   10, 0xa014
+    codec   11, 0x19814
+    codec   12, 0x19833
+    codec   13, 0x19833
+    codec   14, 0x33
+    codec   2, 0x80
+    codec   0, 1
+    codec   3, 0
+    l.j     sound_started
+
+codec_write:                                # r3: number << 24 | value
+    l.movhi r4, 0x4000                      # bit 30: write
+    l.or    r3, r3, r4
+    l.mtspr r0, r3, CODEC_CMD
+2:  l.mfspr r3, r0, CODEC_CMD               # until bit 31 is 0
+    l.sfltsi r3, 0
+    l.bf    2b
+    l.jr    r9
+coefficients:
+    .word   0x0034, 0x7f98, 0xc067,  0x0068, 0x7f2d, 0xc0cf,  0x00ce, 0x7e54, 0xc19c
+    .word   0x0196, 0x7c94, 0xc32d,  0x031a, 0x78d7, 0xc634,  0x0603, 0x704f, 0xcc06
+    .word   0x0a00, 0x5eda, 0xd3ff,  0x11f1, 0x3287, 0xe3e2,  0x19a8, 0xe37a, 0xf350
+sound_started:
+```
+
+Run in an emulator of this camera only, before the example of playing below, which gave sound after it; the emulator checks of all this the clock gates and that the 27 coefficients are not all 0. **Not run on a camera.**
 
 ## Playing
 
 1. Rate in register 0; volume.
-2. Low byte of `0x8874` = `bb`: amplifier on. Clear bit 8 of `0x8870`. `0x9140` = `202c`, `0x914c` = 7.
-3. Clean the samples from the cache. `0x9148` = address, `0x9144` = samples / 2 − 1, `0x9158` = samples.
-4. `0x914c` = 8: it plays.
-5. **The next block** can be given at any time while one plays: write the same three registers. `0x9158` adds up, and reads as the samples left; the DMA goes from one block to the next without a gap (M). It holds one waiting block.
-6. At the end bit 2 of `0x9150` is 1; the converter plays 16 more samples. Amplifier off: low byte of `0x8874` = 0.
+2. Low byte of `PWR_CON3` (`0x8874`) = `bb`: amplifier on (see below). Clear bit 8 of `PWR_CON2` (`0x8870`). `SPK_CON` (`0x9140`) = `202c`, `SPK_CMD` (`0x914c`) = 7.
+3. Clean the samples from the cache. `SPK_ADR` (`0x9148`) = address, `SPK_LEN` (`0x9144`) = samples / 2 − 1, `SPK_CNT` (`0x9158`) = samples.
+4. `SPK_CMD` = 8: it plays.
+5. **The next block** can be given at any time while one plays: write the same three registers. `SPK_CNT` adds up, and reads as the samples left; the DMA goes from one block to the next without a gap (M). It holds one waiting block.
+6. At the end bit 2 of `SPK_STA` (`0x9150`) is 1; the codec plays 16 more samples. Amplifier off: low byte of `PWR_CON3` = 0.
 
-Our blocks are 16 to 32768 samples, a multiple of 16, on a multiple of 32 bytes; what the block itself needs is not known.
+**A volume** is four writes to the codec, in this order: register 2 = `0x10`, 3 = the level, 4 = 7, 2 = `0x10` again; then the amplifier byte (F).
+
+**The amplifier byte goes with the volume** (F): each time the cameras as sold set the level (codec register 3, 0 to `7fff`) they write the low byte of `PWR_CON3` (`0x8874`) after it, `bb` for a level above 0 and 0 for level 0; while the codec is set up the whole register is `2bb`. So they never play a level above 0 with the byte at 0, and never a sound with it on at level 0. **Whether the byte at 0 alone silences the loudspeaker was not tried**: it is probably what it is for (I), but no sound was ever played with a level above 0 and the byte at 0.
+
+### Example: a block played
+
+One second of sound: 16000 samples at `0x02100000`, at 16 kHz. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, CPU clock 144 MHz as that start-up sets it (the rate follows it), and [the start above](#example-the-start) done, with its macro `codec`.
+
+```
+    codec   0, 6 << 4 | 1                   # 1: rate code 6, 16000 a second; bit 0 on
+    codec   2, 0x10                         #    the volume: half of the register's range
+    codec   3, 0x4000
+    codec   4, 7
+    codec   2, 0x10
+    field   PWR_CON3, PWR_CON3_AMP, PWR_CON3_AMP_ON # 2: the amplifier on
+    clrb    PWR_CON2, 0x100
+    wr      SPK_CON, SPK_CON_PLAY
+    wr      SPK_CMD, SPK_CMD_STOP
+#   3: here: the samples written back from the data cache (cpu.md)
+    wr      SPK_ADR, 0x02100000
+    wr      SPK_LEN, 16000 / 2 - 1
+    wr      SPK_CNT, 16000
+    wr      SPK_CMD, SPK_CMD_START          # 4: it plays
+#   5: the next block can be given now, with the same three registers
+1:  wait    1                               # 6: until bit 2 of SPK_STA; the wait feeds the watchdog
+    l.mfspr r3, r0, SPK_STA
+    l.andi  r3, r3, SPK_STA_EMPTY
+    l.sfeqi r3, 0
+    l.bf    1b
+    wait    1                               #    16 more samples
+    field   PWR_CON3, PWR_CON3_AMP, 0       #    the amplifier off
+```
+
+Run in an emulator of this camera only: the sound it wrote to a file was the second of 500 Hz that had been stored as samples, at 16000 samples a second, and bit 2 of `SPK_STA` (`0x9150`) came 1.000 s after the start. **Not run on a camera.**
+
+Blocks of 16 to 32768 samples, a multiple of 16, on a multiple of 32 bytes, work (M); what the block itself needs is not known.
 
 - A block given in the first 32 samples or so gives the running one its length: a burst of noise (M).
 - One given in the last 8 may come too late to be joined.
 
 ## Recording
 
-Set `1000`, then `3c1f`, in `0x886c`; `0x9100` = `174000` for 16 kHz, `0b4000` for 32 kHz (O: `5f4000` for 8 kHz); `0x9104` = `007c0002`; `0x9110` = `780a0005`; `0x9118` = `55500000`; `0x9114` = `40000000`; `0x911c` = `40003000`; `0x9120` = `01007800`; `0x9118` = `5553330f`; bit 1 of `0x9100`.
-Give a block; set bit 31 of `0x9114`; wait for its bit 2; `0x9114` = `400`; bit 0 of `0x9100`; `0x9114` = `30000`.
+In `PWR_CON1` (`0x886c`) set `0x1000`, then `281f` (the cameras as sold set `2c1f`: its bit 10 is not the microphone's but [this camera's screen reset line](../camera/screen.md#set-up), which that puts high); `MIC_CON` (`0x9100`) = `0x174000` for 16 kHz, `0b4000` for 32 kHz (O: `5f4000` for 8 kHz), all three with the CPU at 144 MHz; at 96 MHz `0f4000`, `0x074000` and `1f4000` gave 16, 32 and 8 kHz on another camera (O); `MIC_04` (`0x9104`) = `007c0002`; `MIC_GAIN0` (`0x9110`) = `780a0005`; `MIC_GAIN1` (`0x9118`) = `0x55500000`; `MIC_STA` (`0x9114`) = `0x40000000`; `MIC_1C` (`0x911c`) = `0x40003000`; `MIC_20` (`0x9120`) = `0x01007800`; `MIC_GAIN1` = `5553330f`; bit 1 of `MIC_CON`.
+Give a block; set bit 31 of `MIC_STA`; wait for its bit 2, which says **the microphone is ready to start** (it says nothing of the block: nothing was recorded yet); acknowledge it, `MIC_STA` = `0x400`; bit 0 of `MIC_CON`; `MIC_STA` = `0x30000`.
 
-**Giving a block**: `0x9108` = address, `0x910c` = samples / 2 − 1; clear bit 3 of `0x9100`, set bit 2, set bit 3.
+**Giving a block**: `MIC_ADR` (`0x9108`) = address, `MIC_LEN` (`0x910c`) = samples / 2 − 1; clear bit 3 of `MIC_CON` (`0x9100`), set bit 2, set bit 3.
 
-Bit 1 of `0x9114`: half full, give the next one and acknowledge with `200` (keep bits 17:16 as they are). Bit 0: full, acknowledge with `100`. If no block was given in time the DMA stops.
+While it records, bit 1 of `MIC_STA` (`0x9114`): the block is half full, give the next one and acknowledge with `0x200` (keep bits 17:16 as they are). Bit 0: the block is full, acknowledge with `0x100`. If no block was given in time the DMA stops.
 
-Gains: the last digit of `0x9110` and the digits of `0x9118`; four of them, all 5 in the stock firmware (I). The first milliseconds hold a step from the analog part.
+Gains: the last digit of `MIC_GAIN0` (`0x9110`) and the digits of `MIC_GAIN1` (`0x9118`); four of them, all 5 above (I). The first milliseconds hold a step from the analog part.
 
-Whether both can run at once was not tried by us; the stock firmware does not need it.
+Whether both can run at once was not tried.
+
+### Example: a block recorded
+
+4096 samples at 16 kHz to `0x02100000`, a quarter of a second. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, CPU clock 144 MHz as that start-up sets it (the rate follows it), and [the start above](#example-the-start) done.
+
+```
+    setb    PWR_CON1, 0x1000
+    setb    PWR_CON1, 0x281f
+    wr      MIC_CON, 0x174000       # 16 kHz at 144 MHz
+    wr      MIC_04, 0x007c0002
+    wr      MIC_GAIN0, 0x780a0005
+    wr      MIC_GAIN1, 0x55500000
+    wr      MIC_STA, 0x40000000
+    wr      MIC_1C, 0x40003000
+    wr      MIC_20, 0x01007800
+    wr      MIC_GAIN1, 0x5553330f
+    setb    MIC_CON, MIC_CON_ANA
+#   here: the block's cache lines invalidated (cpu.md)
+    wr      MIC_ADR, 0x02100000     # a block given
+    wr      MIC_LEN, 4096 / 2 - 1
+    clrb    MIC_CON, 8
+    setb    MIC_CON, 4
+    setb    MIC_CON, 8
+    setb    MIC_STA, 0x80000000
+1:  l.mfspr r3, r0, MIC_STA         # wait for bit 2: ready to start. Give this wait an end
+    l.andi  r3, r3, MIC_STA_READY
+    l.sfeqi r3, 0
+    l.bf    1b
+    wr      MIC_STA, MIC_STA_CLRREADY # acknowledge it
+    setb    MIC_CON, MIC_CON_REC    # it records
+    wr      MIC_STA, 0x30000
+2:  wait    1                       # until bit 0: the block is full; the wait feeds the watchdog.
+    l.mfspr r3, r0, MIC_STA         # (bit 1, half full, is the moment to give the next block)
+    l.andi  r3, r3, MIC_STA_FULL
+    l.sfeqi r3, 0
+    l.bf    2b
+    wr      MIC_STA, 0x30100        # acknowledge, bits 17:16 kept
+#   here: the block's cache lines invalidated again, before the CPU reads the samples
+```
+
+Run in an emulator of this camera only, whose microphone gives a wave of its author's: the block was full 0.256 s after the start and held that wave, 4096 samples. **Not run on a camera.**
 
 ## Interrupts
 
-Line 6 loudspeaker, line 18 microphone. Our drivers leave both masked and look at the state often enough: once per half block.
+Line 6 loudspeaker, line 18 microphone. Both can be left masked if the state is looked at often enough: once per half block (M).
+
+**Sources.** [The loudspeaker](../../../re/soc/audio.md) and [the microphone](../../../re/soc/microphone.md) on the other cameras; [their rates at the two clocks](../../../re/soc/clock.md).

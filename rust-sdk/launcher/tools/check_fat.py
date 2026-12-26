@@ -184,7 +184,7 @@ def in_ram(data):
 
 
 def programs():
-    found = [*HERE.parents[2].glob('rust-sdk/*/build/*.elf'), HERE.parents[2] / 'doom/image/doom.elf']
+    found = [*HERE.parents[2].glob('rust-sdk/*/build/*.elf'), HERE.parents[2] / 'doom/image/build/doom.elf']
     paths = [p for p in sorted(found) if p.name != 'launcher.elf' and not p.name.endswith('-linked.elf')]
     for scatter in (False, True):
         card = Card(scatter=scatter)

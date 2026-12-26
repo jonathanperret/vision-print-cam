@@ -93,7 +93,7 @@ fn limit(samples: u32, rate: u32) -> Deadline {
 pub unsafe fn play(pcm: *const [i16], rate: u32) -> Result<(), Error> {
     let (address, samples) = check(pcm)?;
     // The stock table (0x0206b2d0): 48000, 44100, 32000, -, 24000, 22050, 16000, -, 12000, 11025, 8000. The three used here were measured at 144 MHz.
-    let selector = match rate {
+    let code = match rate {
         8_000 => 10,
         16_000 => 6,
         32_000 => 2,
@@ -105,7 +105,7 @@ pub unsafe fn play(pcm: *const [i16], rate: u32) -> Result<(), Error> {
     super::start()?;
     service::on_poll(poll);
     let control = codec_read(0)?;
-    codec_write(0, control & !0xf0 | selector << 4 | 1)?;
+    codec_write(0, control & !0xf0 | code << 4 | 1)?;
     if let Err(e) = level(volume_level()) {
         stop();
         return Err(e.into());

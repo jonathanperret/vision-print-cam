@@ -20,7 +20,7 @@ import json, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / 'apxtool' / 'src'))
+sys.path.insert(0, str(ROOT / 'tools'))
 import usb.core, usb.util, usb.backend.libusb1
 
 _backend = usb.backend.libusb1.get_backend(find_library=lambda _: '/opt/homebrew/lib/libusb-1.0.dylib')

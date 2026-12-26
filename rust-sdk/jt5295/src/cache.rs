@@ -1,5 +1,5 @@
 //! The two caches, 8 KB each, lines of 16 bytes. Range operations: number of lines less one (at most 256 lines) in SPR 0x181c, then the
-//! address in 0x180c to write back or 0x1814 to write back and drop (re/cpu.md), with the numbers in the instructions, as the stock firmware does.
+//! address in 0x180c to write back or 0x1814 to write back and invalidate (re/cpu.md), with the numbers in the instructions, as the stock firmware does.
 use crate::spr::{self, fixed};
 
 pub const RAM: u32 = 0x0200_0000;
@@ -31,7 +31,7 @@ pub fn invalidate(address: u32, length: usize) {
         fixed::write::<0x1814>(at);
     });
 }
-/// Writes back, then drops.
+/// Writes back, then invalidates.
 pub fn flush(address: u32, length: usize) {
     each_block(address, length, |lines, at| {
         fixed::write::<0x181c>(lines);
@@ -66,7 +66,7 @@ pub(crate) fn enable() {
     }
 }
 
-/// Copies `code` to `at`, clears from its end to `end`, and makes the CPU see it there: the data cache written back and dropped, then
+/// Copies `code` to `at`, clears from its end to `end`, and makes the CPU see it there: the data cache written back and invalidated, then
 /// the instruction cache emptied (off, `0x2008` = 0, on: ../../../re/cpu.md). For a program that carries the card launcher's kernel.
 ///
 /// # Safety
@@ -77,10 +77,10 @@ pub unsafe fn load(code: &[u8], at: *mut u8, end: *mut u8) {
         core::ptr::write_bytes(at.add(code.len()), 0, end as usize - at as usize - code.len());
     }
     flush(at as u32, end as usize - at as usize);
-    drop_code();
+    invalidate_code();
 }
 /// Empties the instruction cache, which else goes on giving the code that was there before. What was written must be in RAM already ([`clean`]).
-pub fn drop_code() {
+pub fn invalidate_code() {
     let control = spr::read(0x2000);
     spr::write(0x2000, control & !1);
     spr::write(0x2008, 0);

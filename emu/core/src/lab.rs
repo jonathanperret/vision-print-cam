@@ -7,18 +7,15 @@
 //! What each model rests on:
 //! * write trace, register presets: plain bookkeeping;
 //! * ADC channel 1 (the head thermistor on this camera): a fixed value, optionally changing at a given time;
-//! * timer 3 (0x9830..0x9838) as the stock set-up 0x020290b0 implies: control = prescaler << 11 | 9, the counter
-//!   runs at the CPU clock >> prescaler and wraps after the reload value 0x9838. Only the free-running use, no
-//!   interrupt. The real rate is what an image measures;
 //! * paper sensor on PA7, powered by PB6, as step 2 measured it on the camera (logs/printer2-*.log): with PA7 an
 //!   input (0x8040 bit 7), a read of 0x8000 gives bit 7 = 0 if PB6 is high (0x8004 bit 6) and there is paper;
 //! * I2C controller and devices: INVENTED. The controller behaviour is a guess that fits the stock transfer code
 //!   (0x0202b68c..0x0202b7d4); the simple device answers one register; the two "ID 39" sensors (page register fd,
 //!   power-downs PD1 and 0x8868 bit 12 as re/sensor/notes.md reads them) only exercise an image's code paths;
-//! * capture block (0xb000..): INVENTED frames of a test pattern written as NV21 where the image asks, or of a scene picture
+//! * sensor input (0xb000..): INVENTED frames of a test pattern written as NV21 where the image asks, or of a scene picture
 //!   given by the user (`scene`: 640 x 480 luma, box-averaged to the size the image asks, grey chroma, or the chroma of
 //!   a colour PPM, `scene_vu`, nearest sample);
-//! * panel tearing-effect line: INVENTED, a804 bit 4 raised once per period while a800 bit 5 is set;
+//! * panel TE (tearing-effect) line: INVENTED, a804 bit 4 raised once per period while a800 bit 5 is set;
 //! * thermal head and paper: INVENTED. No datasheet of this head is known. It is the usual 384-dot interface as
 //!   the stock driver (0x0204ab68) drives it: a 384-stage shift register clocked by PD13 (0x800c bit 13), data PD15
 //!   (bit 15) taken at each rising clock edge, the new bit entering stage 0; a latch copying the shift register to
@@ -69,6 +66,7 @@ pub struct LabOptions {
     pub adc1: Option<u32>,
     /// (from time, value): ADC 1 reads value from that emulated time on (VPCEMU_ADC1_AT=T:n).
     pub adc1_at: Vec<(f64, u32)>,
+    /// Accepted and without effect: timers 1 to 3 count for every program (irq.rs).
     pub timer3: bool,
     /// Interrupts for RAM images: the words of irq.rs, checked when set.
     pub irq: Option<String>,
@@ -87,7 +85,7 @@ pub struct LabOptions {
     pub dvp: bool,
     pub dvp_ms: f64,
     pub dvp_stall: u64,
-    /// Tearing-effect period in milliseconds, 0 = no TE line (the plain emulator's behaviour).
+    /// TE period in milliseconds, 0 = no TE line (the plain emulator's behaviour).
     pub te_ms: f64,
     /// A 640 x 480 luma picture the capture model sends instead of its test pattern (None: the test pattern).
     pub scene: Option<Vec<u8>>,
@@ -293,8 +291,6 @@ impl Paper {
 
 pub(crate) struct Lab {
     pub opt: LabOptions,
-    timer3_base_cycles: u64,
-    timer3_base_count: u32,
     // head
     sr: [u8; DOTS],
     latched: [u8; DOTS],
@@ -333,8 +329,6 @@ impl Lab {
         let sd = opt.sd_image.take().map(|image| Box::new(Sd::new(image, opt.sd_old)));
         Lab {
             opt,
-            timer3_base_cycles: 0,
-            timer3_base_count: 0,
             sr: [0; DOTS],
             latched: [0; DOTS],
             clocks: 0,
@@ -369,7 +363,7 @@ impl Lab {
 /// Registers that are plain storage for the bench models (the C copies listed them as known, which only changes
 /// which "unmodelled SPR" lines the log gets).
 pub(crate) fn lab_storage(s: u32) -> bool {
-    (0x9830..=0x9838).contains(&s) || (0x9090..=0x90a4).contains(&s) || (0xb000..=0xb1e8).contains(&s)
+    (0x9090..=0x90a4).contains(&s) || (0xb000..=0xb1e8).contains(&s)
 }
 
 impl<H: Host> Emu<H> {
@@ -390,7 +384,7 @@ impl<H: Host> Emu<H> {
             lab.sd = Some(Box::new(Sd::new(image, lab.opt.sd_old)));
         }
     }
-    /// Replaces the capture block's scene picture (640 x 480 luma) while the image runs: the next frame is made from it.
+    /// Replaces the sensor input's scene picture (640 x 480 luma) while the image runs: the next frame is made from it.
     pub fn set_scene(&mut self, luma: &[u8]) {
         if let Some(lab) = self.lab.as_mut() {
             if luma.len() == 640 * 480 {
@@ -436,15 +430,6 @@ impl<H: Host> Emu<H> {
         step.map(|&(_, value)| value).or(lab.opt.adc1)
     }
 
-    fn timer3_count(&self, lab: &Lab) -> u32 {
-        let control = self.sprv[0x9830];
-        let period = (self.sprv[0x9838] & 0xffff) + 1;
-        if control & 1 == 0 {
-            return lab.timer3_base_count;
-        }
-        ((lab.timer3_base_count as u64 + ((self.cycles - lab.timer3_base_cycles) >> ((control >> 11) & 7))) % period as u64) as u32
-    }
-
     fn paper_present(&self, lab: &Lab) -> bool {
         match lab.opt.paper_sensor {
             None | Some(PaperSensor::Present) => true,
@@ -458,9 +443,9 @@ impl<H: Host> Emu<H> {
         let mut lab = self.lab.take()?;
         let i = s as usize;
         let result = match s {
-            0x9834 if lab.opt.timer3 => Some(self.timer3_count(&lab)),
             0x8000 if lab.opt.paper_sensor.is_some() => {
                 let v = self.sprv[i];
+                let v = self.pulled(s, v);
                 if self.sprv[0x8040] & 0x80 == 0 {
                     Some(v)
                 } else {
@@ -502,7 +487,7 @@ impl<H: Host> Emu<H> {
         if s == 0x8868 && v & !old & 0x20 != 0 {
             let now = self.now();
             if let Some(stock) = self.stock.as_mut() {
-                stock.selector0_at = now;
+                stock.supply0_at = now;
             }
         }
         if lab.opt.write_trace {
@@ -530,15 +515,6 @@ impl<H: Host> Emu<H> {
                 self.sprv[i] &= !v; // write one to clear
                 done = true;
             }
-        } else if lab.opt.timer3 && matches!(s, 0x9830 | 0x9834 | 0x9838) {
-            if s == 0x9834 {
-                lab.timer3_base_count = v & 0xffff;
-            } else {
-                lab.timer3_base_count = self.timer3_count(&lab);
-            }
-            lab.timer3_base_cycles = self.cycles;
-            self.sprv[i] = v;
-            done = true;
         }
         self.lab = Some(lab);
         done
@@ -546,14 +522,21 @@ impl<H: Host> Emu<H> {
 
     /// TE line, from lcd_poll.
     pub(crate) fn lab_lcd_poll(&mut self) {
-        let now = self.now_ps();
+        let (now, on) = (self.now_ps(), self.te_on());
         let Some(lab) = self.lab.as_mut() else { return };
-        if lab.opt.te_ms > 0.0 && self.sprv[0xa800] & 0x20 != 0 {
+        if on && lab.opt.te_ms > 0.0 && self.sprv[0xa800] & 0x20 != 0 {
             let epoch = now / (lab.opt.te_ms * 1e9) as u64;
             if epoch != lab.te_epoch {
                 lab.te_epoch = epoch;
                 self.lcd_flags |= 0x10;
             }
+        }
+    }
+    /// The TE event was acknowledged: the pulses up to now are done with.
+    pub(crate) fn lab_te_seen(&mut self) {
+        let now = self.now_ps();
+        if let Some(lab) = self.lab.as_mut().filter(|l| l.opt.te_ms > 0.0) {
+            lab.te_epoch = now / (lab.opt.te_ms * 1e9) as u64;
         }
     }
     /// From the regular service call (every emulated millisecond).
@@ -713,26 +696,26 @@ impl<H: Host> Emu<H> {
     }
 
     // ---- I2C controller (0x9090..0x90a4) and the invented devices
-    /// The supply the stock firmware switches on first thing (0x0202af3c: PM 0x58 bit 3, then PM 0x40 bit 4). That the sensors hang on
+    /// The supply the stock firmware switches on first thing (0x0202af3c: PMIC 0x58 bit 3, then PMIC 0x40 bit 4). That the sensors hang on
     /// it is INFERRED: Julien Dorra's program found its sensors dead when started from the flash without it (2026-12-23), and worked in
     /// RAM, where the stock firmware has already switched it on. Which of the two bits feeds them is unknown: both are asked for.
-    fn sensor_pm_on(&self) -> bool {
-        self.pm[0x58] & 0x08 != 0 && self.pm[0x40] & 0x10 != 0
+    fn sensor_pmic_on(&self) -> bool {
+        self.pmic[0x58] & 0x08 != 0 && self.pmic[0x40] & 0x10 != 0
     }
-    /// In stock mode also require selector 0 (re/sensor/sensorid.md, point 6). A flash image that passed
-    /// the PM check in the emulator failed on a 211646 until it enabled selector 0 and waited before probing.
+    /// In stock mode also require supply output 0 (re/sensor/sensorid.md, point 6). A flash image that passed
+    /// the PMIC check in the emulator failed on a 211646 until it enabled supply output 0 and waited before probing.
     /// This is inferred. That program waits 525 ms, which works on the camera; that a sensor asked before 500 ms does not answer is
     /// **invented**, to catch a program that does not wait. RAM launches can omit the SPR preset.
     fn sensor_supply(&self) -> bool {
-        self.sensor_pm_on() && self.stock.as_ref().is_none_or(|s| self.sprv[0x8868] & 0x20 != 0 && self.now() - s.selector0_at >= 0.5)
+        self.sensor_pmic_on() && self.stock.as_ref().is_none_or(|s| self.sprv[0x8868] & 0x20 != 0 && self.now() - s.supply0_at >= 0.5)
     }
     /// Says so once when an image addresses a sensor (0x42) that has no supply.
     fn sensor_unsupplied(&mut self, byte: u32) {
         if byte & 0xfe == 0x42 && !self.sensor_supply() && self.log_once(62, 0) {
-            if !self.sensor_pm_on() {
-                elog!(self, "sensor addressed before its supply is on (PM 0x58 bit 3 and 0x40 bit 4, apx_power_domain_enable): no answer");
+            if !self.sensor_pmic_on() {
+                elog!(self, "sensor addressed before its supply is on (PMIC 0x58 bit 3 and 0x40 bit 4, apx_power_domain_enable): no answer");
             } else {
-                elog!(self, "sensor addressed before selector 0 (SPR 0x8868 bit 5) has been on for 500 ms: no answer");
+                elog!(self, "sensor addressed before supply output 0 (SPR PWR_CON0 (8868) bit 5) has been on for 500 ms: no answer");
             }
         }
     }
@@ -782,7 +765,11 @@ impl<H: Host> Emu<H> {
             // send the byte in 0x909c
             let byte = self.sprv[0x909c] & 255;
             let mut ack = false;
-            if lab.opt.sensors {
+            if !self.routed_or_said(&crate::wiring::I2C_PINS) {
+                // nothing hears the byte, so nothing acknowledges it
+                lab.i2c_first = false;
+                lab.i2c_selected = false;
+            } else if lab.opt.sensors {
                 let s = self.sensor_current(lab);
                 if lab.i2c_first {
                     lab.i2c_first = false;
@@ -823,7 +810,9 @@ impl<H: Host> Emu<H> {
             status = (status & !0x80) | if ack { 0 } else { 0x80 } | 1;
         } else if v & 0x20 != 0 {
             // receive one byte
-            self.sprv[0x9098] = if lab.opt.sensors {
+            self.sprv[0x9098] = if !self.routed_or_said(&crate::wiring::I2C_PINS) {
+                0xff
+            } else if lab.opt.sensors {
                 match self.sensor_current(lab) {
                     Some(s) if lab.i2c_selected && lab.i2c_reading => lab.sensor_reg[s][lab.sensor_page[s]][lab.i2c_pointer as usize] as u32,
                     _ => 0xff,
@@ -840,14 +829,46 @@ impl<H: Host> Emu<H> {
         self.sprv[0x90a0] = 0; // command bits read back as zero (guess)
     }
 
-    // ---- capture block (0xb000..): frames of a test pattern
+    /// Does the sensor send pictures? **Invented** rule, from the little that is known: of its registers only the timing ones of page 0
+    /// (08 to 29) are known to decide that, on another camera, where a write to any of them stopped the pictures (re/soc/camera-controls.md);
+    /// and a sensor that was not given the stock table sends nothing known. So: when the 17 of them that the stock table sets hold the
+    /// table's values. They are 0 after the sensor wakes.
+    fn sensor_sends(&mut self, lab: &Lab, s: usize) -> bool {
+        const TIMING: [(usize, u8); 17] = [
+            (0x09, 0x00), (0x0a, 0x80), (0x10, 0x07), (0x11, 0x04), (0x13, 0x37), (0x14, 0x01), (0x16, 0x01), (0x19, 0x22), (0x1c, 0x00), (0x1d, 0x25),
+            (0x1e, 0x58), (0x1f, 0x77), (0x20, 0x07), (0x24, 0x10), (0x25, 0x01), (0x27, 0x01), (0x29, 0x48),
+        ];
+        // 0x1d is the table's second pair: a sensor that got none of the table is told from one whose table was changed
+        let any = lab.sensor_reg[s][0][0x1d] != 0;
+        let all = TIMING.iter().all(|&(register, value)| lab.sensor_reg[s][0][register] == value);
+        if any && !all && self.log_once(74, s as u32) {
+            elog!(self, "sensor {}: its timing registers (page 0, 08 to 29) are not the stock table's: no pictures", s);
+        }
+        all
+    }
+    /// The sensor input's clock (clock gate 27), the sensor's clock on PD10 (pin mux 15 = 2) and its data pins PD2..9, 11, 12, 14, the peripheral's and
+    /// inputs, as the stock firmware (0x0202f3d8, 0x0202f3e8) and our driver set them.
+    fn capture_wired(&mut self) -> bool {
+        const PINS: u32 = 0x5bfc;
+        if self.sprv[0xb000] & 1 != 0 && !self.clocked(crate::wiring::Peripheral::Capture) {
+            return false;
+        }
+        let wired = self.clock_runs(crate::wiring::Peripheral::Capture) && self.sprv[0x8348] >> 10 & 3 == 2 && self.sprv[0x810c] & PINS == PINS && self.sprv[0x804c] & PINS == PINS;
+        if !wired && self.sprv[0xb000] & 1 != 0 && self.log_once(75, 0) {
+            elog!(self, "capture: on, but the sensor's clock or data pins are not set up (PMUX_CON2 (8348) bits 11:10 = {}, GPIOD_FEN (810c) = {:04x}, GPIOD_DIR (804c) = {:04x}; wanted 2, and {:04x} in both): no pictures",
+                self.sprv[0x8348] >> 10 & 3, self.sprv[0x810c], self.sprv[0x804c], PINS);
+        }
+        wired
+    }
+
+    // ---- sensor input (0xb000..): frames of a test pattern
     fn dvp_frame_write(&mut self, lab: &Lab, s: usize) {
         let w = self.sprv[0xb180] & 0xffff;
         let h = self.sprv[0xb180] >> 16;
         let pitch = self.sprv[0xb068];
         if w == 0 || h == 0 || w > 640 || h > 480 || pitch < w {
             if self.log_once(31, self.sprv[0xb180]) {
-                elog!(self, "capture: bad scaled size b180={:08x} b068={:x}", self.sprv[0xb180], pitch);
+                elog!(self, "capture: bad scaled size DVP_SCASIZE (b180)={:08x} DVP_STRIDE (b068)={:x}", self.sprv[0xb180], pitch);
             }
             return;
         }
@@ -970,18 +991,25 @@ impl<H: Host> Emu<H> {
             }
             let s = if lab.opt.sensors { self.sensor_current(lab) } else { None };
             let Some(s) = s else { continue };
-            if lab.sensor_writes[s] < 349 || self.sprv[0xb000] & 1 == 0 || self.sprv[0x8840] & 0x0800_0000 != 0 {
-                continue; // nothing is sent
+            if !self.sensor_sends(lab, s) || !self.capture_wired() {
+                continue; // nothing comes in
+            }
+            if self.sprv[0xb008] & 0x80000 != 0 {
+                // The window is taken at a frame's start, when 0xb008 bit 19 asks for it (stock 0x0202fb84). **Invented**: also while the
+                // peripheral is not yet running (bit 0 of 0xb000), which is when the documented start waits for the bit.
+                lab.dvp_window = (self.sprv[0xb030], self.sprv[0xb034]);
+                self.sprv[0xb008] &= !0x80000;
+            }
+            if self.sprv[0xb000] & 1 == 0 {
+                continue;
             }
             if lab.opt.dvp_stall != 0 && lab.dvp_frames >= lab.opt.dvp_stall {
                 continue;
             }
             lab.dvp_frames += 1;
             self.sprv[0xb00c] |= 8;
-            if self.sprv[0xb008] & 0x80000 != 0 {
-                // the window is taken at a frame's start, when 0xb008 bit 19 asks for it (stock 0x0202fb84)
-                lab.dvp_window = (self.sprv[0xb030], self.sprv[0xb034]);
-                self.sprv[0xb008] &= !0x80000;
+            if (0xb18c..=0xb1e8).step_by(4).all(|s| self.sprv[s] == 0) && self.log_once(73, 0) {
+                elog!(self, "capture: the scaler's 24 filter words (DVP_COEF0 (b18c)..DVP_COEF23 (b1e8)) are all 0: what the camera gives then is not known; the picture is made all the same");
             }
             lab.dvp_in_frame = true;
             lab.dvp_end_ps = start + period * 96 / 100;
@@ -1167,7 +1195,7 @@ impl<H: Host> Emu<H> {
     pub(crate) fn lab_has_sensors(&self) -> bool {
         self.lab.as_ref().map_or(false, |l| l.opt.sensors)
     }
-    /// True when `--dvp` gave the bench's capture block.
+    /// True when `--dvp` gave the bench's sensor input.
     pub(crate) fn lab_has_dvp(&self) -> bool {
         self.lab.as_ref().map_or(false, |l| l.opt.dvp)
     }
@@ -1231,7 +1259,8 @@ impl<H: Host> Emu<H> {
     fn sd_command(&mut self, lab: &mut Lab, mode: u32) {
         let out = self.sd_out(lab);
         let (now, busy, stall) = (self.now(), lab.opt.sd_busy * 1e-6, lab.opt.sd_stall * 1e-3);
-        let gate_on = self.sprv[0x8840] & (1 << 22) == 0;
+        // the controller's clock, and the card's three lines its own (wiring.rs)
+        let connected = self.clocked(crate::wiring::Peripheral::Sd) && self.routed_or_said(&crate::wiring::SD_PINS);
         let sd = lab.sd.as_mut().unwrap();
         let index = sd.command & 0x3f;
         let arg = sd.argument;
@@ -1240,9 +1269,10 @@ impl<H: Host> Emu<H> {
         sd.reply_at = now;
         sd.commands += 1;
         sd.status &= !(SD_CMD_DONE | SD_NO_REPLY);
+        let mut unarmed = false;
         // Some(reply), or None: the card does not answer
         let mut long: Option<[u8; 16]> = None;
-        let reply: Option<u32> = if out || !gate_on || sd.control & 1 == 0 {
+        let reply: Option<u32> = if out || !connected || sd.control & 1 == 0 {
             None
         } else if app {
             match index {
@@ -1342,6 +1372,8 @@ impl<H: Host> Emu<H> {
                 16 => Some(sd.r1()),
                 17 | 18 | 24 | 25 if sd.state == SdState::Tran => {
                     let r = sd.r1();
+                    // docs/hardware/soc/sd.md, "Reading sectors": the receiving is armed before the command (the BootROM's order)
+                    unarmed = index < 24 && !(sd.armed && sd.transmit == Some(false));
                     let misplaced = sd.old && arg % 512 != 0;
                     let arg = if sd.old { arg / 512 } else { arg };
                     if arg >= sd.sectors || misplaced {
@@ -1365,6 +1397,10 @@ impl<H: Host> Emu<H> {
                 _ => None,
             }
         };
+        if unarmed && self.log_once(98, index) {
+            elog!(self, "sd: command {} (read) is sent with no receiving armed: its data does not come until one is. Before the command: SD_DMAADR (9890), SD_DMALEN (9894), \
+                then bit 4 of SD_EVENT (9884) in a write of its own", index);
+        }
         if self.verbose > 1 {
             elog!(self, "sd: {}CMD{} {:08x} mode {} -> {}", if app { "A" } else { "" }, index, arg, mode,
                 reply.map_or("no reply".into(), |r| format!("{:08x}", r)));
@@ -1415,6 +1451,10 @@ impl<H: Host> Emu<H> {
         }
         sd.armed = false;
         let (a, n) = (sd.dma_address, sd.dma_length);
+        // docs/hardware/soc/sd.md, "Bit 1 of 0x9880 during a transfer": every transfer seen to work on the camera had it clear.
+        if sd.control & 2 != 0 && self.log_once(95, 0) {
+            elog!(self, "sd: a transfer is started with bit 1 of SD_CON (9880) still set: whether that works on the camera is not known (every transfer seen to work there had it clear); it does here");
+        }
         if transmit && now < sd.busy_until {
             sd.status |= SD_XFER_ERROR | SD_DATA_DONE;
             elog!(self, "sd: a sector sent while the card is busy");
@@ -1434,6 +1474,7 @@ impl<H: Host> Emu<H> {
             }
             return;
         }
+        self.dma_aligned("the card's sector", 0x9890, a, 16);
         if self.mem(a, n).is_none() {
             sd.status |= SD_XFER_ERROR | SD_DATA_DONE;
             if self.log_once(52, a) {
@@ -1523,21 +1564,24 @@ fn sensor_supply_on_flash_boot() {
     let mut e = Emu::new(Silent);
     e.set_lab(LabOptions { sensors: true, ..LabOptions::default() });
     e.spr_write(0x8868, 0x1000); // sensor 1 asleep
+    let route = |e: &mut Emu<Silent>| (e.spr_write(0x8348, 3), e.spr_write(0x810c, 0xa000)).0; // the bus on PD13 and PD15
+    route(&mut e);
     assert_eq!(probe(&mut e), Some(0x39)); // RAM launch
     e.stock_reset();
+    route(&mut e);
     e.spr_write(0x8868, 0x1030);
-    assert_eq!(probe(&mut e), None); // selector alone is insufficient
-    e.pm[0x58] |= 0x08;
-    e.pm[0x40] |= 0x10;
+    assert_eq!(probe(&mut e), None); // supply output 0 alone is insufficient
+    e.pmic[0x58] |= 0x08;
+    e.pmic[0x40] |= 0x10;
     e.spr_write(0x8868, 0x1000);
-    assert_eq!(probe(&mut e), None); // PM alone is insufficient
+    assert_eq!(probe(&mut e), None); // PMIC alone is insufficient
     e.spr_write(0x8868, 0x1030);
     assert_eq!(probe(&mut e), None); // not at once
-    e.stock.as_mut().unwrap().selector0_at = -1.0;
+    e.stock.as_mut().unwrap().supply0_at = -1.0;
     assert_eq!(probe(&mut e), Some(0x39));
     e.spr_write(0x804c, 0);
     e.spr_write(0x800c, 2); // sensor 0 asleep
-    e.spr_write(0x8868, 0x2e); // sensor 1 awake, selector 0 still on
+    e.spr_write(0x8868, 0x2e); // sensor 1 awake, supply output 0 still on
     assert_eq!(probe(&mut e), Some(0x39));
     e.spr_write(0x8868, 0x0e);
     assert_eq!(probe(&mut e), None);

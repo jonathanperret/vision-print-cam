@@ -81,7 +81,7 @@ def drive(name, card, *held):
 
 
 def doom(name, card, *held):
-    return game(name, '../../doom/image/doom.elf', card, 11.1, [*[(t, 'SHUTTER', .2) for t in (4, 5, 6, 7)], (10, 'UP', 1.4), *[(10.4, k, 1) for k in held]])
+    return game(name, '../../doom/image/build/doom.elf', card, 11.1, [*[(t, 'SHUTTER', .2) for t in (4, 5, 6, 7)], (10, 'UP', 1.4), *[(10.4, k, 1) for k in held]])
 
 
 def differ(a, b):
@@ -94,7 +94,7 @@ with ThreadPoolExecutor(3) as pool:
     Card().save(Path(f'{S}/card-keys-none.img'))
     for name, files in [('card-keys-doom', {'KEYS.CFG': ''.join(f'{k}={v}\n' for k, v in OTHER.items()).encode()}), ('card-keys-doom-none', {})]:
         card = Card()
-        card.add(card.add(card.root, 'APPS'), 'doom.wad', Path('../../doom/image/doom.wad').read_bytes())
+        card.add(card.add(card.root, 'APPS'), 'doom.wad', Path('../../doom/image/build/doom.wad').read_bytes())
         for file, data in files.items(): card.add(card.root, file, data)
         card.save(Path(f'{S}/{name}.img'))
     if Path(f'{S}/card-keys-other.img').exists():

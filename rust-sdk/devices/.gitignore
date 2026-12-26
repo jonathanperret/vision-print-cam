@@ -1,4 +1,2 @@
-build/*
-!build/devices.elf
-!build/media.elf
+build/
 emu-out/

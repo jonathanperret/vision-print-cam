@@ -1,7 +1,7 @@
 //! What the screen says while the kernel brings back who started a program: a box with a text, over whatever the program left there. The panel
 //! and its controller stay as the program's driver (../../../jt5295/src/lcd.rs) set them up; this sends one more small picture, as that driver does. In the loader's place (../kernel.ld).
 use crate::{WORK, record::Message};
-use jt5295::{cache, pm, spr::fixed, time};
+use jt5295::{cache, pmic, spr::fixed, time};
 
 const LUMA: u32 = WORK + 0x2000;
 const CHROMA: u32 = WORK + 0x4000;
@@ -84,5 +84,5 @@ pub fn show(message: &Message) -> bool {
     fixed::write::<0xc80c>(0);
     fixed::write::<0xa804>(0x0080_0800);
     fixed::write::<0xa85c>(0);
-    sent && pm::update(0x54, 0x40, 0x40).is_some()
+    sent && pmic::update(0x54, 0x40, 0x40).is_some()
 }

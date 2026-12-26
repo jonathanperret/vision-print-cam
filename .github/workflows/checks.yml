@@ -2,12 +2,15 @@
 # check/ANYTHING, or by hand:   gh workflow run checks.yml --ref BRANCH [-f suites="drive pd1000"]
 # Logs and pictures are kept as an artifact for 14 days.
 # macOS on Apple Silicon because the compiler is released for it only. Nothing here talks to USB or to a camera.
+# The hardware reference's assembler examples (tools/examples.py) have a job of their own on Linux: they are built with the assembler the
+# reference tells its reader to install, Debian's binutils-or1k-elf, which macOS has no package of, and need none of our programs.
 name: Checks
 
 on:
   push:
     branches: ['check/**']
-    paths-ignore: ['**.md', LICENSE, 're/video/**', 're/keys/**', 'rust-sdk/keymeasure/**']      # nothing checks these
+    # nothing checks Markdown, but the pages of the hardware reference: their examples are assembled and run (the job `examples`)
+    paths: ['**', '!**.md', '!LICENSE', '!re/video/**', '!re/keys/**', '!rust-sdk/keymeasure/**', 'docs/hardware/**']
   workflow_dispatch:
     inputs:
       suites:
@@ -23,7 +26,36 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  examples:
+    if: ${{ !inputs.suites || contains(inputs.suites, 'examples') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q binutils-or1k-elf python3-pil
+
+      - name: The emulator
+        run: cd emu && cargo build --release -p vpcemu
+
+      - name: The reference's examples, assembled and run
+        run: |
+          python3 tools/registers.py      # jt5295.inc, which the examples include, is what the source gives
+          tools/checks.sh examples || { cat checks-out/examples.txt; exit 1; }
+          tail -2 checks-out/examples.txt
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: output examples
+          path: checks-out
+          retention-days: 14
+
   checks:
+    if: ${{ inputs.suites != 'examples' }}
     runs-on: macos-latest
     timeout-minutes: 30
     strategy:
@@ -31,6 +63,7 @@ jobs:
       matrix:
         # `tests`: those that run on this computer. The others are suites of tools/checks.sh, in shares of about the same length.
         part: ${{ fromJSON(inputs.suites && '["asked"]' || '["tests", "camera-app drive pagaille pd1000 wasm browser", "launcher devices windup demo cold flashboot flashwrite flashtest"]') }}
+        # (`examples`, when asked for with others, runs here too, with our own toolchain's assembler.)
     steps:
       - uses: actions/checkout@v7
 
@@ -47,19 +80,22 @@ jobs:
           wait
           echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
 
-      # Builds at once. devices, media and camera come from their sources: their checks need the symbols, and only the stripped .elf files are in Git.
-      - name: The emulator, devices and camera-app
+      # The emulator meanwhile. The suites run what is built here, not images/demo.elf.
+      - name: The emulator and the programs
         run: |
           (cd emu && cargo build --release -p vpcemu) > emu.log 2>&1 & emu=$!
           python3 re/prepare.py
           bad=0
-          cargo vpc build devices media camera || bad=1
+          { cargo vpc build && make -C doom/image; } || bad=1
           wait $emu || { tail -40 emu.log; bad=1; }
           exit $bad
 
       - name: The tests that run on this computer
         if: matrix.part == 'tests'
-        run: cargo vpc test
+        run: |
+          python3 re/bootrom-hidden/hidden_rom.py --check
+          python3 tools/registers.py      # the registers' names: the source, the list, and what is written from the source
+          cargo vpc test
 
       - name: Checks
         if: matrix.part != 'tests'
@@ -67,14 +103,16 @@ jobs:
           SUITES: ${{ inputs.suites || matrix.part }}
         run: |
           rustup target add wasm32-unknown-unknown
-          emu/copy-assets.sh
+          emu/copy-assets.sh --all
           tools/checks.sh $SUITES
+      # Not Chrome's profile (the browser suite): its files come and go while they are uploaded, which fails the job.
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: output ${{ strategy.job-index }}
           path: |
             checks-out
+            !checks-out/browser/chrome-profile
             rust-sdk/*/emu-out
             rust-sdk/*/build/emu
           retention-days: 14

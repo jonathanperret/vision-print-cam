@@ -2,8 +2,8 @@
 """A card the camera's BootROM can start one of our programs from, and which stock still reads. Nothing here touches the flash.
 
     python3 tools/cardboot.py build PROGRAM.elf OUT.boot                 what goes on the card (no card is touched)
-    python3 tools/cardboot.py write OUT.boot --camera --who "SESSION" --backup FILE [--dry-run]
-    python3 tools/cardboot.py restore FILE --camera --who "SESSION" [--dry-run]
+    python3 tools/cardboot.py write OUT.boot --camera --backup FILE [--dry-run]
+    python3 tools/cardboot.py restore FILE --camera [--dry-run]
     sudo python3 tools/cardboot.py write|restore ... --disk /dev/diskN     the card in a reader
 
 `--camera` is the camera's own card while the camera is a disk, through the broker (tools/camusb.py).
@@ -130,16 +130,10 @@ class ScsiDisk:
     """The camera's card while the camera is a disk (stock, or a program of ours that offers it), through the broker."""
     STEP = 64
 
-    def __init__(self, who, cam=None):
+    def __init__(self, cam=None):
         import camusb
         if cam is None:
-            import camclaim
             import ramlaunch
-            if not who:
-                raise Failed('say which session this is: --who "SESSION" (see camclaim.py)')
-            other = camclaim.take(who, 'writing the card for the start from it')
-            if other:
-                raise Failed(f'the camera is taken by {camclaim.text(other)}\nnothing was changed')
             ramlaunch.unmount_disk()
             cam = camusb.Cam()
         self.cam = cam
@@ -249,7 +243,6 @@ def main(argv=None):
         to = p.add_mutually_exclusive_group(required=True)
         to.add_argument('--disk')
         to.add_argument('--camera', action='store_true')
-        p.add_argument('--who', default='', help='with --camera: the session, or "owner"')
         p.add_argument('--dry-run', action='store_true', help='read and check, write nothing')
         if name == 'write':
             p.add_argument('--backup', required=True, help='where the sectors are saved; not on the card')
@@ -257,7 +250,7 @@ def main(argv=None):
     try:
         if args.what == 'build':
             return build(args.program, args.out)
-        disk = MacDisk(args.disk, args.dry_run) if args.disk else ScsiDisk(args.who)
+        disk = MacDisk(args.disk, args.dry_run) if args.disk else ScsiDisk()
         if args.what == 'write':
             write(disk, Path(args.boot).read_bytes(), args.backup, args.dry_run)
         else:
@@ -268,9 +261,6 @@ def main(argv=None):
         if type(exc).__module__ != 'camusb':
             raise
         sys.exit(f'USB: {exc}\nrun the same command again; after a `write` that had saved its backup, `restore` it first')
-    finally:
-        if args.what != 'build' and args.camera:
-            print(f'when done with the camera: python3 tools/camclaim.py done "{args.who}"')
 
 
 if __name__ == '__main__':

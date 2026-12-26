@@ -289,24 +289,18 @@ pub fn pack_command(args: &[String]) -> Result {
 mod tests {
     use super::*;
 
-    /// The programs in Git, made by the Python script this replaces, come out of here the same to the byte.
+    /// The program in Git comes out of here the same to the byte.
     #[test]
-    fn same_files() {
-        let mut seen = 0;
-        for name in ["example/build/hello", "demo/build/demo", "drive/build/drive", "launcher/build/launcher"] {
-            let file = paths::read(&paths::sdk().join(format!("{name}.elf"))).unwrap();
-            let program = Program::parse(&file).unwrap();
-            assert!(program.file().unwrap() == file, "{name}");
-            seen += program.picture.is_some() as u32;
-            let mut wrong = file.clone();
-            *wrong.last_mut().unwrap() ^= 1;
-            assert!(Program::parse(&wrong).is_err());
-        }
-        assert!(seen > 0);
+    fn same_file() {
+        let file = paths::read(&paths::image("demo")).unwrap();
+        assert!(Program::parse(&file).unwrap().file().unwrap() == file);
+        let mut wrong = file.clone();
+        *wrong.last_mut().unwrap() ^= 1;
+        assert!(Program::parse(&wrong).is_err());
     }
     #[test]
     fn pictures() {
         let demo = paths::sdk().join("demo");
-        assert!(Program::load(&demo.join("build/demo.elf")).unwrap().picture == Some(nv21(&demo.join("thumbnail.png")).unwrap()));
+        assert!(Program::load(&paths::image("demo")).unwrap().picture == Some(nv21(&demo.join("thumbnail.png")).unwrap()));
     }
 }

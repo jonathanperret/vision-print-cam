@@ -1,3 +1,2 @@
-build/*
-!build/compositor.elf
+build/
 emu-out/

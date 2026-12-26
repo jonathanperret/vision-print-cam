@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Put files on the card of a camera that stays on the desk, plugged in. No root. macOS.
 
-    .venv/bin/python tools/camput.py [--who SESSION] FILE... DIR
+    .venv/bin/python tools/camput.py FILE... DIR
 
 DIR is a folder of the card, /APPS or VIDEO say (made if missing; / is the root). The program on the camera (apx's `usblink`, and it
 must offer its card: the camera application) is asked for the card, which becomes a disk this computer may write; the files are
@@ -139,21 +139,14 @@ def put(test, files, folder):
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('files', nargs='+', help='files, then the folder of the card')
-    parser.add_argument('--who', default='', help='the name of the session, or "owner" (the camera\'s claim)')
     args = parser.parse_args()
     if len(args.files) < 2:
         parser.error('FILE... DIR')
     camera = None
     try:
         destination(args.files[:-1], args.files[-1])           # before the camera is touched
-        import camclaim
-        if not args.who and os.environ.get('CLAUDECODE'):
-            sys.exit('say which session: --who "SESSION" (see camclaim.py)')
-        other = camclaim.take(args.who or 'owner', 'files to the card (camput.py)')
-        if other:
-            sys.exit(f'the camera is taken by {camclaim.text(other)}\nnothing was done to the camera')
         camera = camtest.Camera()
-        put(camtest.Test(camera, Path('.'), args.who), args.files[:-1], args.files[-1])
+        put(camtest.Test(camera, Path('.')), args.files[:-1], args.files[-1])
     except Failed as exc:
         sys.exit(f'FAIL {exc}')
     finally:

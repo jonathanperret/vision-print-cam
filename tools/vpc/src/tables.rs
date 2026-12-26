@@ -6,7 +6,7 @@ use crate::{Result, paths};
 const RESOURCE: usize = 0x7ec54;
 const FILTER: usize = 0x7e704;
 /// The words of the config block that are kept.
-const NAMES: [&str; 12] = ["TYPE", "MCLK_HZ", "CFG8", "CFG12", "CFG16", "CFG20", "WIDTH", "HEIGHT", "CFG32", "CFG36", "CFG40", "SEL0_CODE"];
+const NAMES: [&str; 12] = ["TYPE", "MCLK_HZ", "CFG8", "CFG12", "CFG16", "CFG20", "WIDTH", "HEIGHT", "CFG32", "CFG36", "CFG40", "SUPPLY0_CODE"];
 
 fn generate(flash: &[u8]) -> Result<String> {
     let need = |condition: bool, text: &str| if condition { Ok(()) } else { Err(format!("sensor tables: {text}")) };
@@ -29,7 +29,7 @@ fn generate(flash: &[u8]) -> Result<String> {
     need(pairs[86] == [0xcb, 0x30] && pairs[87] == [0xcc, 0x30], "entries 86, 87 are not cb 30, cc 30")?;
     // The stock orientation callback 0x020496f4 writes register 31 right after the table, so its last page select must be page 0.
     need(pairs[348] == [0xfd, 0], "the table does not end with fd 00")?;
-    // Type, MCLK, optional fields of b000/8854, size, b000 bits 9:8, 2 and 1, the 8868 selector 0 code, orientation callback.
+    // Type, MCLK, optional fields of b000/8854, size, b000 bits 9:8, 2 and 1, the code of supply output 0 (8868), orientation callback.
     let words: Vec<u32> = (0..24).map(|n| word(RESOURCE + config + 4 * n)).collect();
     need(words[..12] == [3, 24_000_000, 0, 0, 0, 0, 640, 480, 2, 1, 1, 0x0e] && words[21] == 0x0204_96f4, "the config block has other values")?;
     let filter: Vec<u32> = (0..24).map(|n| word(FILTER + 4 * n)).collect();
