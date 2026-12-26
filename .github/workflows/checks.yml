@@ -39,11 +39,6 @@ jobs:
           path: rust-sdk/toolchain
           key: toolchain-${{ hashFiles('tools/vpc/src/setup.rs') }}
 
-      - uses: actions/cache@v6
-        with:
-          path: doom/image/build/install
-          key: doom-compiler-${{ hashFiles('doom/image/Makefile') }}
-
       - name: Tools
         run: |
           brew install -q gmp mpfr libmpc isl zstd coreutils &
