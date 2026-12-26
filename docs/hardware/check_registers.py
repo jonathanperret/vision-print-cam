@@ -30,7 +30,7 @@ NOT_REGISTERS = {0x00f0, 0x0a02, 0x0c61, 0x1082, 0x76b0, 0x833c, 0x83bc, 0x8800,
 # Registers that code reaches through a table or a number added, which the search below cannot follow: (first, last, step, who). Read by hand: the pin
 # helpers of the stock application (0x020281dc..0x02028740) take the bank as an argument; the BootROM takes the USB controller's from a table at 0x106794.
 INDEXED = [(base, base + 0x10, 4, 'stock') for base in (0x8000, 0x8040, 0x8080, 0x80c0, 0x8100, 0x8140, 0x8180, 0x81c0, 0x8200, 0x8380)]
-PROGRAMS = ['rust-sdk/camera-app/build/camera.elf', 'rust-sdk/devices/build/devices.elf']
+PROGRAMS = ['rust-sdk/camera-app/build/camera-linked.elf', 'rust-sdk/devices/build/devices-linked.elf']
 SOURCES = ['rust-sdk/jt5295/src', 'rust-sdk/apx/src', 'rust-sdk/romprobe', 'rust-sdk/launcher']
 
 # ------------------------------------------------------------------ the code, as {address: word}, and where functions start
@@ -56,12 +56,15 @@ def flash(start, end, base):
     return words((ROOT / 'dumps/stock-flash.bin').read_bytes()[start:end], base)
 
 def program(path):
+    """The code sections only: data can read like an instruction."""
+    if not (ROOT / path).exists():
+        sys.exit(f'{path} is missing: cargo vpc build camera devices')
     data = (ROOT / path).read_bytes()
-    table, count = struct.unpack_from('<I', data, 28)[0], struct.unpack_from('<H', data, 44)[0]
+    table, count = struct.unpack_from('<I', data, 32)[0], struct.unpack_from('<H', data, 48)[0]
     code = {}
     for i in range(count):
-        kind, offset, address, _, size, _, flags, _ = struct.unpack_from('<8I', data, table + 32 * i)
-        if kind == 1 and flags & 1:
+        _, kind, flags, address, offset, size = struct.unpack_from('<6I', data, table + 40 * i)
+        if kind == 1 and flags & 4:         # PROGBITS, executable
             code.update(words(data[offset:offset + size], address))
     return code
 
