@@ -11,6 +11,7 @@ extern crate alloc;
 
 use alloc::{format, string::String, vec, vec::Vec};
 use apx::{Key, println};
+use vpc_flashwrite::guard::RESTORER as ALLOWED;
 use vpc_flashwrite::{PAGE, SECTOR, SETTINGS, Screen, before, crc, inflate, read, sector, since, spi};
 
 /// The stock flash below the settings, deflated (build.rs).
@@ -18,8 +19,6 @@ static STOCK: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/stock.deflate"))
 const MAGIC_AT: u32 = 4;
 /// The checksum of the dump's 0 to 0x1f7fff.
 const STOCK_CRC: u32 = 0x64fc_98f5;
-/// Everything this program can change.
-const ALLOWED: spi::Allowed = spi::Allowed { sectors: &[0..SETTINGS as u32], words: &[] };
 
 /// Where a computer may leave a sector's bytes while this program keeps trying: "SEND", the sector's address, the checksum, then the bytes.
 #[repr(C, align(4))]

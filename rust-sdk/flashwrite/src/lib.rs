@@ -4,6 +4,7 @@
 
 extern crate alloc;
 
+pub mod guard;
 pub mod spi;
 
 pub mod inflate;
@@ -24,8 +25,7 @@ use spi::{Allowed, Change};
 pub const SECTOR: usize = 4096;
 pub const PAGE: usize = 256;
 pub const SIZE: usize = 0x20_0000;
-/// The settings and the album, which belong to whoever uses the camera: never compared, never written.
-pub const SETTINGS: usize = 0x1f_8000;
+pub use guard::SETTINGS;
 /// Times a sector is tried before it is given up.
 pub const TRIES: u32 = 4;
 

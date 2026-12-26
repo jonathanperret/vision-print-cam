@@ -16,29 +16,20 @@ extern crate alloc;
 
 use alloc::{format, string::String, vec::Vec};
 use apx::Key;
-use vpc_flashwrite::{SECTOR, SETTINGS, Screen, TRIES, before, crc, read, sector, since, spi, whole};
+use vpc_flashwrite::guard::{COUNT, COUNT_AT, INSTALLER as ALLOWED, JUMP, JUMP_AT, PROGRAM, STARTER};
+use vpc_flashwrite::{SECTOR, Screen, TRIES, before, crc, read, sector, since, spi, whole};
 
 /// What `tools/flash_image.py payload` made: "VPI3", how many sectors of the program and of the starter; the checksums of the first three stock
 /// sectors and of the twelve that hold the starter of layout 1; the sectors, each after its address; the checksum of all that.
 static PAYLOAD: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/payload.bin"));
 
-const PROGRAM: core::ops::Range<u32> = 0x0e_3000..SETTINGS as u32;
-const STARTER: core::ops::Range<u32> = 0x00_3000..0x01_e000;
 const OLD_STARTER: core::ops::Range<u32> = 0x05_2000..0x05_e000;
 const FIRST: usize = (STARTER.start as usize) / SECTOR;
 const SUMS: usize = FIRST + (OLD_STARTER.end - OLD_STARTER.start) as usize / SECTOR;
 
-/// The first instruction of what the stock bootstrap enters: `l.j` to the starter.
-const JUMP_AT: u32 = 0x2618;
 const JUMP_STOCK: [u8; 4] = [0xfc, 0x4f, 0xe1, 0xd7];
 const JUMP_OLD: [u8; 4] = [0x00, 0x40, 0x01, 0x00];
-const JUMP: [u8; 4] = [0x00, 0x40, 0x00, 0x00];
-/// How many sectors the BootROM loads, in the header.
-const COUNT_AT: u32 = 0x28;
 const COUNT_STOCK: [u8; 4] = 994u32.to_le_bytes();
-const COUNT: [u8; 4] = 226u32.to_le_bytes();
-/// Everything this program can change.
-const ALLOWED: spi::Allowed = spi::Allowed { sectors: &[PROGRAM, STARTER], words: &[(JUMP_AT, JUMP), (COUNT_AT, COUNT)] };
 
 fn word(at: usize) -> u32 {
     u32::from_le_bytes([PAYLOAD[at], PAYLOAD[at + 1], PAYLOAD[at + 2], PAYLOAD[at + 3]])

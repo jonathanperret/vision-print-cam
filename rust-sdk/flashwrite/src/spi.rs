@@ -1,29 +1,14 @@
-//! The only code here that can change the flash, grown from ../../flashtest/src/spi.rs. What a program may change is data ([`Allowed`]),
-//! checked in [`change`], the one function that sends write enable, as is the chip's identity. No chip erase, no block erase, no write of
+//! The only code here that can change the flash, grown from ../../flashtest/src/spi.rs. What a program may change is data ([`Allowed`],
+//! guard.rs), checked in [`change`], the one function that sends write enable, as is the chip's identity. No chip erase, no block erase, no write of
 //! the status registers: those commands are not in [`Command`].
 //!
 //! Reading the flash's contents is jt5295's driver, [`read`] here being only the check of this file's own way to it; the register sequence
 //! is its own (stock 0x02029e74, 0x0202a094, 0x0202a2ac).
-use core::ops::Range;
+pub use crate::guard::{Allowed, Change};
 use jt5295::{spr, time};
 
 /// The two chips this camera has been seen with.
 pub const CHIPS: [u32; 2] = [0x5e_4015, 0x85_6015];
-const SECTOR: u32 = 4096;
-
-/// What a program may change.
-pub struct Allowed {
-    /// Whole sectors that may be erased and programmed.
-    pub sectors: &'static [Range<u32>],
-    /// Places outside them that may be programmed, without an erase, with exactly these bytes.
-    pub words: &'static [(u32, [u8; 4])],
-}
-
-impl Allowed {
-    fn sector(&self, address: u32) -> bool {
-        self.sectors.iter().any(|r| r.contains(&address))
-    }
-}
 
 #[derive(Clone, Copy)]
 enum Command {
@@ -47,13 +32,6 @@ pub enum Error {
     NotEnabled,
     /// Still busy after the longest time allowed.
     Busy,
-}
-
-pub enum Change<'a> {
-    /// At most to the end of the 256-byte page.
-    Program(u32, &'a [u8]),
-    /// The 4 KB sector that begins here.
-    Erase(u32),
 }
 
 const CONTROL: u32 = 0x9000;
@@ -153,22 +131,12 @@ pub fn read(address: u32, into: &mut [u8]) -> Result<(), Error> {
 
 /// Makes one change, and waits for the chip to finish it.
 pub fn change(allowed: &Allowed, what: Change) -> Result<(), Error> {
+    if !allowed.permits(&what) {
+        return Err(Error::Place);
+    }
     let (command_, address, data, longest) = match what {
-        Change::Program(address, data) => {
-            let in_page = !data.is_empty() && data.len() <= 256 - (address as usize & 255);
-            let in_sector = in_page && allowed.sector(address) && allowed.sector(address + data.len() as u32 - 1);
-            let word = allowed.words.iter().any(|(at, bytes)| *at == address && bytes[..] == *data);
-            if !(in_sector || in_page && word) {
-                return Err(Error::Place);
-            }
-            (Command::Program, address, data, time::ms(50))
-        }
-        Change::Erase(address) => {
-            if address % SECTOR != 0 || !allowed.sector(address) {
-                return Err(Error::Place);
-            }
-            (Command::Erase, address, &[][..], time::ms(2000))
-        }
+        Change::Program(address, data) => (Command::Program, address, data, time::ms(50)),
+        Change::Erase(address) => (Command::Erase, address, &[][..], time::ms(2000)),
     };
     with_controller(|| {
         let [a, b, c] = answer::<3>(Command::Id)?;

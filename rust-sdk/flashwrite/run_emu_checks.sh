@@ -16,6 +16,11 @@ IMAGE="python3 tools/flash_image.py"
 # (`list` and `first` start from flashes whose program is only partly written: the second run after those)
 STOPPED="first-12.5 update-10.6"
 rm -rf $OUT; mkdir -p $OUT
+# what the installer and the restorer may change, and that every other place is refused: on this computer
+if mine guard 1; then
+    if rustc --edition 2024 --test -O rust-sdk/flashwrite/src/guard.rs -o $OUT/guard-test > $OUT/guard.txt 2>&1 && $OUT/guard-test >> $OUT/guard.txt 2>&1; then echo "ok guard"
+    else echo "PROBLEM: guard: src/guard.rs"; tail -20 $OUT/guard.txt; fi
+fi
 $IMAGE build $OLD $OUT/one.bin --layout 1           # what is there before
 $IMAGE build $NEW $OUT/two.bin --from $OUT/one.bin  # what the two runs make of it
 $IMAGE build $OLD $OUT/demo.bin --from $OUT/one.bin
