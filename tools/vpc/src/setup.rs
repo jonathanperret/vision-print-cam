@@ -4,8 +4,18 @@ use std::path::Path;
 use std::process::Command;
 
 const RELEASE: &str = "https://github.com/jonathanperret/vision-print-cam/releases/download/toolchain-20261221-c2d557d";
-const RUST: &str = "rust-jt5295-macos-arm64.tar.gz";
-/// The C toolchain, of which only binutils is used. Newer releases have them in the first file.
+/// The systems a release of .github/workflows/rust-toolchain.yml has an archive for, as it names them.
+const SYSTEM: Option<&str> = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+    Some("macos-arm64")
+} else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+    Some("linux-x64")
+} else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+    Some("linux-arm64")
+} else {
+    None
+};
+const SOURCES: &str = "to build it from its sources: README.md, \"On Linux\"";
+/// The C toolchain, of which only binutils is used, in the releases for macOS alone. Newer releases have them in the first file.
 const C: &str = "or1k-appotech-elf-macos-arm64.tar.gz";
 const TOOLS: [&str; 10] = ["as", "ld", "objdump", "objcopy", "nm", "size", "readelf", "addr2line", "ar", "strip"];
 /// What the compiler's programs need from Homebrew.
@@ -20,10 +30,10 @@ pub fn setup(force: bool) -> Result {
     let place = paths::toolchain();
     if paths::backend().exists() && !force {
         println!("{} is there already (--force: again)", place.display());
-    } else if mac && cfg!(target_arch = "aarch64") {
-        fetch(&place)?;
+    } else if let Some(system) = SYSTEM {
+        fetch(&place, &format!("rust-jt5295-{system}.tar.gz"))?;
     } else {
-        return Err("the compiler is only published for macOS on Apple Silicon; to build it from its sources: README.md, \"On Linux\"".into());
+        return Err(format!("the compiler is only published for macOS on Apple Silicon and for Linux on x86-64 and arm64; {SOURCES}"));
     }
     let missing: Vec<_> = LIBRARIES.into_iter().filter(|l| mac && !Path::new("/opt/homebrew/opt").join(l).exists()).collect();
     if !missing.is_empty() {
@@ -34,7 +44,7 @@ pub fn setup(force: bool) -> Result {
     paths::succeed(paths::binutil("ld")?.arg("--version").stdout(std::process::Stdio::null()))
 }
 
-fn fetch(place: &Path) -> Result {
+fn fetch(place: &Path, rust: &str) -> Result {
     let work = place.join("download");
     io(&work, std::fs::create_dir_all(&work))?;
     let get = |name: &str| {
@@ -45,6 +55,9 @@ fn fetch(place: &Path) -> Result {
     let sums = String::from_utf8_lossy(&paths::read(&work.join("SHA256SUMS"))?).into_owned();
     let both = |name: &str| {
         let wanted = sums.lines().filter_map(|l| l.split_once(char::is_whitespace)).find(|(_, n)| n.trim_start_matches([' ', '*']) == name).map(|(sum, _)| sum);
+        if wanted.is_none() {
+            return Err(format!("the release {} has no {name}; {SOURCES}", RELEASE.rsplit('/').next().unwrap_or(RELEASE)));
+        }
         let good = || paths::read(&work.join(name)).is_ok_and(|data| wanted == Some(&sha256::hex(&data)));
         if !good() {
             get(name)?;
@@ -61,8 +74,8 @@ fn fetch(place: &Path) -> Result {
         let _ = std::fs::remove_dir_all(to);
         io(from, std::fs::rename(from, to))
     };
-    both(RUST)?;
-    let rust = unpack(RUST, &[])?;
+    both(rust)?;
+    let rust = unpack(rust, &[])?;
     let gcc = place.join("gcc-install");
     put(&rust.join("gcc-install"), &gcc)?;
     // A release of the present workflow holds everything, laid out as here.

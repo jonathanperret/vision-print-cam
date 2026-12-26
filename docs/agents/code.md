@@ -35,7 +35,7 @@ For a session that changes code here. To only *write a program* with the SDK, [t
   program from its sources. Our names are in small letters (owner), but any case must work wherever a name is read. List:
   `rust-sdk/launcher/README.md`. `doom.wad` is the shareware game data (`doom.elf` reads it from `APPS` on the card); the owner agreed to publish it.
 - Submodule: `apxtool` (unmodified, for the Python host tools).
-- Compiler: `rust-sdk/toolchain`, not in Git: `cargo vpc setup` downloads it from this project's releases; `tools/build-toolchain.sh` builds it from its sources (on GitHub for macOS; on Linux, yourself: [README.md](../../README.md), "On Linux").
+- Compiler: `rust-sdk/toolchain`, not in Git: `cargo vpc setup` downloads it from this project's releases; `tools/build-toolchain.sh` builds it from its sources (on GitHub, `rust-toolchain.yml`, for macOS arm64 and Linux x64 and arm64; the release named in `setup.rs` has the macOS one only, so on Linux, yourself: [README.md](../../README.md), "On Linux").
 - `.venv/`: `uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools`.
 - The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt and published from main by `.github/workflows/pages.yml`, from
   what is committed: it builds the programs there, DOOM too (`make -C doom/image`), so one that does not build stops the page; `emu/web/camera.png` is a picture of
