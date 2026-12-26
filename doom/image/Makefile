@@ -5,7 +5,7 @@
 #   make -C doom/image SRC=/path/to/Action_Digital_Kids_Camera_DOOM     your own copy instead, as it is
 
 GITHUB     := https://github.com/jonathanperret
-COMMIT     := 9791a6370552297e6fc6e2632d596ba48e67652f
+COMMIT     := 804eb97f2e6d72c390999c8de880f179b906dab9
 
 ROOT   := $(abspath ../..)
 BUILD  := $(CURDIR)/build

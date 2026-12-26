@@ -133,3 +133,19 @@ The cause of the difference is not established.
 
 All nine levels ran to the end (`make TOUR=5`), 30 to 35 frames per second, no audio underrun in 2 minutes; one in each run of the six views. 137 KB are left for the heap, 98 before. Builds `1330613a3c7817ba`
 (tour) and `2d5a2c9e2d032e89` (one of the two runs of the views).
+
+**Portals** (2026-12-27). The fork's `doom1-wad`, `804eb97`: a line of type 244, Boom's silent line teleporter, shows what is behind its other line. The renderer treats it as a wall that
+leaves its opening free, then draws the map again in that opening from where the teleporter would put the player, up to three portals one behind another. The view through a portal was compared
+in the emulator with the view from the far side: apart from single pixels, only the light on the weapon differs. A first version let sprites behind the portal's line show through; it now hides them as a wall does.
+
+On the camera, from RAM, volume at 1, with the small map of `wad/portals` (build `ce08c5b65849ad37`), the mean of 100 frames a spot:
+
+| | 3D view | Whole picture |
+|---|---|---|
+| yard, facing the hut | 16.2 ms | 24.3 ms |
+| at the hut's door (a portal) | 14.4 ms | 22.3 ms |
+| in the corridor behind it | 13.1 ms | 23.6 ms |
+| endless hallway, middle | 18.5 ms | 33.1 ms |
+| endless hallway, near its end | 16.5 ms | 30.3 ms |
+
+E1M1's start, the mean of four directions: view 14.6 ms with the portal code and 14.4 ms without, whole picture 24.3 and 24.5 ms (builds `96f0b5f863085821` and `b5495e7382016a73`).
