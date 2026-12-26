@@ -2,8 +2,9 @@
 
 The "Vision instant camera en printer" is a kids' camera with a built-in thermal printer, sold by Action
 (article 3222538, label "Print Camera, Model No. 211646"). This repository holds the tools and notes used to
-run our own programs on it, loaded into RAM over USB. Nothing here writes to the camera's flash: a power
-cycle brings the original firmware back.
+run our own programs on it, loaded into RAM over USB: a power cycle then brings the original firmware back.
+Our own camera application has also been installed in the flash of two cameras, in place of the original
+firmware ([re/flash-replacement.md](re/flash-replacement.md)); running programs from RAM does not need it.
 
 What works on the real camera:
 
@@ -14,12 +15,13 @@ What works on the real camera:
 - the thermal printer: paper feed, a test pattern, then a photo taken with the camera and printed;
 - programs written in Rust, from the drivers up: a demo, the live preview, an example that uses the sensors, printer, memory card and
   flash (read only) together, and Pocket Dimensional 1000, a port of Julien Dorra's game;
-- the memory card: saving photos, and starting programs from it with a launcher loaded over USB.
+- the memory card: saving photos, and starting programs from it with a launcher loaded over USB;
+- our own camera application, started from the flash at power-on.
 
-Not done yet: anything on the flash (so no start at power-on), reading the battery level.
+Not done yet: putting the original firmware back in the flash of a real camera, reading the battery level.
 
 [AGENTS.md](AGENTS.md) is the working document: the rules we follow, the hardware facts, where everything is and the open
-questions. Read it before running anything. [HISTORY.md](HISTORY.md) tells how each result was obtained.
+questions. Read it before running anything. How each result was obtained is kept apart, in [docs/history](docs/history/README.md): nothing there is needed to use or build anything.
 
 ## The camera
 
@@ -33,34 +35,40 @@ questions. Read it before running anything. [HISTORY.md](HISTORY.md) tells how e
 
 **[Hardware reference](docs/hardware/README.md)** ([on the web](https://code.jonathanperret.net/vision-print-cam/hardware/), with a search): the chip, its registers, the camera's parts and pins, and how each fact is known.
 
-It is a close relative of two cameras that already have an SDK and a DOOM port, which this work began from:
+It is a close relative of two cameras that others had already explored, which this work began from:
 
 - [matu6968/Action_Digital_Kids_Camera_DOOM](https://github.com/matu6968/Action_Digital_Kids_Camera_DOOM): the DOOM port;
-- [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk): the SDK with its research notes;
+- matu6968's notes on the chip, kept in [re/soc/](re/soc/README.md);
 - [tbelbek/luxorparts-kdc030d-re](https://github.com/tbelbek/luxorparts-kdc030d-re): USB dump tooling for another JT5295 print camera.
 
-Our programs were built on the SDK, in C, until 2026-12-24; Rust drivers written from it and from this camera's own firmware took its place (`rust-sdk/jt5295/`), and its research
-notes are in `re/soc/`. Two files of the third are copied in `tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule.
-Our board, `vision-211646`, lives on a branch of that name in forks of
-[the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (no longer used) and of
-[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/episode1) (there now branch `episode1`: the game in C, on our Rust drivers; not a submodule: `doom/image/` holds the built image and rebuilds it).
+Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); two files of the third are copied in
+`tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule. DOOM is built from
+[our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad).
 
 ## Layout
 
 | Path | What |
 |---|---|
 | `tools/` | On the computer: `vpc/` builds, checks and runs the programs; `usb/` talks to the camera (RAM launcher, read-only dump, log of a running program); the script that builds the compiler |
+| `images/` | The demo, already built, to try the emulator or the camera with |
 | `emu/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
-| `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; Sunday Drive (`drive/`, a driving game in French); Windup Post (`windup/`, a game seen from above); and La Grande Pagaille (`pagaille/`, races in odd vehicles in French) |
+| `rust-sdk/` | The programs in Rust: an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; Sunday Drive (`drive/`, a driving game in French); Windup Post (`windup/`, a game seen from above); and La Grande Pagaille (`pagaille/`, races in odd vehicles in French) |
 | `rust-sdk/launcher/` | Starting programs from the memory card, without a computer (run on the camera) |
 | `rust-sdk/jt5295/`, `fat/`, `apx/` | The drivers, the memory card's file systems, and the library the programs are written with |
 | `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |
-| `doom/image/` | DOOM, built, and a Makefile that rebuilds it from our fork of the port |
+| `doom/image/` | DOOM: a Makefile that builds it from our fork of the port |
+| `docs/hardware/` | The hardware reference |
+| `docs/history/` | How things were found, tried and measured: dated records, not instructions |
 | `logs/` | Records of the first screen tests |
 
 ## Getting started
 
-You need macOS on Apple Silicon (the compiler is published for it only), [rustup](https://rustup.rs) and Homebrew's `gmp mpfr libmpc isl zstd`.
+You need [rustup](https://rustup.rs), with its usual stable Rust, for the emulator and the tools. The programs need one particular nightly
+(`rust-sdk/rust-toolchain.toml`): rustup downloads it by itself the first time (1.5 GB on disk) and uses it in `rust-sdk/` only. A `cargo` that is not
+rustup's, such as a Linux distribution's package, does not.
+
+The programs also need our compiler back end, which is published for macOS on Apple Silicon only, where it needs Homebrew's `gmp mpfr libmpc isl zstd`.
+On Linux, build it first ([below](#on-linux)).
 
 ```sh
 git clone https://github.com/jonathanperret/vision-print-cam && cd vision-print-cam
@@ -69,48 +77,71 @@ cargo vpc setup                                           # downloads the compil
 cargo vpc run demo                                        # builds rust-sdk/demo and starts it in the emulator
 ```
 
+The emulator opens no window: it prints the program's log and ends by itself after ten emulated seconds. To see the screen, have it saved:
+`cargo vpc run demo --shot 4:demo.png` writes it as it is at 4 s, and `--seconds N` runs longer ([emu/README.md](emu/README.md) has the other
+options). To play with a program, use the [web page](https://code.jonathanperret.net/vision-print-cam/).
+
+A build goes to `build/` in the program's folder, which Git ignores. One program already built, the demo, is in
+[images/](images/README.md); the [web page](https://code.jonathanperret.net/vision-print-cam/) has all of them to download ("Programs for the camera").
+
 [tools/vpc](tools/vpc/README.md) has the other commands. In a program's folder, `cargo build` and `cargo run` work too.
+
+### On Linux
+
+The compiler is not published for Linux: `cargo vpc setup` only checks one that is already in place. Build it from its sources (tried on Ubuntu 24.04, x86-64), from the repository's folder:
+
+```sh
+sudo apt-get update && sudo apt-get install git build-essential perl bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev
+tools/build-toolchain.sh ~/vpc-toolchain                  # any folder outside the repository; 12 minutes with 4 cores
+mv ~/vpc-toolchain/out rust-sdk/toolchain                 # where `cargo vpc` looks for it (1.8 GB)
+(cd emu && cargo build --release -p vpcemu)               # the emulator
+cargo vpc run demo
+```
+
+The build takes 6.5 GB in `~/vpc-toolchain` at its peak. It downloads from `github.com` (the sources), `index.crates.io` and `static.crates.io` (Rust
+libraries), and `static.rust-lang.org` (the nightly, if rustup does not have it yet).
+
+What is left in `~/vpc-toolchain` (1 GB: logs, sources, an archive of the result) can then be deleted. The emulator alone needs only Rust, not this compiler.
 
 **The stock firmware.** `dumps/stock-flash.bin` is this camera's 2 MiB flash as read over USB (see
 [dumps/README.md](dumps/README.md)). `cargo vpc camdump` reads your own camera's flash and BootROM into
-`~/Backups/print-camera-211646/dump-<time>/` (the published BootROM image is in `apxtool/research/`). `re/prepare.py` regenerates the
+`~/Backups/print-camera-211646/dump-<time>/` (the published BootROM image is in `apxtool/research/`, once `git submodule update --init` has fetched that folder). `re/prepare.py` regenerates the
 disassembly from it.
 
 **Toolchain.** GNU binutils and a Rust compiler that goes through GCC, built from their sources by `tools/build-toolchain.sh` in
-[a workflow](.github/workflows/rust-toolchain-macos.yml); [rust-sdk/REPORT.md](rust-sdk/REPORT.md) says how it works.
+[a workflow](.github/workflows/rust-toolchain-macos.yml) for macOS, or by you [on Linux](#on-linux). Those steps are all you need to build.
 
-**DOOM.** The built image is in Git. To launch it, and to rebuild it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/episode1):
+**DOOM.** The web page has it to download, `doom.elf` and `doom.wad`. To build it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad), on macOS, and launch it:
 
 ```sh
 cargo vpc broker                               # the USB broker (asks for sudo), in its own terminal
-cargo vpc launch doom/image/doom.elf --who me --what "to play"
-make -C doom/image                             # rebuild: downloads the fork, replaces doom.elf and doom.wad (doom/image/README.md)
+make -C doom/image                             # downloads the fork and a C compiler, makes build/doom.elf and doom.wad there (doom/image/README.md)
+cargo vpc launch doom/image/build/doom.elf
 ```
 
-The game data, all nine levels of the shareware episode, is in `doom/image/doom.wad`: copy it to the folder `APPS` of the camera's memory card.
+The game data, all nine levels of the shareware episode, is in `doom.wad`: copy it to the folder `APPS` of the camera's memory card.
 The program also starts from the card: see
 [the launcher](rust-sdk/launcher/README.md). `cargo vpc build` makes the other programs' `NAME.elf` files.
 
 The camera must be plugged in with a FAT32 memory card in it; without a card it only appears as a webcam.
 
 **Emulator.** In Rust, native and in a browser: [try it](https://code.jonathanperret.net/vision-print-cam/), or
-`cd emu && cargo build --release -p vpcemu`, then `target/release/vpcemu ../rust-sdk/demo/build/demo.elf --shot 3:demo.png`
+`cd emu && cargo build --release -p vpcemu`, then `target/release/vpcemu ../images/demo.elf --shot 3:demo.png`
 (DOOM needs a card: [emu/README.md](emu/README.md)). When an image drives the
-printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md). (The first emulator, in C, was retired on
-2026-12-21; it is in the Git history.)
+printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md).
 
 ## Cautions
 
 - This camera has a print head and a paper motor. A wrong pin can energise them. Do not run images built for
   the other two cameras on it, and read the rules at the top of [AGENTS.md](AGENTS.md).
-- Everything here was done on one camera, bought in 2026. Another batch may differ.
+- Everything here was done on two cameras, bought in 2026. Another batch may differ.
 
 ## Licences
 
 - Our own code and notes: MIT, see [LICENSE](LICENSE).
-- The DOOM port is GPL v2, our changes to it too; so is its built image in `doom/image/`, whose README points to the source.
+- The DOOM port is GPL v2, our changes to it too; so is the built image on the web page; the README of `doom/image/` points to the source.
 - `emu/web/camera.png` is a picture from Julien Dorra's Pocket Dimensional 1000 mock-up, not covered by our licence.
-- `doom/image/doom.wad` is id Software's shareware DOOM data, converted, and `doom.elf` has its instrument table: covered by neither licence. See the README
-  beside it.
+- `doom.wad`, on the web page, is id Software's shareware DOOM data, converted, and `doom.elf` has its instrument table: covered by neither licence. See the README
+  of `doom/image/`.
 - The small configuration tables copied from the stock firmware (screen initialisation, for instance) are
   facts about the hardware, published as the upstream projects publish theirs.

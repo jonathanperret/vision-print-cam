@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Sets the alarm a minute ahead by the keys, waits for it to ring, takes a picture and stops it with SHUTTER. All by tools/camtest.py.
 
-    .venv/bin/python rust-sdk/camera-app/tests/alarm.py --who SESSION
+    .venv/bin/python rust-sdk/camera-app/tests/alarm.py
     .venv/bin/python rust-sdk/camera-app/tests/alarm.py --emulator rust-sdk/camera-app/build/camera.elf --emu "--sd CARD.img"
 
 The camera application must be on its menu, just started, its first tile chosen, a card in, the clock set. The alarm is left off,
@@ -70,7 +70,6 @@ def run(test):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--who', default='', help='the name of the session, or "owner"')
     parser.add_argument('--out', type=Path, default=Path('camtest-out'))
     parser.add_argument('--emulator', type=Path, metavar='NAME.elf')
     parser.add_argument('--emu', default='', help='more options for the emulator, in one string')
@@ -79,13 +78,8 @@ def main():
     if args.emulator:
         camera = camtest.Emulator(args.emulator, shlex.split(args.emu), args.out)
     else:
-        import camclaim
-        args.who = args.who or 'owner'
-        other = camclaim.take(args.who, 'the alarm test')
-        if other:
-            sys.exit(f'the camera is taken by {camclaim.text(other)}\nnothing was done to the camera')
         camera = camtest.Camera()
-    test = camtest.Test(camera, args.out, args.who)
+    test = camtest.Test(camera, args.out)
     failure = None
     try:
         run(test)

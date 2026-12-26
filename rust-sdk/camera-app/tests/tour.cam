@@ -1,5 +1,5 @@
 # The camera application from its menu, just started: a photo, zoom, a 10 s film, played back, a print (needs paper).
-#   .venv/bin/python tools/camtest.py --who SESSION "launch rust-sdk/camera-app/build/camera.elf" rust-sdk/camera-app/tests/tour.cam
+#   .venv/bin/python tools/camtest.py "launch rust-sdk/camera-app/build/camera.elf" rust-sdk/camera-app/tests/tour.cam
 info
 sleep 2
 shot menu.png

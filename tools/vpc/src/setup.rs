@@ -16,16 +16,16 @@ fn io<T>(what: &Path, r: std::io::Result<T>) -> Result<T> {
 }
 
 pub fn setup(force: bool) -> Result {
-    if !cfg!(all(target_os = "macos", target_arch = "aarch64")) {
-        return Err("the compiler is only published for macOS on Apple Silicon; tools/build-toolchain.sh builds it from its sources".into());
-    }
+    let mac = cfg!(target_os = "macos");
     let place = paths::toolchain();
     if paths::backend().exists() && !force {
         println!("{} is there already (--force: again)", place.display());
-    } else {
+    } else if mac && cfg!(target_arch = "aarch64") {
         fetch(&place)?;
+    } else {
+        return Err("the compiler is only published for macOS on Apple Silicon; to build it from its sources: README.md, \"On Linux\"".into());
     }
-    let missing: Vec<_> = LIBRARIES.into_iter().filter(|l| !Path::new("/opt/homebrew/opt").join(l).exists()).collect();
+    let missing: Vec<_> = LIBRARIES.into_iter().filter(|l| mac && !Path::new("/opt/homebrew/opt").join(l).exists()).collect();
     if !missing.is_empty() {
         println!("still needed: brew install {}", missing.join(" "));
     }

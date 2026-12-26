@@ -6,7 +6,7 @@ import detail
 M = os.environ.get('VPC_MAIN') or os.path.abspath('../..')
 WHO = 'vision-print-caméra'
 def usb(): return subprocess.run(['ioreg', '-p', 'IOUSB', '-l', '-w0'], capture_output=True).stdout
-def claim(*a): subprocess.run(['python3', M + '/tools/camclaim.py', *a], capture_output=True)
+def queue(*a): return subprocess.run(['python3', M + '/tools/camqueue/camqueue.py', *a], capture_output=True)
 def answers():
     p = None
     try:
@@ -41,7 +41,8 @@ def alive():
         try: c.transport.close()
         except Exception: pass
 def launch(what):
-    subprocess.run([M + '/.venv/bin/python', M + '/tools/ramlaunch.py', M + '/rust-sdk/romprobe/build/romprobe.elf', '--who', WHO, '--what', what], capture_output=True, timeout=120)
+    if queue('take', WHO, what).returncode: raise SystemExit('another session has the camera (tools/camqueue/camqueue.py)')
+    subprocess.run([M + '/.venv/bin/python', M + '/tools/ramlaunch.py', M + '/rust-sdk/romprobe/build/romprobe.elf'], capture_output=True, timeout=120)
 LAST = [None]
 def start(what='ROM probe by hand'):
     """The probe program running and answering, whatever state the camera is in. With APPS/autostart.elf on the card the application starts it
@@ -58,13 +59,13 @@ def start(what='ROM probe by hand'):
             p = answers()
             if not p and drain(): p = answers()
             if p:
-                claim('ask', WHO, ''); p.fill(); return p
+                queue('ask', WHO, ''); p.fill(); return p
             if age > 8 and alive():         # it answers: only the tests' own exchange is out of step
                 launch(what); since = {}
             elif age > 8:
-                claim('ask', WHO, 'The camera is frozen by the ROM probe: switch it off and on again (or press the reset button), leave it plugged in. The probe goes on by itself')
+                queue('ask', WHO, 'The camera is frozen by the ROM probe: switch it off and on again (or press the reset button), leave it plugged in. The probe goes on by itself')
                 while b'= 13081' in usb(): time.sleep(0.5)
-                claim('ask', WHO, ''); since = {}; tried = False
+                queue('ask', WHO, ''); since = {}; tried = False
         elif state == 'app' and age > 4:
             launch(what)
             since = {}

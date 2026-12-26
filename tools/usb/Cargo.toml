@@ -2,7 +2,7 @@
 name = "vpc-usb"
 version = "0.1.0"
 edition = "2024"
-description = "Talks to the camera over USB: broker, RAM launcher, debug link, read-only dump, claim"
+description = "Talks to the camera over USB: broker, RAM launcher, debug link, read-only dump"
 publish = false
 
 [lib]

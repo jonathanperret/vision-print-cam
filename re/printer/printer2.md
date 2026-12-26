@@ -11,7 +11,7 @@ linked. Same SDK base, start-up, screen and report pages as printer1.
 
 Stock addresses are RAM addresses in `re/stock-211646.dis` (flash offset = RAM - 0x01ffde00); `sh re/printer/dis.sh START END` prints the
 instructions. Labels used below: **stock** = read from the disassembly at the address given; **SDK** = read from
-[appotech-sdk](../../appotech-sdk) sources; **inference** = not read anywhere, reasoned.
+[appotech-sdk](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) sources; **inference** = not read anywhere, reasoned.
 
 ## Files
 

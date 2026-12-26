@@ -39,6 +39,11 @@ jobs:
           path: rust-sdk/toolchain
           key: toolchain-${{ hashFiles('tools/vpc/src/setup.rs') }}
 
+      - uses: actions/cache@v6
+        with:
+          path: doom/image/build/install
+          key: doom-compiler-${{ hashFiles('doom/image/Makefile') }}
+
       - name: Tools
         run: |
           brew install -q gmp mpfr libmpc isl zstd coreutils &
@@ -47,13 +52,13 @@ jobs:
           wait
           echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
 
-      # Builds at once. devices, media and camera come from their sources: their checks need the symbols, and only the stripped .elf files are in Git.
-      - name: The emulator, devices and camera-app
+      # The emulator meanwhile. The suites run what is built here, not images/demo.elf.
+      - name: The emulator and the programs
         run: |
           (cd emu && cargo build --release -p vpcemu) > emu.log 2>&1 & emu=$!
           python3 re/prepare.py
           bad=0
-          cargo vpc build devices media camera || bad=1
+          { cargo vpc build && make -C doom/image; } || bad=1
           wait $emu || { tail -40 emu.log; bad=1; }
           exit $bad
 
@@ -67,7 +72,7 @@ jobs:
           SUITES: ${{ inputs.suites || matrix.part }}
         run: |
           rustup target add wasm32-unknown-unknown
-          emu/copy-assets.sh
+          emu/copy-assets.sh --all
           tools/checks.sh $SUITES
       - uses: actions/upload-artifact@v7
         if: always()

@@ -1,5 +1,5 @@
 """Runs one of the Python tools (tools/*.py) on the made-up camera of tests/fake, for the comparison in tests/session.rs. It opens no USB
-and does not know the real broker's socket nor the real claim. Goes away with the Python tools.
+and does not know the real broker's socket. Goes away with the Python tools.
     python shim.py CAMERA_SOCKET RUN_FOLDER PYTHON_LIBRARY TOOL [ARGUMENT ...]"""
 import json, socket, sys
 from pathlib import Path
@@ -67,10 +67,9 @@ class Backend(usb.backend.IBackend):
 
 backend = Backend()
 usb.backend.libusb1.get_backend = lambda find_library=None: backend
-import camclaim, camusb
+import camusb
 camusb.SOCKET = run / 'camusb.sock'
 camusb.ROM_REF = root / 'dumps' / 'bootrom.bin'
-camclaim.claim_file = lambda: run / 'camera-claim.json'
 if tool == 'camusb':
     camusb.serve()
 else:

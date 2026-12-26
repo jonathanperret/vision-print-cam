@@ -1,11 +1,10 @@
 //! The host's side of the camera's USB: the broker that holds the device as root, the launcher of programs into RAM, the debug link of a
-//! running image, the read-only dump, and the claim that keeps two sessions from using the camera at once.
+//! running image, and the read-only dump.
 //! Nothing here writes the camera's flash.
 pub mod apxd;
 pub mod broker;
 pub mod bus;
 pub mod cam;
-pub mod claim;
 pub mod dump;
 pub mod error;
 pub mod launch;
@@ -23,7 +22,7 @@ pub type Outcome = Result<i32, String>;
 
 /// What the commands use of this computer. The tests give another one, with a made-up camera.
 pub struct Host {
-    /// The folder of the claim and of the broker's socket.
+    /// The folder of the broker's socket.
     pub run: PathBuf,
     pub home: PathBuf,
     pub bus: Box<dyn Fn() -> error::Result<Box<dyn bus::Bus>>>,
@@ -67,8 +66,7 @@ pub const USAGE: &str = "\
 broker                    hold the camera's USB for the other commands; as root, leave it running
 launch FILE.elf ...       load a program into the camera's RAM and start it
 apxd info | logs | ...    talk to a running program of ours
-camdump                   read the BootROM and the flash into files; read only
-claim ...                 who is using the camera";
+camdump                   read the BootROM and the flash into files; read only";
 
 /// Runs one of the commands and returns its exit code; None if `command` is not one of them.
 pub fn run(command: &str, args: &[String]) -> Option<i32> {
@@ -77,7 +75,6 @@ pub fn run(command: &str, args: &[String]) -> Option<i32> {
         "launch" => launch::main,
         "apxd" => apxd::main,
         "camdump" => dump::main,
-        "claim" => |host, args| claim::main(&host.run, args),
         _ => return None,
     };
     let outcome = Host::real().and_then(|host| work(&host, args));

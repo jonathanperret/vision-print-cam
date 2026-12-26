@@ -110,7 +110,7 @@ async function fetchAssets() {
         all(Object.entries(card)).catch(error => { log(`(no memory card: ${error.message})`); return []; })]);
 }
 const needed = () => `Not found next to the page: ${program().files.map(name => "assets/" + name).join(", ")}.\n` +
-    "Run emu/copy-assets.sh, then reload.";
+    "Build it (cargo vpc build; DOOM: make -C doom/image), run emu/copy-assets.sh, then reload.";
 
 // ---- launch and pacing
 function start() {

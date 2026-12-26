@@ -75,6 +75,6 @@ one.
 
 ## Credits
 
-The notes on the chip in [re/soc/](../../re/soc/README.md) are by matu6968, from their C SDK (MIT licence, [LICENSE](../../re/soc/LICENSE)); most of what is marked O comes from there. The time the sensors need after
+The notes on the chip in [re/soc/](../../re/soc/README.md) are by matu6968 (MIT licence, [LICENSE](../../re/soc/LICENSE)); most of what is marked O comes from there. The time the sensors need after
 power-up was found by Julien Dorra. The questions this reference tries to answer are those of two references on another handheld, [Pan Docs](https://gbdev.io/pandocs/) and
 [Game Boy: Complete Technical Reference](https://gekkio.fi/files/gb-docs/gbctr.pdf); nothing in here is taken from them.

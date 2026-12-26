@@ -259,8 +259,8 @@ def connect():
     except OSError:
         pass
     try:        # in a worktree: the broker runs from the main folder
-        import camclaim
-        return Broker(camclaim.claim_file().parent / 'camusb.sock')
+        git = subprocess.run(['git', '-C', ROOT, 'rev-parse', '--path-format=absolute', '--git-common-dir'], capture_output=True, text=True, check=True)
+        return Broker(Path(git.stdout.strip()).parent / 'run' / 'camusb.sock')
     except (OSError, subprocess.SubprocessError):
         pass
     if os.geteuid() == 0:

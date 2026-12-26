@@ -98,7 +98,7 @@ remain unchanged. Raw writes reject a mounted volume; the explicit host raw
 command unmounts first. File uploads default to create-new, with an explicit
 overwrite option. Each request closes its file before ACK. Offset/length/path
 validation prevents malformed writes and giant sparse allocations. The
-[SDK README](../README.md) records exact frames and CLI examples.
+[SDK README](https://github.com/jonathanperret/appotech-sdk/blob/vision-211646/README.md) records exact frames and CLI examples.
 
 ## Verification and limits
 
