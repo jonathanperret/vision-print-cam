@@ -32,7 +32,7 @@ Which reply for which command (F): 2 for commands 0, 4 and 15; 3 for 2, 9 and 10
 
 | Register | Meaning |
 |---|---|
-| `0x9888` | divider, 8 bits: 144 MHz / f − 1. 255 is 562 kHz, 239 600 kHz, 5 24 MHz, 2 48 MHz |
+| `0x9888` | divider, 8 bits: CPU clock / f − 1. At 144 MHz: 255 is 562 kHz, 239 600 kHz, 5 24 MHz, 2 48 MHz. At 96 MHz: 255 is 375 kHz, 239 400 kHz, 159 600 kHz, 3 24 MHz, 1 48 MHz (I for 96 MHz, by the formula) |
 | `0x988c` | address of long replies, in on-chip RAM: `2000` |
 | `0x9890`, `0x9894` | DMA address; bytes. 0 bytes at the end of a transfer |
 | `0x9898` | command number + `40` |
@@ -40,15 +40,15 @@ Which reply for which command (F): 2 for commands 0, 4 and 15; 3 for 2, 9 and 10
 
 ## Set-up
 
-Clear bit 22 of `0x8840`; set bit 12 of `0x9280`, bit 16 of `0x8344`; PA0–PA2: set in `0x8100`, pull-ups; PA2 output, PA1 input; `0x9880` = 0, then `42`; `0x9888`; `0x9884` = 0; bit 0 of `0x9880`. PA2 must be a low output (O).
+Clear bit 22 of `0x8840`; set bit 12 of `0x9280`, bit 16 of `0x8344`; PA0–PA2: set in `0x8100`, pull-ups; PA2 output, PA1 input; `0x9880` = 0, then `42`; `0x9888` = the divider for identifying, for the clock the CPU runs at (table above: 255 or 239 at 144 MHz, 239 at 96 MHz); `0x9884` = 0; bit 0 of `0x9880`. PA2 must be a low output (O).
 
-Then the card, as the SD specification has it (G, M): commands 0, 8 (`1aa`), 55 + 41 until bit 31 of the reply, 2, 3, 9, 7, 16 (512), and 6 for high speed; at most 562 kHz until then.
+Then the card, as the SD specification has it (G, M): commands 0, 8 (`1aa`), 55 + 41 until bit 31 of the reply, 2, 3, 9, 7, 16 (512), and 6 for high speed; divider 255 or 239 until then, then 5 or 2 at 144 MHz.
 
 **The argument of command 41** (F, M): `40ff8000` when the card answered command 8 with the pattern it was sent, `00ff8000` when it did not (a card from before the second version of the specification; send command 0 again
 first). Bit 30 says that the program knows cards that count in sectors, bits 23:15 name every voltage from 2.7 to 3.6 V. Bit 31 of the reply: the card is ready; bit 30: it counts in sectors. Command 55 before it takes the card's
 address in bits 31:16, which is 0 until command 3 has given one. Any pattern does for command 8: `155` is used too (F).
 
-Divider 239, 600 kHz, over the 400 kHz of the specification, also works for identifying (F, in the cameras as sold).
+Divider 239 at 144 MHz, 600 kHz, over the 400 kHz of the specification, also works for identifying (F, in the cameras as sold).
 
 ## A command
 
@@ -80,7 +80,7 @@ With bit 4 alone in step 3 the controller waits for data from the card and bit 1
 
 ## Rates
 
-Bus at 48 MHz on one line: 6 MB/s. Seen on another camera with a 2 GB card: 5.3 MB/s reading many sectors, 0.8 MB/s single ones at random, 1.2 to 1.9 MB/s writing in one go, 0.26 MB/s with a command for each sector (O). On this camera: in use, not measured with care.
+Bus at 48 MHz on one line (divider 2 at 144 MHz): 6 MB/s. Seen on another camera with a 2 GB card: 5.3 MB/s reading many sectors, 0.8 MB/s single ones at random, 1.2 to 1.9 MB/s writing in one go, 0.26 MB/s with a command for each sector (O). On this camera: in use, not measured with care.
 
 ## Traps
 

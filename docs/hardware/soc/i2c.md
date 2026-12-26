@@ -4,7 +4,7 @@ Two controllers of the same layout. The first speaks to the image sensors and wo
 
 | First | Second | Meaning |
 |---|---|---|
-| `0x9090` | `0x90cc` | divider: 144 MHz / (5 f) − 1; 143 for 200 kHz |
+| `0x9090` | `0x90cc` | divider: CPU clock / (5 f) − 1. For 200 kHz: 143 at 144 MHz, 95 at 96 MHz (I for 96, by the formula) |
 | `0x9094` | `0x90d0` | control: bit 7 on |
 | `0x9098` | `0x90d4` | byte received |
 | `0x909c` | `0x90d8` | byte to send |

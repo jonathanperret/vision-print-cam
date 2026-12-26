@@ -65,12 +65,17 @@ running, or through `0x80`: not measured.
 
 ## Taking an interrupt, step by step
 
-1. Write the handler's stub at base + `0x50`: 16 bytes, so four instructions, usually a jump. The on-chip RAM at 0 is the usual place; keep what was there and put it back at the end.
+1. Write the handler's stub at base + `0x50`: 16 bytes, so four instructions, usually a jump. The on-chip RAM at 0 is the usual place (base 0, the stub at address `0x50`); keep what was there and put it back at the end.
 2. Make the CPU see the new code ([cpu.md](cpu.md#caches)).
-3. Write the base to `0x0050`, set bit 14 of `0x0018`. **Without bit 14 the first interrupt goes to the BootROM and the camera stops** (seen).
+3. **Write the base to register `0x0050`**, 0 included: what it holds at a program's start is not known. Then set bit 14 of `0x0018`. **Without bit 14 the first interrupt goes to the BootROM and the camera stops** (seen).
 4. Clear bit n of `0x4804`; acknowledge the peripheral; set bit n of `0x4800`; set bit 1 of `0x0018`.
 
 In the handler: save, read `0x480c`, serve the peripheral, acknowledge the interrupt in it, restore, `l.rfe`.
+
+**A handler of vector `0x50` saves every register it changes, and puts each back before `l.rfe`**: the hardware saves none, and the interrupt comes between any two instructions of the program. That includes the scratch
+registers of the handler itself and of every routine it calls, r9 if it calls one with `l.jal`, and the registers used to hold a register's number or a mask. A program that reads a register, changes the value and
+writes it back has the value in a CPU register in between: a handler that uses that same register for its own work makes the program write the handler's value. The compare flag and the carry need no saving
+(`l.rfe` gives them back). Save on the program's stack, below r1, and lower r1 for the time of the handler: nothing else is safe from the next interrupt.
 
 Before giving the CPU to another program (the loader included): clear bits 1, 2 and 14 of `0x0018`.
 

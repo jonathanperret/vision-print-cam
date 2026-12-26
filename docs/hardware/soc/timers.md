@@ -35,19 +35,19 @@ f times a second from timer n (F; M with timers 2 and 3):
 
 1. Clock gate: clear bit 10 + n of `0x8840`.
 2. Control = `3809` (divider 128).
-3. Period = 144,000,000 / f / 128 − 1, at most `ffff`: f from 18 up.
+3. Period = CPU clock / f / 128 − 1, at most `ffff`. At 144 MHz: 144,000,000 / f / 128 − 1, f from 18 up; 1124 for 1000 times a second. At 96 MHz, where a program started over USB runs: 96,000,000 / f / 128 − 1, f from 12 up; 749 for 1000 (M at 144 MHz; I at 96, by the formula).
 4. Count = 0. Line n on ([interrupts.md](interrupts.md)).
 
 In the handler write the status register with bit 5 set. To stop: clear bits 0 and 3.
 
-To count CPU cycles: control `0009`, period `ffff`, read the count before and after; it turns over after 455 us (M).
+To count CPU cycles: control `0009`, period `ffff`, read the count before and after; it turns over after 65536 cycles, 455 us at 144 MHz (M), 683 us at 96 MHz.
 
 ## PWM output
 
 Pulse width modulation: a square wave of frequency f on a pin, high for duty per cent of the time. **Read in code and not tried** (F):
 
 1. Clock gate: clear bit 10 + n of `0x8840`.
-2. Period = 144,000,000 / f / 2 − 1, at most `ffff`; compare = duty x period / 100.
+2. Period = CPU clock / f / 2 − 1, at most `ffff`; compare = duty x period / 100. At 144 MHz that is 144,000,000 / f / 2 − 1, f from 1099 up; at 96 MHz 96,000,000 / f / 2 − 1, f from 733 up (F for the formula, in code that runs at 144 MHz; I at 96).
 3. Control = `800`; count = 0; status = `30`; then set bit 1 of the control.
 4. The pin: an output, and its choice in the timer's pin mux field ([gpio.md](gpio.md#what-is-routed-where)):
 
@@ -78,12 +78,12 @@ On this camera only **timer 0, choice 3** is of use: PB0, the lamp (torch), whic
 | `0x9908` | the count; can be written |
 
 **To start it**: `0x9900` = 0; `0x9904` = `ffffffff`; `0x9908` = 0; `0x9900` = `42`. **To stop it**: `0x9900` = `40`. **To read it**: `0x9908`. Code that uses it gives up a wait at `2aea53ff`, which is 5 s at 144 MHz: so it
-probably counts the CPU's clock (I). It then turns over after 30 s.
+probably counts the CPU's clock (I). It then turns over after 2^32 cycles: 30 s at 144 MHz, 45 s at 96 MHz.
 
 ## Traps
 
 - A count read just after a write to the timer may still be the old one: not looked into.
 - Reading a timer takes 2 cycles, an interrupt from it comes at least 0.06 us later.
-- Changing the CPU's clock changes timers 1 to 3 and the free-running counter, not timer 0.
+- Changing the CPU's clock changes timers 1 to 3 and the free-running counter, not timer 0. **A program started over USB runs at 96 MHz, not 144** ([boot.md](boot.md#state-when-a-program-starts)): a period worked out for 144 MHz lasts one and a half times as long there.
 
 **Sources.** [Timers and cycles, measured](../../../re/cpu.md); [where the routines are in the original firmware](../../../re/reference-sources.md).

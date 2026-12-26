@@ -61,7 +61,7 @@ Runs were seen from 20 bytes on; a single word of four equal bytes stays as it i
 `0x9010`–`0x9020`; the BootROM can load a program through it, on other pins ([boot.md](boot.md#the-roms-sources)).
 
 - `0x9010`: 0 on, 2 and 4 the mode, 5 receive, 7 done. Set up with mode << 4 | 5.
-- `0x9014` data; `0x9018` divider, clock / (2 f) − 1; `0x9020` address, `0x901c` words − 1, starts a DMA.
+- `0x9014` data; `0x9018` divider, CPU clock / (2 f) − 1; `0x9020` address, `0x901c` words − 1, starts a DMA.
 
 No device on this camera is known to be on it.
 

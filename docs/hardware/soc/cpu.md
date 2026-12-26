@@ -59,7 +59,7 @@ An immediate of `l.addi` and of loads and stores is signed; that of `l.andi` and
 
 ### Timing
 
-In cycles, 6.94 ns each at 144 MHz, with code in the instruction cache or in on-chip RAM.
+In cycles, 6.94 ns each at 144 MHz and 10.4 ns at 96 MHz, with code in the instruction cache or in on-chip RAM.
 
 | Instruction | Cycles |
 |---|---|
@@ -170,6 +170,6 @@ No instruction that puts the CPU to sleep (wait for interrupt) is known: this ca
 - **An unaligned access does nothing and says nothing.** A structure read from a file at an odd offset must be read byte by byte.
 - A branch written for a CPU with delay slots executes one instruction too few or too many: check the assembler's option. Code made for the standard CPU often has an `l.nop` behind each jump, which hides the difference.
 - A program that dies by `l.trap` does not: it goes on.
-- Printed timings hold for 144 MHz. The printer's pulses are counted in CPU loops.
+- Printed timings hold for 144 MHz; a program started over USB runs at 96 MHz until it sets the clock, and everything takes one and a half times as long. The printer's pulses are counted in CPU loops.
 
 **Sources.** [Measurements of the CPU](../../../re/cpu.md); [of the interrupts](../../../re/interrupts.md).

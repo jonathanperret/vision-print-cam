@@ -43,7 +43,7 @@ since it must come before the PSRAM is started (F).
 
 (M; make sure when building that the seven instructions from `1:` did come out within one 32-byte block.) Before it: timer 0 must run (`0x9800` = `721`, `0x9808` = `3fff`), and USB be detached: changed under a live link, USB could not send in 9 starts of 100 (M).
 
-Peripherals count their dividers from 144 MHz: change the clock first, then set them up. After it, the UART's rate, the timers and the printer's delay loops are right only at the clock they were written for.
+**Peripherals count their dividers from the CPU's clock**, and the values given in these pages are for 144 MHz unless one for 96 MHz stands beside them: change the clock first, then set them up. A program started over USB runs at 96 MHz ([boot.md](boot.md#state-when-a-program-starts)): until it changes the clock, a divider or a period is two thirds of the 144 MHz one, 832 in place of 1249 for the UART at 115200. The UART's rate, the timers and the printer's delay loops are right only at the clock they were written for.
 
 ### Clock gates
 
@@ -77,15 +77,16 @@ That a peripheral does not react while its bit is set is read from that code too
 
 | Clock | Where | Formula | Known |
 |---|---|---|---|
-| UART | `0x9084` | 144 MHz / rate − 1 | F |
-| I2C | `0x9090` | 144 MHz / (5 f) − 1 | F M |
-| ADC | `0x9174` | 144 MHz / (2 f) − 1 | F |
-| SD card | `0x9888` | 144 MHz / f − 1, 8 bits | F M |
-| Flash | `0x924c` | 36 MHz / f − 1; 5, for 6 MHz, is what is used | F M |
-| Second SPI | `0x9018` | 144 MHz / (2 f) − 1 | F |
-| Parallel output | `0x902c` | 144 MHz / f − 1 | F |
+| UART | `0x9084` | CPU clock / rate − 1: for 115200, 1249 at 144 MHz, 832 at 96 MHz | F |
+| I2C | `0x9090` | CPU clock / (5 f) − 1: for 200 kHz, 143 at 144 MHz, 95 at 96 MHz | F M |
+| ADC | `0x9174` | CPU clock / (2 f) − 1: for 1 MHz, 71 at 144 MHz, 47 at 96 MHz | F |
+| SD card | `0x9888` | CPU clock / f − 1, 8 bits: for 600 kHz, 239 at 144 MHz, 159 at 96 MHz | F M |
+| Flash | `0x924c` | CPU clock / 4 / f − 1; 5 is what is used, 6 MHz at 144 MHz, 4 MHz at 96 MHz | F M |
+| Second SPI | `0x9018` | CPU clock / (2 f) − 1 | F |
+| Parallel output | `0x902c` | CPU clock / f − 1 | F |
 | Screen bus | `0x887c` | (n − 1) << 2 | F |
-| Sensor | `0x884c` 12:8 | 288 MHz / f − 1; toggle bit 26 of `0x8850`, clear bit 5 of `0x8848` | F M |
+| Timers 1 to 3 | period, [timers.md](timers.md#a-regular-interrupt-or-a-stop-watch) | CPU clock / 128 / f − 1: for 1 kHz, 1124 at 144 MHz, 749 at 96 MHz | M F |
+| Sensor | `0x884c` 12:8 | 288 MHz / f − 1, with the CPU at 144 MHz; toggle bit 26 of `0x8850`, clear bit 5 of `0x8848` | F M |
 | Sound | `0x884c` 27:24 = `b`, `0x8848` 9:8 = 0 | | F M |
 
 No pin was looked at with an instrument: the rates are the code's arithmetic, but for the CPU's, sound's and those that a working device confirms.
@@ -101,7 +102,7 @@ What the registers hold after a reset is not known: no program could look before
 
 ## Watchdog
 
-Register `0x880c`. If it is not fed in time the chip restarts.
+Register `0x880c`. If it is not fed in time the chip restarts. **It is already running when a program starts**, whoever started it: the BootROM starts it with time 5, 1.8 s, and its loader feeds it until it calls the program (F; M for the loader, below). A program must feed it or stop it within 1.8 s of its entry ([boot.md](boot.md#state-when-a-program-starts)).
 
 | Write | Effect | Known |
 |---|---|---|

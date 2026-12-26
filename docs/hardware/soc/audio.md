@@ -17,6 +17,8 @@ They are behind `0x915c`: write number << 24, with bit 30 and the value (24 bits
 
 Rates, field 7:4 of register 0 (F): 0 48000, 1 44100, 2 32000, 4 24000, 5 22050, 6 16000, 8 12000, 9 11025, 10 8000. Those of 2, 6 and 10 were measured (O) with the CPU at 144 MHz.
 
+**The rates follow the CPU's clock**: at 96 MHz, where a program started over USB runs, each code gives two thirds of its rate. Measured on another camera at 96 MHz (O): code 6 played about 10667 samples a second in place of 16000, and codes 8, 4 and 0 gave 8003, 16006 and 32012, so those three stand for 8, 16 and 32 kHz there. Rate = the table's x CPU clock / 144 MHz fits both clocks (I: the cause was not looked into, and no other clock was tried). Not checked on this camera at 96 MHz.
+
 ## Start
 
 Mask lines 6 and 18; clear bits 9:8 of `0x8848`; `0x884c` 27:24 = `b`; open clock gates 24 and 30; then in this order: `0x886c` set `0158360f`; `0x8870` = `124`; `0x886c` set `0158260f`; `0x8870` set `24`; `0x886c` clear `c0000200`; `0x8870` set 2, clear `200`, set 1; `0x8874` = `200`; `0x9140` = `10020`;
@@ -50,7 +52,7 @@ Blocks of 16 to 32768 samples, a multiple of 16, on a multiple of 32 bytes, work
 
 ## Recording
 
-In `0x886c` set `1000`, then `281f` (the cameras as sold set `2c1f`: its bit 10 is not the microphone's but [this camera's screen reset line](../camera/screen.md#set-up), which that puts high); `0x9100` = `174000` for 16 kHz, `0b4000` for 32 kHz (O: `5f4000` for 8 kHz); `0x9104` = `007c0002`; `0x9110` = `780a0005`; `0x9118` = `55500000`; `0x9114` = `40000000`; `0x911c` = `40003000`; `0x9120` = `01007800`; `0x9118` = `5553330f`; bit 1 of `0x9100`.
+In `0x886c` set `1000`, then `281f` (the cameras as sold set `2c1f`: its bit 10 is not the microphone's but [this camera's screen reset line](../camera/screen.md#set-up), which that puts high); `0x9100` = `174000` for 16 kHz, `0b4000` for 32 kHz (O: `5f4000` for 8 kHz), all three with the CPU at 144 MHz; at 96 MHz `0f4000`, `074000` and `1f4000` gave 16, 32 and 8 kHz on another camera (O); `0x9104` = `007c0002`; `0x9110` = `780a0005`; `0x9118` = `55500000`; `0x9114` = `40000000`; `0x911c` = `40003000`; `0x9120` = `01007800`; `0x9118` = `5553330f`; bit 1 of `0x9100`.
 Give a block; set bit 31 of `0x9114`; wait for its bit 2, which says **the microphone is ready to start** (it says nothing of the block: nothing was recorded yet); acknowledge it, `0x9114` = `400`; bit 0 of `0x9100`; `0x9114` = `30000`.
 
 **Giving a block**: `0x9108` = address, `0x910c` = samples / 2 − 1; clear bit 3 of `0x9100`, set bit 2, set bit 3.
@@ -65,4 +67,4 @@ Whether both can run at once was not tried.
 
 Line 6 loudspeaker, line 18 microphone. Both can be left masked if the state is looked at often enough: once per half block (M).
 
-**Sources.** [The loudspeaker](../../../re/soc/audio.md) and [the microphone](../../../re/soc/microphone.md) on the other cameras.
+**Sources.** [The loudspeaker](../../../re/soc/audio.md) and [the microphone](../../../re/soc/microphone.md) on the other cameras; [their rates at the two clocks](../../../re/soc/clock.md).

@@ -21,7 +21,7 @@ The controller that reads and writes the flash chip. The chip itself: [../camera
 | `0x9260` | 16-bit check value (a CRC, I) of what is read while bit 4 of `0x9000` is set; the BootROM sets it to `ffff` before a read and compares it after ([bootrom](bootrom.md#flash)). Its polynomial is not known | F |
 | `0x9004`, `0x9008`, `0x926c`–`0x927c` | settings of the mapped window: how the BootROM works them out is in [bootrom](bootrom.md#flash) | F for the values, ? for the bits |
 
-Real clock on the pin: 144 MHz / 4 / (n + 1) (F, by the arithmetic of code that sets it); 4096 bytes take 5.5 ms (M), which fits 6 MHz on one line.
+Real clock on the pin: CPU clock / 4 / (n + 1), n in `0x924c`: with n = 5, 6 MHz at 144 MHz and 4 MHz at 96 MHz (F, by the arithmetic of code that sets it at 144 MHz; I at 96); 4096 bytes take 5.5 ms (M), which fits 6 MHz on one line.
 
 ## Set-up
 

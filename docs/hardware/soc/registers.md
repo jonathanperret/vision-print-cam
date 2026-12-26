@@ -156,7 +156,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 |---|---|---|---|
 | `9010` | Second SPI, **control**: 0 on, 5 receive, 7 done; 2 and 4 mode | – | F |
 | `9014` | Second SPI, data | – | F |
-| `9018` | Second SPI, divider: clock / (2 f) − 1 | – | F |
+| `9018` | Second SPI, divider: CPU clock / (2 f) − 1 | – | F |
 | `901c` | Second SPI, words of DMA less one; starts it | – | F |
 | `9020` | Second SPI, address of DMA | – | F |
 | `9024` | Parallel output, control | – | F |
@@ -174,10 +174,10 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | Register | What | Seen | Known |
 |---|---|---|---|
 | `9080` | UART **control**: bit 4 on | – | F |
-| `9084` | UART **divider**: clock / rate − 1. Reads 0 whatever it holds | 0 | M, F |
+| `9084` | UART **divider**: CPU clock / rate − 1; for 115200, 1249 at 144 MHz, 832 at 96 MHz. Reads 0 whatever it holds | 0 | M, F |
 | `9088` | UART **data** | – | F |
-| `908c` | UART **status**: 0 a byte has come, 1 a byte is sent; writing `10` acknowledges the first, `1` the second | – | F |
-| `9090` | I2C **divider**: clock / (5 f) − 1 | – | F, M |
+| `908c` | UART **status**: 0 a byte has come, 1 the byte is sent; writing `10` acknowledges the first, `1` the second | – | F |
+| `9090` | I2C **divider**: CPU clock / (5 f) − 1 | – | F, M |
 | `9094` | I2C **control**: bit 7 on | – | F, M |
 | `9098` | I2C, byte received | – | F, M |
 | `909c` | I2C, byte to send | – | F, M |
@@ -214,7 +214,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `915c` | **Codec's registers**: 31 busy, 30 write, 29:24 number, 23:0 value | – | F, M |
 | `9160` | Value read from the codec | – | F, M |
 | `9170` | ADC **control**: 3:0 channel, 4 on, 6 busy, 7 start (when it goes up), 11:8 the channel after this conversion if 12 is set | – | M, F |
-| `9174` | ADC **divider**: clock / (2 f) − 1; 71 for 1 MHz. Write only | – | F |
+| `9174` | ADC **divider**: CPU clock / (2 f) − 1; for 1 MHz, 71 at 144 MHz, 47 at 96 MHz. Write only | – | F |
 | `9178` | ADC **result**, 10 bits | – | M |
 
 ## Flash SPI, DMA (`0x9244`–`0x927c`)
@@ -282,7 +282,7 @@ That they decide who gets the RAM first (bus arbitration) is inferred from their
 |---|---|---|---|
 | `9880` | **Control and state**: 0 on, 1 receive (0) or wait for the card and send (1), 2 four data lines; read: 11 and 16 transfer errors, 15 data done, 17 command done, 19 no reply, 20 card ready, 22:21 = 2 sector taken | – | F, M |
 | `9884` | **Event**: writing the low bits sends the command (1 short reply, 2 none, 3 long, 5 short and wait), 4 receives data; 15 and 17 written 1 acknowledge | – | F, M |
-| `9888` | **Divider**, 8 bits: clock / f − 1; 239 to identify a card | – | F, M |
+| `9888` | **Divider**, 8 bits: CPU clock / f − 1; 239 to identify a card at 144 MHz (600 kHz) | – | F, M |
 | `988c` | Address of a long reply, `2000` | – | F, M |
 | `9890` | DMA: address in RAM | – | F, M |
 | `9894` | DMA: bytes; 0 at the end of a transfer | – | F, M |
