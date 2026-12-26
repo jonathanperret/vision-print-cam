@@ -125,6 +125,18 @@ picture, upright and whole, and a black screen without step 7. [The program belo
 
 7. The backlight: [below](#backlight).
 
+**What a program started over USB finds already done**, on a camera that ran the firmware it is sold with before the loader took over:
+
+| Step | Found | Known |
+|---|---|---|
+| 1, the chip's side | done: the screen's clock gates open, its pins routed, the controller set up | M: the controller's registers read so in the loader |
+| 2, the reset line | not held low; the panel was reset once, when the camera was switched on | M for the line; F |
+| 3, the commands | sent, with **`36 00`**, the panel's own order, not `a0`: the panel is awake (`0x11`), on (`0x29`), with 16-bit pixels, inverted colours and its TE pulses | F I: these are the last commands the cameras as sold send, and nothing in their code sends the panel another or pulls its reset line afterwards. The panel answers no read, so this was not measured |
+| 7, the backlight | **off**: register `0x54` of the PMIC read `0x21`, bit 6 clear | M, six readings in the loader |
+
+**Do all seven steps all the same.** Started from the flash or a card, a program finds none of them done; an emulator may start a program either way; and a program that leaves out the reset and the commands shows its
+picture only for as long as the firmware before it left the panel that way, turned if it counted on `a0`. The screen is dark at the start in every case.
+
 For the next picture: steps 4 to 6 again. The waits of steps 2 and 3 add up to 410 ms: feed the watchdog on the way. The same picture in the panel's own order, free of tearing, with `0x36` = `0x00`:
 [soc/display.md, "A landscape picture in the panel's order"](../soc/display.md#a-landscape-picture-in-the-panels-order), which changes steps 3, 4 and 6 only (also run in the emulator: the same picture).
 
@@ -546,8 +558,13 @@ or1k-elf-objcopy -O binary -j .bytes                   picture.elf bytes.bin    
 
 ## Backlight
 
-Bit 6 of register `0x54` of the [PMIC](power.md#registers), which is reached by [a bus of its own](power.md#the-bus): read the register (send `0x54`, then 0, and read the answer), set bit 6 (`0x40`) in what was read, write it back (send `0x55`, then
-the value). **Until then the screen is dark**, whatever was sent to the panel (M). On or off: no steps are known. Turn it off for real rest: the panel's own sleep was not tried.
+Bit 6 of register `0x54` of the [PMIC](power.md#registers), which is reached by [a bus of its own](power.md#the-bus): read the register, set bit 6 (`0x40`) in what was read, write it back. **These are two commands, each with its own select and deselect**
+(the three steps of ["The bus"](power.md#the-bus), twice):
+
+1. Set `0x140` in `0x88e0`. Send `0x54`, then send 0: the answer to the second byte is the register's value. Clear bit 8 of `0x88e0`.
+2. Set `0x140` in `0x88e0` again. Send `0x55`, then the value with bit 6 set. Clear bit 8 of `0x88e0`.
+
+All four bytes within one selection were not tried on a camera (?): every exchange seen to work had one command to a selection. **Until then the screen is dark**, whatever was sent to the panel (M). On or off: no steps are known. Turn it off for real rest: the panel's own sleep was not tried.
 
 ## Reading back
 

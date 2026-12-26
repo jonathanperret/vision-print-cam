@@ -133,6 +133,9 @@ impl<H: Host> Emu<H> {
         match pc {
             ROM_LOADER => self.loader_entered(r1),
             crate::stock::ROM_TRY => self.source_tried(r2),
+            crate::stock::ROM_SECTOR_READ => self.rom_looks = false,
+            crate::stock::ROM_SECTOR_HERE => self.rom_looks = true,
+            crate::stock::ROM_SECTOR_PASSED => self.sector_passed_over(),
             _ => {}
         }
         u32::from_le_bytes([self.rom[o], self.rom[o + 1], self.rom[o + 2], self.rom[o + 3]])

@@ -51,6 +51,12 @@ const ADC_NEXT_PS: u64 = 3_870_000;
 /// How soon that is: **invented**. Conversions 61 us apart seem to be of the long kind (the share of readings caught by a key's change).
 const ADC_SOON_PS: u64 = 1_000_000;
 
+/// The rate the UART's text is taken to be read at: that of the cameras as sold and of the BootROM.
+const UART_RATE: u32 = 115_200;
+
+/// The codec's rates by the field 7:4 of its register 0, with the CPU at 144 MHz (docs/hardware/soc/audio.md; 0: not in the table).
+const CODEC_RATES: [u32; 16] = [48000, 44100, 32000, 0, 24000, 22050, 16000, 0, 12000, 11025, 8000, 0, 0, 0, 0, 0];
+
 /// The chip's three factory words, as read on one camera from the BootROM's copies.
 pub(crate) const FACTORY_WORDS: [u32; 3] = [0, 0x43, 0xce00_0000];
 
@@ -106,6 +112,10 @@ impl<H: Host> Emu<H> {
         for (s, v) in [(0x8344, 0x0011_0000), (0x8340, 0xc0), (0x8100, 0xd07), (0x9080, 0x10), (0x9280, 0x1000), (0x9000, 0x0111_5005), (0x8880, 4), (0x8884, 1)] {
             self.sprv[s] = v;
         }
+        // The UART's divider is the stock firmware's, written for 144 MHz (1249), while the loader runs the CPU at 96 MHz: 76800 baud until the
+        // program writes its own (docs/hardware/soc/uart.md).
+        self.sprv[0x9084] = 1249;
+        self.uart_rate = 0;
         // The sound's filter, which the stock firmware sets before its first sound (its table at 0x0206a32c).
         self.filter = crate::STOCK_FILTER.map(|c| c as u32);
         self.psram_started = true;
@@ -173,6 +183,9 @@ impl<H: Host> Emu<H> {
             } else {
                 self.pmic_out = self.pmic[self.pmic_address as usize];
             }
+        } else if self.log_once(93, 0) {
+            // What the camera's chip does with them is not known: only one command to a selection was ever sent there.
+            elog!(self, "PMIC: bytes after a finished command in one selection are ignored: deselect between commands (byte {:02x} after command {:02x}; clear bit 8 of 88e0, then set it again)", value, self.pmic_address);
         }
         self.pmic_phase = self.pmic_phase.wrapping_add(1);
     }
@@ -352,8 +365,12 @@ impl<H: Host> Emu<H> {
         if n == 0 {
             self.flash_command = out;
             self.flash_address = 0;
-            if !matches!(out, 0x9f | 0x05 | 0x35 | 0x06 | 0x03 | 0x02 | 0x20) && !(self.stock.is_some() && matches!(out, 0xd8 | 0xc7 | 0x60)) && self.log_once(16, out) {
-                elog!(self, "SPI flash command {:02x} is not modelled", out);
+            // The BootROM sends three commands of a NAND flash to whatever chip is there before it reads the header: ff (reset), 0f with c0 (its
+            // status) and, if that says busy, 13 (docs/hardware/soc/boot.md, bootrom.md `flash_start`). A NOR chip knows none of them, and what it
+            // answers does not matter to the ROM: nothing is said of them when the ROM sends them.
+            let roms = matches!(out, 0xff | 0x0f | 0x13) && (crate::ROM_BASE..crate::ROM_BASE + crate::ROM_SIZE).contains(&self.pc);
+            if !matches!(out, 0x9f | 0x05 | 0x35 | 0x06 | 0x03 | 0x02 | 0x20) && !roms && !(self.stock.is_some() && matches!(out, 0xd8 | 0xc7 | 0x60)) && self.log_once(16, out) {
+                elog!(self, "SPI flash command {:02x} is not modelled: the chip does nothing and answers ff", out);
             }
             // a busy chip takes nothing but the reading of its status
             if self.now_ps() < self.flash_busy_until && !matches!(out, 0x05 | 0x35) {
@@ -545,6 +562,7 @@ impl<H: Host> Emu<H> {
     /// Call regularly (every emulated millisecond): audio.
     pub fn service(&mut self) {
         self.supplies_watched();
+        self.unseen_said();
         self.audio_run();
         self.mic_run();
         if self.lab.is_some() {
@@ -563,22 +581,32 @@ impl<H: Host> Emu<H> {
         stock.supplies_said = true;
         elog!(self, "one second after power-on the PMIC was not told to keep the camera on (register 40 = {:02x}, without 06): the camera would turn off when POWER is let go; it stays on here", self.pmic[0x40]);
     }
+    /// The rate played: the table's for the code in the codec's register 0, times the CPU's clock / 144 MHz (docs/hardware/soc/audio.md: codes 2, 6
+    /// and 10 measured at 144 MHz and 0, 4, 6 and 8 at 96 MHz, on other cameras; the rule for other clocks and codes is **inferred**).
     fn codec_rate(&mut self) -> u32 {
-        let code = (self.codec[0] >> 4) & 15; // board.h APX_AUDIO_SELECTOR_*: 144 MHz 10/6/2, 96 MHz 8/4/0
-        let base = if self.cpu_hz > 120_000_000 { 2 } else { 0 };
-        if code == base + 8 {
-            return 8000;
+        let code = (self.codec[0] >> 4) & 15;
+        let mut at_144 = CODEC_RATES[code as usize];
+        if at_144 == 0 {
+            if self.log_once(18, code) {
+                elog!(self, "audio rate code {} is not one of the known ones (0, 1, 2, 4, 5, 6, 8, 9, 10): taken as code 6, 16000 Hz at 144 MHz", code);
+            }
+            at_144 = 16000;
         }
-        if code == base + 4 {
-            return 16000;
+        ((at_144 as u64 * self.cpu_hz as u64 + 72_000_000) / 144_000_000).max(1) as u32
+    }
+    /// After a change of the code or of the CPU's clock: what was due at the old rate goes out first, then the rate follows.
+    pub(crate) fn audio_rate_changed(&mut self) {
+        if self.cpu_hz == 0 || self.a_rate == 0 {
+            return;
         }
-        if code == base {
-            return 32000;
+        self.audio_run();
+        let rate = self.codec_rate();
+        if rate != self.a_rate {
+            if self.a_playing {
+                elog!(self, "sound: the rate changes while a block plays, {} to {} samples a second (code {}, CPU clock {} Hz)", self.a_rate, rate, self.codec[0] >> 4 & 15, self.cpu_hz);
+            }
+            self.a_rate = rate;
         }
-        if self.log_once(18, code) {
-            elog!(self, "audio rate code {} unknown: 16000 Hz assumed", code);
-        }
-        16000
     }
 
     /// Does what is played reach the loudspeaker? Not with the filter's coefficients all 0 (**inferred**: a filter of zeros gives zeros),
@@ -606,6 +634,23 @@ impl<H: Host> Emu<H> {
             self.uart_n = 0;
         }
     }
+    /// The UART's rate: the CPU's clock / (divider + 1) (docs/hardware/soc/uart.md; the divider is read from the stock firmware, 1249 at 144 MHz, and
+    /// that it counts the CPU's clock at other frequencies is **inferred**). The text is shown whatever the rate; the log gives the rate at the first
+    /// byte and after each change, and says when a receiver at 115200 would not have understood it.
+    fn uart_rate_said(&mut self) {
+        let (hz, divider) = (self.cpu_hz as u64, self.sprv[0x9084] as u64);
+        let rate = (hz / (divider + 1)) as u32;
+        if rate == self.uart_rate {
+            return;
+        }
+        self.uart_rate = rate;
+        if rate.abs_diff(UART_RATE) * 100 <= UART_RATE * 3 {
+            elog!(self, "UART: {} baud (CPU clock {} Hz, divider {})", rate, hz, divider);
+        } else {
+            elog!(self, "UART: {} baud (CPU clock {} Hz, divider {}), not {}: a receiver at {} would not read this text on the camera; shown here all the same. The divider for {} at this clock is {}",
+                rate, hz, divider, UART_RATE, UART_RATE, UART_RATE, (hz + UART_RATE as u64 / 2) / UART_RATE as u64 - 1);
+        }
+    }
     /// A byte written to the UART's data register. It is sent if the UART is on (0x9080 bit 4), and leaves the chip if its output has a
     /// pin: PA7 on this camera. Text that has no pin is shown all the same, since our programs send theirs that way for the emulator, unless
     /// `uart_pin_only`.
@@ -616,6 +661,7 @@ impl<H: Host> Emu<H> {
             }
             return;
         }
+        self.uart_rate_said();
         if !self.routed(&UART_PA7) {
             if self.log_once(67, 1) {
                 elog!(self, "the UART sends with its output on no pin (8340 bits 9:5 = {}, 8100 bit 7 = {}; PA7 wants 6 and 1): on the camera nothing would be seen{}",
@@ -903,7 +949,9 @@ impl<H: Host> Emu<H> {
                 if (1_000_000..=400_000_000).contains(&hz) {
                     if hz != self.cpu_hz {
                         elog!(self, "PLL1: CPU clock {} Hz", hz);
+                        self.audio_run();
                         self.set_cpu_hz(hz);
+                        self.audio_rate_changed();
                     }
                 } else {
                     elog!(self, "PLL1 coefficient {:08x} not understood: clock unchanged", self.sprv[0x885c]);
@@ -1035,6 +1083,9 @@ impl<H: Host> Emu<H> {
                     self.a_position = 0;
                 } else if v == 8 {
                     self.a_rate = self.codec_rate();
+                    if self.verbose != 0 || self.log_once(94, self.a_rate) {
+                        elog!(self, "sound: plays at {} samples a second (code {}, CPU clock {} Hz)", self.a_rate, self.codec[0] >> 4 & 15, self.cpu_hz);
+                    }
                     self.a_playing = self.aq_count != 0;
                     self.a_status = 0;
                 } else if self.log_once(20, v) {
@@ -1060,7 +1111,13 @@ impl<H: Host> Emu<H> {
                 self.sprv[i] = v;
                 let index = ((v >> 24) & 63) as usize;
                 if v & 0x4000_0000 != 0 {
+                    if index == 0 {
+                        self.audio_run(); // what is due goes out at the old rate
+                    }
                     self.codec[index] = v & 0xff_ffff;
+                    if index == 0 {
+                        self.audio_rate_changed();
+                    }
                     // register 15: one of the filter's 27 coefficients, 0x800000 + (place << 18) + value
                     if index == 15 && v & 0x80_0000 != 0 && (v >> 18 & 31) < 27 {
                         self.filter[(v >> 18 & 31) as usize] = v & 0x3_ffff;

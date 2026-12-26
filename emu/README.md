@@ -5,6 +5,23 @@ with bench models for what those touch, including a thermal head that draws
 the printed paper. One core crate serves two front ends: a headless command line used for checking, and a WebAssembly build shown by a
 small static page. Nothing here talks to USB or to the real camera.
 
+## Run a program
+
+Build once (`cargo build --release -p vpcemu`, from `emu/`), then, with `vpcemu` standing for `emu/target/release/vpcemu`:
+
+    vpcemu --ram 02000000:code.bin --entry 02000000 --seconds 5 --shot 4:screen.png      # bytes at an address (hexadecimal), and where to start
+    vpcemu --ram 02000000:code.bin --ram 02001000:bytes.bin --entry 02000000             # --ram as often as there are pieces
+    vpcemu FILE.elf --seconds 5 --shot 4:screen.png                                      # a program file of this project (not any ELF file)
+    vpcemu --help                                                                        # every option
+
+- The program is started as the BootROM's USB loader starts one on a camera that ran the firmware it was sold with: at 96 MHz, the PSRAM running, the
+  watchdog running (1.8 s). **The backlight is dark**, and the UART's divider is the one for 144 MHz: [below](#run), "What a program started in RAM finds".
+- There is no window. The run ends after `--seconds N` emulated seconds (10 without the option); `--shot T:FILE.png` writes the screen as it is at T seconds (as often as wanted).
+  A black picture: the log says half a second after the first frame what keeps it dark.
+- **Everything is on stderr**: the text the program sends by the UART as `[uart  TIME] text`, a line at a time, and the emulator's own log as `[emu  TIME pc=ADDRESS] ...`,
+  which says what the program did that cannot work, or that the emulator does not know. Read it first when something is missing.
+- `-v` and `-vv` log more; `--wav FILE` writes the sound; `--key T:NAME:D` presses a key. With neither a program nor `--entry` the camera is switched on and boots its flash, the stock firmware.
+
 ## Layout
 
 | Path | What |
@@ -51,21 +68,30 @@ gives the last two. Nothing in the emulator is particular to one program.
 | `--entry ADDR` | Where to start (default: the program's) |
 | `--flash FILE` | Contents of the flash (default `dumps/stock-flash.bin`; the file is never written) |
 | `--ram-at T:ADDR:FILE` | Put a file in RAM while the program runs, as over the USB debug link |
+| `--panel-reset` | With a program or `--entry`: the panel is as its reset leaves it (asleep, the display off, 18-bit pixels, none of the maker's set-up), not as the stock firmware leaves it. To test a program's own set-up of the panel, whether or not it pulls the reset line |
 
 **What a program started in RAM finds, and why that is not the strict test.** A `FILE.elf` or `--entry` start stands for a launch over USB on a camera that was running the firmware it was
-sold with: the PSRAM runs, the supplies are on and the PMIC told to keep the camera on, the flash's, the card's and the screen's pins and clocks are set, the panel is
-initialised and lit up to the backlight, the sensors have their supply, timer 0 runs, the sound's filter is loaded, the on-chip RAM holds the BootROM's copies of the factory words,
-the clock is set. So a program that leaves out a step of a set-up can pass here and fail when it is the first to run. **The strict test is a start from the flash or from a card**:
+sold with: the PSRAM runs, the supplies are on and the PMIC told to keep the camera on, the flash's, the card's and the screen's pins and clocks are set,
+the sensors have their supply, timer 0 runs, the sound's filter is loaded, the on-chip RAM holds the BootROM's copies of the factory words,
+the clock is set. **The panel** has had the stock firmware's commands: it is awake (`11`), on (`29`), inverted (`21`), with 16-bit pixels (`3a 55`), its own order (`36 00`) and its TE pulses (`35`);
+**the backlight is dark** (PMIC register `0x54` = `0x21`), so nothing shows until the program lights it. The backlight is **measured**: read on the camera in the loader, six times
+(`logs/lcdprobe-*.json`). The panel's state is **inferred**, since the panel answers no read: those are the last commands of the stock firmware's table, the firmware has no other way to send
+the panel a command (its switch-off routine has no table in this camera's flash), it pulls the reset line in its set-up only, and its hand-over to the loader sends nothing; run here to its menu, the
+stock firmware has the panel so (`cargo test -p vpc-core the_stock_firmware_leaves`). `--panel-reset` starts with the panel as after its reset instead. **The UART** is on, on no pin, with the
+stock firmware's divider, 1249, which at the loader's 96 MHz gives 76800 baud (the log says so at the first byte). So a program that leaves out a step of a set-up can pass here and fail when
+it is the first to run: one that sends a picture and lights the backlight shows it here without `11` and `29`, and so it would on a camera launched over USB, if the inference is right, but not
+from the flash. **Do every step.** **The strict test is a start from the flash or from a card**:
 make a boot image of the program (`docs/hardware/soc/programs.md`) and give it with `--flash IMAGE` or `--sd IMAGE` and no program; the chip then starts from its reset, with every
-register 0 (most reset values are not known: **invented**), no PSRAM, no supplies, and whatever the program does not set up is missing. There is no option that starts a
+register 0 (most reset values are not known: **invented**), no PSRAM, no supplies, the panel as after its reset (asleep, the display off: **inferred**, the camera was off),
+and whatever the program does not set up is missing. There is no option that starts a
 `FILE.elf` in a bare chip: its code lies in the PSRAM, which a bare chip has not started, so that state cannot exist on a camera.
 
 Without a program or `--entry` the camera is switched on (next section). Times are emulated seconds; the program's UART console and the emulator's log go
-to stderr. Other options: `--seconds N` (default 10; the emulator opens no window and ends then), `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:PREFIX`, `--wav FILE`, `--scale N`,
+to stderr. Other options: `--seconds N` (default 10; the emulator opens no window and ends then), `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:PREFIX`, `--wav FILE` (the loudspeaker's samples, 16 bits, one channel, **at the rate the program first plays sound at**: the silence before it is counted as time and written at that rate. If the rate changes later, by another code or another CPU clock, the file keeps its rate and what follows is brought to it by repeating or leaving out samples, so times stay right and the pitch is the one heard; stderr says so once, and gives the file's rate at the end), `--scale N`,
 `--no-flash` (an erased flash), `--ram-zero` (RAM starts at zero instead of noise), `-v`, `-vv`, `--bootrom FILE`,
 `--no-bootrom`, `--root DIR` (the project folder, otherwise found from the program's path), `--uart-pin` (show only the UART text that leaves
 the chip by a pin, as a cable on the camera's PA7 would: by default all of it is shown, since our programs give the UART no pin and print for the emulator; the log says once when text has no pin), `--trace` (after each screenshot: cycle
-count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (memory at the end; **ADDR and LEN are both hexadecimal**, with or without `0x`, so `--dump 2000000:100:f.bin` writes 256 bytes). `vpcemu` alone lists them.
+count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (memory at the end; **ADDR and LEN are both hexadecimal**, with or without `0x`, so `--dump 2000000:100:f.bin` writes 256 bytes). **`vpcemu --help` lists every option** (`vpcemu` alone does not: it switches the camera on and boots the stock firmware; an option it does not know gives the list too).
 Keys held together: `--ladder own` (default since 2026-12-23: each key has its own resistor, as **measured on the camera**,
 [`re/keys/README.md`](../re/keys/README.md); every measured pair and triple comes out within 3 counts, `cargo test -p vpc-core`), `last` (the key pressed last
 wins: the behaviour before, used by the recorded session) or `chain` (not this camera). `--key-noise N`: N counts of noise. `--key-camera second`: the values of the second
@@ -104,6 +130,8 @@ ROM's own loop tries the start-up sources in turn; the log names each (`BootROM:
 | The key and the card | the ROM sets the key around the card's reads too, but the card's data does not go through it: **measured on the camera** (`re/bootrom-hidden/cardkey.py`) |
 | The check sum of the program loaded (`0x9260`, wanted when bit 7 of the header's byte `0x39` is set) | **not modelled**: how the chip computes it is not known, so the register is storage and reads what was last written there, 0 after a reset. A header that asks for the check starts here only if the sum it names is that value; the stock header does not ask |
 | The flash on other pins (`0x8344` bits 21:20 = 2) | nothing there: `ff`. **Inferred** from the ROM's tables |
+| The ROM's flash commands `ff`, `0f` and `0x13` before it reads the header | those of a NAND flash (reset, status, load a page: **read in the ROM**, `flash_start` in [bootrom.md](../docs/hardware/soc/bootrom.md)), sent to whatever chip is there. The flash here is the camera's NOR chip, which is taken to ignore them (**inferred**; its answer does not matter to the ROM): it does nothing and answers `ff`, and nothing is logged when the ROM sends them. Any other command the flash model does not know is logged once, whoever sends it |
+| A sector the ROM passes over | the log says why, from the bytes the ROM compares (**read in the ROM**, `start_from`): no `02 00` and `BLDR` at `0x002`; no `55 aa` at `0x1fe` nor at `0x00e`; the sum of the 512 bytes not 0 with bit 2 of byte `0x00a` clear. A header that names no read command (`0x03f`) is not passed over: the ROM enters what it could not load, and the log shows the flash command `00` |
 
 A program launched into RAM can call the BootROM too, and gets the same instructions, but for the USB loader's entry and the place it was launched from: those two
 stop the emulator, as before. Started again that way through `0x100300`, the camera lacks the models of a power-on; the log says so.
@@ -210,7 +238,8 @@ token, 10 = accepted), a mode in EVENT bits 2:0 sends the command, EVENT bit 4 s
 ones (CID, CSD) written to the LONG_RESPONSE address (SRAM 0x2000) with the bytes of each word reversed, one DMA block per arm, filled as
 soon as the card has it (so CMD18's read-ahead fills at once). The card: SDHC whatever the size (block addresses, CSD version 2, size
 rounded up to 512 KiB), answers CMD0/2/3/6/7/8/9/12/13/16/17/18/24/25/55 and ACMD6/13/41/51 (CMD6 grants high speed), never busy,
-no timing, no CRC errors; anything else gets no reply. Writes change the copy in memory only. With `-vv` every command and its reply is
+no timing, no CRC errors; anything else gets no reply. Writes change the copy in memory only. A transfer started with bit 1 of 0x9880 still set, as the set-up leaves it, is carried out, and the log says once that
+whether it works so on the camera is not known ([sd.md](../docs/hardware/soc/sd.md#bit-1-of-0x9880-during-a-transfer)). With `-vv` every command and its reply is
 logged; the end-of-run line counts commands and blocks. [tools/mkfat32.py](tools/mkfat32.py) makes a FAT32 image, with long names where needed, without mkfs.fat
 (and lists one: `--list`). 
 
@@ -274,8 +303,8 @@ tab) emulated time is dropped rather than caught up. A longer limit would make t
 
 `cargo test -p vpc-core` (also part of `cargo vpc test`, on GitHub): the caches, the keys, the watchdog, the refused writes, what a peripheral needs before it works
 ([wiring_tests.rs](core/src/wiring_tests.rs): clocks and pins of the flash, the card, the screen, the UART, the PMIC, the ADC, the sound; the PSRAM's start; the copy
-channels; the overflow bit, the CPU's stops, the end of the on-chip RAM, registers 1 and 3; timers 1 to 3 read without interrupts, an interrupt without bit 14; a sector written to the card; what the watchdog reads; the free-running counter; the TE event and its first wait; the sensor's and the capture's rules; the I2C's pins; a buffer off its multiple; a refused program file's broken rule; the alarm read back), and the start through the BootROM
-([bootrom_tests.rs](core/src/bootrom_tests.rs)): a valid flash, an invalid one with a card and without, a header's code that reads from its own sector in a partition, the factory words, a program that does not secure the supplies, the restart by the watchdog, the hidden KiB (loads give
+channels; the overflow bit, the CPU's stops, the end of the on-chip RAM, registers 1 and 3; timers 1 to 3 read without interrupts, an interrupt without bit 14; a sector written to the card; what the watchdog reads; the free-running counter; the TE event and its first wait; the sensor's and the capture's rules; the I2C's pins; a buffer off its multiple; a refused program file's broken rule; the alarm read back; the panel at a launch and at power-on, frames nobody sees and why, PE2 low at a frame, the panel's two resets; one command to a selection of the PMIC; the UART's and the sound's rates by clock, divider and code; the sizes of the reference's landscape picture in the panel's order; a card transfer with bit 1 of its control set), and the start through the BootROM
+([bootrom_tests.rs](core/src/bootrom_tests.rs)): a valid flash, an invalid one with a card and without, a header's code that reads from its own sector in a partition, the factory words, a program that does not secure the supplies, the restart by the watchdog, the ROM's own flash commands left unreported, the least header of the reference and each reason for passing one over, what the stock firmware leaves of the panel, the hidden KiB (loads give
 zeros, the two `l.rfe`, `hidden.rs` is what the listing gives, the camera's runs come out the same).
 
 The rest is by hand, for work on the emulator that should change nothing, such as making it faster:
@@ -348,22 +377,31 @@ The rest is by hand, for work on the emulator that should change nothing, such a
 - **Screen** ([panel.rs](core/src/panel.rs), LCD part of [soc.rs](core/src/soc.rs)): bytes through SPR 0xa858 with the command/data
   line on PE2; frames through the compositor ([compositor.rs](core/src/compositor.rs): trigger a800 bit 1, completion a804 bit 3
   and c80c bit 0) converted with full-range BT.601 to RGB565 and fed to the panel. Panel: 2a/2b/2c/3c, 36, 20/21, 3a (16 and 18 bit),
-  10/11, 28/29, 34/35, 01, the reset line (SPR 0x8874 bit 8) and the backlight (PMIC register 0x54 bit 6): the picture is black unless the panel
-  is awake, on and lit. Its memory keeps the picture over a reset (**assumed**: the camera showed flashes of the last program's picture, 2026-12-24)
+  10/11, 28/29, 34/35, the software reset `01`, the reset line (SPR 0x8874 bit 8) and the backlight (PMIC register 0x54 bit 6): the picture is black unless the panel
+  is awake, on and lit. `01` leaves the panel as the reset line does (**inferred** from the MIPI DCS standard; not tried on the camera); the log names the two apart, `panel: software reset (command 01)`
+  at its first use and `panel: hardware reset (the reset line)` with `-v`. **When frames arrive and nothing can be seen**, the log says once, half a second after the first such frame, which of
+  these holds: the panel is asleep, the display is off, the backlight is dark (not at once: a program rightly sends its first picture before it lights the screen). A frame started with the data
+  line PE2 low is logged as `frame sent as commands: PE2 is low`: the panel takes its bytes for commands (which commands they make, and what the camera's panel does with them, is **not modelled** beyond the commands above). Its memory keeps the picture over a reset (**assumed**: the camera showed flashes of the last program's picture, 2026-12-24)
   and starts as magenta and green stripes; the log says so when the panel is lit with pixels not written since the reset, and when it is reset
   with the backlight on. The view is the owner's: panel origin top right, 240 axis down, 320 axis right to left.
   The panel's pins: PE3 gives the TE pulses (period measured, or that of `--te-ms`; 1.1 ms high, the datasheet's 1.0 to 1.3) while they are on and the panel is awake. With pin mux 16 at 0
   a program can drive the bus itself: a byte on PC5..12 is taken when PE1 rises while PE4 is low, PE2 telling commands from data. The panel answers no read, as on the camera.
   Which commands the panel needs: out of sleep (11) and on (29) for a picture, 3a for the pixels' format (18 bits after a reset), 35 for the TE pulses. The maker's
   set-up, the first 25 commands of the stock table, does nothing here: what the camera's panel shows without it after a reset is **not known**, so the picture is the same,
-  and the log says when a panel is switched on without any of it. A program launched into RAM finds the panel set up.
+  and the log says when a panel is switched on without any of it. A program launched into RAM finds the panel set up, awake and on, and the backlight dark ("Run" above; `--panel-reset` for a panel not set up).
 - **Keys**: ADC channel 3 converts the ladder's value, 1023 with no key; see `--ladder` and the ADC's lines in the table above.
-- **PMIC** (SPRs 0x88e0/0x88ec: its registers, and the clock and memory the stock firmware keeps there; its alarm, command 51 (command 50 reads it back, **inferred**: the stock firmware never reads it), raises bit 1 of 0x88e0 when the count reaches it with bits 21 of register 58 set, **invented**), **watchdog** (0x880c; a write of 0x39 stops the
+- **PMIC** (SPRs 0x88e0/0x88ec: its registers, and the clock and memory the stock firmware keeps there; **one command to a selection**: a register's read or write is two bytes, and bytes that follow
+  them before bit 8 of 0x88e0 is cleared are ignored, with one line of the log, `PMIC: bytes after a finished command in one selection are ignored: deselect between commands`. What the camera's chip does
+  with such bytes is **not known**: every transfer seen to work there had one command, so ignoring them is **invented**; its alarm, command 51 (command 50 reads it back, **inferred**: the stock firmware never reads it), raises bit 1 of 0x88e0 when the count reaches it with bits 21 of register 58 set, **invented**), **watchdog** (0x880c; a write of 0x39 stops the
   emulator as a reset, and so does going unfed for 0.46, 1.82, 7.31 or 29.1 s with time 4, 5, 6 or 7, checked every millisecond; `--no-watchdog`
   turns that off. The periods were measured on another camera with this SoC, `re/soc/watchdog-power.md`), **UART** transmit (a byte is sent when the UART is on, bit 4 of 0x9080;
-  it leaves the chip when the output is on PA7: pin mux 2 = 6 and PA7 the UART's in 0x8100; `--uart-pin` above. The status register always says "gone"), **SPI
+  it leaves the chip when the output is on PA7: pin mux 2 = 6 and PA7 the UART's in 0x8100; `--uart-pin` above. The status register always says "the byte is sent". **The rate** is the CPU's clock / (divider 0x9084 + 1),
+  as the reference has it (the divider **read** in the stock firmware, 1249 at 144 MHz; that it counts the CPU's clock at other frequencies is **inferred**): the log gives it at the first byte and after each change of the clock or the
+  divider, and warns when it is more than 3 % from 115200, the one rate the text is taken to be read at. The text is shown whatever the rate, never garbled: a warning is all a wrong divider gets), **SPI
   flash** (JEDEC 5e4015, read, status; program and erase only change a copy in memory), **audio DAC** (blocks by DMA with the one-deep
-  queue; silence while the filter's 27 coefficients are all 0, **inferred**: a filter of zeros gives zeros; and while the amplifier is off, the low byte of 0x8874, **inferred**
+  queue; **the rate** is the reference's table for the code in the codec's register 0 (0 48000, 1 44100, 2 32000, 4 24000, 5 22050, 6 16000, 8 12000, 9 11025, 10 8000) times the CPU's clock / 144 MHz,
+  so two thirds of it at 96 MHz: **measured** on other cameras for codes 2, 6, 10 at 144 MHz and 0, 4, 6, 8 at 96 MHz, **inferred** for the other codes and clocks; a code not in the table is logged and played as code 6.
+  The log gives the rate when playing starts, and says when a change of the code or of the clock changes it while a block plays: the rest of the block then goes at the new rate (**invented**: not tried on a camera); silence while the filter's 27 coefficients are all 0, **inferred**: a filter of zeros gives zeros; and while the amplifier is off, the low byte of 0x8874, **inferred**
   from the stock firmware setting `bb` there to play; a start from the flash finds the coefficients at 0, **invented**, a launch into RAM those of the stock firmware), the
   **microphone** ([mic.rs](core/src/mic.rs): a triangle wave of 500 Hz written to the blocks given, **invented**; bit 2 of 0x9114 says "ready" after bit 31, not "full":
   a block fills only while bit 0 of 0x9100 records).
@@ -406,14 +444,14 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   factory words at on-chip 0x4fa4 to 0x4fac (`5e0651f1`, `43`, `ce000000`: those of the one camera read), 804 as the calibration word at 0x1fec, which is what the stock bootstrap writes for that factory word, and a clock set to 2026-12-24 12:00 (**invented**). Sensors, printer, capture: only the bench models
   above, when asked for. Any other register is logged once with the PC and behaves as storage.
 - **Compositor, logged once and left out**: the scaler off (bit 7 of c818; done as if on), a background with a place (bit 4), bits 11 and 12 (light blue a little
-  bluer on the camera), the colour adjustment (bit 13 with c838 other than 4000), gamma tables, the matrix, other output formats, options of c85c but the
+  bluer on the camera), the colour adjustment (bit 13 with c838 other than `0x4000`), gamma tables, the matrix, other output formats, options of c85c but the
   one that hides, order 6 (coloured bars on the camera; black here), a picture at a negative place. After an error the window is left as it was here; on
   the camera it comes out in one light colour. That c81c is not 0 at power-on is **inferred**: with 0 the colours are gone, and the stock firmware shows
   colours without writing it. The colours' stream for sizes that do not match, and a linear mix for the opacity, are inferred too. Sending does not
   slow the CPU's memory accesses here; on the camera order 4 does, by 40%.
 - **Unverified**: frame
   transfer time for other sizes than the whole screen's 11.8 ms, measured (one LCD clock per byte); the compositor's YUV arithmetic; MADCTL beyond 0x00
-  and 0xa0; the panel's state at launch; r4/r5 at entry; the watchdog's periods on this camera, and times 0 to 3,
+  and 0xa0; the panel's state at a launch into RAM, but for the backlight (inferred, above); r4/r5 at entry; the watchdog's periods on this camera, and times 0 to 3,
   which were never timed and do not expire here; what survives a watchdog reset (the emulator stops, or restarts with `--restart`).
 
 What was tried and measured, with dates and builds: [history](../docs/history/emu.md).

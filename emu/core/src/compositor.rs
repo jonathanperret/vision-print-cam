@@ -119,6 +119,9 @@ impl<H: Host> Emu<H> {
         let invert = if packing & 0x8000_0000 != 0 { 0xffff } else { 0 };
         let sent = (self.sprv[0xa854].wrapping_add(1) / 2).min(w * h);
         let data = self.rs_is_data();
+        if !data && self.log_once(92, 0) {
+            elog!(self, "frame sent as commands: PE2 is low. The panel takes the pixels' bytes for commands, and no picture comes of them: PE2 must be high when a frame starts");
+        }
         // with the pins not the controller's, the frame goes out in its time and nothing reaches the panel
         if self.routed_or_said(&crate::wiring::SCREEN_PINS) {
             for &pixel in &out[..sent as usize] {
@@ -126,6 +129,7 @@ impl<H: Host> Emu<H> {
                 self.panel_byte(pixel >> 8, data);
                 self.panel_byte(pixel & 255, data);
             }
+            self.frame_seen_or_not();
         }
         self.frames_dma += 1;
         // One byte per LCD clock. A whole screen takes 11.8 ms at divider 11, in every order, with overlays or without (measured).
@@ -188,7 +192,9 @@ impl<H: Host> Emu<H> {
             }
             return Some(End::Error);
         }
-        if (pw, ph) != turned.min((pw, ph)) || turned != after {
+        // In memory and out agree when what goes out is the picture as it lies (orders 0 to 3) or turned (4 to 7): so the reference's landscape picture in
+        // the panel's order, 320 x 240 in memory and 240 x 320 out with order 4.
+        if turned != after {
             if self.log_once(57, self.sprv[0xc820] ^ self.sprv[0xc92c].rotate_left(8)) {
                 elog!(self, "compositor sizes that do not match: {pw}x{ph} in memory (c820), order {order}, {}x{} out (c92c): lines taken one after the other", after.0, after.1);
             }

@@ -1443,6 +1443,10 @@ impl<H: Host> Emu<H> {
         }
         sd.armed = false;
         let (a, n) = (sd.dma_address, sd.dma_length);
+        // docs/hardware/soc/sd.md, "Bit 1 of 0x9880 during a transfer": every transfer seen to work on the camera had it clear.
+        if sd.control & 2 != 0 && self.log_once(95, 0) {
+            elog!(self, "sd: a transfer is started with bit 1 of 9880 still set: whether that works on the camera is not known (every transfer seen to work there had it clear); it does here");
+        }
         if transmit && now < sd.busy_until {
             sd.status |= SD_XFER_ERROR | SD_DATA_DONE;
             elog!(self, "sd: a sector sent while the card is busy");

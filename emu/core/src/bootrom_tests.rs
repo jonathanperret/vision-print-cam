@@ -63,6 +63,80 @@ fn a_valid_flash_starts() {
     assert_eq!((sources(&e), e.stop_reason), ((std::vec![5], true), RUNNING));
     assert!(e.pc >= DDR_BASE || e.pc < SRAM_SIZE, "{:x}", e.pc);
 }
+/// The three commands of a NAND flash that the ROM sends before it reads the header are its own business: nothing is said of them.
+#[test]
+fn the_roms_nand_commands_are_not_reported() {
+    let mut e = camera(Some(&file("dumps/stock-flash.bin")), None);
+    run(&mut e, 0.3);
+    assert!(!e.host.0.iter().any(|l| l.contains("SPI flash command")), "{:?}", e.host.0);
+    assert!(!e.host.0.iter().any(|l| l.contains("BootROM: no header") || l.contains("passed over")));
+}
+/// The least header the reference gives (docs/hardware/soc/boot.md, "The header"), with a program of one instruction for the on-chip RAM.
+fn least_image(change: impl Fn(&mut [u8])) -> Vec<u8> {
+    let mut image = std::vec![0xff; FLASH_SIZE as usize];
+    image[..1024].fill(0);
+    image[0x002] = 2;
+    image[0x004..0x008].copy_from_slice(b"BLDR");
+    (image[0x009], image[0x00a]) = (1, 4);
+    for (n, word) in [0x2000u32, 1, 1, 0x2000].into_iter().enumerate() {
+        image[0x020 + 4 * n..][..4].copy_from_slice(&word.to_le_bytes());
+    }
+    image[0x039] = 8;
+    image[0x03c..0x040].copy_from_slice(&[0x0f, 0xc0, 0x13, 0x03]);
+    image[0x040] = 5;
+    image[0x1fe..0x200].copy_from_slice(&[0x55, 0xaa]);
+    change(&mut image); // sector 1 is the program: 0, a jump to itself
+    image
+}
+#[test]
+fn the_least_header_starts_its_program() {
+    let mut e = camera(Some(&least_image(|_| {})), None);
+    run(&mut e, 0.01);
+    assert_eq!((sources(&e).0, e.pc, e.stop_reason), (std::vec![5], 0x2000, RUNNING), "{:?}", e.host.0);
+    // with 55 aa at 0x00e in place of 0x1fe too
+    let mut e = camera(Some(&least_image(|i| (i[0x1fe], i[0x1ff], i[0x00e], i[0x00f]) = (0, 0, 0x55, 0xaa))), None);
+    run(&mut e, 0.01);
+    assert_eq!((sources(&e).0, e.pc), (std::vec![5], 0x2000));
+}
+/// A sector the ROM passes over, and why, by the bytes it compares.
+#[test]
+fn a_header_passed_over_is_said_with_the_reason() {
+    let unsigned = |i: &mut [u8]| i[0x1fe] = 0;
+    let summed = |i: &mut [u8]| i[0x00a] = 0;
+    let other = |i: &mut [u8]| i[0x004] = b'b';
+    for (change, why) in [
+        (&unsigned as &dyn Fn(&mut [u8]), "BootROM: the header is passed over: no 55 aa at 0x1fe (00 aa) nor at 0x00e (00 00)"),
+        (&summed, "BootROM: the header is passed over: its 512 bytes add up to"),
+        (&other, "BootROM: no header in the sector read: bytes 0x002 to 0x007 are 02 00 62 4c 44 52, not 02 00 and BLDR; it ends with 55 aa: taken for a partition table"),
+    ] {
+        let mut e = camera(Some(&least_image(change)), None);
+        run(&mut e, 0.01);
+        assert_eq!(sources(&e).0, std::vec![5, 4, 3, 2, 1]);
+        assert!(e.host.0.iter().any(|l| l.starts_with(why)), "{:?}", e.host.0);
+    }
+    // the sum left in: a header whose bytes add up to 0 starts
+    let mut e = camera(Some(&least_image(|i| (i[0x00a], i[0x008]) = (0, 0u8.wrapping_sub(i[..512].iter().fold(0u8, |s, b| s.wrapping_add(*b))).wrapping_add(4)))), None);
+    run(&mut e, 0.01);
+    assert_eq!((sources(&e).0, e.pc), (std::vec![5], 0x2000), "{:?}", e.host.0);
+    // without the read command at 0x03f the chip is sent 00: nothing comes, and the ROM enters what it did not load all the same
+    let mut e = camera(Some(&least_image(|i| i[0x03f] = 0)), None);
+    run(&mut e, 0.01);
+    assert_eq!(sources(&e).0, std::vec![5]);
+    assert!(e.host.0.iter().any(|l| l.starts_with("SPI flash command 00 is not modelled")) && e.pc != 0x2000, "{:?}", e.host.0);
+}
+/// What a launch over USB finds of the panel (panel.rs, `stock_left`): the stock firmware, run here to its menu, has the panel awake, on,
+/// inverted, with its pulses, and a launch into RAM starts so. That nothing changes it afterwards is read in the firmware's code, not run
+/// here; and the backlight, on at the menu, was read dark on the camera in the loader (soc.rs, `soc_init`).
+#[test]
+fn the_stock_firmware_leaves_the_panel_as_a_launch_finds_it() {
+    let state = |e: &Emu<Log>| (e.te_on(), e.panel.is_awake_on_inverted());
+    let mut e = camera(Some(&file("dumps/stock-flash.bin")), None);
+    assert_eq!(state(&e), (false, (false, false, false)), "at power-on: asleep, off");
+    run(&mut e, 2.0);
+    assert_eq!(state(&e), (true, (true, true, true)));
+    assert_eq!(state(&Emu::new(Log::default())), state(&e));
+    assert!(e.backlight() && !Emu::new(Log::default()).backlight());
+}
 #[test]
 fn a_valid_flash_goes_before_the_card() {
     let image = file("dumps/stock-flash.bin");

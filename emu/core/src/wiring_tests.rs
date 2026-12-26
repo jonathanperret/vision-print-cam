@@ -814,3 +814,267 @@ fn the_alarm_reads_back() {
     command(&mut e, &[0x51, 0x12, 0x34, 0x56, 0x78]);
     assert_eq!(command(&mut e, &[0x50, 0, 0, 0, 0])[1..], [0x12, 0x34, 0x56, 0x78]);
 }
+
+// ---- what programs written from the reference alone ran into: the panel at a launch, frames nobody sees, the PMIC's bus, the rates
+
+/// The panel's command or data bytes through the controller.
+fn panel_bytes(e: &mut Emu<Heard>, data: bool, bytes: &[u32]) {
+    e.spr_write(0x8010, e.spr_peek(0x8010) & !4 | (data as u32) << 2);
+    for &byte in bytes {
+        e.spr_write(0xa858, byte);
+    }
+}
+/// A whole picture of 320 x 240 at `DDR_BASE + 0x10_0000`, sent with these sizes and parts; the panel's window is set for it first.
+fn frame(e: &mut Emu<Heard>, memory: u32, out: u32, parts: u32) {
+    let (luma, chroma) = (DDR_BASE + 0x10_0000, DDR_BASE + 0x20_0000);
+    let (w, h) = ((out & 0xffff) + 1, (out >> 16) + 1);
+    panel_bytes(e, false, &[0x2a]);
+    panel_bytes(e, true, &[0, 0, (w - 1) >> 8, (w - 1) & 255]);
+    panel_bytes(e, false, &[0x2b]);
+    panel_bytes(e, true, &[0, 0, (h - 1) >> 8, (h - 1) & 255]);
+    panel_bytes(e, false, &[0x2c]);
+    e.spr_write(0x8010, e.spr_peek(0x8010) | 4);
+    let turned = parts >> 8 & 4 != 0;
+    let first = if turned { 319 } else { 0 };
+    for (register, value) in [
+        (0xa800, 0), (0xc800, 0), (0xa804, 0x0080_9f00), (0xc80c, 0), (0xc810, out), (0xc820, memory), (0xc824, 0), (0xc828, luma + first),
+        (0xc830, chroma + first), (0xc82c, 80), (0xc834, 80), (0xc920, 0x10000), (0xc924, 0x10000), (0xc928, out), (0xc92c, out), (0xc818, parts),
+        (0xa840, w), (0xa844, h), (0xa848, w - 1), (0xa84c, h - 1), (0xa854, 0x257ff), (0xa85c, 0x0210_0008), (0xa800, 0x11), (0xc800, 3), (0xa800, 0x13),
+    ] {
+        e.spr_write(register, value);
+    }
+    pass(e, 0.02);
+    assert_ne!(e.spr_read(0xc80c) & 1, 0, "the frame ends");
+}
+fn light(e: &mut Emu<Heard>) {
+    for bytes in [[0x54, 0], [0x55, 0x61]] {
+        e.spr_write(0x88e0, e.spr_peek(0x88e0) | 0x140);
+        e.spr_write(0x88ec, bytes[0]);
+        e.spr_write(0x88ec, bytes[1]);
+        e.spr_write(0x88e0, e.spr_peek(0x88e0) & !0x100);
+    }
+}
+fn seen(e: &Emu<Heard>) -> bool {
+    let mut picture = std::vec![0u32; VIEW_W * VIEW_H];
+    e.render_argb(&mut picture);
+    picture.iter().any(|&p| p != 0xff00_0000)
+}
+
+/// A launch into RAM finds the panel as the stock firmware leaves it, awake and on with its pulses, and the backlight dark, as read on the
+/// camera in the loader. A start from the flash finds the panel as after its reset; `panel_not_set_up` gives a launch that too.
+#[test]
+fn a_launch_finds_the_panel_awake_and_on_and_the_backlight_dark() {
+    let mut e = launched();
+    assert!(e.te_on() && !e.backlight() && !seen(&e));
+    frame(&mut e, 0x00ef_013f, 0x00ef_013f, 0x52081);
+    assert!(!seen(&e));
+    light(&mut e);
+    assert!(seen(&e), "with the backlight alone, a picture");
+    assert!(said(&e, "backlight ON"));
+    for reset in [Emu::<Heard>::stock_reset, Emu::<Heard>::panel_not_set_up] {
+        let mut e = launched();
+        reset(&mut e);
+        assert!(!e.te_on());
+        e.pmic[0x54] |= 0x40;
+        assert!(!seen(&e), "asleep and off: nothing with the backlight alone");
+        e.panel_byte(0x11, false);
+        assert!(!seen(&e));
+        e.panel_byte(0x29, false);
+        assert!(seen(&e));
+    }
+}
+/// Half a second after a frame of which nothing can be seen, the log says which of the three holds; not for a first picture lit soon after.
+#[test]
+fn frames_that_cannot_be_seen_are_said_with_the_reason() {
+    for (commands, dark, what) in [
+        (&[][..], false, "nothing can be seen: the panel is asleep (no command 11 since its reset), the display is off (no command 29 since its reset)"),
+        (&[0x11][..], false, "nothing can be seen: the display is off (no command 29 since its reset)"),
+        (&[0x29][..], false, "nothing can be seen: the panel is asleep (no command 11 since its reset)"),
+        (&[0x11, 0x29][..], true, "nothing can be seen: the backlight is dark (bit 6 of the PMIC's register 0x54 is clear)"),
+    ] {
+        let mut e = launched();
+        e.panel_hw_reset();
+        panel_bytes(&mut e, false, &[0xfd, 0x3a]);
+        panel_bytes(&mut e, true, &[0x55]);
+        panel_bytes(&mut e, false, commands);
+        if !dark {
+            light(&mut e);
+        }
+        frame(&mut e, 0x00ef_013f, 0x00ef_013f, 0x52081);
+        for _ in 0..400 {
+            pass(&mut e, 0.001);
+        }
+        assert!(!said(&e, "nothing can be seen"), "not before half a second");
+        for _ in 0..200 {
+            pass(&mut e, 0.001);
+        }
+        assert!(said(&e, what), "{:?}", e.host.log);
+        assert_eq!(e.host.log.iter().filter(|l| l.contains("nothing can be seen")).count(), 1);
+    }
+    // the reference's order: the picture first, then the backlight
+    let mut e = launched();
+    frame(&mut e, 0x00ef_013f, 0x00ef_013f, 0x52081);
+    pass(&mut e, 0.1);
+    light(&mut e);
+    for _ in 0..1000 {
+        pass(&mut e, 0.001);
+    }
+    assert!(!said(&e, "nothing can be seen"));
+}
+#[test]
+fn a_frame_with_pe2_low_is_said_to_go_as_commands() {
+    let mut e = launched();
+    frame(&mut e, 0x00ef_013f, 0x00ef_013f, 0x52081);
+    assert!(!said(&e, "frame sent as commands"));
+    e.spr_write(0x8010, e.spr_peek(0x8010) & !4);
+    for (register, value) in [(0xa804, 0x0080_9f00), (0xc80c, 0), (0xa800, 0x11), (0xc800, 3), (0xa800, 0x13)] {
+        e.spr_write(register, value);
+    }
+    assert!(said(&e, "frame sent as commands: PE2 is low"));
+}
+/// Command 01 and the reset line are told apart in the log, and leave the same panel.
+#[test]
+fn the_panels_two_resets_are_named_apart() {
+    let mut e = launched();
+    panel_bytes(&mut e, false, &[0x01]);
+    assert!(said(&e, "panel: software reset (command 01)") && !said(&e, "hardware reset") && !e.te_on());
+    let mut e = launched();
+    e.verbose = 1;
+    e.spr_write(0x8874, 0x300);
+    assert!(said(&e, "panel: hardware reset (the reset line)") && !said(&e, "software reset") && !e.te_on());
+}
+/// Two commands in one selection: the second is not carried out, and the log says so. What the camera's chip does is not known.
+#[test]
+fn the_pmic_takes_one_command_to_a_selection() {
+    let mut e = launched();
+    e.spr_write(0x88e0, e.spr_peek(0x88e0) | 0x140);
+    for byte in [0x54, 0, 0x55, 0x61] {
+        e.spr_write(0x88ec, byte);
+    }
+    e.spr_write(0x88e0, e.spr_peek(0x88e0) & !0x100);
+    assert!(!e.backlight());
+    assert!(said(&e, "PMIC: bytes after a finished command in one selection are ignored: deselect between commands"));
+    let mut e = launched();
+    light(&mut e);
+    assert!(e.backlight() && !said(&e, "PMIC: bytes after"));
+    // the clock's commands take four bytes and more
+    e.spr_write(0x88e0, e.spr_peek(0x88e0) | 0x140);
+    for byte in [0xe0, 0, 0, 0, 0] {
+        e.spr_write(0x88ec, byte);
+    }
+    assert!(!said(&e, "PMIC: bytes after"));
+}
+/// The UART's rate is the CPU's clock / (divider + 1): the stock firmware's divider, for 144 MHz, gives 76800 at the 96 MHz of a launch.
+#[test]
+fn the_uarts_rate_follows_the_clock_and_the_divider() {
+    let mut e = launched();
+    send(&mut e, "a\n");
+    assert!(said(&e, "UART: 76800 baud (CPU clock 96000000 Hz, divider 1249), not 115200"), "{:?}", e.host.log);
+    assert!(said(&e, "The divider for 115200 at this clock is 832"));
+    assert_eq!(e.host.uart, ["a"], "shown all the same");
+    e.spr_write(0x9084, 832);
+    send(&mut e, "b\n");
+    assert!(said(&e, "UART: 115246 baud (CPU clock 96000000 Hz, divider 832)"));
+    send(&mut e, "c\n");
+    assert_eq!(e.host.log.iter().filter(|l| l.starts_with("UART: ")).count(), 2, "once for each rate");
+    // the clock changed and the divider left: said again
+    e.spr_write(0x885c, 0x112a_8800);
+    e.spr_write(0x8858, 0x1623);
+    send(&mut e, "d\n");
+    assert!(said(&e, "UART: 172869 baud (CPU clock 144000000 Hz, divider 832), not 115200"));
+    assert_eq!(e.spr_read(0x9084), 0, "the divider reads 0");
+}
+/// The rates of the reference's table, at 144 MHz and at 96 MHz, where each is two thirds: measured there on another camera for the codes 0,
+/// 4, 6 and 8.
+#[test]
+fn the_sounds_rate_is_the_tables_times_the_clock() {
+    let table = [(0, 48000), (1, 44100), (2, 32000), (4, 24000), (5, 22050), (6, 16000), (8, 12000), (9, 11025), (10, 8000)];
+    for (hz, coefficient) in [(144_000_000u64, 0x112a_8800), (96_000_000, 0x0b71_b000)] {
+        for (code, rate) in table {
+            let mut e = launched();
+            e.spr_write(0x885c, coefficient);
+            e.spr_write(0x8858, 0x1623);
+            e.spr_write(0x915c, 0x4000_0000 | code << 4);
+            e.spr_write(0x9148, DDR_BASE + 0x1000);
+            e.spr_write(0x9158, 16000);
+            e.spr_write(0x914c, 8);
+            let wanted = ((rate as u64 * hz + 72_000_000) / 144_000_000) as u32;
+            assert_eq!(e.a_rate, wanted, "code {code} at {hz}");
+            assert!(said(&e, &std::format!("sound: plays at {wanted} samples a second")) && !said(&e, "not one of the known"));
+            // and that many are played in a second
+            let before = e.host.sound.len();
+            pass(&mut e, 0.25);
+            assert!((e.host.sound.len() - before).abs_diff(wanted as usize / 4) <= 1, "code {code} at {hz}");
+        }
+    }
+    let mut e = launched();
+    e.spr_write(0x915c, 0x4000_0000 | 3 << 4);
+    e.spr_write(0x914c, 8);
+    assert!(said(&e, "audio rate code 3 is not one of the known ones"));
+}
+/// A change of the clock while a block plays changes the rate from there on, and the log says so.
+#[test]
+fn the_sounds_rate_follows_a_change_of_the_clock() {
+    let mut e = launched();
+    e.spr_write(0x915c, 0x4000_0000 | 6 << 4);
+    e.spr_write(0x9148, DDR_BASE + 0x1000);
+    e.spr_write(0x9158, 32000);
+    e.spr_write(0x914c, 8);
+    assert_eq!(e.a_rate, 10667);
+    pass(&mut e, 0.1);
+    e.spr_write(0x885c, 0x112a_8800);
+    e.spr_write(0x8858, 0x1623);
+    assert_eq!(e.a_rate, 16000);
+    assert!(said(&e, "sound: the rate changes while a block plays, 10667 to 16000 samples a second"));
+}
+/// The reference's landscape picture in the panel's order (320 x 240 in memory, 240 x 320 out, order 4) is a configuration whose sizes match;
+/// the two it names as wrong are not.
+#[test]
+fn the_landscape_picture_in_the_panels_order_has_matching_sizes() {
+    let mut e = launched();
+    frame(&mut e, 0x00ef_013f, 0x013f_00ef, 0x52481);
+    assert!(!said(&e, "sizes that do not match"), "{:?}", e.host.log);
+    let mut e = launched();
+    frame(&mut e, 0x00ef_013f, 0x00ef_013f, 0x52081);
+    assert!(!said(&e, "sizes that do not match"));
+    // all three sizes as in memory with order 4, and all three turned
+    for (memory, out) in [(0x00ef_013f, 0x00ef_013f), (0x013f_00ef, 0x013f_00ef)] {
+        let mut e = launched();
+        for (register, value) in [(0xc810, 0x013f_00ef), (0xc820, memory), (0xc828, DDR_BASE + 0x10_0000 + 319), (0xc830, DDR_BASE + 0x20_0000 + 319),
+            (0xc82c, 80), (0xc834, 80), (0xc928, out), (0xc92c, out), (0xc818, 0x52481), (0xa854, 0x257ff), (0xa800, 0x11), (0xc800, 3), (0xa800, 0x13)] {
+            e.spr_write(register, value);
+        }
+        assert!(said(&e, "sizes that do not match"), "{:?}", e.host.log);
+    }
+}
+/// A transfer started with bit 1 of the card controller's control register still set, as the set-up leaves it: done, and said.
+#[test]
+fn a_card_transfer_with_bit_1_of_the_control_set_is_said() {
+    for (clear, told) in [(false, true), (true, false)] {
+        let mut e = launched();
+        e.set_lab(LabOptions { sd_image: Some(std::vec![0x77; 4 << 20]), ..Default::default() });
+        for (register, value) in [(0x9880, 0), (0x9880, 0x42), (0x9888, 239), (0x9884, 0), (0x9880, 0x43)] {
+            e.spr_write(register, value);
+        }
+        card_command(&mut e, 0, 0, 2);
+        card_command(&mut e, 8, 0x1aa, 1);
+        card_command(&mut e, 55, 0, 1);
+        card_command(&mut e, 41, 0x40ff_8000, 1);
+        card_command(&mut e, 2, 0, 3);
+        let address = card_command(&mut e, 3, 0, 1) & 0xffff_0000;
+        card_command(&mut e, 7, address, 5);
+        let to = DDR_BASE + 0x1000;
+        e.spr_write(0x9890, to);
+        e.spr_write(0x9884, 1 << 15);
+        e.spr_write(0x9894, 512);
+        e.spr_write(0x9884, e.spr_peek(0x9884) | 0x10);
+        if clear {
+            e.spr_write(0x9880, e.spr_peek(0x9880) & !2);
+        }
+        card_command(&mut e, 17, 3, 1);
+        e.cycles += 144_000;
+        assert_ne!(e.spr_read(0x9880) & 1 << 15, 0);
+        assert_eq!(e.mem(to, 512).unwrap(), &[0x77; 512][..], "read either way");
+        assert_eq!(said(&e, "sd: a transfer is started with bit 1 of 9880 still set"), told);
+    }
+}

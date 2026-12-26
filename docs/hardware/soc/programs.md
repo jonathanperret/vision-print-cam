@@ -10,7 +10,7 @@ are for the standard CPU: big endian, with delay slots.
 The instructions are those of the public [OpenRISC 1000 manual](https://raw.githubusercontent.com/openrisc/doc/master/openrisc-arch-1.4-rev0.pdf) (G); a peripheral's register is read with `l.mfspr` and
 written with `l.mtspr` ([memory-map.md](memory-map.md#registers)).
 
-**With GNU binutils as distributions have them** (2.42 of `or1k-elf`, which Debian and Ubuntu have as the package `binutils-or1k-elf`: `apt install binutils-or1k-elf`; tried on a computer: the bytes that come out are the ones wanted. Code built this way was run in an emulator, not yet on a camera):
+**With GNU binutils as distributions have them** (2.42 of `or1k-elf`, which Debian and Ubuntu have as the package `binutils-or1k-elf`: `apt-get update`, then `apt-get install binutils-or1k-elf`; tried on a computer: the bytes that come out are the ones wanted. Code built this way was run in an emulator, not yet on a camera):
 
 - `.nodelay` at the top of each source: branches and calls are then computed with no delay slot.
 - The assembler writes big endian only: it takes neither `-EL` nor a `.little`. So assemble and link big endian, and **turn each word of four bytes round** when the bytes are taken out
@@ -153,8 +153,12 @@ or1k-elf-objcopy -O binary -j .bytes                   first.elf bytes.bin    # 
 ```
 
 Built with these commands (binutils 2.42) and run in an emulator of this camera, started as the loader starts a program: the line came every 0.52 s, and with the feeding taken out of the loop the watchdog ended the
-program after 1.82 s. **Not run on a camera** (and nobody has read the UART's output on one: [uart.md](uart.md#on-this-camera)). What the emulator does not show: it does not look at the UART's divider, so a wrong one
-passes there.
+program after 1.82 s. **Not run on a camera** (and nobody has read the UART's output on one: [uart.md](uart.md#on-this-camera)). The emulator computes the UART's rate from the divider and the clock (115246 baud here) and says so when it is far from 115200, but shows the text all the same:
+look for that line.
+
+**In an emulator, or after another program, do every step all the same.** A program put into RAM and started, by an emulator or by the loader on a camera that ran other code first, may find part of a set-up already done:
+pins routed, a clock gate open, the screen's panel awake. What it finds depends on who came before, and nothing of it is there after power-on. So a step left out can go unnoticed; these two programs leave none out of what they use,
+and a program made from them should not either.
 
 **A second program: a picture.** The same kind of program for the screen, with macros for the register writes, subroutines and tables, complete from the entry to a lit picture of colour bars:
 [../camera/screen.md, "The program"](../camera/screen.md#the-program). Built and run the same way.

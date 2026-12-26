@@ -18,6 +18,11 @@ pub const ROM_RESET: u32 = 0x0010_0010;
 /// The start-up, in the hidden first KiB (hidden.rs), and the call of a start-up source in its loop, with r2 = the source's entry in the table.
 pub const ROM_START: u32 = 0x0010_0300;
 pub const ROM_TRY: u32 = 0x0010_0460;
+/// In the routine that looks for a header (0x100478, `start_from` in docs/hardware/soc/bootrom.md): the call that reads a sector to on-chip
+/// 0x4a00, the instruction reached when that went well, and the place where a sector that started nothing is left for the next.
+pub const ROM_SECTOR_READ: u32 = 0x0010_04dc;
+pub const ROM_SECTOR_HERE: u32 = 0x0010_04ec;
+pub const ROM_SECTOR_PASSED: u32 = 0x0010_0804;
 /// The table of the nine start-up sources, 16 bytes each, tried from the last to the first.
 const ROM_SOURCES: u32 = 0x0010_6234;
 const SOURCES: [&str; 9] = ["the USB loader", "the SD card", "the flash on other pins", "the flash", "the flash", "the serial port",
@@ -127,6 +132,8 @@ impl<H: Host> Emu<H> {
         if self.contents.is_some() {
             self.enable_cache_contents(); // empty after a reset: **inferred**
         }
+        // The camera was off: the panel is as its reset leaves it, asleep, with the display off.
+        self.panel_not_set_up();
         self.rom_exec = true;
         // The PSRAM does not answer until its controller is started, which the bootstrap in the flash does (soc.rs, `psram_control`).
         self.psram_started = false;
@@ -153,13 +160,41 @@ impl<H: Host> Emu<H> {
         elog!(self, "BootROM: start-up source {}, {}", n + 1, SOURCES.get(n).unwrap_or(&"not in the table"));
     }
 
+    /// The BootROM passes over the sector it has read to on-chip 0x4a00: the log says which of its checks the sector fails, by the same bytes
+    /// (docs/hardware/soc/boot.md, "The header"; bootrom.md, `start_from`). Nothing is said of a sector that could not be read.
+    pub(crate) fn sector_passed_over(&mut self) {
+        if !core::mem::take(&mut self.rom_looks) {
+            return;
+        }
+        let s = &self.sram[0x4a00..0x4c00];
+        let at = match s[0] {
+            0xeb => (s[1] as usize + 17) & !15,
+            0xe9 => (s[1] as usize + 18) & !15,
+            _ => 0,
+        };
+        let h = &s[at.min(0x1f0)..];
+        let signed = |b: &[u8]| b[0] == 0x55 && b[1] == 0xaa;
+        let sum = s.iter().fold(0u8, |sum, b| sum.wrapping_add(*b));
+        if h[2..8] != *b"\x02\0BLDR" {
+            let then = if signed(&s[0x1fe..]) { "it ends with 55 aa: taken for a partition table" } else { "nor 55 aa at 0x1fe for a partition table" };
+            elog!(self, "BootROM: no header in the sector read: bytes 0x002 to 0x007 are {:02x} {:02x} {:02x} {:02x} {:02x} {:02x}, not 02 00 and BLDR; {}",
+                h[2], h[3], h[4], h[5], h[6], h[7], then);
+        } else if !signed(&s[0x1fe..]) && !signed(&h[0x0e..]) {
+            elog!(self, "BootROM: the header is passed over: no 55 aa at 0x1fe ({:02x} {:02x}) nor at 0x00e ({:02x} {:02x})", s[0x1fe], s[0x1ff], h[0x0e], h[0x0f]);
+        } else if h[10] & 4 == 0 && sum != 0 {
+            elog!(self, "BootROM: the header is passed over: its 512 bytes add up to {:02x}, not 00, and bit 2 of its byte 0x00a, which leaves the sum out, is clear", sum);
+        }
+    }
+
     /// The restart a program asks the watchdog for: the power-on again, through the BootROM, with what a reset is taken to leave: the RAM and
     /// the on-chip RAM, the PMIC, the card. **INVENTED** that they are kept; the time goes on.
     pub fn watchdog_restart(&mut self) {
         let (sram, pmic) = (self.sram.clone(), self.pmic);
+        // the panel has a reset line of its own, which a reset of the chip does not pull: it stays as it was, and keeps its picture
+        let panel = core::mem::replace(&mut self.panel, crate::panel::Panel::new());
         self.set_cpu_hz(96_000_000);
         self.stock_reset();
-        (self.sram, self.pmic) = (sram, pmic);
+        (self.sram, self.pmic, self.panel) = (sram, pmic, panel);
         self.pmic_phase = 0;
         self.icache.invalidate_all();
         self.dcache.invalidate_all();

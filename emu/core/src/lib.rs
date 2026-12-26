@@ -402,6 +402,10 @@ pub struct Emu<H: Host> {
     pub(crate) a_time_ps: u64,
     pub(crate) uart_line: [u8; 256],
     pub(crate) uart_n: usize,
+    /// The UART's rate as the log last gave it (0: not yet).
+    pub(crate) uart_rate: u32,
+    /// The BootROM has read a sector to look for a header in it, and has not yet started it or passed it over.
+    pub(crate) rom_looks: bool,
     /// Only text that leaves the chip by a pin is shown (`--uart-pin`); else all that the UART sends, on a pin or not.
     pub uart_pin_only: bool,
     /// The codec's filter, its 27 coefficients (register 15).
@@ -552,6 +556,8 @@ impl<H: Host> Emu<H> {
             a_time_ps: 0,
             uart_line: [0; 256],
             uart_n: 0,
+            uart_rate: 0,
+            rom_looks: false,
             uart_pin_only: false,
             filter: [0; 27],
             no_register: false,
@@ -577,6 +583,7 @@ impl<H: Host> Emu<H> {
             usb: None,
         };
         emu.soc_init();
+        emu.panel.stock_left();
         emu
     }
 

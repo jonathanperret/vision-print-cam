@@ -20,7 +20,13 @@ Commands are the first byte:
 | `0x52`, `0x53` | the chip's memory: read, write; then an address, then bytes |
 | `e0`, `f0` | the clock: read, set; four bytes, high byte first |
 
-To change bits of a register: read it, change, write.
+**One command to a selection**: every exchange seen to work on the camera (M) was steps 1 to 3 with one command between them. What the chip does with the bytes of a second command sent before step 3
+is not known (?).
+
+To change bits of a register: read it, change, write. That is **two commands, each with its own select and deselect**:
+
+1. Step 1; send the register's number (`0x54`, say), then send 0 and keep the answer; step 3.
+2. Step 1 again; send the number + 1 (`0x55`), then the changed value; step 3.
 
 ## Registers
 
