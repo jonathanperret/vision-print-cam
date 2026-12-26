@@ -51,4 +51,5 @@ Merged with main and built by the GCC 17 (build `7c6a4402e32efc72`), the same ga
 settings 0, 2 and 7, 70% without the file. Two faults of GBADoom, both corrected upstream since our copy (`7763f5f`, `11f9914`, `011eb16`): the test for "this sound still plays" was the
 wrong way round, so that a new sound could take the place of one just begun; and the lists of moving lifts and ceilings were linked wrongly, and wrote to freed memory when two moved at once.
 The lists' code alone, on the computer: wrong at once before, right through 200,000 random starts and ends now. In the emulator all nine levels to the end; on the camera, from RAM, 45 s of
-the recorded game without an error or a gap in the sound, 29 pictures a second (build `36f2ceb0cb813e4e`).
+the recorded game without an error or a gap in the sound, 29 pictures a second (build `36f2ceb0cb813e4e`). There, with the setting at 1 of 7, the speaker
+was at 14% (read from memory).
