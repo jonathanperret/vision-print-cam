@@ -64,7 +64,7 @@ Each table or statement that matters has one or more of these letters, and a lin
 | **F** | **Read in the firmware** of this camera or in its BootROM: what the code does. The meaning given to it is ours |
 | **O** | From the [notes on two **other cameras**](../../re/soc/README.md) with this chip, and not checked on this one |
 | **I** | **Inferred**: it fits what is known, nobody has tried it |
-| **G** | From a public manual (OpenRISC, MUSB, SD cards): general knowledge, not checked here |
+| **G** | From a public manual (OpenRISC, MUSB, SD cards, the screen's controller): general knowledge, not checked here |
 | **?** | **Unknown**, or the important part of it is |
 
 When a program of ours runs in the emulator only, that is said. **The emulator is not evidence**: some of what it does is invented
