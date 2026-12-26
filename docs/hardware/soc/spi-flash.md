@@ -8,38 +8,38 @@ The controller that reads and writes the flash chip. The chip itself: [../camera
 
 | Register | Meaning | Known |
 |---|---|---|
-| `0x9000` | control: 0 on, 1 DMA, 5 the key counts, 7 receive, 14 chip select high (deselected) | F M |
-| `0x900c` | DMA mode: `0x85` to read, `0x05` to write; 19:18 cleared after | F M |
-| `0x9244` | start: `1` one byte; `0x20000` then `2` a DMA transfer | F M |
-| `0x9248` | done: bit 0 the byte, bit 1 the DMA. A bit stays set until the next start of its kind (a write of 1, or of 2, to `0x9244`) clears it (I: code that starts and then waits for the bit works, M; the moment it falls was not measured); writing 0 here clears both (F) | F M |
-| `0x924c` | divider: 36 MHz / f − 1; 5 for 6 MHz | F |
-| `0x9250` | byte to send, byte received | F M |
-| `0x9254` | DMA: words of 32 bits, less one | F M |
-| `0x9258` | DMA: address in RAM | F M |
-| `0x925c` | `0x06000000` before each DMA | F, ? |
-| `0x9264`, `0x9268` | key: feedback, state | M |
-| `0x9260` | 16-bit check value (a CRC, I) of what is read while bit 4 of `0x9000` is set; the BootROM sets it to `ffff` before a read and compares it after ([bootrom](bootrom.md#flash)). Its polynomial is not known | F |
-| `0x9004`, `0x9008`, `0x926c`–`0x927c` | settings of the mapped window: how the BootROM works them out is in [bootrom](bootrom.md#flash) | F for the values, ? for the bits |
+| `SPI0_CON` (`0x9000`) | control: 0 on, 1 DMA, 5 the key counts, 7 receive, 14 chip select high (deselected) | F M |
+| `SPI0_DMACON` (`0x900c`) | DMA mode: `0x85` to read, `0x05` to write; 19:18 cleared after | F M |
+| `SPI0_START` (`0x9244`) | start: `1` one byte; `0x20000` then `2` a DMA transfer | F M |
+| `SPI0_PND` (`0x9248`) | done: bit 0 the byte, bit 1 the DMA. A bit stays set until the next start of its kind (a write of 1, or of 2, to `SPI0_START`) clears it (I: code that starts and then waits for the bit works, M; the moment it falls was not measured); writing 0 here clears both (F) | F M |
+| `SPI0_BAUD` (`0x924c`) | divider: 36 MHz / f − 1; 5 for 6 MHz | F |
+| `SPI0_DATA` (`0x9250`) | byte to send, byte received | F M |
+| `SPI0_DMALEN` (`0x9254`) | DMA: words of 32 bits, less one | F M |
+| `SPI0_DMAADR` (`0x9258`) | DMA: address in RAM | F M |
+| `SPI0_25C` (`0x925c`) | `0x06000000` before each DMA | F, ? |
+| `SPI0_KEYFB` (`0x9264`), `SPI0_KEY` (`0x9268`) | key: feedback, state | M |
+| `SPI0_260` (`0x9260`) | 16-bit check value (a CRC, I) of what is read while bit 4 of `SPI0_CON` is set; the BootROM sets it to `ffff` before a read and compares it after ([bootrom](bootrom.md#flash)). Its polynomial is not known | F |
+| `SPI0_04` (`0x9004`), `SPI0_08` (`0x9008`), `0x926c`–`0x927c` | settings of the mapped window: how the BootROM works them out is in [bootrom](bootrom.md#flash) | F for the values, ? for the bits |
 
-Real clock on the pin: CPU clock / 4 / (n + 1), n in `0x924c`: with n = 5, 6 MHz at 144 MHz and 4 MHz at 96 MHz (F, by the arithmetic of code that sets it at 144 MHz; I at 96); 4096 bytes take 5.5 ms (M), which fits 6 MHz on one line.
+Real clock on the pin: CPU clock / 4 / (n + 1), n in `SPI0_BAUD` (`0x924c`): with n = 5, 6 MHz at 144 MHz and 4 MHz at 96 MHz (F, by the arithmetic of code that sets it at 144 MHz; I at 96); 4096 bytes take 5.5 ms (M), which fits 6 MHz on one line.
 
 ## Set-up
 
-1. `0x8850` 31:28 = 3; clear bit 3 of `0x8844`, bit 20 of `0x8840`.
-2. `0x8344` 21:20 = 1; PA8, PA10, PA11 (mask `d00`) set in `0x8100`, outputs in `0x8040`; PA10 high.
-3. `0x9000` = `0x01115005`; `0x9004`, `0x9008`, `0x900c` = 0.
-4. `0x9244` = `03ff0000`; `0x9248` = 0; `0x924c` = 5; `0x9250`, `0x9254`, `0x9258`, `0x925c` = 0; `0x9260` = `ffff`; `0x9264` = `ffffffff`; `0x9268` = 0; `0x926c` and `0x9270` = `0fffffff`; `0x9274`, `0x9278`, `0x927c` = 0.
+1. `CLK_CON2` (`0x8850`) 31:28 = 3; clear bit 3 of `CLK_GAT1` (`0x8844`), bit 20 of `CLK_GAT0` (`0x8840`).
+2. `PMUX_CON1` (`0x8344`) 21:20 = 1; PA8, PA10, PA11 (mask `d00`) set in `GPIOA_FEN` (`0x8100`), outputs in `GPIOA_DIR` (`0x8040`); PA10 high.
+3. `SPI0_CON` (`0x9000`) = `0x01115005`; `SPI0_04` (`0x9004`), `SPI0_08` (`0x9008`), `SPI0_DMACON` (`0x900c`) = 0.
+4. `SPI0_START` (`0x9244`) = `03ff0000`; `SPI0_PND` (`0x9248`) = 0; `SPI0_BAUD` (`0x924c`) = 5; `SPI0_DATA` (`0x9250`), `SPI0_DMALEN` (`0x9254`), `SPI0_DMAADR` (`0x9258`), `SPI0_25C` (`0x925c`) = 0; `SPI0_260` (`0x9260`) = `ffff`; `SPI0_KEYFB` (`0x9264`) = `ffffffff`; `SPI0_KEY` (`0x9268`) = 0; `SPI0_26C` (`0x926c`) and `SPI0_270` (`0x9270`) = `0fffffff`; `SPI0_274` (`0x9274`), `SPI0_278` (`0x9278`), `SPI0_27C` (`0x927c`) = 0.
 
 (M: these values work. What the fixed ones of step 4 mean is not known, but for those in the table.)
 
-The BootROM reads the same chip with `0x8850` 31:28 = 1 and PA8 an input, PA10 and PA11 outputs (F M); the cameras as sold with 3 and all three outputs (F M). So neither the 3 nor PA8's direction is shown to be required, and what bits 31:28 choose is not known.
+The BootROM reads the same chip with `CLK_CON2` (`0x8850`) 31:28 = 1 and PA8 an input, PA10 and PA11 outputs (F M); the cameras as sold with 3 and all three outputs (F M). So neither the 3 nor PA8's direction is shown to be required, and what bits 31:28 choose is not known.
 
 ## One command
 
-1. Clear bit 14 of `0x9000`: chip selected.
-2. For each byte to send: clear bit 7; `0x9250` = byte; `0x9244` = 1; wait for bit 0 of `0x9248`.
-3. For each byte to receive: set bit 7; `0x9250` = `ff`; `0x9244` = 1; wait; read `0x9250`.
-4. Or a block: invalidate its cache lines; set bit 1 of `0x9000`, `0x85` in `0x900c` (`0x05` to send); `0x9254`, `0x9258`, `0x925c`; `0x9244` = `0x20000`, then 2; wait for bit 1 of `0x9248`; clear bit 1 of `0x9000` and bits `c00ff` of `0x900c`; invalidate the cache lines again.
+1. Clear bit 14 of `SPI0_CON` (`0x9000`): chip selected.
+2. For each byte to send: clear bit 7; `SPI0_DATA` (`0x9250`) = byte; `SPI0_START` (`0x9244`) = 1; wait for bit 0 of `SPI0_PND` (`0x9248`).
+3. For each byte to receive: set bit 7; `SPI0_DATA` = `ff`; `SPI0_START` = 1; wait; read `SPI0_DATA`.
+4. Or a block: invalidate its cache lines; set bit 1 of `SPI0_CON`, `0x85` in `SPI0_DMACON` (`0x900c`) (`0x05` to send); `SPI0_DMALEN` (`0x9254`), `SPI0_DMAADR` (`0x9258`), `SPI0_25C` (`0x925c`); `SPI0_START` = `0x20000`, then 2; wait for bit 1 of `SPI0_PND`; clear bit 1 of `SPI0_CON` and bits `c00ff` of `SPI0_DMACON`; invalidate the cache lines again.
 5. Set bit 14: the command ends.
 
 The chip's commands are in [../camera/flash.md](../camera/flash.md#commands).
@@ -118,7 +118,7 @@ The CPU cannot read the flash as memory: no such window (memory-mapped flash, XI
 
 ## The key
 
-With bit 5 of `0x9000` set, what comes in is XORed with a sequence (M, exact over 4,352 bytes). `0x9268` is the state of a 32-bit shift register (an LFSR), `0x9264` its feedback:
+With bit 5 of `SPI0_CON` (`0x9000`) set, what comes in is XORed with a sequence (M, exact over 4,352 bytes). `SPI0_KEY` (`0x9268`) is the state of a 32-bit shift register (an LFSR), `SPI0_KEYFB` (`0x9264`) its feedback:
 
     step(k) = k & 1 ? ((k ^ feedback) >> 1) | 0x80000000 : k >> 1
 

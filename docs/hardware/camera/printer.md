@@ -25,8 +25,8 @@ top and whose left is to be at the left therefore puts its leftmost column in do
 
 ## A job
 
-1. PA9 low, an output. The I2C off: bits 2:0 of `0x8348` = 0, bit 7 of `0x9094` = 0.
-2. PA7 a plain input without pulls (if the UART had it: bits 9:5 of `0x8340` = 0, its bit in `0x8100` cleared). PA6 an input with pull-up.
+1. PA9 low, an output. The I2C off: bits 2:0 of `PMUX_CON2` (`0x8348`) = 0, bit 7 of `I2C0_CON` (`0x9094`) = 0.
+2. PA7 a plain input without pulls (if the UART had it: bits 9:5 of `PMUX_CON0` (`0x8340`) = 0, its bit in `GPIOA_FEN` (`0x8100`) cleared). PA6 an input with pull-up.
 3. Interrupts off. **PB6 high.**
 4. Wait 83 us. PD15, then PD13: plain outputs, low. Wait 833 us.
 5. Read PA7: 1 is no paper, stop. Read the thermistor (ADC channel 1): 404 or less is too hot, stop; a value outside 51 to 999 is no thermistor at all, stop.
@@ -316,7 +316,7 @@ the supply was on for 1.51 s, a line taking 13.6 ms; with no paper, and with a r
 
 - **A camera's original firmware leaves PA9 high**: a program loaded over USB after it must drive it low before anything else (M).
 - Paper jams, an open cover and a stuck motor are not seen by anything.
-- Nothing else runs meanwhile: no USB, no sound; the watchdog must be fed. **A feed starts a stopped watchdog** ([soc/clocks-power.md](../soc/clocks-power.md#watchdog)): a program that had stopped it must stop it again after the job (`0x5500` to `0x880c`), or go on feeding it, else the camera restarts some seconds later. Let the screen finish its picture and the UART its text first.
+- Nothing else runs meanwhile: no USB, no sound; the watchdog must be fed. **A feed starts a stopped watchdog** ([soc/clocks-power.md](../soc/clocks-power.md#watchdog)): a program that had stopped it must stop it again after the job (`0x5500` to `WDT_CON` (`0x880c`)), or go on feeding it, else the camera restarts some seconds later. Let the screen finish its picture and the UART its text first.
 - Paper width, dots to the millimetre and the head's type are not known.
 
 **Sources.** [The print of a photo, measured](../../../re/printer/photo-print.md); the steps before it: [1](../../../re/printer/printer1.md), [2](../../../re/printer/printer2.md), [3](../../../re/printer/printer3.md), [4](../../../re/printer/printer4.md).

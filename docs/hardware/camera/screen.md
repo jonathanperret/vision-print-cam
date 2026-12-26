@@ -20,7 +20,7 @@ To avoid the break, turn the picture in RAM (by the CPU or the [rotation engine]
 | Command | Data | What |
 |---|---|---|
 | `0x11` | | out of sleep; the driver then waits 200 ms |
-| `0x20` | | not inverted: **use this one**, with `0xa85c` = `0x02100008`. (`0x21`, inverted, goes with bit 31 of `0xa85c` set, which inverts the other way: the cameras as sold do that) |
+| `0x20` | | not inverted: **use this one**, with `LCD_PACK` (`0xa85c`) = `0x02100008`. (`0x21`, inverted, goes with bit 31 of `LCD_PACK` set, which inverts the other way: the cameras as sold do that) |
 | `0x29` | | on |
 | `2a`, `2b` | first and last, 16 bits each, high byte first | columns, rows, **counted in the order chosen by `0x36`**: with `0x00`, `2a` = 0 to 239 (`00 00 00 ef`) and `2b` = 0 to 319 (`00 00 01 3f`); with `a0`, `2a` = 0 to 319 and `2b` = 0 to 239 |
 | `2c` | pixels | write memory. **The last command before a frame**: any command after it ends the writing (G), so `0x29`, `0x36` and the rest come before `2a`. PE2 must be high again before the frame starts. Through the compositor (display layers) the pixels come as they should. Sent as single bytes: high byte of the RGB565 word first, by the datasheet (G, not tried) |
@@ -33,8 +33,8 @@ To avoid the break, turn the picture in RAM (by the CPU or the [rotation engine]
 After the chip's side is set up ([soc/display.md](../soc/display.md#set-up)):
 
 1. **Reset line**, which is not a pin of the banks. Each level is several writes, in this order:
-   - **high**, three writes: set bits 1:0 of `0x886c`; then clear bit 8 of `0x8874`; then `0x886c` = (old & ~`0x38000400`) | `0x10000400`: bit 10 is the line, and field 29:27 = 2 goes with it (F: the value the cameras as sold write there, probably the line's level, I; other values not tried);
-   - **low**, two writes: clear bit 10 of `0x886c`; then set bit 8 of `0x8874`.
+   - **high**, three writes: set bits 1:0 of `PWR_CON1` (`0x886c`); then clear bit 8 of `PWR_CON3` (`0x8874`); then `PWR_CON1` = (old & ~`0x38000400`) | `0x10000400`: bit 10 is the line, and field 29:27 = 2 goes with it (F: the value the cameras as sold write there, probably the line's level, I; other values not tried);
+   - **low**, two writes: clear bit 10 of `PWR_CON1`; then set bit 8 of `PWR_CON3`.
 
    High for 50 ms, low for 100 ms, high for 50 ms (M).
 2. The commands below, as [single bytes](../soc/display.md#single-bytes): PE2 low for the command byte, high for its data.
@@ -101,27 +101,27 @@ picture, upright and whole, and a black screen without step 7. [The program belo
 2. The reset line: high 50 ms, low 100 ms, high 50 ms ([Set-up](#set-up) below, step 1).
 3. The table of commands of [Set-up](#set-up), with **`0x36` = `a0`** in place of `36 00`, the waits after `0x11` and `0x29` included. PE2 low for each command byte, high for its data bytes, about 200 `l.nop` after each change.
 4. Where the picture goes, then "write memory", **and no command after it**: `2a` with `00 00 01 3f` (columns 0 to 319), `2b` with `00 00 00 ef` (lines 0 to 239), `2c`.
-5. PE2 high: set bit 2 of `0x8010`; about 200 `l.nop`. It stays high until the frame is sent.
+5. PE2 high: set bit 2 of `GPIOE` (`0x8010`); about 200 `l.nop`. It stays high until the frame is sent.
 6. The frame, steps 3 to 10 of [soc/display.md, "From picture to panel"](../soc/display.md#from-picture-to-panel) with w = 320 and h = 240. Written out, in this order:
 
 | Register | Value |
 |---|---|
-| `0xa800`, `0xc800` | 0 |
-| `0xa804` | `00809f00` |
-| `0xc80c` | 0 |
-| `0xc810`, `0xc820` | `00ef013f`: (240 − 1) << 16, 320 − 1 |
-| `0xc828`, `0xc830` | L, C |
-| `0xc82c`, `0xc834` | 80 (decimal): 320 bytes a line / 4 |
-| `0xc920`, `0xc924` | `0x10000` |
-| `0xc928`, `0xc92c` | `00ef013f` |
-| `0xc818` | `0x52081` |
-| `0xa840`, `0xa844`, `0xa848`, `0xa84c` | 320, 240, 319, 239 (decimal) |
-| `0xa854` | `257ff`: 2 x 320 x 240 − 1 |
-| `0xa85c` | `0x02100008` |
-| `0xa868`, `0xa86c` | 0 |
-| `0xa800`, then `0xc800`, then `0xa800` | `0x11`, 3, `0x13`: it goes |
-| wait | until bits 31 and 3 of `0xa804` and bit 0 of `0xc80c` are all 1 |
-| `0xc80c`, then `0xa804` | 0, `0x00800800` |
+| `LCD_CON` (`0xa800`), `COMP_CON` (`0xc800`) | 0 |
+| `LCD_PND` (`0xa804`) | `00809f00` |
+| `COMP_STA` (`0xc80c`) | 0 |
+| `COMP_OSIZE` (`0xc810`), `COMP_SIZE` (`0xc820`) | `00ef013f`: (240 − 1) << 16, 320 − 1 |
+| `COMP_YADR` (`0xc828`), `COMP_UVADR` (`0xc830`) | L, C |
+| `COMP_YSTRIDE` (`0xc82c`), `COMP_UVSTRIDE` (`0xc834`) | 80 (decimal): 320 bytes a line / 4 |
+| `COMP_XSCALE` (`0xc920`), `COMP_YSCALE` (`0xc924`) | `0x10000` |
+| `COMP_SCAISIZE` (`0xc928`), `COMP_SCAOSIZE` (`0xc92c`) | `00ef013f` |
+| `COMP_PARTS` (`0xc818`) | `0x52081` |
+| `LCD_WIDTH` (`0xa840`), `LCD_HEIGHT` (`0xa844`), `LCD_WIDTHM1` (`0xa848`), `LCD_HEIGHTM1` (`0xa84c`) | 320, 240, 319, 239 (decimal) |
+| `LCD_LEN` (`0xa854`) | `257ff`: 2 x 320 x 240 − 1 |
+| `LCD_PACK` (`0xa85c`) | `0x02100008` |
+| `LCD_68` (`0xa868`), `LCD_6C` (`0xa86c`) | 0 |
+| `LCD_CON`, then `COMP_CON`, then `LCD_CON` | `0x11`, 3, `0x13`: it goes |
+| wait | until bits 31 and 3 of `LCD_PND` and bit 0 of `COMP_STA` are all 1 |
+| `COMP_STA`, then `LCD_PND` | 0, `0x00800800` |
 
 7. The backlight: [below](#backlight).
 
@@ -146,7 +146,7 @@ All of the above as one program in assembler, to build, see working and then cha
 PSRAM running, and takes the clock to 144 MHz first. It draws its picture itself and ends in a loop that feeds the watchdog.
 
 **What shows**: eight upright bars of equal width, from left to right **white, yellow, cyan, green, magenta, red, blue, black**, and a small **black square in the top left corner**, on the white bar. The square at
-the top right or at the bottom, or the bars lying down: the order (`0x36`) or the window (`2a`, `2b`) is wrong. Colours swapped (blue for red): V and U are swapped. Only grey bars: the colour plane or `0xc81c`.
+the top right or at the bottom, or the bars lying down: the order (`0x36`) or the window (`2a`, `2b`) is wrong. Colours swapped (blue for red): V and U are swapped. Only grey bars: the colour plane or `COMP_1C` (`0xc81c`).
 
 ```
 # A picture on the screen of the camera 211646: eight colour bars and a black square at the top left.
@@ -584,8 +584,8 @@ or1k-elf-objcopy -O binary -j .bytes                   picture.elf bytes.bin    
 Bit 6 of register `0x54` of the [PMIC](power.md#registers), which is reached by [a bus of its own](power.md#the-bus): read the register, set bit 6 (`0x40`) in what was read, write it back. **These are two commands, each with its own select and deselect**
 (the three steps of ["The bus"](power.md#the-bus), twice):
 
-1. Set `0x140` in `0x88e0`. Send `0x54`, then send 0: the answer to the second byte is the register's value. Clear bit 8 of `0x88e0`.
-2. Set `0x140` in `0x88e0` again. Send `0x55`, then the value with bit 6 set. Clear bit 8 of `0x88e0`.
+1. Set `0x140` in `PMIC_CON` (`0x88e0`). Send `0x54`, then send 0: the answer to the second byte is the register's value. Clear bit 8 of `PMIC_CON`.
+2. Set `0x140` in `PMIC_CON` again. Send `0x55`, then the value with bit 6 set. Clear bit 8 of `PMIC_CON`.
 
 These two commands are what works (M). The only thing not known (?) is a shortcut that nobody needs: all four bytes within one selection, which was never tried on a camera, where every exchange seen to work had one command to a selection. **Until bit 6 is set the screen is dark**, whatever was sent to the panel (M). On or off: no steps are known. Turn it off for real rest: the panel's own sleep was not tried.
 

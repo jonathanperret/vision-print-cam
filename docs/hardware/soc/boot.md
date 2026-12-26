@@ -14,12 +14,12 @@ The ROM's code in full, as pseudocode: [bootrom](bootrom.md). How to build a pro
 
 ## The ROM's sources
 
-A table of nine at `0x106234`, walked from the last to the first (F). The first word of a turn is the state of three pins: bit 1 always, bit 2 PE10, bit 3 PA3, sampled only if bit 15 of `0x8878` and bit 0 of
-`0x8808` are set (`0x103d30`); else 0. On this camera it was 0, so 9 to 6 were passed over (M).
+A table of nine at `0x106234`, walked from the last to the first (F). The first word of a turn is the state of three pins: bit 1 always, bit 2 PE10, bit 3 PA3, sampled only if bit 15 of `SYS_78` (`0x8878`) and bit 0 of
+`SYS_08` (`0x8808`) are set (`0x103d30`); else 0. On this camera it was 0, so 9 to 6 were passed over (M).
 
 | # | Routine | When | Source |
 |---|---|---|---|
-| 9 | `0x103364` | pins 2 | clocked port, register `0x8804`: words of 16 bits to on-chip RAM from 0, then a jump to `0x10` |
+| 9 | `0x103364` | pins 2 | clocked port, register `SYS_04` (`0x8804`): words of 16 bits to on-chip RAM from 0, then a jump to `0x10` |
 | 8, 7 | `0x103484`, `0x1035e4` | pins 6, 10 | second SPI: a length of two bytes, data to on-chip RAM, a jump to `0x10` |
 | 6 | `0x103730` | pins 14 | UART: sends `S`, waits for `:` |
 | 5, 4 | `0x1037bc` | always | flash on PA8, PA10, PA11 |
@@ -53,8 +53,8 @@ start; numbers are little endian. "Here": what to write for this camera's flash,
 | `0x039` | 1 | flash, how it is read, by bit: 1:0 lines the chip sends data on, less one; 2 those lines for the address too; 3 by DMA, else byte by byte; 5 one more address byte, the highest; 6 the address byte 23:16 is not sent; 7 a wrong CRC makes the header invalid | `0x08` |
 | `0x03a`, `0x03b` | 1, 1 | flash: number of bytes sent after the address before the data, and their value | `00 00` |
 | `0x03c`–`0x03f` | 1 each | flash commands: read status, which status register, read page, **read**. The first three are those of a NAND flash (`0f c0`: its status; `0x13`: load a page): the ROM sends them, with these same values of its own, before it reads the header, to whatever chip is there, and a NOR chip's answer to them does not matter; after the header they are used only when byte `0x038` says the flash is a NAND one. **For a NOR chip, as this camera's, only the last counts**: `0x03`, read. A NOR chip's own status command, `0x05`, is not part of the header: the ROM never asks a NOR chip for its status | `0f c0 13 03` |
-| `0x040` | 4 | clock divider: of the flash (to `0x924c`), or of the card (to `0x9888`) | `05 00 00 00` |
-| `0x044`, `0x048` | 4, 4 | flash: two settings for a routine of the ROM that maps the flash (they go to `0x9008` and `0x9278`); the start-up does not use them | `10 00 08 00`, `03 02 00 00` |
+| `0x040` | 4 | clock divider: of the flash (to `SPI0_BAUD` (`0x924c`)), or of the card (to `SD_BAUD` (`0x9888`)) | `05 00 00 00` |
+| `0x044`, `0x048` | 4, 4 | flash: two settings for a routine of the ROM that maps the flash (they go to `SPI0_08` (`0x9008`) and `SPI0_278` (`0x9278`)); the start-up does not use them | `10 00 08 00`, `03 02 00 00` |
 | `0x04c` | | code called before loading, if flag 0 | [below](#code-before-the-load) |
 | `0x1fe` | 2 | `55 aa` | |
 
@@ -92,7 +92,7 @@ page number if it still does. They are the ROM's own, the same values as the cam
 the ROM then reads sector 0 with `0x03` (M: this camera's NOR flash starts so at every power-on). Seen on the wires or in an emulator's log, they are not a fault of the image.
 
 - The fields from `0x038` to `0x03f` and `0x044` on are taken from a flash only; from a card only the divider is.
-- How the CRC-16 is computed is not known (the chip does it, register `0x9260`): leave bit 7 of `0x039` clear, as the cameras as sold do. Their program is not checked at all.
+- How the CRC-16 is computed is not known (the chip does it, register `SPI0_260` (`0x9260`)): leave bit 7 of `0x039` clear, as the cameras as sold do. Their program is not checked at all.
 - With `0x03` as the read command the ROM sends `0x03`, three address bytes, and reads: every NOR chip of this kind takes it.
 - The values of "Here" were not tried changed on a camera.
 
@@ -158,15 +158,15 @@ It depends on who started the program. Values read or worked out; blank: not kno
 | | Entered by the ROM, from flash or card | Over USB, by the loader |
 |---|---|---|
 | Arguments | r3 the header's sector, r4 the entry, r5 read(to, sector, count, key), r6 close(): the source can still be read (F) | r3 the address a of the command, r4 its length, r5 its bytes 13–16 (F) |
-| CPU clock | not on a PLL (the ROM clears bits 1:0 of `0x8848`); rate not known, slow. PLL1 if the header's code set it (F) | 96 MHz, PLL1 (M) |
+| CPU clock | not on a PLL (the ROM clears bits 1:0 of `CLK_CON0` (`0x8848`)); rate not known, slow. PLL1 if the header's code set it (F) | 96 MHz, PLL1 (M) |
 | Stack r1 | in on-chip RAM, below `0x4f6c` (F) | the same (F) |
 | Return address r9 | the ROM: what the program returns in r11 is the start-up's next code, 6 "the next source" (F) | the loader, which then sends the answer of the command |
-| `0x0018` | interrupts off, vectors the ROM's (F) | `0x00008082`: interrupts of vector `0x50` on, vectors the ROM's (M) |
+| `CPU_SR` (`0x0018`) | interrupts off, vectors the ROM's (F) | `0x00008082`: interrupts of vector `0x50` on, vectors the ROM's (M) |
 | Caches | off (I) | off (I); **the instruction cache still holds code of whatever ran before the loader** (M) |
 | Watchdog | running, time 5: 1.8 s (F) | running, fed by the loader until then (F) |
-| `0x4800` | | `0x00808000`: lines 15 and 23 (M, in a loader reached from the original firmware) |
-| Timer 0 | not started, unless the ROM passed through its USB source | runs, `0x9800` = `0x701`, period `3fff` (F M) |
-| Factory words | locked: bit 9 of `0x9944` set (F); the ROM's copies are at `0x4fa4`–`0x4faf` | the same |
+| `PIC_IE` (`0x4800`) | | `0x00808000`: lines 15 and 23 (M, in a loader reached from the original firmware) |
+| Timer 0 | not started, unless the ROM passed through its USB source | runs, `TMR0_CON` (`0x9800`) = `0x701`, period `3fff` (F M) |
+| Factory words | locked: bit 9 of `FACT_CON` (`0x9944`) set (F); the ROM's copies are at `0x4fa4`–`0x4faf` | the same |
 | PMIC | as after power-on: **the camera lives only while POWER is pressed** ([../camera/power.md](../camera/power.md#turning-on)) | as whatever ran before left it |
 | Pins | those of the source still set; the others in their reset state, which was never read | as whatever ran before left them |
 | PSRAM | not started ([ram.md](ram.md)) | as whatever ran before left it |
@@ -185,9 +185,9 @@ There is no register that says so. What can be looked at:
 | Question | Look at |
 |---|---|
 | Are the supplies on? (no: first start after power-on) | PMIC registers `0x40` (bits 1, 2, 4) and `0x58` (bit 3) |
-| Did a program run since the chip was reset? | anything that program sets and the ROM does not, such as bit 5 of `0x8868` (the sensors' supply) or a pin's bit in `0x8380` |
-| From the loader or the flash? | PLL1: `0x8858` = `0x1623` and `0x885c` = `0b71b000` is the loader's 96 MHz |
-| By the clock's alarm? | `0x88e0` bit 1, before turning the supplies on (whether it survives is an [open question](../open-questions.md)) |
+| Did a program run since the chip was reset? | anything that program sets and the ROM does not, such as bit 5 of `PWR_CON0` (`0x8868`) (the sensors' supply) or a pin's bit in `GPIOA_DE` (`0x8380`) |
+| From the loader or the flash? | PLL1: `PLL1_CON` (`0x8858`) = `0x1623` and `PLL1_RATE` (`0x885c`) = `0b71b000` is the loader's 96 MHz |
+| By the clock's alarm? | `PMIC_CON` (`0x88e0`) bit 1, before turning the supplies on (whether it survives is an [open question](../open-questions.md)) |
 
 A watchdog reset and a power-on cannot be told apart by a known bit; the supplies stay on through the first.
 
@@ -196,8 +196,8 @@ A watchdog reset and a power-on cannot be told apart by a known bit; the supplie
 The ROM's USB mode, `1908:3319`, name `BLDR v1.00`, a disk that takes a command of its own to read memory, write memory and call an address: [programs.md](programs.md#1-over-usb-by-the-bootroms-loader). It
 restarts the camera a few seconds after the last USB traffic (M). A camera gets there when neither flash nor card has a header, or when a program jumps there:
 
-1. Files closed, peripherals stopped, USB detached (clear bit 6 of `0xa004`), 100 ms.
-2. Clear bits 1, 2, 14 of `0x0018`, bit 15 of `0x4800`, bits 0, 2, 18, 19 of `0x9840`; set bit 3 of `0xd804`.
+1. Files closed, peripherals stopped, USB detached (clear bit 6 of `USB0_POWER` (`0xa004`)), 100 ms.
+2. Clear bits 1, 2, 14 of `CPU_SR` (`0x0018`), bit 15 of `PIC_IE` (`0x4800`), bits 0, 2, 18, 19 of `USBPHY_CON` (`0x9840`); set bit 3 of `USB1_04` (`0xd804`).
 3. PLL1 back to 96 MHz ([clocks-power.md](clocks-power.md#pll1-the-cpus-clock)).
 4. Data cache written back, both caches off.
 5. **Stack in on-chip RAM**: `0x4f6c`. With a stack in the PSRAM the loader did not come up (M): it changes the clock, and the PSRAM does not answer meanwhile (I).
@@ -247,7 +247,7 @@ They are fixed in the chip, so they can be called. Arguments as read in the code
 | `0x1001c4` | sets the flash key given in r3 ([spi-flash.md](spi-flash.md#the-key)) | M |
 | `0x100300` | start all over, as at power-on | M |
 
-**Do not enter** `0x100054`, `0x100070` or `0x100074` (they return from an exception that was not taken and stop the camera), nor clear bits 0 and 1 of `0x8848` as the start-up does while running on PLL1: the camera freezes until it is
+**Do not enter** `0x100054`, `0x100070` or `0x100074` (they return from an exception that was not taken and stop the camera), nor clear bits 0 and 1 of `CLK_CON0` (`0x8848`) as the start-up does while running on PLL1: the camera freezes until it is
 switched off or its reset button is pressed (M).
 
 ## Traps

@@ -4,9 +4,9 @@ None of this is needed to use the camera; it may save the CPU work. The DMA copy
 
 ## DMA copy
 
-Memory-to-memory DMA. Three equal channels, at `0x8900`, `0x8910` and `0x8920`; the ROM uses them too. Channel n:
+Memory-to-memory DMA. Three equal channels, at `0x8900`, `DMA1_CON` (`0x8910`) and `DMA2_CON` (`0x8920`); the ROM uses them too. Channel n:
 
-1. Control, `0x8900` + `0x10` x n (so `0x8900`, `0x8910`, `0x8920`) = 8: acknowledge; then 1: on.
+1. Control, `DMA0_CON` (`0x8900`) + `0x10` x n (so `DMA0_CON`, `DMA1_CON` (`0x8910`), `DMA2_CON` (`0x8920`)) = 8: acknowledge; then 1: on.
 2. Control + `4` = source, control + `8` = destination.
 3. Control + `c` = bytes − 1: it goes.
 4. Wait for bit 1 of the control.
@@ -43,11 +43,11 @@ Run in an emulator of this camera only, which keeps count of what the caches hol
 `0x898c`–`0x89a8`, line 23. **Turns a picture by a quarter to the left**, always that way: the last column of the source becomes the first line of the result (M, every byte compared; sent to the panel, whole and upright). It is what the screen wants: a landscape picture comes out in the
 [panel's own order](display.md#tearing-or-when-to-send).
 
-1. Clock gate `0x8844` bit 2 open; bit 3 of `0x8880` cleared, then set (works, M; the cameras as sold use the engine without it, F: [clocks-power.md](clocks-power.md#resets)). `0x898c` = 1, bit 2 to interrupt; **bit 1: one plane of bytes only**, as an overlay (M). `0x89a8` = 1.
-2. `0x89a0` = (h − 1) << 16, w − 1 of the source; both even.
-3. Source planes in `0x8990`, `0x8994`, multiples of 64; destination in `0x8998`, `0x899c`, multiples of 32. Clean the source from the data cache before, invalidate the destination after.
-4. `0x89a4` = bytes from line to line (the stride), divided by 4: destination << 16, source.
-5. Bit 31 of `0x898c`: it goes. Bit 0 of `0x89a8`: done; write 1 back.
+1. Clock gate `CLK_GAT1` (`0x8844`) bit 2 open; bit 3 of `RST_CON0` (`0x8880`) cleared, then set (works, M; the cameras as sold use the engine without it, F: [clocks-power.md](clocks-power.md#resets)). `ROT_CON` (`0x898c`) = 1, bit 2 to interrupt; **bit 1: one plane of bytes only**, as an overlay (M). `ROT_PND` (`0x89a8`) = 1.
+2. `ROT_SIZE` (`0x89a0`) = (h − 1) << 16, w − 1 of the source; both even.
+3. Source planes in `ROT_SYADR` (`0x8990`), `ROT_SUVADR` (`0x8994`), multiples of 64; destination in `ROT_DYADR` (`0x8998`), `ROT_DUVADR` (`0x899c`), multiples of 32. Clean the source from the data cache before, invalidate the destination after.
+4. `ROT_STRIDE` (`0x89a4`) = bytes from line to line (the stride), divided by 4: destination << 16, source.
+5. Bit 31 of `ROT_CON`: it goes. Bit 0 of `ROT_PND`: done; write 1 back.
 
 | 320 x 240, to 256 bytes a line | Ticks of 1/32768 s | Known |
 |---|---|---|
@@ -94,7 +94,7 @@ Run in an emulator of this camera only, whose engine does what was measured on t
 
 ## Peripheral at `0x8980`
 
-Three registers: control `0x8980` (0 on, 1, 2), two coordinates in `0x8984`, a size or second place in `0x8988`. Code for the sensor input's errors touches it, so it goes with the picture that comes in (F). The time stamp or a mark? Unknown (?).
+Three registers: control `SPR_8980` (`0x8980`) (0 on, 1, 2), two coordinates in `SPR_8984` (`0x8984`), a size or second place in `SPR_8988` (`0x8988`). Code for the sensor input's errors touches it, so it goes with the picture that comes in (F). The time stamp or a mark? Unknown (?).
 
 ## Run-length encoder at `0xd000`
 
@@ -105,10 +105,10 @@ Line 27. **It packs runs of equal bytes**, for the overlays of the screen (the f
 
 Runs were seen from 20 bytes on; a single word of four equal bytes stays as it is. Data that ends a word with `ff` comes out unchanged, and the compositor reads it as a run (seen).
 
-1. Clock gate `0x8844` bit 1 open. `0xd018` = 1; bit 4: read backwards, which turns a picture by a half (F: the cameras as sold use it so for an overlay shown upside down; **not tried on a camera**: whether the four bytes of each word also change places, as a half turn of pixels of one byte needs, is inferred from that use, I); bits 12 and 13 changed nothing in what it was given (M).
-2. `0xd000` = address of the first word of the source, or of the **last** one to read backwards; `0xd004` = words, `0xd008` = destination, `0xd010` = room, in words.
-3. `0xd014` = 3: acknowledge. Bit 1 of `0xd018`: it goes.
-4. Wait for bit 0 or 1 of `0xd014`, then for bit 1 of `0xd018` to go back to 0. Bit 1 of `0xd014` is a failure (F). `0xd00c` = words written.
+1. Clock gate `CLK_GAT1` (`0x8844`) bit 1 open. `RLE_CON` (`0xd018`) = 1; bit 4: read backwards, which turns a picture by a half (F: the cameras as sold use it so for an overlay shown upside down; **not tried on a camera**: whether the four bytes of each word also change places, as a half turn of pixels of one byte needs, is inferred from that use, I); bits 12 and 13 changed nothing in what it was given (M).
+2. `RLE_SADR` (`0xd000`) = address of the first word of the source, or of the **last** one to read backwards; `RLE_SLEN` (`0xd004`) = words, `RLE_DADR` (`0xd008`) = destination, `RLE_DLEN` (`0xd010`) = room, in words.
+3. `RLE_PND` (`0xd014`) = 3: acknowledge. Bit 1 of `RLE_CON`: it goes.
+4. Wait for bit 0 or 1 of `RLE_PND`, then for bit 1 of `RLE_CON` to go back to 0. Bit 1 of `RLE_PND` is a failure (F). `RLE_DCNT` (`0xd00c`) = words written.
 
 1024 and 4032 bytes took 1 and 2 ticks of 1/32768 s (M).
 
@@ -144,14 +144,14 @@ Run in an emulator of this camera only, whose encoder does what was measured on 
 
 `0x9010`–`0x9020`; the BootROM can load a program through it, on other pins ([boot.md](boot.md#the-roms-sources)).
 
-- `0x9010`: 0 on, 2 and 4 the mode, 5 receive, 7 done. Set up with mode << 4 | 5.
-- `0x9014` data; `0x9018` divider, CPU clock / (2 f) − 1; `0x9020` address, `0x901c` words − 1, starts a DMA.
+- `SPI1_CON` (`0x9010`): 0 on, 2 and 4 the mode, 5 receive, 7 done. Set up with mode << 4 | 5.
+- `SPI1_DATA` (`0x9014`) data; `SPI1_BAUD` (`0x9018`) divider, CPU clock / (2 f) − 1; `SPI1_DMAADR` (`0x9020`) address, `SPI1_DMALEN` (`0x901c`) words − 1, starts a DMA.
 
 No device on this camera is known to be on it.
 
 ## Parallel output
 
-`0x9024`–`0x903c`, line 26; pins PC5–PC10 with PE1–PE4, or PD4–PD13. Control, a value, a divider, and a DMA by words that starts when `0x9038` is written; bit 0 of `0x9030` done. It looks like a bus for a screen with a memory of its own. Not tried. On this camera
+`0x9024`–`0x903c`, line 26; pins PC5–PC10 with PE1–PE4, or PD4–PD13. Control, a value, a divider, and a DMA by words that starts when `PAR_DMALEN` (`0x9038`) is written; bit 0 of `PAR_PND` (`0x9030`) done. It looks like a bus for a screen with a memory of its own. Not tried. On this camera
 the pins are those of the screen and of the sensors.
 
 ## Order of access to the RAM

@@ -4,11 +4,11 @@ Supplies, backlight and time of day are in a small power management chip, the **
 
 ## The bus
 
-`0x88e0` control, `0x88ec` data (M). Clear bit 17 of `0x8840` (its clock gate) and set bit 6 of `0x88e0` once. **After a reset the clock gate is already open** ([soc/clocks-power.md](../soc/clocks-power.md#clock-gates)), so the bus answers before that write; the write is for a program that comes after one that closed it. Then for a command:
+`PMIC_CON` (`0x88e0`) control, `PMIC_DATA` (`0x88ec`) data (M). Clear bit 17 of `CLK_GAT0` (`0x8840`) (its clock gate) and set bit 6 of `PMIC_CON` once. **After a reset the clock gate is already open** ([soc/clocks-power.md](../soc/clocks-power.md#clock-gates)), so the bus answers before that write; the write is for a program that comes after one that closed it. Then for a command:
 
-1. Set `0x140` in `0x88e0`: selected. (If bit 8 was already set, another command is under way.)
-2. For each byte: write it to `0x88ec`, wait until bit 3 of `0x88e0` is 0 (at most 5 ms), read `0x88ec` for the answer. To read a byte send 0.
-3. Clear bit 8 of `0x88e0`: done.
+1. Set `0x140` in `PMIC_CON` (`0x88e0`): selected. (If bit 8 was already set, another command is under way.)
+2. For each byte: write it to `PMIC_DATA` (`0x88ec`), wait until bit 3 of `PMIC_CON` is 0 (at most 5 ms), read `PMIC_DATA` for the answer. To read a byte send 0.
+3. Clear bit 8 of `PMIC_CON`: done.
 
 Commands are the first byte:
 
@@ -94,15 +94,15 @@ cable nothing does. In this order (F: the order of the cameras as sold; M: camer
 | Step | Write | |
 |---|---|---|
 | 1 | PA9 low, an output; then PB6 low, an output | the print head: [printer.md](printer.md#pins) |
-| 2 | set bit 6 of `0x88e0` | the bus |
+| 2 | set bit 6 of `PMIC_CON` (`0x88e0`) | the bus |
 | 3 | register `0x40` = `0x06` | keeps the camera on |
 | 4 | `0x42` = `e0`; `0x44` = `0x00` | |
 | 5 | set bit 3 of `0x58`; set bit 4 of `0x40`; `5a` = `0x08` | supplies |
-| 6 | clear bit 17 of `0x8840`; `0x88e0` = `0x240`; `0x88e4` = 7 | the bus's clock gate; clears a pending alarm: read bit 1 of `0x88e0` before, to know of it |
+| 6 | clear bit 17 of `CLK_GAT0` (`0x8840`); `PMIC_CON` = `0x240`; `PMIC_CPND` (`0x88e4`) = 7 | the bus's clock gate; clears a pending alarm: read bit 1 of `PMIC_CON` before, to know of it |
 | 7 | set bits 7:5 of `0x42`; `0x54` = `0x01`; set bit 5 of `0x54` | bit 6 of `0x54`, the backlight, stays off until the screen has a picture |
-| 8 | set bit 15 of `0x8868`; bits 14:13 of `0x8868` = 2; wait 40 ms | analog supplies of the main chip ([soc/clocks-power.md](../soc/clocks-power.md#analog-supplies-of-the-chip)) |
-| 9 | `0x8868`: bits 4:0 = `0x10` (hexadecimal: bit 4 alone), then set bit 5 | the sensors' supply; 525 ms before a sensor answers |
-| 10 | `0x886c`: set `0x1000` (bit 12); then set `281f` (bits 13, 11 and 4:0) | the microphone's analog stage. The cameras as sold set `2c1f` in the second write: the extra bit, 10, is the screen's reset line, which that puts high; leave it to the [screen's set-up](screen.md#set-up) |
+| 8 | set bit 15 of `PWR_CON0` (`0x8868`); bits 14:13 of `PWR_CON0` = 2; wait 40 ms | analog supplies of the main chip ([soc/clocks-power.md](../soc/clocks-power.md#analog-supplies-of-the-chip)) |
+| 9 | `PWR_CON0`: bits 4:0 = `0x10` (hexadecimal: bit 4 alone), then set bit 5 | the sensors' supply; 525 ms before a sensor answers |
+| 10 | `PWR_CON1` (`0x886c`): set `0x1000` (bit 12); then set `281f` (bits 13, 11 and 4:0) | the microphone's analog stage. The cameras as sold set `2c1f` in the second write: the extra bit, 10, is the screen's reset line, which that puts high; leave it to the [screen's set-up](screen.md#set-up) |
 
 ### Example: turning on
 
@@ -215,7 +215,7 @@ counted on through months of power-offs).
 - Read: command `e0`, four bytes, high first (M). Set: `f0`, four bytes (F; not tried on a camera).
 - The chip's memory (commands `0x52`, `0x53`) keeps its contents too. It is free for a program's own marks; the cameras as sold keep at 0 to 3 a copy of the alarm, at 4 to 7 the text `RTC` and a zero written when the
   count was set (a way to know that the time was ever set), and at 8 the byte `aa`. How many bytes there are is not known.
-- **Alarm**: time with `0x51`, armed by `0x21` in register `0x58`; bit 1 of `0x88e0` says that it is pending, and `0x88e4` = 7 clears it. It turns the camera on (M). Whether the bit can still be read after that start is not known: compare the times as well.
+- **Alarm**: time with `0x51`, armed by `0x21` in register `0x58`; bit 1 of `PMIC_CON` (`0x88e0`) says that it is pending, and `PMIC_CPND` (`0x88e4`) = 7 clears it. It turns the camera on (M). Whether the bit can still be read after that start is not known: compare the times as well.
 
 How well it keeps time, and how long it lasts with an empty battery, was not measured.
 
@@ -223,13 +223,13 @@ How well it keeps time, and how long it lasts with an empty battery, was not mea
 
 3.7 V, 1300 mAh by the label. Its level (F: the arithmetic and the numbers of the cameras as sold; **not tried on a camera** by a program written from this):
 
-1. Bit 5 of `0x54` on; bit 15 of `0x8868` on; wait 33 ms or more.
+1. Bit 5 of `0x54` on; bit 15 of `PWR_CON0` (`0x8868`) on; wait 33 ms or more.
 2. Mean of 16 readings of ADC channel 9 (battery) and of channel 11 (reference).
 3. Millivolts = 2 x (channel 9 x reference / channel 11) + 20. The reference is a number of each chip: bits 6:0 of the second [factory word](../soc/clocks-power.md#factory-words) (probably eFuse), plus 737; 800 if those bits are 0.
    The BootROM leaves that word at on-chip `0x4fa8` (804 on the one camera read).
 4. Five levels, from 3600, 3662, 3740, 3852 and 3984 mV up, with 30 mV of play before a level changes.
 
-**External power**: bit 21 of `0x88e0` (F). Charging goes by itself; no program is known to take part, nor to see when it is done.
+**External power**: bit 21 of `PMIC_CON` (`0x88e0`) (F). Charging goes by itself; no program is known to take part, nor to see when it is done.
 
 ## Lamp and status LED
 

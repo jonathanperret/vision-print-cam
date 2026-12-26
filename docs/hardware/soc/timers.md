@@ -4,10 +4,10 @@ Four timers of the same layout, a free-running counter, and the watchdog ([clock
 
 | Timer | Control | Count | Period | Compare | Status | Line | Used for |
 |---|---|---|---|---|---|---|---|
-| 0 | `0x9800` | `0x9804` | `0x9808` | `0x980c` | `0x98a8` | 0 | the one that can count the **32768 Hz oscillator**: the clock for times |
-| 1 | `0x9810` | `0x9814` | `0x9818` | `0x981c` | `0x98ac` | 1 | free |
-| 2 | `0x9820` | `0x9824` | `0x9828` | `0x982c` | `0x98b0` | 2 | free; its interrupt was used to start a picture at a chosen moment (M) |
-| 3 | `0x9830` | `0x9834` | `0x9838` | `0x983c` | `0x98b4` | 3 | free; used to count cycles (M) |
+| 0 | `TMR0_CON` (`0x9800`) | `TMR0_CNT` (`0x9804`) | `TMR0_PR` (`0x9808`) | `TMR0_CMP` (`0x980c`) | `TMR0_STA` (`0x98a8`) | 0 | the one that can count the **32768 Hz oscillator**: the clock for times |
+| 1 | `TMR1_CON` (`0x9810`) | `TMR1_CNT` (`0x9814`) | `TMR1_PR` (`0x9818`) | `TMR1_CMP` (`0x981c`) | `TMR1_STA` (`0x98ac`) | 1 | free |
+| 2 | `TMR2_CON` (`0x9820`) | `TMR2_CNT` (`0x9824`) | `TMR2_PR` (`0x9828`) | `TMR2_CMP` (`0x982c`) | `TMR2_STA` (`0x98b0`) | 2 | free; its interrupt was used to start a picture at a chosen moment (M) |
+| 3 | `TMR3_CON` (`0x9830`) | `TMR3_CNT` (`0x9834`) | `TMR3_PR` (`0x9838`) | `TMR3_CMP` (`0x983c`) | `TMR3_STA` (`0x98b4`) | 3 | free; used to count cycles (M) |
 
 ## Control
 
@@ -24,16 +24,16 @@ The counter goes from 0 up to the period, then starts again. The period register
 
 ## Timer 0, the time
 
-`0x9804`, 14 bits (`& 3fff`), 32768 steps a second: it turns over **every half second**, so a program must look at it at least that often to count longer times. Subtract modulo 16384.
+`TMR0_CNT` (`0x9804`), 14 bits (`& 3fff`), 32768 steps a second: it turns over **every half second**, so a program must look at it at least that often to count longer times. Subtract modulo 16384.
 
-**To start it**: clear bit 10 of `0x8840`, set bit 24 of `0x8848` (the oscillator), then control = `0x721` (or `0x700` then bit 0, as the ROM), period = `3fff`. After a power-on the control register takes a write only
+**To start it**: clear bit 10 of `CLK_GAT0` (`0x8840`), set bit 24 of `CLK_CON0` (`0x8848`) (the oscillator), then control = `0x721` (or `0x700` then bit 0, as the ROM), period = `3fff`. After a power-on the control register takes a write only
 after a while: write it until it reads back (M). The oscillator runs when the count has moved; the ROM gives it 65535 looks to pass 32 (F).
 
 ## A regular interrupt, or a stop watch
 
 f times a second from timer n (F; M with timers 2 and 3):
 
-1. Clock gate: clear bit 10 + n of `0x8840`.
+1. Clock gate: clear bit 10 + n of `CLK_GAT0` (`0x8840`).
 2. Control = `0x3809` (divider 128).
 3. Period = CPU clock / f / 128 − 1, at most `ffff`. At 144 MHz: 144,000,000 / f / 128 − 1, f from 18 up; 1124 for 1000 times a second. At 96 MHz, where a program started over USB runs: 96,000,000 / f / 128 − 1, f from 12 up; 749 for 1000 (M at 144 MHz; I at 96, by the formula).
 4. Count = 0. Line n on ([interrupts.md](interrupts.md)).
@@ -63,12 +63,12 @@ Run in an emulator of this camera only, with [the example of interrupts.md](inte
 
 Pulse width modulation: a square wave of frequency f on a pin, high for duty per cent of the time. **Read in code and not tried** (F):
 
-1. Clock gate: clear bit 10 + n of `0x8840`.
+1. Clock gate: clear bit 10 + n of `CLK_GAT0` (`0x8840`).
 2. Period = CPU clock / f / 2 − 1, at most `ffff`; compare = duty x period / 100. At 144 MHz that is 144,000,000 / f / 2 − 1, f from 1099 up; at 96 MHz 96,000,000 / f / 2 − 1, f from 733 up (F for the formula, in code that runs at 144 MHz; I at 96).
 3. Control = `0x800`; count = 0; status = `0x30`; then set bit 1 of the control.
 4. The pin: an output, and its choice in the timer's pin mux field ([gpio.md](gpio.md#what-is-routed-where)):
 
-| Choice | Timer 0 (`0x8344` 3:0) | Timer 1 (7:4) | Timer 2 (11:8) | Timer 3 (15:12) |
+| Choice | Timer 0 (`PMUX_CON1` (`0x8344`) 3:0) | Timer 1 (7:4) | Timer 2 (11:8) | Timer 3 (15:12) |
 |---|---|---|---|---|
 | 1 | PA1 | PA1 | PA2 | PA3 |
 | 2 | PA4 | PA5 | PA6 | PA9 |
@@ -110,11 +110,11 @@ On this camera only **timer 0, choice 3** is of use: PB0, the lamp (torch), whic
 
 | Register | |
 |---|---|
-| `0x9900` | control: `0x42` runs, `0x40` stops, 0 before the set-up |
-| `0x9904` | limit: `ffffffff` |
-| `0x9908` | the count; can be written |
+| `FRC_CON` (`0x9900`) | control: `0x42` runs, `0x40` stops, 0 before the set-up |
+| `FRC_PR` (`0x9904`) | limit: `ffffffff` |
+| `FRC_CNT` (`0x9908`) | the count; can be written |
 
-**To start it**: `0x9900` = 0; `0x9904` = `ffffffff`; `0x9908` = 0; `0x9900` = `0x42`. **To stop it**: `0x9900` = `0x40`. **To read it**: `0x9908`. Code that uses it gives up a wait at `2aea53ff`, which is 5 s at 144 MHz: so it
+**To start it**: `FRC_CON` (`0x9900`) = 0; `FRC_PR` (`0x9904`) = `ffffffff`; `FRC_CNT` (`0x9908`) = 0; `FRC_CON` = `0x42`. **To stop it**: `FRC_CON` = `0x40`. **To read it**: `FRC_CNT`. Code that uses it gives up a wait at `2aea53ff`, which is 5 s at 144 MHz: so it
 probably counts the CPU's clock (I). It then turns over after 2^32 cycles: 30 s at 144 MHz, 45 s at 96 MHz.
 
 ### Example: the free-running counter

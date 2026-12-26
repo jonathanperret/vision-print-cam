@@ -20,13 +20,13 @@ The chip is started with the CPU on PLL1 at 144 MHz and PLL2 set. In this order,
 
 | Step | Write | |
 |---|---|---|
-| 1 | `0x8868`: bits 14:13 = 2; wait 20 turns | "turn": one turn of a waiting loop of five instructions; the CPU's clock at this point is not known |
-| 2 | `0x8868`: bits 27:23 = 8; then set bit 22; wait 500 turns | meaning unknown |
-| 3 | `0x880c` = `0x5500` | the watchdog, stopped: the waits below are long |
-| 4 | set bit 24 of `0x8848`; `0x9800` = `0x700`, `0x9808` = `3fff`, `0x9804` = 0, set bit 0 of `0x9800` | timer 0 counts the 32768 Hz oscillator; wait until `0x9804` is above 16 to know that it runs |
-| 5 | `0x885c` = `112a8800`, `0x8858` = `0x1123` | PLL1, 144 MHz |
-| 6 | `0x8864` = `0bebc200`, `0x8860` = `0x1623` | PLL2 |
-| 7 | low byte of `0x884c` = 1; set bits 1:0 of `0x8848`; wait 500 turns | the CPU is on PLL1 from here (I) |
+| 1 | `PWR_CON0` (`0x8868`): bits 14:13 = 2; wait 20 turns | "turn": one turn of a waiting loop of five instructions; the CPU's clock at this point is not known |
+| 2 | `PWR_CON0`: bits 27:23 = 8; then set bit 22; wait 500 turns | meaning unknown |
+| 3 | `WDT_CON` (`0x880c`) = `0x5500` | the watchdog, stopped: the waits below are long |
+| 4 | set bit 24 of `CLK_CON0` (`0x8848`); `TMR0_CON` (`0x9800`) = `0x700`, `TMR0_PR` (`0x9808`) = `3fff`, `TMR0_CNT` (`0x9804`) = 0, set bit 0 of `TMR0_CON` | timer 0 counts the 32768 Hz oscillator; wait until `TMR0_CNT` is above 16 to know that it runs |
+| 5 | `PLL1_RATE` (`0x885c`) = `112a8800`, `PLL1_CON` (`0x8858`) = `0x1123` | PLL1, 144 MHz |
+| 6 | `PLL2_RATE` (`0x8864`) = `0bebc200`, `PLL2_CON` (`0x8860`) = `0x1623` | PLL2 |
+| 7 | low byte of `CLK_CON1` (`0x884c`) = 1; set bits 1:0 of `CLK_CON0`; wait 500 turns | the CPU is on PLL1 from here (I) |
 
 If the oscillator of step 4 does not run, that code takes another way (an oscillator in the PMIC, other PLL values); it is not described here, and this camera is not known to
 take it.
@@ -35,39 +35,39 @@ A turn of the waiting loop takes about 8 cycles, 56 ns at 144 MHz (I, by [the ti
 
 ## The pins
 
-`0x8288` and `0x8280`, which are no bank's registers, bit by bit, for i from 0 to 12: set bit 14 + i of `0x8288`, bit i of `0x8288`, bit 14 + i of `0x8280`. At the end `0x8288` has
-`07ffdfff` set and `0x8280` `07ffc000`. Probably the lines to the chip (I).
+`GPIO_288` (`0x8288`) and `GPIO_280` (`0x8280`), which are no bank's registers, bit by bit, for i from 0 to 12: set bit 14 + i of `GPIO_288`, bit i of `GPIO_288`, bit 14 + i of `GPIO_280`. At the end `GPIO_288` has
+`07ffdfff` set and `GPIO_280` `07ffc000`. Probably the lines to the chip (I).
 
 ## The controller
 
 | Step | Write |
 |---|---|
-| 1 | clear bit 0 of `0x8884`; wait 100 turns; set it; wait 1000 turns: the controller's reset (I) |
-| 2 | read `0xf818`. While any of its bits 15, 23, 31 is set: add 1 to the field of three bits below each one that is set (10:8, 18:16, 26:24) and write it back, the rest unchanged. When none is set, wait 10000 turns and look again; go on when none is set then either |
+| 1 | clear bit 0 of `RST_CON1` (`0x8884`); wait 100 turns; set it; wait 1000 turns: the controller's reset (I) |
+| 2 | read `PSRAM_CAL` (`0xf818`). While any of its bits 15, 23, 31 is set: add 1 to the field of three bits below each one that is set (10:8, 18:16, 26:24) and write it back, the rest unchanged. When none is set, wait 10000 turns and look again; go on when none is set then either |
 | 3 | the table below, in its order |
-| 4 | wait until `0xf860` reads 3 |
-| 5 | read `0xf840`, `0xf844`, `0xf848`: what the chip says of itself. A chip of 4 MiB gives `0d` in bits 4:0 of `0xf844` and 1 in bits 4:3 of `0xf848` (8 MiB: 2 there) |
-| 6 | clear bits 14:13 of `0xf8ac` |
+| 4 | wait until `PSRAM_STA` (`0xf860`) reads 3 |
+| 5 | read `PSRAM_ID0` (`0xf840`), `PSRAM_ID1` (`0xf844`), `PSRAM_ID2` (`0xf848`): what the chip says of itself. A chip of 4 MiB gives `0d` in bits 4:0 of `PSRAM_ID1` and 1 in bits 4:3 of `PSRAM_ID2` (8 MiB: 2 there) |
+| 6 | clear bits 14:13 of `PSRAM_AC` (`0xf8ac`) |
 
 | Register | Value | | Register | Value |
 |---|---|---|---|---|
-| `f804` | `0x80000001` | | `f858` | `0008000b` |
-| `f828` | `0140752b` | | `f85c` | `0103000c` |
-| `f82c` | `0x00000191` | | `f864` | `80030d40` |
-| `f830` | `0000024b` | | `f83c` | `0x00008019` |
-| `f834` | `00030d40` | | `f810` | `000f0003` |
-| `f838` | `000186a0` | | `f884` | `0000408a` |
-| `f868` | `0x00007536` | | `f880` | `0x01070007` |
-| `f86c` | `0x00000010` | | `f8a4` | `0x00000000` |
-| `f870` | `0x00007534` | | `f890` | `000000c9` |
-| `f874` | `000186a6` | | `f894` | `0x00000005` |
-| `f878` | `0x00000010` | | `f800` | `0x00000001`, last: it starts |
-| `f87c` | `0x00007534` | | | |
+| `PSRAM_04` (`0xf804`) | `0x80000001` | | `PSRAM_58` (`0xf858`) | `0008000b` |
+| `PSRAM_28` (`0xf828`) | `0140752b` | | `PSRAM_5C` (`0xf85c`) | `0103000c` |
+| `PSRAM_2C` (`0xf82c`) | `0x00000191` | | `PSRAM_64` (`0xf864`) | `80030d40` |
+| `PSRAM_30` (`0xf830`) | `0000024b` | | `PSRAM_3C` (`0xf83c`) | `0x00008019` |
+| `PSRAM_34` (`0xf834`) | `00030d40` | | `PSRAM_10` (`0xf810`) | `000f0003` |
+| `PSRAM_38` (`0xf838`) | `000186a0` | | `PSRAM_84` (`0xf884`) | `0000408a` |
+| `PSRAM_68` (`0xf868`) | `0x00007536` | | `PSRAM_80` (`0xf880`) | `0x01070007` |
+| `PSRAM_6C` (`0xf86c`) | `0x00000010` | | `PSRAM_A4` (`0xf8a4`) | `0x00000000` |
+| `PSRAM_70` (`0xf870`) | `0x00007534` | | `PSRAM_90` (`0xf890`) | `000000c9` |
+| `PSRAM_74` (`0xf874`) | `000186a6` | | `PSRAM_94` (`0xf894`) | `0x00000005` |
+| `PSRAM_78` (`0xf878`) | `0x00000010` | | `PSRAM_START` (`0xf800`) | `0x00000001`, last: it starts |
+| `PSRAM_7C` (`0xf87c`) | `0x00007534` | | | |
 
 (Down the left column, then down the right one.) If step 5 does not give those answers the chip is not the one these values are for: do the controller's steps again from 1 with
 another set. The one other set known that can be told to have worked is for 8 MiB; it is in the notes, since no camera is known to have that chip.
 
-The RAM then holds anything at all. `0xf81c` (two timing numbers, bits 8:1 and 18:11, with bits 0 and 10 set) and `0xf898` (the two numbers in force, 7:0 and 15:8) allow the timing
+The RAM then holds anything at all. `PSRAM_TIM` (`0xf81c`) (two timing numbers, bits 8:1 and 18:11, with bits 0 and 10 set) and `PSRAM_TIMSTA` (`0xf898`) (the two numbers in force, 7:0 and 15:8) allow the timing
 to be tried by hand, writing a pattern through the RAM and reading it back for each value; the start above does not need it.
 
 ## Example
@@ -176,7 +176,7 @@ psram_table:
 ```
 
 Run in an emulator of this camera only, as a program of 2 sectors that the BootROM loaded from a flash image to on-chip `0x1000` and entered in a chip just reset: it came to `psram_runs`, the emulator's PSRAM, which answers nothing before, then kept what
-was stored in it, and the log had no complaint but that the program did not secure the supplies; of the table's registers it says that it only stores them. The emulator's chip gives the answers of step 5 and no bit of `0xf818`, and does not judge the values of the table or the waits.
+was stored in it, and the log had no complaint but that the program did not secure the supplies; of the table's registers it says that it only stores them. The emulator's chip gives the answers of step 5 and no bit of `PSRAM_CAL` (`0xf818`), and does not judge the values of the table or the waits.
 **Not run on a camera**, and never tried there as a routine written anew ([above](#the-psram)).
 
 ## Afterwards
@@ -184,7 +184,7 @@ was stored in it, and the log had no complaint but that the program did not secu
 - **While the CPU's clock is changed the PSRAM does not answer**: the code that changes it, and its stack, must be in the cache or on chip
   ([clocks-power.md](clocks-power.md#pll1-the-cpus-clock)).
 - Do not write these registers from code that runs in the PSRAM.
-- A restart of the chip (watchdog, `0x39` to `0x880c`, reset button) starts everything over: the PSRAM has to be started again, and what it held should not be relied on.
+- A restart of the chip (watchdog, `0x39` to `WDT_CON` (`0x880c`), reset button) starts everything over: the PSRAM has to be started again, and what it held should not be relied on.
 - Whether its contents last through a restart with the power kept, and for how long without, is not known. They are lost at power-off.
 
 **Sources.** [The code these writes were read in, with its other sets of values](../../../re/bootstrap.md).

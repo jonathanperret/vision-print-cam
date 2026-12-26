@@ -6,9 +6,9 @@ What it handles: baseline JPEG with 8 bits; NV21 on the RAM side; files of 1 or 
 
 ## Reset, both ways
 
-1. Mask lines 16 and 22; open clock gate 31 of `0x8840`.
-2. Bit 2 of `0x8880` to 0, 1 ms, to 1, 1 ms.
-3. `0xc000` = 0, `0xb800` = 0; the 40 filter words, eight from `0xc084`, 32 from `0xc0c4`; `0xc148` = `0x22105105`; `0xc0b0` = `ffc`.
+1. Mask lines 16 and 22; open clock gate 31 of `CLK_GAT0` (`0x8840`).
+2. Bit 2 of `RST_CON0` (`0x8880`) to 0, 1 ms, to 1, 1 ms.
+3. `JPEG0_CON1` (`0xc000`) = 0, `JPEG1_CON1` (`0xb800`) = 0; the 40 filter words, eight from `JPEG0_COEF0` (`0xc084`), 32 from `JPEG0_COEF8` (`0xc0c4`); `JPEG0_DEBLOCK` (`0xc148`) = `0x22105105`; `JPEG0_FLG_CLR` (`0xc0b0`) = `ffc`.
 
 The filter words (F for the values, M: both ways are right with them). To `0xc084`–`0xc0a0`:
 
@@ -42,22 +42,22 @@ so far, then code = (code + number of codes of this length) x 2. Clear the 796 b
 
 | Register | Value |
 |---|---|
-| `0xc000` | `0x60000023`; with bit 16 set when the first component's vertical sampling is 1 (4:2:2). A 4:4:4 file, whose first component has horizontal sampling 1, was never given to the peripheral: see `0xc04c` |
-| `0xc004` | 0 |
-| `0xc00c` | width << 16, height, of the file's picture |
-| `0xc010`, `0xc014` | where the result goes: the plane of brightness (Y), the plane of colour (VU pairs), which may follow it |
-| `0xc020` | address of the first coded byte (the one after the scan's header), rounded down to 4 |
-| `0xc024`, `0xc028` | 0: **no length is given** |
-| `0xc02c` | 8 times what the rounding cut off: the number of bits to skip |
-| `0xc034` | restart interval, 0 for none |
-| `0xc03c` | `0x80000160` |
-| `0xc04c` | which tables each component uses, below |
-| `0xc078` | width << 16, height, of the result |
-| `0xc07c` | horizontal ratio, below |
-| `0xc080` | vertical ratio: ((file's height << 16) + result's height − 1) / result's height |
-| `0xc0c0` | file's width << 16, bytes from line to line (the stride) of the result |
+| `JPEG0_CON1` (`0xc000`) | `0x60000023`; with bit 16 set when the first component's vertical sampling is 1 (4:2:2). A 4:4:4 file, whose first component has horizontal sampling 1, was never given to the peripheral: see `JPEG0_COM` (`0xc04c`) |
+| `JPEG0_CON2` (`0xc004`) | 0 |
+| `JPEG0_SIZE0` (`0xc00c`) | width << 16, height, of the file's picture |
+| `JPEG0_OBAS` (`0xc010`), `JPEG0_OEND` (`0xc014`) | where the result goes: the plane of brightness (Y), the plane of colour (VU pairs), which may follow it |
+| `JPEG0_IBAS` (`0xc020`) | address of the first coded byte (the one after the scan's header), rounded down to 4 |
+| `JPEG0_IEND` (`0xc024`), `JPEG0_IPTR` (`0xc028`) | 0: **no length is given** |
+| `JPEG0_UBIT` (`0xc02c`) | 8 times what the rounding cut off: the number of bits to skip |
+| `JPEG0_DRI` (`0xc034`) | restart interval, 0 for none |
+| `JPEG0_INTCON` (`0xc03c`) | `0x80000160` |
+| `JPEG0_COM` | which tables each component uses, below |
+| `JPEG0_SIZE1` (`0xc078`) | width << 16, height, of the result |
+| `JPEG0_XSCALE` (`0xc07c`) | horizontal ratio, below |
+| `JPEG0_YSCALE` (`0xc080`) | vertical ratio: ((file's height << 16) + result's height − 1) / result's height |
+| `JPEG0_DMAOUTX32` (`0xc0c0`) | file's width << 16, bytes from line to line (the stride) of the result |
 
-**`0xc04c`** has ten bits for each component, the first (Y) from bit 0, the second from bit 10, the third from bit 20:
+**`JPEG0_COM` (`0xc04c`)** has ten bits for each component, the first (Y) from bit 0, the second from bit 10, the third from bit 20:
 
 | Bits of the ten | Meaning | Known |
 |---|---|---|
@@ -80,10 +80,10 @@ r = (w + (1 << e) - 1) >> e
 ratio = e << 18 | ((r << 16) + t - 1) / t
 ```
 
-Set `0x20000063` in `0xc000`: it goes. Wait for bit 6 of `0xc040`; an error is any of `0x3120`. Then set bit 7 of `0xc000`; `0xc000` = 0; `0xc0b0` = `ffc`; `0xc010`, `0xc014`, `0xc020`, `0xc024` = 0.
+Set `0x20000063` in `JPEG0_CON1` (`0xc000`): it goes. Wait for bit 6 of `JPEG0_FLG` (`0xc040`); an error is any of `0x3120`. Then set bit 7 of `JPEG0_CON1`; `JPEG0_CON1` = 0; `JPEG0_FLG_CLR` (`0xc0b0`) = `ffc`; `JPEG0_OBAS` (`0xc010`), `JPEG0_OEND` (`0xc014`), `JPEG0_IBAS` (`0xc020`), `JPEG0_IEND` (`0xc024`) = 0.
 
-**The result** is an NV21 picture in rows, not in blocks: at `0xc010` the plane of brightness, one byte a pixel, each line starting the number of bytes given in the low half of `0xc0c0` after the one before; at
-`0xc014` the plane of colour, half as many lines, the same distance apart, each a row of pairs V, U for two pixels across and two lines down. For a file of 4:2:2 the peripheral halves the colour's lines itself (M).
+**The result** is an NV21 picture in rows, not in blocks: at `JPEG0_OBAS` (`0xc010`) the plane of brightness, one byte a pixel, each line starting the number of bytes given in the low half of `JPEG0_DMAOUTX32` (`0xc0c0`) after the one before; at
+`JPEG0_OEND` (`0xc014`) the plane of colour, half as many lines, the same distance apart, each a row of pairs V, U for two pixels across and two lines down. For a file of 4:2:2 the peripheral halves the colour's lines itself (M).
 
 (M: files of this camera and of others decode this way, to their own size and smaller.)
 
@@ -103,17 +103,17 @@ files open everywhere (M). After the reset above, in this order:
 
 | Register | Value |
 |---|---|
-| `0xc000` | `0040ec01`, with field 26:23 = 8 (`0440ec01`); other values of the field not tried |
-| `0xc00c`, `0xc078` | width << 16, height |
-| `0xc07c`, `0xc080` | `0x10000` |
-| `0xc03c` | `0x80000055` |
-| `0xc0b0` | `ffffffff` |
-| `0xc030` | `0x03000258` (F: the value the cameras as sold write; what it means is not known) |
-| `0xc010` | where the file goes |
-| `0xc014` | its end (room in bytes, a multiple of 32, added to the start), with bits 29:28 set |
-| `0xc020`, `0xc024` | the picture: plane of brightness, plane of colour (NV21, lines a multiple of 32 bytes apart) |
+| `JPEG0_CON1` (`0xc000`) | `0040ec01`, with field 26:23 = 8 (`0440ec01`); other values of the field not tried |
+| `JPEG0_SIZE0` (`0xc00c`), `JPEG0_SIZE1` (`0xc078`) | width << 16, height |
+| `JPEG0_XSCALE` (`0xc07c`), `JPEG0_YSCALE` (`0xc080`) | `0x10000` |
+| `JPEG0_INTCON` (`0xc03c`) | `0x80000055` |
+| `JPEG0_FLG_CLR` (`0xc0b0`) | `ffffffff` |
+| `JPEG0_HCNT` (`0xc030`) | `0x03000258` (F: the value the cameras as sold write; what it means is not known) |
+| `JPEG0_OBAS` (`0xc010`) | where the file goes |
+| `JPEG0_OEND` (`0xc014`) | its end (room in bytes, a multiple of 32, added to the start), with bits 29:28 set |
+| `JPEG0_IBAS` (`0xc020`), `JPEG0_IEND` (`0xc024`) | the picture: plane of brightness, plane of colour (NV21, lines a multiple of 32 bytes apart) |
 
-Set bit 8 of `0xc000`, then write 8 to `0xc0a4`, then **`0x320`** (800 in decimal) to `0xc0a4` (F M). Read `0xc040` again and again until bit 6 is set: done. It has failed if at any reading one of bits 13, 12, 8 or 5 is set (mask `0x3120`), or if one of bits 7, 3 or 0 (mask `0x89`) is set while bit 6 is still clear; give the wait an end as well. `0xc01c` is the end of the file, rounded up to 8 bytes:
+Set bit 8 of `JPEG0_CON1` (`0xc000`), then write 8 to `JPEG0_ELINECNT` (`0xc0a4`), then **`0x320`** (800 in decimal) to `JPEG0_ELINECNT` (F M). Read `JPEG0_FLG` (`0xc040`) again and again until bit 6 is set: done. It has failed if at any reading one of bits 13, 12, 8 or 5 is set (mask `0x3120`), or if one of bits 7, 3 or 0 (mask `0x89`) is set while bit 6 is still clear; give the wait an end as well. `JPEG0_OLTA` (`0xc01c`) is the end of the file, rounded up to 8 bytes:
 look back up to 7 bytes for `ff d9`. The peripheral writes the header too. Then stop it as after a decode.
 
 ### Example
@@ -205,8 +205,8 @@ Three overlays can be put on the picture while it is encoded, `0xc050`–`0xc074
 
 ## Second JPEG peripheral
 
-`0xb800`–`0xb954`, same clock gate 31 and clock gate 26, line 16. Its registers follow the first one's at the same distances for most: size `0xb80c`, output `0xb810` and `0xb814`, flags `0xb840`, cleared by `0xb8b0`, overlays `0xb850`…, scaler `0xb87c`… . It is started once and then makes one file for
-each picture of the sensor (bits 19 and 20 of `0xb018`); field 26:23 of `0xb800` chooses among the quantizer sets, to be moved up and down to keep the size of films steady (F). **Not tried**: this page does not hold enough to drive it.
+`0xb800`–`0xb954`, same clock gate 31 and clock gate 26, line 16. Its registers follow the first one's at the same distances for most: size `JPEG1_SIZE0` (`0xb80c`), output `JPEG1_OBAS` (`0xb810`) and `JPEG1_OEND` (`0xb814`), flags `JPEG1_FLG` (`0xb840`), cleared by `JPEG1_FLG_CLR` (`0xb8b0`), overlays `0xb850`…, scaler `0xb87c`… . It is started once and then makes one file for
+each picture of the sensor (bits 19 and 20 of `DVP_XFER` (`0xb018`)); field 26:23 of `JPEG1_CON1` (`0xb800`) chooses among the quantizer sets, to be moved up and down to keep the size of films steady (F). **Not tried**: this page does not hold enough to drive it.
 
 ## Traps
 
