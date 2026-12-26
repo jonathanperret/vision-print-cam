@@ -1,0 +1,182 @@
+# Builds the toolchain that compiles Rust for the Vision Print Camera 211646 (AppoTech JT5295), for macOS on Apple Silicon and for Linux on
+# x86-64 and arm64: binutils, a cross libgccjit from rust-lang's GCC fork, and the rustc_codegen_gcc back end (tools/build-toolchain.sh). On
+# each system it then builds rust-sdk/example with it, runs it in the emulator, and uploads both as artifacts. Started by hand:
+#   gh workflow run rust-toolchain.yml
+#
+# The upstream sources are fetched from the owner's forks (github.com/jonathanperret/gcc, binutils-gdb, rustc_codegen_gcc), where a tag
+# vpc-<name>-<commit> keeps each pinned commit available.
+# With "release" set (gh workflow run rust-toolchain.yml -f release=true), everything is built from source in this run, without the cache,
+# and the run publishes one GitHub release with the three archives, the licence texts inside them, and directions to the corresponding source
+# (GPL v3 section 6(d)): those tags, and our patches and scripts at the release tag. Then put its name in tools/vpc/src/setup.rs.
+# Without it, the last job still gathers the archives and writes the release's notes into the run's summary, and publishes nothing.
+# The Linux archives are built on Ubuntu 22.04, so that they run with glibc 2.35 or newer.
+# Nothing here talks to USB or to a camera.
+name: Rust toolchain
+
+on:
+  workflow_dispatch:
+    inputs:
+      release:
+        description: Build everything from source and publish a GitHub release with the toolchain
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  # One name for the release, whenever each build starts.
+  tag:
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    steps:
+      - id: tag
+        run: echo "tag=toolchain-$(date -u +%Y%m%d)-${GITHUB_SHA:0:7}" >> "$GITHUB_OUTPUT"
+
+  toolchain:
+    needs: tag
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { system: macos-arm64, runner: macos-latest }
+          - { system: linux-x64, runner: ubuntu-22.04 }
+          - { system: linux-arm64, runner: ubuntu-22.04-arm }
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 360
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Host tools
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            brew install gmp mpfr libmpc isl texinfo
+          else
+            sudo apt-get update
+            sudo apt-get install -y build-essential perl bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev
+          fi
+          WORK=$RUNNER_TEMP/work; mkdir -p "$WORK"; echo "WORK=$WORK" >> "$GITHUB_ENV"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          command -v rustup || curl -sSf https://sh.rustup.rs | sh -s -- -y --profile minimal --default-toolchain none
+
+      # What SOURCES.txt in the archive points to.
+      - name: Release tag
+        if: inputs.release
+        run: echo "SOURCES=https://github.com/${{ github.repository }}/releases/tag/${{ needs.tag.outputs.tag }}" >> "$GITHUB_ENV"
+
+      # So that a run after a later failure starts from where it failed.
+      - name: Restore binutils and libgccjit
+        id: gcc
+        if: '!inputs.release'
+        uses: actions/cache/restore@v6
+        with:
+          path: |
+            ${{ env.WORK }}/out
+            ${{ env.WORK }}/licenses
+          key: gccjit-${{ matrix.system }}-${{ hashFiles('tools/build-toolchain.sh', 'rust-sdk/patches/**') }}
+
+      - name: binutils and libgccjit
+        if: steps.gcc.outputs.cache-hit != 'true'
+        run: tools/build-toolchain.sh "$WORK" binutils gccjit
+
+      - uses: actions/cache/save@v6
+        if: steps.gcc.outputs.cache-hit != 'true' && !inputs.release
+        with:
+          path: |
+            ${{ env.WORK }}/out
+            ${{ env.WORK }}/licenses
+          key: ${{ steps.gcc.outputs.cache-primary-key }}
+
+      - name: rustc_codegen_gcc back end, and the archive
+        run: |
+          tools/build-toolchain.sh "$WORK" backend package
+          test -f "$WORK/rust-jt5295-${{ matrix.system }}.tar.gz"
+          ls -la "$WORK"/*.tar.gz | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: The example, in the emulator
+        run: |
+          export VPC_TOOLCHAIN=$WORK/out
+          cargo build --release --manifest-path emu/Cargo.toml -p vpcemu
+          cargo vpc build hello
+          mkdir -p "$WORK/hello"; cp rust-sdk/example/build/hello.elf "$WORK/hello/"
+          emu/target/release/vpcemu rust-sdk/example/build/hello.elf --seconds 6 --shot 2.5:"$WORK/hello/hello.png" --key 3:SHUTTER:0.3 \
+              --shot 5.5:"$WORK/hello/hello-panic.png" 2>&1 | tee "$WORK/hello/log.txt"
+          grep -q "RUST PANIC: panicked at" "$WORK/hello/log.txt"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: toolchain-${{ matrix.system }}
+          path: ${{ env.WORK }}/rust-jt5295-${{ matrix.system }}.tar.gz
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: hello-rust-${{ matrix.system }}
+          path: |
+            ${{ env.WORK }}/hello
+            ${{ env.WORK }}/*.log
+
+  release:
+    needs: [tag, toolchain]
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TAG: ${{ needs.tag.outputs.tag }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: The three archives, their checksums and the notes (binaries, licences, directions to the source)
+        run: |
+          WORK=$RUNNER_TEMP/release; mkdir -p "$WORK"; echo "WORK=$WORK" >> "$GITHUB_ENV"
+          for system in macos-arm64 linux-x64 linux-arm64; do
+            gh run download "$GITHUB_RUN_ID" --name "toolchain-$system" --dir "$WORK"
+            test -f "$WORK/rust-jt5295-$system.tar.gz"
+          done
+          pinned() { sed -n "s/^$1=\([0-9a-f]*\).*/\1/p" tools/build-toolchain.sh; }
+          BINUTILS=$(pinned BINUTILS) BACKEND=$(pinned BACKEND)
+          # the three were built from the same GCC
+          for a in "$WORK"/*.tar.gz; do tar -xzOf "$a" rustc_codegen_gcc/libgccjit.version; done | sort -u > "$WORK/gcc-version"
+          [ "$(wc -l < "$WORK/gcc-version")" = 1 ]
+          GCC=$(cat "$WORK/gcc-version"); rm "$WORK/gcc-version"
+          F=https://github.com/jonathanperret; R=https://github.com/${{ github.repository }}/blob/$TAG
+          # the tags that keep the sources available must be there
+          for tag in "binutils-gdb vpc-binutils-${BINUTILS:0:12}" "gcc vpc-rust-lang-gcc-${GCC:0:12}" "rustc_codegen_gcc vpc-rustc_codegen_gcc-${BACKEND:0:12}"; do
+            git ls-remote --exit-code "$F/${tag% *}" "refs/tags/${tag#* }" || { echo "tag missing: $tag"; exit 1; }
+          done
+          (cd "$WORK" && sha256sum *.tar.gz > SHA256SUMS)
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          The toolchain that compiles Rust for the Vision Print Camera 211646 (AppoTech JT5295, OpenRISC), built by this repository's workflow, run ${{ github.run_id }} at commit ${{ github.sha }}. Everything in it was built from source in that run.
+
+          | Archive | For | It needs |
+          |---|---|---|
+          | \`rust-jt5295-macos-arm64.tar.gz\` | macOS on Apple Silicon | Homebrew's \`gmp mpfr libmpc isl zstd\` |
+          | \`rust-jt5295-linux-x64.tar.gz\` | Linux on x86-64, glibc 2.35 or newer (built on Ubuntu 22.04) | \`libgmp10 libmpfr6 libmpc3 libisl23 libzstd1\`, as Debian and Ubuntu name them |
+          | \`rust-jt5295-linux-arm64.tar.gz\` | Linux on arm64, the same | the same |
+
+          Each holds binutils 2.47, a cross libgccjit (rust-lang's GCC fork, with its GCC driver) and \`librustc_codegen_gcc\`. \`cargo vpc setup\` puts the one for your system in \`rust-sdk/toolchain/\`. Those libraries are linked dynamically, not included; it also needs the nightly Rust named in \`rust-sdk/rust-toolchain.toml\`.
+
+          ## Licences and source
+
+          binutils, GCC and libgccjit are free software under the GNU General Public License, version 3 or later; rustc_codegen_gcc is under MIT or Apache 2.0. The licence texts are in \`LICENSES/\` inside each archive.
+
+          The complete corresponding source of these binaries is the following; the workflow fetched exactly these trees.
+
+          | Part | Upstream source, at the exact commit | Our changes |
+          |---|---|---|
+          | binutils 2.47 | [binutils-gdb \`${BINUTILS:0:12}\`]($F/binutils-gdb/tree/vpc-binutils-${BINUTILS:0:12}) | [binutils-jt5295.patch]($R/rust-sdk/patches/binutils-jt5295.patch) |
+          | libgccjit and its GCC driver | [rust-lang's gcc \`${GCC:0:12}\`]($F/gcc/tree/vpc-rust-lang-gcc-${GCC:0:12}) | [gcc-jt5295.patch]($R/rust-sdk/patches/gcc-jt5295.patch), [gcc-or1k-appotech-no-msync.patch]($R/rust-sdk/patches/gcc-or1k-appotech-no-msync.patch), and the edits in the build script |
+          | librustc_codegen_gcc | [rustc_codegen_gcc \`${BACKEND:0:12}\`]($F/rustc_codegen_gcc/tree/vpc-rustc_codegen_gcc-${BACKEND:0:12}) | [rustc_codegen_gcc.patch]($R/rust-sdk/patches/rustc_codegen_gcc.patch) |
+
+          Everything was configured and built by [tools/build-toolchain.sh]($R/tools/build-toolchain.sh) and [the workflow]($R/.github/workflows/rust-toolchain.yml). \`SHA256SUMS\` has the archives' checksums. Nothing here talks to a camera.
+          EOF
+          { cat "$RUNNER_TEMP/notes.md"; echo; echo '```'; cat "$WORK/SHA256SUMS"; ls -la "$WORK"; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Publish the release
+        if: inputs.release
+        run: |
+          gh release create "$TAG" --target "${{ github.sha }}" --title "Toolchain $TAG (macOS arm64, Linux x64 and arm64)" \
+              --notes-file "$RUNNER_TEMP/notes.md" "$WORK"/*.tar.gz "$WORK/SHA256SUMS"
+          gh release view "$TAG" --json url,assets --jq '.url, (.assets[] | "\(.name) \(.size)")' | tee -a "$GITHUB_STEP_SUMMARY"
