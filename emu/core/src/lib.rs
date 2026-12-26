@@ -455,6 +455,8 @@ pub struct Emu<H: Host> {
     pub watch: (u32, u32),
     /// Bench models of the experiments (lab.rs). `None`: the plain emulator.
     pub(crate) lab: Option<Box<lab::Lab>>,
+    /// The card controller's status bits while the slot is empty (soc.rs, `empty_slot_write`).
+    pub(crate) sd_empty: u32,
     /// Interrupts for RAM images (bench option IRQ, irq.rs).
     pub(crate) irq: Option<Box<irq::Irq>>,
     /// Timers 1 to 3 of a program in RAM (irq.rs); the stock firmware's are in stock.rs.
@@ -587,6 +589,7 @@ impl<H: Host> Emu<H> {
             extra: vec![0; (stock::EXTRA_END - SRAM_SIZE) as usize],
             watch: (0, 0),
             lab: None,
+            sd_empty: 0,
             irq: None,
             timers: Default::default(),
             usb: None,

@@ -61,7 +61,8 @@ Divider 239 at 144 MHz, 600 kHz, over the 400 kHz of the specification, also wor
 
 ## Reading sectors
 
-1. Invalidate the buffer's cache lines. `SD_DMAADR` (`0x9890`) = address, acknowledge bit 15, `SD_DMALEN` (`0x9894`) = 512, set bit 4 of `SD_EVENT` (`0x9884`), clear bit 1 of `SD_CON` (`0x9880`).
+1. Invalidate the buffer's cache lines. `SD_DMAADR` (`0x9890`) = address, acknowledge bit 15, `SD_DMALEN` (`0x9894`) = 512; then **`SD_EVENT` (`0x9884`) = `0x10`: bit 4, receive, in a write of its own, before the command**; clear bit 1 of `SD_CON` (`0x9880`).
+   The writes of `SD_EVENT` that follow are of the whole register with bit 4 clear (the kind of reply of step 2, the acknowledges), and **they do not take the receiving back**: it waits for its data (F: the BootROM's order, `0x10` alone, then the kind of reply alone, then the acknowledge; run so in an emulator built on that reading. **Not measured on a camera**: what the controller does with bit 4 written together with the kind of reply, or after the command, is not known. With no receiving set before a command 17 the emulator's card answers the command and no data comes).
 2. Then the command: 17 for one, 18 for many.
 3. Wait for bit 15 of `SD_CON`, acknowledge; bit 16: error.
 4. For each further sector of 18 do step 1 again **at once**: the card starts the next one a microsecond after the last, and one missed costs twice the time (O). At the end command 12.
@@ -140,7 +141,7 @@ Every wait here needs an end, and the loop of command 41 a feed of the watchdog:
     wr      SD_DMAADR, 0x02100000
     wr      SD_EVENT, SD_EVENT_CLRDATA      #    acknowledge bit 15
     wr      SD_DMALEN, 512
-    wr      SD_EVENT, SD_EVENT_RECV         #    bit 4: receive
+    wr      SD_EVENT, SD_EVENT_RECV         #    bit 4, receive: a write of its own, before the command; the later writes do not take it back
     clrb    SD_CON, SD_CON_BUSYWATCH
     l.addi  r4, r0, 0                       # 2: command 17, sector 0
     cmd     17, 1

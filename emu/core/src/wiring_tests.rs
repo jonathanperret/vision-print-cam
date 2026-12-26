@@ -1073,6 +1073,64 @@ fn a_card_transfer_with_bit_1_of_the_control_set_is_said() {
         assert_eq!(said(&e, "sd: a transfer is started with bit 1 of SD_CON (9880) still set"), told);
     }
 }
+/// A read command sent before any receiving is armed: said, and no data; armed as the reference has it, nothing is said and the sector comes.
+/// The later writes of the whole event register, which have bit 4 clear, do not take the receiving back.
+#[test]
+fn a_read_command_with_no_receiving_armed_is_said() {
+    for armed in [true, false] {
+        let mut e = launched();
+        e.set_lab(LabOptions { sd_image: Some(std::vec![0x77; 4 << 20]), ..Default::default() });
+        for (register, value) in [(0x9880, 0), (0x9880, 0x42), (0x9888, 239), (0x9884, 0), (0x9880, 0x43)] {
+            e.spr_write(register, value);
+        }
+        card_command(&mut e, 0, 0, 2);
+        card_command(&mut e, 8, 0x1aa, 1);
+        card_command(&mut e, 55, 0, 1);
+        card_command(&mut e, 41, 0x40ff_8000, 1);
+        card_command(&mut e, 2, 0, 3);
+        let address = card_command(&mut e, 3, 0, 1) & 0xffff_0000;
+        card_command(&mut e, 7, address, 5);
+        let to = DDR_BASE + 0x1000;
+        e.mem_mut(to, 512).unwrap().fill(0);
+        e.spr_write(0x9890, to);
+        e.spr_write(0x9884, 1 << 15);
+        e.spr_write(0x9894, 512);
+        if armed {
+            e.spr_write(0x9884, 0x10); // bit 4 alone, a write of its own
+        }
+        e.spr_write(0x9880, e.spr_peek(0x9880) & !2);
+        // the command writes the register three times more: the acknowledge, the kind of reply, the acknowledge
+        card_command(&mut e, 17, 3, 1);
+        e.cycles += 144_000;
+        assert_eq!(e.spr_read(0x9880) & 1 << 15 != 0, armed);
+        assert_eq!(e.mem(to, 512).unwrap(), &[if armed { 0x77 } else { 0 }; 512][..]);
+        assert_eq!(said(&e, "sd: command 17 (read) is sent with no receiving armed"), !armed, "{:?}", e.host.log);
+    }
+}
+/// No card given: a program in RAM finds an empty slot. Its commands end with "no reply", the log says why, once, and none of the
+/// controller's registers is called unmodelled.
+#[test]
+fn without_a_card_the_slot_is_empty_and_said_to_be() {
+    let mut e = launched();
+    let arbiter = e.spr_read(0x9280);
+    e.spr_write(0x9280, arbiter | 0x1000);
+    for (register, value) in [(0x9880, 0), (0x9880, 0x42), (0x9888, 239), (0x9884, 0), (0x9880, 0x43)] {
+        e.spr_write(register, value);
+    }
+    for (number, argument, kind) in [(0, 0, 2), (8, 0x1aa, 1), (55, 0, 1)] {
+        e.spr_write(0x9898, number + 0x40);
+        e.spr_write(0x989c, argument);
+        e.spr_write(0x9884, 1 << 17);
+        assert_eq!(e.spr_read(0x9880) & 1 << 17, 0, "acknowledged");
+        e.spr_write(0x988c, 0x2000);
+        e.spr_write(0x9884, kind);
+        assert_eq!(e.spr_read(0x9880), 0x43 | 1 << 17 | 1 << 19, "command {number}: done, no reply");
+        e.spr_read(0x989c);
+    }
+    let lines = e.host.log.iter().filter(|l| l.contains("there is no card in the slot (give one with --sd FILE)")).count();
+    assert_eq!(lines, 1, "{:?}", e.host.log);
+    assert!(!said(&e, "unmodelled"), "{:?}", e.host.log);
+}
 
 // ---- what the log says of a register, and the pulls
 

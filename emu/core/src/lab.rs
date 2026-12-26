@@ -1269,6 +1269,7 @@ impl<H: Host> Emu<H> {
         sd.reply_at = now;
         sd.commands += 1;
         sd.status &= !(SD_CMD_DONE | SD_NO_REPLY);
+        let mut unarmed = false;
         // Some(reply), or None: the card does not answer
         let mut long: Option<[u8; 16]> = None;
         let reply: Option<u32> = if out || !connected || sd.control & 1 == 0 {
@@ -1371,6 +1372,8 @@ impl<H: Host> Emu<H> {
                 16 => Some(sd.r1()),
                 17 | 18 | 24 | 25 if sd.state == SdState::Tran => {
                     let r = sd.r1();
+                    // docs/hardware/soc/sd.md, "Reading sectors": the receiving is armed before the command (the BootROM's order)
+                    unarmed = index < 24 && !(sd.armed && sd.transmit == Some(false));
                     let misplaced = sd.old && arg % 512 != 0;
                     let arg = if sd.old { arg / 512 } else { arg };
                     if arg >= sd.sectors || misplaced {
@@ -1394,6 +1397,10 @@ impl<H: Host> Emu<H> {
                 _ => None,
             }
         };
+        if unarmed && self.log_once(98, index) {
+            elog!(self, "sd: command {} (read) is sent with no receiving armed: its data does not come until one is. Before the command: SD_DMAADR (9890), SD_DMALEN (9894), \
+                then bit 4 of SD_EVENT (9884) in a write of its own", index);
+        }
         if self.verbose > 1 {
             elog!(self, "sd: {}CMD{} {:08x} mode {} -> {}", if app { "A" } else { "" }, index, arg, mode,
                 reply.map_or("no reply".into(), |r| format!("{:08x}", r)));

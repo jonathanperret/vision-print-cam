@@ -19,6 +19,28 @@ pub(crate) fn clamp8(v: i32) -> u32 {
     }
 }
 
+impl<H: Host> Emu<H> {
+    /// A program in RAM and no card given (`--sd`): the slot is empty. (After a power-on stock.rs has its own empty slot.)
+    fn slot_is_empty(&self) -> bool {
+        self.stock.is_none() && !self.lab_has_sd()
+    }
+    /// The card controller with nothing in the slot, by docs/hardware/soc/sd.md, "A command": a command ends (bit 17 of 0x9880) with
+    /// bit 19, no reply. That it ends at once is **invented**; no data ever comes. The other registers keep what is written.
+    fn empty_slot_write(&mut self, s: u32, v: u32) {
+        self.sprv[s as usize] = v;
+        if s == 0x9884 {
+            self.sd_empty &= !(v & (1 << 17 | 1 << 15));
+            if v & 7 != 0 {
+                self.sd_empty = 1 << 17 | 1 << 19;
+                if self.log_once(99, 0) {
+                    elog!(self, "sd: command {}: there is no card in the slot (give one with --sd FILE): no reply, bit 19 of SD_CON (9880), to this command and those after it",
+                        self.sprv[0x9898] & 0x3f);
+                }
+            }
+        }
+    }
+}
+
 fn known_storage(s: u32, lab: bool) -> bool {
     (lab && crate::lab::lab_storage(s)) ||
     s == 0x11 || s == 0x18 || s == 0x20 || s == 0x30 || s == 0x40 ||       // CPU status and exception registers
@@ -829,6 +851,14 @@ impl<H: Host> Emu<H> {
                 return v;
             }
         }
+        if self.slot_is_empty() && ((0x9880..=0x98a4).contains(&s) || s == 0x9280) {
+            // 0 for a reply that did not come is invented, as in stock.rs
+            return match s {
+                0x9880 => self.sprv[i] | self.sd_empty,
+                0x989c => 0,
+                _ => self.sprv[i],
+            };
+        }
         if let Some(v) = self.timer_read(s) {
             return v; // timers 1 to 3 count for every program, polled or not
         }
@@ -938,6 +968,11 @@ impl<H: Host> Emu<H> {
         }
         if self.rotation_write(s, v) || self.run_length_write(s, v) || self.dma_copy_write(s, v) || self.stock.is_some() && self.stock_spr_write(s, v) {
             self.lab_trace_write(s, old, v); // --wtrace also lists the writes stock mode handles itself
+            return;
+        }
+        if self.slot_is_empty() && ((0x9880..=0x98a4).contains(&s) || s == 0x9280) {
+            self.empty_slot_write(s, v);
+            self.lab_trace_write(s, old, v);
             return;
         }
         if s == 0x18 && v & 6 != 0 && self.stock.is_none() && self.irq.is_none() {
