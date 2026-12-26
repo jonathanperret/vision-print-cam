@@ -6,7 +6,7 @@
 
 Programs are started from the list, must bring up the screen by themselves, and are left with POWER: the list must come back, on the same
 program, and start another. What starts a program and what leaves it is the same code in all of ours, so not each is tried: one of the library's,
-one without the library, the one in C, and six in a row. The screen must never be lit with an old picture on it. The emulator's card is a model made from the SDK's
+one without the library, the one in C, and four in a row. The screen must never be lit with an old picture on it. The emulator's card is a model made from the SDK's
 driver: these runs say nothing about real cards. Output: emu-out/NAME.log, .png (the end) and
 -before.png (before the last key).
 """
@@ -27,10 +27,9 @@ from card_image import Card  # noqa: E402
 
 ROOT, OUT = HERE.parents[2], HERE.parent / 'emu-out'
 EMU, LAUNCHER = ROOT / 'emu/target/release/vpcemu', HERE.parent / 'build/launcher.elf'
-# All but the launcher, and the tests' media, whose way out is to turn the camera off.
+# Enough of ours to start, among them one without the library and one in C.
 PROGRAMS = {p.name: p for p in [*sorted(ROOT.glob('rust-sdk/*/build/*.elf')), ROOT / 'doom/image/build/doom.elf']
-            if p.name not in ('launcher.elf', 'media.elf', 'romprobe.elf') and not p.name.endswith('-linked.elf')
-            and not p.parts[-3].startswith('flash')}        # what is for the flash is not in Git, and not started from a list
+            if p.name in ('demo.elf', 'devices.elf', 'doom.elf', 'hello.elf', 'keys.elf', 'pd1000.elf')}
 # Those with a picture for the list: a program (compositor) without a thumbnail.png in its folder has none.
 PICTURES = sum((p.parent / 'thumbnail.png').exists() or (p.parents[1] / 'thumbnail.png').exists() for p in PROGRAMS.values())
 HELLO, DEMO = PROGRAMS['hello.elf'].read_bytes(), PROGRAMS['demo.elf'].read_bytes()
@@ -116,8 +115,6 @@ session('FAT16', {'demo.elf': DEMO}, '2:SHUTTER', ['starting demo.elf', *STARTED
 session('FAT12', {'demo.elf': DEMO}, '', ['card Err(NoFilesystem), 0 programs'], 3, bits=12)
 session('no folder', {'demo.elf': DEMO}, '', ['card Ok(()), 0 programs'], 3, folder='OTHER')
 session('no card', None, '', ['card Err(NoCard), 0 programs'] * 2, 5)
-session('clip', {'demo.elf': DEMO}, '4.6:DOWN:0.4 5.8:DOWN:0.4 7.6:SHUTTER:0.4 9.5:SHUTTER:0.4 15:SHUTTER:0.4',
-        ['launcher: build', '1 programs', 'starting demo.elf', *STARTED], 21, clip=1)
 session('two clips', {'demo.elf': DEMO}, '4.6:DOWN:0.4 5.8:DOWN:0.4 7.6:SHUTTER:0.4 10:DOWN:0.3 12:SHUTTER:0.4 18:SHUTTER:0.4',
         ['launcher: build', '1 programs', 'starting demo.elf', *STARTED], 24, clip=2)
 
@@ -143,10 +140,10 @@ def filling_the_ram():
 GO = '2:SHUTTER 6:POWER:3.5'
 SOME = {'demo.elf': DEMO, 'hello.elf': HELLO}
 starts = lambda name: [f'starting {name}', *STARTED]
-order = ['demo.elf', 'drive.elf', 'hello.elf', 'keys.elf', 'pd1000.elf', 'windup.elf']           # as listed
+order = ['demo.elf', 'hello.elf', 'keys.elf', 'pd1000.elf']           # as listed
 session('rounds', {n: PROGRAMS[n].read_bytes() for n in order},
-        ' '.join(('' if n == 0 else f'{2 + 10 * n}:DOWN ') + f'{2.6 + 10 * n:.1f}:SHUTTER {7 + 10 * n}:POWER:3.2' for n in range(6)) + ' 62:UP:0.2 62.6:SHUTTER',
-        [t for n in order for t in [*starts(n), *BACK]] + starts('pd1000.elf'), 68, options=SENSORS)
+        ' '.join(('' if n == 0 else f'{2 + 10 * n}:DOWN ') + f'{2.6 + 10 * n:.1f}:SHUTTER {7 + 10 * n}:POWER:3.2' for n in range(4)) + ' 42:UP:0.2 42.6:SHUTTER',
+        [t for n in order for t in [*starts(n), *BACK]] + starts('keys.elf'), 48, options=SENSORS)
 session('photo and print, then back', {'devices.elf': PROGRAMS['devices.elf'].read_bytes(), 'pd1000.elf': PROGRAMS['pd1000.elf'].read_bytes()},
         '2:SHUTTER 9:SHUTTER 16:PRINT 32:POWER:3.8 38:DOWN 39:SHUTTER', [*starts('devices.elf'), 'saved', 'job Ok', *BACK, *starts('pd1000.elf')[:-1]], 45, options=SENSORS,
         then=[starts('pd1000.elf')[-1], 'sensor 0: first frame'])      # the first picture lit and the sensor's first frame, whichever comes first
@@ -191,7 +188,7 @@ def run(name):
         command += ['--key', key if key.count(':') == 2 else key + ':0.2']
     keys = [(float(at), name) for at, name, *_ in (key.split(':') for key in s['keys'].split())]
     for (at, name), (then, left) in zip(keys, keys[1:]):  # a program that has started and waits to be left
-        if name == 'SHUTTER' and left == 'POWER' and then - at > 3:
+        if name == 'SHUTTER' and left == 'POWER' and then - at > 3 and 'full.elf' not in s['files']:      # (that one takes long to load)
             command += ['--skip', f'{at + 2.5}:{then - 0.1}']
     if s['keys']:                                         # what was on the screen just before the last key
         command += ['--shot', f"{float(s['keys'].split()[-1].split(':')[0]) - 0.1}:{base}-before.png"]

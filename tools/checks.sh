@@ -4,8 +4,8 @@
 #   tools/checks.sh [--build] [NAME...]      demo devices camera-app camera-live drive windup pagaille launcher pd1000 cold flashboot flashwrite flashtest wasm browser examples
 # `examples`: the assembler examples of docs/hardware (tools/examples.py); it needs no program of ours built.
 # camera-app, camera-live, launcher and flashwrite can be shared between machines: camera-app:2/4 is the second of four shares (tools/share.sh).
-# All at once: the emulator waits for nothing, so more suites only take turns at the processor. (Not `wasm` and `browser`: they come last, on the same page.)
-# --build: only builds what these suites run, the emulator included. Needs besides: python3 with pillow. Output: checks-out/NAME.txt
+# All at once: the emulator waits for nothing, so more suites only take turns at the processor. (Not `browser`, which comes last.)
+# --build: builds what these suites run first, the emulator included; each starts as soon as its own programs are there, in the order given. Needs besides: python3 with pillow. Output: checks-out/NAME.txt
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$PWD OUT=$PWD/checks-out; mkdir -p "$OUT"
 # lines that look like failures but are not, or were there before (each explained in the suite named)
@@ -16,28 +16,36 @@ export VPCEMU_CACHE_CONTENTS=1
 bad=0
 build=; [ "${1:-}" != --build ] || { build=1; shift; }
 [ $# -gt 0 ] || set -- demo devices camera-app camera-live drive windup pagaille launcher pd1000 cold flashboot flashwrite flashtest wasm browser examples
-if [ $build ]; then
-    programs=() doom=
-    for name in "$@"; do
-        case ${name%:*} in
-            camera-app) programs+=(camera demo launcher keys flashboot) ;;
-            camera-live) programs+=(camera demo) ;;
-            flashwrite) programs+=(camera demo flashboot) ;;
-            cold) programs+=(camera previewr hello) ;;
-            flashboot) programs+=(flashboot demo) ;;
-            demo|devices|drive|windup|pagaille|pd1000|flashtest) programs+=("$name") ;;
-            examples) ;;
-            launcher) programs+=(launcher demo hello drive keys pd1000 windup devices); doom=1 ;;
-            wasm|browser) programs+=(launcher demo hello camera drive windup keys); doom=1 ;;
-            *) echo "no suite $name"; exit 2 ;;
-        esac
+programs() {    # SUITE: what it runs
+    case ${1%:*} in
+        camera-app) echo camera demo launcher keys flashboot ;;
+        camera-live) echo camera demo ;;
+        flashwrite) echo camera demo flashboot ;;
+        cold) echo camera previewr hello ;;
+        flashboot) echo flashboot demo ;;
+        demo|devices|drive|windup|pagaille|pd1000|flashtest) echo "${1%:*}" ;;
+        launcher) echo launcher demo hello keys pd1000 devices doom ;;
+        wasm) echo launcher demo hello camera drive windup keys doom ;;
+        browser) echo hello pagaille ;;
+    esac
+}
+built=' '
+build() {       # SUITE: what it runs and nothing has built yet. Each program once: a suite may be reading it
+    local name wanted=()
+    [ $build ] || return 0
+    for name in $(programs "$1"); do
+        [[ $built != *" $name "* ]] || continue
+        built+="$name "
+        [ $name = doom ] || wanted+=($name)
     done
+    [ ${#wanted[@]} = 0 ] || cargo vpc build "${wanted[@]}" < /dev/null || return 1
+    if [[ $(programs "$1") = *doom* ]]; then make -C doom/image < /dev/null || return 1; fi
+    [ -z "$emu" ] || { wait $emu && emu=; }
+}
+emu=
+if [ $build ]; then
     python3 re/prepare.py || exit 1
     (cd emu && cargo build --release -p vpcemu) > "$OUT/emu-build.txt" 2>&1 < /dev/null & emu=$!      # meanwhile
-    if [ ${#programs[@]} -gt 0 ]; then cargo vpc build $(printf '%s\n' "${programs[@]}" | sort -u) || bad=1; fi
-    [ -z "$doom" ] || make -C doom/image || bad=1
-    wait $emu || { tail -40 "$OUT/emu-build.txt"; bad=1; }
-    exit $bad
 fi
 suite() {       # one; its result is the status
     local asked=$1 name dir run out start status lines
@@ -68,12 +76,12 @@ suite() {       # one; its result is the status
     grep -hE 'unaligned access|unknown instruction' -r "$OUT/$name.txt" "$out" --include='*.txt' --include='*.log' 2>/dev/null | sort | uniq -c | head -10
     [ $status = 0 ]
 }
-together=() last=()
+together=() running=() last=
 for asked in "$@"; do
-    case $asked in wasm|browser) last+=("$asked") ;; *) together+=("$asked") ;; esac
+    [ "$asked" != browser ] || { last=1; continue; }
+    build "$asked" > "$OUT/build.txt" 2>&1 || { echo "FAIL  $asked: not built"; tail -40 "$OUT/build.txt" "$OUT/emu-build.txt"; bad=1; continue; }
+    suite "$asked" > "$OUT/${asked//[:\/]/-}.result" & running+=($!); together+=("$asked")
 done
-running=()
-for asked in ${together[@]+"${together[@]}"}; do suite "$asked" > "$OUT/${asked//[:\/]/-}.result" & running+=($!); done
 for n in ${running[@]+"${!running[@]}"}; do wait "${running[n]}" || bad=1; cat "$OUT/${together[n]//[:\/]/-}.result"; done
-for asked in ${last[@]+"${last[@]}"}; do suite "$asked" || bad=1; done
+if [ $last ]; then build browser > "$OUT/build.txt" 2>&1 && suite browser || { tail -20 "$OUT/build.txt"; bad=1; }; fi
 exit $bad

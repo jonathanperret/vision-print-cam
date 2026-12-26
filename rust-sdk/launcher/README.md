@@ -86,7 +86,7 @@ A program made before, whose stack is 64 KB, writes over the loader; the checksu
 
 `./run_emu_checks.sh` builds the launcher, tests the kernel's code on this computer over some 500 cards and files (`tools/check_fat.py`:
 FAT12/16/32, files in pieces, long names, damaged chains, damaged programs, the way back), then uses it in the emulator (`tools/check_emu.py`: three programs
-started, left with POWER and another started, six in a row, the cases where the camera must turn off, refused files, `AUTOBOOT.TXT`, long names, names in capitals and in small letters, the clip; the screen must never come on with an old picture). The emulator's card is a model: it cannot show that
+started, left with POWER and another started, four in a row, the cases where the camera must turn off, refused files, `AUTOBOOT.TXT`, long names, names in capitals and in small letters, the clip; the screen must never come on with an old picture). The emulator's card is a model: it cannot show that
 `sd.rs` suits a real card.
 
 The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `tools/gen_font.py`.

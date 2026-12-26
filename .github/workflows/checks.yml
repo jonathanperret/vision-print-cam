@@ -32,11 +32,11 @@ jobs:
       fail-fast: false
       matrix:
         # `tests`: those that run on this computer, and the hardware reference's examples. The others are suites of tools/checks.sh, the long ones in
-        # shares (NAME:1/2). Six machines in all: 20 jobs run at once at most, and three pushes are not to wait for each other (owner).
+        # shares (NAME:1/2); not flashboot with camera-app or flashwrite, which read the starter it builds in two ways. Six machines in all: 20 jobs run at once at most, and three pushes are not to wait for each other (owner).
         part: >-
           ${{ fromJSON(inputs.suites && '["asked"]' || '["tests",
-          "camera-app:1/2 camera-live:1/2", "camera-app:2/2 camera-live:2/2", "flashwrite flashboot flashtest demo",
-          "launcher cold drive pagaille", "devices windup pd1000 wasm browser"]') }}
+          "camera-app:1/2 camera-live:1/2", "camera-app:2/2 camera-live:2/2", "flashwrite flashtest demo",
+          "launcher flashboot", "windup devices drive pagaille pd1000 cold wasm browser"]') }}
     env:
       SUITES: ${{ inputs.suites || matrix.part }}
     steps:
@@ -53,18 +53,14 @@ jobs:
           cargo vpc setup      # the libraries it needs (README.md, "On Linux") are on GitHub's machines already
           wait
 
-      # Only what these suites run. They run what is built here, not images/demo.elf.
-      - name: The emulator and the programs
-        if: matrix.part != 'tests'
-        run: tools/checks.sh --build $SUITES
-
       - name: The tests that run on this computer
         if: matrix.part == 'tests'
         run: |
           python3 re/bootrom-hidden/hidden_rom.py --check
           python3 tools/registers.py      # the registers' names: the source, the list, and what is written from the source
+          cargo vpc build > build.log 2>&1 & build=$!      # that every program builds: the other parts build what they run
           cargo vpc test
-          cargo vpc build      # that every program builds: the other parts build what they run
+          wait $build || { tail -40 build.log; exit 1; }
 
       # With our toolchain's assembler (tools/examples.py takes it where Debian's, which the reference names, is not installed).
       - name: The reference's examples, assembled and run
@@ -80,7 +76,7 @@ jobs:
           CHROME: /usr/bin/google-chrome
         run: |
           rustup target add wasm32-unknown-unknown
-          tools/checks.sh $SUITES
+          tools/checks.sh --build $SUITES     # they run what is built here, not images/demo.elf
       # Not Chrome's profile (the browser suite): its files come and go while they are uploaded, which fails the job.
       - uses: actions/upload-artifact@v7
         if: always()
