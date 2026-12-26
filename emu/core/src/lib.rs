@@ -410,7 +410,7 @@ pub struct Emu<H: Host> {
     pub(crate) no_register: bool,
     /// The tearing event: which period of the panel's was seen last.
     pub(crate) te_epoch: u64,
-    /// The free counter (0x9900..0x9908): the count when it was last set or stopped, and the cycle it runs from, if it runs.
+    /// The free-running counter (0x9900..0x9908): the count when it was last set or stopped, and the cycle it runs from, if it runs.
     pub(crate) counter: (u32, Option<u64>),
 
     /// Refuses writes that could damage the camera (guard.rs).

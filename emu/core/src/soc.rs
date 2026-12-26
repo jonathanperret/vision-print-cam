@@ -319,7 +319,7 @@ impl<H: Host> Emu<H> {
             }
         }
     }
-    /// The free counter's count: 32 bits at the CPU's clock (**inferred** from the 5 s limit the stock firmware waits for, 0x0202939c), up
+    /// The free-running counter's count: 32 bits at the CPU's clock (**inferred** from the 5 s limit the stock firmware waits for, 0x0202939c), up
     /// to the limit in 0x9904 and round again.
     fn counter_now(&self) -> u32 {
         let (count, since) = self.counter;
@@ -879,14 +879,14 @@ impl<H: Host> Emu<H> {
         }
         match s {
             0x9900 => {
-                // the free counter: 42 clears and starts it, 40 stops it (stock 0x0202939c); what the bits are is not known
+                // the free-running counter: 42 clears and starts it, 40 stops it (stock 0x0202939c); what the bits are is not known
                 self.sprv[i] = v;
                 match v {
                     0x42 => self.counter = (0, Some(self.cycles)),
                     0x40 | 0 => self.counter = (self.counter_now(), None), // 0: what the stock routine writes first
                     _ => {
                         if self.log_once(72, v) {
-                            elog!(self, "free counter control {:x}: only 42 (clear and start) and 40 (stop) are known; nothing changes", v);
+                            elog!(self, "free-running counter control {:x}: only 42 (clear and start) and 40 (stop) are known; nothing changes", v);
                         }
                     }
                 }

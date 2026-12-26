@@ -622,10 +622,10 @@ fn an_interrupt_without_bit_14_of_spr_18_stops_the_camera() {
     assert!(said(&e, "bit 14 of SPR 0x18 clear"));
 }
 
-// ---- the free counter, the tearing event, the capture
+// ---- the free-running counter, the tearing event, the capture
 
 #[test]
-fn the_free_counter_counts_the_cpus_clock() {
+fn the_free_running_counter_counts_the_cpus_clock() {
     let mut e = launched();
     e.spr_write(0x9900, 0);
     e.spr_write(0x9904, u32::MAX);
