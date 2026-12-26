@@ -64,17 +64,18 @@ Dorra's own starter did start from the flash on another 211646.
   the old starter or to the new one. The header's flag bit 2 is set, so there is no sum to correct. Straight from the stock flash it is refused: the starter
   lies over code that the stock firmware runs.
 - **The starter** reads the program at 18 MHz while the screen starts, and once more at 6 MHz if the checksum is wrong. 18 MHz has been tried on
-  the camera with chip `5e4015` only.
+  the camera with chip `5e4015` only; blocks of 32 KB as the starter asks for, 20 readings of 327 KB without a wrong byte.
 - **How it starts** (`flashboot/src/main.rs`, `Start`): POWER held: the face, and a ring that is full one second after power-on; let go before, the eye closes and
   the camera goes off. The cable: the face, no ring; **BACK held then leads to the USB loader**. The clock's alarm, or a restart of a camera that was on: no face, and no wait for POWER.
   A program that is damaged or missing: the USB loader. There is no way to the stock firmware any more.
 - **The program finds the screen on** (`rt::starter_shows`, r8 bit 31); the camera application's menu opens out of the eye.
 - **The installer** goes from 1 to 2 in two runs: program, starter, the jump; then, once BACK while plugging in has been seen to work, the count. In layout 2
   it writes the program only; stopped in the middle, the starter goes to the USB loader. It does not replace a starter of layout 2 by another.
-- In the emulator, from power-on with POWER held: first picture at about 0.9 s, the program entered at 1.5 s, the menu there at 2.2 s.
+- In the emulator, from power-on with POWER held: first picture at 0.5 s, the program entered at 1.5 s.
   Checked there (`flashboot/run_emu_checks.sh`, `flashwrite/run_emu_checks.sh`): each way to start; both runs, an update, each stopped at three points and run again;
   a start from the flash as it is in the middle of the first and the last sector of each part, and from every value between of the two words; stock put back byte for byte.
-- On the camera, from the RAM: BACK held leads to the loader (above). **Not tried there**: BACK while plugging in, the face, the ring, the menu opening.
+- On the camera, from the RAM: BACK held leads to the loader (above). The starter started by the cable's way (no key) enters the application, whose
+  menu then shows without a second start of the screen. **Not tried there**: BACK while plugging in, the ring, anything from a real power-on.
 
 ## The installer and the restorer (layout 1)
 

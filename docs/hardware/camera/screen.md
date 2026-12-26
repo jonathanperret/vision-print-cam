@@ -36,7 +36,8 @@ After the chip's side is set up ([soc/display.md](../soc/display.md#set-up)):
    - **high**, three writes: set bits 1:0 of `PWR_CON1` (`0x886c`); then clear bit 8 of `PWR_CON3` (`0x8874`); then `PWR_CON1` = (v & ~`0x38000400`) | `0x10000400`, v being the register's value read just before this write, so with bits 1:0 set: bit 10 is the line, and field 29:27 = 2 goes with it (F: the value the cameras as sold write there, probably the line's level, I; other values not tried);
    - **low**, two writes: clear bit 10 of `PWR_CON1`; then set bit 8 of `PWR_CON3`.
 
-   High for 50 ms, low for 100 ms, high for 50 ms (M).
+   High for 50 ms, low for 100 ms, high for 50 ms (M). Shorter does too, on a panel that was on before (M; right after power-on not tried): low 5 ms, high 120, then 5 after `0x11` and none after
+   `0x29`, as the datasheet asks (8.5.1, 8.12, 7.1.11); or low 10 ms, high 50, then 20 after `0x11`.
 2. The commands below, as [single bytes](../soc/display.md#single-bytes): PE2 low for the command byte, high for its data.
 3. A picture ([from start to end](#a-picture-from-start-to-end)); then the [backlight](#backlight). The panel keeps its picture memory over a reset (M): lit too early, it shows the last program's picture.
 

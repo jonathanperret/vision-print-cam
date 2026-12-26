@@ -113,10 +113,10 @@ session('FAT16', {'demo.elf': DEMO}, '2:SHUTTER', ['starting demo.elf', *STARTED
 session('FAT12', {'demo.elf': DEMO}, '', ['card Err(NoFilesystem), 0 programs'], 3, bits=12)
 session('no folder', {'demo.elf': DEMO}, '', ['card Ok(()), 0 programs'], 3, folder='OTHER')
 session('no card', None, '', ['card Err(NoCard), 0 programs'] * 2, 5)
-session('clip', {'demo.elf': DEMO}, '2.6:DOWN:0.4 3.8:DOWN:0.4 5.6:SHUTTER:0.4 7.5:SHUTTER:0.4 13:SHUTTER:0.4',
-        ['launcher: build', '1 programs', 'starting demo.elf', *STARTED], 19, clip=1)
-session('two clips', {'demo.elf': DEMO}, '2.6:DOWN:0.4 3.8:DOWN:0.4 5.6:SHUTTER:0.4 8:DOWN:0.3 10:SHUTTER:0.4 16:SHUTTER:0.4',
-        ['launcher: build', '1 programs', 'starting demo.elf', *STARTED], 22, clip=2)
+session('clip', {'demo.elf': DEMO}, '4.6:DOWN:0.4 5.8:DOWN:0.4 7.6:SHUTTER:0.4 9.5:SHUTTER:0.4 15:SHUTTER:0.4',
+        ['launcher: build', '1 programs', 'starting demo.elf', *STARTED], 21, clip=1)
+session('two clips', {'demo.elf': DEMO}, '4.6:DOWN:0.4 5.8:DOWN:0.4 7.6:SHUTTER:0.4 10:DOWN:0.3 12:SHUTTER:0.4 18:SHUTTER:0.4',
+        ['launcher: build', '1 programs', 'starting demo.elf', *STARTED], 24, clip=2)
 
 # Back to the launcher.
 def launcher_with(kernel=lambda c: c, menu=lambda c: c):
@@ -162,8 +162,8 @@ for name, at in ('code', 0x023fa000), ('first words', KERNEL[0] + 12), ('constan
             never=['back to the launcher'], off=True)
 for name in 'demo.elf', 'hello.elf', 'doom.elf':
     session(f'{name} without the launcher: off', SOME, '8:POWER:3.5', [*STARTED[1:], OFF], 16, never=['back to the launcher'], direct=PROGRAMS[name], off=True)
-session('clip, back', SOME, '2.6:DOWN:0.4 3.8:DOWN:0.4 5.6:SHUTTER:0.4 7.5:SHUTTER:0.4 13:SHUTTER:0.4 18:POWER:3.5 24:DOWN 25:SHUTTER',
-        ['launcher: build', '2 programs', *starts('demo.elf'), *BACK, *starts('hello.elf')], 30, clip=1)
+session('clip, back', SOME, '4.6:DOWN:0.4 5.8:DOWN:0.4 7.6:SHUTTER:0.4 9.5:SHUTTER:0.4 15:SHUTTER:0.4 20:POWER:3.5 26:DOWN 27:SHUTTER',
+        ['launcher: build', '2 programs', *starts('demo.elf'), *BACK, *starts('hello.elf')], 32, clip=1)
 
 
 def run(name):

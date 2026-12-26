@@ -11,8 +11,9 @@ const PROGRAM_END: u32 = 0x1f_8000;
 /// Nothing of a program may be from here on: this program's pictures are (flashboot.ld).
 const TOP: u32 = 0x0234_0000;
 
-const CHUNK: usize = 4096;
-#[repr(C, align(4096))]
+/// Large enough to keep coming while a picture of the face is drawn (some 20 ms): 14 ms at 18 MHz.
+const CHUNK: usize = 0x8000;
+#[repr(C, align(32))]
 struct Chunks([[u32; CHUNK / 4]; 2]);
 static mut CHUNKS: Chunks = Chunks([[0; CHUNK / 4]; 2]);
 fn chunk(at: u32) -> *mut u8 {

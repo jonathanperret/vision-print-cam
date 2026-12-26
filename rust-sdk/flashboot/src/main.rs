@@ -350,7 +350,7 @@ pub extern "C" fn main() -> i32 {
         off()
     }
     let mut face = Face { next: 0, shown: 0, ready: false, usual: [true; 2], drawing: 0 };
-    let lit = !matches!(start, Start::Alarm | Start::Again) && lcd::start();
+    let lit = !matches!(start, Start::Alarm | Start::Again) && lcd::start_quickly();
     let (held, let_go, back) = (start == Start::Held, || FINGER.with(|f| f.let_go), || FINGER.with(|f| f.back));
     if lit {
         println!("FLASHBOOT: screen, ticks {}", time::ticks());

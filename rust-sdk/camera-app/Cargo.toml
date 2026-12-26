@@ -24,3 +24,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("kernel"))
 # Pages and menus are made small; what has to be fast is in apx.
 [profile.dev.package.vpc-camera-app]
 opt-level = "s"
+
+# Draws one picture here.
+[profile.dev.package.splash]
+opt-level = "s"
