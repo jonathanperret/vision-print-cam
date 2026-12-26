@@ -160,7 +160,7 @@ What it takes in rustc (read at `47a8f579`):
 
 - `.cargo/config.toml`: `[build] target = "or1k-appotech-none.json"`, `[unstable] build-std = ["core", "alloc"]`,
   `json-target-spec = true`, `rustflags = ["-Zcodegen-backend=…", "-Cllvm-args=-mappotech", …]`, `[env] CG_GCCJIT_LIBRARY_PATH`.
-  This replaces the Makefile's long command line (REPORT.md appendix). Not tried.
+  This replaces the Makefile's long command line (REPORT.md's appendix, in Git up to `c01611e`). Not tried.
 - Linker script from `build.rs` (`cargo:rustc-link-arg=-Tmemory.ld`), as `cortex-m-rt` does; the runtime crate owns `ram.ld`'s
   layout.
 - `[[bin]]` needs the real target (above), or a linker wrapper that drops rustc's SPARC-tagged symbols object before calling
