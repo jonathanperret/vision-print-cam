@@ -15,6 +15,30 @@ use jt5295::{
     cold, pmic, println, rt, spr, time,
 };
 
+// The rehearsal is launched over USB with a stack in on-chip RAM, where [`end::to_loader`] has nothing to correct. So it first does as the stock
+// bootstrap does at power-on (0x340): the page of the BootROM's stack to 0x1e6c, the pointer in its first word, then its own stack at the top
+// of the RAM chip.
+#[cfg(feature = "from-ram")]
+core::arch::global_asm!(
+    ".nodelay",
+    ".section .prologue, \"ax\"",
+    "l.andi r5, r1, 0xff00",
+    "l.ori r6, r0, 0x1e6c",
+    "l.addi r8, r0, 64",
+    "1: l.lwz r7, 0(r5)",
+    "l.sw 0(r6), r7",
+    "l.addi r5, r5, 4",
+    "l.addi r6, r6, 4",
+    "l.addi r8, r8, -1",
+    "l.sfnei r8, 0",
+    "l.bf 1b",
+    "l.nop",
+    "l.addi r7, r1, -4",
+    "l.sw 0x1e6c(r0), r7",
+    "l.movhi r1, 0x023f",
+    "l.ori r1, r1, 0xfffc",
+);
+
 // The first instructions, wherever they are run from: they copy the rest to where it is linked and enter it. No stack, no address of their own. The data
 // cache is written back as in jt5295's `_start`, which does the rest.
 core::arch::global_asm!(
