@@ -90,7 +90,7 @@ What the modules enforce, so that programs need not know:
 
 ```sh
 cargo build               # build/devices.elf and, with the symbols, build/devices-linked.elf; build/media.elf
-./run_emu_checks.sh       # after that: it needs devices-linked.elf, which is not in Git; about 5 minutes; reports in emu-out/
+./run_emu_checks.sh       # after that: it needs devices-linked.elf, which is not in Git; about a minute; reports in emu-out/
 ```
 
 ![live picture](shots/live.png) ![the text page as the emulator draws the paper](shots/page-paper.png)

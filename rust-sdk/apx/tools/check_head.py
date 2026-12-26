@@ -4,7 +4,7 @@ the thermal head, see ../../emu/core/src/lab.rs), rebuilds every pass of every p
 for the print buffer the image held (dumped from the emulator's memory at the end of the run), and draws the "printed" result. Host only.
 printer4's check, with the buffer read from a file instead of gen_pattern.py.
 
-    python3 check_head.py emu-out/RUN.head --buffer emu-out/RUN-buffer.raw [--lines 512] [--expect-lines N] [--png emu-out/RUN-printed.png]
+    python3 check_head.py emu-out/RUN.head --buffer emu-out/RUN-buffer.raw [--lines 512] [--expect-lines N | --least-lines N] [--png emu-out/RUN-printed.png]
 
 Checks (each failure is listed under "problems"):
   * no anomaly line from the model (clock or latch while PA9 high, PA9 high while PB6 low, PB6 falling with PA9 high, PA9 high at the end);
@@ -51,6 +51,7 @@ def main():
     if not args: sys.exit(__doc__)
     path = Path(args[0])
     expect_lines = int(args[args.index('--expect-lines') + 1]) if '--expect-lines' in args else None
+    least = int(args[args.index('--least-lines') + 1]) if '--least-lines' in args else 0       # a print stopped early
     out_png = Path(args[args.index('--png') + 1]) if '--png' in args else path.with_suffix('.printed.png')
     lines_total = int(args[args.index('--lines') + 1]) if '--lines' in args else 512
     gen_pattern = Buffer(args[args.index('--buffer') + 1], lines_total)
@@ -99,7 +100,7 @@ def main():
         report.append('  window %d: PB6 %.6f +%.3f ms, %d half-steps, %d pulses; clock edges while PB6 was low before it: %d (the PD13 restore after a print, as stock 0x0202b5d4)' % (
             n, wd['on'], (wd.get('off', wd['on']) - wd['on']) * 1e3, wd['steps'], wd['strobes'], wd['clocks_off']))
     if expect_lines == 0 and strobes: problems.append('%d pulses in a run that must not print' % len(strobes))
-    if expect_lines and not strobes: problems.append('no strobe pulse at all')
+    if (expect_lines or least) and not strobes: problems.append('no strobe pulse at all')
     first_picture = True
     unit_us_all = []
     for w, lines in sorted(by_window.items()):
@@ -124,6 +125,7 @@ def main():
             per_line_units.append(sum(share(s['dots']) + base for q, s in group))
         partial = [l for l, g in lines.items() if len(g) != 2 * PASSES]
         if expect_lines is not None and lines_printed != expect_lines: problems.append('window %d: %d complete lines printed, %d expected' % (w, lines_printed, expect_lines))
+        if lines_printed < least: problems.append('window %d: %d complete lines printed, at least %d expected' % (w, lines_printed, least))
         report.append('  window %d print: %d complete lines%s; %d passes compared with the stock rule, %d differ; max %d units per line (cap %d); %d units = %.1f ms at the camera\'s 1.667 us per unit' % (
             w, lines_printed, (' + %d pulses of line %d (stopped inside it)' % (len(lines[partial[0]]), partial[0])) if partial else '', compared, mismatched,
             max(per_line_units), LINE_UNITS_MAX, sum(units_seen), sum(units_seen) * 5 / 3 / 1e3))

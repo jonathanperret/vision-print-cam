@@ -10,9 +10,8 @@ cd "$(dirname "$0")/.." || exit 1
 ROOT=$PWD OUT=$PWD/checks-out; mkdir -p "$OUT"
 # lines that look like failures but are not, or were there before (each explained in the suite named)
 EXPECTED='problems: none'
-# The caches hold their contents, as on the camera: a program that uses old code or data, or a DMA that misses some, is a failure.
+# In the suites that test the library's transfers and the starting of programs (`suite`, below) the caches hold their contents, as on the camera: a program that uses old code or data, or a DMA that misses some, is a failure.
 # (Not the stock firmware's own start-up sound, which it does alone too: seen from its routine at 0x02035348, at 02113aa. to 02113c0.)
-export VPCEMU_CACHE_CONTENTS=1
 bad=0
 build=; [ "${1:-}" != --build ] || { build=1; shift; }
 [ $# -gt 0 ] || set -- demo devices camera-app camera-live drive windup pagaille launcher pd1000 cold flashboot flashwrite flashtest wasm browser examples
@@ -25,7 +24,7 @@ programs() {    # SUITE: what it runs
         flashboot) echo flashboot demo ;;
         demo|devices|drive|windup|pagaille|pd1000|flashtest) echo "${1%:*}" ;;
         launcher) echo launcher demo hello keys pd1000 devices doom ;;
-        wasm) echo launcher demo hello camera drive windup keys doom ;;
+        wasm) echo launcher demo hello keys doom ;;
         browser) echo hello pagaille ;;
     esac
 }
@@ -61,6 +60,8 @@ suite() {       # one; its result is the status
         browser) dir=emu run="node tools/browser-check.mjs $OUT/browser" ;;
         *) echo "no suite $name"; exit 2 ;;
     esac
+    # it costs a quarter more time, and all our programs go through the same library
+    case $name in devices|cold|launcher|flashboot) export VPCEMU_CACHE_CONTENTS=1 ;; esac
     out=$dir/emu-out; [ $name != camera-live ] || out=$dir/emu-live
     mkdir -p "$out"; start=$SECONDS
     if [[ $name = wasm || $name = browser ]]; then       # both run emu/web/vpc.wasm

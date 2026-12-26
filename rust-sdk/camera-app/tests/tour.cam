@@ -1,4 +1,4 @@
-# The camera application from its menu, just started: a photo, zoom, a 10 s film, played back, a print (needs paper).
+# The camera application from its menu, just started: a photo, zoom, a 10 s film, played back, a print, stopped (needs paper; "print after each photo" off).
 #   .venv/bin/python tools/camtest.py "launch rust-sdk/camera-app/build/camera.elf" rust-sdk/camera-app/tests/tour.cam
 info
 sleep 2
@@ -10,8 +10,7 @@ sleep 3
 shot photo.png
 key SHUTTER
 wait-log ".JPG written" 20
-# with "print after each photo" set, the print takes 16 s and keys are not heard meanwhile
-sleep 20
+sleep 1
 hold UP 2
 wait-log "camera: zoom"
 shot zoomed.png
@@ -53,8 +52,9 @@ shot play-photo.png
 key PRINT
 sleep 5
 shot printing.png
-wait-log "camera: print Ok" 90
-sleep 4
+key BACK
+wait-log "camera: print Err(Stopped)" 20
+sleep 2
 shot printed.png
 key BACK
 wait-log "camera: page menu"

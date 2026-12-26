@@ -45,7 +45,7 @@ parcel, the row and 15 seconds. A marble leaves a vacuum dizzy for five seconds.
 | `core/tests/` | `cargo vpc test rust-sdk/windup/core` in the repository's folder: every crossing and shelf can be reached; each car taken, driven, backed up and left; a scripted driver's shifts; the traffic flows; the vacuums find a postman who stands still; random keys with overflow checks |
 | `host/` | plays a script of keys and writes pictures, on this machine |
 | `src/lib.rs` | the image: keys, screen, sound, sensors, printer through `../apx` |
-| `run_emu_checks.sh` | a portrait and a walk, and a printed sheet, in the emulator |
+| `run_emu_checks.sh` | a portrait and a walk, in the emulator |
 
 `cargo build` makes `build/windup.elf`, for the launcher or `cargo vpc run windup --camera`.
 

@@ -352,7 +352,7 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   A read of register 1 or 3 gives `65803200` and vector 0x20 at the next instruction, as **measured** (the traces of `0x100344` in `re/bootrom-hidden/history.jsonl`); 0 and 2, which
   read the same number, are **inferred** to do the same. This is not so for every number without a register: `0x0300` and `0x1c00` were read on the camera with no fault. So any
   other number the emulator does not know is storage, and the log names its first read and write.
-- **What the caches hold** ([cache.rs](core/src/cache.rs)): an option, `--cache-contents` or `VPCEMU_CACHE_CONTENTS=1` (`tools/checks.sh` uses it; a run takes
+- **What the caches hold** ([cache.rs](core/src/cache.rs)): an option, `--cache-contents` or `VPCEMU_CACHE_CONTENTS=1` (`tools/checks.sh` uses it for the suites that test transfers and the starting of programs; a run takes
   about 1.4 times as long; the time inside the emulator does not change, and the web page does without). Old instructions go on running until the cache is
   emptied, stores wait in the data cache, and a DMA sees the RAM. The log says `OLD CODE`, `OLD DATA` or `NOT WRITTEN BACK` where that matters.
   `--after-stock T` launches the program from the stock firmware's RAM and caches, T seconds after its power-on. Measured: sizes, a store loads its

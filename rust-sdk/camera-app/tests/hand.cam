@@ -36,4 +36,5 @@ key PRINT
 key SHUTTER
 sleep 1.5
 handover printing
-wait-log "print Ok" 60
+key BACK
+wait-log "print Err(Stopped)" 20

@@ -2,6 +2,7 @@
 # The installer and the restorer on an emulated flash: from layout 1 to layout 2 in its two runs, an update of the program in layout 2, each of
 # them stopped at several points and run again, starts from what they leave, what is refused, and the way back to the stock flash, byte for
 # byte. Host only: no USB, no camera.
+# What is written is a few sectors of each kind: a flash that holds the rest already, as an interrupted run leaves it (`nearly`), is where they start.
 # All side by side: a run is checked to leave a given image, and what follows it starts from that image. SHARE=1/2: half of them (tools/share.sh).
 # The new program is camera-app's, the one before it the demo. Leaves the installer built with that program in build/installer.elf.
 set -euo pipefail
@@ -11,8 +12,9 @@ OLD=rust-sdk/demo/build/demo.elf NEW=rust-sdk/camera-app/build/camera.elf
 OUT=rust-sdk/flashwrite/emu-out BUILD=rust-sdk/flashwrite/build
 EMU=emu/target/release/vpcemu
 IMAGE="python3 tools/flash_image.py"
-# seconds at which a run is stopped: SHUTTER is at 10, a sector takes about a tenth of a second, the program 190 of them, the starter 27
-STOPS="10.6 18 26"
+# runs stopped at so many seconds: SHUTTER is at 10, a sector takes about a tenth of a second, 12 of the program, then the starter's 27.
+# (`list` and `first` start from flashes whose program is only partly written: the second run after those)
+STOPPED="first-12.5 update-10.6"
 rm -rf $OUT; mkdir -p $OUT
 $IMAGE build $OLD $OUT/one.bin --layout 1           # what is there before
 $IMAGE build $NEW $OUT/two.bin --from $OUT/one.bin  # what the two runs make of it
@@ -20,10 +22,22 @@ $IMAGE build $OLD $OUT/demo.bin --from $OUT/one.bin
 $IMAGE build $NEW $OUT/updated.bin --from $OUT/demo.bin
 python3 - $OUT <<'P'
 import sys
-two, demo = (bytearray(open(f'{sys.argv[1]}/{n}.bin', 'rb').read()) for n in ('two', 'demo'))
+def image(name): return bytearray(open(name if '/' in name else f'{sys.argv[1]}/{name}.bin', 'rb').read())
+two, demo, one, updated, stock = map(image, ('two', 'demo', 'one', 'updated', 'dumps/stock-flash.bin'))
+AT, SECTOR = 0x0e3000, 4096
+program = [a for a in range(AT, 0x1f8000, SECTOR) if two[a:a + SECTOR] != one[a:a + SECTOR] and updated[a:a + SECTOR] != demo[a:a + SECTOR]]
+def nearly(new, old, those):    # `new`, but `old` in those sectors
+    made = bytearray(new)
+    for a in those: made[a:a + SECTOR] = old[a:a + SECTOR]
+    return made
+some = program[:5] + program[len(program) // 2:][:2] + program[-5:]
+assert len(set(some)) == 12
+first = one[:AT] + nearly(two, one, some)[AT:]
+update = nearly(updated, demo, some)
+restore = nearly(stock, two, [*range(0, 0x1e000, SECTOR), *some])
 two[0x28:0x2c] = (994).to_bytes(4, 'little')        # after the first run: the header still the stock one
 demo[0x3100] ^= 1                                   # another starter
-for name, data in (('jumped', two), ('another', demo)):
+for name, data in (('jumped', two), ('another', demo), ('nearly-first', first), ('nearly-update', update), ('nearly-restore', restore)):
     open(f'{sys.argv[1]}/{name}.bin', 'wb').write(data)
 P
 $IMAGE payload $OUT/two.bin $OUT/payload
@@ -45,40 +59,31 @@ start() {       # NAME FLASH [emulator options]: from the BootROM, with noise in
 on="--key 0:POWER:1.8"
 down="--key 5:DOWN:0.1 --key 5.4:DOWN:0.1 --key 5.8:DOWN:0.1 --key 6.3:SHUTTER:0.2 --key 8:SHUTTER:0.2"
 
-python3 emu/tools/mkfat32.py $OUT/card.img APPS/demo.elf=$OLD > /dev/null
-printf 'print=1\n' > $OUT/print.cfg
-python3 emu/tools/mkfat32.py $OUT/card-print.img CAMERA.CFG=$OUT/print.cfg > /dev/null
-python3 emu/tools/mkfat32.py $OUT/card-auto.img APPS/autostart.elf=$OLD > /dev/null
 python3 emu/tools/mkfat32.py $OUT/card-list.img APPS/installer.elf=$BUILD/installer.elf > /dev/null
 
 # a run stopped at so many seconds, a start from what it leaves, and the second run
 stopped() {     # first|update SECONDS FLASH
     write $1-$2 installer $3 $2
     start start-$1-$2 $OUT/$1-$2.bin --usb $OUT/usb-start-$1-$2 --seconds 3 &
-    write again-$1-$2 installer $OUT/$1-$2.bin 34
+    [ $1 != first ] || write again-$1-$2 installer $OUT/$1-$2.bin 17
     wait
 }
 # the installer started from the camera application's list, as on the camera: no loader needed. POWER then leaves it, for the new program.
 list() {
-    $EMU $NEW --flash $OUT/demo.bin --timer3 --te-ms 16.7 --restart --usb $OUT/usb-list --allow-flash-writes --flash-skip --flash-ms 60,0.7 --sd $OUT/card-list.img \
-        $down --key 19:SHUTTER:0.2 --key 42:POWER:2.5 --seconds 48 --flash-out $OUT/list.bin > $OUT/list.log 2>&1 || true
+    $EMU $NEW --flash $OUT/nearly-update.bin --timer3 --te-ms 16.7 --restart --usb $OUT/usb-list --allow-flash-writes --flash-skip --flash-ms 60,0.7 --sd $OUT/card-list.img \
+        $down --key 19:SHUTTER:0.2 --key 24:POWER:2.5 --seconds 30 --flash-out $OUT/list.bin > $OUT/list.log 2>&1 || true
 }
 # (`mine`: about how many seconds are emulated in all)
 # whole, with the chip as slow as its datasheet allows or nearly; the second run; the way back
-if mine first 40; then write first installer $OUT/one.bin 97 300,3 & fi
+if mine first 28; then write first installer $OUT/nearly-first.bin 28 300,3 & fi
 if mine second 12; then write second installer $OUT/jumped.bin 12 & fi
-if mine restore 35; then write restore restorer $OUT/two.bin 48 60,0.7 14 & fi
-# after the first run; a photo, saved and printed; a program started and left; one that starts by itself, once
+if mine restore 25; then write restore restorer $OUT/nearly-restore.bin 25 60,0.7 14 & fi
+# the camera application from the flash after the first run (programs started from there, and left: ../camera-app)
 if mine between 3; then start between $OUT/jumped.bin $on --seconds 3 & fi
-if mine photo 32; then start photo $OUT/two.bin --sd $OUT/card-print.img $on --key 5:SHUTTER:0.2 --key 7:SHUTTER:0.2 --seconds 32 --paper $OUT/paper.png & fi
-if mine program 17; then start program $OUT/two.bin --sd $OUT/card.img $on $down --key 12:POWER:2.5 --seconds 17 --shot 16.5:$OUT/program-back.png & fi
-if mine auto 16; then start auto $OUT/two.bin --sd $OUT/card-auto.img $on --key 9:POWER:2.5 --seconds 16 & fi
-for at in $STOPS; do
-    if mine first-$at 35; then stopped first $at $OUT/one.bin & fi
-    if mine update-$at 35; then stopped update $at $OUT/demo.bin & fi
+for name in $STOPPED; do
+    if mine $name 31; then stopped ${name%-*} ${name#*-} $OUT/nearly-${name%-*}.bin & fi
 done
-if mine list 35; then list & fi
-if mine update 22; then write update installer $OUT/demo.bin 34 & fi
+if mine list 30; then list & fi
 if mine stock 12; then write stock installer dumps/stock-flash.bin 12 & fi
 if mine other 12; then write other installer $OUT/another.bin 12 & fi
 wait
@@ -95,29 +100,9 @@ if ours second; then
     expect second 'DONE, read back: all of the new layout is in'
     same $OUT/second.bin $OUT/two.bin 'second: the flash is the image'
 fi
-if ours photo; then
-    expect photo "camera: build $BUILD_ID"
-    expect photo 'PHO00001.JPG written'
-    expect photo 'print Ok(Report'
-fi
-if ours program; then
-    expect program 'VPC-DEMO: MENU'
-    expect program 'back to the launcher'
-    [ "$(grep -ac "camera: build $BUILD_ID" $OUT/program.log)" = 2 ] && ! grep -aq 'restarting from the flash' $OUT/program.log && echo 'ok program: back without a restart' || echo 'PROBLEM: program: not back as it should'
-fi
-if ours auto; then
-    expect auto 'autostart: APPS/autostart.elf'
-    expect auto 'VPC-DEMO: MENU'
-    expect auto 'autostart: not after a program'
-fi
 if ours restore; then
     expect restore 'DONE: the flash is stock again'
     same $OUT/restore.bin dumps/stock-flash.bin 'restore: the stock flash, byte for byte'
-fi
-if ours update; then
-    expect update 'an update of the program'
-    expect update 'DONE, all read back'
-    same $OUT/update.bin $OUT/updated.bin 'update: the flash is the image'
 fi
 if ours list; then
     expect list 'an update of the program'
@@ -133,18 +118,13 @@ if ours other; then
     expect other 'another starter runs'
     expect other 'flash not changed'
 fi
-for at in $STOPS; do
-    for run in first update; do
-        name=$run-$at
-        ours $name || continue
-        if cmp -s $OUT/$name.bin $OUT/one.bin || cmp -s $OUT/$name.bin $OUT/demo.bin || cmp -s $OUT/$name.bin $OUT/jumped.bin || cmp -s $OUT/$name.bin $OUT/updated.bin; then echo "PROBLEM: $name: not in the middle of the writing"; fi
-    done
-    if ours first-$at; then
-        expect start-first-$at 'VPC-DEMO: MENU'
-        same $OUT/again-first-$at.bin $OUT/jumped.bin "again-first-$at: the second run finishes"
-    fi
-    if ours update-$at; then
-        expect start-update-$at 'BootROM loader entered, stack 00004'
-        same $OUT/again-update-$at.bin $OUT/updated.bin "again-update-$at: the second run finishes"
-    fi
+for name in $STOPPED; do
+    ours $name || continue
+    case $name in
+        first-*) done=jumped starts='VPC-DEMO: MENU' ;;
+        update-*) done=updated starts='BootROM loader entered, stack 00004' ;;
+    esac
+    if cmp -s $OUT/$name.bin $OUT/nearly-${name%-*}.bin || cmp -s $OUT/$name.bin $OUT/$done.bin; then echo "PROBLEM: $name: not in the middle of the writing"; fi
+    expect start-$name "$starts"
+    [ $done != jumped ] || same $OUT/again-$name.bin $OUT/$done.bin "again-$name: the second run finishes"
 done

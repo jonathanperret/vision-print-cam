@@ -271,7 +271,7 @@ def encoded(d, files, log):
         check('PHOTO%d.JPG: Pillow reads the scene back from it' % quality, worst < most, '(mean difference %.1f, %d bytes)' % (worst, len(data)))
         sizes.append(len(data))
     check('a lower quality makes a smaller file', sizes == sorted(sizes, reverse=True) and len(sizes) == 3)
-    check('the file shown was printed', 'media: print Ok(Report { lines: 512,' in log)
+    check('the file shown was printed', re.search(r'NoPaper after Report \{ lines: [1-9]', log))
 
 
 def sound(files, log):

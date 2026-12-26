@@ -34,7 +34,7 @@ CIRCUIT, ENGIN (those that can go there), NIVEAU, GAZ. PRINT held a second over 
 | `core/tests/` | `cargo vpc test rust-sdk/pagaille/core` in the top folder: every vehicle gets round every circuit, six finish together, a whole cup, eight times six minutes of random keys with overflow checks, the road stays clear of itself and of the edge, the lines fit their box |
 | `host/` | plays a script of keys and writes pictures on this machine; `pagaille-host laps`: lap times of all vehicles on all circuits |
 | `src/lib.rs` | the image: keys, screen, sound, printer through `../apx` |
-| `run_emu_checks.sh`, `tools/profile.sh` | prints a diploma and drives a few seconds in the emulator; where the time goes |
+| `run_emu_checks.sh`, `tools/profile.sh` | prints the start of a diploma and drives a few seconds in the emulator; where the time goes |
 
 How it works: the land is 64 x 64 cells of 10 m, two flat triangles each, drawn from far to near up to 170 m without a depth buffer. The road is
 cut along those triangles when the circuit is loaded, so that it lies on them exactly and each piece is drawn with its cell. So are the vehicles, with the cell three

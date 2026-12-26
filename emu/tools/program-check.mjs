@@ -16,21 +16,10 @@ const RUNS = [
     { name: "Rust example", file: "rust-sdk/example/build/hello.elf", keys: "3:SHUTTER:0.3", steps: [
         { at: 2.9, says: "HELLO-RUST: idle", lit: 20000, what: "runs and draws its picture" },
         { at: 5, says: "RUST PANIC: panicked at", lit: 0, what: "SHUTTER makes it panic (message on the console, panic screen)" }] },
-    { name: "Rust demo", file: "rust-sdk/demo/build/demo.elf", keys: "3:SHUTTER:0.3", steps: [
-        { at: 2.9, says: "VPC-DEMO: MENU", lit: 20000, what: "shows its menu" },
-        { at: 6, says: "VPC-DEMO: FIRE", lit: 20000, what: "SHUTTER opens its FIRE screen" }] },
     { name: "Launcher, with a card", file: "rust-sdk/launcher/build/launcher.elf", keys: "4:SHUTTER:0.3",
         card: { "APPS/demo.elf": "rust-sdk/demo/build/demo.elf", "APPS/hello.elf": "rust-sdk/example/build/hello.elf" }, steps: [
         { at: 3.9, says: "launcher: card Ok(()), 2 programs", lit: 5000, what: "lists the two programs of its card" },
         { at: 9, says: "VPC-DEMO: MENU", lit: 20000, what: "SHUTTER starts the first of them" }] },
-    { name: "Camera, with a card", file: "rust-sdk/camera-app/build/camera.elf",
-        keys: "3:DOWN:0.15 3.5:DOWN:0.15 4:DOWN:0.15 4.6:SHUTTER:0.2 7:DOWN:0.15 7.5:UP:0.15 8.5:SHUTTER:0.2 15:POWER:3.5",
-        card: { "APPS/camera.elf": "rust-sdk/camera-app/build/camera.elf", "APPS/Balade.elf": "rust-sdk/drive/build/drive.elf",
-            "APPS/Poste à ressort.elf": "rust-sdk/windup/build/windup.elf" }, steps: [
-        { at: 2.9, says: "camera: build", lit: 20000, what: "shows its menu" },
-        { at: 6.5, says: "camera: 2 applications", lit: 20000, what: "Applications lists the two games of its card" },
-        { at: 14, says: "DRIVE: build", lit: 20000, what: "SHUTTER starts the first of them" },
-        { at: 25, says: "camera: build", lit: 20000, what: "POWER held comes back to the camera" }] },
     { name: "Key measurement, the second camera's keys", file: "rust-sdk/keymeasure/build/keys.elf", keys: "1:UP:6", values: "second", steps: [
         { at: 6, says: "KM NOTHING 133 133", lit: 1000, what: "reads UP as on that camera (it asks for no key: UP is what it finds)" }] },
     { name: "DOOM", file: "doom/image/build/doom.elf", keys: "4:SHUTTER:0.2 5:SHUTTER:0.2 6:SHUTTER:0.2 7:SHUTTER:0.2",

@@ -48,7 +48,7 @@ The values of key pairs were measured on the camera (`re/keys/README.md`).
 | `tools/gen_city.py` | writes the town; `--map FILE.png` draws a plan |
 | `host/` | plays a script of keys and writes pictures, on this machine |
 | `src/lib.rs` | the image: keys, screen, sound, printer through `../apx` |
-| `run_emu_checks.sh` | prints the postcard and drives a few seconds in the emulator |
+| `run_emu_checks.sh` | prints the start of the postcard and drives a few seconds in the emulator |
 | `tools/fps.sh`, `tools/profile.sh` | frame times, and where they go |
 
 `cargo build` makes `build/drive.elf`, for the launcher or `cargo vpc run drive --camera`.

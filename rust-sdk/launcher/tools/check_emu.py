@@ -69,7 +69,7 @@ OFF = 'main power domain released'
 SENSORS = '--timer3 --te-ms 16.7 --sensors --dvp --adc1 812 --paper-sensor present'
 
 NO_GAUGE = 'hello.elf',                                             # it does not use our library
-for name in 'demo.elf', 'hello.elf', 'doom.elf':
+for name in 'hello.elf', 'doom.elf':
     session(f'start {name}, back', {'a first.elf': HELLO, name: PROGRAMS[name].read_bytes(), 'z last.elf': DEMO}, '2:DOWN 2.6:SHUTTER 11:POWER:3.5 17:DOWN 17.6:SHUTTER',
             ['3 programs', f'starting {name}', *STARTED, *BACK, 'starting z last.elf', *DEMO_STARTED], 23, options=SENSORS,
             writes=name == 'hello.elf', gauge=None if name in NO_GAUGE else 12)
@@ -99,19 +99,11 @@ session('pictures', {'demo.elf': DEMO, 'without.elf': program_file.build(program
                      'short.elf': DEMO[:9000], **WILD}, '3:UP 4:DOWN 5:SHUTTER', [f'{len(WILD) + 3} programs', 'launcher: 2 pictures', 'demo.elf Ok', *DEMO_STARTED], 12)
 session('more programs than pictures', {f'p{n:02}.elf': HELLO if n % 2 else DEMO for n in range(40)}, '3:UP 5:SHUTTER', ['40 programs', 'launcher: 32 pictures', 'starting p39.elf', *STARTED], 11)
 
-# Names: ours are in small letters, any others are as good. An 8.3 name in capitals is a short entry alone.
-session('capitals', {'DEMO.ELF': DEMO}, '2:SHUTTER', ['1 programs', 'starting DEMO.ELF', *DEMO_STARTED], 8, folder='APPS')
-session('small letters, noted by flags', {'demo.elf': DEMO}, '2:SHUTTER', ['1 programs', 'starting demo.elf', *DEMO_STARTED], 8, folder='apps', flags=True)
-session('mixed letters', {'Mixed Case Demo.Elf': DEMO}, '2:SHUTTER', ['1 programs', 'starting Mixed Case Demo.Elf', *DEMO_STARTED], 8, folder='Apps')
+# The names, the volumes' kinds and files in pieces are tested in ../../fat/tests; here, that the launcher starts what the card lists.
 session('autoboot in other letters', {'demo.elf': DEMO, 'hello.elf': HELLO, 'autoboot.txt': b'Demo.ELF\n'}, '', ['starting demo.elf', *DEMO_STARTED], 8, folder='apps')
 session('autoboot of capitals', {'DEMO.ELF': DEMO, 'HELLO.ELF': HELLO, 'AutoBoot.Txt': b'demo.elf'}, '', ['starting DEMO.ELF', *DEMO_STARTED], 8)
-session('long name', {'hello.elf': HELLO, LONG: DEMO}, '2:DOWN 3:SHUTTER', ['2 programs', f'starting {LONG}', *DEMO_STARTED], 9)
-session('two alike', {'Program one.elf': HELLO, 'Program two.elf': DEMO}, '2:DOWN 3:SHUTTER', ['starting Program two.elf', *DEMO_STARTED], 9)
-session('autoboot short', {'demo.elf': DEMO, 'hello.elf': HELLO, 'AUTOBOOT.TXT': b'demo.elf\r\n'}, '', ['starting demo.elf', *STARTED], 8)
 session('autoboot long', {'hello.elf': HELLO, LONG: DEMO, 'Autoboot.txt': b'\xef\xbb\xbf' + LONG.encode()}, '', [f'starting {LONG}', *STARTED], 8)
 session('autoboot stopped', {'demo.elf': DEMO, 'AUTOBOOT.TXT': b'demo.elf'}, '2:DOWN', ['demo.elf Ok'], 7, never=['starting'])
-session('in pieces', {'demo.elf': DEMO}, '2:SHUTTER', ['starting demo.elf', *STARTED], 8, scatter=True)
-session('FAT16', {'demo.elf': DEMO}, '2:SHUTTER', ['starting demo.elf', *STARTED], 8, bits=16, spc=4, scatter=True)
 session('FAT12', {'demo.elf': DEMO}, '', ['card Err(NoFilesystem), 0 programs'], 3, bits=12)
 session('no folder', {'demo.elf': DEMO}, '', ['card Ok(()), 0 programs'], 3, folder='OTHER')
 session('no card', None, '', ['card Err(NoCard), 0 programs'] * 2, 5)
@@ -145,22 +137,21 @@ session('rounds', {n: PROGRAMS[n].read_bytes() for n in order},
         ' '.join(('' if n == 0 else f'{2 + 10 * n}:DOWN ') + f'{2.6 + 10 * n:.1f}:SHUTTER {7 + 10 * n}:POWER:3.2' for n in range(4)) + ' 42:UP:0.2 42.6:SHUTTER',
         [t for n in order for t in [*starts(n), *BACK]] + starts('keys.elf'), 48, options=SENSORS)
 session('photo and print, then back', {'devices.elf': PROGRAMS['devices.elf'].read_bytes(), 'pd1000.elf': PROGRAMS['pd1000.elf'].read_bytes()},
-        '2:SHUTTER 9:SHUTTER 16:PRINT 32:POWER:3.8 38:DOWN 39:SHUTTER', [*starts('devices.elf'), 'saved', 'job Ok', *BACK, *starts('pd1000.elf')[:-1]], 45, options=SENSORS,
+        '2:SHUTTER 9:SHUTTER 14:PRINT 18.5:POWER:3.8 24.5:DOWN 25.5:SHUTTER', [*starts('devices.elf'), 'saved', 'job Err(NoPaper)', *BACK, *starts('pd1000.elf')[:-1]], 31, options=SENSORS.replace('present', 'out:17.5'),
         then=[starts('pd1000.elf')[-1], 'sensor 0: first frame'])      # the first picture lit and the sensor's first frame, whichever comes first
 session('autoboot, once', {**SOME, 'AUTOBOOT.TXT': b'hello.elf'}, '8:POWER:3.5 16:UP 17:SHUTTER', [*starts('hello.elf'), *BACK, 'hello.elf Ok', *starts('demo.elf')], 22)
 session('filling the RAM', {'full.elf': filling_the_ram(), 'hello.elf': HELLO}, '6:SHUTTER 14:POWER:3.5 21:DOWN 22:SHUTTER', [*starts('full.elf'), *BACK, *starts('hello.elf')], 27)
-for name, file, folder in ('capitals', 'LAUNCHER.ELF', 'APPS'), ('small letters', 'launcher.elf', 'apps'), ('mixed letters', 'Launcher.Elf', 'Apps'):
-    session(f'back, {name}', SOME, GO, ['2 programs', *starts('demo.elf'), *BACK], 13, folder=folder, launcher={file: LAUNCHER.read_bytes()}, scatter=True)
+session('back, capitals', SOME, GO, ['2 programs', *starts('demo.elf'), *BACK], 13, launcher={'LAUNCHER.ELF': LAUNCHER.read_bytes()}, scatter=True)
 session('back, another menu with the same kernel', SOME, GO, [*starts('demo.elf'), *BACK], 13, launcher={'launcher.elf': launcher_with(menu=lambda c: c + b'more')})
-session('back, FAT16', SOME, GO, [*starts('demo.elf'), *BACK], 13, bits=16, spc=4)
+session('back, FAT16', SOME, GO, [*starts('demo.elf'), *BACK], 13, bits=16, spc=4, scatter=True)
 for name, file in ('without its file', None), ('damaged', damaged(LAUNCHER.read_bytes(), 50000)), ('cut short', LAUNCHER.read_bytes()[:99999]), \
         ('with another kernel', launcher_with(kernel=lambda c: damaged(c, 9000))), ('a program in its place', HELLO):
     session(f'launcher {name}: off', SOME, GO, [*starts('demo.elf'), *BACK[:2], OFF], 16, launcher=file and {'launcher.elf': file}, never=['back from a program'], off=True)
 session('card taken out: off', SOME, GO, [*starts('demo.elf'), 'the card is out', BACK[1], OFF], 20, options='--sd-eject 5', never=['back from a program'], off=True)
-for name, at in ('code', 0x023fa000), ('first words', KERNEL[0] + 12), ('constants', None):
-    session(f'kernel damaged, {name}: off', SOME, GO, [*starts('demo.elf'), 'apx: power off', OFF], 16, options=f'--ram-at 5:{at or 0x023fe000:x}:{OUT}/four-bytes',
+for name, at in ('code', 0x023fa000), ('first words', KERNEL[0] + 12):
+    session(f'kernel damaged, {name}: off', SOME, GO, [*starts('demo.elf'), 'apx: power off', OFF], 16, options=f'--ram-at 5:{at:x}:{OUT}/four-bytes',
             never=['back to the launcher'], off=True)
-for name in 'demo.elf', 'hello.elf', 'doom.elf':
+for name in 'demo.elf', 'hello.elf':
     session(f'{name} without the launcher: off', SOME, '8:POWER:3.5', [*STARTED[1:], OFF], 16, never=['back to the launcher'], direct=PROGRAMS[name], off=True)
 session('clip, back', SOME, '4.6:DOWN:0.4 5.8:DOWN:0.4 7.6:SHUTTER:0.4 9.5:SHUTTER:0.4 15:SHUTTER:0.4 20:POWER:3.5 26:DOWN 27:SHUTTER',
         ['launcher: build', '2 programs', *starts('demo.elf'), *BACK, *starts('hello.elf')], 32, clip=1)

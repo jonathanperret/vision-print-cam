@@ -168,7 +168,7 @@ The program's own code is built for size (`Cargo.toml`), `apx` for speed: 781,78
 
 ## Building and checking
 
-`cargo build` here (or `cargo vpc build camera` in the repository's folder), then `./run_emu_checks.sh`: some forty emulator sessions (and `./run_live_checks.sh`: the card as a disk all the while), and the printed page compared with what the
+`cargo build` here (or `cargo vpc build camera` in the repository's folder), then `./run_emu_checks.sh`: some thirty-five emulator sessions (and `./run_live_checks.sh`: the card as a disk all the while), and the printed page compared with what the
 print head got. No flash driver is linked.
 
 The menu and the settings have their own look (`src/theme.rs`): bright tiles on cream, with smooth drawings of our own

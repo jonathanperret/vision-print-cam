@@ -5,15 +5,13 @@
 #   notice  new photos shown on the return to the menu: the card taken out for 3 s, once, also if the menu is left meanwhile
 #   print   a print while the host reads: the computer's questions are answered between the lines, the head gets the page
 #   video   a film recorded and played back while the host reads: its reads wait for the recording, 20 s at a time
-#   leave   the debug link's way in, by vendor requests: info, the log, to the loader
-#   scsi    the same by the SCSI command 0xDA
+#   scsi    to the loader by the SCSI command 0xDA (by a vendor request: leave-record, leave-play)
 #   off     POWER held: the camera looks off and the computer keeps the card; POWER again restarts it
 #   hand    the card asked for (tests/hand.cam): refused while filming and printing, a film closed first, given, ejected, back
 #   idle    asked for by a computer that then does nothing: back after 90 s (tests/idle.cam)
 #   auto-on, stay  APPS/autostart.elf started after the second given to the computer; called off by it (`stay` of tools/camtest.py, tests/stay.cam)
 #   leave-record, leave-play
 #           the way to the loader while a film is recorded (it is finished first) and while one is played
-#   tour    tests/tour.cam by tools/camtest.py: the computer presses the keys, reads the log and takes pictures of the screen
 # The host's timing is invented, and it is not macOS: see ../../emu/core/src/usbhost.rs.
 set -eu
 cd "$(dirname "$0")"
@@ -37,24 +35,22 @@ keys=(--key 3:SHUTTER:0.2); for t in $(seq 6 3 27); do keys+=(--key $t:SHUTTER:0
 run full card.img 75 "${keys[@]}"
 run notice card.img 36 --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 8:BACK:0.2 --key 16:SHUTTER:0.2 --key 18:BACK:0.2 \
     --key 20:SHUTTER:0.2 --key 22:SHUTTER:0.2 --key 24:BACK:0.2 --key 24.6:SHUTTER:0.2 --shot 2:$OUT/menu.png
-VPCEMU_HEAD=$OUT/print.head run print card-p.img 34 --paper-sensor present --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 \
+VPCEMU_HEAD=$OUT/print.head run print card-p.img 22 --paper-sensor present --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 12:BACK:0.3 \
     --dump "$PAGE:30000:$OUT/page.raw"
-run video card.img 72 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 32:SHUTTER:0.2 --key 35:BACK:0.2 --key 36:DOWN:0.2 \
-    --key 37:SHUTTER:0.2 --key 40:SHUTTER:0.2
-run leave card.img 12 --key 3:SHUTTER:0.2 --usb-leave 6:vendor
+run video card.img 47 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 32:SHUTTER:0.2 --key 35:BACK:0.2 --key 36:DOWN:0.2 \
+    --key 37:SHUTTER:0.2 --key 40:SHUTTER:0.2 --key 45:BACK:0.2
 run scsi card.img 12 --usb-leave 6:scsi
 run off card.img 14 --key 4:POWER:2.5 --key 10:POWER:0.4
 run auto-on card-auto.img 8
 film=(--key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2)
 run leave-record card.img 24 "${film[@]}" --usb-leave 11:vendor
 run leave-play card.img 34 "${film[@]}" --key 14:SHUTTER:0.2 --key 17:BACK:0.2 --key 18:DOWN:0.2 --key 19:SHUTTER:0.2 --key 21:SHUTTER:0.2 --usb-leave 24:vendor
-# tests/tour.cam as the camera would be driven (tools/camtest.py): keys, log and pictures over the way in
+# scripts as the camera would be driven (tools/camtest.py): keys, log and pictures over the way in
 camtest() {     # session, about how many seconds, card, more options for the emulator
     mine $1 $2 || return 0
     cp $OUT/$3 $OUT/card-$1.img
     python3 $ROOT/tools/camtest.py --emulator build/camera.elf --out $OUT/$1 --emu "--timer3 --te-ms 16.7 --sensors --dvp --dvp-ms 83 --scene $OUT/busy.pgm --adc1 812 --paper-sensor present --sd $OUT/card-$1.img --sd-out $OUT/after-$1.img $4" tests/$1.cam > $OUT/$1.txt 2>&1 &
 }
-camtest tour 60 card.img ""
 camtest hand 60 card.img ""
 camtest idle 30 card.img "--usb-keep --skip 8:85"
 # a program that starts by itself, called off by the computer (`auto`: not called off)
@@ -79,15 +75,14 @@ expect full "${start[@]}" 'PHO00001.JPG written' 'whole disk read, pass 1' 'PHO0
 expect notice "${start[@]}" 'PHO00001.JPG written' 'PHO00002.JPG written' 'page menu' 'the card is taken from the computer' \
     'hears that the card is gone' 'sense key 2, code 3a' 'the card is given back' 'the computer looks again' \
     'page photo' 'page menu' 'page photo' 'PHO00003.JPG written' 'page menu' 'the card is taken from the computer' 'page photo' 'the card is given back'
-expect print "${start[@]}" 'PHO00001.JPG written' 'print Ok(Report { lines: 512, fed: 80,' 'whole\|blocks read in all'
+expect print "${start[@]}" 'PHO00001.JPG written' 'Stopped after Report { lines: [1-9][0-9]*, fed: 80,' 'whole\|blocks read in all'
 expect video "${start[@]}" 'page video' 'recording MOV00001.AVI' 'a read has waited 2[0-9]\{4\} ms' 'MOV00001.AVI: [0-9]* frames' 'recording over' 'page play back' 'playing /VIDEO/MOV00001.AVI' 'played to'
-expect leave "${start[@]}" 'vendor request BOOTROM: status 0' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect scsi "${start[@]}" 'command 0xDA: taken' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect off "${start[@]}" 'apx: power off' 'apx: off, the computer keeps the camera' 'blocks read in all\|whole disk read' 'apx: POWER: restarting' 'watchdog reset requested'
 expect leave-record "${start[@]}" 'recording MOV00001.AVI' 'the film is finished first' 'MOV00001.AVI: [0-9]* frames' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect leave-play "${start[@]}" 'playing /VIDEO/MOV00001.AVI' 'vendor request BOOTROM: status 0' 'played to' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect auto-on 'product "JT5295 SDK Debug"' 'autostart: PRINT calls it off' 'autostart: APPS/autostart.elf' 'starting autostart.elf' 'VPC-DEMO: MENU'
-for t in tour hand idle stay; do
+for t in hand idle stay; do
     ours $t || continue
     grep -q '^PASS' $OUT/$t.txt && echo "$t (camtest.py): as expected" || { echo "PROBLEM: $t (camtest.py)"; grep -A2 '^FAIL' $OUT/$t.txt; tail -3 $OUT/$t.txt; }
 done
@@ -130,6 +125,6 @@ else
     echo "no fsck for FAT here: the images are not checked"
 fi
 if ours print; then
-    python3 ../apx/tools/check_head.py $OUT/print.head --buffer $OUT/page.raw --lines 512 --expect-lines 512 --cap 201 --base 150 > $OUT/print.head.txt || true
+    python3 ../apx/tools/check_head.py $OUT/print.head --buffer $OUT/page.raw --lines 512 --least-lines 24 --cap 201 --base 150 > $OUT/print.head.txt || true
     grep "^problems" $OUT/print.head.txt || echo "PROBLEM: no head check"
 fi

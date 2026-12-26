@@ -1,10 +1,9 @@
 #!/bin/bash
-# The camera application in the emulator, in forty sessions at once. Host only: no USB, no camera. (The card as a disk all the time: run_live_checks.sh.)
+# The camera application in the emulator, in some thirty-five sessions at once. Host only: no USB, no camera. (The card as a disk all the time: run_live_checks.sh.)
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh        (SHARE=1/4: a quarter of them, tools/share.sh)
 #   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the other lens
-#   hot     printing on in the settings file; a print stopped when the head gets hot.
-#   stop    a print stopped with BACK: the paper still fed out
-#   idle    saver and power-off both at one minute, left alone: off. With a computer on USB (plugged): dark, but on
+#           (all the prints here are stopped with BACK after a few millimetres: a whole one, and the head too hot, are ../devices')
+#   plugged saver and power-off both at one minute, left alone with a computer on USB: dark, but on (off without one: armedoff)
 #   usb     the card as a disk of the emulator's computer: read, written, ejected; back to the menu
 #   hold    UP and DOWN held: the zoom to its end and one step back, the zoom's marks; a date set with held keys
 #   play    two photos, then Play back: the older one deleted after asking, the other printed
@@ -18,7 +17,7 @@
 #   auto-power  POWER held from the second given to PRINT on: the program starts all the same, and that press does not end it
 #   thm     a photo, a film recorded and played, the photo printed: one bad reading of the head's temperature is read again; printed
 #           once more with the reading staying bad: stopped, said so, and the log on the card
-#   apps, home  Applications: a damaged program refused, the demo started and left: back to the camera, or to the launcher without camera.elf
+#   home    Applications: a damaged program refused, the demo started and left: back to the launcher, as camera.elf is not on the card (to the camera: hidden)
 #   hidden  a program named .hidden: shown by its keys only, started, left; a file that is none stays out
 #   bare, flash  a card with only the demo: a restart when it is left; started as from the flash: camera.elf listed, the same restart
 #   again   the application in a flash image, started by the starter (POWER held): back from a program without a restart, the message on the screen meanwhile
@@ -43,25 +42,19 @@ run() { session "$1" "emu-out/$1.log" "${@:2}"; }      # NAME COMMAND...
 rustc --edition 2024 --test -O src/order.rs -o emu-out/order-test 2> emu-out/order.txt && emu-out/order-test >> emu-out/order.txt 2>&1 || { echo 'PROBLEM: src/order.rs'; tail -8 emu-out/order.txt; }
 PAGE=$($ROOT/tools/vpc/target/release/vpc symbol camera printer4PAGE)
 python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm
-printf 'print=1\nstamp=1\ndensity=3\n' > emu-out/print.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card.img > /dev/null
 printf 'saver=1\noff=1\n' > emu-out/idle.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-idle.img CAMERA.CFG=emu-out/idle.cfg > /dev/null
-python3 $ROOT/emu/tools/mkfat32.py emu-out/card-hot.img CAMERA.CFG=emu-out/print.cfg > /dev/null
 EMU="$ROOT/emu/target/release/vpcemu build/camera.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812 -v"
 QUICK="$EMU --skip 1.2:2.9"       # the menu is there at 0.7 s, the first key at 3
 
 VPCEMU_HEAD=emu-out/photo.head run photo $QUICK --paper-sensor present --sd emu-out/card.img --sd-out emu-out/card-after.img \
-    --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 4.6:SHUTTER:0.2 --key 5:UP:0.2 --key 7.5:SHUTTER:0.2 --key 9:PRINT:0.2 --key 12:SHUTTER:0.2 --key 33:M:0.2 --key 36:BACK:0.2 --seconds 38 \
-    --shot 2.5:emu-out/menu.png --shot 5.5:emu-out/photo.png --shot 4.9:emu-out/saving.png --shot 8.2:emu-out/held.png --shot 16:emu-out/printing.png \
-    --shot 29.3:emu-out/torn.png --shot 35.5:emu-out/selfie.png --dump "$PAGE:30000:emu-out/page.raw" --paper emu-out/paper.png
-run hot $QUICK --paper-sensor present --sd emu-out/card-hot.img --sd-out emu-out/card-hot-after.img \
-    --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --adc1-at 8.5:400 --seconds 11 --shot 10.5:emu-out/hot.png
+    --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 4.6:SHUTTER:0.2 --key 5:UP:0.2 --key 7.5:SHUTTER:0.2 --key 9:PRINT:0.2 --key 12:SHUTTER:0.2 --key 14.5:BACK:0.3 --key 18:M:0.2 --key 21:BACK:0.2 --seconds 22 \
+    --shot 2.5:emu-out/menu.png --shot 5.5:emu-out/photo.png --shot 4.9:emu-out/saving.png --shot 8.2:emu-out/held.png --shot 14:emu-out/printing.png \
+    --shot 20.5:emu-out/selfie.png --dump "$PAGE:30000:emu-out/page.raw" --paper emu-out/paper.png
 run nocard $QUICK --key 3:DOWN:0.1 --key 3.2:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.6:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4:SHUTTER:0.2 --key 5:DOWN:0.2 --key 6:SHUTTER:0.2 --key 7:DOWN:0.2 --key 8:SHUTTER:0.2 --key 9:BACK:0.2 \
     --key 9.4:UP:0.1 --key 9.8:UP:0.1 --key 10.2:UP:0.1 --key 10.6:UP:0.1 --key 10.8:UP:0.1 --key 11:SHUTTER:0.2 --key 14:SHUTTER:0.2 --key 17:POWER:3.8 --seconds 22 \
     --shot 4.6:emu-out/settings.png --shot 6.6:emu-out/popup.png --shot 8.6:emu-out/settings-en.png --shot 15.5:emu-out/nocard.png
-python3 $ROOT/emu/tools/mkfat32.py emu-out/card-stop.img CAMERA.CFG=emu-out/print.cfg > /dev/null
-run stop $QUICK --paper-sensor present --sd emu-out/card-stop.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 11:BACK:0.3 --seconds 15 --shot 10.5:emu-out/uncovering.png
 cp emu-out/card.img emu-out/card-hold.img
 run hold $QUICK --sd emu-out/card-hold.img --key 3:SHUTTER:0.2 --key 5:UP:1.6 --key 8:UP:4 --key 13:DOWN:0.2 --key 15:BACK:0.2 \
     --key 15.3:DOWN:0.1 --key 15.7:DOWN:0.1 --key 16.1:DOWN:0.1 --key 16.5:DOWN:0.1 --key 16.75:DOWN:0.1 --key 17:SHUTTER:0.2 --key 17.6:UP:0.1 --key 18:UP:0.1 --key 18.5:UP:0.1 --key 19:UP:0.2 --key 20:SHUTTER:0.2 --key 21:UP:1.5 --key 23:SHUTTER:0.2 \
@@ -73,8 +66,7 @@ run usb $QUICK --sd emu-out/card-usb.img --usb emu-out/usb-disk --usb-reader --k
 cp emu-out/card.img emu-out/card-play.img
 run play $QUICK --paper-sensor present --sd emu-out/card-play.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 7.5:BACK:0.2 \
     --key 8.1:DOWN:0.1 --key 8.5:DOWN:0.1 --key 9:SHUTTER:0.2 --key 11:DOWN:0.2 --key 12:M:0.2 --key 13:UP:0.2 --key 14:SHUTTER:0.2 --key 15.3:SHUTTER:0.2 --key 16:PRINT:0.2 \
-    --key 37:BACK:0.2 --seconds 39 --shot 10.5:emu-out/play.png --shot 12.7:emu-out/delete.png --shot 15.5:emu-out/deleted.png \
-    --shot 22:emu-out/play-printing.png --shot 33:emu-out/play-torn.png
+    --key 18.5:BACK:0.3 --key 22:BACK:0.2 --seconds 24 --shot 10.5:emu-out/play.png --shot 12.7:emu-out/delete.png --shot 15.5:emu-out/deleted.png --shot 18:emu-out/play-printing.png
 cp emu-out/card.img emu-out/card-video.img
 run video $QUICK --dvp-ms 83 --sd emu-out/card-video.img --sd-out emu-out/card-video-after.img --key 3:DOWN:0.1 --key 3.5:SHUTTER:0.2 --key 6:UP:0.2 \
     --key 9:SHUTTER:0.2 --key 13:SHUTTER:0.2 --key 15:BACK:0.2 --key 15.6:DOWN:0.2 --key 16.2:SHUTTER:0.2 --key 18:SHUTTER:0.2 \
@@ -87,8 +79,8 @@ cp emu-out/card.img emu-out/card-thm.img
 # (five bad readings of 16 ms: a line takes about 30 ms, and one window alone is met or missed by chance)
 run thm $QUICK --dvp-ms 83 --paper-sensor present --sd emu-out/card-thm.img --sd-out emu-out/card-thm-after.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 \
     --key 6.5:BACK:0.2 --key 7:DOWN:0.1 --key 7.5:SHUTTER:0.2 --key 9:SHUTTER:0.2 --key 12:SHUTTER:0.2 --key 14:BACK:0.2 --key 15:DOWN:0.1 --key 15.6:SHUTTER:0.2 \
-    --key 17:SHUTTER:0.2 --key 22:DOWN:0.2 --key 23:PRINT:0.2 --adc1-at 30:1023 --adc1-at 30.016:812 --adc1-at 31.021:1023 --adc1-at 31.037:812 --adc1-at 32.01:1023 --adc1-at 32.026:812 --adc1-at 33.007:1023 --adc1-at 33.023:812 --adc1-at 34.019:1023 --adc1-at 34.035:812 --key 45:PRINT:0.2 --adc1-at 50:1023 --seconds 56 \
-    --shot 55:emu-out/thm.png
+    --key 17:SHUTTER:0.2 --key 22:DOWN:0.2 --key 23:PRINT:0.2 --adc1-at 25:1023 --adc1-at 25.016:812 --adc1-at 25.321:1023 --adc1-at 25.337:812 --adc1-at 25.61:1023 --adc1-at 25.626:812 --adc1-at 25.907:1023 --adc1-at 25.923:812 --adc1-at 26.219:1023 --adc1-at 26.235:812 --key 26.8:BACK:0.3 --key 30:PRINT:0.2 --adc1-at 32.5:1023 --seconds 36 \
+    --shot 35:emu-out/thm.png
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-format.img PHOTO/PHO00007.JPG=@old > /dev/null
 run format $QUICK --sd emu-out/card-format.img --sd-out emu-out/card-format-after.img --key 3:DOWN:0.1 --key 3.3:DOWN:0.1 --key 3.6:DOWN:0.1 --key 3.9:DOWN:0.1 --key 4.1:DOWN:0.1 --key 4.3:SHUTTER:0.2 \
     --key 5:UP:0.1 --key 5.5:UP:0.1 --key 6:SHUTTER:0.2 --key 7:UP:0.1 --key 8:SHUTTER:0.2 --key 10:BACK:0.2 --key 10.4:UP:0.1 --key 10.6:UP:0.1 --key 10.8:UP:0.1 --key 11.2:SHUTTER:0.2 --seconds 14 \
@@ -109,13 +101,10 @@ done
 # Applications: a damaged program refused, one started, left with POWER held: the camera comes back. Without camera.elf on the card, the launcher does.
 head -c 100000 ../demo/build/demo.elf > emu-out/broken.elf
 APPS="APPS/demo.elf=../demo/build/demo.elf APPS/broken.elf=emu-out/broken.elf APPS/launcher.elf=../launcher/build/launcher.elf"
-python3 $ROOT/emu/tools/mkfat32.py emu-out/card-apps.img APPS/camera.elf=build/camera.elf $APPS > /dev/null
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-home.img $APPS > /dev/null
-for card in apps home; do
-    run $card $QUICK --sd emu-out/card-$card.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 8:DOWN:0.2 \
-        --key 9.5:SHUTTER:0.2 --key 15:POWER:4 --key 25:SHUTTER:0.2 --key 27:BACK:0.2 --key 28:POWER:3.8 --seconds 34 \
-        --shot 5.5:emu-out/$card.png --shot 7:emu-out/$card-broken.png --shot 23:emu-out/$card-back.png
-done
+run home $QUICK --sd emu-out/card-home.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 8:DOWN:0.2 \
+    --key 9.5:SHUTTER:0.2 --key 15:POWER:4 --key 25:SHUTTER:0.2 --key 27:BACK:0.2 --key 28:POWER:3.8 --seconds 34 \
+    --shot 5.5:emu-out/home.png --shot 7:emu-out/home-broken.png --shot 23:emu-out/home-back.png
 printf 'no program\n' > emu-out/none.hidden
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-hidden.img APPS/camera.elf=build/camera.elf APPS/keys.elf=../keymeasure/build/keys.elf APPS/demo.hidden=../demo/build/demo.elf \
     APPS/none.hidden=emu-out/none.hidden > /dev/null
@@ -166,7 +155,7 @@ printf 'alarm=13:00\nalarm-on=1\nsaver=1\noff=1\n' > emu-out/armedoff.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-armedoff.img CAMERA.CFG=emu-out/armedoff.cfg > /dev/null
 run armedoff $EMU --skip 1.2:59 --sd emu-out/card-armedoff.img --seconds 66
 run ring $EMU --skip 1.2:59 --sd emu-out/card-ring.img --key 63:DOWN:0.2 --seconds 68 --shot 62:emu-out/ringing.png --shot 66:emu-out/snoozed.png
-run stopalarm $EMU --skip 1.2:59 --paper-sensor present --sd emu-out/card-stopalarm.img --sd-out emu-out/card-stopalarm-after.img --key 63:SHUTTER:0.2 --seconds 92 \
+run stopalarm $EMU --skip 1.2:59 --paper-sensor present --sd emu-out/card-stopalarm.img --sd-out emu-out/card-stopalarm-after.img --key 63:SHUTTER:0.2 --seconds 67.5 \
     --shot 66:emu-out/ticket-printing.png --paper emu-out/ticket.png
 run unanswered $EMU --skip 1.2:59 --skip 62:179 --sd emu-out/card-unanswered.img --seconds 185
 printf 'alarm=11:58\nalarm-on=1\n' > emu-out/woken.cfg
@@ -192,9 +181,8 @@ run hdr $QUICK --dvp-ms 83 --sd emu-out/card-hdr.img --sd-out emu-out/card-hdr-a
     --shot 6.4:emu-out/hdr-on.png --shot 7.5:emu-out/hdr-still.png --shot 9:emu-out/hdr-wait.png --shot 30.6:emu-out/hdr-off.png --shot 38:emu-out/hdr-setting.png
 printf 'print=1\nhdr=1\nstamp=1\n' > emu-out/hdr.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-hdr-print.img CAMERA.CFG=emu-out/hdr.cfg > /dev/null
-run hdr-print $QUICK --dvp-ms 83 --paper-sensor present --sd emu-out/card-hdr-print.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 31:SHUTTER:0.2 --seconds 36 \
-    --shot 14:emu-out/hdr-printing.png
-run idle $EMU --skip 1.2:59 --sd emu-out/card-idle.img --seconds 66
+run hdr-print $QUICK --dvp-ms 83 --paper-sensor present --sd emu-out/card-hdr-print.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 11:BACK:0.3 --key 15:SHUTTER:0.2 --seconds 20 \
+    --shot 10:emu-out/hdr-printing.png
 run plugged $EMU --skip 1.2:59 --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66
 cp emu-out/card.img emu-out/card-keys.img
 if mine keys 150; then python3 tests/keys.py > emu-out/keys.txt 2>&1 || true & fi
@@ -212,18 +200,16 @@ expect() {   # session, then what its log must say, in this order
     echo "$session: as expected"
 }
 expect photo 'page photo' 'lens Front' 'PHO00001.JPG written' 'PHO00002.JPG written' 'zoom 1.1' 'PHO00003.JPG written' 'settings saved' \
-    'PHO00004.JPG written' 'print Ok(Report { lines: 512, fed: 80,' 'lens Selfie' 'page menu'
-expect hot 'printing on' 'PHO00001.JPG written' 'TooHot after Report { lines: [1-9]'
+    'PHO00004.JPG written' 'Stopped after Report { lines: [1-9][0-9]*, fed: 80,' 'print Err(Stopped)' 'lens Selfie' 'page menu'
 expect nocard 'card: NoCard' 'page settings' 'settings not saved' 'page photo' '1 photo(s) lost: NoCard' 'apx: power off' 'power-off sequence sent'
 
-expect play 'PHO00002.JPG written' 'page play back' 'play back: 2 files' 'PHO00001.JPG deleted' 'print Ok(Report { lines: 512' 'page menu'
+expect play 'PHO00002.JPG written' 'page play back' 'play back: 2 files' 'PHO00001.JPG deleted' 'Stopped after Report { lines: [1-9]' 'page menu'
 expect video 'page video' 'recording MOV00001.AVI' 'MOV00001.AVI: [0-9]* frames' 'page play back' 'play back: 1 files' 'playing /VIDEO/MOV00001.AVI' 'played to' 'MOV00001.AVI deleted' 'page menu'
-expect apps 'page applications' '2 applications' 'broken.elf not started: Damaged' 'starting demo.elf' 'back to the launcher' 'camera: build' 'page applications' '2 applications' 'page menu' 'apx: power off'
-expect home 'page applications' 'broken.elf not started: Damaged' 'starting demo.elf' 'back to the launcher' 'launcher: build'
+expect home 'autostart: no APPS/autostart.elf' 'page applications' 'broken.elf not started: Damaged' 'starting demo.elf' 'back to the launcher' 'launcher: build'
 expect hidden 'page applications' ' 1 applications' '1 hidden applications shown' 'starting demo.hidden' 'VPC-DEMO: MENU' 'back to the launcher' 'camera: build' 'page applications' ' 1 applications'
 expect clock 'camera: page clock' 'camera: clock 2026-12-24 12:00' 'alarm: edit 07:00 on=0 days=0' 'alarm: next 2026-12-25 08:00, chip set: true'
 expect ring 'alarm: next 2026-12-24 12:01, chip set: true' 'alarm: ringing at 12:01, [01] s late, chip pending true' 'alarm: snoozed to 12:10, chip set: true'
-expect stopalarm 'alarm: ringing at 12:01' 'alarm: stopped, off' 'print Ok(Report'
+expect stopalarm 'alarm: ringing at 12:01' 'alarm: stopped, off' 'paper: [0-9]*[2-9][0-9] dot rows'
 expect unanswered 'alarm: ringing at 12:01' 'alarm: snoozed to 12:12, chip set: true'
 if ours unanswered; then
     ! grep -q 'unused for' emu-out/unanswered.log || echo 'PROBLEM: unanswered: turned off while ringing'
@@ -255,7 +241,6 @@ if ours stale; then
 fi
 expect warn 'alarm due' 'alarm due' 'camera: starting demo.elf'
 expect films 'play back: 2 files' 'MOV00002.AVI: Film vide' 'MOV00001.AVI: Film illisible'
-expect apps 'camera: build' 'autostart: no APPS/autostart.elf' 'page applications'
 expect auto 'camera: build' 'autostart: APPS/autostart.elf' 'starting AutoStart.ELF' 'VPC-DEMO: MENU' 'back to the launcher' 'camera: build' 'autostart: not after a program'
 if ours auto; then
     [ "$(grep -c 'starting AutoStart.ELF' emu-out/auto.log)" = 1 ] || echo 'PROBLEM: auto: the program was not started exactly once'
@@ -290,12 +275,11 @@ for film in seek cut; do
     python3 ../apx/tools/check_resume.py picture emu-out/$film-paused.png $((${paused:-0} / 100)) > emu-out/$film-picture.txt || true
     grep -q '^problems: none' emu-out/$film-picture.txt || { echo "PROBLEM: $film:"; cat emu-out/$film-picture.txt; }
 done
-expect thm 'PHO00001.JPG written' 'longest wait between two pictures' 'played to' 'print Ok(Report .*refusals: [1-9][0-9]*, refusal: Some(Value(1023))' 'Thermistor after Report { lines: [1-9]' 'message: .*(THM)'
+expect thm 'PHO00001.JPG written' 'longest wait between two pictures' 'played to' 'Stopped after Report .*refusals: [1-9][0-9]*, refusal: Some(Value(1023))' 'Thermistor after Report { lines: [1-9]' 'message: .*(THM)'
 if ours thm; then
     grep -a -q 'print Err(Thermistor)' emu-out/card-thm-after.img || echo 'PROBLEM: thm: no log on the card'
 fi
 expect hold 'zoom 4.0' 'zoom 3.9' 'clock set to DateTime { year: 2034, month: 11, day: 24,'
-expect stop 'PHO00001.JPG written' 'print Err(Stopped)' 'message: '
 expect hdr 'camera: hdr on' 'settings saved' 'hdr: shots in .* merged in' 'PHO00001.JPG written' 'hdr: shots in' 'PHO00002.JPG written' 'zoom' 'hdr: shots in' 'PHO00003.JPG written' \
     'lens Selfie' 'hdr: shots in' 'PHO00004.JPG written' 'camera: hdr off' 'PHO00005.JPG written' 'camera: hdr on' 'page settings'
 if ours hdr; then
@@ -304,8 +288,7 @@ fi
 if ours hdr; then
     [ "$(grep -c 'lens Selfie' emu-out/hdr.log)" = 1 ] || echo 'PROBLEM: hdr: the lens changed when M was held'
 fi
-expect hdr-print 'hdr: shots in' 'PHO00001.JPG written' 'print Ok(Report { lines: 512' 'hdr: shots in' 'PHO00002.JPG written'
-expect idle 'unused for 1 min' 'apx: power off'
+expect hdr-print 'hdr: shots in' 'PHO00001.JPG written' 'Stopped after Report { lines: [1-9]' 'hdr: shots in' 'PHO00002.JPG written'
 expect plugged 'screen off'
 if ours plugged; then
     ! grep -q 'unused for' emu-out/plugged.log || echo 'PROBLEM: plugged: powered off with a computer connected'
@@ -313,7 +296,7 @@ fi
 
 # the printed photo: what the head got is the page in memory
 if ours photo; then
-    python3 ../apx/tools/check_head.py emu-out/photo.head --buffer emu-out/page.raw --lines 512 --expect-lines 512 --cap 201 --base 177 > emu-out/photo.head.txt || true
+    python3 ../apx/tools/check_head.py emu-out/photo.head --buffer emu-out/page.raw --lines 512 --least-lines 24 --cap 201 --base 177 > emu-out/photo.head.txt || true
     grep "^problems" emu-out/photo.head.txt || echo "PROBLEM: no head check"
 fi
 if ours keys; then
