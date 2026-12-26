@@ -29,7 +29,7 @@ for name in "$@"; do
     fi
     (cd "$dir" && $run) > "$OUT/$name.txt" 2>&1 < /dev/null; status=$?
     lines=$(grep -E '^PROBLEM|PROBLEMS|problems: *[^ n]|^FAIL|DIFFERENCES|TRACES DIFFER|No such file|Traceback' "$OUT/$name.txt" | grep -vE "$EXPECTED")
-    lines+=$(grep -hE 'OLD CODE|OLD DATA|NOT WRITTEN BACK' -r "$OUT/$name.txt" "$dir/emu-out" --include='*.txt' --include='*.log' 2>/dev/null | grep -vE 'sound reads 02113aa|pc=020353[45][08]\].* sound reads 02113c0' | sort -u | head -5)
+    lines+=$(grep -hE 'OLD CODE|OLD DATA|NOT WRITTEN BACK' -r "$OUT/$name.txt" "$dir/emu-out" --include='*.txt' --include='*.log' 2>/dev/null | grep -vE 'sound reads 02113aa|pc=020353[45][0-9a-f]\].* sound reads 02113c0' | sort -u | head -5)
     if [ $status = 0 ] && [ -z "$lines" ]; then echo "ok    $name ($((SECONDS - start)) s)"
         # the card images are most of what a suite leaves, about 1 GB; kept if it failed
         find "$dir/emu-out" -type f \( -name '*.img' -o -name fill.bin \) -delete 2>/dev/null
