@@ -112,7 +112,7 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
    `tools/camtest.py --who SESSION stay`: restarts the camera into the application's menu, not into `APPS/autostart.elf`.
 
 Do not ask the loader for a USB string it lacks (string 3 passes its check but has no entry in its table: `docs/hardware/soc/bootrom.md`). The broker's `seen` does not
-find a running image of ours (unexplained). USB trouble seen so far: end of [CAMERA-TESTS.md](CAMERA-TESTS.md).
+find a running image of ours (unexplained). USB trouble: end of [CAMERA-TESTS.md](CAMERA-TESTS.md).
 
 ## Building and checking
 
@@ -145,7 +145,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 
 | Path | What |
 |---|---|
-| `CAMERA-TESTS.md` | Tests still to run on the camera, and their precautions |
+| `CAMERA-TESTS.md` | Tests still to run on the camera, their precautions, and what to do when something goes wrong |
 | `docs/history/` | What was tried, measured and decided, by folder; `HISTORY.md` there is the long version of this file as of 2026-12-23; `rust/` the study of Rust on this CPU. Not instructions |
 | **Host tools** `tools/` | `program_file.py` makes and shows program files, and puts in their picture for the launcher (`thumbnail.png` in the program's folder); `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camtest.py` runs a test on it from the computer (keys, log, pictures of the screen; any program of ours; ran on the camera); `campage.py` the owner's page (the session that has the camera can show its test in detail there: HTML in `run/camera-detail.html`); `gaugetest.py` presses keys over USB, by changing the key table in the program's RAM, and measures the POWER gauge, nobody at the camera; `camput.py` puts files on the card of a camera that stays plugged in, while a program that offers it runs (`camera-app`); `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`) |
 | `emu/` | The emulator, native and in a web page. `vpcemu FILE.elf` for our programs; with no program it boots the flash, the stock firmware by default. No special cases for one program (owner, 2026-12-23). Its README lists the options, and what is measured, inferred or **invented** |
