@@ -58,33 +58,18 @@ day, go in [docs/history](docs/history/README.md), in the file named after the f
 
 ## Hardware
 
-| | |
-|---|---|
-| SoC | AppoTech/Buildwin JT5295 (AX3295B family), OpenRISC, little endian, no branch delay slots, 144 MHz in our images. BootROM: `dumps/bootrom.bin`, identical to the published one |
-| Flash | 2 MiB SPI NOR, JEDEC `5e4015` (Zbit ZB25VQ16). **Another 211646 has `856015`** (Puya P25Q16H; reported by Julien Dorra, github.com/juliendorra/pocket-dimensional-1000). Same size and commands. The stock firmware reads the ID at boot but never checks it (`re/flash-id.md`); nor does our driver |
-| Screen | NV3030B, 240 x 320 native, 8-bit bus, RGB565. Held normally (landscape), the panel's origin is at the top right, its 240 axis runs down, its 320 axis right to left. Panel table at flash `0x7e600`, sent with `20` in place of its `21` (else colours are inverted when the CPU sends the pixels). Tearing line PE3, period 624/32768 s; for a tear-free picture send frames in panel order (`MADCTL 00`) from that event (`APX_LCD_TE_SYNC`) |
-| Screen reset, backlight | Reset: the SoC's own output (SPRs `886c`/`8874`, selector 2). Backlight: power chip register `0x54` bit 6 |
-| Keys | Seven on one resistor ladder, ADC channel 3, tolerance 29. Value read / name in the firmware: POWER 6 / POWER, UP 131 / UP, SHUTTER 240 (254 another day) / SHUTTER, BACK 514 / EXIT, M 705 / MODE, PRINT 788 / PRINT, DOWN 916 / DOWN; idle 1023. UP, DOWN, POWER are left of the screen, BACK, M, PRINT right, SHUTTER on top. Each has its own resistor; DOWN, BACK, M and PRINT can be read two at a time, POWER hides all others (`re/keys/README.md`) |
-| Other pins | PA7: the blue of the status LED (1 = lit; seen) and the paper sensor. The UART can use it too (route 6, which the BootROM selects); our programs put the UART's TX on no pin (`jt5295/src/console.rs`), so their UART log is for the emulator only. They then leave PA7 as inherited: an output low after the stock firmware (read on the camera). After a print it keeps the sensor's last reading, so it stays lit after "no paper" (level read on the camera). Its red is off without USB and usually on with it, but has been seen off with USB plugged in (owner), so it is not simply wired to the USB supply. The stock LED code drives PA7 only: probably the charging circuit's own, off when full (inferred; the power chip driving it is not ruled out). PB0: lamp, active high. PB1: input set by the key driver |
-| Power-up | A program started from the flash must switch on the power chip's supplies and selector 0 (`8868` low six bits `30`), then wait 525 ms before the sensors (Julien Dorra, on a 211646); one started in RAM inherits it from the stock firmware. Every program's start does all of it when it is not done (`rust-sdk/jt5295/src/cold.rs`; compared with the stock boot, emulator only: `re/cold-start.md`, suite `cold`). The printer's pins too: `printhead::cold_setup` (`rust-sdk/apx`), called by every printing program after `strobe_low`, sets them as the stock boot does (`0x0204a9dc`) if it has not run |
-| Image sensors | Two, one at a time, both ID `39` at I2C `42/43`: index 0 is the front lens, index 1 the selfie lens (screen side; its picture is mirrored). I2C on PD13/PD15, **shared with the print head**; MCLK PD10; data and sync PD2..9, 11, 12, 14. Power-down, active high: PD1 (index 0), `8868` bit 12 (index 1). 640x480, about 12 frames per second. Working code: `rust-sdk/apx/src/sensor.rs`, `capture.rs`, `camera.rs`; analysis: `re/sensor/notes.md` |
-| Printer | 384 dots, all bit-banged: PB6 head supply (high on), PA9 strobe (high heats), PB5 latch (idle high), PD13 clock, PD15 data, motor PD0/PE10/PA3/PE11, paper sensor PA7 (0 = paper, 1 = none, both seen on the camera; valid only with PB6 on), thermistor PA6 on ADC 1 (stock refuses at 404 or less). Rows are laid out reversed across the 384 dots. The stock busy loops last 1.333 times their nominal time. Stock takes no pause between jobs. Working code: `rust-sdk/apx/src/printhead.rs`; notes: `re/printer/photo-print.md`, and of the earlier steps `re/printer/printer1.md` to `printer4.md` |
-| Interrupts, CPU | Measured on the camera: `re/interrupts.md`, `re/cpu.md`. **Unaligned loads and stores are silently skipped.** After writing code, SPR `0x2008` = 0 while the instruction cache is off; off and on alone keeps the old code. Two caches of 8 KB; a miss costs about 41 cycles; multiply and divide 16. The stock firmware leaves the instruction cache on; our start-up code empties it (`re/cpu.md`) |
-| Battery | 3.7 V 1300 mAh (label). Level never measured by our code |
+Everything known about the chip and the board is in the hardware reference, [docs/hardware](docs/hardware/README.md), each fact with how it is known:
+`camera/board.md` (the pins, and what not to touch) and `soc/overview.md` are the ways in. **No hardware fact is kept here**; only what says which page to open:
 
-The screen side is like the Silvergear's; flash, power and USB are like the Action Vision's.
-
-### Stock firmware
-
-- Header `BLDR`; application at flash `0x2200`, 994 sectors, loaded to RAM `0x02000000`
-  (`RAM = flash offset + 0x01ffde00`). Asset table `SFAT` at `0x304`. Build strings `Ax3295B-V3.0`, `20260302V3.6`. Text log: UART at 115200 on PA7, from power-on; in the
-  emulator a normal boot prints only `PSRM:`, `4MB`, `pass` and `RC128k`. The application's other messages are JPEG register dumps and memory pool errors.
-- Device table at RAM `0x020787bc` (name, open, ioctl): battery `2002a78/20026ec`, sd-card
-  `2002428/2002690`, lcd `2002640/20029c8`, usb `2002618/20025d0`, led `20024fc/2002954`, cmos-sensor
-  `-/2002584`, ad-key `2002440/2002f6c`, ir `2002540/2002894`.
-- Helpers: `gpio_configure(group, mask, input, pull)` `0x0203300c`, `gpio_write(group, mask, level)`
-  `0x02033238`, `gpio_read` `0x02033260`, ADC read `0x02032c74`, PM read/write `0x0202a854`/`0x0202a8dc`,
-  delay ms `0x020272d8`. GPIO groups 0..4 are banks A..E; masks are bit masks, not pin numbers.
+- AppoTech/Buildwin JT5295 (AX3295B family): OpenRISC, little endian, no branch delay slots. **Unaligned loads and stores are silently skipped** (`soc/cpu.md`).
+- 2 MiB SPI flash, of two makes among the 211646 (`camera/flash.md`); NV3030B screen (`camera/screen.md`); two image sensors (`camera/sensors.md`);
+  thermal printer, bit-banged (`camera/printer.md`); power chip, battery, lamp and LED (`camera/power.md`).
+- Seven keys (`camera/keys.md`): POWER, UP, DOWN left of the screen, BACK, M, PRINT right of it, SHUTTER on top. In code BACK is EXIT and M is MODE.
+- Shared pins: PD13/PD15 are the sensors' I2C and the print head's clock and data; PA7 is the blue LED, the paper sensor and the UART's output.
+  Our programs put the UART on no pin (`jt5295/src/console.rs`): their UART log is for the emulator only.
+- A program started from the flash finds nothing set up. Every program's start does it when it is not done (`rust-sdk/jt5295/src/cold.rs`, suite `cold`);
+  a printing program also calls `printhead::cold_setup` after `strobe_low`.
+- The stock firmware's layout and the addresses of its routines: `re/stock-routines.md`.
 
 ## Talking to the camera
 
@@ -154,8 +139,8 @@ What ran on the real camera, when and with which build: [docs/history](docs/hist
 | `rust-sdk/demo/`, `preview-rs/`, `keymeasure/` | Demo; live preview; key ladder measurements |
 | `rust-sdk/bracket/` | HDR photos: takes bursts at several exposures and HDR photos (`Camera::take_hdr`, `apx/src/hdr.rs`, feature `hdr`); `docs/history/bracket.md` has what the exposure registers do, measured. |
 | Keys: calibration, detection | The camera application's settings, "Calibrate keys" (`camera-app/src/calibrate.rs` on `apx::calibrator`), write `/KEYS.CFG` on the card, which the driving games and DOOM read (`apx::multikeys::calibration`). That page has not run on the camera. **Which keys are down is decided in one place, `apx::decoder`; no program has its own** (owner) |
-| `rust-sdk/compositor/`, `re/compositor.md` | What the compositor, the rotation engine and the overlays can do, as seen on the camera: **the compositor turns a landscape picture into the panel's order while it sends it, in the usual time** (order 4; registers in `docs/hardware/soc/display.md`); the rotation engine does it in 1.34 ms into another buffer; a whole-screen overlay of 8 bits with a palette works, landscape and turned; the scaler has not been made to scale |
-| `rust-sdk/romprobe/`, `re/bootrom-hidden.md` | What the BootROM's hidden first KiB does, worked out on the camera without reading it: the program jumps into it with known registers, a timer stops it one instruction later each time, and the computer (`tools/romprobe.py`, `re/bootrom-hidden/`) compares. What each of the 256 words does is in `re/bootrom-hidden/listing.txt`. It holds the start-up: **the BootROM tries the flash (twice), the flash on other pins, the SD card, then the USB loader**, seen step by step. `hand.py` there also reads and writes the chip's registers on the camera from the computer. **Entering `0x100054`, `0x100070` or `0x100074` stops or freezes the camera unless SPR `0x40` points at code of ours** (the first and last are `l.rfe`); so do the ROM's own writes to `0x8848` and `0x8850` |
+| `rust-sdk/compositor/`, `re/compositor.md` | Tries what the compositor, the rotation engine and the overlays can do, on the camera. What was found: `docs/hardware/soc/display.md` |
+| `rust-sdk/romprobe/`, `re/bootrom-hidden.md` | Works out on the camera what the BootROM's hidden first KiB does, without reading it (`tools/romprobe.py`, `re/bootrom-hidden/`; listing in `listing.txt` there). `hand.py` there reads and writes the chip's registers on the camera from the computer. What was found, and the ROM addresses that must not be entered: `docs/hardware/soc/boot.md` |
 | `rust-sdk/devices/` | Example using sensors, printer, card and flash together |
 | `rust-sdk/camera-app/` | The camera's own application, the stock firmware's functions in Rust: photo, video, play back, applications, settings, USB disk, webcam. Meant to take the flash's place. What has not been tried on the camera: its README |
 | `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's own version for this camera (their commit `409d040`), with nothing of ours added to the game (owner) |
