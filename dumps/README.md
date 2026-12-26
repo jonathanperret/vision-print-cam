@@ -10,7 +10,7 @@ backgrounds, logos and icons. No photos taken with the camera: its 38 JPEG image
 artwork before publication.
 
 `bootrom.bin` is the 64 KiB BootROM of its JT5295 chip (sha256 `f5b68ff45bff5f4f21c49008ed0a4bcbab01f2a2cb5aeff8f832ee41be460e39`):
-the image published by the apxtool project (`apxtool/research/`), found byte-identical to this camera's. The emulator, and its web
+the image published by the [apxtool project](https://github.com/matu6968/apxtool) (in its `research/` folder), found byte-identical to this camera's. The emulator, and its web
 page, start the stock firmware from it.
 
 **Why it is here.** It is published for interoperability, research and education: it is what the analysis in this

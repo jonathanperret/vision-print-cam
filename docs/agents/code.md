@@ -34,7 +34,7 @@ For a session that changes code here. To only *write a program* with the SDK, [t
   with symbols, is `build/...-linked.elf`, a build product left out of Git (`.gitignore`). Source paths in our files are fine (owner); GitHub's checks build every
   program from its sources. Our names are in small letters (owner), but any case must work wherever a name is read. List:
   `rust-sdk/launcher/README.md`. `doom.wad` is the shareware game data (`doom.elf` reads it from `APPS` on the card); the owner agreed to publish it.
-- Submodule: `apxtool` (unmodified, for the Python host tools).
+- No submodules. `tools/apxtool/` holds the three files of [matu6968/apxtool](https://github.com/matu6968/apxtool) the Python host tools use (`debug.py`, `errors.py`, `system.py`, unmodified from its commit `ae9d505`, with its MIT licence).
 - Compiler: `rust-sdk/toolchain`, not in Git: `cargo vpc setup` downloads it from this project's releases; `tools/build-toolchain.sh` builds it from its sources (on GitHub, `rust-toolchain.yml`, which publishes it for macOS arm64 and Linux x64 and arm64; elsewhere, yourself: [README.md](../../README.md), "On Linux").
 - `.venv/`: `uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools`.
 - The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt and published from main by `.github/workflows/pages.yml`, from
@@ -66,4 +66,4 @@ What ran on the real camera, when and with which build: [docs/history](../histor
 | `rust-sdk/pagaille/` | La Grande Pagaille, races in odd vehicles on eight circuits, in French, in the spirit of Big Red Racing (1995). Not played on the camera yet |
 | `rust-sdk/doom-platform/` | What a program in C needs, as a static library on `apx`; `platform.h` is the interface |
 | **DOOM** `doom/image/` | An example program: a Makefile that builds it, and the data of the nine shareware levels for the card, from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `original-wad`; not a submodule; **do not delete it**, it is the published image's GPL source). |
-| `apxtool/` | Third-party: the USB host library |
+| `tools/apxtool/` | Third-party: the part of the USB host library apxtool that `apxd.py` uses |
