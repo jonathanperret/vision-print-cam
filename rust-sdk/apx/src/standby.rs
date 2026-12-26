@@ -4,7 +4,7 @@
 use crate::{console, println, Key, Keys};
 use jt5295::gpio::{Bank, Pin};
 use jt5295::time::{ticks, HZ};
-use jt5295::{end, service, spr, usb};
+use jt5295::{battery, end, service, spr, usb};
 
 /// How long no computer is to be seen: the bus is left and joined again when the camera changes what it is on it.
 const GONE: u32 = 3 * HZ;
@@ -25,8 +25,8 @@ fn devices_off() {
     }
 }
 
-/// Returns once no computer has been on the cable for [`GONE`]: at once for the program, which has nothing left to do but turn off.
-/// POWER restarts the camera meanwhile.
+/// Returns when there is no computer to keep the camera for, and the program then has nothing left to do but turn off: at once with no
+/// power from the cable, else once no computer has been on it for [`GONE`]. POWER restarts the camera meanwhile.
 pub(crate) fn while_connected() {
     jt5295::keys::start();
     let keys = Keys::new();
@@ -43,7 +43,8 @@ pub(crate) fn while_connected() {
                 devices_off();
                 off = true;
             }
-        } else if ticks().wrapping_sub(seen) >= GONE {
+        } else if !battery::external_power() || ticks().wrapping_sub(seen) >= GONE {
+            // on the battery alone there is no computer to wait for
             return;
         }
         #[cfg(feature = "livedisk")]

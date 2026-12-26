@@ -23,3 +23,7 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("kernel"))
 # It has 344064 bytes of the flash, packed (tools/flash_image.py): pages and menus are made small. What has to be fast is in apx.
 [profile.dev.package.vpc-camera-app]
 opt-level = "s"
+
+# The file system waits for the card far more than it computes: smaller code buys room.
+[profile.dev.package.fat]
+opt-level = "s"
