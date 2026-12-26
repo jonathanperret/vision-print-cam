@@ -126,7 +126,7 @@ END
     logged libgcc-make make -j"$JOBS" CFLAGS_FOR_TARGET="$flags" all-target-libgcc
     logged libgcc-install make CFLAGS_FOR_TARGET="$flags" install-target-libgcc
     echo 'int main(void) { return 0; }' > "$WORK/try.c"
-    "$gcc/bin/$TARGET-gcc" -mappotech -nostartfiles -Wl,-e,main -o "$WORK/try.elf" "$WORK/try.c" -lc -lgcc
+    "$gcc/bin/$TARGET-gcc" -mappotech -nostartfiles -nostdlib -Wl,-e,main -o "$WORK/try.elf" "$WORK/try.c" -lc -lgcc
     cd "$WORK"; rm -rf gcc-build rust-lang-gcc picolibc picolibc-build try.c try.elf
 }
 
