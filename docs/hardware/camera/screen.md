@@ -604,15 +604,22 @@ Bit 6 of register `0x54` of the [PMIC](power.md#registers), which is reached by 
 
 These two commands are what works (M). The only thing not known (?) is a shortcut that nobody needs: all four bytes within one selection, which was never tried on a camera, where every exchange seen to work had one command to a selection. **Until bit 6 is set the screen is dark**, whatever was sent to the panel (M). Turn it off for real rest: the panel's own sleep was not tried.
 
-**Dimming.** The bit is on or off, and no register for a level is known. Switching it in turn, by the program, dims the light only when it stays off long enough, because **the light goes on shining for a while after the bit is cleared**: about 10 to 15 ms (I, from what follows). A command to the bus takes about 8 µs (M).
+**Dimming.** The bit is on or off, and no register for a level is known. Switching it in turn, by the program, dims the light only when it stays off long enough, because **the light goes on shining for about 10 ms after the bit is cleared** (M, at 50 Hz). A command to the bus takes about 8 µs (M).
 
-| Switching | Seen on the screen |
+At 50 Hz, periods of 20 ms (M: the share of time lit, from a film at 120 pictures a second):
+
+| Bit set, share of the time | Light, of steady |
 |---|---|
-| 1 Hz | blinks (M) |
-| 50 Hz (periods of 20 ms) | dimmer, without flicker to the eye (M); a phone's camera caught dark frames at 15 % on or less, none at 25 % or more (M) |
-| 100 Hz and above | no change, even at 2 % on (M) |
+| 100 %, 75 % | all |
+| 50 % | 97 % |
+| 35 % | 83 % |
+| 25 % | 71 % |
+| 15 % | 62 % |
+| 10 % | 61 % |
+| 5 % | 57 % |
+| 2 % | 54 % |
 
-So at 50 Hz only the small shares do anything, and the range of levels is narrow. How much light is left at each was not measured, nor what it saves. Rates between 5 and 100 Hz other than 50 were not judged.
+**About half the light is the least that 50 Hz gives**, and the eye saw no flicker. At 100 Hz and above nothing changes (M); 1 Hz blinks (M). A slower rate would go lower (about 40 % at 40 Hz, I), and may flicker: not judged. What it saves was not measured.
 
 ## Reading back
 
