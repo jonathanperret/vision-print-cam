@@ -28,8 +28,10 @@ pub const NAVY: Rgb888 = Rgb888::new(0, 0, 110);
 /// Around every picture in memory: seen on the screen, it means that the chip read outside of it.
 pub const OUTSIDE: Rgb888 = Rgb888::new(255, 0, 255);
 
+/// How bright every colour is: at more the webcam that looks at the screen sees white only.
+pub const PERCENT: u32 = 30;
 fn yuv(c: Rgb888) -> (u8, u8, u8) {
-    let (r, g, b) = (c.r() as i32, c.g() as i32, c.b() as i32);
+    let [r, g, b] = [c.r(), c.g(), c.b()].map(|v| (v as u32 * PERCENT / 100) as i32);
     let y = (77 * r + 150 * g + 29 * b) >> 8;
     let clip = |v: i32| v.clamp(0, 255) as u8;
     (clip(y), clip(((r - y) * 183 >> 8) + 128), clip(((b - y) * 144 >> 8) + 128))

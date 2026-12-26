@@ -1,0 +1,196 @@
+block at 0xd000
+all f9:
+pack option 0 backwards 0: 1024 -> 4 bytes, 1 ticks, state 1
+  ff03f9ff
+  ... [ff, 03, f9, ff]
+all f9:
+pack option 1 backwards 0: 1024 -> 4 bytes, 1 ticks, state 1
+  ff03f9ff
+  ... [ff, 03, f9, ff]
+all f9:
+pack option 1 backwards 1: 1024 -> 4 bytes, 1 ticks, state 1
+  ff03f9ff
+  ... [ff, 03, f9, ff]
+0 1 2 3:
+pack option 0 backwards 0: 1024 -> 1024 bytes, 1 ticks, state 1
+  000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f
+  ... [f8, f9, fa, fb, fc, fd, fe, ff]
+0 1 2 3:
+pack option 1 backwards 0: 1024 -> 1024 bytes, 1 ticks, state 1
+  000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b5c5d5e5f
+  ... [f8, f9, fa, fb, fc, fd, fe, ff]
+0 1 2 3:
+pack option 1 backwards 1: 1024 -> 1024 bytes, 1 ticks, state 1
+  fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0dfdedddcdbdad9d8d7d6d5d4d3d2d1d0cfcecdcccbcac9c8c7c6c5c4c3c2c1c0bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0afaeadacabaaa9a8a7a6a5a4a3a2a1a0
+  ... [07, 06, 05, 04, 03, 02, 01, 00]
+words:
+pack option 0 backwards 0: 1024 -> 1024 bytes, 1 ticks, state 1
+  000000000101010102020202030303030404040405050505060606060707070708080808090909090a0a0a0a0b0b0b0b0c0c0c0c0d0d0d0d0e0e0e0e0f0f0f0f1010101011111111121212121313131314141414151515151616161617171717
+  ... [fe, fe, fe, fe, ff, ff, ff, ff]
+words:
+pack option 1 backwards 0: 1024 -> 1024 bytes, 1 ticks, state 1
+  000000000101010102020202030303030404040405050505060606060707070708080808090909090a0a0a0a0b0b0b0b0c0c0c0c0d0d0d0d0e0e0e0e0f0f0f0f1010101011111111121212121313131314141414151515151616161617171717
+  ... [fe, fe, fe, fe, ff, ff, ff, ff]
+words:
+pack option 1 backwards 1: 1024 -> 1024 bytes, 1 ticks, state 1
+  fffffffffefefefefdfdfdfdfcfcfcfcfbfbfbfbfafafafaf9f9f9f9f8f8f8f8f7f7f7f7f6f6f6f6f5f5f5f5f4f4f4f4f3f3f3f3f2f2f2f2f1f1f1f1f0f0f0f0efefefefeeeeeeeeededededececececebebebebeaeaeaeae9e9e9e9e8e8e8e8
+  ... [01, 01, 01, 01, 00, 00, 00, 00]
+runs of 20:
+pack option 0 backwards 0: 1024 -> 208 bytes, 1 ticks, state 1
+  130000ff130001ff130002ff130003ff130004ff130005ff130006ff130007ff130008ff130009ff13000aff13000bff13000cff13000dff13000eff13000fff130010ff130011ff130012ff130013ff130014ff130015ff130016ff130017ff
+  ... [13, 00, 32, ff, 33, 33, 33, 33]
+runs of 20:
+pack option 1 backwards 0: 1024 -> 208 bytes, 1 ticks, state 1
+  130000ff130001ff130002ff130003ff130004ff130005ff130006ff130007ff130008ff130009ff13000aff13000bff13000cff13000dff13000eff13000fff130010ff130011ff130012ff130013ff130014ff130015ff130016ff130017ff
+  ... [13, 00, 32, ff, 33, 33, 33, 33]
+runs of 20:
+pack option 1 backwards 1: 1024 -> 208 bytes, 1 ticks, state 1
+  33333333130032ff130031ff130030ff13002fff13002eff13002dff13002cff13002bff13002aff130029ff130028ff130027ff130026ff130025ff130024ff130023ff130022ff130021ff130020ff13001fff13001eff13001dff13001cff
+  ... [13, 00, 01, ff, 13, 00, 00, ff]
+half and half:
+pack option 0 backwards 0: 1024 -> 516 bytes, 1 ticks, state 1
+  ff0107ff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b
+  ... [f8, f9, fa, fb, fc, fd, fe, ff]
+half and half:
+pack option 1 backwards 0: 1024 -> 516 bytes, 1 ticks, state 1
+  ff0107ff000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f404142434445464748494a4b4c4d4e4f505152535455565758595a5b
+  ... [f8, f9, fa, fb, fc, fd, fe, ff]
+half and half:
+pack option 1 backwards 1: 1024 -> 516 bytes, 1 ticks, state 1
+  fffefdfcfbfaf9f8f7f6f5f4f3f2f1f0efeeedecebeae9e8e7e6e5e4e3e2e1e0dfdedddcdbdad9d8d7d6d5d4d3d2d1d0cfcecdcccbcac9c8c7c6c5c4c3c2c1c0bfbebdbcbbbab9b8b7b6b5b4b3b2b1b0afaeadacabaaa9a8a7a6a5a4a3a2a1a0
+  ... [03, 02, 01, 00, ff, 01, 07, ff]
+pack option 0 backwards 0: 4032 -> 1444 bytes, 2 ticks, state 1
+pack option 1 backwards 0: 4032 -> 1444 bytes, 3 ticks, state 1
+rotation engine, 320x240
+turn bit 0 alone: Some(44) ticks, picture sent Some(0); wrong [0, 0] from (0, 0) to (0, 0), colour untouched false, (0, 0, 0, ff)
+turn bit 0 while a picture is sent: Some(46) ticks, picture sent Some(387); wrong [0, 0] from (0, 0) to (0, 0), colour untouched false, (0, 0, 0, ff)
+turn bit 1 alone: Some(31) ticks, picture sent Some(0); wrong [86, 19200] from (81, 3) to (68, 239), colour untouched true, (56, 56, fe, fe)
+turn bit 1 while a picture is sent: Some(32) ticks, picture sent Some(387); wrong [86, 19200] from (81, 3) to (68, 239), colour untouched true, (56, 56, fe, fe)
+turned for the pages: true
+turned for the pages: true
+enlarging
+c820 small: NOT DONE a804=80800088 c80c=200 c800=1
+as it should be: 388 ticks a804=80800008 c80c=1
+ratio inverted: 387 ticks a804=80800008 c80c=1
+c928 c92c swapped: 387 ticks a804=80800008 c80c=1
+ratio 1: 387 ticks a804=80800008 c80c=1
+ratio of size - 1: 387 ticks a804=80800008 c80c=1
+bus half as fast: 774 ticks a804=80800008 c80c=1
+bus a quarter as fast: 1549 ticks a804=80800008 c80c=1
+bit 11: 387 ticks a804=80800008 c80c=1
+bit 12: 388 ticks a804=80800008 c80c=1
+to 164x120: 100 ticks a804=80800008 c80c=1
+to 160x124: 101 ticks a804=80800008 c80c=1
+to 176x132: 118 ticks a804=80800008 c80c=1
+320x240 to 160x120: 97 ticks a804=80800008 c80c=1
+320x240 to 240x180: 218 ticks a804=80800008 c80c=1
+320x240 to 300x200: 303 ticks a804=80800008 c80c=1
+320x240 to 80x60: NOT DONE a804=80800088 c80c=200 c800=1
+320x240 to 40x30: NOT DONE a804=80800088 c80c=200 c800=1
+320x240 to 20x16: NOT DONE a804=80800088 c80c=200 c800=1
+times of whole pictures
+landscape 320x240: 387 ticks a804=80800008 c80c=1
+landscape 320x240: 387 ticks a804=80800008 c80c=1
+scaled 160x120 to 320x240: 387 ticks a804=80800008 c80c=1
+scaled 160x120 to 320x240: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 1: 386 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 1: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 2: 386 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 2: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 3: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 3: 386 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 4: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 4: 386 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 5: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 5: 387 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 6: 386 ticks a804=80800008 c80c=1
+panel order, sizes 0 order 6: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 1: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 1: 386 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 2: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 2: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 3: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 3: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 4: 386 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 4: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 5: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 5: 386 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 6: 387 ticks a804=80800008 c80c=1
+panel order, sizes 1 order 6: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 1: 386 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 1: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 2: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 2: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 3: 386 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 3: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 4: 386 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 4: 386 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 5: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 5: 387 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 6: 386 ticks a804=80800008 c80c=1
+panel order, sizes 2 order 6: 387 ticks a804=80800008 c80c=1
+picture and overlay: 388 ticks a804=80800008 c80c=1
+picture and overlay: 388 ticks a804=80800008 c80c=1
+overlay alone: 388 ticks a804=80800008 c80c=1
+overlay alone: 387 ticks a804=80800008 c80c=1
+compositor: ready
+page: 1 orders, square
+order 0: 26 ticks a804=80800008 c80c=1
+order 1: 27 ticks a804=80800008 c80c=1
+order 2: 26 ticks a804=80800008 c80c=1
+order 3: 26 ticks a804=80800008 c80c=1
+order 4: 27 ticks a804=80800008 c80c=1
+order 5: 26 ticks a804=80800008 c80c=1
+order 6: 27 ticks a804=80800008 c80c=1
+order 7: 26 ticks a804=80800008 c80c=1
+costs
+read, nothing: 66712 units of 512 bytes a second, 3870 ticks for 10, errors 0
+read, NV21 landscape: 65028 units of 512 bytes a second, 3875 ticks for 10, errors 0
+read, NV21 turned: 65087 units of 512 bytes a second, 3868 ticks for 10, errors 0
+read, NV21 order 4: 40277 units of 512 bytes a second, 3866 ticks for 10, errors 0
+read, overlay alone: 66001 units of 512 bytes a second, 3868 ticks for 10, errors 0
+read, nothing again: 66823 units of 512 bytes a second, 3870 ticks for 10, errors 0
+write, nothing: 52759 units of 512 bytes a second, 3870 ticks for 10, errors 0
+write, NV21 landscape: 51147 units of 512 bytes a second, 3876 ticks for 10, errors 0
+write, NV21 turned: 51087 units of 512 bytes a second, 3869 ticks for 10, errors 0
+write, NV21 order 4: 31827 units of 512 bytes a second, 3866 ticks for 10, errors 0
+write, overlay alone: 52086 units of 512 bytes a second, 3869 ticks for 10, errors 0
+write, nothing again: 52759 units of 512 bytes a second, 3870 ticks for 10, errors 0
+copy, nothing: 32124 units of 512 bytes a second, 3870 ticks for 10, errors 0
+copy, NV21 landscape: 31220 units of 512 bytes a second, 3874 ticks for 10, errors 0
+copy, NV21 turned: 31151 units of 512 bytes a second, 3872 ticks for 10, errors 0
+copy, NV21 order 4: 19240 units of 512 bytes a second, 3871 ticks for 10, errors 0
+copy, overlay alone: 31590 units of 512 bytes a second, 3869 ticks for 10, errors 0
+copy, nothing again: 32132 units of 512 bytes a second, 3870 ticks for 10, errors 0
+multiply, nothing: 59431 units of 512 bytes a second, 3870 ticks for 10, errors 0
+multiply, NV21 landscape: 59347 units of 512 bytes a second, 3876 ticks for 10, errors 0
+multiply, NV21 turned: 59339 units of 512 bytes a second, 3871 ticks for 10, errors 0
+multiply, NV21 order 4: 59131 units of 512 bytes a second, 3868 ticks for 10, errors 0
+multiply, overlay alone: 59339 units of 512 bytes a second, 3871 ticks for 10, errors 0
+multiply, nothing again: 59431 units of 512 bytes a second, 3870 ticks for 10, errors 0
+50 turns of bytes, CPU at '': 1520 ticks, 0 units
+50 turns of bytes, CPU at 'read': 1582 ticks, 248 units
+50 turns of bytes, CPU at 'write': 1588 ticks, 203 units
+50 turns of bytes, CPU at 'copy': 1619 ticks, 146 units
+50 times write the picture back from the cache: 113 ticks
+50 times drop the turned one from it: 113 ticks
+50 times the palette: 27 ticks
+conversion to NV21 by apx: 6561 us
+page: 1 orders, square
+order 0: 27 ticks a804=80800008 c80c=1
+order 1: 27 ticks a804=80800008 c80c=1
+order 2: 27 ticks a804=80800008 c80c=1
+order 3: 26 ticks a804=80800008 c80c=1
+order 4: 27 ticks a804=80800008 c80c=1
+order 5: 26 ticks a804=80800008 c80c=1
+order 6: 26 ticks a804=80800008 c80c=1
+order 7: 27 ticks a804=80800008 c80c=1
+
+--- the build with a game's view made both ways
+50 times write the picture back from the cache: 113 ticks
+50 times drop the turned one from it: 114 ticks
+50 times the palette: 27 ticks
+50 times a game's view to NV21, turned: 9685 ticks
+50 times a game's view to an overlay, turned: 1219 ticks
+69120 pixels the same in both, 0 of colour 255 changed, of 69120
+conversion to NV21 by apx: 6500 us

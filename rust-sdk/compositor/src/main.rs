@@ -2,7 +2,7 @@
 //!
 //! What a program can check by itself comes first and goes to the log: times, errors, the rotation engine's result compared with the CPU's, what
 //! the block at `0xd000` writes. Then pages of small windows, each sent with a setting of its own, for a person to look at: DOWN and UP go
-//! through them, SHUTTER sends the page again, BACK and PRINT do the measuring again. POWER held 2 s ends the program. Nothing but the screen, the keys and the USB link is used.
+//! through them, SHUTTER sends the page again, BACK and PRINT do the measuring again, M measures what sending costs the CPU. POWER held 2 s ends the program. Nothing but the screen, the keys and the USB link is used.
 #![no_std]
 #![no_main]
 #![feature(asm_experimental_arch)]
@@ -11,6 +11,7 @@ extern crate alloc;
 
 mod chip;
 mod nv;
+mod view;
 
 use alloc::{format, string::String, vec::Vec};
 use apx::{
@@ -25,7 +26,7 @@ use embedded_graphics::{
     prelude::*,
     text::{Alignment, Text},
 };
-use nv::{Nv, bytes};
+use nv::{Nv, PERCENT, bytes};
 
 const BG: Idx = Idx(0);
 const INK: Idx = Idx(1);
@@ -47,7 +48,8 @@ struct Lab {
     overlay: &'static mut [u8],
     packed: [(&'static mut [u8], u32); 2],
     big: &'static mut [u8],
-    /// The big overlay and the whole picture turned by the rotation engine, 256 bytes a line.
+    marked: &'static mut [u8],
+    /// The big overlay and the whole picture turned by the rotation engine: 240 bytes a line, as wide as it is sent, since an overlay has no line length; 256 for the picture.
     turned: [&'static mut [u8]; 3],
 }
 
@@ -94,6 +96,7 @@ fn turned(n: &Nv, order: u32, guess: usize, x: u32, y: u32) -> Job {
 
 /// A palette word: RGB565, and in byte 2 what looks like how opaque it is, 0 to 31.
 fn entry(r: u32, g: u32, b: u32, opaque: u32) -> u32 {
+    let [r, g, b] = [r, g, b].map(|v| v * PERCENT / 100);
     opaque << 16 | (r >> 3) << 11 | (g >> 2) << 5 | b >> 3
 }
 const LEVELS: [u32; 9] = [0, 4, 8, 12, 16, 20, 24, 28, 31];
@@ -106,9 +109,10 @@ fn palettes() {
     p[21] = entry(0, 255, 0, 31);
     p[22] = entry(0, 0, 255, 31);
     p[23] = entry(255, 255, 255, 31);
-    for i in 0..128 {
+    for i in 0..127 {
         p[128 + i] = entry(2 * i as u32, 255 - 2 * i as u32, 128, 31);
     }
+    p[255] = entry(255, 255, 0, 31);
     chip::palette(0, &p);
     // the other palette: light blue in place of red, black in place of white
     for (i, &l) in LEVELS.iter().enumerate() {
@@ -117,6 +121,10 @@ fn palettes() {
     p[20] = entry(0, 255, 255, 31);
     p[23] = entry(0, 0, 0, 31);
     chip::palette(1, &p);
+}
+fn dim(r: u32, g: u32, b: u32) -> Rgb {
+    let [r, g, b] = [r, g, b].map(|v| (v * PERCENT / 100) as u8);
+    Rgb::new(r, g, b)
 }
 /// Nine bars from clear to opaque; a band of index 0, clear; red, green, blue and white.
 fn draw_overlay(o: &mut [u8], w: usize, h: usize) {
@@ -131,6 +139,28 @@ fn draw_overlay(o: &mut [u8], w: usize, h: usize) {
             };
         }
     }
+}
+
+/// 512 bytes of work on memory that is not in the cache, or as much time in the CPU alone.
+#[inline(never)]
+fn work(kind: &str, a: &mut [u8], b: &mut [u8], n: usize) {
+    let at = n * 512 % a.len();
+    let (from, to) = (a[at..at + 512].as_mut_ptr().cast::<u32>(), b[at..at + 512].as_mut_ptr().cast::<u32>());
+    // SAFETY: 128 words in each, aligned (the buffers are at multiples of 64)
+    unsafe {
+        match kind.as_bytes()[0] {
+            b'r' => (0..128).for_each(|i| _ = from.add(i).read_volatile()),
+            b'w' => (0..128).for_each(|i| to.add(i).write_volatile(n as u32)),
+            b'c' => (0..128).for_each(|i| to.add(i).write_volatile(from.add(i).read_volatile())),
+            _ => _ = core::hint::black_box((0..64u32).fold(n as u32, |v, i| v.wrapping_mul(i | 1))),
+        }
+    }
+}
+fn spr_ack() {
+    apx::spr::write(0x89a8, 1);
+}
+fn palettes_again() {
+    chip::palette(0, core::hint::black_box(&[0u32; 256]));
 }
 
 impl Lab {
@@ -247,8 +277,7 @@ impl Lab {
                     madctl: PANEL, window: (0, 0, 240, 320), picture: upright, before: upright, after: upright,
                     luma: self.turned[1].as_ptr() as u32, chroma: self.turned[2].as_ptr() as u32, pitch: 256, ..whole
                 };
-                // an overlay has no line length: 256 bytes a line, of which the panel takes 240
-                let turned_overlay = Overlay { size: (256, 320), data: self.turned[0].as_ptr() as u32, length: 256 * 320, ..o };
+                let turned_overlay = Overlay { size: (240, 320), data: self.turned[0].as_ptr() as u32, length: 240 * 320, ..o };
                 let (name, j) = match page {
                     5 => ("6 overlay alone", alone),
                     6 => ("7 order 4, sizes a", panel(0)),
@@ -406,6 +435,123 @@ impl Lab {
         }
     }
 
+    /// What sending costs the CPU: how much work on the memory it does meanwhile, against the same time with nothing sent. And the steps an 8-bit
+    /// picture needs in place of the conversion to NV21.
+    fn costs(&mut self) {
+        println!("costs");
+        let whole = plain(&self.screen, 0, 0);
+        let up = (240, 320);
+        let engine = Job {
+            madctl: PANEL, window: (0, 0, 240, 320), picture: up, before: up, after: up,
+            luma: self.turned[1].as_ptr() as u32, chroma: self.turned[2].as_ptr() as u32, pitch: 256, ..whole
+        };
+        let o = Overlay { size: up, place: (0, 0), data: self.turned[0].as_ptr() as u32, length: 240 * 320 };
+        let alone = Job { parts: PLAIN & !1 | 2, overlays: [Some(o), None], ..engine };
+        let jobs: [(&str, Option<Job>); 6] = [
+            ("nothing", None),
+            ("NV21 landscape", Some(whole)),
+            ("NV21 turned", Some(engine)),
+            ("NV21 order 4", Some(Job { madctl: PANEL, ..turned(&self.screen, 4, 2, 0, 0) })),
+            ("overlay alone", Some(alone)),
+            ("nothing again", None),
+        ];
+        let (a, b) = (bytes(65536), bytes(65536));
+        for kind in ["read", "write", "copy", "multiply"] {
+            for (name, job) in &jobs {
+                let (mut units, mut ticks, mut errors) = (0u32, 0u32, 0u32);
+                for _ in 0..10 {
+                    if job.as_ref().is_some_and(|j| !chip::start(j)) {
+                        errors += 1;
+                        continue;
+                    }
+                    let from = time::ticks();
+                    loop {
+                        work(kind, a, b, units as usize);
+                        units += 1;
+                        let since = time::ticks().wrapping_sub(from);
+                        if if job.is_some() { chip::done() || since > 1000 } else { since >= 387 } {
+                            errors += (since > 1000) as u32;
+                            ticks += since;
+                            break;
+                        }
+                    }
+                    if let Some(j) = job {
+                        chip::finish(j);
+                    }
+                    service::main();
+                }
+                println!("{kind}, {name}: {} units of 512 bytes a second, {ticks} ticks for 10, errors {errors}", units as u64 * 32768 / ticks.max(1) as u64);
+            }
+        }
+        // the turn of bytes, with the CPU idle and at work; then what the CPU itself has to do
+        let t = Turn { bytes_only: true, w: 320, h: 240, from: (self.marked.as_ptr() as u32, 0, 320), to: (self.turned[0].as_ptr() as u32, 0, 240) };
+        for kind in ["", "read", "write", "copy"] {
+            let (from, mut units) = (time::ticks(), 0);
+            for _ in 0..50 {
+                chip::turn_start(&t);
+                while !chip::turn_done() {
+                    if !kind.is_empty() {
+                        work(kind, a, b, units);
+                        units += 1;
+                    }
+                }
+                spr_ack();
+            }
+            println!("50 turns of bytes, CPU at '{kind}': {} ticks, {units} units", time::ticks().wrapping_sub(from));
+            service::main();
+        }
+        let timed = |name: &str, f: &mut dyn FnMut()| {
+            let from = time::ticks();
+            for _ in 0..50 {
+                f();
+            }
+            println!("50 times {name}: {} ticks", time::ticks().wrapping_sub(from));
+            service::main();
+        };
+        timed("write the picture back from the cache", &mut || cache::clean(self.marked.as_ptr() as u32, 320 * 240));
+        timed("drop the turned one from it", &mut || cache::invalidate(self.turned[0].as_ptr() as u32, 240 * 320));
+        timed("the palette", &mut palettes_again);
+        // a game's picture as DOOM makes it, and as an overlay; the data only has to be there
+        let game: &[u8] = &self.big[..2 * 120 * 160];
+        let t = view::Tables { luma: core::array::from_fn(|i| i as u8), chroma: core::array::from_fn(|i| 0x8080 ^ i as u16) };
+        let [o, y, c] = self.turned.each_mut().map(|t| t.as_mut_ptr());
+        // SAFETY: the planes have 240, 256 and 256 bytes a line, more than what is written; `big` is a multiple of 64.
+        timed("a game's view to NV21, turned", &mut || unsafe {
+            view::nv21(game.as_ptr().cast(), &t, y, c);
+            cache::clean(y as u32, view::PITCH * 320);
+            cache::clean(c as u32, view::PITCH * 160);
+        });
+        timed("a game's view to an overlay, turned", &mut || unsafe {
+            view::overlay(game.as_ptr().cast(), o);
+            cache::clean(o as u32, view::OVERLAY_PITCH * 320);
+        });
+        // the tables give a colour's own number as its brightness: both must be the same picture, but for the 255 that are not to be sent
+        let (mut same, mut marks) = (0, 0);
+        for (a, b) in self.turned[1].chunks(view::PITCH).zip(self.turned[0].chunks(view::OVERLAY_PITCH)).take(320) {
+            for (i, (a, b)) in a.iter().zip(b).enumerate() {
+                same += (a == b) as u32;
+                marks += (i % 4 == 3 && (*a, *b) == (255, 254)) as u32;
+            }
+        }
+        println!("{same} pixels the same in both, {marks} of colour 255 changed, of {}", 320 * view::OVERLAY_PITCH);
+        self.turn_pages();
+        self.show();
+        println!("conversion to NV21 by apx: {} us", self.board.display.stats().convert_us);
+        palettes();
+    }
+
+    /// What pages 10 and 11 show, turned by the rotation engine.
+    fn turn_pages(&mut self) {
+        let (w, h, to) = (320, 240, 256);
+        for (bytes_only, from, to) in [
+            (true, (self.marked.as_ptr() as u32, 0, w), (self.turned[0].as_ptr() as u32, 0, 240)),
+            (false, (self.screen.luma(), self.screen.chroma(), self.screen.pitch), (self.turned[1].as_ptr() as u32, self.turned[2].as_ptr() as u32, to)),
+        ] {
+            chip::turn_start(&Turn { bytes_only, w, h, from, to });
+            println!("turned for the pages: {}", chip::turn_wait());
+        }
+    }
+
     /// What the block at 0xd000 makes of simple data.
     fn packs(&mut self) {
         println!("block at 0xd000");
@@ -442,9 +588,9 @@ impl Lab {
 pub extern "C" fn main() -> i32 {
     let mut board = Board::init();
     let mut p = Palette::black();
-    p.set(BG.0, Rgb::new(40, 40, 40));
-    p.set(INK.0, Rgb::new(255, 255, 255));
-    p.set(TITLE.0, Rgb::new(255, 220, 60));
+    p.set(BG.0, dim(40, 40, 40));
+    p.set(INK.0, dim(255, 255, 255));
+    p.set(TITLE.0, dim(255, 220, 60));
     board.display.set_palette(&p);
     let mut lab = Lab {
         board,
@@ -458,7 +604,8 @@ pub extern "C" fn main() -> i32 {
         overlay: bytes(72 * 56),
         packed: [(bytes(16384), 0), (bytes(16384), 0)],
         big: bytes(320 * 240),
-        turned: [bytes(256 * 320), bytes(256 * 320), bytes(256 * 160)],
+        marked: bytes(320 * 240),
+        turned: [bytes(240 * 320), bytes(256 * 320), bytes(256 * 160)],
     };
     for n in [&lab.square, &lab.wide, &lab.cell, &lab.half, &lab.small, &lab.screen, &lab.quarter] {
         n.clean();
@@ -468,9 +615,19 @@ pub extern "C" fn main() -> i32 {
     for (i, b) in lab.big.iter_mut().enumerate() {
         let (x, y) = (i % 320, i / 320);
         let f = (100..124).contains(&x) && (40..200).contains(&y) || (100..200).contains(&x) && (40..64).contains(&y) || (100..170).contains(&x) && (100..124).contains(&y);
-        *b = if x < 40 && y < 40 { 20 } else if f { 23 } else if y / 8 % 2 == 0 { 128 + (x * 128 / 320) as u8 } else { 128 + (y * 128 / 240) as u8 };
+        *b = if x < 40 && y < 40 { 20 } else if f { 23 } else if y / 8 % 2 == 0 { 128 + (x * 127 / 320) as u8 } else { 128 + (y * 127 / 240) as u8 };
     }
     cache::clean_slice(lab.big);
+    // The same with a square of colour 255, yellow, and under it one of 254: only the rotation engine makes something of a 255 that can be sent.
+    lab.marked.copy_from_slice(lab.big);
+    for (i, b) in lab.marked.iter_mut().enumerate() {
+        match (i % 320, i / 320) {
+            (240..280, 40..80) => *b = 255,
+            (240..280, 90..130) => *b = 254,
+            _ => {}
+        }
+    }
+    cache::clean_slice(lab.marked);
     let _ = lab.board.frame.clear(BG);
     lab.text("measuring...", 100, 120, &FONT_9X15, INK);
     lab.show();
@@ -478,14 +635,7 @@ pub extern "C" fn main() -> i32 {
     chip::filter(true);
     lab.packs();
     lab.turns();
-    let (w, h, to) = (320, 240, 256);
-    for (bytes_only, from, to) in [
-        (true, (lab.big.as_ptr() as u32, 0, w), (lab.turned[0].as_ptr() as u32, 0, to)),
-        (false, (lab.screen.luma(), lab.screen.chroma(), lab.screen.pitch), (lab.turned[1].as_ptr() as u32, lab.turned[2].as_ptr() as u32, to)),
-    ] {
-        chip::turn_start(&Turn { bytes_only, w, h, from, to });
-        println!("turned for the pages: {}", chip::turn_wait());
-    }
+    lab.turn_pages();
     lab.enlarge();
     lab.times();
     println!("compositor: ready");
@@ -510,6 +660,7 @@ pub extern "C" fn main() -> i32 {
                     lab.enlarge();
                     lab.times();
                 }
+                Key::M => lab.costs(),
                 _ => continue,
             }
             lab.draw(page);

@@ -29,10 +29,11 @@ and the longest length are unknown. There is no fill mode that we know of.
 |---|---|---|
 | NV21 | 44 (**1.34 ms**) | M |
 | one plane of bytes | 30 (0.92 ms) | M |
+| one plane of bytes, to 240 bytes a line | 30; 32 with the CPU at work on the RAM meanwhile, which gets less than a tenth of its usual work done | M |
 | NV21, while the compositor sends a picture | 46, and the picture takes no longer | M |
 
-**With bit 1 a byte `ff` becomes `fe` in the last place of a word of the result** (M: all the 86 bytes that differed), so that it is not taken for the mark of a packed run ([below](#block-at-0xd000)). An overlay has no register for a line's length and must fit the screen, so for one the destination should have 240 bytes a line, not 256: with 256 it came out in
-slanting stripes (seen); 240 has not been tried. To turn the other way, turn, then send with the
+**With bit 1 a byte `ff` becomes `fe` in the last place of a word of the result** (M: all the 86 bytes that differed), so that it is not taken for the mark of a packed run ([below](#block-at-0xd000)). An overlay has no register for a line's length and must fit the screen, so for one the destination has 240 bytes a line: whole and upright (M). With 256 it came out in
+slanting stripes (M). So of the 256 colours only 255 is touched, and only in every fourth line of the landscape picture, where 254 shows instead (M): give 254 and 255 the same colour, or do without 255. To turn the other way, turn, then send with the
 compositor's order 3, as the stock firmware does (F).
 
 ## Block at `0x8980`

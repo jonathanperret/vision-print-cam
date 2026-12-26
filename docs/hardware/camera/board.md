@@ -43,10 +43,10 @@ No infrared part, no radio, no accelerometer and no second chip with a program a
 | PD10 | output | sensor clock, 24 MHz | | M |
 | PD13 | output | I2C clock; **print head clock** | | M |
 | PD15 | both | I2C data; **print head data** | | M |
-| PE1 | the screen's | write or select of the screen (which is not settled) | | F |
+| PE1 | the screen's | screen: write | low pulse | M · [screen](screen.md#reading-back) |
 | PE2 | output | screen: command (0) or data (1) | | M |
 | PE3 | input | screen's tearing line | | M |
-| PE4 | the screen's | as PE1 | | F |
+| PE4 | the screen's | screen: chip select | low | M · same |
 | PE10, PE11 | output | **printer motor** | | M |
 | PE15 | ? | **unknown: leave alone** | | F, ? |
 | all others | | no use known | | ? |

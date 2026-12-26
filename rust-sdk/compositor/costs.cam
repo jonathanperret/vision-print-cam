@@ -1,0 +1,5 @@
+# what sending costs the CPU, and a game's picture made both ways (build/compositor.elf running): tools/camtest.py costs.cam
+wait-log "compositor: ready" 40
+key M 0.2
+wait-log "conversion to NV21" 90
+sleep 1
