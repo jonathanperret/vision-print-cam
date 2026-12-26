@@ -1,6 +1,6 @@
 # Several keys at once on the ladder
 
-**Measured on the camera on 2026-12-23** (test K1, [`rust-sdk/keymeasure`](../../rust-sdk/keymeasure) build `15427d4da3981e4b`, log
+**Measured on the camera on 2026-12-23** (test K1, the program `rust-sdk/keymeasure`, no longer here: `git checkout 65aa6872 -- rust-sdk/keymeasure`; build `15427d4da3981e4b`, log
 `logs/keymeasure-20261223-111019.log`, not in Git): **each key has its own resistor**, so two keys can be read at once.
 
 The seven keys share one voltage (ADC channel 3). A key joins the line to ground through its own resistor; with several held, the conductances add:
@@ -106,6 +106,8 @@ second key beside UP was found after 34 to 37 ms then, 5 to 8 now (medians of 12
 once calibrated, up to 2,762 with the first camera's values. These are results on the model, whose noise is an assumption.
 
 ## Test K1: how it was done
+
+(With the program as it was, above.)
 
 Steps for K1 (RAM only; it uses the screen, the keys and the USB link, not the printer, sensors, card or flash). About 2 minutes:
 

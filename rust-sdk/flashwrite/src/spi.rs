@@ -1,4 +1,4 @@
-//! The only code here that can change the flash, grown from ../../flashtest/src/spi.rs. What a program may change is data ([`Allowed`],
+//! The only code here that can change the flash. What a program may change is data ([`Allowed`],
 //! guard.rs), checked in [`change`], the one function that sends write enable, as is the chip's identity. No chip erase, no block erase, no write of
 //! the status registers: those commands are not in [`Command`].
 //!

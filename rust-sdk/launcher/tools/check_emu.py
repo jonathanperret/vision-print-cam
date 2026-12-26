@@ -6,7 +6,7 @@
 
 Programs are started from the list, must bring up the screen by themselves, and are left with POWER: the list must come back, on the same
 program, and start another. What starts a program and what leaves it is the same code in all of ours, so not each is tried: one of the library's,
-one without the library, the one in C, and four in a row. The screen must never be lit with an old picture on it. The emulator's card is a model made from the SDK's
+one without the library, the one in C, and three in a row. The screen must never be lit with an old picture on it. The emulator's card is a model made from the SDK's
 driver: these runs say nothing about real cards. Output: emu-out/NAME.log, .png (the end) and
 -before.png (before the last key).
 """
@@ -29,7 +29,7 @@ ROOT, OUT = HERE.parents[2], HERE.parent / 'emu-out'
 EMU, LAUNCHER = ROOT / 'emu/target/release/vpcemu', HERE.parent / 'build/launcher.elf'
 # Enough of ours to start, among them one without the library and one in C.
 PROGRAMS = {p.name: p for p in [*sorted(ROOT.glob('rust-sdk/*/build/*.elf')), ROOT / 'doom/image/build/doom.elf']
-            if p.name in ('demo.elf', 'devices.elf', 'doom.elf', 'hello.elf', 'keys.elf', 'pd1000.elf')}
+            if p.name in ('demo.elf', 'devices.elf', 'doom.elf', 'hello.elf', 'pd1000.elf')}
 # Those with a picture for the list: a program (compositor) without a thumbnail.png in its folder has none.
 PICTURES = sum((p.parent / 'thumbnail.png').exists() or (p.parents[1] / 'thumbnail.png').exists() for p in PROGRAMS.values())
 HELLO, DEMO = PROGRAMS['hello.elf'].read_bytes(), PROGRAMS['demo.elf'].read_bytes()
@@ -132,10 +132,10 @@ def filling_the_ram():
 GO = '2:SHUTTER 6:POWER:3.5'
 SOME = {'demo.elf': DEMO, 'hello.elf': HELLO}
 starts = lambda name: [f'starting {name}', *STARTED]
-order = ['demo.elf', 'hello.elf', 'keys.elf', 'pd1000.elf']           # as listed
+order = ['demo.elf', 'hello.elf', 'pd1000.elf']           # as listed
 session('rounds', {n: PROGRAMS[n].read_bytes() for n in order},
-        ' '.join(('' if n == 0 else f'{2 + 10 * n}:DOWN ') + f'{2.6 + 10 * n:.1f}:SHUTTER {7 + 10 * n}:POWER:3.2' for n in range(4)) + ' 42:UP:0.2 42.6:SHUTTER',
-        [t for n in order for t in [*starts(n), *BACK]] + starts('keys.elf'), 48, options=SENSORS)
+        ' '.join(('' if n == 0 else f'{2 + 10 * n}:DOWN ') + f'{2.6 + 10 * n:.1f}:SHUTTER {7 + 10 * n}:POWER:3.2' for n in range(3)) + ' 32:UP:0.2 32.6:SHUTTER',
+        [t for n in order for t in [*starts(n), *BACK]] + starts('hello.elf'), 38, options=SENSORS)
 session('photo and print, then back', {'devices.elf': PROGRAMS['devices.elf'].read_bytes(), 'pd1000.elf': PROGRAMS['pd1000.elf'].read_bytes()},
         '2:SHUTTER 9:SHUTTER 14:PRINT 18.5:POWER:3.8 24.5:DOWN 25.5:SHUTTER', [*starts('devices.elf'), 'saved', 'job Err(NoPaper)', *BACK, *starts('pd1000.elf')[:-1]], 31, options=SENSORS.replace('present', 'out:17.5'),
         then=[starts('pd1000.elf')[-1], 'sensor 0: first frame'])      # the first picture lit and the sensor's first frame, whichever comes first

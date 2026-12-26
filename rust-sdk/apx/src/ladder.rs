@@ -1,7 +1,7 @@
 //! Several keys at once from the one ladder value. Arithmetic only (no hardware, no `alloc`), so it is tested on the host: `../ladder-test`.
 //!
 //! What several keys together read is computed from the single values and the [`Wiring`]. **Measured on the camera on 2026-12-23** with
-//! `../keymeasure` (`re/keys/README.md`): own resistors, all 15 pairs and 3 triples within 1.5 counts of the computed values. POWER was not
+//! `re/keys/README.md`: own resistors, all 15 pairs and 3 triples within 1.5 counts of the computed values. POWER was not
 //! part of it. [`Calibration::with_measured`] can still replace a computed value.
 //!
 //! Which keys a reading means is decided in one place, for every program: [`crate::decoder`].

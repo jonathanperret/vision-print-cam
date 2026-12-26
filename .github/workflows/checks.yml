@@ -9,7 +9,7 @@ on:
   push:
     branches: ['check/**']
     # nothing checks Markdown, but the pages of the hardware reference: their examples are assembled and run (the part `tests`)
-    paths: ['**', '!**.md', '!LICENSE', '!re/video/**', '!re/keys/**', '!rust-sdk/keymeasure/**', 'docs/hardware/**']
+    paths: ['**', '!**.md', '!LICENSE', '!re/video/**', '!re/keys/**', 'docs/hardware/**']
   workflow_dispatch:
     inputs:
       suites:
@@ -35,8 +35,8 @@ jobs:
         # shares (NAME:1/2); not flashboot with camera-app or flashwrite, which read the starter it builds in two ways. Six machines in all: 20 jobs run at once at most, and three pushes are not to wait for each other (owner).
         part: >-
           ${{ fromJSON(inputs.suites && '["asked"]' || '["tests",
-          "camera-app:1/2 camera-live:1/2", "camera-app:2/2 camera-live:2/2", "flashwrite demo cold",
-          "flashboot launcher wasm", "windup devices drive pagaille pd1000 browser"]') }}
+          "camera-app:1/2 camera-live:1/2", "camera-app:2/2 camera-live:2/2", "flashwrite demo cold launcher:2/2",
+          "flashboot launcher:1/2 wasm", "windup devices drive pagaille pd1000 browser"]') }}
     env:
       SUITES: ${{ inputs.suites || matrix.part }}
     steps:

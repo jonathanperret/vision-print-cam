@@ -213,6 +213,7 @@ the same in effect (`l.ori` for `l.addi`, `l.lws` for `l.lwz`, operands exchange
 
 ## Files
 
+- `rust-sdk/romprobe/` and `tools/romprobe.py` are no longer here, and the scripts below need them: `git checkout 65aa6872 -- rust-sdk/romprobe tools/romprobe.py` gets them back.
 - `rust-sdk/romprobe/`: the program on the camera. The build that was used is `385cb75c8b13fb09`; `p.py` also has the addresses of a later one,
   `d1d54ff755a39b4d`. A new build has other addresses: `git show 80822cc:rust-sdk/romprobe/build/romprobe.elf > rust-sdk/romprobe/build/romprobe.elf` gets the later one back
   (`b2cd841` has the first), which `hand.py` starts.

@@ -1,3 +1,0 @@
-# The built program is not kept: it writes the flash, and is started only on the owner's say.
-build/
-emu-out/

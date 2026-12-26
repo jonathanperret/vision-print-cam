@@ -93,7 +93,7 @@ The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `
 
 ## The programs
 
-`cargo build` in each program's folder gives `build/NAME.elf`: `hello` (`example`), `demo`, `previewr` (`preview-rs`), `keys` (`keymeasure`), `devices`, `camera` (`camera-app`), `pd1000`,
+`cargo build` in each program's folder gives `build/NAME.elf`: `hello` (`example`), `demo`, `previewr` (`preview-rs`), `devices`, `camera` (`camera-app`), `pd1000`,
 `drive`, `windup` and `pagaille`; `make -C doom/image` gives `doom.elf`, which needs `doom1.wad` beside it in `APPS`. All but `previewr` are on
 the web page, to download.
 

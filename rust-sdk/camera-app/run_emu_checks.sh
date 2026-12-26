@@ -106,7 +106,7 @@ run home $QUICK --sd emu-out/card-home.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 -
     --key 9.5:SHUTTER:0.2 --key 15:POWER:4 --key 25:SHUTTER:0.2 --key 27:BACK:0.2 --key 28:POWER:3.8 --seconds 34 \
     --shot 5.5:emu-out/home.png --shot 7:emu-out/home-broken.png --shot 23:emu-out/home-back.png
 printf 'no program\n' > emu-out/none.hidden
-python3 $ROOT/emu/tools/mkfat32.py emu-out/card-hidden.img APPS/camera.elf=build/camera.elf APPS/keys.elf=../keymeasure/build/keys.elf APPS/demo.hidden=../demo/build/demo.elf \
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-hidden.img APPS/camera.elf=build/camera.elf APPS/hello.elf=../example/build/hello.elf APPS/demo.hidden=../demo/build/demo.elf \
     APPS/none.hidden=emu-out/none.hidden > /dev/null
 run hidden $QUICK --sd emu-out/card-hidden.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:UP:0.1 --key 6.3:UP:0.1 --key 6.6:DOWN:0.1 --key 6.9:DOWN:0.1 \
     --key 7.2:UP:0.1 --key 7.5:DOWN:0.1 --key 7.8:UP:0.1 --key 8.1:DOWN:0.1 --key 9:SHUTTER:0.2 --key 14:POWER:3 --key 21:SHUTTER:0.2 --seconds 24 \

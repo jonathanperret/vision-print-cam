@@ -146,7 +146,7 @@ pub enum Ladder {
     /// Each key has its own resistor to ground against one pull-up: conductances add. As on the camera.
     #[default]
     OwnResistors,
-    /// The keys tap one chain of resistors: the lowest key hides the others. Not this camera; for testing keymeasure.
+    /// The keys tap one chain of resistors: the lowest key hides the others. Not this camera.
     Chain,
 }
 impl Ladder {

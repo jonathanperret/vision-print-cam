@@ -17,14 +17,14 @@ build=; [ "${1:-}" != --build ] || { build=1; shift; }
 [ $# -gt 0 ] || set -- demo devices camera-app camera-live drive windup pagaille launcher pd1000 cold flashboot flashwrite wasm browser examples
 programs() {    # SUITE: what it runs
     case ${1%:*} in
-        camera-app) echo camera demo launcher keys flashboot ;;
+        camera-app) echo camera demo launcher hello flashboot ;;
         camera-live) echo camera demo ;;
         flashwrite) echo camera demo flashboot ;;
         cold) echo camera previewr hello ;;
         flashboot) echo flashboot demo ;;
         demo|devices|drive|windup|pagaille|pd1000) echo "${1%:*}" ;;
-        launcher) echo launcher demo hello keys pd1000 devices doom ;;
-        wasm) echo launcher demo hello keys doom ;;
+        launcher) echo launcher demo hello pd1000 devices doom ;;
+        wasm) echo launcher demo hello doom ;;
         browser) echo hello pagaille camera drive windup pd1000 ;;
     esac
 }
