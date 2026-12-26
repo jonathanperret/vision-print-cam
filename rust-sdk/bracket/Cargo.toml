@@ -1,0 +1,16 @@
+[package]
+name = "vpc-bracket"
+version = "0.1.0"
+edition = "2024"
+description = "The same scene at several exposures, for HDR photos on the Vision Print Camera 211646"
+publish = false
+
+[[bin]]
+name = "bracket"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "card", "hdr"] }
+embedded-graphics = "0.8"

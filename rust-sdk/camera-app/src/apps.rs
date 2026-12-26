@@ -217,7 +217,7 @@ impl Apps {
 
     fn add(&mut self, names: Vec<String>) {
         self.programs.extend(names.into_iter().map(|name| Program { name, picture: None }));
-        self.programs.sort_by_cached_key(|p| p.name.to_lowercase());
+        crate::order::by_key(&mut self.programs, |p| (0, p.name.to_lowercase()));
     }
 
     /// Adds the hidden files that are programs for this camera to the list, the first of them chosen.

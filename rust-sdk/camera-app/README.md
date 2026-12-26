@@ -12,7 +12,7 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 | Webcam | M the other lens; UP, DOWN the longest exposure; BACK menu |
 | Printing | BACK or POWER stops the print (the paper is still fed out) |
 | Video | SHUTTER start and stop (BACK stops too); M the other lens; UP, DOWN the longest exposure; BACK menu |
-| Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens; UP, DOWN zoom (hold for more); BACK menu |
+| Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens (when released), held 0.7 s HDR on or off; UP, DOWN zoom (hold for more); BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
 | Anywhere | POWER held 2 s (a gauge fills up on the screen): back to the card launcher if it started the program, else off. In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
@@ -30,6 +30,12 @@ above it, and is uncovered as the paper comes out; a picture of the paper being 
 key in words: its symbol is shown (`apx::keyicon`; `ui::text` takes its markers).
 Settings are kept in `/CAMERA.CFG`; without a card they last until the camera is off. The card is looked for at the start, on
 changing page and when a photo is saved.
+
+**HDR** (off by default; `hdr=1` in the settings file, "HDR photos" in the settings, or M held on the Photo page; "HDR" then shows in the
+status bar) makes each photo of three, two stops apart (`Camera::take_hdr`, [../bracket/README.md](../bracket/README.md)): "Hold still" for the
+shots, the shutter's sound when they are done, "Please wait" for the merge, about 1.4 s. It is saved, dated, zoomed and printed as any photo. It needs
+760 KB of the heap, so the queue's memory is given back for that time (`Store::without_queue`): an HDR photo waits until those before it are written.
+In this application: emulator only so far, whose pictures do not change with the exposure.
 
 **Video** films 640 x 480 with sound into `/VIDEO/MOVnnnnn.AVI` (`apx::avi`, `apx::mic`); while it records, the program does
 nothing else. UP and DOWN choose the longest exposure (`apx::exposure`). With "loop recording" at 1, 5 or 10 minutes the film
@@ -173,6 +179,9 @@ One photo, one page: nothing is allocated twice for capture, saving and printing
 `present_live` with the status bar drawn into it, so it does not tear.
 
 The launcher's kernel is above the stack, outside all this.
+
+The program's own code is built for size (`Cargo.toml`), `apx` for speed: 342,486 bytes packed of the 344,064 there are in the flash (2026-12-26;
+the library's own sort took 8.6 KB of it for two lists, hence `src/order.rs`), and 220 KB free below `0x02280000`; the live picture's longest waits are within 5 ms of the build for speed (emulator).
 
 ## Building and checking
 

@@ -64,6 +64,11 @@ def infinity(d):
     for c in (28,72): el(d,(c,50),26); el(d,(c,50),13,0)
 def computer(d):
     rr(d,(6,10,94,70),10); rr(d,(16,20,84,60),2,0); rr(d,(42,68,58,84),0); rr(d,(24,82,76,92),5)
+def sun(d):
+    # half light, half dark: what an HDR photo is made of
+    for k in range(8):
+        a=k*math.pi/4; line(d,[(50+36*math.cos(a),50+36*math.sin(a)),(50+43*math.cos(a),50+43*math.sin(a))],9)
+    el(d,(50,50),26); d.pieslice([32*N/100,32*N/100,68*N/100,68*N/100],-90,90,fill=0)
 def games(d):
     rr(d,(2,28,98,76),24); el(d,(20,70),18); el(d,(80,70),18)
     rr(d,(18,47,42,55),2,0); rr(d,(26,39,34,63),2,0); el(d,(66,56),7,0); el(d,(80,44),7,0)
@@ -71,7 +76,7 @@ def apps(d):
     for x,y in ((6,6),(54,6),(6,54)): rr(d,(x,y,x+40,y+40),11)
     el(d,(74,74),22)
 ICONS=[('Camera',camera),('Video',video),('Play',play),('Gear',gear),('Usb',usb),('Webcam',webcam),('Computer',computer),('Printer',printer),('Dots',dots),('Drop',drop),
-    ('Calendar',calendar),('Infinity',infinity),('Speech',speech),('Moon',moon),('Power',power),('Speaker',speaker),('Clock',clock),('Card',card),('Reset',reset),('Apps',apps),('Games',games),('Bell',bell)]
+    ('Calendar',calendar),('Infinity',infinity),('Speech',speech),('Moon',moon),('Power',power),('Speaker',speaker),('Clock',clock),('Card',card),('Reset',reset),('Apps',apps),('Games',games),('Bell',bell),('Sun',sun)]
 def pack(im,w):
     im=im.resize((w,w),Image.LANCZOS); bits=[]
     for y in range(w):

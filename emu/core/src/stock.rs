@@ -102,6 +102,9 @@ impl<H: Host> Emu<H> {
         // Read on the camera from a program in RAM (re/bootrom-hidden.md): the start-up then takes the pins PA2, PA3 for 0, which leaves out the
         // sources 9 to 6. The BootROM clears bit 15 of 0x8878 itself: what it is before that is not known, but 0x8808 = 0 gives the same.
         self.sprv[0x8878] = 0x7fff;
+        // Not 0, which takes the colours away on the camera: the stock firmware leaves it alone in a tour of its pages (it has a
+        // routine for it, 0x0202e3e4), and its pictures have colours. **Inferred**; the value is the one our driver sets.
+        self.sprv[0xc81c] = 0x707;
         for (a, b) in self.lab_options().map(|o| o.spr.clone()).unwrap_or_default() {
             self.sprv[a as usize] = b; // --spr: what a register holds at power-on is mostly not known
         }
@@ -563,6 +566,10 @@ impl<H: Host> Emu<H> {
         if self.sprv[0x89a8] & 1 != 0 {
             lines |= 1 << 23; // rotation engine done (handler 0x0202dde4)
         }
+        self.packer_poll();
+        if self.sprv[0xd014] & 3 != 0 {
+            lines |= 1 << 27; // the packer at 0xd000
+        }
         // LCD (the handler 0x020307d8 serves 0xa804 bits 0..3 and 7; soc.rs sets bit 3 when a frame is sent).
         // Bit 4 is the panel's tearing-effect pulse, served when 0xa804 bit 20 enables it (0x020308f0); the stock
         // firmware starts each frame from it (callback 0x02033a60, set up at 0x02034d70 when the panel record at
@@ -695,78 +702,6 @@ impl<H: Host> Emu<H> {
             }
             elog!(self, "SPI flash program: {} bytes at {:06x}{} (memory copy only), caller r9={:08x}", bytes, a,
                 if wel { "" } else { " IGNORED, no write enable" }, caller);
-        }
-    }
-}
-
-// ---- compositor extras used by the stock firmware (its driver: 0x0202e228..0x0202ee84)
-impl<H: Host> Emu<H> {
-    /// One output row of the compositor after the main (YUV) plane: the two 8-bit palette layers, then the
-    /// LCD packing word's bit 31.
-    ///
-    /// Read from the driver: 0xc818 bit 1 + n enables layer n (0x0202ea8c); layer 0 has its size at 0xc83c
-    /// ((h-1) << 16 | (w-1)), its position at 0xc840 (y << 16 | x, signed halves), its buffer at 0xc844 and its
-    /// length at 0xc848; layer 1 the same at 0xc84c..0xc858 (0x0202eaf8..0x0202ec8c). The driver copies a 1024-byte
-    /// palette to 0x00050000 for layer 0 and 0x000507de for layer 1 (0x0202eba0), and the firmware's palettes hold
-    /// RGB565 in the low half-word and 0x1f or 0 in byte 2 (seen in memory). INVENTED: byte 2 is a 5-bit opacity
-    /// mixed linearly with the plane below, a byte per pixel, no scaling, and 0xc85c (per-layer mode bits) ignored.
-    ///
-    /// 0xa85c bit 31: the stock firmware sets it (0x82100008) and keeps the panel's inversion on (its panel table
-    /// ends with 0x21), and the owner saw true colours with the stock firmware, inverted ones from bytes sent with
-    /// the same table. So the emulator takes bit 31 as inverting every pixel on its way to the panel (an inference;
-    /// AGENTS.md lists it as a possibility).
-    pub(crate) fn stock_overlay(&mut self, y: usize, line: &mut [u16]) {
-        let mode = self.sprv[0xc818];
-        for layer in 0..2usize {
-            if mode & (2 << layer) == 0 {
-                continue;
-            }
-            let base = 0xc83c + 0x10 * layer;
-            let (size, pos, buf) = (self.sprv[base], self.sprv[base + 4], self.sprv[base + 8]);
-            let (lw, lh) = ((size & 0xffff) as usize + 1, (size >> 16) as usize + 1);
-            let (lx, ly) = ((pos & 0xffff) as i16 as isize, (pos >> 16) as i16 as isize);
-            let row = y as isize - ly;
-            if row < 0 || row as usize >= lh {
-                continue;
-            }
-            self.dma_reads("compositor", buf.wrapping_add((row as usize * lw) as u32), lw as u32);
-            let palette = if layer == 0 { 0x0005_0000 } else { 0x0005_07de };
-            let src = match self.mem(buf.wrapping_add((row as usize * lw) as u32), lw as u32) {
-                Some(m) => m,
-                None => continue,
-            };
-            let pal = match self.mem(palette, 1024) {
-                Some(m) => m,
-                None => continue,
-            };
-            for (i, &index) in src.iter().enumerate() {
-                let x = lx + i as isize;
-                if x < 0 || x as usize >= line.len() {
-                    continue;
-                }
-                let e = &pal[index as usize * 4..index as usize * 4 + 4];
-                let alpha = (e[2] & 0x1f) as u32;
-                if alpha == 0 {
-                    continue;
-                }
-                let top = u16::from_le_bytes([e[0], e[1]]) as u32;
-                let px = &mut line[x as usize];
-                if alpha >= 31 {
-                    *px = top as u16;
-                } else {
-                    let below = *px as u32;
-                    let mix = |shift: u32, mask: u32| {
-                        let (a, b) = ((top >> shift) & mask, (below >> shift) & mask);
-                        ((a * alpha + b * (31 - alpha)) / 31) << shift
-                    };
-                    *px = (mix(11, 31) | mix(5, 63) | mix(0, 31)) as u16;
-                }
-            }
-        }
-        if self.sprv[0xa85c] & 0x8000_0000 != 0 {
-            for px in line.iter_mut() {
-                *px = !*px;
-            }
         }
     }
 }

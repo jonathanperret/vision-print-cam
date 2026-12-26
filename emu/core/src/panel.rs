@@ -216,6 +216,11 @@ impl<H: Host> Emu<H> {
         }
     }
 
+    /// What the panel's memory holds, in its own order.
+    #[cfg(test)]
+    pub(crate) fn panel_at(&self, x: usize, y: usize) -> u16 {
+        self.panel.gram[y * PANEL_W + x]
+    }
     pub(crate) fn panel_byte(&mut self, value: u32, is_data: bool) {
         let value = value & 255;
         if is_data {
