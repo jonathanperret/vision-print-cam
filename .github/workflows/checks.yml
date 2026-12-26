@@ -1,4 +1,5 @@
-# Runs our programs' checks in the emulator (tools/checks.sh), all of them, on three machines at once. Push a branch named
+# Runs our programs' checks in the emulator (tools/checks.sh), all of them, each part on a machine of its own, so that a full
+# run takes less than five minutes. Push a branch named
 # check/ANYTHING, or by hand:   gh workflow run checks.yml --ref BRANCH [-f suites="drive pd1000"]
 # Logs and pictures are kept as an artifact for 14 days.
 # On Linux. Nothing here talks to USB or to a camera.
@@ -61,9 +62,16 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # `tests`: those that run on this computer. The others are suites of tools/checks.sh, in shares of about the same length.
-        part: ${{ fromJSON(inputs.suites && '["asked"]' || '["tests", "camera-app", "drive pagaille pd1000 wasm browser windup demo cold", "launcher devices", "flashboot flashwrite flashtest"]') }}
+        # `tests`: those that run on this computer. The others are suites of tools/checks.sh, the long ones in shares (NAME:1/4). When a part takes
+        # much longer than the others, share it out more; at most 20 jobs run at once.
+        part: >-
+          ${{ fromJSON(inputs.suites && '["asked"]' || '["tests",
+          "camera-app:1/4", "camera-app:2/4", "camera-app:3/4", "camera-app:4/4", "camera-live:1/2", "camera-live:2/2",
+          "launcher:1/3", "launcher:2/3", "launcher:3/3", "flashwrite:1/2", "flashwrite:2/2",
+          "devices windup", "cold flashboot flashtest demo", "wasm browser drive pagaille pd1000"]') }}
         # (`examples`, when asked for with others, runs here too, with our own toolchain's assembler.)
+    env:
+      SUITES: ${{ inputs.suites || matrix.part }}
     steps:
       - uses: actions/checkout@v7
 
@@ -78,15 +86,10 @@ jobs:
           cargo vpc setup      # the libraries it needs (README.md, "On Linux") are on GitHub's machines already
           wait
 
-      # The emulator meanwhile. The suites run what is built here, not images/demo.elf.
+      # Only what these suites run. They run what is built here, not images/demo.elf.
       - name: The emulator and the programs
-        run: |
-          (cd emu && cargo build --release -p vpcemu) > emu.log 2>&1 & emu=$!
-          python3 re/prepare.py
-          bad=0
-          { cargo vpc build && make -C doom/image; } || bad=1
-          wait $emu || { tail -40 emu.log; bad=1; }
-          exit $bad
+        if: matrix.part != 'tests'
+        run: tools/checks.sh --build $SUITES
 
       - name: The tests that run on this computer
         if: matrix.part == 'tests'
@@ -99,10 +102,8 @@ jobs:
         if: matrix.part != 'tests'
         env:
           CHROME: /usr/bin/google-chrome
-          SUITES: ${{ inputs.suites || matrix.part }}
         run: |
           rustup target add wasm32-unknown-unknown
-          emu/copy-assets.sh --all
           tools/checks.sh $SUITES
       # Not Chrome's profile (the browser suite): its files come and go while they are uploaded, which fails the job.
       - uses: actions/upload-artifact@v7

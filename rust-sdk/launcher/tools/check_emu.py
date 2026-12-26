@@ -2,12 +2,14 @@
 """Uses the launcher in the emulator, as a person would, on cards made here; about two minutes. Host only: no USB, no camera.
 
     python3 tools/check_emu.py [WORD...]      the sessions whose name has one of the words; default: all
+    SHARE=1/3 python3 tools/check_emu.py      a third of them, as tools/share.sh divides
 
 Every program in Git is started from the list, must bring up the screen by itself, and is left with POWER: the list must come back, on the same
 program, and start another. The screen must never be lit with an old picture on it. The emulator's card is a model made from the SDK's
 driver: these runs say nothing about real cards. Output: emu-out/NAME.log, .png (the end) and
 -before.png (before the last key).
 """
+import os
 import random
 import re
 import struct
@@ -260,6 +262,13 @@ for old in OUT.iterdir():
 subprocess.run([sys.executable, ROOT / 'tools/mkcodelaunch.py', OUT / 'launcher.avi', LAUNCHER, '--on-play'], check=True, capture_output=True)
 subprocess.run([sys.executable, ROOT / 'tools/mkavi.py', OUT, 'ok'], check=True, capture_output=True)
 wanted = [n for n in sessions if not sys.argv[1:] or any(w in n for w in sys.argv[1:])]
+part, parts = map(int, os.environ.get('SHARE', '1/1').split('/'))
+assert 1 <= part <= parts
+shares = [[] for _ in range(parts)]
+for name in sorted(wanted, key=lambda n: -sessions[n]['seconds']):                    # the longest first, each to the share with the least so far
+    min(shares, key=lambda share: sum(sessions[n]['seconds'] for n in share)).append(name)
+assert sorted(n for share in shares for n in share) == sorted(wanted)
+wanted = shares[part - 1]
 with ThreadPoolExecutor(4) as pool:
     results = dict(zip(wanted, pool.map(run, wanted)))
 for name, problems in results.items():
