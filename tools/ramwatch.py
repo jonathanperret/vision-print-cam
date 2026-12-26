@@ -2,19 +2,18 @@
 """Does anything still write to the camera's RAM once it is in the BootROM loader? Upload, then read back again and again and say
 what changed. Nothing is started and nothing goes to the flash or the card; the loader restarts the camera a few seconds after.
 
-    .venv/bin/python tools/ramwatch.py [--who SESSION] [--seconds 10] --fill 02000000 02180000     a pattern, to see any write
-    .venv/bin/python tools/ramwatch.py [--who SESSION] [--seconds 10] DIR/build/NAME.elf          a program's own bytes
+    .venv/bin/python tools/ramwatch.py [--seconds 10] --fill 02000000 02180000     a pattern, to see any write
+    .venv/bin/python tools/ramwatch.py [--seconds 10] DIR/build/NAME.elf          a program's own bytes
 
 Start with the camera in its stock firmware (that is the case in question; a running image of ours is sent to the loader as
 ramlaunch.py does, which shows the other case). Needs the USB broker. Every change goes to --out (ramwatch.txt): when it was first
 seen, where, what was sent and what is there. A range that changes again after being written back is being written over and over.
 """
-import argparse, os, sys, time
+import argparse, sys, time
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
-import camclaim
 import camusb as U
 import program_file
 import ramlaunch
@@ -83,7 +82,6 @@ def main():
     parser.add_argument('--seconds', type=float, default=10.0, help='how long to go on reading (10)')
     parser.add_argument('--restore', action='store_true', help='write back what changed, to see whether it is written over again')
     parser.add_argument('--out', default='ramwatch.txt')
-    parser.add_argument('--who', default='', help='the name of the session, or "owner"')
     args = parser.parse_args()
     if bool(args.program) == bool(args.fill):
         parser.error('a program, or --fill FROM TO')
@@ -94,11 +92,6 @@ def main():
         pieces = [(low, pattern(low, high - low))]
     else:
         pieces = [(address, contents.ljust(memory, b'\0')) for address, contents, memory in program_file.load(args.program.resolve())[3]]
-    if not args.who and os.environ.get('CLAUDECODE'):
-        sys.exit('say which session: --who "SESSION" (see camclaim.py)')
-    other = camclaim.take(args.who or 'owner', 'watching the RAM in the loader (ramwatch.py)')
-    if other:
-        sys.exit(f'the camera is taken by {camclaim.text(other)}\nnothing was changed on the camera')
     cam = U.Cam()
     try:
         if ramlaunch.from_running_image(cam) or ramlaunch.from_disk_by_scsi(cam):

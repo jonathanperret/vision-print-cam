@@ -1,7 +1,7 @@
 # camera-app: the camera's own application, in Rust
 
 The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher or over USB
-(`tools/ramlaunch.py rust-sdk/camera-app/build/camera.elf`).
+([`cargo vpc launch`](../../tools/vpc/README.md)).
 
 | Where | Keys |
 |---|---|
@@ -35,7 +35,6 @@ changing page and when a photo is saved.
 status bar) makes each photo of three, two stops apart (`Camera::take_hdr`, [../bracket/README.md](../bracket/README.md)): "Hold still" for the
 shots, the shutter's sound when they are done, "Please wait" for the merge, about 1.4 s. It is saved, dated, zoomed and printed as any photo. It needs
 760 KB of the heap, so the queue's memory is given back for that time (`Store::without_queue`): an HDR photo waits until those before it are written.
-In this application: emulator only so far, whose pictures do not change with the exposure.
 
 **Video** films 640 x 480 with sound into `/VIDEO/MOVnnnnn.AVI` (`apx::avi`, `apx::mic`); while it records, the program does
 nothing else. UP and DOWN choose the longest exposure (`apx::exposure`). With "loop recording" at 1, 5 or 10 minutes the film
@@ -64,23 +63,7 @@ the sensors still writing, `LCD` the screen's transfer stuck, `THM` the head's t
 **Settings** ends with "format card" (asked first, Cancel chosen): FAT or FAT32 by the card's size, the settings written back. The keys' calibration is written back too.
 
 **Calibrate keys** (settings) (`src/calibrate.rs`, on `apx::calibrator`) asks for the six keys, then four pairs with UP,
-and writes `/KEYS.CFG`, which the games read; then the keys can be tried. A pair not held properly within 30 seconds is left out, and computed from the single keys. A short press of POWER leaves it. This page: in the emulator only so far;
-the same code ran on the camera in the program `keycal` (2026-12-25; removed since, in Git up to `74b2dfa`).
-
-## On the camera
-
-2026-12-24, build `fc8f41c8abb83cb6`, driven from the computer (`tools/camtest.py`): `tests/tour.cam` passed whole (54 steps:
-photo, zoom, a 10 s film played back, a print of 512 lines with no refused temperature reading), and in a film DOWN held to
-the start, pause then UP, resume and UP held to the end. Each resume started with a whole block of sound, with no underrun.
-The computer showed one disk after two refreshes. The film: 204 frames in 10.2 s, the longest wait between two pictures
-499 ms and the longest card write 364 ms.
-
-Not recorded as run on the camera: formatting, this program's webcam page, setting the clock.
-
-**The noise on resume** (a short hiss, heard by the owner with earlier builds, the last `b742d484d92090d9`): gone by ear. The
-owner listened to build `fc8f41c8abb83cb6` on the camera (2026-12-24, 15:17 to 15:20): no hiss on any resume. The cause stays a
-**hypothesis**: the next block of sound was queued right after a shortened first one was started, the DMA took its length for the
-first block's, and read past the end. Resume starts with a whole block and queues the next once the DMA is seen running.
+and writes `/KEYS.CFG`, which the games read; then the keys can be tried. A pair not held properly within 30 seconds is left out, and computed from the single keys. A short press of POWER leaves it.
 
 ## Clock and alarm
 
@@ -122,8 +105,7 @@ Where the end of the program leads depends on how this program was come by:
   program as `APPS/camera.elf`. If it had been started by a launcher with another kernel and a start fails, POWER held turns the
   camera off.
 - **From the flash**: the starter enters it with r7 = `SPIB` (`jt5295`'s `rt::from_flash`). At the end of a program the kernel unpacks
-  the application from the flash again, whatever the card holds, without a restart (`../launcher/README.md`, "The loader"; emulator only
-  so far); if that fails, or after a program built before 2026-12-25, the camera restarts.
+  the application from the flash again, whatever the card holds, without a restart (`../launcher/README.md`, "The loader"); if that fails, or after a program built before 2026-12-25, the camera restarts.
   The list then shows `APPS/camera.elf` too, to try a newer one; that one, and what it starts, also end in the flash's.
 
 Meanwhile the screen says "Retour au menu..." over the program's last picture, in the application's language (from the card too): in the
@@ -136,8 +118,7 @@ through the restart. The emulator carries the restart out with `--restart` (and 
 **A program that starts by itself**: if the card has `APPS/autostart.elf` (in any letter case), the application starts it in place
 of its menu, for whoever tries a program again and again; the log says `camera: autostart: ...` either way. Not with PRINT held when
 the application starts or in the second after (0.7 s if no computer is there), by a finger or by a computer:
-`tools/camtest.py --who SESSION stay` restarts the camera and keeps the menu (the call-off itself ran on the camera,
-10 times out of 10, with the application in the RAM, 2026-12-25; it is asked for before the camera becomes a disk, or the computer sees it too late). And not on the way back from a program, so leaving it leads to the menu (`App::autostart` in `src/main.rs`).
+`tools/camtest.py stay` restarts the camera and keeps the menu. And not on the way back from a program, so leaving it leads to the menu (`App::autostart` in `src/main.rs`).
 One that cannot be started leaves the Applications page saying so. The way back is known by the kernel's note, as above: after a
 restart that the RAM would not keep, the program would start again each time it is left, until PRINT is held or the card is taken
 out. Emulator only: from the RAM, and from a flash image through a restart.
@@ -156,9 +137,10 @@ out. Emulator only: from the RAM, and from a flash image through a restart.
   when the job is heading past 18.5 s. Pulses and their lengths are unchanged. The screen driver therefore writes, on its own
   pins only, while the head's supply is on. There is no live picture while printing: a frame's conversion costs most of a
   line's 28 ms, and the sensors' I2C is on the head's clock and data pins.
+- **Not tried on the camera**: formatting a card, the page "Calibrate keys", this program's webcam page, setting the clock.
 - **Saving** while the sensors capture has not been tried on the camera.
 - **Battery**: plugged in, only the plug's mark shows: the reading then was 4802 mV on the camera, more than a lithium cell
-  holds, and is not understood yet. The reading follows the SDK's code for a sister board; the levels are stock's. Which bit says that power comes
+  holds, and is not understood yet. The reading follows what is known of a sister board; the levels are stock's. Which bit says that power comes
   from outside is inferred. **Clock**: kept by the power chip as stock does it; it was read on the camera (2026-12-24, never set: 13 June 2000, so the count had been running for months, through power-offs);
   setting it from here has not been tried.
 - **Power-off** does not run while a computer is connected. What stock does then is not established.
@@ -192,3 +174,5 @@ The menu and the settings have their own look (`src/theme.rs`): bright tiles on 
 (`tools/gen_icons.py`, made into `src/icons.rs`). The other pages are dark blue.
 
 The letters are DejaVu Sans ([LICENSE-DejaVu](LICENSE-DejaVu)), made into `src/font.rs` by `tools/gen_font.py`.
+
+What was tried and measured, with dates and builds: [history](../../docs/history/camera-app.md).

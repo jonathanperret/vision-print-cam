@@ -213,7 +213,9 @@ the same in effect (`l.ori` for `l.addi`, `l.lws` for `l.lwz`, operands exchange
 
 ## Files
 
-- `rust-sdk/romprobe/`: the program on the camera. `build/romprobe.elf` is the build that was used (`385cb75c8b13fb09`).
+- `rust-sdk/romprobe/`: the program on the camera. The build that was used is `385cb75c8b13fb09`; `p.py` also has the addresses of a later one,
+  `d1d54ff755a39b4d`. A new build has other addresses: `git show 80822cc:rust-sdk/romprobe/build/romprobe.elf > rust-sdk/romprobe/build/romprobe.elf` gets the later one back
+  (`b2cd841` has the first), which `hand.py` starts.
 - `tools/romprobe.py`: the computer's side of one probe.
 - `bootrom-hidden/`: `sweep.py` (a pass over a range, with the self-test, the restarts and the request to the owner when the camera is
   frozen), `relaunch.sh` (starts `APPS/00probe.elf` from the application's list by keys over USB, because the hand-over to the USB loader

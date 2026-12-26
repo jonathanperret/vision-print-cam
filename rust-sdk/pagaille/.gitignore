@@ -1,3 +1,2 @@
-build/*
-!build/pagaille.elf
+build/
 emu-out/

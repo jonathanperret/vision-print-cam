@@ -17,7 +17,7 @@ fn main_folder(from: &Path) -> Option<PathBuf> {
     None
 }
 
-/// The program's own place comes first, not the current folder: the claim must be the one everybody shares.
+/// The program's own place comes first, not the current folder: the broker's socket must be the one everybody shares.
 pub fn run_folder() -> Result<PathBuf, String> {
     let own = std::env::current_exe().and_then(|p| p.canonicalize()).ok();
     let places = [own, Some(PathBuf::from(env!("CARGO_MANIFEST_DIR"))), std::env::current_dir().ok()];

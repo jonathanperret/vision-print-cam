@@ -5,26 +5,19 @@ with bench models for what those touch, including a thermal head that draws
 the printed paper. One core crate serves two front ends: a headless command line used for checking, and a WebAssembly build shown by a
 small static page. Nothing here talks to USB or to the real camera.
 
-The folder was `emu-rs/` and the program `vpcemu-rs` until 2026-12-23. It began as a port of a C emulator (then also `emu/`, `vpcemu`) and of the experiments' copies of it (`*/emu-copy/`); those were retired and
-removed on 2026-12-21, once this one did everything they did with the same results (see "What is checked"). They are in the Git
-history (last in commit `0b270b0`). The C emulator's SDL window was not ported: the page replaces it.
-
-State on 2026-12-20: the native build and the wasm build give the same pictures, sound and machine state as the C emulator on a
-scripted session. The page was only run in headless Chrome: **nobody has looked at the live page, played it or heard its sound yet.**
-
 ## Layout
 
 | Path | What |
 |---|---|
 | [core/](core/src/lib.rs) | `vpc-core`: CPU ([cpu.rs](core/src/cpu.rs)), SoC registers and peripherals ([soc.rs](core/src/soc.rs)), panel ([panel.rs](core/src/panel.rs)), RAM launch ([launch.rs](core/src/launch.rs)), the experiments' bench models and the paper ([lab.rs](core/src/lab.rs)), the BootROM's hidden first KiB ([hidden.rs](core/src/hidden.rs), made by [tools/hidden_rom.py](tools/hidden_rom.py)), the power-on and the stock firmware ([stock.rs](core/src/stock.rs), its JPEG decoder [jpeg.rs](core/src/jpeg.rs)). `no_std` + `alloc`, no dependencies, no platform code: log lines, UART lines and audio samples leave through the `Host` trait |
-| [cli/](cli/src/main.rs) | `vpcemu`: headless command line with the C emulator's scripted options, the bench models; its own small PNG writer ([png.rs](cli/src/png.rs)) |
+| [cli/](cli/src/main.rs) | `vpcemu`: headless command line with scripted keys and screenshots, the bench models; its own small PNG writer ([png.rs](cli/src/png.rs)) |
 | [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports, and the page's memory card ([card.rs](wasm/src/card.rs)). No wasm-bindgen, no imports |
 | [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, fetching the image), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
-| [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers (their committed `.elf` files), the files for their memory cards, the flash dump and the BootROM into `web/assets/` |
+| [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers, as built (`--all`: stops if one is missing), the files for their memory cards, the flash dump and the BootROM into `web/assets/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
 | [tools/](tools/check-equivalence.sh) | [scramble.py](tools/scramble.py) (a flash or card image, scrambled as the BootROM reads it). The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [session.ref](tools/session.ref) (its recording), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [program-check.mjs](tools/program-check.mjs), [browser-check.mjs](tools/browser-check.mjs) |
-| [shots/](shots) | Screenshots from the checks |
+| [shots-stock/](shots-stock) | Screenshots of the stock firmware |
 
 The flash dump and the BootROM (`../dumps/`) are what the camera boots from when no program is given. Programs need neither: without them
 the BootROM area reads zero, a jump into it stops the emulator, and the flash reads `ff`.
@@ -35,18 +28,20 @@ Needs Rust (1.100 here) and, for the page, the `wasm32-unknown-unknown` target (
 No crates are downloaded: the workspace has no dependencies outside itself.
 
     cargo build --release -p vpcemu     # native: emu/target/release/vpcemu
-    ./build-web.sh                         # wasm: emu/web/vpc.wasm (about 120 KiB)
+    ./build-web.sh                         # wasm: emu/web/vpc.wasm (about 440 KiB)
     ./copy-assets.sh                       # the programs and dumps into emu/web/assets/
 
-(all three from `emu/`). The programs themselves are not built here.
+(all three from `emu/`). The programs themselves are not built here: `cargo vpc build` and `make -C doom/image` do it. Without them the page has only the demo
+(`?prog=demo`), from `images/`, and the stock firmware.
 
 ## Run
 
 The emulator starts the camera with what it is given: the contents of the flash, of the RAM, and an entry point. A program's `.elf` file
 gives the last two. Nothing in the emulator is particular to one program.
 
-    python3 tools/mkfat32.py /tmp/card.img APPS/doom.wad=../doom/image/doom.wad
-    target/release/vpcemu ../doom/image/doom.elf --sd /tmp/card.img --seconds 9 --shot 6:/tmp/title.png --key 6.5:PRINT:0.2 --shot 8:/tmp/menu.png
+    target/release/vpcemu ../images/demo.elf --shot 4:/tmp/demo.png
+    python3 tools/mkfat32.py /tmp/card.img APPS/doom.wad=../doom/image/build/doom.wad
+    target/release/vpcemu ../doom/image/build/doom.elf --sd /tmp/card.img --seconds 9 --shot 6:/tmp/title.png --key 6.5:PRINT:0.2 --shot 8:/tmp/menu.png
     target/release/vpcemu --seconds 6 --shot 5:/tmp/menu.png        # switched on: the BootROM boots the flash, here the stock firmware
 
 | Option | What |
@@ -58,7 +53,7 @@ gives the last two. Nothing in the emulator is particular to one program.
 | `--ram-at T:ADDR:FILE` | Put a file in RAM while the program runs, as over the USB debug link |
 
 Without a program or `--entry` the camera is switched on (next section). Times are emulated seconds; the program's UART console and the emulator's log go
-to stderr. Other options: `--seconds N`, `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:PREFIX`, `--wav FILE`, `--scale N`,
+to stderr. Other options: `--seconds N` (default 10; the emulator opens no window and ends then), `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:PREFIX`, `--wav FILE`, `--scale N`,
 `--no-flash` (an erased flash), `--ram-zero` (RAM starts at zero instead of noise), `-v`, `-vv`, `--bootrom FILE`,
 `--no-bootrom`, `--root DIR` (the project folder, otherwise found from the program's path), `--trace` (after each screenshot: cycle
 count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (memory at the end, hex). `vpcemu` alone lists them.
@@ -120,7 +115,7 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 | Interrupt entry in stock mode: only the vector's own enable bit is cleared, 0x80 goes first and interrupts a handler of 0x50, not the reverse; 0x480c bits 24..26 show what is served | measured on the camera (irqtests, 2026-12-23); still delivered at millisecond boundaries only (**invented**) |
 | Panel tearing-effect period 624/32768 s (19.04 ms) | measured on the real camera (AGENTS.md, preview-te); longer than the 11.8 ms of a frame transfer, as the stock driver needs |
 | Capture block interrupt (line 14: event bits of 0xb00c) | from the handler 0x0202efa8; the events themselves come from the bench's capture model |
-| Hardware JPEG decoder (0xc000..): baseline 4:2:0 / 4:2:2, tables from 0x66400, output NV21, done at once, interrupt line 22 | the SDK's reading of the block (re/soc/jpeg.md, src/jpeg.c) and this camera's driver (0x02031c80..0x02032570); nearest-pixel scaling and the timing are **invented** (core/src/jpeg.rs). Shows the boot logo |
+| Hardware JPEG decoder (0xc000..): baseline 4:2:0 / 4:2:2, tables from 0x66400, output NV21, done at once, interrupt line 22 | the notes on the block ([jpeg.md](../re/soc/jpeg.md)) and this camera's driver (0x02031c80..0x02032570); nearest-pixel scaling and the timing are **invented** (core/src/jpeg.rs). Shows the boot logo |
 | Frame start: 0xc800 bit 1 cleared when a frame starts, a start during a frame ignored | **invented**, from the driver (0x0202e26c, 0x02033a60); without it each tearing pulse restarted the frame |
 | Compositor (0xc800..), for every program: orders 0 to 5 and 7; the sizes 0xc810, 0xc820, 0xc928, 0xc92c, matching or not; the error when the pixels run out; the two overlays with palettes, opacity and packed runs, alone or on the picture, not turned by the order, spoilt or absent when they do not lie inside of what goes out; no scaling, whatever is asked | measured or seen on the camera (docs/hardware/soc/display.md). The twelve pages of `rust-sdk/compositor` look here as in their photographs, but for the cells named under "Unverified" |
 | The packer (0xd000..), backwards too | result and time measured on the camera (docs/hardware/soc/copy.md); its interrupt, line 27, and its failure when there is no room: read from the stock code |
@@ -128,8 +123,8 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 | Memory-to-memory DMA: source, destination, length at base + 4, + 8, + 0xc | read from the stock code; the overlay layer (status bars) stays empty without it |
 | l.rfe gives back the compare flag and carry as well as the registers | OpenRISC ESR; without it random wrong branches switched the camera off |
 | Camera, I2C sensors, frames: the bench's `--sensors --dvp --scene PICTURE` (a PPM gives colour) | **invented** (lab.rs); in stock mode `--sensors` hands the I2C bus to them |
-| Supply at power-on | a start from the flash finds the power chip as after a power-off (0x40 = 02, 0x44 = 10, from the SDK's notes; the other bits the stock firmware sets are clear: **inferred**), and the lab sensors require PM 0x58 bit 3 and 0x40 bit 4. In stock mode they also require SPR 0x8868 bit 5 (selector 0, [already on before the stock probe](../re/sensor/sensorid.md)). This dependency is **inferred**. A sensor asked less than 500 ms after selector 0 comes on does not answer: **invented**, below the 525 ms that Julien Dorra's program waits on the camera. Prompted by Julien Dorra's report of a program whose sensors worked in RAM but not from the flash; which bit really feeds them is unknown. RAM launches start with the supplies and selector 0 on, as after the stock boot. A sensor addressed without it is reported in the log |
-| SD card: with `--sd IMAGE` the bench's card (invented) takes the SD registers; without, a card that never answers (bits 16 and 19 of 0x9880, as research/sd.md records bit 19) | **invented** |
+| Supply at power-on | a start from the flash finds the power chip as after a power-off (0x40 = 02, 0x44 = 10, from [spi-boot-recovery.md](../re/soc/spi-boot-recovery.md); the other bits the stock firmware sets are clear: **inferred**), and the lab sensors require PM 0x58 bit 3 and 0x40 bit 4. In stock mode they also require SPR 0x8868 bit 5 (selector 0, [already on before the stock probe](../re/sensor/sensorid.md)). This dependency is **inferred**. A sensor asked less than 500 ms after selector 0 comes on does not answer: **invented**, below the 525 ms that Julien Dorra's program waits on the camera. Prompted by Julien Dorra's report of a program whose sensors worked in RAM but not from the flash; which bit really feeds them is unknown. RAM launches start with the supplies and selector 0 on, as after the stock boot. A sensor addressed without it is reported in the log |
+| SD card: with `--sd IMAGE` the bench's card (invented) takes the SD registers; without, a card that never answers (bits 16 and 19 of 0x9880, as [sd.md](../re/soc/sd.md) records bit 19) | **invented** |
 
     tools/stock-tour.sh OUT      # needs target/release/vpcemu, python3, bc; writes OUT/menu.png, photo.png, ..., tour.png
     target/release/vpcemu --seconds 8 --sd card.img --sensors --dvp --scene scene.ppm \
@@ -143,7 +138,7 @@ also lists the registers stock mode handles itself, `--code-trace FROM:TO:FILE` 
 used by [../rust-sdk/order.sh](../rust-sdk/order.sh)), `VPC_PROFILE_FROM/TO` limit `--profile` to a time window, `-vv` logs every
 rotation job, `-v` every JPEG decode.
 
-**Not working** (checked 2026-12-22 with `tools/stock-tour.sh` after merging the two stock-mode lines of work): taking a photo or
+**Not working** (`tools/stock-tour.sh`): taking a photo or
 recording (the stock firmware streams the sensor straight into a second encoder block at 0xb800, unmodelled; the capture model
 rejects its 640 x 360 mode), zoom in the viewfinder (a green band), no sound check. Play Back shows "Pas de fichiers" with an empty
 card. The web page's "Stock firmware" (`?prog=stock`) has no camera or card. No key press other than UP/DOWN/SHUTTER/BACK/M was
@@ -152,8 +147,7 @@ tried by the tour.
 ### Bench models and the paper
 
 [core/src/lab.rs](core/src/lab.rs) holds the models the experiments needed, each off unless asked for; with none of them the emulator is
-exactly the plain one (the DOOM session is unchanged). Each option also has the name of the environment variable the experiments'
-C copies read, so their scripts set `VPCEMU_*` as before:
+exactly the plain one (the DOOM session is unchanged). Most options can also be given as an environment variable:
 
 | Option | Variable | Model | Basis |
 |---|---|---|---|
@@ -174,7 +168,7 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--dvp`, `--dvp-ms MS`, `--dvp-stall N` | `VPCEMU_DVP=1`, ... | capture block writing NV21 test-pattern frames | **invented** |
 | `--scene FILE` | | with `--dvp`: frames made from this 640 x 480 picture (binary PGM or raw luma: grey, chroma 128; binary PPM: with its chroma, nearest sample), box-averaged for the scaled path, mirrored | **invented** (rust-sdk/pd1000; the colour is new) |
 | `--selfie-scene FILE` | | the same for the selfie lens (sensor 1) alone; without it both lenses see `--scene`. The page does it too: its test scene shows a made-up face to the selfie lens, and choosing two picture files gives the second to it |
-| `--usb DIR` | | a computer on the USB cable (core/src/usbhost.rs): the MUSB registers and packet RAM as the SDK's driver uses them, and a host that enumerates, asks the debug link, reads and writes a disk, takes video frames (written to DIR as JPEG) and sound (audio.raw), then stops as if unplugged | the host follows the USB standards; the controller is **invented** from appotech-sdk/src/tusb/dcd_apx.c; no timing, no errors |
+| `--usb DIR` | | a computer on the USB cable (core/src/usbhost.rs): the MUSB registers and packet RAM as a driver uses them, and a host that enumerates, asks the debug link, reads and writes a disk, takes video frames (written to DIR as JPEG) and sound (audio.raw), then stops as if unplugged | the host follows the USB standards; the controller is **invented**; no timing, no errors |
 | `--te-ms MS` | `VPCEMU_TE_MS` | the panel's tearing-effect event every MS | **invented** |
 | `--head-log FILE` | `VPCEMU_HEAD` | 384-dot head: shift register on PD13/PD15, latch PB5, strobe PA9 with PB6; P/M/L/S/X event lines | **invented** (the usual interface, as the stock driver drives it) |
 | `--paper FILE.png` | (`PAPER_STRIP=1` on the page) | the printed strip, written at the end of the run | **invented**, see below |
@@ -196,10 +190,9 @@ length to the dots latched at its start, on the row under the head; a dot is bla
 orientation printer4's test pattern reads correctly, as the owner read the real print on 2026-12-20. Where the paper leaves the real
 camera is not established; the page draws it coming out of the top.
 
-The SD card (`--sd`): both the controller and the card are **invented**, written from what the SDK driver
-([../appotech-sdk/src/sd.c](../appotech-sdk/src/sd.c)) and its notes ([research/sd.md](../re/soc/sd.md), which decode
-the stock firmware's use of the controller) expect; nothing here was measured, so it shows that the driver, FatFs and what sits on
-them work against the driver's own reading of the hardware, not that the hardware behaves so. The register reading is in the "SD card"
+The SD card (`--sd`): both the controller and the card are **invented**, written from the notes on the controller ([sd.md](../re/soc/sd.md), which decode
+the stock firmware's use of it); nothing here was measured, so it shows that our driver, the file system and what sits on
+them work against that reading of the hardware, not that the hardware behaves so. The register reading is in the "SD card"
 section of [lab.rs](core/src/lab.rs): status bits in CONTROL (15 data done, 17 command done, 19 no reply, 20 DAT0 high, 22:21 the write
 token, 10 = accepted), a mode in EVENT bits 2:0 sends the command, EVENT bits 15/17 acknowledge, short replies read from ARGUMENT, long
 ones (CID, CSD) written to the LONG_RESPONSE address (SRAM 0x2000) with the bytes of each word reversed, one DMA block per arm, filled as
@@ -207,16 +200,12 @@ soon as the card has it (so CMD18's read-ahead fills at once). The card: SDHC wh
 rounded up to 512 KiB), answers CMD0/2/3/6/7/8/9/12/13/16/17/18/24/25/55 and ACMD6/13/41/51 (CMD6 grants high speed), never busy,
 no timing, no CRC errors; anything else gets no reply. Writes change the copy in memory only. With `-vv` every command and its reply is
 logged; the end-of-run line counts commands and blocks. [tools/mkfat32.py](tools/mkfat32.py) makes a FAT32 image, with long names where needed, without mkfs.fat
-(and lists one: `--list`). Checked on 2026-12-21 with three SDK images built for this board: `examples/sd-boot` lists
-`0:/APPS/pd1000.elf` (made by `../rust-sdk/pd1000`) and starts it on SHUTTER, and by itself
-through `AUTOBOOT.TXT` (behind an MBR and on a bare volume); `examples/sd-write-test` (built with `APX_WT_START_SECONDS=1
-APX_WT_FILE_MIB=3`, partition at sector 63) passes its 22 steps with no error or retry, raw CMD24/CMD25 and FatFs files, and leaves the
-MBR and the gap as they were.
+(and lists one: `--list`). 
 
     python3 tools/mkfat32.py card.img APPS/pd1000.elf=pd1000.elf            # APPS/AUTOBOOT.TXT=@pd1000.elf starts it hands-free
     target/release/vpcemu ../rust-sdk/launcher/build/launcher.elf --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
 
-(pd1000 itself also wants the photo-print and pd1000 bench: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
+(pd1000 itself also wants these bench models: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
 VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=16.7`.)
 
 The page runs the first program of its list (`PROGRAMS` in [web/app.js](web/app.js)); the menu in the bar or `?prog=NAME` chooses another. In the programs that print, the paper comes out above the camera, with "Tear off" and "Save PNG":
@@ -242,11 +231,10 @@ lost at "Restart". A program without `card` has no card; if one of the files can
 ### Publishing
 
 The page is at https://code.jonathanperret.net/vision-print-cam/. `.github/workflows/pages.yml` republishes it on every push to main (and
-on demand, `gh workflow run pages.yml`) with GitHub's Pages actions: it builds `vpc.wasm`, and takes everything else from this repository:
-the page files, the programs (the `.elf` files `copy-assets.sh` names), the stock firmware dump and `web/camera.png`. `assemble-site.sh` lists the files.
+on demand, `gh workflow run pages.yml`) with GitHub's Pages actions: it builds `vpc.wasm` and the programs
+(those `copy-assets.sh` names; the page also has them to download), on macOS, and takes the rest from this repository: the page files, the stock firmware dump and `web/camera.png`. A program that does not build stops it. `assemble-site.sh` lists the files.
 The hardware reference is published with it, at https://code.jonathanperret.net/vision-print-cam/hardware/: `../docs/web/build.py` makes its pages from `docs/hardware/`, and
 a link there that leads nowhere stops the publishing.
-Until 2026-12-23 the built page was kept in a `gh-pages` branch.
 
 ### Keys
 
@@ -263,12 +251,12 @@ Until 2026-12-23 the built page was kept in a `gh-pages` branch.
 A program can have its own mapping (`keyboard` in its entry of `PROGRAMS`) and its own notes on the page.
 
 The same keys are on the page as buttons placed as on the camera (UP, DOWN, POWER left of the screen; BACK, M, PRINT right of it;
-SHUTTER on top), for mouse and touch. One key at a time: the key pressed last wins, as in the C emulator. Sound starts at the first
+SHUTTER on top), for mouse and touch. One key at a time: the key pressed last wins. Sound starts at the first
 key press or click (browsers demand a user gesture); the "Sound" button mutes. The line under the screen shows frames per emulated
 second, emulated speed against the wall clock, the CPU clock and the time one screen refresh spends emulating.
 
 Pacing: each animation frame runs the emulated time the wall clock has advanced, at most 50 ms; beyond that (slow machine, hidden
-tab) emulated time is dropped rather than caught up. The C window uses 100 ms; 50 keeps the keys more responsive when the host is slow.
+tab) emulated time is dropped rather than caught up. A longer limit would make the keys less responsive when the host is slow.
 
 ## What is checked
 
@@ -276,66 +264,24 @@ tab) emulated time is dropped rather than caught up. The C window uses 100 ms; 5
 ([bootrom_tests.rs](core/src/bootrom_tests.rs)): a valid flash, an invalid one with a card and without, the restart by the watchdog, the hidden KiB (loads give
 zeros, the two `l.rfe`, `hidden.rs` is what the listing gives, the camera's runs come out the same).
 
-The rest of this section: by hand only since 2026-12-23 (owner), for work on the emulator that should change nothing, such as making it faster
-(the script says how):
-`tools/check-equivalence.sh OUTDIR` runs one scripted session ([tools/session.sh](tools/session.sh), 17 emulated seconds of `doom.elf`;
-ten screenshots; WAV) in the native build and the wasm build under node, and compares the native run with
-[tools/session.ref](tools/session.ref), recorded with this emulator on 2026-12-23. The earlier recording came from the C emulator, before its
-removal on 2026-12-21, and matched until the DOOM image itself changed. When the emulator was changed to take one file format for programs only (`.APX`, until 2026-12-24), the other ten
-programs and the stock firmware gave the same machine state (cycle count, PC, picture, RAM and registers) as before. Recorded once more when the
-camera's measured timing went in, the same day. Results of 2026-12-20,
-when both emulators still existed:
+The rest is by hand, for work on the emulator that should change nothing, such as making it faster:
 
-- **C against native Rust**: the ten screenshots are pixel-identical, the WAV is identical (224,001 samples, 182,704 of them
-  non-zero), and stderr is identical line for line after removing program name, file paths and host timing: 210 UART lines with
-  their emulated timestamps, the emulator's own log lines, and at each screenshot time the same cycle count, PC, frame and pixel
-  counts and the same hashes of the picture, the 4 MiB of RAM and the 32 registers.
-- **Native Rust against wasm (node)**: the same trace lines (cycle count, PC, picture, RAM and register hashes) at the ten times.
-- **Programs in wasm (node, no browser)** (`node tools/program-check.mjs`): the Rust example draws its picture and panics on SHUTTER, the
-  Rust demo shows its menu and opens FIRE, the launcher lists the two programs of its memory card and starts one: console text and picture, at fixed emulated times.
-- **Page in headless Chrome** (`node tools/browser-check.mjs OUTDIR`, own throw-away profile, sound muted): the image starts by
-  itself from the fetched assets; key presses sent to the page reach E1M1 and walk, turn and fire; the picture is on the canvas
-  (screenshots in [shots/](shots)); sound start is reported after the first key (the worklet loaded and connected); an on-screen key goes
-  down and up with the mouse; touching `web/style.css` reloaded the page; `?prog=` and
-  the menu choose the program; no console error, warning or exception.
-  It waits in emulated seconds, so a slow machine does not fail it (tried with the browser slowed to about 40% of real speed).
-
-Speed on 2026-12-20, on an 8-core Apple Silicon Mac that other jobs kept heavily loaded (load average 20 to 170), so counted in
-CPU time, not wall time; wall-clock figures from that day mean nothing (0.1x to 1x for all three):
-
-| | CPU seconds for 5 emulated seconds | Emulated seconds per CPU second |
-|---|---|---|
-| C emulator, `-O3` | 2.10 | 2.4 |
-| `vpcemu`, release | 2.48 | 2.0 |
-| wasm under node 24 (including start-up and hashing) | 3.06 | 1.6 |
-
-Headless Chrome, at load average about 60, spent 8 to 13 ms emulating per 16.7 ms screen refresh and showed 100 % speed and 35 frames
-per emulated second, apart from the first seconds after loading and one second at 62 % when the sound started.
-
-- **The experiments** (2026-12-21): each `run_emu_checks.sh` of sensorid, preview, printer1 to printer4 was run with its C copy, then
-  with this emulator: the same verdicts ("problems: none" everywhere), and every aggregated write list, report, phase trace and head
-  check file identical, every screenshot pixel-identical. The logs differ only by this emulator's own summary lines and by which
-  registers the "unmodelled SPR" log lines name (the copies listed slightly different registers as known). A printer4 run's write
-  trace (5.1 million lines) and head log were also compared byte for byte: identical.
-- **The paper**: the printer4 run draws its 48-line pattern with "HELLO" readable, plus the 80-line feed (128 dot rows); the page shows
-  it after PRINT and empties it on Tear off (browser check). Not compared with a real print beyond that orientation.
+- `tools/check-equivalence.sh OUTDIR` runs one scripted session ([tools/session.sh](tools/session.sh), 17 emulated seconds of `doom.elf`; ten screenshots; WAV) in the
+  native build and the wasm build under node, and compares the native run with a recording, [tools/session.ref](tools/session.ref) (the script says how to record it again).
+- `node tools/program-check.mjs`: programs in wasm, with no browser.
+- `node tools/browser-check.mjs OUTDIR`: the page in headless Chrome, with a throw-away profile; screenshots in `OUTDIR`. It waits in emulated seconds, so a slow
+  machine does not fail it.
 
 ## What is not checked
 
-- Nobody has seen or played the live page; it was only run in headless Chrome. Sound was never heard: only that the audio path
-  starts without error and that the samples are the C emulator's.
-- Touch input (the buttons use pointer events; only a mouse press was simulated), drag and drop (only the file input), Safari and
+- Touch input (the buttons use pointer events; only a mouse press is simulated), drag and drop (only the file input), Safari and
   Firefox, phones, a server other than `serve.py`.
 - Sound quality in the page: the worklet resamples 16 kHz by linear interpolation and keeps 60 to 250 ms queued; when the page
   runs below 100 % speed the sound must break up.
 - Speed on a slower machine. There is no frame skipping and no shortcut for idle loops: every instruction is interpreted.
-- Against the C emulator, only the DOOM session, the experiments' checks and the first-light payload were compared. Code paths the session does not reach (exceptions, flash program and
-  erase, 18-bit pixels, the PIO-only screen path of the first-light payload, power-off) were ported line by line but not exercised
-  against the C emulator.
-- Everything listed as unverified below (instruction timing beyond the calibration loop, frame transfer
-  time, YUV arithmetic, panel details) is unverified here in exactly the same way.
+- What is listed as unverified below.
 
-## What is modelled, and where each fact comes from (the C emulator's notes, unchanged by the port)
+## What is modelled, and where each fact comes from
 
 - **CPU** ([cpu.rs](core/src/cpu.rs)): OpenRISC ORBIS32, little endian, no delay slots, `l.jal`/`l.jalr` link PC+4 (docs/TOOLCHAIN.md
   and SOC_IDENTIFICATION.md of the reference project; the BootROM disassembly has no slot instructions either). All instructions that
@@ -353,23 +299,23 @@ per emulated second, apart from the first seconds after loading and one second a
   a reset empties both; the loader's stores go through the data cache, and all have reached the RAM at the jump, since `tools/ramlaunch.py` reads
   everything back and 8 KB more. It gives the camera's results of 2026-12-24: builds from before the fix run old code from the stock firmware, also with
   the data cache or the interrupts seen to, and not once the instruction cache is emptied.
-- **Exceptions**: the SDK's layout (sdk/src/exception.c): 16-byte slots at address = vector number (0x20 bus error, 0x70 illegal
+- **Exceptions**: 16-byte slots at address = vector number (0x20 bus error, 0x70 illegal
   instruction), EPCR/EEAR/ESR in SPRs 0x20/0x30/0x40. A fault with no handler installed stops the emulator. **No interrupts** in RAM
-  launches: the SDK is polled throughout and keeps the interrupt mask (SPR 0x4800) closed.
+  launches while the program keeps the interrupt mask (SPR 0x4800) closed; `VPCEMU_IRQ` above has the rest.
 - **Memory**: DDR 0x02000000 + 4 MiB; on-chip RAM 0..0xffff (the camera has 0..0x4fff: `re/cpu.md`); BootROM 0x100000 + 64 KiB from `dumps/bootrom.bin`, read
   and executed ("Power-on" above). Anything else is a bus error.
 - **Launch state** ([launch.rs](core/src/launch.rs)): the program's pieces put in RAM and the rest of them cleared, everything else left as noise. A file without our
   note, for another board or with a wrong checksum is refused, without an option to load it anyway (`--ram` and `--entry` start anything);
   entry with r3 = 0x02000000 and r9 = 0x102564 as the BootROM's 0xCB helper at 0x102530 does, r1 just
   below the loader's stack 0x4f6c. Registers start with the values the first screen test (removed since) read from the real camera in loader mode
-  (logs/lcdprobe-20261220-165202.json, "before"), the PM chip likewise, plus the 96 MHz PLL pair and timer set-up that sdk/src/clock.c
-  insists on. RAM outside the windows is filled with pseudo-random bytes (on the camera it holds old data).
+  (logs/lcdprobe-20261220-165202.json, "before"), the PM chip likewise, plus the 96 MHz PLL pair and timer set-up that changing the clock
+  relies on. RAM outside the windows is filled with pseudo-random bytes (on the camera it holds old data).
 - **Time**, measured on the camera on 2026-12-23 ([re/cpu.md](../re/cpu.md)): multiply and divide 16 cycles; a load or store 1, after which the memory
   stays busy (3 cycles from the start of the access, on-chip RAM 2) and only the next access, or a reader of the loaded value, waits; a data and a code cache of
   8 KB each (2 ways, 16-byte lines), a miss 38 or 39 cycles more, 23 more again when the line replaced had been written to. Run by `cputests`, this gives the
   camera's figures within 6 %. Always as if both caches were on. Not modelled: DMA slowing the CPU (3 % at most while a frame goes out).
-  Otherwise one cycle per instruction, three more for a taken branch or jump. That reproduces both figures research/clock.md gives for
-  the SDK's calibration loop (2390 ticks at 96 MHz, 1593 at 144 MHz) exactly. The CPU frequency follows the PLL1 coefficient (SPR
+  Otherwise one cycle per instruction, three more for a taken branch or jump. That reproduces both figures [clock.md](../re/soc/clock.md) gives for
+  its calibration loop (2390 ticks at 96 MHz, 1593 at 144 MHz) exactly. The CPU frequency follows the PLL1 coefficient (SPR
   0x885c / 2). SPR 0x9804 is the 14-bit 32768 Hz counter. The DOOM image reports 35.0 frames per second, as on the camera.
 - **Screen** ([panel.rs](core/src/panel.rs), LCD part of [soc.rs](core/src/soc.rs)): bytes through SPR 0xa858 with the command/data
   line on PE2; frames through the compositor ([compositor.rs](core/src/compositor.rs): trigger a800 bit 1, completion a804 bit 3
@@ -385,14 +331,14 @@ per emulated second, apart from the first seconds after loading and one second a
   emulator as a reset, and so does going unfed for 0.46, 1.82, 7.31 or 29.1 s with selector 4, 5, 6 or 7, checked every millisecond; `--no-watchdog`
   turns that off. The periods were measured on another camera with this SoC, `re/soc/watchdog-power.md`), **UART** transmit, **SPI
   flash** (JEDEC 5e4015, read, status; program and erase only change a copy in memory), **audio DAC** (blocks by DMA with the one-deep
-  queue of sdk/src/audio.c).
+  queue).
 - **Refused writes** ([guard.rs](core/src/guard.rs)): a program that would damage the camera is stopped, and the write is not carried out: the
   strobe PA9 or a motor phase raised without the supply PB6, PB6 switched on while PA9 is high, any of them pulled up or forced high, PE15
   changed, PA9 high for more than 1 ms, PB6 on for more than 20 s, the SPI flash erased or programmed. Only changes are judged, and
   switching off never is; the stock firmware is not judged. `--no-guard` turns this off, `--allow-flash-writes` the flash rule alone. It does
   not know source files: which one may write which register stays with the programs' own checks. The limits are ours, not the hardware's.
-- **Stubbed**: USB reads as "no host" (no bus reset, no interrupts; the PHY reports ready; no APXD). SD card not modelled (the image
-  reports "SD: NOT READY"). GPIO, pin mux, clock gates, cache control, compositor coefficients, codec registers: plain storage (`-vv`
+- **Stubbed**: without `--usb`, USB reads as "no host" (no bus reset, no interrupts; the PHY reports ready; no APXD). Without `--sd`, a card that
+  never answers (our programs say that there is none); the card of `--sd` is described above. GPIO, pin mux, clock gates, cache control, compositor coefficients, codec registers: plain storage (`-vv`
   logs the first access to each). Battery ADC channels 9 and 11 return 600 and 246; a launch finds 800 as the calibration word at 0x1fec and a clock set to 2026-12-24 12:00 (**invented**). Sensors, printer, capture: only the bench models
   above, when asked for. Any other register is logged once with the PC and behaves as storage.
 - **Compositor, logged once and left out**: the scaler off (bit 7 of c818; done as if on), a background with a place (bit 4), bits 11 and 12 (light blue a little
@@ -406,11 +352,4 @@ per emulated second, apart from the first seconds after loading and one second a
   and 0xa0; the panel's state at launch; r4/r5 at entry; the watchdog's periods on this camera, and selectors 0 to 3,
   which were never timed and do not expire here; what survives a watchdog reset (the emulator stops, or restarts with `--restart`).
 
-## Differences from the C emulator
-
-- The flash copy is only allocated if an image programs or erases it; reads without a dump give `ff` either way.
-- The compositor is written anew from what the camera does (2026-12-26). A read past the end of the memory area gives 0.
-- `log_once`, the UART line buffer and the audio queue are the same fixed sizes; the core counts BootROM reads, flash bytes and
-  register accesses for the final report line.
-- The interpreter keeps the registers in a local copy and reaches RAM through a raw pointer inside `Emu::run` (each access after
-  its own bounds check); the rest of the core is safe Rust.
+What was tried and measured, with dates and builds: [history](../docs/history/emu.md).
