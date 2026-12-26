@@ -42,7 +42,7 @@ use apx::{
     livedisk,
     println,
     usblink::{self, Handover},
-    sound::{self, Tone, Wave},
+    sound::{self, Note, Tone, Wave, note},
     time::Instant,
 };
 use photo::Photography;
@@ -121,6 +121,9 @@ const COMPUTER_MS: u32 = 700;
 
 /// A card lent on the computer's asking comes back after this long without a block read or written.
 const LENT_IDLE_MS: u32 = 90_000;
+
+/// When the camera is switched on, as the menu opens out of the eye.
+const CHIME: &[Note] = &[note(784, 90), note(1047, 90), note(1319, 90), note(1568, 260)];
 
 /// M held this long on the Photo page switches HDR.
 const HDR_HOLD_MS: u32 = 700;
@@ -790,6 +793,8 @@ impl App {
                     _ => self.setup.draw(&mut self.board.frame, &self.settings),
                 }
                 if core::mem::take(&mut self.opening) && self.page == Page::Menu && self.disk.is_none() {
+                    // (at the volume of the settings, which are read by now; the speaker plays by itself while the eye opens)
+                    sound::melody(0, CHIME, Wave::Triangle, 200);
                     self.open_eye();
                 }
                 self.stale = !self.board.display.present(&self.board.frame);

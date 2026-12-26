@@ -5,7 +5,7 @@
 
 ## Where it stands
 
-**The code in the repository makes layout 2, below, which the camera at hand has since 2026-12-26**; the one given away has layout 1, which the rest of this page describes.
+**The code in the repository makes layout 3, below, which has only been run in the emulator.** The camera at hand has layout 2 since 2026-12-26; the one given away has layout 1, which the rest of this page describes.
 
 **Two cameras start our application from their flash**, each written on the owner's yes. First in layout 1 (`jump`, below): `23bc932089652388` on
 2026-12-24 and 25 (the first camera, given away, still has it), and on the one at hand `4441dd8260715fb6` since the evening of 2026-12-25, by an update (before it `532abc7204576650`, by another).
@@ -72,7 +72,7 @@ Dorra's own starter did start from the flash on another 211646.
   whole at 1.38 s there, 2.20 s with the older one and its application.
 - **The program finds the screen on, its variables cleared and the panel's period measured** (r8 bits 31 and 29:20, `rt::starter_shows`, `rt::starter_period`), and does none of that again; the camera application's menu opens out of the eye.
 - **The installer** goes from 1 to 2 in two runs: program, starter, the jump; then, once BACK while plugging in has been seen to work, the count. In layout 2
-  it writes the program only; stopped in the middle, the starter goes to the USB loader. It does not replace a starter of layout 2 by another.
+  it writes the program only; stopped in the middle, the starter goes to the USB loader. It does not replace a starter of layout 2 by another; the one of layout 3 does.
 - In the emulator, from power-on with POWER held: first picture at 0.5 s, the program entered at 1.5 s.
   Checked there (`flashboot/run_emu_checks.sh`, `flashwrite/run_emu_checks.sh`): each way to start; both runs, an update, each stopped at three points and run again;
   a start from the flash as it is in the middle of the first and the last sector of each part, and from every value between of the two words; stock put back byte for byte.
@@ -98,6 +98,41 @@ Dorra's own starter did start from the flash on another 211646.
 - **What a start waits for** (emulator only, so its first half second is not the camera's; this image, no card, times from power-on, from its log and a picture every 20 ms): the starter's first line at 0.28 s; the face at 0.48 s; the program is
   loaded and checked at about 0.8 s, but POWER has to be held until 1.30 s (`HOLD`); the eye's jump (`JUMP`) ends at 1.48 s; **nothing moves until 1.92 s**, while the application starts and
   looks at the card; the menu is whole at 2.20 s.
+
+## Layout 3
+
+Layout 2 with the starter in the flash twice, so that it can be replaced: one copy is always whole. **Emulator only.**
+
+| Flash | What |
+|---|---|
+| `0x003000..0x01e000` | The starter, as in layout 2. New in it: its record in the last 16 bytes (`VPCS`, length, the sum of its words, the sum of all the sums on the way), and the chooser at `0x126e4`, in what was the blank rest of sector `0x12000` |
+| `0x01e000..0x039000` | The same 27 sectors once more |
+| the rest | As in layout 2 |
+
+- **The chooser** (`flashboot/src/chooser.rs`) copies the starter to `0x02380000` and enters it if its record is right. If not, it has the BootROM (`0x101484`) read the second copy over
+  the first in the RAM, and looks again. It takes about 10 ms. With both copies damaged it goes round for ever, and BACK does nothing then, since the starter is what looks at the keys.
+- **Sector `0x12000` is never erased**, and the chooser is never replaced: the installer refuses a flash that has another one. The way to it is one of the first instructions of layout 2's starter, at
+  `0x126bc`, which does nothing at power-on (`l.andi r4,r4,0xfffe`). It becomes `l.jal +40` by clearing bits, in four steps; at every value between, the starter that was there still runs.
+- **The installer** works out what is there and writes in this order, reading each sector back:
+  over layout 2: the program, the record of the starter that is there, the second place, the chooser, the four steps, the first place;
+  over layout 3: the program, the second place, the first (if it finds the first damaged, it first makes it whole from the second);
+  over layout 1: the program, the second place, the first, the jump, and in a second run the header's count.
+- In the emulator: the flash after each of the three is the image byte for byte; stopped at four points and run again, the same; and the flash as each of 68 points where the writing
+  can stop leaves it starts (`flashwrite/run_emu_checks.sh`, `flashboot/run_emu_checks.sh`).
+- **Not seen on a camera**: the chooser, the BootROM's reading of the second copy at that moment, and an unaligned load being skipped with the caches off (two of the four steps rely on it).
+  `flashboot/rehearsal.py` runs the first instructions, the chooser and the starter from the RAM, but not the reading of the second copy.
+
+### A start, beside the stock firmware's
+
+Emulator, from power-on with POWER held (its first half second is not the camera's; the films above say to add about 0.65 s to all of them):
+
+| | Stock | Layout 2, as installed | Layout 3 and its application |
+|---|---|---|---|
+| Something on the screen | 1.70 s | 0.48 s | 0.48 s |
+| Sound | 1.80 to 3.42 s | none | 1.02 to 1.54 s |
+| The menu is whole | 3.8 s | 2.20 s | 1.38 s |
+
+The application plays its sound as the menu opens, at the volume of the settings. The pictures come at the same times with it and without it. No sound at volume 0, at a start by the alarm, or when a program is left.
 
 ## The installer and the restorer (layout 1)
 

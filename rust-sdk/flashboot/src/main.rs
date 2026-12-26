@@ -2,8 +2,8 @@
 //! checks it and enters it. It never writes the flash.
 //!
 //! How it gets here (tools/flash_image.py): the BootROM loads the 113 KB of the flash from 0x2200 on to 0x02000000, which were the start of the
-//! stock application and now hold this program, and the stock bootstrap enters 0x02000418, where a jump leads to the first instructions here.
-//! They copy the rest to 0x02380000 and enter it.
+//! stock application and now hold this program, and the stock bootstrap enters 0x02000418, where a jump leads to the chooser (chooser.rs).
+//! That copies this program to 0x02380000 and enters it.
 //!
 //! What happens then depends on how the camera was started:
 //!   POWER held       the eye opens. Let go before this program looks, a tap: the camera goes off again and has shown nothing
@@ -16,6 +16,7 @@
 #![feature(asm_experimental_arch)]
 #![forbid(unsafe_op_in_unsafe_fn)]
 
+mod chooser;
 mod load;
 
 use jt5295::{
@@ -32,7 +33,7 @@ use load::Loading;
 #[cfg(feature = "from-ram")]
 core::arch::global_asm!(
     ".nodelay",
-    ".section .prologue, \"ax\"",
+    ".section .rehearsal, \"ax\"",
     "l.andi r5, r1, 0xff00",
     "l.ori r6, r0, 0x1e6c",
     "l.addi r8, r0, 64",
@@ -48,64 +49,11 @@ core::arch::global_asm!(
     "l.sw 0x1e6c(r0), r7",
     "l.movhi r1, 0x023f",
     "l.ori r1, r1, 0xfffc",
-);
-
-// The first instructions: they copy the rest to where it is linked, from the two places where the BootROM has put it (flashboot.ld), and enter it.
-// No stack. The data cache is written back as in jt5295's `_start`, which does the rest.
-core::arch::global_asm!(
-    ".nodelay",
-    ".section .prologue, \"ax\"",
-    "l.movhi r4, hi(__first)",
-    "l.ori r4, r4, lo(__first)",
-    "l.movhi r8, hi(__first_end)",
-    "l.ori r8, r8, lo(__first_end)",
-    "l.movhi r5, hi(__blob)",
-    "l.ori r5, r5, lo(__blob)",
-    "l.movhi r6, hi(__blob_end)",
-    "l.ori r6, r6, lo(__blob_end)",
-    "1: l.lwz r7, 0(r4)",
-    "l.sw 0(r5), r7",
-    "l.addi r4, r4, 4",
-    "l.addi r5, r5, 4",
-    "l.sfeq r5, r6",
-    "l.bf 4f",
-    "l.nop",
-    "l.sfne r4, r8",
-    "l.bf 1b",
-    "l.nop",
-    "l.movhi r4, hi(__second)",
-    "l.ori r4, r4, lo(__second)",
-    "l.j 1b",
-    "l.nop",
-    "4: l.ori r3, r0, 0x1800",
-    "l.mfspr r4, r3, 0",
-    "l.andi r4, r4, 1",
-    "l.sfeqi r4, 0",
-    "l.bf 3f",
-    "l.nop",
-    "l.movhi r5, 0x0200",
-    "l.movhi r6, 0x0240",
-    "l.addi r8, r0, 255",
-    "2: l.mtspr r0, r8, 0x181c",
-    "l.mtspr r0, r5, 0x180c",
-    "l.mtspr r0, r8, 0x181c",
-    "l.mtspr r0, r5, 0x1814",
-    "l.addi r5, r5, 4096",
-    "l.sfne r5, r6",
-    "l.bf 2b",
-    "l.nop",
-    // the instruction cache off and emptied: what was just copied is code
-    "3: l.ori r3, r0, 0x2000",
-    "l.mfspr r4, r3, 0",
-    "l.andi r4, r4, 0xfffe",
-    "l.mtspr r3, r4, 0",
-    "l.mtspr r3, r0, 8",
-    "l.nop",
-    "l.nop",
-    "l.movhi r3, hi(_start)",
-    "l.ori r3, r3, lo(_start)",
+    "l.movhi r3, 0x0201", // where the jump at the stock entry leads
+    "l.ori r3, r3, 0x0418",
     "l.jr r3",
     "l.nop",
+    ".text",
 );
 
 // The way out of this program, to the program (r3 = entry, r4 = stack, r5 and r6 = what r7 and r8 get): all of the RAM

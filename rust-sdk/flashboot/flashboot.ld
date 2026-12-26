@@ -2,13 +2,14 @@
 ENTRY(_start)
 MEMORY { PROGRAM (rwx) : ORIGIN = 0x02380000, LENGTH = 256K
          PICTURES (rw) : ORIGIN = 0x02340000, LENGTH = 256K
-         BOOT (rx) : ORIGIN = 0x02010418, LENGTH = 0x9e8
+         CHOOSER (rx) : ORIGIN = 0x020104e4, LENGTH = 0x51c
+         REHEARSAL (rx) : ORIGIN = 0x02010c00, LENGTH = 0x200
          STACK (rw) : ORIGIN = 0x023c0000, LENGTH = 64K }
 SECTIONS {
- /* The first instructions run where the BootROM puts them: flash 0x12618, where the jump at the stock entry leads. What they copy is in two
-  * parts, flash 0x003000..0x012000 and 0x013000..0x01e000 (tools/flash_image.py; the flash from 0x2200 on goes to 0x02000000). */
- __first = 0x02000e00; __first_end = 0x0200fe00; __second = 0x02010e00;
- .prologue : ALIGN(4) { KEEP(*(.prologue)) } > BOOT
+ /* The chooser runs where the BootROM puts it: flash 0x126e4. This program is in two parts, flash 0x003000..0x012000 and 0x013000..0x01e000
+  * (tools/flash_image.py; the flash from 0x2200 on goes to 0x02000000). */
+ .chooser : ALIGN(4) { KEEP(*(.chooser)) } > CHOOSER
+ .rehearsal : ALIGN(4) { KEEP(*(.rehearsal)) } > REHEARSAL
  .text : ALIGN(4) { FILL(0x00000015) KEEP(*(.text.entry)) *(.text .text.*) } > PROGRAM
  .rodata : ALIGN(4) { *(.rodata .rodata.*) } > PROGRAM
  .data : ALIGN(4) { __data_start = .; *(.data .data.* .sdata .sdata.*) __data_end = .; } > PROGRAM
@@ -23,7 +24,7 @@ SECTIONS {
  .stack (NOLOAD) : { __stack_bottom = .; . += LENGTH(STACK); __stack_top = .; } > STACK
  /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) }
 }
-ASSERT(__blob_end - __blob <= 0xf000 + 0xb000, "larger than its two parts of the flash")
+ASSERT(__blob_end - __blob <= 0xf000 + 0xaff0, "larger than its two parts of the flash")
 ASSERT(__heap_end - __heap_start >= 64K, "less than 64 KB left for the heap")
 __program_start = ORIGIN(PROGRAM);
 /* What the debug link does not let anyone write (the SDK's debug.c): all of it. */

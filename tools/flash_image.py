@@ -1,14 +1,18 @@
 #!/usr/bin/env python3
-"""Makes and checks a whole 2 MiB flash image that starts one of our programs, and says how it is written. Two layouts:
+"""Makes and checks a whole 2 MiB flash image that starts one of our programs, and says how it is written. Three layouts:
 
-  2  (default) the starter (rust-sdk/flashboot) in 0x003000..0x01e000 and the program at 0x0e3000, its file as it is; the header has the
-     BootROM load the 113 KB that hold the starter, and not the 497 of the stock application.
+  3  (default) as 2, and the starter twice: in 0x003000..0x01e000 and, for when that one is not whole, in 0x01e000..0x039000. The chooser
+     (rust-sdk/flashboot/src/chooser.rs) looks which. So the starter can be replaced, one copy after the other.
+  2  the first starter that shows a face (rust-sdk/flashboot/installed/flashboot-layout2.elf) in 0x003000..0x01e000 and the program at 0x0e3000, its
+     file as it is; the header has the BootROM load the 113 KB that hold the starter, and not the 497 of the stock application.
   1  what the two cameras got first: the starter of rust-sdk/flashboot/installed at 0x052618, the program deflated at 0x083000, a copy of the
-     stock code under the starter at 0x0d7000. Made here to try the change from it to 2.
+     stock code under the starter at 0x0d7000. Made here, as 2 is, to try the change to 3.
 
 In both the stock header and bootstrap (up to 0x2200) start the camera, and the first instruction of the stock application (0x2618) is a jump
 to the starter. **Going from 1 to 2 erases nothing that a start needs**: the starter and the program are written where layout 1 has nothing it
-uses; then one bit of the jump is cleared, then two bits of the header's number of sectors. The settings and the album (from 0x1f8000) stay.
+uses; then one bit of the jump is cleared, then two bits of the header's number of sectors. **From 2 to 3 neither**: the
+chooser is written where the sector of the starter's first instructions is blank; one of them, which does nothing at power-on, then becomes the jump to
+it by clearing bits, in steps (TURN) that each do nothing until the last. The settings and the album (from 0x1f8000) stay.
 
 Files only: nothing here talks to the camera or writes its flash.
 
@@ -35,6 +39,7 @@ ROOT = Path(__file__).resolve().parent.parent
 STOCK = ROOT / 'dumps' / 'stock-flash.bin'
 STARTER = ROOT / 'rust-sdk' / 'flashboot' / 'build' / 'flashboot.elf'
 INSTALLED = ROOT / 'rust-sdk' / 'flashboot' / 'installed' / 'flashboot.elf'
+INSTALLED2 = INSTALLED.with_name('flashboot-layout2.elf')
 VPC = ROOT / 'tools' / 'vpc' / 'target' / 'release' / 'vpc'     # its packer is better than zlib's
 STOCK_SHA256 = '10a80f9bdc0a1333d26387b8885d9f05381e58f366f6cab7aa3cb02969e7987c'
 SIZE, SECTOR = 0x200000, 0x1000
@@ -58,6 +63,22 @@ PROGRAM_TOP = 0x02340000                        # a program's memory ends here: 
 JUMP = jump(FIRST_AT)
 COUNT_AT = 0x28                                 # in the header: how many sectors the BootROM loads
 COUNT, STOCK_COUNT = (994 & 0xff).to_bytes(4, 'little'), (994).to_bytes(4, 'little')    # 226: bits only cleared
+
+# layout 3. The sector of the first instructions is never erased. The word at TURN_AT, `l.andi r4,r4,0xfffe`, works on a register that turns off an
+# instruction cache that is off at power-on; what it becomes, in this order, each by clearing bits, does as little until the last:
+#   l.andi r4,r0,10     (every value between it and the first is an l.andi of r4 or r0, with bit 0 clear)
+#   l.lwz  r4,10(r0)    an unaligned load: the CPU skips it (re/cpu.md)
+#   l.lwz  r0,10(r0)    the same
+#   l.jal  +40          to the chooser
+ENTRY_AT, ENTRY_END = 0x012000, 0x013000
+TURN_AT = 0x0126bc
+TURN = [w.to_bytes(4, 'little') for w in (0xa480000a, 0x8480000a, 0x8400000a, 0x0400000a)]
+CHOOSER_AT = 0x0126e4
+RECORD_AT = 0x01dff0
+SPARE = STARTER_END - STARTER_AT                # the other copy is so much further
+SPARE_END = STARTER_END + SPARE
+
+REHEARSAL = b'FLASHBOOT: rehearsal'             # what a starter built with from-ram says (rust-sdk/flashboot/rehearsal.py)
 
 # layout 1
 OLD_STARTER_AT, OLD_STARTER_END = 0x052618, 0x05e000
@@ -85,6 +106,8 @@ def starter_parts(path, first_at):
         blob += bytes(address - OWN_AT - len(blob))
         blob += contents
     blob += bytes(-len(blob) % 4)
+    if not first_at:
+        return None, bytes(blob)
     if len(first) != 1 or len(first[0][1]) % 4:
         sys.exit(f'{path}: not the starter for this layout')
     return first[0][1], bytes(blob)
@@ -99,21 +122,63 @@ def starter_pieces(path):
     return [(PARTS[0][0], blob[:size]), (FIRST_AT, first), (PARTS[1][0], blob[size:])]
 
 
+def record(blob):
+    """What the chooser checks a starter with."""
+    plain = running = 0
+    for i in range(0, len(blob), 4):
+        plain = plain + int.from_bytes(blob[i:i + 4], 'little') & 0xffffffff
+        running = running + plain & 0xffffffff
+    return b''.join(n.to_bytes(4, 'little') for n in (int.from_bytes(b'VPCS', 'big'), len(blob), plain, running))
+
+
+def chooser():
+    data, _ = starter_parts(STARTER, 0x02000000 + CHOOSER_AT - LOADED_AT)
+    if CHOOSER_AT + len(data) > ENTRY_END:
+        sys.exit('the chooser is too big')
+    return data
+
+
+def starter_place(starter):
+    """One of the two places of layout 3, with the chooser: 27 sectors."""
+    _, blob = starter_parts(starter, 0)
+    size = PARTS[0][1] - PARTS[0][0]
+    if len(blob) > size + RECORD_AT - PARTS[1][0]:
+        sys.exit(f'{starter}: too big for its place')
+    first, _ = starter_parts(INSTALLED2, 0x02000000 + FIRST_AT - LOADED_AT)
+    both = bytearray(b'\xff' * SPARE)
+    for at, data in ((PARTS[0][0], blob[:size]), (PARTS[1][0], blob[size:]), (RECORD_AT, record(blob)), (FIRST_AT, first), (TURN_AT, TURN[-1]), (CHOOSER_AT, chooser())):
+        both[at - STARTER_AT:at - STARTER_AT + len(data)] = data
+    return bytes(both)
+
+
+def lay_two(image, starter):
+    """Layout 3 over any other: the starter twice, the chooser before it."""
+    place = starter_place(starter)
+    if REHEARSAL in place:
+        sys.exit(f'{starter}: built with from-ram, which does not read the flash')
+    image[STARTER_AT:SPARE_END] = place + place
+    words(image)
+
+
+def words(image):
+    for at, new in ((ENTRY_FLASH, JUMP), (COUNT_AT, COUNT)):
+        if not can_clear(image[at:at + 4], new):
+            sys.exit(f'0x{at:06x} cannot be written without an erase')
+        image[at:at + 4] = new
+
+
 def can_clear(old, new):
     return not any(n & ~o for n, o in zip(new, old))
 
 
 def lay_starter(image, starter):
     pieces = starter_pieces(starter)
-    if any(b'FLASHBOOT: rehearsal' in data for _, data in pieces):
+    if any(REHEARSAL in data for _, data in pieces):
         sys.exit(f'{starter}: built with from-ram, which does not read the flash')
     image[STARTER_AT:STARTER_END] = b'\xff' * (STARTER_END - STARTER_AT)
     for at, data in pieces:
         image[at:at + len(data)] = data
-    for at, new in ((ENTRY_FLASH, JUMP), (COUNT_AT, COUNT)):
-        if not can_clear(image[at:at + 4], new):
-            sys.exit(f'0x{at:06x} cannot be written without an erase')
-        image[at:at + 4] = new
+    words(image)
 
 
 def bare(path):
@@ -128,9 +193,9 @@ def check_top(program, top):
         sys.exit(f'{program}: uses memory from 0x{top:08x} on, which the starter needs')
 
 
-def make(program, starter, base):
+def make(program, starter, base, layout=3):
     image = bytearray(base)
-    lay_starter(image, starter)
+    (lay_two if layout == 3 else lay_starter)(image, starter)
     blob = bare(program)
     check_top(program, PROGRAM_TOP)
     if len(blob) > PROGRAM_END - PROGRAM_AT:
@@ -170,15 +235,16 @@ def make_old(program):
     return bytes(image)
 
 
-def verify(image, program=None, starter=STARTER):
-    """What is wrong with an image of layout 2; nothing if it is good."""
+def verify(image, program=None, starter=STARTER, layout=3):
+    """What is wrong with an image of layout 2 or 3; nothing if it is good."""
     before = stock()
     if len(image) != SIZE:
         return [f'{len(image)} bytes, not {SIZE}']
     wrong = []
-    expected = bytearray(before[:STARTER_END])
-    lay_starter(expected, starter)
-    if image[:STARTER_END] != expected:
+    end = SPARE_END if layout == 3 else STARTER_END
+    expected = bytearray(before[:end])
+    (lay_two if layout == 3 else lay_starter)(expected, starter)
+    if image[:end] != expected:
         wrong.append('the header, the bootstrap, the jump or the starter are not as they should be')
     size = PROGRAM_END - PROGRAM_AT
     try:
@@ -193,7 +259,7 @@ def verify(image, program=None, starter=STARTER):
             wrong.append('the program uses memory that the starter needs')
         if program and blob != bare(program):
             wrong.append(f'the program is not {program}')
-        used = sum(len(data) for _, data in starter_pieces(starter))
+        used = len(starter_parts(starter, 0)[1])
         print(f'program at 0x{PROGRAM_AT:06x}: build {build}, {size} bytes of {PROGRAM_END - PROGRAM_AT}, RAM up to 0x{end:08x}; starter {used} bytes of {sum(b - a for a, b in PARTS)}')
     except (program_file.Refused, ValueError) as why:
         wrong.append(f'no program at 0x{PROGRAM_AT:06x}: {why}')
@@ -207,22 +273,39 @@ def sector_writes(data, at):
 
 
 def steps(before, image):
-    """Every write, in order, as (part, write): the program, the starter, the jump, the header."""
+    """Every write, in order, as (part, write), to layout 3 as the installer makes it."""
     if before[ENTRY_FLASH:ENTRY_FLASH + 4] not in (OLD_JUMP, JUMP):
         sys.exit('the starter goes over code that the stock firmware runs: layout 1 first')
-    entry = ENTRY_FLASH & ~(SECTOR - 1)
-    out = []
-    sectors = [at for at in range(0, SIZE, SECTOR) if image[at:at + SECTOR] != before[at:at + SECTOR]]
-    for part, start, end in (('program', PROGRAM_AT, PROGRAM_END), ('starter', STARTER_AT, STARTER_END)):
-        out += [(part, w) for at in sectors if start <= at < end for w in sector_writes(image, at)]
+    out, done = [], bytearray(before)
+
+    def add(part, *writes):
+        for write in writes:
+            out.append((part, write))
+            apply(done, write)
+
+    def sectors(part, start, end):
+        for at in range(start, end, SECTOR):
+            if image[at:at + SECTOR] != done[at:at + SECTOR]:
+                add(part, *sector_writes(image, at))
+
+    sectors('program', PROGRAM_AT, PROGRAM_END)
+    if before[ENTRY_FLASH:ENTRY_FLASH + 4] == JUMP and image[TURN_AT:TURN_AT + 4] != before[TURN_AT:TURN_AT + 4]:
+        add('record', ('program', RECORD_AT, record(starter_parts(INSTALLED2, 0)[1])))
+        sectors('spare', STARTER_END, SPARE_END)
+        for page in range(ENTRY_AT, ENTRY_END, 256):
+            at = max(page, CHOOSER_AT)
+            if at < page + 256 and image[at:page + 256] != done[at:page + 256]:
+                add('chooser', ('program', at, bytes(image[at:page + 256])))
+        for word in TURN:
+            add('turn', ('program', TURN_AT, word))
+    else:
+        sectors('spare', STARTER_END, SPARE_END)
+    sectors('starter', STARTER_AT, STARTER_END)
     for part, at in (('jump', ENTRY_FLASH), ('header', COUNT_AT)):
         if image[at:at + 4] != before[at:at + 4]:
-            out.append((part, ('program', at, bytes(image[at:at + 4]))))
-    done = bytearray(before)
-    for _, write in out:
-        apply(done, write)
+            add(part, ('program', at, bytes(image[at:at + 4])))
     if done != image:
-        sys.exit(f'more than layout 2 differs between the two: 0x{next(i for i in range(SIZE) if done[i] != image[i]):06x} (entry sector 0x{entry:06x})')
+        sys.exit(f'more than layout 3 differs between the two: 0x{next(i for i in range(SIZE) if done[i] != image[i]):06x}')
     return out
 
 
@@ -255,7 +338,9 @@ def cut(flash, write, many):
         return out
     before, after = int.from_bytes(old, 'little'), int.from_bytes(old, 'little') & int.from_bytes(data, 'little')
     falling = [n for n in range(8 * len(data)) if (before ^ after) >> n & 1]
-    for which in range(1, 2 ** len(falling) - 1):
+    random = Random(at)
+    every = range(1, 2 ** len(falling) - 1)
+    for which in every if len(falling) < 5 else random.sample(every, 12):
         value = after | sum(1 << n for i, n in enumerate(falling) if which >> i & 1)
         add(f'value-{value:x}', at, value.to_bytes(len(data), 'little'))
     return out
@@ -291,14 +376,14 @@ def cuts(order, start, finish, folder):
     keep('0000-before', flash)
     erases = {part: [w[1] for p, w in order if p == part and w[0] == 'erase'] for part, _ in order}
     for n, (part, write) in enumerate(order, 1):
-        close = part in ('jump', 'header')
+        close = part in ('turn', 'jump', 'header')
         ends = erases[part] and write[1] & ~(SECTOR - 1) in (erases[part][0], erases[part][-1]) and (write[0] == 'erase' or write[1] % SECTOR == 0)
         last = n == len(order) or order[n][0] != part
         if close or ends:
             for how, state in cut(flash, write, close):
                 keep(f'{n:04}-{part}-{how}', state)
         apply(flash, write)
-        if last:
+        if last or part == 'turn':
             keep(f'{n:04}-{part}-done', flash)
     if flash != bytearray(finish):
         sys.exit('the writes do not make the image')
@@ -307,11 +392,11 @@ def cuts(order, start, finish, folder):
 
 
 def payload(image):
-    """What the installer (rust-sdk/flashwrite) carries: "VPI3"; how many sectors of the program and of the starter; the checksums of the three
-    first stock sectors, and of the twelve that hold the starter of layout 1; the sectors, each with its address; a checksum of all that."""
-    wrong = verify(image)
-    if wrong:
-        sys.exit('\n'.join(wrong))
+    """What the installer (rust-sdk/flashwrite) carries: "VPI4"; how many sectors of the program and of the starter; the record of the starter of
+    layout 2; the checksums of the three first stock sectors, and of the twelve that hold the starter of layout 1; the sectors, each with its address;
+    a checksum of all that. The starter's second copy is not in it twice."""
+    if image[STARTER_AT:STARTER_END] != image[STARTER_END:SPARE_END] or image[CHOOSER_AT:CHOOSER_AT + len(chooser())] != chooser():
+        sys.exit('not an image of layout 3')
     size = max(p[1] + p[4] for p in (program_file.PHDR.unpack_from(image, PROGRAM_AT + 52 + 32 * n) for n in range(program_file.EHDR.unpack_from(image, PROGRAM_AT)[10])))
     program = list(range(PROGRAM_AT, PROGRAM_AT + size, SECTOR))
     starter = list(range(STARTER_AT, STARTER_END, SECTOR))
@@ -319,7 +404,7 @@ def payload(image):
     head = b''.join(starter_parts(INSTALLED, STOCK_ENTRY))
     old[OLD_STARTER_AT:OLD_STARTER_AT + len(head)] = head
     sums = [before[at:at + SECTOR] for at in range(0, STARTER_AT, SECTOR)] + [old[at:at + SECTOR] for at in range(DISPLACED_AT, DISPLACED_END, SECTOR)]
-    out = b'VPI3' + len(program).to_bytes(4, 'little') + len(starter).to_bytes(4, 'little')
+    out = b'VPI4' + len(program).to_bytes(4, 'little') + len(starter).to_bytes(4, 'little') + record(starter_parts(INSTALLED2, 0)[1])
     out += b''.join(zlib.crc32(s).to_bytes(4, 'little') for s in sums)
     out += b''.join(at.to_bytes(4, 'little') + image[at:at + SECTOR] for at in program + starter)
     return out + zlib.crc32(out).to_bytes(4, 'little')
@@ -327,12 +412,12 @@ def payload(image):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--starter', type=Path, default=STARTER)
+    parser.add_argument('--starter', type=Path)
     commands = parser.add_subparsers(dest='command', required=True)
     p = commands.add_parser('build')
     p.add_argument('program', type=Path)
     p.add_argument('out', type=Path)
-    p.add_argument('--layout', type=int, choices=[1, 2], default=2)
+    p.add_argument('--layout', type=int, choices=[1, 2, 3], default=3)
     p.add_argument('--from', dest='base', type=Path, help='the flash that it is written over; else the stock one')
     p = commands.add_parser('payload')
     p.add_argument('image', type=Path)
@@ -356,8 +441,9 @@ def main():
         if args.layout == 1:
             args.out.write_bytes(make_old(args.program))
             return
-        image = make(args.program, args.starter, args.base.read_bytes() if args.base else stock())
-        wrong = verify(image, args.program, args.starter)
+        starter = args.starter or (INSTALLED2 if args.layout == 2 else STARTER)
+        image = make(args.program, starter, args.base.read_bytes() if args.base else stock(), args.layout)
+        wrong = verify(image, args.program, starter, args.layout)
         if wrong:
             sys.exit('\n'.join(wrong))
         args.out.write_bytes(image)
@@ -367,7 +453,7 @@ def main():
     elif args.command == 'payload':
         args.out.write_bytes(payload(args.image.read_bytes()))
     elif args.command == 'verify':
-        wrong = verify(args.image.read_bytes(), args.program, args.starter)
+        wrong = verify(args.image.read_bytes(), args.program, args.starter or STARTER)
         sys.exit('\n'.join(wrong) if wrong else 0)
     else:
         old, image = args.old.read_bytes(), args.image.read_bytes()
