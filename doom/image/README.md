@@ -10,7 +10,7 @@ Other games' files are refused.
 Two builds of `doom.wad` may differ in some 25 bytes, by 1 each: the rounding of the sounds.
 
 Its source is our fork of the DOOM port,
-[Action_Digital_Kids_Camera_DOOM at commit `72210e2`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/72210e2e9a0e63b6f9c1c11e12ca38abbf976fc2) (branch `screen-8bit`; GPL v2, see its LICENSE),
+[Action_Digital_Kids_Camera_DOOM at commit `0afaf02`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/0afaf028a00ad215999c03bb29ef0078da3f9d30) (branch `native-320`; GPL v2, see its LICENSE),
 built by this repository's [Makefile](Makefile). Neither file is in Git: the workflow of the [web page](https://code.jonathanperret.net/vision-print-cam/) builds them, and
 the page has them to download.
 
@@ -42,12 +42,14 @@ sound menu, effects and music, come on top of it.
 any key brings the menu. Three speedruns of the episode match Chocolate Doom at every step (`tools/demo_compare.py` in the fork). They were made with the full game, whose E1M1
 differs from the shareware's: with this `doom.wad` they go wrong in the first level. A data file with the full game's E1M1 must not be put in Git.
 
-`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/72210e2e9a0e63b6f9c1c11e12ca38abbf976fc2/wad/README.md)
+`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/0afaf028a00ad215999c03bb29ef0078da3f9d30/wad/README.md)
 says how it is made. `doom.elf` has the instrument table taken from the same game. DOOM is © 1993 id Software. The data is covered neither by the GPL nor by our licence; it is
 included on the strength of id Software's long-standing statement that the shareware data is freely distributable. The original `doom1.wad` is in the fork (`wad/`).
 
-**Memory.** Some 320 KB are left for the heap (the linker wants 64).
+**Memory.** Some 306 KB are left for the heap (the linker wants 64).
 
-**Screen.** The game's colour numbers go to the screen as they are, with its palette in the hardware (`lcd::send_colours_untorn`): all 240 columns it draws are shown, each dot in its own colour.
+**Screen.** The picture is DOOM's own, 320 x 200, and each dot of it is one of the screen's, between two black bands of 20 rows. The 3D view has 160 columns, two dots
+wide each; with "Graphic detail: high" in the options, monsters, things and the weapon have all 320, and the walls every column of their textures. The game's colour numbers go to the screen as they are, with its
+palette in the hardware (`lcd::send_colours_untorn`).
 
 What was tried and measured, with dates and builds: [history](../../docs/history/doom.md).

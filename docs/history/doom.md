@@ -53,3 +53,17 @@ wrong way round, so that a new sound could take the place of one just begun; and
 The lists' code alone, on the computer: wrong at once before, right through 200,000 random starts and ends now. In the emulator all nine levels to the end; on the camera, from RAM, 45 s of
 the recorded game without an error or a gap in the sound, 29 pictures a second (build `36f2ceb0cb813e4e`). There, with the setting at 1 of 7, the speaker
 was at 14% (read from memory).
+
+**320 x 200, a dot for a dot** (2026-12-26). The engine drew 240 x 160, stretched to 320 x 216, with GBADoom's own status bar; it now draws DOOM's 320 x 200, with the
+original bar and positions (the fork's `native-320`, `62e6dc7`). In the emulator: still scenes the same as the engine's picture at every dot, all nine levels to the end,
+and the recorded game (5027 steps) in step with the build before. On the camera, from RAM (build `e11e72363c865ebc`), 50 s of the same recorded game: 26.4 pictures a second (29.9 before,
+with 56 % of the dots); 25.5 with high detail; no error, no gap in the sound. The picture was read back right from the camera's memory. 306 KB for the heap in place of 321.
+Rows of the picture are 336 bytes apart and not 320, for the cache. On the camera, per picture:
+
+| Row | 3D view, a wall close up | 3D view, the first room | Copy in the panel's order | The recorded game |
+|---|---|---|---|---|
+| 320 bytes | 17.9 ms | 23.0 ms | 7.6 ms | 21.6 pictures a second |
+| 336 bytes | 10.8 ms | 22.9 ms | 4.6 ms | 26.4 pictures a second |
+
+Merged with the volume, sound and lift corrections (the fork's `0afaf02`) it ran on the camera the same day, from RAM (build `927709b3dfd1a581`): 40 s without an error or a gap
+in the sound.
