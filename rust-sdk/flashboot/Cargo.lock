@@ -7,8 +7,13 @@ name = "jt5295"
 version = "0.1.0"
 
 [[package]]
+name = "splash"
+version = "0.1.0"
+
+[[package]]
 name = "vpc-flashboot"
 version = "0.1.0"
 dependencies = [
  "jt5295",
+ "splash",
 ]

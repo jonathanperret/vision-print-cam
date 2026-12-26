@@ -57,7 +57,10 @@ fn sources(e: &Emu<Log>) -> (Vec<u32>, bool) {
 fn a_valid_flash_starts() {
     let mut e = camera(Some(&file("dumps/stock-flash.bin")), None);
     assert_eq!(e.pc, stock::ROM_RESET);
-    run(&mut e, 0.3);
+    // the stock application, 508,928 bytes at 6 MHz: 0.68 s
+    run(&mut e, 0.6);
+    assert!(e.pc >= ROM_BASE, "{:x}", e.pc);
+    run(&mut e, 0.4);
     assert_eq!((sources(&e), e.stop_reason), ((std::vec![5], true), RUNNING));
     assert!(e.pc >= DDR_BASE || e.pc < SRAM_SIZE, "{:x}", e.pc);
 }
@@ -234,9 +237,33 @@ fn the_flash_key_changes_what_is_read_as_on_the_camera() {
     for (s, v) in [(0x9000, 0x22), (0x900c, 0x85), (0x9254, 512 / 4 - 1), (0x9258, DDR_BASE + 0x1000), (0x9244, 2)] {
         e.spr_write(s, v);
     }
+    e.spi_arrive(true);
     let block: Vec<u8> = e.mem(DDR_BASE + 0x1000, 512).unwrap().iter().zip(&flash).map(|(a, b)| a ^ b).collect();
     assert_eq!(block[..12], [0x78, 0x56, 0x34, 0x12, 0x3c, 0x2b, 0x1a, 0x09, 0x9e, 0x15, 0x8d, 0x04]);
     assert_eq!(e.spr_peek(0x9268), 0xc42b_45db);
+}
+/// Measured on the camera at 144 MHz: 344,064 bytes in 464, 310, 233 and 156 ms with dividers of 5, 3, 2 and 1, all right; wrong with 0.
+#[test]
+fn a_block_of_the_flash_takes_its_time() {
+    let flash = file("dumps/stock-flash.bin");
+    for (divider, us) in [(5, 5461), (3, 3641), (2, 2731), (1, 1820), (0, 910)] {
+        let mut e = program(&[0]); // jumps to itself
+        e.load_flash(&flash);
+        let mut set = |list: &[(u32, u32)]| list.iter().for_each(|&(s, v)| e.spr_write(s, v));
+        set(&[(0x9000, 0x4000), (0x9000, 0), (0x924c, divider)]);
+        for b in [3, 0, 0, 0] {
+            set(&[(0x9250, b), (0x9244, 1)]);
+        }
+        set(&[(0x9000, 0x02), (0x900c, 0x85), (0x9254, 4096 / 4 - 1), (0x9258, DDR_BASE + 0x1000), (0x9244, 0x2_0002)]);
+        let (from, hz) = (e.now(), e.cpu_hz as f64);
+        while e.spr_read(0x9248) & 2 == 0 {
+            assert!(e.mem(DDR_BASE + 0x1000, 4096).unwrap().iter().all(|&b| b == 0));
+            e.run(e.cycles + 1000);
+        }
+        let took = (e.now() - from) * 1e6 * hz / 144e6;
+        assert!((took - us as f64).abs() < 20.0, "{divider}: {took} us");
+        assert_eq!(e.mem(DDR_BASE + 0x1000, 4096).unwrap() == &flash[..4096], divider != 0 || hz < 144e6);
+    }
 }
 /// As seen on the camera, with these three addresses (re/bootrom-hidden/rfe.py, regcmp.py): 0x100054 and 0x100074 are an `l.rfe`, which goes where
 /// SPR 0x40 points, also outside an interrupt; a run entered at 0x100070 passes into the second.

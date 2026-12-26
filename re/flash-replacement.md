@@ -5,7 +5,9 @@
 
 ## Where it stands
 
-**Two cameras start our application from their flash** (`jump` layout, below), each written on the owner's yes: `23bc932089652388` on
+**The code in the repository makes layout 2, below, which the camera at hand has since 2026-12-26**; the one given away has layout 1, which the rest of this page describes.
+
+**Two cameras start our application from their flash**, each written on the owner's yes. First in layout 1 (`jump`, below): `23bc932089652388` on
 2026-12-24 and 25 (the first camera, given away, still has it), and on the one at hand `4441dd8260715fb6` since the evening of 2026-12-25, by an update (before it `532abc7204576650`, by another).
 The restorer, which puts the stock flash back, has not been used on a camera.
 
@@ -17,6 +19,13 @@ On the camera, 2026-12-25:
 - **the USB loader from the application** (`ramlaunch.py`) came up in 1.09 s with the corrected hand-over, from the new application. Not seen yet from the small
   program of the installer, and the starter does not have the correction;
 - a program that is left gives the menu back in 0.7 s, without a restart.
+
+On the camera, 2026-12-26, from the RAM (`rehearsal.py`, nothing written): **the starter with the corrected hand-over reaches the USB loader**. Given
+a program that is none, and entered with the stack in the RAM chip and the BootROM's stack page at `0x1e6c` as the stock bootstrap leaves them, it went to
+the loader, which came up as a new connection, was still there 47 s later, took another program and started it: the same starter with the demo, which it unpacked and started.
+**BACK held by the owner's finger** (511 on the ladder), the same day and also from the RAM, with a good program (the demo) packed: the screen stayed black and the loader was
+on USB, still there 40 s later, and took another program. The same file with BACK let go before the starter ran: it started the demo.
+Not covered: a real power-on or plugging in (USB and the supplies were on already). The starter without the correction was not run the same way.
 
 On the camera before the first install:
 - the flash write test passed on our chip (`5e4015`): 16 pages, no wrong or unstable bit; four bytes programmed over without an erase in
@@ -41,7 +50,54 @@ Dorra's own starter did start from the flash on another 211646.
 | The switch half written | the installer keeps trying and says not to switch off; the restorer can be started over USB |
 | A failure during the restore, header out | the restorer keeps trying; started again, the camera waits in the ROM's loader (inferred) |
 
-## The installer and the restorer
+## Layout 2
+
+| Flash | What |
+|---|---|
+| `0x000000..0x003000` | The stock header, bootstrap and entry, but for two words: at `0x28` the number of sectors the BootROM loads, 994 to 226 (`e2 03` to `e2 00`); at `0x2618` `l.j` to `0x12618` |
+| `0x003000..0x01e000` | The starter: its first instructions at `0x12618`, what they copy to `0x02380000` in `0x3000..0x12000` and `0x13000..0x1e000` |
+| `0x0e3000..0x1f8000` | The program, its file as it is, 1,134,592 bytes at most |
+| `0x1f8000..` | The settings and the album, untouched |
+| the rest | What was there, unused |
+
+- **From layout 1 nothing that a start needs is erased.** The two words are changed by clearing bits: one of the jump, two of the count. Each value between leads to
+  the old starter or to the new one. The header's flag bit 2 is set, so there is no sum to correct. Straight from the stock flash it is refused: the starter
+  lies over code that the stock firmware runs.
+- **The starter** reads the program at 18 MHz while the screen starts, and once more at 6 MHz if the checksum is wrong. 18 MHz has been tried on
+  the camera with chip `5e4015` only; blocks of 32 KB as the starter asks for, 20 readings of 327 KB without a wrong byte.
+- **How it starts** (`flashboot/src/main.rs`, `Start`): POWER held: the face, and a ring that is full one second after power-on; let go before, the eye closes and
+  the camera goes off. The cable: the face, no ring; **BACK held then leads to the USB loader**. The clock's alarm (the chip's bit, and an alarm that is set), or a restart of a camera that was on: no face, and no wait for POWER.
+  A program that is damaged or missing: the USB loader. There is no way to the stock firmware any more.
+- **The program finds the screen on** (`rt::starter_shows`, r8 bit 31); the camera application's menu opens out of the eye.
+- **The installer** goes from 1 to 2 in two runs: program, starter, the jump; then, once BACK while plugging in has been seen to work, the count. In layout 2
+  it writes the program only; stopped in the middle, the starter goes to the USB loader. It does not replace a starter of layout 2 by another.
+- In the emulator, from power-on with POWER held: first picture at 0.5 s, the program entered at 1.5 s.
+  Checked there (`flashboot/run_emu_checks.sh`, `flashwrite/run_emu_checks.sh`): each way to start; both runs, an update, each stopped at three points and run again;
+  a start from the flash as it is in the middle of the first and the last sector of each part, and from every value between of the two words; stock put back byte for byte.
+- On the camera, from the RAM: BACK held leads to the loader (above). Started with no key, it draws its pictures and enters
+  the application (its log, read from the RAM afterwards).
+
+**Installed on the camera at hand, 2026-12-26**, on the owner's yes for each run: installer build `1df54a87bd627471`, application `66b639891b2f18e4`, the starter kept as
+`rust-sdk/flashboot/installed/flashboot-layout2.elf` (with these two files `flash_image.py` gives the installed image byte for byte, the settings and the album aside).
+- First run: program, starter, jump: "DONE, all read back". Then, from real plug-ins and power-ons: BACK held while the cable went in led to the loader, which stayed; POWER held started the application.
+- Second run: the count, 994 to 226: "DONE, read back". After it: BACK while plugging in, the loader on USB for the 16 s it was watched; POWER held, the face, the ring and the menu;
+  a short tap, nothing, and the camera stays off; the cable alone, the face without a ring, then the menu.
+- **Times on the camera**, from the click of POWER, in the owner's films at 240 frames per second (one start each):
+
+  | | Between the two runs | After the second |
+  |---|---|---|
+  | The blue light comes on | 0.36 s | 0.36 s |
+  | It goes off | 0.89 s | 0.87 s |
+  | The screen lights | 1.15 s | 1.13 s |
+
+  The light is PA7, the UART's output: the stock bootstrap turns it on with its first writes (`0x127c`, [bootstrap.md](bootstrap.md)), the starter takes the pin back (F, and a trace of the emulator).
+  **The shorter load gained about 0.02 s, not the 0.52 s of the emulator**, whose CPU clock at power-on (96 MHz) is invented. Why so little is not known, nor what fills the half second with the
+  light on. A suspect: the bootstrap's check of the 32 kHz oscillator (`0x830`), up to 20 rounds of a wait at the slow clock.
+- **What a start waits for** (emulator only, so its first half second is not the camera's; this image, no card, times from power-on, from its log and a picture every 20 ms): the starter's first line at 0.28 s; the face at 0.48 s; the program is
+  loaded and checked at about 0.8 s, but POWER has to be held until 1.30 s (`HOLD`); the eye's jump (`JUMP`) ends at 1.48 s; **nothing moves until 1.92 s**, while the application starts and
+  looks at the card; the menu is whole at 2.20 s.
+
+## The installer and the restorer (layout 1)
 
 One body of writing code (`src/spi.rs`): what each may change is data, checked in the lowest function; no chip or block erase, no status
 write. Both check chip, status, their own way of addressing against the driver's, USB power and battery level, and read the flash twice.
@@ -100,7 +156,7 @@ all before the first partition, saves what was there and puts it back. In the em
 and stock still mounts the card. On the camera it did not start (above): the reset code, hidden, does not try the card before a flash with
 a valid header, or does not try it at all; which of the two is **unknown**.
 
-## The layout
+## The layout 1
 
 Nothing of the stock flash changes but what is listed. Two ways into the starter were built and tried; **`jump` is the default**.
 

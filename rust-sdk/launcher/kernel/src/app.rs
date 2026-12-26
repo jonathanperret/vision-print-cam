@@ -83,21 +83,42 @@ impl Program {
         *next = at + 512;
     }
 
-    /// Puts a program in its place and checks it, from its file at `file` in the RAM, a multiple of 512. Nothing of it may be from `limit` on.
+    /// Puts a program in its place and checks it, from its file, which comes in chunks: `ask` for the one at a place in the file, `arrived` waits for
+    /// it (false: it did not come), `chunk` is where it then is. The file is `most` long at the most, and nothing of the program may be from `limit` on.
     #[inline(never)]
-    pub fn from_memory(&mut self, file: *const u8, size: u32, limit: u32, after_each: fn()) -> Result<(), Error> {
-        let block = |at: u32| unsafe { &*(file.add(at as usize) as *const Block) };
-        self.header(block(0), size)?;
-        if self.header.pieces.iter().any(|p| p.end > limit) {
-            return Err(Error::KernelMemory);
+    pub fn from_chunks(&mut self, most: u32, limit: u32, size: u32, chunk: fn(u32) -> u32, ask: fn(u32) -> bool, arrived: fn(u32) -> bool) -> Result<(), Error> {
+        let block = |at: u32| unsafe { &*((chunk(at) + (at & (size - 1))) as *const Block) };
+        if !ask(0) || !arrived(0) {
+            return Err(Error::Damaged);
+        }
+        self.header(block(0), most)?;
+        let mut end = 0;
+        for p in &self.header.pieces {
+            if p.end > limit {
+                return Err(Error::KernelMemory);
+            }
+            end = end.max(p.to);
         }
         (self.own, self.at, self.running) = (0, 0, self.header.running);
-        self.clear(0, after_each);
-        while self.at < size {
-            let there = block(self.at);
-            Self::sector(&self.header, 0, &mut self.running, &mut self.at, there, 0, true);
+        self.clear(0, || ());
+        loop {
+            // the next one comes while this one is put in its place
+            let next = self.at + size;
+            let more = next < end;
+            if more && !ask(next) {
+                return Err(Error::Damaged);
+            }
+            while self.at < next {
+                let there = block(self.at);
+                Self::sector(&self.header, 0, &mut self.running, &mut self.at, there, 0, true);
+            }
+            if !more {
+                return self.whole();
+            }
+            if !arrived(next) {
+                return Err(Error::Damaged);
+            }
         }
-        self.whole()
     }
 }
 

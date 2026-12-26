@@ -62,7 +62,7 @@ jobs:
       fail-fast: false
       matrix:
         # `tests`: those that run on this computer. The others are suites of tools/checks.sh, in shares of about the same length.
-        part: ${{ fromJSON(inputs.suites && '["asked"]' || '["tests", "camera-app drive pagaille pd1000 wasm browser", "launcher devices windup demo cold flashboot flashwrite flashtest"]') }}
+        part: ${{ fromJSON(inputs.suites && '["asked"]' || '["tests", "camera-app", "drive pagaille pd1000 wasm browser windup demo cold", "launcher devices", "flashboot flashwrite flashtest"]') }}
         # (`examples`, when asked for with others, runs here too, with our own toolchain's assembler.)
     steps:
       - uses: actions/checkout@v7

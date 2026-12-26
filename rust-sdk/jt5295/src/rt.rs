@@ -1,6 +1,6 @@
 //! The start of a program. It is entered by the BootROM's loader or the launcher's kernel at 96 MHz, with their stack and return address;
-//! or by the flash's starter, with r7 = [`FROM_FLASH`] and r8 = SPR 0x88e0 as it was before the starter switched the supplies on. It calls
-//! the program's `main`.
+//! or by the flash's starter, with r7 = [`FROM_FLASH`] and r8 = SPR 0x88e0 as it was before the starter switched the supplies on, and
+//! [`SCREEN_LIT`]. It calls the program's `main`.
 use crate::{cache, clock, cold, exception, heap, println, service, time, watchdog};
 
 core::arch::global_asm!(
@@ -64,6 +64,9 @@ core::arch::global_asm!(
 
 /// In r7 at the entry: the letters SPIB.
 pub const FROM_FLASH: u32 = 0x5350_4942;
+/// With it, in r8, a bit that SPR 0x88e0 does not have: the starter has left the screen on, as [`crate::lcd::already_up`] wants it, showing
+/// `splash::AWAKE`.
+pub const SCREEN_LIT: u32 = 1 << 31;
 
 /// The stack pointer, the return address, r7 and r8 at the entry. Not cleared with the other variables.
 #[unsafe(no_mangle)]
@@ -85,6 +88,11 @@ pub fn loader_stack() -> u32 {
 /// launcher's kernel leave something else there.
 pub fn from_flash() -> bool {
     unsafe { (&raw const entry_context as *const u32).add(2).read_volatile() == FROM_FLASH }
+}
+
+/// Whether the starter's face is on the screen ([`SCREEN_LIT`]).
+pub fn starter_shows() -> bool {
+    power_word_of_starter().is_some_and(|word| word & SCREEN_LIT != 0)
 }
 
 unsafe extern "C" {

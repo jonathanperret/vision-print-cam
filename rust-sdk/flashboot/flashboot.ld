@@ -1,10 +1,13 @@
-/* apx.ld moved up: the program that is loaded has everything below 0x02380000. */
+/* apx.ld moved up: the program that is loaded has everything below 0x02340000. */
 ENTRY(_start)
 MEMORY { PROGRAM (rwx) : ORIGIN = 0x02380000, LENGTH = 256K
-         BOOT (rx) : ORIGIN = 0x02000418, LENGTH = 256
+         PICTURES (rw) : ORIGIN = 0x02340000, LENGTH = 256K
+         BOOT (rx) : ORIGIN = 0x02010418, LENGTH = 0x9e8
          STACK (rw) : ORIGIN = 0x023c0000, LENGTH = 64K }
 SECTIONS {
- /* The first instructions run wherever the tool puts them (they are position independent); the rest of this program lies behind them. */
+ /* The first instructions run where the BootROM puts them: flash 0x12618, where the jump at the stock entry leads. What they copy is in two
+  * parts, flash 0x003000..0x012000 and 0x013000..0x01e000 (tools/flash_image.py; the flash from 0x2200 on goes to 0x02000000). */
+ __first = 0x02000e00; __first_end = 0x0200fe00; __second = 0x02010e00;
  .prologue : ALIGN(4) { KEEP(*(.prologue)) } > BOOT
  .text : ALIGN(4) { FILL(0x00000015) KEEP(*(.text.entry)) *(.text .text.*) } > PROGRAM
  .rodata : ALIGN(4) { *(.rodata .rodata.*) } > PROGRAM
@@ -16,9 +19,11 @@ SECTIONS {
  __program_end = .;
  __blob = ORIGIN(PROGRAM); __blob_end = ALIGN(__data_end, 4);
  __heap_start = ALIGN(8); __heap_end = ORIGIN(PROGRAM) + LENGTH(PROGRAM);
+ .pictures (NOLOAD) : { *(.pictures) } > PICTURES
  .stack (NOLOAD) : { __stack_bottom = .; . += LENGTH(STACK); __stack_top = .; } > STACK
  /DISCARD/ : { *(.eh_frame*) *(.comment) *(.note*) }
 }
+ASSERT(__blob_end - __blob <= 0xf000 + 0xb000, "larger than its two parts of the flash")
 ASSERT(__heap_end - __heap_start >= 64K, "less than 64 KB left for the heap")
 __program_start = ORIGIN(PROGRAM);
 /* What the debug link does not let anyone write (the SDK's debug.c): all of it. */

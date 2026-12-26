@@ -15,11 +15,16 @@ bench = false
 apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "sound", "card", "camera", "printer", "print-modes", "clock", "alarm", "battery", "livedisk", "print-hook", "jpeg", "video", "hdr", "avi", "mic", "card-format", "log-keep", "webcam"] }
 embedded-graphics = "0.8"
 jt5295 = { path = "../jt5295" }
+splash = { path = "../splash" }
 
 # ../launcher/kernel/src/api.rs is shared with the kernel, which has this feature.
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("kernel"))'] }
 
-# It has 344064 bytes of the flash, packed (tools/flash_image.py): pages and menus are made small. What has to be fast is in apx.
+# Pages and menus are made small; what has to be fast is in apx.
 [profile.dev.package.vpc-camera-app]
+opt-level = "s"
+
+# Draws one picture here.
+[profile.dev.package.splash]
 opt-level = "s"

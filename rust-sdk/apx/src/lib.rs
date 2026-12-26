@@ -72,6 +72,7 @@ pub mod multikeys;
 pub mod calibrator;
 pub mod decoder;
 mod remote;
+mod standby;
 pub mod usblink;
 mod nv21;
 #[cfg(feature = "panic-handler")]
@@ -182,10 +183,10 @@ pub fn backlight(on: bool) {
 /// The end of the program: back to the card launcher if that is what started it, or else [`power_off`]. For either, POWER must be let go
 /// first; the screen is dark meanwhile. If the launcher cannot be loaded again (no `APPS/launcher.elf` on the card), the camera turns off.
 pub fn exit() -> ! {
-    // whoever runs next starts USB afresh: the computer must see the disk go
-    #[cfg(feature = "livedisk")]
-    livedisk::stop();
     if exit::possible() {
+        // whoever runs next starts USB afresh: the computer must see the disk go
+        #[cfg(feature = "livedisk")]
+        livedisk::stop();
         println!("apx: back to the launcher");
         console::flush();
         exit::to_launcher();
@@ -193,16 +194,18 @@ pub fn exit() -> ! {
     power_off()
 }
 
-/// Turns the camera off: the screen goes dark at once, so that whoever holds POWER sees it was understood; then, as the stock firmware
+/// Turns the camera off. While a computer is on the cable it only looks off ([`standby`]); otherwise, or once the computer is gone,
+/// the supply is cut: the screen goes dark at once, so that whoever holds POWER sees it was understood; then, as the stock firmware
 /// does, waits for the POWER key to be released (still held, it would start the camera again), stops the peripherals, cuts the supply.
 /// If the card could not be closed, the screen comes back and that is reported.
 pub fn power_off() -> ! {
-    #[cfg(feature = "livedisk")]
-    livedisk::stop();
     println!("apx: power off");
     console::flush();
     backlight(false);
     jt5295::keys::wait_for_release();
+    standby::while_connected();
+    #[cfg(feature = "livedisk")]
+    livedisk::stop();
     jt5295::end::power_off();
     backlight(true);
     println!("apx: power off refused");

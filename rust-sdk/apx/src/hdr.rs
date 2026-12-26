@@ -151,13 +151,13 @@ fn moved_row<const N: usize>(plane: &[u8], width: usize, height: usize, y: usize
 }
 
 /// The sums over squares of [`SIDE`] pixels of a small picture, its edge repeated.
-fn sums(from: &[u32], to: &mut [u32]) {
+fn sums<T: Copy + Into<u32>>(from: &[T], to: &mut [u32]) {
     let row = |y: i32| &from[clamp(y, SH) * SW..][..SW];
     let r = RADIUS as i32;
     let mut columns = [0u32; SW];
     for y in -r..=r {
         for (c, v) in columns.iter_mut().zip(row(y)) {
-            *c += v;
+            *c += (*v).into();
         }
     }
     for (y, out) in to.chunks_exact_mut(SW).enumerate() {
@@ -169,7 +169,7 @@ fn sums(from: &[u32], to: &mut [u32]) {
             sum = sum + columns[clamp(x + r + 1, SW)] - columns[clamp(x - r, SW)];
         }
         for ((c, new), old) in columns.iter_mut().zip(row(y + r + 1)).zip(row(y - r)) {
-            *c = *c + new - old;
+            *c = *c + (*new).into() - (*old).into();
         }
     }
 }
@@ -193,13 +193,14 @@ pub fn merge(luma: &mut [u8], chroma: &mut [u8], others: [Shot<'_>; 2], waiting:
     let (mut row_a, mut row_b) = ([0u8; W], [0u8; W]);
 
     // the sum of the shots, at a quarter of the size
-    let mut small = vec![0u32; SMALL];
+    // (48 brightnesses at the most: 16 bits hold them. The heap has little room here)
+    let mut small = vec![0u16; SMALL];
     for y in 0..H {
         moved_row::<1>(first.luma, W, H, y, moved[0], &mut row_a);
         moved_row::<1>(last.luma, W, H, y, moved[1], &mut row_b);
         let fours = luma[y * W..][..W].chunks_exact(4).zip(row_a.chunks_exact(4)).zip(row_b.chunks_exact(4));
         for (s, ((m, a), b)) in small[y / 4 * SW..][..SW].iter_mut().zip(fours) {
-            *s += m.iter().chain(a).chain(b).map(|&l| l as u32).sum::<u32>();
+            *s += m.iter().chain(a).chain(b).map(|&l| l as u16).sum::<u16>();
         }
     }
     waiting();
@@ -211,7 +212,7 @@ pub fn merge(luma: &mut [u8], chroma: &mut [u8], others: [Shot<'_>; 2], waiting:
     let mut work = vec![0u32; SMALL];
     let (mut slope, mut offset) = (vec![0u32; SMALL], vec![0u32; SMALL]);
     for (w, s) in work.iter_mut().zip(&small) {
-        *w = s * s;
+        *w = *s as u32 * *s as u32;
     }
     sums(&small, &mut slope);
     sums(&work, &mut offset);

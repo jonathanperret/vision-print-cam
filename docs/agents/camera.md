@@ -16,7 +16,7 @@ For a session that launches, tests or installs on the camera. Kept like [AGENTS.
   pin assignment could energise them. The same goes for any example, launch or install script written for
   those cameras. **The Action Vision's camera path above all**: it pulses PD0, a motor phase on this board.
 - **Do not interrupt a USB session with the loader half-way**, and do not unplug during one. A power
-  cycle (unplug, off, on) usually brings the stock firmware back. When it does not (black screen, seen once), press the
+  cycle (unplug, off, on) usually starts what is in the flash again. When it does not (black screen, seen once), press the
   **reset button in its small hole** with a paperclip: that did it (`CAMERA-TESTS.md`, "Black screen").
 - Unmount the camera's card (`diskutil unmountDisk`) before any USB session. Its contents are throwaway (owner): no need to ask or warn about them.
 - Before code of yours drives a pin: [what not to touch](../hardware/camera/board.md). The printer and PE15 above all ([code.md](code.md), "Rules").
@@ -46,15 +46,23 @@ find a running image of ours (unexplained). USB trouble: end of [CAMERA-TESTS.md
 
 ## Installed in the flash
 
-- Two 211646 (both with flash chip `5e4015`) start `rust-sdk/camera-app` by themselves at power-on. The first, given
-  away, has build `23bc932089652388`; the one at hand has `4441dd8260715fb6`. The settings sector and the album are the stock ones, the stock photo frames are gone.
-- The installer is started from the application's own list (`APPS/installer.elf`, USB cable in). It, the restorer (**emulator only**), the starter and the notes: `rust-sdk/flashwrite`, `rust-sdk/flashboot`, `re/flash-replacement.md`.
-  An image or installer for a camera that has our starter is made with `--starter rust-sdk/flashboot/installed/flashboot.elf`, the installed one. The
-  four-byte switch over stock code took without an erase, as did 16 test pages.
-- With our application in the flash the camera is no longer in stock mode after a restart. On BACK held at power-on the starter goes to the USB loader
-  in the emulator; on the camera that very likely fails (`re/cold-start.md`: the loader's stack; the starter in the cameras does not have the correction).
-  From the application itself `cargo vpc launch` works; not from the build of the camera given away, which does not reach the loader.
-  M held gives the stock firmware (camera), **if POWER is let go early**: with both held until the menu shows, it is ours that starts.
+Two 211646 (both with flash chip `5e4015`) start `rust-sdk/camera-app` by themselves at power-on. In both the settings sector and the album are the stock ones.
+
+| | The camera at hand | The one given away |
+|---|---|---|
+| Layout (`re/flash-replacement.md`) | 2 | 1 |
+| Application's build | `66b639891b2f18e4` | `23bc932089652388` |
+| Starter, in `rust-sdk/flashboot/installed` | `flashboot-layout2.elf` | `flashboot.elf` |
+| BACK held while the cable goes in | the BootROM's USB loader (camera) | very likely fails (`re/cold-start.md`: the loader's stack) |
+| M held at power-on | nothing: there is no way to the stock firmware | the stock firmware, if POWER is let go early (camera) |
+| `cargo vpc launch` from the application | works (camera) | does not reach the loader |
+
+- At hand, all seen on the camera: POWER held shows the face and the ring, then the menu opens out of its eye; a short tap shows nothing and it stays off; the cable alone shows
+  the face without a ring, then the menu.
+- **When a program hangs or the application does not start**: unplug, hold BACK, plug in; the screen stays black and the loader (`BLDR v1.00`) waits for `cargo vpc launch`.
+- The installer is started from the application's own list (`APPS/installer.elf`, USB cable in) or over USB. It, the restorer (**emulator only**), the starter and the notes: `rust-sdk/flashwrite`,
+  `rust-sdk/flashboot`, `re/flash-replacement.md`. **An update for the camera at hand is made with the starter it has**: `flash_image.py --starter rust-sdk/flashboot/installed/flashboot-layout2.elf`;
+  the installer refuses another one, and cannot replace it yet.
 - The BootROM does not start from the card while the flash is valid (tried on the camera, by a restart and by a power-on).
 
 ## Not done

@@ -1,5 +1,7 @@
 //! The 2 MiB SPI flash, **read only**: the two commands below are all this file can send. The register sequence is the stock firmware's
 //! (set-up 0x02029e74 at 6 MHz, bytes 0x0202a094 and 0x0202a0e8, blocks 0x0202a1f4, chip select 0x0202a2ac).
+//!
+//! [`Flash::read`] waits for what it reads; [`Flash::ask`] does not. At 6 MHz as the stock firmware, or at 18 ([`Flash::fast`]).
 use crate::{cache, global::Global, service, spr, time};
 
 /// Bytes in the flash.
@@ -27,6 +29,11 @@ const DMA: u32 = 0x900c;
 const START: u32 = 0x9244;
 const DONE: u32 = 0x9248;
 const DATA: u32 = 0x9250;
+/// The clock is 36 MHz / (this + 1), with the CPU at 144 MHz.
+const DIVIDER: u32 = 0x924c;
+const SLOW: u32 = 5;
+/// 18 MHz: every byte right on a camera with chip 0x5e4015; with 0 nearly every one was wrong (docs/hardware/soc/spi-flash.md).
+const FAST: u32 = 1;
 const RECEIVE: u32 = 0x80;
 const DESELECT: u32 = 0x4000;
 /// The most in one command, so that the rest of the program is served in between: 5.5 ms.
@@ -49,7 +56,7 @@ fn set_up() {
     }
     spr::write(START, 0x03ff_0000);
     spr::write(DONE, 0);
-    spr::write(0x924c, 36_000_000 / 6_000_000 - 1);
+    spr::write(DIVIDER, SLOW);
     for register in [DATA, 0x9254, 0x9258, 0x925c] {
         spr::write(register, 0);
     }
@@ -90,16 +97,19 @@ fn receive() -> Result<u8, Error> {
     wait(1, 164)?;
     Ok(spr::read(DATA) as u8)
 }
-/// Whole cache lines, by DMA.
-fn receive_block(to: &mut [u8]) -> Result<(), Error> {
-    cache::invalidate_slice(to);
+/// Whole cache lines, by DMA: they arrive by themselves, and [`DONE`] says when.
+fn start_block(to: u32, length: usize) {
+    cache::invalidate(to, length);
     spr::set(CONTROL, 2);
     spr::set(DMA, 0x85);
-    spr::write(0x9254, to.len() as u32 / 4 - 1);
-    spr::write(0x9258, to.as_mut_ptr() as u32);
+    spr::write(0x9254, length as u32 / 4 - 1);
+    spr::write(0x9258, to);
     spr::write(0x925c, 0x0600_0000);
     spr::write(START, 0x2_0000);
     spr::write(START, 2);
+}
+fn receive_block(to: &mut [u8]) -> Result<(), Error> {
+    start_block(to.as_mut_ptr() as u32, to.len());
     let done = wait(2, time::ms(100));
     end_block();
     cache::invalidate_slice(to);
@@ -116,11 +126,12 @@ fn command(what: Command, then: impl FnOnce() -> Result<(), Error>) -> Result<()
     spr::set(CONTROL, DESELECT);
     result
 }
+fn send_address(address: u32) -> Result<(), Error> {
+    [16, 8, 0].into_iter().try_for_each(|shift| send((address >> shift) as u8))
+}
 fn read_piece(address: u32, to: &mut [u8]) -> Result<(), Error> {
     command(Command::Read, || {
-        for shift in [16, 8, 0] {
-            send((address >> shift) as u8)?;
-        }
+        send_address(address)?;
         // the ends of a buffer that are not whole cache lines, byte by byte
         let first = to.as_ptr().align_offset(cache::LINE).min(to.len());
         let (head, rest) = to.split_at_mut(first);
@@ -171,6 +182,38 @@ impl Flash {
             service::poll();
         }
         Ok(())
+    }
+    /// Three times as fast, or as the stock firmware again.
+    pub fn fast(&mut self, on: bool) {
+        spr::write(DIVIDER, if on { FAST } else { SLOW });
+    }
+    /// Asks for the bytes from `address` on, whole cache lines, which arrive by themselves: 1.8 ms for 4 KB when [`fast`](Self::fast). Nothing else
+    /// may be asked of the flash before [`arrived`](Self::arrived) has said so.
+    ///
+    /// # Safety
+    /// `to..to + length` is memory that nobody uses until then.
+    pub unsafe fn ask(&mut self, address: u32, to: *mut u8, length: usize) -> Result<(), Error> {
+        let whole = |n: usize| n % cache::LINE == 0;
+        if address > SIZE || length > (SIZE - address) as usize || length == 0 || !whole(length) || !whole(to as usize) {
+            return Err(Error::OutOfRange);
+        }
+        spr::clear(CONTROL, DESELECT);
+        send(Command::Read as u8).and_then(|()| send_address(address)).inspect_err(|_| spr::set(CONTROL, DESELECT))?;
+        start_block(to as u32, length);
+        Ok(())
+    }
+    /// Whether what was asked for is there. Once it is, it may be read.
+    ///
+    /// # Safety
+    /// `to` and `length` are those of [`ask`](Self::ask).
+    pub unsafe fn arrived(&mut self, to: *mut u8, length: usize) -> bool {
+        if spr::read(DONE) & 2 == 0 {
+            return false;
+        }
+        end_block();
+        spr::set(CONTROL, DESELECT);
+        cache::invalidate(to as u32, length);
+        true
     }
     /// The chip's JEDEC number (`0x5e4015` on this project's camera, `0x856015` on another of the same model).
     pub fn jedec(&self) -> u32 {

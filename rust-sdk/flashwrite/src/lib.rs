@@ -6,7 +6,6 @@ extern crate alloc;
 
 pub mod spi;
 
-#[path = "../../flashboot/src/inflate.rs"]
 pub mod inflate;
 
 use alloc::{format, string::String, vec, vec::Vec};

@@ -13,6 +13,13 @@ pub fn stop() -> bool {
     true
 }
 
+/// [`stop`] for a program that has neither opened a file nor started USB: at once.
+pub fn stop_at_once() {
+    console::flush();
+    service::stop();
+    exception::restore();
+}
+
 fn detach_usb() {
     spr::clear(0xa004, 0x40);
 }

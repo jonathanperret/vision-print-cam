@@ -7,7 +7,7 @@ MEMORY { KERNEL (rwx) : ORIGIN = 0x023f9000, LENGTH = 28K
          LOADER (rx) : ORIGIN = 0x023e9000, LENGTH = 8K }
 SECTIONS {
  .loader : { __loader_start = .;
-    *(.text.*launcher_kernel5flash*) *(.text.*launcher_kernel6screen*) *(.text.*launcher_kernel3app*from_memory*)
+    *(.text.*launcher_kernel5flash*) *(.text.*launcher_kernel6screen*) *(.text.*launcher_kernel3app*from_chunks*)
     . = ALIGN(4); __loader_end = .; } > LOADER
  __kernel_start = ORIGIN(KERNEL);
  .record : { KEEP(*(.record)) } > KERNEL

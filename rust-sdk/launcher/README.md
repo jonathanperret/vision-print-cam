@@ -2,7 +2,7 @@
 
 Lists the programs (`.elf` files) in the memory card's `APPS` folder and starts the chosen one. The launcher itself is `build/launcher.elf`.
 
-UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again, POWER held 2 s turns the camera off.
+UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again, POWER held 2 s turns the camera off (with a computer on the cable it only looks off and stays on USB, as every program's: `apx::power_off`).
 `APPS/AUTOBOOT.TXT` naming a file starts it after three seconds unless a key is pressed. The card is only read. Small and capital letters are
 the same everywhere: `demo.elf`, `DEMO.ELF`, `apps`, `autoboot.txt`.
 
@@ -76,8 +76,8 @@ A program sent over USB after the launcher has run may still find the kernel in 
 runs, that message and the loader's checksum lie over the kernel's variables, of no use then. When the program ends, with POWER still down or not:
 
 - the program leaves its last picture lit (`Record::says`, `../apx/src/exit.rs`), and the kernel puts the message over its middle;
-- for the application in the flash (`HOME_FLASH`), the loader reads it from `0x083000` as the starter does, unpacks it at `0x02280000`, puts it in its
-  place, checks its checksum, and the kernel enters it with r7 = `SPIB`. The starter is not used. Anything wrong: a restart, through the starter;
+- for the application in the flash (`HOME_FLASH`), the loader reads its file from `0x0e3000` as the starter does, 4 KB put in their place while the next arrive (18 MHz, then once more at 6 if the
+  checksum is wrong), checks its checksum, and the kernel enters it with r7 = `SPIB`. The starter is not used. Anything wrong: a restart, through the starter;
 - the application keeps the message until its first picture (`lcd::already_up`), and does not set the panel up again.
 
 A program made before, whose stack is 64 KB, writes over the loader; the checksum says so, and the return is a restart as before.

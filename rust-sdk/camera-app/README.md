@@ -15,7 +15,7 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens (when released), held 0.7 s HDR on or off; UP, DOWN zoom (hold for more); BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
-| Anywhere | POWER held 2 s (a gauge fills up on the screen): back to the card launcher if it started the program, else off. In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
+| Anywhere | POWER held 2 s (a gauge fills up on the screen): back to the card launcher if it started the program, else off (see below). In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
 
 The Photo page has the sensor give 640 x 480 pictures all the time (`Camera::poll_zoomed`), and SHUTTER takes the one on the
 screen (`Camera::shoot`): a white frame says so, and the live picture goes on. Each press takes a photo: it is encoded at once
@@ -104,8 +104,8 @@ Where the end of the program leads depends on how this program was come by:
   which must hold the same kernel; with neither, a restart, into what the flash holds. So for the return the card needs this
   program as `APPS/camera.elf`. If it had been started by a launcher with another kernel and a start fails, POWER held turns the
   camera off.
-- **From the flash**: the starter enters it with r7 = `SPIB` (`jt5295`'s `rt::from_flash`). At the end of a program the kernel unpacks
-  the application from the flash again, whatever the card holds, without a restart (`../launcher/README.md`, "The loader"); if that fails, or after a program built before 2026-12-25, the camera restarts.
+- **From the flash**: the starter enters it with r7 = `SPIB` (`jt5295`'s `rt::from_flash`). The starter's face is then on the screen, and the menu opens out of its eye.
+  At the end of a program the kernel reads the application from the flash again, whatever the card holds, without a restart (`../launcher/README.md`, "The loader"); if that fails, or after a program built before 2026-12-25, the camera restarts.
   The list then shows `APPS/camera.elf` too, to try a newer one; that one, and what it starts, also end in the flash's.
 
 Meanwhile the screen says "Retour au menu..." over the program's last picture, in the application's language (from the card too): in the
@@ -143,7 +143,8 @@ out. Emulator only: from the RAM, and from a flash image through a restart.
   holds, and is not understood yet. The reading follows what is known of a sister board; the levels are stock's. Which bit says that power comes
   from outside is inferred. **Clock**: kept by the PMIC as stock does it; it was read on the camera (2026-12-24, never set: 13 June 2000, so the count had been running for months, through power-offs);
   setting it from here has not been tried.
-- **Power-off** does not run while a computer is connected. What stock does then is not established.
+- **Off with a computer on the cable** (every program's, `apx::power_off`): the camera looks off (screen, lamp, sound, sensors) and stays the computer's: the card disk and the debug link go on, and a program can be launched. Other keys do nothing; POWER restarts the camera, from the flash; the cable out, the supply is cut at once (a computer gone while the cable still gives power, 3 s later). Seen in the emulator only.
+- **Auto power-off** does not run while a computer is connected. What stock does then is not established.
 - The menus go to the screen on its TE line (`Display::set_tear_free`), which the emulator cannot show: it does not model
   the panel's scan.
 
@@ -162,8 +163,8 @@ One photo, one page: nothing is allocated twice for capture, saving and printing
 
 The launcher's kernel is above the stack, outside all this.
 
-The program's own code is built for size (`Cargo.toml`), `apx` for speed: 342,486 bytes packed of the 344,064 there are in the flash (2026-12-26;
-the library's own sort took 8.6 KB of it for two lists, hence `src/order.rs`), and 220 KB free below `0x02280000`; the live picture's longest waits are within 5 ms of the build for speed (emulator).
+The program's own code is built for size (`Cargo.toml`), `apx` for speed: 781,788 bytes of the 1,134,592 there are for it in the flash, and
+964 KB of RAM free below `0x02340000`, where the starter's pictures begin (the library's own sort is large, hence `src/order.rs`); the live picture's longest waits are within 5 ms of the build for speed (emulator).
 
 ## Building and checking
 

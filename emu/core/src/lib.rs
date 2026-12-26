@@ -384,6 +384,8 @@ pub struct Emu<H: Host> {
     pub flash_id: [u8; 3],
     pub(crate) flash_address: u32,
     pub(crate) spi_flags: u32,
+    /// The block on its way from the flash: when it is there, where it goes, its bytes.
+    pub(crate) spi_block: Option<(u64, u32, alloc::vec::Vec<u8>)>,
     pub(crate) flash_command: u32,
     pub(crate) flash_count: u32,
     pub(crate) flash_wel: bool,
@@ -546,6 +548,7 @@ impl<H: Host> Emu<H> {
             flash_id: soc::JEDEC,
             flash_address: 0,
             spi_flags: 0,
+            spi_block: None,
             flash_command: 0,
             flash_count: 0,
             flash_wel: false,

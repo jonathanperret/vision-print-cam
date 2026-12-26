@@ -46,59 +46,60 @@ at, data = int(sys.argv[3], 16), bytes.fromhex(sys.argv[4])
 d[at:at + len(data)] = data
 open(sys.argv[2], "wb").write(d)' $DUMP "$@"
 }
-S=3:SHUTTER:0.2
+# the flash has been summed by then: a block read takes its time in the emulator
+S=8:SHUTTER:0.2
 
-run no-key $DUMP 5
+run no-key $DUMP 7
 check no-key $DUMP nothing 'own reads agree: 002600, 1f8000, 1ff000' 'SHUTTER: write, check, erase' 'rest 000000-1fefff: CRC 36687bed' '000000-1f7fff as the dump: yes'
-run pass $DUMP 9 --key $S
+run pass $DUMP 18 --key $S
 check pass $DUMP nothing 'PASS: sector blank again, rest unchanged' '16 pages written: wrong bits 0, unstable 0' 'rest CRC after: 36687bed'
 # nothing differs at the end: that it did write is seen in the log
 says pass 'SPI flash sector 1ff000 erased' && echo "ok pass-wrote" || echo "PROBLEM: pass wrote nothing"
-run other-chip $DUMP 9 --key $S --flash-id 856015
+run other-chip $DUMP 18 --key $S --flash-id 856015
 check other-chip $DUMP nothing 'chip 856015' 'PASS: sector blank again, rest unchanged'
 
 # nothing is written
-run unknown-chip $DUMP 6 --key $S --flash-id 1f4015
+run unknown-chip $DUMP 11 --key $S --flash-id 1f4015
 check unknown-chip $DUMP nothing 'FAIL: unknown chip 1f4015, nothing written'
-run protected $DUMP 6 --key $S --flash-status 1c00
+run protected $DUMP 11 --key $S --flash-status 1c00
 check protected $DUMP nothing 'chip 5e4015, status 1c 00' 'FAIL: status registers not as expected'
 # data that is not ours: (a few zero bytes where our pages hold zeros could not be told apart)
 with $OUT/foreign.in 1ff100 123456789abcdef0123456789abcdef0
-run foreign $OUT/foreign.in 6 --key $S
+run foreign $OUT/foreign.in 11 --key $S
 check foreign $OUT/foreign.in nothing 'FAIL: sector 1ff000 holds something else, nothing written'
 with $OUT/not-stock.in 2600 00000000
-run not-stock $OUT/not-stock.in 6 --key $S
+run not-stock $OUT/not-stock.in 11 --key $S
 check not-stock $OUT/not-stock.in nothing 'FAIL: the page at 2600 is not the stock one'
 
 ELF=$OUT/wrong.elf
-run wrong-address $DUMP 6 --key $S
+run wrong-address $DUMP 11 --key $S
 check wrong-address $DUMP nothing 'FAIL: own read differs at 002600, nothing written'
 ! says wrong-address 'SPI flash sector' || echo "PROBLEM: wrong-address wrote"
 ELF=rust-sdk/flashtest/build/flashtest.elf
 
 # a chip that does not do what it is told
-run locked $DUMP 9 --key $S --flash-locked
+run locked $DUMP 18 --key $S --flash-locked
 check locked $DUMP nothing 'page  0: ffffffff wrong' 'FAIL: wrong bits'
-run wont-clear $DUMP 9 --key $S --flash-fault 1ff318:7:wont-clear
+run wont-clear $DUMP 18 --key $S --flash-fault 1ff318:7:wont-clear
 check wont-clear $DUMP nothing 'page  3: 80400100 wrong 0/1 unstable 0/0' 'FAIL: wrong bits 1, unstable 0 (sector erased)'
-run wont-set $DUMP 9 --key $S --flash-fault 1ff318:7:wont-set
+run wont-set $DUMP 18 --key $S --flash-fault 1ff318:7:wont-set
 check wont-set $DUMP sector 'not blank 1 bits' 'FAIL: not blank after the erase'
-run weak $DUMP 9 --key $S --flash-fault 1ff318:7:weak
+run weak $DUMP 18 --key $S --flash-fault 1ff318:7:weak
 check weak $DUMP nothing 'page  3:' 'FAIL: wrong bits'
 
 # left written, read again after a power cut, then erased
-run leave $DUMP 9 --key 3:M:0.2
+run leave $DUMP 18 --key 8:M:0.2
 check leave $DUMP sector 'PASS so far, pages LEFT written' 'rest CRC after: 36687bed'
-run again $OUT/leave.bin 6
+run again $OUT/leave.bin 11
 check again $OUT/leave.bin nothing 'sector 1ff000: ours from before, 16/16 pages whole' 'against all 16: 0 bits differ, 0 unstable'
-run erase-later $OUT/leave.bin 9 --key $S
+run erase-later $OUT/leave.bin 18 --key $S
 check erase-later $OUT/leave.bin sector 'ours from before' 'PASS: sector blank again'
 [ "$(changed $DUMP $OUT/erase-later.bin)" = nothing ] && echo "ok erase-later-is-the-dump" || echo "PROBLEM: erase-later does not give the dump back"
 
 # interrupted: a run stopped while it writes, and states that a write or an erase cut short can leave; the next start only erases
-run stopped $DUMP 3.15 --key $S
+run stopped $DUMP 8.15 --key $S
 check stopped $DUMP sector 'SHUTTER: write, check, erase'
-run stopped-next $OUT/stopped.bin 9 --key $S
+run stopped-next $OUT/stopped.bin 18 --key $S
 check stopped-next $OUT/stopped.bin sector 'ours from before' 'PASS: sector blank again'
 python3 -I - $OUT <<'END'
 import random, sys
@@ -114,13 +115,13 @@ state('weakly-erased', bytes(b | random.getrandbits(8) for b in s))
 state('half-bits', bytes(b | random.getrandbits(8) for b in s[:256]) + b'\xff' * 0xf00)
 END
 for name in half-page half-erased weakly-erased half-bits; do
-    run $name $OUT/$name.in 9 --key $S
+    run $name $OUT/$name.in 18 --key $S
     check $name $OUT/$name.in sector 'ours from before' 'PASS: sector blank again'
 done
 
 # the writing routine refuses every place outside its 4 KB
 ELF=$OUT/refusals.elf
-run refusals $DUMP 6
+run refusals $DUMP 11
 refused=$(grep -ac 'FT refusal: .*: Err(Place)' $OUT/refusals.log || true)
 asked=$(grep -ac 'FT refusal:' $OUT/refusals.log || true)
 if [ "$refused" = 14 ] && [ "$asked" = 14 ] && [ "$(changed $DUMP $OUT/refusals.bin)" = nothing ] && ! says refusals 'SPI flash sector'; then

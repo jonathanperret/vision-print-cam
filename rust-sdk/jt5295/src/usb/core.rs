@@ -407,7 +407,7 @@ pub fn become_function(function: &'static dyn Function) {
         start_controller();
         service::on_waiting(poll);
         service::on_main(debug::leave_if_asked);
-        service::on_stop(stop);
+        service::on_stop_last(stop);
         STATE.with(|s| {
             s.reset();
             (s.function, s.ready) = (Some(function), true);

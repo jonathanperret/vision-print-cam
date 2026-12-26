@@ -32,6 +32,7 @@ static POLL: Global<List> = List::NEW;
 static WAITING: Global<List> = List::NEW;
 static STOP: Global<List> = List::NEW;
 static MAIN: Global<List> = List::NEW;
+static STOP_LAST: Global<List> = List::NEW;
 static CLOSE: Global<Option<fn() -> bool>> = Global::new(None);
 
 /// `f` is called by every [`poll`]: every few milliseconds, also while a driver waits. It must be short and never wait itself.
@@ -49,6 +50,10 @@ pub fn on_main(f: fn()) {
 /// `f` puts a device back as the BootROM and the launcher expect it, when the program ends. The device started last goes first.
 pub fn on_stop(f: fn()) {
     add(&STOP, f)
+}
+/// As [`on_stop`], for what [`stop_devices`] leaves running: the USB link, the card and the log. [`stop`] runs these after the others.
+pub fn on_stop_last(f: fn()) {
+    add(&STOP_LAST, f)
 }
 /// `f` closes the card's file system before the program ends. False: it could not, and the program does not end.
 pub fn on_close(f: fn() -> bool) {
@@ -73,6 +78,12 @@ pub fn main() {
 pub fn close() -> bool {
     CLOSE.get().is_none_or(|f| f())
 }
-pub fn stop() {
+/// Puts every device back but the USB link, the card and the log: for a camera that is to look off while a computer goes on using it.
+/// Nothing but the keys may be used afterwards, and the program must not go back to what it was doing.
+pub fn stop_devices() {
     run(&STOP, true);
+}
+pub fn stop() {
+    stop_devices();
+    run(&STOP_LAST, true);
 }

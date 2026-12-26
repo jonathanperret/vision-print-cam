@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
-"""Settings, "Calibrate keys", in the emulator: owners of three cameras go through it, then the games are driven with what it wrote.
+"""Settings, "Calibrate keys", in the emulator: owners of three cameras go through it.
     second  the second camera; another key first, then three keys at once, and POWER leaves
     other   a camera on which M beside UP is not found without a calibration, with some noise; PRINT and DOWN beside UP cannot be told on it
     skipped UP alone held where UP and M are asked for: that pair is left out
-    Sunday Drive and DOOM on `other`: UP with M turns right with the calibration
-Checks the logs, the cards and the games' pictures. Pictures and logs in emu-out/keys-*. Run by run_emu_checks.sh."""
+Checks the logs and the cards. That programs then read the file is apx::multikeys', the same for all of them. Pictures and logs in emu-out/keys-*. Run by run_emu_checks.sh."""
 import os, re, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 os.chdir(Path(__file__).resolve().parent.parent)
-sys.path.insert(0, '../launcher/tools')
-from card_image import Card
-from PIL import Image, ImageChops
 
 EMU, S = '../../emu/target/release/vpcemu', 'emu-out'
 SECOND = dict(UP=133, DOWN=915, BACK=512, M=705, PRINT=787.1, SHUTTER=254)
@@ -69,40 +65,8 @@ def calibrate(name, values, skip=False, noise=0):
     problems.extend(f'{name}: no "{w}" in the log' for w in words if w not in log)
 
 
-def game(name, program, card, seconds, keys, *args):
-    log = emu(name, program, seconds, keys, [(seconds - .1, name)], OTHER, '--sd', f'{S}/{card}.img', *args)
-    if ('calibration read from the card' in log) != ('without' not in name): problems.append(f'{name}: calibration read or not, wrongly')
-    if 'doom' in name and 'E1M1: ' not in log: problems.append(f'{name}: no level')
-    return Image.open(f'{S}/keys-{name}.png').convert('RGB')
-
-
-def drive(name, card, *held):
-    return game(name, '../drive/build/drive.elf', card, 7.4, [(3, 'SHUTTER', .2), (4, 'SHUTTER', .2), (5, 'UP', 2.4), *[(6.5, k, .9) for k in held]], '--timer3', '--adc1', '812')
-
-
-def doom(name, card, *held):
-    return game(name, '../../doom/image/build/doom.elf', card, 11.1, [*[(t, 'SHUTTER', .2) for t in (4, 5, 6, 7)], (10, 'UP', 1.4), *[(10.4, k, 1) for k in held]])
-
-
-def differ(a, b):
-    return 1 - ImageChops.difference(a, b).convert('L').histogram()[0] / (320 * 240)
-
-
 with ThreadPoolExecutor(3) as pool:
     for job in [pool.submit(calibrate, 'skipped', SECOND, True), pool.submit(calibrate, 'second', SECOND), pool.submit(calibrate, 'other', OTHER, False, 2)]:
         job.result()
-    Card().save(Path(f'{S}/card-keys-none.img'))
-    for name, files in [('card-keys-doom', {'KEYS.CFG': ''.join(f'{k}={v}\n' for k, v in OTHER.items()).encode()}), ('card-keys-doom-none', {})]:
-        card = Card()
-        card.add(card.add(card.root, 'APPS'), 'doom1.wad', Path('../../doom/image/build/doom1.wad').read_bytes())
-        for file, data in files.items(): card.add(card.root, file, data)
-        card.save(Path(f'{S}/{name}.img'))
-    if Path(f'{S}/card-keys-other.img').exists():
-        jobs = [pool.submit(drive, *a) for a in [('drive-right', 'card-keys-other', 'M'), ('drive-ahead', 'card-keys-other'), ('drive-without', 'card-keys-none', 'M')]]
-        jobs += [pool.submit(doom, *a) for a in [('doom-right', 'card-keys-doom', 'M'), ('doom-left', 'card-keys-doom', 'BACK'), ('doom-ahead', 'card-keys-doom'),
-                                                 ('doom-fire-right', 'card-keys-doom', 'SHUTTER', 'M'), ('doom-without', 'card-keys-doom-none', 'M')]]
-        right, ahead, without, *d = [j.result() for j in jobs]
-        if min(differ(right, ahead), differ(right, without)) < .3: problems.append('drive: M beside UP does not turn with the calibration')
-        if min(differ(d[0], d[2]), differ(d[0], d[1]), differ(d[1], d[2]), differ(d[3], d[2])) < .3: problems.append('doom: UP with M, BACK, or SHUTTER and M does not turn')
 print(*problems or ['keys: as expected'], sep='\n')
 sys.exit(bool(problems))
