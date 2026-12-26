@@ -1,41 +1,60 @@
-# What the flash holds
+# The flash chip
 
-2 MiB, erased by sectors of 4 KiB. The controller: [soc/spi-flash.md](../soc/spi-flash.md). The chip is a Zbit (`5e4015`) or a Puya (`856015`): same size and commands, and no firmware checks which ([flash-id.md](../../../re/flash-id.md)).
+2 MiB of SPI NOR flash, the one memory that keeps its contents without power, and where the BootROM looks first for a program. The controller that talks to it:
+[soc/spi-flash.md](../soc/spi-flash.md).
 
-## Map
-
-Highest address on top. Stock firmware, build `20260302V3.6` (F, from the [dump](../../../dumps/README.md)).
-
-| From | To | What |
-|---|---|---|
-| `0x1fa000` | `0x1fffff` | blank |
-| `0x1f9000` | | index of the album of photos kept in the flash |
-| `0x1f8000` | | **settings**: the stock firmware writes them itself |
-| `0x07e600` | `0x1f7fff` | resources: record of the panel (`0x7e600`, its commands at `0x7e884`), sensors (`0x7ec54`), pictures, sounds, photo frames; photos; some blank parts |
-| `0x002200` | `0x07e5ff` | the **application**, 994 sectors of 512 bytes, loaded to `0x02000000` |
-| `0x000200` | `0x0021ff` | the **bootstrap**; within it, from `0x304`, a table that starts with `SFAT` and gives place and length of resources, the first two the panel's record and the sensors' |
-| `0x000000` | `0x0001ff` | the **header** ([soc/boot.md](../soc/boot.md#the-header)) |
-
-Place in the flash = place in RAM − `0x01ffde00`, for the application.
-
-## Resources a program can use
-
-| At | What |
+| | |
 |---|---|
-| `0x7e600` | panel: bus settings, size, scaler words (`0x7e704`), `0x24c` bytes |
-| `0x7e884` | panel: commands of the set-up |
-| `0x7ec54` | sensors: four records of 72 bytes from `0x7ec94` (place of settings, place of table, ID, addresses) |
-| `0x7f6bc` | the table for sensor `39`, 698 bytes |
+| Chip | Zbit ZB25VQ16, identity `5e 40 15`; other cameras of the same model have a Puya P25Q16H, `85 60 15` (M: both read from cameras). Same size and commands |
+| Size | `200000` bytes; addresses of three bytes |
+| Erased state | all bits 1 (`ff`). Programming can only clear bits; setting one needs an erase |
+| Erase | by sectors of 4 KiB, blocks of 64 KiB, or the whole chip |
+| Program | by pages of 256 bytes: one command must not cross a multiple of 256 |
+| Pins | clock and data PA8, PA11; chip select PA10, low to select ([board.md](board.md#pin-table)) |
 
-The formats of the other resources are not described here; the pictures are JPEG files.
+The size and the page are the public data sheets' (G); the identity says 2 MiB by its last byte, `15`.
 
-## With another program in the flash
+## Commands
 
-A camera whose flash was given our application keeps header, bootstrap, settings and album at the same places; the work on it is on the branch `check/flash-boot`.
+Each is one run from chip select low to chip select high: the command byte, then what the table says ([how to send bytes](../soc/spi-flash.md#one-command)).
+
+| Byte | Command | Then | Known |
+|---|---|---|---|
+| `9f` | identity | read 3 bytes | M |
+| `03` | read | 3 address bytes, highest first; read as many bytes as wanted | M |
+| `05` | status | read 1 byte: bit 0 busy, bit 1 writes allowed | M |
+| `35` | second status | read 1 byte | M |
+| `06` | allow a write | nothing. Needed before each erase or program; the chip forgets it after one | M |
+| `02` | program | 3 address bytes, then 1 to 256 bytes within one page | M |
+| `20` | erase 4 KiB | 3 address bytes | M |
+| `d8` | erase 64 KiB | 3 address bytes | F, G |
+| `c7` | erase all | nothing | F, G |
+
+**To change a sector**: `06`; check bit 1 of the status; `20` with its address; read the status until bit 0 is 0 (tens of milliseconds; give it a second at least). Then for each page: `06`, `02` with address and bytes, wait for bit 0.
+Read back and compare. 86 sectors erased, programmed and read back took 6.7 s (M). Bits can be cleared without an erase: four bytes were changed that way, and 16 test pages (M).
+
+**Nothing here should make anyone write the flash of a camera without its owner's word.** Keep a full read-out first. A power cut or a mistake in the first sectors leaves a camera that starts nothing, and whose
+only way back is the USB loader, which the ROM reaches only if the flash has no valid header left.
+
+## What a flash must hold
+
+Only this, for the camera to start a program from it (F, [soc/boot.md](../soc/boot.md#the-header)):
+
+| Where | What |
+|---|---|
+| sector 0 (`0x000`–`0x1ff`) | the header: `BLDR`, where the program is, where it goes, and optionally code to run before the load |
+| any whole sectors of 512 bytes after it | the program, in one piece; and, if the program is for the RAM chip, a first piece for the on-chip RAM that [starts the RAM chip](../soc/ram.md) |
+
+Everything else is the program's to lay out: the ROM reads nothing more, there is no table of contents, no partition and no file system that the hardware knows. No checksum of the program is checked unless the header
+asks for it.
+
+A program started this way is the first to run after power-on: it must do [all of what a program needs](../soc/overview.md#what-a-program-needs), the supplies first.
 
 ## Traps
 
-- Header, bootstrap and application have no checksum that is checked.
-- The stock firmware **replaces the whole flash** by a file `DestBin.bin` of a card's root folder at power-on, with no check ([stock-updater.md](../../../re/stock-updater.md)): never leave one there.
-- A dump of a used camera may hold someone's photos.
-- Sector writes wear the flash; keep changing data on the card.
+- Sector erases wear the flash (the data sheets give 100,000 for a sector, G): keep data that changes often on the card.
+- A read-out of a used camera may hold someone's photos.
+- **A camera that still has its original firmware** replaces its whole flash by a file named `DestBin.bin` found in the root of the card at power-on, with no check: never leave one there.
+- A flash with a valid header always wins over the card ([soc/boot.md](../soc/boot.md#the-roms-sources)): a camera cannot be started from a card to repair its flash.
+
+**Sources.** [What the flash of the cameras as sold holds](../../../re/stock-flash.md); [the chip's identity in the original firmware](../../../re/flash-id.md); [replacing the contents](../../../re/flash-replacement.md); [the updater](../../../re/stock-updater.md).

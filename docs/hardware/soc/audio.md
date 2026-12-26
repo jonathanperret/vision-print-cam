@@ -1,7 +1,6 @@
 # Sound
 
-A converter for one loudspeaker and one microphone, each with its DMA, 16 bits, one channel. There is no sound generator: every sound is computed by the CPU into samples. Both work on the camera (M), the loudspeaker at 8, 16 and 32 kHz, the microphone at 16 and 32: [speaker.rs](../../../rust-sdk/jt5295/src/audio/speaker.rs),
-[microphone.rs](../../../rust-sdk/jt5295/src/audio/microphone.rs), what they share in [mod.rs](../../../rust-sdk/jt5295/src/audio/mod.rs). Stock: `0x0202bab0`–`0x0202c6e0` (F). Studied on other cameras: [soc/audio.md](../../../re/soc/audio.md), [soc/microphone.md](../../../re/soc/microphone.md) (O).
+A converter for one loudspeaker and one microphone, each with its DMA, 16 bits, one channel. There is no sound generator: every sound is computed by the CPU into samples. Both work on the camera (M), the loudspeaker at 8, 16 and 32 kHz, the microphone at 16 and 32. They were first studied on other cameras (O).
 
 ## Registers of the converter
 
@@ -14,14 +13,22 @@ They are behind `0x915c`: write number << 24, with bit 30 and the value (24 bits
 | 3 | volume, 0 to `7fff` | F M |
 | 4 | 7 with each volume | F, ? |
 | 10, 11, 12, 13, 14 | `a014`, `19814`, `19833`, `19833`, `33` | F, ? |
-| 15 | filter: `800000` + i << 18 + coefficient, i from 0 to 26 (table at `0x0206a32c`) | F |
+| 15 | filter: `800000` + i << 18 + coefficient, i from 0 to 26; the 27 coefficients are below | F M |
 
-Rates, field 7:4 of register 0, from the stock table (`0x0206b2d0`): 0 48000, 1 44100, 2 32000, 4 24000, 5 22050, 6 16000, 8 12000, 9 11025, 10 8000. Those of 2, 6 and 10 were measured (O) with the CPU at 144 MHz.
+Rates, field 7:4 of register 0 (F): 0 48000, 1 44100, 2 32000, 4 24000, 5 22050, 6 16000, 8 12000, 9 11025, 10 8000. Those of 2, 6 and 10 were measured (O) with the CPU at 144 MHz.
 
 ## Start
 
 Mask lines 6 and 18; clear bits 9:8 of `0x8848`; `0x884c` 27:24 = `b`; open gates 24 and 30; then in this order: `0x886c` set `0158360f`; `0x8870` = `124`; `0x886c` set `0158260f`; `0x8870` set `24`; `0x886c` clear `c0000200`; `0x8870` set 2, clear `200`, set 1; `0x8874` = `200`; `0x9140` = `10020`;
-then the converter's registers 15, 10 to 14, 2, 0, 3.
+then the converter's registers: 15, 27 times with the coefficients; 10 = `a014`; 11 = `19814`; 12 = `19833`; 13 = `19833`; 14 = `33`; 2 = `80`; 0 with bit 0 set; 3 = 0.
+
+The coefficients of the filter, i = 0 first (F: the values the cameras as sold write; M: sound is right with them; what filter they make was not worked out):
+
+```
+0034 7f98 c067   0068 7f2d c0cf   00ce 7e54 c19c
+0196 7c94 c32d   031a 78d7 c634   0603 704f cc06
+0a00 5eda d3ff   11f1 3287 e3e2   19a8 e37a f350
+```
 
 **Bit 10 of `0x886c` is also this camera's screen reset output**: do not clear it when sound stops.
 
@@ -34,7 +41,7 @@ then the converter's registers 15, 10 to 14, 2, 0, 3.
 5. **The next block** can be given at any time while one plays: write the same three registers. `0x9158` adds up, and reads as the samples left; the DMA goes from one block to the next without a gap (M). It holds one waiting block.
 6. At the end bit 2 of `0x9150` is 1; the converter plays 16 more samples. Amplifier off: low byte of `0x8874` = 0.
 
-Our blocks are 16 to 32768 samples, a multiple of 16, on a multiple of 32 bytes; what the block itself needs is not known.
+Blocks of 16 to 32768 samples, a multiple of 16, on a multiple of 32 bytes, work (M); what the block itself needs is not known.
 
 - A block given in the first 32 samples or so gives the running one its length: a burst of noise (M).
 - One given in the last 8 may come too late to be joined.
@@ -48,10 +55,12 @@ Give a block; set bit 31 of `0x9114`; wait for its bit 2; `0x9114` = `400`; bit 
 
 Bit 1 of `0x9114`: half full, give the next one and acknowledge with `200` (keep bits 17:16 as they are). Bit 0: full, acknowledge with `100`. If no block was given in time the DMA stops.
 
-Gains: the last digit of `0x9110` and the digits of `0x9118`; four of them, all 5 in the stock firmware (I). The first milliseconds hold a step from the analog part.
+Gains: the last digit of `0x9110` and the digits of `0x9118`; four of them, all 5 above (I). The first milliseconds hold a step from the analog part.
 
-Whether both can run at once was not tried by us; the stock firmware does not need it.
+Whether both can run at once was not tried.
 
 ## Interrupts
 
-Line 6 loudspeaker, line 18 microphone. Our drivers leave both masked and look at the state often enough: once per half block.
+Line 6 loudspeaker, line 18 microphone. Both can be left masked if the state is looked at often enough: once per half block (M).
+
+**Sources.** [The loudspeaker](../../../re/soc/audio.md) and [the microphone](../../../re/soc/microphone.md) on the other cameras.

@@ -1,15 +1,29 @@
 # JPEG
 
-Two blocks, much alike: the first (`0xc000`, line 22) encodes and decodes pictures in RAM; the second (`0xb800`, line 16) encodes what the sensor input sends. Ours: [jpeg/hw.rs](../../../rust-sdk/apx/src/jpeg/hw.rs), run on the camera both ways (M). Stock: decoder `0x02031c80`–`0x02032570`, encoder
-`0x02032574`–`0x02032b24` (F). Names such as `JPCON1` are the maker's: the stock firmware prints the registers with them. The study of another camera: [soc/jpeg.md](../../../re/soc/jpeg.md) (O).
+Two blocks, much alike: the first (`0xc000`, line 22) encodes and decodes pictures in RAM; the second (`0xb800`, line 16) encodes what the sensor input sends. The first runs on the camera both ways as described (M). Names such as `JPCON1` in the register table are the maker's (F: they are in a text of the original firmware).
 
-What it handles: baseline JPEG with 8 bits; NV21 on the RAM side; files of 1 or 2 quantizers. Not progressive. We encode from 16 x 16 to 2048 x 1536, and decode to at most the source's size; the true limits are unknown. The program parses the header itself: the block wants the tables and the coded data, not the file.
+What it handles: baseline JPEG with 8 bits; NV21 on the RAM side; files of 1 or 2 quantizers. Not progressive. Encoding works from 16 x 16 to 2048 x 1536, decoding to at most the source's size (M); the true limits are unknown. The program parses the header itself: the block wants the tables and the coded data, not the file.
 
 ## Reset, both ways
 
 1. Mask lines 16 and 22; open gate 31 of `0x8840`.
 2. Bit 2 of `0x8880` to 0, 1 ms, to 1, 1 ms.
 3. `0xc000` = 0, `0xb800` = 0; the 40 filter words, eight from `0xc084`, 32 from `0xc0c4`; `0xc148` = `22105105`; `0xc0b0` = `ffc`.
+
+The filter words (F for the values, M: both ways are right with them). To `0xc084`–`0xc0a0`:
+
+```
+40000000 3ffa02ff 39f604ff 32f504ff 28f504ff 1df703ff 12fa0200 08fd0100
+```
+
+To `0xc0c4`–`0xc140`:
+
+```
+00000000 0001fd08 0002fa12 ff03f71d ff04f528 ff04f532 ff04f639 ff023ffa
+00004000 00063dfd fe0f37fc fd192ffb fc2424fc fb2f19fd fc370ffe fd3d0600
+40000000 3ffa02ff 39f604ff 32f504ff 28f504ff 1df703ff 12fa0200 08fd0100
+00000000 0001fd08 0002fa12 ff03f71d ff04f528 ff04f532 ff04f639 ff023ffa
+```
 
 ## Decode
 
@@ -23,48 +37,88 @@ Tables, in the on-chip memory at `0x66400`:
 | +448, +460 | 12 | symbols of DC tables 0 and 1 |
 | +472, +634 | 162 | symbols of AC tables 0 and 1 |
 
-j is 0, 1 for DC, 2, 3 for AC. Then:
+j is 0, 1 for DC, 2, 3 for AC. The "first code" of a length is worked out as the standard does: start from 0; for each length from 1 to 16, store the code (16 bits, low byte first) and the number of symbols
+so far, then code = (code + number of codes of this length) x 2. Clear the 796 bytes first. These addresses are plain memory: store bytes. Then, in this order:
 
 | Register | Value |
 |---|---|
-| `0xc000` | `60000023`, bit 16 for the vertical sampling |
+| `0xc000` | `60000023`; with bit 16 set when the first component's vertical sampling is 1 (4:2:2, 4:4:4) |
+| `0xc004` | 0 |
 | `0xc00c` | width << 16, height, of the file's picture |
-| `0xc010`, `0xc014` | brightness, colour, of the result |
-| `0xc020` | first coded byte, rounded down to 4; `0xc02c` = 8 times what was cut off |
+| `0xc010`, `0xc014` | where the result goes: the plane of brightness (Y), the plane of colour (VU pairs), which may follow it |
+| `0xc020` | address of the first coded byte (the one after the scan's header), rounded down to 4 |
 | `0xc024`, `0xc028` | 0: **no length is given** |
-| `0xc034` | restart interval |
-| `0xc04c` | `902402` and which tables each component uses |
-| `0xc078`, `0xc07c`, `0xc080` | size of the result, ratios |
-| `0xc0c0` | width << 16, bytes from line to line of the result |
+| `0xc02c` | 8 times what the rounding cut off: the number of bits to skip |
+| `0xc034` | restart interval, 0 for none |
 | `0xc03c` | `80000160` |
+| `0xc04c` | which tables each component uses, below |
+| `0xc078` | width << 16, height, of the result |
+| `0xc07c` | horizontal ratio, below |
+| `0xc080` | vertical ratio: ((file's height << 16) + result's height − 1) / result's height |
+| `0xc0c0` | file's width << 16, bytes from line to line of the result |
 
-Set `20000063` in `0xc000`: it goes. Wait for bit 6 of `0xc040`; an error is any of `3120`.
+**`0xc04c`** has ten bits for each component, the first (Y) from bit 0, the second from bit 10, the third from bit 20:
 
-**The block has no end of input**: check first that the data ends in `ff d9`, else it reads on.
+| Bits of the ten | Meaning | Known |
+|---|---|---|
+| 2:0 | horizontal sampling: 2 for the first component, 1 for the others | I: these are the values written; others not tried |
+| 4:3 | vertical sampling: the first component's own (1 or 2), 1 for the others | M for the first |
+| 6 | quantizer: 0 the one stored at +0, 1 the one at +64 | M |
+| 8 | DC table: 0 or 1 | M |
+| 9 | AC table: 0 or 1 | M |
+
+So the value is `902402` (the samplings 2, 1, 1 across, and 1, 1 down for the second and third), plus the first component's vertical sampling << 3, plus the three table bits of each component at 6, 8, 9; 16, 18, 19; 26, 28, 29.
+An ordinary file (Y with quantizer 0 and tables 0, both colours with quantizer 1 and tables 1, 4:2:0) gives `349d2412`. A file with more than two different quantizers cannot be given.
+
+**Horizontal ratio**, for a file w wide and a result t wide:
+
+```
+e = 0;  r = w
+while (r > 1920) { e++;  r = (w + (1 << e) - 1) >> e }
+for (c = r / (4 t); c != 0; c >>= 1) e++
+r = (w + (1 << e) - 1) >> e
+ratio = e << 18 | ((r << 16) + t - 1) / t
+```
+
+Set `20000063` in `0xc000`: it goes. Wait for bit 6 of `0xc040`; an error is any of `3120`. Then set bit 7 of `0xc000`; `0xc000` = 0; `0xc0b0` = `ffc`; `0xc010`, `0xc014`, `0xc020`, `0xc024` = 0.
+
+(M: files of this camera and of others decode this way, to their own size and smaller.)
+
+**The block has no end of input**: check first that the data ends in `ff d9`, else it reads on; and leave 64 bytes of zeros after it.
 
 ## Encode
 
 Tables at `0x66000`: the two quantizers in zigzag order (64 each); numbers of codes, 16 for each of DC 0, DC 1, AC 0, AC 1, from +128; their symbols at +192, +220, +248, +426. Codes looked up by symbol, 16 bits each, (length − 1) << 12 | code: DC at `0x66c00` and `0x66c20`, AC at `0x66800` and `0x66a00`.
 
+The quantizers are the block's to use and the program's to choose; the Huffman tables must be those the block will write into the file's header. With the tables of the standard's annex K (the usual ones) the
+files open everywhere (M). After the reset above, in this order:
+
 | Register | Value |
 |---|---|
-| `0xc000` | `0040ec01`, field 26:23 = number of the quantizer set, 8 in ours |
-| `0xc00c`, `0xc078` | size; `0xc07c` = `0xc080` = `10000` |
-| `0xc03c` | `80000055`; `0xc0b0` = `ffffffff`; `0xc030` = `03000258` |
-| `0xc010`, `0xc014` | start of the file; its end, with bits 29:28 set |
-| `0xc020`, `0xc024` | brightness, colour |
+| `0xc000` | `0040ec01`, with field 26:23 = 8 (`0440ec01`); other values of the field not tried |
+| `0xc00c`, `0xc078` | width << 16, height |
+| `0xc07c`, `0xc080` | `10000` |
+| `0xc03c` | `80000055` |
+| `0xc0b0` | `ffffffff` |
+| `0xc030` | `03000258` |
+| `0xc010` | where the file goes |
+| `0xc014` | its end (room in bytes, a multiple of 32, added to the start), with bits 29:28 set |
+| `0xc020`, `0xc024` | the picture: plane of brightness, plane of colour (NV21, lines a multiple of 32 bytes apart) |
 
-Set bit 8 of `0xc000`, then `0xc0a4` = 8 and `0xc0a4` = 800. Wait for bit 6 of `0xc040`; an error is any of `89`. `0xc01c` is the end of the file, rounded up to 8 bytes: look back for `ff d9`. The block writes the header too.
+Set bit 8 of `0xc000`, then write 8 to `0xc0a4`, then **`320`** (800 in decimal) to `0xc0a4` (F M). Wait for bit 6 of `0xc040`; an error is any of `89` with bit 6 clear, or any of `3120`. `0xc01c` is the end of the file, rounded up to 8 bytes:
+look back up to 7 bytes for `ff d9`. The block writes the header too. Then stop it as after a decode.
 
-Three overlays can be put on the picture while it is encoded, `0xc050`–`0xc074`: the stock firmware's way to stamp a date (F, I).
+Three overlays can be put on the picture while it is encoded, `0xc050`–`0xc074`, to stamp a date for one (F, I; not tried, their registers not worked out).
 
 ## Second block
 
 `0xb800`–`0xb954`, same gate 31 and gate 26, line 16. Its registers follow the first one's at the same distances for most: size `0xb80c`, output `0xb810` and `0xb814`, flags `0xb840`, cleared by `0xb8b0`, overlays `0xb850`…, scaler `0xb87c`… . It is started once and then makes one file for
-each picture of the sensor (bits 19 and 20 of `0xb018`); field 26:23 of `0xb800` chooses among the quantizer sets, which the stock firmware moves up and down to keep the size of films steady (F). We have never driven it.
+each picture of the sensor (bits 19 and 20 of `0xb018`); field 26:23 of `0xb800` chooses among the quantizer sets, to be moved up and down to keep the size of films steady (F). **Not tried**: this page does not hold enough to drive it.
 
 ## Traps
 
 - The table memory has no names in hardware: both ways write other layouts to the same place, so write the tables before every job.
 - Input written by the CPU has to be cleaned from the cache, output dropped from it.
-- Files from other cameras are often progressive or have sampling this block does not take; ours falls back to a decoder in software.
+- Files from other cameras are often progressive or have sampling this block does not take: those need a decoder in software.
+
+**Sources.** [The JPEG block on another camera](../../../re/soc/jpeg.md); [where the routines are in the original firmware](../../../re/reference-sources.md).

@@ -138,7 +138,11 @@ The vectors are 16 bytes each, from the base in register `0x0050` when bit 14 of
 | `0x80` | external interrupt | **interrupts** (M) |
 | `0x90`–`0xe0` | TLB misses, range, system call, floating point, trap | never |
 
-The address of the instruction is in `0x0040`. `l.rfe` jumps to it and gives back the enable bits, the flag and the carry.
+**A handler for `0x20` or `0x70`.** `0x0040` holds the address of the instruction that could not be run (M for `0x70`, with `l.adrp`): `l.rfe` as it stands would run it again, so **add 4 to `0x0040` to go past it**.
+For `0x20` after a register that does not exist, the exception comes at the instruction after the read (M); whether `0x0040` then names that instruction or the next was not written down.
+`l.rfe` jumps to `0x0040` and gives back the enable bits, the flag and the carry. Nothing is put on the stack and r1 is the program's. **Save every register the handler changes**, r9 included if it calls anything:
+it is not known whether the hardware gives any back for these vectors as it does for [vector `0x80`](interrupts.md#what-happens), and saving them all is right in either case.
+Interrupts ([interrupts.md](interrupts.md)) differ: there `0x0040` is the next instruction and nothing is added.
 
 **Things that stop the CPU for good**, until the watchdog resets it: a load from an address where there is nothing (`0x7ffffff0` tried), a jump to an unaligned address.
 

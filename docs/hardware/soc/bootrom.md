@@ -2,8 +2,8 @@
 
 All of the ROM's code (`0x100000`–`0x1060cb`) and its tables (to `0x10690b`), routine by routine. What it means for a program is in [boot](boot.md); this page is for the details.
 
-**How it is known.** F throughout: read in [dumps/bootrom.bin](../../../dumps/bootrom.bin), which has no names: names of routines, variables and bits are ours. The first KiB reads as zeros and was worked out on the
-camera ([bootrom-hidden.md](../../../re/bootrom-hidden.md), M). What was also seen on a camera or tried in the emulator is said where it stands. Code for parts this camera does not have (NAND flash, clocked port, a RAM chip on
+**How it is known.** F throughout: read in a dump of the ROM, which has no names: names of routines, variables and bits are ours. The first KiB reads as zeros and was worked out on the
+camera (M). What was also seen on a camera is said where it stands. Code for parts this camera does not have (NAND flash, clocked port, a RAM chip on
 `0x98c0`) was only read. [check_bootrom.py](check_bootrom.py) checks that no routine of the ROM is missing here.
 
 **How it is written.** C, shortened. `R[x]` is special register x; `m8`, `m16`, `m32` are memory; numbers in code are hexadecimal with `0x`, else decimal. `V` is the ROM's variables at `0x4f74`; `feed()` is `R[0x880c] = 0x5001d`, the watchdog.
@@ -57,7 +57,7 @@ At `0x4f74`; the offset is the one in the code. The stack is below `0x4f6c`.
 | 128 | `4ff4` | `csd` | in a long reply of the card, which the port writes from `0x4ff0` |
 | 136 | `4ffc` | `crystal` | not 0: a crystal gives the clock |
 
-`mode`, from the header's byte `0x39` (stock `08`):
+`mode`, from the header's byte `0x39` (`08` in the cameras as sold):
 
 | Bit | Meaning |
 |---|---|
@@ -168,7 +168,7 @@ One routine for the flash and the card. `read(to, sector, count, key)` returns 0
         V.base = sector
         if (m16(h) != 0) { entry = h; goto enter } // the header is itself the program
 
-        f = h + (h[9] + 1) * 16                    // the fields: h + 0x20 in the stock header
+        f = h + (h[9] + 1) * 16                    // the fields: h + 0x20 when h[9] is 1  
         V.key_a = f[0x04];  V.key_b = f[0x10]
         if (h[10] & 2) V.key_c = f[0x14] ^ f[0x18] ^ f[0x1c]
         if (V.mode & 0x80) {                       // from the flash
@@ -210,8 +210,7 @@ fail:                                              // 0x1006d4
 
 - `close` is called on failure only: a program starts with the pins of its source still set, and gets `read` and `close` to go on with.
 - The four partitions are put on the stack last one first, so the first is looked at first.
-- **A wrong CRC**, with bit 7 of byte `0x39` set, ends in `fail` like a missing header, and the start-up goes on with the source before. Tried in the emulator (2026-12-26) with the stock flash and that byte changed from `08` to `88`: sources 5, 4, 3, 2,
-  then the USB loader; with the CRC field equal to what the register gave, it starts. The emulator does not work the CRC out (its register keeps `ffff`), so **how the chip computes it is not known**.
+- **A wrong CRC**, with bit 7 of byte `0x39` set, ends in `fail` like a missing header, and the start-up goes on with the source before. **How the chip computes the CRC is not known.**
   Not tried on a camera.
 - `fail` ends the search: other partitions are not tried after a header that was good but whose program was not.
 - A card never sets bit 7 of `mode`: its CRC does not count.
@@ -234,7 +233,7 @@ that follow the call, and the service returns behind them.
 | 32 | `0x1049bc` | start the delay line, `0x103ea4` | 2 |
 | 36 | `0x1049d4` | wait if the power chip's mark is not the one given, `0x104434` | 2 |
 
-The stock header uses 12 with an empty table, then 24 to read sectors 1 to 16 to on-chip address 0, then calls `0x1238` there.
+A worked use of service 24: [boot.md](boot.md#code-before-the-load).
 
 ```c
 0x104a68 services(p):  goto *(p + 12)
@@ -557,8 +556,8 @@ After a command of a wrong length or signature, `disk` ends with that length as 
 ```
 
 **Command `0xCB` is the whole of the loader**: bytes 1 to 4 of the command are the address of a routine, called with no arguments; it finds its own in the command, still at `0x4fd0`. With `f` = `0x100008` it moves data between the computer and address `a`
-(bytes 5 to 8), in the direction of the command, and calls `b` (bytes 9 to 12) before sending or after receiving, unless it is `ffffffff`. With `f` = 0 it runs `b`. There is no limit on any address. The multi-byte fields are little endian, unlike in SCSI. Our
-[tools](../../../tools/ramlaunch.py) use it.
+(bytes 5 to 8), in the direction of the command, and calls `b` (bytes 9 to 12) before sending or after receiving, unless it is `ffffffff`. With `f` = 0 it runs `b`. There is no limit on any address. The multi-byte fields are little endian, unlike in SCSI. The
+commands in use: [programs.md](programs.md#1-over-usb-by-the-bootroms-loader).
 
 ```c
 0x102254 send_all(p, n), 0x10220c receive_all(p, n):
@@ -839,7 +838,7 @@ The errors go out as `!` (not a hexadecimal digit), `"` (wrong sum) or `#` (both
 
 In `0x103b90` and `0x103c08` the register numbers are those of the [power chip](../camera/power.md), odd numbers being the write addresses of the even ones (I).
 
-A RAM chip on `0x98c0`, not this camera's (which has its own set-up in the flash's bootstrap):
+A RAM chip on `0x98c0`, **not this camera's**, whose RAM chip the ROM does not start ([ram.md](ram.md)):
 
 ```c
 0x103d94 ram_setup(p):
@@ -904,3 +903,5 @@ Register tables, for `write_table`:
 | `0x10663c`–`0x10669b` | flash | `8850` &= ~`f0000000`, \|= `10000000`; `8344` &= ~`0`, \|= `100000`; `8100` &= ~`0`, \|= `d00`; `8080` &= ~`0`, \|= `100`; `8040` &= ~`c00`, \|= `100`; `924c` = `1`; `9000` = `1115005`; `900c` = `0`; `9244` = `3ff0000` |
 | `0x10669c`–`0x1066d7` | card port closed | `8344` &= ~`10000`, \|= `0`; `8100` &= ~`c0f`, \|= `0`; `8080` &= ~`c0b`, \|= `0`; `8040` &= ~`0`, \|= `4`; `9880` = `0` |
 | `0x10670c`–`0x106763` | card | `8868` &= ~`0`, \|= `200000`; `8344` &= ~`0`, \|= `10000`; `8100` &= ~`0`, \|= `f`; `8080` &= ~`0`, \|= `b`; `8040` &= ~`4`, \|= `0`; `8110` &= ~`0`, \|= `c00`; `8090` &= ~`0`, \|= `c00` |
+
+**Sources.** [The dump](../../../dumps/README.md); [how the hidden KiB was worked out](../../../re/bootrom-hidden.md).
