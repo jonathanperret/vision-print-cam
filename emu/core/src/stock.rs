@@ -123,6 +123,9 @@ impl<H: Host> Emu<H> {
             self.enable_cache_contents(); // empty after a reset: **inferred**
         }
         self.rom_exec = true;
+        // The RAM chip does not answer until its controller is started, which the bootstrap in the flash does (soc.rs, `ram_control`).
+        self.ram_started = false;
+        self.filter = [0; 27];
         self.stock = Some(Box::new(Stock::default()));
         // On-chip memory above the 64 KiB the RAM launches use: the application copies a 796-byte table to
         // 0x00066400 (0x02031f28, next to its set-up of the 0xc000 block). INVENTED: plain RAM up to 0x80000; what
@@ -163,8 +166,7 @@ impl<H: Host> Emu<H> {
     pub(crate) fn stock_spr_read(&mut self, s: u32) -> Option<u32> {
         Some(match s {
             // PSRAM/DDR controller of the flash bootstrap (SRAM 0x17b8.., flash 0x19b8..): after 0xf800 = 1 it
-            // polls 0xf860 until it reads 3. INVENTED: the controller is ready at once.
-            0xf860 => 3,
+            // polls 0xf860 until it reads 3 (soc.rs: ready at once, once started).
             // What it then reads back from the memory chip (SRAM 0x1894..0x1b88): it accepts its first set-up when
             // 0xf844 & 0x1f == 13 (AP Memory's vendor code in a PSRAM's mode register) and 0xf848 & 0x18 == 8, and
             // prints "4MB pass"; with 16 it prints "8MB pass". INVENTED: the 4 MB answer, to match the 4 MiB of RAM
@@ -276,24 +278,6 @@ impl<H: Host> Emu<H> {
                 self.sprv[s as usize] = v; // SD controller set-up: storage
                 true
             }
-            0x8900 | 0x8910 | 0x8920 => {
-                // memory-to-memory DMA channel control: 8 clears "done" (bit 1), 1 enables (0x020278ac..)
-                let mut c = v & !0xa;
-                if v & 8 == 0 {
-                    c |= self.sprv[s as usize] & 2;
-                }
-                self.sprv[s as usize] = c;
-                true
-            }
-            0x8904 | 0x8908 | 0x8914 | 0x8918 | 0x8924 | 0x8928 => {
-                self.sprv[s as usize] = v;
-                true
-            }
-            0x890c | 0x891c | 0x892c => {
-                self.sprv[s as usize] = v;
-                self.stock_dma_copy(s - 0xc);
-                true
-            }
             0x90a0 if self.lab_has_sensors() => false, // --sensors: lab.rs's two sensors take the bus
             0x90a0 => {
                 self.stock_i2c_command(v);
@@ -385,30 +369,6 @@ impl<H: Host> Emu<H> {
         self.sprv[0x90a4] = status;
     }
 
-    /// The three memory-to-memory DMA channels at 0x8900, 0x8910, 0x8920, as the stock memcpy routines use them
-    /// (0x02027834, 0x02027954, 0x020278f4, 0x020279f8): source at +4, destination at +8, length - 1 at +c, then
-    /// they poll control bit 1 and acknowledge with bit 3. The routines flush the source from the cache and
-    /// invalidate the destination around channel 0, so +4 is the source. INVENTED: the length write starts the
-    /// copy, which completes at once, byte by byte.
-    fn stock_dma_copy(&mut self, base: u32) {
-        let b = base as usize;
-        let (src, dst, n) = (self.sprv[b + 4], self.sprv[b + 8], self.sprv[b + 0xc].wrapping_add(1));
-        if self.verbose > 0 && self.log_once(39, dst >> 12) {
-            elog!(self, "DMA {:04x}: {} bytes {:08x} -> {:08x}", base, n, src, dst);
-        }
-        self.dma_reads("copy", src, n);
-        let data = self.mem(src, n).map(|m| m.to_vec());
-        match (data, self.mem_mut(dst, n)) {
-            (Some(data), Some(out)) => out.copy_from_slice(&data),
-            _ => {
-                if self.log_once(36, base) {
-                    elog!(self, "DMA {:04x}: copy of {} bytes from {:08x} to {:08x} outside memory: ignored", base, n, src, dst);
-                }
-            }
-        }
-        self.sprv[b] |= 2;
-    }
-
     /// The rotation engine at 0x8980.. as the stock driver sets it up (0x0202dc8c): 0x89a0 = (h-1) << 16 | (w-1)
     /// of the source (0x00ef013f: 320 x 240), 0x8990/0x8994 = source Y and VU planes, 0x8998/0x899c = destination
     /// Y and VU planes, 0x89a4 = destination pitch / 4 << 16 | source pitch / 4 (0x00400050: 256 and 320), then
@@ -477,7 +437,7 @@ impl<H: Host> Emu<H> {
             0x898c => {
                 // bit 31 starts a job (0x0202dd60) and reads as "busy" (0x0202dc0c)
                 self.sprv[0x898c] = v & 0x7fff_ffff;
-                if v & 0x8000_0000 != 0 {
+                if v & 0x8000_0000 != 0 && self.clocked(crate::wiring::Block::Rotation) {
                     self.rotate();
                 }
             }

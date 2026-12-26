@@ -1,5 +1,6 @@
 //! JT5295 peripherals, all in the SPR space (port of the retired C emulator's emu/src/soc.c). Register meanings come from the SDK sources
 //! and the values the first screen test (logs/lcdprobe-*.json) read from the real camera while the BootROM loader was running.
+use crate::wiring::{Block, FLASH_PINS, SCREEN_PINS, UART_PA7};
 use crate::{elog, Emu, Host, Region, FLASH_SIZE, RUNNING, STOP_POWER_OFF, STOP_WDT_EXPIRED, STOP_WDT_RESET, TICK_PS};
 use alloc::vec;
 
@@ -32,8 +33,11 @@ fn known_storage(s: u32, lab: bool) -> bool {
         (0xa000..=0xa0fc).contains(&s) ||                                    // USB core
         (0xa800..=0xa86c).contains(&s) || (0xc800..=0xc92c).contains(&s) || (0xd000..=0xd018).contains(&s) ||  // LCD, compositor and its packer
         (0xc000..=0xc148).contains(&s) || s == 0x8880 || s == 0xb800 ||     // JPEG (jpeg.rs)
-        (0xd800..=0xd840).contains(&s) || s == 0x880c || s == 0x88e0 || s == 0x88ec
+        (0xd800..=0xd840).contains(&s) || s == 0x880c || s == 0x88e0 || s == 0x88ec || (0x9900..=0x9908).contains(&s)
 }
+
+/// What a read of registers 0 to 3 gives (measured on the camera), before the fault that follows.
+pub(crate) const NO_REGISTER: u32 = 0x6580_3200;
 
 /// Watchdog periods in microseconds by selector (bits 2:0 of SPR 0x880c), timed over USB on another camera with this SoC
 /// (re/soc/watchdog-power.md), so a little long; the oscillator is approximate. 0: never timed, does not expire here.
@@ -94,6 +98,14 @@ impl<H: Host> Emu<H> {
         // Not in that log: the sensors' supply and the printer's pins, as the stock boot leaves them (traced in this emulator, re/cold-start.md).
         self.sprv[0x8868] = 0x0440da2e;
         self.sprv[0x8380] = 0x288;
+        // Nor these, which say where the flash, the card and the UART are and that they are on: as the stock boot leaves them (traced in this
+        // emulator). PA7 is no longer the UART's then (0x8100 bit 7): the stock firmware takes it for its light.
+        for (s, v) in [(0x8344, 0x0011_0000), (0x8340, 0xc0), (0x8100, 0xd07), (0x9080, 0x10), (0x9280, 0x1000), (0x9000, 0x0111_5005), (0x8880, 4), (0x8884, 1)] {
+            self.sprv[s] = v;
+        }
+        // The sound's filter, which the stock firmware sets before its first sound (its table at 0x0206a32c).
+        self.filter = crate::STOCK_FILTER.map(|c| c as u32);
+        self.ram_started = true;
         // What sdk/src/clock.c requires of a USB launch ("loader-96"): the 96 MHz PLL pair and the timer set-up.
         self.sprv[0x8858] = 0x1623;
         self.sprv[0x885c] = 0x0b71b000;
@@ -124,6 +136,9 @@ impl<H: Host> Emu<H> {
         self.pm[0x54] & 0x40 != 0
     }
     fn pm_byte(&mut self, value: u32) {
+        if !self.clocked(Block::PowerBus) {
+            return;
+        }
         if self.sprv[0x88e0] & 0x100 == 0 {
             if self.log_once(10, self.pc) {
                 elog!(self, "PM data byte written outside a transaction: ignored");
@@ -253,7 +268,7 @@ impl<H: Host> Emu<H> {
         self.adc_run();
         let rises = v & !self.sprv[0x9170] & 0x80 != 0;
         self.sprv[0x9170] = v & 0x1fbf;
-        if rises && !self.adc_running {
+        if rises && !self.adc_running && self.clocked(Block::Adc) {
             let now = self.now_ps();
             let soon = self.adc_end_ps != 0 && now < self.adc_end_ps + ADC_SOON_PS;
             (self.adc_running, self.adc_start_ps) = (true, now);
@@ -287,8 +302,26 @@ impl<H: Host> Emu<H> {
             self.lcd_flags |= 8;
             self.sprv[0xc80c] |= 1;
         }
-        if self.lab.is_some() {
+        if self.lab_options().is_some_and(|o| o.te_ms > 0.0) {
             self.lab_lcd_poll();
+        } else if self.stock.is_none() && self.tearing_on() && self.sprv[0xa800] & 0x20 != 0 {
+            // The panel's own period, measured on the camera; `--te-ms` gives another. (In stock mode: stock.rs.)
+            let epoch = self.now_ps() / crate::panel::REFRESH_PS;
+            if epoch != self.te_epoch {
+                self.te_epoch = epoch;
+                self.lcd_flags |= 0x10;
+            }
+        }
+    }
+    /// The free counter's count: 32 bits at the CPU's clock (**inferred** from the 5 s limit the stock firmware waits for, 0x0202939c), up
+    /// to the limit in 0x9904 and round again.
+    fn counter_now(&self) -> u32 {
+        let (count, since) = self.counter;
+        let Some(since) = since else { return count };
+        let now = count as u64 + (self.cycles - since);
+        match self.sprv[0x9904] {
+            u32::MAX | 0 => now as u32,
+            limit => (now % (limit as u64 + 1)) as u32,
         }
     }
     pub(crate) fn region(&self, region: &Region) -> &[u8] {
@@ -395,8 +428,13 @@ impl<H: Host> Emu<H> {
     }
     fn spi_start(&mut self, value: u32) {
         self.spi_flags &= !((value >> 16) & 0x3ff);
-        // 0x8344 bits 20 and 21 put the port on this camera's flash pins or on others (BootROM tables 0x10663c and 0x1065dc): nothing is there
-        let selected = self.sprv[0x9000] & 0x4000 == 0 && self.sprv[0x8344] >> 20 & 3 != 2;
+        if value & 3 != 0 && !self.clocked(Block::Flash) {
+            return; // nothing is sent, and no transfer ends
+        }
+        // 0x8344 bits 20 and 21 put the port on this camera's flash pins (1) or on others (2; BootROM tables 0x10663c and 0x1065dc), where
+        // nothing is. With the pins not routed, or not the block's, the transfer takes place and reads ff.
+        let wired = self.sprv[0x8344] >> 20 & 3 == 2 || value & 3 == 0 || self.routed_or_said(&FLASH_PINS);
+        let selected = self.sprv[0x9000] & 0x4000 == 0 && self.sprv[0x8344] >> 20 & 3 != 2 && wired;
         // The flash key, as measured on the camera (re/bootrom-hidden.md, "What the flash key does"): what comes in is XORed with the shift
         // register, bytes after a step, DMA words before it. Whether what is sent changes was not tried: here it does not, and makes no step.
         // Only here: the BootROM sets the key around its reads of the card too (0x1019f0), whose data comes in by another controller (lab.rs).
@@ -468,6 +506,9 @@ impl<H: Host> Emu<H> {
                     if let Some(p) = self.mem(address, 2) {
                         sample = i16::from_le_bytes([p[0], p[1]]);
                     }
+                    if !self.sound_heard() {
+                        sample = 0;
+                    }
                     if self.a_remaining != 0 {
                         self.a_remaining -= 1;
                     }
@@ -521,7 +562,42 @@ impl<H: Host> Emu<H> {
         16000
     }
 
+    /// Does what is played reach the loudspeaker? Not with the filter's coefficients all 0 (**inferred**: a filter of zeros gives zeros),
+    /// nor with the amplifier off (0x8874 low byte, `bb` in the stock firmware while it plays; that 0 is silent is **inferred**).
+    fn sound_heard(&mut self) -> bool {
+        if self.filter == [0; 27] {
+            if self.log_once(66, 0) {
+                elog!(self, "sound is played with the filter's coefficients all 0 (codec register 15): silence");
+            }
+            return false;
+        }
+        if self.sprv[0x8874] & 0xff == 0 {
+            if self.log_once(66, 1) {
+                elog!(self, "sound is played with the amplifier off (8874 low byte 0): silence");
+            }
+            return false;
+        }
+        true
+    }
+    /// A byte written to the UART's data register. It is sent if the UART is on (0x9080 bit 4), and leaves the chip if its output has a
+    /// pin: PA7 on this camera. Text that has no pin is shown all the same, since our programs send theirs that way for the emulator, unless
+    /// `uart_pin_only`.
     fn uart_put(&mut self, c: u32) {
+        if self.sprv[0x9080] & 0x10 == 0 {
+            if self.log_once(67, 0) {
+                elog!(self, "a byte is written to the UART while it is off (9080 bit 4 clear), at pc={:08x}: not sent", self.pc);
+            }
+            return;
+        }
+        if !self.routed(&UART_PA7) {
+            if self.log_once(67, 1) {
+                elog!(self, "the UART sends with its output on no pin (8340 bits 9:5 = {}, 8100 bit 7 = {}; PA7 wants 6 and 1): on the camera nothing would be seen{}",
+                    self.sprv[0x8340] >> 5 & 31, self.sprv[0x8100] >> 7 & 1, if self.uart_pin_only { "; not shown" } else { "; shown here all the same" });
+            }
+            if self.uart_pin_only {
+                return;
+            }
+        }
         let c = c as u8;
         if c == b'\r' {
             return;
@@ -538,6 +614,78 @@ impl<H: Host> Emu<H> {
         self.uart_n += 1;
     }
 
+    /// The JPEG block's clock (gate 31). Its 40 filter words (eight from 0xc084, 32 from 0xc0c4) are not judged: what the block does without
+    /// them is not known, the log only says so.
+    fn jpeg_ready(&mut self) -> bool {
+        if !self.clocked(Block::Jpeg) {
+            return false;
+        }
+        if (0xc084..=0xc0a0).chain(0xc0c4..=0xc140).step_by(4).all(|s| self.sprv[s] == 0) && self.log_once(76, 0) {
+            elog!(self, "JPEG: the 40 filter words (c084.., c0c4..) are all 0: what the camera gives then is not known; the job is done all the same");
+        }
+        true
+    }
+    /// The RAM chip's controller, 0xf800..: the stock bootstrap lets its reset go (0x8884 bit 0), writes the timings, then 1 here, and waits for
+    /// 0xf860 to read 3 (on-chip 0x15f4..0x1884). Here that write starts the chip; the timings are not judged, the chip's answers are **invented**.
+    fn ram_control(&mut self, v: u32) {
+        if v & 1 != 0 && !self.ram_started {
+            if self.sprv[0x8884] & 1 == 0 {
+                if self.log_once(68, 0) {
+                    elog!(self, "the RAM chip's controller is started (f800) while held in reset (8884 bit 0 clear): it does not start");
+                }
+                return;
+            }
+            self.ram_started = true;
+            elog!(self, "the RAM chip is started (f800 = {:x}, pc={:08x})", v, self.pc);
+        }
+    }
+
+    /// The three memory copy channels at 0x8900, 0x8910, 0x8920, as the stock routines use them (0x02027834, 0x02027954, 0x020278f4,
+    /// 0x020279f8): control = 8 acknowledges, 1 switches on; source at +4, destination at +8; writing the length less one at +c starts; then
+    /// they wait for bit 1 of the control. Measured on the camera (re/cpu.md): they do not read the BootROM, such a copy never ends and
+    /// writes nothing. **Invented**: the copy is done at once. That a channel which is off does nothing is **inferred**.
+    fn copy_write(&mut self, s: u32, v: u32) -> bool {
+        if !(0x8900..=0x892c).contains(&s) {
+            return false;
+        }
+        let i = s as usize;
+        match s & 0xf {
+            0 => self.sprv[i] = v & !0xa | if v & 8 == 0 { self.sprv[i] & 2 } else { 0 },
+            0xc => {
+                self.sprv[i] = v;
+                self.copy_start(s - 0xc);
+            }
+            _ => self.sprv[i] = v,
+        }
+        true
+    }
+    fn copy_start(&mut self, base: u32) {
+        let b = base as usize;
+        let (from, to, n) = (self.sprv[b + 4], self.sprv[b + 8], self.sprv[b + 0xc].wrapping_add(1));
+        if self.sprv[b] & 1 == 0 {
+            if self.log_once(69, base) {
+                elog!(self, "copy channel {:04x}: a length is written while the channel is off (bit 0 of its control): nothing is copied", base);
+            }
+            return;
+        }
+        if self.verbose > 0 && self.log_once(39, to >> 12) {
+            elog!(self, "copy channel {:04x}: {} bytes {:08x} -> {:08x}", base, n, from, to);
+        }
+        let in_ram = |a: u32| a.wrapping_sub(crate::DDR_BASE) < crate::DDR_SIZE || a < crate::SRAM_SIZE;
+        if !in_ram(from) || self.locate(from, n, false).is_none() || self.locate(to, n, true).is_none() {
+            if self.log_once(36, base) {
+                elog!(self, "copy channel {:04x}: {} bytes from {:08x} to {:08x}, not all in RAM: it never ends, as on the camera with the BootROM as the source", base, n, from, to);
+            }
+            return;
+        }
+        self.dma_reads("copy", from, n);
+        let data = self.mem(from, n).map(|m| m.to_vec()).unwrap_or_default();
+        if let Some(out) = self.mem_mut(to, n) {
+            out.copy_from_slice(&data);
+        }
+        self.sprv[b] |= 2;
+    }
+
     // ---- register table
     pub(crate) fn spr_read(&mut self, s: u32) -> u32 {
         self.spr_reads += 1;
@@ -545,6 +693,13 @@ impl<H: Host> Emu<H> {
         let i = s as usize;
         if s == 0x89a8 {
             self.rotation_poll();
+        }
+        if s == 0x18 {
+            // the flags live in it: compare 9, carry 10, overflow 11 (measured, re/cpu.md)
+            return self.sprv[0x18] & !0xe00 | (self.f as u32) << 9 | (self.cy as u32) << 10 | (self.ov as u32) << 11;
+        }
+        if s == 0xf860 {
+            return if self.ram_started { 3 } else { 0 }; // the RAM chip's controller: ready
         }
         if self.stock.is_some() {
             if let Some(v) = self.stock_spr_read(s) {
@@ -567,6 +722,18 @@ impl<H: Host> Emu<H> {
             }
         }
         match s {
+            // Measured on the camera for 1 and 3 (re/bootrom-hidden/history.jsonl, the traces of 0x100344): the read gives this number, and
+            // vector 0x20 is taken at the next instruction. 0 and 2 read the same number (re/interrupts.md); that they fault too is
+            // **inferred**. Not every number without a register does that: 0x0300 and 0x1c00 were read there with no fault (the sweep's
+            // runs from 0x10032c and 0x1001e0), so any other number is storage here, and the log names it.
+            0..=3 => {
+                if self.log_once(70, s) {
+                    elog!(self, "read of SPR {:04x}: {:08x}, then vector 0x20, as on the camera", s, NO_REGISTER);
+                }
+                self.no_register = true;
+                return NO_REGISTER;
+            }
+            0x9908 => return self.counter_now(),
             0x9804 => return ((self.now_ps() / TICK_PS) as u32) & 0x3fff,
             0x8008 => return self.screen_data(),
             0x8010 => return self.screen_lines(),
@@ -644,7 +811,10 @@ impl<H: Host> Emu<H> {
         if self.guard_write(s, v) {
             return;
         }
-        if self.rotation_write(s, v) || self.packer_write(s, v) || self.stock.is_some() && self.stock_spr_write(s, v) {
+        if s == 0xf800 {
+            self.ram_control(v);
+        }
+        if self.rotation_write(s, v) || self.packer_write(s, v) || self.copy_write(s, v) || self.stock.is_some() && self.stock_spr_write(s, v) {
             self.lab_trace_write(s, old, v); // --wtrace also lists the writes stock mode handles itself
             return;
         }
@@ -663,6 +833,24 @@ impl<H: Host> Emu<H> {
             return;
         }
         match s {
+            0x9900 => {
+                // the free counter: 42 clears and starts it, 40 stops it (stock 0x0202939c); what the bits are is not known
+                self.sprv[i] = v;
+                match v {
+                    0x42 => self.counter = (0, Some(self.cycles)),
+                    0x40 | 0 => self.counter = (self.counter_now(), None), // 0: what the stock routine writes first
+                    _ => {
+                        if self.log_once(72, v) {
+                            elog!(self, "free counter control {:x}: only 42 (clear and start) and 40 (stop) are known; nothing changes", v);
+                        }
+                    }
+                }
+                return;
+            }
+            0x9908 => {
+                self.counter = (v, self.counter.1.map(|_| self.cycles));
+                return;
+            }
             0x8858 => {
                 // PLL1 control, written after the coefficient (clock_pair.S)
                 self.sprv[i] = v;
@@ -719,12 +907,17 @@ impl<H: Host> Emu<H> {
                 return;
             }
             0xc000 => {
+                if v & !old & 0x40 != 0 && !self.jpeg_ready() {
+                    self.sprv[i] = v;
+                    return;
+                }
                 self.jpeg_control(v); // JPEG decoder (jpeg.rs)
                 return;
             }
             0xc0a4 => {
                 self.sprv[i] = v;
-                if v == 800 && self.sprv[0xc000] & 0x100 != 0 {
+                // decimal 800, as the stock encoder writes it (0x02032900, 0x02032b10)
+                if v == 800 && self.sprv[0xc000] & 0x100 != 0 && self.jpeg_ready() {
                     self.jpeg_encode();
                 }
                 return;
@@ -735,6 +928,10 @@ impl<H: Host> Emu<H> {
                 return;
             }
             0x9100 | 0x9114 => {
+                if s == 0x9100 && v & !old & 1 != 0 && !self.clocked(Block::Sound) {
+                    self.sprv[i] = v & !1; // no clock: nothing is recorded
+                    return;
+                }
                 self.mic_write(s, v);
                 return;
             }
@@ -777,6 +974,9 @@ impl<H: Host> Emu<H> {
             0x914c => {
                 self.audio_run();
                 self.sprv[i] = v;
+                if v == 8 && !self.clocked(Block::Sound) {
+                    return;
+                }
                 if v == 7 {
                     self.a_playing = false;
                     self.aq_count = 0;
@@ -810,6 +1010,10 @@ impl<H: Host> Emu<H> {
                 let index = ((v >> 24) & 63) as usize;
                 if v & 0x4000_0000 != 0 {
                     self.codec[index] = v & 0xff_ffff;
+                    // register 15: one of the filter's 27 coefficients, 0x800000 + (place << 18) + value
+                    if index == 15 && v & 0x80_0000 != 0 && (v >> 18 & 31) < 27 {
+                        self.filter[(v >> 18 & 31) as usize] = v & 0x3_ffff;
+                    }
                 } else {
                     self.sprv[0x9160] = self.codec[index];
                 }
@@ -820,7 +1024,7 @@ impl<H: Host> Emu<H> {
                 if v & 1 == 0 {
                     self.dma_busy = false;
                 }
-                if (v & 2) != 0 && (old & 2) == 0 {
+                if (v & 2) != 0 && (old & 2) == 0 && self.clocked(Block::Screen) && self.clocked(Block::Compositor) {
                     self.lcd_frame();
                 }
                 return;
@@ -831,8 +1035,14 @@ impl<H: Host> Emu<H> {
                 return;
             }
             0xa858 => {
-                let data = self.rs_is_data();
-                self.panel_byte(v & 255, data);
+                if !self.clocked(Block::Screen) {
+                    return; // and a804 bit 31 never says that it went
+                }
+                // "busy" is never seen here: a byte is gone at once
+                if self.routed_or_said(&SCREEN_PINS) {
+                    let data = self.rs_is_data();
+                    self.panel_byte(v & 255, data);
+                }
                 self.bytes_pio += 1;
                 return;
             }

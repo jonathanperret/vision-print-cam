@@ -1,0 +1,579 @@
+//! What a block needs before it works (wiring.rs), the RAM chip's start, the copy channels, the CPU's odd cases and the other points raised
+//! by programs written from the hardware reference alone (hardware-reference-feedback.md, 2026-12-26).
+extern crate std;
+use crate::lab::LabOptions;
+use crate::*;
+use std::string::{String, ToString};
+use std::vec::Vec;
+
+/// Keeps the log, the UART's lines and the sound.
+#[derive(Default)]
+struct Heard {
+    log: Vec<String>,
+    uart: Vec<String>,
+    sound: Vec<i16>,
+}
+impl Host for Heard {
+    fn log(&mut self, _: u64, _: u32, message: fmt::Arguments) {
+        self.log.push(message.to_string());
+    }
+    fn uart_line(&mut self, _: u64, line: &[u8]) {
+        self.uart.push(String::from_utf8_lossy(line).into_owned());
+    }
+    fn audio(&mut self, samples: &[i16], _: u32) {
+        self.sound.extend(samples);
+    }
+}
+fn file(name: &str) -> Vec<u8> {
+    let path = std::format!("{}/../../{name}", env!("CARGO_MANIFEST_DIR"));
+    std::fs::read(&path).unwrap_or_else(|e| panic!("{path}: {e}"))
+}
+/// A camera after a launch into RAM, running nothing.
+fn launched() -> Emu<Heard> {
+    Emu::new(Heard::default())
+}
+fn said(e: &Emu<Heard>, what: &str) -> bool {
+    e.host.log.iter().any(|l| l.contains(what))
+}
+fn pass(e: &mut Emu<Heard>, seconds: f64) {
+    e.cycles += (seconds * e.cpu_hz as f64) as u64;
+    e.service();
+}
+// The few instructions the programs below are made of.
+const fn ori(d: u32, a: u32, k: u32) -> u32 {
+    0xa800_0000 | d << 21 | a << 16 | k
+}
+const fn movhi(d: u32, k: u32) -> u32 {
+    0x1800_0000 | d << 21 | k
+}
+const fn mfspr(d: u32, a: u32, k: u32) -> u32 {
+    0xb400_0000 | d << 21 | a << 16 | k
+}
+const fn lwz(d: u32, a: u32, i: u32) -> u32 {
+    0x8400_0000 | d << 21 | a << 16 | i
+}
+const fn sw(a: u32, b: u32, i: u32) -> u32 {
+    0xd400_0000 | (i >> 11) << 21 | a << 16 | b << 11 | i & 0x7ff
+}
+const fn op(d: u32, a: u32, b: u32, low: u32) -> u32 {
+    0xe000_0000 | d << 21 | a << 16 | b << 11 | low
+}
+const ADD: u32 = 0;
+const SUB: u32 = 2;
+const MUL: u32 = 0x306;
+const DIV: u32 = 0x309;
+const fn jr(b: u32) -> u32 {
+    0x4400_0000 | b << 11
+}
+const HERE: u32 = 0; // l.j to itself
+/// Runs these instructions in RAM for a millisecond.
+fn program(code: &[u32]) -> Emu<Heard> {
+    let mut e = launched();
+    let bytes: Vec<u8> = code.iter().flat_map(|w| w.to_le_bytes()).collect();
+    e.mem_mut(DDR_BASE, bytes.len() as u32).unwrap().copy_from_slice(&bytes);
+    e.enter(DDR_BASE, 0);
+    e.step_slice();
+    e
+}
+
+// ---- the memory copy channels
+
+#[test]
+fn a_copy_channel_copies_as_the_reference_says() {
+    for base in [0x8900, 0x8910, 0x8920] {
+        let mut e = launched();
+        e.mem_mut(DDR_BASE + 0x1000, 8).unwrap().copy_from_slice(b"12345678");
+        e.spr_write(base, 8);
+        e.spr_write(base, 1);
+        e.spr_write(base + 4, DDR_BASE + 0x1000);
+        e.spr_write(base + 8, DDR_BASE + 0x2000);
+        assert_eq!(e.spr_read(base) & 2, 0);
+        e.spr_write(base + 0xc, 7);
+        assert_eq!((e.spr_read(base) & 2, e.mem(DDR_BASE + 0x2000, 8).unwrap()), (2, &b"12345678"[..]));
+        e.spr_write(base, 8);
+        assert_eq!(e.spr_read(base) & 2, 0);
+    }
+}
+#[test]
+fn a_copy_from_the_bootrom_never_ends() {
+    let mut e = launched();
+    e.load_rom(&file("dumps/bootrom.bin"));
+    e.mem_mut(DDR_BASE + 0x2000, 4).unwrap().copy_from_slice(b"kept");
+    for (register, value) in [(0x8900, 8), (0x8900, 1), (0x8904, ROM_BASE + 0x400), (0x8908, DDR_BASE + 0x2000), (0x890c, 3)] {
+        e.spr_write(register, value);
+    }
+    assert_eq!((e.spr_read(0x8900) & 2, e.mem(DDR_BASE + 0x2000, 4).unwrap()), (0, &b"kept"[..]));
+}
+#[test]
+fn a_copy_channel_that_is_off_copies_nothing() {
+    let mut e = launched();
+    e.mem_mut(DDR_BASE + 0x2000, 4).unwrap().copy_from_slice(b"kept");
+    for (register, value) in [(0x8900, 8), (0x8904, DDR_BASE + 0x1000), (0x8908, DDR_BASE + 0x2000), (0x890c, 3)] {
+        e.spr_write(register, value);
+    }
+    assert_eq!((e.spr_read(0x8900) & 2, e.mem(DDR_BASE + 0x2000, 4).unwrap()), (0, &b"kept"[..]));
+    assert!(said(&e, "while the channel is off"));
+}
+
+// ---- the UART
+
+fn send(e: &mut Emu<Heard>, text: &str) {
+    for byte in text.bytes() {
+        e.spr_write(0x9088, byte as u32);
+    }
+}
+#[test]
+fn uart_text_with_no_pin_is_shown_and_said_to_have_none() {
+    // as our programs set it: the output's selector at 0
+    let mut e = launched();
+    e.spr_write(0x8340, 0);
+    send(&mut e, "hello\n");
+    assert_eq!(e.host.uart, ["hello"]);
+    assert!(said(&e, "the UART sends with its output on no pin"));
+}
+#[test]
+fn uart_text_with_no_pin_can_be_hidden() {
+    let mut e = launched();
+    e.uart_pin_only = true;
+    send(&mut e, "hidden\n");
+    assert!(e.host.uart.is_empty());
+    // PA7: selector 2 = 6, and the pin the UART's
+    e.spr_write(0x8340, 6 << 5);
+    e.spr_write(0x8100, e.spr_peek(0x8100) | 0x80);
+    send(&mut e, "seen\n");
+    assert_eq!(e.host.uart, ["seen"]);
+}
+#[test]
+fn the_uart_sends_nothing_while_off() {
+    let mut e = launched();
+    e.spr_write(0x9080, 0);
+    send(&mut e, "lost\n");
+    e.spr_write(0x9080, 0x10);
+    send(&mut e, "sent\n");
+    assert_eq!(e.host.uart, ["sent"]);
+    assert!(said(&e, "while it is off"));
+}
+#[test]
+fn the_stock_boot_has_its_text_on_pa7() {
+    let mut e = launched();
+    e.uart_pin_only = true;
+    e.load_rom(&file("dumps/bootrom.bin"));
+    e.load_flash(&file("dumps/stock-flash.bin"));
+    e.stock_reset();
+    for _ in 0..300 {
+        e.step_slice();
+    }
+    assert!(e.host.uart.iter().any(|l| l == "pass"), "{:?}", e.host.uart);
+    assert!(!said(&e, "on no pin"));
+}
+
+// ---- clocks and pins
+
+/// The flash chip's identity, by the port's registers: select, send 9f, read three bytes.
+fn flash_id(e: &mut Emu<Heard>) -> Option<[u32; 3]> {
+    e.spr_write(0x9000, 0x0111_5005 & !0x4000);
+    let mut byte = |e: &mut Emu<Heard>, out: u32, read: bool| {
+        e.spr_write(0x9000, e.spr_peek(0x9000) & !0x80 | if read { 0x80 } else { 0 });
+        e.spr_write(0x9248, 0);
+        e.spr_write(0x9250, out);
+        e.spr_write(0x9244, 0x03ff_0001);
+        (e.spr_read(0x9248) & 1 != 0).then(|| e.spr_read(0x9250))
+    };
+    byte(e, 0x9f, false)?;
+    let id = [byte(e, 0xff, true)?, byte(e, 0xff, true)?, byte(e, 0xff, true)?];
+    e.spr_write(0x9000, 0x0111_5005);
+    Some(id)
+}
+#[test]
+fn the_flash_answers_when_clocked_and_routed() {
+    let mut e = launched();
+    assert_eq!(flash_id(&mut e), Some([0x5e, 0x40, 0x15]));
+    // its clock stopped, by either gate: no transfer ends
+    for (register, bit) in [(0x8840, 1 << 20), (0x8844, 1 << 3)] {
+        let mut e = launched();
+        e.spr_write(register, e.spr_peek(register as u16) | bit);
+        assert_eq!(flash_id(&mut e), None);
+        assert!(said(&e, "the flash SPI is used with its clock stopped"));
+    }
+    // its pins not routed, or not the block's: transfers end, and read ff
+    for (register, value) in [(0x8344, 0x0001_0000), (0x8100, 0x507)] {
+        let mut e = launched();
+        e.spr_write(register, value);
+        assert_eq!(flash_id(&mut e), Some([0xff; 3]));
+        assert!(said(&e, "the flash is used, but its pins"));
+    }
+}
+#[test]
+fn the_bootrom_reads_the_flash_with_the_gates_as_at_power_on() {
+    // the ROM never opens gate 20 nor bit 3 of 0x8844: closed at power-on, nothing starts from the flash
+    let mut e = launched();
+    e.load_rom(&file("dumps/bootrom.bin"));
+    e.load_flash(&file("dumps/stock-flash.bin"));
+    e.set_lab(LabOptions { spr: std::vec![(0x8840, 1 << 20)], ..Default::default() });
+    e.stock_reset();
+    for _ in 0..300 {
+        e.step_slice();
+    }
+    assert!(!e.host.uart.iter().any(|l| l == "pass"));
+}
+#[test]
+fn the_power_chip_needs_its_bus_clocked() {
+    let read = |e: &mut Emu<Heard>| {
+        e.spr_write(0x88e0, e.spr_peek(0x88e0) | 0x100);
+        e.spr_write(0x88ec, 0x54);
+        e.spr_write(0x88ec, 0);
+        e.spr_read(0x88ec)
+    };
+    let mut e = launched();
+    assert_eq!(read(&mut e), 0x21);
+    let mut e = launched();
+    e.spr_write(0x8840, e.spr_peek(0x8840) | 1 << 17);
+    assert_eq!(read(&mut e), 0);
+    assert!(said(&e, "the bus to the power chip is used with its clock stopped"));
+}
+#[test]
+fn the_adc_converts_only_with_its_clock() {
+    let convert = |e: &mut Emu<Heard>| {
+        e.spr_write(0x9170, 0x13);
+        e.spr_write(0x9170, 0x93);
+        e.cycles += 144_000;
+        (e.spr_read(0x9170) & 0x40, e.spr_read(0x9178))
+    };
+    let mut e = launched();
+    assert_eq!(convert(&mut e), (0, ADC_IDLE));
+    let mut e = launched();
+    e.spr_write(0x8840, e.spr_peek(0x8840) | 1 << 29);
+    assert_eq!(convert(&mut e), (0, 0));
+    assert!(said(&e, "the ADC is used with its clock stopped"));
+}
+#[test]
+fn the_panel_gets_bytes_only_through_routed_pins() {
+    let commands = |e: &mut Emu<Heard>| {
+        e.panel_hw_reset();
+        for command in [0x11, 0x35] {
+            e.spr_write(0x8010, e.spr_peek(0x8010) & !4);
+            e.spr_write(0xa858, command);
+        }
+        e.tearing_on()
+    };
+    let mut e = launched();
+    assert!(commands(&mut e));
+    // selector 16 not the screen's; a data pin not the controller's; the controller's clock stopped
+    for (register, value, what) in [(0x8348, 0x803, "the screen is used, but its pins"), (0x8108, 0xffdf, "the screen is used, but its pins"), (0x8840, 0x0200_8000, "the screen controller is used with its clock stopped")] {
+        let mut e = launched();
+        e.spr_write(register, value);
+        assert!(!commands(&mut e), "{register:x}");
+        assert!(said(&e, what), "{:?}", e.host.log);
+    }
+}
+#[test]
+fn a_panel_switched_on_without_its_makers_set_up_is_reported() {
+    let mut e = launched();
+    e.panel_hw_reset();
+    e.spr_write(0x8010, e.spr_peek(0x8010) & !4);
+    for command in [0x11, 0x29] {
+        e.spr_write(0xa858, command);
+    }
+    assert!(said(&e, "none of the maker's set-up commands"));
+    let mut e = launched();
+    e.panel_hw_reset();
+    e.spr_write(0x8010, e.spr_peek(0x8010) & !4);
+    for command in [0xfd, 0x11, 0x29] {
+        e.spr_write(0xa858, command);
+    }
+    assert!(!said(&e, "none of the maker's set-up commands"));
+}
+/// A card of 4 MiB, empty: does it answer CMD8?
+fn card_answers(change: Option<(u32, u32)>) -> (bool, Emu<Heard>) {
+    let mut e = launched();
+    e.set_lab(LabOptions { sd_image: Some(std::vec![0; 4 << 20]), ..Default::default() });
+    if let Some((register, value)) = change {
+        e.spr_write(register, value);
+    }
+    e.spr_write(0x9880, 1);
+    e.spr_write(0x9898, 8);
+    e.spr_write(0x989c, 0x1aa);
+    e.spr_write(0x9884, 1);
+    e.cycles += 144_000;
+    let status = e.spr_read(0x9880);
+    (status & 1 << 19 == 0 && status & 1 << 17 != 0, e)
+}
+#[test]
+fn the_card_answers_when_clocked_and_routed() {
+    assert!(card_answers(None).0);
+    let (answers, e) = card_answers(Some((0x8840, 0x0040_8000)));
+    assert!(!answers && said(&e, "the SD card controller is used with its clock stopped"));
+    let (answers, e) = card_answers(Some((0x8344, 0x0010_0000)));
+    assert!(!answers && said(&e, "the SD card is used, but its pins"));
+    let (answers, e) = card_answers(Some((0x8100, 0xd00)));
+    assert!(!answers && said(&e, "the SD card is used, but its pins"));
+}
+#[test]
+fn the_rotation_engine_and_the_packer_need_their_clocks() {
+    let mut e = launched();
+    e.spr_write(0x8844, 1 << 2 | 1 << 1);
+    for (register, value) in [(0x89a0, 15 << 16 | 15), (0x8990, DDR_BASE + 0x1000), (0x8994, DDR_BASE + 0x2000), (0x8998, DDR_BASE + 0x3000), (0x899c, DDR_BASE + 0x4000), (0x89a4, 8 << 16 | 8), (0x898c, 0x8000_0001)] {
+        e.spr_write(register, value);
+    }
+    for (register, value) in [(0xd000, DDR_BASE + 0x1000), (0xd004, 4), (0xd008, DDR_BASE + 0x5000), (0xd010, 4), (0xd018, 3)] {
+        e.spr_write(register, value);
+    }
+    e.cycles += 14_400_000;
+    assert_eq!((e.spr_read(0x89a8) & 1, e.spr_read(0xd014) & 3), (0, 0));
+    assert!(said(&e, "the rotation engine is used with its clock stopped") && said(&e, "the block at 0xd000 is used with its clock stopped"));
+}
+
+// ---- the RAM chip
+
+#[test]
+fn the_ram_chip_does_not_answer_until_it_is_started() {
+    let mut e = launched();
+    e.load_rom(&file("dumps/bootrom.bin"));
+    e.stock_reset();
+    assert_eq!((e.spr_read(0xf860), e.mem(DDR_BASE, 4)), (0, None));
+    // from the on-chip RAM: store to the RAM chip, load it back, then go there
+    let code = [movhi(3, 0x0200), ori(4, 0, 0x1234), sw(3, 4, 0), lwz(5, 3, 0), jr(3)];
+    let bytes: Vec<u8> = code.iter().flat_map(|w| w.to_le_bytes()).collect();
+    e.mem_mut(0x1000, bytes.len() as u32).unwrap().copy_from_slice(&bytes);
+    e.pc = 0x1000;
+    e.step_slice();
+    assert_eq!((e.r[5], e.stop_reason, &e.ddr()[..4]), (0, STOP_NO_RAM, &[0u8; 4][..]));
+    assert!(said(&e, "the RAM chip is used") && said(&e, "which nothing has started"));
+    // the controller, held in reset, does not start; let go, it does
+    e.spr_write(0xf800, 1);
+    assert_eq!(e.spr_read(0xf860), 0);
+    e.spr_write(0x8884, 1);
+    e.spr_write(0xf800, 1);
+    assert_eq!((e.spr_read(0xf860), e.mem(DDR_BASE, 4).is_some()), (3, true));
+}
+#[test]
+fn the_stock_bootstrap_starts_the_ram_chip_and_a_launch_inherits_it() {
+    let mut e = launched();
+    assert!(e.mem(DDR_BASE, 4).is_some());
+    e.load_rom(&file("dumps/bootrom.bin"));
+    e.load_flash(&file("dumps/stock-flash.bin"));
+    e.stock_reset();
+    assert!(e.mem(DDR_BASE, 4).is_none());
+    for _ in 0..300 {
+        e.step_slice();
+    }
+    assert!(e.mem(DDR_BASE, 4).is_some() && said(&e, "the RAM chip is started") && e.stop_reason == RUNNING);
+}
+
+// ---- sound
+
+/// Plays 160 samples of 1000 and gives what was heard of them.
+fn played(set_up: impl Fn(&mut Emu<Heard>)) -> (bool, Emu<Heard>) {
+    let mut e = launched();
+    set_up(&mut e);
+    let samples: Vec<u8> = (0..160).flat_map(|_| 1000i16.to_le_bytes()).collect();
+    e.mem_mut(DDR_BASE + 0x1000, 320).unwrap().copy_from_slice(&samples);
+    pass(&mut e, 0.001);
+    e.host.sound.clear();
+    e.spr_write(0x915c, 0x4000_0000 | 4 << 4); // 16 kHz at 96 MHz
+    e.spr_write(0x9148, DDR_BASE + 0x1000);
+    e.spr_write(0x9158, 160);
+    e.spr_write(0x914c, 8);
+    pass(&mut e, 0.02);
+    (e.host.sound.contains(&1000), e)
+}
+#[test]
+fn sound_needs_the_filter_the_amplifier_and_the_clock() {
+    assert!(played(|e| e.spr_write(0x8874, 0x2bb)).0);
+    let (heard, e) = played(|_| {});
+    assert!(!heard && said(&e, "the amplifier off"));
+    let (heard, e) = played(|e| {
+        e.spr_write(0x8874, 0x2bb);
+        for i in 0..27 {
+            e.spr_write(0x915c, 0x4f80_0000 | i << 18); // the coefficients, all 0
+        }
+    });
+    assert!(!heard && said(&e, "the filter's coefficients all 0"));
+    let (heard, e) = played(|e| {
+        e.spr_write(0x8874, 0x2bb);
+        e.spr_write(0x8840, 0x0100_8000);
+    });
+    assert!(!heard && said(&e, "the sound converter is used with its clock stopped"));
+}
+#[test]
+fn a_start_from_the_flash_has_no_filter_and_a_launch_has_the_stock_one() {
+    let mut e = launched();
+    assert_eq!(e.filter, STOCK_FILTER.map(|c| c as u32));
+    e.spr_write(0x915c, 0x4f80_0000 | 26 << 18 | 0x1234);
+    assert_eq!(e.filter[26], 0x1234);
+    e.stock_reset();
+    assert_eq!(e.filter, [0; 27]);
+}
+#[test]
+fn the_microphone_records_only_with_its_clock() {
+    let record = |gates: u32| {
+        let mut e = launched();
+        e.spr_write(0x8840, gates);
+        e.mem_mut(DDR_BASE + 0x1000, 64).unwrap().fill(0);
+        for (register, value) in [(0x9100, 0x0017_4000), (0x9108, DDR_BASE + 0x1000), (0x910c, 15), (0x9100, 0x0017_4004), (0x9100, 0x0017_400c), (0x9114, 0x8000_0000)] {
+            e.spr_write(register, value);
+        }
+        let ready = e.spr_read(0x9114) & 4 != 0;
+        e.spr_write(0x9100, 0x0017_400d);
+        pass(&mut e, 0.01);
+        (ready, e.spr_read(0x9114) & 1 != 0, e.mem(DDR_BASE + 0x1000, 64).unwrap().iter().any(|&b| b != 0))
+    };
+    // bit 2 of 0x9114 says "ready", not "full": the block is full, and written, only once the recording runs (bit 0 of 0x9100)
+    assert_eq!(record(0x8000), (true, true, true));
+    assert_eq!(record(0x0100_8000), (true, false, false));
+}
+
+// ---- the state a start in RAM finds
+
+#[test]
+fn every_start_in_ram_finds_the_clock_set_and_the_calibration_word() {
+    let mut e = launched();
+    assert_eq!(e.rtc, 0);
+    launch::stock_leaves(&mut e);
+    assert_eq!((e.mem(0x1fec, 4).unwrap(), e.rtc), (&800u32.to_le_bytes()[..], 851_428_800));
+}
+
+// ---- the CPU and the memory
+
+#[test]
+fn the_overflow_bit_is_bit_11_of_spr_18() {
+    let flags = |a: u32, b: u32, what: u32| {
+        let e = program(&[movhi(3, a >> 16), ori(3, 3, a & 0xffff), movhi(4, b >> 16), ori(4, 4, b & 0xffff), op(5, 3, 4, what), mfspr(6, 0, 0x18), HERE]);
+        (e.r[5], e.r[6] & 0x800 != 0)
+    };
+    assert_eq!(flags(0x7fff_ffff, 1, ADD), (0x8000_0000, true));
+    assert_eq!(flags(0xffff_ffff, 1, ADD), (0, false));
+    assert_eq!(flags(0x8000_0000, 1, SUB), (0x7fff_ffff, true));
+    assert_eq!(flags(5, 7, SUB), (0xffff_fffe, false));
+    assert_eq!(flags(0x0001_0000, 0x0001_0000, MUL), (0, true));
+    assert_eq!(flags(0xffff_ffff, 3, MUL), (0xffff_fffd, false));
+    assert_eq!(flags(7, 0, DIV), (0, true));
+    assert_eq!(flags(7, 2, DIV), (3, false));
+}
+#[test]
+fn the_cpu_stops_on_a_load_from_nowhere_and_an_unaligned_jump() {
+    // the load the camera was given: 0x7ffffff0
+    let e = program(&[movhi(3, 0x7fff), ori(3, 3, 0xfff0), lwz(4, 3, 0), ori(5, 0, 1), HERE]);
+    assert_eq!((e.stop_reason, e.r[5]), (STOP_CPU, 0));
+    assert!(said(&e, "load from nowhere"));
+    let e = program(&[movhi(3, 0x0200), ori(3, 3, 0x0102), jr(3), HERE]);
+    assert_eq!(e.stop_reason, STOP_CPU);
+    assert!(said(&e, "jump to an unaligned address"));
+}
+#[test]
+fn the_on_chip_ram_ends_at_4fff() {
+    let e = program(&[ori(3, 0, 0x4ffc), ori(4, 0, 0x1234), sw(3, 4, 0), sw(3, 4, 4), lwz(5, 3, 0), lwz(6, 3, 4), HERE]);
+    assert_eq!((e.r[5], e.r[6], e.stop_reason), (0x1234, 0, RUNNING));
+    assert!(said(&e, "above the on-chip RAM"));
+    // the USB controller's packets are memory
+    let e = program(&[ori(3, 0, 0x8000), ori(4, 0, 0x1234), sw(3, 4, 0), lwz(5, 3, 0), HERE]);
+    assert_eq!(e.r[5], 0x1234);
+}
+#[test]
+fn reading_register_1_or_3_gives_the_number_and_vector_20() {
+    for register in [1, 3] {
+        // a handler at 0x20: l.ori r7,r0,0x20, then stay
+        let mut e = launched();
+        let code = [mfspr(3, 0, register), ori(5, 0, 1), HERE];
+        let bytes: Vec<u8> = code.iter().flat_map(|w| w.to_le_bytes()).collect();
+        e.mem_mut(DDR_BASE, bytes.len() as u32).unwrap().copy_from_slice(&bytes);
+        e.mem_mut(0x20, 8).unwrap().copy_from_slice(&[ori(7, 0, 0x20).to_le_bytes(), HERE.to_le_bytes()].concat());
+        e.enter(DDR_BASE, 0);
+        e.step_slice();
+        assert_eq!((e.r[3], e.r[5], e.r[7], e.spr_peek(0x40)), (0x6580_3200, 0, 0x20, DDR_BASE + 4));
+    }
+    // 0x0300, read on the camera with no fault
+    let e = program(&[mfspr(3, 0, 0x300), ori(5, 0, 1), HERE]);
+    assert_eq!((e.r[5], e.stop_reason), (1, RUNNING));
+}
+
+// ---- the free counter, the tearing event, the capture
+
+#[test]
+fn the_free_counter_counts_the_cpus_clock() {
+    let mut e = launched();
+    e.spr_write(0x9900, 0);
+    e.spr_write(0x9904, u32::MAX);
+    e.spr_write(0x9908, 0);
+    e.cycles += 1000;
+    assert_eq!(e.spr_read(0x9908), 0);
+    e.spr_write(0x9900, 0x42);
+    e.cycles += 96_000;
+    assert_eq!(e.spr_read(0x9908), 96_000);
+    e.spr_write(0x9900, 0x40);
+    e.cycles += 500;
+    assert_eq!(e.spr_read(0x9908), 96_000);
+    e.spr_write(0x9900, 0x42);
+    assert_eq!(e.spr_read(0x9908), 0);
+}
+#[test]
+fn the_tearing_event_comes_at_the_panels_period_without_an_option() {
+    let mut e = launched();
+    e.panel_hw_reset();
+    e.spr_write(0x8010, e.spr_peek(0x8010) & !4);
+    for command in [0xfd, 0x11, 0x35] {
+        e.spr_write(0xa858, command);
+    }
+    e.spr_write(0xa800, 0x31);
+    e.spr_write(0xa804, 0x10 << 8);
+    let mut events = 0;
+    // 624 ticks of 1/32768 s: 52.5 a second
+    for _ in 0..1000 {
+        e.cycles += 96_000;
+        if e.spr_read(0xa804) & 0x10 != 0 {
+            events += 1;
+            e.spr_write(0xa804, 0x10 << 8);
+        }
+    }
+    assert!((52..=53).contains(&events), "{events}");
+}
+/// One register of the sensor, over the I2C controller.
+fn sensor_write(e: &mut Emu<Heard>, register: u32, value: u32) {
+    e.spr_write(0x90a0, 0x80);
+    for byte in [0x42, register, value] {
+        e.spr_write(0x909c, byte);
+        e.spr_write(0x90a0, 0x10);
+    }
+    e.spr_write(0x90a0, 0x40);
+}
+#[test]
+fn the_sensor_sends_pictures_once_its_timing_registers_are_set_and_the_latch_clears_then() {
+    let mut e = launched();
+    e.set_lab(LabOptions { sensors: true, dvp: true, dvp_ms: 83.0, ..Default::default() });
+    // the sensor's pins as its driver sets them, and the capture set up for 320 x 240, not yet running
+    for (register, value) in [(0x804c, 0x5bfc), (0x810c, 0x5ffc), (0xb180, 240 << 16 | 320), (0xb068, 320), (0xb060, DDR_BASE + 0x10_0000), (0xb064, DDR_BASE + 0x12_0000), (0xb008, 0x8_0000)] {
+        e.spr_write(register, value);
+    }
+    let wait = |e: &mut Emu<Heard>| (0..300).for_each(|_| pass(e, 0.001));
+    // the ID read and one write: no picture, the latch stays
+    sensor_write(&mut e, 0xfd, 0);
+    sensor_write(&mut e, 0x1d, 0x25);
+    wait(&mut e);
+    assert_ne!(e.spr_read(0xb008) & 0x8_0000, 0);
+    // 349 writes that are not the table's do no better
+    for _ in 0..349 {
+        sensor_write(&mut e, 0x40, 0);
+    }
+    wait(&mut e);
+    assert_ne!(e.spr_read(0xb008) & 0x8_0000, 0);
+    assert!(said(&e, "timing registers"));
+    // the table's timing registers: the latch clears at the next frame's start, before the block runs
+    for (register, value) in [(0x09, 0x00), (0x0a, 0x80), (0x10, 0x07), (0x11, 0x04), (0x13, 0x37), (0x14, 0x01), (0x16, 0x01), (0x19, 0x22), (0x1c, 0x00), (0x1e, 0x58), (0x1f, 0x77), (0x20, 0x07), (0x24, 0x10), (0x25, 0x01), (0x27, 0x01), (0x29, 0x48)] {
+        sensor_write(&mut e, register, value);
+    }
+    wait(&mut e);
+    assert_eq!((e.spr_read(0xb008) & 0x8_0000, e.spr_read(0xb00c) & 2), (0, 0));
+    // running, with a picture asked for: it comes
+    e.spr_write(0xb018, 0x24_0000);
+    e.spr_write(0xb000, 0x287);
+    wait(&mut e);
+    assert_eq!(e.spr_read(0xb00c) & 2, 2);
+    assert!(e.mem(DDR_BASE + 0x10_0000, 320).unwrap().iter().any(|&b| b != 0));
+    // the data pins as outputs: nothing more comes in
+    e.spr_write(0xb00c, 0xffff_ffff);
+    e.spr_write(0x804c, 0);
+    e.spr_write(0xb018, 0x24_0000);
+    wait(&mut e);
+    assert_eq!(e.spr_read(0xb00c) & 2, 0);
+    assert!(said(&e, "the sensor's clock or data pins are not set up"));
+}
