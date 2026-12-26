@@ -106,8 +106,6 @@ fn command(what: Command, address: Option<u32>, out: &[u8], into: &mut [u8]) -> 
     let result = (|| {
         byte(what as u8, false)?;
         if let Some(address) = address {
-            // for the emulator: an address sent wrong, which the program must find out before it writes
-            let address = if cfg!(feature = "wrong-address") { address ^ 0x100 } else { address };
             for shift in [16, 8, 0] {
                 byte((address >> shift) as u8, false)?;
             }
