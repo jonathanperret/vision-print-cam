@@ -9,8 +9,8 @@ pub const CONTROL: u32 = 0x9170;
 /// Write-only.
 const DIVIDER: u32 = 0x9174;
 pub const RESULT: u32 = 0x9178;
-const GATES: u32 = 0x8840;
-const GATE: u32 = 1 << 29;
+const CLOCK_GATES: u32 = 0x8840;
+const CLOCK_GATE: u32 = 1 << 29;
 
 struct State {
     /// The control register and the clock gate as they were, if the converter is on.
@@ -22,8 +22,8 @@ static STATE: Global<State> = Global::new(State { saved: None, held: None });
 fn start() {
     STATE.with(|s| {
         if s.saved.is_none() {
-            s.saved = Some((spr::read(CONTROL), spr::read(GATES) & GATE));
-            spr::clear(GATES, GATE); // 0x02027730
+            s.saved = Some((spr::read(CONTROL), spr::read(CLOCK_GATES) & CLOCK_GATE));
+            spr::clear(CLOCK_GATES, CLOCK_GATE); // 0x02027730
             service::on_stop(stop);
         }
     })
@@ -32,7 +32,7 @@ fn stop() {
     STATE.with(|s| {
         if let Some((control, gate)) = s.saved.take() {
             spr::write(CONTROL, control & !0xc0);
-            spr::update(GATES, GATE, gate);
+            spr::update(CLOCK_GATES, CLOCK_GATE, gate);
         }
         s.held = None;
     })

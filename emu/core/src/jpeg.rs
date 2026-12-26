@@ -1,4 +1,4 @@
-//! The JPEG block at 0xc000..0xc148: a baseline decode or encode done in one go when the image starts it.
+//! The JPEG peripheral at 0xc000..0xc148: a baseline decode or encode done in one go when the image starts it.
 //!
 //! What the registers mean comes from re/soc/jpeg.md and src/jpeg.c (verified there on the Action Vision)
 //! and from this camera's driver, which writes the same ones (re/stock-211646.dis 0x02031c80..0x02032570):
@@ -82,7 +82,7 @@ impl Bits<'_> {
     }
 }
 
-/// One Huffman symbol with table `n` (DC0 DC1 AC0 AC1) of the block's memory; `None` for a code that is not in it.
+/// One Huffman symbol with table `n` (DC0 DC1 AC0 AC1) of the peripheral's memory; `None` for a code that is not in it.
 fn symbol(t: &[u8], n: usize, bits: &mut Bits) -> Option<u8> {
     const SYMBOLS: [(usize, usize); 4] = [(448, 12), (460, 12), (472, 162), (634, 162)];
     let mut code = 0u32;
@@ -191,7 +191,7 @@ impl<H: Host> Emu<H> {
             elog!(self, "JPEG decode: sizes not understood");
             return None;
         }
-        // the block has no length: it is given everything up to the end of the RAM
+        // the peripheral has no length: it is given everything up to the end of the RAM
         let decoded = {
             let tables = self.mem(TABLES, TABLES_BYTES)?;
             let stream = self.mem(data, crate::DDR_BASE.wrapping_add(crate::DDR_SIZE).checked_sub(data)?)?;

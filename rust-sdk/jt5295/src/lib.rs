@@ -21,7 +21,7 @@ pub mod heap;
 mod intrinsics;
 pub mod keys;
 pub mod lcd;
-pub mod pm;
+pub mod pmic;
 pub mod rotate;
 #[cfg(feature = "rt")]
 pub mod rt;

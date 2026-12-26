@@ -1,4 +1,4 @@
-"""How soon a program tells the power chip to keep the camera on, and that it leaves the alarm's bits alone, from `vpcemu --wtrace`.
+"""How soon a program tells the PMIC to keep the camera on, and that it leaves the alarm's bits alone, from `vpcemu --wtrace`.
 The chip's bytes go through SPR 88ec: 41 16 sets its register 40. The program is entered where _start writes the cache's control (2000)."""
 import sys
 

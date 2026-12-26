@@ -96,11 +96,11 @@ pub const STOP_NAMES: [&str; 12] = [
     "execution entered the BootROM, and there is none",
     "CPU fault without a handler",
     "watchdog reset requested",
-    "power-off sequence sent to the PM chip",
+    "power-off sequence sent to the PMIC",
     "quit",
     "the watchdog expired: the camera would restart here",
     "the emulator refused a write that could damage the camera",
-    "the CPU went to run code in the RAM chip, which nothing has started",
+    "the CPU went to run code in the PSRAM, which nothing has started",
     "the CPU stopped, as the camera's does: there it stays so until the watchdog restarts it",
 ];
 
@@ -322,10 +322,10 @@ pub struct Emu<H: Host> {
     pub(crate) contents: Option<Box<cache::Contents>>,
     pub(crate) memory: (u64, u64, u32),
     pub(crate) ddr: Box<[u8; DDR_SIZE as usize]>,
-    /// The RAM chip answers: its controller (0xf800..) was started. True for a program launched into RAM, which finds that done.
-    pub(crate) ram_started: bool,
-    /// 0xf818 was read: the step of the RAM chip's start that sets its delays.
-    pub(crate) ram_delays_read: bool,
+    /// The PSRAM answers: its controller (0xf800..) was started. True for a program launched into RAM, which finds that done.
+    pub(crate) psram_started: bool,
+    /// 0xf818 was read: the step of the PSRAM's start that sets its delays.
+    pub(crate) psram_delays_read: bool,
     /// Which of the three factory words the port at 0x9940 gives next.
     pub(crate) factory_next: u8,
     pub(crate) sram: Box<[u8; SRAM_SIZE as usize]>,
@@ -346,17 +346,17 @@ pub struct Emu<H: Host> {
     pub(crate) base_ps: u64,
     pub(crate) base_cycles: u64,
     pub(crate) period_ps: u32,
-    pub(crate) pm: [u8; 256],
-    pub(crate) pm_address: u8,
-    pub(crate) pm_out: u8,
-    pub(crate) pm_phase: u32,
-    /// The power chip's clock (its count at the start of the emulation) and memory.
+    pub(crate) pmic: [u8; 256],
+    pub(crate) pmic_address: u8,
+    pub(crate) pmic_out: u8,
+    pub(crate) pmic_phase: u32,
+    /// The PMIC's clock (its count at the start of the emulation) and memory.
     pub(crate) rtc: u32,
     pub(crate) alarm_at: u32,
     pub(crate) alarm_set: bool,
     pub(crate) alarm_pending: bool,
-    pub(crate) pm_ram: [u8; 16],
-    pub(crate) pm_ram_at: u8,
+    pub(crate) pmic_ram: [u8; 16],
+    pub(crate) pmic_ram_at: u8,
     pub(crate) key_wave: Vec<(u64, u32)>,
     pub(crate) adc_running: bool,
     pub(crate) adc_start_ps: u64,
@@ -365,8 +365,8 @@ pub struct Emu<H: Host> {
     pub(crate) lcd_flags: u32,
     pub(crate) dma_busy: bool,
     pub(crate) dma_done_ps: u64,
-    /// The block at 0xd000: when it is done, and what its state becomes.
-    pub(crate) packer_done_ps: Option<(u64, u32)>,
+    /// The run-length encoder at 0xd000: when it is done, and what its state becomes.
+    pub(crate) run_length_done_ps: Option<(u64, u32)>,
     /// When the rotation engine's job ends.
     pub(crate) rotation_done_ps: Option<u64>,
     /// SPI flash contents. `None` reads as erased (ff) and is only allocated if the image programs or erases.
@@ -404,13 +404,13 @@ pub struct Emu<H: Host> {
     pub(crate) uart_n: usize,
     /// Only text that leaves the chip by a pin is shown (`--uart-pin`); else all that the UART sends, on a pin or not.
     pub uart_pin_only: bool,
-    /// The sound converter's filter, its 27 coefficients (register 15).
+    /// The codec's filter, its 27 coefficients (register 15).
     pub(crate) filter: [u32; 27],
     /// The register just read is one whose read faults: vector 0x20 at the next instruction.
     pub(crate) no_register: bool,
-    /// The tearing event: which period of the panel's was seen last.
+    /// The TE event: which period of the panel's was seen last.
     pub(crate) te_epoch: u64,
-    /// The free counter (0x9900..0x9908): the count when it was last set or stopped, and the cycle it runs from, if it runs.
+    /// The free-running counter (0x9900..0x9908): the count when it was last set or stopped, and the cycle it runs from, if it runs.
     pub(crate) counter: (u32, Option<u64>),
 
     /// Refuses writes that could damage the camera (guard.rs).
@@ -437,7 +437,7 @@ pub struct Emu<H: Host> {
     /// which then behave exactly as the C emulator.
     pub(crate) stock: Option<Box<stock::Stock>>,
     pub(crate) mic: mic::Mic,
-    /// On-chip memory from SRAM_SIZE up to stock::EXTRA_END: the JPEG block's tables at 0x66000.
+    /// On-chip memory from SRAM_SIZE up to stock::EXTRA_END: the JPEG peripheral's tables at 0x66000.
     pub(crate) extra: Vec<u8>,
     /// With the `watch` feature: stores into [lo, hi) are logged once per PC.
     pub watch: (u32, u32),
@@ -486,8 +486,8 @@ impl<H: Host> Emu<H> {
             contents: None,
             memory: (0, 0, 0),
             ddr: boxed(0u8),
-            ram_started: true,
-            ram_delays_read: false,
+            psram_started: true,
+            psram_delays_read: false,
             factory_next: 0,
             sram: boxed(0u8),
             rom: boxed(0u8),
@@ -507,16 +507,16 @@ impl<H: Host> Emu<H> {
             base_ps: 0,
             base_cycles: 0,
             period_ps: 0,
-            pm: [0; 256],
-            pm_address: 0,
-            pm_out: 0,
-            pm_phase: 0,
+            pmic: [0; 256],
+            pmic_address: 0,
+            pmic_out: 0,
+            pmic_phase: 0,
             rtc: 0,
             alarm_at: 0,
             alarm_set: false,
             alarm_pending: false,
-            pm_ram: [0; 16],
-            pm_ram_at: 0,
+            pmic_ram: [0; 16],
+            pmic_ram_at: 0,
             key_wave: Vec::new(),
             adc_running: false,
             adc_start_ps: 0,
@@ -524,7 +524,7 @@ impl<H: Host> Emu<H> {
             lcd_flags: 0x10,
             dma_busy: false,
             dma_done_ps: 0,
-            packer_done_ps: None,
+            run_length_done_ps: None,
             rotation_done_ps: None,
             flash: None,
             flash_written: false,
@@ -601,7 +601,7 @@ impl<H: Host> Emu<H> {
     pub(crate) fn locate(&self, a: u32, n: u32, writing: bool) -> Option<(Region, usize)> {
         let o = a.wrapping_sub(DDR_BASE);
         if o < DDR_SIZE && n <= DDR_SIZE - o {
-            return self.ram_started.then_some((Region::Ddr, o as usize));
+            return self.psram_started.then_some((Region::Ddr, o as usize));
         }
         if a < SRAM_SIZE && n <= SRAM_SIZE - a {
             // Above the on-chip RAM nothing holds what is written but the USB controller's packets; it all reads 0 (what it reads on the camera

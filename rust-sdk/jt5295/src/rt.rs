@@ -22,7 +22,7 @@ core::arch::global_asm!(
     // every interrupt line masked: the stock firmware leaves 16, 23 and 26 on
     "l.ori r4, r0, 0x4800",
     "l.mtspr r4, r0, 0",
-    // The data cache, if it is on: written back, then dropped, 4 KB at a time, and off. The C start-up did the same (camera, 2026-12-24).
+    // The data cache, if it is on: written back, then invalidated, 4 KB at a time, and off. The C start-up did the same (camera, 2026-12-24).
     "l.ori r3, r0, 0x1800",
     "l.mfspr r4, r3, 0",
     "l.andi r5, r4, 1",
@@ -140,7 +140,7 @@ extern "C" fn rt_start() -> ! {
             if chip { "set up" } else { "not set up" },
             if power.alarm { "pending" } else { "not pending" }
         ),
-        None => println!("the power chip does not answer"),
+        None => println!("the PMIC does not answer"),
     }
     if let Some(crash) = exception::previous() {
         println!("previous run died in CPU exception {:#x} ({}): {crash:x?}", crash.vector, exception::name(crash.vector));

@@ -18,8 +18,8 @@ const FILTER: [u16; 27] = [
 /// Clock gates (0 lets the clock through), clock selection and divider, analog supplies and amplifier, with the bits that are the sound's.
 /// 886c bit 10 is the screen's reset: the stock firmware sets it here too, but it is not ours to put back.
 const SHARED: [(u32, u32); 6] =
-    [(0x8874, 0x02ff), (0x8870, u32::MAX), (0x886c, 0xc158_320f), (0x884c, 0x0f00_0000), (0x8848, 0x300), (0x8840, GATES)];
-const GATES: u32 = 1 << 24 | 1 << 30;
+    [(0x8874, 0x02ff), (0x8870, u32::MAX), (0x886c, 0xc158_320f), (0x884c, 0x0f00_0000), (0x8848, 0x300), (0x8840, CLOCK_GATES)];
+const CLOCK_GATES: u32 = 1 << 24 | 1 << 30;
 
 /// The shared registers as they were; `None` while the sound is off.
 static BEFORE: Global<Option<[u32; 6]>> = Global::new(None);
@@ -47,7 +47,7 @@ pub fn start() -> Result<(), NoAnswer> {
     spr::clear(0x4800, 1 << 6 | 1 << 18); // the interrupts of both stay masked
     spr::clear(0x8848, 0x300);
     spr::update(0x884c, 0x0f00_0000, 0x0b00_0000);
-    spr::clear(0x8840, GATES);
+    spr::clear(0x8840, CLOCK_GATES);
     spr::set(0x886c, 0x0158_360f);
     spr::write(0x8870, 0x124);
     spr::set(0x886c, 0x0158_260f);

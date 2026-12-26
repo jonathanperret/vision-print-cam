@@ -3,8 +3,8 @@
 export const KEY_NAMES = ["POWER", "UP", "SHUTTER", "BACK", "M", "PRINT", "DOWN"];
 export const STOP_NAMES = ["running", "the payload returned to the BootROM loader", "the image jumped to the BootROM loader entry",
     "execution entered the BootROM, and there is none", "CPU fault without a handler", "watchdog reset requested",
-    "power-off sequence sent to the PM chip", "quit", "the watchdog expired: the camera would restart here",
-    "the emulator refused a write that could damage the camera", "the CPU went to run code in the RAM chip, which nothing has started",
+    "power-off sequence sent to the PMIC", "quit", "the watchdog expired: the camera would restart here",
+    "the emulator refused a write that could damage the camera", "the CPU went to run code in the PSRAM, which nothing has started",
     "the CPU stopped, as the camera's does until its watchdog restarts it"];
 export const VIEW_W = 320, VIEW_H = 240, PAPER_DOTS = 384;
 
@@ -58,7 +58,7 @@ export class Vpc {
         const failed = this.x.vpc_set_lab(p, t.length); this.x.vpc_free(p, t.length);
         if (failed) throw new Error(this.decoder.decode(this.bytes(this.x.vpc_message_ptr(), this.x.vpc_message_len()).slice()));
     }
-    /** The capture block's scene: 640 x 480 bytes of luma (lab.rs; only with DVP in the bench models). */
+    /** The sensor input's scene: 640 x 480 bytes of luma (lab.rs; only with DVP in the bench models). */
     setScene(luma) { const p = this.give(luma); const failed = this.x.vpc_set_scene(p, luma.length); this.x.vpc_free(p, luma.length); return !failed; }
     /** The same for the selfie lens alone; null: it sees the other lens's scene again. */
     setSelfie(luma) {

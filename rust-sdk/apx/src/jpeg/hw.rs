@@ -1,4 +1,4 @@
-//! The JPEG block at 0xc000..0xc148, decoding and encoding, polled. The registers and their values are those this
+//! The JPEG peripheral at 0xc000..0xc148, decoding and encoding, polled. The registers and their values are those this
 //! camera's firmware writes (decoder 0x02031c80..0x02032570; encoder 0x02032574..0x02032b24, called by its photo
 //! encode task 0x02049b14 and 0x0203f0c4; tables copied to 0x66000 by 0x0202c87c). Interrupt 22 stays masked. No pin is involved.
 use super::{JpegError, WORK_BYTES, blit::Strip, parse::Header};
@@ -67,7 +67,7 @@ fn finish(encoding: bool) -> Result<(), JpegError> {
 }
 
 fn sram8(at: u32, v: u8) {
-    // SAFETY: the JPEG block's table memory, on the chip.
+    // SAFETY: the JPEG peripheral's table memory, on the chip.
     unsafe { core::ptr::write_volatile(at as *mut u8, v) }
 }
 fn sram16(at: u32, v: u16) {
@@ -103,7 +103,7 @@ pub(super) fn decode<'a>(h: &Header, input: &mut [u8], len: usize, work: &'a mut
     if bytes > WORK_BYTES || len + 64 > input.len() || data >= len || width < 2 || height < 2 || width > h.width as usize || height > h.height as usize {
         return Err(JpegError::TooBig);
     }
-    // The block is given no length: the data must end in an EOI, with nothing but restart markers before it.
+    // The peripheral is given no length: the data must end in an EOI, with nothing but restart markers before it.
     let mut at = data;
     loop {
         match input[at..len].iter().position(|&b| b == 0xff) {
@@ -123,7 +123,7 @@ pub(super) fn decode<'a>(h: &Header, input: &mut [u8], len: usize, work: &'a mut
     input[len..len + 64].fill(0);
 
     start_engine();
-    // The block has two quantizers.
+    // The peripheral has two quantizers.
     let tables: [usize; 3] = core::array::from_fn(|i| h.comp[i].q as usize);
     let first = tables[0];
     let second = tables[1..].iter().copied().find(|&t| h.quant[t] != h.quant[first]).unwrap_or(first);

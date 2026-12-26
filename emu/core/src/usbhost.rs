@@ -420,7 +420,7 @@ impl<H: Host> Emu<H> {
     }
 
     fn usb_step(&mut self, u: &mut UsbHost) {
-        if u.power & 0x40 == 0 || !self.clocked(crate::wiring::Block::Usb) {
+        if u.power & 0x40 == 0 || !self.clocked(crate::wiring::Peripheral::Usb) {
             return;
         }
         u.wait += 1;

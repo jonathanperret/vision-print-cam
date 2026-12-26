@@ -81,7 +81,7 @@ fn live(n: usize) -> *mut LiveBuf {
 static TAKEN: AtomicBool = AtomicBool::new(false);
 static CAPTURING: AtomicBool = AtomicBool::new(false);
 
-/// Whether the capture block is writing pictures into memory. The printer refuses to start while it is.
+/// Whether the sensor input is writing pictures into memory. The printer refuses to start while it is.
 pub fn capturing() -> bool {
     CAPTURING.load(Ordering::Relaxed)
 }
@@ -187,7 +187,7 @@ impl Camera {
     pub fn pictures(&self) -> u32 {
         self.pictures
     }
-    /// Error events of the capture block since the `Camera` was taken.
+    /// Error events of the sensor input since the `Camera` was taken.
     pub fn errors(&self) -> u32 {
         self.errors
     }
@@ -402,7 +402,7 @@ impl Camera {
     }
     /// Stock 0x0202feb0(0): nothing writes into memory from here on.
     fn capture_off(&mut self) {
-        capture::gate_on();
+        capture::clock_on();
         capture::disable();
         capture::scaled_off();
         self.armed = None;

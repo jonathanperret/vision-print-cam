@@ -66,8 +66,8 @@ struct Entry {
 }
 #[derive(Default)]
 pub struct Stock {
-    /// When selector 0 (SPR 0x8868 bit 5), the image sensors' supply, was switched on.
-    pub(crate) selector0_at: f64,
+    /// When supply output 0 (SPR 0x8868 bit 5), the image sensors' supply, was switched on.
+    pub(crate) supply0_at: f64,
     /// When the camera was switched on, and whether the log has said that the supplies were not secured.
     pub(crate) on_since: f64,
     pub(crate) supplies_said: bool,
@@ -77,7 +77,7 @@ pub struct Stock {
     i2c: I2c,
     /// SD controller status bits as the emulator raises them (0x9880 bits 16, 17).
     sd_status: u32,
-    /// When the panel's next tearing-effect pulse is due.
+    /// When the panel's next TE pulse is due.
     next_te_ps: u64,
     /// Interrupts delivered, by line.
     pub irq_count: [u64; 32],
@@ -97,13 +97,13 @@ impl Stock {
 impl<H: Host> Emu<H> {
     /// Power-on: the CPU at its reset address, in the BootROM, which looks for something to start (the flash, the flash on other pins, the card)
     /// and ends in its USB loader. Registers zero (INVENTED: most reset values are unknown), on-chip RAM zero,
-    /// the PM chip as after a power-off (0x40 = 02, 0x44 = 10: re/soc/spi-boot-recovery.md; the bits the stock firmware sets
+    /// the PMIC as after a power-off (0x40 = 02, 0x44 = 10: re/soc/spi-boot-recovery.md; the bits the stock firmware sets
     /// at its start, 0x54 bit 5, 0x58 bit 3 and 0x5a bit 3, clear: INFERRED). The CPU's clock then is INVENTED: 96 MHz, whatever the BootROM
     /// does to 0x8848 and 0x8850.
     pub fn stock_reset(&mut self) {
         self.sprv.fill(0);
         self.factory_next = 0;
-        self.ram_delays_read = false;
+        self.psram_delays_read = false;
         // Read on the camera from a program in RAM (re/bootrom-hidden.md): the start-up then takes the pins PA2, PA3 for 0, which leaves out the
         // sources 9 to 6. The BootROM clears bit 15 of 0x8878 itself: what it is before that is not known, but 0x8808 = 0 gives the same.
         self.sprv[0x8878] = 0x7fff;
@@ -114,13 +114,13 @@ impl<H: Host> Emu<H> {
             self.sprv[a as usize] = b; // --spr: what a register holds at power-on is mostly not known
         }
         self.sram.fill(0);
-        (self.pm[0x40], self.pm[0x44]) = (0x02, 0x10);
-        self.pm[0x54] &= !0x20;
-        self.pm[0x58] &= !0x08;
-        self.pm[0x5a] &= !0x08;
+        (self.pmic[0x40], self.pmic[0x44]) = (0x02, 0x10);
+        self.pmic[0x54] &= !0x20;
+        self.pmic[0x58] &= !0x08;
+        self.pmic[0x5a] &= !0x08;
         if self.lab_options().is_some_and(|o| o.alarm_wake) {
-            self.pm[0x58] |= 0x21;
-            self.pm_ram[4..8].copy_from_slice(b"RTCA");
+            self.pmic[0x58] |= 0x21;
+            self.pmic_ram[4..8].copy_from_slice(b"RTCA");
             self.rtc = 851_428_800; // the clock as for a launch: 24 December 2026, 12:00
             self.alarm_pending = true;
         }
@@ -128,12 +128,12 @@ impl<H: Host> Emu<H> {
             self.enable_cache_contents(); // empty after a reset: **inferred**
         }
         self.rom_exec = true;
-        // The RAM chip does not answer until its controller is started, which the bootstrap in the flash does (soc.rs, `ram_control`).
-        self.ram_started = false;
+        // The PSRAM does not answer until its controller is started, which the bootstrap in the flash does (soc.rs, `psram_control`).
+        self.psram_started = false;
         self.filter = [0; 27];
         self.stock = Some(Box::new(Stock { on_since: self.now(), ..Stock::default() }));
         // On-chip memory above the 64 KiB the RAM launches use: the application copies a 796-byte table to
-        // 0x00066400 (0x02031f28, next to its set-up of the 0xc000 block). INVENTED: plain RAM up to 0x80000; what
+        // 0x00066400 (0x02031f28, next to its set-up of the JPEG peripheral (0xc000)). INVENTED: plain RAM up to 0x80000; what
         // really lives there (more SRAM, or a hardware table) is unknown.
         self.extra.fill(0);
         self.r = [0; 32];
@@ -154,15 +154,15 @@ impl<H: Host> Emu<H> {
     }
 
     /// The restart a program asks the watchdog for: the power-on again, through the BootROM, with what a reset is taken to leave: the RAM and
-    /// the on-chip RAM, the power chip, the card. **INVENTED** that they are kept; the time goes on.
+    /// the on-chip RAM, the PMIC, the card. **INVENTED** that they are kept; the time goes on.
     pub fn watchdog_restart(&mut self) {
-        let (sram, pm) = (self.sram.clone(), self.pm);
+        let (sram, pmic) = (self.sram.clone(), self.pmic);
         self.set_cpu_hz(96_000_000);
         self.stock_reset();
-        (self.sram, self.pm) = (sram, pm);
-        self.pm_phase = 0;
-        self.icache.drop_all();
-        self.dcache.drop_all();
+        (self.sram, self.pmic) = (sram, pmic);
+        self.pmic_phase = 0;
+        self.icache.invalidate_all();
+        self.dcache.invalidate_all();
     }
 }
 
@@ -240,7 +240,7 @@ impl<H: Host> Emu<H> {
                 }
                 if v & 2 != 0 && !self.dma_busy {
                     // 0xc800 bit 1 = "something new to show": the driver sets it after every change (0x0202e26c) and its
-                    // tearing-effect handler starts a frame only when it is set (0x02033a60, 0x0202e290). INVENTED: starting the
+                    // TE handler starts a frame only when it is set (0x02033a60, 0x0202e290). INVENTED: starting the
                     // frame clears it, and a start while a frame is being sent does nothing. Without this each pulse restarted the
                     // frame before its end, and the frame-done callback, which moves on to the next queued picture
                     // (0x02033a20), never ran.
@@ -442,7 +442,7 @@ impl<H: Host> Emu<H> {
             0x898c => {
                 // bit 31 starts a job (0x0202dd60) and reads as "busy" (0x0202dc0c)
                 self.sprv[0x898c] = v & 0x7fff_ffff;
-                if v & 0x8000_0000 != 0 && self.clocked(crate::wiring::Block::Rotation) {
+                if v & 0x8000_0000 != 0 && self.clocked(crate::wiring::Peripheral::Rotation) {
                     self.rotate();
                 }
             }
@@ -521,7 +521,7 @@ impl<H: Host> Emu<H> {
         if self.sprv[0xc040] & 0xfff != 0 {
             lines |= 1 << 22; // JPEG decoder (handler 0x02032320)
         }
-        // Capture block (0xb000..): the handler 0x0202efa8 (vector table entry 14) serves the event bits 0..9 of 0xb00c
+        // Sensor input (0xb000..): the handler 0x0202efa8 (vector table entry 14) serves the event bits 0..9 of 0xb00c
         // (acknowledged by writing the bit back) and 0xb00c bit 15. Wired from reading the handler; only the bench's
         // capture model (--dvp) ever raises the bits: INVENTED events, see lab.rs.
         if self.lab_has_dvp() && self.sprv[0xb00c] & 0x83ff != 0 {
@@ -531,20 +531,20 @@ impl<H: Host> Emu<H> {
         if self.sprv[0x89a8] & 1 != 0 {
             lines |= 1 << 23; // rotation engine done (handler 0x0202dde4)
         }
-        self.packer_poll();
+        self.run_length_poll();
         if self.sprv[0xd014] & 3 != 0 {
-            lines |= 1 << 27; // the packer at 0xd000
+            lines |= 1 << 27; // the run-length encoder at 0xd000
         }
         // LCD (the handler 0x020307d8 serves 0xa804 bits 0..3 and 7; soc.rs sets bit 3 when a frame is sent).
-        // Bit 4 is the panel's tearing-effect pulse, served when 0xa804 bit 20 enables it (0x020308f0); the stock
+        // Bit 4 is the panel's TE pulse, served when 0xa804 bit 20 enables it (0x020308f0); the stock
         // firmware starts each frame from it (callback 0x02033a60, set up at 0x02034d70 when the panel record at
         // flash 0x7e600 asks for TE mode). The period is the one measured on the camera (AGENTS.md: 624/32768 s).
         self.lcd_poll();
-        let (now, tearing) = (self.now_ps(), self.tearing_on());
+        let (now, te) = (self.now_ps(), self.te_on());
         if let Some(st) = &mut self.stock {
             if now >= st.next_te_ps {
                 st.next_te_ps = now + 624 * crate::TICK_PS;
-                self.lcd_flags |= if tearing { 0x10 } else { 0 };
+                self.lcd_flags |= if te { 0x10 } else { 0 };
             }
         }
         if self.lcd_flags & 0x8f != 0 || (self.lcd_flags & 0x10 != 0 && self.sprv[0xa804] & 0x10_0000 != 0) {

@@ -309,7 +309,7 @@ fn call(address: u32, body: &mut [u8]) -> Result<usize, u32> {
     let at = if carried { body[VALUES..].as_ptr() as u32 } else { address };
     // what the computer wrote is still in the data cache, wherever it wrote it
     cache::clean(cache::RAM, (cache::RAM_END - cache::RAM) as usize);
-    cache::drop_code();
+    cache::invalidate_code();
     // SAFETY: none: the computer answers for the address, as it does for what it writes to memory.
     let routine: extern "C" fn(u32, u32, u32, u32, u32, u32) -> u32 = unsafe { ::core::mem::transmute(at as usize) };
     let result = routine(r[0], r[1], r[2], r[3], r[4], r[5]);

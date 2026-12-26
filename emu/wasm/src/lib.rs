@@ -322,7 +322,7 @@ pub unsafe extern "C" fn vpc_set_lab(text: *const u8, length: usize) -> i32 {
         }
     }
 }
-/// The capture block's scene (lab.rs, with DVP on): 640 x 480 bytes of luma, replacing the previous one; the page feeds
+/// The sensor input's scene (lab.rs, with DVP on): 640 x 480 bytes of luma, replacing the previous one; the page feeds
 /// it from the computer's camera or a still picture. 0 when taken, 1 without the bench models or with another size.
 #[no_mangle]
 pub unsafe extern "C" fn vpc_set_scene(pointer: *const u8, length: usize) -> i32 {

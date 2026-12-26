@@ -1,4 +1,4 @@
-//! The date and time: a count of seconds since 2000 in the power chip, which keeps going when the camera is off, as this camera's
+//! The date and time: a count of seconds since 2000 in the PMIC, which keeps going when the camera is off, as this camera's
 //! stock firmware keeps it (read 0x0202acac, set 0x0202ad00, through 0x0202a854 and 0x0202a8dc). Feature `clock`. Read on the camera
 //! (2026-12-24, never set: 13 June 2000, the count had run for months through power-offs); setting it: emulator only.
 //!
@@ -6,7 +6,7 @@
 //! [`now`] gives nothing.
 //!
 //! The only writes to the chip here are the count and those four bytes: none of its supply registers.
-use jt5295::pm;
+use jt5295::pmic;
 
 const READ_COUNT: u8 = 0xe0;
 const SET_COUNT: u8 = 0xf0;
@@ -66,13 +66,13 @@ fn year_is_leap(year: u16) -> u32 {
 /// The date and time, if the clock was ever set.
 pub fn now() -> Option<DateTime> {
     let mut marker = [0; 4];
-    pm::command(&[READ_MEMORY, MARKER_AT], &mut marker)?;
+    pmic::command(&[READ_MEMORY, MARKER_AT], &mut marker)?;
     // the last byte reads 'A' when the stock firmware was woken by the clock
     if marker[..3] != MARKER[..3] {
         return None;
     }
     let mut count = [0; 4];
-    pm::command(&[READ_COUNT], &mut count)?;
+    pmic::command(&[READ_COUNT], &mut count)?;
     Some(DateTime::from_seconds(u32::from_be_bytes(count)))
 }
 
@@ -85,7 +85,7 @@ pub fn set_time(t: DateTime) -> bool {
     }
     let [a, b, c, d] = t.seconds().to_be_bytes();
     let [m0, m1, m2, m3] = MARKER;
-    pm::command(&[SET_COUNT, a, b, c, d], &mut [])
-        .and_then(|()| pm::command(&[WRITE_MEMORY, MARKER_AT, m0, m1, m2, m3], &mut []))
+    pmic::command(&[SET_COUNT, a, b, c, d], &mut [])
+        .and_then(|()| pmic::command(&[WRITE_MEMORY, MARKER_AT, m0, m1, m2, m3], &mut []))
         .is_some()
 }

@@ -1,4 +1,4 @@
-//! Capture side: the SoC's sensor input block (0xb000..0xb1e8), its clock gate (0x8840 bit 27) and interrupt 14's mask bit
+//! Capture side: the SoC's sensor input (0xb000..0xb1e8), its clock gate (0x8840 bit 27) and interrupt 14's mask bit
 //! (0x4800 bit 14), as the stock firmware drives them (the stock routine is named at each function). No pin register here.
 //! Interrupt 14 stays masked; the status is polled.
 use crate::spr::{clear, read, set, write};
@@ -19,7 +19,7 @@ pub fn snapshot() -> [u32; 17] {
 
 /// Stock 0x0202f40c..0x0202f414: clear 0x8840 bit 27.
 #[inline(never)]
-pub fn gate_on() {
+pub fn clock_on() {
     service::on_stop(stop);
     clear(0x8840, 0x0800_0000);
 }
@@ -48,7 +48,7 @@ pub fn scaled_off() {
 /// Stock 0x0203a528 for the ID 39 config, then 0x0202f370.
 #[inline(never)]
 pub fn dvp_setup_id39() {
-    gate_on();
+    clock_on();
     write(0xb000, 0);
     clear(0xb000, 6);
     set(0xb000, 4);
@@ -69,7 +69,7 @@ pub fn dvp_setup_id39() {
 /// within about 60 ms.
 ///
 /// # Safety
-/// Once [`enable`]d, the capture block writes a picture at these addresses: `pitch * height` bytes of luma, half as many of chroma, on
+/// Once [`enable`]d, the sensor input writes a picture at these addresses: `pitch * height` bytes of luma, half as many of chroma, on
 /// cache line boundaries, that nothing else uses until [`disable`].
 #[inline(never)]
 pub unsafe fn scaled_start(luma: *mut u8, chroma: *mut u8, width: u32, height: u32, pitch: u32) -> bool {

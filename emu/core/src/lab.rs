@@ -12,10 +12,10 @@
 //! * I2C controller and devices: INVENTED. The controller behaviour is a guess that fits the stock transfer code
 //!   (0x0202b68c..0x0202b7d4); the simple device answers one register; the two "ID 39" sensors (page register fd,
 //!   power-downs PD1 and 0x8868 bit 12 as re/sensor/notes.md reads them) only exercise an image's code paths;
-//! * capture block (0xb000..): INVENTED frames of a test pattern written as NV21 where the image asks, or of a scene picture
+//! * sensor input (0xb000..): INVENTED frames of a test pattern written as NV21 where the image asks, or of a scene picture
 //!   given by the user (`scene`: 640 x 480 luma, box-averaged to the size the image asks, grey chroma, or the chroma of
 //!   a colour PPM, `scene_vu`, nearest sample);
-//! * panel tearing-effect line: INVENTED, a804 bit 4 raised once per period while a800 bit 5 is set;
+//! * panel TE (tearing-effect) line: INVENTED, a804 bit 4 raised once per period while a800 bit 5 is set;
 //! * thermal head and paper: INVENTED. No datasheet of this head is known. It is the usual 384-dot interface as
 //!   the stock driver (0x0204ab68) drives it: a 384-stage shift register clocked by PD13 (0x800c bit 13), data PD15
 //!   (bit 15) taken at each rising clock edge, the new bit entering stage 0; a latch copying the shift register to
@@ -85,7 +85,7 @@ pub struct LabOptions {
     pub dvp: bool,
     pub dvp_ms: f64,
     pub dvp_stall: u64,
-    /// Tearing-effect period in milliseconds, 0 = no TE line (the plain emulator's behaviour).
+    /// TE period in milliseconds, 0 = no TE line (the plain emulator's behaviour).
     pub te_ms: f64,
     /// A 640 x 480 luma picture the capture model sends instead of its test pattern (None: the test pattern).
     pub scene: Option<Vec<u8>>,
@@ -384,7 +384,7 @@ impl<H: Host> Emu<H> {
             lab.sd = Some(Box::new(Sd::new(image, lab.opt.sd_old)));
         }
     }
-    /// Replaces the capture block's scene picture (640 x 480 luma) while the image runs: the next frame is made from it.
+    /// Replaces the sensor input's scene picture (640 x 480 luma) while the image runs: the next frame is made from it.
     pub fn set_scene(&mut self, luma: &[u8]) {
         if let Some(lab) = self.lab.as_mut() {
             if luma.len() == 640 * 480 {
@@ -486,7 +486,7 @@ impl<H: Host> Emu<H> {
         if s == 0x8868 && v & !old & 0x20 != 0 {
             let now = self.now();
             if let Some(stock) = self.stock.as_mut() {
-                stock.selector0_at = now;
+                stock.supply0_at = now;
             }
         }
         if lab.opt.write_trace {
@@ -521,7 +521,7 @@ impl<H: Host> Emu<H> {
 
     /// TE line, from lcd_poll.
     pub(crate) fn lab_lcd_poll(&mut self) {
-        let (now, on) = (self.now_ps(), self.tearing_on());
+        let (now, on) = (self.now_ps(), self.te_on());
         let Some(lab) = self.lab.as_mut() else { return };
         if on && lab.opt.te_ms > 0.0 && self.sprv[0xa800] & 0x20 != 0 {
             let epoch = now / (lab.opt.te_ms * 1e9) as u64;
@@ -531,7 +531,7 @@ impl<H: Host> Emu<H> {
             }
         }
     }
-    /// The tearing event was acknowledged: the pulses up to now are done with.
+    /// The TE event was acknowledged: the pulses up to now are done with.
     pub(crate) fn lab_te_seen(&mut self) {
         let now = self.now_ps();
         if let Some(lab) = self.lab.as_mut().filter(|l| l.opt.te_ms > 0.0) {
@@ -695,26 +695,26 @@ impl<H: Host> Emu<H> {
     }
 
     // ---- I2C controller (0x9090..0x90a4) and the invented devices
-    /// The supply the stock firmware switches on first thing (0x0202af3c: PM 0x58 bit 3, then PM 0x40 bit 4). That the sensors hang on
+    /// The supply the stock firmware switches on first thing (0x0202af3c: PMIC 0x58 bit 3, then PMIC 0x40 bit 4). That the sensors hang on
     /// it is INFERRED: Julien Dorra's program found its sensors dead when started from the flash without it (2026-12-23), and worked in
     /// RAM, where the stock firmware has already switched it on. Which of the two bits feeds them is unknown: both are asked for.
-    fn sensor_pm_on(&self) -> bool {
-        self.pm[0x58] & 0x08 != 0 && self.pm[0x40] & 0x10 != 0
+    fn sensor_pmic_on(&self) -> bool {
+        self.pmic[0x58] & 0x08 != 0 && self.pmic[0x40] & 0x10 != 0
     }
-    /// In stock mode also require selector 0 (re/sensor/sensorid.md, point 6). A flash image that passed
-    /// the PM check in the emulator failed on a 211646 until it enabled selector 0 and waited before probing.
+    /// In stock mode also require supply output 0 (re/sensor/sensorid.md, point 6). A flash image that passed
+    /// the PMIC check in the emulator failed on a 211646 until it enabled supply output 0 and waited before probing.
     /// This is inferred. That program waits 525 ms, which works on the camera; that a sensor asked before 500 ms does not answer is
     /// **invented**, to catch a program that does not wait. RAM launches can omit the SPR preset.
     fn sensor_supply(&self) -> bool {
-        self.sensor_pm_on() && self.stock.as_ref().is_none_or(|s| self.sprv[0x8868] & 0x20 != 0 && self.now() - s.selector0_at >= 0.5)
+        self.sensor_pmic_on() && self.stock.as_ref().is_none_or(|s| self.sprv[0x8868] & 0x20 != 0 && self.now() - s.supply0_at >= 0.5)
     }
     /// Says so once when an image addresses a sensor (0x42) that has no supply.
     fn sensor_unsupplied(&mut self, byte: u32) {
         if byte & 0xfe == 0x42 && !self.sensor_supply() && self.log_once(62, 0) {
-            if !self.sensor_pm_on() {
-                elog!(self, "sensor addressed before its supply is on (PM 0x58 bit 3 and 0x40 bit 4, apx_power_domain_enable): no answer");
+            if !self.sensor_pmic_on() {
+                elog!(self, "sensor addressed before its supply is on (PMIC 0x58 bit 3 and 0x40 bit 4, apx_power_domain_enable): no answer");
             } else {
-                elog!(self, "sensor addressed before selector 0 (SPR 0x8868 bit 5) has been on for 500 ms: no answer");
+                elog!(self, "sensor addressed before supply output 0 (SPR 0x8868 bit 5) has been on for 500 ms: no answer");
             }
         }
     }
@@ -845,14 +845,14 @@ impl<H: Host> Emu<H> {
         }
         all
     }
-    /// The capture block's clock (gate 27), the sensor's clock on PD10 (selector 15 = 2) and its data pins PD2..9, 11, 12, 14, the block's and
+    /// The sensor input's clock (clock gate 27), the sensor's clock on PD10 (pin mux 15 = 2) and its data pins PD2..9, 11, 12, 14, the peripheral's and
     /// inputs, as the stock firmware (0x0202f3d8, 0x0202f3e8) and our driver set them.
     fn capture_wired(&mut self) -> bool {
         const PINS: u32 = 0x5bfc;
-        if self.sprv[0xb000] & 1 != 0 && !self.clocked(crate::wiring::Block::Capture) {
+        if self.sprv[0xb000] & 1 != 0 && !self.clocked(crate::wiring::Peripheral::Capture) {
             return false;
         }
-        let wired = self.clock_runs(crate::wiring::Block::Capture) && self.sprv[0x8348] >> 10 & 3 == 2 && self.sprv[0x810c] & PINS == PINS && self.sprv[0x804c] & PINS == PINS;
+        let wired = self.clock_runs(crate::wiring::Peripheral::Capture) && self.sprv[0x8348] >> 10 & 3 == 2 && self.sprv[0x810c] & PINS == PINS && self.sprv[0x804c] & PINS == PINS;
         if !wired && self.sprv[0xb000] & 1 != 0 && self.log_once(75, 0) {
             elog!(self, "capture: on, but the sensor's clock or data pins are not set up (8348 bits 11:10 = {}, 810c = {:04x}, 804c = {:04x}; wanted 2, and {:04x} in both): no pictures",
                 self.sprv[0x8348] >> 10 & 3, self.sprv[0x810c], self.sprv[0x804c], PINS);
@@ -860,7 +860,7 @@ impl<H: Host> Emu<H> {
         wired
     }
 
-    // ---- capture block (0xb000..): frames of a test pattern
+    // ---- sensor input (0xb000..): frames of a test pattern
     fn dvp_frame_write(&mut self, lab: &Lab, s: usize) {
         let w = self.sprv[0xb180] & 0xffff;
         let h = self.sprv[0xb180] >> 16;
@@ -995,7 +995,7 @@ impl<H: Host> Emu<H> {
             }
             if self.sprv[0xb008] & 0x80000 != 0 {
                 // The window is taken at a frame's start, when 0xb008 bit 19 asks for it (stock 0x0202fb84). **Invented**: also while the
-                // block is not yet running (bit 0 of 0xb000), which is when the documented start waits for the bit.
+                // peripheral is not yet running (bit 0 of 0xb000), which is when the documented start waits for the bit.
                 lab.dvp_window = (self.sprv[0xb030], self.sprv[0xb034]);
                 self.sprv[0xb008] &= !0x80000;
             }
@@ -1194,7 +1194,7 @@ impl<H: Host> Emu<H> {
     pub(crate) fn lab_has_sensors(&self) -> bool {
         self.lab.as_ref().map_or(false, |l| l.opt.sensors)
     }
-    /// True when `--dvp` gave the bench's capture block.
+    /// True when `--dvp` gave the bench's sensor input.
     pub(crate) fn lab_has_dvp(&self) -> bool {
         self.lab.as_ref().map_or(false, |l| l.opt.dvp)
     }
@@ -1259,7 +1259,7 @@ impl<H: Host> Emu<H> {
         let out = self.sd_out(lab);
         let (now, busy, stall) = (self.now(), lab.opt.sd_busy * 1e-6, lab.opt.sd_stall * 1e-3);
         // the controller's clock, and the card's three lines its own (wiring.rs)
-        let gate_on = self.clocked(crate::wiring::Block::Sd) && self.routed_or_said(&crate::wiring::SD_PINS);
+        let connected = self.clocked(crate::wiring::Peripheral::Sd) && self.routed_or_said(&crate::wiring::SD_PINS);
         let sd = lab.sd.as_mut().unwrap();
         let index = sd.command & 0x3f;
         let arg = sd.argument;
@@ -1270,7 +1270,7 @@ impl<H: Host> Emu<H> {
         sd.status &= !(SD_CMD_DONE | SD_NO_REPLY);
         // Some(reply), or None: the card does not answer
         let mut long: Option<[u8; 16]> = None;
-        let reply: Option<u32> = if out || !gate_on || sd.control & 1 == 0 {
+        let reply: Option<u32> = if out || !connected || sd.control & 1 == 0 {
             None
         } else if app {
             match index {
@@ -1558,18 +1558,18 @@ fn sensor_supply_on_flash_boot() {
     e.stock_reset();
     route(&mut e);
     e.spr_write(0x8868, 0x1030);
-    assert_eq!(probe(&mut e), None); // selector alone is insufficient
-    e.pm[0x58] |= 0x08;
-    e.pm[0x40] |= 0x10;
+    assert_eq!(probe(&mut e), None); // supply output 0 alone is insufficient
+    e.pmic[0x58] |= 0x08;
+    e.pmic[0x40] |= 0x10;
     e.spr_write(0x8868, 0x1000);
-    assert_eq!(probe(&mut e), None); // PM alone is insufficient
+    assert_eq!(probe(&mut e), None); // PMIC alone is insufficient
     e.spr_write(0x8868, 0x1030);
     assert_eq!(probe(&mut e), None); // not at once
-    e.stock.as_mut().unwrap().selector0_at = -1.0;
+    e.stock.as_mut().unwrap().supply0_at = -1.0;
     assert_eq!(probe(&mut e), Some(0x39));
     e.spr_write(0x804c, 0);
     e.spr_write(0x800c, 2); // sensor 0 asleep
-    e.spr_write(0x8868, 0x2e); // sensor 1 awake, selector 0 still on
+    e.spr_write(0x8868, 0x2e); // sensor 1 awake, supply output 0 still on
     assert_eq!(probe(&mut e), Some(0x39));
     e.spr_write(0x8868, 0x0e);
     assert_eq!(probe(&mut e), None);

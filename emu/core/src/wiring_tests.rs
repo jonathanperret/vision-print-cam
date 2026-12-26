@@ -1,4 +1,4 @@
-//! What a block needs before it works (wiring.rs), the RAM chip's start, the copy channels, the CPU's odd cases and the other points raised
+//! What a peripheral needs before it works (wiring.rs), the PSRAM's start, the DMA copy channels, the CPU's odd cases and the other points raised
 //! by programs written from the hardware reference alone (hardware-reference-feedback.md, 2026-12-26).
 extern crate std;
 use crate::lab::LabOptions;
@@ -76,10 +76,10 @@ fn program(code: &[u32]) -> Emu<Heard> {
     e
 }
 
-// ---- the memory copy channels
+// ---- the DMA copy channels
 
 #[test]
-fn a_copy_channel_copies_as_the_reference_says() {
+fn a_dma_copy_channel_copies_as_the_reference_says() {
     for base in [0x8900, 0x8910, 0x8920] {
         let mut e = launched();
         e.mem_mut(DDR_BASE + 0x1000, 8).unwrap().copy_from_slice(b"12345678");
@@ -105,7 +105,7 @@ fn a_copy_from_the_bootrom_never_ends() {
     assert_eq!((e.spr_read(0x8900) & 2, e.mem(DDR_BASE + 0x2000, 4).unwrap()), (0, &b"kept"[..]));
 }
 #[test]
-fn a_copy_channel_that_is_off_copies_nothing() {
+fn a_dma_copy_channel_that_is_off_copies_nothing() {
     let mut e = launched();
     e.mem_mut(DDR_BASE + 0x2000, 4).unwrap().copy_from_slice(b"kept");
     for (register, value) in [(0x8900, 8), (0x8904, DDR_BASE + 0x1000), (0x8908, DDR_BASE + 0x2000), (0x890c, 3)] {
@@ -124,7 +124,7 @@ fn send(e: &mut Emu<Heard>, text: &str) {
 }
 #[test]
 fn uart_text_with_no_pin_is_shown_and_said_to_have_none() {
-    // as our programs set it: the output's selector at 0
+    // as our programs set it: the output's pin mux at 0
     let mut e = launched();
     e.spr_write(0x8340, 0);
     send(&mut e, "hello\n");
@@ -137,7 +137,7 @@ fn uart_text_with_no_pin_can_be_hidden() {
     e.uart_pin_only = true;
     send(&mut e, "hidden\n");
     assert!(e.host.uart.is_empty());
-    // PA7: selector 2 = 6, and the pin the UART's
+    // PA7: pin mux 2 = 6, and the pin the UART's
     e.spr_write(0x8340, 6 << 5);
     e.spr_write(0x8100, e.spr_peek(0x8100) | 0x80);
     send(&mut e, "seen\n");
@@ -188,14 +188,14 @@ fn flash_id(e: &mut Emu<Heard>) -> Option<[u32; 3]> {
 fn the_flash_answers_when_clocked_and_routed() {
     let mut e = launched();
     assert_eq!(flash_id(&mut e), Some([0x5e, 0x40, 0x15]));
-    // its clock stopped, by either gate: no transfer ends
+    // its clock stopped, by either clock gate: no transfer ends
     for (register, bit) in [(0x8840, 1 << 20), (0x8844, 1 << 3)] {
         let mut e = launched();
         e.spr_write(register, e.spr_peek(register as u16) | bit);
         assert_eq!(flash_id(&mut e), None);
         assert!(said(&e, "the flash SPI is used with its clock stopped"));
     }
-    // its pins not routed, or not the block's: transfers end, and read ff
+    // its pins not routed, or not the peripheral's: transfers end, and read ff
     for (register, value) in [(0x8344, 0x0001_0000), (0x8100, 0x507)] {
         let mut e = launched();
         e.spr_write(register, value);
@@ -204,8 +204,8 @@ fn the_flash_answers_when_clocked_and_routed() {
     }
 }
 #[test]
-fn the_bootrom_reads_the_flash_with_the_gates_as_at_power_on() {
-    // the ROM never opens gate 20 nor bit 3 of 0x8844: closed at power-on, nothing starts from the flash
+fn the_bootrom_reads_the_flash_with_the_clock_gates_as_at_power_on() {
+    // the ROM never opens clock gate 20 nor bit 3 of 0x8844: closed at power-on, nothing starts from the flash
     let mut e = launched();
     e.load_rom(&file("dumps/bootrom.bin"));
     e.load_flash(&file("dumps/stock-flash.bin"));
@@ -217,7 +217,7 @@ fn the_bootrom_reads_the_flash_with_the_gates_as_at_power_on() {
     assert!(!e.host.uart.iter().any(|l| l == "pass"));
 }
 #[test]
-fn the_power_chip_needs_its_bus_clocked() {
+fn the_pmic_needs_its_bus_clocked() {
     let read = |e: &mut Emu<Heard>| {
         e.spr_write(0x88e0, e.spr_peek(0x88e0) | 0x100);
         e.spr_write(0x88ec, 0x54);
@@ -229,7 +229,7 @@ fn the_power_chip_needs_its_bus_clocked() {
     let mut e = launched();
     e.spr_write(0x8840, e.spr_peek(0x8840) | 1 << 17);
     assert_eq!(read(&mut e), 0);
-    assert!(said(&e, "the bus to the power chip is used with its clock stopped"));
+    assert!(said(&e, "the bus to the PMIC is used with its clock stopped"));
 }
 #[test]
 fn the_adc_converts_only_with_its_clock() {
@@ -254,11 +254,11 @@ fn the_panel_gets_bytes_only_through_routed_pins() {
             e.spr_write(0x8010, e.spr_peek(0x8010) & !4);
             e.spr_write(0xa858, command);
         }
-        e.tearing_on()
+        e.te_on()
     };
     let mut e = launched();
     assert!(commands(&mut e));
-    // selector 16 not the screen's; a data pin not the controller's; the controller's clock stopped
+    // pin mux 16 not the screen's; a data pin not the controller's; the controller's clock stopped
     for (register, value, what) in [(0x8348, 0x803, "the screen is used, but its pins"), (0x8108, 0xffdf, "the screen is used, but its pins"), (0x8840, 0x0200_8000, "the screen controller is used with its clock stopped")] {
         let mut e = launched();
         e.spr_write(register, value);
@@ -348,7 +348,7 @@ fn a_sector_goes_to_the_card_when_bit_5_of_the_events_says_send() {
     e.spr_write(0x9884, 1 << 15);
     let (image, written) = e.sd_image().unwrap();
     assert!(written && image[7 * 512..8 * 512].iter().all(|&b| b == 0x5a) && image[8 * 512] == 0);
-    // with bit 4 alone the block waits for data from the card, and nothing is sent: no end
+    // with bit 4 alone the controller waits for data from the card, and nothing is sent: no end
     card_command(&mut e, 24, 9, 1);
     e.spr_write(0x9890, from);
     e.spr_write(0x9884, 1 << 15);
@@ -360,7 +360,7 @@ fn a_sector_goes_to_the_card_when_bit_5_of_the_events_says_send() {
     assert!(e.sd_image().unwrap().0[9 * 512..10 * 512].iter().all(|&b| b == 0));
 }
 #[test]
-fn the_rotation_engine_and_the_packer_need_their_clocks() {
+fn the_rotation_engine_and_the_run_length_encoder_need_their_clocks() {
     let mut e = launched();
     e.spr_write(0x8844, 1 << 2 | 1 << 1);
     for (register, value) in [(0x89a0, 15 << 16 | 15), (0x8990, DDR_BASE + 0x1000), (0x8994, DDR_BASE + 0x2000), (0x8998, DDR_BASE + 0x3000), (0x899c, DDR_BASE + 0x4000), (0x89a4, 8 << 16 | 8), (0x898c, 0x8000_0001)] {
@@ -371,25 +371,25 @@ fn the_rotation_engine_and_the_packer_need_their_clocks() {
     }
     e.cycles += 14_400_000;
     assert_eq!((e.spr_read(0x89a8) & 1, e.spr_read(0xd014) & 3), (0, 0));
-    assert!(said(&e, "the rotation engine is used with its clock stopped") && said(&e, "the block at 0xd000 is used with its clock stopped"));
+    assert!(said(&e, "the rotation engine is used with its clock stopped") && said(&e, "the run-length encoder is used with its clock stopped"));
 }
 
-// ---- the RAM chip
+// ---- the PSRAM
 
 #[test]
-fn the_ram_chip_does_not_answer_until_it_is_started() {
+fn the_psram_does_not_answer_until_it_is_started() {
     let mut e = launched();
     e.load_rom(&file("dumps/bootrom.bin"));
     e.stock_reset();
     assert_eq!((e.spr_read(0xf860), e.mem(DDR_BASE, 4)), (0, None));
-    // from the on-chip RAM: store to the RAM chip, load it back, then go there
+    // from the on-chip RAM: store to the PSRAM, load it back, then go there
     let code = [movhi(3, 0x0200), ori(4, 0, 0x1234), sw(3, 4, 0), lwz(5, 3, 0), jr(3)];
     let bytes: Vec<u8> = code.iter().flat_map(|w| w.to_le_bytes()).collect();
     e.mem_mut(0x1000, bytes.len() as u32).unwrap().copy_from_slice(&bytes);
     e.pc = 0x1000;
     e.step_slice();
     assert_eq!((e.r[5], e.stop_reason, &e.ddr()[..4]), (0, STOP_NO_RAM, &[0u8; 4][..]));
-    assert!(said(&e, "the RAM chip is used") && said(&e, "which nothing has started"));
+    assert!(said(&e, "the PSRAM is used") && said(&e, "which nothing has started"));
     // the controller, held in reset, does not start; let go, it does
     e.spr_write(0xf800, 1);
     assert_eq!(e.spr_read(0xf860), 0);
@@ -406,7 +406,7 @@ fn the_ram_chip_does_not_answer_until_it_is_started() {
     assert!(e.spr_read(0xf860) == 3 && !said(&e, "without its delays"));
 }
 #[test]
-fn the_stock_bootstrap_starts_the_ram_chip_and_a_launch_inherits_it() {
+fn the_stock_bootstrap_starts_the_psram_and_a_launch_inherits_it() {
     let mut e = launched();
     assert!(e.mem(DDR_BASE, 4).is_some());
     e.load_rom(&file("dumps/bootrom.bin"));
@@ -416,7 +416,7 @@ fn the_stock_bootstrap_starts_the_ram_chip_and_a_launch_inherits_it() {
     for _ in 0..300 {
         e.step_slice();
     }
-    assert!(e.mem(DDR_BASE, 4).is_some() && said(&e, "the RAM chip is started") && e.stop_reason == RUNNING);
+    assert!(e.mem(DDR_BASE, 4).is_some() && said(&e, "the PSRAM is started") && e.stop_reason == RUNNING);
 }
 
 // ---- sound
@@ -452,7 +452,7 @@ fn sound_needs_the_filter_the_amplifier_and_the_clock() {
         e.spr_write(0x8874, 0x2bb);
         e.spr_write(0x8840, 0x0100_8000);
     });
-    assert!(!heard && said(&e, "the sound converter is used with its clock stopped"));
+    assert!(!heard && said(&e, "the codec is used with its clock stopped"));
 }
 #[test]
 fn a_start_from_the_flash_has_no_filter_and_a_launch_has_the_stock_one() {
@@ -465,9 +465,9 @@ fn a_start_from_the_flash_has_no_filter_and_a_launch_has_the_stock_one() {
 }
 #[test]
 fn the_microphone_records_only_with_its_clock() {
-    let record = |gates: u32| {
+    let record = |clock_gates: u32| {
         let mut e = launched();
-        e.spr_write(0x8840, gates);
+        e.spr_write(0x8840, clock_gates);
         e.mem_mut(DDR_BASE + 0x1000, 64).unwrap().fill(0);
         for (register, value) in [(0x9100, 0x0017_4000), (0x9108, DDR_BASE + 0x1000), (0x910c, 15), (0x9100, 0x0017_4004), (0x9100, 0x0017_400c), (0x9114, 0x8000_0000)] {
             e.spr_write(register, value);
@@ -622,10 +622,10 @@ fn an_interrupt_without_bit_14_of_spr_18_stops_the_camera() {
     assert!(said(&e, "bit 14 of SPR 0x18 clear"));
 }
 
-// ---- the free counter, the tearing event, the capture
+// ---- the free-running counter, the TE event, the capture
 
 #[test]
-fn the_free_counter_counts_the_cpus_clock() {
+fn the_free_running_counter_counts_the_cpus_clock() {
     let mut e = launched();
     e.spr_write(0x9900, 0);
     e.spr_write(0x9904, u32::MAX);
@@ -642,7 +642,7 @@ fn the_free_counter_counts_the_cpus_clock() {
     assert_eq!(e.spr_read(0x9908), 0);
 }
 #[test]
-fn the_tearing_event_comes_at_the_panels_period_without_an_option() {
+fn the_te_event_comes_at_the_panels_period_without_an_option() {
     let mut e = launched();
     e.panel_hw_reset();
     e.spr_write(0x8010, e.spr_peek(0x8010) & !4);
@@ -714,7 +714,7 @@ fn the_sensor_sends_pictures_once_its_timing_registers_are_set_and_the_latch_cle
     wait(&mut e);
     assert_ne!(e.spr_read(0xb008) & 0x8_0000, 0);
     assert!(said(&e, "timing registers"));
-    // the table's timing registers: the latch clears at the next frame's start, before the block runs
+    // the table's timing registers: the latch clears at the next frame's start, before the sensor input runs
     for (register, value) in [(0x09, 0x00), (0x0a, 0x80), (0x10, 0x07), (0x11, 0x04), (0x13, 0x37), (0x14, 0x01), (0x16, 0x01), (0x19, 0x22), (0x1c, 0x00), (0x1e, 0x58), (0x1f, 0x77), (0x20, 0x07), (0x24, 0x10), (0x25, 0x01), (0x27, 0x01), (0x29, 0x48)] {
         sensor_write(&mut e, register, value);
     }
@@ -747,14 +747,14 @@ fn a_refused_program_file_is_told_which_rule_it_breaks() {
     };
     // the first PT_LOAD is the second program header, at 52 + 32: p_vaddr at +8, p_paddr at +12
     let onchip = refusal(&|f| (f[84 + 8..84 + 12].fill(0), f[84 + 12..84 + 16].fill(0)).0);
-    assert!(onchip.contains("outside the RAM chip"), "{onchip}");
+    assert!(onchip.contains("outside the PSRAM"), "{onchip}");
     let shifted = refusal(&|f| (f[84 + 8] ^= 4, f[84 + 12] ^= 4).0);
     assert!(shifted.contains("modulo 512"), "{shifted}");
     let entry = refusal(&|f| f[24..28].copy_from_slice(&0x0230_0000u32.to_le_bytes()));
     assert!(entry.contains("entry address is not in"), "{entry}");
 }
 
-/// The sensors' bus is on PD13 and PD15 only when the selector says so and both pins are the block's: without, no byte is acknowledged.
+/// The sensors' bus is on PD13 and PD15 only when the pin mux says so and both pins are the peripheral's: without, no byte is acknowledged.
 #[test]
 fn the_i2c_bus_reaches_the_sensor_only_with_its_pins_routed() {
     let mut e = launched();
@@ -770,15 +770,15 @@ fn the_i2c_bus_reaches_the_sensor_only_with_its_pins_routed() {
     };
     e.spr_write(0x8348, 3);
     e.spr_write(0x810c, 0x2000);
-    assert_eq!(addressed(&mut e), 0x81, "PD15 is not the block's");
-    assert!(said(&e, "the I2C bus is used, but its pins are not given to the block"));
+    assert_eq!(addressed(&mut e), 0x81, "PD15 is not the peripheral's");
+    assert!(said(&e, "the I2C bus is used, but its pins are not given to the peripheral"));
     e.spr_write(0x810c, 0xa000);
     assert_eq!(addressed(&mut e), 1);
     e.spr_write(0x8348, 0);
-    assert_eq!(addressed(&mut e), 0x81, "the selector");
+    assert_eq!(addressed(&mut e), 0x81, "the pin mux");
 }
 
-/// Buffers off the multiples the reference gives: the blocks work all the same, and the log says so.
+/// Buffers off the multiples the reference gives: the peripherals work all the same, and the log says so.
 #[test]
 fn a_buffer_off_its_multiple_is_said_and_used() {
     let mut e = launched();

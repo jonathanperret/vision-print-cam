@@ -141,8 +141,8 @@ fn usage() -> ! {
          \x20 --i2c W:R:V           an invented I2C device at write address W answering V for register R [VPCEMU_I2C]\n\
          \x20 --sensors             two invented ID 39 sensors at I2C 42 [VPCEMU_SENSOR=1]\n\
          \x20 --sensor-log FILE     the register writes they receive [VPCEMU_SENSOR_LOG]\n\
-         \x20 --dvp, --dvp-ms MS, --dvp-stall N  the invented capture block [VPCEMU_DVP=1, VPCEMU_DVP_MS, VPCEMU_DVP_STALL]\n\
-         \x20 --te-ms MS            the panel's tearing-effect line, one event per MS (invented) [VPCEMU_TE_MS]\n\
+         \x20 --dvp, --dvp-ms MS, --dvp-stall N  the invented sensor input [VPCEMU_DVP=1, VPCEMU_DVP_MS, VPCEMU_DVP_STALL]\n\
+         \x20 --te-ms MS            the panel's TE (tearing-effect) line, one event per MS (invented) [VPCEMU_TE_MS]\n\
          \x20 --sd FILE             an invented SD card holding this image (whole card, sector 0 first; SDHC, size rounded up to 512 KiB) [VPCEMU_SD]\n\
          \x20 --sd-out FILE         at the end, write the card image there if the image wrote to it [VPCEMU_SD_OUT]\n\
          \x20 --sd-eject T          the card is taken out at emulated time T: it answers nothing from then on [VPCEMU_SD_EJECT]\n\
@@ -154,7 +154,7 @@ fn usage() -> ! {
          \x20 --usb-reader          ... which reads a write-protected disk again and again, and asks for the log by vendor requests\n\
          \x20 --usb-keep            ... which does not eject the disk it may write\n\
          \x20 --usb-leave T:HOW     ... and at T sends the camera to its loader: vendor (request) or scsi (command 0xDA)\n\
-         \x20 --scene FILE          the capture block sends this 640 x 480 picture (binary PGM, raw luma, or colour PPM) instead of its test pattern\n\
+         \x20 --scene FILE          the sensor input sends this 640 x 480 picture (binary PGM, raw luma, or colour PPM) instead of its test pattern\n\
          \x20 --selfie-scene FILE   the same for the selfie lens (sensor 1) alone; without it both lenses see --scene\n\
          \x20 (VPCEMU_DUMP=ADDR:LEN:FILE is --dump with LEN in decimal, as in the C copies)\n"
     );

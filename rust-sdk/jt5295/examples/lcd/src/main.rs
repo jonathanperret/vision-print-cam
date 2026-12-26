@@ -1,4 +1,4 @@
-//! The screen in both orders, a part of it, and the tearing effect. Every step shows about a second.
+//! The screen in both orders, a part of it, and the TE line. Every step shows about a second.
 #![no_std]
 #![no_main]
 extern crate alloc;
@@ -68,7 +68,7 @@ pub extern "C" fn main() -> i32 {
     time::delay_ms(1000);
     assert!(lcd::set_order(Order::Panel));
     draw(240, 320);
-    println!("lcd: tearing effect {}", lcd::set_te_sync(true));
+    println!("lcd: TE line {}", lcd::set_te_sync(true));
     for _ in 0..4 {
         send(0, 0, 240, 320);
     }

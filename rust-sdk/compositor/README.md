@@ -1,6 +1,6 @@
 # compositor: what the screen's compositor can do
 
-A test program for the camera. It writes the registers of the compositor (`0xc800`…), of the rotation engine (`0x898c`…) and of the packer (`0xd000`…) itself, with settings that the driver `jt5295::lcd` does not use. What it found: [display.md](../../docs/hardware/soc/display.md),
+A test program for the camera. It writes the registers of the compositor (`0xc800`…), of the rotation engine (`0x898c`…) and of the run-length encoder (`0xd000`…) itself, with settings that the driver `jt5295::lcd` does not use. What it found: [display.md](../../docs/hardware/soc/display.md),
 [copy.md](../../docs/hardware/soc/copy.md) and [re/compositor.md](../../re/compositor.md). The emulator does what was measured with it: its pages look the same there ([emu/README.md](../../emu/README.md)).
 All colours are at 30 % (`nv.rs`, `PERCENT`), or else they are too bright for a webcam.
 

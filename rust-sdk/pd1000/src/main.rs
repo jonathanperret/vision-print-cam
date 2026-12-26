@@ -329,7 +329,7 @@ impl Camera {
     }
     /// photo-print's capture_stop: the first steps of the stock sensor switch, and what stock does before a print.
     fn stop(&mut self) {
-        capture::gate_on();
+        capture::clock_on();
         capture::disable();
         capture::scaled_off();
         self.armed = -1;
@@ -407,7 +407,7 @@ impl Camera {
         self.frames = 0;
         true
     }
-    /// photo-print's live_resume: the capture block back at 320 x 240 and armed, the sensor untouched.
+    /// photo-print's live_resume: the sensor input back at 320 x 240 and armed, the sensor untouched.
     fn resume(&mut self) {
         if self.state == CamState::Aborted {
             return;

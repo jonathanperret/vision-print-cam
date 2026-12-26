@@ -86,7 +86,7 @@ const WRITES: [(u32, &str); 74] = [
     (0x9894, "0205c7e4"),
     (0x9898, "0205c608"),
     (0x989c, "0205c610"),
-    (0x88e0, "0202a8dc: the power chip"),
+    (0x88e0, "0202a8dc: the PMIC"),
     (0x88ec, "0202a668, the same"),
     (0x880c, "02027f6c 02027f88: the watchdog"),
     (0x8858, "the clock"),

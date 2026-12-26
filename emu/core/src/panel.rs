@@ -18,8 +18,8 @@ pub(crate) struct Panel {
     inverted: bool,
     display_on: bool,
     sleeping: bool,
-    /// Commands 34 and 35: the tearing line pulses.
-    tearing: bool,
+    /// Commands 34 and 35: the TE line pulses.
+    te: bool,
     xs: u32,
     xe: u32,
     ys: u32,
@@ -49,7 +49,7 @@ impl Panel {
             inverted: false,
             display_on: false,
             sleeping: true,
-            tearing: false,
+            te: false,
             xs: 0,
             xe: PANEL_W as u32 - 1,
             ys: 0,
@@ -84,7 +84,7 @@ impl Panel {
         self.inverted = false;
         self.display_on = false;
         self.sleeping = true;
-        self.tearing = false;
+        self.te = false;
         self.colmod = 0x66;
         self.xs = 0;
         self.ys = 0;
@@ -250,8 +250,8 @@ impl<H: Host> Emu<H> {
                 self.panel.pixel_byte = 0;
                 self.panel.pixel = 0;
             }
-            0x34 => self.panel.tearing = false,
-            0x35 => self.panel.tearing = true,
+            0x34 => self.panel.te = false,
+            0x35 => self.panel.te = true,
             0x2a | 0x2b | 0x36 | 0x3a | 0x00 => {}
             _ => {
                 self.panel.set_up = true;
@@ -274,7 +274,7 @@ impl<H: Host> Emu<H> {
 // ---- the panel's lines as pins: docs/hardware/camera/board.md, screen.md
 const WRITE: u32 = 1 << 1; // PE1
 const DATA_LINE: u32 = 1 << 2; // PE2
-pub(crate) const TEARING: u32 = 1 << 3; // PE3
+pub(crate) const TE: u32 = 1 << 3; // PE3
 const SELECT: u32 = 1 << 4; // PE4
 const BUS: u32 = 0x1fe0; // PC5..12
 pub(crate) const REFRESH_PS: u64 = 624 * crate::TICK_PS;
@@ -282,9 +282,9 @@ pub(crate) const REFRESH_PS: u64 = 624 * crate::TICK_PS;
 const PULSE_PS: u64 = 1_100_000_000;
 
 impl<H: Host> Emu<H> {
-    /// The panel sends tearing pulses.
-    pub(crate) fn tearing_on(&self) -> bool {
-        self.panel.tearing && !self.panel.sleeping
+    /// The panel sends TE pulses.
+    pub(crate) fn te_on(&self) -> bool {
+        self.panel.te && !self.panel.sleeping
     }
     /// The pins of bank E as read: PE3 is the panel's.
     pub(crate) fn screen_lines(&self) -> u32 {
@@ -295,12 +295,12 @@ impl<H: Host> Emu<H> {
             _ => now % REFRESH_PS,
         };
         let level = self.sprv[0x8010];
-        if self.sprv[0x8050] & TEARING == 0 {
+        if self.sprv[0x8050] & TE == 0 {
             level
-        } else if self.tearing_on() && since < PULSE_PS {
-            level | TEARING
+        } else if self.te_on() && since < PULSE_PS {
+            level | TE
         } else {
-            level & !TEARING
+            level & !TE
         }
     }
     /// The pins of bank C as read. The panel never drives its data lines, no known pin being its read line: those that are inputs follow their pulls.
@@ -330,7 +330,7 @@ mod tests {
         fn uart_line(&mut self, _: u64, _: &[u8]) {}
         fn audio(&mut self, _: &[i16], _: u32) {}
     }
-    /// The screen's pins made the program's, the panel awake with its tearing line on.
+    /// The screen's pins made the program's, the panel awake with its TE line on.
     fn by_hand() -> Emu<Silent> {
         let mut e = Emu::new(Silent);
         e.watchdog = false;
@@ -338,7 +338,7 @@ mod tests {
         e.enter(crate::DDR_BASE, 0);
         e.panel_byte(0x11, false);
         e.panel_byte(0x35, false);
-        for (s, v) in [(0x8348, 0), (0x8110, 0), (0x8108, 0), (0x8050, TEARING), (0x8048, 0), (0x8010, WRITE | SELECT)] {
+        for (s, v) in [(0x8348, 0), (0x8110, 0), (0x8108, 0), (0x8050, TE), (0x8048, 0), (0x8010, WRITE | SELECT)] {
             e.spr_poke(s, v);
         }
         e
@@ -354,7 +354,7 @@ mod tests {
         let levels: Vec<u32> = (0..100)
             .map(|_| {
                 e.step_slice();
-                e.spr_read(0x8010) & TEARING
+                e.spr_read(0x8010) & TE
             })
             .collect();
         levels.windows(2).filter(|w| w[0] != w[1]).count()
@@ -376,7 +376,7 @@ mod tests {
         let mut e = by_hand();
         e.spr_poke(0x8348, 13 << 6);
         command(&mut e, 0x34, WRITE, 0);
-        assert!(e.tearing_on());
+        assert!(e.te_on());
     }
     #[test]
     fn answers_nothing() {

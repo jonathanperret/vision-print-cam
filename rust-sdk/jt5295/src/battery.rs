@@ -1,6 +1,6 @@
 //! The battery: its voltage, a level from it, and whether external power is there. As the stock firmware measures it (0x020026ec): channel 9
 //! against the reference on channel 11, means of 16 pairs, and a calibration word that the camera's boot code leaves in the on-chip RAM.
-use crate::{adc, global::Global, pm, service, spr, time};
+use crate::{adc, global::Global, pmic, service, spr, time};
 
 const CALIBRATION: *const u32 = 0x1fec as _;
 /// SPR 0x8868: the internal reference is on. Without it channel 11 reads about 620 in place of 246.
@@ -39,14 +39,14 @@ struct State {
 static STATE: Global<State> =
     Global::new(State { on: false, calibration: 0, reference: 0, next: 0, pairs: 0, battery: 0, against: 0, last: None });
 
-/// Starts measuring; the first value takes 0.8 s. False if the calibration is not there, or the power chip does not answer.
+/// Starts measuring; the first value takes 0.8 s. False if the calibration is not there, or the PMIC does not answer.
 pub fn start() -> bool {
     if STATE.with(|s| s.on) {
         return true;
     }
     let calibration = unsafe { CALIBRATION.read_volatile() };
     // 0x0202b130: the divider in front of channel 9
-    if !(400..=1600).contains(&calibration) || pm::update(0x54, 0x20, 0x20).is_none() {
+    if !(400..=1600).contains(&calibration) || pmic::update(0x54, 0x20, 0x20).is_none() {
         return false;
     }
     STATE.with(|s| {

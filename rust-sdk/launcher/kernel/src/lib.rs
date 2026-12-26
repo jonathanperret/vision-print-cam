@@ -25,7 +25,7 @@ use core::ffi::c_void;
 use core::ptr::addr_of_mut;
 use elf::RAM_END;
 use fat::{Block, Disk, File, Folder, Volume};
-use jt5295::{clock, pm, sd, sd::Card, spr::fixed, time, watchdog};
+use jt5295::{clock, pmic, sd, sd::Card, spr::fixed, time, watchdog};
 use record::{Message, Record, SAYS};
 
 /// Free memory once a program has ended, above what is loaded from the flash and below the stack. What is loaded from the card may lie over it.
@@ -280,7 +280,7 @@ extern "C" fn kernel_returned_to() -> ! {
         }
         (k.cluster, k.size, k.returned) = (record.cluster, record.size, true);
         leave(k, unplugged);
-        // as the starter does: `SPIB`, and the power chip's control word, which says whether the clock's alarm has come
+        // as the starter does: `SPIB`, and the PMIC's control word, which says whether the clock's alarm has come
         unsafe { kernel_jump(record.stack, k.program.header.entry, 0x5350_4942, fixed::read::<0x88e0>()) }
     }
     // As in the file, which it is about to be compared with.
@@ -290,8 +290,8 @@ extern "C" fn kernel_returned_to() -> ! {
         if record.home == record::HOME_CAMERA {
             restart();
         }
-        match pm::read(0x54) {
-            Some(supplies) => pm::cut(supplies),
+        match pmic::read(0x54) {
+            Some(supplies) => pmic::cut(supplies),
             None => loop {},
         }
     }
