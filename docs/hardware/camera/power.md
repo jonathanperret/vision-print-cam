@@ -98,6 +98,63 @@ cable nothing does. In this order (F: the order of the cameras as sold; M: camer
 | 9 | `0x8868`: bits 4:0 = `0x10` (hexadecimal: bit 4 alone), then set bit 5 | the sensors' supply; 525 ms before a sensor answers |
 | 10 | `0x886c`: set `0x1000` (bit 12); then set `281f` (bits 13, 11 and 4:0) | the microphone's analog stage. The cameras as sold set `2c1f` in the second write: the extra bit, 10, is the screen's reset line, which that puts high; leave it to the [screen's set-up](screen.md#set-up) |
 
+### Example
+
+The ten steps. It takes as given r0 = 0, a stack, the macros and the routine `delay` of [the start-up of the examples](../soc/programs.md#the-start-up-of-the-examples), and the routines `pmic_read` and `pmic_write` of [the example above](#example-a-register-read-and-written).
+It is for the program that runs first after power-on, whose code is then in on-chip RAM and whose clock is not yet 144 MHz: the one wait here, counted for 144 MHz, comes out longer, which does no harm.
+
+```
+    .macro  pmic number, value              # a register of the PMIC = value
+    l.addi  r5, r0, \number
+    l.addi  r6, r0, \value
+    l.jal   pmic_write
+    .endm
+    .macro  pmic_set number, bits           # set bits of a register of the PMIC
+    l.addi  r5, r0, \number
+    l.jal   pmic_read
+    l.ori   r6, r6, \bits
+    l.jal   pmic_write
+    .endm
+    clrb    0x8000, 0x200                   # 1: PA9 low, an output (soc/gpio.md: the level first)
+    setb    0x8380, 0x200
+    clrb    0x8100, 0x200
+    clrb    0x8140, 0x200
+    clrb    0x8040, 0x200
+    clrb    0x81c0, 0x200
+    clrb    0x8200, 0x200
+    clrb    0x8004, 0x40                    #    then PB6 low, an output
+    setb    0x8384, 0x40
+    clrb    0x8104, 0x40
+    clrb    0x8144, 0x40
+    clrb    0x8044, 0x40
+    clrb    0x81c4, 0x40
+    clrb    0x8204, 0x40
+    setb    0x88e0, 0x40                    # 2
+    pmic    0x40, 0x06                      # 3: the camera stays on
+    pmic    0x42, 0xe0                      # 4
+    pmic    0x44, 0x00
+    pmic_set 0x58, 0x08                     # 5
+    pmic_set 0x40, 0x10
+    pmic    0x5a, 0x08
+    l.mfspr r7, r0, 0x88e0                  # 6: bit 1 of r7: started by the alarm
+    clrb    0x8840, 0x00020000
+    wr      0x88e0, 0x240
+    wr      0x88e4, 7
+    pmic_set 0x42, 0xe0                     # 7
+    pmic    0x54, 0x01
+    pmic_set 0x54, 0x20
+    setb    0x8868, 0x8000                  # 8
+    field   0x8868, 0x6000, 2 << 13
+    wait    40
+    field   0x8868, 0x1f, 0x10              # 9: the level, then bit 5
+    setb    0x8868, 0x20
+    setb    0x886c, 0x1000                  # 10
+    setb    0x886c, 0x281f
+```
+
+Run in an emulator of this camera only, in a program that the BootROM loaded from a flash image to on-chip RAM in a chip just reset: its PMIC then held `0x16` in register `0x40`, `e0` in `0x42`, `0x00` in `0x44`, `0x21` in `0x54`, `0c` in `0x58` (`0x04` before) and `0x08` in `5a`,
+and the emulator, which says so when a program from the flash has not secured the supplies after a second, said nothing. **Not run on a camera.**
+
 Steps 3 to 5 are written through the bus before step 6 clears its clock gate bit: after a reset the gate is open already, so the bus answers (F M) and step 6 changes nothing there. This does not contradict [the bus](#the-bus) above. What `0x42`, `0x44`, `5a` and bit 0 of `0x54` do is not known; they are written as
 given. To see whether it was done already (a program loaded over USB after another one): bits 1, 2 and 4 of `0x40` and bit 3 of `0x58` are all set.
 

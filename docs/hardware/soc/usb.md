@@ -81,6 +81,55 @@ The core needs the transceiver first. The order is the BootROM's (`0x105d20`) an
 | 13 | `0x984c` = `0x8000` | |
 | 14 | the core: `INTRTXE` = 1, `INTRRXE` = 0, `INTRUSBE` = 7; then `POWER` = `0x60`: the computer sees the device | |
 
+### Example
+
+The 14 steps, for a program that polls. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros. What comes after them, the requests of endpoint 0, is a program of its own and is not shown.
+
+```
+    clrb    0x0018, 2                       # 1
+    clrb    0x4800, 0x8000
+    setb    0x884c, 0x80000000              # 2
+    setb    0x9840, 0x10000                 # 3
+    wait    1
+    field   0x9840, ~0xfc0df3ff, 0x1080     # 4: (old & fc0df3ff) | 0x1080
+    wait    1
+    setb    0x9840, 0x40                    # 5
+    wait    10
+    setb    0x9840, 1                       # 6
+    wait    1
+    setb    0x9840, 4                       # 7
+    wait    1
+    field   0x9870, 0xc0000000, 0x80000000  # 8: bits 31:30 = 2
+    setb    0x8850, 0x03000000              # 9
+    clrb    0x8850, 0x08000000
+    clrb    0x8844, 1                       # 10: the clock gate
+    clrb    0xa004, 0x40
+    wait    100
+    clrb    0xd840, 1                       # 11
+    wr      0xd804, 0x1f
+    l.addi  r5, r0, 1000                    #     until bit 3 of 0xd804, 1 s at most
+1:  wait    1
+    l.mfspr r3, r0, 0xd804
+    l.andi  r3, r3, 8
+    l.sfnei r3, 0
+    l.bf    2f
+    l.addi  r5, r5, -1
+    l.sfnei r5, 0
+    l.bf    1b
+2:  wr      0xd800, 0xf0                    # 12
+    wr      0xd808, 0
+    setb    0xd80c, 0x1800
+    wr      0x984c, 0x8000                  # 13
+    wr      0xa018, 1                       # 14: INTRTXE, INTRRXE, INTRUSBE
+    wr      0xa020, 0
+    wr      0xa02c, 7
+    wr      0xa004, 0x60                    #     POWER: the computer sees the device
+#   from here on read 0xa028, 0xa008 and 0xa010 again and again
+```
+
+Run in an emulator of this camera only, with its model of a computer on the cable: the 14 steps went through without a complaint, bit 3 of `0xd804` came at the first look, and after the last write the model's computer reset the bus (bit 2 of `0xa028`) and
+sent its first request to endpoint 0 (bit 0 of `0xa008`, bit 0 of `CSR0`, 8 in `RXCOUNT`, and at `0x8000` the bytes `80 06 00 01 00 00 12 00`, which ask for the device's description). The emulator's controller is its author's guess. **Not run on a camera.**
+
 The ROM also sets bit 8 of `0x9840` after step 7 when bit 0 of the third [factory word](clocks-power.md#factory-words) (probably eFuse) is 1. What the bits of `0x9840` are is not known; another order with other values exists
 (F, from `0x21307400`) and was not tried. To let go of the bus: clear bit 6 of `POWER`; for good, also bits 0, 2, 18, 19 of `0x9840`.
 

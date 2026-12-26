@@ -133,18 +133,13 @@ The reset, and a picture of 320 x 240 at `0x02100000` encoded to a file at `0x02
     wait    1
     wr      0xc000, 0                       # 3
     wr      0xb800, 0
-    la      r7, jpeg_filter                 #    the filter words: eight from 0xc084, 32 from 0xc0c4
+    la      r7, jpeg_filter                 #    the filter words: eight from 0xc084,
     li      r5, 0xc084
-    li      r6, 0xc140
-1:  l.lwz   r3, 0(r7)
-    l.mtspr r5, r3, 0
-    l.addi  r7, r7, 4
-    l.addi  r5, r5, 4
-    l.sfnei r5, 0xc0a4 - 0x10000            #    after 0xc0a0 comes 0xc0c4 (a compare's 16 bits are sign-extended)
-    l.bf    2f
-    li      r5, 0xc0c4
-2:  l.sfleu r5, r6
-    l.bf    1b
+    l.addi  r6, r0, 8
+    l.jal   jpeg_words
+    li      r5, 0xc0c4                      #    32 from 0xc0c4
+    l.addi  r6, r0, 32
+    l.jal   jpeg_words
     wr      0xc148, 0x22105105
     wr      0xc0b0, 0xffc
 #   here: the tables at 0x66000, and the picture's two planes written back from the data cache
@@ -185,6 +180,15 @@ jpeg_failed:
     wr      0xc024, 0
 #   here: the file's cache lines invalidated before the CPU reads it
     l.j     jpeg_end
+jpeg_words:                                 # r6 words from r7 on, to the registers from r5 on
+    l.lwz   r3, 0(r7)
+    l.mtspr r5, r3, 0
+    l.addi  r7, r7, 4
+    l.addi  r5, r5, 4
+    l.addi  r6, r6, -1
+    l.sfnei r6, 0
+    l.bf    jpeg_words
+    l.jr    r9
 jpeg_filter:
     .word   0x40000000, 0x3ffa02ff, 0x39f604ff, 0x32f504ff, 0x28f504ff, 0x1df703ff, 0x12fa0200, 0x08fd0100
     .word   0x00000000, 0x0001fd08, 0x0002fa12, 0xff03f71d, 0xff04f528, 0xff04f532, 0xff04f639, 0xff023ffa

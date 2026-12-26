@@ -19,6 +19,7 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | Can the factory words still be read through `0x9940` once the ROM has set bit 9 of `0x9944`? | the ROM's copies stay in on-chip RAM | Camera: do the ROM's reading again and compare |
 | After a read of register 1 or 3, which address is in `0x0040`? Which other numbers without a register give vector `0x20`, since `0x0300` and `0x1c00` do not? Does the hardware give registers back at `l.rfe` for vectors `0x20`–`0x70`, as for `0x80`? | the exception comes at the next instruction; `0x70` leaves the instruction's own address ([cpu](soc/cpu.md#exceptions)) | Camera: a handler that stores `0x0040` and changes every register |
 | Does the PSRAM keep its contents through a reset of the main chip? | lost at power-off | Camera: a pattern, a watchdog reset, a start that does not test the RAM |
+| Why must the seven instructions that change the CPU's clock lie in one block of 32 bytes, when a line of the cache is 16 bytes? Is the instruction cache needed at all for it? | a change written so works; the PSRAM does not answer meanwhile ([clocks-power](soc/clocks-power.md#pll1-the-cpus-clock), [cpu](soc/cpu.md#caches)) | Camera: the same routine at each of the eight places in a block of 32 bytes, and with the instruction cache off, a hundred starts each |
 
 ## Clocks, power
 
@@ -40,6 +41,7 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 |---|---|---|
 | What is **PE15**? | an input at times, driven low at others | An open camera: follow the track. Not by software |
 | What is on PB1? | made an input where the keys are set up, in the cameras as sold | Camera: read it with keys, card, cable and paper in all states |
+| Does a stop on the I2C before any start end with "done" (bit 0 of `0x90a4`)? | the sensors' start asks for such a stop ([sensors](camera/sensors.md#start)); the three steps with a "done" are known from stops that follow a start ([i2c](soc/i2c.md)) | Camera: the stop first thing after the set-up, with a limit on the wait |
 | Which pin mux field is what, for those without a name (0, 1, 4, 6, 12, 13)? | fields and widths | Code of other devices with this chip |
 | What do the registers `0x8140`, `0x8180` of a bank set: strength, speed? | written at some pins | An oscilloscope on PB0's lamp (torch) |
 | Which pins can raise a pin interrupt, and on which edge? | registers `0x83c4`, `0x83c8` ([gpio](soc/gpio.md#pin-interrupts)) | Camera: PA7 with paper moved in and out, once each bit is set |
@@ -73,6 +75,7 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | What are the smallest blocks and alignments of each DMA? | what works | Camera: smaller ones until it fails, for each |
 | How fast is the card on this camera, and does the change to high speed always work? | measured on others | Camera: read and write 10 MB on several cards |
 | Does a sector go to the card, or come from it, with bit 1 of `0x9880` set? | the set-up leaves it set; every transfer seen came after something that cleared it ([sd](soc/sd.md#bit-1-of-0x9880-during-a-transfer)) | Camera, with a card that can be lost: after the set-up and the card's commands, read a sector, then write one, without clearing the bit; compare |
+| What does `0x9884` of the card's controller read: the kind of reply last written, bits 4 and 5? | the BootROM writes it whole, never reads it ([sd](soc/sd.md#registers)); code that reads it, changes one bit and writes it back also works, so the kind of reply probably reads 0 | Camera: read it after a command and after a transfer is started |
 | Do the sound rates follow the CPU's clock on this camera as on the others, two thirds at 96 MHz? | measured on another camera at both clocks ([audio](soc/audio.md)) | Camera at 96 MHz: play a block of known length with code 6 and time it with timer 0 |
 | Do USB endpoints 5 and 6 work? What is the second controller? What are the bits of `0x9840`? | [usb](soc/usb.md) | Camera: a test descriptor; the ROM's code at `0x105c68` |
 | Does the flash key change what is **written**? | it changes what is read | Not on a camera's flash by accident: a changed command could erase. With a flash that can be lost only |
