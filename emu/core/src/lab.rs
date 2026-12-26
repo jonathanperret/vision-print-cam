@@ -715,7 +715,7 @@ impl<H: Host> Emu<H> {
             if !self.sensor_pmic_on() {
                 elog!(self, "sensor addressed before its supply is on (PMIC 0x58 bit 3 and 0x40 bit 4, apx_power_domain_enable): no answer");
             } else {
-                elog!(self, "sensor addressed before supply output 0 (SPR 0x8868 bit 5) has been on for 500 ms: no answer");
+                elog!(self, "sensor addressed before supply output 0 (SPR PWR_CON0 (8868) bit 5) has been on for 500 ms: no answer");
             }
         }
     }
@@ -855,7 +855,7 @@ impl<H: Host> Emu<H> {
         }
         let wired = self.clock_runs(crate::wiring::Peripheral::Capture) && self.sprv[0x8348] >> 10 & 3 == 2 && self.sprv[0x810c] & PINS == PINS && self.sprv[0x804c] & PINS == PINS;
         if !wired && self.sprv[0xb000] & 1 != 0 && self.log_once(75, 0) {
-            elog!(self, "capture: on, but the sensor's clock or data pins are not set up (8348 bits 11:10 = {}, 810c = {:04x}, 804c = {:04x}; wanted 2, and {:04x} in both): no pictures",
+            elog!(self, "capture: on, but the sensor's clock or data pins are not set up (PMUX_CON2 (8348) bits 11:10 = {}, GPIOD_FEN (810c) = {:04x}, GPIOD_DIR (804c) = {:04x}; wanted 2, and {:04x} in both): no pictures",
                 self.sprv[0x8348] >> 10 & 3, self.sprv[0x810c], self.sprv[0x804c], PINS);
         }
         wired
@@ -868,7 +868,7 @@ impl<H: Host> Emu<H> {
         let pitch = self.sprv[0xb068];
         if w == 0 || h == 0 || w > 640 || h > 480 || pitch < w {
             if self.log_once(31, self.sprv[0xb180]) {
-                elog!(self, "capture: bad scaled size b180={:08x} b068={:x}", self.sprv[0xb180], pitch);
+                elog!(self, "capture: bad scaled size DVP_SCASIZE (b180)={:08x} DVP_STRIDE (b068)={:x}", self.sprv[0xb180], pitch);
             }
             return;
         }
@@ -1009,7 +1009,7 @@ impl<H: Host> Emu<H> {
             lab.dvp_frames += 1;
             self.sprv[0xb00c] |= 8;
             if (0xb18c..=0xb1e8).step_by(4).all(|s| self.sprv[s] == 0) && self.log_once(73, 0) {
-                elog!(self, "capture: the scaler's 24 filter words (b18c..b1e8) are all 0: what the camera gives then is not known; the picture is made all the same");
+                elog!(self, "capture: the scaler's 24 filter words (DVP_COEF0 (b18c)..DVP_COEF23 (b1e8)) are all 0: what the camera gives then is not known; the picture is made all the same");
             }
             lab.dvp_in_frame = true;
             lab.dvp_end_ps = start + period * 96 / 100;
@@ -1446,7 +1446,7 @@ impl<H: Host> Emu<H> {
         let (a, n) = (sd.dma_address, sd.dma_length);
         // docs/hardware/soc/sd.md, "Bit 1 of 0x9880 during a transfer": every transfer seen to work on the camera had it clear.
         if sd.control & 2 != 0 && self.log_once(95, 0) {
-            elog!(self, "sd: a transfer is started with bit 1 of 9880 still set: whether that works on the camera is not known (every transfer seen to work there had it clear); it does here");
+            elog!(self, "sd: a transfer is started with bit 1 of SD_CON (9880) still set: whether that works on the camera is not known (every transfer seen to work there had it clear); it does here");
         }
         if transmit && now < sd.busy_until {
             sd.status |= SD_XFER_ERROR | SD_DATA_DONE;

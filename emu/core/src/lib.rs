@@ -33,6 +33,7 @@ mod irq;
 pub mod lab;
 pub mod launch;
 mod panel;
+pub mod regnames;
 mod soc;
 pub mod stock;
 mod usbhost;

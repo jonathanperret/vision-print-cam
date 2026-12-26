@@ -67,7 +67,7 @@ impl<H: Host> Emu<H> {
                 return false;
             }
         };
-        elog!(self, "register {:04x}: {:08x} -> {:08x}", s, old, v);
+        elog!(self, "register {}: {:08x} -> {:08x}", crate::regnames::Label(s), old, v);
         self.refuse(why);
         true
     }

@@ -113,7 +113,7 @@ impl<H: Host> Emu<H> {
         if self.sprv[0x8840] & first != 0 || self.sprv[0x8844] & second != 0 {
             if self.log_once(60, peripheral.index()) {
                 let (register, bits) = if self.sprv[0x8840] & first != 0 { (0x8840, self.sprv[0x8840] & first) } else { (0x8844, self.sprv[0x8844] & second) };
-                elog!(self, "{} is used with its clock stopped ({:04x} bit {} set): it does nothing", peripheral.name(), register, bits.trailing_zeros());
+                elog!(self, "{} is used with its clock stopped ({} bit {} set): it does nothing", peripheral.name(), crate::regnames::Label(register as u32), bits.trailing_zeros());
             }
             return false;
         }
@@ -129,8 +129,8 @@ impl<H: Host> Emu<H> {
     /// says so once for each peripheral and address.
     pub(crate) fn dma_aligned(&mut self, what: &str, register: u32, address: u32, to: u32) {
         if address & (to - 1) != 0 && self.log_once(80, register) {
-            elog!(self, "{} is given a buffer at {:08x} ({:04x}), not a multiple of {}: only such multiples were tried on the camera; it works here all the same",
-                what, address, register, to);
+            elog!(self, "{} is given a buffer at {:08x} ({}), not a multiple of {}: only such multiples were tried on the camera; it works here all the same",
+                what, address, crate::regnames::Label(register), to);
         }
     }
     /// Do the function's pins lead to its peripheral?
@@ -145,11 +145,11 @@ impl<H: Host> Emu<H> {
             let (register, mask, value) = pins.mux;
             if self.sprv[register] & mask != value {
                 let shift = mask.trailing_zeros();
-                elog!(self, "{} is used, but its pins are not routed ({:04x} field at bit {} = {}, not {}): nothing reaches it", pins.what, register, shift,
+                elog!(self, "{} is used, but its pins are not routed ({} field at bit {} = {}, not {}): nothing reaches it", pins.what, crate::regnames::Label(register as u32), shift,
                     (self.sprv[register] & mask) >> shift, value >> shift);
             } else if let Some(&(bank, mask)) = pins.pins.iter().find(|&&(bank, mask)| self.sprv[0x8100 + 4 * bank] & mask != mask) {
                 let register = 0x8100 + 4 * bank;
-                elog!(self, "{} is used, but its pins are not given to the peripheral ({:04x} = {:04x}, without {:04x}): nothing reaches it", pins.what, register,
+                elog!(self, "{} is used, but its pins are not given to the peripheral ({} = {:04x}, without {:04x}): nothing reaches it", pins.what, crate::regnames::Label(register as u32),
                     self.sprv[register], mask & !self.sprv[register]);
             }
         }

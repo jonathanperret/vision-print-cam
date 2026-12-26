@@ -77,7 +77,7 @@ impl<H: Host> Emu<H> {
         let (on, parts) = (self.sprv[0xc800], self.sprv[0xc818]);
         if on & 1 == 0 || parts & 7 == 0 {
             if self.log_once(12, self.pc) {
-                elog!(self, "LCD frame trigger with the compositor off or nothing to show (c800={on:x} c818={parts:x}): not modelled, ignored");
+                elog!(self, "LCD frame trigger with the compositor off or nothing to show (COMP_CON (c800)={on:x} COMP_PARTS (c818)={parts:x}): not modelled, ignored");
             }
             return;
         }
@@ -114,7 +114,7 @@ impl<H: Host> Emu<H> {
         // saw true colours with it, inverted ones from bytes sent with the same table: so it is taken to invert every pixel (inferred).
         let packing = self.sprv[0xa85c];
         if packing & 0x7fff_ffff != 0x0210_0008 && self.log_once(15, packing) {
-            elog!(self, "LCD packing word a85c={packing:08x} is neither ours nor the stock firmware's: treated the same");
+            elog!(self, "LCD packing word LCD_PACK (a85c)={packing:08x} is neither ours nor the stock firmware's: treated the same");
         }
         let invert = if packing & 0x8000_0000 != 0 { 0xffff } else { 0 };
         let sent = (self.sprv[0xa854].wrapping_add(1) / 2).min(w * h);
@@ -154,7 +154,7 @@ impl<H: Host> Emu<H> {
         ];
         for (n, (used, what)) in says.into_iter().enumerate() {
             if used && self.log_once(52, n as u32 | 0x100) {
-                elog!(self, "compositor, c818={parts:x} c81c={colours:x}: {what}");
+                elog!(self, "compositor, COMP_PARTS (c818)={parts:x} COMP_1C (c81c)={colours:x}: {what}");
             }
         }
     }
@@ -188,7 +188,7 @@ impl<H: Host> Emu<H> {
         let ratio = (before.0 / pw).max(before.1 / ph);
         if pw * ph < across * down || ratio >= 3 {
             if self.log_once(56, self.sprv[0xc820]) {
-                elog!(self, "compositor error: {pw}x{ph} pixels in memory (c820), {}x{} before the scaler (c928), {across}x{down} to show", before.0, before.1);
+                elog!(self, "compositor error: {pw}x{ph} pixels in memory (COMP_SIZE (c820)), {}x{} before the scaler (COMP_SCAISIZE (c928)), {across}x{down} to show", before.0, before.1);
             }
             return Some(End::Error);
         }
@@ -196,7 +196,7 @@ impl<H: Host> Emu<H> {
         // the panel's order, 320 x 240 in memory and 240 x 320 out with order 4.
         if turned != after {
             if self.log_once(57, self.sprv[0xc820] ^ self.sprv[0xc92c].rotate_left(8)) {
-                elog!(self, "compositor sizes that do not match: {pw}x{ph} in memory (c820), order {order}, {}x{} out (c92c): lines taken one after the other", after.0, after.1);
+                elog!(self, "compositor sizes that do not match: {pw}x{ph} in memory (COMP_SIZE (c820)), order {order}, {}x{} out (COMP_SCAOSIZE (c92c)): lines taken one after the other", after.0, after.1);
             }
         }
         // The addresses are those of the pixel read first; from the right, of a line's last byte, and only their multiple of 32 counts (seen).
@@ -254,7 +254,7 @@ impl<H: Host> Emu<H> {
             return; // seen: it does not show
         }
         if options & !0x0f != 0 && self.log_once(58, options) {
-            elog!(self, "overlay {layer}: options c85c={options:x}, what they do is not known: nothing here");
+            elog!(self, "overlay {layer}: options COMP_5C (c85c)={options:x}, what they do is not known: nothing here");
         }
         if x < 0 || y < 0 || x >= w as i32 || y >= h as i32 {
             if self.log_once(59, self.sprv[base + 4]) {

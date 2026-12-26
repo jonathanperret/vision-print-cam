@@ -192,7 +192,7 @@ impl<H: Host> Emu<H> {
             }
         } else if self.log_once(93, 0) {
             // What the camera's chip does with them is not known: only one command to a selection was ever sent there.
-            elog!(self, "PMIC: bytes after a finished command in one selection are ignored: deselect between commands (byte {:02x} after command {:02x}; clear bit 8 of 88e0, then set it again)", value, self.pmic_address);
+            elog!(self, "PMIC: bytes after a finished command in one selection are ignored: deselect between commands (byte {:02x} after command {:02x}; clear bit 8 of PMIC_CON (88e0), then set it again)", value, self.pmic_address);
         }
         self.pmic_phase = self.pmic_phase.wrapping_add(1);
     }
@@ -627,7 +627,7 @@ impl<H: Host> Emu<H> {
         }
         if self.sprv[0x8874] & 0xff == 0 {
             if self.log_once(66, 1) {
-                elog!(self, "sound is played with the amplifier off (8874 low byte 0): silence");
+                elog!(self, "sound is played with the amplifier off (PWR_CON3 (8874) low byte 0): silence");
             }
             return false;
         }
@@ -664,14 +664,14 @@ impl<H: Host> Emu<H> {
     fn uart_put(&mut self, c: u32) {
         if self.sprv[0x9080] & 0x10 == 0 {
             if self.log_once(67, 0) {
-                elog!(self, "a byte is written to the UART while it is off (9080 bit 4 clear), at pc={:08x}: not sent", self.pc);
+                elog!(self, "a byte is written to the UART while it is off (UART0_CON (9080) bit 4 clear), at pc={:08x}: not sent", self.pc);
             }
             return;
         }
         self.uart_rate_said();
         if !self.routed(&UART_PA7) {
             if self.log_once(67, 1) {
-                elog!(self, "the UART sends with its output on no pin (8340 bits 9:5 = {}, 8100 bit 7 = {}; PA7 wants 6 and 1): on the camera nothing would be seen{}",
+                elog!(self, "the UART sends with its output on no pin (PMUX_CON0 (8340) bits 9:5 = {}, GPIOA_FEN (8100) bit 7 = {}; PA7 wants 6 and 1): on the camera nothing would be seen{}",
                     self.sprv[0x8340] >> 5 & 31, self.sprv[0x8100] >> 7 & 1, if self.uart_pin_only { "; not shown" } else { "; shown here all the same" });
             }
             if self.uart_pin_only {
@@ -702,7 +702,7 @@ impl<H: Host> Emu<H> {
         }
         self.jpeg_reset_said();
         if (0xc084..=0xc0a0).chain(0xc0c4..=0xc140).step_by(4).all(|s| self.sprv[s] == 0) && self.log_once(76, 0) {
-            elog!(self, "JPEG: the 40 filter words (c084.., c0c4..) are all 0: what the camera gives then is not known; the job is done all the same");
+            elog!(self, "JPEG: the 40 filter words (JPEG0_COEF0 (c084).., JPEG0_COEF8 (c0c4)..) are all 0: what the camera gives then is not known; the job is done all the same");
         }
         true
     }
@@ -710,7 +710,7 @@ impl<H: Host> Emu<H> {
     /// of the chip is not known, so a peripheral never let go is not refused: the log says so.
     fn jpeg_reset_said(&mut self) {
         if self.sprv[0x8880] & 4 == 0 && self.log_once(81, 0) {
-            elog!(self, "the JPEG peripheral is used with its reset bit clear (8880 bit 2): whether it works so on the camera is not known; it does here");
+            elog!(self, "the JPEG peripheral is used with its reset bit clear (RST_CON0 (8880) bit 2): whether it works so on the camera is not known; it does here");
         }
     }
     /// The PSRAM's controller, 0xf800..: the stock bootstrap lets its reset go (0x8884 bit 0), writes the timings, then 1 here, and waits for
@@ -719,15 +719,15 @@ impl<H: Host> Emu<H> {
         if v & 1 != 0 && !self.psram_started {
             if self.sprv[0x8884] & 1 == 0 {
                 if self.log_once(68, 0) {
-                    elog!(self, "the PSRAM's controller is started (f800) while held in reset (8884 bit 0 clear): it does not start");
+                    elog!(self, "the PSRAM's controller is started (PSRAM_START (f800)) while held in reset (RST_CON1 (8884) bit 0 clear): it does not start");
                 }
                 return;
             }
             if !self.psram_delays_read {
-                elog!(self, "the PSRAM is started without its delays having been looked at (f818 was never read): what the camera's chip does then is not known; it starts here");
+                elog!(self, "the PSRAM is started without its delays having been looked at (PSRAM_CAL (f818) was never read): what the camera's chip does then is not known; it starts here");
             }
             self.psram_started = true;
-            elog!(self, "the PSRAM is started (f800 = {:x}, pc={:08x})", v, self.pc);
+            elog!(self, "the PSRAM is started (PSRAM_START (f800) = {:x}, pc={:08x})", v, self.pc);
         }
     }
 
@@ -755,17 +755,17 @@ impl<H: Host> Emu<H> {
         let (from, to, n) = (self.sprv[b + 4], self.sprv[b + 8], self.sprv[b + 0xc].wrapping_add(1));
         if self.sprv[b] & 1 == 0 {
             if self.log_once(69, base) {
-                elog!(self, "DMA copy channel {:04x}: a length is written while the channel is off (bit 0 of its control): nothing is copied", base);
+                elog!(self, "DMA copy channel {}: a length is written while the channel is off (bit 0 of its control): nothing is copied", crate::regnames::Label(base));
             }
             return;
         }
         if self.verbose > 0 && self.log_once(39, to >> 12) {
-            elog!(self, "DMA copy channel {:04x}: {} bytes {:08x} -> {:08x}", base, n, from, to);
+            elog!(self, "DMA copy channel {}: {} bytes {:08x} -> {:08x}", crate::regnames::Label(base), n, from, to);
         }
         let in_ram = |a: u32| a.wrapping_sub(crate::DDR_BASE) < crate::DDR_SIZE || a < crate::SRAM_SIZE;
         if !in_ram(from) || self.locate(from, n, false).is_none() || self.locate(to, n, true).is_none() {
             if self.log_once(36, base) {
-                elog!(self, "DMA copy channel {:04x}: {} bytes from {:08x} to {:08x}, not all in RAM: it never ends, as on the camera with the BootROM as the source", base, n, from, to);
+                elog!(self, "DMA copy channel {}: {} bytes from {:08x} to {:08x}, not all in RAM: it never ends, as on the camera with the BootROM as the source", crate::regnames::Label(base), n, from, to);
             }
             return;
         }
@@ -796,7 +796,7 @@ impl<H: Host> Emu<H> {
         let at = base.wrapping_add(vector);
         let empty = self.mem(at, 16).is_none_or(|slot| slot.iter().all(|&b| b == 0));
         if empty && self.log_once(97, at) {
-            elog!(self, "{} for vector {:02x}, base {:08x} (SPR 0x50): the slot at {:08x} holds no code (16 zero bytes, or no memory)", what, vector, base, at);
+            elog!(self, "{} for vector {:02x}, base {:08x} (SPR CPU_VBASE (0050)): the slot at {:08x} holds no code (16 zero bytes, or no memory)", what, vector, base, at);
         }
         (at, empty)
     }
@@ -849,7 +849,7 @@ impl<H: Host> Emu<H> {
             // runs from 0x10032c and 0x1001e0), so any other number is storage here, and the log names it.
             0..=3 => {
                 if self.log_once(70, s) {
-                    elog!(self, "read of SPR {:04x}: {:08x}, then vector 0x20, as on the camera", s, NO_REGISTER);
+                    elog!(self, "read of SPR {}: {:08x}, then vector 0x20, as on the camera", crate::regnames::Label(s), NO_REGISTER);
                 }
                 self.no_register = true;
                 return NO_REGISTER;
@@ -917,10 +917,10 @@ impl<H: Host> Emu<H> {
         }
         if !known_storage(s, self.lab.is_some()) {
             if self.log_once(1, s) {
-                elog!(self, "read of unmodelled SPR {:04x}: returns the last value written, {:08x}", s, self.sprv[i]);
+                elog!(self, "read of unmodelled SPR {}: returns the last value written, {:08x}", crate::regnames::Label(s), self.sprv[i]);
             }
         } else if self.verbose > 1 && self.log_once(6, s) {
-            elog!(self, "read of storage-only SPR {:04x} = {:08x}", s, self.sprv[i]);
+            elog!(self, "read of storage-only SPR {} = {:08x}", crate::regnames::Label(s), self.sprv[i]);
         }
         self.sprv[i]
     }
@@ -1043,7 +1043,7 @@ impl<H: Host> Emu<H> {
                 self.sprv[i] = v;
                 // docs/hardware/soc/jpeg.md, "Encoding": 8, then 0x320. Nothing else was seen written there.
                 if v != 8 && v != 800 && self.log_once(96, v) {
-                    elog!(self, "JPEG: c0a4 = {:x}: the reference has 8, then 320, written there to start an encoding and nothing else; stored only", v);
+                    elog!(self, "JPEG: JPEG0_ELINECNT (c0a4) = {:x}: the reference has 8, then 320, written there to start an encoding and nothing else; stored only", v);
                 }
                 // decimal 800, as the stock encoder writes it (0x02032900, 0x02032b10)
                 if v == 800 && self.sprv[0xc000] & 0x100 != 0 && self.jpeg_ready() {
@@ -1235,10 +1235,10 @@ impl<H: Host> Emu<H> {
         self.sprv[i] = v;
         if !known_storage(s, self.lab.is_some()) {
             if self.log_once(2, s) {
-                elog!(self, "write to unmodelled SPR {:04x} = {:08x}: stored only", s, v);
+                elog!(self, "write to unmodelled SPR {} = {:08x}: stored only", crate::regnames::Label(s), v);
             }
         } else if self.verbose > 1 && self.log_once(7, s) {
-            elog!(self, "write to storage-only SPR {:04x} = {:08x}", s, v);
+            elog!(self, "write to storage-only SPR {} = {:08x}", crate::regnames::Label(s), v);
         }
     }
 }
