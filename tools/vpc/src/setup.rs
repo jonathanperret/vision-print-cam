@@ -15,9 +15,6 @@ const SYSTEM: Option<&str> = if cfg!(all(target_os = "macos", target_arch = "aar
     None
 };
 const SOURCES: &str = "to build it from its sources: README.md, \"On Linux\"";
-/// The C toolchain, of which only binutils is used, in the releases for macOS alone. Newer releases have them in the first file.
-const C: &str = "or1k-appotech-elf-macos-arm64.tar.gz";
-const TOOLS: [&str; 10] = ["as", "ld", "objdump", "objcopy", "nm", "size", "readelf", "addr2line", "ar", "strip"];
 /// What the compiler's programs need from Homebrew.
 const LIBRARIES: [&str; 5] = ["gmp", "mpfr", "libmpc", "isl", "zstd"];
 
@@ -53,7 +50,7 @@ fn fetch(place: &Path, rust: &str) -> Result {
     };
     get("SHA256SUMS")?;
     let sums = String::from_utf8_lossy(&paths::read(&work.join("SHA256SUMS"))?).into_owned();
-    let both = |name: &str| {
+    let checked = |name: &str| {
         let wanted = sums.lines().filter_map(|l| l.split_once(char::is_whitespace)).find(|(_, n)| n.trim_start_matches([' ', '*']) == name).map(|(sum, _)| sum);
         if wanted.is_none() {
             return Err(format!("the release {} has no {name}; {SOURCES}", RELEASE.rsplit('/').next().unwrap_or(RELEASE)));
@@ -64,45 +61,21 @@ fn fetch(place: &Path, rust: &str) -> Result {
         }
         if good() { Ok(()) } else { Err(format!("{name} is not what SHA256SUMS says")) }
     };
-    let unpack = |name: &str, what: &[String]| {
+    let unpack = |name: &str| {
         let to = work.join(name.trim_end_matches(".tar.gz"));
         let _ = std::fs::remove_dir_all(&to);
         io(&to, std::fs::create_dir_all(&to))?;
-        paths::succeed(Command::new("tar").arg("-xzf").arg(work.join(name)).arg("-C").arg(&to).args(what)).map(|_| to)
+        paths::succeed(Command::new("tar").arg("-xzf").arg(work.join(name)).arg("-C").arg(&to)).map(|_| to)
     };
     let put = |from: &Path, to: &Path| {
         let _ = std::fs::remove_dir_all(to);
         io(from, std::fs::rename(from, to))
     };
-    both(rust)?;
-    let rust = unpack(rust, &[])?;
-    let gcc = place.join("gcc-install");
-    put(&rust.join("gcc-install"), &gcc)?;
-    // A release of the present workflow holds everything, laid out as here.
-    let whole = rust.join("bin").exists();
-    if whole {
-        for name in ["bin", "LICENSES", "SOURCES.txt"] {
-            put(&rust.join(name), &place.join(name))?;
-        }
-    } else {
-        both(C)?;
-        let mut wanted: Vec<_> = TOOLS.iter().map(|t| format!("install/bin/or1k-appotech-elf-{t}")).collect();
-        // hard links to the files here
-        wanted.extend(["install/or1k-appotech-elf/bin".into(), "install/LICENSES/binutils-gdb".into(), "install/SOURCES.txt".into()]);
-        let c = unpack(C, &wanted)?;
-        put(&c.join("install/bin"), &place.join("bin"))?;
-        put(&c.join("install/LICENSES/binutils-gdb"), &place.join("bin/LICENSES"))?;
-        put(&c.join("install/SOURCES.txt"), &place.join("bin/SOURCES.txt"))?;
-        // libgccjit's GCC driver looks for them here; else it would run the Mac's own.
-        let theirs = gcc.join("or1k-appotech-elf/bin");
-        io(&theirs, std::fs::create_dir_all(&theirs))?;
-        for tool in ["as", "ld"] {
-            let link = theirs.join(tool);
-            let _ = std::fs::remove_file(&link);
-            io(&link, std::os::unix::fs::symlink(format!("../../../bin/or1k-appotech-elf-{tool}"), &link))?;
-        }
+    checked(rust)?;
+    let rust = unpack(rust)?;
+    // the back end last: `setup` takes it as the sign that all is there
+    for name in ["gcc-install", "bin", "LICENSES", "SOURCES.txt", "rustc_codegen_gcc"] {
+        put(&rust.join(name), &place.join(name))?;
     }
-    // last: `setup` takes it as the sign that all is there
-    put(&rust.join(if whole { "rustc_codegen_gcc" } else { "pkg/rustc_codegen_gcc" }), &place.join("rustc_codegen_gcc"))?;
     io(&work, std::fs::remove_dir_all(&work))
 }
