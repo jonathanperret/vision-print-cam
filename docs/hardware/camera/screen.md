@@ -50,4 +50,9 @@ Bit 6 of register `54` of the [power chip](power.md#registers). On or off: no st
 
 ## Reading back
 
-The driver never reads from the panel; whether the bus can is not known. The controller has a read line and commands that answer: its identity `04`, its state `09`, the line being refreshed `45` (G). The datasheet gives a format for reading the picture memory back, but we found no command for it in its list. The panel's touch or brightness sensors: none known.
+**Not possible with the lines we know.** The controller has a read line, and commands that answer: its identity `04`, its state `09`, the line being
+refreshed `45` (G). But none of the screen's known pins is that line (M, 2026-12-26). With the pins driven by hand, commands `34` and `35` (tearing line off
+and on) worked three times out of three with PE1 pulsed and PE4 held low, and in none of the other arrangements: PE1 is the write line, PE4 the chip
+select. After `04`, `09`, `0a`, `45` and `da`, with the panel selected, the data lines only followed the chip's own pull-ups and pull-downs: nothing drove them.
+The read line may be tied high on the board, or be on a pin with no known use; those were not tried, since what they are connected to is not known.
+The datasheet gives a format for reading the picture memory back, but we found no command for it in its list. The panel's touch or brightness sensors: none known.
