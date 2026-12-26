@@ -51,7 +51,7 @@ Timer 1, 1000 times a second. It takes as given [the start-up of the examples](p
     wr      0x9810, 0x3809          # 2: control, divider 128
     wr      0x9818, 1124            # 3: period, 144,000,000 / 1000 / 128 - 1
     wr      0x9814, 0               # 4: count
-# then line 1 on, with a handler: the example of interrupts.md. In the handler:
+# then line 1 on, with a handler: the example of interrupts.md, whose loop feeds the watchdog on every pass. In the handler:
 #   wr      0x98ac, 0x20            # timer 1's status, bit 5 (r3 saved before)
 # and to stop:
 #   clrb    0x9810, 9               # bits 0 and 3

@@ -33,8 +33,15 @@ fn known_storage(s: u32, lab: bool) -> bool {
         (0xa000..=0xa0fc).contains(&s) ||                                    // USB core
         (0xa800..=0xa86c).contains(&s) || (0xc800..=0xc92c).contains(&s) || (0xd000..=0xd018).contains(&s) ||  // LCD, compositor and its run-length encoder
         (0xc000..=0xc148).contains(&s) || s == 0x8880 || s == 0xb800 ||     // JPEG (jpeg.rs)
-        (0xd800..=0xd840).contains(&s) || s == 0x880c || s == 0x88e0 || s == 0x88ec || (0x9900..=0x9908).contains(&s)
+        (0xd800..=0xd840).contains(&s) || s == 0x880c || s == 0x88e0 || s == 0x88ec || (0x9900..=0x9908).contains(&s) ||
+        s == 0x88e4 || s == 0x8884 ||                                        // the PMIC bus's acknowledge (the alarm); the PSRAM controller's reset
+        s == 0xf800 || s == 0xf818 || s == 0xf860 ||                         // the PSRAM's controller: start, delays looked at, ready (its timings are storage, and said to be)
+        (0x8900..=0x892c).contains(&s) || (0x898c..=0x89a8).contains(&s)     // the DMA copy channels; the rotation engine (stock.rs)
 }
+
+/// The pins nothing is known to be on, on this camera (docs/hardware/camera/board.md has no line for them), by bank A to E: the emulator
+/// has nothing that drives them, so as inputs they follow their pulls. PC5 to PC12 do so in panel.rs.
+const FREE_PINS: [u32; 5] = [0xf030, 0xff9c, 0xe01f, 0, 0x73e1];
 
 /// What a read of registers 0 to 3 gives (measured on the camera), before the fault that follows.
 pub(crate) const NO_REGISTER: u32 = 0x6580_3200;
@@ -770,6 +777,30 @@ impl<H: Host> Emu<H> {
         self.sprv[b] |= 2;
     }
 
+    /// The levels of a bank as read, `level` being what the models give: a pin with nothing on it (FREE_PINS) that is the program's own
+    /// (0x8100 clear) and an input reads 1 with its pull-up on and 0 with its pull-down on. **Inferred**: the two registers are read from
+    /// the stock firmware's routines, and no pull was ever measured on the camera. With neither, or both, it reads what was last
+    /// written to its level, as before (**invented**: a floating pin reads anything).
+    pub(crate) fn pulled(&self, s: u32, level: u32) -> u32 {
+        let i = s as usize;
+        let floating = FREE_PINS[(i - 0x8000) / 4] & self.sprv[i + 0x40] & !self.sprv[i + 0x100];
+        let (up, down) = (self.sprv[i + 0x80] & floating, self.sprv[i + 0xc0] & floating);
+        level & !(down & !up) | (up & !down)
+    }
+
+    /// Where an interrupt or an exception goes with bit 14 of SPR 0x18 set: the base in SPR 0x50 plus the vector's number, and whether its
+    /// 16-byte slot holds no code (four zero words in the RAM, or no memory there), which the log says once. Only base 0 was ever seen on the
+    /// camera (the stock bootstrap and our programs write 0): another base is **inferred** from the OpenRISC manual's register of that number.
+    pub(crate) fn vector_slot(&mut self, vector: u32, what: &str) -> (u32, bool) {
+        let base = self.sprv[0x50];
+        let at = base.wrapping_add(vector);
+        let empty = self.mem(at, 16).is_none_or(|slot| slot.iter().all(|&b| b == 0));
+        if empty && self.log_once(97, at) {
+            elog!(self, "{} for vector {:02x}, base {:08x} (SPR 0x50): the slot at {:08x} holds no code (16 zero bytes, or no memory)", what, vector, base, at);
+        }
+        (at, empty)
+    }
+
     // ---- register table
     pub(crate) fn spr_read(&mut self, s: u32) -> u32 {
         self.spr_reads += 1;
@@ -825,8 +856,9 @@ impl<H: Host> Emu<H> {
             }
             0x9908 => return self.counter_now(),
             0x9804 => return ((self.now_ps() / TICK_PS) as u32) & 0x3fff,
-            0x8008 => return self.screen_data(),
-            0x8010 => return self.screen_lines(),
+            0x8008 => return self.pulled(s, self.screen_data()),
+            0x8010 => return self.pulled(s, self.screen_lines()),
+            0x8000 | 0x8004 | 0x800c => return self.pulled(s, self.sprv[i]),
             0xa804 => {
                 self.lcd_poll();
                 return (if self.dma_busy { 0 } else { 0x8000_0000 }) | (self.sprv[i] & 0x00ff_0000) | self.lcd_flags;
@@ -1009,6 +1041,10 @@ impl<H: Host> Emu<H> {
             }
             0xc0a4 => {
                 self.sprv[i] = v;
+                // docs/hardware/soc/jpeg.md, "Encoding": 8, then 0x320. Nothing else was seen written there.
+                if v != 8 && v != 800 && self.log_once(96, v) {
+                    elog!(self, "JPEG: c0a4 = {:x}: the reference has 8, then 320, written there to start an encoding and nothing else; stored only", v);
+                }
                 // decimal 800, as the stock encoder writes it (0x02032900, 0x02032b10)
                 if v == 800 && self.sprv[0xc000] & 0x100 != 0 && self.jpeg_ready() {
                     self.jpeg_encode();

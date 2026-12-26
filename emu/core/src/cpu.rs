@@ -141,12 +141,10 @@ impl<H: Host> Emu<H> {
         u32::from_le_bytes([self.rom[o], self.rom[o + 1], self.rom[o + 2], self.rom[o + 3]])
     }
 
-    /// Exception entry as the SDK's handlers expect it (sdk/src/exception.c): 16-byte slots at address = vector
+    /// Exception entry as the SDK's handlers expect it (sdk/src/exception.c): 16-byte slots at the base of SPR 0x50 + the vector's
     /// number, EPCR in SPR 0x40 (as measured for interrupts), EEAR in SPR 0x30. Returns false when no handler is installed
     /// (the emulator stops).
     fn exception(&mut self, vector: u32, ea: u32, what: &str) -> bool {
-        let v = vector as usize;
-        let slot = u32::from_le_bytes([self.sram[v], self.sram[v + 1], self.sram[v + 2], self.sram[v + 3]]);
         elog!(self, "EXCEPTION 0x{:02x} ({}), address {:08x}, r1={:08x} r9={:08x}", vector, what, ea, self.r[1], self.r[9]);
         if self.stock.is_some() {
             let r = self.r;
@@ -160,14 +158,15 @@ impl<H: Host> Emu<H> {
             self.stop_reason = STOP_FAULT;
             return false;
         }
-        if slot == 0 {
-            elog!(self, "no handler installed at 0x{:02x}: stopping", vector);
+        let (at, empty) = self.vector_slot(vector, "exception");
+        if empty {
+            elog!(self, "no handler installed at 0x{:08x}: stopping", at);
             self.stop_reason = STOP_FAULT;
             return false;
         }
         self.sprv[0x30] = ea;
         self.sprv[0x40] = self.pc;
-        self.pc = vector;
+        self.pc = at;
         true
     }
 

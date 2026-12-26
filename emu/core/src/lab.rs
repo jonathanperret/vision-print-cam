@@ -445,6 +445,7 @@ impl<H: Host> Emu<H> {
         let result = match s {
             0x8000 if lab.opt.paper_sensor.is_some() => {
                 let v = self.sprv[i];
+                let v = self.pulled(s, v);
                 if self.sprv[0x8040] & 0x80 == 0 {
                     Some(v)
                 } else {

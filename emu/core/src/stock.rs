@@ -629,7 +629,7 @@ impl<H: Host> Emu<H> {
         }
         self.sprv[0x40] = self.pc;
         self.sprv[0x18] = sr & !own;
-        self.pc = if sr & 0x4000 != 0 { vector } else { crate::ROM_BASE + vector }; // as in the USB loader (re/interrupts.md)
+        self.pc = if sr & 0x4000 != 0 { self.vector_slot(vector, "interrupt").0 } else { crate::ROM_BASE + vector }; // as in the USB loader (re/interrupts.md)
     }
     /// l.rfe in stock mode: the end of an interrupt handler gives back SPR 0x18, the flags and the registers saved on entry.
     /// Without the flags an interrupt between a compare and its branch sent the firmware the wrong way (seen: random power-offs).

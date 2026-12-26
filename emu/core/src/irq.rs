@@ -246,7 +246,7 @@ impl<H: Host> Emu<H> {
         if otherset && vector == 0x80 {
             self.r = [0; 32];
         }
-        self.pc = vector;
+        self.pc = self.vector_slot(vector, "interrupt").0;
     }
     /// l.rfe: the registers and flags the program goes on with, given the handler's.
     pub(crate) fn irq_rfe(&mut self, r: [u32; 32], flags: (bool, bool)) -> ([u32; 32], (bool, bool)) {
