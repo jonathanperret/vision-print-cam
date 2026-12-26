@@ -26,6 +26,7 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 |---|---|---|
 | What does the camera draw, in any state? | nothing | A USB power meter, or an ammeter at the battery: idle, 96 MHz, backlight off, sensors off, printing |
 | What are the clock gates, resets and dividers without a name? | [clocks-power](soc/clocks-power.md) | Camera: close one clock gate at a time and look at which peripheral stops |
+| Are the bits of `0x8840` and `0x8844` clock gates, or plain enable bits? | taken to be clock gates, by how the code uses them and where they stand ([clocks-power](soc/clocks-power.md#clock-gates)); nothing measured | Camera, three tests. Set timer 1's bit while it counts, wait by timer 0, clear it: a timer whose clock was stopped has held its count and goes on from there. Write a register of the peripheral with the bit set, and read it back, then and after clearing the bit. Measure the current with the bits set and cleared |
 | How long are the watchdog's settings on this camera? | from other cameras | Camera: start it, read the clock of the PMIC before and after the reset |
 | What voltages do the levels of the supply outputs and of the PMIC give? What are PMIC registers `42`, `44`, `5a` and bit 0 of `54`? | the values that work | An open camera and a voltmeter |
 | Is the alarm still marked pending after it turned the camera on? | it turns the camera on; the bit is seen with the camera on | Camera: a program in the flash that shows bit 1 of `0x88e0` as it finds it |

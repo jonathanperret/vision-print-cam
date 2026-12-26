@@ -370,8 +370,9 @@ The rest is by hand, for work on the emulator that should change nothing, such a
 - **Clocks and pins** ([wiring.rs](core/src/wiring.rs)): a peripheral does nothing while its clock gate is closed (0x8840, 0x8844; 1 stops its clock), and the log says once which peripheral and which bit:
   the flash SPI (0x8840 bit 20 and 0x8844 bit 3: no transfer ends), the bus to the PMIC (17), the ADC (29: no conversion), the card's controller (22), the sound (24 and 30:
   nothing plays, nothing is recorded), the screen controller (25) and the compositor (7: no byte, no frame), the JPEG peripheral (31), the sensor input (27), timers 1 to 3 (11 to 13),
-  the USB controller (0x8844 bit 0), the run-length encoder at 0xd000 (bit 1), the rotation engine (bit 2). The bits are read from the stock firmware; that a peripheral without its clock does
-  nothing is **inferred**, never tried on the camera. The registers of a stopped peripheral still keep what is written, so a program that sets a peripheral up and opens its clock gate afterwards
+  the USB controller (0x8844 bit 0), the run-length encoder at 0xd000 (bit 1), the rotation engine (bit 2). The bits are read from the stock firmware; that they are clock gates, and that a peripheral does
+  nothing while its bit is set, is **inferred**, never tried on the camera ([why](../docs/hardware/soc/clocks-power.md#clock-gates), and [the tests that would tell](../docs/hardware/open-questions.md#clocks-power)):
+  all of this behaviour rests on it. The registers of a stopped peripheral still keep what is written, so a program that sets a peripheral up and opens its clock gate afterwards
   passes here; the camera may not allow it. **Not judged**: timer 0, which is the time of every program (no code of ours or of the stock firmware opens its clock gate, 10, which is open
   whenever they run); the DMA copy channels, whose clock gate is not known; the resets of 0x8880 (the stock firmware runs the rotation engine without ever setting its bit there, so either the
   register is not 0 at power-on or a 0 does not hold the peripheral; the JPEG peripheral used with its bit, 2, clear works, and the log says so once); the second JPEG peripheral (not modelled).

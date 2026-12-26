@@ -47,7 +47,11 @@ Peripherals count their dividers from 144 MHz: change the clock first, then set 
 
 ### Clock gates
 
-`0x8840` and `0x8844`: **1 stops the peripheral's clock**. A peripheral whose clock is stopped does not react; open its clock gate (clear the bit) before the first write.
+`0x8840` and `0x8844`: **1 stops the peripheral's clock**, 0 lets it run. Open a peripheral's clock gate (clear the bit) before the first write to it.
+
+**These bits are taken to be clock gates** (I). What speaks for it: the cameras as sold clear a peripheral's bit before they use it, and set the bits before they switch the camera off (F); the two registers stand
+beside those that choose and divide the clocks; the resets are elsewhere, in `0x8880`; and the notes on two other cameras with this chip call them so. Nothing measured tells a stopped clock from a plain enable bit.
+That a peripheral does not react while its bit is set is read from that code too, not measured. Either way a program clears the bit first. The tests that would tell: [open questions](../open-questions.md#clocks-power).
 
 | Bit of `0x8840` | Peripheral | | Bit of `0x8840` | Peripheral |
 |---|---|---|---|---|

@@ -880,6 +880,9 @@ Checked when the emulator began to judge clocks and pins (`emu/core/src/wiring.r
   ([interrupts.md](interrupts.md)), with no word on the vector there.
 - **Gates at reset.** In the BootROM the only access to `0x8840`/`0x8844` is `0x105f1c`–`0x105f28` (clears bit 0 of `0x8844`, USB); none in the hidden first KiB (`bootrom-hidden/listing.txt`). The bootstrap writes `0x8840` twice:
   `0x1c8c`–`0x1ca8` clears bit 29 before the ADC, `0x1d68`–`0x1d84` sets `fff1fe00` on its way to switching off; it writes the power bus (`0x03d0`) with bit 17 untouched.
+- **Clock gates, an inference.** Why the bits of `0x8840` and `0x8844` are taken to be clock gates and not plain enable bits: the stock routine that opens one is `0x02027730`, called before a peripheral is set up; `0x02027ba8` closes
+  27, 26, 31, 25, 29, 24, 30, 7, 22, 20 before the camera goes off, as the bootstrap does (above); the resets are in `0x8880` (`0x0202778c`); the notes on the two other cameras call them so ([gpio.md](soc/gpio.md), [jpeg.md](soc/jpeg.md),
+  [display-dma.md](soc/display-dma.md)). No run on a camera tells the two apart.
 - **The PSRAM's type, an inference.** The bootstrap prints `PSRM:` and expects `0d` in bits 4:0 of `0xf844`, the maker's code of AP Memory's PSRAM ([bootstrap.md](bootstrap.md)). Nobody has read the part or the UART.
 - **Flash.** BootROM table, `0x10663c`: `8850` 31:28 = 1, `8040` &= ~`c00`, |= `100`. Stock set-up: 31:28 = 3, mask `d00` outputs.
 - **`0x8880` bit 3.** Stock `0x0202dc2c` clears and sets bit 3, and nothing calls it (no `l.jal`, no pointer in the flash); `0x0202dea8` (bit 4) is called from `0x0203d928`; `0x02031158` pulses bit 2; `0x0202778c` (any bits) is
