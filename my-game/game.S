@@ -213,6 +213,11 @@ sf_tab:
     l.addi  r6, r6, -1
     l.sfnei r6, 0
     l.bf    sf_tab
+    l.ori   r3, r0, 0x20          # not inverted, display on
+    l.ori   r4, r0, 0
+    l.jal   pbyte
+    l.ori   r3, r0, 0x29
+    l.jal   pbyte
     l.ori   r3, r0, 0x36          # panel: order a0 (landscape)
     l.ori   r4, r0, 0
     l.jal   pbyte

@@ -6,7 +6,7 @@
 
 - `game.S` assembles and links with `binutils-or1k-elf` 2.42 (`build.sh`), into 1108 bytes.
 - In the emulator (`vpcemu --ram ... --entry 2000000`) it runs: the frame sequence is sent, about 32 frames per emulated second, 127 frames in 4 s, 9,753,600 panel pixels.
-- **The screen is black** in the screenshots (`shot1.png`, `shot2.png`). The paddle and block should be white on black, and neither shows. So the picture does not reach the panel as written, or the Y-plane writes do not land where the compositor reads. This is not diagnosed.
+- **The screen is black** (`shot3.png`). Checked since: the Y plane in memory after a run holds exactly the paddle and block (304 white bytes, the 40x6 and 8x8 rectangles), so the drawing is right. The panel receives the pixels (9,753,600 panel pixels in 4 s). Adding the commands `0x20` (not inverted) and `0x29` (display on) before the frame did not change the screen. The emulator's own demo (`images/demo.elf`) does show a picture, so the emulator's display path works. The cause is still not found.
 
 What is in the code but unverified (it cannot be judged from a black screen):
 
