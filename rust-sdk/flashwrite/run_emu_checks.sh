@@ -35,7 +35,7 @@ expect() {      # NAME TEXT: its log must have TEXT
 same() { if cmp -s "$1" "$2"; then echo "ok $3"; else echo "PROBLEM: $3: $1 and $2 differ"; fi; }
 write() {       # NAME PROGRAM FLASH SECONDS [ERASE,PAGE [AT]]: SHUTTER at AT, once it is asked for; the flash as it is after SECONDS in NAME.bin
     # a computer on the cable; the chip's usual times, or those given
-    $EMU $BUILD/$2.elf --flash $3 --timer3 --te-ms 16.7 --usb $OUT/usb-$1 --allow-flash-writes --flash-out $OUT/$1.bin --flash-ms ${5:-60,0.7} \
+    $EMU $BUILD/$2.elf --flash $3 --timer3 --te-ms 16.7 --usb $OUT/usb-$1 --allow-flash-writes --flash-skip --flash-out $OUT/$1.bin --flash-ms ${5:-60,0.7} \
         --key ${6:-10}:SHUTTER:0.2 --seconds $4 --shot 9.5:$OUT/$1-asks.png --shot $4:$OUT/$1-end.png > $OUT/$1.log 2>&1 || true
 }
 start() {       # NAME FLASH [emulator options]: from the BootROM, with noise in the RAM
@@ -60,25 +60,25 @@ stopped() {     # first|update SECONDS FLASH
 }
 # the installer started from the camera application's list, as on the camera: no loader needed. POWER then leaves it, for the new program.
 list() {
-    $EMU $NEW --flash $OUT/demo.bin --timer3 --te-ms 16.7 --restart --usb $OUT/usb-list --allow-flash-writes --flash-ms 60,0.7 --sd $OUT/card-list.img \
+    $EMU $NEW --flash $OUT/demo.bin --timer3 --te-ms 16.7 --restart --usb $OUT/usb-list --allow-flash-writes --flash-skip --flash-ms 60,0.7 --sd $OUT/card-list.img \
         $down --key 19:SHUTTER:0.2 --key 42:POWER:2.5 --seconds 48 --flash-out $OUT/list.bin > $OUT/list.log 2>&1 || true
 }
 # (`mine`: about how many seconds are emulated in all)
 # whole, with the chip as slow as its datasheet allows or nearly; the second run; the way back
-if mine first 97; then write first installer $OUT/one.bin 97 300,3 & fi
+if mine first 40; then write first installer $OUT/one.bin 97 300,3 & fi
 if mine second 12; then write second installer $OUT/jumped.bin 12 & fi
-if mine restore 48; then write restore restorer $OUT/two.bin 48 60,0.7 14 & fi
+if mine restore 35; then write restore restorer $OUT/two.bin 48 60,0.7 14 & fi
 # after the first run; a photo, saved and printed; a program started and left; one that starts by itself, once
 if mine between 3; then start between $OUT/jumped.bin $on --seconds 3 & fi
 if mine photo 32; then start photo $OUT/two.bin --sd $OUT/card-print.img $on --key 5:SHUTTER:0.2 --key 7:SHUTTER:0.2 --seconds 32 --paper $OUT/paper.png & fi
 if mine program 17; then start program $OUT/two.bin --sd $OUT/card.img $on $down --key 12:POWER:2.5 --seconds 17 --shot 16.5:$OUT/program-back.png & fi
 if mine auto 16; then start auto $OUT/two.bin --sd $OUT/card-auto.img $on --key 9:POWER:2.5 --seconds 16 & fi
 for at in $STOPS; do
-    if mine first-$at 55; then stopped first $at $OUT/one.bin & fi
-    if mine update-$at 55; then stopped update $at $OUT/demo.bin & fi
+    if mine first-$at 35; then stopped first $at $OUT/one.bin & fi
+    if mine update-$at 35; then stopped update $at $OUT/demo.bin & fi
 done
-if mine list 48; then list & fi
-if mine update 34; then write update installer $OUT/demo.bin 34 & fi
+if mine list 35; then list & fi
+if mine update 22; then write update installer $OUT/demo.bin 34 & fi
 if mine stock 12; then write stock installer dumps/stock-flash.bin 12 & fi
 if mine other 12; then write other installer $OUT/another.bin 12 & fi
 wait

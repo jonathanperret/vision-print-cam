@@ -128,6 +128,8 @@ fn usage() -> ! {
          \x20 in its USB loader.\n\
          Options:\n\
          \x20 --seconds N           emulated seconds to run (default 10)\n\
+         \x20 --flash-skip          the time the flash takes to erase or program passes when the program asks whether it is ready\n\
+         \x20 --skip FROM:TO        the program only waits meanwhile: time passes with a tenth of the CPU's work (repeatable)\n\
          \x20 --shot T:FILE.png     screenshot at emulated time T (repeatable)\n\
          \x20 --shot-every S:PREFIX a screenshot every S emulated seconds, PREFIX0000.png ...\n\
          \x20 --key T:NAME:D        press POWER/UP/SHUTTER/BACK/M/PRINT/DOWN at T for D seconds (repeatable)\n\
@@ -484,6 +486,7 @@ fn main() {
     let mut wav_path: Option<String> = None;
     let mut code_trace = None;
     let mut skip = Vec::new();
+    let mut flash_skip = false;
     let mut keys = Keys::default();
     let mut shots = Vec::new();
     let mut dumps: Vec<(u32, u32, String)> = Vec::new();
@@ -501,6 +504,7 @@ fn main() {
         };
         match a {
             "--seconds" => seconds = value().parse().unwrap_or_else(|_| usage()),
+            "--flash-skip" => flash_skip = true,
             "--skip" => {
                 let v = value();
                 let window = v.split_once(':').and_then(|(from, to)| Some((from.parse().ok()?, to.parse().ok()?)));
@@ -761,6 +765,7 @@ fn main() {
         emu.flash_status = status;
     }
     (emu.flash_locked, emu.flash_fault, emu.flash_times) = (flash_locked, flash_fault, flash_times);
+    emu.flash_skip = flash_skip;
     emu.verbose = verbose;
     emu.uart_pin_only = uart_pin;
     emu.watch = watch;

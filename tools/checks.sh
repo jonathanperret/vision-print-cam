@@ -17,7 +17,7 @@ bad=0
 build=; [ "${1:-}" != --build ] || { build=1; shift; }
 [ $# -gt 0 ] || set -- demo devices camera-app camera-live drive windup pagaille launcher pd1000 cold flashboot flashwrite flashtest wasm browser examples
 if [ $build ]; then
-    programs=() all= doom=
+    programs=() doom=
     for name in "$@"; do
         case ${name%:*} in
             camera-app) programs+=(camera demo launcher keys flashboot) ;;
@@ -28,13 +28,13 @@ if [ $build ]; then
             demo|devices|drive|windup|pagaille|pd1000|flashtest) programs+=("$name") ;;
             examples) ;;
             launcher) programs+=(launcher demo hello drive keys pd1000 windup devices); doom=1 ;;
-            *) all=1 doom=1 ;;
+            wasm|browser) programs+=(launcher demo hello camera drive windup keys); doom=1 ;;
+            *) echo "no suite $name"; exit 2 ;;
         esac
     done
     python3 re/prepare.py || exit 1
     (cd emu && cargo build --release -p vpcemu) > "$OUT/emu-build.txt" 2>&1 < /dev/null & emu=$!      # meanwhile
-    if [ $all ]; then cargo vpc build || bad=1
-    elif [ ${#programs[@]} -gt 0 ]; then cargo vpc build $(printf '%s\n' "${programs[@]}" | sort -u) || bad=1; fi
+    if [ ${#programs[@]} -gt 0 ]; then cargo vpc build $(printf '%s\n' "${programs[@]}" | sort -u) || bad=1; fi
     [ -z "$doom" ] || make -C doom/image || bad=1
     wait $emu || { tail -40 "$OUT/emu-build.txt"; bad=1; }
     exit $bad
@@ -56,7 +56,7 @@ suite() {       # one; its result is the status
     out=$dir/emu-out; [ $name != camera-live ] || out=$dir/emu-live
     mkdir -p "$out"; start=$SECONDS
     if [[ $name = wasm || $name = browser ]]; then       # both run emu/web/vpc.wasm
-        { emu/build-web.sh && emu/copy-assets.sh --all; } > "$OUT/$name-build.txt" 2>&1 < /dev/null || { echo "FAIL  $name: emu/build-web.sh, copy-assets.sh"; tail -5 "$OUT/$name-build.txt"; return 1; }
+        { emu/build-web.sh && emu/copy-assets.sh; } > "$OUT/$name-build.txt" 2>&1 < /dev/null || { echo "FAIL  $name: emu/build-web.sh, copy-assets.sh"; tail -5 "$OUT/$name-build.txt"; return 1; }
     fi
     (cd "$dir" && $run) > "$OUT/$name.txt" 2>&1 < /dev/null; status=$?
     lines=$(grep -E '^PROBLEM|PROBLEMS|problems: *[^ n]|^FAIL|DIFFERENCES|TRACES DIFFER|No such file|Traceback' "$OUT/$name.txt" | grep -vE "$EXPECTED")

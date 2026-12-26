@@ -22,7 +22,11 @@ For a session that changes code here. To only *write a program* with the SDK, [t
   driver are tested in detail, in `rust-sdk/devices`; a sample program gets a short run to see that it works, no more (owner).
 - There is no check of which registers an image writes, nor of its disassembly (owner's decision).
 - **Run the checks on GitHub, not on the owner's Mac, which overheats** (owner): push a branch named `check/...`; it runs every
-  suite, on Linux (nothing for a change of notes only, but of the pages of `docs/hardware`, whose assembler examples are then assembled and run: `tools/examples.py`, [research.md](research.md); by hand, `gh workflow run checks.yml`). Locally, only the one suite you need.
+  suite, on Linux (nothing for a change of notes only, but of the pages of `docs/hardware`, whose assembler examples are then assembled and run: `tools/examples.py`, [research.md](research.md); by hand, `gh workflow run checks.yml`). Locally, only the one suite you need (`tools/checks.sh --build NAME`, then without `--build`).
+- **A full run of the checks takes at most five minutes, on six machines at most**, so that three pushes run side by side (owner; GitHub runs 20 jobs at once). To stay there:
+  nothing runs at real pace (owner); what only waits is skipped (`vpcemu --skip FROM:TO`; not for a program that counts its own frames, nor through a print or a flash write);
+  a session ends when what it is for has happened; what is shared is tried once, not in every program; a session starts from a made image, not from what another leaves.
+  A suite that has grown long is shared between machines (`NAME:1/2`, [tools/share.sh](../../tools/share.sh)).
 - **Do not let the checks hold work up** (owner): push once per finished piece of work (each push cancels the branch's run before
   it), and merge to main without waiting when the images have not changed or the new code has been seen working on the camera; the suites
   then run on the `check/...` branch after the merge and you fix what they find. Otherwise merge when green.

@@ -398,6 +398,8 @@ pub struct Emu<H: Host> {
     /// How long the flash chip stays busy after a sector erase and after a page program, in ps (0: not at all), and until when it is.
     pub flash_times: (u64, u64),
     pub(crate) flash_busy_until: u64,
+    /// The time until the flash is ready passes at the first look at its status: the CPU does not spend it on looking.
+    pub flash_skip: bool,
     pub(crate) flash_fault_reads: u32,
     /// Bytes exchanged with the SPI flash while it was selected.
     pub flash_bytes: u64,
@@ -557,6 +559,7 @@ impl<H: Host> Emu<H> {
             flash_fault: None,
             flash_times: (0, 0),
             flash_busy_until: 0,
+            flash_skip: false,
             flash_fault_reads: 0,
             flash_bytes: 0,
             aq: [(0, 0); 4],

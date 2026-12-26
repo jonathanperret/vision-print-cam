@@ -189,6 +189,10 @@ def run(name):
         command += ['--sd', image]
     for key in s['keys'].split():
         command += ['--key', key if key.count(':') == 2 else key + ':0.2']
+    keys = [(float(at), name) for at, name, *_ in (key.split(':') for key in s['keys'].split())]
+    for (at, name), (then, left) in zip(keys, keys[1:]):  # a program that has started and waits to be left
+        if name == 'SHUTTER' and left == 'POWER' and then - at > 3:
+            command += ['--skip', f'{at + 2.5}:{then - 0.1}']
     if s['keys']:                                         # what was on the screen just before the last key
         command += ['--shot', f"{float(s['keys'].split()[-1].split(':')[0]) - 0.1}:{base}-before.png"]
     if s['gauge']:

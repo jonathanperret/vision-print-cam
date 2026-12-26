@@ -35,8 +35,8 @@ jobs:
         # shares (NAME:1/2). Six machines in all: 20 jobs run at once at most, and three pushes are not to wait for each other (owner).
         part: >-
           ${{ fromJSON(inputs.suites && '["asked"]' || '["tests",
-          "camera-app:1/2 camera-live:1/2", "camera-app:2/2 camera-live:2/2", "flashwrite flashboot demo",
-          "launcher cold flashtest", "devices windup drive pagaille pd1000 wasm browser"]') }}
+          "camera-app:1/2 camera-live:1/2", "camera-app:2/2 camera-live:2/2", "flashwrite flashboot flashtest demo",
+          "launcher cold drive pagaille", "devices windup pd1000 wasm browser"]') }}
     env:
       SUITES: ${{ inputs.suites || matrix.part }}
     steps:
@@ -64,6 +64,7 @@ jobs:
           python3 re/bootrom-hidden/hidden_rom.py --check
           python3 tools/registers.py      # the registers' names: the source, the list, and what is written from the source
           cargo vpc test
+          cargo vpc build      # that every program builds: the other parts build what they run
 
       # With our toolchain's assembler (tools/examples.py takes it where Debian's, which the reference names, is not installed).
       - name: The reference's examples, assembled and run

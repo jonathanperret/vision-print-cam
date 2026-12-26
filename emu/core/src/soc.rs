@@ -411,7 +411,12 @@ impl<H: Host> Emu<H> {
         }
         match self.flash_command {
             0x9f => input = self.flash_id[((n - 1) % 3) as usize] as u32,
-            0x05 => input = self.flash_status[0] as u32 | if self.flash_wel { 2 } else { 0 } | (self.now_ps() < self.flash_busy_until) as u32,
+            0x05 => {
+                input = self.flash_status[0] as u32 | if self.flash_wel { 2 } else { 0 } | (self.now_ps() < self.flash_busy_until) as u32;
+                if self.flash_skip {
+                    self.pass(self.flash_busy_until.saturating_sub(self.now_ps()));
+                }
+            }
             0x35 => input = self.flash_status[1] as u32,
             0x03 => {
                 if n <= 3 {
