@@ -23,7 +23,9 @@ cp emu-out/card-cold.img emu-out/card-leave.img
 python3 $ROOT/emu/tools/mkcoldboot.py ../camera-app/build/camera.elf emu-out/camera.bin > /dev/null
 python3 $ROOT/emu/tools/mkcoldboot.py ../preview-rs/build/previewr.elf emu-out/preview.bin > /dev/null
 python3 $ROOT/emu/tools/mkcoldboot.py ../preview-rs/build/previewr.elf emu-out/handed.bin 2 > /dev/null
-COLD=(--guard-boot --sram-noise --spr 8840=ffffffff,8844=ffffffff,8848=ffffffff)
+# Every clock stopped at power-on but those the BootROM and the bootstrap use without opening them, so open on a real camera: the flash's
+# (0x8840 bit 20, 0x8844 bit 3) and the power chip's bus (0x8840 bit 17). With them stopped the emulator starts nothing from the flash.
+COLD=(--guard-boot --sram-noise --spr 8840=ffedffff,8844=fffffff7,8848=ffffffff)
 BENCH=(--te-ms 19.04 --timer3 --sensors --dvp --dvp-ms 83 --adc1 812 --paper-sensor present)
 KEYS=(--key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 7:PRINT:0.2 --key 9:SHUTTER:0.2 --key 28:BACK:0.2 --key 28.6:DOWN:0.1 --key 29.1:SHUTTER:0.2
     --key 31:SHUTTER:0.2 --key 35:SHUTTER:0.2 --key 36:BACK:0.2 --key 37:POWER:3.5 --seconds 43)

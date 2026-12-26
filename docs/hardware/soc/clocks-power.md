@@ -67,6 +67,8 @@ Blocks count their dividers from 144 MHz: change the clock first, then set them 
 
 (F.) The other bits are unknown. Timer 0's gate must stay open: it is the clock.
 
+**After a reset some gates are open** (F, from what the code that runs first does without opening them; the two registers were never read then). The BootROM never writes `0x8840`, and of `0x8844` only clears bit 0, for USB; yet it reads the flash (M) and has code to read the card. So bit 20 of `0x8840` and bit 3 of `0x8844` are open, and probably bit 22. The first code of the cameras as sold talks to the power chip without opening bit 17, which is therefore open too, but opens bit 29 before it uses the ADC. **A program should still open each gate it needs**: whatever ran before it may have closed them.
+
 ### Dividers
 
 | Clock | Where | Formula | Known |
@@ -88,6 +90,7 @@ No pin was looked at with an instrument: the rates are the code's arithmetic, bu
 
 - **The whole chip**: write `39` to `0x880c`; or let the watchdog run out; or the button in its small hole. The BootROM starts, then what is in the flash. The power chip keeps its state, so the camera stays on.
 - **One block**: `0x8880`, 0 = held in reset: bit 1 second JPEG block, 2 JPEG block, 3 rotation engine, 4 the block at `0xd000`. Clear, wait, set; 1 ms each time works for the JPEG block (M).
+  For bit 3 this is not the whole story: the cameras as sold run the rotation engine with only bit 2 ever written there (F), so either `0x8880` is not 0 after a reset or 0 does not hold that block. Clearing and setting bit 3 before use works (M); whether it is needed is not known.
 - USB transceiver: bit 16 of `0x8850`. Sensor clock: bit 26.
 
 What the registers hold after a reset is not known: no program could look before the ROM.

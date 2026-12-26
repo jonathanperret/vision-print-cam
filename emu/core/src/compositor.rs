@@ -119,10 +119,13 @@ impl<H: Host> Emu<H> {
         let invert = if packing & 0x8000_0000 != 0 { 0xffff } else { 0 };
         let sent = (self.sprv[0xa854].wrapping_add(1) / 2).min(w * h);
         let data = self.rs_is_data();
-        for &pixel in &out[..sent as usize] {
-            let pixel = (pixel ^ invert) as u32;
-            self.panel_byte(pixel >> 8, data);
-            self.panel_byte(pixel & 255, data);
+        // with the pins not the controller's, the frame goes out in its time and nothing reaches the panel
+        if self.routed_or_said(&crate::wiring::SCREEN_PINS) {
+            for &pixel in &out[..sent as usize] {
+                let pixel = (pixel ^ invert) as u32;
+                self.panel_byte(pixel >> 8, data);
+                self.panel_byte(pixel & 255, data);
+            }
         }
         self.frames_dma += 1;
         // One byte per LCD clock. A whole screen takes 11.8 ms at divider 11, in every order, with overlays or without (measured).
@@ -297,7 +300,7 @@ impl<H: Host> Emu<H> {
             0xd018 => {
                 let starts = v & 3 == 3 && self.sprv[0xd018] & 2 == 0;
                 self.sprv[0xd018] = v;
-                if starts {
+                if starts && self.clocked(crate::wiring::Block::Packer) {
                     self.pack();
                 }
             }

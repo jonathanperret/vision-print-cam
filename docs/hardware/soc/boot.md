@@ -133,7 +133,7 @@ It depends on who started the program. Values read or worked out; blank: not kno
 
 **"Whatever ran before"** is nothing at all on a camera whose flash and card hold no header: then the loader's column is the ROM's for the supplies, the pins and the RAM chip. On a camera sent to the loader by its
 original firmware ([programs.md](programs.md#1-over-usb-by-the-bootroms-loader)) the supplies are on, the RAM chip runs, the screen's and the sensors' pins are routed, the on-chip RAM below `0x2000` holds that
-firmware's first piece, and **PA9, the printer's strobe, is high** (M).
+firmware's first piece, the UART is on with its output on no pin (PA7 is a plain pin again, for the LED: [uart.md](uart.md#on-this-camera); F), and **PA9, the printer's strobe, is high** (M).
 
 Registers were never read at power-on before the ROM runs. **A program should set all it relies on.**
 

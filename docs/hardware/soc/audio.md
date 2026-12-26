@@ -35,11 +35,13 @@ The coefficients of the filter, i = 0 first (F: the values the cameras as sold w
 ## Playing
 
 1. Rate in register 0; volume.
-2. Low byte of `0x8874` = `bb`: amplifier on. Clear bit 8 of `0x8870`. `0x9140` = `202c`, `0x914c` = 7.
+2. Low byte of `0x8874` = `bb`: amplifier on (see below). Clear bit 8 of `0x8870`. `0x9140` = `202c`, `0x914c` = 7.
 3. Clean the samples from the cache. `0x9148` = address, `0x9144` = samples / 2 − 1, `0x9158` = samples.
 4. `0x914c` = 8: it plays.
 5. **The next block** can be given at any time while one plays: write the same three registers. `0x9158` adds up, and reads as the samples left; the DMA goes from one block to the next without a gap (M). It holds one waiting block.
 6. At the end bit 2 of `0x9150` is 1; the converter plays 16 more samples. Amplifier off: low byte of `0x8874` = 0.
+
+**The amplifier byte goes with the volume** (F): each time the cameras as sold set the level (codec register 3, 0 to `7fff`) they write the low byte of `0x8874` after it, `bb` for a level above 0 and 0 for level 0; while the codec is set up the whole register is `2bb`. So they never play a level above 0 with the byte at 0, and never a sound with it on at level 0. **Whether the byte at 0 alone silences the loudspeaker was not tried**: it is probably what it is for (I), but no sound was ever played with a level above 0 and the byte at 0.
 
 Blocks of 16 to 32768 samples, a multiple of 16, on a multiple of 32 bytes, work (M); what the block itself needs is not known.
 
@@ -49,11 +51,11 @@ Blocks of 16 to 32768 samples, a multiple of 16, on a multiple of 32 bytes, work
 ## Recording
 
 Set `1000`, then `3c1f`, in `0x886c`; `0x9100` = `174000` for 16 kHz, `0b4000` for 32 kHz (O: `5f4000` for 8 kHz); `0x9104` = `007c0002`; `0x9110` = `780a0005`; `0x9118` = `55500000`; `0x9114` = `40000000`; `0x911c` = `40003000`; `0x9120` = `01007800`; `0x9118` = `5553330f`; bit 1 of `0x9100`.
-Give a block; set bit 31 of `0x9114`; wait for its bit 2; `0x9114` = `400`; bit 0 of `0x9100`; `0x9114` = `30000`.
+Give a block; set bit 31 of `0x9114`; wait for its bit 2, which says **the microphone is ready to start** (it says nothing of the block: nothing was recorded yet); acknowledge it, `0x9114` = `400`; bit 0 of `0x9100`; `0x9114` = `30000`.
 
 **Giving a block**: `0x9108` = address, `0x910c` = samples / 2 − 1; clear bit 3 of `0x9100`, set bit 2, set bit 3.
 
-Bit 1 of `0x9114`: half full, give the next one and acknowledge with `200` (keep bits 17:16 as they are). Bit 0: full, acknowledge with `100`. If no block was given in time the DMA stops.
+While it records, bit 1 of `0x9114`: the block is half full, give the next one and acknowledge with `200` (keep bits 17:16 as they are). Bit 0: the block is full, acknowledge with `100`. If no block was given in time the DMA stops.
 
 Gains: the last digit of `0x9110` and the digits of `0x9118`; four of them, all 5 above (I). The first milliseconds hold a step from the analog part.
 

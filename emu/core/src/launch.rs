@@ -17,7 +17,7 @@ pub fn fill_noise<H: Host>(emu: &mut Emu<H>) {
 /// The same for the on-chip RAM, for a start from the flash: what is in it at power-on is not known.
 pub fn fill_sram_noise<H: Host>(emu: &mut Emu<H>) {
     let mut x: u32 = 0x9e37_79b9;
-    if let Some(ram) = emu.mem_mut(0, crate::SRAM_SIZE) {
+    if let Some(ram) = emu.mem_mut(0, crate::SRAM_END) {
         for word in ram.chunks_exact_mut(4) {
             x ^= x << 13;
             x ^= x >> 17;
@@ -54,11 +54,16 @@ pub fn load<H: Host>(emu: &mut Emu<H>, file: &[u8], note: &mut dyn FnMut(String)
         }
         note(format!("  0x{:08x} {} bytes, {} cleared", piece.address, bytes, memory - bytes));
     }
-    // What the stock firmware, which ran before a launch, leaves outside the RAM a program loads: the battery calibration word of its
-    // boot code (a typical value; **invented**) and a clock that has been set (**invented** date, 2026-12-24 12:00).
+    stock_leaves(emu);
+    Ok(header.entry)
+}
+
+/// What the stock firmware, which ran before a launch, leaves outside the RAM a program loads: the battery calibration word of its
+/// boot code (800 is what it writes when the chip's factory word is 0; one camera gave 804: **invented** that this one gives 800) and a clock
+/// that has been set (**invented** date, 2026-12-24 12:00). For every start in RAM, a program's file or `--ram` with `--entry`.
+pub fn stock_leaves<H: Host>(emu: &mut Emu<H>) {
     if let Some(word) = emu.mem_mut(0x1fec, 4) {
         word.copy_from_slice(&800u32.to_le_bytes());
     }
     emu.set_clock(851_428_800);
-    Ok(header.entry)
 }

@@ -159,7 +159,7 @@ In this order (M: the screen works after exactly this, on a camera whose pins we
 | Step | Write |
 |---|---|
 | 1 | clear bits 25 and 7 of `0x8840` |
-| 2 | the pins: `0x8348` bits 9:6 = 13. PC5–PC12 (mask `1fe0` of bank C) and PE1, PE2, PE4 (mask `16` of bank E): set in `0x8380`, outputs in `0x8040`, set in `0x8100`. PE3 (mask `8`): the same, as an input. PE2 is then still driven through its level bit, bit 2 of `0x8010` |
+| 2 | the pins: `0x8348` bits 9:6 = 13. PC5–PC12 (mask `1fe0` of bank C) and PE1, PE2, PE4 (mask `16` of bank E): set in `0x8380`, outputs in `0x8040`, set in `0x8100`. PE3 (mask `8`): the same, as an input. PE2 is then still driven by the program through its level bit, bit 2 of `0x8010`, although its bit in `0x8110` is set like the others (F M) |
 | 3 | `0xa804` = `00809f00`; `0xa808` = 6; `0xa80c` = `44`; `0xa810` = `090000ff`; `0x887c` = `28` |
 | 4 | `0xa814`, `0xa818`, … `0xa838` (ten registers), `0xa860`, `0xa864` = 0 |
 | 5 | `0xc804` = `f`; `0xc808`, `0xc80c`, `0xc814` = 0; `0xc81c` = `707`; `0xc824` = 0; `0xc838` = `4000`; `0xc83c`, `0xc840`, … `0xc878` (sixteen registers) = 0 |

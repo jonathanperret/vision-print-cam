@@ -69,7 +69,15 @@ On this camera only **timer 0, choice 3** is of use: PB0, the lamp, which could 
 
 ## Free counter
 
-32 bits: `0x9900` = `42` clears and starts it, `40` stops it; `0x9904` = `ffffffff` its limit; `0x9908` the count (F). Code that uses it gives up a wait at `2aea53ff`, which is 5 s at 144 MHz: so it
+32 bits (F; not tried on a camera by a program written from this):
+
+| Register | |
+|---|---|
+| `0x9900` | control: `42` runs, `40` stops, 0 before the set-up |
+| `0x9904` | limit: `ffffffff` |
+| `0x9908` | the count; can be written |
+
+**To start it**: `0x9900` = 0; `0x9904` = `ffffffff`; `0x9908` = 0; `0x9900` = `42`. **To stop it**: `0x9900` = `40`. **To read it**: `0x9908`. Code that uses it gives up a wait at `2aea53ff`, which is 5 s at 144 MHz: so it
 probably counts the CPU's clock (I). It then turns over after 30 s.
 
 ## Traps

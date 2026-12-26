@@ -32,6 +32,8 @@ Real clock on the pin: 144 MHz / 4 / (n + 1) (F, by the arithmetic of code that 
 
 (M: these values work. What the fixed ones of step 4 mean is not known, but for those in the table.)
 
+The BootROM reads the same chip with `0x8850` 31:28 = 1 and PA8 an input, PA10 and PA11 outputs (F M); the cameras as sold with 3 and all three outputs (F M). So neither the 3 nor PA8's direction is shown to be required, and what bits 31:28 choose is not known.
+
 ## One command
 
 1. Clear bit 14 of `0x9000`: chip selected.

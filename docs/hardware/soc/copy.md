@@ -19,7 +19,7 @@ and the longest length are unknown. There is no fill mode that we know of.
 `0x898c`–`0x89a8`, line 23. **Turns a picture by a quarter to the left**, always that way: the last column of the source becomes the first line of the result (M, every byte compared; sent to the panel, whole and upright). It is what the screen wants: a landscape picture comes out in the
 [panel's own order](display.md#tearing-or-when-to-send).
 
-1. Gate `0x8844` bit 2 open. `0x898c` = 1, bit 2 to interrupt; **bit 1: one plane of bytes only**, as an overlay (M). `0x89a8` = 1.
+1. Gate `0x8844` bit 2 open; bit 3 of `0x8880` cleared, then set (works, M; the cameras as sold use the engine without it, F: [clocks-power.md](clocks-power.md#resets)). `0x898c` = 1, bit 2 to interrupt; **bit 1: one plane of bytes only**, as an overlay (M). `0x89a8` = 1.
 2. `0x89a0` = (h − 1) << 16, w − 1 of the source; both even.
 3. Source planes in `0x8990`, `0x8994`, multiples of 64; destination in `0x8998`, `0x899c`, multiples of 32. Clean the source from the data cache before, drop the destination after.
 4. `0x89a4` = bytes from line to line, divided by 4: destination << 16, source.
