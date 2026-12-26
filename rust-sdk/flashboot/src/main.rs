@@ -211,6 +211,8 @@ const fn palette(light: u32) -> [u32; 256] {
     }
     palette
 }
+/// Between those the panel has been measured to have, 624 to 663 ticks (docs/hardware/camera/screen.md).
+const PERIOD: u32 = 643;
 /// The face comes up out of the dark: the first picture's colours are at FIRST of 256, and whole after FADE. The backlight itself has no levels.
 const FADE: u32 = time::ms(150);
 const FIRST: u32 = 64;
@@ -247,7 +249,11 @@ impl Face {
         }
         lcd::set_order(lcd::Order::Panel);
         if self.shown == 1 {
-            lcd::set_te_sync(true); // measures the panel's period, a tenth of a second: once something is on the screen
+            // measuring the panel's period first would hold the second picture up for a tenth of a second: it is worked out on the way
+            lcd::period_known(PERIOD);
+            lcd::set_te_sync(true);
+        } else if self.shown == 7 {
+            lcd::measure_on_the_way();
         }
         if self.shown == 0 {
             self.lit_at = time::ticks();
@@ -338,7 +344,7 @@ pub extern "C" fn main() -> i32 {
         }
         face.play(start, WAKE, |t| splash::Look { ring: None, ..splash::waking(t) }, || !back());
     }
-    println!("FLASHBOOT: awake, {} pictures, ticks {}", face.shown, time::ticks());
+    println!("FLASHBOOT: awake, {} pictures, the panel's period {} ticks, ticks {}", face.shown, lcd::te_info().period_ticks, time::ticks());
     while !Loading::over() && !back() {
         wait(1);
     }

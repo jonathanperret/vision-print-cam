@@ -94,6 +94,8 @@ static LCD: Global<Lcd> = Global::new(Lcd {
 });
 /// What [`stay_lit`] and [`already_up`] asked for.
 static STAY_LIT: Global<bool> = Global::new(false);
+/// What [`measure_on_the_way`] asked for.
+static MEASURE: Global<bool> = Global::new(false);
 static ALREADY_UP: Global<bool> = Global::new(false);
 static KNOWN_PERIOD: Global<Option<u32>> = Global::new(None);
 
@@ -285,6 +287,23 @@ pub fn already_up() {
 /// Whoever ran before has measured the panel's period, in ticks: the next [`set_te_sync`] only waits for one event.
 pub fn period_known(ticks: u32) {
     KNOWN_PERIOD.set(Some(ticks));
+}
+
+/// For a program that cannot stop for [`set_te_sync`]'s measure and began with a rough [`period_known`]: the next picture of
+/// [`send_untorn`] or [`send_colours_untorn`] waits for an event, whatever the time (a refresh at most), and the period is worked out from that event
+/// and the one before. To be called 2 to 12 periods after [`set_te_sync`].
+pub fn measure_on_the_way() {
+    MEASURE.set(true);
+}
+/// `first`: the event before.
+fn refine_period(first: u32) {
+    LCD.with(|l| {
+        let (apart, rough) = (l.te.at.wrapping_sub(first), l.te.period_ticks);
+        if rough != 0 && apart > rough / 2 && apart < rough * 13 {
+            let periods = (apart + rough / 2) / rough;
+            l.te.period_ticks = (apart + periods / 2) / periods;
+        }
+    });
 }
 
 /// Milliseconds: the reset line high, low, high again, then after "out of sleep" and after "on".
@@ -532,13 +551,18 @@ unsafe fn untorn(x: u32, y: u32, width: u32, height: u32, source: Source) -> boo
     }
     let TeInfo { period_ticks: period, at, enabled, .. } = te_info();
     let since = || time::ticks().wrapping_sub(at);
-    let at_event = period != 0 && (since() > 32768 || since() % period + SOON >= period);
+    let measure = period != 0 && MEASURE.get();
+    MEASURE.set(false);
+    let at_event = measure || period != 0 && (since() > 32768 || since() % period + SOON >= period);
     let from = (period + MARGIN).saturating_sub(WHOLE * width * height / (PANEL_WIDTH * PANEL_HEIGHT));
     let phase = if period == 0 { 0 } else { since() % period };
     let wait = (period != 0 && !at_event && phase < from).then(|| from - phase);
     LCD.with(|l| l.te.enabled = at_event);
     let sent = unsafe { transfer(wait, x, y, width, height, source) };
     LCD.with(|l| l.te.enabled = enabled && l.te_misses < 3); // as set_te_sync left it
+    if measure && sent && te_info().at != at {
+        refine_period(at);
+    }
     sent
 }
 
