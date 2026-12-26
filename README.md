@@ -2,8 +2,9 @@
 
 The "Vision instant camera en printer" is a kids' camera with a built-in thermal printer, sold by Action
 (article 3222538, label "Print Camera, Model No. 211646"). This repository holds the tools and notes used to
-run our own programs on it, loaded into RAM over USB. Nothing here writes to the camera's flash: a power
-cycle brings the original firmware back.
+run our own programs on it, loaded into RAM over USB: a power cycle then brings the original firmware back.
+Our own camera application has also been installed in the flash of two cameras, in place of the original
+firmware ([re/flash-replacement.md](re/flash-replacement.md)); running programs from RAM does not need it.
 
 What works on the real camera:
 
@@ -14,9 +15,10 @@ What works on the real camera:
 - the thermal printer: paper feed, a test pattern, then a photo taken with the camera and printed;
 - programs written in Rust, from the drivers up: a demo, the live preview, an example that uses the sensors, printer, memory card and
   flash (read only) together, and Pocket Dimensional 1000, a port of Julien Dorra's game;
-- the memory card: saving photos, and starting programs from it with a launcher loaded over USB.
+- the memory card: saving photos, and starting programs from it with a launcher loaded over USB;
+- our own camera application, started from the flash at power-on.
 
-Not done yet: anything on the flash (so no start at power-on), reading the battery level.
+Not done yet: putting the original firmware back in the flash of a real camera, reading the battery level.
 
 [AGENTS.md](AGENTS.md) is the working document: the rules we follow, the hardware facts, where everything is and the open
 questions. Read it before running anything. [HISTORY.md](HISTORY.md) tells how each result was obtained.
@@ -43,7 +45,7 @@ Our programs were built on the SDK, in C, until 2026-12-24; Rust drivers written
 notes are in `re/soc/`. Two files of the third are copied in `tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule.
 Our board, `vision-211646`, lives on a branch of that name in forks of
 [the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (no longer used) and of
-[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/episode1) (there now branch `episode1`: the game in C, on our Rust drivers; not a submodule: `doom/image/` holds the built image and rebuilds it).
+[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad) (there now branch `original-wad`: the game in C, on our Rust drivers; not a submodule: `doom/image/` holds the built image and rebuilds it).
 
 ## Layout
 
@@ -60,7 +62,8 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 
 ## Getting started
 
-You need macOS on Apple Silicon (the compiler is published for it only), [rustup](https://rustup.rs) and Homebrew's `gmp mpfr libmpc isl zstd`.
+On macOS with Apple Silicon you need [rustup](https://rustup.rs) and Homebrew's `gmp mpfr libmpc isl zstd`. The compiler is published for that system
+only: on Linux, build it first ([below](#on-linux)).
 
 ```sh
 git clone https://github.com/jonathanperret/vision-print-cam && cd vision-print-cam
@@ -71,15 +74,31 @@ cargo vpc run demo                                        # builds rust-sdk/demo
 
 [tools/vpc](tools/vpc/README.md) has the other commands. In a program's folder, `cargo build` and `cargo run` work too.
 
+### On Linux
+
+`cargo vpc setup` refuses to run there. Build the compiler from its sources instead (tried on Ubuntu 24.04, x86-64), from the repository's folder, with rustup installed:
+
+```sh
+sudo apt-get install git build-essential perl bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev
+tools/build-toolchain.sh ~/vpc-toolchain                  # any folder outside the repository; 12 minutes with 4 cores
+mv ~/vpc-toolchain/out rust-sdk/toolchain                 # where `cargo vpc` looks for it (1.8 GB)
+(cd emu && cargo build --release -p vpcemu)               # the emulator
+cargo vpc run demo
+```
+
+What is left in `~/vpc-toolchain` (1 GB: logs, sources, an archive of the result) can then be deleted. The emulator alone needs only Rust, not this compiler.
+
+A build, on either system, replaces the program's `build/NAME.elf`, which is in Git, and its build ID may differ from the committed one's: `git checkout` brings that one back.
+
 **The stock firmware.** `dumps/stock-flash.bin` is this camera's 2 MiB flash as read over USB (see
 [dumps/README.md](dumps/README.md)). `cargo vpc camdump` reads your own camera's flash and BootROM into
-`~/Backups/print-camera-211646/dump-<time>/` (the published BootROM image is in `apxtool/research/`). `re/prepare.py` regenerates the
+`~/Backups/print-camera-211646/dump-<time>/` (the published BootROM image is in `apxtool/research/`, once `git submodule update --init` has fetched that folder). `re/prepare.py` regenerates the
 disassembly from it.
 
 **Toolchain.** GNU binutils and a Rust compiler that goes through GCC, built from their sources by `tools/build-toolchain.sh` in
 [a workflow](.github/workflows/rust-toolchain-macos.yml); [rust-sdk/REPORT.md](rust-sdk/REPORT.md) says how it works.
 
-**DOOM.** The built image is in Git. To launch it, and to rebuild it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/episode1):
+**DOOM.** The built image is in Git. To launch it, and to rebuild it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad):
 
 ```sh
 cargo vpc broker                               # the USB broker (asks for sudo), in its own terminal
@@ -103,7 +122,7 @@ printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md
 
 - This camera has a print head and a paper motor. A wrong pin can energise them. Do not run images built for
   the other two cameras on it, and read the rules at the top of [AGENTS.md](AGENTS.md).
-- Everything here was done on one camera, bought in 2026. Another batch may differ.
+- Everything here was done on two cameras, bought in 2026. Another batch may differ.
 
 ## Licences
 

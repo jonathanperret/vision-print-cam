@@ -24,7 +24,7 @@ scripted session. The page was only run in headless Chrome: **nobody has looked 
 | [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers (their committed `.elf` files), the files for their memory cards, the flash dump and the BootROM into `web/assets/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
 | [tools/](tools/check-equivalence.sh) | [scramble.py](tools/scramble.py) (a flash or card image, scrambled as the BootROM reads it). The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [session.ref](tools/session.ref) (its recording), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [program-check.mjs](tools/program-check.mjs), [browser-check.mjs](tools/browser-check.mjs) |
-| [shots/](shots) | Screenshots from the checks |
+| [shots-stock/](shots-stock) | Screenshots of the stock firmware |
 
 The flash dump and the BootROM (`../dumps/`) are what the camera boots from when no program is given. Programs need neither: without them
 the BootROM area reads zero, a jump into it stops the emulator, and the flash reads `ff`.
@@ -35,7 +35,7 @@ Needs Rust (1.100 here) and, for the page, the `wasm32-unknown-unknown` target (
 No crates are downloaded: the workspace has no dependencies outside itself.
 
     cargo build --release -p vpcemu     # native: emu/target/release/vpcemu
-    ./build-web.sh                         # wasm: emu/web/vpc.wasm (about 120 KiB)
+    ./build-web.sh                         # wasm: emu/web/vpc.wasm (about 440 KiB)
     ./copy-assets.sh                       # the programs and dumps into emu/web/assets/
 
 (all three from `emu/`). The programs themselves are not built here.
@@ -197,7 +197,7 @@ orientation printer4's test pattern reads correctly, as the owner read the real 
 camera is not established; the page draws it coming out of the top.
 
 The SD card (`--sd`): both the controller and the card are **invented**, written from what the SDK driver
-([../appotech-sdk/src/sd.c](../appotech-sdk/src/sd.c)) and its notes ([research/sd.md](../re/soc/sd.md), which decode
+([sd.c](https://github.com/jonathanperret/appotech-sdk/blob/vision-211646/src/sd.c)) and its notes ([research/sd.md](../re/soc/sd.md), which decode
 the stock firmware's use of the controller) expect; nothing here was measured, so it shows that the driver, FatFs and what sits on
 them work against the driver's own reading of the hardware, not that the hardware behaves so. The register reading is in the "SD card"
 section of [lab.rs](core/src/lab.rs): status bits in CONTROL (15 data done, 17 command done, 19 no reply, 20 DAT0 high, 22:21 the write
@@ -295,7 +295,7 @@ when both emulators still existed:
   Rust demo shows its menu and opens FIRE, the launcher lists the two programs of its memory card and starts one: console text and picture, at fixed emulated times.
 - **Page in headless Chrome** (`node tools/browser-check.mjs OUTDIR`, own throw-away profile, sound muted): the image starts by
   itself from the fetched assets; key presses sent to the page reach E1M1 and walk, turn and fire; the picture is on the canvas
-  (screenshots in [shots/](shots)); sound start is reported after the first key (the worklet loaded and connected); an on-screen key goes
+  (screenshots in `OUTDIR`); sound start is reported after the first key (the worklet loaded and connected); an on-screen key goes
   down and up with the mouse; touching `web/style.css` reloaded the page; `?prog=` and
   the menu choose the program; no console error, warning or exception.
   It waits in emulated seconds, so a slow machine does not fail it (tried with the browser slowed to about 40% of real speed).

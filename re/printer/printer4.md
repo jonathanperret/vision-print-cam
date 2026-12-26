@@ -9,7 +9,7 @@ prints a 48-line test pattern (about 6 mm) through a copy of the stock gray prin
 first image that raises the strobe PA9. No flash, SD, camera or printer driver of the SDK is linked.
 
 Labels: **stock** = read from `re/stock-211646.dis` at the address given (`sh re/printer/dis.sh START END`); **SDK** = read from
-[appotech-sdk](../../appotech-sdk); **device** = measured on the camera in steps 1-3; **inference** = reasoned, not read; **assumption** =
+[appotech-sdk](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646); **device** = measured on the camera in steps 1-3; **inference** = reasoned, not read; **assumption** =
 chosen without evidence.
 
 ## Files

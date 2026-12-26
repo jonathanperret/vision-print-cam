@@ -74,7 +74,7 @@ assembler and the linker in `gcc-install/or1k-appotech-elf/bin`; without them th
 
 [demo/](demo/README.md) is a larger program built the same way: a menu and five screens (a fire effect, integer 3D wireframes over
 a starfield, a small shooting game with sound, a key tester, an information screen), 2,400 lines of Rust. It uses the recommended
-SDK shape: [apx-sys](apx-sys) is bindgen's output for the SDK headers, [apx](apx) a safe layer (board, keys, an indexed frame that
+SDK shape: [apx-sys](https://github.com/jonathanperret/vision-print-cam/tree/c-sdk-last/rust-sdk/apx-sys) is bindgen's output for the SDK headers, [apx](apx) a safe layer (board, keys, an indexed frame that
 embedded-graphics draws on, palette-to-NV21 conversion with two plane sets, a four-voice synthesiser on the SDK's audio stream,
 console, heap, panic screen), and the program calls only `apx`.
 
@@ -86,7 +86,7 @@ for 40 s without an underrun, the heap back to 128 bytes after each screen, the 
 
 [devices/](devices/README.md) (2026-12-23, **emulator only so far**) adds the image sensors, the printer, the memory card and the flash
 (read only) to `apx`, each behind a feature, with an example program that uses all four and contains no `unsafe` beyond its exported
-entry point. The raw declarations come from [bindgen-devices.sh](bindgen-devices.sh).
+entry point. The raw declarations come from [bindgen-devices.sh](https://github.com/jonathanperret/vision-print-cam/blob/c-sdk-last/rust-sdk/bindgen-devices.sh).
 
 Also on 2026-12-23: `apx::ladder` and `apx::multikeys` read several keys held together from the one ladder value, and [keymeasure/](keymeasure/README.md)
 measured on the camera what it really reads then: each key has its own resistor ([re/keys/README.md](../re/keys/README.md)).
