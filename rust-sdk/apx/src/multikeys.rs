@@ -15,7 +15,7 @@ impl KeySet {
     }
 }
 
-/// This camera's calibration: what `keycal` left on the card, or else the first camera's values. Takes the card for a moment, so call it before
+/// This camera's calibration: what the camera application's settings left on the card, or else the first camera's values. Takes the card for a moment, so call it before
 /// the program mounts it; or else [`calibration_on`].
 #[cfg(feature = "card")]
 pub fn calibration() -> Calibration {

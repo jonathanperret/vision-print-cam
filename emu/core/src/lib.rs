@@ -92,7 +92,7 @@ pub const ADC_IDLE: u32 = 1023;
 /// The same keys read again on the camera, mean of about 153 readings each (test K1, 2026-12-23, `re/keys/README.md`; POWER is the
 /// value of 2026-12-20, it was not part of K1). [`Ladder::OwnResistors`] uses these.
 const KEYS_K1: [f64; 7] = [6.0, 131.4, 254.3, 513.8, 705.0, 787.0, 913.8];
-/// The second camera, calibrated by `rust-sdk/keycal` on 2026-12-25 (POWER is the first camera's: `keycal` does not ask for it).
+/// The second camera, calibrated on 2026-12-25 (POWER is the first camera's: the calibration does not ask for it).
 const KEYS_SECOND: [f64; 7] = [6.0, 133.0, 254.0, 512.0, 705.0, 787.1, 915.0];
 
 /// Index into [`KEYS`] for a camera key name, case ignored.

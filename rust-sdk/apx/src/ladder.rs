@@ -83,7 +83,7 @@ impl Calibration {
     pub const fn new16(single: [u16; 7], wiring: Wiring) -> Self {
         Calibration { single, wiring, measured: [(KeySet::NONE, 0); 32], n: 0 }
     }
-    /// The first camera, to the tenth, with the two pairs that `../keycal` measures too (keymeasure, 2026-12-23): what a camera without a
+    /// The first camera, to the tenth, with the two pairs that [`crate::calibrator`] measures too (keymeasure, 2026-12-23): what a camera without a
     /// calibration of its own is taken for.
     pub const FIRST_CAMERA: Calibration = Self::new16([2102, 14621, 8221, 11280, 4069, 12592, 96], Wiring::OwnResistors)
         .with_measured16(KeySet(1 | 8), 1987)
@@ -105,7 +105,7 @@ impl Calibration {
         self
     }
     /// Whether these keys together were measured, not computed. The calibration file has UP with PRINT, and UP with DOWN, only for a camera on
-    /// which they are clear of UP with M and of UP alone (`../keycal`): [`crate::decoder`] looks for it only then.
+    /// which they are clear of UP with M and of UP alone ([`crate::calibrator`]): [`crate::decoder`] looks for it only then.
     pub fn is_measured(&self, keys: KeySet) -> bool {
         self.measured[..self.n].iter().any(|m| m.0 == keys)
     }
@@ -141,7 +141,7 @@ impl Calibration {
     }
 }
 
-/// Where a camera's own calibration is kept on its card. `../keycal` writes it; [`crate::multikeys::calibration`] reads it.
+/// Where a camera's own calibration is kept on its card. The camera application's settings write it; [`crate::multikeys::calibration`] reads it.
 pub const PATH: &str = "/KEYS.CFG";
 /// The names in the file, in the order of [`KeySet`]'s bits.
 const NAMES: [&str; 7] = ["UP", "DOWN", "BACK", "M", "SHUTTER", "PRINT", "POWER"];
