@@ -146,7 +146,7 @@ fn usage() -> ! {
          \x20 --from-flash           start FILE.elf as the starter in the flash does, with r7 = 'SPIB'\n\
          \x20 --no-flash            the flash is erased\n\
          \x20 --bootrom FILE, --no-bootrom\n\
-         \x20 --bootrom-hidden FILE what runs in the BootROM's first KiB, which reads as zeros (default re/bootrom-hidden/bootrom-hidden.bin)\n\
+         \x20 --bootrom-hidden FILE what runs in the BootROM's first KiB, which reads as zeros (default dumps/bootrom-hidden.bin)\n\
          \x20 --flash-id HEX        the flash chip's identity (default 5e4015, this project's camera; another 211646 has 856015)\n\
          \x20 --cache-contents      the caches hold their contents: old code and data are seen where the camera would (core/src/cache.rs) [VPCEMU_CACHE_CONTENTS=1]\n\
          \x20 --after-stock T       the same, and FILE.elf is launched from the stock firmware, T seconds after its power-on\n\
@@ -706,7 +706,7 @@ fn main() {
     let path = |given: Option<String>, default: &str| given.unwrap_or_else(|| root.join(default).to_string_lossy().into_owned());
     let flash = path(flash, "dumps/stock-flash.bin");
     let bootrom = path(bootrom, "dumps/bootrom.bin");
-    let hidden = path(hidden, "re/bootrom-hidden/bootrom-hidden.bin");
+    let hidden = path(hidden, "dumps/bootrom-hidden.bin");
 
     if let Ok(spec) = std::env::var("VPCEMU_DUMP") {
         // ADDR(hex):LEN(decimal):FILE, as the preview copy of the C emulator took it

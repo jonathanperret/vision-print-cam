@@ -16,6 +16,6 @@ if [ "${1:-}" = --all ] && [ ${#missing[@]} -gt 0 ]; then echo "not built: ${mis
 [ -f web/assets/demo.elf ] || cp ../images/demo.elf web/assets/
 # of the same build as launcher.elf: the card needs both (rust-sdk/launcher/README.md)
 [ ! -f web/assets/launcher.elf ] || python3 ../re/video/mkcodelaunch.py web/assets/MOV00001.AVI web/assets/launcher.elf --on-play > /dev/null
-cp ../dumps/stock-flash.bin ../dumps/bootrom.bin ../re/bootrom-hidden/bootrom-hidden.bin web/assets/
+cp ../dumps/stock-flash.bin ../dumps/bootrom.bin ../dumps/bootrom-hidden.bin web/assets/
 ls -l web/assets
 [ ${#missing[@]} = 0 ] || echo "not built, so not in the page (cargo vpc build; make -C doom/image): ${missing[*]}"

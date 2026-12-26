@@ -12,6 +12,7 @@ compilers/
 dumps/*
 !dumps/stock-flash.bin
 !dumps/bootrom.bin
+!dumps/bootrom-hidden.bin
 !dumps/README.md
 re/*.dis
 re/*.pkl

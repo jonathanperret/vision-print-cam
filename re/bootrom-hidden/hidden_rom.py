@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""The BootROM's hidden first KiB as instructions, for the emulator to load: re/bootrom-hidden/bootrom-hidden.bin (1,024 bytes, for
-0x100000 to 0x1003ff, as they would be in the ROM), made from listing.txt there, which says what each word is and how sure that is.
+"""The BootROM's hidden first KiB as instructions, for the emulator to load: dumps/bootrom-hidden.bin (1,024 bytes, for
+0x100000 to 0x1003ff, as they would be in the ROM), made from listing.txt here, which says what each word is and how sure that is.
 
     hidden_rom.py            writes it
-    hidden_rom.py --check    says whether it is current (cargo test -p vpc-core runs this)
+    hidden_rom.py --check    says whether it is current (.github/workflows/checks.yml runs this)
 
 The words are encoded from what each was seen to do on the camera; they are not a dump. Of the five in INFERRED only the effect was seen:
 their bits are guessed."""
@@ -13,8 +13,8 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
-SOURCE = ROOT / 're/bootrom-hidden'
-OUT = SOURCE / 'bootrom-hidden.bin'
+SOURCE = Path(__file__).resolve().parent
+OUT = ROOT / 'dumps/bootrom-hidden.bin'
 BASE, SIZE = 0x100000, 0x400
 # INFERRED: the effect of these was seen on the camera, but it does not give every bit. The words are those the readable ROM uses for the same
 # (re/bootrom-hidden.md, "Exact words"): its one l.rfe in code, and all its l.nop. The weakest guess is 0x100070.
@@ -107,7 +107,7 @@ def image():
 if __name__ == '__main__':
     if sys.argv[1:] == ['--check']:
         if OUT.read_bytes() != image():
-            sys.exit(f'{OUT} is not what {SOURCE / "listing.txt"} gives: run emu/tools/hidden_rom.py')
+            sys.exit(f'{OUT} is not what {SOURCE / "listing.txt"} gives: run re/bootrom-hidden/hidden_rom.py')
     elif sys.argv[1:]:
         sys.exit(__doc__)
     else:

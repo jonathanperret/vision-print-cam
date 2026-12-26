@@ -118,5 +118,5 @@ The lines as they were until 2026-12-26:
 
 ## The BootROM's hidden first KiB
 
-Until 2026-12-26 it was compiled into the emulator, as a table in `emu/core/src/hidden.rs`. The same 256 words are now in `re/bootrom-hidden/bootrom-hidden.bin`, loaded beside
+Until 2026-12-26 it was compiled into the emulator, as a table in `emu/core/src/hidden.rs`. The same 256 words are now in `dumps/bootrom-hidden.bin`, loaded beside
 `dumps/bootrom.bin`. The stock firmware's first 5 seconds and a start with no flash came out the same with both (same `--trace` hashes).

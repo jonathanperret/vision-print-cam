@@ -106,7 +106,7 @@ reads 690, for a camera whose resistors are a little different. On the page: `?k
 ### Power-on (no program given): the BootROM
 
 The CPU starts at its reset address and runs the BootROM (`dumps/bootrom.bin`; `--bootrom` for another file), its hidden first KiB
-included: what runs there is in a file of its own, [bootrom-hidden.bin](../re/bootrom-hidden/bootrom-hidden.bin) (`--bootrom-hidden` for another), made by [tools/hidden_rom.py](tools/hidden_rom.py). The
+included: what runs there is in a file of its own, [bootrom-hidden.bin](../dumps/bootrom-hidden.bin) (`--bootrom-hidden` for another). The
 ROM's own loop tries the start-up sources in turn; the log names each (`BootROM: start-up source 5, the flash`).
 
 | Flash | Card (`--sd`) | What happens here |
@@ -306,7 +306,7 @@ tab) emulated time is dropped rather than caught up. A longer limit would make t
 ([wiring_tests.rs](core/src/wiring_tests.rs): clocks and pins of the flash, the card, the screen, the UART, the PMIC, the ADC, the sound; the PSRAM's start; the copy
 channels; the overflow bit, the CPU's stops, the end of the on-chip RAM, registers 1 and 3; timers 1 to 3 read without interrupts, an interrupt without bit 14; a sector written to the card; what the watchdog reads; the free-running counter; the TE event and its first wait; the sensor's and the capture's rules; the I2C's pins; a buffer off its multiple; a refused program file's broken rule; the alarm read back; the panel at a launch and at power-on, frames nobody sees and why, PE2 low at a frame, the panel's two resets; one command to a selection of the PMIC; the UART's and the sound's rates by clock, divider and code; the sizes of the reference's landscape picture in the panel's order; a card transfer with bit 1 of its control set), and the start through the BootROM
 ([bootrom_tests.rs](core/src/bootrom_tests.rs)): a valid flash, an invalid one with a card and without, a header's code that reads from its own sector in a partition, the factory words, a program that does not secure the supplies, the restart by the watchdog, the ROM's own flash commands left unreported, the least header of the reference and each reason for passing one over, what the stock firmware leaves of the panel, the hidden KiB (loads give
-zeros, the two `l.rfe`, `bootrom-hidden.bin` is what the listing gives, the camera's runs come out the same).
+zeros, the two `l.rfe`, the camera's runs come out the same).
 
 The rest is by hand, for work on the emulator that should change nothing, such as making it faster:
 

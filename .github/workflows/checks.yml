@@ -64,7 +64,9 @@ jobs:
 
       - name: The tests that run on this computer
         if: matrix.part == 'tests'
-        run: cargo vpc test
+        run: |
+          python3 re/bootrom-hidden/hidden_rom.py --check
+          cargo vpc test
 
       - name: Checks
         if: matrix.part != 'tests'

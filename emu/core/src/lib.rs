@@ -717,8 +717,8 @@ impl<H: Host> Emu<H> {
     }
 
     /// The BootROM contents (64 KiB at 0x100000). Without it the area reads zero and is not executed. `hidden` is
-    /// what the CPU fetches in the first KiB (re/bootrom-hidden/bootrom-hidden.bin; not a dump: worked out from what each word does on the
-    /// camera). Loads there give what is in `data`: zeros, as on the camera. Without `hidden` that KiB is zeros for the CPU too, and nothing starts.
+    /// what the CPU fetches in the first KiB (dumps/bootrom-hidden.bin; made out on the camera from what each word does, since it cannot be
+    /// loaded). Loads there give what is in `data`: zeros, as on the camera. Without `hidden` that KiB is zeros for the CPU too, and nothing starts.
     pub fn load_rom(&mut self, data: &[u8], hidden: &[u8]) {
         self.rom_loaded = true;
         let n = data.len().min(ROM_SIZE as usize);

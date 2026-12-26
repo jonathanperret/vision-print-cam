@@ -187,7 +187,7 @@ fn boot(mode: u32) -> Fuzz {
     let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../../");
     let mut emu = Emu::new(Quiet);
     let read = |name: &str| std::fs::read(format!("{root}{name}")).expect(name);
-    emu.load_rom(&read("dumps/bootrom.bin"), &read("re/bootrom-hidden/bootrom-hidden.bin"));
+    emu.load_rom(&read("dumps/bootrom.bin"), &read("dumps/bootrom-hidden.bin"));
     emu.load_flash(&read("dumps/stock-flash.bin"));
     emu.stock_reset();
     while emu.now() < 6.0 && emu.stop_reason == 0 {
