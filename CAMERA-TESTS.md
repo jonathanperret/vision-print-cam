@@ -14,14 +14,11 @@ In this order, each step only if the one before works. All of it passes in the e
 
 | # | Test | What it settles |
 |---|---|---|
-| P1 | `demo`, launched with the Python tools: colours, menu, sound, keys; then `apxd.py info`, `logs`, `reboot` | start-up, clock change, screen, tearing line, speaker, debug link |
-| P2 | The same with `cargo vpc launch` and `cargo vpc apxd` through the Python broker, once from the stock firmware and once from a running program | the host tools in Rust |
-| P3 | `launcher`: list, start a program, POWER held 2 s to come back | the kernel, reading the card |
+| P2 | `demo` (colours, menu, sound, keys; then `info`, `logs`, `reboot`) with `cargo vpc launch` and `cargo vpc apxd` through the Python broker, once from the stock firmware and once from a running program | the host tools in Rust |
 | P4 | `devices`: both lenses, a photo saved, the USB disk written from the Mac and ejected, the webcam opened, closed, resized, with sound; pull the card out once | sensors, card writes, USB. A webcam picture that freezes for good means that its endpoint has to be reset when it stays silent |
 | P5 | `devices`: print a photo; `windup`: its sheet | printer timing |
 | P6 | `media`: play a film, the microphone; then an exFAT card | playing, sound rate, exFAT |
 | P7 | `cargo vpc broker` in place of `camusb.py` (needs the owner's sudo), then `cargo vpc camdump` | after this the Python tools can go |
-| P8 | `doom/image/doom.elf` by hand: UP + SHUTTER + BACK or M, loading a saved game from the menu, POWER held 2 s with its gauge | the key readings, whose limits are about 4 counts apart; the way back to the launcher |
 
 ## Camera application
 
@@ -29,9 +26,7 @@ Copy `rust-sdk/camera-app/build/camera.elf` and `rust-sdk/launcher/build/launche
 
 | # | What | How | Tells |
 |---|---|---|---|
-| A1 | Start a program | menu, Applications, choose one, SHUTTER | the kernel carried by the camera program loads and starts it |
-| A2 | Come back | Hold POWER 2 s in that program, let go | the camera's menu returns, Applications chosen |
-| A3 | Again, and another program | A1, A2 twice more | the kernel stays good |
+| A3 | Start and leave programs again and again | menu, Applications, start a program, leave it with POWER held 2 s; twice, with another program the second time | the kernel stays good |
 | A4 | Turn off | in the menu, hold POWER | the camera turns off (or goes to the launcher if that started it) |
 
 Also not tried: what [its README](rust-sdk/camera-app/README.md) lists under "What differs from stock, and what is not certain".

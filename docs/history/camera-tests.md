@@ -2,6 +2,16 @@
 
 The whole of [CAMERA-TESTS.md](../../CAMERA-TESTS.md) as it was on 2026-12-26, before it was cut down to the tests still open. Not instructions.
 
+## Closed since
+
+2026-12-26: all passed (the owner's word; builds and dates of the runs not noted).
+
+- **P1**: `demo`, launched with the Python tools: colours, menu, sound, keys; then `apxd.py info`, `logs`, `reboot`; start-up, clock change, screen, tearing line, speaker, debug link
+- **P3**: `launcher`: list, start a program, POWER held 2 s to come back; the kernel, reading the card
+- **P8**: `doom/image/doom.elf` by hand: UP + SHUTTER + BACK or M, loading a saved game from the menu, POWER held 2 s with its gauge; the key readings, whose limits are about 4 counts apart; the way back to the launcher
+- **A1**: Start a program; menu, Applications, choose one, SHUTTER; the kernel carried by the camera program loads and starts it
+- **A2**: Come back; Hold POWER 2 s in that program, let go; the camera's menu returns, Applications chosen
+
 ## Tests to run on the camera
 
 What only the real camera can answer. RAM launches need no question while the owner's broker is running (`AGENTS.md`); the tests that ask for a go-ahead below still do. Everything here is RAM only: no flash write. Tick a test off by
