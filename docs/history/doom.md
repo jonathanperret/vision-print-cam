@@ -81,4 +81,4 @@ Six still views of E1M1, each drawn 100 times, two runs of each build on the cam
 
 The emulator has it the other way round (12.4 ms before, 14.4 in the trial, at 320 x 200): it cannot be used to compare the two. At 320 x 200 all nine levels ran to the end on the camera by
 themselves (`make TOUR=5`), without an error, 30 to 33 frames per second in the levels from E1M2 on, 24 to 27 before. A gap in the sound at each level came from the CRC of a whole group
-in one go; computed per chunk, there is none. The largest level (E1M3) needs 2531 KB, and 115 KB are left for the heap, 298 before. Build `9a6281c33ec61edb`.
+in one go; computed per chunk, there is none. The largest level (E1M3) needs 2531 KB, and 114 KB are left for the heap, 304 before. Build `9a6281c33ec61edb`.
