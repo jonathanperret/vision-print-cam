@@ -1,0 +1,161 @@
+# CPU
+
+An OpenRISC CPU with the 32-bit integer instructions (ORBIS32), little endian. **It is not a standard one**: what differs from the public
+[OpenRISC 1000 manual](https://raw.githubusercontent.com/openrisc/doc/master/openrisc-arch-1.4-rev0.pdf) is in the table below. Unless a line says otherwise, this page is measured on the camera (**M**).
+
+## What differs from the manual
+
+| | Manual | Here |
+|---|---|---|
+| Delay slot after a jump | yes | **none**: the instruction behind a jump that is taken is not run ([how to assemble for it](programs.md#building-code-for-this-cpu)) |
+| Byte order | big endian by default | little endian, instructions too |
+| Unaligned load or store | exception | **skipped without a word**: the register keeps its value, memory too |
+| `l.sys`, `l.trap`, floating point | exception | skipped without a word |
+| Division by zero | range exception, if enabled | result 0, overflow bit set |
+| Status register | `0x0011` | `0x0018` |
+| Return address of an exception | `0x0020` | `0x0040`; `0x0020` reads 0 |
+| Saved status register | `0x0040` | none found: `l.rfe` restores what it must by itself |
+| Vectors | `0x100` apart | `0x10` apart, so four instructions each |
+| Timer, interrupt controller | their own registers | others: [interrupts.md](interrupts.md), [timers.md](timers.md) |
+
+## Registers
+
+32 registers, r0 to r31. r0 is 0 by convention only: a program's first instructions clear it (G). The compilers' use of the others (G; F: this camera's code follows it):
+
+| Register | Use | Kept by a function that is called |
+|---|---|---|
+| r0 | 0 | |
+| r1 | stack pointer, grows down | yes |
+| r2 | frame pointer | yes |
+| r3–r8 | first six arguments | no |
+| r9 | return address, set by `l.jal` | no |
+| r10 | thread pointer | yes |
+| r11, r12 | result, its high half | no |
+| r13, r15, r17 … r31 (odd) | scratch | no |
+| r14, r16, r18 … r30 (even) | | yes |
+
+### Status register `0x0018`
+
+| Bit | Meaning | Known |
+|---|---|---|
+| 1 | interrupts on vector `0x50` allowed | M |
+| 2 | interrupts on vector `0x80` allowed | M |
+| 7, 15 | read as 1 in a program started by the loader | M, meaning ? |
+| 9 | compare flag, set by `l.sf…`, read by `l.bf`, `l.bnf`, `l.cmov` | M |
+| 10 | carry. Left alone by `and`, `sll`, `mul`, `div`, `lwz`, `sfeq` | M |
+| 11 | overflow, set by signed add, subtract, multiply and by a division by zero | M |
+| 14 | 1: vectors at the base in register `0x0050`; 0: the BootROM's | M |
+
+Writing the register writes the flag and the carry too: read, change and write back must not stand between a compare and its branch.
+
+## Instructions
+
+Present and right: all of ORBIS32 that compilers use, and `l.ff1`, `l.fl1`, `l.ext*`, `l.ror`, `l.rori`, `l.cmov`, `l.mulu`, `l.muli`, `l.mac`, `l.maci`, `l.msb`, `l.muld`, `l.macrc`, `l.lwa`, `l.swa`. `l.msync`, `l.psync` and
+`l.csync` are accepted. Shifts use the low 5 bits of the amount.
+
+The only instruction found that is refused is `l.adrp`: exception `0x70`, its address in `0x0040`. The unused opcode `0x3f` is skipped like `l.sys`; other unused ones were not tried.
+
+An immediate of `l.addi` and of loads and stores is signed; that of `l.andi` and `l.ori` is not, so a constant is built with `l.movhi` and `l.ori` (G).
+
+### Timing
+
+In cycles, 6.94 ns each at 144 MHz, with code in the instruction cache or in on-chip RAM.
+
+| Instruction | Cycles |
+|---|---|
+| arithmetic, logic, shift, compare, `l.movhi`, `l.nop` | 1 |
+| multiply, divide | 16, whatever the numbers |
+| jump, branch taken | 4 |
+| branch not taken | 1 |
+| call and return (`l.jal` + `l.jr r9`) | 8 |
+| `l.mfspr`, `l.mtspr` | 1 to 2; the status register 1, a timer 2 |
+| load or store, in the cache or on chip | 1, then the memory is busy for 2 more cycles (1 after a store to on-chip RAM) |
+| load whose value the next instructions use | the value is there 3 cycles after the load |
+| load or store that misses the cache | about 41; 68 if the line it replaces was changed |
+| jump that misses the cache | about 43 |
+
+So work placed after a load or a store, that does not touch memory or the loaded value, costs nothing. An empty loop of three instructions takes 6 cycles.
+
+| Memory, words one after the other | MB/s |
+|---|---|
+| read from RAM, not in the cache | 45 |
+| write to RAM, not in the cache | 32 |
+| copy inside the RAM | 19 by words, 11 by bytes |
+| on-chip RAM or cache, read / write | 184 / 266 (cache write 184) |
+
+A picture being sent to the screen costs the CPU 3 % of its memory speed. With the sensor running: not measured.
+
+## Caches
+
+Two, 8 KiB each, lines of 16 bytes, 2 ways: addresses 4 KiB apart share a place, and a third one throws out the first. A store that misses loads the line first; changed lines are written back when
+they are replaced. On-chip RAM is not cached: it is as fast. Which addresses are cached besides the RAM chip is not known in full.
+
+| Register | Data cache | Known |
+|---|---|---|
+| `0x1800` | bit 0 on | F |
+| `0x181c` | number of lines of 16 bytes, less one, at most 255; written before each command below | F |
+| `0x180c` | address: write changed lines back, keep them | F, I |
+| `0x1814` | address: write changed lines back, then drop them | F, I |
+| `0x1808` | `02000000` before turning on | F, ? |
+| `0x1804`, `0x1810` | two more; `0x1804` may drop without writing back | ? |
+
+| Register | Instruction cache | Known |
+|---|---|---|
+| `0x2000` | bit 0 on | M |
+| `0x2008` | 0, while the cache is off, empties it | M |
+
+**After writing code**, or loading a program: write the data cache back over it, then clear bit 0 of `0x2000`, write 0 to `0x2008`, set the bit again. Off and on alone never worked in 15 tries; this always did (M).
+
+```
+l.ori   r3, r0, 0x2000
+l.mfspr r4, r3, 0          # control
+l.andi  r5, r4, 0xfffe
+l.mtspr r3, r5, 0          # off
+l.mtspr r0, r0, 0x2008     # empty
+l.mtspr r3, r4, 0          # as it was
+```
+
+### Caches and DMA
+
+No block sees the caches (M).
+
+- **A block reads memory** (screen, sound, writing a card): write the range back first (`0x180c`).
+- **A block writes memory** (sensor, card, JPEG): drop the range **before** it starts, so that no changed line is written over the new data later, and **again after** it is done, before the CPU
+  looks. The buffer must be whole lines, aligned to 16 bytes, or its neighbours are lost.
+
+## Exceptions
+
+The vectors are 16 bytes each, from the base in register `0x0050` when bit 14 of `0x0018` is set, else from `0x100000`, in the BootROM. Their numbers are the manual's divided by 16.
+
+| Vector | Name in the manual | Seen here |
+|---|---|---|
+| `0x00`, `0x10` | reset | a reset starts the chip at `0x100010`, the BootROM's vector, whatever the base (F) |
+| `0x20` | bus error | after reading a register that does not exist, at the next instruction (M) |
+| `0x30`, `0x40` | page faults | `0x30` during a reset by the watchdog, on another camera (O) |
+| `0x50` | timer | **interrupts**, see [interrupts.md](interrupts.md) (M) |
+| `0x60` | alignment | never: unaligned accesses are skipped (M) |
+| `0x70` | illegal instruction | `l.adrp` (M) |
+| `0x80` | external interrupt | **interrupts** (M) |
+| `0x90`–`0xe0` | TLB misses, range, system call, floating point, trap | never |
+
+**A handler for `0x20` or `0x70`.** `0x0040` holds the address of the instruction that could not be run (M for `0x70`, with `l.adrp`): `l.rfe` as it stands would run it again, so **add 4 to `0x0040` to go past it**.
+For `0x20` after a register that does not exist, the exception comes at the instruction after the read (M); whether `0x0040` then names that instruction or the next was not written down.
+`l.rfe` jumps to `0x0040` and gives back the enable bits, the flag and the carry. Nothing is put on the stack and r1 is the program's. **Save every register the handler changes**, r9 included if it calls anything:
+it is not known whether the hardware gives any back for these vectors as it does for [vector `0x80`](interrupts.md#what-happens), and saving them all is right in either case.
+Interrupts ([interrupts.md](interrupts.md)) differ: there `0x0040` is the next instruction and nothing is added.
+
+**Things that stop the CPU for good**, until the watchdog resets it: a load from an address where there is nothing (`0x7ffffff0` tried), a jump to an unaligned address.
+
+## Waiting, and using less power
+
+No instruction that puts the CPU to sleep is known: this camera's original firmware has none (F), and the manual's power management register (`0x4000`) was not tried. Programs wait in loops. See
+[clocks-power.md, "Using less power"](clocks-power.md#using-less-power).
+
+## Traps for the unwary
+
+- **An unaligned access does nothing and says nothing.** A structure read from a file at an odd offset must be read byte by byte.
+- A branch written for a CPU with delay slots executes one instruction too few or too many: check the assembler's option. Code made for the standard CPU often has an `l.nop` behind each jump, which hides the difference.
+- A program that dies by `l.trap` does not: it goes on.
+- Printed timings hold for 144 MHz. The printer's pulses are counted in CPU loops.
+
+**Sources.** [Measurements of the CPU](../../../re/cpu.md); [of the interrupts](../../../re/interrupts.md).
