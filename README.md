@@ -76,7 +76,7 @@ cargo vpc run demo                                        # builds rust-sdk/demo
 
 ### On Linux
 
-`cargo vpc setup` refuses to run there. Build the compiler from its sources instead (tried on Ubuntu 24.04, x86-64), from the repository's folder, with rustup installed:
+The compiler is not published for Linux: `cargo vpc setup` only checks one that is already in place. Build it from its sources (tried on Ubuntu 24.04, x86-64), from the repository's folder, with rustup installed:
 
 ```sh
 sudo apt-get install git build-essential perl bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev
