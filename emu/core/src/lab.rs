@@ -531,6 +531,13 @@ impl<H: Host> Emu<H> {
             }
         }
     }
+    /// The tearing event was acknowledged: the pulses up to now are done with.
+    pub(crate) fn lab_te_seen(&mut self) {
+        let now = self.now_ps();
+        if let Some(lab) = self.lab.as_mut().filter(|l| l.opt.te_ms > 0.0) {
+            lab.te_epoch = now / (lab.opt.te_ms * 1e9) as u64;
+        }
+    }
     /// From the regular service call (every emulated millisecond).
     pub(crate) fn lab_service(&mut self) {
         if self.lab.as_ref().is_some_and(|l| l.opt.dvp) {

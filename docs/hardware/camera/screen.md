@@ -13,7 +13,7 @@ Held normally, the camera is landscape, 320 across. The panel is mounted on its 
 | `00` | in the panel's own order: from the top right, down, then the next column to the left | 240 x 320 | free of tearing |
 | `a0` | as one reads, left to right and top to bottom | 320 x 240 | simple; a break can show in moving pictures |
 
-To avoid the break, turn the picture in RAM (by the CPU or the [rotation engine](../soc/copy.md#rotation-engine)) and send it with `00`, from the tearing event. It need not start at the event: writing takes 12 ms and a refresh 19, so one that starts 7 ms or more after it is not crossed either (M: games sent this way show no tearing, also with the picture turned by the rotation engine and the sending started by a timer).
+To avoid the break, turn the picture in RAM (by the CPU or the [rotation engine](../soc/copy.md#rotation-engine)) and send it with `00`, from the tearing event. It need not start at the event: writing takes 11.8 ms and a refresh 19.04, so one that starts 7.3 ms or more after it is not crossed either (M: games sent this way show no tearing, also with the picture turned by the rotation engine and the sending started by a timer).
 
 ## Commands used
 
@@ -32,7 +32,10 @@ To avoid the break, turn the picture in RAM (by the CPU or the [rotation engine]
 
 After the chip's side is set up ([soc/display.md](../soc/display.md#set-up)):
 
-1. **Reset line**, which is not a pin of the banks. High: set bits 1:0 of `0x886c`; clear bit 8 of `0x8874`; `0x886c` = (old & ~`38000400`) | `10000400`. Low: clear bit 10 of `0x886c`; set bit 8 of `0x8874`.
+1. **Reset line**, which is not a pin of the banks. Each level is several writes, in this order:
+   - **high**, three writes: set bits 1:0 of `0x886c`; then clear bit 8 of `0x8874`; then `0x886c` = (old & ~`38000400`) | `10000400`;
+   - **low**, two writes: clear bit 10 of `0x886c`; then set bit 8 of `0x8874`.
+
    High for 50 ms, low for 100 ms, high for 50 ms (M).
 2. The commands below, as [single bytes](../soc/display.md#single-bytes): PE2 low for the command byte, high for its data.
 3. A picture; then the backlight ([power.md](#backlight)). The panel keeps its picture memory over a reset (M): lit too early, it shows the last program's picture.
@@ -81,7 +84,7 @@ Whether the panel shows a right picture with fewer of them was not tried: send t
 |---|---|---|
 | Panel's own refresh, from one tearing event to the next | 624 / 32768 s = 19.04 ms, 52.5 Hz | M |
 | The tearing line's pulse, high | 1.0 to 1.3 ms; low during sleep, and off after a reset until command `35` | G |
-| Sending a full frame | 12.1 ms: 165 one after the other in 2 s | M |
+| Sending a full frame | 11.8 ms ([soc/display.md](../soc/display.md#from-picture-to-panel)); 12.1 ms from one to the next when they follow each other | M |
 | Line being refreshed | command `45` returns it, but [cannot be read](#reading-back); the time since the tearing event stands for it | G M |
 
 The refresh is the panel's own clock's, and can be set (G, not tried): command `b1`, three bytes, extra clocks in a line, extra lines in a refresh, divider of the clock; `b5`, the blanking around the picture. The table above sends `0f 02 04` and `02 02 0a 14`, the datasheet's values after a reset: 52.5 Hz is what this panel does with those.

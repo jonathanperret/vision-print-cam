@@ -88,7 +88,12 @@ Set `20000063` in `0xc000`: it goes. Wait for bit 6 of `0xc040`; an error is any
 
 ## Encode
 
-Tables at `0x66000`: the two quantizers in zigzag order (64 each); numbers of codes, 16 for each of DC 0, DC 1, AC 0, AC 1, from +128; their symbols at +192, +220, +248, +426. Codes looked up by symbol, 16 bits each, (length − 1) << 12 | code: DC at `0x66c00` and `0x66c20`, AC at `0x66800` and `0x66a00`.
+Tables at `0x66000`: the two quantizers in zigzag order (64 each); numbers of codes, 16 for each of DC 0, DC 1, AC 0, AC 1, from +128; their symbols at +192, +220, +248, +426. Codes looked up by symbol, one entry of 16 bits for each (low byte first), at 2 x symbol: DC at `0x66c00` and `0x66c20`, AC at `0x66800` and `0x66a00`.
+
+**An entry** is `(length − 1) << 12 | (code & fff)`: the length less one in bits 15:12, and **the low 12 bits of the code** in bits 11:0 (F: every one of the 348 entries of the tables this camera was sold with is that; M: files
+made with entries built so open everywhere). A code longer than 12 bits does not fit, and its upper bits are not stored anywhere: in the tables of the standard's annex K every such code begins with as many ones as it has
+bits over 12 (the one of 15 bits is `7fc0`, stored `efc0`; those of 16 bits are `ff82` to `fffe`, stored as they are), so the block must put ones there (I). **A table with a code longer than 12 bits that does not begin
+with ones cannot be given**, as far as is known: keep to annex K, or to tables with no code over 12 bits. Entries of symbols the table does not have are 0.
 
 The quantizers are the block's to use and the program's to choose; the Huffman tables must be those the block will write into the file's header. With the tables of the standard's annex K (the usual ones) the
 files open everywhere (M). After the reset above, in this order:

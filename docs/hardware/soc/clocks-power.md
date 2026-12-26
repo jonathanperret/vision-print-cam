@@ -111,7 +111,7 @@ Register `0x880c`. If it is not fed in time the chip restarts.
 
 (O: measured on another camera; each step four times the one before. 0 to 3 are shorter, not timed.) The ROM uses 5 and writes `5001d`; the low bits beyond n are not understood, and `50005` feeds it as well (M).
 
-Read: 2:0 the time, bit 4 it runs. The value `1d` was read here whatever had been written (M), so do not rely on it.
+Read: 2:0 the time n, bits 4 and 3 set while it runs: `18` + n. After `5500` it reads 0, after `50006` `1e`, after `5001d` `1d` (O). `1d` is also what a program started by the ROM's loader finds on this camera (M), the ROM having written `5001d`; the value after other writes was not read on this one.
 
 The watchdog goes on through a crash and through a long wait. It does not switch the camera off, and a program cannot tell afterwards that it was the cause.
 

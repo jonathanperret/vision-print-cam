@@ -644,6 +644,28 @@ fn the_tearing_event_comes_at_the_panels_period_without_an_option() {
         }
     }
     assert!((52..=53).contains(&events), "{events}");
+    // looked at again after a long while without: the event of a pulse gone by is there, and once acknowledged the next comes with the
+    // line's next rise, within one period, not at once
+    e.cycles += 96_000_000;
+    assert_ne!(e.spr_read(0xa804) & 0x10, 0);
+    e.spr_write(0xa804, 0x0090_1000);
+    assert_eq!(e.spr_read(0xa804) & 0x10, 0);
+    let mut waited = 0;
+    while e.spr_read(0xa804) & 0x10 == 0 {
+        e.cycles += 9_600;
+        waited += 1;
+    }
+    assert!((1..=191).contains(&waited), "{waited}");
+}
+#[test]
+fn the_watchdog_reads_back_its_time_and_that_it_runs() {
+    // as read on another camera with this chip: 5500 gives 0, 50006 gives 1e, 5001d gives 1d
+    let mut e = launched();
+    assert_eq!(e.spr_read(0x880c), 0x1d);
+    for (written, read) in [(0x5500, 0), (0x5_0006, 0x1e), (0x5_001d, 0x1d), (0x5_0004, 0x1c)] {
+        e.spr_write(0x880c, written);
+        assert_eq!(e.spr_read(0x880c), read);
+    }
 }
 /// One register of the sensor, over the I2C controller.
 fn sensor_write(e: &mut Emu<Heard>, register: u32, value: u32) {

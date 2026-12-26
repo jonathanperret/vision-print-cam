@@ -10,7 +10,7 @@ One address space of 32 bits for code and data. **The blocks' registers are not 
 | `0x00066000`–`0x00066cff` | | tables of the JPEG block: encoder `0x66000`, `0x66800`, decoder `0x66400` | M |
 | `0x00064000`–`0x000648ff` | | tables of the second JPEG block | F |
 | `0x00050800`–`0x00050dff` | 3 x 512 | gamma tables of the compositor | F |
-| `0x000507de`… | | palettes of the overlays, probably | F I |
+| `0x00050000`–`0x000507ff` | 2 x 1024 | palettes of the two overlays, 256 words each: overlay 0 at `0x50000`, overlay 1 at `0x50400` ([display.md](display.md)) | M |
 | `0x00008000`–`0x00008fff` | 4 KiB | packets of the USB controller. `0x9000` and above reads 0 | O |
 | `0x00000000`–`0x00004fff` | 20 KiB | **on-chip RAM**, as fast as the cache, works without the RAM chip | M |
 

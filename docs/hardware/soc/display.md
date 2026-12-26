@@ -19,17 +19,18 @@ Sending a frame, engines idle (M):
 | 2 | to the panel, byte by byte: where the picture goes, then "write memory"; then the data line (PE2) high |
 | 3 | `0xa800` = 0, `0xc800` = 0; `0xa804` = `00809f00` (clears events); `0xc80c` = 0 |
 | 4 | `0xc810` = `0xc820` = (h − 1) << 16, w − 1; planes in `0xc828`, `0xc830`; line lengths / 4 in `0xc82c`, `0xc834` |
-| 5 | scaler: `0xc920` = `0xc924` = `10000`; `0xc928` = source size, `0xc92c` = size on the panel |
+| 5 | scaler, 1 to 1: `0xc920` = `0xc924` = `10000`; `0xc928` = `0xc92c` = (h − 1) << 16, w − 1, the same word as `0xc810` |
 | 6 | `0xc818` = `52081` |
 | 7 | `0xa840` w, `0xa844` h, `0xa848` w − 1, `0xa84c` h − 1, `0xa854` = 2 w h − 1; `0xa85c` = `02100008`; `0xa868` = `0xa86c` = 0 |
 | 8 | `0xa800` = `11`, `0xc800` = 3, `0xa800` = `13`: it goes |
-| 9 | done when bits 31 and 3 of `0xa804` and bit 0 of `0xc80c` are 1. Then `0xc800`, `0xc818`, planes, `0xc80c` = 0, `0xa804` = `00800800` |
+| 9 | done when bits 31 and 3 of `0xa804` and bit 0 of `0xc80c` are all 1 |
+| 10 | then write 0 to `0xc80c`, and `00800800` to `0xa804` (it acknowledges event 3). Nothing else: `0xc800`, `0xc818` and the planes stay as they are, and the next frame starts again at step 1 |
 
-A full frame takes about 12 ms at this camera's bus speed (M: 165 in 2 s one after the other). The CPU is free meanwhile. **Bit 7 of `0xc818`, the scaler, is needed even at 1 to 1**: without it the rows come out scrambled (O, and kept).
+A full frame takes **11.8 ms** at this camera's bus speed, from step 8 to step 9 (M: 386 to 388 steps of the 32768 Hz timer). Sent one after the other, 165 go out in 2 s, 12.1 ms each with the steps between two (M). The CPU is free meanwhile. **Bit 7 of `0xc818`, the scaler, is needed even at 1 to 1**: without it the rows come out scrambled (O, and kept).
 
 ## The scaler
 
-Ratios in `0xc920` (across) and `0xc924` (down): (source << 16) / target. `0xc928` = size before, `0xc92c` = after (F). 40 words of filter from `0xc880`, given [below](#set-up).
+Ratios in `0xc920` (across) and `0xc924` (down): (source << 16) / target. `0xc928` = size before, `0xc92c` = size after, each laid out like `0xc810` and `0xc820`: (height − 1) << 16, width − 1 (F; `0xc820` is written with the same word as `0xc928`). 40 words of filter from `0xc880`, given [below](#set-up).
 
 **It has not been made to enlarge or reduce anything**, and no code is known that asks it for more than 1 to 1 (F).
 
@@ -146,7 +147,9 @@ The panel refreshes itself from its memory, and tells when it starts over by its
 2. Wait for bit 4 of `0xa804`, at most 40 ms.
 3. `0xa800` = `33`.
 
-Or let the interrupt of event 4 (line 4) do step 3. On this camera an event comes every 19.04 ms (M), and a full frame takes about 12.
+Or let the interrupt of event 4 (line 4) do step 3. On this camera an event comes every 19.04 ms (M), and a full frame takes 11.8.
+
+**The first wait is not a whole period**: it ends at the panel's next pulse, which may be a moment or 19 ms away. Only from one event to the next is it 19.04 ms. An event acknowledged comes back at the next pulse and not before; one left unacknowledged from earlier is still there, which is why step 1 clears it.
 
 ## Single bytes
 
