@@ -1,0 +1,11 @@
+[package]
+name = "splash"
+version = "0.1.0"
+edition = "2024"
+description = "The camera's face that wakes up and falls asleep, drawn with whole numbers only"
+publish = false
+
+[lib]
+bench = false
+
+[dependencies]

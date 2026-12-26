@@ -169,6 +169,21 @@ impl DrawTarget for Frame {
     }
 }
 
+/// From colour numbers to NV21, two rows at a time, between the two even columns that `part` gives for the upper one.
+fn convert_part(table: &nv21::Table, px: &[u8; WIDTH * HEIGHT], luma: &mut [u8], chroma: &mut [u8], part: impl Fn(usize) -> (usize, usize)) {
+    for row in (0..HEIGHT).step_by(2) {
+        let (from, to) = part(row);
+        let (upper, lower) = (row * WIDTH, (row + 1) * WIDTH);
+        for x in (from..to).step_by(2) {
+            let at = |n: usize| table[px[n + x] as usize];
+            let (a, b, c, d) = (at(upper), at(upper + 1), at(lower), at(lower + 1));
+            (luma[upper + x], luma[upper + x + 1], luma[lower + x], luma[lower + x + 1]) = (a as u8, b as u8, c as u8, d as u8);
+            let sum = a + b + c + d;
+            (chroma[row / 2 * WIDTH + x], chroma[row / 2 * WIDTH + x + 1]) = ((sum >> 12) as u8, (sum >> 22) as u8);
+        }
+    }
+}
+
 /// The picture as the program makes it, and as the panel takes it: one is drawn while the other is sent. Other pictures use this memory in other ways,
 /// see [`Last`].
 #[repr(C, align(64))]
@@ -339,6 +354,30 @@ impl Display {
             return None;
         }
         self.next_planes()
+    }
+
+    /// For a picture that opens on another: puts `px`, colour numbers of `colours` (red, green, blue), in the planes, unsent, and then
+    /// [`open`](Self::open) puts more and more of a frame over it. False if the screen is not ready.
+    pub fn lay(&mut self, px: &[u8; WIDTH * HEIGHT], colours: impl Fn(u8) -> [u8; 3]) -> bool {
+        let table: nv21::Table = core::array::from_fn(|i| {
+            let [r, g, b] = colours(i as u8);
+            let (y, u, v) = Rgb::new(r, g, b).yuv();
+            nv21::entry(y, u, v)
+        });
+        let Some((luma, chroma)) = self.planes() else { return false };
+        convert_part(&table, px, luma, chroma, |_| (0, WIDTH));
+        true
+    }
+    /// Puts what `frame` has inside a circle over what the planes hold, and queues that.
+    pub fn open(&mut self, frame: &Frame, (x, y): (i32, i32), radius: i32) -> bool {
+        let table = self.table;
+        let Some((luma, chroma)) = self.planes() else { return false };
+        convert_part(&table, frame.px, luma, chroma, |row| {
+            let up = row as i32 + 1 - y;
+            let half = if up.abs() >= radius { 0 } else { (radius * radius - up * up).isqrt() };
+            ((x - half).clamp(0, WIDTH as i32) as usize & !1, (x + half).clamp(0, WIDTH as i32) as usize & !1)
+        });
+        self.present_drawn()
     }
 
     /// Queues what was drawn in [`planes`](Self::planes), as [`present`](Self::present) does.

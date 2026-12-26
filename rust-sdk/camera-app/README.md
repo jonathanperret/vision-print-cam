@@ -104,8 +104,8 @@ Where the end of the program leads depends on how this program was come by:
   which must hold the same kernel; with neither, a restart, into what the flash holds. So for the return the card needs this
   program as `APPS/camera.elf`. If it had been started by a launcher with another kernel and a start fails, POWER held turns the
   camera off.
-- **From the flash**: the starter enters it with r7 = `SPIB` (`jt5295`'s `rt::from_flash`). At the end of a program the kernel unpacks
-  the application from the flash again, whatever the card holds, without a restart (`../launcher/README.md`, "The loader"); if that fails, or after a program built before 2026-12-25, the camera restarts.
+- **From the flash**: the starter enters it with r7 = `SPIB` (`jt5295`'s `rt::from_flash`). The starter's face is then on the screen, and the menu opens out of its eye.
+  At the end of a program the kernel reads the application from the flash again, whatever the card holds, without a restart (`../launcher/README.md`, "The loader"); if that fails, or after a program built before 2026-12-25, the camera restarts.
   The list then shows `APPS/camera.elf` too, to try a newer one; that one, and what it starts, also end in the flash's.
 
 Meanwhile the screen says "Retour au menu..." over the program's last picture, in the application's language (from the card too): in the
@@ -163,8 +163,8 @@ One photo, one page: nothing is allocated twice for capture, saving and printing
 
 The launcher's kernel is above the stack, outside all this.
 
-The program's own code is built for size (`Cargo.toml`), `apx` for speed: 342,486 bytes packed of the 344,064 there are in the flash (2026-12-26;
-the library's own sort took 8.6 KB of it for two lists, hence `src/order.rs`), and 220 KB free below `0x02280000`; the live picture's longest waits are within 5 ms of the build for speed (emulator).
+The program's own code is built for size (`Cargo.toml`), `apx` for speed: 781,788 bytes of the 1,134,592 there are for it in the flash, and
+964 KB of RAM free below `0x02340000`, where the starter's pictures begin (the library's own sort is large, hence `src/order.rs`); the live picture's longest waits are within 5 ms of the build for speed (emulator).
 
 ## Building and checking
 

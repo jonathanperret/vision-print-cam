@@ -23,12 +23,18 @@ pub(crate) struct Power {
     pub alarm: bool,
 }
 static ALARM: Global<bool> = Global::new(false);
+static WERE_OFF: Global<bool> = Global::new(false);
 
 /// Whether the clock's alarm was pending when the program started, before the supplies were switched on, which clears it (0x0202a9a8). Seen to
 /// come up with the camera on (rust-sdk/waketimer, 2026-12-24); **whether it is still there after the alarm has switched the camera on is not
 /// known**: compare the time with the alarm's too.
 pub fn alarm_at_start() -> bool {
     ALARM.get()
+}
+
+/// Whether the program found the supplies off: the camera has just been switched on. After a reset they are on, the PMIC keeps its state.
+pub fn switched_on() -> bool {
+    WERE_OFF.get()
 }
 
 /// The supplies, before anything else: until then only the finger on POWER keeps the camera on, and after an alarm nothing does. Uses no variable
@@ -74,6 +80,7 @@ pub fn sensors_ready() {
 /// The rest, when the time runs: true if the chip was set up already. The supplies do not tell: the watchdog resets the chip and leaves them on.
 pub(crate) fn start(power: Power) -> bool {
     ALARM.set(power.alarm);
+    WERE_OFF.set(power.supplies == Some(false));
     // the image sensors' supply; the strobe's pin the program's
     let done = spr::read(0x8868) & 0x20 != 0 && spr::read(0x8380) & 1 << 9 != 0;
     if !done {

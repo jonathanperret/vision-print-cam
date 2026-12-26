@@ -478,7 +478,20 @@ impl<H: Host> Emu<H> {
         let k = self.sprv[0x9268];
         self.sprv[0x9268] = if k & 1 != 0 { (k ^ self.sprv[0x9264]) >> 1 | 0x8000_0000 } else { k >> 1 };
     }
+    /// A block's bytes are in memory, and its flag up, once they have come over the wire.
+    pub(crate) fn spi_arrive(&mut self, now: bool) {
+        let at = self.now_ps();
+        if let Some((_, address, bytes)) = self.spi_block.take_if(|b| now || b.0 <= at) {
+            for (i, byte) in (0..).zip(bytes) {
+                if let Some(p) = self.mem_mut(address.wrapping_add(i), 1) {
+                    p[0] = byte;
+                }
+            }
+            self.spi_flags |= 2;
+        }
+    }
     fn spi_start(&mut self, value: u32) {
+        self.spi_arrive(true);
         self.spi_flags &= !((value >> 16) & 0x3ff);
         if value & 3 != 0 && !self.clocked(Peripheral::Flash) {
             return; // nothing is sent, and no transfer ends
@@ -511,18 +524,28 @@ impl<H: Host> Emu<H> {
                     elog!(self, "SPI DMA to {:08x} + {} outside memory: ignored", address, length);
                 }
             } else if self.sprv[0x900c] & 0x80 != 0 {
+                // One line, a bit a clock. At 144 MHz the flash read right with a divider of 1 (18 MHz) and wrong with 0, 36 MHz (camera).
+                let clocks = 4 * (self.sprv[0x924c] as u64 + 1);
+                let wrong = self.cpu_hz as u64 / clocks >= 36_000_000;
+                if wrong && self.log_once(17, 0x924c) {
+                    elog!(self, "the flash is read at {} MHz: too fast, the bytes are wrong", self.cpu_hz as u64 / clocks / 1_000_000);
+                }
+                let mut bytes = alloc::vec::Vec::with_capacity(length as usize);
                 for i in 0..length {
                     let mut byte = if selected { self.flash_byte(0xff) as u8 } else { 0xff };
+                    if wrong {
+                        byte = byte.rotate_right(1);
+                    }
                     if key {
                         byte ^= self.sprv[0x9268].to_le_bytes()[i as usize & 3];
                         if i & 3 == 3 {
                             self.flash_key_step();
                         }
                     }
-                    if let Some(p) = self.mem_mut(address.wrapping_add(i), 1) {
-                        p[0] = byte;
-                    }
+                    bytes.push(byte);
                 }
+                self.spi_block = Some((self.now_ps() + 8 * length as u64 * clocks * self.period_ps as u64, address, bytes));
+                return;
             } else {
                 for i in 0..length {
                     if selected {
@@ -916,7 +939,10 @@ impl<H: Host> Emu<H> {
                 self.adc_run();
                 return self.sprv[i];
             }
-            0x9248 => return self.spi_flags,
+            0x9248 => {
+                self.spi_arrive(false);
+                return self.spi_flags;
+            }
             0x9114 => {
                 self.mic_run();
                 return self.sprv[i];

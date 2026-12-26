@@ -49,7 +49,7 @@ find a running image of ours (unexplained). USB trouble: end of [CAMERA-TESTS.md
 - Two 211646 (both with flash chip `5e4015`) start `rust-sdk/camera-app` by themselves at power-on. The first, given
   away, has build `23bc932089652388`; the one at hand has `4441dd8260715fb6`. The settings sector and the album are the stock ones, the stock photo frames are gone.
 - The installer is started from the application's own list (`APPS/installer.elf`, USB cable in). It, the restorer (**emulator only**), the starter and the notes: `rust-sdk/flashwrite`, `rust-sdk/flashboot`, `re/flash-replacement.md`.
-  An image or installer for a camera that has our starter is made with `--starter rust-sdk/flashboot/installed/flashboot.elf`, the installed one. The
+  They have layout 1; the installer that is built now changes it to layout 2, with a new starter, in two runs (`re/flash-replacement.md`, "Layout 2"; **emulator only**). The
   four-byte switch over stock code took without an erase, as did 16 test pages.
 - With our application in the flash the camera is no longer in stock mode after a restart. On BACK held at power-on the starter goes to the USB loader
   in the emulator; on the camera that very likely fails (`re/cold-start.md`: the loader's stack; the starter in the cameras does not have the correction).

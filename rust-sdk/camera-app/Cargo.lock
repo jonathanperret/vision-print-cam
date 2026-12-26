@@ -85,10 +85,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "splash"
+version = "0.1.0"
+
+[[package]]
 name = "vpc-camera-app"
 version = "0.1.0"
 dependencies = [
  "apx",
  "embedded-graphics",
  "jt5295",
+ "splash",
 ]

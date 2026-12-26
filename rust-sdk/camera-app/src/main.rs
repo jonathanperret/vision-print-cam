@@ -90,6 +90,8 @@ struct App {
     other: usize,
     /// The screen picture has to be drawn again.
     stale: bool,
+    /// The starter's face is still on the screen: the menu opens out of its eye.
+    opening: bool,
     /// UP or DOWN held.
     repeat: Repeat,
     /// Since when M is down on the Photo page: released, it changes the lens; held, it switches HDR.
@@ -135,7 +137,8 @@ const WITH_COMPUTER: [(Page, Picture, u8); 2] = [(Page::Usb, Picture::Usb, 4), (
 impl App {
     fn new() -> App {
         let origin = apps::origin();
-        if origin.shown {
+        let opening = jt5295::rt::starter_shows();
+        if origin.shown || opening {
             jt5295::lcd::already_up();
         }
         let board = Board::init();
@@ -161,6 +164,7 @@ impl App {
             at: if origin.returned { ENTRIES.iter().position(|e| e.0 == Page::Apps).unwrap_or(0) } else { 0 },
             other: 0,
             stale: true,
+            opening,
             repeat: Repeat::new(),
             lens_key: None,
             used: Instant::now(),
@@ -782,8 +786,33 @@ impl App {
                     (None, Page::Computer) => self.draw_computer(),
                     _ => self.setup.draw(&mut self.board.frame, &self.settings),
                 }
+                if core::mem::take(&mut self.opening) && self.page == Page::Menu && self.disk.is_none() {
+                    self.open_eye();
+                }
                 self.stale = !self.board.display.present(&self.board.frame);
             }
+        }
+    }
+
+    /// The picture in the frame opens out of the eye of the starter's face.
+    fn open_eye(&mut self) {
+        const TICKS: u32 = apx::time::TICK_HZ * 35 / 100;
+        // to the corner farthest from the eye
+        const WHOLE: i32 = 206;
+        let mut face: alloc::boxed::Box<splash::Pixels> = alloc::vec![0; splash::WIDTH * splash::HEIGHT].try_into().unwrap();
+        splash::draw(&mut face, splash::Order::Rows, &splash::AWAKE);
+        let display = &mut self.board.display;
+        if !display.lay(&face, splash::colour) {
+            return;
+        }
+        let start = Instant::now();
+        loop {
+            let t = (start.ticks_since() * 256 / TICKS).min(256) as i32;
+            // slow, then faster and faster
+            if !display.open(&self.board.frame, splash::EYE, splash::EYE_RADIUS + ((WHOLE - splash::EYE_RADIUS) * t * t >> 16)) || t == 256 {
+                return;
+            }
+            apx::service();
         }
     }
 }
