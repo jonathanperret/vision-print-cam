@@ -116,6 +116,7 @@ fn usage() -> ! {
          \x20 --flash-fault A:B:HOW bit B of the flash byte at A (hex) is wont-clear, wont-set or weak\n\
          \x20 --boot-card           without a program: start in the BootROM's card routine (with --sd), whatever is in the flash\n\
          \x20 --sram-noise          without a program: the on-chip RAM starts with noise too\n\
+         \x20 --uart-pin            show only the UART text that leaves the chip by a pin (PA7), as a cable on the camera would\n\
          \x20 --guard-boot          without a program: judge the writes as for a program (for our own flash images, not the stock one)\n\
          \x20 --flash-out FILE      at the end, write the 2 MiB flash there if the firmware changed it (never over the image it came from)\n\
          \x20 --ram-zero, -v, -vv\n\
@@ -428,6 +429,7 @@ fn main() {
     let (mut no_flash, mut no_bootrom, mut ram_zero, mut trace, mut profile, mut no_watchdog, mut no_guard, mut flash_writes) =
         (false, false, false, false, false, false, false, false);
     let (mut from_card, mut sram_noise, mut judge) = (false, false, false);
+    let mut uart_pin = false;
     let (mut cache_contents, mut after_stock) = (std::env::var_os("VPCEMU_CACHE_CONTENTS").is_some_and(|v| v != "0" && !v.is_empty()), None::<f64>);
     let (mut seconds, mut verbose, mut scale) = (0.0f64, 0u8, 1usize);
     let mut wav_path: Option<String> = None;
@@ -501,6 +503,7 @@ fn main() {
             "--cache-contents" => cache_contents = true,
             "--after-stock" => after_stock = Some(value().parse().unwrap_or_else(|_| usage())),
             "--boot-card" => from_card = true,
+            "--uart-pin" => uart_pin = true,
             "--sram-noise" => sram_noise = true,
             "--guard-boot" => judge = true,
             "--ram-zero" => ram_zero = true,
@@ -688,6 +691,7 @@ fn main() {
     }
     (emu.flash_locked, emu.flash_fault, emu.flash_times) = (flash_locked, flash_fault, flash_times);
     emu.verbose = verbose;
+    emu.uart_pin_only = uart_pin;
     emu.watch = watch;
     for (k, path) in trace_files.iter().enumerate() {
         if let Some(path) = path {
@@ -758,6 +762,8 @@ fn main() {
         let file = fs::read(program).unwrap_or_else(|_| die(format!("cannot open {}", program)));
         let own = launch::load(&mut emu, &file, &mut |line| eprintln!("{}", line)).unwrap_or_else(|e| die(format!("{}: {}", program, e)));
         entry = entry.or(Some(own));
+    } else if entry.is_some() {
+        launch::stock_leaves(&mut emu); // a start in RAM finds the same whatever put the program there
     }
     for (address, data) in &ram {
         emu.mem_mut(*address, data.len() as u32).unwrap_or_else(|| die(format!("--ram: {:08x} + {} is outside memory", address, data.len()))).copy_from_slice(data);

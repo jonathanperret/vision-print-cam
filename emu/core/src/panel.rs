@@ -34,6 +34,8 @@ pub(crate) struct Panel {
     old: usize,
     written: Box<[bool; PANEL_W * PANEL_H]>,
     lit: bool,
+    /// A maker's command came since the reset. True at the start: a program launched into RAM finds the panel set up by the stock firmware.
+    set_up: bool,
 }
 
 impl Panel {
@@ -61,6 +63,7 @@ impl Panel {
             old: PANEL_W * PANEL_H,
             written: crate::boxed(false),
             lit: false,
+            set_up: true,
         };
         // Stripes, magenta and green, in place of the unknown picture a real panel holds: a program that lights the screen before
         // drawing on all of it shows them.
@@ -74,6 +77,7 @@ impl Panel {
         self.old = PANEL_W * PANEL_H;
         self.written.fill(false);
         self.lit = false;
+        self.set_up = false;
         self.command = 0;
         self.count = 0;
         self.madctl = 0;
@@ -250,10 +254,16 @@ impl<H: Host> Emu<H> {
             0x35 => self.panel.tearing = true,
             0x2a | 0x2b | 0x36 | 0x3a | 0x00 => {}
             _ => {
+                self.panel.set_up = true;
                 if self.verbose > 1 && self.log_once(30, value) {
                     elog!(self, "panel: command {:02x} accepted and ignored (vendor set-up)", value);
                 }
             }
+        }
+        // The maker's set-up (voltages, gamma: the stock table's first 25 commands) does nothing here. What the real panel shows without it
+        // after a reset is not known: the log says that it was left out.
+        if value == 0x29 && !self.panel.set_up && self.log_once(77, 0) {
+            elog!(self, "panel: switched on (29) after a reset with none of the maker's set-up commands: what the camera's panel shows then is not known; here the picture is as with them");
         }
         if matches!(value, 0x10 | 0x11 | 0x28 | 0x29) {
             self.panel_light();
@@ -267,7 +277,7 @@ const DATA_LINE: u32 = 1 << 2; // PE2
 pub(crate) const TEARING: u32 = 1 << 3; // PE3
 const SELECT: u32 = 1 << 4; // PE4
 const BUS: u32 = 0x1fe0; // PC5..12
-const REFRESH_PS: u64 = 624 * crate::TICK_PS;
+pub(crate) const REFRESH_PS: u64 = 624 * crate::TICK_PS;
 /// The datasheet gives 1.0 to 1.3 ms.
 const PULSE_PS: u64 = 1_100_000_000;
 

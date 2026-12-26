@@ -1,11 +1,13 @@
-//! What a block needs outside its own registers before it does anything: its clock running, its reset let go, its pins routed. A block that
+//! What a block needs outside its own registers before it does anything: its clock running, its pins routed. A block that
 //! lacks one does nothing here, and the log says once which and why.
 //!
 //! Where each rule comes from (docs/hardware/soc/clocks-power.md, gpio.md):
-//! - the clock gates (0x8840, 0x8844; 1 stops the clock) and the resets (0x8880; 0 holds the block): their bits are read from the stock
-//!   firmware's code, which opens a gate before it uses a block and closes them before it switches off. That a block whose gate is closed
-//!   does nothing is **inferred** from that; it was never tried on the camera. Here its registers still keep what is written to them, and
-//!   only what the block would do is left out: a program that sets a block up and then opens its gate passes, which the camera may not allow.
+//! - the clock gates (0x8840, 0x8844; 1 stops the clock): their bits are read from the stock firmware's code, which opens a gate before it
+//!   uses a block and closes them before it switches off. That a block whose gate is closed does nothing is **inferred** from that; it was
+//!   never tried on the camera. Here its registers still keep what is written to them, and only what the block would do is left out: a
+//!   program that sets a block up and then opens its gate passes, which the camera may not allow.
+//! - the resets (0x8880) are not judged: the stock firmware runs the rotation engine without ever setting its bit there, so either the
+//!   register is not 0 at power-on (unknown; 0 here) or a 0 does not hold the block.
 //! - the pins: a selector field per function (0x8340, 0x8344, 0x8348), read from the stock firmware's table; the screen's was tried on the
 //!   camera (with 0 the program drives the pins itself). The "peripheral" bit of each pin (0x8100 + 4 n) is set by every set-up that works on
 //!   the camera, the BootROM's, the stock firmware's and ours: that the block does not reach a pin without it is **inferred**. The direction
@@ -21,7 +23,6 @@ pub(crate) enum Block {
     Sd,
     Sound,
     Screen,
-    SecondJpeg,
     Capture,
     Adc,
     Jpeg,
@@ -43,7 +44,6 @@ impl Block {
             Block::Sd => "the SD card controller",
             Block::Sound => "the sound converter",
             Block::Screen => "the screen controller",
-            Block::SecondJpeg => "the second JPEG block",
             Block::Capture => "the sensor input",
             Block::Adc => "the ADC",
             Block::Jpeg => "the JPEG block",
@@ -62,23 +62,12 @@ impl Block {
             Block::Sd => (1 << 22, 0),
             Block::Sound => (1 << 24 | 1 << 30, 0),
             Block::Screen => (1 << 25, 0),
-            Block::SecondJpeg => (1 << 26, 0),
             Block::Capture => (1 << 27, 0),
             Block::Adc => (1 << 29, 0),
             Block::Jpeg => (1 << 31, 0),
             Block::Usb => (0, 1 << 0),
             Block::Packer => (0, 1 << 1),
             Block::Rotation => (0, 1 << 2),
-        }
-    }
-    /// Its bit of 0x8880, 0 while the block is held in reset.
-    fn reset(self) -> u32 {
-        match self {
-            Block::SecondJpeg => 1 << 1,
-            Block::Jpeg => 1 << 2,
-            Block::Rotation => 1 << 3,
-            Block::Packer => 1 << 4,
-            _ => 0,
         }
     }
     fn index(self) -> u32 {
@@ -90,7 +79,6 @@ impl Block {
             Block::Sd => 7,
             Block::Sound => 8,
             Block::Screen => 9,
-            Block::SecondJpeg => 10,
             Block::Capture => 11,
             Block::Adc => 12,
             Block::Jpeg => 13,
@@ -117,7 +105,7 @@ pub(crate) const SD_PINS: Pins = Pins { what: "the SD card", selector: (0x8344, 
 pub(crate) const SCREEN_PINS: Pins = Pins { what: "the screen", selector: (0x8348, 15 << 6, 13 << 6), pins: &[(2, 0x1fe0), (4, 0x12)] };
 
 impl<H: Host> Emu<H> {
-    /// Is the block's clock running, and the block out of its reset? Says once why not.
+    /// Is the block's clock running? Says once why not.
     pub(crate) fn clocked(&mut self, block: Block) -> bool {
         let (first, second) = block.gates();
         if self.sprv[0x8840] & first != 0 || self.sprv[0x8844] & second != 0 {
@@ -127,18 +115,12 @@ impl<H: Host> Emu<H> {
             }
             return false;
         }
-        if self.sprv[0x8880] & block.reset() != block.reset() {
-            if self.log_once(61, block.index()) {
-                elog!(self, "{} is used while held in reset (8880 bit {} clear): it does nothing", block.name(), block.reset().trailing_zeros());
-            }
-            return false;
-        }
         true
     }
     /// The same without a word: for what is asked all the time.
     pub(crate) fn clock_runs(&self, block: Block) -> bool {
         let (first, second) = block.gates();
-        self.sprv[0x8840] & first == 0 && self.sprv[0x8844] & second == 0 && self.sprv[0x8880] & block.reset() == block.reset()
+        self.sprv[0x8840] & first == 0 && self.sprv[0x8844] & second == 0
     }
     /// Do the function's pins lead to its block?
     pub(crate) fn routed(&self, pins: &Pins) -> bool {

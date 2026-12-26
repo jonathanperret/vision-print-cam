@@ -458,7 +458,7 @@ impl<H: Host> Emu<H> {
         let mut lab = self.lab.take()?;
         let i = s as usize;
         let result = match s {
-            0x9834 if lab.opt.timer3 => Some(self.timer3_count(&lab)),
+            0x9834 if lab.opt.timer3 && self.clocked(crate::wiring::Block::Timer(3)) => Some(self.timer3_count(&lab)),
             0x8000 if lab.opt.paper_sensor.is_some() => {
                 let v = self.sprv[i];
                 if self.sprv[0x8040] & 0x80 == 0 {
@@ -840,6 +840,38 @@ impl<H: Host> Emu<H> {
         self.sprv[0x90a0] = 0; // command bits read back as zero (guess)
     }
 
+    /// Does the sensor send pictures? **Invented** rule, from the little that is known: of its registers only the timing ones of page 0
+    /// (08 to 29) are known to decide that, on another camera, where a write to any of them stopped the pictures (re/soc/camera-controls.md);
+    /// and a sensor that was not given the stock table sends nothing known. So: when the 17 of them that the stock table sets hold the
+    /// table's values. They are 0 after the sensor wakes.
+    fn sensor_sends(&mut self, lab: &Lab, s: usize) -> bool {
+        const TIMING: [(usize, u8); 17] = [
+            (0x09, 0x00), (0x0a, 0x80), (0x10, 0x07), (0x11, 0x04), (0x13, 0x37), (0x14, 0x01), (0x16, 0x01), (0x19, 0x22), (0x1c, 0x00), (0x1d, 0x25),
+            (0x1e, 0x58), (0x1f, 0x77), (0x20, 0x07), (0x24, 0x10), (0x25, 0x01), (0x27, 0x01), (0x29, 0x48),
+        ];
+        // 0x1d is the table's second pair: a sensor that got none of the table is told from one whose table was changed
+        let any = lab.sensor_reg[s][0][0x1d] != 0;
+        let all = TIMING.iter().all(|&(register, value)| lab.sensor_reg[s][0][register] == value);
+        if any && !all && self.log_once(74, s as u32) {
+            elog!(self, "sensor {}: its timing registers (page 0, 08 to 29) are not the stock table's: no pictures", s);
+        }
+        all
+    }
+    /// The capture block's clock (gate 27), the sensor's clock on PD10 (selector 15 = 2) and its data pins PD2..9, 11, 12, 14, the block's and
+    /// inputs, as the stock firmware (0x0202f3d8, 0x0202f3e8) and our driver set them.
+    fn capture_wired(&mut self) -> bool {
+        const PINS: u32 = 0x5bfc;
+        if self.sprv[0xb000] & 1 != 0 && !self.clocked(crate::wiring::Block::Capture) {
+            return false;
+        }
+        let wired = self.clock_runs(crate::wiring::Block::Capture) && self.sprv[0x8348] >> 10 & 3 == 2 && self.sprv[0x810c] & PINS == PINS && self.sprv[0x804c] & PINS == PINS;
+        if !wired && self.sprv[0xb000] & 1 != 0 && self.log_once(75, 0) {
+            elog!(self, "capture: on, but the sensor's clock or data pins are not set up (8348 bits 11:10 = {}, 810c = {:04x}, 804c = {:04x}; wanted 2, and {:04x} in both): no pictures",
+                self.sprv[0x8348] >> 10 & 3, self.sprv[0x810c], self.sprv[0x804c], PINS);
+        }
+        wired
+    }
+
     // ---- capture block (0xb000..): frames of a test pattern
     fn dvp_frame_write(&mut self, lab: &Lab, s: usize) {
         let w = self.sprv[0xb180] & 0xffff;
@@ -970,18 +1002,25 @@ impl<H: Host> Emu<H> {
             }
             let s = if lab.opt.sensors { self.sensor_current(lab) } else { None };
             let Some(s) = s else { continue };
-            if lab.sensor_writes[s] < 349 || self.sprv[0xb000] & 1 == 0 || self.sprv[0x8840] & 0x0800_0000 != 0 {
-                continue; // nothing is sent
+            if !self.sensor_sends(lab, s) || !self.capture_wired() {
+                continue; // nothing comes in
+            }
+            if self.sprv[0xb008] & 0x80000 != 0 {
+                // The window is taken at a frame's start, when 0xb008 bit 19 asks for it (stock 0x0202fb84). **Invented**: also while the
+                // block is not yet running (bit 0 of 0xb000), which is when the documented start waits for the bit.
+                lab.dvp_window = (self.sprv[0xb030], self.sprv[0xb034]);
+                self.sprv[0xb008] &= !0x80000;
+            }
+            if self.sprv[0xb000] & 1 == 0 {
+                continue;
             }
             if lab.opt.dvp_stall != 0 && lab.dvp_frames >= lab.opt.dvp_stall {
                 continue;
             }
             lab.dvp_frames += 1;
             self.sprv[0xb00c] |= 8;
-            if self.sprv[0xb008] & 0x80000 != 0 {
-                // the window is taken at a frame's start, when 0xb008 bit 19 asks for it (stock 0x0202fb84)
-                lab.dvp_window = (self.sprv[0xb030], self.sprv[0xb034]);
-                self.sprv[0xb008] &= !0x80000;
+            if (0xb18c..=0xb1e8).step_by(4).all(|s| self.sprv[s] == 0) && self.log_once(73, 0) {
+                elog!(self, "capture: the scaler's 24 filter words (b18c..b1e8) are all 0: what the camera gives then is not known; the picture is made all the same");
             }
             lab.dvp_in_frame = true;
             lab.dvp_end_ps = start + period * 96 / 100;
@@ -1231,7 +1270,8 @@ impl<H: Host> Emu<H> {
     fn sd_command(&mut self, lab: &mut Lab, mode: u32) {
         let out = self.sd_out(lab);
         let (now, busy, stall) = (self.now(), lab.opt.sd_busy * 1e-6, lab.opt.sd_stall * 1e-3);
-        let gate_on = self.sprv[0x8840] & (1 << 22) == 0;
+        // the controller's clock, and the card's three lines its own (wiring.rs)
+        let gate_on = self.clocked(crate::wiring::Block::Sd) && self.routed_or_said(&crate::wiring::SD_PINS);
         let sd = lab.sd.as_mut().unwrap();
         let index = sd.command & 0x3f;
         let arg = sd.argument;

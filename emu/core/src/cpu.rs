@@ -3,7 +3,7 @@
 //! Behaviour in odd cases and time: as measured on the camera (re/cpu.md). One cycle per instruction, three
 //! more for a taken branch or jump, multiply and divide 16. A load or store also takes one, but keeps the memory busy longer: only the
 //! next one, or a reader of the loaded value, waits. Two caches of 8 KB (16-byte lines, 2 ways) in front of the DDR RAM.
-use crate::{elog, hidden, Emu, Host, Region, DDR_BASE, DDR_SIZE, ROM_BASE, ROM_LOADER, ROM_RETURN, ROM_SIZE, SRAM_SIZE, STOP_FAULT, STOP_LOADER, STOP_RETURN, STOP_ROM};
+use crate::{elog, hidden, Emu, Host, Region, DDR_BASE, DDR_SIZE, ROM_BASE, ROM_LOADER, ROM_RETURN, ROM_SIZE, SRAM_SIZE, STOP_CPU, STOP_FAULT, STOP_LOADER, STOP_NO_RAM, STOP_RETURN, STOP_ROM};
 
 /// Cycles a cache miss adds, and what is added when the line it replaces had been written to.
 const DATA_MISS: u64 = 38;
@@ -166,6 +166,10 @@ impl<H: Host> Emu<H> {
     #[cold]
     #[inline(never)]
     fn slow_load(&mut self, a: u32, n: u32) -> Option<u32> {
+        if !self.ram_started && a.wrapping_sub(DDR_BASE) < DDR_SIZE {
+            self.ram_missing(a);
+            return Some(0);
+        }
         let (region, o) = self.locate(a, n, false)?;
         let m: &[u8] = match region {
             Region::Ddr => &self.ddr[..],
@@ -185,13 +189,37 @@ impl<H: Host> Emu<H> {
     #[cold]
     #[inline(never)]
     fn slow_store(&mut self, a: u32, n: u32, v: u32) -> bool {
-        match self.mem_mut(a, n) {
-            Some(m) => {
-                m.copy_from_slice(&v.to_le_bytes()[..n as usize]);
-                true
-            }
-            None => false,
+        if let Some(m) = self.mem_mut(a, n) {
+            m.copy_from_slice(&v.to_le_bytes()[..n as usize]);
+            return true;
         }
+        if a < SRAM_SIZE && n <= SRAM_SIZE - a {
+            // Above the on-chip RAM, where the camera does not hold what is written (0x5000 tried): the store is lost.
+            if self.log_once(64, a >> 12) {
+                elog!(self, "store to {:08x}, above the on-chip RAM (0..4fff): lost, as on the camera", a);
+            }
+            return true;
+        }
+        if !self.ram_started && a.wrapping_sub(DDR_BASE) < DDR_SIZE {
+            self.ram_missing(a);
+            return true;
+        }
+        false
+    }
+    /// The RAM chip is used before its controller was started. What the camera does then is not known: here stores are lost and loads give 0.
+    #[cold]
+    #[inline(never)]
+    pub(crate) fn ram_missing(&mut self, a: u32) {
+        if self.log_once(65, 0) {
+            elog!(self, "the RAM chip is used ({:08x}) and nothing has started it (registers f800..): stores are lost, loads give 0 (r9={:08x})", a, self.r[9]);
+        }
+    }
+    /// What the camera's CPU does not come back from (re/cpu.md): a load from where there is nothing, a jump to an unaligned address.
+    #[cold]
+    #[inline(never)]
+    fn cpu_stops(&mut self, what: &str, a: u32) {
+        elog!(self, "{} {:08x}: the CPU stops (r1={:08x} r9={:08x})", what, a, self.r[1], self.r[9]);
+        self.stop_reason = STOP_CPU;
     }
     #[cold]
     #[inline(never)]
@@ -215,7 +243,7 @@ impl<H: Host> Emu<H> {
     fn run_with<const CONTENTS: bool>(&mut self, until: u64) {
         let mut pc = self.pc;
         let mut cy = self.cycles;
-        let (mut f, mut c) = (self.f, self.cy);
+        let (mut f, mut c, mut ov) = (self.f, self.cy, self.ov);
         if self.stop_reason != 0 {
             return;
         }
@@ -226,13 +254,16 @@ impl<H: Host> Emu<H> {
         // The pointer is taken again after every call that borrows `self` (such a call may itself use the RAM).
         let mut r = self.r;
         let mut ddr: *mut u8 = self.ddr.as_mut_ptr();
+        // 0 while the RAM chip is not started: nothing is in the fast path's range then
+        let mut ddr_size = if self.ram_started { DDR_SIZE } else { 0 };
         // the cycle at which the memory is free again, the one at which the last load's value is there, and its register (0: none)
         let (mut free, mut ready, mut loaded) = self.memory;
         let mut insn: u32;
         macro_rules! reborrow {
-            () => {
-                ddr = self.ddr.as_mut_ptr()
-            };
+            () => {{
+                ddr = self.ddr.as_mut_ptr();
+                ddr_size = if self.ram_started { DDR_SIZE } else { 0 };
+            }};
         }
 
         macro_rules! sync {
@@ -250,6 +281,15 @@ impl<H: Host> Emu<H> {
                     reborrow!();
                     continue $l;
                 }
+                break $l;
+            }};
+        }
+        // a load or store where there is nothing
+        macro_rules! nowhere {
+            ($l:lifetime, $ea:expr, $what:expr) => {{
+                sync!();
+                self.r = r;
+                self.cpu_stops($what, $ea);
                 break $l;
             }};
         }
@@ -275,7 +315,7 @@ impl<H: Host> Emu<H> {
         macro_rules! load {
             ($l:lifetime, $ea:expr, $n:expr) => {{
                 let o = $ea.wrapping_sub(DDR_BASE);
-                if o <= DDR_SIZE - $n {
+                if o < ddr_size && o <= ddr_size - $n {
                     let mut b = [0u8; 4];
                     if CONTENTS && self.sprv[0x1800] & 1 != 0 {
                         if let Some(c) = self.contents.as_mut() {
@@ -303,7 +343,7 @@ impl<H: Host> Emu<H> {
                             loaded = (insn >> 21) & 31;
                             v
                         }
-                        None => fault!($l, 0x20, $ea, "bus error: load"),
+                        None => nowhere!($l, $ea, "load from nowhere,"),
                     }
                 }
             }};
@@ -317,7 +357,7 @@ impl<H: Host> Emu<H> {
                     reborrow!();
                 }
                 let o = $ea.wrapping_sub(DDR_BASE);
-                if o <= DDR_SIZE - $n {
+                if o < ddr_size && o <= ddr_size - $n {
                     if CONTENTS && self.sprv[0x1800] & 1 != 0 {
                         if let Some(c) = self.contents.as_mut() {
                             c.store($ea, &$v.to_le_bytes()[..$n], &mut self.ddr[..]);
@@ -330,7 +370,7 @@ impl<H: Host> Emu<H> {
                     free = cy + 2 + self.dcache.touch($ea, true, DATA_MISS);
                 } else {
                     if !self.slow_store($ea, $n, $v) {
-                        fault!($l, 0x20, $ea, "bus error: store");
+                        nowhere!($l, $ea, "store to nowhere,");
                     }
                     reborrow!();
                     free = cy + 1;
@@ -342,7 +382,7 @@ impl<H: Host> Emu<H> {
         let mut code = [0u8; 16]; // with CONTENTS and the instruction cache on: what it holds there
         'run: while cy < until {
             let o = pc.wrapping_sub(DDR_BASE);
-            insn = if o < DDR_SIZE && pc & 3 == 0 {
+            insn = if o < ddr_size && pc & 3 == 0 {
                 if pc >> 4 != code_line {
                     code_line = pc >> 4;
                     if let Some(trace) = &mut self.code_trace {
@@ -385,10 +425,15 @@ impl<H: Host> Emu<H> {
                 } else if pc.wrapping_sub(ROM_BASE) < ROM_SIZE {
                     elog!(self, "jump into the BootROM at {:08x} from r9={:08x}", pc, r[9]);
                     self.stop_reason = STOP_ROM;
-                } else if { self.r = r; self.exception(0x20, pc, "bus error: instruction fetch") } {
-                    pc = self.pc;
-                    reborrow!();
-                    continue 'run;
+                } else if pc & 3 != 0 {
+                    self.r = r;
+                    self.cpu_stops("jump to an unaligned address,", pc);
+                } else if o < DDR_SIZE {
+                    elog!(self, "jump to {:08x}, in the RAM chip, which nothing has started (registers f800..), from r9={:08x}", pc, r[9]);
+                    self.stop_reason = STOP_NO_RAM;
+                } else {
+                    self.r = r;
+                    self.cpu_stops("jump to nowhere,", pc);
                 }
                 break 'run;
             };
@@ -533,32 +578,49 @@ impl<H: Host> Emu<H> {
                 }
                 0x27 => {
                     let a = r[ra!()]; // l.addi
-                    let b = a.wrapping_add(si!());
+                    let i = si!();
+                    let b = a.wrapping_add(i);
                     c = b < a;
+                    ov = (!(a ^ i) & (a ^ b)) >> 31 != 0;
                     r[rd!()] = b;
                 }
                 0x28 => {
                     let a = r[ra!()]; // l.addic
-                    let b = a.wrapping_add(si!()).wrapping_add(c as u32);
+                    let i = si!();
+                    let b = a.wrapping_add(i).wrapping_add(c as u32);
                     c = if c { b <= a } else { b < a };
+                    ov = (!(a ^ i) & (a ^ b)) >> 31 != 0;
                     r[rd!()] = b;
                 }
                 0x29 => r[rd!()] = r[ra!()] & ui!(),
                 0x2a => r[rd!()] = r[ra!()] | ui!(),
                 0x2b => r[rd!()] = r[ra!()] ^ si!(),
                 0x2c => {
-                    r[rd!()] = r[ra!()].wrapping_mul(si!()); // l.muli
+                    let wide = (r[ra!()] as i32 as i64) * (si!() as i32 as i64); // l.muli
+                    ov = wide != wide as i32 as i64;
+                    r[rd!()] = wide as u32;
                     cy += 15;
                 }
                 0x2d => {
                     sync!(); // l.mfspr
-                    if self.irq.is_some() {
-                        (self.f, self.cy) = (f, c); // the bench may show them in SPR 0x18
-                    }
+                    (self.f, self.cy, self.ov) = (f, c, ov); // SPR 0x18 shows them
                     let a = self.spr_read(r[ra!()] | ui!());
                     cy = self.cycles; // some registers take longer
                     r[rd!()] = a;
                     reborrow!();
+                    if self.no_register {
+                        // measured on the camera for registers 1 and 3: the read gives a fixed number, and vector 0x20 is taken at the next instruction
+                        self.no_register = false;
+                        r[0] = 0;
+                        self.r = r;
+                        self.pc = npc;
+                        if self.exception(0x20, r[ra!()] | ui!(), "read of a register that faults") {
+                            pc = self.pc;
+                            continue 'run;
+                        }
+                        pc = npc;
+                        break 'run;
+                    }
                     if self.stop_reason != 0 {
                         r[0] = 0;
                         pc = npc;
@@ -577,8 +639,8 @@ impl<H: Host> Emu<H> {
                     }
                     code_line = u32::MAX; // it may drop the caches
                     self.spr_write(r[ra!()] | (((insn >> 10) & 0xf800) | (insn & 0x7ff)), r[rb!()]);
-                    if self.irq.is_some() && r[ra!()] | (((insn >> 10) & 0xf800) | (insn & 0x7ff)) == 0x18 {
-                        (f, c) = (r[rb!()] & 0x200 != 0, r[rb!()] & 0x400 != 0); // SPR 0x18 holds the flags
+                    if r[ra!()] | (((insn >> 10) & 0xf800) | (insn & 0x7ff)) == 0x18 {
+                        (f, c, ov) = (r[rb!()] & 0x200 != 0, r[rb!()] & 0x400 != 0, r[rb!()] & 0x800 != 0); // SPR 0x18 holds the flags
                     }
                     reborrow!();
                     if self.stop_reason != 0 {
@@ -614,22 +676,32 @@ impl<H: Host> Emu<H> {
                         0x0 => {
                             let sum = a.wrapping_add(b);
                             c = sum < a;
+                            ov = (!(a ^ b) & (a ^ sum)) >> 31 != 0;
                             r[rd!()] = sum;
                         }
                         0x1 => {
                             let sum = a.wrapping_add(b).wrapping_add(c as u32);
                             c = if c { sum <= a } else { sum < a };
+                            ov = (!(a ^ b) & (a ^ sum)) >> 31 != 0;
                             r[rd!()] = sum;
                         }
                         0x2 => {
                             c = a < b;
-                            r[rd!()] = a.wrapping_sub(b);
+                            let difference = a.wrapping_sub(b);
+                            ov = ((a ^ b) & (a ^ difference)) >> 31 != 0;
+                            r[rd!()] = difference;
                         }
                         0x3 => r[rd!()] = a & b,
                         0x4 => r[rd!()] = a | b,
                         0x5 => r[rd!()] = a ^ b,
-                        0x6 | 0xb => {
-                            r[rd!()] = a.wrapping_mul(b); // l.mul l.mulu
+                        0x6 => {
+                            let wide = (a as i32 as i64) * (b as i32 as i64); // l.mul
+                            ov = wide != wide as i32 as i64;
+                            r[rd!()] = wide as u32;
+                            cy += 15;
+                        }
+                        0xb => {
+                            r[rd!()] = a.wrapping_mul(b); // l.mulu
                             cy += 15;
                         }
                         0x7 | 0xc if (insn >> 8) & 3 == 3 => {
@@ -647,7 +719,9 @@ impl<H: Host> Emu<H> {
                                     reborrow!();
                                 }
                                 r[rd!()] = 0;
+                                ov = true;
                             } else {
+                                ov = a == 0x8000_0000 && b == u32::MAX;
                                 r[rd!()] = (a as i32).wrapping_div(b as i32) as u32;
                             }
                         }
@@ -660,7 +734,9 @@ impl<H: Host> Emu<H> {
                                     reborrow!();
                                 }
                                 r[rd!()] = 0;
+                                ov = true;
                             } else {
+                                ov = false;
                                 r[rd!()] = a / b;
                             }
                         }
@@ -699,5 +775,6 @@ impl<H: Host> Emu<H> {
         self.r = r;
         self.f = f;
         self.cy = c;
+        self.ov = ov;
     }
 }

@@ -20,6 +20,8 @@ pub mod cache;
 mod compositor;
 #[cfg(test)]
 mod compositor_tests;
+#[cfg(test)]
+mod wiring_tests;
 mod cpu;
 #[path = "../../../rust-sdk/launcher/kernel/src/elf.rs"]
 mod elf;
@@ -79,6 +81,11 @@ pub const STOP_WDT_RESET: u8 = 5;
 pub const STOP_POWER_OFF: u8 = 6;
 pub const STOP_QUIT: u8 = 7;
 pub const STOP_WDT_EXPIRED: u8 = 8;
+/// The sound filter's 27 coefficients as the stock firmware sets them (its table at RAM 0x0206a32c).
+pub const STOCK_FILTER: [u16; 27] = [
+    0x0034, 0x7f98, 0xc067, 0x0068, 0x7f2d, 0xc0cf, 0x00ce, 0x7e54, 0xc19c, 0x0196, 0x7c94, 0xc32d, 0x031a, 0x78d7, 0xc634, 0x0603, 0x704f, 0xcc06, 0x0a00,
+    0x5eda, 0xd3ff, 0x11f1, 0x3287, 0xe3e2, 0x19a8, 0xe37a, 0xf350,
+];
 pub const STOP_REFUSED: u8 = 9;
 pub const STOP_NO_RAM: u8 = 10;
 pub const STOP_CPU: u8 = 11;
@@ -395,6 +402,12 @@ pub struct Emu<H: Host> {
     pub uart_pin_only: bool,
     /// The sound converter's filter, its 27 coefficients (register 15).
     pub(crate) filter: [u32; 27],
+    /// The register just read is one whose read faults: vector 0x20 at the next instruction.
+    pub(crate) no_register: bool,
+    /// The tearing event: which period of the panel's was seen last.
+    pub(crate) te_epoch: u64,
+    /// The free counter (0x9900..0x9908): the count when it was last set or stopped, and the cycle it runs from, if it runs.
+    pub(crate) counter: (u32, Option<u64>),
 
     /// Refuses writes that could damage the camera (guard.rs).
     pub guard: guard::Guard,
@@ -533,6 +546,9 @@ impl<H: Host> Emu<H> {
             uart_n: 0,
             uart_pin_only: false,
             filter: [0; 27],
+            no_register: false,
+            te_epoch: 0,
+            counter: (0, None),
             guard: guard::Guard::default(),
             watchdog: true,
             wdt_fed_ps: 0,
