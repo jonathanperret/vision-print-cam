@@ -148,6 +148,7 @@ printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md
 
 - Our own code and notes: MIT, see [LICENSE](LICENSE).
 - The DOOM port is GPL v2, our changes to it too; so is the built image on the web page; the README of `doom/image/` points to the source.
+- The BootROM in `dumps/`, which the emulator has built in, and the stock flash image there are their makers': see [dumps/README.md](dumps/README.md).
 - `emu/web/camera.png` is a picture from Julien Dorra's Pocket Dimensional 1000 mock-up, not covered by our licence.
 - `doom.wad`, on the web page, is id Software's shareware DOOM data, converted, and `doom.elf` has its instrument table: covered by neither licence. See the README
   of `doom/image/`.

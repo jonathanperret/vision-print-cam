@@ -19,7 +19,7 @@ For a session that analyses the stock firmware or the hardware, or changes what 
 |---|---|
 | `docs/hardware/` | **The hardware reference**: chip, registers, camera, pins, open questions, each fact with how it is known. A new hardware fact goes there and into the emulator, its story in `re/` (rule above); `check_registers.py` finds registers missing from it |
 | `docs/web/` | Makes the web pages of the hardware reference (`build.py`), published with the emulator's page under `hardware/`; a dead link in `docs/hardware` stops it |
-| `dumps/` | `stock-flash.bin` (the restore image, sha256 `10a80f9b…987c`; original in `~/Backups/print-camera-211646/`) and `bootrom.bin` |
+| `dumps/` | `stock-flash.bin` (the restore image, sha256 `10a80f9b…987c`; original in `~/Backups/print-camera-211646/`) and the BootROM: `bootrom.bin`, and `bootrom-hidden.bin`, its first KiB, which loads cannot read |
 | **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. |
 | `re/stock-flash.md`, `re/bootstrap.md`, `re/stock-routines.md` | The stock firmware: the map of its flash, its bootstrap read in full, the addresses of its routines |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |

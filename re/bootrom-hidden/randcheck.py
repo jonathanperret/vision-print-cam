@@ -3,7 +3,6 @@
 #   python randcheck.py run OUT.jsonl [RUNS]     on the camera (romprobe running)
 #   python randcheck.py look OUT.jsonl           on the computer
 import json, random, sys, time
-sys.path.insert(0, '../../emu/tools')
 import hidden_rom
 M32, RAM, ARENA0, ARENA1 = 0xffffffff, 0x02000000, 0x02100000, 0x02300000
 WORDS = {a: w for a, w, _, _ in hidden_rom.words()}; TEXT = {a: t for a, _, _, t in hidden_rom.words()}

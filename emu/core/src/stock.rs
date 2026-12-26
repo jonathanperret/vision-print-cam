@@ -15,7 +15,7 @@ use alloc::vec::Vec;
 /// INFERRED: with bit 14 of SPR 0x18 clear the exceptions go to the BootROM (re/interrupts.md), and 0x10 is the place of the reset, where the
 /// BootROM's own loaders enter what they put at address 0.
 pub const ROM_RESET: u32 = 0x0010_0010;
-/// The start-up, in the hidden first KiB (hidden.rs), and the call of a start-up source in its loop, with r2 = the source's entry in the table.
+/// The start-up, in the hidden first KiB (`rom_hidden`), and the call of a start-up source in its loop, with r2 = the source's entry in the table.
 pub const ROM_START: u32 = 0x0010_0300;
 pub const ROM_TRY: u32 = 0x0010_0460;
 /// In the routine that looks for a header (0x100478, `start_from` in docs/hardware/soc/bootrom.md): the call that reads a sector to on-chip
