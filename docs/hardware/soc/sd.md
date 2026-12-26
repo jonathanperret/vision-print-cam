@@ -11,7 +11,7 @@ Runs on the camera with one data line, reading and writing (M). Rates and cards 
 | Bit | Written | Read |
 |---|---|---|
 | 0 | controller on | |
-| 1 | 1: send, or watch whether the card is busy; 0: receive | |
+| 1 | 1: watch whether the card is busy (bit 20 then says ready). Set by the set-up's `42`, cleared before each receiving, set and cleared around the wait after a writing (F). It does not choose between sending and receiving: bit 5 of `0x9884` does. Whether a transfer cares for it is [not known](#bit-1-of-0x9880-during-a-transfer) | |
 | 2 | four data lines | |
 | 3, 31 | high speed | |
 | 6 | set at the set-up | |
@@ -70,13 +70,19 @@ The other way round: the command first, then the data (F, M).
 
 1. Write the buffer's cache lines back ([cpu.md](cpu.md#caches-and-dma)). The buffer is at an address that is a multiple of 16 (F: data elsewhere is copied to such a buffer first).
 2. The command: 24 for one sector, 25 for many, with the sector as for reading; reply 1. Wait for bit 17 as for any command.
-3. `0x9890` = address, acknowledge bit 15, `0x9894` = 512, then set **bits 4 and 5** of `0x9884` (`30`): the sector goes. `0x9880` is not written here, and its bit 1 stays clear.
+3. `0x9890` = address, acknowledge bit 15, `0x9894` = 512, then set **bits 4 and 5** of `0x9884` (`30`): the sector goes. `0x9880` is not written here (F): its bit 1 is as the last step left it.
 4. Wait for bit 15 of `0x9880`, acknowledge. Bits 22:21 must read 2: the card took the sector. Anything else is an error.
 5. For each further sector of 25, steps 3 and 4 again. At the end command 12 (reply 5).
 6. Wait until the card has programmed: set bit 1 of `0x9880`, wait for bit 20, clear bit 1. Then command 13, with the card's address, until bits 12:9 of its reply are 4 (`reply & 1e00` = `800`): the card takes commands again.
 
 Step 6 after each sector of 24, or once after the command 12 that ends a 25 (F does the second, and only when the next access is not the next sector of the same writing). The end of a long write may take 207 ms (M).
 With bit 4 alone in step 3 the controller waits for data from the card and bit 15 never comes; setting bit 1 of `0x9880` does not send anything.
+
+### Bit 1 of `0x9880` during a transfer
+
+The set-up leaves bit 1 **set** (`42`). A reading clears it (step 1 there), and so does the end of step 6 here; the sending of step 3 does not touch it (F, all three). So a sector is sent with bit 1 clear when a reading or
+a wait came before it, as in every writing seen to work (M: in the code that writes on the camera, a reading or that wait always comes first), and with bit 1 still set when a program writes straight after the set-up. **Whether a sector goes
+with bit 1 set is not known** (?), nor whether a reading works with it set: to be on the known side, clear bit 1 before the first transfer.
 
 ## Rates
 

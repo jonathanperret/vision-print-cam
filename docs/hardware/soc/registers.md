@@ -280,7 +280,7 @@ That they decide who gets the RAM first (bus arbitration) is inferred from their
 
 | Register | What | Seen | Known |
 |---|---|---|---|
-| `9880` | **Control and state**: 0 on, 1 receive (0) or wait for the card and send (1), 2 four data lines; read: 11 and 16 transfer errors, 15 data done, 17 command done, 19 no reply, 20 card ready, 22:21 = 2 sector taken | – | F, M |
+| `9880` | **Control and state**: 0 on, 1 watch whether the card is busy (set at the set-up, cleared before a receiving; its part in a sending is not known), 2 four data lines; read: 11 and 16 transfer errors, 15 data done, 17 command done, 19 no reply, 20 card ready, 22:21 = 2 sector taken | – | F, M |
 | `9884` | **Event**: writing the low bits sends the command (1 short reply, 2 none, 3 long, 5 short and wait), 4 receives data; 15 and 17 written 1 acknowledge | – | F, M |
 | `9888` | **Divider**, 8 bits: CPU clock / f − 1; 239 to identify a card at 144 MHz (600 kHz) | – | F, M |
 | `988c` | Address of a long reply, `2000` | – | F, M |

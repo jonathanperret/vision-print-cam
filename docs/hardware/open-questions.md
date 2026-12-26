@@ -72,6 +72,8 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | Can sound be played and recorded at once? | separate DMAs | Camera |
 | What are the smallest blocks and alignments of each DMA? | what works | Camera: smaller ones until it fails, for each |
 | How fast is the card on this camera, and does the change to high speed always work? | measured on others | Camera: read and write 10 MB on several cards |
+| Does a sector go to the card, or come from it, with bit 1 of `0x9880` set? | the set-up leaves it set; every transfer seen came after something that cleared it ([sd](soc/sd.md#bit-1-of-0x9880-during-a-transfer)) | Camera, with a card that can be lost: after the set-up and the card's commands, read a sector, then write one, without clearing the bit; compare |
+| Do the sound rates follow the CPU's clock on this camera as on the others, two thirds at 96 MHz? | measured on another camera at both clocks ([audio](soc/audio.md)) | Camera at 96 MHz: play a block of known length with code 6 and time it with timer 0 |
 | Do USB endpoints 5 and 6 work? What is the second controller? What are the bits of `0x9840`? | [usb](soc/usb.md) | Camera: a test descriptor; the ROM's code at `0x105c68` |
 | Does the flash key change what is **written**? | it changes what is read | Not on a camera's flash by accident: a changed command could erase. With a flash that can be lost only |
 | What are the peripheral at `0x8980`, the second SPI, the parallel output for? | registers | Code of other devices with this chip |

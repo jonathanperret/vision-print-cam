@@ -75,7 +75,7 @@ In the handler: save, read `0x480c`, serve the peripheral, acknowledge the inter
 **A handler of vector `0x50` saves every register it changes, and puts each back before `l.rfe`**: the hardware saves none, and the interrupt comes between any two instructions of the program. That includes the scratch
 registers of the handler itself and of every routine it calls, r9 if it calls one with `l.jal`, and the registers used to hold a register's number or a mask. A program that reads a register, changes the value and
 writes it back has the value in a CPU register in between: a handler that uses that same register for its own work makes the program write the handler's value. The compare flag and the carry need no saving
-(`l.rfe` gives them back). Save on the program's stack, below r1, and lower r1 for the time of the handler: nothing else is safe from the next interrupt.
+(`l.rfe` gives them back). The stack is the usual place: r1 is the program's at entry, so lower it, store, and raise it again at the end.
 
 Before giving the CPU to another program (the loader included): clear bits 1, 2 and 14 of `0x0018`.
 
