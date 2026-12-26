@@ -192,7 +192,7 @@ passes there.
 ## The start-up of the examples
 
 The pages of this reference end their steps with a short **example** in assembler: a fragment, not a program. Each one stands for the place marked at the end of the start-up below, and uses its
-macros (`li`, `la`, `wr`, `setb`, `clrb`, `wait`) and its routine `delay`. A line above each example says what else it takes as given. The macros use r3 and r4, `delay` r3 and r4, calls r9.
+macros (`li`, `la`, `wr`, `setb`, `clrb`, `field`, `wait`) and its routine `delay`. A line above each example says what else it takes as given. The macros use r3 and r4, `delay` r3 and r4, calls r9.
 
 **The examples are written for the CPU at 144 MHz**, the clock of the camera in use; each page's text has the formula and the value for another clock. A program started over USB is entered at 96 MHz: this start-up
 [changes the clock](clocks-power.md#pll1-the-cpus-clock) before anything that divides it is set up. A program that leaves the change out takes the 96 MHz values, and 16000 in place of 24000 in `delay`.
@@ -223,6 +223,14 @@ macros (`li`, `la`, `wr`, `setb`, `clrb`, `wait`) and its routine `delay`. A lin
     l.mfspr r3, r0, \number
     li      r4, ~(\mask)
     l.and   r3, r3, r4
+    l.mtspr r0, r3, \number
+    .endm
+    .macro field number, mask, value        # the bits of mask in a register = value, in one write
+    l.mfspr r3, r0, \number
+    li      r4, ~(\mask)
+    l.and   r3, r3, r4
+    li      r4, \value
+    l.or    r3, r3, r4
     l.mtspr r0, r3, \number
     .endm
     .macro wait ms                          # wait so many milliseconds, 1 to 32767

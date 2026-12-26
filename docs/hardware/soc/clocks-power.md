@@ -43,6 +43,37 @@ since it must come before the PSRAM is started (F).
 
 (M; make sure when building that the seven instructions from `1:` did come out within one 32-byte block.) Before it: timer 0 must run (`0x9800` = `0x721`, `0x9808` = `3fff`), and USB be detached: changed under a live link, USB could not send in 9 starts of 100 (M).
 
+#### Example: to 144 MHz
+
+All of it, for a program entered by the USB loader at 96 MHz. It takes as given r0 = 0, a stack, the watchdog fed and the macros of [the start-up of the examples](programs.md#the-start-up-of-the-examples), which holds these same steps.
+
+```
+    clrb    0x2000, 1               # the instruction cache emptied and on: the switch must run from it
+    wr      0x2008, 0
+    setb    0x2000, 1
+    clrb    0xa004, 0x40            # USB let go: bit 6 of POWER (usb.md)
+    wr      0x9800, 0x721           # timer 0 runs
+    wr      0x9808, 0x3fff
+    li      r5, 0x112a8800          # 0x885c: twice 144,000,000
+    l.addi  r6, r0, 0x1123          # 0x8858
+    l.jal   to_144
+    l.j     at_144
+
+    .balignl 32, 0x15000000         # l.nop: the next seven instructions in one block of 32 bytes
+to_144:
+    l.mtspr r0, r5, 0x885c
+    l.mtspr r0, r6, 0x8858
+    l.addi  r4, r0, 500             # the PSRAM does not answer meanwhile
+1:  l.addi  r4, r4, -1
+    l.sfnei r4, 0
+    l.bf    1b
+    l.jr    r9
+at_144:                             # from here on every divider and period is the one for 144 MHz
+```
+
+Run in an emulator of this camera only, entered at 96 MHz: its clock went to 144 MHz, and a wait counted for 144 MHz then took its time. **Not run on a camera.** The emulator takes the change at once, with the PSRAM answering all the while: it does not tell
+whether the seven instructions lie where they must.
+
 **Peripherals count their dividers from the CPU's clock**, and the values given in these pages are for 144 MHz unless one for 96 MHz stands beside them: change the clock first, then set them up. A program started over USB runs at 96 MHz ([boot.md](boot.md#state-when-a-program-starts)): until it changes the clock, a divider or a period is two thirds of the 144 MHz one, 832 in place of 1249 for the UART at 115200. The UART's rate, the timers and the printer's delay loops are right only at the clock they were written for.
 
 ### Clock gates
@@ -70,6 +101,18 @@ That a peripheral does not react while its bit is set is read from that code too
 | 3 | flash clock |
 
 (F.) The other bits are unknown. **No gate is known for the UART, the I2C, the GPIO or the DMA copy channels**: they work with nothing opened (M), and no code opens one for them (F). Timer 0's gate must stay open: it is the clock.
+
+#### Example: a clock gate
+
+It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros.
+
+```
+    clrb    0x8840, 0x20000000      # bit 29, the ADC: open, before the first write to the ADC
+    setb    0x8840, 0x20000000      # closed again, when the ADC is no longer used
+    clrb    0x8844, 4               # bit 2 of the other register, the rotation engine: open
+```
+
+Run in an emulator of this camera only: the two registers held what was written, and the ADC, closed, gave no reading there. **Not run on a camera.**
 
 **After a reset some gates are open** (F, from what the code that runs first does without opening them; the two registers were never read then). The BootROM never writes `0x8840`, and of `0x8844` only clears bit 0, for USB; yet it reads the flash (M) and has code to read the card. So bit 20 of `0x8840` and bit 3 of `0x8844` are open, and probably bit 22. The first code of the cameras as sold talks to the PMIC without opening bit 17, which is therefore open too, but opens bit 29 before it uses the ADC. **A program should still open each gate it needs**: whatever ran before it may have closed them.
 
@@ -117,6 +160,19 @@ Register `0x880c`. If it is not fed in time the chip restarts. **It is already r
 (O: measured on another camera; each step four times the one before. 0 to 3 are shorter, not timed.) The ROM uses 5 and writes `5001d`; the low bits beyond n are not understood, and `0x50005` feeds it as well (M).
 
 Read: 2:0 the time n, bits 4 and 3 set while it runs: `0x18` + n. After `0x5500` it reads 0, after `0x50006` `1e`, after `5001d` `1d` (O). `1d` is also what a program started by the ROM's loader finds on this camera (M), the ROM having written `5001d`; the value after other writes was not read on this one.
+
+### Example
+
+It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros.
+
+```
+    wr      0x880c, 0x50005         # feed it: 1.82 s more. In every loop that may last
+    wr      0x880c, 0x50007         # or give it 29.1 s
+    wr      0x880c, 0x5500          # or stop it
+#   wr      0x880c, 0x39            # this one resets the chip at once
+```
+
+Run in an emulator of this camera only: after the third line a program that fed nothing ran on past 30 s; with the first line alone it was ended 1.82 s later, and the last line, alone, ended it at once. **Not run on a camera.**
 
 The watchdog goes on through a crash and through a long wait. It does not switch the camera off, and a program cannot tell afterwards that it was the cause.
 

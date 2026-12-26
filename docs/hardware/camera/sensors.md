@@ -25,6 +25,72 @@ I2C on PD13 and PD15 (**shared with the print head**), clock PD10, data and sync
 7. Page 0 register `0x31` = `0x07` for index 0, `0x03` for index 1: orientation.
 8. Then the capture.
 
+### Example
+
+Steps 2 to 7 for index 0, the front lens. It takes as given [the start-up of the examples](../soc/programs.md#the-start-up-of-the-examples) (r0 = 0, a stack, its macros, the CPU at 144 MHz), the supplies on for 525 ms, and the routines `send`, `i2c_send`, `i2c_done` and `i2c_stop`
+of [the example of soc/i2c.md](../soc/i2c.md#example), whose set-up of the bus stands where step 3 names it.
+
+```
+    setb    0x8868, 0x1000          # 2, index 0: the selfie sensor's power-down on
+    wait    50
+    clrb    0x800c, 2               #    PD1 the program's, an output, low
+    setb    0x838c, 2
+    clrb    0x810c, 2
+    clrb    0x814c, 2
+    clrb    0x804c, 2
+    wait    50
+    setb    0x800c, 2               #    high
+    wait    20
+    clrb    0x800c, 2               #    low: the front sensor is awake
+    wait    50                      # 3
+    setb    0x804c, 0x5bfc          #    data and sync: inputs, the peripheral's (with PD10)
+    setb    0x810c, 0x5ffc
+    clrb    0x804c, 0x400           #    the clock on PD10: an output
+    clrb    0x8850, 0x04000000      #    bit 26 cleared, then set
+    setb    0x8850, 0x04000000
+    field   0x8348, 0xc00, 2 << 10  #    pin mux 15 = 2
+    clrb    0x8848, 0x20
+    field   0x884c, 0x1f00, 17 << 8 #    288,000,000 / 16,000,000 - 1
+#   here: the set-up of the I2C (soc/i2c.md)
+    l.jal   i2c_stop                #    a stop on the bus
+    wait    20
+#   4: here: read register 1 as in soc/i2c.md; it is 0x39
+    wait    1                       # 5
+    field   0x8868, 0x1f, 0x0e      #    supply output 0 at level 0e, bit 5 kept
+    wait    1
+    field   0x884c, 0x1f00, 11 << 8 #    the clock at 24 MHz
+    la      r7, table               # 6: the table, a word for each pair: register << 8, value
+    l.addi  r8, r0, 349
+pair:
+    wr      0x90a0, 0x80            #    start
+    send    0x42
+    l.lwz   r3, 0(r7)
+    l.srli  r3, r3, 8               #    the register
+    l.jal   i2c_send
+    l.lbz   r3, 0(r7)               #    the value: the word's low byte, which is its first
+    l.jal   i2c_send
+    l.jal   i2c_stop
+    l.sfnei r8, 349                 #    10 ms after the first pair
+    l.bf    1f
+    wait    10
+1:  l.addi  r7, r7, 4
+    l.addi  r8, r8, -1
+    l.sfnei r8, 0
+    l.bf    pair
+    wr      0x90a0, 0x80            # 7: orientation, register 31 of page 0 = 07 for index 0
+    send    0x42
+    send    0x31
+    send    0x07
+    l.jal   i2c_stop
+    l.j     sensor_set
+table:
+    .word   0xfd00, 0x1d25, 0x3107, 0x3201      # and so on: the 349 pairs of the table below
+sensor_set:
+```
+
+Run in an emulator of this camera only, with the whole table in place of the four words and a model of the two sensors that sends pictures once the table's timing registers are written: the ID read was `0x39`, the model took the 349 pairs and
+sent pictures, and the log had no complaint. The emulator's stop before any start ends like every other; whether it does on the camera's controller is read from the steps above, not seen. **Not run on a camera.**
+
 The result: 640 x 480, YUV, about 12 pictures a second in normal light (M). Sensors with other IDs (`3a`, `0x35`, `0x20`, all of 640 x 480) are provided for in the cameras' original firmware (F): another batch of this
 camera may have one, and would need another table, which is not given here.
 

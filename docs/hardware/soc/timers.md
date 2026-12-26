@@ -96,8 +96,7 @@ Pulse width modulation: a square wave of frequency f on a pin, high for duty per
     setb    0x8384, 1               # 4: PB0 in use, the peripheral's, an output
     setb    0x8104, 1
     clrb    0x8044, 1
-    clrb    0x8344, 0xf             #    pin mux 11, timer 0 (bits 3:0) = 3, PB0
-    setb    0x8344, 3
+    field   0x8344, 0xf, 3          #    pin mux 11, timer 0 (bits 3:0) = 3, PB0
 ```
 
 **Assembled, not run** to any effect: the emulator's timers have no PWM output, and it took the writes without a word. The steps are read in code and were not tried on a camera either.

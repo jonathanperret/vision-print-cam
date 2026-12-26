@@ -31,6 +31,67 @@ bytes in a row (`0x20` without the `8` for all but the last) was not tried eithe
 
 Give every wait of the three steps that have one an end: with no device, or no pull-up on the clock, the status bit may never come. 3 ms is ample at 200 kHz (M).
 
+## Example
+
+The first controller set up, a register of a device written, and one read. The device is this camera's image sensor (`0x42`), [powered and chosen](../camera/sensors.md#start) before. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, CPU clock 144 MHz as that start-up sets it.
+
+```
+    setb    0x838c, 0xa000          # PD13 and PD15: in use, the peripheral's, level high
+    setb    0x810c, 0xa000
+    setb    0x800c, 0xa000
+    clrb    0x804c, 0x2000          # PD13 an output
+    setb    0x804c, 0x8000          # PD15 an input
+    setb    0x808c, 0xa000          # pull-ups on, pull-downs off
+    clrb    0x80cc, 0xa000
+    field   0x8348, 7, 3            # pin mux 18 = 3
+    wr      0x9090, 143             # divider: 144,000,000 / (5 x 200,000) - 1
+    setb    0x9094, 0x80            # on
+
+    .macro  send byte
+    l.addi  r3, r0, \byte
+    l.jal   i2c_send
+    .endm
+    wr      0x90a0, 0x80            # write register fd = 0: start (no wait after a start),
+    send    0x42                    # the address,
+    send    0xfd                    # the register,
+    send    0x00                    # the value,
+    l.jal   i2c_stop                # stop
+
+    wr      0x90a0, 0x80            # read register 1: start, the address, the register, stop;
+    send    0x42
+    send    0x01
+    l.jal   i2c_stop
+    wr      0x90a0, 0x80            # start, the address + 1,
+    send    0x43
+    setb    0x90a0, 0x28            # receive, and answer "no more",
+    l.jal   i2c_done
+    l.mfspr r5, r0, 0x9098          # the byte, to r5,
+    l.jal   i2c_stop                # stop
+    l.j     i2c_end
+
+i2c_send:                           # the byte in r3
+    l.mtspr r0, r3, 0x909c
+    l.mfspr r3, r0, 0x90a0
+    l.ori   r3, r3, 0x10
+    l.mtspr r0, r3, 0x90a0
+i2c_done:                           # wait for "done"; give this wait an end, 3 ms
+    l.mfspr r3, r0, 0x90a4
+    l.andi  r3, r3, 1               # here bit 7 of 0x90a4 says: nobody answered
+    l.sfeqi r3, 0
+    l.bf    i2c_done
+    l.mfspr r3, r0, 0x90a0          # acknowledge it
+    l.ori   r3, r3, 1
+    l.mtspr r0, r3, 0x90a0
+    l.jr    r9
+i2c_stop:
+    l.addi  r3, r0, 0x40
+    l.mtspr r0, r3, 0x90a0
+    l.j     i2c_done
+i2c_end:
+```
+
+Run in an emulator of this camera only, with a model of the sensor on the bus: r5 was `0x39`, the sensor's ID, and the log had no complaint. The emulator does not look at the divider. **Not run on a camera.**
+
 **Never use the second one on this camera**: PD0 is a phase of the paper motor and PD1 a sensor's power-down line.
 
 **Sources.** [Where the routines are in the original firmware](../../../re/reference-sources.md); [the sensors' bus](../../../re/sensor/notes.md).

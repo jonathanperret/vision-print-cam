@@ -25,8 +25,7 @@ There is no queue (FIFO) known: one byte at a time each way. A byte takes 87 us 
 The set-up for PA7 at 115200, a byte sent, a byte received. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, CPU clock 144 MHz as that start-up sets it.
 
 ```
-    clrb    0x8340, 0x3ff           # pin mux: output (bits 9:5) = 6, PA7; input (bits 4:0) = 0, none
-    setb    0x8340, 6 << 5
+    field   0x8340, 0x3ff, 6 << 5   # pin mux: output (bits 9:5) = 6, PA7; input (bits 4:0) = 0, none
     setb    0x8100, 0x80            # PA7 is the peripheral's
     clrb    0x8040, 0x80            # and an output
     wr      0x9084, 1249            # divider: 144,000,000 / 115200 - 1
