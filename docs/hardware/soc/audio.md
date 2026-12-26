@@ -115,7 +115,7 @@ One second of sound: 16000 samples at `0x02100000`, at 16 kHz. It takes as given
 
 ```
     codec   0, 6 << 4 | 1                   # 1: rate code 6, 16000 a second; bit 0 on
-    codec   2, 0x10                         #    the volume: half of the full level
+    codec   2, 0x10                         #    the volume: half of the register's range
     codec   3, 0x4000
     codec   4, 7
     codec   2, 0x10
