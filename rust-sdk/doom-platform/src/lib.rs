@@ -19,6 +19,7 @@ use apx::{
     card::{Card, CardError, File, Mode},
     ladder::{Calibration, KeySet},
     multikeys::{self, HeldKeys},
+    volume,
 };
 use core::{
     alloc::Layout,
@@ -238,6 +239,9 @@ extern "C" fn platform_card_mount() -> i32 {
     told(Card::mount().map(|card| {
         let cal = multikeys::calibration_on(&card);
         KEYS.with(|k| k.get_or_insert_with(|| HeldKeys::new(&cal)).calibrate(&cal));
+        if let Some(percent) = volume::on(&card) {
+            speaker::set_volume(percent)
+        }
         CARD.with(|c| *c = Some(card));
     }))
 }

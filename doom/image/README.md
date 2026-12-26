@@ -10,7 +10,7 @@ Other games' files are refused.
 Two builds of `doom.wad` may differ in some 25 bytes, by 1 each: the rounding of the sounds.
 
 Its source is our fork of the DOOM port,
-[Action_Digital_Kids_Camera_DOOM at commit `0cb925e`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/0cb925e0b9eb307af620d7321fc50789f7f32cb6) (branch `screen-8bit`; GPL v2, see its LICENSE),
+[Action_Digital_Kids_Camera_DOOM at commit `72210e2`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/72210e2e9a0e63b6f9c1c11e12ca38abbf976fc2) (branch `screen-8bit`; GPL v2, see its LICENSE),
 built by this repository's [Makefile](Makefile). Neither file is in Git: the workflow of the [web page](https://code.jonathanperret.net/vision-print-cam/) builds them, and
 the page has them to download.
 
@@ -35,11 +35,14 @@ DOWN and PRINT beside UP work on a camera whose calibration tells them apart. No
 decoded by `apx::decoder` ([re/keys](../../re/keys/README.md)); the game asks `platform_keys()` which are down. It uses the camera's own calibration if the
 [camera application's settings](../../rust-sdk/camera-app/README.md) left one on the card.
 
+**Volume.** The speaker is at the volume of the camera application's settings (`/CAMERA.CFG` on the card, read at the start; 70% without). The two levels of the game's own
+sound menu, effects and music, come on top of it.
+
 **Recorded games.** A demo of Doom 1.9 (`doom -record`; version 109, 64 KB at most), put on the card as `APPS/doom.lmp`, plays 3 s after the title and each time the title comes back;
 any key brings the menu. Three speedruns of the episode match Chocolate Doom at every step (`tools/demo_compare.py` in the fork). They were made with the full game, whose E1M1
 differs from the shareware's: with this `doom.wad` they go wrong in the first level. A data file with the full game's E1M1 must not be put in Git.
 
-`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/0cb925e0b9eb307af620d7321fc50789f7f32cb6/wad/README.md)
+`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/72210e2e9a0e63b6f9c1c11e12ca38abbf976fc2/wad/README.md)
 says how it is made. `doom.elf` has the instrument table taken from the same game. DOOM is © 1993 id Software. The data is covered neither by the GPL nor by our licence; it is
 included on the strength of id Software's long-standing statement that the shareware data is freely distributable. The original `doom1.wad` is in the fork (`wad/`).
 

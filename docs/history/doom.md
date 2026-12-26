@@ -46,3 +46,9 @@ is in the screen's hardware. The picture is the game's own at every dot (emulato
 game: 30.0 pictures a second, 30.1 with the table; no error, no gap in the sound. Build `f16c1f718c337f00`, by the old compiler.
 
 Merged with main and built by the GCC 17 (build `7c6a4402e32efc72`), the same game ran on the camera the same day, from RAM: 29.9 pictures a second, no error, no gap in the sound.
+
+**Volume, sounds and lifts** (2026-12-26). The game set the speaker to 70% whatever the camera's settings said; now it follows them (`apx::volume`). In the emulator: 0, 28 and 100% for the
+settings 0, 2 and 7, 70% without the file. Two faults of GBADoom, both corrected upstream since our copy (`7763f5f`, `11f9914`, `011eb16`): the test for "this sound still plays" was the
+wrong way round, so that a new sound could take the place of one just begun; and the lists of moving lifts and ceilings were linked wrongly, and wrote to freed memory when two moved at once.
+The lists' code alone, on the computer: wrong at once before, right through 200,000 random starts and ends now. In the emulator all nine levels to the end; on the camera, from RAM, 45 s of
+the recorded game without an error or a gap in the sound, 29 pictures a second (build `36f2ceb0cb813e4e`).

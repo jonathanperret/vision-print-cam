@@ -63,6 +63,7 @@ uint32_t platform_keys(void);
 /* The speaker: 16-bit mono at 8000, 16000 or 32000 Hz, read from RAM while it plays, a block at a time and one more waiting. Blocks are aligned to
  * 32 bytes, of 16 to 32768 samples, a multiple of 16. These return 0 for no (not started, wrong block, too late). */
 int platform_speaker_start(void);
+/* 0 to 100. Without this call it is the volume of the camera application's settings, read each time the card is mounted, or 70 if the card has none. */
 void platform_speaker_volume(unsigned percent);
 int platform_speaker_playing(void);
 /* Starts with this block; when nothing plays. */

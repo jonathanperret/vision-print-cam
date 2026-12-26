@@ -2,8 +2,7 @@
 use crate::lang::Lang;
 use alloc::{format, string::String};
 
-pub const PATH: &str = "/CAMERA.CFG";
-pub const VOLUME_MAX: u8 = 7;
+pub use apx::volume::{MAX as VOLUME_MAX, PATH};
 pub const SAVER_MINUTES: [u8; 4] = [0, 1, 2, 3];
 pub const OFF_MINUTES: [u8; 4] = [0, 1, 3, 5];
 pub const LOOP_MINUTES: [u8; 4] = [0, 1, 5, 10];

@@ -28,7 +28,7 @@ shot (a zoomed photo takes longer: it is enlarged by computation). With
 printing on, the file is written first, then the print starts: the photo shows dimmed, with BACK's picture and a stop sign
 above it, and is uncovered as the paper comes out; a picture of the paper being torn off follows. Nothing on the screen names a
 key in words: its symbol is shown (`apx::keyicon`; `ui::text` takes its markers).
-Settings are kept in `/CAMERA.CFG`; without a card they last until the camera is off. The card is looked for at the start, on
+Settings are kept in `/CAMERA.CFG`, whose volume other programs can follow (`apx::volume`; DOOM does); without a card they last until the camera is off. The card is looked for at the start, on
 changing page and when a photo is saved.
 
 **HDR** (off by default; `hdr=1` in the settings file, "HDR photos" in the settings, or M held on the Photo page; "HDR" then shows in the

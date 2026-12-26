@@ -88,6 +88,8 @@ pub mod sensor;
 pub mod sound;
 #[cfg(feature = "sound")]
 mod voice;
+#[cfg(feature = "card")]
+pub mod volume;
 #[cfg(feature = "sensor")]
 mod stock_tables;
 pub mod time;
