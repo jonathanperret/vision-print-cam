@@ -219,14 +219,14 @@ fn the_calls_are_those_of_the_python_tools() {
     }
 }
 
-/// Without --loader, where no program can take the receiver (tests/receiver.rs has where one can).
+/// Without --loader, where no program can take another (tests/takeover.rs has where one can).
 #[test]
 fn the_loader_is_the_way_when_there_is_no_other() {
     let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     let folder = Folder::new();
     let file = folder.0.join("test.elf");
     std::fs::write(&file, program()).unwrap();
-    // Image and Disk are programs without the request to call a routine
+    // Image and Disk are programs without the request to make way
     for mode in [Mode::Stock, Mode::Loader, Mode::Image, Mode::Disk, Mode::OtherBoard] {
         let done = session(("launch", mode, &["launch", "PROGRAM"]), &file, Side::Rust, Side::Rust);
         let refused = mode == Mode::OtherBoard;

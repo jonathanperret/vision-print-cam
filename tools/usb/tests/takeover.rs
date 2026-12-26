@@ -1,4 +1,4 @@
-//! `launch` through the receiver, on real programs in the emulator: vpcemu --usb-pipe passes the debug link's requests on endpoint 0. Its answers are
+//! `launch` through the program that is running, on real programs in the emulator: vpcemu --usb-pipe passes the debug link's requests on endpoint 0. Its answers are
 //! those of the programs themselves; that the camera's USB controller carries them so is not shown here.
 //! It needs emu/target/release/vpcemu (`cargo build --release` in emu/).
 use std::io::{BufRead, BufReader, Write};
@@ -9,7 +9,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use vpc_usb::bus::{Bus, Device, Handle, Interface};
 use vpc_usb::error::{Error, Result};
-use vpc_usb::{Host, launch, program, receiver};
+use vpc_usb::{Host, launch, program};
 
 const ROOT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../..");
 
@@ -29,11 +29,12 @@ impl Drop for Emulator {
 struct Camera(Arc<Mutex<Emulator>>);
 
 impl Camera {
-    fn start(program: &str, folder: &Path) -> Camera {
+    fn start(program: &str, folder: &Path, more: &[String]) -> Camera {
         std::fs::create_dir_all(folder).unwrap();
         let mut child = Command::new(format!("{ROOT}/emu/target/release/vpcemu"))
             .arg(Path::new(ROOT).join(program))
             .args(["--usb", folder.join("usb").to_str().unwrap(), "--usb-reader", "--usb-pipe", "--seconds", "0"])
+            .args(more)
             // the caches hold their contents, as on the camera: code that was changed but not taken in again is run as it was
             .env("VPCEMU_CACHE_CONTENTS", "1")
             .stdin(Stdio::piped())
@@ -122,9 +123,9 @@ impl Handle for Camera {
 }
 
 /// The emulator with `first` running, and the computer it is plugged into.
-fn plugged(name: &str, first: &str) -> (Host, Camera, PathBuf) {
-    let folder = std::env::temp_dir().join(format!("vpc-receiver-{}-{name}", std::process::id()));
-    let camera = Camera::start(first, &folder);
+fn plugged(name: &str, first: &str, more: &[String]) -> (Host, Camera, PathBuf) {
+    let folder = std::env::temp_dir().join(format!("vpc-takeover-{}-{name}", std::process::id()));
+    let camera = Camera::start(first, &folder, more);
     std::thread::sleep(Duration::from_millis(1500));
     let bus = camera.clone();
     let host = Host { run: folder.clone(), home: folder.clone(), bus: Box::new(move || Ok(Box::new(bus.clone()))), unmount: || () };
@@ -145,7 +146,7 @@ fn build(program: &str) -> String {
     program::load(&Path::new(ROOT).join(program)).unwrap().build
 }
 fn works(name: &str, first: &str, second: &str) {
-    let session = plugged(name, first);
+    let session = plugged(name, first, &[]);
     let outcome = launch::main(&session.0, &[Path::new(ROOT).join(second).display().to_string()]);
     let (now, log) = end(session);
     assert_eq!(outcome, Ok(0), "{log}");
@@ -155,6 +156,7 @@ fn works(name: &str, first: &str, second: &str) {
 
 const HELLO: &str = "rust-sdk/example/build/hello.elf";
 const DEMO: &str = "rust-sdk/demo/build/demo.elf";
+const LAUNCHER: &str = "rust-sdk/launcher/build/launcher.elf";
 const CAMERA: &str = "rust-sdk/camera-app/build/camera.elf";
 
 #[test]
@@ -169,25 +171,42 @@ fn over_the_camera_application() {
 fn the_camera_application_over_a_program() {
     works("application", DEMO, CAMERA);
 }
-/// The launcher uses the memory the receiver needs: it is left as it is, for the loader's way.
 #[test]
-fn not_over_the_launcher() {
-    let launcher = "rust-sdk/launcher/build/launcher.elf";
-    let session = plugged("launcher", launcher);
-    let outcome = receiver::launch(&session.0, &program::load(Path::new(&format!("{ROOT}/{HELLO}"))).unwrap());
-    let (now, log) = end(session);
-    assert!(matches!(outcome, Ok(receiver::Outcome::Not(why)) if why.contains("launcher")), "{log}");
-    assert_eq!(now, build(launcher), "{log}");
+fn over_the_launcher() {
+    works("launcher", LAUNCHER, HELLO);
+}
+#[test]
+fn the_launcher_over_a_program() {
+    works("menu", HELLO, LAUNCHER);
 }
 /// Two in a row: the first new program can be replaced as well.
 #[test]
 fn twice() {
-    let session = plugged("twice", HELLO);
+    let session = plugged("twice", HELLO, &[]);
     for next in ["rust-sdk/keymeasure/build/keys.elf", HELLO] {
         assert_eq!(launch::main(&session.0, &[format!("{ROOT}/{next}")]), Ok(0));
     }
     let (now, log) = end(session);
     assert_eq!(now, build(HELLO), "{log}");
+}
+/// The camera application in the flash, with the starter that is in the cameras; the demo runs, sent over USB.
+#[test]
+fn through_a_restart() {
+    let image = std::env::temp_dir().join(format!("vpc-takeover-{}.bin", std::process::id()));
+    let file = image.display().to_string();
+    let made = Command::new("python3")
+        .current_dir(ROOT)
+        .args(["tools/flash_image.py", "--starter", "rust-sdk/flashboot/installed/flashboot.elf", "build", CAMERA, &file])
+        .stdout(Stdio::null())
+        .status();
+    assert!(made.unwrap().success());
+    let session = plugged("restart", DEMO, &["--flash".into(), file, "--restart".into()]);
+    let outcome = launch::main(&session.0, &["--restart".into(), Path::new(ROOT).join(HELLO).display().to_string()]);
+    let (now, log) = end(session);
+    std::fs::remove_file(image).unwrap();
+    assert_eq!(outcome, Ok(0), "{log}");
+    assert_eq!(now, build(HELLO), "{log}");
+    assert!(log.contains("camera: ") && !log.contains("BootROM loader entered"), "{log}");
 }
 /// VPC_OVER=FIRST[:SECOND], paths from the repository's folder: one launch, for trying them all.
 #[test]

@@ -2,7 +2,7 @@
 use crate::cam::Cam;
 use crate::error::{Error, Kind, Result};
 use crate::program::{self, BOARD, RAM_BASE, RAM_END};
-use crate::{Host, Outcome, apxd, receiver};
+use crate::{Host, Outcome, apxd, takeover};
 use serde_json::{Map, Value};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -15,9 +15,10 @@ launch DIR/build/NAME.elf --dry-run    check the file, print the plan, touch not
 Each piece of the program is sent once, zeros included, and verified. Nothing else is written, and nothing at all to the flash.
 A file for another camera is refused.
 
-With a program of ours running on the camera, nothing else is needed: it takes the new one (receiver.rs). Otherwise, for the stock firmware, for a
-program from before 2026-12-25, for the launcher and with --loader, it goes through the BootROM's loader. That needs the broker (`broker`, as root)
-and, for the stock firmware, a card it accepts. --scsi: the loader too, reached from a running disk by the stock command 0xDA.
+With a program of ours running, and in the flash our camera application, one that takes programs, nothing else is needed: the camera restarts and the
+application takes the new one (takeover.rs). Otherwise, and with --loader, which restarts nothing first, it goes through the BootROM's loader. That
+needs the broker (`broker`, as root) and, for the stock firmware, a card it accepts. --scsi: the loader, reached from a running disk by the stock
+command 0xDA.
 To get the stock firmware back afterwards: hold POWER 2 s, `apxd reboot`, or unplug and power-cycle.";
 
 const WRITE_CHUNK: usize = 0x200;
@@ -65,12 +66,12 @@ fn write(cam: &mut Cam, address: u32, data: &[u8]) -> Result<()> {
 }
 
 /// After the launch: ask the image who it is (no root needed). The root broker does not see the new device.
-/// With `build`, only that program counts: the receiver still answers for a moment after it was told to start it.
+/// With `build`, only that program counts: the one before still answers for a moment after it was told to start it.
 fn watch(host: &Host, seconds: u64, build: Option<&str>) -> bool {
     let (until, mut note) = (Instant::now() + Duration::from_secs(seconds), None);
     while Instant::now() < until {
         let info = apxd::Client::connect(host).and_then(|mut client| client.info()).and_then(|info| match build {
-            Some(build) if info["build_id"] != build => Err(Error::new("the receiver is still there")),
+            Some(build) if info["build_id"] != build => Err(Error::new("the program before is still there")),
             _ => Ok(info),
         });
         match info {
@@ -157,9 +158,9 @@ pub fn main(host: &Host, args: &[String]) -> Outcome {
         return Ok(0);
     }
     if !options.loader && !options.scsi {
-        match receiver::launch(host, &program) {
-            Ok(receiver::Outcome::Started) => return Ok(look(host, Some(&program.build))),
-            Ok(receiver::Outcome::Not(why)) => println!("through the BootROM's loader: {why}"),
+        match takeover::launch(host, &program) {
+            Ok(takeover::Outcome::Started) => return Ok(look(host, Some(&program.build))),
+            Ok(takeover::Outcome::Not(why)) => println!("through the BootROM's loader: {why}"),
             Err(why) => return Err(format!("STOPPED before the image was started: {why}")),
         }
     }

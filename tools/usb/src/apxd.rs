@@ -1,5 +1,5 @@
 //! Talks to a running image of ours (USB 1908:3319 "JT5295 SDK Debug") with the debug protocol, APXD version 1. No root needed.
-//! The commands only read, or end the image. What writes and calls is for `launch` (receiver.rs).
+//! The commands only read, or end the image. What writes and starts programs is for `launch` (takeover.rs).
 use crate::bus::{self, Bus, Handle};
 use crate::error::{Error, Result};
 use crate::{Host, Outcome, signal, time};
@@ -31,7 +31,9 @@ const BOOTROM: u8 = 3;
 const LOG: u8 = 4;
 const GPIO: u8 = 6;
 const SYSTEM: u8 = 7;
-const CALL: u8 = 16;
+/// Those of a program that takes others (rust-sdk/jt5295/src/usb/load.rs).
+const MAKE_WAY: u8 = 48;
+const JUMP: u8 = 49;
 const SYSTEM_REBOOT: u32 = 4;
 const MEMORY: u8 = 0;
 const REGISTERS: u8 = 2;
@@ -177,7 +179,7 @@ impl Client {
     pub fn memory(&mut self, address: u32, length: usize) -> Result<Vec<u8>> {
         self.read(MEMORY, address, length)
     }
-    /// Whole words, wherever they go: over the program itself too.
+    /// Whole words.
     pub fn write(&mut self, address: u32, data: &[u8]) -> Result<()> {
         // a request on endpoint 0 is 512 bytes at most
         let most = if self.is_disk() { 512 - HEADER } else { MOST };
@@ -186,15 +188,15 @@ impl Client {
         }
         Ok(())
     }
-    /// Runs `code` in the middle of the program with `values` in r3 to r8; its r11.
-    pub fn call(&mut self, code: &[u32], values: [u32; 6]) -> Result<u32> {
-        let data: Vec<u8> = values.iter().chain(code).flat_map(|w| w.to_le_bytes()).collect();
-        let answer = self.request_with(CALL, MEMORY, 4, 0, data.len(), &data)?;
-        answer.try_into().map(u32::from_le_bytes).map_err(|_| Error::usb("unexpected payload"))
+    /// Asks the program to stop everything but this link. Once it has: the memory that is free.
+    pub fn make_way(&mut self) -> Result<Option<std::ops::Range<u32>>> {
+        let answer = self.request(MAKE_WAY, MEMORY, 1, 0, 0)?;
+        let word = |at: usize| answer.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+        Ok(word(0).zip(word(4)).map(|(start, end)| start..end))
     }
-    /// A request of the program's own, which answers nothing.
-    pub fn command(&mut self, operation: u8, address: u32, length: u32) -> Result<()> {
-        self.request(operation, MEMORY, 1, address, length as usize).map(drop)
+    /// Ends the program, which has made way, and enters the code at `address`.
+    pub fn jump(&mut self, address: u32) -> Result<()> {
+        self.request(JUMP, MEMORY, 1, address, 0).map(drop)
     }
     fn logs(&mut self) -> Result<Vec<u8>> {
         self.request(LOG, MEMORY, 1, 0, MOST)
