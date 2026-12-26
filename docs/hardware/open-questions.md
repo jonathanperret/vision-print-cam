@@ -17,7 +17,7 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | Does the start of the RAM chip work written anew, and what do its values mean? | the writes of the cameras as sold, in their order ([ram](soc/ram.md)) | Camera with a flash that can be lost; or over USB from a loader reached with the RAM chip never started |
 | How fast is the CPU before a PLL is chosen? | the ROM runs so until a program sets PLL1 | Camera: count a loop against timer 0 in code entered straight from the ROM |
 | Can the factory words still be read through `0x9940` once the ROM has set bit 9 of `0x9944`? | the ROM's copies stay in on-chip RAM | Camera: do the ROM's reading again and compare |
-| After a read of a register that does not exist, which address is in `0x0040`? Does the hardware give registers back at `l.rfe` for vectors `0x20`–`0x70`, as for `0x80`? | the exception comes at the next instruction; `0x70` leaves the instruction's own address ([cpu](soc/cpu.md#exceptions)) | Camera: a handler that stores `0x0040` and changes every register |
+| After a read of register 1 or 3, which address is in `0x0040`? Which other numbers without a register give vector `0x20`, since `0x0300` and `0x1c00` do not? Does the hardware give registers back at `l.rfe` for vectors `0x20`–`0x70`, as for `0x80`? | the exception comes at the next instruction; `0x70` leaves the instruction's own address ([cpu](soc/cpu.md#exceptions)) | Camera: a handler that stores `0x0040` and changes every register |
 | Does the RAM chip keep its contents through a reset of the main chip? | lost at power-off | Camera: a pattern, a watchdog reset, a start that does not test the RAM |
 
 ## Clocks, power

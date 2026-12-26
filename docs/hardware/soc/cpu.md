@@ -130,7 +130,7 @@ The vectors are 16 bytes each, from the base in register `0x0050` when bit 14 of
 | Vector | Name in the manual | Seen here |
 |---|---|---|
 | `0x00`, `0x10` | reset | a reset starts the chip at `0x100010`, the BootROM's vector, whatever the base (F) |
-| `0x20` | bus error | after reading a register that does not exist, at the next instruction (M) |
+| `0x20` | bus error | after reading register 1 or 3, at the next instruction (M); not after every number without a register ([memory-map.md](memory-map.md)) |
 | `0x30`, `0x40` | page faults | `0x30` during a reset by the watchdog, on another camera (O) |
 | `0x50` | timer | **interrupts**, see [interrupts.md](interrupts.md) (M) |
 | `0x60` | alignment | never: unaligned accesses are skipped (M) |
@@ -139,7 +139,7 @@ The vectors are 16 bytes each, from the base in register `0x0050` when bit 14 of
 | `0x90`–`0xe0` | TLB misses, range, system call, floating point, trap | never |
 
 **A handler for `0x20` or `0x70`.** `0x0040` holds the address of the instruction that could not be run (M for `0x70`, with `l.adrp`): `l.rfe` as it stands would run it again, so **add 4 to `0x0040` to go past it**.
-For `0x20` after a register that does not exist, the exception comes at the instruction after the read (M); whether `0x0040` then names that instruction or the next was not written down.
+For `0x20` after a read of register 1 or 3, the exception comes at the instruction after the read (M); whether `0x0040` then names that instruction or the next was not written down.
 `l.rfe` jumps to `0x0040` and gives back the enable bits, the flag and the carry. Nothing is put on the stack and r1 is the program's. **Save every register the handler changes**, r9 included if it calls anything:
 it is not known whether the hardware gives any back for these vectors as it does for [vector `0x80`](interrupts.md#what-happens), and saving them all is right in either case.
 Interrupts ([interrupts.md](interrupts.md)) differ: there `0x0040` is the next instruction and nothing is added.

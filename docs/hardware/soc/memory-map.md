@@ -90,7 +90,7 @@ l.mtspr r0, r5, 0x880c     # or the whole number in the instruction, with r0
 | `4800`–`4814` | interrupts | [interrupts.md](interrupts.md) |
 | `0000`–`2008` | CPU | [cpu.md](cpu.md) |
 
-What a register returns that does not exist: `65803200`, then the CPU takes vector `0x20` at the next instruction. A write there does nothing (M). A write
+**Not every number without a register faults.** A read of register 1 or of register 3 gives `65803200`, and the CPU takes vector `0x20` at the next instruction (M); registers 0 and 2 read the same number, so probably do the same (I). `0x0300`, `0x0400`, `0x1c00` and `0x1d00`, where no register is known either, were read with no exception, `0x0400` and `0x1c00` as 0 (M). What decides between the two is not known. A write to a number without a register does nothing (M). A write
 with one bit changed is read, change, write: there are no set or clear registers, so code that shares a register with an interrupt handler must keep it out.
 
 **Sources.** [Measurements of the memories](../../../re/cpu.md); [the registers that do not exist](../../../re/bootrom-hidden.md); [the dumps](../../../dumps/README.md).

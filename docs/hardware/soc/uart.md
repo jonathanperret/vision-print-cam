@@ -22,6 +22,8 @@ There is no queue known: one byte at a time each way. A byte takes 87 us at 1152
 
 ## On this camera
 
+**After the cameras as sold have started, the output is on no pin**: they send their first lines on PA7, then take the pin back for the LED by clearing bit 7 of `0x8100`, with `0x8340` and the UART left as they were (F). A program loaded by them inherits that: to send on PA7 it sets bit 7 of `0x8100` again (and clears bit 7 of `0x8040`).
+
 **PA7** is the one pin known to carry the output, and it is also the blue LED and the printer's paper sensor: a program that prints on paper must take the pin back (selector 2 = 0, the pin made a plain input,
 [../camera/printer.md](../camera/printer.md)), and one that wants the LED steady should not send text. **Nobody has read this output on a camera**: no pad for it is known. No input is connected as far as known; the ROM's
 serial loader (`S`, then `:`) needs pins that this board does not have in the right state ([boot.md](boot.md#the-roms-sources)).

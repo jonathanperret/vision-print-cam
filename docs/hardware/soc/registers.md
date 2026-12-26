@@ -12,8 +12,8 @@ The letters of the evidence are those of [../README.md](../README.md).
 - *Known*: the evidence. **`?` means that the role, or an important part of it, is unknown.** A register nobody is seen to read may be write-only, or not: that was
   tested for a few only.
 
-A number that is not here is not known to exist. Reading one that does not exist gives `65803200`, then vector `0x20` at the next instruction; writing one does
-nothing (M).
+A number that is not here is not known to exist. Reading one that does not exist may or may not fault: registers 1 and 3 give `65803200`, then vector `0x20` at the next instruction, while `0x0300`, `0x0400`, `0x1c00` and `0x1d00` read with no exception (M;
+[memory-map.md](memory-map.md)). Writing one does nothing (M).
 
 ## CPU, caches, storage (`0x0000`–`0x3fff`)
 
@@ -21,7 +21,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 
 | Register | What | Seen | Known |
 |---|---|---|---|
-| `0000`, `0001`, `0002` | In the manual: version, units present, CPU configuration. The same number in all three, so not to be decoded | `65803200` | M, G |
+| `0000`, `0001`, `0002` | In the manual: version, units present, CPU configuration. The same number in all three, so not to be decoded. A read of `0001` (and of `0003`, which reads the same) is followed by vector `0x20` | `65803200` | M, G |
 | `0005`, `0006` | In the manual: cache configuration | 0 | M, G |
 | `0011` | In the manual: the status register. **Not here**: see `0x0018` | 0 | M |
 | `0018` | **Status register**. Bit 1 lets vector `0x50` in, bit 2 vector `0x80`; 9 compare flag, 10 carry, 11 overflow; 14 the vector base of `0x0050` counts (0: the BootROM's vectors) | `00008082` in a program started by the loader; bits 7 and 15 unknown | M |
@@ -93,7 +93,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `8844` | **Clock gates 32–**: bit 0 USB, 1 the block at `0xd000`, 2 rotation engine, 3 flash clock | – | F |
 | `8848` | **Clock selection**: 1:0 the CPU's (clearing both on PLL1 freezes the camera), 5 cleared for the sensor clock, 9:8 cleared for sound, 16:14 = 5 for USB, 24 set for the 32 kHz oscillator, 26 sensor input option | `01000003` | M, F |
 | `884c` | **Clock dividers**: 7:0 system, 12:8 sensor clock (288 MHz / (n + 1)), 27:24 = `b` for sound, 31 set for USB | `80000001` | M, F |
-| `8850` | **Clock dividers and resets**: 1:0 with the CPU's clock, 16 USB transceiver reset, 25:24 and 27 USB, 26 sensor clock restart, 31:28 = 3 flash | `13000001` | M, F |
+| `8850` | **Clock dividers and resets**: 1:0 with the CPU's clock, 16 USB transceiver reset, 25:24 and 27 USB, 26 sensor clock restart, 31:28 flash (1 and 3 both read it) | `13000001` | M, F |
 | `8854` | `80000000` + n << 26, a sensor input option | – | F, ? |
 | `8858` | **PLL1 control**: `1623` with `0b71b000` for 96 MHz, `1123` with `112a8800` for 144 MHz, `1163` with `04650000` without the 32768 Hz oscillator | `1123` | M, F |
 | `885c` | **PLL1 rate**, see above | `112a8800` | M, F |
@@ -101,10 +101,10 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `8868` | **Analog supplies**: 4:0 voltage and 5 on, selector 0 (the sensors'); 11:7 voltage and 12 on, selector 1; 14:13 = 2; 15 the ADC's reference; 20:16 trim from the factory word; 28 set by the ROM | – | F, M |
 | `886c` | **Analog supplies** of the screen's reset (bit 10) and of sound (4:0, 9, 13:11, 22:19, 24, 31:30); 29:27 with selector 2 | – | F, ? |
 | `8870` | **Sound's analog stage**, switched on in steps: bits 0, 1, 2, 5, 8, 9 | – | F, ? |
-| `8874` | 7:0 the loudspeaker's amplifier (`bb` on, 0 off), 8 pulls the screen's reset low, 9 set with sound | – | F, M |
+| `8874` | 7:0 the loudspeaker's amplifier (`bb` with a level above 0, 0 with level 0), 8 pulls the screen's reset low, 9 set with sound | – | F, M |
 | `8878` | Bit 15: the ROM samples the pins that choose a loader, then clears it. Bit 13 set by the ROM before a change of clock (`0x1044c8`). The rest unknown | `00007fff` | M, F, ? |
 | `887c` | **Screen bus divider**: (n − 1) << 2; n = 11 for this camera's panel | – | F |
-| `8880` | **Resets**, 0 = held in reset: bit 1 second JPEG block, 2 JPEG block, 3 rotation engine, 4 the block at `0xd000` | – | F |
+| `8880` | **Resets**, 0 = held in reset: bit 1 second JPEG block, 2 JPEG block, 3 rotation engine, 4 the block at `0xd000`. The rotation engine also runs where bit 3 was never written | – | F |
 | `8884` | Bit 0 cleared then set before the RAM chip is started: probably its controller's reset | – | F, I |
 | `88dc` | `60` is written once at the start of the cameras as sold. Unknown | – | F, ? |
 | `88e0` | **Power chip bus, control**: 0 a second has passed, 1 the alarm has come, 3 busy, 6 on, 8 select, 9 interrupt each second, 10 interrupt at the alarm, 21 external power is there; 2 unknown | – | F, M |
@@ -201,7 +201,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `9108` | Microphone: address of the next block | – | F, M |
 | `910c` | Microphone: words of the next block, less one | – | F, M |
 | `9110` | Microphone: `780a0000` + a gain | – | F, I |
-| `9114` | Microphone **status**: 0 block full, 1 block half full, 2 ready to start; writing `100`, `200`, `400` acknowledges them; 17:16, 30, 31 switch parts on | – | F, M |
+| `9114` | Microphone **status**: 0 block full, 1 block half full, 2 **the block is ready to start** (not a state of the buffer); writing `100`, `200`, `400` acknowledges them; 17:16, 30, 31 switch parts on | – | F, M |
 | `9118` | Microphone: gains (`5550000f` and others), bits 0 and 3 on | – | F, I |
 | `911c` | Microphone: written `40003000` | – | F, ? |
 | `9120` | Microphone: written `01007800` | – | F, ? |

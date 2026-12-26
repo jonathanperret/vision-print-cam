@@ -191,7 +191,7 @@ What was added to the reference the same day, and where it was read:
 **Registers**
 
 - In Rust, `jt5295::spr::{read, write, set, clear, update}` ([spr.rs](../rust-sdk/jt5295/src/spr.rs)). From the computer, a running program's registers can be read through `apxd.py` (`re/bootrom-hidden/hand.py` shows how).
-- What a register returns that does not exist: `65803200`, then the CPU takes vector `0x20` at the next instruction. A write there does nothing (M, [bootrom-hidden.md](bootrom-hidden.md)). A write
+- What registers 1 and 3 return: `65803200`, then the CPU takes vector `0x20` at the next instruction; other numbers without a register do not fault (below, "Facts shared with the emulator"). A write there does nothing (M, [bootrom-hidden.md](bootrom-hidden.md)). A write
 
 ### soc/boot.md
 
@@ -853,6 +853,29 @@ What was added to the reference the same day, and where it was read:
 
 - The BootROM's hidden first KiB, and the order of its sources: [bootrom-hidden.md](bootrom-hidden.md).
 - The clock goes on while the camera is off: read on the camera on 2026-12-24.
+
+## Facts shared with the emulator, and where each was read
+
+Checked when the emulator began to judge clocks and pins (`emu/core/src/wiring.rs`).
+
+- **Vector `0x20`.** `bootrom-hidden/history.jsonl`, key `10032c/trace` (2026-12-25 14:33): the `l.mfspr r3,r3,0` at `0x10032c` entered with r3 = `13000001`, then `01000003`, so reading registers 1 and 3: stopped
+  with vector `0x20` at `0x100330`, r3 = `65803200`. The sweeps of the same day entered it with r3 = `02130300` and `022d1d00` (registers `0x0300`, `0x1d00`), and `0x1001e0` (`l.mfspr r3,r4,0`) with r4 = `02140400` and
+  `022c1c00` (`0x0400`, `0x1c00`): all ran on to the timer's stop (vector `0x50`), r3 = `20` after the `l.ori` at `0x1001e4`, so those two read 0. Registers 0, 1, 2 read `65803200` over USB through a running image
+  ([interrupts.md](interrupts.md)), with no word on the vector there.
+- **Gates at reset.** In the BootROM the only access to `0x8840`/`0x8844` is `0x105f1c`–`0x105f28` (clears bit 0 of `0x8844`, USB); none in the hidden first KiB (`bootrom-hidden/listing.txt`). The bootstrap writes `0x8840` twice:
+  `0x1c8c`–`0x1ca8` clears bit 29 before the ADC, `0x1d68`–`0x1d84` sets `fff1fe00` on its way to switching off; it writes the power bus (`0x03d0`) with bit 17 untouched.
+- **Flash.** BootROM table, `0x10663c`: `8850` 31:28 = 1, `8040` &= ~`c00`, |= `100`. Stock set-up: 31:28 = 3, mask `d00` outputs.
+- **`0x8880` bit 3.** Stock `0x0202dc2c` clears and sets bit 3, and nothing calls it (no `l.jal`, no pointer in the flash); `0x0202dea8` (bit 4) is called from `0x0203d928`; `0x02031158` pulses bit 2; `0x0202778c` (any bits) is
+  called only from `0x02031930`/`0x02031944`. The emulator sees the stock firmware use the engine with `0x8880` = 4. Our drivers pulse bit 3 (`rust-sdk/jt5295/src/rotate.rs`), and that ran on the camera ([compositor.md](compositor.md)).
+- **PA7 and the UART.** The LED device's open, stock `0x020024fc`: `0x0203300c`(bank 0, mask `80`, output, no pull), which sets the bit in `0x8380` (`0x020285f8`) and clears it in `0x8100` (`0x02028568`). `0x8340` is not
+  touched after the set-up at `0x02027fcc`. In the emulator this comes 0.9 s after power-on.
+- **`0x8110`.** Stock `0x020309f8` with masks `16` and `8` of bank E: PE1–PE4 all set; PE2 is then written through `0x8010` (`0x020301cc`, `0x02030230`), as our driver does (`rust-sdk/jt5295/src/lcd.rs`), seen working on the camera.
+- **Free counter.** Stock `0x0202939c`: `0x9900` = 0, `0x9904` = `ffffffff`, `0x9908` = 0, `0x9900` = `42`. `0x020293d0`: `0x9900` = `40`. `0x020293f0` reads `0x9908`.
+- **`0x9114` bit 2.** Stock `0x0202c230` onwards and `rust-sdk/jt5295/src/audio/microphone.rs`: bit 31 set, wait for bit 2, acknowledge with `400`, and only then bit 0 of `0x9100` starts the recording.
+- **Amplifier byte.** Stock `0x0202bcb8` (called from six places): codec registers 2 = 16, 3 = level & `7fff`, 4 = 7, 2 = 16, then `0x8874` low byte |= `bb` if the level is not 0, else cleared. `0x0202c0c8`: `0x8874` = `2bb` in the
+  codec's set-up. `0x0202be90` clears bit 8, `0x0202bed4` sets it (the screen's reset). Our driver does the same but keeps the byte at 0 through the set-up (`rust-sdk/jt5295/src/audio/speaker.rs`, `level`).
+  No run with a level above 0 and the byte at 0 was ever made on a camera.
+- **Battery reference.** Bootstrap `0x15ac`: `0x1fec` = bits 6:0 of the word at `0x4fa8` + 737, or 800 if they are 0. The camera read has `43` there, so 804.
 
 ## Registers
 
