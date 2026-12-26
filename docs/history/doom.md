@@ -31,3 +31,9 @@ to the card. Measured there: 0.5 s to read what is always loaded, 0.2 to 0.4 s f
 
 **Memory.** 67.6 KB are left for the heap (the linker wants 64). The table of reciprocals (`m_recip.c`, 256 KB) could go: a division gives the same numbers, all 65,535 compared on the
 camera, and the 3D view then takes 14.5 ms instead of 14.2 to 14.3 (1256 pictures of id's DEMO1, 2026-12-26). `apx`'s own drawing surface (75 KB) serves only its crash message here.
+
+**Compiler.** Up to 2026-12-26 the game was compiled by a GCC 16.2.1 of its own, with picolibc, downloaded by the Makefile from the release `toolchain-20261221-c2d557d` and
+published for macOS only. Since then it is compiled by the GCC 17 that the Rust compiler goes through (rust-lang's fork), which already had its C front end; picolibc 1.8.12 and libgcc
+were added to that toolchain (release `toolchain-20261226-f0541b1`, macOS arm64 and Linux x64 and arm64). Compared on Linux x64, in the emulator, both built the same day from the
+fork's `b7da8d2`: 950,592 bytes of code against 950,092; over a 30 s session (title, menu, new game, walking, turning) the same frame counts, the same free heap, and the same
+picture at 25 s, byte for byte. The game built this way has not run on the camera.
