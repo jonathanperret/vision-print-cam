@@ -1,5 +1,5 @@
 //! What Cargo calls while it builds a program: around rustc, then as the linker.
-use crate::{Result, check, elf::Linked, paths, program};
+use crate::{Result, check, elf::Linked, paths, program, sha256};
 use std::path::{Path, PathBuf};
 
 /// The linker script of all the programs but the launcher.
@@ -23,10 +23,9 @@ fn option<'a>(args: &'a [String], name: &str) -> Option<&'a str> {
 /// file can say from its own folder.
 pub fn rustc(rustc: &str, args: &[String]) -> Result<i32> {
     let mut command = std::process::Command::new(rustc);
-    command.args(args);
     let ours = option(args, "--target").or_else(|| args.iter().find_map(|a| a.strip_prefix("--target="))).is_some_and(|t| t.contains(paths::TARGET));
     if !ours {
-        return paths::status(&mut command);
+        return paths::status(command.args(args));
     }
     let (backend, libgccjit) = (paths::backend(), paths::libgccjit());
     if !backend.exists() || !libgccjit.exists() {
@@ -41,13 +40,16 @@ pub fn rustc(rustc: &str, args: &[String]) -> Result<i32> {
     let home = |variable: &str, folder: &str| {
         std::env::var_os(variable).map(PathBuf::from).or_else(|| Some(PathBuf::from(std::env::var_os("HOME")?).join(folder)))
     };
-    command.arg(format!("--remap-path-prefix={}/=", paths::root().display()));
+    let mut prefixes = vec![(format!("{}/", paths::root().display()), "/")];
     if let Some(cargo) = home("CARGO_HOME", ".cargo") {
-        command.arg(format!("--remap-path-prefix={}=", cargo.join("registry/src").display()));
+        prefixes.push((cargo.join("registry/src").display().to_string(), ""));
     }
     if let (Some(rustup), Some(toolchain)) = (home("RUSTUP_HOME", ".rustup"), std::env::var_os("RUSTUP_TOOLCHAIN")) {
-        command.arg(format!("--remap-path-prefix={}/=", rustup.join("toolchains").join(toolchain).join("lib/rustlib/src/rust").display()));
+        prefixes.push((format!("{}/", rustup.join("toolchains").join(toolchain).join("lib/rustlib/src/rust").display()), "/"));
     }
+    let same = metadata(args, &prefixes);
+    command.args(args.iter().map(|a| if a.starts_with("metadata=") { &same } else { a }));
+    command.args(prefixes.iter().map(|(from, to)| format!("--remap-path-prefix={from}={to}")));
     let code = paths::status(&mut command)?;
     if code == 0 {
         match option(args, "--crate-type") {
@@ -57,6 +59,23 @@ pub fn rustc(rustc: &str, args: &[String]) -> Result<i32> {
         }
     }
     Ok(code)
+}
+
+/// What tells a crate from the others in its symbols' names, in the place of Cargo's. Cargo's depends on the computer as soon as a crate it needs has
+/// a build script (compiler_builtins has one), and GCC's choices of registers and the order of the constants depend on the names. One program
+/// has a crate from the same sources with the same features once only.
+fn metadata(args: &[String], prefixes: &[(String, &str)]) -> String {
+    let mut text = option(args, "--crate-name").unwrap_or("").to_string();
+    for source in args.iter().filter(|a| a.ends_with(".rs")) {
+        let short = prefixes.iter().find_map(|(from, to)| source.strip_prefix(from.as_str()).map(|rest| format!("{to}{rest}")));
+        text += &format!(" {}", short.as_ref().unwrap_or(source));
+    }
+    let mut features: Vec<_> = args.windows(2).filter(|w| w[0] == "--cfg").map(|w| w[1].as_str()).collect();
+    features.sort();
+    for feature in features {
+        text += &format!(" {feature}");
+    }
+    format!("metadata={}", &sha256::hex(text.as_bytes())[..16])
 }
 
 /// Where rustc writes a crate, without the ending.
