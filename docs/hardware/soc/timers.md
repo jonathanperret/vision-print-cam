@@ -131,7 +131,7 @@ How long a piece of work takes. It takes as given [the start-up of the examples]
     wr      FRC_CON, FRC_CON_STOP   # stop
 ```
 
-Run in an emulator of this camera only, whose counter counts the CPU's clock: r5 was 1,440,251 after the 10 ms, at 144 MHz. **Not run on a camera.**
+Run in an emulator of this camera only, whose counter counts the CPU's clock: r5 was about 1,440,200 after the 10 ms, at 144 MHz: 1,440,000 for the turns of the wait, the rest for its other instructions, a few more or less with where the code lies. **Not run on a camera.**
 
 ## Traps
 

@@ -144,7 +144,7 @@ first piece to the on-chip RAM and calling it (F: the cameras as sold do this, w
     l.jr    r9
 ```
 
-(F for what the ROM passes and keeps. A header with this code was not tried on a camera; the ROM's own code runs it as meant from a flash and from a partition of a card.) r10 is kept for the services the code may
+(F for what the ROM passes and keeps. Run in an emulator of this camera that executes the ROM, from a flash and from a partition of a card, the piece's routine being [the example of ram.md](ram.md#example): the ROM called the code, the code read the piece and called its routine, which returned to it, and the ROM then loaded the program to the PSRAM and entered it. **Not run on a camera.**) r10 is kept for the services the code may
 call further on. The same with service 24, for a header that is always in sector 0: `l.addi r3, r10, 24`, `l.jalr r10`, then the four words 0, 1, 16, 0.
 
 The piece must stay below `0x4800`: the ROM keeps a list at `0x4800`, the header at `0x4a00`, another list at `0x4c00`, its stack below `0x4f6c` and its variables from `0x4f74`
