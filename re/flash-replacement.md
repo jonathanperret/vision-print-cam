@@ -146,6 +146,22 @@ last round to the starter: the end of that round, the RAM chip's start, the load
 there the bootstrap has not just run. The emulator has this part wrong: its load of 113 KB takes 155 ms, but on the camera 384 KB less gained 0.02 s; and the check's rounds, at an invented 96 MHz, take 58 ms
 (20 rounds are at most 0.37 s at any clock, since a round of more than 600 counts is the last).
 
+**Measured on the camera, 2026-12-26**, from the RAM, one run each ([boot-timing](boot-timing/steps.s): the BootROM's own search and load, 0x100478, given a read routine that notes timers 1 and 2; it ends in the BootROM's
+reset). Off the PLL as the ROM's start does it (`0x8850` bit 0, then `0x8848` bits 1:0 cleared) the CPU runs at **2.39 MHz**: timer 2, on the CPU's clock / 128, against the 32768 Hz oscillator; the same
+timer gives 144.0 MHz on PLL1.
+
+| Step | Camera | Emulator |
+|---|---|---|
+| The header, 1 sector | 18 ms | 0.1 ms |
+| The bootstrap, 16 sectors, at the slow clock | **330 ms** | 11 ms |
+| The bootstrap: oscillator check (one round, 117 ms) and RAM chip | 122 ms | 40 to 60 ms |
+| The program, 226 sectors | 77 ms | 154 ms |
+| 994 sectors | 340 ms | 679 ms |
+
+The first two make the 0.36 s before the blue light. The ROM reads twice as fast as one line at 6 MHz would. The flash's divider, header byte `0x40` ([dividers.s](boot-timing/dividers.s)), CRC of what came:
+5 as now, 9 sectors slow 187 ms, 226 fast 77 ms; **1, 63 and 26 ms, the same CRCs**; 0, 32 and 13 ms, **wrong CRCs** both times. From 5 to 1 is one bit cleared.
+Not explained: 994 to 226 sectors should have gained 263 ms, and the films show 20 ms. The first film fits these figures, the second is 0.26 s longer than they give.
+
 ### The settings in the flash
 
 `jt5295/src/saved.rs` reads, `camera-app/src/saved.rs` writes, the only code in a program for daily use that can. A record of 1 KB holds the texts of `/CAMERA.CFG` and `/KEYS.CFG`, a number and a
