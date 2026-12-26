@@ -1,0 +1,10 @@
+  RAM 0x02000000 1920 bytes
+  RAM 0x02001000 0 bytes
+  entry 0x02000000
+[emu    0.0000s pc=02000764] PLL1: CPU clock 144000000 Hz
+[emu    0.0000s pc=02000518] UART: 115200 baud (CPU clock 144000000 Hz, divider 1249)
+[emu    1.8176s pc=020006e8] watchdog expired: time 5 (1.82 s), last fed at 0.0008 s from pc=020003c4
+vpcemu: 1.818 emulated seconds in 0.865 s (2.1x), the watchdog expired: the camera would restart here; 0 DMA frames (0.0 per emulated second), 0 PIO bytes, 0 panel pixels, pc=020006e8
+vpcemu: 0 bytes read from the BootROM area, 0 bytes exchanged with the SPI flash, 37373587 register reads, 299 register writes, 261744910 cycles
+[uart    1.8176s] SD CK W 
+vpcemu: SD card: 26 commands, 0 blocks read, 8 blocks written
