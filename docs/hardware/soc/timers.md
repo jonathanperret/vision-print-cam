@@ -13,10 +13,10 @@ Four timers of the same layout, a free-running counter, and the watchdog ([clock
 
 | Bits | Meaning | Known |
 |---|---|---|
-| 0 | with bit 3: counts and interrupts. Set and clear the two together; bit 0 alone also counts (F: the ROM's `701`) | F |
+| 0 | with bit 3: counts and interrupts. Set and clear the two together; bit 0 alone also counts (F: the ROM's `0x701`) | F |
 | 1 | PWM output, in place of the two | F |
 | 3 | see 0 | F |
-| 5 | set in `721`, clear in `701`: unknown | ? |
+| 5 | set in `0x721`, clear in `0x701`: unknown | ? |
 | 10:8 | 7 for timer 0: the 32768 Hz oscillator; 0: the CPU's clock | M for these two |
 | 13:11 | divider (prescaler): 2 to the power of n, up to 128 | M up to 8, F |
 
@@ -26,7 +26,7 @@ The counter goes from 0 up to the period, then starts again. The period register
 
 `0x9804`, 14 bits (`& 3fff`), 32768 steps a second: it turns over **every half second**, so a program must look at it at least that often to count longer times. Subtract modulo 16384.
 
-**To start it**: clear bit 10 of `0x8840`, set bit 24 of `0x8848` (the oscillator), then control = `721` (or `700` then bit 0, as the ROM), period = `3fff`. After a power-on the control register takes a write only
+**To start it**: clear bit 10 of `0x8840`, set bit 24 of `0x8848` (the oscillator), then control = `0x721` (or `0x700` then bit 0, as the ROM), period = `3fff`. After a power-on the control register takes a write only
 after a while: write it until it reads back (M). The oscillator runs when the count has moved; the ROM gives it 65535 looks to pass 32 (F).
 
 ## A regular interrupt, or a stop watch
@@ -34,13 +34,13 @@ after a while: write it until it reads back (M). The oscillator runs when the co
 f times a second from timer n (F; M with timers 2 and 3):
 
 1. Clock gate: clear bit 10 + n of `0x8840`.
-2. Control = `3809` (divider 128).
+2. Control = `0x3809` (divider 128).
 3. Period = CPU clock / f / 128 − 1, at most `ffff`. At 144 MHz: 144,000,000 / f / 128 − 1, f from 18 up; 1124 for 1000 times a second. At 96 MHz, where a program started over USB runs: 96,000,000 / f / 128 − 1, f from 12 up; 749 for 1000 (M at 144 MHz; I at 96, by the formula).
 4. Count = 0. Line n on ([interrupts.md](interrupts.md)).
 
 In the handler write the status register with bit 5 set. To stop: clear bits 0 and 3.
 
-To count CPU cycles: control `0009`, period `ffff`, read the count before and after; it turns over after 65536 cycles, 455 us at 144 MHz (M), 683 us at 96 MHz.
+To count CPU cycles: control `0x0009`, period `ffff`, read the count before and after; it turns over after 65536 cycles, 455 us at 144 MHz (M), 683 us at 96 MHz.
 
 ## PWM output
 
@@ -48,7 +48,7 @@ Pulse width modulation: a square wave of frequency f on a pin, high for duty per
 
 1. Clock gate: clear bit 10 + n of `0x8840`.
 2. Period = CPU clock / f / 2 − 1, at most `ffff`; compare = duty x period / 100. At 144 MHz that is 144,000,000 / f / 2 − 1, f from 1099 up; at 96 MHz 96,000,000 / f / 2 − 1, f from 733 up (F for the formula, in code that runs at 144 MHz; I at 96).
-3. Control = `800`; count = 0; status = `30`; then set bit 1 of the control.
+3. Control = `0x800`; count = 0; status = `0x30`; then set bit 1 of the control.
 4. The pin: an output, and its choice in the timer's pin mux field ([gpio.md](gpio.md#what-is-routed-where)):
 
 | Choice | Timer 0 (`0x8344` 3:0) | Timer 1 (7:4) | Timer 2 (11:8) | Timer 3 (15:12) |
@@ -73,11 +73,11 @@ On this camera only **timer 0, choice 3** is of use: PB0, the lamp (torch), whic
 
 | Register | |
 |---|---|
-| `0x9900` | control: `42` runs, `40` stops, 0 before the set-up |
+| `0x9900` | control: `0x42` runs, `0x40` stops, 0 before the set-up |
 | `0x9904` | limit: `ffffffff` |
 | `0x9908` | the count; can be written |
 
-**To start it**: `0x9900` = 0; `0x9904` = `ffffffff`; `0x9908` = 0; `0x9900` = `42`. **To stop it**: `0x9900` = `40`. **To read it**: `0x9908`. Code that uses it gives up a wait at `2aea53ff`, which is 5 s at 144 MHz: so it
+**To start it**: `0x9900` = 0; `0x9904` = `ffffffff`; `0x9908` = 0; `0x9900` = `0x42`. **To stop it**: `0x9900` = `0x40`. **To read it**: `0x9908`. Code that uses it gives up a wait at `2aea53ff`, which is 5 s at 144 MHz: so it
 probably counts the CPU's clock (I). It then turns over after 2^32 cycles: 30 s at 144 MHz, 45 s at 96 MHz.
 
 ## Traps

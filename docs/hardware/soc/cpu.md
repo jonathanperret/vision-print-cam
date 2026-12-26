@@ -96,7 +96,7 @@ they are replaced. On-chip RAM is not cached: it is as fast. Which addresses are
 | `0x181c` | number of lines of 16 bytes, less one, at most 255; written before each command below | F |
 | `0x180c` | address: write changed lines back, keep them (clean) | F, I |
 | `0x1814` | address: write changed lines back, then invalidate them (clean and invalidate) | F, I |
-| `0x1808` | `02000000`, the RAM's first address, before turning on | F, meaning ? |
+| `0x1808` | `0x02000000`, the RAM's first address, before turning on | F, meaning ? |
 | `0x1804` | address: one more of the same form; it may invalidate without writing back | ? |
 | `0x1810` | written `ffffffff` once at the start of the cameras as sold, after the data cache is on; what it does is not known | F, ? |
 
@@ -108,7 +108,7 @@ they are replaced. On-chip RAM is not cached: it is as fast. Which addresses are
 **To turn the data cache on** (F, the order of the cameras as sold; M: programs that do the second and third step when they find it off run):
 
 1. clear bit 0 of `0x1800` (it is off after a reset; the step costs nothing);
-2. `0x1808` = `02000000`;
+2. `0x1808` = `0x02000000`;
 3. set bit 0 of `0x1800`.
 
 **To turn the instruction cache on**: clear bit 0 of `0x2000`, write 0 to `0x2008`, set bit 0 of `0x2000` (F, M): the same as emptying it, below.

@@ -57,7 +57,7 @@ At `0x4f74`; the offset is the one in the code. The stack is below `0x4f6c`.
 | 128 | `4ff4` | `csd` | in a long reply of the card, which the port writes from `0x4ff0` |
 | 136 | `4ffc` | `crystal` | not 0: a crystal gives the clock |
 
-`mode`, from the header's byte `0x39` (`08` in the cameras as sold):
+`mode`, from the header's byte `0x39` (`0x08` in the cameras as sold):
 
 | Bit | Meaning |
 |---|---|
@@ -664,14 +664,14 @@ The first is a Mentor MUSB at `0xa000`, register n at `0xa000 + 4 * n`; the ROM 
 
 | Name | Number, first | Number, second | |
 |---|---|---|---|
-| `FADDR` | `00` | `00` | address on the bus |
-| `INTRTX` | `02` | `02` | events of endpoint 0 and the IN endpoints |
-| `INTRUSB`, `INTRUSBE` | `0a`, `0b` | `06`, `0b` | events of the bus, and which are wanted |
+| `FADDR` | `0x00` | `0x00` | address on the bus |
+| `INTRTX` | `0x02` | `0x02` | events of endpoint 0 and the IN endpoints |
+| `INTRUSB`, `INTRUSBE` | `0a`, `0b` | `0x06`, `0b` | events of the bus, and which are wanted |
 | `INDEX` | `0e` | `0e` | endpoint the next ones are for |
-| `TXCSR`, `TXCSRH` | `12`, `13` | `11`, `12` | state of the IN endpoint, or of endpoint 0 (`CSR0`) |
-| `RXCSR` | `16` | `14` | state of the OUT endpoint |
-| `RXCOUNT` | `18`, `19` | `16`, `17` | bytes received |
-| FIFO 0, FIFO 1 | `20`, `24` | by DMA | data |
+| `TXCSR`, `TXCSRH` | `0x12`, `0x13` | `0x11`, `0x12` | state of the IN endpoint, or of endpoint 0 (`CSR0`) |
+| `RXCSR` | `0x16` | `0x14` | state of the OUT endpoint |
+| `RXCOUNT` | `0x18`, `0x19` | `0x16`, `0x17` | bytes received |
+| FIFO 0, FIFO 1 | `0x20`, `0x24` | by DMA | data |
 
 ```c
 0x104fa8 second_write(n, v):  R[0xd810] = v << 8 | 0x80 | n
@@ -792,7 +792,7 @@ The errors go out as `!` (not a hexadecimal digit), `"` (wrong sum) or `#` (both
     until (R[0x9010] & 0x80);  R[0x8040] |= 1;  goto 0x10
 ```
 
-`0x1035e4` differs: it calls `pll_96()` first and `stop_sampling()` at the end, writes `70` to `0x9010` instead of `30`, and leaves PA2 alone. All three leave with the stack at `0xe9ff0`, an address at which this chip is not known to have memory.
+`0x1035e4` differs: it calls `pll_96()` first and `stop_sampling()` at the end, writes `0x70` to `0x9010` instead of `0x30`, and leaves PA2 alone. All three leave with the stack at `0xe9ff0`, an address at which this chip is not known to have memory.
 
 ## Clocks, power, RAM chips
 
@@ -885,7 +885,7 @@ Its code is LZO1X's, instruction classes and all (F, by comparison with what is 
 | `0x1061e6`, `0x1061f0` | qualifier; device: `1908:3319`, version 1.00 |
 | `0x106214` | the seven record types of the HEX loader: `0x1031b0`, `0x1031c8`, `0x103258`, `0x10326c`, `0x103290`, `0x1032a8`, `0x1032bc` |
 | `0x106230`, `0x106234` | number of sources, 9; the sources |
-| `0x10634c` | PLL: `0b71`, `b000`, `0600`, 1: 96 MHz |
+| `0x10634c` | PLL: `0b71`, `b000`, `0x0600`, 1: 96 MHz |
 | `0x106354`, `0x106454` | test pattern and addresses for a RAM chip |
 | `0x106764`, `0x106778` | end points of the two USB controllers: pairs of MUSB register and value, `ff` at the end |
 | `0x106794`, `0x106854` | MUSB register numbers of the first controller; of the second, only the address of its pairs |
@@ -894,14 +894,14 @@ Register tables, for `write_table`:
 
 | Address | For | Writes |
 |---|---|---|
-| `0x1062c4`–`0x106307` | serial port | `8340` &= ~`3ff`, \|= `22`; `8100` &= ~`0`, \|= `3`; `8040` &= ~`1`, \|= `2`; `8080` &= ~`0`, \|= `2`; `9084` = `340`; `9080` = `10` |
-| `0x106554`–`0x106567` | after sampling the pins | `8080` = `0`; `8090` = `0` |
-| `0x106568`–`0x10657b` | before sampling the pins | `8080` = `8`; `8090` = `400` |
+| `0x1062c4`–`0x106307` | serial port | `0x8340` &= ~`3ff`, \|= `0x22`; `0x8100` &= ~`0`, \|= `3`; `0x8040` &= ~`1`, \|= `2`; `0x8080` &= ~`0`, \|= `2`; `0x9084` = `0x340`; `0x9080` = `0x10` |
+| `0x106554`–`0x106567` | after sampling the pins | `0x8080` = `0`; `0x8090` = `0` |
+| `0x106568`–`0x10657b` | before sampling the pins | `0x8080` = `8`; `0x8090` = `0x400` |
 | `0x10657c`–`0x10658b` | crystal pins | `80c0` &= ~`2`, \|= `0` |
-| `0x10658c`–`0x1065db` | flash port closed | `8850` &= ~`f0000000`, \|= `0`; `8344` &= ~`300000`, \|= `0`; `8100` &= ~`f00`, \|= `0`; `8080` &= ~`300`, \|= `0`; `8040` &= ~`0`, \|= `d00`; `9000` = `0`; `900c` = `0` |
-| `0x1065dc`–`0x10663b` | flash, other pins | `8850` &= ~`f0000000`, \|= `10000000`; `8344` &= ~`0`, \|= `200000`; `8100` &= ~`0`, \|= `f00`; `8080` &= ~`0`, \|= `200`; `8040` &= ~`d00`, \|= `200`; `924c` = `1`; `9000` = `1115205`; `900c` = `200`; `9244` = `3ff0000` |
-| `0x10663c`–`0x10669b` | flash | `8850` &= ~`f0000000`, \|= `10000000`; `8344` &= ~`0`, \|= `100000`; `8100` &= ~`0`, \|= `d00`; `8080` &= ~`0`, \|= `100`; `8040` &= ~`c00`, \|= `100`; `924c` = `1`; `9000` = `1115005`; `900c` = `0`; `9244` = `3ff0000` |
-| `0x10669c`–`0x1066d7` | card port closed | `8344` &= ~`10000`, \|= `0`; `8100` &= ~`c0f`, \|= `0`; `8080` &= ~`c0b`, \|= `0`; `8040` &= ~`0`, \|= `4`; `9880` = `0` |
-| `0x10670c`–`0x106763` | card | `8868` &= ~`0`, \|= `200000`; `8344` &= ~`0`, \|= `10000`; `8100` &= ~`0`, \|= `f`; `8080` &= ~`0`, \|= `b`; `8040` &= ~`4`, \|= `0`; `8110` &= ~`0`, \|= `c00`; `8090` &= ~`0`, \|= `c00` |
+| `0x10658c`–`0x1065db` | flash port closed | `0x8850` &= ~`f0000000`, \|= `0`; `0x8344` &= ~`0x300000`, \|= `0`; `0x8100` &= ~`f00`, \|= `0`; `0x8080` &= ~`0x300`, \|= `0`; `0x8040` &= ~`0`, \|= `d00`; `0x9000` = `0`; `900c` = `0` |
+| `0x1065dc`–`0x10663b` | flash, other pins | `0x8850` &= ~`f0000000`, \|= `0x10000000`; `0x8344` &= ~`0`, \|= `0x200000`; `0x8100` &= ~`0`, \|= `f00`; `0x8080` &= ~`0`, \|= `0x200`; `0x8040` &= ~`d00`, \|= `0x200`; `924c` = `1`; `0x9000` = `0x1115205`; `900c` = `0x200`; `0x9244` = `3ff0000` |
+| `0x10663c`–`0x10669b` | flash | `0x8850` &= ~`f0000000`, \|= `0x10000000`; `0x8344` &= ~`0`, \|= `0x100000`; `0x8100` &= ~`0`, \|= `d00`; `0x8080` &= ~`0`, \|= `0x100`; `0x8040` &= ~`c00`, \|= `0x100`; `924c` = `1`; `0x9000` = `0x1115005`; `900c` = `0`; `0x9244` = `3ff0000` |
+| `0x10669c`–`0x1066d7` | card port closed | `0x8344` &= ~`0x10000`, \|= `0`; `0x8100` &= ~`c0f`, \|= `0`; `0x8080` &= ~`c0b`, \|= `0`; `0x8040` &= ~`0`, \|= `4`; `0x9880` = `0` |
+| `0x10670c`–`0x106763` | card | `0x8868` &= ~`0`, \|= `0x200000`; `0x8344` &= ~`0`, \|= `0x10000`; `0x8100` &= ~`0`, \|= `f`; `0x8080` &= ~`0`, \|= `b`; `0x8040` &= ~`4`, \|= `0`; `0x8110` &= ~`0`, \|= `c00`; `0x8090` &= ~`0`, \|= `c00` |
 
 **Sources.** [The dump](../../../dumps/README.md); [how the hidden KiB was worked out](../../../re/bootrom-hidden.md).

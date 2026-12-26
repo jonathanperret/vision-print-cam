@@ -5,9 +5,9 @@ One UART, 8 bits, no parity, 1 stop bit; no register is known that changes that 
 | Register | Meaning |
 |---|---|
 | `0x9080` | control: bit 4 on. 0 while it is set up |
-| `0x9084` | divider: CPU clock / rate − 1. For 115200: **1249** (`4e1`) at 144 MHz, **832** (`340`) at 96 MHz (96,000,000 / 115200 − 1 = 832.3). Write only |
+| `0x9084` | divider: CPU clock / rate − 1. For 115200: **1249** (`4e1`) at 144 MHz, **832** (`0x340`) at 96 MHz (96,000,000 / 115200 − 1 = 832.3). Write only |
 | `0x9088` | data: write to send, read what came |
-| `0x908c` | status: bit 0 a byte has come, bit 1 the byte is sent. Write `10` to acknowledge the first, `1` the second, `30` at the set-up |
+| `0x908c` | status: bit 0 a byte has come, bit 1 the byte is sent. Write `0x10` to acknowledge the first, `1` the second, `0x30` at the set-up |
 | `0x8340` 9:5 | pin of the output; 6 PA7, 0 none |
 | `0x8340` 4:0 | pin of the input |
 

@@ -39,9 +39,9 @@ start; numbers are little endian. "Here": what to write for this camera's flash,
 | `0x000` | 2 | 0; anything else: the header is itself the program and is entered at its first byte | `00 00` |
 | `0x002` | 2 | 2 | `02 00` |
 | `0x004` | 4 | `BLDR` | `42 4c 44 52` |
-| `0x008` | 1 | not read | `00` |
-| `0x009` | 1 | number of 16-byte steps before the fields from `0x020`, less one. The offsets below are for 1 | `01` |
-| `0x00a` | 1 | flags, by bit: 0 call the code at `0x4c` before loading; 1 the third part of the key is in the header; 2 **no** sum over the sector (else its 512 bytes must add up to 0, modulo 256); 7 the program is read with the key | `05` |
+| `0x008` | 1 | not read | `0x00` |
+| `0x009` | 1 | number of 16-byte steps before the fields from `0x020`, less one. The offsets below are for 1 | `0x01` |
+| `0x00a` | 1 | flags, by bit: 0 call the code at `0x4c` before loading; 1 the third part of the key is in the header; 2 **no** sum over the sector (else its 512 bytes must add up to 0, modulo 256); 7 the program is read with the key | `0x05` |
 | `0x00b`–`0x01f` | | not read, but `0x00e`, where `55 aa` is also accepted | zeros |
 | `0x020` | 4 | address to load to | |
 | `0x024` | 4 | first sector of the program, counted from the header's | |
@@ -49,10 +49,10 @@ start; numbers are little endian. "Here": what to write for this camera's flash,
 | `0x02c` | 4 | address to enter | |
 | `0x030` | 4 | its low half is compared with a CRC-16 of what was loaded, **only** from the flash and with bit 7 of byte `0x039` set; also the second part of the key | any |
 | `0x034` | 4 | with flag 1: XORed with the words at `0x038` and `0x03c`, the third part of the key | any |
-| `0x038` | 1 | flash: 0 for a NOR chip, else the page size of a NAND chip as a power of 2 | `00` |
-| `0x039` | 1 | flash, how it is read, by bit: 1:0 lines the chip sends data on, less one; 2 those lines for the address too; 3 by DMA, else byte by byte; 5 one more address byte, the highest; 6 the address byte 23:16 is not sent; 7 a wrong CRC makes the header invalid | `08` |
+| `0x038` | 1 | flash: 0 for a NOR chip, else the page size of a NAND chip as a power of 2 | `0x00` |
+| `0x039` | 1 | flash, how it is read, by bit: 1:0 lines the chip sends data on, less one; 2 those lines for the address too; 3 by DMA, else byte by byte; 5 one more address byte, the highest; 6 the address byte 23:16 is not sent; 7 a wrong CRC makes the header invalid | `0x08` |
 | `0x03a`, `0x03b` | 1, 1 | flash: number of bytes sent after the address before the data, and their value | `00 00` |
-| `0x03c`–`0x03f` | 1 each | flash commands: read status, which status register, read page, **read**. The first three are those of a NAND flash (`0f c0`: its status; `13`: load a page): the ROM sends them, with these same values of its own, before it reads the header, to whatever chip is there, and a NOR chip's answer to them does not matter; after the header they are used only when byte `0x038` says the flash is a NAND one. **For a NOR chip, as this camera's, only the last counts**: `03`, read. A NOR chip's own status command, `05`, is not part of the header: the ROM never asks a NOR chip for its status | `0f c0 13 03` |
+| `0x03c`–`0x03f` | 1 each | flash commands: read status, which status register, read page, **read**. The first three are those of a NAND flash (`0f c0`: its status; `0x13`: load a page): the ROM sends them, with these same values of its own, before it reads the header, to whatever chip is there, and a NOR chip's answer to them does not matter; after the header they are used only when byte `0x038` says the flash is a NAND one. **For a NOR chip, as this camera's, only the last counts**: `0x03`, read. A NOR chip's own status command, `0x05`, is not part of the header: the ROM never asks a NOR chip for its status | `0f c0 13 03` |
 | `0x040` | 4 | clock divider: of the flash (to `0x924c`), or of the card (to `0x9888`) | `05 00 00 00` |
 | `0x044`, `0x048` | 4, 4 | flash: two settings for a routine of the ROM that maps the flash (they go to `0x9008` and `0x9278`); the start-up does not use them | `10 00 08 00`, `03 02 00 00` |
 | `0x04c` | | code called before loading, if flag 0 | [below](#code-before-the-load) |
@@ -60,7 +60,7 @@ start; numbers are little endian. "Here": what to write for this camera's flash,
 
 - The fields from `0x038` to `0x03f` and `0x044` on are taken from a flash only; from a card only the divider is.
 - How the CRC-16 is computed is not known (the chip does it, register `0x9260`): leave bit 7 of `0x039` clear, as the cameras as sold do. Their program is not checked at all.
-- With `03` as the read command the ROM sends `03`, three address bytes, and reads: every NOR chip of this kind takes it.
+- With `0x03` as the read command the ROM sends `0x03`, three address bytes, and reads: every NOR chip of this kind takes it.
 - The values of "Here" were not tried changed on a camera.
 
 **The key** of a program stored scrambled ([what it does](spi-flash.md#the-key)) is the first sector (`0x024`) XOR the word at `0x030` XOR a third part (F, `0x100c00`): from the header with flag 1, else the first factory word (probably eFuse) XOR `5e0651f1`. The card uses the same header and makes the same calls; but the chip does not change what comes from a card (M).
@@ -128,11 +128,11 @@ It depends on who started the program. Values read or worked out; blank: not kno
 | CPU clock | not on a PLL (the ROM clears bits 1:0 of `0x8848`); rate not known, slow. PLL1 if the header's code set it (F) | 96 MHz, PLL1 (M) |
 | Stack r1 | in on-chip RAM, below `0x4f6c` (F) | the same (F) |
 | Return address r9 | the ROM: what the program returns in r11 is the start-up's next code, 6 "the next source" (F) | the loader, which then sends the answer of the command |
-| `0x0018` | interrupts off, vectors the ROM's (F) | `00008082`: interrupts of vector `0x50` on, vectors the ROM's (M) |
+| `0x0018` | interrupts off, vectors the ROM's (F) | `0x00008082`: interrupts of vector `0x50` on, vectors the ROM's (M) |
 | Caches | off (I) | off (I); **the instruction cache still holds code of whatever ran before the loader** (M) |
 | Watchdog | running, time 5: 1.8 s (F) | running, fed by the loader until then (F) |
-| `0x4800` | | `00808000`: lines 15 and 23 (M, in a loader reached from the original firmware) |
-| Timer 0 | not started, unless the ROM passed through its USB source | runs, `0x9800` = `701`, period `3fff` (F M) |
+| `0x4800` | | `0x00808000`: lines 15 and 23 (M, in a loader reached from the original firmware) |
+| Timer 0 | not started, unless the ROM passed through its USB source | runs, `0x9800` = `0x701`, period `3fff` (F M) |
 | Factory words | locked: bit 9 of `0x9944` set (F); the ROM's copies are at `0x4fa4`–`0x4faf` | the same |
 | PMIC | as after power-on: **the camera lives only while POWER is pressed** ([../camera/power.md](../camera/power.md#turning-on)) | as whatever ran before left it |
 | Pins | those of the source still set; the others in their reset state, which was never read | as whatever ran before left them |
@@ -151,9 +151,9 @@ There is no register that says so. What can be looked at:
 
 | Question | Look at |
 |---|---|
-| Are the supplies on? (no: first start after power-on) | PMIC registers `40` (bits 1, 2, 4) and `58` (bit 3) |
+| Are the supplies on? (no: first start after power-on) | PMIC registers `0x40` (bits 1, 2, 4) and `0x58` (bit 3) |
 | Did a program run since the chip was reset? | anything that program sets and the ROM does not, such as bit 5 of `0x8868` (the sensors' supply) or a pin's bit in `0x8380` |
-| From the loader or the flash? | PLL1: `0x8858` = `1623` and `0x885c` = `0b71b000` is the loader's 96 MHz |
+| From the loader or the flash? | PLL1: `0x8858` = `0x1623` and `0x885c` = `0b71b000` is the loader's 96 MHz |
 | By the clock's alarm? | `0x88e0` bit 1, before turning the supplies on (whether it survives is an [open question](../open-questions.md)) |
 
 A watchdog reset and a power-on cannot be told apart by a known bit; the supplies stay on through the first.

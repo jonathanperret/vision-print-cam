@@ -14,14 +14,14 @@ One converter of 10 bits, 0 to 1023, for all channels. Works on the camera as de
 |---|---|
 | 1 | PA6, thermistor of the print head |
 | 3 | the seven keys |
-| 9 | battery, through a divider of 2 that bit 5 of PMIC register `54` connects |
+| 9 | battery, through a divider of 2 that bit 5 of PMIC register `0x54` connects |
 | 11 | internal reference |
 | others | not looked at |
 
 **One reading**
 
 1. Clear bit 29 of `0x8840`.
-2. `0x9170` = `10` + channel; `0x9174` = 71 with the CPU at 144 MHz, 47 at 96 MHz (M with 71 at 144 MHz; I for 47, by the formula).
+2. `0x9170` = `0x10` + channel; `0x9174` = 71 with the CPU at 144 MHz, 47 at 96 MHz (M with 71 at 144 MHz; I for 47, by the formula).
 3. After a change of channel wait **14 us or more** before the start (M: readings are right with 14 us; the shortest wait that works was not looked for, and for the keys alone less did, below).
 4. Set bit 7 of `0x9170`. Wait while bit 6 is 1; it goes up a few instructions after the start, so do not look at once.
 5. Read `0x9178`.

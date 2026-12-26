@@ -8,7 +8,7 @@ Registers `0x8804` to `0x88dc`; one line for each in [registers.md](registers.md
 |---|---|---|---|
 | Oscillator | 32768 Hz | timer 0, PLLs | M: `0x9804` counts at this rate; its precision was not measured |
 | PLL1 | 144 or 96 MHz | CPU, and most peripherals through their dividers | M |
-| PLL2 | `0x8864` = `0bebc200` = 200,000,000, `0x8860` = `1623` | the PSRAM? | F, I |
+| PLL2 | `0x8864` = `0bebc200` = 200,000,000, `0x8860` = `0x1623` | the PSRAM? | F, I |
 | 288 MHz | 2 x 144 | sensor clock (`0x884c` 12:8) | F |
 
 PLL1's rate register holds twice its frequency in Hz: `112a8800` = 288,000,000 for 144 MHz, `0b71b000` = 192,000,000 for 96 MHz. By the same rule PLL2 runs at 100 MHz (I). Other values were not tried.
@@ -17,9 +17,9 @@ PLL1's rate register holds twice its frequency in Hz: `112a8800` = 288,000,000 f
 
 | | `0x885c` | `0x8858` | Known |
 |---|---|---|---|
-| 144 MHz | `112a8800` | `1123` | M |
-| 96 MHz | `0b71b000` | `1623` | M: the BootROM's USB loader sets it |
-| 144 MHz without the 32768 Hz oscillator, from one in the PMIC | `04650000` | `1163` | F, I: not seen in use |
+| 144 MHz | `112a8800` | `0x1123` | M |
+| 96 MHz | `0b71b000` | `0x1623` | M: the BootROM's USB loader sets it |
+| 144 MHz without the 32768 Hz oscillator, from one in the PMIC | `0x04650000` | `0x1163` | F, I: not seen in use |
 
 **From a reset** the CPU is not on a PLL: bits 1:0 of `0x8848` are clear. The order that sets PLL1 and PLL2 and moves the CPU to PLL1, with the waits, is in [ram.md](ram.md#before-it-clocks),
 since it must come before the PSRAM is started (F).
@@ -41,7 +41,7 @@ since it must come before the PSRAM is started (F).
     l.jr    r9
 ```
 
-(M; make sure when building that the seven instructions from `1:` did come out within one 32-byte block.) Before it: timer 0 must run (`0x9800` = `721`, `0x9808` = `3fff`), and USB be detached: changed under a live link, USB could not send in 9 starts of 100 (M).
+(M; make sure when building that the seven instructions from `1:` did come out within one 32-byte block.) Before it: timer 0 must run (`0x9800` = `0x721`, `0x9808` = `3fff`), and USB be detached: changed under a live link, USB could not send in 9 starts of 100 (M).
 
 **Peripherals count their dividers from the CPU's clock**, and the values given in these pages are for 144 MHz unless one for 96 MHz stands beside them: change the clock first, then set them up. A program started over USB runs at 96 MHz ([boot.md](boot.md#state-when-a-program-starts)): until it changes the clock, a divider or a period is two thirds of the 144 MHz one, 832 in place of 1249 for the UART at 115200. The UART's rate, the timers and the printer's delay loops are right only at the clock they were written for.
 
@@ -93,7 +93,7 @@ No pin was looked at with an instrument: the rates are the code's arithmetic, bu
 
 ## Resets
 
-- **The whole chip**: write `39` to `0x880c`; or let the watchdog run out; or the button in its small hole. The BootROM starts, then what is in the flash. The PMIC keeps its state, so the camera stays on.
+- **The whole chip**: write `0x39` to `0x880c`; or let the watchdog run out; or the button in its small hole. The BootROM starts, then what is in the flash. The PMIC keeps its state, so the camera stays on.
 - **One peripheral**: `0x8880`, 0 = held in reset: bit 1 second JPEG peripheral, 2 JPEG peripheral, 3 rotation engine, 4 the run-length encoder at `0xd000`. Clear, wait, set; 1 ms each time works for the JPEG peripheral (M).
   For bit 3 this is not the whole story: the cameras as sold run the rotation engine with only bit 2 ever written there (F), so either `0x8880` is not 0 after a reset or 0 does not hold that peripheral. Clearing and setting bit 3 before use works (M); whether it is needed is not known.
 - USB transceiver: bit 16 of `0x8850`. Sensor clock: bit 26.
@@ -106,17 +106,17 @@ Register `0x880c`. If it is not fed in time the chip restarts. **It is already r
 
 | Write | Effect | Known |
 |---|---|---|
-| `5500` | stops it | M |
-| `50000` + n | starts it, or feeds it, with time n (0–7) | M |
-| `39` | resets the chip at once | M |
+| `0x5500` | stops it | M |
+| `0x50000` + n | starts it, or feeds it, with time n (0–7) | M |
+| `0x39` | resets the chip at once | M |
 
 | n | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|
 | Time, seconds | 0.46 | 1.82 | 7.31 | 29.1 |
 
-(O: measured on another camera; each step four times the one before. 0 to 3 are shorter, not timed.) The ROM uses 5 and writes `5001d`; the low bits beyond n are not understood, and `50005` feeds it as well (M).
+(O: measured on another camera; each step four times the one before. 0 to 3 are shorter, not timed.) The ROM uses 5 and writes `5001d`; the low bits beyond n are not understood, and `0x50005` feeds it as well (M).
 
-Read: 2:0 the time n, bits 4 and 3 set while it runs: `18` + n. After `5500` it reads 0, after `50006` `1e`, after `5001d` `1d` (O). `1d` is also what a program started by the ROM's loader finds on this camera (M), the ROM having written `5001d`; the value after other writes was not read on this one.
+Read: 2:0 the time n, bits 4 and 3 set while it runs: `0x18` + n. After `0x5500` it reads 0, after `0x50006` `1e`, after `5001d` `1d` (O). `1d` is also what a program started by the ROM's loader finds on this camera (M), the ROM having written `5001d`; the value after other writes was not read on this one.
 
 The watchdog goes on through a crash and through a long wait. It does not switch the camera off, and a program cannot tell afterwards that it was the cause.
 
@@ -126,8 +126,8 @@ The watchdog goes on through a crash and through a long wait. It does not switch
 
 | Supply output | Bits | On this camera |
 |---|---|---|
-| 0 | `0x8868` 5 on, 4:0 level (`10`) | supply of the image sensors. **525 ms** before the first word to a sensor works (M, Julien Dorra, on a camera of this model); the least is unknown |
-| 1 | `0x8868` 12 on, 11:7 level (`14`) | power-down line of the selfie sensor |
+| 0 | `0x8868` 5 on, 4:0 level (`0x10`) | supply of the image sensors. **525 ms** before the first word to a sensor works (M, Julien Dorra, on a camera of this model); the least is unknown |
+| 1 | `0x8868` 12 on, 11:7 level (`0x14`) | power-down line of the selfie sensor |
 | 2 | `0x886c` 10, `0x8874` 8 | reset line of the screen |
 | 3 | `0x8868` 15 on, 14:13 level (2) | reference of the ADC's channel 11 |
 
@@ -147,7 +147,7 @@ How the ROM reads them: `0x9948` = 10; clear bit 2, then bit 1, of `0x9944`; set
 the ROM sets bit 9 of `0x9944`** (F), a lock by its look (I): whether the words can still be read through the registers afterwards was not tried. So take them from the ROM's copies, which stay until
 something writes over the top of the on-chip RAM: read them first thing, and keep them.
 
-On one camera (M, read from those copies): `00000000`, `00000043`, `ce000000`. So the first gives a key the plain constant `5e0651f1`, as if it was never set (I), the battery's reference is 737 + 67 = 804, and the trim is `e`. Another camera's were not read.
+On one camera (M, read from those copies): `0x00000000`, `0x00000043`, `ce000000`. So the first gives a key the plain constant `5e0651f1`, as if it was never set (I), the battery's reference is 737 + 67 = 804, and the trim is `e`. Another camera's were not read.
 
 ## Using less power
 

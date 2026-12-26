@@ -6,7 +6,7 @@ None of this is needed to use the camera; it may save the CPU work. The DMA copy
 
 Memory-to-memory DMA. Three equal channels, at `0x8900`, `0x8910` and `0x8920`; the ROM uses them too. Channel n:
 
-1. Control, `0x8900` + `10` x n (so `0x8900`, `0x8910`, `0x8920`) = 8: acknowledge; then 1: on.
+1. Control, `0x8900` + `0x10` x n (so `0x8900`, `0x8910`, `0x8920`) = 8: acknowledge; then 1: on.
 2. Control + `4` = source, control + `8` = destination.
 3. Control + `c` = bytes − 1: it goes.
 4. Wait for bit 1 of the control.

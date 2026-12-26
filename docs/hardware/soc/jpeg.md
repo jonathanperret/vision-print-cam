@@ -8,7 +8,7 @@ What it handles: baseline JPEG with 8 bits; NV21 on the RAM side; files of 1 or 
 
 1. Mask lines 16 and 22; open clock gate 31 of `0x8840`.
 2. Bit 2 of `0x8880` to 0, 1 ms, to 1, 1 ms.
-3. `0xc000` = 0, `0xb800` = 0; the 40 filter words, eight from `0xc084`, 32 from `0xc0c4`; `0xc148` = `22105105`; `0xc0b0` = `ffc`.
+3. `0xc000` = 0, `0xb800` = 0; the 40 filter words, eight from `0xc084`, 32 from `0xc0c4`; `0xc148` = `0x22105105`; `0xc0b0` = `ffc`.
 
 The filter words (F for the values, M: both ways are right with them). To `0xc084`–`0xc0a0`:
 
@@ -42,7 +42,7 @@ so far, then code = (code + number of codes of this length) x 2. Clear the 796 b
 
 | Register | Value |
 |---|---|
-| `0xc000` | `60000023`; with bit 16 set when the first component's vertical sampling is 1 (4:2:2). A 4:4:4 file, whose first component has horizontal sampling 1, was never given to the peripheral: see `0xc04c` |
+| `0xc000` | `0x60000023`; with bit 16 set when the first component's vertical sampling is 1 (4:2:2). A 4:4:4 file, whose first component has horizontal sampling 1, was never given to the peripheral: see `0xc04c` |
 | `0xc004` | 0 |
 | `0xc00c` | width << 16, height, of the file's picture |
 | `0xc010`, `0xc014` | where the result goes: the plane of brightness (Y), the plane of colour (VU pairs), which may follow it |
@@ -50,7 +50,7 @@ so far, then code = (code + number of codes of this length) x 2. Clear the 796 b
 | `0xc024`, `0xc028` | 0: **no length is given** |
 | `0xc02c` | 8 times what the rounding cut off: the number of bits to skip |
 | `0xc034` | restart interval, 0 for none |
-| `0xc03c` | `80000160` |
+| `0xc03c` | `0x80000160` |
 | `0xc04c` | which tables each component uses, below |
 | `0xc078` | width << 16, height, of the result |
 | `0xc07c` | horizontal ratio, below |
@@ -67,7 +67,7 @@ so far, then code = (code + number of codes of this length) x 2. Clear the 796 b
 | 8 | DC table: 0 or 1 | M |
 | 9 | AC table: 0 or 1 | M |
 
-So the value is `902402` (the samplings 2, 1, 1 across, and 1, 1 down for the second and third), plus the first component's vertical sampling << 3, plus the three table bits of each component at 6, 8, 9; 16, 18, 19; 26, 28, 29.
+So the value is `0x902402` (the samplings 2, 1, 1 across, and 1, 1 down for the second and third), plus the first component's vertical sampling << 3, plus the three table bits of each component at 6, 8, 9; 16, 18, 19; 26, 28, 29.
 An ordinary file (Y with quantizer 0 and tables 0, both colours with quantizer 1 and tables 1, 4:2:0) gives `349d2412`. A file with more than two different quantizers cannot be given.
 
 **Horizontal ratio**, for a file w wide and a result t wide:
@@ -80,7 +80,7 @@ r = (w + (1 << e) - 1) >> e
 ratio = e << 18 | ((r << 16) + t - 1) / t
 ```
 
-Set `20000063` in `0xc000`: it goes. Wait for bit 6 of `0xc040`; an error is any of `3120`. Then set bit 7 of `0xc000`; `0xc000` = 0; `0xc0b0` = `ffc`; `0xc010`, `0xc014`, `0xc020`, `0xc024` = 0.
+Set `0x20000063` in `0xc000`: it goes. Wait for bit 6 of `0xc040`; an error is any of `0x3120`. Then set bit 7 of `0xc000`; `0xc000` = 0; `0xc0b0` = `ffc`; `0xc010`, `0xc014`, `0xc020`, `0xc024` = 0.
 
 **The result** is an NV21 picture in rows, not in blocks: at `0xc010` the plane of brightness, one byte a pixel, each line starting the number of bytes given in the low half of `0xc0c0` after the one before; at
 `0xc014` the plane of colour, half as many lines, the same distance apart, each a row of pairs V, U for two pixels across and two lines down. For a file of 4:2:2 the peripheral halves the colour's lines itself (M).
@@ -105,15 +105,15 @@ files open everywhere (M). After the reset above, in this order:
 |---|---|
 | `0xc000` | `0040ec01`, with field 26:23 = 8 (`0440ec01`); other values of the field not tried |
 | `0xc00c`, `0xc078` | width << 16, height |
-| `0xc07c`, `0xc080` | `10000` |
-| `0xc03c` | `80000055` |
+| `0xc07c`, `0xc080` | `0x10000` |
+| `0xc03c` | `0x80000055` |
 | `0xc0b0` | `ffffffff` |
-| `0xc030` | `03000258` (F: the value the cameras as sold write; what it means is not known) |
+| `0xc030` | `0x03000258` (F: the value the cameras as sold write; what it means is not known) |
 | `0xc010` | where the file goes |
 | `0xc014` | its end (room in bytes, a multiple of 32, added to the start), with bits 29:28 set |
 | `0xc020`, `0xc024` | the picture: plane of brightness, plane of colour (NV21, lines a multiple of 32 bytes apart) |
 
-Set bit 8 of `0xc000`, then write 8 to `0xc0a4`, then **`320`** (800 in decimal) to `0xc0a4` (F M). Read `0xc040` again and again until bit 6 is set: done. It has failed if at any reading one of bits 13, 12, 8 or 5 is set (mask `3120`), or if one of bits 7, 3 or 0 (mask `89`) is set while bit 6 is still clear; give the wait an end as well. `0xc01c` is the end of the file, rounded up to 8 bytes:
+Set bit 8 of `0xc000`, then write 8 to `0xc0a4`, then **`0x320`** (800 in decimal) to `0xc0a4` (F M). Read `0xc040` again and again until bit 6 is set: done. It has failed if at any reading one of bits 13, 12, 8 or 5 is set (mask `0x3120`), or if one of bits 7, 3 or 0 (mask `0x89`) is set while bit 6 is still clear; give the wait an end as well. `0xc01c` is the end of the file, rounded up to 8 bytes:
 look back up to 7 bytes for `ff d9`. The peripheral writes the header too. Then stop it as after a decode.
 
 Three overlays can be put on the picture while it is encoded, `0xc050`–`0xc074`, to stamp a date for one (F, I; not tried, their registers not worked out).

@@ -10,7 +10,14 @@ read in its firmware by the people of this project and of the ones it is built o
 **It stands on its own.** A page says what the hardware is and what to write to it, in which order, with the values: no program, library or firmware has to be read, called or
 kept in the flash to use it. The one thing taken as given is the BootROM, which is part of the chip.
 
-**In a hurry?** [What a program needs to start](soc/overview.md#what-a-program-needs), [how to build and load one](soc/programs.md) and [what must not be done](camera/board.md#what-must-not-be-done).
+**To write a first program, read two pages before any other**, in this order:
+
+1. [soc/overview.md, "What a program needs"](soc/overview.md#what-a-program-needs): the six things every program does first. Two of them stop a program that skips them: the watchdog is already running and restarts the chip
+   after 1.8 s, and on this camera one pin must be put low before the others are touched.
+2. [soc/programs.md](soc/programs.md): the assembler to install, [a first program](soc/programs.md#a-first-program) to paste, and how to get it into the camera. A program loaded over USB runs at **96 MHz**, not at
+   the 144 MHz of the camera in use: every divider depends on it.
+
+Then the page of the part wanted, from the lists below, and [what must not be done](camera/board.md#what-must-not-be-done) before anything is tried on a camera.
 
 ## What is where
 
@@ -52,8 +59,11 @@ For those who keep these pages: [check_bootrom.py](soc/check_bootrom.py) says wh
 - `0x8840` in the chip's pages is the number of a **special register** (SPR), not a memory address, wherever the text says register. Memory addresses have eight digits
   (`0x02000000`) or are named as such.
 - Addresses from `0x100000` to `0x1069ff` are places in the **BootROM**, the same in every chip.
-- **A number in code font without `0x` is hexadecimal** when it is a value written to or read from a register, a mask, a command, an address added to another or a byte of data: `10` is sixteen, `c` twelve. With
-  `0x` it is a register's number or an address. Numbers in plain text are decimal: bit numbers, counts, sizes, times, frequencies, and decimal values where a unit or the text says so ("= 71", "wait 40 ms").
+- **A number in code font is hexadecimal**, with or without `0x`: a value written to or read from a register, a mask, a command, an address added to another, a byte of data. `c` is twelve, `1f` thirty-one, `0x10` sixteen,
+  `0x52081` is 335,873. **One made only of the digits 0 to 9 always has its `0x`**, so that it cannot be taken for a decimal number; one with a letter in it, or of a single digit, has none. Three places keep bare digits,
+  and say so: bytes in a row (`00 00 01 3f`), blocks of code or data, and the first column of the [register table](soc/registers.md) and of the [list of register ranges](soc/memory-map.md#registers).
+- A number with `0x` is a register's number where the text says register, an address where it has eight digits or is named as one, and a value otherwise ("`0xc818` = `0x52081`": register, then value).
+- **Numbers in plain text are decimal**: bit numbers, counts, sizes, times, frequencies, and decimal values where a unit or the text says so ("= 71", "wait 40 ms").
 - **"R = X" writes the whole register.** "Set X in R", "set bit n" and "OR X into R" read the register, OR, and write it back, keeping the other bits; "clear" likewise with AND NOT; "bits a:b of R = X" changes
   that field alone.
 - Bits are numbered from 0, the lowest; `14:10` is the field from bit 14 down to bit 10. "Word" is 32 bits; everything is little endian.

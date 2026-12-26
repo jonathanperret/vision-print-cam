@@ -37,9 +37,9 @@ Endpoints 0 to 6 exist, each way (O).
 | `0x8c40`, `0x8440` | 4 to the computer, isochronous. **Its second buffer is `0x800` below the first**, not `0x200` above |
 
 `0x9850` + 8 (n − 1) says where endpoint n (1 to 4) sends from, `0x9854` where endpoint 1 receives. Each has two buffers used in turn; the second is `0x200` above the first, but for an isochronous endpoint. After
-the BootROM `0x9850` = `8040` and `0x9854` = `8240`, the others 0.
+the BootROM `0x9850` = `0x8040` and `0x9854` = `0x8240`, the others 0.
 
-**Opening endpoint n**: `INDEX` = n. To the computer: buffer address in `0x9850` + 8 (n − 1); `TXMAXP` = packet size; `TXCSRH` = `60` isochronous, else 0 (and `20` before the first bulk packet is sent);
+**Opening endpoint n**: `INDEX` = n. To the computer: buffer address in `0x9850` + 8 (n − 1); `TXMAXP` = packet size; `TXCSRH` = `0x60` isochronous, else 0 (and `0x20` before the first bulk packet is sent);
 bit n of `INTRTXE`. From the computer (endpoint 1): `0x9854` = address; `RXMAXP`; `RXCSRH` (`0xa05c`) = 0; bit 1 of `INTRRXE`.
 
 **Sending on endpoint n**: wait until bit 0 of `TXCSRL` is 0; bit 19 + n of `0x9844` says which buffer is next; store the packet there in words; `0x9844` = length | 1 << (13 + n); set bit 0 of `TXCSRL`. The bit goes back at once, when the packet has moved to the
@@ -50,11 +50,11 @@ second stage: the packet is out when bit 1 is 0 too.
 **Endpoint 0** (`INDEX` = 0; bits of `CSR0` as above):
 
 - A request: bit 0 of `CSR0` is set and `RXCOUNT` is 8. Read the 8 bytes at `0x8000`, then set bit 6 ("taken"). To refuse it set bits 6 and 5.
-- **Answering** (data to the computer): once bit 6 is written, for each packet of at most 64 bytes: wait until bits 1 and 4 of `CSR0` read 0; write the bytes one by one to `0xa080`; write `CSR0` = `02`, or `0a` (bits 1 and 3)
+- **Answering** (data to the computer): once bit 6 is written, for each packet of at most 64 bytes: wait until bits 1 and 4 of `CSR0` read 0; write the bytes one by one to `0xa080`; write `CSR0` = `0x02`, or `0a` (bits 1 and 3)
   for the last packet. If the answer is shorter than asked and a multiple of 64, a last empty packet is sent the same way.
-- A request with no data: do it, then `CSR0` = `48` (bits 6 and 3).
+- A request with no data: do it, then `CSR0` = `0x48` (bits 6 and 3).
 - Data from the computer: after the request set bit 6; at each packet (bit 0 again) read `RXCOUNT` bytes one by one from `0xa080`; set bit 6, with bit 3 after the last.
-- Bit 2 read as 1 (a stall went out): write `CSR0` = 0. Bit 4 (the computer gave up): write `80`.
+- Bit 2 read as 1 (a stall went out): write `CSR0` = 0. Bit 4 (the computer gave up): write `0x80`.
 - "Set address": write `FADDR` only when the request's status stage is over, which shows as the next event of endpoint 0 with bits 1, 3 and 4 of `CSR0` clear, or as the next request.
 
 **The program must read `INTRUSB`, `INTRTX` and `INTRRX` again and again**, in an interrupt or in its loop: reading is what clears them, bit 2 of `INTRUSB` is the only sign of a bus reset (after which the address is 0 and
@@ -69,7 +69,7 @@ The core needs the transceiver first. The order is the BootROM's (`0x105d20`) an
 | 1 | clear bit 1 of `0x0018` if the handler is not ready; clear bit 15 of `0x4800` | |
 | 2 | set bit 31 of `0x884c` | |
 | 3 | `0x9840`: set bit 16 | 1 ms |
-| 4 | `0x9840` = (old & `fc0df3ff`) \| `1080` | 1 ms |
+| 4 | `0x9840` = (old & `fc0df3ff`) \| `0x1080` | 1 ms |
 | 5 | `0x9840`: set bit 6 | 10 ms |
 | 6 | `0x9840`: set bit 0 | 1 ms |
 | 7 | `0x9840`: set bit 2 | 1 ms |
@@ -78,11 +78,11 @@ The core needs the transceiver first. The order is the BootROM's (`0x105d20`) an
 | 10 | clear bit 0 of `0x8844` (the clock gate); clear bit 6 of `POWER` | 100 ms |
 | 11 | clear bit 0 of `0xd840`; `0xd804` = `1f` | until bit 3 of `0xd804` is set, 1 s at most |
 | 12 | `0xd800` = `f0`; `0xd808` = 0; set bits 12:11 of `0xd80c` | |
-| 13 | `0x984c` = `8000` | |
-| 14 | the core: `INTRTXE` = 1, `INTRRXE` = 0, `INTRUSBE` = 7; then `POWER` = `60`: the computer sees the device | |
+| 13 | `0x984c` = `0x8000` | |
+| 14 | the core: `INTRTXE` = 1, `INTRRXE` = 0, `INTRUSBE` = 7; then `POWER` = `0x60`: the computer sees the device | |
 
 The ROM also sets bit 8 of `0x9840` after step 7 when bit 0 of the third [factory word](clocks-power.md#factory-words) (probably eFuse) is 1. What the bits of `0x9840` are is not known; another order with other values exists
-(F, from `21307400`) and was not tried. To let go of the bus: clear bit 6 of `POWER`; for good, also bits 0, 2, 18, 19 of `0x9840`.
+(F, from `0x21307400`) and was not tried. To let go of the bus: clear bit 6 of `POWER`; for good, also bits 0, 2, 18, 19 of `0x9840`.
 
 ## Speed
 

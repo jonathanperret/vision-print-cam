@@ -1,6 +1,6 @@
 # Image sensors
 
-Two of the same kind, on one bus, **one at a time**: index 0 is the front lens, index 1 the selfie lens on the screen's side, whose picture is mirrored (M). ID `39` at register 1 of page 0, I2C address `42` to write and `43` to read. The type is not known by name: `39` is only what the register says. The start below gives pictures on the camera (M). The picture's way into RAM: [soc/capture.md](../soc/capture.md).
+Two of the same kind, on one bus, **one at a time**: index 0 is the front lens, index 1 the selfie lens on the screen's side, whose picture is mirrored (M). ID `0x39` at register 1 of page 0, I2C address `0x42` to write and `0x43` to read. The type is not known by name: `0x39` is only what the register says. The start below gives pictures on the camera (M). The picture's way into RAM: [soc/capture.md](../soc/capture.md).
 
 ## Pins and clock
 
@@ -19,18 +19,18 @@ I2C on PD13 and PD15 (**shared with the print head**), clock PD10, data and sync
    - index 0: `0x8868` bit 12 on; 50 ms; PD1 output, low; 50 ms; high; 20 ms; low.
    - index 1: PD1 output, high; 50 ms; bit 12 off; 50 ms; on; 20 ms; off.
 3. 50 ms; clock at 16 MHz on PD10 (`0x884c` 12:8 = 288 MHz / f − 1); I2C at 200 kHz; a stop on the bus; 20 ms.
-4. Read register 1 of page 0 (`fd` = 0): `39`.
-5. 1 ms; supply output 0 at level `0e` (bits 4:0 of `0x8868`, bit 5 kept on; the level was `10` since the [power-up](power.md#turning-on), and this step lowers it for this sensor: both values are the code's, F M); 1 ms; clock at 24 MHz.
+4. Read register 1 of page 0 (`fd` = 0): `0x39`.
+5. 1 ms; supply output 0 at level `0e` (bits 4:0 of `0x8868`, bit 5 kept on; the level was `0x10` since the [power-up](power.md#turning-on), and this step lowers it for this sensor: both values are the code's, F M); 1 ms; clock at 24 MHz.
 6. Write [the table](#the-register-table): 349 pairs of register and value, with a wait of 10 ms after the first.
-7. Page 0 register `31` = `07` for index 0, `03` for index 1: orientation.
+7. Page 0 register `0x31` = `0x07` for index 0, `0x03` for index 1: orientation.
 8. Then the capture.
 
-The result: 640 x 480, YUV, about 12 pictures a second in normal light (M). Sensors with other IDs (`3a`, `35`, `20`, all of 640 x 480) are provided for in the cameras' original firmware (F): another batch of this
+The result: 640 x 480, YUV, about 12 pictures a second in normal light (M). Sensors with other IDs (`3a`, `0x35`, `0x20`, all of 640 x 480) are provided for in the cameras' original firmware (F): another batch of this
 camera may have one, and would need another table, which is not given here.
 
 ## The register table
 
-For ID `39`. Pairs of register and value in hexadecimal, to be written in this order, row by row (F: the table the cameras as sold write; M: pictures are right with it). `fd` chooses the page.
+For ID `0x39`. Pairs of register and value in hexadecimal, to be written in this order, row by row (F: the table the cameras as sold write; M: pictures are right with it). `fd` chooses the page.
 
 ```
 fd 00  1d 25  31 07  32 01  30 01  f0 ff  f1 ff  f2 ff  f3 ff  fc 50  fd 01  5d 01
@@ -71,17 +71,17 @@ In pages chosen by register `fd`. The table leaves page 0 chosen (its last pair 
 
 | Page, register | Meaning |
 |---|---|
-| 0, `01` | ID |
-| 0, `03`, `04` | exposure in lines of 66.6 us, high byte first; keeps what is written only with the automatic off |
-| 0, `05`, `06` | extra lines in each picture, high byte first: slows the rate |
-| 0, `08`–`29` | timing; the table sets 17 of them, before the pictures start. **Writing any of them later, while pictures come, stops the pictures**, and putting the value back does not start them (O) |
-| 0, `31` | bits 0 and 1 mirror; this camera's values above |
-| 1, `02` | longest exposure of the automatic, in steps of 10 ms, 8 by the table. 3 or less gives 30 pictures a second, 4 25, 5 20, 8 12.4 |
-| 1, `04` | gain |
-| 1, `12` | contrast |
-| 1, `18` | brightness, `40` by the table; **higher is darker** |
-| 1, `32` | bit 0 automatic exposure, bit 4 automatic white balance |
-| 1, `47`, `48`, `49` | colour effect: 0 for none |
+| 0, `0x01` | ID |
+| 0, `0x03`, `0x04` | exposure in lines of 66.6 us, high byte first; keeps what is written only with the automatic off |
+| 0, `0x05`, `0x06` | extra lines in each picture, high byte first: slows the rate |
+| 0, `0x08`–`0x29` | timing; the table sets 17 of them, before the pictures start. **Writing any of them later, while pictures come, stops the pictures**, and putting the value back does not start them (O) |
+| 0, `0x31` | bits 0 and 1 mirror; this camera's values above |
+| 1, `0x02` | longest exposure of the automatic, in steps of 10 ms, 8 by the table. 3 or less gives 30 pictures a second, 4 25, 5 20, 8 12.4 |
+| 1, `0x04` | gain |
+| 1, `0x12` | contrast |
+| 1, `0x18` | brightness, `0x40` by the table; **higher is darker** |
+| 1, `0x32` | bit 0 automatic exposure, bit 4 automatic white balance |
+| 1, `0x47`, `0x48`, `0x49` | colour effect: 0 for none |
 
 ## Traps
 

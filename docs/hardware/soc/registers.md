@@ -7,12 +7,12 @@ The letters of the evidence are those of [../README.md](../README.md).
 **Reading the table**
 
 - *Register*: hexadecimal, without `0x`. Several in one row have the same meaning for several units. `a`–`b`: every fourth number from a to b.
-- *What*: bits are numbered from 0, the lowest; `14:10` is a field from bit 14 down to bit 10. Values are hexadecimal unless a unit says otherwise.
+- *What*: bits are numbered from 0, the lowest; `14:10` is a field from bit 14 down to bit 10. Values in code font are hexadecimal, with `0x` when they are made of digits only ([../README.md](../README.md#how-things-are-written)).
 - *Seen*: a value read on the camera, not a reset value: **no register was ever read right after power-on**, before the BootROM runs.
 - *Known*: the evidence. **`?` means that the role, or an important part of it, is unknown.** A register nobody is seen to read may be write-only, or not: that was
   tested for a few only.
 
-A number that is not here is not known to exist. Reading one that does not exist may or may not fault: registers 1 and 3 give `65803200`, then vector `0x20` at the next instruction, while `0x0300`, `0x0400`, `0x1c00` and `0x1d00` read with no exception (M;
+A number that is not here is not known to exist. Reading one that does not exist may or may not fault: registers 1 and 3 give `0x65803200`, then vector `0x20` at the next instruction, while `0x0300`, `0x0400`, `0x1c00` and `0x1d00` read with no exception (M;
 [memory-map.md](memory-map.md)). Writing one does nothing (M).
 
 ## CPU, caches, storage (`0x0000`–`0x3fff`)
@@ -21,18 +21,18 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 
 | Register | What | Seen | Known |
 |---|---|---|---|
-| `0000`, `0001`, `0002` | In the manual: version, units present, CPU configuration. The same number in all three, so not to be decoded. A read of `0001` (and of `0003`, which reads the same) is followed by vector `0x20` | `65803200` | M, G |
+| `0000`, `0001`, `0002` | In the manual: version, units present, CPU configuration. The same number in all three, so not to be decoded. A read of `0x0001` (and of `0x0003`, which reads the same) is followed by vector `0x20` | `0x65803200` | M, G |
 | `0005`, `0006` | In the manual: cache configuration | 0 | M, G |
 | `0011` | In the manual: the status register. **Not here**: see `0x0018` | 0 | M |
-| `0018` | **Status register**. Bit 1 lets vector `0x50` in, bit 2 vector `0x80`; 9 compare flag, 10 carry, 11 overflow; 14 the vector base of `0x0050` counts (0: the BootROM's vectors) | `00008082` in a program started by the loader; bits 7 and 15 unknown | M |
+| `0018` | **Status register**. Bit 1 lets vector `0x50` in, bit 2 vector `0x80`; 9 compare flag, 10 carry, 11 overflow; 14 the vector base of `0x0050` counts (0: the BootROM's vectors) | `0x00008082` in a program started by the loader; bits 7 and 15 unknown | M |
 | `0020` | In the manual the return address. Reads 0 here in an interrupt; saved and restored all the same by the ROM's handler | 0 | M |
 | `0030` | In the manual the faulting address. What it holds here is unknown | – | ? |
-| `0040` | **Return address** of an interrupt or exception; `l.rfe` jumps to it | `00100010` after an `l.rfe` | M |
+| `0040` | **Return address** of an interrupt or exception; `l.rfe` jumps to it | `0x00100010` after an `l.rfe` | M |
 | `0050` | **Vector base**, counts when bit 14 of `0x0018` is set | – | M, F |
 | `0400`–`043f` | In the manual: copies of the CPU's registers. Not here | 0 | M |
 | `1800` | **Data cache control**: bit 0 on | – | F |
 | `1804` | Data cache range operation, in code that nothing calls. Probably: invalidate without writing back | – | F, I |
-| `1808` | Written with `02000000` before the data cache is switched on. Probably empties it or gives the start of the cached memory | – | F, ? |
+| `1808` | Written with `0x02000000` before the data cache is switched on. Probably empties it or gives the start of the cached memory | – | F, ? |
 | `180c` | Address of a range to **write back**; starts the operation | – | F, I |
 | `1810` | Data cache range operation, seen used once at a start. Unknown | – | F, ? |
 | `1814` | Address of a range to **write back and invalidate**; starts the operation | – | F, I |
@@ -48,14 +48,14 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 
 | Register | What | Seen | Known |
 |---|---|---|---|
-| `4800` | **Enable**: bit n lets line n through | `00808000` in the USB loader | M |
+| `4800` | **Enable**: bit n lets line n through | `0x00808000` in the USB loader | M |
 | `4804` | **Vector**: bit n = 0 sends line n to vector `0x50`, 1 to `0x80` | 0 | M |
 | `480c` | **Pending**, read only as far as used: bits 0–4 the line for vector `0x50`, 16–20 for `0x80`; 24 a handler of `0x50` runs, 25 one of `0x80`, 26 one of `0x80` that interrupted `0x50` | `0000000f` with USB pending; 0 with nothing | M |
 | `4814` | Bit 1 is set once at start-up by the cameras as sold. Unknown | – | F, ? |
 
 ## Pins (`0x8000`–`0x8388`)
 
-[gpio.md](gpio.md). One register for each bank, 4 apart: `0` A, `4` B, `8` C, `c` D, `10` E added to the number; bit n is pin n of the bank.
+[gpio.md](gpio.md). One register for each bank, 4 apart: `0` A, `4` B, `8` C, `c` D, `0x10` E added to the number; bit n is pin n of the bank.
 
 | Register | What | Seen | Known |
 |---|---|---|---|
@@ -86,18 +86,18 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 |---|---|---|---|
 | `8804` | Data of the loader on a clocked port: the ROM reads it eight times for each word (`0x1033f4`) | – | F, I |
 | `8808` | Bit 0, with bit 15 of `0x8878`, makes the ROM sample the pins that choose a loader (`0x103ce0`) | 0 | M, F |
-| `880c` | **Watchdog**: `5500` stops it; `0005000n` feeds it with time n (0–7); `39` resets the chip. Bit 4 read as 1: it runs. The ROM feeds it with `5001d` | `0000001d` whatever is written | M, F |
+| `880c` | **Watchdog**: `0x5500` stops it; `0005000n` feeds it with time n (0–7); `0x39` resets the chip. Bit 4 read as 1: it runs. The ROM feeds it with `5001d` | `0000001d` whatever is written | M, F |
 | `8814` | Four units of 1 to 3 bits, in code that nothing calls. Unknown | – | F, ? |
 | `8838` | Set up by the ROM for a RAM chip (`0x103eb4`): bits 4, 5, 8, 11, 14–17, 18, 19 in steps with waits, 22:15 a value tried out one after the other. Read back bit 0. Probably a delay line | – | F, I |
 | `8840` | **Clock gates 0–31** (inferred: [clocks-power.md](clocks-power.md#clock-gates)), 1 = clock off: 7 compositor (display layers), 10–13 timers 0–3, 17 PMIC's bus, 20 flash SPI, 21 second SPI and parallel output, 22 SD card, 24 and 30 sound, 25 screen, 26 second JPEG peripheral, 27 sensor input (camera interface), 29 ADC, 31 JPEG peripheral. The rest unknown | – | F |
 | `8844` | **Clock gates 32–**: bit 0 USB, 1 the run-length encoder at `0xd000`, 2 rotation engine, 3 flash clock | – | F |
-| `8848` | **Clock selection**: 1:0 the CPU's (clearing both on PLL1 freezes the camera), 5 cleared for the sensor clock, 9:8 cleared for sound, 16:14 = 5 for USB, 24 set for the 32 kHz oscillator, 26 sensor input option | `01000003` | M, F |
-| `884c` | **Clock dividers**: 7:0 system, 12:8 sensor clock (288 MHz / (n + 1)), 27:24 = `b` for sound, 31 set for USB | `80000001` | M, F |
-| `8850` | **Clock dividers and resets**: 1:0 with the CPU's clock, 16 USB transceiver reset, 25:24 and 27 USB, 26 sensor clock restart, 31:28 flash (1 and 3 both read it) | `13000001` | M, F |
-| `8854` | `80000000` + n << 26, a sensor input option | – | F, ? |
-| `8858` | **PLL1 control**: `1623` with `0b71b000` for 96 MHz, `1123` with `112a8800` for 144 MHz, `1163` with `04650000` without the 32768 Hz oscillator | `1123` | M, F |
+| `8848` | **Clock selection**: 1:0 the CPU's (clearing both on PLL1 freezes the camera), 5 cleared for the sensor clock, 9:8 cleared for sound, 16:14 = 5 for USB, 24 set for the 32 kHz oscillator, 26 sensor input option | `0x01000003` | M, F |
+| `884c` | **Clock dividers**: 7:0 system, 12:8 sensor clock (288 MHz / (n + 1)), 27:24 = `b` for sound, 31 set for USB | `0x80000001` | M, F |
+| `8850` | **Clock dividers and resets**: 1:0 with the CPU's clock, 16 USB transceiver reset, 25:24 and 27 USB, 26 sensor clock restart, 31:28 flash (1 and 3 both read it) | `0x13000001` | M, F |
+| `8854` | `0x80000000` + n << 26, a sensor input option | – | F, ? |
+| `8858` | **PLL1 control**: `0x1623` with `0b71b000` for 96 MHz, `0x1123` with `112a8800` for 144 MHz, `0x1163` with `0x04650000` without the 32768 Hz oscillator | `0x1123` | M, F |
 | `885c` | **PLL1 rate**, see above | `112a8800` | M, F |
-| `8860`, `8864` | **PLL2** control and rate: `1623` and `0bebc200` ([ram.md](ram.md#before-it-clocks)) | – | F |
+| `8860`, `8864` | **PLL2** control and rate: `0x1623` and `0bebc200` ([ram.md](ram.md#before-it-clocks)) | – | F |
 | `8868` | **Analog supplies**: 4:0 voltage and 5 on, supply output 0 (the sensors'); 11:7 voltage and 12 on, supply output 1; 14:13 = 2; 15 the ADC's reference; 20:16 trim from the factory word (probably eFuse); 28 set by the ROM | – | F, M |
 | `886c` | **Analog supplies** of the screen's reset (bit 10) and of sound (4:0, 9, 13:11, 22:19, 24, 31:30); 29:27 with supply output 2 | – | F, ? |
 | `8870` | **Sound's analog stage**, switched on in steps: bits 0, 1, 2, 5, 8, 9 | – | F, ? |
@@ -106,7 +106,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `887c` | **Screen bus divider**: (n − 1) << 2; n = 11 for this camera's panel | – | F |
 | `8880` | **Resets**, 0 = held in reset: bit 1 second JPEG peripheral, 2 JPEG peripheral, 3 rotation engine, 4 the run-length encoder at `0xd000`. The rotation engine also runs where bit 3 was never written | – | F |
 | `8884` | Bit 0 cleared then set before the PSRAM is started: probably its controller's reset | – | F, I |
-| `88dc` | `60` is written once at the start of the cameras as sold. Unknown | – | F, ? |
+| `88dc` | `0x60` is written once at the start of the cameras as sold. Unknown | – | F, ? |
 | `88e0` | **PMIC bus, control**: 0 a second has passed, 1 the alarm has come, 3 busy, 6 on, 8 select, 9 interrupt each second, 10 interrupt at the alarm, 21 external power is there; 2 unknown | – | F, M |
 | `88e4` | PMIC bus, acknowledge: 1 written clears bit 0, 1 or 2 of `0x88e0` | – | F |
 | `88ec` | PMIC bus, **data**: writing sends a byte, then it holds the byte received | – | F, M |
@@ -144,9 +144,9 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 
 | Register | What | Seen | Known |
 |---|---|---|---|
-| `9000` | **Control**: 0 on, 1 DMA, 5 the key counts, 7 receive, 14 deselect the chip. Set up with `01115005` | `01115084` | M, F |
+| `9000` | **Control**: 0 on, 1 DMA, 5 the key counts, 7 receive, 14 deselect the chip. Set up with `0x01115005` | `0x01115084` | M, F |
 | `9004`, `9008` | Written 0. The ROM also reads `0x9008`. Unknown | – | F, ? |
-| `900c` | **DMA mode**: 0, 2 and 7 set for a reading (`85`), `05` for a writing; 19:18 cleared at the end | – | F |
+| `900c` | **DMA mode**: 0, 2 and 7 set for a reading (`0x85`), `0x05` for a writing; 19:18 cleared at the end | – | F |
 
 ## Second SPI and parallel output (`0x9010`–`0x903c`)
 
@@ -176,12 +176,12 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `9080` | UART **control**: bit 4 on | – | F |
 | `9084` | UART **divider**: CPU clock / rate − 1; for 115200, 1249 at 144 MHz, 832 at 96 MHz. Reads 0 whatever it holds | 0 | M, F |
 | `9088` | UART **data** | – | F |
-| `908c` | UART **status**: 0 a byte has come, 1 the byte is sent; writing `10` acknowledges the first, `1` the second | – | F |
+| `908c` | UART **status**: 0 a byte has come, 1 the byte is sent; writing `0x10` acknowledges the first, `1` the second | – | F |
 | `9090` | I2C **divider**: CPU clock / (5 f) − 1 | – | F, M |
 | `9094` | I2C **control**: bit 7 on | – | F, M |
 | `9098` | I2C, byte received | – | F, M |
 | `909c` | I2C, byte to send | – | F, M |
-| `90a0` | I2C **command**: `80` start, `10` send, `28` receive the last byte, `40` stop; bit 0 acknowledges | – | F, M |
+| `90a0` | I2C **command**: `0x80` start, `0x10` send, `0x28` receive the last byte, `0x40` stop; bit 0 acknowledges | – | F, M |
 | `90a4` | I2C **status**: 0 done, 7 not acknowledged by the other side | – | F, M |
 | `90cc` | Second I2C: divider, as `0x9090` | – | F |
 | `90d0` | Second I2C: control | – | F |
@@ -196,16 +196,16 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 
 | Register | What | Seen | Known |
 |---|---|---|---|
-| `9100` | Microphone **control**: 0 record, 1 analog part on, 2 and 3 take the address and length, 14 set, 21:16 the rate (hex `17` 16 kHz, `0b` 32 kHz) | – | F, M |
+| `9100` | Microphone **control**: 0 record, 1 analog part on, 2 and 3 take the address and length, 14 set, 21:16 the rate (hex `0x17` 16 kHz, `0b` 32 kHz) | – | F, M |
 | `9104` | Microphone: written `007c0002` | – | F, ? |
 | `9108` | Microphone: address of the next block | – | F, M |
 | `910c` | Microphone: words of the next block, less one | – | F, M |
 | `9110` | Microphone: `780a0000` + a gain | – | F, I |
-| `9114` | Microphone **status**: 0 block full, 1 block half full, 2 **the microphone is ready to start** (not a state of the buffer); writing `100`, `200`, `400` acknowledges them; 17:16, 30, 31 switch parts on | – | F, M |
+| `9114` | Microphone **status**: 0 block full, 1 block half full, 2 **the microphone is ready to start** (not a state of the buffer); writing `0x100`, `0x200`, `0x400` acknowledges them; 17:16, 30, 31 switch parts on | – | F, M |
 | `9118` | Microphone: gains (`5550000f` and others), bits 0 and 3 on | – | F, I |
-| `911c` | Microphone: written `40003000` | – | F, ? |
-| `9120` | Microphone: written `01007800` | – | F, ? |
-| `9140` | Loudspeaker **mode**: `202c` while playing, `10020` idle | – | F |
+| `911c` | Microphone: written `0x40003000` | – | F, ? |
+| `9120` | Microphone: written `0x01007800` | – | F, ? |
+| `9140` | Loudspeaker **mode**: `202c` while playing, `0x10020` idle | – | F |
 | `9144` | Loudspeaker: words of the next block, less one | – | F, M |
 | `9148` | Loudspeaker: address of the next block | – | F, M |
 | `914c` | Loudspeaker: `8` starts; `7` stops and acknowledges | – | F, M |
@@ -223,14 +223,14 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 
 | Register | What | Seen | Known |
 |---|---|---|---|
-| `9244` | **Start**: `1` one byte, `20000` then `2` a DMA transfer; set up with `03ff0000` | – | F, M |
+| `9244` | **Start**: `1` one byte, `0x20000` then `2` a DMA transfer; set up with `03ff0000` | – | F, M |
 | `9248` | **Done**: bit 0 the byte, bit 1 the DMA transfer | – | F, M |
 | `924c` | **Divider**: 36 MHz / f − 1 | – | F |
 | `9250` | **Data**, one byte | – | F, M |
 | `9254` | DMA: words less one | – | F, M |
 | `9258` | DMA: address in RAM | – | F, M |
-| `925c` | DMA: `06000000` written before each transfer | – | F, ? |
-| `9260` | 16-bit check value (a CRC, I) of what the flash sends while bit 4 of `9000` is set; `ffff` to start (`0x103b34`, compared at `0x1006e8`) | – | F, ? |
+| `925c` | DMA: `0x06000000` written before each transfer | – | F, ? |
+| `9260` | 16-bit check value (a CRC, I) of what the flash sends while bit 4 of `0x9000` is set; `ffff` to start (`0x103b34`, compared at `0x1006e8`) | – | F, ? |
 | `9264` | **Key feedback**: the polynomial of the sequence that changes what is read | – | M |
 | `9268` | **Key state**: moves on with each word or byte while bit 5 of `0x9000` is set; 0 changes nothing | – | M |
 | `926c`, `9270` | Written `0fffffff` at the set-up | – | F, ? |
@@ -239,12 +239,12 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 ## Order of access to the PSRAM (`0x9280`–`0x92e0`)
 
 That they decide who gets the RAM first (bus arbitration) is inferred from their form, a priority and a limit for each of twelve users. The values written once at the start of the cameras as sold, with which everything in these pages was measured (F):
-`92a4` = `00001ef1`, `92b4` = `00001081`, `92b8` = `00001189`, `92c0` = `00001399`, `92c4` = `000014a1`, `92c8` = `138815a1`, `92cc` = `000016b1`, `92d0` = `000017b9`, `92d4` = `000018c1`, `92d8` = `000019d1`, `92dc` = `00001ad1`, `92e0` = `09c41bd1`.
+`92a4` = `00001ef1`, `92b4` = `0x00001081`, `92b8` = `0x00001189`, `92c0` = `0x00001399`, `92c4` = `000014a1`, `92c8` = `138815a1`, `92cc` = `000016b1`, `92d0` = `000017b9`, `92d4` = `000018c1`, `92d8` = `000019d1`, `92dc` = `00001ad1`, `92e0` = `09c41bd1`.
 
 | Register | What | Seen | Known |
 |---|---|---|---|
 | `9280` | One bit for each of the same users? Bit 12 is set for the SD card ([sd.md](sd.md#set-up)) | – | F, ? |
-| `92a4`, `92b4`, `92b8`, `92c0`, `92c4`, `92c8`, `92cc`, `92d0`, `92d4`, `92d8`, `92dc`, `92e0` | One user each: 31:16 a limit, 15:8 a code of its own (`10`–`1e`), 7:3 a priority, 0 on. Which user is which is not worked out | – | F, ? |
+| `92a4`, `92b4`, `92b8`, `92c0`, `92c4`, `92c8`, `92cc`, `92d0`, `92d4`, `92d8`, `92dc`, `92e0` | One user each: 31:16 a limit, 15:8 a code of its own (`0x10`–`0x1e`), 7:3 a priority, 0 on. Which user is which is not worked out | – | F, ? |
 
 ## Timers (`0x9800`–`0x983c`, `0x98a8`–`0x98b4`, `0x9900`–`0x9908`)
 
@@ -252,12 +252,12 @@ That they decide who gets the RAM first (bus arbitration) is inferred from their
 
 | Register | What | Seen | Known |
 |---|---|---|---|
-| `9800`, `9810`, `9820`, `9830` | **Control**: 0 and 3 set to run and interrupt, 1 PWM output mode, 10:8 = 7 the 32768 Hz oscillator (timer 0), 13:11 divider by 2^n | `9800` = `701` after the ROM | M, F |
+| `9800`, `9810`, `9820`, `9830` | **Control**: 0 and 3 set to run and interrupt, 1 PWM output mode, 10:8 = 7 the 32768 Hz oscillator (timer 0), 13:11 divider by 2^n | `0x9800` = `0x701` after the ROM | M, F |
 | `9804`, `9814`, `9824`, `9834` | **Count**. Timer 0: 14 bits at 32768 Hz | – | M |
-| `9808`, `9818`, `9828`, `9838` | **Period** less one; `3fff` for timer 0 | `9808` = `3fff` | M, F |
+| `9808`, `9818`, `9828`, `9838` | **Period** less one; `3fff` for timer 0 | `0x9808` = `3fff` | M, F |
 | `980c`, `981c`, `982c`, `983c` | **Compare**, for the PWM output | – | F |
-| `98a8`, `98ac`, `98b0`, `98b4` | **Status** of timers 0–3: writing it with bit 5 set acknowledges the interrupt; `30` written for the PWM output | – | F |
-| `9900` | **Free-running counter**: `42` clears and starts, `40` stops | – | F |
+| `98a8`, `98ac`, `98b0`, `98b4` | **Status** of timers 0–3: writing it with bit 5 set acknowledges the interrupt; `0x30` written for the PWM output | – | F |
+| `9900` | **Free-running counter**: `0x42` clears and starts, `0x40` stops | – | F |
 | `9904` | Free-running counter: limit, `ffffffff` | – | F |
 | `9908` | Free-running counter: count, 32 bits, at the CPU's clock (inferred from a 5 s limit in code that uses it) | – | F, I |
 
@@ -269,7 +269,7 @@ That they decide who gets the RAM first (bus arbitration) is inferred from their
 |---|---|---|---|
 | `9840` | **Transceiver control**: many bits, set in steps ([usb.md](usb.md#start); ROM `0x105d20`). Bit 8 set by the ROM if bit 0 of the third factory word is 1. 31:30 read 0 when the ROM may serve this controller (`0x1038cc`). Bits 0, 2, 18, 19 cleared to let go of the bus | – | F, ? |
 | `9844` | **Packet to send**: 12:0 length, bit 13 + n endpoint n. Read: bit 19 + n which of the two buffers is next for sending on n; 26 for receiving on 1 | – | O, F |
-| `984c` | Endpoint 0: address of its packets, `8000` | – | F, O |
+| `984c` | Endpoint 0: address of its packets, `0x8000` | – | F, O |
 | `9850`, `9858`, `9860`, `9868` | Endpoints 1–4: address of the packets **to** the computer | – | F, O |
 | `9854` | Endpoint 1: address of the packets **from** the computer | – | F, O |
 | `9870` | Transceiver: 31:30 = 2 (ROM `0x105ecc`) | – | F, ? |
@@ -283,10 +283,10 @@ That they decide who gets the RAM first (bus arbitration) is inferred from their
 | `9880` | **Control and state**: 0 on, 1 watch whether the card is busy (set at the set-up, cleared before a receiving; its part in a sending is not known), 2 four data lines; read: 11 and 16 transfer errors, 15 data done, 17 command done, 19 no reply, 20 card ready, 22:21 = 2 sector taken | – | F, M |
 | `9884` | **Event**: writing the low bits sends the command (1 short reply, 2 none, 3 long, 5 short and wait), 4 receives data; 15 and 17 written 1 acknowledge | – | F, M |
 | `9888` | **Divider**, 8 bits: CPU clock / f − 1; 239 to identify a card at 144 MHz (600 kHz) | – | F, M |
-| `988c` | Address of a long reply, `2000` | – | F, M |
+| `988c` | Address of a long reply, `0x2000` | – | F, M |
 | `9890` | DMA: address in RAM | – | F, M |
 | `9894` | DMA: bytes; 0 at the end of a transfer | – | F, M |
-| `9898` | **Command**: number + `40` | – | F, M |
+| `9898` | **Command**: number + `0x40` | – | F, M |
 | `989c` | **Argument**; then the short reply | – | F, M |
 
 ## Memory chip set-up and factory words (`0x98c0`–`0x98cc`, `0x9940`–`0x9948`)
@@ -296,9 +296,9 @@ ROM only.
 | Register | What | Seen | Known |
 |---|---|---|---|
 | `98c0` | Set-up of a RAM chip (`0x103d94`): control, from the caller's record, then bit 7 | – | F, I |
-| `98c4` | The same: commands `11`, `16`, `13`, `12` one after the other; bit 6 done | – | F, ? |
+| `98c4` | The same: commands `0x11`, `0x16`, `0x13`, `0x12` one after the other; bit 6 done | – | F, ? |
 | `98c8` | The same: from the caller's record | – | F, ? |
-| `98cc` | The same: a word that goes with command `13` | – | F, ? |
+| `98cc` | The same: a word that goes with command `0x13` | – | F, ? |
 | `9940` | **Factory words**: write 0, wait for bit 3 of `0x9944`, read a word; three times (`0x1039d0`). The first, XORed with `5e0651f1`, is the flash key the start-up passes on; the second and third hold trims for the battery's reference and for `0x8868` | not read by a program on this camera; the ROM's copies were ([clocks-power](clocks-power.md)) | F, I |
 | `9944` | Factory words: 0 on, 3 done, 1, 2 cleared before; 9 set at the end | – | F, I |
 | `9948` | Factory words: divider, written `a` | – | F, I |
@@ -327,7 +327,7 @@ ROM only.
 | `a05c` | `RXCSRH` | – | F, G |
 | `a060`, `a064` | `RXCOUNT`: bytes received | – | F, O |
 | `a080` | Endpoint 0's data, byte by byte | – | O |
-| `a180` | 3 is written once at the start of the cameras as sold. Offset `60`: the soft reset in some versions of the manual | – | F, G, ? |
+| `a180` | 3 is written once at the start of the cameras as sold. Offset `0x60`: the soft reset in some versions of the manual | – | F, G, ? |
 
 ## Screen controller (`0xa800`–`0xa86c`)
 
@@ -338,14 +338,14 @@ ROM only.
 | `a800` | **Control**: 0 on, 1 send, 4 on during use, 5 wait for the tearing-effect (TE) line, 6 option | – | F, M |
 | `a804` | **Events**: 0–4 (3 frame sent, 4 TE line); writing bit 8 + n acknowledges, 16 + n lets it interrupt (line 4); 7 and 15 another one; 23 set; 31 ready for a byte | – | F, M |
 | `a808` | Bus pulse length less one; 6 for this camera's panel | – | F |
-| `a80c` | Polarities and options; `44` here | – | F, ? |
-| `a810` | Which data lines count (low 24 bits, `ff`) and options (31:24, `09`) | – | F, ? |
+| `a80c` | Polarities and options; `0x44` here | – | F, ? |
+| `a810` | Which data lines count (low 24 bits, `ff`) and options (31:24, `0x09`) | – | F, ? |
 | `a814`, `a818`, `a81c`, `a820`, `a824`, `a828`, `a82c`, `a830`, `a834`, `a838` | Written 0 here. Probably for panels with sync lines | – | F, ? |
 | `a840`, `a844` | Width, height | – | F, M |
 | `a848`, `a84c` | Width − 1, height − 1 | – | F, M |
 | `a854` | Bytes to send, less one | – | F, M |
 | `a858` | **One byte** to the panel; wait for bit 31 of `0xa804` after | – | F, M |
-| `a85c` | How a pixel is cut into bytes: `02100008` for RGB565, bit 31 inverts | – | F, M |
+| `a85c` | How a pixel is cut into bytes: `0x02100008` for RGB565, bit 31 inverts | – | F, M |
 | `a860`, `a864` | Written 0 here | – | F, ? |
 | `a868`, `a86c` | More of the cutting: 0 here | – | F, ? |
 
@@ -414,11 +414,11 @@ ROM only.
 | `c020`, `c024` | `JPIBAS`/`JPIYADR`, `JPIEND`/`JPIUVADR`: decoding, start and end of the file (end 0: none given); encoding, brightness and colour | – | F, M |
 | `c028` | `JPIPTR` | – | F |
 | `c02c` | `JPUBIT`: bits to skip in the first word, 0, 8, 16 or 24 | – | F, M |
-| `c030` | `JPHCNT`: `03000258` for encoding | – | F, ? |
+| `c030` | `JPHCNT`: `0x03000258` for encoding | – | F, ? |
 | `c034` | `JPDRI`: restart interval | – | F, M |
 | `c038` | `JPBSHADDR`, only printed | – | F, ? |
-| `c03c` | `JPINTCON`: `80000160` decoding, `80000055` encoding | – | F |
-| `c040` | `JPFLG`, **flags**: 6 done; errors `3120` decoding, `89` encoding | – | F, M |
+| `c03c` | `JPINTCON`: `0x80000160` decoding, `0x80000055` encoding | – | F |
+| `c040` | `JPFLG`, **flags**: 6 done; errors `0x3120` decoding, `0x89` encoding | – | F, M |
 | `c044`, `c048` | `JPLS`, `JPES`, only printed | – | F, ? |
 | `c04c` | `JPCOM`: tables of the three components and vertical sampling | – | F, M |
 | `c050` | `JPTINF`: colour of the overlays, bit 26 − n overlay n on | – | F, I |
@@ -435,7 +435,7 @@ ROM only.
 | `c0b8`, `c0bc` | `JPDCYBASE`, `JPDCUVBASE` | – | F, ? |
 | `c0c0` | `JPDMAOUTX32`: source width << 16, bytes from line to line of the output | – | F, M |
 | `c144` | `DCTIMER`: a time limit? | – | F, ? |
-| `c148` | `DEBLOCK`: `22105105` | – | F, ? |
+| `c148` | `DEBLOCK`: `0x22105105` | – | F, ? |
 
 ## Compositor (`0xc800`–`0xc92c`)
 
@@ -448,13 +448,13 @@ ROM only.
 | `c80c` | **State**: 0 done (cleared by writing 0), 9 looked at before a start | – | F, M |
 | `c810` | (height − 1) << 16, width − 1 of what goes out | – | F, M |
 | `c814` | Background colour, 8 bits each | – | F |
-| `c818` | **Parts on**: 0 main picture, 1 and 2 overlays 0 and 1, 4 its place in `0xc860`, 7 scaler, 10:8 order of the pixels, 12 option, 13 conversion of `0xc838`, 14 gamma tables, 18:15 output format, 19 with `0xc864`, 20 the matrix, 21–31 more. `52081` for a plain picture | – | F, M, ? |
-| `c81c` | Three numbers; `707`. With 0 no colours | – | F, ? |
+| `c818` | **Parts on**: 0 main picture, 1 and 2 overlays 0 and 1, 4 its place in `0xc860`, 7 scaler, 10:8 order of the pixels, 12 option, 13 conversion of `0xc838`, 14 gamma tables, 18:15 output format, 19 with `0xc864`, 20 the matrix, 21–31 more. `0x52081` for a plain picture | – | F, M, ? |
+| `c81c` | Three numbers; `0x707`. With 0 no colours | – | F, ? |
 | `c820` | (height − 1) << 16, width − 1 of the main picture as it is read from memory, before the order turns it | – | F, M |
 | `c824` | Its place, y << 16, x | – | F |
 | `c828`, `c830` | Its brightness and colour planes, multiples of 32; the pixel read first, by the order | – | F, M |
 | `c82c`, `c834` | Their bytes from line to line, divided by 4 | – | F, M |
-| `c838` | Colour adjustment, four fields; `4000` for none | – | F, I |
+| `c838` | Colour adjustment, four fields; `0x4000` for none | – | F, I |
 | `c83c`, `c840`, `c844`, `c848` | **Overlay 0**: size, place, address, length | – | F |
 | `c84c`, `c850`, `c854`, `c858` | **Overlay 1**: the same | – | F |
 | `c85c` | Options of the overlays | – | F, ? |
@@ -463,7 +463,7 @@ ROM only.
 | `c86c`, `c870`, `c874`, `c878` | A 3 by 3 matrix, with bit 20 of `0xc818` | – | F, I |
 | `c87c` | Only seen read | – | F, ? |
 | `c880`–`c91c` | The scaler's 40 filter words | – | F, M |
-| `c920`, `c924` | Ratios, x and y: source / target, `10000` for 1 | – | F, M |
+| `c920`, `c924` | Ratios, x and y: source / target, `0x10000` for 1 | – | F, M |
 | `c928`, `c92c` | Size before and after the scaler, both turned with orders 4 and 5 | – | F, M |
 
 ## Run-length encoder at `0xd000`
@@ -491,7 +491,7 @@ Clock gate `0x8844` bit 1, reset `0x8880` bit 4, line 27. It packs runs of equal
 | `d808` | Written 0; the ROM also puts a number there (`0x1020c0`) | – | F, ? |
 | `d80c` | Bits 12:11 set | – | F, ? |
 | `d810` | Command, with many values (`0x104fcc`…) | – | F, I, ? |
-| `d818`, `d81c`, `d820` | Written 0, `300`, `100` at the set-up | – | F, ? |
+| `d818`, `d81c`, `d820` | Written 0, `0x300`, `0x100` at the set-up | – | F, ? |
 | `d834` | State or data, read after a command | – | F, ? |
 | `d840` | Copy of a packet: 0 on, 2 direction (ROM `0x105028`) | – | F, I |
 | `d844` | Bit 0 done | – | F, I |
@@ -505,7 +505,7 @@ Clock gate `0x8844` bit 1, reset `0x8880` bit 4, line 27. It packs runs of equal
 | Register | What | Seen | Known |
 |---|---|---|---|
 | `f800` | 1, written last: starts the controller | – | F |
-| `f804` | `80000001` for the 4 MiB chip | – | F, ? |
+| `f804` | `0x80000001` for the 4 MiB chip | – | F, ? |
 | `f810` | `000f0003` | – | F, ? |
 | `f818` | Calibration before the set-up: bits 15, 23, 31 say "not yet", each for the 3-bit field below it (10:8, 18:16, 26:24), which is raised by one until they clear | – | F, I |
 | `f81c` | Bits 8:1 and 18:11 two timing numbers from 0 to 255, bits 0 and 10 on. Not written by the start | – | F, I |

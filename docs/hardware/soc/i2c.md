@@ -8,7 +8,7 @@ Two controllers of the same layout. The first speaks to the image sensors and wo
 | `0x9094` | `0x90d0` | control: bit 7 on |
 | `0x9098` | `0x90d4` | byte received |
 | `0x909c` | `0x90d8` | byte to send |
-| `0x90a0` | `0x90dc` | command: `80` start; `10` send; `20` receive; `8` answer with "no more" (NACK); `40` stop; `1` acknowledge the end |
+| `0x90a0` | `0x90dc` | command: `0x80` start; `0x10` send; `0x20` receive; `8` answer with "no more" (NACK); `0x40` stop; `1` acknowledge the end |
 | `0x90a4` | `0x90e0` | status: bit 0 done; bit 7 the other side did not acknowledge (NACK) |
 | `0x8348` 2:0 = 3 | `0x8348` 5:3 = 7 | pins PD13 clock, PD15 data; PD0, PD1 |
 
@@ -19,15 +19,15 @@ Two controllers of the same layout. The first speaks to the image sensors and wo
 
 | Step | What to write | Then |
 |---|---|---|
-| start | `80` to the command register | **nothing: no "done" follows a start**, and bit 0 of the status does not come. Go straight on to the first byte; a wait here never ends |
+| start | `0x80` to the command register | **nothing: no "done" follows a start**, and bit 0 of the status does not come. Go straight on to the first byte; a wait here never ends |
 | send a byte | the byte to `0x909c`; set bit 4 of the command register (read, set, write) | wait for bit 0 of the status; set bit 0 of the command register to acknowledge it; bit 7 of the status set: nobody answered the byte |
-| receive a byte | set bits 5 and 3 of the command register (`28`: receive, and answer "no more") | wait for bit 0 of the status; set bit 0 of the command register; the byte is in `0x9098` |
-| stop | `40` to the command register | wait for bit 0 of the status; set bit 0 of the command register |
+| receive a byte | set bits 5 and 3 of the command register (`0x28`: receive, and answer "no more") | wait for bit 0 of the status; set bit 0 of the command register; the byte is in `0x9098` |
+| stop | `0x40` to the command register | wait for bit 0 of the status; set bit 0 of the command register |
 
 **Write a register of a device**: start; send the address, the register, the value; stop.
 
 **Read one**: start; send the address; send the register; stop; start; send the address + 1; receive; stop. The stop between the two halves is what was seen to work (M); a repeated start was not tried. Receiving several
-bytes in a row (`20` without the `8` for all but the last) was not tried either.
+bytes in a row (`0x20` without the `8` for all but the last) was not tried either.
 
 Give every wait of the three steps that have one an end: with no device, or no pull-up on the clock, the status bit may never come. 3 ms is ample at 200 kHz (M).
 

@@ -165,7 +165,7 @@ It shows as a USB disk, `1908:3319`, "BLDR v1.00", that reports no medium, and t
 | Byte | What |
 |---|---|
 | 0 | `cb` |
-| 1–4 | f: `00102620`, the ROM's routine that moves data |
+| 1–4 | f: `0x00102620`, the ROM's routine that moves data |
 | 5–8 | a: the address in the camera |
 | 9–12 | b: a routine to call, or `ffffffff` for none |
 | 13–15 | `ff ff ff` |

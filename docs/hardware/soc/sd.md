@@ -11,7 +11,7 @@ Runs on the camera with one data line, reading and writing (M). Rates and cards 
 | Bit | Written | Read |
 |---|---|---|
 | 0 | controller on | |
-| 1 | 1: watch whether the card is busy (bit 20 then says ready). Set by the set-up's `42`, cleared before each receiving, set and cleared around the wait after a writing (F). It does not choose between sending and receiving: bit 5 of `0x9884` does. Whether a transfer cares for it is [not known](#bit-1-of-0x9880-during-a-transfer) | |
+| 1 | 1: watch whether the card is busy (bit 20 then says ready). Set by the set-up's `0x42`, cleared before each receiving, set and cleared around the wait after a writing (F). It does not choose between sending and receiving: bit 5 of `0x9884` does. Whether a transfer cares for it is [not known](#bit-1-of-0x9880-during-a-transfer) | |
 | 2 | four data lines | |
 | 3, 31 | high speed | |
 | 6 | set at the set-up | |
@@ -25,7 +25,7 @@ Runs on the camera with one data line, reading and writing (M). Rates and cards 
 | 22:21 | | after a sector sent: 2 taken. No meaning after a reading |
 
 `0x9884`, events: writing the low bits **sends the command**: 1 with a short reply, 2 without, 3 with a long one, 5 with a short one and a wait while the card is busy. **Bit 4 starts a transfer of data** by DMA; **bit 5, set with it,
-makes it a sending**, to the card: `10` receives, `30` sends (F). Bits 15 and 17, written 1, acknowledge "data done" and "command done".
+makes it a sending**, to the card: `0x10` receives, `0x30` sends (F). Bits 15 and 17, written 1, acknowledge "data done" and "command done".
 Clear only the one meant, by writing 0 for the other.
 
 Which reply for which command (F): 2 for commands 0, 4 and 15; 3 for 2, 9 and 10; 5 for 7 and 12; 1 for all the others.
@@ -33,27 +33,27 @@ Which reply for which command (F): 2 for commands 0, 4 and 15; 3 for 2, 9 and 10
 | Register | Meaning |
 |---|---|
 | `0x9888` | divider, 8 bits: CPU clock / f − 1. At 144 MHz: 255 is 562 kHz, 239 600 kHz, 5 24 MHz, 2 48 MHz. At 96 MHz: 255 is 375 kHz, 239 400 kHz, 159 600 kHz, 3 24 MHz, 1 48 MHz (I for 96 MHz, by the formula) |
-| `0x988c` | address of long replies, in on-chip RAM: `2000` |
+| `0x988c` | address of long replies, in on-chip RAM: `0x2000` |
 | `0x9890`, `0x9894` | DMA address; bytes. 0 bytes at the end of a transfer |
-| `0x9898` | command number + `40` |
+| `0x9898` | command number + `0x40` |
 | `0x989c` | argument; then the short reply |
 
 ## Set-up
 
-Clear bit 22 of `0x8840`; set bit 12 of `0x9280`, bit 16 of `0x8344`; PA0–PA2: set in `0x8100`, pull-ups; PA2 output, PA1 input; `0x9880` = 0, then `42`; `0x9888` = the divider for identifying, for the clock the CPU runs at (table above: 255 or 239 at 144 MHz, 239 at 96 MHz); `0x9884` = 0; bit 0 of `0x9880`. PA2 must be a low output (O).
+Clear bit 22 of `0x8840`; set bit 12 of `0x9280`, bit 16 of `0x8344`; PA0–PA2: set in `0x8100`, pull-ups; PA2 output, PA1 input; `0x9880` = 0, then `0x42`; `0x9888` = the divider for identifying, for the clock the CPU runs at (table above: 255 or 239 at 144 MHz, 239 at 96 MHz); `0x9884` = 0; bit 0 of `0x9880`. PA2 must be a low output (O).
 
 Then the card, as the SD specification has it (G, M): commands 0, 8 (`1aa`), 55 + 41 until bit 31 of the reply, 2, 3, 9, 7, 16 (512), and 6 for high speed; divider 255 or 239 until then, then 5 or 2 at 144 MHz.
 
 **The argument of command 41** (F, M): `40ff8000` when the card answered command 8 with the pattern it was sent, `00ff8000` when it did not (a card from before the second version of the specification; send command 0 again
 first). Bit 30 says that the program knows cards that count in sectors, bits 23:15 name every voltage from 2.7 to 3.6 V. Bit 31 of the reply: the card is ready; bit 30: it counts in sectors. Command 55 before it takes the card's
-address in bits 31:16, which is 0 until command 3 has given one. Any pattern does for command 8: `155` is used too (F).
+address in bits 31:16, which is 0 until command 3 has given one. Any pattern does for command 8: `0x155` is used too (F).
 
 Divider 239 at 144 MHz, 600 kHz, over the 400 kHz of the specification, also works for identifying (F, in the cameras as sold).
 
 ## A command
 
-1. `0x9898` = number + `40`; `0x989c` = argument.
-2. Acknowledge bit 17. `0x988c` = `2000`.
+1. `0x9898` = number + `0x40`; `0x989c` = argument.
+2. Acknowledge bit 17. `0x988c` = `0x2000`.
 3. Write the kind of reply to `0x9884`: it goes.
 4. Wait for bit 17 of `0x9880`; read the reply in `0x989c`; acknowledge. Bit 19 set: no reply.
 
@@ -70,17 +70,17 @@ The other way round: the command first, then the data (F, M).
 
 1. Write the buffer's cache lines back ([cpu.md](cpu.md#caches-and-dma)). The buffer is at an address that is a multiple of 16 (F: data elsewhere is copied to such a buffer first).
 2. The command: 24 for one sector, 25 for many, with the sector as for reading; reply 1. Wait for bit 17 as for any command.
-3. `0x9890` = address, acknowledge bit 15, `0x9894` = 512, then set **bits 4 and 5** of `0x9884` (`30`): the sector goes. `0x9880` is not written here (F): its bit 1 is as the last step left it.
+3. `0x9890` = address, acknowledge bit 15, `0x9894` = 512, then set **bits 4 and 5** of `0x9884` (`0x30`): the sector goes. `0x9880` is not written here (F): its bit 1 is as the last step left it.
 4. Wait for bit 15 of `0x9880`, acknowledge. Bits 22:21 must read 2: the card took the sector. Anything else is an error.
 5. For each further sector of 25, steps 3 and 4 again. At the end command 12 (reply 5).
-6. Wait until the card has programmed: set bit 1 of `0x9880`, wait for bit 20, clear bit 1. Then command 13, with the card's address, until bits 12:9 of its reply are 4 (`reply & 1e00` = `800`): the card takes commands again.
+6. Wait until the card has programmed: set bit 1 of `0x9880`, wait for bit 20, clear bit 1. Then command 13, with the card's address, until bits 12:9 of its reply are 4 (`reply & 1e00` = `0x800`): the card takes commands again.
 
 Step 6 after each sector of 24, or once after the command 12 that ends a 25 (F does the second, and only when the next access is not the next sector of the same writing). The end of a long write may take 207 ms (M).
 With bit 4 alone in step 3 the controller waits for data from the card and bit 15 never comes; setting bit 1 of `0x9880` does not send anything.
 
 ### Bit 1 of `0x9880` during a transfer
 
-The set-up leaves bit 1 **set** (`42`). A reading clears it (step 1 there), and so does the end of step 6 here; the sending of step 3 does not touch it (F, all three). So a sector is sent with bit 1 clear when a reading or
+The set-up leaves bit 1 **set** (`0x42`). A reading clears it (step 1 there), and so does the end of step 6 here; the sending of step 3 does not touch it (F, all three). So a sector is sent with bit 1 clear when a reading or
 a wait came before it, as in every writing seen to work (M: in the code that writes on the camera, a reading or that wait always comes first), and with bit 1 still set when a program writes straight after the set-up. **Whether a sector goes
 with bit 1 set is not known** (?), nor whether a reading works with it set: to be on the known side, clear bit 1 before the first transfer.
 

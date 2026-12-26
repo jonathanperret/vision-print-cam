@@ -8,11 +8,11 @@ Vision "Print Camera", model 211646, a children's camera with a thermal printer.
 |---|---|---|
 | Chip | AppoTech / Buildwin JT5295, CPU at 144 MHz | [overview](../soc/overview.md) |
 | RAM | 4 MiB of PSRAM, in the chip's package or beside it | [ram](../soc/ram.md) |
-| Flash | 2 MiB SPI: Zbit ZB25VQ16 (`5e4015`) or Puya P25Q16H (`856015`) | M · [flash.md](flash.md) |
+| Flash | 2 MiB SPI: Zbit ZB25VQ16 (`5e4015`) or Puya P25Q16H (`0x856015`) | M · [flash.md](flash.md) |
 | Power management chip (PMIC) | on a serial bus of its own: supplies, clock with alarm, backlight | M F · [power.md](power.md) |
 | Screen | NV3030B, 240 x 320 | M · [screen.md](screen.md) |
 | Keys | seven, on one wire | M · [keys.md](keys.md) |
-| Image sensors | two, ID `39`, 640 x 480 | M · [sensors.md](sensors.md) |
+| Image sensors | two, ID `0x39`, 640 x 480 | M · [sensors.md](sensors.md) |
 | Printer | 384 dots, stepper motor | M · [printer.md](printer.md) |
 | Card slot | SD, one data line | M · [soc/sd.md](../soc/sd.md) |
 | Loudspeaker, microphone | on the chip's own audio codec, no pins | M · [soc/audio.md](../soc/audio.md) |

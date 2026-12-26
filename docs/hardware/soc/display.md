@@ -9,7 +9,7 @@ There are no tiles, sprites nor scroll registers, and no palette for the main pi
 
 ## From picture to panel
 
-**Main picture**: NV21, that is one byte of brightness (luma, Y) a pixel, then for each 2 x 2 pixels one byte V and one byte U, in a plane of its own. Widths and heights are even; both planes and the bytes from line to line (the stride, or pitch) are multiples of 32. No field for another format is known (F), and none of the bits 4, 5, 6, 11, 12, 19 and 21 of `0xc818` gives one (M). With `0xc81c` = 0 instead of `707` the colours are gone (M): their strength? Write `707`.
+**Main picture**: NV21, that is one byte of brightness (luma, Y) a pixel, then for each 2 x 2 pixels one byte V and one byte U, in a plane of its own. Widths and heights are even; both planes and the bytes from line to line (the stride, or pitch) are multiples of 32. No field for another format is known (F), and none of the bits 4, 5, 6, 11, 12, 19 and 21 of `0xc818` gives one (M). With `0xc81c` = 0 instead of `0x707` the colours are gone (M): their strength? Write `0x707`.
 
 Sending a frame, engines idle (M):
 
@@ -19,15 +19,15 @@ Sending a frame, engines idle (M):
 | 2 | to the panel, as [single bytes](#single-bytes): where the picture goes, then "write memory" as the **last** command; then the data line (PE2 on this camera) high, and left high until step 9 |
 | 3 | `0xa800` = 0, `0xc800` = 0; `0xa804` = `00809f00` (clears events); `0xc80c` = 0 |
 | 4 | `0xc810` = `0xc820` = (h − 1) << 16, w − 1; planes in `0xc828`, `0xc830`; line lengths / 4 in `0xc82c`, `0xc834` |
-| 5 | scaler, 1 to 1: `0xc920` = `0xc924` = `10000`; `0xc928` = `0xc92c` = (h − 1) << 16, w − 1, the same word as `0xc810` |
-| 6 | `0xc818` = `52081` |
-| 7 | `0xa840` w, `0xa844` h, `0xa848` w − 1, `0xa84c` h − 1, `0xa854` = 2 w h − 1; `0xa85c` = `02100008`; `0xa868` = `0xa86c` = 0 |
-| 8 | `0xa800` = `11`, `0xc800` = 3, `0xa800` = `13`: it goes |
+| 5 | scaler, 1 to 1: `0xc920` = `0xc924` = `0x10000`; `0xc928` = `0xc92c` = (h − 1) << 16, w − 1, the same word as `0xc810` |
+| 6 | `0xc818` = `0x52081` |
+| 7 | `0xa840` w, `0xa844` h, `0xa848` w − 1, `0xa84c` h − 1, `0xa854` = 2 w h − 1; `0xa85c` = `0x02100008`; `0xa868` = `0xa86c` = 0 |
+| 8 | `0xa800` = `0x11`, `0xc800` = 3, `0xa800` = `0x13`: it goes |
 | 9 | done when bits 31 and 3 of `0xa804` and bit 0 of `0xc80c` are all 1 |
-| 10 | then write 0 to `0xc80c`, and `00800800` to `0xa804` (it acknowledges event 3). Nothing else: `0xc800`, `0xc818` and the planes stay as they are, and the next frame starts again at step 1 |
+| 10 | then write 0 to `0xc80c`, and `0x00800800` to `0xa804` (it acknowledges event 3). Nothing else: `0xc800`, `0xc818` and the planes stay as they are, and the next frame starts again at step 1 |
 
 **The data line must be high when step 8 starts the frame, and "write memory" must be the last thing the panel was told.** The screen controller sends the frame's bytes and nothing else: the line that tells the panel a
-command from data is a pin of the program's, and stays as the program left it (F M, [below](#single-bytes)). Left low after the last command byte, every pixel byte is taken as a command, and a byte `01` among them is the panel's reset command (G). And a panel stops writing its
+command from data is a pin of the program's, and stays as the program left it (F M, [below](#single-bytes)). Left low after the last command byte, every pixel byte is taken as a command, and a byte `0x01` among them is the panel's reset command (G). And a panel stops writing its
 memory at the next command, whatever it is (G): a "display on" or any other command sent after "write memory" ends it, and the frame that follows goes nowhere. Send every other command before step 2.
 Seen in an emulator only, which does what its author believed: with one command sent after "write memory" no pixel of the frame reached the panel's memory.
 
@@ -88,15 +88,15 @@ What a tear-free picture needs, with neither the CPU nor a second buffer. Seen w
 
 | Register | Value | |
 |---|---|---|
-| panel | `36` = `00`, columns 0 to 239, lines 0 to 319 | its own order |
+| panel | `0x36` = `0x00`, columns 0 to 239, lines 0 to 319 | its own order |
 | `c810` | `013f00ef` | what goes out: (w − 1) << 16, h − 1 |
 | `c820` | `00ef013f` | **as in memory**: (h − 1) << 16, w − 1 |
 | `c824` | 0 | |
 | `c828`, `c830` | luma + 319, chroma + 319 | the last byte of the first line of each |
 | `c82c`, `c834` | bytes from line to line / 4 | as in memory |
-| `c920`, `c924` | `10000` | |
+| `c920`, `c924` | `0x10000` | |
 | `c928`, `c92c` | `013f00ef` | **turned**, as `c810` |
-| `c818` | `52481` | the usual `52081`, order 4 |
+| `c818` | `0x52481` | the usual `0x52081`, order 4 |
 | `a840`, `a844`, `a848`, `a84c`, `a854` | 240, 320, 239, 319, `257ff` | what goes out |
 
 It keeps up while the CPU reads, writes or copies the RAM as fast as it can (M, 30 pictures, no error). The rest as in the [table above](#from-picture-to-panel). With all three sizes as in memory only 240 of the 320 lines come, in wrong colours; with all three turned, stripes (M). **It slows the CPU's work on the memory down**: read across its lines, the picture keeps the RAM busy. While one goes out, turning 320 x 240 colour numbers into NV21 takes 12.5 ms in place of 8.4, and a game that sends every picture this way
@@ -125,7 +125,7 @@ What each way of sending takes from the CPU, in 512-byte pieces of work on the R
 | Palette | 256 words of plain memory at `0x50000` for overlay 0, at `0x50400` for overlay 1 | M |
 | A palette word | RGB565 in the low half; byte 2: how opaque (alpha), 0 clear to 31 | F M |
 | Packed data | runs, as the [run-length encoder](copy.md#run-length-encoder-at-0xd000) at `0xd000` writes them. A byte `ff` in the last place of a word marks a run, so colour 255 is not to be used there. The compositor unpacks them by itself, in any overlay | F M |
-| Options `0xc85c` | per overlay 16 bits, `2f` of them used; write 0. With `20` the overlay does not show; `08` and `0f` change nothing that was seen | F M, ? |
+| Options `0xc85c` | per overlay 16 bits, `2f` of them used; write 0. With `0x20` the overlay does not show; `0x08` and `0f` change nothing that was seen | F M, ? |
 | Alone, without the main picture | bit 0 of `0xc818` off: the overlay on black. Seen at 72 x 56, and over the **whole screen**, whole and upright: 320 x 240 landscape, and 240 x 320 in the panel's order after the rotation engine | M |
 | Time | none: a whole picture takes 11.8 ms with, without, or only an overlay | M |
 
@@ -151,9 +151,9 @@ What each way of sending takes from the CPU, in 512-byte pieces of work on the R
 
 The panel refreshes itself from its memory, and tells when it starts over by its tearing-effect (TE) line. A frame sent from that moment on, **in the panel's own order**, stays behind the refresh and shows no break. The [rotation engine](copy.md#rotation-engine) turns a landscape picture into that order in 1.3 ms, and the compositor's order 4 does it [while it sends](#a-landscape-picture-in-the-panels-order). There is no register with the line being refreshed: the event is all there is.
 
-1. `0xa800` = `31`, `0xc800` = 3; clear event 4 (`0xa804` = `00901000`).
+1. `0xa800` = `0x31`, `0xc800` = 3; clear event 4 (`0xa804` = `0x00901000`).
 2. Wait for bit 4 of `0xa804`, at most 40 ms.
-3. `0xa800` = `33`.
+3. `0xa800` = `0x33`.
 
 Or let the interrupt of event 4 (line 4) do step 3. On this camera an event comes every 19.04 ms (M), and a full frame takes 11.8.
 
@@ -170,15 +170,15 @@ In this order (M: the screen works after exactly this, on a camera whose pins we
 | Step | Write |
 |---|---|
 | 1 | clear bits 25 and 7 of `0x8840` |
-| 2 | the pins: `0x8348` bits 9:6 = 13. PC5–PC12 (mask `1fe0` of bank C) and PE1, PE2, PE4 (mask `16` of bank E): set in `0x8380`, outputs in `0x8040`, set in `0x8100`. PE3 (mask `8`): the same, as an input. PE2 is then still driven by the program through its level bit, bit 2 of `0x8010`, although its bit in `0x8110` is set like the others (F M) |
-| 3 | `0xa804` = `00809f00`; `0xa808` = 6; `0xa80c` = `44`; `0xa810` = `090000ff`; `0x887c` = `28` |
+| 2 | the pins: `0x8348` bits 9:6 = 13. PC5–PC12 (mask `1fe0` of bank C) and PE1, PE2, PE4 (mask `0x16` of bank E): set in `0x8380`, outputs in `0x8040`, set in `0x8100`. PE3 (mask `8`): the same, as an input. PE2 is then still driven by the program through its level bit, bit 2 of `0x8010`, although its bit in `0x8110` is set like the others (F M) |
+| 3 | `0xa804` = `00809f00`; `0xa808` = 6; `0xa80c` = `0x44`; `0xa810` = `090000ff`; `0x887c` = `0x28` |
 | 4 | `0xa814`, `0xa818`, … `0xa838` (ten registers), `0xa860`, `0xa864` = 0 |
-| 5 | `0xc804` = `f`; `0xc808`, `0xc80c`, `0xc814` = 0; `0xc81c` = `707`; `0xc824` = 0; `0xc838` = `4000`; `0xc83c`, `0xc840`, … `0xc878` (sixteen registers) = 0 |
+| 5 | `0xc804` = `f`; `0xc808`, `0xc80c`, `0xc814` = 0; `0xc81c` = `0x707`; `0xc824` = 0; `0xc838` = `0x4000`; `0xc83c`, `0xc840`, … `0xc878` (sixteen registers) = 0 |
 | 6 | the 40 filter words to `0xc880`, `0xc884`, … `0xc91c` |
-| 7 | `0xa800` = `11` |
+| 7 | `0xa800` = `0x11` |
 | 8 | the panel: its reset line, then its commands as single bytes ([../camera/screen.md](../camera/screen.md#set-up)) |
 
-The filter words: 0 to 15 and 24 to 39 are `40000000` and `00000000` by turns, beginning with `40000000`; 16 to 23 are
+The filter words: 0 to 15 and 24 to 39 are `0x40000000` and `0x00000000` by turns, beginning with `0x40000000`; 16 to 23 are
 
 ```
 00004000 ff083efb fc123af8 fa1e31f7 f82729f8 f7311efa f83a12fc fb3e08ff

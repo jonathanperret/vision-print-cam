@@ -22,7 +22,7 @@ Before it: the sensor powered and set, its clock running, its pins set up ([../c
 | Step | Write |
 |---|---|
 | 1 | open clock gate 27 of `0x8840`; `0xb000` = 0 |
-| 2 | `0xb000` = `286` (hexadecimal, as every value in code font) for this camera's sensors: type 3 (field 7:6 = 2), byte order 2 (9:8), polarities 1 and 1 (bits 2, 1) |
+| 2 | `0xb000` = `0x286` (hexadecimal, as every value in code font) for this camera's sensors: type 3 (field 7:6 = 2), byte order 2 (9:8), polarities 1 and 1 (bits 2, 1) |
 | 3 | `0xb01c` = `01df027f`: 480 lines and 640 columns, less one; `0xb014` = `8002f818` |
 | 4 | scaler: `0xb030` = 640 << 16, `0xb034` = 480 << 16 (the part to scale: end, start); bit 17 of `0xb004`; `0xb180` = h << 16, w, where **w and h are the width and height of the scaled picture** wanted in RAM (320 and 240 for a live view); `0xb184` = (640 << 16) / (w / 2), `0xb188` = (480 << 16) / (h / 2); 24 filter words from `0xb18c` |
 | 5 | `0xb068` = bytes from line to line (the stride); bit 22 of `0xb004` |

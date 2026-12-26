@@ -4,7 +4,7 @@ Five banks, A to E, of 16 pins; which of the 80 leave the chip's package is not 
 
 ## Registers of a bank
 
-At the address + 0, 4, 8, `c`, `10` for A to E. Bit n is pin n.
+At the address + 0, 4, 8, `c`, `0x10` for A to E. Bit n is pin n.
 
 | Address | Name here | 1 means | Known |
 |---|---|---|---|

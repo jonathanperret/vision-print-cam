@@ -22,10 +22,10 @@ The chip is started with the CPU on PLL1 at 144 MHz and PLL2 set. In this order,
 |---|---|---|
 | 1 | `0x8868`: bits 14:13 = 2; wait 20 turns | "turn": one turn of a waiting loop of five instructions; the CPU's clock at this point is not known |
 | 2 | `0x8868`: bits 27:23 = 8; then set bit 22; wait 500 turns | meaning unknown |
-| 3 | `0x880c` = `5500` | the watchdog, stopped: the waits below are long |
-| 4 | set bit 24 of `0x8848`; `0x9800` = `700`, `0x9808` = `3fff`, `0x9804` = 0, set bit 0 of `0x9800` | timer 0 counts the 32768 Hz oscillator; wait until `0x9804` is above 16 to know that it runs |
-| 5 | `0x885c` = `112a8800`, `0x8858` = `1123` | PLL1, 144 MHz |
-| 6 | `0x8864` = `0bebc200`, `0x8860` = `1623` | PLL2 |
+| 3 | `0x880c` = `0x5500` | the watchdog, stopped: the waits below are long |
+| 4 | set bit 24 of `0x8848`; `0x9800` = `0x700`, `0x9808` = `3fff`, `0x9804` = 0, set bit 0 of `0x9800` | timer 0 counts the 32768 Hz oscillator; wait until `0x9804` is above 16 to know that it runs |
+| 5 | `0x885c` = `112a8800`, `0x8858` = `0x1123` | PLL1, 144 MHz |
+| 6 | `0x8864` = `0bebc200`, `0x8860` = `0x1623` | PLL2 |
 | 7 | low byte of `0x884c` = 1; set bits 1:0 of `0x8848`; wait 500 turns | the CPU is on PLL1 from here (I) |
 
 If the oscillator of step 4 does not run, that code takes another way (an oscillator in the PMIC, other PLL values); it is not described here, and this camera is not known to
@@ -51,18 +51,18 @@ A turn of the waiting loop takes about 8 cycles, 56 ns at 144 MHz (I, by [the ti
 
 | Register | Value | | Register | Value |
 |---|---|---|---|---|
-| `f804` | `80000001` | | `f858` | `0008000b` |
+| `f804` | `0x80000001` | | `f858` | `0008000b` |
 | `f828` | `0140752b` | | `f85c` | `0103000c` |
-| `f82c` | `00000191` | | `f864` | `80030d40` |
-| `f830` | `0000024b` | | `f83c` | `00008019` |
+| `f82c` | `0x00000191` | | `f864` | `80030d40` |
+| `f830` | `0000024b` | | `f83c` | `0x00008019` |
 | `f834` | `00030d40` | | `f810` | `000f0003` |
 | `f838` | `000186a0` | | `f884` | `0000408a` |
-| `f868` | `00007536` | | `f880` | `01070007` |
-| `f86c` | `00000010` | | `f8a4` | `00000000` |
-| `f870` | `00007534` | | `f890` | `000000c9` |
-| `f874` | `000186a6` | | `f894` | `00000005` |
-| `f878` | `00000010` | | `f800` | `00000001`, last: it starts |
-| `f87c` | `00007534` | | | |
+| `f868` | `0x00007536` | | `f880` | `0x01070007` |
+| `f86c` | `0x00000010` | | `f8a4` | `0x00000000` |
+| `f870` | `0x00007534` | | `f890` | `000000c9` |
+| `f874` | `000186a6` | | `f894` | `0x00000005` |
+| `f878` | `0x00000010` | | `f800` | `0x00000001`, last: it starts |
+| `f87c` | `0x00007534` | | | |
 
 (Down the left column, then down the right one.) If step 5 does not give those answers the chip is not the one these values are for: do the controller's steps again from 1 with
 another set. The one other set known that can be told to have worked is for 8 MiB; it is in the notes, since no camera is known to have that chip.
@@ -75,7 +75,7 @@ to be tried by hand, writing a pattern through the RAM and reading it back for e
 - **While the CPU's clock is changed the PSRAM does not answer**: the code that changes it, and its stack, must be in the cache or on chip
   ([clocks-power.md](clocks-power.md#pll1-the-cpus-clock)).
 - Do not write these registers from code that runs in the PSRAM.
-- A restart of the chip (watchdog, `39` to `0x880c`, reset button) starts everything over: the PSRAM has to be started again, and what it held should not be relied on.
+- A restart of the chip (watchdog, `0x39` to `0x880c`, reset button) starts everything over: the PSRAM has to be started again, and what it held should not be relied on.
 - Whether its contents last through a restart with the power kept, and for how long without, is not known. They are lost at power-off.
 
 **Sources.** [The code these writes were read in, with its other sets of values](../../../re/bootstrap.md).

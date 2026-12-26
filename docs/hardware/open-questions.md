@@ -10,7 +10,7 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | What are the registers at power-on, before any program? | only what the ROM leaves, by its code | Camera: a program in the flash that copies them before it writes any; needs the owner's word for the flash. Partly: by entering the ROM's start-up from a program and stopping it with a timer |
 | How long do an interrupt's entry and exit take while the capture, sound or the card use the RAM, or through vector `0x80`? | idle and with the screen: [interrupts](soc/interrupts.md) | Camera: timer 1 interrupt that reads its own count, with each peripheral running |
 | What do the PSRAM's bandwidth and its order of access (`0x92a4`…) allow? | each user has a priority | Camera: a copy loop timed with each peripheral on, then with the fields changed |
-| Are the factory words (probably eFuse) the same on two cameras? | how the ROM reads them; one camera has `00000000`, `00000043`, `ce000000` ([clocks-power](soc/clocks-power.md)) | Another camera: read `0x4fa4` (XOR `5e0651f1`), `0x4fa8`, `0x4fac` before anything overwrites them |
+| Are the factory words (probably eFuse) the same on two cameras? | how the ROM reads them; one camera has `0x00000000`, `0x00000043`, `ce000000` ([clocks-power](soc/clocks-power.md)) | Another camera: read `0x4fa4` (XOR `5e0651f1`), `0x4fa8`, `0x4fac` before anything overwrites them |
 | Does the BootROM start from the card if the flash holds no valid header? | by its code, yes, third in order; with a valid flash it does not | Camera with a flash that can be lost, or one whose flash select is held off |
 | Does a program stored scrambled start (header flags 7 and 1), from the flash and from a card? | from the flash the ROM's code does it ([boot](soc/boot.md#the-header)); from a card it cannot, since the key does not change a card's data (M) | Camera with a flash that can be lost: a scrambled image |
 | How is the CRC-16 of a loaded program computed (`0x9260`)? | the ROM compares it only if the header asks | Camera: read `0x9260` after reads of known data with bit 4 of `0x9000` set, and fit a polynomial |
@@ -28,7 +28,7 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | What are the clock gates, resets and dividers without a name? | [clocks-power](soc/clocks-power.md) | Camera: close one clock gate at a time and look at which peripheral stops |
 | Are the bits of `0x8840` and `0x8844` clock gates, or plain enable bits? | taken to be clock gates, by how the code uses them and where they stand ([clocks-power](soc/clocks-power.md#clock-gates)); nothing measured | Camera, three tests. Set timer 1's bit while it counts, wait by timer 0, clear it: a timer whose clock was stopped has held its count and goes on from there. Write a register of the peripheral with the bit set, and read it back, then and after clearing the bit. Measure the current with the bits set and cleared |
 | How long are the watchdog's settings on this camera? | from other cameras | Camera: start it, read the clock of the PMIC before and after the reset |
-| What voltages do the levels of the supply outputs and of the PMIC give? What are PMIC registers `42`, `44`, `5a` and bit 0 of `54`? | the values that work | An open camera and a voltmeter |
+| What voltages do the levels of the supply outputs and of the PMIC give? What are PMIC registers `0x42`, `0x44`, `5a` and bit 0 of `0x54`? | the values that work | An open camera and a voltmeter |
 | Is the alarm still marked pending after it turned the camera on? | it turns the camera on; the bit is seen with the camera on | Camera: a program in the flash that shows bit 1 of `0x88e0` as it finds it |
 | How good is the clock, how long does it last without battery? | it goes on through power-offs | Set it, compare after a week |
 | Does the battery's level read right? By how much should a low battery lengthen the printer's pulses? | the arithmetic, read in code; not run on a camera | Camera: compare with a voltmeter over a discharge |
@@ -52,11 +52,11 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 
 | Question | What is known | Test |
 |---|---|---|
-| What are the options of an overlay, `0xc85c`? | `20` hides it, `08` and `0f` change nothing seen: [display](soc/display.md#0xc818-parts-on) | none planned |
+| What are the options of an overlay, `0xc85c`? | `0x20` hides it, `0x08` and `0f` change nothing seen: [display](soc/display.md#0xc818-parts-on) | none planned |
 | How is the **scaler** turned on? | at every ratio tried the picture kept its own size: [display](soc/display.md#the-scaler) | Camera: `0xc820` as in memory and a reduction, looked at. No code is known that asks for more than 1 to 1 |
 | Does the compositor (display layers) take other formats than NV21? | no field for one is known, and the seven unexplained bits tried give none; overlays have 8 bits and a palette | none planned |
 | In which order do the two bytes of a pixel go when sent as single bytes? | high byte first by the datasheet | Camera: a few pixels after `2c`, looked at |
-| Which line is the panel refreshing? Where is the panel's read line? | only the start of a refresh is known. Command `45` returns the line (G), but no known pin is the read line: [screen](camera/screen.md#reading-back) | An open camera: follow the track of the panel's read line. Till then the time since the event stands for it |
+| Which line is the panel refreshing? Where is the panel's read line? | only the start of a refresh is known. Command `0x45` returns the line (G), but no known pin is the read line: [screen](camera/screen.md#reading-back) | An open camera: follow the track of the panel's read line. Till then the time since the event stands for it |
 | How far can the screen's bus clock go? | divider 11 works | Camera: smaller values of `0x887c`, look at the picture |
 | Has the backlight steps? | on and off | Camera: PWM by the program on the PMIC's bit, look for flicker |
 

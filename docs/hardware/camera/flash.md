@@ -6,13 +6,13 @@
 | | |
 |---|---|
 | Chip | Zbit ZB25VQ16, identity `5e 40 15`; other cameras of the same model have a Puya P25Q16H, `85 60 15` (M: both read from cameras). Same size and commands |
-| Size | `200000` bytes; addresses of three bytes |
+| Size | `0x200000` bytes; addresses of three bytes |
 | Erased state | all bits 1 (`ff`). Programming can only clear bits; setting one needs an erase |
 | Erase | by sectors of 4 KiB, blocks of 64 KiB, or the whole chip |
 | Program | by pages of 256 bytes: one command must not cross a multiple of 256 |
 | Pins | clock and data PA8, PA11; chip select PA10, low to select ([board.md](board.md#pin-table)) |
 
-The size and the page are the public data sheets' (G); the identity says 2 MiB by its last byte, `15`.
+The size and the page are the public data sheets' (G); the identity says 2 MiB by its last byte, `0x15`.
 
 ## Commands
 
@@ -21,16 +21,16 @@ Each is one run from chip select low to chip select high: the command byte, then
 | Byte | Command | Then | Known |
 |---|---|---|---|
 | `9f` | identity (JEDEC ID) | read 3 bytes | M |
-| `03` | read | 3 address bytes, highest first; read as many bytes as wanted | M |
-| `05` | status | read 1 byte: bit 0 busy, bit 1 writes allowed | M |
-| `35` | second status | read 1 byte | M |
-| `06` | allow a write | nothing. Needed before each erase or program; the chip forgets it after one | M |
-| `02` | program | 3 address bytes, then 1 to 256 bytes within one page | M |
-| `20` | erase 4 KiB | 3 address bytes | M |
+| `0x03` | read | 3 address bytes, highest first; read as many bytes as wanted | M |
+| `0x05` | status | read 1 byte: bit 0 busy, bit 1 writes allowed | M |
+| `0x35` | second status | read 1 byte | M |
+| `0x06` | allow a write | nothing. Needed before each erase or program; the chip forgets it after one | M |
+| `0x02` | program | 3 address bytes, then 1 to 256 bytes within one page | M |
+| `0x20` | erase 4 KiB | 3 address bytes | M |
 | `d8` | erase 64 KiB | 3 address bytes | F, G |
 | `c7` | erase all | nothing | F, G |
 
-**To change a sector**: `06`; check bit 1 of the status; `20` with its address; read the status until bit 0 is 0 (tens of milliseconds; give it a second at least). Then for each page: `06`, `02` with address and bytes, wait for bit 0.
+**To change a sector**: `0x06`; check bit 1 of the status; `0x20` with its address; read the status until bit 0 is 0 (tens of milliseconds; give it a second at least). Then for each page: `0x06`, `0x02` with address and bytes, wait for bit 0.
 Read back and compare. 86 sectors erased, programmed and read back took 6.7 s (M). Bits can be cleared without an erase: four bytes were changed that way, and 16 test pages (M).
 
 **Nothing here should make anyone write the flash of a camera without its owner's word.** Keep a full read-out first. A power cut or a mistake in the first sectors leaves a camera that starts nothing, and whose
