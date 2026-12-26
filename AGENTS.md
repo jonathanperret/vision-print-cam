@@ -16,10 +16,10 @@ day, go in [docs/history](docs/history/README.md), in the file named after the f
   The stock firmware itself does write its settings sector, `0x1f8000`.
 - **Never put a file named `DestBin.bin` in a card's root folder**: the stock firmware would erase the whole flash at power-on and
   program the file in its place, with no check (`re/stock-updater.md`).
-- **Launching on the camera** (`ramlaunch.py`) and unmounting its card first: no need to ask while the owner's broker (`tools/camusb.py`) is
+- **Launching on the camera** (`cargo vpc launch`) and unmounting its card first: no need to ask while the owner's broker (`cargo vpc broker`) is
   running (owner). If it is not running, ask. This covers RAM launches only, never a flash write.
 - **One session at a time has the camera** (several work here at once). Before any USB contact with it, the disk of its card included, run `python3 tools/camclaim.py`: if another
-  session has it, write to that session and wait; never launch over it. `ramlaunch.py` takes the claim itself (`--who "SESSION" --what "WHAT FOR"`) and refuses otherwise. Renew it while the
+  session has it, write to that session and wait; never launch over it. `cargo vpc launch` takes the claim itself (`--who "SESSION" --what "WHAT FOR"`) and refuses otherwise. Renew it while the
   owner is still testing (`camclaim.py take`), and give it back as soon as you are done (`camclaim.py done "SESSION"`). What the owner says goes first.
   If another has it, stand in the queue (`camclaim.py wait "SESSION" "WHAT FOR" [MINUTES]`), and when you give it back write to the next one.
   Be ready when your turn comes (owner): programs built and passed in the emulator, commands in a script, the owner's steps written. Camera time is for the camera:
@@ -58,7 +58,7 @@ day, go in [docs/history](docs/history/README.md), in the file named after the f
   four-byte switch over stock code took without an erase, as did 16 test pages.
 - With our application in the flash the camera is no longer in stock mode after a restart. On BACK held at power-on the starter goes to the USB loader
   in the emulator; on the camera that very likely fails (`re/cold-start.md`: the loader's stack; the starter in the cameras does not have the correction).
-  From the application itself `ramlaunch.py` works; not from the build of the camera given away, which does not reach the loader.
+  From the application itself `cargo vpc launch` works; not from the build of the camera given away, which does not reach the loader.
   M held gives the stock firmware (camera), **if POWER is let go early**: with both held until the menu shows, it is ours that starts.
 - The BootROM does not start from the card while the flash is valid (tried on the camera, by a restart and by a power-on).
 
@@ -99,15 +99,16 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
 | No usable card | `1908:3282` "GENERAL - AUDIO" | Webcam and microphone only: no way in from a normal computer |
 | With a card it accepts | `0219:3280` "GENERAL - AUDIO" | Mass storage; accepts the vendor SCSI command `0xDA`. A 2 GB FAT32 card works, a 64 GB exFAT one did not |
 | After `0xDA` | `1908:3319` "BLDR v1.00" | BootROM loader, screen black. Resets itself a few seconds after the last USB traffic |
-| Our image running | `1908:3319` "JT5295 SDK Debug" | `tools/apxd.py`, no root |
+| Our image running | `1908:3319` "JT5295 SDK Debug" | `cargo vpc apxd`, no root |
 
-1. The owner starts the root broker once per work session: `sudo .venv/bin/python tools/camusb.py`. The other tools then run
+1. The owner starts the root broker once per work session: `cargo vpc broker` (asks for sudo). The other tools then run
    without sudo. It passes any SCSI command to those USB ids; it does not protect the flash.
-2. Unmount the card, then `.venv/bin/python tools/ramlaunch.py DIR/build/NAME.elf` (`--dry-run` opens no USB).
+2. Unmount the card, then `cargo vpc launch DIR/build/NAME.elf --who "SESSION" --what "WHAT FOR"` (`--dry-run` opens no USB).
    It uploads what is in the file and starts it, nothing else.
    It works from stock mode, from a running image of ours, or from the loader.
-3. `tools/apxd.py`: `info`, `logs`, `follow`, `keys [seconds]`, `read ADDR LENGTH [FILE]` (memory, hex), `call ADDR|FILE [VALUE...]` (runs a routine in the middle of any program of ours, one sent along
-   included, and prints its r11; a program that hangs does not answer), `reboot`.
+3. `cargo vpc apxd`: `info`, `logs`, `follow`, `keys [seconds]`, `read ADDR LENGTH [FILE]` (memory, hex), `reboot`.
+   In Python only, `.venv/bin/python tools/apxd.py`: `call ADDR|FILE [VALUE...]` (runs a routine in the middle of any program of ours, one sent along
+   included, and prints its r11; a program that hangs does not answer).
    `tools/camtest.py --who SESSION stay`: restarts the camera into the application's menu, not into `APPS/autostart.elf`.
 
 Do not ask the loader for a USB string it lacks (string 3 passes its check but has no entry in its table: `docs/hardware/soc/bootrom.md`). The broker's `seen` does not
@@ -144,13 +145,13 @@ What ran on the real camera, when and with which build: [docs/history](docs/hist
 
 | Path | What |
 |---|---|
-| `CAMERA-TESTS.md` | Tests still to run on the camera, their precautions, and what to do when something goes wrong |
+| `CAMERA-TESTS.md` | Tests to run on the camera, their precautions, and what to do when something goes wrong |
 | `docs/history/` | What was tried, measured and decided, by folder; `AGENTS-2026-12-26.md` and `HISTORY.md` there are longer, older versions of this file; `rust/` the study of Rust on this CPU. Not instructions |
 | **Host tools** `tools/` | `program_file.py` makes and shows program files, and puts in their picture for the launcher (`thumbnail.png` in the program's folder); `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camtest.py` runs a test on it from the computer (keys, log, pictures of the screen; any program of ours); `campage.py` the owner's page (the session that has the camera can show its test in detail there: HTML in `run/camera-detail.html`); `gaugetest.py` presses keys over USB, by changing the key table in the program's RAM, and measures the POWER gauge, nobody at the camera; `camput.py` puts files on the card of a camera that stays plugged in, while a program that offers it runs (`camera-app`); `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`) |
 | `emu/` | The emulator, native and in a web page. `vpcemu FILE.elf` for our programs; with no program it boots the flash, the stock firmware by default. No special cases for one program (owner). Its README lists the options, and what is measured, inferred or **invented** |
 | `rust-sdk/jt5295/` | The drivers and the start-up code, one file for each peripheral; `examples/` tries each alone (emulator only) |
 | `rust-sdk/fat/` | FAT12/16/32 and exFAT: read, write, format. Tested on the computer against a model, damaged volumes, power cuts and macOS's own tools; on the camera with FAT32 only |
-| `tools/vpc/`, `tools/usb/` | `cargo vpc`; the USB tools in Rust (`launch`, `broker`, `apxd`, `camdump`, `claim`), which **have not talked to a camera yet**: until they have, the Python ones are the ones to use |
+| `tools/vpc/`, `tools/usb/` | `cargo vpc`; the USB tools in Rust (`launch`, `broker`, `apxd`, `camdump`, `claim`), the ones to use. In Python only: `apxd.py call`, and the queue and the owner's page of `camclaim.py` (both see the same claim) |
 | `dumps/` | `stock-flash.bin` (the restore image, sha256 `10a80f9b…987c`; original in `~/Backups/print-camera-211646/`) and `bootrom.bin` |
 | **Rust** `rust-sdk/` | The drivers, libraries and programs. How Rust is compiled for this CPU: `tools/vpc/README.md` |
 | `rust-sdk/apx/` | Our Rust library, on `jt5295` and `fat`: screen, keys (several at once: `multikeys`), sensors, printer, card, flash (read only), USB disk and webcam, JPEG both ways (`jpeg`), the microphone (`mic`) and AVI video (`avi`: recorder and player); tested by `media` in `devices`. Sensors: feature `camera` (`sensor` for a program with its own buffers). Printer: `printhead.rs`, feature `printer`. `apx.ld`: the one linker script of all the programs but the launcher (memory map at its top); `tools/`: checks of what is printed |
@@ -179,7 +180,6 @@ What ran on the real camera, when and with which build: [docs/history](docs/hist
 
 ## Not done
 
-- Trying everything on the camera with the present drivers: list in `CAMERA-TESTS.md`.
 - Putting the stock firmware back on a real camera.
 - Whether the stock firmware can print a JPEG it did not take; what PE15 is (not the sensors, not the printer).
 - Seen once, unexplained: after an image was sent back to the loader, the loader stayed for more than 4 s instead of resetting.

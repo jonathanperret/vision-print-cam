@@ -1,7 +1,7 @@
 # camera-app: the camera's own application, in Rust
 
 The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher or over USB
-(`tools/ramlaunch.py rust-sdk/camera-app/build/camera.elf`).
+(`cargo vpc launch rust-sdk/camera-app/build/camera.elf --who me --what "to try it"`).
 
 | Where | Keys |
 |---|---|

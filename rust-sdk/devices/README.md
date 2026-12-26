@@ -28,7 +28,7 @@ On the BACK page:
   from the sensor's registers, on that scale, with the camera's pictures a second, for 5 s in AUTO and 2 s otherwise. The choice
   is kept over a change of lens and over leaving the webcam. M says which lens for 2 s. 
 
-While either runs the debug link of `tools/apxd.py` is gone; it comes back afterwards.
+While either runs the debug link of `cargo vpc apxd` is gone; it comes back afterwards.
 
 ## The media test program
 

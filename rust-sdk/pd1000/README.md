@@ -38,7 +38,7 @@ never the being itself: that is on the receipt only.
 
 ```sh
 cargo vpc build pd1000                                     # build/pd1000.elf, also in Git
-.venv/bin/python tools/ramlaunch.py rust-sdk/pd1000/build/pd1000.elf
+cargo vpc launch rust-sdk/pd1000/build/pd1000.elf --who me --what "to play"
 ```
 
 `./run_emu_checks.sh` plays a game in the emulator. In the emulator's web page (`?prog=pd1000`) the buttons under the camera choose what
