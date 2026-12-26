@@ -53,13 +53,20 @@ impl Image {
         Image { sectors: self.sectors, pages: self.pages.clone(), ..Image::default() }
     }
     pub fn save(&self, path: &std::path::Path) {
+        self.save_part(path, 0, self.sectors);
+    }
+    /// Some of the sectors, as a file of their own. What was never written stays a hole in it.
+    pub fn save_part(&self, path: &std::path::Path, start: u32, sectors: u32) {
         use std::os::unix::fs::FileExt;
         let f = std::fs::File::create(path).unwrap();
-        f.set_len(self.sectors as u64 * 512).unwrap();
+        let (start, end) = (start as u64 * 512, (start + sectors) as u64 * 512);
+        f.set_len(end - start).unwrap();
         for (n, p) in &self.pages {
             let at = *n as u64 * 65536;
-            let len = 65536.min(self.sectors as u64 * 512 - at) as usize;
-            f.write_all_at(&p[..len], at).unwrap();
+            let (from, to) = (at.max(start), (at + 65536).min(end));
+            if from < to {
+                f.write_all_at(&p[(from - at) as usize..(to - at) as usize], from - start).unwrap();
+            }
         }
     }
     pub fn load(path: &std::path::Path) -> Image {

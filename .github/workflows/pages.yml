@@ -54,10 +54,7 @@ jobs:
           key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/vpc/src/setup.rs') }}
 
       - name: Tools
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q libgmp10 libmpfr6 libmpc3 libisl23 libzstd1
-          cargo vpc setup
+        run: cargo vpc setup      # the libraries it needs (README.md, "On Linux") are on GitHub's machines already
 
       - name: Build the programs
         run: |

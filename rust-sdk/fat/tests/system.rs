@@ -1,5 +1,6 @@
-//! With the computer's own tools and drivers, macOS's or Linux's: volumes it makes, uses and checks. Only on image files. Linux needs dosfstools,
-//! exfatprogs and `sudo` without a password; where they are missing the tests pass without testing, but on GitHub.
+//! With the computer's own tools: volumes they make, use and check. Only on image files, and nothing needs root. macOS's driver mounts them;
+//! on Linux mtools reads and writes the FAT ones in its place, and exFAT volumes are only made and checked. Linux needs dosfstools, exfatprogs
+//! and mtools; without them the tests pass without testing, but on GitHub.
 #![cfg(any(target_os = "macos", target_os = "linux"))]
 mod common;
 use common::{play::play, *};
@@ -7,6 +8,7 @@ use fat::{Entry, Mode};
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+#[cfg(target_os = "macos")]
 fn run(program: &str, args: &[&str]) -> (bool, String) {
     let o = Command::new(program).args(args).output().unwrap();
     (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr)))
@@ -35,9 +37,7 @@ fn partition(i: &Image) -> (u32, u32, u32) {
 
 /// fsck of the volume, in its partition if `part`.
 fn fsck(folder: &Folder, i: &Image, kind: Kind, part: bool) {
-    let path = folder.0.join("checked.img");
-    i.save(&path);
-    let (ok, out) = system::fsck(&path, kind, part.then(|| partition(i)));
+    let (ok, out) = system::fsck(&folder.0.join("checked.img"), i, kind, part.then(|| partition(i)));
     println!("{out}");
     let complaint = ["FIXED", "FIX", "Lost", "lost", "incorrect", "Invalid", "invalid", "corrupt", "truncat", "mismatch", "wrong"].iter().any(|w| out.contains(w));
     assert!(ok && !complaint, "{kind:?}: {out}");
@@ -91,11 +91,18 @@ mod system {
     pub fn ready() -> bool {
         true
     }
+    pub fn reads(_: Kind) -> bool {
+        true
+    }
+    pub fn shown(name: &str) -> &str {
+        name
+    }
     pub fn mount(image: &Path, at: &Path, _: Kind, _: Option<(u32, u32, u32)>) -> Attached {
         Attached::new(image, Some(at))
     }
-    pub fn fsck(image: &Path, kind: Kind, part: Option<(u32, u32, u32)>) -> (bool, String) {
-        let a = Attached::new(image, None);
+    pub fn fsck(file: &Path, i: &Image, kind: Kind, part: Option<(u32, u32, u32)>) -> (bool, String) {
+        i.save(file);
+        let a = Attached::new(file, None);
         let node = part.map_or(a.raw(), |(n, ..)| format!("{}s{n}", a.raw()));
         run(if kind == Kind::ExFat { "/sbin/fsck_exfat" } else { "/sbin/fsck_msdos" }, &["-n", &node])
     }
@@ -121,81 +128,75 @@ mod system {
 mod system {
     use super::*;
 
-    fn root(args: &[&str]) -> (bool, String) {
-        run("sudo", &[&["-n"], args].concat())
+    fn run(tool: &str, args: &[&str]) -> (bool, String) {
+        // the folders of a user's own path may not have fsck; the times on a card are local ones, taken for UTC here
+        let path = format!("{}:/usr/sbin:/sbin", std::env::var("PATH").unwrap_or_default());
+        let settings = [("PATH", path.as_str()), ("TZ", "UTC"), ("LC_ALL", "C.UTF-8"), ("MTOOLS_SKIP_CHECK", "1")];
+        match Command::new("env").args(settings.map(|(name, value)| format!("{name}={value}"))).arg(tool).args(args).output() {
+            Ok(o) => (o.status.success(), format!("{}{}", String::from_utf8_lossy(&o.stdout), String::from_utf8_lossy(&o.stderr))),
+            Err(e) => (false, e.to_string()),
+        }
     }
     pub fn ready() -> bool {
-        let found = |tool: &str| Command::new(tool).arg("--help").output().is_ok();
-        let missing = if !["/sbin/mkfs.fat", "/sbin/fsck.fat", "/sbin/mkfs.exfat", "/sbin/fsck.exfat"].into_iter().all(found) {
-            "dosfstools or exfatprogs"
-        } else if !found("sudo") || !root(&["true"]).0 {
-            "sudo without a password"
-        } else {
-            return true;
-        };
-        assert!(std::env::var_os("CI").is_none(), "missing: {missing}");
-        println!("NOT TESTED, missing: {missing}");
-        false
+        let missing: Vec<_> = ["mkfs.fat", "fsck.fat", "mkfs.exfat", "fsck.exfat", "mcopy"].into_iter().filter(|t| !run("sh", &["-c", &format!("command -v {t}")]).0).collect();
+        assert!(missing.is_empty() || std::env::var_os("CI").is_none(), "missing: {missing:?}");
+        if !missing.is_empty() {
+            println!("NOT TESTED, missing: {missing:?}");
+        }
+        missing.is_empty()
+    }
+    pub fn reads(kind: Kind) -> bool {
+        kind != Kind::ExFat
+    }
+    /// A name as mtools gives it: `_` for each half of a character beyond the first 65536, such as an emoji.
+    pub fn shown(name: &str) -> String {
+        name.chars().map(|c| if c.len_utf16() == 2 { "__".to_string() } else { c.to_string() }).collect()
     }
 
-    /// The image, or its partition, as a loop device.
-    struct Device(String);
-    impl Device {
-        fn new(image: &Path, part: Option<(u32, u32, u32)>) -> Device {
-            let (_, start, sectors) = part.unwrap_or((0, 0, 0));
-            let (start, size) = (format!("--offset={}", start as u64 * 512), format!("--sizelimit={}", sectors as u64 * 512));
-            // (a size of 0: to the end)
-            let (ok, out) = root(&["losetup", &start, &size, "--show", "-f", image.to_str().unwrap()]);
-            assert!(ok, "{out}");
-            Device(out.trim().to_string())
-        }
+    /// What the volume holds, copied to a folder; a new folder made there is copied to the volume in the end.
+    pub struct Copied {
+        volume: String,
+        at: PathBuf,
+        old: Vec<std::ffi::OsString>,
     }
-    impl Drop for Device {
-        fn drop(&mut self) {
-            let (ok, out) = root(&["losetup", "-d", &self.0]);
-            if !ok {
-                println!("{} is still attached: {out}", self.0);
-            }
-        }
+    fn names(at: &Path) -> Vec<std::ffi::OsString> {
+        std::fs::read_dir(at).unwrap().map(|e| e.unwrap().file_name()).collect()
     }
-    pub struct Mounted(PathBuf, #[allow(dead_code)] Device);
-    impl Drop for Mounted {
-        fn drop(&mut self) {
-            let (ok, out) = root(&["umount", self.0.to_str().unwrap()]);
-            if !ok {
-                println!("{:?} is still mounted: {out}", self.0);
-            }
-        }
-    }
-    pub fn mount(image: &Path, at: &Path, kind: Kind, part: Option<(u32, u32, u32)>) -> Mounted {
-        let device = Device::new(image, part);
-        let owner = std::fs::metadata(at).unwrap();
-        let owner = { use std::os::unix::fs::MetadataExt; format!("uid={},gid={}", owner.uid(), owner.gid()) };
-        // The times on a card are local ones: taken for UTC here, and shown so by `modified`.
-        let (name, options) = if kind == Kind::ExFat { ("exfat", format!("{owner},iocharset=utf8,time_offset=0")) } else { ("vfat", format!("{owner},utf8=1,tz=UTC")) };
-        let (ok, out) = root(&["mount", "-t", name, "-o", &options, &device.0, at.to_str().unwrap()]);
+    pub fn mount(image: &Path, at: &Path, _: Kind, part: Option<(u32, u32, u32)>) -> Copied {
+        let _ = std::fs::remove_dir_all(at);
+        std::fs::create_dir_all(at).unwrap();
+        let volume = format!("{}@@{}", image.display(), part.map_or(0, |(_, start, _)| start as u64 * 512));
+        let (ok, out) = run("mcopy", &["-s", "-m", "-n", "-i", &volume, "::*", at.to_str().unwrap()]);
         assert!(ok, "{out}");
-        Mounted(at.to_path_buf(), device)
+        Copied { volume, at: at.to_path_buf(), old: names(at) }
     }
-    pub fn fsck(image: &Path, kind: Kind, part: Option<(u32, u32, u32)>) -> (bool, String) {
-        let device = Device::new(image, part);
-        root(&[if kind == Kind::ExFat { "/sbin/fsck.exfat" } else { "/sbin/fsck.fat" }, "-n", &device.0])
+    impl Drop for Copied {
+        fn drop(&mut self) {
+            for name in names(&self.at).into_iter().filter(|n| !self.old.contains(n)) {
+                let (ok, out) = run("mcopy", &["-s", "-m", "-i", &self.volume, self.at.join(name).to_str().unwrap(), "::"]);
+                assert!(ok || std::thread::panicking(), "{out}");
+            }
+        }
+    }
+    pub fn fsck(file: &Path, i: &Image, kind: Kind, part: Option<(u32, u32, u32)>) -> (bool, String) {
+        let (_, start, sectors) = part.unwrap_or((0, 0, i.sectors));
+        i.save_part(file, start, sectors);
+        run(if kind == Kind::ExFat { "fsck.exfat" } else { "fsck.fat" }, &["-n", file.to_str().unwrap()])
     }
     pub fn make(image: &Path, tool: &[&str]) {
-        let device = Device::new(image, None);
-        let (ok, out) = root(&[tool, &[&device.0]].concat());
+        let (ok, out) = run(tool[0], &[&tool[1..], &[image.to_str().unwrap()]].concat());
         assert!(ok, "{out}");
     }
     pub fn modified(file: &Path) -> String {
-        run("env", &["TZ=UTC", "stat", "-c", "%y", file.to_str().unwrap()]).1.chars().take(19).collect()
+        run("stat", &["-c", "%y", file.to_str().unwrap()]).1.chars().take(19).collect()
     }
 
     pub const NEW: [(Kind, u32, &[&str]); 5] = [
-        (Kind::Fat12, 8 << 11, &["/sbin/mkfs.fat", "-F", "12", "-n", "TEST"]),
-        (Kind::Fat16, 64 << 11, &["/sbin/mkfs.fat", "-F", "16", "-n", "TEST"]),
-        (Kind::Fat32, 64 << 11, &["/sbin/mkfs.fat", "-F", "32", "-s", "1", "-n", "TEST"]),
-        (Kind::ExFat, 32 << 11, &["/sbin/mkfs.exfat", "-L", "TEST"]),
-        (Kind::ExFat, 200 << 11, &["/sbin/mkfs.exfat", "-c", "128K"]),
+        (Kind::Fat12, 8 << 11, &["mkfs.fat", "-F", "12", "-n", "TEST"]),
+        (Kind::Fat16, 64 << 11, &["mkfs.fat", "-F", "16", "-n", "TEST"]),
+        (Kind::Fat32, 64 << 11, &["mkfs.fat", "-F", "32", "-s", "1", "-n", "TEST"]),
+        (Kind::ExFat, 32 << 11, &["mkfs.exfat", "-L", "TEST"]),
+        (Kind::ExFat, 200 << 11, &["mkfs.exfat", "-c", "128K"]),
     ];
 }
 
@@ -214,6 +215,9 @@ fn volumes_made_by_the_system() {
         play(&ram, kind, 50 + n as u64, 700);
         fsck(&folder, &ram.0.borrow(), kind, false);
 
+        if !system::reads(kind) {
+            continue;
+        }
         // used by the system, read by us; then more by us, read by the system
         ram.0.borrow().save(&path);
         let mount = folder.0.join("mounted");
@@ -223,8 +227,8 @@ fn volumes_made_by_the_system() {
             let _a = system::mount(&path, &mount, kind, None);
             for (name, bytes) in &old {
                 match bytes {
-                    Some(b) => assert!(std::fs::read(format!("{}{name}", mount.display())).unwrap() == *b, "{name}"),
-                    None => assert!(std::fs::metadata(format!("{}{name}", mount.display())).unwrap().is_dir()),
+                    Some(b) => assert!(std::fs::read(format!("{}{}", mount.display(), system::shown(name))).unwrap() == *b, "{name}"),
+                    None => assert!(std::fs::metadata(format!("{}{}", mount.display(), system::shown(name))).unwrap().is_dir()),
                 }
             }
             std::fs::create_dir(mount.join("From outside")).unwrap();
@@ -297,7 +301,7 @@ fn formatted_here() {
         ram.0.borrow().save(&path);
         let _a = system::mount(&path, &mount, kind, Some(partition(&ram.0.borrow())));
         for (name, bytes) in check(&ram.0.borrow(), false).unwrap() {
-            assert!(std::fs::read(format!("{}{name}", mount.display())).ok() == bytes, "{name}");
+            assert!(std::fs::read(format!("{}{}", mount.display(), system::shown(&name))).ok() == bytes, "{name}");
         }
     }
 }

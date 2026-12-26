@@ -74,9 +74,20 @@ jobs:
 
       - name: Tools
         run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q libgmp10 libmpfr6 libmpc3 libisl23 libzstd1 python3-pil dosfstools exfatprogs
-          cargo vpc setup
+          python3 -m pip install -q --break-system-packages pillow &
+          cargo vpc setup      # the libraries it needs (README.md, "On Linux") are on GitHub's machines already
+          wait
+
+      # For the FAT library's tests. Unpacked in a folder, not installed: nothing here needs root.
+      - name: Tools for FAT volumes
+        if: matrix.part == 'tests'
+        run: |
+          D=$RUNNER_TEMP/packages; mkdir -p $D/lists/partial $D/cache/archives/partial; cd $D
+          apt() { apt-get -q -o Dir::State::lists=$D/lists -o Dir::Cache=$D/cache "$@"; }
+          apt update
+          apt download dosfstools exfatprogs mtools
+          for p in *.deb; do dpkg -x $p root; done
+          for f in usr/sbin sbin usr/bin; do echo $D/root/$f; done >> "$GITHUB_PATH"
 
       # The emulator meanwhile. The suites run what is built here, not images/demo.elf.
       - name: The emulator and the programs
