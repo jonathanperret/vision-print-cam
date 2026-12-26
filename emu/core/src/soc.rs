@@ -39,7 +39,7 @@ fn known_storage(s: u32, lab: bool) -> bool {
 /// What a read of registers 0 to 3 gives (measured on the camera), before the fault that follows.
 pub(crate) const NO_REGISTER: u32 = 0x6580_3200;
 
-/// Watchdog periods in microseconds by selector (bits 2:0 of SPR 0x880c), timed over USB on another camera with this SoC
+/// Watchdog periods in microseconds by time (bits 2:0 of SPR 0x880c), timed over USB on another camera with this SoC
 /// (re/soc/watchdog-power.md), so a little long; the oscillator is approximate. 0: never timed, does not expire here.
 const WDT_US: [u64; 8] = [0, 0, 0, 0, 459_400, 1_816_600, 7_306_600, 29_103_000];
 
@@ -64,10 +64,10 @@ impl<H: Host> Emu<H> {
         let period = WDT_US[(control & 7) as usize] * 1_000_000;
         if period == 0 {
             if self.log_once(40, control) {
-                elog!(self, "watchdog selector {}: its period was never measured, so it does not expire here", control & 7);
+                elog!(self, "watchdog time {}: its period was never measured, so it does not expire here", control & 7);
             }
         } else if self.now_ps() - self.wdt_fed_ps >= period {
-            elog!(self, "watchdog expired: selector {} ({:.2} s), last fed at {:.4} s from pc={:08x}", control & 7,
+            elog!(self, "watchdog expired: time {} ({:.2} s), last fed at {:.4} s from pc={:08x}", control & 7,
                 period as f64 / 1e12, self.wdt_fed_ps as f64 / 1e12, self.wdt_fed_pc);
             self.stop_reason = STOP_WDT_EXPIRED;
         }
@@ -564,19 +564,19 @@ impl<H: Host> Emu<H> {
         elog!(self, "one second after power-on the PMIC was not told to keep the camera on (register 40 = {:02x}, without 06): the camera would turn off when POWER is let go; it stays on here", self.pmic[0x40]);
     }
     fn codec_rate(&mut self) -> u32 {
-        let selector = (self.codec[0] >> 4) & 15; // board.h APX_AUDIO_SELECTOR_*: 144 MHz 10/6/2, 96 MHz 8/4/0
+        let code = (self.codec[0] >> 4) & 15; // board.h APX_AUDIO_SELECTOR_*: 144 MHz 10/6/2, 96 MHz 8/4/0
         let base = if self.cpu_hz > 120_000_000 { 2 } else { 0 };
-        if selector == base + 8 {
+        if code == base + 8 {
             return 8000;
         }
-        if selector == base + 4 {
+        if code == base + 4 {
             return 16000;
         }
-        if selector == base {
+        if code == base {
             return 32000;
         }
-        if self.log_once(18, selector) {
-            elog!(self, "audio rate selector {} unknown: 16000 Hz assumed", selector);
+        if self.log_once(18, code) {
+            elog!(self, "audio rate code {} unknown: 16000 Hz assumed", code);
         }
         16000
     }
