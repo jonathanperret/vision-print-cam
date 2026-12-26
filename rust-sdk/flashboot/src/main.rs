@@ -197,15 +197,23 @@ struct Pictures([splash::Pixels; 3]);
 /// One is drawn while another is sent; the third is the face without its eye. Below this program, above the one it loads (flashboot.ld).
 #[unsafe(link_section = ".pictures")]
 static mut PICTURES: Pictures = Pictures([[0; splash::WIDTH * splash::HEIGHT]; 3]);
-static PALETTE: [u32; 256] = {
+static PALETTE: [u32; 256] = palette(256);
+/// The splash's colours at `light` of 256.
+const fn palette(light: u32) -> [u32; 256] {
+    const fn at(v: u8, light: u32) -> u8 {
+        (v as u32 * light >> 8) as u8
+    }
     let (mut palette, mut n) = ([0; 256], 0);
     while n < 256 {
         let [r, g, b] = splash::colour(n as u8);
-        palette[n] = lcd::colour(r, g, b);
+        palette[n] = lcd::colour(at(r, light), at(g, light), at(b, light));
         n += 1;
     }
     palette
-};
+}
+/// The face comes up out of the dark: the first picture's colours are at FIRST of 256, and whole after FADE. The backlight itself has no levels.
+const FADE: u32 = time::ms(150);
+const FIRST: u32 = 64;
 
 struct Face {
     next: usize,
@@ -213,6 +221,8 @@ struct Face {
     /// The face is drawn, and which of the two pictures have it in its usual size.
     ready: bool,
     usual: [bool; 2],
+    /// When the first picture was sent.
+    lit_at: u32,
 }
 impl Face {
     fn show(&mut self, look: &splash::Look) {
@@ -239,8 +249,19 @@ impl Face {
         if self.shown == 1 {
             lcd::set_te_sync(true); // measures the panel's period, a tenth of a second: once something is on the screen
         }
+        if self.shown == 0 {
+            self.lit_at = time::ticks();
+        }
+        let faded = time::ticks().wrapping_sub(self.lit_at);
+        let dim;
+        let colours = if faded < FADE {
+            dim = palette(FIRST + (256 - FIRST) * faded / FADE);
+            &dim
+        } else {
+            &PALETTE
+        };
         // SAFETY: `px` is not touched before the picture after the next, which waits for this one.
-        if unsafe { lcd::send_colours_untorn(0, 0, splash::HEIGHT as u32, splash::WIDTH as u32, px.as_ptr(), &PALETTE) } {
+        if unsafe { lcd::send_colours_untorn(0, 0, splash::HEIGHT as u32, splash::WIDTH as u32, px.as_ptr(), colours) } {
             self.shown += 1;
         }
         self.next ^= 1;
@@ -304,7 +325,7 @@ pub extern "C" fn main() -> i32 {
     if start == Start::Touched {
         off()
     }
-    let mut face = Face { next: 0, shown: 0, ready: false, usual: [true; 2] };
+    let mut face = Face { next: 0, shown: 0, ready: false, usual: [true; 2], lit_at: 0 };
     let lit = !matches!(start, Start::Alarm | Start::Again) && lcd::start_quickly();
     let back = || FINGER.with(|f| f.back);
     if lit {

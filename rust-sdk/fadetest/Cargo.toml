@@ -1,0 +1,16 @@
+[package]
+name = "fadetest"
+version = "0.1.0"
+edition = "2024"
+description = "Ways for the splash to come up out of the dark, one after the other: the picture's colours, the backlight's bit at 50 Hz, both, neither"
+publish = false
+
+[[bin]]
+name = "fadetest"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+jt5295 = { path = "../jt5295" }
+splash = { path = "../splash" }
