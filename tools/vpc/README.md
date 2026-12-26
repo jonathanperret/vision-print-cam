@@ -7,7 +7,7 @@ From the repository's folder (`vpc` is an alias in [.cargo/config.toml](../../.c
 ```sh
 cargo vpc setup                 # once: the compiler, from this project's releases, into rust-sdk/toolchain (macOS; Linux: see the top README)
 cargo vpc build                 # all the programs; or `build demo drive`
-cargo vpc run demo              # in the emulator, whose options may follow: --key 3:SHUTTER:0.3 --shot 4:x.png
+cargo vpc run demo              # in the emulator: no window, ends after 10 s; its options may follow: --key 3:SHUTTER:0.3 --shot 4:x.png
 cargo vpc run demo --camera     # on the camera, from RAM (`cargo vpc broker` must run)
 cargo vpc size demo             # code, variables, heap left; --symbols: the biggest functions
 cargo vpc test                  # the tests that run on this computer

@@ -51,7 +51,7 @@ gives the last two. Nothing in the emulator is particular to one program.
 | `--ram-at T:ADDR:FILE` | Put a file in RAM while the program runs, as over the USB debug link |
 
 Without a program or `--entry` the camera is switched on (next section). Times are emulated seconds; the program's UART console and the emulator's log go
-to stderr. Other options: `--seconds N`, `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:PREFIX`, `--wav FILE`, `--scale N`,
+to stderr. Other options: `--seconds N` (default 10; the emulator opens no window and ends then), `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:PREFIX`, `--wav FILE`, `--scale N`,
 `--no-flash` (an erased flash), `--ram-zero` (RAM starts at zero instead of noise), `-v`, `-vv`, `--bootrom FILE`,
 `--no-bootrom`, `--root DIR` (the project folder, otherwise found from the program's path), `--trace` (after each screenshot: cycle
 count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (memory at the end, hex). `vpcemu` alone lists them.
@@ -335,8 +335,8 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   changed, PA9 high for more than 1 ms, PB6 on for more than 20 s, the SPI flash erased or programmed. Only changes are judged, and
   switching off never is; the stock firmware is not judged. `--no-guard` turns this off, `--allow-flash-writes` the flash rule alone. It does
   not know source files: which one may write which register stays with the programs' own checks. The limits are ours, not the hardware's.
-- **Stubbed**: USB reads as "no host" (no bus reset, no interrupts; the PHY reports ready; no APXD). SD card not modelled (the image
-  reports "SD: NOT READY"). GPIO, pin mux, clock gates, cache control, compositor coefficients, codec registers: plain storage (`-vv`
+- **Stubbed**: without `--usb`, USB reads as "no host" (no bus reset, no interrupts; the PHY reports ready; no APXD). Without `--sd`, a card that
+  never answers (our programs say that there is none); the card of `--sd` is described above. GPIO, pin mux, clock gates, cache control, compositor coefficients, codec registers: plain storage (`-vv`
   logs the first access to each). Battery ADC channels 9 and 11 return 600 and 246; a launch finds 800 as the calibration word at 0x1fec and a clock set to 2026-12-24 12:00 (**invented**). Sensors, printer, capture: only the bench models
   above, when asked for. Any other register is logged once with the PC and behaves as storage.
 - **Compositor, logged once and left out**: the scaler off (bit 7 of c818; done as if on), a background with a place (bit 4), bits 11 and 12 (light blue a little

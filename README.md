@@ -72,6 +72,10 @@ cargo vpc setup                                           # downloads the compil
 cargo vpc run demo                                        # builds rust-sdk/demo and starts it in the emulator
 ```
 
+The emulator opens no window: it prints the program's log and ends by itself after ten emulated seconds. To see the screen, have it saved:
+`cargo vpc run demo --shot 4:demo.png` writes it as it is at 4 s, and `--seconds N` runs longer ([emu/README.md](emu/README.md) has the other
+options). To play with a program, use the [web page](https://code.jonathanperret.net/vision-print-cam/).
+
 [tools/vpc](tools/vpc/README.md) has the other commands. In a program's folder, `cargo build` and `cargo run` work too.
 
 ### On Linux
