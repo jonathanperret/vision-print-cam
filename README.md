@@ -20,8 +20,7 @@ What works on the real camera:
 
 Not done yet: putting the original firmware back in the flash of a real camera, reading the battery level.
 
-[AGENTS.md](AGENTS.md) is the working document: the rules we follow, the hardware facts, where everything is and the open
-questions. Read it before running anything. How each result was obtained is kept apart, in [docs/history](docs/history/README.md): nothing there is needed to use or build anything.
+[AGENTS.md](AGENTS.md) has the rules that bind everyone and, for each kind of work, the file to read ([docs/agents](docs/agents/)): on the camera, on the code, on research. Read it before running anything. How each result was obtained is kept apart, in [docs/history](docs/history/README.md): nothing there is needed to use or build anything.
 
 ## The camera
 
@@ -133,7 +132,7 @@ printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md
 ## Cautions
 
 - This camera has a print head and a paper motor. A wrong pin can energise them. Do not run images built for
-  the other two cameras on it, and read the rules at the top of [AGENTS.md](AGENTS.md).
+  the other two cameras on it, and read [docs/agents/camera.md](docs/agents/camera.md).
 - Everything here was done on two cameras, bought in 2026. Another batch may differ.
 
 ## Licences

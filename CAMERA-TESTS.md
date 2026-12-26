@@ -4,7 +4,7 @@ What only the real camera can answer, and is still open. Results, and the tests 
 
 ## Before a test
 
-- The rules of [AGENTS.md](AGENTS.md) hold: unmount the card before every USB session, no flash write without the owner's go-ahead. Everything here runs from RAM.
+- The rules of [docs/agents/camera.md](docs/agents/camera.md) hold: unmount the card before every USB session, no flash write without the owner's go-ahead. Everything here runs from RAM.
 - Do not enable interrupts while the print head supply (PB6) is on: anything that delays the end of a strobe lengthens the heating.
 - When a test is done, take it out of this file and put its result, with date, build and log name, in the history of the folder it is about (`docs/history/`), or in `re/` for the hardware.
 

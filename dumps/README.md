@@ -20,4 +20,4 @@ authors; nothing in this repository's MIT licence applies to these files. If you
 presence here, please open an issue.
 
 Flash layout, as read from the image: a `BLDR` header, the asset table `SFAT` at `0x304`, the application at
-`0x2200` (994 sectors, loaded to RAM `0x02000000`). See `AGENTS.md` for what is known about it.
+`0x2200` (994 sectors, loaded to RAM `0x02000000`). What is known about it: `re/stock-flash.md`.
