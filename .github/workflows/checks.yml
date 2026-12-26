@@ -75,7 +75,7 @@ jobs:
       - name: Tools
         run: |
           sudo apt-get update -q
-          sudo apt-get install -y -q libgmp10 libmpfr6 libmpc3 libisl23 libzstd1 python3-pil
+          sudo apt-get install -y -q libgmp10 libmpfr6 libmpc3 libisl23 libzstd1 python3-pil dosfstools exfatprogs
           cargo vpc setup
 
       # The emulator meanwhile. The suites run what is built here, not images/demo.elf.
