@@ -7,8 +7,10 @@ chip can be given them: over USB by the BootROM's loader, from a memory card, fr
 
 The CPU is an OpenRISC with two changes that matter to a tool: **little endian**, and **no delay slots** ([cpu.md](cpu.md#what-differs-from-the-manual)). Public OpenRISC tools
 are for the standard CPU: big endian, with delay slots.
+The instructions are those of the public [OpenRISC 1000 manual](https://raw.githubusercontent.com/openrisc/doc/master/openrisc-arch-1.4-rev0.pdf) (G); a peripheral's register is read with `l.mfspr` and
+written with `l.mtspr` ([memory-map.md](memory-map.md#registers)).
 
-**With GNU binutils as distributions have them** (2.42 of `or1k-elf`; tried on a computer: the bytes that come out are the ones wanted. Code built this way was run in an emulator, not yet on a camera):
+**With GNU binutils as distributions have them** (2.42 of `or1k-elf`, which Debian and Ubuntu have as the package `binutils-or1k-elf`: `apt install binutils-or1k-elf`; tried on a computer: the bytes that come out are the ones wanted. Code built this way was run in an emulator, not yet on a camera):
 
 - `.nodelay` at the top of each source: branches and calls are then computed with no delay slot.
 - The assembler writes big endian only: it takes neither `-EL` nor a `.little`. So assemble and link big endian, and **turn each word of four bytes round** when the bytes are taken out
@@ -53,6 +55,104 @@ of it here: the hardware does not depend on the tool.
 
 **Where to put a program.** Anywhere in the 4 MiB of the [PSRAM](ram.md) once it runs, `0x02000000` by custom; or in the on-chip RAM, below `0x4800` if the BootROM is to load it
 ([memory-map.md](memory-map.md#on-chip-ram)). The entry must be a multiple of 4.
+
+## A first program
+
+**What a program finds.** Three things hold whoever started it ([boot.md](boot.md#state-when-a-program-starts)), and each stops a first program that ignores it:
+
+- **The watchdog is already running**, with 1.8 s to go at most: the BootROM starts it and nothing stops it (F; M for a program started by the loader). A program that does not feed it or stop it within that time is
+  restarted with the chip, without a word ([clocks-power.md](clocks-power.md#watchdog)).
+- **The CPU's clock is not 144 MHz.** Over USB a program is entered at **96 MHz** (M); from the flash or a card at a slow rate that is not known, unless the header's code set the clock (F). Every divider
+  and period in these pages is CPU clock / something: a value given for 144 MHz gives two thirds of the rate wanted until the program [sets the clock](clocks-power.md#pll1-the-cpus-clock). At 96 MHz take two thirds of it:
+  the UART's divider for 115200 is 96,000,000 / 115200 − 1 = 832, not 1249.
+- r0 is not 0 by itself, and r1 is the stack of whoever came before.
+
+The steps a real program needs, in order, with the caches, the supplies and this camera's printer pin: [overview.md](overview.md#what-a-program-needs). The program below does the least of them.
+
+**The program.** It clears r0, sets a stack, turns interrupts off, sets the UART up for 115200 at 96 MHz and sends a line twice a second, feeding the watchdog each time. It is for a start over USB with the
+PSRAM running ([below](#1-over-usb-by-the-bootroms-loader)): its code is at `0x02000000`, its text at `0x02001000`, its entry `0x02000000`.
+
+```
+    .nodelay
+    .section .text
+    .global _start
+_start:
+    l.movhi r0, 0                 # r0 = 0: nothing else makes it so
+    l.movhi r1, 0x0240            # stack: the top of the PSRAM, 0x02400000
+    l.mfspr r3, r0, 0x0018        # interrupts off: clear bits 1 and 2
+    l.addi  r4, r0, -7            # the mask fffffff9, in a register
+    l.and   r3, r3, r4
+    l.mtspr r0, r3, 0x0018
+    l.jal   feed
+
+    l.mfspr r3, r0, 0x8340        # UART output on PA7: bits 9:5 = 6, 4:0 = 0
+    l.addi  r4, r0, -1024         # the mask fffffc00
+    l.and   r3, r3, r4
+    l.ori   r3, r3, 0x00c0
+    l.mtspr r0, r3, 0x8340
+    l.mfspr r3, r0, 0x8100        # PA7 is the peripheral's: set bit 7
+    l.ori   r3, r3, 0x0080
+    l.mtspr r0, r3, 0x8100
+    l.mfspr r3, r0, 0x8040        # clear bit 7
+    l.addi  r4, r0, -129          # the mask ffffff7f
+    l.and   r3, r3, r4
+    l.mtspr r0, r3, 0x8040
+    l.addi  r3, r0, 832           # divider: 96,000,000 / 115200 - 1
+    l.mtspr r0, r3, 0x9084
+    l.mfspr r3, r0, 0x908c        # set bits 5:4
+    l.ori   r3, r3, 0x0030
+    l.mtspr r0, r3, 0x908c
+    l.mfspr r3, r0, 0x9080        # on: set bit 4
+    l.ori   r3, r3, 0x0010
+    l.mtspr r0, r3, 0x9080
+
+again:
+    l.movhi r5, hi(text)
+    l.ori   r5, r5, lo(text)
+next:
+    l.lbz   r3, 0(r5)             # the next byte of the text; 0 ends it
+    l.sfeqi r3, 0
+    l.bf    pause
+    l.mtspr r0, r3, 0x9088        # send it
+sent:
+    l.mfspr r4, r0, 0x908c        # wait for bit 1: it is sent
+    l.andi  r4, r4, 2
+    l.sfeqi r4, 0
+    l.bf    sent
+    l.addi  r4, r0, 1             # acknowledge
+    l.mtspr r0, r4, 0x908c
+    l.addi  r5, r5, 1
+    l.j     next
+
+pause:
+    l.movhi r6, 0x0080            # 8,388,608 turns: about half a second
+turn:
+    l.addi  r6, r6, -1
+    l.sfnei r6, 0
+    l.bf    turn
+    l.jal   feed                  # well within the watchdog's 1.8 s
+    l.j     again
+
+feed:
+    l.movhi r3, 0x0005            # 0x880c = 0x50005: 1.8 s more
+    l.ori   r3, r3, 0x0005
+    l.mtspr r0, r3, 0x880c
+    l.jr    r9
+
+    .section .bytes, "a"          # bytes as they are
+text: .asciz "hello from the camera\r\n"
+```
+
+```
+or1k-elf-as -o first.o first.S
+or1k-elf-ld -Ttext=0x02000000 --section-start=.bytes=0x02001000 -o first.elf first.o
+or1k-elf-objcopy -O binary -j .text  --reverse-bytes=4 first.elf code.bin     # 204 bytes, to 0x02000000
+or1k-elf-objcopy -O binary -j .bytes                   first.elf bytes.bin    # 24 bytes, to 0x02001000
+```
+
+Built with these commands (binutils 2.42) and run in an emulator of this camera, started as the loader starts a program: the line came every 0.52 s, and with the feeding taken out of the loop the watchdog ended the
+program after 1.82 s. **Not run on a camera** (and nobody has read the UART's output on one: [uart.md](uart.md#on-this-camera)). What the emulator does not show: it does not look at the UART's divider, so a wrong one
+passes there.
 
 ## 1. Over USB, by the BootROM's loader
 
