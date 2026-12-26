@@ -73,7 +73,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `8344` | **Pin mux 4–11**: 24:22, 21:20 flash (1 = PA8, 10, 11; 2 = with PA9), 19:17, 16 SD card, 15:12 timer 3's output, 11:8 timer 2's, 7:4 timer 1's, 3:0 timer 0's. The second SPI writes 15:14 = 2 | – | F |
 | `8348` | **Pin mux 12–18**: 20, 19:17, 16:14 parallel output, 11:10 sensor clock (2 = PD10), 9:6 screen (13), 5:3 second I2C, 2:0 I2C (3 = PD13, PD15) | `00000b43` in the USB loader reached from the original firmware | F, M |
 | `834c`, `8350` | Bits set once at start-up by the cameras as sold. Unknown | – | F, ? |
-| `8380`, `8384`, `8388`, `838c`, `8390` | **Use as a pin**: set when the pin is configured, by the program or for the screen, the card and I2C | – | F |
+| `8380`, `8384`, `8388`, `838c`, `8390` | **Use as a pin**: set when the pin is configured, by the program or for the screen and I2C; not for the card's ([gpio](gpio.md)) | – | F |
 | `83c0` | **Pin interrupts**, enable by bit; line 7 | – | F |
 | `83c4`, `83c8` | Pin interrupts, kind of event: four modes ([gpio.md](gpio.md#pin-interrupts)); which is which is not worked out | – | F, ? |
 | `83cc` | Pin interrupts: pending in bits 0–15; writing 1 << (n + 16) acknowledges | – | F |
@@ -201,7 +201,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `9108` | Microphone: address of the next block | – | F, M |
 | `910c` | Microphone: words of the next block, less one | – | F, M |
 | `9110` | Microphone: `780a0000` + a gain | – | F, I |
-| `9114` | Microphone **status**: 0 block full, 1 block half full, 2 **the block is ready to start** (not a state of the buffer); writing `100`, `200`, `400` acknowledges them; 17:16, 30, 31 switch parts on | – | F, M |
+| `9114` | Microphone **status**: 0 block full, 1 block half full, 2 **the microphone is ready to start** (not a state of the buffer); writing `100`, `200`, `400` acknowledges them; 17:16, 30, 31 switch parts on | – | F, M |
 | `9118` | Microphone: gains (`5550000f` and others), bits 0 and 3 on | – | F, I |
 | `911c` | Microphone: written `40003000` | – | F, ? |
 | `9120` | Microphone: written `01007800` | – | F, ? |
@@ -299,7 +299,7 @@ ROM only.
 | `98c4` | The same: commands `11`, `16`, `13`, `12` one after the other; bit 6 done | – | F, ? |
 | `98c8` | The same: from the caller's record | – | F, ? |
 | `98cc` | The same: a word that goes with command `13` | – | F, ? |
-| `9940` | **Factory words**: write 0, wait for bit 3 of `0x9944`, read a word; three times (`0x1039d0`). The first, XORed with `5e0651f1`, is the flash key the start-up passes on; the second and third hold trims for the battery's reference and for `0x8868` | never read on this camera | F, I |
+| `9940` | **Factory words**: write 0, wait for bit 3 of `0x9944`, read a word; three times (`0x1039d0`). The first, XORed with `5e0651f1`, is the flash key the start-up passes on; the second and third hold trims for the battery's reference and for `0x8868` | not read by a program on this camera; the ROM's copies were ([clocks-power](clocks-power.md)) | F, I |
 | `9944` | Factory words: 0 on, 3 done, 1, 2 cleared before; 9 set at the end | – | F, I |
 | `9948` | Factory words: divider, written `a` | – | F, I |
 
