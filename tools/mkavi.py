@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Make the test videos of ../video-parser.md:  python3 mkavi.py OUTDIR [NAME...]     (needs Pillow)
+"""Make the test videos of ../re/video-parser.md:  python3 mkavi.py OUTDIR [NAME...]     (needs Pillow)
 
 Motion JPEG 320 x 240, 10 frames per second, 16-bit mono sound at 8 kHz. All filler is the letter A: no file carries a program.
   ok      valid, idx1 index            odmlok  valid, OpenDML index

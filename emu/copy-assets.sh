@@ -15,7 +15,7 @@ done
 if [ "${1:-}" = --all ] && [ ${#missing[@]} -gt 0 ]; then echo "not built: ${missing[*]}" >&2; exit 1; fi
 [ -f web/assets/demo.elf ] || cp ../images/demo.elf web/assets/
 # of the same build as launcher.elf: the card needs both (rust-sdk/launcher/README.md)
-[ ! -f web/assets/launcher.elf ] || python3 ../re/video/mkcodelaunch.py web/assets/MOV00001.AVI web/assets/launcher.elf --on-play > /dev/null
+[ ! -f web/assets/launcher.elf ] || python3 ../tools/mkcodelaunch.py web/assets/MOV00001.AVI web/assets/launcher.elf --on-play > /dev/null
 cp ../dumps/stock-flash.bin web/assets/
 ls -l web/assets
 [ ${#missing[@]} = 0 ] || echo "not built, so not in the page (cargo vpc build; make -C doom/image): ${missing[*]}"

@@ -8,8 +8,7 @@ For a session that changes code here. To only *write a program* with the SDK, [t
   inherit it. Do not enable interrupts while PB6 is on. `apx`'s printer module already does this.
 - **Leave PE15 alone**: its role is unknown.
 - **Which keys are down is decided in one place, `apx::decoder`; no program has its own** (owner).
-- **The emulator, its tests and its tools use nothing from `re/`** (owner): what they load or build in is in `dumps/`, the recordings its tests need in `emu/core/testdata/`. Its comments may name a page of `re/` as a source. Left: `emu/copy-assets.sh` makes the
-  launcher's video clip, a download of the web page that the emulator does not run, with `re/video/mkcodelaunch.py`.
+- **The emulator, its tests and its tools use nothing from `re/`** (owner): what they load or build in is in `dumps/`, the recordings its tests need in `emu/core/testdata/`. Its comments may name a page of `re/` as a source.
 - **No special cases for one program in the emulator** (owner). A hardware fact learned or corrected goes into the reference and the emulator together: [research.md](research.md).
 - Shared pins: PD13/PD15 are the sensors' I2C and the print head's clock and data; PA7 is the blue LED, the paper sensor and the UART's output.
   Our programs put the UART on no pin (`jt5295/src/console.rs`): their UART log is for the emulator only.
@@ -49,7 +48,7 @@ What ran on the real camera, when and with which build: [docs/history](../histor
 
 | Path | What |
 |---|---|
-| **Host tools** `tools/` | `program_file.py` makes and shows program files, and puts in their picture for the launcher (`thumbnail.png` in the program's folder); `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camtest.py` runs a test on it from the computer (keys, log, pictures of the screen; any program of ours); `camqueue/` the queue for the camera; `gaugetest.py` presses keys over USB, by changing the key table in the program's RAM, and measures the POWER gauge, nobody at the camera; `camput.py` puts files on the card of a camera that stays plugged in, while a program that offers it runs (`camera-app`); `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`) |
+| **Host tools** `tools/` | `program_file.py` makes and shows program files, and puts in their picture for the launcher (`thumbnail.png` in the program's folder); `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camtest.py` runs a test on it from the computer (keys, log, pictures of the screen; any program of ours); `camqueue/` the queue for the camera; `gaugetest.py` presses keys over USB, by changing the key table in the program's RAM, and measures the POWER gauge, nobody at the camera; `mkcodelaunch.py` makes the video clip that starts a program from the stock firmware (`re/video-codelaunch.md`), with `mkavi.py`; `camput.py` puts files on the card of a camera that stays plugged in, while a program that offers it runs (`camera-app`); `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`) |
 | `tools/vpc/`, `tools/usb/` | `cargo vpc`; the USB tools in Rust (`launch`, `broker`, `apxd`, `camdump`), the ones to use. In Python only: `apxd.py call` |
 | `emu/` | The emulator, native and in a web page. `vpcemu FILE.elf` for our programs; with no program it boots the flash, the stock firmware by default. No special cases for one program (owner). Its README lists the options, and what is measured, inferred or **invented** |
 | **Rust** `rust-sdk/` | The drivers, libraries and programs. How Rust is compiled for this CPU: `tools/vpc/README.md` |

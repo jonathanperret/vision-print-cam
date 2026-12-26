@@ -305,7 +305,7 @@ def launch_frame(path, clean_sp=False, timer_retry=True, return_slot=None, captu
     the stack-pointer word set to its own address, and the return slot bent to the stub.
     Returns (frame_bytes, entry, pieces, stub_len)."""
     from pathlib import Path
-    sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'tools'))
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
     import program_file
 
     slot = RETURN_SLOT if return_slot is None else return_slot
