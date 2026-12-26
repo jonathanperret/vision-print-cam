@@ -2,12 +2,20 @@
 # from our fork of the DOOM port, written in C, and rust-sdk/doom-platform here, all that the game stands on. The fork, and the C compiler with its
 # C library, are downloaded into build/, once, at the commit and checksum below. Nothing else in this repository uses them.
 #   make -C doom/image SRC=/path/to/Action_Digital_Kids_Camera_DOOM     your own copy instead, as it is (PREFIX=: the same for the compiler)
-# macOS on Apple Silicon, with Homebrew's gmp mpfr libmpc isl zstd; `cargo vpc setup` once, for the Rust compiler.
+# The C compiler is published for macOS on Apple Silicon (with Homebrew's gmp mpfr libmpc isl zstd) and for Linux on x86-64 and arm64 (with
+# libgmp10 libmpfr6 libmpc3 libisl23 libzstd1); elsewhere `tools/build-toolchain.sh FOLDER binutils cc` builds it, for PREFIX=FOLDER/install.
+# `cargo vpc setup` once, for the Rust compiler.
 
 GITHUB     := https://github.com/jonathanperret
 COMMIT     := b7da8d27561ea73f21a9b9375dd400c0af62f8b2
-COMPILER   := https://github.com/jonathanperret/vision-print-cam/releases/download/toolchain-20261221-c2d557d/or1k-appotech-elf-macos-arm64.tar.gz
-COMPILER_SHA256 := 9c12ee96c19a8d4dfe348c02bb121885603effeb7c38c8f509f498eabfd37c18
+# The C compiler: a release of .github/workflows/rust-toolchain.yml, and its archives' checksums (SHA256SUMS there).
+RELEASE    := https://github.com/jonathanperret/vision-print-cam/releases/download/toolchain-RELEASE
+SHA256_macos-arm64 := SUM_macos-arm64
+SHA256_linux-x64   := SUM_linux-x64
+SHA256_linux-arm64 := SUM_linux-arm64
+UNAME      := $(shell uname -s)-$(shell uname -m)
+SYSTEM     := $(strip $(if $(filter Darwin-arm64,$(UNAME)),macos-arm64) $(if $(filter Linux-x86_64,$(UNAME)),linux-x64) $(if $(filter Linux-aarch64,$(UNAME)),linux-arm64))
+COMPILER   := $(RELEASE)/or1k-appotech-elf-$(SYSTEM).tar.gz
 
 ROOT   := $(abspath ../..)
 BUILD  := $(CURDIR)/build
@@ -27,8 +35,9 @@ $(BUILD)/$(COMMIT)/firmware/Makefile:
 	mv $(BUILD)/$(COMMIT).new $(BUILD)/$(COMMIT)
 
 $(BUILD)/install/bin/or1k-appotech-elf-gcc:
+	@[ -n "$(SYSTEM)" ] || { echo "no C compiler is published for this system: see the top of doom/image/Makefile"; exit 1; }
 	mkdir -p $(BUILD) && curl -fL --retry 3 -o $(BUILD)/compiler.tar.gz $(COMPILER)
-	echo "$(COMPILER_SHA256)  $(BUILD)/compiler.tar.gz" | shasum -a 256 -c
+	echo "$(SHA256_$(SYSTEM))  $(BUILD)/compiler.tar.gz" | shasum -a 256 -c
 	tar -xzmf $(BUILD)/compiler.tar.gz -C $(BUILD) && rm $(BUILD)/compiler.tar.gz
 
 clean:

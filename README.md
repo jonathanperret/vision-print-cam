@@ -119,7 +119,7 @@ disassembly from it.
 **Toolchain.** GNU binutils and a Rust compiler that goes through GCC, built from their sources by `tools/build-toolchain.sh` in
 [a workflow](.github/workflows/rust-toolchain.yml) for macOS (arm64) and Linux (x86-64, arm64), or by you [on Linux](#on-linux). Those steps are all you need to build.
 
-**DOOM.** The web page has it to download, `doom.elf` and `doom.wad`. To build it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad), on macOS, and launch it:
+**DOOM.** The web page has it to download, `doom.elf` and `doom.wad`. To build it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad), and launch it:
 
 ```sh
 cargo vpc broker                               # the USB broker (asks for sudo), in its own terminal
