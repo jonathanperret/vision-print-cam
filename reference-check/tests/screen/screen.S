@@ -51,6 +51,48 @@ _start:
 
     # the panel: out of sleep (0x11, 200 ms), 3a = 55 (RGB565), 20 (not inverted), on (0x29, 10 ms)
     l.jal   feed
+    # camera/screen.md Set-up step 1-2: clock gates, pin mux, pins (banks C and E: +8 and +0x10 from bank A)
+    l.mfspr r5, r0, 0x8840
+    LI      r6, 0xfdffff7f
+    l.and   r5, r5, r6
+    l.mtspr r0, r5, 0x8840
+    l.mfspr r5, r0, 0x8348
+    LI      r6, 0xfffffc3f
+    l.and   r5, r5, r6
+    l.mtspr r0, r5, 0x8348
+    l.mfspr r5, r0, 0x8348
+    LI      r6, 0x340
+    l.or    r5, r5, r6
+    l.mtspr r0, r5, 0x8348
+    l.mfspr r5, r0, 0x8388
+    LI      r6, 0x1fe0
+    l.or    r5, r5, r6
+    l.mtspr r0, r5, 0x8388
+    l.mfspr r5, r0, 0x8048
+    LI      r6, 0x1fe0
+    l.or    r5, r5, r6
+    l.mtspr r0, r5, 0x8048
+    l.mfspr r5, r0, 0x8108
+    LI      r6, 0x1fe0
+    l.or    r5, r5, r6
+    l.mtspr r0, r5, 0x8108
+    l.mfspr r5, r0, 0x8390
+    LI      r6, 0x1e
+    l.or    r5, r5, r6
+    l.mtspr r0, r5, 0x8390
+    l.mfspr r5, r0, 0x8050
+    LI      r6, 0x16
+    l.or    r5, r5, r6
+    l.mtspr r0, r5, 0x8050
+    l.mfspr r5, r0, 0x8050
+    LI      r6, 0xfffffff7
+    l.and   r5, r5, r6
+    l.mtspr r0, r5, 0x8050
+    l.mfspr r5, r0, 0x8110
+    LI      r6, 0x1e
+    l.or    r5, r5, r6
+    l.mtspr r0, r5, 0x8110
+
     # panel reset line (soc/display.md, camera/screen.md "Reset line"): high 50 ms, low 100 ms, high 50 ms
     l.jal   reset_high
     l.nop

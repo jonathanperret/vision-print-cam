@@ -1,58 +1,59 @@
 # Reference check: can the hardware reference be programmed from?
 
-Scope: `docs/hardware/` and `emu/README.md` only; the emulator was built and run (`emu/target/release/vpcemu`).
-Assembler: `binutils-or1k-elf` 2.42 from apt (the package the reference names). Every program here is written from the reference alone.
-Time budget: 15 minutes, of which most went to the screen (item 1).
+Scope: `docs/hardware/` and `emu/README.md` only. The emulator was built (`emu/`, `cargo build --release -p vpcemu`) and run.
+Assembler: `binutils-or1k-elf` 2.42 from apt, the package the reference names. All programs were written from the reference alone.
+Time: about 8 minutes of the 15 used. Items 3 to 5 were not attempted.
 
-## Items
+## Results per item
 
 | # | Item | Result | Evidence |
 |---|---|---|---|
-| 1 | A picture drawn by us, screenshot | **Not achieved.** The screen stays black in every variant tried | `tests/screen/screen.png`, `screen-turned.png` (both black, 3 s run) |
-| 2 | Timer interrupt with our handler | not attempted (time) | |
-| 3 | File written to and read back from the card | not attempted (time) | |
-| 4 | Program started from a flash image through the BootROM | not attempted (time) | |
-| 5 | Sound, sensor, JPEG, printing | not attempted (time) | |
+| 1 | Picture we drew, shown in a screenshot | **Not achieved.** The panel gets the frame but shows black | `tests/screen/screen.png`, `screen-turned.png` |
+| 2 | Timer interrupt with our handler that changes state | **Achieved in substitute form.** The handler counts; it does not change the screen (item 1 failed) | `tests/timer-irq/irq.S`; `count.bin` = `000007d2` (2002) after 1 emulated second |
+| 3 | File written to the memory card and read back | not attempted | |
+| 4 | Program started from a flash image through the BootROM | not attempted | |
+| 5 | Sound, sensor, JPEG or printing | not attempted | |
 
-### Item 1 in detail: what was seen
+## Item 1: what was seen and what was tried
 
-Program: `tests/screen/screen.S` (built to `screen.bin`, run with `vpcemu --ram 2000000:screen.bin --entry 2000000`).
-It sets the stack, clears the interrupt bits, feeds the watchdog, fills a 320x240 NV21 picture in PSRAM (three bands), then
-does, in order: the panel reset line (high 50 ms, low 100 ms, high 50 ms), the maker's panel commands, sleep out, 3a, 20, on,
-the window commands and write memory (0x2c) with PE2 high, the compositor frame of `display.md` steps 3 to 10, the scaler
-filter words, and the PMIC backlight (register 0x54 bit 6, read-modify-write). The frame is repeated in a loop.
+Program: `tests/screen/screen.S`. Run: `vpcemu --ram 2000000:screen.bin --entry 2000000 --seconds 3 --shot 2.9:screen.png`.
+It sets the stack, feeds the watchdog, fills an NV21 picture (320x240, three bands) in PSRAM, then follows `camera/screen.md` and `soc/display.md`:
+clock gates (`0x8840` bits 25 and 7), pin mux and pins for PC5-12 and PE1, PE2, PE4 (bank offsets from `gpio.md`), the reset line,
+the maker's set-up commands, sleep out, `3a`, `20`, `29`, the window, write memory with PE2 high, the compositor frame of
+`display.md` steps 3 to 10 with the scaler filter words, then the PMIC backlight (`0x54` bit 6). The frame repeats in a loop.
 
-Observed in the emulator (screen output and log, not inferred):
-- The panel receives the frame: 76,800 panel pixels per frame, 139 DMA frames in 3 s, 18 to 1,927 PIO bytes.
-- The backlight write goes out as the reference describes (`0x88e0` select bit 0x140, command `0x55`, value `0x61`).
-- The log says `panel: hardware reset`, and `panel: switched on (29) after a reset with none of the maker's set-up commands` before the maker's set-up was added; after adding it, the commands are "accepted and ignored (vendor set-up)".
-- The screen is still black.
-- The emulator's own demo (`images/demo.elf`) shows its picture in the same run conditions. The demo writes the same PMIC sequence and the reset-line writes (`0x886c`, `0x8874`), so the difference is in my program, not in the emulator's screen path.
+Seen (log and counters, not inferred):
+- 76,800 panel pixels per frame; DMA frames and PIO bytes go out (e.g. 139 frames and 1,927 bytes in 3 s).
+- The log: `panel: hardware reset`; `switched on (29) after a reset with none of the maker's set-up commands` before the set-up was added; then `accepted and ignored (vendor set-up)`.
+- The luma buffer holds the intended values at the end of the run (`--dump`), so the source data is right.
+- The backlight write is the one `camera/power.md` gives (select, `0x55`, `0x61`). The emulator's demo writes the same PMIC sequence and shows its picture in the same run.
+- The screen is still black in every variant: (a) no reset, no set-up, no filter; (b) reset, maker's set-up, filter words; (c) 153 repeated frames; (d) panel order `0x36 = 00` with the turned planes and `c818 = 0x52481` (`screen-turned.S`); (e) with the pin and clock-gate set-up of step 1 and 2 of `camera/screen.md`.
 
-Variants tried, all black:
-1. Without the reset line, without the maker's set-up, without the scaler filter words.
-2. With the reset line (as in the reference), the maker's set-up commands, and the scaler filter words (40 words from `0xc880`).
-3. Repeated frames (153 DMA frames in 3 s, to rule out a single-frame race): still black.
-4. Panel order `0x36 = 00` with the turned planes and the `c818 = 0x52481` values of `display.md` "A landscape picture in the panel's order": still black.
+Inferred, not tested: the first suspect is something the screen needs and the reference states only in prose or not at all. The reference says the "Set-up" for a picture was tried on a camera only for the set-up as a whole.
 
-Not done, and the first suspect for the next attempt: the pin set-up of `camera/screen.md` "Set-up" step 2 (pin mux `0x8348` bits 9:6 = 13, PC5-12, PE1, PE2, PE4 routed in `0x8380`/`0x8040`/`0x8100`) and the clock-gate step (clear bits 25 and 7 of `0x8840`). The reference says the screen works "after exactly this" (M), and I skipped both, relying on the RAM launch's state. The emulator's own note says a frame "still takes its time" without the pins, which says they matter to the emulator. Not yet tested.
+## Item 2: what was seen
 
-## Where the reference is incomplete, wrong or misleading (so far)
+`tests/timer-irq/irq.S`: timer 1 (control `0x9810`, period `0x9818` = `bb7f`, status `0x98ac`), line 1 in `0x4800`/`0x4804`,
+the stub at `0x50` (an `l.j` to the handler, written by the program), `0x0050` = 0, bit 14 and bit 1 of `0x0018`. The handler acknowledges
+timer 1 with bit 5 of `0x98ac`, adds one to a counter in PSRAM and returns with `l.rfe`.
+The count after one emulated second is 2002, which is the expected 2000 for a 0.5 ms period at 96 MHz.
+The clock gate for timer 1 is bit 11 of `0x8840` (`clocks-power.md`: timers 0 to 3 at bits 10 to 13); clearing it was needed for nothing observed, since the emulator counts regardless.
 
-Each entry says whether I saw it in output (**seen**) or infer it from reading (**inferred**).
+## Where the reference is incomplete, wrong or misleading
 
-1. **`camera/screen.md` "Set-up" step 2 and `soc/display.md` "Set-up" step 2 give the pin set-up as one table, but the bank E mask `0x16` and the bank C mask `1fe0` are not tied to the registers `0x8380`, `0x8040`, `0x8100` in the text.** The reader must work out which register holds bank E's bits. (**inferred** from reading; I did not get to apply it.)
-2. **The reset line (`0x886c` / `0x8874`) is described only in `camera/screen.md` "Set-up" step 1, with the field `29:27 = 2` marked as "probably" (F, I).** The emulator's demo writes the same values. The write sequence is clear enough to follow. (**seen**: the demo's trace; not a program output of mine.)
-3. **"Set `0x140` in `0x88e0`" (`camera/power.md` bus step 1) also sets bit 6 of `0x88e0`, which the page says is set "once"**; the page does not say the 0x140 write is that once-only set. Working anyway. (**seen** working in the trace.)
-4. **The panel's "on" and "out of sleep" are said to be needed (`0x29`, `0x11`) but the log says the panel "switched on (29) after a reset with none of the maker's set-up commands: what the camera's panel shows then is not known".** The reference's "Set-up" table is the maker's set-up; it is not stated whether a camera ever shows a picture without it. (**seen** in the emulator log; the camera is not known.)
-5. **The `display.md` frame sequence has no step for the scaler filter's effect at 1 to 1 when the words are zero.** The page says "whether a picture at 1 to 1 comes out right with them left at zero was not tried: write them." I wrote them; still black, so this does not explain the black screen. (**seen**.)
-6. **`soc/programs.md`, the program's watchdog value `0x880c = 0x50005`**: it is the reference's own example and works (the `feed` routine). OK, not a problem.
-7. **The assembler's constant trap in `programs.md`** (`l.ori` takes 16 bits and silently truncates): the reference warns about it and it is right; my `LI` macro with `hi()`/`lo()` avoids it. Confirmed by the program running. (**seen**.)
+Each item says whether I **saw** it (in a program's or the emulator's output) or **inferred** it from reading.
+
+1. **The pin set-up of `camera/screen.md` "Set-up" step 2 gives registers as `0x8380`, `0x8040`, `0x8100` for pins in banks C and E.** Those are bank A's addresses. The bank offsets (`+8` for C, `+0x10` for E) are only in `soc/gpio.md` "Registers of a bank". A reader who takes the table literally writes to bank A. (**inferred** from reading; I applied the offsets.)
+2. **The panel "on" and "out of sleep" commands and the maker's set-up are described as needed for a picture, but the emulator says what the camera's panel shows without the maker's set-up "is not known".** I could not tell from the reference whether this is the cause of my black screen. (**seen** in the emulator's log.)
+3. **The screen's pin step says "PE2 must be high again before the frame starts", and `display.md` says the data line must be high at step 8, but where PE2's level is read is given only as "bit 2 of `0x8010`".** That is the level register of bank E (`0x8010`); the page does not say so in the same place. I used it. (**inferred**.)
+4. **`display.md` step 6 lists 40 filter words but says "whether a picture at 1 to 1 comes out right with them left at zero was not tried: write them".** I wrote them; the picture did not appear, so this is not the missing piece, but the reference does not say what the words do. (**seen**: no difference in the emulator output.)
+5. **`camera/power.md` "The bus" step 1 says "set 0x140 in `0x88e0`" and separately "set bit 6 of `0x88e0` once".** The first already sets bit 6 each time. Works; the wording is misleading. (**seen** in the emulator trace.)
+6. **The reset-line field `29:27 = 2`** is marked "probably" (F, I). The emulator accepted the write and logged `panel: hardware reset`. (**seen** in the log.)
+7. **`soc/programs.md` warns that `l.ori` truncates a constant to 16 bits.** Confirmed: my constants went through `movhi`/`ori` with `hi()`/`lo()`. (**seen**.)
+8. **`soc/interrupts.md` step 1 says the stub at `0x50` sits in on-chip RAM "the usual place"**, and the vector base register `0x0050` must be written even when it is 0. Both worked as written. (**seen**.)
 
 ## Commands
 
-    cd reference-check/tests/screen
-    or1k-elf-as -o screen.o screen.S
-    or1k-elf-ld -Ttext=0x02000000 -o screen.elf screen.o
-    or1k-elf-objcopy -O binary -j .text --reverse-bytes=4 screen.elf screen.bin
-    ../../emu/target/release/vpcemu --ram 2000000:screen.bin --entry 2000000 --seconds 3 --shot 2.9:screen.png
+    cd reference-check/tests/screen   && or1k-elf-as -o s.o screen.S && or1k-elf-ld -Ttext=0x02000000 -o s.elf s.o && or1k-elf-objcopy -O binary -j .text --reverse-bytes=4 s.elf screen.bin
+    cd reference-check/tests/timer-irq && or1k-elf-as -o i.o irq.S && or1k-elf-ld -Ttext=0x02000000 -o i.elf i.o && or1k-elf-objcopy -O binary -j .text --reverse-bytes=4 i.elf irq.bin
+    ../../emu/target/release/vpcemu --ram 2000000:irq.bin --entry 2000000 --seconds 1 --dump 2110000:4:count.bin
