@@ -22,6 +22,8 @@ The controller that reads and writes the flash chip. The chip itself: [../camera
 | `SPI0_04` (`0x9004`), `SPI0_08` (`0x9008`), `0x926c`–`0x927c` | settings of the mapped window: how the BootROM works them out is in [bootrom](bootrom.md#flash) | F for the values, ? for the bits |
 
 Real clock on the pin: CPU clock / 4 / (n + 1), n in `SPI0_BAUD` (`0x924c`): with n = 5, 6 MHz at 144 MHz and 4 MHz at 96 MHz (F, by the arithmetic of code that sets it at 144 MHz; I at 96); 4096 bytes take 5.5 ms (M), which fits 6 MHz on one line.
+Faster works, with the same command `0x03` and at a CPU clock of 144 MHz: 344,064 bytes read by DMA in pieces of 4096, five times at each clock, took 464 ms at n = 5, 310 at 3 (9 MHz), 233 at 2 (12 MHz) and 156 at 1 (18 MHz), every byte right.
+**At n = 0 (36 MHz) nearly every byte was wrong** (M, one camera, chip `5e4015`).
 
 ## Set-up
 
