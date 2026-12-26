@@ -55,7 +55,6 @@ the controller's start (`0xa800` = `11`, `13`) and the first pixel.
   timer or clock register written through the wrong SPR number in my program, not checked). Not resolved.
 - Not done: the handler changes nothing on the screen (item 1 is blocked).
 
-## Item 2 (for reference): the screen change depends on item 1.
 
 Depends on item 1 (no picture to change). The timer and interrupt pages were not read in this session.
 
@@ -98,7 +97,6 @@ bare-chip start states "no PSRAM, no supplies, reset values **invented**". Not t
 - The sound run does not feed the watchdog unless the program does: the first run stopped at 1.82 s by the watchdog (my program's fault,
   fixed by a feed in the wait loop).
 
-## Item 4 (program started from a flash image through the BootROM): not attempted, see above.
 
 ## Summary
 
