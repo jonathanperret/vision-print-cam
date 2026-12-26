@@ -30,6 +30,34 @@ Each is one run from chip select low to chip select high: the command byte, then
 | `d8` | erase 64 KiB | 3 address bytes | F, G |
 | `c7` | erase all | nothing | F, G |
 
+### Example
+
+16 bytes read from address `0x000000`, the header's first, to the RAM at `0x02100000`. It takes as given r0 = 0, a stack, the macros of [the start-up of the examples](../soc/programs.md#the-start-up-of-the-examples), and the controller set up with the routines
+`flash_send` and `flash_receive` of [the example of soc/spi-flash.md](../soc/spi-flash.md#example). **Reading only: a command that erases or programs is left out on purpose.**
+
+```
+    clrb    0x9000, 0x4000          # chip select low: the command begins
+    l.addi  r3, r0, 0x03            # read
+    l.jal   flash_send
+    l.addi  r3, r0, 0x00            # the address, three bytes, highest first
+    l.jal   flash_send
+    l.addi  r3, r0, 0x00
+    l.jal   flash_send
+    l.addi  r3, r0, 0x00
+    l.jal   flash_send
+    li      r7, 0x02100000
+    l.addi  r8, r0, 16
+1:  l.jal   flash_receive           # as many bytes as wanted
+    l.sb    0(r7), r3
+    l.addi  r7, r7, 1
+    l.addi  r8, r8, -1
+    l.sfnei r8, 0
+    l.bf    1b
+    setb    0x9000, 0x4000          # chip select high: the command ends
+```
+
+Run in an emulator of this camera only, with the image of a camera's flash: the 16 bytes were the image's first, `BLDR` at offset 4 among them. **Not run on a camera.**
+
 **To change a sector**: `0x06`; check bit 1 of the status; `0x20` with its address; read the status until bit 0 is 0 (tens of milliseconds; give it a second at least). Then for each page: `0x06`, `0x02` with address and bytes, wait for bit 0.
 Read back and compare. 86 sectors erased, programmed and read back took 6.7 s (M). Bits can be cleared without an erase: four bytes were changed that way, and 16 test pages (M).
 

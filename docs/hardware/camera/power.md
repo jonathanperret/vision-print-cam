@@ -35,6 +35,51 @@ To change bits of a register: read it, change, write.
 
 Voltages and which supply feeds what: unknown.
 
+## Example: a register read and written
+
+The backlight on: register `0x54` read, bit 6 set, written back, each in a command of its own. It takes as given [the start-up of the examples](../soc/programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros.
+
+```
+    clrb    0x8840, 0x00020000      # the bus's clock gate, bit 17
+    setb    0x88e0, 0x40            # once
+    l.addi  r5, r0, 0x54
+    l.jal   pmic_read               # register 0x54, to r6
+    l.ori   r6, r6, 0x40            # bit 6, the backlight
+    l.jal   pmic_write              # and back
+    l.j     pmic_end
+
+pmic_read:                          # the register's number in r5; its value comes in r6
+    l.or    r8, r9, r0
+    setb    0x88e0, 0x140           # 1: selected
+    l.or    r3, r5, r0              # 2: the command, which is the number
+    l.jal   pmic_byte
+    l.addi  r3, r0, 0               #    0 sent, to read the answer
+    l.jal   pmic_byte
+    l.or    r6, r3, r0
+    clrb    0x88e0, 0x100           # 3: done
+    l.jr    r8
+pmic_write:                         # the register's number in r5, the value in r6
+    l.or    r8, r9, r0
+    setb    0x88e0, 0x140           # 1: selected again: a command of its own
+    l.addi  r3, r5, 1               # 2: the command, which is the number + 1
+    l.jal   pmic_byte
+    l.or    r3, r6, r0              #    the value
+    l.jal   pmic_byte
+    clrb    0x88e0, 0x100           # 3: done
+    l.jr    r8
+pmic_byte:                          # sends r3; the answer comes in r3
+    l.mtspr r0, r3, 0x88ec
+1:  l.mfspr r3, r0, 0x88e0          # until bit 3 is 0; give this wait an end, 5 ms
+    l.andi  r3, r3, 8
+    l.sfnei r3, 0
+    l.bf    1b
+    l.mfspr r3, r0, 0x88ec
+    l.jr    r9
+pmic_end:
+```
+
+Run in an emulator of this camera only: its PMIC's register `0x54` went from `0x21` to `0x61` and its backlight came on. **Not run on a camera.**
+
 ## Turning on
 
 The program that is the first to run after power-on must secure the supplies, **before anything that takes time**: until then only the finger on POWER keeps the camera on, and after a start by the alarm or the
@@ -72,6 +117,32 @@ How a program can tell which of these it was: [soc/boot.md](../soc/boot.md#which
 ## Turning off
 
 Wait until POWER is let go, else it starts again. Stop the watchdog. Backlight off, head supply off. Clear bit 5 of `0x54`; `0x44` = `0x10`; `0x42` = `e0`; `0x40` = `0x02`; then loop for ever (M). With the cable in, the supply may stay and the CPU go on running: the program should then stay dark and wait. The reset button in its hole works when nothing else does.
+
+### Example
+
+It takes as given [the start-up of the examples](../soc/programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, and the routines `pmic_read` and `pmic_write` of [the example above](#example-a-register-read-and-written), with the bus set up as there. POWER has been let go ([keys.md](keys.md)).
+
+```
+    wr      0x880c, 0x5500          # the watchdog stopped
+    clrb    0x8004, 0x40            # the print head's supply off: PB6 low
+    l.addi  r5, r0, 0x54
+    l.jal   pmic_read
+    l.andi  r6, r6, 0x9f            # the backlight off (bit 6), and bit 5 cleared
+    l.jal   pmic_write
+    l.addi  r5, r0, 0x44
+    l.addi  r6, r0, 0x10
+    l.jal   pmic_write
+    l.addi  r5, r0, 0x42
+    l.addi  r6, r0, 0xe0
+    l.jal   pmic_write
+    l.addi  r5, r0, 0x40
+    l.addi  r6, r0, 0x02
+    l.jal   pmic_write
+off:
+    l.j     off                     # for ever: with the cable in, the CPU may go on
+```
+
+Run in an emulator of this camera only: its PMIC took the four writes in this order and the camera went off at the last. **Not run on a camera.**
 
 ## The clock
 
