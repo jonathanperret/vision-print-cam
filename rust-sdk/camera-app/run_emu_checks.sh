@@ -209,7 +209,7 @@ expect home 'autostart: no APPS/autostart.elf' 'page applications' 'broken.elf n
 expect hidden 'page applications' ' 1 applications' '1 hidden applications shown' 'starting demo.hidden' 'VPC-DEMO: MENU' 'back to the launcher' 'camera: build' 'page applications' ' 1 applications'
 expect clock 'camera: page clock' 'camera: clock 2026-12-24 12:00' 'alarm: edit 07:00 on=0 days=0' 'alarm: next 2026-12-25 08:00, chip set: true'
 expect ring 'alarm: next 2026-12-24 12:01, chip set: true' 'alarm: ringing at 12:01, [01] s late, chip pending true' 'alarm: snoozed to 12:10, chip set: true'
-expect stopalarm 'alarm: ringing at 12:01' 'alarm: stopped, off' 'paper: [0-9]*[2-9][0-9] dot rows'
+expect stopalarm 'alarm: ringing at 12:01' 'alarm: stopped, off' 'paper: [1-9][0-9][0-9]* dot rows'
 expect unanswered 'alarm: ringing at 12:01' 'alarm: snoozed to 12:12, chip set: true'
 if ours unanswered; then
     ! grep -q 'unused for' emu-out/unanswered.log || echo 'PROBLEM: unanswered: turned off while ringing'

@@ -10,5 +10,5 @@ $EMU --key 4.3:PRINT:1.5 --seconds 8 --paper emu-out/paper.png > emu-out/card.lo
 $EMU --key 4.3:DOWN:0.15 --key 4.8:SHUTTER:0.15 --key 6:UP:0.2 --key 7:UP:0.2 --seconds 10 --shot 9.8:emu-out/drive.png > emu-out/drive.log 2>&1 &
 wait
 grep "DRIVE: postcard" emu-out/card.log || true
-grep -q "paper: [0-9]*[2-9][0-9] dot rows" emu-out/card.log || { echo "PROBLEM: no postcard"; tail -5 emu-out/card.log; }
+grep -q "paper: [1-9][0-9][0-9]* dot rows" emu-out/card.log || { echo "PROBLEM: no postcard"; tail -5 emu-out/card.log; }
 grep -q "still running" emu-out/drive.log && ! grep "RUST PANIC" emu-out/drive.log || { echo "PROBLEM: the drive stopped"; tail -5 emu-out/drive.log; }

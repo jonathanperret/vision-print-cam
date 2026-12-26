@@ -10,4 +10,4 @@ python3 tools/gen_scene.py busy emu-out/busy.pgm
     --shot 4:emu-out/viewfinder.png --key 5:SHUTTER:0.2 --shot 7.5:emu-out/developing.png --shot 10.5:emu-out/analysis.png --key 11:PRINT:0.2 --paper emu-out/paper.png \
     --seconds 14 -v > emu-out/game.log 2>&1 || true
 grep "PD1000: \(shot\|print\)" emu-out/game.log
-grep -q "paper: [0-9]*[2-9][0-9] dot rows" emu-out/game.log || { echo "PROBLEM: no receipt"; tail -5 emu-out/game.log; }
+grep -q "paper: [1-9][0-9][0-9]* dot rows" emu-out/game.log || { echo "PROBLEM: no receipt"; tail -5 emu-out/game.log; }
