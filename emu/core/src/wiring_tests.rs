@@ -97,7 +97,7 @@ fn a_dma_copy_channel_copies_as_the_reference_says() {
 #[test]
 fn a_copy_from_the_bootrom_never_ends() {
     let mut e = launched();
-    e.load_rom(&file("dumps/bootrom.bin"));
+    e.load_rom(&file("dumps/bootrom.bin"), &file("re/bootrom-hidden/bootrom-hidden.bin"));
     e.mem_mut(DDR_BASE + 0x2000, 4).unwrap().copy_from_slice(b"kept");
     for (register, value) in [(0x8900, 8), (0x8900, 1), (0x8904, ROM_BASE + 0x400), (0x8908, DDR_BASE + 0x2000), (0x890c, 3)] {
         e.spr_write(register, value);
@@ -157,7 +157,7 @@ fn the_uart_sends_nothing_while_off() {
 fn the_stock_boot_has_its_text_on_pa7() {
     let mut e = launched();
     e.uart_pin_only = true;
-    e.load_rom(&file("dumps/bootrom.bin"));
+    e.load_rom(&file("dumps/bootrom.bin"), &file("re/bootrom-hidden/bootrom-hidden.bin"));
     e.load_flash(&file("dumps/stock-flash.bin"));
     e.stock_reset();
     for _ in 0..300 {
@@ -207,7 +207,7 @@ fn the_flash_answers_when_clocked_and_routed() {
 fn the_bootrom_reads_the_flash_with_the_clock_gates_as_at_power_on() {
     // the ROM never opens clock gate 20 nor bit 3 of 0x8844: closed at power-on, nothing starts from the flash
     let mut e = launched();
-    e.load_rom(&file("dumps/bootrom.bin"));
+    e.load_rom(&file("dumps/bootrom.bin"), &file("re/bootrom-hidden/bootrom-hidden.bin"));
     e.load_flash(&file("dumps/stock-flash.bin"));
     e.set_lab(LabOptions { spr: std::vec![(0x8840, 1 << 20)], ..Default::default() });
     e.stock_reset();
@@ -379,7 +379,7 @@ fn the_rotation_engine_and_the_run_length_encoder_need_their_clocks() {
 #[test]
 fn the_psram_does_not_answer_until_it_is_started() {
     let mut e = launched();
-    e.load_rom(&file("dumps/bootrom.bin"));
+    e.load_rom(&file("dumps/bootrom.bin"), &file("re/bootrom-hidden/bootrom-hidden.bin"));
     e.stock_reset();
     assert_eq!((e.spr_read(0xf860), e.mem(DDR_BASE, 4)), (0, None));
     // from the on-chip RAM: store to the PSRAM, load it back, then go there
@@ -409,7 +409,7 @@ fn the_psram_does_not_answer_until_it_is_started() {
 fn the_stock_bootstrap_starts_the_psram_and_a_launch_inherits_it() {
     let mut e = launched();
     assert!(e.mem(DDR_BASE, 4).is_some());
-    e.load_rom(&file("dumps/bootrom.bin"));
+    e.load_rom(&file("dumps/bootrom.bin"), &file("re/bootrom-hidden/bootrom-hidden.bin"));
     e.load_flash(&file("dumps/stock-flash.bin"));
     e.stock_reset();
     assert!(e.mem(DDR_BASE, 4).is_none());

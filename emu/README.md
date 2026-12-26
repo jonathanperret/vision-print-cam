@@ -26,7 +26,7 @@ Build once (`cargo build --release -p vpcemu`, from `emu/`), then, with `vpcemu`
 
 | Path | What |
 |---|---|
-| [core/](core/src/lib.rs) | `vpc-core`: CPU ([cpu.rs](core/src/cpu.rs)), SoC registers and peripherals ([soc.rs](core/src/soc.rs)), panel ([panel.rs](core/src/panel.rs)), RAM launch ([launch.rs](core/src/launch.rs)), the experiments' bench models and the paper ([lab.rs](core/src/lab.rs)), the BootROM's hidden first KiB ([hidden.rs](core/src/hidden.rs), made by [tools/hidden_rom.py](tools/hidden_rom.py)), the power-on and the stock firmware ([stock.rs](core/src/stock.rs), its JPEG decoder [jpeg.rs](core/src/jpeg.rs)). `no_std` + `alloc`, no dependencies, no platform code: log lines, UART lines and audio samples leave through the `Host` trait |
+| [core/](core/src/lib.rs) | `vpc-core`: CPU ([cpu.rs](core/src/cpu.rs)), SoC registers and peripherals ([soc.rs](core/src/soc.rs)), panel ([panel.rs](core/src/panel.rs)), RAM launch ([launch.rs](core/src/launch.rs)), the experiments' bench models and the paper ([lab.rs](core/src/lab.rs)), the power-on and the stock firmware ([stock.rs](core/src/stock.rs), its JPEG decoder [jpeg.rs](core/src/jpeg.rs)). `no_std` + `alloc`, no dependencies, no platform code: log lines, UART lines and audio samples leave through the `Host` trait |
 | [cli/](cli/src/main.rs) | `vpcemu`: headless command line with scripted keys and screenshots, the bench models; its own small PNG writer ([png.rs](cli/src/png.rs)) |
 | [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports, and the page's memory card ([card.rs](wasm/src/card.rs)). No wasm-bindgen, no imports |
 | [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, fetching the image), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
@@ -105,7 +105,8 @@ reads 690, for a camera whose resistors are a little different. On the page: `?k
 
 ### Power-on (no program given): the BootROM
 
-The CPU starts at its reset address and runs the BootROM (`dumps/bootrom.bin`; `--bootrom` for another file), its hidden first KiB included. The
+The CPU starts at its reset address and runs the BootROM (`dumps/bootrom.bin`; `--bootrom` for another file), its hidden first KiB
+included: what runs there is in a file of its own, [bootrom-hidden.bin](../re/bootrom-hidden/bootrom-hidden.bin) (`--bootrom-hidden` for another), made by [tools/hidden_rom.py](tools/hidden_rom.py). The
 ROM's own loop tries the start-up sources in turn; the log names each (`BootROM: start-up source 5, the flash`).
 
 | Flash | Card (`--sd`) | What happens here |
@@ -305,7 +306,7 @@ tab) emulated time is dropped rather than caught up. A longer limit would make t
 ([wiring_tests.rs](core/src/wiring_tests.rs): clocks and pins of the flash, the card, the screen, the UART, the PMIC, the ADC, the sound; the PSRAM's start; the copy
 channels; the overflow bit, the CPU's stops, the end of the on-chip RAM, registers 1 and 3; timers 1 to 3 read without interrupts, an interrupt without bit 14; a sector written to the card; what the watchdog reads; the free-running counter; the TE event and its first wait; the sensor's and the capture's rules; the I2C's pins; a buffer off its multiple; a refused program file's broken rule; the alarm read back; the panel at a launch and at power-on, frames nobody sees and why, PE2 low at a frame, the panel's two resets; one command to a selection of the PMIC; the UART's and the sound's rates by clock, divider and code; the sizes of the reference's landscape picture in the panel's order; a card transfer with bit 1 of its control set), and the start through the BootROM
 ([bootrom_tests.rs](core/src/bootrom_tests.rs)): a valid flash, an invalid one with a card and without, a header's code that reads from its own sector in a partition, the factory words, a program that does not secure the supplies, the restart by the watchdog, the ROM's own flash commands left unreported, the least header of the reference and each reason for passing one over, what the stock firmware leaves of the panel, the hidden KiB (loads give
-zeros, the two `l.rfe`, `hidden.rs` is what the listing gives, the camera's runs come out the same).
+zeros, the two `l.rfe`, `bootrom-hidden.bin` is what the listing gives, the camera's runs come out the same).
 
 The rest is by hand, for work on the emulator that should change nothing, such as making it faster:
 

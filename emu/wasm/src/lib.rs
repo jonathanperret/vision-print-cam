@@ -112,7 +112,7 @@ pub unsafe extern "C" fn vpc_add_card_file(path: *const u8, path_length: usize, 
     state().card.push((path, bytes(data, data_length).to_vec()));
 }
 /// Start the camera with the files given. With a program (known by its contents, an ELF file, whatever its name): its RAM contents and entry point. Without one: switched
-/// on, the BootROM (`bootrom.bin`, 64 KiB) boots the flash (a name ending in `flash.bin`, 2 MiB; what is written to it stays in memory).
+/// on, the BootROM (`bootrom.bin`, 64 KiB, and `bootrom-hidden.bin`, what runs in its first KiB) boots the flash (a name ending in `flash.bin`, 2 MiB; what is written to it stays in memory).
 /// Call after `vpc_reset`. 0 when done, 1 on an error (text through `vpc_message_*`).
 #[no_mangle]
 pub extern "C" fn vpc_launch() -> i32 {
@@ -120,7 +120,7 @@ pub extern "C" fn vpc_launch() -> i32 {
     s.message.clear();
     let find = |suffix: &str| s.files.iter().find(|(n, _)| n.to_ascii_lowercase().ends_with(suffix)).map(|(_, d)| d.as_slice());
     if let Some(rom) = find("bootrom.bin") {
-        s.emu.load_rom(rom);
+        s.emu.load_rom(rom, find("bootrom-hidden.bin").unwrap_or(&[]));
     }
     let flash = find("flash.bin").filter(|d| d.len() == vpc_core::FLASH_SIZE as usize);
     if let Some(flash) = flash {
@@ -137,8 +137,9 @@ pub extern "C" fn vpc_launch() -> i32 {
         }
     }
     let Some((_, program)) = s.files.iter().find(|(_, d)| d.starts_with(b"\x7fELF")) else {
-        if flash.is_none() || find("bootrom.bin").map_or(true, |d| d.len() != 0x1_0000) {
-            message.push_str("no program, and no BootROM (64 KiB) and flash image (2 MiB) to boot from");
+        let lacks = |name, size| find(name).map_or(true, |d| d.len() != size);
+        if flash.is_none() || lacks("bootrom.bin", 0x1_0000) || lacks("bootrom-hidden.bin", 0x400) {
+            message.push_str("no program, and no BootROM (64 KiB), its hidden first KiB and flash image (2 MiB) to boot from");
             return 1;
         }
         s.emu.stock_reset();
