@@ -6,7 +6,7 @@ An example program, and the checks, for four modules of [`apx`](../apx): `camera
 |---|---|
 | SHUTTER | take a 640 x 480 photo and save it on the card as `/PHOTOS/IMG0001.BMP`, then the next free number |
 | PRINT | take a photo and print it |
-| UP | print a page of text and greys |
+| UP | print a line of text, 2.5 mm of paper |
 | DOWN | move the paper on, 80 lines |
 | M | the other lens |
 | BACK | what the flash and the card hold; on that page SHUTTER is the USB disk and PRINT the webcam |

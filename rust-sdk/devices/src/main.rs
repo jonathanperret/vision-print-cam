@@ -3,7 +3,7 @@
 //!   live picture on the screen
 //!   SHUTTER  take a photo and save it on the card, `/PHOTOS/IMG0001.BMP` and up
 //!   PRINT    take a photo and print it
-//!   UP       print a page of text about the camera
+//!   UP       print a line of text, 2.5 mm of paper
 //!   DOWN     move the paper on
 //!   M        the other lens
 //!   BACK     what the flash and the card hold; there SHUTTER makes the card a USB disk, PRINT makes the camera a webcam
@@ -37,7 +37,7 @@ use embedded_graphics::{
     mono_font::{MonoFont, MonoTextStyle, ascii::{FONT_9X15, FONT_10X20}},
     pixelcolor::Gray8,
     prelude::*,
-    primitives::{PrimitiveStyle, Rectangle},
+    primitives::Rectangle,
     text::{Alignment, Text},
 };
 
@@ -219,26 +219,14 @@ fn print_error(e: PrintError) -> &'static str {
     }
 }
 
-/// The page UP prints: what a program can draw with embedded-graphics, on 384 dots.
+/// The page UP prints: 20 lines, 2.5 mm, as the checks wait for its end. Words drawn with embedded-graphics, and the flash's identification.
 fn compose(paper: &mut Page, facts: &Result<FlashFacts, FlashError>) {
-    let (black, grey) = (Gray8::BLACK, Gray8::new(150));
-    paper.reset(220);
-    let _ = Rectangle::new(Point::new(2, 2), Size::new(380, 216)).into_styled(PrimitiveStyle::with_stroke(black, 3)).draw(paper);
-    centred(paper, "VISION PRINT CAMERA", 192, 34, &FONT_10X20, black);
-    centred(paper, "printed from Rust", 192, 56, &FONT_9X15, black);
-    let _ = Rectangle::new(Point::new(20, 70), Size::new(344, 6)).into_styled(PrimitiveStyle::with_fill(grey)).draw(paper);
-    match facts {
-        Ok(f) => {
-            text(paper, &format!("Flash JEDEC {:06x}", f.jedec), 20, 100, &FONT_9X15, black);
-            text(paper, &format!("Flash CRC   {:08x}", f.crc), 20, 120, &FONT_9X15, black);
-        }
-        Err(e) => text(paper, &format!("Flash: {e:?}"), 20, 100, &FONT_9X15, black),
-    }
-    for i in 0..16 {
-        // the sixteen greys, black at the left
-        let r = Rectangle::new(Point::new(20 + 21 * i, 140), Size::new(21, 56));
-        let _ = r.into_styled(PrimitiveStyle::with_fill(Gray8::new((i * 17) as u8))).draw(paper);
-    }
+    paper.reset(20);
+    let words = match facts {
+        Ok(f) => format!("printed from Rust, flash {:06x}", f.jedec),
+        Err(e) => format!("printed from Rust, {e:?}"),
+    };
+    centred(paper, &words, 192, 15, &FONT_9X15, Gray8::BLACK);
 }
 
 struct App {

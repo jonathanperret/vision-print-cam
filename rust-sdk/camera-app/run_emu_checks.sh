@@ -2,7 +2,7 @@
 # The camera application in the emulator, in some thirty-five sessions at once. Host only: no USB, no camera. (The card as a disk all the time: run_live_checks.sh.)
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh        (SHARE=1/4: a quarter of them, tools/share.sh)
 #   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the other lens
-#           (all the prints here are stopped with BACK after a few millimetres: a whole one, and the head too hot, are ../devices')
+#           (all the prints here are stopped with BACK after a few millimetres: one to its end, and the head too hot, are ../devices')
 #   plugged saver and power-off both at one minute, left alone with a computer on USB: dark, but on (off without one: armedoff)
 #   usb     the card as a disk of the emulator's computer: read, written, ejected; back to the menu
 #   hold    UP and DOWN held: the zoom to its end and one step back, the zoom's marks; a date set with held keys

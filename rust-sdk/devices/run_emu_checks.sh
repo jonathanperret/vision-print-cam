@@ -4,7 +4,7 @@
 #   camera    from pins the stock firmware has not set up, as in a start from the flash: card listed, a photo saved with each lens, paper fed,
 #             a photo printed until the paper runs out, power off
 #   hot       an unformatted card, left alone; a print stopped when the head gets hot, the next one refused
-#   paperout  a text page, whole, a second one during which the paper runs out, a third refused
+#   paperout  a page of 20 lines, whole; a second one refused, the paper out (it runs out during a print in `camera`)
 #   webcam    pictures (apx's JPEG encoder) and the microphone's sound, to the emulator's computer
 #   usb       the card as a USB disk for the emulator's computer (emu --usb): read, written, ejected; the debug link before and after
 #   media     build/media.elf (src/media.rs): every test JPEG decoded to the screen and the page and compared with
@@ -32,7 +32,7 @@ VPCEMU_HEAD=emu-out/camera.head $EMU --paper-sensor out:29.5 --sd emu-out/card.i
     --shot 6:emu-out/info.png --shot 12.5:emu-out/live.png --dump "$PAGE:30000:emu-out/photo-page.raw" --paper emu-out/photo-paper.png > emu-out/camera.log 2>&1 || true &
 $EMU --paper-sensor present --sd emu-out/card-blank.img --sd-out emu-out/card-blank-after.img --key 4:SHUTTER:0.2 --key 7:PRINT:0.2 \
     --key 12:PRINT:0.2 --adc1-at 9.7:400 --seconds 13 > emu-out/hot.log 2>&1 || true &
-$EMU --paper-sensor out:14 --key 4:UP:0.2 --key 12:UP:0.2 --key 17:UP:0.2 --seconds 18 --paper emu-out/page-paper.png > emu-out/paperout.log 2>&1 || true &
+$EMU --paper-sensor out:7 --key 4:UP:0.2 --key 7.5:UP:0.2 --seconds 9 --paper emu-out/page-paper.png > emu-out/paperout.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-usb.img
 $EMU --sd emu-out/card-usb.img --usb emu-out/usb --key 4:BACK:0.2 --key 6:SHUTTER:0.2 --seconds 8 > emu-out/usb.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-webcam.img
@@ -66,7 +66,7 @@ expect() {   # session, then what its log must say, in this order
 expect camera 'printer Ok("ready")' 'saved /PHOTOS/IMG0042.BMP' 'devices: M' 'saved /PHOTOS/IMG0043.BMP' 'job Ok(Report { lines: 0, fed: 80,' \
     'NoPaper after Report { lines: [1-9]' 'job Err(NoPaper)' 'apx: power off' 'power-off sequence sent'
 expect hot 'not saved: not formatted' 'TooHot after Report { lines: [1-9]' 'TooHot after Report { lines: 0, .*pulses: 0,'
-expect paperout 'CameraRunning' 'job Ok(Report { lines: 220, fed: 80,' 'NoPaper after Report { lines: [1-9]' 'NoPaper after Report { lines: 0, .*pulses: 0,'
+expect paperout 'CameraRunning' 'job Ok(Report { lines: 20, fed: 80,' 'NoPaper after Report { lines: 0, .*pulses: 0,'
 expect usb 'debug link: .*status 0' 'device 1908:3318' 'disk ready' 'wrote 8 blocks and read them back: same' 'devices: disk Ejected' \
     '0 errors; card again: Ok(true)' 'debug link: .*status 0'
 expect webcam-leave 'vendor request INFO' 'frame 640x480 of' 'to its loader, in the middle of the video' 'vendor request BOOTROM: status 0' \

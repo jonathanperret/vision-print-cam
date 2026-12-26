@@ -28,7 +28,7 @@ For a session that changes code here. To only *write a program* with the SDK, [t
   a session ends when what it is for has happened; what is shared is tried once, not in every program; a session starts from a made image, not from what another leaves.
   A suite that has grown long is shared between machines (`NAME:1/2`, [tools/share.sh](../../tools/share.sh)).
   - before adding a session, say what code it alone runs; if another session, or a test on the computer (`rust-sdk/fat/tests`, a game's `core/tests`), runs that code already, do not add it (owner);
-  - a print is stopped after a few millimetres (BACK in the camera application, `--paper-sensor out:T` elsewhere), a write to the flash is a few sectors (`nearly` in `rust-sdk/flashwrite/run_emu_checks.sh`); one whole page is printed in `rust-sdk/devices` (`paperout`) (owner);
+  - a print is stopped after a few millimetres (BACK in the camera application, `--paper-sensor out:T` elsewhere), a write to the flash is a few sectors (`nearly` in `rust-sdk/flashwrite/run_emu_checks.sh`); the end of a print is tried with a page of 20 lines (`paperout` in `rust-sdk/devices`) (owner);
   - what the caches hold is modelled only in the suites that test the library's transfers and the starting of programs (`suite` in `tools/checks.sh`): it costs a quarter more time (owner).
 - **Do not let the checks hold work up** (owner): push once per finished piece of work (each push cancels the branch's run before
   it), and merge to main without waiting when the images have not changed or the new code has been seen working on the camera; the suites
