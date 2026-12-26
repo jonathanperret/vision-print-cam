@@ -15,6 +15,9 @@ succeeds gives state 1, and the next poll state 4; one that fails is tried once 
 plugged in before its card is ready would come up as webcam only; that a slow card loses this race is **inferred**. The owner sees it regularly and fixes
 it by unplugging, turning the camera on, and plugging it in again.
 
+**The stock firmware does not mount exFAT** (emulator, SDHC card of 256 MB, one partition): with a FAT32 volume the state is 4, with an exFAT one 2,
+whichever of the partition types `0b` and `07` the table gives for either. Its flash has the text `FAT32` and nowhere `EXFAT`. A card above 32 GB with FAT32 has not been tried.
+
 ## Drive commands (dispatcher `0x02041804`)
 
 | Command | Effect |
