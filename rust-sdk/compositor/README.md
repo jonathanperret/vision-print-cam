@@ -4,7 +4,7 @@ A test program for the camera. It writes the registers of the compositor (`0xc80
 [copy.md](../../docs/hardware/soc/copy.md) and [re/compositor.md](../../re/compositor.md). The emulator does what was measured with it: its pages look the same there ([emu/README.md](../../emu/README.md)).
 All colours are at 30 % (`nv.rs`, `PERCENT`), or else they are too bright for a webcam.
 
-At the start it measures by itself (10 s), to the log. Then DOWN and UP go through the pages, SHUTTER sends a page again, BACK and PRINT measure again, M measures what sending costs the CPU (10 s), POWER held 2 s leaves. From the computer: `tools/camtest.py --who SESSION rust-sdk/compositor/measure.cam`
+At the start it measures by itself (10 s), to the log. Then DOWN and UP go through the pages, SHUTTER sends a page again, BACK and PRINT measure again, M measures what sending costs the CPU (10 s), POWER held 2 s leaves. From the computer: `tools/camtest.py rust-sdk/compositor/measure.cam`
 (or `costs.cam` for M), once `build/compositor.elf` runs.
 
 Every test picture has red at its top left, green at the top right, yellow at the bottom left, light blue at the bottom right, and a white F. Magenta is memory outside of the picture.

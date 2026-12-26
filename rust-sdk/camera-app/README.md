@@ -1,7 +1,7 @@
 # camera-app: the camera's own application, in Rust
 
 The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher or over USB
-(`cargo vpc launch rust-sdk/camera-app/build/camera.elf --who me --what "to try it"`).
+([`cargo vpc launch`](../../tools/vpc/README.md)).
 
 | Where | Keys |
 |---|---|
@@ -118,7 +118,7 @@ through the restart. The emulator carries the restart out with `--restart` (and 
 **A program that starts by itself**: if the card has `APPS/autostart.elf` (in any letter case), the application starts it in place
 of its menu, for whoever tries a program again and again; the log says `camera: autostart: ...` either way. Not with PRINT held when
 the application starts or in the second after (0.7 s if no computer is there), by a finger or by a computer:
-`tools/camtest.py --who SESSION stay` restarts the camera and keeps the menu. And not on the way back from a program, so leaving it leads to the menu (`App::autostart` in `src/main.rs`).
+`tools/camtest.py stay` restarts the camera and keeps the menu. And not on the way back from a program, so leaving it leads to the menu (`App::autostart` in `src/main.rs`).
 One that cannot be started leaves the Applications page saying so. The way back is known by the kernel's note, as above: after a
 restart that the RAM would not keep, the program would start again each time it is left, until PRINT is held or the card is taken
 out. Emulator only: from the RAM, and from a flash image through a restart.

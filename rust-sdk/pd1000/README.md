@@ -38,8 +38,9 @@ never the being itself: that is on the receipt only.
 
 ```sh
 cargo vpc build pd1000                                     # build/pd1000.elf, also in Git
-cargo vpc launch rust-sdk/pd1000/build/pd1000.elf --who me --what "to play"
 ```
+
+To start it on the camera: [`cargo vpc launch`](../../tools/vpc/README.md), or the [card launcher](../launcher/README.md).
 
 `./run_emu_checks.sh` plays a game in the emulator. In the emulator's web page (`?prog=pd1000`) the buttons under the camera choose what
 the emulated sensors see. The pictures in `shots/` come from the emulator, on a synthetic scene (`tools/gen_scene.py`).
