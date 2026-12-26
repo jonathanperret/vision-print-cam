@@ -41,7 +41,7 @@ jobs:
           tail -2 checks-out/examples.txt
 
   build:
-    runs-on: macos-latest           # Apple Silicon: the compilers are released for it only
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - name: Checkout main
@@ -51,11 +51,12 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: rust-sdk/toolchain
-          key: toolchain-${{ hashFiles('tools/vpc/src/setup.rs') }}
+          key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/vpc/src/setup.rs') }}
 
       - name: Tools
         run: |
-          brew install -q gmp mpfr libmpc isl zstd
+          sudo apt-get update -q
+          sudo apt-get install -y -q libgmp10 libmpfr6 libmpc3 libisl23 libzstd1
           cargo vpc setup
 
       - name: Build the programs

@@ -1,9 +1,9 @@
 # Runs our programs' checks in the emulator (tools/checks.sh), all of them, on three machines at once: about four minutes. Push a branch named
 # check/ANYTHING, or by hand:   gh workflow run checks.yml --ref BRANCH [-f suites="drive pd1000"]
 # Logs and pictures are kept as an artifact for 14 days.
-# macOS on Apple Silicon because the compiler is released for it only. Nothing here talks to USB or to a camera.
-# The hardware reference's assembler examples (tools/examples.py) have a job of their own on Linux: they are built with the assembler the
-# reference tells its reader to install, Debian's binutils-or1k-elf, which macOS has no package of, and need none of our programs.
+# On Linux. Nothing here talks to USB or to a camera.
+# The hardware reference's assembler examples (tools/examples.py) have a job of their own: they are built with the assembler the
+# reference tells its reader to install, Debian's binutils-or1k-elf, and need none of our programs.
 name: Checks
 
 on:
@@ -56,7 +56,7 @@ jobs:
 
   checks:
     if: ${{ inputs.suites != 'examples' }}
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
@@ -70,15 +70,13 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: rust-sdk/toolchain
-          key: toolchain-${{ hashFiles('tools/vpc/src/setup.rs') }}
+          key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/vpc/src/setup.rs') }}
 
       - name: Tools
         run: |
-          brew install -q gmp mpfr libmpc isl zstd coreutils &
-          python3 -m pip install -q --break-system-packages pillow &
+          sudo apt-get update -q
+          sudo apt-get install -y -q libgmp10 libmpfr6 libmpc3 libisl23 libzstd1 python3-pil
           cargo vpc setup
-          wait
-          echo "$(brew --prefix)/opt/coreutils/libexec/gnubin" >> "$GITHUB_PATH"
 
       # The emulator meanwhile. The suites run what is built here, not images/demo.elf.
       - name: The emulator and the programs
@@ -100,6 +98,7 @@ jobs:
       - name: Checks
         if: matrix.part != 'tests'
         env:
+          CHROME: /usr/bin/google-chrome
           SUITES: ${{ inputs.suites || matrix.part }}
         run: |
           rustup target add wasm32-unknown-unknown
