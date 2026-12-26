@@ -62,5 +62,5 @@ says how it is made. `doom.elf` has the instrument table taken from the same gam
 included on the strength of id Software's long-standing statement that the shareware data is freely distributable. The original `doom1.wad` is in the fork (`wad/`).
 
 **Memory.** 321 KB are left for the heap (the linker wants 64). GBADoom's table of reciprocals (256 KB) gave way to a division on 2026-12-26: the same numbers, all compared, and
-the 3D view takes 14.5 ms instead of 14.2 to 14.3 (measured on the camera before the change, 1256 pictures of id's DEMO1). This build ran in the emulator only so far.
+the 3D view takes 14.5 ms instead of 14.2 to 14.3 (measured on the camera before the change, 1256 pictures of id's DEMO1). On the camera, 50 s of the same recorded game: 30.0 pictures a second, 30.1 with the table.
 `apx`'s own drawing surface (75 KB) serves only its crash message here.
