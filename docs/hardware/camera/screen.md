@@ -23,7 +23,7 @@ To avoid the break, turn the picture in RAM (by the CPU or the [rotation engine]
 | `20` | | not inverted: **use this one**, with `0xa85c` = `02100008`. (`21`, inverted, goes with bit 31 of `0xa85c` set, which inverts the other way: the cameras as sold do that) |
 | `29` | | on |
 | `2a`, `2b` | first and last, 16 bits each, high byte first | columns, rows, **counted in the order chosen by `36`**: with `00`, `2a` = 0 to 239 (`00 00 00 ef`) and `2b` = 0 to 319 (`00 00 01 3f`); with `a0`, `2a` = 0 to 319 and `2b` = 0 to 239 |
-| `2c` | pixels | write. Through the compositor (display layers) the pixels come as they should. Sent as single bytes: high byte of the RGB565 word first, by the datasheet (G, not tried) |
+| `2c` | pixels | write memory. **The last command before a frame**: any command after it ends the writing (G), so `29`, `36` and the rest come before `2a`. PE2 must be high again before the frame starts. Through the compositor (display layers) the pixels come as they should. Sent as single bytes: high byte of the RGB565 word first, by the datasheet (G, not tried) |
 | `35` | `00` | tearing-effect (TE) line on |
 | `36` | see above | order |
 | `3a` | `55` | RGB565 |
@@ -38,7 +38,7 @@ After the chip's side is set up ([soc/display.md](../soc/display.md#set-up)):
 
    High for 50 ms, low for 100 ms, high for 50 ms (M).
 2. The commands below, as [single bytes](../soc/display.md#single-bytes): PE2 low for the command byte, high for its data.
-3. A picture; then the backlight ([power.md](#backlight)). The panel keeps its picture memory over a reset (M): lit too early, it shows the last program's picture.
+3. A picture ([from start to end](#a-picture-from-start-to-end)); then the [backlight](#backlight). The panel keeps its picture memory over a reset (M): lit too early, it shows the last program's picture.
 
 Command, then its data bytes, in this order (F: the maker's settings for this panel, as the cameras as sold send them, but for `20` in place of `21`; M: the screen is right with them):
 
@@ -91,9 +91,47 @@ The refresh is the panel's own clock's, and can be set (G, not tried): command `
 
 So a full frame fits in each refresh, with some 7 ms to spare.
 
+## A picture from start to end
+
+A landscape picture of 320 x 240 as one reads it, the simple way (`36` = `a0`). The picture is NV21 in the PSRAM: 320 x 240 bytes of brightness at an address L, 320 x 120 bytes of colour at an address C (V, U, V, U…; all `80` is
+grey), both multiples of 32, written back from the data cache if it is on. Each step is M or F on its own page. **The sequence as a whole, written from these pages alone, was run in an emulator only**: it gave the
+picture, upright and whole, and a black screen without step 7. The emulator's panel does not need the maker's settings of step 3, so those were not put to the test there.
+
+1. The chip's side: steps 1 to 7 of [soc/display.md, "Set-up"](../soc/display.md#set-up).
+2. The reset line: high 50 ms, low 100 ms, high 50 ms ([Set-up](#set-up) below, step 1).
+3. The table of commands of [Set-up](#set-up), with **`36` = `a0`** in place of `36 00`, the waits after `11` and `29` included. PE2 low for each command byte, high for its data bytes, about 200 `l.nop` after each change.
+4. Where the picture goes, then "write memory", **and no command after it**: `2a` with `00 00 01 3f` (columns 0 to 319), `2b` with `00 00 00 ef` (lines 0 to 239), `2c`.
+5. PE2 high: set bit 2 of `0x8010`; about 200 `l.nop`. It stays high until the frame is sent.
+6. The frame, steps 3 to 10 of [soc/display.md, "From picture to panel"](../soc/display.md#from-picture-to-panel) with w = 320 and h = 240. Written out, in this order:
+
+| Register | Value |
+|---|---|
+| `0xa800`, `0xc800` | 0 |
+| `0xa804` | `00809f00` |
+| `0xc80c` | 0 |
+| `0xc810`, `0xc820` | `00ef013f`: (240 − 1) << 16, 320 − 1 |
+| `0xc828`, `0xc830` | L, C |
+| `0xc82c`, `0xc834` | 80 (decimal): 320 bytes a line / 4 |
+| `0xc920`, `0xc924` | `10000` |
+| `0xc928`, `0xc92c` | `00ef013f` |
+| `0xc818` | `52081` |
+| `0xa840`, `0xa844`, `0xa848`, `0xa84c` | 320, 240, 319, 239 (decimal) |
+| `0xa854` | `257ff`: 2 x 320 x 240 − 1 |
+| `0xa85c` | `02100008` |
+| `0xa868`, `0xa86c` | 0 |
+| `0xa800`, then `0xc800`, then `0xa800` | `11`, 3, `13`: it goes |
+| wait | until bits 31 and 3 of `0xa804` and bit 0 of `0xc80c` are all 1 |
+| `0xc80c`, then `0xa804` | 0, `00800800` |
+
+7. The backlight: [below](#backlight).
+
+For the next picture: steps 4 to 6 again. The waits of steps 2 and 3 add up to 410 ms: feed the watchdog on the way. The same picture in the panel's own order, free of tearing, with `36` = `00`:
+[soc/display.md, "A landscape picture in the panel's order"](../soc/display.md#a-landscape-picture-in-the-panels-order), which changes steps 3, 4 and 6 only (also run in the emulator: the same picture).
+
 ## Backlight
 
-Bit 6 of register `54` of the [PMIC](power.md#registers). On or off: no steps are known. Turn it off for real rest: the panel's own sleep was not tried.
+Bit 6 of register `54` of the [PMIC](power.md#registers), which is reached by [a bus of its own](power.md#the-bus): read the register (send `54`, then 0, and read the answer), set bit 6 (`40`) in what was read, write it back (send `55`, then
+the value). **Until then the screen is dark**, whatever was sent to the panel (M). On or off: no steps are known. Turn it off for real rest: the panel's own sleep was not tried.
 
 ## Reading back
 

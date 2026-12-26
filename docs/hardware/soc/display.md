@@ -16,7 +16,7 @@ Sending a frame, engines idle (M):
 | Step | Write |
 |---|---|
 | 1 | write the planes back from the data cache |
-| 2 | to the panel, byte by byte: where the picture goes, then "write memory"; then the data line (PE2) high |
+| 2 | to the panel, as [single bytes](#single-bytes): where the picture goes, then "write memory" as the **last** command; then the data line (PE2 on this camera) high, and left high until step 9 |
 | 3 | `0xa800` = 0, `0xc800` = 0; `0xa804` = `00809f00` (clears events); `0xc80c` = 0 |
 | 4 | `0xc810` = `0xc820` = (h − 1) << 16, w − 1; planes in `0xc828`, `0xc830`; line lengths / 4 in `0xc82c`, `0xc834` |
 | 5 | scaler, 1 to 1: `0xc920` = `0xc924` = `10000`; `0xc928` = `0xc92c` = (h − 1) << 16, w − 1, the same word as `0xc810` |
@@ -25,6 +25,14 @@ Sending a frame, engines idle (M):
 | 8 | `0xa800` = `11`, `0xc800` = 3, `0xa800` = `13`: it goes |
 | 9 | done when bits 31 and 3 of `0xa804` and bit 0 of `0xc80c` are all 1 |
 | 10 | then write 0 to `0xc80c`, and `00800800` to `0xa804` (it acknowledges event 3). Nothing else: `0xc800`, `0xc818` and the planes stay as they are, and the next frame starts again at step 1 |
+
+**The data line must be high when step 8 starts the frame, and "write memory" must be the last thing the panel was told.** The screen controller sends the frame's bytes and nothing else: the line that tells the panel a
+command from data is a pin of the program's, and stays as the program left it (F M, [below](#single-bytes)). Left low after the last command byte, every pixel byte is taken as a command, and a byte `01` among them is the panel's reset command (G). And a panel stops writing its
+memory at the next command, whatever it is (G): a "display on" or any other command sent after "write memory" ends it, and the frame that follows goes nowhere. Send every other command before step 2.
+Seen in an emulator only, which does what its author believed: with one command sent after "write memory" no pixel of the frame reached the panel's memory.
+
+**Nothing shows until the backlight is lit**, which is not this peripheral's work: on this camera a bit of the PMIC, [../camera/screen.md](../camera/screen.md#backlight). The whole way from a reset panel to a
+lit landscape picture, with every value: [../camera/screen.md](../camera/screen.md#a-picture-from-start-to-end).
 
 A full frame takes **11.8 ms** at this camera's bus speed, from step 8 to step 9 (M: 386 to 388 steps of the 32768 Hz timer). Sent one after the other, 165 go out in 2 s, 12.1 ms each with the steps between two (M). The CPU is free meanwhile. **Bit 7 of `0xc818`, the scaler, is needed even at 1 to 1**: without it the rows come out scrambled (O, and kept).
 
