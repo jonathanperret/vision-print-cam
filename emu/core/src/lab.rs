@@ -12,7 +12,7 @@
 //! * I2C controller and devices: INVENTED. The controller behaviour is a guess that fits the stock transfer code
 //!   (0x0202b68c..0x0202b7d4); the simple device answers one register; the two "ID 39" sensors (page register fd,
 //!   power-downs PD1 and 0x8868 bit 12 as re/sensor/notes.md reads them) only exercise an image's code paths;
-//! * capture block (0xb000..): INVENTED frames of a test pattern written as NV21 where the image asks, or of a scene picture
+//! * sensor input (0xb000..): INVENTED frames of a test pattern written as NV21 where the image asks, or of a scene picture
 //!   given by the user (`scene`: 640 x 480 luma, box-averaged to the size the image asks, grey chroma, or the chroma of
 //!   a colour PPM, `scene_vu`, nearest sample);
 //! * panel TE (tearing-effect) line: INVENTED, a804 bit 4 raised once per period while a800 bit 5 is set;
@@ -384,7 +384,7 @@ impl<H: Host> Emu<H> {
             lab.sd = Some(Box::new(Sd::new(image, lab.opt.sd_old)));
         }
     }
-    /// Replaces the capture block's scene picture (640 x 480 luma) while the image runs: the next frame is made from it.
+    /// Replaces the sensor input's scene picture (640 x 480 luma) while the image runs: the next frame is made from it.
     pub fn set_scene(&mut self, luma: &[u8]) {
         if let Some(lab) = self.lab.as_mut() {
             if luma.len() == 640 * 480 {
@@ -845,14 +845,14 @@ impl<H: Host> Emu<H> {
         }
         all
     }
-    /// The capture block's clock (clock gate 27), the sensor's clock on PD10 (pin mux 15 = 2) and its data pins PD2..9, 11, 12, 14, the block's and
+    /// The sensor input's clock (clock gate 27), the sensor's clock on PD10 (pin mux 15 = 2) and its data pins PD2..9, 11, 12, 14, the peripheral's and
     /// inputs, as the stock firmware (0x0202f3d8, 0x0202f3e8) and our driver set them.
     fn capture_wired(&mut self) -> bool {
         const PINS: u32 = 0x5bfc;
-        if self.sprv[0xb000] & 1 != 0 && !self.clocked(crate::wiring::Block::Capture) {
+        if self.sprv[0xb000] & 1 != 0 && !self.clocked(crate::wiring::Peripheral::Capture) {
             return false;
         }
-        let wired = self.clock_runs(crate::wiring::Block::Capture) && self.sprv[0x8348] >> 10 & 3 == 2 && self.sprv[0x810c] & PINS == PINS && self.sprv[0x804c] & PINS == PINS;
+        let wired = self.clock_runs(crate::wiring::Peripheral::Capture) && self.sprv[0x8348] >> 10 & 3 == 2 && self.sprv[0x810c] & PINS == PINS && self.sprv[0x804c] & PINS == PINS;
         if !wired && self.sprv[0xb000] & 1 != 0 && self.log_once(75, 0) {
             elog!(self, "capture: on, but the sensor's clock or data pins are not set up (8348 bits 11:10 = {}, 810c = {:04x}, 804c = {:04x}; wanted 2, and {:04x} in both): no pictures",
                 self.sprv[0x8348] >> 10 & 3, self.sprv[0x810c], self.sprv[0x804c], PINS);
@@ -860,7 +860,7 @@ impl<H: Host> Emu<H> {
         wired
     }
 
-    // ---- capture block (0xb000..): frames of a test pattern
+    // ---- sensor input (0xb000..): frames of a test pattern
     fn dvp_frame_write(&mut self, lab: &Lab, s: usize) {
         let w = self.sprv[0xb180] & 0xffff;
         let h = self.sprv[0xb180] >> 16;
@@ -995,7 +995,7 @@ impl<H: Host> Emu<H> {
             }
             if self.sprv[0xb008] & 0x80000 != 0 {
                 // The window is taken at a frame's start, when 0xb008 bit 19 asks for it (stock 0x0202fb84). **Invented**: also while the
-                // block is not yet running (bit 0 of 0xb000), which is when the documented start waits for the bit.
+                // peripheral is not yet running (bit 0 of 0xb000), which is when the documented start waits for the bit.
                 lab.dvp_window = (self.sprv[0xb030], self.sprv[0xb034]);
                 self.sprv[0xb008] &= !0x80000;
             }
@@ -1194,7 +1194,7 @@ impl<H: Host> Emu<H> {
     pub(crate) fn lab_has_sensors(&self) -> bool {
         self.lab.as_ref().map_or(false, |l| l.opt.sensors)
     }
-    /// True when `--dvp` gave the bench's capture block.
+    /// True when `--dvp` gave the bench's sensor input.
     pub(crate) fn lab_has_dvp(&self) -> bool {
         self.lab.as_ref().map_or(false, |l| l.opt.dvp)
     }
@@ -1259,7 +1259,7 @@ impl<H: Host> Emu<H> {
         let out = self.sd_out(lab);
         let (now, busy, stall) = (self.now(), lab.opt.sd_busy * 1e-6, lab.opt.sd_stall * 1e-3);
         // the controller's clock, and the card's three lines its own (wiring.rs)
-        let connected = self.clocked(crate::wiring::Block::Sd) && self.routed_or_said(&crate::wiring::SD_PINS);
+        let connected = self.clocked(crate::wiring::Peripheral::Sd) && self.routed_or_said(&crate::wiring::SD_PINS);
         let sd = lab.sd.as_mut().unwrap();
         let index = sd.command & 0x3f;
         let arg = sd.argument;

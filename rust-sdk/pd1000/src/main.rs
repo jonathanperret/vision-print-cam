@@ -407,7 +407,7 @@ impl Camera {
         self.frames = 0;
         true
     }
-    /// photo-print's live_resume: the capture block back at 320 x 240 and armed, the sensor untouched.
+    /// photo-print's live_resume: the sensor input back at 320 x 240 and armed, the sensor untouched.
     fn resume(&mut self) {
         if self.state == CamState::Aborted {
             return;

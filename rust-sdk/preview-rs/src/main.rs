@@ -295,7 +295,7 @@ fn capture_clocked() -> bool {
 }
 fn log_capture_registers(when: &str) {
     if !capture_clocked() {
-        say!("{when}: capture block clock gate is off (8840={:08x}): its registers are not read", hw::read(0x8840));
+        say!("{when}: sensor input's clock gate is off (8840={:08x}): its registers are not read", hw::read(0x8840));
         return;
     }
     let v = capture::snapshot();
@@ -504,7 +504,7 @@ impl Preview {
     }
     fn status_line(&self) {
         if !capture_clocked() {
-            apx::println!("S{}: state {}, capture block not clocked", self.sensor_index, self.state);
+            apx::println!("S{}: state {}, sensor input not clocked", self.sensor_index, self.state);
             return;
         }
         apx::println!(

@@ -25,7 +25,7 @@ sound = []
 flash = []
 # The memory card (FAT, exFAT). Buffer: 24 KB.
 card = ["dep:fat"]
-# The registers of the two image sensors and of the capture block, all in Rust, without buffers: for a program that has its own.
+# The registers of the two image sensors and of the sensor input, all in Rust, without buffers: for a program that has its own.
 sensor = []
 # The date and time in the PMIC (clock.rs).
 clock = []

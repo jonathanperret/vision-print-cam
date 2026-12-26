@@ -437,7 +437,7 @@ pub struct Emu<H: Host> {
     /// which then behave exactly as the C emulator.
     pub(crate) stock: Option<Box<stock::Stock>>,
     pub(crate) mic: mic::Mic,
-    /// On-chip memory from SRAM_SIZE up to stock::EXTRA_END: the JPEG block's tables at 0x66000.
+    /// On-chip memory from SRAM_SIZE up to stock::EXTRA_END: the JPEG peripheral's tables at 0x66000.
     pub(crate) extra: Vec<u8>,
     /// With the `watch` feature: stores into [lo, hi) are logged once per PC.
     pub watch: (u32, u32),

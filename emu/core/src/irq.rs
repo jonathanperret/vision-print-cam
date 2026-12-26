@@ -108,7 +108,7 @@ impl Irq {
     }
 }
 
-/// Lines pending whatever a program does: 12, whose block is not known (measured in our programs, the ADC on, off and without its clock, 2026-12-25).
+/// Lines pending whatever a program does: 12, whose peripheral is not known (measured in our programs, the ADC on, off and without its clock, 2026-12-25).
 /// The camera had 5 (PMIC) and 6 (loudspeaker) pending as well at that moment; not here.
 pub(crate) const ALWAYS: u32 = 1 << 12;
 
@@ -161,7 +161,7 @@ impl<H: Host> Emu<H> {
         let (ctl, period) = (self.sprv[0x9800 + 0x10 * n], self.sprv[0x9808 + 0x10 * n] as u64);
         let step = (self.period_ps as u64) << ((ctl >> 11) & 7);
         // without its clock (clock gates 10 to 13 of 0x8840) a timer stands still
-        let clock = ctl & 1 == 0 || self.clocked(crate::wiring::Block::Timer(n as u32));
+        let clock = ctl & 1 == 0 || self.clocked(crate::wiring::Peripheral::Timer(n as u32));
         let t = &mut self.timers[n];
         let total = t.rest_ps + now.saturating_sub(t.last_ps);
         t.last_ps = now;

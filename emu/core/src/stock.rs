@@ -133,7 +133,7 @@ impl<H: Host> Emu<H> {
         self.filter = [0; 27];
         self.stock = Some(Box::new(Stock { on_since: self.now(), ..Stock::default() }));
         // On-chip memory above the 64 KiB the RAM launches use: the application copies a 796-byte table to
-        // 0x00066400 (0x02031f28, next to its set-up of the 0xc000 block). INVENTED: plain RAM up to 0x80000; what
+        // 0x00066400 (0x02031f28, next to its set-up of the JPEG peripheral (0xc000)). INVENTED: plain RAM up to 0x80000; what
         // really lives there (more SRAM, or a hardware table) is unknown.
         self.extra.fill(0);
         self.r = [0; 32];
@@ -442,7 +442,7 @@ impl<H: Host> Emu<H> {
             0x898c => {
                 // bit 31 starts a job (0x0202dd60) and reads as "busy" (0x0202dc0c)
                 self.sprv[0x898c] = v & 0x7fff_ffff;
-                if v & 0x8000_0000 != 0 && self.clocked(crate::wiring::Block::Rotation) {
+                if v & 0x8000_0000 != 0 && self.clocked(crate::wiring::Peripheral::Rotation) {
                     self.rotate();
                 }
             }
@@ -521,7 +521,7 @@ impl<H: Host> Emu<H> {
         if self.sprv[0xc040] & 0xfff != 0 {
             lines |= 1 << 22; // JPEG decoder (handler 0x02032320)
         }
-        // Capture block (0xb000..): the handler 0x0202efa8 (vector table entry 14) serves the event bits 0..9 of 0xb00c
+        // Sensor input (0xb000..): the handler 0x0202efa8 (vector table entry 14) serves the event bits 0..9 of 0xb00c
         // (acknowledged by writing the bit back) and 0xb00c bit 15. Wired from reading the handler; only the bench's
         // capture model (--dvp) ever raises the bits: INVENTED events, see lab.rs.
         if self.lab_has_dvp() && self.sprv[0xb00c] & 0x83ff != 0 {

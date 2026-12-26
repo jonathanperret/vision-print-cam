@@ -1,6 +1,6 @@
 //! JT5295 peripherals, all in the SPR space (port of the retired C emulator's emu/src/soc.c). Register meanings come from the SDK sources
 //! and the values the first screen test (logs/lcdprobe-*.json) read from the real camera while the BootROM loader was running.
-use crate::wiring::{Block, FLASH_PINS, SCREEN_PINS, UART_PA7};
+use crate::wiring::{Peripheral, FLASH_PINS, SCREEN_PINS, UART_PA7};
 use crate::{elog, Emu, Host, Region, FLASH_SIZE, RUNNING, STOP_POWER_OFF, STOP_WDT_EXPIRED, STOP_WDT_RESET, TICK_PS};
 use alloc::vec;
 
@@ -140,7 +140,7 @@ impl<H: Host> Emu<H> {
         self.pmic[0x54] & 0x40 != 0
     }
     fn pmic_byte(&mut self, value: u32) {
-        if !self.clocked(Block::PmicBus) {
+        if !self.clocked(Peripheral::PmicBus) {
             return;
         }
         if self.sprv[0x88e0] & 0x100 == 0 {
@@ -274,7 +274,7 @@ impl<H: Host> Emu<H> {
         self.adc_run();
         let rises = v & !self.sprv[0x9170] & 0x80 != 0;
         self.sprv[0x9170] = v & 0x1fbf;
-        if rises && !self.adc_running && self.clocked(Block::Adc) {
+        if rises && !self.adc_running && self.clocked(Peripheral::Adc) {
             let now = self.now_ps();
             let soon = self.adc_end_ps != 0 && now < self.adc_end_ps + ADC_SOON_PS;
             (self.adc_running, self.adc_start_ps) = (true, now);
@@ -434,11 +434,11 @@ impl<H: Host> Emu<H> {
     }
     fn spi_start(&mut self, value: u32) {
         self.spi_flags &= !((value >> 16) & 0x3ff);
-        if value & 3 != 0 && !self.clocked(Block::Flash) {
+        if value & 3 != 0 && !self.clocked(Peripheral::Flash) {
             return; // nothing is sent, and no transfer ends
         }
         // 0x8344 bits 20 and 21 put the port on this camera's flash pins (1) or on others (2; BootROM tables 0x10663c and 0x1065dc), where
-        // nothing is. With the pins not routed, or not the block's, the transfer takes place and reads ff.
+        // nothing is. With the pins not routed, or not the peripheral's, the transfer takes place and reads ff.
         let wired = self.sprv[0x8344] >> 20 & 3 == 2 || value & 3 == 0 || self.routed_or_said(&FLASH_PINS);
         let selected = self.sprv[0x9000] & 0x4000 == 0 && self.sprv[0x8344] >> 20 & 3 != 2 && wired;
         // The flash key, as measured on the camera (re/bootrom-hidden.md, "What the flash key does"): what comes in is XORed with the shift
@@ -641,10 +641,10 @@ impl<H: Host> Emu<H> {
         self.uart_n += 1;
     }
 
-    /// The JPEG block's clock (clock gate 31). Its 40 filter words (eight from 0xc084, 32 from 0xc0c4) are not judged: what the block does without
+    /// The JPEG peripheral's clock (clock gate 31). Its 40 filter words (eight from 0xc084, 32 from 0xc0c4) are not judged: what the peripheral does without
     /// them is not known, the log only says so.
     fn jpeg_ready(&mut self) -> bool {
-        if !self.clocked(Block::Jpeg) {
+        if !self.clocked(Peripheral::Jpeg) {
             return false;
         }
         self.jpeg_reset_said();
@@ -653,11 +653,11 @@ impl<H: Host> Emu<H> {
         }
         true
     }
-    /// The JPEG block's reset (0x8880 bit 2): the stock firmware clears and sets it before each use. What the register holds after a reset
-    /// of the chip is not known, so a block never let go is not refused: the log says so.
+    /// The JPEG peripheral's reset (0x8880 bit 2): the stock firmware clears and sets it before each use. What the register holds after a reset
+    /// of the chip is not known, so a peripheral never let go is not refused: the log says so.
     fn jpeg_reset_said(&mut self) {
         if self.sprv[0x8880] & 4 == 0 && self.log_once(81, 0) {
-            elog!(self, "the JPEG block is used with its reset bit clear (8880 bit 2): whether it works so on the camera is not known; it does here");
+            elog!(self, "the JPEG peripheral is used with its reset bit clear (8880 bit 2): whether it works so on the camera is not known; it does here");
         }
     }
     /// The PSRAM's controller, 0xf800..: the stock bootstrap lets its reset go (0x8884 bit 0), writes the timings, then 1 here, and waits for
@@ -973,7 +973,7 @@ impl<H: Host> Emu<H> {
                 return;
             }
             0x9100 | 0x9114 => {
-                if s == 0x9100 && v & !old & 1 != 0 && !self.clocked(Block::Sound) {
+                if s == 0x9100 && v & !old & 1 != 0 && !self.clocked(Peripheral::Sound) {
                     self.sprv[i] = v & !1; // no clock: nothing is recorded
                     return;
                 }
@@ -1024,7 +1024,7 @@ impl<H: Host> Emu<H> {
             0x914c => {
                 self.audio_run();
                 self.sprv[i] = v;
-                if v == 8 && !self.clocked(Block::Sound) {
+                if v == 8 && !self.clocked(Peripheral::Sound) {
                     return;
                 }
                 if v == 7 {
@@ -1075,7 +1075,7 @@ impl<H: Host> Emu<H> {
                 if v & 1 == 0 {
                     self.dma_busy = false;
                 }
-                if (v & 2) != 0 && (old & 2) == 0 && self.clocked(Block::Screen) && self.clocked(Block::Compositor) {
+                if (v & 2) != 0 && (old & 2) == 0 && self.clocked(Peripheral::Screen) && self.clocked(Peripheral::Compositor) {
                     self.lcd_frame();
                 }
                 return;
@@ -1091,7 +1091,7 @@ impl<H: Host> Emu<H> {
                 return;
             }
             0xa858 => {
-                if !self.clocked(Block::Screen) {
+                if !self.clocked(Peripheral::Screen) {
                     return; // and a804 bit 31 never says that it went
                 }
                 // "busy" is never seen here: a byte is gone at once

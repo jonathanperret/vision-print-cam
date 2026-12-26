@@ -1,4 +1,4 @@
-//! What a block needs before it works (wiring.rs), the PSRAM's start, the DMA copy channels, the CPU's odd cases and the other points raised
+//! What a peripheral needs before it works (wiring.rs), the PSRAM's start, the DMA copy channels, the CPU's odd cases and the other points raised
 //! by programs written from the hardware reference alone (hardware-reference-feedback.md, 2026-12-26).
 extern crate std;
 use crate::lab::LabOptions;
@@ -195,7 +195,7 @@ fn the_flash_answers_when_clocked_and_routed() {
         assert_eq!(flash_id(&mut e), None);
         assert!(said(&e, "the flash SPI is used with its clock stopped"));
     }
-    // its pins not routed, or not the block's: transfers end, and read ff
+    // its pins not routed, or not the peripheral's: transfers end, and read ff
     for (register, value) in [(0x8344, 0x0001_0000), (0x8100, 0x507)] {
         let mut e = launched();
         e.spr_write(register, value);
@@ -348,7 +348,7 @@ fn a_sector_goes_to_the_card_when_bit_5_of_the_events_says_send() {
     e.spr_write(0x9884, 1 << 15);
     let (image, written) = e.sd_image().unwrap();
     assert!(written && image[7 * 512..8 * 512].iter().all(|&b| b == 0x5a) && image[8 * 512] == 0);
-    // with bit 4 alone the block waits for data from the card, and nothing is sent: no end
+    // with bit 4 alone the controller waits for data from the card, and nothing is sent: no end
     card_command(&mut e, 24, 9, 1);
     e.spr_write(0x9890, from);
     e.spr_write(0x9884, 1 << 15);
@@ -714,7 +714,7 @@ fn the_sensor_sends_pictures_once_its_timing_registers_are_set_and_the_latch_cle
     wait(&mut e);
     assert_ne!(e.spr_read(0xb008) & 0x8_0000, 0);
     assert!(said(&e, "timing registers"));
-    // the table's timing registers: the latch clears at the next frame's start, before the block runs
+    // the table's timing registers: the latch clears at the next frame's start, before the sensor input runs
     for (register, value) in [(0x09, 0x00), (0x0a, 0x80), (0x10, 0x07), (0x11, 0x04), (0x13, 0x37), (0x14, 0x01), (0x16, 0x01), (0x19, 0x22), (0x1c, 0x00), (0x1e, 0x58), (0x1f, 0x77), (0x20, 0x07), (0x24, 0x10), (0x25, 0x01), (0x27, 0x01), (0x29, 0x48)] {
         sensor_write(&mut e, register, value);
     }
@@ -754,7 +754,7 @@ fn a_refused_program_file_is_told_which_rule_it_breaks() {
     assert!(entry.contains("entry address is not in"), "{entry}");
 }
 
-/// The sensors' bus is on PD13 and PD15 only when the pin mux says so and both pins are the block's: without, no byte is acknowledged.
+/// The sensors' bus is on PD13 and PD15 only when the pin mux says so and both pins are the peripheral's: without, no byte is acknowledged.
 #[test]
 fn the_i2c_bus_reaches_the_sensor_only_with_its_pins_routed() {
     let mut e = launched();
@@ -770,15 +770,15 @@ fn the_i2c_bus_reaches_the_sensor_only_with_its_pins_routed() {
     };
     e.spr_write(0x8348, 3);
     e.spr_write(0x810c, 0x2000);
-    assert_eq!(addressed(&mut e), 0x81, "PD15 is not the block's");
-    assert!(said(&e, "the I2C bus is used, but its pins are not given to the block"));
+    assert_eq!(addressed(&mut e), 0x81, "PD15 is not the peripheral's");
+    assert!(said(&e, "the I2C bus is used, but its pins are not given to the peripheral"));
     e.spr_write(0x810c, 0xa000);
     assert_eq!(addressed(&mut e), 1);
     e.spr_write(0x8348, 0);
     assert_eq!(addressed(&mut e), 0x81, "the pin mux");
 }
 
-/// Buffers off the multiples the reference gives: the blocks work all the same, and the log says so.
+/// Buffers off the multiples the reference gives: the peripherals work all the same, and the log says so.
 #[test]
 fn a_buffer_off_its_multiple_is_said_and_used() {
     let mut e = launched();

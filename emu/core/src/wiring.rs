@@ -1,21 +1,21 @@
-//! What a block needs outside its own registers before it does anything: its clock running, its pins routed. A block that
+//! What a peripheral needs outside its own registers before it does anything: its clock running, its pins routed. A peripheral that
 //! lacks one does nothing here, and the log says once which and why.
 //!
 //! Where each rule comes from (docs/hardware/soc/clocks-power.md, gpio.md):
 //! - the clock gates (0x8840, 0x8844; 1 stops the clock): their bits are read from the stock firmware's code, which opens a clock gate before it
-//!   uses a block and closes them before it switches off. That a block whose clock gate is closed does nothing is **inferred** from that; it was
-//!   never tried on the camera. Here its registers still keep what is written to them, and only what the block would do is left out: a
-//!   program that sets a block up and then opens its clock gate passes, which the camera may not allow.
+//!   uses a peripheral and closes them before it switches off. That a peripheral whose clock gate is closed does nothing is **inferred** from that; it was
+//!   never tried on the camera. Here its registers still keep what is written to them, and only what the peripheral would do is left out: a
+//!   program that sets a peripheral up and then opens its clock gate passes, which the camera may not allow.
 //! - the resets (0x8880) are not judged: the stock firmware runs the rotation engine without ever setting its bit there, so either the
-//!   register is not 0 at power-on (unknown; 0 here) or a 0 does not hold the block.
+//!   register is not 0 at power-on (unknown; 0 here) or a 0 does not hold the peripheral.
 //! - the pins: a pin mux field per function (0x8340, 0x8344, 0x8348), read from the stock firmware's table; the screen's was tried on the
 //!   camera (with 0 the program drives the pins itself). The "peripheral" bit of each pin (0x8100 + 4 n) is set by every set-up that works on
-//!   the camera, the BootROM's, the stock firmware's and ours: that the block does not reach a pin without it is **inferred**. The direction
+//!   the camera, the BootROM's, the stock firmware's and ours: that the peripheral does not reach a pin without it is **inferred**. The direction
 //!   (0x8040 + 4 n) is not judged: the BootROM reads the flash with PA8 as an input, the stock firmware with PA8 as an output.
 use crate::{elog, Emu, Host};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(crate) enum Block {
+pub(crate) enum Peripheral {
     Compositor,
     Timer(u32),
     PmicBus,
@@ -31,65 +31,65 @@ pub(crate) enum Block {
     Rotation,
 }
 
-impl Block {
+impl Peripheral {
     fn name(self) -> &'static str {
         match self {
-            Block::Compositor => "the compositor",
-            Block::Timer(1) => "timer 1",
-            Block::Timer(2) => "timer 2",
-            Block::Timer(3) => "timer 3",
-            Block::Timer(_) => "timer 0",
-            Block::PmicBus => "the bus to the PMIC",
-            Block::Flash => "the flash SPI",
-            Block::Sd => "the SD card controller",
-            Block::Sound => "the codec",
-            Block::Screen => "the screen controller",
-            Block::Capture => "the sensor input",
-            Block::Adc => "the ADC",
-            Block::Jpeg => "the JPEG block",
-            Block::Usb => "the USB controller",
-            Block::RunLength => "the run-length encoder",
-            Block::Rotation => "the rotation engine",
+            Peripheral::Compositor => "the compositor",
+            Peripheral::Timer(1) => "timer 1",
+            Peripheral::Timer(2) => "timer 2",
+            Peripheral::Timer(3) => "timer 3",
+            Peripheral::Timer(_) => "timer 0",
+            Peripheral::PmicBus => "the bus to the PMIC",
+            Peripheral::Flash => "the flash SPI",
+            Peripheral::Sd => "the SD card controller",
+            Peripheral::Sound => "the codec",
+            Peripheral::Screen => "the screen controller",
+            Peripheral::Capture => "the sensor input",
+            Peripheral::Adc => "the ADC",
+            Peripheral::Jpeg => "the JPEG peripheral",
+            Peripheral::Usb => "the USB controller",
+            Peripheral::RunLength => "the run-length encoder",
+            Peripheral::Rotation => "the rotation engine",
         }
     }
     /// The bits that stop its clock, in 0x8840 and in 0x8844.
     fn clock_gates(self) -> (u32, u32) {
         match self {
-            Block::Compositor => (1 << 7, 0),
-            Block::Timer(n) => (1 << (10 + n), 0),
-            Block::PmicBus => (1 << 17, 0),
-            Block::Flash => (1 << 20, 1 << 3),
-            Block::Sd => (1 << 22, 0),
-            Block::Sound => (1 << 24 | 1 << 30, 0),
-            Block::Screen => (1 << 25, 0),
-            Block::Capture => (1 << 27, 0),
-            Block::Adc => (1 << 29, 0),
-            Block::Jpeg => (1 << 31, 0),
-            Block::Usb => (0, 1 << 0),
-            Block::RunLength => (0, 1 << 1),
-            Block::Rotation => (0, 1 << 2),
+            Peripheral::Compositor => (1 << 7, 0),
+            Peripheral::Timer(n) => (1 << (10 + n), 0),
+            Peripheral::PmicBus => (1 << 17, 0),
+            Peripheral::Flash => (1 << 20, 1 << 3),
+            Peripheral::Sd => (1 << 22, 0),
+            Peripheral::Sound => (1 << 24 | 1 << 30, 0),
+            Peripheral::Screen => (1 << 25, 0),
+            Peripheral::Capture => (1 << 27, 0),
+            Peripheral::Adc => (1 << 29, 0),
+            Peripheral::Jpeg => (1 << 31, 0),
+            Peripheral::Usb => (0, 1 << 0),
+            Peripheral::RunLength => (0, 1 << 1),
+            Peripheral::Rotation => (0, 1 << 2),
         }
     }
     fn index(self) -> u32 {
         match self {
-            Block::Compositor => 0,
-            Block::Timer(n) => 1 + (n & 3),
-            Block::PmicBus => 5,
-            Block::Flash => 6,
-            Block::Sd => 7,
-            Block::Sound => 8,
-            Block::Screen => 9,
-            Block::Capture => 11,
-            Block::Adc => 12,
-            Block::Jpeg => 13,
-            Block::Usb => 14,
-            Block::RunLength => 15,
-            Block::Rotation => 16,
+            Peripheral::Compositor => 0,
+            Peripheral::Timer(n) => 1 + (n & 3),
+            Peripheral::PmicBus => 5,
+            Peripheral::Flash => 6,
+            Peripheral::Sd => 7,
+            Peripheral::Sound => 8,
+            Peripheral::Screen => 9,
+            Peripheral::Capture => 11,
+            Peripheral::Adc => 12,
+            Peripheral::Jpeg => 13,
+            Peripheral::Usb => 14,
+            Peripheral::RunLength => 15,
+            Peripheral::Rotation => 16,
         }
     }
 }
 
-/// A function's pins: the pin mux's register, mask and value, then the pins the block drives or reads, as a bank (0 = A) and a mask.
+/// A function's pins: the pin mux's register, mask and value, then the pins the peripheral drives or reads, as a bank (0 = A) and a mask.
 pub(crate) struct Pins {
     what: &'static str,
     mux: (usize, u32, u32),
@@ -103,37 +103,37 @@ pub(crate) const FLASH_PINS: Pins = Pins { what: "the flash", mux: (0x8344, 3 <<
 pub(crate) const SD_PINS: Pins = Pins { what: "the SD card", mux: (0x8344, 1 << 16, 1 << 16), pins: &[(0, 7)] };
 /// The I2C bus of the sensors: PD13 and PD15 (pin mux 0x8348 bits 2:0 = 3).
 pub(crate) const I2C_PINS: Pins = Pins { what: "the I2C bus", mux: (0x8348, 7, 3), pins: &[(3, 0xa000)] };
-/// The screen's bus: data PC5..12, write PE1, chip select PE4 (pin mux 16 = 13). PE2 and PE3 are not the block's.
+/// The screen's bus: data PC5..12, write PE1, chip select PE4 (pin mux 16 = 13). PE2 and PE3 are not the peripheral's.
 pub(crate) const SCREEN_PINS: Pins = Pins { what: "the screen", mux: (0x8348, 15 << 6, 13 << 6), pins: &[(2, 0x1fe0), (4, 0x12)] };
 
 impl<H: Host> Emu<H> {
-    /// Is the block's clock running? Says once why not.
-    pub(crate) fn clocked(&mut self, block: Block) -> bool {
-        let (first, second) = block.clock_gates();
+    /// Is the peripheral's clock running? Says once why not.
+    pub(crate) fn clocked(&mut self, peripheral: Peripheral) -> bool {
+        let (first, second) = peripheral.clock_gates();
         if self.sprv[0x8840] & first != 0 || self.sprv[0x8844] & second != 0 {
-            if self.log_once(60, block.index()) {
+            if self.log_once(60, peripheral.index()) {
                 let (register, bits) = if self.sprv[0x8840] & first != 0 { (0x8840, self.sprv[0x8840] & first) } else { (0x8844, self.sprv[0x8844] & second) };
-                elog!(self, "{} is used with its clock stopped ({:04x} bit {} set): it does nothing", block.name(), register, bits.trailing_zeros());
+                elog!(self, "{} is used with its clock stopped ({:04x} bit {} set): it does nothing", peripheral.name(), register, bits.trailing_zeros());
             }
             return false;
         }
         true
     }
     /// The same without a word: for what is asked all the time.
-    pub(crate) fn clock_runs(&self, block: Block) -> bool {
-        let (first, second) = block.clock_gates();
+    pub(crate) fn clock_runs(&self, peripheral: Peripheral) -> bool {
+        let (first, second) = peripheral.clock_gates();
         self.sprv[0x8840] & first == 0 && self.sprv[0x8844] & second == 0
     }
-    /// A buffer given to a block that fetches or stores its data itself, at an address off the multiple the reference gives for it. Only
-    /// such multiples were tried on the camera, so what another address does is not known: the block works here all the same, and the log
-    /// says so once for each block and address.
+    /// A buffer given to a peripheral that fetches or stores its data itself, at an address off the multiple the reference gives for it. Only
+    /// such multiples were tried on the camera, so what another address does is not known: the peripheral works here all the same, and the log
+    /// says so once for each peripheral and address.
     pub(crate) fn dma_aligned(&mut self, what: &str, register: u32, address: u32, to: u32) {
         if address & (to - 1) != 0 && self.log_once(80, register) {
             elog!(self, "{} is given a buffer at {:08x} ({:04x}), not a multiple of {}: only such multiples were tried on the camera; it works here all the same",
                 what, address, register, to);
         }
     }
-    /// Do the function's pins lead to its block?
+    /// Do the function's pins lead to its peripheral?
     pub(crate) fn routed(&self, pins: &Pins) -> bool {
         let (register, mask, value) = pins.mux;
         self.sprv[register] & mask == value && pins.pins.iter().all(|&(bank, mask)| self.sprv[0x8100 + 4 * bank] & mask == mask)
@@ -149,7 +149,7 @@ impl<H: Host> Emu<H> {
                     (self.sprv[register] & mask) >> shift, value >> shift);
             } else if let Some(&(bank, mask)) = pins.pins.iter().find(|&&(bank, mask)| self.sprv[0x8100 + 4 * bank] & mask != mask) {
                 let register = 0x8100 + 4 * bank;
-                elog!(self, "{} is used, but its pins are not given to the block ({:04x} = {:04x}, without {:04x}): nothing reaches it", pins.what, register,
+                elog!(self, "{} is used, but its pins are not given to the peripheral ({:04x} = {:04x}, without {:04x}): nothing reaches it", pins.what, register,
                     self.sprv[register], mask & !self.sprv[register]);
             }
         }

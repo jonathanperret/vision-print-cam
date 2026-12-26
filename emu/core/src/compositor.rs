@@ -304,7 +304,7 @@ impl<H: Host> Emu<H> {
             0xd018 => {
                 let starts = v & 3 == 3 && self.sprv[0xd018] & 2 == 0;
                 self.sprv[0xd018] = v;
-                if starts && self.clocked(crate::wiring::Block::RunLength) {
+                if starts && self.clocked(crate::wiring::Peripheral::RunLength) {
                     self.run_length_encode();
                 }
             }

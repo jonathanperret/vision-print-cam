@@ -1,5 +1,5 @@
 //! From a 640 x 480 photo to the stock print buffer: computation only. The stock firmware decodes its JPEG straight to 512 x 384 and
-//! stretches the contrast of the brightness plane (0x0204ba54); here the picture comes from the capture block, so a bilinear scaling by 4/5
+//! stretches the contrast of the brightness plane (0x0204ba54); here the picture comes from the sensor input, so a bilinear scaling by 4/5
 //! takes the decoder's place. The gray print path does the rest: no halftone, no sharpening.
 
 const SOURCE_WIDTH: usize = 640;
