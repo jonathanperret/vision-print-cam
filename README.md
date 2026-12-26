@@ -62,8 +62,12 @@ Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); two files 
 
 ## Getting started
 
-On macOS with Apple Silicon you need [rustup](https://rustup.rs) and Homebrew's `gmp mpfr libmpc isl zstd`. The compiler is published for that system
-only: on Linux, build it first ([below](#on-linux)).
+You need [rustup](https://rustup.rs), with its usual stable Rust, for the emulator and the tools. The programs need one particular nightly
+(`rust-sdk/rust-toolchain.toml`): rustup downloads it by itself the first time (1.5 GB on disk) and uses it in `rust-sdk/` only. A `cargo` that is not
+rustup's, such as a Linux distribution's package, does not.
+
+The programs also need our compiler back end, which is published for macOS on Apple Silicon only, where it needs Homebrew's `gmp mpfr libmpc isl zstd`.
+On Linux, build it first ([below](#on-linux)).
 
 ```sh
 git clone https://github.com/jonathanperret/vision-print-cam && cd vision-print-cam
@@ -80,7 +84,7 @@ options). To play with a program, use the [web page](https://code.jonathanperret
 
 ### On Linux
 
-The compiler is not published for Linux: `cargo vpc setup` only checks one that is already in place. Build it from its sources (tried on Ubuntu 24.04, x86-64), from the repository's folder, with rustup installed:
+The compiler is not published for Linux: `cargo vpc setup` only checks one that is already in place. Build it from its sources (tried on Ubuntu 24.04, x86-64), from the repository's folder:
 
 ```sh
 sudo apt-get install git build-essential perl bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev
