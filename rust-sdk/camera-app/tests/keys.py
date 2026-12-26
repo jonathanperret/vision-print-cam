@@ -29,7 +29,7 @@ def emu(name, program, seconds, keys, shots, values, *args):
 
 
 def calibrate(name, values, skip=False, noise=0):
-    keys, t = [], 3
+    keys, t, waits = [], 3, ['--skip', '1.2:2.9']
     def key(at, n, d=.1): keys.append((at, n, d))
     for _ in range(5): key(t, 'DOWN'); t += .25
     key(t, 'SHUTTER'); t += .6
@@ -39,7 +39,7 @@ def calibrate(name, values, skip=False, noise=0):
     for i, held in enumerate([('UP',), ('DOWN',), ('BACK',), ('M',), ('PRINT',), ('SHUTTER',), *PAIRS]):
         if i == 0: key(t, 'M', .5); shots.append((t + .4, f'{name}-odd')); t += .8
         if i in (0, 5, 6): shots.append((t + 1.2, f'{name}-step{i + 1}'))
-        if i == 6 and skip: key(t, 'UP', 31); t += 32.8; continue
+        if i == 6 and skip: key(t, 'UP', 31); waits += ['--skip', f'{t + 2:.1f}:{t + 29:.1f}']; t += 32.8; continue
         for j, n in enumerate(held): key(t + .1 * j, n, round(2.1 - .1 * j, 2))
         t += 2.6
     t += .5; key(t, 'UP', 2); key(t + .3, 'M', 1.5); key(t + .7, 'PRINT', .8); shots.append((t + 1.2, f'{name}-try')); t += 2.5
@@ -47,7 +47,7 @@ def calibrate(name, values, skip=False, noise=0):
     key(t, 'BACK'); shots.append((t + .8, f'{name}-menu')); t += 1
     after = Path(f'{S}/card-keys-{name}.img')
     after.unlink(missing_ok=True)
-    log = emu(name, 'build/camera.elf', t, keys, shots, values, '--timer3', '--te-ms', '16.7', '--sensors', '--dvp', '--adc1', '812', '--key-noise', str(noise),
+    log = emu(name, 'build/camera.elf', t, keys, shots, values, '--timer3', '--te-ms', '16.7', '--sensors', '--dvp', '--adc1', '812', '--key-noise', str(noise), *waits,
               '--sd', f'{S}/card-keys.img', '--sd-out', str(after))
     m = re.search(rb'UP=[\d.]+\n(?:[A-Z+]+=[\d.]+\n)+', after.read_bytes()) if after.exists() else None
     if not m: return problems.append(f'{name}: nothing on the card')

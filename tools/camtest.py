@@ -29,7 +29,7 @@ It ends with PASS (exit 0) or FAIL (exit 1) at the first step that fails; the lo
 Any program made with apx since 2026-12-24 will do: see rust-sdk/apx/src/remote.rs. A key is let go
 by the camera itself when its time is over, whether or not this tool is still there.
 """
-import argparse, json, os, queue, shlex, struct, subprocess, sys, threading, time, zlib
+import argparse, json, os, shlex, struct, subprocess, sys, time, zlib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -81,6 +81,9 @@ class Camera:
             self.drop()
             raise Gone(str(exc)) from exc
 
+    # the clock of the steps' waits
+    now, sleep = staticmethod(time.monotonic), staticmethod(time.sleep)
+
     def drop(self):
         if self.device is not None:
             self.apxd.usb.util.dispose_resources(self.device)
@@ -90,33 +93,41 @@ class Camera:
 
 
 class Emulator:
-    """vpcemu with --usb-pipe in the camera's place."""
+    """vpcemu with --usb-pipe in the camera's place. It runs only while something is asked of it or waited for, and the clock is its own: the steps
+    take what this computer needs for them, not the time they say."""
     def __init__(self, program, extra, out):
         self.log = open(out / 'emulator.log', 'w')
-        command = [str(ROOT / 'emu/target/release/vpcemu'), str(program), '--usb', str(out / 'emu-usb'), '--usb-reader', '--usb-pipe',
-                   '--seconds', '0', *extra]
+        command = [str(ROOT / 'emu/target/release/vpcemu'), str(program), '--usb', str(out / 'emu-usb'), '--usb-reader', '--usb-pipe', *extra]
         self.process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=self.log, text=True)
-        self.answers = queue.Queue()
-        threading.Thread(target=self.read, daemon=True).start()
+        self.time = 0.0
 
-    def read(self):
+    def tell(self, line):
+        """The answers that came meanwhile."""
+        answers = []
+        try:
+            self.process.stdin.write(line + '\n')
+            self.process.stdin.flush()
+        except OSError:
+            raise Failed('the emulator ended (see emulator.log)') from None
         for line in self.process.stdout:
             if line.startswith('@R '):
-                self.answers.put(bytes.fromhex(line[3:].strip()))
+                answers.append(bytes.fromhex(line[3:].strip()))
+            elif line.startswith('@T '):
+                self.time = float(line[3:])
+                return answers
+        raise Failed('the emulator ended (see emulator.log)')
+
+    def now(self):
+        return self.time
+
+    def sleep(self, seconds):
+        self.tell(f'wait {seconds}')
 
     def exchange(self, request, sequence):
-        if self.process.poll() is not None:
-            raise Failed(f'the emulator ended (see emulator.log)')
-        self.process.stdin.write(request.hex() + '\n')
-        self.process.stdin.flush()
-        end = time.monotonic() + 8       # (a LOG asked again loses what the first one took from the ring)
-        while True:
-            try:
-                answer = self.answers.get(timeout=max(0.01, end - time.monotonic()))
-            except queue.Empty:
-                raise Gone('the emulator did not answer') from None
+        for answer in self.tell(request.hex()):         # (a LOG asked again loses what the first one took from the ring)
             if answer[:4] == b'APXD' and struct.unpack_from('<I', answer, 8)[0] == sequence:
                 return answer
+        raise Gone('the emulator did not answer')
 
     def close(self):
         try:
@@ -149,7 +160,7 @@ class Test:
 
     def request(self, operation, address=0, length=0, patience=10.0):
         """The answer's payload. A camera that is away is waited for."""
-        end, tries = time.monotonic() + patience, 0
+        end, tries = self.camera.now() + patience, 0
         while True:
             self.sequence = (self.sequence + 1) & 0xffffffff
             frame = struct.pack('<4sBBBBIIII', b'APXD', 1, operation, 0, 1, self.sequence, address, length, 0)
@@ -163,9 +174,9 @@ class Test:
                 return answer[24:24 + size]
             except Gone as exc:
                 tries += 1
-                if time.monotonic() > end and tries > 1:
+                if self.camera.now() > end and tries > 1:
                     raise Failed(f'the camera does not answer: {exc}') from None
-                time.sleep(0.2)
+                self.camera.sleep(0.2)
 
     def poll(self, patience=10.0):
         while True:
@@ -175,12 +186,12 @@ class Test:
                 return
 
     def wait(self, seconds):
-        end = time.monotonic() + seconds
+        end = self.camera.now() + seconds
         while True:
-            left = end - time.monotonic()
+            left = end - self.camera.now()
             if left <= 0:
                 return
-            time.sleep(min(0.2, left))
+            self.camera.sleep(min(0.2, left))
             self.poll()
 
     def keys(self, names):
@@ -210,7 +221,7 @@ class Test:
                 raise Failed('the program has sent no picture to the screen by a way apx follows')
             if state == 3:
                 raise Failed('no memory on the camera for a picture')
-            time.sleep(0.05)
+            self.camera.sleep(0.05)
         else:
             raise Failed('the screen is drawn all the time: no picture')
         data = bytearray()
@@ -229,12 +240,12 @@ class Test:
         return self.request(HANDOVER, 0)[1]
 
     def wait_card(self, state, seconds, what):
-        end = time.monotonic() + seconds
+        end = self.camera.now() + seconds
         while True:
-            now = self.card(patience=max(1.0, end - time.monotonic()))
+            now = self.card(patience=max(1.0, end - self.camera.now()))
             if now == state:
                 return
-            if time.monotonic() > end:
+            if self.camera.now() > end:
                 raise Failed(f'{what} (after {seconds:g} s)')
             self.wait(0.2)
 
@@ -245,11 +256,11 @@ class Test:
         if said != expected:
             raise Failed(f'the program answers {said!r}, not {expected!r}')
         if said == 'ok' and answer != COMPUTER:
-            end = time.monotonic() + 20
+            end = self.camera.now() + 20
             while (now := self.card()) != COMPUTER and self.given() == given:
-                if now == PROGRAM and self.given() == given or time.monotonic() > end:
+                if now == PROGRAM and self.given() == given or self.camera.now() > end:
                     raise Failed('the program could not give the card (see its log)')
-                time.sleep(0.1)
+                self.camera.sleep(0.1)
 
     def stay(self, seconds):
         """Until the application says that it stays in its menu. PRINT goes to no other program."""
@@ -261,8 +272,8 @@ class Test:
                 print('  nothing answers: waiting for the camera to restart', flush=True)
         if not isinstance(self.camera, Emulator):       # there the program has just begun
             restart()
-        end, seen, since, pressed = time.monotonic() + seconds, '', None, False
-        while time.monotonic() < end:
+        end, seen, since, pressed = self.camera.now() + seconds, '', None, False
+        while self.camera.now() < end:
             self.sequence = (self.sequence + 1) & 0xffffffff
             ask = lambda operation, address, length: struct.pack('<4sBBBBIIII', b'APXD', 1, operation, 0, 1, self.sequence, address, length, 0)
             try:
@@ -285,13 +296,13 @@ class Test:
                     self.camera.exchange(ask(KEY, 1 << KEYS.index('PRINT'), 1500), self.sequence)
                     since = None
                 elif since is None:
-                    since = time.monotonic()
-                elif time.monotonic() - since > 3:      # another program: it came too late, or that one is slow to go
+                    since = self.camera.now()
+                elif self.camera.now() - since > 3:      # another program: it came too late, or that one is slow to go
                     restart()
                     since, pressed = None, False
             except Gone:
                 seen, since = '', None
-            time.sleep(0.01)
+            self.camera.sleep(0.01)
         raise Failed(f'the application was not seen starting within {seconds:g} s')
 
     def may_hold_power(self):
@@ -321,16 +332,16 @@ class Test:
             self.wait(float(args[0]))
         elif what == 'wait-log' and len(args) in (1, 2):
             text, seconds = args[0], float(args[1]) if len(args) == 2 else 10.0
-            end = time.monotonic() + seconds
+            end = self.camera.now() + seconds
             while True:
-                self.poll(patience=max(1.0, end - time.monotonic()))
+                self.poll(patience=max(1.0, end - self.camera.now()))
                 at = self.text.find(text, self.found)
                 if at >= 0:
                     self.found = at + len(text)
                     return
-                if time.monotonic() > end:
+                if self.camera.now() > end:
                     raise Failed(f'no {text!r} in the log within {seconds:g} s')
-                time.sleep(0.1)
+                self.camera.sleep(0.1)
         elif what == 'shot' and len(args) == 1:
             self.shot(self.out / args[0])
         elif what == 'log' and len(args) <= 1:

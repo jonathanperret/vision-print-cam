@@ -47,26 +47,26 @@ d[at:at + len(data)] = data
 open(sys.argv[2], "wb").write(d)' $DUMP "$@"
 }
 # the flash has been summed by then: a block read takes its time in the emulator
-S=8:SHUTTER:0.2
+S=6:SHUTTER:0.2
 
 # All the runs first, those that need nothing of another side by side; the verdicts are below.
 with $OUT/foreign.in 1ff100 123456789abcdef0123456789abcdef0
 with $OUT/not-stock.in 2600 00000000
 run no-key $DUMP 7 &
-run pass $DUMP 18 --key $S &
-run other-chip $DUMP 18 --key $S --flash-id 856015 &
-run unknown-chip $DUMP 11 --key $S --flash-id 1f4015 &
-run protected $DUMP 11 --key $S --flash-status 1c00 &
-run foreign $OUT/foreign.in 11 --key $S &
-run not-stock $OUT/not-stock.in 11 --key $S &
-ELF=$OUT/wrong.elf run wrong-address $DUMP 11 --key $S &
-run locked $DUMP 18 --key $S --flash-locked &
-run wont-clear $DUMP 18 --key $S --flash-fault 1ff318:7:wont-clear &
-run wont-set $DUMP 18 --key $S --flash-fault 1ff318:7:wont-set &
-run weak $DUMP 18 --key $S --flash-fault 1ff318:7:weak &
-run leave $DUMP 18 --key 8:M:0.2 &
-run stopped $DUMP 8.15 --key $S &
-ELF=$OUT/refusals.elf run refusals $DUMP 11 &
+run pass $DUMP 16 --key $S &
+run other-chip $DUMP 16 --key $S --flash-id 856015 &
+run unknown-chip $DUMP 9 --key $S --flash-id 1f4015 &
+run protected $DUMP 9 --key $S --flash-status 1c00 &
+run foreign $OUT/foreign.in 9 --key $S &
+run not-stock $OUT/not-stock.in 9 --key $S &
+ELF=$OUT/wrong.elf run wrong-address $DUMP 9 --key $S &
+run locked $DUMP 16 --key $S --flash-locked &
+run wont-clear $DUMP 16 --key $S --flash-fault 1ff318:7:wont-clear &
+run wont-set $DUMP 16 --key $S --flash-fault 1ff318:7:wont-set &
+run weak $DUMP 16 --key $S --flash-fault 1ff318:7:weak &
+run leave $DUMP 16 --key 6:M:0.2 &
+run stopped $DUMP 6.15 --key $S &
+ELF=$OUT/refusals.elf run refusals $DUMP 9 &
 wait
 # from the flash that `leave` or `stopped` left; and states that a write or an erase cut short can leave
 python3 -I - $OUT <<'END'
@@ -82,11 +82,11 @@ state('half-erased', b'\xff' * 0x800 + s[0x800:])
 state('weakly-erased', bytes(b | random.getrandbits(8) for b in s))
 state('half-bits', bytes(b | random.getrandbits(8) for b in s[:256]) + b'\xff' * 0xf00)
 END
-run again $OUT/leave.bin 11 &
-run erase-later $OUT/leave.bin 18 --key $S &
-run stopped-next $OUT/stopped.bin 18 --key $S &
+run again $OUT/leave.bin 9 &
+run erase-later $OUT/leave.bin 16 --key $S &
+run stopped-next $OUT/stopped.bin 16 --key $S &
 for name in half-page half-erased weakly-erased half-bits; do
-    run $name $OUT/$name.in 18 --key $S &
+    run $name $OUT/$name.in 16 --key $S &
 done
 wait
 # the keys pressed over USB, as for a run with nobody at the camera: the same scripts as there, with the emulator

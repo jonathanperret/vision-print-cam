@@ -1,16 +1,14 @@
-# Runs our programs' checks in the emulator (tools/checks.sh), all of them, each part on a machine of its own, so that a full
+# Runs our programs' checks in the emulator (tools/checks.sh), all of them, in six parts on a machine each, so that a full
 # run takes less than five minutes. Push a branch named
 # check/ANYTHING, or by hand:   gh workflow run checks.yml --ref BRANCH [-f suites="drive pd1000"]
 # Logs and pictures are kept as an artifact for 14 days.
 # On Linux. Nothing here talks to USB or to a camera.
-# The hardware reference's assembler examples (tools/examples.py) have a job of their own: they are built with the assembler the
-# reference tells its reader to install, Debian's binutils-or1k-elf, and need none of our programs.
 name: Checks
 
 on:
   push:
     branches: ['check/**']
-    # nothing checks Markdown, but the pages of the hardware reference: their examples are assembled and run (the job `examples`)
+    # nothing checks Markdown, but the pages of the hardware reference: their examples are assembled and run (the part `tests`)
     paths: ['**', '!**.md', '!LICENSE', '!re/video/**', '!re/keys/**', '!rust-sdk/keymeasure/**', 'docs/hardware/**']
   workflow_dispatch:
     inputs:
@@ -27,49 +25,18 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  examples:
-    if: ${{ !inputs.suites || contains(inputs.suites, 'examples') }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-
-      - name: Tools
-        run: |
-          sudo apt-get update -q
-          sudo apt-get install -y -q binutils-or1k-elf python3-pil
-
-      - name: The emulator
-        run: cd emu && cargo build --release -p vpcemu
-
-      - name: The reference's examples, assembled and run
-        run: |
-          python3 tools/registers.py      # jt5295.inc, which the examples include, is what the source gives
-          tools/checks.sh examples || { cat checks-out/examples.txt; exit 1; }
-          tail -2 checks-out/examples.txt
-
-      - uses: actions/upload-artifact@v7
-        if: always()
-        with:
-          name: output examples
-          path: checks-out
-          retention-days: 14
-
   checks:
-    if: ${{ inputs.suites != 'examples' }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        # `tests`: those that run on this computer. The others are suites of tools/checks.sh, the long ones in shares (NAME:1/4). When a part takes
-        # much longer than the others, share it out more; at most 20 jobs run at once.
+        # `tests`: those that run on this computer, and the hardware reference's examples. The others are suites of tools/checks.sh, the long ones in
+        # shares (NAME:1/2). Six machines in all: 20 jobs run at once at most, and three pushes are not to wait for each other (owner).
         part: >-
           ${{ fromJSON(inputs.suites && '["asked"]' || '["tests",
-          "camera-app:1/4", "camera-app:2/4", "camera-app:3/4", "camera-app:4/4", "camera-live:1/2", "camera-live:2/2",
-          "launcher:1/3", "launcher:2/3", "launcher:3/3", "flashwrite:1/2", "flashwrite:2/2",
-          "devices windup", "cold flashboot flashtest demo", "wasm browser drive pagaille pd1000"]') }}
-        # (`examples`, when asked for with others, runs here too, with our own toolchain's assembler.)
+          "camera-app:1/2 camera-live:1/2", "camera-app:2/2 camera-live:2/2", "flashwrite flashboot demo",
+          "launcher cold flashtest", "devices windup drive pagaille pd1000 wasm browser"]') }}
     env:
       SUITES: ${{ inputs.suites || matrix.part }}
     steps:
@@ -98,6 +65,14 @@ jobs:
           python3 tools/registers.py      # the registers' names: the source, the list, and what is written from the source
           cargo vpc test
 
+      # With our toolchain's assembler (tools/examples.py takes it where Debian's, which the reference names, is not installed).
+      - name: The reference's examples, assembled and run
+        if: matrix.part == 'tests'
+        run: |
+          (cd emu && cargo build --release -p vpcemu)
+          tools/checks.sh examples || { cat checks-out/examples.txt; exit 1; }
+          tail -2 checks-out/examples.txt
+
       - name: Checks
         if: matrix.part != 'tests'
         env:
@@ -114,5 +89,6 @@ jobs:
             checks-out
             !checks-out/browser/chrome-profile
             rust-sdk/*/emu-out
+            rust-sdk/*/emu-live
             rust-sdk/*/build/emu
           retention-days: 14

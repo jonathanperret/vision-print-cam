@@ -321,6 +321,8 @@ struct Run {
     code_trace: Option<(f64, f64, String)>,
     /// `--restart`.
     restart: bool,
+    /// `--skip`.
+    skip: Vec<(f64, f64)>,
 }
 impl Run {
     /// Writes what `--code-trace` recorded, 32-bit little-endian addresses, and stops recording.
@@ -387,6 +389,11 @@ impl Run {
                 break;
             }
             self.schedule(self.emu.now());
+            // in steps of 10 ms with a millisecond of CPU between them: a program extends short counters, feeds its watchdog and does what falls due
+            let now = self.emu.now();
+            if let Some((_, to)) = self.skip.iter().find(|(from, to)| (*from..*to).contains(&now)) {
+                self.emu.pass(((to - now).min(0.01) * 1e12) as u64);
+            }
             if let Some((from, to, _)) = &self.code_trace {
                 if self.emu.code_trace.is_none() && self.emu.now() >= *from && self.emu.now() < *to {
                     self.emu.code_trace = Some(Vec::new());
@@ -476,6 +483,7 @@ fn main() {
     let (mut seconds, mut verbose, mut scale) = (0.0f64, 0u8, 1usize);
     let mut wav_path: Option<String> = None;
     let mut code_trace = None;
+    let mut skip = Vec::new();
     let mut keys = Keys::default();
     let mut shots = Vec::new();
     let mut dumps: Vec<(u32, u32, String)> = Vec::new();
@@ -493,6 +501,11 @@ fn main() {
         };
         match a {
             "--seconds" => seconds = value().parse().unwrap_or_else(|_| usage()),
+            "--skip" => {
+                let v = value();
+                let window = v.split_once(':').and_then(|(from, to)| Some((from.parse().ok()?, to.parse().ok()?)));
+                skip.push(window.unwrap_or_else(|| usage()));
+            }
             "--shot" => {
                 let v = value();
                 let (t, path) = v.split_once(':').unwrap_or_else(|| usage());
@@ -853,9 +866,9 @@ fn main() {
         }
     }
 
-    let mut run = Run { emu, keys, loads, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone(), code_trace, restart };
+    let mut run = Run { emu, keys, loads, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone(), code_trace, restart, skip };
     if usb_pipe {
-        pipe(&mut run, seconds);
+        pipe(&mut run);
     }
     finish(&mut run, if usb_pipe { 0.001 } else { seconds });
     run.save_code_trace();
@@ -946,37 +959,28 @@ fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&st
     }
 }
 
-/// `--usb-pipe`: APXD requests as lines of hex on standard input, answered as `@R` lines on standard output, for tools/camtest.py;
-/// no faster than real time, so that the tool's waits mean what they say. Ends with the input, or after `seconds`.
-fn pipe(run: &mut Run, seconds: f64) {
+/// `--usb-pipe`, for tools/camtest.py: time passes only as standard input says, as fast as this computer goes. A line is either `wait SECONDS`, emulated,
+/// or an APXD request in hex, which runs until it is answered or for 8 s. Answers are `@R` lines on standard output; `@T NOW` ends the reply to each line.
+fn pipe(run: &mut Run) {
     use std::io::{BufRead, Write};
-    let (send, receive) = std::sync::mpsc::channel::<String>();
-    std::thread::spawn(move || {
-        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
-            if send.send(line).is_err() {
-                break;
+    for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+        let wait = line.strip_prefix("wait ").and_then(|s| s.parse::<f64>().ok());
+        if wait.is_none() {
+            run.emu.usb_request((0..line.len() / 2).filter_map(|i| u8::from_str_radix(line.get(2 * i..2 * i + 2)?, 16).ok()).collect());
+        }
+        let (end, mut answered) = (run.emu.now() + wait.unwrap_or(8.0), false);
+        while run.emu.stop_reason == 0 && run.emu.now() < end && !(answered && wait.is_none()) {
+            run.advance(0.002);
+            for answer in run.emu.usb_answers() {
+                println!("@R {}", answer.iter().map(|b| format!("{b:02x}")).collect::<String>());
+                answered = true;
             }
         }
-    });
-    let start = Instant::now();
-    while run.emu.stop_reason == 0 && (seconds <= 0.0 || run.emu.now() < seconds) {
-        match receive.try_recv() {
-            Ok(line) => {
-                let request = (0..line.len() / 2).filter_map(|i| u8::from_str_radix(line.get(2 * i..2 * i + 2)?, 16).ok()).collect();
-                run.emu.usb_request(request);
-            }
-            Err(std::sync::mpsc::TryRecvError::Disconnected) => break,
-            Err(_) => {}
+        if run.emu.stop_reason != 0 {
+            break;
         }
-        run.advance(0.002);
-        for answer in run.emu.usb_answers() {
-            let hex: String = answer.iter().map(|b| format!("{b:02x}")).collect();
-            println!("@R {hex}");
-            let _ = std::io::stdout().flush();
-        }
-        if let Some(ahead) = std::time::Duration::from_secs_f64(run.emu.now()).checked_sub(start.elapsed()) {
-            std::thread::sleep(ahead);
-        }
+        println!("@T {:.6}", run.emu.now());
+        let _ = std::io::stdout().flush();
     }
 }
 

@@ -17,9 +17,10 @@ ours() {    # NAME: was it for this share? For the verdicts
     [[ $share_others = *" $1 "* ]] || echo "PROBLEM: $1: no session has this name"
     return 1
 }
-session() { # NAME LOG COMMAND...: runs it meanwhile if it is for this share; its length is what follows --seconds. How long each took: times.txt beside the logs
+session() { # NAME LOG COMMAND...: runs it meanwhile if it is for this share; its length is what follows --seconds, with a tenth of what is
+            # skipped (--skip). How long each took: times.txt beside the logs
     local name=$1 log=$2 seconds; shift 2
-    seconds=$(printf '%s\n' "$@" | sed -n '/^--seconds$/{n;p;}')
-    mine "$name" "${seconds:?$name: no --seconds}" || return 0
+    seconds=$(printf '%s\n' "$@" | awk -F: 'o == "--seconds" { s += $1 } o == "--skip" { s -= .9 * ($2 - $1) } { o = $0 } END { print int(s + 1) }')
+    mine "$name" "$seconds" || return 0
     { local from=$SECONDS; "$@" > "$log" 2>&1 < /dev/null || true; echo "$name: $seconds s in $((SECONDS - from)) s" >> "$(dirname "$log")/times.txt"; } &
 }

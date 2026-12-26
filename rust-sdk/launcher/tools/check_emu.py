@@ -4,8 +4,9 @@
     python3 tools/check_emu.py [WORD...]      the sessions whose name has one of the words; default: all
     SHARE=1/3 python3 tools/check_emu.py      a third of them, as tools/share.sh divides
 
-Every program in Git is started from the list, must bring up the screen by itself, and is left with POWER: the list must come back, on the same
-program, and start another. The screen must never be lit with an old picture on it. The emulator's card is a model made from the SDK's
+Programs are started from the list, must bring up the screen by themselves, and are left with POWER: the list must come back, on the same
+program, and start another. What starts a program and what leaves it is the same code in all of ours, so not each is tried: one of the library's,
+one without the library, the one in C, and six in a row. The screen must never be lit with an old picture on it. The emulator's card is a model made from the SDK's
 driver: these runs say nothing about real cards. Output: emu-out/NAME.log, .png (the end) and
 -before.png (before the last key).
 """
@@ -69,8 +70,8 @@ OFF = 'main power domain released'
 SENSORS = '--timer3 --te-ms 16.7 --sensors --dvp --adc1 812 --paper-sensor present'
 
 NO_GAUGE = 'hello.elf',                                             # it does not use our library
-for name, path in PROGRAMS.items():
-    session(f'start {name}, back', {'a first.elf': HELLO, name: path.read_bytes(), 'z last.elf': DEMO}, '2:DOWN 2.6:SHUTTER 11:POWER:3.5 17:DOWN 17.6:SHUTTER',
+for name in 'demo.elf', 'hello.elf', 'doom.elf':
+    session(f'start {name}, back', {'a first.elf': HELLO, name: PROGRAMS[name].read_bytes(), 'z last.elf': DEMO}, '2:DOWN 2.6:SHUTTER 11:POWER:3.5 17:DOWN 17.6:SHUTTER',
             ['3 programs', f'starting {name}', *STARTED, *BACK, 'starting z last.elf', *DEMO_STARTED], 23, options=SENSORS,
             writes=name == 'hello.elf', gauge=None if name in NO_GAUGE else 12)
 session('list', {n: p.read_bytes() for n, p in PROGRAMS.items()}, ' '.join(f'{1.6 + 0.4 * n:.1f}:DOWN' for n in range(sorted(PROGRAMS).index('doom.elf'))) + ' 3.8:M',

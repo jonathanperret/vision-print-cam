@@ -774,6 +774,10 @@ impl<H: Host> Emu<H> {
     pub fn now_ps(&self) -> u64 {
         self.base_ps + (self.cycles - self.base_cycles) * self.period_ps as u64
     }
+    /// Lets time pass in which the CPU does nothing: for a program that only waits. What goes by the time catches up at its next look.
+    pub fn pass(&mut self, ps: u64) {
+        self.base_ps += ps;
+    }
     /// Emulated time since the start, in seconds.
     pub fn now(&self) -> f64 {
         self.now_ps() as f64 / 1e12

@@ -2,7 +2,7 @@
 # The installer and the restorer on an emulated flash: from layout 1 to layout 2 in its two runs, an update of the program in layout 2, each of
 # them stopped at several points and run again, starts from what they leave, what is refused, and the way back to the stock flash, byte for
 # byte. Host only: no USB, no camera.
-# In chains of runs, each going on from the flash the one before it left; SHARE=1/2: half of the chains (tools/share.sh).
+# All side by side: a run is checked to leave a given image, and what follows it starts from that image. SHARE=1/2: half of them (tools/share.sh).
 # The new program is camera-app's, the one before it the demo. Leaves the installer built with that program in build/installer.elf.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -51,38 +51,34 @@ python3 emu/tools/mkfat32.py $OUT/card-print.img CAMERA.CFG=$OUT/print.cfg > /de
 python3 emu/tools/mkfat32.py $OUT/card-auto.img APPS/autostart.elf=$OLD > /dev/null
 python3 emu/tools/mkfat32.py $OUT/card-list.img APPS/installer.elf=$BUILD/installer.elf > /dev/null
 
-# the first runs whole, with the chip as slow as its datasheet allows or nearly, the second, and what starts then
-first() {
-    write first installer $OUT/one.bin 105 300,3
-    start between $OUT/first.bin $on --seconds 3 &
-    write second installer $OUT/first.bin 14
-    write restore restorer $OUT/second.bin 75 60,0.7 14 &
-    # a photo, saved and printed; a program started and left; one that starts by itself, once
-    start photo $OUT/second.bin --sd $OUT/card-print.img $on --key 5:SHUTTER:0.2 --key 7:SHUTTER:0.2 --seconds 32 --paper $OUT/paper.png &
-    start program $OUT/second.bin --sd $OUT/card.img $on $down --key 12:POWER:2.5 --seconds 17 --shot 16.5:$OUT/program-back.png &
-    start auto $OUT/second.bin --sd $OUT/card-auto.img $on --key 9:POWER:2.5 --seconds 16 &
-    wait
-}
 # a run stopped at so many seconds, a start from what it leaves, and the second run
 stopped() {     # first|update SECONDS FLASH
     write $1-$2 installer $3 $2
     start start-$1-$2 $OUT/$1-$2.bin --usb $OUT/usb-start-$1-$2 --seconds 3 &
-    write again-$1-$2 installer $OUT/$1-$2.bin 45
+    write again-$1-$2 installer $OUT/$1-$2.bin 34
     wait
 }
 # the installer started from the camera application's list, as on the camera: no loader needed. POWER then leaves it, for the new program.
 list() {
     $EMU $NEW --flash $OUT/demo.bin --timer3 --te-ms 16.7 --restart --usb $OUT/usb-list --allow-flash-writes --flash-ms 60,0.7 --sd $OUT/card-list.img \
-        $down --key 19:SHUTTER:0.2 --key 52:POWER:2.5 --seconds 60 --flash-out $OUT/list.bin > $OUT/list.log 2>&1 || true
+        $down --key 19:SHUTTER:0.2 --key 42:POWER:2.5 --seconds 48 --flash-out $OUT/list.bin > $OUT/list.log 2>&1 || true
 }
 # (`mine`: about how many seconds are emulated in all)
-if mine first 262; then first & fi
+# whole, with the chip as slow as its datasheet allows or nearly; the second run; the way back
+if mine first 97; then write first installer $OUT/one.bin 97 300,3 & fi
+if mine second 12; then write second installer $OUT/jumped.bin 12 & fi
+if mine restore 48; then write restore restorer $OUT/two.bin 48 60,0.7 14 & fi
+# after the first run; a photo, saved and printed; a program started and left; one that starts by itself, once
+if mine between 3; then start between $OUT/jumped.bin $on --seconds 3 & fi
+if mine photo 32; then start photo $OUT/two.bin --sd $OUT/card-print.img $on --key 5:SHUTTER:0.2 --key 7:SHUTTER:0.2 --seconds 32 --paper $OUT/paper.png & fi
+if mine program 17; then start program $OUT/two.bin --sd $OUT/card.img $on $down --key 12:POWER:2.5 --seconds 17 --shot 16.5:$OUT/program-back.png & fi
+if mine auto 16; then start auto $OUT/two.bin --sd $OUT/card-auto.img $on --key 9:POWER:2.5 --seconds 16 & fi
 for at in $STOPS; do
-    if mine first-$at 65; then stopped first $at $OUT/one.bin & fi
-    if mine update-$at 65; then stopped update $at $OUT/demo.bin & fi
+    if mine first-$at 55; then stopped first $at $OUT/one.bin & fi
+    if mine update-$at 55; then stopped update $at $OUT/demo.bin & fi
 done
-if mine list 60; then list & fi
-if mine update 45; then write update installer $OUT/demo.bin 45 & fi
+if mine list 48; then list & fi
+if mine update 34; then write update installer $OUT/demo.bin 34 & fi
 if mine stock 12; then write stock installer dumps/stock-flash.bin 12 & fi
 if mine other 12; then write other installer $OUT/another.bin 12 & fi
 wait
@@ -91,18 +87,30 @@ BUILD_ID=$(python3 -c 'import sys; sys.path.insert(0, "tools"); import program_f
 if ours first; then
     expect first 'DONE, all read back: the new starter is in'
     same $OUT/first.bin $OUT/jumped.bin 'first: the flash is the image, but for the header'
+fi
+if ours between; then
     expect between "camera: build $BUILD_ID"
+fi
+if ours second; then
     expect second 'DONE, read back: all of the new layout is in'
     same $OUT/second.bin $OUT/two.bin 'second: the flash is the image'
+fi
+if ours photo; then
     expect photo "camera: build $BUILD_ID"
     expect photo 'PHO00001.JPG written'
     expect photo 'print Ok(Report'
+fi
+if ours program; then
     expect program 'VPC-DEMO: MENU'
     expect program 'back to the launcher'
     [ "$(grep -ac "camera: build $BUILD_ID" $OUT/program.log)" = 2 ] && ! grep -aq 'restarting from the flash' $OUT/program.log && echo 'ok program: back without a restart' || echo 'PROBLEM: program: not back as it should'
+fi
+if ours auto; then
     expect auto 'autostart: APPS/autostart.elf'
     expect auto 'VPC-DEMO: MENU'
     expect auto 'autostart: not after a program'
+fi
+if ours restore; then
     expect restore 'DONE: the flash is stock again'
     same $OUT/restore.bin dumps/stock-flash.bin 'restore: the stock flash, byte for byte'
 fi
