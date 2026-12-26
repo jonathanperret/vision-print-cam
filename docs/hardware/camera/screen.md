@@ -143,14 +143,14 @@ For the next picture: steps 4 to 6 again. The waits of steps 2 and 3 add up to 4
 ### The program
 
 All of the above as one program in assembler, to build, see working and then change. It is entered as a program loaded over USB is ([soc/programs.md](../soc/programs.md#1-over-usb-by-the-bootroms-loader)): at 96 MHz, with the
-PSRAM running. It draws its picture itself and ends in a loop that feeds the watchdog.
+PSRAM running, and takes the clock to 144 MHz first. It draws its picture itself and ends in a loop that feeds the watchdog.
 
 **What shows**: eight upright bars of equal width, from left to right **white, yellow, cyan, green, magenta, red, blue, black**, and a small **black square in the top left corner**, on the white bar. The square at
 the top right or at the bottom, or the bars lying down: the order (`0x36`) or the window (`2a`, `2b`) is wrong. Colours swapped (blue for red): V and U are swapped. Only grey bars: the colour plane or `0xc81c`.
 
 ```
 # A picture on the screen of the camera 211646: eight colour bars and a black square at the top left.
-# For a start over USB, at 96 MHz, with the PSRAM running. Code at 0x02000000, bytes at 0x02008000,
+# For a start over USB with the PSRAM running; it takes the CPU's clock to 144 MHz. Code at 0x02000000, bytes at 0x02008000,
 # picture at 0x02100000 (brightness) and 0x02200000 (colour). Uses r3 to r8 freely, r9 for calls.
     .nodelay
     .equ LUMA,   0x02100000
@@ -209,6 +209,17 @@ _start:
     clrb    0x8040, 0x200                   # output
     clrb    0x81c0, 0x200
     clrb    0x8200, 0x200
+# THE CPU'S CLOCK TO 144 MHz (soc/clocks-power.md, "PLL1"). The program is entered at 96 MHz; from here on 144 MHz.
+# The instruction cache emptied and on, USB let go, timer 0 running, then the switch
+    clrb    0x2000, 1
+    wr      0x2008, 0
+    setb    0x2000, 1
+    clrb    0xa004, 0x40
+    wr      0x9800, 0x721
+    wr      0x9808, 0x3fff
+    li      r5, 0x112a8800
+    l.addi  r6, r0, 0x1123
+    l.jal   set_clock
 
 # The picture, NV21 (soc/display.md, "From picture to panel"): 320 x 240 bytes of brightness, then for
 # each 2 x 2 pixels a byte V and a byte U. Eight bars of 40 pixels, their Y, V, U in the table `bars`.
@@ -271,7 +282,7 @@ mark_pixel:
     l.addi  r6, r6, -1
     l.sfnei r6, 0
     l.bf    mark_line
-# The caches are off when a program is entered. With the data cache on, write the two planes back here.
+# The data cache is off when a program is entered. With it on, write the two planes back here.
 
 # soc/display.md, "Set-up", steps 1 to 7: the chip's side
     clrb    0x8840, 0x02000080              # 1: clock gates 25 and 7
@@ -411,14 +422,14 @@ forever:                                    # the panel keeps the picture; the w
     wait    500
     l.j     forever
 
-# r3 milliseconds at 96 MHz: 16000 turns of 6 cycles each. Feeds the watchdog every millisecond.
+# r3 milliseconds at 144 MHz: 24000 turns of 6 cycles each. Feeds the watchdog every millisecond.
 delay:
     l.sfeqi r3, 0
     l.bf    delay_done
     l.movhi r4, 0x0005
     l.ori   r4, r4, 0x0005
     l.mtspr r0, r4, 0x880c
-    l.addi  r4, r0, 16000
+    l.addi  r4, r0, 24000
 delay_turn:
     l.addi  r4, r4, -1
     l.sfnei r4, 0
@@ -426,6 +437,16 @@ delay_turn:
     l.addi  r3, r3, -1
     l.j     delay
 delay_done:
+    l.jr    r9
+
+    .balignl 32, 0x15000000                 # l.nop: the next seven instructions in one block of 32 bytes
+set_clock:
+    l.mtspr r0, r5, 0x885c
+    l.mtspr r0, r6, 0x8858
+    l.addi  r4, r0, 500                     # the PSRAM does not answer meanwhile
+1:  l.addi  r4, r4, -1
+    l.sfnei r4, 0
+    l.bf    1b
     l.jr    r9
 
 # camera/screen.md, "Set-up", step 1: the reset line high, three writes
@@ -542,18 +563,20 @@ Built as [soc/programs.md](../soc/programs.md#building-code-for-this-cpu) says, 
 ```
 or1k-elf-as -o picture.o picture.S
 or1k-elf-ld -Ttext=0x02000000 --section-start=.bytes=0x02008000 -o picture.elf picture.o
-or1k-elf-objcopy -O binary -j .text  --reverse-bytes=4 picture.elf code.bin     # 2012 bytes, to 0x02000000
+or1k-elf-objcopy -O binary -j .text  --reverse-bytes=4 picture.elf code.bin     # 2176 bytes, to 0x02000000
 or1k-elf-objcopy -O binary -j .bytes                   picture.elf bytes.bin    # 223 bytes, to 0x02008000
 ```
 
 **What was verified, and what was not.** Built with these commands (binutils 2.42) and run in an emulator of this camera, started as the loader starts a program, from the two files and also packed as
-[a program file](../soc/programs.md#a-file-for-a-program): the picture described above came, 0.44 s after the entry, and the emulator's log had no complaint. Its panel was reset by the program's reset line, and stayed black when the command `0x11` was left out of the table. **Not run on a camera.** What a camera needs and the emulator does not check:
+[a program file](../soc/programs.md#a-file-for-a-program): the clock went to 144 MHz, the picture described above came, 0.43 s after the entry, the reset line was high 50 ms, low 100 ms and high again as the emulator counts time, and its log had no complaint. Its panel was reset by the program's reset line, and stayed black when the command `0x11` was left out of the table. **Not run on a camera.** What a camera needs and the emulator does not check:
 
-- **The waits.** The emulator's panel takes commands at once. The delay loop counts 16000 turns of 6 cycles for a millisecond ([soc/cpu.md](../soc/cpu.md#timing)), which is right at 96 MHz only, and was not compared with a clock.
+- **The waits.** The emulator's panel takes commands at once. The delay loop counts 24000 turns of 6 cycles for a millisecond ([soc/cpu.md](../soc/cpu.md#timing)), which is right at 144 MHz only (16000 at 96 MHz), and was not compared with a clock.
 - **The maker's settings** (the commands from `fd` to the second `fd`): the emulator's panel shows the same picture without them.
 - **The PSRAM.** The program and its picture lie in it. On a camera whose flash holds nothing it is not running: [soc/programs.md](../soc/programs.md#1-over-usb-by-the-bootroms-loader).
-- **The caches.** The program leaves out step 2 of [soc/overview.md, "What a program needs"](../soc/overview.md#what-a-program-needs), as the first program does: loaded after another program, the instruction cache may
-  still hold that one's code.
+- **The change of clock.** The emulator takes it at once, with the PSRAM answering all the while: it does not tell whether the seven instructions of `set_clock` lie in one block of 32 bytes
+  ([soc/clocks-power.md](../soc/clocks-power.md#pll1-the-cpus-clock)), nor what USB makes of it.
+- **The caches.** The program empties the instruction cache and turns it on, for the change of clock, and leaves the data cache as it finds it: off, by what is known of a program's entry
+  ([soc/boot.md](../soc/boot.md#state-when-a-program-starts)). Entered with the data cache on, it must write the two planes back before the frame.
 - **The supplies.** Started first after power-on, a program must also keep the camera on ([power.md](power.md#turning-on)); this one does not.
 
 ## Backlight

@@ -20,6 +20,39 @@ Interrupt line 8, for received bytes (F, not tried).
 
 There is no queue (FIFO) known: one byte at a time each way. A byte takes 87 us at 115200.
 
+## Example
+
+The set-up for PA7 at 115200, a byte sent, a byte received. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, CPU clock 144 MHz as that start-up sets it.
+
+```
+    field   0x8340, 0x3ff, 6 << 5   # pin mux: output (bits 9:5) = 6, PA7; input (bits 4:0) = 0, none
+    setb    0x8100, 0x80            # PA7 is the peripheral's
+    clrb    0x8040, 0x80            # and an output
+    wr      0x9084, 1249            # divider: 144,000,000 / 115200 - 1
+    setb    0x908c, 0x30
+    setb    0x9080, 0x10            # on
+
+    l.addi  r3, r0, 'A'             # send a byte
+    l.mtspr r0, r3, 0x9088
+1:  l.mfspr r4, r0, 0x908c          # wait for bit 1: it is sent
+    l.andi  r4, r4, 2
+    l.sfeqi r4, 0
+    l.bf    1b
+    l.addi  r4, r0, 1               # acknowledge
+    l.mtspr r0, r4, 0x908c
+
+2:  l.mfspr r4, r0, 0x908c          # receive a byte: wait for bit 0
+    l.andi  r4, r4, 1
+    l.sfeqi r4, 0
+    l.bf    2b
+    l.mfspr r5, r0, 0x9088          # the byte, to r5
+    l.addi  r4, r0, 0x10            # acknowledge
+    l.mtspr r0, r4, 0x908c
+```
+
+The set-up and the sending were run in an emulator of this camera only: the `A` left by PA7; the emulator does not look at the divider. The receiving was **assembled, not run**: the emulator's UART never receives, and on this camera
+no input pin is known ([below](#on-this-camera)), so that loop waits for ever there: give it an end. **Not run on a camera.**
+
 ## On this camera
 
 **After the cameras as sold have started, the output is on no pin**: they send their first lines on PA7, then take the pin back for the LED by clearing bit 7 of `0x8100`, with `0x8340` and the UART left as they were (F). A program loaded by them inherits that: to send on PA7 it sets bit 7 of `0x8100` again (and clears bit 7 of `0x8040`).

@@ -28,6 +28,8 @@ Runs on the camera with one data line, reading and writing (M). Rates and cards 
 makes it a sending**, to the card: `0x10` receives, `0x30` sends (F). Bits 15 and 17, written 1, acknowledge "data done" and "command done".
 Clear only the one meant, by writing 0 for the other.
 
+These are writes of the whole register: the BootROM writes the kind of reply, `0x20000`, `0x8000` and `0x10` to it as they stand ([bootrom.md](bootrom.md#card), F).
+
 Which reply for which command (F): 2 for commands 0, 4 and 15; 3 for 2, 9 and 10; 5 for 7 and 12; 1 for all the others.
 
 | Register | Meaning |
@@ -83,6 +85,96 @@ With bit 4 alone in step 3 the controller waits for data from the card and bit 1
 The set-up leaves bit 1 **set** (`0x42`). A reading clears it (step 1 there), and so does the end of step 6 here; the sending of step 3 does not touch it (F, all three). So a sector is sent with bit 1 clear when a reading or
 a wait came before it, as in every writing seen to work (M: in the code that writes on the camera, a reading or that wait always comes first), and with bit 1 still set when a program writes straight after the set-up. **Whether a sector goes
 with bit 1 set is not known** (?), nor whether a reading works with it set: to be on the known side, clear bit 1 before the first transfer.
+
+## Example
+
+The set-up, the card made ready, and sector 0 read to `0x02100000`. For a card that answers command 8 and counts in sectors. Nothing is written to the card. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, CPU clock 144 MHz as that start-up sets it.
+Every wait here needs an end, and the loop of command 41 a feed of the watchdog: left out.
+
+```
+    .macro  cmd number, kind                # the argument in r4; the reply comes in r3
+    l.addi  r3, r0, \number + 0x40
+    l.addi  r5, r0, \kind
+    l.jal   sd_command
+    .endm
+    clrb    0x8840, 0x00400000              # clock gate 22
+    setb    0x9280, 0x1000
+    setb    0x8344, 0x10000                 # pin mux 7 = 1
+    setb    0x8100, 7                       # PA0-PA2 the peripheral's, pull-ups
+    setb    0x8080, 7
+    clrb    0x8000, 4                       # PA2 a low output, PA1 an input
+    clrb    0x8040, 4
+    setb    0x8040, 2
+    wr      0x9880, 0
+    wr      0x9880, 0x42
+    wr      0x9888, 239                     # 600 kHz at 144 MHz, for identifying
+    wr      0x9884, 0
+    setb    0x9880, 1
+
+    l.addi  r4, r0, 0
+    cmd     0, 2
+    l.addi  r4, r0, 0x1aa
+    cmd     8, 1
+1:  l.addi  r4, r0, 0                       # 55, then 41, until bit 31 of the reply
+    cmd     55, 1
+    li      r4, 0x40ff8000
+    cmd     41, 1
+    l.sfgesi r3, 0
+    l.bf    1b
+    l.addi  r4, r0, 0
+    cmd     2, 3
+    l.addi  r4, r0, 0
+    cmd     3, 1
+    l.srli  r7, r3, 16                      # the card's address: bits 31:16 of the reply
+    l.slli  r7, r7, 16
+    l.or    r4, r7, r0
+    cmd     9, 3
+    l.or    r4, r7, r0
+    cmd     7, 5
+    l.addi  r4, r0, 512
+    cmd     16, 1
+    wr      0x9888, 5                       # 24 MHz at 144 MHz
+
+    wr      0x181c, 31                      # reading: 1: the buffer's 32 cache lines invalidated
+    wr      0x1814, 0x02100000
+    wr      0x9890, 0x02100000
+    wr      0x9884, 0x8000                  #    acknowledge bit 15
+    wr      0x9894, 512
+    wr      0x9884, 0x10                    #    bit 4: receive
+    clrb    0x9880, 2
+    l.addi  r4, r0, 0                       # 2: command 17, sector 0
+    cmd     17, 1
+2:  l.mfspr r3, r0, 0x9880                  # 3: wait for bit 15; bit 16 then says: error
+    l.andi  r4, r3, 0x8000
+    l.sfeqi r4, 0
+    l.bf    2b
+    wr      0x9884, 0x8000
+    wr      0x181c, 31                      #    invalidated again before the CPU looks
+    wr      0x1814, 0x02100000
+    l.j     sd_end
+
+sd_command:                                 # number + 0x40 in r3, argument in r4, kind of reply in r5
+    l.mtspr r0, r3, 0x9898                  # 1
+    l.mtspr r0, r4, 0x989c
+    l.movhi r3, 2                           # 2: acknowledge bit 17
+    l.mtspr r0, r3, 0x9884
+    l.addi  r3, r0, 0x2000
+    l.mtspr r0, r3, 0x988c
+    l.mtspr r0, r5, 0x9884                  # 3: it goes
+3:  l.mfspr r3, r0, 0x9880                  # 4: wait for bit 17; bit 19 says: no reply
+    l.srli  r3, r3, 17
+    l.andi  r3, r3, 5
+    l.sfeqi r3, 0
+    l.bf    3b
+    l.mfspr r3, r0, 0x989c                  #    the reply
+    l.movhi r4, 2
+    l.mtspr r0, r4, 0x9884
+    l.jr    r9
+sd_end:
+```
+
+Run in an emulator of this camera only, whose controller and card are its author's reading of these registers: the 512 bytes at `0x02100000` were the card image's first sector, after 10 commands, and the log had no complaint.
+The emulator does not look at the divider. **Not run on a camera.**
 
 ## Rates
 

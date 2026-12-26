@@ -68,16 +68,37 @@ Read in code (F); not tried. Line 7, 16 sources. **Which pin is source n is not 
 | `0x83c4`, `0x83c8` | kind of event, one bit each in both: mode 0 = 0, 1; mode 1 = 1, 1; mode 2 = 0, 0; mode 3 = 1, 0. Edges and levels, which is which ? |
 | `0x83cc` | read 15:0: pending; write 1 << (n + 16): acknowledge |
 
-## Examples
+## Example
 
-Lamp (torch) on (PB0, active high):
+An output and an input, in assembler. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros. Bank B's registers are those of the table + 4.
 
 ```
-0x8384 |= 1;  0x8104 &= ~1;  0x8144 &= ~1        # the program's pin
-0x8004 |= 1                                      # high
-0x8044 &= ~1                                     # output
-0x81c4 &= ~1; 0x8204 &= ~1; 0x8084 &= ~1; 0x80c4 &= ~1
+# The lamp (torch) on: PB0 the program's, an output, high
+    setb    0x8004, 1               # the level first: high
+    setb    0x8384, 1               # in use
+    clrb    0x8104, 1               # the program's
+    clrb    0x8144, 1
+    clrb    0x8044, 1               # direction: output
+    clrb    0x81c4, 1               # no force
+    clrb    0x8204, 1
+    clrb    0x8084, 1               # no pulls
+    clrb    0x80c4, 1
+
+# PB2, a pin with no use known on this camera: an input with its pull-up. Its level to r5
+    setb    0x8384, 4
+    clrb    0x8104, 4
+    clrb    0x8144, 4
+    setb    0x8044, 4               # direction: input
+    clrb    0x81c4, 4
+    clrb    0x8204, 4
+    setb    0x8084, 4               # pull-up on
+    clrb    0x80c4, 4               # pull-down off
+    l.mfspr r5, r0, 0x8004          # the pins of bank B as they are
+    l.srli  r5, r5, 2
+    l.andi  r5, r5, 1               # 1: PB2 is high
 ```
+
+Run in an emulator of this camera only: PB0 read high afterwards, and its log had no complaint. The emulator has no pulls: PB2 read low there, so the pull-up is not shown. **Not run on a camera.**
 
 ## Traps
 

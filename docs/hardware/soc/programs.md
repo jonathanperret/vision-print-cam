@@ -71,8 +71,8 @@ of it here: the hardware does not depend on the tool.
 
 The steps a real program needs, in order, with the caches, the supplies and this camera's printer pin: [overview.md](overview.md#what-a-program-needs). The program below does the least of them.
 
-**The program.** It clears r0, sets a stack, turns interrupts off, sets the UART up for 115200 at 96 MHz and sends a line twice a second, feeding the watchdog each time. It is for a start over USB with the
-PSRAM running ([below](#1-over-usb-by-the-bootroms-loader)): its code is at `0x02000000`, its text at `0x02001000`, its entry `0x02000000`.
+**The program.** It clears r0, sets a stack, turns interrupts off, [takes the CPU's clock from the loader's 96 MHz to 144 MHz](clocks-power.md#pll1-the-cpus-clock), sets the UART up for 115200 and sends a line twice a second, feeding the watchdog each time. It is for a start over USB with the
+PSRAM running ([below](#1-over-usb-by-the-bootroms-loader)): its code is at `0x02000000`, its text at `0x02001000`, its entry `0x02000000`. Without the change of clock the divider would be 832 and the pause `0x0080`.
 
 ```
     .nodelay
@@ -87,6 +87,26 @@ _start:
     l.mtspr r0, r3, 0x0018
     l.jal   feed
 
+    l.mfspr r3, r0, 0x2000        # the instruction cache: off, emptied, on
+    l.addi  r4, r0, -2            # the mask fffffffe
+    l.and   r3, r3, r4
+    l.mtspr r0, r3, 0x2000
+    l.mtspr r0, r0, 0x2008
+    l.ori   r3, r3, 1
+    l.mtspr r0, r3, 0x2000
+    l.mfspr r3, r0, 0xa004        # USB let go: clear bit 6
+    l.addi  r4, r0, -65           # the mask ffffffbf
+    l.and   r3, r3, r4
+    l.mtspr r0, r3, 0xa004
+    l.addi  r3, r0, 0x721         # timer 0 runs
+    l.mtspr r0, r3, 0x9800
+    l.addi  r3, r0, 0x3fff
+    l.mtspr r0, r3, 0x9808
+    l.movhi r5, 0x112a            # the CPU's clock: entered at 96 MHz, from here on 144 MHz
+    l.ori   r5, r5, 0x8800
+    l.addi  r6, r0, 0x1123
+    l.jal   clock
+
     l.mfspr r3, r0, 0x8340        # UART output on PA7: bits 9:5 = 6, 4:0 = 0
     l.addi  r4, r0, -1024         # the mask fffffc00
     l.and   r3, r3, r4
@@ -99,7 +119,7 @@ _start:
     l.addi  r4, r0, -129          # the mask ffffff7f
     l.and   r3, r3, r4
     l.mtspr r0, r3, 0x8040
-    l.addi  r3, r0, 832           # divider: 96,000,000 / 115200 - 1
+    l.addi  r3, r0, 1249          # divider: 144,000,000 / 115200 - 1
     l.mtspr r0, r3, 0x9084
     l.mfspr r3, r0, 0x908c        # set bits 5:4
     l.ori   r3, r3, 0x0030
@@ -127,7 +147,7 @@ sent:
     l.j     next
 
 pause:
-    l.movhi r6, 0x0080            # 8,388,608 turns: about half a second
+    l.movhi r6, 0x00c0            # 12,582,912 turns of 6 cycles: about half a second
 turn:
     l.addi  r6, r6, -1
     l.sfnei r6, 0
@@ -141,6 +161,16 @@ feed:
     l.mtspr r0, r3, 0x880c
     l.jr    r9
 
+    .balignl 32, 0x15000000       # l.nop: the next seven instructions in one block of 32 bytes
+clock:
+    l.mtspr r0, r5, 0x885c
+    l.mtspr r0, r6, 0x8858
+    l.addi  r4, r0, 500           # the PSRAM does not answer meanwhile
+1:  l.addi  r4, r4, -1
+    l.sfnei r4, 0
+    l.bf    1b
+    l.jr    r9
+
     .section .bytes, "a"          # bytes as they are
 text: .asciz "hello from the camera\r\n"
 ```
@@ -148,7 +178,7 @@ text: .asciz "hello from the camera\r\n"
 ```
 or1k-elf-as -o first.o first.S
 or1k-elf-ld -Ttext=0x02000000 --section-start=.bytes=0x02001000 -o first.elf first.o
-or1k-elf-objcopy -O binary -j .text  --reverse-bytes=4 first.elf code.bin     # 204 bytes, to 0x02000000
+or1k-elf-objcopy -O binary -j .text  --reverse-bytes=4 first.elf code.bin     # 320 bytes, to 0x02000000
 or1k-elf-objcopy -O binary -j .bytes                   first.elf bytes.bin    # 24 bytes, to 0x02001000
 ```
 
@@ -162,6 +192,122 @@ and a program made from them should not either.
 
 **A second program: a picture.** The same kind of program for the screen, with macros for the register writes, subroutines and tables, complete from the entry to a lit picture of colour bars:
 [../camera/screen.md, "The program"](../camera/screen.md#the-program). Built and run the same way.
+
+## The start-up of the examples
+
+The pages of this reference end their steps with a short **example** in assembler: a fragment, not a program. Each one stands for the place marked at the end of the start-up below, and uses its
+macros (`li`, `la`, `wr`, `setb`, `clrb`, `field`, `wait`) and its routine `delay`. A line above each example says what else it takes as given. The macros use r3 and r4, `delay` r3 and r4, calls r9.
+
+**The examples are written for the CPU at 144 MHz**, the clock of the camera in use; each page's text has the formula and the value for another clock. A program started over USB is entered at 96 MHz: this start-up
+[changes the clock](clocks-power.md#pll1-the-cpus-clock) before anything that divides it is set up. A program that leaves the change out takes the 96 MHz values, and 16000 in place of 24000 in `delay`.
+
+```
+# The start-up of the examples. For a start over USB, with the PSRAM running. Code at 0x02000000.
+# It leaves r0 = 0, a stack, interrupts off, the watchdog fed, PA9 low, both caches on, the CPU at 144 MHz.
+    .nodelay
+    .macro li reg, value                    # a 32-bit constant
+    l.movhi \reg, ((\value) >> 16) & 0xffff
+    l.ori   \reg, \reg, (\value) & 0xffff
+    .endm
+    .macro la reg, label                    # the address of a label
+    l.movhi \reg, hi(\label)
+    l.ori   \reg, \reg, lo(\label)
+    .endm
+    .macro wr number, value                 # register = value
+    li      r3, \value
+    l.mtspr r0, r3, \number
+    .endm
+    .macro setb number, mask                # set bits of a register
+    l.mfspr r3, r0, \number
+    li      r4, \mask
+    l.or    r3, r3, r4
+    l.mtspr r0, r3, \number
+    .endm
+    .macro clrb number, mask                # clear bits of a register
+    l.mfspr r3, r0, \number
+    li      r4, ~(\mask)
+    l.and   r3, r3, r4
+    l.mtspr r0, r3, \number
+    .endm
+    .macro field number, mask, value        # the bits of mask in a register = value, in one write
+    l.mfspr r3, r0, \number
+    li      r4, ~(\mask)
+    l.and   r3, r3, r4
+    li      r4, \value
+    l.or    r3, r3, r4
+    l.mtspr r0, r3, \number
+    .endm
+    .macro wait ms                          # wait so many milliseconds, 1 to 32767
+    l.addi  r3, r0, \ms
+    l.jal   delay
+    .endm
+
+    .section .text
+    .global _start
+_start:
+# soc/overview.md, "What a program needs": r0, stack, interrupts off, watchdog
+    l.movhi r0, 0
+    l.movhi r1, 0x0240                      # stack: the top of the PSRAM, 0x02400000
+    clrb    0x0018, 6
+    wr      0x880c, 0x50005
+# camera/board.md, "What must not be done": PA9 low, an output, before any other pin
+    clrb    0x8000, 0x200                   # soc/gpio.md, "A pin of the program's": the level first
+    setb    0x8380, 0x200
+    clrb    0x8100, 0x200
+    clrb    0x8140, 0x200
+    clrb    0x8040, 0x200                   # output
+    clrb    0x81c0, 0x200
+    clrb    0x8200, 0x200
+# soc/cpu.md, "Caches": the instruction cache emptied and on, the data cache on
+    clrb    0x2000, 1
+    wr      0x2008, 0
+    setb    0x2000, 1
+    clrb    0x1800, 1
+    wr      0x1808, 0x02000000
+    setb    0x1800, 1
+# THE CPU'S CLOCK TO 144 MHz (soc/clocks-power.md, "PLL1"). The program is entered at 96 MHz; from here on 144 MHz.
+# USB let go, timer 0 running, then the switch
+    clrb    0xa004, 0x40                    # soc/usb.md: bit 6 of POWER
+    wr      0x9800, 0x721
+    wr      0x9808, 0x3fff
+    li      r5, 0x112a8800
+    l.addi  r6, r0, 0x1123
+    l.jal   set_clock
+    l.j     main
+
+    .balignl 32, 0x15000000                 # l.nop: the next seven instructions in one block of 32 bytes
+set_clock:
+    l.mtspr r0, r5, 0x885c
+    l.mtspr r0, r6, 0x8858
+    l.addi  r4, r0, 500
+1:  l.addi  r4, r4, -1
+    l.sfnei r4, 0
+    l.bf    1b
+    l.jr    r9
+
+# r3 milliseconds at 144 MHz: 24000 turns of 6 cycles each. Feeds the watchdog every millisecond.
+delay:
+    l.sfeqi r3, 0
+    l.bf    delay_done
+    li      r4, 0x50005
+    l.mtspr r0, r4, 0x880c
+    l.addi  r4, r0, 24000
+delay_turn:
+    l.addi  r4, r4, -1
+    l.sfnei r4, 0
+    l.bf    delay_turn
+    l.addi  r3, r3, -1
+    l.j     delay
+delay_done:
+    l.jr    r9
+
+main:
+# an example goes here
+```
+
+Built as the first program is, with no `.bytes` section (`or1k-elf-ld -Ttext=0x02000000`). Run in an emulator of this camera with each example in turn: the clock went to 144 MHz, and `wait 100` took 100.0 ms.
+**Not run on a camera.** What the emulator does not show: it takes the change of clock at once, with the PSRAM answering all the while, so it does not tell whether the seven instructions of `set_clock` lie where they must.
+An example that ends is followed by nothing here: end a program with a loop that feeds the watchdog, or stop the watchdog (`wr 0x880c, 0x5500`).
 
 ## 1. Over USB, by the BootROM's loader
 

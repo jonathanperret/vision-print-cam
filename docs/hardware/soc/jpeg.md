@@ -116,6 +116,91 @@ files open everywhere (M). After the reset above, in this order:
 Set bit 8 of `0xc000`, then write 8 to `0xc0a4`, then **`0x320`** (800 in decimal) to `0xc0a4` (F M). Read `0xc040` again and again until bit 6 is set: done. It has failed if at any reading one of bits 13, 12, 8 or 5 is set (mask `0x3120`), or if one of bits 7, 3 or 0 (mask `0x89`) is set while bit 6 is still clear; give the wait an end as well. `0xc01c` is the end of the file, rounded up to 8 bytes:
 look back up to 7 bytes for `ff d9`. The peripheral writes the header too. Then stop it as after a decode.
 
+### Example
+
+The reset, and a picture of 320 x 240 at `0x02100000` encoded to a file at `0x02200000`. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros; and the encoder's tables stored at `0x66000` and after, as above, which is the longer part and is not shown.
+
+```
+    .equ    LUMA,   0x02100000              # 320 x 240, then the colour
+    .equ    CHROMA, LUMA + 320 * 240
+    .equ    FILE,   0x02200000
+    .equ    ROOM,   0x10000                 # bytes, a multiple of 32
+    clrb    0x4800, 0x00410000              # "Reset", 1: lines 16 and 22 masked, clock gate 31
+    clrb    0x8840, 0x80000000
+    clrb    0x8880, 4                       # 2
+    wait    1
+    setb    0x8880, 4
+    wait    1
+    wr      0xc000, 0                       # 3
+    wr      0xb800, 0
+    la      r7, jpeg_filter                 #    the filter words: eight from 0xc084,
+    li      r5, 0xc084
+    l.addi  r6, r0, 8
+    l.jal   jpeg_words
+    li      r5, 0xc0c4                      #    32 from 0xc0c4
+    l.addi  r6, r0, 32
+    l.jal   jpeg_words
+    wr      0xc148, 0x22105105
+    wr      0xc0b0, 0xffc
+#   here: the tables at 0x66000, and the picture's two planes written back from the data cache
+    wr      0xc000, 0x0440ec01              # "Encode"
+    wr      0xc00c, 320 << 16 | 240
+    wr      0xc078, 320 << 16 | 240
+    wr      0xc07c, 0x10000
+    wr      0xc080, 0x10000
+    wr      0xc03c, 0x80000055
+    wr      0xc0b0, 0xffffffff
+    wr      0xc030, 0x03000258
+    wr      0xc010, FILE
+    wr      0xc014, (FILE + ROOM) | 0x30000000
+    wr      0xc020, LUMA
+    wr      0xc024, CHROMA
+    setb    0xc000, 0x100                   # bit 8,
+    wr      0xc0a4, 8                       # then 8,
+    wr      0xc0a4, 0x320                   # then 0x320: it goes
+3:  l.mfspr r5, r0, 0xc040                  # read again and again; give this wait an end
+    l.andi  r3, r5, 0x3120
+    l.sfnei r3, 0
+    l.bf    jpeg_failed
+    l.andi  r3, r5, 0x40
+    l.sfnei r3, 0
+    l.bf    4f                              # bit 6: done
+    l.andi  r3, r5, 0x89
+    l.sfnei r3, 0
+    l.bf    jpeg_failed
+    l.j     3b
+4:  l.mfspr r6, r0, 0xc01c                  # the file's end, rounded up to 8 bytes: look back for ff d9
+jpeg_failed:
+    setb    0xc000, 0x80                    # stop it, as after a decode
+    wr      0xc000, 0
+    wr      0xc0b0, 0xffc
+    wr      0xc010, 0
+    wr      0xc014, 0
+    wr      0xc020, 0
+    wr      0xc024, 0
+#   here: the file's cache lines invalidated before the CPU reads it
+    l.j     jpeg_end
+jpeg_words:                                 # r6 words from r7 on, to the registers from r5 on
+    l.lwz   r3, 0(r7)
+    l.mtspr r5, r3, 0
+    l.addi  r7, r7, 4
+    l.addi  r5, r5, 4
+    l.addi  r6, r6, -1
+    l.sfnei r6, 0
+    l.bf    jpeg_words
+    l.jr    r9
+jpeg_filter:
+    .word   0x40000000, 0x3ffa02ff, 0x39f604ff, 0x32f504ff, 0x28f504ff, 0x1df703ff, 0x12fa0200, 0x08fd0100
+    .word   0x00000000, 0x0001fd08, 0x0002fa12, 0xff03f71d, 0xff04f528, 0xff04f532, 0xff04f639, 0xff023ffa
+    .word   0x00004000, 0x00063dfd, 0xfe0f37fc, 0xfd192ffb, 0xfc2424fc, 0xfb2f19fd, 0xfc370ffe, 0xfd3d0600
+    .word   0x40000000, 0x3ffa02ff, 0x39f604ff, 0x32f504ff, 0x28f504ff, 0x1df703ff, 0x12fa0200, 0x08fd0100
+    .word   0x00000000, 0x0001fd08, 0x0002fa12, 0xff03f71d, 0xff04f528, 0xff04f532, 0xff04f639, 0xff023ffa
+jpeg_end:
+```
+
+Run in an emulator of this camera only, with the tables of the standard's annex K stored beforehand and a model of the encoder that writes a header of its author's: the file from `0x02200000` to the address in r6 opened in an ordinary JPEG
+reader as the picture given, 320 x 240. **Not run on a camera.**
+
 Three overlays can be put on the picture while it is encoded, `0xc050`–`0xc074`, to stamp a date for one (F, I; not tried, their registers not worked out).
 
 ## Second JPEG peripheral

@@ -14,6 +14,30 @@ Memory-to-memory DMA. Three equal channels, at `0x8900`, `0x8910` and `0x8920`; 
 Clean the source from the data cache first and invalidate the destination after. **They cannot read the BootROM** (M). Speed against a loop of loads and stores, alignment
 and the longest length are unknown. There is no fill mode that we know of.
 
+### Example: a DMA copy
+
+4096 bytes from `0x02100000` to `0x02200000` on channel 0. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, the data cache on.
+
+```
+    wr      0x181c, 255             # the source's 256 cache lines written back,
+    wr      0x180c, 0x02100000
+    wr      0x181c, 255             # the destination's invalidated
+    wr      0x1814, 0x02200000
+    wr      0x8900, 8               # 1: acknowledge, then on
+    wr      0x8900, 1
+    wr      0x8904, 0x02100000      # 2: source, destination
+    wr      0x8908, 0x02200000
+    wr      0x890c, 4096 - 1        # 3: it goes
+1:  l.mfspr r3, r0, 0x8900          # 4: wait for bit 1
+    l.andi  r3, r3, 2
+    l.sfeqi r3, 0
+    l.bf    1b
+    wr      0x181c, 255             # the destination invalidated again before the CPU looks
+    wr      0x1814, 0x02200000
+```
+
+Run in an emulator of this camera only, which keeps count of what the caches hold: the CPU then read at the destination the 4096 bytes it had stored at the source; without the first two lines the copy was of what the RAM held before. **Not run on a camera.**
+
 ## Rotation engine
 
 `0x898c`–`0x89a8`, line 23. **Turns a picture by a quarter to the left**, always that way: the last column of the source becomes the first line of the result (M, every byte compared; sent to the panel, whole and upright). It is what the screen wants: a landscape picture comes out in the
@@ -36,6 +60,38 @@ and the longest length are unknown. There is no fill mode that we know of.
 slanting stripes (M). So of the 256 colours only 255 is touched, and only in every fourth line of the landscape picture, where 254 shows instead (M): give 254 and 255 the same colour, or do without 255. To turn the other way, turn, then send with the
 compositor's order 3 (F).
 
+### Example: a picture turned
+
+An NV21 picture of 320 x 240 at `0x02100000`, 320 bytes a line, turned to 240 x 320 at `0x02200000`, 256 bytes a line. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, the data cache on.
+
+```
+    .equ    SOURCE, 0x02100000              # 320 x 240 of brightness, then 320 x 120 of colour
+    .equ    RESULT, 0x02200000              # 256 x 320, then 256 x 160
+#   here: the source written back from the data cache, the result's lines invalidated (cpu.md)
+    clrb    0x8844, 4                       # 1: clock gate, bit 2
+    clrb    0x8880, 8                       #    bit 3 cleared, then set
+    wait    1
+    setb    0x8880, 8
+    wait    1
+    wr      0x898c, 1
+    wr      0x89a8, 1
+    wr      0x89a0, (240 - 1) << 16 | (320 - 1)     # 2
+    wr      0x8990, SOURCE                  # 3
+    wr      0x8994, SOURCE + 320 * 240
+    wr      0x8998, RESULT
+    wr      0x899c, RESULT + 256 * 320
+    wr      0x89a4, (256 / 4) << 16 | (320 / 4)     # 4
+    setb    0x898c, 0x80000000              # 5: it goes
+1:  l.mfspr r3, r0, 0x89a8                  #    wait for bit 0
+    l.andi  r3, r3, 1
+    l.sfeqi r3, 0
+    l.bf    1b
+    wr      0x89a8, 1
+#   here: the result's lines invalidated again
+```
+
+Run in an emulator of this camera only, whose engine does what was measured on the camera: the result held the picture turned a quarter to the left, the source's last column as its first line, every byte. **Not run on a camera.**
+
 ## Peripheral at `0x8980`
 
 Three registers: control `0x8980` (0 on, 1, 2), two coordinates in `0x8984`, a size or second place in `0x8988`. Code for the sensor input's errors touches it, so it goes with the picture that comes in (F). The time stamp or a mark? Unknown (?).
@@ -55,6 +111,34 @@ Runs were seen from 20 bytes on; a single word of four equal bytes stays as it i
 4. Wait for bit 0 or 1 of `0xd014`, then for bit 1 of `0xd018` to go back to 0. Bit 1 of `0xd014` is a failure (F). `0xd00c` = words written.
 
 1024 and 4032 bytes took 1 and 2 ticks of 1/32768 s (M).
+
+### Example
+
+1024 bytes at `0x02100000` packed to `0x02200000`. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, the data cache on.
+
+```
+#   here: the source written back from the data cache, the destination's lines invalidated (cpu.md)
+    clrb    0x8844, 2               # 1: clock gate, bit 1
+    wr      0xd018, 1
+    wr      0xd000, 0x02100000      # 2: the source, 256 words of it,
+    wr      0xd004, 256
+    wr      0xd008, 0x02200000      #    the destination, with room for 256 words
+    wr      0xd010, 256
+    wr      0xd014, 3               # 3: acknowledge; then it goes
+    setb    0xd018, 2
+1:  l.mfspr r5, r0, 0xd014          # 4: wait for bit 0 or 1; bit 1 is a failure
+    l.andi  r5, r5, 3
+    l.sfeqi r5, 0
+    l.bf    1b
+2:  l.mfspr r3, r0, 0xd018          #    then for bit 1 here to be 0 again
+    l.andi  r3, r3, 2
+    l.sfnei r3, 0
+    l.bf    2b
+    l.mfspr r6, r0, 0xd00c          #    words written, to r6
+#   here: the destination's lines invalidated again
+```
+
+Run in an emulator of this camera only, whose encoder does what was measured on the camera: 1024 bytes `f9` came out as one word, `ff 03 f9 ff`, with r6 = 1 and bit 0 in r5. **Not run on a camera.**
 
 ## Second SPI
 

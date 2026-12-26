@@ -43,6 +43,69 @@ For each picture: wait for bit 1 of `0xb00c`; write what was read back to `0xb00
 
 The CPU's cache does not see the peripheral's writes. Buffers are on multiples of 32, so are the lines' lengths.
 
+## Example
+
+The start, and one picture of 320 x 240 to `0x02100000`. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros; and the sensor powered, set and sending, its clock and pins set up ([the example of camera/sensors.md](../camera/sensors.md#example)).
+
+```
+    .equ    LUMA,   0x02100000              # 320 x 240 bytes of brightness
+    .equ    CHROMA, LUMA + 320 * 240        # then 320 x 120 of colour
+    clrb    0x8840, 0x08000000              # 1: clock gate 27
+    wr      0xb000, 0
+    wr      0xb000, 0x286                   # 2
+    wr      0xb01c, 0x01df027f              # 3
+    wr      0xb014, 0x8002f818
+    wr      0xb030, 640 << 16               # 4: the scaler
+    wr      0xb034, 480 << 16
+    setb    0xb004, 0x00020000              #    bit 17
+    wr      0xb180, 240 << 16 | 320         #    h << 16, w
+    wr      0xb184, (640 << 16) / (320 / 2)
+    wr      0xb188, (480 << 16) / (240 / 2)
+    li      r5, 0xb18c                      #    the 24 filter words
+    li      r6, 0xb1e8
+    la      r7, capture_filter
+1:  l.lwz   r3, 0(r7)
+    l.mtspr r5, r3, 0
+    l.addi  r7, r7, 4
+    l.addi  r5, r5, 4
+    l.sfleu r5, r6
+    l.bf    1b
+    wr      0xb068, 320                     # 5: bytes from line to line
+    setb    0xb004, 0x00400000              #    bit 22
+    setb    0xb008, 0x00080000              # 6: bit 19
+    clrb    0xb018, 0x00020000
+    setb    0xb018, 0x00200000
+#   here: invalidate the picture's cache lines (cpu.md, "Caches and DMA")
+    wr      0xb060, LUMA                    # 7
+    wr      0xb064, CHROMA
+2:  l.mfspr r3, r0, 0xb008                  #    until bit 19 is 0; give this wait an end, 60 ms
+    li      r4, 0x00080000
+    l.and   r3, r3, r4
+    l.sfnei r3, 0
+    l.bf    2b
+    wr      0xb00c, 0x5a                    # 8
+    setb    0xb014, 0x8008005a
+    setb    0xb018, 0x00040000              #    bit 18
+    setb    0xb014, 0x80000000              # 9
+    setb    0xb000, 1
+
+3:  l.mfspr r3, r0, 0xb00c                  # a picture: wait for bit 1; give this wait an end too
+    l.andi  r4, r3, 2
+    l.sfeqi r4, 0
+    l.bf    3b
+    l.mtspr r0, r3, 0xb00c                  # acknowledge what was read
+#   here: invalidate the picture's cache lines again, then look at the picture.
+#   For the next one: 0xb060, 0xb064, then setb 0xb018, 0x00040000
+    l.j     captured
+capture_filter:
+    .word   0x2113fefe, 0x01fefe13, 0x2010fdff, 0x01fdff17, 0x220cfcff, 0x01fc001a, 0x1f09fc00, 0x00fc031d
+    .word   0x2006fc00, 0x00fc061c, 0x1d03fc00, 0x00fc091f, 0x1a00fc01, 0xfffc0c22, 0x17fffd01, 0xfffd1020
+    .word   0xfe112011, 0xff141f0e, 0x00171f0a, 0x02191e07, 0x051b1b05, 0x071e1902, 0x0a1f1700, 0x0e1f14ff
+captured:
+```
+
+Run in an emulator of this camera only, after the example of the sensors, with models of the sensor and of this peripheral that are its author's guess: the scene given to the model was in the RAM at 320 x 240, and the log had no complaint. **Not run on a camera.**
+
 ## Events: `0xb00c`
 
 | Bit | Event | Known |

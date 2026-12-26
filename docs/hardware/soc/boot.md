@@ -205,6 +205,32 @@ restarts the camera a few seconds after the last USB traffic (M). A camera gets 
 
 (M: the loader comes up this way from a program in the PSRAM.) The loader does not touch the PSRAM or the supplies: what the program had started stays.
 
+### Example
+
+A program hands the camera back to the loader. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, and its routine `set_clock`, which lies in one block of 32 bytes of the instruction cache.
+
+```
+#   1: here: files closed, peripherals stopped
+    clrb    0xa004, 0x40            #    USB detached
+    wait    100
+    clrb    0x0018, 0x4006          # 2: bits 1, 2 and 14
+    clrb    0x4800, 0x8000
+    clrb    0x9840, 0x000c0005      #    bits 0, 2, 18, 19
+    setb    0xd804, 8
+    li      r5, 0x0b71b000          # 3: PLL1 back to 96 MHz
+    l.addi  r6, r0, 0x1623
+    l.jal   set_clock
+#   4: here: every range the program stored to, written back from the data cache (cpu.md)
+    clrb    0x1800, 1               #    both caches off
+    clrb    0x2000, 1
+    li      r1, 0x4f6c              # 5: the stack in on-chip RAM
+    li      r3, 0x0010385c          # 6
+    l.jr    r3
+```
+
+Run in an emulator of this camera only: its clock went back to 96 MHz and the CPU came to `0x10385c` with the registers as written; the emulator stops there, it has no loader behind that entry for a program started in RAM.
+**Not run on a camera.**
+
 ## Routines of the ROM
 
 They are fixed in the chip, so they can be called. Arguments as read in the code; none was tried unless said M. None stands in for knowing the hardware: what each writes is in [bootrom.md](bootrom.md).

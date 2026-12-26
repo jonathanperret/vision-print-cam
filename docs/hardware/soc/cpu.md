@@ -129,6 +129,37 @@ l.mtspr r0, r0, 0x2008     # empty
 l.mtspr r3, r4, 0          # as it was
 ```
 
+### Example
+
+Both caches on, and a range written back. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros. The range is from the address in r5, r6 bytes long, of any length.
+
+```
+    clrb    0x2000, 1               # the instruction cache: off, emptied, on
+    wr      0x2008, 0
+    setb    0x2000, 1
+    clrb    0x1800, 1               # the data cache: off, 0x1808, on
+    wr      0x1808, 0x02000000
+    setb    0x1800, 1
+
+    l.add   r6, r5, r6              # the range's end
+    l.addi  r4, r0, -16
+    l.and   r5, r5, r4              # whole lines: from the address & ~f
+1:  l.sub   r3, r6, r5              # bytes left; 4096 at most in one command
+    l.sfleui r3, 4096
+    l.bf    2f
+    l.addi  r3, r0, 4096
+2:  l.addi  r3, r3, -1
+    l.srli  r3, r3, 4               # lines less one
+    l.mtspr r0, r3, 0x181c
+    l.mtspr r0, r5, 0x180c          # write back and keep. 0x1814 here: write back, then invalidate
+    l.addi  r5, r5, 4096
+    l.sfltu r5, r6
+    l.bf    1b
+```
+
+Run in an emulator of this camera only, which keeps count of what the caches hold: the 2500 words stored from an address 8 past a line's start were all in the RAM afterwards; without the loop 2046 of them were not. With `0x1814` the same.
+**Not run on a camera.**
+
 ### Caches and DMA
 
 No peripheral sees the caches (M).

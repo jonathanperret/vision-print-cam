@@ -159,6 +159,63 @@ Or let the interrupt of event 4 (line 4) do step 3. On this camera an event come
 
 **The first wait is not a whole period**: it ends at the panel's next pulse, which may be a moment or 19 ms away. Only from one event to the next is it 19.04 ms. An event acknowledged comes back at the next pulse and not before; one left unacknowledged from earlier is still there, which is why step 1 clears it.
 
+### Example: the next frame, at the TE event
+
+The picture in memory has changed and is sent again, from the moment the panel starts its refresh. It takes as given all of [the program of camera/screen.md](../camera/screen.md#the-program), which has run up to its last loop: the set-up, a first frame
+(whose sizes and addresses of steps 4 to 7 still stand), its macros and its routines `panel_command`, `panel_data` and `pe2_high`.
+
+```
+#   here: the two planes written back from the data cache, if it is on (cpu.md)
+    l.addi  r3, r0, 0x2a            # "From picture to panel", 2: where the picture goes: columns 0 to 319,
+    l.jal   panel_command
+    l.addi  r3, r0, 0x00
+    l.jal   panel_data
+    l.addi  r3, r0, 0x00
+    l.jal   panel_data
+    l.addi  r3, r0, 0x01
+    l.jal   panel_data
+    l.addi  r3, r0, 0x3f
+    l.jal   panel_data
+    l.addi  r3, r0, 0x2b            #    lines 0 to 239,
+    l.jal   panel_command
+    l.addi  r3, r0, 0x00
+    l.jal   panel_data
+    l.addi  r3, r0, 0x00
+    l.jal   panel_data
+    l.addi  r3, r0, 0x00
+    l.jal   panel_data
+    l.addi  r3, r0, 0xef
+    l.jal   panel_data
+    l.addi  r3, r0, 0x2c            #    "write memory", the last command,
+    l.jal   panel_command
+    l.jal   pe2_high                #    and the data line high
+    wr      0xa800, 0               # 3
+    wr      0xc800, 0
+    wr      0xa804, 0x00809f00
+    wr      0xc80c, 0
+    wr      0xa800, 0x31            # "Tearing", 1: in place of step 8
+    wr      0xc800, 3
+    wr      0xa804, 0x00901000      #    event 4 cleared
+1:  l.mfspr r3, r0, 0xa804          # 2: wait for bit 4; give this wait an end, 40 ms
+    l.andi  r3, r3, 0x10
+    l.sfeqi r3, 0
+    l.bf    1b
+    wr      0xa800, 0x33            # 3: it goes
+    li      r4, 0x80000008          # 9: bits 31 and 3 of 0xa804, then bit 0 of 0xc80c
+2:  l.mfspr r3, r0, 0xa804
+    l.and   r3, r3, r4
+    l.sfne  r3, r4
+    l.bf    2b
+3:  l.mfspr r3, r0, 0xc80c
+    l.andi  r3, r3, 1
+    l.sfeqi r3, 0
+    l.bf    3b
+    wr      0xc80c, 0               # 10
+    wr      0xa804, 0x00800800
+```
+
+Run in an emulator of this camera only, put before the last loop of that program, after a black band was drawn into its picture: the band was on the screen, the frame having started at the emulator's next TE event, 13.1 ms after the wait began, and the log had no complaint. **Not run on a camera.**
+
 ## Single bytes
 
 `0xa858` = byte, then wait for bit 31 of `0xa804`. Whether it is a command or data is a pin of the program's (PE2 here: 0 command, 1 data): wait about 200 `l.nop` after changing it (F M). For set-up commands and small things; too slow for pictures.

@@ -76,6 +76,233 @@ Those cameras also lengthen the pulse when the battery is low; by how much was n
 
 During a photo of 512 lines the thermistor went from 806 to 752 (M).
 
+## Example
+
+A whole job in black and white: 32 lines of a pattern of squares of 16 dots, then the feed. It takes as given [the start-up of the examples](../soc/programs.md#the-start-up-of-the-examples): r0 = 0, a stack, interrupts off, PA9 low, its macros,
+and the CPU at 144 MHz, on which every wait here is counted.
+
+**This drives the print head.** PA9 heats the dots for as long as it is high: it is raised in one routine only, `strobe`, which limits the time and lowers it again; PA9 is driven low before PB6 is raised;
+no interrupt may come while PB6 is high; and every way out, the errors included, goes through `finish`, which switches off PA9, the motor and PB6 in that order.
+
+```
+    .equ    LINES, 32
+    .macro  pin bank, mask, direction       # pins made the program's. bank: 0 A, 4 B, 0xc D, 0x10 E.
+    setb    0x8380 + \bank, \mask           # direction: clrb for outputs, setb for inputs. No pulls
+    clrb    0x8100 + \bank, \mask
+    clrb    0x8140 + \bank, \mask
+    \direction 0x8040 + \bank, \mask
+    clrb    0x81c0 + \bank, \mask
+    clrb    0x8200 + \bank, \mask
+    clrb    0x8080 + \bank, \mask
+    clrb    0x80c0 + \bank, \mask
+    .endm
+    .macro  pause units                     # a wait in units of 1.667 us
+    l.addi  r3, r0, \units
+    l.jal   wait_units
+    .endm
+
+# "Pins", once at the program's start, the level before the direction: PA9 LOW FIRST, then PB6 low,
+# PB5 high, the motor's phases PD0, PE10, PE11, PA3 low
+    clrb    0x8000, 0x200
+    pin     0, 0x200, clrb
+    clrb    0x8004, 0x40
+    pin     4, 0x40, clrb
+    setb    0x8004, 0x20
+    pin     4, 0x20, clrb
+    clrb    0x800c, 1
+    pin     0xc, 1, clrb
+    clrb    0x8010, 0xc00
+    pin     0x10, 0xc00, clrb
+    clrb    0x8000, 8
+    pin     0, 8, clrb
+# "A job", 1: PA9 low; the I2C off
+    clrb    0x8000, 0x200
+    field   0x8348, 7, 0
+    clrb    0x9094, 0x80
+# 2: PA7 not the UART's, a plain input; PA6 an input with pull-up
+    field   0x8340, 0x3e0, 0
+    pin     0, 0x80, setb
+    pin     0, 0x40, setb
+    setb    0x8080, 0x40
+# 3: interrupts are off. PB6 HIGH: the head has its supply. From here on every way out is `finish`
+    setb    0x8004, 0x40
+# 4
+    pause   50                              # 83 us
+    clrb    0x800c, 0x8000                  # PD15, then PD13: plain outputs, low
+    pin     0xc, 0x8000, clrb
+    clrb    0x800c, 0x2000
+    pin     0xc, 0x2000, clrb
+    pause   500                             # 833 us
+# 5: paper? (PA7: 1 is none.) The thermistor, ADC channel 1 (soc/adc.md), to r5
+    l.mfspr r3, r0, 0x8000
+    l.andi  r3, r3, 0x80
+    l.sfnei r3, 0
+    l.bf    finish                          # NO PAPER: stop
+    clrb    0x8840, 0x20000000
+    wr      0x9170, 0x11
+    wr      0x9174, 71
+    pause   9                               # 14 us or more
+    setb    0x9170, 0x80
+    pause   1
+1:  l.mfspr r5, r0, 0x9170                  # while bit 6 is 1; give this wait an end, 5 ms
+    l.andi  r5, r5, 0x40
+    l.sfnei r5, 0
+    l.bf    1b
+    l.mfspr r5, r0, 0x9178
+    l.sfleui r5, 404
+    l.bf    finish                          # TOO HOT (or, below 51, no thermistor): stop
+    l.sfgtui r5, 999
+    l.bf    finish                          # no thermistor: stop
+    la      r4, heat                        # "Heat": the pulse's length for black and white, to r20
+2:  l.lwz   r3, 0(r4)
+    l.lwz   r20, 4(r4)
+    l.addi  r4, r4, 8
+    l.sfltu r5, r3
+    l.bf    2b
+# 6: the motor's phases all 0
+    l.addi  r5, r0, 0
+    l.jal   phases
+    pause   504                             # 840 us
+# 7: the lines. r14 the line, r16 the half-line (0 the even dots, 1 the odd), r18 the pass
+    l.addi  r10, r0, 0                      # the place in the motor's cycle of eight
+    l.addi  r14, r0, 0
+line:
+    l.addi  r16, r0, 0
+half:
+    l.addi  r18, r0, 0
+pass:
+    l.andi  r3, r18, 15                     # "A line", 1: at passes 0 and 16 a half-step, then 840 us
+    l.sfnei r3, 0
+    l.bf    3f
+    l.jal   step
+    pause   504
+3:  l.mfspr r11, r0, 0x800c                 # 2: 384 bits, dot 383 first. r11: bank D with PD13, PD15 low
+    li      r4, ~0xa000
+    l.and   r11, r11, r4
+    l.addi  r22, r0, 383
+dot:
+    l.xor   r3, r22, r16
+    l.andi  r3, r3, 1                       # 0: the dot is of this half-line
+    l.srli  r4, r22, 4
+    l.srli  r5, r14, 4
+    l.xor   r4, r4, r5
+    l.andi  r4, r4, 1                       # 1: the pattern is black here. A picture: its byte is at most 128
+    l.or    r5, r11, r0
+    l.sfnei r3, 0
+    l.bf    4f
+    l.sfeqi r4, 0
+    l.bf    4f
+    l.ori   r5, r11, 0x8000                 # PD15 high: the dot will be heated
+4:  l.mtspr r0, r5, 0x800c                  # the data,
+    l.ori   r3, r5, 0x2000
+    l.mtspr r0, r3, 0x800c                  # then PD13 high,
+    l.mtspr r0, r5, 0x800c                  # then PD13 low
+    l.addi  r22, r22, -1
+    l.sfgesi r22, 0
+    l.bf    dot
+    clrb    0x8004, 0x20                    # 3: the latch: PB5 low, then high
+    setb    0x8004, 0x20
+    l.or    r3, r20, r0                     # 4: the strobe
+    l.jal   strobe
+    l.addi  r18, r18, 1
+    l.sfnei r18, 32
+    l.bf    pass
+    wr      0x880c, 0x50005                 # after each half-line: the watchdog, and the paper
+    l.mfspr r3, r0, 0x8000
+    l.andi  r3, r3, 0x80
+    l.sfnei r3, 0
+    l.bf    finish                          # NO PAPER: stop
+    l.addi  r16, r16, 1
+    l.sfnei r16, 2
+    l.bf    half
+    l.addi  r14, r14, 1
+    l.sfnei r14, LINES
+    l.bf    line
+# "A job", 8: the feed, 80 lines: four half-steps 2.1 ms apart, then 5 ms
+    l.addi  r14, r0, 80
+feed:
+    l.addi  r16, r0, 4
+5:  l.jal   step
+    pause   1260
+    l.addi  r16, r16, -1
+    l.sfnei r16, 0
+    l.bf    5b
+    pause   3000
+    wr      0x880c, 0x50005
+    l.addi  r14, r14, -1
+    l.sfnei r14, 0
+    l.bf    feed
+# 9, ALWAYS: PA9 low, the motor's phases 0, PB6 low, in this order
+finish:
+    clrb    0x8000, 0x200
+    l.addi  r5, r0, 0
+    l.jal   phases
+    clrb    0x8004, 0x40
+#   here: PD13, PD15, PA6, PA7 and the I2C back as they were. The watchdog runs: go on feeding it, or stop it
+    l.j     printed
+
+# THE ONE ROUTINE THAT RAISES PA9. r3: the pulse in units of 1.667 us, 120 (200 us) at most
+strobe:
+    l.sfleui r3, 120
+    l.bf    1f
+    l.addi  r3, r0, 120                     # the limit
+1:  l.muli  r3, r3, 40                      # a unit is 40 turns of 6 cycles at 144 MHz
+    l.mfspr r4, r0, 0x8000
+    l.addi  r5, r0, -513                    # the mask fffffdff
+    l.and   r4, r4, r5
+    l.ori   r5, r4, 0x200
+    l.mtspr r0, r5, 0x8000                  # PA9 high: heating
+2:  l.addi  r3, r3, -1
+    l.sfnei r3, 0
+    l.bf    2b
+    l.mtspr r0, r4, 0x8000                  # PA9 LOW
+    l.jr    r9
+# The motor's next half-step. r10: the place in the cycle
+step:
+    la      r4, cycle
+    l.slli  r3, r10, 2
+    l.add   r4, r4, r3
+    l.lwz   r5, 0(r4)
+    l.addi  r10, r10, 1
+    l.andi  r10, r10, 7
+# The phases in r5: PD0 in bit 0, PA3 in bit 3, PE10 and PE11 in bits 10 and 11
+phases:
+    l.mfspr r3, r0, 0x800c
+    l.addi  r4, r0, -2
+    l.and   r3, r3, r4
+    l.andi  r4, r5, 1
+    l.or    r3, r3, r4
+    l.mtspr r0, r3, 0x800c                  # PD0
+    l.mfspr r3, r0, 0x8000
+    l.addi  r4, r0, -521                    # the mask fffffdf7: PA3, and PA9 written low
+    l.and   r3, r3, r4
+    l.andi  r4, r5, 8
+    l.or    r3, r3, r4
+    l.mtspr r0, r3, 0x8000                  # PA3
+    l.mfspr r3, r0, 0x8010
+    l.addi  r4, r0, -3073                   # the mask fffff3ff
+    l.and   r3, r3, r4
+    l.andi  r4, r5, 0xc00
+    l.or    r3, r3, r4
+    l.mtspr r0, r3, 0x8010                  # PE10, PE11
+    l.jr    r9
+wait_units:                                 # r3 units of 1.667 us: 40 turns of 6 cycles each at 144 MHz
+    l.muli  r3, r3, 40
+1:  l.addi  r3, r3, -1
+    l.sfnei r3, 0
+    l.bf    1b
+    l.jr    r9
+cycle:                                      # 1010 0010 0110 0100 0101 0001 1001 1000 of PD0, PE10, PA3, PE11
+    .word   0x009, 0x008, 0x408, 0x400, 0xc00, 0x800, 0x801, 0x001
+heat:                                       # from this reading of the thermistor up: this many units
+    .word   750, 60,  700, 54,  650, 48,  600, 42,  550, 36,  500, 30,  405, 24
+printed:
+```
+
+Run in an emulator of this camera only, whose head, motor and paper are its author's model: with paper and a thermistor reading of 812 the strip it draws showed the two rows of squares, 32 lines, and the feed after them; every one of the 2048 pulses on PA9 lasted 100 us (60 units);
+the supply was on for 1.51 s, a line taking 13.6 ms; with no paper, and with a reading of 400, PB6 went low again after 1 ms with no pulse on PA9 and no step of the motor; with the paper running out after 0.2 s the job ended at the next half-line; and the emulator, which refuses PA9 high for more than 1 ms, PA9 or a phase raised without PB6 and PB6 raised with PA9 high, refused nothing.
+**Not run on a camera, and no paper was printed with it.** Before trying it on one: [what must not be done](board.md#what-must-not-be-done).
+
 ## Times
 
 | | | Known |
