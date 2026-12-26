@@ -23,7 +23,7 @@ class Asm:
     def nop(s): s.w(0x15000000)
     def mtspr(s, spr, b): s.w((0x30 << 26) | (((spr >> 11) & 0x1f) << 21) | (0 << 16) | (b << 11) | (spr & 0x7ff))
     def mfspr(s, d, spr): s.w((0x2d << 26) | (d << 21) | (0 << 16) | (spr & 0xffff))
-    def set_spr(s, spr, v, tmp=21): s.li(tmp, v); s.mtspr(spr, tmp)
+    def set_spr(s, spr, v, tmp=27): s.li(tmp, v); s.mtspr(spr, tmp)
     def bytes(s):
         out = bytearray()
         for it in s.items:

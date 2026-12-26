@@ -44,11 +44,28 @@ the controller's start (`0xa800` = `11`, `13`) and the first pixel.
 
 ## Item 2 (timer interrupt changing the screen): not attempted
 
+The screen does not yet show a picture (item 1), so there is nothing to change on it. Not started.
+
 Depends on item 1 (no picture to change). The timer and interrupt pages were not read in this session.
 
-## Item 3 (write a file's worth of data to the card and read it back): not attempted
+## Item 3 (write a file's worth of data to the card and read it back): WORKS IN THE EMULATOR (with a caveat)
 
-The SD page was not read; the emulator's card is documented as **invented** (`emu/README.md`), so a test would only show our own model.
+- `tests/sd_test.py` (program) and the run: `vpcemu --ram 2000000:tests/sd.bin --entry 2000000 --sd card.img --sd-out card.out`, with
+  `card.img` a 16 MiB zero file (`dd`). Steps from `soc/sd.md`: controller set-up (`0x9880`, `0x9888`), CMD0, CMD8, ACMD41 loop until bit 31,
+  CMD2, CMD3 (RCA), CMD7, CMD16 (512), then 64 sectors: CMD24, data by DMA (bits 4 and 5 of `0x9884`), wait bit 15, CMD13 until the card is
+  ready; then 64 reads with CMD17 and DMA receive.
+- **seen**: the emulator logs `SD card: 200 commands, 64 blocks read, 64 blocks written`. The read-back (`tests/rbuf.bin`, 32 768 bytes)
+  is byte-identical to what was written (`tests/wbuf.bin`), and `card.out` holds the same bytes at sectors 0x1000 to 0x103f.
+- **caveat**: `emu/README.md` says the card and its controller are **invented** (written from `sd.md`, not measured). So this shows our
+  reading of `sd.md` works against our model of the card; it does not show that the real card or controller behaves so.
+- Reference notes found while doing it (**seen**):
+  - The `sd.md` set-up says "`0x9880` = 0, then `42`", but the write and read steps need bit 1 of `0x9880` set for a write and clear
+    for a read; the page says so only in the write steps. Followed as written.
+  - `sd.md` gives the reply kind per command; CMD0 with reply kind 2 is needed (kind 1 was not tried). Command-done bit 17 of `0x9880`
+    then came.
+  - In the command's argument step, the page says write "argument" to `0x989c`, and "command number + 40" to `0x9898`; the order
+    matters only in that the write to `0x989c` must not be overwritten by a helper that uses the same register (a bug in my code, not
+    the page).
 
 ## Item 4 (program started from a flash image through the BootROM): not attempted
 
@@ -58,6 +75,8 @@ bare-chip start states "no PSRAM, no supplies, reset values **invented**". Not t
 ## Item 5: not attempted.
 
 ## Other places where the reference is incomplete or misleading
+
+0. The `0x8010` / PE2 path: the screen page says PE2 is driven by bit 2 of `0x8010` (**seen** as working for commands: the panel responds).
 
 1. `programs.md`: needs a binutils `or1k-elf` that the reference does not say how to get; no encoding table for the instructions.
 2. `display.md`: the `0xc818` values above do not match the page's own bit table (see item 1).
