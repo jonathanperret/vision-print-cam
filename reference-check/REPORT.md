@@ -26,10 +26,10 @@ Every finding below is from **reading**, not from a program's output. None is "s
 
 ### Build gap (most important)
 
-- **No way to build a first program is spelled out in `docs/hardware/`.** `soc/programs.md` says the reference "builds and
-  loads a first program", but the text I read does not name the assembler, the linker, the flags, or where to get them.
-  Its cross-references name tools that are not in the reference. A reader without a toolchain has no path from the reference
-  to a `.bin`. (Inferred from reading `programs.md`; I did not follow its commands.)
+- **Build path not verified.** `soc/programs.md` is said by `README.md` to "build and load a first program". My read of
+  that file was cut short by output truncation, so I did not confirm whether it names the assembler, linker and flags.
+  The reference's own program (`camera/screen.md`) is in assembler, and the build step for it was not verified either.
+  Nothing I read gives a tested path from the reference to a `.bin` on this machine. (Inferred; not checked in full.)
 
 ### Incomplete or uncertain in the display path (`soc/display.md`, `camera/screen.md`)
 
@@ -68,8 +68,8 @@ Every finding below is from **reading**, not from a program's output. None is "s
 
 ### Misleading or policy-breaking wording
 
-- **Dates, stories and names in the reference.** `AGENTS.md` (which I did not read in full; it was in the session's context)
-  says READMEs say "how things are now", "no dates", "no stories". `emu/README.md` contains dates such as "2026-12-23",
+- **Dates, stories and names in the reference.** `AGENTS.md` (in the session context, not one of the two files I was
+  allowed to read) says READMEs say "how things are now", "no dates", "no stories". `emu/README.md` contains dates such as "2026-12-23",
   "2026-12-25", and "Julien Dorra's report", and `soc/timers.md` and `soc/sd.md` contain phrasing like "as seen on another
   camera" that points to history. This is a documentation-policy issue, and it makes the file harder to read as current
   fact.
