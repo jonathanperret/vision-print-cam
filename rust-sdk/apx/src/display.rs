@@ -272,7 +272,7 @@ pub struct Display {
     stats: DisplayStats,
     /// [`Display::set_tear_free`].
     tear_free: bool,
-    /// The tearing-effect event has been looked for.
+    /// The TE event has been looked for.
     te_measured: bool,
 }
 
@@ -304,7 +304,7 @@ impl Display {
     }
 
     /// How [`present`](Self::present) sends a frame. No picture tears either way. Without this (the default) the rotation engine turns the picture, and the
-    /// next is drawn while it is sent. With it, the CPU turns the picture, in one buffer, and it goes out from the panel's tearing-effect event: slower.
+    /// next is drawn while it is sent. With it, the CPU turns the picture, in one buffer, and it goes out from the panel's tearing-effect (TE) event: slower.
     /// Kept for the menus that were tried on the camera with it.
     pub fn set_tear_free(&mut self, on: bool) {
         self.tear_free = on;
@@ -456,7 +456,7 @@ impl Display {
     }
 
     /// Shows a live picture of the image sensors. The picture is turned in software into the panel's own order and its sending starts at
-    /// the panel's tearing-effect event, as the preview image does on the camera (no tearing there; the turn took 13 ms). The first
+    /// the panel's TE event, as the preview image does on the camera (no tearing there; the turn took 13 ms). The first
     /// call measures the panel's period, which takes about five refreshes. [`present`](Self::present) can be used in between.
     #[cfg(feature = "camera")]
     pub fn present_live(&mut self, picture: &crate::camera::LiveFrame<'_>) -> bool {
@@ -500,7 +500,7 @@ impl Display {
     }
 
     /// Columns `from..to` of the lines `rows` (even, the first a multiple of 32 for the DMA; the screen is 320 x 240) as a photo has them, at
-    /// half size, bright or dimmed; the rest of the screen stays. For a print's hook: it sends those lines alone, at once (no tearing-effect
+    /// half size, bright or dimmed; the rest of the screen stays. For a print's hook: it sends those lines alone, at once (no TE
     /// wait) and waits until they are sent, without [`crate::service`]. A few columns take well under a millisecond. The panel is left in its
     /// own order; any other picture sent later puts things back.
     #[cfg(feature = "camera")]
@@ -540,7 +540,7 @@ impl Display {
         sent && drain()
     }
 
-    /// Fills the panel-order planes with `fill` and sends them from the tearing-effect event.
+    /// Fills the panel-order planes with `fill` and sends them from the TE event.
     fn present_turned(&mut self, fill: impl FnOnce(&Display, &mut Panel)) -> bool {
         let t1 = Instant::now();
         if !wait_idle() {

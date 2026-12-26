@@ -254,7 +254,7 @@ fn the_panel_gets_bytes_only_through_routed_pins() {
             e.spr_write(0x8010, e.spr_peek(0x8010) & !4);
             e.spr_write(0xa858, command);
         }
-        e.tearing_on()
+        e.te_on()
     };
     let mut e = launched();
     assert!(commands(&mut e));
@@ -622,7 +622,7 @@ fn an_interrupt_without_bit_14_of_spr_18_stops_the_camera() {
     assert!(said(&e, "bit 14 of SPR 0x18 clear"));
 }
 
-// ---- the free-running counter, the tearing event, the capture
+// ---- the free-running counter, the TE event, the capture
 
 #[test]
 fn the_free_running_counter_counts_the_cpus_clock() {
@@ -642,7 +642,7 @@ fn the_free_running_counter_counts_the_cpus_clock() {
     assert_eq!(e.spr_read(0x9908), 0);
 }
 #[test]
-fn the_tearing_event_comes_at_the_panels_period_without_an_option() {
+fn the_te_event_comes_at_the_panels_period_without_an_option() {
     let mut e = launched();
     e.panel_hw_reset();
     e.spr_write(0x8010, e.spr_peek(0x8010) & !4);

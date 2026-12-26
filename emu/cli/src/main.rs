@@ -142,7 +142,7 @@ fn usage() -> ! {
          \x20 --sensors             two invented ID 39 sensors at I2C 42 [VPCEMU_SENSOR=1]\n\
          \x20 --sensor-log FILE     the register writes they receive [VPCEMU_SENSOR_LOG]\n\
          \x20 --dvp, --dvp-ms MS, --dvp-stall N  the invented capture block [VPCEMU_DVP=1, VPCEMU_DVP_MS, VPCEMU_DVP_STALL]\n\
-         \x20 --te-ms MS            the panel's tearing-effect line, one event per MS (invented) [VPCEMU_TE_MS]\n\
+         \x20 --te-ms MS            the panel's TE (tearing-effect) line, one event per MS (invented) [VPCEMU_TE_MS]\n\
          \x20 --sd FILE             an invented SD card holding this image (whole card, sector 0 first; SDHC, size rounded up to 512 KiB) [VPCEMU_SD]\n\
          \x20 --sd-out FILE         at the end, write the card image there if the image wrote to it [VPCEMU_SD_OUT]\n\
          \x20 --sd-eject T          the card is taken out at emulated time T: it answers nothing from then on [VPCEMU_SD_EJECT]\n\

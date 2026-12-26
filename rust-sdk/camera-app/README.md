@@ -144,7 +144,7 @@ out. Emulator only: from the RAM, and from a flash image through a restart.
   from outside is inferred. **Clock**: kept by the PMIC as stock does it; it was read on the camera (2026-12-24, never set: 13 June 2000, so the count had been running for months, through power-offs);
   setting it from here has not been tried.
 - **Power-off** does not run while a computer is connected. What stock does then is not established.
-- The menus go to the screen on its tearing line (`Display::set_tear_free`), which the emulator cannot show: it does not model
+- The menus go to the screen on its TE line (`Display::set_tear_free`), which the emulator cannot show: it does not model
   the panel's scan.
 
 ## Memory

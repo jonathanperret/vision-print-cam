@@ -1,6 +1,6 @@
 //! The screen: an NV3030B panel of 240 x 320 on the LCD controller's 8-bit bus (SPRs 0xa800.., clock gate 0x8840 bit 25), fed with NV21 pictures
 //! by the compositor (0xc800.., gate bit 7), which reads them from RAM and turns them into RGB565. The stock firmware's set-up is at 0x02034b0c;
-//! it sends a frame at each tearing-effect event from its interrupts, here the same events are polled.
+//! it sends a frame at each tearing-effect (TE) event from its interrupts, here the same events are polled.
 use crate::{cache, global::Global, pmic, println, service, spr, spr::fixed, time, time::Deadline};
 use core::arch::asm;
 
@@ -44,7 +44,7 @@ impl Order {
     }
 }
 
-/// The tearing-effect line (PE3). Times in ticks of 1/32768 s.
+/// The TE line (PE3). Times in ticks of 1/32768 s.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TeInfo {
     pub enabled: bool,
@@ -107,7 +107,7 @@ pub fn transfers() -> u32 {
 pub fn timeouts() -> u32 {
     LCD.get().timeouts
 }
-/// How long the last picture took, the wait for the tearing-effect event included.
+/// How long the last picture took, the wait for the TE event included.
 pub fn last_transfer_ticks() -> u32 {
     LCD.get().last_transfer
 }
@@ -158,7 +158,7 @@ const PANEL: &[(u8, &[u8], u32)] = &[
     (0xf1, &[0x01, 0x01, 0x02], 0),
     (0xfd, &[0xfa, 0xfc], 0),
     (0x3a, &[0x55], 0), // RGB565
-    (0x35, &[0x00], 0), // the tearing-effect output on
+    (0x35, &[0x00], 0), // the TE line on
     (0x36, &[0x00], 0),
     (0x11, &[], 200), // out of sleep
     // Stock: 0x21, inversion on, with bit 31 of PACKING. With 0x20 and that bit clear the colours are true (seen on the camera).
@@ -244,7 +244,7 @@ fn set_up() {
     spr::update(0x8348, 0x3c0, 13 << 6);
     pins(2, 0x1fe0, false); // PC5..12, the data
     pins(4, 0x16, false); // PE1, PE2, PE4
-    pins(4, 8, true); // PE3, the tearing effect
+    pins(4, 8, true); // PE3, the TE line
     // stock 0x0203038c and what follows 0x02034c40
     fixed::write::<0xa804>(0x0080_9f00);
     fixed::write::<0xa808>(6);
@@ -355,7 +355,7 @@ fn fail() {
 
 // ------------------------------------------------------------------ pictures
 
-/// Sends an NV21 picture (chroma: V first) to the place `x`, `y` of the screen in the current [`Order`], from the next tearing-effect event if
+/// Sends an NV21 picture (chroma: V first) to the place `x`, `y` of the screen in the current [`Order`], from the next TE event if
 /// [`set_te_sync`] is on, which it then waits for. The rest of the transfer goes on by itself, some 12 ms for the whole screen, while the state is
 /// [`State::Busy`]. False, and nothing done, unless it is [`State::Ready`]. Width and height are even; `pitch`, the bytes from a line to
 /// the next in both planes, and the planes' addresses are multiples of 32.
@@ -598,7 +598,7 @@ pub fn poll() {
     fixed::write::<0xc80c>(0);
     fixed::write::<0xa804>(0x0080_0800);
     if fixed::read::<0xa800>() & 0x20 != 0 {
-        fixed::write::<0xa800>(0x11); // the next commands go out without waiting for the tearing effect
+        fixed::write::<0xa800>(0x11); // the next commands go out without waiting for the TE event
     }
     LCD.with(|l| {
         l.running = None;
@@ -611,7 +611,7 @@ pub fn poll() {
     }
 }
 
-// ------------------------------------------------------------------ the tearing effect
+// ------------------------------------------------------------------ the TE line
 // Event 4 of the controller: 0xa804 bit 4, acknowledged by bit 12, enabled by bit 20, with 0xa800 bit 5 (stock 0x02034d68..0x02034d94). Its
 // handler 0x02033a60 sets 0xa800 bit 1, the trigger. On this camera one comes every 624 ticks (measured).
 
@@ -656,7 +656,7 @@ fn trigger_at_te() {
         }
     });
 }
-/// Whether pictures are sent from the tearing-effect event. Switching it on measures the period, which takes about five refreshes, and
+/// Whether pictures are sent from the TE event. Switching it on measures the period, which takes about five refreshes, and
 /// is refused (false) unless the state is [`State::Ready`].
 pub fn set_te_sync(on: bool) -> bool {
     if !on {

@@ -15,7 +15,7 @@
 //! * capture block (0xb000..): INVENTED frames of a test pattern written as NV21 where the image asks, or of a scene picture
 //!   given by the user (`scene`: 640 x 480 luma, box-averaged to the size the image asks, grey chroma, or the chroma of
 //!   a colour PPM, `scene_vu`, nearest sample);
-//! * panel tearing-effect line: INVENTED, a804 bit 4 raised once per period while a800 bit 5 is set;
+//! * panel TE (tearing-effect) line: INVENTED, a804 bit 4 raised once per period while a800 bit 5 is set;
 //! * thermal head and paper: INVENTED. No datasheet of this head is known. It is the usual 384-dot interface as
 //!   the stock driver (0x0204ab68) drives it: a 384-stage shift register clocked by PD13 (0x800c bit 13), data PD15
 //!   (bit 15) taken at each rising clock edge, the new bit entering stage 0; a latch copying the shift register to
@@ -85,7 +85,7 @@ pub struct LabOptions {
     pub dvp: bool,
     pub dvp_ms: f64,
     pub dvp_stall: u64,
-    /// Tearing-effect period in milliseconds, 0 = no TE line (the plain emulator's behaviour).
+    /// TE period in milliseconds, 0 = no TE line (the plain emulator's behaviour).
     pub te_ms: f64,
     /// A 640 x 480 luma picture the capture model sends instead of its test pattern (None: the test pattern).
     pub scene: Option<Vec<u8>>,
@@ -521,7 +521,7 @@ impl<H: Host> Emu<H> {
 
     /// TE line, from lcd_poll.
     pub(crate) fn lab_lcd_poll(&mut self) {
-        let (now, on) = (self.now_ps(), self.tearing_on());
+        let (now, on) = (self.now_ps(), self.te_on());
         let Some(lab) = self.lab.as_mut() else { return };
         if on && lab.opt.te_ms > 0.0 && self.sprv[0xa800] & 0x20 != 0 {
             let epoch = now / (lab.opt.te_ms * 1e9) as u64;
@@ -531,7 +531,7 @@ impl<H: Host> Emu<H> {
             }
         }
     }
-    /// The tearing event was acknowledged: the pulses up to now are done with.
+    /// The TE event was acknowledged: the pulses up to now are done with.
     pub(crate) fn lab_te_seen(&mut self) {
         let now = self.now_ps();
         if let Some(lab) = self.lab.as_mut().filter(|l| l.opt.te_ms > 0.0) {

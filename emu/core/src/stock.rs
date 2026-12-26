@@ -77,7 +77,7 @@ pub struct Stock {
     i2c: I2c,
     /// SD controller status bits as the emulator raises them (0x9880 bits 16, 17).
     sd_status: u32,
-    /// When the panel's next tearing-effect pulse is due.
+    /// When the panel's next TE pulse is due.
     next_te_ps: u64,
     /// Interrupts delivered, by line.
     pub irq_count: [u64; 32],
@@ -240,7 +240,7 @@ impl<H: Host> Emu<H> {
                 }
                 if v & 2 != 0 && !self.dma_busy {
                     // 0xc800 bit 1 = "something new to show": the driver sets it after every change (0x0202e26c) and its
-                    // tearing-effect handler starts a frame only when it is set (0x02033a60, 0x0202e290). INVENTED: starting the
+                    // TE handler starts a frame only when it is set (0x02033a60, 0x0202e290). INVENTED: starting the
                     // frame clears it, and a start while a frame is being sent does nothing. Without this each pulse restarted the
                     // frame before its end, and the frame-done callback, which moves on to the next queued picture
                     // (0x02033a20), never ran.
@@ -536,15 +536,15 @@ impl<H: Host> Emu<H> {
             lines |= 1 << 27; // the run-length encoder at 0xd000
         }
         // LCD (the handler 0x020307d8 serves 0xa804 bits 0..3 and 7; soc.rs sets bit 3 when a frame is sent).
-        // Bit 4 is the panel's tearing-effect pulse, served when 0xa804 bit 20 enables it (0x020308f0); the stock
+        // Bit 4 is the panel's TE pulse, served when 0xa804 bit 20 enables it (0x020308f0); the stock
         // firmware starts each frame from it (callback 0x02033a60, set up at 0x02034d70 when the panel record at
         // flash 0x7e600 asks for TE mode). The period is the one measured on the camera (AGENTS.md: 624/32768 s).
         self.lcd_poll();
-        let (now, tearing) = (self.now_ps(), self.tearing_on());
+        let (now, te) = (self.now_ps(), self.te_on());
         if let Some(st) = &mut self.stock {
             if now >= st.next_te_ps {
                 st.next_te_ps = now + 624 * crate::TICK_PS;
-                self.lcd_flags |= if tearing { 0x10 } else { 0 };
+                self.lcd_flags |= if te { 0x10 } else { 0 };
             }
         }
         if self.lcd_flags & 0x8f != 0 || (self.lcd_flags & 0x10 != 0 && self.sprv[0xa804] & 0x10_0000 != 0) {

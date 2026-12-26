@@ -1,7 +1,7 @@
 //! preview-rs: the live picture of the image sensors of the Vision Print Camera 211646 on its screen, in Rust.
 //! A port of `c-programs/preview/` (C, in Git up to commit c1ff899, build ef31694bd32b24b1, run on the camera 2026-12-20): the same register writes in the same order
 //! (apx's `sensor.rs`, `capture.rs`), the same buffers, the same turn into the panel's own order (MADCTL 00) and the same start of every
-//! frame at the panel's tearing-effect event. The text is drawn with embedded-graphics instead of preview's 5 x 7 font.
+//! frame at the panel's TE event. The text is drawn with embedded-graphics instead of preview's 5 x 7 font.
 //!
 //! Keys: SHUTTER or M  other sensor            BACK  keep a copy of the next frame (fetch_frame.py reads it)
 //!       UP            print the report again  DOWN  print the status lines      POWER held 2 s  the end          PRINT  nothing

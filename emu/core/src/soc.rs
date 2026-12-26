@@ -310,7 +310,7 @@ impl<H: Host> Emu<H> {
         }
         if self.lab_options().is_some_and(|o| o.te_ms > 0.0) {
             self.lab_lcd_poll();
-        } else if self.stock.is_none() && self.tearing_on() && self.sprv[0xa800] & 0x20 != 0 {
+        } else if self.stock.is_none() && self.te_on() && self.sprv[0xa800] & 0x20 != 0 {
             // The panel's own period, measured on the camera; `--te-ms` gives another. (In stock mode: stock.rs.)
             let epoch = self.now_ps() / crate::panel::REFRESH_PS;
             if epoch != self.te_epoch {
@@ -1084,7 +1084,7 @@ impl<H: Host> Emu<H> {
                 self.sprv[i] = v & 0x00ff_0000;
                 self.lcd_flags &= !((v >> 8) & 0x9f);
                 if v & 0x1000 != 0 {
-                    // the tearing event acknowledged: it comes again at the line's next rise, not for one from before
+                    // the TE event acknowledged: it comes again at the line's next rise, not for one from before
                     self.te_epoch = self.now_ps() / crate::panel::REFRESH_PS;
                     self.lab_te_seen();
                 }
