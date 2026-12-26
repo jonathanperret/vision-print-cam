@@ -42,7 +42,7 @@ impl Block {
             Block::PmicBus => "the bus to the PMIC",
             Block::Flash => "the flash SPI",
             Block::Sd => "the SD card controller",
-            Block::Sound => "the sound converter",
+            Block::Sound => "the codec",
             Block::Screen => "the screen controller",
             Block::Capture => "the sensor input",
             Block::Adc => "the ADC",

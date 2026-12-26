@@ -404,7 +404,7 @@ pub struct Emu<H: Host> {
     pub(crate) uart_n: usize,
     /// Only text that leaves the chip by a pin is shown (`--uart-pin`); else all that the UART sends, on a pin or not.
     pub uart_pin_only: bool,
-    /// The sound converter's filter, its 27 coefficients (register 15).
+    /// The codec's filter, its 27 coefficients (register 15).
     pub(crate) filter: [u32; 27],
     /// The register just read is one whose read faults: vector 0x20 at the next instruction.
     pub(crate) no_register: bool,

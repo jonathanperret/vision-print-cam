@@ -452,7 +452,7 @@ fn sound_needs_the_filter_the_amplifier_and_the_clock() {
         e.spr_write(0x8874, 0x2bb);
         e.spr_write(0x8840, 0x0100_8000);
     });
-    assert!(!heard && said(&e, "the sound converter is used with its clock stopped"));
+    assert!(!heard && said(&e, "the codec is used with its clock stopped"));
 }
 #[test]
 fn a_start_from_the_flash_has_no_filter_and_a_launch_has_the_stock_one() {
