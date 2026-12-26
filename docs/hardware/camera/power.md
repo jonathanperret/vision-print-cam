@@ -104,6 +104,10 @@ cable nothing does. In this order (F: the order of the cameras as sold; M: camer
 | 9 | `PWR_CON0`: bits 4:0 = `0x10` (hexadecimal: bit 4 alone), then set bit 5 | the sensors' supply; 525 ms before a sensor answers |
 | 10 | `PWR_CON1` (`0x886c`): set `0x1000` (bit 12); then set `281f` (bits 13, 11 and 4:0) | the microphone's analog stage. The cameras as sold set `2c1f` in the second write: the extra bit, 10, is the screen's reset line, which that puts high; leave it to the [screen's set-up](screen.md#set-up) |
 
+**A program that uses less** (no sensor, no microphone, no screen, no PSRAM): steps 1 to 3 it needs whatever it does, for the head's pins, the bus and the write that keeps the camera on. By what they supply, step 9 is only for the sensors
+and step 10 only for the microphone (I), and none of the ten is for the PSRAM, which [has its own start](../soc/ram.md). **Whether any step can be left out is not known**: the ten were only ever done together (M), and what
+steps 4, 5 and 7 supply is not known ([open questions](../open-questions.md#clocks-power)). Do all ten.
+
 ### Example: turning on
 
 The ten steps. It takes as given r0 = 0, a stack, the macros and the routine `delay` of [the start-up of the examples](../soc/programs.md#the-start-up-of-the-examples), and the routines `pmic_read` and `pmic_write` of [the example above](#example-a-register-read-and-written).
