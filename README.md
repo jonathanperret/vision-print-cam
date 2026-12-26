@@ -41,7 +41,7 @@ It is a close relative of two cameras that others had already explored, which th
 - [tbelbek/luxorparts-kdc030d-re](https://github.com/tbelbek/luxorparts-kdc030d-re): USB dump tooling for another JT5295 print camera.
 
 Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); two files of the third are copied in
-`tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule. DOOM is built from
+`tools/flash-reader/`, and three of [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, in `tools/apxtool/`. DOOM is built from
 [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad).
 
 ## Layout
@@ -113,7 +113,7 @@ What is left in `~/vpc-toolchain` (1 GB: logs, sources, an archive of the result
 
 **The stock firmware.** `dumps/stock-flash.bin` is this camera's 2 MiB flash as read over USB (see
 [dumps/README.md](dumps/README.md)). `cargo vpc camdump` reads your own camera's flash and BootROM into
-`~/Backups/print-camera-211646/dump-<time>/` (the published BootROM image is in `apxtool/research/`, once `git submodule update --init` has fetched that folder). `re/prepare.py` regenerates the
+`~/Backups/print-camera-211646/dump-<time>/` (the published BootROM image is `dumps/bootrom.bin`). `re/prepare.py` regenerates the
 disassembly from it.
 
 **Toolchain.** GNU binutils and a Rust compiler that goes through GCC, with a C library for the one program in C, built from their sources by `tools/build-toolchain.sh` in
@@ -148,6 +148,7 @@ printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md
 
 - Our own code and notes: MIT, see [LICENSE](LICENSE).
 - The DOOM port is GPL v2, our changes to it too; so is the built image on the web page; the README of `doom/image/` points to the source.
+- The BootROM in `dumps/`, which the emulator has built in, and the stock flash image there are their makers': see [dumps/README.md](dumps/README.md).
 - `emu/web/camera.png` is a picture from Julien Dorra's Pocket Dimensional 1000 mock-up, not covered by our licence.
 - `doom.wad`, on the web page, is id Software's shareware DOOM data, converted, and `doom.elf` has its instrument table: covered by neither licence. See the README
   of `doom/image/`.

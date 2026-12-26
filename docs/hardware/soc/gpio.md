@@ -98,7 +98,7 @@ An output and an input, in assembler. It takes as given [the start-up of the exa
     l.andi  r5, r5, 1               # 1: PB2 is high
 ```
 
-Run in an emulator of this camera only: PB0 read high afterwards, and its log had no complaint. The emulator has no pulls: PB2 read low there, so the pull-up is not shown. **Not run on a camera.**
+Run in an emulator of this camera only: PB0 read high afterwards, r5 was 1, and its log had no complaint. The emulator takes PB2 for a pin with nothing on it, which follows its pull; whether anything is on it on the camera is not known. **Not run on a camera.**
 
 ## Traps
 

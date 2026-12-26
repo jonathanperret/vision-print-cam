@@ -14,6 +14,8 @@ Build once (`cargo build --release -p vpcemu`, from `emu/`), then, with `vpcemu`
     vpcemu FILE.elf --seconds 5 --shot 4:screen.png                                      # a program file of this project (not any ELF file)
     vpcemu --help                                                                        # every option
 
+- To build a program from assembler, the GNU binutils for this CPU are enough: `apt-get update && apt-get install -y binutils-or1k-elf` on Debian or Ubuntu, then the three commands of
+  [docs/hardware/soc/programs.md](../docs/hardware/soc/programs.md#building-code-for-this-cpu), which has a first program whole.
 - The program is started as the BootROM's USB loader starts one on a camera that ran the firmware it was sold with: at 96 MHz, the PSRAM running, the
   watchdog running (1.8 s). **The backlight is dark**, and the UART's divider is the one for 144 MHz: [below](#run), "What a program started in RAM finds".
 - There is no window. The run ends after `--seconds N` emulated seconds (10 without the option); `--shot T:FILE.png` writes the screen as it is at T seconds (as often as wanted).
@@ -26,18 +28,19 @@ Build once (`cargo build --release -p vpcemu`, from `emu/`), then, with `vpcemu`
 
 | Path | What |
 |---|---|
-| [core/](core/src/lib.rs) | `vpc-core`: CPU ([cpu.rs](core/src/cpu.rs)), SoC registers and peripherals ([soc.rs](core/src/soc.rs)), panel ([panel.rs](core/src/panel.rs)), RAM launch ([launch.rs](core/src/launch.rs)), the experiments' bench models and the paper ([lab.rs](core/src/lab.rs)), the BootROM's hidden first KiB ([hidden.rs](core/src/hidden.rs), made by [tools/hidden_rom.py](tools/hidden_rom.py)), the power-on and the stock firmware ([stock.rs](core/src/stock.rs), its JPEG decoder [jpeg.rs](core/src/jpeg.rs)). `no_std` + `alloc`, no dependencies, no platform code: log lines, UART lines and audio samples leave through the `Host` trait |
+| [core/](core/src/lib.rs) | `vpc-core`: CPU ([cpu.rs](core/src/cpu.rs)), SoC registers and peripherals ([soc.rs](core/src/soc.rs)), panel ([panel.rs](core/src/panel.rs)), RAM launch ([launch.rs](core/src/launch.rs)), the experiments' bench models and the paper ([lab.rs](core/src/lab.rs)), the power-on and the stock firmware ([stock.rs](core/src/stock.rs), its JPEG decoder [jpeg.rs](core/src/jpeg.rs)). `no_std` + `alloc`, no dependencies, no platform code: log lines, UART lines and audio samples leave through the `Host` trait |
 | [cli/](cli/src/main.rs) | `vpcemu`: headless command line with scripted keys and screenshots, the bench models; its own small PNG writer ([png.rs](cli/src/png.rs)) |
 | [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports, and the page's memory card ([card.rs](wasm/src/card.rs)). No wasm-bindgen, no imports |
 | [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, fetching the image), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
-| [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers, as built (`--all`: stops if one is missing), the files for their memory cards, the flash dump and the BootROM into `web/assets/` |
+| [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers, as built (`--all`: stops if one is missing), the files for their memory cards and the flash dump into `web/assets/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
 | [tools/](tools/check-equivalence.sh) | [scramble.py](tools/scramble.py) (a flash or card image, scrambled as the BootROM reads it). The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [session.ref](tools/session.ref) (its recording), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [program-check.mjs](tools/program-check.mjs), [browser-check.mjs](tools/browser-check.mjs) |
 | [shots-stock/](shots-stock) | Screenshots of the stock firmware |
 
-The flash dump and the BootROM (`../dumps/`) are what the camera boots from when no program is given. Programs need neither: without them
-the BootROM area reads zero, a jump into it stops the emulator, and the flash reads `ff`.
+The camera's BootROM is built into the emulator, native and in the page, from `../dumps/bootrom.bin` and `bootrom-hidden.bin`. It is third-party: this repository's
+licence does not cover it ([dumps/README.md](../dumps/README.md)). With no program given it boots the flash dump, a file; programs do not need that one: without it the flash reads `ff`.
+With `--no-bootrom` the BootROM area reads zero and a jump into it stops the emulator.
 
 ## Build
 
@@ -105,7 +108,8 @@ reads 690, for a camera whose resistors are a little different. On the page: `?k
 
 ### Power-on (no program given): the BootROM
 
-The CPU starts at its reset address and runs the BootROM (`dumps/bootrom.bin`; `--bootrom` for another file), its hidden first KiB included. The
+The CPU starts at its reset address and runs the BootROM (built in; `--bootrom` for another file), its hidden first KiB
+included: what runs there is apart, in [bootrom-hidden.bin](../dumps/bootrom-hidden.bin) (built in too; `--bootrom-hidden` for another). The
 ROM's own loop tries the start-up sources in turn; the log names each (`BootROM: start-up source 5, the flash`).
 
 | Flash | Card (`--sd`) | What happens here |
@@ -199,7 +203,7 @@ exactly the plain one (the DOOM session is unchanged). Most options can also be 
 | `--sd-stall N` | `VPCEMU_SD_STALL` | the card is busy for N milliseconds after every 500th sector written and at the end of every 50th writing, whose command (CMD12) is answered only then | the lengths (up to 347 ms) and the late answer (207 ms) were measured on the camera while filming; how often is **invented** |
 | `--sd-fail N` | `VPCEMU_SD_FAIL` | one transfer in N ends with an error, without its data | **invented** |
 | `--adc1 N`, `--adc1-at T:N` | `VPCEMU_ADC1`, `VPCEMU_ADC1_AT` | ADC channel 1 (the head thermistor) reads N (from T on; several such steps may be given) | a fixed value |
-| (none) | `VPCEMU_IRQ=on,...` | interrupts for RAM images (`on` by itself as soon as a program lets them in, bits 1 or 2 of SPR 0x18): controller 0x4800..0x480c, the lines of timers 1..3, vectors 0x50 and 0x80, `l.rfe` (words in `core/src/irq.rs`). An interrupt or an exception that comes with bit 14 of SPR 0x18 clear ends the run, as the camera stops then (seen there; what the BootROM's vector does with it is not followed) | registers from the stock firmware; what the CPU does with registers, flags and enable bits as measured on the camera with `on`; the other words are invented variants; the delay to the handler is drawn from the figures measured with I8 (which interrupt is late is **invented**) |
+| (none) | `VPCEMU_IRQ=on,...` | interrupts for RAM images (`on` by itself as soon as a program lets them in, bits 1 or 2 of SPR 0x18): controller 0x4800..0x480c, the lines of timers 1..3, vectors 0x50 and 0x80 at the base in SPR 0x50, `l.rfe` (words in `core/src/irq.rs`). An interrupt or an exception that comes with bit 14 of SPR 0x18 clear ends the run, as the camera stops then (seen there; what the BootROM's vector does with it is not followed) | registers from the stock firmware; what the CPU does with registers, flags and enable bits as measured on the camera with `on`; the other words are invented variants; the delay to the handler is drawn from the figures measured with I8 (which interrupt is late is **invented**) |
 | `--alarm-wake` | `VPCEMU_ALARM_WAKE=1` | a start from the flash by the clock's alarm: marker `RTCA`, bits `21` of power register `58`, the alarm still pending | the first two from the stock alarm function (`0x02036228`); that it is still pending is **invented** |
 | `--timer3` | `VPCEMU_TIMER3=1` | nothing any more: timers 1 to 3 count for every program (below, "Timers"). Still accepted | |
 | `--paper-sensor MODE` | `VPCEMU_PAPER` | PA7 reads 0 while PB6 is high and there is paper: `present`, `none`, `out:T` | measured on the camera (printer2) |
@@ -303,9 +307,9 @@ tab) emulated time is dropped rather than caught up. A longer limit would make t
 
 `cargo test -p vpc-core` (also part of `cargo vpc test`, on GitHub): the caches, the keys, the watchdog, the refused writes, what a peripheral needs before it works
 ([wiring_tests.rs](core/src/wiring_tests.rs): clocks and pins of the flash, the card, the screen, the UART, the PMIC, the ADC, the sound; the PSRAM's start; the copy
-channels; the overflow bit, the CPU's stops, the end of the on-chip RAM, registers 1 and 3; timers 1 to 3 read without interrupts, an interrupt without bit 14; a sector written to the card; what the watchdog reads; the free-running counter; the TE event and its first wait; the sensor's and the capture's rules; the I2C's pins; a buffer off its multiple; a refused program file's broken rule; the alarm read back; the panel at a launch and at power-on, frames nobody sees and why, PE2 low at a frame, the panel's two resets; one command to a selection of the PMIC; the UART's and the sound's rates by clock, divider and code; the sizes of the reference's landscape picture in the panel's order; a card transfer with bit 1 of its control set), and the start through the BootROM
+channels; the overflow bit, the CPU's stops, the end of the on-chip RAM, registers 1 and 3; timers 1 to 3 read without interrupts, an interrupt without bit 14; a sector written to the card; what the watchdog reads; the free-running counter; the TE event and its first wait; the sensor's and the capture's rules; the I2C's pins; a buffer off its multiple; a refused program file's broken rule; the alarm read back; the panel at a launch and at power-on, frames nobody sees and why, PE2 low at a frame, the panel's two resets; one command to a selection of the PMIC; the UART's and the sound's rates by clock, divider and code; the sizes of the reference's landscape picture in the panel's order; a card transfer with bit 1 of its control set; that the log calls no register unmodelled that has a model: the copy channels, the rotation engine, 0x88e4, 0x8884, the PSRAM's three; an input with nothing on it following its pulls; interrupts and exceptions at base 0 and at another base, and the line for an empty slot; a write to the JPEG's 0xc0a4 other than 8 and 320 said), and the start through the BootROM
 ([bootrom_tests.rs](core/src/bootrom_tests.rs)): a valid flash, an invalid one with a card and without, a header's code that reads from its own sector in a partition, the factory words, a program that does not secure the supplies, the restart by the watchdog, the ROM's own flash commands left unreported, the least header of the reference and each reason for passing one over, what the stock firmware leaves of the panel, the hidden KiB (loads give
-zeros, the two `l.rfe`, `hidden.rs` is what the listing gives, the camera's runs come out the same).
+zeros, the two `l.rfe`, the camera's runs come out the same).
 
 The rest is by hand, for work on the emulator that should change nothing, such as making it faster:
 
@@ -323,6 +327,12 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   runs below 100 % speed the sound must break up.
 - Speed on a slower machine. There is no frame skipping and no shortcut for idle loops: every instruction is interpreted.
 - What is listed as unverified below.
+- **What a program does that the emulator is indifferent to**, so a run here says nothing of it: the dividers of the I2C, the card and the flash (any value works, at once); the UART's receiving (nothing ever
+  arrives); the timers' PWM outputs (no pin moves); the change of the CPU's clock (taken at once, with the PSRAM answering all the while: whether its instructions lie in one block of the cache is not judged); the card's
+  events register 0x9884, which the reference has written whole (a program that reads it, changes bits and writes it back passes too); the order and the number of the writes that make a volume (codec registers 2, 3, 4
+  and the amplifier byte: the level changes nothing in the sound here, only the amplifier byte at 0 silences it); a pull on any pin but those named under "Pins" below; the JPEG peripheral's registers
+  0xc0a8, 0xc0ac and 0xc0b4 to 0xc0bc, which take any write without a word (the reference gives nothing to write there, so nothing is expected: a program that strays there, as one that writes its 40 filter words
+  past their place does, is told only at 0xc0a4, where the reference has 8, then 320, and anything else gives one line of the log).
 
 ## What is modelled, and where each fact comes from
 
@@ -348,8 +358,10 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   a reset empties both; the loader's stores go through the data cache, and all have reached the RAM at the jump, since `tools/ramlaunch.py` reads
   everything back and 8 KB more. It gives the camera's results of 2026-12-24: builds from before the fix run old code from the stock firmware, also with
   the data cache or the interrupts seen to, and not once the instruction cache is emptied.
-- **Exceptions**: 16-byte slots at address = vector number (0x20 after a read of registers 0 to 3, 0x70 illegal
-  instruction), SPR 0x40 holding the illegal instruction's own address, or that of the instruction after the read. A fault with no handler installed stops the emulator. Interrupts are
+- **Exceptions and interrupts**: 16-byte slots at the base in SPR 0x50 + the vector's number, with bit 14 of SPR 0x18 set. Base 0 is what the camera was seen with; any other base is **inferred** (the register is the OpenRISC manual's for
+  this, and nothing on the camera used one: [the open question](../docs/hardware/open-questions.md#cpu-memory-start)). An interrupt delivered to a slot that holds no code, 16 zero bytes in the RAM or no memory there, gives one line of the log,
+  `interrupt for vector 50, base ... (SPR 0x50): the slot at ... holds no code`, and the CPU goes there all the same; an exception to such a slot ends the run. The exceptions: 0x20 after a read of registers 0 to 3, 0x70 illegal
+  instruction, SPR 0x40 holding the illegal instruction's own address, or that of the instruction after the read. A fault with no handler installed stops the emulator. Interrupts are
   delivered to a program in RAM as soon as it lets them in (bits 1 or 2 of SPR 0x18, and its lines in 0x4800; without bit 14 the run ends at the first one): `VPCEMU_IRQ` above has the model and its variants.
 - **Memory**: the PSRAM, 0x02000000 + 4 MiB, once started (the table above); on-chip RAM 0..0x4fff, 20 KiB as **measured** (`re/cpu.md`); the USB controller's
   packets at 0x8000..0x8fff, plain memory. The rest of the first 64 KiB holds nothing: a store there is lost (seen at 0x5000 on the camera) and the log says so,
@@ -390,7 +402,7 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   set-up, the first 25 commands of the stock table, does nothing here: what the camera's panel shows without it after a reset is **not known**, so the picture is the same,
   and the log says when a panel is switched on without any of it. A program launched into RAM finds the panel set up, awake and on, and the backlight dark ("Run" above; `--panel-reset` for a panel not set up).
 - **Keys**: ADC channel 3 converts the ladder's value, 1023 with no key; see `--ladder` and the ADC's lines in the table above.
-- **PMIC** (SPRs 0x88e0/0x88ec: its registers, and the clock and memory the stock firmware keeps there; **one command to a selection**: a register's read or write is two bytes, and bytes that follow
+- **PMIC** (SPRs 0x88e0/0x88ec: its registers, and the clock and memory the stock firmware keeps there; **at power-on** 0x40 = 02 and 0x44 = 10, as a power-off leaves them, and the others what a running camera read less the bits the stock firmware sets at its start (0x42 = 50, 0x54 = 01, 0x58 = 04, 0x5a = 00): 04 in 0x58 was read on another camera with this chip before its start set bit 3 (`re/soc/silvergear/power-ddr.md`), the rest is **inferred**, and 5a read 09 there before and after, so its 00 here is **invented**; **one command to a selection**: a register's read or write is two bytes, and bytes that follow
   them before bit 8 of 0x88e0 is cleared are ignored, with one line of the log, `PMIC: bytes after a finished command in one selection are ignored: deselect between commands`. What the camera's chip does
   with such bytes is **not known**: every transfer seen to work there had one command, so ignoring them is **invented**; its alarm, command 51 (command 50 reads it back, **inferred**: the stock firmware never reads it), raises bit 1 of 0x88e0 when the count reaches it with bits 21 of register 58 set, **invented**), **watchdog** (0x880c; a write of 0x39 stops the
   emulator as a reset, and so does going unfed for 0.46, 1.82, 7.31 or 29.1 s with time 4, 5, 6 or 7, checked every millisecond; `--no-watchdog`
@@ -418,8 +430,10 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   **Pins**: the flash answers when pin mux 5 is 1 (0x8344 bits 21:20) and PA8, PA10, PA11 are the peripheral's in 0x8100, else transfers end and read `ff`; the card when pin mux 7 is
   set (bit 16) and PA0..PA2 are; the screen gets bytes and frames when pin mux 16 is 13 (0x8348 bits 9:6) and PC5..12, PE1, PE4 are (a frame still takes its time); the first I2C reaches the sensors when its pin mux is 3 (0x8348 bits 2:0) and PD13, PD15 are the peripheral's (0x810c), else no byte is acknowledged and `ff` is read; the UART and
   the sensor input as said above. The pin mux numbers are read from the stock firmware's table, the screen's tried on the camera; that a pin not marked in 0x8100 does not reach its peripheral
-  is **inferred** from every set-up that works marking it. **Not judged**: a pin's direction, but for the sensor's data (the BootROM reads the flash with PA8 as an input, the
-  stock firmware with PA8 as an output); pulls; the "in use" registers (0x8380); the fixed values of the flash's set-up other than these (0x8850 bits 31:28,
+  is **inferred** from every set-up that works marking it. **Pulls**: the pins that the board's table of the reference has no line for (PA4, PA5, PA12 to PA15; PB2 to PB4, PB7 to PB15; PC0 to PC4, PC13 to PC15; PE0, PE5 to PE9, PE12 to PE14) have nothing on them here, and so have the
+  screen's data pins PC5 to PC12, which the panel never drives: one of them that is an input (and, but for the screen's, the program's own in 0x8100) reads 1 with its pull-up on and 0 with its pull-down on (**inferred**: the two registers are read from the stock firmware, no pull was measured on the camera, and whether
+  anything is on those pins there is not known); with neither pull, or both, it reads what was last written to its level (**invented**). Every other pin reads as before, whatever its pulls: the level written, or what its model gives (the paper sensor on PA7, the TE line on PE3). **Not judged**: a pin's direction, but for the sensor's data (the BootROM reads the flash with PA8 as an input, the
+  stock firmware with PA8 as an output); the forces (0x81c0, 0x8200) on a read; the "in use" registers (0x8380); the fixed values of the flash's set-up other than these (0x8850 bits 31:28,
   which the BootROM has at 1 and the stock firmware at 3, the control word 0x9000, 0x924c..); 0x9280 bit 12 for the card.
 - **Said, not refused**, because what the camera does is not known and a refusal would be invented: a buffer off the multiple the reference gives for its peripheral (32 bytes for the
   compositor's planes, the JPEG encoder's planes and output and the loudspeaker's block, 16 for a sector of the card: only such multiples were tried on the camera; the rotation
@@ -436,7 +450,7 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   switching off never is; the stock firmware is not judged. `--no-guard` turns this off, `--allow-flash-writes` the flash rule alone. It does
   not know source files: which one may write which register stays with the programs' own checks. The limits are ours, not the hardware's.
 - **Stubbed**: without `--usb`, USB reads as "no host" (no bus reset, no interrupts; the PHY reports ready; no APXD). Without `--sd`, a card that
-  never answers (our programs say that there is none); the card of `--sd` is described above. Pins that no model reads, pulls, cache control, compositor coefficients, the codec's registers but the
+  never answers (our programs say that there is none); the card of `--sd` is described above. Pins that no model reads, cache control, compositor coefficients, the codec's registers but the
   filter and the rate: plain storage (`-vv` logs the first access to each). Accepted without a check, because what the camera does without them is not known: the 40 filter words of
   the JPEG peripheral and the 24 of the sensor input's scaler (the log says when they are all 0), the steps of the USB transceiver's start (0x9840 and the rest are stored; two orders are
   known to work, the BootROM's and the stock firmware's). Not modelled at all: the timers' PWM outputs, the second JPEG peripheral (0xb800), the second I2C, the registers at 0x92a4..,

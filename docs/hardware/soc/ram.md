@@ -176,7 +176,7 @@ psram_table:
 ```
 
 Run in an emulator of this camera only, as a program of 2 sectors that the BootROM loaded from a flash image to on-chip `0x1000` and entered in a chip just reset: it came to `psram_runs`, the emulator's PSRAM, which answers nothing before, then kept what
-was stored in it, and the log had no complaint but that the program did not secure the supplies. The emulator's chip gives the answers of step 5 and no bit of `0xf818`, and does not judge the values of the table or the waits.
+was stored in it, and the log had no complaint but that the program did not secure the supplies; of the table's registers it says that it only stores them. The emulator's chip gives the answers of step 5 and no bit of `0xf818`, and does not judge the values of the table or the waits.
 **Not run on a camera**, and never tried there as a routine written anew ([above](#the-psram)).
 
 ## Afterwards

@@ -3,7 +3,7 @@
 //! Behaviour in odd cases and time: as measured on the camera (re/cpu.md). One cycle per instruction, three
 //! more for a taken branch or jump, multiply and divide 16. A load or store also takes one, but keeps the memory busy longer: only the
 //! next one, or a reader of the loaded value, waits. Two caches of 8 KB (16-byte lines, 2 ways) in front of the DDR RAM.
-use crate::{elog, hidden, Emu, Host, Region, DDR_BASE, DDR_SIZE, ROM_BASE, ROM_LOADER, ROM_RETURN, ROM_SIZE, SRAM_SIZE, STOP_CPU, STOP_FAULT, STOP_LOADER, STOP_NO_RAM, STOP_RETURN, STOP_ROM};
+use crate::{elog, Emu, Host, Region, DDR_BASE, DDR_SIZE, ROM_BASE, ROM_LOADER, ROM_RETURN, ROM_SIZE, SRAM_SIZE, STOP_CPU, STOP_FAULT, STOP_LOADER, STOP_NO_RAM, STOP_RETURN, STOP_ROM};
 
 /// Cycles a cache miss adds, and what is added when the line it replaces had been written to.
 const DATA_MISS: u64 = 38;
@@ -114,13 +114,13 @@ impl<H: Host> Emu<H> {
     fn rom_runs(&self, pc: u32) -> bool {
         self.rom_exec || (self.rom_loaded && pc != ROM_LOADER && pc != ROM_RETURN)
     }
-    /// The instruction at `pc` in the BootROM; its first KiB is in hidden.rs. `self.pc` and `self.cycles` are up to date; of the registers it gets
+    /// The instruction at `pc` in the BootROM; its first KiB is apart (`rom_hidden`). `self.pc` and `self.cycles` are up to date; of the registers it gets
     /// what it logs, by value (the interpreter's copy of them stays its own: speed).
     #[cold]
     #[inline(never)]
     fn rom_fetch(&mut self, pc: u32, r1: u32, r2: u32) -> u32 {
         let o = (pc - ROM_BASE) as usize;
-        if let Some(&word) = hidden::WORDS.get(o / 4) {
+        if let Some(&word) = self.rom_hidden.get(o / 4) {
             if pc == crate::stock::ROM_START && self.stock.is_none() {
                 elog!(self, "the BootROM's start-up is run by a program in RAM: without the models of a power-on (stock.rs)");
             }
@@ -141,12 +141,10 @@ impl<H: Host> Emu<H> {
         u32::from_le_bytes([self.rom[o], self.rom[o + 1], self.rom[o + 2], self.rom[o + 3]])
     }
 
-    /// Exception entry as the SDK's handlers expect it (sdk/src/exception.c): 16-byte slots at address = vector
+    /// Exception entry as the SDK's handlers expect it (sdk/src/exception.c): 16-byte slots at the base of SPR 0x50 + the vector's
     /// number, EPCR in SPR 0x40 (as measured for interrupts), EEAR in SPR 0x30. Returns false when no handler is installed
     /// (the emulator stops).
     fn exception(&mut self, vector: u32, ea: u32, what: &str) -> bool {
-        let v = vector as usize;
-        let slot = u32::from_le_bytes([self.sram[v], self.sram[v + 1], self.sram[v + 2], self.sram[v + 3]]);
         elog!(self, "EXCEPTION 0x{:02x} ({}), address {:08x}, r1={:08x} r9={:08x}", vector, what, ea, self.r[1], self.r[9]);
         if self.stock.is_some() {
             let r = self.r;
@@ -160,14 +158,15 @@ impl<H: Host> Emu<H> {
             self.stop_reason = STOP_FAULT;
             return false;
         }
-        if slot == 0 {
-            elog!(self, "no handler installed at 0x{:02x}: stopping", vector);
+        let (at, empty) = self.vector_slot(vector, "exception");
+        if empty {
+            elog!(self, "no handler installed at 0x{:08x}: stopping", at);
             self.stop_reason = STOP_FAULT;
             return false;
         }
         self.sprv[0x30] = ea;
         self.sprv[0x40] = self.pc;
-        self.pc = vector;
+        self.pc = at;
         true
     }
 

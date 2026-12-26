@@ -183,7 +183,7 @@ or1k-elf-objcopy -O binary -j .bytes                   first.elf bytes.bin    # 
 ```
 
 Built with these commands (binutils 2.42) and run in an emulator of this camera, started as the loader starts a program: the line came every 0.52 s, and with the feeding taken out of the loop the watchdog ended the
-program after 1.82 s. **Not run on a camera** (and nobody has read the UART's output on one: [uart.md](uart.md#on-this-camera)). The emulator computes the UART's rate from the divider and the clock (115246 baud here) and says so when it is far from 115200, but shows the text all the same:
+program after 1.82 s. **Not run on a camera** (and nobody has read the UART's output on one: [uart.md](uart.md#on-this-camera)). The emulator computes the UART's rate from the divider and the clock (115200 baud here) and says so when it is far from 115200, but shows the text all the same:
 look for that line.
 
 **In an emulator, or after another program, do every step all the same.** A program put into RAM and started, by an emulator or by the loader on a camera that ran other code first, may find part of a set-up already done:

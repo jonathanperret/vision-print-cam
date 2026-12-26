@@ -51,3 +51,8 @@ The lines as they were until 2026-12-26:
 - **The stock firmware is the reference** for how a peripheral is driven; the C SDK our drivers were first written from was reverse engineered, and partly made up (owner, 2026-12-24).
 - Programs are **stripped ELF files, `build/NAME.elf`** (since 2026-12-24; before, `.APX`), made from the linker's output by
 - | `re/soc/` | What the C SDK's author found on the SoC, on two other cameras |
+
+## The `apxtool` submodule
+
+Until 2026-12-26, [matu6968/apxtool](https://github.com/matu6968/apxtool) was a submodule in `apxtool/`, at commit `ae9d505`. The Python host tools used three of its files,
+now copied in `tools/apxtool/`, and its BootROM image, the same file as `dumps/bootrom.bin`. Paths in `apxtool/` in older notes (`re/soc/` too) are those of that repository.

@@ -15,7 +15,7 @@ use alloc::vec::Vec;
 /// INFERRED: with bit 14 of SPR 0x18 clear the exceptions go to the BootROM (re/interrupts.md), and 0x10 is the place of the reset, where the
 /// BootROM's own loaders enter what they put at address 0.
 pub const ROM_RESET: u32 = 0x0010_0010;
-/// The start-up, in the hidden first KiB (hidden.rs), and the call of a start-up source in its loop, with r2 = the source's entry in the table.
+/// The start-up, in the hidden first KiB (`rom_hidden`), and the call of a start-up source in its loop, with r2 = the source's entry in the table.
 pub const ROM_START: u32 = 0x0010_0300;
 pub const ROM_TRY: u32 = 0x0010_0460;
 /// In the routine that looks for a header (0x100478, `start_from` in docs/hardware/soc/bootrom.md): the call that reads a sector to on-chip
@@ -629,7 +629,7 @@ impl<H: Host> Emu<H> {
         }
         self.sprv[0x40] = self.pc;
         self.sprv[0x18] = sr & !own;
-        self.pc = if sr & 0x4000 != 0 { vector } else { crate::ROM_BASE + vector }; // as in the USB loader (re/interrupts.md)
+        self.pc = if sr & 0x4000 != 0 { self.vector_slot(vector, "interrupt").0 } else { crate::ROM_BASE + vector }; // as in the USB loader (re/interrupts.md)
     }
     /// l.rfe in stock mode: the end of an interrupt handler gives back SPR 0x18, the flags and the registers saved on entry.
     /// Without the flags an interrupt between a compare and its branch sent the firmware the wrong way (seen: random power-offs).

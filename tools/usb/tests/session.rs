@@ -122,7 +122,7 @@ fn python(camera: &Shared, folder: &Path, tool: &str, args: &[String]) -> Child 
         camera.serve(&link);
     }
     let mut command = Command::new(main.join(".venv/bin/python"));
-    command.arg(format!("{HERE}/tests/python/shim.py")).arg(link).arg(folder).arg(main.join("apxtool/src")).arg(tool).args(args);
+    command.arg(format!("{HERE}/tests/python/shim.py")).arg(link).arg(folder).arg(tool).args(args);
     command.env("HOME", folder).env("PYTHONDONTWRITEBYTECODE", "1").env_remove("CLAUDECODE").stdout(Stdio::null()).spawn().unwrap()
 }
 
@@ -218,7 +218,7 @@ fn the_calls_are_those_of_the_python_tools() {
 }
 
 #[test]
-#[ignore = "needs the Python tools, pyusb and apxtool"]
+#[ignore = "needs the Python tools and pyusb"]
 fn python_side_by_side() {
     let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
     let folder = Folder::new();

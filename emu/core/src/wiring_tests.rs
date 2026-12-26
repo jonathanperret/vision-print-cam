@@ -97,7 +97,6 @@ fn a_dma_copy_channel_copies_as_the_reference_says() {
 #[test]
 fn a_copy_from_the_bootrom_never_ends() {
     let mut e = launched();
-    e.load_rom(&file("dumps/bootrom.bin"));
     e.mem_mut(DDR_BASE + 0x2000, 4).unwrap().copy_from_slice(b"kept");
     for (register, value) in [(0x8900, 8), (0x8900, 1), (0x8904, ROM_BASE + 0x400), (0x8908, DDR_BASE + 0x2000), (0x890c, 3)] {
         e.spr_write(register, value);
@@ -157,7 +156,6 @@ fn the_uart_sends_nothing_while_off() {
 fn the_stock_boot_has_its_text_on_pa7() {
     let mut e = launched();
     e.uart_pin_only = true;
-    e.load_rom(&file("dumps/bootrom.bin"));
     e.load_flash(&file("dumps/stock-flash.bin"));
     e.stock_reset();
     for _ in 0..300 {
@@ -207,7 +205,6 @@ fn the_flash_answers_when_clocked_and_routed() {
 fn the_bootrom_reads_the_flash_with_the_clock_gates_as_at_power_on() {
     // the ROM never opens clock gate 20 nor bit 3 of 0x8844: closed at power-on, nothing starts from the flash
     let mut e = launched();
-    e.load_rom(&file("dumps/bootrom.bin"));
     e.load_flash(&file("dumps/stock-flash.bin"));
     e.set_lab(LabOptions { spr: std::vec![(0x8840, 1 << 20)], ..Default::default() });
     e.stock_reset();
@@ -379,7 +376,6 @@ fn the_rotation_engine_and_the_run_length_encoder_need_their_clocks() {
 #[test]
 fn the_psram_does_not_answer_until_it_is_started() {
     let mut e = launched();
-    e.load_rom(&file("dumps/bootrom.bin"));
     e.stock_reset();
     assert_eq!((e.spr_read(0xf860), e.mem(DDR_BASE, 4)), (0, None));
     // from the on-chip RAM: store to the PSRAM, load it back, then go there
@@ -409,7 +405,6 @@ fn the_psram_does_not_answer_until_it_is_started() {
 fn the_stock_bootstrap_starts_the_psram_and_a_launch_inherits_it() {
     let mut e = launched();
     assert!(e.mem(DDR_BASE, 4).is_some());
-    e.load_rom(&file("dumps/bootrom.bin"));
     e.load_flash(&file("dumps/stock-flash.bin"));
     e.stock_reset();
     assert!(e.mem(DDR_BASE, 4).is_none());
@@ -1077,4 +1072,100 @@ fn a_card_transfer_with_bit_1_of_the_control_set_is_said() {
         assert_eq!(e.mem(to, 512).unwrap(), &[0x77; 512][..], "read either way");
         assert_eq!(said(&e, "sd: a transfer is started with bit 1 of 9880 still set"), told);
     }
+}
+
+// ---- what the log says of a register, and the pulls
+
+#[test]
+fn the_copy_channels_the_rotation_engine_and_two_more_are_not_called_unmodelled() {
+    let mut e = launched();
+    for register in [0x8900, 0x8910, 0x892c, 0x898c, 0x89a8, 0x88e4, 0x8884, 0xf818, 0xf860, 0xf800] {
+        e.spr_write(register, 0);
+        e.spr_read(register);
+    }
+    assert!(!said(&e, "unmodelled"), "{:?}", e.host.log);
+    e.spr_write(0x8988, 0);
+    e.spr_read(0x8930);
+    assert!(said(&e, "write to unmodelled SPR 8988") && said(&e, "read of unmodelled SPR 8930"));
+}
+
+#[test]
+fn an_input_with_nothing_on_it_follows_its_pulls() {
+    // PB2: no use known on this camera. Its level register holds 0, then 1; bank B is at + 4
+    let (level, direction, up, down, peripheral) = (0x8004, 0x8044, 0x8084, 0x80c4, 0x8104);
+    let pb2 = |e: &mut Emu<Heard>| e.spr_read(level) >> 2 & 1;
+    let peek = |e: &Emu<Heard>, register: u32| e.spr_peek(register as u16);
+    let mut e = launched();
+    for register in [level, direction, up, down, peripheral] {
+        e.spr_write(register, peek(&e, register) & !4);
+    }
+    e.spr_write(direction, peek(&e, direction) | 4);
+    assert_eq!(pb2(&mut e), 0, "no pull: what the level holds");
+    e.spr_write(up, 4);
+    assert_eq!(pb2(&mut e), 1, "pull-up");
+    e.spr_write(direction, peek(&e, direction) & !4);
+    assert_eq!(pb2(&mut e), 0, "an output reads its level");
+    e.spr_write(direction, peek(&e, direction) | 4);
+    e.spr_write(peripheral, peek(&e, peripheral) | 4);
+    assert_eq!(pb2(&mut e), 0, "a peripheral's pin is not judged");
+    e.spr_write(peripheral, peek(&e, peripheral) & !4);
+    e.spr_write(up, 0);
+    e.spr_write(level, peek(&e, level) | 4);
+    assert_eq!(pb2(&mut e), 1, "no pull: what the level holds");
+    e.spr_write(down, 4);
+    assert_eq!(pb2(&mut e), 0, "pull-down");
+    // PB1 has a line in the board's table (an input, what is on it unknown): its pulls change nothing here
+    e.spr_write(direction, peek(&e, direction) | 2);
+    e.spr_write(up, 2);
+    assert_eq!(e.spr_read(level) >> 1 & 1, peek(&e, level) >> 1 & 1);
+}
+
+#[test]
+fn a_write_to_the_jpeg_line_count_other_than_8_and_320_is_said() {
+    let mut e = launched();
+    e.spr_write(0xc0a4, 8);
+    e.spr_write(0xc0a4, 0x320);
+    assert!(!said(&e, "JPEG: c0a4"));
+    e.spr_write(0xc0a4, 0x1234);
+    assert!(said(&e, "JPEG: c0a4 = 1234"));
+}
+
+// ---- the vectors' base
+
+/// Timer 1 every 0.1 ms on vector 0x50, with the vectors' base given and a handler written at `handler` (or none), then an instruction
+/// with no meaning: r7 is 0x50 once the interrupt's handler ran, r8 is 0x70 once the exception's did.
+fn with_base(base: u32, handler: Option<u32>) -> Emu<Heard> {
+    let mut e = launched();
+    let code = [
+        ori(3, 0, 0x3809), mtspr(0, 3, 0x9810), ori(3, 0, 74), mtspr(0, 3, 0x9818), mtspr(0, 0, 0x9814),
+        ori(3, 0, 2), mtspr(0, 3, 0x4800), mtspr(0, 0, 0x4804), movhi(4, base >> 16), ori(4, 4, base & 0xffff), mtspr(0, 4, 0x50),
+        ori(3, 0, 0x4002), mtspr(0, 3, 0x18), HERE,
+    ];
+    let bytes: Vec<u8> = code.iter().flat_map(|w| w.to_le_bytes()).collect();
+    e.mem_mut(DDR_BASE, bytes.len() as u32).unwrap().copy_from_slice(&bytes);
+    e.mem_mut(DDR_BASE + 0x8000, 0x100).unwrap().fill(0);
+    if let Some(at) = handler {
+        // the handler: r7 = 0x50, then `l.adrp`, which this CPU does not have, whose handler sets r8 and stays
+        e.mem_mut(at + 0x50, 8).unwrap().copy_from_slice(&[ori(7, 0, 0x50).to_le_bytes(), 0x0860_0000u32.to_le_bytes()].concat());
+        e.mem_mut(at + 0x70, 8).unwrap().copy_from_slice(&[ori(8, 0, 0x70).to_le_bytes(), HERE.to_le_bytes()].concat());
+    }
+    e.spr_write(0x8840, e.spr_peek(0x8840) & !(1 << 11));
+    e.enter(DDR_BASE, 0);
+    e.step_slice();
+    e.step_slice();
+    e
+}
+#[test]
+fn interrupts_and_exceptions_go_to_the_base_of_spr_50_plus_the_vector() {
+    let high = DDR_BASE + 0x8000;
+    let e = with_base(0, Some(0));
+    assert_eq!((e.r[7], e.r[8], e.pc), (0x50, 0x70, 0x74), "base 0: {:?}", e.host.log);
+    assert!(!said(&e, "holds no code"));
+    let e = with_base(high, Some(high));
+    assert_eq!((e.r[7], e.r[8], e.pc), (0x50, 0x70, high + 0x74), "a base in the PSRAM: {:?}", e.host.log);
+    assert!(!said(&e, "holds no code"));
+    // the handlers at 0, the base elsewhere: the CPU does not come to them, and the log says where it went
+    let e = with_base(high, Some(0));
+    assert_eq!((e.r[7], e.r[8]), (0, 0));
+    assert!(said(&e, "interrupt for vector 50, base 02008000 (SPR 0x50): the slot at 02008050 holds no code"), "{:?}", e.host.log);
 }

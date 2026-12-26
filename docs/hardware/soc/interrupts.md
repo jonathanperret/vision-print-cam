@@ -65,7 +65,7 @@ running, or through `0x80`: not measured.
 
 ## Taking an interrupt, step by step
 
-1. Write the handler's stub at base + `0x50`: 16 bytes, so four instructions, usually a jump. The on-chip RAM at 0 is the usual place (base 0, the stub at address `0x50`); keep what was there and put it back at the end.
+1. Write the handler's stub at base + `0x50`: 16 bytes, so four instructions, usually a jump. The on-chip RAM at 0 is the usual place (base 0, the stub at address `0x50`); keep what was there and put it back at the end. **Only base 0 was seen on a camera** (M, and F: the cameras as sold write 0): that another base moves the vectors is what the register is for (I), [not tried](../open-questions.md#cpu-memory-start).
 2. Make the CPU see the new code ([cpu.md](cpu.md#caches)).
 3. **Write the base to register `0x0050`**, 0 included: what it holds at a program's start is not known. Then set bit 14 of `0x0018`. **Without bit 14 the first interrupt goes to the BootROM and the camera stops** (seen).
 4. Clear bit n of `0x4804`; acknowledge the peripheral; set bit n of `0x4800`; set bit 1 of `0x0018`.
@@ -113,10 +113,14 @@ handler:
     l.lwz   r4, 4(r1)
     l.addi  r1, r1, 8
     l.rfe
-program:
+
+program:                            # the program's loop. Feed the watchdog on every pass: feeding only while waiting
+    wr      0x880c, 0x50005         # for the next tick starves it once the work of a pass takes longer than a tick
+#   the work of one pass goes here
+    l.j     program
 ```
 
-Run in an emulator of this camera only: with the timer at 1000 a second, the word had grown by 1000 after 1.000 s, and the registers of the program between were kept. **Not run on a camera.** The stub's place, on-chip `0x50`, is not given back here:
+Run in an emulator of this camera only, with a loop of its own as the work: with the timer at 1000 a second, the word had grown by 1000 after 1.000 s, and the registers of the program between were kept. As written, it ran on past 5 s with the watchdog on. **Not run on a camera.** The stub's place, on-chip `0x50`, is not given back here:
 a program that returns to whoever started it keeps the word that was there and puts it back.
 
 ## Traps

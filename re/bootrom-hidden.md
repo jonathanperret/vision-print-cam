@@ -127,7 +127,7 @@ not something seen on a camera.
 
 ## Checked again in the emulator
 
-`emu/core/src/hidden.rs` holds the listing as instructions, made by `emu/tools/hidden_rom.py` (run it after a change of the listing). A test repeats there the 1,031 runs of `sweep.py`
+`dumps/bootrom-hidden.bin` holds the listing as instructions, which the emulator has built in, beside `dumps/bootrom.bin`; it is made by `bootrom-hidden/hidden_rom.py` (run it after a change of the listing). A test repeats there the 1,031 runs of `sweep.py`
 in `history.jsonl` that were not stopped before the jump, with the same registers: each comes by the place where the camera's was stopped, with the same registers, flag and memory.
 This found two words listed the wrong way round, `0x1000a8` and `0x1000ac` (the two loads of the routine `0x1000a4`; the routine does the same either way), now
 corrected.
@@ -222,5 +222,5 @@ the same in effect (`l.ori` for `l.addi`, `l.lws` for `l.lwz`, operands exchange
   fails from an application started from the flash: `re/cold-start.md`), `trace.py`, `p.py` (the addresses of that build), `hand.py` (probes by hand: restarts the probe by itself, asks the owner when the camera is frozen, one instruction at a time, the chip's registers), `pair.py` (one register changed at a time),
   `cand.py` (the instructions, by hand, with how sure) and `detail.py` (the map on the owner's page, `run/camera-detail.html`),
   `doubt.py` (no camera: which words the runs cannot tell from others), `randcheck.py` (every word with random registers), `cardkey.py` (does the key change what is read from the card: no),
-  `listing.txt` (made from `cand.py`), `history.jsonl` (every probe: 1,387 up to the first pass, with approximate times before 12:41, then
+  `listing.txt` (made from `cand.py`), `hidden_rom.py` (makes `dumps/bootrom-hidden.bin` from it), `history.jsonl` (every probe: 1,387 up to the first pass, with approximate times before 12:41, then
   one line per probe).

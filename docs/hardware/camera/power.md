@@ -36,7 +36,7 @@ To change bits of a register: read it, change, write. That is **two commands, ea
 | `0x42` | `e0` at start and end (F, ?) |
 | `0x44` | `0x00` on; `0x10` before turning off (F, ?) |
 | `0x54` | bit 0 set at the start; **bit 5** the divider that brings the battery to ADC channel 9; **bit 6 the backlight** (F M) |
-| `0x58` | bit 3 set at the start; bits 0 and 5 (`0x21`) arm the alarm (F) |
+| `0x58` | bit 3 set at the start; bits 0 and 5 (`0x21`) arm the alarm (F). It read `0x04` before that bit was set and `0c` after, on another camera with this chip (O), and `0c` on this one when running (M); what bit 2 is, is not known (?) |
 | `5a` | `0x08` at the start (F, ?) |
 
 Voltages and which supply feeds what: unknown.
@@ -237,4 +237,4 @@ How well it keeps time, and how long it lasts with an empty battery, was not mea
 - **Status LED, blue**: PA7, high = lit (M). Shared with the paper sensor and the UART: text sent on it makes it flicker.
 - **Status LED, red**: no pin or register is known to drive it. It is usually lit while USB is plugged in and off otherwise, **but it has been seen off with USB plugged in** (M, by the owner of a camera), so it is not simply wired to the USB supply. Probably a charging light (I).
 
-**Sources.** [A start from the flash compared with the original firmware's](../../../re/cold-start.md); [where the routines are in the original firmware](../../../re/reference-sources.md).
+**Sources.** [A start from the flash compared with the original firmware's](../../../re/cold-start.md); [register `0x58` before and after, on another camera](../../../re/soc/silvergear/power-ddr.md); [where the routines are in the original firmware](../../../re/reference-sources.md).

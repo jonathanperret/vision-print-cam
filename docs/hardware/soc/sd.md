@@ -72,7 +72,7 @@ The other way round: the command first, then the data (F, M).
 
 1. Write the buffer's cache lines back ([cpu.md](cpu.md#caches-and-dma)). The buffer is at an address that is a multiple of 16 (F: data elsewhere is copied to such a buffer first).
 2. The command: 24 for one sector, 25 for many, with the sector as for reading; reply 1. Wait for bit 17 as for any command.
-3. `0x9890` = address, acknowledge bit 15, `0x9894` = 512, then set **bits 4 and 5** of `0x9884` (`0x30`): the sector goes. `0x9880` is not written here (F): its bit 1 is as the last step left it.
+3. Clear bit 1 of `0x9880` when nothing has cleared it since the set-up, that is when no reading and no step 6 came before ([why](#bit-1-of-0x9880-during-a-transfer); the cameras as sold do not write `0x9880` here, F, and never come here with it set). `0x9890` = address, acknowledge bit 15, `0x9894` = 512, then set **bits 4 and 5** of `0x9884` (`0x30`): the sector goes.
 4. Wait for bit 15 of `0x9880`, acknowledge. Bits 22:21 must read 2: the card took the sector. Anything else is an error.
 5. For each further sector of 25, steps 3 and 4 again. At the end command 12 (reply 5).
 6. Wait until the card has programmed: set bit 1 of `0x9880`, wait for bit 20, clear bit 1. Then command 13, with the card's address, until bits 12:9 of its reply are 4 (`reply & 1e00` = `0x800`): the card takes commands again.
@@ -82,9 +82,9 @@ With bit 4 alone in step 3 the controller waits for data from the card and bit 1
 
 ### Bit 1 of `0x9880` during a transfer
 
-The set-up leaves bit 1 **set** (`0x42`). A reading clears it (step 1 there), and so does the end of step 6 here; the sending of step 3 does not touch it (F, all three). So a sector is sent with bit 1 clear when a reading or
+The set-up leaves bit 1 **set** (`0x42`). A reading clears it (step 1 there), and so does the end of step 6 here; the sending of step 3 does not touch it in the cameras as sold (F, all three). So a sector is sent with bit 1 clear when a reading or
 a wait came before it, as in every writing seen to work (M: in the code that writes on the camera, a reading or that wait always comes first), and with bit 1 still set when a program writes straight after the set-up. **Whether a sector goes
-with bit 1 set is not known** (?), nor whether a reading works with it set: to be on the known side, clear bit 1 before the first transfer.
+with bit 1 set is not known** (?), nor whether a reading works with it set: to be on the known side, clear bit 1 before the first transfer: step 1 of a reading does it, and step 3 of a writing has it for the writing that comes first.
 
 ## Example
 

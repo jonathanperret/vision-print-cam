@@ -145,7 +145,8 @@ fn usage() -> ! {
          \x20 --restart              on a watchdog reset a program asks for, start again from the BootROM (default: stop there)\n\
          \x20 --from-flash           start FILE.elf as the starter in the flash does, with r7 = 'SPIB'\n\
          \x20 --no-flash            the flash is erased\n\
-         \x20 --bootrom FILE, --no-bootrom\n\
+         \x20 --bootrom FILE        another BootROM (default: the camera's, built in); --no-bootrom: none\n\
+         \x20 --bootrom-hidden FILE what runs in the BootROM's first KiB, which reads as zeros (default: built in)\n\
          \x20 --flash-id HEX        the flash chip's identity (default 5e4015, this project's camera; another 211646 has 856015)\n\
          \x20 --cache-contents      the caches hold their contents: old code and data are seen where the camera would (core/src/cache.rs) [VPCEMU_CACHE_CONTENTS=1]\n\
          \x20 --after-stock T       the same, and FILE.elf is launched from the stock firmware, T seconds after its power-on\n\
@@ -465,7 +466,7 @@ fn main() {
         }
     }
     let mut root: Option<PathBuf> = None;
-    let (mut flash, mut bootrom): (Option<String>, Option<String>) = (None, None);
+    let (mut flash, mut bootrom, mut hidden): (Option<String>, Option<String>, Option<String>) = (None, None, None);
     let (mut no_flash, mut no_bootrom, mut ram_zero, mut trace, mut profile, mut no_watchdog, mut no_guard, mut flash_writes) =
         (false, false, false, false, false, false, false, false);
     let (mut from_card, mut sram_noise, mut judge) = (false, false, false);
@@ -536,6 +537,7 @@ fn main() {
             "--root" => root = Some(PathBuf::from(value())),
             "--flash" => flash = Some(value()),
             "--bootrom" => bootrom = Some(value()),
+            "--bootrom-hidden" => hidden = Some(value()),
             "--no-flash" => no_flash = true,
             "--restart" => restart = true,
             "--from-flash" => from_flash = true,
@@ -703,7 +705,15 @@ fn main() {
     let root = root.unwrap_or_else(find_root);
     let path = |given: Option<String>, default: &str| given.unwrap_or_else(|| root.join(default).to_string_lossy().into_owned());
     let flash = path(flash, "dumps/stock-flash.bin");
-    let bootrom = path(bootrom, "dumps/bootrom.bin");
+    // the built-in BootROM, or the files given in place of its parts
+    let given = |p: &Option<String>| p.as_ref().map(|p| fs::read(p).unwrap_or_else(|e| die(format!("{}: {}", p, e))));
+    let (rom, rom_hidden) = (given(&bootrom), given(&hidden));
+    let set_rom = |emu: &mut Emu<Cli>| {
+        if rom.is_some() || rom_hidden.is_some() {
+            emu.load_rom(rom.as_deref().unwrap_or(vpc_core::BOOTROM), rom_hidden.as_deref().unwrap_or(vpc_core::BOOTROM_HIDDEN));
+        }
+    };
+    let bootrom = bootrom.as_deref().unwrap_or("built in");
 
     if let Ok(spec) = std::env::var("VPCEMU_DUMP") {
         // ADDR(hex):LEN(decimal):FILE, as the preview copy of the C emulator took it
@@ -752,11 +762,9 @@ fn main() {
     if lab_on {
         emu.set_lab(lab);
     }
-    if !no_bootrom {
-        match fs::read(&bootrom) {
-            Ok(data) => emu.load_rom(&data),
-            Err(_) => eprintln!("vpcemu: no {}: the BootROM area reads zero", bootrom),
-        }
+    set_rom(&mut emu);
+    if no_bootrom {
+        emu.remove_rom();
     }
     if !no_flash {
         match fs::read(&flash) {
@@ -779,12 +787,10 @@ fn main() {
     }
     if let Some(seconds) = after_stock {
         let mut before = Emu::new(Cli::default());
-        match (fs::read(&bootrom), fs::read(root.join("dumps/stock-flash.bin"))) {
-            (Ok(rom), Ok(image)) => {
-                before.load_rom(&rom);
-                before.load_flash(&image);
-            }
-            _ => die("--after-stock needs the BootROM and the stock flash image"),
+        set_rom(&mut before);
+        match fs::read(root.join("dumps/stock-flash.bin")) {
+            Ok(image) => before.load_flash(&image),
+            _ => die("--after-stock needs the stock flash image"),
         }
         before.enable_cache_contents();
         launch::fill_noise(&mut before);

@@ -587,7 +587,7 @@ Bit 6 of register `0x54` of the [PMIC](power.md#registers), which is reached by 
 1. Set `0x140` in `0x88e0`. Send `0x54`, then send 0: the answer to the second byte is the register's value. Clear bit 8 of `0x88e0`.
 2. Set `0x140` in `0x88e0` again. Send `0x55`, then the value with bit 6 set. Clear bit 8 of `0x88e0`.
 
-All four bytes within one selection were not tried on a camera (?): every exchange seen to work had one command to a selection. **Until then the screen is dark**, whatever was sent to the panel (M). On or off: no steps are known. Turn it off for real rest: the panel's own sleep was not tried.
+These two commands are what works (M). The only thing not known (?) is a shortcut that nobody needs: all four bytes within one selection, which was never tried on a camera, where every exchange seen to work had one command to a selection. **Until bit 6 is set the screen is dark**, whatever was sent to the panel (M). On or off: no steps are known. Turn it off for real rest: the panel's own sleep was not tried.
 
 ## Reading back
 
