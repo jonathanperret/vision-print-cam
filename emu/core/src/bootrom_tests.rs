@@ -303,6 +303,36 @@ fn small_image() -> Vec<u8> {
     }
     image
 }
+/// What the code does here. Never tried on a camera.
+#[test]
+fn a_headers_code_in_a_partition_reads_from_the_headers_sector() {
+    // the header's code reads the sector behind the header to on-chip 0x1000: read(to, m32(0x4f84) + 1, 1, 0)
+    let code = [
+        0xd7e1_4ffcu32, 0x9c21_fffc, 0xa8e4_0000, 0x8480_4f84, 0x9c84_0001, 0xa860_1000, 0x9ca0_0001, 0x9cc0_0000, 0x4800_3800, 0xa960_0000,
+        0x9c21_0004, 0x8521_fffc, 0x4400_4800,
+    ];
+    let mut image = small_image();
+    image[10] |= 1;
+    for (n, w) in code.iter().enumerate() {
+        image[0x4c + 4 * n..][..4].copy_from_slice(&w.to_le_bytes());
+    }
+    image[0x200..0x204].copy_from_slice(b"here");
+    image[11] = 0;
+    image[11] = image[..512].iter().fold(0u8, |s, b| s.wrapping_sub(*b));
+    for partition in [0usize, 64] {
+        let mut card = std::vec![0u8; 4 << 20];
+        if partition != 0 {
+            card[0x1be + 4] = 0x0c;
+            card[0x1be + 8..][..4].copy_from_slice(&(partition as u32).to_le_bytes());
+            card[0x1be + 12..][..4].copy_from_slice(&8000u32.to_le_bytes());
+            (card[510], card[511]) = (0x55, 0xaa);
+        }
+        card[partition * 512..][..image.len()].copy_from_slice(&image);
+        let mut e = camera(None, Some(card));
+        run(&mut e, 0.1);
+        assert_eq!((e.mem(0x1000, 4).unwrap(), e.mem(0x4f84, 4).unwrap(), e.r[10]), (&b"here"[..], &(partition as u32).to_le_bytes()[..], 0x600d), "{partition}");
+    }
+}
 const THIRD: [&str; 2] = ["--third", "13579bdf"];
 const PORT: [&str; 2] = ["--port", "2468ace1"];
 

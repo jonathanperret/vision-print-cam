@@ -94,6 +94,7 @@ ROM's own loop tries the start-up sources in turn; the log names each (`BootROM:
 | `0x9268`, `0x9264`, bit 5 of `0x9000`: the flash's key | with the bit set, what comes in from the flash is XORed with a shift register, as **measured on the camera** ([how](../re/bootrom-hidden.md), "What the flash key does"). Whether what is sent to the flash changes too was not tried: here it does not (**invented**). The stock flash does not use the key |
 | A program stored scrambled (header flag bit 7; images made by [tools/scramble.py](tools/scramble.py)) | how the ROM makes the key and when it sets it: **read in the ROM** ([how](../re/bootrom-hidden.md), "How a scrambled program starts"). It starts from the flash because the word at `0x10017c` is `l.andi r4,r4,3`, **seen on the camera**; the tests also run the word first listed, with which it does not. A scrambled start itself was **not tried on a camera** |
 | The key and the card | the ROM sets the key around the card's reads too, but the card's data does not go through it: **measured on the camera** (`re/bootrom-hidden/cardkey.py`) |
+| The check sum of the program loaded (`0x9260`, wanted when bit 7 of the header's byte `0x39` is set) | **not modelled**: how the chip computes it is not known, so the register is storage and reads what was last written there, 0 after a reset. A header that asks for the check starts here only if the sum it names is that value; the stock header does not ask |
 | The flash on other pins (`0x8344` bits 21:20 = 2) | nothing there: `ff`. **Inferred** from the ROM's tables |
 
 A program launched into RAM can call the BootROM too, and gets the same instructions, but for the USB loader's entry and the place it was launched from: those two
@@ -266,7 +267,7 @@ tab) emulated time is dropped rather than caught up. A longer limit would make t
 `cargo test -p vpc-core` (also part of `cargo vpc test`, on GitHub): the caches, the keys, the watchdog, the refused writes, what a block needs before it works
 ([wiring_tests.rs](core/src/wiring_tests.rs): clocks and pins of the flash, the card, the screen, the UART, the power chip, the ADC, the sound; the RAM chip's start; the copy
 channels; the overflow bit, the CPU's stops, the end of the on-chip RAM, registers 1 and 3; timers 1 to 3 read without interrupts, an interrupt without bit 14; a sector written to the card; what the watchdog reads; the free counter; the tearing event and its first wait; the sensor's and the capture's rules), and the start through the BootROM
-([bootrom_tests.rs](core/src/bootrom_tests.rs)): a valid flash, an invalid one with a card and without, the restart by the watchdog, the hidden KiB (loads give
+([bootrom_tests.rs](core/src/bootrom_tests.rs)): a valid flash, an invalid one with a card and without, a header's code that reads from its own sector in a partition, the restart by the watchdog, the hidden KiB (loads give
 zeros, the two `l.rfe`, `hidden.rs` is what the listing gives, the camera's runs come out the same).
 
 The rest is by hand, for work on the emulator that should change nothing, such as making it faster:

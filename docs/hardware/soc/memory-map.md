@@ -20,7 +20,7 @@ The on-chip RAM ends at `0x4fff`: `0x5000` does not hold what is written, and no
 
 | Addresses | Used by | For | Known |
 |---|---|---|---|
-| `0x4f74`–`0x4fff` | BootROM | its variables: from the header read `0x4f74`, sources `0x4fcc`, factory words `0x4fa4`–`0x4faf` | F M |
+| `0x4f74`–`0x4fff` | BootROM | its variables: from the header read `0x4f74`, the header's sector `0x4f84`, sources `0x4fcc`, factory words `0x4fa4`–`0x4faf` | F M |
 | below `0x4f6c` | BootROM | its stack | F |
 | `0x4a00`–`0x4bff` | BootROM | the sector it looks for a header in | F |
 | `0x4c00`–`0x4dff` | BootROM | sectors still to look at, while it searches a card | F |
