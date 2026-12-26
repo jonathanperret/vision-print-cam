@@ -705,7 +705,7 @@ What was added to the reference the same day, and where it was read:
 **Timing**
 
 - Sending a full frame · 12.1 ms: 165 one after the other in 2 s ([interrupts.md](interrupts.md)). A game's log says 14.3 with the program's own delays ([drive](../rust-sdk/drive/README.md)) · M
-- The refresh is the panel's own clock's, and can be set (G, not tried): command `b1`, three bytes, extra clocks in a line, extra lines in a refresh, divider of the clock; `b5`, the blanking around the picture. The stock table, and ours, send `0f 02 04` and `02 02 0a 14`, the datasheet's values after a reset: 52.5 Hz is what this panel does with those.
+- The refresh is the panel's own clock's, and can be set (G; tried since, M: [screen-refresh.md](screen-refresh.md)): command `b1`, three bytes, extra clocks in a line, extra lines in a refresh, divider of the clock; `b5`, the blanking around the picture. The stock table, and ours, send `0f 02 04` and `02 02 0a 14`, the datasheet's values after a reset: 52.5 Hz is what this panel does with those.
 
 **Reading back**
 

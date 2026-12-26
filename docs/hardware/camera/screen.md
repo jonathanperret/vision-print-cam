@@ -87,9 +87,23 @@ Whether the panel shows a right picture with fewer of them was not tried: send t
 | Sending a full frame | 11.8 ms ([soc/display.md](../soc/display.md#from-picture-to-panel)); 12.1 ms from one to the next when they follow each other | M |
 | Line being refreshed | command `0x45` returns it, but [cannot be read](#reading-back); the time since the TE event stands for it | G M |
 
-The refresh is the panel's own clock's, and can be set (G, not tried): command `b1`, three bytes, extra clocks in a line, extra lines in a refresh, divider of the clock; `b5`, the blanking around the picture. The table above sends `0f 02 04` and `02 02 0a 14`, the datasheet's values after a reset: 52.5 Hz is what this panel does with those.
+The refresh is the panel's own clock's, which is not exact: the same setting has given periods of 624 and of 660 to 663 ticks, 52.5 and 49.5 Hz (M). Measure the period in each program; do not count on it.
 
-So a full frame fits in each refresh, with some 7 ms to spare.
+**It can be set** (M): command `b1`, three bytes: extra clocks in a line, extra lines in a refresh, divider of the clock. It counts only between `fd 06 08` and `fd fa fc`, which open and close the maker's settings (G M); without them it changes nothing. With `0f 02` and the divider:
+
+| Third byte | Period, in 1/32768 s | Rate | Picture |
+|---|---|---|---|
+| `04`, as in the table above | 662 | 49.5 Hz | right |
+| `03` | 596 | 55.0 Hz | right |
+| `02` | 530 | 61.8 Hz | right |
+| `01` | 464 | 70.6 Hz | right |
+| `00` | 397 | **82.5 Hz** | right |
+| `05` | 331 | 99 Hz | **wrong**: ghosts and washed-out colours, even slowed to 83.5 Hz by extra clocks (`3f 02 05`); with `00 00 05`, 105 Hz, only the first line of the panel shows |
+| `06`, `07` | 663, 331 | as `04`, `05` | not looked at |
+
+These are not the steps of the datasheet's formula. **The TE line says nothing of the picture**: it comes at 105 Hz too, with nothing right on the screen. Command `b5`, the blanking around the picture, was not tried.
+
+So a full frame fits in each refresh, with some 7 ms to spare; at 82.5 Hz only just.
 
 ## A picture from start to end
 

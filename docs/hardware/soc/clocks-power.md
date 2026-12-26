@@ -127,7 +127,7 @@ Run in an emulator of this camera only: the two registers held what was written,
 | Flash | `SPI0_BAUD` (`0x924c`) | CPU clock / 4 / f − 1; 5 is what is used, 6 MHz at 144 MHz, 4 MHz at 96 MHz | F M |
 | Second SPI | `SPI1_BAUD` (`0x9018`) | CPU clock / (2 f) − 1 | F |
 | Parallel output | `PAR_BAUD` (`0x902c`) | CPU clock / f − 1 | F |
-| Screen bus | `CLK_LCDDIV` (`0x887c`) | (n − 1) << 2 | F |
+| Screen bus | `CLK_LCDDIV` (`0x887c`) | (n − 1) << 2; 11 is this camera's, 8 works too | F M |
 | Timers 1 to 3 | period, [timers.md](timers.md#a-regular-interrupt-or-a-stop-watch) | CPU clock / 128 / f − 1: for 1 kHz, 1124 at 144 MHz, 749 at 96 MHz | M F |
 | Sensor | `CLK_CON1` (`0x884c`) 12:8 | 288 MHz / f − 1, with the CPU at 144 MHz; toggle bit 26 of `CLK_CON2` (`0x8850`), clear bit 5 of `CLK_CON0` (`0x8848`) | F M |
 | Sound | `CLK_CON1` 27:24 = `b`, `CLK_CON0` 9:8 = 0 | | F M |
