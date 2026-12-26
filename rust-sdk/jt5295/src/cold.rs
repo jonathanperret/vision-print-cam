@@ -47,12 +47,12 @@ pub(crate) fn power() -> Power {
     Power { supplies, alarm }
 }
 
-/// From selector 0 on to the first word to a sensor: 525 ms works on a camera started from the flash (Julien Dorra, 2026-12-24,
+/// From supply output 0 on to the first word to a sensor: 525 ms works on a camera started from the flash (Julien Dorra, 2026-12-24,
 /// github.com/juliendorra/pocket-dimensional-1000/issues/1; the least is not known). The stock firmware takes two seconds, busy with other things.
 const SETTLE_MS: u32 = 525;
 static SETTLED: Global<Option<Deadline>> = Global::new(None);
 
-/// Selector 0, the image sensors' supply, on at code 16 (0x020275f0), unless it is on already.
+/// Supply output 0, the image sensors' supply, on at code 16 (0x020275f0), unless it is on already.
 fn sensors_on() {
     if spr::read(0x8868) & 0x20 == 0 {
         spr::update(0x8868, 0x1f, 16);

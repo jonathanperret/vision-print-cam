@@ -66,8 +66,8 @@ struct Entry {
 }
 #[derive(Default)]
 pub struct Stock {
-    /// When selector 0 (SPR 0x8868 bit 5), the image sensors' supply, was switched on.
-    pub(crate) selector0_at: f64,
+    /// When supply output 0 (SPR 0x8868 bit 5), the image sensors' supply, was switched on.
+    pub(crate) supply0_at: f64,
     /// When the camera was switched on, and whether the log has said that the supplies were not secured.
     pub(crate) on_since: f64,
     pub(crate) supplies_said: bool,

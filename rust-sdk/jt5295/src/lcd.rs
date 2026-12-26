@@ -188,7 +188,7 @@ fn byte(value: u8, data: bool) -> bool {
 fn command(code: u8, data: &[u8]) -> bool {
     byte(code, false) && data.iter().all(|&d| byte(d, true))
 }
-/// The reset line is an output of the SoC's own (stock 0x0202be60, selector 2).
+/// The reset line is an output of the SoC's own (stock 0x0202be60, supply output 2).
 fn reset_line(high: bool) {
     if high {
         spr::set(0x886c, 3);
