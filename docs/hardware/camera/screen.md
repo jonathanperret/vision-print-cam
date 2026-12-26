@@ -13,7 +13,7 @@ Held normally, the camera is landscape, 320 across. The panel is mounted on its 
 | `00` | in the panel's own order: from the top right, down, then the next column to the left | 240 x 320 | free of tearing |
 | `a0` | as one reads, left to right and top to bottom | 320 x 240 | simple; a break can show in moving pictures |
 
-To avoid the break, turn the picture in RAM (by the CPU or the [rotation engine](../soc/copy.md#rotation-engine)) and send it with `00`, from the tearing event. It need not start at the event: writing takes 11.8 ms and a refresh 19.04, so one that starts 7.3 ms or more after it is not crossed either (M: games sent this way show no tearing, also with the picture turned by the rotation engine and the sending started by a timer).
+To avoid the break, turn the picture in RAM (by the CPU or the [rotation engine](../soc/copy.md#rotation-engine)) and send it with `00`, from the tearing-effect (TE) event. It need not start at the event: writing takes 11.8 ms and a refresh 19.04, so one that starts 7.3 ms or more after it is not crossed either (M: games sent this way show no tearing, also with the picture turned by the rotation engine and the sending started by a timer).
 
 ## Commands used
 
@@ -23,8 +23,8 @@ To avoid the break, turn the picture in RAM (by the CPU or the [rotation engine]
 | `20` | | not inverted: **use this one**, with `0xa85c` = `02100008`. (`21`, inverted, goes with bit 31 of `0xa85c` set, which inverts the other way: the cameras as sold do that) |
 | `29` | | on |
 | `2a`, `2b` | first and last, 16 bits each, high byte first | columns, rows, **counted in the order chosen by `36`**: with `00`, `2a` = 0 to 239 (`00 00 00 ef`) and `2b` = 0 to 319 (`00 00 01 3f`); with `a0`, `2a` = 0 to 319 and `2b` = 0 to 239 |
-| `2c` | pixels | write. Through the compositor the pixels come as they should. Sent as single bytes: high byte of the RGB565 word first, by the datasheet (G, not tried) |
-| `35` | `00` | tearing line on |
+| `2c` | pixels | write. Through the compositor (display layers) the pixels come as they should. Sent as single bytes: high byte of the RGB565 word first, by the datasheet (G, not tried) |
+| `35` | `00` | tearing-effect (TE) line on |
 | `36` | see above | order |
 | `3a` | `55` | RGB565 |
 
@@ -82,10 +82,10 @@ Whether the panel shows a right picture with fewer of them was not tried: send t
 
 | What | Value | Known |
 |---|---|---|
-| Panel's own refresh, from one tearing event to the next | 624 / 32768 s = 19.04 ms, 52.5 Hz | M |
-| The tearing line's pulse, high | 1.0 to 1.3 ms; low during sleep, and off after a reset until command `35` | G |
+| Panel's own refresh, from one TE event to the next | 624 / 32768 s = 19.04 ms, 52.5 Hz | M |
+| The TE line's pulse, high | 1.0 to 1.3 ms; low during sleep, and off after a reset until command `35` | G |
 | Sending a full frame | 11.8 ms ([soc/display.md](../soc/display.md#from-picture-to-panel)); 12.1 ms from one to the next when they follow each other | M |
-| Line being refreshed | command `45` returns it, but [cannot be read](#reading-back); the time since the tearing event stands for it | G M |
+| Line being refreshed | command `45` returns it, but [cannot be read](#reading-back); the time since the TE event stands for it | G M |
 
 The refresh is the panel's own clock's, and can be set (G, not tried): command `b1`, three bytes, extra clocks in a line, extra lines in a refresh, divider of the clock; `b5`, the blanking around the picture. The table above sends `0f 02 04` and `02 02 0a 14`, the datasheet's values after a reset: 52.5 Hz is what this panel does with those.
 
@@ -93,7 +93,7 @@ So a full frame fits in each refresh, with some 7 ms to spare.
 
 ## Backlight
 
-Bit 6 of register `54` of the [power chip](power.md#registers). On or off: no steps are known. Turn it off for real rest: the panel's own sleep was not tried.
+Bit 6 of register `54` of the [PMIC](power.md#registers). On or off: no steps are known. Turn it off for real rest: the panel's own sleep was not tried.
 
 ## Reading back
 

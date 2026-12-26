@@ -7,7 +7,7 @@ The ROM's code in full, as pseudocode: [bootrom](bootrom.md). How to build a pro
 1. Power on or reset. The CPU starts in the BootROM, in a part that cannot be read but was worked out (`0x100300`).
 2. The ROM tries its sources in turn: **flash twice, flash on other pins, SD card, then USB**, where it stays.
 3. A source is good if it holds a **header** with `BLDR`. The ROM loads what the header says and jumps to it.
-4. The ROM starts neither the supplies of the board nor the RAM chip: the program it enters has the on-chip RAM, a slow clock and a camera that goes off when POWER is let go, until it has done
+4. The ROM starts neither the supplies of the board nor the PSRAM: the program it enters has the on-chip RAM, a slow clock and a camera that goes off when POWER is let go, until it has done
    [what a program needs](overview.md#what-a-program-needs).
 
 (M for the order, seen on a camera one instruction at a time; F for the rest, from the ROM's code.)
@@ -63,13 +63,13 @@ start; numbers are little endian. "Here": what to write for this camera's flash,
 - With `03` as the read command the ROM sends `03`, three address bytes, and reads: every NOR chip of this kind takes it.
 - The values of "Here" were not tried changed on a camera.
 
-**The key** of a program stored scrambled ([what it does](spi-flash.md#the-key)) is the first sector (`0x024`) XOR the word at `0x030` XOR a third part (F, `0x100c00`): from the header with flag 1, else the first factory word XOR `5e0651f1`. The card uses the same header and makes the same calls; but the chip does not change what comes from a card (M).
+**The key** of a program stored scrambled ([what it does](spi-flash.md#the-key)) is the first sector (`0x024`) XOR the word at `0x030` XOR a third part (F, `0x100c00`): from the header with flag 1, else the first factory word (probably eFuse) XOR `5e0651f1`. The card uses the same header and makes the same calls; but the chip does not change what comes from a card (M).
 If the result is 0, `5e0651f1` is the key. The header itself is never scrambled. The sequence starts again at each call of the reading routine and goes on through all its sectors (F, `0x101278`).
 The word that lets the flags set the key, `0x10017c`, was seen on the camera (M). Flags 1 and 7 were not tried on a camera.
 
 ## Code before the load
 
-The ROM loads the program in one go and enters it. A program for the RAM chip therefore needs the chip [started](ram.md) **before** the load, and the header's code is the place for it: with flag 0 the ROM calls offset
+The ROM loads the program in one go and enters it. A program for the PSRAM therefore needs the chip [started](ram.md) **before** the load, and the header's code is the place for it: with flag 0 the ROM calls offset
 `0x4c` of the header, which lies at on-chip `0x4a00`, on the ROM's stack.
 
 | Register | On entry |
@@ -100,7 +100,7 @@ first piece to the on-chip RAM and calling it (F: the cameras as sold do this, w
     l.addi  r5, r0, 16         #   16 sectors
     l.addi  r6, r0, 0          #   no key
     l.jalr  r14                # read(to, sector, count, key)
-    l.movhi r7, hi(0x1238)     # the routine of the piece that sets the clock and starts the RAM chip
+    l.movhi r7, hi(0x1238)     # the routine of the piece that sets the clock and starts the PSRAM
     l.ori   r7, r7, lo(0x1238)
     l.jalr  r7
     l.ori   r11, r0, 0
@@ -134,13 +134,13 @@ It depends on who started the program. Values read or worked out; blank: not kno
 | `0x4800` | | `00808000`: lines 15 and 23 (M, in a loader reached from the original firmware) |
 | Timer 0 | not started, unless the ROM passed through its USB source | runs, `0x9800` = `701`, period `3fff` (F M) |
 | Factory words | locked: bit 9 of `0x9944` set (F); the ROM's copies are at `0x4fa4`–`0x4faf` | the same |
-| Power chip | as after power-on: **the camera lives only while POWER is pressed** ([../camera/power.md](../camera/power.md#turning-on)) | as whatever ran before left it |
+| PMIC | as after power-on: **the camera lives only while POWER is pressed** ([../camera/power.md](../camera/power.md#turning-on)) | as whatever ran before left it |
 | Pins | those of the source still set; the others in their reset state, which was never read | as whatever ran before left them |
-| RAM chip | not started ([ram.md](ram.md)) | as whatever ran before left it |
+| PSRAM | not started ([ram.md](ram.md)) | as whatever ran before left it |
 | USB | off | connected as `1908:3319`; the program should detach before it changes the clock |
 
-**"Whatever ran before"** is nothing at all on a camera whose flash and card hold no header: then the loader's column is the ROM's for the supplies, the pins and the RAM chip. On a camera sent to the loader by its
-original firmware ([programs.md](programs.md#1-over-usb-by-the-bootroms-loader)) the supplies are on, the RAM chip runs, the screen's and the sensors' pins are routed, the on-chip RAM below `0x2000` holds that
+**"Whatever ran before"** is nothing at all on a camera whose flash and card hold no header: then the loader's column is the ROM's for the supplies, the pins and the PSRAM. On a camera sent to the loader by its
+original firmware ([programs.md](programs.md#1-over-usb-by-the-bootroms-loader)) the supplies are on, the PSRAM runs, the screen's and the sensors' pins are routed, the on-chip RAM below `0x2000` holds that
 firmware's first piece, the UART is on with its output on no pin (PA7 is a plain pin again, for the LED: [uart.md](uart.md#on-this-camera); F), and **PA9, the printer's strobe, is high** (M).
 
 Registers were never read at power-on before the ROM runs. **A program should set all it relies on.**
@@ -151,7 +151,7 @@ There is no register that says so. What can be looked at:
 
 | Question | Look at |
 |---|---|
-| Are the supplies on? (no: first start after power-on) | power chip registers `40` (bits 1, 2, 4) and `58` (bit 3) |
+| Are the supplies on? (no: first start after power-on) | PMIC registers `40` (bits 1, 2, 4) and `58` (bit 3) |
 | Did a program run since the chip was reset? | anything that program sets and the ROM does not, such as bit 5 of `0x8868` (the sensors' supply) or a pin's bit in `0x8380` |
 | From the loader or the flash? | PLL1: `0x8858` = `1623` and `0x885c` = `0b71b000` is the loader's 96 MHz |
 | By the clock's alarm? | `0x88e0` bit 1, before turning the supplies on (whether it survives is an [open question](../open-questions.md)) |
@@ -163,14 +163,14 @@ A watchdog reset and a power-on cannot be told apart by a known bit; the supplie
 The ROM's USB mode, `1908:3319`, name `BLDR v1.00`, a disk that takes a command of its own to read memory, write memory and call an address: [programs.md](programs.md#1-over-usb-by-the-bootroms-loader). It
 restarts the camera a few seconds after the last USB traffic (M). A camera gets there when neither flash nor card has a header, or when a program jumps there:
 
-1. Files closed, blocks stopped, USB detached (clear bit 6 of `0xa004`), 100 ms.
+1. Files closed, peripherals stopped, USB detached (clear bit 6 of `0xa004`), 100 ms.
 2. Clear bits 1, 2, 14 of `0x0018`, bit 15 of `0x4800`, bits 0, 2, 18, 19 of `0x9840`; set bit 3 of `0xd804`.
 3. PLL1 back to 96 MHz ([clocks-power.md](clocks-power.md#pll1-the-cpus-clock)).
 4. Data cache written back, both caches off.
-5. **Stack in on-chip RAM**: `0x4f6c`. With a stack in the RAM chip the loader did not come up (M): it changes the clock, and the RAM chip does not answer meanwhile (I).
+5. **Stack in on-chip RAM**: `0x4f6c`. With a stack in the PSRAM the loader did not come up (M): it changes the clock, and the PSRAM does not answer meanwhile (I).
 6. Jump to `0x10385c`.
 
-(M: the loader comes up this way from a program in the RAM chip.) The loader does not touch the RAM chip or the supplies: what the program had started stays.
+(M: the loader comes up this way from a program in the PSRAM.) The loader does not touch the PSRAM or the supplies: what the program had started stays.
 
 ## Routines of the ROM
 
@@ -182,7 +182,7 @@ They are fixed in the chip, so they can be called. Arguments as read in the code
 | `0x100478` | look for a header with the reading routine given, load, enter; returns 6 if there is none | F |
 | `0x102620` | the loader's routine that moves the data of a command ([programs.md](programs.md#1-over-usb-by-the-bootroms-loader)). It reads the hidden KiB as zeros like everybody else | M |
 | `0x103d94` | set up a RAM chip of another kind (`0x98c0`…): **not this camera's** | F |
-| `0x103b90`, `0x103c08` | power chip: read, write a byte | F |
+| `0x103b90`, `0x103c08` | PMIC: read, write a byte | F |
 | `0x1044d8` | set PLLs from a record; its waits are counted on the stack | F |
 | `0x10494c` | write registers from a table at r3: register, value; or register + 1, bits to clear, bits to set; ended by 0 | F |
 | `0x1001c4` | sets the flash key given in r3 ([spi-flash.md](spi-flash.md#the-key)) | M |

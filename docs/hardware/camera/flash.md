@@ -20,7 +20,7 @@ Each is one run from chip select low to chip select high: the command byte, then
 
 | Byte | Command | Then | Known |
 |---|---|---|---|
-| `9f` | identity | read 3 bytes | M |
+| `9f` | identity (JEDEC ID) | read 3 bytes | M |
 | `03` | read | 3 address bytes, highest first; read as many bytes as wanted | M |
 | `05` | status | read 1 byte: bit 0 busy, bit 1 writes allowed | M |
 | `35` | second status | read 1 byte | M |
@@ -43,7 +43,7 @@ Only this, for the camera to start a program from it (F, [soc/boot.md](../soc/bo
 | Where | What |
 |---|---|
 | sector 0 (`0x000`–`0x1ff`) | the header: `BLDR`, where the program is, where it goes, and optionally code to run before the load |
-| any whole sectors of 512 bytes after it | the program, in one piece; and, if the program is for the RAM chip, a first piece for the on-chip RAM that [starts the RAM chip](../soc/ram.md) |
+| any whole sectors of 512 bytes after it | the program, in one piece; and, if the program is for the PSRAM, a first piece for the on-chip RAM that [starts the PSRAM](../soc/ram.md) |
 
 Everything else is the program's to lay out: the ROM reads nothing more, there is no table of contents, no partition and no file system that the hardware knows. No checksum of the program is checked unless the header
 asks for it.

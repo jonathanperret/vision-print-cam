@@ -14,7 +14,7 @@ One converter of 10 bits, 0 to 1023, for all channels. Works on the camera as de
 |---|---|
 | 1 | PA6, thermistor of the print head |
 | 3 | the seven keys |
-| 9 | battery, through a divider of 2 that bit 5 of power chip register `54` connects |
+| 9 | battery, through a divider of 2 that bit 5 of PMIC register `54` connects |
 | 11 | internal reference |
 | others | not looked at |
 
@@ -32,7 +32,7 @@ The bits are decided one after the other while the input goes on moving: a key t
 right with 5 looks at the register in place of 200, and wrong with none (M). Give the wait for bit 6 an end: 5 ms is ample.
 
 **No interrupt and no free running found** (M). Each unknown bit of `0x9170` (5, 8 to 31) and of `0x9174` (7 to 31) was set, alone and all at once, and a conversion done with every interrupt line looked at
-in turn: none followed it, and one start gave one conversion (for bits 5 and 8 only line 12 was looked at). An interrupt that needs a register outside this block is not ruled out. The full scale is probably the supply of the keys' resistors, since no key reads 1023 (I).
+in turn: none followed it, and one start gave one conversion (for bits 5 and 8 only line 12 was looked at). An interrupt that needs a register outside this peripheral is not ruled out. The full scale is probably the supply of the keys' resistors, since no key reads 1023 (I).
 
 Whoever changes the channel while another reading runs spoils it: one owner at a time.
 

@@ -1,6 +1,6 @@
 # Interrupts
 
-32 lines, each sent to one of two vectors. Measured on the camera (**M**) unless marked. Every block can also be polled: none needs its interrupt.
+32 interrupt lines (IRQs), each sent to one of two vectors. Measured on the camera (**M**) unless marked. Every peripheral can also be polled: none needs its interrupt.
 
 ## Registers
 
@@ -13,29 +13,29 @@
 | `0x480c` | 4:0 the line pending for vector `0x50`, 20:16 for `0x80`; 24 a handler of `0x50` runs, 25 one of `0x80`, 26 one of `0x80` that interrupted `0x50` |
 | `0x4814` | unknown; bit 1 is the only one seen written, set once at start-up (F) |
 
-`0x480c` reads 0 with nothing pending, and also for line 0: look at the timer's own status to tell. A line stays pending until its block is acknowledged; there is nothing to acknowledge in the controller.
+`0x480c` reads 0 with nothing pending, and also for line 0: look at the timer's own status to tell. A line stays pending until its peripheral is acknowledged; there is nothing to acknowledge in the controller.
 
 ## Lines
 
-| Line | Block | How the block is acknowledged | Known |
+| Line | Peripheral | How the peripheral is acknowledged | Known |
 |---|---|---|---|
 | 0–3 | timers 0–3 | `0x98a8` + 4 n, bit 5 | M (2, 3), F |
 | 4 | screen controller | `0xa804` bits 8–12 | F |
-| 5 | power chip: a second has passed, alarm | `0x88e4` | F |
+| 5 | PMIC: a second has passed, alarm | `0x88e4` | F |
 | 6 | loudspeaker | `0x914c` | F |
 | 7 | pins | `0x83cc` | F |
 | 8 | UART | `0x908c` | F |
-| 14 | sensor input | `0xb00c` | F |
+| 14 | sensor input (camera interface) | `0xb00c` | F |
 | 15 | USB | reading the MUSB's flags | M |
-| 16 | second JPEG block | `0xb8b0` | F |
+| 16 | second JPEG peripheral | `0xb8b0` | F |
 | 18 | microphone | `0x9114` | F |
-| 21 | compositor | `0xc80c` | F |
-| 22 | JPEG block | `0xc0b0` | F |
+| 21 | compositor (display layers) | `0xc80c` | F |
+| 22 | JPEG peripheral | `0xc0b0` | F |
 | 23 | rotation engine | `0x89a8` | F |
 | 26 | parallel output | `0x9030` | F |
-| 27 | the block at `0xd000` | `0xd014` | F |
+| 27 | the run-length encoder at `0xd000` | `0xd014` | F |
 | 29 | second USB controller; the BootROM's handler is at `0x105c68` |  | F |
-| 12 | not known; found pending all the time, whatever the ADC does, its clock off included (M) |  | ? |
+| 12 | not known; found pending all the time, whatever the ADC does, its clock gate closed included (M) |  | ? |
 | 9–11, 13, 17, 19, 20, 24, 25, 28, 30, 31 |  |  | ? |
 
 Any line can go to either vector. The BootROM uses vector `0x50` only.
@@ -68,9 +68,9 @@ running, or through `0x80`: not measured.
 1. Write the handler's stub at base + `0x50`: 16 bytes, so four instructions, usually a jump. The on-chip RAM at 0 is the usual place; keep what was there and put it back at the end.
 2. Make the CPU see the new code ([cpu.md](cpu.md#caches)).
 3. Write the base to `0x0050`, set bit 14 of `0x0018`. **Without bit 14 the first interrupt goes to the BootROM and the camera stops** (seen).
-4. Clear bit n of `0x4804`; acknowledge the block; set bit n of `0x4800`; set bit 1 of `0x0018`.
+4. Clear bit n of `0x4804`; acknowledge the peripheral; set bit n of `0x4800`; set bit 1 of `0x0018`.
 
-In the handler: save, read `0x480c`, serve the block, acknowledge it in the block, restore, `l.rfe`.
+In the handler: save, read `0x480c`, serve the peripheral, acknowledge the interrupt in it, restore, `l.rfe`.
 
 Before giving the CPU to another program (the loader included): clear bits 1, 2 and 14 of `0x0018`.
 

@@ -1,12 +1,12 @@
 # JPEG
 
-Two blocks, much alike: the first (`0xc000`, line 22) encodes and decodes pictures in RAM; the second (`0xb800`, line 16) encodes what the sensor input sends. The first runs on the camera both ways as described (M). Names such as `JPCON1` in the register table are the maker's (F: they are in a text of the original firmware).
+Two peripherals, much alike: the first (`0xc000`, line 22) encodes and decodes pictures in RAM; the second (`0xb800`, line 16) encodes what the sensor input (camera interface) sends. The first runs on the camera both ways as described (M). Names such as `JPCON1` in the register table are the maker's (F: they are in a text of the original firmware).
 
-What it handles: baseline JPEG with 8 bits; NV21 on the RAM side; files of 1 or 2 quantizers. Not progressive. Encoding works from 16 x 16 to 2048 x 1536, decoding to at most the source's size (M); the true limits are unknown. The program parses the header itself: the block wants the tables and the coded data, not the file.
+What it handles: baseline JPEG with 8 bits; NV21 on the RAM side; files of 1 or 2 quantizers (quantization tables). Not progressive. Encoding works from 16 x 16 to 2048 x 1536, decoding to at most the source's size (M); the true limits are unknown. The program parses the header itself: the peripheral wants the tables and the coded data, not the file.
 
 ## Reset, both ways
 
-1. Mask lines 16 and 22; open gate 31 of `0x8840`.
+1. Mask lines 16 and 22; open clock gate 31 of `0x8840`.
 2. Bit 2 of `0x8880` to 0, 1 ms, to 1, 1 ms.
 3. `0xc000` = 0, `0xb800` = 0; the 40 filter words, eight from `0xc084`, 32 from `0xc0c4`; `0xc148` = `22105105`; `0xc0b0` = `ffc`.
 
@@ -42,7 +42,7 @@ so far, then code = (code + number of codes of this length) x 2. Clear the 796 b
 
 | Register | Value |
 |---|---|
-| `0xc000` | `60000023`; with bit 16 set when the first component's vertical sampling is 1 (4:2:2). A 4:4:4 file, whose first component has horizontal sampling 1, was never given to the block: see `0xc04c` |
+| `0xc000` | `60000023`; with bit 16 set when the first component's vertical sampling is 1 (4:2:2). A 4:4:4 file, whose first component has horizontal sampling 1, was never given to the peripheral: see `0xc04c` |
 | `0xc004` | 0 |
 | `0xc00c` | width << 16, height, of the file's picture |
 | `0xc010`, `0xc014` | where the result goes: the plane of brightness (Y), the plane of colour (VU pairs), which may follow it |
@@ -55,7 +55,7 @@ so far, then code = (code + number of codes of this length) x 2. Clear the 796 b
 | `0xc078` | width << 16, height, of the result |
 | `0xc07c` | horizontal ratio, below |
 | `0xc080` | vertical ratio: ((file's height << 16) + result's height − 1) / result's height |
-| `0xc0c0` | file's width << 16, bytes from line to line of the result |
+| `0xc0c0` | file's width << 16, bytes from line to line (the stride) of the result |
 
 **`0xc04c`** has ten bits for each component, the first (Y) from bit 0, the second from bit 10, the third from bit 20:
 
@@ -83,11 +83,11 @@ ratio = e << 18 | ((r << 16) + t - 1) / t
 Set `20000063` in `0xc000`: it goes. Wait for bit 6 of `0xc040`; an error is any of `3120`. Then set bit 7 of `0xc000`; `0xc000` = 0; `0xc0b0` = `ffc`; `0xc010`, `0xc014`, `0xc020`, `0xc024` = 0.
 
 **The result** is an NV21 picture in rows, not in blocks: at `0xc010` the plane of brightness, one byte a pixel, each line starting the number of bytes given in the low half of `0xc0c0` after the one before; at
-`0xc014` the plane of colour, half as many lines, the same distance apart, each a row of pairs V, U for two pixels across and two lines down. For a file of 4:2:2 the block halves the colour's lines itself (M).
+`0xc014` the plane of colour, half as many lines, the same distance apart, each a row of pairs V, U for two pixels across and two lines down. For a file of 4:2:2 the peripheral halves the colour's lines itself (M).
 
 (M: files of this camera and of others decode this way, to their own size and smaller.)
 
-**The block has no end of input**: check first that the data ends in `ff d9`, else it reads on; and leave 64 bytes of zeros after it.
+**The peripheral has no end of input**: check first that the data ends in `ff d9`, else it reads on; and leave 64 bytes of zeros after it.
 
 ## Encode
 
@@ -95,10 +95,10 @@ Tables at `0x66000`: the two quantizers in zigzag order (64 each); numbers of co
 
 **An entry** is `(length − 1) << 12 | (code & fff)`: the length less one in bits 15:12, and **the low 12 bits of the code** in bits 11:0 (F: every one of the 348 entries of the tables this camera was sold with is that; M: files
 made with entries built so open everywhere). A code longer than 12 bits does not fit, and its upper bits are not stored anywhere: in the tables of the standard's annex K every such code begins with as many ones as it has
-bits over 12 (the one of 15 bits is `7fc0`, stored `efc0`; those of 16 bits are `ff82` to `fffe`, stored as they are), so the block must put ones there (I). **A table with a code longer than 12 bits that does not begin
+bits over 12 (the one of 15 bits is `7fc0`, stored `efc0`; those of 16 bits are `ff82` to `fffe`, stored as they are), so the peripheral must put ones there (I). **A table with a code longer than 12 bits that does not begin
 with ones cannot be given**, as far as is known: keep to annex K, or to tables with no code over 12 bits. Entries of symbols the table does not have are 0.
 
-The quantizers are the block's to use and the program's to choose; the Huffman tables must be those the block will write into the file's header. With the tables of the standard's annex K (the usual ones) the
+The quantizers are the peripheral's to use and the program's to choose; the Huffman tables must be those the peripheral will write into the file's header. With the tables of the standard's annex K (the usual ones) the
 files open everywhere (M). After the reset above, in this order:
 
 | Register | Value |
@@ -114,19 +114,19 @@ files open everywhere (M). After the reset above, in this order:
 | `0xc020`, `0xc024` | the picture: plane of brightness, plane of colour (NV21, lines a multiple of 32 bytes apart) |
 
 Set bit 8 of `0xc000`, then write 8 to `0xc0a4`, then **`320`** (800 in decimal) to `0xc0a4` (F M). Read `0xc040` again and again until bit 6 is set: done. It has failed if at any reading one of bits 13, 12, 8 or 5 is set (mask `3120`), or if one of bits 7, 3 or 0 (mask `89`) is set while bit 6 is still clear; give the wait an end as well. `0xc01c` is the end of the file, rounded up to 8 bytes:
-look back up to 7 bytes for `ff d9`. The block writes the header too. Then stop it as after a decode.
+look back up to 7 bytes for `ff d9`. The peripheral writes the header too. Then stop it as after a decode.
 
 Three overlays can be put on the picture while it is encoded, `0xc050`–`0xc074`, to stamp a date for one (F, I; not tried, their registers not worked out).
 
-## Second block
+## Second JPEG peripheral
 
-`0xb800`–`0xb954`, same gate 31 and gate 26, line 16. Its registers follow the first one's at the same distances for most: size `0xb80c`, output `0xb810` and `0xb814`, flags `0xb840`, cleared by `0xb8b0`, overlays `0xb850`…, scaler `0xb87c`… . It is started once and then makes one file for
+`0xb800`–`0xb954`, same clock gate 31 and clock gate 26, line 16. Its registers follow the first one's at the same distances for most: size `0xb80c`, output `0xb810` and `0xb814`, flags `0xb840`, cleared by `0xb8b0`, overlays `0xb850`…, scaler `0xb87c`… . It is started once and then makes one file for
 each picture of the sensor (bits 19 and 20 of `0xb018`); field 26:23 of `0xb800` chooses among the quantizer sets, to be moved up and down to keep the size of films steady (F). **Not tried**: this page does not hold enough to drive it.
 
 ## Traps
 
 - The table memory has no names in hardware: both ways write other layouts to the same place, so write the tables before every job.
-- Input written by the CPU has to be cleaned from the cache, output dropped from it.
-- Files from other cameras are often progressive or have sampling this block does not take: those need a decoder in software.
+- Input written by the CPU has to be cleaned from the cache, output invalidated in it.
+- Files from other cameras are often progressive or have sampling this peripheral does not take: those need a decoder in software.
 
-**Sources.** [The JPEG block on another camera](../../../re/soc/jpeg.md); [where the routines are in the original firmware](../../../re/reference-sources.md).
+**Sources.** [The JPEG peripheral on another camera](../../../re/soc/jpeg.md); [where the routines are in the original firmware](../../../re/reference-sources.md).

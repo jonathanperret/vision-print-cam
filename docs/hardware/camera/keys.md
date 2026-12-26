@@ -1,6 +1,6 @@
 # Keys
 
-Seven keys on one wire: ADC channel 3. Each key connects its own resistor to ground, against one to the supply (M: all pairs measured). There is no interrupt from a key: read the value every 5 ms or so. How to read a channel:
+Seven keys on one wire (a resistor ladder): ADC channel 3. Each key connects its own resistor to ground, against one to the supply (M: all pairs measured). There is no interrupt from a key: read the value every 5 ms or so. How to read a channel:
 [soc/adc.md](../soc/adc.md). The wire needs no set-up of a pin.
 
 ## Values

@@ -1,10 +1,10 @@
 # Power, clock, lamp
 
-Supplies, backlight and time of day are in a small **power chip** that the main chip talks to on a serial bus. Which part it is, or whether it shares the main chip's package, is not known.
+Supplies, backlight and time of day are in a small power management chip, the **PMIC**, that the main chip talks to on a serial bus. Which part it is, or whether it shares the main chip's package, is not known.
 
 ## The bus
 
-`0x88e0` control, `0x88ec` data (M). Clear bit 17 of `0x8840` (its clock gate) and set bit 6 of `0x88e0` once. **After a reset the gate is already open** ([soc/clocks-power.md](../soc/clocks-power.md#clock-gates)), so the bus answers before that write; the write is for a program that comes after one that closed it. Then for a command:
+`0x88e0` control, `0x88ec` data (M). Clear bit 17 of `0x8840` (its clock gate) and set bit 6 of `0x88e0` once. **After a reset the clock gate is already open** ([soc/clocks-power.md](../soc/clocks-power.md#clock-gates)), so the bus answers before that write; the write is for a program that comes after one that closed it. Then for a command:
 
 1. Set `140` in `0x88e0`: selected. (If bit 8 was already set, another command is under way.)
 2. For each byte: write it to `0x88ec`, wait until bit 3 of `0x88e0` is 0 (at most 5 ms), read `0x88ec` for the answer. To read a byte send 0.
@@ -53,10 +53,10 @@ cable nothing does. In this order (F: the order of the cameras as sold; M: camer
 | 9 | `0x8868`: bits 4:0 = `10` (hexadecimal: bit 4 alone), then set bit 5 | the sensors' supply; 525 ms before a sensor answers |
 | 10 | `0x886c`: set `1000` (bit 12); then set `281f` (bits 13, 11 and 4:0) | the microphone's analog stage. The cameras as sold set `2c1f` in the second write: the extra bit, 10, is the screen's reset line, which that puts high; leave it to the [screen's set-up](screen.md#set-up) |
 
-Steps 3 to 5 are written through the bus before step 6 clears its gate bit: after a reset the gate is open already, so the bus answers (F M) and step 6 changes nothing there. This does not contradict [the bus](#the-bus) above. What `42`, `44`, `5a` and bit 0 of `54` do is not known; they are written as
+Steps 3 to 5 are written through the bus before step 6 clears its clock gate bit: after a reset the gate is open already, so the bus answers (F M) and step 6 changes nothing there. This does not contradict [the bus](#the-bus) above. What `42`, `44`, `5a` and bit 0 of `54` do is not known; they are written as
 given. To see whether it was done already (a program loaded over USB after another one): bits 1, 2 and 4 of `40` and bit 3 of `58` are all set.
 
-Whether the RAM chip must be started before or after this does not matter to either; the cameras as sold start the RAM chip first, which takes a fraction of a second during which POWER is still held.
+Whether the PSRAM must be started before or after this does not matter to either; the cameras as sold start the PSRAM first, which takes a fraction of a second during which POWER is still held.
 
 **What turns the camera on** (M):
 
@@ -75,7 +75,7 @@ Wait until POWER is let go, else it starts again. Stop the watchdog. Backlight o
 
 ## The clock
 
-A count of seconds in the power chip, 32 bits; what second 0 stands for is the program's choice (the cameras as sold count from the start of 2000). **It goes on while the camera is off** (M: a camera never set had
+The real-time clock (RTC): a count of seconds in the PMIC, 32 bits; what second 0 stands for is the program's choice (the cameras as sold count from the start of 2000). **It goes on while the camera is off** (M: a camera never set had
 counted on through months of power-offs).
 
 - Read: command `e0`, four bytes, high first (M). Set: `f0`, four bytes (F; not tried on a camera).
@@ -91,7 +91,7 @@ How well it keeps time, and how long it lasts with an empty battery, was not mea
 
 1. Bit 5 of `54` on; bit 15 of `0x8868` on; wait 33 ms or more.
 2. Mean of 16 readings of ADC channel 9 (battery) and of channel 11 (reference).
-3. Millivolts = 2 x (channel 9 x reference / channel 11) + 20. The reference is a number of each chip: bits 6:0 of the second [factory word](../soc/clocks-power.md#factory-words), plus 737; 800 if those bits are 0.
+3. Millivolts = 2 x (channel 9 x reference / channel 11) + 20. The reference is a number of each chip: bits 6:0 of the second [factory word](../soc/clocks-power.md#factory-words) (probably eFuse), plus 737; 800 if those bits are 0.
    The BootROM leaves that word at on-chip `0x4fa8` (804 on the one camera read).
 4. Five levels, from 3600, 3662, 3740, 3852 and 3984 mV up, with 30 mV of play before a level changes.
 
@@ -99,7 +99,7 @@ How well it keeps time, and how long it lasts with an empty battery, was not mea
 
 ## Lamp and status LED
 
-- **Lamp**: PB0, high = lit (M). On or off; steps could be made by the program, or by [timer 0's pulse output](../soc/timers.md#pulse-output), which can be routed to PB0 (F, not tried).
+- **Lamp**: PB0, high = lit (M). It is the light that a phone calls its flash or torch; "flash" in these pages is always the memory. On or off; steps could be made by the program, or by [timer 0's PWM output](../soc/timers.md#pwm-output), which can be routed to PB0 (F, not tried).
 - **Status LED, blue**: PA7, high = lit (M). Shared with the paper sensor and the UART: text sent on it makes it flicker.
 - **Status LED, red**: no pin or register is known to drive it. It is usually lit while USB is plugged in and off otherwise, **but it has been seen off with USB plugged in** (M, by the owner of a camera), so it is not simply wired to the USB supply. Probably a charging light (I).
 

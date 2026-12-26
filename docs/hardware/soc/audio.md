@@ -1,8 +1,8 @@
 # Sound
 
-A converter for one loudspeaker and one microphone, each with its DMA, 16 bits, one channel. **A sample, both ways, is 16 bits, signed (two's complement, silence is 0), low byte first**, one after the other with nothing between (M: sound computed so plays right, and the microphone's blocks saved as such are right). There is no sound generator: every sound is computed by the CPU into samples. Both work on the camera (M), the loudspeaker at 8, 16 and 32 kHz, the microphone at 16 and 32. They were first studied on other cameras (O).
+An audio codec (DAC and ADC) for one loudspeaker and one microphone, each with its DMA, 16 bits, one channel. **A sample, both ways, is 16 bits, signed (two's complement, silence is 0), low byte first**, one after the other with nothing between (M: sound computed so plays right, and the microphone's blocks saved as such are right). There is no sound generator: every sound is computed by the CPU into samples. Both work on the camera (M), the loudspeaker at 8, 16 and 32 kHz, the microphone at 16 and 32. They were first studied on other cameras (O).
 
-## Registers of the converter
+## Registers of the codec
 
 They are behind `0x915c`: write number << 24, with bit 30 and the value (24 bits) to write; wait until bit 31 is 0; a value read is in `0x9160`.
 
@@ -19,8 +19,8 @@ Rates, field 7:4 of register 0 (F): 0 48000, 1 44100, 2 32000, 4 24000, 5 22050,
 
 ## Start
 
-Mask lines 6 and 18; clear bits 9:8 of `0x8848`; `0x884c` 27:24 = `b`; open gates 24 and 30; then in this order: `0x886c` set `0158360f`; `0x8870` = `124`; `0x886c` set `0158260f`; `0x8870` set `24`; `0x886c` clear `c0000200`; `0x8870` set 2, clear `200`, set 1; `0x8874` = `200`; `0x9140` = `10020`;
-then the converter's registers: 15, 27 times with the coefficients; 10 = `a014`; 11 = `19814`; 12 = `19833`; 13 = `19833`; 14 = `33`; 2 = `80`; 0 with bit 0 set; 3 = 0.
+Mask lines 6 and 18; clear bits 9:8 of `0x8848`; `0x884c` 27:24 = `b`; open clock gates 24 and 30; then in this order: `0x886c` set `0158360f`; `0x8870` = `124`; `0x886c` set `0158260f`; `0x8870` set `24`; `0x886c` clear `c0000200`; `0x8870` set 2, clear `200`, set 1; `0x8874` = `200`; `0x9140` = `10020`;
+then the codec's registers: 15, 27 times with the coefficients; 10 = `a014`; 11 = `19814`; 12 = `19833`; 13 = `19833`; 14 = `33`; 2 = `80`; 0 with bit 0 set; 3 = 0.
 
 The coefficients of the filter, i = 0 first (F: the values the cameras as sold write; M: sound is right with them; what filter they make was not worked out):
 
@@ -39,7 +39,7 @@ The coefficients of the filter, i = 0 first (F: the values the cameras as sold w
 3. Clean the samples from the cache. `0x9148` = address, `0x9144` = samples / 2 − 1, `0x9158` = samples.
 4. `0x914c` = 8: it plays.
 5. **The next block** can be given at any time while one plays: write the same three registers. `0x9158` adds up, and reads as the samples left; the DMA goes from one block to the next without a gap (M). It holds one waiting block.
-6. At the end bit 2 of `0x9150` is 1; the converter plays 16 more samples. Amplifier off: low byte of `0x8874` = 0.
+6. At the end bit 2 of `0x9150` is 1; the codec plays 16 more samples. Amplifier off: low byte of `0x8874` = 0.
 
 **The amplifier byte goes with the volume** (F): each time the cameras as sold set the level (codec register 3, 0 to `7fff`) they write the low byte of `0x8874` after it, `bb` for a level above 0 and 0 for level 0; while the codec is set up the whole register is `2bb`. So they never play a level above 0 with the byte at 0, and never a sound with it on at level 0. **Whether the byte at 0 alone silences the loudspeaker was not tried**: it is probably what it is for (I), but no sound was ever played with a level above 0 and the byte at 0.
 

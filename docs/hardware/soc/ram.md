@@ -1,11 +1,14 @@
-# The RAM chip
+# The PSRAM
 
-4 MiB at `0x02000000`–`0x023fffff`, a chip of its own behind a controller at registers `0xf800`–`0xf8ac`. **After a reset it does not answer**: something has to start it, and
+The camera's main RAM: 4 MiB at `0x02000000`–`0x023fffff`, a chip of its own behind a controller at registers `0xf800`–`0xf8ac`. **After a reset it does not answer**: something has to start it, and
 until then a program has only the 20 KiB of [on-chip RAM](memory-map.md#on-chip-ram). The BootROM does not do it: its routine for a RAM chip (`0x103d94`, registers `0x98c0`…) is for
 another kind of chip, which this camera does not have.
 
 So the first code to run after a reset, from the flash, from a card, or over USB on a camera whose flash holds nothing, must do what is below **before anything is loaded to
 `0x02000000`**, running from on-chip RAM. How to get such code run before the rest is loaded: [boot.md](boot.md#code-before-the-load).
+
+**Its type** is inferred (I): the start-up of the cameras as sold names it `PSRM` in its text (F), and the maker's code that it expects from the chip, step 5 [below](#the-controller), is one that
+PSRAM chips (pseudo-static RAM) give (G). Nobody has read the part.
 
 **How it is known.** F throughout: these are the writes, with their values and in their order, of the code that starts the chip in the cameras as they are sold; every camera runs
 them at each start. They were not tried as a routine written anew, nor in another order, and what most of the values mean is not known. The USB loader runs from the ROM and the on-chip RAM, so it
@@ -25,7 +28,7 @@ The chip is started with the CPU on PLL1 at 144 MHz and PLL2 set. In this order,
 | 6 | `0x8864` = `0bebc200`, `0x8860` = `1623` | PLL2 |
 | 7 | low byte of `0x884c` = 1; set bits 1:0 of `0x8848`; wait 500 turns | the CPU is on PLL1 from here (I) |
 
-If the oscillator of step 4 does not run, that code takes another way (an oscillator in the power chip, other PLL values); it is not described here, and this camera is not known to
+If the oscillator of step 4 does not run, that code takes another way (an oscillator in the PMIC, other PLL values); it is not described here, and this camera is not known to
 take it.
 
 A turn of the waiting loop takes about 8 cycles, 56 ns at 144 MHz (I, by [the timing of instructions](cpu.md#timing)); the numbers of turns are the code's.
@@ -69,10 +72,10 @@ to be tried by hand, writing a pattern through the RAM and reading it back for e
 
 ## Afterwards
 
-- **While the CPU's clock is changed the RAM chip does not answer**: the code that changes it, and its stack, must be in the cache or on chip
+- **While the CPU's clock is changed the PSRAM does not answer**: the code that changes it, and its stack, must be in the cache or on chip
   ([clocks-power.md](clocks-power.md#pll1-the-cpus-clock)).
-- Do not write these registers from code that runs in the RAM chip.
-- A restart of the chip (watchdog, `39` to `0x880c`, reset button) starts everything over: the RAM chip has to be started again, and what it held should not be relied on.
+- Do not write these registers from code that runs in the PSRAM.
+- A restart of the chip (watchdog, `39` to `0x880c`, reset button) starts everything over: the PSRAM has to be started again, and what it held should not be relied on.
 - Whether its contents last through a restart with the power kept, and for how long without, is not known. They are lost at power-off.
 
 **Sources.** [The code these writes were read in, with its other sets of values](../../../re/bootstrap.md).

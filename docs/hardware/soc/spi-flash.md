@@ -39,16 +39,16 @@ The BootROM reads the same chip with `0x8850` 31:28 = 1 and PA8 an input, PA10 a
 1. Clear bit 14 of `0x9000`: chip selected.
 2. For each byte to send: clear bit 7; `0x9250` = byte; `0x9244` = 1; wait for bit 0 of `0x9248`.
 3. For each byte to receive: set bit 7; `0x9250` = `ff`; `0x9244` = 1; wait; read `0x9250`.
-4. Or a block: drop its cache lines; set bit 1 of `0x9000`, `85` in `0x900c` (`05` to send); `0x9254`, `0x9258`, `0x925c`; `0x9244` = `20000`, then 2; wait for bit 1 of `0x9248`; clear bit 1 of `0x9000` and bits `c00ff` of `0x900c`; drop the cache lines again.
+4. Or a block: invalidate its cache lines; set bit 1 of `0x9000`, `85` in `0x900c` (`05` to send); `0x9254`, `0x9258`, `0x925c`; `0x9244` = `20000`, then 2; wait for bit 1 of `0x9248`; clear bit 1 of `0x9000` and bits `c00ff` of `0x900c`; invalidate the cache lines again.
 5. Set bit 14: the command ends.
 
 The chip's commands are in [../camera/flash.md](../camera/flash.md#commands).
 
-The CPU cannot read the flash as memory: no such window is known. A program has to copy what it needs.
+The CPU cannot read the flash as memory: no such window (memory-mapped flash, XIP) is known. A program has to copy what it needs.
 
 ## The key
 
-With bit 5 of `0x9000` set, what comes in is XORed with a sequence (M, exact over 4,352 bytes). `0x9268` is the state of a 32-bit shift register, `0x9264` its feedback:
+With bit 5 of `0x9000` set, what comes in is XORed with a sequence (M, exact over 4,352 bytes). `0x9268` is the state of a 32-bit shift register (an LFSR), `0x9264` its feedback:
 
     step(k) = k & 1 ? ((k ^ feedback) >> 1) | 0x80000000 : k >> 1
 
@@ -56,7 +56,7 @@ With bit 5 of `0x9000` set, what comes in is XORed with a sequence (M, exact ove
 - Byte by byte: one step, then the byte is XORed with the low 8 bits.
 - The address does not count; the state goes on from one reading to the next. State 0 changes nothing.
 
-The ROM's start-up can set a key from the first factory word, with feedback `eff43caf`; it uses it only for a program whose header asks ([boot.md](boot.md#the-header)), and the cameras as sold do not. Whether data **sent** to the chip are changed too was not tried, since a changed command could be an erase.
+The ROM's start-up can set a key from the first factory word (probably eFuse), with feedback `eff43caf`; it uses it only for a program whose header asks ([boot.md](boot.md#the-header)), and the cameras as sold do not. Whether data **sent** to the chip are changed too was not tried, since a changed command could be an erase.
 
 ## Traps
 

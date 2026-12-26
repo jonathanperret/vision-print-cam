@@ -51,7 +51,7 @@ it as big endian (`or1k-elf-objdump -D -b binary -m or1k -EB`); the delay slots 
 **With a compiler**: it has to be one built for a little-endian OpenRISC without delay slots, which the public ports are not; its output is then loaded as it is. Nothing more is said
 of it here: the hardware does not depend on the tool.
 
-**Where to put a program.** Anywhere in the 4 MiB of the [RAM chip](ram.md) once it runs, `0x02000000` by custom; or in the on-chip RAM, below `0x4800` if the BootROM is to load it
+**Where to put a program.** Anywhere in the 4 MiB of the [PSRAM](ram.md) once it runs, `0x02000000` by custom; or in the on-chip RAM, below `0x4800` if the BootROM is to load it
 ([memory-map.md](memory-map.md#on-chip-ram)). The entry must be a multiple of 4.
 
 ## 1. Over USB, by the BootROM's loader
@@ -82,12 +82,12 @@ over the loader's own stack and variables, at the top of the on-chip RAM, stops 
 - **The loader restarts the chip a few seconds after the last USB traffic** (M): keep talking to it, a read will do, and do not stop half-way.
 - The program is entered at 96 MHz, on the loader's stack in on-chip RAM, with the loader's interrupt still allowed and USB attached
   ([boot.md](boot.md#state-when-a-program-starts)). It should take USB down before it changes the clock.
-- The RAM chip runs only if something started it since the last reset. On a camera whose flash holds nothing, nothing has: load a first piece to the on-chip RAM (below `0x4000`),
+- The PSRAM runs only if something started it since the last reset. On a camera whose flash holds nothing, nothing has: load a first piece to the on-chip RAM (below `0x4000`),
   which [starts it](ram.md) and returns to the loader, then load the rest.
 - Do not ask the loader for USB string 3: it passes the ROM's check and has no entry in its table.
 
 **A camera as sold** starts its original firmware from the flash and never reaches the loader by itself. That firmware, when it shows as a disk (`0219:3280`, with a card it accepts
-in the slot), takes a disk command whose first byte is `da` (16 bytes, the rest `ff`) and goes to the loader, the RAM chip running and the supplies on (M). It sends no status for
+in the slot), takes a disk command whose first byte is `da` (16 bytes, the rest `ff`) and goes to the loader, the PSRAM running and the supplies on (M). It sends no status for
 that command.
 
 ## 2. From a memory card
@@ -95,7 +95,7 @@ that command.
 The BootROM looks at a card when the flash holds no valid header ([boot.md](boot.md#the-roms-sources)); **with a valid flash it never does** (M). Sector 0 of the card, or the
 first sector of one of its partitions, holds the [header](boot.md#the-header); the program follows in whole sectors of 512 bytes, counted from the header's sector.
 
-The ROM loads straight to the address in the header, so a program for `0x02000000` needs the RAM chip started first, by [code that the header carries](boot.md#code-before-the-load);
+The ROM loads straight to the address in the header, so a program for `0x02000000` needs the PSRAM started first, by [code that the header carries](boot.md#code-before-the-load);
 one that fits in on-chip RAM needs nothing. Read in the ROM's code (F); **not seen on a camera**, since none has had its flash emptied.
 
 ## 3. From the flash
@@ -115,7 +115,7 @@ may read it.
 - Right after the ELF header (52 bytes): the program headers, then one note, which is the first program header's (`PT_NOTE`). All of this lies in the first 512 bytes.
 - The other program headers, 1 to 8 of them, are `PT_LOAD`: pieces by rising address and rising place in the file, without overlap. `p_filesz` bytes come from the file, the rest up
   to `p_memsz` is cleared; `p_paddr` equals `p_vaddr`. Nothing else is loaded or cleared.
-- **Every piece lies in the RAM chip**, `0x02000000` to `0x023fffff`, all of its `p_memsz` included. A file linked for on-chip RAM (a boot image's first part, for one) is not a program file: it goes in a
+- **Every piece lies in the PSRAM**, `0x02000000` to `0x023fffff`, all of its `p_memsz` included. A file linked for on-chip RAM (a boot image's first part, for one) is not a program file: it goes in a
   [boot image](#2-from-a-memory-card) instead.
 - A piece's place in the file and its address are equal modulo 512, so that whole sectors of a card go straight to their place.
 - `e_entry` is a multiple of 4 and lies in the part of a piece that comes from the file.

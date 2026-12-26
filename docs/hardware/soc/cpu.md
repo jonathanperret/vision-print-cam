@@ -88,16 +88,16 @@ A picture being sent to the screen costs the CPU 3 % of its memory speed. With t
 ## Caches
 
 Two, 8 KiB each, lines of 16 bytes, 2 ways: addresses 4 KiB apart share a place, and a third one throws out the first. A store that misses loads the line first; changed lines are written back when
-they are replaced. On-chip RAM is not cached: it is as fast. Which addresses are cached besides the RAM chip is not known in full.
+they are replaced. On-chip RAM is not cached: it is as fast. Which addresses are cached besides the PSRAM is not known in full.
 
 | Register | Data cache | Known |
 |---|---|---|
 | `0x1800` | bit 0 on | F |
 | `0x181c` | number of lines of 16 bytes, less one, at most 255; written before each command below | F |
-| `0x180c` | address: write changed lines back, keep them | F, I |
-| `0x1814` | address: write changed lines back, then drop them | F, I |
+| `0x180c` | address: write changed lines back, keep them (clean) | F, I |
+| `0x1814` | address: write changed lines back, then invalidate them (clean and invalidate) | F, I |
 | `0x1808` | `02000000`, the RAM's first address, before turning on | F, meaning ? |
-| `0x1804` | address: one more of the same form; it may drop without writing back | ? |
+| `0x1804` | address: one more of the same form; it may invalidate without writing back | ? |
 | `0x1810` | written `ffffffff` once at the start of the cameras as sold, after the data cache is on; what it does is not known | F, ? |
 
 | Register | Instruction cache | Known |
@@ -131,10 +131,10 @@ l.mtspr r3, r4, 0          # as it was
 
 ### Caches and DMA
 
-No block sees the caches (M).
+No peripheral sees the caches (M).
 
-- **A block reads memory** (screen, sound, writing a card): write the range back first (`0x180c`).
-- **A block writes memory** (sensor, card, JPEG): drop the range **before** it starts, so that no changed line is written over the new data later, and **again after** it is done, before the CPU
+- **A peripheral reads memory** (screen, sound, writing a card): write the range back first (`0x180c`).
+- **A peripheral writes memory** (sensor, card, JPEG): invalidate the range **before** it starts, so that no changed line is written over the new data later, and **again after** it is done, before the CPU
   looks. The buffer must be whole lines, aligned to 16 bytes, or its neighbours are lost.
 
 ## Exceptions
@@ -162,7 +162,7 @@ Interrupts ([interrupts.md](interrupts.md)) differ: there `0x0040` is the next i
 
 ## Waiting, and using less power
 
-No instruction that puts the CPU to sleep is known: this camera's original firmware has none (F), and the manual's power management register (`0x4000`) was not tried. Programs wait in loops. See
+No instruction that puts the CPU to sleep (wait for interrupt) is known: this camera's original firmware has none (F), and the manual's power management register (`0x4000`) was not tried. Programs wait in loops. See
 [clocks-power.md, "Using less power"](clocks-power.md#using-less-power).
 
 ## Traps for the unwary

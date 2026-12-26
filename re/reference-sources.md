@@ -9,6 +9,9 @@ Addresses from `0x02000000` to `0x0207c3ff` are places in the stock firmware's c
 `0x01ffde00`. `re/prepare.py` makes the disassembly. *Used by*: R the BootROM, B the bootstrap in the flash, S the stock application, P our
 programs; `r` reads, `w` writes. `python3 docs/hardware/check_registers.py where NUMBER` gives the places in the code for a register.
 
+The names below are older than the reference's, which now uses the usual terms (its glossary): *block* is a peripheral, *power chip* the PMIC, *RAM chip* the PSRAM, *selector* a pin mux field for the pins and a
+supply output for `0x8868` and `0x886c`, *packer* and *block at `0xd000`* the run-length encoder, *memory copy* the DMA copy, *free counter* the free-running counter, *pulse output* the PWM output, *tearing line* the TE line.
+
 What was added to the reference the same day, and where it was read:
 
 | Fact | Where |
@@ -877,6 +880,7 @@ Checked when the emulator began to judge clocks and pins (`emu/core/src/wiring.r
   ([interrupts.md](interrupts.md)), with no word on the vector there.
 - **Gates at reset.** In the BootROM the only access to `0x8840`/`0x8844` is `0x105f1c`–`0x105f28` (clears bit 0 of `0x8844`, USB); none in the hidden first KiB (`bootrom-hidden/listing.txt`). The bootstrap writes `0x8840` twice:
   `0x1c8c`–`0x1ca8` clears bit 29 before the ADC, `0x1d68`–`0x1d84` sets `fff1fe00` on its way to switching off; it writes the power bus (`0x03d0`) with bit 17 untouched.
+- **The PSRAM's type, an inference.** The bootstrap prints `PSRM:` and expects `0d` in bits 4:0 of `0xf844`, the maker's code of AP Memory's PSRAM ([bootstrap.md](bootstrap.md)). Nobody has read the part or the UART.
 - **Flash.** BootROM table, `0x10663c`: `8850` 31:28 = 1, `8040` &= ~`c00`, |= `100`. Stock set-up: 31:28 = 3, mask `d00` outputs.
 - **`0x8880` bit 3.** Stock `0x0202dc2c` clears and sets bit 3, and nothing calls it (no `l.jal`, no pointer in the flash); `0x0202dea8` (bit 4) is called from `0x0203d928`; `0x02031158` pulses bit 2; `0x0202778c` (any bits) is
   called only from `0x02031930`/`0x02031944`. The emulator sees the stock firmware use the engine with `0x8880` = 4. Our drivers pulse bit 3 (`rust-sdk/jt5295/src/rotate.rs`), and that ran on the camera ([compositor.md](compositor.md)).

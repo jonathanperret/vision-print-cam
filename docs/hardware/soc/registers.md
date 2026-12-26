@@ -31,11 +31,11 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `0050` | **Vector base**, counts when bit 14 of `0x0018` is set | – | M, F |
 | `0400`–`043f` | In the manual: copies of the CPU's registers. Not here | 0 | M |
 | `1800` | **Data cache control**: bit 0 on | – | F |
-| `1804` | Data cache range operation, in code that nothing calls. Probably: drop without writing back | – | F, I |
+| `1804` | Data cache range operation, in code that nothing calls. Probably: invalidate without writing back | – | F, I |
 | `1808` | Written with `02000000` before the data cache is switched on. Probably empties it or gives the start of the cached memory | – | F, ? |
 | `180c` | Address of a range to **write back**; starts the operation | – | F, I |
 | `1810` | Data cache range operation, seen used once at a start. Unknown | – | F, ? |
-| `1814` | Address of a range to **write back and drop**; starts the operation | – | F, I |
+| `1814` | Address of a range to **write back and invalidate**; starts the operation | – | F, I |
 | `181c` | Lines of 16 bytes in the range, less one; at most 255. Written before each of the others | – | F |
 | `2000` | **Instruction cache control**: bit 0 on. Off and on alone keeps the old code | – | M |
 | `2008` | 0 written while the cache is off **empties the instruction cache** | – | M |
@@ -68,10 +68,10 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `8180`, `8184`, `8188`, `818c`, `8190` | Written by code that nothing calls. Unknown | – | F, ? |
 | `81c0`, `81c4`, `81c8`, `81cc`, `81d0` | Cleared for a pin the program drives. Set: the pin is held high (O) | – | F, I |
 | `8200`, `8204`, `8208`, `820c`, `8210` | The same, held low | – | F, I |
-| `8280`, `8288` | Bits 14–26 and 0–12 of `0x8288` and 14–26 of `0x8280` are set, one by one, before the RAM chip is started ([ram.md](ram.md#the-pins)): probably the 13 lines to that chip | – | F, ? |
-| `8340` | **Route of selectors 0–3**: 19:15 selector 0, 14:10 selector 1, 9:5 UART output (6 = PA7, 0 = none), 4:0 UART input | – | F |
-| `8344` | **Route of selectors 4–11**: 24:22, 21:20 flash (1 = PA8, 10, 11; 2 = with PA9), 19:17, 16 SD card, 15:12 timer 3's output, 11:8 timer 2's, 7:4 timer 1's, 3:0 timer 0's. The second SPI writes 15:14 = 2 | – | F |
-| `8348` | **Route of selectors 12–18**: 20, 19:17, 16:14 parallel output, 11:10 sensor clock (2 = PD10), 9:6 screen (13), 5:3 second I2C, 2:0 I2C (3 = PD13, PD15) | `00000b43` in the USB loader reached from the original firmware | F, M |
+| `8280`, `8288` | Bits 14–26 and 0–12 of `0x8288` and 14–26 of `0x8280` are set, one by one, before the PSRAM is started ([ram.md](ram.md#the-pins)): probably the 13 lines to that chip | – | F, ? |
+| `8340` | **Pin mux 0–3**: 19:15 pin mux 0, 14:10 pin mux 1, 9:5 UART output (6 = PA7, 0 = none), 4:0 UART input | – | F |
+| `8344` | **Pin mux 4–11**: 24:22, 21:20 flash (1 = PA8, 10, 11; 2 = with PA9), 19:17, 16 SD card, 15:12 timer 3's output, 11:8 timer 2's, 7:4 timer 1's, 3:0 timer 0's. The second SPI writes 15:14 = 2 | – | F |
+| `8348` | **Pin mux 12–18**: 20, 19:17, 16:14 parallel output, 11:10 sensor clock (2 = PD10), 9:6 screen (13), 5:3 second I2C, 2:0 I2C (3 = PD13, PD15) | `00000b43` in the USB loader reached from the original firmware | F, M |
 | `834c`, `8350` | Bits set once at start-up by the cameras as sold. Unknown | – | F, ? |
 | `8380`, `8384`, `8388`, `838c`, `8390` | **Use as a pin**: set when the pin is configured, by the program or for the screen, the card and I2C | – | F |
 | `83c0` | **Pin interrupts**, enable by bit; line 7 | – | F |
@@ -80,7 +80,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 
 ## Clocks, supplies, reset, watchdog (`0x8804`–`0x88ec`)
 
-[clocks-power.md](clocks-power.md), and [../camera/power.md](../camera/power.md) for the power chip behind `0x88e0`.
+[clocks-power.md](clocks-power.md), and [../camera/power.md](../camera/power.md) for the PMIC behind `0x88e0`.
 
 | Register | What | Seen | Known |
 |---|---|---|---|
@@ -89,8 +89,8 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `880c` | **Watchdog**: `5500` stops it; `0005000n` feeds it with time n (0–7); `39` resets the chip. Bit 4 read as 1: it runs. The ROM feeds it with `5001d` | `0000001d` whatever is written | M, F |
 | `8814` | Four units of 1 to 3 bits, in code that nothing calls. Unknown | – | F, ? |
 | `8838` | Set up by the ROM for a RAM chip (`0x103eb4`): bits 4, 5, 8, 11, 14–17, 18, 19 in steps with waits, 22:15 a value tried out one after the other. Read back bit 0. Probably a delay line | – | F, I |
-| `8840` | **Clock gates 0–31**, 1 = clock off: 7 compositor, 10–13 timers 0–3, 17 power chip's bus, 20 flash SPI, 21 second SPI and parallel output, 22 SD card, 24 and 30 sound, 25 screen, 26 second JPEG block, 27 sensor input, 29 ADC, 31 JPEG block. The rest unknown | – | F |
-| `8844` | **Clock gates 32–**: bit 0 USB, 1 the block at `0xd000`, 2 rotation engine, 3 flash clock | – | F |
+| `8840` | **Clock gates 0–31**, 1 = clock off: 7 compositor (display layers), 10–13 timers 0–3, 17 PMIC's bus, 20 flash SPI, 21 second SPI and parallel output, 22 SD card, 24 and 30 sound, 25 screen, 26 second JPEG peripheral, 27 sensor input (camera interface), 29 ADC, 31 JPEG peripheral. The rest unknown | – | F |
+| `8844` | **Clock gates 32–**: bit 0 USB, 1 the run-length encoder at `0xd000`, 2 rotation engine, 3 flash clock | – | F |
 | `8848` | **Clock selection**: 1:0 the CPU's (clearing both on PLL1 freezes the camera), 5 cleared for the sensor clock, 9:8 cleared for sound, 16:14 = 5 for USB, 24 set for the 32 kHz oscillator, 26 sensor input option | `01000003` | M, F |
 | `884c` | **Clock dividers**: 7:0 system, 12:8 sensor clock (288 MHz / (n + 1)), 27:24 = `b` for sound, 31 set for USB | `80000001` | M, F |
 | `8850` | **Clock dividers and resets**: 1:0 with the CPU's clock, 16 USB transceiver reset, 25:24 and 27 USB, 26 sensor clock restart, 31:28 flash (1 and 3 both read it) | `13000001` | M, F |
@@ -98,20 +98,20 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `8858` | **PLL1 control**: `1623` with `0b71b000` for 96 MHz, `1123` with `112a8800` for 144 MHz, `1163` with `04650000` without the 32768 Hz oscillator | `1123` | M, F |
 | `885c` | **PLL1 rate**, see above | `112a8800` | M, F |
 | `8860`, `8864` | **PLL2** control and rate: `1623` and `0bebc200` ([ram.md](ram.md#before-it-clocks)) | – | F |
-| `8868` | **Analog supplies**: 4:0 voltage and 5 on, selector 0 (the sensors'); 11:7 voltage and 12 on, selector 1; 14:13 = 2; 15 the ADC's reference; 20:16 trim from the factory word; 28 set by the ROM | – | F, M |
-| `886c` | **Analog supplies** of the screen's reset (bit 10) and of sound (4:0, 9, 13:11, 22:19, 24, 31:30); 29:27 with selector 2 | – | F, ? |
+| `8868` | **Analog supplies**: 4:0 voltage and 5 on, supply output 0 (the sensors'); 11:7 voltage and 12 on, supply output 1; 14:13 = 2; 15 the ADC's reference; 20:16 trim from the factory word (probably eFuse); 28 set by the ROM | – | F, M |
+| `886c` | **Analog supplies** of the screen's reset (bit 10) and of sound (4:0, 9, 13:11, 22:19, 24, 31:30); 29:27 with supply output 2 | – | F, ? |
 | `8870` | **Sound's analog stage**, switched on in steps: bits 0, 1, 2, 5, 8, 9 | – | F, ? |
 | `8874` | 7:0 the loudspeaker's amplifier (`bb` with a level above 0, 0 with level 0), 8 pulls the screen's reset low, 9 set with sound | – | F, M |
 | `8878` | Bit 15: the ROM samples the pins that choose a loader, then clears it. Bit 13 set by the ROM before a change of clock (`0x1044c8`). The rest unknown | `00007fff` | M, F, ? |
 | `887c` | **Screen bus divider**: (n − 1) << 2; n = 11 for this camera's panel | – | F |
-| `8880` | **Resets**, 0 = held in reset: bit 1 second JPEG block, 2 JPEG block, 3 rotation engine, 4 the block at `0xd000`. The rotation engine also runs where bit 3 was never written | – | F |
-| `8884` | Bit 0 cleared then set before the RAM chip is started: probably its controller's reset | – | F, I |
+| `8880` | **Resets**, 0 = held in reset: bit 1 second JPEG peripheral, 2 JPEG peripheral, 3 rotation engine, 4 the run-length encoder at `0xd000`. The rotation engine also runs where bit 3 was never written | – | F |
+| `8884` | Bit 0 cleared then set before the PSRAM is started: probably its controller's reset | – | F, I |
 | `88dc` | `60` is written once at the start of the cameras as sold. Unknown | – | F, ? |
-| `88e0` | **Power chip bus, control**: 0 a second has passed, 1 the alarm has come, 3 busy, 6 on, 8 select, 9 interrupt each second, 10 interrupt at the alarm, 21 external power is there; 2 unknown | – | F, M |
-| `88e4` | Power chip bus, acknowledge: 1 written clears bit 0, 1 or 2 of `0x88e0` | – | F |
-| `88ec` | Power chip bus, **data**: writing sends a byte, then it holds the byte received | – | F, M |
+| `88e0` | **PMIC bus, control**: 0 a second has passed, 1 the alarm has come, 3 busy, 6 on, 8 select, 9 interrupt each second, 10 interrupt at the alarm, 21 external power is there; 2 unknown | – | F, M |
+| `88e4` | PMIC bus, acknowledge: 1 written clears bit 0, 1 or 2 of `0x88e0` | – | F |
+| `88ec` | PMIC bus, **data**: writing sends a byte, then it holds the byte received | – | F, M |
 
-## Memory copy (`0x8900`–`0x892c`)
+## DMA copy (`0x8900`–`0x892c`)
 
 [copy.md](copy.md). Three channels of the same layout.
 
@@ -122,7 +122,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `8908`, `8918`, `8928` | Destination address | – | F, M |
 | `890c`, `891c`, `892c` | Length in bytes less one; **starts the copy** | – | F, M |
 
-## Time stamp block and rotation engine (`0x8980`–`0x89a8`)
+## Time stamp peripheral and rotation engine (`0x8980`–`0x89a8`)
 
 [copy.md](copy.md), "Rotation engine". `0x8980` to `0x8988` are used beside the sensor input and get screen or picture coordinates; what they do is not worked out.
 
@@ -236,9 +236,9 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `926c`, `9270` | Written `0fffffff` at the set-up | – | F, ? |
 | `9274`, `9278`, `927c` | Written 0 at the set-up; the ROM writes the first two for a DMA (`0x101220`) | – | F, ? |
 
-## Order of access to the RAM chip (`0x9280`–`0x92e0`)
+## Order of access to the PSRAM (`0x9280`–`0x92e0`)
 
-That they decide who gets the RAM first is inferred from their form, a priority and a limit for each of twelve users. The values written once at the start of the cameras as sold, with which everything in these pages was measured (F):
+That they decide who gets the RAM first (bus arbitration) is inferred from their form, a priority and a limit for each of twelve users. The values written once at the start of the cameras as sold, with which everything in these pages was measured (F):
 `92a4` = `00001ef1`, `92b4` = `00001081`, `92b8` = `00001189`, `92c0` = `00001399`, `92c4` = `000014a1`, `92c8` = `138815a1`, `92cc` = `000016b1`, `92d0` = `000017b9`, `92d4` = `000018c1`, `92d8` = `000019d1`, `92dc` = `00001ad1`, `92e0` = `09c41bd1`.
 
 | Register | What | Seen | Known |
@@ -252,14 +252,14 @@ That they decide who gets the RAM first is inferred from their form, a priority 
 
 | Register | What | Seen | Known |
 |---|---|---|---|
-| `9800`, `9810`, `9820`, `9830` | **Control**: 0 and 3 set to run and interrupt, 1 pulse output mode, 10:8 = 7 the 32768 Hz oscillator (timer 0), 13:11 divider by 2^n | `9800` = `701` after the ROM | M, F |
+| `9800`, `9810`, `9820`, `9830` | **Control**: 0 and 3 set to run and interrupt, 1 PWM output mode, 10:8 = 7 the 32768 Hz oscillator (timer 0), 13:11 divider by 2^n | `9800` = `701` after the ROM | M, F |
 | `9804`, `9814`, `9824`, `9834` | **Count**. Timer 0: 14 bits at 32768 Hz | – | M |
 | `9808`, `9818`, `9828`, `9838` | **Period** less one; `3fff` for timer 0 | `9808` = `3fff` | M, F |
-| `980c`, `981c`, `982c`, `983c` | **Compare**, for the pulse output | – | F |
-| `98a8`, `98ac`, `98b0`, `98b4` | **Status** of timers 0–3: writing it with bit 5 set acknowledges the interrupt; `30` written for the pulse output | – | F |
-| `9900` | **Free counter**: `42` clears and starts, `40` stops | – | F |
-| `9904` | Free counter: limit, `ffffffff` | – | F |
-| `9908` | Free counter: count, 32 bits, at the CPU's clock (inferred from a 5 s limit in code that uses it) | – | F, I |
+| `980c`, `981c`, `982c`, `983c` | **Compare**, for the PWM output | – | F |
+| `98a8`, `98ac`, `98b0`, `98b4` | **Status** of timers 0–3: writing it with bit 5 set acknowledges the interrupt; `30` written for the PWM output | – | F |
+| `9900` | **Free-running counter**: `42` clears and starts, `40` stops | – | F |
+| `9904` | Free-running counter: limit, `ffffffff` | – | F |
+| `9908` | Free-running counter: count, 32 bits, at the CPU's clock (inferred from a 5 s limit in code that uses it) | – | F, I |
 
 ## USB transceiver and packets (`0x9840`–`0x9870`)
 
@@ -335,8 +335,8 @@ ROM only.
 
 | Register | What | Seen | Known |
 |---|---|---|---|
-| `a800` | **Control**: 0 on, 1 send, 4 on during use, 5 wait for the tearing line, 6 option | – | F, M |
-| `a804` | **Events**: 0–4 (3 frame sent, 4 tearing line); writing bit 8 + n acknowledges, 16 + n lets it interrupt (line 4); 7 and 15 another one; 23 set; 31 ready for a byte | – | F, M |
+| `a800` | **Control**: 0 on, 1 send, 4 on during use, 5 wait for the tearing-effect (TE) line, 6 option | – | F, M |
+| `a804` | **Events**: 0–4 (3 frame sent, 4 TE line); writing bit 8 + n acknowledges, 16 + n lets it interrupt (line 4); 7 and 15 another one; 23 set; 31 ready for a byte | – | F, M |
 | `a808` | Bus pulse length less one; 6 for this camera's panel | – | F |
 | `a80c` | Polarities and options; `44` here | – | F, ? |
 | `a810` | Which data lines count (low 24 bits, `ff`) and options (31:24, `09`) | – | F, ? |
@@ -351,7 +351,7 @@ ROM only.
 
 ## Sensor input (`0xb000`–`0xb1e8`)
 
-[capture.md](capture.md).
+[capture.md](capture.md). The camera interface (DVP).
 
 | Register | What | Seen | Known |
 |---|---|---|---|
@@ -360,7 +360,7 @@ ROM only.
 | `b008` | Bit 19 written: take the settings; reads 0 once they are taken | – | F, M |
 | `b00c` | **Events**: 0 raw picture done, 1 scaled picture done, 3 frame start, 15:14, `e0970` errors; writing 1 acknowledges | – | F, M |
 | `b014` | Events that may interrupt (line 14); 31 all of them | – | F, M |
-| `b018` | **Transfers on**: 18 the next scaled picture, 21 it needs 18 each time, 19 and 20 to the second JPEG block, 16 and 30:28 raw ones, 17 | – | F, M |
+| `b018` | **Transfers on**: 18 the next scaled picture, 21 it needs 18 each time, 19 and 20 to the second JPEG peripheral, 16 and 30:28 raw ones, 17 | – | F, M |
 | `b01c` | (height − 1) << 16, width − 1 of the sensor's picture | – | F, M |
 | `b020`, `b024` | Window: start, end | – | F |
 | `b028`, `b02c` | Window of a smaller picture, x and y | – | F |
@@ -375,9 +375,9 @@ ROM only.
 | `b184`, `b188` | Ratios, x and y: (source << 16) / (target / 2) | – | F, M |
 | `b18c`–`b1e8` | The scaler's 24 filter words | – | F, M |
 
-## Second JPEG block (`0xb800`–`0xb954`)
+## Second JPEG peripheral (`0xb800`–`0xb954`)
 
-[jpeg.md](jpeg.md), "Second block". It compresses the sensor's picture as it comes. Its first registers have the places of those of the first block (`0xb800` + n for `0xc000` + n), from which the names are taken.
+[jpeg.md](jpeg.md), "Second JPEG peripheral". It compresses the sensor's picture as it comes. Its first registers have the places of those of the first one (`0xb800` + n for `0xc000` + n), from which the names are taken.
 
 | Register | What | Seen | Known |
 |---|---|---|---|
@@ -387,7 +387,7 @@ ROM only.
 | `b818` | Output: where it is | – | F, I |
 | `b81c` | Output: end of the last picture | – | F, I |
 | `b820`, `b824` | Input: brightness, colour | – | F |
-| `b830` | Written with the set-up; `JPHCNT` in the first block | – | F, I |
+| `b830` | Written with the set-up; `JPHCNT` in the first one | – | F, I |
 | `b83c` | Interrupt choice (line 16) | – | F |
 | `b840` | **Flags**: 0 and 6 done, 3 and 7 errors, 4, 11:9 | – | F |
 | `b850`, `b854`, `b858`, `b85c`, `b860`, `b864`, `b868`, `b86c`, `b870`, `b874` | Overlays burnt into the picture: colours and on, sizes, places, addresses | – | F, I |
@@ -398,7 +398,7 @@ ROM only.
 | `b8b0` | Clears flags | – | F |
 | `b94c`, `b950`, `b954` | A fourth overlay | – | F, I |
 
-## JPEG block (`0xc000`–`0xc148`)
+## JPEG peripheral (`0xc000`–`0xc148`)
 
 [jpeg.md](jpeg.md). The names are the maker's, from a text of the cameras' original firmware.
 
@@ -439,7 +439,7 @@ ROM only.
 
 ## Compositor (`0xc800`–`0xc92c`)
 
-[display.md](display.md). It puts pictures together and hands the pixels to the screen controller.
+[display.md](display.md). The display layers: it puts pictures together and hands the pixels to the screen controller.
 
 | Register | What | Seen | Known |
 |---|---|---|---|
@@ -466,7 +466,7 @@ ROM only.
 | `c920`, `c924` | Ratios, x and y: source / target, `10000` for 1 | – | F, M |
 | `c928`, `c92c` | Size before and after the scaler, both turned with orders 4 and 5 | – | F, M |
 
-## Block at `0xd000`
+## Run-length encoder at `0xd000`
 
 Clock gate `0x8844` bit 1, reset `0x8880` bit 4, line 27. It packs runs of equal bytes, for the overlays (M). See [copy.md](copy.md).
 
@@ -498,9 +498,9 @@ Clock gate `0x8844` bit 1, reset `0x8880` bit 4, line 27. It packs runs of equal
 | `d848`, `d84c` | Two addresses | – | F, I |
 | `d850` | Length less one; starts it | – | F, I |
 
-## RAM chip controller (`0xf800`–`0xf8ac`)
+## PSRAM controller (`0xf800`–`0xf8ac`)
 
-[ram.md](ram.md) has the order and the values that start the chip. Written from code in on-chip RAM, never from code that runs in the RAM chip.
+[ram.md](ram.md) has the order and the values that start the chip. Written from code in on-chip RAM, never from code that runs in the PSRAM.
 
 | Register | What | Seen | Known |
 |---|---|---|---|

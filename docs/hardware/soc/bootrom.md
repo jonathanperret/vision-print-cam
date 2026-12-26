@@ -22,7 +22,7 @@ camera (M). What was also seen on a camera is said where it stands. Code for par
 | `0x101f44`–`0x102f13` | USB loader: disk commands, control requests |
 | `0x102f14`–`0x103363` | Intel HEX loader for the serial port |
 | `0x103364`–`0x10392b` | the nine sources |
-| `0x10392c`–`0x104a9b` | serial port, factory words, power chip, RAM chips, clocks, entries, services for a header's code |
+| `0x10392c`–`0x104a9b` | serial port, factory words (probably eFuse), PMIC, RAM chips, clocks, entries, services for a header's code |
 | `0x104a9c`–`0x105017` | flash port and card port, the lowest level |
 | `0x105018`–`0x105f73` | the two USB controllers |
 | `0x105f74`–`0x1060cb` | `memcpy` |
@@ -231,7 +231,7 @@ that follow the call, and the service returns behind them.
 | 24 | `0x1049e0` | read sectors with the r14 of the caller: to, sector, count, key | 4 |
 | 28 | `0x1049c8` | find the delay of a RAM chip, `0x1040ac` | 3 |
 | 32 | `0x1049bc` | start the delay line, `0x103ea4` | 2 |
-| 36 | `0x1049d4` | wait if the power chip's mark is not the one given, `0x104434` | 2 |
+| 36 | `0x1049d4` | wait if the PMIC's mark is not the one given, `0x104434` | 2 |
 
 A worked use of service 24: [boot.md](boot.md#code-before-the-load).
 
@@ -358,7 +358,7 @@ A program is read with 10: `key_make`, then `key_off`. The ROM uses no other val
 0x101018 map_pins():    R[0x810c] |= 1;  R[0x804c] &= ~1;  R[0x9000] |= 0xa000
 0x101068 map_pins_4():  R[0x8344] |= 0x300000;  R[0x8100] |= 0xc0;  R[0x8040] |= 0xc0;  R[0x8080] |= 0xc0
 
-0x100fb4 copy(to, from, bytes):                    // memory copy channel 0
+0x100fb4 copy(to, from, bytes):                    // DMA copy channel 0
     R[0x8900] = 8;  R[0x8900] = 1
     R[0x8904] = from;  R[0x8908] = to;  R[0x890c] = bytes - 1
     until (R[0x8900] & 2);  R[0x8900] |= 8
@@ -836,9 +836,9 @@ The errors go out as `!` (not a hexadecimal digit), `"` (wrong sum) or `#` (both
     delay(100000);  R[0x8848] |= 3
 ```
 
-In `0x103b90` and `0x103c08` the register numbers are those of the [power chip](../camera/power.md), odd numbers being the write addresses of the even ones (I).
+In `0x103b90` and `0x103c08` the register numbers are those of the [PMIC](../camera/power.md), odd numbers being the write addresses of the even ones (I).
 
-A RAM chip on `0x98c0`, **not this camera's**, whose RAM chip the ROM does not start ([ram.md](ram.md)):
+A RAM chip on `0x98c0`, **not this camera's**, whose PSRAM the ROM does not start ([ram.md](ram.md)):
 
 ```c
 0x103d94 ram_setup(p):

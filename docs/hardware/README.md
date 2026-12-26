@@ -22,16 +22,16 @@ kept in the flash to use it. The one thing taken as given is the BootROM, which 
 | [cpu](soc/cpu.md) | Registers, instructions and their timing, caches, exceptions, waiting |
 | [interrupts](soc/interrupts.md) | The lines, the two vectors, priorities, what a handler must save |
 | [memory-map](soc/memory-map.md) | Every memory and what lies in it; how registers are reached |
-| [ram](soc/ram.md) | The RAM chip: how it is started from its registers |
+| [ram](soc/ram.md) | The main RAM, a PSRAM: how it is started from its registers |
 | [programs](soc/programs.md) | Building code for this CPU; the three ways to get a program into the camera |
 | [boot](soc/boot.md) | BootROM, order of the sources, image header, state when a program starts, routines that can be called |
 | [bootrom](soc/bootrom.md) | The whole BootROM as pseudocode: its variables, routines and tables |
-| [clocks-power](soc/clocks-power.md) | Clocks, gates, resets, analog supplies, watchdog, using less power |
-| [gpio](soc/gpio.md) | Pins, what is routed to them, pin interrupts |
+| [clocks-power](soc/clocks-power.md) | Clocks, clock gating, resets, analog supplies, watchdog, using less power |
+| [gpio](soc/gpio.md) | Pins, what is routed to them (pin mux), pin interrupts |
 | [timers](soc/timers.md), [adc](soc/adc.md), [uart](soc/uart.md), [i2c](soc/i2c.md) | The small peripherals |
 | [spi-flash](soc/spi-flash.md), [sd](soc/sd.md), [usb](soc/usb.md) | Flash, memory card, USB |
-| [display](soc/display.md), [capture](soc/capture.md), [jpeg](soc/jpeg.md), [audio](soc/audio.md) | Screen, sensor input, JPEG, sound |
-| [copy](soc/copy.md) | Blocks that move data: copies, rotation, second SPI, parallel output, the block at `0xd000` |
+| [display](soc/display.md), [capture](soc/capture.md), [jpeg](soc/jpeg.md), [audio](soc/audio.md) | Screen, sensor input (camera interface), JPEG, sound |
+| [copy](soc/copy.md) | Peripherals that move data: DMA copies, rotation, second SPI, parallel output, the run-length encoder at `0xd000` |
 | [registers](soc/registers.md) | **Every register**, in the order of its number |
 
 **The camera**: what is true of the model 211646. Another device with this chip has other pins and other parts.
@@ -40,7 +40,7 @@ kept in the flash to use it. The one thing taken as given is the BootROM, which 
 |---|---|
 | [board](camera/board.md) | Parts, **pin table**, connectors, what must not be done |
 | [screen](camera/screen.md), [keys](camera/keys.md), [sensors](camera/sensors.md), [printer](camera/printer.md) | The parts one works with |
-| [power](camera/power.md) | Power chip and its clock, battery, turning on and off, lamp, status LED |
+| [power](camera/power.md) | PMIC and its clock, battery, turning on and off, lamp (torch), status LED |
 | [flash](camera/flash.md) | The flash chip, and what a flash must hold for the camera to start |
 
 [open-questions](open-questions.md): what is not known, and the test that would settle it.

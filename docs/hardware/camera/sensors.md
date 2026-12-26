@@ -4,7 +4,7 @@ Two of the same kind, on one bus, **one at a time**: index 0 is the front lens, 
 
 ## Pins and clock
 
-I2C on PD13 and PD15 (**shared with the print head**), clock PD10, data and sync PD2–9, 11, 12, 14; power-down, active high: PD1 for index 0, `0x8868` bit 12 for index 1. Supply: selector 0 of `0x8868` ([clocks-power.md](../soc/clocks-power.md#analog-supplies-of-the-chip)).
+I2C on PD13 and PD15 (**shared with the print head**), clock PD10, data and sync PD2–9, 11, 12, 14; power-down, active high: PD1 for index 0, `0x8868` bit 12 for index 1. Supply: supply output 0 of `0x8868` ([clocks-power.md](../soc/clocks-power.md#analog-supplies-of-the-chip)).
 
 - **Data and sync**: PD2–9, 11, 12, 14 (mask `5bfc` of bank D) inputs in `0x804c`; set `5ffc` in `0x810c` (that takes PD10 in).
 - **Clock** of f Hz on PD10: PD10 an output; clear, then set, bit 26 of `0x8850`; bits 11:10 of `0x8348` = 2; clear bit 5 of `0x8848`; bits 12:8 of `0x884c` = 288,000,000 / f − 1 (17 for 16 MHz, 11 for 24 MHz).
@@ -14,13 +14,13 @@ I2C on PD13 and PD15 (**shared with the print head**), clock PD10, data and sync
 
 ## Start
 
-1. After power-up, supplies and selector 0 on for **525 ms** before the first word to a sensor (M, Julien Dorra, on a camera of this model).
+1. After power-up, supplies and supply output 0 on for **525 ms** before the first word to a sensor (M, Julien Dorra, on a camera of this model).
 2. Choose:
    - index 0: `0x8868` bit 12 on; 50 ms; PD1 output, low; 50 ms; high; 20 ms; low.
    - index 1: PD1 output, high; 50 ms; bit 12 off; 50 ms; on; 20 ms; off.
 3. 50 ms; clock at 16 MHz on PD10 (`0x884c` 12:8 = 288 MHz / f − 1); I2C at 200 kHz; a stop on the bus; 20 ms.
 4. Read register 1 of page 0 (`fd` = 0): `39`.
-5. 1 ms; selector 0 at level `0e` (bits 4:0 of `0x8868`, bit 5 kept on; the level was `10` since the [power-up](power.md#turning-on), and this step lowers it for this sensor: both values are the code's, F M); 1 ms; clock at 24 MHz.
+5. 1 ms; supply output 0 at level `0e` (bits 4:0 of `0x8868`, bit 5 kept on; the level was `10` since the [power-up](power.md#turning-on), and this step lowers it for this sensor: both values are the code's, F M); 1 ms; clock at 24 MHz.
 6. Write [the table](#the-register-table): 349 pairs of register and value, with a wait of 10 ms after the first.
 7. Page 0 register `31` = `07` for index 0, `03` for index 1: orientation.
 8. Then the capture.

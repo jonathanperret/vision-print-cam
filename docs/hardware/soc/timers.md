@@ -1,6 +1,6 @@
 # Timers
 
-Four timers of the same layout, a free counter, and the watchdog ([clocks-power.md](clocks-power.md#watchdog)). The real-time clock is in the power chip ([../camera/power.md](../camera/power.md#the-clock)).
+Four timers of the same layout, a free-running counter, and the watchdog ([clocks-power.md](clocks-power.md#watchdog)). The real-time clock is in the PMIC ([../camera/power.md](../camera/power.md#the-clock)).
 
 | Timer | Control | Count | Period | Compare | Status | Line | Used for |
 |---|---|---|---|---|---|---|---|
@@ -14,11 +14,11 @@ Four timers of the same layout, a free counter, and the watchdog ([clocks-power.
 | Bits | Meaning | Known |
 |---|---|---|
 | 0 | with bit 3: counts and interrupts. Set and clear the two together; bit 0 alone also counts (F: the ROM's `701`) | F |
-| 1 | pulse output, in place of the two | F |
+| 1 | PWM output, in place of the two | F |
 | 3 | see 0 | F |
 | 5 | set in `721`, clear in `701`: unknown | ? |
 | 10:8 | 7 for timer 0: the 32768 Hz oscillator; 0: the CPU's clock | M for these two |
-| 13:11 | divider: 2 to the power of n, up to 128 | M up to 8, F |
+| 13:11 | divider (prescaler): 2 to the power of n, up to 128 | M up to 8, F |
 
 The counter goes from 0 up to the period, then starts again. The period register holds the number of steps less one; 16 bits.
 
@@ -33,7 +33,7 @@ after a while: write it until it reads back (M). The oscillator runs when the co
 
 f times a second from timer n (F; M with timers 2 and 3):
 
-1. Gate: clear bit 10 + n of `0x8840`.
+1. Clock gate: clear bit 10 + n of `0x8840`.
 2. Control = `3809` (divider 128).
 3. Period = 144,000,000 / f / 128 − 1, at most `ffff`: f from 18 up.
 4. Count = 0. Line n on ([interrupts.md](interrupts.md)).
@@ -42,14 +42,14 @@ In the handler write the status register with bit 5 set. To stop: clear bits 0 a
 
 To count CPU cycles: control `0009`, period `ffff`, read the count before and after; it turns over after 455 us (M).
 
-## Pulse output
+## PWM output
 
-A square wave of frequency f on a pin, high for duty per cent of the time. **Read in code and not tried** (F):
+Pulse width modulation: a square wave of frequency f on a pin, high for duty per cent of the time. **Read in code and not tried** (F):
 
-1. Gate: clear bit 10 + n of `0x8840`.
+1. Clock gate: clear bit 10 + n of `0x8840`.
 2. Period = 144,000,000 / f / 2 − 1, at most `ffff`; compare = duty x period / 100.
 3. Control = `800`; count = 0; status = `30`; then set bit 1 of the control.
-4. The pin: an output, and its choice in the timer's selector ([gpio.md](gpio.md#what-is-routed-where)):
+4. The pin: an output, and its choice in the timer's pin mux field ([gpio.md](gpio.md#what-is-routed-where)):
 
 | Choice | Timer 0 (`0x8344` 3:0) | Timer 1 (7:4) | Timer 2 (11:8) | Timer 3 (15:12) |
 |---|---|---|---|---|
@@ -64,10 +64,10 @@ A square wave of frequency f on a pin, high for duty per cent of the time. **Rea
 | 9 | PE11 | | | |
 | 10 | PD15 | | | |
 
-On this camera only **timer 0, choice 3** is of use: PB0, the lamp, which could be dimmed this way. **Most of the others are pins of the printer, its motor, the card, the screen or the sensors**
+On this camera only **timer 0, choice 3** is of use: PB0, the lamp (torch), which could be dimmed this way. **Most of the others are pins of the printer, its motor, the card, the screen or the sensors**
 ([../camera/board.md](../camera/board.md)): PA9 is the strobe that heats the head, PB6 its supply, PA3, PD0 and PE11 motor phases. Do not route a timer to them.
 
-## Free counter
+## Free-running counter
 
 32 bits (F; not tried on a camera by a program written from this):
 
@@ -84,6 +84,6 @@ probably counts the CPU's clock (I). It then turns over after 30 s.
 
 - A count read just after a write to the timer may still be the old one: not looked into.
 - Reading a timer takes 2 cycles, an interrupt from it comes at least 0.06 us later.
-- Changing the CPU's clock changes timers 1 to 3 and the free counter, not timer 0.
+- Changing the CPU's clock changes timers 1 to 3 and the free-running counter, not timer 0.
 
 **Sources.** [Timers and cycles, measured](../../../re/cpu.md); [where the routines are in the original firmware](../../../re/reference-sources.md).

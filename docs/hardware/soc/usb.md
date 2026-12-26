@@ -75,13 +75,13 @@ The core needs the transceiver first. The order is the BootROM's (`0x105d20`) an
 | 7 | `0x9840`: set bit 2 | 1 ms |
 | 8 | `0x9870` bits 31:30 = 2 | |
 | 9 | `0x8850`: set bits 25:24, clear bit 27 | |
-| 10 | clear bit 0 of `0x8844` (the gate); clear bit 6 of `POWER` | 100 ms |
+| 10 | clear bit 0 of `0x8844` (the clock gate); clear bit 6 of `POWER` | 100 ms |
 | 11 | clear bit 0 of `0xd840`; `0xd804` = `1f` | until bit 3 of `0xd804` is set, 1 s at most |
 | 12 | `0xd800` = `f0`; `0xd808` = 0; set bits 12:11 of `0xd80c` | |
 | 13 | `0x984c` = `8000` | |
 | 14 | the core: `INTRTXE` = 1, `INTRRXE` = 0, `INTRUSBE` = 7; then `POWER` = `60`: the computer sees the device | |
 
-The ROM also sets bit 8 of `0x9840` after step 7 when bit 0 of the third [factory word](clocks-power.md#factory-words) is 1. What the bits of `0x9840` are is not known; another order with other values exists
+The ROM also sets bit 8 of `0x9840` after step 7 when bit 0 of the third [factory word](clocks-power.md#factory-words) (probably eFuse) is 1. What the bits of `0x9840` are is not known; another order with other values exists
 (F, from `21307400`) and was not tried. To let go of the bus: clear bit 6 of `POWER`; for good, also bits 0, 2, 18, 19 of `0x9840`.
 
 ## Speed

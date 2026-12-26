@@ -1,15 +1,15 @@
 # Screen: compositor and screen controller
 
-Two blocks in a row. The **compositor** (`0xc800`…) reads pictures from the RAM, scales the main one, lays overlays on it, and makes RGB pixels. The **screen controller** (`0xa800`…) cuts them into bytes and sends them to the panel. The panel keeps its own picture: nothing has to be sent again. The panel of
+Two peripherals in a row; together they are what other chips call a display or LCD controller with layers. The **compositor** (`0xc800`…) reads pictures from the RAM, scales the main one, lays overlays (OSD layers) on it, and makes RGB pixels. The **screen controller** (`0xa800`…), for a bus of the MCU or 8080 type, cuts them into bytes and sends them to the panel. The panel keeps its own picture: nothing has to be sent again. The panel of
 this camera, its commands and orientations: [../camera/screen.md](../camera/screen.md).
 
-Sending a picture, the orders, the overlays and the tearing line were tried on the camera: M stands for what a test measured there or what was seen on its screen. F is what was only read in code.
+Sending a picture, the orders, the overlays and the tearing-effect (TE) line were tried on the camera: M stands for what a test measured there or what was seen on its screen. F is what was only read in code.
 
 There are no tiles, sprites nor scroll registers, and no palette for the main picture (the overlays have one): moving things are drawn by the program in the picture. A scroll can be had by moving the address of the picture.
 
 ## From picture to panel
 
-**Main picture**: NV21, that is one byte of brightness a pixel, then for each 2 x 2 pixels one byte V and one byte U, in a plane of its own. Widths and heights are even; both planes and the bytes from line to line are multiples of 32. No field for another format is known (F), and none of the bits 4, 5, 6, 11, 12, 19 and 21 of `0xc818` gives one (M). With `0xc81c` = 0 instead of `707` the colours are gone (M): their strength? Write `707`.
+**Main picture**: NV21, that is one byte of brightness (luma, Y) a pixel, then for each 2 x 2 pixels one byte V and one byte U, in a plane of its own. Widths and heights are even; both planes and the bytes from line to line (the stride, or pitch) are multiples of 32. No field for another format is known (F), and none of the bits 4, 5, 6, 11, 12, 19 and 21 of `0xc818` gives one (M). With `0xc81c` = 0 instead of `707` the colours are gone (M): their strength? Write `707`.
 
 Sending a frame, engines idle (M):
 
@@ -30,7 +30,7 @@ A full frame takes **11.8 ms** at this camera's bus speed, from step 8 to step 9
 
 ## The scaler
 
-Ratios in `0xc920` (across) and `0xc924` (down): (source << 16) / target. `0xc928` = size before, `0xc92c` = size after, each laid out like `0xc810` and `0xc820`: (height − 1) << 16, width − 1 (F; `0xc820` is written with the same word as `0xc928`). 40 words of filter from `0xc880`, given [below](#set-up).
+Ratios in `0xc920` (across) and `0xc924` (down): (source << 16) / target. `0xc928` = size before, `0xc92c` = size after, each laid out like `0xc810` and `0xc820`: (height − 1) << 16, width − 1 (F; `0xc820` is written with the same word as `0xc928`). 40 words of filter coefficients from `0xc880`, given [below](#set-up).
 
 **It has not been made to enlarge or reduce anything**, and no code is known that asks it for more than 1 to 1 (F).
 
@@ -115,8 +115,8 @@ What each way of sending takes from the CPU, in 512-byte pieces of work on the R
 | Fit | **It has to lie inside of what goes out.** 256 wide in 240, each line starts 16 pixels late; at −8, −4 it does not show at all | M |
 | Lines | follow each other with no gap: there is no register for a line's length | F |
 | Palette | 256 words of plain memory at `0x50000` for overlay 0, at `0x50400` for overlay 1 | M |
-| A palette word | RGB565 in the low half; byte 2: how opaque, 0 clear to 31 | F M |
-| Packed data | runs, as the [block at `0xd000`](copy.md#block-at-0xd000) writes them. A byte `ff` in the last place of a word marks a run, so colour 255 is not to be used there. The compositor unpacks them by itself, in any overlay | F M |
+| A palette word | RGB565 in the low half; byte 2: how opaque (alpha), 0 clear to 31 | F M |
+| Packed data | runs, as the [run-length encoder](copy.md#run-length-encoder-at-0xd000) at `0xd000` writes them. A byte `ff` in the last place of a word marks a run, so colour 255 is not to be used there. The compositor unpacks them by itself, in any overlay | F M |
 | Options `0xc85c` | per overlay 16 bits, `2f` of them used; write 0. With `20` the overlay does not show; `08` and `0f` change nothing that was seen | F M, ? |
 | Alone, without the main picture | bit 0 of `0xc818` off: the overlay on black. Seen at 72 x 56, and over the **whole screen**, whole and upright: 320 x 240 landscape, and 240 x 320 in the panel's order after the rotation engine | M |
 | Time | none: a whole picture takes 11.8 ms with, without, or only an overlay | M |
@@ -133,15 +133,15 @@ What each way of sending takes from the CPU, in 512-byte pieces of work on the R
 |---|---|---|
 | 0, 1, 2 | not known | ? |
 | 3 | the frame is sent | M |
-| 4 | the panel's tearing line went up | M |
+| 4 | the panel's TE line went up | M |
 | 7 (acknowledged by 15) | an error: the compositor stopped before it had given all the pixels | M (enlarging with a wrong size) |
 | 31 | ready for the next byte (state, not an event) | M |
 
-`0xa800`: 0 on; 1 send the frame; 4 on while in use; 5 look at the tearing line; 6 another option of it.
+`0xa800`: 0 on; 1 send the frame; 4 on while in use; 5 look at the TE line; 6 another option of it.
 
 ## Tearing, or when to send
 
-The panel refreshes itself from its memory, and tells when it starts over by its tearing line. A frame sent from that moment on, **in the panel's own order**, stays behind the refresh and shows no break. The [rotation engine](copy.md#rotation-engine) turns a landscape picture into that order in 1.3 ms, and the compositor's order 4 does it [while it sends](#a-landscape-picture-in-the-panels-order). There is no register with the line being refreshed: the event is all there is.
+The panel refreshes itself from its memory, and tells when it starts over by its tearing-effect (TE) line. A frame sent from that moment on, **in the panel's own order**, stays behind the refresh and shows no break. The [rotation engine](copy.md#rotation-engine) turns a landscape picture into that order in 1.3 ms, and the compositor's order 4 does it [while it sends](#a-landscape-picture-in-the-panels-order). There is no register with the line being refreshed: the event is all there is.
 
 1. `0xa800` = `31`, `0xc800` = 3; clear event 4 (`0xa804` = `00901000`).
 2. Wait for bit 4 of `0xa804`, at most 40 ms.

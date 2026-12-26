@@ -59,7 +59,7 @@ Divider 239, 600 kHz, over the 400 kHz of the specification, also works for iden
 
 ## Reading sectors
 
-1. Drop the buffer's cache lines. `0x9890` = address, acknowledge bit 15, `0x9894` = 512, set bit 4 of `0x9884`, clear bit 1 of `0x9880`.
+1. Invalidate the buffer's cache lines. `0x9890` = address, acknowledge bit 15, `0x9894` = 512, set bit 4 of `0x9884`, clear bit 1 of `0x9880`.
 2. Then the command: 17 for one, 18 for many.
 3. Wait for bit 15 of `0x9880`, acknowledge; bit 16: error.
 4. For each further sector of 18 do step 1 again **at once**: the card starts the next one a microsecond after the last, and one missed costs twice the time (O). At the end command 12.

@@ -8,12 +8,12 @@ Two controllers of the same layout. The first speaks to the image sensors and wo
 | `0x9094` | `0x90d0` | control: bit 7 on |
 | `0x9098` | `0x90d4` | byte received |
 | `0x909c` | `0x90d8` | byte to send |
-| `0x90a0` | `0x90dc` | command: `80` start; `10` send; `20` receive; `8` answer with "no more"; `40` stop; `1` acknowledge the end |
-| `0x90a4` | `0x90e0` | status: bit 0 done; bit 7 the other side did not acknowledge |
+| `0x90a0` | `0x90dc` | command: `80` start; `10` send; `20` receive; `8` answer with "no more" (NACK); `40` stop; `1` acknowledge the end |
+| `0x90a4` | `0x90e0` | status: bit 0 done; bit 7 the other side did not acknowledge (NACK) |
 | `0x8348` 2:0 = 3 | `0x8348` 5:3 = 7 | pins PD13 clock, PD15 data; PD0, PD1 |
 
 **To set the first up** (M): for PD13 and PD15 (mask `a000`) set the bits in `0x838c`, `0x810c` and the level `0x800c`; PD13 an output, PD15 an input (`0x804c`); pull-ups on (`0x808c`), pull-downs off (`0x80cc`);
-`0x8348` bits 2:0 = 3; `0x9090` = 143; set bit 7 of `0x9094`. PD15, the data line, is marked an input although both sides drive it: these are the values the cameras as sold write (F), and once the pin is the block's the block drives it when it has to, whatever the direction bit says (I, from its working so, M).
+`0x8348` bits 2:0 = 3; `0x9090` = 143; set bit 7 of `0x9094`. PD15, the data line, is marked an input although both sides drive it: these are the values the cameras as sold write (F), and once the pin is the peripheral's the peripheral drives it when it has to, whatever the direction bit says (I, from its working so, M).
 
 **The four steps** (F, M). Only three of them end with "done", bit 0 of the status:
 

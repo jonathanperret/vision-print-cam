@@ -22,7 +22,7 @@ The strength of the pulls and of the outputs is unknown.
 
 **A pin of the program's**, in this order (F M): set the bit in `0x8380`; clear it in `0x8100` and `0x8140`; write the direction; clear the two forces; set or clear the two pulls. For an output write the level first, so that it never shows the other one.
 
-**A pin of a peripheral**: set the bit in `0x8100`, write its direction in `0x8040` (the block does not do it), and give the function its choice in the selector below. Setting the bit in `0x8380` too does no harm
+**A pin of a peripheral**: set the bit in `0x8100`, write its direction in `0x8040` (the peripheral does not do it), and give the function its choice in the pin mux below. Setting the bit in `0x8380` too does no harm
 and is what this page advises, but only some set-ups do it.
 
 **Where `0x8380` is set, and where not** (F, the cameras as sold): set for every pin made the program's by their usual routine, for the screen's pins and for the I2C's (PD13, PD15). **Not** set for the UART's
@@ -33,9 +33,9 @@ A read, change and write of a level register touches its 15 neighbours too: read
 
 ## What is routed where
 
-Each function that can be on several pins has a selector, a field that takes the number of a choice. 0 is "nowhere" where known.
+This is pin multiplexing (alternate functions). Each function that can be on several pins has a **pin mux** field, which takes the number of a choice. 0 is "nowhere" where known.
 
-| Selector | Field | Function | Choices seen |
+| Pin mux | Field | Function | Choices seen |
 |---|---|---|---|
 | 0 | `0x8340` 19:15 | ? | |
 | 1 | `0x8340` 14:10 | ? | |
@@ -45,7 +45,7 @@ Each function that can be on several pins has a selector, a field that takes the
 | 5 | `0x8344` 21:20 | flash | 1: PA8, PA10, PA11; 2: chip select PA9 |
 | 6 | `0x8344` 19:17 | ? | |
 | 7 | `0x8344` 16 | SD card | 1: PA0, PA1, PA2 (and PA3, PE10, PE11 with four lines) |
-| 8, 9, 10, 11 | `0x8344` 15:12, 11:8, 7:4, 3:0 | pulse outputs of timers 3, 2, 1, 0 | [timers.md](timers.md#pulse-output) has the pins |
+| 8, 9, 10, 11 | `0x8344` 15:12, 11:8, 7:4, 3:0 | PWM outputs of timers 3, 2, 1, 0 | [timers.md](timers.md#pwm-output) has the pins |
 | 12 | `0x8348` 20 | ? | |
 | 13 | `0x8348` 19:17 | ? | |
 | 14 | `0x8348` 16:14 | parallel output | 1: PC5–10, PE1–4; 7: PD4–13 |
@@ -56,7 +56,7 @@ Each function that can be on several pins has a selector, a field that takes the
 
 (F; M for 2, 5, 7, 15, 16, 18.)
 
-The sensor's data pins (PD2–9, 11, 12, 14) have no selector that we know of.
+The sensor's data pins (PD2–9, 11, 12, 14) have no pin mux field that we know of.
 
 ## Pin interrupts
 
@@ -70,7 +70,7 @@ Read in code (F); not tried. Line 7, 16 sources. **Which pin is source n is not 
 
 ## Examples
 
-Lamp on (PB0, active high):
+Lamp (torch) on (PB0, active high):
 
 ```
 0x8384 |= 1;  0x8104 &= ~1;  0x8144 &= ~1        # the program's pin

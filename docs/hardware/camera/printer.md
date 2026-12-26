@@ -1,6 +1,6 @@
 # Printer
 
-A thermal print head of **384 dots** and a stepper motor, both driven by the program pin by pin: no block of the chip helps. What is described here prints photos and text on the camera (M); the numbers are those
+A thermal print head of **384 dots** and a stepper motor, both driven by the program pin by pin: no peripheral of the chip helps. What is described here prints photos and text on the camera (M); the numbers are those
 of the cameras as sold (F).
 
 **Read [what must not be done](board.md#what-must-not-be-done) first.** An error here can burn dots.
