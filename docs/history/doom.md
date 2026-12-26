@@ -67,3 +67,18 @@ Rows of the picture are 336 bytes apart and not 320, for the cache. On the camer
 
 Merged with the volume, sound and lift corrections (the fork's `0afaf02`) it ran on the camera the same day, from RAM (build `927709b3dfd1a581`): 40 s without an error or a gap
 in the sound.
+
+**A trial with the current GBADoom** (2026-12-26). Our engine is a GBADoom of some years ago; the fork's `upstream-2026` has that of 2026 (`7763f5f`) in its place, with our screen, keys, FM music
+and mixer. It reads another data file, `APPS/doom2026.wad`: upstream's converter, then the fork's `tools/pack_upstream.py`, which gives each level the wall columns of its own walls only (all
+together they take 955 KB). Not on main. Not carried over: recorded games, the original `doom1.wad` read on the camera, the melt between scenes. New to the eye: it gets darker with distance.
+
+Six still views of E1M1, each drawn 100 times, two runs of each build on the camera, from RAM (the fork's `make BENCH=1`), means:
+
+| | 3D view, before | 3D view, trial | Frames per second, before | Frames per second, trial |
+|---|---|---|---|---|
+| 240 x 160 (against `72210e2`) | 14.2 ms | 10.9 ms | 39.0 | 45.0 |
+| 320 x 200 (against `0afaf02`) | 18.8 ms | 14.8 ms | 33.5 | 39.9 |
+
+The emulator has it the other way round (12.4 ms before, 14.4 in the trial, at 320 x 200): it cannot be used to compare the two. At 320 x 200 all nine levels ran to the end on the camera by
+themselves (`make TOUR=5`), without an error, 30 to 33 frames per second in the levels from E1M2 on, 24 to 27 before. A gap in the sound at each level came from the CRC of a whole group
+in one go; computed per chunk, there is none. The largest level (E1M3) needs 2531 KB, and 115 KB are left for the heap, 298 before. Build `9a6281c33ec61edb`.
