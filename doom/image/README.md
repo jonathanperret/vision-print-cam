@@ -1,16 +1,16 @@
 # The DOOM image
 
-All nine levels of the shareware episode, secret level and ending included: `doom.elf`, the program, and `doom.wad`, the game data. **Both go in the folder `APPS` of the
-memory card**; the program may also be started with `cargo vpc launch`, but the data is always read from the card, one level at a time (0.5 to 1 MB
-between two levels, 2.5 MB of RAM at most). Without the file, or without a card, the program says so and waits for it.
+All nine levels of the shareware episode, secret level and ending included: `doom.elf`, the program, and `doom1.wad`, the game data, which is id Software's own file, unmodified:
+version 1.9 of the shareware game, md5 `f0cefca49926d00903cf57551d901abe`. **Both go in the folder `APPS` of the
+memory card**; the program may also be started with `cargo vpc launch`, but the data is always read from the card, one level at a time (0.6 to 1.1 MB
+between two levels, 0.3 to 0.7 s; 2.4 MB of RAM at most). Without the file, with another in its place, or without a card, the program says so and waits for it.
 
-A `doom.wad` in another format (the original `doom1.wad`, or one made for an earlier `doom.elf`) is refused, with a message on the screen: **copy both files
-together**.
+The camera converts the data to what the engine reads while it loads it: lines and walls of the level, wall textures composed of their patches, palettes, sounds.
 
 Its source is our fork of the DOOM port,
-[Action_Digital_Kids_Camera_DOOM at commit `fa190d3`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/fa190d3328942d93a1e556ac61859002e58c2669) (branch `upstream-2026`; GPL v2, see its LICENSE),
-built by this repository's [Makefile](Makefile). The engine is [GBADoom](https://github.com/doomhack/GBADoom) at commit `7763f5f`. Neither file is in Git: the workflow of the [web page](https://code.jonathanperret.net/vision-print-cam/) builds them, and
-the page has them to download.
+[Action_Digital_Kids_Camera_DOOM at commit `9791a63`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/9791a6370552297e6fc6e2632d596ba48e67652f) (branch `doom1-wad`; GPL v2, see its LICENSE),
+built by this repository's [Makefile](Makefile). The engine is [GBADoom](https://github.com/doomhack/GBADoom) at commit `7763f5f`. Neither file is in Git here: the workflow of the [web page](https://code.jonathanperret.net/vision-print-cam/) builds the program, takes `doom1.wad` from the fork, and
+the page has both to download.
 
 Saved games (the level, weapons and ammunition, as on the GBA; not the place in the level) and the settings are in `APPS/doom.sav`, which the game writes.
 
@@ -38,11 +38,11 @@ sound menu, effects and music, come on top of it.
 
 **Recorded games** (demos) are not played. The automap is in the engine, but no key of the camera opens it.
 
-`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, music, status bar and full-screen pictures as they are; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/fa190d3328942d93a1e556ac61859002e58c2669/wad/README.md)
-says how it is made. `doom.elf` has the instrument table taken from the same game. DOOM is © 1993 id Software. The data is covered neither by the GPL nor by our licence; it is
-included on the strength of id Software's long-standing statement that the shareware data is freely distributable. The original `doom1.wad` is in the fork (`wad/`).
+`doom1.wad` is id Software's shareware DOOM; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/9791a6370552297e6fc6e2632d596ba48e67652f/wad/README.md)
+says what the program makes of it. `doom.elf` has the instrument table taken from the same game. DOOM is © 1993 id Software. The data is covered neither by the GPL nor by our licence; it is
+included on the strength of id Software's long-standing statement that the shareware data is freely distributable.
 
-**Memory.** Some 98 KB are left for the heap (the linker wants 64).
+**Memory.** Some 137 KB are left for the heap (the linker wants 64).
 
 **Screen.** The game draws the screen's 320 x 240, a pixel for a pixel: DOOM's original status bar, 320 x 32, and above it a 3D view of 320 x 208. The view has 160 columns, two pixels
 wide each; with "Graphic detail: high" in the options, monsters, things and the weapon have all 320, and the walls every column of their textures. Its vertical projection is

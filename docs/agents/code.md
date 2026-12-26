@@ -34,7 +34,7 @@ For a session that changes code here. To only *write a program* with the SDK, [t
   `tools/vpc/src/program.rs`, which describes the format (`tools/program_file.py` still does it for the video clip). It is the only form programs are launched in. The linker's own output,
   with symbols, is `build/...-linked.elf`, a build product left out of Git (`.gitignore`). Source paths in our files are fine (owner); GitHub's checks build every
   program from its sources. Our names are in small letters (owner), but any case must work wherever a name is read. List:
-  `rust-sdk/launcher/README.md`. `doom.wad` is the shareware game data (`doom.elf` reads it from `APPS` on the card); the owner agreed to publish it.
+  `rust-sdk/launcher/README.md`. `doom1.wad` is the shareware game data, unmodified (`doom.elf` reads it from `APPS` on the card); the owner agreed to publish it.
 - No submodules. `tools/apxtool/` holds the three files of [matu6968/apxtool](https://github.com/matu6968/apxtool) the Python host tools use (`debug.py`, `errors.py`, `system.py`, unmodified from its commit `ae9d505`, with its MIT licence).
 - The FAT library's tests with macOS's own tools need a Mac: a workflow of their own, `fat-macos.yml`, only when `rust-sdk/fat` changes.
 - A program built from the same sources is the same bytes on macOS arm64, Linux x64 and Linux arm64 (all of them compared). `tools/vpc/src/link.rs` sees to it: no path of the computer, and crate hashes of its own in the place of Cargo's, which depend on the host.
@@ -68,5 +68,5 @@ What ran on the real camera, when and with which build: [docs/history](../histor
 | `rust-sdk/windup/` | Windup Post, a game of parcels in a toy town seen from above, with pictures taken by the player and a printed sheet, in French or English |
 | `rust-sdk/pagaille/` | La Grande Pagaille, races in odd vehicles on eight circuits, in French, in the spirit of Big Red Racing (1995). Not played on the camera yet |
 | `rust-sdk/doom-platform/` | What a program in C needs, as a static library on `apx`; `platform.h` is the interface |
-| **DOOM** `doom/image/` | An example program: a Makefile that builds it, and the data of the nine shareware levels for the card, from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `upstream-2026`; not a submodule; **do not delete it**, it is the published image's GPL source). |
+| **DOOM** `doom/image/` | An example program: a Makefile that builds it, and the data of the nine shareware levels for the card, from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `doom1-wad`; not a submodule; **do not delete it**, it is the published image's GPL source). |
 | `tools/apxtool/` | Third-party: the part of the USB host library apxtool that `apxd.py` uses |

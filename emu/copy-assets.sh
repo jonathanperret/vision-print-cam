@@ -9,7 +9,7 @@ rm -rf web/assets; mkdir -p web/assets
 missing=()
 for file in ../rust-sdk/{example/build/hello,demo/build/demo,camera-app/build/camera,launcher/build/launcher,drive/build/drive,windup/build/windup}.elf \
     ../rust-sdk/{pagaille/build/pagaille,pd1000/build/pd1000,bracket/build/bracket,compositor/build/compositor,keymeasure/build/keys}.elf \
-    ../rust-sdk/devices/build/{devices,media}.elf ../doom/image/build/doom.{elf,wad}; do
+    ../rust-sdk/devices/build/{devices,media}.elf ../doom/image/build/{doom.elf,doom1.wad}; do
     if [ -f "$file" ]; then cp "$file" web/assets/; else missing+=("${file#../}"); fi
 done
 if [ "${1:-}" = --all ] && [ ${#missing[@]} -gt 0 ]; then echo "not built: ${missing[*]}" >&2; exit 1; fi
