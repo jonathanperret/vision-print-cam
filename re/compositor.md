@@ -46,11 +46,14 @@ The question: would DOOM, which draws colour numbers, gain from sending them as 
 - Whole screens one after the other while the CPU works on the RAM: an overlay takes 1 to 2 % of the CPU's work, NV21 in order 0 takes 3 %, NV21 in order 4 takes 40 %. All last 387 ticks.
 - The turn of the bytes: 30 ticks, 32 with the CPU at work, which then gets less than a tenth of its usual work done: count it as 1 ms of the CPU's.
 - The palette, 256 words: 16 us. Writing a clean picture back from the cache: 70 us.
-- A game's view, 120 x 160 pairs of colour numbers to 320 x 216 dots in the panel's order, by a Rust copy of the loop of DOOM's port (`src/view.rs`), written back from the cache included: **5.9 ms as NV21, 0.74 ms as an overlay**; the program checks that both are the same picture.
+- A game's view, 120 x 160 pairs of colour numbers to 320 x 216 dots in the panel's order, by a Rust copy of the loop of DOOM's port (`src/view.rs`), written back from the cache included: about **15.9 ms as NV21, 10.7 ms as an overlay**; the program checks that both are the same picture. (First given here as 5.9 and 0.74: the log's 9685 and 1219 ticks
+  for 50 have lost 16384 each, since `time::ticks` must be asked every half second. In the emulator one takes 10.8 ms by its own clock. Corrected in the program, not run again on the camera.)
 
-What DOOM would gain (**inferred**, not tried in the game): about 5 ms a picture. With the 20 to 35 pictures a second it was measured at, 28 to 50 ms each, that is a tenth to a sixth of the time: 22 to 42 a second, if nothing else sets the pace.
-Its colours would be those of its palette at every dot, not one for four dots, and a flash of the screen would be a new palette, 16 us. It needs no rotation engine, since it already writes in the panel's order. One colour number is lost, 255, in every fourth row; the loop measured writes 254 there.
-Its colour numbers for a whole view must be sent at 216 bytes a line, as wide as the view; widths of 72, 240 and 320 were seen, 216 was not. The driver has no such mode yet.
+**DOOM does it since the same day** (`lcd::send_colours_untorn`, `Display::colours_turned`; camera, launched from RAM). Its colours are those of its palette at every dot, not one for
+four dots; all 240 columns it draws are shown, not every other one; and a flash of the screen is a new palette, 16 us. Making a picture takes 5.2 ms in place of 8.85, with a loop written
+for the cache (the first one, as above, took 7.1). The same recorded game, 55 s of it: 1718 pictures in place of 1430, 31 a second in place of 26.
+The overlay is 216 bytes a line there, as wide as the view: every transfer ends as usual, and what is in memory is right; **nobody has looked at that width on the screen yet**.
+One colour number is lost, 255, in every fourth row: the nearest colour stands for it.
 
 ## Not done
 

@@ -41,6 +41,13 @@ int platform_screen_send(void);
  * more. These planes and those above share their memory: neither keeps a picture when the other kind is asked for. */
 size_t platform_screen_planes_turned(size_t from, size_t rows, uint8_t **luma, uint8_t **chroma);
 int platform_screen_send_turned(size_t from, size_t rows);
+/* The same with colour numbers in place of NV21: a byte a pixel, `rows` bytes (a multiple of 4) from a line to the next, looked up by the screen's hardware
+ * in `palette`. Every pixel has its own colour, and there is less to write. A byte at place 3, 7, 11.. of its line must not be 255: the hardware would take it
+ * for a run of equal pixels. The palette counts from the picture it is sent with; it stays where it is as long as the program runs, and can be written at any
+ * time. platform_screen_colours_turned returns the picture to draw in, or 0. */
+#define PLATFORM_COLOUR(r, g, b) (31u << 16 | ((r) * 31u + 127u) / 255u << 11 | ((g) * 63u + 127u) / 255u << 5 | ((b) * 31u + 127u) / 255u)
+uint8_t *platform_screen_colours_turned(size_t from, size_t rows);
+int platform_screen_send_colours_turned(size_t from, size_t rows, const uint32_t palette[256]);
 
 /* The keys held now, as printed on the camera: UP, DOWN and POWER are left of the screen, BACK, M and PRINT right of it, SHUTTER on top. Ask once per
  * picture: it takes half a millisecond, looks at the keys at most every 10 ms, and a key counts once two looks agree. Told apart: any two or three

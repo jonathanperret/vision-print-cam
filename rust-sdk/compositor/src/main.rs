@@ -489,6 +489,7 @@ impl Lab {
             let (from, mut units) = (time::ticks(), 0);
             for _ in 0..50 {
                 chip::turn_start(&t);
+                time::ticks();
                 while !chip::turn_done() {
                     if !kind.is_empty() {
                         work(kind, a, b, units);
@@ -504,6 +505,7 @@ impl Lab {
             let from = time::ticks();
             for _ in 0..50 {
                 f();
+                time::ticks(); // it loses half a second for each half second it is not asked
             }
             println!("50 times {name}: {} ticks", time::ticks().wrapping_sub(from));
             service::main();

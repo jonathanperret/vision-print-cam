@@ -32,6 +32,8 @@ struct State {
     count: usize,
     /// Luma, chroma, pitch, whether in the panel's order, and from which row to which (the others are black).
     screen: Option<(*const u8, *const u8, usize, bool, (usize, usize))>,
+    /// Then it is colour numbers, in the panel's order, and there is no chroma.
+    palette: Option<&'static [u32; 256]>,
     writing: bool,
     wanted: bool,
     picture: Vec<u8>,
@@ -48,6 +50,7 @@ static STATE: Shared = Shared(UnsafeCell::new(State {
     first: 0,
     count: 0,
     screen: None,
+    palette: None,
     writing: false,
     wanted: false,
     picture: Vec::new(),
@@ -167,9 +170,16 @@ pub(crate) fn screen_turned(luma: *const u8, chroma: *const u8, pitch: usize) {
 pub(crate) fn screen_turned_rows(luma: *const u8, chroma: *const u8, pitch: usize, rows: (usize, usize)) {
     sent(luma, chroma, pitch, true, rows);
 }
+pub(crate) fn screen_colours(data: *const u8, palette: &'static [u32; 256], rows: (usize, usize)) {
+    show((data, data, rows.1 - rows.0, true, rows), Some(palette));
+}
 fn sent(luma: *const u8, chroma: *const u8, pitch: usize, turned: bool, rows: (usize, usize)) {
+    show((luma, chroma, pitch, turned, rows), None);
+}
+fn show(screen: (*const u8, *const u8, usize, bool, (usize, usize)), palette: Option<&'static [u32; 256]>) {
     let s = state();
-    (s.screen, s.writing) = (Some((luma, chroma, pitch, turned, rows)), false);
+    s.palette = palette;
+    (s.screen, s.writing) = (Some(screen), false);
     if s.wanted {
         copy(s);
     }
@@ -217,6 +227,20 @@ fn copy(s: &mut State) {
         if turned {
             y_out.fill(0);
             c_out.fill(128);
+        }
+        if let Some(palette) = s.palette {
+            for y in from..to {
+                for x in 0..W {
+                    let c = palette[*luma.add((W - 1 - x) * pitch + y - from) as usize];
+                    let (r, g, b) = ((c >> 11 & 31) * 255 / 31, (c >> 5 & 63) * 255 / 63, (c & 31) * 255 / 31);
+                    let (l, u, v) = crate::display::Rgb::new(r as u8, g as u8, b as u8).yuv();
+                    y_out[y * W + x] = l;
+                    if (x | y) & 1 == 0 {
+                        c_out[y / 2 * W + x..][..2].copy_from_slice(&[v, u]);
+                    }
+                }
+            }
+        } else if turned {
             for (y, row) in y_out.as_chunks_mut::<W>().0[from..to].iter_mut().enumerate() {
                 for (x, out) in row.iter_mut().enumerate() {
                     *out = *luma.add((W - 1 - x) * pitch + y);

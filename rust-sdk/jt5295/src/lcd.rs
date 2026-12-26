@@ -363,17 +363,23 @@ fn fail() {
 /// # Safety
 /// `luma` (`pitch * height` bytes) and `chroma` (half as many) stay as they are until the state is no longer [`State::Busy`].
 pub unsafe fn send(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
-    unsafe { transfer(None, x, y, width, height, luma, chroma, pitch) }
+    unsafe { transfer(None, x, y, width, height, Source::Nv21 { luma, chroma, pitch }) }
+}
+/// What a picture is made of.
+#[derive(Clone, Copy)]
+enum Source<'a> {
+    Nv21 { luma: *const u8, chroma: *const u8, pitch: u32 },
+    /// [`send_colours_untorn`].
+    Colours { data: *const u8, palette: &'a [u32; 256] },
 }
 /// `wait`: it starts by itself after so many ticks.
 ///
 /// # Safety
 /// As [`send`].
-#[allow(clippy::too_many_arguments)]
-unsafe fn transfer(wait: Option<u32>, x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
+unsafe fn transfer(wait: Option<u32>, x: u32, y: u32, width: u32, height: u32, source: Source) -> bool {
     let l = LCD.get();
     let (across, down) = l.order.size();
-    let in_ram = |plane: u32, lines: u32| plane % 32 == 0 && (cache::RAM..cache::RAM_END).contains(&plane) && pitch * lines <= cache::RAM_END - plane;
+    let in_ram = |plane: u32, bytes: u32| plane % 32 == 0 && (cache::RAM..cache::RAM_END).contains(&plane) && bytes <= cache::RAM_END - plane;
     if l.state != State::Ready
         || width == 0
         || height == 0
@@ -382,11 +388,12 @@ unsafe fn transfer(wait: Option<u32>, x: u32, y: u32, width: u32, height: u32, l
         || y >= down
         || width > across - x
         || height > down - y
-        || pitch < width
-        || pitch % 32 != 0
-        || pitch > 4096
-        || !in_ram(luma as u32, height)
-        || !in_ram(chroma as u32, height / 2)
+        || !match source {
+            Source::Nv21 { luma, chroma, pitch } => {
+                pitch >= width && pitch % 32 == 0 && pitch <= 4096 && in_ram(luma as u32, pitch * height) && in_ram(chroma as u32, pitch * height / 2)
+            }
+            Source::Colours { data, .. } => width % 4 == 0 && in_ram(data as u32, width * height)
+        }
     {
         return false;
     }
@@ -405,8 +412,6 @@ unsafe fn transfer(wait: Option<u32>, x: u32, y: u32, width: u32, height: u32, l
     }
     fixed::set::<0x8010>(4); // data from here on
     settle();
-    cache::clean(luma as u32, (pitch * height) as usize);
-    cache::clean(chroma as u32, (pitch * height / 2) as usize);
     let size = (height - 1) << 16 | (width - 1);
     fixed::write::<0xa800>(0);
     fixed::write::<0xc800>(0);
@@ -414,16 +419,36 @@ unsafe fn transfer(wait: Option<u32>, x: u32, y: u32, width: u32, height: u32, l
     fixed::write::<0xc80c>(0);
     fixed::write::<0xc810>(size);
     fixed::write::<0xc820>(size);
-    fixed::write::<0xc828>(luma as u32);
-    fixed::write::<0xc830>(chroma as u32);
-    fixed::write::<0xc82c>(pitch / 4);
-    fixed::write::<0xc834>(pitch / 4);
+    // RGB565 out, from YUV, the scaler; and the main picture alone, or overlay 0 alone.
+    let parts = match source {
+        Source::Nv21 { luma, chroma, pitch } => {
+            cache::clean(luma as u32, (pitch * height) as usize);
+            cache::clean(chroma as u32, (pitch * height / 2) as usize);
+            fixed::write::<0xc828>(luma as u32);
+            fixed::write::<0xc830>(chroma as u32);
+            fixed::write::<0xc82c>(pitch / 4);
+            fixed::write::<0xc834>(pitch / 4);
+            0x52081
+        }
+        Source::Colours { data, palette } => {
+            cache::clean(data as u32, (width * height) as usize);
+            for (i, &word) in palette.iter().enumerate() {
+                // SAFETY: overlay 0's palette memory, which nothing reads now; written by words as the stock firmware does.
+                unsafe { (0x50000 as *mut u32).add(i).write_volatile(word) };
+            }
+            fixed::write::<0xc83c>(size);
+            fixed::write::<0xc840>(0); // its place in what goes out
+            fixed::write::<0xc844>(data as u32);
+            fixed::write::<0xc848>(((width * height + 7) & !7) - 1);
+            0x52082
+        }
+    };
     // The scaler, one to one: without it the rows come out scrambled.
     fixed::write::<0xc920>(1 << 16);
     fixed::write::<0xc924>(1 << 16);
     fixed::write::<0xc928>(size);
     fixed::write::<0xc92c>(size);
-    fixed::write::<0xc818>(0x52081); // RGB565 out, from YUV, the scaler, the main picture alone
+    fixed::write::<0xc818>(parts);
     fixed::write::<0xa840>(width);
     fixed::write::<0xa844>(height);
     fixed::write::<0xa848>(width - 1);
@@ -455,6 +480,27 @@ unsafe fn transfer(wait: Option<u32>, x: u32, y: u32, width: u32, height: u32, l
 /// # Safety
 /// As [`send`].
 pub unsafe fn send_untorn(x: u32, y: u32, width: u32, height: u32, luma: *const u8, chroma: *const u8, pitch: u32) -> bool {
+    unsafe { untorn(x, y, width, height, Source::Nv21 { luma, chroma, pitch }) }
+}
+
+/// [`send_untorn`] for a picture of colour numbers, one byte a pixel, its lines (`width` bytes, a multiple of 4) one after the other without a gap.
+/// `palette`: [`colour`] of each, copied before the picture starts. **No fourth byte of a line (3, 7, 11..) may be 255**: it would start a run of
+/// equal pixels, the compositor's own packing.
+///
+/// # Safety
+/// `data` (`width * height` bytes, aligned to 32) stays as it is until the state is no longer [`State::Busy`].
+pub unsafe fn send_colours_untorn(x: u32, y: u32, width: u32, height: u32, data: *const u8, palette: &[u32; 256]) -> bool {
+    unsafe { untorn(x, y, width, height, Source::Colours { data, palette }) }
+}
+/// A word of the palette of [`send_colours_untorn`]: RGB565, opaque.
+pub const fn colour(r: u8, g: u8, b: u8) -> u32 {
+    const fn to(v: u8, most: u32) -> u32 {
+        (v as u32 * most + 127) / 255
+    }
+    31 << 16 | to(r, 31) << 11 | to(g, 63) << 5 | to(b, 31)
+}
+
+unsafe fn untorn(x: u32, y: u32, width: u32, height: u32, source: Source) -> bool {
     /// A whole picture's 12.1 ms (measured, docs/hardware/camera/screen.md), and 0.7 more for what the period and the event are off.
     const WHOLE: u32 = 397;
     const MARGIN: u32 = 24;
@@ -469,7 +515,7 @@ pub unsafe fn send_untorn(x: u32, y: u32, width: u32, height: u32, luma: *const 
     let phase = if period == 0 { 0 } else { since() % period };
     let wait = (period != 0 && !at_event && phase < from).then(|| from - phase);
     LCD.with(|l| l.te.enabled = at_event);
-    let sent = unsafe { transfer(wait, x, y, width, height, luma, chroma, pitch) };
+    let sent = unsafe { transfer(wait, x, y, width, height, source) };
     LCD.with(|l| l.te.enabled = enabled && l.te_misses < 3); // as set_te_sync left it
     sent
 }

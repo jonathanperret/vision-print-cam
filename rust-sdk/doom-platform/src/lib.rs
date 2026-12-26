@@ -132,6 +132,18 @@ extern "C" fn platform_screen_send_turned(from: usize, rows: usize) -> i32 {
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn platform_screen_colours_turned(from: usize, rows: usize) -> *mut u8 {
+    board().display.colours_turned(from..from.saturating_add(rows)).map_or(core::ptr::null_mut(), |c| c.as_mut_ptr())
+}
+
+/// # Safety
+/// `palette`: 256 words, which stay where they are as long as the program runs.
+#[unsafe(no_mangle)]
+unsafe extern "C" fn platform_screen_send_colours_turned(from: usize, rows: usize, palette: *const [u32; 256]) -> i32 {
+    board().display.present_colours_turned(from..from.saturating_add(rows), unsafe { &*palette }).into()
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn platform_keys() -> u32 {
     KEYS.with(|k| k.get_or_insert_with(|| HeldKeys::new(&Calibration::FIRST_CAMERA)).read()).0.into()
 }

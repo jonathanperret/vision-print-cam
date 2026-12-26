@@ -12,8 +12,8 @@ Other games' files are refused.
 A `doom.wad` made anew differs from the one here in 25 bytes, by 1 each: the rounding of the sounds.
 
 Its source is our fork of the DOOM port,
-[Action_Digital_Kids_Camera_DOOM at commit `b7da8d2`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/b7da8d27561ea73f21a9b9375dd400c0af62f8b2) (branch `original-wad`; GPL v2, see its LICENSE),
-built by this repository's [Makefile](Makefile); build `b2d5c60cac447adf`. The page's workflow does not build it, so both files are kept here.
+[Action_Digital_Kids_Camera_DOOM at commit `bcdb15c`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/bcdb15c2803d8cb5ca1b3249f4f8b9b4e846834c) (branch `screen-8bit`; GPL v2, see its LICENSE),
+built by this repository's [Makefile](Makefile); build `c822aaaa742943c7`. The page's workflow does not build it, so both files are kept here.
 
 Saved games (the level, weapons and ammunition, as on the GBA; not the place in the level) and the settings are in `APPS/doom.sav`, which the game writes.
 
@@ -39,6 +39,11 @@ decoder was C code in the fork then; since 2026-12-25 it is in Rust, `apx::decod
 camera's own calibration if the [camera application's settings](../../rust-sdk/camera-app/README.md) left one on the card. The build before this one ran on the second camera (2026-12-25): walking with a turn either way, walking or firing while opening a door, and
 walking, firing and turning all worked (owner). This one adds the threes with UP; all five new ones worked there too (owner, same day).
 
+**Sharper since 2026-12-26.** The game's colour numbers go to the screen as they are, with its palette, which the screen's hardware applies
+([notes](../../re/compositor.md)). Before, every other column was dropped and four dots shared a colour, which made small text unreadable. In the emulator every dot has the exact colour of
+the game's own picture. On the camera, from RAM: all nine levels by themselves, a game played by keys sent over USB, and the picture read back from memory right; a recorded game
+runs at 31 pictures a second in place of 26. Nobody has looked at the screen itself yet.
+
 **Tearing.** Builds up to 2026-12-25 tore, a slanted edge best seen when the whole screen flashes (owner, 2026-12-25). Pictures now go out in the panel's own order, at a
 moment when its refresh does not cross them (`lcd::send_untorn`). In the emulator the picture is the same dot for dot and the frame rate about the same; on the camera no
 tearing is left (owner, 2026-12-25).
@@ -52,9 +57,9 @@ to the card. Measured there: 0.5 s to read what is always loaded, 0.2 to 0.4 s f
 any key brings the menu. Three speedruns of the episode match Chocolate Doom at every step (`tools/demo_compare.py` in the fork). They were made with the full game, whose E1M1
 differs from the shareware's: with this `doom.wad` they go wrong in the first level. A data file with the full game's E1M1 must not be put in Git.
 
-`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/b7da8d27561ea73f21a9b9375dd400c0af62f8b2/wad/README.md)
+`doom.wad` is id Software's shareware DOOM: levels and graphics converted for GBADoom, sounds at 8 kHz, music as it is; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/bcdb15c2803d8cb5ca1b3249f4f8b9b4e846834c/wad/README.md)
 says how it is made. `doom.elf` has the instrument table taken from the same game. DOOM is © 1993 id Software. The data is covered neither by the GPL nor by our licence; it is
 included on the strength of id Software's long-standing statement that the shareware data is freely distributable. The original `doom1.wad` is in the fork (`wad/`).
 
-**Memory.** 67.6 KB are left for the heap (the linker wants 64). The table of reciprocals (`m_recip.c`, 256 KB) could go: a division gives the same numbers, all 65,535 compared on the
+**Memory.** 65 KB are left for the heap (the linker wants 64). The table of reciprocals (`m_recip.c`, 256 KB) could go: a division gives the same numbers, all 65,535 compared on the
 camera, and the 3D view then takes 14.5 ms instead of 14.2 to 14.3 (1256 pictures of id's DEMO1, 2026-12-26). `apx`'s own drawing surface (75 KB) serves only its crash message here.

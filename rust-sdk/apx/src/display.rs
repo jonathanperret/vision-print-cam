@@ -254,7 +254,7 @@ enum Last {
     Plain,
     /// A [`Panel`] at the start of [`PLANES`].
     Turned,
-    /// One of the two of [`Display::planes_turned`].
+    /// One of the two of [`Display::planes_turned`] or [`Display::colours_turned`], which share their memory and take turns alike.
     TurnedRows,
 }
 
@@ -351,7 +351,13 @@ impl Display {
     /// that one is drawn while the other is sent. The rest of the screen stays as it is. `None` if the screen did not start or stays busy.
     pub fn planes_turned(&mut self, rows: core::ops::Range<usize>) -> Option<(&'static mut [u8], &'static mut [u8], usize)> {
         let pitch = (rows.len() + 31) & !31;
-        if !self.ready || rows.is_empty() || rows.end > HEIGHT || (rows.start | rows.end) & 1 != 0 || pitch > MOST_ROWS {
+        let (luma, chroma) = self.next_turned(&rows)?.split_at_mut(pitch * WIDTH);
+        Some((luma, &mut chroma[..pitch * WIDTH / 2], pitch))
+    }
+
+    /// The set of [`Last::TurnedRows`] that is not being sent.
+    fn next_turned(&mut self, rows: &core::ops::Range<usize>) -> Option<&'static mut [u8]> {
+        if !self.ready || rows.is_empty() || rows.end > HEIGHT || (rows.start | rows.end) & 1 != 0 || rows.len() > MOST_ROWS {
             return None;
         }
         if !matches!(self.last, Last::TurnedRows) && !wait_idle() {
@@ -361,14 +367,33 @@ impl Display {
         self.last = Last::TurnedRows;
         crate::remote::screen_writing();
         // SAFETY: set `cur` is not being sent: either nothing is, or the other set (see send_planes).
-        let set = unsafe { core::slice::from_raw_parts_mut((&raw mut PLANES).cast::<u8>().add(self.cur * TURNED_SET), TURNED_SET) };
-        let (luma, chroma) = set.split_at_mut(pitch * WIDTH);
-        Some((luma, &mut chroma[..pitch * WIDTH / 2], pitch))
+        Some(unsafe { core::slice::from_raw_parts_mut((&raw mut PLANES).cast::<u8>().add(self.cur * TURNED_SET), TURNED_SET) })
+    }
+
+    /// As [`planes_turned`](Self::planes_turned), for a picture of colour numbers, a byte a pixel, which the screen's hardware looks up in a palette:
+    /// every pixel has its own colour, and there is a third less to write. `rows`: a multiple of 4 of them. Column x is line 319 - x, from `rows.start`
+    /// down, `rows.len()` bytes a line. **No byte whose place in its line is 3, 7, 11.. may be 255** ([`lcd::send_colours_untorn`]).
+    pub fn colours_turned(&mut self, rows: core::ops::Range<usize>) -> Option<&'static mut [u8]> {
+        if rows.len() % 4 != 0 {
+            return None;
+        }
+        let set = self.next_turned(&rows)?;
+        Some(&mut set[..rows.len() * WIDTH])
+    }
+
+    /// Sends what was drawn in [`colours_turned`](Self::colours_turned) for the same `rows`, as [`present_drawn_turned`](Self::present_drawn_turned)
+    /// does. `palette`: [`lcd::colour`] of each number, from this picture on; the one before keeps its own to its end.
+    pub fn present_colours_turned(&mut self, rows: core::ops::Range<usize>, palette: &'static [u32; 256]) -> bool {
+        self.send_turned(rows, Some(palette))
     }
 
     /// Sends what was drawn in [`planes_turned`](Self::planes_turned) for the same `rows`, at a moment when the panel's refresh does not cross it
     /// ([`lcd::send_untorn`]): it waits for the picture before. The first one measures the panel's period, a tenth of a second.
     pub fn present_drawn_turned(&mut self, rows: core::ops::Range<usize>) -> bool {
+        self.send_turned(rows, None)
+    }
+
+    fn send_turned(&mut self, rows: core::ops::Range<usize>, palette: Option<&'static [u32; 256]>) -> bool {
         let pitch = (rows.len() + 31) & !31;
         if !matches!(self.last, Last::TurnedRows) || pitch > MOST_ROWS {
             return false;
@@ -382,10 +407,18 @@ impl Display {
         let luma = unsafe { (&raw const PLANES).cast::<u8>().add(self.cur * TURNED_SET) };
         let chroma = unsafe { luma.add(pitch * WIDTH) };
         // SAFETY: this set is not written before the picture after the next, which waits for this transfer.
-        let sent = unsafe { lcd::send_untorn(rows.start as u32, 0, rows.len() as u32, WIDTH as u32, luma, chroma, pitch as u32) };
+        let sent = unsafe {
+            match palette {
+                Some(p) => lcd::send_colours_untorn(rows.start as u32, 0, rows.len() as u32, WIDTH as u32, luma, p),
+                None => lcd::send_untorn(rows.start as u32, 0, rows.len() as u32, WIDTH as u32, luma, chroma, pitch as u32),
+            }
+        };
         self.stats.wait_us = t1.us_since();
         if sent {
-            crate::remote::screen_turned_rows(luma, chroma, pitch, (rows.start, rows.end));
+            match palette {
+                Some(p) => crate::remote::screen_colours(luma, p, (rows.start, rows.end)),
+                None => crate::remote::screen_turned_rows(luma, chroma, pitch, (rows.start, rows.end)),
+            }
             self.stats.frames += 1;
             self.sent = Instant::now();
             self.cur ^= 1;

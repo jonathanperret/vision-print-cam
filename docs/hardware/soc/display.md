@@ -114,7 +114,7 @@ What each way of sending takes from the CPU, in 512-byte pieces of work on the R
 | A palette word | RGB565 in the low half; byte 2: how opaque, 0 clear to 31 | F M |
 | Packed data | runs, as the [block at `0xd000`](copy.md#block-at-0xd000) writes them. A byte `ff` in the last place of a word marks a run, so colour 255 is not to be used there. The compositor unpacks them by itself, in any overlay | F M |
 | Options `0xc85c` | per overlay 16 bits, `2f` of them used; always 0 in the firmware. With `20` the overlay does not show; `08` and `0f` change nothing that we saw | F M, ? |
-| Alone, without the main picture | bit 0 of `0xc818` off: the overlay on black. Seen at 72 x 56, and over the **whole screen**, whole and upright: 320 x 240 landscape, and 240 x 320 in the panel's order after the rotation engine | M |
+| Alone, without the main picture | bit 0 of `0xc818` off: the overlay on black. Seen at 72 x 56, and over the **whole screen**, whole and upright: 320 x 240 landscape, and 240 x 320 in the panel's order after the rotation engine. 216 x 320, as wide as DOOM's view: the transfers end as usual (M), not looked at yet. Driver: `lcd::send_colours_untorn` | M |
 | Time | none: a whole picture takes 11.8 ms with, without, or only an overlay | M |
 
 **Gamma**: three tables of 512 bytes at `0x50800`, `0x50a00`, `0x50c00` (red, green, blue by their order, I).
