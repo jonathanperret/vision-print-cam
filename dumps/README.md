@@ -11,7 +11,11 @@ artwork before publication.
 
 `bootrom.bin` is the 64 KiB BootROM of its JT5295 chip (sha256 `f5b68ff45bff5f4f21c49008ed0a4bcbab01f2a2cb5aeff8f832ee41be460e39`):
 the image published by the [apxtool project](https://github.com/matu6968/apxtool) (in its `research/` folder), found byte-identical to this camera's. The emulator, and its web
-page, start the stock firmware from it.
+page, start the stock firmware from it. Its first KiB is zeros, as loads give on the camera.
+
+`bootrom-hidden.bin` is that first KiB, `0x100000` to `0x1003ff`, as the CPU runs it. It cannot be loaded, so it was got out of this camera word by word, by
+running each one and looking at what it did (`re/bootrom-hidden.md`). Of five words only the effect is known, and their exact bits are inferred:
+`0x100054`, `0x100058`, `0x100070`, `0x100074` and `0x100078`.
 
 **Why it is here.** It is published for interoperability, research and education: it is what the analysis in this
 repository (`re/`) works from, what lets the emulator (`emu/`) be checked against the original firmware, and the

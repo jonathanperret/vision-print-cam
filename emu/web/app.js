@@ -58,7 +58,7 @@ const PROGRAMS = {
               "Down arrow or S (DOWN) brakes and backs up, Up arrow or W (UP) is the turbo, Space (SHUTTER) the horn, Return (PRINT) the view, " +
               "Esc (POWER) pauses. Return held for a second over the results, or in the pause, prints a diploma above the camera (its " +
               "darkness curve is invented)." },
-    stock: { label: "Stock firmware", files: ["bootrom.bin", "stock-flash.bin"], lab: null,
+    stock: { label: "Stock firmware", files: ["stock-flash.bin"], lab: null,
         note: "The camera's own firmware, booted from its flash dump: the menu appears after about 2 seconds. Up/Down arrows move, SHUTTER " +
               "(Space) opens, Left arrow (BACK) returns, holding Esc (POWER) switches off. Settings, games and sounds work; there is " +
               "no camera picture (the photo and video modes keep the menu behind their bars), no memory card and no printing. What it " +

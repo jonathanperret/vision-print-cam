@@ -18,7 +18,7 @@ Those go in [docs/history](docs/history/README.md), in the file named after the 
   and a wrong pin can energise the print head or the motor.
 - **A push publishes** (public repository, and the web page is rebuilt from main). Push without asking (owner) unless
   something is in doubt, such as third-party content, a licence or personal data; then ask first. Before committing, check that
-  nothing from `dumps/` is staged but the flash image, the BootROM and the README.
+  nothing from `dumps/` is staged but the flash image, the BootROM (`bootrom.bin`, `bootrom-hidden.bin`) and the README.
 - Do not delete the owner's forks `gcc`, `binutils-gdb`, `picolibc`, `rustc_codegen_gcc` or their `vpc-*` tags: the published Rust
   toolchain release points to them for its sources (GPL).
 

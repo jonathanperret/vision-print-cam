@@ -115,3 +115,8 @@ The lines as they were until 2026-12-26:
 - Otherwise one cycle per instruction, three more for a taken branch or jump. That reproduces both figures research/clock.md gives for
     the SDK's calibration loop (2390 ticks at 96 MHz, 1593 at 144 MHz) exactly. The CPU frequency follows the PLL1 coefficient (SPR
 - queue of sdk/src/audio.c).
+
+## The BootROM's hidden first KiB
+
+Until 2026-12-26 it was compiled into the emulator, as a table in `emu/core/src/hidden.rs`. The same 256 words are now in `dumps/bootrom-hidden.bin`. Both it and
+`dumps/bootrom.bin`, until then a file read at each start, are built into the emulator from there; the programs of the web page, which had no BootROM, have it too. The stock firmware's first 5 seconds and a start with no flash came out the same with both (same `--trace` hashes).

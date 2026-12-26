@@ -26,7 +26,6 @@ mod cpu;
 #[path = "../../../rust-sdk/launcher/kernel/src/elf.rs"]
 mod elf;
 pub mod guard;
-pub mod hidden;
 mod jpeg;
 mod mic;
 mod irq;
@@ -62,6 +61,12 @@ pub const SRAM_END: u32 = 0x5000;
 pub const USB_PACKETS: core::ops::Range<u32> = 0x8000..0x9000;
 pub const ROM_BASE: u32 = 0x0010_0000;
 pub const ROM_SIZE: u32 = 0x0001_0000;
+/// The start of the BootROM that runs but reads as zeros (re/bootrom-hidden.md).
+pub const ROM_HIDDEN: u32 = 0x400;
+/// The camera's BootROM, in every emulator from the start: what loads read, and what the CPU fetches in its first KiB, which loads read as
+/// zeros (dumps/README.md; third-party, not under this repository's licence).
+pub static BOOTROM: &[u8; ROM_SIZE as usize] = include_bytes!("../../../dumps/bootrom.bin");
+pub static BOOTROM_HIDDEN: &[u8; ROM_HIDDEN as usize] = include_bytes!("../../../dumps/bootrom-hidden.bin");
 /// BootROM 0xCB helper: the instruction after its `l.jalr r6`.
 pub const ROM_RETURN: u32 = 0x0010_2564;
 /// BootROM loader entry the SDK jumps to (apx_bootrom).
@@ -330,9 +335,11 @@ pub struct Emu<H: Host> {
     pub(crate) factory_next: u8,
     pub(crate) sram: Box<[u8; SRAM_SIZE as usize]>,
     pub(crate) rom: Box<[u8; ROM_SIZE as usize]>,
+    /// What the CPU fetches in the first KiB of the BootROM, which loads do not see.
+    pub(crate) rom_hidden: [u32; ROM_HIDDEN as usize / 4],
     pub stop_reason: u8,
     once: Box<[u64; ONCE_SLOTS]>,
-    /// Bytes read from the BootROM area by the image (the area reads zero unless `load_rom` was called).
+    /// Bytes read from the BootROM area by the image (it reads zero after `remove_rom`).
     pub rom_reads: u64,
     /// How many times the image read and wrote a peripheral register.
     pub spr_reads: u64,
@@ -430,7 +437,7 @@ pub struct Emu<H: Host> {
 
     /// Stock-firmware mode (stock.rs): all of the BootROM runs, its USB loader included.
     pub rom_exec: bool,
-    /// There is a BootROM (`load_rom`).
+    /// There is a BootROM: not after `remove_rom`.
     pub(crate) rom_loaded: bool,
     /// Tests only: another instruction at one address of the hidden KiB, to show what a word decides.
     #[cfg(test)]
@@ -495,6 +502,7 @@ impl<H: Host> Emu<H> {
             factory_next: 0,
             sram: boxed(0u8),
             rom: boxed(0u8),
+            rom_hidden: [0; ROM_HIDDEN as usize / 4],
             stop_reason: RUNNING,
             once: boxed(0u64),
             rom_reads: 0,
@@ -584,6 +592,7 @@ impl<H: Host> Emu<H> {
         };
         emu.soc_init();
         emu.panel.stock_left();
+        emu.load_rom(BOOTROM, BOOTROM_HIDDEN);
         emu
     }
 
@@ -712,12 +721,22 @@ impl<H: Host> Emu<H> {
         &mut self.ddr[..]
     }
 
-    /// The BootROM contents (64 KiB at 0x100000). Without it the area reads zero and is not executed. Its first KiB reads zero in any case, as
-    /// on the camera: the CPU fetches hidden.rs there.
-    pub fn load_rom(&mut self, data: &[u8]) {
+    /// Another BootROM than the camera's, which is there from the start: `data`, 64 KiB at 0x100000, is what loads read; `hidden`, what the CPU
+    /// fetches in the first KiB.
+    pub fn load_rom(&mut self, data: &[u8], hidden: &[u8]) {
+        self.remove_rom();
         self.rom_loaded = true;
         let n = data.len().min(ROM_SIZE as usize);
         self.rom[..n].copy_from_slice(&data[..n]);
+        for (word, b) in self.rom_hidden.iter_mut().zip(hidden.chunks_exact(4)) {
+            *word = u32::from_le_bytes([b[0], b[1], b[2], b[3]]);
+        }
+    }
+    /// No BootROM: its area reads zero, and a jump there stops the emulator.
+    pub fn remove_rom(&mut self) {
+        self.rom_loaded = false;
+        self.rom.fill(0);
+        self.rom_hidden.fill(0);
     }
     /// The SPI flash contents (2 MiB). Without it the flash reads ff. Never written back anywhere.
     pub fn load_flash(&mut self, data: &[u8]) {
