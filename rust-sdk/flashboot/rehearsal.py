@@ -4,7 +4,7 @@
 the flash. M held at its start still loads the stock firmware from the real flash, checks it and enters it; whether it runs from there, with no
 bootstrap before it, is not known (in the emulator it does not). Files only.
 
-    cargo vpc build flashboot --features from-ram
+    (cd rust-sdk/flashboot && cargo build --features from-ram)
     python3 rust-sdk/flashboot/rehearsal.py rust-sdk/camera-app/build/camera.elf OUT.elf
     cargo vpc build flashboot                       back to the starter for the flash (tools/flash_image.py refuses the other one)
 """

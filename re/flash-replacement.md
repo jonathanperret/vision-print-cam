@@ -18,6 +18,13 @@ On the camera, 2026-12-25:
   program of the installer, and the starter does not have the correction;
 - a program that is left gives the menu back in 0.7 s, without a restart.
 
+On the camera, 2026-12-26, from the RAM (`rehearsal.py`, nothing written): **the starter with the corrected hand-over reaches the USB loader**. Given
+a program that is none, and entered with the stack in the RAM chip and the BootROM's stack page at `0x1e6c` as the stock bootstrap leaves them, it went to
+the loader, which came up as a new connection, was still there 47 s later, took another program and started it: the same starter with the demo, which it unpacked and started.
+**BACK held by the owner's finger** (511 on the ladder), the same day and also from the RAM, with a good program (the demo) packed: the screen stayed black and the loader was
+on USB, still there 40 s later, and took another program. The same file with BACK let go before the starter ran: it started the demo.
+Not covered: a real power-on or plugging in (USB and the supplies were on already). The starter without the correction was not run the same way.
+
 On the camera before the first install:
 - the flash write test passed on our chip (`5e4015`): 16 pages, no wrong or unstable bit; four bytes programmed over without an erase in
   30 us at most, a page in 152 to 183 us, a sector erase in 31 ms, the rest of the flash unchanged;
