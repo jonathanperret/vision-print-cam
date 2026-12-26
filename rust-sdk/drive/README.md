@@ -36,7 +36,7 @@ The values of key pairs were measured on the camera (`re/keys/README.md`).
 
 - Which keys are down is the library's to say (`apx::decoder`, [re/keys](../../re/keys/README.md)): brake and steer, go and steer, and the horn with either. PRINT and DOWN beside UP, and two keys beside UP, are told only on a camera whose calibration has them.
 - The keys are read all through the picture, after each thing drawn (`multikeys::Reader`: it takes a reading that has ended and starts the
-  next, inlined, because the functions of the SDK called that often cost the instruction cache more than one frame per second). The horn follows the same keys as
+  next, inlined, because functions called that often cost the instruction cache more than one frame per second). The horn follows the same keys as
   the rest.
 
 ## Parts

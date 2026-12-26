@@ -29,11 +29,11 @@ memory card, the image sensors or the printer; no pin is driven by this program,
 |---|---|
 | `Board::init`, `service` | Starts UART console, USB debug link, keys, screen, speaker; `service()` polls all of them, the watchdog and the mixer |
 | `display` | `Frame`: 320 x 240 palette indices, an embedded-graphics `DrawTarget`; `Palette` with gradients; `Display::present` converts to NV21 (luma per pixel, chroma averaged per 2 x 2) into two alternating plane sets and queues the DMA; frame statistics |
-| `keys` | `Key` named as on the camera, events from the SDK's queue, held state, the ladder value |
-| `sound` | Four voices (square, pulse, triangle, saw, noise) with slides and fades, melodies; 16 kHz, two 64 ms blocks in flight on the SDK's gapless stream |
-| `console`, `println!` | picolibc's stdout: USB log ring and UART |
+| `keys` | `Key` named as on the camera, events from a queue, held state, the ladder value |
+| `sound` | Four voices (square, pulse, triangle, saw, noise) with slides and fades, melodies; 16 kHz, two 64 ms blocks in flight, played without a gap |
+| `console`, `println!` | Text to the USB log ring and the UART |
 | `time` | 32768 Hz ticks, `Instant`, `delay_ms` that keeps serving |
-| `heap` | Global allocator over picolibc `malloc`/`memalign` with usage counters |
+| `heap` | Global allocator with usage counters |
 | `mem` | Sizes of the image's regions from linker symbols |
 | panic handler | Message on the console and on a red screen, then keeps the debug link alive |
 

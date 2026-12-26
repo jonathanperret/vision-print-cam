@@ -24,3 +24,9 @@ first block's, and read past the end. Resume starts with a whole block and queue
 
 Keeping `APPS/autostart.elf` from starting (`camtest.py stay`): the call-off itself ran on the camera,
 10 times out of 10, with the application in the RAM, 2026-12-25; it is asked for before the camera becomes a disk, or the computer sees it too late.
+
+## Where `rust-sdk/camera-app/README.md` spoke of the C SDK
+
+The lines as they were until 2026-12-26:
+
+- holds, and is not understood yet. The reading follows the SDK's code for a sister board; the levels are stock's. Which bit says that power comes

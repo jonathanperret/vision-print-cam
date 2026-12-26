@@ -81,8 +81,7 @@ What the modules enforce, so that programs need not know:
 - **Nothing else may run while the head heats:** a job first waits for the screen, silences
   the speaker, lets the card finish its writes and empties the UART. A job blocks: about 20 ms a line by printer4's measurement.
 - What stops a job: no paper, a hot head, wrong pins, 18 s with the supply on; a pulse is at most 120 units. A panic drives the strobe low before anything else.
-- **The program never writes the flash:** `apx` does not declare the erase and program functions. The SDK's drivers do answer commands of the USB
-  debug link to erase and program the flash, write raw sectors and format the card, if a computer sends them.
+- **The program never writes the flash:** `apx` does not declare the erase and program functions.
 - The card stays on one data line: the others are the printer's motor.
 
 `apx::sound` is a feature (on by default) that images without sound, like this one, leave off.

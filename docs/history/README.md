@@ -30,3 +30,20 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 | Path | What |
 |---|---|
 | (removed) | The C SDK (`appotech-sdk`), `apx-sys` and the Makefiles: replaced by Rust on 2026-12-24; the last commit with them has the tag `c-sdk-last`. Our C programs, in Git only: `c-programs/irqtests/` and `cputests/` (interrupt and CPU tests) up to commit `66027d4`; `preview/` and `photo-print/` (`printer5` until 2026-12-23; sensors and printer) up to `c1ff899`; `printer1` to `printer4` and `sensorid` up to `686abc0`. Notes and results in `re/` |
+
+## Where `README.md` spoke of the C SDK
+
+The lines as they were until 2026-12-26:
+
+- It is a close relative of two cameras that already have an SDK and a DOOM port, which this work began from:
+- [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk): the SDK with its research notes;
+- Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); what the SDK's author found out about the chip is in `re/soc/`. Two files of the third are copied in
+
+## Where `AGENTS.md` spoke of the C SDK
+
+The lines as they were until 2026-12-26:
+
+- Submodule: `apxtool` (unmodified, for the Python host tools). The C SDK was one until 2026-12-24; nothing uses it any more. Its notes are in `re/soc/`.
+- **The stock firmware is the reference** for how a peripheral is driven; the C SDK our drivers were first written from was reverse engineered, and partly made up (owner, 2026-12-24).
+- Programs are **stripped ELF files, `build/NAME.elf`** (since 2026-12-24; before, `.APX`), made from the linker's output by
+- | `re/soc/` | What the C SDK's author found on the SoC, on two other cameras |

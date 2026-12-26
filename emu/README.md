@@ -10,7 +10,7 @@ small static page. Nothing here talks to USB or to the real camera.
 | Path | What |
 |---|---|
 | [core/](core/src/lib.rs) | `vpc-core`: CPU ([cpu.rs](core/src/cpu.rs)), SoC registers and peripherals ([soc.rs](core/src/soc.rs)), panel ([panel.rs](core/src/panel.rs)), RAM launch ([launch.rs](core/src/launch.rs)), the experiments' bench models and the paper ([lab.rs](core/src/lab.rs)), the BootROM's hidden first KiB ([hidden.rs](core/src/hidden.rs), made by [tools/hidden_rom.py](tools/hidden_rom.py)), the power-on and the stock firmware ([stock.rs](core/src/stock.rs), its JPEG decoder [jpeg.rs](core/src/jpeg.rs)). `no_std` + `alloc`, no dependencies, no platform code: log lines, UART lines and audio samples leave through the `Host` trait |
-| [cli/](cli/src/main.rs) | `vpcemu`: headless command line with the C emulator's scripted options, the bench models; its own small PNG writer ([png.rs](cli/src/png.rs)) |
+| [cli/](cli/src/main.rs) | `vpcemu`: headless command line with scripted keys and screenshots, the bench models; its own small PNG writer ([png.rs](cli/src/png.rs)) |
 | [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports, and the page's memory card ([card.rs](wasm/src/card.rs)). No wasm-bindgen, no imports |
 | [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, fetching the image), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
@@ -113,7 +113,7 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 | Interrupt entry in stock mode: only the vector's own enable bit is cleared, 0x80 goes first and interrupts a handler of 0x50, not the reverse; 0x480c bits 24..26 show what is served | measured on the camera (irqtests, 2026-12-23); still delivered at millisecond boundaries only (**invented**) |
 | Panel tearing-effect period 624/32768 s (19.04 ms) | measured on the real camera (AGENTS.md, preview-te); longer than the 11.8 ms of a frame transfer, as the stock driver needs |
 | Capture block interrupt (line 14: event bits of 0xb00c) | from the handler 0x0202efa8; the events themselves come from the bench's capture model |
-| Hardware JPEG decoder (0xc000..): baseline 4:2:0 / 4:2:2, tables from 0x66400, output NV21, done at once, interrupt line 22 | the SDK's reading of the block (re/soc/jpeg.md, src/jpeg.c) and this camera's driver (0x02031c80..0x02032570); nearest-pixel scaling and the timing are **invented** (core/src/jpeg.rs). Shows the boot logo |
+| Hardware JPEG decoder (0xc000..): baseline 4:2:0 / 4:2:2, tables from 0x66400, output NV21, done at once, interrupt line 22 | the notes on the block ([jpeg.md](../re/soc/jpeg.md)) and this camera's driver (0x02031c80..0x02032570); nearest-pixel scaling and the timing are **invented** (core/src/jpeg.rs). Shows the boot logo |
 | Frame start: 0xc800 bit 1 cleared when a frame starts, a start during a frame ignored | **invented**, from the driver (0x0202e26c, 0x02033a60); without it each tearing pulse restarted the frame |
 | Compositor (0xc800..), for every program: orders 0 to 5 and 7; the sizes 0xc810, 0xc820, 0xc928, 0xc92c, matching or not; the error when the pixels run out; the two overlays with palettes, opacity and packed runs, alone or on the picture, not turned by the order, spoilt or absent when they do not lie inside of what goes out; no scaling, whatever is asked | measured or seen on the camera (docs/hardware/soc/display.md). The twelve pages of `rust-sdk/compositor` look here as in their photographs, but for the cells named under "Unverified" |
 | The packer (0xd000..), backwards too | result and time measured on the camera (docs/hardware/soc/copy.md); its interrupt, line 27, and its failure when there is no room: read from the stock code |
@@ -121,8 +121,8 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 | Memory-to-memory DMA: source, destination, length at base + 4, + 8, + 0xc | read from the stock code; the overlay layer (status bars) stays empty without it |
 | l.rfe gives back the compare flag and carry as well as the registers | OpenRISC ESR; without it random wrong branches switched the camera off |
 | Camera, I2C sensors, frames: the bench's `--sensors --dvp --scene PICTURE` (a PPM gives colour) | **invented** (lab.rs); in stock mode `--sensors` hands the I2C bus to them |
-| Supply at power-on | a start from the flash finds the power chip as after a power-off (0x40 = 02, 0x44 = 10, from the SDK's notes; the other bits the stock firmware sets are clear: **inferred**), and the lab sensors require PM 0x58 bit 3 and 0x40 bit 4. In stock mode they also require SPR 0x8868 bit 5 (selector 0, [already on before the stock probe](../re/sensor/sensorid.md)). This dependency is **inferred**. A sensor asked less than 500 ms after selector 0 comes on does not answer: **invented**, below the 525 ms that Julien Dorra's program waits on the camera. Prompted by Julien Dorra's report of a program whose sensors worked in RAM but not from the flash; which bit really feeds them is unknown. RAM launches start with the supplies and selector 0 on, as after the stock boot. A sensor addressed without it is reported in the log |
-| SD card: with `--sd IMAGE` the bench's card (invented) takes the SD registers; without, a card that never answers (bits 16 and 19 of 0x9880, as research/sd.md records bit 19) | **invented** |
+| Supply at power-on | a start from the flash finds the power chip as after a power-off (0x40 = 02, 0x44 = 10, from [spi-boot-recovery.md](../re/soc/spi-boot-recovery.md); the other bits the stock firmware sets are clear: **inferred**), and the lab sensors require PM 0x58 bit 3 and 0x40 bit 4. In stock mode they also require SPR 0x8868 bit 5 (selector 0, [already on before the stock probe](../re/sensor/sensorid.md)). This dependency is **inferred**. A sensor asked less than 500 ms after selector 0 comes on does not answer: **invented**, below the 525 ms that Julien Dorra's program waits on the camera. Prompted by Julien Dorra's report of a program whose sensors worked in RAM but not from the flash; which bit really feeds them is unknown. RAM launches start with the supplies and selector 0 on, as after the stock boot. A sensor addressed without it is reported in the log |
+| SD card: with `--sd IMAGE` the bench's card (invented) takes the SD registers; without, a card that never answers (bits 16 and 19 of 0x9880, as [sd.md](../re/soc/sd.md) records bit 19) | **invented** |
 
     tools/stock-tour.sh OUT      # needs target/release/vpcemu, python3, bc; writes OUT/menu.png, photo.png, ..., tour.png
     target/release/vpcemu --seconds 8 --sd card.img --sensors --dvp --scene scene.ppm \
@@ -145,8 +145,7 @@ tried by the tour.
 ### Bench models and the paper
 
 [core/src/lab.rs](core/src/lab.rs) holds the models the experiments needed, each off unless asked for; with none of them the emulator is
-exactly the plain one (the DOOM session is unchanged). Each option also has the name of the environment variable the experiments'
-C copies read, so their scripts set `VPCEMU_*` as before:
+exactly the plain one (the DOOM session is unchanged). Most options can also be given as an environment variable:
 
 | Option | Variable | Model | Basis |
 |---|---|---|---|
@@ -167,7 +166,7 @@ C copies read, so their scripts set `VPCEMU_*` as before:
 | `--dvp`, `--dvp-ms MS`, `--dvp-stall N` | `VPCEMU_DVP=1`, ... | capture block writing NV21 test-pattern frames | **invented** |
 | `--scene FILE` | | with `--dvp`: frames made from this 640 x 480 picture (binary PGM or raw luma: grey, chroma 128; binary PPM: with its chroma, nearest sample), box-averaged for the scaled path, mirrored | **invented** (rust-sdk/pd1000; the colour is new) |
 | `--selfie-scene FILE` | | the same for the selfie lens (sensor 1) alone; without it both lenses see `--scene`. The page does it too: its test scene shows a made-up face to the selfie lens, and choosing two picture files gives the second to it |
-| `--usb DIR` | | a computer on the USB cable (core/src/usbhost.rs): the MUSB registers and packet RAM as the SDK's driver uses them, and a host that enumerates, asks the debug link, reads and writes a disk, takes video frames (written to DIR as JPEG) and sound (audio.raw), then stops as if unplugged | the host follows the USB standards; the controller is **invented** from appotech-sdk/src/tusb/dcd_apx.c; no timing, no errors |
+| `--usb DIR` | | a computer on the USB cable (core/src/usbhost.rs): the MUSB registers and packet RAM as a driver uses them, and a host that enumerates, asks the debug link, reads and writes a disk, takes video frames (written to DIR as JPEG) and sound (audio.raw), then stops as if unplugged | the host follows the USB standards; the controller is **invented**; no timing, no errors |
 | `--te-ms MS` | `VPCEMU_TE_MS` | the panel's tearing-effect event every MS | **invented** |
 | `--head-log FILE` | `VPCEMU_HEAD` | 384-dot head: shift register on PD13/PD15, latch PB5, strobe PA9 with PB6; P/M/L/S/X event lines | **invented** (the usual interface, as the stock driver drives it) |
 | `--paper FILE.png` | (`PAPER_STRIP=1` on the page) | the printed strip, written at the end of the run | **invented**, see below |
@@ -189,10 +188,9 @@ length to the dots latched at its start, on the row under the head; a dot is bla
 orientation printer4's test pattern reads correctly, as the owner read the real print on 2026-12-20. Where the paper leaves the real
 camera is not established; the page draws it coming out of the top.
 
-The SD card (`--sd`): both the controller and the card are **invented**, written from what the SDK driver
-([sd.c](https://github.com/jonathanperret/appotech-sdk/blob/vision-211646/src/sd.c)) and its notes ([research/sd.md](../re/soc/sd.md), which decode
-the stock firmware's use of the controller) expect; nothing here was measured, so it shows that the driver, FatFs and what sits on
-them work against the driver's own reading of the hardware, not that the hardware behaves so. The register reading is in the "SD card"
+The SD card (`--sd`): both the controller and the card are **invented**, written from the notes on the controller ([sd.md](../re/soc/sd.md), which decode
+the stock firmware's use of it); nothing here was measured, so it shows that our driver, the file system and what sits on
+them work against that reading of the hardware, not that the hardware behaves so. The register reading is in the "SD card"
 section of [lab.rs](core/src/lab.rs): status bits in CONTROL (15 data done, 17 command done, 19 no reply, 20 DAT0 high, 22:21 the write
 token, 10 = accepted), a mode in EVENT bits 2:0 sends the command, EVENT bits 15/17 acknowledge, short replies read from ARGUMENT, long
 ones (CID, CSD) written to the LONG_RESPONSE address (SRAM 0x2000) with the bytes of each word reversed, one DMA block per arm, filled as
@@ -205,7 +203,7 @@ logged; the end-of-run line counts commands and blocks. [tools/mkfat32.py](tools
     python3 tools/mkfat32.py card.img APPS/pd1000.elf=pd1000.elf            # APPS/AUTOBOOT.TXT=@pd1000.elf starts it hands-free
     target/release/vpcemu ../rust-sdk/launcher/build/launcher.elf --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
 
-(pd1000 itself also wants the photo-print and pd1000 bench: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
+(pd1000 itself also wants these bench models: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
 VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=16.7`.)
 
 The page runs the first program of its list (`PROGRAMS` in [web/app.js](web/app.js)); the menu in the bar or `?prog=NAME` chooses another. In the programs that print, the paper comes out above the camera, with "Tear off" and "Save PNG":
@@ -251,12 +249,12 @@ a link there that leads nowhere stops the publishing.
 A program can have its own mapping (`keyboard` in its entry of `PROGRAMS`) and its own notes on the page.
 
 The same keys are on the page as buttons placed as on the camera (UP, DOWN, POWER left of the screen; BACK, M, PRINT right of it;
-SHUTTER on top), for mouse and touch. One key at a time: the key pressed last wins, as in the C emulator. Sound starts at the first
+SHUTTER on top), for mouse and touch. One key at a time: the key pressed last wins. Sound starts at the first
 key press or click (browsers demand a user gesture); the "Sound" button mutes. The line under the screen shows frames per emulated
 second, emulated speed against the wall clock, the CPU clock and the time one screen refresh spends emulating.
 
 Pacing: each animation frame runs the emulated time the wall clock has advanced, at most 50 ms; beyond that (slow machine, hidden
-tab) emulated time is dropped rather than caught up. The C window uses 100 ms; 50 keeps the keys more responsive when the host is slow.
+tab) emulated time is dropped rather than caught up. A longer limit would make the keys less responsive when the host is slow.
 
 ## What is checked
 
@@ -299,23 +297,23 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   a reset empties both; the loader's stores go through the data cache, and all have reached the RAM at the jump, since `tools/ramlaunch.py` reads
   everything back and 8 KB more. It gives the camera's results of 2026-12-24: builds from before the fix run old code from the stock firmware, also with
   the data cache or the interrupts seen to, and not once the instruction cache is emptied.
-- **Exceptions**: the SDK's layout (sdk/src/exception.c): 16-byte slots at address = vector number (0x20 bus error, 0x70 illegal
+- **Exceptions**: 16-byte slots at address = vector number (0x20 bus error, 0x70 illegal
   instruction), EPCR/EEAR/ESR in SPRs 0x20/0x30/0x40. A fault with no handler installed stops the emulator. **No interrupts** in RAM
-  launches: the SDK is polled throughout and keeps the interrupt mask (SPR 0x4800) closed.
+  launches while the program keeps the interrupt mask (SPR 0x4800) closed; `VPCEMU_IRQ` above has the rest.
 - **Memory**: DDR 0x02000000 + 4 MiB; on-chip RAM 0..0xffff (the camera has 0..0x4fff: `re/cpu.md`); BootROM 0x100000 + 64 KiB from `dumps/bootrom.bin`, read
   and executed ("Power-on" above). Anything else is a bus error.
 - **Launch state** ([launch.rs](core/src/launch.rs)): the program's pieces put in RAM and the rest of them cleared, everything else left as noise. A file without our
   note, for another board or with a wrong checksum is refused, without an option to load it anyway (`--ram` and `--entry` start anything);
   entry with r3 = 0x02000000 and r9 = 0x102564 as the BootROM's 0xCB helper at 0x102530 does, r1 just
   below the loader's stack 0x4f6c. Registers start with the values the first screen test (removed since) read from the real camera in loader mode
-  (logs/lcdprobe-20261220-165202.json, "before"), the PM chip likewise, plus the 96 MHz PLL pair and timer set-up that sdk/src/clock.c
-  insists on. RAM outside the windows is filled with pseudo-random bytes (on the camera it holds old data).
+  (logs/lcdprobe-20261220-165202.json, "before"), the PM chip likewise, plus the 96 MHz PLL pair and timer set-up that changing the clock
+  relies on. RAM outside the windows is filled with pseudo-random bytes (on the camera it holds old data).
 - **Time**, measured on the camera on 2026-12-23 ([re/cpu.md](../re/cpu.md)): multiply and divide 16 cycles; a load or store 1, after which the memory
   stays busy (3 cycles from the start of the access, on-chip RAM 2) and only the next access, or a reader of the loaded value, waits; a data and a code cache of
   8 KB each (2 ways, 16-byte lines), a miss 38 or 39 cycles more, 23 more again when the line replaced had been written to. Run by `cputests`, this gives the
   camera's figures within 6 %. Always as if both caches were on. Not modelled: DMA slowing the CPU (3 % at most while a frame goes out).
-  Otherwise one cycle per instruction, three more for a taken branch or jump. That reproduces both figures research/clock.md gives for
-  the SDK's calibration loop (2390 ticks at 96 MHz, 1593 at 144 MHz) exactly. The CPU frequency follows the PLL1 coefficient (SPR
+  Otherwise one cycle per instruction, three more for a taken branch or jump. That reproduces both figures [clock.md](../re/soc/clock.md) gives for
+  its calibration loop (2390 ticks at 96 MHz, 1593 at 144 MHz) exactly. The CPU frequency follows the PLL1 coefficient (SPR
   0x885c / 2). SPR 0x9804 is the 14-bit 32768 Hz counter. The DOOM image reports 35.0 frames per second, as on the camera.
 - **Screen** ([panel.rs](core/src/panel.rs), LCD part of [soc.rs](core/src/soc.rs)): bytes through SPR 0xa858 with the command/data
   line on PE2; frames through the compositor ([compositor.rs](core/src/compositor.rs): trigger a800 bit 1, completion a804 bit 3
@@ -331,7 +329,7 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   emulator as a reset, and so does going unfed for 0.46, 1.82, 7.31 or 29.1 s with selector 4, 5, 6 or 7, checked every millisecond; `--no-watchdog`
   turns that off. The periods were measured on another camera with this SoC, `re/soc/watchdog-power.md`), **UART** transmit, **SPI
   flash** (JEDEC 5e4015, read, status; program and erase only change a copy in memory), **audio DAC** (blocks by DMA with the one-deep
-  queue of sdk/src/audio.c).
+  queue).
 - **Refused writes** ([guard.rs](core/src/guard.rs)): a program that would damage the camera is stopped, and the write is not carried out: the
   strobe PA9 or a motor phase raised without the supply PB6, PB6 switched on while PA9 is high, any of them pulled up or forced high, PE15
   changed, PA9 high for more than 1 ms, PB6 on for more than 20 s, the SPI flash erased or programmed. Only changes are judged, and

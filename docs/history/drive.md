@@ -52,3 +52,9 @@ Since then [code-inside.ld](../../rust-sdk/drive/code-inside.ld) stops at `0x4cf
 18.8 with; on the camera (build `50e2b2dce4df1a7b`, title screen) 18.0 and 17.1, no sound underrun. Only a game's own functions may go there: the start-up runs before `main` puts them in
 place (`vpc` refuses others). The on-chip RAM and what is free in it: `re/cpu.md`. Three scenes choose the order and the functions ([order-scenes](../../rust-sdk/drive/order-scenes), `../order.sh drive`); three others gain as
 much. Compiling `core/` for size (`opt-level = "s"`) made it slower.
+
+## Where `rust-sdk/drive/README.md` spoke of the C SDK
+
+The lines as they were until 2026-12-26:
+
+- next, inlined, because the functions of the SDK called that often cost the instruction cache more than one frame per second). The horn follows the same keys as

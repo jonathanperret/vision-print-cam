@@ -140,7 +140,7 @@ out. Emulator only: from the RAM, and from a flash image through a restart.
 - **Not tried on the camera**: formatting a card, the page "Calibrate keys", this program's webcam page, setting the clock.
 - **Saving** while the sensors capture has not been tried on the camera.
 - **Battery**: plugged in, only the plug's mark shows: the reading then was 4802 mV on the camera, more than a lithium cell
-  holds, and is not understood yet. The reading follows the SDK's code for a sister board; the levels are stock's. Which bit says that power comes
+  holds, and is not understood yet. The reading follows what is known of a sister board; the levels are stock's. Which bit says that power comes
   from outside is inferred. **Clock**: kept by the power chip as stock does it; it was read on the camera (2026-12-24, never set: 13 June 2000, so the count had been running for months, through power-offs);
   setting it from here has not been tried.
 - **Power-off** does not run while a computer is connected. What stock does then is not established.

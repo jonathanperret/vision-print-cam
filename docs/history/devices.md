@@ -113,3 +113,10 @@ everything worked" (blue LED off with the live picture and after a print; two te
 - PA7 an output, low, while idle. After "no paper" an output, high: it keeps the sensor's last reading.
 - Without paper, four jobs refused (`NoPaper`): no line fed, no pulse.
 - First printing seen here with the printer code in Rust: two pages of 220 lines, 14080 pulses, longest 119, supply on 5.26 s, thermistor lowest 749.
+
+## Where `rust-sdk/devices/README.md` spoke of the C SDK
+
+The lines as they were until 2026-12-26:
+
+- **The program never writes the flash:** `apx` does not declare the erase and program functions. The SDK's drivers do answer commands of the USB
+    debug link to erase and program the flash, write raw sectors and format the card, if a computer sends them.

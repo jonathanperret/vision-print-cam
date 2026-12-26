@@ -6,7 +6,7 @@ code on it, loaded into RAM over USB.
 
 **How to keep this file.** It is read at the start of every session: only rules, facts needed for most work, and where things are.
 Everything here was read from the device or its firmware dump unless marked **unverified**; when you add a fact, say how it was
-established. A README says how to use and change a thing as it is now: no dates, build numbers or stories. Those, and measurements of one
+established. A README says how to use and change a thing as it is now: no dates, build numbers or stories, and no mention of the former C SDK (owner, 2026-12-26). Those, and measurements of one
 day, go in [docs/history](docs/history/README.md), in the file named after the folder (analysis of the hardware and the stock firmware: in `re/`), with a line here only if others need it.
 
 ## Rules
@@ -34,7 +34,7 @@ day, go in [docs/history](docs/history/README.md), in the file named after the f
 - **The hardware reference (`docs/hardware/`) and the emulator are updated together** (owner, 2026-12-26): a hardware fact learned or corrected goes into both in the same piece of work,
   the emulator with a test of it; if it cannot be modelled, `emu/README.md` says so. **The reference is not a journal**: it holds only the latest state of the knowledge, so replace what was wrong or
   open instead of adding to it, with no dates, attempts or "before". How a fact was found goes in `re/`.
-- **The stock firmware is the reference** for how a peripheral is driven; the C SDK our drivers were first written from was reverse engineered, and partly made up (owner, 2026-12-24).
+- **The stock firmware is the reference** for how a peripheral is driven, before the notes in `re/soc/`, which are partly guesses (owner, 2026-12-24).
 - **Printer**: drive PA9 (strobe) low before PB6 (head supply) is ever raised; the stock firmware leaves PA9 high and RAM images
   inherit it. Do not enable interrupts while PB6 is on. `apx`'s printer module already does this.
 - **Leave PE15 alone**: its role is unknown.
@@ -127,12 +127,12 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 - **Everything on the camera is Rust, with no C and no Makefile** (owner, 2026-12-24), but the game of `doom/image/`, which is C on a Rust library (`rust-sdk/doom-platform`). `cargo vpc` builds, checks and launches: [tools/vpc/README.md](tools/vpc/README.md).
   A new program: copy `rust-sdk/example`. Drivers are polled by `apx::service()`; the one interrupt is timer 2's, which starts a picture at its moment (`jt5295/src/lcd.rs`, `starter`; never while a print runs, which waits for the screen first); what a driver must have called regularly it registers
   itself (`jt5295/src/service.rs`).
-- Programs are **stripped ELF files, `build/NAME.elf`** (since 2026-12-24; before, `.APX`), made from the linker's output by
+- Programs are **stripped ELF files, `build/NAME.elf`**, made from the linker's output by
   `tools/vpc/src/program.rs`, which describes the format (`tools/program_file.py` still does it for the video clip). It is the only form programs are launched and kept in Git in. The linker's own output,
   with symbols, is `build/...-linked.elf`, a build product left out of Git (`.gitignore`). Source paths in our files are fine (owner, 2026-12-24); GitHub's checks build `devices` from
   source to have it. Our names are in small letters (owner, 2026-12-24), but any case must work wherever a name is read. List:
   `rust-sdk/launcher/README.md`. `doom/image/doom.wad` is the shareware game data (`doom.elf` reads it from `APPS` on the card); the owner agreed to keep shareware data in this repository (2026-12-23).
-- Submodule: `apxtool` (unmodified, for the Python host tools). The C SDK was one until 2026-12-24; nothing uses it any more. Its notes are in `re/soc/`.
+- Submodule: `apxtool` (unmodified, for the Python host tools).
 - Compiler: `rust-sdk/toolchain`, not in Git: `cargo vpc setup` downloads it from this project's releases; `tools/build-toolchain.sh` builds it from its sources (on GitHub).
 - `.venv/`: `uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools`.
 - The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt and published from main by `.github/workflows/pages.yml`, from
@@ -173,7 +173,7 @@ find a running image of ours (unexplained). USB trouble seen so far: end of [CAM
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
 | `docs/web/` | Makes the web pages of the hardware reference (`build.py`), published with the emulator's page under `hardware/`; a dead link in `docs/hardware` stops it |
 | `docs/hardware/` | **The hardware reference**: chip, registers, camera, pins, open questions, each fact with how it is known. A new hardware fact goes there and into the emulator, its story in `re/` (rule above); `check_registers.py` finds registers missing from it |
-| `re/soc/` | What the C SDK's author found on the SoC, on two other cameras |
+| `re/soc/` | matu6968's notes on the SoC, from two other cameras |
 | `re/flash-id.md` | The stock firmware does not check the flash chip's ID |
 | `re/usb-entry.md`, `re/video-parser.md`, `re/video-codelaunch.md` | Ways into the stock firmware: USB commands; an AVI file that overruns the video player and runs our OpenRISC code in RAM. **Ran on the camera (2026-12-23): the `--marker` build froze the device without rebooting = our own code running from a card file, no flash write, no loader; the three RAM constants transfer from emu.** `mkcodelaunch.py --lamp` then **lit the lamp on the camera** (our code calls the stock GPIO routines and drives PB0, staying frozen). Then `mkcodelaunch.py OUT.avi PROGRAM` **launched a full image of ours — the Rust `demo` — on the camera, flawlessly** (menu drew, keys worked), which **solves the screen** (our images drive the real LCD); the one hardware need was a timer-control write-poll loop (`clock.c` `apx_clock_prepare_spi`, a single `0x9800` write is dropped). The bare compositor band-draw alone does not transfer. `--on-play` defers the trigger from page-open to **playing** the clip (even frame >= 2 lands in buffer A, return slot `0x023fff14`); ran on the camera 2026-12-23 (menu fine on open, froze on play). Only the launcher fits in a clip: our other programs start at `0x02000000` (`rust-sdk/apx/apx.ld`; owner, 2026-12-24), below what the clip fills. One script does both small builds and launches of programs; `mklaunch.py` was merged into it. Committed card-ready sample: `re/video/MOV00001.AVI` (on-play, starts `rust-sdk/launcher`) |
 | `apxtool/` | Third-party: the USB host library |

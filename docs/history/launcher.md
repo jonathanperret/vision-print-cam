@@ -23,3 +23,12 @@ A hook in the flash that started the C launcher from the card at power-on, or el
 only. It is in Git up to commit `08c640c`, in `sdboot/` (`README.md`: the design, the free flash space, the recovery). It needs a launcher
 that can start cold, which this one cannot. The SD driver's pins and the stock firmware's own updater are described in
 `re/sd-pins.md` and `re/stock-updater.md`.
+
+## Where `rust-sdk/launcher/README.md` spoke of the C SDK
+
+The lines as they were until 2026-12-26:
+
+- entry point with the chip as the SDK's `apx_app_launch` left it. If the card fails during that second reading, the camera restarts with the stock firmware.
+- 2. The program checks these, puts its hardware away and jumps to that address: `apx::exit()` in Rust (`../apx/src/exit.rs`),
+     `firmware/port/launcher.c` in the DOOM port until 2026-12-24. If the marker or the checksum is wrong, it turns the camera off, as a program that was started
+- started, left with POWER and another started, the cases where the camera must turn off, refused files, `AUTOBOOT.TXT`, long names, names in capitals and in small letters, the clip; the screen must never come on with an old picture). The emulator's card is a model made from the C SDK's driver: it cannot show that

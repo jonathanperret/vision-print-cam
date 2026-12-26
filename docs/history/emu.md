@@ -88,3 +88,30 @@ per emulated second, apart from the first seconds after loading and one second a
   register accesses for the final report line.
 - The interpreter keeps the registers in a local copy and reaches RAM through a raw pointer inside `Emu::run` (each access after
   its own bounds check); the rest of the core is safe Rust.
+
+## Where `emu/README.md` spoke of the C SDK
+
+The lines as they were until 2026-12-26:
+
+- | [cli/](../../emu/cli/src/main.rs) | `vpcemu`: headless command line with the C emulator's scripted options, the bench models; its own small PNG writer ([png.rs](../../emu/cli/src/png.rs)) |
+- | Hardware JPEG decoder (0xc000..): baseline 4:2:0 / 4:2:2, tables from 0x66400, output NV21, done at once, interrupt line 22 | the SDK's reading of the block (re/soc/jpeg.md, src/jpeg.c) and this camera's driver (0x02031c80..0x02032570); nearest-pixel scaling and the timing are **invented** (core/src/jpeg.rs). Shows the boot logo |
+- | Supply at power-on | a start from the flash finds the power chip as after a power-off (0x40 = 02, 0x44 = 10, from the SDK's notes; the other bits the stock firmware sets are clear: **inferred**), and the lab sensors require PM 0x58 bit 3 and 0x40 bit 4. In stock mode they also require SPR 0x8868 bit 5 (selector 0, [already on before the stock probe](../../re/sensor/sensorid.md)). This dependency is **inferred**. A sensor asked less than 500 ms after selector 0 comes on does not answer: **invented**, below the 525 ms that Julien Dorra's program waits on the camera. Prompted by Julien Dorra's report of a program whose sensors worked in RAM but not from the flash; which bit really feeds them is unknown. RAM launches start with the supplies and selector 0 on, as after the stock boot. A sensor addressed without it is reported in the log |
+- | SD card: with `--sd IMAGE` the bench's card (invented) takes the SD registers; without, a card that never answers (bits 16 and 19 of 0x9880, as research/sd.md records bit 19) | **invented** |
+- exactly the plain one (the DOOM session is unchanged). Each option also has the name of the environment variable the experiments'
+  C copies read, so their scripts set `VPCEMU_*` as before:
+- | `--usb DIR` | | a computer on the USB cable (core/src/usbhost.rs): the MUSB registers and packet RAM as the SDK's driver uses them, and a host that enumerates, asks the debug link, reads and writes a disk, takes video frames (written to DIR as JPEG) and sound (audio.raw), then stops as if unplugged | the host follows the USB standards; the controller is **invented** from appotech-sdk/src/tusb/dcd_apx.c; no timing, no errors |
+- | `--usb DIR` | | a computer on the USB cable (core/src/usbhost.rs): the MUSB registers and packet RAM as a driver uses them, and a host that enumerates, asks the debug link, reads and writes a disk, takes video frames (written to DIR as JPEG) and sound (audio.raw), then stops as if unplugged | the host follows the USB standards; the controller is **invented** from appotech-sdk/src/tusb/dcd_apx.c; no timing, no errors |
+- The SD card (`--sd`): both the controller and the card are **invented**, written from what the SDK driver
+  ([sd.c](https://github.com/jonathanperret/appotech-sdk/blob/vision-211646/src/sd.c)) and its notes ([research/sd.md](../../re/soc/sd.md), which decode
+  the stock firmware's use of the controller) expect; nothing here was measured, so it shows that the driver, FatFs and what sits on
+  them work against the driver's own reading of the hardware, not that the hardware behaves so. The register reading is in the "SD card"
+- (pd1000 itself also wants the photo-print and pd1000 bench: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](../../emu/web/app.js), `VPCEMU_TIMER3=1
+- SHUTTER on top), for mouse and touch. One key at a time: the key pressed last wins, as in the C emulator. Sound starts at the first
+- tab) emulated time is dropped rather than caught up. The C window uses 100 ms; 50 keeps the keys more responsive when the host is slow.
+- **Exceptions**: the SDK's layout (sdk/src/exception.c): 16-byte slots at address = vector number (0x20 bus error, 0x70 illegal
+- launches: the SDK is polled throughout and keeps the interrupt mask (SPR 0x4800) closed.
+- (logs/lcdprobe-20261220-165202.json, "before"), the PM chip likewise, plus the 96 MHz PLL pair and timer set-up that sdk/src/clock.c
+    insists on. RAM outside the windows is filled with pseudo-random bytes (on the camera it holds old data).
+- Otherwise one cycle per instruction, three more for a taken branch or jump. That reproduces both figures research/clock.md gives for
+    the SDK's calibration loop (2390 ticks at 96 MHz, 1593 at 144 MHz) exactly. The CPU frequency follows the PLL1 coefficient (SPR
+- queue of sdk/src/audio.c).

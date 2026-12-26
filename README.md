@@ -35,13 +35,13 @@ questions. Read it before running anything. How each result was obtained is kept
 
 **[Hardware reference](docs/hardware/README.md)** ([on the web](https://code.jonathanperret.net/vision-print-cam/hardware/), with a search): the chip, its registers, the camera's parts and pins, and how each fact is known.
 
-It is a close relative of two cameras that already have an SDK and a DOOM port, which this work began from:
+It is a close relative of two cameras that others had already explored, which this work began from:
 
 - [matu6968/Action_Digital_Kids_Camera_DOOM](https://github.com/matu6968/Action_Digital_Kids_Camera_DOOM): the DOOM port;
-- [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk): the SDK with its research notes;
+- matu6968's notes on the chip, kept in [re/soc/](re/soc/README.md);
 - [tbelbek/luxorparts-kdc030d-re](https://github.com/tbelbek/luxorparts-kdc030d-re): USB dump tooling for another JT5295 print camera.
 
-Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); what the SDK's author found out about the chip is in `re/soc/`. Two files of the third are copied in
+Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); two files of the third are copied in
 `tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule. DOOM is built from
 [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad).
 

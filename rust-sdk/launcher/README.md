@@ -45,14 +45,13 @@ Memory (`launcher.ld`), all at the top of the RAM:
 
 Starting a program: its file is checked whole and the menu turns the screen off; then the kernel leaves the USB, reads each piece of the
 program from the card straight to its place, over the menu if need be, clears the memory the file asks to have cleared after it, and goes to the
-entry point with the chip as the SDK's `apx_app_launch` left it. If the card fails during that second reading, the camera restarts with the stock firmware.
+entry point with the chip in the state every program is started in. If the card fails during that second reading, the camera restarts with the stock firmware.
 
 The kernel stays in RAM while the program runs; the menu does not. Going back:
 
 1. When it starts a program, the kernel fills in its first 32 bytes (`record.rs`): a marker, the address to come back to, and a checksum of its code
    and constants.
-2. The program checks these, puts its hardware away and jumps to that address: `apx::exit()` in Rust (`../apx/src/exit.rs`),
-   `firmware/port/launcher.c` in the DOOM port until 2026-12-24. If the marker or the checksum is wrong, it turns the camera off, as a program that was started
+2. The program checks these, puts its hardware away and jumps to that address: `apx::exit()` (`../apx/src/exit.rs`). If the marker or the checksum is wrong, it turns the camera off, as a program that was started
    over USB does.
 3. The kernel clears its variables, takes the stack below it, and loads `APPS/launcher.elf` with the code that loads any program. It does not
    write over itself: what it has in RAM counts in the file's checksum in place of the file's own copy of it, so a launcher with another kernel is refused as
@@ -86,7 +85,7 @@ A program made before, whose stack is 64 KB, writes over the loader; the checksu
 
 `./run_emu_checks.sh` builds the launcher, tests the kernel's code on this computer over some 500 cards and files (`tools/check_fat.py`:
 FAT12/16/32, files in pieces, long names, damaged chains, damaged programs, the way back), then uses it in the emulator (`tools/check_emu.py`: each program in Git
-started, left with POWER and another started, the cases where the camera must turn off, refused files, `AUTOBOOT.TXT`, long names, names in capitals and in small letters, the clip; the screen must never come on with an old picture). The emulator's card is a model made from the C SDK's driver: it cannot show that
+started, left with POWER and another started, the cases where the camera must turn off, refused files, `AUTOBOOT.TXT`, long names, names in capitals and in small letters, the clip; the screen must never come on with an old picture). The emulator's card is a model: it cannot show that
 `sd.rs` suits a real card.
 
 The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `tools/gen_font.py`.

@@ -44,3 +44,12 @@ half of the final ELF is 34,039 instructions, all from the base set, each of its
 Not measured on the camera (the owner's report above is the only record beyond reaching the menu): the speaker level, the colours (the panel's inversion was handled for DOOM; this program uses the same
 display path), the frame rate, the key feel. The emulator's WAV was measured (levels over time, [tour-sound.png](../../rust-sdk/shots/demo/tour-sound.png)),
 not listened to.
+
+## Where `rust-sdk/demo/README.md` spoke of the C SDK
+
+The lines as they were until 2026-12-26:
+
+- | `keys` | `Key` named as on the camera, events from the SDK's queue, held state, the ladder value |
+- | `sound` | Four voices (square, pulse, triangle, saw, noise) with slides and fades, melodies; 16 kHz, two 64 ms blocks in flight on the SDK's gapless stream |
+- | `console`, `println!` | picolibc's stdout: USB log ring and UART |
+- | `heap` | Global allocator over picolibc `malloc`/`memalign` with usage counters |

@@ -31,7 +31,7 @@ The emulator is built with `cd emu && cargo build --release -p vpcemu`.
 The back end, libgccjit, calls its GCC driver by name, and the driver looks for the assembler and the linker in `gcc-install/or1k-appotech-elf/bin` of the toolchain. "error
 invoking gcc driver" means that `gcc-install/bin` is not on the PATH; a complaint of the computer's own compiler about an option, that the assembler is not there.
 
-What is checked at each link: no undefined name, nothing of the former C SDK, and the two clock changes whole in a line of the instruction
+What is checked at each link: no undefined name, and the two clock changes whole in a line of the instruction
 cache with the instructions tried on the camera. The launcher's kernel has [its own checks](src/check.rs).
 
 A program can have two more files in its folder, for its speed: `code-inside.ld`, the functions it runs from on-chip RAM, and `code-order.ld`, the
