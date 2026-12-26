@@ -72,7 +72,32 @@ Depends on item 1 (no picture to change). The timer and interrupt pages were not
 Requires the boot header (`soc/boot.md`), the PSRAM start from the bootstrap (`soc/ram.md`) and the flash image; the emulator's
 bare-chip start states "no PSRAM, no supplies, reset values **invented**". Not tried in 15 minutes.
 
-## Item 5: not attempted.
+## Item 5 (sound): WORKS IN THE EMULATOR, with a rate question
+
+- `tests/sound_test.py` (`snd.bin`): the start sequence of `soc/audio.md` ("Start": clock gates, pins, `0x886c`/`0x8870` sequence, the
+  codec's 27 filter words via `0x915c`, registers 10 to 14, 2, 0 and 3), 8000 samples of a 200 Hz square wave (40 samples a period,
+  peak +0x2000 / -0x2000, low byte first), then "Playing" (amplifier byte `bb` in the low byte of `0x8874`, `0x9140`, `0x914c`, block at
+  `0x9148`, `0x9144`, `0x9158`, `0x914c` = 8).
+- **seen**: `vpcemu --wav tests/tone.wav` writes a 16-bit mono WAV with 8000 non-zero samples of a square wave, peak 8192, 400 zero
+  crossings in 0.5 s.
+- **Discrepancy (seen)**: the emulator logs `audio rate selector 10 unknown: 16000 Hz assumed`. `audio.md` lists code 10 as 8000 Hz, and
+  says the rates of 2, 6 and 10 were **measured** on another camera. So the emulator's rate table does not have code 10; the WAV is at
+  16 kHz, which makes this 200 Hz tone come out at 400 Hz. Which rate the camera really plays at code 10 is not established by this run.
+  The reference's table and the emulator disagree; the reference's own value is the one to trust, the emulator is the one to fix.
+- The sound run does not feed the watchdog unless the program does: the first run stopped at 1.82 s by the watchdog (my program's fault,
+  fixed by a feed in the wait loop).
+
+## Item 4 (program started from a flash image through the BootROM): not attempted, see above.
+
+## Summary
+
+| Item | Result |
+|---|---|
+| 1. A drawn picture, screenshot | **Not achieved**: the frame's send resets the panel (1943 lines), screenshot black |
+| 2. Timer interrupt that changes the screen | Not attempted (depends on 1) |
+| 3. A file's worth on the card, read back | **Works in the emulator**: 64 sectors, byte-identical; card is "invented" in the emulator |
+| 4. Program from a flash image through the BootROM | Not attempted |
+| 5. Sound | **Works in the emulator**: 200 Hz square wave; rate code 10 disagrees between reference (8000) and emulator (16000) |
 
 ## Other places where the reference is incomplete or misleading
 
