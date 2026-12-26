@@ -31,7 +31,7 @@
 #   ring, stopalarm, unanswered  an alarm a minute ahead: snoozed with a key; stopped, its ticket printed; left alone, snoozing by itself
 #   hdr     M held on the Photo page: HDR on; two HDR photos in a row, one zoomed, M pressed still the other lens, HDR off again, a photo;
 #           the setting's row. hdr-print: one from the settings file, printed
-#   keys    Settings, Calibrate keys, on a camera with other values (tests/keys.py)
+#   keys    Settings, Calibrate keys, on three cameras, then Sunday Drive and DOOM with what it wrote (tests/keys.py)
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
 set -eu

@@ -38,7 +38,7 @@ pub fn words(lang: Lang) -> &'static Words {
     ][lang as usize]
 }
 
-/// Whether a point is in the arrow at the edge of the screen towards this key, as in `../../keycal`: `u` from its tip on, `v` across.
+/// Whether a point is in the arrow at the edge of the screen towards this key: `u` from its tip on, `v` across.
 fn in_arrow(key: Key, x: i32, y: i32) -> bool {
     let (u, v, head, wide, end) = match key {
         Key::Up => (x - 2, y - 62, 22, 14, 44),

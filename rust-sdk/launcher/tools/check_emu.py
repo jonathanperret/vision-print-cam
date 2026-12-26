@@ -28,6 +28,8 @@ EMU, LAUNCHER = ROOT / 'emu/target/release/vpcemu', HERE.parent / 'build/launche
 PROGRAMS = {p.name: p for p in [*sorted(ROOT.glob('rust-sdk/*/build/*.elf')), ROOT / 'doom/image/doom.elf']
             if p.name not in ('launcher.elf', 'media.elf', 'romprobe.elf') and not p.name.endswith('-linked.elf')
             and not p.parts[-3].startswith('flash')}        # what is for the flash is not in Git, and not started from a list
+# Those with a picture for the list: a program (compositor) without a thumbnail.png in its folder has none.
+PICTURES = sum((p.parent / 'thumbnail.png').exists() or (p.parents[1] / 'thumbnail.png').exists() for p in PROGRAMS.values())
 HELLO, DEMO = PROGRAMS['hello.elf'].read_bytes(), PROGRAMS['demo.elf'].read_bytes()
 MENU, STACK, KERNEL = 0x023b3000, 0x023e9000, (0x023f9000, 0x02400000)
 sessions = {}
@@ -68,8 +70,8 @@ for name, path in PROGRAMS.items():
     session(f'start {name}, back', {'a first.elf': HELLO, name: path.read_bytes(), 'z last.elf': DEMO}, '2:DOWN 2.6:SHUTTER 11:POWER:3.5 17:DOWN 17.6:SHUTTER',
             ['3 programs', f'starting {name}', *STARTED, *BACK, 'starting z last.elf', *DEMO_STARTED], 23, options=SENSORS,
             writes=name == 'hello.elf', gauge=None if name in NO_GAUGE else 12)
-session('list', {n: p.read_bytes() for n, p in PROGRAMS.items()}, ' '.join(f'{1.6 + 0.4 * n:.1f}:DOWN' for n in range(sorted(PROGRAMS).index('doom.elf'))) + ' 3.6:M',
-        [f'{len(PROGRAMS)} programs', f'launcher: {len(PROGRAMS)} pictures', 'starting doom.elf', *STARTED], 8)
+session('list', {n: p.read_bytes() for n, p in PROGRAMS.items()}, ' '.join(f'{1.6 + 0.4 * n:.1f}:DOWN' for n in range(sorted(PROGRAMS).index('doom.elf'))) + ' 3.8:M',
+        [f'{len(PROGRAMS)} programs', f'launcher: {PICTURES} pictures', 'starting doom.elf', *STARTED], 8)
 session('refused', {'a damaged one.elf': damaged(HELLO), 'b.elf': other_board(HELLO), 'c.elf': LAUNCHER.read_bytes(), 'd.elf': HELLO[:50000], 'e.elf': LINKED,
                     'f.elf': b'something else', 'g.elf': HELLO, 'NOTES.TXT': b'x', '._g.elf': b'x' * 4096}, '1.2:SHUTTER 4:DOWN 4.5:DOWN 5:SHUTTER 9:UP 9.5:UP 10:UP 11:SHUTTER',
         ['7 programs', 'starting a damaged one.elf', 'a damaged one.elf Err(Damaged)', 'starting c.elf', 'c.elf Err(KernelMemory)', 'starting g.elf', *STARTED], 15)

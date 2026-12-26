@@ -31,7 +31,7 @@ questions. Read it before running anything. [HISTORY.md](HISTORY.md) tells how e
 | Keys | seven, on one resistor ladder |
 | Also | two image sensors, thermal printer, speaker, microphone, SD card slot, USB |
 
-**[Hardware reference](docs/hardware/README.md)**: the chip, its registers, the camera's parts and pins, and how each fact is known.
+**[Hardware reference](docs/hardware/README.md)** ([on the web](https://code.jonathanperret.net/vision-print-cam/hardware/), with a search): the chip, its registers, the camera's parts and pins, and how each fact is known.
 
 It is a close relative of two cameras that already have an SDK and a DOOM port, which this work began from:
 

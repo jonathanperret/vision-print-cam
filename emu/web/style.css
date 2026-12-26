@@ -41,6 +41,8 @@ canvas {
 #stats { font-variant-numeric: tabular-nums; color: var(--dim); }
 button { font: inherit; }
 .bar button, .bar select, .overlay button { padding: 5px 12px; border-radius: 6px; border: 1px solid #444a55; background: #23262c; color: var(--text); cursor: pointer; }
+.more { margin: 10px 2px; color: var(--dim); }
+.more a { color: var(--text); }
 details { margin: 6px 2px; color: var(--dim); }
 details a { color: var(--text); }
 summary { cursor: pointer; }

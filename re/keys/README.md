@@ -70,8 +70,10 @@ Sunday Drive ([`rust-sdk/drive`](../../rust-sdk/drive)) goes with UP, brakes wit
 
 ## Another camera
 
-Its resistors differ a little, and beside UP a few counts decide. `rust-sdk/keycal` measures the camera at hand and leaves `/KEYS.CFG` on its card;
-the games read it (`apx::multikeys::calibration`), and the decoder places its limits around its values. The values above are the first camera's (2026-12-23). The second (2026-12-25): UP 133, UP with M 126, UP with BACK 118, the others within 2 counts.
+Its resistors differ a little, and beside UP a few counts decide. "Calibrate keys" in the camera application's settings measures the camera at hand and leaves `/KEYS.CFG` on its card;
+the games read it (`apx::multikeys::calibration`), and the decoder places its limits around its values. The values above are the first camera's (2026-12-23). The second (2026-12-25): UP 133, UP with M 126, UP with BACK 118, UP with PRINT 127.8 (127 to 129), the others within 2 counts; about 145 readings each, which hardly move.
+UP with PRINT is 2 counts from UP with M, and UP with DOWN 2 below UP alone: each is kept only if the sums of four readings, which the decoder looks at, stay a count apart. The file belongs
+to the camera but is on the card: a card moved to another camera brings the wrong calibration along. Programs that read one key at a time do not need it: they allow 29 counts.
 
 ## The decoder
 

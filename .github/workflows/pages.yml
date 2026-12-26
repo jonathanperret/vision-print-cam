@@ -2,7 +2,7 @@
 # https://code.jonathanperret.net/vision-print-cam/ . Nothing here talks to USB or to a camera.
 #
 # Everything comes from this repository: the WebAssembly module is built here; the page files, the programs (.elf files,
-# listed in emu/copy-assets.sh), the flash dump and the camera picture are committed. The file list and the text at the bottom of the page are in emu/assemble-site.sh.
+# listed in emu/copy-assets.sh), the flash dump and the camera picture are committed. The hardware reference (hardware/) is made from docs/hardware by docs/web/build.py. The file list and the text at the bottom of the page are in emu/assemble-site.sh.
 name: Web page
 
 on:
@@ -39,7 +39,9 @@ jobs:
       - name: Assemble the site
         run: |
           mkdir "$RUNNER_TEMP/site"
-          emu/assemble-site.sh "$RUNNER_TEMP/site"
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/pip" install -q -r docs/web/requirements.txt
+          PYTHON="$RUNNER_TEMP/python/bin/python" emu/assemble-site.sh "$RUNNER_TEMP/site"
 
       - uses: actions/upload-pages-artifact@v5
         with:

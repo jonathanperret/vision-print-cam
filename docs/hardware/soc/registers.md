@@ -119,10 +119,10 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 
 | Register | What | Seen | Used by | Known |
 |---|---|---|---|---|
-| `8900`, `8910`, `8920` | **Control**: 0 on, 1 done, 3 written 1 acknowledges | – | R rw, S rw | F, M · [romread](../../../rust-sdk/romread) |
-| `8904`, `8914`, `8924` | Source address | – | R w, S w | F, M · [romread](../../../rust-sdk/romread) |
-| `8908`, `8918`, `8928` | Destination address | – | R w, S w | F, M · [romread](../../../rust-sdk/romread) |
-| `890c`, `891c`, `892c` | Length in bytes less one; **starts the copy** | – | R w, S w | F, M · [romread](../../../rust-sdk/romread) |
+| `8900`, `8910`, `8920` | **Control**: 0 on, 1 done, 3 written 1 acknowledges | – | R rw, S rw | F, M · [cpu.md](../../../re/cpu.md) |
+| `8904`, `8914`, `8924` | Source address | – | R w, S w | F, M · [cpu.md](../../../re/cpu.md) |
+| `8908`, `8918`, `8928` | Destination address | – | R w, S w | F, M · [cpu.md](../../../re/cpu.md) |
+| `890c`, `891c`, `892c` | Length in bytes less one; **starts the copy** | – | R w, S w | F, M · [cpu.md](../../../re/cpu.md) |
 
 ## Time stamp block and rotation engine (`0x8980`–`0x89a8`)
 
@@ -232,7 +232,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `9254` | DMA: words less one | – | R w, S w, P w | F, M · [flash.rs](../../../rust-sdk/jt5295/src/flash.rs) |
 | `9258` | DMA: address in RAM | – | R w, S w, P w | F, M · [flash.rs](../../../rust-sdk/jt5295/src/flash.rs) |
 | `925c` | DMA: `06000000` written before each transfer | – | R w, S w, P w | F, ? · [flash.rs](../../../rust-sdk/jt5295/src/flash.rs) |
-| `9260` | Written `0000ffff` at the set-up | – | R rw, S w, P w | F, ? · [flash.rs](../../../rust-sdk/jt5295/src/flash.rs) |
+| `9260` | 16-bit check value (a CRC, I) of what the flash sends while bit 4 of `9000` is set; `ffff` to start (`0x103b34`, compared at `0x1006e8`) | – | R rw, S w, P w | F, ? · [flash.rs](../../../rust-sdk/jt5295/src/flash.rs) |
 | `9264` | **Key feedback**: the polynomial of the sequence that changes what is read | – | R w, S w, P w | M · [bootrom-hidden.md](../../../re/bootrom-hidden.md) |
 | `9268` | **Key state**: moves on with each word or byte while bit 5 of `0x9000` is set; 0 changes nothing | – | R rw, S w, P w | M · [bootrom-hidden.md](../../../re/bootrom-hidden.md) |
 | `926c`, `9270` | Written `0fffffff` at the set-up | – | R w, S w, P w | F, ? · [flash.rs](../../../rust-sdk/jt5295/src/flash.rs) |
