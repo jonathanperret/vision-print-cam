@@ -66,8 +66,8 @@ You need [rustup](https://rustup.rs), with its usual stable Rust, for the emulat
 (`rust-sdk/rust-toolchain.toml`): rustup downloads it by itself the first time (1.5 GB on disk) and uses it in `rust-sdk/` only. A `cargo` that is not
 rustup's, such as a Linux distribution's package, does not.
 
-The programs also need our compiler back end, which is published for macOS on Apple Silicon only, where it needs Homebrew's `gmp mpfr libmpc isl zstd`.
-On Linux, build it first ([below](#on-linux)).
+The programs also need our compiler back end, which `cargo vpc setup` downloads: it is published for macOS on Apple Silicon, where it needs
+Homebrew's `gmp mpfr libmpc isl zstd`, and for Linux on x86-64 and arm64 ([below](#on-linux)).
 
 ```sh
 git clone https://github.com/jonathanperret/vision-print-cam && cd vision-print-cam
@@ -87,12 +87,21 @@ A build goes to `build/` in the program's folder, which Git ignores. One program
 
 ### On Linux
 
-The release that `cargo vpc setup` downloads from has no archive for Linux: there it only checks a compiler that is already in place. [The workflow](.github/workflows/rust-toolchain.yml) builds one for x86-64 and one for arm64 (on Ubuntu 22.04, for glibc 2.35 or newer), and `cargo vpc setup` downloads the one for your system from a release that has it; the libraries it needs are `libgmp10 libmpfr6 libmpc3 libisl23 libzstd1`. Until then, or on another system, build it from its sources (tried on Ubuntu 24.04, x86-64), from the repository's folder:
+`cargo vpc setup` downloads the compiler for x86-64 and arm64 (tried on Ubuntu 24.04, x86-64). It was built on Ubuntu 22.04, so it needs glibc 2.35 or newer, and these libraries:
+
+```sh
+sudo apt-get install libgmp10 libmpfr6 libmpc3 libisl23 libzstd1
+cargo vpc setup
+(cd emu && cargo build --release -p vpcemu)               # the emulator
+cargo vpc run demo
+```
+
+On another system, or to build it yourself from its sources (tried on Ubuntu 24.04, x86-64), from the repository's folder:
 
 ```sh
 sudo apt-get update && sudo apt-get install git build-essential perl bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev
 tools/build-toolchain.sh ~/vpc-toolchain                  # any folder outside the repository; 12 minutes with 4 cores
-mv ~/vpc-toolchain/out rust-sdk/toolchain                 # where `cargo vpc` looks for it (1.8 GB)
+mv ~/vpc-toolchain/out rust-sdk/toolchain                 # where `cargo vpc` looks for it (0.2 GB)
 (cd emu && cargo build --release -p vpcemu)               # the emulator
 cargo vpc run demo
 ```

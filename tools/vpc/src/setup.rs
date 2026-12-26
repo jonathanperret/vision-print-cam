@@ -3,7 +3,7 @@ use crate::{Result, paths, sha256};
 use std::path::Path;
 use std::process::Command;
 
-const RELEASE: &str = "https://github.com/jonathanperret/vision-print-cam/releases/download/toolchain-20261221-c2d557d";
+const RELEASE: &str = "https://github.com/jonathanperret/vision-print-cam/releases/download/toolchain-20261226-ae42a93";
 /// The systems a release of .github/workflows/rust-toolchain.yml has an archive for, as it names them.
 const SYSTEM: Option<&str> = if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
     Some("macos-arm64")

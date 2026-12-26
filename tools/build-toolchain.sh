@@ -100,6 +100,10 @@ backend() {
 # The licences travel with the binaries, and a note says where the source is ($SOURCES, or this repository's scripts).
 package() {
     rm -rf "$OUT/LICENSES"; cp -R "$LICENSES" "$OUT/LICENSES"
+    # On Linux GCC's programs carry their debugging data, nine tenths of their size; on macOS it stays in the build's object files.
+    if [ "$(uname -s)" = Linux ]; then
+        find "$OUT/bin" "$OUT/gcc-install" "$OUT/rustc_codegen_gcc" -type f \( -perm -u+x -o -name '*.so*' \) -exec strip --strip-debug {} \; 2> /dev/null || true
+    fi
     cat > "$OUT/SOURCES.txt" <<END
 These binaries are covered by the licences in LICENSES/: binutils, GCC and libgccjit, GNU GPL version 3 or later; rustc_codegen_gcc, MIT or
 Apache 2.0. Their complete corresponding source: ${SOURCES:-$FROM/vision-print-cam}
