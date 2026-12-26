@@ -28,7 +28,7 @@ Read only what your task needs. The first three need nothing more of this reposi
 
 | Task | Read |
 |---|---|
-| Write code for the hardware, from its description | The hardware reference, [docs/hardware](docs/hardware/README.md): chip, registers, board, pins, each fact with how it is known. `soc/programs.md` there builds and loads a first program |
+| Write code for the hardware, from its description | The hardware reference, [docs/hardware](docs/hardware/README.md): chip, registers, board, pins, each fact with how it is known. |
 | Run a program without a camera | The emulator: [emu/README.md](emu/README.md). `vpcemu FILE.elf`; `images/demo.elf` is ready built |
 | Write a program in Rust with our library | [tools/vpc/README.md](tools/vpc/README.md) (`cargo vpc` builds, checks and launches); copy `rust-sdk/example`; the library is `rust-sdk/apx` |
 | Launch, test or install on the real camera | [docs/agents/camera.md](docs/agents/camera.md) |

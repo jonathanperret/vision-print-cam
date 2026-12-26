@@ -7,7 +7,6 @@ For a session that analyses the stock firmware or the hardware, or changes what 
 - **The hardware reference (`docs/hardware/`) and the emulator are updated together** (owner): a hardware fact learned or corrected goes into both in the same piece of work,
   the emulator with a test of it; if it cannot be modelled, `emu/README.md` says so. **The reference is not a journal**: it holds only the latest state of the knowledge, so replace what was wrong or
   open instead of adding to it, with no dates, attempts or "before". How a fact was found goes in `re/`.
-- **The reference stands on its own** (owner): it names no program, driver or tool of ours and no place in the stock firmware, and assumes nothing of what is in the flash; the BootROM, which cannot change, is the one exception, and is described on its own. Nothing in `re/` is required reading: sources go in the "Sources" line at the foot of a page, and what each page was read from in `re/reference-sources.md`.
 - **The stock firmware is the reference** for how a peripheral is driven, before the notes in `re/soc/`, which are partly guesses (owner).
 - `dumps/stock-flash.bin` is public on the owner's decision; its 38 JPEGs are firmware artwork. A dump taken after photos were
   stored on the flash may hold them: look before committing a new one.
@@ -21,7 +20,7 @@ For a session that analyses the stock firmware or the hardware, or changes what 
 | `docs/web/` | Makes the web pages of the hardware reference (`build.py`), published with the emulator's page under `hardware/`; a dead link in `docs/hardware` stops it |
 | `dumps/` | `stock-flash.bin` (the restore image, sha256 `10a80f9b…987c`; original in `~/Backups/print-camera-211646/`) and `bootrom.bin` |
 | **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. |
-| `re/stock-flash.md`, `re/bootstrap.md`, `re/stock-routines.md` | The stock firmware: the map of its flash, its bootstrap read in full, the addresses of its routines |
+| `re/stock-routines.md` | The stock firmware: where it is in the flash, the addresses of its routines |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
 | `re/soc/` | matu6968's notes on the SoC, from two other cameras |
 | `re/flash-id.md` | The stock firmware does not check the flash chip's ID |
