@@ -26,7 +26,7 @@ Our programs were built on the SDK, in C, until 2026-12-24; Rust drivers written
 notes are in `re/soc/`. Two files of the third are copied in `tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule.
 Our board, `vision-211646`, lives on a branch of that name in forks of
 [the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (no longer used) and of
-[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad) (there now branch `original-wad`: the game in C, on our Rust drivers; not a submodule: `doom/image/` holds the built image and rebuilds it).
+[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/doom1-wad) (there now branch `doom1-wad`, whose history has the earlier ones: the game in C, on our Rust drivers; not a submodule: `doom/image/` holds the built image and rebuilds it).
 
 (The first emulator, in C, was retired on
 2026-12-21; it is in the Git history.)
