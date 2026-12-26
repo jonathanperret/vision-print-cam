@@ -350,6 +350,9 @@ impl Display {
     /// screen (even, 224 at most), and their pitch. Column x is line 319 - x, from `rows.start` down; its chroma is line 159 - x / 2. There are two sets, so
     /// that one is drawn while the other is sent. The rest of the screen stays as it is. `None` if the screen did not start or stays busy.
     pub fn planes_turned(&mut self, rows: core::ops::Range<usize>) -> Option<(&'static mut [u8], &'static mut [u8], usize)> {
+        if rows.len() > MOST_ROWS {
+            return None;
+        }
         let pitch = (rows.len() + 31) & !31;
         let (luma, chroma) = self.next_turned(&rows)?.split_at_mut(pitch * WIDTH);
         Some((luma, &mut chroma[..pitch * WIDTH / 2], pitch))
@@ -357,7 +360,7 @@ impl Display {
 
     /// The set of [`Last::TurnedRows`] that is not being sent.
     fn next_turned(&mut self, rows: &core::ops::Range<usize>) -> Option<&'static mut [u8]> {
-        if !self.ready || rows.is_empty() || rows.end > HEIGHT || (rows.start | rows.end) & 1 != 0 || rows.len() > MOST_ROWS {
+        if !self.ready || rows.is_empty() || rows.end > HEIGHT || (rows.start | rows.end) & 1 != 0 {
             return None;
         }
         if !matches!(self.last, Last::TurnedRows) && !wait_idle() {
@@ -371,7 +374,7 @@ impl Display {
     }
 
     /// As [`planes_turned`](Self::planes_turned), for a picture of colour numbers, a byte a pixel, which the screen's hardware looks up in a palette:
-    /// every pixel has its own colour, and there is a third less to write. `rows`: a multiple of 4 of them. Column x is line 319 - x, from `rows.start`
+    /// every pixel has its own colour, and there is a third less to write. `rows`: a multiple of 4 of them, all 240 if wanted. Column x is line 319 - x, from `rows.start`
     /// down, `rows.len()` bytes a line. **No byte whose place in its line is 3, 7, 11.. may be 255** ([`lcd::send_colours_untorn`]).
     pub fn colours_turned(&mut self, rows: core::ops::Range<usize>) -> Option<&'static mut [u8]> {
         if rows.len() % 4 != 0 {
@@ -395,7 +398,7 @@ impl Display {
 
     fn send_turned(&mut self, rows: core::ops::Range<usize>, palette: Option<&'static [u32; 256]>) -> bool {
         let pitch = (rows.len() + 31) & !31;
-        if !matches!(self.last, Last::TurnedRows) || pitch > MOST_ROWS {
+        if !matches!(self.last, Last::TurnedRows) || (palette.is_none() && rows.len() > MOST_ROWS) {
             return false;
         }
         let t1 = Instant::now();
@@ -779,6 +782,8 @@ const PANEL_PITCH: usize = 256;
 const MOST_ROWS: usize = 224;
 const TURNED_SET: usize = MOST_ROWS * WIDTH * 3 / 2;
 const _: () = assert!(2 * TURNED_SET <= size_of::<Planes>() && TURNED_SET % 32 == 0);
+/// A picture of [`Display::colours_turned`] may have every row.
+const _: () = assert!(WIDTH * HEIGHT <= TURNED_SET);
 
 #[repr(C, align(32))]
 struct Panel {

@@ -6,7 +6,7 @@
 //!   computer that falls silent leaves nothing held. [`crate::Keys::held`], `info` and `ladder` (so [`crate::multikeys::HeldKeys`] too) see it.
 //!   Code that reads the keys' driver itself does not, nor does [`crate::multikeys::Reader`].
 //! - The picture is the program's own buffer, the one the screen was sent: nothing is copied and no memory taken until the computer
-//!   asks; then 115 KB of heap until it has fetched them. Nothing here touches the panel.
+//!   asks; then 115 KB of heap (78 KB if it is of colour numbers) until it has fetched them. Nothing here touches the panel.
 //! - The requests: KEYS (32; address = keys, bit n = key n of `Key::ALL`; length = for how many ms, 0 lets go), SHOT (33; takes a picture of the
 //!   screen: answers 0 ask again, 1 ready, 2 none, 3 no memory) and PIXELS (34; address = from which byte of its NV21).
 use crate::keys::{Key, KeyEvent};
@@ -20,6 +20,8 @@ const W: usize = 320;
 const H: usize = 240;
 /// NV21 of the screen.
 const PICTURE_BYTES: usize = W * H * 3 / 2;
+/// A picture of colour numbers takes less: the 320 x 240 numbers, Y, U and V of each of the 256, and the first and last row that were sent.
+const NUMBERS_BYTES: usize = W * H + 256 * 3 + 2;
 const MOST_MS: u32 = 10_000;
 const QUEUE: usize = 32;
 
@@ -36,6 +38,7 @@ struct State {
     palette: Option<&'static [u32; 256]>,
     writing: bool,
     wanted: bool,
+    /// NV21, or what [`NUMBERS_BYTES`] says: its length tells which.
     picture: Vec<u8>,
     /// What the program takes the keys to read.
     calibration: Calibration,
@@ -202,11 +205,13 @@ fn ask_picture() -> Asked {
     if s.screen.is_none() {
         return Asked::Nothing;
     }
-    if s.picture.len() != PICTURE_BYTES {
-        if s.picture.try_reserve_exact(PICTURE_BYTES).is_err() {
+    let bytes = bytes(s);
+    if s.picture.len() != bytes {
+        s.picture = Vec::new();
+        if s.picture.try_reserve_exact(bytes).is_err() {
             return Asked::NoMemory;
         }
-        s.picture.resize(PICTURE_BYTES, 0);
+        s.picture.resize(bytes, 0);
         s.wanted = true;
     }
     if s.wanted && !s.writing {
@@ -215,10 +220,30 @@ fn ask_picture() -> Asked {
     if s.wanted { Asked::Later } else { Asked::Ready }
 }
 
+/// What a picture of the screen as it is now takes.
+fn bytes(s: &State) -> usize {
+    if s.palette.is_some() { NUMBERS_BYTES } else { PICTURE_BYTES }
+}
+
 fn copy(s: &mut State) {
-    s.wanted = false;
     let Some((luma, chroma, pitch, turned, (from, to))) = s.screen else { return };
-    if s.picture.len() != PICTURE_BYTES {
+    if s.picture.len() != bytes(s) {
+        return; // a picture of the other kind came: ask_picture makes room for it
+    }
+    s.wanted = false;
+    if let Some(palette) = s.palette {
+        let (numbers, tail) = s.picture.split_at_mut(W * H);
+        for (y, row) in numbers.as_chunks_mut::<W>().0[from..to].iter_mut().enumerate() {
+            for (x, out) in row.iter_mut().enumerate() {
+                // SAFETY: the picture noted by the display, static and of this size.
+                *out = unsafe { *luma.add((W - 1 - x) * pitch + y) };
+            }
+        }
+        for (out, c) in tail.as_chunks_mut::<3>().0.iter_mut().zip(palette) {
+            let (r, g, b) = ((c >> 11 & 31) * 255 / 31, (c >> 5 & 63) * 255 / 63, (c & 31) * 255 / 31);
+            *out = crate::display::Rgb::new(r as u8, g as u8, b as u8).yuv().into();
+        }
+        tail[256 * 3..].copy_from_slice(&[from as u8, to as u8]);
         return;
     }
     let (y_out, c_out) = s.picture.split_at_mut(W * H);
@@ -227,20 +252,6 @@ fn copy(s: &mut State) {
         if turned {
             y_out.fill(0);
             c_out.fill(128);
-        }
-        if let Some(palette) = s.palette {
-            for y in from..to {
-                for x in 0..W {
-                    let c = palette[*luma.add((W - 1 - x) * pitch + y - from) as usize];
-                    let (r, g, b) = ((c >> 11 & 31) * 255 / 31, (c >> 5 & 63) * 255 / 63, (c & 31) * 255 / 31);
-                    let (l, u, v) = crate::display::Rgb::new(r as u8, g as u8, b as u8).yuv();
-                    y_out[y * W + x] = l;
-                    if (x | y) & 1 == 0 {
-                        c_out[y / 2 * W + x..][..2].copy_from_slice(&[v, u]);
-                    }
-                }
-            }
-        } else if turned {
             for (y, row) in y_out.as_chunks_mut::<W>().0[from..to].iter_mut().enumerate() {
                 for (x, out) in row.iter_mut().enumerate() {
                     *out = *luma.add((W - 1 - x) * pitch + y);
@@ -263,15 +274,33 @@ fn copy(s: &mut State) {
     }
 }
 
+/// Byte `at` of the NV21 of a picture of colour numbers ([`NUMBERS_BYTES`]).
+fn nv21(picture: &[u8], at: usize) -> u8 {
+    let (numbers, tail) = picture.split_at(W * H);
+    // A byte of chroma is that of the first pixel of its 2 x 2: V in the even columns, U in the odd ones.
+    let (y, x, part) = if at < W * H { (at / W, at % W, 0) } else { ((at - W * H) / W * 2, at % W & !1, 2 - (at & 1)) };
+    if (tail[256 * 3] as usize..tail[256 * 3 + 1] as usize).contains(&y) {
+        tail[numbers[y * W + x] as usize * 3 + part]
+    } else {
+        [0, 128, 128][part]
+    }
+}
+
 /// Bytes of the picture taken, from `at`; the memory is given back with the last of them.
 fn picture(at: usize, out: &mut [u8]) -> usize {
     let s = state();
-    if s.wanted || at >= s.picture.len() {
+    if s.wanted || s.picture.is_empty() || at >= PICTURE_BYTES {
         return 0;
     }
-    let n = out.len().min(s.picture.len() - at);
-    out[..n].copy_from_slice(&s.picture[at..at + n]);
-    if at + n == s.picture.len() {
+    let n = out.len().min(PICTURE_BYTES - at);
+    if s.picture.len() == PICTURE_BYTES {
+        out[..n].copy_from_slice(&s.picture[at..at + n]);
+    } else {
+        for (i, o) in out[..n].iter_mut().enumerate() {
+            *o = nv21(&s.picture, at + i);
+        }
+    }
+    if at + n == PICTURE_BYTES {
         s.picture = Vec::new();
     }
     n

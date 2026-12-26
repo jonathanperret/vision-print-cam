@@ -41,7 +41,7 @@ int platform_screen_send(void);
  * more. These planes and those above share their memory: neither keeps a picture when the other kind is asked for. */
 size_t platform_screen_planes_turned(size_t from, size_t rows, uint8_t **luma, uint8_t **chroma);
 int platform_screen_send_turned(size_t from, size_t rows);
-/* The same with colour numbers in place of NV21: a byte a pixel, `rows` bytes (a multiple of 4) from a line to the next, looked up by the screen's hardware
+/* The same with colour numbers in place of NV21: a byte a pixel, `rows` bytes (a multiple of 4, 240 at most) from a line to the next, looked up by the screen's hardware
  * in `palette`. Every pixel has its own colour, and there is less to write. A byte at place 3, 7, 11.. of its line must not be 255: the hardware would take it
  * for a run of equal pixels. The palette counts from the picture it is sent with; it stays where it is as long as the program runs, and can be written at any
  * time. platform_screen_colours_turned returns the picture to draw in, or 0. */
