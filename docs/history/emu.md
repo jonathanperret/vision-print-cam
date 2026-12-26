@@ -120,3 +120,5 @@ The lines as they were until 2026-12-26:
 
 Until 2026-12-26 it was compiled into the emulator, as a table in `emu/core/src/hidden.rs`. The same 256 words are now in `dumps/bootrom-hidden.bin`. Both it and
 `dumps/bootrom.bin`, until then a file read at each start, are built into the emulator from there; the programs of the web page, which had no BootROM, have it too. The stock firmware's first 5 seconds and a start with no flash came out the same with both (same `--trace` hashes).
+
+`mkcodelaunch.py` and `mkavi.py` were in `re/video/` until the same day, and are in `tools/` since the emulator uses nothing from `re/`.
