@@ -7,6 +7,7 @@ are in [AGENTS.md](../../AGENTS.md), and the hardware is described in [docs/hard
 | File | What |
 |---|---|
 | [HISTORY.md](HISTORY.md) | The whole project up to 2026-12-23 |
+| [AGENTS-2026-12-26.md](AGENTS-2026-12-26.md) | AGENTS.md with its dates and builds: which program ran on the camera, and when |
 | [rust/REPORT.md](rust/REPORT.md), [NOTES.md](rust/NOTES.md), [PURE-RUST.md](rust/PURE-RUST.md) | The study of Rust on this processor (2026-12-20), and of doing without C |
 | [camera-tests.md](camera-tests.md) | The tests run on the camera, and their results |
 | [emu.md](emu.md) | The emulator: its origin, and the comparisons with the C one |
