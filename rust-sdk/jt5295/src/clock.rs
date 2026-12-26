@@ -67,20 +67,10 @@ pub(crate) fn start() -> bool {
         Pll::Other => false,
     }
 }
-/// The 32768 Hz counter's control. The BootROM leaves 0x701 when it starts the flash, and the register takes a write only some time after
-/// power-on: written until it reads back.
+/// The 32768 Hz counter runs. Its control reads 0x701 as the flash's bootstrap wrote it and 0x721 later: bit 5 comes by itself, some half a second
+/// after a power-on, and does not follow what is written (re/flash-replacement.md). Not waited for: the bootstrap has seen the counter count.
 fn counter_on() -> bool {
-    for _ in 0..768 {
-        match spr::read(0x9800) {
-            0x721 => return true,
-            0x701 => spr::write(0x9800, 0x721),
-            _ => return false,
-        }
-        let start = spr::read(0x9804);
-        while spr::read(0x9800) != 0x721 && spr::read(0x9804).wrapping_sub(start) & 0x3fff < 131 {}
-        crate::watchdog::poll();
-    }
-    spr::read(0x9800) == 0x721
+    matches!(spr::read(0x9800), 0x701 | 0x721)
 }
 /// Back to 96 MHz, for the BootROM and for the launcher. False if the clock is not as we set it.
 pub fn restore() -> bool {

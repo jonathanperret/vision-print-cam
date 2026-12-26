@@ -160,7 +160,14 @@ timer gives 144.0 MHz on PLL1.
 
 The first two make the 0.36 s before the blue light. The ROM reads twice as fast as one line at 6 MHz would. The flash's divider, header byte `0x40` ([dividers.s](boot-timing/dividers.s)), CRC of what came:
 5 as now, 9 sectors slow 187 ms, 226 fast 77 ms; **1, 63 and 26 ms, the same CRCs**; 0, 32 and 13 ms, **wrong CRCs** both times. From 5 to 1 is one bit cleared.
-Not explained: 994 to 226 sectors should have gained 263 ms, and the films show 20 ms. The first film fits these figures, the second is 0.26 s longer than they give.
+
+**Where the other quarter of a second with the blue light went: our own start waited for bit 5 of timer 0's control.** Filmed on 2026-12-27 beside a millisecond counter, seven power-ons from the flash: light on
+for 0.505 to 0.510 s, then 0.255 to 0.272 s to the screen. The steps above give some 0.25 s for the light, and the films before and after the change from 994 to 226 sectors have the same length, so something ends
+at a set time after the power-on, whatever was loaded. `clock::start` wrote `721` to `0x9800` until it read back. On a camera that is running ([control.s](boot-timing/control.s), from the RAM) the control reads
+`721` straight after the bootstrap's own writes of `700` and `701`: **bit 5 does not follow what is written, it is the chip's** (M). That it comes up late after a power-on is **inferred**: no program has looked at it
+then. The counter counts at the right rate without it (the ring of the installed starter fills in the 0.73 s it should). `clock::start` now takes `701` as well. The emulator holds the bit back for 0.48 s after a
+power-on, a length chosen to fit the film: the installed starter then lights the screen 0.25 s later than the new one. Clearing bit 24 of `0x8848` for a second does not stop the crystal, so a cold one
+cannot be had from the RAM; the proof is the next start from the flash with the new starter.
 
 ### The settings in the flash
 
