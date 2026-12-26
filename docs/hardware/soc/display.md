@@ -10,7 +10,7 @@ There are no tiles, sprites nor scroll registers, and no palette for the main pi
 
 ## From picture to panel
 
-**Main picture**: NV21, that is one byte of brightness a pixel, then for each 2 x 2 pixels one byte V and one byte U, in a plane of its own. Widths and heights are even; both planes and the bytes from line to line are multiples of 32. The stock driver has no field for another format (F), and none of the bits 4, 5, 6, 11, 12, 19 and 21 of `0xc818` gives one (M). With `0xc81c` = 0 instead of `707` the colours are gone (M): their strength? (I)
+**Main picture**: NV21, that is one byte of brightness a pixel, then for each 2 x 2 pixels one byte V and one byte U, in a plane of its own. Widths and heights are even; both planes and the bytes from line to line are multiples of 32. The stock driver has no field for another format (F), and none of the bits 4, 5, 6, 11, 12, 19 and 21 of `0xc818` gives one (M). With `0xc81c` = 0 instead of `707` the colours are gone (M): their strength? The stock firmware shows its pages without writing it (F), so it is not 0 after a reset (I).
 
 Sending a frame, engines idle (M):
 
@@ -91,8 +91,17 @@ What a tear-free picture needs, with neither the CPU nor a second buffer. Seen w
 | `c818` | `52481` | the usual `52081`, order 4 |
 | `a840`, `a844`, `a848`, `a84c`, `a854` | 240, 320, 239, 319, `257ff` | what goes out |
 
-The rest as in the [table above](#from-picture-to-panel). With all three sizes as in memory only 240 of the 320 lines come, in wrong colours; with all three turned, stripes (M). **It slows the CPU's work on the memory down**: read across its lines, the picture keeps the RAM busy. While one goes out, turning 320 x 240 colour numbers into NV21 takes 12.5 ms in place of 8.4, and a game that sends every picture this way
+It keeps up while the CPU reads, writes or copies the RAM as fast as it can (M, 30 pictures, no error). The rest as in the [table above](#from-picture-to-panel). With all three sizes as in memory only 240 of the 320 lines come, in wrong colours; with all three turned, stripes (M). **It slows the CPU's work on the memory down**: read across its lines, the picture keeps the RAM busy. While one goes out, turning 320 x 240 colour numbers into NV21 takes 12.5 ms in place of 8.4, and a game that sends every picture this way
 went from 29 to 24.5 pictures a second (M, 2026-12-26, a buffer of 320 bytes a line at a multiple of 32; the picture itself was whole). With the [rotation engine](copy.md#rotation-engine) first, then order 0, the 8.4 ms stay and the game makes 27.5: that is what `Display::present` does.
+
+What each way of sending takes from the CPU, in 512-byte pieces of work on the RAM a second while pictures go out one after the other (M, 2026-12-26, [log](../../../re/compositor/camera-2026-12-26-costs.log)):
+
+| Going out | Reads | Writes | Copies | Multiplications, no memory |
+|---|---|---|---|---|
+| nothing | 66 700 | 52 800 | 32 100 | 59 400 |
+| NV21, order 0, landscape or already turned | −2.5 % | −3 % | −3 % | 0 |
+| NV21, order 4 | **−40 %** | **−40 %** | **−40 %** | 0 |
+| an overlay of the whole screen, alone | −1 % | −1.3 % | −1.7 % | 0 |
 
 **Overlays**: two (F). One byte a pixel, with a palette each.
 
@@ -105,7 +114,7 @@ went from 29 to 24.5 pictures a second (M, 2026-12-26, a buffer of 320 bytes a l
 | A palette word | RGB565 in the low half; byte 2: how opaque, 0 clear to 31 | F M |
 | Packed data | runs, as the [block at `0xd000`](copy.md#block-at-0xd000) writes them. A byte `ff` in the last place of a word marks a run, so colour 255 is not to be used there. The compositor unpacks them by itself, in any overlay | F M |
 | Options `0xc85c` | per overlay 16 bits, `2f` of them used; always 0 in the firmware. With `20` the overlay does not show; `08` and `0f` change nothing that we saw | F M, ? |
-| Alone, without the main picture | bit 0 of `0xc818` off: the overlay on black. Seen at 72 x 56; at 320 x 240 the transfer ends as usual, but our picture was spoilt by a `ff` | M |
+| Alone, without the main picture | bit 0 of `0xc818` off: the overlay on black. Seen at 72 x 56, and over the **whole screen**, whole and upright: 320 x 240 landscape, and 240 x 320 in the panel's order after the rotation engine | M |
 | Time | none: a whole picture takes 11.8 ms with, without, or only an overlay | M |
 
 **Gamma**: three tables of 512 bytes at `0x50800`, `0x50a00`, `0x50c00` (red, green, blue by their order, I).

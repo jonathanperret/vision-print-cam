@@ -37,6 +37,21 @@ The twelve pages were photographed with a webcam, from a build with all colours 
 | 10 | rotation engine: whole and upright |
 | 11 | slanting stripes that repeat every 15 lines: an overlay 256 wide in 240, each line 16 pixels late. The rotation engine should be given 240 bytes a line; not tried |
 
+## The 8-bit overlay as a screen mode (2026-12-26)
+
+The question: would DOOM, which draws colour numbers, gain from sending them as an overlay? A new build, photographed again, log: [costs](compositor/camera-2026-12-26-costs.log).
+
+- Pages 6 and 11, with no byte `ff` in the last place of a word: **whole and upright**, landscape and through the rotation engine to 240 bytes a line, with no main picture. A square of colour 255 on page 11 shows its colour, but for every fourth line, which has that of 254.
+- Page 12, order 4: the overlay is not turned, as before.
+- Whole screens one after the other while the CPU works on the RAM: an overlay takes 1 to 2 % of the CPU's work, NV21 in order 0 takes 3 %, NV21 in order 4 takes 40 %. All last 387 ticks.
+- The turn of the bytes: 30 ticks, 32 with the CPU at work, which then gets less than a tenth of its usual work done: count it as 1 ms of the CPU's.
+- The palette, 256 words: 16 us. Writing a clean picture back from the cache: 70 us.
+- A game's view, 120 x 160 pairs of colour numbers to 320 x 216 dots in the panel's order, by a Rust copy of the loop of DOOM's port (`src/view.rs`), written back from the cache included: **5.9 ms as NV21, 0.74 ms as an overlay**; the program checks that both are the same picture.
+
+What DOOM would gain (**inferred**, not tried in the game): about 5 ms a picture. With the 20 to 35 pictures a second it was measured at, 28 to 50 ms each, that is a tenth to a sixth of the time: 22 to 42 a second, if nothing else sets the pace.
+Its colours would be those of its palette at every dot, not one for four dots, and a flash of the screen would be a new palette, 16 us. It needs no rotation engine, since it already writes in the panel's order. One colour number is lost, 255, in every fourth row; the loop measured writes 254 there.
+Its colour numbers for a whole view must be sent at 216 bytes a line, as wide as the view; widths of 72, 240 and 320 were seen, 216 was not. The driver has no such mode yet.
+
 ## Not done
 
-A whole-screen overlay with a good picture, and turned with 240 bytes a line. How the scaler is turned on. Order 4 under load, and from the tearing event.
+How the scaler is turned on. The options of an overlay.
