@@ -50,6 +50,7 @@ Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); two files 
 | Path | What |
 |---|---|
 | `tools/` | On the computer: `vpc/` builds, checks and runs the programs; `usb/` talks to the camera (RAM launcher, read-only dump, log of a running program); the script that builds the compiler |
+| `images/` | Programs already built, to run in the emulator or on the camera |
 | `emu/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
 | `rust-sdk/` | The programs in Rust: an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; Sunday Drive (`drive/`, a driving game in French); Windup Post (`windup/`, a game seen from above); and La Grande Pagaille (`pagaille/`, races in odd vehicles in French) |
 | `rust-sdk/launcher/` | Starting programs from the memory card, without a computer (run on the camera) |
@@ -80,6 +81,8 @@ The emulator opens no window: it prints the program's log and ends by itself aft
 `cargo vpc run demo --shot 4:demo.png` writes it as it is at 4 s, and `--seconds N` runs longer ([emu/README.md](emu/README.md) has the other
 options). To play with a program, use the [web page](https://code.jonathanperret.net/vision-print-cam/).
 
+A build goes to `build/` in the program's folder, which Git ignores. Programs already built, to run at once, are in [images/](images/README.md).
+
 [tools/vpc](tools/vpc/README.md) has the other commands. In a program's folder, `cargo build` and `cargo run` work too.
 
 ### On Linux
@@ -95,8 +98,6 @@ cargo vpc run demo
 ```
 
 What is left in `~/vpc-toolchain` (1 GB: logs, sources, an archive of the result) can then be deleted. The emulator alone needs only Rust, not this compiler.
-
-A build, on either system, replaces the program's `build/NAME.elf`, which is in Git, and its build ID may differ from the committed one's: `git checkout` brings that one back.
 
 **The stock firmware.** `dumps/stock-flash.bin` is this camera's 2 MiB flash as read over USB (see
 [dumps/README.md](dumps/README.md)). `cargo vpc camdump` reads your own camera's flash and BootROM into
@@ -121,7 +122,7 @@ The program also starts from the card: see
 The camera must be plugged in with a FAT32 memory card in it; without a card it only appears as a webcam.
 
 **Emulator.** In Rust, native and in a browser: [try it](https://code.jonathanperret.net/vision-print-cam/), or
-`cd emu && cargo build --release -p vpcemu`, then `target/release/vpcemu ../rust-sdk/demo/build/demo.elf --shot 3:demo.png`
+`cd emu && cargo build --release -p vpcemu`, then `target/release/vpcemu ../images/demo.elf --shot 3:demo.png`
 (DOOM needs a card: [emu/README.md](emu/README.md)). When an image drives the
 printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md).
 

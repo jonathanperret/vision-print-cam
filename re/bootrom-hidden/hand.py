@@ -42,7 +42,7 @@ def alive():
         except Exception: pass
 def launch(what):
     if queue('take', WHO, what).returncode: raise SystemExit('another session has the camera (tools/camqueue/camqueue.py)')
-    subprocess.run([M + '/.venv/bin/python', M + '/tools/ramlaunch.py', M + '/rust-sdk/romprobe/build/romprobe.elf'], capture_output=True, timeout=120)
+    subprocess.run([M + '/.venv/bin/python', M + '/tools/ramlaunch.py', M + '/images/romprobe.elf'], capture_output=True, timeout=120)
 LAST = [None]
 def start(what='ROM probe by hand'):
     """The probe program running and answering, whatever state the camera is in. With APPS/autostart.elf on the card the application starts it

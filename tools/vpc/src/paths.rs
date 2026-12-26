@@ -23,6 +23,10 @@ pub fn toolchain() -> PathBuf {
     std::env::var_os("VPC_TOOLCHAIN").map(PathBuf::from).unwrap_or_else(|| sdk().join("toolchain"))
 }
 pub const DYLIB: &str = if cfg!(target_os = "macos") { "dylib" } else { "so" };
+/// A program that is kept in Git (images/README.md).
+pub fn image(name: &str) -> PathBuf {
+    root().join("images").join(format!("{name}.elf"))
+}
 pub fn backend() -> PathBuf {
     toolchain().join("rustc_codegen_gcc/target/release").join(format!("librustc_codegen_gcc.{DYLIB}"))
 }

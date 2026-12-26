@@ -97,7 +97,7 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
 
 1. The owner starts the root broker once per work session: `cargo vpc broker` (asks for sudo). The other tools then run
    without sudo. It passes any SCSI command to those USB ids; it does not protect the flash.
-2. Unmount the card, then `cargo vpc launch DIR/build/NAME.elf` (`--dry-run` opens no USB).
+2. Unmount the card, then `cargo vpc launch FILE.elf`, a build (`DIR/build/NAME.elf`) or one of `images/` (`--dry-run` opens no USB).
    It uploads what is in the file and starts it, nothing else.
    It works from stock mode, from a running image of ours, or from the loader.
 3. `cargo vpc apxd`: `info`, `logs`, `follow`, `keys [seconds]`, `read ADDR LENGTH [FILE]` (memory, hex), `reboot`.
@@ -121,7 +121,8 @@ find a running image of ours (unexplained). USB trouble: end of [CAMERA-TESTS.md
 - **Everything on the camera is Rust, with no C and no Makefile** (owner), but the game of `doom/image/`, which is C on a Rust library (`rust-sdk/doom-platform`). `cargo vpc` builds, checks and launches: [tools/vpc/README.md](tools/vpc/README.md).
   A new program: copy `rust-sdk/example`. Drivers are polled by `apx::service()`; the one interrupt is timer 2's, which starts a picture at its moment (`jt5295/src/lcd.rs`, `starter`; never while a print runs, which waits for the screen first); what a driver must have called regularly it registers
   itself (`jt5295/src/service.rs`).
-- Programs are **stripped ELF files, `build/NAME.elf`**, made from the linker's output by
+- Programs are **stripped ELF files, `NAME.elf`**: a build is in the program's `build/`, which Git ignores; those kept in Git are in `images/`, and get there
+  by `cargo vpc publish NAME` only (those that write the flash are not kept). They are made from the linker's output by
   `tools/vpc/src/program.rs`, which describes the format (`tools/program_file.py` still does it for the video clip). It is the only form programs are launched and kept in Git in. The linker's own output,
   with symbols, is `build/...-linked.elf`, a build product left out of Git (`.gitignore`). Source paths in our files are fine (owner); GitHub's checks build `devices` from
   source to have it. Our names are in small letters (owner), but any case must work wherever a name is read. List:

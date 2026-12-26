@@ -213,7 +213,7 @@ the same in effect (`l.ori` for `l.addi`, `l.lws` for `l.lwz`, operands exchange
 
 ## Files
 
-- `rust-sdk/romprobe/`: the program on the camera. `build/romprobe.elf` is the build that was used (`385cb75c8b13fb09`).
+- `rust-sdk/romprobe/`: the program on the camera. `images/romprobe.elf` is the build that was used (`385cb75c8b13fb09`).
 - `tools/romprobe.py`: the computer's side of one probe.
 - `bootrom-hidden/`: `sweep.py` (a pass over a range, with the self-test, the restarts and the request to the owner when the camera is
   frozen), `relaunch.sh` (starts `APPS/00probe.elf` from the application's list by keys over USB, because the hand-over to the USB loader

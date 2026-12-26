@@ -293,8 +293,8 @@ mod tests {
     #[test]
     fn same_files() {
         let mut seen = 0;
-        for name in ["example/build/hello", "demo/build/demo", "drive/build/drive", "launcher/build/launcher"] {
-            let file = paths::read(&paths::sdk().join(format!("{name}.elf"))).unwrap();
+        for name in ["hello", "demo", "drive", "launcher"] {
+            let file = paths::read(&paths::image(name)).unwrap();
             let program = Program::parse(&file).unwrap();
             assert!(program.file().unwrap() == file, "{name}");
             seen += program.picture.is_some() as u32;
@@ -307,6 +307,6 @@ mod tests {
     #[test]
     fn pictures() {
         let demo = paths::sdk().join("demo");
-        assert!(Program::load(&demo.join("build/demo.elf")).unwrap().picture == Some(nv21(&demo.join("thumbnail.png")).unwrap()));
+        assert!(Program::load(&paths::image("demo")).unwrap().picture == Some(nv21(&demo.join("thumbnail.png")).unwrap()));
     }
 }

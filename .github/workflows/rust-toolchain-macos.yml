@@ -76,8 +76,8 @@ jobs:
           export VPC_TOOLCHAIN=$WORK/out
           cargo build --release --manifest-path emu/Cargo.toml -p vpcemu
           cargo vpc build hello
-          mkdir -p "$WORK/hello"; cp rust-sdk/example/build/hello.elf "$WORK/hello/"
-          emu/target/release/vpcemu rust-sdk/example/build/hello.elf --seconds 6 --shot 2.5:"$WORK/hello/hello.png" --key 3:SHUTTER:0.3 \
+          mkdir -p "$WORK/hello"; cp images/hello.elf "$WORK/hello/"
+          emu/target/release/vpcemu images/hello.elf --seconds 6 --shot 2.5:"$WORK/hello/hello.png" --key 3:SHUTTER:0.3 \
               --shot 5.5:"$WORK/hello/hello-panic.png" 2>&1 | tee "$WORK/hello/log.txt"
           grep -q "RUST PANIC: panicked at" "$WORK/hello/log.txt"
 

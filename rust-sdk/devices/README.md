@@ -93,7 +93,7 @@ cargo build               # build/devices.elf and, with the symbols, build/devic
 ./run_emu_checks.sh       # after that: it needs devices-linked.elf, which is not in Git; about 5 minutes; reports in emu-out/
 ```
 
-The built image is in Git (`build/devices.elf`).
+A built image is in Git (`images/devices.elf`).
 
 ![live picture](shots/live.png) ![the text page as the emulator draws the paper](shots/page-paper.png)
 

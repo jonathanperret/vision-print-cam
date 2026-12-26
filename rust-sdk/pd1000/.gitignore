@@ -1,4 +1,3 @@
-build/*
-!build/pd1000.elf
+build/
 check/target/
 emu-out/

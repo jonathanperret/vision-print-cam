@@ -1,6 +1,6 @@
 //! Whole sessions of the tools with a made-up camera (fake/mod.rs): every USB call is written down and compared with what the Python tools
 //! made of the same camera. Their calls are in golden/; `python` below, which needs the Python tools and pyusb, compares the two directly:
-//!     cargo test --test session -- --ignored           with rust-sdk/demo/build/demo.elf, and each side with the other's broker
+//!     cargo test --test session -- --ignored           with images/demo.elf, and each side with the other's broker
 //!     VPC_GOLDEN=1 cargo test --test session -- --ignored           the same, and writes golden/ from the Python tools' calls
 mod fake;
 use fake::{Mode, Shared};
@@ -224,7 +224,7 @@ fn python_side_by_side() {
     let folder = Folder::new();
     let made = folder.0.join("test.elf");
     std::fs::write(&made, program()).unwrap();
-    let demo = PathBuf::from(format!("{HERE}/../../rust-sdk/demo/build/demo.elf"));
+    let demo = PathBuf::from(format!("{HERE}/../../images/demo.elf"));
     let write = std::env::var_os("VPC_GOLDEN").is_some();
     for case in CASES.iter().chain([&DUMP]) {
         let is_launch = case.2[0] == "launch";

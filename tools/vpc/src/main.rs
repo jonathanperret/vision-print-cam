@@ -21,6 +21,8 @@ const USAGE: &str = "\
 usage: vpc COMMAND        (PROGRAM: its name, `demo`, or its folder; none: all of them)
   setup [--force]                 downloads the compiler into rust-sdk/toolchain
   build [PROGRAM...]              builds FOLDER/build/NAME.elf
+  publish [--new] PROGRAM...      copies what was built to images/, whose programs are in Git; --new: one that is not there yet
+  fill                            copies images/ to the build/ folders where nothing is built, for the check suites
   run PROGRAM [--camera] [...]    builds it and starts it in the emulator, with the emulator's options that follow; --camera: on the camera
   size [PROGRAM...]               what a built program takes, and the memory it leaves; --symbols: its biggest parts too
   test [FOLDER...]                the tests that run on this computer
@@ -65,6 +67,8 @@ fn run(args: &[String]) -> Result<i32> {
     match command.as_str() {
         "setup" => setup::setup(rest.iter().any(|a| a == "--force"))?,
         "build" => build::build(rest)?,
+        "publish" => build::publish(rest)?,
+        "fill" => build::fill()?,
         "run" => return build::run(rest),
         "size" => build::size(rest)?,
         "test" => build::test(rest)?,

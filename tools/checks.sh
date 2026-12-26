@@ -10,6 +10,8 @@ EXPECTED='problems: none'
 # The caches hold their contents, as on the camera: a program that uses old code or data, or a DMA that misses some, is a failure.
 # (Not the stock firmware's own start-up sound, in the line at 02113aa0.)
 export VPCEMU_CACHE_CONTENTS=1
+# each suite runs the programs of the build/ folders: those that were not built here are the ones in Git
+tools/vpc/target/release/vpc fill || exit 1
 bad=0
 [ $# -gt 0 ] || set -- demo devices camera-app drive windup pagaille launcher pd1000 cold flashboot flashwrite flashtest wasm browser
 for name in "$@"; do

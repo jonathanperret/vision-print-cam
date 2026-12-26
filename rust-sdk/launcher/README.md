@@ -20,8 +20,8 @@ included, and `AUTOBOOT.TXT` may hold the long name (in UTF-8) or the short one.
 those of plain English: accented Latin letters lose their accent, other characters show as `?`.
 
 - **From the card alone**: `../../re/video/MOV00001.AVI` holds it. Copy that to `VIDEO/MOV00001.AVI`, the programs and `launcher.elf` to `APPS/`, then play
-  the clip in the camera's Play Back page. Made by `python3 re/video/mkcodelaunch.py OUT.avi rust-sdk/launcher/build/launcher.elf --on-play`.
-- **Over USB**: [`cargo vpc launch`](../../tools/vpc/README.md) with `rust-sdk/launcher/build/launcher.elf`.
+  the clip in the camera's Play Back page. Made by `python3 re/video/mkcodelaunch.py OUT.avi images/launcher.elf --on-play`.
+- **Over USB**: [`cargo vpc launch`](../../tools/vpc/README.md) with `images/launcher.elf`.
 
 It has been used on the camera with one 2 GB FAT32 card only. FAT16, `AUTOBOOT.TXT` and a card pulled out during a read have not been tried there.
 
