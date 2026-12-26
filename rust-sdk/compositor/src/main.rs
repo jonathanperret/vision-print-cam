@@ -509,7 +509,7 @@ impl Lab {
             service::main();
         };
         timed("write the picture back from the cache", &mut || cache::clean(self.marked.as_ptr() as u32, 320 * 240));
-        timed("drop the turned one from it", &mut || cache::invalidate(self.turned[0].as_ptr() as u32, 240 * 320));
+        timed("invalidate the turned one", &mut || cache::invalidate(self.turned[0].as_ptr() as u32, 240 * 320));
         timed("the palette", &mut palettes_again);
         // a game's picture as DOOM makes it, and as an overlay; the data only has to be there
         let game: &[u8] = &self.big[..2 * 120 * 160];

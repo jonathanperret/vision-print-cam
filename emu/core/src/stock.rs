@@ -161,8 +161,8 @@ impl<H: Host> Emu<H> {
         self.stock_reset();
         (self.sram, self.pmic) = (sram, pmic);
         self.pmic_phase = 0;
-        self.icache.drop_all();
-        self.dcache.drop_all();
+        self.icache.invalidate_all();
+        self.dcache.invalidate_all();
     }
 }
 

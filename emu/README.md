@@ -315,7 +315,7 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   emptied, stores wait in the data cache, and a DMA sees the RAM. The log says `OLD CODE`, `OLD DATA` or `NOT WRITTEN BACK` where that matters.
   `--after-stock T` launches the program from the stock firmware's RAM and caches, T seconds after its power-on. Measured: sizes, a store loads its
   line, how the instruction cache is emptied. **Inferred**: the way not used last is replaced; the on-chip RAM is not cached (the stock routines skip it);
-  `0x180c` leaves its lines; `0x1814` writes back, then drops (re/cpu.md); `0x1804`, which nothing calls, drops; `0x2008` with the cache on does nothing;
+  `0x180c` leaves its lines; `0x1814` writes back, then invalidates (re/cpu.md); `0x1804`, which nothing calls, invalidates; `0x2008` with the cache on does nothing;
   a reset empties both; the loader's stores go through the data cache, and all have reached the RAM at the jump, since `tools/ramlaunch.py` reads
   everything back and 8 KB more. It gives the camera's results of 2026-12-24: builds from before the fix run old code from the stock firmware, also with
   the data cache or the interrupts seen to, and not once the instruction cache is emptied.

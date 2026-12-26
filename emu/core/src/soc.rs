@@ -1104,13 +1104,13 @@ impl<H: Host> Emu<H> {
             }
             0x2008 => {
                 self.sprv[i] = v;
-                self.icache.drop_all();
+                self.icache.invalidate_all();
                 if let Some(c) = self.contents.as_mut() {
                     // seen to work with the cache off (re/cpu.md); with it on: not tried, taken to do nothing
                     if self.sprv[0x2000] & 1 == 0 {
-                        c.drop_code();
+                        c.invalidate_code();
                     } else if self.log_once(44, self.pc) {
-                        elog!(self, "the instruction cache told to forget its lines while it is on: does nothing (inferred)");
+                        elog!(self, "the instruction cache is invalidated while it is on: does nothing (inferred)");
                     }
                 }
                 return;
@@ -1120,17 +1120,17 @@ impl<H: Host> Emu<H> {
                 self.sprv[i] = v;
                 let lines = (self.sprv[0x181c] & 0xffff) + 1;
                 if s == 0x1814 {
-                    self.dcache.drop_range(v, lines);
+                    self.dcache.invalidate_range(v, lines);
                 }
                 let what = match s {
                     0x180c => crate::cache::Range::WriteBack,
                     0x1814 => crate::cache::Range::Flush,
-                    0x1804 => crate::cache::Range::Drop,
+                    0x1804 => crate::cache::Range::Invalidate,
                     _ => return,
                 };
                 let lost = self.contents.as_ref().filter(|_| s == 0x1804).and_then(|c| c.unwritten(v, lines * 16 - (v & 15)));
                 if let (Some(at), true) = (lost, self.log_once(48, self.pc ^ lost.unwrap_or(0) >> 8)) {
-                    elog!(self, "changed lines dropped: {:08x} + {:x}, from {:08x} (r9={:08x})", v, lines * 16, at, self.r[9]);
+                    elog!(self, "changed lines invalidated, not written back: {:08x} + {:x}, from {:08x} (r9={:08x})", v, lines * 16, at, self.r[9]);
                 }
                 if let Some(c) = self.contents.as_mut() {
                     c.range(what, v, lines, &mut self.ddr[..]);

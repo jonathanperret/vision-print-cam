@@ -212,7 +212,7 @@ fn load_stock() -> Result<(), &'static str> {
 }
 
 // The way out of this program, to ours or to the stock firmware (r3 = entry, r4 = stack, r5 and r6 = what r7 and r8 get): all of the RAM
-// written back and dropped, then both caches off, as the BootROM's loader and the stock bootstrap leave them. What was loaded is still in the data
+// written back and invalidated, then both caches off, as the BootROM's loader and the stock bootstrap leave them. What was loaded is still in the data
 // cache, and the instruction cache must not run anything older.
 core::arch::global_asm!(
     ".nodelay",

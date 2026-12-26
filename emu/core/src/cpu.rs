@@ -16,10 +16,10 @@ impl Cache {
     pub(crate) const fn new() -> Self {
         Cache([[u32::MAX >> 1; 2]; 256])
     }
-    pub(crate) fn drop_all(&mut self) {
+    pub(crate) fn invalidate_all(&mut self) {
         *self = Self::new();
     }
-    pub(crate) fn drop_range(&mut self, start: u32, lines: u32) {
+    pub(crate) fn invalidate_range(&mut self, start: u32, lines: u32) {
         for line in (start >> 4)..(start >> 4).saturating_add(lines) {
             for way in &mut self.0[(line & 255) as usize] {
                 if *way & !DIRTY == line {
@@ -643,7 +643,7 @@ impl<H: Host> Emu<H> {
                     if self.stock.is_some() {
                         self.r = r; // stock mode logs callers (flash writes)
                     }
-                    code_line = u32::MAX; // it may drop the caches
+                    code_line = u32::MAX; // it may invalidate the caches
                     self.spr_write(r[ra!()] | (((insn >> 10) & 0xf800) | (insn & 0x7ff)), r[rb!()]);
                     if r[ra!()] | (((insn >> 10) & 0xf800) | (insn & 0x7ff)) == 0x18 {
                         (f, c, ov) = (r[rb!()] & 0x200 != 0, r[rb!()] & 0x400 != 0, r[rb!()] & 0x800 != 0); // SPR 0x18 holds the flags

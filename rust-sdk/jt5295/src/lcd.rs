@@ -536,7 +536,7 @@ mod starter {
                     SLOT.add(i).write_volatile(code[i]);
                 }
             }
-            cache::drop_code();
+            cache::invalidate_code();
             BEFORE.set(Some((old, spr::read(0x18) & 0x4006)));
             spr::write(0x50, 0); // the vectors' base
             spr::set(0x18, 0x4000); // which counts, not the BootROM's
@@ -569,7 +569,7 @@ mod starter {
             // SAFETY: as in `arm`.
             unsafe { SLOT.add(i).write_volatile(word) };
         }
-        cache::drop_code();
+        cache::invalidate_code();
         BEFORE.set(None);
     }
 }

@@ -75,7 +75,7 @@ unsafe extern "C" {
     fn jump_to_loader(stack: u32) -> !;
 }
 #[cfg(feature = "rt")]
-// Without the stack from the first cache operation on: all of the RAM written back and dropped, both caches off (the loader runs without, and what
+// Without the stack from the first cache operation on: all of the RAM written back and invalidated, both caches off (the loader runs without, and what
 // it starts turns them on), then the loader's entry in the BootROM.
 core::arch::global_asm!(
     ".nodelay",
