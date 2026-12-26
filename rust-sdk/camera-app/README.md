@@ -15,7 +15,7 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens (when released), held 0.7 s HDR on or off; UP, DOWN zoom (hold for more); BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
-| Anywhere | POWER held 2 s (a gauge fills up on the screen): back to the card launcher if it started the program, else off. In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
+| Anywhere | POWER held 2 s (a gauge fills up on the screen): back to the card launcher if it started the program, else off (see below). In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
 
 The Photo page has the sensor give 640 x 480 pictures all the time (`Camera::poll_zoomed`), and SHUTTER takes the one on the
 screen (`Camera::shoot`): a white frame says so, and the live picture goes on. Each press takes a photo: it is encoded at once
@@ -143,7 +143,8 @@ out. Emulator only: from the RAM, and from a flash image through a restart.
   holds, and is not understood yet. The reading follows what is known of a sister board; the levels are stock's. Which bit says that power comes
   from outside is inferred. **Clock**: kept by the PMIC as stock does it; it was read on the camera (2026-12-24, never set: 13 June 2000, so the count had been running for months, through power-offs);
   setting it from here has not been tried.
-- **Power-off** does not run while a computer is connected. What stock does then is not established.
+- **Off with a computer on the cable** (every program's, `apx::power_off`): the camera looks off (screen, lamp, sound, sensors) and stays the computer's: the card disk and the debug link go on, and a program can be launched. Other keys do nothing; POWER restarts the camera, from the flash; the computer gone for 3 s, the supply is cut. So without a computer too the cut comes 3 s after POWER is let go, the screen dark at once. Seen in the emulator only.
+- **Auto power-off** does not run while a computer is connected. What stock does then is not established.
 - The menus go to the screen on its TE line (`Display::set_tear_free`), which the emulator cannot show: it does not model
   the panel's scan.
 

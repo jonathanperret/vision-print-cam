@@ -674,7 +674,7 @@ pub fn start() -> Result<u32, Error> {
         if BEFORE.get().is_none() {
             BEFORE.set(Some(PINS.map(|(register, bits)| spr::read(register) & bits)));
             service::on_poll(poll);
-            service::on_stop(stop);
+            service::on_stop_last(stop);
         }
         card.serve = Some(serve);
         card.start().map_err(|_| Error::NoCard)?;

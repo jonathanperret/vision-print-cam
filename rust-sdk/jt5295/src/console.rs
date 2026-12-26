@@ -47,7 +47,7 @@ pub fn init() {
         });
     });
     service::on_poll(poll);
-    service::on_stop(stop);
+    service::on_stop_last(stop);
 }
 fn stop() {
     UART.with(|u| {

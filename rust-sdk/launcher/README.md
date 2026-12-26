@@ -2,7 +2,7 @@
 
 Lists the programs (`.elf` files) in the memory card's `APPS` folder and starts the chosen one. The launcher itself is `build/launcher.elf`.
 
-UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again, POWER held 2 s turns the camera off.
+UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again, POWER held 2 s turns the camera off (with a computer on the cable it only looks off and stays on USB, as every program's: `apx::power_off`).
 `APPS/AUTOBOOT.TXT` naming a file starts it after three seconds unless a key is pressed. The card is only read. Small and capital letters are
 the same everywhere: `demo.elf`, `DEMO.ELF`, `apps`, `autoboot.txt`.
 
