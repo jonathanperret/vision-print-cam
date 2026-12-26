@@ -82,3 +82,23 @@ Six still views of E1M1, each drawn 100 times, two runs of each build on the cam
 The emulator has it the other way round (12.4 ms before, 14.4 in the trial, at 320 x 200): it cannot be used to compare the two. At 320 x 200 all nine levels ran to the end on the camera by
 themselves (`make TOUR=5`), without an error, 30 to 33 frames per second in the levels from E1M2 on, 24 to 27 before. A gap in the sound at each level came from the CRC of a whole group
 in one go; computed per chunk, there is none. The largest level (E1M3) needs 2531 KB, and 114 KB are left for the heap, 304 before. Build `9a6281c33ec61edb`.
+
+**320 x 240, on the current GBADoom** (2026-12-26). The trial becomes the build of `doom/image` (the fork's `upstream-2026`, `fa190d3`), with the names `APPS/doom.wad` and `APPS/doom.sav`. The 3D view
+has 208 rows in place of 168, and a vertical projection of 192 in place of 160, for DOOM's 4:3 proportions; DOOM's full-screen pictures and menus stay 320 x 200, centred. The platform library
+allowed 224 rows, a limit of NV21 only: colour numbers may now have all 240. The melt between scenes is back, without a second buffer: the old picture is taken from the one sent
+last. `GbaWadUtil`'s output is in the fork, because the converter needs Qt and GitHub's build does not have it.
+
+The same six views as above, on the camera, from RAM, means of two runs (volume at 1 of 7, 14 % read from memory):
+
+| | 3D view, 320 x 200 | 3D view, 320 x 240 | Frames per second, 320 x 200 | Frames per second, 320 x 240 |
+|---|---|---|---|---|
+| start | 19.2 ms | 21.2 ms | 38.2 | 33.5 |
+| wall | 9.1 ms | 9.8 ms | 50.3 | 50.0 |
+| pool | 15.3 ms | 16.9 ms | 42.0 | 35.4 |
+| hall | 8.7 ms | 8.9 ms | 49.8 | 49.7 |
+| yard | 18.3 ms | 20.2 ms | 34.4 | 29.0 |
+| zigzag | 18.1 ms | 19.7 ms | 32.0 | 29.0 |
+| mean | 14.8 ms | 16.1 ms | 39.9 | 35.9 |
+
+All nine levels ran to the end on the camera (`make TOUR=5`), without an error, 30 to 35 frames per second from E1M2 on, one audio underrun in 2 minutes. A saved game of the engine before loads (emulator). 98 KB
+are left for the heap; a screen capture over USB took 115 KB, and takes 78 KB for a picture of colour numbers now. Build `1c07ba67ecab4132`.
