@@ -42,6 +42,23 @@ In the handler write the status register with bit 5 set. To stop: clear bits 0 a
 
 To count CPU cycles: control `0x0009`, period `ffff`, read the count before and after; it turns over after 65536 cycles, 455 us at 144 MHz (M), 683 us at 96 MHz.
 
+### Example: a regular interrupt
+
+Timer 1, 1000 times a second. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, CPU clock 144 MHz as that start-up sets it.
+
+```
+    clrb    0x8840, 0x800           # 1: timer 1's clock gate, bit 10 + 1
+    wr      0x9810, 0x3809          # 2: control, divider 128
+    wr      0x9818, 1124            # 3: period, 144,000,000 / 1000 / 128 - 1
+    wr      0x9814, 0               # 4: count
+# then line 1 on, with a handler: the example of interrupts.md. In the handler:
+#   wr      0x98ac, 0x20            # timer 1's status, bit 5 (r3 saved before)
+# and to stop:
+#   clrb    0x9810, 9               # bits 0 and 3
+```
+
+Run in an emulator of this camera only, with [the example of interrupts.md](interrupts.md#example) after it: its handler was entered 1000 times in 1.000 s. **Not run on a camera.**
+
 ## PWM output
 
 Pulse width modulation: a square wave of frequency f on a pin, high for duty per cent of the time. **Read in code and not tried** (F):
@@ -64,6 +81,27 @@ Pulse width modulation: a square wave of frequency f on a pin, high for duty per
 | 9 | PE11 | | | |
 | 10 | PD15 | | | |
 
+### Example: PWM output
+
+2000 Hz on PB0, the lamp, high a quarter of the time. Timer 0 is then no longer the clock for times. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, CPU clock 144 MHz as that start-up sets it.
+
+```
+    clrb    0x8840, 0x400           # 1: timer 0's clock gate, bit 10
+    wr      0x9808, 35999           # 2: period, 144,000,000 / 2000 / 2 - 1
+    wr      0x980c, 8999            #    compare, 25 x period / 100
+    wr      0x9800, 0x800           # 3
+    wr      0x9804, 0
+    wr      0x98a8, 0x30
+    setb    0x9800, 2               #    PWM output on
+    setb    0x8384, 1               # 4: PB0 in use, the peripheral's, an output
+    setb    0x8104, 1
+    clrb    0x8044, 1
+    clrb    0x8344, 0xf             #    pin mux 11, timer 0 (bits 3:0) = 3, PB0
+    setb    0x8344, 3
+```
+
+**Assembled, not run** to any effect: the emulator's timers have no PWM output, and it took the writes without a word. The steps are read in code and were not tried on a camera either.
+
 On this camera only **timer 0, choice 3** is of use: PB0, the lamp (torch), which could be dimmed this way. **Most of the others are pins of the printer, its motor, the card, the screen or the sensors**
 ([../camera/board.md](../camera/board.md)): PA9 is the strobe that heats the head, PB6 its supply, PA3, PD0 and PE11 motor phases. Do not route a timer to them.
 
@@ -79,6 +117,22 @@ On this camera only **timer 0, choice 3** is of use: PB0, the lamp (torch), whic
 
 **To start it**: `0x9900` = 0; `0x9904` = `ffffffff`; `0x9908` = 0; `0x9900` = `0x42`. **To stop it**: `0x9900` = `0x40`. **To read it**: `0x9908`. Code that uses it gives up a wait at `2aea53ff`, which is 5 s at 144 MHz: so it
 probably counts the CPU's clock (I). It then turns over after 2^32 cycles: 30 s at 144 MHz, 45 s at 96 MHz.
+
+### Example: the free-running counter
+
+How long a piece of work takes. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros.
+
+```
+    wr      0x9900, 0               # start
+    wr      0x9904, 0xffffffff
+    wr      0x9908, 0
+    wr      0x9900, 0x42
+    wait    10                      # the work to be timed
+    l.mfspr r5, r0, 0x9908          # the count, to r5: CPU cycles, if it counts the CPU's clock
+    wr      0x9900, 0x40            # stop
+```
+
+Run in an emulator of this camera only, whose counter counts the CPU's clock: r5 was 1,440,251 after the 10 ms, at 144 MHz. **Not run on a camera.**
 
 ## Traps
 

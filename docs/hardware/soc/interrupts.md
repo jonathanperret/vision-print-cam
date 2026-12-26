@@ -79,6 +79,46 @@ writes it back has the value in a CPU register in between: a handler that uses t
 
 Before giving the CPU to another program (the loader included): clear bits 1, 2 and 14 of `0x0018`.
 
+## Example
+
+Line 1, timer 1, on vector `0x50`, with a handler that counts in a word of memory. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, and timer 1 running ([the example of timers.md](timers.md#example-a-regular-interrupt)).
+
+```
+    .equ    TICKS, 0x02200000       # a word of the program's; not among its code, which the instruction cache holds
+    la      r3, handler             # 1: the stub at on-chip 0x50 is one instruction, "l.j handler":
+    l.addi  r3, r3, -0x50           #    its word is the distance in instructions (l.j is opcode 0)
+    l.srli  r3, r3, 2
+    l.sw    0x50(r0), r3            # 2: nothing to do, on-chip RAM is not cached
+    wr      0x0050, 0               # 3: the base, then bit 14
+    setb    0x0018, 0x4000
+    wr      0x4800, 0               #    lines that a program before left on: off
+    clrb    0x4804, 2               # 4: line 1 to vector 0x50
+    wr      0x98ac, 0x20            #    acknowledge the peripheral
+    setb    0x4800, 2               #    line 1 on
+    setb    0x0018, 2               #    vector 0x50 let in
+    l.j     program                 # the program goes on; the handler comes in between its instructions
+
+handler:
+    l.addi  r1, r1, -8              # vector 0x50: save every register the handler changes
+    l.sw    0(r1), r3
+    l.sw    4(r1), r4
+    l.mfspr r3, r0, 0x480c          # bits 4:0: the line. With several lines on, decide by it
+    l.addi  r3, r0, 0x20            # acknowledge in the peripheral: timer 1's status, bit 5
+    l.mtspr r0, r3, 0x98ac
+    li      r4, TICKS               # the work
+    l.lwz   r3, 0(r4)
+    l.addi  r3, r3, 1
+    l.sw    0(r4), r3
+    l.lwz   r3, 0(r1)               # restore
+    l.lwz   r4, 4(r1)
+    l.addi  r1, r1, 8
+    l.rfe
+program:
+```
+
+Run in an emulator of this camera only: with the timer at 1000 a second, the word had grown by 1000 after 1.000 s, and the registers of the program between were kept. **Not run on a camera.** The stub's place, on-chip `0x50`, is not given back here:
+a program that returns to whoever started it keeps the word that was there and puts it back.
+
 ## Traps
 
 - **The printer**: no interrupt while its head is on; it would lengthen a pulse ([../camera/printer.md](../camera/printer.md)).
