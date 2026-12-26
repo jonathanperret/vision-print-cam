@@ -100,10 +100,10 @@ fn ldo0_on_id39() {
     write(0x8868, v); // 0x020276f0
 }
 fn mux_mclk() {
-    write(0x8348, (read(0x8348) & !0xc00) | (2 << 10)); // selector 15, value 2: 0x02028168
+    write(0x8348, (read(0x8348) & !0xc00) | (2 << 10)); // pin mux 15, value 2: 0x02028168
 }
 fn mux_i2c(value: u32) {
-    write(0x8348, (read(0x8348) & !7) | (value & 7)); // selector 18: 0x020281b0
+    write(0x8348, (read(0x8348) & !7) | (value & 7)); // pin mux 18: 0x020281b0
 }
 fn pd1_configure_output() {
     pin_set::<0x838c, 2>(); // 0x02033040

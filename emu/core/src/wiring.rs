@@ -8,7 +8,7 @@
 //!   program that sets a block up and then opens its gate passes, which the camera may not allow.
 //! - the resets (0x8880) are not judged: the stock firmware runs the rotation engine without ever setting its bit there, so either the
 //!   register is not 0 at power-on (unknown; 0 here) or a 0 does not hold the block.
-//! - the pins: a selector field per function (0x8340, 0x8344, 0x8348), read from the stock firmware's table; the screen's was tried on the
+//! - the pins: a pin mux field per function (0x8340, 0x8344, 0x8348), read from the stock firmware's table; the screen's was tried on the
 //!   camera (with 0 the program drives the pins itself). The "peripheral" bit of each pin (0x8100 + 4 n) is set by every set-up that works on
 //!   the camera, the BootROM's, the stock firmware's and ours: that the block does not reach a pin without it is **inferred**. The direction
 //!   (0x8040 + 4 n) is not judged: the BootROM reads the flash with PA8 as an input, the stock firmware with PA8 as an output.
@@ -89,22 +89,22 @@ impl Block {
     }
 }
 
-/// A function's pins: the selector's register, mask and value, then the pins the block drives or reads, as a bank (0 = A) and a mask.
+/// A function's pins: the pin mux's register, mask and value, then the pins the block drives or reads, as a bank (0 = A) and a mask.
 pub(crate) struct Pins {
     what: &'static str,
-    selector: (usize, u32, u32),
+    mux: (usize, u32, u32),
     pins: &'static [(usize, u32)],
 }
-/// The UART's output on PA7 (selector 2 = 6), where the BootROM and the stock bootstrap put it.
-pub(crate) const UART_PA7: Pins = Pins { what: "the UART's output", selector: (0x8340, 31 << 5, 6 << 5), pins: &[(0, 1 << 7)] };
-/// The flash chip of this camera: PA8, PA10, PA11 (selector 5 = 1).
-pub(crate) const FLASH_PINS: Pins = Pins { what: "the flash", selector: (0x8344, 3 << 20, 1 << 20), pins: &[(0, 0xd00)] };
-/// The card with one data line: PA0, PA1, PA2 (selector 7 = 1).
-pub(crate) const SD_PINS: Pins = Pins { what: "the SD card", selector: (0x8344, 1 << 16, 1 << 16), pins: &[(0, 7)] };
-/// The I2C bus of the sensors: PD13 and PD15 (selector 0x8348 bits 2:0 = 3).
-pub(crate) const I2C_PINS: Pins = Pins { what: "the I2C bus", selector: (0x8348, 7, 3), pins: &[(3, 0xa000)] };
-/// The screen's bus: data PC5..12, write PE1, chip select PE4 (selector 16 = 13). PE2 and PE3 are not the block's.
-pub(crate) const SCREEN_PINS: Pins = Pins { what: "the screen", selector: (0x8348, 15 << 6, 13 << 6), pins: &[(2, 0x1fe0), (4, 0x12)] };
+/// The UART's output on PA7 (pin mux 2 = 6), where the BootROM and the stock bootstrap put it.
+pub(crate) const UART_PA7: Pins = Pins { what: "the UART's output", mux: (0x8340, 31 << 5, 6 << 5), pins: &[(0, 1 << 7)] };
+/// The flash chip of this camera: PA8, PA10, PA11 (pin mux 5 = 1).
+pub(crate) const FLASH_PINS: Pins = Pins { what: "the flash", mux: (0x8344, 3 << 20, 1 << 20), pins: &[(0, 0xd00)] };
+/// The card with one data line: PA0, PA1, PA2 (pin mux 7 = 1).
+pub(crate) const SD_PINS: Pins = Pins { what: "the SD card", mux: (0x8344, 1 << 16, 1 << 16), pins: &[(0, 7)] };
+/// The I2C bus of the sensors: PD13 and PD15 (pin mux 0x8348 bits 2:0 = 3).
+pub(crate) const I2C_PINS: Pins = Pins { what: "the I2C bus", mux: (0x8348, 7, 3), pins: &[(3, 0xa000)] };
+/// The screen's bus: data PC5..12, write PE1, chip select PE4 (pin mux 16 = 13). PE2 and PE3 are not the block's.
+pub(crate) const SCREEN_PINS: Pins = Pins { what: "the screen", mux: (0x8348, 15 << 6, 13 << 6), pins: &[(2, 0x1fe0), (4, 0x12)] };
 
 impl<H: Host> Emu<H> {
     /// Is the block's clock running? Says once why not.
@@ -135,14 +135,14 @@ impl<H: Host> Emu<H> {
     }
     /// Do the function's pins lead to its block?
     pub(crate) fn routed(&self, pins: &Pins) -> bool {
-        let (register, mask, value) = pins.selector;
+        let (register, mask, value) = pins.mux;
         self.sprv[register] & mask == value && pins.pins.iter().all(|&(bank, mask)| self.sprv[0x8100 + 4 * bank] & mask == mask)
     }
     /// The same, and the log says once what is missing.
     pub(crate) fn routed_or_said(&mut self, pins: &Pins) -> bool {
         let routed = self.routed(pins);
-        if !routed && self.log_once(62, pins.selector.0 as u32 ^ pins.selector.1) {
-            let (register, mask, value) = pins.selector;
+        if !routed && self.log_once(62, pins.mux.0 as u32 ^ pins.mux.1) {
+            let (register, mask, value) = pins.mux;
             if self.sprv[register] & mask != value {
                 let shift = mask.trailing_zeros();
                 elog!(self, "{} is used, but its pins are not routed ({:04x} field at bit {} = {}, not {}): nothing reaches it", pins.what, register, shift,

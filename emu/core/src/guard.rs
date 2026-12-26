@@ -38,7 +38,7 @@ impl<H: Host> Emu<H> {
     }
     /// Before every register write. True: refused, not to be carried out.
     pub(crate) fn guard_write(&mut self, s: u32, v: u32) -> bool {
-        // pin registers are base + 4 * bank; 0x8340..0x837c are the pin selectors
+        // pin registers are base + 4 * bank; 0x8340..0x837c are the pin mux fields
         if !(0x8000..0x8400).contains(&s) || (0x8340..0x8380).contains(&s) || !self.guard.on || self.stock.is_some() && !self.guard.judge_boot {
             return false;
         }
@@ -137,7 +137,7 @@ mod tests {
         assert_eq!(after(&[(0x8000, 0x200)], &print, 5), (false, 0));
         assert_eq!(after(&[(0x8000, 0x208), (0x8004, 0x40)], &[(0x8004, 0)], 5), (false, 0)); // supply off with the strobe still high
         assert_eq!(after(&[(0x8000, 0x200), (0x8004, 0x40)], &[(0x8010, 4)], 30), (false, 4)); // inherited state: not the program's doing
-        assert!(!after(&[], &[(0x8344, 0x8000)], 0).0); // a pin selector, not a pin
+        assert!(!after(&[], &[(0x8344, 0x8000)], 0).0); // a pin mux field, not a pin
     }
     #[test]
     fn heat_and_supply_have_time_limits() {

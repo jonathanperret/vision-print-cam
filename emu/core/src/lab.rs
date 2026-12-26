@@ -845,7 +845,7 @@ impl<H: Host> Emu<H> {
         }
         all
     }
-    /// The capture block's clock (gate 27), the sensor's clock on PD10 (selector 15 = 2) and its data pins PD2..9, 11, 12, 14, the block's and
+    /// The capture block's clock (gate 27), the sensor's clock on PD10 (pin mux 15 = 2) and its data pins PD2..9, 11, 12, 14, the block's and
     /// inputs, as the stock firmware (0x0202f3d8, 0x0202f3e8) and our driver set them.
     fn capture_wired(&mut self) -> bool {
         const PINS: u32 = 0x5bfc;

@@ -124,7 +124,7 @@ fn send(e: &mut Emu<Heard>, text: &str) {
 }
 #[test]
 fn uart_text_with_no_pin_is_shown_and_said_to_have_none() {
-    // as our programs set it: the output's selector at 0
+    // as our programs set it: the output's pin mux at 0
     let mut e = launched();
     e.spr_write(0x8340, 0);
     send(&mut e, "hello\n");
@@ -137,7 +137,7 @@ fn uart_text_with_no_pin_can_be_hidden() {
     e.uart_pin_only = true;
     send(&mut e, "hidden\n");
     assert!(e.host.uart.is_empty());
-    // PA7: selector 2 = 6, and the pin the UART's
+    // PA7: pin mux 2 = 6, and the pin the UART's
     e.spr_write(0x8340, 6 << 5);
     e.spr_write(0x8100, e.spr_peek(0x8100) | 0x80);
     send(&mut e, "seen\n");
@@ -258,7 +258,7 @@ fn the_panel_gets_bytes_only_through_routed_pins() {
     };
     let mut e = launched();
     assert!(commands(&mut e));
-    // selector 16 not the screen's; a data pin not the controller's; the controller's clock stopped
+    // pin mux 16 not the screen's; a data pin not the controller's; the controller's clock stopped
     for (register, value, what) in [(0x8348, 0x803, "the screen is used, but its pins"), (0x8108, 0xffdf, "the screen is used, but its pins"), (0x8840, 0x0200_8000, "the screen controller is used with its clock stopped")] {
         let mut e = launched();
         e.spr_write(register, value);
@@ -754,7 +754,7 @@ fn a_refused_program_file_is_told_which_rule_it_breaks() {
     assert!(entry.contains("entry address is not in"), "{entry}");
 }
 
-/// The sensors' bus is on PD13 and PD15 only when the selector says so and both pins are the block's: without, no byte is acknowledged.
+/// The sensors' bus is on PD13 and PD15 only when the pin mux says so and both pins are the block's: without, no byte is acknowledged.
 #[test]
 fn the_i2c_bus_reaches_the_sensor_only_with_its_pins_routed() {
     let mut e = launched();
@@ -775,7 +775,7 @@ fn the_i2c_bus_reaches_the_sensor_only_with_its_pins_routed() {
     e.spr_write(0x810c, 0xa000);
     assert_eq!(addressed(&mut e), 1);
     e.spr_write(0x8348, 0);
-    assert_eq!(addressed(&mut e), 0x81, "the selector");
+    assert_eq!(addressed(&mut e), 0x81, "the pin mux");
 }
 
 /// Buffers off the multiples the reference gives: the blocks work all the same, and the log says so.
