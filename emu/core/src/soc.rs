@@ -641,7 +641,7 @@ impl<H: Host> Emu<H> {
         self.uart_n += 1;
     }
 
-    /// The JPEG block's clock (gate 31). Its 40 filter words (eight from 0xc084, 32 from 0xc0c4) are not judged: what the block does without
+    /// The JPEG block's clock (clock gate 31). Its 40 filter words (eight from 0xc084, 32 from 0xc0c4) are not judged: what the block does without
     /// them is not known, the log only says so.
     fn jpeg_ready(&mut self) -> bool {
         if !self.clocked(Block::Jpeg) {

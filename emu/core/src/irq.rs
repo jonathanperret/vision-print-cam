@@ -160,7 +160,7 @@ impl<H: Host> Emu<H> {
         let now = self.now_ps();
         let (ctl, period) = (self.sprv[0x9800 + 0x10 * n], self.sprv[0x9808 + 0x10 * n] as u64);
         let step = (self.period_ps as u64) << ((ctl >> 11) & 7);
-        // without its clock (gates 10 to 13 of 0x8840) a timer stands still
+        // without its clock (clock gates 10 to 13 of 0x8840) a timer stands still
         let clock = ctl & 1 == 0 || self.clocked(crate::wiring::Block::Timer(n as u32));
         let t = &mut self.timers[n];
         let total = t.rest_ps + now.saturating_sub(t.last_ps);

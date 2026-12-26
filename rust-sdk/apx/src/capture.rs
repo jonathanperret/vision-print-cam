@@ -19,7 +19,7 @@ pub fn snapshot() -> [u32; 17] {
 
 /// Stock 0x0202f40c..0x0202f414: clear 0x8840 bit 27.
 #[inline(never)]
-pub fn gate_on() {
+pub fn clock_on() {
     service::on_stop(stop);
     clear(0x8840, 0x0800_0000);
 }
@@ -48,7 +48,7 @@ pub fn scaled_off() {
 /// Stock 0x0203a528 for the ID 39 config, then 0x0202f370.
 #[inline(never)]
 pub fn dvp_setup_id39() {
-    gate_on();
+    clock_on();
     write(0xb000, 0);
     clear(0xb000, 6);
     set(0xb000, 4);

@@ -188,7 +188,7 @@ fn flash_id(e: &mut Emu<Heard>) -> Option<[u32; 3]> {
 fn the_flash_answers_when_clocked_and_routed() {
     let mut e = launched();
     assert_eq!(flash_id(&mut e), Some([0x5e, 0x40, 0x15]));
-    // its clock stopped, by either gate: no transfer ends
+    // its clock stopped, by either clock gate: no transfer ends
     for (register, bit) in [(0x8840, 1 << 20), (0x8844, 1 << 3)] {
         let mut e = launched();
         e.spr_write(register, e.spr_peek(register as u16) | bit);
@@ -204,8 +204,8 @@ fn the_flash_answers_when_clocked_and_routed() {
     }
 }
 #[test]
-fn the_bootrom_reads_the_flash_with_the_gates_as_at_power_on() {
-    // the ROM never opens gate 20 nor bit 3 of 0x8844: closed at power-on, nothing starts from the flash
+fn the_bootrom_reads_the_flash_with_the_clock_gates_as_at_power_on() {
+    // the ROM never opens clock gate 20 nor bit 3 of 0x8844: closed at power-on, nothing starts from the flash
     let mut e = launched();
     e.load_rom(&file("dumps/bootrom.bin"));
     e.load_flash(&file("dumps/stock-flash.bin"));
@@ -465,9 +465,9 @@ fn a_start_from_the_flash_has_no_filter_and_a_launch_has_the_stock_one() {
 }
 #[test]
 fn the_microphone_records_only_with_its_clock() {
-    let record = |gates: u32| {
+    let record = |clock_gates: u32| {
         let mut e = launched();
-        e.spr_write(0x8840, gates);
+        e.spr_write(0x8840, clock_gates);
         e.mem_mut(DDR_BASE + 0x1000, 64).unwrap().fill(0);
         for (register, value) in [(0x9100, 0x0017_4000), (0x9108, DDR_BASE + 0x1000), (0x910c, 15), (0x9100, 0x0017_4004), (0x9100, 0x0017_400c), (0x9114, 0x8000_0000)] {
             e.spr_write(register, value);

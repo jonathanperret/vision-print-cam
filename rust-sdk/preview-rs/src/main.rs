@@ -340,7 +340,7 @@ impl Preview {
         display_release(self);
     }
     fn capture_stop(&mut self) {
-        capture::gate_on();
+        capture::clock_on();
         capture::disable();
         capture::scaled_off();
         self.armed = -1;

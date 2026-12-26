@@ -329,7 +329,7 @@ impl Camera {
     }
     /// photo-print's capture_stop: the first steps of the stock sensor switch, and what stock does before a print.
     fn stop(&mut self) {
-        capture::gate_on();
+        capture::clock_on();
         capture::disable();
         capture::scaled_off();
         self.armed = -1;

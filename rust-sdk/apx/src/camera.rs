@@ -402,7 +402,7 @@ impl Camera {
     }
     /// Stock 0x0202feb0(0): nothing writes into memory from here on.
     fn capture_off(&mut self) {
-        capture::gate_on();
+        capture::clock_on();
         capture::disable();
         capture::scaled_off();
         self.armed = None;

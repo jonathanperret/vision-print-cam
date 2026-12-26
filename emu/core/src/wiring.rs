@@ -2,10 +2,10 @@
 //! lacks one does nothing here, and the log says once which and why.
 //!
 //! Where each rule comes from (docs/hardware/soc/clocks-power.md, gpio.md):
-//! - the clock gates (0x8840, 0x8844; 1 stops the clock): their bits are read from the stock firmware's code, which opens a gate before it
-//!   uses a block and closes them before it switches off. That a block whose gate is closed does nothing is **inferred** from that; it was
+//! - the clock gates (0x8840, 0x8844; 1 stops the clock): their bits are read from the stock firmware's code, which opens a clock gate before it
+//!   uses a block and closes them before it switches off. That a block whose clock gate is closed does nothing is **inferred** from that; it was
 //!   never tried on the camera. Here its registers still keep what is written to them, and only what the block would do is left out: a
-//!   program that sets a block up and then opens its gate passes, which the camera may not allow.
+//!   program that sets a block up and then opens its clock gate passes, which the camera may not allow.
 //! - the resets (0x8880) are not judged: the stock firmware runs the rotation engine without ever setting its bit there, so either the
 //!   register is not 0 at power-on (unknown; 0 here) or a 0 does not hold the block.
 //! - the pins: a pin mux field per function (0x8340, 0x8344, 0x8348), read from the stock firmware's table; the screen's was tried on the
@@ -53,7 +53,7 @@ impl Block {
         }
     }
     /// The bits that stop its clock, in 0x8840 and in 0x8844.
-    fn gates(self) -> (u32, u32) {
+    fn clock_gates(self) -> (u32, u32) {
         match self {
             Block::Compositor => (1 << 7, 0),
             Block::Timer(n) => (1 << (10 + n), 0),
@@ -109,7 +109,7 @@ pub(crate) const SCREEN_PINS: Pins = Pins { what: "the screen", mux: (0x8348, 15
 impl<H: Host> Emu<H> {
     /// Is the block's clock running? Says once why not.
     pub(crate) fn clocked(&mut self, block: Block) -> bool {
-        let (first, second) = block.gates();
+        let (first, second) = block.clock_gates();
         if self.sprv[0x8840] & first != 0 || self.sprv[0x8844] & second != 0 {
             if self.log_once(60, block.index()) {
                 let (register, bits) = if self.sprv[0x8840] & first != 0 { (0x8840, self.sprv[0x8840] & first) } else { (0x8844, self.sprv[0x8844] & second) };
@@ -121,7 +121,7 @@ impl<H: Host> Emu<H> {
     }
     /// The same without a word: for what is asked all the time.
     pub(crate) fn clock_runs(&self, block: Block) -> bool {
-        let (first, second) = block.gates();
+        let (first, second) = block.clock_gates();
         self.sprv[0x8840] & first == 0 && self.sprv[0x8844] & second == 0
     }
     /// A buffer given to a block that fetches or stores its data itself, at an address off the multiple the reference gives for it. Only

@@ -32,7 +32,7 @@ const DESELECT: u32 = 0x4000;
 /// The most in one command, so that the rest of the program is served in between: 5.5 ms.
 const PIECE: usize = 4096;
 
-/// What the set-up changes of registers that are not the controller's own: the clock, its gate, the route, and the pins PA8, PA10, PA11.
+/// What the set-up changes of registers that are not the controller's own: the clock, its clock gate, the route, and the pins PA8, PA10, PA11.
 const SHARED: [(u32, u32); 7] =
     [(0x8850, 0xf000_0000), (0x8844, 8), (0x8840, 1 << 20), (0x8344, 3 << 20), (0x8100, 0xd00), (0x8040, 0xd00), (0x8000, 0x400)];
 /// Those as they were, while the flash is open.

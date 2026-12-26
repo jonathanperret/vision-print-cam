@@ -845,7 +845,7 @@ impl<H: Host> Emu<H> {
         }
         all
     }
-    /// The capture block's clock (gate 27), the sensor's clock on PD10 (pin mux 15 = 2) and its data pins PD2..9, 11, 12, 14, the block's and
+    /// The capture block's clock (clock gate 27), the sensor's clock on PD10 (pin mux 15 = 2) and its data pins PD2..9, 11, 12, 14, the block's and
     /// inputs, as the stock firmware (0x0202f3d8, 0x0202f3e8) and our driver set them.
     fn capture_wired(&mut self) -> bool {
         const PINS: u32 = 0x5bfc;
@@ -1259,7 +1259,7 @@ impl<H: Host> Emu<H> {
         let out = self.sd_out(lab);
         let (now, busy, stall) = (self.now(), lab.opt.sd_busy * 1e-6, lab.opt.sd_stall * 1e-3);
         // the controller's clock, and the card's three lines its own (wiring.rs)
-        let gate_on = self.clocked(crate::wiring::Block::Sd) && self.routed_or_said(&crate::wiring::SD_PINS);
+        let connected = self.clocked(crate::wiring::Block::Sd) && self.routed_or_said(&crate::wiring::SD_PINS);
         let sd = lab.sd.as_mut().unwrap();
         let index = sd.command & 0x3f;
         let arg = sd.argument;
@@ -1270,7 +1270,7 @@ impl<H: Host> Emu<H> {
         sd.status &= !(SD_CMD_DONE | SD_NO_REPLY);
         // Some(reply), or None: the card does not answer
         let mut long: Option<[u8; 16]> = None;
-        let reply: Option<u32> = if out || !gate_on || sd.control & 1 == 0 {
+        let reply: Option<u32> = if out || !connected || sd.control & 1 == 0 {
             None
         } else if app {
             match index {
