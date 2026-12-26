@@ -1,0 +1,32 @@
+# History
+
+How the results of this project were obtained: what was tried, on which day, with which build, and what was measured. **Nothing here is an instruction**: commands, paths and
+file names are those of the day, and many no longer exist. To use or build anything, start from the [top README](../../README.md); the rules and facts in force
+are in [AGENTS.md](../../AGENTS.md), and the hardware is described in [docs/hardware](../hardware/README.md).
+
+| File | What |
+|---|---|
+| [HISTORY.md](HISTORY.md) | The whole project up to 2026-12-23 |
+| [rust/REPORT.md](rust/REPORT.md), [NOTES.md](rust/NOTES.md), [PURE-RUST.md](rust/PURE-RUST.md) | The study of Rust on this processor (2026-12-20), and of doing without C |
+| [emu.md](emu.md) | The emulator: its origin, and the comparisons with the C one |
+| [camera-app.md](camera-app.md), [launcher.md](launcher.md), [devices.md](devices.md), [demo.md](demo.md), [bracket.md](bracket.md), [compositor.md](compositor.md), [keymeasure.md](keymeasure.md) | Programs: runs on the camera and measurements |
+| [doom.md](doom.md), [drive.md](drive.md), [windup.md](windup.md), [pagaille.md](pagaille.md), [pd1000.md](pd1000.md) | Games: the same |
+
+The analysis of the hardware and of the stock firmware is in `re/`, with its own dates.
+
+A new entry goes in the file named after the folder it is about, with its date and build number.
+
+## From the top README and AGENTS.md
+
+Our programs were built on the SDK, in C, until 2026-12-24; Rust drivers written from it and from this camera's own firmware took its place (`rust-sdk/jt5295/`), and its research
+notes are in `re/soc/`. Two files of the third are copied in `tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule.
+Our board, `vision-211646`, lives on a branch of that name in forks of
+[the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (no longer used) and of
+[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad) (there now branch `original-wad`: the game in C, on our Rust drivers; not a submodule: `doom/image/` holds the built image and rebuilds it).
+
+(The first emulator, in C, was retired on
+2026-12-21; it is in the Git history.)
+
+| Path | What |
+|---|---|
+| (removed) | The C SDK (`appotech-sdk`), `apx-sys` and the Makefiles: replaced by Rust on 2026-12-24; the last commit with them has the tag `c-sdk-last`. Our C programs, in Git only: `c-programs/irqtests/` and `cputests/` (interrupt and CPU tests) up to commit `66027d4`; `preview/` and `photo-print/` (`printer5` until 2026-12-23; sensors and printer) up to `c1ff899`; `printer1` to `printer4` and `sensorid` up to `686abc0`. Notes and results in `re/` |

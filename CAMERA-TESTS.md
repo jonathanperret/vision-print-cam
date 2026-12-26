@@ -96,15 +96,15 @@ write, since a program started from Applications is given the same stack as the 
 L1 to L3 done, 2026-12-24, launcher build `25937a2b927931bd` (owner): what was tried is in `rust-sdk/launcher/README.md`. Not tried: `previewr` and `devices`,
 the card in but without `launcher.elf`.
 
-## Left open by earlier work (from HISTORY.md)
+## Left open by earlier work (from docs/history/HISTORY.md)
 
 | # | Test | What it settles |
 |---|---|---|
 | O1 | `0:/APPS/AUTOBOOT.TXT` with the launcher (`rust-sdk/launcher/`) | starting a program without a key press |
 | O4 | Battery level | not measured; the stock read uses a BootROM routine and PE15, whose role is unknown. **Leave PE15 alone** until the routine is understood |
 
-Closed on 2026-12-23 (owner): O2, DOOM's E1M1 finished, the map restarts (in HISTORY.md); O3, power-off from DOOM, dropped as not
-interesting; O5, the emulator's stock screens match the camera's (in HISTORY.md).
+Closed on 2026-12-23 (owner): O2, DOOM's E1M1 finished, the map restarts (in docs/history/HISTORY.md); O3, power-off from DOOM, dropped as not
+interesting; O5, the emulator's stock screens match the camera's (in docs/history/HISTORY.md).
 I3, the interrupt vectors read from the loader, done the same day (in `re/interrupts.md`, "Read from the loader").
 
 ## USB trouble seen on 2026-12-23

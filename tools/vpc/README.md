@@ -5,7 +5,7 @@ Builds the camera's programs, checks them, and runs them. In Rust, with two depe
 From the repository's folder (`vpc` is an alias in [.cargo/config.toml](../../.cargo/config.toml)):
 
 ```sh
-cargo vpc setup                 # once: the compiler, from this project's releases, into rust-sdk/toolchain
+cargo vpc setup                 # once: the compiler, from this project's releases, into rust-sdk/toolchain (macOS; Linux: see the top README)
 cargo vpc build                 # all the programs; or `build demo drive`
 cargo vpc run demo              # in the emulator, whose options may follow: --key 3:SHUTTER:0.3 --shot 4:x.png
 cargo vpc run demo --camera --who SESSION --what "WHAT FOR"     # on the camera, from RAM (`cargo vpc broker` must run)
@@ -28,6 +28,9 @@ The emulator is built with `cd emu && cargo build --release -p vpcemu`.
   result; then writes `build/NAME-linked.elf`, with the symbols, and `build/NAME.elf`, the program;
 - **as the runner**: the emulator.
 
+The back end, libgccjit, calls its GCC driver by name, and the driver looks for the assembler and the linker in `gcc-install/or1k-appotech-elf/bin` of the toolchain. "error
+invoking gcc driver" means that `gcc-install/bin` is not on the PATH; a complaint of the computer's own compiler about an option, that the assembler is not there.
+
 What is checked at each link: no undefined name, nothing of the former C SDK, and the two clock changes whole in a line of the instruction
 cache with the instructions tried on the camera. The launcher's kernel has [its own checks](src/check.rs).
 
@@ -36,7 +39,7 @@ order of the others in memory. [order.sh](../../rust-sdk/order.sh) makes them; w
 place of the calls to them. [drive](../../rust-sdk/drive/README.md) says what each step gives.
 
 The format of a program is described in [program.rs](src/program.rs). `thumbnail.png` (96 x 72) in the program's folder becomes its picture in
-the launcher. The build ID is a checksum of the program itself: the same sources and compiler give the same one in the same folder. Another folder may put a few things in another order, and so change it (seen 2026-12-24).
+the launcher. The build ID is a checksum of the program itself: the same sources and compiler give the same one in the same folder. Another folder may put a few things in another order, and so change it.
 
 `rust-sdk/` builds for the camera, so tests for this computer are started from the repository's folder.
 

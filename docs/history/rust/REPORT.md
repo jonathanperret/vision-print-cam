@@ -1,6 +1,6 @@
 # Rust SDK for the JT5295 print camera: feasibility report
 
-> **Done on 2026-12-24.** Our programs have no C any more: `jt5295` (drivers), `fat` (files), `apx` (library) and `cargo vpc` ([../tools/vpc/README.md](../tools/vpc/README.md)) took the place of the C SDK, bindgen and the Makefiles. What follows about the compiler still holds; what it says of linking with the C SDK is history.
+> **Done on 2026-12-24.** Our programs have no C any more: `jt5295` (drivers), `fat` (files), `apx` (library) and `cargo vpc` ([../tools/vpc/README.md](../../../tools/vpc/README.md)) took the place of the C SDK, bindgen and the Makefiles. What follows about the compiler still holds; what it says of linking with the C SDK is history.
 
 2026-12-20. Done in a cloud Linux machine; no camera involved. Details, sources and every obstacle: [NOTES.md](NOTES.md).
 
@@ -61,10 +61,10 @@ followed by `l.nop`.
 
 ## Recipe
 
-[tools/build-toolchain.sh](../tools/build-toolchain.sh) builds the compiler from its sources, and
-[.github/workflows/rust-toolchain-macos.yml](../.github/workflows/rust-toolchain-macos.yml) runs it on GitHub and publishes the result, with the
+[tools/build-toolchain.sh](../../../tools/build-toolchain.sh) builds the compiler from its sources, and
+[.github/workflows/rust-toolchain-macos.yml](../../../.github/workflows/rust-toolchain-macos.yml) runs it on GitHub and publishes the result, with the
 licences and directions to the sources. `cargo vpc setup` downloads it into `rust-sdk/toolchain`, and Cargo builds the programs with it
-([tools/vpc](../tools/vpc/README.md)). The commands quoted further down are those of the first study, with the C SDK and Makefiles of the time.
+([tools/vpc](../../../tools/vpc/README.md)). The commands quoted further down are those of the first study, with the C SDK and Makefiles of the time.
 
 libgccjit calls its GCC driver by name, so `gcc-install/bin` must be on PATH ("error invoking gcc driver" without it). The driver looks for the
 assembler and the linker in `gcc-install/or1k-appotech-elf/bin`; without them there it runs the Mac's own ("clang: error: unknown argument:
@@ -72,9 +72,9 @@ assembler and the linker in `gcc-install/or1k-appotech-elf/bin`; without them th
 
 ## Second example: vpc-demo
 
-[demo/](demo/README.md) is a larger program built the same way: a menu and five screens (a fire effect, integer 3D wireframes over
+[demo/](../../../rust-sdk/demo/README.md) is a larger program built the same way: a menu and five screens (a fire effect, integer 3D wireframes over
 a starfield, a small shooting game with sound, a key tester, an information screen), 2,400 lines of Rust. It uses the recommended
-SDK shape: [apx-sys](https://github.com/jonathanperret/vision-print-cam/tree/c-sdk-last/rust-sdk/apx-sys) is bindgen's output for the SDK headers, [apx](apx) a safe layer (board, keys, an indexed frame that
+SDK shape: [apx-sys](https://github.com/jonathanperret/vision-print-cam/tree/c-sdk-last/rust-sdk/apx-sys) is bindgen's output for the SDK headers, [apx](../../../rust-sdk/apx) a safe layer (board, keys, an indexed frame that
 embedded-graphics draws on, palette-to-NV21 conversion with two plane sets, a four-voice synthesiser on the SDK's audio stream,
 console, heap, panic screen), and the program calls only `apx`.
 
@@ -84,12 +84,12 @@ for 40 s without an underrun, the heap back to 128 bytes after each screen, the 
 
 ## The camera's own devices
 
-[devices/](devices/README.md) (2026-12-23, **emulator only so far**) adds the image sensors, the printer, the memory card and the flash
+[devices/](../../../rust-sdk/devices/README.md) (2026-12-23, **emulator only so far**) adds the image sensors, the printer, the memory card and the flash
 (read only) to `apx`, each behind a feature, with an example program that uses all four and contains no `unsafe` beyond its exported
 entry point. The raw declarations come from [bindgen-devices.sh](https://github.com/jonathanperret/vision-print-cam/blob/c-sdk-last/rust-sdk/bindgen-devices.sh).
 
-Also on 2026-12-23: `apx::ladder` and `apx::multikeys` read several keys held together from the one ladder value, and [keymeasure/](keymeasure/README.md)
-measured on the camera what it really reads then: each key has its own resistor ([re/keys/README.md](../re/keys/README.md)).
+Also on 2026-12-23: `apx::ladder` and `apx::multikeys` read several keys held together from the one ladder value, and [keymeasure/](../../../rust-sdk/keymeasure/README.md)
+measured on the camera what it really reads then: each key has its own resistor ([re/keys/README.md](../../../re/keys/README.md)).
 
 ## Installed size of the toolchain
 

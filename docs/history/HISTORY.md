@@ -2,7 +2,7 @@
 
 The files called `re/mine.dis` and `re/mine-app.bin` below are named `re/stock-211646.dis` and `re/stock-211646-app.bin` since then.
 
-The long version of [AGENTS.md](AGENTS.md) as it stood on 2026-12-23, moved here unchanged when that file was cut down: dates, builds,
+The long version of [AGENTS.md](../../AGENTS.md) as it stood on 2026-12-23, moved here unchanged when that file was cut down: dates, builds,
 log names, measurements and the owner's observations. AGENTS.md is the one to follow; where the two differ, this one is older.
 New results go in the notes of the folder concerned.
 

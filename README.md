@@ -21,7 +21,7 @@ What works on the real camera:
 Not done yet: putting the original firmware back in the flash of a real camera, reading the battery level.
 
 [AGENTS.md](AGENTS.md) is the working document: the rules we follow, the hardware facts, where everything is and the open
-questions. Read it before running anything. [HISTORY.md](HISTORY.md) tells how each result was obtained.
+questions. Read it before running anything. How each result was obtained is kept apart, in [docs/history](docs/history/README.md): nothing there is needed to use or build anything.
 
 ## The camera
 
@@ -41,11 +41,9 @@ It is a close relative of two cameras that already have an SDK and a DOOM port, 
 - [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk): the SDK with its research notes;
 - [tbelbek/luxorparts-kdc030d-re](https://github.com/tbelbek/luxorparts-kdc030d-re): USB dump tooling for another JT5295 print camera.
 
-Our programs were built on the SDK, in C, until 2026-12-24; Rust drivers written from it and from this camera's own firmware took its place (`rust-sdk/jt5295/`), and its research
-notes are in `re/soc/`. Two files of the third are copied in `tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule.
-Our board, `vision-211646`, lives on a branch of that name in forks of
-[the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (no longer used) and of
-[the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad) (there now branch `original-wad`: the game in C, on our Rust drivers; not a submodule: `doom/image/` holds the built image and rebuilds it).
+Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); what the SDK's author found out about the chip is in `re/soc/`. Two files of the third are copied in
+`tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule. DOOM is built from
+[our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad).
 
 ## Layout
 
@@ -53,11 +51,13 @@ Our board, `vision-211646`, lives on a branch of that name in forks of
 |---|---|
 | `tools/` | On the computer: `vpc/` builds, checks and runs the programs; `usb/` talks to the camera (RAM launcher, read-only dump, log of a running program); the script that builds the compiler |
 | `emu/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
-| `rust-sdk/` | Rust on this CPU: the study, the toolchain build, an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; Sunday Drive (`drive/`, a driving game in French); Windup Post (`windup/`, a game seen from above); and La Grande Pagaille (`pagaille/`, races in odd vehicles in French) |
+| `rust-sdk/` | The programs in Rust: an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; Sunday Drive (`drive/`, a driving game in French); Windup Post (`windup/`, a game seen from above); and La Grande Pagaille (`pagaille/`, races in odd vehicles in French) |
 | `rust-sdk/launcher/` | Starting programs from the memory card, without a computer (run on the camera) |
 | `rust-sdk/jt5295/`, `fat/`, `apx/` | The drivers, the memory card's file systems, and the library the programs are written with |
 | `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |
 | `doom/image/` | DOOM, built, and a Makefile that rebuilds it from our fork of the port |
+| `docs/hardware/` | The hardware reference |
+| `docs/history/` | How things were found, tried and measured: dated records, not instructions |
 | `logs/` | Records of the first screen tests |
 
 ## Getting started
@@ -97,7 +97,6 @@ disassembly from it.
 
 **Toolchain.** GNU binutils and a Rust compiler that goes through GCC, built from their sources by `tools/build-toolchain.sh` in
 [a workflow](.github/workflows/rust-toolchain-macos.yml) for macOS, or by you [on Linux](#on-linux). Those steps are all you need to build.
-(Background only, not instructions: [rust-sdk/REPORT.md](rust-sdk/REPORT.md), the 2026-12-20 study of Rust on this processor, whose commands are mostly out of date.)
 
 **DOOM.** The built image is in Git. To launch it, and to rebuild it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad):
 
@@ -116,8 +115,7 @@ The camera must be plugged in with a FAT32 memory card in it; without a card it 
 **Emulator.** In Rust, native and in a browser: [try it](https://code.jonathanperret.net/vision-print-cam/), or
 `cd emu && cargo build --release -p vpcemu`, then `target/release/vpcemu ../rust-sdk/demo/build/demo.elf --shot 3:demo.png`
 (DOOM needs a card: [emu/README.md](emu/README.md)). When an image drives the
-printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md). (The first emulator, in C, was retired on
-2026-12-21; it is in the Git history.)
+printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md).
 
 ## Cautions
 

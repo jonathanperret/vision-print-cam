@@ -5,13 +5,6 @@ with bench models for what those touch, including a thermal head that draws
 the printed paper. One core crate serves two front ends: a headless command line used for checking, and a WebAssembly build shown by a
 small static page. Nothing here talks to USB or to the real camera.
 
-The folder was `emu-rs/` and the program `vpcemu-rs` until 2026-12-23. It began as a port of a C emulator (then also `emu/`, `vpcemu`) and of the experiments' copies of it (`*/emu-copy/`); those were retired and
-removed on 2026-12-21, once this one did everything they did with the same results (see "What is checked"). They are in the Git
-history (last in commit `0b270b0`). The C emulator's SDL window was not ported: the page replaces it.
-
-State on 2026-12-20: the native build and the wasm build give the same pictures, sound and machine state as the C emulator on a
-scripted session. The page was only run in headless Chrome: **nobody has looked at the live page, played it or heard its sound yet.**
-
 ## Layout
 
 | Path | What |
@@ -143,7 +136,7 @@ also lists the registers stock mode handles itself, `--code-trace FROM:TO:FILE` 
 used by [../rust-sdk/order.sh](../rust-sdk/order.sh)), `VPC_PROFILE_FROM/TO` limit `--profile` to a time window, `-vv` logs every
 rotation job, `-v` every JPEG decode.
 
-**Not working** (checked 2026-12-22 with `tools/stock-tour.sh` after merging the two stock-mode lines of work): taking a photo or
+**Not working** (`tools/stock-tour.sh`): taking a photo or
 recording (the stock firmware streams the sensor straight into a second encoder block at 0xb800, unmodelled; the capture model
 rejects its 640 x 360 mode), zoom in the viewfinder (a green band), no sound check. Play Back shows "Pas de fichiers" with an empty
 card. The web page's "Stock firmware" (`?prog=stock`) has no camera or card. No key press other than UP/DOWN/SHUTTER/BACK/M was
@@ -207,11 +200,7 @@ soon as the card has it (so CMD18's read-ahead fills at once). The card: SDHC wh
 rounded up to 512 KiB), answers CMD0/2/3/6/7/8/9/12/13/16/17/18/24/25/55 and ACMD6/13/41/51 (CMD6 grants high speed), never busy,
 no timing, no CRC errors; anything else gets no reply. Writes change the copy in memory only. With `-vv` every command and its reply is
 logged; the end-of-run line counts commands and blocks. [tools/mkfat32.py](tools/mkfat32.py) makes a FAT32 image, with long names where needed, without mkfs.fat
-(and lists one: `--list`). Checked on 2026-12-21 with three SDK images built for this board: `examples/sd-boot` lists
-`0:/APPS/pd1000.elf` (made by `../rust-sdk/pd1000`) and starts it on SHUTTER, and by itself
-through `AUTOBOOT.TXT` (behind an MBR and on a bare volume); `examples/sd-write-test` (built with `APX_WT_START_SECONDS=1
-APX_WT_FILE_MIB=3`, partition at sector 63) passes its 22 steps with no error or retry, raw CMD24/CMD25 and FatFs files, and leaves the
-MBR and the gap as they were.
+(and lists one: `--list`). 
 
     python3 tools/mkfat32.py card.img APPS/pd1000.elf=pd1000.elf            # APPS/AUTOBOOT.TXT=@pd1000.elf starts it hands-free
     target/release/vpcemu ../rust-sdk/launcher/build/launcher.elf --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
@@ -246,7 +235,6 @@ on demand, `gh workflow run pages.yml`) with GitHub's Pages actions: it builds `
 the page files, the programs (the `.elf` files `copy-assets.sh` names), the stock firmware dump and `web/camera.png`. `assemble-site.sh` lists the files.
 The hardware reference is published with it, at https://code.jonathanperret.net/vision-print-cam/hardware/: `../docs/web/build.py` makes its pages from `docs/hardware/`, and
 a link there that leads nowhere stops the publishing.
-Until 2026-12-23 the built page was kept in a `gh-pages` branch.
 
 ### Keys
 
@@ -276,66 +264,24 @@ tab) emulated time is dropped rather than caught up. The C window uses 100 ms; 5
 ([bootrom_tests.rs](core/src/bootrom_tests.rs)): a valid flash, an invalid one with a card and without, the restart by the watchdog, the hidden KiB (loads give
 zeros, the two `l.rfe`, `hidden.rs` is what the listing gives, the camera's runs come out the same).
 
-The rest of this section: by hand only since 2026-12-23 (owner), for work on the emulator that should change nothing, such as making it faster
-(the script says how):
-`tools/check-equivalence.sh OUTDIR` runs one scripted session ([tools/session.sh](tools/session.sh), 17 emulated seconds of `doom.elf`;
-ten screenshots; WAV) in the native build and the wasm build under node, and compares the native run with
-[tools/session.ref](tools/session.ref), recorded with this emulator on 2026-12-23. The earlier recording came from the C emulator, before its
-removal on 2026-12-21, and matched until the DOOM image itself changed. When the emulator was changed to take one file format for programs only (`.APX`, until 2026-12-24), the other ten
-programs and the stock firmware gave the same machine state (cycle count, PC, picture, RAM and registers) as before. Recorded once more when the
-camera's measured timing went in, the same day. Results of 2026-12-20,
-when both emulators still existed:
+The rest is by hand, for work on the emulator that should change nothing, such as making it faster:
 
-- **C against native Rust**: the ten screenshots are pixel-identical, the WAV is identical (224,001 samples, 182,704 of them
-  non-zero), and stderr is identical line for line after removing program name, file paths and host timing: 210 UART lines with
-  their emulated timestamps, the emulator's own log lines, and at each screenshot time the same cycle count, PC, frame and pixel
-  counts and the same hashes of the picture, the 4 MiB of RAM and the 32 registers.
-- **Native Rust against wasm (node)**: the same trace lines (cycle count, PC, picture, RAM and register hashes) at the ten times.
-- **Programs in wasm (node, no browser)** (`node tools/program-check.mjs`): the Rust example draws its picture and panics on SHUTTER, the
-  Rust demo shows its menu and opens FIRE, the launcher lists the two programs of its memory card and starts one: console text and picture, at fixed emulated times.
-- **Page in headless Chrome** (`node tools/browser-check.mjs OUTDIR`, own throw-away profile, sound muted): the image starts by
-  itself from the fetched assets; key presses sent to the page reach E1M1 and walk, turn and fire; the picture is on the canvas
-  (screenshots in `OUTDIR`); sound start is reported after the first key (the worklet loaded and connected); an on-screen key goes
-  down and up with the mouse; touching `web/style.css` reloaded the page; `?prog=` and
-  the menu choose the program; no console error, warning or exception.
-  It waits in emulated seconds, so a slow machine does not fail it (tried with the browser slowed to about 40% of real speed).
-
-Speed on 2026-12-20, on an 8-core Apple Silicon Mac that other jobs kept heavily loaded (load average 20 to 170), so counted in
-CPU time, not wall time; wall-clock figures from that day mean nothing (0.1x to 1x for all three):
-
-| | CPU seconds for 5 emulated seconds | Emulated seconds per CPU second |
-|---|---|---|
-| C emulator, `-O3` | 2.10 | 2.4 |
-| `vpcemu`, release | 2.48 | 2.0 |
-| wasm under node 24 (including start-up and hashing) | 3.06 | 1.6 |
-
-Headless Chrome, at load average about 60, spent 8 to 13 ms emulating per 16.7 ms screen refresh and showed 100 % speed and 35 frames
-per emulated second, apart from the first seconds after loading and one second at 62 % when the sound started.
-
-- **The experiments** (2026-12-21): each `run_emu_checks.sh` of sensorid, preview, printer1 to printer4 was run with its C copy, then
-  with this emulator: the same verdicts ("problems: none" everywhere), and every aggregated write list, report, phase trace and head
-  check file identical, every screenshot pixel-identical. The logs differ only by this emulator's own summary lines and by which
-  registers the "unmodelled SPR" log lines name (the copies listed slightly different registers as known). A printer4 run's write
-  trace (5.1 million lines) and head log were also compared byte for byte: identical.
-- **The paper**: the printer4 run draws its 48-line pattern with "HELLO" readable, plus the 80-line feed (128 dot rows); the page shows
-  it after PRINT and empties it on Tear off (browser check). Not compared with a real print beyond that orientation.
+- `tools/check-equivalence.sh OUTDIR` runs one scripted session ([tools/session.sh](tools/session.sh), 17 emulated seconds of `doom.elf`; ten screenshots; WAV) in the
+  native build and the wasm build under node, and compares the native run with a recording, [tools/session.ref](tools/session.ref) (the script says how to record it again).
+- `node tools/program-check.mjs`: programs in wasm, with no browser.
+- `node tools/browser-check.mjs OUTDIR`: the page in headless Chrome, with a throw-away profile; screenshots in `OUTDIR`. It waits in emulated seconds, so a slow
+  machine does not fail it.
 
 ## What is not checked
 
-- Nobody has seen or played the live page; it was only run in headless Chrome. Sound was never heard: only that the audio path
-  starts without error and that the samples are the C emulator's.
-- Touch input (the buttons use pointer events; only a mouse press was simulated), drag and drop (only the file input), Safari and
+- Touch input (the buttons use pointer events; only a mouse press is simulated), drag and drop (only the file input), Safari and
   Firefox, phones, a server other than `serve.py`.
 - Sound quality in the page: the worklet resamples 16 kHz by linear interpolation and keeps 60 to 250 ms queued; when the page
   runs below 100 % speed the sound must break up.
 - Speed on a slower machine. There is no frame skipping and no shortcut for idle loops: every instruction is interpreted.
-- Against the C emulator, only the DOOM session, the experiments' checks and the first-light payload were compared. Code paths the session does not reach (exceptions, flash program and
-  erase, 18-bit pixels, the PIO-only screen path of the first-light payload, power-off) were ported line by line but not exercised
-  against the C emulator.
-- Everything listed as unverified below (instruction timing beyond the calibration loop, frame transfer
-  time, YUV arithmetic, panel details) is unverified here in exactly the same way.
+- What is listed as unverified below.
 
-## What is modelled, and where each fact comes from (the C emulator's notes, unchanged by the port)
+## What is modelled, and where each fact comes from
 
 - **CPU** ([cpu.rs](core/src/cpu.rs)): OpenRISC ORBIS32, little endian, no delay slots, `l.jal`/`l.jalr` link PC+4 (docs/TOOLCHAIN.md
   and SOC_IDENTIFICATION.md of the reference project; the BootROM disassembly has no slot instructions either). All instructions that
@@ -406,11 +352,4 @@ per emulated second, apart from the first seconds after loading and one second a
   and 0xa0; the panel's state at launch; r4/r5 at entry; the watchdog's periods on this camera, and selectors 0 to 3,
   which were never timed and do not expire here; what survives a watchdog reset (the emulator stops, or restarts with `--restart`).
 
-## Differences from the C emulator
-
-- The flash copy is only allocated if an image programs or erases it; reads without a dump give `ff` either way.
-- The compositor is written anew from what the camera does (2026-12-26). A read past the end of the memory area gives 0.
-- `log_once`, the UART line buffer and the audio queue are the same fixed sizes; the core counts BootROM reads, flash bytes and
-  register accesses for the final report line.
-- The interpreter keeps the registers in a local copy and reaches RAM through a raw pointer inside `Emu::run` (each access after
-  its own bounds check); the rest of the core is safe Rust.
+What was tried and measured, with dates and builds: [history](../docs/history/emu.md).

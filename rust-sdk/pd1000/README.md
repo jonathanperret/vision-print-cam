@@ -2,8 +2,7 @@
 
 Julien Dorra's photographic hunt (github.com/juliendorra/pocket-dimensional-1000) as they made it for this camera
 (`camera/vision211646/landscape`, commit `409d040`, read on 2026-12-25), ported from C to Rust: the same rules, screens, sounds, texts and
-receipt. What our earlier versions had added to the game and theirs did not take up is gone (owner, 2026-12-25). It ran on the camera,
-receipt included ("On the camera", below).
+receipt. It runs on the camera, receipt included.
 
 **Licence: the game's repository has no licence file.** None of its C is here. `core/` is a port of it (same algorithms, same constants,
 same results); `core/src/glyphs.rs` holds its 5 x 7 font as data, and `core/src/species.rs` the names and the bodies of its 237 species.
@@ -55,23 +54,4 @@ the emulated sensors see. The pictures in `shots/` come from the emulator, on a 
 The receipt is 736 lines long, which `apx`'s feature `long-page` allows. On such a page the head's pulses get shorter as it warms up, as
 in Julien Dorra's version.
 
-## What was checked
-
-- **`core/` against the original C**, both run on a Mac (2026-12-25; the comparison program is not kept here): no difference.
-  445 scenes (photographs and noise) through the whole game: 17,800 pictures of the viewfinder, of which 1,625 with a presence held; the
-  banner; 504 sounds; the colours, the being, the readings, and the analysis and receipt in both languages for 437 shots. And each of
-  the 237 species, developed at both sizes in 6 scenes.
-- **In the emulator** (2026-12-25): shots and receipts of 736 lines, also of a dark scene; the shot dropped; no shot on a blank wall; no
-  paper; the lamp and its 30 s; the other lens; the sound; both languages; the end.
-- A shot is developed in 1.1 to 3.3 s in the emulator; the two timed on the camera took 2.95 and 2.96 s.
-
-## On the camera
-
-This version, played by the owner on 2026-12-25 (build `e22ef68cf6c3a8f2`, from RAM): "all works", the lamp too. A whole receipt: 736 lines
-and the feed of 80, 37% of dot-passes heated, PB6 on 17.0 s, longest pulse 120 units, thermistor 778 at the start and 675 at the lowest.
-The print before it stopped by itself after 202 lines, "no paper": a paper jam (owner).
-
-Earlier versions, also played by the owner: on 2026-12-21, with a 500-line receipt printed (PB6 on 11.1 s), and on 2026-12-23 (build
-`7ff302303b9fe4c8`: the live picture, a shot and its print, the other lens, power-off).
-
-The emulator's sensors, capture block, TE line and thermal head remain invented models; their timing is not the camera's.
+What was tried and measured, with dates and builds: [history](../../docs/history/pd1000.md).
