@@ -1,13 +1,13 @@
 """Runs one of the Python tools (tools/*.py) on the made-up camera of tests/fake, for the comparison in tests/session.rs. It opens no USB
 and does not know the real broker's socket. Goes away with the Python tools.
-    python shim.py CAMERA_SOCKET RUN_FOLDER PYTHON_LIBRARY TOOL [ARGUMENT ...]"""
+    python shim.py CAMERA_SOCKET RUN_FOLDER TOOL [ARGUMENT ...]"""
 import json, socket, sys
 from pathlib import Path
 from types import SimpleNamespace as Bag
 
-camera, run, apxtool, tool = sys.argv[1], Path(sys.argv[2]), sys.argv[3], sys.argv[4]
+camera, run, tool = sys.argv[1], Path(sys.argv[2]), sys.argv[3]
 root = Path(__file__).resolve().parents[4]
-sys.path[:0] = [str(root / 'tools'), str(root / 'tools' / 'flash-reader'), apxtool]
+sys.path[:0] = [str(root / 'tools'), str(root / 'tools' / 'flash-reader')]
 import usb.backend, usb.backend.libusb1, usb.core
 
 link = socket.socket(socket.AF_UNIX); link.connect(camera); stream = link.makefile('rwb')
@@ -69,11 +69,10 @@ backend = Backend()
 usb.backend.libusb1.get_backend = lambda find_library=None: backend
 import camusb
 camusb.SOCKET = run / 'camusb.sock'
-camusb.ROM_REF = root / 'dumps' / 'bootrom.bin'
 if tool == 'camusb':
     camusb.serve()
 else:
     module = __import__(tool)
     module.unmount_disk = lambda: None
-    sys.argv = [tool, *sys.argv[5:]]
+    sys.argv = [tool, *sys.argv[4:]]
     module.main()

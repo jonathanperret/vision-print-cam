@@ -25,7 +25,7 @@ VENDORS = (0x0219, 0x1908)
 
 ROM_FN, ROM_BASE = 0x00102620, 0x00100000         # the BootROM's 0xCB memory helper
 HELPER = ((0x2530, 0x2584), (0x2620, 0x265C))     # the code 0xCB runs, checked before it is relied on
-ROM_REF = ROOT / 'apxtool' / 'research' / 'jt5295-rom-00100000-64k.bin'
+ROM_REF = ROOT / 'dumps' / 'bootrom.bin'
 ROM_REF_SHA = 'f5b68ff45bff5f4f21c49008ed0a4bcbab01f2a2cb5aeff8f832ee41be460e39'
 STOCK_DEV = bytes.fromhex('120110010000004019028032000101020001')
 STOCK_CFG = bytes.fromhex('0902200001010080320904040002080650000705810200020107050102000201')
