@@ -67,6 +67,8 @@ pub const FROM_FLASH: u32 = 0x5350_4942;
 /// With it, in r8, a bit that SPR 0x88e0 does not have: the starter has left the screen on, as [`crate::lcd::already_up`] wants it, showing
 /// `splash::AWAKE`.
 pub const SCREEN_LIT: u32 = 1 << 31;
+/// And a sound plays that the program is to take over ([`crate::audio::take_over`]).
+pub const SOUNDS: u32 = 1 << 30;
 /// And there too, the panel's period as the starter has measured it, in ticks (0: it has not): ten bits from here on.
 pub const PERIOD_AT: u32 = 20;
 pub const PERIOD_MOST: u32 = 0x3ff;
@@ -100,6 +102,11 @@ pub fn from_flash() -> bool {
 /// Whether the starter's face is on the screen ([`SCREEN_LIT`]).
 pub fn starter_shows() -> bool {
     power_word_of_starter().is_some_and(|word| word & SCREEN_LIT != 0)
+}
+
+/// Whether the starter's sound still plays ([`SOUNDS`]).
+pub fn starter_sounds() -> bool {
+    power_word_of_starter().is_some_and(|word| word & SOUNDS != 0)
 }
 
 unsafe extern "C" {

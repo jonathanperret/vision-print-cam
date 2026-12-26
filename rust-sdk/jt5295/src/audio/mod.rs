@@ -1,6 +1,6 @@
 //! Sound: the [`speaker`] and the [`microphone`], and what they share: a clock, the analog supplies, the codec's registers behind 0x915c.
 //! Both start it by themselves.
-use crate::{global::Global, service, spr, time};
+use crate::{cache, global::Global, service, spr, time};
 
 pub mod microphone;
 pub mod speaker;
@@ -76,6 +76,29 @@ fn set_up() -> Result<(), NoAnswer> {
     let control = codec_read(0)?;
     codec_write(0, control | 1)?;
     codec_write(3, 0)
+}
+
+/// Where the starter leaves the sound that goes on while the program starts: the registers' words from before it, then the samples.
+/// Above every program's heap but for its last 36 KB, which a program that has just started has not come to.
+pub const LEFT_AT: u32 = 0x023e_0000;
+pub const LEFT_SAMPLES: u32 = LEFT_AT + 32;
+
+/// For a program about to enter another: what plays, from [`LEFT_SAMPLES`], goes on by itself. False: nothing plays.
+pub fn leave_playing() -> bool {
+    let (true, Some(before)) = (speaker::playing(), BEFORE.get()) else { return false };
+    // SAFETY: that place is for this only.
+    unsafe { (LEFT_AT as *mut [u32; 6]).write(before) };
+    cache::clean(LEFT_AT, 32);
+    speaker::forget();
+    BEFORE.set(None);
+    true
+}
+/// In the other program, instead of [`start`]: the sound is this one's from here on, and is switched off when it ends.
+pub fn take_over() {
+    // SAFETY: written by `leave_playing`.
+    BEFORE.set(Some(unsafe { (LEFT_AT as *const [u32; 6]).read() }));
+    service::on_stop(stop);
+    speaker::take_over();
 }
 
 /// Everything off, and the shared registers as they were before [`start`].

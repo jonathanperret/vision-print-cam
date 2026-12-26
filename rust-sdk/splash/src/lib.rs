@@ -5,6 +5,8 @@
 //! a sixth. Whole numbers only, lengths in sixteenths of a pixel. Computation only: `cargo run --example sheet` draws it on the computer.
 #![cfg_attr(not(test), no_std)]
 
+pub mod chime;
+
 pub const WIDTH: usize = 320;
 pub const HEIGHT: usize = 240;
 pub type Pixels = [u8; WIDTH * HEIGHT];

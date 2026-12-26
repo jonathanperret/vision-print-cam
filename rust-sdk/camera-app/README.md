@@ -28,7 +28,8 @@ shot (a zoomed photo takes longer: it is enlarged by computation). With
 printing on, the file is written first, then the print starts: the photo shows dimmed, with BACK's picture and a stop sign
 above it, and is uncovered as the paper comes out; a picture of the paper being torn off follows. Nothing on the screen names a
 key in words: its symbol is shown (`apx::keyicon`; `ui::text` takes its markers).
-Settings are kept in `/CAMERA.CFG`, whose volume other programs can follow (`apx::volume`; DOOM does); without a card they last until the camera is off. The card is looked for at the start, on
+Settings and the keys' calibration are kept in the flash of a camera with our starter (`src/saved.rs`), in any other in `/CAMERA.CFG` and `/KEYS.CFG` on the card, where they need a card to last. Other programs follow the volume (`apx::volume`; DOOM does).
+The camera switched on with SHUTTER held, POWER let go first, opens on the Photo page. The card is looked for at the start, on
 changing page and when a photo is saved.
 
 **HDR** (off by default; `hdr=1` in the settings file, "HDR photos" in the settings, or M held on the Photo page; "HDR" then shows in the
@@ -63,7 +64,7 @@ the sensors still writing, `LCD` the screen's transfer stuck, `THM` the head's t
 **Settings** ends with "format card" (asked first, Cancel chosen): FAT or FAT32 by the card's size, the settings written back. The keys' calibration is written back too.
 
 **Calibrate keys** (settings) (`src/calibrate.rs`, on `apx::calibrator`) asks for the six keys, then four pairs with UP,
-and writes `/KEYS.CFG`, which the games read; then the keys can be tried. A pair not held properly within 30 seconds is left out, and computed from the single keys. A short press of POWER leaves it.
+and saves it with the settings (the flash, or `/KEYS.CFG`), where the games read it; then the keys can be tried. A pair not held properly within 30 seconds is left out, and computed from the single keys. A short press of POWER leaves it.
 
 ## Clock and alarm
 

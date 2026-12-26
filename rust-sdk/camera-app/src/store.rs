@@ -1,7 +1,9 @@
 //! The memory card: the settings file and the photos, `/PHOTO/PHOnnnnn.JPG` (the stock firmware's names). A photo is encoded at
 //! once into a queue in RAM, so that the next one can be taken; the queue is written a piece at a time ([`Store::step`]), so that
 //! the live picture can run meanwhile. The card is with the file while one is being written.
+use crate::saved;
 use crate::settings::{self, Settings};
+use jt5295::saved::Record;
 use alloc::{boxed::Box, collections::VecDeque, format, string::String, vec::Vec};
 use core::{mem::take, ops::Range};
 use apx::{
@@ -27,6 +29,8 @@ pub struct Store {
     job: Option<Job>,
     /// Settings changed while a photo was being written: saved after it.
     later: Option<Settings>,
+    /// The settings go to the flash, not to the card ([`saved`]).
+    flash: bool,
 }
 
 /// A photo on its way to the card.
@@ -95,7 +99,8 @@ fn queue_memory() -> Vec<Block> {
 
 impl Store {
     pub fn new() -> Store {
-        Store { jpeg: Jpeg::take().unwrap(), card: None, next: None, memory: queue_memory(), queue: VecDeque::new(), job: None, later: None }
+        Store { jpeg: Jpeg::take().unwrap(), card: None, next: None, memory: queue_memory(), queue: VecDeque::new(), job: None, later: None,
+            flash: saved::ours() }
     }
     pub fn present(&self) -> bool {
         self.card.is_some() || self.job.is_some()
@@ -107,15 +112,34 @@ impl Store {
     pub fn pending(&self) -> usize {
         self.queue.len()
     }
-    /// Mounts the card if it is not; reads the settings from it when it has just arrived.
+    fn kept(&self) -> Option<Record> {
+        Record::read().filter(|r| !r.settings().is_empty())
+    }
+    /// The settings that the flash has.
+    pub fn settings(&self) -> Option<Settings> {
+        self.kept().map(|r| Settings::parse(r.settings()))
+    }
+    /// The first time in a camera: the settings and the calibration that its card has go to the flash. Without a card, another time.
+    pub fn move_in(&mut self, s: Settings) {
+        if !self.flash || self.card.is_none() || self.kept().is_some() {
+            return;
+        }
+        let keys = self.keys_on_card().map(|k| format!("{k}"));
+        saved::write(Some(&s.to_text()), keys.as_deref());
+    }
+    fn keys_on_card(&self) -> Option<Calibration> {
+        let data = self.card.as_ref()?.read(apx::ladder::PATH).ok()?;
+        Calibration::parse(core::str::from_utf8(&data).ok()?)
+    }
+    /// Mounts the card if it is not; reads the settings from it when it has just arrived, unless the flash has some.
     pub fn look(&mut self) -> Option<Settings> {
         if self.card.is_some() || self.job.is_some() {
             return None;
         }
         match Card::mount() {
             Ok(card) => {
-                let found = card.read(settings::PATH).ok().map(|d| Settings::parse(&String::from_utf8_lossy(&d)));
-                println!("camera: card mounted, settings {}", if found.is_some() { "read" } else { "not there" });
+                let found = if self.kept().is_some() { None } else { card.read(settings::PATH).ok().map(|d| Settings::parse(&String::from_utf8_lossy(&d))) };
+                println!("camera: card mounted, settings {}", if self.kept().is_some() { "in the flash" } else if found.is_some() { "read" } else { "not there" });
                 self.card = Some(card);
                 self.next = None;
                 found
@@ -141,7 +165,7 @@ impl Store {
 
     /// Erases the card but for the keys' calibration. Not while [`Store::saving`].
     pub fn format(&mut self) -> Result<(), CardError> {
-        let keys = self.card.as_ref().and_then(|c| c.read(apx::ladder::PATH).ok()).and_then(|d| Calibration::parse(core::str::from_utf8(&d).ok()?));
+        let keys = if self.flash { None } else { self.keys_on_card() };
         self.card = None; // unmounted
         self.next = None;
         self.card = Some(Card::format()?);
@@ -154,6 +178,9 @@ impl Store {
     /// What the keys of this camera read, for the games.
     pub fn save_keys(&mut self, keys: &Calibration) -> Result<(), CardError> {
         let text = format!("{keys}");
+        if self.flash && saved::write(None, Some(&text)) {
+            return Ok(());
+        }
         self.with(|card| {
             let mut f = card.open_with(apx::ladder::PATH, Mode::Replace)?;
             f.write(text.as_bytes())?;
@@ -161,8 +188,11 @@ impl Store {
         })
     }
 
-    /// The settings as the card has them now.
+    /// The settings as the card has them now, if they are kept there.
     pub fn reread(&mut self) -> Option<Settings> {
+        if self.kept().is_some() {
+            return None;
+        }
         let data = self.card.as_ref()?.read(settings::PATH).ok()?;
         Some(Settings::parse(&String::from_utf8_lossy(&data)))
     }
@@ -215,6 +245,9 @@ impl Store {
     }
 
     pub fn save_settings(&mut self, s: Settings) {
+        if self.flash && saved::write(Some(&s.to_text()), None) {
+            return;
+        }
         if self.job.is_some() {
             self.later = Some(s);
             return;

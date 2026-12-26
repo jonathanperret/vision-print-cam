@@ -20,10 +20,11 @@ mod chooser;
 mod load;
 
 use jt5295::{
+    audio::{self, speaker},
     battery, cold, console, end,
     global::Global,
     keys::{self, Key},
-    lcd, pmic, println, rt, service, spr, time,
+    lcd, pmic, println, rt, saved, service, spr, time,
 };
 use load::Loading;
 
@@ -152,7 +153,7 @@ fn wait(ms: u32) {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Start {
-    /// A finger is on POWER.
+    /// A finger is on POWER, or on SHUTTER.
     Held,
     /// It was, and is gone already.
     Touched,
@@ -175,7 +176,8 @@ fn how() -> Start {
     let ram = cfg!(feature = "from-ram");
     if !ram && !cold::switched_on() {
         Start::Again
-    } else if FINGER.with(|f| f.down) == Some(Key::Power) {
+    } else if matches!(FINGER.with(|f| f.down), Some(Key::Power | Key::Shutter)) {
+        // (SHUTTER: POWER, which hides it, has been let go first; the camera application opens on its Photo page)
         Start::Held
     } else if cold::alarm_at_start() && alarm_set() {
         // the chip's bit alone does not tell: it has been found set with no alarm (on the camera, started from the RAM)
@@ -243,9 +245,8 @@ impl Face {
         }
         self.next ^= 1;
     }
-    /// `look` of 0 to 256 in `ticks`. False, at once, when `on` says so.
-    fn play(&mut self, ticks: u32, look: impl Fn(i32) -> splash::Look, on: impl Fn() -> bool) -> bool {
-        let start = time::ticks();
+    /// `look` of 0 to 256 in `ticks` from `start` on. False, at once, when `on` says so.
+    fn play(&mut self, start: u32, ticks: u32, look: impl Fn(i32) -> splash::Look, on: impl Fn() -> bool) -> bool {
         loop {
             if !on() {
                 return false;
@@ -257,6 +258,19 @@ impl Face {
             }
         }
     }
+}
+
+/// The sound of the start, at `volume` percent: played by the DMA alone, on into the program's start.
+fn chime(volume: u32) {
+    // SAFETY: that place is for this; nothing plays yet.
+    let samples = unsafe { &mut *(audio::LEFT_SAMPLES as *mut [i16; splash::chime::SAMPLES]) };
+    splash::chime::render(samples);
+    speaker::set_volume(volume);
+    // SAFETY: nobody else uses it, in this program or at the start of the next.
+    if let Err(e) = unsafe { speaker::play(samples, splash::chime::RATE) } {
+        println!("FLASHBOOT: no sound: {e:?}");
+    }
+    println!("FLASHBOOT: sound, volume {volume}, ticks {}", time::ticks());
 }
 
 /// Off again, as if nothing had happened.
@@ -271,13 +285,14 @@ fn off() -> ! {
 pub extern "C" fn main() -> i32 {
     // jt5295's start has switched the supplies on already, before anything else, and noted whether the clock's alarm was pending, which that
     // clears: the program is told in r8, the PMIC's control word with that bit as it was.
-    let power = spr::read(0x88e0) & !(2 | rt::SCREEN_LIT | rt::PERIOD_MOST << rt::PERIOD_AT) | if cold::alarm_at_start() { 2 } else { 0 };
+    let power = spr::read(0x88e0) & !(2 | rt::SCREEN_LIT | rt::SOUNDS | rt::PERIOD_MOST << rt::PERIOD_AT) | if cold::alarm_at_start() { 2 } else { 0 };
     let supplies = pmic::enable_supplies();
     console::init();
     if cfg!(feature = "from-ram") {
         println!("FLASHBOOT: rehearsal, the program is read from the RAM");
     }
     println!("FLASHBOOT: supplies {}, ticks {}", if supplies.is_some() { "on" } else { "NOT answering" }, time::ticks());
+    let volume = saved::Record::read().and_then(|r| r.volume());
     // From here on the program comes in and the keys are watched during every wait.
     Loading::start();
     service::on_poll(load::step);
@@ -292,7 +307,13 @@ pub extern "C" fn main() -> i32 {
     let back = || FINGER.with(|f| f.back);
     if lit {
         println!("FLASHBOOT: screen, ticks {}", time::ticks());
-        face.play(WAKE, |t| splash::Look { ring: None, ..splash::waking(t) }, || !back());
+        let start = time::ticks();
+        face.show(&splash::Look { ring: None, ..splash::waking(0) });
+        // without settings in the flash the program plays it, once it has read the card
+        if let Some(volume) = volume.filter(|&v| v != 0) {
+            chime(volume);
+        }
+        face.play(start, WAKE, |t| splash::Look { ring: None, ..splash::waking(t) }, || !back());
     }
     println!("FLASHBOOT: awake, {} pictures, ticks {}", face.shown, time::ticks());
     while !Loading::over() && !back() {
@@ -319,7 +340,7 @@ pub extern "C" fn main() -> i32 {
                 rt::SCREEN_LIT | if period <= rt::PERIOD_MOST { period << rt::PERIOD_AT } else { 0 }
             } else {
                 0
-            };
+            } | if audio::leave_playing() { rt::SOUNDS } else { 0 };
             // The UART, the flash's pins, the ADC, the exception slots, the watchdog, as they were.
             end::stop_at_once();
             jt5295::watchdog::stop();

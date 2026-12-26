@@ -7,6 +7,8 @@ For a session that launches, tests or installs on the camera. Kept like [AGENTS.
 - **Nothing is written to the camera's flash without the owner's explicit go-ahead**, each time. What is there now: "Installed in the flash" below.
   A RAM launch disappears at power-off; a flash write does not.
   The stock firmware itself does write its settings sector, `0x1f8000`.
+  **Our camera application writes too** (owner's decision: settings and calibration belong in the flash), in a camera with our starter: `0x1fa000..0x1fc000` only, when a setting changes, also when it was
+  started from the RAM, and at its first start from the flash. The version installed in the camera at hand does not yet.
 - **Launching on the camera** (`cargo vpc launch`) and unmounting its card first: no need to ask while the owner's broker (`cargo vpc broker`) is
   running (owner). If it is not running, ask. This covers RAM launches only, never a flash write.
 - **One session at a time has the camera.** Before any USB contact with it, its card's disk included, take your turn with `tools/camqueue/camqueue.py`, and give it back after;

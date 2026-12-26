@@ -107,6 +107,7 @@ Layout 2 with the starter in the flash twice, so that it can be replaced: one co
 |---|---|
 | `0x003000..0x01e000` | The starter, as in layout 2. New in it: its record in the last 16 bytes (`VPCS`, length, the sum of its words, the sum of all the sums on the way), and the chooser at `0x126e4`, in what was the blank rest of sector `0x12000` |
 | `0x01e000..0x039000` | The same 27 sectors once more |
+| `0x1fa000..0x1fc000` | The settings and the keys' calibration, below. Blank in the stock flash |
 | the rest | As in layout 2 |
 
 - **The chooser** (`flashboot/src/chooser.rs`) copies the starter to `0x02380000` and enters it if its record is right. If not, it has the BootROM (`0x101484`) read the second copy over
@@ -129,10 +130,27 @@ Emulator, from power-on with POWER held (its first half second is not the camera
 | | Stock | Layout 2, as installed | Layout 3 and its application |
 |---|---|---|---|
 | Something on the screen | 1.70 s | 0.48 s | 0.48 s |
-| Sound | 1.80 to 3.42 s | none | 1.02 to 1.54 s |
+| Sound | 1.80 to 3.42 s | none | 0.48 to 1.02 s |
 | The menu is whole | 3.8 s | 2.20 s | 1.38 s |
 
-The application plays its sound as the menu opens, at the volume of the settings. The pictures come at the same times with it and without it. No sound at volume 0, at a start by the alarm, or when a program is left.
+**The sound** (`splash::chime`) is started by the starter with the first picture, at the volume that the settings in the flash have. The speaker's DMA then plays it alone, from `0x023e0020`, while the
+application starts, which takes it over (`audio::leave_playing`, `take_over`; r8 bit 30). The menu is whole at 1.38 s with it and without it. No sound at volume 0, at a start by the alarm, or
+when a program is left. Without settings in the flash the application plays it, at 1.04 s. That the sound goes on without a click while the application sets its clocks is not known: the emulator does not tell.
+
+**SHUTTER held at the start opens the Photo page**, without a photo being taken. POWER hides every other key, so it has to be let go first: before the application looks (0.99 s), the
+face gives way to the Photo page; later, to the menu and then the page. The starter takes SHUTTER for a finger on POWER, else it would switch off.
+
+### The settings in the flash
+
+`jt5295/src/saved.rs` reads, `camera-app/src/saved.rs` writes, the only code in a program for daily use that can. A record of 1 KB holds the texts of `/CAMERA.CFG` and `/KEYS.CFG`, a number and a
+check; eight places are used in turn, and the newest that is whole counts. A sector is erased only when the last record is in the other. So a save that is cut short leaves the settings of before
+(emulator: a record cut short, a sector half erased).
+
+- **Only with our starter**: the application looks at the jump at `0x2618`, that of layouts 2 and 3. In any other camera the settings stay on the card and the flash is not written, since the stock firmware may keep
+  photos there (`0x1f9000` is its album's index).
+- What the flash has counts before what a card has. At the first start with a card, the application copies the card's two files into it; the files stay, unused.
+- The other programs find the volume and the calibration there too (`apx::volume`, `apx::multikeys`).
+- The stock firmware keeps its settings at `0x1f8000`. A calibration of the keys has not been found in it: it has a table with a tolerance of 29 (`0x02078894`).
 
 ## The installer and the restorer (layout 1)
 

@@ -15,6 +15,7 @@ pub mod console;
 pub mod end;
 pub mod exception;
 pub mod flash;
+pub mod saved;
 pub mod global;
 pub mod gpio;
 pub mod heap;
