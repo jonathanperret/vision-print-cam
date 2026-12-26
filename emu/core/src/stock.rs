@@ -268,7 +268,7 @@ impl<H: Host> Emu<H> {
                 // keeps it: INVENTED, it acts once and reads back as zero.
                 self.sprv[0xa800] = v & !2;
                 if self.log_once(32, v) {
-                    elog!(self, "LCD control a800 = {:08x}", v);
+                    elog!(self, "LCD control LCD_CON (a800) = {:08x}", v);
                 }
                 if v & 1 == 0 {
                     self.dma_busy = false;
@@ -287,7 +287,7 @@ impl<H: Host> Emu<H> {
             0xc828 | 0xc830 | 0xc818 | 0xc844 | 0xc854 => {
                 // compositor plane addresses and mode: storage, logged once per value (stock-mode diagnostics)
                 if self.log_once(33, s << 16 ^ v) && self.verbose > 0 {
-                    elog!(self, "compositor {:04x} = {:08x}", s, v);
+                    elog!(self, "compositor {} = {:08x}", crate::regnames::Label(s), v);
                 }
                 self.sprv[s as usize] = v;
                 true

@@ -186,7 +186,7 @@ impl<H: Host> Emu<H> {
     }
     pub(crate) fn irq_spr_read(&mut self, s: u32) -> Option<u32> {
         if self.irq.as_ref()?.stall.contains(&s) {
-            elog!(self, "read of SPR {:04x}: the CPU stops (bench option)", s);
+            elog!(self, "read of SPR {}: the CPU stops (bench option)", crate::regnames::Label(s));
             self.stop_reason = STOP_FAULT;
             return Some(0);
         }
@@ -229,7 +229,7 @@ impl<H: Host> Emu<H> {
             return;
         };
         if sr & 0x4000 == 0 {
-            elog!(self, "interrupt for vector {:02x} with bit 14 of SPR 0x18 clear: it goes to the BootROM; stopping", vector);
+            elog!(self, "interrupt for vector {:02x} with bit 14 of SPR CPU_SR (0018) clear: it goes to the BootROM; stopping", vector);
             self.stop_reason = STOP_FAULT;
             return;
         }

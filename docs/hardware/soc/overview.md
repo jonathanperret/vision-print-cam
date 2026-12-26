@@ -63,10 +63,10 @@ The CPU does not see what a peripheral writes in the RAM while the data cache ho
 A program is a piece of memory and an entry address. It is started by the BootROM from the flash or a card, or put in memory over USB: [programs.md](programs.md) has the forms and how
 to build one. The least it must do, in this order:
 
-1. Set the stack (r1), clear its variables. Interrupts are off, or on with the handlers of whoever ran before: clear bits 1 and 2 of register `0x0018`.
+1. Set the stack (r1), clear its variables. Interrupts are off, or on with the handlers of whoever ran before: clear bits 1 and 2 of register `CPU_SR` (`0x0018`).
 2. **Turn both caches off and empty the instruction cache** ([cpu.md](cpu.md#caches)): without it a program started after another one runs old code. Turn them on again once the
    PSRAM runs.
-3. **Feed the watchdog** or stop it (`0x5500` to `0x880c`): the BootROM leaves it running, with 1.8 s to go at most ([clocks-power.md](clocks-power.md#watchdog)).
+3. **Feed the watchdog** or stop it (`0x5500` to `WDT_CON` (`0x880c`)): the BootROM leaves it running, with 1.8 s to go at most ([clocks-power.md](clocks-power.md#watchdog)).
 4. On this camera, before anything else touches the pins: strobe PA9 low ([../camera/board.md](../camera/board.md#what-must-not-be-done)).
 5. When it is the first to run after power-on: **switch on the supplies**, or the camera turns off when POWER is let go ([../camera/power.md](../camera/power.md#turning-on)).
 6. When nothing before it has: set the CPU's clock ([clocks-power.md](clocks-power.md#pll1-the-cpus-clock)) and **start the PSRAM** ([ram.md](ram.md)). Until then it has the 20 KiB of

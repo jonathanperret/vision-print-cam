@@ -89,12 +89,14 @@ register 0 (most reset values are not known: **invented**), no PSRAM, no supplie
 and whatever the program does not set up is missing. There is no option that starts a
 `FILE.elf` in a bare chip: its code lies in the PSRAM, which a bare chip has not started, so that state cannot exist on a camera.
 
+**A log line that names a register gives its name in the [hardware reference](../docs/hardware/soc/registers.md) and its number**: `read of unmodelled SPR UART0_BAUD (9084)`. The names are in `core/src/regnames.rs`, which `tools/registers.py write` makes from `docs/hardware/registers.toml`; a number with no register in the reference is printed alone.
+
 Without a program or `--entry` the camera is switched on (next section). Times are emulated seconds; the program's UART console and the emulator's log go
 to stderr. Other options: `--seconds N` (default 10; the emulator opens no window and ends then), `--key T:NAME:D`, `--shot T:FILE.png`, `--shot-every S:PREFIX`, `--wav FILE` (the loudspeaker's samples, 16 bits, one channel, **at the rate the program first plays sound at**: the silence before it is counted as time and written at that rate. If the rate changes later, by another code or another CPU clock, the file keeps its rate and what follows is brought to it by repeating or leaving out samples, so times stay right and the pitch is the one heard; stderr says so once, and gives the file's rate at the end), `--scale N`,
 `--no-flash` (an erased flash), `--ram-zero` (RAM starts at zero instead of noise), `-v`, `-vv`, `--bootrom FILE`,
 `--no-bootrom`, `--root DIR` (the project folder, otherwise found from the program's path), `--uart-pin` (show only the UART text that leaves
 the chip by a pin, as a cable on the camera's PA7 would: by default all of it is shown, since our programs give the UART no pin and print for the emulator; the log says once when text has no pin), `--trace` (after each screenshot: cycle
-count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (memory at the end; **ADDR and LEN are both hexadecimal**, with or without `0x`, so `--dump 2000000:100:f.bin` writes 256 bytes). **`vpcemu --help` lists every option** (`vpcemu` alone does not: it switches the camera on and boots the stock firmware; an option it does not know gives the list too).
+count, PC, hashes of picture, RAM and registers), `--register-names` (prints every register's number and name, and ends) and `--dump ADDR:LEN:FILE` (memory at the end; **ADDR and LEN are both hexadecimal**, with or without `0x`, so `--dump 2000000:100:f.bin` writes 256 bytes). **`vpcemu --help` lists every option** (`vpcemu` alone does not: it switches the camera on and boots the stock firmware; an option it does not know gives the list too).
 Keys held together: `--ladder own` (default since 2026-12-23: each key has its own resistor, as **measured on the camera**,
 [`re/keys/README.md`](../re/keys/README.md); every measured pair and triple comes out within 3 counts, `cargo test -p vpc-core`), `last` (the key pressed last
 wins: the behaviour before, used by the recorded session) or `chain` (not this camera). `--key-noise N`: N counts of noise. `--key-camera second`: the values of the second
@@ -360,7 +362,7 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   the data cache or the interrupts seen to, and not once the instruction cache is emptied.
 - **Exceptions and interrupts**: 16-byte slots at the base in SPR 0x50 + the vector's number, with bit 14 of SPR 0x18 set. Base 0 is what the camera was seen with; any other base is **inferred** (the register is the OpenRISC manual's for
   this, and nothing on the camera used one: [the open question](../docs/hardware/open-questions.md#cpu-memory-start)). An interrupt delivered to a slot that holds no code, 16 zero bytes in the RAM or no memory there, gives one line of the log,
-  `interrupt for vector 50, base ... (SPR 0x50): the slot at ... holds no code`, and the CPU goes there all the same; an exception to such a slot ends the run. The exceptions: 0x20 after a read of registers 0 to 3, 0x70 illegal
+  `interrupt for vector 50, base ... (SPR CPU_VBASE (0050)): the slot at ... holds no code`, and the CPU goes there all the same; an exception to such a slot ends the run. The exceptions: 0x20 after a read of registers 0 to 3, 0x70 illegal
   instruction, SPR 0x40 holding the illegal instruction's own address, or that of the instruction after the read. A fault with no handler installed stops the emulator. Interrupts are
   delivered to a program in RAM as soon as it lets them in (bits 1 or 2 of SPR 0x18, and its lines in 0x4800; without bit 14 the run ends at the first one): `VPCEMU_IRQ` above has the model and its variants.
 - **Memory**: the PSRAM, 0x02000000 + 4 MiB, once started (the table above); on-chip RAM 0..0x4fff, 20 KiB as **measured** (`re/cpu.md`); the USB controller's

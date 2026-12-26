@@ -614,7 +614,7 @@ fn an_interrupt_without_bit_14_of_spr_18_stops_the_camera() {
     assert_eq!((e.r[7], e.stop_reason), (0x50, RUNNING));
     let e = run(2);
     assert_eq!((e.r[7], e.stop_reason), (0, STOP_FAULT));
-    assert!(said(&e, "bit 14 of SPR 0x18 clear"));
+    assert!(said(&e, "bit 14 of SPR CPU_SR (0018) clear"));
 }
 
 // ---- the free-running counter, the TE event, the capture
@@ -778,7 +778,7 @@ fn the_i2c_bus_reaches_the_sensor_only_with_its_pins_routed() {
 fn a_buffer_off_its_multiple_is_said_and_used() {
     let mut e = launched();
     e.dma_aligned("the compositor's plane of brightness", 0xc828, DDR_BASE + 0x2c, 32);
-    assert!(said(&e, "the compositor's plane of brightness is given a buffer at 0200002c (c828), not a multiple of 32"));
+    assert!(said(&e, "the compositor's plane of brightness is given a buffer at 0200002c (COMP_YADR (c828)), not a multiple of 32"));
     let lines = e.host.log.len();
     e.dma_aligned("the compositor's plane of brightness", 0xc828, DDR_BASE + 0x40, 32);
     assert_eq!(e.host.log.len(), lines);
@@ -1070,7 +1070,7 @@ fn a_card_transfer_with_bit_1_of_the_control_set_is_said() {
         e.cycles += 144_000;
         assert_ne!(e.spr_read(0x9880) & 1 << 15, 0);
         assert_eq!(e.mem(to, 512).unwrap(), &[0x77; 512][..], "read either way");
-        assert_eq!(said(&e, "sd: a transfer is started with bit 1 of 9880 still set"), told);
+        assert_eq!(said(&e, "sd: a transfer is started with bit 1 of SD_CON (9880) still set"), told);
     }
 }
 
@@ -1086,7 +1086,7 @@ fn the_copy_channels_the_rotation_engine_and_two_more_are_not_called_unmodelled(
     assert!(!said(&e, "unmodelled"), "{:?}", e.host.log);
     e.spr_write(0x8988, 0);
     e.spr_read(0x8930);
-    assert!(said(&e, "write to unmodelled SPR 8988") && said(&e, "read of unmodelled SPR 8930"));
+    assert!(said(&e, "write to unmodelled SPR SPR_8988 (8988)") && said(&e, "read of unmodelled SPR 8930"));
 }
 
 #[test]
@@ -1127,7 +1127,7 @@ fn a_write_to_the_jpeg_line_count_other_than_8_and_320_is_said() {
     e.spr_write(0xc0a4, 0x320);
     assert!(!said(&e, "JPEG: c0a4"));
     e.spr_write(0xc0a4, 0x1234);
-    assert!(said(&e, "JPEG: c0a4 = 1234"));
+    assert!(said(&e, "JPEG: JPEG0_ELINECNT (c0a4) = 1234"));
 }
 
 // ---- the vectors' base
@@ -1167,5 +1167,5 @@ fn interrupts_and_exceptions_go_to_the_base_of_spr_50_plus_the_vector() {
     // the handlers at 0, the base elsewhere: the CPU does not come to them, and the log says where it went
     let e = with_base(high, Some(0));
     assert_eq!((e.r[7], e.r[8]), (0, 0));
-    assert!(said(&e, "interrupt for vector 50, base 02008000 (SPR 0x50): the slot at 02008050 holds no code"), "{:?}", e.host.log);
+    assert!(said(&e, "interrupt for vector 50, base 02008000 (SPR CPU_VBASE (0050)): the slot at 02008050 holds no code"), "{:?}", e.host.log);
 }

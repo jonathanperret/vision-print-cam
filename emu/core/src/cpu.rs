@@ -154,7 +154,7 @@ impl<H: Host> Emu<H> {
         }
         if self.stock.is_none() && self.sprv[0x18] & 0x4000 == 0 {
             // as for an interrupt (irq.rs): the vectors are the BootROM's then, and the camera was seen to stop
-            elog!(self, "exception 0x{:02x} with bit 14 of SPR 0x18 clear: it goes to the BootROM, not to the program's vector; stopping", vector);
+            elog!(self, "exception 0x{:02x} with bit 14 of SPR CPU_SR (0018) clear: it goes to the BootROM, not to the program's vector; stopping", vector);
             self.stop_reason = STOP_FAULT;
             return false;
         }
@@ -219,7 +219,7 @@ impl<H: Host> Emu<H> {
     #[inline(never)]
     pub(crate) fn psram_missing(&mut self, a: u32) {
         if self.log_once(65, 0) {
-            elog!(self, "the PSRAM is used ({:08x}) and nothing has started it (registers f800..): stores are lost, loads give 0 (r9={:08x})", a, self.r[9]);
+            elog!(self, "the PSRAM is used ({:08x}) and nothing has started it (registers PSRAM_START (f800)..): stores are lost, loads give 0 (r9={:08x})", a, self.r[9]);
         }
     }
     /// What the camera's CPU does not come back from (re/cpu.md): a load from where there is nothing, a jump to an unaligned address.
@@ -437,7 +437,7 @@ impl<H: Host> Emu<H> {
                     self.r = r;
                     self.cpu_stops("jump to an unaligned address,", pc);
                 } else if o < DDR_SIZE {
-                    elog!(self, "jump to {:08x}, in the PSRAM, which nothing has started (registers f800..), from r9={:08x}", pc, r[9]);
+                    elog!(self, "jump to {:08x}, in the PSRAM, which nothing has started (registers PSRAM_START (f800)..), from r9={:08x}", pc, r[9]);
                     self.stop_reason = STOP_NO_RAM;
                 } else {
                     self.r = r;

@@ -42,12 +42,14 @@ text: .ascii "hello\n"
 - `or1k-elf-ld -Ttext` reads its number as hexadecimal, with or without `0x`.
 
 ```
-or1k-elf-as -o p.o p.S
+or1k-elf-as -I . -o p.o p.S
 or1k-elf-ld -Ttext=0x02000000 --section-start=.words=0x02001000 --section-start=.bytes=0x02002000 -o p.elf p.o
 or1k-elf-objcopy -O binary -j .text  --reverse-bytes=4 p.elf code.bin      # to 0x02000000
 or1k-elf-objcopy -O binary -j .words --reverse-bytes=4 p.elf words.bin     # to 0x02001000
 or1k-elf-objcopy -O binary -j .bytes                   p.elf bytes.bin     # to 0x02002000
 ```
+
+**The names of the registers** come from one file, [jt5295.inc](jt5295.inc): a line `.equ NAME, number` for each register and each of its named fields and values ([how they are made](../README.md#names), [the fields](fields.md)). A program takes them in with `.include "jt5295.inc"`; `-I` tells the assembler the folder the file is in (here the program's own). A name is a number and nothing more: `l.mfspr r3, r0, UART0_STA` and `l.mfspr r3, r0, 0x908c` assemble to the same word, and a field's name is its mask, as subject to the traps above as the number it stands for.
 
 A section given to `--reverse-bytes=4` must be a multiple of 4 bytes long: end it with `.balign 4`. To read code back, turn the words of a dump round the same way and disassemble
 it as big endian (`or1k-elf-objdump -D -b binary -m or1k -EB`); the delay slots the listing implies are not there.
@@ -76,57 +78,58 @@ PSRAM running ([below](#1-over-usb-by-the-bootroms-loader)): its code is at `0x0
 
 ```
     .nodelay
+    .include "jt5295.inc"                   # the names of the registers and of their fields
     .section .text
     .global _start
 _start:
     l.movhi r0, 0                 # r0 = 0: nothing else makes it so
     l.movhi r1, 0x0240            # stack: the top of the PSRAM, 0x02400000
-    l.mfspr r3, r0, 0x0018        # interrupts off: clear bits 1 and 2
-    l.addi  r4, r0, -7            # the mask fffffff9, in a register
+    l.mfspr r3, r0, CPU_SR        # interrupts off: clear bits 1 and 2
+    l.addi  r4, r0, ~(CPU_SR_IE50 | CPU_SR_IE80)  # the mask fffffff9, in a register
     l.and   r3, r3, r4
-    l.mtspr r0, r3, 0x0018
+    l.mtspr r0, r3, CPU_SR
     l.jal   feed
 
-    l.mfspr r3, r0, 0x2000        # the instruction cache: off, emptied, on
-    l.addi  r4, r0, -2            # the mask fffffffe
+    l.mfspr r3, r0, ICACHE_CON    # the instruction cache: off, emptied, on
+    l.addi  r4, r0, ~ICACHE_CON_EN  # the mask fffffffe
     l.and   r3, r3, r4
-    l.mtspr r0, r3, 0x2000
-    l.mtspr r0, r0, 0x2008
-    l.ori   r3, r3, 1
-    l.mtspr r0, r3, 0x2000
-    l.mfspr r3, r0, 0xa004        # USB let go: clear bit 6
-    l.addi  r4, r0, -65           # the mask ffffffbf
+    l.mtspr r0, r3, ICACHE_CON
+    l.mtspr r0, r0, ICACHE_INV
+    l.ori   r3, r3, ICACHE_CON_EN
+    l.mtspr r0, r3, ICACHE_CON
+    l.mfspr r3, r0, USB0_POWER    # USB let go: clear bit 6
+    l.addi  r4, r0, ~USB0_POWER_SOFTCONN  # the mask ffffffbf
     l.and   r3, r3, r4
-    l.mtspr r0, r3, 0xa004
+    l.mtspr r0, r3, USB0_POWER
     l.addi  r3, r0, 0x721         # timer 0 runs
-    l.mtspr r0, r3, 0x9800
+    l.mtspr r0, r3, TMR0_CON
     l.addi  r3, r0, 0x3fff
-    l.mtspr r0, r3, 0x9808
-    l.movhi r5, 0x112a            # the CPU's clock: entered at 96 MHz, from here on 144 MHz
-    l.ori   r5, r5, 0x8800
-    l.addi  r6, r0, 0x1123
+    l.mtspr r0, r3, TMR0_PR
+    l.movhi r5, hi(PLL1_RATE_F144M)  # the CPU's clock: entered at 96 MHz, from here on 144 MHz
+    l.ori   r5, r5, lo(PLL1_RATE_F144M)
+    l.addi  r6, r0, PLL1_CON_F144M
     l.jal   clock
 
-    l.mfspr r3, r0, 0x8340        # UART output on PA7: bits 9:5 = 6, 4:0 = 0
-    l.addi  r4, r0, -1024         # the mask fffffc00
+    l.mfspr r3, r0, PMUX_CON0     # UART output on PA7: bits 9:5 = 6, 4:0 = 0
+    l.addi  r4, r0, ~(PMUX_CON0_UARTTX | PMUX_CON0_UARTRX)  # the mask fffffc00
     l.and   r3, r3, r4
-    l.ori   r3, r3, 0x00c0
-    l.mtspr r0, r3, 0x8340
-    l.mfspr r3, r0, 0x8100        # PA7 is the peripheral's: set bit 7
+    l.ori   r3, r3, PMUX_CON0_UARTTX_PA7
+    l.mtspr r0, r3, PMUX_CON0
+    l.mfspr r3, r0, GPIOA_FEN     # PA7 is the peripheral's: set bit 7
     l.ori   r3, r3, 0x0080
-    l.mtspr r0, r3, 0x8100
-    l.mfspr r3, r0, 0x8040        # clear bit 7
+    l.mtspr r0, r3, GPIOA_FEN
+    l.mfspr r3, r0, GPIOA_DIR     # clear bit 7
     l.addi  r4, r0, -129          # the mask ffffff7f
     l.and   r3, r3, r4
-    l.mtspr r0, r3, 0x8040
+    l.mtspr r0, r3, GPIOA_DIR
     l.addi  r3, r0, 1249          # divider: 144,000,000 / 115200 - 1
-    l.mtspr r0, r3, 0x9084
-    l.mfspr r3, r0, 0x908c        # set bits 5:4
+    l.mtspr r0, r3, UART0_BAUD
+    l.mfspr r3, r0, UART0_STA     # set bits 5:4
     l.ori   r3, r3, 0x0030
-    l.mtspr r0, r3, 0x908c
-    l.mfspr r3, r0, 0x9080        # on: set bit 4
-    l.ori   r3, r3, 0x0010
-    l.mtspr r0, r3, 0x9080
+    l.mtspr r0, r3, UART0_STA
+    l.mfspr r3, r0, UART0_CON     # on: set bit 4
+    l.ori   r3, r3, UART0_CON_EN
+    l.mtspr r0, r3, UART0_CON
 
 again:
     l.movhi r5, hi(text)
@@ -135,14 +138,14 @@ next:
     l.lbz   r3, 0(r5)             # the next byte of the text; 0 ends it
     l.sfeqi r3, 0
     l.bf    pause
-    l.mtspr r0, r3, 0x9088        # send it
+    l.mtspr r0, r3, UART0_DATA    # send it
 sent:
-    l.mfspr r4, r0, 0x908c        # wait for bit 1: it is sent
-    l.andi  r4, r4, 2
+    l.mfspr r4, r0, UART0_STA     # wait for bit 1: it is sent
+    l.andi  r4, r4, UART0_STA_TX
     l.sfeqi r4, 0
     l.bf    sent
-    l.addi  r4, r0, 1             # acknowledge
-    l.mtspr r0, r4, 0x908c
+    l.addi  r4, r0, UART0_STA_CLRTX  # acknowledge
+    l.mtspr r0, r4, UART0_STA
     l.addi  r5, r5, 1
     l.j     next
 
@@ -156,15 +159,15 @@ turn:
     l.j     again
 
 feed:
-    l.movhi r3, 0x0005            # 0x880c = 0x50005: 1.8 s more
-    l.ori   r3, r3, 0x0005
-    l.mtspr r0, r3, 0x880c
+    l.movhi r3, hi(WDT_CON_FEED | 5)  # WDT_CON = 0x50005: 1.8 s more
+    l.ori   r3, r3, lo(WDT_CON_FEED | 5)
+    l.mtspr r0, r3, WDT_CON
     l.jr    r9
 
     .balignl 32, 0x15000000       # l.nop: the next seven instructions in one block of 32 bytes
 clock:
-    l.mtspr r0, r5, 0x885c
-    l.mtspr r0, r6, 0x8858
+    l.mtspr r0, r5, PLL1_RATE
+    l.mtspr r0, r6, PLL1_CON
     l.addi  r4, r0, 500           # the PSRAM does not answer meanwhile
 1:  l.addi  r4, r4, -1
     l.sfnei r4, 0
@@ -176,7 +179,7 @@ text: .asciz "hello from the camera\r\n"
 ```
 
 ```
-or1k-elf-as -o first.o first.S
+or1k-elf-as -I . -o first.o first.S
 or1k-elf-ld -Ttext=0x02000000 --section-start=.bytes=0x02001000 -o first.elf first.o
 or1k-elf-objcopy -O binary -j .text  --reverse-bytes=4 first.elf code.bin     # 320 bytes, to 0x02000000
 or1k-elf-objcopy -O binary -j .bytes                   first.elf bytes.bin    # 24 bytes, to 0x02001000
@@ -205,6 +208,7 @@ macros (`li`, `la`, `wr`, `setb`, `clrb`, `field`, `wait`) and its routine `dela
 # The start-up of the examples. For a start over USB, with the PSRAM running. Code at 0x02000000.
 # It leaves r0 = 0, a stack, interrupts off, the watchdog fed, PA9 low, both caches on, the CPU at 144 MHz.
     .nodelay
+    .include "jt5295.inc"                   # the names of the registers and of their fields
     .macro li reg, value                    # a 32-bit constant
     l.movhi \reg, ((\value) >> 16) & 0xffff
     l.ori   \reg, \reg, (\value) & 0xffff
@@ -248,37 +252,37 @@ _start:
 # soc/overview.md, "What a program needs": r0, stack, interrupts off, watchdog
     l.movhi r0, 0
     l.movhi r1, 0x0240                      # stack: the top of the PSRAM, 0x02400000
-    clrb    0x0018, 6
-    wr      0x880c, 0x50005
+    clrb    CPU_SR, CPU_SR_IE50 | CPU_SR_IE80
+    wr      WDT_CON, WDT_CON_FEED | 5
 # camera/board.md, "What must not be done": PA9 low, an output, before any other pin
-    clrb    0x8000, 0x200                   # soc/gpio.md, "A pin of the program's": the level first
-    setb    0x8380, 0x200
-    clrb    0x8100, 0x200
-    clrb    0x8140, 0x200
-    clrb    0x8040, 0x200                   # output
-    clrb    0x81c0, 0x200
-    clrb    0x8200, 0x200
+    clrb    GPIOA, 0x200                    # soc/gpio.md, "A pin of the program's": the level first
+    setb    GPIOA_USE, 0x200
+    clrb    GPIOA_FEN, 0x200
+    clrb    GPIOA_140, 0x200
+    clrb    GPIOA_DIR, 0x200                # output
+    clrb    GPIOA_FORCEH, 0x200
+    clrb    GPIOA_FORCEL, 0x200
 # soc/cpu.md, "Caches": the instruction cache emptied and on, the data cache on
-    clrb    0x2000, 1
-    wr      0x2008, 0
-    setb    0x2000, 1
-    clrb    0x1800, 1
-    wr      0x1808, 0x02000000
-    setb    0x1800, 1
+    clrb    ICACHE_CON, ICACHE_CON_EN
+    wr      ICACHE_INV, 0
+    setb    ICACHE_CON, ICACHE_CON_EN
+    clrb    DCACHE_CON, DCACHE_CON_EN
+    wr      DCACHE_08, 0x02000000
+    setb    DCACHE_CON, DCACHE_CON_EN
 # THE CPU'S CLOCK TO 144 MHz (soc/clocks-power.md, "PLL1"). The program is entered at 96 MHz; from here on 144 MHz.
 # USB let go, timer 0 running, then the switch
-    clrb    0xa004, 0x40                    # soc/usb.md: bit 6 of POWER
-    wr      0x9800, 0x721
-    wr      0x9808, 0x3fff
-    li      r5, 0x112a8800
-    l.addi  r6, r0, 0x1123
+    clrb    USB0_POWER, USB0_POWER_SOFTCONN # soc/usb.md: bit 6 of USB0_POWER
+    wr      TMR0_CON, 0x721
+    wr      TMR0_PR, 0x3fff
+    li      r5, PLL1_RATE_F144M
+    l.addi  r6, r0, PLL1_CON_F144M
     l.jal   set_clock
     l.j     main
 
     .balignl 32, 0x15000000                 # l.nop: the next seven instructions in one block of 32 bytes
 set_clock:
-    l.mtspr r0, r5, 0x885c
-    l.mtspr r0, r6, 0x8858
+    l.mtspr r0, r5, PLL1_RATE
+    l.mtspr r0, r6, PLL1_CON
     l.addi  r4, r0, 500
 1:  l.addi  r4, r4, -1
     l.sfnei r4, 0
@@ -290,7 +294,7 @@ delay:
     l.sfeqi r3, 0
     l.bf    delay_done
     li      r4, 0x50005
-    l.mtspr r0, r4, 0x880c
+    l.mtspr r0, r4, WDT_CON
     l.addi  r4, r0, 24000
 delay_turn:
     l.addi  r4, r4, -1

@@ -51,7 +51,7 @@ No infrared part, no radio, no accelerometer and no second chip with a program a
 | PE15 | ? | **unknown: leave alone** | | F, ? |
 | all others | | no use known | | ? |
 
-Not on pins of the banks: the reset of the screen (`0x886c` bit 10 with `0x8874` bit 8), the power-down of the selfie sensor (`0x8868` bit 12), the keys (ADC channel 3), the loudspeaker's amplifier (`0x8874` low byte), the PMIC's bus (`0x88e0`).
+Not on pins of the banks: the reset of the screen (`PWR_CON1` (`0x886c`) bit 10 with `PWR_CON3` (`0x8874`) bit 8), the power-down of the selfie sensor (`PWR_CON0` (`0x8868`) bit 12), the keys (ADC channel 3), the loudspeaker's amplifier (`PWR_CON3` low byte), the PMIC's bus (`PMIC_CON`, `0x88e0`).
 
 **Two uses for one pin.** PD13 and PD15: print with the I2C off, and give the pins back after. PA7: the LED keeps the last reading of the paper sensor after a print, so it stays lit after "no paper" (M).
 

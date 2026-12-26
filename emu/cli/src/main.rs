@@ -158,6 +158,7 @@ fn usage() -> ! {
          \x20 --sram-noise          without a program: the on-chip RAM starts with noise too\n\
          \x20 --panel-reset         FILE.elf or --entry: the panel is as after its reset (asleep, display off), not as the stock firmware leaves it\n\
          \x20 --uart-pin            show only the UART text that leaves the chip by a pin (PA7), as a cable on the camera would\n\
+         \x20 --register-names      print every register's number and its name in the hardware reference, and end\n\
          \x20 --guard-boot          without a program: judge the writes as for a program (for our own flash images, not the stock one)\n\
          \x20 --flash-out FILE      at the end, write the 2 MiB flash there if the firmware changed it (never over the image it came from)\n\
          \x20 --ram-zero, -v, -vv\n\
@@ -546,6 +547,12 @@ fn main() {
             "--after-stock" => after_stock = Some(value().parse().unwrap_or_else(|_| usage())),
             "--boot-card" => from_card = true,
             "--uart-pin" => uart_pin = true,
+            "--register-names" => {
+                for (number, name) in vpc_core::regnames::NAMES {
+                    println!("{number:04x} {name}");
+                }
+                std::process::exit(0);
+            }
             "--panel-reset" => panel_reset = true,
             "--sram-noise" => sram_noise = true,
             "--guard-boot" => judge = true,

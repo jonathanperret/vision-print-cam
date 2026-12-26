@@ -66,6 +66,7 @@ jobs:
         if: matrix.part == 'tests'
         run: |
           python3 re/bootrom-hidden/hidden_rom.py --check
+          python3 tools/registers.py      # the registers' names: the source, the list, and what is written from the source
           cargo vpc test
 
       - name: Checks

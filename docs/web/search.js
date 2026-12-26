@@ -1,4 +1,5 @@
-// The search box and the menu of the reference's pages. A number of up to four hexadecimal digits finds registers; words find sections and registers.
+// The search box and the menu of the reference's pages. A number of up to four hexadecimal digits finds registers, and so does a name or its start
+// (UART0_BAUD, uart0); words find sections and registers.
 const root = document.querySelector('script[data-root]').dataset.root;
 const box = document.getElementById('search'), list = document.getElementById('found');
 let index, chosen = 0;
@@ -16,6 +17,10 @@ function find(entries, text) {
         if (number && e.n) {
             const n = e.n.find(n => n === number) ?? e.n.find(n => n.startsWith(number));
             if (n) { found.push([n === number ? 0 : 1, e, n]); continue; }
+        }
+        if (words.length === 1 && e.m) {
+            const name = words[0].toUpperCase(), at = e.m.indexOf(name), i = at >= 0 ? at : e.m.findIndex(m => m.startsWith(name));
+            if (i >= 0) { found.push([at >= 0 ? 0 : 1, e, e.n[i]]); continue; }
         }
         const title = (e.h ?? '').toLowerCase(), all = `${e.p ?? ''} ${title} ${e.t}`.toLowerCase();
         if (words.every(w => all.includes(w))) found.push([words.every(w => title.includes(w)) ? 2 : e.n ? 4 : 3, e, e.n?.[0]]);
@@ -42,14 +47,14 @@ async function show() {
     list.replaceChildren();
     const found = entries ? find(entries, text) : [];
     if (!found.length) {
-        const li = line('li', entries ? 'Nothing found. Try a register number, or one word.' : 'The search index could not be loaded. Reload the page to try again.');
+        const li = line('li', entries ? 'Nothing found. Try a register number or name, or one word.' : 'The search index could not be loaded. Reload the page to try again.');
         li.className = 'none';
         list.append(li);
     }
     for (const [, e, n] of found) {
         const li = document.createElement('li'), a = document.createElement('a');
         a.href = `${root}/${n ? e.u.replace(/#.*/, `#r-${n}`) : e.u}`;
-        a.append(line('b', n ? `Register ${n}` : e.h === e.p ? e.h : `${e.p}: ${e.h}`), line('span', n && !e.t.toLowerCase().includes(text.toLowerCase()) ? e.t : around(e.t, text)));
+        a.append(line('b', n ? `Register ${n} ${e.m?.[e.n.indexOf(n)] ?? ''}` : e.h === e.p ? e.h : `${e.p}: ${e.h}`), line('span', n && !e.t.toLowerCase().includes(text.toLowerCase()) ? e.t : around(e.t, text)));
         a.addEventListener('click', () => { list.hidden = true; });
         li.append(a);
         list.append(li);
