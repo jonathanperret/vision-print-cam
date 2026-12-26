@@ -1,5 +1,5 @@
 //! Measures the keys of the camera at hand: asks for each, then for the pairs beside UP that a few counts tell apart, and gives the
-//! [`Calibration`]. No drawing, no card and no clock: a program ([`../keycal`](../../keycal), the camera application's settings) gives it a reading of
+//! [`Calibration`]. No drawing, no card and no clock: a program (the camera application's settings) gives it a reading of
 //! the ladder every 6 ms or so and shows what it asks for. Tested in `../ladder-test`.
 use crate::ladder::{Calibration, KeySet, MEASURED, PLAUSIBLE, PLAUSIBLE_TOGETHER16, Wiring};
 

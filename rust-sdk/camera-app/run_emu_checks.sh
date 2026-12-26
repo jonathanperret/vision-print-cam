@@ -29,7 +29,7 @@
 #   woken, rebooted  started just after the alarm's time: rings; after it was stopped: does not
 #   alarmwake, stale  five minutes after: rings if the chip's alarm switched the camera on (no key, from a flash image), else not
 #   ring, stopalarm, unanswered  an alarm a minute ahead: snoozed with a key; stopped, its ticket printed; left alone, snoozing by itself
-#   keys    Settings, Calibrate keys, on a camera with other values (tests/keys.py)
+#   keys    Settings, Calibrate keys, on three cameras, then Sunday Drive and DOOM with what it wrote (tests/keys.py)
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
 set -eu

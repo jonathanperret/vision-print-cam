@@ -65,7 +65,7 @@ count, PC, hashes of picture, RAM and registers) and `--dump ADDR:LEN:FILE` (mem
 Keys held together: `--ladder own` (default since 2026-12-23: each key has its own resistor, as **measured on the camera**,
 [`re/keys/README.md`](../re/keys/README.md); every measured pair and triple comes out within 3 counts, `cargo test -p vpc-core`), `last` (the key pressed last
 wins: the behaviour before, used by the recorded session) or `chain` (not this camera). `--key-noise N`: N counts of noise. `--key-camera second`: the values of the second
-camera (UP 133, SHUTTER 254, BACK 512, M 705, PRINT 787.1, DOWN 915, **measured** by `rust-sdk/keycal`, 2026-12-25; its POWER is the first's). `--key-value M=690` (repeatable): that key alone
+camera (UP 133, SHUTTER 254, BACK 512, M 705, PRINT 787.1, DOWN 915, **measured** by our calibration, 2026-12-25; its POWER is the first's). `--key-value M=690` (repeatable): that key alone
 reads 690, for a camera whose resistors are a little different. On the page: `?keys=second` or `?keys=UP=133,M=690`. A key changes at its own time, not at the next millisecond.
 `--key-bounce measured|always|never`: presses whose contact opens again from 0.20 to 0.26 ms after the press; `measured`, the default, is 1 in 27
 (2 of the 54 presses recorded on the second camera, no release: [settling.csv](../re/keys/settling.csv)); which ones is **invented**. The web page keeps
@@ -225,7 +225,8 @@ The page runs the first program of its list (`PROGRAMS` in [web/app.js](web/app.
 
 The server binds to 127.0.0.1 only, sends `.wasm` as `application/wasm`, disables caching, and **reloads the page by itself when
 any file under `web/` changes** (also after `./build-web.sh`): `/__reload` is a server-sent event stream giving a fingerprint of the
-tree, and the page reloads when it changes. The page also works from any other static server (without the reload).
+tree, and the page reloads when it changes. The hardware reference is at `/hardware/` when the Python that runs the server has `../docs/web/requirements.txt`, made again and
+reloaded when a file of `docs/` changes. The page also works from any other static server (without the reload).
 
 If `web/assets/` is empty, the page says so and asks for `./copy-assets.sh`.
 
@@ -243,6 +244,8 @@ lost at "Restart". A program without `card` has no card; if one of the files can
 The page is at https://code.jonathanperret.net/vision-print-cam/. `.github/workflows/pages.yml` republishes it on every push to main (and
 on demand, `gh workflow run pages.yml`) with GitHub's Pages actions: it builds `vpc.wasm`, and takes everything else from this repository:
 the page files, the programs (the `.elf` files `copy-assets.sh` names), the stock firmware dump and `web/camera.png`. `assemble-site.sh` lists the files.
+The hardware reference is published with it, at https://code.jonathanperret.net/vision-print-cam/hardware/: `../docs/web/build.py` makes its pages from `docs/hardware/`, and
+a link there that leads nowhere stops the publishing.
 Until 2026-12-23 the built page was kept in a `gh-pages` branch.
 
 ### Keys

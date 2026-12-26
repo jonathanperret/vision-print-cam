@@ -306,7 +306,7 @@ pub extern "C" fn main() -> i32 {
     let result = Result::new(rows);
     result.log();
 
-    // the keys as the library finds them, live, with what was just measured. Not UP with PRINT or DOWN: whether they can be told is keycal's to say
+    // the keys as the library finds them, live, with what was just measured. Not UP with PRINT or DOWN: whether they can be told is the calibration's to say
     let unsaid = [KeySet::UP.with(KeySet::PRINT), KeySet::UP.with(KeySet::DOWN)];
     let mut cal = result.own;
     for r in result.rows.iter().filter(|r| r.keys.count() > 1 && !unsaid.contains(&r.keys)) {

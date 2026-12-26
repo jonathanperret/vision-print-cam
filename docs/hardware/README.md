@@ -20,6 +20,7 @@ read in its firmware by the people of this project and of the ones it is built o
 | [interrupts](soc/interrupts.md) | The lines, the two vectors, priorities, what a handler must save |
 | [memory-map](soc/memory-map.md) | Every memory and what lies in it; how registers are reached |
 | [boot](soc/boot.md) | BootROM, order of the sources, image header, state when a program starts, routines that can be called |
+| [bootrom](soc/bootrom.md) | The whole BootROM as pseudocode: its variables, routines and tables |
 | [clocks-power](soc/clocks-power.md) | Clocks, gates, resets, analog supplies, watchdog, using less power |
 | [gpio](soc/gpio.md) | Pins, what is routed to them, pin interrupts |
 | [timers](soc/timers.md), [adc](soc/adc.md), [uart](soc/uart.md), [i2c](soc/i2c.md) | The small peripherals |
@@ -38,6 +39,7 @@ read in its firmware by the people of this project and of the ones it is built o
 | [flash](camera/flash.md) | What the flash holds |
 
 [open-questions](open-questions.md): what is not known, and the test that would settle it.
+[check_bootrom.py](soc/check_bootrom.py): says which of the BootROM's routines and registers are missing from its page.
 [check_registers.py](check_registers.py): finds the registers used by the code and says which are missing here.
 
 ## How things are written
@@ -62,7 +64,7 @@ Each table or statement that matters has one or more of these letters, and a lin
 | **F** | **Read in the firmware** of this camera or in its BootROM: what the code does. The meaning given to it is ours |
 | **O** | From the [notes on two **other cameras**](../../re/soc/README.md) with this chip, and not checked on this one |
 | **I** | **Inferred**: it fits what is known, nobody has tried it |
-| **G** | From a public manual (OpenRISC, MUSB, SD cards): general knowledge, not checked here |
+| **G** | From a public manual (OpenRISC, MUSB, SD cards, the screen's controller): general knowledge, not checked here |
 | **?** | **Unknown**, or the important part of it is |
 
 When a program of ours runs in the emulator only, that is said. **The emulator is not evidence**: some of what it does is invented
