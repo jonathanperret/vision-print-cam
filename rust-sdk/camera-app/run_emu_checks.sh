@@ -29,6 +29,8 @@
 #   woken, rebooted  started just after the alarm's time: rings; after it was stopped: does not
 #   alarmwake, stale  five minutes after: rings if the chip's alarm switched the camera on (no key, from a flash image), else not
 #   ring, stopalarm, unanswered  an alarm a minute ahead: snoozed with a key; stopped, its ticket printed; left alone, snoozing by itself
+#   hdr     M held on the Photo page: HDR on; two HDR photos in a row, one zoomed, M pressed still the other lens, HDR off again, a photo;
+#           the setting's row. hdr-print: one from the settings file, printed
 #   keys    Settings, Calibrate keys, on three cameras, then Sunday Drive and DOOM with what it wrote (tests/keys.py)
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
@@ -36,6 +38,7 @@ set -eu
 cd "$(dirname "$0")"
 rm -rf emu-out; mkdir -p emu-out
 ROOT=../..
+rustc --edition 2024 --test -O src/order.rs -o emu-out/order-test 2> emu-out/order.txt && emu-out/order-test >> emu-out/order.txt 2>&1 || { echo 'PROBLEM: src/order.rs'; tail -8 emu-out/order.txt; }
 PAGE=$($ROOT/tools/vpc/target/release/vpc symbol camera printer4PAGE)
 python3 ../pd1000/tools/gen_scene.py busy emu-out/busy.pgm
 printf 'print=1\nstamp=1\ndensity=3\n' > emu-out/print.cfg
@@ -182,6 +185,15 @@ printf 'alarm=13:00\nalarm-on=1\n' > emu-out/warn.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-warn.img CAMERA.CFG=emu-out/warn.cfg APPS/demo.elf=../demo/build/demo.elf > /dev/null
 $EMU --sd emu-out/card-warn.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 7.5:BACK:0.2 \
     --key 9:SHUTTER:0.2 --key 10.5:SHUTTER:0.2 --seconds 14 --shot 7:emu-out/warn.png --shot 8.5:emu-out/warn-back.png > emu-out/warn.log 2>&1 || true &
+cp emu-out/card.img emu-out/card-hdr.img
+$EMU --dvp-ms 83 --sd emu-out/card-hdr.img --sd-out emu-out/card-hdr-after.img --key 3:SHUTTER:0.2 --key 5:M:1 --key 6.8:SHUTTER:0.2 --key 7.2:SHUTTER:0.2 \
+    --key 15:UP:1 --key 16.5:SHUTTER:0.2 --key 21:M:0.2 --key 24:SHUTTER:0.2 --key 29:M:1 --key 31:SHUTTER:0.2 --key 33:M:1 --key 34.5:BACK:0.2 --key 35:UP:0.1 --key 35.5:SHUTTER:0.2 \
+    --key 36:DOWN:0.1 --key 36.4:DOWN:0.1 --key 36.8:DOWN:0.1 --key 37.2:DOWN:0.1 --seconds 38.5 \
+    --shot 6.4:emu-out/hdr-on.png --shot 7.5:emu-out/hdr-still.png --shot 9:emu-out/hdr-wait.png --shot 30.6:emu-out/hdr-off.png --shot 38:emu-out/hdr-setting.png > emu-out/hdr.log 2>&1 || true &
+printf 'print=1\nhdr=1\nstamp=1\n' > emu-out/hdr.cfg
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-hdr-print.img CAMERA.CFG=emu-out/hdr.cfg > /dev/null
+$EMU --dvp-ms 83 --paper-sensor present --sd emu-out/card-hdr-print.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 31:SHUTTER:0.2 --seconds 36 \
+    --shot 14:emu-out/hdr-printing.png > emu-out/hdr-print.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --seconds 66 > emu-out/idle.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66 > emu-out/plugged.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-keys.img
@@ -260,6 +272,11 @@ expect thm 'PHO00001.JPG written' 'longest wait between two pictures' 'played to
 grep -a -q 'print Err(Thermistor)' emu-out/card-thm-after.img || echo 'PROBLEM: thm: no log on the card'
 expect hold 'zoom 4.0' 'zoom 3.9' 'clock set to DateTime { year: 2034, month: 11, day: 24,'
 expect stop 'PHO00001.JPG written' 'print Err(Stopped)' 'message: '
+expect hdr 'camera: hdr on' 'settings saved' 'hdr: shots in .* merged in' 'PHO00001.JPG written' 'hdr: shots in' 'PHO00002.JPG written' 'zoom' 'hdr: shots in' 'PHO00003.JPG written' \
+    'lens Selfie' 'hdr: shots in' 'PHO00004.JPG written' 'camera: hdr off' 'PHO00005.JPG written' 'camera: hdr on' 'page settings'
+[ "$(grep -c 'hdr: shots in' emu-out/hdr.log)" = 4 ] || echo 'PROBLEM: hdr: not four HDR photos'
+[ "$(grep -c 'lens Selfie' emu-out/hdr.log)" = 1 ] || echo 'PROBLEM: hdr: the lens changed when M was held'
+expect hdr-print 'hdr: shots in' 'PHO00001.JPG written' 'print Ok(Report { lines: 512' 'hdr: shots in' 'PHO00002.JPG written'
 expect idle 'unused for 1 min' 'apx: power off'
 expect plugged 'screen off'
 ! grep -q 'unused for' emu-out/plugged.log || echo 'PROBLEM: plugged: powered off with a computer connected'

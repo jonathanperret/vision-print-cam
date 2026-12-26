@@ -1,0 +1,3 @@
+build/*
+!build/bracket.elf
+emu-out/

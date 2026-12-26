@@ -80,7 +80,7 @@ pub enum AviError {
     NotAvi,
     /// Another recorder or player exists.
     InUse,
-    /// The heap has no room for the recorder's buffers.
+    /// The heap has no room for the recorder's or the player's buffers.
     Memory,
 }
 

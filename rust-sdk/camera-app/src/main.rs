@@ -1,7 +1,7 @@
 //! The camera's application: the stock firmware's functions, in Rust on `apx`.
 //!
 //!   menu       UP, DOWN choose; SHUTTER opens
-//!   Photo      SHUTTER take a photo (saved on the card, printed if printing is on), PRINT printing on or off, M the other lens,
+//!   Photo      SHUTTER take a photo (saved on the card, printed if printing is on), PRINT printing on or off, M the other lens (held: HDR on or off),
 //!              UP, DOWN zoom, BACK menu
 //!   Video      SHUTTER start and stop (BACK stops too), M the other lens, UP, DOWN the longest exposure, BACK menu
 //!   Applications  UP, DOWN choose a program of the card's `APPS` folder; SHUTTER starts it; BACK or M menu
@@ -24,6 +24,7 @@ mod font;
 mod horloge;
 mod icons;
 mod lang;
+mod order;
 mod photo;
 mod playback;
 mod settings;
@@ -91,6 +92,8 @@ struct App {
     stale: bool,
     /// UP or DOWN held.
     repeat: Repeat,
+    /// Since when M is down on the Photo page: released, it changes the lens; held, it switches HDR.
+    lens_key: Option<Instant>,
     /// The last key, for the screen saver and the power-off.
     used: Instant,
     /// The last time a computer was on the cable: the power-off counts from then too.
@@ -116,6 +119,9 @@ const COMPUTER_MS: u32 = 700;
 
 /// A card lent on the computer's asking comes back after this long without a block read or written.
 const LENT_IDLE_MS: u32 = 90_000;
+
+/// M held this long on the Photo page switches HDR.
+const HDR_HOLD_MS: u32 = 700;
 
 /// The menu's tiles, four to a row (three with six or fewer): the page, its drawing and its colour.
 /// The last one needs a computer on the cable.
@@ -156,6 +162,7 @@ impl App {
             other: 0,
             stale: true,
             repeat: Repeat::new(),
+            lens_key: None,
             used: Instant::now(),
             plugged: Instant::now(),
             logged: (None, Instant::now()),
@@ -255,6 +262,7 @@ impl App {
             self.apps.close();
         }
         self.page = page;
+        self.lens_key = None;
         self.stale = true;
         if matches!(page, Page::Usb | Page::Play | Page::Video | Page::Webcam | Page::Apps) {
             if self.store.pending() > 1 {
@@ -634,19 +642,37 @@ impl App {
             if self.page != Page::Video || !matches!(event.key, Key::Up | Key::Down) {
                 self.repeat.event(&event);
             }
-            if !event.pressed {
+            // on the Photo page M acts when it is released, unless it was held (HDR)
+            let released = !event.pressed && event.key == Key::M && self.lens_key.take().is_some();
+            if !event.pressed && !released {
                 continue;
             }
             self.used = Instant::now();
-            println!("camera: key {}", event.key.name());
+            if event.pressed {
+                println!("camera: key {}", event.key.name());
+            }
             if self.dark {
                 self.repeat = Repeat::new(); // it only wakes
                 self.sleep(false);
             } else if event.key != Key::Power {
-                sound::play(1, Tone::new(Wave::Triangle, 1200, 30).volume(100));
-                self.key(event.key);
+                if event.pressed {
+                    sound::play(1, Tone::new(Wave::Triangle, 1200, 30).volume(100));
+                }
+                if event.pressed && event.key == Key::M && self.page == Page::Photo {
+                    self.lens_key = Some(Instant::now());
+                } else {
+                    self.lens_key = None;
+                    self.key(event.key);
+                }
                 self.used = Instant::now(); // a print takes a while
             }
+        }
+        if self.lens_key.is_some_and(|since| since.ms_since() >= HDR_HOLD_MS) {
+            self.lens_key = None;
+            self.settings.hdr = !self.settings.hdr;
+            println!("camera: hdr {}", if self.settings.hdr { "on" } else { "off" });
+            self.photography.toggled_hdr(&self.settings);
+            self.store.save_settings(self.settings);
         }
         // zoom in small steps; lists and fields slower at first, then fast (the year and the minutes are long ways)
         let page = self.page;

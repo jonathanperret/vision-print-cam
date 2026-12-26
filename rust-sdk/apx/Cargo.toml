@@ -57,6 +57,8 @@ card-format = ["card"]
 livedisk = ["usbdisk"]
 # Full-size pictures one after the other (Camera::poll_video). Buffer: 450 KB more in .large_buffer.
 video = ["camera"]
+# Three shots at different exposures made into one photo (Camera::take_hdr). Buffers: `video`'s, and 760 KB of the heap while it works.
+hdr = ["video"]
 # A webcam with microphone. Buffers: 192 KB besides the camera's.
 webcam = ["video"]
 # AVI files: recording and playing video (src/avi). Buffers: 150 KB.

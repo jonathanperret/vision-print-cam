@@ -53,6 +53,8 @@ pub mod display;
 mod exit;
 #[cfg(feature = "flash")]
 pub mod flash;
+#[cfg(feature = "hdr")]
+pub mod hdr;
 pub use jt5295::heap;
 pub mod hold;
 pub mod internal;
