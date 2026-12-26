@@ -1,7 +1,7 @@
 //! The start of a program. It is entered by the BootROM's loader or the launcher's kernel at 96 MHz, with their stack and return address;
 //! or by the flash's starter, with r7 = [`FROM_FLASH`] and r8 = SPR 0x88e0 as it was before the starter switched the supplies on, and
 //! [`SCREEN_LIT`]. It calls the program's `main`.
-use crate::{cache, clock, cold, exception, heap, println, service, time, watchdog};
+use crate::{cache, clock, cold, exception, heap, println, service, spr, time, watchdog};
 
 core::arch::global_asm!(
     ".nodelay",
@@ -99,6 +99,14 @@ pub fn from_flash() -> bool {
     unsafe { (&raw const entry_context as *const u32).add(2).read_volatile() == FROM_FLASH }
 }
 
+/// Timer 0 as this program found it, control and count, before the clock was set up. For the starter: the stock bootstrap's check of the 32768 Hz
+/// oscillator (0x830) sets the count to 0 in each of its rounds and leaves it running, so it says how long ago the last round began.
+pub fn timer_at_entry() -> [u32; 2] {
+    unsafe { (&raw const TIMER_AT_ENTRY).read_volatile() }
+}
+#[unsafe(link_section = ".noinit")]
+static mut TIMER_AT_ENTRY: [u32; 2] = [0; 2];
+
 /// Whether the starter's face is on the screen ([`SCREEN_LIT`]).
 pub fn starter_shows() -> bool {
     power_word_of_starter().is_some_and(|word| word & SCREEN_LIT != 0)
@@ -129,6 +137,8 @@ const PAINT: u32 = 0xa5a5_a5a5;
 
 #[unsafe(no_mangle)]
 extern "C" fn rt_start() -> ! {
+    // SAFETY: nothing else runs yet. Two registers, some cycles.
+    unsafe { (&raw mut TIMER_AT_ENTRY).write_volatile([spr::read(0x9800), spr::read(0x9804)]) };
     // Before all else, the variables included: a camera switched on by its clock's alarm has no finger on POWER to keep it on.
     let power = cold::power();
     unsafe {

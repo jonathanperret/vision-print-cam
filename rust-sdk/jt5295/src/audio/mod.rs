@@ -81,6 +81,8 @@ fn set_up() -> Result<(), NoAnswer> {
 /// Where the starter leaves the sound that goes on while the program starts: the registers' words from before it, then the samples.
 /// Above every program's heap but for its last 36 KB, which a program that has just started has not come to.
 pub const LEFT_AT: u32 = 0x023e_0000;
+/// Two words of the starter for the program's log ([`crate::rt::timer_at_entry`]), sound or not.
+pub const LEFT_TIMER: u32 = LEFT_AT + 24;
 pub const LEFT_SAMPLES: u32 = LEFT_AT + 32;
 
 /// For a program about to enter another: what plays, from [`LEFT_SAMPLES`], goes on by itself. False: nothing plays.

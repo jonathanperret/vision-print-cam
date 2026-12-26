@@ -864,6 +864,11 @@ impl App {
 pub extern "C" fn main() -> ! {
     let mut app = App::new();
     println!("camera: build {}, printing {}", apx::BUILD_ID, if app.settings.print { "on" } else { "off" });
+    if jt5295::rt::starter_shows() {
+        // SAFETY: written by the starter just before it entered this program, whose heap has not come there.
+        let [control, count] = unsafe { (jt5295::audio::LEFT_TIMER as *const [u32; 2]).read_volatile() };
+        println!("camera: the starter found timer 0 at {count} (control {control:x}): {} ms", (count * 1000) >> 15);
+    }
     // Before the disk: the camera goes off the bus and comes back as one, and a computer needs about a second to see it again. The debug link
     // has been there since the start.
     if app.shutter_held() {

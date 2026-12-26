@@ -140,6 +140,12 @@ when a program is left. Without settings in the flash the application plays it, 
 **SHUTTER held at the start opens the Photo page**, without a photo being taken. POWER hides every other key, so it has to be let go first: before the application looks (0.99 s), the
 face gives way to the Photo page; later, to the menu and then the page. The starter takes SHUTTER for a finger on POWER, else it would switch off.
 
+**What the half second with the blue light is made of** can be read at the next real start from the flash. The bootstrap's oscillator check sets timer 0's count (`0x9804`, 32768 a second) to 0 in each of its
+rounds and leaves it running; the starter reads it before anything else (`rt::timer_at_entry`), and the application logs it: "the starter found timer 0 at ...". That is the time from the start of the
+last round to the starter: the end of that round, the RAM chip's start, the load and the chooser. In the emulator 5529, 168.7 ms, as its trace of the registers has it. The count goes round after half a second. Not from the RAM:
+there the bootstrap has not just run. The emulator has this part wrong: its load of 113 KB takes 155 ms, but on the camera 384 KB less gained 0.02 s; and the check's rounds, at an invented 96 MHz, take 58 ms
+(20 rounds are at most 0.37 s at any clock, since a round of more than 600 counts is the last).
+
 ### The settings in the flash
 
 `jt5295/src/saved.rs` reads, `camera-app/src/saved.rs` writes, the only code in a program for daily use that can. A record of 1 KB holds the texts of `/CAMERA.CFG` and `/KEYS.CFG`, a number and a

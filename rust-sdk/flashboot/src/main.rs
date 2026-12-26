@@ -292,6 +292,8 @@ pub extern "C" fn main() -> i32 {
         println!("FLASHBOOT: rehearsal, the program is read from the RAM");
     }
     println!("FLASHBOOT: supplies {}, ticks {}", if supplies.is_some() { "on" } else { "NOT answering" }, time::ticks());
+    let timer = rt::timer_at_entry();
+    println!("FLASHBOOT: timer 0 at the entry: control {:x}, count {}", timer[0], timer[1]);
     let volume = saved::Record::read().and_then(|r| r.volume());
     // From here on the program comes in and the keys are watched during every wait.
     Loading::start();
@@ -341,6 +343,8 @@ pub extern "C" fn main() -> i32 {
             } else {
                 0
             } | if audio::leave_playing() { rt::SOUNDS } else { 0 };
+            // SAFETY: a place kept for this, before the sound's samples.
+            unsafe { (audio::LEFT_TIMER as *mut [u32; 2]).write(timer) };
             // The UART, the flash's pins, the ADC, the exception slots, the watchdog, as they were.
             end::stop_at_once();
             jt5295::watchdog::stop();
