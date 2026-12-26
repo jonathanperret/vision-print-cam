@@ -7,7 +7,8 @@ were run are run in the emulator and compared with a result kept here.
     python3 tools/examples.py --list      every block of the pages, and what it is taken for
     -v                                    each test's output as it runs;  --keep DIR: build there and leave the files
 
-It needs Python 3.11, the GNU binutils the reference builds with (or1k-elf-as, -ld, -objcopy: `apt-get install binutils-or1k-elf`) and
+It needs Python 3.11 with Pillow, the GNU binutils the reference builds with (or1k-elf-as, -ld, -objcopy: `apt-get install binutils-or1k-elf`;
+without them those of rust-sdk/toolchain are used) and
 the emulator built (`cargo build --release -p vpcemu` in emu/; EMU=path names another).
 
 What a block is. Every fenced block of a page of docs/hardware that names no language (a line of three backquotes alone) must have an entry
@@ -172,9 +173,14 @@ def load_entries(blocks):
 
 
 def tool(name):
+    """The binutils the reference names; where they are not installed (macOS has no package of them), those of our own toolchain,
+    which assemble the same text (rust-sdk/toolchain, from `cargo vpc setup`)."""
     path = shutil.which(name)
     if not path:
-        sys.exit(f'{name} not found: apt-get update && apt-get install -y binutils-or1k-elf')
+        ours = ROOT / 'rust-sdk/toolchain/bin' / name.replace('or1k-elf-', 'or1k-appotech-elf-')
+        if not ours.exists():
+            sys.exit(f'{name} not found: apt-get update && apt-get install -y binutils-or1k-elf (or, for our own: cargo vpc setup)')
+        path = str(ours)
     return path
 
 
@@ -436,8 +442,10 @@ def main():
                     except Failure as x:
                         problems.append(f'{b.where}: "{b.key}" does not assemble:\n{x}')
     finally:
-        if not keep:
+        if not keep and not failed and not problems:
             shutil.rmtree(top, ignore_errors=True)
+        elif not keep:
+            print(f'the sources, the files built and each run\'s output are left in {top}')
 
     asm = [b for b in blocks.values() if b.entry and b.entry['kind'] in ASSEMBLER]
     if not names:
