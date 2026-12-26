@@ -7,7 +7,10 @@ The camera is a small handheld: one chip with a CPU at 144 MHz, 4 MiB of RAM and
 thermal printer, a memory card, USB, a loudspeaker and a microphone. The maker of the chip publishes nothing that we know of. Everything here was measured on a camera or
 read in its firmware by the people of this project and of the ones it is built on.
 
-**In a hurry?** [What a program needs to start](soc/overview.md#what-a-program-needs) and [what must not be done](camera/board.md#what-must-not-be-done).
+**It stands on its own.** A page says what the hardware is and what to write to it, in which order, with the values: no program, library or firmware has to be read, called or
+kept in the flash to use it. The one thing taken as given is the BootROM, which is part of the chip.
+
+**In a hurry?** [What a program needs to start](soc/overview.md#what-a-program-needs), [how to build and load one](soc/programs.md) and [what must not be done](camera/board.md#what-must-not-be-done).
 
 ## What is where
 
@@ -19,6 +22,8 @@ read in its firmware by the people of this project and of the ones it is built o
 | [cpu](soc/cpu.md) | Registers, instructions and their timing, caches, exceptions, waiting |
 | [interrupts](soc/interrupts.md) | The lines, the two vectors, priorities, what a handler must save |
 | [memory-map](soc/memory-map.md) | Every memory and what lies in it; how registers are reached |
+| [ram](soc/ram.md) | The RAM chip: how it is started from its registers |
+| [programs](soc/programs.md) | Building code for this CPU; the three ways to get a program into the camera |
 | [boot](soc/boot.md) | BootROM, order of the sources, image header, state when a program starts, routines that can be called |
 | [bootrom](soc/bootrom.md) | The whole BootROM as pseudocode: its variables, routines and tables |
 | [clocks-power](soc/clocks-power.md) | Clocks, gates, resets, analog supplies, watchdog, using less power |
@@ -36,45 +41,44 @@ read in its firmware by the people of this project and of the ones it is built o
 | [board](camera/board.md) | Parts, **pin table**, connectors, what must not be done |
 | [screen](camera/screen.md), [keys](camera/keys.md), [sensors](camera/sensors.md), [printer](camera/printer.md) | The parts one works with |
 | [power](camera/power.md) | Power chip and its clock, battery, turning on and off, lamp, status LED |
-| [flash](camera/flash.md) | What the flash holds |
+| [flash](camera/flash.md) | The flash chip, and what a flash must hold for the camera to start |
 
 [open-questions](open-questions.md): what is not known, and the test that would settle it.
-[check_bootrom.py](soc/check_bootrom.py): says which of the BootROM's routines and registers are missing from its page.
-[check_registers.py](check_registers.py): finds the registers used by the code and says which are missing here.
+For those who keep these pages: [check_bootrom.py](soc/check_bootrom.py) says which of the BootROM's routines and registers are missing from its page, and
+[check_registers.py](check_registers.py) which registers that code is seen to use are missing from the table.
 
 ## How things are written
 
 - `0x8840` in the chip's pages is the number of a **special register** (SPR), not a memory address, wherever the text says register. Memory addresses have eight digits
   (`0x02000000`) or are named as such.
-- `0x0202a8dc` and other addresses from `0x02000000` to `0x0207c3ff` given as a source are places in the **stock firmware's code**, at its address in RAM; the place in the flash is
-  that less `0x01ffde00`. From `0x100000` to `0x1069ff`: the BootROM. `re/prepare.py` makes the disassembly they are in.
+- Addresses from `0x100000` to `0x1069ff` are places in the **BootROM**, the same in every chip.
 - Bits are numbered from 0, the lowest; `14:10` is the field from bit 14 down to bit 10. "Word" is 32 bits; everything is little endian.
 - PA7 is pin 7 of bank A. "High" and 1 are the same.
 - Memory maps have the highest address on top.
-- *Stock firmware*: what the camera was sold with. *Bootstrap*: its first 8 KiB, which start the RAM chip. *Loader*: the BootROM's USB mode. *Our programs*, *our drivers*: those of
-  this repository, in [rust-sdk/](../../rust-sdk).
+- *Loader*: the BootROM's USB mode. *Original firmware*: what the camera was sold with; it is named here only where a camera that still has it behaves in a way a programmer must know.
 
 ## How far to trust it
 
-Each table or statement that matters has one or more of these letters, and a link to where it comes from.
+Each table or statement that matters has one or more of these letters.
 
 | Letter | Means |
 |---|---|
-| **M** | **Measured** on this camera, or seen there: a program of ours that relies on it works |
-| **F** | **Read in the firmware** of this camera or in its BootROM: what the code does. The meaning given to it is ours |
-| **O** | From the [notes on two **other cameras**](../../re/soc/README.md) with this chip, and not checked on this one |
+| **M** | **Measured** on this camera, or seen there: code that relies on it works there |
+| **F** | **Read in the code** of this camera's original firmware or of its BootROM: the values and the order are what that code writes. The meaning given to them is ours |
+| **O** | Measured on two **other cameras** with this chip, and not checked on this one |
 | **I** | **Inferred**: it fits what is known, nobody has tried it |
 | **G** | From a public manual (OpenRISC, MUSB, SD cards, the screen's controller): general knowledge, not checked here |
 | **?** | **Unknown**, or the important part of it is |
 
-When a program of ours runs in the emulator only, that is said. **The emulator is not evidence**: some of what it does is invented
-([its README](../../emu/README.md) says what).
+What ran in an emulator only counts as not tried: an emulator does what its author believed.
 
-This reference has one home for each fact; the notes in [re/](../../re) tell how it was found. If the two disagree, look at the date, then at the firmware, and correct the wrong
-one.
+This reference has one home for each fact, and holds only what is known now. How each was found, with dates, attempts and the places in the original firmware's code, is in the
+research notes, which nobody needs to read to write a program; a page names its notes in its last line.
 
 ## Credits
 
-The notes on the chip in [re/soc/](../../re/soc/README.md) are by matu6968, from their C SDK (MIT licence, [LICENSE](../../re/soc/LICENSE)); most of what is marked O comes from there. The time the sensors need after
+Most of what is marked O comes from matu6968's notes on the chip, from their C SDK (MIT licence). The time the sensors need after
 power-up was found by Julien Dorra. The questions this reference tries to answer are those of two references on another handheld, [Pan Docs](https://gbdev.io/pandocs/) and
 [Game Boy: Complete Technical Reference](https://gekkio.fi/files/gb-docs/gbctr.pdf); nothing in here is taken from them.
+
+**Sources.** [The notes on the other cameras](../../re/soc/README.md) and their [licence](../../re/soc/LICENSE); [where each fact of these pages was read in the original firmware](../../re/reference-sources.md).

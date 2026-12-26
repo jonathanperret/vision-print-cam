@@ -1,15 +1,14 @@
 # CPU
 
 An OpenRISC CPU with the 32-bit integer instructions (ORBIS32), little endian. **It is not a standard one**: what differs from the public
-[OpenRISC 1000 manual](https://raw.githubusercontent.com/openrisc/doc/master/openrisc-arch-1.4-rev0.pdf) is in the table below. Unless a line says otherwise, this page is measured on the camera (**M**, 2026-12-23) and
-its source is [re/cpu.md](../../../re/cpu.md) and [re/interrupts.md](../../../re/interrupts.md).
+[OpenRISC 1000 manual](https://raw.githubusercontent.com/openrisc/doc/master/openrisc-arch-1.4-rev0.pdf) is in the table below. Unless a line says otherwise, this page is measured on the camera (**M**).
 
 ## What differs from the manual
 
 | | Manual | Here |
 |---|---|---|
-| Delay slot after a jump | yes | **none** (assemble with `.nodelay`). The stock firmware still has an `l.nop` after most jumps |
-| Byte order | big endian by default | little endian |
+| Delay slot after a jump | yes | **none**: the instruction behind a jump that is taken is not run ([how to assemble for it](programs.md#building-code-for-this-cpu)) |
+| Byte order | big endian by default | little endian, instructions too |
 | Unaligned load or store | exception | **skipped without a word**: the register keeps its value, memory too |
 | `l.sys`, `l.trap`, floating point | exception | skipped without a word |
 | Division by zero | range exception, if enabled | result 0, overflow bit set |
@@ -21,7 +20,7 @@ its source is [re/cpu.md](../../../re/cpu.md) and [re/interrupts.md](../../../re
 
 ## Registers
 
-32 registers, r0 to r31. r0 is always 0 by convention: the start code clears it (G). The compiler's use (G, and seen in the stock firmware's code, F):
+32 registers, r0 to r31. r0 is 0 by convention only: a program's first instructions clear it (G). The compilers' use of the others (G; F: this camera's code follows it):
 
 | Register | Use | Kept by a function that is called |
 |---|---|---|
@@ -52,7 +51,7 @@ Writing the register writes the flag and the carry too: read, change and write b
 ## Instructions
 
 Present and right: all of ORBIS32 that compilers use, and `l.ff1`, `l.fl1`, `l.ext*`, `l.ror`, `l.rori`, `l.cmov`, `l.mulu`, `l.muli`, `l.mac`, `l.maci`, `l.msb`, `l.muld`, `l.macrc`, `l.lwa`, `l.swa`. `l.msync`, `l.psync` and
-`l.csync` are accepted. The stock firmware uses no multiply-accumulate, `l.ff1`, `l.cmov`, rotate or sign extension (F). Shifts use the low 5 bits of the amount.
+`l.csync` are accepted. Shifts use the low 5 bits of the amount.
 
 The only instruction found that is refused is `l.adrp`: exception `0x70`, its address in `0x0040`. The unused opcode `0x3f` is skipped like `l.sys`; other unused ones were not tried.
 
@@ -118,7 +117,7 @@ l.mtspr r3, r4, 0          # as it was
 
 ### Caches and DMA
 
-No block sees the caches ([cache.rs](../../../rust-sdk/jt5295/src/cache.rs), M: every driver of ours works this way).
+No block sees the caches (M).
 
 - **A block reads memory** (screen, sound, writing a card): write the range back first (`0x180c`).
 - **A block writes memory** (sensor, card, JPEG): drop the range **before** it starts, so that no changed line is written over the new data later, and **again after** it is done, before the CPU
@@ -126,11 +125,11 @@ No block sees the caches ([cache.rs](../../../rust-sdk/jt5295/src/cache.rs), M: 
 
 ## Exceptions
 
-The vectors are 16 bytes each, from the base in register `0x0050` when bit 14 of `0x0018` is set, else in the BootROM. The stock bootstrap puts them at 0. Their numbers are the manual's divided by 16.
+The vectors are 16 bytes each, from the base in register `0x0050` when bit 14 of `0x0018` is set, else from `0x100000`, in the BootROM. Their numbers are the manual's divided by 16.
 
 | Vector | Name in the manual | Seen here |
 |---|---|---|
-| `0x00`, `0x10` | reset | the bootstrap's stub |
+| `0x00`, `0x10` | reset | a reset starts the chip at `0x100010`, the BootROM's vector, whatever the base (F) |
 | `0x20` | bus error | after reading a register that does not exist, at the next instruction (M) |
 | `0x30`, `0x40` | page faults | `0x30` during a reset by the watchdog, on another camera (O) |
 | `0x50` | timer | **interrupts**, see [interrupts.md](interrupts.md) (M) |
@@ -145,12 +144,14 @@ The address of the instruction is in `0x0040`. `l.rfe` jumps to it and gives bac
 
 ## Waiting, and using less power
 
-No instruction that puts the CPU to sleep is known: the stock firmware uses only ordinary integer instructions (F), and the manual's power management register (`0x4000`) was not tried. Programs wait in loops. See
+No instruction that puts the CPU to sleep is known: this camera's original firmware has none (F), and the manual's power management register (`0x4000`) was not tried. Programs wait in loops. See
 [clocks-power.md, "Using less power"](clocks-power.md#using-less-power).
 
 ## Traps for the unwary
 
 - **An unaligned access does nothing and says nothing.** A structure read from a file at an odd offset must be read byte by byte.
-- A branch written for a CPU with delay slots executes one instruction too few or too many: check the assembler's option.
+- A branch written for a CPU with delay slots executes one instruction too few or too many: check the assembler's option. Code made for the standard CPU often has an `l.nop` behind each jump, which hides the difference.
 - A program that dies by `l.trap` does not: it goes on.
 - Printed timings hold for 144 MHz. The printer's pulses are counted in CPU loops.
+
+**Sources.** [Measurements of the CPU](../../../re/cpu.md); [of the interrupts](../../../re/interrupts.md).

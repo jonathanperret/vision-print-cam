@@ -1,7 +1,6 @@
 # Interrupts
 
-32 lines, each sent to one of two vectors. Measured on the camera on 2026-12-23 (**M**) unless marked; source and logs: [re/interrupts.md](../../../re/interrupts.md). Our programs' drivers are polled, but for one interrupt since 2026-12-26: timer 2 starts a picture at the right
-moment of the panel's refresh ([lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs), `starter`; ran on the camera). The stock firmware does.
+32 lines, each sent to one of two vectors. Measured on the camera (**M**) unless marked. Every block can also be polled: none needs its interrupt.
 
 ## Registers
 
@@ -12,36 +11,34 @@ moment of the panel's refresh ([lcd.rs](../../../rust-sdk/jt5295/src/lcd.rs), `s
 | `0x4800` | bit n: line n on |
 | `0x4804` | bit n: 0 line n goes to vector `0x50`, 1 to `0x80` |
 | `0x480c` | 4:0 the line pending for vector `0x50`, 20:16 for `0x80`; 24 a handler of `0x50` runs, 25 one of `0x80`, 26 one of `0x80` that interrupted `0x50` |
-| `0x4814` | bit 1 set by the stock set-up; unknown |
+| `0x4814` | unknown; bit 1 is the only one seen written, set once at start-up (F) |
 
 `0x480c` reads 0 with nothing pending, and also for line 0: look at the timer's own status to tell. A line stays pending until its block is acknowledged; there is nothing to acknowledge in the controller.
 
 ## Lines
 
-The stock firmware's tables of handlers are at `0x0206a17c` (vector `0x50`) and `0x0206a104` (vector `0x80`), F.
+| Line | Block | How the block is acknowledged | Known |
+|---|---|---|---|
+| 0–3 | timers 0–3 | `0x98a8` + 4 n, bit 5 | M (2, 3), F |
+| 4 | screen controller | `0xa804` bits 8–12 | F |
+| 5 | power chip: a second has passed, alarm | `0x88e4` | F |
+| 6 | loudspeaker | `0x914c` | F |
+| 7 | pins | `0x83cc` | F |
+| 8 | UART | `0x908c` | F |
+| 14 | sensor input | `0xb00c` | F |
+| 15 | USB | reading the MUSB's flags | M |
+| 16 | second JPEG block | `0xb8b0` | F |
+| 18 | microphone | `0x9114` | F |
+| 21 | compositor | `0xc80c` | F |
+| 22 | JPEG block | `0xc0b0` | F |
+| 23 | rotation engine | `0x89a8` | F |
+| 26 | parallel output | `0x9030` | F |
+| 27 | the block at `0xd000` | `0xd014` | F |
+| 29 | second USB controller; the BootROM's handler is at `0x105c68` |  | F |
+| 12 | not known; found pending all the time, whatever the ADC does, its clock off included (M) |  | ? |
+| 9–11, 13, 17, 19, 20, 24, 25, 28, 30, 31 |  |  | ? |
 
-| Line | Block | Stock handler | How the block is acknowledged | Known |
-|---|---|---|---|---|
-| 0–3 | timers 0–3 | `0x02028f4c`, `f90`, `fd4`, `0x02029018` | `0x98a8` + 4 n, bit 5 | M (2, 3), F |
-| 4 | screen controller | `0x020307d8` | `0xa804` bits 8–12 | F |
-| 5 | power chip: a second has passed, alarm | `0x0202aa48` | `0x88e4` | F |
-| 6 | loudspeaker | `0x0202baf0` | `0x914c` | F |
-| 7 | pins | `0x02028a04` | `0x83cc` | F |
-| 8 | UART | `0x02028da8` | `0x908c` | F |
-| 14 | sensor input | `0x0202efa8` | `0xb00c` | F |
-| 15 | USB | | reading the MUSB's flags | M |
-| 16 | second JPEG block | `0x02031198` | `0xb8b0` | F |
-| 18 | microphone | `0x0202c230` | `0x9114` | F |
-| 21 | compositor | `0x0202e2b4` | `0xc80c` | F |
-| 22 | JPEG block | `0x02032320` | `0xc0b0` | F |
-| 23 | rotation engine | `0x0202dde4` | `0x89a8` | F |
-| 26 | parallel output | `0x0202daf0` | `0x9030` | F |
-| 27 | the block at `0xd000` | `0x0202e188` | `0xd014` | F |
-| 29 | second USB controller (BootROM) | ROM `0x105c68` | | F |
-| 12 | not known; pending all the time in our programs, whatever the ADC does, its clock off included (M, 2026-12-25) | no handler | | ? |
-| 9–11, 13, 17, 19, 20, 24, 25, 28, 30, 31 | | no handler | | ? |
-
-The stock firmware sends only line 7 to vector `0x80` (`0x0203d374`). The BootROM uses vector `0x50` only.
+Any line can go to either vector. The BootROM uses vector `0x50` only.
 
 ## What happens
 
@@ -57,7 +54,7 @@ the stack; r1 is the program's.
 | `0x50` | none | every register it changes |
 | `0x80` | r2–r13 and the odd ones from r15 on (r29 was not tested) | r1 and the even ones from r14 on: those a C function saves by itself |
 
-A handler that calls C code must also save r9 and registers `0x0020` and `0x0040`, as the stock stubs do (F).
+A handler that calls compiled code must also save r9, and registers `0x0020` and `0x0040` if another interrupt may come in meanwhile; the BootROM's own handler saves both (F).
 
 **Priority.** With both due, `0x80` goes first whatever the lines' numbers. In one vector the lower line goes first.
 
@@ -75,10 +72,11 @@ running, or through `0x80`: not measured.
 
 In the handler: save, read `0x480c`, serve the block, acknowledge it in the block, restore, `l.rfe`.
 
-Before giving the CPU to another program (the loader included): clear bits 1, 2 and 14 of `0x0018` as [end.rs](../../../rust-sdk/jt5295/src/end.rs) does.
+Before giving the CPU to another program (the loader included): clear bits 1, 2 and 14 of `0x0018`.
 
 ## Traps
 
 - **The printer**: no interrupt while its head is on; it would lengthen a pulse ([../camera/printer.md](../camera/printer.md)).
-- The stock firmware leaves lines on. A program started after it must clear `0x4800` or never set the enable bits.
-- `0x4804` had its meaning written the wrong way round in our first notes; the table above is what was measured.
+- A program started after another one finds lines on: it must clear `0x4800` before it sets the enable bits.
+
+**Sources.** [Measurements and logs](../../../re/interrupts.md).
