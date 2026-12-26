@@ -42,9 +42,20 @@ after `2c` in the final version, with no change);
 the picture's geometry (landscape 320x240 in memory sent to a 240x320 window) is wrong for the panel; a missing step between
 the controller's start (`0xa800` = `11`, `13`) and the first pixel.
 
-## Item 2 (timer interrupt changing the screen): not attempted
+## Item 2 (timer interrupt that changes the screen): PARTLY: the interrupt works, nothing on the screen changed
 
-The screen does not yet show a picture (item 1), so there is nothing to change on it. Not started.
+- `tests/irq_test.py` (`irq.bin`), vector stub `tests/vec.bin` (a `l.j` at 0x50, loaded with `--ram 50:vec.bin`), run with
+  `VPCEMU_IRQ=on`: timer 2 at 1 kHz by the `timers.md` recipe (clock gate bit 12 of `0x8840`, control `3809`, period 1124), line 2 on
+  (`0x4800`), vector 0x50 (`0x4804` bit 2 clear), SR bits 14 and 1 set (`0x18`). The handler saves two registers, adds 1 to a word in RAM,
+  writes bit 5 of `0x98b0` and returns with `l.rfe` (`0x24000000`).
+- **seen**: the counter reads **1667 after 2.5 s**, which is about 667 Hz, not 1 kHz. The `timers.md` period formula assumes 144 MHz
+  (144 000 000 / f / 128). The CPU starts at 96 MHz here; with 96 MHz the same period gives 667 Hz exactly. So the page's formula does
+  not say which clock it means, and a program that does not set the clock gets a timer at 2/3 of the rate the page gives.
+- **seen**: the log says `watchdog control write 00000020 not understood` once; the program writes no such value on purpose (probably a
+  timer or clock register written through the wrong SPR number in my program, not checked). Not resolved.
+- Not done: the handler changes nothing on the screen (item 1 is blocked).
+
+## Item 2 (for reference): the screen change depends on item 1.
 
 Depends on item 1 (no picture to change). The timer and interrupt pages were not read in this session.
 
@@ -94,7 +105,7 @@ bare-chip start states "no PSRAM, no supplies, reset values **invented**". Not t
 | Item | Result |
 |---|---|
 | 1. A drawn picture, screenshot | **Not achieved**: the frame's send resets the panel (1943 lines), screenshot black |
-| 2. Timer interrupt that changes the screen | Not attempted (depends on 1) |
+| 2. Timer interrupt that changes the screen | **Partly**: interrupt handler runs (1667 ticks in 2.5 s); the screen change depends on 1; the page's timer formula assumes 144 MHz, the CPU starts at 96 MHz |
 | 3. A file's worth on the card, read back | **Works in the emulator**: 64 sectors, byte-identical; card is "invented" in the emulator |
 | 4. Program from a flash image through the BootROM | Not attempted |
 | 5. Sound | **Works in the emulator**: 200 Hz square wave; rate code 10 disagrees between reference (8000) and emulator (16000) |

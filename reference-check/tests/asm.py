@@ -14,6 +14,7 @@ class Asm:
     def andr(s, d, a, b): s.w((0x38 << 26) | (d << 21) | (a << 16) | (b << 11) | 0x3)
     def add(s, d, a, b): s.w((0x38 << 26) | (d << 21) | (a << 16) | (b << 11) | 0x0)
     def li(s, d, v): s.movhi(d, (v >> 16) & 0xffff); s.ori(d, d, v & 0xffff)
+    def lwz(s, d, a, i): s.w((0x21 << 26) | (d << 21) | (a << 16) | (i & 0xffff))
     def sw(s, i, a, b): i &= 0xffff; s.w((0x35 << 26) | (((i >> 11) & 0x1f) << 21) | (a << 16) | (b << 11) | (i & 0x7ff))
     def sb(s, i, a, b): i &= 0xffff; s.w((0x36 << 26) | (((i >> 11) & 0x1f) << 21) | (a << 16) | (b << 11) | (i & 0x7ff))
     def sf(s, cond, a, b): s.w((0x39 << 26) | (cond << 21) | (a << 16) | (b << 11))  # 0 eq 1 ne 4 ltu 3 geu
