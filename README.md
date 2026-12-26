@@ -41,7 +41,7 @@ It is a close relative of two cameras that others had already explored, which th
 - [tbelbek/luxorparts-kdc030d-re](https://github.com/tbelbek/luxorparts-kdc030d-re): USB dump tooling for another JT5295 print camera.
 
 Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); two files of the third are copied in
-`tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule. DOOM is built from
+`tools/flash-reader/`, and three of [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, in `tools/apxtool/`. DOOM is built from
 [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad).
 
 ## Layout
@@ -113,7 +113,7 @@ What is left in `~/vpc-toolchain` (1 GB: logs, sources, an archive of the result
 
 **The stock firmware.** `dumps/stock-flash.bin` is this camera's 2 MiB flash as read over USB (see
 [dumps/README.md](dumps/README.md)). `cargo vpc camdump` reads your own camera's flash and BootROM into
-`~/Backups/print-camera-211646/dump-<time>/` (the published BootROM image is in `apxtool/research/`, once `git submodule update --init` has fetched that folder). `re/prepare.py` regenerates the
+`~/Backups/print-camera-211646/dump-<time>/` (the published BootROM image is `dumps/bootrom.bin`). `re/prepare.py` regenerates the
 disassembly from it.
 
 **Toolchain.** GNU binutils and a Rust compiler that goes through GCC, built from their sources by `tools/build-toolchain.sh` in
