@@ -20,6 +20,7 @@ jt5295 = { path = "../jt5295" }
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("kernel"))'] }
 
-# It has 344064 bytes of the flash, packed (tools/flash_image.py): pages and menus are made small. What has to be fast is in apx.
+# Pages and menus are made small; what has to be fast is in apx. In the flash it takes the stock firmware's place (tools/flash_image.py
+# --no-stock): beside the copy of the stock firmware it no longer fits.
 [profile.dev.package.vpc-camera-app]
 opt-level = "s"

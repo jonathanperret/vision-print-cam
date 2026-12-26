@@ -31,7 +31,7 @@
 #   ring, stopalarm, unanswered  an alarm a minute ahead: snoozed with a key; stopped, its ticket printed; left alone, snoozing by itself
 #   hdr     M held on the Photo page: HDR on; two HDR photos in a row, one zoomed, M pressed still the other lens, HDR off again, a photo;
 #           the setting's row. hdr-print: one from the settings file, printed
-#   keys    Settings, Calibrate keys, on three cameras, then Sunday Drive and DOOM with what it wrote (tests/keys.py)
+#   keys    Settings, Calibrate keys, on three cameras (tests/keys.py)
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
 set -eu
@@ -129,7 +129,7 @@ $EMU --sd emu-out/card-bare.img --restart --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --
     --key 10:POWER:4 --seconds 18 > emu-out/bare.log 2>&1 || true &
 $EMU --sd emu-out/card-flash.img --from-flash --restart --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 5.5:DOWN:0.2 \
     --key 6:SHUTTER:0.2 --key 10:POWER:4 --seconds 18 --shot 5.2:emu-out/flash.png > emu-out/flash.log 2>&1 || true &
-python3 $ROOT/tools/flash_image.py --starter ../flashboot/installed/flashboot.elf build build/camera.elf emu-out/flash.bin > emu-out/flash-image.txt
+python3 $ROOT/tools/flash_image.py --starter ../flashboot/installed/flashboot.elf --no-stock build build/camera.elf emu-out/flash.bin > emu-out/flash-image.txt
 cp emu-out/card-bare.img emu-out/card-again.img
 $ROOT/emu/target/release/vpcemu --flash emu-out/flash.bin --sram-noise --guard-boot --restart --timer3 --te-ms 16.7 -v --sd emu-out/card-again.img \
     --key 5:DOWN:0.1 --key 5.4:DOWN:0.1 --key 5.8:DOWN:0.1 --key 6.3:SHUTTER:0.2 --key 8:SHUTTER:0.2 --key 12:POWER:2.5 --seconds 17 \

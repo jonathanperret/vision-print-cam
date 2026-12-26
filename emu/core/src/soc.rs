@@ -902,7 +902,7 @@ impl<H: Host> Emu<H> {
                 return self.sprv[i];
             }
             // PMIC transfer never busy; the alarm; bit 21, external power (stock 0x0202aef4), with a computer on the cable
-            0x88e0 => return self.sprv[i] & !0xa | self.alarm_poll() | (self.usb.is_some() as u32) << 21,
+            0x88e0 => return self.sprv[i] & !(1 << 21 | 0xa) | self.alarm_poll() | (self.usb.is_some() as u32) << 21,
             0x88ec => return self.pmic_out as u32,
             0x908c => return 2, // UART: transmitter idle, nothing received
             0x9088 => return 0,

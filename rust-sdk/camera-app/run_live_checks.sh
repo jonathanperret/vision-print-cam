@@ -7,7 +7,7 @@
 #   video   a film recorded and played back while the host reads: its reads wait for the recording, 20 s at a time
 #   leave   the debug link's way in, by vendor requests: info, the log, to the loader
 #   scsi    the same by the SCSI command 0xDA
-#   off     POWER held: the disk goes, the camera turns off
+#   off     POWER held: the camera looks off and the computer keeps the card; POWER again restarts it
 #   hand    the card asked for (tests/hand.cam): refused while filming and printing, a film closed first, given, ejected, back
 #   idle    asked for by a computer that then does nothing: back after 90 s (tests/idle.cam)
 #   auto-on, stay  APPS/autostart.elf started after the second given to the computer; called off by it (`stay` of tools/camtest.py, tests/stay.cam)
@@ -42,7 +42,7 @@ run video card.img 72 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2
     --key 37:SHUTTER:0.2 --key 40:SHUTTER:0.2 &
 run leave card.img 12 --key 3:SHUTTER:0.2 --usb-leave 6:vendor &
 run scsi card.img 12 --usb-leave 6:scsi &
-run off card.img 12 --key 4:POWER:3.8 &
+run off card.img 14 --key 4:POWER:2.5 --key 10:POWER:0.4 &
 run auto-on card-auto.img 8 &
 film=(--key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2)
 run leave-record card.img 24 "${film[@]}" --usb-leave 11:vendor &
@@ -84,7 +84,7 @@ expect print "${start[@]}" 'PHO00001.JPG written' 'print Ok(Report { lines: 512,
 expect video "${start[@]}" 'page video' 'recording MOV00001.AVI' 'a read has waited 2[0-9]\{4\} ms' 'MOV00001.AVI: [0-9]* frames' 'recording over' 'page play back' 'playing /VIDEO/MOV00001.AVI' 'played to'
 expect leave "${start[@]}" 'vendor request BOOTROM: status 0' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect scsi "${start[@]}" 'command 0xDA: taken' 'usb: leaving, Loader' 'jumped to the BootROM loader'
-expect off "${start[@]}" 'apx: live disk: off' 'apx: power off' 'power-off sequence sent'
+expect off "${start[@]}" 'apx: power off' 'apx: off, the computer keeps the camera' 'blocks read in all\|whole disk read' 'apx: POWER: restarting' 'watchdog reset requested'
 expect leave-record "${start[@]}" 'recording MOV00001.AVI' 'the film is finished first' 'MOV00001.AVI: [0-9]* frames' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect leave-play "${start[@]}" 'playing /VIDEO/MOV00001.AVI' 'vendor request BOOTROM: status 0' 'played to' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect auto-on 'product "JT5295 SDK Debug"' 'autostart: PRINT calls it off' 'autostart: APPS/autostart.elf' 'starting autostart.elf' 'VPC-DEMO: MENU'

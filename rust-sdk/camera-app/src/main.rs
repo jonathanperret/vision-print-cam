@@ -310,11 +310,12 @@ impl App {
                 livedisk::stop();
                 usblink::busy_with(Some(Handover::Webcam));
                 let end = self.video.webcam(&mut self.board, &self.settings, &mut self.store, &mut self.photography);
+                usblink::busy_with(None);
+                // (before turning off too: a computer keeps the card then)
+                livedisk::start();
                 if let webcam::End::Off = end {
                     self.off(true);
                 }
-                usblink::busy_with(None);
-                livedisk::start();
                 self.repeat = Repeat::new();
                 self.used = Instant::now();
                 self.photography.close();
@@ -594,6 +595,9 @@ impl App {
 
     /// Turns the camera off; on a POWER key, back to the card launcher if that started the program.
     fn off(&mut self, asked: bool) -> ! {
+        if self.disk.is_some() {
+            self.leave_disk();
+        }
         self.photography.finish(&self.settings, &mut self.store);
         println!("camera: turning off");
         self.store.save_log();
