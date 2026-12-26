@@ -6,9 +6,9 @@ None of this is needed to use the camera; it may save the CPU work. The copy cha
 
 Three equal channels, at `0x8900`, `0x8910` and `0x8920`; the ROM uses them too. Channel n:
 
-1. `0x8900` + 10 n = 8: acknowledge; then 1: on.
-2. +4 = source, +8 = destination.
-3. +c = bytes − 1: it goes.
+1. Control, `0x8900` + `10` x n (so `0x8900`, `0x8910`, `0x8920`) = 8: acknowledge; then 1: on.
+2. Control + `4` = source, control + `8` = destination.
+3. Control + `c` = bytes − 1: it goes.
 4. Wait for bit 1 of the control.
 
 Clean the source from the data cache first and drop the destination after. **They cannot read the BootROM** (M). Speed against a loop of loads and stores, alignment
@@ -49,7 +49,7 @@ Line 27. **It packs runs of equal bytes**, for the overlays of the screen (the f
 
 Runs were seen from 20 bytes on; a single word of four equal bytes stays as it is. Data that ends a word with `ff` comes out unchanged, and the compositor reads it as a run (seen).
 
-1. Gate `0x8844` bit 1 open. `0xd018` = 1; bit 4: read backwards, which turns a picture by a half; bits 12 and 13 changed nothing in what it was given (M).
+1. Gate `0x8844` bit 1 open. `0xd018` = 1; bit 4: read backwards, which turns a picture by a half (F: the cameras as sold use it so for an overlay shown upside down; **not tried on a camera**: whether the four bytes of each word also change places, as a half turn of pixels of one byte needs, is inferred from that use, I); bits 12 and 13 changed nothing in what it was given (M).
 2. `0xd000` = address of the first word of the source, or of the **last** one to read backwards; `0xd004` = words, `0xd008` = destination, `0xd010` = room, in words.
 3. `0xd014` = 3: acknowledge. Bit 1 of `0xd018`: it goes.
 4. Wait for bit 0 or 1 of `0xd014`, then for bit 1 of `0xd018` to go back to 0. Bit 1 of `0xd014` is a failure (F). `0xd00c` = words written.

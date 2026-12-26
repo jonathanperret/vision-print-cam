@@ -4,7 +4,7 @@ Supplies, backlight and time of day are in a small **power chip** that the main 
 
 ## The bus
 
-`0x88e0` control, `0x88ec` data (M). Clear bit 17 of `0x8840` (its clock gate) and set bit 6 of `0x88e0` once. Then for a command:
+`0x88e0` control, `0x88ec` data (M). Clear bit 17 of `0x8840` (its clock gate) and set bit 6 of `0x88e0` once. **After a reset the gate is already open** ([soc/clocks-power.md](../soc/clocks-power.md#clock-gates)), so the bus answers before that write; the write is for a program that comes after one that closed it. Then for a command:
 
 1. Set `140` in `0x88e0`: selected. (If bit 8 was already set, another command is under way.)
 2. For each byte: write it to `0x88ec`, wait until bit 3 of `0x88e0` is 0 (at most 5 ms), read `0x88ec` for the answer. To read a byte send 0.
@@ -16,7 +16,7 @@ Commands are the first byte:
 |---|---|
 | `40`–`5a`, even | read that register: one byte follows |
 | the same + 1 | write it: one more byte |
-| `50`, `51` | the alarm's time: read, write; four bytes |
+| `51` | the alarm's time: write; four bytes, high byte first (F). `50` would read it back by the pattern of the registers (I): the cameras as sold never read it, and it was not tried |
 | `52`, `53` | the chip's memory: read, write; then an address, then bytes |
 | `e0`, `f0` | the clock: read, set; four bytes, high byte first |
 
@@ -50,10 +50,10 @@ cable nothing does. In this order (F: the order of the cameras as sold; M: camer
 | 6 | clear bit 17 of `0x8840`; `0x88e0` = `240`; `0x88e4` = 7 | the bus's clock gate; clears a pending alarm: read bit 1 of `0x88e0` before, to know of it |
 | 7 | set bits 7:5 of `42`; `54` = `01`; set bit 5 of `54` | bit 6 of `54`, the backlight, stays off until the screen has a picture |
 | 8 | set bit 15 of `0x8868`; bits 14:13 of `0x8868` = 2; wait 40 ms | analog supplies of the main chip ([soc/clocks-power.md](../soc/clocks-power.md#analog-supplies-of-the-chip)) |
-| 9 | bits 4:0 of `0x8868` = `10`, then set bit 5 | the sensors' supply; 525 ms before a sensor answers |
-| 10 | `0x886c`: set bit 12; then set `381f` (**not** bit 10) | the microphone's analog stage; bit 10 is the screen's reset |
+| 9 | `0x8868`: bits 4:0 = `10` (hexadecimal: bit 4 alone), then set bit 5 | the sensors' supply; 525 ms before a sensor answers |
+| 10 | `0x886c`: set `1000` (bit 12); then set `281f` (bits 13, 11 and 4:0) | the microphone's analog stage. The cameras as sold set `2c1f` in the second write: the extra bit, 10, is the screen's reset line, which that puts high; leave it to the [screen's set-up](screen.md#set-up) |
 
-Steps 3 to 5 are written through the bus before its gate is opened in step 6: the bus answers with the gate as a reset leaves it (F M). What `42`, `44`, `5a` and bit 0 of `54` do is not known; they are written as
+Steps 3 to 5 are written through the bus before step 6 clears its gate bit: after a reset the gate is open already, so the bus answers (F M) and step 6 changes nothing there. This does not contradict [the bus](#the-bus) above. What `42`, `44`, `5a` and bit 0 of `54` do is not known; they are written as
 given. To see whether it was done already (a program loaded over USB after another one): bits 1, 2 and 4 of `40` and bit 3 of `58` are all set.
 
 Whether the RAM chip must be started before or after this does not matter to either; the cameras as sold start the RAM chip first, which takes a fraction of a second during which POWER is still held.

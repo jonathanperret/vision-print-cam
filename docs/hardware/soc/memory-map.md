@@ -10,7 +10,7 @@ One address space of 32 bits for code and data. **The blocks' registers are not 
 | `0x00066000`–`0x00066cff` | | tables of the JPEG block: encoder `0x66000`, `0x66800`, decoder `0x66400` | M |
 | `0x00064000`–`0x000648ff` | | tables of the second JPEG block | F |
 | `0x00050800`–`0x00050dff` | 3 x 512 | gamma tables of the compositor | F |
-| `0x000507de`… | | palettes of the overlays, probably | F I |
+| `0x00050000`–`0x000507ff` | 2 x 1024 | palettes of the two overlays, 256 words each: overlay 0 at `0x50000`, overlay 1 at `0x50400` ([display.md](display.md)) | M |
 | `0x00008000`–`0x00008fff` | 4 KiB | packets of the USB controller. `0x9000` and above reads 0 | O |
 | `0x00000000`–`0x00004fff` | 20 KiB | **on-chip RAM**, as fast as the cache, works without the RAM chip | M |
 
@@ -20,7 +20,7 @@ The on-chip RAM ends at `0x4fff`: `0x5000` does not hold what is written, and no
 
 | Addresses | Used by | For | Known |
 |---|---|---|---|
-| `0x4f74`–`0x4fff` | BootROM | its variables: from the header read `0x4f74`, sources `0x4fcc`, factory words `0x4fa4`–`0x4faf` | F M |
+| `0x4f74`–`0x4fff` | BootROM | its variables: from the header read `0x4f74`, the header's sector `0x4f84`, sources `0x4fcc`, factory words `0x4fa4`–`0x4faf` | F M |
 | below `0x4f6c` | BootROM | its stack | F |
 | `0x4a00`–`0x4bff` | BootROM | the sector it looks for a header in | F |
 | `0x4c00`–`0x4dff` | BootROM | sectors still to look at, while it searches a card | F |

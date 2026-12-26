@@ -324,6 +324,10 @@ pub struct Emu<H: Host> {
     pub(crate) ddr: Box<[u8; DDR_SIZE as usize]>,
     /// The RAM chip answers: its controller (0xf800..) was started. True for a program launched into RAM, which finds that done.
     pub(crate) ram_started: bool,
+    /// 0xf818 was read: the step of the RAM chip's start that sets its delays.
+    pub(crate) ram_delays_read: bool,
+    /// Which of the three factory words the port at 0x9940 gives next.
+    pub(crate) factory_next: u8,
     pub(crate) sram: Box<[u8; SRAM_SIZE as usize]>,
     pub(crate) rom: Box<[u8; ROM_SIZE as usize]>,
     pub stop_reason: u8,
@@ -441,6 +445,8 @@ pub struct Emu<H: Host> {
     pub(crate) lab: Option<Box<lab::Lab>>,
     /// Interrupts for RAM images (bench option IRQ, irq.rs).
     pub(crate) irq: Option<Box<irq::Irq>>,
+    /// Timers 1 to 3 of a program in RAM (irq.rs); the stock firmware's are in stock.rs.
+    pub(crate) timers: [irq::Timer; 4],
     /// A USB host on the cable (`--usb`, usbhost.rs).
     pub(crate) usb: Option<Box<usbhost::UsbHost>>,
 }
@@ -481,6 +487,8 @@ impl<H: Host> Emu<H> {
             memory: (0, 0, 0),
             ddr: boxed(0u8),
             ram_started: true,
+            ram_delays_read: false,
+            factory_next: 0,
             sram: boxed(0u8),
             rom: boxed(0u8),
             stop_reason: RUNNING,
@@ -565,6 +573,7 @@ impl<H: Host> Emu<H> {
             watch: (0, 0),
             lab: None,
             irq: None,
+            timers: Default::default(),
             usb: None,
         };
         emu.soc_init();

@@ -303,6 +303,36 @@ fn small_image() -> Vec<u8> {
     }
     image
 }
+/// What the code does here. Never tried on a camera.
+#[test]
+fn a_headers_code_in_a_partition_reads_from_the_headers_sector() {
+    // the header's code reads the sector behind the header to on-chip 0x1000: read(to, m32(0x4f84) + 1, 1, 0)
+    let code = [
+        0xd7e1_4ffcu32, 0x9c21_fffc, 0xa8e4_0000, 0x8480_4f84, 0x9c84_0001, 0xa860_1000, 0x9ca0_0001, 0x9cc0_0000, 0x4800_3800, 0xa960_0000,
+        0x9c21_0004, 0x8521_fffc, 0x4400_4800,
+    ];
+    let mut image = small_image();
+    image[10] |= 1;
+    for (n, w) in code.iter().enumerate() {
+        image[0x4c + 4 * n..][..4].copy_from_slice(&w.to_le_bytes());
+    }
+    image[0x200..0x204].copy_from_slice(b"here");
+    image[11] = 0;
+    image[11] = image[..512].iter().fold(0u8, |s, b| s.wrapping_sub(*b));
+    for partition in [0usize, 64] {
+        let mut card = std::vec![0u8; 4 << 20];
+        if partition != 0 {
+            card[0x1be + 4] = 0x0c;
+            card[0x1be + 8..][..4].copy_from_slice(&(partition as u32).to_le_bytes());
+            card[0x1be + 12..][..4].copy_from_slice(&8000u32.to_le_bytes());
+            (card[510], card[511]) = (0x55, 0xaa);
+        }
+        card[partition * 512..][..image.len()].copy_from_slice(&image);
+        let mut e = camera(None, Some(card));
+        run(&mut e, 0.1);
+        assert_eq!((e.mem(0x1000, 4).unwrap(), e.mem(0x4f84, 4).unwrap(), e.r[10]), (&b"here"[..], &(partition as u32).to_le_bytes()[..], 0x600d), "{partition}");
+    }
+}
 const THIRD: [&str; 2] = ["--third", "13579bdf"];
 const PORT: [&str; 2] = ["--port", "2468ace1"];
 
@@ -366,4 +396,32 @@ fn a_scrambled_card_gets_the_same_key() {
     let mut e = up_to_the_jump(&plain, From::Card, BY_FLAGS, 0);
     run(&mut e, 0.001);
     assert_eq!((e.r[10], e.pc), (0x600d, 0x2008));
+}
+
+/// The ROM's copies of the factory words are those read on a camera, and the stock bootstrap makes the battery's reference of the second.
+#[test]
+fn the_factory_words_are_those_of_the_camera_read() {
+    let mut e = camera(Some(&file("dumps/stock-flash.bin")), None);
+    run(&mut e, 1.0);
+    assert_eq!(e.mem(0x4fa4, 12).unwrap(), [0xf1, 0x51, 0x06, 0x5e, 0x43, 0, 0, 0, 0, 0, 0, 0xce]);
+    assert_eq!(e.mem(0x1fec, 4).unwrap(), 804u32.to_le_bytes());
+}
+
+/// A program of the flash that does not tell the power chip to keep the camera on: the camera stays on here, and the log says what a
+/// camera would do. The stock firmware does tell it, and nothing is said.
+#[test]
+fn a_flash_program_that_does_not_secure_the_supplies_is_told() {
+    let said = |e: &Emu<Log>| e.host.0.iter().any(|l| l.contains("would turn off when POWER is let go"));
+    let mut image = small_image();
+    // its three instructions become: stop the watchdog (0x880c = 0x5500), then stay
+    for (n, w) in [0xa860_5500u32, 0xc000_180c | 0x11 << 21, 0].iter().enumerate() {
+        image[0x404 + 4 * n..][..4].copy_from_slice(&w.to_le_bytes());
+    }
+    let mut e = camera(Some(&image), None);
+    run(&mut e, 1.2);
+    assert_eq!(e.stop_reason, RUNNING);
+    assert!(said(&e));
+    let mut e = camera(Some(&file("dumps/stock-flash.bin")), None);
+    run(&mut e, 1.2);
+    assert!(!said(&e));
 }

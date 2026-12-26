@@ -96,13 +96,27 @@ they are replaced. On-chip RAM is not cached: it is as fast. Which addresses are
 | `0x181c` | number of lines of 16 bytes, less one, at most 255; written before each command below | F |
 | `0x180c` | address: write changed lines back, keep them | F, I |
 | `0x1814` | address: write changed lines back, then drop them | F, I |
-| `0x1808` | `02000000` before turning on | F, ? |
-| `0x1804`, `0x1810` | two more; `0x1804` may drop without writing back | ? |
+| `0x1808` | `02000000`, the RAM's first address, before turning on | F, meaning ? |
+| `0x1804` | address: one more of the same form; it may drop without writing back | ? |
+| `0x1810` | written `ffffffff` once at the start of the cameras as sold, after the data cache is on; what it does is not known | F, ? |
 
 | Register | Instruction cache | Known |
 |---|---|---|
 | `0x2000` | bit 0 on | M |
 | `0x2008` | 0, while the cache is off, empties it | M |
+
+**To turn the data cache on** (F, the order of the cameras as sold; M: programs that do the second and third step when they find it off run):
+
+1. clear bit 0 of `0x1800` (it is off after a reset; the step costs nothing);
+2. `0x1808` = `02000000`;
+3. set bit 0 of `0x1800`.
+
+**To turn the instruction cache on**: clear bit 0 of `0x2000`, write 0 to `0x2008`, set bit 0 of `0x2000` (F, M): the same as emptying it, below.
+
+**A range command** (`0x180c`, `0x1814`): write the number of lines less one to `0x181c`, then the address to the command's register; at most 256 lines, 4096 bytes, for one command, so a longer range is
+done in pieces. For a range from a to a + n, not aligned: lines less one = ((a + n) − (a & ~`f`) − 1) >> 4. **Nothing is waited for**: the command is over when the next instruction runs, as far as anything shows (F: the
+cameras as sold write the next piece's command, or start the DMA, in the very next instructions, with no wait and no bit to look at; M: programs that do the same have their data right). No register is known that says a
+command is still going on. On-chip addresses need none: they are not cached.
 
 **After writing code**, or loading a program: write the data cache back over it, then clear bit 0 of `0x2000`, write 0 to `0x2008`, set the bit again. Off and on alone never worked in 15 tries; this always did (M).
 

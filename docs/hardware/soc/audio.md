@@ -1,6 +1,6 @@
 # Sound
 
-A converter for one loudspeaker and one microphone, each with its DMA, 16 bits, one channel. There is no sound generator: every sound is computed by the CPU into samples. Both work on the camera (M), the loudspeaker at 8, 16 and 32 kHz, the microphone at 16 and 32. They were first studied on other cameras (O).
+A converter for one loudspeaker and one microphone, each with its DMA, 16 bits, one channel. **A sample, both ways, is 16 bits, signed (two's complement, silence is 0), low byte first**, one after the other with nothing between (M: sound computed so plays right, and the microphone's blocks saved as such are right). There is no sound generator: every sound is computed by the CPU into samples. Both work on the camera (M), the loudspeaker at 8, 16 and 32 kHz, the microphone at 16 and 32. They were first studied on other cameras (O).
 
 ## Registers of the converter
 
@@ -50,7 +50,7 @@ Blocks of 16 to 32768 samples, a multiple of 16, on a multiple of 32 bytes, work
 
 ## Recording
 
-Set `1000`, then `3c1f`, in `0x886c`; `0x9100` = `174000` for 16 kHz, `0b4000` for 32 kHz (O: `5f4000` for 8 kHz); `0x9104` = `007c0002`; `0x9110` = `780a0005`; `0x9118` = `55500000`; `0x9114` = `40000000`; `0x911c` = `40003000`; `0x9120` = `01007800`; `0x9118` = `5553330f`; bit 1 of `0x9100`.
+In `0x886c` set `1000`, then `281f` (the cameras as sold set `2c1f`: its bit 10 is not the microphone's but [this camera's screen reset line](../camera/screen.md#set-up), which that puts high); `0x9100` = `174000` for 16 kHz, `0b4000` for 32 kHz (O: `5f4000` for 8 kHz); `0x9104` = `007c0002`; `0x9110` = `780a0005`; `0x9118` = `55500000`; `0x9114` = `40000000`; `0x911c` = `40003000`; `0x9120` = `01007800`; `0x9118` = `5553330f`; bit 1 of `0x9100`.
 Give a block; set bit 31 of `0x9114`; wait for its bit 2, which says **the microphone is ready to start** (it says nothing of the block: nothing was recorded yet); acknowledge it, `0x9114` = `400`; bit 0 of `0x9100`; `0x9114` = `30000`.
 
 **Giving a block**: `0x9108` = address, `0x910c` = samples / 2 − 1; clear bit 3 of `0x9100`, set bit 2, set bit 3.

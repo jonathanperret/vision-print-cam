@@ -52,6 +52,10 @@ For those who keep these pages: [check_bootrom.py](soc/check_bootrom.py) says wh
 - `0x8840` in the chip's pages is the number of a **special register** (SPR), not a memory address, wherever the text says register. Memory addresses have eight digits
   (`0x02000000`) or are named as such.
 - Addresses from `0x100000` to `0x1069ff` are places in the **BootROM**, the same in every chip.
+- **A number in code font without `0x` is hexadecimal** when it is a value written to or read from a register, a mask, a command, an address added to another or a byte of data: `10` is sixteen, `c` twelve. With
+  `0x` it is a register's number or an address. Numbers in plain text are decimal: bit numbers, counts, sizes, times, frequencies, and decimal values where a unit or the text says so ("= 71", "wait 40 ms").
+- **"R = X" writes the whole register.** "Set X in R", "set bit n" and "OR X into R" read the register, OR, and write it back, keeping the other bits; "clear" likewise with AND NOT; "bits a:b of R = X" changes
+  that field alone.
 - Bits are numbered from 0, the lowest; `14:10` is the field from bit 14 down to bit 10. "Word" is 32 bits; everything is little endian.
 - PA7 is pin 7 of bank A. "High" and 1 are the same.
 - Memory maps have the highest address on top.

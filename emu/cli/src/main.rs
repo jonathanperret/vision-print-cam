@@ -134,7 +134,7 @@ fn usage() -> ! {
          \x20 --adc1 N              ADC channel 1 (head thermistor) reads N [VPCEMU_ADC1]\n\
          \x20 --adc1-at T:N         ... and N from emulated time T on; several steps may be given [VPCEMU_ADC1_AT]\n\
          \x20 --alarm-wake          without a program: switched on by the clock's alarm instead of a key [VPCEMU_ALARM_WAKE=1]\n\
-         \x20 --timer3              timer 3 at 0x9830..0x9838 [VPCEMU_TIMER3=1]\n\
+         \x20 --timer3              nothing any more: timers 1 to 3 always count [VPCEMU_TIMER3=1]\n\
          \x20 --paper-sensor MODE   paper sensor on PA7 powered by PB6: present, none, out:T [VPCEMU_PAPER]\n\
          \x20 --head-log FILE       the invented thermal head's events (P M L S X lines) [VPCEMU_HEAD]\n\
          \x20 --paper FILE.png      the printed paper strip at the end of the run (dot 383 left, first line on top; --scale)\n\
@@ -811,6 +811,7 @@ fn main() {
 /// After the run: the bench models' closing lines and files, memory dumps.
 fn end_of_run(run: &mut Run, dumps: &[(u32, u32, String)], paper_png: Option<&str>, sd_out: Option<&str>, flash_out: Option<&str>, usb_out: Option<&str>) {
     let e = &mut run.emu;
+    e.uart_flush();
     e.lab_finish();
     if let Some((commands, read, written)) = e.sd_counts() {
         eprintln!("vpcemu: SD card: {} commands, {} blocks read, {} blocks written", commands, read, written);

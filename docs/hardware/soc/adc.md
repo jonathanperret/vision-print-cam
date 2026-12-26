@@ -22,7 +22,7 @@ One converter of 10 bits, 0 to 1023, for all channels. Works on the camera as de
 
 1. Clear bit 29 of `0x8840`.
 2. `0x9170` = `10` + channel; `0x9174` = 71.
-3. Wait some microseconds after a change of channel.
+3. After a change of channel wait **14 us or more** before the start (M: readings are right with 14 us; the shortest wait that works was not looked for, and for the keys alone less did, below).
 4. Set bit 7 of `0x9170`. Wait while bit 6 is 1; it goes up a few instructions after the start, so do not look at once.
 5. Read `0x9178`.
 

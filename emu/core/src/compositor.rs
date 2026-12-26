@@ -206,6 +206,10 @@ impl<H: Host> Emu<H> {
             }
             return None;
         };
+        self.dma_aligned("the compositor's plane of brightness", 0xc828, y, 32);
+        if self.sprv[0xc81c] != 0 && parts & 0x8_0000 == 0 {
+            self.dma_aligned("the compositor's plane of colour", 0xc830, c, 32);
+        }
         for ((region, at), length) in [(&luma, pitch.wrapping_mul(ph)), (&chroma, cpitch.wrapping_mul(ph / 2))] {
             if matches!(region, Region::Ddr) {
                 self.dma_reads("screen", crate::DDR_BASE + *at as u32, length);

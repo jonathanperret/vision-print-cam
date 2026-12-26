@@ -55,7 +55,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 
 ## Pins (`0x8000`–`0x8388`)
 
-[gpio.md](gpio.md). One register for each bank, 4 apart: +0 A, +4 B, +8 C, +c D, +10 E; bit n is pin n of the bank.
+[gpio.md](gpio.md). One register for each bank, 4 apart: `0` A, `4` B, `8` C, `c` D, `10` E added to the number; bit n is pin n of the bank.
 
 | Register | What | Seen | Known |
 |---|---|---|---|

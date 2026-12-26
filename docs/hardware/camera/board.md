@@ -25,7 +25,7 @@ No infrared part, no radio, no accelerometer and no second chip with a program a
 
 | Pin | Direction | What | Active | Known |
 |---|---|---|---|---|
-| PA0, PA1, PA2 | the SD block's | card (PA1 input, PA2 output) | | M |
+| PA0, PA1, PA2 | the SD block's | card, on one data line. The block drives them once routed; only the direction bits of PA1 (input) and PA2 (output) are written, PA0's is left as it is, and all three get a pull-up (F, M). **Which of the three is the clock, the command and the data is not known**: the block decides, and nothing read or measured tells them apart. By the directions PA2 is probably the clock and PA1 the data (I) | | M, ? |
 | PA3 | output | **printer motor** | | M |
 | PA6 | input | print head temperature, ADC channel 1 | | M |
 | PA7 | both | **paper sensor** (0 = paper; valid only with PB6 high); **blue of the status LED** (1 = lit); **UART** output, as the BootROM routes it | | M |
@@ -42,7 +42,7 @@ No infrared part, no radio, no accelerometer and no second chip with a program a
 | PD2–PD9, PD11, PD12, PD14 | input | sensor data and sync | | M |
 | PD10 | output | sensor clock, 24 MHz | | M |
 | PD13 | output | I2C clock; **print head clock** | | M |
-| PD15 | both | I2C data; **print head data** | | M |
+| PD15 | both | I2C data (its direction bit set to input for the I2C; the block drives it all the same: [soc/i2c.md](../soc/i2c.md)); **print head data** (an output then) | | M |
 | PE1 | the screen's | screen: write | low pulse | M · [screen](screen.md#reading-back) |
 | PE2 | output | screen: command (0) or data (1) | | M |
 | PE3 | input | screen's tearing line | | M |

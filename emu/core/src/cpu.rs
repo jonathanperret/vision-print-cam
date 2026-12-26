@@ -151,6 +151,12 @@ impl<H: Host> Emu<H> {
             elog!(self, "  r11..r15 {:08x} {:08x} {:08x} {:08x} {:08x}", r[11], r[12], r[13], r[14], r[15]);
             elog!(self, "  r16..r31 {:08x?}", &r[16..32]);
         }
+        if self.stock.is_none() && self.sprv[0x18] & 0x4000 == 0 {
+            // as for an interrupt (irq.rs): the vectors are the BootROM's then, and the camera was seen to stop
+            elog!(self, "exception 0x{:02x} with bit 14 of SPR 0x18 clear: it goes to the BootROM, not to the program's vector; stopping", vector);
+            self.stop_reason = STOP_FAULT;
+            return false;
+        }
         if slot == 0 {
             elog!(self, "no handler installed at 0x{:02x}: stopping", vector);
             self.stop_reason = STOP_FAULT;

@@ -13,13 +13,23 @@ Two controllers of the same layout. The first speaks to the image sensors and wo
 | `0x8348` 2:0 = 3 | `0x8348` 5:3 = 7 | pins PD13 clock, PD15 data; PD0, PD1 |
 
 **To set the first up** (M): for PD13 and PD15 (mask `a000`) set the bits in `0x838c`, `0x810c` and the level `0x800c`; PD13 an output, PD15 an input (`0x804c`); pull-ups on (`0x808c`), pull-downs off (`0x80cc`);
-`0x8348` bits 2:0 = 3; `0x9090` = 143; set bit 7 of `0x9094`.
+`0x8348` bits 2:0 = 3; `0x9090` = 143; set bit 7 of `0x9094`. PD15, the data line, is marked an input although both sides drive it: these are the values the cameras as sold write (F), and once the pin is the block's the block drives it when it has to, whatever the direction bit says (I, from its working so, M).
 
-**Write a register of a device**: command `80`; for each of address, register, value: write the byte to `0x909c`, set bit 4 of the command register, wait for bit 0 of the status, set bit 0 of the command register, look at bit 7 of the status; command `40`, wait.
+**The four steps** (F, M). Only three of them end with "done", bit 0 of the status:
 
-**Read one**: start, address, register, stop; start, address + 1; set `28`, wait, read `0x9098`; stop. The stop between the two halves is what was seen to work (M); a repeated start was not tried.
+| Step | What to write | Then |
+|---|---|---|
+| start | `80` to the command register | **nothing: no "done" follows a start**, and bit 0 of the status does not come. Go straight on to the first byte; a wait here never ends |
+| send a byte | the byte to `0x909c`; set bit 4 of the command register (read, set, write) | wait for bit 0 of the status; set bit 0 of the command register to acknowledge it; bit 7 of the status set: nobody answered the byte |
+| receive a byte | set bits 5 and 3 of the command register (`28`: receive, and answer "no more") | wait for bit 0 of the status; set bit 0 of the command register; the byte is in `0x9098` |
+| stop | `40` to the command register | wait for bit 0 of the status; set bit 0 of the command register |
 
-Give every wait an end: with no device, or no pull-up on the clock, the status bit may never come. 3 ms is ample at 200 kHz (M).
+**Write a register of a device**: start; send the address, the register, the value; stop.
+
+**Read one**: start; send the address; send the register; stop; start; send the address + 1; receive; stop. The stop between the two halves is what was seen to work (M); a repeated start was not tried. Receiving several
+bytes in a row (`20` without the `8` for all but the last) was not tried either.
+
+Give every wait of the three steps that have one an end: with no device, or no pull-up on the clock, the status bit may never come. 3 ms is ample at 200 kHz (M).
 
 **Never use the second one on this camera**: PD0 is a phase of the paper motor and PD1 a sensor's power-down line.
 

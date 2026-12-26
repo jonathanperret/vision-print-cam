@@ -52,7 +52,7 @@ start; numbers are little endian. "Here": what to write for this camera's flash,
 | `0x038` | 1 | flash: 0 for a NOR chip, else the page size of a NAND chip as a power of 2 | `00` |
 | `0x039` | 1 | flash, how it is read, by bit: 1:0 lines the chip sends data on, less one; 2 those lines for the address too; 3 by DMA, else byte by byte; 5 one more address byte, the highest; 6 the address byte 23:16 is not sent; 7 a wrong CRC makes the header invalid | `08` |
 | `0x03a`, `0x03b` | 1, 1 | flash: number of bytes sent after the address before the data, and their value | `00 00` |
-| `0x03c`–`0x03f` | 1 each | flash commands: read status, which status register, read page (NAND), **read** | `0f c0 13 03` |
+| `0x03c`–`0x03f` | 1 each | flash commands: read status, which status register, read page, **read**. The first three are those of a NAND flash (`0f c0`: its status; `13`: load a page): the ROM sends them, with these same values of its own, before it reads the header, to whatever chip is there, and a NOR chip's answer to them does not matter; after the header they are used only when byte `0x038` says the flash is a NAND one. **For a NOR chip, as this camera's, only the last counts**: `03`, read. A NOR chip's own status command, `05`, is not part of the header: the ROM never asks a NOR chip for its status | `0f c0 13 03` |
 | `0x040` | 4 | clock divider: of the flash (to `0x924c`), or of the card (to `0x9888`) | `05 00 00 00` |
 | `0x044`, `0x048` | 4, 4 | flash: two settings for a routine of the ROM that maps the flash (they go to `0x9008` and `0x9278`); the start-up does not use them | `10 00 08 00`, `03 02 00 00` |
 | `0x04c` | | code called before loading, if flag 0 | [below](#code-before-the-load) |
@@ -78,8 +78,13 @@ The ROM loads the program in one go and enters it. A program for the RAM chip th
 | r4 | the routine that reads sectors from the source: read(to, sector, count, key), 0 if all went well. Sectors are counted from the start of the flash or card |
 | r9 | return; r11 = 0 to go on with the load, anything else gives up this source |
 
-Service 24 reads sectors through **r14**, so r4 goes there first. The services: [bootrom.md](bootrom.md#what-a-headers-code-can-call). There is room for 108 instructions before `55 aa`; more is done by loading a
-first piece to the on-chip RAM and calling it (F: the cameras as sold do exactly this, with 16 sectors loaded to 0):
+**Which sector.** The read routine counts from the start of the flash or card, while the header's field `0x024` counts from the header's own sector: the ROM adds the two when it loads the program. The header's
+sector is in the ROM's variables, the word at on-chip **`0x4f84`** (F): 0 for a flash, or for a card whose header is in its first sector; the partition's first sector for a header found in a partition. Code that reads
+for itself adds it, as below.
+
+Service 24 reads sectors through **r14**, so r4 goes there first; it takes its sector as a constant behind the call, which is right only for a header in sector 0, so the listing calls the read routine itself. The services:
+[bootrom.md](bootrom.md#what-a-headers-code-can-call). There is room for 108 instructions before `55 aa`; more is done by loading a
+first piece to the on-chip RAM and calling it (F: the cameras as sold do this, with 16 sectors loaded to 0, by service 24 and sector 1, so their image starts from a flash but not from a partition of a card):
 
 ```
     .nodelay
@@ -89,12 +94,12 @@ first piece to the on-chip RAM and calling it (F: the cameras as sold do exactly
     l.addi  r1, r1, -16
     l.addi  r10, r3, 0         # services
     l.ori   r14, r4, 0         # read
-    l.addi  r3, r10, 24        # service 24: read sectors
-    l.jalr  r10
-    .word   0x00000000         #   to on-chip RAM, from 0
-    .word   1                  #   from sector 1
-    .word   16                 #   16 sectors
-    .word   0                  #   no key
+    l.lwz   r4, 0x4f84(r0)     # the header's sector
+    l.addi  r4, r4, 1          #   the piece is in the 16 sectors behind it
+    l.movhi r3, 0              #   to on-chip RAM, from 0
+    l.addi  r5, r0, 16         #   16 sectors
+    l.addi  r6, r0, 0          #   no key
+    l.jalr  r14                # read(to, sector, count, key)
     l.movhi r7, hi(0x1238)     # the routine of the piece that sets the clock and starts the RAM chip
     l.ori   r7, r7, lo(0x1238)
     l.jalr  r7
@@ -105,6 +110,9 @@ first piece to the on-chip RAM and calling it (F: the cameras as sold do exactly
     l.addi  r1, r1, 16
     l.jr    r9
 ```
+
+(F for what the ROM passes and keeps. A header with this code was not tried on a camera; the ROM's own code runs it as meant from a flash and from a partition of a card.) r10 is kept for the services the code may
+call further on. The same with service 24, for a header that is always in sector 0: `l.addi r3, r10, 24`, `l.jalr r10`, then the four words 0, 1, 16, 0.
 
 The piece must stay below `0x4800`: the ROM keeps a list at `0x4800`, the header at `0x4a00`, another list at `0x4c00`, its stack below `0x4f6c` and its variables from `0x4f74`
 ([memory-map.md](memory-map.md#on-chip-ram)). The header's own address to enter may be in the on-chip RAM too: the piece then gets the CPU back once the program is loaded, sets up what the program expects and

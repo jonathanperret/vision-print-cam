@@ -65,7 +65,7 @@ Blocks count their dividers from 144 MHz: change the clock first, then set them 
 | 2 | rotation engine |
 | 3 | flash clock |
 
-(F.) The other bits are unknown. Timer 0's gate must stay open: it is the clock.
+(F.) The other bits are unknown. **No gate is known for the UART, the I2C, the GPIO or the copy channels**: they work with nothing opened (M), and no code opens one for them (F). Timer 0's gate must stay open: it is the clock.
 
 **After a reset some gates are open** (F, from what the code that runs first does without opening them; the two registers were never read then). The BootROM never writes `0x8840`, and of `0x8844` only clears bit 0, for USB; yet it reads the flash (M) and has code to read the card. So bit 20 of `0x8840` and bit 3 of `0x8844` are open, and probably bit 22. The first code of the cameras as sold talks to the power chip without opening bit 17, which is therefore open too, but opens bit 29 before it uses the ADC. **A program should still open each gate it needs**: whatever ran before it may have closed them.
 
@@ -111,7 +111,7 @@ Register `0x880c`. If it is not fed in time the chip restarts.
 
 (O: measured on another camera; each step four times the one before. 0 to 3 are shorter, not timed.) The ROM uses 5 and writes `5001d`; the low bits beyond n are not understood, and `50005` feeds it as well (M).
 
-Read: 2:0 the time, bit 4 it runs. The value `1d` was read here whatever had been written (M), so do not rely on it.
+Read: 2:0 the time n, bits 4 and 3 set while it runs: `18` + n. After `5500` it reads 0, after `50006` `1e`, after `5001d` `1d` (O). `1d` is also what a program started by the ROM's loader finds on this camera (M), the ROM having written `5001d`; the value after other writes was not read on this one.
 
 The watchdog goes on through a crash and through a long wait. It does not switch the camera off, and a program cannot tell afterwards that it was the cause.
 

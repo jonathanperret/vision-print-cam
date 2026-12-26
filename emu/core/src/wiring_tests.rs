@@ -172,7 +172,7 @@ fn the_stock_boot_has_its_text_on_pa7() {
 /// The flash chip's identity, by the port's registers: select, send 9f, read three bytes.
 fn flash_id(e: &mut Emu<Heard>) -> Option<[u32; 3]> {
     e.spr_write(0x9000, 0x0111_5005 & !0x4000);
-    let mut byte = |e: &mut Emu<Heard>, out: u32, read: bool| {
+    let byte = |e: &mut Emu<Heard>, out: u32, read: bool| {
         e.spr_write(0x9000, e.spr_peek(0x9000) & !0x80 | if read { 0x80 } else { 0 });
         e.spr_write(0x9248, 0);
         e.spr_write(0x9250, out);
@@ -308,6 +308,57 @@ fn the_card_answers_when_clocked_and_routed() {
     let (answers, e) = card_answers(Some((0x8100, 0xd00)));
     assert!(!answers && said(&e, "the SD card is used, but its pins"));
 }
+/// One command to the card as the reference's "A command" has it; the short reply.
+fn card_command(e: &mut Emu<Heard>, number: u32, argument: u32, kind: u32) -> u32 {
+    e.spr_write(0x9898, number + 0x40);
+    e.spr_write(0x989c, argument);
+    e.spr_write(0x9884, 1 << 17);
+    e.spr_write(0x988c, 0x2000);
+    e.spr_write(0x9884, kind);
+    e.cycles += 1000;
+    assert_ne!(e.spr_read(0x9880) & 1 << 17, 0, "command {number}");
+    let reply = e.spr_read(0x989c);
+    e.spr_write(0x9884, 1 << 17);
+    reply
+}
+#[test]
+fn a_sector_goes_to_the_card_when_bit_5_of_the_events_says_send() {
+    let mut e = launched();
+    e.set_lab(LabOptions { sd_image: Some(std::vec![0; 4 << 20]), ..Default::default() });
+    for (register, value) in [(0x9880, 0), (0x9880, 0x42), (0x9888, 239), (0x9884, 0), (0x9880, 0x43)] {
+        e.spr_write(register, value);
+    }
+    card_command(&mut e, 0, 0, 2);
+    card_command(&mut e, 8, 0x1aa, 1);
+    card_command(&mut e, 55, 0, 1);
+    assert_ne!(card_command(&mut e, 41, 0x40ff_8000, 1) >> 31, 0);
+    card_command(&mut e, 2, 0, 3);
+    let address = card_command(&mut e, 3, 0, 1) & 0xffff_0000;
+    card_command(&mut e, 7, address, 5);
+    let from = DDR_BASE + 0x1000;
+    e.mem_mut(from, 512).unwrap().fill(0x5a);
+    // the command, then the DMA with bits 4 and 5: the sector is sent, and bits 22:21 read 2
+    card_command(&mut e, 24, 7, 1);
+    e.spr_write(0x9890, from);
+    e.spr_write(0x9884, 1 << 15);
+    e.spr_write(0x9894, 512);
+    e.spr_write(0x9884, e.spr_peek(0x9884) | 0x30);
+    e.cycles += 144_000;
+    assert_eq!(e.spr_read(0x9880) & (1 << 15 | 3 << 21 | 1 << 16), 1 << 15 | 2 << 21);
+    e.spr_write(0x9884, 1 << 15);
+    let (image, written) = e.sd_image().unwrap();
+    assert!(written && image[7 * 512..8 * 512].iter().all(|&b| b == 0x5a) && image[8 * 512] == 0);
+    // with bit 4 alone the block waits for data from the card, and nothing is sent: no end
+    card_command(&mut e, 24, 9, 1);
+    e.spr_write(0x9890, from);
+    e.spr_write(0x9884, 1 << 15);
+    e.spr_write(0x9894, 512);
+    e.spr_write(0x9884, e.spr_peek(0x9884) | 0x10);
+    e.spr_write(0x9880, e.spr_peek(0x9880) | 2);
+    e.cycles += 144_000;
+    assert_eq!(e.spr_read(0x9880) & 1 << 15, 0);
+    assert!(e.sd_image().unwrap().0[9 * 512..10 * 512].iter().all(|&b| b == 0));
+}
 #[test]
 fn the_rotation_engine_and_the_packer_need_their_clocks() {
     let mut e = launched();
@@ -345,6 +396,14 @@ fn the_ram_chip_does_not_answer_until_it_is_started() {
     e.spr_write(0x8884, 1);
     e.spr_write(0xf800, 1);
     assert_eq!((e.spr_read(0xf860), e.mem(DDR_BASE, 4).is_some()), (3, true));
+    // the step that looks at the chip's delays was left out: it starts, and the log says so; not when 0xf818 was read
+    assert!(said(&e, "without its delays having been looked at"));
+    e.stock_reset();
+    e.host.log.clear();
+    e.spr_write(0x8884, 1);
+    e.spr_read(0xf818);
+    e.spr_write(0xf800, 1);
+    assert!(e.spr_read(0xf860) == 3 && !said(&e, "without its delays"));
 }
 #[test]
 fn the_stock_bootstrap_starts_the_ram_chip_and_a_launch_inherits_it() {
@@ -430,7 +489,8 @@ fn every_start_in_ram_finds_the_clock_set_and_the_calibration_word() {
     let mut e = launched();
     assert_eq!(e.rtc, 0);
     launch::stock_leaves(&mut e);
-    assert_eq!((e.mem(0x1fec, 4).unwrap(), e.rtc), (&800u32.to_le_bytes()[..], 851_428_800));
+    assert_eq!((e.mem(0x1fec, 4).unwrap(), e.rtc), (&804u32.to_le_bytes()[..], 851_428_800));
+    assert_eq!(e.mem(0x4fa4, 12).unwrap(), [0xf1, 0x51, 0x06, 0x5e, 0x43, 0, 0, 0, 0, 0, 0, 0xce]);
 }
 
 // ---- the CPU and the memory
@@ -479,12 +539,87 @@ fn reading_register_1_or_3_gives_the_number_and_vector_20() {
         e.mem_mut(DDR_BASE, bytes.len() as u32).unwrap().copy_from_slice(&bytes);
         e.mem_mut(0x20, 8).unwrap().copy_from_slice(&[ori(7, 0, 0x20).to_le_bytes(), HERE.to_le_bytes()].concat());
         e.enter(DDR_BASE, 0);
+        // with the program's vectors chosen (bit 14 of the status register); without, the exception is the BootROM's and the run ends
+        let chosen = register == 1;
+        e.spr_write(0x18, if chosen { 0x4000 } else { 0 });
         e.step_slice();
-        assert_eq!((e.r[3], e.r[5], e.r[7], e.spr_peek(0x40)), (0x6580_3200, 0, 0x20, DDR_BASE + 4));
+        if chosen {
+            assert_eq!((e.r[3], e.r[5], e.r[7], e.spr_peek(0x40)), (0x6580_3200, 0, 0x20, DDR_BASE + 4));
+        } else {
+            assert_eq!((e.r[7], e.stop_reason), (0, STOP_FAULT));
+            assert!(said(&e, "it goes to the BootROM"));
+        }
     }
     // 0x0300, read on the camera with no fault
     let e = program(&[mfspr(3, 0, 0x300), ori(5, 0, 1), HERE]);
     assert_eq!((e.r[5], e.stop_reason), (1, RUNNING));
+}
+
+// ---- the timers and the interrupts of a program in RAM
+
+const fn mtspr(a: u32, b: u32, k: u32) -> u32 {
+    0xc000_0000 | (k >> 11) << 21 | a << 16 | b << 11 | k & 0x7ff
+}
+#[test]
+fn timers_1_to_3_count_for_a_program_that_only_reads_them() {
+    for n in 1..4u32 {
+        let base = 0x9800 + 0x10 * n;
+        let mut e = launched();
+        e.spr_write(0x8840, e.spr_peek(0x8840) & !(1 << (10 + n)));
+        // the CPU's clock, period ffff: a stop watch of cycles
+        e.spr_write(base, 9);
+        e.spr_write(base + 8, 0xffff);
+        e.spr_write(base + 4, 0);
+        e.cycles += 6000;
+        assert_eq!(e.spr_read(base + 4), 6000);
+        // divided by 128, 100 times a second at 96 MHz: the count starts again at the period, and the line is pending until the status is written
+        e.spr_write(base, 0x3809);
+        e.spr_write(base + 8, 96_000_000 / 100 / 128 - 1);
+        e.spr_write(base + 4, 0);
+        e.spr_write(0x4800, 1 << n);
+        e.spr_write(0x4804, 0);
+        assert_eq!(e.spr_read(0x480c), 0);
+        e.cycles += 96_000_000 / 100 + 128 * 5;
+        assert_eq!((e.spr_read(base + 4), e.spr_read(0x480c)), (5, n));
+        e.spr_write(0x98a8 + 4 * n, 0x20);
+        assert_eq!(e.spr_read(0x480c), 0);
+        // stopped (bits 0 and 3 clear), it keeps its count
+        e.spr_write(base, 0x3800);
+        e.cycles += 96_000;
+        assert_eq!(e.spr_read(base + 4), 5);
+        // with its clock stopped it stands still
+        e.spr_write(base, 9);
+        e.spr_write(base + 4, 0);
+        e.spr_write(0x8840, e.spr_peek(0x8840) | 1 << (10 + n));
+        e.cycles += 6000;
+        assert_eq!(e.spr_read(base + 4), 0);
+        assert!(said(&e, "with its clock stopped"));
+        assert!(!said(&e, "unmodelled"), "{:?}", e.host.log);
+    }
+}
+#[test]
+fn an_interrupt_without_bit_14_of_spr_18_stops_the_camera() {
+    // timer 1 every 0.1 ms, its line on, vector 0x50 let in: with bit 14 the handler at 0x50 runs, without it the run ends
+    let run = |status: u32| {
+        let mut e = launched();
+        let code = [
+            ori(3, 0, 0x3809), mtspr(0, 3, 0x9810), ori(3, 0, 74), mtspr(0, 3, 0x9818), mtspr(0, 0, 0x9814),
+            ori(3, 0, 2), mtspr(0, 3, 0x4800), mtspr(0, 0, 0x4804), mtspr(0, 0, 0x50), ori(3, 0, status), mtspr(0, 3, 0x18), HERE,
+        ];
+        let bytes: Vec<u8> = code.iter().flat_map(|w| w.to_le_bytes()).collect();
+        e.mem_mut(DDR_BASE, bytes.len() as u32).unwrap().copy_from_slice(&bytes);
+        e.mem_mut(0x50, 8).unwrap().copy_from_slice(&[ori(7, 0, 0x50).to_le_bytes(), HERE.to_le_bytes()].concat());
+        e.spr_write(0x8840, e.spr_peek(0x8840) & !(1 << 11));
+        e.enter(DDR_BASE, 0);
+        e.step_slice();
+        e.step_slice();
+        e
+    };
+    let e = run(0x4002);
+    assert_eq!((e.r[7], e.stop_reason), (0x50, RUNNING));
+    let e = run(2);
+    assert_eq!((e.r[7], e.stop_reason), (0, STOP_FAULT));
+    assert!(said(&e, "bit 14 of SPR 0x18 clear"));
 }
 
 // ---- the free counter, the tearing event, the capture
@@ -526,6 +661,28 @@ fn the_tearing_event_comes_at_the_panels_period_without_an_option() {
         }
     }
     assert!((52..=53).contains(&events), "{events}");
+    // looked at again after a long while without: the event of a pulse gone by is there, and once acknowledged the next comes with the
+    // line's next rise, within one period, not at once
+    e.cycles += 96_000_000;
+    assert_ne!(e.spr_read(0xa804) & 0x10, 0);
+    e.spr_write(0xa804, 0x0090_1000);
+    assert_eq!(e.spr_read(0xa804) & 0x10, 0);
+    let mut waited = 0;
+    while e.spr_read(0xa804) & 0x10 == 0 {
+        e.cycles += 9_600;
+        waited += 1;
+    }
+    assert!((1..=191).contains(&waited), "{waited}");
+}
+#[test]
+fn the_watchdog_reads_back_its_time_and_that_it_runs() {
+    // as read on another camera with this chip: 5500 gives 0, 50006 gives 1e, 5001d gives 1d
+    let mut e = launched();
+    assert_eq!(e.spr_read(0x880c), 0x1d);
+    for (written, read) in [(0x5500, 0), (0x5_0006, 0x1e), (0x5_001d, 0x1d), (0x5_0004, 0x1c)] {
+        e.spr_write(0x880c, written);
+        assert_eq!(e.spr_read(0x880c), read);
+    }
 }
 /// One register of the sensor, over the I2C controller.
 fn sensor_write(e: &mut Emu<Heard>, register: u32, value: u32) {
@@ -541,7 +698,7 @@ fn the_sensor_sends_pictures_once_its_timing_registers_are_set_and_the_latch_cle
     let mut e = launched();
     e.set_lab(LabOptions { sensors: true, dvp: true, dvp_ms: 83.0, ..Default::default() });
     // the sensor's pins as its driver sets them, and the capture set up for 320 x 240, not yet running
-    for (register, value) in [(0x804c, 0x5bfc), (0x810c, 0x5ffc), (0xb180, 240 << 16 | 320), (0xb068, 320), (0xb060, DDR_BASE + 0x10_0000), (0xb064, DDR_BASE + 0x12_0000), (0xb008, 0x8_0000)] {
+    for (register, value) in [(0x804c, 0x5bfc), (0x810c, 0xfffc), (0x8348, 0xb43), (0xb180, 240 << 16 | 320), (0xb068, 320), (0xb060, DDR_BASE + 0x10_0000), (0xb064, DDR_BASE + 0x12_0000), (0xb008, 0x8_0000)] {
         e.spr_write(register, value);
     }
     let wait = |e: &mut Emu<Heard>| (0..300).for_each(|_| pass(e, 0.001));
@@ -576,4 +733,84 @@ fn the_sensor_sends_pictures_once_its_timing_registers_are_set_and_the_latch_cle
     wait(&mut e);
     assert_eq!(e.spr_read(0xb00c) & 2, 0);
     assert!(said(&e, "the sensor's clock or data pins are not set up"));
+}
+
+/// A program file that breaks a rule of the format is refused with the rule's name: here a piece linked for on-chip RAM, and pieces whose
+/// places in the file and addresses differ modulo 512.
+#[test]
+fn a_refused_program_file_is_told_which_rule_it_breaks() {
+    let good = file("images/demo.elf");
+    let refusal = |change: &dyn Fn(&mut Vec<u8>)| {
+        let mut bad = good.clone();
+        change(&mut bad);
+        launch::load(&mut Emu::new(Heard::default()), &bad, &mut |_| ()).unwrap_err()
+    };
+    // the first PT_LOAD is the second program header, at 52 + 32: p_vaddr at +8, p_paddr at +12
+    let onchip = refusal(&|f| (f[84 + 8..84 + 12].fill(0), f[84 + 12..84 + 16].fill(0)).0);
+    assert!(onchip.contains("outside the RAM chip"), "{onchip}");
+    let shifted = refusal(&|f| (f[84 + 8] ^= 4, f[84 + 12] ^= 4).0);
+    assert!(shifted.contains("modulo 512"), "{shifted}");
+    let entry = refusal(&|f| f[24..28].copy_from_slice(&0x0230_0000u32.to_le_bytes()));
+    assert!(entry.contains("entry address is not in"), "{entry}");
+}
+
+/// The sensors' bus is on PD13 and PD15 only when the selector says so and both pins are the block's: without, no byte is acknowledged.
+#[test]
+fn the_i2c_bus_reaches_the_sensor_only_with_its_pins_routed() {
+    let mut e = launched();
+    e.set_lab(LabOptions { sensors: true, ..Default::default() });
+    e.spr_write(0x8868, 0x1000); // the selfie sensor asleep, the front one answers
+    let addressed = |e: &mut Emu<Heard>| {
+        e.spr_write(0x90a0, 0x80);
+        e.spr_write(0x909c, 0x42);
+        e.spr_write(0x90a0, 0x10);
+        let status = e.spr_read(0x90a4);
+        e.spr_write(0x90a0, 0x40);
+        status & 0x81
+    };
+    e.spr_write(0x8348, 3);
+    e.spr_write(0x810c, 0x2000);
+    assert_eq!(addressed(&mut e), 0x81, "PD15 is not the block's");
+    assert!(said(&e, "the I2C bus is used, but its pins are not given to the block"));
+    e.spr_write(0x810c, 0xa000);
+    assert_eq!(addressed(&mut e), 1);
+    e.spr_write(0x8348, 0);
+    assert_eq!(addressed(&mut e), 0x81, "the selector");
+}
+
+/// Buffers off the multiples the reference gives: the blocks work all the same, and the log says so.
+#[test]
+fn a_buffer_off_its_multiple_is_said_and_used() {
+    let mut e = launched();
+    e.dma_aligned("the compositor's plane of brightness", 0xc828, DDR_BASE + 0x2c, 32);
+    assert!(said(&e, "the compositor's plane of brightness is given a buffer at 0200002c (c828), not a multiple of 32"));
+    let lines = e.host.log.len();
+    e.dma_aligned("the compositor's plane of brightness", 0xc828, DDR_BASE + 0x40, 32);
+    assert_eq!(e.host.log.len(), lines);
+}
+
+/// Text sent without an end of line is shown at the end of the run.
+#[test]
+fn the_uart_shows_an_unfinished_line_at_the_end() {
+    let mut e = launched();
+    for (register, value) in [(0x8340, 0xc0), (0x8100, 0x80), (0x9080, 0x10)] {
+        e.spr_write(register, value);
+    }
+    b"no end".iter().for_each(|&c| e.spr_write(0x9088, c as u32));
+    assert!(e.host.uart.is_empty());
+    e.uart_flush();
+    assert_eq!(e.host.uart, ["no end"]);
+}
+/// The alarm's time reads back with command 50 what command 51 wrote.
+#[test]
+fn the_alarm_reads_back() {
+    let mut e = launched();
+    let command = |e: &mut Emu<Heard>, bytes: &[u32]| -> Vec<u32> {
+        e.spr_write(0x88e0, e.spr_peek(0x88e0) | 0x140);
+        let answers = bytes.iter().map(|&b| (e.spr_write(0x88ec, b), e.spr_read(0x88ec)).1).collect();
+        e.spr_write(0x88e0, e.spr_peek(0x88e0) & !0x100);
+        answers
+    };
+    command(&mut e, &[0x51, 0x12, 0x34, 0x56, 0x78]);
+    assert_eq!(command(&mut e, &[0x50, 0, 0, 0, 0])[1..], [0x12, 0x34, 0x56, 0x78]);
 }

@@ -68,6 +68,9 @@ struct Entry {
 pub struct Stock {
     /// When selector 0 (SPR 0x8868 bit 5), the image sensors' supply, was switched on.
     pub(crate) selector0_at: f64,
+    /// When the camera was switched on, and whether the log has said that the supplies were not secured.
+    pub(crate) on_since: f64,
+    pub(crate) supplies_said: bool,
     timers: [Timer; 4],
     /// Interrupt handlers running, the innermost last: at most one of each vector.
     entries: Vec<Entry>,
@@ -99,6 +102,8 @@ impl<H: Host> Emu<H> {
     /// does to 0x8848 and 0x8850.
     pub fn stock_reset(&mut self) {
         self.sprv.fill(0);
+        self.factory_next = 0;
+        self.ram_delays_read = false;
         // Read on the camera from a program in RAM (re/bootrom-hidden.md): the start-up then takes the pins PA2, PA3 for 0, which leaves out the
         // sources 9 to 6. The BootROM clears bit 15 of 0x8878 itself: what it is before that is not known, but 0x8808 = 0 gives the same.
         self.sprv[0x8878] = 0x7fff;
@@ -126,7 +131,7 @@ impl<H: Host> Emu<H> {
         // The RAM chip does not answer until its controller is started, which the bootstrap in the flash does (soc.rs, `ram_control`).
         self.ram_started = false;
         self.filter = [0; 27];
-        self.stock = Some(Box::new(Stock::default()));
+        self.stock = Some(Box::new(Stock { on_since: self.now(), ..Stock::default() }));
         // On-chip memory above the 64 KiB the RAM launches use: the application copies a 796-byte table to
         // 0x00066400 (0x02031f28, next to its set-up of the 0xc000 block). INVENTED: plain RAM up to 0x80000; what
         // really lives there (more SRAM, or a hardware table) is unknown.

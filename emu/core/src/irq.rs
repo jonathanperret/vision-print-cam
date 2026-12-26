@@ -1,5 +1,5 @@
-//! Bench model of interrupts for RAM images (`VPCEMU_IRQ=...`, made for the C program irqtests, in Git up to commit 66027d4): the controller at 0x4800..0x480c, timers 1..3 with their
-//! acknowledge registers, entry through vectors 0x50 and 0x80, and l.rfe. Off by default.
+//! Interrupts for RAM images (`VPCEMU_IRQ=...`, made for the C program irqtests, in Git up to commit 66027d4): the controller at 0x4800..0x480c, timers 1..3 with their
+//! acknowledge registers, entry through vectors 0x50 and 0x80, and l.rfe. The timers count for every program in RAM; the delivery starts when a program lets interrupts in.
 //!
 //! From the stock firmware's code (see re/interrupts.md): the registers, the line numbers, which bit of SPR 0x18 enables which vector.
 //! From the camera (irqtests, 2026-12-23): 0x4804 bit n = 0 sends line n to vector 0x50, 0x480c reads 0 when nothing is pending, SPR 0x18
@@ -26,8 +26,9 @@ use alloc::{string::String, vec::Vec};
 /// Registers that l.rfe gives back after vector 0x80: r2..r13, r15, r17 .. r31.
 pub(crate) const KEPT_BY_80: u32 = 0xaaaa_bffc;
 
+/// Timers 1 to 3 as a program in RAM sees them: they count whether or not the program takes interrupts.
 #[derive(Default, Clone, Copy)]
-struct Timer {
+pub(crate) struct Timer {
     last_ps: u64,
     rest_ps: u64,
     count: u32,
@@ -47,7 +48,6 @@ pub struct Irq {
     nopreempt: bool,
     never: bool,
     stall: Vec<u32>,
-    timers: [Timer; 4],
     entries: Vec<Entry>,
     /// 1 KB blocks the program was seen in since the last interrupt, one bit each (address bits 10..15)
     places: u64,
@@ -125,8 +125,36 @@ fn timer_of(s: u32) -> Option<usize> {
 
 impl<H: Host> Emu<H> {
     /// 0x480c without the interrupt model (nothing is delivered then).
-    pub(crate) fn idle_irq_number(&self) -> u32 {
-        number(ALWAYS & self.sprv[0x4800], self.sprv[0x4804])
+    pub(crate) fn idle_irq_number(&mut self) -> u32 {
+        number(self.irq_pending(), self.sprv[0x4804])
+    }
+    /// A read of a timer's count, for a program in RAM.
+    pub(crate) fn timer_read(&mut self, s: u32) -> Option<u32> {
+        let n = timer_of(s).filter(|_| s & 0xf == 4 && self.stock.is_none())?;
+        self.irq_timer_update(n);
+        Some(self.timers[n].count)
+    }
+    /// A write to a timer's registers or to its status, for a program in RAM; true = done here.
+    pub(crate) fn timer_write(&mut self, s: u32, v: u32) -> bool {
+        if self.stock.is_some() {
+            return false;
+        }
+        if let Some(n) = timer_of(s) {
+            self.irq_timer_update(n);
+            self.sprv[s as usize] = v;
+            if s & 0xf == 4 {
+                (self.timers[n].count, self.timers[n].rest_ps) = (v & 0xffff, 0);
+            }
+            return true;
+        }
+        if (0x98ac..=0x98b4).contains(&s) {
+            if v & 0x20 != 0 {
+                self.timers[((s - 0x98a8) >> 2) as usize].pending = false;
+            }
+            self.sprv[s as usize] = v & !0x20;
+            return true;
+        }
+        false
     }
     fn irq_timer_update(&mut self, n: usize) {
         let now = self.now_ps();
@@ -134,7 +162,7 @@ impl<H: Host> Emu<H> {
         let step = (self.period_ps as u64) << ((ctl >> 11) & 7);
         // without its clock (gates 10 to 13 of 0x8840) a timer stands still
         let clock = ctl & 1 == 0 || self.clocked(crate::wiring::Block::Timer(n as u32));
-        let t = &mut self.irq.as_mut().unwrap().timers[n];
+        let t = &mut self.timers[n];
         let total = t.rest_ps + now.saturating_sub(t.last_ps);
         t.last_ps = now;
         if ctl & 1 == 0 || !clock {
@@ -152,7 +180,7 @@ impl<H: Host> Emu<H> {
         let mut lines = ALWAYS;
         for n in 1..4 {
             self.irq_timer_update(n);
-            lines |= (self.irq.as_ref().unwrap().timers[n].pending as u32) << n;
+            lines |= (self.timers[n].pending as u32) << n;
         }
         lines & self.sprv[0x4800]
     }
@@ -169,33 +197,8 @@ impl<H: Host> Emu<H> {
                 Some(number(pending, route) | served)
             }
             0x18 => Some(self.sprv[0x18] & !0x600 | (self.f as u32) << 9 | (self.cy as u32) << 10),
-            _ if s & 0xf == 4 && timer_of(s).is_some() => {
-                let n = timer_of(s)?;
-                self.irq_timer_update(n);
-                Some(self.irq.as_ref()?.timers[n].count)
-            }
             _ => None,
         }
-    }
-    /// Before soc.rs stores the value; true = done here.
-    pub(crate) fn irq_spr_write(&mut self, s: u32, v: u32) -> bool {
-        if let Some(n) = timer_of(s) {
-            self.irq_timer_update(n);
-            self.sprv[s as usize] = v;
-            if s & 0xf == 4 {
-                let t = &mut self.irq.as_mut().unwrap().timers[n];
-                (t.count, t.rest_ps) = (v & 0xffff, 0);
-            }
-            return true;
-        }
-        if (0x98ac..=0x98b4).contains(&s) {
-            if v & 0x20 != 0 {
-                self.irq.as_mut().unwrap().timers[((s - 0x98a8) >> 2) as usize].pending = false;
-            }
-            self.sprv[s as usize] = v & !0x20;
-            return true;
-        }
-        false
     }
     /// One millisecond in pieces of 16 cycles, with an interrupt check after each.
     pub(crate) fn irq_slice(&mut self, end: u64) {

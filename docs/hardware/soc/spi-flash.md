@@ -11,7 +11,7 @@ The controller that reads and writes the flash chip. The chip itself: [../camera
 | `0x9000` | control: 0 on, 1 DMA, 5 the key counts, 7 receive, 14 chip select high (deselected) | F M |
 | `0x900c` | DMA mode: `85` to read, `05` to write; 19:18 cleared after | F M |
 | `0x9244` | start: `1` one byte; `20000` then `2` a DMA transfer | F M |
-| `0x9248` | done: bit 0 the byte, bit 1 the DMA; cleared by the next start (I) | F M |
+| `0x9248` | done: bit 0 the byte, bit 1 the DMA. A bit stays set until the next start of its kind (a write of 1, or of 2, to `0x9244`) clears it (I: code that starts and then waits for the bit works, M; the moment it falls was not measured); writing 0 here clears both (F) | F M |
 | `0x924c` | divider: 36 MHz / f − 1; 5 for 6 MHz | F |
 | `0x9250` | byte to send, byte received | F M |
 | `0x9254` | DMA: words of 32 bits, less one | F M |
