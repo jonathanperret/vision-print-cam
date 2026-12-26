@@ -144,7 +144,7 @@ What ran on the real camera, when and with which build: [docs/history](docs/hist
 
 | Path | What |
 |---|---|
-| `CAMERA-TESTS.md` | Tests still to run on the camera, their precautions, and what to do when something goes wrong |
+| `CAMERA-TESTS.md` | Tests to run on the camera (none open), their precautions, and what to do when something goes wrong |
 | `docs/history/` | What was tried, measured and decided, by folder; `AGENTS-2026-12-26.md` and `HISTORY.md` there are longer, older versions of this file; `rust/` the study of Rust on this CPU. Not instructions |
 | **Host tools** `tools/` | `program_file.py` makes and shows program files, and puts in their picture for the launcher (`thumbnail.png` in the program's folder); `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camtest.py` runs a test on it from the computer (keys, log, pictures of the screen; any program of ours); `campage.py` the owner's page (the session that has the camera can show its test in detail there: HTML in `run/camera-detail.html`); `gaugetest.py` presses keys over USB, by changing the key table in the program's RAM, and measures the POWER gauge, nobody at the camera; `camput.py` puts files on the card of a camera that stays plugged in, while a program that offers it runs (`camera-app`); `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`) |
 | `emu/` | The emulator, native and in a web page. `vpcemu FILE.elf` for our programs; with no program it boots the flash, the stock firmware by default. No special cases for one program (owner). Its README lists the options, and what is measured, inferred or **invented** |
@@ -179,7 +179,6 @@ What ran on the real camera, when and with which build: [docs/history](docs/hist
 
 ## Not done
 
-- Trying everything on the camera with the present drivers: list in `CAMERA-TESTS.md`.
 - Putting the stock firmware back on a real camera.
 - Whether the stock firmware can print a JPEG it did not take; what PE15 is (not the sensors, not the printer).
 - Seen once, unexplained: after an image was sent back to the loader, the loader stayed for more than 4 s instead of resetting.

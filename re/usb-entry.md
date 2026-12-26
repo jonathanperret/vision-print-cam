@@ -1,7 +1,7 @@
 # Ways into the camera over USB (and from the card): static search
 
 2026-12-23, cloud session. Read in this camera's stock firmware (`dumps/stock-flash.bin`, RAM addresses as in `re/stock-211646.dis`). **Nothing here
-was tried on the camera.** What `emu/fuzz` checked in the emulator, by calling the firmware's handlers without a USB controller, is said below. Tests: `../CAMERA-TESTS.md`, U1 and U2.
+was tried on the camera.** What `emu/fuzz` checked in the emulator, by calling the firmware's handlers without a USB controller, is said below. Tests, closed without a result: `../docs/history/camera-tests.md`, U1 and U2.
 
 ## The USB identity
 
