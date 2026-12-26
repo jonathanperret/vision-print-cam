@@ -257,9 +257,8 @@ OUT.mkdir(exist_ok=True)
 for old in OUT.iterdir():
     old.unlink()
 (OUT / 'four-bytes').write_bytes(b'\x55\xaa\x55\xaa')
-video = ROOT / 're/video'
-subprocess.run([sys.executable, video / 'mkcodelaunch.py', OUT / 'launcher.avi', LAUNCHER, '--on-play'], check=True, capture_output=True)
-subprocess.run([sys.executable, video / 'mkavi.py', OUT, 'ok'], check=True, capture_output=True)
+subprocess.run([sys.executable, ROOT / 'tools/mkcodelaunch.py', OUT / 'launcher.avi', LAUNCHER, '--on-play'], check=True, capture_output=True)
+subprocess.run([sys.executable, ROOT / 'tools/mkavi.py', OUT, 'ok'], check=True, capture_output=True)
 wanted = [n for n in sessions if not sys.argv[1:] or any(w in n for w in sys.argv[1:])]
 with ThreadPoolExecutor(4) as pool:
     results = dict(zip(wanted, pool.map(run, wanted)))

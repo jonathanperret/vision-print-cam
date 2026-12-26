@@ -1,22 +1,22 @@
 # Builds build/doom.elf and build/doom.wad:   make -C doom/image
-# from our fork of the DOOM port, written in C, and rust-sdk/doom-platform here, all that the game stands on. The fork, and the C compiler with its
-# C library, are downloaded into build/, once, at the commit and checksum below. Nothing else in this repository uses them.
-#   make -C doom/image SRC=/path/to/Action_Digital_Kids_Camera_DOOM     your own copy instead, as it is (PREFIX=: the same for the compiler)
-# macOS on Apple Silicon, with Homebrew's gmp mpfr libmpc isl zstd; `cargo vpc setup` once, for the Rust compiler.
+# from our fork of the DOOM port, written in C, and rust-sdk/doom-platform here, all that the game stands on. The fork is downloaded into
+# build/, once, at the commit below. The C compiler is the GCC of the Rust compiler, with its C library: `cargo vpc setup` once, for both
+# (VPC_TOOLCHAIN=: another folder than rust-sdk/toolchain, as for `cargo vpc`).
+#   make -C doom/image SRC=/path/to/Action_Digital_Kids_Camera_DOOM     your own copy instead, as it is
 
 GITHUB     := https://github.com/jonathanperret
 COMMIT     := b7da8d27561ea73f21a9b9375dd400c0af62f8b2
-COMPILER   := https://github.com/jonathanperret/vision-print-cam/releases/download/toolchain-20261221-c2d557d/or1k-appotech-elf-macos-arm64.tar.gz
-COMPILER_SHA256 := 9c12ee96c19a8d4dfe348c02bb121885603effeb7c38c8f509f498eabfd37c18
 
 ROOT   := $(abspath ../..)
 BUILD  := $(CURDIR)/build
 SRC    ?= $(BUILD)/$(COMMIT)
-PREFIX ?= $(BUILD)/install
+TOOLCHAIN := $(or $(VPC_TOOLCHAIN),$(ROOT)/rust-sdk/toolchain)
+CC     := $(TOOLCHAIN)/gcc-install/bin/or1k-appotech-elf-gcc
 
 .PHONY: all clean
-all: $(SRC)/firmware/Makefile $(PREFIX)/bin/or1k-appotech-elf-gcc
-	$(MAKE) -C $(SRC)/firmware VPC=$(ROOT) PREFIX=$(PREFIX) THUMBNAIL=$(CURDIR)/thumbnail.png
+all: $(SRC)/firmware/Makefile
+	@[ -f $(TOOLCHAIN)/gcc-install/or1k-appotech-elf/lib/libc.a ] || { echo "no C library in $(TOOLCHAIN): cargo vpc setup --force gets a compiler that has it"; exit 1; }
+	$(MAKE) -C $(SRC)/firmware VPC=$(ROOT) CC=$(CC) SIZE=$(TOOLCHAIN)/bin/or1k-appotech-elf-size THUMBNAIL=$(CURDIR)/thumbnail.png
 	cp $(SRC)/firmware/build/doom.elf $(SRC)/firmware/build/doom.wad $(BUILD)/
 	@echo "made: doom/image/build/doom.elf and doom.wad"
 
@@ -25,11 +25,6 @@ $(BUILD)/$(COMMIT)/firmware/Makefile:
 	git -C $(BUILD)/$(COMMIT).new fetch -q --depth 1 $(GITHUB)/Action_Digital_Kids_Camera_DOOM $(COMMIT)
 	git -C $(BUILD)/$(COMMIT).new checkout -q FETCH_HEAD
 	mv $(BUILD)/$(COMMIT).new $(BUILD)/$(COMMIT)
-
-$(BUILD)/install/bin/or1k-appotech-elf-gcc:
-	mkdir -p $(BUILD) && curl -fL --retry 3 -o $(BUILD)/compiler.tar.gz $(COMPILER)
-	echo "$(COMPILER_SHA256)  $(BUILD)/compiler.tar.gz" | shasum -a 256 -c
-	tar -xzmf $(BUILD)/compiler.tar.gz -C $(BUILD) && rm $(BUILD)/compiler.tar.gz
 
 clean:
 	rm -rf build

@@ -19,14 +19,14 @@ Saved games (the level, weapons and ammunition, as on the GBA; not the place in 
 The game is C. All that is under it is Rust, from this repository: [rust-sdk/doom-platform](../../rust-sdk/doom-platform/platform.h), a static library on
 `apx` and `jt5295`, with the start-up code, clock, screen, sound, keys, USB link, heap and the way back to the launcher.
 
-To build it, on macOS on Apple Silicon (the C compiler is published for it only), from the top folder; both files are then in `doom/image/build/`:
+To build it, wherever `cargo vpc setup` has put the compiler, from the top folder; both files are then in `doom/image/build/`:
 
 ```sh
 make -C doom/image                                                # downloads the fork at that commit into doom/image/build/
 make -C doom/image SRC=/path/to/Action_Digital_Kids_Camera_DOOM   # or uses your own copy as it is
 ```
 
-It is the one program here in C: the [Makefile](Makefile) also downloads the C compiler and C library (picolibc) it needs; the Rust compiler is that of `cargo vpc setup`. After a change in the fork, push
+It is the one program here in C: its C compiler is the GCC that the Rust compiler goes through, which comes with a C library (picolibc) for it: both are those of `cargo vpc setup`. After a change in the fork, push
 it, then put the new commit in the [Makefile](Makefile) and here; a change in `rust-sdk/` changes the build too. The build date is in the image, so two builds
 of the same source on different days differ.
 

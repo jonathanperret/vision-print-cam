@@ -39,11 +39,6 @@ jobs:
           path: rust-sdk/toolchain
           key: toolchain-${{ hashFiles('tools/vpc/src/setup.rs') }}
 
-      - uses: actions/cache@v6
-        with:
-          path: doom/image/build/install
-          key: doom-compiler-${{ hashFiles('doom/image/Makefile') }}
-
       - name: Tools
         run: |
           brew install -q gmp mpfr libmpc isl zstd coreutils &
@@ -77,12 +72,14 @@ jobs:
           rustup target add wasm32-unknown-unknown
           emu/copy-assets.sh --all
           tools/checks.sh $SUITES
+      # Not Chrome's profile (the browser suite): its files come and go while they are uploaded, which fails the job.
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: output ${{ strategy.job-index }}
           path: |
             checks-out
+            !checks-out/browser/chrome-profile
             rust-sdk/*/emu-out
             rust-sdk/*/build/emu
           retention-days: 14

@@ -26,16 +26,11 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@v7
 
-      # the same two caches as checks.yml
+      # the same cache as checks.yml
       - uses: actions/cache@v6
         with:
           path: rust-sdk/toolchain
           key: toolchain-${{ hashFiles('tools/vpc/src/setup.rs') }}
-
-      - uses: actions/cache@v6
-        with:
-          path: doom/image/build/install
-          key: doom-compiler-${{ hashFiles('doom/image/Makefile') }}
 
       - name: Tools
         run: |

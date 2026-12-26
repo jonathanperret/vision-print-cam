@@ -1,22 +1,24 @@
 #!/bin/bash
 # Builds, from their sources, the assembler, the linker and the Rust compiler back end for the camera's processor (AppoTech JT5295, OpenRISC).
+# The GCC under that back end compiles C too: it gets a C library (picolibc) and libgcc, which only doom/image uses.
 # `cargo vpc setup` downloads the same thing ready made: this is for .github/workflows/rust-toolchain.yml, which publishes it for macOS
 # (arm64) and Linux (x64, arm64), and for other machines.
-#   tools/build-toolchain.sh FOLDER [binutils|gccjit|backend|package]...      all four by default, in this order
+#   tools/build-toolchain.sh FOLDER [binutils|gccjit|libc|backend|package]...      all five by default, in this order
 # Result: FOLDER/out, to be put in place of rust-sdk/toolchain, and from `package` FOLDER/rust-jt5295-SYSTEM.tar.gz.
 # Needs git, make, bison, flex, texinfo, perl, a C++ compiler, rustup, and gmp, mpfr, mpc, isl (macOS: brew install gmp mpfr libmpc isl texinfo;
-# Linux: README.md, "On Linux").
+# Linux: README.md, "On Linux"); `libc` also meson and ninja.
 set -euo pipefail
 BINUTILS=6ce87bbc521cf46eaee9a1f7ef61cee2cdfb3e32     # 2.47
 BACKEND=43c8b8dc57b474a066cad0e720065d67acd6d334      # rustc_codegen_gcc; it names its GCC in libgccjit.version
+PICOLIBC=2ae376c6cdf4fef90ca2388ecf7a07457fa63cff     # 1.8.12
 FROM=https://github.com/jonathanperret                # forks, where tags vpc-... keep these commits
 
-[ $# -ge 1 ] || { sed -n '2,9s/^# \{0,1\}//p' "$0"; exit 2; }
+[ $# -ge 1 ] || { sed -n '2,10s/^# \{0,1\}//p' "$0"; exit 2; }
 PATCHES=$(cd "$(dirname "$0")/../rust-sdk/patches" && pwd)
 mkdir -p "$1"; WORK=$(cd "$1" && pwd); shift
 OUT=$WORK/out LICENSES=$WORK/licenses TARGET=or1k-appotech-elf
 JOBS=${JOBS:-$(getconf _NPROCESSORS_ONLN)}
-[ $# -gt 0 ] || set -- binutils gccjit backend package
+[ $# -gt 0 ] || set -- binutils gccjit libc backend package
 case $(uname -m) in aarch64|arm64) ARCH=arm64 ;; x86_64) ARCH=x64 ;; *) ARCH=$(uname -m) ;; esac     # as the archives are named
 LIBRARIES=() DYLIB=so SYSTEM=$(uname -s | tr A-Z a-z)-$ARCH
 if [ "$(uname -s)" = Darwin ]; then
@@ -46,7 +48,7 @@ binutils() {
         --disable-gdb --disable-gdbserver --disable-sim --disable-gprofng --disable-shared --disable-maintainer-mode
     logged binutils-make make -j"$JOBS" all-binutils all-gas all-ld
     logged binutils-install make install-binutils install-gas install-ld
-    for tool in addr2line ar as ld nm objcopy objdump readelf size strip; do
+    for tool in addr2line ar as ld nm objcopy objdump ranlib readelf size strip; do
         cp "$WORK/binutils/bin/$TARGET-$tool" "$OUT/bin/"
     done
     cd "$WORK"; rm -rf binutils-build binutils-gdb binutils
@@ -82,7 +84,50 @@ gccjit() {
     # Where libgccjit's driver looks for them, wherever the folder is moved.
     mkdir -p "$OUT/gcc-install/$TARGET/bin"
     for tool in as ld; do ln -sf "../../../bin/$TARGET-$tool" "$OUT/gcc-install/$TARGET/bin/$tool"; done
-    cd "$WORK"; rm -rf gcc-build rust-lang-gcc
+}
+
+# The C library, then GCC's own library, from the build that `gccjit` left: for programs in C, compiled by the same GCC. In gcc-install, where
+# its driver looks for headers and libraries.
+libc() {
+    [ -f "$WORK/gcc-build/Makefile" ] || { echo "libc: run gccjit first, in the same folder"; exit 1; }
+    local flags="-Os -mappotech -fno-delayed-branch -fno-pic -ffunction-sections -fdata-sections" gcc=$OUT/gcc-install
+    export PATH="$gcc/bin:$OUT/bin:$PATH"
+    fetch picolibc picolibc $PICOLIBC
+    git -C "$WORK/picolibc" apply "$PATCHES/picolibc-jt5295.patch"
+    cat > "$WORK/picolibc-cross.ini" <<END
+[binaries]
+c = '$TARGET-gcc'
+ar = '$TARGET-ar'
+as = '$TARGET-as'
+ld = '$TARGET-ld'
+strip = '$TARGET-strip'
+
+[host_machine]
+system = 'none'
+cpu_family = 'or1k'
+cpu = 'jt5295'
+endian = 'little'
+
+[built-in options]
+c_args = ['-mappotech', '-fno-delayed-branch', '-fno-pic', '-ffunction-sections', '-fdata-sections']
+c_link_args = ['-mappotech', '-nostdlib']
+
+[properties]
+needs_exe_wrapper = true
+END
+    rm -rf "$WORK/picolibc-build"
+    logged picolibc-setup meson setup "$WORK/picolibc-build" "$WORK/picolibc" --cross-file "$WORK/picolibc-cross.ini" --prefix="$gcc/$TARGET" \
+        -Dincludedir=include -Dlibdir=lib -Dspecsdir=none -Dmultilib=false -Dpicocrt=false -Dsemihost=false -Dsingle-thread=true \
+        -Dthread-local-storage=false -Dformat-default=integer -Dio-long-long=true -Dposix-console=false -Datomic-ungetc=false \
+        -Dprintf-small-ultoa=true -Dinitfini-array=false --buildtype=minsize
+    logged picolibc-make ninja -C "$WORK/picolibc-build" -j"$JOBS"
+    logged picolibc-install ninja -C "$WORK/picolibc-build" install
+    cd "$WORK/gcc-build"
+    logged libgcc-make make -j"$JOBS" CFLAGS_FOR_TARGET="$flags" all-target-libgcc
+    logged libgcc-install make CFLAGS_FOR_TARGET="$flags" install-target-libgcc
+    echo 'int main(void) { return 0; }' > "$WORK/try.c"
+    "$gcc/bin/$TARGET-gcc" -mappotech -nostartfiles -nostdlib -Wl,-e,main -o "$WORK/try.elf" "$WORK/try.c" -lc -lgcc
+    cd "$WORK"; rm -rf gcc-build rust-lang-gcc picolibc picolibc-build try.c try.elf
 }
 
 backend() {
@@ -105,15 +150,15 @@ package() {
         find "$OUT/bin" "$OUT/gcc-install" "$OUT/rustc_codegen_gcc" -type f \( -perm -u+x -o -name '*.so*' \) -exec strip --strip-debug {} \; 2> /dev/null || true
     fi
     cat > "$OUT/SOURCES.txt" <<END
-These binaries are covered by the licences in LICENSES/: binutils, GCC and libgccjit, GNU GPL version 3 or later; rustc_codegen_gcc, MIT or
-Apache 2.0. Their complete corresponding source: ${SOURCES:-$FROM/vision-print-cam}
-that is the trees at the tags vpc-... of $FROM/binutils-gdb, gcc and rustc_codegen_gcc, and our patches (rust-sdk/patches/) and
+These binaries are covered by the licences in LICENSES/: binutils, GCC and libgccjit, GNU GPL version 3 or later, libgcc with the GCC Runtime
+Library Exception; picolibc, BSD-style; rustc_codegen_gcc, MIT or Apache 2.0. Their complete corresponding source: ${SOURCES:-$FROM/vision-print-cam}
+that is the trees at the tags vpc-... of $FROM/binutils-gdb, gcc, picolibc and rustc_codegen_gcc, and our patches (rust-sdk/patches/) and
 build script (tools/build-toolchain.sh).
 END
     tar -C "$OUT" -czf "$WORK/rust-jt5295-$SYSTEM.tar.gz" LICENSES SOURCES.txt bin gcc-install rustc_codegen_gcc
 }
 
 for step in "$@"; do
-    case $step in binutils|gccjit|backend|package) ;; *) echo "no step $step"; exit 2 ;; esac
+    case $step in binutils|gccjit|libc|backend|package) ;; *) echo "no step $step"; exit 2 ;; esac
     echo "=== $step"; "$step"
 done
