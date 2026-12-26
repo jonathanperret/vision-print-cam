@@ -10,14 +10,14 @@ B=${B:-emu/target/release/vpcemu}
 [ -x "$B" ] || { echo "no $B: cargo build --release in emu"; exit 1; }
 
 play() {  # NAME EXTRAFLAGS...: build NAME.avi, boot to Play Back, play, dump marker + shot
-  python3 re/video/mkcodelaunch.py "$OUT/$1.avi" ${2:-} > /dev/null || exit 1
+  python3 tools/mkcodelaunch.py "$OUT/$1.avi" ${2:-} > /dev/null || exit 1
   python3 emu/tools/mkfat32.py "$OUT/$1.img" VIDEO/MOV00001.AVI="$OUT/$1.avi" > /dev/null
   timeout 100 "$B" --root . --seconds 6.3 --sd "$OUT/$1.img" \
     --key 2.6:DOWN:0.4 --key 3.8:DOWN:0.4 --key 5.6:SHUTTER:0.4 \
     --dump 23a0000:8:"$OUT/$1.mark" --shot 6.2:"$OUT/$1.png" 2>&1 | head -c 2000000 > "$OUT/$1.log"
 }
 playon() {  # NAME EXTRAFLAGS: --on-play build; run twice -- open+play (fires), and open only (quiet)
-  python3 re/video/mkcodelaunch.py "$OUT/$1.avi" ${2:-} --on-play > /dev/null || exit 1
+  python3 tools/mkcodelaunch.py "$OUT/$1.avi" ${2:-} --on-play > /dev/null || exit 1
   python3 emu/tools/mkfat32.py "$OUT/$1.img" VIDEO/MOV00001.AVI="$OUT/$1.avi" > /dev/null
   timeout 100 "$B" --root . --seconds 11 --sd "$OUT/$1.img" \
     --key 2.6:DOWN:0.4 --key 3.8:DOWN:0.4 --key 5.6:SHUTTER:0.4 --key 7.5:SHUTTER:0.4 \

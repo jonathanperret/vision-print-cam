@@ -139,8 +139,8 @@ def page(name, data, want):
 
 
 def videos():
-    """AVI files as another program writes them (re/video/mkavi.py): a good one, two the stock player is upset by, one cut short"""
-    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 're' / 'video'))
+    """AVI files as another program writes them (tools/mkavi.py): a good one, two the stock player is upset by, one cut short"""
+    sys.path.insert(0, str(Path(__file__).resolve().parents[3] / 'tools'))
     import mkavi
     good = mkavi.make('ok')
     return {'ZOK': good, 'ZNEG': mkavi.make('neg'), 'ZSOS': mkavi.make('sos'), 'ZCUT': good[:len(good) // 2]}

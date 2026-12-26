@@ -20,7 +20,7 @@ included, and `AUTOBOOT.TXT` may hold the long name (in UTF-8) or the short one.
 those of plain English: accented Latin letters lose their accent, other characters show as `?`.
 
 - **From the card alone**: `../../re/video/MOV00001.AVI` holds it. Copy that to `VIDEO/MOV00001.AVI`, the programs and `launcher.elf` to `APPS/`, then play
-  the clip in the camera's Play Back page. Made by `python3 re/video/mkcodelaunch.py OUT.avi rust-sdk/launcher/build/launcher.elf --on-play`.
+  the clip in the camera's Play Back page. Made by `python3 tools/mkcodelaunch.py OUT.avi rust-sdk/launcher/build/launcher.elf --on-play`.
   The [web page](https://code.jonathanperret.net/vision-print-cam/) has a clip and a `launcher.elf` of the same build ("Programs for the camera").
 - **Over USB**: [`cargo vpc launch`](../../tools/vpc/README.md) with `rust-sdk/launcher/build/launcher.elf`.
 
