@@ -48,8 +48,8 @@ const KEPT_ROM_STACK: *const u32 = 0x1e6c as _;
 const ROM_STACK_TOP: u32 = 0x4f6c;
 
 /// The stack for the loader: it must be in the on-chip RAM. The loader changes the clock at once, counting its waits in words of its stack
-/// (0x1044d8), and the RAM chip does not answer during a change of clock (clock.rs). After a start from RAM `given` is the loader's own. After
-/// a start from the flash it is the bootstrap's, at the top of the RAM chip, and the loader did not come up from there (camera, 2026-12-25:
+/// (0x1044d8), and the PSRAM does not answer during a change of clock (clock.rs). After a start from RAM `given` is the loader's own. After
+/// a start from the flash it is the bootstrap's, at the top of the PSRAM, and the loader did not come up from there (camera, 2026-12-25:
 /// nothing on USB for six seconds, then a restart): the BootROM's own is taken back, as the bootstrap does.
 #[cfg(feature = "rt")]
 fn rom_stack(given: u32) -> u32 {

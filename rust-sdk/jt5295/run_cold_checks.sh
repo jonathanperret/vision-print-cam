@@ -9,7 +9,7 @@
 #   handed the same news from the flash's starter, in r7 and r8, the chip itself no longer saying so
 #   stock  launched from the running stock firmware, whose code is still in the instruction cache: none of it runs
 #   leave  the camera application from the flash image, sent to the BootROM's USB loader by a computer: the loader gets the BootROM's own
-#          stack, in the on-chip RAM, not the bootstrap's in the RAM chip (the loader did not come up on the camera, 2026-12-25)
+#          stack, in the on-chip RAM, not the bootstrap's in the PSRAM (the loader did not come up on the camera, 2026-12-25)
 #   early  the live preview, which asks the sensor at once: it has to wait for the supply
 set -eu
 cd "$(dirname "$0")"

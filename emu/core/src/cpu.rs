@@ -98,8 +98,8 @@ fn shift(kind: u32, a: u32, b: u32) -> u32 {
 impl<H: Host> Emu<H> {
     /// The BootROM's USB loader is entered (0x10385c). Its own stack is in the on-chip RAM, 0x4f6c at reset (0x104864), and the stock
     /// bootstrap gives that stack back before the loader runs (flash 0x584). The loader first changes the clock, with the counts of its waits
-    /// in words of its stack (0x1044d8); what the RAM chip does meanwhile is not modelled. Entered with the bootstrap's stack, in the RAM
-    /// chip, it did not come up on the camera (2026-12-25).
+    /// in words of its stack (0x1044d8); what the PSRAM does meanwhile is not modelled. Entered with the bootstrap's stack, in the
+    /// PSRAM, it did not come up on the camera (2026-12-25).
     fn loader_entered(&mut self, stack: u32) {
         if (0x4000..=0x4f6c).contains(&stack) && stack & 3 == 0 {
             elog!(self, "BootROM loader entered, stack {:08x}", stack);
@@ -172,8 +172,8 @@ impl<H: Host> Emu<H> {
     #[cold]
     #[inline(never)]
     fn slow_load(&mut self, a: u32, n: u32) -> Option<u32> {
-        if !self.ram_started && a.wrapping_sub(DDR_BASE) < DDR_SIZE {
-            self.ram_missing(a);
+        if !self.psram_started && a.wrapping_sub(DDR_BASE) < DDR_SIZE {
+            self.psram_missing(a);
             return Some(0);
         }
         let (region, o) = self.locate(a, n, false)?;
@@ -206,18 +206,18 @@ impl<H: Host> Emu<H> {
             }
             return true;
         }
-        if !self.ram_started && a.wrapping_sub(DDR_BASE) < DDR_SIZE {
-            self.ram_missing(a);
+        if !self.psram_started && a.wrapping_sub(DDR_BASE) < DDR_SIZE {
+            self.psram_missing(a);
             return true;
         }
         false
     }
-    /// The RAM chip is used before its controller was started. What the camera does then is not known: here stores are lost and loads give 0.
+    /// The PSRAM is used before its controller was started. What the camera does then is not known: here stores are lost and loads give 0.
     #[cold]
     #[inline(never)]
-    pub(crate) fn ram_missing(&mut self, a: u32) {
+    pub(crate) fn psram_missing(&mut self, a: u32) {
         if self.log_once(65, 0) {
-            elog!(self, "the RAM chip is used ({:08x}) and nothing has started it (registers f800..): stores are lost, loads give 0 (r9={:08x})", a, self.r[9]);
+            elog!(self, "the PSRAM is used ({:08x}) and nothing has started it (registers f800..): stores are lost, loads give 0 (r9={:08x})", a, self.r[9]);
         }
     }
     /// What the camera's CPU does not come back from (re/cpu.md): a load from where there is nothing, a jump to an unaligned address.
@@ -260,15 +260,15 @@ impl<H: Host> Emu<H> {
         // The pointer is taken again after every call that borrows `self` (such a call may itself use the RAM).
         let mut r = self.r;
         let mut ddr: *mut u8 = self.ddr.as_mut_ptr();
-        // 0 while the RAM chip is not started: nothing is in the fast path's range then
-        let mut ddr_size = if self.ram_started { DDR_SIZE } else { 0 };
+        // 0 while the PSRAM is not started: nothing is in the fast path's range then
+        let mut ddr_size = if self.psram_started { DDR_SIZE } else { 0 };
         // the cycle at which the memory is free again, the one at which the last load's value is there, and its register (0: none)
         let (mut free, mut ready, mut loaded) = self.memory;
         let mut insn: u32;
         macro_rules! reborrow {
             () => {{
                 ddr = self.ddr.as_mut_ptr();
-                ddr_size = if self.ram_started { DDR_SIZE } else { 0 };
+                ddr_size = if self.psram_started { DDR_SIZE } else { 0 };
             }};
         }
 
@@ -435,7 +435,7 @@ impl<H: Host> Emu<H> {
                     self.r = r;
                     self.cpu_stops("jump to an unaligned address,", pc);
                 } else if o < DDR_SIZE {
-                    elog!(self, "jump to {:08x}, in the RAM chip, which nothing has started (registers f800..), from r9={:08x}", pc, r[9]);
+                    elog!(self, "jump to {:08x}, in the PSRAM, which nothing has started (registers f800..), from r9={:08x}", pc, r[9]);
                     self.stop_reason = STOP_NO_RAM;
                 } else {
                     self.r = r;

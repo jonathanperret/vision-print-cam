@@ -100,7 +100,7 @@ fn the_watchdog_restarts_through_the_bootrom() {
     run(&mut e, 0.1);
     assert_eq!(e.stop_reason, STOP_WDT_RESET);
     e.watchdog_restart();
-    // the RAM chip has to be started again before it answers; what it held is still there then
+    // the PSRAM has to be started again before it answers; what it held is still there then
     assert_eq!((e.pc, e.stop_reason, e.mem(DDR_BASE + 0x30_0000, 4), &e.ddr()[0x30_0000..0x30_0004]), (stock::ROM_RESET, RUNNING, None, &b"kept"[..]));
     run(&mut e, 0.1);
     assert_eq!(sources(&e), (std::vec![5], true));

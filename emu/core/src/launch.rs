@@ -42,7 +42,7 @@ fn broken_rule(sector: &[u32; 128], size: u32) -> &'static str {
             return "refused: a piece's p_paddr is not its p_vaddr";
         }
         if address < elf::RAM || address >= elf::RAM_END || memory > elf::RAM_END - address {
-            return "refused: a piece lies outside the RAM chip, 0x02000000 to 0x023fffff (a file linked for on-chip RAM is not a program file)";
+            return "refused: a piece lies outside the PSRAM, 0x02000000 to 0x023fffff (a file linked for on-chip RAM is not a program file)";
         }
         if address < free {
             return "refused: the pieces overlap, or are not by rising address";

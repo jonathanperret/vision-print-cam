@@ -108,7 +108,7 @@ impl<H: Host> Emu<H> {
         }
         // The sound's filter, which the stock firmware sets before its first sound (its table at 0x0206a32c).
         self.filter = crate::STOCK_FILTER.map(|c| c as u32);
-        self.ram_started = true;
+        self.psram_started = true;
         // What sdk/src/clock.c requires of a USB launch ("loader-96"): the 96 MHz PLL pair and the timer set-up.
         self.sprv[0x8858] = 0x1623;
         self.sprv[0x885c] = 0x0b71b000;
@@ -660,21 +660,21 @@ impl<H: Host> Emu<H> {
             elog!(self, "the JPEG block is used with its reset bit clear (8880 bit 2): whether it works so on the camera is not known; it does here");
         }
     }
-    /// The RAM chip's controller, 0xf800..: the stock bootstrap lets its reset go (0x8884 bit 0), writes the timings, then 1 here, and waits for
+    /// The PSRAM's controller, 0xf800..: the stock bootstrap lets its reset go (0x8884 bit 0), writes the timings, then 1 here, and waits for
     /// 0xf860 to read 3 (on-chip 0x15f4..0x1884). Here that write starts the chip; the timings are not judged, the chip's answers are **invented**.
-    fn ram_control(&mut self, v: u32) {
-        if v & 1 != 0 && !self.ram_started {
+    fn psram_control(&mut self, v: u32) {
+        if v & 1 != 0 && !self.psram_started {
             if self.sprv[0x8884] & 1 == 0 {
                 if self.log_once(68, 0) {
-                    elog!(self, "the RAM chip's controller is started (f800) while held in reset (8884 bit 0 clear): it does not start");
+                    elog!(self, "the PSRAM's controller is started (f800) while held in reset (8884 bit 0 clear): it does not start");
                 }
                 return;
             }
-            if !self.ram_delays_read {
-                elog!(self, "the RAM chip is started without its delays having been looked at (f818 was never read): what the camera's chip does then is not known; it starts here");
+            if !self.psram_delays_read {
+                elog!(self, "the PSRAM is started without its delays having been looked at (f818 was never read): what the camera's chip does then is not known; it starts here");
             }
-            self.ram_started = true;
-            elog!(self, "the RAM chip is started (f800 = {:x}, pc={:08x})", v, self.pc);
+            self.psram_started = true;
+            elog!(self, "the PSRAM is started (f800 = {:x}, pc={:08x})", v, self.pc);
         }
     }
 
@@ -737,10 +737,10 @@ impl<H: Host> Emu<H> {
             return self.sprv[0x18] & !0xe00 | (self.f as u32) << 9 | (self.cy as u32) << 10 | (self.ov as u32) << 11;
         }
         if s == 0xf818 {
-            self.ram_delays_read = true;
+            self.psram_delays_read = true;
         }
         if s == 0xf860 {
-            return if self.ram_started { 3 } else { 0 }; // the RAM chip's controller: ready
+            return if self.psram_started { 3 } else { 0 }; // the PSRAM's controller: ready
         }
         if self.stock.is_some() {
             if let Some(v) = self.stock_spr_read(s) {
@@ -856,7 +856,7 @@ impl<H: Host> Emu<H> {
             return;
         }
         if s == 0xf800 {
-            self.ram_control(v);
+            self.psram_control(v);
         }
         if self.rotation_write(s, v) || self.packer_write(s, v) || self.copy_write(s, v) || self.stock.is_some() && self.stock_spr_write(s, v) {
             self.lab_trace_write(s, old, v); // --wtrace also lists the writes stock mode handles itself

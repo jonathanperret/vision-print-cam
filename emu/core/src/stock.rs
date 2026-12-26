@@ -103,7 +103,7 @@ impl<H: Host> Emu<H> {
     pub fn stock_reset(&mut self) {
         self.sprv.fill(0);
         self.factory_next = 0;
-        self.ram_delays_read = false;
+        self.psram_delays_read = false;
         // Read on the camera from a program in RAM (re/bootrom-hidden.md): the start-up then takes the pins PA2, PA3 for 0, which leaves out the
         // sources 9 to 6. The BootROM clears bit 15 of 0x8878 itself: what it is before that is not known, but 0x8808 = 0 gives the same.
         self.sprv[0x8878] = 0x7fff;
@@ -128,8 +128,8 @@ impl<H: Host> Emu<H> {
             self.enable_cache_contents(); // empty after a reset: **inferred**
         }
         self.rom_exec = true;
-        // The RAM chip does not answer until its controller is started, which the bootstrap in the flash does (soc.rs, `ram_control`).
-        self.ram_started = false;
+        // The PSRAM does not answer until its controller is started, which the bootstrap in the flash does (soc.rs, `psram_control`).
+        self.psram_started = false;
         self.filter = [0; 27];
         self.stock = Some(Box::new(Stock { on_since: self.now(), ..Stock::default() }));
         // On-chip memory above the 64 KiB the RAM launches use: the application copies a 796-byte table to

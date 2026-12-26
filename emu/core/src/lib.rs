@@ -100,7 +100,7 @@ pub const STOP_NAMES: [&str; 12] = [
     "quit",
     "the watchdog expired: the camera would restart here",
     "the emulator refused a write that could damage the camera",
-    "the CPU went to run code in the RAM chip, which nothing has started",
+    "the CPU went to run code in the PSRAM, which nothing has started",
     "the CPU stopped, as the camera's does: there it stays so until the watchdog restarts it",
 ];
 
@@ -322,10 +322,10 @@ pub struct Emu<H: Host> {
     pub(crate) contents: Option<Box<cache::Contents>>,
     pub(crate) memory: (u64, u64, u32),
     pub(crate) ddr: Box<[u8; DDR_SIZE as usize]>,
-    /// The RAM chip answers: its controller (0xf800..) was started. True for a program launched into RAM, which finds that done.
-    pub(crate) ram_started: bool,
-    /// 0xf818 was read: the step of the RAM chip's start that sets its delays.
-    pub(crate) ram_delays_read: bool,
+    /// The PSRAM answers: its controller (0xf800..) was started. True for a program launched into RAM, which finds that done.
+    pub(crate) psram_started: bool,
+    /// 0xf818 was read: the step of the PSRAM's start that sets its delays.
+    pub(crate) psram_delays_read: bool,
     /// Which of the three factory words the port at 0x9940 gives next.
     pub(crate) factory_next: u8,
     pub(crate) sram: Box<[u8; SRAM_SIZE as usize]>,
@@ -486,8 +486,8 @@ impl<H: Host> Emu<H> {
             contents: None,
             memory: (0, 0, 0),
             ddr: boxed(0u8),
-            ram_started: true,
-            ram_delays_read: false,
+            psram_started: true,
+            psram_delays_read: false,
             factory_next: 0,
             sram: boxed(0u8),
             rom: boxed(0u8),
@@ -601,7 +601,7 @@ impl<H: Host> Emu<H> {
     pub(crate) fn locate(&self, a: u32, n: u32, writing: bool) -> Option<(Region, usize)> {
         let o = a.wrapping_sub(DDR_BASE);
         if o < DDR_SIZE && n <= DDR_SIZE - o {
-            return self.ram_started.then_some((Region::Ddr, o as usize));
+            return self.psram_started.then_some((Region::Ddr, o as usize));
         }
         if a < SRAM_SIZE && n <= SRAM_SIZE - a {
             // Above the on-chip RAM nothing holds what is written but the USB controller's packets; it all reads 0 (what it reads on the camera

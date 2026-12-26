@@ -1,4 +1,4 @@
-//! What a block needs before it works (wiring.rs), the RAM chip's start, the copy channels, the CPU's odd cases and the other points raised
+//! What a block needs before it works (wiring.rs), the PSRAM's start, the copy channels, the CPU's odd cases and the other points raised
 //! by programs written from the hardware reference alone (hardware-reference-feedback.md, 2026-12-26).
 extern crate std;
 use crate::lab::LabOptions;
@@ -374,22 +374,22 @@ fn the_rotation_engine_and_the_packer_need_their_clocks() {
     assert!(said(&e, "the rotation engine is used with its clock stopped") && said(&e, "the block at 0xd000 is used with its clock stopped"));
 }
 
-// ---- the RAM chip
+// ---- the PSRAM
 
 #[test]
-fn the_ram_chip_does_not_answer_until_it_is_started() {
+fn the_psram_does_not_answer_until_it_is_started() {
     let mut e = launched();
     e.load_rom(&file("dumps/bootrom.bin"));
     e.stock_reset();
     assert_eq!((e.spr_read(0xf860), e.mem(DDR_BASE, 4)), (0, None));
-    // from the on-chip RAM: store to the RAM chip, load it back, then go there
+    // from the on-chip RAM: store to the PSRAM, load it back, then go there
     let code = [movhi(3, 0x0200), ori(4, 0, 0x1234), sw(3, 4, 0), lwz(5, 3, 0), jr(3)];
     let bytes: Vec<u8> = code.iter().flat_map(|w| w.to_le_bytes()).collect();
     e.mem_mut(0x1000, bytes.len() as u32).unwrap().copy_from_slice(&bytes);
     e.pc = 0x1000;
     e.step_slice();
     assert_eq!((e.r[5], e.stop_reason, &e.ddr()[..4]), (0, STOP_NO_RAM, &[0u8; 4][..]));
-    assert!(said(&e, "the RAM chip is used") && said(&e, "which nothing has started"));
+    assert!(said(&e, "the PSRAM is used") && said(&e, "which nothing has started"));
     // the controller, held in reset, does not start; let go, it does
     e.spr_write(0xf800, 1);
     assert_eq!(e.spr_read(0xf860), 0);
@@ -406,7 +406,7 @@ fn the_ram_chip_does_not_answer_until_it_is_started() {
     assert!(e.spr_read(0xf860) == 3 && !said(&e, "without its delays"));
 }
 #[test]
-fn the_stock_bootstrap_starts_the_ram_chip_and_a_launch_inherits_it() {
+fn the_stock_bootstrap_starts_the_psram_and_a_launch_inherits_it() {
     let mut e = launched();
     assert!(e.mem(DDR_BASE, 4).is_some());
     e.load_rom(&file("dumps/bootrom.bin"));
@@ -416,7 +416,7 @@ fn the_stock_bootstrap_starts_the_ram_chip_and_a_launch_inherits_it() {
     for _ in 0..300 {
         e.step_slice();
     }
-    assert!(e.mem(DDR_BASE, 4).is_some() && said(&e, "the RAM chip is started") && e.stop_reason == RUNNING);
+    assert!(e.mem(DDR_BASE, 4).is_some() && said(&e, "the PSRAM is started") && e.stop_reason == RUNNING);
 }
 
 // ---- sound
@@ -747,7 +747,7 @@ fn a_refused_program_file_is_told_which_rule_it_breaks() {
     };
     // the first PT_LOAD is the second program header, at 52 + 32: p_vaddr at +8, p_paddr at +12
     let onchip = refusal(&|f| (f[84 + 8..84 + 12].fill(0), f[84 + 12..84 + 16].fill(0)).0);
-    assert!(onchip.contains("outside the RAM chip"), "{onchip}");
+    assert!(onchip.contains("outside the PSRAM"), "{onchip}");
     let shifted = refusal(&|f| (f[84 + 8] ^= 4, f[84 + 12] ^= 4).0);
     assert!(shifted.contains("modulo 512"), "{shifted}");
     let entry = refusal(&|f| f[24..28].copy_from_slice(&0x0230_0000u32.to_le_bytes()));
