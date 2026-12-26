@@ -2,8 +2,9 @@
 
 ## Status
 - Builds: `game.S` assembles and links with binutils-or1k-elf (2.42); `code.bin` and `bytes.bin` are produced.
-- Screen: the program sets up the panel (the same sequence as the reference's picture program) and lights the backlight.
-  The emulator shows the picture's first frame only; a screenshot of it is `screenshot-first-frame.png` (if present).
+- Screen: **no picture yet**. The run reports `0 panel pixels`: no frame reaches the panel, because the program stops
+  at the first tick (below). `screenshot-first-frame.png` is what the emulator showed at 1.1 s, not a game screen.
+  The panel setup and backlight code are copied from the reference's picture program and run, but are not shown to work here.
 - **Does not work**: the timer 1 interrupt (line 1, vector 0x50, base 0x02000000 written to 0x0050, bit 14 and bit 1 of 0x0018 set)
   is taken at PC 0x50 instead of the stub at 0x02000050. The emulator then runs the empty on-chip RAM at 0x50 and the
   watchdog resets the chip about 1.8 s after the first tick. Cause not found: the base register may need a different value or
