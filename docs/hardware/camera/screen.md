@@ -33,7 +33,7 @@ To avoid the break, turn the picture in RAM (by the CPU or the [rotation engine]
 After the chip's side is set up ([soc/display.md](../soc/display.md#set-up)):
 
 1. **Reset line**, which is not a pin of the banks. Each level is several writes, in this order:
-   - **high**, three writes: set bits 1:0 of `PWR_CON1` (`0x886c`); then clear bit 8 of `PWR_CON3` (`0x8874`); then `PWR_CON1` = (old & ~`0x38000400`) | `0x10000400`: bit 10 is the line, and field 29:27 = 2 goes with it (F: the value the cameras as sold write there, probably the line's level, I; other values not tried);
+   - **high**, three writes: set bits 1:0 of `PWR_CON1` (`0x886c`); then clear bit 8 of `PWR_CON3` (`0x8874`); then `PWR_CON1` = (v & ~`0x38000400`) | `0x10000400`, v being the register's value read just before this write, so with bits 1:0 set: bit 10 is the line, and field 29:27 = 2 goes with it (F: the value the cameras as sold write there, probably the line's level, I; other values not tried);
    - **low**, two writes: clear bit 10 of `PWR_CON1`; then set bit 8 of `PWR_CON3`.
 
    High for 50 ms, low for 100 ms, high for 50 ms (M).
