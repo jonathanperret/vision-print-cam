@@ -44,3 +44,5 @@ is in the screen's hardware. The picture is the game's own at every dot (emulato
 
 **The table of reciprocals is gone** (2026-12-26): a division, the same for all 65,537 entries. 321 KB for the heap in place of 65. On the camera, from RAM, 50 s of the same recorded
 game: 30.0 pictures a second, 30.1 with the table; no error, no gap in the sound. Build `f16c1f718c337f00`, by the old compiler.
+
+Merged with main and built by the GCC 17 (build `7c6a4402e32efc72`), the same game ran on the camera the same day, from RAM: 29.9 pictures a second, no error, no gap in the sound.
