@@ -289,6 +289,9 @@ impl<H: Host> Emu<H> {
         }
         let pitch = w.next_multiple_of(32);
         let t = self.mem(0x0006_6000, 0x1000)?.to_vec();
+        self.dma_aligned("the JPEG encoder's plane of brightness", 0xc020, y_at, 32);
+        self.dma_aligned("the JPEG encoder's plane of colour", 0xc024, vu_at, 32);
+        self.dma_aligned("the JPEG encoder's output", 0xc010, out_at, 32);
         self.dma_reads("JPEG encoder", y_at, (pitch * h) as u32);
         self.dma_reads("JPEG encoder", vu_at, (pitch * (h / 2)) as u32);
         let luma = self.mem(y_at, (pitch * h) as u32)?.to_vec();

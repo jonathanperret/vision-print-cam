@@ -16,7 +16,7 @@ Commands are the first byte:
 |---|---|
 | `40`–`5a`, even | read that register: one byte follows |
 | the same + 1 | write it: one more byte |
-| `50`, `51` | the alarm's time: read, write; four bytes |
+| `51` | the alarm's time: write; four bytes, high byte first (F). `50` would read it back by the pattern of the registers (I): the cameras as sold never read it, and it was not tried |
 | `52`, `53` | the chip's memory: read, write; then an address, then bytes |
 | `e0`, `f0` | the clock: read, set; four bytes, high byte first |
 

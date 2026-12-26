@@ -101,6 +101,8 @@ pub(crate) const UART_PA7: Pins = Pins { what: "the UART's output", selector: (0
 pub(crate) const FLASH_PINS: Pins = Pins { what: "the flash", selector: (0x8344, 3 << 20, 1 << 20), pins: &[(0, 0xd00)] };
 /// The card with one data line: PA0, PA1, PA2 (selector 7 = 1).
 pub(crate) const SD_PINS: Pins = Pins { what: "the SD card", selector: (0x8344, 1 << 16, 1 << 16), pins: &[(0, 7)] };
+/// The I2C bus of the sensors: PD13 and PD15 (selector 0x8348 bits 2:0 = 3).
+pub(crate) const I2C_PINS: Pins = Pins { what: "the I2C bus", selector: (0x8348, 7, 3), pins: &[(3, 0xa000)] };
 /// The screen's bus: data PC5..12, write PE1, chip select PE4 (selector 16 = 13). PE2 and PE3 are not the block's.
 pub(crate) const SCREEN_PINS: Pins = Pins { what: "the screen", selector: (0x8348, 15 << 6, 13 << 6), pins: &[(2, 0x1fe0), (4, 0x12)] };
 
@@ -121,6 +123,15 @@ impl<H: Host> Emu<H> {
     pub(crate) fn clock_runs(&self, block: Block) -> bool {
         let (first, second) = block.gates();
         self.sprv[0x8840] & first == 0 && self.sprv[0x8844] & second == 0
+    }
+    /// A buffer given to a block that fetches or stores its data itself, at an address off the multiple the reference gives for it. Only
+    /// such multiples were tried on the camera, so what another address does is not known: the block works here all the same, and the log
+    /// says so once for each block and address.
+    pub(crate) fn dma_aligned(&mut self, what: &str, register: u32, address: u32, to: u32) {
+        if address & (to - 1) != 0 && self.log_once(80, register) {
+            elog!(self, "{} is given a buffer at {:08x} ({:04x}), not a multiple of {}: only such multiples were tried on the camera; it works here all the same",
+                what, address, register, to);
+        }
     }
     /// Do the function's pins lead to its block?
     pub(crate) fn routed(&self, pins: &Pins) -> bool {

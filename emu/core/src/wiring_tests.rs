@@ -172,7 +172,7 @@ fn the_stock_boot_has_its_text_on_pa7() {
 /// The flash chip's identity, by the port's registers: select, send 9f, read three bytes.
 fn flash_id(e: &mut Emu<Heard>) -> Option<[u32; 3]> {
     e.spr_write(0x9000, 0x0111_5005 & !0x4000);
-    let mut byte = |e: &mut Emu<Heard>, out: u32, read: bool| {
+    let byte = |e: &mut Emu<Heard>, out: u32, read: bool| {
         e.spr_write(0x9000, e.spr_peek(0x9000) & !0x80 | if read { 0x80 } else { 0 });
         e.spr_write(0x9248, 0);
         e.spr_write(0x9250, out);
@@ -396,6 +396,14 @@ fn the_ram_chip_does_not_answer_until_it_is_started() {
     e.spr_write(0x8884, 1);
     e.spr_write(0xf800, 1);
     assert_eq!((e.spr_read(0xf860), e.mem(DDR_BASE, 4).is_some()), (3, true));
+    // the step that looks at the chip's delays was left out: it starts, and the log says so; not when 0xf818 was read
+    assert!(said(&e, "without its delays having been looked at"));
+    e.stock_reset();
+    e.host.log.clear();
+    e.spr_write(0x8884, 1);
+    e.spr_read(0xf818);
+    e.spr_write(0xf800, 1);
+    assert!(e.spr_read(0xf860) == 3 && !said(&e, "without its delays"));
 }
 #[test]
 fn the_stock_bootstrap_starts_the_ram_chip_and_a_launch_inherits_it() {
@@ -481,7 +489,8 @@ fn every_start_in_ram_finds_the_clock_set_and_the_calibration_word() {
     let mut e = launched();
     assert_eq!(e.rtc, 0);
     launch::stock_leaves(&mut e);
-    assert_eq!((e.mem(0x1fec, 4).unwrap(), e.rtc), (&800u32.to_le_bytes()[..], 851_428_800));
+    assert_eq!((e.mem(0x1fec, 4).unwrap(), e.rtc), (&804u32.to_le_bytes()[..], 851_428_800));
+    assert_eq!(e.mem(0x4fa4, 12).unwrap(), [0xf1, 0x51, 0x06, 0x5e, 0x43, 0, 0, 0, 0, 0, 0, 0xce]);
 }
 
 // ---- the CPU and the memory
@@ -530,8 +539,16 @@ fn reading_register_1_or_3_gives_the_number_and_vector_20() {
         e.mem_mut(DDR_BASE, bytes.len() as u32).unwrap().copy_from_slice(&bytes);
         e.mem_mut(0x20, 8).unwrap().copy_from_slice(&[ori(7, 0, 0x20).to_le_bytes(), HERE.to_le_bytes()].concat());
         e.enter(DDR_BASE, 0);
+        // with the program's vectors chosen (bit 14 of the status register); without, the exception is the BootROM's and the run ends
+        let chosen = register == 1;
+        e.spr_write(0x18, if chosen { 0x4000 } else { 0 });
         e.step_slice();
-        assert_eq!((e.r[3], e.r[5], e.r[7], e.spr_peek(0x40)), (0x6580_3200, 0, 0x20, DDR_BASE + 4));
+        if chosen {
+            assert_eq!((e.r[3], e.r[5], e.r[7], e.spr_peek(0x40)), (0x6580_3200, 0, 0x20, DDR_BASE + 4));
+        } else {
+            assert_eq!((e.r[7], e.stop_reason), (0, STOP_FAULT));
+            assert!(said(&e, "it goes to the BootROM"));
+        }
     }
     // 0x0300, read on the camera with no fault
     let e = program(&[mfspr(3, 0, 0x300), ori(5, 0, 1), HERE]);
@@ -681,7 +698,7 @@ fn the_sensor_sends_pictures_once_its_timing_registers_are_set_and_the_latch_cle
     let mut e = launched();
     e.set_lab(LabOptions { sensors: true, dvp: true, dvp_ms: 83.0, ..Default::default() });
     // the sensor's pins as its driver sets them, and the capture set up for 320 x 240, not yet running
-    for (register, value) in [(0x804c, 0x5bfc), (0x810c, 0x5ffc), (0xb180, 240 << 16 | 320), (0xb068, 320), (0xb060, DDR_BASE + 0x10_0000), (0xb064, DDR_BASE + 0x12_0000), (0xb008, 0x8_0000)] {
+    for (register, value) in [(0x804c, 0x5bfc), (0x810c, 0xfffc), (0x8348, 0xb43), (0xb180, 240 << 16 | 320), (0xb068, 320), (0xb060, DDR_BASE + 0x10_0000), (0xb064, DDR_BASE + 0x12_0000), (0xb008, 0x8_0000)] {
         e.spr_write(register, value);
     }
     let wait = |e: &mut Emu<Heard>| (0..300).for_each(|_| pass(e, 0.001));
@@ -735,4 +752,53 @@ fn a_refused_program_file_is_told_which_rule_it_breaks() {
     assert!(shifted.contains("modulo 512"), "{shifted}");
     let entry = refusal(&|f| f[24..28].copy_from_slice(&0x0230_0000u32.to_le_bytes()));
     assert!(entry.contains("entry address is not in"), "{entry}");
+}
+
+/// The sensors' bus is on PD13 and PD15 only when the selector says so and both pins are the block's: without, no byte is acknowledged.
+#[test]
+fn the_i2c_bus_reaches_the_sensor_only_with_its_pins_routed() {
+    let mut e = launched();
+    e.set_lab(LabOptions { sensors: true, ..Default::default() });
+    e.spr_write(0x8868, 0x1000); // the selfie sensor asleep, the front one answers
+    let addressed = |e: &mut Emu<Heard>| {
+        e.spr_write(0x90a0, 0x80);
+        e.spr_write(0x909c, 0x42);
+        e.spr_write(0x90a0, 0x10);
+        let status = e.spr_read(0x90a4);
+        e.spr_write(0x90a0, 0x40);
+        status & 0x81
+    };
+    e.spr_write(0x8348, 3);
+    e.spr_write(0x810c, 0x2000);
+    assert_eq!(addressed(&mut e), 0x81, "PD15 is not the block's");
+    assert!(said(&e, "the I2C bus is used, but its pins are not given to the block"));
+    e.spr_write(0x810c, 0xa000);
+    assert_eq!(addressed(&mut e), 1);
+    e.spr_write(0x8348, 0);
+    assert_eq!(addressed(&mut e), 0x81, "the selector");
+}
+
+/// Buffers off the multiples the reference gives: the blocks work all the same, and the log says so.
+#[test]
+fn a_buffer_off_its_multiple_is_said_and_used() {
+    let mut e = launched();
+    e.dma_aligned("the compositor's plane of brightness", 0xc828, DDR_BASE + 0x2c, 32);
+    assert!(said(&e, "the compositor's plane of brightness is given a buffer at 0200002c (c828), not a multiple of 32"));
+    let lines = e.host.log.len();
+    e.dma_aligned("the compositor's plane of brightness", 0xc828, DDR_BASE + 0x40, 32);
+    assert_eq!(e.host.log.len(), lines);
+}
+
+/// The alarm's time reads back with command 50 what command 51 wrote.
+#[test]
+fn the_alarm_reads_back() {
+    let mut e = launched();
+    let command = |e: &mut Emu<Heard>, bytes: &[u32]| -> Vec<u32> {
+        e.spr_write(0x88e0, e.spr_peek(0x88e0) | 0x140);
+        let answers = bytes.iter().map(|&b| (e.spr_write(0x88ec, b), e.spr_read(0x88ec)).1).collect();
+        e.spr_write(0x88e0, e.spr_peek(0x88e0) & !0x100);
+        answers
+    };
+    command(&mut e, &[0x51, 0x12, 0x34, 0x56, 0x78]);
+    assert_eq!(command(&mut e, &[0x50, 0, 0, 0, 0])[1..], [0x12, 0x34, 0x56, 0x78]);
 }

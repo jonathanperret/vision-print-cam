@@ -764,7 +764,11 @@ impl<H: Host> Emu<H> {
             // send the byte in 0x909c
             let byte = self.sprv[0x909c] & 255;
             let mut ack = false;
-            if lab.opt.sensors {
+            if !self.routed_or_said(&crate::wiring::I2C_PINS) {
+                // nothing hears the byte, so nothing acknowledges it
+                lab.i2c_first = false;
+                lab.i2c_selected = false;
+            } else if lab.opt.sensors {
                 let s = self.sensor_current(lab);
                 if lab.i2c_first {
                     lab.i2c_first = false;
@@ -805,7 +809,9 @@ impl<H: Host> Emu<H> {
             status = (status & !0x80) | if ack { 0 } else { 0x80 } | 1;
         } else if v & 0x20 != 0 {
             // receive one byte
-            self.sprv[0x9098] = if lab.opt.sensors {
+            self.sprv[0x9098] = if !self.routed_or_said(&crate::wiring::I2C_PINS) {
+                0xff
+            } else if lab.opt.sensors {
                 match self.sensor_current(lab) {
                     Some(s) if lab.i2c_selected && lab.i2c_reading => lab.sensor_reg[s][lab.sensor_page[s]][lab.i2c_pointer as usize] as u32,
                     _ => 0xff,
@@ -1456,6 +1462,7 @@ impl<H: Host> Emu<H> {
             }
             return;
         }
+        self.dma_aligned("the card's sector", 0x9890, a, 16);
         if self.mem(a, n).is_none() {
             sd.status |= SD_XFER_ERROR | SD_DATA_DONE;
             if self.log_once(52, a) {
@@ -1545,8 +1552,11 @@ fn sensor_supply_on_flash_boot() {
     let mut e = Emu::new(Silent);
     e.set_lab(LabOptions { sensors: true, ..LabOptions::default() });
     e.spr_write(0x8868, 0x1000); // sensor 1 asleep
+    let route = |e: &mut Emu<Silent>| (e.spr_write(0x8348, 3), e.spr_write(0x810c, 0xa000)).0; // the bus on PD13 and PD15
+    route(&mut e);
     assert_eq!(probe(&mut e), Some(0x39)); // RAM launch
     e.stock_reset();
+    route(&mut e);
     e.spr_write(0x8868, 0x1030);
     assert_eq!(probe(&mut e), None); // selector alone is insufficient
     e.pm[0x58] |= 0x08;

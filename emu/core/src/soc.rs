@@ -51,6 +51,9 @@ const ADC_NEXT_PS: u64 = 3_870_000;
 /// How soon that is: **invented**. Conversions 61 us apart seem to be of the long kind (the share of readings caught by a key's change).
 const ADC_SOON_PS: u64 = 1_000_000;
 
+/// The chip's three factory words, as read on one camera from the BootROM's copies.
+pub(crate) const FACTORY_WORDS: [u32; 3] = [0, 0x43, 0xce00_0000];
+
 impl<H: Host> Emu<H> {
     /// Once a slice (1 ms): stops the emulator if the watchdog is on and was not fed for its period.
     pub(crate) fn watchdog_poll(&mut self) {
@@ -149,7 +152,7 @@ impl<H: Host> Emu<H> {
         if self.pm_phase == 0 {
             self.pm_address = value as u8;
             self.pm_out = 0;
-        } else if matches!(self.pm_address, 0xe0 | 0xf0 | 0x51 | 0x52 | 0x53) {
+        } else if matches!(self.pm_address, 0xe0 | 0xf0 | 0x50 | 0x51 | 0x52 | 0x53) {
             self.pm_clock(value as u8);
         } else if self.pm_phase == 1 {
             if self.pm_address & 1 != 0 {
@@ -187,6 +190,8 @@ impl<H: Host> Emu<H> {
                 b[n as usize & 3] = value;
                 self.rtc = u32::from_be_bytes(b).wrapping_sub(seconds);
             }
+            // the stock firmware never reads the alarm: that command 50 gives back what 51 wrote, as a register's even number does, is INFERRED
+            0x50 => self.pm_out = self.alarm_at.to_be_bytes()[n as usize & 3],
             0x51 => {
                 let mut b = self.alarm_at.to_be_bytes();
                 b[n as usize & 3] = value;
@@ -539,11 +544,24 @@ impl<H: Host> Emu<H> {
     }
     /// Call regularly (every emulated millisecond): audio.
     pub fn service(&mut self) {
+        self.supplies_watched();
         self.audio_run();
         self.mic_run();
         if self.lab.is_some() {
             self.lab_service();
         }
+    }
+    /// After a power-on only the finger on POWER keeps the camera on until the program has written 06 to register 40 of the power chip
+    /// (docs/hardware/camera/power.md). How long a finger stays is nobody's to say, so the camera stays on here; the log says once that a
+    /// program of the flash or the card is still without that write one second after the power-on. The BootROM's loader is not a program.
+    fn supplies_watched(&mut self) {
+        let (now, pc) = (self.now(), self.pc);
+        let Some(stock) = self.stock.as_mut() else { return };
+        if stock.supplies_said || now - stock.on_since < 1.0 || self.pm[0x40] & 6 == 6 || (0x10_0000..0x10_7000).contains(&pc) {
+            return;
+        }
+        stock.supplies_said = true;
+        elog!(self, "one second after power-on the power chip was not told to keep the camera on (register 40 = {:02x}, without 06): the camera would turn off when POWER is let go; it stays on here", self.pm[0x40]);
     }
     fn codec_rate(&mut self) -> u32 {
         let selector = (self.codec[0] >> 4) & 15; // board.h APX_AUDIO_SELECTOR_*: 144 MHz 10/6/2, 96 MHz 8/4/0
@@ -621,10 +639,18 @@ impl<H: Host> Emu<H> {
         if !self.clocked(Block::Jpeg) {
             return false;
         }
+        self.jpeg_reset_said();
         if (0xc084..=0xc0a0).chain(0xc0c4..=0xc140).step_by(4).all(|s| self.sprv[s] == 0) && self.log_once(76, 0) {
             elog!(self, "JPEG: the 40 filter words (c084.., c0c4..) are all 0: what the camera gives then is not known; the job is done all the same");
         }
         true
+    }
+    /// The JPEG block's reset (0x8880 bit 2): the stock firmware clears and sets it before each use. What the register holds after a reset
+    /// of the chip is not known, so a block never let go is not refused: the log says so.
+    fn jpeg_reset_said(&mut self) {
+        if self.sprv[0x8880] & 4 == 0 && self.log_once(81, 0) {
+            elog!(self, "the JPEG block is used with its reset bit clear (8880 bit 2): whether it works so on the camera is not known; it does here");
+        }
     }
     /// The RAM chip's controller, 0xf800..: the stock bootstrap lets its reset go (0x8884 bit 0), writes the timings, then 1 here, and waits for
     /// 0xf860 to read 3 (on-chip 0x15f4..0x1884). Here that write starts the chip; the timings are not judged, the chip's answers are **invented**.
@@ -635,6 +661,9 @@ impl<H: Host> Emu<H> {
                     elog!(self, "the RAM chip's controller is started (f800) while held in reset (8884 bit 0 clear): it does not start");
                 }
                 return;
+            }
+            if !self.ram_delays_read {
+                elog!(self, "the RAM chip is started without its delays having been looked at (f818 was never read): what the camera's chip does then is not known; it starts here");
             }
             self.ram_started = true;
             elog!(self, "the RAM chip is started (f800 = {:x}, pc={:08x})", v, self.pc);
@@ -698,6 +727,9 @@ impl<H: Host> Emu<H> {
         if s == 0x18 {
             // the flags live in it: compare 9, carry 10, overflow 11 (measured, re/cpu.md)
             return self.sprv[0x18] & !0xe00 | (self.f as u32) << 9 | (self.cy as u32) << 10 | (self.ov as u32) << 11;
+        }
+        if s == 0xf818 {
+            self.ram_delays_read = true;
         }
         if s == 0xf860 {
             return if self.ram_started { 3 } else { 0 }; // the RAM chip's controller: ready
@@ -958,7 +990,12 @@ impl<H: Host> Emu<H> {
             }
             0x9940 => {
                 // A port the BootROM's start-up reads three words from (0x1039d0): it writes 0 here, waits for bit 3 of 0x9944, then reads this
-                // register. INVENTED: the word is there at once, and it is 0 (`--spr 9940=V`: another), what is at the other end being unknown.
+                // register. The words are those of the one camera they were read on (its copies at on-chip 0x4fa4..0x4fac): 0, 0x43, 0xce000000,
+                // in that order, again and again; with `--spr 9940=V` all three are V. INVENTED: the word is there at once.
+                if !self.lab.as_ref().is_some_and(|l| l.opt.spr.iter().any(|&(a, _)| a == 0x9940)) {
+                    self.sprv[i] = FACTORY_WORDS[self.factory_next as usize % 3];
+                    self.factory_next = (self.factory_next + 1) % 3;
+                }
                 self.sprv[0x9944] |= 8;
                 return;
             }
@@ -1001,6 +1038,7 @@ impl<H: Host> Emu<H> {
                 self.audio_run();
                 if v != 0 {
                     if self.aq_count < 4 {
+                        self.dma_aligned("the loudspeaker's block", 0x9148, self.sprv[0x9148], 32);
                         self.aq[self.aq_count] = (self.sprv[0x9148], v);
                         self.aq_count += 1;
                         self.a_remaining = self.a_remaining.wrapping_add(v);

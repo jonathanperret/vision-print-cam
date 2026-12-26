@@ -397,3 +397,31 @@ fn a_scrambled_card_gets_the_same_key() {
     run(&mut e, 0.001);
     assert_eq!((e.r[10], e.pc), (0x600d, 0x2008));
 }
+
+/// The ROM's copies of the factory words are those read on a camera, and the stock bootstrap makes the battery's reference of the second.
+#[test]
+fn the_factory_words_are_those_of_the_camera_read() {
+    let mut e = camera(Some(&file("dumps/stock-flash.bin")), None);
+    run(&mut e, 1.0);
+    assert_eq!(e.mem(0x4fa4, 12).unwrap(), [0xf1, 0x51, 0x06, 0x5e, 0x43, 0, 0, 0, 0, 0, 0, 0xce]);
+    assert_eq!(e.mem(0x1fec, 4).unwrap(), 804u32.to_le_bytes());
+}
+
+/// A program of the flash that does not tell the power chip to keep the camera on: the camera stays on here, and the log says what a
+/// camera would do. The stock firmware does tell it, and nothing is said.
+#[test]
+fn a_flash_program_that_does_not_secure_the_supplies_is_told() {
+    let said = |e: &Emu<Log>| e.host.0.iter().any(|l| l.contains("would turn off when POWER is let go"));
+    let mut image = small_image();
+    // its three instructions become: stop the watchdog (0x880c = 0x5500), then stay
+    for (n, w) in [0xa860_5500u32, 0xc000_180c | 0x11 << 21, 0].iter().enumerate() {
+        image[0x404 + 4 * n..][..4].copy_from_slice(&w.to_le_bytes());
+    }
+    let mut e = camera(Some(&image), None);
+    run(&mut e, 1.2);
+    assert_eq!(e.stop_reason, RUNNING);
+    assert!(said(&e));
+    let mut e = camera(Some(&file("dumps/stock-flash.bin")), None);
+    run(&mut e, 1.2);
+    assert!(!said(&e));
+}

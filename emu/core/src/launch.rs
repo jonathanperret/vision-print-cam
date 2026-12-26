@@ -103,12 +103,20 @@ pub fn load<H: Host>(emu: &mut Emu<H>, file: &[u8], note: &mut dyn FnMut(String)
     Ok(header.entry)
 }
 
-/// What the stock firmware, which ran before a launch, leaves outside the RAM a program loads: the battery calibration word of its
-/// boot code (800 is what it writes when the chip's factory word is 0; one camera gave 804: **invented** that this one gives 800) and a clock
+/// What ran before a launch leaves outside the RAM a program loads: the BootROM its copies of the factory words at on-chip 0x4fa4, the
+/// stock firmware the battery calibration word of its
+/// boot code (804, from the factory word 0x43 of the one camera that was read; the same word the port at 0x9940 gives a start from the flash) and a clock
 /// that has been set (**invented** date, 2026-12-24 12:00). For every start in RAM, a program's file or `--ram` with `--entry`.
 pub fn stock_leaves<H: Host>(emu: &mut Emu<H>) {
     if let Some(word) = emu.mem_mut(0x1fec, 4) {
-        word.copy_from_slice(&800u32.to_le_bytes());
+        word.copy_from_slice(&(737 + (crate::soc::FACTORY_WORDS[1] & 127)).to_le_bytes());
+    }
+    // the BootROM's copies of the factory words, the first XORed with its constant: they were read on the camera by a program started so
+    let [first, second, third] = crate::soc::FACTORY_WORDS;
+    for (n, word) in [first ^ 0x5e06_51f1, second, third].into_iter().enumerate() {
+        if let Some(copy) = emu.mem_mut(0x4fa4 + 4 * n as u32, 4) {
+            copy.copy_from_slice(&word.to_le_bytes());
+        }
     }
     emu.set_clock(851_428_800);
 }
