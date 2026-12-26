@@ -83,6 +83,7 @@ jobs:
 
   publish:
     needs: [build, examples]
+    if: github.ref == 'refs/heads/main'     # by hand on another branch: the build alone
     runs-on: ubuntu-latest
     permissions:
       pages: write

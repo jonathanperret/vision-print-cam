@@ -1,0 +1,25 @@
+# The FAT library against macOS's own tools (rust-sdk/fat/tests/macos.rs, on image files): the one check that needs a Mac, so only when
+# the library changes. Its other tests are in checks.yml.
+name: FAT with macOS
+
+on:
+  push:
+    branches: ['check/**']
+    paths: ['rust-sdk/fat/**', '!**.md', '.github/workflows/fat-macos.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fat-macos-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      # From the root: rust-sdk/ has the camera's Cargo configuration.
+      - run: cargo test --release --manifest-path rust-sdk/fat/Cargo.toml --test macos
