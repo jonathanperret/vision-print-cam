@@ -36,12 +36,13 @@ sessions = {}
 
 
 def session(name, files, keys, expected, seconds, never=(), clip=False, writes=False, folder='APPS', flags=False, launcher={}, options='', off=False,
-            direct=None, gauge=None, **card):
+            direct=None, gauge=None, then=(), **card):
     """`files`: name -> contents. `keys`: 'TIME:NAME ...'. `expected`: what the log must have, in this order. `launcher`: the launcher's own file.
     `options`: more for the emulator. `off`: the camera must turn off at the end. `direct`: a program to start in place of the launcher.
-    `gauge`: a time at which POWER has been held for 1 s: the screen must show it (apx/src/hold.rs)."""
+    `gauge`: a time at which POWER has been held for 1 s: the screen must show it (apx/src/hold.rs). `then`: what the log must have after all of
+    `expected`, in any order."""
     sessions[name] = dict(files=files, keys=keys, expected=expected, seconds=seconds, never=never, clip=clip, writes=writes, folder=folder, flags=flags,
-                          launcher={'launcher.elf': LAUNCHER.read_bytes()} if launcher == {} else launcher, options=options, off=off, direct=direct, gauge=gauge, card=card)
+                          launcher={'launcher.elf': LAUNCHER.read_bytes()} if launcher == {} else launcher, options=options, off=off, direct=direct, gauge=gauge, then=then, card=card)
 
 
 def damaged(data, at=-1000):
@@ -144,7 +145,8 @@ session('rounds', {n: PROGRAMS[n].read_bytes() for n in order},
         ' '.join(('' if n == 0 else f'{2 + 10 * n}:DOWN ') + f'{2.6 + 10 * n:.1f}:SHUTTER {7 + 10 * n}:POWER:3.2' for n in range(6)) + ' 62:UP:0.2 62.6:SHUTTER',
         [t for n in order for t in [*starts(n), *BACK]] + starts('pd1000.elf'), 68, options=SENSORS)
 session('photo and print, then back', {'devices.elf': PROGRAMS['devices.elf'].read_bytes(), 'pd1000.elf': PROGRAMS['pd1000.elf'].read_bytes()},
-        '2:SHUTTER 9:SHUTTER 16:PRINT 32:POWER:3.8 38:DOWN 39:SHUTTER', [*starts('devices.elf'), 'saved', 'job Ok', *BACK, *starts('pd1000.elf'), 'sensor 0: first frame'], 45, options=SENSORS)
+        '2:SHUTTER 9:SHUTTER 16:PRINT 32:POWER:3.8 38:DOWN 39:SHUTTER', [*starts('devices.elf'), 'saved', 'job Ok', *BACK, *starts('pd1000.elf')[:-1]], 45, options=SENSORS,
+        then=[starts('pd1000.elf')[-1], 'sensor 0: first frame'])      # the first picture lit and the sensor's first frame, whichever comes first
 session('autoboot, once', {**SOME, 'AUTOBOOT.TXT': b'hello.elf'}, '8:POWER:3.5 16:UP 17:SHUTTER', [*starts('hello.elf'), *BACK, 'hello.elf Ok', *starts('demo.elf')], 22)
 session('filling the RAM', {'full.elf': filling_the_ram(), 'hello.elf': HELLO}, '6:SHUTTER 14:POWER:3.5 21:DOWN 22:SHUTTER', [*starts('full.elf'), *BACK, *starts('hello.elf')], 27)
 for name, file, folder in ('capitals', 'LAUNCHER.ELF', 'APPS'), ('small letters', 'launcher.elf', 'apps'), ('mixed letters', 'Launcher.Elf', 'Apps'):
@@ -201,6 +203,8 @@ def run(name):
             problems.append(f'no "{text}"' + (f' after "{log[:at].splitlines()[-1]}"' if at else ''))
             break
         at = found + len(text)
+    if not problems:
+        problems += [f'no "{text}" after "{log[:at].splitlines()[-1]}"' for text in s['then'] if log.find(text, at) < 0]
     problems += [f'has "{text}"' for text in (*s['never'], 'RUST PANIC', 'unaligned access', 'unknown instruction', 'watchdog expired', 'lit with an old picture', 'reset with the backlight on') if text in log]
     if ('power-off sequence sent' if s['off'] else 'still running') not in log:
         problems.append('did not run to the end')
