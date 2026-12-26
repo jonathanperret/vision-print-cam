@@ -46,3 +46,14 @@ is in the screen's hardware. The picture is the game's own at every dot (emulato
 game: 30.0 pictures a second, 30.1 with the table; no error, no gap in the sound. Build `f16c1f718c337f00`, by the old compiler.
 
 Merged with main and built by the GCC 17 (build `7c6a4402e32efc72`), the same game ran on the camera the same day, from RAM: 29.9 pictures a second, no error, no gap in the sound.
+
+**320 x 200, a dot for a dot** (2026-12-26). The engine drew 240 x 160, stretched to 320 x 216, with GBADoom's own status bar; it now draws DOOM's 320 x 200, with the
+original bar and positions (the fork's `native-320`, `62e6dc7`). In the emulator: still scenes the same as the engine's picture at every dot, all nine levels to the end,
+and the recorded game (5027 steps) in step with the build before. On the camera, from RAM (build `e11e72363c865ebc`), 50 s of the same recorded game: 26.4 pictures a second (29.9 before,
+with 56 % of the dots); 25.5 with high detail; no error, no gap in the sound. The picture was read back right from the camera's memory. 306 KB for the heap in place of 321.
+Rows of the picture are 336 bytes apart and not 320, for the cache. On the camera, per picture:
+
+| Row | 3D view, a wall close up | 3D view, the first room | Copy in the panel's order | The recorded game |
+|---|---|---|---|---|
+| 320 bytes | 17.9 ms | 23.0 ms | 7.6 ms | 21.6 pictures a second |
+| 336 bytes | 10.8 ms | 22.9 ms | 4.6 ms | 26.4 pictures a second |

@@ -66,5 +66,5 @@ What ran on the real camera, when and with which build: [docs/history](../histor
 | `rust-sdk/windup/` | Windup Post, a game of parcels in a toy town seen from above, with pictures taken by the player and a printed sheet, in French or English |
 | `rust-sdk/pagaille/` | La Grande Pagaille, races in odd vehicles on eight circuits, in French, in the spirit of Big Red Racing (1995). Not played on the camera yet |
 | `rust-sdk/doom-platform/` | What a program in C needs, as a static library on `apx`; `platform.h` is the interface |
-| **DOOM** `doom/image/` | An example program: a Makefile that builds it, and the data of the nine shareware levels for the card, from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `screen-8bit`; not a submodule; **do not delete it**, it is the published image's GPL source). |
+| **DOOM** `doom/image/` | An example program: a Makefile that builds it, and the data of the nine shareware levels for the card, from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `native-320`; not a submodule; **do not delete it**, it is the published image's GPL source). |
 | `tools/apxtool/` | Third-party: the part of the USB host library apxtool that `apxd.py` uses |
