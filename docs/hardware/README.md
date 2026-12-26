@@ -83,7 +83,9 @@ the name where it first names a register in a paragraph, a table row or a list o
 - **A register whose role is not known**, or only guessed, is `PERIPHERAL_xx`, its number less the first number of its peripheral, in hexadecimal: `LCD_60` is `0xa860`. Such a name says where the register is and nothing else. The registers
   of no single peripheral among the clocks and supplies (from `0x8800`) are `SYS_xx`, those among the pins (from `0x8000`) `GPIO_xxx`.
 - **A register of no known peripheral** is `SPR_nnnn`, with its whole number: `SPR_2800`.
-- **The USB core** (`USB0`) and the JPEG peripheral at `0xc000` (`JPEG0`) have the names of their makers' public manuals behind the prefix: `USB0_POWER`, `JPEG0_FLG`.
+- **The USB core** (`USB0`) has the names of its maker's public manual behind the prefix: `USB0_POWER` is the `POWER` of the Mentor MUSB (G).
+- **The JPEG peripheral** at `0xc000` (`JPEG0`) has its maker's own names behind the prefix, less their `JP`: `JPEG0_CON1` is `JPCON1` (F: the names stand in a text of the cameras' original firmware, which prints the
+  registers under them). No public manual of this peripheral is known.
 
 The roles end in the same few words:
 
