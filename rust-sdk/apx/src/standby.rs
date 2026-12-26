@@ -11,6 +11,7 @@ const GONE: u32 = 3 * HZ;
 
 /// Everything off but what the computer uses.
 fn devices_off() {
+    let _ = service::close(); // the card's files: nothing writes them any more
     service::stop_devices(); // screen, sound, microphone, sensor input, print head, converters
     Pin::new(Bank::B, 0).set(false); // the lamp
     Pin::new(Bank::D, 1).set(true); // the front sensor's power-down

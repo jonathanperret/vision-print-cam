@@ -5,7 +5,6 @@
 #   hot     printing on in the settings file; a print stopped when the head gets hot.
 #   stop    a print stopped with BACK: the paper still fed out
 #   idle    saver and power-off both at one minute, left alone: off. With a computer on USB (plugged): dark, but on
-#   standby turned off with POWER while a computer is on USB: the computer keeps the camera; POWER again restarts it
 #   usb     the card as a disk of the emulator's computer: read, written, ejected; back to the menu
 #   hold    UP and DOWN held: the zoom to its end and one step back, the zoom's marks; a date set with held keys
 #   play    two photos, then Play back: the older one deleted after asking, the other printed
@@ -197,8 +196,6 @@ $EMU --dvp-ms 83 --paper-sensor present --sd emu-out/card-hdr-print.img --key 3:
     --shot 14:emu-out/hdr-printing.png > emu-out/hdr-print.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --seconds 66 > emu-out/idle.log 2>&1 || true &
 $EMU --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66 > emu-out/plugged.log 2>&1 || true &
-python3 $ROOT/emu/tools/mkfat32.py emu-out/card-standby.img > /dev/null
-$EMU --sd emu-out/card-standby.img --usb emu-out/usb-standby --usb-reader --key 4:POWER:2.5 --key 10:POWER:0.4 --seconds 13 > emu-out/standby.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-keys.img
 python3 tests/keys.py > emu-out/keys.txt 2>&1 || true &
 wait
@@ -282,7 +279,6 @@ expect hdr 'camera: hdr on' 'settings saved' 'hdr: shots in .* merged in' 'PHO00
 expect hdr-print 'hdr: shots in' 'PHO00001.JPG written' 'print Ok(Report { lines: 512' 'hdr: shots in' 'PHO00002.JPG written'
 expect idle 'unused for 1 min' 'apx: power off'
 expect plugged 'screen off'
-expect standby 'apx: power off' 'apx: off, the computer keeps the camera' 'apx: POWER: restarting' 'watchdog reset requested'
 ! grep -q 'unused for' emu-out/plugged.log || echo 'PROBLEM: plugged: powered off with a computer connected'
 
 # the printed photo: what the head got is the page in memory

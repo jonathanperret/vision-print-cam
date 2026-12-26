@@ -201,12 +201,10 @@ pub fn power_off() -> ! {
     console::flush();
     backlight(false);
     jt5295::keys::wait_for_release();
-    if jt5295::service::close() {
-        standby::while_connected();
-        #[cfg(feature = "livedisk")]
-        livedisk::stop();
-        jt5295::end::power_off();
-    }
+    standby::while_connected();
+    #[cfg(feature = "livedisk")]
+    livedisk::stop();
+    jt5295::end::power_off();
     backlight(true);
     println!("apx: power off refused");
     loop {
