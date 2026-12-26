@@ -118,7 +118,7 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 | Interrupt line 12 is always pending, whatever the ADC does; `0x480c` shows it when bit 12 of `0x4800` lets it through | **measured** in our programs (2026-12-25); in stock mode **inferred**. Lines 5 and 6 were pending too then: not modelled |
 | Interrupts: line n on vector 0x50 when bit n of 0x4804 is 0, else on 0x80; 0x480c = 0 when nothing is pending | read on the camera (irqtests, 2026-12-23) |
 | Interrupt entry in stock mode: only the vector's own enable bit is cleared, 0x80 goes first and interrupts a handler of 0x50, not the reverse; 0x480c bits 24..26 show what is served | measured on the camera (irqtests, 2026-12-23); still delivered at millisecond boundaries only (**invented**) |
-| Panel tearing-effect period 624/32768 s (19.04 ms) | measured on the real camera (AGENTS.md, preview-te); the earlier 1/60 s was shorter than the modelled 18.8 ms frame transfer, so "frame done" never came and the picture was never swapped |
+| Panel tearing-effect period 624/32768 s (19.04 ms) | measured on the real camera (AGENTS.md, preview-te); longer than the 11.8 ms of a frame transfer, as the stock driver needs |
 | Capture block interrupt (line 14: event bits of 0xb00c) | from the handler 0x0202efa8; the events themselves come from the bench's capture model |
 | Hardware JPEG decoder (0xc000..): baseline 4:2:0 / 4:2:2, tables from 0x66400, output NV21, done at once, interrupt line 22 | the SDK's reading of the block (re/soc/jpeg.md, src/jpeg.c) and this camera's driver (0x02031c80..0x02032570); nearest-pixel scaling and the timing are **invented** (core/src/jpeg.rs). Shows the boot logo |
 | Frame start: 0xc800 bit 1 cleared when a frame starts, a start during a frame ignored | **invented**, from the driver (0x0202e26c, 0x02033a60); without it each tearing pulse restarted the frame |
@@ -372,10 +372,12 @@ per emulated second, apart from the first seconds after loading and one second a
 - **Screen** ([panel.rs](core/src/panel.rs), LCD part of [soc.rs](core/src/soc.rs)): bytes through SPR 0xa858 with the command/data
   line on PE2; frames through the compositor (NV21 planes at c828/c830, pitch c82c, size c810, trigger a800 bit 1, completion a804 bit 3
   and c80c bit 0) converted with full-range BT.601 to RGB565 and fed to the panel. Panel: 2a/2b/2c/3c, 36, 20/21, 3a (16 and 18 bit),
-  10/11, 28/29, 01, the reset line (SPR 0x8874 bit 8) and the backlight (PM register 0x54 bit 6): the picture is black unless the panel
+  10/11, 28/29, 34/35, 01, the reset line (SPR 0x8874 bit 8) and the backlight (PM register 0x54 bit 6): the picture is black unless the panel
   is awake, on and lit. Its memory keeps the picture over a reset (**assumed**: the camera showed flashes of the last program's picture, 2026-12-24)
   and starts as magenta and green stripes; the log says so when the panel is lit with pixels not written since the reset, and when it is reset
   with the backlight on. The view is the owner's: panel origin top right, 240 axis down, 320 axis right to left.
+  The panel's pins: PE3 gives the tearing pulses (period measured, or that of `--te-ms`; 1.1 ms high, the datasheet's 1.0 to 1.3) while they are on and the panel is awake. With selector 16 at 0
+  a program can drive the bus itself: a byte on PC5..12 is taken when PE1 rises while PE4 is low, PE2 telling commands from data. The panel answers no read, as on the camera.
 - **Keys**: ADC channel 3 converts the ladder's value, 1023 with no key; see `--ladder` and the ADC's lines in the table above.
 - **PM chip** (SPRs 0x88e0/0x88ec: its registers, and the clock and memory the stock firmware keeps there; its alarm, command 51, raises bit 1 of 0x88e0 when the count reaches it with bits 21 of register 58 set, **invented**), **watchdog** (0x880c; a write of 0x39 stops the
   emulator as a reset, and so does going unfed for 0.46, 1.82, 7.31 or 29.1 s with selector 4, 5, 6 or 7, checked every millisecond; `--no-watchdog`

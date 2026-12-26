@@ -356,7 +356,7 @@ fn fail() {
 // ------------------------------------------------------------------ pictures
 
 /// Sends an NV21 picture (chroma: V first) to the place `x`, `y` of the screen in the current [`Order`], from the next tearing-effect event if
-/// [`set_te_sync`] is on, which it then waits for. The rest of the transfer goes on by itself, some 20 ms for the whole screen, while the state is
+/// [`set_te_sync`] is on, which it then waits for. The rest of the transfer goes on by itself, some 12 ms for the whole screen, while the state is
 /// [`State::Busy`]. False, and nothing done, unless it is [`State::Ready`]. Width and height are even; `pitch`, the bytes from a line to
 /// the next in both planes, and the planes' addresses are multiples of 32.
 ///

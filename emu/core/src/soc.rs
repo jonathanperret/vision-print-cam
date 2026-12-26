@@ -704,6 +704,8 @@ impl<H: Host> Emu<H> {
         }
         match s {
             0x9804 => return ((self.now_ps() / TICK_PS) as u32) & 0x3fff,
+            0x8008 => return self.screen_data(),
+            0x8010 => return self.screen_lines(),
             0xa804 => {
                 self.lcd_poll();
                 return (if self.dma_busy { 0 } else { 0x8000_0000 }) | (self.sprv[i] & 0x00ff_0000) | self.lcd_flags;
@@ -830,6 +832,7 @@ impl<H: Host> Emu<H> {
                 self.sprv[i] = v;
                 return;
             }
+            0x8010 => self.screen_by_hand(old, v),
             0x88e4 if v & 2 != 0 => self.alarm_pending = false,
             0x88ec => {
                 self.pm_byte(v & 255);

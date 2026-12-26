@@ -18,6 +18,8 @@ pub(crate) struct Panel {
     inverted: bool,
     display_on: bool,
     sleeping: bool,
+    /// Commands 34 and 35: the tearing line pulses.
+    tearing: bool,
     xs: u32,
     xe: u32,
     ys: u32,
@@ -45,6 +47,7 @@ impl Panel {
             inverted: false,
             display_on: false,
             sleeping: true,
+            tearing: false,
             xs: 0,
             xe: PANEL_W as u32 - 1,
             ys: 0,
@@ -77,6 +80,7 @@ impl Panel {
         self.inverted = false;
         self.display_on = false;
         self.sleeping = true;
+        self.tearing = false;
         self.colmod = 0x66;
         self.xs = 0;
         self.ys = 0;
@@ -237,7 +241,9 @@ impl<H: Host> Emu<H> {
                 self.panel.pixel_byte = 0;
                 self.panel.pixel = 0;
             }
-            0x2a | 0x2b | 0x36 | 0x3a | 0x35 | 0x34 | 0x00 => {}
+            0x34 => self.panel.tearing = false,
+            0x35 => self.panel.tearing = true,
+            0x2a | 0x2b | 0x36 | 0x3a | 0x00 => {}
             _ => {
                 if self.verbose > 1 && self.log_once(30, value) {
                     elog!(self, "panel: command {:02x} accepted and ignored (vendor set-up)", value);
@@ -247,5 +253,125 @@ impl<H: Host> Emu<H> {
         if matches!(value, 0x10 | 0x11 | 0x28 | 0x29) {
             self.panel_light();
         }
+    }
+}
+
+// ---- the panel's lines as pins: docs/hardware/camera/board.md, screen.md
+const WRITE: u32 = 1 << 1; // PE1
+const DATA_LINE: u32 = 1 << 2; // PE2
+pub(crate) const TEARING: u32 = 1 << 3; // PE3
+const SELECT: u32 = 1 << 4; // PE4
+const BUS: u32 = 0x1fe0; // PC5..12
+const REFRESH_PS: u64 = 624 * crate::TICK_PS;
+/// The datasheet gives 1.0 to 1.3 ms.
+const PULSE_PS: u64 = 1_100_000_000;
+
+impl<H: Host> Emu<H> {
+    /// The panel sends tearing pulses.
+    pub(crate) fn tearing_on(&self) -> bool {
+        self.panel.tearing && !self.panel.sleeping
+    }
+    /// The pins of bank E as read: PE3 is the panel's.
+    pub(crate) fn screen_lines(&self) -> u32 {
+        let now = self.now_ps();
+        let since = match (&self.stock, &self.lab) {
+            (Some(stock), _) => now.saturating_sub(stock.last_te_ps()),
+            (_, Some(lab)) if lab.opt.te_ms > 0.0 => now % (lab.opt.te_ms * 1e9) as u64,
+            _ => now % REFRESH_PS,
+        };
+        let level = self.sprv[0x8010];
+        if self.sprv[0x8050] & TEARING == 0 {
+            level
+        } else if self.tearing_on() && since < PULSE_PS {
+            level | TEARING
+        } else {
+            level & !TEARING
+        }
+    }
+    /// The pins of bank C as read. The panel never drives its data lines, no known pin being its read line: those that are inputs follow their pulls.
+    pub(crate) fn screen_data(&self) -> u32 {
+        let floating = self.sprv[0x8048] & BUS;
+        let (up, down) = (self.sprv[0x8088] & floating, self.sprv[0x80c8] & floating);
+        self.sprv[0x8008] & !down | up
+    }
+    /// A write to the levels of bank E: with the screen's pins the program's own, the panel takes a byte when PE1 rises while PE4 is low.
+    pub(crate) fn screen_by_hand(&mut self, old: u32, new: u32) {
+        let lines = WRITE | DATA_LINE | SELECT;
+        let ours = self.sprv[0x8348] & 0x3c0 == 0 && self.sprv[0x8110] & lines == 0 && self.sprv[0x8050] & lines == 0;
+        if ours && new & !old & WRITE != 0 && new & SELECT == 0 {
+            let value = self.screen_data() >> 5 & 255;
+            self.panel_byte(value, new & DATA_LINE != 0);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloc::vec::Vec;
+    struct Silent;
+    impl Host for Silent {
+        fn log(&mut self, _: u64, _: u32, _: core::fmt::Arguments) {}
+        fn uart_line(&mut self, _: u64, _: &[u8]) {}
+        fn audio(&mut self, _: &[i16], _: u32) {}
+    }
+    /// The screen's pins made the program's, the panel awake with its tearing line on.
+    fn by_hand() -> Emu<Silent> {
+        let mut e = Emu::new(Silent);
+        e.watchdog = false;
+        e.mem_mut(crate::DDR_BASE, 4).unwrap().fill(0); // l.j to itself
+        e.enter(crate::DDR_BASE, 0);
+        e.panel_byte(0x11, false);
+        e.panel_byte(0x35, false);
+        for (s, v) in [(0x8348, 0), (0x8110, 0), (0x8108, 0), (0x8050, TEARING), (0x8048, 0), (0x8010, WRITE | SELECT)] {
+            e.spr_poke(s, v);
+        }
+        e
+    }
+    /// A command with one of PE1 and PE4 pulsed, the other held.
+    fn command(e: &mut Emu<Silent>, value: u32, pulsed: u32, held: u32) {
+        e.spr_write(0x8008, value << 5);
+        for lines in [pulsed | held, held, pulsed | held, WRITE | SELECT] {
+            e.spr_write(0x8010, lines);
+        }
+    }
+    fn changes(e: &mut Emu<Silent>) -> usize {
+        let levels: Vec<u32> = (0..100)
+            .map(|_| {
+                e.step_slice();
+                e.spr_read(0x8010) & TEARING
+            })
+            .collect();
+        levels.windows(2).filter(|w| w[0] != w[1]).count()
+    }
+    /// As on the camera: ten changes of the line in 100 ms, and only PE1 pulsed with PE4 low writes.
+    #[test]
+    fn obeys_by_hand() {
+        for (pulsed, held, obeys) in [(WRITE, 0, true), (WRITE, SELECT, false), (SELECT, WRITE, false), (SELECT, 0, false)] {
+            let mut e = by_hand();
+            assert!((9..=12).contains(&changes(&mut e)));
+            command(&mut e, 0x34, pulsed, held);
+            assert_eq!(changes(&mut e) == 0, obeys, "{pulsed:x} pulsed, {held:x} high");
+            command(&mut e, 0x35, pulsed, held);
+            assert!(changes(&mut e) >= 9);
+        }
+    }
+    #[test]
+    fn the_controller_keeps_its_pins() {
+        let mut e = by_hand();
+        e.spr_poke(0x8348, 13 << 6);
+        command(&mut e, 0x34, WRITE, 0);
+        assert!(e.tearing_on());
+    }
+    #[test]
+    fn answers_nothing() {
+        let mut e = by_hand();
+        command(&mut e, 0x04, WRITE, 0);
+        e.spr_write(0x8048, BUS);
+        e.spr_write(0x8088, BUS);
+        assert_eq!(e.spr_read(0x8008) & BUS, BUS);
+        e.spr_write(0x8088, 0);
+        e.spr_write(0x80c8, BUS);
+        assert_eq!(e.spr_read(0x8008) & BUS, 0);
     }
 }

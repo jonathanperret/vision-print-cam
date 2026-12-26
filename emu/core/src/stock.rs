@@ -85,6 +85,12 @@ pub struct Stock {
     pub erased: u64,
 }
 
+impl Stock {
+    pub(crate) fn last_te_ps(&self) -> u64 {
+        self.next_te_ps.saturating_sub(624 * crate::TICK_PS)
+    }
+}
+
 impl<H: Host> Emu<H> {
     /// Power-on: the CPU at its reset address, in the BootROM, which looks for something to start (the flash, the flash on other pins, the card)
     /// and ends in its USB loader. Registers zero (INVENTED: most reset values are unknown), on-chip RAM zero,
@@ -562,11 +568,11 @@ impl<H: Host> Emu<H> {
         // firmware starts each frame from it (callback 0x02033a60, set up at 0x02034d70 when the panel record at
         // flash 0x7e600 asks for TE mode). The period is the one measured on the camera (AGENTS.md: 624/32768 s).
         self.lcd_poll();
-        let now = self.now_ps();
+        let (now, tearing) = (self.now_ps(), self.tearing_on());
         if let Some(st) = &mut self.stock {
             if now >= st.next_te_ps {
                 st.next_te_ps = now + 624 * crate::TICK_PS;
-                self.lcd_flags |= 0x10;
+                self.lcd_flags |= if tearing { 0x10 } else { 0 };
             }
         }
         if self.lcd_flags & 0x8f != 0 || (self.lcd_flags & 0x10 != 0 && self.sprv[0xa804] & 0x10_0000 != 0) {

@@ -546,9 +546,9 @@ impl<H: Host> Emu<H> {
 
     /// TE line, from lcd_poll.
     pub(crate) fn lab_lcd_poll(&mut self) {
-        let now = self.now_ps();
+        let (now, on) = (self.now_ps(), self.tearing_on());
         let Some(lab) = self.lab.as_mut() else { return };
-        if lab.opt.te_ms > 0.0 && self.sprv[0xa800] & 0x20 != 0 {
+        if on && lab.opt.te_ms > 0.0 && self.sprv[0xa800] & 0x20 != 0 {
             let epoch = now / (lab.opt.te_ms * 1e9) as u64;
             if epoch != lab.te_epoch {
                 lab.te_epoch = epoch;
