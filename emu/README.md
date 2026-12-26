@@ -31,13 +31,14 @@ Build once (`cargo build --release -p vpcemu`, from `emu/`), then, with `vpcemu`
 | [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports, and the page's memory card ([card.rs](wasm/src/card.rs)). No wasm-bindgen, no imports |
 | [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, fetching the image), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
-| [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers, as built (`--all`: stops if one is missing), the files for their memory cards, the flash dump and the BootROM into `web/assets/` |
+| [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers, as built (`--all`: stops if one is missing), the files for their memory cards and the flash dump into `web/assets/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
 | [tools/](tools/check-equivalence.sh) | [scramble.py](tools/scramble.py) (a flash or card image, scrambled as the BootROM reads it). The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [session.ref](tools/session.ref) (its recording), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [program-check.mjs](tools/program-check.mjs), [browser-check.mjs](tools/browser-check.mjs) |
 | [shots-stock/](shots-stock) | Screenshots of the stock firmware |
 
-The flash dump and the BootROM (`../dumps/`) are what the camera boots from when no program is given. Programs need neither: without them
-the BootROM area reads zero, a jump into it stops the emulator, and the flash reads `ff`.
+The camera's BootROM is built into the emulator, native and in the page, from `../dumps/bootrom.bin` and `bootrom-hidden.bin`. It is third-party: this repository's
+licence does not cover it ([dumps/README.md](../dumps/README.md)). With no program given it boots the flash dump, a file; programs do not need that one: without it the flash reads `ff`.
+With `--no-bootrom` the BootROM area reads zero and a jump into it stops the emulator.
 
 ## Build
 
@@ -105,8 +106,8 @@ reads 690, for a camera whose resistors are a little different. On the page: `?k
 
 ### Power-on (no program given): the BootROM
 
-The CPU starts at its reset address and runs the BootROM (`dumps/bootrom.bin`; `--bootrom` for another file), its hidden first KiB
-included: what runs there is in a file of its own, [bootrom-hidden.bin](../dumps/bootrom-hidden.bin) (`--bootrom-hidden` for another). The
+The CPU starts at its reset address and runs the BootROM (built in; `--bootrom` for another file), its hidden first KiB
+included: what runs there is apart, in [bootrom-hidden.bin](../dumps/bootrom-hidden.bin) (built in too; `--bootrom-hidden` for another). The
 ROM's own loop tries the start-up sources in turn; the log names each (`BootROM: start-up source 5, the flash`).
 
 | Flash | Card (`--sd`) | What happens here |

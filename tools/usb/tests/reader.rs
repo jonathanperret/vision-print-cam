@@ -39,7 +39,6 @@ fn request(emu: &mut Emu<Quiet>, words: [u32; 7]) -> u32 {
 fn identifies_and_reads() {
     let flash = std::fs::read(format!("{ROOT}dumps/stock-flash.bin")).unwrap();
     let mut emu = Emu::new(Quiet);
-    emu.load_rom(vpc_usb::cam::ROM, &std::fs::read(format!("{ROOT}dumps/bootrom-hidden.bin")).unwrap());
     emu.load_flash(&flash);
     let code = reader::build(ENTRY);
     assert!(ENTRY as usize + code.len() < REQUEST as usize - 0x200, "the code reaches the request's save area or stack");

@@ -8,7 +8,7 @@ For a session that changes code here. To only *write a program* with the SDK, [t
   inherit it. Do not enable interrupts while PB6 is on. `apx`'s printer module already does this.
 - **Leave PE15 alone**: its role is unknown.
 - **Which keys are down is decided in one place, `apx::decoder`; no program has its own** (owner).
-- **The emulator, its tests and its tools use nothing from `re/`** (owner): what they load is in `dumps/`, the recordings its tests need in `emu/core/testdata/`. Its comments may name a page of `re/` as a source. Left: `emu/copy-assets.sh` makes the
+- **The emulator, its tests and its tools use nothing from `re/`** (owner): what they load or build in is in `dumps/`, the recordings its tests need in `emu/core/testdata/`. Its comments may name a page of `re/` as a source. Left: `emu/copy-assets.sh` makes the
   launcher's video clip, a download of the web page that the emulator does not run, with `re/video/mkcodelaunch.py`.
 - **No special cases for one program in the emulator** (owner). A hardware fact learned or corrected goes into the reference and the emulator together: [research.md](research.md).
 - Shared pins: PD13/PD15 are the sensors' I2C and the print head's clock and data; PA7 is the blue LED, the paper sensor and the UART's output.

@@ -114,7 +114,7 @@ impl<H: Host> Emu<H> {
     fn rom_runs(&self, pc: u32) -> bool {
         self.rom_exec || (self.rom_loaded && pc != ROM_LOADER && pc != ROM_RETURN)
     }
-    /// The instruction at `pc` in the BootROM; its first KiB comes from a file of its own (`load_rom`). `self.pc` and `self.cycles` are up to date; of the registers it gets
+    /// The instruction at `pc` in the BootROM; its first KiB is apart (`rom_hidden`). `self.pc` and `self.cycles` are up to date; of the registers it gets
     /// what it logs, by value (the interpreter's copy of them stays its own: speed).
     #[cold]
     #[inline(never)]

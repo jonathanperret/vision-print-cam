@@ -8,7 +8,7 @@ out=$1
 cp web/index.html web/style.css web/app.js web/vpc.js web/audio-worklet.js web/vpc.wasm "$out/"
 # the camera picture (from the Pocket Dimensional 1000 mock-up, published on the owner's say)
 cp web/camera.png "$out/"
-# the programs, and the flash dump and BootROM of the stock firmware
+# the programs, and the flash dump of the stock firmware
 cp -R web/assets "$out/"
 # the hardware reference, from docs/hardware (PYTHON: one that has docs/web/requirements.txt)
 "${PYTHON:-python3}" ../docs/web/build.py "$out/hardware"

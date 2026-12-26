@@ -127,7 +127,7 @@ not something seen on a camera.
 
 ## Checked again in the emulator
 
-`dumps/bootrom-hidden.bin` holds the listing as instructions, which the emulator loads beside `dumps/bootrom.bin`; it is made by `bootrom-hidden/hidden_rom.py` (run it after a change of the listing). A test repeats there the 1,031 runs of `sweep.py`
+`dumps/bootrom-hidden.bin` holds the listing as instructions, which the emulator has built in, beside `dumps/bootrom.bin`; it is made by `bootrom-hidden/hidden_rom.py` (run it after a change of the listing). A test repeats there the 1,031 runs of `sweep.py`
 in `history.jsonl` that were not stopped before the jump, with the same registers: each comes by the place where the camera's was stopped, with the same registers, flag and memory.
 This found two words listed the wrong way round, `0x1000a8` and `0x1000ac` (the two loads of the routine `0x1000a4`; the routine does the same either way), now
 corrected.

@@ -24,7 +24,6 @@ fn file(name: &str) -> Vec<u8> {
 /// A camera switched on with this flash and this card.
 fn camera(flash: Option<&[u8]>, card: Option<Vec<u8>>) -> Emu<Log> {
     let mut e = Emu::new(Log::default());
-    e.load_rom(&file("dumps/bootrom.bin"), &file("dumps/bootrom-hidden.bin"));
     if let Some(flash) = flash {
         e.load_flash(flash);
     }
@@ -37,7 +36,6 @@ fn camera(flash: Option<&[u8]>, card: Option<Vec<u8>>) -> Emu<Log> {
 /// A program in RAM: these instructions, on the BootROM's stack.
 fn program(code: &[u32]) -> Emu<Log> {
     let mut e = Emu::new(Log::default());
-    e.load_rom(&file("dumps/bootrom.bin"), &file("dumps/bootrom-hidden.bin"));
     let bytes: Vec<u8> = code.iter().flat_map(|w| w.to_le_bytes()).collect();
     e.mem_mut(DDR_BASE, bytes.len() as u32).unwrap().copy_from_slice(&bytes);
     e.enter(DDR_BASE, 0);
@@ -273,7 +271,6 @@ fn the_runs_made_on_the_camera_come_out_the_same() {
     let pattern: Vec<u8> = (AREA..AREA + 0x20_0000).step_by(4).flat_map(|a| (0x0800_0000 | (a - DDR_BASE) >> 2).to_le_bytes()).collect();
     let text = String::from_utf8(file("emu/core/testdata/bootrom-runs.jsonl")).unwrap();
     let mut e = Emu::new(Log::default());
-    e.load_rom(&file("dumps/bootrom.bin"), &file("dumps/bootrom-hidden.bin"));
     let (mut same, mut wrong) = (0, Vec::new());
     // {"t": "...", "key": "1000ec/0/200", "result": {"v": 80, "epc": 1048820, "sr": 49280, "d": {"1": [34668800, 34668792]}, "n": 1, "ch": [[34668792, 34668800]]}, ...
     for line in text.lines().filter(|l| l.contains("\"result\": {\"v\": ")) {
@@ -342,7 +339,6 @@ enum From {
 /// Switched on with this image, up to the jump from the header routine to the program (0x100728).
 fn up_to_the_jump(image: &[u8], from: From, word: u32, port: u32) -> Emu<Log> {
     let mut e = Emu::new(Log::default());
-    e.load_rom(&file("dumps/bootrom.bin"), &file("dumps/bootrom-hidden.bin"));
     let mut lab = LabOptions { spr: std::vec![(0x9940, port)], ..Default::default() };
     match from {
         From::Flash => e.load_flash(image),
