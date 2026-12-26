@@ -61,6 +61,44 @@ For those who keep these pages: [check_bootrom.py](soc/check_bootrom.py) says wh
 - Memory maps have the highest address on top.
 - *Loader*: the BootROM's USB mode. *Original firmware*: what the camera was sold with; it is named here only where a camera that still has it behaves in a way a programmer must know.
 
+## Glossary
+
+The usual term, and the name these pages use for it, where a search for the one would miss the other. "Taken to be" and "probably": the page says why.
+
+| Usual term | In these pages | Page |
+|---|---|---|
+| Alternate function, pin multiplexing, pin mux, IOMUX | pin mux | [gpio](soc/gpio.md#what-is-routed-where) |
+| Audio codec, DAC | codec | [audio](soc/audio.md) |
+| Bootloader in ROM, USB download mode | loader | [boot](soc/boot.md#the-usb-loader) |
+| Bus arbitration, bus priority | order of access to the RAM | [copy](soc/copy.md#order-of-access-to-the-ram) |
+| Buttons, resistor ladder | keys | [keys](camera/keys.md) |
+| Cache clean, flush | write back | [cpu](soc/cpu.md#caches) |
+| Camera interface, DVP | sensor input | [capture](soc/capture.md) |
+| Clock gating | clock gate; taken to be one | [clocks-power](soc/clocks-power.md#clock-gates) |
+| Display controller, layers, OSD | compositor, overlays | [display](soc/display.md) |
+| DMA between memories | DMA copy, DMA copy channels | [copy](soc/copy.md#dma-copy) |
+| eFuse, OTP | factory words; probably | [clocks-power](soc/clocks-power.md#factory-words) |
+| Flash LED, torch | lamp | [power](camera/power.md#lamp-and-status-led) |
+| Flash memory, SPI NOR | flash | [flash](camera/flash.md), [spi-flash](soc/spi-flash.md) |
+| Flash scrambling, encryption | the key | [spi-flash](soc/spi-flash.md#the-key) |
+| GPIO, port | pins, bank | [gpio](soc/gpio.md) |
+| Interrupt request, IRQ | line | [interrupts](soc/interrupts.md) |
+| JPEG codec, encoder, decoder | JPEG peripheral, second JPEG peripheral | [jpeg](soc/jpeg.md) |
+| LCD controller, MCU or 8080 interface | screen controller | [display](soc/display.md) |
+| LDO, regulator | supply output 0 to 3 (the chip's; probably), supplies (the PMIC's) | [clocks-power](soc/clocks-power.md#analog-supplies-of-the-chip), [power](camera/power.md) |
+| PMIC, power management chip | PMIC | [power](camera/power.md) |
+| Prescaler | divider | [timers](soc/timers.md#control) |
+| PSRAM, external RAM | PSRAM; taken to be one | [ram](soc/ram.md) |
+| PWM | PWM output | [timers](soc/timers.md#pwm-output) |
+| Rotator, 2D engine | rotation engine | [copy](soc/copy.md#rotation-engine) |
+| RTC, real-time clock | the clock | [power](camera/power.md#the-clock) |
+| Run-length encoding, RLE | run-length encoder, runs, packed data | [copy](soc/copy.md#run-length-encoder-at-0xd000) |
+| Sleep, wait for interrupt, WFI | none known | [cpu](soc/cpu.md#waiting-and-using-less-power) |
+| SRAM | on-chip RAM | [memory-map](soc/memory-map.md#on-chip-ram) |
+| Stride, pitch | bytes from line to line | [display](soc/display.md#from-picture-to-panel) |
+| TE, tearing effect | TE line, TE event | [display](soc/display.md#tearing-or-when-to-send), [screen](camera/screen.md#timing) |
+| Watchdog, WDT | watchdog; to feed it | [clocks-power](soc/clocks-power.md#watchdog) |
+
 ## How far to trust it
 
 Each table or statement that matters has one or more of these letters.
