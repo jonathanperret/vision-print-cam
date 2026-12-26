@@ -102,7 +102,7 @@ disassembly from it.
 
 ```sh
 cargo vpc broker                               # the USB broker (asks for sudo), in its own terminal
-cargo vpc launch doom/image/doom.elf --who me --what "to play"
+cargo vpc launch doom/image/doom.elf
 make -C doom/image                             # rebuild: downloads the fork, replaces doom.elf and doom.wad (doom/image/README.md)
 ```
 

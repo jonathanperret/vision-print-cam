@@ -1,34 +1,34 @@
 #!/usr/bin/env python3
-"""Who is using the camera: one claim, shared by every session and worktree on this computer, so that no one launches over another's test.
+"""The queue for the camera: who has it and who waits, shared by every session and worktree on this computer, so that no one launches over another's test.
 
-    python3 tools/camclaim.py                                       who has it
-    python3 tools/camclaim.py take "SESSION" "WHAT FOR" [MINUTES]   take or renew it (30 minutes if not said); exit 1 if another has it
-    python3 tools/camclaim.py done "SESSION"                        give it back; also ends its `ask`
-    python3 tools/camclaim.py wait "SESSION" "WHAT FOR" [MINUTES]   stand in the queue (`take` leaves it); again to change it, "" to leave
-    python3 tools/camclaim.py ask "SESSION" "STEP" ["STEP" ...]     what the owner has to do, one short step each; "" when it is done
+    python3 tools/camqueue/camqueue.py                                       who has it
+    python3 tools/camqueue/camqueue.py take "SESSION" "WHAT FOR" [MINUTES]   take or renew it (30 minutes if not said); exit 1 if another has it
+    python3 tools/camqueue/camqueue.py done "SESSION"                        give it back; also ends its `ask`
+    python3 tools/camqueue/camqueue.py wait "SESSION" "WHAT FOR" [MINUTES]   stand in the queue (`take` leaves it); again to change it, "" to leave
+    python3 tools/camqueue/camqueue.py ask "SESSION" "STEP" ["STEP" ...]     what the owner has to do, one short step each; "" when it is done
 
-The owner sees all this on a page, http://127.0.0.1:8212 (tools/campage.py), which this tool starts if it is not running: whatever needs the
+The owner sees all this on a page, http://127.0.0.1:8212 (page.py, beside this file), which this tool starts if it is not running: whatever needs the
 owner goes there with `ask`, as well as in the session's own chat, and is taken down as soon as it is done.
 
-SESSION is the name other sessions can write to. tools/ramlaunch.py takes the claim by itself (--who, --what) and refuses to launch over
-another's. A claim ends by itself after its minutes. The files are run/camera-claim.json and run/camera-board.json (queue and
+For agents that work on the camera at the same time. No other tool knows of it: take the camera before the first USB contact, and give it
+back after. SESSION is the name other sessions can write to. A turn ends by itself after its minutes. The files are run/camera-claim.json and run/camera-board.json (queue and
 requests) in the main folder, not in Git.
 """
 import fcntl, json, socket, subprocess, sys, time
 from pathlib import Path
 
 
-def claim_file():
+def turn_file():
     here = Path(__file__).resolve().parent
     common = subprocess.run(['git', '-C', here, 'rev-parse', '--path-format=absolute', '--git-common-dir'], capture_output=True, text=True, check=True).stdout.strip()
-    path = Path(common).parent / 'run' / 'camera-claim.json'
+    path = Path(common).parent / 'run' / 'camera-claim.json'      # its first name, kept: sessions in older checkouts read the same file
     path.parent.mkdir(exist_ok=True)
     return path
 
 
 def change(what):
-    """what(claim or None) -> (new claim, None to end it, or the same; result), with the file locked."""
-    with open(claim_file(), 'a+') as f:
+    """what(turn or None) -> (new turn, None to end it, or the same; result), with the file locked."""
+    with open(turn_file(), 'a+') as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         f.seek(0)
         try:
@@ -46,7 +46,7 @@ def change(what):
 
 def board(what=None):
     """The queue and the requests to the owner: {'queue': [{who, what, minutes, since}], 'asks': [{who, steps, since}]}, changed by what(board)."""
-    with open(claim_file().with_name('camera-board.json'), 'a+') as f:
+    with open(turn_file().with_name('camera-board.json'), 'a+') as f:
         fcntl.flock(f, fcntl.LOCK_EX)
         f.seek(0)
         try:
@@ -82,12 +82,12 @@ def show_page():
         s.settimeout(0.3)
         if s.connect_ex(('127.0.0.1', PORT)) == 0:
             return
-    subprocess.Popen([sys.executable, Path(__file__).resolve().with_name('campage.py')], cwd='/', start_new_session=True,
+    subprocess.Popen([sys.executable, Path(__file__).resolve().with_name('page.py')], cwd='/', start_new_session=True,
                      stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 
 
-def text(claim):
-    return f'{claim["who"]}, for: {claim["what"]}, until {time.strftime("%H:%M", time.localtime(claim["until"]))}'
+def text(turn):
+    return f'{turn["who"]}, for: {turn["what"]}, until {time.strftime("%H:%M", time.localtime(turn["until"]))}'
 
 
 def holder():
@@ -95,7 +95,7 @@ def holder():
 
 
 def take(who, what, minutes=30):
-    """None if it is ours now, otherwise the other's claim."""
+    """None if it is ours now, otherwise the other's turn."""
     def f(old):
         if old and old['who'] != who:
             return old, old

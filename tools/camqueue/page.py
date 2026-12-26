@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
 """The owner's page about the camera: who has it, for what, who waits, and what the owner has to do. http://127.0.0.1:8212
 
-    python3 tools/campage.py          serve it (tools/camclaim.py starts it by itself)
-    python3 tools/campage.py --stop   stop it
+    python3 tools/camqueue/page.py          serve it (camqueue.py starts it by itself)
+    python3 tools/camqueue/page.py --stop   stop it
 
-It only reads what tools/camclaim.py writes, and which camera USB shows. The page follows by itself, changes of this file included.
+It only reads what camqueue.py writes, and which camera USB shows. The page follows by itself, changes of this file included.
 """
 import json, os, re, signal, subprocess, sys, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
-import camclaim
+import camqueue
 
 ME = Path(__file__).resolve()
-CLAIM = camclaim.claim_file()
+TURN = camqueue.turn_file()
 VERSION = str(ME.stat().st_mtime_ns)
 USB = (('BLDR', 'Connected: a program is being loaded'), ('SDK Mass Storage', 'Connected: our program, as a USB disk'),
        ('Camera card', 'Connected: our program, as a USB disk'), ('SDK Camera', 'Connected: our program, as a webcam'),
@@ -36,22 +36,22 @@ def usb():
 
 def read(name, empty):
     try:
-        return json.loads(CLAIM.with_name(name).read_text())
+        return json.loads(TURN.with_name(name).read_text())
     except (OSError, ValueError):
         return empty
 
 
 def state():
-    claim = read('camera-claim.json', None)
-    if claim and claim['until'] < time.time():
-        claim = None
+    turn = read(TURN.name, None)
+    if turn and turn['until'] < time.time():
+        turn = None
     # what the session that has the camera wants shown about its test: a piece of HTML it writes to run/camera-detail.html
     try:
-        detail = CLAIM.with_name('camera-detail.html')
-        detail = detail.read_text() if claim and time.time() - detail.stat().st_mtime < 3600 else ''
+        detail = TURN.with_name('camera-detail.html')
+        detail = detail.read_text() if turn and time.time() - detail.stat().st_mtime < 3600 else ''
     except OSError:
         detail = ''
-    return {'version': VERSION, 'now': time.time(), 'claim': claim, 'usb': usb(), 'detail': detail} | read('camera-board.json', {'queue': [], 'asks': []})
+    return {'version': VERSION, 'now': time.time(), 'turn': turn, 'usb': usb(), 'detail': detail} | read('camera-board.json', {'queue': [], 'asks': []})
 
 
 PAGE = r'''<!DOCTYPE html>
@@ -74,7 +74,7 @@ section { margin-bottom: 28px } .who { font-weight: 600; font-size: 18px } .soft
 #queue { padding-left: 1.4em } #queue li { margin-top: 6px }
 </style></head><body>
 <div id="you" role="status"><h1></h1><div id="asks"></div></div>
-<section><h2>Using the camera</h2><div id="claim"></div></section>
+<section><h2>Using the camera</h2><div id="turn"></div></section>
 <section id="later"><h2>Later, not now: when these sessions have the camera</h2><div id="lasks"></div></section>
 <section id="waiting"><h2>Waiting for it</h2><ol id="queue"></ol></section>
 <section><h2>USB</h2><div id="usb"></div></section>
@@ -87,7 +87,7 @@ const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', 
 let version, last, shown = '';
 function draw(s) {
   // while a session has the camera, only its own steps are for now
-  const mine = a => !s.claim || a.who === s.claim.who, now = s.asks.filter(mine), later = s.asks.filter(a => !mine(a));
+  const mine = a => !s.turn || a.who === s.turn.who, now = s.asks.filter(mine), later = s.asks.filter(a => !mine(a));
   const calls = now.length;
   document.title = calls ? '\u25cf Your turn - Camera' : 'Camera';
   $('you').className = calls ? 'call' : '';
@@ -102,8 +102,8 @@ function draw(s) {
   $('asks').replaceChildren(...now.map(asked));
   $('later').hidden = !later.length;
   $('lasks').replaceChildren(...later.map(asked));
-  $('claim').replaceChildren(...(s.claim ? [el('div', s.claim.who, 'who'), el('div', s.claim.what),
-    el('div', `Until ${clock(s.claim.until)} at the latest, ${minutes(s.claim.until - s.now)} from now`, 'soft')] : [el('div', 'Nobody: it is free', 'who')]));
+  $('turn').replaceChildren(...(s.turn ? [el('div', s.turn.who, 'who'), el('div', s.turn.what),
+    el('div', `Until ${clock(s.turn.until)} at the latest, ${minutes(s.turn.until - s.now)} from now`, 'soft')] : [el('div', 'Nobody: it is free', 'who')]));
   $('more').hidden = !s.detail;
   if (s.detail !== shown) $('detail').innerHTML = shown = s.detail;
   $('waiting').hidden = !s.queue.length;
@@ -117,7 +117,7 @@ async function turn() {
     const s = await (await fetch('state', { cache: 'no-store' })).json();
     if (version && s.version !== version) return location.reload();
     version = s.version;
-    const key = JSON.stringify([s.claim, s.queue, s.asks, s.usb, s.detail, Math.floor(s.now / 15)]);
+    const key = JSON.stringify([s.turn, s.queue, s.asks, s.usb, s.detail, Math.floor(s.now / 15)]);
     if (key !== last) draw(s);
     last = key;
   } catch {
@@ -134,7 +134,7 @@ turn();
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         kind, body = {'/': ('text/html; charset=utf-8', lambda: PAGE), '/state': ('application/json', lambda: json.dumps(state())),
-                      '/pid': ('text/plain', lambda: f'campage {os.getpid()}')}.get(self.path.split('?')[0], (None, None))
+                      '/pid': ('text/plain', lambda: f'camqueue {os.getpid()}')}.get(self.path.split('?')[0], (None, None))
         if not kind:
             return self.send_error(404)
         data = body().encode()
@@ -167,18 +167,18 @@ def main():
     if sys.argv[1:] == ['--stop']:
         from urllib.request import urlopen
         try:
-            told = re.fullmatch(r'campage (\d+)', urlopen(f'http://127.0.0.1:{camclaim.PORT}/pid', timeout=2).read().decode())
+            told = re.fullmatch(r'\w+ (\d+)', urlopen(f'http://127.0.0.1:{camqueue.PORT}/pid', timeout=2).read().decode())
         except OSError:
             sys.exit('not running')
         os.kill(int(told[1]), signal.SIGTERM)
         return
     ThreadingHTTPServer.allow_reuse_address = True
     try:
-        server = ThreadingHTTPServer(('127.0.0.1', camclaim.PORT), Handler)
+        server = ThreadingHTTPServer(('127.0.0.1', camqueue.PORT), Handler)
     except OSError as e:
-        sys.exit(f'port {camclaim.PORT}: {e}')
+        sys.exit(f'port {camqueue.PORT}: {e}')
     threading.Thread(target=follow, daemon=True).start()
-    print(f'http://127.0.0.1:{camclaim.PORT}')
+    print(f'http://127.0.0.1:{camqueue.PORT}')
     server.serve_forever()
 
 

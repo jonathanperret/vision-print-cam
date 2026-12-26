@@ -18,13 +18,13 @@ day, go in [docs/history](docs/history/README.md), in the file named after the f
   program the file in its place, with no check (`re/stock-updater.md`).
 - **Launching on the camera** (`cargo vpc launch`) and unmounting its card first: no need to ask while the owner's broker (`cargo vpc broker`) is
   running (owner). If it is not running, ask. This covers RAM launches only, never a flash write.
-- **One session at a time has the camera** (several work here at once). Before any USB contact with it, the disk of its card included, run `python3 tools/camclaim.py`: if another
-  session has it, write to that session and wait; never launch over it. `cargo vpc launch` takes the claim itself (`--who "SESSION" --what "WHAT FOR"`) and refuses otherwise. Renew it while the
-  owner is still testing (`camclaim.py take`), and give it back as soon as you are done (`camclaim.py done "SESSION"`). What the owner says goes first.
-  If another has it, stand in the queue (`camclaim.py wait "SESSION" "WHAT FOR" [MINUTES]`), and when you give it back write to the next one.
+- **One session at a time has the camera** (several work here at once). Before any USB contact with it, the disk of its card included, run `python3 tools/camqueue/camqueue.py`: if another
+  session has it, write to that session and wait; never launch over it. Take it yourself (`camqueue.py take "SESSION" "WHAT FOR" [MINUTES]`): **no other tool knows of the queue, none checks it** (owner). Renew it while the
+  owner is still testing (`camqueue.py take`), and give it back as soon as you are done (`camqueue.py done "SESSION"`). What the owner says goes first.
+  If another has it, stand in the queue (`camqueue.py wait "SESSION" "WHAT FOR" [MINUTES]`), and when you give it back write to the next one.
   Be ready when your turn comes (owner): programs built and passed in the emulator, commands in a script, the owner's steps written. Camera time is for the camera:
   give it back if something has to be changed or rebuilt meanwhile.
-- **Whatever needs the owner goes on their page** (http://127.0.0.1:8212, owner's request): `camclaim.py ask "SESSION" "STEP" ["STEP" ...]`, short steps in
+- **Whatever needs the owner goes on their page** (http://127.0.0.1:8212, owner's request): `camqueue.py ask "SESSION" "STEP" ["STEP" ...]`, short steps in
   plain words, as well as in your own chat; `ask "SESSION" ""` as soon as it is done. Do not leave a request there that no longer holds.
 - **Take pins and timings from this camera's own firmware**, not from the other boards. Do not launch
   the Vision or Silvergear builds on it "to see": this board has a print head and a motor, and a wrong
@@ -103,13 +103,13 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
 
 1. The owner starts the root broker once per work session: `cargo vpc broker` (asks for sudo). The other tools then run
    without sudo. It passes any SCSI command to those USB ids; it does not protect the flash.
-2. Unmount the card, then `cargo vpc launch DIR/build/NAME.elf --who "SESSION" --what "WHAT FOR"` (`--dry-run` opens no USB).
+2. Unmount the card, then `cargo vpc launch DIR/build/NAME.elf` (`--dry-run` opens no USB).
    It uploads what is in the file and starts it, nothing else.
    It works from stock mode, from a running image of ours, or from the loader.
 3. `cargo vpc apxd`: `info`, `logs`, `follow`, `keys [seconds]`, `read ADDR LENGTH [FILE]` (memory, hex), `reboot`.
    In Python only, `.venv/bin/python tools/apxd.py`: `call ADDR|FILE [VALUE...]` (runs a routine in the middle of any program of ours, one sent along
    included, and prints its r11; a program that hangs does not answer).
-   `tools/camtest.py --who SESSION stay`: restarts the camera into the application's menu, not into `APPS/autostart.elf`.
+   `tools/camtest.py stay`: restarts the camera into the application's menu, not into `APPS/autostart.elf`.
 
 Do not ask the loader for a USB string it lacks (string 3 passes its check but has no entry in its table: `docs/hardware/soc/bootrom.md`). The broker's `seen` does not
 find a running image of ours (unexplained). USB trouble: end of [CAMERA-TESTS.md](CAMERA-TESTS.md).
@@ -147,11 +147,11 @@ What ran on the real camera, when and with which build: [docs/history](docs/hist
 |---|---|
 | `CAMERA-TESTS.md` | Tests to run on the camera, their precautions, and what to do when something goes wrong |
 | `docs/history/` | What was tried, measured and decided, by folder; `AGENTS-2026-12-26.md` and `HISTORY.md` there are longer, older versions of this file; `rust/` the study of Rust on this CPU. Not instructions |
-| **Host tools** `tools/` | `program_file.py` makes and shows program files, and puts in their picture for the launcher (`thumbnail.png` in the program's folder); `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camtest.py` runs a test on it from the computer (keys, log, pictures of the screen; any program of ours); `campage.py` the owner's page (the session that has the camera can show its test in detail there: HTML in `run/camera-detail.html`); `gaugetest.py` presses keys over USB, by changing the key table in the program's RAM, and measures the POWER gauge, nobody at the camera; `camput.py` puts files on the card of a camera that stays plugged in, while a program that offers it runs (`camera-app`); `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`) |
+| **Host tools** `tools/` | `program_file.py` makes and shows program files, and puts in their picture for the launcher (`thumbnail.png` in the program's folder); `camusb.py` USB layer and broker; `ramlaunch.py` RAM launcher; `apxd.py` talks to a running image; `camtest.py` runs a test on it from the computer (keys, log, pictures of the screen; any program of ours); `camqueue/` the queue for the camera, for agents that share it, apart from all the other tools: `camqueue.py`, and `page.py`, the owner's page (the session that has the camera can show its test in detail there: HTML in `run/camera-detail.html`); `gaugetest.py` presses keys over USB, by changing the key table in the program's RAM, and measures the POWER gauge, nobody at the camera; `camput.py` puts files on the card of a camera that stays plugged in, while a program that offers it runs (`camera-app`); `camdump.py` read-only dump (its reader, third-party, in `flash-reader/`) |
 | `emu/` | The emulator, native and in a web page. `vpcemu FILE.elf` for our programs; with no program it boots the flash, the stock firmware by default. No special cases for one program (owner). Its README lists the options, and what is measured, inferred or **invented** |
 | `rust-sdk/jt5295/` | The drivers and the start-up code, one file for each peripheral; `examples/` tries each alone (emulator only) |
 | `rust-sdk/fat/` | FAT12/16/32 and exFAT: read, write, format. Tested on the computer against a model, damaged volumes, power cuts and macOS's own tools; on the camera with FAT32 only |
-| `tools/vpc/`, `tools/usb/` | `cargo vpc`; the USB tools in Rust (`launch`, `broker`, `apxd`, `camdump`, `claim`), the ones to use. In Python only: `apxd.py call`, and the queue and the owner's page of `camclaim.py` (both see the same claim) |
+| `tools/vpc/`, `tools/usb/` | `cargo vpc`; the USB tools in Rust (`launch`, `broker`, `apxd`, `camdump`), the ones to use. In Python only: `apxd.py call` |
 | `dumps/` | `stock-flash.bin` (the restore image, sha256 `10a80f9b…987c`; original in `~/Backups/print-camera-211646/`) and `bootrom.bin` |
 | **Rust** `rust-sdk/` | The drivers, libraries and programs. How Rust is compiled for this CPU: `tools/vpc/README.md` |
 | `rust-sdk/apx/` | Our Rust library, on `jt5295` and `fat`: screen, keys (several at once: `multikeys`), sensors, printer, card, flash (read only), USB disk and webcam, JPEG both ways (`jpeg`), the microphone (`mic`) and AVI video (`avi`: recorder and player); tested by `media` in `devices`. Sensors: feature `camera` (`sensor` for a program with its own buffers). Printer: `printhead.rs`, feature `printer`. `apx.ld`: the one linker script of all the programs but the launcher (memory map at its top); `tools/`: checks of what is printed |
