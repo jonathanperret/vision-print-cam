@@ -95,7 +95,7 @@ So a full frame fits in each refresh, with some 7 ms to spare.
 
 A landscape picture of 320 x 240 as one reads it, the simple way (`0x36` = `a0`). The picture is NV21 in the PSRAM: 320 x 240 bytes of brightness at an address L, 320 x 120 bytes of colour at an address C (V, U, V, U…; all `0x80` is
 grey), both multiples of 32, written back from the data cache if it is on. Each step is M or F on its own page. **The sequence as a whole, written from these pages alone, was run in an emulator only**: it gave the
-picture, upright and whole, and a black screen without step 7. The emulator's panel does not need the maker's settings of step 3, so those were not put to the test there.
+picture, upright and whole, and a black screen without step 7. [The program below](#the-program) does all of it and can be built as it stands.
 
 1. The chip's side: steps 1 to 7 of [soc/display.md, "Set-up"](../soc/display.md#set-up).
 2. The reset line: high 50 ms, low 100 ms, high 50 ms ([Set-up](#set-up) below, step 1).
@@ -127,6 +127,422 @@ picture, upright and whole, and a black screen without step 7. The emulator's pa
 
 For the next picture: steps 4 to 6 again. The waits of steps 2 and 3 add up to 410 ms: feed the watchdog on the way. The same picture in the panel's own order, free of tearing, with `0x36` = `0x00`:
 [soc/display.md, "A landscape picture in the panel's order"](../soc/display.md#a-landscape-picture-in-the-panels-order), which changes steps 3, 4 and 6 only (also run in the emulator: the same picture).
+
+### The program
+
+All of the above as one program in assembler, to build, see working and then change. It is entered as a program loaded over USB is ([soc/programs.md](../soc/programs.md#1-over-usb-by-the-bootroms-loader)): at 96 MHz, with the
+PSRAM running. It draws its picture itself and ends in a loop that feeds the watchdog.
+
+**What shows**: eight upright bars of equal width, from left to right **white, yellow, cyan, green, magenta, red, blue, black**, and a small **black square in the top left corner**, on the white bar. The square at
+the top right or at the bottom, or the bars lying down: the order (`0x36`) or the window (`2a`, `2b`) is wrong. Colours swapped (blue for red): V and U are swapped. Only grey bars: the colour plane or `0xc81c`.
+
+```
+# A picture on the screen of the camera 211646: eight colour bars and a black square at the top left.
+# For a start over USB, at 96 MHz, with the PSRAM running. Code at 0x02000000, bytes at 0x02008000,
+# picture at 0x02100000 (brightness) and 0x02200000 (colour). Uses r3 to r8 freely, r9 for calls.
+    .nodelay
+    .equ LUMA,   0x02100000
+    .equ CHROMA, 0x02200000
+
+    .macro li reg, value                    # a 32-bit constant
+    l.movhi \reg, ((\value) >> 16) & 0xffff
+    l.ori   \reg, \reg, (\value) & 0xffff
+    .endm
+    .macro la reg, label                    # the address of a label
+    l.movhi \reg, hi(\label)
+    l.ori   \reg, \reg, lo(\label)
+    .endm
+    .macro wr number, value                 # register = value
+    li      r3, \value
+    l.mtspr r0, r3, \number
+    .endm
+    .macro setb number, mask                # set bits of a register
+    l.mfspr r3, r0, \number
+    li      r4, \mask
+    l.or    r3, r3, r4
+    l.mtspr r0, r3, \number
+    .endm
+    .macro clrb number, mask                # clear bits of a register
+    l.mfspr r3, r0, \number
+    li      r4, ~(\mask)
+    l.and   r3, r3, r4
+    l.mtspr r0, r3, \number
+    .endm
+    .macro zero first, last                 # registers first, first + 4, ... last = 0
+    li      r5, \first
+    li      r4, \last                      # in a register: the 16 bits of l.sfleui are sign-extended
+1:  l.mtspr r5, r0, 0
+    l.addi  r5, r5, 4
+    l.sfleu r5, r4
+    l.bf    1b
+    .endm
+    .macro wait ms
+    l.addi  r3, r0, \ms
+    l.jal   delay
+    .endm
+
+    .section .text
+    .global _start
+_start:
+# soc/overview.md, "What a program needs": r0, stack, interrupts off, watchdog
+    l.movhi r0, 0
+    l.movhi r1, 0x0240                      # stack: the top of the PSRAM
+    clrb    0x0018, 6
+    wr      0x880c, 0x50005
+# camera/board.md, "What must not be done": PA9 low, an output, before any other pin
+    clrb    0x8000, 0x200                   # soc/gpio.md, "A pin of the program's": the level first
+    setb    0x8380, 0x200
+    clrb    0x8100, 0x200
+    clrb    0x8140, 0x200
+    clrb    0x8040, 0x200                   # output
+    clrb    0x81c0, 0x200
+    clrb    0x8200, 0x200
+
+# The picture, NV21 (soc/display.md, "From picture to panel"): 320 x 240 bytes of brightness, then for
+# each 2 x 2 pixels a byte V and a byte U. Eight bars of 40 pixels, their Y, V, U in the table `bars`.
+    li      r5, LUMA
+    l.addi  r6, r0, 240                     # lines
+luma_line:
+    la      r7, bars
+luma_bar:
+    l.lbz   r3, 0(r7)                       # Y of this bar
+    l.addi  r8, r0, 40
+luma_pixel:
+    l.sb    0(r5), r3
+    l.addi  r5, r5, 1
+    l.addi  r8, r8, -1
+    l.sfnei r8, 0
+    l.bf    luma_pixel
+    l.addi  r7, r7, 3
+    l.lbz   r3, 0(r7)
+    l.sfnei r3, 0                           # Y = 0 ends the table
+    l.bf    luma_bar
+    l.addi  r6, r6, -1
+    l.sfnei r6, 0
+    l.bf    luma_line
+
+    li      r5, CHROMA
+    l.addi  r6, r0, 120                     # lines of colour
+chroma_line:
+    la      r7, bars
+chroma_bar:
+    l.lbz   r3, 1(r7)                       # V
+    l.lbz   r4, 2(r7)                       # U
+    l.addi  r8, r0, 20
+chroma_pair:
+    l.sb    0(r5), r3
+    l.sb    1(r5), r4
+    l.addi  r5, r5, 2
+    l.addi  r8, r8, -1
+    l.sfnei r8, 0
+    l.bf    chroma_pair
+    l.addi  r7, r7, 3
+    l.lbz   r3, 0(r7)
+    l.sfnei r3, 0
+    l.bf    chroma_bar
+    l.addi  r6, r6, -1
+    l.sfnei r6, 0
+    l.bf    chroma_line
+
+    li      r5, LUMA                        # the mark: 20 x 20 black at the top left, on the white bar
+    l.addi  r6, r0, 20
+mark_line:
+    l.addi  r8, r0, 0
+mark_pixel:
+    l.add   r4, r5, r8
+    l.addi  r3, r0, 16
+    l.sb    0(r4), r3
+    l.addi  r8, r8, 1
+    l.sfnei r8, 20
+    l.bf    mark_pixel
+    l.addi  r5, r5, 320
+    l.addi  r6, r6, -1
+    l.sfnei r6, 0
+    l.bf    mark_line
+# The caches are off when a program is entered. With the data cache on, write the two planes back here.
+
+# soc/display.md, "Set-up", steps 1 to 7: the chip's side
+    clrb    0x8840, 0x02000080              # 1: clock gates 25 and 7
+    clrb    0x8348, 0x3c0                   # 2: pin mux, bits 9:6 = 13
+    setb    0x8348, 13 << 6
+    setb    0x8388, 0x1fe0                  #    PC5-PC12: in use, outputs, the peripheral's
+    clrb    0x8048, 0x1fe0
+    setb    0x8108, 0x1fe0
+    setb    0x8390, 0x1e                    #    PE1-PE4: in use; PE1, PE2, PE4 outputs, PE3 an input
+    clrb    0x8050, 0x16
+    setb    0x8050, 0x08
+    setb    0x8110, 0x1e
+    wr      0xa804, 0x00809f00              # 3
+    wr      0xa808, 6
+    wr      0xa80c, 0x44
+    wr      0xa810, 0x090000ff
+    wr      0x887c, 0x28
+    zero    0xa814, 0xa838                  # 4
+    wr      0xa860, 0
+    wr      0xa864, 0
+    wr      0xc804, 0xf                     # 5
+    wr      0xc808, 0
+    wr      0xc80c, 0
+    wr      0xc814, 0
+    wr      0xc81c, 0x707
+    wr      0xc824, 0
+    wr      0xc838, 0x4000
+    zero    0xc83c, 0xc878
+    li      r5, 0xc880                      # 6: the 40 filter words
+    li      r4, 0xc91c
+    la      r6, filter
+filter_word:
+    l.lwz   r3, 0(r6)
+    l.mtspr r5, r3, 0
+    l.addi  r6, r6, 4
+    l.addi  r5, r5, 4
+    l.sfleu r5, r4
+    l.bf    filter_word
+    wr      0xa800, 0x11                    # 7
+
+# camera/screen.md, "Set-up", step 1: the reset line, high 50 ms, low 100 ms, high 50 ms
+    l.jal   reset_high
+    wait    50
+    clrb    0x886c, 0x400                   # low
+    setb    0x8874, 0x100
+    wait    100
+    l.jal   reset_high
+    wait    50
+
+# camera/screen.md, "Set-up", step 2 and "A picture from start to end", steps 3 and 4: the commands,
+# from the table `panel`: number of data bytes, 10 ms to wait afterwards, command, data. ff ends it.
+    la      r7, panel
+command:
+    l.lbz   r6, 0(r7)                       # data bytes
+    l.sfeqi r6, 0xff
+    l.bf    commands_done
+    l.lbz   r3, 2(r7)
+    l.jal   panel_command
+    l.addi  r8, r7, 3
+data:
+    l.sfeqi r6, 0
+    l.bf    data_done
+    l.lbz   r3, 0(r8)
+    l.jal   panel_data
+    l.addi  r8, r8, 1
+    l.addi  r6, r6, -1
+    l.j     data
+data_done:
+    l.lbz   r3, 1(r7)                       # the wait, in 10 ms
+    l.muli  r3, r3, 10
+    l.jal   delay
+    l.or    r7, r8, r0
+    l.j     command
+commands_done:
+# "write memory" (2c) was the last command. PE2 high, and it stays high (soc/display.md, "From picture to panel", step 2)
+    l.jal   pe2_high
+
+# soc/display.md, "From picture to panel", steps 3 to 10: the frame, 320 x 240 as it is in memory
+    wr      0xa800, 0                       # 3
+    wr      0xc800, 0
+    wr      0xa804, 0x00809f00
+    wr      0xc80c, 0
+    wr      0xc810, 0x00ef013f              # 4: (240 - 1) << 16, 320 - 1
+    wr      0xc820, 0x00ef013f
+    wr      0xc828, LUMA
+    wr      0xc830, CHROMA
+    wr      0xc82c, 80                      #    320 bytes a line / 4
+    wr      0xc834, 80
+    wr      0xc920, 0x10000                 # 5: scaler, 1 to 1
+    wr      0xc924, 0x10000
+    wr      0xc928, 0x00ef013f
+    wr      0xc92c, 0x00ef013f
+    wr      0xc818, 0x52081                 # 6
+    wr      0xa840, 320                     # 7
+    wr      0xa844, 240
+    wr      0xa848, 319
+    wr      0xa84c, 239
+    wr      0xa854, 2 * 320 * 240 - 1
+    wr      0xa85c, 0x02100008
+    wr      0xa868, 0
+    wr      0xa86c, 0
+    wr      0xa800, 0x11                    # 8: it goes
+    wr      0xc800, 3
+    wr      0xa800, 0x13
+    li      r4, 0x80000008                  # 9: bits 31 and 3 of 0xa804, then bit 0 of 0xc80c
+frame_sent:
+    l.mfspr r3, r0, 0xa804
+    l.and   r3, r3, r4
+    l.sfne  r3, r4
+    l.bf    frame_sent
+frame_made:
+    l.mfspr r3, r0, 0xc80c
+    l.andi  r3, r3, 1
+    l.sfeqi r3, 0
+    l.bf    frame_made
+    wr      0xc80c, 0                       # 10
+    wr      0xa804, 0x00800800
+
+# camera/screen.md, "Backlight", by camera/power.md, "The bus": bit 6 of the PMIC's register 0x54
+    clrb    0x8840, 0x00020000              # the bus's clock gate, bit 17
+    setb    0x88e0, 0x40
+    setb    0x88e0, 0x140                   # selected
+    l.addi  r3, r0, 0x54                    # read register 0x54
+    l.jal   pmic_byte
+    l.addi  r3, r0, 0
+    l.jal   pmic_byte
+    l.ori   r6, r3, 0x40                    # what was read, with bit 6
+    clrb    0x88e0, 0x100                   # done
+    setb    0x88e0, 0x140
+    l.addi  r3, r0, 0x55                    # write register 0x54
+    l.jal   pmic_byte
+    l.or    r3, r6, r0
+    l.jal   pmic_byte
+    clrb    0x88e0, 0x100
+
+forever:                                    # the panel keeps the picture; the watchdog goes on
+    wait    500
+    l.j     forever
+
+# r3 milliseconds at 96 MHz: 16000 turns of 6 cycles each. Feeds the watchdog every millisecond.
+delay:
+    l.sfeqi r3, 0
+    l.bf    delay_done
+    l.movhi r4, 0x0005
+    l.ori   r4, r4, 0x0005
+    l.mtspr r0, r4, 0x880c
+    l.addi  r4, r0, 16000
+delay_turn:
+    l.addi  r4, r4, -1
+    l.sfnei r4, 0
+    l.bf    delay_turn
+    l.addi  r3, r3, -1
+    l.j     delay
+delay_done:
+    l.jr    r9
+
+# camera/screen.md, "Set-up", step 1: the reset line high, three writes
+reset_high:
+    setb    0x886c, 3
+    clrb    0x8874, 0x100
+    clrb    0x886c, 0x38000400
+    setb    0x886c, 0x10000400
+    l.jr    r9
+
+# soc/display.md, "Single bytes": the byte in r3 to the panel, as a command (PE2 low) or as data (PE2 high)
+panel_command:
+    l.mfspr r4, r0, 0x8010
+    l.addi  r5, r0, -5                      # the mask fffffffb
+    l.and   r4, r4, r5
+    l.j     panel_byte
+panel_data:
+    l.mfspr r4, r0, 0x8010
+    l.ori   r4, r4, 4
+panel_byte:
+    l.mtspr r0, r4, 0x8010
+    l.addi  r4, r0, 200                     # let PE2 settle: 200 l.nop
+1:  l.nop
+    l.addi  r4, r4, -1
+    l.sfnei r4, 0
+    l.bf    1b
+    l.mtspr r0, r3, 0xa858
+2:  l.mfspr r4, r0, 0xa804                  # wait for bit 31
+    l.sfgesi r4, 0
+    l.bf    2b
+    l.jr    r9
+pe2_high:
+    l.mfspr r4, r0, 0x8010
+    l.ori   r4, r4, 4
+    l.mtspr r0, r4, 0x8010
+    l.addi  r4, r0, 200
+1:  l.nop
+    l.addi  r4, r4, -1
+    l.sfnei r4, 0
+    l.bf    1b
+    l.jr    r9
+
+# camera/power.md, "The bus", step 2: sends r3, gives the answer in r3
+pmic_byte:
+    l.mtspr r0, r3, 0x88ec
+1:  l.mfspr r3, r0, 0x88e0                  # until bit 3 is 0
+    l.andi  r3, r3, 8
+    l.sfnei r3, 0
+    l.bf    1b
+    l.mfspr r3, r0, 0x88ec
+    l.jr    r9
+
+# soc/display.md, "Set-up": the 40 filter words. Words may stand in .text: they are turned round with it.
+filter:
+    .rept 8
+    .word 0x40000000, 0x00000000
+    .endr
+    .word 0x00004000, 0xff083efb, 0xfc123af8, 0xfa1e31f7, 0xf82729f8, 0xf7311efa, 0xf83a12fc, 0xfb3e08ff
+    .rept 8
+    .word 0x40000000, 0x00000000
+    .endr
+
+    .section .bytes, "a"                    # bytes as they are
+bars:                                       # Y, V, U
+    .byte 235, 128, 128                     # white
+    .byte 210, 146,  16                     # yellow
+    .byte 170,  16, 166                     # cyan
+    .byte 145,  34,  54                     # green
+    .byte 106, 222, 202                     # magenta
+    .byte  81, 240,  90                     # red
+    .byte  41, 110, 240                     # blue
+    .byte  16, 128, 128                     # black
+    .byte 0
+panel:                                      # camera/screen.md, "Set-up": the maker's settings
+    .byte 2, 0, 0xfd, 0x06, 0x08
+    .byte 2, 0, 0x61, 0x07, 0x04
+    .byte 3, 0, 0x62, 0x00, 0x04, 0x40
+    .byte 3, 0, 0x65, 0x08, 0x10, 0x21
+    .byte 3, 0, 0x66, 0x08, 0x10, 0x21
+    .byte 2, 0, 0x67, 0x21, 0x40
+    .byte 4, 0, 0x68, 0x9f, 0x30, 0x2a, 0x21
+    .byte 3, 0, 0xb1, 0x0f, 0x02, 0x04
+    .byte 1, 0, 0xb4, 0x01
+    .byte 4, 0, 0xb5, 0x02, 0x02, 0x0a, 0x14
+    .byte 5, 0, 0xb6, 0x44, 0x00, 0x9f, 0x00, 0x02
+    .byte 2, 0, 0xe6, 0x00, 0xff
+    .byte 6, 0, 0xe7, 0x01, 0x04, 0x03, 0x03, 0x00, 0x12
+    .byte 3, 0, 0xe8, 0x00, 0x50, 0x00
+    .byte 1, 0, 0xec, 0x52
+    .byte 1, 0, 0xdf, 0x11
+    .byte 8, 0, 0xe0, 0x04, 0x05, 0x0c, 0x0f, 0x0e, 0x10, 0x0f, 0x16
+    .byte 8, 0, 0xe3, 0x16, 0x10, 0x10, 0x0d, 0x0e, 0x09, 0x04, 0x05
+    .byte 2, 0, 0xe1, 0x2f, 0x76
+    .byte 2, 0, 0xe4, 0x75, 0x2f
+    .byte 6, 0, 0xe2, 0x26, 0x1f, 0x23, 0x36, 0x38, 0x3f
+    .byte 6, 0, 0xe5, 0x3f, 0x3a, 0x36, 0x20, 0x27, 0x26
+    .byte 2, 0, 0xf6, 0x01, 0x30
+    .byte 3, 0, 0xf1, 0x01, 0x01, 0x02
+    .byte 2, 0, 0xfd, 0xfa, 0xfc
+    .byte 1, 0, 0x3a, 0x55                  # RGB565
+    .byte 1, 0, 0x35, 0x00                  # TE line on
+    .byte 1, 0, 0x36, 0xa0                  # landscape, as one reads
+    .byte 0, 20, 0x11                       # out of sleep, then 200 ms
+    .byte 0, 0, 0x20                        # not inverted
+    .byte 0, 1, 0x29                        # on, then 10 ms
+    .byte 4, 0, 0x2a, 0x00, 0x00, 0x01, 0x3f    # columns 0 to 319
+    .byte 4, 0, 0x2b, 0x00, 0x00, 0x00, 0xef    # lines 0 to 239
+    .byte 0, 0, 0x2c                        # write memory: the last command
+    .byte 0xff
+```
+
+Built as [soc/programs.md](../soc/programs.md#building-code-for-this-cpu) says, the code to `0x02000000`, the bytes to `0x02008000`, entry `0x02000000`:
+
+```
+or1k-elf-as -o picture.o picture.S
+or1k-elf-ld -Ttext=0x02000000 --section-start=.bytes=0x02008000 -o picture.elf picture.o
+or1k-elf-objcopy -O binary -j .text  --reverse-bytes=4 picture.elf code.bin     # 2012 bytes, to 0x02000000
+or1k-elf-objcopy -O binary -j .bytes                   picture.elf bytes.bin    # 223 bytes, to 0x02008000
+```
+
+**What was verified, and what was not.** Built with these commands (binutils 2.42) and run in an emulator of this camera, started as the loader starts a program, from the two files and also packed as
+[a program file](../soc/programs.md#a-file-for-a-program): the picture described above came, 0.44 s after the entry, and the emulator's log had no complaint. Its panel was reset by the program's reset line, and stayed black when the command `0x11` was left out of the table. **Not run on a camera.** What a camera needs and the emulator does not check:
+
+- **The waits.** The emulator's panel takes commands at once. The delay loop counts 16000 turns of 6 cycles for a millisecond ([soc/cpu.md](../soc/cpu.md#timing)), which is right at 96 MHz only, and was not compared with a clock.
+- **The maker's settings** (the commands from `fd` to the second `fd`): the emulator's panel shows the same picture without them.
+- **The PSRAM.** The program and its picture lie in it. On a camera whose flash holds nothing it is not running: [soc/programs.md](../soc/programs.md#1-over-usb-by-the-bootroms-loader).
+- **The caches.** The program leaves out step 2 of [soc/overview.md, "What a program needs"](../soc/overview.md#what-a-program-needs), as the first program does: loaded after another program, the instruction cache may
+  still hold that one's code.
+- **The supplies.** Started first after power-on, a program must also keep the camera on ([power.md](power.md#turning-on)); this one does not.
 
 ## Backlight
 

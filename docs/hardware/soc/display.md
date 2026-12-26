@@ -32,7 +32,7 @@ memory at the next command, whatever it is (G): a "display on" or any other comm
 Seen in an emulator only, which does what its author believed: with one command sent after "write memory" no pixel of the frame reached the panel's memory.
 
 **Nothing shows until the backlight is lit**, which is not this peripheral's work: on this camera a bit of the PMIC, [../camera/screen.md](../camera/screen.md#backlight). The whole way from a reset panel to a
-lit landscape picture, with every value: [../camera/screen.md](../camera/screen.md#a-picture-from-start-to-end).
+lit landscape picture, with every value: [../camera/screen.md](../camera/screen.md#a-picture-from-start-to-end), and as [a complete program in assembler](../camera/screen.md#the-program) that draws colour bars.
 
 A full frame takes **11.8 ms** at this camera's bus speed, from step 8 to step 9 (M: 386 to 388 steps of the 32768 Hz timer). Sent one after the other, 165 go out in 2 s, 12.1 ms each with the steps between two (M). The CPU is free meanwhile. **Bit 7 of `0xc818`, the scaler, is needed even at 1 to 1**: without it the rows come out scrambled (O, and kept).
 

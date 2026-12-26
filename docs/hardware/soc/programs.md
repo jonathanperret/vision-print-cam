@@ -37,6 +37,8 @@ text: .ascii "hello\n"
 - `l.ori` and `l.andi` take 16 bits, and **the assembler cuts a longer constant to its low 16 bits without a word**: `l.ori r3,r3,0x01000000` assembles as `l.ori r3,r3,0`. Build a 32-bit constant with `l.movhi` and
   `l.ori`, or with `hi()` and `lo()`, and set or clear a high bit through a second register.
 - `l.andi` extends its 16 bits with zeros, so it always clears the upper half of the register: to clear a bit and keep the rest, load the mask into a register and use `l.and`.
+- The 16 bits of a compare with a constant are **sign-extended, in the unsigned compares too** (G, and seen): `l.sfleui r5, 0xa838` compares with `ffffa838` and is always true. Use it for constants below `0x8000`;
+  for the others, which is every register's number from `0x8000` up, put the constant in a register and use `l.sfleu`.
 - `or1k-elf-ld -Ttext` reads its number as hexadecimal, with or without `0x`.
 
 ```
@@ -153,6 +155,9 @@ or1k-elf-objcopy -O binary -j .bytes                   first.elf bytes.bin    # 
 Built with these commands (binutils 2.42) and run in an emulator of this camera, started as the loader starts a program: the line came every 0.52 s, and with the feeding taken out of the loop the watchdog ended the
 program after 1.82 s. **Not run on a camera** (and nobody has read the UART's output on one: [uart.md](uart.md#on-this-camera)). What the emulator does not show: it does not look at the UART's divider, so a wrong one
 passes there.
+
+**A second program: a picture.** The same kind of program for the screen, with macros for the register writes, subroutines and tables, complete from the entry to a lit picture of colour bars:
+[../camera/screen.md, "The program"](../camera/screen.md#the-program). Built and run the same way.
 
 ## 1. Over USB, by the BootROM's loader
 

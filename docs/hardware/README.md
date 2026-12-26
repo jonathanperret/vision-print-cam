@@ -10,12 +10,13 @@ read in its firmware by the people of this project and of the ones it is built o
 **It stands on its own.** A page says what the hardware is and what to write to it, in which order, with the values: no program, library or firmware has to be read, called or
 kept in the flash to use it. The one thing taken as given is the BootROM, which is part of the chip.
 
-**To write a first program, read two pages before any other**, in this order:
+**To write a first program, read these before any other page**, in this order:
 
 1. [soc/overview.md, "What a program needs"](soc/overview.md#what-a-program-needs): the six things every program does first. Two of them stop a program that skips them: the watchdog is already running and restarts the chip
    after 1.8 s, and on this camera one pin must be put low before the others are touched.
 2. [soc/programs.md](soc/programs.md): the assembler to install, [a first program](soc/programs.md#a-first-program) to paste, and how to get it into the camera. A program loaded over USB runs at **96 MHz**, not at
    the 144 MHz of the camera in use: every divider depends on it.
+3. [camera/screen.md, "The program"](camera/screen.md#the-program): a second complete program, which puts a picture on the screen. A known-good base for anything that draws.
 
 Then the page of the part wanted, from the lists below, and [what must not be done](camera/board.md#what-must-not-be-done) before anything is tried on a camera.
 
