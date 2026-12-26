@@ -1,23 +1,23 @@
 # Sensor input
 
-The block at `0xb000`–`0xb1e8` takes the 8-bit bus of an image sensor and writes pictures to the RAM by itself, scaled if wanted. Works on the camera: [capture.rs](../../../rust-sdk/apx/src/capture.rs) (M), written after the stock firmware, `0x0202ef94`–`0x0202feb0` (F). The two sensors, how they
+The block at `0xb000`–`0xb1e8` takes the 8-bit bus of an image sensor and writes pictures to the RAM by itself, scaled if wanted. The scaled path works on the camera as described (M); the rest was read in code (F). The two sensors, how they
 are powered, chosen and set: [../camera/sensors.md](../camera/sensors.md).
 
 ## Paths
 
 ```
-sensor --> window --+--> raw picture (0xb040.., 0xb050..)          not used by our programs
+sensor --> window --+--> raw picture (0xb040.., 0xb050..)          not tried
                     +--> scaler --+--> RAM, NV21 (0xb060, 0xb064)
                                   +--> second JPEG block (bits 19, 20 of 0xb018)
 ```
 
 - **Scaled picture**: NV21, any even size up to the sensor's as far as we tried (640 x 480 and 320 x 240, M). This is what a live view and a photo use.
 - **Raw picture**: the sensor's bytes as they come, two sets of registers for two buffers (F).
-- **To the JPEG block**: the stock firmware's way to make films; the pictures do not pass through the CPU ([jpeg.md](jpeg.md#second-block)) (F).
+- **To the JPEG block**: a way to make films in which the pictures do not pass through the CPU ([jpeg.md](jpeg.md#second-block)) (F, not tried).
 
 ## Start
 
-Before it: the sensor powered and set, its clock running (selector 15), the bits of its pins set in `0x8100`, as inputs ([gpio.md](gpio.md#what-is-routed-where)).
+Before it: the sensor powered and set, its clock running, its pins set up ([../camera/sensors.md](../camera/sensors.md#pins-and-clock)).
 
 | Step | Write |
 |---|---|
@@ -30,6 +30,14 @@ Before it: the sensor powered and set, its clock running (selector 15), the bits
 | 7 | `0xb060`, `0xb064` = where to; wait until bit 19 of `0xb008` is 0 (at most 60 ms) |
 | 8 | `0xb00c` = `5a`; set `8008005a` in `0xb014`; set bit 18 of `0xb018` |
 | 9 | bit 31 of `0xb014` and bit 0 of `0xb000`: it runs |
+
+The 24 filter words of step 4, to `0xb18c`, `0xb190`, … `0xb1e8` (F: the values the cameras as sold write; M: the pictures are right with them, at both sizes; how they are made was not worked out):
+
+```
+2113fefe 01fefe13 2010fdff 01fdff17 220cfcff 01fc001a 1f09fc00 00fc031d
+2006fc00 00fc061c 1d03fc00 00fc091f 1a00fc01 fffc0c22 17fffd01 fffd1020
+fe112011 ff141f0e 00171f0a 02191e07 051b1b05 071e1902 0a1f1700 0e1f14ff
+```
 
 For each picture: wait for bit 1 of `0xb00c`; write what was read back to `0xb00c`; drop the picture's cache lines; set `0xb060` and `0xb064` for the next one, then bit 18 of `0xb018`. If the bit is not set in time, that frame is lost and the next is taken.
 
@@ -45,14 +53,15 @@ The CPU's cache does not see the block's writes. Buffers are on multiples of 32,
 | 4 | an error of the input | F I |
 | 6 | an error of the scaled output | F I |
 | 5, 8, 11, 17, 18, 19 (`e0970` with the two above) | errors | F, ? each |
-| 15:14 | looked at by the stock firmware | ? |
+| 15:14 | not known | ? |
 
 `0xb014` has the same bits to let them interrupt on line 14, and bit 31 for all. Bit 0 to 31 written 1 to `0xb00c` acknowledge.
 
-After an error the stock handler, and ours, does this: bit 4: bits 27:26 of `0xb000` to 1, and bit 18 of `0xb018` off and on; bit 6: bits 6 of `0xb014` and 18 of `0xb018` off, acknowledge, both on.
+After an error (F M): bit 4: bits 27:26 of `0xb000` to 1, and bit 18 of `0xb018` off and on; bit 6: bits 6 of `0xb014` and 18 of `0xb018` off, acknowledge, both on.
 
 ## Traps
 
-- **The stock firmware stops for good after more than 100 errors with no good event between them** (`0x0202f0f0`–`0x0202f0fc`): a program that starts it with a wrong clock or pin sees a frozen camera.
 - Stop the block before the RAM is reused: clear bit 31 of `0xb014` and bit 0 of `0xb000`.
-- 640 x 480 at 12 pictures a second is what the sensors give with the stock table, not a limit of the block, which is unknown.
+- 640 x 480 at 12 pictures a second is what the sensors give with [their table](../camera/sensors.md#the-register-table), not a limit of the block, which is unknown.
+
+**Sources.** [The sensors and this block in the original firmware](../../../re/sensor/notes.md).

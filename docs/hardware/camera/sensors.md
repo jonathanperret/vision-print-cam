@@ -1,30 +1,73 @@
 # Image sensors
 
-Two of the same kind, on one bus, **one at a time**: index 0 is the front lens, index 1 the selfie lens on the screen's side, whose picture is mirrored (M). ID `39` at register 1 of page 0, I2C address `42` to write and `43` to read. The type is not known by name: `39` is only what the register says. Ours:
-[sensor.rs](../../../rust-sdk/apx/src/sensor.rs) (M), notes [sensor/notes.md](../../../re/sensor/notes.md) (F). The picture's way into RAM: [soc/capture.md](../soc/capture.md).
+Two of the same kind, on one bus, **one at a time**: index 0 is the front lens, index 1 the selfie lens on the screen's side, whose picture is mirrored (M). ID `39` at register 1 of page 0, I2C address `42` to write and `43` to read. The type is not known by name: `39` is only what the register says. The start below gives pictures on the camera (M). The picture's way into RAM: [soc/capture.md](../soc/capture.md).
 
-## Wires
+## Pins and clock
 
 I2C on PD13 and PD15 (**shared with the print head**), clock PD10, data and sync PD2–9, 11, 12, 14; power-down, active high: PD1 for index 0, `0x8868` bit 12 for index 1. Supply: selector 0 of `0x8868` ([clocks-power.md](../soc/clocks-power.md#analog-supplies-of-the-chip)).
 
+- **Data and sync**: PD2–9, 11, 12, 14 (mask `5bfc` of bank D) inputs in `0x804c`; set `5ffc` in `0x810c` (that takes PD10 in).
+- **Clock** of f Hz on PD10: PD10 an output; clear, then set, bit 26 of `0x8850`; bits 11:10 of `0x8348` = 2; clear bit 5 of `0x8848`; bits 12:8 of `0x884c` = 288,000,000 / f − 1 (17 for 16 MHz, 11 for 24 MHz).
+- **I2C**: [soc/i2c.md](../soc/i2c.md).
+
+(M.)
+
 ## Start
 
-1. After power-up, supplies and selector 0 on for **525 ms** (Julien Dorra, on a 211646; a program loaded into RAM finds them on for long).
+1. After power-up, supplies and selector 0 on for **525 ms** before the first word to a sensor (M, Julien Dorra, on a camera of this model).
 2. Choose:
    - index 0: `0x8868` bit 12 on; 50 ms; PD1 output, low; 50 ms; high; 20 ms; low.
    - index 1: PD1 output, high; 50 ms; bit 12 off; 50 ms; on; 20 ms; off.
 3. 50 ms; clock at 16 MHz on PD10 (`0x884c` 12:8 = 288 MHz / f − 1); I2C at 200 kHz; a stop on the bus; 20 ms.
 4. Read register 1 of page 0 (`fd` = 0): `39`.
 5. 1 ms; selector 0 at level `0e`; 1 ms; clock at 24 MHz.
-6. Write the table: 349 pairs of register and value, 10 ms after the first. It is in the flash at `0x7f6bc` and in [stock_tables.rs](../../../rust-sdk/apx/src/stock_tables.rs).
+6. Write [the table](#the-register-table): 349 pairs of register and value, with a wait of 10 ms after the first.
 7. Page 0 register `31` = `07` for index 0, `03` for index 1: orientation.
 8. Then the capture.
 
-The result: 640 x 480, YUV, about 12 pictures a second in normal light (M). The stock firmware knows three more kinds (IDs `3a`, `35`, `20`), all of 640 x 480: other makes of this camera may have them.
+The result: 640 x 480, YUV, about 12 pictures a second in normal light (M). Sensors with other IDs (`3a`, `35`, `20`, all of 640 x 480) are provided for in the cameras' original firmware (F): another batch of this
+camera may have one, and would need another table, which is not given here.
+
+## The register table
+
+For ID `39`. Pairs of register and value in hexadecimal, to be written in this order, row by row (F: the table the cameras as sold write; M: pictures are right with it). `fd` chooses the page.
+
+```
+fd 00  1d 25  31 07  32 01  30 01  f0 ff  f1 ff  f2 ff  f3 ff  fc 50  fd 01  5d 01
+34 eb  35 10  fd 00  03 03  04 6c  24 10  ef 40  06 00  09 00  0a 80  10 07  11 04
+16 01  19 22  1e 58  29 48  13 37  14 01  25 01  2a 06  27 01  54 00  55 10  58 38
+5d 12  63 00  64 00  66 28  68 2a  72 3a  73 0a  75 48  76 0a  1f 77  20 07  fb 16
+fd 01  f2 69  f7 97  02 08  03 01  06 8a  08 01  fd 02  b8 40  b9 ff  ba 30  bb 35
+bc f0  bd 60  be b8  bf 04  d0 b8  d1 04  fd 01  c0 1f  c1 18  c2 15  c3 13  c4 13
+c5 12  c6 12  c7 11  c8 11  c9 11  ca 10  f3 10  f4 10  fd 01  04 f0  05 10  0a 30
+0b 10  fd 01  cb 30  cc 30  cd 03  ce 05  fd 00  fb 16  35 aa  fd 01  1e 00  20 00
+84 0f  85 16  86 10  87 1f  88 08  89 0a  8a 07  8b 18  8c 02  8d 05  8e 05  8f 12
+90 1d  91 15  92 20  93 1d  94 18  95 15  96 1d  97 18  98 18  99 15  9a 20  9b 1a
+e8 20  e9 08  ea 80  bd 1e  be 00  fd 01  a4 00  0e 80  18 40  0f 30  10 98  11 78
+12 88  13 88  14 7f  15 88  16 f8  17 98  6e 00  6f 07  70 10  71 17  72 21  73 35
+74 46  75 5a  76 69  77 85  78 96  79 a7  7a b3  7b c0  7c ca  7d d3  7e db  7f e2
+80 e8  81 ed  82 f2  83 f8  fd 02  09 06  0d 1a  1c 09  1d 03  1e 10  1f 06  fd 01
+32 00  fd 02  26 e2  27 bb  10 00  11 00  18 17  19 36  2a 01  2b 10  28 f8  29 08
+66 5f  67 7f  68 e0  69 10  6a a6  7c 3a  7d 75  7e 10  7f 2a  80 aa  70 10  71 60
+72 3a  73 56  74 aa  6b ff  6c 50  6d 50  6e 70  6f 6a  61 ff  62 30  63 70  64 85
+65 6a  75 80  76 09  77 02  0e 12  3b 09  48 ea  49 fc  4a 05  02 00  03 88  f5 fe
+22 fe  20 fe  f7 fe  fd 02  de 0f  cf 00  d7 1a  d8 2a  d9 30  da 40  dc 07  e8 80
+e9 80  ea 80  eb f0  ec 60  ed 50  ee 40  ef 30  d3 30  d4 c0  d5 50  d6 0b  f0 7f
+fd 01  b1 20  fd 02  dc 05  05 08  fd 01  26 33  27 99  62 f0  63 80  64 80  65 20
+fd 02  dd ff  fd 01  a8 00  a9 09  aa 09  ab 0c  d3 00  d4 09  d5 09  d6 0c  cf ff
+d0 f0  d1 80  d2 80  df ff  e0 f0  e1 d0  e2 80  e3 ff  e4 f0  e5 d0  e6 80  fd 02
+15 e0  16 a0  a0 92  a1 e6  a2 08  a3 f9  a4 84  a5 03  a6 fd  a7 fc  a8 87  ac 82
+ad da  ae 24  af e3  b0 91  b1 0c  b2 cd  b3 1f  b4 94  fd 01  b3 a0  b4 a0  b5 90
+b6 80  b7 a0  b8 a0  b9 90  ba 80  fd 01  bf ff  00 00  fd 01  a4 00  a5 1f  a6 50
+a7 65  fd 02  30 38  31 40  32 40  33 ff  35 60  36 28  37 07  38 08  e6 8f  fd 01
+1b 15  1c 1a  1d 0c  fd 01  32 15  33 ef  36 10  f6 90  f5 10  d7 3a  d8 35  d9 30
+da 40  db 40  dc 3a  dd 30  de 00  e7 3a  9c 77  9d 55  9e 11  9f 11  fd 00  1c 00
+fd 00
+```
 
 ## Registers of the sensor
 
-In pages chosen by register `fd`. The table and our code leave page 1. Meanings were found by trying, on another camera with the same ID (O, [camera-controls.md](../../../re/soc/camera-controls.md)); **on this camera only the ID, the table and the orientation have run**.
+In pages chosen by register `fd`. The table leaves page 1 chosen. Meanings were found by trying, on another camera with the same ID (O); on this camera the ID, the table, the orientation and the exposure registers have run (M).
 
 | Page, register | Meaning |
 |---|---|
@@ -45,3 +88,5 @@ In pages chosen by register `fd`. The table and our code leave page 1. Meanings 
 - Nothing on the I2C while the printer's supply is on; after a print set the I2C's pins up again.
 - The other camera's sensor reset is PD0: here a motor phase.
 - Changing the lens takes about a quarter of a second plus the table.
+
+**Sources.** [The sensors in the original firmware](../../../re/sensor/notes.md); [the sensor's controls on another camera](../../../re/soc/camera-controls.md).

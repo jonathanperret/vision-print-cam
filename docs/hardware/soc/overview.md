@@ -1,6 +1,6 @@
 # The chip at a glance
 
-The JT5295 is made by AppoTech, also seen as Buildwin; the stock firmware calls itself `Ax3295B-V3.0` ([AGENTS.md](../../../AGENTS.md)). It is a chip for cheap cameras: a small CPU, and hardware for everything a
+The JT5295 is made by AppoTech, also seen as Buildwin, in a family named Ax3295B. It is a chip for cheap cameras: a small CPU, and hardware for everything a
 CPU of that size could not do in time: scaling, JPEG, sending pictures to a screen.
 
 ## Specifications
@@ -8,9 +8,9 @@ CPU of that size could not do in time: scaling, JPEG, sending pictures to a scre
 | | | Known |
 |---|---|---|
 | CPU | OpenRISC, 32 bits, little endian, no delay slots, no floating point | M · [cpu.md](cpu.md) |
-| Clock | 144 MHz as the stock firmware runs, 96 MHz in the USB loader | M · [cpu.md](../../../re/cpu.md) |
+| Clock | 144 MHz; 96 MHz in the USB loader | M · [clocks-power.md](clocks-power.md) |
 | Caches | 8 KiB for data, 8 KiB for code | M |
-| RAM | 4 MiB, a separate chip or die at `0x02000000` | M |
+| RAM | 4 MiB, a separate chip or die at `0x02000000`, which a program has to start | M F · [ram.md](ram.md) |
 | On-chip RAM | the low end from 0, as fast as the cache; tables of the JPEG blocks and of the compositor | M F · [memory-map.md](memory-map.md) |
 | BootROM | 26.5 KiB used, at `0x00100000`, starts from flash, card or USB | M F · [boot.md](boot.md) |
 | Pins | five banks of 16 with pulls and interrupts | F · [gpio.md](gpio.md) |
@@ -26,7 +26,7 @@ CPU of that size could not do in time: scaling, JPEG, sending pictures to a scre
 | Sound | loudspeaker output and microphone input, both with DMA | M · [audio.md](audio.md) |
 | Real-time clock | in a power chip reached by a bus of its own | M · [../camera/power.md](../camera/power.md) |
 
-Not found: a second CPU, floating point, a graphics processor, sprites or tiles, an infrared controller, Ethernet or radio. The stock firmware's device `ir` only switches a pin (the lamp).
+Not found: a second CPU, floating point, a graphics processor, sprites or tiles, an infrared controller, Ethernet or radio.
 
 ## Block diagram
 
@@ -60,14 +60,16 @@ The CPU does not see what a block writes in the RAM while the data cache holds a
 
 ## What a program needs
 
-A program is a piece of memory and an entry address. It is started by the BootROM from the flash or a card, or put in RAM over USB ([boot.md](boot.md)). The least it must do, in
-this order:
+A program is a piece of memory and an entry address. It is started by the BootROM from the flash or a card, or put in memory over USB: [programs.md](programs.md) has the forms and how
+to build one. The least it must do, in this order:
 
 1. Set the stack (r1), clear its variables. Interrupts are off, or on with the handlers of whoever ran before: clear bits 1 and 2 of register `0x0018`.
-2. **Turn both caches off and empty the instruction cache** ([cpu.md](cpu.md#caches)): without it a program started after another one runs old code. Then turn them on.
-3. **Feed the watchdog** or stop it (`5500` to `0x880c`): the loader and the stock firmware leave it running ([clocks-power.md](clocks-power.md#watchdog)).
-4. After a start from the flash: switch on the supplies, or the camera turns off when POWER is let go ([../camera/power.md](../camera/power.md)).
-5. On this camera, before anything else touches the pins: strobe PA9 low ([../camera/board.md](../camera/board.md#what-must-not-be-done)).
-6. After a start over USB: raise the clock from 96 to 144 MHz if it wants to ([clocks-power.md](clocks-power.md#pll1-the-cpus-clock)).
+2. **Turn both caches off and empty the instruction cache** ([cpu.md](cpu.md#caches)): without it a program started after another one runs old code. Turn them on again once the
+   RAM chip runs.
+3. **Feed the watchdog** or stop it (`5500` to `0x880c`): the BootROM leaves it running, with 1.8 s to go at most ([clocks-power.md](clocks-power.md#watchdog)).
+4. On this camera, before anything else touches the pins: strobe PA9 low ([../camera/board.md](../camera/board.md#what-must-not-be-done)).
+5. When it is the first to run after power-on: **switch on the supplies**, or the camera turns off when POWER is let go ([../camera/power.md](../camera/power.md#turning-on)).
+6. When nothing before it has: set the CPU's clock ([clocks-power.md](clocks-power.md#pll1-the-cpus-clock)) and **start the RAM chip** ([ram.md](ram.md)). Until then it has the 20 KiB of
+   on-chip RAM and must run from there.
 
-[rust-sdk/jt5295](../../../rust-sdk/jt5295) does all of it; [rust-sdk/example](../../../rust-sdk/example) is the program to copy.
+Which of 5 and 6 apply depends on who started the program: [boot.md](boot.md#state-when-a-program-starts).

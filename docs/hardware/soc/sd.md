@@ -1,8 +1,8 @@
 # SD card controller
 
-Runs on the camera with one data line (M, [sd.rs](../../../rust-sdk/jt5295/src/sd.rs)); stock `0x0205c39c`–`0x0205cb78` and `0x0203670c` (F). Rates and cards were studied on other cameras: [soc/sd.md](../../../re/soc/sd.md), [soc/sd-write.md](../../../re/soc/sd-write.md) (O).
+Runs on the camera with one data line, reading and writing (M). Rates and cards were studied on other cameras (O).
 
-**On this camera the other three data lines are on the motor's pins** (PA3, PE10, PE11): one line only. The stock firmware never uses four ([sd-pins.md](../../../re/sd-pins.md)). No pin says whether a card is in or whether its lock is set.
+**On this camera the other three data lines are on the motor's pins** (PA3, PE10, PE11): **one line only**, and never set bit 2 of `0x9880`. No pin says whether a card is in or whether its lock is set.
 
 ## Registers
 
@@ -13,7 +13,7 @@ Runs on the camera with one data line (M, [sd.rs](../../../rust-sdk/jt5295/src/s
 | 0 | controller on | |
 | 1 | 1: send, or watch whether the card is busy; 0: receive | |
 | 2 | four data lines | |
-| 3, 31 | high speed (stock `0x0205cacc`) | |
+| 3, 31 | high speed | |
 | 6 | set at the set-up | |
 | 11 | | error in the answer to the change of speed |
 | 13:12 | cleared at the set-up | |
@@ -39,9 +39,9 @@ Clear only the one meant, by writing 0 for the other.
 
 Clear bit 22 of `0x8840`; set bit 12 of `0x9280`, bit 16 of `0x8344`; PA0–PA2: set in `0x8100`, pull-ups; PA2 output, PA1 input; `0x9880` = 0, then `42`; `0x9888`; `0x9884` = 0; bit 0 of `0x9880`. PA2 must be a low output (O).
 
-Then the card, as the SD specification has it (G) and both firmwares do it: commands 0, 8 (`1aa`), 55 + 41 until bit 31 of the reply, 2, 3, 9, 7, 16 (512), and 6 for high speed; at most 562 kHz until then.
+Then the card, as the SD specification has it (G, M): commands 0, 8 (`1aa`), 55 + 41 until bit 31 of the reply, 2, 3, 9, 7, 16 (512), and 6 for high speed; at most 562 kHz until then.
 
-The stock firmware identifies cards with divider 239, 600 kHz, over the 400 kHz of the specification; it works.
+Divider 239, 600 kHz, over the 400 kHz of the specification, also works for identifying (F, in the cameras as sold).
 
 ## A command
 
@@ -61,10 +61,12 @@ Writing (24, 25) goes the other way round: command first, then the DMA, then wai
 
 ## Rates
 
-Bus at 48 MHz on one line: 6 MB/s. Seen on another camera with a 2 GB card: 5.3 MB/s reading many sectors, 0.8 MB/s single ones at random, 1.2 to 1.9 MB/s writing in one go, 0.26 MB/s with a command for each sector (O). On this camera: used every day, not measured with care.
+Bus at 48 MHz on one line: 6 MB/s. Seen on another camera with a 2 GB card: 5.3 MB/s reading many sectors, 0.8 MB/s single ones at random, 1.2 to 1.9 MB/s writing in one go, 0.26 MB/s with a command for each sector (O). On this camera: in use, not measured with care.
 
 ## Traps
 
 - Cards up to 2 GB count in bytes, larger ones in sectors: bit 30 of the reply to command 41 (G).
 - A card pulled out answers nothing: bit 19, or no end; every wait needs a limit.
-- The stock firmware's `DestBin.bin`: [boot.md](boot.md#traps).
+- A camera that still has its original firmware erases its flash when it finds a certain file on the card: [../camera/board.md](../camera/board.md#what-must-not-be-done).
+
+**Sources.** [The controller on the other cameras](../../../re/soc/sd.md), [writing](../../../re/soc/sd-write.md); [the card's pins on this camera](../../../re/sd-pins.md).
