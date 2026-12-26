@@ -25,7 +25,7 @@ programs() {    # SUITE: what it runs
         demo|devices|drive|windup|pagaille|pd1000|flashtest) echo "${1%:*}" ;;
         launcher) echo launcher demo hello keys pd1000 devices doom ;;
         wasm) echo launcher demo hello keys doom ;;
-        browser) echo hello pagaille camera ;;
+        browser) echo hello pagaille camera drive windup pd1000 ;;
     esac
 }
 built=' '
