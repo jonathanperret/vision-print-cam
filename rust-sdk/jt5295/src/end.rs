@@ -13,18 +13,6 @@ pub fn stop() -> bool {
     true
 }
 
-/// [`stop`], but for what `kept` puts back: nothing else is served any more.
-#[cfg(feature = "rt")]
-pub(crate) fn stop_all_but(kept: fn()) -> bool {
-    if !service::close() {
-        return false;
-    }
-    console::flush();
-    time::delay_ms(100);
-    service::stop_all_but(kept);
-    true
-}
-
 fn detach_usb() {
     spr::clear(0xa004, 0x40);
 }
@@ -32,26 +20,9 @@ fn detach_usb() {
 /// To the BootROM's USB loader, which waits for another program. Returns if the card could not be closed.
 #[cfg(feature = "rt")]
 pub fn to_loader() {
-    if stop() {
-        put_back();
-        unsafe { jump_to_loader(rom_stack(crate::rt::loader_stack())) }
+    if !stop() {
+        return;
     }
-}
-/// To the code at `address`, in the RAM, which starts another program (usb/load.rs). As to the loader, but with the caches on.
-#[cfg(feature = "rt")]
-pub(crate) fn to_code(address: u32) {
-    if stop() {
-        put_back();
-        crate::cache::clean(crate::cache::RAM, (crate::cache::RAM_END - crate::cache::RAM) as usize);
-        crate::cache::drop_code();
-        // SAFETY: none: the computer answers for the address.
-        let code: extern "C" fn(u32, u32) = unsafe { core::mem::transmute(address as usize) };
-        code(rom_stack(crate::rt::loader_stack()), address)
-    }
-}
-/// The chip as the loader expects it, and leaves it to a program.
-#[cfg(feature = "rt")]
-fn put_back() {
     watchdog::stop();
     detach_usb();
     let start = time::ticks();
@@ -64,6 +35,7 @@ fn put_back() {
     if !clock::restore() {
         watchdog::reset();
     }
+    unsafe { jump_to_loader(rom_stack(crate::rt::loader_stack())) }
 }
 
 /// Where the stock bootstrap keeps the BootROM's stack while a program of the flash runs: the pointer, then the rest of its 256-byte page

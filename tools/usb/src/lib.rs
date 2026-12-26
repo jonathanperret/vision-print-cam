@@ -10,7 +10,6 @@ pub mod error;
 pub mod launch;
 pub mod program;
 pub mod reader;
-pub mod takeover;
 mod repo;
 pub mod scsi;
 mod signal;

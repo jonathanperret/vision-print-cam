@@ -1,5 +1,5 @@
 //! Talks to a running image of ours (USB 1908:3319 "JT5295 SDK Debug") with the debug protocol, APXD version 1. No root needed.
-//! The commands only read, or end the image. What writes and starts programs is for `launch` (takeover.rs).
+//! Only what reads, and the two requests that end the image: its requests to write are not in here.
 use crate::bus::{self, Bus, Handle};
 use crate::error::{Error, Result};
 use crate::{Host, Outcome, signal, time};
@@ -24,16 +24,10 @@ const MOST: usize = 4096;
 const TIMEOUT: u32 = 2000;
 const INFO: u8 = 0;
 const READ: u8 = 1;
-const WRITE: u8 = 2;
-/// In the width: write although it is the program's own memory.
-const RAW: u8 = 0x80;
 const BOOTROM: u8 = 3;
 const LOG: u8 = 4;
 const GPIO: u8 = 6;
 const SYSTEM: u8 = 7;
-/// Those of a program that takes others (rust-sdk/jt5295/src/usb/load.rs).
-const MAKE_WAY: u8 = 48;
-const JUMP: u8 = 49;
 const SYSTEM_REBOOT: u32 = 4;
 const MEMORY: u8 = 0;
 const REGISTERS: u8 = 2;
@@ -123,9 +117,6 @@ impl Client {
     }
 
     fn request(&mut self, operation: u8, space: u8, width: u8, address: u32, length: usize) -> Result<Vec<u8>> {
-        self.request_with(operation, space, width, address, length, &[])
-    }
-    fn request_with(&mut self, operation: u8, space: u8, width: u8, address: u32, length: usize, data: &[u8]) -> Result<Vec<u8>> {
         self.sequence = self.sequence.wrapping_add(1);
         // magic, version, operation, space, width, sequence, address, length, status
         let mut frame = Vec::with_capacity(HEADER);
@@ -134,7 +125,6 @@ impl Client {
         for word in [self.sequence, address, length as u32, 0] {
             frame.extend(word.to_le_bytes());
         }
-        frame.extend(data);
         let mut reply = self.exchange(&frame)?;
         if reply.len() < HEADER || reply[..5] != frame[..5] {
             return Err(Error::usb("not an APXD answer"));
@@ -176,28 +166,6 @@ impl Client {
         }
         Ok(data)
     }
-    pub fn memory(&mut self, address: u32, length: usize) -> Result<Vec<u8>> {
-        self.read(MEMORY, address, length)
-    }
-    /// Whole words.
-    pub fn write(&mut self, address: u32, data: &[u8]) -> Result<()> {
-        // a request on endpoint 0 is 512 bytes at most
-        let most = if self.is_disk() { 512 - HEADER } else { MOST };
-        for (n, part) in data.chunks(most).enumerate() {
-            self.request_with(WRITE, MEMORY, 4 | RAW, address + (n * most) as u32, part.len(), part)?;
-        }
-        Ok(())
-    }
-    /// Asks the program to stop everything but this link. Once it has: the memory that is free.
-    pub fn make_way(&mut self) -> Result<Option<std::ops::Range<u32>>> {
-        let answer = self.request(MAKE_WAY, MEMORY, 1, 0, 0)?;
-        let word = |at: usize| answer.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
-        Ok(word(0).zip(word(4)).map(|(start, end)| start..end))
-    }
-    /// Ends the program, which has made way, and enters the code at `address`.
-    pub fn jump(&mut self, address: u32) -> Result<()> {
-        self.request(JUMP, MEMORY, 1, address, 0).map(drop)
-    }
     fn logs(&mut self) -> Result<Vec<u8>> {
         self.request(LOG, MEMORY, 1, 0, MOST)
     }
@@ -208,7 +176,7 @@ impl Client {
     pub fn bootrom(&mut self) -> Result<()> {
         self.empty(BOOTROM, 0)
     }
-    pub fn reboot(&mut self) -> Result<()> {
+    fn reboot(&mut self) -> Result<()> {
         self.empty(SYSTEM, SYSTEM_REBOOT)
     }
 }

@@ -434,7 +434,7 @@ pub(super) fn leave_bus() {
         f.configured(false);
     }
 }
-pub(super) fn stop() {
+fn stop() {
     STATE.with(|s| {
         if s.ready {
             wr(POWER, rd(POWER) & !SOFT_CONNECT);

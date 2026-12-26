@@ -64,10 +64,6 @@ pub fn on_other(f: Other) {
     OTHER.set(Some(f))
 }
 
-pub(super) fn other() -> Option<Other> {
-    OTHER.get()
-}
-
 /// Ends the program soon: from the main loop, when the answer has gone and nothing holds it.
 pub fn leave(how: Leave) {
     STATE.with(|s| s.leave = Some((how, time::ticks())))
@@ -83,7 +79,8 @@ pub fn hold(on: bool) {
 
 pub(super) fn leave_if_asked() {
     let Some((how, asked)) = STATE.with(|s| s.leave) else { return };
-    if held(asked) {
+    let waited = time::ticks().wrapping_sub(asked);
+    if waited < time::ms(100) || waited < time::ms(5000) && STATE.with(|s| s.held) || waited < time::ms(500) && sending() {
         return;
     }
     STATE.with(|s| s.leave = None);
@@ -105,11 +102,6 @@ pub(super) fn leave_if_asked() {
     if !super::is(&LINK) {
         super::start();
     }
-}
-/// Whether what was asked at `asked` has to wait: for its answer to go, for a file being written.
-pub(super) fn held(asked: u32) -> bool {
-    let waited = time::ticks().wrapping_sub(asked);
-    waited < time::ms(100) || waited < time::ms(5000) && STATE.with(|s| s.held) || waited < time::ms(500) && sending()
 }
 fn sending() -> bool {
     core::answering() || STATE.with(|s| matches!(s.stage, Stage::Sending { .. }))

@@ -76,18 +76,3 @@ pub fn close() -> bool {
 pub fn stop() {
     run(&STOP, true);
 }
-/// [`stop`], but for the device that `kept` puts back when the program ends. Nothing is served any more.
-pub fn stop_all_but(kept: fn()) {
-    for i in (0..MOST).rev() {
-        if let Some(f) = STOP.with(|l| l.0[i].take())
-            && f as usize != kept as usize
-        {
-            f()
-        }
-    }
-    for list in [&POLL, &WAITING, &MAIN] {
-        list.with(|l| l.0 = [None; MOST]);
-    }
-    CLOSE.set(None);
-    on_stop(kept);
-}

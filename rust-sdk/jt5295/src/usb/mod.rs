@@ -6,7 +6,6 @@
 mod core;
 pub mod debug;
 pub mod disk;
-pub mod load;
 pub mod video;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

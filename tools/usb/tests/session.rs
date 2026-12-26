@@ -15,12 +15,12 @@ const HERE: &str = env!("CARGO_MANIFEST_DIR");
 /// Name, the state the camera is in, the command.
 type Case = (&'static str, Mode, &'static [&'static str]);
 const CASES: &[Case] = &[
-    ("launch-stock", Mode::Stock, &["launch", "PROGRAM", "--loader"]),
-    ("launch-loader", Mode::Loader, &["launch", "PROGRAM", "--loader"]),
-    ("launch-image", Mode::Image, &["launch", "PROGRAM", "--loader"]),
-    ("launch-disk", Mode::Disk, &["launch", "PROGRAM", "--loader"]),
+    ("launch-stock", Mode::Stock, &["launch", "PROGRAM"]),
+    ("launch-loader", Mode::Loader, &["launch", "PROGRAM"]),
+    ("launch-image", Mode::Image, &["launch", "PROGRAM"]),
+    ("launch-disk", Mode::Disk, &["launch", "PROGRAM"]),
     ("launch-disk-scsi", Mode::Disk, &["launch", "PROGRAM", "--scsi"]),
-    ("launch-other-board", Mode::OtherBoard, &["launch", "PROGRAM", "--loader"]),
+    ("launch-other-board", Mode::OtherBoard, &["launch", "PROGRAM"]),
     ("launch-dry", Mode::Stock, &["launch", "PROGRAM", "--dry-run"]),
     ("apxd-info", Mode::Image, &["apxd", "info"]),
     ("apxd-logs", Mode::Image, &["apxd", "logs"]),
@@ -167,8 +167,6 @@ fn session(case: Case, file: &Path, client: Side, server: Side) -> Done {
                     "launch" => "ramlaunch",
                     other => other,
                 };
-                // the Python tool knows no other way
-                let args: Vec<String> = args.iter().filter(|a| *a != "--loader").cloned().collect();
                 python(&camera, folder, tool, &args).wait().unwrap().code().unwrap()
             }
         };
@@ -216,21 +214,6 @@ fn the_calls_are_those_of_the_python_tools() {
         let done = session(*case, &file, Side::Rust, Side::Rust);
         check(*case, &done);
         same(case.0, &std::fs::read_to_string(golden(case.0)).unwrap(), &short(&done));
-    }
-}
-
-/// Without --loader, where no program can take another (tests/takeover.rs has where one can).
-#[test]
-fn the_loader_is_the_way_when_there_is_no_other() {
-    let _alone = ALONE.lock().unwrap_or_else(|e| e.into_inner());
-    let folder = Folder::new();
-    let file = folder.0.join("test.elf");
-    std::fs::write(&file, program()).unwrap();
-    // Image and Disk are programs without the request to make way
-    for mode in [Mode::Stock, Mode::Loader, Mode::Image, Mode::Disk, Mode::OtherBoard] {
-        let done = session(("launch", mode, &["launch", "PROGRAM"]), &file, Side::Rust, Side::Rust);
-        let refused = mode == Mode::OtherBoard;
-        assert_eq!((done.started.is_some(), done.code), (!refused, refused as i32), "{mode:?}");
     }
 }
 
