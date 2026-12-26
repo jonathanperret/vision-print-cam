@@ -602,7 +602,17 @@ Bit 6 of register `0x54` of the [PMIC](power.md#registers), which is reached by 
 1. Set `0x140` in `PMIC_CON` (`0x88e0`). Send `0x54`, then send 0: the answer to the second byte is the register's value. Clear bit 8 of `PMIC_CON`.
 2. Set `0x140` in `PMIC_CON` again. Send `0x55`, then the value with bit 6 set. Clear bit 8 of `PMIC_CON`.
 
-These two commands are what works (M). The only thing not known (?) is a shortcut that nobody needs: all four bytes within one selection, which was never tried on a camera, where every exchange seen to work had one command to a selection. **Until bit 6 is set the screen is dark**, whatever was sent to the panel (M). On or off: no steps are known. Turn it off for real rest: the panel's own sleep was not tried.
+These two commands are what works (M). The only thing not known (?) is a shortcut that nobody needs: all four bytes within one selection, which was never tried on a camera, where every exchange seen to work had one command to a selection. **Until bit 6 is set the screen is dark**, whatever was sent to the panel (M). Turn it off for real rest: the panel's own sleep was not tried.
+
+**Dimming.** The bit is on or off, and no register for a level is known. Switching it in turn, by the program, dims the light only when it stays off long enough, because **the light goes on shining for a while after the bit is cleared**: about 10 to 15 ms (I, from what follows). A command to the bus takes about 8 µs (M).
+
+| Switching | Seen on the screen |
+|---|---|
+| 1 Hz | blinks (M) |
+| 50 Hz (periods of 20 ms) | dimmer, without flicker to the eye (M); a phone's camera caught dark frames at 15 % on or less, none at 25 % or more (M) |
+| 100 Hz and above | no change, even at 2 % on (M) |
+
+So at 50 Hz only the small shares do anything, and the range of levels is narrow. How much light is left at each was not measured, nor what it saves. Rates between 5 and 100 Hz other than 50 were not judged.
 
 ## Reading back
 
@@ -610,4 +620,4 @@ Not possible with the pins that are known. The controller has a read line, and c
 `0x45` (G). None of the screen's known pins is that line, and after such a command nothing drives the data lines (M). Where the
 read line goes is not known. No command to read the picture memory back is in the datasheet's list. The panel's touch or brightness sensors: none known.
 
-**Sources.** [The screen's pins and the attempt to read back](../../../re/screen-pins.md); [frame times](../../../re/interrupts.md); [the panel's record in the flash of the cameras as sold](../../../re/stock-flash.md).
+**Sources.** [Dimming the backlight](../../../re/backlight.md); [the screen's pins and the attempt to read back](../../../re/screen-pins.md); [frame times](../../../re/interrupts.md); [the panel's record in the flash of the cameras as sold](../../../re/stock-flash.md).

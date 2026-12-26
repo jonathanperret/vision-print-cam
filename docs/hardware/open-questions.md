@@ -62,7 +62,7 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | In which order do the two bytes of a pixel go when sent as single bytes? | high byte first by the datasheet | Camera: a few pixels after `2c`, looked at |
 | Which line is the panel refreshing? Where is the panel's read line? | only the start of a refresh is known. Command `0x45` returns the line (G), but no known pin is the read line: [screen](camera/screen.md#reading-back) | An open camera: follow the track of the panel's read line. Till then the time since the event stands for it |
 | How far can the screen's bus clock go? | dividers 11 and 8 give a right picture (M), 11.8 and 8.9 ms for a full frame; the panel's datasheet allows 30 ns a byte, a divider of 5 | Camera: smaller values of `CLK_LCDDIV` (`0x887c`), look at the picture |
-| Has the backlight steps? | on and off | Camera: PWM by the program on the PMIC's bit, look for flicker |
+| How long does the backlight shine on after its bit is cleared, and how dim can switching make it? | about 10 to 15 ms; dimmer at 50 Hz: [screen](camera/screen.md#backlight) | Camera: a light sensor on an oscilloscope, at several off-times and rates |
 
 ## Capture, JPEG, sound, card, USB
 
