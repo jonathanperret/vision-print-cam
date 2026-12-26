@@ -1,4 +1,4 @@
-# Runs our programs' checks in the emulator (tools/checks.sh), all of them, on three machines at once: about four minutes. Push a branch named
+# Runs our programs' checks in the emulator (tools/checks.sh), all of them, on three machines at once. Push a branch named
 # check/ANYTHING, or by hand:   gh workflow run checks.yml --ref BRANCH [-f suites="drive pd1000"]
 # Logs and pictures are kept as an artifact for 14 days.
 # On Linux. Nothing here talks to USB or to a camera.

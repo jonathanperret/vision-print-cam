@@ -22,7 +22,7 @@ For a session that changes code here. To only *write a program* with the SDK, [t
   driver are tested in detail, in `rust-sdk/devices`; a sample program gets a short run to see that it works, no more (owner).
 - There is no check of which registers an image writes, nor of its disassembly (owner's decision).
 - **Run the checks on GitHub, not on the owner's Mac, which overheats** (owner): push a branch named `check/...`; it runs every
-  suite, in two to three minutes (nothing for a change of notes only, but of the pages of `docs/hardware`, whose assembler examples are then assembled and run: `tools/examples.py`, [research.md](research.md); by hand, `gh workflow run checks.yml`). Locally, only the one suite you need.
+  suite, on Linux (nothing for a change of notes only, but of the pages of `docs/hardware`, whose assembler examples are then assembled and run: `tools/examples.py`, [research.md](research.md); by hand, `gh workflow run checks.yml`). Locally, only the one suite you need.
 - **Do not let the checks hold work up** (owner): push once per finished piece of work (each push cancels the branch's run before
   it), and merge to main without waiting when the images have not changed or the new code has been seen working on the camera; the suites
   then run on the `check/...` branch after the merge and you fix what they find. Otherwise merge when green.
@@ -36,6 +36,8 @@ For a session that changes code here. To only *write a program* with the SDK, [t
   program from its sources. Our names are in small letters (owner), but any case must work wherever a name is read. List:
   `rust-sdk/launcher/README.md`. `doom.wad` is the shareware game data (`doom.elf` reads it from `APPS` on the card); the owner agreed to publish it.
 - No submodules. `tools/apxtool/` holds the three files of [matu6968/apxtool](https://github.com/matu6968/apxtool) the Python host tools use (`debug.py`, `errors.py`, `system.py`, unmodified from its commit `ae9d505`, with its MIT licence).
+- The FAT library's tests with macOS's own tools need a Mac: a workflow of their own, `fat-macos.yml`, only when `rust-sdk/fat` changes.
+- A program built from the same sources is the same bytes on macOS arm64, Linux x64 and Linux arm64 (all of them compared). `tools/vpc/src/link.rs` sees to it: no path of the computer, and crate hashes of its own in the place of Cargo's, which depend on the host.
 - Compiler: `rust-sdk/toolchain`, not in Git: `cargo vpc setup` downloads it from this project's releases; `tools/build-toolchain.sh` builds it from its sources (on GitHub, `rust-toolchain.yml`, which publishes it for macOS arm64 and Linux x64 and arm64; elsewhere, yourself: [README.md](../../README.md), "On Linux"). Its GCC is also the C compiler of `doom/image`, with picolibc and libgcc beside it (step `libc`).
 - `.venv/`: `uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools`.
 - The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt and published from main by `.github/workflows/pages.yml`, from
