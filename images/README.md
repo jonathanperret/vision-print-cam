@@ -24,4 +24,5 @@ They run as they are: nothing has to be compiled.
 
 DOOM is with its data in [doom/image/](../doom/image/README.md).
 
-A build does not change these files. After `cargo vpc build demo`, `cargo vpc publish demo` puts the new one here.
+A build does not change these files. To put a new one here: `cargo vpc build demo && cp rust-sdk/demo/build/demo.elf images/`. The programs that write the
+flash are not kept here.

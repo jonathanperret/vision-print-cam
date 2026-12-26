@@ -1,6 +1,6 @@
 #!/bin/bash
 # Copy what the page runs into web/assets/ (git-ignored): the programs of images/, and for the stock firmware (?prog=stock) this
-# camera's flash dump and BootROM. To see a local build of a program in the page: `cargo vpc publish NAME`, then this again
+# camera's flash dump and BootROM. To see a local build of a program in the page: copy it to images/, then run this again
 # (doom/image/doom.elf and doom.wad: see the README beside them).
 set -eu
 cd "$(dirname "$0")"

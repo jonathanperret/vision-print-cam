@@ -90,12 +90,15 @@ A build goes to `build/` in the program's folder, which Git ignores. Programs al
 The compiler is not published for Linux: `cargo vpc setup` only checks one that is already in place. Build it from its sources (tried on Ubuntu 24.04, x86-64), from the repository's folder:
 
 ```sh
-sudo apt-get install git build-essential perl bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev
+sudo apt-get update && sudo apt-get install git build-essential perl bison flex texinfo libgmp-dev libmpfr-dev libmpc-dev libisl-dev libzstd-dev
 tools/build-toolchain.sh ~/vpc-toolchain                  # any folder outside the repository; 12 minutes with 4 cores
 mv ~/vpc-toolchain/out rust-sdk/toolchain                 # where `cargo vpc` looks for it (1.8 GB)
 (cd emu && cargo build --release -p vpcemu)               # the emulator
 cargo vpc run demo
 ```
+
+The build takes 6.5 GB in `~/vpc-toolchain` at its peak. It downloads from `github.com` (the sources), `index.crates.io` and `static.crates.io` (Rust
+libraries), and `static.rust-lang.org` (the nightly, if rustup does not have it yet).
 
 What is left in `~/vpc-toolchain` (1 GB: logs, sources, an archive of the result) can then be deleted. The emulator alone needs only Rust, not this compiler.
 

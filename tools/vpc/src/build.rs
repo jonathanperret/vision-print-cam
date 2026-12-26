@@ -97,38 +97,6 @@ fn start(file: &Path, args: &[String]) -> Result<i32> {
     paths::succeed(paths::cargo(&emu).args(["build", "--release", "--quiet", "-p", "vpcemu"]))?;
     paths::status(std::process::Command::new(emu.join("target/release/vpcemu")).arg(file).arg("--root").arg(paths::root()).args(args))
 }
-fn copy(from: &Path, to: &Path) -> Result {
-    if let Some(folder) = to.parent() {
-        std::fs::create_dir_all(folder).map_err(|e| format!("{}: {e}", folder.display()))?;
-    }
-    paths::write(to, &paths::read(from)?)
-}
-/// Not one that was never there, unless asked: those that write the flash are not kept.
-pub fn publish(args: &[String]) -> Result {
-    let new = args.iter().any(|a| a == "--new");
-    let names: Vec<_> = args.iter().map(String::as_str).filter(|a| *a != "--new").collect();
-    if names.is_empty() {
-        return Err("publish: which programs?".into());
-    }
-    let programs = find(&names)?;
-    if let Some(p) = programs.iter().find(|p| !new && !paths::image(&p.name).exists()) {
-        return Err(format!("{} is not in images/ (--new puts it there); nothing was copied", p.name));
-    }
-    for p in &programs {
-        let program = Program::load(&p.file()).map_err(|why| format!("{why} (vpc build {} makes it)", p.name))?;
-        copy(&p.file(), &paths::image(&p.name))?;
-        println!("{}: build {}", paths::shown(&paths::image(&p.name)), program.build_id);
-    }
-    Ok(())
-}
-pub fn fill() -> Result {
-    for p in all().iter().filter(|p| !p.file().exists() && paths::image(&p.name).exists()) {
-        copy(&paths::image(&p.name), &p.file())?;
-        println!("{}: not built here, the one of images/", paths::shown(&p.file()));
-    }
-    Ok(())
-}
-
 pub fn run(args: &[String]) -> Result<i32> {
     let program = one(args, "run")?;
     make(std::slice::from_ref(&program))?;
