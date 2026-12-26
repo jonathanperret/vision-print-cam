@@ -7,6 +7,7 @@ The letters of the evidence are those of [../README.md](../README.md).
 **Reading the table**
 
 - *Register*: hexadecimal, without `0x`. Several in one row have the same meaning for several units. `a`–`b`: every fourth number from a to b.
+- *Name*: the register's name, or the first and the last of a row's names ([how they are made](../README.md#names)); the fields' names are in [fields.md](fields.md). `LCD_60`, a name ending in the last digits of the number, is a register whose role is not known.
 - *What*: bits are numbered from 0, the lowest; `14:10` is a field from bit 14 down to bit 10. Values in code font are hexadecimal, with `0x` when they are made of digits only ([../README.md](../README.md#how-things-are-written)).
 - *Seen*: a value read on the camera, not a reset value: **no register was ever read right after power-on**, before the BootROM runs.
 - *Known*: the evidence. **`?` means that the role, or an important part of it, is unknown.** A register nobody is seen to read may be write-only, or not: that was
@@ -73,7 +74,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `8344` | `PMUX_CON1` | **Pin mux 4–11**: 24:22, 21:20 flash (1 = PA8, 10, 11; 2 = with PA9), 19:17, 16 SD card, 15:12 timer 3's output, 11:8 timer 2's, 7:4 timer 1's, 3:0 timer 0's. The second SPI writes 15:14 = 2 | – | F |
 | `8348` | `PMUX_CON2` | **Pin mux 12–18**: 20, 19:17, 16:14 parallel output, 11:10 sensor clock (2 = PD10), 9:6 screen (13), 5:3 second I2C, 2:0 I2C (3 = PD13, PD15) | `00000b43` in the USB loader reached from the original firmware | F, M |
 | `834c`, `8350` | `GPIO_34C`, `GPIO_350` | Bits set once at start-up by the cameras as sold. Unknown | – | F, ? |
-| `8380`, `8384`, `8388`, `838c`, `8390` | `GPIOA_DE`, `GPIOB_DE`, `GPIOC_DE`, `GPIOD_DE`, `GPIOE_DE` | **Use as a pin**: set when the pin is configured, by the program or for the screen and I2C; not for the card's ([gpio](gpio.md)) | – | F |
+| `8380`, `8384`, `8388`, `838c`, `8390` | `GPIOA_USE`, `GPIOB_USE`, `GPIOC_USE`, `GPIOD_USE`, `GPIOE_USE` | **Use as a pin**: set when the pin is configured, by the program or for the screen and I2C; not for the card's ([gpio](gpio.md)) | – | F |
 | `83c0` | `PINT_IE` | **Pin interrupts**, enable by bit; line 7 | – | F |
 | `83c4`, `83c8` | `PINT_MODE0`, `PINT_MODE1` | Pin interrupts, kind of event: four modes ([gpio.md](gpio.md#pin-interrupts)); which is which is not worked out | – | F, ? |
 | `83cc` | `PINT_PND` | Pin interrupts: pending in bits 0–15; writing 1 << (n + 16) acknowledges | – | F |

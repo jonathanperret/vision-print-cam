@@ -34,7 +34,7 @@ of [the example of soc/i2c.md](../soc/i2c.md#example), whose set-up of the bus s
     setb    PWR_CON0, PWR_CON0_OUT1EN # 2, index 0: the selfie sensor's power-down on
     wait    50
     clrb    GPIOD, 2                #    PD1 the program's, an output, low
-    setb    GPIOD_DE, 2
+    setb    GPIOD_USE, 2
     clrb    GPIOD_FEN, 2
     clrb    GPIOD_140, 2
     clrb    GPIOD_DIR, 2

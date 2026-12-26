@@ -185,7 +185,7 @@ There is no register that says so. What can be looked at:
 | Question | Look at |
 |---|---|
 | Are the supplies on? (no: first start after power-on) | PMIC registers `0x40` (bits 1, 2, 4) and `0x58` (bit 3) |
-| Did a program run since the chip was reset? | anything that program sets and the ROM does not, such as bit 5 of `PWR_CON0` (`0x8868`) (the sensors' supply) or a pin's bit in `GPIOA_DE` (`0x8380`) |
+| Did a program run since the chip was reset? | anything that program sets and the ROM does not, such as bit 5 of `PWR_CON0` (`0x8868`) (the sensors' supply) or a pin's bit in `GPIOA_USE` (`0x8380`) |
 | From the loader or the flash? | PLL1: `PLL1_CON` (`0x8858`) = `0x1623` and `PLL1_RATE` (`0x885c`) = `0b71b000` is the loader's 96 MHz |
 | By the clock's alarm? | `PMIC_CON` (`0x88e0`) bit 1, before turning the supplies on (whether it survives is an [open question](../open-questions.md)) |
 

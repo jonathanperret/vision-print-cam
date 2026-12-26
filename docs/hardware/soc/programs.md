@@ -256,7 +256,7 @@ _start:
     wr      WDT_CON, WDT_CON_FEED | 5
 # camera/board.md, "What must not be done": PA9 low, an output, before any other pin
     clrb    GPIOA, 0x200                    # soc/gpio.md, "A pin of the program's": the level first
-    setb    GPIOA_DE, 0x200
+    setb    GPIOA_USE, 0x200
     clrb    GPIOA_FEN, 0x200
     clrb    GPIOA_140, 0x200
     clrb    GPIOA_DIR, 0x200                # output

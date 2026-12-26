@@ -4,7 +4,7 @@ Five banks, A to E, of 16 pins; which of the 80 leave the chip's package is not 
 
 ## Registers of a bank
 
-At the address + 0, 4, 8, `c`, `0x10` for A to E. Bit n is pin n.
+At the address + 0, 4, 8, `c`, `0x10` for A to E. Bit n is pin n. The table has bank A's names; the others have the same endings after `GPIOB`, `GPIOC`, `GPIOD` and `GPIOE` (`GPIOD_DIR` is `0x804c`).
 
 | Address | Name here | 1 means | Known |
 |---|---|---|---|
@@ -16,16 +16,16 @@ At the address + 0, 4, 8, `c`, `0x10` for A to E. Bit n is pin n.
 | `GPIOA_140` (`0x8140`) | | cleared for the program's pins | F, ? |
 | `GPIOA_180` (`0x8180`) | | never seen written by code that runs | ? |
 | `GPIOA_FORCEH` (`0x81c0`), `GPIOA_FORCEL` (`0x8200`) | force high, force low | the pin is held so whatever the level register says; seen with an LED on another camera | O |
-| `GPIOA_DE` (`0x8380`) | in use | set for the program's pins, and for the screen's and the I2C's; what it changes is not known (below) | F, role ? |
+| `GPIOA_USE` (`0x8380`) | in use | set for the program's pins, and for the screen's and the I2C's; what it changes is not known (below) | F, role ? |
 
 The strength of the pulls and of the outputs is unknown.
 
-**A pin of the program's**, in this order (F M): set the bit in `GPIOA_DE` (`0x8380`); clear it in `GPIOA_FEN` (`0x8100`) and `GPIOA_140` (`0x8140`); write the direction; clear the two forces; set or clear the two pulls. For an output write the level first, so that it never shows the other one.
+**A pin of the program's**, in this order (F M): set the bit in `GPIOA_USE` (`0x8380`); clear it in `GPIOA_FEN` (`0x8100`) and `GPIOA_140` (`0x8140`); write the direction; clear the two forces; set or clear the two pulls. For an output write the level first, so that it never shows the other one.
 
-**A pin of a peripheral**: set the bit in `GPIOA_FEN` (`0x8100`), write its direction in `GPIOA_DIR` (`0x8040`) (the peripheral does not do it), and give the function its choice in the pin mux below. Setting the bit in `GPIOA_DE` (`0x8380`) too does no harm
+**A pin of a peripheral**: set the bit in `GPIOA_FEN` (`0x8100`), write its direction in `GPIOA_DIR` (`0x8040`) (the peripheral does not do it), and give the function its choice in the pin mux below. Setting the bit in `GPIOA_USE` (`0x8380`) too does no harm
 and is what this page advises, but only some set-ups do it.
 
-**Where `GPIOA_DE` (`0x8380`) is set, and where not** (F, the cameras as sold): set for every pin made the program's by their usual routine, for the screen's pins and for the I2C's (PD13, PD15). **Not** set for the UART's
+**Where `GPIOA_USE` (`0x8380`) is set, and where not** (F, the cameras as sold): set for every pin made the program's by their usual routine, for the screen's pins and for the I2C's (PD13, PD15). **Not** set for the UART's
 output (PA7), the flash's pins, the card's, or the sensor's data and clock: those work without (M for the flash, the card and the sensor, with the bits as the cameras leave them). A second routine of theirs makes a pin the program's
 with the bit cleared. So the bit is not what lets a pin work, as far as these cases show; what it does is not known.
 
@@ -75,7 +75,7 @@ An output and an input, in assembler. It takes as given [the start-up of the exa
 ```
 # The lamp (torch) on: PB0 the program's, an output, high
     setb    GPIOB, 1                # the level first: high
-    setb    GPIOB_DE, 1             # in use
+    setb    GPIOB_USE, 1             # in use
     clrb    GPIOB_FEN, 1            # the program's
     clrb    GPIOB_140, 1
     clrb    GPIOB_DIR, 1            # direction: output
@@ -85,7 +85,7 @@ An output and an input, in assembler. It takes as given [the start-up of the exa
     clrb    GPIOB_PD, 1
 
 # PB2, a pin with no use known on this camera: an input with its pull-up. Its level to r5
-    setb    GPIOB_DE, 4
+    setb    GPIOB_USE, 4
     clrb    GPIOB_FEN, 4
     clrb    GPIOB_140, 4
     setb    GPIOB_DIR, 4            # direction: input

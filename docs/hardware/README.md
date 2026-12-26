@@ -40,7 +40,7 @@ Then the page of the part wanted, from the lists below, and [what must not be do
 | [spi-flash](soc/spi-flash.md), [sd](soc/sd.md), [usb](soc/usb.md) | Flash, memory card, USB |
 | [display](soc/display.md), [capture](soc/capture.md), [jpeg](soc/jpeg.md), [audio](soc/audio.md) | Screen, sensor input (camera interface), JPEG, sound |
 | [copy](soc/copy.md) | Peripherals that move data: DMA copies, rotation, second SPI, parallel output, the run-length encoder at `0xd000` |
-| [registers](soc/registers.md) | **Every register**, in the order of its number |
+| [registers](soc/registers.md), [fields](soc/fields.md) | **Every register**, in the order of its number, with its name; the names of the fields ([how they are made](#names)) |
 
 **The camera**: what is true of the model 211646. Another device with this chip has other pins and other parts.
 
@@ -72,6 +72,41 @@ For those who keep these pages: [check_bootrom.py](soc/check_bootrom.py) says wh
 - Memory maps have the highest address on top.
 - *Loader*: the BootROM's USB mode. *Original firmware*: what the camera was sold with; it is named here only where a camera that still has it behaves in a way a programmer must know.
 
+## Names
+
+Every register has a name, and the fields and values a page tells the reader to set, clear, test or write have one too. **The names are ours**: no data sheet of this chip is public, and nothing here says what its maker calls
+a register. They follow the common practice of chips of this kind, so that a name reads as it would elsewhere. **The number stays the key**: the [register table](soc/registers.md) is in the order of the numbers, a page gives the number beside
+the name where it first names a register in a paragraph, a table row or a list of steps (`` `UART0_BAUD` (`0x9084`) ``), and the name alone after that.
+
+- **A register whose role is known**, or inferred, is `PERIPHERAL_ROLE`: `UART0_BAUD`, `SPI0_CON`, `TMR2_PR`. Units of one kind are numbered from 0, as `TMR0` to `TMR3`; the two PLLs keep the numbers these pages give them. That a role is
+  inferred is said in the table's *Known* column and on the peripheral's page, not in the name.
+- **A register whose role is not known**, or only guessed, is `PERIPHERAL_xx`, its number less the first number of its peripheral, in hexadecimal: `LCD_60` is `0xa860`. Such a name says where the register is and nothing else. The registers
+  of no single peripheral among the clocks and supplies (from `0x8800`) are `SYS_xx`, those among the pins (from `0x8000`) `GPIO_xxx`.
+- **A register of no known peripheral** is `SPR_nnnn`, with its whole number: `SPR_2800`.
+- **The USB core** (`USB0`) and the JPEG peripheral at `0xc000` (`JPEG0`) have the names of their makers' public manuals behind the prefix: `USB0_POWER`, `JPEG0_FLG`.
+
+The roles end in the same few words:
+
+| Ending | Role |
+|---|---|
+| `CON`, `CON0`… | control: what the peripheral does, on and off |
+| `STA` | state, read; often acknowledged by writing to it |
+| `PND` | events that are pending; `CPND`, or bits of the same register, clear them |
+| `IE` | which events may interrupt |
+| `BAUD` | a divider of a clock, of whatever bus |
+| `DATA`, `RDATA`, `WDATA` | the data going through: both ways, read, written |
+| `CNT`, `PR`, `CMP` | a count, its period, the value it is compared with |
+| `ADR`, `LEN` | the address and the length of a block in memory; `SADR` and `DADR` for a source and a destination |
+| `DIR`, `PU`, `PD` | of pins: direction, pull-up, pull-down |
+| `CMD`, `ARG` | a command and its argument |
+
+**Fields.** `REGISTER_FIELD` is the field's **mask**, in place: `UART0_CON_EN` is `0x10`, bit 4. `REGISTER_FIELD_POS` is the number of its lowest bit. `REGISTER_FIELD_VALUE` is one value of the field, already in place, to
+OR in: `PMUX_CON0_UARTTX_PA7` is 6 << 5. `REGISTER_VALUE` is a value of the whole register: `WDT_CON_STOP` is `0x5500`. Only bits that are known have a name; a mask of bits that have none stays a number.
+
+**Where they are.** [soc/registers.md](soc/registers.md) has each register's name, [soc/fields.md](soc/fields.md) the fields and values. [soc/jt5295.inc](soc/jt5295.inc) defines them all for the GNU assembler, one `.equ` a line, and is what the
+examples of these pages include ([soc/programs.md](soc/programs.md#building-code-for-this-cpu)). All three are written from one file, [registers.toml](registers.toml), which other tools can read: the peripherals, and for each register its
+number, name, what it is, how that is known and its fields. No reset value is in it, for none was ever read.
+
 ## Glossary
 
 The usual term, and the name these pages use for it, where a search for the one would miss the other. "Taken to be" and "probably": the page says why.
@@ -92,13 +127,13 @@ The usual term, and the name these pages use for it, where a search for the one 
 | Flash LED, torch | lamp | [power](camera/power.md#lamp-and-status-led) |
 | Flash memory, SPI NOR | flash | [flash](camera/flash.md), [spi-flash](soc/spi-flash.md) |
 | Flash scrambling, encryption | the key | [spi-flash](soc/spi-flash.md#the-key) |
-| GPIO, port | pins, bank | [gpio](soc/gpio.md) |
+| GPIO, port | pins, bank (`GPIOA` to `GPIOE` in names) | [gpio](soc/gpio.md) |
 | Interrupt request, IRQ | line | [interrupts](soc/interrupts.md) |
 | JPEG codec, encoder, decoder | JPEG peripheral, second JPEG peripheral | [jpeg](soc/jpeg.md) |
 | LCD controller, MCU or 8080 interface | screen controller | [display](soc/display.md) |
 | LDO, regulator | supply output 0 to 3 (the chip's; probably), supplies (the PMIC's) | [clocks-power](soc/clocks-power.md#analog-supplies-of-the-chip), [power](camera/power.md) |
 | PMIC, power management chip | PMIC | [power](camera/power.md) |
-| Prescaler | divider | [timers](soc/timers.md#control) |
+| Prescaler, baud rate register | divider (`BAUD` in names, for every bus) | [timers](soc/timers.md#control) |
 | PSRAM, external RAM | PSRAM; taken to be one | [ram](soc/ram.md) |
 | PWM | PWM output | [timers](soc/timers.md#pwm-output) |
 | Rotator, 2D engine | rotation engine | [copy](soc/copy.md#rotation-engine) |

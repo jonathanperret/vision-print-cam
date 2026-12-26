@@ -12,7 +12,7 @@ Two controllers of the same layout. The first speaks to the image sensors and wo
 | `I2C0_STA` (`0x90a4`) | `I2C1_STA` (`0x90e0`) | status: bit 0 done; bit 7 the other side did not acknowledge (NACK) |
 | `PMUX_CON2` (`0x8348`) 2:0 = 3 | `PMUX_CON2` 5:3 = 7 | pins PD13 clock, PD15 data; PD0, PD1 |
 
-**To set the first up** (M): for PD13 and PD15 (mask `a000`) set the bits in `GPIOD_DE` (`0x838c`), `GPIOD_FEN` (`0x810c`) and the level `GPIOD` (`0x800c`); PD13 an output, PD15 an input (`GPIOD_DIR`, `0x804c`); pull-ups on (`GPIOD_PU`, `0x808c`), pull-downs off (`GPIOD_PD`, `0x80cc`);
+**To set the first up** (M): for PD13 and PD15 (mask `a000`) set the bits in `GPIOD_USE` (`0x838c`), `GPIOD_FEN` (`0x810c`) and the level `GPIOD` (`0x800c`); PD13 an output, PD15 an input (`GPIOD_DIR`, `0x804c`); pull-ups on (`GPIOD_PU`, `0x808c`), pull-downs off (`GPIOD_PD`, `0x80cc`);
 `PMUX_CON2` (`0x8348`) bits 2:0 = 3; `I2C0_BAUD` (`0x9090`) = 143; set bit 7 of `I2C0_CON` (`0x9094`). PD15, the data line, is marked an input although both sides drive it: these are the values the cameras as sold write (F), and once the pin is the peripheral's the peripheral drives it when it has to, whatever the direction bit says (I, from its working so, M).
 
 **The four steps** (F, M). Only three of them end with "done", bit 0 of the status:
@@ -36,7 +36,7 @@ Give every wait of the three steps that have one an end: with no device, or no p
 The first controller set up, a register of a device written, and one read. The device is this camera's image sensor (`0x42`), [powered and chosen](../camera/sensors.md#start) before. It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, CPU clock 144 MHz as that start-up sets it.
 
 ```
-    setb    GPIOD_DE, 0xa000        # PD13 and PD15: in use, the peripheral's, level high
+    setb    GPIOD_USE, 0xa000        # PD13 and PD15: in use, the peripheral's, level high
     setb    GPIOD_FEN, 0xa000
     setb    GPIOD, 0xa000
     clrb    GPIOD_DIR, 0x2000       # PD13 an output

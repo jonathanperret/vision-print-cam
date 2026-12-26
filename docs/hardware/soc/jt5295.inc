@@ -334,15 +334,15 @@
 .equ GPIO_34C,                0x834c                # Bits set once at start-up by the cameras as sold
 .equ GPIO_350,                0x8350                # Bits set once at start-up by the cameras as sold
 
-.equ GPIOA_DE,                0x8380                # Use as a pin: set when the pin is configured; what it changes is not known
+.equ GPIOA_USE,               0x8380                # Use as a pin: set when the pin is configured; what it changes is not known
 
-.equ GPIOB_DE,                0x8384                # Use as a pin: set when the pin is configured; what it changes is not known
+.equ GPIOB_USE,               0x8384                # Use as a pin: set when the pin is configured; what it changes is not known
 
-.equ GPIOC_DE,                0x8388                # Use as a pin: set when the pin is configured; what it changes is not known
+.equ GPIOC_USE,               0x8388                # Use as a pin: set when the pin is configured; what it changes is not known
 
-.equ GPIOD_DE,                0x838c                # Use as a pin: set when the pin is configured; what it changes is not known
+.equ GPIOD_USE,               0x838c                # Use as a pin: set when the pin is configured; what it changes is not known
 
-.equ GPIOE_DE,                0x8390                # Use as a pin: set when the pin is configured; what it changes is not known
+.equ GPIOE_USE,               0x8390                # Use as a pin: set when the pin is configured; what it changes is not known
 
 .equ PINT_IE,                 0x83c0                # Pin interrupts: bit n lets source n through
 .equ PINT_MODE0,              0x83c4                # Pin interrupts, kind of event, first bit of each source; which mode is which is not worked out

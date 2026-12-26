@@ -159,6 +159,45 @@ def check(registers, wrong):
     for n in sorted(set(in_list) & set(by_number)):
         if by_number[n].known != in_list[n]:
             wrong.append(f'{n:04x} ({by_number[n].name}): known = "{by_number[n].known}" in the source, {in_list[n]} in the list')
+    wrong += written(registers)
+    return wrong
+
+
+def written(registers):
+    """A name written beside a number, in the pages (`NAME` (`0x9084`)) and in the emulator's texts (NAME (9084)), is that
+    number's name; and every name the pages' assembler blocks use on a line that reads or writes a register is defined."""
+    wrong = []
+    by_number = {r.number: r.name for r in registers}
+    defined = {name for name, _, _ in symbols(registers)}
+    prefixes = {r.name.split('_')[0] for r in registers}
+    pairs = [(ROOT / 'docs/hardware', '*.md', re.compile(r'`([A-Z][A-Z0-9_]*)` \(`0x([0-9a-f]{4})`\)')),
+             (ROOT / 'emu', '*.rs', re.compile(r'\b([A-Z][A-Z0-9]*_[A-Z0-9_]*|GPIO[A-E]) \(([0-9a-f]{4})\)')),
+             (ROOT / 'emu', '*.md', re.compile(r'\b([A-Z][A-Z0-9]*_[A-Z0-9_]*|GPIO[A-E]) \(([0-9a-f]{4})\)'))]
+    for folder, pattern, pair in pairs:
+        for path in sorted(folder.rglob(pattern)):
+            if 'target' in path.parts or path in (FIELDS, RUST):
+                continue
+            text = path.read_text()
+            for m in pair.finditer(text):
+                n = int(m[2], 16)
+                if by_number.get(n) != m[1]:
+                    line = text.count('\n', 0, m.start()) + 1
+                    wrong.append(f'{path.relative_to(ROOT)}:{line}: {m[1]} is written beside {m[2]}, '
+                                 f'which is {by_number.get(n, "no register of the source")}')
+            if pattern != '*.md' or folder.name != 'hardware':
+                continue
+            for m in re.finditer(r'`([A-Z][A-Z0-9]*)_([A-Z0-9_]+)`', text):
+                if m[1] in prefixes and m[1] + '_' + m[2] not in defined:
+                    line = text.count('\n', 0, m.start()) + 1
+                    wrong.append(f'{path.relative_to(ROOT)}:{line}: {m[1]}_{m[2]} is not a name of the source')
+            fenced = False
+            for number, line in enumerate(text.split('\n'), 1):
+                if line.startswith('```'):
+                    fenced = not fenced
+                elif fenced and re.match(r'\s*(\w+:\s*)?(l\.m[ft]spr|wr|setb|clrb|field|zero)\s', line):
+                    for word in re.findall(r'\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b', line.split('#')[0]):
+                        if word not in defined:
+                            wrong.append(f'{path.relative_to(ROOT)}:{number}: {word} is not a name of the source')
     return wrong
 
 

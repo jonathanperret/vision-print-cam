@@ -204,7 +204,7 @@ _start:
     wr      WDT_CON, WDT_CON_FEED | 5
 # camera/board.md, "What must not be done": PA9 low, an output, before any other pin
     clrb    GPIOA, 0x200                    # soc/gpio.md, "A pin of the program's": the level first
-    setb    GPIOA_DE, 0x200
+    setb    GPIOA_USE, 0x200
     clrb    GPIOA_FEN, 0x200
     clrb    GPIOA_140, 0x200
     clrb    GPIOA_DIR, 0x200                # output
@@ -289,10 +289,10 @@ mark_pixel:
     clrb    CLK_GAT0, CLK_GAT0_COMP | CLK_GAT0_LCD # 1: clock gates 25 and 7
     clrb    PMUX_CON2, PMUX_CON2_LCD        # 2: pin mux, bits 9:6 = 13
     setb    PMUX_CON2, 13 << 6
-    setb    GPIOC_DE, 0x1fe0                #    PC5-PC12: in use, outputs, the peripheral's
+    setb    GPIOC_USE, 0x1fe0                #    PC5-PC12: in use, outputs, the peripheral's
     clrb    GPIOC_DIR, 0x1fe0
     setb    GPIOC_FEN, 0x1fe0
-    setb    GPIOE_DE, 0x1e                  #    PE1-PE4: in use; PE1, PE2, PE4 outputs, PE3 an input
+    setb    GPIOE_USE, 0x1e                  #    PE1-PE4: in use; PE1, PE2, PE4 outputs, PE3 an input
     clrb    GPIOE_DIR, 0x16
     setb    GPIOE_DIR, 0x08
     setb    GPIOE_FEN, 0x1e

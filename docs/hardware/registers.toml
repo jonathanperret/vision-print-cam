@@ -99,7 +99,7 @@ known = "F, I"
 
 [[type.register]]
 offset = 0x380
-name = "DE"
+name = "USE"
 description = "Use as a pin: set when the pin is configured; what it changes is not known"
 known = "F"
 

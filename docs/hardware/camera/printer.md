@@ -87,7 +87,7 @@ no interrupt may come while PB6 is high; and every way out, the errors included,
 ```
     .equ    LINES, 32
     .macro  pin bank, mask, direction       # pins made the program's. bank: 0 A, 4 B, 0xc D, 0x10 E.
-    setb    GPIOA_DE + \bank, \mask       # direction: clrb for outputs, setb for inputs. No pulls
+    setb    GPIOA_USE + \bank, \mask       # direction: clrb for outputs, setb for inputs. No pulls
     clrb    GPIOA_FEN + \bank, \mask
     clrb    GPIOA_140 + \bank, \mask
     \direction GPIOA_DIR + \bank, \mask

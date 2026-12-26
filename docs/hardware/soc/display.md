@@ -239,9 +239,9 @@ The pins of step 2. **Each bank has its own registers**, at the address of [bank
 
 | Pins | Mask | In use: set | Direction: clear for an output, set for an input | Peripheral: set |
 |---|---|---|---|---|
-| PC5–PC12, the eight data lines | `0x1fe0` | `GPIOC_DE` (`0x8388`) | `GPIOC_DIR` (`0x8048`): clear | `GPIOC_FEN` (`0x8108`) |
-| PE1, PE2, PE4, outputs | `0x16` | `GPIOE_DE` (`0x8390`) | `GPIOE_DIR` (`0x8050`): clear | `GPIOE_FEN` (`0x8110`) |
-| PE3, the TE line, an input | `0x08` | `GPIOE_DE` | `GPIOE_DIR`: set | `GPIOE_FEN` |
+| PC5–PC12, the eight data lines | `0x1fe0` | `GPIOC_USE` (`0x8388`) | `GPIOC_DIR` (`0x8048`): clear | `GPIOC_FEN` (`0x8108`) |
+| PE1, PE2, PE4, outputs | `0x16` | `GPIOE_USE` (`0x8390`) | `GPIOE_DIR` (`0x8050`): clear | `GPIOE_FEN` (`0x8110`) |
+| PE3, the TE line, an input | `0x08` | `GPIOE_USE` | `GPIOE_DIR`: set | `GPIOE_FEN` |
 
 The filter words: 0 to 15 and 24 to 39 are `0x40000000` and `0x00000000` by turns, beginning with `0x40000000`; 16 to 23 are
 

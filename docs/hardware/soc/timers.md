@@ -93,7 +93,7 @@ Pulse width modulation: a square wave of frequency f on a pin, high for duty per
     wr      TMR0_CNT, 0
     wr      TMR0_STA, TMR0_STA_PWM
     setb    TMR0_CON, TMR0_CON_PWM  #    PWM output on
-    setb    GPIOB_DE, 1             # 4: PB0 in use, the peripheral's, an output
+    setb    GPIOB_USE, 1             # 4: PB0 in use, the peripheral's, an output
     setb    GPIOB_FEN, 1
     clrb    GPIOB_DIR, 1
     field   PMUX_CON1, PMUX_CON1_TMR0, PMUX_CON1_TMR0_PB0 #    pin mux 11, timer 0 (bits 3:0) = 3, PB0

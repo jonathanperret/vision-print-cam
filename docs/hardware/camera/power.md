@@ -122,14 +122,14 @@ It is for the program that runs first after power-on, whose code is then in on-c
     l.jal   pmic_write
     .endm
     clrb    GPIOA, 0x200                    # 1: PA9 low, an output (soc/gpio.md: the level first)
-    setb    GPIOA_DE, 0x200
+    setb    GPIOA_USE, 0x200
     clrb    GPIOA_FEN, 0x200
     clrb    GPIOA_140, 0x200
     clrb    GPIOA_DIR, 0x200
     clrb    GPIOA_FORCEH, 0x200
     clrb    GPIOA_FORCEL, 0x200
     clrb    GPIOB, 0x40                     #    then PB6 low, an output
-    setb    GPIOB_DE, 0x40
+    setb    GPIOB_USE, 0x40
     clrb    GPIOB_FEN, 0x40
     clrb    GPIOB_140, 0x40
     clrb    GPIOB_DIR, 0x40
