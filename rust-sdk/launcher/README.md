@@ -20,8 +20,9 @@ included, and `AUTOBOOT.TXT` may hold the long name (in UTF-8) or the short one.
 those of plain English: accented Latin letters lose their accent, other characters show as `?`.
 
 - **From the card alone**: `../../re/video/MOV00001.AVI` holds it. Copy that to `VIDEO/MOV00001.AVI`, the programs and `launcher.elf` to `APPS/`, then play
-  the clip in the camera's Play Back page. Made by `python3 re/video/mkcodelaunch.py OUT.avi images/launcher.elf --on-play`.
-- **Over USB**: [`cargo vpc launch`](../../tools/vpc/README.md) with `images/launcher.elf`.
+  the clip in the camera's Play Back page. Made by `python3 re/video/mkcodelaunch.py OUT.avi rust-sdk/launcher/build/launcher.elf --on-play`.
+  The [web page](https://code.jonathanperret.net/vision-print-cam/) has a clip and a `launcher.elf` of the same build ("Programs for the camera").
+- **Over USB**: [`cargo vpc launch`](../../tools/vpc/README.md) with `rust-sdk/launcher/build/launcher.elf`.
 
 It has been used on the camera with one 2 GB FAT32 card only. FAT16, `AUTOBOOT.TXT` and a card pulled out during a read have not been tried there.
 
@@ -84,7 +85,7 @@ A program made before, whose stack is 64 KB, writes over the loader; the checksu
 ## Checks
 
 `./run_emu_checks.sh` builds the launcher, tests the kernel's code on this computer over some 500 cards and files (`tools/check_fat.py`:
-FAT12/16/32, files in pieces, long names, damaged chains, damaged programs, the way back), then uses it in the emulator (`tools/check_emu.py`: each program in Git
+FAT12/16/32, files in pieces, long names, damaged chains, damaged programs, the way back), then uses it in the emulator (`tools/check_emu.py`: each program built
 started, left with POWER and another started, the cases where the camera must turn off, refused files, `AUTOBOOT.TXT`, long names, names in capitals and in small letters, the clip; the screen must never come on with an old picture). The emulator's card is a model: it cannot show that
 `sd.rs` suits a real card.
 
@@ -93,7 +94,8 @@ The letters are Aileron Regular (CC0, from Pillow), made into `src/font.rs` by `
 ## The programs
 
 `cargo build` in each program's folder gives `build/NAME.elf`: `hello` (`example`), `demo`, `previewr` (`preview-rs`), `keys` (`keymeasure`), `devices`, `camera` (`camera-app`), `pd1000`,
-`drive`, `windup` and `pagaille`; `doom/image/` has `doom.elf`, which needs `doom.wad` beside it in `APPS`. All but `previewr` are in Git.
+`drive`, `windup` and `pagaille`; `make -C doom/image` gives `doom.elf`, which needs `doom.wad` beside it in `APPS`. All but `previewr` are on
+the web page, to download.
 
 They are ordinary ELF files, as `readelf -hSlnW` shows, without symbols, and with a note: the camera they are for, a build ID and a
 checksum of the whole file. [`vpc`](../../tools/vpc/README.md) makes them from what the linker wrote

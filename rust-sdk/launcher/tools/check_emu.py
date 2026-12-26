@@ -25,7 +25,7 @@ from card_image import Card  # noqa: E402
 ROOT, OUT = HERE.parents[2], HERE.parent / 'emu-out'
 EMU, LAUNCHER = ROOT / 'emu/target/release/vpcemu', HERE.parent / 'build/launcher.elf'
 # All but the launcher, and the tests' media, whose way out is to turn the camera off.
-PROGRAMS = {p.name: p for p in [*sorted(ROOT.glob('rust-sdk/*/build/*.elf')), ROOT / 'doom/image/doom.elf']
+PROGRAMS = {p.name: p for p in [*sorted(ROOT.glob('rust-sdk/*/build/*.elf')), ROOT / 'doom/image/build/doom.elf']
             if p.name not in ('launcher.elf', 'media.elf', 'romprobe.elf') and not p.name.endswith('-linked.elf')
             and not p.parts[-3].startswith('flash')}        # what is for the flash is not in Git, and not started from a list
 # Those with a picture for the list: a program (compositor) without a thumbnail.png in its folder has none.

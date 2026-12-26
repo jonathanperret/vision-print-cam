@@ -25,7 +25,7 @@ One script does everything (`mkcodelaunch.py`): give it a program (`NAME.elf`) a
 (see **Launching one of our own images**), and `--on-play` fires on play instead of on page open (see **Triggering on play**).
 
 `video/MOV00001.AVI` is the committed sample (deterministic): it starts **the launcher** (`rust-sdk/launcher`), which lists the card's
-`APPS` folder. Built by `mkcodelaunch.py MOV00001.AVI images/launcher.elf --on-play`. Copy it to `VIDEO/MOV00001.AVI`, open
+`APPS` folder. Built by `mkcodelaunch.py MOV00001.AVI rust-sdk/launcher/build/launcher.elf --on-play`. Copy it to `VIDEO/MOV00001.AVI`, open
 Play Back, **play the clip**. This ran on the camera (owner, 2026-12-24), before the preview's chunk was aligned (below). With
 it aligned, the preview is clean and the launcher starts, both on the camera (owner, 2026-12-24). The first sample, which started the Rust `demo`, ran on the camera too.
 The present file holds the launcher with its own card reading (`rust-sdk/launcher/kernel`); this exact build has run in `emu` only.
@@ -246,7 +246,7 @@ the silicon, control reaches our code before any decode, and the decoder never s
 
 ## Reading the camera's own stack (`--capture`)
 
-`mkcodelaunch.py OUT.avi images/launcher.elf --capture` (add `--on-play` for the other trigger) starts the launcher as before,
+`mkcodelaunch.py OUT.avi rust-sdk/launcher/build/launcher.elf --capture` (add `--on-play` for the other trigger) starts the launcher as before,
 but the stub first saves, at `0x023e9000`:
 
 | Offset | What |

@@ -289,20 +289,14 @@ pub fn pack_command(args: &[String]) -> Result {
 mod tests {
     use super::*;
 
-    /// The programs in Git, made by the Python script this replaces, come out of here the same to the byte.
+    /// The program in Git comes out of here the same to the byte.
     #[test]
-    fn same_files() {
-        let mut seen = 0;
-        for name in ["hello", "demo", "drive", "launcher"] {
-            let file = paths::read(&paths::image(name)).unwrap();
-            let program = Program::parse(&file).unwrap();
-            assert!(program.file().unwrap() == file, "{name}");
-            seen += program.picture.is_some() as u32;
-            let mut wrong = file.clone();
-            *wrong.last_mut().unwrap() ^= 1;
-            assert!(Program::parse(&wrong).is_err());
-        }
-        assert!(seen > 0);
+    fn same_file() {
+        let file = paths::read(&paths::image("demo")).unwrap();
+        assert!(Program::parse(&file).unwrap().file().unwrap() == file);
+        let mut wrong = file.clone();
+        *wrong.last_mut().unwrap() ^= 1;
+        assert!(Program::parse(&wrong).is_err());
     }
     #[test]
     fn pictures() {

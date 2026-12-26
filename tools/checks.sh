@@ -2,7 +2,7 @@
 # Runs check suites of our programs in the emulator, by name or all, and says which failed. The whole lot is meant for GitHub
 # (.github/workflows/checks.yml). Host only, nothing talks to a camera.
 #   tools/checks.sh [NAME...]      demo devices camera-app drive windup pagaille launcher pd1000 cold flashboot flashwrite flashtest wasm browser
-# Needs: emu built (cargo build --release -p vpcemu), the programs too (cargo vpc build), python3 with pillow. Output: checks-out/NAME.txt
+# Needs: emu built (cargo build --release -p vpcemu), the programs too (cargo vpc build; make -C doom/image), python3 with pillow. Output: checks-out/NAME.txt
 cd "$(dirname "$0")/.." || exit 1
 ROOT=$PWD OUT=$PWD/checks-out; mkdir -p "$OUT"
 # lines that look like failures but are not, or were there before (each explained in the suite named)

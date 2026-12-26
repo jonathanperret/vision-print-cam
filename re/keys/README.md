@@ -110,7 +110,7 @@ once calibrated, up to 2,762 with the first camera's values. These are results o
 Steps for K1 (RAM only; it uses the screen, the keys and the USB link, not the printer, sensors, card or flash). About 2 minutes:
 
 1. Camera on with the card, plugged in, the card unmounted (`diskutil unmountDisk`), the broker running.
-   `.venv/bin/python tools/ramlaunch.py images/keys.elf`.
+   `.venv/bin/python tools/ramlaunch.py rust-sdk/keymeasure/build/keys.elf`.
 2. Do what the screen asks, 25 times: let go of every key, then hold the keys it names until it says to let go. Press firmly. A step asked for a second time
    means the reading moved. The three-key steps come last. **Never press POWER along with other keys**; it is not asked for.
 3. At the end, read the big line at the top: OWN RESISTORS, CHAIN or NEITHER MODEL. A photo of the screen is useful.

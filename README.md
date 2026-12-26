@@ -50,13 +50,13 @@ Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); two files 
 | Path | What |
 |---|---|
 | `tools/` | On the computer: `vpc/` builds, checks and runs the programs; `usb/` talks to the camera (RAM launcher, read-only dump, log of a running program); the script that builds the compiler |
-| `images/` | Programs already built, to run in the emulator or on the camera |
+| `images/` | The demo, already built, to try the emulator or the camera with |
 | `emu/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
 | `rust-sdk/` | The programs in Rust: an example, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; Sunday Drive (`drive/`, a driving game in French); Windup Post (`windup/`, a game seen from above); and La Grande Pagaille (`pagaille/`, races in odd vehicles in French) |
 | `rust-sdk/launcher/` | Starting programs from the memory card, without a computer (run on the camera) |
 | `rust-sdk/jt5295/`, `fat/`, `apx/` | The drivers, the memory card's file systems, and the library the programs are written with |
 | `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |
-| `doom/image/` | DOOM, built, and a Makefile that rebuilds it from our fork of the port |
+| `doom/image/` | DOOM: a Makefile that builds it from our fork of the port |
 | `docs/hardware/` | The hardware reference |
 | `docs/history/` | How things were found, tried and measured: dated records, not instructions |
 | `logs/` | Records of the first screen tests |
@@ -81,7 +81,8 @@ The emulator opens no window: it prints the program's log and ends by itself aft
 `cargo vpc run demo --shot 4:demo.png` writes it as it is at 4 s, and `--seconds N` runs longer ([emu/README.md](emu/README.md) has the other
 options). To play with a program, use the [web page](https://code.jonathanperret.net/vision-print-cam/).
 
-A build goes to `build/` in the program's folder, which Git ignores. Programs already built, to run at once, are in [images/](images/README.md).
+A build goes to `build/` in the program's folder, which Git ignores. One program already built, the demo, is in
+[images/](images/README.md); the [web page](https://code.jonathanperret.net/vision-print-cam/) has all of them to download ("Programs for the camera").
 
 [tools/vpc](tools/vpc/README.md) has the other commands. In a program's folder, `cargo build` and `cargo run` work too.
 
@@ -110,15 +111,15 @@ disassembly from it.
 **Toolchain.** GNU binutils and a Rust compiler that goes through GCC, built from their sources by `tools/build-toolchain.sh` in
 [a workflow](.github/workflows/rust-toolchain-macos.yml) for macOS, or by you [on Linux](#on-linux). Those steps are all you need to build.
 
-**DOOM.** The built image is in Git. To launch it, and to rebuild it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad):
+**DOOM.** The web page has it to download, `doom.elf` and `doom.wad`. To build it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad), on macOS, and launch it:
 
 ```sh
 cargo vpc broker                               # the USB broker (asks for sudo), in its own terminal
-cargo vpc launch doom/image/doom.elf
-make -C doom/image                             # rebuild: downloads the fork, replaces doom.elf and doom.wad (doom/image/README.md)
+make -C doom/image                             # downloads the fork and a C compiler, makes build/doom.elf and doom.wad there (doom/image/README.md)
+cargo vpc launch doom/image/build/doom.elf
 ```
 
-The game data, all nine levels of the shareware episode, is in `doom/image/doom.wad`: copy it to the folder `APPS` of the camera's memory card.
+The game data, all nine levels of the shareware episode, is in `doom.wad`: copy it to the folder `APPS` of the camera's memory card.
 The program also starts from the card: see
 [the launcher](rust-sdk/launcher/README.md). `cargo vpc build` makes the other programs' `NAME.elf` files.
 
@@ -138,9 +139,9 @@ printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md
 ## Licences
 
 - Our own code and notes: MIT, see [LICENSE](LICENSE).
-- The DOOM port is GPL v2, our changes to it too; so is its built image in `doom/image/`, whose README points to the source.
+- The DOOM port is GPL v2, our changes to it too; so is the built image on the web page; the README of `doom/image/` points to the source.
 - `emu/web/camera.png` is a picture from Julien Dorra's Pocket Dimensional 1000 mock-up, not covered by our licence.
-- `doom/image/doom.wad` is id Software's shareware DOOM data, converted, and `doom.elf` has its instrument table: covered by neither licence. See the README
-  beside it.
+- `doom.wad`, on the web page, is id Software's shareware DOOM data, converted, and `doom.elf` has its instrument table: covered by neither licence. See the README
+  of `doom/image/`.
 - The small configuration tables copied from the stock firmware (screen initialisation, for instance) are
   facts about the hardware, published as the upstream projects publish theirs.

@@ -30,7 +30,7 @@ NOT_REGISTERS = {0x00f0, 0x0a02, 0x0c61, 0x1082, 0x76b0, 0x833c, 0x83bc, 0x8800,
 # Registers that code reaches through a table or a number added, which the search below cannot follow: (first, last, step, who). Read by hand: the pin
 # helpers of the stock application (0x020281dc..0x02028740) take the bank as an argument; the BootROM takes the USB controller's from a table at 0x106794.
 INDEXED = [(base, base + 0x10, 4, 'stock') for base in (0x8000, 0x8040, 0x8080, 0x80c0, 0x8100, 0x8140, 0x8180, 0x81c0, 0x8200, 0x8380)]
-PROGRAMS = ['images/camera.elf', 'images/devices.elf']
+PROGRAMS = ['rust-sdk/camera-app/build/camera.elf', 'rust-sdk/devices/build/devices.elf']
 SOURCES = ['rust-sdk/jt5295/src', 'rust-sdk/apx/src', 'rust-sdk/romprobe', 'rust-sdk/launcher']
 
 # ------------------------------------------------------------------ the code, as {address: word}, and where functions start

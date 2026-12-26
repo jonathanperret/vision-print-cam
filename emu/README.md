@@ -14,7 +14,7 @@ small static page. Nothing here talks to USB or to the real camera.
 | [wasm/](wasm/src/lib.rs) | `vpc-wasm`: the core behind about thirty plain C-ABI exports, and the page's memory card ([card.rs](wasm/src/card.rs)). No wasm-bindgen, no imports |
 | [web/](web/index.html) | The page: [index.html](web/index.html), [style.css](web/style.css), [app.js](web/app.js) (screen, keys, pacing, fetching the image), [vpc.js](web/vpc.js) (glue to the module, shared with the node check), [audio-worklet.js](web/audio-worklet.js). No framework, no bundler. `web/vpc.wasm` and `web/assets/` are build products and git-ignored |
 | [build-web.sh](build-web.sh) | Builds `web/vpc.wasm` |
-| [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers (their committed `.elf` files), the files for their memory cards, the flash dump and the BootROM into `web/assets/` |
+| [copy-assets.sh](copy-assets.sh) | Copies the programs the page offers, as built (`--all`: stops if one is missing), the files for their memory cards, the flash dump and the BootROM into `web/assets/` |
 | [serve.py](serve.py) | Local server on 127.0.0.1 with auto-reload |
 | [tools/](tools/check-equivalence.sh) | [scramble.py](tools/scramble.py) (a flash or card image, scrambled as the BootROM reads it). The checks: [session.sh](tools/session.sh) (the scripted session), [run-session.sh](tools/run-session.sh), [compare.py](tools/compare.py), [session.ref](tools/session.ref) (its recording), [node-run.mjs](tools/node-run.mjs), [check-equivalence.sh](tools/check-equivalence.sh), [program-check.mjs](tools/program-check.mjs), [browser-check.mjs](tools/browser-check.mjs) |
 | [shots-stock/](shots-stock) | Screenshots of the stock firmware |
@@ -31,15 +31,17 @@ No crates are downloaded: the workspace has no dependencies outside itself.
     ./build-web.sh                         # wasm: emu/web/vpc.wasm (about 440 KiB)
     ./copy-assets.sh                       # the programs and dumps into emu/web/assets/
 
-(all three from `emu/`). The programs themselves are not built here.
+(all three from `emu/`). The programs themselves are not built here: `cargo vpc build` and `make -C doom/image` do it. Without them the page has only the demo
+(`?prog=demo`), from `images/`, and the stock firmware.
 
 ## Run
 
 The emulator starts the camera with what it is given: the contents of the flash, of the RAM, and an entry point. A program's `.elf` file
 gives the last two. Nothing in the emulator is particular to one program.
 
-    python3 tools/mkfat32.py /tmp/card.img APPS/doom.wad=../doom/image/doom.wad
-    target/release/vpcemu ../doom/image/doom.elf --sd /tmp/card.img --seconds 9 --shot 6:/tmp/title.png --key 6.5:PRINT:0.2 --shot 8:/tmp/menu.png
+    target/release/vpcemu ../images/demo.elf --shot 4:/tmp/demo.png
+    python3 tools/mkfat32.py /tmp/card.img APPS/doom.wad=../doom/image/build/doom.wad
+    target/release/vpcemu ../doom/image/build/doom.elf --sd /tmp/card.img --seconds 9 --shot 6:/tmp/title.png --key 6.5:PRINT:0.2 --shot 8:/tmp/menu.png
     target/release/vpcemu --seconds 6 --shot 5:/tmp/menu.png        # switched on: the BootROM boots the flash, here the stock firmware
 
 | Option | What |
@@ -201,7 +203,7 @@ logged; the end-of-run line counts commands and blocks. [tools/mkfat32.py](tools
 (and lists one: `--list`). 
 
     python3 tools/mkfat32.py card.img APPS/pd1000.elf=pd1000.elf            # APPS/AUTOBOOT.TXT=@pd1000.elf starts it hands-free
-    target/release/vpcemu ../images/launcher.elf --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
+    target/release/vpcemu ../rust-sdk/launcher/build/launcher.elf --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
 
 (pd1000 itself also wants these bench models: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
 VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=16.7`.)
@@ -229,8 +231,8 @@ lost at "Restart". A program without `card` has no card; if one of the files can
 ### Publishing
 
 The page is at https://code.jonathanperret.net/vision-print-cam/. `.github/workflows/pages.yml` republishes it on every push to main (and
-on demand, `gh workflow run pages.yml`) with GitHub's Pages actions: it builds `vpc.wasm`, and takes everything else from this repository:
-the page files, the programs (the `.elf` files `copy-assets.sh` names), the stock firmware dump and `web/camera.png`. `assemble-site.sh` lists the files.
+on demand, `gh workflow run pages.yml`) with GitHub's Pages actions: it builds `vpc.wasm` and the programs
+(those `copy-assets.sh` names; the page also has them to download), on macOS, and takes the rest from this repository: the page files, the stock firmware dump and `web/camera.png`. A program that does not build stops it. `assemble-site.sh` lists the files.
 The hardware reference is published with it, at https://code.jonathanperret.net/vision-print-cam/hardware/: `../docs/web/build.py` makes its pages from `docs/hardware/`, and
 a link there that leads nowhere stops the publishing.
 

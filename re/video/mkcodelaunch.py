@@ -13,7 +13,7 @@ Two modes, chosen by whether a program is given:
     0xdeadbeef to 0x023a0000 and spins (the minimal proof our code ran); --lamp lights the lamp (PB0)
     through the stock GPIO helpers.  All three mask interrupts (SPR 0x18) and feed the watchdog.
 
-  * with a program (images/launcher.elf: our other programs start at 0x02000000, below what the clip fills) -- lay its contents into the overflow so the read
+  * with a program (rust-sdk/launcher/build/launcher.elf: our other programs start at 0x02000000, below what the clip fills) -- lay its contents into the overflow so the read
     deposits it across RAM, then jump to its entry.  The stub normalises the SDK clock-init
     preconditions first (see launch_stub).  --clean-sp sets a fresh SP; --no-timer-retry uses the
     single (hardware-dropped) timer write instead of the write-poll retry loop.  --capture first saves

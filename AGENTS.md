@@ -97,7 +97,7 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
 
 1. The owner starts the root broker once per work session: `cargo vpc broker` (asks for sudo). The other tools then run
    without sudo. It passes any SCSI command to those USB ids; it does not protect the flash.
-2. Unmount the card, then `cargo vpc launch FILE.elf`, a build (`DIR/build/NAME.elf`) or one of `images/` (`--dry-run` opens no USB).
+2. Unmount the card, then `cargo vpc launch FILE.elf`, a build (`DIR/build/NAME.elf`) or `images/demo.elf` (`--dry-run` opens no USB).
    It uploads what is in the file and starts it, nothing else.
    It works from stock mode, from a running image of ours, or from the loader.
 3. `cargo vpc apxd`: `info`, `logs`, `follow`, `keys [seconds]`, `read ADDR LENGTH [FILE]` (memory, hex), `reboot`.
@@ -121,17 +121,17 @@ find a running image of ours (unexplained). USB trouble: end of [CAMERA-TESTS.md
 - **Everything on the camera is Rust, with no C and no Makefile** (owner), but the game of `doom/image/`, which is C on a Rust library (`rust-sdk/doom-platform`). `cargo vpc` builds, checks and launches: [tools/vpc/README.md](tools/vpc/README.md).
   A new program: copy `rust-sdk/example`. Drivers are polled by `apx::service()`; the one interrupt is timer 2's, which starts a picture at its moment (`jt5295/src/lcd.rs`, `starter`; never while a print runs, which waits for the screen first); what a driver must have called regularly it registers
   itself (`jt5295/src/service.rs`).
-- Programs are **stripped ELF files, `NAME.elf`**: a build is in the program's `build/`, which Git ignores; those kept in Git are in `images/`, and get there
-  by a copy only (not those that write the flash). They are made from the linker's output by
-  `tools/vpc/src/program.rs`, which describes the format (`tools/program_file.py` still does it for the video clip). It is the only form programs are launched and kept in Git in. The linker's own output,
-  with symbols, is `build/...-linked.elf`, a build product left out of Git (`.gitignore`). Source paths in our files are fine (owner); GitHub's checks build `devices` from
-  source to have it. Our names are in small letters (owner), but any case must work wherever a name is read. List:
-  `rust-sdk/launcher/README.md`. `doom/image/doom.wad` is the shareware game data (`doom.elf` reads it from `APPS` on the card); the owner agreed to keep shareware data in this repository.
+- Programs are **stripped ELF files, `NAME.elf`**: a build is in the program's `build/`, which Git ignores. Only the demo is
+  kept in Git, `images/demo.elf`, put there by a copy; the web page has the others to download (not those that write the flash). They are made from the linker's output by
+  `tools/vpc/src/program.rs`, which describes the format (`tools/program_file.py` still does it for the video clip). It is the only form programs are launched in. The linker's own output,
+  with symbols, is `build/...-linked.elf`, a build product left out of Git (`.gitignore`). Source paths in our files are fine (owner); GitHub's checks build every
+  program from its sources. Our names are in small letters (owner), but any case must work wherever a name is read. List:
+  `rust-sdk/launcher/README.md`. `doom.wad` is the shareware game data (`doom.elf` reads it from `APPS` on the card); the owner agreed to publish it.
 - Submodule: `apxtool` (unmodified, for the Python host tools).
 - Compiler: `rust-sdk/toolchain`, not in Git: `cargo vpc setup` downloads it from this project's releases; `tools/build-toolchain.sh` builds it from its sources (on GitHub for macOS; on Linux, yourself: [README.md](README.md), "On Linux").
 - `.venv/`: `uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools`.
 - The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt and published from main by `.github/workflows/pages.yml`, from
-  committed files only. It runs the committed `.elf` files (`doom/image/doom.elf` and `doom.wad`: rebuilt by `make -C doom/image`); `emu/web/camera.png` is a picture of
+  what is committed: it builds the programs there, DOOM too (`make -C doom/image`), so one that does not build stops the page; `emu/web/camera.png` is a picture of
   Julien Dorra's mock-up, third-party.
 
 ## Where things are
@@ -163,7 +163,7 @@ What ran on the real camera, when and with which build: [docs/history](docs/hist
 | `rust-sdk/windup/` | Windup Post, a game of parcels in a toy town seen from above, with pictures taken by the player and a printed sheet, in French or English |
 | `rust-sdk/pagaille/` | La Grande Pagaille, races in odd vehicles on eight circuits, in French, in the spirit of Big Red Racing (1995). Not played on the camera yet |
 | `rust-sdk/doom-platform/` | What a program in C needs, as a static library on `apx`; `platform.h` is the interface |
-| **DOOM** `doom/image/` | An example program: the image, the data of the nine shareware levels for the card, and a Makefile that rebuilds it from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `original-wad`; not a submodule; **do not delete it**, it is the published image's GPL source). |
+| **DOOM** `doom/image/` | An example program: a Makefile that builds it, and the data of the nine shareware levels for the card, from the owner's fork `Action_Digital_Kids_Camera_DOOM` (branch `original-wad`; not a submodule; **do not delete it**, it is the published image's GPL source). |
 | **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
 | `docs/web/` | Makes the web pages of the hardware reference (`build.py`), published with the emulator's page under `hardware/`; a dead link in `docs/hardware` stops it |

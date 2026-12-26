@@ -16,6 +16,8 @@ are in [AGENTS.md](../../AGENTS.md), and the hardware is described in [docs/hard
 
 The analysis of the hardware and of the stock firmware is in `re/`, with its own dates.
 
+Built programs were kept in Git until 2026-12-26: `rust-sdk/*/build/NAME.elf`, `doom/image/doom.elf` (build `b2d5c60cac447adf`) and `doom.wad`, last in commit `783836e`.
+
 A new entry goes in the file named after the folder it is about, with its date and build number.
 
 ## From the top README and AGENTS.md

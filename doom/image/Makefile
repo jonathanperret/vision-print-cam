@@ -1,4 +1,4 @@
-# Rebuilds doom.elf and doom.wad, here in this folder:   make -C doom/image
+# Builds build/doom.elf and build/doom.wad:   make -C doom/image
 # from our fork of the DOOM port, written in C, and rust-sdk/doom-platform here, all that the game stands on. The fork, and the C compiler with its
 # C library, are downloaded into build/, once, at the commit and checksum below. Nothing else in this repository uses them.
 #   make -C doom/image SRC=/path/to/Action_Digital_Kids_Camera_DOOM     your own copy instead, as it is (PREFIX=: the same for the compiler)
@@ -17,8 +17,8 @@ PREFIX ?= $(BUILD)/install
 .PHONY: all clean
 all: $(SRC)/firmware/Makefile $(PREFIX)/bin/or1k-appotech-elf-gcc
 	$(MAKE) -C $(SRC)/firmware VPC=$(ROOT) PREFIX=$(PREFIX) THUMBNAIL=$(CURDIR)/thumbnail.png
-	cp $(SRC)/firmware/build/doom.elf $(SRC)/firmware/build/doom.wad .
-	@echo "doom/image/doom.elf and doom.wad replaced; its build ID is on the line above that starts with build/: write it in README.md"
+	cp $(SRC)/firmware/build/doom.elf $(SRC)/firmware/build/doom.wad $(BUILD)/
+	@echo "made: doom/image/build/doom.elf and doom.wad"
 
 $(BUILD)/$(COMMIT)/firmware/Makefile:
 	rm -rf $(BUILD)/$(COMMIT) $(BUILD)/$(COMMIT).new && mkdir -p $(BUILD)/$(COMMIT).new && git -C $(BUILD)/$(COMMIT).new init -q

@@ -37,7 +37,7 @@ never the being itself: that is on the receipt only.
 ## Build and launch
 
 ```sh
-cargo vpc build pd1000                                     # build/pd1000.elf, also in Git
+cargo vpc build pd1000                                     # build/pd1000.elf
 ```
 
 To start it on the camera: [`cargo vpc launch`](../../tools/vpc/README.md), or the [card launcher](../launcher/README.md).
