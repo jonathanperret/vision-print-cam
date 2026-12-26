@@ -82,9 +82,18 @@ Dorra's own starter did start from the flash on another 211646.
 - First run: program, starter, jump: "DONE, all read back". Then, from real plug-ins and power-ons: BACK held while the cable went in led to the loader, which stayed; POWER held started the application.
 - Second run: the count, 994 to 226: "DONE, read back". After it: BACK while plugging in, the loader on USB for the 16 s it was watched; POWER held, the face, the ring and the menu;
   a short tap, nothing, and the camera stays off; the cable alone, the face without a ring, then the menu.
-- **Times, between the two runs** (the owner's film at 240 frames per second, from the click of POWER in its sound): the starter's first sign 0.89 s, the face 1.15 s, the ring full at about 2 s,
-  the menu begins to open at about 2.7 s and is whole at about 3 s. After the second run it has not been measured; the emulator has the face 0.52 s sooner with the shorter load.
-- **What a start waits for** (emulator, this image, no card, times from power-on, from its log and a picture every 20 ms): the starter's first line at 0.28 s; the face at 0.48 s; the program is
+- **Times on the camera**, from the click of POWER, in the owner's films at 240 frames per second (one start each):
+
+  | | Between the two runs | After the second |
+  |---|---|---|
+  | The blue light comes on | 0.36 s | 0.36 s |
+  | It goes off | 0.89 s | 0.87 s |
+  | The screen lights | 1.15 s | 1.13 s |
+
+  The light is PA7, the UART's output: the stock bootstrap turns it on with its first writes (`0x127c`, [bootstrap.md](bootstrap.md)), the starter takes the pin back (F, and a trace of the emulator).
+  **The shorter load gained about 0.02 s, not the 0.52 s of the emulator**, whose CPU clock at power-on (96 MHz) is invented. Why so little is not known, nor what fills the half second with the
+  light on. A suspect: the bootstrap's check of the 32 kHz oscillator (`0x830`), up to 20 rounds of a wait at the slow clock.
+- **What a start waits for** (emulator only, so its first half second is not the camera's; this image, no card, times from power-on, from its log and a picture every 20 ms): the starter's first line at 0.28 s; the face at 0.48 s; the program is
   loaded and checked at about 0.8 s, but POWER has to be held until 1.30 s (`HOLD`); the eye's jump (`JUMP`) ends at 1.48 s; **nothing moves until 1.92 s**, while the application starts and
   looks at the card; the menu is whole at 2.20 s.
 
