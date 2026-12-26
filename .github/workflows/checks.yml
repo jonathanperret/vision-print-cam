@@ -64,7 +64,9 @@ jobs:
 
       - name: The tests that run on this computer
         if: matrix.part == 'tests'
-        run: cargo vpc test
+        run: |
+          python3 tools/registers.py      # the registers' names: the source, the list, and what is written from the source
+          cargo vpc test
 
       - name: Checks
         if: matrix.part != 'tests'

@@ -360,7 +360,7 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   the data cache or the interrupts seen to, and not once the instruction cache is emptied.
 - **Exceptions and interrupts**: 16-byte slots at the base in SPR 0x50 + the vector's number, with bit 14 of SPR 0x18 set. Base 0 is what the camera was seen with; any other base is **inferred** (the register is the OpenRISC manual's for
   this, and nothing on the camera used one: [the open question](../docs/hardware/open-questions.md#cpu-memory-start)). An interrupt delivered to a slot that holds no code, 16 zero bytes in the RAM or no memory there, gives one line of the log,
-  `interrupt for vector 50, base ... (SPR 0x50): the slot at ... holds no code`, and the CPU goes there all the same; an exception to such a slot ends the run. The exceptions: 0x20 after a read of registers 0 to 3, 0x70 illegal
+  `interrupt for vector 50, base ... (SPR CPU_VBASE (0050)): the slot at ... holds no code`, and the CPU goes there all the same; an exception to such a slot ends the run. The exceptions: 0x20 after a read of registers 0 to 3, 0x70 illegal
   instruction, SPR 0x40 holding the illegal instruction's own address, or that of the instruction after the read. A fault with no handler installed stops the emulator. Interrupts are
   delivered to a program in RAM as soon as it lets them in (bits 1 or 2 of SPR 0x18, and its lines in 0x4800; without bit 14 the run ends at the first one): `VPCEMU_IRQ` above has the model and its variants.
 - **Memory**: the PSRAM, 0x02000000 + 4 MiB, once started (the table above); on-chip RAM 0..0x4fff, 20 KiB as **measured** (`re/cpu.md`); the USB controller's
