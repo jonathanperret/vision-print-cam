@@ -39,7 +39,7 @@ For a session that changes code here. To only *write a program* with the SDK, [t
 - Compiler: `rust-sdk/toolchain`, not in Git: `cargo vpc setup` downloads it from this project's releases; `tools/build-toolchain.sh` builds it from its sources (on GitHub, `rust-toolchain.yml`, which publishes it for macOS arm64 and Linux x64 and arm64; elsewhere, yourself: [README.md](../../README.md), "On Linux"). Its GCC is also the C compiler of `doom/image`, with picolibc and libgcc beside it (step `libc`).
 - `.venv/`: `uv venv .venv && uv pip install --python .venv/bin/python pyusb pyelftools`.
 - The web page (https://code.jonathanperret.net/vision-print-cam/) is rebuilt and published from main by `.github/workflows/pages.yml`, from
-  what is committed: it builds the programs there, DOOM too (`make -C doom/image`), so one that does not build stops the page; `emu/web/camera.png` is a picture of
+  what is committed: it builds the programs there, DOOM too (`make -C doom/image`), so one that does not build stops the page, and so does an example of the hardware reference that does not assemble or run (`tools/examples.py`, its job `examples`); `emu/web/camera.png` is a picture of
   Julien Dorra's mock-up, third-party.
 
 ## Where things are

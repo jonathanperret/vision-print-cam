@@ -4,6 +4,7 @@
 # The WebAssembly module and the programs, DOOM too, are built here; the page files, the flash dump and the camera picture are committed. The hardware
 # reference (hardware/) is made from docs/hardware by docs/web/build.py. The programs are listed in emu/copy-assets.sh; the file list and the text at the
 # bottom of the page are in emu/assemble-site.sh.
+# Nothing is published unless the reference's assembler examples assemble and run (the job `examples`, as in checks.yml).
 name: Web page
 
 on:
@@ -19,6 +20,26 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  examples:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Tools
+        run: |
+          sudo apt-get update -q
+          sudo apt-get install -y -q binutils-or1k-elf python3-pil
+
+      - name: The emulator
+        run: cd emu && cargo build --release -p vpcemu
+
+      - name: The reference's examples, assembled and run
+        run: |
+          python3 tools/registers.py
+          tools/checks.sh examples || { cat checks-out/examples.txt; exit 1; }
+          tail -2 checks-out/examples.txt
+
   build:
     runs-on: macos-latest           # Apple Silicon: the compilers are released for it only
     timeout-minutes: 30
@@ -60,7 +81,7 @@ jobs:
           path: ${{ runner.temp }}/site
 
   publish:
-    needs: build
+    needs: [build, examples]
     runs-on: ubuntu-latest
     permissions:
       pages: write
