@@ -197,7 +197,7 @@ The SD card (`--sd`): both the controller and the card are **invented**, written
 the stock firmware's use of it); nothing here was measured, so it shows that our driver, the file system and what sits on
 them work against that reading of the hardware, not that the hardware behaves so. The register reading is in the "SD card"
 section of [lab.rs](core/src/lab.rs): status bits in CONTROL (15 data done, 17 command done, 19 no reply, 20 DAT0 high, 22:21 the write
-token, 10 = accepted), a mode in EVENT bits 2:0 sends the command, EVENT bits 15/17 acknowledge, short replies read from ARGUMENT, long
+token, 10 = accepted), a mode in EVENT bits 2:0 sends the command, EVENT bit 4 starts a block and bit 5 with it makes it one sent to the card (read from the stock firmware), EVENT bits 15/17 acknowledge, short replies read from ARGUMENT, long
 ones (CID, CSD) written to the LONG_RESPONSE address (SRAM 0x2000) with the bytes of each word reversed, one DMA block per arm, filled as
 soon as the card has it (so CMD18's read-ahead fills at once). The card: SDHC whatever the size (block addresses, CSD version 2, size
 rounded up to 512 KiB), answers CMD0/2/3/6/7/8/9/12/13/16/17/18/24/25/55 and ACMD6/13/41/51 (CMD6 grants high speed), never busy,

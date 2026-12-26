@@ -308,6 +308,57 @@ fn the_card_answers_when_clocked_and_routed() {
     let (answers, e) = card_answers(Some((0x8100, 0xd00)));
     assert!(!answers && said(&e, "the SD card is used, but its pins"));
 }
+/// One command to the card as the reference's "A command" has it; the short reply.
+fn card_command(e: &mut Emu<Heard>, number: u32, argument: u32, kind: u32) -> u32 {
+    e.spr_write(0x9898, number + 0x40);
+    e.spr_write(0x989c, argument);
+    e.spr_write(0x9884, 1 << 17);
+    e.spr_write(0x988c, 0x2000);
+    e.spr_write(0x9884, kind);
+    e.cycles += 1000;
+    assert_ne!(e.spr_read(0x9880) & 1 << 17, 0, "command {number}");
+    let reply = e.spr_read(0x989c);
+    e.spr_write(0x9884, 1 << 17);
+    reply
+}
+#[test]
+fn a_sector_goes_to_the_card_when_bit_5_of_the_events_says_send() {
+    let mut e = launched();
+    e.set_lab(LabOptions { sd_image: Some(std::vec![0; 4 << 20]), ..Default::default() });
+    for (register, value) in [(0x9880, 0), (0x9880, 0x42), (0x9888, 239), (0x9884, 0), (0x9880, 0x43)] {
+        e.spr_write(register, value);
+    }
+    card_command(&mut e, 0, 0, 2);
+    card_command(&mut e, 8, 0x1aa, 1);
+    card_command(&mut e, 55, 0, 1);
+    assert_ne!(card_command(&mut e, 41, 0x40ff_8000, 1) >> 31, 0);
+    card_command(&mut e, 2, 0, 3);
+    let address = card_command(&mut e, 3, 0, 1) & 0xffff_0000;
+    card_command(&mut e, 7, address, 5);
+    let from = DDR_BASE + 0x1000;
+    e.mem_mut(from, 512).unwrap().fill(0x5a);
+    // the command, then the DMA with bits 4 and 5: the sector is sent, and bits 22:21 read 2
+    card_command(&mut e, 24, 7, 1);
+    e.spr_write(0x9890, from);
+    e.spr_write(0x9884, 1 << 15);
+    e.spr_write(0x9894, 512);
+    e.spr_write(0x9884, e.spr_peek(0x9884) | 0x30);
+    e.cycles += 144_000;
+    assert_eq!(e.spr_read(0x9880) & (1 << 15 | 3 << 21 | 1 << 16), 1 << 15 | 2 << 21);
+    e.spr_write(0x9884, 1 << 15);
+    let (image, written) = e.sd_image().unwrap();
+    assert!(written && image[7 * 512..8 * 512].iter().all(|&b| b == 0x5a) && image[8 * 512] == 0);
+    // with bit 4 alone the block waits for data from the card, and nothing is sent: no end
+    card_command(&mut e, 24, 9, 1);
+    e.spr_write(0x9890, from);
+    e.spr_write(0x9884, 1 << 15);
+    e.spr_write(0x9894, 512);
+    e.spr_write(0x9884, e.spr_peek(0x9884) | 0x10);
+    e.spr_write(0x9880, e.spr_peek(0x9880) | 2);
+    e.cycles += 144_000;
+    assert_eq!(e.spr_read(0x9880) & 1 << 15, 0);
+    assert!(e.sd_image().unwrap().0[9 * 512..10 * 512].iter().all(|&b| b == 0));
+}
 #[test]
 fn the_rotation_engine_and_the_packer_need_their_clocks() {
     let mut e = launched();
