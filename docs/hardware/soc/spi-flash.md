@@ -18,7 +18,8 @@ The controller that reads and writes the flash chip. What the flash holds: [../c
 | `0x9258` | DMA: address in RAM | F M |
 | `0x925c` | `06000000` before each DMA | F, ? |
 | `0x9264`, `0x9268` | key: feedback, state | M |
-| `0x9004`, `0x9008`, `0x9260`, `0x926c`–`0x927c` | fixed values at the set-up | ? |
+| `0x9260` | 16-bit check value (a CRC, I) of what is read while bit 4 of `0x9000` is set; the BootROM sets it to `ffff` before a read and compares it after ([bootrom](bootrom.md#flash)). Its polynomial is not known | F |
+| `0x9004`, `0x9008`, `0x926c`–`0x927c` | settings of the mapped window: how the BootROM works them out is in [bootrom](bootrom.md#flash) | F for the values, ? for the bits |
 
 Real clock on the pin: 144 MHz / 4 / (n + 1) by the stock firmware's arithmetic; 4096 bytes take 5.5 ms (M), which fits 6 MHz on one line.
 

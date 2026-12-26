@@ -1,5 +1,7 @@
 # Starting up
 
+The ROM's code in full, as pseudocode: [bootrom](bootrom.md).
+
 ## In short
 
 1. Power on or reset. The CPU starts in the BootROM, in a part that cannot be read but was worked out (`0x100300`).

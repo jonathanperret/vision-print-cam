@@ -108,7 +108,7 @@ The screen side is like the Silvergear's; flash, power and USB are like the Acti
    2026-12-25, one sent along included, and prints its r11; a program that hangs does not answer), `reboot`.
    `tools/camtest.py --who SESSION stay`: restarts the camera into the application's menu, not into `APPS/autostart.elf`.
 
-Do not ask the loader for a USB string it lacks (string 3 is suspected of breaking the next command). The broker's `seen` does not
+Do not ask the loader for a USB string it lacks (string 3 passes its check but has no entry in its table: `docs/hardware/soc/bootrom.md`). The broker's `seen` does not
 find a running image of ours (unexplained). USB trouble seen so far: end of [CAMERA-TESTS.md](CAMERA-TESTS.md).
 
 ## Building and checking
