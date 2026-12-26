@@ -5,9 +5,9 @@
 
 ## Where it stands
 
-**The code in the repository makes layout 2, below; the cameras have layout 1**, which the rest of this page describes. Layout 2 has only been run in the emulator.
+**The code in the repository makes layout 2, below, which the camera at hand has since 2026-12-26**; the one given away has layout 1, which the rest of this page describes.
 
-**Two cameras start our application from their flash** (`jump` layout, below), each written on the owner's yes: `23bc932089652388` on
+**Two cameras start our application from their flash**, each written on the owner's yes. First in layout 1 (`jump`, below): `23bc932089652388` on
 2026-12-24 and 25 (the first camera, given away, still has it), and on the one at hand `4441dd8260715fb6` since the evening of 2026-12-25, by an update (before it `532abc7204576650`, by another).
 The restorer, which puts the stock flash back, has not been used on a camera.
 
@@ -75,7 +75,18 @@ Dorra's own starter did start from the flash on another 211646.
   Checked there (`flashboot/run_emu_checks.sh`, `flashwrite/run_emu_checks.sh`): each way to start; both runs, an update, each stopped at three points and run again;
   a start from the flash as it is in the middle of the first and the last sector of each part, and from every value between of the two words; stock put back byte for byte.
 - On the camera, from the RAM: BACK held leads to the loader (above). Started with no key, it draws its pictures and enters
-  the application (its log, read from the RAM afterwards). **Not tried there**: BACK while plugging in, the ring, anything from a real power-on.
+  the application (its log, read from the RAM afterwards).
+
+**Installed on the camera at hand, 2026-12-26**, on the owner's yes for each run: installer build `1df54a87bd627471`, application `66b639891b2f18e4`, the starter kept as
+`rust-sdk/flashboot/installed/flashboot-layout2.elf` (with these two files `flash_image.py` gives the installed image byte for byte, the settings and the album aside).
+- First run: program, starter, jump: "DONE, all read back". Then, from real plug-ins and power-ons: BACK held while the cable went in led to the loader, which stayed; POWER held started the application.
+- Second run: the count, 994 to 226: "DONE, read back". After it: BACK while plugging in, the loader on USB for the 16 s it was watched; POWER held, the face, the ring and the menu;
+  a short tap, nothing, and the camera stays off; the cable alone, the face without a ring, then the menu.
+- **Times, between the two runs** (the owner's film at 240 frames per second, from the click of POWER in its sound): the starter's first sign 0.89 s, the face 1.15 s, the ring full at about 2 s,
+  the menu begins to open at about 2.7 s and is whole at about 3 s. After the second run it has not been measured; the emulator has the face 0.52 s sooner with the shorter load.
+- **What a start waits for** (emulator, this image, no card, times from power-on, from its log and a picture every 20 ms): the starter's first line at 0.28 s; the face at 0.48 s; the program is
+  loaded and checked at about 0.8 s, but POWER has to be held until 1.30 s (`HOLD`); the eye's jump (`JUMP`) ends at 1.48 s; **nothing moves until 1.92 s**, while the application starts and
+  looks at the card; the menu is whole at 2.20 s.
 
 ## The installer and the restorer (layout 1)
 
