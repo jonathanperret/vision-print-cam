@@ -3,7 +3,7 @@
 export const KEY_NAMES = ["POWER", "UP", "SHUTTER", "BACK", "M", "PRINT", "DOWN"];
 export const STOP_NAMES = ["running", "the payload returned to the BootROM loader", "the image jumped to the BootROM loader entry",
     "execution entered the BootROM, and there is none", "CPU fault without a handler", "watchdog reset requested",
-    "power-off sequence sent to the PM chip", "quit", "the watchdog expired: the camera would restart here",
+    "power-off sequence sent to the PMIC", "quit", "the watchdog expired: the camera would restart here",
     "the emulator refused a write that could damage the camera", "the CPU went to run code in the RAM chip, which nothing has started",
     "the CPU stopped, as the camera's does until its watchdog restarts it"];
 export const VIEW_W = 320, VIEW_H = 240, PAPER_DOTS = 384;

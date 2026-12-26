@@ -109,7 +109,7 @@ impl Irq {
 }
 
 /// Lines pending whatever a program does: 12, whose block is not known (measured in our programs, the ADC on, off and without its clock, 2026-12-25).
-/// The camera had 5 (power chip) and 6 (loudspeaker) pending as well at that moment; not here.
+/// The camera had 5 (PMIC) and 6 (loudspeaker) pending as well at that moment; not here.
 pub(crate) const ALWAYS: u32 = 1 << 12;
 
 /// 0x480c for the lines pending and let through: the lowest of vector 0x50 in bits 0..4, of 0x80 in 16..20.

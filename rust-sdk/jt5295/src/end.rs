@@ -1,5 +1,5 @@
 //! The ways out of a program: the BootROM's USB loader, a reset, power off. The launcher's kernel is a fourth (apx's exit.rs), which uses [`stop`].
-use crate::{clock, console, exception, pm, service, spr, time, watchdog};
+use crate::{clock, console, exception, pmic, service, spr, time, watchdog};
 
 /// Files closed, the last USB packets sent, every device put away. False, and nothing stopped, if the card could not be closed.
 pub fn stop() -> bool {
@@ -122,10 +122,10 @@ pub fn reboot() {
 }
 
 /// Cuts the supply, as the stock firmware does (0x0200c7b4). Whoever calls it has waited for the POWER key to be let go, or the camera starts
-/// again. With the USB cable in, the supply may stay: the camera stays dark. Returns if the card could not be closed or the power chip
+/// again. With the USB cable in, the supply may stay: the camera stays dark. Returns if the card could not be closed or the PMIC
 /// does not answer.
 pub fn power_off() {
-    let Some(supplies) = pm::read(0x54) else { return };
+    let Some(supplies) = pmic::read(0x54) else { return };
     if !stop() {
         return;
     }
@@ -133,5 +133,5 @@ pub fn power_off() {
     detach_usb();
     spr::clear(0x18, 2);
     clock::restore();
-    pm::cut(supplies)
+    pmic::cut(supplies)
 }

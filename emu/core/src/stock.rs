@@ -97,7 +97,7 @@ impl Stock {
 impl<H: Host> Emu<H> {
     /// Power-on: the CPU at its reset address, in the BootROM, which looks for something to start (the flash, the flash on other pins, the card)
     /// and ends in its USB loader. Registers zero (INVENTED: most reset values are unknown), on-chip RAM zero,
-    /// the PM chip as after a power-off (0x40 = 02, 0x44 = 10: re/soc/spi-boot-recovery.md; the bits the stock firmware sets
+    /// the PMIC as after a power-off (0x40 = 02, 0x44 = 10: re/soc/spi-boot-recovery.md; the bits the stock firmware sets
     /// at its start, 0x54 bit 5, 0x58 bit 3 and 0x5a bit 3, clear: INFERRED). The CPU's clock then is INVENTED: 96 MHz, whatever the BootROM
     /// does to 0x8848 and 0x8850.
     pub fn stock_reset(&mut self) {
@@ -114,13 +114,13 @@ impl<H: Host> Emu<H> {
             self.sprv[a as usize] = b; // --spr: what a register holds at power-on is mostly not known
         }
         self.sram.fill(0);
-        (self.pm[0x40], self.pm[0x44]) = (0x02, 0x10);
-        self.pm[0x54] &= !0x20;
-        self.pm[0x58] &= !0x08;
-        self.pm[0x5a] &= !0x08;
+        (self.pmic[0x40], self.pmic[0x44]) = (0x02, 0x10);
+        self.pmic[0x54] &= !0x20;
+        self.pmic[0x58] &= !0x08;
+        self.pmic[0x5a] &= !0x08;
         if self.lab_options().is_some_and(|o| o.alarm_wake) {
-            self.pm[0x58] |= 0x21;
-            self.pm_ram[4..8].copy_from_slice(b"RTCA");
+            self.pmic[0x58] |= 0x21;
+            self.pmic_ram[4..8].copy_from_slice(b"RTCA");
             self.rtc = 851_428_800; // the clock as for a launch: 24 December 2026, 12:00
             self.alarm_pending = true;
         }
@@ -154,13 +154,13 @@ impl<H: Host> Emu<H> {
     }
 
     /// The restart a program asks the watchdog for: the power-on again, through the BootROM, with what a reset is taken to leave: the RAM and
-    /// the on-chip RAM, the power chip, the card. **INVENTED** that they are kept; the time goes on.
+    /// the on-chip RAM, the PMIC, the card. **INVENTED** that they are kept; the time goes on.
     pub fn watchdog_restart(&mut self) {
-        let (sram, pm) = (self.sram.clone(), self.pm);
+        let (sram, pmic) = (self.sram.clone(), self.pmic);
         self.set_cpu_hz(96_000_000);
         self.stock_reset();
-        (self.sram, self.pm) = (sram, pm);
-        self.pm_phase = 0;
+        (self.sram, self.pmic) = (sram, pmic);
+        self.pmic_phase = 0;
         self.icache.drop_all();
         self.dcache.drop_all();
     }

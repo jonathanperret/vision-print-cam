@@ -695,24 +695,24 @@ impl<H: Host> Emu<H> {
     }
 
     // ---- I2C controller (0x9090..0x90a4) and the invented devices
-    /// The supply the stock firmware switches on first thing (0x0202af3c: PM 0x58 bit 3, then PM 0x40 bit 4). That the sensors hang on
+    /// The supply the stock firmware switches on first thing (0x0202af3c: PMIC 0x58 bit 3, then PMIC 0x40 bit 4). That the sensors hang on
     /// it is INFERRED: Julien Dorra's program found its sensors dead when started from the flash without it (2026-12-23), and worked in
     /// RAM, where the stock firmware has already switched it on. Which of the two bits feeds them is unknown: both are asked for.
-    fn sensor_pm_on(&self) -> bool {
-        self.pm[0x58] & 0x08 != 0 && self.pm[0x40] & 0x10 != 0
+    fn sensor_pmic_on(&self) -> bool {
+        self.pmic[0x58] & 0x08 != 0 && self.pmic[0x40] & 0x10 != 0
     }
     /// In stock mode also require selector 0 (re/sensor/sensorid.md, point 6). A flash image that passed
-    /// the PM check in the emulator failed on a 211646 until it enabled selector 0 and waited before probing.
+    /// the PMIC check in the emulator failed on a 211646 until it enabled selector 0 and waited before probing.
     /// This is inferred. That program waits 525 ms, which works on the camera; that a sensor asked before 500 ms does not answer is
     /// **invented**, to catch a program that does not wait. RAM launches can omit the SPR preset.
     fn sensor_supply(&self) -> bool {
-        self.sensor_pm_on() && self.stock.as_ref().is_none_or(|s| self.sprv[0x8868] & 0x20 != 0 && self.now() - s.selector0_at >= 0.5)
+        self.sensor_pmic_on() && self.stock.as_ref().is_none_or(|s| self.sprv[0x8868] & 0x20 != 0 && self.now() - s.selector0_at >= 0.5)
     }
     /// Says so once when an image addresses a sensor (0x42) that has no supply.
     fn sensor_unsupplied(&mut self, byte: u32) {
         if byte & 0xfe == 0x42 && !self.sensor_supply() && self.log_once(62, 0) {
-            if !self.sensor_pm_on() {
-                elog!(self, "sensor addressed before its supply is on (PM 0x58 bit 3 and 0x40 bit 4, apx_power_domain_enable): no answer");
+            if !self.sensor_pmic_on() {
+                elog!(self, "sensor addressed before its supply is on (PMIC 0x58 bit 3 and 0x40 bit 4, apx_power_domain_enable): no answer");
             } else {
                 elog!(self, "sensor addressed before selector 0 (SPR 0x8868 bit 5) has been on for 500 ms: no answer");
             }
@@ -1559,10 +1559,10 @@ fn sensor_supply_on_flash_boot() {
     route(&mut e);
     e.spr_write(0x8868, 0x1030);
     assert_eq!(probe(&mut e), None); // selector alone is insufficient
-    e.pm[0x58] |= 0x08;
-    e.pm[0x40] |= 0x10;
+    e.pmic[0x58] |= 0x08;
+    e.pmic[0x40] |= 0x10;
     e.spr_write(0x8868, 0x1000);
-    assert_eq!(probe(&mut e), None); // PM alone is insufficient
+    assert_eq!(probe(&mut e), None); // PMIC alone is insufficient
     e.spr_write(0x8868, 0x1030);
     assert_eq!(probe(&mut e), None); // not at once
     e.stock.as_mut().unwrap().selector0_at = -1.0;

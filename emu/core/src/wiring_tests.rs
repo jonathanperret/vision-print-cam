@@ -217,7 +217,7 @@ fn the_bootrom_reads_the_flash_with_the_gates_as_at_power_on() {
     assert!(!e.host.uart.iter().any(|l| l == "pass"));
 }
 #[test]
-fn the_power_chip_needs_its_bus_clocked() {
+fn the_pmic_needs_its_bus_clocked() {
     let read = |e: &mut Emu<Heard>| {
         e.spr_write(0x88e0, e.spr_peek(0x88e0) | 0x100);
         e.spr_write(0x88ec, 0x54);
@@ -229,7 +229,7 @@ fn the_power_chip_needs_its_bus_clocked() {
     let mut e = launched();
     e.spr_write(0x8840, e.spr_peek(0x8840) | 1 << 17);
     assert_eq!(read(&mut e), 0);
-    assert!(said(&e, "the bus to the power chip is used with its clock stopped"));
+    assert!(said(&e, "the bus to the PMIC is used with its clock stopped"));
 }
 #[test]
 fn the_adc_converts_only_with_its_clock() {

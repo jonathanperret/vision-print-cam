@@ -1,4 +1,4 @@
-//! The power chip, on a serial bus of its own: control 0x88e0, data 0x88ec (stock 0x0202a668, 0x0202a6b8). A register is read at an even
+//! The PMIC (power-management chip), on a serial bus of its own: control 0x88e0, data 0x88ec (stock 0x0202a668, 0x0202a6b8). A register is read at an even
 //! address and written at the next one; other commands reach its clock and its memory.
 use crate::{
     spr::{self, fixed},

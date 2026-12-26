@@ -1,4 +1,4 @@
-//! The drivers of the board's small devices, and the files of `apx` over them: power chip, clock, flash, battery, keys, print head.
+//! The drivers of the board's small devices, and the files of `apx` over them: PMIC, clock, flash, battery, keys, print head.
 //! It logs what it finds, then the keys until POWER. PRINT feeds the paper; SHUTTER prints 24 lines of grey, with the keys read meanwhile.
 #![no_std]
 #![no_main]
@@ -6,7 +6,7 @@
 #![allow(dead_code)]
 extern crate alloc;
 use alloc::vec;
-use jt5295::{adc, console, end, gpio, keys as hw_keys, pm, println, service, time as hw_time};
+use jt5295::{adc, console, end, gpio, keys as hw_keys, pmic, println, service, time as hw_time};
 
 #[path = "../../../../apx/src/battery.rs"]
 mod battery;
@@ -106,7 +106,7 @@ fn print(lines: usize, feed: u32) {
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
     console::init();
-    println!("board: power chip 40={:x?} 54={:x?} 58={:x?}, supplies {:?}", pm::read(0x40), pm::read(0x54), pm::read(0x58), pm::enable_supplies());
+    println!("board: PMIC 40={:x?} 54={:x?} 58={:x?}, supplies {:?}", pmic::read(0x40), pmic::read(0x54), pmic::read(0x58), pmic::enable_supplies());
     println!("clock: {:?}", clock::now());
     let day = clock::DateTime { year: 2024, month: 2, day: 29, hour: 23, minute: 59, second: 58 };
     if cfg!(feature = "set-clock") {

@@ -1,7 +1,7 @@
 //! The screen: an NV3030B panel of 240 x 320 on the LCD controller's 8-bit bus (SPRs 0xa800.., clock gate 0x8840 bit 25), fed with NV21 pictures
 //! by the compositor (0xc800.., gate bit 7), which reads them from RAM and turns them into RGB565. The stock firmware's set-up is at 0x02034b0c;
 //! it sends a frame at each tearing-effect event from its interrupts, here the same events are polled.
-use crate::{cache, global::Global, pm, println, service, spr, spr::fixed, time, time::Deadline};
+use crate::{cache, global::Global, pmic, println, service, spr, spr::fixed, time, time::Deadline};
 use core::arch::asm;
 
 /// The panel's own size, [`Order::Panel`].
@@ -200,8 +200,8 @@ fn reset_line(high: bool) {
     }
 }
 fn light(on: bool) {
-    if pm::update(0x54, 0x40, if on { 0x40 } else { 0 }).is_none() {
-        println!("lcd: the power chip does not answer");
+    if pmic::update(0x54, 0x40, if on { 0x40 } else { 0 }).is_none() {
+        println!("lcd: the PMIC does not answer");
     }
 }
 /// Turns the backlight on or off. On, it waits for the first picture.

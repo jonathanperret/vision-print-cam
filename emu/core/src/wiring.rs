@@ -18,7 +18,7 @@ use crate::{elog, Emu, Host};
 pub(crate) enum Block {
     Compositor,
     Timer(u32),
-    PowerBus,
+    PmicBus,
     Flash,
     Sd,
     Sound,
@@ -39,7 +39,7 @@ impl Block {
             Block::Timer(2) => "timer 2",
             Block::Timer(3) => "timer 3",
             Block::Timer(_) => "timer 0",
-            Block::PowerBus => "the bus to the power chip",
+            Block::PmicBus => "the bus to the PMIC",
             Block::Flash => "the flash SPI",
             Block::Sd => "the SD card controller",
             Block::Sound => "the sound converter",
@@ -57,7 +57,7 @@ impl Block {
         match self {
             Block::Compositor => (1 << 7, 0),
             Block::Timer(n) => (1 << (10 + n), 0),
-            Block::PowerBus => (1 << 17, 0),
+            Block::PmicBus => (1 << 17, 0),
             Block::Flash => (1 << 20, 1 << 3),
             Block::Sd => (1 << 22, 0),
             Block::Sound => (1 << 24 | 1 << 30, 0),
@@ -74,7 +74,7 @@ impl Block {
         match self {
             Block::Compositor => 0,
             Block::Timer(n) => 1 + (n & 3),
-            Block::PowerBus => 5,
+            Block::PmicBus => 5,
             Block::Flash => 6,
             Block::Sd => 7,
             Block::Sound => 8,

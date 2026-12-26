@@ -72,7 +72,7 @@ tune that grows over a minute, whatever the volume of the settings. Unanswered f
 most. Stopped with SHUTTER, it prints a ticket, once: the greeting, the day and time, and a sun, the last photo or nothing
 (Settings). No ticket while it rings, none without paper or with a low battery.
 
-The application is meant to be in the flash. The power chip's alarm is set (`apx::alarm`), for the next time only, and switches
+The application is meant to be in the flash. The PMIC's alarm is set (`apx::alarm`), for the next time only, and switches
 a camera that was turned off back on; so the camera turns itself off when unused, alarm or not (never while it rings). Run from
 RAM, a camera that is off wakes into the stock firmware instead. At its start the program rings if the clock is within three
 minutes past the alarm's time, or a snooze's, unless the alarm was stopped or set since (`alarm-done`, `alarm-snooze` in the
@@ -141,7 +141,7 @@ out. Emulator only: from the RAM, and from a flash image through a restart.
 - **Saving** while the sensors capture has not been tried on the camera.
 - **Battery**: plugged in, only the plug's mark shows: the reading then was 4802 mV on the camera, more than a lithium cell
   holds, and is not understood yet. The reading follows what is known of a sister board; the levels are stock's. Which bit says that power comes
-  from outside is inferred. **Clock**: kept by the power chip as stock does it; it was read on the camera (2026-12-24, never set: 13 June 2000, so the count had been running for months, through power-offs);
+  from outside is inferred. **Clock**: kept by the PMIC as stock does it; it was read on the camera (2026-12-24, never set: 13 June 2000, so the count had been running for months, through power-offs);
   setting it from here has not been tried.
 - **Power-off** does not run while a computer is connected. What stock does then is not established.
 - The menus go to the screen on its tearing line (`Display::set_tear_free`), which the emulator cannot show: it does not model

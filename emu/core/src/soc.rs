@@ -114,15 +114,15 @@ impl<H: Host> Emu<H> {
         self.sprv[0x885c] = 0x0b71b000;
         self.sprv[0x9800] = 0x721;
         self.sprv[0x9808] = 0x3fff;
-        self.pm = [0; 256];
-        self.pm[0x40] = 0x16;
-        self.pm[0x42] = 0x50;
-        self.pm[0x44] = 0x00;
-        self.pm[0x54] = 0x21;
-        self.pm[0x58] = 0x0c;
-        self.pm[0x5a] = 0x08; // same log
+        self.pmic = [0; 256];
+        self.pmic[0x40] = 0x16;
+        self.pmic[0x42] = 0x50;
+        self.pmic[0x44] = 0x00;
+        self.pmic[0x54] = 0x21;
+        self.pmic[0x58] = 0x0c;
+        self.pmic[0x5a] = 0x08; // same log
         self.timers = Default::default();
-        self.pm_phase = 0;
+        self.pmic_phase = 0;
         self.key_wave.clear();
         self.adc_running = false;
         self.adc_end_ps = 0;
@@ -135,76 +135,76 @@ impl<H: Host> Emu<H> {
         self.a_time_ps = 0;
     }
 
-    // ---- power-management chip behind 0x88e0/0x88ec (sdk/src/power.c): address byte, then value byte; odd address = write to address-1
+    // ---- the PMIC (power-management chip) behind 0x88e0/0x88ec (sdk/src/power.c): address byte, then value byte; odd address = write to address-1
     pub fn backlight(&self) -> bool {
-        self.pm[0x54] & 0x40 != 0
+        self.pmic[0x54] & 0x40 != 0
     }
-    fn pm_byte(&mut self, value: u32) {
-        if !self.clocked(Block::PowerBus) {
+    fn pmic_byte(&mut self, value: u32) {
+        if !self.clocked(Block::PmicBus) {
             return;
         }
         if self.sprv[0x88e0] & 0x100 == 0 {
             if self.log_once(10, self.pc) {
-                elog!(self, "PM data byte written outside a transaction: ignored");
+                elog!(self, "PMIC data byte written outside a transaction: ignored");
             }
             return;
         }
-        if self.pm_phase == 0 {
-            self.pm_address = value as u8;
-            self.pm_out = 0;
-        } else if matches!(self.pm_address, 0xe0 | 0xf0 | 0x50 | 0x51 | 0x52 | 0x53) {
-            self.pm_clock(value as u8);
-        } else if self.pm_phase == 1 {
-            if self.pm_address & 1 != 0 {
-                let reg = (self.pm_address & 0xfe) as usize;
-                let old = self.pm[reg] as u32;
-                self.pm[reg] = value as u8;
-                self.pm_out = 0;
+        if self.pmic_phase == 0 {
+            self.pmic_address = value as u8;
+            self.pmic_out = 0;
+        } else if matches!(self.pmic_address, 0xe0 | 0xf0 | 0x50 | 0x51 | 0x52 | 0x53) {
+            self.pmic_clock(value as u8);
+        } else if self.pmic_phase == 1 {
+            if self.pmic_address & 1 != 0 {
+                let reg = (self.pmic_address & 0xfe) as usize;
+                let old = self.pmic[reg] as u32;
+                self.pmic[reg] = value as u8;
+                self.pmic_out = 0;
                 if reg == 0x54 && ((old ^ value) & 0x40) != 0 {
-                    elog!(self, "backlight {} (PM 0x54 = {:02x})", if value & 0x40 != 0 { "ON" } else { "off" }, value & 255);
+                    elog!(self, "backlight {} (PMIC 0x54 = {:02x})", if value & 0x40 != 0 { "ON" } else { "off" }, value & 255);
                     self.panel_light();
                 } else if self.verbose != 0 {
-                    elog!(self, "PM write {:02x} = {:02x}", reg, value & 255);
+                    elog!(self, "PMIC write {:02x} = {:02x}", reg, value & 255);
                 }
                 if reg == 0x40 && value == 0x02 {
-                    elog!(self, "PM 0x40 = 02: main power domain released");
+                    elog!(self, "PMIC 0x40 = 02: main power domain released");
                     self.stop_reason = STOP_POWER_OFF;
                 }
             } else {
-                self.pm_out = self.pm[self.pm_address as usize];
+                self.pmic_out = self.pmic[self.pmic_address as usize];
             }
         }
-        self.pm_phase = self.pm_phase.wrapping_add(1);
+        self.pmic_phase = self.pmic_phase.wrapping_add(1);
     }
 
     // The chip's clock and its few bytes of memory, as the stock firmware uses them (0x0202a854, 0x0202a8dc, 0x0202a71c, 0x0202a7b8):
     // e0 reads a count of seconds (4 bytes, high first), f0 sets it; 51 sets the alarm, a count too; 52 and 53 read and write the memory, an address first.
     // That the count goes on by itself at one a second is **invented** from how the firmware uses it.
-    fn pm_clock(&mut self, value: u8) {
-        let n = self.pm_phase - 1;
+    fn pmic_clock(&mut self, value: u8) {
+        let n = self.pmic_phase - 1;
         let seconds = (self.now_ps() / 1_000_000_000_000) as u32;
-        match self.pm_address {
-            0xe0 => self.pm_out = self.rtc.wrapping_add(seconds).to_be_bytes()[n as usize & 3],
+        match self.pmic_address {
+            0xe0 => self.pmic_out = self.rtc.wrapping_add(seconds).to_be_bytes()[n as usize & 3],
             0xf0 => {
                 let mut b = self.rtc.wrapping_add(seconds).to_be_bytes();
                 b[n as usize & 3] = value;
                 self.rtc = u32::from_be_bytes(b).wrapping_sub(seconds);
             }
             // the stock firmware never reads the alarm: that command 50 gives back what 51 wrote, as a register's even number does, is INFERRED
-            0x50 => self.pm_out = self.alarm_at.to_be_bytes()[n as usize & 3],
+            0x50 => self.pmic_out = self.alarm_at.to_be_bytes()[n as usize & 3],
             0x51 => {
                 let mut b = self.alarm_at.to_be_bytes();
                 b[n as usize & 3] = value;
                 self.alarm_at = u32::from_be_bytes(b);
                 self.alarm_set = n == 3;
             }
-            _ if n == 0 => self.pm_ram_at = value,
+            _ if n == 0 => self.pmic_ram_at = value,
             command => {
-                let at = (self.pm_ram_at as u32 + n - 1) as usize % self.pm_ram.len();
+                let at = (self.pmic_ram_at as u32 + n - 1) as usize % self.pmic_ram.len();
                 if command == 0x52 {
-                    self.pm_out = self.pm_ram[at];
+                    self.pmic_out = self.pmic_ram[at];
                 } else {
-                    self.pm_ram[at] = value;
+                    self.pmic_ram[at] = value;
                 }
             }
         }
@@ -214,7 +214,7 @@ impl<H: Host> Emu<H> {
     // 0x88e4 clears it. The camera's waking was seen; that the bit comes of those two register bits is **invented**.
     fn alarm_poll(&mut self) -> u32 {
         let now = self.rtc.wrapping_add((self.now_ps() / 1_000_000_000_000) as u32);
-        if self.alarm_set && self.pm[0x58] & 0x21 == 0x21 && now >= self.alarm_at {
+        if self.alarm_set && self.pmic[0x58] & 0x21 == 0x21 && now >= self.alarm_at {
             (self.alarm_set, self.alarm_pending) = (false, true);
         }
         (self.alarm_pending as u32) << 1
@@ -223,7 +223,7 @@ impl<H: Host> Emu<H> {
     /// The chip as a stock firmware that has run leaves it, its clock at `seconds` since 2000: for a program launched into RAM.
     pub fn set_clock(&mut self, seconds: u32) {
         self.rtc = seconds;
-        self.pm_ram[4..8].copy_from_slice(b"RTC\0");
+        self.pmic_ram[4..8].copy_from_slice(b"RTC\0");
     }
 
     // ---- key ladder and the other ADC channels (sdk/src/adc.c)
@@ -551,17 +551,17 @@ impl<H: Host> Emu<H> {
             self.lab_service();
         }
     }
-    /// After a power-on only the finger on POWER keeps the camera on until the program has written 06 to register 40 of the power chip
+    /// After a power-on only the finger on POWER keeps the camera on until the program has written 06 to register 40 of the PMIC
     /// (docs/hardware/camera/power.md). How long a finger stays is nobody's to say, so the camera stays on here; the log says once that a
     /// program of the flash or the card is still without that write one second after the power-on. The BootROM's loader is not a program.
     fn supplies_watched(&mut self) {
         let (now, pc) = (self.now(), self.pc);
         let Some(stock) = self.stock.as_mut() else { return };
-        if stock.supplies_said || now - stock.on_since < 1.0 || self.pm[0x40] & 6 == 6 || (0x10_0000..0x10_7000).contains(&pc) {
+        if stock.supplies_said || now - stock.on_since < 1.0 || self.pmic[0x40] & 6 == 6 || (0x10_0000..0x10_7000).contains(&pc) {
             return;
         }
         stock.supplies_said = true;
-        elog!(self, "one second after power-on the power chip was not told to keep the camera on (register 40 = {:02x}, without 06): the camera would turn off when POWER is let go; it stays on here", self.pm[0x40]);
+        elog!(self, "one second after power-on the PMIC was not told to keep the camera on (register 40 = {:02x}, without 06): the camera would turn off when POWER is let go; it stays on here", self.pmic[0x40]);
     }
     fn codec_rate(&mut self) -> u32 {
         let selector = (self.codec[0] >> 4) & 15; // board.h APX_AUDIO_SELECTOR_*: 144 MHz 10/6/2, 96 MHz 8/4/0
@@ -793,9 +793,9 @@ impl<H: Host> Emu<H> {
                 self.lcd_poll();
                 return self.sprv[i];
             }
-            // PM transfer never busy; the alarm; bit 21, external power (stock 0x0202aef4), with a computer on the cable
+            // PMIC transfer never busy; the alarm; bit 21, external power (stock 0x0202aef4), with a computer on the cable
             0x88e0 => return self.sprv[i] & !0xa | self.alarm_poll() | (self.usb.is_some() as u32) << 21,
-            0x88ec => return self.pm_out as u32,
+            0x88ec => return self.pmic_out as u32,
             0x908c => return 2, // UART: transmitter idle, nothing received
             0x9088 => return 0,
             0x9084 => return 0,                     // write-only divider reads zero (board.h)
@@ -928,7 +928,7 @@ impl<H: Host> Emu<H> {
             }
             0x88e0 => {
                 if (v & 0x100) != 0 && (old & 0x100) == 0 {
-                    self.pm_phase = 0;
+                    self.pmic_phase = 0;
                 }
                 self.sprv[i] = v;
                 return;
@@ -936,7 +936,7 @@ impl<H: Host> Emu<H> {
             0x8010 => self.screen_by_hand(old, v),
             0x88e4 if v & 2 != 0 => self.alarm_pending = false,
             0x88ec => {
-                self.pm_byte(v & 255);
+                self.pmic_byte(v & 255);
                 return;
             }
             0x8874 => {

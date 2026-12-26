@@ -140,7 +140,7 @@ extern "C" fn rt_start() -> ! {
             if chip { "set up" } else { "not set up" },
             if power.alarm { "pending" } else { "not pending" }
         ),
-        None => println!("the power chip does not answer"),
+        None => println!("the PMIC does not answer"),
     }
     if let Some(crash) = exception::previous() {
         println!("previous run died in CPU exception {:#x} ({}): {crash:x?}", crash.vector, exception::name(crash.vector));

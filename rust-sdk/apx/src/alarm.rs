@@ -1,4 +1,4 @@
-//! The alarm of the power chip's clock ([`crate::clock`]), as this camera's stock firmware carries it (0x02036228), which only ever
+//! The alarm of the PMIC's clock ([`crate::clock`]), as this camera's stock firmware carries it (0x02036228), which only ever
 //! switches it off. Feature `alarm`.
 //!
 //! On the camera (`waketimer`, 2026-12-24): the pending bit came at the alarm's second, and a camera that was off turned on by itself,
@@ -6,13 +6,13 @@
 //! (seconds since 2000, high byte first), the pending bit is cleared, and bits 0x21 of the chip's register 0x58 are set.
 //!
 //! The writes to the chip: those four bytes, the alarm's time, and those two bits of register 0x58. The clock's count is not written.
-use jt5295::{pm, spr};
+use jt5295::{pmic, spr};
 
 const CONTROL: u32 = 0x88e0;
 const ACK: u32 = 0x88e4;
 const PENDING: u32 = 2;
 const INTERRUPT: u32 = 0x400;
-/// The interrupt lines let through; 5 is the power chip's.
+/// The interrupt lines let through; 5 is the PMIC's.
 const LINES: u32 = 0x4800;
 const SET_ALARM: u8 = 0x51;
 const READ_MEMORY: u8 = 0x52;
@@ -23,17 +23,17 @@ const BITS: u8 = 0x21;
 
 fn marker() -> Option<[u8; 4]> {
     let mut marker = [0; 4];
-    pm::command(&[READ_MEMORY, MARKER_AT], &mut marker)?;
+    pmic::command(&[READ_MEMORY, MARKER_AT], &mut marker)?;
     Some(marker)
 }
 
 fn set_marker(last: u8) -> Option<()> {
-    pm::command(&[WRITE_MEMORY, MARKER_AT, b'R', b'T', b'C', last], &mut [])
+    pmic::command(&[WRITE_MEMORY, MARKER_AT, b'R', b'T', b'C', last], &mut [])
 }
 
 /// Sets or clears the two bits of register 0x58 and leaves its others.
 fn register(on: bool) -> Option<()> {
-    pm::update(REGISTER, BITS, if on { BITS } else { 0 })
+    pmic::update(REGISTER, BITS, if on { BITS } else { 0 })
 }
 
 /// The alarm at `at`, seconds since 2000. False if the clock does not run (see [`crate::clock::now`]) or the chip did not answer.
@@ -42,7 +42,7 @@ pub fn arm(at: u32) -> bool {
         (marker()?[..3] == *b"RTC").then_some(())?;
         set_marker(b'A')?;
         let [a, b, c, d] = at.to_be_bytes();
-        pm::command(&[SET_ALARM, a, b, c, d], &mut [])?;
+        pmic::command(&[SET_ALARM, a, b, c, d], &mut [])?;
         spr::set(ACK, PENDING);
         // the alarm's interrupt, as the stock firmware enables it, only while the CPU does not take it
         if spr::read(LINES) & 1 << 5 == 0 {

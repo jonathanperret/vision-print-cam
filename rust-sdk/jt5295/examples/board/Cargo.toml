@@ -15,7 +15,7 @@ bench = false
 default = ["print-hook", "print-modes"]
 print-hook = []
 print-modes = []
-# Writes the date in the power chip.
+# Writes the date in the PMIC.
 set-clock = []
 
 [dependencies]

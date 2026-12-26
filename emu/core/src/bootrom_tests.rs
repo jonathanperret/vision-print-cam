@@ -407,7 +407,7 @@ fn the_factory_words_are_those_of_the_camera_read() {
     assert_eq!(e.mem(0x1fec, 4).unwrap(), 804u32.to_le_bytes());
 }
 
-/// A program of the flash that does not tell the power chip to keep the camera on: the camera stays on here, and the log says what a
+/// A program of the flash that does not tell the PMIC to keep the camera on: the camera stays on here, and the log says what a
 /// camera would do. The stock firmware does tell it, and nothing is said.
 #[test]
 fn a_flash_program_that_does_not_secure_the_supplies_is_told() {

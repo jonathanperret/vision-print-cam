@@ -27,9 +27,9 @@ flash = []
 card = ["dep:fat"]
 # The registers of the two image sensors and of the capture block, all in Rust, without buffers: for a program that has its own.
 sensor = []
-# The date and time in the power chip (clock.rs).
+# The date and time in the PMIC (clock.rs).
 clock = []
-# The alarm of the power chip's clock (alarm.rs).
+# The alarm of the PMIC's clock (alarm.rs).
 alarm = ["clock"]
 # Battery level and external power.
 battery = []

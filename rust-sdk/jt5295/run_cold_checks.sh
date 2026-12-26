@@ -4,7 +4,7 @@
 #   cold   the camera application from a flash image: a photo, a photo printed, a film, off with POWER. The on-chip RAM and the RAM hold noise,
 #          the clock gates are closed.
 #   ram    the same from RAM, as after the stock firmware: the same pictures on the screen, and no set-up
-#   alarm  switched on by the clock's alarm, no key held: the power chip is told to keep the camera on within a millisecond, the alarm is
+#   alarm  switched on by the clock's alarm, no key held: the PMIC is told to keep the camera on within a millisecond, the alarm is
 #          noticed, and its settings are still there
 #   handed the same news from the flash's starter, in r7 and r8, the chip itself no longer saying so
 #   stock  launched from the running stock firmware, whose code is still in the instruction cache: none of it runs
@@ -24,7 +24,7 @@ python3 $ROOT/emu/tools/mkcoldboot.py ../camera-app/build/camera.elf emu-out/cam
 python3 $ROOT/emu/tools/mkcoldboot.py ../preview-rs/build/previewr.elf emu-out/preview.bin > /dev/null
 python3 $ROOT/emu/tools/mkcoldboot.py ../preview-rs/build/previewr.elf emu-out/handed.bin 2 > /dev/null
 # Every clock stopped at power-on but those the BootROM and the bootstrap use without opening them, so open on a real camera: the flash's
-# (0x8840 bit 20, 0x8844 bit 3) and the power chip's bus (0x8840 bit 17). With them stopped the emulator starts nothing from the flash.
+# (0x8840 bit 20, 0x8844 bit 3) and the PMIC's bus (0x8840 bit 17). With them stopped the emulator starts nothing from the flash.
 COLD=(--guard-boot --sram-noise --spr 8840=ffedffff,8844=fffffff7,8848=ffffffff)
 BENCH=(--te-ms 19.04 --timer3 --sensors --dvp --dvp-ms 83 --adc1 812 --paper-sensor present)
 KEYS=(--key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 7:PRINT:0.2 --key 9:SHUTTER:0.2 --key 28:BACK:0.2 --key 28.6:DOWN:0.1 --key 29.1:SHUTTER:0.2

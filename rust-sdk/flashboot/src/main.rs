@@ -12,7 +12,7 @@
 use jt5295::{
     console, end, flash,
     keys::{self, Key},
-    cold, pm, println, rt, spr, time,
+    cold, pmic, println, rt, spr, time,
 };
 
 // The first instructions, wherever they are run from: they copy the rest to where it is linked and enter it. No stack, no address of their own. The data
@@ -314,9 +314,9 @@ fn put_away() {
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
     // jt5295's start has switched the supplies on already, before anything else, and noted whether the clock's alarm was pending, which that
-    // clears: the program is told in r8, the power chip's control word with that bit as it was.
+    // clears: the program is told in r8, the PMIC's control word with that bit as it was.
     let power = spr::read(0x88e0) & !2 | if cold::alarm_at_start() { 2 } else { 0 };
-    let supplies = pm::enable_supplies();
+    let supplies = pmic::enable_supplies();
     console::init();
     if cfg!(feature = "from-ram") {
         println!("FLASHBOOT: rehearsal, the program is read from the RAM");
@@ -353,7 +353,7 @@ pub extern "C" fn main() -> i32 {
             // the sensors' supply has had its time when the program starts, however quickly it was loaded
             cold::sensors_ready();
             put_away();
-            // SAFETY: loaded and checked just now. r7 = 'SPIB': from the flash. r8: the power chip's control word as it was before anything
+            // SAFETY: loaded and checked just now. r7 = 'SPIB': from the flash. r8: the PMIC's control word as it was before anything
             // here wrote to it.
             unsafe { enter(entry, rt::loader_stack(), 0x5350_4942, power) }
         }
