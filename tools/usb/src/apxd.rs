@@ -1,5 +1,5 @@
 //! Talks to a running image of ours (USB 1908:3319 "JT5295 SDK Debug") with the debug protocol, APXD version 1. No root needed.
-//! Only what reads, and the two requests that end the image: its requests to write are not in here.
+//! The commands only read, or end the image. What writes and calls is for `launch` (receiver.rs).
 use crate::bus::{self, Bus, Handle};
 use crate::error::{Error, Result};
 use crate::{Host, Outcome, signal, time};
@@ -24,10 +24,14 @@ const MOST: usize = 4096;
 const TIMEOUT: u32 = 2000;
 const INFO: u8 = 0;
 const READ: u8 = 1;
+const WRITE: u8 = 2;
+/// In the width: write although it is the program's own memory.
+const RAW: u8 = 0x80;
 const BOOTROM: u8 = 3;
 const LOG: u8 = 4;
 const GPIO: u8 = 6;
 const SYSTEM: u8 = 7;
+const CALL: u8 = 16;
 const SYSTEM_REBOOT: u32 = 4;
 const MEMORY: u8 = 0;
 const REGISTERS: u8 = 2;
@@ -117,6 +121,9 @@ impl Client {
     }
 
     fn request(&mut self, operation: u8, space: u8, width: u8, address: u32, length: usize) -> Result<Vec<u8>> {
+        self.request_with(operation, space, width, address, length, &[])
+    }
+    fn request_with(&mut self, operation: u8, space: u8, width: u8, address: u32, length: usize, data: &[u8]) -> Result<Vec<u8>> {
         self.sequence = self.sequence.wrapping_add(1);
         // magic, version, operation, space, width, sequence, address, length, status
         let mut frame = Vec::with_capacity(HEADER);
@@ -125,6 +132,7 @@ impl Client {
         for word in [self.sequence, address, length as u32, 0] {
             frame.extend(word.to_le_bytes());
         }
+        frame.extend(data);
         let mut reply = self.exchange(&frame)?;
         if reply.len() < HEADER || reply[..5] != frame[..5] {
             return Err(Error::usb("not an APXD answer"));
@@ -166,6 +174,28 @@ impl Client {
         }
         Ok(data)
     }
+    pub fn memory(&mut self, address: u32, length: usize) -> Result<Vec<u8>> {
+        self.read(MEMORY, address, length)
+    }
+    /// Whole words, wherever they go: over the program itself too.
+    pub fn write(&mut self, address: u32, data: &[u8]) -> Result<()> {
+        // a request on endpoint 0 is 512 bytes at most
+        let most = if self.is_disk() { 512 - HEADER } else { MOST };
+        for (n, part) in data.chunks(most).enumerate() {
+            self.request_with(WRITE, MEMORY, 4 | RAW, address + (n * most) as u32, part.len(), part)?;
+        }
+        Ok(())
+    }
+    /// Runs `code` in the middle of the program with `values` in r3 to r8; its r11.
+    pub fn call(&mut self, code: &[u32], values: [u32; 6]) -> Result<u32> {
+        let data: Vec<u8> = values.iter().chain(code).flat_map(|w| w.to_le_bytes()).collect();
+        let answer = self.request_with(CALL, MEMORY, 4, 0, data.len(), &data)?;
+        answer.try_into().map(u32::from_le_bytes).map_err(|_| Error::usb("unexpected payload"))
+    }
+    /// A request of the program's own, which answers nothing.
+    pub fn command(&mut self, operation: u8, address: u32, length: u32) -> Result<()> {
+        self.request(operation, MEMORY, 1, address, length as usize).map(drop)
+    }
     fn logs(&mut self) -> Result<Vec<u8>> {
         self.request(LOG, MEMORY, 1, 0, MOST)
     }
@@ -176,7 +206,7 @@ impl Client {
     pub fn bootrom(&mut self) -> Result<()> {
         self.empty(BOOTROM, 0)
     }
-    fn reboot(&mut self) -> Result<()> {
+    pub fn reboot(&mut self) -> Result<()> {
         self.empty(SYSTEM, SYSTEM_REBOOT)
     }
 }

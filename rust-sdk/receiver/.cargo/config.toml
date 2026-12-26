@@ -1,0 +1,9 @@
+[target.or1k-appotech-none]
+rustflags = ["-Cllvm-args=-msfimm", "-Cllvm-args=-mshftimm", "-Zfmt-debug=none", "-Zlocation-detail=none", "-Cpanic=immediate-abort", "-Zunstable-options"]
+
+[profile.dev]
+opt-level = "s"
+panic = "immediate-abort"
+
+[unstable]
+panic-immediate-abort = true

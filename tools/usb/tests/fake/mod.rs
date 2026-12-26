@@ -211,7 +211,12 @@ impl Camera {
     }
     /// One debug request; the answer.
     fn debug(&mut self, frame: &[u8]) -> Vec<u8> {
-        assert_eq!((frame.len(), &frame[..5]), (24, &b"APXD\x01"[..]));
+        assert_eq!(&frame[..5], b"APXD\x01");
+        if frame[5] == 16 {
+            // a program from before that request: "unsupported"
+            return [&frame[..16], &[0; 4], &3u32.to_le_bytes()].concat();
+        }
+        assert_eq!(frame.len(), 24);
         let (address, length) = (word(frame, 12), word(frame, 16) as usize);
         let board = if self.mode == Some(Mode::OtherBoard) { "silvergear" } else { "vision-211646" };
         let data = match frame[5] {

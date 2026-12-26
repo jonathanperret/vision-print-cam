@@ -2,7 +2,7 @@
 use crate::cam::Cam;
 use crate::error::{Error, Kind, Result};
 use crate::program::{self, BOARD, RAM_BASE, RAM_END};
-use crate::{Host, Outcome, apxd};
+use crate::{Host, Outcome, apxd, receiver};
 use serde_json::{Map, Value};
 use std::path::Path;
 use std::process::{Command, Stdio};
@@ -15,8 +15,9 @@ launch DIR/build/NAME.elf --dry-run    check the file, print the plan, touch not
 Each piece of the program is sent once, zeros included, and verified. Nothing else is written, and nothing at all to the flash.
 A file for another camera is refused.
 
-Needs the broker (`broker`, as root) and the camera on, with a card it accepts, plugged in; --dry-run needs neither. An image that keeps
-the card as a USB disk is sent to the loader by a vendor request; --scsi uses the stock command 0xDA through the broker instead.
+With a program of ours running on the camera, nothing else is needed: it takes the new one (receiver.rs). Otherwise, for the stock firmware, for a
+program from before 2026-12-25, for the launcher and with --loader, it goes through the BootROM's loader. That needs the broker (`broker`, as root)
+and, for the stock firmware, a card it accepts. --scsi: the loader too, reached from a running disk by the stock command 0xDA.
 To get the stock firmware back afterwards: hold POWER 2 s, `apxd reboot`, or unplug and power-cycle.";
 
 const WRITE_CHUNK: usize = 0x200;
@@ -26,6 +27,7 @@ struct Options {
     program: String,
     dry_run: bool,
     scsi: bool,
+    loader: bool,
 }
 fn options(args: &[String]) -> std::result::Result<Options, String> {
     let mut found = Options::default();
@@ -33,6 +35,7 @@ fn options(args: &[String]) -> std::result::Result<Options, String> {
         match arg.as_str() {
             "--dry-run" => found.dry_run = true,
             "--scsi" => found.scsi = true,
+            "--loader" => found.loader = true,
             _ if !arg.starts_with('-') && found.program.is_empty() => found.program = arg.clone(),
             _ => return Err(format!("{arg:?} not understood\n{USAGE}")),
         }
@@ -62,10 +65,15 @@ fn write(cam: &mut Cam, address: u32, data: &[u8]) -> Result<()> {
 }
 
 /// After the launch: ask the image who it is (no root needed). The root broker does not see the new device.
-fn watch(host: &Host, seconds: u64) -> bool {
+/// With `build`, only that program counts: the receiver still answers for a moment after it was told to start it.
+fn watch(host: &Host, seconds: u64, build: Option<&str>) -> bool {
     let (until, mut note) = (Instant::now() + Duration::from_secs(seconds), None);
     while Instant::now() < until {
-        match apxd::Client::connect(host).and_then(|mut client| client.info()) {
+        let info = apxd::Client::connect(host).and_then(|mut client| client.info()).and_then(|info| match build {
+            Some(build) if info["build_id"] != build => Err(Error::new("the receiver is still there")),
+            _ => Ok(info),
+        });
+        match info {
             Ok(info) => {
                 let some: Map<String, Value> =
                     ["board", "build_id", "cpu_hz_estimate"].map(|k| (k.to_string(), info[k].clone())).into_iter().collect();
@@ -148,6 +156,13 @@ pub fn main(host: &Host, args: &[String]) -> Outcome {
         println!("dry run: no USB device and no socket is opened");
         return Ok(0);
     }
+    if !options.loader && !options.scsi {
+        match receiver::launch(host, &program) {
+            Ok(receiver::Outcome::Started) => return Ok(look(host, Some(&program.build))),
+            Ok(receiver::Outcome::Not(why)) => println!("through the BootROM's loader: {why}"),
+            Err(why) => return Err(format!("STOPPED before the image was started: {why}")),
+        }
+    }
     let mut cam = Cam::connect(host)?;
     if let Err(why) = reach_loader(host, &mut cam, options.scsi) {
         cam.release();
@@ -158,12 +173,16 @@ pub fn main(host: &Host, args: &[String]) -> Outcome {
         return Err(format!("STOPPED before the image was started: {why}\nthe camera returns to its firmware by itself"));
     }
     cam.release();
+    Ok(look(host, None))
+}
+/// Waits for the image to answer.
+fn look(host: &Host, build: Option<&str>) -> i32 {
     let seconds = std::env::var("RAMLAUNCH_WATCH").ok().and_then(|s| s.parse().ok()).unwrap_or(25);
-    if !watch(host, seconds) {
+    if !watch(host, seconds, build) {
         println!("the image did not answer over USB in {seconds} s; look at the screen");
     }
     println!("Look at the screen. To return to the stock firmware: hold POWER 2 s, or unplug and power-cycle.");
-    Ok(0)
+    0
 }
 
 /// What a command prints, if it ends well within 30 seconds.
