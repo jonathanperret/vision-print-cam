@@ -228,18 +228,19 @@ fn alarm_set() -> bool {
     pmic::command(&[0x52, 4], &mut marker).is_none() || marker == *b"RTCA"
 }
 fn how() -> Start {
-    if cold::alarm_at_start() {
-        return Start::Alarm;
-    }
     while FINGER.with(|f| f.times) < 3 {
         wait(1);
     }
-    if cfg!(not(feature = "from-ram")) && !cold::switched_on() {
+    let ram = cfg!(feature = "from-ram");
+    if !ram && !cold::switched_on() {
         Start::Again
     } else if FINGER.with(|f| f.down) == Some(Key::Power) {
         Start::Held
-    } else if cfg!(not(feature = "from-ram")) && !battery::external_power() && !alarm_set() {
-        // (with an alarm set it may be what switched the camera on: that this always shows above is not known)
+    } else if cold::alarm_at_start() && alarm_set() {
+        // the chip's bit alone does not tell: it has been found set with no alarm (on the camera, started from the RAM)
+        Start::Alarm
+    } else if !ram && !battery::external_power() && !alarm_set() {
+        // (with an alarm set it may be what switched the camera on: that the bit always shows it is not known)
         Start::Touched
     } else {
         Start::Alone

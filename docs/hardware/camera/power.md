@@ -219,7 +219,7 @@ counted on through months of power-offs).
 - Read: command `e0`, four bytes, high first (M). Set: `f0`, four bytes (F; not tried on a camera).
 - The chip's memory (commands `0x52`, `0x53`) keeps its contents too. It is free for a program's own marks; the cameras as sold keep at 0 to 3 a copy of the alarm, at 4 to 7 the text `RTC` and a zero written when the
   count was set (a way to know that the time was ever set), and at 8 the byte `aa`. How many bytes there are is not known.
-- **Alarm**: time with `0x51`, armed by `0x21` in register `0x58`; bit 1 of `PMIC_CON` (`0x88e0`) says that it is pending, and `PMIC_CPND` (`0x88e4`) = 7 clears it. It turns the camera on (M). Whether the bit can still be read after that start is not known: compare the times as well.
+- **Alarm**: time with `0x51`, armed by `0x21` in register `0x58`; bit 1 of `PMIC_CON` (`0x88e0`) says that it is pending, and `PMIC_CPND` (`0x88e4`) = 7 clears it. It turns the camera on (M). Whether the bit can still be read after that start is not known: compare the times as well. The bit alone does not mean an alarm: it was found set by a program started from the RAM with none ringing (M).
 
 How well it keeps time, and how long it lasts with an empty battery, was not measured.
 
