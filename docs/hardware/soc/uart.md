@@ -14,7 +14,7 @@ One UART, 8 bits, no parity, 1 stop bit; no register is known that changes that 
 Interrupt line 8, for received bytes (F, not tried).
 
 **To set it up** for sending on PA7 at 115200 (F: the first writes of the cameras as sold): `0x8340` bits 9:5 = 6 and 4:0 = 0; set bit 7 of `0x8100`; clear bit 7 of `0x8040`; `0x9084` = 1249; set bits 5:4 of `0x908c`; set bit 4 of `0x9080`.
-The divider counts from the CPU's clock, so set it once that is at 144 MHz.
+The divider counts from the CPU's clock, so set it once that is at 144 MHz. The pin's "in use" bit (bit 7 of `0x8380`, [gpio.md](gpio.md#registers-of-a-bank)) is **not** part of this set-up: the cameras as sold leave it alone for the UART (F). Setting it is harmless as far as known, and not needed.
 
 **To send a byte**: write `0x9088`; wait for bit 1 of `0x908c`; write 1 to `0x908c`.
 

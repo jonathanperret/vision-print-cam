@@ -16,13 +16,18 @@ At the address + 0, 4, 8, `c`, `10` for A to E. Bit n is pin n.
 | `0x8140` | | cleared for the program's pins | F, ? |
 | `0x8180` | | never seen written by code that runs | ? |
 | `0x81c0`, `0x8200` | force high, force low | the pin is held so whatever the level register says; seen with an LED on another camera | O |
-| `0x8380` | in use | set for every pin that is set up, the program's or a peripheral's that needs it | F |
+| `0x8380` | in use | set for the program's pins, and for the screen's and the I2C's; what it changes is not known (below) | F, role ? |
 
 The strength of the pulls and of the outputs is unknown.
 
 **A pin of the program's**, in this order (F M): set the bit in `0x8380`; clear it in `0x8100` and `0x8140`; write the direction; clear the two forces; set or clear the two pulls. For an output write the level first, so that it never shows the other one.
 
-**A pin of a peripheral**: set the bit in `0x8380` and in `0x8100`, write its direction in `0x8040` (the block does not do it), and give the function its choice in the selector below.
+**A pin of a peripheral**: set the bit in `0x8100`, write its direction in `0x8040` (the block does not do it), and give the function its choice in the selector below. Setting the bit in `0x8380` too does no harm
+and is what this page advises, but only some set-ups do it.
+
+**Where `0x8380` is set, and where not** (F, the cameras as sold): set for every pin made the program's by their usual routine, for the screen's pins and for the I2C's (PD13, PD15). **Not** set for the UART's
+output (PA7), the flash's pins, the card's, or the sensor's data and clock: those work without (M for the flash, the card and the sensor, with the bits as the cameras leave them). A second routine of theirs makes a pin the program's
+with the bit cleared. So the bit is not what lets a pin work, as far as these cases show; what it does is not known.
 
 A read, change and write of a level register touches its 15 neighbours too: reading gives the state of the pins, not what was written. For an output with a heavy load the two may differ (I).
 
