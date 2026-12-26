@@ -96,7 +96,8 @@ A build, on either system, replaces the program's `build/NAME.elf`, which is in 
 disassembly from it.
 
 **Toolchain.** GNU binutils and a Rust compiler that goes through GCC, built from their sources by `tools/build-toolchain.sh` in
-[a workflow](.github/workflows/rust-toolchain-macos.yml); [rust-sdk/REPORT.md](rust-sdk/REPORT.md) says how it works.
+[a workflow](.github/workflows/rust-toolchain-macos.yml) for macOS, or by you [on Linux](#on-linux). Those steps are all you need to build.
+(Background only, not instructions: [rust-sdk/REPORT.md](rust-sdk/REPORT.md), the 2026-12-20 study of Rust on this processor, whose commands are mostly out of date.)
 
 **DOOM.** The built image is in Git. To launch it, and to rebuild it from [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/original-wad):
 
