@@ -72,6 +72,6 @@ to build one. The least it must do, in this order:
 6. When nothing before it has: set the CPU's clock ([clocks-power.md](clocks-power.md#pll1-the-cpus-clock)) and **start the PSRAM** ([ram.md](ram.md)). Until then it has the 20 KiB of
    on-chip RAM and must run from there.
 
-Steps 1 to 4 as code, with the change of clock of step 6: [the start-up of the examples](programs.md#the-start-up-of-the-examples). Step 5: [the example of power.md](../camera/power.md#example). The PSRAM of step 6: [the example of ram.md](ram.md#example).
+Steps 1 to 4 as code, with the change of clock of step 6: [the start-up of the examples](programs.md#the-start-up-of-the-examples). Step 5: [the example of power.md](../camera/power.md#example-turning-on). The PSRAM of step 6: [the example of ram.md](ram.md#example).
 
 Which of 5 and 6 apply depends on who started the program: [boot.md](boot.md#state-when-a-program-starts).

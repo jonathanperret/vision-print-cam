@@ -98,7 +98,7 @@ cable nothing does. In this order (F: the order of the cameras as sold; M: camer
 | 9 | `0x8868`: bits 4:0 = `0x10` (hexadecimal: bit 4 alone), then set bit 5 | the sensors' supply; 525 ms before a sensor answers |
 | 10 | `0x886c`: set `0x1000` (bit 12); then set `281f` (bits 13, 11 and 4:0) | the microphone's analog stage. The cameras as sold set `2c1f` in the second write: the extra bit, 10, is the screen's reset line, which that puts high; leave it to the [screen's set-up](screen.md#set-up) |
 
-### Example
+### Example: turning on
 
 The ten steps. It takes as given r0 = 0, a stack, the macros and the routine `delay` of [the start-up of the examples](../soc/programs.md#the-start-up-of-the-examples), and the routines `pmic_read` and `pmic_write` of [the example above](#example-a-register-read-and-written).
 It is for the program that runs first after power-on, whose code is then in on-chip RAM and whose clock is not yet 144 MHz: the one wait here, counted for 144 MHz, comes out longer, which does no harm.
@@ -175,7 +175,7 @@ How a program can tell which of these it was: [soc/boot.md](../soc/boot.md#which
 
 Wait until POWER is let go, else it starts again. Stop the watchdog. Backlight off, head supply off. Clear bit 5 of `0x54`; `0x44` = `0x10`; `0x42` = `e0`; `0x40` = `0x02`; then loop for ever (M). With the cable in, the supply may stay and the CPU go on running: the program should then stay dark and wait. The reset button in its hole works when nothing else does.
 
-### Example
+### Example: turning off
 
 It takes as given [the start-up of the examples](../soc/programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros, and the routines `pmic_read` and `pmic_write` of [the example above](#example-a-register-read-and-written), with the bus set up as there. POWER has been let go ([keys.md](keys.md)).
 
