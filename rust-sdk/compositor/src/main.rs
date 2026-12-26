@@ -1,7 +1,7 @@
-//! What the compositor (`0xc800`), the rotation engine (`0x8980`) and the block at `0xd000` can do, tried on the camera: `re/compositor.md`.
+//! What the compositor (`0xc800`), the rotation engine (`0x8980`) and the run-length encoder at `0xd000` can do, tried on the camera: `re/compositor.md`.
 //!
 //! What a program can check by itself comes first and goes to the log: times, errors, the rotation engine's result compared with the CPU's, what
-//! the block at `0xd000` writes. Then pages of small windows, each sent with a setting of its own, for a person to look at: DOWN and UP go
+//! the run-length encoder at `0xd000` writes. Then pages of small windows, each sent with a setting of its own, for a person to look at: DOWN and UP go
 //! through them, SHUTTER sends the page again, BACK and PRINT do the measuring again, M measures what sending costs the CPU. POWER held 2 s ends the program. Nothing but the screen, the keys and the USB link is used.
 #![no_std]
 #![no_main]
@@ -44,7 +44,7 @@ struct Lab {
     small: Nv,
     screen: Nv,
     quarter: Nv,
-    /// An overlay of 72 x 56, as it is, and through the block at 0xd000 with its option off and on (bytes, length).
+    /// An overlay of 72 x 56, as it is, and through the run-length encoder at 0xd000 with its option off and on (bytes, length).
     overlay: &'static mut [u8],
     packed: [(&'static mut [u8], u32); 2],
     big: &'static mut [u8],
@@ -552,9 +552,9 @@ impl Lab {
         }
     }
 
-    /// What the block at 0xd000 makes of simple data.
+    /// What the run-length encoder at 0xd000 makes of simple data.
     fn packs(&mut self) {
-        println!("block at 0xd000");
+        println!("run-length encoder at 0xd000");
         let source = bytes(1024);
         let to = bytes(4096);
         let shapes: [(&str, fn(usize) -> u8); 5] =

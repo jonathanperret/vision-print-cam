@@ -365,8 +365,8 @@ pub struct Emu<H: Host> {
     pub(crate) lcd_flags: u32,
     pub(crate) dma_busy: bool,
     pub(crate) dma_done_ps: u64,
-    /// The block at 0xd000: when it is done, and what its state becomes.
-    pub(crate) packer_done_ps: Option<(u64, u32)>,
+    /// The run-length encoder at 0xd000: when it is done, and what its state becomes.
+    pub(crate) run_length_done_ps: Option<(u64, u32)>,
     /// When the rotation engine's job ends.
     pub(crate) rotation_done_ps: Option<u64>,
     /// SPI flash contents. `None` reads as erased (ff) and is only allocated if the image programs or erases.
@@ -524,7 +524,7 @@ impl<H: Host> Emu<H> {
             lcd_flags: 0x10,
             dma_busy: false,
             dma_done_ps: 0,
-            packer_done_ps: None,
+            run_length_done_ps: None,
             rotation_done_ps: None,
             flash: None,
             flash_written: false,

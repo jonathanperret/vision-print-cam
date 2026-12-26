@@ -31,7 +31,7 @@ fn known_storage(s: u32, lab: bool) -> bool {
         (0x9080..=0x908c).contains(&s) || (0x9100..=0x9120).contains(&s) || (0x9140..=0x9160).contains(&s) || (0x9170..=0x9178).contains(&s) ||
         (0x9800..=0x983c).contains(&s) || (0x98a8..=0x98b4).contains(&s) || (0x9840..=0x9870).contains(&s) ||  // timer; USB vendor registers
         (0xa000..=0xa0fc).contains(&s) ||                                    // USB core
-        (0xa800..=0xa86c).contains(&s) || (0xc800..=0xc92c).contains(&s) || (0xd000..=0xd018).contains(&s) ||  // LCD, compositor and its packer
+        (0xa800..=0xa86c).contains(&s) || (0xc800..=0xc92c).contains(&s) || (0xd000..=0xd018).contains(&s) ||  // LCD, compositor and its run-length encoder
         (0xc000..=0xc148).contains(&s) || s == 0x8880 || s == 0xb800 ||     // JPEG (jpeg.rs)
         (0xd800..=0xd840).contains(&s) || s == 0x880c || s == 0x88e0 || s == 0x88ec || (0x9900..=0x9908).contains(&s)
 }
@@ -786,7 +786,7 @@ impl<H: Host> Emu<H> {
                 return (if self.dma_busy { 0 } else { 0x8000_0000 }) | (self.sprv[i] & 0x00ff_0000) | self.lcd_flags;
             }
             0xd014 | 0xd018 => {
-                self.packer_poll();
+                self.run_length_poll();
                 return self.sprv[i];
             }
             0xc80c => {
@@ -858,7 +858,7 @@ impl<H: Host> Emu<H> {
         if s == 0xf800 {
             self.psram_control(v);
         }
-        if self.rotation_write(s, v) || self.packer_write(s, v) || self.copy_write(s, v) || self.stock.is_some() && self.stock_spr_write(s, v) {
+        if self.rotation_write(s, v) || self.run_length_write(s, v) || self.copy_write(s, v) || self.stock.is_some() && self.stock_spr_write(s, v) {
             self.lab_trace_write(s, old, v); // --wtrace also lists the writes stock mode handles itself
             return;
         }

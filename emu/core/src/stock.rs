@@ -531,9 +531,9 @@ impl<H: Host> Emu<H> {
         if self.sprv[0x89a8] & 1 != 0 {
             lines |= 1 << 23; // rotation engine done (handler 0x0202dde4)
         }
-        self.packer_poll();
+        self.run_length_poll();
         if self.sprv[0xd014] & 3 != 0 {
-            lines |= 1 << 27; // the packer at 0xd000
+            lines |= 1 << 27; // the run-length encoder at 0xd000
         }
         // LCD (the handler 0x020307d8 serves 0xa804 bits 0..3 and 7; soc.rs sets bit 3 when a frame is sent).
         // Bit 4 is the panel's tearing-effect pulse, served when 0xa804 bit 20 enables it (0x020308f0); the stock

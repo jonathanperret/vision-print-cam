@@ -207,7 +207,7 @@ pub fn turn_wait() -> bool {
     ok
 }
 
-// ------------------------------------------------------------------ the block at 0xd000
+// ------------------------------------------------------------------ the run-length encoder at 0xd000
 
 /// The stock firmware's 0x0202df14: `from` is made into something at `to`. Its bytes, or none if it did not end.
 pub fn pack(from: &[u8], to: &mut [u8], option: bool, backwards: bool) -> Option<u32> {

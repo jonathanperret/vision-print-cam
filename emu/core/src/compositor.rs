@@ -1,4 +1,4 @@
-//! The compositor (`0xc800`..): the main picture, the two overlays and the pixels it gives the screen's controller; and the block at `0xd000`, which
+//! The compositor (`0xc800`..): the main picture, the two overlays and the pixels it gives the screen's controller; and the run-length encoder at `0xd000`, which
 //! packs overlays. As measured or seen on the camera (docs/hardware/soc/display.md, copy.md; `rust-sdk/compositor`), for every program. One idea
 //! explains the twelve pages photographed there: each source is a stream of pixels, of which an output line takes only as many as it shows. What
 //! was not tried on the camera is logged once.
@@ -292,20 +292,20 @@ impl<H: Host> Emu<H> {
         }
     }
 
-    // ---- the block at 0xd000, which packs runs of equal bytes (the stock firmware's 0x0202df14)
+    // ---- the run-length encoder at 0xd000, which packs runs of equal bytes (the stock firmware's 0x0202df14)
 
     /// Its registers. True when `s` is one that needs more than storing.
-    pub(crate) fn packer_write(&mut self, s: u32, v: u32) -> bool {
+    pub(crate) fn run_length_write(&mut self, s: u32, v: u32) -> bool {
         match s {
             0xd014 => {
-                self.packer_poll();
+                self.run_length_poll();
                 self.sprv[0xd014] &= !(v & 3);
             }
             0xd018 => {
                 let starts = v & 3 == 3 && self.sprv[0xd018] & 2 == 0;
                 self.sprv[0xd018] = v;
-                if starts && self.clocked(crate::wiring::Block::Packer) {
-                    self.pack();
+                if starts && self.clocked(crate::wiring::Block::RunLength) {
+                    self.run_length_encode();
                 }
             }
             0xd000..=0xd010 => self.sprv[s as usize] = v,
@@ -313,19 +313,19 @@ impl<H: Host> Emu<H> {
         }
         true
     }
-    pub(crate) fn packer_poll(&mut self) {
-        if let Some((_, state)) = self.packer_done_ps.filter(|&(t, _)| self.now_ps() >= t) {
-            self.packer_done_ps = None;
+    pub(crate) fn run_length_poll(&mut self) {
+        if let Some((_, state)) = self.run_length_done_ps.filter(|&(t, _)| self.now_ps() >= t) {
+            self.run_length_done_ps = None;
             self.sprv[0xd014] |= state;
             self.sprv[0xd018] &= !2;
         }
     }
-    fn pack(&mut self) {
+    fn run_length_encode(&mut self) {
         let (from, words, to, room) = (self.sprv[0xd000], self.sprv[0xd004], self.sprv[0xd008], self.sprv[0xd010] as usize);
         let backwards = self.sprv[0xd018] & 0x10 != 0;
         let bytes = words.wrapping_mul(4);
         let first = if backwards { from.wrapping_add(4).wrapping_sub(bytes) } else { from };
-        self.dma_reads("the packer (d000)", first, bytes);
+        self.dma_reads("the run-length encoder (d000)", first, bytes);
         let mut packed: Vec<u8> = Vec::new();
         let read = self.mem(first, bytes).map(|source| {
             let word = |i: usize| -> [u8; 4] {
@@ -367,10 +367,10 @@ impl<H: Host> Emu<H> {
         };
         let good = read.is_some() && fits && written;
         if !good && self.log_once(63, to) {
-            elog!(self, "the packer (d000): {words} words at {from:08x} do not fit in {room} at {to:08x}, or are not in memory: failure (inferred)");
+            elog!(self, "the run-length encoder (d000): {words} words at {from:08x} do not fit in {room} at {to:08x}, or are not in memory: failure (inferred)");
         }
         self.sprv[0xd00c] = packed.len() as u32 / 4;
         // about 15 ns a byte: 1024 bytes took 1 tick, 4032 took 2
-        self.packer_done_ps = Some((self.now_ps() + 15_000 * bytes as u64, if good { 1 } else { 2 }));
+        self.run_length_done_ps = Some((self.now_ps() + 15_000 * bytes as u64, if good { 1 } else { 2 }));
     }
 }

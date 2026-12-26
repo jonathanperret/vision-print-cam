@@ -27,7 +27,7 @@ pub(crate) enum Block {
     Adc,
     Jpeg,
     Usb,
-    Packer,
+    RunLength,
     Rotation,
 }
 
@@ -48,7 +48,7 @@ impl Block {
             Block::Adc => "the ADC",
             Block::Jpeg => "the JPEG block",
             Block::Usb => "the USB controller",
-            Block::Packer => "the block at 0xd000",
+            Block::RunLength => "the run-length encoder",
             Block::Rotation => "the rotation engine",
         }
     }
@@ -66,7 +66,7 @@ impl Block {
             Block::Adc => (1 << 29, 0),
             Block::Jpeg => (1 << 31, 0),
             Block::Usb => (0, 1 << 0),
-            Block::Packer => (0, 1 << 1),
+            Block::RunLength => (0, 1 << 1),
             Block::Rotation => (0, 1 << 2),
         }
     }
@@ -83,7 +83,7 @@ impl Block {
             Block::Adc => 12,
             Block::Jpeg => 13,
             Block::Usb => 14,
-            Block::Packer => 15,
+            Block::RunLength => 15,
             Block::Rotation => 16,
         }
     }

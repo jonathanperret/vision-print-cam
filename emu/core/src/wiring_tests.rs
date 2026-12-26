@@ -360,7 +360,7 @@ fn a_sector_goes_to_the_card_when_bit_5_of_the_events_says_send() {
     assert!(e.sd_image().unwrap().0[9 * 512..10 * 512].iter().all(|&b| b == 0));
 }
 #[test]
-fn the_rotation_engine_and_the_packer_need_their_clocks() {
+fn the_rotation_engine_and_the_run_length_encoder_need_their_clocks() {
     let mut e = launched();
     e.spr_write(0x8844, 1 << 2 | 1 << 1);
     for (register, value) in [(0x89a0, 15 << 16 | 15), (0x8990, DDR_BASE + 0x1000), (0x8994, DDR_BASE + 0x2000), (0x8998, DDR_BASE + 0x3000), (0x899c, DDR_BASE + 0x4000), (0x89a4, 8 << 16 | 8), (0x898c, 0x8000_0001)] {
@@ -371,7 +371,7 @@ fn the_rotation_engine_and_the_packer_need_their_clocks() {
     }
     e.cycles += 14_400_000;
     assert_eq!((e.spr_read(0x89a8) & 1, e.spr_read(0xd014) & 3), (0, 0));
-    assert!(said(&e, "the rotation engine is used with its clock stopped") && said(&e, "the block at 0xd000 is used with its clock stopped"));
+    assert!(said(&e, "the rotation engine is used with its clock stopped") && said(&e, "the run-length encoder is used with its clock stopped"));
 }
 
 // ---- the PSRAM
