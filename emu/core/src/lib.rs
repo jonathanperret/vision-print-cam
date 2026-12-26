@@ -34,6 +34,7 @@ mod panel;
 mod soc;
 pub mod stock;
 mod usbhost;
+mod wiring;
 
 pub use usbhost::{UsbLeave, UsbResults};
 pub use panel::{PANEL_H, PANEL_W, VIEW_H, VIEW_W};
@@ -51,8 +52,12 @@ pub enum FlashFault {
 
 pub const DDR_BASE: u32 = 0x0200_0000;
 pub const DDR_SIZE: u32 = 0x0040_0000;
-/// On-chip RAM from address 0; real size unverified (the loader's stack is at 0x4f6c).
+/// The low 64 KiB of the chip's own addresses, kept as one array. Of them only [`SRAM_END`] and the USB controller's packets hold what is written.
 pub const SRAM_SIZE: u32 = 0x0001_0000;
+/// On-chip RAM is 0..0x4fff, 20 KiB: measured on the camera (re/cpu.md), where 0x5000 does not hold what is written.
+pub const SRAM_END: u32 = 0x5000;
+/// The USB controller's packets, 4 KiB (re/soc, another camera with this chip): plain memory here.
+pub const USB_PACKETS: core::ops::Range<u32> = 0x8000..0x9000;
 pub const ROM_BASE: u32 = 0x0010_0000;
 pub const ROM_SIZE: u32 = 0x0001_0000;
 /// BootROM 0xCB helper: the instruction after its `l.jalr r6`.
@@ -75,7 +80,9 @@ pub const STOP_POWER_OFF: u8 = 6;
 pub const STOP_QUIT: u8 = 7;
 pub const STOP_WDT_EXPIRED: u8 = 8;
 pub const STOP_REFUSED: u8 = 9;
-pub const STOP_NAMES: [&str; 10] = [
+pub const STOP_NO_RAM: u8 = 10;
+pub const STOP_CPU: u8 = 11;
+pub const STOP_NAMES: [&str; 12] = [
     "running",
     "the payload returned to the BootROM loader",
     "the image jumped to the BootROM loader entry",
@@ -86,6 +93,8 @@ pub const STOP_NAMES: [&str; 10] = [
     "quit",
     "the watchdog expired: the camera would restart here",
     "the emulator refused a write that could damage the camera",
+    "the CPU went to run code in the RAM chip, which nothing has started",
+    "the CPU stopped, as the camera's does: there it stays so until the watchdog restarts it",
 ];
 
 /// The seven keys and the ladder values a running image read on the real camera (AGENTS.md, logs/keys-165958.log).
@@ -292,6 +301,8 @@ pub struct Emu<H: Host> {
     pub pc: u32,
     pub(crate) f: bool,
     pub(crate) cy: bool,
+    /// The overflow bit, SPR 0x18 bit 11.
+    pub(crate) ov: bool,
     pub cycles: u64,
     pub(crate) mac: i64,
     /// The address of the last `l.lwa`, until an `l.swa`.
@@ -304,6 +315,8 @@ pub struct Emu<H: Host> {
     pub(crate) contents: Option<Box<cache::Contents>>,
     pub(crate) memory: (u64, u64, u32),
     pub(crate) ddr: Box<[u8; DDR_SIZE as usize]>,
+    /// The RAM chip answers: its controller (0xf800..) was started. True for a program launched into RAM, which finds that done.
+    pub(crate) ram_started: bool,
     pub(crate) sram: Box<[u8; SRAM_SIZE as usize]>,
     pub(crate) rom: Box<[u8; ROM_SIZE as usize]>,
     pub stop_reason: u8,
@@ -378,6 +391,10 @@ pub struct Emu<H: Host> {
     pub(crate) a_time_ps: u64,
     pub(crate) uart_line: [u8; 256],
     pub(crate) uart_n: usize,
+    /// Only text that leaves the chip by a pin is shown (`--uart-pin`); else all that the UART sends, on a pin or not.
+    pub uart_pin_only: bool,
+    /// The sound converter's filter, its 27 coefficients (register 15).
+    pub(crate) filter: [u32; 27],
 
     /// Refuses writes that could damage the camera (guard.rs).
     pub guard: guard::Guard,
@@ -440,6 +457,7 @@ impl<H: Host> Emu<H> {
             pc: 0,
             f: false,
             cy: false,
+            ov: false,
             cycles: 0,
             mac: 0,
             reserved: u32::MAX,
@@ -449,6 +467,7 @@ impl<H: Host> Emu<H> {
             contents: None,
             memory: (0, 0, 0),
             ddr: boxed(0u8),
+            ram_started: true,
             sram: boxed(0u8),
             rom: boxed(0u8),
             stop_reason: RUNNING,
@@ -512,6 +531,8 @@ impl<H: Host> Emu<H> {
             a_time_ps: 0,
             uart_line: [0; 256],
             uart_n: 0,
+            uart_pin_only: false,
+            filter: [0; 27],
             guard: guard::Guard::default(),
             watchdog: true,
             wdt_fed_ps: 0,
@@ -555,10 +576,13 @@ impl<H: Host> Emu<H> {
     pub(crate) fn locate(&self, a: u32, n: u32, writing: bool) -> Option<(Region, usize)> {
         let o = a.wrapping_sub(DDR_BASE);
         if o < DDR_SIZE && n <= DDR_SIZE - o {
-            return Some((Region::Ddr, o as usize));
+            return self.ram_started.then_some((Region::Ddr, o as usize));
         }
         if a < SRAM_SIZE && n <= SRAM_SIZE - a {
-            return Some((Region::Sram, a as usize));
+            // Above the on-chip RAM nothing holds what is written but the USB controller's packets; it all reads 0 (what it reads on the camera
+            // is not known but for 0x9000 and above, 0 on another camera).
+            let holds = a + n <= SRAM_END || (a >= USB_PACKETS.start && a + n <= USB_PACKETS.end);
+            return (holds || !writing).then_some((Region::Sram, a as usize));
         }
         let o = a.wrapping_sub(ROM_BASE);
         if !writing && o < ROM_SIZE && n <= ROM_SIZE - o {
