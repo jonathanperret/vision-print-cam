@@ -678,11 +678,11 @@ impl<H: Host> Emu<H> {
         }
     }
 
-    /// The three memory copy channels at 0x8900, 0x8910, 0x8920, as the stock routines use them (0x02027834, 0x02027954, 0x020278f4,
+    /// The three DMA copy channels at 0x8900, 0x8910, 0x8920, as the stock routines use them (0x02027834, 0x02027954, 0x020278f4,
     /// 0x020279f8): control = 8 acknowledges, 1 switches on; source at +4, destination at +8; writing the length less one at +c starts; then
     /// they wait for bit 1 of the control. Measured on the camera (re/cpu.md): they do not read the BootROM, such a copy never ends and
     /// writes nothing. **Invented**: the copy is done at once. That a channel which is off does nothing is **inferred**.
-    fn copy_write(&mut self, s: u32, v: u32) -> bool {
+    fn dma_copy_write(&mut self, s: u32, v: u32) -> bool {
         if !(0x8900..=0x892c).contains(&s) {
             return false;
         }
@@ -691,28 +691,28 @@ impl<H: Host> Emu<H> {
             0 => self.sprv[i] = v & !0xa | if v & 8 == 0 { self.sprv[i] & 2 } else { 0 },
             0xc => {
                 self.sprv[i] = v;
-                self.copy_start(s - 0xc);
+                self.dma_copy_start(s - 0xc);
             }
             _ => self.sprv[i] = v,
         }
         true
     }
-    fn copy_start(&mut self, base: u32) {
+    fn dma_copy_start(&mut self, base: u32) {
         let b = base as usize;
         let (from, to, n) = (self.sprv[b + 4], self.sprv[b + 8], self.sprv[b + 0xc].wrapping_add(1));
         if self.sprv[b] & 1 == 0 {
             if self.log_once(69, base) {
-                elog!(self, "copy channel {:04x}: a length is written while the channel is off (bit 0 of its control): nothing is copied", base);
+                elog!(self, "DMA copy channel {:04x}: a length is written while the channel is off (bit 0 of its control): nothing is copied", base);
             }
             return;
         }
         if self.verbose > 0 && self.log_once(39, to >> 12) {
-            elog!(self, "copy channel {:04x}: {} bytes {:08x} -> {:08x}", base, n, from, to);
+            elog!(self, "DMA copy channel {:04x}: {} bytes {:08x} -> {:08x}", base, n, from, to);
         }
         let in_ram = |a: u32| a.wrapping_sub(crate::DDR_BASE) < crate::DDR_SIZE || a < crate::SRAM_SIZE;
         if !in_ram(from) || self.locate(from, n, false).is_none() || self.locate(to, n, true).is_none() {
             if self.log_once(36, base) {
-                elog!(self, "copy channel {:04x}: {} bytes from {:08x} to {:08x}, not all in RAM: it never ends, as on the camera with the BootROM as the source", base, n, from, to);
+                elog!(self, "DMA copy channel {:04x}: {} bytes from {:08x} to {:08x}, not all in RAM: it never ends, as on the camera with the BootROM as the source", base, n, from, to);
             }
             return;
         }
@@ -858,7 +858,7 @@ impl<H: Host> Emu<H> {
         if s == 0xf800 {
             self.psram_control(v);
         }
-        if self.rotation_write(s, v) || self.run_length_write(s, v) || self.copy_write(s, v) || self.stock.is_some() && self.stock_spr_write(s, v) {
+        if self.rotation_write(s, v) || self.run_length_write(s, v) || self.dma_copy_write(s, v) || self.stock.is_some() && self.stock_spr_write(s, v) {
             self.lab_trace_write(s, old, v); // --wtrace also lists the writes stock mode handles itself
             return;
         }

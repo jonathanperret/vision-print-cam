@@ -1,4 +1,4 @@
-//! What a block needs before it works (wiring.rs), the PSRAM's start, the copy channels, the CPU's odd cases and the other points raised
+//! What a block needs before it works (wiring.rs), the PSRAM's start, the DMA copy channels, the CPU's odd cases and the other points raised
 //! by programs written from the hardware reference alone (hardware-reference-feedback.md, 2026-12-26).
 extern crate std;
 use crate::lab::LabOptions;
@@ -76,10 +76,10 @@ fn program(code: &[u32]) -> Emu<Heard> {
     e
 }
 
-// ---- the memory copy channels
+// ---- the DMA copy channels
 
 #[test]
-fn a_copy_channel_copies_as_the_reference_says() {
+fn a_dma_copy_channel_copies_as_the_reference_says() {
     for base in [0x8900, 0x8910, 0x8920] {
         let mut e = launched();
         e.mem_mut(DDR_BASE + 0x1000, 8).unwrap().copy_from_slice(b"12345678");
@@ -105,7 +105,7 @@ fn a_copy_from_the_bootrom_never_ends() {
     assert_eq!((e.spr_read(0x8900) & 2, e.mem(DDR_BASE + 0x2000, 4).unwrap()), (0, &b"kept"[..]));
 }
 #[test]
-fn a_copy_channel_that_is_off_copies_nothing() {
+fn a_dma_copy_channel_that_is_off_copies_nothing() {
     let mut e = launched();
     e.mem_mut(DDR_BASE + 0x2000, 4).unwrap().copy_from_slice(b"kept");
     for (register, value) in [(0x8900, 8), (0x8904, DDR_BASE + 0x1000), (0x8908, DDR_BASE + 0x2000), (0x890c, 3)] {
