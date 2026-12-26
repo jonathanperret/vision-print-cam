@@ -73,7 +73,7 @@ int platform_speaker_ready(void);
 int platform_speaker_queue(const int16_t *samples, size_t count);
 
 /* The memory card, FAT or exFAT. One file is open at a time. Paths are from the top folder, in UTF-8, with or without a slash before them, capitals or not:
- * "APPS/doom.wad". No call returns before it is done, and none calls platform_service() or the function given to platform_on_service: between
+ * "APPS/doom1.wad". No call returns before it is done, and none calls platform_service() or the function given to platform_on_service: between
  * long reads, the program does. The speaker goes on with the blocks it has. */
 enum {
     PLATFORM_CARD_OK = 0,

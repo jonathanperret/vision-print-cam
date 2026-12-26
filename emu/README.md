@@ -60,7 +60,7 @@ The emulator starts the camera with what it is given: the contents of the flash,
 gives the last two. Nothing in the emulator is particular to one program.
 
     target/release/vpcemu ../images/demo.elf --shot 4:/tmp/demo.png
-    python3 tools/mkfat32.py /tmp/card.img APPS/doom.wad=../doom/image/build/doom.wad
+    python3 tools/mkfat32.py /tmp/card.img APPS/doom1.wad=../doom/image/build/doom1.wad
     target/release/vpcemu ../doom/image/build/doom.elf --sd /tmp/card.img --seconds 9 --shot 6:/tmp/title.png --key 6.5:PRINT:0.2 --shot 8:/tmp/menu.png
     target/release/vpcemu --seconds 6 --shot 5:/tmp/menu.png        # switched on: the BootROM boots the flash, here the stock firmware
 

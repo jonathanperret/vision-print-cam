@@ -28,7 +28,7 @@ const PROGRAMS = {
               "printing on or off, Right arrow (M) the other lens, Up and Down zoom. Voir shows the pictures and films, and Return prints one above the " +
               "camera (its darkness curve is invented). Applications starts four games; Esc (POWER) held 2 s comes back from one. The memory card " +
               "is made up by the page: what is saved on it is forgotten at a restart. The picture reaches the emulated sensor in grey." },
-    doom: { label: "DOOM", files: ["doom.elf"], card: { "APPS/doom.wad": "doom.wad" }, lab: PAPER, ladder: "own",
+    doom: { label: "DOOM", files: ["doom.elf"], card: { "APPS/doom1.wad": "doom1.wad" }, lab: PAPER, ladder: "own",
         note: "DOOM, the nine levels of the shareware episode, read from the memory card: any key opens the menu, Space chooses. Up and Down arrows (UP, DOWN) walk, Left and " +
               "Right (BACK, M) turn, Space (SHUTTER) fires, Return (PRINT) opens doors, Esc (POWER) changes weapon, or opens the menu if held. " +
               "Walking, turning and firing go together." },
