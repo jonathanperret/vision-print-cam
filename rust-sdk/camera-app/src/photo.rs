@@ -4,6 +4,7 @@ use crate::iris::Iris;
 use crate::settings::Settings;
 use crate::store::{Refused, Store};
 use crate::torch::Torch;
+use crate::zoom::Marks;
 use crate::ui::{self, Canvas, Icon, Live, Planes, Style};
 use apx::keyicon::{Icon as KeyIcon, IconSize};
 use alloc::{format, string::String};
@@ -13,7 +14,7 @@ use apx::{
     jpeg::Picture,
     battery::{self, Battery},
     display::LABEL_ROWS,
-    camera::{Camera, WIDTH, Lens, LiveFrame, PHOTO_HEIGHT, PHOTO_WIDTH, Photo, State, ZOOM_MAX},
+    camera::{Camera, WIDTH, Lens, PHOTO_HEIGHT, PHOTO_WIDTH, Photo, State, ZOOM_MAX},
     card::CardError,
     clock, println,
     printer::{self, Page, PrintError, Printer},
@@ -41,10 +42,7 @@ pub struct Photography {
     /// When the last live picture was shown; around a shot, since when it is watched and the longest wait for one.
     shown: Instant,
     watched: Option<(Instant, u32)>,
-    /// When the zoom last changed: the brackets stay a moment.
-    zoomed: Option<Instant>,
-    /// Where the brackets are, in sixteenths of a tenth of zoom: they glide after the zoom.
-    mark: i32,
+    marks: Marks,
     /// UP or DOWN is down.
     pub zooming: bool,
     /// Since when the picture of how to take the paper shows.
@@ -83,8 +81,7 @@ impl Photography {
             flash: 0,
             shown: Instant::now(),
             watched: None,
-            zoomed: None,
-            mark: 160,
+            marks: Marks::new(),
             zooming: false,
             torn: None,
             trouble: false,
@@ -167,11 +164,8 @@ impl Photography {
     /// UP and DOWN: the digital zoom, 1.0 to 4.0 in tenths.
     pub fn zoom(&mut self, up: bool) {
         let now = self.camera.zoom();
-        if self.zoomed.is_none() {
-            self.mark = now as i32 * 16;
-        }
+        self.marks.changed(now);
         self.camera.set_zoom(if up { now + 1 } else { now.saturating_sub(1) }.clamp(10, ZOOM_MAX));
-        self.zoomed = Some(Instant::now());
         println!("camera: zoom {}.{}", self.camera.zoom() / 10, self.camera.zoom() % 10);
     }
     pub fn toggled_print(&mut self, s: &Settings) {
@@ -190,12 +184,6 @@ impl Photography {
             return;
         }
         let zoom = self.camera.zoom();
-        // the brackets: whole while UP or DOWN is down and for 0.9 s more, then fading in three steps of 0.1 s
-        let age = self.zoomed.map(|t| if self.zooming { 0 } else { t.ms_since() });
-        let fade = age.map_or(0, |ms| 3 - (ms.saturating_sub(900) / 100).min(3) as u8);
-        if age.is_some() && fade == 0 {
-            self.zoomed = None;
-        }
         let Some(mut picture) = self.camera.poll_zoomed() else { return };
         if self.message.as_ref().is_some_and(|m| m.2.ms_since() > 2500) {
             self.message = None;
@@ -213,11 +201,7 @@ impl Photography {
             let count = format!("{}", store.pending());
             ui::text(d, &SMALL, &count, 179 - ui::width(&SMALL, &count), 4, Style::Title);
         }
-        if fade > 0 {
-            let to = zoom as i32 * 16;
-            self.mark += (to - self.mark) / 2 + (to - self.mark).signum();
-            zoom_marks(&mut picture, self.mark, zoom, fade);
-        }
+        self.marks.show(&mut Live(&mut picture), zoom, self.zooming);
         if self.torn.is_some_and(|t| t.ms_since() < 3000) {
             let (luma, chroma) = picture.planes_mut();
             tear_off(&mut Planes(luma, chroma));
@@ -555,29 +539,4 @@ pub fn tear_off(d: &mut Planes<'_>) {
     for i in 0..9 {
         d.rect(198 + i, 186 + i, 17 - 2 * i, 1, Style::Title);
     }
-}
-
-/// While the zoom changes: four corners round the middle, small at 1.0 and moving out as it grows, as the things in the picture
-/// do, with the value under them (inside, when they are far out). `mark` places them (sixteenths of a tenth), `fade` 1 to 3 shows them.
-fn zoom_marks(picture: &mut LiveFrame<'_>, mark: i32, zoom: u32, fade: u8) {
-    let along = mark.clamp(160, ZOOM_MAX as i32 * 16) - 160;
-    let range = (ZOOM_MAX as i32 - 10) * 16;
-    // half the width and height of the frame
-    let (w, h) = (46 + 104 * along / range, 30 + 62 * along / range);
-    let (cx, cy) = (160, 120);
-    let arm = 10 + 12 * along / range;
-    let y = if cy + h < 180 { cy + h + 4 } else { cy + h - 26 };
-    if fade == 3 {
-        ui::shade_part(picture, 138, y as usize & !1, 44, 22);
-    }
-    let d = &mut ui::Faded(Live(picture), fade);
-    for sx in [-1, 1] {
-        for sy in [-1, 1] {
-            let (x, y) = (cx + sx * w, cy + sy * h);
-            d.rect((x - sx * arm).min(x), y - 1, arm, 3, Style::Text);
-            d.rect(x - 1, (y - sy * arm).min(y), 3, arm, Style::Text);
-        }
-    }
-    let value = format!("{}.{}x", zoom / 10, zoom % 10);
-    ui::centred(d, &TEXT, &value, cx, y + 1, Style::Text);
 }

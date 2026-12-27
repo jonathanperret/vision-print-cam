@@ -5,7 +5,7 @@ use crate::font::{Font, Glyph};
 use apx::{
     Frame,
     camera::{LiveFrame, WIDTH},
-    display::{Idx, Palette, Rgb},
+    display::{Idx, Palette, Rgb, Turned},
 };
 
 /// A foreground on a background. On a live picture only the foreground counts.
@@ -152,26 +152,68 @@ impl Canvas for Live<'_, '_> {
     }
 }
 
-/// A live picture to write on faintly (`1`), half (`2`) or fully (`3`), with a dark edge under what is written.
-pub struct Faded<'a, 'b>(pub Live<'a, 'b>, pub u8);
+/// A picture that can also be darkened: a live one, or one on its way to the screen.
+pub trait Over: Canvas {
+    fn luma(&mut self, x: usize, y: usize) -> &mut u8;
+    /// Darkens a part, so that what is written on it can be read. `x`, `y`, `w` and `h` even.
+    fn shade(&mut self, x: usize, y: usize, w: usize, h: usize);
+}
 
-impl Canvas for Faded<'_, '_> {
+impl Over for Live<'_, '_> {
+    fn luma(&mut self, x: usize, y: usize) -> &mut u8 {
+        &mut self.0.planes_mut().0[y * WIDTH + x]
+    }
+    fn shade(&mut self, x: usize, y: usize, w: usize, h: usize) {
+        let (luma, chroma) = self.0.planes_mut();
+        Planes(luma, chroma).shade(x, y, w, h);
+    }
+}
+
+impl Canvas for Turned<'_> {
+    fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8) {
+        if cover == 0 || x as u32 >= WIDTH as u32 || y as u32 >= 240 {
+            return;
+        }
+        let (fy, u, v) = s.colours().0.yuv();
+        let (x, y) = (x as usize, y as usize);
+        let at = self.luma(x, y);
+        *at = ((*at as u32 * (3 - cover as u32) + fy as u32 * cover as u32) / 3) as u8;
+        if cover >= 2 {
+            self.chroma(x, y).copy_from_slice(&[v, u]);
+        }
+    }
+}
+
+impl Over for Turned<'_> {
+    fn luma(&mut self, x: usize, y: usize) -> &mut u8 {
+        Turned::luma(self, x, y)
+    }
+    fn shade(&mut self, x: usize, y: usize, w: usize, h: usize) {
+        for x in x..x + w {
+            for y in y..y + h {
+                let at = self.luma(x, y);
+                *at = *at / 3 + 8;
+                if (x | y) & 1 == 0 {
+                    self.chroma(x, y).iter_mut().for_each(|v| *v = (*v / 2).wrapping_add(64));
+                }
+            }
+        }
+    }
+}
+
+/// A picture to write on faintly (`1`), half (`2`) or fully (`3`), with a dark edge under what is written.
+pub struct Faded<'a, T: Over>(pub &'a mut T, pub u8);
+
+impl<T: Over> Canvas for Faded<'_, T> {
     fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8) {
         let cover = (cover * self.1).div_ceil(3);
         if (x + 1) as u32 >= WIDTH as u32 || (y + 1) as u32 >= 240 || (x as u32) >= WIDTH as u32 || (y as u32) >= 240 {
             return;
         }
-        let luma = self.0.0.planes_mut().0;
-        let under = &mut luma[(y + 1) as usize * WIDTH + (x + 1) as usize];
+        let under = self.0.luma((x + 1) as usize, (y + 1) as usize);
         *under -= (*under as u32 * cover as u32 / 8) as u8;
         self.0.dot(x, y, s, cover);
     }
-}
-
-/// Darkens a part of a live picture, so that what is written on it can be read. `x`, `y`, `w` and `h` even.
-pub fn shade_part(frame: &mut LiveFrame<'_>, x: usize, y: usize, w: usize, h: usize) {
-    let (luma, chroma) = frame.planes_mut();
-    Planes(luma, chroma).shade(x, y, w, h);
 }
 
 fn glyph<'f>(font: &'f Font, c: char) -> &'f Glyph {

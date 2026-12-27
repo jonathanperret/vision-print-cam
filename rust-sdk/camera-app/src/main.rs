@@ -37,6 +37,7 @@ mod ui;
 mod usb;
 mod video;
 mod webcam;
+mod zoom;
 
 use alloc::vec::Vec;
 use apx::{
@@ -419,7 +420,7 @@ impl App {
                 }
                 Key::M => self.photography.other_lens(&mut self.board, &self.settings, false, true),
                 Key::Back => self.go(Page::Menu),
-                Key::Up | Key::Down => Video::zoom(key == Key::Up, self.photography.camera()),
+                Key::Up | Key::Down => self.video.marks.video(key == Key::Up, self.photography.camera()),
                 _ => {}
             },
             Page::Play => {
@@ -686,7 +687,7 @@ impl App {
         // zoom in small steps; lists and fields slower at first, then fast (the year and the minutes are long ways)
         let page = self.page;
         let pace = move |n| match page {
-            Page::Photo | Page::Video => video::ZOOM_PACE_MS,
+            Page::Photo | Page::Video => zoom::PACE_MS,
             _ if n < 8 => 160,
             _ => 60,
         };
@@ -771,7 +772,7 @@ impl App {
             Page::Photo => self.photography.run(&mut self.board, &self.settings, &mut self.store),
             Page::Video => {
                 let lit = self.photography.torch.lit;
-                self.video.preview(&mut self.board, self.photography.camera(), lit)
+                self.video.preview(&mut self.board, self.photography.camera(), lit, self.repeat.held())
             }
             Page::Play if self.stale => {
                 let picture = self.playback.draw(&self.settings, &mut self.store, &mut self.photography);

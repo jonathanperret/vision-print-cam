@@ -4,7 +4,8 @@ use crate::photo::{Photography, notice};
 use crate::settings::Settings;
 use crate::store::Store;
 use crate::ui::{self, Canvas, Icon, Style};
-use crate::video::{Video, ZOOM_PACE_MS, draw_zoom};
+use crate::video::draw_zoom;
+use crate::zoom::{self, Marks};
 use apx::{
     Board, Key, Repeat,
     camera::{Camera, Lens, State},
@@ -43,7 +44,7 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
         println!("camera: microphone: {e:?}");
     }
     println!("camera: webcam");
-    let mut repeat = Repeat::new();
+    let (mut repeat, mut marks) = (Repeat::new(), Marks::new());
     let mut samples = [0i16; 256];
     let (mut shown, mut state) = (0, WebcamState::Waiting);
     let (mut frames, mut arrived) = (0, None::<Instant>);
@@ -62,7 +63,8 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
         if let Some(picture) = camera.latest() {
             if picture.number != shown {
                 label(board, camera);
-                if board.display.present_latest(&picture, arrived.is_some_and(|a| a.ms_since() < 1000), Some(&board.frame)) {
+                let streaming = arrived.is_some_and(|a| a.ms_since() < 1000);
+                if board.display.present_latest_with(&picture, streaming, Some(&board.frame), |p| marks.show(p, camera.video_zoom(), repeat.held())) {
                     shown = picture.number;
                 }
             }
@@ -80,14 +82,14 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
         while let Some(event) = board.keys.next_event() {
             repeat.event(&event);
             match event.key {
-                Key::Up | Key::Down if event.pressed => Video::zoom(event.key == Key::Up, camera),
+                Key::Up | Key::Down if event.pressed => marks.video(event.key == Key::Up, camera),
                 Key::Back if event.pressed => back = true,
                 Key::M if event.pressed => other = true,
                 _ => {}
             }
         }
-        if let Some(key) = repeat.poll(|_| ZOOM_PACE_MS) {
-            Video::zoom(key == Key::Up, camera);
+        if let Some(key) = repeat.poll(|_| zoom::PACE_MS) {
+            marks.video(key == Key::Up, camera);
         }
         if other {
             // the computer keeps the last picture meanwhile

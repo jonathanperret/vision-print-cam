@@ -561,6 +561,13 @@ impl Display {
     /// top [`LABEL_ROWS`] rows are shown across the bottom of the picture (the value being changed, say).
     #[cfg(feature = "camera")]
     pub fn present_latest(&mut self, picture: &crate::camera::Latest<'_>, mark: bool, label: Option<&Frame>) -> bool {
+        self.present_latest_with(picture, mark, label, |_| {})
+    }
+
+    /// [`present_latest`](Self::present_latest), and `over` draws on the picture on its way to the screen: the camera's own stays as it is. Not
+    /// called when nothing is sent.
+    #[cfg(feature = "camera")]
+    pub fn present_latest_with(&mut self, picture: &crate::camera::Latest<'_>, mark: bool, label: Option<&Frame>, over: impl FnOnce(&mut Turned<'_>)) -> bool {
         if !self.ready || lcd::state() == State::Busy {
             return false;
         }
@@ -577,6 +584,7 @@ impl Display {
             if let Some(frame) = label {
                 band(frame.px, &display.table, panel);
             }
+            over(&mut Turned(panel));
         })
     }
 
@@ -861,6 +869,23 @@ fn turn_half(luma: &[u8; 4 * WIDTH * HEIGHT], chroma: &[u8; 2 * WIDTH * HEIGHT],
             }
         }
         crate::service();
+    }
+}
+
+/// The picture of [`Display::present_latest_with`], 320 x 240, in the panel's order. Coordinates are the picture's; outside it, a panic.
+#[cfg(feature = "camera")]
+pub struct Turned<'a>(&'a mut Panel);
+
+#[cfg(feature = "camera")]
+impl Turned<'_> {
+    pub fn luma(&mut self, x: usize, y: usize) -> &mut u8 {
+        assert!(x < WIDTH && y < HEIGHT);
+        &mut self.0.luma[(WIDTH - 1 - x) * PANEL_PITCH + y]
+    }
+    /// V, U of the 2 x 2 dots this one is of.
+    pub fn chroma(&mut self, x: usize, y: usize) -> &mut [u8] {
+        assert!(x < WIDTH && y < HEIGHT);
+        &mut self.0.chroma[(WIDTH / 2 - 1 - x / 2) * PANEL_PITCH + (y & !1)..][..2]
     }
 }
 
