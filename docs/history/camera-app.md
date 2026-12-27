@@ -30,3 +30,26 @@ Keeping `APPS/autostart.elf` from starting (`camtest.py stay`): the call-off its
 The lines as they were until 2026-12-26:
 
 - holds, and is not understood yet. The reading follows the SDK's code for a sister board; the levels are stock's. Which bit says that power comes
+
+## The start of a lens (2026-12-27)
+
+The page said "Starting..." for 0.8 s and more, half of it the stock firmware's wait of 400 ms before the capture. Measured on the camera (build `ceae34067b65ed3b`, a program for this
+alone, not kept): waits of 400, 200, 100, 50, 20 and 0 ms, both lenses, twice, the second time in the reverse order. No capture error in the 24 starts. Times from the start's beginning to the first good picture:
+
+| | 400 ms | 0 ms |
+|---|---|---|
+| Good light (front lens, second round) | 849 ms | 487 ms |
+| Dim (selfie lens): brightness steady | 1110 ms | 1110 ms |
+
+In the dim case the first pictures are nearly black (brightness 1 of 255, then 9, 15, 28) and the wait only hid some of them. In the first round the front lens saw nothing (brightness 0 to 2) until it was turned to the light.
+So the wait went. An animation covered the rest until the brightness was steady; the owner then asked why wait for the exposure at all, and it opens on the first picture.
+
+Later the same night, in a dark room, each with both lenses (programs not kept):
+
+- Waits at 100, 50, 20, 10, 4 and 0 % (build `7530ae58a578d670`, two rounds): the start took 340, 234, 170, 149 and 137 ms; at 0 % the sensor did not answer. The fitted sensor is asked for first now; the three others cost 20 ms each.
+- The gain given back after the start (build `3ae4669baeb1862d`): overwritten, in every order tried, also with the automatic exposure off.
+- A lens woken without its register table (build `8d11e3d46b146035`): 0 pictures in 8 starts out of 8.
+- The longest exposure held at 30 ms at first (same build): the highest gain 335 to 402 ms after the start's beginning, in place of about 900.
+
+The diaphragm closed in 180 ms and opened in 240 at first (build `628053d516467f15`): a switch showed the new lens after 425 to 484 ms. In 90 and 120 ms (build `e2da61cea587381d`):
+after 368 ms, with 4 pictures to close and 2 to open. The owner tried both in the hand and kept the second.

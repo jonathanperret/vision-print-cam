@@ -9,7 +9,7 @@
 //!   (closing the video in the middle of a frame each time) while it records the audio function's samples, then unplugs itself (suspend).
 //! - with `--usb-reader`, a disk that says it is write protected is treated as macOS treats a removable one that refuses to be
 //!   locked: TEST UNIT READY every second (Apple's IOSCSIBlockCommandsDevice.cpp) and, between them, the whole disk read again and
-//!   again in 64 KB pieces, until the run ends. A write is tried first, and must be refused. Every 2 s the program's log is asked
+//!   again in 64 KB pieces, until the run ends (or its first blocks only: `--usb-reader-blocks`, for a card that is mostly empty). A write is tried first, and must be refused. Every 2 s the program's log is asked
 //!   for by vendor requests on endpoint 0 (jt5295's usb/debug.rs), and `--usb-leave` ends it by sending the camera to its loader.
 //!
 //! **Invented**: how long anything takes (the host does one thing each time the device looks at its interrupt flags; an
@@ -164,6 +164,8 @@ pub(crate) struct UsbHost {
     listening: bool,
     audio_next_ps: u64,
     wants_reader: bool,
+    /// It reads this many blocks from the start, over and over.
+    reader_blocks: u32,
     keep: bool,
     /// Requests come from outside ([`crate::Emu::usb_request`]): the log is theirs to ask for.
     piped: bool,
@@ -214,6 +216,7 @@ impl UsbHost {
             listening: false,
             audio_next_ps: 0,
             wants_reader: false,
+            reader_blocks: u32::MAX,
             keep: false,
             piped: false,
             leave: None,
@@ -227,9 +230,9 @@ impl UsbHost {
     fn unplugged_by_device(&mut self) {
         let results = core::mem::take(&mut self.results);
         let power = self.power;
-        let (wants_reader, leave, keep, piped) = (self.wants_reader, self.leave, self.keep, self.piped);
+        let (wants_reader, reader_blocks, leave, keep, piped) = (self.wants_reader, self.reader_blocks, self.leave, self.keep, self.piped);
         *self = UsbHost::new();
-        (self.wants_reader, self.leave, self.keep, self.piped) = (wants_reader, leave, keep, piped);
+        (self.wants_reader, self.reader_blocks, self.leave, self.keep, self.piped) = (wants_reader, reader_blocks, leave, keep, piped);
         self.results = results;
         self.power = power;
     }
@@ -268,6 +271,12 @@ impl<H: Host> Emu<H> {
         if let Some(u) = self.usb.as_mut() {
             u.wants_reader = true;
             u.leave = leave;
+        }
+    }
+    /// The reader reads the first `blocks` only, again and again; the others are zeros in the image it gives.
+    pub fn usb_reader_blocks(&mut self, blocks: u32) {
+        if let Some(u) = self.usb.as_mut() {
+            u.reader_blocks = blocks.max(1);
         }
     }
     /// The host does not eject the writable disk it has tried: it just keeps it, saying nothing.
@@ -661,7 +670,7 @@ impl<H: Host> Emu<H> {
             u.reader.turs += 1;
             Self::usb_scsi(u, 0, &[0, 0, 0, 0, 0, 0], 0, None, What::LiveTur);
         } else if u.reader.medium {
-            let n = 128.min(u.blocks - u.reader.lba);
+            let n = 128.min(u.blocks.min(u.reader_blocks) - u.reader.lba);
             u.reader.sent_ps = now;
             Self::usb_scsi(u, 0, &command10(0x28, u.reader.lba, n as u16), n as usize * 512, None, What::LiveRead);
         }
@@ -754,11 +763,13 @@ impl<H: Host> Emu<H> {
                 } else {
                     u.reader.now.extend_from_slice(got);
                     u.reader.lba += got.len() as u32 / 512;
-                    if u.reader.lba >= u.blocks {
+                    if u.reader.lba >= u.blocks.min(u.reader_blocks) {
                         u.results.image = core::mem::take(&mut u.reader.now);
+                        u.results.image.resize(u.blocks as usize * 512, 0);
                         u.results.passes += 1;
                         u.reader.lba = 0;
-                        elog!(self, "usb host: whole disk read, pass {}", u.results.passes);
+                        let what = if u.reader_blocks < u.blocks { "start of the disk" } else { "whole disk" };
+                        elog!(self, "usb host: {what} read, pass {}", u.results.passes);
                     }
                 }
             }

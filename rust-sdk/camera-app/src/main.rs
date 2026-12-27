@@ -23,6 +23,7 @@ mod calibrate;
 mod font;
 mod horloge;
 mod icons;
+mod iris;
 mod lang;
 mod order;
 mod photo;
@@ -303,10 +304,10 @@ impl App {
         match page {
             Page::Photo => {
                 self.store.prepare();
-                self.photography.open(&mut self.board, &self.settings)
+                self.photography.open(&mut self.board, &self.settings, self.store.present())
             }
             Page::Video => {
-                self.photography.open(&mut self.board, &self.settings);
+                self.photography.open_whole(&mut self.board, &self.settings);
                 self.video.open(self.photography.camera());
             }
             Page::Settings => self.setup = Setup::default(),
@@ -334,7 +335,7 @@ impl App {
                 }
             },
             Page::Webcam => {
-                self.photography.open(&mut self.board, &self.settings);
+                self.photography.open_whole(&mut self.board, &self.settings);
                 // the webcam is another device to the computer: the disk goes and comes back after
                 livedisk::stop();
                 usblink::busy_with(Some(Handover::Webcam));
@@ -428,7 +429,7 @@ impl App {
                     self.photography.toggled_print(&self.settings);
                     self.store.save_settings(self.settings);
                 }
-                Key::M => self.photography.other_lens(&mut self.board, &self.settings),
+                Key::M => self.photography.other_lens(&mut self.board, &self.settings, self.store.present(), false),
                 Key::Back => self.go(Page::Menu),
                 Key::Up | Key::Down => self.photography.zoom(key == Key::Up),
                 _ => {}
@@ -440,7 +441,7 @@ impl App {
                     }
                     self.repeat = Repeat::new();
                 }
-                Key::M => self.photography.other_lens(&mut self.board, &self.settings),
+                Key::M => self.photography.other_lens(&mut self.board, &self.settings, false, true),
                 Key::Back => self.go(Page::Menu),
                 _ => {}
             },
@@ -661,7 +662,7 @@ impl App {
         self.dark = dark;
         apx::backlight(!dark);
         if self.page == Page::Photo || self.page == Page::Video {
-            if dark { self.photography.close() } else { self.photography.open(&mut self.board, &self.settings) }
+            if dark { self.photography.close() } else { self.photography.open(&mut self.board, &self.settings, self.store.present()) }
         }
         self.stale = true;
     }

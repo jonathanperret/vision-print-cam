@@ -366,6 +366,17 @@ impl Display {
         convert_part(&table, px, luma, chroma, |_| (0, WIDTH));
         true
     }
+    /// Puts the top [`LABEL_ROWS`] rows of `frame` at the bottom of what the planes hold, as [`present_latest`](Self::present_latest) shows them.
+    pub fn lay_label(&mut self, frame: &Frame) {
+        let table = self.table;
+        let Some((luma, chroma)) = self.planes() else { return };
+        let top = HEIGHT - LABEL_ROWS;
+        convert_part(&table, frame.px, &mut luma[top * WIDTH..], &mut chroma[top / 2 * WIDTH..], |row| (0, if row < LABEL_ROWS { WIDTH } else { 0 }));
+    }
+    /// Whether the screen has all of the picture before: another one can be sent without a wait.
+    pub fn idle(&self) -> bool {
+        lcd::state() != State::Busy
+    }
     /// Puts what `frame` has inside a circle over what the planes hold, and queues that.
     pub fn open(&mut self, frame: &Frame, (x, y): (i32, i32), radius: i32) -> bool {
         let table = self.table;

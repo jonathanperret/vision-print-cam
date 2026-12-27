@@ -26,12 +26,16 @@ For a session that changes code here. To only *write a program* with the SDK, [t
 - **A full run of the checks takes at most five minutes, on six machines at most**, so that three pushes run side by side (owner; GitHub runs 20 jobs at once). To stay there:
   nothing runs at real pace (owner); what only waits is skipped (`vpcemu --skip FROM:TO`; not for a program that counts its own frames, nor through a print or a flash write);
   a session ends when what it is for has happened; what is shared is tried once, not in every program; a session starts from a made image, not from what another leaves.
+  A suite, or a crate's tests, that passed in the last 14 days with exactly what it would be given now is not run again: the log says `same`, and in which run it passed (`tools/passed.py`, whose
+  head says what counts: every file but notes and the sources of other programs, whose built bytes count instead). **A suite that starts to read or compile the sources of another folder gets that
+  folder in its `OWN` there.** `gh workflow run checks.yml --ref BRANCH` runs everything whatever passed before. `vpc`, the emulator and the builds of the programs are kept from one run to the next (`.github/actions`, `tools/kept_builds.py`): Cargo builds only what has changed. By hand, and for the web page, everything is built from nothing.
   A suite that has grown long is shared between machines (`NAME:1/2`, [tools/share.sh](../../tools/share.sh)).
   - before adding a session, say what code it alone runs; if another session, or a test on the computer (`rust-sdk/fat/tests`, a game's `core/tests`), runs that code already, do not add it (owner);
   - a print is stopped after a few millimetres (BACK in the camera application, `--paper-sensor out:T` elsewhere), a write to the flash is a few sectors (`nearly` in `rust-sdk/flashwrite/run_emu_checks.sh`); the end of a print is tried with a page of 20 lines (`paperout` in `rust-sdk/devices`) (owner);
+  - when a session's keys are moved, compare its log with the one before: a key pressed too early is ignored, and not every check notices;
   - what the caches hold is modelled only in the suites that test the library's transfers and the starting of programs (`suite` in `tools/checks.sh`): it costs a quarter more time (owner).
-- **Do not let the checks hold work up** (owner): push once per finished piece of work (each push cancels the branch's run before
-  it), and merge to main without waiting when the images have not changed or the new code has been seen working on the camera; the suites
+- **Do not let the checks hold work up** (owner): push once per finished piece of work (runs of a branch go on side by side, six machines each of the 20 there are: cancel
+  one that is no longer wanted, `gh run cancel RUN`), and merge to main without waiting when the images have not changed or the new code has been seen working on the camera; the suites
   then run on the `check/...` branch after the merge and you fix what they find. Otherwise merge when green.
 - **Everything on the camera is Rust, with no C and no Makefile** (owner), but the game of `doom/image/`, which is C on a Rust library (`rust-sdk/doom-platform`). `cargo vpc` builds, checks and launches: [tools/vpc/README.md](../../tools/vpc/README.md).
   A new program: start from one of `rust-sdk/examples` (with `apx`) or `rust-sdk/example` (the drivers alone). Drivers are polled by `apx::service()`; the one interrupt is timer 2's, which starts a picture at its moment (`jt5295/src/lcd.rs`, `starter`; never while a print runs, which waits for the screen first); what a driver must have called regularly it registers

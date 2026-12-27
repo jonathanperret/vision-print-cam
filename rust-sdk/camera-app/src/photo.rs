@@ -1,5 +1,6 @@
 //! The Photo page: the live picture of one of the two lenses with a status bar on it, and the shutter.
 use crate::font::{SMALL, TEXT};
+use crate::iris::Iris;
 use crate::settings::Settings;
 use crate::store::{Refused, Store};
 use crate::ui::{self, Canvas, Icon, Live, Planes, Style};
@@ -10,7 +11,8 @@ use apx::{
     Board, Display, Key,
     jpeg::Picture,
     battery::{self, Battery},
-    camera::{Camera, Lens, LiveFrame, PHOTO_HEIGHT, PHOTO_WIDTH, Photo, State, ZOOM_MAX},
+    display::LABEL_ROWS,
+    camera::{Camera, WIDTH, Lens, LiveFrame, PHOTO_HEIGHT, PHOTO_WIDTH, Photo, State, ZOOM_MAX},
     card::CardError,
     clock, println,
     printer::{self, Page, PrintError, Printer},
@@ -20,6 +22,10 @@ use apx::{
 
 /// The lines at the top of a print's screen with its words; a multiple of 32 ([`apx::Display::uncover`]).
 const STRIP: usize = 32;
+/// The rows of the status bar.
+pub const BAR: usize = 22;
+/// The longest wait for a new lens's first picture; the page goes on asking for one after it.
+const FIRST_MS: u32 = 800;
 const SHUTTER: Tone = Tone::new(Wave::Noise, 5000, 70).volume(200);
 
 pub struct Photography {
@@ -89,29 +95,70 @@ impl Photography {
     }
 
     /// The live picture, from off or from a pause.
-    pub fn open(&mut self, board: &mut Board, s: &Settings) {
+    pub fn open(&mut self, board: &mut Board, s: &Settings, card: bool) {
+        self.open_with(board, s, card, false, None);
+    }
+    /// The same for a page that shows the pictures whole, without the zoom, and has its bar at the bottom.
+    pub fn open_whole(&mut self, board: &mut Board, s: &Settings) {
+        ui::clear(&mut board.frame, 0, 0, 320, LABEL_ROWS as i32, Style::Text);
+        self.open_with(board, s, false, true, None);
+    }
+    /// `over`: the blades that close over the other lens's picture; else they are shut from the start.
+    fn open_with(&mut self, board: &mut Board, s: &Settings, card: bool, whole: bool, over: Option<Iris>) {
         (self.shoot, self.flash, self.watched, self.torn) = (0, 0, None, None);
         if self.camera.state() == State::Paused && self.camera.lens() == self.lens && self.camera.resume().is_ok() {
             return;
         }
-        notice(board, s.lang.text().starting);
-        match self.camera.start(self.lens) {
-            Ok(()) => println!("camera: lens {:?}", self.lens),
-            Err(e) => {
-                println!("camera: camera: {e:?}");
-                notice(board, s.lang.text().camera_error);
+        let from = Instant::now();
+        let lens = self.lens;
+        let Board { display, frame, .. } = board;
+        let label = whole.then_some(&*frame);
+        let mut iris = over.unwrap_or_else(|| {
+            Iris::shut(display, label, |luma, chroma| {
+                if !whole {
+                    overlay(&mut Planes(luma, chroma), s, card, lens, None);
+                }
+            })
+        });
+        if let Err(e) = self.camera.start_and(lens, &mut || iris.close(display)) {
+            println!("camera: camera: {e:?}");
+            return notice(board, s.lang.text().camera_error);
+        }
+        let started = from.ms_since();
+        let mut poll = |camera: &mut Camera| {
+            if whole {
+                return camera.poll_video().is_some();
+            }
+            let Some(mut picture) = camera.poll_zoomed() else { return false };
+            let (luma, chroma) = picture.planes_mut();
+            overlay(&mut Planes(luma, chroma), s, card, lens, None);
+            true
+        };
+        // Open on the first picture: in a dim room it is nearly black, and brightens in sight.
+        let waiting = Instant::now();
+        while waiting.ms_since() < FIRST_MS && !matches!(self.camera.state(), State::Failed(_)) {
+            apx::service();
+            iris.close(display);
+            // shut first: the first call sets the capture up for the large pictures, and the blades would stop on their way
+            if iris.shut && poll(&mut self.camera) {
+                break;
             }
         }
+        let (shown, count, gap, longest) = (from.ms_since(), iris.count, iris.gap, iris.longest);
+        let opened = iris.open(display, &mut self.camera, label, &mut poll);
+        println!("camera: lens {lens:?}: started in {started} ms, shown after {shown}; blades: {count} pictures to close, {gap} ms apart at most, {longest} each; {opened} to open");
     }
     pub fn close(&mut self) {
         self.shoot = 0;
         self.message = None;
         self.camera.pause();
     }
-    pub fn other_lens(&mut self, board: &mut Board, s: &Settings) {
+    /// `whole`: for a page of [`open_whole`](Self::open_whole).
+    pub fn other_lens(&mut self, board: &mut Board, s: &Settings, card: bool, whole: bool) {
+        let iris = Iris::over_picture(&mut board.display, &self.camera, whole.then_some(&board.frame));
         self.camera.pause();
         self.lens = self.lens.other();
-        self.open(board, s);
+        self.open_with(board, s, card, whole, iris);
     }
     /// UP and DOWN: the digital zoom, 1.0 to 4.0 in tenths.
     pub fn zoom(&mut self, up: bool) {
@@ -153,7 +200,8 @@ impl Photography {
         let ready = self.shoot > 0 && !(s.hdr && store.saving());
         let message = if ready && s.hdr { Some((s.lang.text().hold_still, Style::Good)) } else { self.message.as_ref().map(|m| (m.0.as_str(), m.1)) };
 
-        overlay(&mut picture, s, store.present(), self.lens, message);
+        let (luma, chroma) = picture.planes_mut();
+        overlay(&mut Planes(luma, chroma), s, store.present(), self.lens, message);
         // how many are still to be written
         if store.saving() {
             let d = &mut Live(&mut picture);
@@ -446,13 +494,12 @@ fn stamp(photo: &mut Photo<'_>) {
 }
 
 /// The status bar, and a message in the lower part.
-fn overlay(picture: &mut LiveFrame<'_>, s: &Settings, card: bool, lens: Lens, message: Option<(&str, Style)>) {
-    ui::shade(picture, 0, 22);
+fn overlay(d: &mut Planes<'_>, s: &Settings, card: bool, lens: Lens, message: Option<(&str, Style)>) {
+    d.shade(0, 0, WIDTH, BAR);
     if message.is_some() {
-        ui::shade(picture, 190, 26);
+        d.shade(0, 190, WIDTH, 26);
     }
     let power = battery::read();
-    let d = &mut Live(picture);
     ui::battery(d, 290, 4, power.filter(|b: &Battery| !b.external).map(|b| b.level), power.is_some_and(|b| b.external));
     ui::icon(d, Icon::Camera, 6, 4, 1, Style::Text);
     ui::text(d, &SMALL, s.lang.text().photo, 28, 4, Style::Title);

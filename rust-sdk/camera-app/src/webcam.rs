@@ -27,7 +27,6 @@ pub enum End {
 pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut Photography, mic: &mut Mic, exposure: &mut Exposure) -> End {
     let t = s.lang.text();
     notice(board, t.webcam);
-    let camera = photography.camera();
     let mut webcam = match Webcam::start(store.lend()) {
         Ok(webcam) => webcam,
         Err(_) => {
@@ -35,7 +34,7 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
             return End::Left;
         }
     };
-    exposure.enter(camera);
+    exposure.enter(photography.camera());
     if let Err(e) = mic.start(32_000) {
         println!("camera: microphone: {e:?}");
     }
@@ -46,6 +45,7 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
     let mut counted = (Instant::now(), 0, 0);
     let end = loop {
         apx::service();
+        let camera = photography.camera();
         let now = webcam.poll(camera, &mut |luma, chroma, w, h, out| apx::jpeg::encode_into(luma, chroma, w, h, 70, out).ok());
         if now != state {
             state = now;
@@ -75,18 +75,20 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
                 webcam.audio(&samples[..n]);
             }
         }
-        let mut back = false;
+        let (mut back, mut other) = (false, false);
         while let Some(event) = board.keys.next_event() {
             exposure.event(&event, camera);
             match event.key {
                 Key::Back if event.pressed => back = true,
-                Key::M if event.pressed => {
-                    let started = camera.start(camera.lens().other());
-                    println!("camera: webcam: lens {:?}, {started:?}", camera.lens());
-                }
+                Key::M if event.pressed => other = true,
                 _ => {}
             }
         }
+        if other {
+            // the computer keeps the last picture meanwhile
+            photography.other_lens(board, s, false, true);
+        }
+        let camera = photography.camera();
         exposure.poll(camera);
         if board.quit_asked() {
             break End::Off;
@@ -97,8 +99,7 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
     };
     mic.stop();
     println!("camera: webcam over ({state:?}): {} frames", webcam.frames());
-    exposure.leave(camera);
-    photography.lens = camera.lens();
+    exposure.leave(photography.camera());
     webcam.stop();
     end
 }

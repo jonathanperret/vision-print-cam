@@ -196,6 +196,7 @@ fn usage() -> ! {
          \x20 --sd-fail N           one transfer in N fails [VPCEMU_SD_FAIL]\n\
          \x20 --usb DIR             a USB host on the cable (core/src/usbhost.rs); what it receives is written to DIR\n\
          \x20 --usb-reader          ... which reads a write-protected disk again and again, and asks for the log by vendor requests\n\
+         \x20 --usb-reader-blocks N ... only its first N blocks\n\
          \x20 --usb-keep            ... which does not eject the disk it may write\n\
          \x20 --usb-leave T:HOW     ... and at T sends the camera to its loader: vendor (request) or scsi (command 0xDA)\n\
          \x20 --scene FILE          the sensor input sends this 640 x 480 picture (binary PGM, raw luma, or colour PPM) instead of its test pattern\n\
@@ -443,6 +444,7 @@ fn main() {
     let mut sd_out: Option<String> = None;
     let mut usb_out: Option<String> = None;
     let mut usb_reader = false;
+    let mut usb_reader_blocks = None;
     let mut usb_keep = false;
     let mut usb_pipe = false;
     let (mut restart, mut from_flash) = (false, false);
@@ -658,6 +660,7 @@ fn main() {
             "--sd-out" => sd_out = Some(value()),
             "--usb" => usb_out = Some(value()),
             "--usb-reader" => usb_reader = true,
+            "--usb-reader-blocks" => usb_reader_blocks = Some(value().parse().unwrap_or_else(|_| usage())),
             "--usb-keep" => usb_keep = true,
             "--usb-pipe" => usb_pipe = true,
             "--usb-leave" => {
@@ -782,6 +785,9 @@ fn main() {
         }
         if usb_reader {
             emu.usb_reader(usb_leave);
+            if let Some(blocks) = usb_reader_blocks {
+                emu.usb_reader_blocks(blocks);
+            }
         }
     }
     if lab_on {

@@ -122,6 +122,8 @@ out. Emulator only: from the RAM, and from a flash image through a restart.
 
 ## What differs from stock, and what is not certain
 
+- **A lens starts** behind the blades of a diaphragm (`src/iris.rs`): they close over the other lens's picture, or are shut from the start when a page opens, and open on the
+  first picture. In a dim room that one is nearly black, and brightens in sight (owner). A lens that was only paused is there at once, without them.
 - **Zoom** runs from 1.0 to 4.0 in tenths. The live picture is made from the middle of the sensor's
   640 x 480 by the CPU, and the photo is that middle enlarged (bilinear, in quarters of a pixel). Stock shows up to 8.0X, with a
   bar and brackets; we stop where there is still something to see, and show four corners moving out as the zoom grows.

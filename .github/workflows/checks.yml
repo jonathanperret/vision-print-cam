@@ -8,7 +8,7 @@ name: Checks
 on:
   push:
     branches: ['check/**']
-    # nothing checks Markdown, but the pages of the hardware reference: their examples are assembled and run (the part `tests`)
+    # nothing checks Markdown, but the pages of the hardware reference: their examples are assembled and run (`examples`)
     paths: ['**', '!**.md', '!LICENSE', '!re/video/**', '!re/keys/**', 'docs/hardware/**']
   workflow_dispatch:
     inputs:
@@ -19,11 +19,9 @@ on:
 
 permissions:
   contents: read
+  actions: read     # the earlier runs' artifacts
 
-concurrency:
-  group: checks-${{ github.ref }}
-  cancel-in-progress: true
-
+# No `concurrency`: a newer push does not cancel a run that is still wanted. One that is not:   gh run cancel RUN
 jobs:
   checks:
     runs-on: ubuntu-latest
@@ -31,52 +29,67 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # `tests`: those that run on this computer, and the hardware reference's examples. The others are suites of tools/checks.sh, the long ones in
+        # Suites of tools/checks.sh. `tests`: those that run on this computer; `builds`: that every program builds; the long ones in
         # shares (NAME:1/2); not flashboot with camera-app or flashwrite, which read the starter it builds in two ways. Six machines in all: 20 jobs run at once at most, and three pushes are not to wait for each other (owner).
         part: >-
-          ${{ fromJSON(inputs.suites && '["asked"]' || '["tests",
-          "camera-app:1/2 camera-live:1/2", "camera-app:2/2 camera-live:2/2", "flashwrite demo cold kernel:2/2",
-          "flashboot kernel:1/2 wasm", "windup devices drive pagaille pd1000 sdk-examples browser"]') }}
+          ${{ fromJSON(inputs.suites && '["asked"]' || '["tests builds examples devices",
+          "camera-app:1/2 camera-live:1/2 cold", "camera-app:2/2 camera-live:2/2", "flashwrite demo kernel:2/2",
+          "flashboot kernel:1/2 wasm", "windup drive pagaille pd1000 sdk-examples browser"]') }}
     env:
       SUITES: ${{ inputs.suites || matrix.part }}
+      PASSED: passed-${{ strategy.job-index }}
     steps:
       - uses: actions/checkout@v7
 
-      - uses: actions/cache@v6
+      - uses: ./.github/actions/tools
+
+      # The programs that an earlier run built, if nothing they are made from has changed. By hand, all are built from nothing.
+      - uses: ./.github/actions/programs
+        id: programs
+        if: github.event_name != 'workflow_dispatch'
         with:
-          path: rust-sdk/toolchain
-          key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/vpc/src/setup.rs') }}
+          name: ${{ strategy.job-index }}
 
-      - name: Tools
-        run: |
-          python3 -m pip install -q --break-system-packages pillow &
-          cargo vpc setup      # the libraries it needs (README.md, "On Linux") are on GitHub's machines already
-          wait
+      - run: python3 -m pip install -q --break-system-packages pillow
 
-      - name: The tests that run on this computer
-        if: matrix.part == 'tests'
-        run: |
-          python3 re/bootrom-hidden/hidden_rom.py --check
-          python3 tools/registers.py      # the registers' names: the source, the list, and what is written from the source
-          cargo vpc build > build.log 2>&1 & build=$!      # that every program builds: the other parts build what they run
-          cargo vpc test
-          wait $build || { tail -40 build.log; exit 1; }
-
-      # With our toolchain's assembler (tools/examples.py takes it where Debian's, which the reference names, is not installed).
-      - name: The reference's examples, assembled and run
-        if: matrix.part == 'tests'
-        run: |
-          (cd emu && cargo build --release -p vpcemu)
-          tools/checks.sh examples || { cat checks-out/examples.txt; exit 1; }
-          tail -2 checks-out/examples.txt
+      # A suite that passed with exactly the same programs, emulator and scripts is not run again: tools/passed.py. By hand, all are.
+      - name: What passed already
+        if: github.event_name != 'workflow_dispatch'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: tools/passed.py fetch || echo "nothing known of earlier runs"
 
       - name: Checks
-        if: matrix.part != 'tests'
         env:
           CHROME: /usr/bin/google-chrome
         run: |
           rustup target add wasm32-unknown-unknown
+          if [[ " $SUITES " = *" tests "* ]]; then
+              python3 re/bootrom-hidden/hidden_rom.py --check
+              python3 tools/registers.py      # the registers' names: the source, the list, and what is written from the source
+          fi
           tools/checks.sh --build $SUITES     # they run what is built here, not images/demo.elf
+
+      - name: What of the build is kept
+        if: (success() || failure()) && steps.programs.outputs.key && steps.programs.outputs.hit != 'true'
+        run: tools/kept_builds.py keep
+
+      - uses: actions/cache/save@v6
+        if: (success() || failure()) && steps.programs.outputs.key && steps.programs.outputs.hit != 'true'
+        with:
+          path: |
+            rust-sdk/target
+            rust-sdk/*/build
+            doom/image/build
+          key: ${{ steps.programs.outputs.key }}
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: ${{ env.PASSED }}
+          path: checks-out/passed
+          if-no-files-found: ignore
+          retention-days: 14
       # Not Chrome's profile (the browser suite): its files come and go while they are uploaded, which fails the job.
       - uses: actions/upload-artifact@v7
         if: always()
@@ -84,6 +97,7 @@ jobs:
           name: output ${{ strategy.job-index }}
           path: |
             checks-out
+            !checks-out/passed*
             !checks-out/browser/chrome-profile
             rust-sdk/*/emu-out
             rust-sdk/*/emu-live

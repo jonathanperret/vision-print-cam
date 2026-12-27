@@ -1,12 +1,12 @@
 #!/bin/bash
 # The card as a read-only disk while the application runs (apx::livedisk), in the emulator, its USB host reading like macOS
 # (--usb-reader). Host only: no USB, no camera. In tools/checks.sh: camera-live. SHARE=1/2: half of it (tools/share.sh).
-#   full    8 photos while the host reads the whole disk again and again: its last pass is the card as it ends, and fsck is content
+#   full    4 photos while the host reads the part of the disk in use, every 2 s or so: its last pass is the card as it ends, and fsck is content
 #   notice  new photos shown on the return to the menu: the card taken out for 3 s, once, also if the menu is left meanwhile
 #   print   a print while the host reads: the computer's questions are answered between the lines, the head gets the page
 #   video   a film recorded and played back while the host reads: its reads wait for the recording, 20 s at a time
 #   scsi    to the loader by the SCSI command 0xDA (by a vendor request: leave-record, leave-play)
-#   off     POWER held: the camera looks off and the computer keeps the card; POWER again restarts it
+#   off     POWER held: the camera looks off and the computer keeps the card, and reads it to its end; POWER again restarts it
 #   hand    the card asked for (tests/hand.cam): refused while filming and printing, a film closed first, given, ejected, back
 #   idle    asked for by a computer that then does nothing: back after 90 s (tests/idle.cam)
 #   auto-on, stay  APPS/autostart.elf started after the second given to the computer; called off by it (`stay` of tools/camtest.py, tests/stay.cam)
@@ -31,17 +31,18 @@ run() {     # session, card, seconds, more arguments
     session $name $OUT/$name.log $ROOT/emu/target/release/vpcemu build/camera.elf --timer3 --te-ms 16.7 --sensors --dvp --scene $OUT/busy.pgm --adc1 812 -v \
         --sd $OUT/card-$name.img --sd-out $OUT/after-$name.img --usb $OUT/$name --usb-reader --seconds $seconds "$@"
 }
-keys=(--key 3:SHUTTER:0.2); for t in $(seq 6 3 27); do keys+=(--key $t:SHUTTER:0.2); done
-run full card.img 75 "${keys[@]}"
-run notice card.img 36 --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 8:BACK:0.2 --key 16:SHUTTER:0.2 --key 18:BACK:0.2 \
-    --key 20:SHUTTER:0.2 --key 22:SHUTTER:0.2 --key 24:BACK:0.2 --key 24.6:SHUTTER:0.2 --shot 2:$OUT/menu.png
-VPCEMU_HEAD=$OUT/print.head run print card-p.img 22 --paper-sensor present --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 12:BACK:0.3 \
+keys=(--key 3:SHUTTER:0.2); for t in 6 9 12 15; do keys+=(--key $t:SHUTTER:0.2); done
+# (5120 blocks: the FATs, the folders and all the files; what lies beyond would be missing from the copy)
+run full card.img 22 --usb-reader-blocks 5120 "${keys[@]}"
+run notice card.img 25.5 --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 8:BACK:0.2 --key 13:SHUTTER:0.2 --key 14.8:BACK:0.2 \
+    --key 16.4:SHUTTER:0.2 --key 18.2:SHUTTER:0.2 --key 20:BACK:0.2 --key 20.6:SHUTTER:0.2 --shot 2:$OUT/menu.png
+VPCEMU_HEAD=$OUT/print.head run print card-p.img 17 --paper-sensor present --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 12:BACK:0.3 \
     --dump "$PAGE:30000:$OUT/page.raw"
 run video card.img 47 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 32:SHUTTER:0.2 --key 35:BACK:0.2 --key 36:DOWN:0.2 \
     --key 37:SHUTTER:0.2 --key 40:SHUTTER:0.2 --key 45:BACK:0.2
 run scsi card.img 12 --usb-leave 6:scsi
 run off card.img 14 --key 4:POWER:2.5 --key 10:POWER:0.4
-run auto-on card-auto.img 8
+run auto-on card-auto.img 4
 film=(--key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2)
 run leave-record card.img 24 "${film[@]}" --usb-leave 11:vendor
 run leave-play card.img 34 "${film[@]}" --key 14:SHUTTER:0.2 --key 17:BACK:0.2 --key 18:DOWN:0.2 --key 19:SHUTTER:0.2 --key 21:SHUTTER:0.2 --usb-leave 24:vendor
@@ -70,7 +71,8 @@ expect() {   # session, then what its log must say, in this order
 }
 start=('apx: live disk: on' 'product "JT5295 SDK Mass Storage"' 'vendor request INFO: status 0: .*"link":"' 'disk is write protected'
     'locking the medium in: refused' 'a write to it: refused' 'sense key 7, code 27' 'medium of 81920 blocks')
-expect full "${start[@]}" 'PHO00001.JPG written' 'whole disk read, pass 1' 'PHO00008.JPG written' 'whole disk read, pass'
+expect full "${start[@]}" 'PHO00001.JPG written' 'disk read, pass' 'PHO00002.JPG written' 'disk read, pass' 'PHO00003.JPG written' 'disk read, pass' \
+    'PHO00004.JPG written' 'disk read, pass' 'disk read, pass'
 # (the computer's "medium of" line may come before the camera's "given back": its poll falls where it falls)
 expect notice "${start[@]}" 'PHO00001.JPG written' 'PHO00002.JPG written' 'page menu' 'the card is taken from the computer' \
     'hears that the card is gone' 'sense key 2, code 3a' 'the card is given back' 'the computer looks again' \
@@ -78,7 +80,7 @@ expect notice "${start[@]}" 'PHO00001.JPG written' 'PHO00002.JPG written' 'page 
 expect print "${start[@]}" 'PHO00001.JPG written' 'Stopped after Report { lines: [1-9][0-9]*, fed: 80,' 'whole\|blocks read in all'
 expect video "${start[@]}" 'page video' 'recording MOV00001.AVI' 'a read has waited 2[0-9]\{4\} ms' 'MOV00001.AVI: [0-9]* frames' 'recording over' 'page play back' 'playing /VIDEO/MOV00001.AVI' 'played to'
 expect scsi "${start[@]}" 'command 0xDA: taken' 'usb: leaving, Loader' 'jumped to the BootROM loader'
-expect off "${start[@]}" 'apx: power off' 'apx: off, the computer keeps the camera' 'blocks read in all\|whole disk read' 'apx: POWER: restarting' 'watchdog reset requested'
+expect off "${start[@]}" 'apx: power off' 'apx: off, the computer keeps the camera' 'whole disk read' 'apx: POWER: restarting' 'watchdog reset requested'
 expect leave-record "${start[@]}" 'recording MOV00001.AVI' 'the film is finished first' 'MOV00001.AVI: [0-9]* frames' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect leave-play "${start[@]}" 'playing /VIDEO/MOV00001.AVI' 'vendor request BOOTROM: status 0' 'played to' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect auto-on 'product "JT5295 SDK Debug"' 'autostart: PRINT calls it off' 'autostart: APPS/autostart.elf' 'starting autostart.elf' 'VPC-DEMO: MENU'
@@ -104,7 +106,7 @@ import sys; sys.path.insert(0, '../devices/tools'); sys.dont_write_bytecode = Tr
 from check_cards import Fat32
 read, card = ({n: d for n, d in Fat32(p).files().items() if not n.endswith('.LOG')} for p in sys.argv[1:])
 print('%d files in the last pass, as on the card' % len(card) if read == card else 'differ: %s' % sorted(n for n in read.keys() | card.keys() if read.get(n) != card.get(n)))
-sys.exit(read != card or len(card) < 8)
+sys.exit(read != card or len(card) < 4)
 PY
 fi
 fsck() { dd if="$1" of=$OUT/volume.bin bs=512 skip=2048 2> /dev/null

@@ -1,0 +1,51 @@
+# The compiler for the camera, tools/vpc and the emulator, from the cache if their sources are the same. A branch sees the caches of main and its own only: so
+# pages.yml, which runs on main, does this too.
+name: Tools
+description: The compiler for the camera, vpc and the emulator
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v6
+      with:
+        path: rust-sdk/toolchain
+        key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/vpc/src/setup.rs') }}
+
+    - id: vpc
+      uses: actions/cache/restore@v6
+      with:
+        path: tools/vpc/target/release
+        key: vpc-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/vpc/Cargo.*', 'tools/vpc/src/**', 'rust-sdk/kernel/src/**') }}
+
+    - id: emulator
+      uses: actions/cache/restore@v6
+      with:
+        path: emu/target/release
+        key: emulator-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('emu/Cargo.*', 'emu/core/**', 'emu/cli/**', 'emu/wasm/**', 'emu/fuzz/**', 'rust-sdk/kernel/src/**', 'dumps/bootrom*.bin') }}
+
+    # Cargo goes by the files' dates, which are those of the checkout. Only the files of the key are made old: with any other that it reads, it builds again.
+    # (Those of both are old for one that was not found too: it has nothing built, and builds everything.)
+    - if: steps.vpc.outputs.cache-hit == 'true'
+      shell: bash
+      run: git ls-files -z 'tools/vpc/Cargo.*' tools/vpc/src rust-sdk/kernel/src | xargs -0 touch -d 2020-01-01
+
+    - if: steps.emulator.outputs.cache-hit == 'true'
+      shell: bash
+      run: git ls-files -z 'emu/Cargo.*' emu/core emu/cli emu/wasm emu/fuzz rust-sdk/kernel/src 'dumps/bootrom*.bin' | xargs -0 touch -d 2020-01-01
+
+    - shell: bash
+      run: |
+        (cd emu && cargo build --release -p vpcemu) & emu=$!
+        cargo vpc setup      # the libraries it needs (README.md, "On Linux") are on GitHub's machines already
+        wait $emu
+
+    - if: steps.vpc.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: tools/vpc/target/release
+        key: ${{ steps.vpc.outputs.cache-primary-key }}
+
+    - if: steps.emulator.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: emu/target/release
+        key: ${{ steps.emulator.outputs.cache-primary-key }}

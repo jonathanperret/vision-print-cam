@@ -29,9 +29,9 @@ python3 $ROOT/emu/tools/mkfat32.py emu-out/card.img HELLO.TXT=emu-out/hello.txt 
 head -c 67108864 /dev/zero > emu-out/card-blank.img
 EMU="$ROOT/emu/target/release/vpcemu build/devices.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812 -v"
 
-VPCEMU_HEAD=emu-out/camera.head $EMU --paper-sensor out:29.5 --sd emu-out/card.img --sd-out emu-out/card-after.img --key 4:BACK:0.2 --key 6.5:BACK:0.2 \
-    --key 8.5:SHUTTER:0.2 --key 13:M:0.2 --key 16:SHUTTER:0.2 --key 20.5:M:0.2 --key 23.5:DOWN:0.2 --key 27:PRINT:0.2 --key 32:POWER:3.8 --seconds 38 \
-    --shot 6:emu-out/info.png --shot 12.5:emu-out/live.png --dump "$PAGE:30000:emu-out/photo-page.raw" --paper emu-out/photo-paper.png > emu-out/camera.log 2>&1 || true &
+VPCEMU_HEAD=emu-out/camera.head $EMU --paper-sensor out:20.5 --sd emu-out/card.img --sd-out emu-out/card-after.img --key 4:BACK:0.2 --key 5.2:BACK:0.2 \
+    --key 6.8:SHUTTER:0.2 --key 9.3:M:0.2 --key 11.5:SHUTTER:0.2 --key 14.1:M:0.2 --key 16.4:DOWN:0.2 --key 18:PRINT:0.2 --key 21.2:POWER:3.8 --seconds 27 \
+    --shot 5:emu-out/info.png --shot 9:emu-out/live.png --dump "$PAGE:30000:emu-out/photo-page.raw" --paper emu-out/photo-paper.png > emu-out/camera.log 2>&1 || true &
 $EMU --paper-sensor present --sd emu-out/card-blank.img --sd-out emu-out/card-blank-after.img --key 4:SHUTTER:0.2 --key 7:PRINT:0.2 \
     --key 12:PRINT:0.2 --adc1-at 9.7:400 --seconds 13 > emu-out/hot.log 2>&1 || true &
 $EMU --paper-sensor out:7 --key 4:UP:0.2 --key 7.5:UP:0.2 --seconds 9 --paper emu-out/page-paper.png > emu-out/paperout.log 2>&1 || true &
@@ -50,12 +50,12 @@ $DRIVERS_EMU --sd-out emu-out/drivers-after.img --sd-eject 6.8 --wav emu-out/dri
 $DRIVERS_EMU --sd-out emu-out/drivers-bad-after.img --sd-old 1 --sd-busy 300 --sd-fail 50 > emu-out/drivers-bad.log 2>&1 || true &
 MEDIA_EMU="$ROOT/emu/target/release/vpcemu build/media.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812"
 python3 $ROOT/emu/tools/mkfat32.py emu-out/media.img $(python3 tools/check_media.py make emu-out) > /dev/null
-$MEDIA_EMU -v --dvp-ms 83 --paper-sensor out:39.5 --sd emu-out/media.img --sd-out emu-out/media-after.img --key 3:BACK:0.2 --key 31:SHUTTER:0.2 --key 35:UP:0.2 \
-    --key 37:PRINT:0.2 --key 41:M:0.2 --key 48:POWER:0.2 --seconds 62 > emu-out/media.log 2>&1 || true &
+$MEDIA_EMU -v --dvp-ms 83 --paper-sensor out:26.7 --sd emu-out/media.img --sd-out emu-out/media-after.img --key 1.8:BACK:0.2 --key 22.6:SHUTTER:0.2 --key 23.4:UP:0.2 \
+    --key 24.2:PRINT:0.2 --key 27.3:M:0.2 --key 32.3:POWER:0.2 --seconds 42.8 > emu-out/media.log 2>&1 || true &
 head -c 64200000 /dev/zero > emu-out/fill.bin
 python3 $ROOT/emu/tools/mkfat32.py emu-out/full.img FILL.BIN=emu-out/fill.bin > /dev/null
-$MEDIA_EMU --sd emu-out/full.img --sd-out emu-out/full-after.img --key 3:POWER:0.2 --seconds 9 > emu-out/full.log 2>&1 || true &
-$MEDIA_EMU --dvp-ms 83 --sd emu-out/media.img --sd-out emu-out/stall-after.img --sd-stall 347 --key 3:POWER:0.2 --seconds 16 > emu-out/stall.log 2>&1 || true &
+$MEDIA_EMU --sd emu-out/full.img --sd-out emu-out/full-after.img --key 1.8:POWER:0.2 --seconds 4 > emu-out/full.log 2>&1 || true &
+$MEDIA_EMU --dvp-ms 83 --sd emu-out/media.img --sd-out emu-out/stall-after.img --sd-stall 347 --key 3:POWER:0.2 --seconds 13 > emu-out/stall.log 2>&1 || true &
 wait
 
 expect() {   # session, then what its log must say, in this order
@@ -68,7 +68,7 @@ expect() {   # session, then what its log must say, in this order
     ! grep "RUST PANIC" emu-out/"$session".log | sed 's/^/PROBLEM: /' | grep . || return 0
     echo "$session: as expected"
 }
-expect camera 'printer Ok("ready")' 'saved /PHOTOS/IMG0042.BMP' 'devices: M' 'saved /PHOTOS/IMG0043.BMP' 'job Ok(Report { lines: 0, fed: 80,' \
+expect camera 'printer Ok("ready")' 'saved /PHOTOS/IMG0042.BMP' 'devices: M' 'saved /PHOTOS/IMG0043.BMP' 'devices: M' 'job Ok(Report { lines: 0, fed: 80,' \
     'NoPaper after Report { lines: [1-9]' 'job Err(NoPaper)' 'apx: power off' 'power-off sequence sent'
 expect hot 'not saved: not formatted' 'TooHot after Report { lines: [1-9]' 'TooHot after Report { lines: 0, .*pulses: 0,'
 expect paperout 'CameraRunning' 'job Ok(Report { lines: 20, fed: 80,' 'NoPaper after Report { lines: 0, .*pulses: 0,'

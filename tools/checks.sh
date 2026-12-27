@@ -3,6 +3,8 @@
 # (.github/workflows/checks.yml). Host only, nothing talks to a camera.
 #   tools/checks.sh [--build] [NAME...]      demo devices camera-app camera-live drive windup pagaille kernel pd1000 cold flashboot flashwrite sdk-examples wasm browser examples
 # `sdk-examples`: the library's (rust-sdk/examples). `examples`: the assembler examples of docs/hardware (tools/examples.py); it needs no program of ours built.
+# `tests`: those that run on this computer, each crate a suite, `test:FOLDER` (`cargo vpc test`); `builds`: that the programs no suite runs build too. Both only if named.
+# With PASSED set (on GitHub) a suite that passed in an earlier run, given exactly the same, is not run again: `same` (tools/passed.py).
 # camera-app, camera-live, kernel and flashwrite can be shared between machines: camera-app:2/4 is the second of four shares (tools/share.sh).
 # All at once: the emulator waits for nothing, so more suites only take turns at the processor. (Not `browser`, which comes last.)
 # --build: builds what these suites run first, the emulator included; each starts as soon as its own programs are there, in the order given. Needs besides: python3 with pillow. Output: checks-out/NAME.txt
@@ -29,6 +31,11 @@ programs() {    # SUITE: what it runs
         browser) echo hello pagaille camera drive windup pd1000 ;;
     esac
 }
+unbuilt() {     # the programs that no suite builds, neither before it (`programs`) nor by itself
+    local name others=' media drivers installer restorer '
+    for name in demo devices camera-app camera-live drive windup pagaille kernel pd1000 cold flashboot flashwrite sdk-examples wasm browser; do others+="$(programs $name) "; done
+    for name in $(sed -n '/^\[\[bin\]\]/,/^name/s/^name *= *"\(.*\)"/\1/p' rust-sdk/*/Cargo.toml); do [[ $others = *" $name "* ]] || echo $name; done
+}
 built=' '
 build() {       # SUITE: what it runs and nothing has built yet. Each program once: a suite may be reading it
     local name wanted=()
@@ -47,10 +54,18 @@ if [ $build ]; then
     python3 re/prepare.py || exit 1
     (cd emu && cargo build --release -p vpcemu) > "$OUT/emu-build.txt" 2>&1 < /dev/null & emu=$!      # meanwhile
 fi
-suite() {       # one; its result is the status
+known() {       # SUITE: did it pass with exactly what it is given now? $key is the checksum of that, taken once its programs are built and before anything runs
+    key=
+    [ "${PASSED:-}" ] || return 1
+    key=$(python3 tools/passed.py key "$1" $(programs "$1")) || { echo "no checksum for $1: it runs"; key=; return 1; }
+    [ -f "$OUT/passed-before/$key" ] || return 1
+    cp "$OUT/passed-before/$key" "$OUT/passed/"
+    echo "same  $1: passed with the same in run $(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["run"])' "$OUT/passed/$key")"
+}
+suite() {       # one, and its checksum or nothing; its result is the status
     local asked=$1 name dir run out start status lines
     name=${asked%:*}; [ "$asked" = "$name" ] && export SHARE=1/1 || export SHARE=${asked#*:}
-    case $asked in *:*) case $name in camera-app|camera-live|kernel|flashwrite) ;; *) echo "$name has no shares"; exit 2 ;; esac ;; esac
+    case $asked in *:*) case $name in camera-app|camera-live|kernel|flashwrite|test) ;; *) echo "$name has no shares"; exit 2 ;; esac ;; esac
     case $name in
         demo) dir=rust-sdk/demo run="./run-emu.sh panic" ;;
         cold) dir=rust-sdk/jt5295 run=./run_cold_checks.sh ;;
@@ -58,33 +73,44 @@ suite() {       # one; its result is the status
         sdk-examples) dir=rust-sdk/examples run=./run_emu_checks.sh ;;
         camera-live) dir=rust-sdk/camera-app run=./run_live_checks.sh ;;
         wasm) dir=emu run="node tools/program-check.mjs" ;;
+        test) dir=. run="cargo vpc test ${asked#*:}" ;;
+        builds) dir=. run="cargo vpc build $(unbuilt)" ;;       # (none left would be all)
         examples) dir=emu run="python3 ../tools/examples.py" ;;
         browser) dir=emu run="node tools/browser-check.mjs $OUT/browser" ;;
         *) echo "no suite $name"; exit 2 ;;
     esac
     # it costs a quarter more time, and all our programs go through the same library
     case $name in devices|cold|kernel|flashboot) export VPCEMU_CACHE_CONTENTS=1 ;; esac
-    out=$dir/emu-out; [ $name != camera-live ] || out=$dir/emu-live
+    out=$dir/emu-out; [ $name != camera-live ] || out=$dir/emu-live; [ $dir != . ] || out=$OUT/${asked//[:\/]/-}
     mkdir -p "$out"; start=$SECONDS
     if [[ $name = wasm || $name = browser ]]; then       # both run emu/web/vpc.wasm
         { emu/build-web.sh && emu/copy-assets.sh; } > "$OUT/$name-build.txt" 2>&1 < /dev/null || { echo "FAIL  $name: emu/build-web.sh, copy-assets.sh"; tail -5 "$OUT/$name-build.txt"; return 1; }
     fi
+    [ $dir != . ] || name=${asked//[:\/]/-}
     (cd "$dir" && $run) > "$OUT/$name.txt" 2>&1 < /dev/null; status=$?
     lines=$(grep -E '^PROBLEM|PROBLEMS|problems: *[^ n]|^FAIL|DIFFERENCES|TRACES DIFFER|No such file|Traceback' "$OUT/$name.txt" | grep -vE "$EXPECTED")
     lines+=$(grep -hE 'OLD CODE|OLD DATA|NOT WRITTEN BACK' -r "$OUT/$name.txt" "$out" --include='*.txt' --include='*.log' 2>/dev/null | grep -vE 'sound reads 02113aa|pc=020353[45][0-9a-f]\].* sound reads 02113c0' | sort -u | head -5)
     if [ $status = 0 ] && [ -z "$lines" ]; then echo "ok    $asked ($((SECONDS - start)) s)"
+        [ -z "$2" ] || echo "{\"suite\": \"$asked\", \"run\": \"${GITHUB_RUN_ID:-here}\", \"when\": $(date +%s)}" > "$OUT/passed/$2"
         # the card images are most of what a suite leaves, about 1 GB; kept if it failed
         find "$out" -type f \( -name '*.img' -o -name fill.bin \) -delete 2>/dev/null
     else echo "FAIL  $asked: exit $status ($((SECONDS - start)) s)"; echo "$lines" | head -20; tail -5 "$OUT/$name.txt" | cut -c1-300; status=bad; fi
     grep -hE 'unaligned access|unknown instruction' -r "$OUT/$name.txt" "$out" --include='*.txt' --include='*.log' 2>/dev/null | sort | uniq -c | head -10
     [ $status = 0 ]
 }
-together=() running=() last=
+[ -z "${PASSED:-}" ] || { rm -rf "$OUT/passed"; mkdir -p "$OUT/passed"; }
+together=() running=() last= all=()
 for asked in "$@"; do
+    [ "$asked" = tests ] || { all+=("$asked"); continue; }
+    folders=$(cargo vpc test --list < /dev/null) && [ -n "$folders" ] || { echo "FAIL  tests: cargo vpc test --list"; exit 1; }
+    for folder in $folders; do all+=("test:$folder"); done
+done
+for asked in "${all[@]}"; do
     [ "$asked" != browser ] || { last=1; continue; }
     build "$asked" > "$OUT/build.txt" 2>&1 || { echo "FAIL  $asked: not built"; tail -40 "$OUT/build.txt" "$OUT/emu-build.txt"; bad=1; continue; }
-    suite "$asked" > "$OUT/${asked//[:\/]/-}.result" & running+=($!); together+=("$asked")
+    ! known "$asked" || continue
+    suite "$asked" "$key" > "$OUT/${asked//[:\/]/-}.result" & running+=($!); together+=("$asked")
 done
 for n in ${running[@]+"${!running[@]}"}; do wait "${running[n]}" || bad=1; cat "$OUT/${together[n]//[:\/]/-}.result"; done
-if [ $last ]; then build browser > "$OUT/build.txt" 2>&1 && suite browser || { tail -20 "$OUT/build.txt"; bad=1; }; fi
+if [ $last ]; then build browser > "$OUT/build.txt" 2>&1 && { known browser || suite browser "$key"; } || { tail -20 "$OUT/build.txt"; bad=1; }; fi
 exit $bad

@@ -902,8 +902,9 @@ mod watchdog_tests {
         fn uart_line(&mut self, _: u64, _: &[u8]) {}
         fn audio(&mut self, _: &[i16], _: u32) {}
     }
-    /// Writes `control` to the watchdog (nothing if None), then spins for up to `seconds`; the time it stopped at, if it did.
-    fn spin(control: Option<u32>, seconds: f64, watchdog: bool) -> Option<f64> {
+    /// Writes `control` to the watchdog (nothing if None), then spins for up to `seconds`, most of the time until `quiet` left out; the time it
+    /// stopped at, if it did.
+    fn spin(control: Option<u32>, seconds: f64, quiet: f64, watchdog: bool) -> Option<f64> {
         let mut e = Emu::new(Silent);
         e.watchdog = watchdog;
         let mut code = vec![];
@@ -916,21 +917,24 @@ mod watchdog_tests {
         e.enter(DDR_BASE, 0);
         while e.stop_reason == RUNNING && e.now() < seconds {
             e.step_slice();
+            if e.now() < quiet {
+                e.pass(20_000_000_000);
+            }
         }
         (e.stop_reason == STOP_WDT_EXPIRED).then(|| e.now())
     }
     #[test]
     fn expires_after_the_measured_periods() {
         for (control, period) in [(None, 1.8166), (Some(0x5_0004), 0.4594), (Some(0x5_001d), 1.8166), (Some(0x5_0006), 7.3066), (Some(0x5_0007), 29.103)] {
-            let at = spin(control, 40.0, true).expect("expires");
+            let at = spin(control, 40.0, period - 0.1, true).expect("expires");
             assert!((at - period).abs() < 0.003, "{control:x?}: {at}, expected {period}");
         }
     }
     #[test]
     fn stays_quiet_when_disabled_or_never_timed() {
-        assert_eq!(spin(Some(0x5500), 10.0, true), None);
-        assert_eq!(spin(Some(0x5_0003), 10.0, true), None);
-        assert_eq!(spin(None, 10.0, false), None);
+        assert_eq!(spin(Some(0x5500), 10.0, 9.0, true), None);
+        assert_eq!(spin(Some(0x5_0003), 10.0, 9.0, true), None);
+        assert_eq!(spin(None, 10.0, 9.0, false), None);
     }
 }
 

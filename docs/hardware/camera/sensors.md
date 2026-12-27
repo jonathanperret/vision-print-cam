@@ -23,7 +23,16 @@ I2C on PD13 and PD15 (**shared with the print head**), clock PD10, data and sync
 5. 1 ms; supply output 0 at level `0e` (bits 4:0 of `PWR_CON0`, bit 5 kept on; the level was `0x10` since the [power-up](power.md#turning-on), and this step lowers it for this sensor: both values are the code's, F M); 1 ms; clock at 24 MHz.
 6. Write [the table](#the-register-table): 349 pairs of register and value, with a wait of 10 ms after the first.
 7. Page 0 register `0x31` = `0x07` for index 0, `0x03` for index 1: orientation.
-8. Then the capture.
+8. Then the capture. The stock firmware waits 400 ms first (`0x02049634`, F); it is not needed (M, both lenses, waits of 0 to 400 ms).
+
+The waits of steps 2 and 3, and the 20 ms the stock firmware leaves before it reads the ID (F), can be much shorter: with all of them at a twenty-fifth (2 and 0.8 ms) both lenses started every time, with none at all neither did (M). Our library
+uses a fifth.
+
+A lens forgets its registers when the other one is chosen: without step 6 it answers, but no picture comes (M).
+
+**The first pictures are dark in a dim room.** The automatic exposure starts with the lowest gain (page 0, `0x23` = `10`) and raises it a step every two pictures: `10`, `30`, `90`, `f0` (M). Written after the start, the
+register goes back to `10`, with the automatic exposure on or off (M). At 12 pictures a second the highest gain comes 0.7 s after step 7; with the longest exposure held at 30 ms (page 1, `0x02` = 3), so 30 pictures a second, 0.2 s after it (M).
+Raising the longest exposure to `8` then makes one picture black, about 80 ms later (M).
 
 ### Example
 
