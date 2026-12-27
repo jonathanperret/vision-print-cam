@@ -8,7 +8,7 @@
 //!   M        the other lens
 //!   BACK     what the flash and the card hold; there SHUTTER makes the card a USB disk, PRINT makes the camera a webcam
 //!            (BACK leaves either; any other key goes back)
-//!   POWER    held one second: the end (back to the launcher, or off)
+//!   POWER    held one second: the end (back to the camera application, or off)
 //!
 //! There is no `unsafe` in here. The card is only written by SHUTTER, which adds a file (and the directory the first time).
 #![no_std]

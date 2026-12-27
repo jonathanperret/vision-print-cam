@@ -1,5 +1,5 @@
-//! The kernel's first bytes: what a program needs to go back to the launcher. The kernel fills them in when it starts a program, and that
-//! program finds them there if it was not started otherwise. Compiled into the kernel and into the programs (../../../apx/src/exit.rs); the
+//! The kernel's first bytes: what a program needs to go back to the camera application. The kernel fills them in when it starts a program, and that
+//! program finds them there if it was not started otherwise. Compiled into the kernel and into the programs (../../apx/src/exit.rs); the
 //! C version is in the DOOM fork (firmware/port/launcher.c).
 
 /// Where the kernel is (../kernel.ld). It is what stays in RAM while a program runs: this, its code and its constants, up to `end`.
@@ -11,7 +11,7 @@ const MAGIC: u32 = u32::from_le_bytes(*b"BACK");
 /// The kernel's memory with its variables.
 const SIZE: u32 = 0x7000;
 
-/// In launcher.elf it is all zero.
+/// In the kernel's file it is all zero.
 #[derive(Clone, Copy)]
 #[repr(C)]
 pub struct Record {
@@ -25,11 +25,11 @@ pub struct Record {
     pub stack: u32,
     pub cluster: u32,
     pub size: u32,
-    /// Where the camera goes when the program ends: 0, the launcher; [`HOME_CAMERA`] or [`HOME_FLASH`], the camera application.
+    /// Which camera application comes when the program ends: [`HOME_CAMERA`] or [`HOME_FLASH`].
     pub home: u32,
 }
 
-/// `APPS/camera.elf`, or the launcher if the card does not have it, or else a restart.
+/// `APPS/camera.elf`, or a restart if the card does not have it or it cannot be loaded.
 #[allow(dead_code)]
 pub const HOME_CAMERA: u32 = 1;
 /// The application in the flash, whatever the card holds: the kernel unpacks it from there, or restarts the camera if that fails. The record
@@ -37,18 +37,8 @@ pub const HOME_CAMERA: u32 = 1;
 #[allow(dead_code)]
 pub const HOME_FLASH: u32 = 2;
 
-/// What the screen shows while the way home is loaded: 224 x 32 pixels, each two bits from the ground (0) to the ink (3), the leftmost
-/// lowest. While a program runs it lies over the kernel's variables, which are of no use then. The [`sum`] of the loader (../kernel.ld) follows it,
-/// then [`SAYS`], the last word that the record covers.
-#[derive(Clone, Copy)]
-#[repr(C, align(4))]
-pub struct Message(pub [u8; Self::WIDTH / 4 * Self::HEIGHT]);
-#[allow(dead_code)]
-impl Message {
-    pub const WIDTH: usize = 224;
-    pub const HEIGHT: usize = 32;
-    pub const EMPTY: Message = Message([0; Self::WIDTH / 4 * Self::HEIGHT]);
-}
+/// While a program runs, two words lie over the kernel's variables, which are of no use then: the [`sum`] of the loader (../kernel.ld), and this, the last word that
+/// the record covers. It says that the application takes over the screen as the program leaves it.
 #[allow(dead_code)]
 pub const SAYS: u32 = u32::from_le_bytes(*b"SAYS");
 
@@ -85,7 +75,7 @@ impl Record {
         whole.then_some(r)
     }
 
-    /// Whether the kernel has a [`Message`] to show: the screen's light can stay on, and nobody has to let POWER go first. For a record
+    /// Whether the program's last picture stays on the screen until the application's first: its light can stay on, and nobody has to let POWER go first. For a record
     /// that [`Record::find`] gave.
     pub fn says(&self) -> bool {
         unsafe { ((self.end - 4) as *const u32).read_volatile() == SAYS }

@@ -14,24 +14,24 @@
 //! The CRC-32 (zlib's) is of all the bytes before it, that is from the start of the file to the build ID, then of the p_filesz bytes of each
 //! piece in order. What is between the pieces is in no checksum, and what starts a program does not read it.
 //!
-//! A program can have a picture, which the launcher shows in its list: a section named ".thumbnail", 96 x 72 pixels in the screen's own NV21
+//! A program can have a picture, which the camera application shows in its list: a section named ".thumbnail", 96 x 72 pixels in the screen's own NV21
 //! (6912 bytes of luma, then 3456 of chroma, V before U, full range BT.601), 10368 bytes. The table of sections, their names and the picture are
 //! between the note and the first piece, all in the first 11264 bytes.
 //!
-//! Who reads it: the launcher's kernel, the emulator and this tool, all with rust-sdk/launcher/kernel/src/elf.rs. A program may use all of the
-//! RAM; what else is running then may refuse it: the launcher if a piece covers its kernel or its stack, the video clip if a piece is outside
+//! Who reads it: the kernel, the emulator and this tool, all with rust-sdk/kernel/src/elf.rs. A program may use all of the
+//! RAM; what else is running then may refuse it: the camera application if a piece covers its kernel or its stack, the video clip if a piece is outside
 //! the frame it is made of.
 use crate::{Result, elf::Linked, paths, sha256};
 use std::path::Path;
 
 /// Checks the first sector.
-#[path = "../../../rust-sdk/launcher/kernel/src/elf.rs"]
+#[path = "../../../rust-sdk/kernel/src/elf.rs"]
 mod format;
 
 const BOARD: &[u8] = b"vision-211646";
 const SECTOR: usize = 512;
 const NOTE: usize = 68;
-/// What the launcher reads to find the picture.
+/// What the camera application reads to find the picture.
 const FRONT: usize = 22 * SECTOR;
 const PICTURE: (usize, usize) = (96, 72);
 const PICTURE_BYTES: usize = PICTURE.0 * PICTURE.1 * 3 / 2;

@@ -10,7 +10,7 @@
 //!   USB disk   (in the menu while a computer is connected) BACK, or ejecting on the computer, ends it
 //!              A computer can ask for this page (tools/camput.py); the card then comes back by itself after 90 s without traffic
 //!   Webcam     (likewise) M the other lens, UP, DOWN the longest exposure; BACK, or unplugging, ends it
-//!   anywhere   POWER held 1 s (the picture closes into the eye of a face): back to the card launcher if it started the program, else off (in a program started from
+//!   anywhere   POWER held 1 s (the picture closes into the eye of a face): back to the camera application if it started the program, else off (in a program started from
 //!              Applications, POWER held comes back here)
 #![no_std]
 #![no_main]
@@ -27,6 +27,10 @@ mod lang;
 mod order;
 mod photo;
 mod playback;
+/// For flashwrite's spi.rs (saved.rs): what may be changed.
+#[allow(dead_code)]
+#[path = "../../flashwrite/src/guard.rs"]
+mod guard;
 mod saved;
 mod settings;
 mod setup;
@@ -638,7 +642,7 @@ impl App {
         }
     }
 
-    /// Turns the camera off; on a POWER key, back to the card launcher if that started the program.
+    /// Turns the camera off; on a POWER key, back to the camera application if that started the program.
     fn off(&mut self, asked: bool) -> ! {
         if self.disk.is_some() {
             self.leave_disk();

@@ -250,8 +250,8 @@ whether it works so on the camera is not known ([sd.md](../docs/hardware/soc/sd.
 logged; the end-of-run line counts commands and blocks. [tools/mkfat32.py](tools/mkfat32.py) makes a FAT32 image, with long names where needed, without mkfs.fat
 (and lists one: `--list`). 
 
-    python3 tools/mkfat32.py card.img APPS/pd1000.elf=pd1000.elf            # APPS/AUTOBOOT.TXT=@pd1000.elf starts it hands-free
-    target/release/vpcemu ../rust-sdk/launcher/build/launcher.elf --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
+    python3 tools/mkfat32.py card.img APPS/pd1000.elf=pd1000.elf            # as APPS/autostart.elf it starts hands-free
+    target/release/vpcemu ../rust-sdk/camera-app/build/camera.elf --sd card.img --seconds 14 --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --shot 13:pd1000.png -v
 
 (pd1000 itself also wants these bench models: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
 VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=16.7`.)

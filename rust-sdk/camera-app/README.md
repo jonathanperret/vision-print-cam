@@ -1,6 +1,6 @@
 # camera-app: the camera's own application, in Rust
 
-The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher or over USB
+The stock firmware's functions on `apx`. `build/camera.elf`, from the flash, the card (the Applications page of another one, the video clip of `../../re/video-codelaunch.md`) or over USB
 ([`cargo vpc launch`](../../tools/vpc/README.md)).
 
 | Where | Keys |
@@ -15,7 +15,7 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens (when released), held 0.7 s HDR on or off; UP, DOWN zoom (hold for more); BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
-| Anywhere | POWER held 1 s (the picture closes into the eye of the face, which then shuts; it stays awake if a menu comes next): back to the card launcher if it started the program, else off (see below). In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
+| Anywhere | POWER held 1 s (the picture closes into the eye of the face, which then shuts; it stays awake if a menu comes next): back to the camera application if it started the program, else off (see below). In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
 
 The Photo page has the sensor give 640 x 480 pictures all the time (`Camera::poll_zoomed`), and SHUTTER takes the one on the
 screen (`Camera::shoot`): a white frame says so, and the live picture goes on. Each press takes a photo: it is encoded at once
@@ -88,28 +88,24 @@ It cannot ring while a program started from Applications runs: one chosen within
 
 ## Applications
 
-The list is every `.elf` of the card's `APPS` folder but `camera.elf` and `launcher.elf` (from the flash, `camera.elf` is in it), with the programs' own pictures (the
-ones the launcher shows), four to a screen (`src/apps.rs`). The start is the card launcher's: this program carries the
-launcher's kernel as data (`../launcher/build/kernel.bin`, about 21 KB), puts it at `0x023f9000` when a program is chosen, and
-starts the program with the same code as the launcher (`../launcher/src/kernel.rs`), after putting away what it had running
-(`jt5295`'s `end::stop`, as for every program that ends). So a program gets the camera in the same state from both. A file that fails the kernel's check is not
+The list is every `.elf` of the card's `APPS` folder but `camera.elf` (from the flash, `camera.elf` is in it), with the programs' own pictures,
+four to a screen (`src/apps.rs`). This program carries [the kernel](../kernel/README.md) as data (about 21 KB), puts it at `0x023f9000` when a program is chosen, and
+has it start the program (`src/kernel.rs`), after putting away what it had running (`jt5295`'s `end::stop`, as for every program that ends). A file that fails the kernel's check is not
 started and the page says so.
 
 **Hidden programs.** A program of `APPS` whose file ends in `.hidden` in place of `.elf` is not listed. UP UP DOWN DOWN UP DOWN UP
 DOWN on the page (the selection moves meanwhile) adds all of them to the list and chooses the first, until the page is left: after
-a program ends, the keys are asked for again. A file that is not a program for this camera is left out. The card launcher never lists them.
+a program ends, the keys are asked for again. A file that is not a program for this camera is left out.
 
 Where the end of the program leads depends on how this program was come by:
 
-- **From the card or over USB**: `APPS/camera.elf`, and if the card does not have it (or it is damaged), `APPS/launcher.elf`,
-  which must hold the same kernel; with neither, a restart, into what the flash holds. So for the return the card needs this
-  program as `APPS/camera.elf`. If it had been started by a launcher with another kernel and a start fails, POWER held turns the
-  camera off.
+- **From the card or over USB**: `APPS/camera.elf`, and if the card does not have it (or it is damaged) a restart, into what
+  the flash holds. So for the return the card needs this program as `APPS/camera.elf`.
 - **From the flash**: the starter enters it with r7 = `SPIB` (`jt5295`'s `rt::from_flash`). The starter's face is then on the screen, and the menu opens out of its eye.
-  At the end of a program the kernel reads the application from the flash again, whatever the card holds, without a restart (`../launcher/README.md`, "The loader"); if that fails, or after a program built before 2026-12-25, the camera restarts.
+  At the end of a program the kernel reads the application from the flash again, whatever the card holds, without a restart (`../kernel/README.md`, "The loader"); if that fails, or after a program built before 2026-12-25, the camera restarts.
   The list then shows `APPS/camera.elf` too, to try a newer one; that one, and what it starts, also end in the flash's.
 
-Meanwhile the screen says "Retour au menu..." below the awake face that the program ended with, and the menu opens out of its eye. The words are in the application's language (from the card too): in the
+Meanwhile the screen keeps the awake face that the program ended with, and the menu opens out of its eye: in the
 emulator 1.1 s from the end of POWER's one second to the menu, where the restart took 3.4 s of dark screen.
 
 Back from a program, the menu has Applications chosen. After a restart this rests on the kernel's note in the RAM living through
@@ -162,7 +158,7 @@ picture, with the queue at 640 KB). The list's pictures are given back on leavin
 One photo, one page: nothing is allocated twice for capture, saving and printing. The live picture goes to the screen through
 `present_live` with the status bar drawn into it, so it does not tear.
 
-The launcher's kernel is above the stack, outside all this.
+The kernel is above the stack, outside all this.
 
 The program's own code is built for size (`Cargo.toml`), `apx` for speed: 781,788 bytes of the 1,134,592 there are for it in the flash, and
 964 KB of RAM free below `0x02340000`, where the starter's pictures begin (the library's own sort is large, hence `src/order.rs`); the live picture's longest waits are within 5 ms of the build for speed (emulator).

@@ -58,7 +58,7 @@ def jump(to):
 FIRST_AT = 0x012618
 PARTS = [(0x003000, 0x012000), (0x013000, 0x01e000)]
 STARTER_AT, STARTER_END = 0x003000, 0x01e000
-PROGRAM_AT, PROGRAM_END = 0x0e3000, SETTINGS    # as in rust-sdk/flashboot/src/load.rs and rust-sdk/launcher/kernel/src/flash.rs
+PROGRAM_AT, PROGRAM_END = 0x0e3000, SETTINGS    # as in rust-sdk/flashboot/src/load.rs and rust-sdk/kernel/src/flash.rs
 PROGRAM_TOP = 0x02340000                        # a program's memory ends here: the starter's pictures follow
 JUMP = jump(FIRST_AT)
 COUNT_AT = 0x28                                 # in the header: how many sectors the BootROM loads
@@ -182,7 +182,7 @@ def lay_starter(image, starter):
 
 
 def bare(path):
-    """The program's file as it goes into the flash: without its picture, which only the launcher shows, from a card."""
+    """The program's file as it goes into the flash: without its picture, which only the Applications page shows, from a card."""
     blob = Path(path).read_bytes()
     board, build, entry, pieces = program_file.load(path)
     return program_file.build(entry, program_file.EHDR.unpack_from(blob)[7], [(*piece, 7) for piece in pieces], build, board)

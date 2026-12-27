@@ -1,8 +1,7 @@
-//! The menu's side of the kernel (../kernel): the card, its files, and starting a program. The camera application (../../camera-app) uses
-//! this file too: it is the one place where a program is started.
-#[path = "../kernel/src/api.rs"]
+//! Our side of the kernel (../../kernel): the card, its files, and starting a program.
+#[path = "../../kernel/src/api.rs"]
 mod api;
-#[path = "../kernel/src/record.rs"]
+#[path = "../../kernel/src/record.rs"]
 #[allow(dead_code)]
 pub mod record;
 use alloc::string::String;
@@ -74,7 +73,7 @@ pub fn returned() -> Option<File> {
     result(unsafe { kernel_returned(&mut cluster, &mut size) }).ok().map(|_| File { cluster, size })
 }
 
-/// Whether the message given to [`start`] is on the screen, once [`returned`] has given the program.
+/// Whether the program's last picture is still on the screen, once [`returned`] has given the program.
 pub fn shown() -> bool {
     unsafe { kernel_shown() != 0 }
 }
@@ -122,10 +121,9 @@ pub fn card_off() {
     }
 }
 
-/// Puts away what only the menu knows how to, then lets the kernel replace the menu by the program. `home`: what comes after it, 0 the
-/// launcher (../kernel/src/record.rs). `message`: what the screen shows while that is loaded; on the stack, as all else is written over.
-pub fn start(_: Good, home: u32, message: Option<&record::Message>) -> ! {
+/// Puts away what only we know how to, then lets the kernel replace us by the program. `home`: what comes after it (../../kernel/src/record.rs).
+pub fn start(_: Good, home: u32) -> ! {
     STARTING.set(true);
-    end::stop(); // the menu has no file open that could refuse
-    unsafe { kernel_start(rt::loader_stack(), home, message) }
+    end::stop(); // no file is open that could refuse
+    unsafe { kernel_start(rt::loader_stack(), home) }
 }

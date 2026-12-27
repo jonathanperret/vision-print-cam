@@ -20,7 +20,7 @@ One key at a time is enough.
 | BACK, M | steer left, right. With lane help, within 60 m of a junction: choose the way (arrow at the top; the other key takes it back) | change the line (M on ROULER, REMORQUAGE: choose) |
 | SHUTTER | horn | choose |
 | PRINT | from behind, or from the driver's seat | change the line |
-| POWER | menu; held 1 s: the end, back to the launcher if it started the game, or else off | |
+| POWER | menu; held 1 s: the end, back to the camera application if it started the game, or else off | |
 
 Menu: TRAJET (BALADE: just drive; LIVRAISONS: fetch a parcel, bring it to another street, an arrow points there), CONDUITE (AIDE DE VOIE:
 you with lane help; SANS AIDE: without; AUTOMATIQUE: the car drives by itself), LUMIÈRE (day, dusk, night, a whole day in twelve
@@ -51,7 +51,7 @@ The values of key pairs were measured on the camera (`re/keys/README.md`).
 | `run_emu_checks.sh` | prints the start of the postcard and drives a few seconds in the emulator |
 | `tools/fps.sh`, `tools/profile.sh` | frame times, and where they go |
 
-`cargo build` makes `build/drive.elf`, for the launcher or `cargo vpc run drive --camera`.
+`cargo build` makes `build/drive.elf`, for the card's `APPS` folder or `cargo vpc run drive --camera`.
 
 How it keeps the pace: the town is 32 x 32 tiles of 32 m, drawn from far to near without a depth buffer up to about 190 m, where haze takes
 over. Before drawing, the houses in view are projected from near to far onto a skyline of 40 columns, and tiles, houses, trees and parked

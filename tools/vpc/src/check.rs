@@ -68,8 +68,8 @@ pub fn files(args: &[String]) -> Result {
     Ok(())
 }
 
-/// The registers the launcher's kernel may write, and where each was found: the stock firmware's routine, or what starts a program.
-const WRITES: [(u32, &str); 74] = [
+/// The registers the kernel may write, and where each was found: the stock firmware's routine, or what starts a program.
+const WRITES: [(u32, &str); 49] = [
     (0x8840, "0205c3b8"),
     (0x9280, "0205c3c4"),
     (0x8344, "0205c3d0"),
@@ -119,40 +119,13 @@ const WRITES: [(u32, &str); 74] = [
     (0x9274, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
     (0x9278, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
     (0x927c, "flash.rs of jt5295, after 02029e74 0202a094 0202a0e8 0202a1f4"),
-    (0x8010, "lcd.rs of jt5295, after 02034b0c"),
-    (0xa800, "lcd.rs of jt5295, after 02034b0c"),
-    (0xa804, "lcd.rs of jt5295, after 02034b0c"),
-    (0xa840, "lcd.rs of jt5295, after 02034b0c"),
-    (0xa844, "lcd.rs of jt5295, after 02034b0c"),
-    (0xa848, "lcd.rs of jt5295, after 02034b0c"),
-    (0xa84c, "lcd.rs of jt5295, after 02034b0c"),
-    (0xa854, "lcd.rs of jt5295, after 02034b0c"),
-    (0xa858, "lcd.rs of jt5295, after 02034b0c"),
-    (0xa85c, "lcd.rs of jt5295, after 02034b0c"),
-    (0xa868, "lcd.rs of jt5295, after 02034b0c"),
-    (0xa86c, "lcd.rs of jt5295, after 02034b0c"),
-    (0xc800, "lcd.rs of jt5295, after 02034b0c"),
-    (0xc80c, "lcd.rs of jt5295, after 02034b0c"),
-    (0xc810, "lcd.rs of jt5295, after 02034b0c"),
-    (0xc818, "lcd.rs of jt5295, after 02034b0c"),
-    (0xc820, "lcd.rs of jt5295, after 02034b0c"),
-    (0xc828, "lcd.rs of jt5295, after 02034b0c"),
-    (0xc82c, "lcd.rs of jt5295, after 02034b0c"),
-    (0xc830, "lcd.rs of jt5295, after 02034b0c"),
-    (0xc834, "lcd.rs of jt5295, after 02034b0c"),
-    (0xc920, "lcd.rs of jt5295, after 02034b0c"),
-    (0xc924, "lcd.rs of jt5295, after 02034b0c"),
-    (0xc928, "lcd.rs of jt5295, after 02034b0c"),
-    (0xc92c, "lcd.rs of jt5295, after 02034b0c"),
 ];
 /// Not the kernel's: the RAM's limits and the second 4 KB of the emptying of the data cache (kernel_jump).
-const OTHERS: [i64; 6] = [
+const OTHERS: [i64; 4] = [
     0x0200_0000,
     0x0200_1000,
     0x0240_0000,
-    // not addresses: how the screen's controller cuts a pixel (screen.rs), and four of deflate's numbers (flash.rs, ORDER)
-    0x0210_0000,
-    0x0210_0008,
+    // not an address: four of deflate's numbers (flash.rs, ORDER)
     0x020d_030c,
 ];
 const RAM: std::ops::RangeInclusive<i64> = 0x0200_0000..=0x0240_0000;
@@ -245,7 +218,7 @@ pub fn kernel(linked: &Linked, code: &str) -> Result {
         problems.push("no code".into());
     }
     if !problems.is_empty() {
-        return Err(format!("the launcher's kernel:\n  {}", problems.join("\n  ")));
+        return Err(format!("the kernel:\n  {}", problems.join("\n  ")));
     }
     println!("kernel: {start:#x}..{end:#x}, {} registers written", written.len());
     for (register, from) in WRITES.iter().filter(|w| !written.contains(&(w.0 as i64))) {

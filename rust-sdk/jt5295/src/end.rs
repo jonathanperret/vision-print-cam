@@ -1,4 +1,4 @@
-//! The ways out of a program: the BootROM's USB loader, a reset, power off. The launcher's kernel is a fourth (apx's exit.rs), which uses [`stop`].
+//! The ways out of a program: the BootROM's USB loader, a reset, power off. The kernel is a fourth (apx's exit.rs), which uses [`stop`].
 use crate::{clock, console, exception, pmic, service, spr, time, watchdog};
 
 /// Files closed, the last USB packets sent, every device put away. False, and nothing stopped, if the card could not be closed.

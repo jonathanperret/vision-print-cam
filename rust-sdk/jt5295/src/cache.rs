@@ -67,7 +67,7 @@ pub(crate) fn enable() {
 }
 
 /// Copies `code` to `at`, clears from its end to `end`, and makes the CPU see it there: the data cache written back and invalidated, then
-/// the instruction cache emptied (off, `0x2008` = 0, on: ../../../re/cpu.md). For a program that carries the card launcher's kernel.
+/// the instruction cache emptied (off, `0x2008` = 0, on: ../../../re/cpu.md). For a program that carries the kernel.
 ///
 /// # Safety
 /// `at..end` must be RAM that nothing else uses, `at` and `end` aligned to 4.

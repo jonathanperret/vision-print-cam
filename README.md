@@ -15,7 +15,7 @@ What works on the real camera:
 - the thermal printer: paper feed, a test pattern, then a photo taken with the camera and printed;
 - programs written in Rust, from the drivers up: a demo, the live preview, an example that uses the sensors, printer, memory card and
   flash (read only) together, and Pocket Dimensional 1000, a port of Julien Dorra's game;
-- the memory card: saving photos, and starting programs from it with a launcher loaded over USB;
+- the memory card: saving photos, and starting programs from it, from the camera application;
 - our own camera application, started from the flash at power-on.
 
 Not done yet: putting the original firmware back in the flash of a real camera, reading the battery level.
@@ -53,7 +53,7 @@ Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); two files 
 | `emu/` | An emulator of the camera, in Rust, that runs the unmodified RAM images: on the command line, or in a web page through WebAssembly |
 | `rust-sdk/examples/` | **Short programs to start from**, one for each thing the library does: screen, keys, sound, photos, printing, files, webcam (run in the emulator) |
 | `rust-sdk/` | The programs in Rust: an example on the drivers alone, a demo, the live preview, the four devices together (`devices/`) and Pocket Dimensional 1000 (`pd1000/`), all run on the camera except the first example; Sunday Drive (`drive/`, a driving game in French); Windup Post (`windup/`, a game seen from above); and La Grande Pagaille (`pagaille/`, races in odd vehicles in French) |
-| `rust-sdk/launcher/` | Starting programs from the memory card, without a computer (run on the camera) |
+| `rust-sdk/kernel/` | What the camera application starts programs from the memory card with, and what brings it back at their end |
 | `rust-sdk/jt5295/`, `fat/`, `apx/` | The drivers, the memory card's file systems, and the library the programs are written with |
 | `re/` | Scripts and notes for analysing the stock firmware. The disassemblies are generated from your own dump |
 | `doom/image/` | DOOM: a Makefile that builds it from our fork of the port |
@@ -129,8 +129,8 @@ cargo vpc launch doom/image/build/doom.elf
 ```
 
 The game data, all nine levels of the shareware episode, is id Software's `doom1.wad`: copy it to the folder `APPS` of the camera's memory card.
-The program also starts from the card: see
-[the launcher](rust-sdk/launcher/README.md). `cargo vpc build` makes the other programs' `NAME.elf` files.
+The program also starts from the card, on
+[the camera application's](rust-sdk/camera-app/README.md) Applications page. `cargo vpc build` makes the other programs' `NAME.elf` files.
 
 The camera must be plugged in with a FAT32 memory card in it; without a card it only appears as a webcam.
 

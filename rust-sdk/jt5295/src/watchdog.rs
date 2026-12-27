@@ -4,7 +4,7 @@ use crate::{exception, global::Global, spr::fixed::write};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
-    /// [`poll`] feeds it. Zero: the launcher's kernel has no variable that starts otherwise.
+    /// [`poll`] feeds it. Zero: the kernel has no variable that starts otherwise.
     Automatic = 0,
     Off,
     /// Only [`feed`] does.

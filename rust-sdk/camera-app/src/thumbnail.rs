@@ -1,5 +1,4 @@
-//! The picture in a program's file (../../../tools/program_file.py), for the list and the page before the start. The camera application
-//! uses it too.
+//! The picture in a program's file (../../../tools/program_file.py), for the Applications page.
 use alloc::{boxed::Box, vec, vec::Vec};
 
 pub const WIDTH: usize = 96;

@@ -205,12 +205,12 @@ smaller than with zlib. The installer can be started from the camera application
 loader, but with the stack that the loader does not come up with (`cold-start.md`): **on a camera it very likely restarts every six seconds
 instead**, and BACK at power-on does the same. So while an update is written the first three sectors hold a small program (`rescue.rs`) that has
 the corrected hand-over; only while those three are written, about 0.1 s at the start and again at the end, is there no whole program. In every case
-**M at power-on** gives the stock firmware from its copy, and a card with `re/video/MOV00001.AVI` as `VIDEO/MOV00001.AVI`, `APPS/launcher.elf` and
+**M at power-on** gives the stock firmware from its copy, and a card with `re/video/MOV00001.AVI` as `VIDEO/MOV00001.AVI`, `APPS/camera.elf` and
 `APPS/installer.elf` then starts the installer again, with no USB loader (emulator, from both kinds of interruption). On the camera
-M and the launcher's list have been seen, with a whole program in the flash; an interrupted update has not.
+M and the list of the launcher that the clip then started have been seen, with a whole program in the flash; an interrupted update has not.
 
 **What the starter's time goes into** (2.1 s, emulator): about 1.5 s in its inflate, which goes bit by bit, 0.4 s waiting for the flash. The
-kernel's own loader (`rust-sdk/launcher/kernel/src/flash.rs`), with tables and reading ahead, does the same in 0.75 s. The starter was left alone.
+kernel's own loader (`rust-sdk/kernel/src/flash.rs`), with tables and reading ahead, does the same in 0.75 s. The starter was left alone.
  With the chip made busy 300 ms an erase and 3 ms a page, the
 writing takes 38 s. **Not done**: a sweep over every point where the writing can stop, for the programs as built. The emulator does not show
 the battery or USB power measurement as the chip gives it.
@@ -228,7 +228,7 @@ flash; with `APPS/autostart.elf` that program starts by itself, and `camtest.py 
    `cargo vpc build rescue`; `python3 tools/flash_image.py --starter rust-sdk/flashboot/installed/flashboot.elf build rust-sdk/camera-app/build/camera.elf new.bin`;
    `python3 tools/flash_image.py payload new.bin payload`; `FLASH_PAYLOAD=$PWD/payload cargo vpc build installer`: `rust-sdk/flashwrite/build/installer.elf`.
    The same with the `camera.elf` of commit `a6eef71` gives the way back to the installed build. Have both ready, and on the card.
-2. On the card: `APPS/installer.elf`, and for an interruption `APPS/launcher.elf` and `re/video/MOV00001.AVI` as `VIDEO/MOV00001.AVI`. No `APPS/autostart.elf`.
+2. On the card: `APPS/installer.elf`, and for an interruption `APPS/camera.elf` (then `launcher.elf`) and `re/video/MOV00001.AVI` as `VIDEO/MOV00001.AVI`. No `APPS/autostart.elf`.
 3. Cable in, camera on: Applications, `installer`, SHUTTER. It reads the flash twice and says what it will write: **"Our starter is in: an update of the
    program", 86 sectors in 083000..0d7000**. Anything else: BACK. SHUTTER writes, about 7 s. "DONE, all read back", then POWER held 2 s.
 

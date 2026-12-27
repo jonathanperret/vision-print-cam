@@ -157,7 +157,6 @@ impl Board {
     /// `power` is whether it finds POWER down.
     pub fn quit_asked_by(&mut self, power: bool) -> bool {
         let asked = hold::quit_asked(power);
-        #[cfg(feature = "closing")]
         self.display.refresh_closing();
         asked
     }
@@ -181,16 +180,16 @@ pub fn backlight(on: bool) {
     jt5295::lcd::backlight(on)
 }
 
-/// The end of the program: back to the card launcher if that is what started it, or else [`power_off`]. For either, POWER must be let go
-/// first; the screen is dark meanwhile. If the launcher cannot be loaded again (no `APPS/launcher.elf` on the card), the camera turns off.
+/// The end of the program: back to the camera application if that is what started it, or else [`power_off`]. For either, POWER must be let go
+/// first; the screen is dark meanwhile. If the application cannot be loaded again (no `APPS/camera.elf` on the card), the camera restarts.
 pub fn exit() -> ! {
     if exit::possible() {
         // whoever runs next starts USB afresh: the computer must see the disk go
         #[cfg(feature = "livedisk")]
         livedisk::stop();
-        println!("apx: back to the launcher");
+        println!("apx: back to the camera application");
         console::flush();
-        exit::to_launcher();
+        exit::to_camera_app();
     }
     power_off()
 }

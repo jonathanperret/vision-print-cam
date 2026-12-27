@@ -23,7 +23,7 @@ mod compositor_tests;
 #[cfg(test)]
 mod wiring_tests;
 mod cpu;
-#[path = "../../../rust-sdk/launcher/kernel/src/elf.rs"]
+#[path = "../../../rust-sdk/kernel/src/elf.rs"]
 mod elf;
 pub mod guard;
 mod jpeg;

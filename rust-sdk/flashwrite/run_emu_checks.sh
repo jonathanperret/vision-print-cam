@@ -12,9 +12,9 @@ OLD=rust-sdk/demo/build/demo.elf NEW=rust-sdk/camera-app/build/camera.elf
 OUT=rust-sdk/flashwrite/emu-out BUILD=rust-sdk/flashwrite/build
 EMU=emu/target/release/vpcemu
 IMAGE="python3 tools/flash_image.py"
-# runs stopped at so many seconds: SHUTTER is at 10, a sector takes about a tenth of a second, 12 of the program, then the starter's 27 in its second
-# place, and in its first. (Around the chooser: every state is started in ../flashboot/run_emu_checks.sh.)
-STOPPED="first-12.5 upgrade-10.6 upgrade-12.8 upgrade-15.8 update-10.6 update-12.8 update-15.8"
+# runs stopped at so many seconds: SHUTTER is at 10; the program takes until 16 (every sector is read, 12 are written), the starter's second place until 19, its
+# first until 23. (Around the chooser: every state is started in ../flashboot/run_emu_checks.sh.)
+STOPPED="first-12.5 upgrade-10.6 upgrade-17.5 upgrade-20.5 update-10.6 update-17.5 update-20.5"
 rm -rf $OUT; mkdir -p $OUT
 # what the installer and the restorer may change, and that every other place is refused: on this computer
 if mine guard 1; then
@@ -87,7 +87,7 @@ list() {
 # (`mine`: about how many seconds are emulated in all)
 # whole, with the chip as slow as its datasheet allows or nearly; the second run; the way back
 if mine first 45; then write first installer $OUT/nearly-first.bin 45 300,3 & fi
-if mine found 20; then write found installer $OUT/nearly-found.bin 20 & fi
+if mine found 26; then write found installer $OUT/nearly-found.bin 26 & fi
 if mine start-lost 3; then start start-lost $OUT/lost.bin --usb $OUT/usb-start-lost --seconds 3 & fi
 if mine second 12; then write second installer $OUT/jumped.bin 12 & fi
 if mine restore 30; then write restore restorer $OUT/nearly-restore.bin 30 60,0.7 14 & fi

@@ -1,9 +1,9 @@
-/* Where our Rust programs are in the RAM: the only linker script they need (`vpc` gives it to ld). The launcher has its own.
+/* Where our Rust programs are in the RAM: the only linker script they need (`vpc` gives it to ld).
  *
- *   0x023f9000                  the card launcher's kernel, which stays there and brings the launcher back when the program ends
- *                               (../launcher/README.md): not ours to touch
+ *   0x023f9000                  the kernel, which stays there and brings the camera application back when the program ends
+ *                               (../kernel/README.md): not ours to touch
  *   0x023eb000  STACK      56K  the kernel uses it too, before the program starts and after it ends
- *   0x023e9000              8K  what brings the camera application back from the flash (../launcher/kernel/kernel.ld), if it started
+ *   0x023e9000              8K  what brings the camera application back from the flash (../kernel/kernel.ld), if it started
  *                               the program: not ours to touch either, but the camera then only restarts
  *   0x02000000  PROGRAM  4004K  code, constants, variables, big buffers included: all that is in the program's file, and what is
  *                               cleared when it starts; above them the heap, up to the stack

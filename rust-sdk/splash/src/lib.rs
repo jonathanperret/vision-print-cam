@@ -153,6 +153,8 @@ const EYE_Y: i32 = -345;
 pub const EYE: (i32, i32) = (PLACE.0, PLACE.1 - 41);
 /// The eye's radius when awake, in pixels.
 pub const EYE_RADIUS: i32 = 33;
+/// How far from its middle the eye covers all that is there.
+pub const EYE_EDGE: i32 = 38;
 /// From the eye to beyond the corner of the screen farthest from it, in pixels.
 pub const FARTHEST: i32 = 234;
 
@@ -168,7 +170,9 @@ fn sine(a: i32) -> i32 {
 }
 
 struct Painter<'a> {
-    px: &'a mut Pixels,
+    /// Whole lines of the picture, from line `first` on.
+    px: &'a mut [u8],
+    first: usize,
     order: Order,
     /// Sixteenths of a pixel for a unit of the drawing, times 256.
     scale: i32,
@@ -200,9 +204,13 @@ impl Painter<'_> {
         let span = |c: i32, half: i32, most: usize| ((c - half - 16 >> 4).clamp(0, most as i32), (c + half + 32 >> 4).clamp(0, most as i32));
         let (columns, rows) = (span(cx, w, WIDTH), span(cy, h, HEIGHT));
         let turned = self.order == Order::Panel;
-        let (lines, (from, to)) = if turned { (columns, rows) } else { (rows, columns) };
+        let (lines, (from, to), length) = if turned { (columns, rows, HEIGHT as i32) } else { (rows, columns, WIDTH as i32) };
+        // column n is line 319 - n
+        let line = |n: i32| if turned { WIDTH as i32 - 1 - n } else { n };
+        let (first, last) = (self.first as i32, self.first as i32 + self.px.len() as i32 / length);
+        let lines = if turned { (lines.0.max(line(last - 1)), lines.1.min(line(first) + 1)) } else { (lines.0.max(first), lines.1.min(last)) };
         for n in lines.0..lines.1 {
-            let start = if turned { (WIDTH as i32 - 1 - n) * HEIGHT as i32 } else { n * WIDTH as i32 };
+            let start = (line(n) - first) * length;
             let line = &mut self.px[(start + from) as usize..][..(to - from).max(0) as usize];
             let at = |i: usize| {
                 let (along, across) = (16 * (from + i as i32) + 8, 16 * n + 8);
@@ -285,13 +293,16 @@ impl Painter<'_> {
 }
 
 /// 1.2 pixels for a unit at the usual size.
-fn painter(px: &mut Pixels, order: Order, size: i32) -> Painter<'_> {
-    Painter { px, order, scale: 4915 * size >> 8 }
+fn painter(px: &mut [u8], first: usize, order: Order, size: i32) -> Painter<'_> {
+    Painter { px, first, order, scale: 4915 * size >> 8 }
 }
 /// The ground and the face without its eye.
 pub fn draw_face(px: &mut Pixels, order: Order, size: i32) {
+    face(px, 0, order, size);
+}
+fn face(px: &mut [u8], first: usize, order: Order, size: i32) {
     px.fill(GROUND);
-    let mut p = painter(px, order, size);
+    let mut p = painter(px, first, order, size);
     // the shutter button, above the flash
     p.round(-575, -818, 210, 150, 45, WAY);
     // the body, rounder at the top, and the edge of the paper's door
@@ -318,8 +329,11 @@ pub fn draw_face(px: &mut Pixels, order: Order, size: i32) {
 }
 /// The eye and the ring, on a face that has none.
 pub fn draw_eye(px: &mut Pixels, order: Order, look: &Look) {
+    eye(px, 0, order, look);
+}
+fn eye(px: &mut [u8], first: usize, order: Order, look: &Look) {
     const Y: i32 = EYE_Y;
-    let mut p = painter(px, order, look.size);
+    let mut p = painter(px, first, order, look.size);
     if let Some(full) = look.ring {
         p.ring(0, Y, 362, 66, full);
     }
@@ -338,26 +352,20 @@ pub fn draw_eye(px: &mut Pixels, order: Order, look: &Look) {
         p.smile(0, Y - 60, 200, 40, (188, 69), DARK);
     }
 }
+/// Of some lines, from line `first` on, the eye alone, up to [`EYE_EDGE`] from its middle: the rest of `px` is of no use.
+pub fn draw_eye_lines(px: &mut [u8], first: usize, order: Order, look: &Look) {
+    eye(px, first, order, look);
+}
 /// The whole picture.
 pub fn draw(px: &mut Pixels, order: Order, look: &Look) {
-    draw_face(px, order, look.size);
-    draw_eye(px, order, look);
+    draw_lines(px, 0, order, look);
 }
-/// What of a picture the eye covers, without a ring: [`EYE_PATCH`] lines of as many pixels, in the memory's order.
-pub const EYE_PATCH: usize = 84;
-/// Copies that part out of `px`, or back into it: with a face kept without its eye, the eye can be drawn again and again.
-pub fn eye_patch(px: &mut Pixels, order: Order, patch: &mut [[u8; EYE_PATCH]; EYE_PATCH], back: bool) {
-    const HALF: usize = EYE_PATCH / 2;
-    let (line, along, pitch) = match order {
-        Order::Rows => (EYE.1 as usize - HALF, EYE.0 as usize - HALF, WIDTH),
-        Order::Panel => (WIDTH - EYE.0 as usize - HALF, EYE.1 as usize - HALF, HEIGHT),
-    };
-    for (n, kept) in patch.iter_mut().enumerate() {
-        let there = &mut px[(line + n) * pitch + along..][..EYE_PATCH];
-        if back { there.copy_from_slice(kept) } else { kept.copy_from_slice(there) }
-    }
+/// Some of its lines, from line `first` on: for who has no room for all of them.
+pub fn draw_lines(px: &mut [u8], first: usize, order: Order, look: &Look) {
+    face(px, first, order, look.size);
+    eye(px, first, order, look);
 }
-/// The same, faster, in a `px` that holds an earlier picture of the usual size: `face` is [`draw_face`]'s, and what the eye and the ring cover comes from it.
+/// The whole picture, faster, in a `px` that holds an earlier picture of the usual size: `face` is [`draw_face`]'s, and what the eye and the ring cover comes from it.
 pub fn redraw(px: &mut Pixels, face: &Pixels, order: Order, look: &Look) {
     const AROUND: i32 = 50;
     let (columns, rows) = ((EYE.0 - AROUND) as usize..(EYE.0 + AROUND) as usize, (EYE.1 - AROUND) as usize..(EYE.1 + AROUND) as usize);
@@ -377,17 +385,25 @@ mod tests {
     use super::*;
 
     #[test]
-    fn an_eye_drawn_again_over_its_patch_is_as_new() {
-        for order in [Order::Rows, Order::Panel] {
-            let mut px: Box<Pixels> = vec![0; WIDTH * HEIGHT].try_into().unwrap();
-            let mut patch = [[0; EYE_PATCH]; EYE_PATCH];
-            draw_face(&mut px, order, 256);
-            eye_patch(&mut px, order, &mut patch, false);
-            for eye in [256, 180, 90, 0, 256] {
-                let look = Look { eye, ..AWAKE };
-                eye_patch(&mut px, order, &mut patch, true);
-                draw_eye(&mut px, order, &look);
-                assert!(px == picture(order, &look), "{order:?} {eye}");
+    fn some_lines_are_those_of_the_picture() {
+        for (order, length) in [(Order::Rows, WIDTH), (Order::Panel, HEIGHT)] {
+            for look in looks().step_by(3) {
+                let whole = picture(order, &look);
+                for (n, lines) in whole.chunks(16 * length).enumerate() {
+                    let mut px = vec![0; lines.len()];
+                    draw_lines(&mut px, 16 * n, order, &look);
+                    assert!(px == lines, "{order:?} {look:?} {n}");
+                    if look.size != 256 {
+                        continue;
+                    }
+                    px.fill(GROUND);
+                    draw_eye_lines(&mut px, 16 * n, order, &look);
+                    let middle = if order == Order::Rows { (EYE.1, EYE.0) } else { (WIDTH as i32 - EYE.0, EYE.1) };
+                    for (i, (new, old)) in px.iter().zip(lines).enumerate() {
+                        let (down, along) = ((16 * n + i / length) as i32 - middle.0, (i % length) as i32 - middle.1);
+                        assert!(new == old || down * down + along * along > EYE_EDGE * EYE_EDGE, "{order:?} {look:?} {down} {along}");
+                    }
+                }
             }
         }
     }

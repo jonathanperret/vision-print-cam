@@ -1,4 +1,4 @@
-//! What the menu and the kernel exchange. Compiled into both.
+//! What the camera application and the kernel exchange. Compiled into both.
 
 /// Why something did not work.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -45,9 +45,6 @@ impl Entry {
     pub const EMPTY: Entry = Entry { cluster: 0, size: 0, folder: false, short_len: 0, name_len: 0, short: [0; 12], name: [0; NAME_MAX] };
 }
 
-#[cfg(not(feature = "kernel"))]
-use super::record::Message;
-
 /// `kernel_check_more`: not finished.
 pub const MORE: u32 = 100;
 
@@ -73,8 +70,7 @@ unsafe extern "C" {
     pub fn kernel_returned(cluster: *mut u32, size: *mut u32) -> u32;
     /// Loads and starts the program last checked, which must have been found good. From the first instruction on, everything outside
     /// the kernel and the stack may be overwritten. `stack` is given to the program in r1. `home`: what comes after it (record.rs).
-    /// `message`: on the stack; what the screen shows while that is loaded.
-    pub fn kernel_start(stack: u32, home: u32, message: Option<&Message>) -> !;
-    /// Whether that message is on the screen, for the program that `kernel_returned` has said yes to.
+    pub fn kernel_start(stack: u32, home: u32) -> !;
+    /// Whether the program's last picture is still on the screen, its light on, for the program that `kernel_returned` has said yes to.
     pub fn kernel_shown() -> u32;
 }

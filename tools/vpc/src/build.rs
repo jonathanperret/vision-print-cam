@@ -45,7 +45,7 @@ pub fn find(names: &[&str]) -> Result<Vec<Source>> {
     }
     let mut found = Vec::new();
     for &name in names {
-        // the name first: `launcher` is a folder of the current one too, sometimes
+        // the name first: it may be a folder of the current one too
         let mut these: Vec<_> = all().into_iter().filter(|p| p.name == name || p.folder == paths::sdk().join(name)).collect();
         if these.is_empty() {
             these = Path::new(name).canonicalize().map(|f| programs(&f)).unwrap_or_default();

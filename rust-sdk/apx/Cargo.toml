@@ -12,10 +12,7 @@ bench = false
 [features]
 # The time on each line of the log, and a copy of it for the program (console::unsaved).
 log-keep = []
-default = ["panic-handler", "global-allocator", "sound", "closing"]
-# While POWER is held the picture closes into the eye of a face (hold.rs). It takes 200 KB of the
-# heap meanwhile, and nothing shows if they are not free, or without this.
-closing = []
+default = ["panic-handler", "global-allocator", "sound"]
 # A panic handler that reports on the UART and the USB log and shows the message on the screen.
 panic-handler = []
 # The heap: what the program leaves of the RAM (apx.ld).
@@ -72,3 +69,6 @@ jt5295 = { path = "../jt5295", default-features = false, features = ["rt"] }
 fat = { path = "../fat", optional = true }
 splash = { path = "../splash" }
 embedded-graphics = "0.8"
+
+[build-dependencies]
+splash = { path = "../splash" }

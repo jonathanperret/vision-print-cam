@@ -1,0 +1,20 @@
+[package]
+name = "program-kernel"
+version = "0.1.0"
+edition = "2024"
+description = "Reads the card, starts a program and brings the camera application back (README.md)"
+publish = false
+
+[lib]
+name = "program_kernel"
+path = "src/lib.rs"
+crate-type = ["staticlib"]
+test = false
+bench = false
+
+[features]
+default = ["kernel"]
+kernel = []
+
+[dependencies]
+jt5295 = { path = "../jt5295", default-features = false }

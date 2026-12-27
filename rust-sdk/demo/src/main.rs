@@ -6,7 +6,7 @@
 //! - KEYS: the key ladder, live.
 //! - INFO: frame times, memory, sound and build figures.
 //!
-//! Keys: UP/DOWN choose, SHUTTER opens, BACK returns; POWER held 1 s ends the program, from any screen: back to the launcher, or off.
+//! Keys: UP/DOWN choose, SHUTTER opens, BACK returns; POWER held 1 s ends the program, from any screen: back to the camera application, or off.
 //! Nothing here touches the flash, the memory card, the image sensors or the printer.
 #![no_std]
 #![no_main]

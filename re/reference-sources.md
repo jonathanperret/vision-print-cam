@@ -195,7 +195,7 @@ What was added to the reference the same day, and where it was read:
 **The RAM chip**
 
 - Addresses · Stock firmware · Our programs
-- top · `0x023ffffc` bootstrap's stack, `0x023fec00` stock heap's end · `0x023f9000`–`0x023fffff` the launcher's kernel
+- top · `0x023ffffc` bootstrap's stack, `0x023fec00` stock heap's end · `0x023f9000`–`0x023fffff` the kernel (rust-sdk/kernel)
 - heap from `0x02094340` · heap
 - bottom · `0x02000000` code, 994 sectors of 512 bytes, then variables · `0x02000000` program, constants, variables
 - (F for the stock firmware, [apx.ld](../rust-sdk/apx/apx.ld) for ours.) The chip loses its contents at power-off. Everything a program may use without asking is the 4 MiB, less the kernel if it wants to return to the launcher.

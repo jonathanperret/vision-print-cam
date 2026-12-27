@@ -1,8 +1,7 @@
-//! The kernel's code for FAT and programs on the computer, over a card's image. Built and used by ../tools/check_fat.py.
+//! The kernel's code for FAT and programs on the computer, over a card's image. Built and used by tools/check_fat.py.
 //!   host IMAGE list FOLDER         one line per entry: long or short name, short name, size, cluster, `d` for a folder
 //!   host IMAGE read FOLDER NAME    the file's contents
 //!   host IMAGE load FOLDER NAME    checks a program, then loads it and gives the 4 MB of RAM; what no piece covers is 0x5a
-//!   host IMAGE menu FOLDER NAME KERNEL    the same for the launcher's file, with the file KERNEL running where the kernel is
 #[path = "src/api.rs"]
 mod api;
 #[path = "src/app.rs"]
@@ -69,14 +68,9 @@ fn go(arguments: &[String]) -> Result<Vec<u8>, Error> {
     }
     // On the camera the RAM is where the program will be; here it is `out`.
     out.resize(4 << 20, 0x5a);
-    let launcher = arguments[1] == "menu";
-    if launcher {
-        let kernel = std::fs::read(&arguments[4]).unwrap();
-        out[0x3f_9000..][..kernel.len()].copy_from_slice(&kernel);
-    }
     let ram = (out.as_mut_ptr() as usize).wrapping_sub(0x0200_0000);
     let mut program = app::Program::EMPTY;
-    program.open(&mut volume, &mut disk, e.cluster, e.size, 0x023f_9000, launcher)?;
+    program.open(&mut volume, &mut disk, e.cluster, e.size, 0x023f_9000)?;
     while !program.read(&mut volume, &mut disk, 7, ram, false)? {}
     program.clear(ram, || {});
     program.rewind(e.cluster, e.size);

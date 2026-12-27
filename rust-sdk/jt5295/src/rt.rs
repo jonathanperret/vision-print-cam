@@ -1,4 +1,4 @@
-//! The start of a program. It is entered by the BootROM's loader or the launcher's kernel at 96 MHz, with their stack and return address;
+//! The start of a program. It is entered by the BootROM's loader or the kernel at 96 MHz, with their stack and return address;
 //! or by the flash's starter, with r7 = [`FROM_FLASH`] and r8 = SPR 0x88e0 as it was before the starter switched the supplies on, and
 //! [`SCREEN_LIT`]. It calls the program's `main`.
 use crate::{cache, clock, cold, exception, heap, println, service, spr, time, watchdog};
@@ -88,13 +88,13 @@ pub fn starter_period() -> Option<u32> {
     power_word_of_starter().map(|word| word >> PERIOD_AT & PERIOD_MOST).filter(|&period| period != 0)
 }
 
-/// The stack pointer of whoever started the program: the loader wants it back, and the launcher gives it to the next one.
+/// The stack pointer of whoever started the program: the loader wants it back, and the camera application gives it to the next one.
 pub fn loader_stack() -> u32 {
     unsafe { (&raw const entry_context as *const u32).read_volatile() }
 }
 
 /// Whether code of the flash started the program (rust-sdk/flashboot): r7 was 'SPIB'. The loader, the stock firmware's ways in and the
-/// launcher's kernel leave something else there.
+/// kernel leave something else there.
 pub fn from_flash() -> bool {
     unsafe { (&raw const entry_context as *const u32).add(2).read_volatile() == FROM_FLASH }
 }

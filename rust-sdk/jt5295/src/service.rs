@@ -47,7 +47,7 @@ pub fn on_waiting(f: fn()) {
 pub fn on_main(f: fn()) {
     add(&MAIN, f)
 }
-/// `f` puts a device back as the BootROM and the launcher expect it, when the program ends. The device started last goes first.
+/// `f` puts a device back as the BootROM and the kernel expect it, when the program ends. The device started last goes first.
 pub fn on_stop(f: fn()) {
     add(&STOP, f)
 }

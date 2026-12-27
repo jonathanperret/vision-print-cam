@@ -7,7 +7,7 @@ name = "jt5295"
 version = "0.1.0"
 
 [[package]]
-name = "launcher-kernel"
+name = "program-kernel"
 version = "0.1.0"
 dependencies = [
  "jt5295",

@@ -72,7 +72,7 @@ pub(crate) fn start() -> bool {
 fn counter_on() -> bool {
     matches!(spr::read(0x9800), 0x701 | 0x721)
 }
-/// Back to 96 MHz, for the BootROM and for the launcher. False if the clock is not as we set it.
+/// Back to 96 MHz, for the BootROM and for the kernel. False if the clock is not as we set it.
 pub fn restore() -> bool {
     if spr::read(0x8858) == 0x1123 && spr::read(0x885c) == 0x112a_8800 {
         unsafe { clock_apply_96() };
