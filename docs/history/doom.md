@@ -68,7 +68,7 @@ Rows of the picture are 336 bytes apart and not 320, for the cache. On the camer
 Merged with the volume, sound and lift corrections (the fork's `0afaf02`) it ran on the camera the same day, from RAM (build `927709b3dfd1a581`): 40 s without an error or a gap
 in the sound.
 
-**A trial with the current GBADoom** (2026-12-26). Our engine is a GBADoom of some years ago; the fork's `upstream-2026` has that of 2026 (`7763f5f`) in its place, with our screen, keys, FM music
+**A trial with the current GBADoom** (2026-12-26). Our engine is a GBADoom of some years ago; the fork's `upstream-2026` (since deleted, its commits are in `doom1-wad`) has that of 2026 (`7763f5f`) in its place, with our screen, keys, FM music
 and mixer. It reads another data file, `APPS/doom2026.wad`: upstream's converter, then the fork's `tools/pack_upstream.py`, which gives each level the wall columns of its own walls only (all
 together they take 955 KB). Not on main. Not carried over: recorded games, the original `doom1.wad` read on the camera, the melt between scenes. New to the eye: it gets darker with distance.
 
@@ -83,7 +83,7 @@ The emulator has it the other way round (12.4 ms before, 14.4 in the trial, at 3
 themselves (`make TOUR=5`), without an error, 30 to 33 frames per second in the levels from E1M2 on, 24 to 27 before. A gap in the sound at each level came from the CRC of a whole group
 in one go; computed per chunk, there is none. The largest level (E1M3) needs 2531 KB, and 114 KB are left for the heap, 304 before. Build `9a6281c33ec61edb`.
 
-**320 x 240, on the current GBADoom** (2026-12-26). The trial becomes the build of `doom/image` (the fork's `upstream-2026`, `fa190d3`), with the names `APPS/doom.wad` and `APPS/doom.sav`. The 3D view
+**320 x 240, on the current GBADoom** (2026-12-26). The trial becomes the build of `doom/image` (the fork's `fa190d3`, now in `doom1-wad`), with the names `APPS/doom.wad` and `APPS/doom.sav`. The 3D view
 has 208 rows in place of 168, and a vertical projection of 192 in place of 160, for DOOM's 4:3 proportions; DOOM's full-screen pictures and menus stay 320 x 200, centred. The platform library
 allowed 224 rows, a limit of NV21 only: colour numbers may now have all 240. The melt between scenes is back, without a second buffer: the old picture is taken from the one sent
 last. `GbaWadUtil`'s output is in the fork, because the converter needs Qt and GitHub's build does not have it.
@@ -133,3 +133,19 @@ The cause of the difference is not established.
 
 All nine levels ran to the end (`make TOUR=5`), 30 to 35 frames per second, no audio underrun in 2 minutes; one in each run of the six views. 137 KB are left for the heap, 98 before. Builds `1330613a3c7817ba`
 (tour) and `2d5a2c9e2d032e89` (one of the two runs of the views).
+
+**Portals** (2026-12-27). The fork's `doom1-wad`, `804eb97`: a line of type 244, Boom's silent line teleporter, shows what is behind its other line. The renderer treats it as a wall that
+leaves its opening free, then draws the map again in that opening from where the teleporter would put the player, up to three portals one behind another. The view through a portal was compared
+in the emulator with the view from the far side: apart from single pixels, only the light on the weapon differs. A first version let sprites behind the portal's line show through; it now hides them as a wall does.
+
+On the camera, from RAM, volume at 1, with the small map of `wad/portals` (build `ce08c5b65849ad37`), the mean of 100 frames a spot:
+
+| | 3D view | Whole picture |
+|---|---|---|
+| yard, facing the hut | 16.2 ms | 24.3 ms |
+| at the hut's door (a portal) | 14.4 ms | 22.3 ms |
+| in the corridor behind it | 13.1 ms | 23.6 ms |
+| endless hallway, middle | 18.5 ms | 33.1 ms |
+| endless hallway, near its end | 16.5 ms | 30.3 ms |
+
+E1M1's start, the mean of four directions: view 14.6 ms with the portal code and 14.4 ms without, whole picture 24.3 and 24.5 ms (builds `96f0b5f863085821` and `b5495e7382016a73`).

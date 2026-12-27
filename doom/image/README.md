@@ -8,7 +8,7 @@ between two levels, 0.3 to 0.7 s; 2.4 MB of RAM at most). Without the file, with
 The camera converts the data to what the engine reads while it loads it: lines and walls of the level, wall textures composed of their patches, palettes, sounds.
 
 Its source is our fork of the DOOM port,
-[Action_Digital_Kids_Camera_DOOM at commit `9791a63`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/9791a6370552297e6fc6e2632d596ba48e67652f) (branch `doom1-wad`; GPL v2, see its LICENSE),
+[Action_Digital_Kids_Camera_DOOM at commit `804eb97`](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/804eb97f2e6d72c390999c8de880f179b906dab9) (branch `doom1-wad`; GPL v2, see its LICENSE),
 built by this repository's [Makefile](Makefile). The engine is [GBADoom](https://github.com/doomhack/GBADoom) at commit `7763f5f`. Neither file is in Git here: the workflow of the [web page](https://code.jonathanperret.net/vision-print-cam/) builds the program, takes `doom1.wad` from the fork, and
 the page has both to download.
 
@@ -38,7 +38,7 @@ sound menu, effects and music, come on top of it.
 
 **Recorded games** (demos) are not played. The automap is in the engine, but no key of the camera opens it.
 
-`doom1.wad` is id Software's shareware DOOM; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/9791a6370552297e6fc6e2632d596ba48e67652f/wad/README.md)
+`doom1.wad` is id Software's shareware DOOM; [wad/README.md](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/804eb97f2e6d72c390999c8de880f179b906dab9/wad/README.md)
 says what the program makes of it. `doom.elf` has the instrument table taken from the same game. DOOM is © 1993 id Software. The data is covered neither by the GPL nor by our licence; it is
 included on the strength of id Software's long-standing statement that the shareware data is freely distributable.
 
@@ -49,5 +49,8 @@ wide each; with "Graphic detail: high" in the options, monsters, things and the 
 192, 1.2 times DOOM's own at 320 x 200, which a 4:3 monitor stretched as much: the proportions are those DOOM was made for. The title, the menus, the
 intermission and the end screens are DOOM's own 320 x 200, centred. The game's colour numbers go to the screen as they are, with its
 palette in the hardware (`lcd::send_colours_untorn`).
+
+**Portals.** On a map of one's own, a line of type 244 (Boom's silent line teleporter) shows what is behind the other line of its tag; the nine levels have none. `make MAP=` in the
+fork puts such a map in the program instead of E1M1; its `wad/portals` is a small one.
 
 What was tried and measured, with dates and builds: [history](../../docs/history/doom.md).
