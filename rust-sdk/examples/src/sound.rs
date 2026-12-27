@@ -1,5 +1,5 @@
 //! Sounds: SHUTTER plays one note, PRINT a melody, M a sound that lasts as long as the key is held. UP and DOWN set the volume.
-//! POWER held two seconds ends the program. Features of `apx`: `sound`, which is there by default.
+//! POWER held one second ends the program. Features of `apx`: `sound`, which is there by default.
 #![no_std]
 #![no_main]
 use apx::{
