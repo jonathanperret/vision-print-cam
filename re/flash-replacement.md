@@ -173,6 +173,7 @@ power-on the starter found the control at `701`, bit 5 still 0, with the count a
 0.564 s, where it was 0.76 to 0.78 s. POWER let go 0.08 to 0.32 s after the light came on, four times: the camera went off and showed nothing.
 **Updated the same day**, the first update of layout 3 by itself on a camera, on the owner's yes: application `07d81b40de254e7b`, installer `6690da683376757c`, 198 sectors of the program and both places of the starter in
 20.8 s, all read back; the starter is the new `installed/flashboot-layout3.elf`. POWER held 1.3 s in the installer with the cable in, then pressed again (keys over USB): the new application started from the flash.
+**And once more**, on the owner's yes: application `3eb1e5da41e09689` (the chip's reset at once, the sound of turning off, main's lens start), installer `c03a9b447f504ba3`, 201 sectors of the program and both places of the starter in 21.1 s, all read back.
 
 ### The settings in the flash
 
