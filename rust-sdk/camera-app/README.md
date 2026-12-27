@@ -142,7 +142,7 @@ out. Emulator only: from the RAM, and from a flash image through a restart.
   setting it from here has not been tried.
 - **The sound of turning off** (every program's with sound, `apx::exit`): three falling notes, 0.38 s, from the moment the screen goes dark, at the volume of the settings; the supply is cut after them (emulator). None when
   the camera turns off by itself, nor on the way back to the menu.
-- **Off with a computer on the cable** (every program's, `apx::power_off`): the camera looks off (screen, lamp, sound, sensors) and stays the computer's: the card disk and the debug link go on, and a program can be launched. Other keys do nothing; POWER restarts the camera as soon as it is pressed, from the flash, with the face and its sound as at any start; the cable out, the supply is cut at once (a computer gone while the cable still gives power, 3 s later). Seen in the emulator only.
+- **Off with a computer on the cable** (every program's, `apx::power_off`): the camera looks off (screen, lamp, sound, sensors) and stays the computer's: the card disk and the debug link go on, and a program can be launched. Other keys do nothing; POWER restarts the camera as soon as it is pressed, from the flash, with the face and its sound as at any start; the cable out, the supply is cut at once (a computer gone while the cable still gives power, 3 s later). Seen on the camera: on USB again 1.8 s after the press.
 - **Auto power-off** does not run while a computer is connected. What stock does then is not established.
 - The menus go to the screen on its TE line (`Display::set_tear_free`), which the emulator cannot show: it does not model
   the panel's scan.

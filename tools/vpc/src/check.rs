@@ -69,7 +69,7 @@ pub fn files(args: &[String]) -> Result {
 }
 
 /// The registers the kernel may write, and where each was found: the stock firmware's routine, or what starts a program.
-const WRITES: [(u32, &str); 49] = [
+const WRITES: [(u32, &str); 50] = [
     (0x8840, "0205c3b8"),
     (0x9280, "0205c3c4"),
     (0x8344, "0205c3d0"),
@@ -89,6 +89,7 @@ const WRITES: [(u32, &str); 49] = [
     (0x88e0, "0202a8dc: the PMIC"),
     (0x88ec, "0202a668, the same"),
     (0x880c, "02027f6c 02027f88: the watchdog"),
+    (0x0018, "interrupts off and the faults to the on-chip RAM, before the watchdog's reset"),
     (0x8858, "the clock"),
     (0x885c, "the clock"),
     (0xa004, "USB pull-up"),

@@ -151,7 +151,7 @@ Register `WDT_CON` (`0x880c`). If it is not fed in time the chip restarts. **It 
 |---|---|---|
 | `0x5500` | stops it | M |
 | `0x50000` + n | starts it, or feeds it, with time n (0–7) | M |
-| `0x39` | resets the chip at once | M |
+| `0x39` | resets the chip at once, **if the page fault that comes first finds a handler that keeps still** (below) | M |
 
 | n | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|
@@ -160,6 +160,10 @@ Register `WDT_CON` (`0x880c`). If it is not fed in time the chip restarts. **It 
 (O: measured on another camera; each step four times the one before. 0 to 3 are shorter, not timed.) The ROM uses 5 and writes `5001d`; the low bits beyond n are not understood, and `0x50005` feeds it as well (M).
 
 Read: 2:0 the time n, bits 4 and 3 set while it runs: `0x18` + n. After `0x5500` it reads 0, after `0x50006` `1e`, after `5001d` `1d` (O). `1d` is also what a program started by the ROM's loader finds on this camera (M), the ROM having written `5001d`; the value after other writes was not read on this one.
+
+**Before the reset comes a page fault**, vector `0x30` (inferred, from what helps). With bit 14 of `CPU_SR` (`0x0018`) set, so that the vectors are in the on-chip RAM, and the word 0 (`l.j` to itself) at `0x30`, the camera
+was back on USB 1.9 s after `0x39`, every time (M). With the BootROM's handlers (bit 14 clear, as in a program started by the USB loader), or with what the bootstrap leaves at `0x30`, the same write took 2 to 5 s
+longer, and once the camera hung until its reset button was pressed (M). So, before the write: interrupts off, bit 14 set, 0 at `0x30`.
 
 ### Example: the watchdog
 
