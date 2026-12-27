@@ -24,13 +24,13 @@ never the being itself: that is on the receipt only.
 | BACK | on the analysis, drops the shot (so does a minute without a key); held 1 s while aiming, the other lens |
 | M | French / English, also on the analysis; held 1 s, sound on / off |
 | UP | while aiming, the lamp; it goes off by itself after 30 s, at the shot and on a change of lens |
-| POWER held 2 s | back to the launcher if it started the program, or else off |
+| POWER held 1 s | back to the launcher if it started the program, or else off |
 
 ## Differences from Julien Dorra's version
 
 - Theirs can keep the species met in the camera's flash (a build option, off by default). This one writes nothing to the flash, so
   the analysis does not say whether a species is new.
-- The camera side is ours: `apx`'s sensors, capture and printer. So the end of the game (POWER, with its gauge) is that of all our programs, and
+- The camera side is ours: `apx`'s sensors, capture and printer. So the end of the game (POWER held, the picture closing into an eye) is that of all our programs, and
   a page is not refused for being too dark.
 - The printer's limit on the length of a job is 24 s instead of 18: a dark receipt takes 17.7 s in the emulator.
 

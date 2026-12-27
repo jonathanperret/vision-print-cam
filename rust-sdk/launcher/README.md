@@ -2,7 +2,7 @@
 
 Lists the programs (`.elf` files) in the memory card's `APPS` folder and starts the chosen one. The launcher itself is `build/launcher.elf`.
 
-UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again, POWER held 2 s turns the camera off (with a computer on the cable it only looks off and stays on USB, as every program's: `apx::power_off`).
+UP and DOWN choose (held: go on), SHUTTER or M starts, BACK reads the card again, POWER held 1 s turns the camera off (with a computer on the cable it only looks off and stays on USB, as every program's: `apx::power_off`).
 `APPS/AUTOBOOT.TXT` naming a file starts it after three seconds unless a key is pressed. The card is only read. Small and capital letters are
 the same everywhere: `demo.elf`, `DEMO.ELF`, `apps`, `autoboot.txt`.
 
@@ -10,8 +10,8 @@ The camera application (`../camera-app`) carries this kernel too and starts prog
 come back to `APPS/camera.elf`, or to the launcher if the card does not have it, or restart without either; the application in the
 flash is unpacked again from there, or restarted if that fails (the record's last word, `record.rs`; "The loader" below).
 
-**Back from a program** (a gauge on the screen fills up meanwhile: `apx::Board::quit_asked`, `../apx/src/hold.rs`; DOOM has its own copy; not in `hello`, which does not use our
-library): hold POWER for two seconds, then let go. The list returns about a second later, on the same program (1.0 s in the
+**Back from a program** (the picture closes into the eye of a face meanwhile, but in this list, which has no memory for it: `apx::Board::quit_asked`, `../apx/src/hold.rs`; DOOM has its own copy; not in `hello`, which does not use our
+library): hold POWER for one second, then let go. The list returns about a second later, on the same program (1.0 s in the
 emulator, whose card timing is invented). This needs a copy of `build/launcher.elf` as `APPS/launcher.elf`, also when the launcher itself was started
 from the clip or over USB, and of the same build as the one that was started; the list does not show it. Without it, the camera turns off instead.
 

@@ -294,7 +294,7 @@ a link there that leads nowhere stops the publishing.
 | Right, D | M |
 | Space, Ctrl | SHUTTER |
 | Return, E | PRINT |
-| Esc, P, Tab | POWER (held 2 s: most programs switch off; the emulator stops, "Restart" starts again) |
+| Esc, P, Tab | POWER (held 1 s: most programs switch off; the emulator stops, "Restart" starts again) |
 
 A program can have its own mapping (`keyboard` in its entry of `PROGRAMS`) and its own notes on the page.
 

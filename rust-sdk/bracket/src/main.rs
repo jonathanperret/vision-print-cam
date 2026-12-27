@@ -8,7 +8,7 @@
 //!   DOWN     the shots of the last burst on the card, merged by the same code: `/HDR/B00N.OUT`
 //!   BACK     how the picture follows a change of exposure, frame by frame, noted in the text of a burst it ends with
 //!   M        the other lens
-//!   POWER    held two seconds: the end
+//!   POWER    held one second: the end
 //!
 //! A burst is four pictures: the sensor's automatic exposure, then three fixed ones, two stops apart. The longest is two stops over
 //! what the automatic exposure chose, or the sensor's 80 ms. Burst N is `/HDR/B00N_0.YUV` to `_3.YUV` (NV21, 640 x 480, no header) and

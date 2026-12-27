@@ -97,7 +97,7 @@ impl Screen {
     pub fn serve(&mut self) {
         apx::service();
     }
-    /// The next of these keys to be pressed. POWER held 2 s leaves if `may_leave`.
+    /// The next of these keys to be pressed. POWER held 1 s leaves if `may_leave`.
     pub fn wait(&mut self, keys: &[Key], may_leave: bool) -> Key {
         while self.board.keys.next_event().is_some() {}
         loop {
@@ -119,7 +119,7 @@ impl Screen {
             self.say(*line);
         }
         if may_leave {
-            self.say("Hold POWER 2 s to leave.");
+            self.say("Hold POWER 1 s to leave.");
         }
         loop {
             self.serve();

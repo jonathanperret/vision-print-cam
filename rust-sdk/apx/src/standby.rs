@@ -53,8 +53,9 @@ pub(crate) fn while_connected() {
         if !keys.held(Key::Power) {
             up = true;
         } else if up && off {
+            // on the press, as from the battery: the starter's eye opens under the finger, and a POWER still down ends no program
             println!("apx: POWER: restarting");
-            jt5295::keys::wait_for_release();
+            console::flush();
             end::reboot(); // returns if the card could not be closed
             up = false;
         }

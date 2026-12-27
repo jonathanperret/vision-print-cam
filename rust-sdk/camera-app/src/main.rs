@@ -10,7 +10,7 @@
 //!   USB disk   (in the menu while a computer is connected) BACK, or ejecting on the computer, ends it
 //!              A computer can ask for this page (tools/camput.py); the card then comes back by itself after 90 s without traffic
 //!   Webcam     (likewise) M the other lens, UP, DOWN the longest exposure; BACK, or unplugging, ends it
-//!   anywhere   POWER held 2 s (a gauge fills up): back to the card launcher if it started the program, else off (in a program started from
+//!   anywhere   POWER held 1 s (the picture closes into the eye of a face): back to the card launcher if it started the program, else off (in a program started from
 //!              Applications, POWER held comes back here)
 #![no_std]
 #![no_main]
@@ -93,6 +93,8 @@ struct App {
     stale: bool,
     /// The starter's face is still on the screen: the menu opens out of its eye.
     opening: bool,
+    /// The kernel has brought us back from a program, whose last picture is still on the screen: the menu opens out of the eye then too.
+    back: bool,
     /// UP or DOWN held.
     repeat: Repeat,
     /// Since when M is down on the Photo page: released, it changes the lens; held, it switches HDR.
@@ -180,6 +182,7 @@ impl App {
             other: 0,
             stale: true,
             opening,
+            back: origin.shown,
             repeat: Repeat::new(),
             lens_key: None,
             used: Instant::now(),
@@ -824,7 +827,11 @@ impl App {
                     (None, Page::Computer) => self.draw_computer(),
                     _ => self.setup.draw(&mut self.board.frame, &self.settings),
                 }
-                if core::mem::take(&mut self.opening) && self.page == Page::Menu && self.disk.is_none() {
+                let (opening, back) = (core::mem::take(&mut self.opening), core::mem::take(&mut self.back));
+                let menu = self.page == Page::Menu && self.disk.is_none();
+                if back && menu {
+                    self.open_eye();
+                } else if opening && menu {
                     // (at the volume of the settings, which are read by now; the speaker plays by itself while the eye opens)
                     if !jt5295::rt::starter_sounds() {
                         sound::melody(0, CHIME, Wave::Triangle, 200);
@@ -841,7 +848,7 @@ impl App {
     fn open_eye(&mut self) {
         const TICKS: u32 = apx::time::TICK_HZ * 35 / 100;
         // to the corner farthest from the eye
-        const WHOLE: i32 = 206;
+        const WHOLE: i32 = splash::FARTHEST;
         let mut face: alloc::boxed::Box<splash::Pixels> = alloc::vec![0; splash::WIDTH * splash::HEIGHT].try_into().unwrap();
         splash::draw(&mut face, splash::Order::Rows, &splash::AWAKE);
         let display = &mut self.board.display;

@@ -123,7 +123,7 @@ python3 $ROOT/tools/flash_image.py build build/camera.elf emu-out/flash.bin > em
 cp emu-out/card-bare.img emu-out/card-again.img
 run again $ROOT/emu/target/release/vpcemu --flash emu-out/flash.bin --sram-noise --guard-boot --restart --timer3 --te-ms 16.7 -v --sd emu-out/card-again.img \
     --key 0:POWER:1.8 --key 5:DOWN:0.1 --key 5.4:DOWN:0.1 --key 5.8:DOWN:0.1 --key 6.3:SHUTTER:0.2 --key 8:SHUTTER:0.2 --key 12:POWER:2.5 --seconds 17 \
-    --shot 13.9:emu-out/again-end.png --shot 14.9:emu-out/again-message.png --shot 16.5:emu-out/again.png
+    --shot 13.4:emu-out/again-end.png --shot 14.2:emu-out/again-message.png --shot 16.5:emu-out/again.png
 # a film with no picture (a recording cut off at its start) and a file that is no film; a recording stopped before its first picture
 python3 ../apx/tools/check_resume.py make emu-out/whole.avi 2
 # cut just after the start of the frames' list: a header and no picture
@@ -224,8 +224,8 @@ fi
 if ours again; then
 python3 - <<'P' || echo 'PROBLEM: again: no message on the screen'
 from PIL import Image
-box, end = (Image.open(f'emu-out/again-{n}.png').convert('L').crop((48, 104, 272, 136)) for n in ('message', 'end'))
-# the box: its frame white, its ground dark, and not what the program or its gauge showed
+box, end = (Image.open(f'emu-out/again-{n}.png').convert('L').crop((48, 196, 272, 228)) for n in ('message', 'end'))
+# the box: its frame white, its ground dark, and not what the program or the face showed there
 assert min(box.crop((0, 0, 224, 1)).getdata()) > 200 and box.getpixel((3, 3)) < 40 and box.tobytes() != end.tobytes()
 P
 fi

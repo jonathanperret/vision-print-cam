@@ -15,7 +15,7 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens (when released), held 0.7 s HDR on or off; UP, DOWN zoom (hold for more); BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
-| Anywhere | POWER held 2 s (a gauge fills up on the screen): back to the card launcher if it started the program, else off (see below). In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
+| Anywhere | POWER held 1 s (the picture closes into the eye of the face, which then shuts; it stays awake if a menu comes next): back to the card launcher if it started the program, else off (see below). In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
 
 The Photo page has the sensor give 640 x 480 pictures all the time (`Camera::poll_zoomed`), and SHUTTER takes the one on the
 screen (`Camera::shoot`): a white frame says so, and the live picture goes on. Each press takes a photo: it is encoded at once
@@ -109,8 +109,8 @@ Where the end of the program leads depends on how this program was come by:
   At the end of a program the kernel reads the application from the flash again, whatever the card holds, without a restart (`../launcher/README.md`, "The loader"); if that fails, or after a program built before 2026-12-25, the camera restarts.
   The list then shows `APPS/camera.elf` too, to try a newer one; that one, and what it starts, also end in the flash's.
 
-Meanwhile the screen says "Retour au menu..." over the program's last picture, in the application's language (from the card too): in the
-emulator 1.1 s from the end of POWER's two seconds to the menu, where the restart took 3.4 s of dark screen.
+Meanwhile the screen says "Retour au menu..." below the awake face that the program ended with, and the menu opens out of its eye. The words are in the application's language (from the card too): in the
+emulator 1.1 s from the end of POWER's one second to the menu, where the restart took 3.4 s of dark screen.
 
 Back from a program, the menu has Applications chosen. After a restart this rests on the kernel's note in the RAM living through
 it, which has not been seen on the camera; without it the menu is as at power-on. To be seen there too: that the camera stays on
@@ -144,7 +144,7 @@ out. Emulator only: from the RAM, and from a flash image through a restart.
   holds, and is not understood yet. The reading follows what is known of a sister board; the levels are stock's. Which bit says that power comes
   from outside is inferred. **Clock**: kept by the PMIC as stock does it; it was read on the camera (2026-12-24, never set: 13 June 2000, so the count had been running for months, through power-offs);
   setting it from here has not been tried.
-- **Off with a computer on the cable** (every program's, `apx::power_off`): the camera looks off (screen, lamp, sound, sensors) and stays the computer's: the card disk and the debug link go on, and a program can be launched. Other keys do nothing; POWER restarts the camera, from the flash; the cable out, the supply is cut at once (a computer gone while the cable still gives power, 3 s later). Seen in the emulator only.
+- **Off with a computer on the cable** (every program's, `apx::power_off`): the camera looks off (screen, lamp, sound, sensors) and stays the computer's: the card disk and the debug link go on, and a program can be launched. Other keys do nothing; POWER restarts the camera as soon as it is pressed, from the flash, with the face and its sound as at any start; the cable out, the supply is cut at once (a computer gone while the cable still gives power, 3 s later). Seen in the emulator only.
 - **Auto power-off** does not run while a computer is connected. What stock does then is not established.
 - The menus go to the screen on its TE line (`Display::set_tear_free`), which the emulator cannot show: it does not model
   the panel's scan.

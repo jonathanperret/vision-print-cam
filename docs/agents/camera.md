@@ -59,12 +59,12 @@ Two 211646 (both with flash chip `5e4015`) start `rust-sdk/camera-app` by themse
 | M held at power-on | nothing: there is no way to the stock firmware | the stock firmware, if POWER is let go early (camera) |
 | `cargo vpc launch` from the application | works (camera) | does not reach the loader |
 
-- At hand, all seen on the camera: POWER held shows the face and the ring, then the menu opens out of its eye; a short tap shows nothing and it stays off; the cable alone shows
-  the face without a ring, then the menu.
+- At hand, all seen on the camera: POWER held shows the face, then the menu opens out of its eye; a short tap shows nothing and it stays off; the cable alone shows
+  the same.
 - **When a program hangs or the application does not start**: unplug, hold BACK, plug in; the screen stays black and the loader (`BLDR v1.00`) waits for `cargo vpc launch`.
 - The installer is started from the application's own list (`APPS/installer.elf`, USB cable in) or over USB. It, the restorer (**emulator only**), the starter and the notes: `rust-sdk/flashwrite`,
-  `rust-sdk/flashboot`, `re/flash-replacement.md`. **The installer now puts layout 3 over the 2 of the camera at hand**, and replaces the
-  starter with it (emulator only). The starter it finds must be one it knows: that of the camera at hand, or any in layout 3.
+  `rust-sdk/flashboot`, `re/flash-replacement.md`. It writes layout 3, over the 2 too (camera), and replaces
+  the starter with it. The starter it finds must be one it knows: any in layout 3, or the one that the camera at hand had in layout 2.
 - The BootROM does not start from the card while the flash is valid (tried on the camera, by a restart and by a power-on).
 
 ## Not done

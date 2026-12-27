@@ -140,7 +140,7 @@ pub fn origin() -> Origin {
     }
 }
 
-/// The kernel's message: a box as the POWER gauge's, in its place, with a text.
+/// The kernel's message: a box with a text.
 struct Sign(Message);
 impl ui::Canvas for Sign {
     fn dot(&mut self, x: i32, y: i32, _: ui::Style, cover: u8) {

@@ -1,4 +1,4 @@
-//! The face shown when the camera turns on: a sleepy camera whose eye opens while a ring fills around it. The flash's starter
+//! The face shown when the camera turns on: the camera itself seen from the front, its lens an eye that opens while a ring fills around it. The flash's starter
 //! (../flashboot) shows it while POWER is held; the camera application then opens its menu out of the eye.
 //!
 //! A picture is 320 x 240 colour numbers, a byte a pixel, with [`palette`]. Edges are smooth: a pixel is one colour, or a mix of two in steps of
@@ -11,16 +11,18 @@ pub const WIDTH: usize = 320;
 pub const HEIGHT: usize = 240;
 pub type Pixels = [u8; WIDTH * HEIGHT];
 
+const COUNT: usize = 8;
 /// The colours, red, green, blue.
 /// Chosen to come out the same on the screen sent as RGB565 (the starter) and as NV21 (`apx`).
-const COLOURS: [[u8; 3]; 7] = [
+const COLOURS: [[u8; 3]; COUNT] = [
     [27, 36, 65],    // the ground
-    [244, 201, 74],  // the body
+    [228, 234, 208], // the body
     [20, 23, 42],    // dark
-    [239, 138, 98],  // cheeks, the button
+    [240, 160, 140], // cheeks
     [255, 255, 255], // the white of the eye, the ring
     [58, 142, 201],  // the iris
-    [168, 137, 52],  // the ring's way
+    [176, 186, 156], // the seams, the ring's way
+    [250, 214, 90],  // the flash's lamps
 ];
 const GROUND: u8 = 0;
 const BODY: u8 = 1;
@@ -29,20 +31,21 @@ const CHEEK: u8 = 3;
 const WHITE: u8 = 4;
 const IRIS: u8 = 5;
 const WAY: u8 = 6;
+const LAMP: u8 = 7;
 
 /// A colour covers so many sixths of a pixel.
 const FULL: i32 = 6;
-/// Numbers 0 to 6 are the colours; then, for each two of them, the five mixes.
-pub const USED: usize = 7 + 21 * (FULL as usize - 1);
+/// The colours come first; then, for each two of them, the five mixes.
+pub const USED: usize = COUNT + COUNT * (COUNT - 1) / 2 * (FULL as usize - 1);
 
 /// (lower colour, higher colour, sixths of the higher one) of each number.
 const PARTS: [(u8, u8, u8); USED] = {
     let mut parts = [(0, 0, 0); USED];
-    let (mut a, mut n) = (0, 7);
-    while a < 7 {
+    let (mut a, mut n) = (0, COUNT);
+    while a < COUNT as u8 {
         parts[a as usize] = (a, a, 0);
         let mut b = a + 1;
-        while b < 7 {
+        while b < COUNT as u8 {
             let mut share = 1;
             while share < FULL as u8 {
                 parts[n] = (a, b, share);
@@ -56,9 +59,9 @@ const PARTS: [(u8, u8, u8); USED] = {
     parts
 };
 /// The number of a mix's first step, less one, for two colours either way round.
-const MIX: [[u8; 7]; 7] = {
-    let mut mix = [[0; 7]; 7];
-    let mut n = 7;
+const MIX: [[u8; COUNT]; COUNT] = {
+    let mut mix = [[0; COUNT]; COUNT];
+    let mut n = COUNT;
     while n < USED {
         let (a, b, share) = PARTS[n];
         if share == 1 {
@@ -144,10 +147,14 @@ pub const fn jump(t: i32) -> Look {
 }
 
 /// Where the face stands, and the middle of its eye, in pixels.
-const PLACE: (i32, i32) = (160, 126);
-pub const EYE: (i32, i32) = (PLACE.0, PLACE.1 - 7);
+const PLACE: (i32, i32) = (160, 112);
+/// The eye in the drawing, in tenths from its middle.
+const EYE_Y: i32 = -345;
+pub const EYE: (i32, i32) = (PLACE.0, PLACE.1 - 41);
 /// The eye's radius when awake, in pixels.
 pub const EYE_RADIUS: i32 = 33;
+/// From the eye to beyond the corner of the screen farthest from it, in pixels.
+pub const FARTHEST: i32 = 234;
 
 /// The sine of `a` / 1024 of a turn, times 4096.
 fn sine(a: i32) -> i32 {
@@ -285,16 +292,33 @@ fn painter(px: &mut Pixels, order: Order, size: i32) -> Painter<'_> {
 pub fn draw_face(px: &mut Pixels, order: Order, size: i32) {
     px.fill(GROUND);
     let mut p = painter(px, order, size);
-    p.round(-460, -560, 260, 160, 50, DARK);
-    p.round(180, -520, 300, 140, 40, CHEEK);
-    p.round(-700, -440, 1400, 920, 200, BODY);
-    p.disc(-520, 220, 80, CHEEK);
-    p.disc(520, 220, 80, CHEEK);
-    p.smile(0, 280, 100, 35, (90, 44), DARK);
+    // the shutter button, above the flash
+    p.round(-575, -818, 210, 150, 45, WAY);
+    // the body, rounder at the top, and the edge of the paper's door
+    p.round(-680, -770, 1360, 1000, 230, BODY);
+    p.round(-680, -100, 1360, 720, 130, BODY);
+    p.round(-680, 63, 1360, 18, 9, WAY);
+    // the slot the paper comes out of
+    p.round(-560, 52, 1120, 40, 20, DARK);
+    // the flash and its lamps, and the speaker: the same shape on both sides of the lens
+    p.round(-635, -585, 250, 250, 70, DARK);
+    for (x, y) in [(-568, -518), (-452, -518), (-568, -402), (-452, -402)] {
+        p.disc(x, y, 38, LAMP);
+    }
+    p.round(385, -585, 250, 250, 70, WAY);
+    p.round(402, -568, 216, 216, 53, BODY);
+    for y in -1..=1 {
+        for x in -1..=1 {
+            p.disc(510 + 58 * x, -460 + 58 * y, 17, DARK);
+        }
+    }
+    p.disc(-430, 300, 80, CHEEK);
+    p.disc(430, 300, 80, CHEEK);
+    p.smile(0, 270, 110, 35, (99, 48), DARK);
 }
 /// The eye and the ring, on a face that has none.
 pub fn draw_eye(px: &mut Pixels, order: Order, look: &Look) {
-    const Y: i32 = -60;
+    const Y: i32 = EYE_Y;
     let mut p = painter(px, order, look.size);
     if let Some(full) = look.ring {
         p.ring(0, Y, 362, 66, full);
@@ -319,6 +343,20 @@ pub fn draw(px: &mut Pixels, order: Order, look: &Look) {
     draw_face(px, order, look.size);
     draw_eye(px, order, look);
 }
+/// What of a picture the eye covers, without a ring: [`EYE_PATCH`] lines of as many pixels, in the memory's order.
+pub const EYE_PATCH: usize = 84;
+/// Copies that part out of `px`, or back into it: with a face kept without its eye, the eye can be drawn again and again.
+pub fn eye_patch(px: &mut Pixels, order: Order, patch: &mut [[u8; EYE_PATCH]; EYE_PATCH], back: bool) {
+    const HALF: usize = EYE_PATCH / 2;
+    let (line, along, pitch) = match order {
+        Order::Rows => (EYE.1 as usize - HALF, EYE.0 as usize - HALF, WIDTH),
+        Order::Panel => (WIDTH - EYE.0 as usize - HALF, EYE.1 as usize - HALF, HEIGHT),
+    };
+    for (n, kept) in patch.iter_mut().enumerate() {
+        let there = &mut px[(line + n) * pitch + along..][..EYE_PATCH];
+        if back { there.copy_from_slice(kept) } else { kept.copy_from_slice(there) }
+    }
+}
 /// The same, faster, in a `px` that holds an earlier picture of the usual size: `face` is [`draw_face`]'s, and what the eye and the ring cover comes from it.
 pub fn redraw(px: &mut Pixels, face: &Pixels, order: Order, look: &Look) {
     const AROUND: i32 = 50;
@@ -337,6 +375,22 @@ pub fn redraw(px: &mut Pixels, face: &Pixels, order: Order, look: &Look) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_eye_drawn_again_over_its_patch_is_as_new() {
+        for order in [Order::Rows, Order::Panel] {
+            let mut px: Box<Pixels> = vec![0; WIDTH * HEIGHT].try_into().unwrap();
+            let mut patch = [[0; EYE_PATCH]; EYE_PATCH];
+            draw_face(&mut px, order, 256);
+            eye_patch(&mut px, order, &mut patch, false);
+            for eye in [256, 180, 90, 0, 256] {
+                let look = Look { eye, ..AWAKE };
+                eye_patch(&mut px, order, &mut patch, true);
+                draw_eye(&mut px, order, &look);
+                assert!(px == picture(order, &look), "{order:?} {eye}");
+            }
+        }
+    }
 
     fn picture(order: Order, look: &Look) -> Box<Pixels> {
         let mut px: Box<Pixels> = vec![0; WIDTH * HEIGHT].try_into().unwrap();

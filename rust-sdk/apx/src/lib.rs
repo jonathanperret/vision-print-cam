@@ -147,8 +147,8 @@ impl Board {
         }
     }
 
-    /// Whether the user wants out: POWER held 2 s. Ask at every turn of the program's loop, and on `true` call [`exit`]. While
-    /// POWER is held a gauge fills up on the screen, also when the program sends no picture ([`hold`]).
+    /// Whether the user wants out: POWER held 1 s. Ask at every turn of the program's loop, and on `true` call [`exit`]. While
+    /// POWER is held the picture closes into the eye of a face, also when the program sends no picture ([`hold`]).
     pub fn quit_asked(&mut self) -> bool {
         self.quit_asked_by(self.keys.held(Key::Power))
     }
@@ -157,7 +157,8 @@ impl Board {
     /// `power` is whether it finds POWER down.
     pub fn quit_asked_by(&mut self, power: bool) -> bool {
         let asked = hold::quit_asked(power);
-        self.display.refresh_gauge();
+        #[cfg(feature = "closing")]
+        self.display.refresh_closing();
         asked
     }
 }

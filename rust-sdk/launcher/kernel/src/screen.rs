@@ -8,7 +8,8 @@ const CHROMA: u32 = WORK + 0x4000;
 const WIDTH: u32 = Message::WIDTH as u32;
 const HEIGHT: u32 = Message::HEIGHT as u32;
 const X: u32 = (320 - WIDTH) / 2;
-const Y: u32 = (240 - HEIGHT) / 2;
+/// Below the face that a program ends with (../../../apx/src/hold.rs).
+const Y: u32 = 196;
 const SIZE: u32 = (HEIGHT - 1) << 16 | (WIDTH - 1);
 
 /// One byte to the panel, a command or data.

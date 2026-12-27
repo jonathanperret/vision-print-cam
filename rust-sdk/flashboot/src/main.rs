@@ -7,6 +7,7 @@
 //!
 //! What happens then depends on how the camera was started:
 //!   POWER held       the eye opens. Let go before this program looks, a tap: the camera goes off again and has shown nothing
+//!   a restart        the eye opens too: so it does for POWER when the camera only looked off, for the computer on its cable
 //!   the cable        the eye opens by itself. BACK held: the BootROM's USB loader, for a program that does not start
 //!   a reset          likewise
 //!   the alarm        nothing is shown, the program starts as soon as it is there
@@ -159,7 +160,8 @@ enum Start {
     Touched,
     /// The cable.
     Alone,
-    /// The camera was on: a reset, such as a program's end can be, with POWER perhaps still held. No face.
+    /// The camera was on: a reset, such as a program's end can be, with POWER perhaps still held, or POWER pressed when it only looked off
+    /// with a computer on the cable (`apx`'s standby.rs).
     Again,
     Alarm,
 }
@@ -305,7 +307,7 @@ pub extern "C" fn main() -> i32 {
         off()
     }
     let mut face = Face { next: 0, shown: 0, ready: false, usual: [true; 2] };
-    let lit = !matches!(start, Start::Alarm | Start::Again) && lcd::start_quickly();
+    let lit = start != Start::Alarm && lcd::start_quickly();
     let back = || FINGER.with(|f| f.back);
     if lit {
         println!("FLASHBOOT: screen, ticks {}", time::ticks());

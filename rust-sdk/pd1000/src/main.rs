@@ -7,7 +7,7 @@
 //! name and four readings, never the being: that is on the receipt only.
 //!
 //! Keys: SHUTTER or PRINT  the shot, then the receipt      BACK  drops the shot, held 1 s the other lens (front / selfie)
-//!       M  French / English, held 1 s sound on / off      UP  the lamp      POWER held 2 s  the end
+//!       M  French / English, held 1 s sound on / off      UP  the lamp      POWER held 1 s  the end
 //!
 //! The game (`pd1000-core`) is the original C ported to Rust and compared with it output for output. The camera side is that of the C
 //! program photo-print (`re/printer/photo-print.md`): `apx`'s printer, sensor and capture code, in the order of its main.c. Nothing here
@@ -754,7 +754,7 @@ pub extern "C" fn main() -> i32 {
         start_sensor(&mut cam, 0);
     }
 
-    let mut gauge = false;
+    let mut closing = false;
     let (mut back, mut m) = (Hold::new(), Hold::new());
     loop {
         poll();
@@ -769,14 +769,14 @@ pub extern "C" fn main() -> i32 {
         let state = keys_state();
         let now = ms_now();
         let asked = apx::hold::quit_asked(state & K_POWER != 0);
-        // without live pictures: the last one again, with the library's gauge or once more without it
+        // without live pictures: the last one again, closing as the library draws it, or once more whole
         let shown = apx::hold::shown().is_some();
         let last = PRESENTED.load(Relaxed);
-        if (shown || gauge) && now.wrapping_sub(last) >= 250 {
+        if (shown || closing) && now.wrapping_sub(last) >= 250 {
             present();
             PRESENTED.store(last, Relaxed); // it is not a new one
         }
-        gauge = shown;
+        closing = shown;
         if asked {
             println!("PD1000: end");
             lamp(false);

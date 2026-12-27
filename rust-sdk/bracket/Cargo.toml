@@ -12,5 +12,5 @@ test = false
 bench = false
 
 [dependencies]
-apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "card", "hdr"] }
+apx = { path = "../apx", default-features = false, features = ["closing", "panic-handler", "global-allocator", "card", "hdr"] }
 embedded-graphics = "0.8"
