@@ -64,3 +64,6 @@ On the camera, build `24a4f821bee9d029`, from RAM, driven from the computer, the
 within 2 dots of the screen (correlation 0.997 and 0.992). A film zoomed to 4.0 and back: 204 pictures in 12.6 s, the longest wait 96 ms; one without the zoom, in the dark: 67 in 5.4 s, 101 ms.
 
 The exposure control went from the Webcam page too (owner); `apx::exposure` stays, used by `rust-sdk/devices`. Photo frames: the owner does not want them.
+
+The Webcam page then got the zoom too, and both pages the reticle (owner). On the camera, build `27d66c22aec434db`, recorded by a Mac (ffmpeg): pictures at 640 x 480 and at 320 x 240, zoomed in both,
+130 and 160 of them in 8 s; build `ac729586b227e243`: the reticle on the Webcam page, up to 4.0. First recorded run of that page on the camera; its sound was not looked at.

@@ -37,7 +37,7 @@ shots, the shutter's sound when they are done, "Please wait" for the merge, abou
 760 KB of the heap, so the queue's memory is given back for that time (`Store::without_queue`): an HDR photo waits until those before it are written.
 
 **Video** films 640 x 480 with sound into `/VIDEO/MOVnnnnn.AVI` (`apx::avi`, `apx::mic`); while it records, the program does
-nothing else. The zoom, 1.0 to 4.0, is the sensor input's own (`Camera::set_video_zoom`), as the stock firmware does it: it costs no time. It starts at 1.0 each time the page opens. The exposure is automatic, 60 ms at most but in the dark. With "loop recording" at 1, 5 or 10 minutes the film
+nothing else. The zoom, 1.0 to 4.0, is the sensor input's own (`Camera::set_video_zoom`), as the stock firmware does it: it costs no time. It starts at 1.0 each time the page opens. Its reticle is the Photo page's (`src/zoom.rs`), on the screen only, not in the film. The exposure is automatic, 60 ms at most but in the dark. With "loop recording" at 1, 5 or 10 minutes the film
 goes on in pieces, and when the card is full the oldest film is deleted.
 
 **The torch** (`src/torch.rs`) is the stock firmware's: a short press of POWER, acting when it is released, on the Photo and Video pages; a lightning mark shows while it is lit. It stays lit
@@ -50,7 +50,7 @@ and held they run through it, silently, faster and faster), M deletes after aski
 recording cut off at its start) is shown as empty, a file that is no film as unreadable; "card error" is for a card that does not
 answer. A recording that ends before its first picture leaves no file.
 
-**Webcam** is `apx::webcam`, the camera and microphone for the computer, with the live picture on the screen too and a red dot
+**Webcam** is `apx::webcam`, the camera and microphone for the computer, with the same zoom, with the live picture on the screen too and a red dot
 while pictures arrive there. It borrows the photo queue's memory (written out first). Leaving the page, or unplugging, goes back
 to the menu.
 
@@ -142,7 +142,7 @@ out. Emulator only: from the RAM, and from a flash image through a restart.
   when the job is heading past 18.5 s. Pulses and their lengths are unchanged. The screen driver therefore writes, on its own
   pins only, while the head's supply is on. There is no live picture while printing: a frame's conversion costs most of a
   line's 28 ms, and the sensors' I2C is on the head's clock and data pins.
-- **Not tried on the camera**: formatting a card, the page "Calibrate keys", this program's webcam page, setting the clock.
+- **Not tried on the camera**: formatting a card, the page "Calibrate keys", setting the clock.
 - **Saving** while the sensors capture has not been tried on the camera.
 - **Battery**: plugged in, only the plug's mark shows: the reading then was 4802 mV on the camera, more than a lithium cell
   holds, and is not understood yet. The reading follows what is known of a sister board; the levels are stock's. Which bit says that power comes
