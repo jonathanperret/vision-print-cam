@@ -168,6 +168,9 @@ pub struct Camera {
     full: bool,
     /// The digital zoom in tenths.
     zoom: u32,
+    /// That of [`Camera::poll_video`], asked for and in the sensor input.
+    #[cfg(feature = "video")]
+    video_zoom: (u32, u32),
     /// Which full-size buffer holds the last photo, and whether it still does.
     photo_at: usize,
     kept: bool,
@@ -188,7 +191,7 @@ impl Camera {
             return None;
         }
         TAKEN.store(true, Ordering::Relaxed);
-        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, fixed: None, rewrite: None, climb: None, raised: None, light: 0, latest: None, given: 0, shrunk: false, photo_at: 0, #[cfg(feature = "video")] full: false })
+        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, fixed: None, rewrite: None, climb: None, raised: None, light: 0, latest: None, given: 0, shrunk: false, photo_at: 0, #[cfg(feature = "video")] full: false, #[cfg(feature = "video")] video_zoom: (10, 10) })
     }
     pub fn state(&self) -> State {
         self.state
@@ -554,7 +557,8 @@ impl Camera {
             self.kept &= self.photo_at != 0;
             hand_over(buffer(0));
             let (luma, chroma) = parts(buffer(0));
-            unsafe { capture::scaled_start(luma, chroma, PHOTO_WIDTH as u32, PHOTO_HEIGHT as u32, PHOTO_WIDTH as u32) };
+            self.video_zoom.1 = self.video_zoom.0;
+            unsafe { capture::scaled_start_part(luma, chroma, PHOTO_WIDTH as u32, PHOTO_HEIGHT as u32, PHOTO_WIDTH as u32, part(self.video_zoom.0)) };
             self.capture_on();
             self.full = true;
         }
@@ -570,6 +574,10 @@ impl Camera {
                     unsafe { capture::rearm(luma, chroma) };
                     self.armed_since = Instant::now();
                     return None;
+                }
+                if self.video_zoom.0 != self.video_zoom.1 {
+                    self.video_zoom.1 = self.video_zoom.0;
+                    capture::set_part(part(self.video_zoom.0), PHOTO_WIDTH as u32, PHOTO_HEIGHT as u32);
                 }
                 let next = buffer(done ^ 1);
                 self.kept &= self.photo_at != done ^ 1;
@@ -783,6 +791,18 @@ impl Camera {
         self.zoom = tenths.clamp(10, ZOOM_MAX);
     }
 
+    /// The zoom of [`poll_video`](Self::poll_video)'s pictures, in tenths, 10 to [`ZOOM_MAX`]: the sensor input enlarges the middle of the sensor's
+    /// picture itself, at no cost to the program. Kept over changes of lens. Apart from [`set_zoom`](Self::set_zoom), and to be 10 for
+    /// [`poll_zoomed`](Self::poll_zoomed).
+    #[cfg(feature = "video")]
+    pub fn set_video_zoom(&mut self, tenths: u32) {
+        self.video_zoom.0 = tenths.clamp(10, ZOOM_MAX);
+    }
+    #[cfg(feature = "video")]
+    pub fn video_zoom(&self) -> u32 {
+        self.video_zoom.0
+    }
+
     /// [`poll`](Self::poll) with the zoom, and with the sensor giving its full 640 x 480 all the time, so that [`Camera::shoot`]
     /// takes a photo without a pause: the live picture is made from the middle of each.
     #[cfg(feature = "video")]
@@ -898,6 +918,13 @@ fn window(zoom: u32) -> ((usize, usize), (usize, usize)) {
     let w = (PHOTO_WIDTH * 10 / zoom as usize) & !3;
     let h = (PHOTO_HEIGHT * 10 / zoom as usize) & !3;
     (((PHOTO_WIDTH - w) / 2 & !1, w), ((PHOTO_HEIGHT - h) / 2 & !1, h))
+}
+
+/// [`window`] for the sensor input.
+#[cfg(feature = "video")]
+fn part(zoom: u32) -> capture::Part {
+    let ((x, w), (y, h)) = window(zoom);
+    ((x as u32, w as u32), (y as u32, h as u32))
 }
 
 /// The `w` x `h` part at (x, y) of a `width` x `height` plane of `N`-byte pixels, enlarged to the whole plane, in place: the part is

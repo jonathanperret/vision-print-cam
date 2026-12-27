@@ -3,7 +3,7 @@
 //!   menu       UP, DOWN choose; SHUTTER opens
 //!   Photo      SHUTTER take a photo (saved on the card, printed if printing is on), PRINT printing on or off, M the other lens (held: HDR on or off),
 //!              UP, DOWN zoom, POWER the torch, BACK menu
-//!   Video      SHUTTER start and stop (BACK stops too), M the other lens, UP, DOWN the longest exposure, POWER the torch, BACK menu
+//!   Video      SHUTTER start and stop (BACK stops too), M the other lens, UP, DOWN zoom, POWER the torch, BACK menu
 //!   Applications  UP, DOWN choose a program of the card's `APPS` folder; SHUTTER starts it; BACK or M menu
 //!                 `APPS/autostart.elf` is started by itself in place of the menu, unless PRINT is held
 //!   Settings   UP, DOWN choose; SHUTTER opens and confirms; BACK or M goes back
@@ -419,6 +419,7 @@ impl App {
                 }
                 Key::M => self.photography.other_lens(&mut self.board, &self.settings, false, true),
                 Key::Back => self.go(Page::Menu),
+                Key::Up | Key::Down => Video::zoom(key == Key::Up, self.photography.camera()),
                 _ => {}
             },
             Page::Play => {
@@ -649,13 +650,7 @@ impl App {
             if (self.page == Page::Photo || self.page == Page::Video) && !self.dark {
                 self.photography.torch.event(&event);
             }
-            // UP and DOWN there are the exposure's
-            if self.page == Page::Video && !self.dark {
-                self.video.event(&event, self.photography.camera());
-            }
-            if self.page != Page::Video || !matches!(event.key, Key::Up | Key::Down) {
-                self.repeat.event(&event);
-            }
+            self.repeat.event(&event);
             // on the Photo page M acts when it is released, unless it was held (HDR)
             let released = !event.pressed && event.key == Key::M && self.lens_key.take().is_some();
             if !event.pressed && !released {
@@ -691,7 +686,7 @@ impl App {
         // zoom in small steps; lists and fields slower at first, then fast (the year and the minutes are long ways)
         let page = self.page;
         let pace = move |n| match page {
-            Page::Photo => 80,
+            Page::Photo | Page::Video => video::ZOOM_PACE_MS,
             _ if n < 8 => 160,
             _ => 60,
         };
