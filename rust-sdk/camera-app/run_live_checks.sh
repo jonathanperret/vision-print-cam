@@ -1,7 +1,7 @@
 #!/bin/bash
 # The card as a read-only disk while the application runs (apx::livedisk), in the emulator, its USB host reading like macOS
 # (--usb-reader). Host only: no USB, no camera. In tools/checks.sh: camera-live. SHARE=1/2: half of it (tools/share.sh).
-#   full    8 photos while the host reads the whole disk again and again: its last pass is the card as it ends, and fsck is content
+#   full    4 photos while the host reads the part of the disk in use, every 2 s or so: its last pass is the card as it ends, and fsck is content
 #   notice  new photos shown on the return to the menu: the card taken out for 3 s, once, also if the menu is left meanwhile
 #   print   a print while the host reads: the computer's questions are answered between the lines, the head gets the page
 #   video   a film recorded and played back while the host reads: its reads wait for the recording, 20 s at a time
@@ -31,8 +31,9 @@ run() {     # session, card, seconds, more arguments
     session $name $OUT/$name.log $ROOT/emu/target/release/vpcemu build/camera.elf --timer3 --te-ms 16.7 --sensors --dvp --scene $OUT/busy.pgm --adc1 812 -v \
         --sd $OUT/card-$name.img --sd-out $OUT/after-$name.img --usb $OUT/$name --usb-reader --seconds $seconds "$@"
 }
-keys=(--key 3:SHUTTER:0.2); for t in $(seq 6 3 27); do keys+=(--key $t:SHUTTER:0.2); done
-run full card.img 75 "${keys[@]}"
+keys=(--key 3:SHUTTER:0.2); for t in 6 9 12 15; do keys+=(--key $t:SHUTTER:0.2); done
+# (5120 blocks: the FATs, the folders and all the files; what lies beyond would be missing from the copy)
+run full card.img 22 --usb-reader-blocks 5120 "${keys[@]}"
 run notice card.img 36 --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 8:BACK:0.2 --key 16:SHUTTER:0.2 --key 18:BACK:0.2 \
     --key 20:SHUTTER:0.2 --key 22:SHUTTER:0.2 --key 24:BACK:0.2 --key 24.6:SHUTTER:0.2 --shot 2:$OUT/menu.png
 VPCEMU_HEAD=$OUT/print.head run print card-p.img 22 --paper-sensor present --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 12:BACK:0.3 \
@@ -70,7 +71,8 @@ expect() {   # session, then what its log must say, in this order
 }
 start=('apx: live disk: on' 'product "JT5295 SDK Mass Storage"' 'vendor request INFO: status 0: .*"link":"' 'disk is write protected'
     'locking the medium in: refused' 'a write to it: refused' 'sense key 7, code 27' 'medium of 81920 blocks')
-expect full "${start[@]}" 'PHO00001.JPG written' 'whole disk read, pass 1' 'PHO00008.JPG written' 'whole disk read, pass'
+expect full "${start[@]}" 'PHO00001.JPG written' 'disk read, pass' 'PHO00002.JPG written' 'disk read, pass' 'PHO00003.JPG written' 'disk read, pass' \
+    'PHO00004.JPG written' 'disk read, pass' 'disk read, pass'
 # (the computer's "medium of" line may come before the camera's "given back": its poll falls where it falls)
 expect notice "${start[@]}" 'PHO00001.JPG written' 'PHO00002.JPG written' 'page menu' 'the card is taken from the computer' \
     'hears that the card is gone' 'sense key 2, code 3a' 'the card is given back' 'the computer looks again' \
@@ -90,6 +92,7 @@ done
 # once for each return to the menu with new files: not while taking photos, not on a return with nothing new
 if ours notice; then
     [ "$(grep -c 'the card is taken from the computer' $OUT/notice.log)" = 2 ] || echo "PROBLEM: notice: the card was not taken out twice"
+    grep -q 'usb host: whole disk read' $OUT/notice.log || echo "PROBLEM: notice: the disk was not read to its end"
     ! sed -n '/page photo/,/page menu/p' $OUT/notice.log | head -20 | grep -q 'card is taken' || echo "PROBLEM: notice: told while in Photo"
 fi
 # Apple's poll gives up after 10 s, its reads and writes after 30 s
@@ -104,7 +107,7 @@ import sys; sys.path.insert(0, '../devices/tools'); sys.dont_write_bytecode = Tr
 from check_cards import Fat32
 read, card = ({n: d for n, d in Fat32(p).files().items() if not n.endswith('.LOG')} for p in sys.argv[1:])
 print('%d files in the last pass, as on the card' % len(card) if read == card else 'differ: %s' % sorted(n for n in read.keys() | card.keys() if read.get(n) != card.get(n)))
-sys.exit(read != card or len(card) < 8)
+sys.exit(read != card or len(card) < 4)
 PY
 fi
 fsck() { dd if="$1" of=$OUT/volume.bin bs=512 skip=2048 2> /dev/null
