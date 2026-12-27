@@ -6,7 +6,7 @@
 #   print   a print while the host reads: the computer's questions are answered between the lines, the head gets the page
 #   video   a film recorded and played back while the host reads: its reads wait for the recording, 20 s at a time
 #   scsi    to the loader by the SCSI command 0xDA (by a vendor request: leave-record, leave-play)
-#   off     POWER held: the camera looks off and the computer keeps the card; POWER again restarts it
+#   off     POWER held: the camera looks off and the computer keeps the card, and reads it to its end; POWER again restarts it
 #   hand    the card asked for (tests/hand.cam): refused while filming and printing, a film closed first, given, ejected, back
 #   idle    asked for by a computer that then does nothing: back after 90 s (tests/idle.cam)
 #   auto-on, stay  APPS/autostart.elf started after the second given to the computer; called off by it (`stay` of tools/camtest.py, tests/stay.cam)
@@ -80,7 +80,7 @@ expect notice "${start[@]}" 'PHO00001.JPG written' 'PHO00002.JPG written' 'page 
 expect print "${start[@]}" 'PHO00001.JPG written' 'Stopped after Report { lines: [1-9][0-9]*, fed: 80,' 'whole\|blocks read in all'
 expect video "${start[@]}" 'page video' 'recording MOV00001.AVI' 'a read has waited 2[0-9]\{4\} ms' 'MOV00001.AVI: [0-9]* frames' 'recording over' 'page play back' 'playing /VIDEO/MOV00001.AVI' 'played to'
 expect scsi "${start[@]}" 'command 0xDA: taken' 'usb: leaving, Loader' 'jumped to the BootROM loader'
-expect off "${start[@]}" 'apx: power off' 'apx: off, the computer keeps the camera' 'blocks read in all\|whole disk read' 'apx: POWER: restarting' 'watchdog reset requested'
+expect off "${start[@]}" 'apx: power off' 'apx: off, the computer keeps the camera' 'whole disk read' 'apx: POWER: restarting' 'watchdog reset requested'
 expect leave-record "${start[@]}" 'recording MOV00001.AVI' 'the film is finished first' 'MOV00001.AVI: [0-9]* frames' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect leave-play "${start[@]}" 'playing /VIDEO/MOV00001.AVI' 'vendor request BOOTROM: status 0' 'played to' 'usb: leaving, Loader' 'jumped to the BootROM loader'
 expect auto-on 'product "JT5295 SDK Debug"' 'autostart: PRINT calls it off' 'autostart: APPS/autostart.elf' 'starting autostart.elf' 'VPC-DEMO: MENU'
@@ -92,7 +92,6 @@ done
 # once for each return to the menu with new files: not while taking photos, not on a return with nothing new
 if ours notice; then
     [ "$(grep -c 'the card is taken from the computer' $OUT/notice.log)" = 2 ] || echo "PROBLEM: notice: the card was not taken out twice"
-    grep -q 'usb host: whole disk read' $OUT/notice.log || echo "PROBLEM: notice: the disk was not read to its end"
     ! sed -n '/page photo/,/page menu/p' $OUT/notice.log | head -20 | grep -q 'card is taken' || echo "PROBLEM: notice: told while in Photo"
 fi
 # Apple's poll gives up after 10 s, its reads and writes after 30 s

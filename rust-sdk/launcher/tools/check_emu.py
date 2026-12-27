@@ -132,7 +132,7 @@ session('rounds', {n: PROGRAMS[n].read_bytes() for n in order},
         ' '.join(('' if n == 0 else f'{2 + 7.8 * n:.1f}:DOWN ') + f'{2.6 + 7.8 * n:.1f}:SHUTTER {5.2 + 7.8 * n:.1f}:POWER:3.2' for n in range(3)) + ' 25.4:UP:0.2 26:SHUTTER',
         [t for n in order for t in [*starts(n), *BACK]] + starts('hello.elf'), 28.5, options=SENSORS)
 session('photo and print, then back', {'devices.elf': PROGRAMS['devices.elf'].read_bytes(), 'pd1000.elf': PROGRAMS['pd1000.elf'].read_bytes()},
-        '2:SHUTTER 7:SHUTTER 9:PRINT 13.5:POWER:3.8 19:DOWN 19.8:SHUTTER', [*starts('devices.elf'), 'saved', 'job Err(NoPaper)', *BACK, *starts('pd1000.elf')[:-1]], 24, options=SENSORS.replace('present', 'out:12.5'),
+        '2:SHUTTER 7:SHUTTER 10:PRINT 14.5:POWER:3.8 20:DOWN 20.8:SHUTTER', [*starts('devices.elf'), 'saved', 'job Err(NoPaper)', *BACK, *starts('pd1000.elf')[:-1]], 25, options=SENSORS.replace('present', 'out:13.5'),
         then=[starts('pd1000.elf')[-1], 'sensor 0: first frame'])      # the first picture lit and the sensor's first frame, whichever comes first
 session('autoboot, once', {**SOME, 'AUTOBOOT.TXT': b'hello.elf'}, '6:POWER:3.5 11.5:UP 13:SHUTTER', [*starts('hello.elf'), *BACK, 'hello.elf Ok', *starts('demo.elf')], 15)
 session('filling the RAM', {'full.elf': filling_the_ram(), 'hello.elf': HELLO}, '2:SHUTTER 7:POWER:3.5 12.5:DOWN 13.3:SHUTTER', [*starts('full.elf'), *BACK, *starts('hello.elf')], 15.5)
