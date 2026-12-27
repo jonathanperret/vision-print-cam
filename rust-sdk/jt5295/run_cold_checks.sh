@@ -1,7 +1,8 @@
 #!/bin/bash
-# A program started with nothing before it but the BootROM and the flash's bootstrap (re/cold-start.md), in the emulator; half a minute.
+# A program started with nothing before it but the BootROM and the flash's bootstrap (re/cold-start.md), in the emulator; ten seconds.
 #   (cd ../../emu && cargo build --release -p vpcemu) && cargo vpc build camera && ./run_cold_checks.sh
-#   cold   the camera application from a flash image: a photo, a photo printed, a film, off with POWER. The on-chip RAM and the RAM hold noise,
+#   cold   the camera application from a flash image: the menu, the live picture, a photo saved and printed for a few millimetres, off with POWER. So each device
+#          that src/cold.rs sets up is used once; no film: it adds the microphone's own registers only. The on-chip RAM and the RAM hold noise,
 #          the clock gates are closed.
 #   ram    the same from RAM, as after the stock firmware: the same pictures on the screen, and no set-up
 #   alarm  switched on by the clock's alarm, no key held: the PMIC is told to keep the camera on within a millisecond, the alarm is
@@ -27,12 +28,11 @@ python3 $ROOT/emu/tools/mkcoldboot.py ../preview-rs/build/previewr.elf emu-out/h
 # (0x8840 bit 20, 0x8844 bit 3) and the PMIC's bus (0x8840 bit 17). With them stopped the emulator starts nothing from the flash.
 COLD=(--guard-boot --sram-noise --spr 8840=ffedffff,8844=fffffff7,8848=ffffffff)
 BENCH=(--te-ms 19.04 --timer3 --sensors --dvp --dvp-ms 83 --adc1 812 --paper-sensor present)
-KEYS=(--key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 7:PRINT:0.2 --key 9:SHUTTER:0.2 --key 12:BACK:0.3 --key 15:BACK:0.2 --key 15.6:DOWN:0.1 --key 16.1:SHUTTER:0.2
-    --key 18:SHUTTER:0.2 --key 21:SHUTTER:0.2 --key 22.5:BACK:0.2 --key 23.5:POWER:3.5 --seconds 29)
+KEYS=(--key 2.6:SHUTTER:0.2 --key 4.2:PRINT:0.2 --key 4.8:SHUTTER:0.2 --key 6.6:BACK:0.3 --key 7.8:POWER:2.4 --seconds 13)
 for run in cold ram; do
     [ $run = cold ] && start=(--flash emu-out/camera.bin "${COLD[@]}") || start=(../camera-app/build/camera.elf --spr 88e0=240) # no cable, as in the other
-    $EMU "${start[@]}" "${BENCH[@]}" "${KEYS[@]}" --sd emu-out/card-$run.img --shot 2.5:emu-out/$run-menu.png --shot 6:emu-out/$run-photo.png \
-        --shot 20.5:emu-out/$run-film.png > emu-out/$run.log 2>&1 < /dev/null || true &
+    $EMU "${start[@]}" "${BENCH[@]}" "${KEYS[@]}" --sd emu-out/card-$run.img --shot 2.5:emu-out/$run-menu.png --shot 4.1:emu-out/$run-live.png \
+        > emu-out/$run.log 2>&1 < /dev/null || true &
 done
 $EMU --flash emu-out/camera.bin "${COLD[@]}" "${BENCH[@]}" --sd emu-out/card-leave.img --usb emu-out/leave --usb-reader --usb-leave 4:vendor --seconds 6 \
     > emu-out/leave.log 2>&1 < /dev/null || true &
@@ -52,7 +52,7 @@ expect() {   # session, then what its log must say, in this order
     ! grep -E "RUST PANIC|no answer|refused" emu-out/"$session".log | sed "s/^/PROBLEM: $session: /" | grep . || return 0
     echo "$session: as expected"
 }
-app=('lens Front' 'PHO00001.JPG written' 'Stopped after Report { lines: [1-9]' 'MOV0000[0-9].AVI: [0-9]* frames' 'apx: power off' 'power-off sequence sent')
+app=('lens Front' 'PHO00001.JPG written' 'Stopped after Report { lines: [1-9]' 'apx: power off' 'power-off sequence sent')
 expect cold 'cold start: supplies were off, chip not set up, alarm not pending' "${app[@]}"
 expect ram "${app[@]}"
 ! grep 'cold start' emu-out/ram.log | sed 's/^/PROBLEM: ram: /' | grep . || true
@@ -68,6 +68,6 @@ expect alarm 'cold start: supplies were off, chip not set up, alarm pending'
 expect handed 'cold start: .*alarm pending'
 python3 tools/alarm.py emu-out/alarm.writes || true
 python3 check_call.py "$EMU" ../example/build/hello.elf emu-out/call || true
-for shot in menu photo film; do
+for shot in menu live; do
     cmp -s emu-out/cold-$shot.png emu-out/ram-$shot.png || echo "PROBLEM: $shot: another picture from a cold start than from RAM"
 done
