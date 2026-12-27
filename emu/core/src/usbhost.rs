@@ -478,7 +478,7 @@ impl<H: Host> Emu<H> {
         if u.wait < 10 && u.todo.len() == 4 {
             return;
         }
-        if u.todo.is_empty() && u.beside && u.reader.on && u.video_at.is_some_and(|at| self.now_ps() >= at) {
+        if u.todo.is_empty() && u.beside && (u.reader.on || !u.wants_reader) && u.video_at.is_some_and(|at| self.now_ps() >= at) {
             u.video_at = None;
             elog!(self, "usb host: opens the video");
             Self::usb_open_video(u);
@@ -995,8 +995,8 @@ impl<H: Host> Emu<H> {
                 Self::usb_scsi(u, at, &[0, 0, 0, 0, 0, 0], 0, None, What::Ready);
             }
         }
-        // with a disk that is read all the time, the video waits for its moment
-        if video && !(disk && u.wants_reader) {
+        // beside a disk the video waits for its moment, if it has one: a computer does not open a camera on finding it
+        if video && !disk {
             Self::usb_open_video(u);
             u.todo.push_back(Do::Unplug);
         }
