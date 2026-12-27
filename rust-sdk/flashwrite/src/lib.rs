@@ -16,7 +16,7 @@ use apx::{
     println,
 };
 use embedded_graphics::{
-    mono_font::{MonoTextStyle, ascii::FONT_6X10},
+    mono_font::{MonoTextStyle, ascii::FONT_9X18_BOLD},
     prelude::*,
     text::Text,
 };
@@ -28,6 +28,29 @@ pub const SIZE: usize = 0x20_0000;
 pub use guard::SETTINGS;
 /// Times a sector is tried before it is given up.
 pub const TRIES: u32 = 4;
+
+/// What the screen holds of the letters used, 9 x 18.
+const COLUMNS: usize = 35;
+const ROWS: usize = 13;
+
+/// A line cut between words into rows of [`COLUMNS`].
+struct Wrapped<'a>(&'a str);
+impl<'a> Iterator for Wrapped<'a> {
+    type Item = &'a str;
+    fn next(&mut self) -> Option<&'a str> {
+        if self.0.is_empty() {
+            return None;
+        }
+        let (row, rest) = if self.0.len() <= COLUMNS {
+            (self.0, "")
+        } else {
+            let at = self.0.as_bytes()[..=COLUMNS].iter().rposition(|&b| b == b' ').filter(|&at| at > 0).unwrap_or(COLUMNS);
+            self.0.split_at(at)
+        };
+        self.0 = rest.trim_start();
+        Some(row)
+    }
+}
 
 pub struct Screen {
     pub board: Board,
@@ -45,13 +68,14 @@ impl Screen {
     fn draw(&mut self) {
         let frame = &mut self.board.frame;
         let _ = frame.clear(Idx(0));
-        for (i, line) in self.lines.iter().enumerate() {
-            let _ = Text::new(line, Point::new(4, 9 + 10 * i as i32), MonoTextStyle::new(&FONT_6X10, Idx(1))).draw(frame);
+        let rows: Vec<&str> = self.lines.iter().flat_map(|line| Wrapped(line)).collect();
+        for (i, row) in rows[rows.len().saturating_sub(ROWS)..].iter().enumerate() {
+            let _ = Text::new(row, Point::new(3, 14 + 18 * i as i32), MonoTextStyle::new(&FONT_9X18_BOLD, Idx(1))).draw(frame);
         }
         self.board.display.present(&self.board.frame);
         apx::service();
     }
-    /// A line on the screen and in the log: at most 52 characters are seen.
+    /// A line on the screen and in the log: a long one takes several rows, and the last 13 rows are seen.
     pub fn say(&mut self, line: impl Into<String>) {
         let line = line.into();
         println!("FW {line}");

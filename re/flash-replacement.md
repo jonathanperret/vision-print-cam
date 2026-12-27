@@ -167,7 +167,10 @@ at a set time after the power-on, whatever was loaded. `clock::start` wrote `721
 `721` straight after the bootstrap's own writes of `700` and `701`: **bit 5 does not follow what is written, it is the chip's** (M). That it comes up late after a power-on is **inferred**: no program has looked at it
 then. The counter counts at the right rate without it (the ring of the installed starter fills in the 0.73 s it should). `clock::start` now takes `701` as well. The emulator holds the bit back for 0.48 s after a
 power-on, a length chosen to fit the film: the installed starter then lights the screen 0.25 s later than the new one. Clearing bit 24 of `0x8848` for a second does not stop the crystal, so a cold one
-cannot be had from the RAM; the proof is the next start from the flash with the new starter.
+cannot be had from the RAM.
+**Confirmed from the flash, 2026-12-27**, layout 3 installed (application `1a58fe3dc234309b`, installer `2ad3974ba6bfed9f`, written in 19.4 s, the starter kept as `installed/flashboot-layout3.elf`): at the first
+power-on the starter found the control at `701`, bit 5 still 0, with the count at 9860 (300 ms). Filmed, four starts: light on for 0.313 to 0.322 s, screen 0.242 to 0.250 s later; from the light to the screen
+0.564 s, where it was 0.76 to 0.78 s. POWER let go 0.08 to 0.32 s after the light came on, four times: the camera went off and showed nothing.
 
 ### The settings in the flash
 

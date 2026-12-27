@@ -27,7 +27,7 @@ The counter goes from 0 up to the period, then starts again. The period register
 `TMR0_CNT` (`0x9804`), 14 bits (`& 3fff`), 32768 steps a second: it turns over **every half second**, so a program must look at it at least that often to count longer times. Subtract modulo 16384.
 
 **To start it**: clear bit 10 of `CLK_GAT0` (`0x8840`), set bit 24 of `CLK_CON0` (`0x8848`) (the oscillator), then control = `0x721` (or `0x700` then bit 0, as the ROM), period = `3fff`. **Do not wait for `0x721` to read back**: after a power-on bit 5 stays 0 for
-about half a second (I, from the length of a start), and the count is right without it (M). The oscillator runs when the count has moved; the ROM gives it 65535 looks to pass 32 (F).
+a few tenths of a second (M: still 0 some 0.3 s after the counter was started), and the count is right without it (M). The oscillator runs when the count has moved; the ROM gives it 65535 looks to pass 32 (F).
 
 ## A regular interrupt, or a stop watch
 
