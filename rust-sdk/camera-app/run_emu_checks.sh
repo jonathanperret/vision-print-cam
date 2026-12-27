@@ -1,13 +1,13 @@
 #!/bin/bash
 # The camera application in the emulator, in some thirty-five sessions at once. Host only: no USB, no camera. (The card as a disk all the time: run_live_checks.sh.)
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh        (SHARE=1/4: a quarter of them, tools/share.sh)
-#   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the other lens
+#   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the torch, the other lens
 #           (all the prints here are stopped with BACK after a few millimetres: one to its end, and the head too hot, are ../devices')
 #   plugged saver and power-off both at one minute, left alone with a computer on USB: dark, but on (off without one: armedoff)
 #   usb     the card as a disk of the emulator's computer: read, written, ejected; back to the menu
 #   hold    UP and DOWN held: the zoom to its end and one step back, the zoom's marks; a date set with held keys
 #   play    two photos, then Play back: the older one deleted after asking, the other printed
-#   video   a film recorded with sound, the exposure changed, then played back and deleted
+#   video   a film recorded with sound, the exposure changed, the torch lit meanwhile, then played back and deleted
 #   format  a card with a file on it formatted from the settings: asked first, the settings saved again
 #   webcam  pictures and sound to the emulator's computer, the other lens, BACK to the menu
 #   resume  a film paused and resumed: the speaker gets the film's samples and no others
@@ -50,7 +50,7 @@ EMU="$ROOT/emu/target/release/vpcemu build/camera.elf --timer3 --te-ms 16.7 --se
 QUICK="$EMU --skip 1.2:2.9"       # the menu is there at 0.7 s, the first key at 3
 
 VPCEMU_HEAD=emu-out/photo.head run photo $QUICK --paper-sensor present --sd emu-out/card.img --sd-out emu-out/card-after.img \
-    --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 4.6:SHUTTER:0.2 --key 5:UP:0.2 --key 7.5:SHUTTER:0.2 --key 9:PRINT:0.2 --key 12:SHUTTER:0.2 --key 14.5:BACK:0.3 --key 18:M:0.2 --key 21:BACK:0.2 --seconds 22 \
+    --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 4.6:SHUTTER:0.2 --key 5:UP:0.2 --key 7.5:SHUTTER:0.2 --key 9:PRINT:0.2 --key 12:SHUTTER:0.2 --key 14.5:BACK:0.3 --key 17.2:POWER:0.2 --key 18:M:0.2 --key 21:BACK:0.2 --seconds 22 \
     --shot 2.5:emu-out/menu.png --shot 5.5:emu-out/photo.png --shot 4.9:emu-out/saving.png --shot 8.2:emu-out/held.png --shot 14:emu-out/printing.png \
     --shot 20.5:emu-out/selfie.png --dump "$PAGE:30000:emu-out/page.raw" --paper emu-out/paper.png
 run nocard $QUICK --key 3:DOWN:0.1 --key 3.2:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.6:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4:SHUTTER:0.2 --key 5:DOWN:0.2 --key 6:SHUTTER:0.2 --key 7:DOWN:0.2 --key 8:SHUTTER:0.2 --key 9:BACK:0.2 \
@@ -70,7 +70,7 @@ run play $QUICK --paper-sensor present --sd emu-out/card-play.img --key 3:SHUTTE
     --key 18.5:BACK:0.3 --key 22:BACK:0.2 --seconds 22.5 --shot 10.5:emu-out/play.png --shot 12.7:emu-out/delete.png --shot 15.5:emu-out/deleted.png --shot 18:emu-out/play-printing.png
 cp emu-out/card.img emu-out/card-video.img
 run video $QUICK --dvp-ms 83 --sd emu-out/card-video.img --sd-out emu-out/card-video-after.img --key 3:DOWN:0.1 --key 3.5:SHUTTER:0.2 --key 6:UP:0.2 \
-    --key 9:SHUTTER:0.2 --key 13:SHUTTER:0.2 --key 13.7:BACK:0.2 --key 14.3:DOWN:0.2 --key 14.9:SHUTTER:0.2 --key 16.7:SHUTTER:0.2 \
+    --key 9:SHUTTER:0.2 --key 10:POWER:0.2 --key 13:SHUTTER:0.2 --key 13.7:BACK:0.2 --key 14.3:DOWN:0.2 --key 14.9:SHUTTER:0.2 --key 16.7:SHUTTER:0.2 \
     --key 21.3:M:0.2 --key 22:UP:0.2 --key 22.7:SHUTTER:0.2 --key 23.4:BACK:0.2 --seconds 24.6 --shot 5.5:emu-out/video.png --shot 6.5:emu-out/exposure.png \
     --shot 11.5:emu-out/recording.png --shot 16.2:emu-out/play-film.png --shot 18.2:emu-out/playing.png --shot 24.2:emu-out/menu4.png
 cp emu-out/card.img emu-out/card-webcam.img
@@ -201,11 +201,11 @@ expect() {   # session, then what its log must say, in this order
     echo "$session: as expected"
 }
 expect photo 'page photo' 'lens Front' 'PHO00001.JPG written' 'PHO00002.JPG written' 'zoom 1.1' 'PHO00003.JPG written' 'settings saved' \
-    'PHO00004.JPG written' 'Stopped after Report { lines: [1-9][0-9]*, fed: 80,' 'print Err(Stopped)' 'lens Selfie' 'page menu'
+    'PHO00004.JPG written' 'Stopped after Report { lines: [1-9][0-9]*, fed: 80,' 'print Err(Stopped)' 'torch on' 'lens Selfie' 'page menu' 'torch off'
 expect nocard 'card: NoCard' 'page settings' 'settings not saved' 'page photo' '1 photo(s) lost: NoCard' 'apx: power off' 'power-off sequence sent'
 
 expect play 'PHO00002.JPG written' 'page play back' 'play back: 2 files' 'PHO00001.JPG deleted' 'Stopped after Report { lines: [1-9]' 'page menu'
-expect video 'page video' 'recording MOV00001.AVI' 'MOV00001.AVI: [0-9]* frames' 'page play back' 'play back: 1 files' 'playing /VIDEO/MOV00001.AVI' 'played to' 'MOV00001.AVI deleted' 'page menu'
+expect video 'page video' 'recording MOV00001.AVI' 'torch on' 'MOV00001.AVI: [0-9]* frames' 'page play back' 'play back: 1 files' 'playing /VIDEO/MOV00001.AVI' 'played to' 'MOV00001.AVI deleted' 'page menu'
 expect home 'autostart: no APPS/autostart.elf' 'page applications' 'broken.elf not started: Damaged' 'starting demo.elf' 'back to the launcher' 'launcher: build'
 expect hidden 'page applications' ' 1 applications' '1 hidden applications shown' 'starting demo.hidden' 'VPC-DEMO: MENU' 'back to the launcher' 'camera: build' 'page applications' ' 1 applications'
 expect clock 'camera: page clock' 'camera: clock 2026-12-24 12:00' 'alarm: edit 07:00 on=0 days=0' 'alarm: next 2026-12-25 08:00, chip set: true'

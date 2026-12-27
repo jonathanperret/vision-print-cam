@@ -6,6 +6,7 @@ use crate::lang::Texts;
 use crate::photo::{Photography, card_trouble};
 use crate::settings::Settings;
 use crate::store::{self, Store};
+use crate::torch::Torch;
 use crate::ui::{self, Icon, Style};
 use crate::webcam;
 use alloc::{format, vec};
@@ -72,7 +73,7 @@ impl Video {
     }
 
     /// The band at the bottom: the exposure while it is being changed, else the key that starts or stops and the time.
-    fn label(&self, board: &mut Board, camera: &Camera, seconds: Option<u32>) {
+    fn label(&self, board: &mut Board, camera: &Camera, lit: bool, seconds: Option<u32>) {
         let frame = &mut board.frame;
         if self.exposure.showing() {
             return self.exposure.draw(frame, self.count.1, Idx(0), Idx(3));
@@ -83,6 +84,9 @@ impl Video {
         let seconds = seconds.unwrap_or(0);
         let time = format!("{:02}:{:02}", seconds / 60, seconds % 60);
         ui::text(frame, &SMALL, &time, 56, 4, Style::Title);
+        if lit {
+            ui::icon(frame, Icon::Torch, 110, 5, 1, Style::Title);
+        }
         if camera.lens() == apx::camera::Lens::Selfie {
             ui::icon(frame, Icon::Face, 298, 5, 1, Style::Text);
         }
@@ -92,7 +96,7 @@ impl Video {
     }
 
     /// The next live picture, if one has come.
-    pub fn preview(&mut self, board: &mut Board, camera: &mut Camera) {
+    pub fn preview(&mut self, board: &mut Board, camera: &mut Camera, lit: bool) {
         self.exposure.poll(camera);
         if self.message.is_some_and(|m| m.1.ms_since() > 2500) {
             self.message = None;
@@ -100,7 +104,7 @@ impl Video {
         let got = camera.poll_video().is_some();
         self.tick(got);
         if got {
-            self.label(board, camera, None);
+            self.label(board, camera, lit, None);
             if let Some(latest) = camera.latest() {
                 board.display.present_latest(&latest, false, Some(&board.frame));
             }
@@ -122,7 +126,8 @@ impl Video {
         // the computer's reads of the card wait: they cost pictures
         apx::livedisk::hold_reads(true);
         apx::usblink::busy_with(Some(apx::usblink::Handover::Filming));
-        let end = self.film(board, s, t, &card, store, photography.camera());
+        let (camera, torch) = photography.camera_and_torch();
+        let end = self.film(board, s, t, &card, store, camera, torch);
         if let Ok(Some(memory)) = card.write_behind(None) {
             store.memory_back(memory);
         }
@@ -138,7 +143,7 @@ impl Video {
         End::Stopped
     }
 
-    fn film(&mut self, board: &mut Board, s: &Settings, t: &'static Texts, card: &Card, store: &mut Store, camera: &mut Camera) -> End {
+    fn film(&mut self, board: &mut Board, s: &Settings, t: &'static Texts, card: &Card, store: &mut Store, camera: &mut Camera, torch: &mut Torch) -> End {
         let film = Film { width: PHOTO_WIDTH as u16, height: PHOTO_HEIGHT as u16, audio_rate: Some(RATE), max_ms: (s.looped > 0).then(|| s.looped as u32 * 60_000) };
         let mut samples = vec![0i16; 4096];
         let from = Instant::now();
@@ -175,6 +180,7 @@ impl Video {
                 apx::livedisk::serve(apx::livedisk::TURN / 2, true, false);
                 while let Some(e) = board.keys.next_event() {
                     self.exposure.event(&e, camera);
+                    torch.event(&e);
                     match e.key {
                         Key::Shutter | Key::Back if e.pressed => stop = true,
                         _ => {}
@@ -194,7 +200,7 @@ impl Video {
                     behind = card.behind().max(behind);
                     self.tick(true);
                     drop(frame);
-                    self.label(board, camera, Some(from.ms_since() / 1000));
+                    self.label(board, camera, torch.lit, Some(from.ms_since() / 1000));
                 } else {
                     self.tick(false);
                 }

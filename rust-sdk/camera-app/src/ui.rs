@@ -227,6 +227,7 @@ pub enum Icon {
     Play,
     Video,
     Webcam,
+    Torch,
 }
 
 /// 16 x 14 drawings, a bit a pixel, the left pixel in the highest bit.
@@ -258,6 +259,9 @@ const fn icon_rows(i: Icon) -> [u16; 14] {
         ],
         Icon::Face => [
             0x07e0, 0x1818, 0x2004, 0x4002, 0x4c32, 0x8c31, 0x8001, 0x8001, 0x9009, 0x4812, 0x47e2, 0x2004, 0x1818, 0x07e0,
+        ],
+        Icon::Torch => [
+            0x01e0, 0x03c0, 0x03c0, 0x0780, 0x0780, 0x0ff0, 0x0fe0, 0x01c0, 0x0180, 0x0380, 0x0300, 0x0600, 0x0400, 0x0000,
         ],
     }
 }
