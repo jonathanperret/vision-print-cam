@@ -23,7 +23,7 @@ programs() {    # SUITE: what it runs
         camera-live) echo camera demo ;;
         flashwrite) echo camera demo flashboot ;;
         cold) echo camera previewr hello ;;
-        sdk-examples) echo screen keys sound photo print files webcam webcam-disk ;;
+        sdk-examples) echo screen keys sound photo print files webcam webcam-disk faster ;;
         flashboot) echo flashboot demo ;;
         demo|devices|drive|windup|pagaille|pd1000) echo "${1%:*}" ;;
         launcher) echo launcher demo hello pd1000 devices doom ;;

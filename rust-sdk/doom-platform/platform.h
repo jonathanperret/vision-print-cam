@@ -12,6 +12,8 @@
 
 /* The log, the USB debug link, the keys and the screen (about 0.5 s; dark until the first picture). Once, first of all. */
 void platform_start(void);
+/* The CPU at 192 MHz in place of 144 until the program ends, however it ends. Before platform_start(). 0: it stays at 144. */
+int platform_faster(void);
 /* The watchdog, USB, the end of a picture's transfer, and the function given to platform_on_service. */
 void platform_service(void);
 /* `f` is called by every platform_service(), also by those inside platform_screen_send(). It must not call platform_service() itself. */

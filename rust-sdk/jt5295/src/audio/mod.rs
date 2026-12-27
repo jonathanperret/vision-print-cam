@@ -46,7 +46,8 @@ pub fn start() -> Result<(), NoAnswer> {
     service::on_stop(stop);
     spr::clear(0x4800, 1 << 6 | 1 << 18); // the interrupts of both stay masked
     spr::clear(0x8848, 0x300);
-    spr::update(0x884c, 0x0f00_0000, 0x0b00_0000);
+    // 24 MHz from twice the CPU's clock: 12, so b, at 144 MHz
+    spr::update(0x884c, 0x0f00_0000, (crate::clock::hz() / 12_000_000 - 1) << 24);
     spr::clear(0x8840, CLOCK_GATES);
     spr::set(0x886c, 0x0158_360f);
     spr::write(0x8870, 0x124);

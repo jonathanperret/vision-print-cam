@@ -639,7 +639,8 @@ impl<H: Host> Emu<H> {
         elog!(self, "one second after power-on the PMIC was not told to keep the camera on (register 40 = {:02x}, without 06): the camera would turn off when POWER is let go; it stays on here", self.pmic[0x40]);
     }
     /// The rate played: the table's for the code in the codec's register 0, times the CPU's clock / 144 MHz (docs/hardware/soc/audio.md: codes 2, 6
-    /// and 10 measured at 144 MHz and 0, 4, 6 and 8 at 96 MHz, on other cameras; the rule for other clocks and codes is **inferred**).
+    /// and 10 measured at 144 MHz and 0, 4, 6 and 8 at 96 MHz, on other cameras; the rule for other clocks and codes is **inferred**),
+    /// and through the divider of CLK_CON1 27:24, 12 as every program known sets it at 144 MHz (at 192 MHz with 16: 16000 a second again, camera).
     fn codec_rate(&mut self) -> u32 {
         let code = (self.codec[0] >> 4) & 15;
         let mut at_144 = CODEC_RATES[code as usize];
@@ -649,7 +650,11 @@ impl<H: Host> Emu<H> {
             }
             at_144 = 16000;
         }
-        ((at_144 as u64 * self.cpu_hz as u64 + 72_000_000) / 144_000_000).max(1) as u32
+        let divider = match self.sprv[0x884c] >> 24 & 15 {
+            0 => 12, // not set
+            n => n as u64 + 1,
+        };
+        ((at_144 as u64 * self.cpu_hz as u64 * 12 + 72_000_000 * divider) / (144_000_000 * divider)).max(1) as u32
     }
     /// After a change of the code or of the CPU's clock: what was due at the old rate goes out first, then the rate follows.
     pub(crate) fn audio_rate_changed(&mut self) {

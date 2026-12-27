@@ -93,6 +93,12 @@ mod voice;
 pub mod volume;
 #[cfg(feature = "sensor")]
 mod stock_tables;
+/// The CPU's own clock. (`clock` is the date and time.)
+pub mod cpu {
+    /// `faster()`, before [`crate::Board::init`]: 192 MHz in place of 144 until the program ends, however it ends. `hz()`: what it is now.
+    /// Not for a program that prints: the print head's and the motor's delays are loops counted for 144 MHz, a quarter shorter at 192.
+    pub use jt5295::clock::{faster, hz};
+}
 pub mod time;
 #[cfg(any(feature = "usbdisk", feature = "webcam"))]
 pub mod usb;

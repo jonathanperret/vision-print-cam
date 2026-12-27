@@ -209,7 +209,7 @@ fn mclk<const HZ: u32>() {
     pin_clear::<0x804c, 0x0400>(); // 0x0202f48c
     write(0x8848, read(0x8848) & !0x20); // 0x0202f498..a4
     write(0x884c, read(0x884c) & !0x1f00); // 0x0202f4ac..b4
-    write(0x884c, read(0x884c) | ((288_000_000 / HZ - 1) << 8)); // 0x0202f4b8..d4
+    write(0x884c, read(0x884c) | ((2 * jt5295::clock::hz() / HZ - 1) << 8)); // 0x0202f4b8..d4
 }
 
 /// Stock 0x0202f3a4: the DVP pins.
@@ -240,7 +240,7 @@ pub fn bus_setup(first_stop: &mut Phase, between: &mut dyn FnMut()) {
     pin_set::<0x804c, 0x8000>(); // 0x0202b5f4: PD15 input
     pin_set::<0x808c, 0xa000>(); // 0x0202b604: pull-up on
     pin_clear::<0x80cc, 0xa000>(); //              pull-down off
-    write(0x9090, 144_000_000 / (5 * 200_000) - 1); // 0x0202b608..20: 143
+    write(0x9090, jt5295::clock::hz() / (5 * 200_000) - 1); // 0x0202b608..20: 143
     write(0x9094, read(0x9094) | 0x80); // 0x0202b624..30
     let _ = bus_stop(first_stop); // 0x020332f0
     // Not stock: page 0, where the ID is. A program that used the sensor before this one leaves page 1 (`effect_none_id39`); whether the

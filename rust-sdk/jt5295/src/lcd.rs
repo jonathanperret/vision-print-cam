@@ -226,6 +226,12 @@ const COEFFICIENTS: [[u32; 8]; 5] = [
     [0x4000_0000, 0, 0x4000_0000, 0, 0x4000_0000, 0, 0x4000_0000, 0],
 ];
 
+/// The bus clock's divider: 11 at 144 MHz, and never a faster bus than that.
+const fn bus_divider(hz: u32) -> u32 {
+    (hz / 1_000_000 * 11).div_ceil(crate::clock::CPU_HZ / 1_000_000)
+}
+const _: () = assert!(bus_divider(crate::clock::CPU_HZ) == 11 && bus_divider(crate::clock::FASTER_HZ) == 15);
+
 fn engines_off() {
     fixed::write::<0xa800>(0);
     fixed::write::<0xc800>(0);
@@ -250,7 +256,8 @@ fn set_up() {
     fixed::write::<0xa808>(6);
     fixed::write::<0xa80c>(0x44);
     fixed::write::<0xa810>(0x0900_00ff);
-    fixed::write::<0x887c>((11 - 1) << 2); // the bus clock's divider, from the panel's record
+    // from the panel's record
+    fixed::write::<0x887c>((bus_divider(crate::clock::hz()) - 1) << 2);
     for register in (0xa814..=0xa838).step_by(4).chain([0xa860, 0xa864]) {
         spr::write(register, 0);
     }
@@ -549,7 +556,6 @@ mod starter {
     const SLOT: *mut u32 = core::ptr::without_provenance_mut(0x50);
     const LINE: u32 = 1 << 2;
     const RUN: u32 = 0x3809; // the CPU's clock / 128
-    const PER_SECOND: u32 = 144_000_000 / 128;
     /// What was in the vector and in the status register.
     static BEFORE: Global<Option<([u32; 4], u32)>> = Global::new(None);
 
@@ -610,7 +616,7 @@ mod starter {
         fixed::write::<0x9820>(0);
         fixed::write::<0x98b0>(0x20);
         fixed::write::<0x9824>(0);
-        fixed::write::<0x9828>((ticks.min(1000) * PER_SECOND >> 15).max(1));
+        fixed::write::<0x9828>((ticks.min(1000) * (crate::clock::hz() / 128) >> 15).max(1));
         fixed::write::<0x9820>(RUN);
     }
     /// True if it had not ended yet.

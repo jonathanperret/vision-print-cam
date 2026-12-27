@@ -7,11 +7,11 @@ Registers `SYS_04` (`0x8804`) to `SYS_DC` (`0x88dc`); one line for each in [regi
 | Source | Rate | Goes to | Known |
 |---|---|---|---|
 | Oscillator | 32768 Hz | timer 0, PLLs | M: `TMR0_CNT` (`0x9804`) counts at this rate; its precision was not measured |
-| PLL1 | 144 or 96 MHz | CPU, and most peripherals through their dividers | M |
+| PLL1 | 144 or 96 MHz; 192 works | CPU, and most peripherals through their dividers | M |
 | PLL2 | `PLL2_RATE` (`0x8864`) = `0bebc200` = 200,000,000, `PLL2_CON` (`0x8860`) = `0x1623` | the PSRAM? | F, I |
 | 288 MHz | 2 x 144 | sensor clock (`CLK_CON1` (`0x884c`) 12:8) | F |
 
-PLL1's rate register holds twice its frequency in Hz: `112a8800` = 288,000,000 for 144 MHz, `0b71b000` = 192,000,000 for 96 MHz. By the same rule PLL2 runs at 100 MHz (I). Other values were not tried.
+PLL1's rate register holds twice its frequency in Hz: `112a8800` = 288,000,000 for 144 MHz, `0b71b000` = 192,000,000 for 96 MHz. By the same rule PLL2 runs at 100 MHz (I). Other values of PLL1: next section. PLL2 at more than 100 MHz: a program that raised it in steps, 108, 116, 125, 133, while running from the PSRAM crashed at one of them (M; which one, and whether the rate or the change itself did it, is not known).
 
 ### PLL1, the CPU's clock
 
@@ -19,7 +19,10 @@ PLL1's rate register holds twice its frequency in Hz: `112a8800` = 288,000,000 f
 |---|---|---|---|
 | 144 MHz | `112a8800` | `0x1123` | M |
 | 96 MHz | `0b71b000` | `0x1623` | M: the BootROM's USB loader sets it |
+| 192 MHz | `16e36000` | `0x1123` | M: beyond what the cameras as sold use |
 | 144 MHz without the 32768 Hz oscillator, from one in the PMIC | `0x04650000` | `0x1163` | F, I: not seen in use |
+
+**Faster than 144 MHz** (M, one camera). At 192 MHz a loop in the instruction cache ran 1.333 times as fast as at 144, against the 32768 Hz counter; screen, sound, card, keys and USB worked with their dividers set for it, for some minutes. With `PLL1_RATE` for 208 to 288 MHz and the same `PLL1_CON`, a program drew the right picture for half a second at each, but above 224 it went no faster; what the clock then was is not known. A program that waits for the PSRAM gains less: about 16% at 192 MHz for a game's picture. After a watchdog restart from 192 MHz the camera started as usual.
 
 **From a reset** the CPU is not on a PLL: bits 1:0 of `CLK_CON0` (`0x8848`) are clear. The order that sets PLL1 and PLL2 and moves the CPU to PLL1, with the waits, is in [ram.md](ram.md#before-it-clocks),
 since it must come before the PSRAM is started (F).
@@ -130,7 +133,7 @@ Run in an emulator of this camera only: the two registers held what was written,
 | Screen bus | `CLK_LCDDIV` (`0x887c`) | (n − 1) << 2; 11 is this camera's, 8 works too | F M |
 | Timers 1 to 3 | period, [timers.md](timers.md#a-regular-interrupt-or-a-stop-watch) | CPU clock / 128 / f − 1: for 1 kHz, 1124 at 144 MHz, 749 at 96 MHz | M F |
 | Sensor | `CLK_CON1` (`0x884c`) 12:8 | 288 MHz / f − 1, with the CPU at 144 MHz; toggle bit 26 of `CLK_CON2` (`0x8850`), clear bit 5 of `CLK_CON0` (`0x8848`) | F M |
-| Sound | `CLK_CON1` 27:24 = `b`, `CLK_CON0` 9:8 = 0 | | F M |
+| Sound | `CLK_CON1` 27:24, `CLK_CON0` 9:8 = 0 | 2 x CPU clock / 24 MHz − 1: `b` at 144 MHz, `f` at 192 MHz | F M |
 
 No pin was looked at with an instrument: the rates are the code's arithmetic, but for the CPU's, sound's and those that a working device confirms.
 

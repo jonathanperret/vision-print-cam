@@ -33,7 +33,7 @@ pub fn init() {
         u.saved = [spr::read(0x9080), spr::read(0x9084)];
         spr::clear(0x8340, 31 << 5);
         spr::write(0x9080, 0);
-        spr::write(0x9084, (clock::CPU_HZ + 57_600) / 115_200 - 1);
+        spr::write(0x9084, (clock::hz() + 57_600) / 115_200 - 1);
         spr::write(0x908c, 0x30);
         spr::write(0x9080, 0x10);
         (u.head, u.tail, u.sending, u.on) = (0, 0, None, true);

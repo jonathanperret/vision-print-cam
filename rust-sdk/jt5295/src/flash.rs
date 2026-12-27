@@ -29,11 +29,20 @@ const DMA: u32 = 0x900c;
 const START: u32 = 0x9244;
 const DONE: u32 = 0x9248;
 const DATA: u32 = 0x9250;
-/// The clock is 36 MHz / (this + 1), with the CPU at 144 MHz.
+/// The clock is a quarter of the CPU's / (this + 1): 36 MHz / (this + 1) at 144 MHz.
 const DIVIDER: u32 = 0x924c;
-const SLOW: u32 = 5;
+/// 6 MHz
+const SLOW: u32 = 6_000_000;
 /// 18 MHz: every byte right on a camera with chip 0x5e4015; with 0 nearly every one was wrong (docs/hardware/soc/spi-flash.md).
-const FAST: u32 = 1;
+const FAST: u32 = 18_000_000;
+/// For this rate or the next below.
+const fn divider_at(cpu: u32, hz: u32) -> u32 {
+    (cpu / 4).div_ceil(hz) - 1
+}
+const _: () = assert!(divider_at(crate::clock::CPU_HZ, SLOW) == 5 && divider_at(crate::clock::CPU_HZ, FAST) == 1);
+fn divider(hz: u32) -> u32 {
+    divider_at(crate::clock::hz(), hz)
+}
 const RECEIVE: u32 = 0x80;
 const DESELECT: u32 = 0x4000;
 /// The most in one command, so that the rest of the program is served in between: 5.5 ms.
@@ -56,7 +65,7 @@ fn set_up() {
     }
     spr::write(START, 0x03ff_0000);
     spr::write(DONE, 0);
-    spr::write(DIVIDER, SLOW);
+    spr::write(DIVIDER, divider(SLOW));
     for register in [DATA, 0x9254, 0x9258, 0x925c] {
         spr::write(register, 0);
     }
@@ -185,7 +194,7 @@ impl Flash {
     }
     /// Three times as fast, or as the stock firmware again.
     pub fn fast(&mut self, on: bool) {
-        spr::write(DIVIDER, if on { FAST } else { SLOW });
+        spr::write(DIVIDER, divider(if on { FAST } else { SLOW }));
     }
     /// Asks for the bytes from `address` on, whole cache lines, which arrive by themselves: 1.8 ms for 4 KB when [`fast`](Self::fast). Nothing else
     /// may be asked of the flash before [`arrived`](Self::arrived) has said so.

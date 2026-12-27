@@ -367,6 +367,7 @@ fn info(to: &mut Text) -> fmt::Result {
         option_env!("APX_BUILD_ID").unwrap_or("development"),
         match clock::pll() {
             clock::Pll::Mhz144 => 144_000_000,
+            clock::Pll::Mhz192 => clock::FASTER_HZ,
             clock::Pll::Mhz96 => 96_000_000,
             clock::Pll::Other => 0,
         },

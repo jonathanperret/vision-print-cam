@@ -17,7 +17,7 @@ They are behind `CODEC_CMD` (`0x915c`): write number << 24, with bit 30 and the 
 
 Rates, field 7:4 of register 0 (F): 0 48000, 1 44100, 2 32000, 4 24000, 5 22050, 6 16000, 8 12000, 9 11025, 10 8000. Those of 2, 6 and 10 were measured (O) with the CPU at 144 MHz.
 
-**The rates follow the CPU's clock**: at 96 MHz, where a program started over USB runs, each code gives two thirds of its rate. Measured on another camera at 96 MHz (O): code 6 played about 10667 samples a second in place of 16000, and codes 8, 4 and 0 gave 8003, 16006 and 32012, so those three stand for 8, 16 and 32 kHz there. Rate = the table's x CPU clock / 144 MHz fits both clocks (I: the cause was not looked into, and no other clock was tried). Not checked on this camera at 96 MHz.
+**The rates follow the CPU's clock**: at 96 MHz, where a program started over USB runs, each code gives two thirds of its rate. Measured on another camera at 96 MHz (O): code 6 played about 10667 samples a second in place of 16000, and codes 8, 4 and 0 gave 8003, 16006 and 32012, so those three stand for 8, 16 and 32 kHz there. Rate = the table's x CPU clock / 144 MHz fits both clocks (I). At 192 MHz with `CLK_CON1` (`0x884c`) 27:24 = `f` in place of `b`, code 6 gave 16000 a second (M): the field divides twice the CPU's clock, by itself + 1. Not checked on this camera at 96 MHz.
 
 ## Start
 
