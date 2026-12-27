@@ -3,7 +3,7 @@
 #   (cd ../../emu && cargo build --release -p vpcemu) && cargo vpc build camera && ./run_cold_checks.sh
 #   cold   the camera application from a flash image: the menu, the live picture, a photo saved and printed for a few millimetres, off with POWER. So each device
 #          that src/cold.rs sets up is used once; no film: it adds the microphone's own registers only. The on-chip RAM and the RAM hold noise,
-#          the clock gates are closed.
+#          the clock gates are closed. The print head's strobe, then its supply, must be held low before all else (tools/pins.py)
 #   ram    the same from RAM, as after the stock firmware: the same pictures on the screen, and no set-up
 #   alarm  switched on by the clock's alarm, no key held: the PMIC is told to keep the camera on within a millisecond, the alarm is
 #          noticed, and its settings are still there
@@ -30,7 +30,7 @@ COLD=(--guard-boot --sram-noise --spr 8840=ffedffff,8844=fffffff7,8848=ffffffff)
 BENCH=(--te-ms 19.04 --timer3 --sensors --dvp --dvp-ms 83 --adc1 812 --paper-sensor present)
 KEYS=(--key 2.6:SHUTTER:0.2 --key 4.2:PRINT:0.2 --key 4.8:SHUTTER:0.2 --key 6.6:BACK:0.3 --key 7.8:POWER:2.4 --seconds 13)
 for run in cold ram; do
-    [ $run = cold ] && start=(--flash emu-out/camera.bin "${COLD[@]}") || start=(../camera-app/build/camera.elf --spr 88e0=240) # no cable, as in the other
+    [ $run = cold ] && start=(--flash emu-out/camera.bin "${COLD[@]}" --wtrace emu-out/cold.writes) || start=(../camera-app/build/camera.elf --spr 88e0=240) # no cable, as in the other
     $EMU "${start[@]}" "${BENCH[@]}" "${KEYS[@]}" --sd emu-out/card-$run.img --shot 2.5:emu-out/$run-menu.png --shot 4.1:emu-out/$run-live.png \
         > emu-out/$run.log 2>&1 < /dev/null || true &
 done
@@ -66,6 +66,7 @@ else echo 'leave: as expected'; fi
 expect early 'cold start' '[1-9][0-9]* frames sent'
 expect alarm 'cold start: supplies were off, chip not set up, alarm pending'
 expect handed 'cold start: .*alarm pending'
+python3 tools/pins.py emu-out/cold.writes || echo 'PROBLEM: pins: no check'
 python3 tools/alarm.py emu-out/alarm.writes || true
 python3 check_call.py "$EMU" ../example/build/hello.elf emu-out/call || true
 for shot in menu live; do
