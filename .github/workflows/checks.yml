@@ -43,6 +43,13 @@ jobs:
 
       - uses: ./.github/actions/tools
 
+      # The programs that an earlier run built, if nothing they are made from has changed. By hand, all are built from nothing.
+      - uses: ./.github/actions/programs
+        id: programs
+        if: github.event_name != 'workflow_dispatch'
+        with:
+          name: ${{ strategy.job-index }}
+
       - run: python3 -m pip install -q --break-system-packages pillow
 
       # A suite that passed with exactly the same programs, emulator and scripts is not run again: tools/passed.py. By hand, all are.
@@ -62,6 +69,19 @@ jobs:
               python3 tools/registers.py      # the registers' names: the source, the list, and what is written from the source
           fi
           tools/checks.sh --build $SUITES     # they run what is built here, not images/demo.elf
+
+      - name: What of the build is kept
+        if: (success() || failure()) && steps.programs.outputs.key && steps.programs.outputs.hit != 'true'
+        run: tools/kept_builds.py keep
+
+      - uses: actions/cache/save@v6
+        if: (success() || failure()) && steps.programs.outputs.key && steps.programs.outputs.hit != 'true'
+        with:
+          path: |
+            rust-sdk/target
+            rust-sdk/*/build
+            doom/image/build
+          key: ${{ steps.programs.outputs.key }}
 
       - uses: actions/upload-artifact@v7
         if: always()

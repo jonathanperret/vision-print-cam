@@ -1,0 +1,40 @@
+# What an earlier run built of the programs, so that Cargo and Make build only what has changed: tools/kept_builds.py says how. After the action `tools`.
+# From this branch's last run on the same machine of the six, else from main, where pages.yml builds everything from nothing and keeps it as `all`.
+# The step that keeps it is the workflow's own, at its end: it saves under `key`, unless `hit`.
+name: Programs
+description: The programs' builds of an earlier run
+inputs:
+  name:
+    description: Which programs, the machine's number or `all`
+    required: true
+  use:
+    description: 'false: only the key, and whether there is a build of it; everything is built from nothing'
+    default: 'true'
+outputs:
+  key:
+    value: programs-${{ runner.os }}-${{ runner.arch }}-${{ steps.sums.outputs.compiler }}-${{ inputs.name }}-${{ steps.sums.outputs.sources }}
+  hit:
+    value: ${{ steps.kept.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - id: sums
+      shell: bash
+      run: tools/kept_builds.py key >> "$GITHUB_OUTPUT"
+
+    - id: kept
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          rust-sdk/target
+          rust-sdk/*/build
+          doom/image/build
+        key: programs-${{ runner.os }}-${{ runner.arch }}-${{ steps.sums.outputs.compiler }}-${{ inputs.name }}-${{ steps.sums.outputs.sources }}
+        restore-keys: |
+          programs-${{ runner.os }}-${{ runner.arch }}-${{ steps.sums.outputs.compiler }}-${{ inputs.name }}-
+          programs-${{ runner.os }}-${{ runner.arch }}-${{ steps.sums.outputs.compiler }}-all-
+        lookup-only: ${{ inputs.use != 'true' }}
+
+    - if: inputs.use == 'true'
+      shell: bash
+      run: tools/kept_builds.py old

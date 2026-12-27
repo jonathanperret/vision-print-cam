@@ -50,10 +50,30 @@ jobs:
       # with checks.yml's caches, and for them
       - uses: ./.github/actions/tools
 
+      # what is published is built from nothing, and kept for the checks of the branches
+      - uses: ./.github/actions/programs
+        id: programs
+        with:
+          name: all
+          use: false
+
       - name: Build the programs
         run: |
           cargo vpc build
           make -C doom/image
+
+      - name: What of the build is kept
+        if: steps.programs.outputs.hit != 'true'
+        run: tools/kept_builds.py keep
+
+      - uses: actions/cache/save@v6
+        if: steps.programs.outputs.hit != 'true'
+        with:
+          path: |
+            rust-sdk/target
+            rust-sdk/*/build
+            doom/image/build
+          key: ${{ steps.programs.outputs.key }}
 
       - name: Build the WebAssembly module and copy the programs
         run: |
