@@ -120,3 +120,10 @@ The lines as they were until 2026-12-26:
 
 - **The program never writes the flash:** `apx` does not declare the erase and program functions. The SDK's drivers do answer commands of the USB
     debug link to erase and program the flash, write raw sectors and format the card, if a computer sends them.
+
+## 2026-12-27: `jt5295/examples` gives way to `rust-sdk/examples`
+
+The eight programs of `jt5295/examples` (audio, board, card, hello, lcd, sd, usb, webcam) were written to try each driver while the library was being made. They included files of `apx` with
+stand-ins for the rest, nothing built them, and three no longer built (audio, board, usb). In their place: seven short programs on `apx` alone, one for each thing it does, built and started
+by the checks. What the old ones tested and nothing else did is in `devices/src/drivers.rs`: the memory routines, the screen's driver, the speaker's blocks, the card's sectors at random.
+Not kept: the flash, clock, battery and key read-outs of `board`, the disk in RAM of `usb`, and the test pictures of `webcam`. The old ones: `git checkout a318e0b5 -- rust-sdk/jt5295/examples`.

@@ -30,7 +30,7 @@ Read only what your task needs. The first three need nothing more of this reposi
 |---|---|
 | Write code for the hardware, from its description | The hardware reference, [docs/hardware](docs/hardware/README.md): chip, registers, board, pins, each fact with how it is known. `soc/programs.md` there builds and loads a first program |
 | Run a program without a camera | The emulator: [emu/README.md](emu/README.md). `vpcemu FILE.elf`; `images/demo.elf` is ready built |
-| Write a program in Rust with our library | [tools/vpc/README.md](tools/vpc/README.md) (`cargo vpc` builds, checks and launches); copy `rust-sdk/example`; the library is `rust-sdk/apx` |
+| Write a program in Rust with our library | [tools/vpc/README.md](tools/vpc/README.md) (`cargo vpc` builds, checks and launches); start from one of [rust-sdk/examples](rust-sdk/examples/README.md); the library is `rust-sdk/apx` |
 | Launch, test or install on the real camera | [docs/agents/camera.md](docs/agents/camera.md) |
 | Change the SDK, a program of ours, the emulator or the tools | [docs/agents/code.md](docs/agents/code.md) |
 | Analyse the hardware or the stock firmware; change the reference or the emulator's model | [docs/agents/research.md](docs/agents/research.md) |

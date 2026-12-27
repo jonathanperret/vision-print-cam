@@ -285,6 +285,7 @@ impl Jpeg {
     }
 
     /// The buffer the hardware takes a file from, for a caller that reads the file itself ([`Self::decode_loaded`]).
+    #[cfg(feature = "avi")]
     pub(crate) fn input(&mut self) -> &mut [u8] {
         &mut self.input[..]
     }
@@ -400,6 +401,7 @@ impl Jpeg {
 
     /// Decodes a file already in [`Self::input`] to NV21 of exactly `width` x `height` (no larger than the picture, hardware only):
     /// the video player's path.
+    #[cfg(feature = "avi")]
     pub(crate) fn decode_loaded(&mut self, len: usize, picture: &mut Picture, rect: Rect) -> Result<(), JpegError> {
         let mut source: &[u8] = &self.input[..len];
         let h = parse::header(&mut source, 0, len as u64)?;

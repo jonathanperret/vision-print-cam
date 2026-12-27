@@ -1,8 +1,8 @@
 #!/bin/bash
 # Runs check suites of our programs in the emulator, by name or all, and says which failed. The whole lot is meant for GitHub
 # (.github/workflows/checks.yml). Host only, nothing talks to a camera.
-#   tools/checks.sh [--build] [NAME...]      demo devices camera-app camera-live drive windup pagaille launcher pd1000 cold flashboot flashwrite wasm browser examples
-# `examples`: the assembler examples of docs/hardware (tools/examples.py); it needs no program of ours built.
+#   tools/checks.sh [--build] [NAME...]      demo devices camera-app camera-live drive windup pagaille launcher pd1000 cold flashboot flashwrite sdk-examples wasm browser examples
+# `sdk-examples`: the library's (rust-sdk/examples). `examples`: the assembler examples of docs/hardware (tools/examples.py); it needs no program of ours built.
 # camera-app, camera-live, launcher and flashwrite can be shared between machines: camera-app:2/4 is the second of four shares (tools/share.sh).
 # All at once: the emulator waits for nothing, so more suites only take turns at the processor. (Not `browser`, which comes last.)
 # --build: builds what these suites run first, the emulator included; each starts as soon as its own programs are there, in the order given. Needs besides: python3 with pillow. Output: checks-out/NAME.txt
@@ -14,13 +14,14 @@ EXPECTED='problems: none'
 # (Not the stock firmware's own start-up sound, which it does alone too: seen from its routine at 0x02035348, at 02113aa. to 02113c0.)
 bad=0
 build=; [ "${1:-}" != --build ] || { build=1; shift; }
-[ $# -gt 0 ] || set -- demo devices camera-app camera-live drive windup pagaille launcher pd1000 cold flashboot flashwrite wasm browser examples
+[ $# -gt 0 ] || set -- demo devices camera-app camera-live drive windup pagaille launcher pd1000 cold flashboot flashwrite sdk-examples wasm browser examples
 programs() {    # SUITE: what it runs
     case ${1%:*} in
         camera-app) echo camera demo launcher hello flashboot ;;
         camera-live) echo camera demo ;;
         flashwrite) echo camera demo flashboot ;;
         cold) echo camera previewr hello ;;
+        sdk-examples) echo screen keys sound photo print files webcam ;;
         flashboot) echo flashboot demo ;;
         demo|devices|drive|windup|pagaille|pd1000) echo "${1%:*}" ;;
         launcher) echo launcher demo hello pd1000 devices doom ;;
@@ -54,6 +55,7 @@ suite() {       # one; its result is the status
         demo) dir=rust-sdk/demo run="./run-emu.sh panic" ;;
         cold) dir=rust-sdk/jt5295 run=./run_cold_checks.sh ;;
         devices|camera-app|drive|windup|pagaille|launcher|pd1000|flashboot|flashwrite) dir=rust-sdk/$name run=./run_emu_checks.sh ;;
+        sdk-examples) dir=rust-sdk/examples run=./run_emu_checks.sh ;;
         camera-live) dir=rust-sdk/camera-app run=./run_live_checks.sh ;;
         wasm) dir=emu run="node tools/program-check.mjs" ;;
         examples) dir=emu run="python3 ../tools/examples.py" ;;

@@ -43,4 +43,5 @@ the launcher. The build ID is a checksum of the program itself: the same sources
 
 `rust-sdk/` builds for the camera, so tests for this computer are started from the repository's folder.
 
-A new program: copy [rust-sdk/example](../../rust-sdk/example), whose name is given by `[[bin]]` in `Cargo.toml`.
+A new program: start from one of [rust-sdk/examples](../../rust-sdk/examples), short programs for the screen, the keys, sound, photos, printing, files and the webcam; or from
+[rust-sdk/example](../../rust-sdk/example), on the drivers alone. A program's name is given by `[[bin]]` in `Cargo.toml`.

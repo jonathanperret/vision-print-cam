@@ -1,5 +1,5 @@
 #!/bin/bash
-# Uses the devices image in the emulator as a person would, in several sessions at once; then the media test program; about a minute. Host only: no real USB, no camera.
+# Uses the devices image in the emulator as a person would, in several sessions at once; then the test programs media and drivers; about a minute. Host only: no real USB, no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   camera    from pins the stock firmware has not set up, as in a start from the flash: card listed, a photo saved with each lens, paper fed,
 #             a photo printed until the paper runs out, power off
@@ -10,6 +10,8 @@
 #   media     build/media.elf (src/media.rs): every test JPEG decoded to the screen and the page and compared with
 #             Pillow (tools/check_media.py), AVI files played, photos encoded, one printed, sound recorded, a film of two pieces recorded and
 #             played; in a session of its own a film on a nearly full card
+#   drivers   build/drivers.elf (src/drivers.rs): memory routines, screen, speaker, and the card's sectors read and written at random, on a card taken out at
+#             the end, and on one that is old, slow and fails a transfer in 50 (tools/check_drivers.py)
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/. A new case goes into one of the sessions.
 set -eu
 cd "$(dirname "$0")"
@@ -42,7 +44,10 @@ $EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 4:BACK:0.2 --key 6:
 cp emu-out/card.img emu-out/card-webcam-leave.img
 $EMU --sd emu-out/card-webcam-leave.img --usb emu-out/webcam-leave --usb-reader --usb-leave 7:vendor \
     --key 4:BACK:0.2 --key 6:PRINT:0.2 --seconds 11 > emu-out/webcam-leave.log 2>&1 || true &
-$ROOT/tools/vpc/target/release/vpc build media > emu-out/media-make.txt 2>&1 || { echo "PROBLEM: media does not build"; tail -20 emu-out/media-make.txt; }
+$ROOT/tools/vpc/target/release/vpc build media drivers > emu-out/media-make.txt 2>&1 || { echo "PROBLEM: media or drivers does not build"; tail -20 emu-out/media-make.txt; }
+DRIVERS_EMU="$ROOT/emu/target/release/vpcemu build/drivers.elf --te-ms 16.7 --seconds 20 --sd emu-out/card.img"
+$DRIVERS_EMU --sd-out emu-out/drivers-after.img --sd-eject 6.8 --wav emu-out/drivers.wav > emu-out/drivers.log 2>&1 || true &
+$DRIVERS_EMU --sd-out emu-out/drivers-bad-after.img --sd-old 1 --sd-busy 300 --sd-fail 50 > emu-out/drivers-bad.log 2>&1 || true &
 MEDIA_EMU="$ROOT/emu/target/release/vpcemu build/media.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812"
 python3 $ROOT/emu/tools/mkfat32.py emu-out/media.img $(python3 tools/check_media.py make emu-out) > /dev/null
 $MEDIA_EMU -v --dvp-ms 83 --paper-sensor out:39.5 --sd emu-out/media.img --sd-out emu-out/media-after.img --key 3:BACK:0.2 --key 31:SHUTTER:0.2 --key 35:UP:0.2 \
@@ -83,4 +88,8 @@ grep "^problems" emu-out/camera.head.txt || echo "PROBLEM: no head check"
 python3 ../apx/tools/photo_tools.py model emu-out/busy.pgm emu-out/photo-model.raw > /dev/null
 python3 ../apx/tools/photo_tools.py compare emu-out/photo-page.raw emu-out/photo-model.raw | sed 's/ 0 differ/ same/; s/^.* differ$/PROBLEMS: &/'
 python3 tools/check_cards.py
+expect drivers 'memory good' 'screen good: 6 pictures, 0 timeouts' 'speaker good' 'card good' 'taken out: Io, 0 sectors; then Err(NoCard), Err(NoCard), Err(NoCard)' \
+    'file left open: Err(NoCard)' 'drivers: done' 'jumped to the BootROM loader'
+expect drivers-bad 'not written: ' 'ready again' 'card good' 'file left open: Ok' 'drivers: done' 'jumped to the BootROM loader'
+python3 tools/check_drivers.py || echo "PROBLEM: drivers"
 python3 tools/check_media.py results emu-out || echo "PROBLEM: media"

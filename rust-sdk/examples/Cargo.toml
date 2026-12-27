@@ -1,0 +1,55 @@
+[package]
+name = "vpc-examples"
+version = "0.1.0"
+edition = "2024"
+description = "One short program for each thing the apx library does, for the Vision Print Camera 211646"
+publish = false
+
+[[bin]]
+name = "screen"
+path = "src/screen.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "keys"
+path = "src/keys.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "sound"
+path = "src/sound.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "photo"
+path = "src/photo.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "print"
+path = "src/print.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "files"
+path = "src/files.rs"
+test = false
+bench = false
+
+[[bin]]
+name = "webcam"
+path = "src/webcam.rs"
+test = false
+bench = false
+
+[dependencies]
+# All that the seven use; each says in its first lines what it needs of it.
+apx = { path = "../apx", features = ["card", "camera", "jpeg", "mic", "printer", "webcam"] }
+embedded-graphics = "0.8"
+
+[workspace]

@@ -52,24 +52,6 @@ impl Image {
     pub fn copy(&self) -> Image {
         Image { sectors: self.sectors, pages: self.pages.clone(), ..Image::default() }
     }
-    pub fn save(&self, path: &std::path::Path) {
-        use std::os::unix::fs::FileExt;
-        let f = std::fs::File::create(path).unwrap();
-        f.set_len(self.sectors as u64 * 512).unwrap();
-        for (n, p) in &self.pages {
-            let at = *n as u64 * 65536;
-            let len = 65536.min(self.sectors as u64 * 512 - at) as usize;
-            f.write_all_at(&p[..len], at).unwrap();
-        }
-    }
-    pub fn load(path: &std::path::Path) -> Image {
-        let b = std::fs::read(path).unwrap();
-        let mut i = Image { sectors: (b.len() / 512) as u32, ..Image::default() };
-        for (n, s) in b.chunks_exact(512).enumerate() {
-            i.set(n as u32, s);
-        }
-        i
-    }
 }
 #[derive(Clone)]
 pub struct Ram(pub Rc<RefCell<Image>>);

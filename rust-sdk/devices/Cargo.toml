@@ -17,6 +17,12 @@ path = "src/media.rs"
 test = false
 bench = false
 
+[[bin]]
+name = "drivers"
+path = "src/drivers.rs"
+test = false
+bench = false
+
 [dependencies]
 apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "flash", "card", "camera", "printer", "usbdisk", "webcam", "jpeg", "mic", "avi"] }
 embedded-graphics = "0.8"

@@ -46,6 +46,11 @@ It decodes the files of the card's `/IN` and writes what it made into `/OUT`.
 
 A file of `/IN` whose name ends in `.AVI` is played when UP or DOWN comes to it.
 
+## The drivers' test program
+
+`build/drivers.elf`, from [src/drivers.rs](src/drivers.rs), tries the drivers of `jt5295` harder than a program does, without a key: the memory routines, the screen, the speaker, and the card's
+sectors, read and written at random. It overwrites the card's last 512 sectors: it is for the emulator.
+
 ## Using the modules
 
 ```toml
@@ -89,7 +94,7 @@ What the modules enforce, so that programs need not know:
 ## Build and check
 
 ```sh
-cargo build               # build/devices.elf and, with the symbols, build/devices-linked.elf; build/media.elf
+cargo build               # build/devices.elf and, with the symbols, build/devices-linked.elf; build/media.elf; build/drivers.elf
 ./run_emu_checks.sh       # after that: it needs devices-linked.elf, which is not in Git; about a minute; reports in emu-out/
 ```
 
