@@ -123,6 +123,7 @@ pub fn reboot() {
     if stop() {
         detach_usb();
         spr::clear(0x18, 2);
+        clock::restore();
         watchdog::reset()
     }
 }
