@@ -86,4 +86,4 @@ plugged in or listed; the first picture comes 0.33 s after a program opens it. T
 **macOS never says that the disk is ejected**: a disk that once refused to be locked in is one ejected by hand to it for good (`fKnownManualEject`, Apple's IOSCSIBlockCommandsDevice.cpp), and ours refuses while it is read-only. So the page asks to eject, then
 BACK; the tools send the camera a request of their own (`give-back` in `camtest.py`, used by `camput.py`).
 
-Build `f7b19c6c420a28b9`: `camput.py` during a recording of 30 s, which went on when the card was given back (373 pictures, none damaged, longest wait 156 ms). Not tried: Linux, Windows.
+Build `f7b19c6c420a28b9`: `camput.py` during a recording of 30 s, which went on when the card was given back (373 pictures, none damaged, longest wait 156 ms). Opened by the Mac during a film: the film went on, and the pictures started 0.2 s after it was stopped (115 in 8 s), then back to the Video page. Not tried: Linux, Windows; opening during a print.
