@@ -118,12 +118,11 @@ core::arch::global_asm!(
     "l.nop",
 );
 
-/// Restarts the camera: the stock firmware, from the flash. Returns if the card could not be closed.
+/// Restarts the camera, from the flash. Returns if the card could not be closed.
 pub fn reboot() {
     if stop() {
         detach_usb();
         spr::clear(0x18, 2);
-        clock::restore();
         watchdog::reset()
     }
 }

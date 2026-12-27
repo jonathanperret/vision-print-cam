@@ -116,6 +116,27 @@ pub fn busy(voice: usize) -> bool {
     })
 }
 
+/// The sound of the camera turning off, the start's (`splash::chime`) the other way, 0.38 s.
+const GOODBYE: &[Note] = &[note(1319, 90), note(1047, 90), note(784, 200)];
+
+/// Starts it, in place of what is heard, at the volume of the settings in the flash; without any, at the program's.
+pub(crate) fn goodbye() {
+    if let Some(volume) = jt5295::saved::Record::read().and_then(|r| r.volume()) {
+        set_volume(volume);
+    }
+    stop_all();
+    melody(0, GOODBYE, Wave::Triangle, 200);
+}
+/// Waits for its end, half a second at most.
+pub(crate) fn said_goodbye() {
+    let end = jt5295::time::Deadline::after_ms(500);
+    while busy(0) && !end.passed() {
+        crate::service();
+    }
+    // what is mixed but not played yet
+    crate::time::delay_ms(2 * BLOCK as u32 * 1000 / RATE);
+}
+
 /// Blocks given to the speaker, and how many times it ran out of them.
 pub fn stats() -> (u32, u32) {
     SYNTH.with(|s| (s.blocks, s.dry))

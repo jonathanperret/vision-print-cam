@@ -191,7 +191,10 @@ pub fn exit() -> ! {
         console::flush();
         exit::to_camera_app();
     }
-    power_off()
+    // (a camera that turns off by itself, `power_off`, says nothing)
+    #[cfg(feature = "sound")]
+    sound::goodbye();
+    turn_off(true)
 }
 
 /// Turns the camera off. While a computer is on the cable it only looks off ([`standby`]); otherwise, or once the computer is gone,
@@ -199,10 +202,17 @@ pub fn exit() -> ! {
 /// does, waits for the POWER key to be released (still held, it would start the camera again), stops the peripherals, cuts the supply.
 /// If the card could not be closed, the screen comes back and that is reported.
 pub fn power_off() -> ! {
+    turn_off(false)
+}
+fn turn_off(_sound: bool) -> ! {
     println!("apx: power off");
     console::flush();
     backlight(false);
     jt5295::keys::wait_for_release();
+    #[cfg(feature = "sound")]
+    if _sound {
+        sound::said_goodbye();
+    }
     standby::while_connected();
     #[cfg(feature = "livedisk")]
     livedisk::stop();

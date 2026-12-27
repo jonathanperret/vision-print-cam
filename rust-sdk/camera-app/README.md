@@ -140,6 +140,8 @@ out. Emulator only: from the RAM, and from a flash image through a restart.
   holds, and is not understood yet. The reading follows what is known of a sister board; the levels are stock's. Which bit says that power comes
   from outside is inferred. **Clock**: kept by the PMIC as stock does it; it was read on the camera (2026-12-24, never set: 13 June 2000, so the count had been running for months, through power-offs);
   setting it from here has not been tried.
+- **The sound of turning off** (every program's with sound, `apx::exit`): three falling notes, 0.38 s, from the moment the screen goes dark, at the volume of the settings; the supply is cut after them (emulator). None when
+  the camera turns off by itself, nor on the way back to the menu.
 - **Off with a computer on the cable** (every program's, `apx::power_off`): the camera looks off (screen, lamp, sound, sensors) and stays the computer's: the card disk and the debug link go on, and a program can be launched. Other keys do nothing; POWER restarts the camera as soon as it is pressed, from the flash, with the face and its sound as at any start; the cable out, the supply is cut at once (a computer gone while the cable still gives power, 3 s later). Seen in the emulator only.
 - **Auto power-off** does not run while a computer is connected. What stock does then is not established.
 - The menus go to the screen on its TE line (`Display::set_tear_free`), which the emulator cannot show: it does not model
