@@ -220,6 +220,7 @@ expect flash '2 applications' 'starting demo.elf' 'watchdog control = 0x39' 'res
 expect again 'FLASHBOOT: program loaded' 'camera: build' '1 applications' 'starting demo.elf' 'VPC-DEMO: MENU' 'back to the camera application' 'camera: build'
 if ours again; then
     ! grep -q 'restarting from the flash' emu-out/again.log || echo 'PROBLEM: again: the return was a restart'
+    ! sed -n '/back to the camera application/,$p' emu-out/again.log | grep -q 'backlight off' || echo 'PROBLEM: again: the screen goes dark on the way back'
 fi
 if ours again; then
 python3 - <<'P' || echo 'PROBLEM: again: the face does not stay on the screen'

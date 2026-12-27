@@ -261,7 +261,7 @@ extern "C" fn kernel_returned_to() -> ! {
     let fixed_end = &raw const __kernel_fixed_end as u32;
     // A program made before the loader had its place has put its stack there.
     let loader = record.end > fixed_end && unsafe { (WORK as *const u32).read_volatile() } == loader_sum();
-    k.shown = record.says() && pmic::read(0x54).is_some_and(|supplies| supplies & 0x40 != 0);
+    k.shown = loader && pmic::read(0x54).is_some_and(|supplies| supplies & 0x40 != 0);
     if record.home == record::HOME_FLASH {
         // without the two words, whose place is taken
         Record { end: fixed_end, ..record }.put();
