@@ -29,10 +29,11 @@ pub struct Profile {
     pub id_register: u8,
 }
 pub const PROFILES: [Profile; 4] = [
+    // the one fitted in this camera first: each of the others costs 20 ms
+    Profile { id: 0x39, write_address: 0x42, read_address: 0x43, id_register: 0x01 },
     Profile { id: 0x3a, write_address: 0xdc, read_address: 0xdd, id_register: 0xfc },
     Profile { id: 0x35, write_address: 0x78, read_address: 0x79, id_register: 0xf1 },
     Profile { id: 0x20, write_address: 0xdc, read_address: 0xdd, id_register: 0xfc },
-    Profile { id: 0x39, write_address: 0x42, read_address: 0x43, id_register: 0x01 },
 ];
 
 #[derive(Clone, Copy)]
@@ -123,33 +124,36 @@ fn pd1_write(high: bool) {
 /// At least `ms`, with `between` called meanwhile.
 fn wait(ms: u32, between: &mut dyn FnMut()) {
     let start = ticks();
-    while ticks().wrapping_sub(start) < jt5295::time::ms(ms) {
+    let whole = jt5295::time::ms(ms);
+    while ticks().wrapping_sub(start) < whole {
         between();
         delay_ms(1);
     }
 }
 
+/// The waits here and in [`bus_setup`] and [`id_read`] are a fifth of the stock firmware's 50 and 20 ms: on the camera a twenty-fifth was still
+/// enough, for both lenses, and none at all was not.
 /// Stock 0x02049048: index 0 at 0x02049110, index 1 at 0x020490a0.
 #[inline(never)]
 pub fn select(index: u32, between: &mut dyn FnMut()) {
     jt5295::cold::sensors_ready(); // supply output 0, on since the stock boot (0x02027ae8) or our own start
     if index == 0 {
         supply1(true);
-        wait(50, between);
+        wait(10, between);
         pd1_configure_output();
         pd1_write(false);
-        wait(50, between);
+        wait(10, between);
         pd1_write(true);
-        wait(20, between);
+        wait(4, between);
         pd1_write(false);
     } else {
         pd1_configure_output();
         pd1_write(true);
-        wait(50, between);
+        wait(10, between);
         supply1(false);
-        wait(50, between);
+        wait(10, between);
         supply1(true);
-        wait(20, between);
+        wait(4, between);
         supply1(false);
     }
 }
@@ -225,7 +229,7 @@ pub fn mclk_id39() {
 /// Stock 0x0204917c..0x0204919c: 50 ms, DVP pins, MCLK 16 MHz, I2C 200 kHz, a STOP.
 #[inline(never)]
 pub fn bus_setup(first_stop: &mut Phase, between: &mut dyn FnMut()) {
-    wait(50, between);
+    wait(10, between);
     dvp_pins();
     mclk::<16_000_000>();
     mux_i2c(3); // 0x0202b5a4
@@ -241,7 +245,7 @@ pub fn bus_setup(first_stop: &mut Phase, between: &mut dyn FnMut()) {
     let _ = bus_stop(first_stop); // 0x020332f0
     // Not stock: page 0, where the ID is. A program that used the sensor before this one leaves page 1 (`effect_none_id39`); whether the
     // power-down pulse of `select` puts it back is unknown.
-    wait(20, between);
+    wait(4, between);
     reg_write(0x42, 0xfd, 0x00);
 }
 
@@ -249,7 +253,7 @@ pub fn bus_setup(first_stop: &mut Phase, between: &mut dyn FnMut()) {
 #[inline(never)]
 pub fn id_read(p: &Profile, out: &mut IdRead, between: &mut dyn FnMut()) {
     *out = IdRead::new();
-    wait(20, between);
+    wait(4, between);
     bus_start();
     let ok = bus_send(p.write_address as u32, &mut out.address_w)
         && bus_send(p.id_register as u32, &mut out.reg)

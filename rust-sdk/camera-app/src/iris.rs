@@ -8,7 +8,7 @@ const WIDTH: i32 = 320;
 const OPEN: i32 = 202;
 /// How far the blades turn from open to shut, 1024 to the turn.
 const TURN: i32 = 200;
-const CLOSING_MS: u32 = 240;
+const CLOSING_MS: u32 = 180;
 const OPENING_MS: u32 = 240;
 
 /// The blades' colour, V and U: one for all their shades, or rounding makes them change colour as they turn.
@@ -104,7 +104,7 @@ pub struct Iris {
     from: Instant,
     /// What the blades cover: all but the page's bar.
     rows: Range<i32>,
-    shut: bool,
+    pub shut: bool,
     /// The pictures of the closing, the longest time between two, and the longest one took.
     pub count: u32,
     pub gap: u32,
@@ -176,11 +176,4 @@ impl Iris {
             count += 1;
         }
     }
-}
-
-/// The brightness of the last picture, 0 to 255, from one dot in 64.
-pub fn brightness(camera: &Camera) -> Option<u32> {
-    let latest = camera.latest()?;
-    let (sum, n) = latest.luma.iter().step_by(61).fold((0u32, 0u32), |(sum, n), &v| (sum + v as u32, n + 1));
-    Some(sum / n)
 }

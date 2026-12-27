@@ -1,6 +1,6 @@
 //! The Photo page: the live picture of one of the two lenses with a status bar on it, and the shutter.
 use crate::font::{SMALL, TEXT};
-use crate::iris::{self, Iris};
+use crate::iris::Iris;
 use crate::settings::Settings;
 use crate::store::{Refused, Store};
 use crate::ui::{self, Canvas, Icon, Live, Planes, Style};
@@ -24,8 +24,8 @@ use apx::{
 const STRIP: usize = 32;
 /// The rows of the status bar.
 pub const BAR: usize = 22;
-/// The longest wait for a new lens's exposure to settle. Measured in a dim room: 0.7 s from the end of the start.
-const SETTLE_MS: u32 = 800;
+/// The longest wait for a new lens's first picture; the page goes on asking for one after it.
+const FIRST_MS: u32 = 800;
 const SHUTTER: Tone = Tone::new(Wave::Noise, 5000, 70).volume(200);
 
 pub struct Photography {
@@ -134,20 +134,14 @@ impl Photography {
             overlay(&mut Planes(luma, chroma), s, card, lens, None);
             true
         };
-        // Shut until two pictures in a row are as bright: in a dim room the first ones are nearly black. In the dark, not for ever.
-        let (mut before, waiting) = (None, Instant::now());
-        while waiting.ms_since() < SETTLE_MS && !matches!(self.camera.state(), State::Failed(_)) {
+        // Open on the first picture: in a dim room it is nearly black, and brightens in sight.
+        let waiting = Instant::now();
+        while waiting.ms_since() < FIRST_MS && !matches!(self.camera.state(), State::Failed(_)) {
             apx::service();
             iris.close(display);
-            if poll(&mut self.camera) {
-                let now = iris::brightness(&self.camera);
-                if let (Some(a), Some(b)) = (before, now)
-                    && b >= 8
-                    && b.abs_diff(a) <= 2
-                {
-                    break;
-                }
-                before = now;
+            // shut first: the first call sets the capture up for the large pictures, and the blades would stop on their way
+            if iris.shut && poll(&mut self.camera) {
+                break;
             }
         }
         let (shown, count, gap, longest) = (from.ms_since(), iris.count, iris.gap, iris.longest);

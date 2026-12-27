@@ -42,4 +42,11 @@ alone, not kept): waits of 400, 200, 100, 50, 20 and 0 ms, both lenses, twice, t
 | Dim (selfie lens): brightness steady | 1110 ms | 1110 ms |
 
 In the dim case the first pictures are nearly black (brightness 1 of 255, then 9, 15, 28) and the wait only hid some of them. In the first round the front lens saw nothing (brightness 0 to 2) until it was turned to the light.
-So the wait went, and an animation covers the rest until the brightness is steady.
+So the wait went. An animation covered the rest until the brightness was steady; the owner then asked why wait for the exposure at all, and it opens on the first picture.
+
+Later the same night, in a dark room, each with both lenses (programs not kept):
+
+- Waits at 100, 50, 20, 10, 4 and 0 % (build `7530ae58a578d670`, two rounds): the start took 340, 234, 170, 149 and 137 ms; at 0 % the sensor did not answer. The fitted sensor is asked for first now; the three others cost 20 ms each.
+- The gain given back after the start (build `3ae4669baeb1862d`): overwritten, in every order tried, also with the automatic exposure off.
+- A lens woken without its register table (build `8d11e3d46b146035`): 0 pictures in 8 starts out of 8.
+- The longest exposure held at 30 ms at first (same build): the highest gain 335 to 402 ms after the start's beginning, in place of about 900.

@@ -37,6 +37,12 @@ pub const ZOOM_MAX: u32 = 40;
 /// The longest exposure of the sensor's register table (page 1, register 02), in steps of 151 lines of 66.6 us.
 const STOCK_EXPOSURE: u8 = 8;
 /// Mean brightness under which a capped exposure is let grow by a step, and over which it comes back down.
+/// The automatic exposure of a sensor just started raises its gain from the lowest, a step every two pictures: with exposures of 30 ms at most, so
+/// 30 pictures a second, it is at its highest after 0.2 s, and after 0.7 s with the longest (camera, a dark room).
+const CLIMB_EXPOSURE: u8 = 3;
+const CLIMB_MS: u32 = 200;
+/// One picture is black after the longest exposure is raised, 80 ms later (camera): left out if it comes within this time.
+const RAISED_MS: u32 = 250;
 const TOO_DARK: u32 = 50;
 const BRIGHT_AGAIN: u32 = 100;
 
@@ -147,6 +153,11 @@ pub struct Camera {
     /// Whether the cap may grow in the dark.
     fixed: Option<u16>,
     rewrite: Option<Instant>,
+    /// Since when the longest exposure is [`CLIMB_EXPOSURE`], after a start; since when it is the one asked for again.
+    climb: Option<Instant>,
+    raised: Option<Instant>,
+    /// The brightness of the last picture meanwhile.
+    light: u32,
     /// The buffer of the last picture given out, while nothing writes into it, and the pictures given out in all.
     latest: Option<usize>,
     given: u32,
@@ -177,7 +188,7 @@ impl Camera {
             return None;
         }
         TAKEN.store(true, Ordering::Relaxed);
-        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, fixed: None, rewrite: None, latest: None, given: 0, shrunk: false, photo_at: 0, #[cfg(feature = "video")] full: false })
+        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, fixed: None, rewrite: None, climb: None, raised: None, light: 0, latest: None, given: 0, shrunk: false, photo_at: 0, #[cfg(feature = "video")] full: false })
     }
     pub fn state(&self) -> State {
         self.state
@@ -248,7 +259,7 @@ impl Camera {
     }
 
     fn apply_exposure(&mut self) {
-        self.rewrite = None;
+        (self.rewrite, self.climb) = (None, None);
         match self.fixed {
             Some(lines) => {
                 self.write_exposure(STOCK_EXPOSURE); // the cap out of the way
@@ -264,8 +275,30 @@ impl Camera {
         }
     }
 
-    /// The second write of a fixed exposure, 100 ms after the first.
+    /// Whether the picture is the black one that follows the end of the climb.
+    fn black(&mut self, luma: *const u8, len: usize) -> bool {
+        if self.raised.is_some_and(|t| t.ms_since() > RAISED_MS) {
+            self.raised = None;
+        }
+        if self.climb.is_none() && self.raised.is_none() {
+            return false;
+        }
+        let before = self.light;
+        self.light = brightness(luma, len);
+        let black = self.raised.is_some() && self.light * 2 < before;
+        if black {
+            self.light = before;
+        }
+        black
+    }
+
+    /// The end of a start's climb, and the second write of a fixed exposure, 100 ms after the first.
     fn settle_exposure(&mut self) {
+        if self.climb.is_some_and(|t| t.ms_since() >= CLIMB_MS) {
+            self.climb = None;
+            self.write_exposure(self.exposure.unwrap_or(STOCK_EXPOSURE));
+            self.raised = Some(Instant::now());
+        }
         if let (Some(at), Some(lines)) = (self.rewrite, self.fixed)
             && at.ms_since() >= 100
         {
@@ -283,17 +316,11 @@ impl Camera {
 
     /// Lets a capped exposure grow in the dark. `luma`: the picture just taken.
     fn adapt(&mut self, luma: *const u8, len: usize) {
-        let Some(asked) = self.exposure.filter(|_| self.fixed.is_none()) else { return };
+        let Some(asked) = self.exposure.filter(|_| self.fixed.is_none() && self.climb.is_none()) else { return };
         if self.given % 8 != 0 {
             return;
         }
-        let (mut sum, mut count) = (0u32, 0u32);
-        for at in (0..len).step_by(331) {
-            // SAFETY: inside the picture, which nothing writes.
-            sum += unsafe { *luma.add(at) } as u32;
-            count += 1;
-        }
-        let mean = sum / count.max(1);
+        let mean = brightness(luma, len);
         if mean < TOO_DARK && self.cap < STOCK_EXPOSURE {
             self.write_exposure(self.cap + 1);
         } else if mean > BRIGHT_AGAIN && self.cap > asked {
@@ -317,8 +344,8 @@ impl Camera {
         Some(Latest { luma: &b.luma, chroma: &b.chroma, width: WIDTH, number: self.given, lens: self.lens })
     }
 
-    /// Starts one lens (the other goes to sleep) and the live picture. Takes 0.4 s; the first picture comes 0.1 s later. In a dim room the pictures
-    /// are nearly black for 0.6 s more, while the sensor finds its exposure.
+    /// Starts one lens (the other goes to sleep) and the live picture. Takes 0.17 s; the first picture comes 0.06 s later. In a dark room the pictures are
+    /// nearly black at first, while the sensor finds its exposure: 0.3 to 0.4 s.
     pub fn start(&mut self, lens: Lens) -> Result<(), CameraError> {
         self.start_and(lens, &mut || {})
     }
@@ -385,10 +412,13 @@ impl Camera {
             println!("apx: camera: a write after the register table was not acknowledged; going on");
         }
         self.cap = STOCK_EXPOSURE; // the table's
+        (self.climb, self.raised, self.light) = (None, None, 0);
+        let asked = self.exposure.unwrap_or(STOCK_EXPOSURE);
         if self.fixed.is_some() {
             self.apply_exposure();
-        } else if let Some(steps) = self.exposure {
-            self.write_exposure(steps);
+        } else {
+            self.write_exposure(asked.min(CLIMB_EXPOSURE));
+            self.climb = (asked > CLIMB_EXPOSURE).then(Instant::now);
         }
         self.capture_on();
         Ok(())
@@ -464,9 +494,15 @@ impl Camera {
             let status = self.status();
             if status & capture::STATUS_SCALED_DONE != 0 && !capture::armed() {
                 capture::ack(status & !capture::STATUS_ERRORS);
+                take_back(live(done));
+                if self.black(unsafe { &raw const (*live(done)).luma } as *const u8, WIDTH * HEIGHT) {
+                    // the same buffer again: the picture before stays the latest
+                    hand_over(live(done));
+                    self.arm(done);
+                    return None;
+                }
                 // The other buffer is free: a LiveFrame borrows the Camera, so none is out while this runs.
                 self.arm(done ^ 1);
-                take_back(live(done));
                 self.pictures += 1;
                 (self.latest, self.given) = (Some(done), self.given.wrapping_add(1));
                 self.adapt(unsafe { &raw const (*live(done)).luma } as *const u8, WIDTH * HEIGHT);
@@ -526,13 +562,21 @@ impl Camera {
             let status = self.status();
             if status & capture::STATUS_SCALED_DONE != 0 && !capture::armed() {
                 capture::ack(status & !capture::STATUS_ERRORS);
+                take_back(buffer(done));
+                if self.black(parts(buffer(done)).0, PHOTO_WIDTH * PHOTO_HEIGHT) {
+                    // as in `poll`
+                    hand_over(buffer(done));
+                    let (luma, chroma) = parts(buffer(done));
+                    unsafe { capture::rearm(luma, chroma) };
+                    self.armed_since = Instant::now();
+                    return None;
+                }
                 let next = buffer(done ^ 1);
                 self.kept &= self.photo_at != done ^ 1;
                 hand_over(next);
                 let (luma, chroma) = parts(next);
                 unsafe { capture::rearm(luma, chroma) };
                 (self.armed, self.armed_since) = (Some(done ^ 1), Instant::now());
-                take_back(buffer(done));
                 self.pictures += 1;
                 self.shrunk = false;
                 (self.latest, self.given) = (Some(done), self.given.wrapping_add(1));
@@ -817,6 +861,16 @@ fn band_brightness(buffer: *mut PhotoBuf) -> u32 {
 
 // The sensor's registers are in pages (register fd); everything here leaves page 1 selected, as the register table does. The
 // I2C pins are the print head's: nothing is sent while its supply is on.
+/// The mean of a picture just taken, from one dot in 331.
+fn brightness(luma: *const u8, len: usize) -> u32 {
+    let (mut sum, mut count) = (0u32, 0u32);
+    for at in (0..len).step_by(331) {
+        // SAFETY: inside the picture, which nothing writes.
+        sum += unsafe { *luma.add(at) } as u32;
+        count += 1;
+    }
+    sum / count.max(1)
+}
 fn select_page(page: u32) -> bool {
     !sensor::printer_supply_high() && sensor::reg_write(0x42, 0xfd, page) == ACK
 }
