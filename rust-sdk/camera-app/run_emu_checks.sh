@@ -27,7 +27,8 @@
 #   armedoff  unused for a minute with an alarm set: off all the same
 #   woken, rebooted  started just after the alarm's time: rings; after it was stopped: does not
 #   alarmwake, stale  five minutes after: rings if the chip's alarm switched the camera on (no key, from a flash image), else not
-#   ring, stopalarm, unanswered  an alarm a minute ahead: snoozed with a key; stopped, its ticket printed; left alone, snoozing by itself
+#   ring, stopalarm  an alarm a minute ahead: snoozed with a key; stopped, its ticket printed
+#   unanswered  an alarm just past at the start, left alone for its two minutes: snoozes by itself, and the camera stays on
 #   hdr     M held on the Photo page: HDR on; two HDR photos in a row, one zoomed, M pressed still the other lens, HDR off again, a photo;
 #           the setting's row. hdr-print: one from the settings file, printed
 #   keys    Settings, Calibrate keys, on three cameras (tests/keys.py)
@@ -149,7 +150,7 @@ run clock $QUICK --sd emu-out/card-clock.img --key 3:DOWN:0.1 --key 3.3:DOWN:0.1
 printf 'alarm=12:01\nalarm-on=1\n' > emu-out/alarm.cfg
 for s in ring stopalarm; do python3 $ROOT/emu/tools/mkfat32.py emu-out/card-$s.img CAMERA.CFG=emu-out/alarm.cfg > /dev/null; done
 # (unused for a minute it would turn off: not while it rings)
-printf 'alarm=12:01\nalarm-on=1\nsaver=1\noff=1\n' > emu-out/unanswered.cfg
+printf 'alarm=11:59\nalarm-on=1\nsaver=1\noff=1\n' > emu-out/unanswered.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-unanswered.img CAMERA.CFG=emu-out/unanswered.cfg > /dev/null
 printf 'alarm=13:00\nalarm-on=1\nsaver=1\noff=1\n' > emu-out/armedoff.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-armedoff.img CAMERA.CFG=emu-out/armedoff.cfg > /dev/null
@@ -157,7 +158,7 @@ run armedoff $EMU --skip 1.2:59 --sd emu-out/card-armedoff.img --seconds 66
 run ring $EMU --skip 1.2:59 --sd emu-out/card-ring.img --key 63:DOWN:0.2 --seconds 68 --shot 62:emu-out/ringing.png --shot 66:emu-out/snoozed.png
 run stopalarm $EMU --skip 1.2:59 --paper-sensor present --sd emu-out/card-stopalarm.img --sd-out emu-out/card-stopalarm-after.img --key 63:SHUTTER:0.2 --seconds 67.5 \
     --shot 66:emu-out/ticket-printing.png --paper emu-out/ticket.png
-run unanswered $EMU --skip 1.2:59 --skip 62:179 --sd emu-out/card-unanswered.img --seconds 185
+run unanswered $EMU --skip 1.2:119 --sd emu-out/card-unanswered.img --seconds 122.5
 printf 'alarm=11:58\nalarm-on=1\n' > emu-out/woken.cfg
 printf 'alarm=11:58\nalarm-on=1\nalarm-done=851428740\n' > emu-out/rebooted.cfg
 for s in woken rebooted; do python3 $ROOT/emu/tools/mkfat32.py emu-out/card-$s.img CAMERA.CFG=emu-out/$s.cfg > /dev/null; done
@@ -210,7 +211,7 @@ expect hidden 'page applications' ' 1 applications' '1 hidden applications shown
 expect clock 'camera: page clock' 'camera: clock 2026-12-24 12:00' 'alarm: edit 07:00 on=0 days=0' 'alarm: next 2026-12-25 08:00, chip set: true'
 expect ring 'alarm: next 2026-12-24 12:01, chip set: true' 'alarm: ringing at 12:01, [01] s late, chip pending true' 'alarm: snoozed to 12:10, chip set: true'
 expect stopalarm 'alarm: ringing at 12:01' 'alarm: stopped, off' 'paper: [1-9][0-9][0-9]* dot rows'
-expect unanswered 'alarm: ringing at 12:01' 'alarm: snoozed to 12:12, chip set: true'
+expect unanswered 'alarm: ringing at 12:00, from the start' 'alarm: unanswered' 'alarm: snoozed to 12:11, chip set: true'
 if ours unanswered; then
     ! grep -q 'unused for' emu-out/unanswered.log || echo 'PROBLEM: unanswered: turned off while ringing'
 fi
