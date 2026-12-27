@@ -1,5 +1,5 @@
 #!/bin/bash
-# The camera application in the emulator, in some thirty-five sessions at once. Host only: no USB, no camera. (The card as a disk all the time: run_live_checks.sh.)
+# The camera application in the emulator, in some thirty-six sessions at once. Host only: no USB, no camera. (The card as a disk all the time: run_live_checks.sh.)
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh        (SHARE=1/4: a quarter of them, tools/share.sh)
 #   photo   from pins the stock firmware has not set up: photos saved (the keys answer meanwhile, shots in a row), printing switched on, one saved and printed, the torch, the other lens
 #           (all the prints here are stopped with BACK after a few millimetres: one to its end, and the head too hot, are ../devices')
@@ -9,7 +9,8 @@
 #   play    two photos, then Play back: the older one deleted after asking, the other printed
 #   video   a film recorded with sound, zoomed, the torch lit meanwhile, then played back and deleted
 #   format  a card with a file on it formatted from the settings: asked first, the settings saved again
-#   webcam  pictures and sound to the emulator's computer, zoomed, the other lens, BACK to the menu
+#   webcam  the emulator's computer opens the camera, which is on the menu: pictures and sound, zoomed, the other lens, its disk read meanwhile; back to the menu
+#   both    the same on the USB disk page, blocks written meanwhile; BACK gives the card back and the pictures go on
 #   resume  a film paused and resumed: the speaker gets the film's samples and no others
 #   seek, cut  a film gone through with UP and DOWN, with and without an index: sound and picture at the places said
 #   auto, auto-skip, auto-broken  APPS/autostart.elf (in other letters) started in place of the menu, and not again when it is left; not
@@ -62,7 +63,7 @@ run hold $QUICK --sd emu-out/card-hold.img --key 3:SHUTTER:0.2 --key 5:UP:1.6 --
     --key 23.4:DOWN:0.2 --key 23.85:SHUTTER:0.2 --key 24.3:SHUTTER:0.2 --key 24.75:SHUTTER:0.2 --key 25.2:SHUTTER:0.2 --key 25.65:SHUTTER:0.2 --seconds 26.5 \
     --shot 5.7:emu-out/zoom-start.png --shot 6.3:emu-out/zooming.png --shot 11.9:emu-out/zoomed.png --shot 13.95:emu-out/zoom-fading.png --shot 14.6:emu-out/zoom-after.png --shot 22.8:emu-out/date.png
 cp emu-out/card.img emu-out/card-usb.img
-run usb $QUICK --sd emu-out/card-usb.img --usb emu-out/usb-disk --usb-reader --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.2:DOWN:0.1 --key 4.6:DOWN:0.1 --key 5:DOWN:0.1 --key 5.3:SHUTTER:0.2 --key 5.7:SHUTTER:0.2 --seconds 14 \
+run usb $QUICK --sd emu-out/card-usb.img --usb emu-out/usb-disk --usb-reader --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.2:DOWN:0.1 --key 4.6:DOWN:0.1 --key 5:DOWN:0.1 --key 5.3:SHUTTER:0.2 --key 5.7:SHUTTER:0.2 --seconds 15 \
     --shot 3.5:emu-out/menu-usb.png --shot 5.6:emu-out/computer.png --shot 6.4:emu-out/usb.png --shot 13.5:emu-out/usb-over.png
 cp emu-out/card.img emu-out/card-play.img
 run play $QUICK --paper-sensor present --sd emu-out/card-play.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 7.5:BACK:0.2 \
@@ -74,8 +75,12 @@ run video $QUICK --dvp-ms 83 --sd emu-out/card-video.img --sd-out emu-out/card-v
     --key 21.3:M:0.2 --key 22:UP:0.2 --key 22.7:SHUTTER:0.2 --key 23.4:BACK:0.2 --seconds 24.6 --shot 5.5:emu-out/video.png --shot 6.5:emu-out/film-zoom.png \
     --shot 11.5:emu-out/recording.png --shot 16.2:emu-out/play-film.png --shot 18.2:emu-out/playing.png --shot 24.2:emu-out/menu4.png
 cp emu-out/card.img emu-out/card-webcam.img
-run webcam $QUICK --sd emu-out/card-webcam.img --usb emu-out/webcam --usb-reader --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.2:DOWN:0.1 --key 4.6:DOWN:0.1 --key 5:DOWN:0.1 --key 5.3:SHUTTER:0.2 --key 5.5:DOWN:0.1 --key 5.8:SHUTTER:0.2 \
-    --key 7.3:UP:0.1 --key 7.95:M:0.1 --key 8.7:BACK:0.2 --seconds 13 --shot 7.9:emu-out/webcam.png --shot 12.5:emu-out/webcam-over.png
+# (the emulator's computer opens the video by itself, takes three pictures of a size at a time, and closes it)
+run webcam $QUICK --sd emu-out/card-webcam.img --usb emu-out/webcam --usb-reader --usb-reader-blocks 2048 --usb-video 5 --key 5.6:UP:0.1 --key 5.9:M:0.1 \
+    --seconds 12 --shot 5.7:emu-out/webcam.png --shot 11.5:emu-out/webcam-over.png
+cp emu-out/card.img emu-out/card-both.img
+run both $QUICK --sd emu-out/card-both.img --usb emu-out/both --usb-reader --usb-reader-blocks 2048 --usb-keep --usb-video 11.5 --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.2:DOWN:0.1 --key 4.6:DOWN:0.1 --key 5:DOWN:0.1 --key 5.3:SHUTTER:0.2 --key 5.7:SHUTTER:0.2 \
+    --key 11.75:BACK:0.2 --seconds 19 --shot 11.7:emu-out/both.png
 cp emu-out/card.img emu-out/card-thm.img
 # (five bad readings of 16 ms: a line takes about 30 ms, and one window alone is met or missed by chance)
 run thm $QUICK --dvp-ms 83 --paper-sensor present --sd emu-out/card-thm.img --sd-out emu-out/card-thm-after.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 \
@@ -260,8 +265,9 @@ if ours short; then
     ! python3 $ROOT/emu/tools/mkfat32.py --list emu-out/card-short-after.img | grep -q 'MOV0' || echo 'PROBLEM: short: the empty film is still on the card'
 fi
 expect format 'page settings' 'card formatted' 'settings saved' 'play back: 0 files'
-expect usb 'apx: live disk: on' 'page computer' 'page usb disk' 'apx: live disk: off' 'disk ready' 'wrote 8 blocks and read them back: same' 'apx: usb disk: over, .* 0 errors' 'apx: live disk: on' 'page menu'
-expect webcam 'page computer' 'page webcam' 'apx: live disk: off' 'camera: webcam' 'vendor request INFO: status 0: .*"link":"' 'frame 640x480 of' 'video zoom 1.1' 'lens Selfie' 'webcam over' 'apx: live disk: on' 'page menu'
+expect usb 'apx: live disk: on' 'disk is write protected' 'page computer' 'page usb disk' 'blocks lent to the computer' 'sense key 2, code 3a' 'disk is writable' 'wrote 8 blocks and read them back: same' 'back from the computer, .* 8 written, 0 errors' 'page menu' 'disk is write protected'
+expect webcam 'apx: live disk: on' 'opens the video' 'page webcam' 'camera: webcam' 'of the disk in the middle of a frame' 'frame 640x480 of' 'video zoom 1.1' 'lens Selfie' 'webcam over' 'page menu'
+expect both 'page usb disk' 'disk is writable' 'opens the video' 'camera: webcam' 'blocks in the middle of a frame and read them back: same' 'frame 640x480 of' 'back from the computer, .* 0 errors' 'page webcam' 'frame 640x480 of' 'disk is write protected' 'webcam over' 'page menu'
 expect resume 'playing /VIDEO/MOV00001.AVI' 'played to'
 if ours resume; then
     python3 ../apx/tools/check_resume.py check emu-out/resume.wav > emu-out/resume.txt || true

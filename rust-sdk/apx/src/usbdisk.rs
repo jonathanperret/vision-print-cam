@@ -35,22 +35,22 @@ pub struct UsbDisk {
     stopped: bool,
 }
 
+/// Unmounts the card for the computer; how many blocks it has. On an error it is free to mount again.
+pub(crate) fn take_over(card: Card) -> Result<u32, CardError> {
+    card.lend()?;
+    sd::start().map_err(|e| {
+        Card::lent_done();
+        if e == sd::Error::NoCard { CardError::NoCard } else { CardError::Io }
+    })
+}
+
 impl UsbDisk {
     /// Unmounts the card and shows it to the computer. On an error the card is left unmounted and free to mount again.
     pub fn start(card: Card) -> Result<UsbDisk, CardError> {
-        card.lend()?;
-        let give_up = |e| {
-            Card::lent_done();
-            Err(e)
-        };
         if usb::busy() {
-            return give_up(CardError::InUse);
+            return Err(CardError::InUse); // `card` is dropped: free to mount again
         }
-        let blocks = match sd::start() {
-            Ok(blocks) => blocks,
-            Err(sd::Error::NoCard) => return give_up(CardError::NoCard),
-            Err(_) => return give_up(CardError::Io),
-        };
+        let blocks = take_over(card)?;
         disk::start(&disk::CARD);
         println!("apx: usb disk: {blocks} blocks");
         Ok(UsbDisk { watch: Watch::new(), stopped: false })

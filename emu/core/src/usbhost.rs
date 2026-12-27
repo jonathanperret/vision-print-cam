@@ -11,6 +11,8 @@
 //!   locked: TEST UNIT READY every second (Apple's IOSCSIBlockCommandsDevice.cpp) and, between them, the whole disk read again and
 //!   again in 64 KB pieces, until the run ends (or its first blocks only: `--usb-reader-blocks`, for a card that is mostly empty). A write is tried first, and must be refused. Every 2 s the program's log is asked
 //!   for by vendor requests on endpoint 0 (jt5295's usb/debug.rs), and `--usb-leave` ends it by sending the camera to its loader.
+//! - a webcam and a disk at once: the disk is read as above, and the video is opened when `--usb-video` says; blocks are then read in the middle of
+//!   the frames, and written too while the disk may be. A disk that comes back writable gets what a writable one gets, then is ejected.
 //!
 //! **Invented**: how long anything takes (the host does one thing each time the device looks at its interrupt flags; an
 //! isochronous packet leaves once a millisecond), and that nothing is ever lost. It shows that the program's descriptors and
@@ -123,6 +125,8 @@ enum What {
     Piped,
     /// Eight blocks from the start of a disk that is beside a webcam, in the middle of a frame.
     Beside,
+    /// The same, written before.
+    BesideBack,
 }
 
 pub(crate) struct UsbHost {
@@ -168,6 +172,10 @@ pub(crate) struct UsbHost {
     wants_reader: bool,
     /// The device has a disk beside its video.
     beside: bool,
+    /// The disk that is read may be written now.
+    writable: bool,
+    /// When to open the video of a device that has a disk too, in ps.
+    video_at: Option<u64>,
     /// It reads this many blocks from the start, over and over.
     reader_blocks: u32,
     keep: bool,
@@ -221,6 +229,8 @@ impl UsbHost {
             audio_next_ps: 0,
             wants_reader: false,
             beside: false,
+            writable: false,
+            video_at: None,
             reader_blocks: u32::MAX,
             keep: false,
             piped: false,
@@ -235,9 +245,9 @@ impl UsbHost {
     fn unplugged_by_device(&mut self) {
         let results = core::mem::take(&mut self.results);
         let power = self.power;
-        let (wants_reader, reader_blocks, leave, keep, piped) = (self.wants_reader, self.reader_blocks, self.leave, self.keep, self.piped);
+        let (wants_reader, reader_blocks, leave, keep, piped, video_at) = (self.wants_reader, self.reader_blocks, self.leave, self.keep, self.piped, self.video_at);
         *self = UsbHost::new();
-        (self.wants_reader, self.reader_blocks, self.leave, self.keep, self.piped) = (wants_reader, reader_blocks, leave, keep, piped);
+        (self.wants_reader, self.reader_blocks, self.leave, self.keep, self.piped, self.video_at) = (wants_reader, reader_blocks, leave, keep, piped, video_at);
         self.results = results;
         self.power = power;
     }
@@ -282,6 +292,12 @@ impl<H: Host> Emu<H> {
     pub fn usb_reader_blocks(&mut self, blocks: u32) {
         if let Some(u) = self.usb.as_mut() {
             u.reader_blocks = blocks.max(1);
+        }
+    }
+    /// The host opens the video of a device that has a disk too at that emulated ms, and reads the disk before, meanwhile and after.
+    pub fn usb_video_at(&mut self, ms: u64) {
+        if let Some(u) = self.usb.as_mut() {
+            u.video_at = Some(ms * 1_000_000_000);
         }
     }
     /// The host does not eject the writable disk it has tried: it just keeps it, saying nothing.
@@ -461,6 +477,11 @@ impl<H: Host> Emu<H> {
         // let the device answer the reset before the first request
         if u.wait < 10 && u.todo.len() == 4 {
             return;
+        }
+        if u.todo.is_empty() && u.beside && u.reader.on && u.video_at.is_some_and(|at| self.now_ps() >= at) {
+            u.video_at = None;
+            elog!(self, "usb host: opens the video");
+            Self::usb_open_video(u);
         }
         if u.todo.is_empty() && u.reader.on {
             self.usb_reader_next(u);
@@ -674,7 +695,7 @@ impl<H: Host> Emu<H> {
             u.reader.sent_ps = now;
             u.reader.turs += 1;
             Self::usb_scsi(u, 0, &[0, 0, 0, 0, 0, 0], 0, None, What::LiveTur);
-        } else if u.reader.medium {
+        } else if u.reader.medium && !u.writable {
             let n = 128.min(u.blocks.min(u.reader_blocks) - u.reader.lba);
             u.reader.sent_ps = now;
             Self::usb_scsi(u, 0, &command10(0x28, u.reader.lba, n as u16), n as usize * 512, None, What::LiveRead);
@@ -711,7 +732,10 @@ impl<H: Host> Emu<H> {
             What::ModeSense => {
                 let protected = got.get(2).is_some_and(|&b| b & 0x80 != 0);
                 elog!(self, "usb host: disk is {}", if protected { "write protected" } else { "writable" });
-                if protected {
+                u.writable = !protected;
+                if protected && u.reader.on {
+                    // the same disk, back
+                } else if protected {
                     // a removable disk, and macOS tries to lock it in; then a write, to see it refused
                     u.reader = Reader { on: true, ..Reader::default() };
                     let mut at = Self::usb_scsi(u, 1, &[0x1e, 0, 0, 0, 1, 0], 0, None, What::PreventRefused);
@@ -743,7 +767,7 @@ impl<H: Host> Emu<H> {
                     elog!(self, "usb host: sense key {key:x}, code {code:02x}");
                     if code == 0x28 || (code == 0x3a && u.reader.medium) {
                         // as macOS: the volume is torn down, and the medium looked for afresh
-                        u.reader.medium = false;
+                        (u.reader.medium, u.writable) = (false, false);
                         u.reader.tur_ps = self.now_ps();
                     }
                 }
@@ -755,6 +779,9 @@ impl<H: Host> Emu<H> {
                     elog!(self, "usb host: medium of {} blocks", u.blocks);
                     (u.reader.medium, u.reader.lba) = (true, 0);
                     u.reader.now.clear();
+                    // it may have come back otherwise than it went
+                    let at = u.todo.len();
+                    Self::usb_scsi(u, at, &[0x1a, 0, 0x3f, 0, 192, 0], 192, None, What::ModeSense);
                 }
             }
             What::LiveRead => {
@@ -777,6 +804,17 @@ impl<H: Host> Emu<H> {
                         elog!(self, "usb host: {what} read, pass {}", u.results.passes);
                     }
                 }
+            }
+            // refused (the card has been taken out): what came is the status
+            What::Beside | What::BesideBack if got.len() == 13 => {
+                elog!(self, "usb host: a read in the middle of a frame: refused");
+                if matches!(u.todo.front(), Some(Do::In(13, _))) {
+                    u.todo.pop_front();
+                }
+            }
+            What::BesideBack => {
+                let same = got == &u.pattern[..];
+                elog!(self, "usb host: wrote 8 blocks in the middle of a frame and read them back: {}", if same { "same" } else { "DIFFERENT" });
             }
             What::Beside => {
                 elog!(self, "usb host: read {} bytes of the disk in the middle of a frame, signature {:02x?}", got.len(), got.get(510..512));
@@ -906,13 +944,14 @@ impl<H: Host> Emu<H> {
 
     /// The configuration descriptor: which interfaces there are, and what the host does with them.
     fn usb_configure(&mut self, u: &mut UsbHost, d: &[u8]) {
-        let (mut at, mut class, mut subclass, mut number) = (0, 0u8, 0u8, 0u8);
+        let (mut at, mut class, mut subclass) = (0, 0u8, 0u8);
         let (mut vendor, mut disk, mut video, mut interfaces, mut disk_interface) = (false, false, false, 0, 0u8);
         while at + 2 <= d.len() && d[at] >= 2 && at + d[at] as usize <= d.len() {
             let x = &d[at..at + d[at] as usize];
             match x[1] {
                 4 if x.len() >= 9 => {
-                    (number, class, subclass) = (x[2], x[5], x[6]);
+                    let number = x[2];
+                    (class, subclass) = (x[5], x[6]);
                     interfaces += (x[3] == 0) as u32;
                     vendor |= class == 0xff;
                     disk |= class == 8;
@@ -948,7 +987,7 @@ impl<H: Host> Emu<H> {
             u.todo.push_back(Do::Control([0xa1, 0xfe], 0, disk_interface as u16, 1, Vec::new(), What::Nothing)); // maximum LUN
             let at = u.todo.len();
             let at = Self::usb_scsi(u, at, &[0x12, 0, 0, 0, 36, 0], 36, None, What::Inquiry);
-            if u.wants_reader && !video {
+            if u.wants_reader {
                 Self::usb_vendor(u, 0);
                 let at = u.todo.len();
                 Self::usb_scsi(u, at, &[0x1a, 0, 0x3f, 0, 192, 0], 192, None, What::ModeSense);
@@ -956,26 +995,32 @@ impl<H: Host> Emu<H> {
                 Self::usb_scsi(u, at, &[0, 0, 0, 0, 0, 0], 0, None, What::Ready);
             }
         }
-        if video {
-            let formats = u.formats.clone();
-            if let Some(interface) = u.as_interface {
-                u.todo.push_back(Do::Control([1, 11], 1, interface, 0, Vec::new(), What::Nothing));
-                u.todo.push_back(Do::Then(What::Audio(true)));
-            }
-            // each size, then the first once more
-            for &(frame, width, height) in formats.iter().chain(formats.first()) {
-                // the device's default, then the choice of this frame size
-                let mut probe = alloc::vec![0u8; 48];
-                probe[..4].copy_from_slice(&[1, 0, 1, frame]);
-                probe[4..8].copy_from_slice(&666_666u32.to_le_bytes());
-                u.todo.push_back(Do::Control([0x21, 1], 0x100, u.vs_interface, 48, probe, What::Nothing));
-                u.todo.push_back(Do::Control([0xa1, 0x81], 0x100, u.vs_interface, 48, Vec::new(), What::Probe(1, width, height)));
-            }
-            if let Some(interface) = u.as_interface {
-                u.todo.push_back(Do::Then(What::Audio(false)));
-                u.todo.push_back(Do::Control([1, 11], 0, interface, 0, Vec::new(), What::Nothing));
-            }
+        // with a disk that is read all the time, the video waits for its moment
+        if video && !(disk && u.wants_reader) {
+            Self::usb_open_video(u);
             u.todo.push_back(Do::Unplug);
+        }
+    }
+
+    /// The steps of a program that takes pictures and sound, then closes the camera.
+    fn usb_open_video(u: &mut UsbHost) {
+        let formats = u.formats.clone();
+        if let Some(interface) = u.as_interface {
+            u.todo.push_back(Do::Control([1, 11], 1, interface, 0, Vec::new(), What::Nothing));
+            u.todo.push_back(Do::Then(What::Audio(true)));
+        }
+        // each size, then the first once more
+        for &(frame, width, height) in formats.iter().chain(formats.first()) {
+            // the device's default, then the choice of this frame size
+            let mut probe = alloc::vec![0u8; 48];
+            probe[..4].copy_from_slice(&[1, 0, 1, frame]);
+            probe[4..8].copy_from_slice(&666_666u32.to_le_bytes());
+            u.todo.push_back(Do::Control([0x21, 1], 0x100, u.vs_interface, 48, probe, What::Nothing));
+            u.todo.push_back(Do::Control([0xa1, 0x81], 0x100, u.vs_interface, 48, Vec::new(), What::Probe(1, width, height)));
+        }
+        if let Some(interface) = u.as_interface {
+            u.todo.push_back(Do::Then(What::Audio(false)));
+            u.todo.push_back(Do::Control([1, 11], 0, interface, 0, Vec::new(), What::Nothing));
         }
     }
 
@@ -1009,7 +1054,14 @@ impl<H: Host> Emu<H> {
                     Self::usb_vendor(u, if u.asked_in % 4 == 1 { 0 } else { 4 });
                     if u.beside {
                         let at = u.todo.len();
-                        Self::usb_scsi(u, at, &command10(0x28, 0, 8), 4096, None, What::Beside);
+                        let at = Self::usb_scsi(u, at, &command10(0x28, 0, 8), 4096, None, What::Beside);
+                        if u.writable && u.blocks > 64 {
+                            let (lba, times) = (u.blocks - 16, u.asked_in as u32 + 3);
+                            u.pattern = (0..8 * 512u32).map(|i| (i * times + i / 512) as u8).collect();
+                            let pattern = u.pattern.clone();
+                            let at = Self::usb_scsi(u, at, &command10(0x2a, lba, 8), 4096, Some(pattern), What::Nothing);
+                            Self::usb_scsi(u, at, &command10(0x28, lba, 8), 4096, None, What::BesideBack);
+                        }
                     }
                 }
                 u.inject = u.todo.split_off(steps).into();

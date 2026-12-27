@@ -49,8 +49,8 @@ impl Video {
     pub fn new() -> Video {
         Video { mic: Mic::take().unwrap(), marks: Marks::new(), message: None }
     }
-    pub fn webcam(&mut self, board: &mut Board, s: &Settings, store: &mut Store, photography: &mut Photography) -> webcam::End {
-        webcam::run(board, s, store, photography, &mut self.mic)
+    pub fn webcam(&mut self, board: &mut Board, s: &Settings, store: &mut Store, photography: &mut Photography, why: webcam::Why) -> webcam::End {
+        webcam::run(board, s, store, photography, &mut self.mic, why)
     }
     pub fn open(&mut self, camera: &mut Camera) {
         (self.message, self.marks) = (None, Marks::new());

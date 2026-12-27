@@ -648,7 +648,7 @@ pub fn start() {
 }
 pub(super) fn prepare() {
     STATE.with(|(v, a)| {
-        *v = Video::NEW;
+        *v = Video { opened: v.opened, ..Video::NEW };
         a.begin(false);
     })
 }
@@ -691,7 +691,7 @@ pub fn cancel() {
 pub fn watching() -> bool {
     super::connected() && STATE.with(|(v, _)| v.agreed.is_some() && (v.frame.is_none() || time::ticks().wrapping_sub(v.moved) < time::HZ))
 }
-/// How many times the computer has asked for video since [`start`].
+/// How many times the computer has asked for video since the program began.
 pub fn opened() -> u32 {
     STATE.with(|(v, _)| v.opened)
 }

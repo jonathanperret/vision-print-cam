@@ -137,6 +137,9 @@ The ROM also sets bit 8 of `USBPHY_CON` (`0x9840`) after step 7 when bit 0 of th
 
 A loop that only sends was measured at 44 MB/s; what limits a program is the CPU's copy: 8 us for 512 bytes from the cache, much more from RAM (O).
 
+Three functions at once work: a disk on endpoint 1 (both ways), a webcam's pictures on endpoint 2 (bulk) and its sound on endpoint 4 (isochronous), in one configuration of five interfaces. Polled, with a Mac reading 2.0 MB/s from the disk (3.1 alone),
+640 x 480 pictures went on at 14 to 18 a second (16 to 20 without the disk), the bytes read all right (M).
+
 ## The other controller
 
 `0xd800`–`0xd850`: the ROM has a second set of USB routines (`0x105c68`, line 29) for a controller with a command register (`USB1_10`, `0xd810`) in place of the MUSB's. The loader starts and watches both: it serves the first when bits 31:30 of `USBPHY_CON` (`0x9840`) are 0, the second when bits 9:8 of `USB1_00` (`0xd800`) are (`0x1038cc`, F). Whether this camera's connector is on the second, or on nothing, is not known.

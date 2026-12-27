@@ -67,3 +67,23 @@ The exposure control went from the Webcam page too (owner); `apx::exposure` stay
 
 The Webcam page then got the zoom too, and both pages the reticle (owner). On the camera, build `27d66c22aec434db`, recorded by a Mac (ffmpeg): pictures at 640 x 480 and at 320 x 240, zoomed in both,
 130 and 160 of them in 8 s; build `ac729586b227e243`: the reticle on the Webcam page, up to 4.0. First recorded run of that page on the camera; its sound was not looked at.
+
+## Webcam and disk at once (2026-12-27, issue 8)
+
+One USB device with both, so that the owner has nothing to choose before plugging in. The former C SDK had done it on a sister camera. The owner agreed to: the Webcam page opening by itself, a print or a film finished first, the page kept in the menu,
+and the webcam also beside the disk the computer can write.
+
+Prototype on the camera with a Mac: disk alone 3.1 MB/s; 640 x 480 at 16 to 20 pictures a second, 14 to 18 with the disk read at 2.0 MB/s; 320 x 240 at 20 with 2.3 MB/s; every byte the same, no picture damaged. macOS does not open the video when the camera is
+plugged in or listed; the first picture comes 0.33 s after a program opens it. The gaps of 0.4 to 0.7 s in the sound are also in the plain webcam example (issue 9).
+
+**The card's writes moved out of the USB driver** to the program's loop (owner's idea). 10 MB written by the Mac while it films:
+
+| Writes | Longest wait between two pictures | Written | Written, nobody filming |
+|---|---|---|---|
+| in the driver (build `8370c3e74fe4b642`) | 346 ms | 2.44 MB/s | 3.01 MB/s |
+| in the loop (build `6adf07ba1e3b75b2`) | 84 ms | 1.48 MB/s | 2.36 MB/s |
+
+**macOS never says that the disk is ejected**: a disk that once refused to be locked in is one ejected by hand to it for good (`fKnownManualEject`, Apple's IOSCSIBlockCommandsDevice.cpp), and ours refuses while it is read-only. So the page asks to eject, then
+BACK; the tools send the camera a request of their own (`give-back` in `camtest.py`, used by `camput.py`).
+
+Build `f7b19c6c420a28b9`: `camput.py` during a recording of 30 s, which went on when the card was given back (373 pictures, none damaged, longest wait 156 ms). Not tried: Linux, Windows.

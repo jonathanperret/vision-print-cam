@@ -89,9 +89,14 @@ def webcam():
     assert any((OUT / 'usb/audio.raw').read_bytes()), 'no sound'
 
 
+def webcam_disk():
+    in_order('webcam-disk', 'device 1908:3316', 'disk is write protected', 'start of the disk read, pass 1', 'webcam-disk: the computer looks',
+             'read 4096 bytes of the disk in the middle of a frame', 'frame 640x480 of', 'frame 320x240 of', 'microphone: ', 'webcam-disk: over, 9 pictures')
+
+
 bad = 0
-for check in screen, keys, sound, photo, print_, files, webcam:
-    name = check.__name__.strip('_')
+for check in screen, keys, sound, photo, print_, files, webcam, webcam_disk:
+    name = check.__name__.strip('_').replace('_', '-')
     try:
         assert 'PANIC' not in log(name), 'it panicked'
         check()

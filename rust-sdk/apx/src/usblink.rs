@@ -1,5 +1,5 @@
 //! The computer asks a running program for its card, to put files on it (`tools/camput.py`): request HANDOVER of the debug link (35; address 1
-//! asks for it, 0 only asks how things stand). The answer is two bytes, a [`Handover`] and how many times the card has been given (a hand-over can
+//! asks for it, 2 gives it back, 0 only asks how things stand). The answer is two bytes, a [`Handover`] and how many times the card has been given (a hand-over can
 //! be over before it is asked about again). The program does the handing over ([`handover_asked`], [`card_given`]), and says when it must not
 //! ([`busy_with`]).
 use crate::println;
@@ -27,6 +27,7 @@ static OFFERED: AtomicBool = AtomicBool::new(false);
 static CARD: AtomicU32 = AtomicU32::new(0);
 static GIVEN: AtomicU32 = AtomicU32::new(0);
 static BUSY: AtomicU32 = AtomicU32::new(0);
+static BACK: AtomicBool = AtomicBool::new(false);
 
 /// Says that this program hands its card to a computer that asks: it then watches [`handover_asked`].
 pub fn offer_handover() {
@@ -36,8 +37,14 @@ pub fn offer_handover() {
 pub fn handover_asked() -> bool {
     CARD.load(Relaxed) == Handover::Asked as u32
 }
+/// The computer has said that it is done with the card it was given (until [`card_given`] is called). An eject says so too, but macOS sends none to a disk that once refused to be
+/// locked in, which [`crate::livedisk`] does (Apple's IOSCSIBlockCommandsDevice.cpp, `fKnownManualEject`).
+pub fn handed_back() -> bool {
+    BACK.load(Relaxed)
+}
 /// The computer has the card (`true`), or the program has it (again, or still).
 pub fn card_given(given: bool) {
+    BACK.store(false, Relaxed);
     if given {
         GIVEN.store(GIVEN.load(Relaxed).wrapping_add(1), Relaxed);
     }
@@ -70,5 +77,8 @@ pub fn leaving() -> bool {
 
 /// Request HANDOVER.
 pub(crate) fn answer(address: u32) -> [u8; 2] {
+    if address == 2 {
+        BACK.store(CARD.load(Relaxed) == Handover::Computer as u32, Relaxed);
+    }
     [handover(address == 1), GIVEN.load(Relaxed) as u8]
 }

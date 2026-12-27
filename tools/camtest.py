@@ -22,6 +22,7 @@ A step per argument, or per line of a file (# starts a comment):
                               and holds PRINT for the application, which waits up to a second for it. A program that does not answer: restart
                               the camera by hand meanwhile (60 s)
     handover [ANSWER]         ask the program for the card, read and write; ANSWER: what it must say (ok, filming, printing, webcam)
+    give-back                 say that this computer is done with the card (unmounted: macOS does not tell the camera)
     wait-card [SECONDS]       until the program has its card again (120 s)
     put FILE... DIR           copy files to the card and compare them (tools/camput.py); not in the emulator
 
@@ -239,6 +240,9 @@ class Test:
         """How many times the program has given the card: it may have it back before anyone asks."""
         return self.request(HANDOVER, 0)[1]
 
+    def give_back(self):
+        self.request(HANDOVER, 2)
+
     def wait_card(self, state, seconds, what):
         end = self.camera.now() + seconds
         while True:
@@ -352,6 +356,8 @@ class Test:
                 print(self.text, end='')
         elif what == 'handover' and len(args) <= 1:
             self.handover(*args)
+        elif what == 'give-back' and not args:
+            self.give_back()
         elif what == 'wait-card' and len(args) <= 1:
             self.wait_card(PROGRAM, float(args[0]) if args else 120.0, 'the program has not got its card back')
         elif what == 'put' and len(args) >= 2:

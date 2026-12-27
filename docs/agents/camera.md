@@ -30,6 +30,7 @@ For a session that launches, tests or installs on the camera. Kept like [AGENTS.
 | With a card it accepts | `0219:3280` "GENERAL - AUDIO" | Mass storage; accepts the vendor SCSI command `0xDA`. A 2 GB FAT32 card works, a 64 GB exFAT one did not |
 | After `0xDA` | `1908:3319` "BLDR v1.00" | BootROM loader, screen black. Resets itself a few seconds after the last USB traffic |
 | Our image running | `1908:3319` "JT5295 SDK Debug" | `cargo vpc apxd`, no root |
+| Our camera application, or a program with `apx::livedisk` | `1908:3316` "JT5295 SDK Camera and Disk" (`1908:3318` without the webcam) | Same, and its card is a disk named "Camera card": unmount it before a launch. A program that opens the Mac's cameras starts its sensor |
 
 1. The owner starts the root broker once per work session: `cargo vpc broker` (asks for sudo). The other tools then run
    without sudo. It passes any SCSI command to those USB ids; it does not protect the flash.

@@ -148,6 +148,16 @@ impl Photography {
         let opened = iris.open(display, &mut self.camera, label, &mut poll);
         println!("camera: lens {lens:?}: started in {started} ms, shown after {shown}; blades: {count} pictures to close, {gap} ms apart at most, {longest} each; {opened} to open");
     }
+    /// The sensor for a page that does not show its pictures.
+    pub fn open_unseen(&mut self) {
+        let camera = &mut self.camera;
+        if camera.state() == State::Paused && camera.lens() == self.lens && camera.resume().is_ok() {
+            return;
+        }
+        if let Err(e) = camera.start(self.lens) {
+            println!("camera: camera: {e:?}");
+        }
+    }
     pub fn close(&mut self) {
         self.shoot = 0;
         self.message = None;

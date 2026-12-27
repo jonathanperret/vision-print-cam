@@ -69,7 +69,7 @@ expect() {   # session, then what its log must say, in this order
     ! grep "RUST PANIC" $OUT/"$session".log | sed 's/^/PROBLEM: /' | grep . || return 0
     echo "$session: as expected"
 }
-start=('apx: live disk: on' 'product "JT5295 SDK Mass Storage"' 'vendor request INFO: status 0: .*"link":"' 'disk is write protected'
+start=('apx: live disk: on' 'product "JT5295 SDK Camera and Disk"' 'vendor request INFO: status 0: .*"link":"' 'disk is write protected'
     'locking the medium in: refused' 'a write to it: refused' 'sense key 7, code 27' 'medium of 81920 blocks')
 expect full "${start[@]}" 'PHO00001.JPG written' 'disk read, pass' 'PHO00002.JPG written' 'disk read, pass' 'PHO00003.JPG written' 'disk read, pass' \
     'PHO00004.JPG written' 'disk read, pass' 'disk read, pass'

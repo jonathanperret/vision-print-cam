@@ -5,3 +5,11 @@ handover
 wait-log "the computer has not used the card" 120
 wait-card 30
 wait-log "page menu"
+# lent again, and given back at once
+sleep 1
+handover
+wait-log "page usb disk"
+sleep 5
+give-back
+wait-card 5
+wait-log "page menu"

@@ -22,9 +22,9 @@ impl Sense {
     pub const WRITE_PROTECTED: Sense = Sense(7, 0x27, 0);
 }
 
-pub enum Read {
+pub enum Answer {
     Done,
-    /// Ask again: called with the same block and length until it is done or fails. The computer may also give the read up.
+    /// Ask again: the same call until it is done or fails; nothing else on USB waits for it. The computer may also give the command up.
     NotYet,
     Failed(Sense),
 }
@@ -45,13 +45,14 @@ pub trait Medium: Sync {
     /// A command is over, all its blocks included.
     fn command_over(&self) {}
     /// Whole blocks, inside the medium.
-    fn read(&self, block: u32, to: &mut [u8]) -> Read;
-    fn write(&self, _block: u32, _from: &[u8]) -> Result<(), Sense> {
-        Err(Sense::WRITE_PROTECTED)
+    fn read(&self, block: u32, to: &mut [u8]) -> Answer;
+    /// Done: the blocks have been taken, and may still be on their way; if they fail, the next call says so.
+    fn write(&self, _block: u32, _from: &[u8]) -> Answer {
+        Answer::Failed(Sense::WRITE_PROTECTED)
     }
-    /// Returns once what was written is safe.
-    fn sync(&self) -> Result<(), Sense> {
-        Ok(())
+    /// Done once what was written is safe.
+    fn sync(&self) -> Answer {
+        Answer::Done
     }
     /// The computer wants the medium kept in (true) or lets it go.
     fn keep_in(&self, _on: bool) -> Result<(), Sense> {
@@ -59,7 +60,7 @@ pub trait Medium: Sync {
     }
 }
 
-/// The memory card, started by the program ([`sd::start`]) and not used by it meanwhile.
+/// The memory card, started by the program ([`sd::start`]) and not used by it meanwhile. USB waits for it: nothing else moves on USB while the card works.
 pub struct Card;
 pub static CARD: Card = Card;
 impl Medium for Card {
@@ -69,18 +70,18 @@ impl Medium for Card {
     fn writable(&self) -> bool {
         !sd::write_protected()
     }
-    fn read(&self, block: u32, to: &mut [u8]) -> Read {
+    fn read(&self, block: u32, to: &mut [u8]) -> Answer {
         match sd::read(block, to) {
-            Ok(()) => Read::Done,
-            Err(sd::Error::Busy) => Read::NotYet,
-            Err(_) => Read::Failed(Sense::READ_ERROR),
+            Ok(()) => Answer::Done,
+            Err(sd::Error::Busy) => Answer::NotYet,
+            Err(_) => Answer::Failed(Sense::READ_ERROR),
         }
     }
-    fn write(&self, block: u32, from: &[u8]) -> Result<(), Sense> {
-        sd::write(block, from).map_err(|_| Sense::WRITE_ERROR)
+    fn write(&self, block: u32, from: &[u8]) -> Answer {
+        sd::write(block, from).map_or(Answer::Failed(Sense::WRITE_ERROR), |()| Answer::Done)
     }
-    fn sync(&self) -> Result<(), Sense> {
-        sd::sync().map_err(|_| Sense::WRITE_ERROR)
+    fn sync(&self) -> Answer {
+        sd::sync().map_or(Answer::Failed(Sense::WRITE_ERROR), |()| Answer::Done)
     }
 }
 
@@ -101,6 +102,8 @@ enum Stage {
     Give { sent: usize, length: usize, block: u32, left: u32 },
     /// Data from the computer into the buffer, and on to the medium.
     Take { got: usize, block: u32, left: u32 },
+    /// What was written has to be safe before the computer hears that the command is over; an eject then takes effect.
+    Sync { eject: bool },
     /// The rest of the data of a command that failed, which the computer sends all the same.
     Drain { left: u32 },
     /// The data wanted will not come: stalled, once what was sent has gone out.
@@ -263,9 +266,9 @@ fn step() -> bool {
             let Some(medium) = medium() else { return fail(Sense::NO_MEDIUM) };
             let count = left.min(BLOCKS as u32);
             match BUFFER.with(|b| medium.read(block, &mut b.0[..count as usize * BLOCK])) {
-                Read::NotYet => false,
-                Read::Failed(sense) => broke(sense),
-                Read::Done => {
+                Answer::NotYet => false,
+                Answer::Failed(sense) => broke(sense),
+                Answer::Done => {
                     STATE.with(|s| s.counts.read = s.counts.read.wrapping_add(count));
                     set(Stage::Give { sent: 0, length: count as usize * BLOCK, block: block + count, left: left - count })
                 }
@@ -294,21 +297,32 @@ fn step() -> bool {
                 };
                 got += n;
             }
+            let answer = medium().map(|m| BUFFER.with(|b| m.write(block, &b.0[..length])));
+            if matches!(answer, Some(Answer::NotYet)) {
+                set(Stage::Take { got, block, left });
+                return false;
+            }
             STATE.with(|s| s.residue -= length as u32);
-            let Some(medium) = medium() else { return fail(Sense::NO_MEDIUM) };
-            if let Err(sense) = BUFFER.with(|b| medium.write(block, &b.0[..length])) {
-                return broke(sense);
+            match answer {
+                None => return fail(Sense::NO_MEDIUM),
+                Some(Answer::Failed(sense)) => return broke(sense),
+                _ => {}
             }
             STATE.with(|s| s.counts.written = s.counts.written.wrapping_add(count));
             if left != count {
                 return set(Stage::Take { got: 0, block: block + count, left: left - count });
             }
             // the computer counts on it once it has the status
-            match medium.sync() {
-                Ok(()) => set(Stage::Status),
-                Err(sense) => broke(sense),
-            }
+            set(Stage::Sync { eject: false })
         }
+        Stage::Sync { eject } => match medium().map_or(Answer::Done, |m| m.sync()) {
+            Answer::NotYet => false,
+            Answer::Failed(sense) => broke(sense),
+            Answer::Done => {
+                STATE.with(|s| s.ejected |= eject);
+                done(Ok(()))
+            }
+        },
         Stage::Drain { left } => {
             let Some(n) = BUFFER.with(|b| super::receive(0x01, &mut b.0)) else { return false };
             let left = left.saturating_sub(n as u32);
@@ -407,11 +421,7 @@ fn command(c: &[u8]) -> bool {
             if c[4] & 3 != 2 {
                 return done(Ok(()));
             }
-            let safe = medium.map_or(Ok(()), |m| m.sync());
-            if safe.is_ok() {
-                STATE.with(|s| s.ejected = true);
-            }
-            done(safe)
+            set(Stage::Sync { eject: true })
         }
         // PREVENT ALLOW MEDIUM REMOVAL
         0x1e => done(medium.map_or(Ok(()), |m| m.keep_in(c[4] & 1 != 0))),
@@ -447,7 +457,7 @@ fn command(c: &[u8]) -> bool {
             }
         }
         // SYNCHRONIZE CACHE (10)
-        0x35 => done(medium.map_or(Ok(()), |m| m.sync())),
+        0x35 => set(Stage::Sync { eject: false }),
         // the stock firmware's way to the loader
         0xda => {
             debug::leave(debug::Leave::Loader);

@@ -5,11 +5,12 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 
 | Where | Keys |
 |---|---|
-| Menu | UP, DOWN choose; SHUTTER opens. Photo, Video, Play back, Applications, Clock, Settings, Computer; the last can be chosen with a computer on USB: it leads to the card as a disk and the webcam |
+| Menu | UP, DOWN choose; SHUTTER opens. Photo, Video, Play back, Applications, Clock, Settings, Computer; the last can be chosen with a computer on USB: it leads to the card as a disk the computer can write, and to the webcam |
 | Clock | SHUTTER sets the alarm (in it: UP, DOWN the value, SHUTTER the next one, BACK or M saves); M the date and time; BACK menu |
 | Ringing | SHUTTER stops; UP, DOWN, BACK, M, PRINT: again in 9 minutes |
 | Applications | UP, DOWN choose a program; SHUTTER starts it; BACK or M menu |
 | Webcam | M the other lens; UP, DOWN zoom (hold for more), for the computer too; BACK menu |
+| USB disk | BACK takes the card back; eject the disk on the computer first |
 | Printing | BACK or POWER stops the print (the paper is still fed out) |
 | Video | SHUTTER start and stop (BACK stops too); M the other lens; UP, DOWN zoom (hold for more), while filming too; POWER the torch, while filming too; BACK menu |
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens (when released), held 0.7 s HDR on or off; UP, DOWN zoom (hold for more); POWER the torch; BACK menu |
@@ -51,8 +52,15 @@ recording cut off at its start) is shown as empty, a file that is no film as unr
 answer. A recording that ends before its first picture leaves no file.
 
 **Webcam** is `apx::webcam`, the camera and microphone for the computer, with the same zoom, with the live picture on the screen too and a red dot
-while pictures arrive there. It borrows the photo queue's memory (written out first). Leaving the page, or unplugging, goes back
-to the menu.
+while pictures arrive there. It borrows the photo queue's memory (written out first).
+
+**On a computer's USB port** the camera is a webcam with a microphone and a disk of the card at once (`apx::livedisk`, `1908:3316`), whatever the page. The disk is read-only, but on the USB disk page.
+When a program on the computer opens the camera, the Webcam page opens by itself, and closes 3 s after nobody looks any more, back to the page before; a print, a film or a ringing alarm is finished first, and the computer
+waits for its pictures. Chosen in the menu, the page stays until BACK or the cable is out. The sensor is off as long as nobody looks.
+
+**USB disk** lends the card to the computer, which can then write it. The webcam works there too: the page then has a small mark, and the pictures are not on the screen. The card's writes are done in the program's loop, not in the USB driver, so that
+the pictures go on meanwhile (`livedisk::serve`). BACK takes the card back; if somebody is looking, the pictures go on on the Webcam page. macOS does not tell the camera that its user has ejected the disk (it never does for a disk that was read-only before):
+eject there, then BACK. A computer that sends the eject command ends the page by itself.
 
 **The log** has the time since the start on each line, and is also kept on the card, `/CAMERA.LOG`, so that it can be read
 on a computer after the fact: what is new is added a few seconds after the last key, after a print that failed, and before

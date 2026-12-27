@@ -22,6 +22,9 @@
 //! - A computer does not say when it closes the video. [`WebcamState::Streaming`] ends when it has taken nothing for a second, and
 //!   comes back when it takes something again.
 //!
+//! - Beside the card as a disk ([`crate::livedisk::start`]) the computer finds the webcam all the time. [`opened`] and [`watched`] then say when
+//!   to start a [`Webcam`]; nothing changes on the bus when it starts and stops.
+//!
 //! See [`crate::usb`] for the debug link.
 use crate::camera::{Camera, HEIGHT, PHOTO_HEIGHT, PHOTO_WIDTH, WIDTH};
 use crate::println;
@@ -63,6 +66,15 @@ pub fn own_buffer() -> Option<&'static mut [u8]> {
     Some(unsafe { &mut (*&raw mut OWN).0 })
 }
 
+/// How many times the computer has asked for video since the program began.
+pub fn opened() -> u32 {
+    video::opened()
+}
+/// The computer has asked for video, and as far as known still wants it.
+pub fn watched() -> bool {
+    video::watching()
+}
+
 static TAKEN: AtomicBool = AtomicBool::new(false);
 
 pub struct Webcam<'a> {
@@ -72,29 +84,25 @@ pub struct Webcam<'a> {
     failures: u32,
     /// The camera's picture number last sent.
     sent: u32,
+    /// The camera is a webcam and a disk whether or not this runs.
     beside: bool,
+    before: (u32, u32),
 }
 
 impl<'a> Webcam<'a> {
-    /// Leaves the debug link for the webcam. `work` is the memory it uses until it stops, at least [`WORK_BYTES`] and on a 32-byte
+    /// Leaves the debug link for the webcam, unless the camera is one already, beside a disk. `work` is the memory it uses until it stops, at least [`WORK_BYTES`] and on a 32-byte
     /// boundary ([`own_buffer`], or a buffer the program has no use for meanwhile). If it is not, or USB is in another mode, `work`
     /// comes back as the error.
     pub fn start(work: &'a mut [u8]) -> Result<Webcam<'a>, &'a mut [u8]> {
-        if work.len() < WORK_BYTES || work.as_ptr() as usize % 32 != 0 || TAKEN.load(Relaxed) || usb::busy() {
+        let beside = jt5295::usb::composite::running();
+        if work.len() < WORK_BYTES || work.as_ptr() as usize % 32 != 0 || TAKEN.load(Relaxed) || usb::busy() && !beside {
             return Err(work);
         }
         TAKEN.store(true, Relaxed);
-        video::start();
-        Ok(Webcam { work, watch: Watch::new(), failures: 0, sent: 0, beside: false })
-    }
-    /// The same while the camera is a webcam and a disk already ([`crate::livedisk::start_with_webcam`]): nothing changes on the bus, neither now
-    /// nor when it stops.
-    pub fn start_beside_disk(work: &'a mut [u8]) -> Result<Webcam<'a>, &'a mut [u8]> {
-        if work.len() < WORK_BYTES || work.as_ptr() as usize % 32 != 0 || TAKEN.load(Relaxed) || !jt5295::usb::composite::running() {
-            return Err(work);
+        if !beside {
+            video::start();
         }
-        TAKEN.store(true, Relaxed);
-        Ok(Webcam { work, watch: Watch::new(), failures: 0, sent: 0, beside: true })
+        Ok(Webcam { work, watch: Watch::new(), failures: 0, sent: 0, beside, before: video::frames() })
     }
 
     /// The picture size the computer has chosen.
@@ -103,7 +111,7 @@ impl<'a> Webcam<'a> {
     }
     /// Frames sent whole.
     pub fn frames(&self) -> u32 {
-        video::frames().0
+        video::frames().0.wrapping_sub(self.before.0)
     }
 
     /// Takes the camera's new picture, and sends it if the computer wants one and the last has gone. Call it with
@@ -161,7 +169,7 @@ impl<'a> Webcam<'a> {
 
 impl Drop for Webcam<'_> {
     fn drop(&mut self) {
-        let (sent, dropped) = video::frames();
+        let (sent, dropped) = (self.frames(), video::frames().1.wrapping_sub(self.before.1));
         println!("apx: webcam: over, {sent} frames sent, {dropped} given up, {} failed", self.failures);
         if self.beside { video::cancel() } else { video::stop() }
         TAKEN.store(false, Relaxed);

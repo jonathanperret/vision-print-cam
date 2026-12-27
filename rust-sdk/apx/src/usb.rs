@@ -5,7 +5,7 @@
 //! (`stop`, or dropping the value); meanwhile its questions are answered on endpoint 0, which the tools know. The log is a ring buffer:
 //! what was printed meanwhile can be read then.
 //!
-//! USB ids (vendor 1908 is the one the stock firmware uses): debug 1908:3319, disk 1908:3318, webcam 1908:3317.
+//! USB ids (vendor 1908 is the one the stock firmware uses): debug 1908:3319, disk 1908:3318, webcam 1908:3317, webcam and disk 1908:3316.
 //!
 //! Nothing is transferred unless the program polls (there is no USB DMA and no interrupt), and the printer's jobs do not poll: no
 //! USB transfer runs while the print head's supply is on.
