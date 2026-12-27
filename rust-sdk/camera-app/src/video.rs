@@ -11,7 +11,7 @@ use crate::ui::{self, Icon, Style};
 use crate::webcam;
 use alloc::{format, vec};
 use apx::{
-    Board, Key,
+    Board, Frame, Key,
     avi::{AviError, Recorder, Settings as Film, Status},
     Repeat,
     camera::{Camera, PHOTO_HEIGHT, PHOTO_WIDTH, State, ZOOM_MAX},
@@ -67,7 +67,7 @@ impl Video {
         let to = if up { now + 1 } else { now - 1 }.clamp(10, ZOOM_MAX);
         if to != now {
             camera.set_video_zoom(to);
-            println!("camera: film zoom {}.{}", to / 10, to % 10);
+            println!("camera: video zoom {}.{}", to / 10, to % 10);
         }
     }
 
@@ -86,9 +86,8 @@ impl Video {
         if camera.lens() == apx::camera::Lens::Selfie {
             ui::icon(frame, Icon::Face, 298, 5, 1, Style::Text);
         }
-        let zoom = camera.video_zoom();
-        if self.message.is_none() && zoom > 10 {
-            ui::text(frame, &SMALL, &format!("{}.{}x", zoom / 10, zoom % 10), 146, 4, Style::Title);
+        if self.message.is_none() {
+            draw_zoom(frame, camera);
         }
         if let Some((text, _)) = self.message {
             ui::text(frame, &SMALL, text, 290 - ui::width(&SMALL, text), 4, Style::Bad);
@@ -251,6 +250,14 @@ impl Video {
             }
         }
         End::Stopped
+    }
+}
+
+/// The zoom in the band at the bottom, if there is one.
+pub fn draw_zoom(frame: &mut Frame, camera: &Camera) {
+    let zoom = camera.video_zoom();
+    if zoom > 10 {
+        ui::text(frame, &SMALL, &format!("{}.{}x", zoom / 10, zoom % 10), 146, 4, Style::Title);
     }
 }
 

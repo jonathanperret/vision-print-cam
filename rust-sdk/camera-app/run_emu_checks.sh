@@ -9,7 +9,7 @@
 #   play    two photos, then Play back: the older one deleted after asking, the other printed
 #   video   a film recorded with sound, zoomed, the torch lit meanwhile, then played back and deleted
 #   format  a card with a file on it formatted from the settings: asked first, the settings saved again
-#   webcam  pictures and sound to the emulator's computer, the other lens, BACK to the menu
+#   webcam  pictures and sound to the emulator's computer, zoomed, the other lens, BACK to the menu
 #   resume  a film paused and resumed: the speaker gets the film's samples and no others
 #   seek, cut  a film gone through with UP and DOWN, with and without an index: sound and picture at the places said
 #   auto, auto-skip, auto-broken  APPS/autostart.elf (in other letters) started in place of the menu, and not again when it is left; not
@@ -75,7 +75,7 @@ run video $QUICK --dvp-ms 83 --sd emu-out/card-video.img --sd-out emu-out/card-v
     --shot 11.5:emu-out/recording.png --shot 16.2:emu-out/play-film.png --shot 18.2:emu-out/playing.png --shot 24.2:emu-out/menu4.png
 cp emu-out/card.img emu-out/card-webcam.img
 run webcam $QUICK --sd emu-out/card-webcam.img --usb emu-out/webcam --usb-reader --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.2:DOWN:0.1 --key 4.6:DOWN:0.1 --key 5:DOWN:0.1 --key 5.3:SHUTTER:0.2 --key 5.5:DOWN:0.1 --key 5.8:SHUTTER:0.2 \
-    --key 7.95:M:0.1 --key 8.7:BACK:0.2 --seconds 13 --shot 7.9:emu-out/webcam.png --shot 12.5:emu-out/webcam-over.png
+    --key 7.3:UP:0.1 --key 7.95:M:0.1 --key 8.7:BACK:0.2 --seconds 13 --shot 7.9:emu-out/webcam.png --shot 12.5:emu-out/webcam-over.png
 cp emu-out/card.img emu-out/card-thm.img
 # (five bad readings of 16 ms: a line takes about 30 ms, and one window alone is met or missed by chance)
 run thm $QUICK --dvp-ms 83 --paper-sensor present --sd emu-out/card-thm.img --sd-out emu-out/card-thm-after.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 \
@@ -205,7 +205,7 @@ expect photo 'page photo' 'lens Front' 'PHO00001.JPG written' 'PHO00002.JPG writ
 expect nocard 'card: NoCard' 'page settings' 'settings not saved' 'page photo' '1 photo(s) lost: NoCard' 'apx: power off' 'power-off sequence sent'
 
 expect play 'PHO00002.JPG written' 'page play back' 'play back: 2 files' 'PHO00001.JPG deleted' 'Stopped after Report { lines: [1-9]' 'page menu'
-expect video 'page video' 'film zoom 1.1' 'recording MOV00001.AVI' 'torch on' 'film zoom 1.9' 'MOV00001.AVI: [0-9]* frames' 'page play back' 'play back: 1 files' 'playing /VIDEO/MOV00001.AVI' 'played to' 'MOV00001.AVI deleted' 'page menu'
+expect video 'page video' 'video zoom 1.1' 'recording MOV00001.AVI' 'torch on' 'video zoom 1.9' 'MOV00001.AVI: [0-9]* frames' 'page play back' 'play back: 1 files' 'playing /VIDEO/MOV00001.AVI' 'played to' 'MOV00001.AVI deleted' 'page menu'
 expect home 'autostart: no APPS/autostart.elf' 'page applications' 'broken.elf not started: Damaged' 'starting demo.elf' 'back to the launcher' 'launcher: build'
 expect hidden 'page applications' ' 1 applications' '1 hidden applications shown' 'starting demo.hidden' 'VPC-DEMO: MENU' 'back to the launcher' 'camera: build' 'page applications' ' 1 applications'
 expect clock 'camera: page clock' 'camera: clock 2026-12-24 12:00' 'alarm: edit 07:00 on=0 days=0' 'alarm: next 2026-12-25 08:00, chip set: true'
@@ -261,7 +261,7 @@ if ours short; then
 fi
 expect format 'page settings' 'card formatted' 'settings saved' 'play back: 0 files'
 expect usb 'apx: live disk: on' 'page computer' 'page usb disk' 'apx: live disk: off' 'disk ready' 'wrote 8 blocks and read them back: same' 'apx: usb disk: over, .* 0 errors' 'apx: live disk: on' 'page menu'
-expect webcam 'page computer' 'page webcam' 'apx: live disk: off' 'camera: webcam' 'vendor request INFO: status 0: .*"link":"' 'frame 640x480 of' 'lens Selfie' 'webcam over' 'apx: live disk: on' 'page menu'
+expect webcam 'page computer' 'page webcam' 'apx: live disk: off' 'camera: webcam' 'vendor request INFO: status 0: .*"link":"' 'frame 640x480 of' 'video zoom 1.1' 'lens Selfie' 'webcam over' 'apx: live disk: on' 'page menu'
 expect resume 'playing /VIDEO/MOV00001.AVI' 'played to'
 if ours resume; then
     python3 ../apx/tools/check_resume.py check emu-out/resume.wav > emu-out/resume.txt || true

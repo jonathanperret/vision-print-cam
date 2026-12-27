@@ -9,7 +9,7 @@
 //!   Settings   UP, DOWN choose; SHUTTER opens and confirms; BACK or M goes back
 //!   USB disk   (in the menu while a computer is connected) BACK, or ejecting on the computer, ends it
 //!              A computer can ask for this page (tools/camput.py); the card then comes back by itself after 90 s without traffic
-//!   Webcam     (likewise) M the other lens; BACK, or unplugging, ends it
+//!   Webcam     (likewise) M the other lens, UP, DOWN zoom; BACK, or unplugging, ends it
 //!   anywhere   POWER held 2 s (a gauge fills up): back to the card launcher if it started the program, else off (in a program started from
 //!              Applications, POWER held comes back here)
 #![no_std]

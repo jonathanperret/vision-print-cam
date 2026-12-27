@@ -432,7 +432,25 @@ impl Camera {
         (self.latest, self.shrunk) = (None, false);
         hand_over(live(0));
         hand_over(live(1));
-        unsafe { capture::scaled_start(&raw mut (*live(0)).luma as *mut u8, &raw mut (*live(0)).chroma as *mut u8, WIDTH as u32, HEIGHT as u32, WIDTH as u32) };
+        let source = self.source();
+        unsafe { capture::scaled_start_part(&raw mut (*live(0)).luma as *mut u8, &raw mut (*live(0)).chroma as *mut u8, WIDTH as u32, HEIGHT as u32, WIDTH as u32, source) };
+    }
+    /// The part of the sensor's picture the zoom of [`set_video_zoom`](Self::set_video_zoom) takes, for a capture that starts.
+    fn source(&mut self) -> capture::Part {
+        #[cfg(feature = "video")]
+        {
+            self.video_zoom.1 = self.video_zoom.0;
+            part(self.video_zoom.0)
+        }
+        #[cfg(not(feature = "video"))]
+        capture::WHOLE
+    }
+    /// Between two pictures: the zoom, if it has changed.
+    fn follow_zoom(&mut self, _width: usize, _height: usize) {
+        #[cfg(feature = "video")]
+        if self.video_zoom.0 != self.video_zoom.1 {
+            capture::set_part(self.source(), _width as u32, _height as u32);
+        }
     }
     fn capture_on(&mut self) {
         CAPTURING.store(true, Ordering::Relaxed);
@@ -504,6 +522,7 @@ impl Camera {
                     self.arm(done);
                     return None;
                 }
+                self.follow_zoom(WIDTH, HEIGHT);
                 // The other buffer is free: a LiveFrame borrows the Camera, so none is out while this runs.
                 self.arm(done ^ 1);
                 self.pictures += 1;
@@ -557,8 +576,8 @@ impl Camera {
             self.kept &= self.photo_at != 0;
             hand_over(buffer(0));
             let (luma, chroma) = parts(buffer(0));
-            self.video_zoom.1 = self.video_zoom.0;
-            unsafe { capture::scaled_start_part(luma, chroma, PHOTO_WIDTH as u32, PHOTO_HEIGHT as u32, PHOTO_WIDTH as u32, part(self.video_zoom.0)) };
+            let source = self.source();
+            unsafe { capture::scaled_start_part(luma, chroma, PHOTO_WIDTH as u32, PHOTO_HEIGHT as u32, PHOTO_WIDTH as u32, source) };
             self.capture_on();
             self.full = true;
         }
@@ -575,10 +594,7 @@ impl Camera {
                     self.armed_since = Instant::now();
                     return None;
                 }
-                if self.video_zoom.0 != self.video_zoom.1 {
-                    self.video_zoom.1 = self.video_zoom.0;
-                    capture::set_part(part(self.video_zoom.0), PHOTO_WIDTH as u32, PHOTO_HEIGHT as u32);
-                }
+                self.follow_zoom(PHOTO_WIDTH, PHOTO_HEIGHT);
                 let next = buffer(done ^ 1);
                 self.kept &= self.photo_at != done ^ 1;
                 hand_over(next);
@@ -791,7 +807,7 @@ impl Camera {
         self.zoom = tenths.clamp(10, ZOOM_MAX);
     }
 
-    /// The zoom of [`poll_video`](Self::poll_video)'s pictures, in tenths, 10 to [`ZOOM_MAX`]: the sensor input enlarges the middle of the sensor's
+    /// The zoom of [`poll_video`](Self::poll_video)'s and [`poll`](Self::poll)'s pictures, in tenths, 10 to [`ZOOM_MAX`]: the sensor input enlarges the middle of the sensor's
     /// picture itself, at no cost to the program. Kept over changes of lens. Apart from [`set_zoom`](Self::set_zoom), and to be 10 for
     /// [`poll_zoomed`](Self::poll_zoomed).
     #[cfg(feature = "video")]

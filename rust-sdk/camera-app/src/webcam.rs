@@ -1,11 +1,12 @@
 //! The Webcam page: the camera and its microphone for the computer (`apx::webcam`), and on the screen what it sends. BACK leaves,
-//! M takes the other lens. While it runs, the program does nothing else.
+//! M takes the other lens, UP and DOWN zoom. While it runs, the program does nothing else.
 use crate::photo::{Photography, notice};
 use crate::settings::Settings;
 use crate::store::Store;
 use crate::ui::{self, Canvas, Icon, Style};
+use crate::video::{Video, ZOOM_PACE_MS, draw_zoom};
 use apx::{
-    Board, Key,
+    Board, Key, Repeat,
     camera::{Camera, Lens, State},
     display::LABEL_ROWS,
     keyicon::{Icon as KeyIcon, IconSize},
@@ -36,11 +37,13 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
             return End::Left;
         }
     };
+    photography.camera().set_video_zoom(10);
     photography.camera().set_longest_exposure(Some(LONGEST));
     if let Err(e) = mic.start(32_000) {
         println!("camera: microphone: {e:?}");
     }
     println!("camera: webcam");
+    let mut repeat = Repeat::new();
     let mut samples = [0i16; 256];
     let (mut shown, mut state) = (0, WebcamState::Waiting);
     let (mut frames, mut arrived) = (0, None::<Instant>);
@@ -75,11 +78,16 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
         }
         let (mut back, mut other) = (false, false);
         while let Some(event) = board.keys.next_event() {
+            repeat.event(&event);
             match event.key {
+                Key::Up | Key::Down if event.pressed => Video::zoom(event.key == Key::Up, camera),
                 Key::Back if event.pressed => back = true,
                 Key::M if event.pressed => other = true,
                 _ => {}
             }
+        }
+        if let Some(key) = repeat.poll(|_| ZOOM_PACE_MS) {
+            Video::zoom(key == Key::Up, camera);
         }
         if other {
             // the computer keeps the last picture meanwhile
@@ -95,6 +103,7 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
     };
     mic.stop();
     println!("camera: webcam over ({state:?}): {} frames", webcam.frames());
+    photography.camera().set_video_zoom(10);
     photography.camera().set_longest_exposure(None);
     webcam.stop();
     end
@@ -106,6 +115,7 @@ fn label(board: &mut Board, camera: &Camera) {
     ui::clear(frame, 0, 0, 320, LABEL_ROWS as i32, Style::Text);
     frame.key(KeyIcon::Back, IconSize::Large, 4, 1, Style::Text);
     ui::icon(frame, Icon::Webcam, 32, 5, 1, Style::Title);
+    draw_zoom(frame, camera);
     frame.key(KeyIcon::M, IconSize::Large, 270, 1, Style::Text);
     if camera.lens() == Lens::Selfie {
         ui::icon(frame, Icon::Face, 298, 5, 1, Style::Text);
