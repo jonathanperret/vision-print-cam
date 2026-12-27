@@ -37,8 +37,7 @@ pub fn offer_handover() {
 pub fn handover_asked() -> bool {
     CARD.load(Relaxed) == Handover::Asked as u32
 }
-/// The computer has said that it is done with the card it was given (until [`card_given`] is called). An eject says so too, but macOS sends none to a disk that once refused to be
-/// locked in, which [`crate::livedisk`] does (Apple's IOSCSIBlockCommandsDevice.cpp, `fKnownManualEject`).
+/// The computer has said that it is done with the card it was given (until [`card_given`] is called): for tools, whatever became of the disk there. An eject says so too.
 pub fn handed_back() -> bool {
     BACK.load(Relaxed)
 }

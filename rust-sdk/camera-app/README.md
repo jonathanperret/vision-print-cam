@@ -10,7 +10,7 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 | Ringing | SHUTTER stops; UP, DOWN, BACK, M, PRINT: again in 9 minutes |
 | Applications | UP, DOWN choose a program; SHUTTER starts it; BACK or M menu |
 | Webcam | M the other lens; UP, DOWN zoom (hold for more), for the computer too; BACK menu |
-| USB disk | BACK takes the card back; eject the disk on the computer first |
+| USB disk | ejecting the disk on the computer ends it; BACK takes the card back at once |
 | Printing | BACK or POWER stops the print (the paper is still fed out) |
 | Video | SHUTTER start and stop (BACK stops too); M the other lens; UP, DOWN zoom (hold for more), while filming too; POWER the torch, while filming too; BACK menu |
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens (when released), held 0.7 s HDR on or off; UP, DOWN zoom (hold for more); POWER the torch; BACK menu |
@@ -59,8 +59,9 @@ When a program on the computer opens the camera, the Webcam page opens by itself
 waits for its pictures. Chosen in the menu, the page stays until BACK or the cable is out. The sensor is off as long as nobody looks.
 
 **USB disk** lends the card to the computer, which can then write it. The webcam works there too: the page then has a small mark, and the pictures are not on the screen. The card's writes are done in the program's loop, not in the USB driver, so that
-the pictures go on meanwhile (`livedisk::serve`). BACK takes the card back; if somebody is looking, the pictures go on on the Webcam page. macOS does not tell the camera that its user has ejected the disk (it never does for a disk that was read-only before):
-eject there, then BACK. A computer that sends the eject command ends the page by itself.
+the pictures go on meanwhile (`livedisk::serve`). For it the camera leaves the bus and joins it again, writable, so that macOS says when the disk is ejected (it never does for
+one that was read-only before). An eject ends the page: the card is the camera's again, and somebody who is looking goes on seeing the pictures, on the Webcam page. BACK without an eject takes the card
+back at once: the camera leaves the bus once more, which ends the video too, and what the computer had not written yet is lost.
 
 **The log** has the time since the start on each line, and is also kept on the card, `/CAMERA.LOG`, so that it can be read
 on a computer after the fact: what is new is added a few seconds after the last key, after a print that failed, and before

@@ -19,8 +19,10 @@
 //!   on a command after 30 s, so one that has waited [`HOLD_MS`] is served whole, recording or not, and the next one waits again.
 //! - [`answer`] keeps the computer's questions answered where [`crate::service`] must not be called (between a print's lines).
 //! - The debug link's questions are answered on endpoint 0 ([`crate::usb`]).
-//! - **Written by the computer instead**: [`lend`] gives it the card, which it sees taken out and put back, writable; [`Lent::stop`] the
-//!   other way round. The camera stays on the bus all the time. Writes wait for [`serve`] as reads do, so whatever else is on USB goes on
+//! - **Written by the computer instead**: [`lend`] gives it the card, as another disk, writable: the camera leaves the bus and joins it
+//!   again. (macOS takes a disk that has once refused to be locked in for one that is ejected by hand, and never says so again; the read-only disk
+//!   refuses.) [`Lent::stop`] does the same the other way round, but after an eject: the computer looks for a card by itself then, and the
+//!   camera stays on the bus, a webcam beside it undisturbed. Writes wait for [`serve`] as reads do, so whatever else is on USB goes on
 //!   while the card works.
 //! - With a webcam beside it ([`start`]), the computer finds that too, and [`crate::webcam`] feeds it.
 //! - [`stop`] before anything else takes USB (`apx::usbdisk`, `apx::exit`).
@@ -86,6 +88,10 @@ struct State {
     /// The computer is to have the card for writing; and whether that is how it sees the card now.
     lent: bool,
     writable: bool,
+    /// It has joined the bus with the card lent: it may lock it in, and says when its user ejects it.
+    locks: bool,
+    /// A webcam is beside the disk.
+    webcam: bool,
     asked_at: u32,
     /// The program records: reads wait.
     holding: bool,
@@ -109,6 +115,8 @@ static STATE: Global<State> = Global::new(State {
     unwritten: false,
     lent: false,
     writable: false,
+    locks: false,
+    webcam: false,
     asked_at: 0,
     holding: false,
     command_at: None,
@@ -175,10 +183,10 @@ impl Medium for Live {
     fn command_over(&self) {
         STATE.with(State::command_over)
     }
-    /// Refuses to be locked in. macOS then asks every second whether the medium is still the same, and only then does it hear of a change
+    /// Refuses to be locked in while it is the program's card. macOS then asks every second whether the medium is still the same, and only then does it hear of a change
     /// (Apple's IOSCSIBlockCommandsDevice.cpp, PollForMediaRemoval).
     fn keep_in(&self, on: bool) -> Result<(), Sense> {
-        if on { Err(Sense::BAD_FIELD) } else { Ok(()) }
+        if on && !STATE.with(|s| s.locks) { Err(Sense::BAD_FIELD) } else { Ok(()) }
     }
     fn read(&self, block: u32, to: &mut [u8]) -> Answer {
         let asked = Wanted::Asked { block, bytes: to.len() };
@@ -241,13 +249,27 @@ pub fn start(webcam: bool) -> bool {
     if usb::busy() {
         return false;
     }
-    STATE.with(|s| {
+    STATE.with(|s| s.webcam = webcam);
+    join();
+    true
+}
+/// [`crate::webcam`] runs: the camera cannot leave the bus.
+fn filming() -> bool {
+    #[cfg(feature = "webcam")]
+    return crate::webcam::running();
+    #[cfg(not(feature = "webcam"))]
+    false
+}
+/// On the bus, afresh if it was there: the card as it is now, the program's or lent.
+fn join() {
+    let (webcam, lent) = STATE.with(|s| {
+        s.locks = s.lent;
         s.forget();
         (s.blocks, s.seen, s.reported, s.running) = (0, crate::card::changes(), (0, ticks()), true);
+        (s.webcam, s.lent)
     });
     if webcam { link::composite::start(&LIVE) } else { disk::start(&LIVE) }
-    println!("apx: live disk: on, read only{}", if webcam { ", beside a webcam" } else { "" });
-    true
+    println!("apx: live disk: on, {}{}", if lent { "writable" } else { "read only" }, if webcam { ", beside a webcam" } else { "" });
 }
 
 /// Takes the disk away: the computer sees the camera leave, and the bulk debug link is back.
@@ -416,7 +438,8 @@ pub struct Lent {
     over: bool,
 }
 
-/// Lends the card to the computer, which has it a few seconds later: until then it sees none. [`serve`] goes on being called all the time.
+/// Lends the card to the computer, which sees the camera leave and come back with it (while [`crate::webcam`] runs, the card alone, a few seconds later,
+/// and macOS then does not say that it is ejected). [`serve`] goes on being called all the time.
 /// On an error the card is left unmounted and free to mount again.
 pub fn lend(card: Mounted) -> Result<Lent, CardError> {
     let blocks = usbdisk::take_over(card)?;
@@ -424,6 +447,9 @@ pub fn lend(card: Mounted) -> Result<Lent, CardError> {
     disk::insert();
     STATE.with(|s| s.lent = true);
     println!("apx: live disk: {blocks} blocks lent to the computer");
+    if !filming() {
+        join();
+    }
     Ok(Lent { watch: Watch::new(), over: false })
 }
 
@@ -449,16 +475,20 @@ impl Lent {
         while STATE.with(|s| s.writing()) {
             give();
         }
-        STATE.with(|s| {
-            s.lent = false;
-            if s.card == Card::There {
-                s.take_out();
-            }
-        });
-        disk::insert();
         let safe = sd::sync().is_ok();
-        Mounted::lent_done();
         let (read, written, errors) = self.counts();
+        let locked = STATE.with(|s| {
+            s.lent = false;
+            core::mem::replace(&mut s.locks, false)
+        });
+        // one that has locked it in and not ejected it does not look whether it is still there
+        if locked && !disk::ejected() && !filming() {
+            join();
+        } else {
+            STATE.with(|s| if s.card == Card::There { s.take_out() });
+            disk::insert();
+        }
+        Mounted::lent_done();
         println!("apx: live disk: back from the computer, {read} blocks read, {written} written, {errors} errors{}", if safe { "" } else { ", the last writing failed" });
     }
     /// The card is the program's again, mounted (an error if it is gone or no longer holds a volume); the computer has it read-only

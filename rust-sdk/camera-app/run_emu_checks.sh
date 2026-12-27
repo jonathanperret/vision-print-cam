@@ -10,7 +10,7 @@
 #   video   a film recorded with sound, zoomed, the torch lit meanwhile, then played back and deleted
 #   format  a card with a file on it formatted from the settings: asked first, the settings saved again
 #   webcam  the emulator's computer opens the camera, which is on the menu: pictures and sound, zoomed, the other lens, its disk read meanwhile; back to the menu
-#   both    the same on the USB disk page, blocks written meanwhile; BACK gives the card back and the pictures go on
+#   both    the same on the USB disk page, blocks written meanwhile; BACK without an eject: the camera leaves the bus and is back with its own card
 #   resume  a film paused and resumed: the speaker gets the film's samples and no others
 #   seek, cut  a film gone through with UP and DOWN, with and without an index: sound and picture at the places said
 #   auto, auto-skip, auto-broken  APPS/autostart.elf (in other letters) started in place of the menu, and not again when it is left; not
@@ -265,9 +265,9 @@ if ours short; then
     ! python3 $ROOT/emu/tools/mkfat32.py --list emu-out/card-short-after.img | grep -q 'MOV0' || echo 'PROBLEM: short: the empty film is still on the card'
 fi
 expect format 'page settings' 'card formatted' 'settings saved' 'play back: 0 files'
-expect usb 'apx: live disk: on' 'disk is write protected' 'page computer' 'page usb disk' 'blocks lent to the computer' 'sense key 2, code 3a' 'disk is writable' 'wrote 8 blocks and read them back: same' 'back from the computer, .* 8 written, 0 errors' 'page menu' 'disk is write protected'
+expect usb 'live disk: on, read only' 'locking the medium in: refused' 'disk is write protected' 'page computer' 'page usb disk' 'blocks lent to the computer' 'live disk: on, writable' 'disk is writable' 'locking the medium in: accepted' 'wrote 8 blocks and read them back: same' 'eject: done' 'back from the computer, .* 8 written, 0 errors' 'page menu' 'disk is write protected'
 expect webcam 'apx: live disk: on' 'opens the video' 'page webcam' 'camera: webcam' 'of the disk in the middle of a frame' 'frame 640x480 of' 'video zoom 1.1' 'lens Selfie' 'webcam over' 'page menu'
-expect both 'page usb disk' 'disk is writable' 'opens the video' 'camera: webcam' 'blocks in the middle of a frame and read them back: same' 'frame 640x480 of' 'back from the computer, .* 0 errors' 'page webcam' 'frame 640x480 of' 'disk is write protected' 'webcam over' 'page menu'
+expect both 'page usb disk' 'disk is writable' 'opens the video' 'camera: webcam' 'blocks in the middle of a frame and read them back: same' 'frame 640x480 of' 'live disk: on, read only' 'back from the computer, .* 0 errors' 'page menu' 'disk is write protected'
 expect resume 'playing /VIDEO/MOV00001.AVI' 'played to'
 if ours resume; then
     python3 ../apx/tools/check_resume.py check emu-out/resume.wav > emu-out/resume.txt || true

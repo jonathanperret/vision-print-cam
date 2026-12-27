@@ -294,7 +294,7 @@ impl App {
             Page::Computer => self.other = 0,
             Page::Play => self.playback.open(&self.settings, &mut self.store),
             Page::Usb => match { self.store.save_log(); self.store.take() }.and_then(|card| {
-                // the computer sees the card go and come back, writable
+                // the computer sees the camera go and come back, with a card it may write
                 usb::Disk::start(card)
             }) {
                 Ok(disk) => {
@@ -334,10 +334,13 @@ impl App {
         let end = self.video.webcam(&mut self.board, &self.settings, &mut self.store, &mut self.photography, webcam::Why::Beside(disk));
         self.after_webcam(&end);
         self.stale = true;
-        // BACK is for the card there: the computer that looks goes on doing so, on the webcam's page
+        // the card is back: a computer that looks goes on doing so, on the webcam's page; unless it had not ejected the card, and then
+        // it has seen the camera leave
         if let webcam::End::Left | webcam::End::CardBack = end {
             self.leave_disk();
-            self.stream();
+            if apx::computer_connected() {
+                self.stream();
+            }
         }
     }
     fn after_webcam(&mut self, end: &webcam::End) {
@@ -732,7 +735,7 @@ impl App {
         // ticks wrap after 36 hours, far past the longest wait here
         let idle = self.used.ticks_since() / apx::time::TICK_HZ;
         // never while a computer is connected, or while an alarm is to ring (the screen may go dark)
-        // (two seconds of grace: the bus is left and joined again after a program that could not be started)
+        // (two seconds of grace: the bus is left and joined again around the USB disk, and after a program that could not be started)
         let computer = apx::computer_connected() || self.disk.is_some() || (self.computer && self.plugged.ms_since() < 2000);
         if computer != self.computer {
             self.computer = computer;

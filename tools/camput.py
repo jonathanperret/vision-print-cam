@@ -134,7 +134,7 @@ def put(test, files, folder):
     try:
         transfer(*found, paths, folder)
     finally:
-        test.give_back()            # the eject does not reach the camera (rust-sdk/apx/src/usblink.rs)
+        test.give_back()            # the eject says so too, if it came to that
     print(f'  {len(paths)} file(s) copied and compared; the card is ejected', flush=True)
     test.wait_card(camtest.PROGRAM, 30, 'the program has not taken the card back')
 

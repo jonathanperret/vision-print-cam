@@ -76,6 +76,11 @@ pub fn watched() -> bool {
 }
 
 static TAKEN: AtomicBool = AtomicBool::new(false);
+/// There is a [`Webcam`].
+#[cfg(feature = "livedisk")]
+pub(crate) fn running() -> bool {
+    TAKEN.load(Relaxed)
+}
 
 pub struct Webcam<'a> {
     /// The JPEG's room, on a cache line boundary. Not touched while `video::busy`.

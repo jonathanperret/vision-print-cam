@@ -22,7 +22,7 @@ A step per argument, or per line of a file (# starts a comment):
                               and holds PRINT for the application, which waits up to a second for it. A program that does not answer: restart
                               the camera by hand meanwhile (60 s)
     handover [ANSWER]         ask the program for the card, read and write; ANSWER: what it must say (ok, filming, printing, webcam)
-    give-back                 say that this computer is done with the card (unmounted: macOS does not tell the camera)
+    give-back                 say that this computer is done with the card (unmounted, not ejected: an eject says so by itself)
     wait-card [SECONDS]       until the program has its card again (120 s)
     put FILE... DIR           copy files to the card and compare them (tools/camput.py); not in the emulator
 

@@ -13,6 +13,8 @@
 //!   for by vendor requests on endpoint 0 (jt5295's usb/debug.rs), and `--usb-leave` ends it by sending the camera to its loader.
 //! - a webcam and a disk at once: the disk is read as above, and the video is opened when `--usb-video` says; blocks are then read in the middle of
 //!   the frames, and written too while the disk may be. A disk that comes back writable gets what a writable one gets, then is ejected.
+//!   As macOS does it: a disk is locked in when it is found; one that refuses is for its user to take out, until it leaves the bus, and is not told
+//!   of the eject. After an eject the host looks for a medium every second.
 //!
 //! **Invented**: how long anything takes (the host does one thing each time the device looks at its interrupt flags; an
 //! isochronous packet leaves once a millisecond), and that nothing is ever lost. It shows that the program's descriptors and
@@ -115,6 +117,7 @@ enum What {
     Audio(bool),
     ModeSense,
     PreventRefused,
+    Ejected,
     WriteRefused,
     LiveSense,
     LiveTur,
@@ -172,6 +175,8 @@ pub(crate) struct UsbHost {
     wants_reader: bool,
     /// The device has a disk beside its video.
     beside: bool,
+    /// The disk has refused to be locked in: no eject command for it.
+    by_hand: bool,
     /// The disk that is read may be written now.
     writable: bool,
     /// When to open the video of a device that has a disk too, in ps.
@@ -229,6 +234,7 @@ impl UsbHost {
             audio_next_ps: 0,
             wants_reader: false,
             beside: false,
+            by_hand: false,
             writable: false,
             video_at: None,
             reader_blocks: u32::MAX,
@@ -478,7 +484,7 @@ impl<H: Host> Emu<H> {
         if u.wait < 10 && u.todo.len() == 4 {
             return;
         }
-        if u.todo.is_empty() && u.beside && (u.reader.on || !u.wants_reader) && u.video_at.is_some_and(|at| self.now_ps() >= at) {
+        if u.todo.is_empty() && u.beside && (u.reader.on || u.writable || !u.wants_reader) && u.video_at.is_some_and(|at| self.now_ps() >= at) {
             u.video_at = None;
             elog!(self, "usb host: opens the video");
             Self::usb_open_video(u);
@@ -735,6 +741,9 @@ impl<H: Host> Emu<H> {
                 u.writable = !protected;
                 if protected && u.reader.on {
                     // the same disk, back
+                    if !u.by_hand {
+                        Self::usb_scsi(u, 1, &[0x1e, 0, 0, 0, 1, 0], 0, None, What::PreventRefused);
+                    }
                 } else if protected {
                     // a removable disk, and macOS tries to lock it in; then a write, to see it refused
                     u.reader = Reader { on: true, ..Reader::default() };
@@ -748,10 +757,23 @@ impl<H: Host> Emu<H> {
                     Self::usb_scsi(u, at, &[3, 0, 0, 0, 18, 0], 18, None, What::LiveSense);
                 } else {
                     u.class_disk = true;
-                    Self::usb_scsi(u, 1, &[0, 0, 0, 0, 0, 0], 0, None, What::Ready);
+                    let mut at = 1;
+                    if u.wants_reader && !u.by_hand {
+                        at = Self::usb_scsi(u, at, &[0x1e, 0, 0, 0, 1, 0], 0, None, What::PreventRefused);
+                    }
+                    Self::usb_scsi(u, at, &[0, 0, 0, 0, 0, 0], 0, None, What::Ready);
                 }
             }
-            What::PreventRefused => elog!(self, "usb host: locking the medium in: {}", if passed { "ACCEPTED" } else { "refused" }),
+            What::PreventRefused => {
+                elog!(self, "usb host: locking the medium in: {}", if passed { "accepted" } else { "refused" });
+                u.by_hand = !passed;
+            }
+            What::Ejected => {
+                elog!(self, "usb host: eject: {}", if passed { "done" } else { "REFUSED" });
+                u.writable = false;
+                (u.reader.on, u.reader.medium) = (u.wants_reader, false);
+                u.reader.tur_ps = self.now_ps() + 1_000_000_000_000;
+            }
             What::WriteRefused => elog!(self, "usb host: a write to it: {}", if passed { "ACCEPTED" } else { "refused" }),
             What::LiveTur => {
                 self.usb_waited(u, true);
@@ -888,8 +910,11 @@ impl<H: Host> Emu<H> {
                         at = Self::usb_scsi(u, at, &command10(0x2a, lba, 8), 4096, Some(pattern), What::Nothing);
                         at = Self::usb_scsi(u, at, &command10(0x35, 0, 0), 0, None, What::Nothing);
                         at = Self::usb_scsi(u, at, &command10(0x28, lba, 8), 4096, None, What::ReadBack);
-                        if !u.keep {
-                            at = Self::usb_scsi(u, at, &[0x1b, 0, 0, 0, 2, 0], 0, None, What::Nothing); // eject
+                        if !u.keep && u.by_hand {
+                            elog!(self, "usb host: ejected, and the disk is not told: it did not want to be locked in");
+                        } else if !u.keep {
+                            at = Self::usb_scsi(u, at, &[0x1e, 0, 0, 0, 0, 0], 0, None, What::Nothing);
+                            at = Self::usb_scsi(u, at, &[0x1b, 0, 0, 0, 2, 0], 0, None, What::Ejected);
                         }
                         Self::usb_scsi(u, at, &[0, 0, 0, 0, 0, 0], 0, None, What::Ready);
                         u.class_disk = false;
