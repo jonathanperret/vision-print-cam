@@ -21,10 +21,7 @@ permissions:
   contents: read
   actions: read     # the earlier runs' artifacts
 
-concurrency:
-  group: checks-${{ github.ref }}
-  cancel-in-progress: true
-
+# No `concurrency`: a newer push does not cancel a run that is still wanted. One that is not:   gh run cancel RUN
 jobs:
   checks:
     runs-on: ubuntu-latest

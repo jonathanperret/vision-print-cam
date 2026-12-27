@@ -29,8 +29,8 @@ python3 $ROOT/emu/tools/mkfat32.py emu-out/card.img HELLO.TXT=emu-out/hello.txt 
 head -c 67108864 /dev/zero > emu-out/card-blank.img
 EMU="$ROOT/emu/target/release/vpcemu build/devices.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812 -v"
 
-VPCEMU_HEAD=emu-out/camera.head $EMU --paper-sensor out:18.9 --sd emu-out/card.img --sd-out emu-out/card-after.img --key 4:BACK:0.2 --key 5.2:BACK:0.2 \
-    --key 6.8:SHUTTER:0.2 --key 9.3:M:0.2 --key 11.5:SHUTTER:0.2 --key 13:M:0.2 --key 14.8:DOWN:0.2 --key 16.4:PRINT:0.2 --key 19.6:POWER:3.8 --seconds 26 \
+VPCEMU_HEAD=emu-out/camera.head $EMU --paper-sensor out:20.5 --sd emu-out/card.img --sd-out emu-out/card-after.img --key 4:BACK:0.2 --key 5.2:BACK:0.2 \
+    --key 6.8:SHUTTER:0.2 --key 9.3:M:0.2 --key 11.5:SHUTTER:0.2 --key 14.1:M:0.2 --key 16.4:DOWN:0.2 --key 18:PRINT:0.2 --key 21.2:POWER:3.8 --seconds 27 \
     --shot 5:emu-out/info.png --shot 9:emu-out/live.png --dump "$PAGE:30000:emu-out/photo-page.raw" --paper emu-out/photo-paper.png > emu-out/camera.log 2>&1 || true &
 $EMU --paper-sensor present --sd emu-out/card-blank.img --sd-out emu-out/card-blank-after.img --key 4:SHUTTER:0.2 --key 7:PRINT:0.2 \
     --key 12:PRINT:0.2 --adc1-at 9.7:400 --seconds 13 > emu-out/hot.log 2>&1 || true &
@@ -55,7 +55,7 @@ $MEDIA_EMU -v --dvp-ms 83 --paper-sensor out:26.7 --sd emu-out/media.img --sd-ou
 head -c 64200000 /dev/zero > emu-out/fill.bin
 python3 $ROOT/emu/tools/mkfat32.py emu-out/full.img FILL.BIN=emu-out/fill.bin > /dev/null
 $MEDIA_EMU --sd emu-out/full.img --sd-out emu-out/full-after.img --key 1.8:POWER:0.2 --seconds 4 > emu-out/full.log 2>&1 || true &
-$MEDIA_EMU --dvp-ms 83 --sd emu-out/media.img --sd-out emu-out/stall-after.img --sd-stall 347 --key 1.8:POWER:0.2 --seconds 12 > emu-out/stall.log 2>&1 || true &
+$MEDIA_EMU --dvp-ms 83 --sd emu-out/media.img --sd-out emu-out/stall-after.img --sd-stall 347 --key 3:POWER:0.2 --seconds 13 > emu-out/stall.log 2>&1 || true &
 wait
 
 expect() {   # session, then what its log must say, in this order
@@ -68,7 +68,7 @@ expect() {   # session, then what its log must say, in this order
     ! grep "RUST PANIC" emu-out/"$session".log | sed 's/^/PROBLEM: /' | grep . || return 0
     echo "$session: as expected"
 }
-expect camera 'printer Ok("ready")' 'saved /PHOTOS/IMG0042.BMP' 'devices: M' 'saved /PHOTOS/IMG0043.BMP' 'job Ok(Report { lines: 0, fed: 80,' \
+expect camera 'printer Ok("ready")' 'saved /PHOTOS/IMG0042.BMP' 'devices: M' 'saved /PHOTOS/IMG0043.BMP' 'devices: M' 'job Ok(Report { lines: 0, fed: 80,' \
     'NoPaper after Report { lines: [1-9]' 'job Err(NoPaper)' 'apx: power off' 'power-off sequence sent'
 expect hot 'not saved: not formatted' 'TooHot after Report { lines: [1-9]' 'TooHot after Report { lines: 0, .*pulses: 0,'
 expect paperout 'CameraRunning' 'job Ok(Report { lines: 20, fed: 80,' 'NoPaper after Report { lines: 0, .*pulses: 0,'
