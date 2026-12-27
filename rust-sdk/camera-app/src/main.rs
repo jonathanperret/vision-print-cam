@@ -279,7 +279,7 @@ impl App {
         match page {
             Page::Photo => {
                 self.store.prepare();
-                self.photography.open(&mut self.board, &self.settings)
+                self.photography.open(&mut self.board, &self.settings, self.store.present())
             }
             Page::Video => {
                 self.photography.open_whole(&mut self.board, &self.settings);
@@ -404,7 +404,7 @@ impl App {
                     self.photography.toggled_print(&self.settings);
                     self.store.save_settings(self.settings);
                 }
-                Key::M => self.photography.other_lens(&mut self.board, &self.settings),
+                Key::M => self.photography.other_lens(&mut self.board, &self.settings, self.store.present(), false),
                 Key::Back => self.go(Page::Menu),
                 Key::Up | Key::Down => self.photography.zoom(key == Key::Up),
                 _ => {}
@@ -416,7 +416,7 @@ impl App {
                     }
                     self.repeat = Repeat::new();
                 }
-                Key::M => self.photography.other_lens(&mut self.board, &self.settings),
+                Key::M => self.photography.other_lens(&mut self.board, &self.settings, false, true),
                 Key::Back => self.go(Page::Menu),
                 _ => {}
             },
@@ -617,7 +617,7 @@ impl App {
         self.dark = dark;
         apx::backlight(!dark);
         if self.page == Page::Photo || self.page == Page::Video {
-            if dark { self.photography.close() } else { self.photography.open(&mut self.board, &self.settings) }
+            if dark { self.photography.close() } else { self.photography.open(&mut self.board, &self.settings, self.store.present()) }
         }
         self.stale = true;
     }

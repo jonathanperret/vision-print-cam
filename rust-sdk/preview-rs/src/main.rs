@@ -393,11 +393,11 @@ impl Preview {
         self.screen_show();
 
         self.capture_stop(); // 0x02049590, 0x0204959c
-        sensor::select(index, &mut |_| {}); // 0x020495c4 -> 0x02049048
-        sensor::bus_setup(&mut first_stop, &mut |_| {}); // 0x0204917c..0x0204919c
+        sensor::select(index, &mut || {}); // 0x020495c4 -> 0x02049048
+        sensor::bus_setup(&mut first_stop, &mut || {}); // 0x0204917c..0x0204919c
         while probed < 4 && matched.is_none() {
             let p = &sensor::PROFILES[probed];
-            sensor::id_read(p, &mut reads[probed]);
+            sensor::id_read(p, &mut reads[probed], &mut || {});
             let r = &reads[probed];
             if r.address_w.result == ACK && r.address_r.result == ACK && r.data.result != TIMEOUT && r.data.result != SKIPPED && r.value == p.id {
                 matched = Some(probed);
@@ -407,7 +407,7 @@ impl Preview {
         if let Some(m) = matched
             && sensor::PROFILES[m].id == 0x39
         {
-            (table_pairs, table_result) = sensor::program_id39(); // 0x020493f4..0x020494bc
+            (table_pairs, table_result) = sensor::program_id39(&mut || {}); // 0x020493f4..0x020494bc
             if table_result == ACK {
                 sensor::mclk_id39(); // 0x020495d8
                 sensor::dvp_pins(); // 0x020495f0

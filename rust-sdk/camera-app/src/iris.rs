@@ -1,17 +1,15 @@
-//! The diaphragm that covers the start of a lens: six blades close over the picture on the screen, stay shut while they wait, and open on
+//! The diaphragm that covers the start of a lens: six blades close over the picture on the screen, but not over the page's bar, stay shut while they wait, and open on
 //! the new lens's picture. As in a real one, they turn as they close and turn back as they open.
-use apx::{Display, camera::Camera, time::Instant};
+use core::ops::Range;
+use apx::{Display, Frame, camera::Camera, display::LABEL_ROWS, time::Instant};
 
 const WIDTH: i32 = 320;
-const HEIGHT: i32 = 240;
 /// From the centre to a blade's edge when nothing of the blades shows.
 const OPEN: i32 = 202;
 /// How far the blades turn from open to shut, 1024 to the turn.
 const TURN: i32 = 200;
-const CLOSING_MS: u32 = 200;
+const CLOSING_MS: u32 = 240;
 const OPENING_MS: u32 = 240;
-/// The least time between two pictures: what is left goes to the sensor's start.
-const STEP_MS: u32 = 25;
 
 /// The blades' colour, V and U: one for all their shades, or rounding makes them change colour as they turn.
 const BLUE: [u8; 2] = [122, 140];
@@ -26,7 +24,7 @@ fn sin(angle: i32) -> i32 {
 }
 
 /// Draws the blades around an opening of `radius`, 0 when shut; what is in the opening stays.
-fn draw(luma: &mut [u8], chroma: &mut [u8], radius: i32) {
+fn draw(luma: &mut [u8], chroma: &mut [u8], radius: i32, rows: &Range<i32>) {
     let angle = TURN * (OPEN - radius) / OPEN;
     let normals: [(i32, i32); 6] = core::array::from_fn(|k| {
         let a = angle + k as i32 * 1024 / 6;
@@ -39,8 +37,8 @@ fn draw(luma: &mut [u8], chroma: &mut [u8], radius: i32) {
         [light, light + 48]
     });
     let (edge, far) = (radius << 12, (radius + 2) << 12);
-    for y in 0..HEIGHT {
-        let dy = y - HEIGHT / 2;
+    for y in rows.clone() {
+        let dy = y - (rows.start + rows.end) / 2;
         // where the line of a blade's edge, or of the edge's other side, crosses this row
         let mut cuts = [WIDTH; 14];
         cuts[0] = 0;
@@ -76,88 +74,106 @@ fn draw(luma: &mut [u8], chroma: &mut [u8], radius: i32) {
     }
 }
 
-/// Puts the last picture of the lens, as the screen shows it, in the display's planes.
-fn copy(display: &mut Display, camera: &Camera) -> bool {
+/// Puts the last picture of the lens, as the screen shows it, in the display's planes; `label`: with this at the bottom.
+fn copy(display: &mut Display, camera: &Camera, label: Option<&Frame>) -> bool {
     let Some((luma, chroma)) = display.planes() else { return false };
     if let Some((from_luma, from_chroma)) = camera.zoomed() {
         luma.copy_from_slice(from_luma);
         chroma.copy_from_slice(from_chroma);
-        return true;
-    }
-    let Some(latest) = camera.latest() else { return false };
-    let step = latest.width / WIDTH as usize;
-    for (to, from) in luma.chunks_exact_mut(320).zip(latest.luma.chunks_exact(latest.width).step_by(step)) {
-        for (to, from) in to.iter_mut().zip(from.iter().step_by(step)) {
-            *to = *from;
+    } else {
+        let Some(latest) = camera.latest() else { return false };
+        let step = latest.width / WIDTH as usize;
+        for (to, from) in luma.chunks_exact_mut(320).zip(latest.luma.chunks_exact(latest.width).step_by(step)) {
+            for (to, from) in to.iter_mut().zip(from.iter().step_by(step)) {
+                *to = *from;
+            }
+        }
+        for (to, from) in chroma.chunks_exact_mut(320).zip(latest.chroma.chunks_exact(latest.width).step_by(step)) {
+            for (to, from) in to.chunks_exact_mut(2).zip(from.chunks_exact(2).step_by(step)) {
+                to.copy_from_slice(from);
+            }
         }
     }
-    for (to, from) in chroma.chunks_exact_mut(320).zip(latest.chroma.chunks_exact(latest.width).step_by(step)) {
-        for (to, from) in to.chunks_exact_mut(2).zip(from.chunks_exact(2).step_by(step)) {
-            to.copy_from_slice(from);
-        }
+    if let Some(frame) = label {
+        display.lay_label(frame);
     }
     true
 }
 
 pub struct Iris {
     from: Instant,
-    drawn: Option<Instant>,
+    /// What the blades cover: all but the page's bar.
+    rows: Range<i32>,
     shut: bool,
-    /// The pictures of the closing, and the longest time one took.
+    /// The pictures of the closing, the longest time between two, and the longest one took.
     pub count: u32,
+    pub gap: u32,
     pub longest: u32,
+    last: Instant,
 }
 
 impl Iris {
-    /// Closes over the last picture of `camera`: before it is paused.
-    pub fn over_picture(display: &mut Display, camera: &Camera) -> Iris {
-        if !copy(display, camera)
-            && let Some((luma, chroma)) = display.planes()
-        {
-            // no picture yet: black
+    /// `label`: the page has this bar at the bottom, not the Photo page's at the top.
+    fn new(shut: bool, label: Option<&Frame>) -> Iris {
+        let rows = if label.is_some() { 0..240 - LABEL_ROWS as i32 } else { crate::photo::BAR as i32..240 };
+        Iris { from: Instant::now(), rows, shut, count: 0, gap: 0, longest: 0, last: Instant::now() }
+    }
+    /// Closes over the last picture of `camera`: before it is paused. Shut at once if there is none.
+    pub fn over_picture(display: &mut Display, camera: &Camera, label: Option<&Frame>) -> Option<Iris> {
+        copy(display, camera, label).then(|| Iris::new(false, label))
+    }
+    /// Shut from the start, with what `bar` draws.
+    pub fn shut(display: &mut Display, label: Option<&Frame>, bar: impl FnOnce(&mut [u8], &mut [u8])) -> Iris {
+        let iris = Iris::new(true, label);
+        if let Some((luma, chroma)) = display.planes() {
             luma.fill(0);
             chroma.fill(128);
+            draw(luma, chroma, 0, &iris.rows);
+            bar(luma, chroma);
         }
-        Iris { from: Instant::now(), drawn: None, shut: false, count: 0, longest: 0 }
-    }
-    /// Closes over a page.
-    pub fn over_page(display: &mut Display, page: &apx::Frame) -> Iris {
-        display.open(page, (WIDTH / 2, HEIGHT / 2), OPEN);
-        Iris { from: Instant::now(), drawn: None, shut: false, count: 0, longest: 0 }
+        if let Some(frame) = label {
+            display.lay_label(frame);
+        }
+        display.present_drawn();
+        iris
     }
 
-    /// The next picture of the closing blades, if they are not shut, if it is time for it and it takes less than
-    /// the `left` milliseconds.
-    pub fn close(&mut self, display: &mut Display, left: u32) {
-        if self.shut || left < self.longest || self.drawn.is_some_and(|t| t.ms_since() < STEP_MS) {
+    /// The next picture of the closing blades, if they are not shut and the screen has the one before.
+    pub fn close(&mut self, display: &mut Display) {
+        if self.shut || !display.idle() {
             return;
         }
         let begun = Instant::now();
         let t = self.from.ms_since().min(CLOSING_MS) as i32;
         let radius = OPEN - OPEN * t / CLOSING_MS as i32;
         let Some((luma, chroma)) = display.planes() else { return };
-        draw(luma, chroma, radius);
-        self.shut = radius == 0;
+        draw(luma, chroma, radius, &self.rows);
         display.present_drawn();
-        (self.count, self.longest) = (self.count + 1, self.longest.max(begun.ms_since()));
-        self.drawn = Some(Instant::now());
+        self.shut = radius == 0;
+        self.gap = self.gap.max(self.last.ms_since());
+        (self.count, self.longest, self.last) = (self.count + 1, self.longest.max(begun.ms_since()), Instant::now());
     }
 
-    /// Opens on the pictures of `camera`, which `poll` asks for the next one.
-    pub fn open(self, display: &mut Display, camera: &mut Camera, poll: fn(&mut Camera) -> bool) {
+    /// Opens on the pictures of `camera`, which `poll` asks for the next one. Returns how many pictures that took.
+    pub fn open(self, display: &mut Display, camera: &mut Camera, label: Option<&Frame>, poll: &mut dyn FnMut(&mut Camera) -> bool) -> u32 {
         let start = Instant::now();
+        let mut count = 0;
         loop {
             apx::service();
             poll(camera);
+            if !display.idle() {
+                continue;
+            }
             let t = start.ms_since().min(OPENING_MS) as i32;
-            if t == OPENING_MS as i32 || !copy(display, camera) {
-                return;
+            if t == OPENING_MS as i32 || !copy(display, camera, label) {
+                return count;
             }
             let part = t * 256 / OPENING_MS as i32;
             let radius = OPEN * part * part >> 16;
-            let Some((luma, chroma)) = display.planes() else { return };
-            draw(luma, chroma, radius);
+            let Some((luma, chroma)) = display.planes() else { return count };
+            draw(luma, chroma, radius, &self.rows);
             display.present_drawn();
+            count += 1;
         }
     }
 }

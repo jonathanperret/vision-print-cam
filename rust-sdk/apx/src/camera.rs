@@ -320,16 +320,16 @@ impl Camera {
     /// Starts one lens (the other goes to sleep) and the live picture. Takes 0.4 s; the first picture comes 0.1 s later. In a dim room the pictures
     /// are nearly black for 0.6 s more, while the sensor finds its exposure.
     pub fn start(&mut self, lens: Lens) -> Result<(), CameraError> {
-        self.start_and(lens, &mut |_| {})
+        self.start_and(lens, &mut || {})
     }
-    /// [`start`](Self::start), calling `between` again and again in the sensor's waits (0.2 s in all), to show something. It is given the
-    /// milliseconds left of the wait: what takes longer makes the start longer.
-    pub fn start_and(&mut self, lens: Lens, between: &mut dyn FnMut(u32)) -> Result<(), CameraError> {
+    /// [`start`](Self::start), calling `between` again and again meanwhile, to show something: in the sensor's waits (0.2 s in all) and while its
+    /// registers are written (0.1 s, 21 calls). What it takes there makes the start longer.
+    pub fn start_and(&mut self, lens: Lens, between: &mut dyn FnMut()) -> Result<(), CameraError> {
         self.restarts = 0;
         self.start_sensor(lens, between)
     }
 
-    fn start_sensor(&mut self, lens: Lens, between: &mut dyn FnMut(u32)) -> Result<(), CameraError> {
+    fn start_sensor(&mut self, lens: Lens, between: &mut dyn FnMut()) -> Result<(), CameraError> {
         self.lens = lens;
         let r = self.bring_up(lens as u32, between);
         match r {
@@ -347,7 +347,7 @@ impl Camera {
 
     /// photo-print's `sensor_start`: the stock sensor switch 0x02049570, without its wait of 400 ms before the capture (0x02049634): the pictures
     /// are the same without it, and as soon good (camera, both lenses).
-    fn bring_up(&mut self, index: u32, between: &mut dyn FnMut(u32)) -> Result<(), CameraError> {
+    fn bring_up(&mut self, index: u32, between: &mut dyn FnMut()) -> Result<(), CameraError> {
         if sensor::printer_supply_high() {
             return Err(CameraError::HeadSupplyOn);
         }
@@ -358,7 +358,7 @@ impl Camera {
         let mut id = 0;
         for profile in &sensor::PROFILES {
             let mut r = IdRead::new();
-            sensor::id_read(profile, &mut r);
+            sensor::id_read(profile, &mut r, between);
             let answered = r.address_w.result == ACK && r.address_r.result == ACK;
             let read = r.data.result != TIMEOUT && r.data.result != SKIPPED;
             if answered && read && r.value == profile.id {
@@ -369,7 +369,7 @@ impl Camera {
         if id != 0x39 {
             return Err(CameraError::NoSensor);
         }
-        let (pair, result) = sensor::program_id39();
+        let (pair, result) = sensor::program_id39(between);
         if result != ACK {
             return Err(CameraError::Setup { pair });
         }
@@ -486,7 +486,7 @@ impl Camera {
                 if !sensor::printer_supply_high() {
                     sensor::reg_write(0x42, 0xfd, 0x00); // photo-print: the sensor's register page 0 first
                 }
-                let _ = self.start_sensor(self.lens, &mut |_| {});
+                let _ = self.start_sensor(self.lens, &mut || {});
             } else {
                 println!("apx: camera: no picture, restarts used");
                 self.capture_off();

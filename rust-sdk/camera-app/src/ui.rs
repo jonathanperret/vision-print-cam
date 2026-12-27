@@ -168,11 +168,7 @@ impl Canvas for Faded<'_, '_> {
     }
 }
 
-/// Darkens rows of a live picture, so that what is written on them can be read.
-pub fn shade(frame: &mut LiveFrame<'_>, y: usize, h: usize) {
-    shade_part(frame, 0, y, WIDTH, h);
-}
-/// `x`, `y`, `w` and `h` even.
+/// Darkens a part of a live picture, so that what is written on it can be read. `x`, `y`, `w` and `h` even.
 pub fn shade_part(frame: &mut LiveFrame<'_>, x: usize, y: usize, w: usize, h: usize) {
     let (luma, chroma) = frame.planes_mut();
     Planes(luma, chroma).shade(x, y, w, h);
