@@ -1,12 +1,16 @@
-//! Host tests of `../../apx/src/ladder.rs`: and `decoder.rs`: simulated cameras, noise, contacts that bounce. The noise is an
+//! Host tests of `../../apx/src/ladder.rs`, `decoder.rs` and `calibrator.rs`: simulated cameras, noise, contacts that bounce. The noise is an
 //! assumption. `cargo test --release -- --nocapture` prints the rates.
 #[path = "../../apx/src/ladder.rs"]
 pub mod ladder;
 #[path = "../../apx/src/decoder.rs"]
 pub mod decoder;
 
+#[path = "../../apx/src/calibrator.rs"]
+pub mod calibrator;
+
 #[cfg(test)]
 mod tests {
+    use super::calibrator::{Calibrator, PAIRS, Pair, SINGLE, STEPS, Step};
     use super::ladder::*;
     use super::decoder::{BURST, Decoder};
 
@@ -304,4 +308,80 @@ mod tests {
         }
         assert_eq!(phantoms, 0);
 }
+
+    /// What a camera reads with these keys down; `single` in the order of [`KeySet`]'s bits, UP first.
+    fn reads(single: [f64; 6], keys: KeySet) -> f64 {
+        1023.0 / (1.0 + (0..6).filter(|i| keys.0 >> i & 1 == 1).map(|i| 1023.0 / single[i] - 1.0).sum::<f64>())
+    }
+    // UP, DOWN, BACK, M, SHUTTER, PRINT
+    const SECOND: [f64; 6] = [133.0, 915.0, 512.0, 705.0, 254.0, 787.1];
+    /// M beside UP is not found on it without a calibration.
+    const OTHER: [f64; 6] = [128.5, 910.0, 508.0, 697.0, 250.0, 781.0];
+
+    /// Someone goes through a calibration: a reading every 6 ms, off by up to `noise`; each step held until it ends, the keys up for 0.4 s after it.
+    /// Another key is held first. For the pair `missed`, UP alone is held.
+    fn calibrated(single: [f64; 6], noise: i32, missed: Option<KeySet>) -> Calibrator {
+        let (mut c, mut rng, mut ms) = (Calibrator::new(), Rng(0x9E37_79B9_7F4A_7C15), 0);
+        let mut feed = |c: &mut Calibrator, keys: KeySet| {
+            ms += 6;
+            let off = if noise == 0 { 0 } else { rng.below(2 * noise as u32 + 1) as i32 - noise };
+            c.feed((reads(single, keys).round() as i32 + off).clamp(0, 1023) as u16, ms)
+        };
+        for _ in 0..70 {
+            assert!(feed(&mut c, KeySet::NONE).is_none() && !c.odd());
+        }
+        for _ in 0..80 {
+            assert!(feed(&mut c, KeySet::M).is_none());
+        }
+        assert!(c.odd() && c.done() == 0, "M where UP is asked for");
+        for i in 0..STEPS {
+            assert_eq!(c.step(), i);
+            let keys = if i < SINGLE.len() { SINGLE[i] } else { KeySet::UP.with(PAIRS[i - SINGLE.len()]) };
+            assert_eq!(c.keys(), keys);
+            let miss = missed.is_some_and(|k| keys == KeySet::UP.with(k));
+            let held = if miss { KeySet::UP } else { keys };
+            let (step, n) = (1..).find_map(|n| { assert!(n < 6000, "{keys:?} never ends"); feed(&mut c, held).map(|s| (s, n)) }).unwrap();
+            match step {
+                Step::Measured { mean, .. } => {
+                    assert!(!miss && (200..260).contains(&n), "{keys:?} after {n} readings");
+                    assert!((mean as f64 / 16.0 - reads(single, keys).round()).abs() < 0.3, "{keys:?}: {mean}/16");
+                }
+                Step::NotFound { .. } => assert!(miss && (5000..5100).contains(&n), "{keys:?} not found after {n} readings"),
+            }
+            for _ in 0..70 {
+                assert!(feed(&mut c, KeySet::NONE).is_none());
+            }
+        }
+        assert!(c.finished());
+        c
+    }
+
+    /// Which pairs are kept: those a camera tells apart; and what the file then says makes the decoder find them.
+    #[test]
+    fn calibrations() {
+        let (u, m, b, p, d) = (KeySet::UP, KeySet::M, KeySet::BACK, KeySet::PRINT, KeySet::DOWN);
+        use Pair::*;
+        for (name, single, noise, missed, pairs) in [
+            ("second", SECOND, 0, None, [Measured; 4]),
+            ("other", OTHER, 2, None, [Measured, Measured, Unclear, Unclear]),
+            // nothing to compare PRINT and DOWN with
+            ("M missed", SECOND, 0, Some(m), [Computed, Measured, Computed, Computed]),
+            ("DOWN missed", SECOND, 0, Some(d), [Measured, Measured, Measured, Computed]),
+        ] {
+            let c = calibrated(single, noise, missed);
+            assert_eq!(c.pairs(), pairs, "{name}");
+            let text = c.calibration().to_string();
+            for (pair, kept) in PAIRS.into_iter().zip(["UP+M=", "UP+BACK=", "UP+PRINT=", "UP+DOWN="]).zip(pairs).map(|((p, n), k)| ((p, n), k == Measured)) {
+                assert_eq!(text.contains(pair.1), kept, "{name}: {text}");
+            }
+            let cal = Calibration::parse(&text).unwrap();
+            for (keys, found) in [(u, true), (u.with(m), true), (u.with(b), true), (u.with(p), pairs[2] == Measured), (u.with(d), pairs[3] == Measured)] {
+                let mut t = Decoder::new(&cal);
+                let v = |k| reads(single, k).round() as u16;
+                hold(&mut t, 12, || v(u));
+                let got = *hold(&mut t, 24, || v(keys)).last().unwrap();
+                assert_eq!(got == keys, found, "{name}: {keys:?} read as {got:?}");
+            }
+        }
+    }
 }

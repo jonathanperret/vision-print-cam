@@ -31,7 +31,7 @@
 #   unanswered  an alarm just past at the start, left alone for its two minutes: snoozes by itself, and the camera stays on
 #   hdr     M held on the Photo page: HDR on; two HDR photos in a row, one zoomed, M pressed still the other lens, HDR off again, a photo;
 #           the setting's row. hdr-print: one from the settings file, printed
-#   keys    Settings, Calibrate keys, on three cameras (tests/keys.py)
+#   keys    Settings, Calibrate keys, all of it, then three keys at once (tests/keys.py; other cameras: ../ladder-test)
 #   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
 set -eu
@@ -186,7 +186,7 @@ run hdr-print $QUICK --dvp-ms 83 --paper-sensor present --sd emu-out/card-hdr-pr
     --shot 10:emu-out/hdr-printing.png
 run plugged $EMU --skip 1.2:59 --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66
 cp emu-out/card.img emu-out/card-keys.img
-if mine keys 150; then python3 tests/keys.py > emu-out/keys.txt 2>&1 || true & fi
+if mine keys 30; then python3 tests/keys.py > emu-out/keys.txt 2>&1 || true & fi
 wait
 
 expect() {   # session, then what its log must say, in this order
