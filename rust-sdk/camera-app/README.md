@@ -9,7 +9,7 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 | Clock | SHUTTER sets the alarm (in it: UP, DOWN the value, SHUTTER the next one, BACK or M saves); M the date and time; BACK menu |
 | Ringing | SHUTTER stops; UP, DOWN, BACK, M, PRINT: again in 9 minutes |
 | Applications | UP, DOWN choose a program; SHUTTER starts it; BACK or M menu |
-| Webcam | M the other lens; UP, DOWN the longest exposure; BACK menu |
+| Webcam | M the other lens; BACK menu |
 | Printing | BACK or POWER stops the print (the paper is still fed out) |
 | Video | SHUTTER start and stop (BACK stops too); M the other lens; UP, DOWN zoom (hold for more), while filming too; POWER the torch, while filming too; BACK menu |
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens (when released), held 0.7 s HDR on or off; UP, DOWN zoom (hold for more); POWER the torch; BACK menu |

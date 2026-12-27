@@ -62,3 +62,5 @@ The owner found the exposure on the Video page of little use: the stock firmware
 
 On the camera, build `24a4f821bee9d029`, from RAM, driven from the computer, the lens against a fabric: the torch lights and goes out with the page and during a film; at 1.8 and 4.0 the picture is the middle of the one at 1.0,
 within 2 dots of the screen (correlation 0.997 and 0.992). A film zoomed to 4.0 and back: 204 pictures in 12.6 s, the longest wait 96 ms; one without the zoom, in the dark: 67 in 5.4 s, 101 ms.
+
+The exposure control went from the Webcam page too (owner); `apx::exposure` stays, used by `rust-sdk/devices`. Photo frames: the owner does not want them.

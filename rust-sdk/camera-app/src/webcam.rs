@@ -1,5 +1,5 @@
 //! The Webcam page: the camera and its microphone for the computer (`apx::webcam`), and on the screen what it sends. BACK leaves,
-//! M takes the other lens, UP and DOWN choose the longest exposure. While it runs, the program does nothing else.
+//! M takes the other lens. While it runs, the program does nothing else.
 use crate::photo::{Photography, notice};
 use crate::settings::Settings;
 use crate::store::Store;
@@ -7,14 +7,16 @@ use crate::ui::{self, Canvas, Icon, Style};
 use apx::{
     Board, Key,
     camera::{Camera, Lens, State},
-    display::{Idx, LABEL_ROWS},
-    exposure::Exposure,
+    display::LABEL_ROWS,
     keyicon::{Icon as KeyIcon, IconSize},
     mic::Mic,
     println,
     time::Instant,
     webcam::{Webcam, WebcamState},
 };
+
+/// The longest exposure, in steps of 10 ms: 20 pictures a second where the sensor's own 80 ms gives 12. It grows in the dark.
+const LONGEST: u8 = 5;
 
 /// How a session ended.
 pub enum End {
@@ -23,8 +25,8 @@ pub enum End {
     Off,
 }
 
-/// Until the computer goes, or BACK. The photos' queue lends its memory: it must be empty. `exposure` keeps the choice.
-pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut Photography, mic: &mut Mic, exposure: &mut Exposure) -> End {
+/// Until the computer goes, or BACK. The photos' queue lends its memory: it must be empty.
+pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut Photography, mic: &mut Mic) -> End {
     let t = s.lang.text();
     notice(board, t.webcam);
     let mut webcam = match Webcam::start(store.lend()) {
@@ -34,7 +36,7 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
             return End::Left;
         }
     };
-    exposure.enter(photography.camera());
+    photography.camera().set_longest_exposure(Some(LONGEST));
     if let Err(e) = mic.start(32_000) {
         println!("camera: microphone: {e:?}");
     }
@@ -42,7 +44,6 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
     let mut samples = [0i16; 256];
     let (mut shown, mut state) = (0, WebcamState::Waiting);
     let (mut frames, mut arrived) = (0, None::<Instant>);
-    let mut counted = (Instant::now(), 0, 0);
     let end = loop {
         apx::service();
         let camera = photography.camera();
@@ -56,11 +57,8 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
         }
         // the live picture, after the computer's; a red dot while pictures arrive there
         if let Some(picture) = camera.latest() {
-            if counted.0.ms_since() >= 1000 {
-                counted = (Instant::now(), picture.number, (picture.number - counted.1) * 1000 / counted.0.ms_since());
-            }
             if picture.number != shown {
-                label(board, camera, exposure, counted.2);
+                label(board, camera);
                 if board.display.present_latest(&picture, arrived.is_some_and(|a| a.ms_since() < 1000), Some(&board.frame)) {
                     shown = picture.number;
                 }
@@ -77,7 +75,6 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
         }
         let (mut back, mut other) = (false, false);
         while let Some(event) = board.keys.next_event() {
-            exposure.event(&event, camera);
             match event.key {
                 Key::Back if event.pressed => back = true,
                 Key::M if event.pressed => other = true,
@@ -89,7 +86,6 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
             photography.other_lens(board, s, false, true);
         }
         let camera = photography.camera();
-        exposure.poll(camera);
         if board.quit_asked() {
             break End::Off;
         }
@@ -99,17 +95,14 @@ pub fn run(board: &mut Board, s: &Settings, store: &mut Store, photography: &mut
     };
     mic.stop();
     println!("camera: webcam over ({state:?}): {} frames", webcam.frames());
-    exposure.leave(photography.camera());
+    photography.camera().set_longest_exposure(None);
     webcam.stop();
     end
 }
 
-/// The band at the bottom: the exposure while it is being changed, else what this is and how to leave.
-fn label(board: &mut Board, camera: &Camera, exposure: &Exposure, rate: u32) {
+/// The band at the bottom: what this is and how to leave.
+fn label(board: &mut Board, camera: &Camera) {
     let frame = &mut board.frame;
-    if exposure.showing() {
-        return exposure.draw(frame, rate, Idx(0), Idx(3));
-    }
     ui::clear(frame, 0, 0, 320, LABEL_ROWS as i32, Style::Text);
     frame.key(KeyIcon::Back, IconSize::Large, 4, 1, Style::Text);
     ui::icon(frame, Icon::Webcam, 32, 5, 1, Style::Title);

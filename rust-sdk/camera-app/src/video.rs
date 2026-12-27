@@ -17,7 +17,6 @@ use apx::{
     camera::{Camera, PHOTO_HEIGHT, PHOTO_WIDTH, State, ZOOM_MAX},
     card::{Card, CardError},
     display::LABEL_ROWS,
-    exposure::Exposure,
     keyicon::{Icon as KeyIcon, IconSize},
     mic::Mic,
     println,
@@ -36,8 +35,6 @@ pub const ZOOM_PACE_MS: u32 = 80;
 
 pub struct Video {
     mic: Mic,
-    /// The webcam's.
-    exposure: Exposure,
     message: Option<(&'static str, Instant)>,
 }
 
@@ -50,10 +47,10 @@ pub enum End {
 
 impl Video {
     pub fn new() -> Video {
-        Video { mic: Mic::take().unwrap(), exposure: Exposure::new(5), message: None }
+        Video { mic: Mic::take().unwrap(), message: None }
     }
     pub fn webcam(&mut self, board: &mut Board, s: &Settings, store: &mut Store, photography: &mut Photography) -> webcam::End {
-        webcam::run(board, s, store, photography, &mut self.mic, &mut self.exposure)
+        webcam::run(board, s, store, photography, &mut self.mic)
     }
     pub fn open(&mut self, camera: &mut Camera) {
         self.message = None;
