@@ -32,7 +32,7 @@
 #   hdr     M held on the Photo page: HDR on; two HDR photos in a row, one zoomed, M pressed still the other lens, HDR off again, a photo;
 #           the setting's row. hdr-print: one from the settings file, printed
 #   keys    Settings, Calibrate keys, all of it, then three keys at once (tests/keys.py; other cameras: ../ladder-test)
-#   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off, with its sound
+#   nocard  no card: the menu, the settings, the language; a photo refused; a message; POWER let go too early, then once the eye is half shut: off, with its sound
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
 set -eu
 cd "$(dirname "$0")"
@@ -54,7 +54,7 @@ VPCEMU_HEAD=emu-out/photo.head run photo $QUICK --paper-sensor present --sd emu-
     --shot 2.5:emu-out/menu.png --shot 5.5:emu-out/photo.png --shot 4.9:emu-out/saving.png --shot 8.2:emu-out/held.png --shot 14:emu-out/printing.png \
     --shot 20.5:emu-out/selfie.png --dump "$PAGE:30000:emu-out/page.raw" --paper emu-out/paper.png
 run nocard $QUICK --wav emu-out/nocard.wav --key 3:DOWN:0.1 --key 3.2:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.6:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4:SHUTTER:0.2 --key 5:DOWN:0.2 --key 6:SHUTTER:0.2 --key 7:DOWN:0.2 --key 8:SHUTTER:0.2 --key 9:BACK:0.2 \
-    --key 9.4:UP:0.1 --key 9.8:UP:0.1 --key 10.2:UP:0.1 --key 10.6:UP:0.1 --key 10.8:UP:0.1 --key 11:SHUTTER:0.2 --key 14:SHUTTER:0.2 --key 17:POWER:3.8 --seconds 22 \
+    --key 9.4:UP:0.1 --key 9.8:UP:0.1 --key 10.2:UP:0.1 --key 10.6:UP:0.1 --key 10.8:UP:0.1 --key 11:SHUTTER:0.2 --key 14:SHUTTER:0.2 --key 16:POWER:0.65 --key 18:POWER:0.85 --seconds 22 \
     --shot 4.6:emu-out/settings.png --shot 6.6:emu-out/popup.png --shot 8.6:emu-out/settings-en.png --shot 15.5:emu-out/nocard.png
 cp emu-out/card.img emu-out/card-hold.img
 run hold $QUICK --sd emu-out/card-hold.img --key 3:SHUTTER:0.2 --key 5:UP:1.6 --key 8:UP:4 --key 13:DOWN:0.2 --key 15:BACK:0.2 \
@@ -203,6 +203,8 @@ expect() {   # session, then what its log must say, in this order
 expect photo 'page photo' 'lens Front' 'PHO00001.JPG written' 'PHO00002.JPG written' 'zoom 1.1' 'PHO00003.JPG written' 'settings saved' \
     'PHO00004.JPG written' 'Stopped after Report { lines: [1-9][0-9]*, fed: 80,' 'print Err(Stopped)' 'lens Selfie' 'page menu'
 if ours nocard; then
+    # held from 18.0 to 18.85, off at 19.0; the shorter one before must not
+    sed -n 's/^\[uart *\([0-9]*\)\..*apx: power off.*/\1/p' emu-out/nocard.log | grep -qx 19 || echo 'PROBLEM: nocard: not off at 19 s'
 python3 - <<'P' || echo 'PROBLEM: nocard: no falling notes at the end'
 # the last 0.3 s that sound: 1047 and 784 Hz, to be heard, one after the other
 import array, wave

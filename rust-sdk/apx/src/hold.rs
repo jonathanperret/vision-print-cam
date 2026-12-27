@@ -1,6 +1,7 @@
 //! POWER held for a second asks a program to end, and the screen says so meanwhile: the picture closes into the eye of the camera's face, the
 //! contrary of how the starter and the camera application open. If the camera turns off next, the eye shuts; if a menu started the program and comes
-//! back, the eye stays awake, and the menu opens out of it. Let go before, and the picture opens again.
+//! back, the eye stays awake, and the menu opens out of it. Let go before, and the picture opens again; but once the eye is half shut the camera
+//! turns off all the same, when it is shut.
 //!
 //! The program asks [`crate::Board::quit_asked`] at every turn of its loop and, on `true`, puts its things away and calls [`crate::exit`].
 //! The face is drawn over the picture on its way to the screen ([`crate::display`]), never in the program's own: nothing to redraw or
@@ -18,6 +19,8 @@ pub const HOLD_MS: u32 = 1000;
 const SHOW_MS: u32 = 200;
 const CLOSED_MS: u32 = 550;
 const SHUT_MS: u32 = 920;
+/// The eye is half shut: from here on POWER may be let go, the camera turns off at [`HOLD_MS`]. Not on the way to a menu.
+const COMMIT_MS: u32 = (CLOSED_MS + SHUT_MS) / 2;
 /// It opens again so many times faster.
 const BACK: u32 = 4;
 /// POWER is up once it has been for this long: a reading of the keys can be missed while the program is busy.
@@ -40,7 +43,14 @@ struct Hold {
 }
 static mut HOLD: Option<Hold> = None;
 
-/// Whether POWER has now been held for [`HOLD_MS`]. To be asked at every turn of the program's loop. `power`: whether it is down now
+impl Hold {
+    /// Held for long enough to turn off, also if it has been let go since.
+    fn committed(&self) -> bool {
+        !self.home && self.since.is_some_and(|since| since.ms_since().saturating_sub(self.down.ms_since()) >= COMMIT_MS)
+    }
+}
+
+/// Whether POWER has now been held for [`HOLD_MS`], or let go so late that it counts as held ([`COMMIT_MS`]). To be asked at every turn of the program's loop. `power`: whether it is down now
 /// ([`crate::Keys::held`]).
 pub fn quit_asked(power: bool) -> bool {
     let now = Instant::now();
@@ -57,12 +67,14 @@ pub fn quit_asked(power: bool) -> bool {
         }
     } else if hold.down.ms_since() >= UP_MS {
         hold.armed = true;
-        if let Some(since) = hold.since.take() {
+        if hold.committed() {
+            // the eye goes on shutting
+        } else if let Some(since) = hold.since.take() {
             hold.let_go = Some((now, since.ms_since().min(SHUT_MS)));
         }
     }
     unsafe { HOLD = Some(hold) };
-    power && hold.since.is_some_and(|t| t.ms_since() >= HOLD_MS)
+    (power || hold.committed()) && hold.since.is_some_and(|t| t.ms_since() >= HOLD_MS)
 }
 
 /// How far the picture has closed, in milliseconds of a hold, when that is to be on the screen: also for a moment after POWER was let go.

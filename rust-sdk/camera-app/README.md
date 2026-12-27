@@ -15,7 +15,7 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the flash, the
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens (when released), held 0.7 s HDR on or off; UP, DOWN zoom (hold for more); BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
-| Anywhere | POWER held 1 s (the picture closes into the eye of the face, which then shuts; it stays awake if a menu comes next): back to the camera application if it started the program, else off (see below). In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
+| Anywhere | POWER held 1 s (the picture closes into the eye of the face, which then shuts; it stays awake if a menu comes next; let go once the eye is half shut, 0.74 s, it turns off all the same): back to the camera application if it started the program, else off (see below). In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
 
 The Photo page has the sensor give 640 x 480 pictures all the time (`Camera::poll_zoomed`), and SHUTTER takes the one on the
 screen (`Camera::shoot`): a white frame says so, and the live picture goes on. Each press takes a photo: it is encoded at once
