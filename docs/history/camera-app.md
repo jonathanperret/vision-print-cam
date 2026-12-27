@@ -87,3 +87,7 @@ plugged in or listed; the first picture comes 0.33 s after a program opens it. T
 BACK; the tools send the camera a request of their own (`give-back` in `camtest.py`, used by `camput.py`).
 
 Build `f7b19c6c420a28b9`: `camput.py` during a recording of 30 s, which went on when the card was given back (373 pictures, none damaged, longest wait 156 ms). Opened by the Mac during a film: the film went on, and the pictures started 0.2 s after it was stopped (115 in 8 s), then back to the Video page. Not tried: Linux, Windows; opening during a print.
+
+**The eject, repaired** (2026-12-28): that macOS no longer said so was a regression, which the owner pointed out: before, the page's disk joined the bus afresh. It does again: the camera, webcam included, leaves the bus and comes back with
+the card writable, and lets it be locked in. After an eject it stays on the bus; after BACK alone it leaves once more. The emulator's computer had always sent the eject command, which hid this; it now does as macOS.
+Checked in the emulator only; on the camera with a Mac: still to do.
