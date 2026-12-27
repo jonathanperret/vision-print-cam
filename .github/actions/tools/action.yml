@@ -1,0 +1,38 @@
+# The compiler for the camera, tools/vpc and the emulator, from the cache if their sources are the same. A branch sees the caches of main and its own only: so
+# pages.yml, which runs on main, does this too.
+name: Tools
+description: The compiler for the camera, vpc and the emulator
+runs:
+  using: composite
+  steps:
+    - uses: actions/cache@v6
+      with:
+        path: rust-sdk/toolchain
+        key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/vpc/src/setup.rs') }}
+
+    - id: built
+      uses: actions/cache/restore@v6
+      with:
+        path: |
+          tools/vpc/target/release
+          emu/target/release
+        key: tools-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/vpc/Cargo.*', 'tools/vpc/src/**', 'emu/Cargo.*', 'emu/core/**', 'emu/cli/**', 'emu/wasm/**', 'emu/fuzz/**', 'rust-sdk/launcher/kernel/src/**', 'dumps/bootrom*.bin') }}
+
+    # Cargo goes by the files' dates, which are those of the checkout. Only the files of the key are made old: with any other that it reads, it builds again.
+    - if: steps.built.outputs.cache-hit == 'true'
+      shell: bash
+      run: git ls-files -z 'tools/vpc/Cargo.*' tools/vpc/src 'emu/Cargo.*' emu/core emu/cli emu/wasm emu/fuzz rust-sdk/launcher/kernel/src 'dumps/bootrom*.bin' | xargs -0 touch -d 2020-01-01
+
+    - shell: bash
+      run: |
+        (cd emu && cargo build --release -p vpcemu) & emu=$!
+        cargo vpc setup      # the libraries it needs (README.md, "On Linux") are on GitHub's machines already
+        wait $emu
+
+    - if: steps.built.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: |
+          tools/vpc/target/release
+          emu/target/release
+        key: ${{ steps.built.outputs.cache-primary-key }}

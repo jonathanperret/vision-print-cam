@@ -47,14 +47,8 @@ jobs:
       - name: Checkout main
         uses: actions/checkout@v7
 
-      # the same cache as checks.yml
-      - uses: actions/cache@v6
-        with:
-          path: rust-sdk/toolchain
-          key: toolchain-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/vpc/src/setup.rs') }}
-
-      - name: Tools
-        run: cargo vpc setup      # the libraries it needs (README.md, "On Linux") are on GitHub's machines already
+      # with checks.yml's caches, and for them
+      - uses: ./.github/actions/tools
 
       - name: Build the programs
         run: |

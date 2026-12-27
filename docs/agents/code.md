@@ -26,6 +26,9 @@ For a session that changes code here. To only *write a program* with the SDK, [t
 - **A full run of the checks takes at most five minutes, on six machines at most**, so that three pushes run side by side (owner; GitHub runs 20 jobs at once). To stay there:
   nothing runs at real pace (owner); what only waits is skipped (`vpcemu --skip FROM:TO`; not for a program that counts its own frames, nor through a print or a flash write);
   a session ends when what it is for has happened; what is shared is tried once, not in every program; a session starts from a made image, not from what another leaves.
+  A suite, or a crate's tests, that passed in the last 14 days with exactly what it would be given now is not run again: the log says `same`, and in which run it passed (`tools/passed.py`, whose
+  head says what counts: every file but notes and the sources of other programs, whose built bytes count instead). **A suite that starts to read or compile the sources of another folder gets that
+  folder in its `OWN` there.** `gh workflow run checks.yml --ref BRANCH` runs everything whatever passed before. `vpc` and the emulator come from a cache when their sources are the same (`.github/actions/tools`).
   A suite that has grown long is shared between machines (`NAME:1/2`, [tools/share.sh](../../tools/share.sh)).
   - before adding a session, say what code it alone runs; if another session, or a test on the computer (`rust-sdk/fat/tests`, a game's `core/tests`), runs that code already, do not add it (owner);
   - a print is stopped after a few millimetres (BACK in the camera application, `--paper-sensor out:T` elsewhere), a write to the flash is a few sectors (`nearly` in `rust-sdk/flashwrite/run_emu_checks.sh`); the end of a print is tried with a page of 20 lines (`paperout` in `rust-sdk/devices`) (owner);
