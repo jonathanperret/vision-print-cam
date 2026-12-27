@@ -8,7 +8,7 @@ For a session that launches, tests or installs on the camera. Kept like [AGENTS.
   A RAM launch disappears at power-off; a flash write does not.
   The stock firmware itself does write its settings sector, `0x1f8000`.
   **Our camera application writes too** (owner's decision: settings and calibration belong in the flash), in a camera with our starter: `0x1fa000..0x1fc000` only, when a setting changes, also when it was
-  started from the RAM, and at its first start from the flash. The version installed in the camera at hand does not yet.
+  started from the RAM, and at its first start from the flash.
 - **Launching on the camera** (`cargo vpc launch`) and unmounting its card first: no need to ask while the owner's broker (`cargo vpc broker`) is
   running (owner). If it is not running, ask. This covers RAM launches only, never a flash write.
 - **One session at a time has the camera.** Before any USB contact with it, its card's disk included, take your turn with `tools/camqueue/camqueue.py`, and give it back after;
@@ -53,7 +53,7 @@ Two 211646 (both with flash chip `5e4015`) start `rust-sdk/camera-app` by themse
 | | The camera at hand | The one given away |
 |---|---|---|
 | Layout (`re/flash-replacement.md`) | 3 | 1 |
-| Application's build | `1a58fe3dc234309b` | `23bc932089652388` |
+| Application's build | `07d81b40de254e7b` | `23bc932089652388` |
 | Starter, in `rust-sdk/flashboot/installed` | `flashboot-layout3.elf` | `flashboot.elf` |
 | BACK held while the cable goes in | the BootROM's USB loader (camera) | very likely fails (`re/cold-start.md`: the loader's stack) |
 | M held at power-on | nothing: there is no way to the stock firmware | the stock firmware, if POWER is let go early (camera) |
