@@ -23,7 +23,8 @@ I2C on PD13 and PD15 (**shared with the print head**), clock PD10, data and sync
 5. 1 ms; supply output 0 at level `0e` (bits 4:0 of `PWR_CON0`, bit 5 kept on; the level was `0x10` since the [power-up](power.md#turning-on), and this step lowers it for this sensor: both values are the code's, F M); 1 ms; clock at 24 MHz.
 6. Write [the table](#the-register-table): 349 pairs of register and value, with a wait of 10 ms after the first.
 7. Page 0 register `0x31` = `0x07` for index 0, `0x03` for index 1: orientation.
-8. Then the capture.
+8. Then the capture. The stock firmware waits 400 ms first (`0x02049634`, F); it is not needed (M, both lenses, waits of 0 to 400 ms). In good light the first picture is good at once, 90 ms after step 7. In a dim room the
+   pictures are nearly black until about 0.7 s after step 7, with the wait or without: the automatic exposure takes that long.
 
 ### Example
 

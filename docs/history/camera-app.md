@@ -30,3 +30,16 @@ Keeping `APPS/autostart.elf` from starting (`camtest.py stay`): the call-off its
 The lines as they were until 2026-12-26:
 
 - holds, and is not understood yet. The reading follows the SDK's code for a sister board; the levels are stock's. Which bit says that power comes
+
+## The start of a lens (2026-12-27)
+
+The page said "Starting..." for 0.8 s and more, half of it the stock firmware's wait of 400 ms before the capture. Measured on the camera (build `ceae34067b65ed3b`, a program for this
+alone, not kept): waits of 400, 200, 100, 50, 20 and 0 ms, both lenses, twice, the second time in the reverse order. No capture error in the 24 starts. Times from the start's beginning to the first good picture:
+
+| | 400 ms | 0 ms |
+|---|---|---|
+| Good light (front lens, second round) | 849 ms | 487 ms |
+| Dim (selfie lens): brightness steady | 1110 ms | 1110 ms |
+
+In the dim case the first pictures are nearly black (brightness 1 of 255, then 9, 15, 28) and the wait only hid some of them. In the first round the front lens saw nothing (brightness 0 to 2) until it was turned to the light.
+So the wait went, and an animation covers the rest until the brightness is steady.

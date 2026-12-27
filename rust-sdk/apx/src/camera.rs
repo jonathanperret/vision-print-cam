@@ -150,6 +150,8 @@ pub struct Camera {
     /// The buffer of the last picture given out, while nothing writes into it, and the pictures given out in all.
     latest: Option<usize>,
     given: u32,
+    /// Live buffer 0 holds the last picture of [`Camera::poll_zoomed`].
+    shrunk: bool,
     /// The capture is filling full-size pictures, for [`Camera::poll_video`].
     #[cfg(feature = "video")]
     full: bool,
@@ -175,7 +177,7 @@ impl Camera {
             return None;
         }
         TAKEN.store(true, Ordering::Relaxed);
-        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, fixed: None, rewrite: None, latest: None, given: 0, photo_at: 0, #[cfg(feature = "video")] full: false })
+        Some(Camera { state: State::Off, lens: Lens::Front, armed: None, armed_since: Instant::now(), zoom: 10, kept: false, pictures: 0, errors: 0, restarts: 0, exposure: None, cap: STOCK_EXPOSURE, fixed: None, rewrite: None, latest: None, given: 0, shrunk: false, photo_at: 0, #[cfg(feature = "video")] full: false })
     }
     pub fn state(&self) -> State {
         self.state
@@ -315,15 +317,21 @@ impl Camera {
         Some(Latest { luma: &b.luma, chroma: &b.chroma, width: WIDTH, number: self.given, lens: self.lens })
     }
 
-    /// Starts one lens (the other goes to sleep) and the live picture. Takes about a second.
+    /// Starts one lens (the other goes to sleep) and the live picture. Takes 0.4 s; the first picture comes 0.1 s later. In a dim room the pictures
+    /// are nearly black for 0.6 s more, while the sensor finds its exposure.
     pub fn start(&mut self, lens: Lens) -> Result<(), CameraError> {
+        self.start_and(lens, &mut || {})
+    }
+    /// [`start`](Self::start), calling `between` again and again meanwhile, to show something. What `between` takes makes the start longer only
+    /// where it is longer than the wait it falls in, and while the sensor's registers are written (0.1 s, 22 calls).
+    pub fn start_and(&mut self, lens: Lens, between: &mut dyn FnMut()) -> Result<(), CameraError> {
         self.restarts = 0;
-        self.start_sensor(lens)
+        self.start_sensor(lens, between)
     }
 
-    fn start_sensor(&mut self, lens: Lens) -> Result<(), CameraError> {
+    fn start_sensor(&mut self, lens: Lens, between: &mut dyn FnMut()) -> Result<(), CameraError> {
         self.lens = lens;
-        let r = self.bring_up(lens as u32);
+        let r = self.bring_up(lens as u32, between);
         match r {
             Ok(()) => self.state = State::Live,
             Err(e) => {
@@ -337,15 +345,16 @@ impl Camera {
         r
     }
 
-    /// photo-print's `sensor_start`: the stock sensor switch 0x02049570.
-    fn bring_up(&mut self, index: u32) -> Result<(), CameraError> {
+    /// photo-print's `sensor_start`: the stock sensor switch 0x02049570, without its wait of 400 ms before the capture (0x02049634): the pictures
+    /// are the same without it, and as soon good (camera, both lenses).
+    fn bring_up(&mut self, index: u32, between: &mut dyn FnMut()) -> Result<(), CameraError> {
         if sensor::printer_supply_high() {
             return Err(CameraError::HeadSupplyOn);
         }
         self.capture_off();
         let mut first_stop = Phase { result: SKIPPED, status: 0 };
-        sensor::select(index);
-        sensor::bus_setup(&mut first_stop);
+        sensor::select(index, between);
+        sensor::bus_setup(&mut first_stop, between);
         let mut id = 0;
         for profile in &sensor::PROFILES {
             let mut r = IdRead::new();
@@ -360,7 +369,7 @@ impl Camera {
         if id != 0x39 {
             return Err(CameraError::NoSensor);
         }
-        let (pair, result) = sensor::program_id39();
+        let (pair, result) = sensor::program_id39(between);
         if result != ACK {
             return Err(CameraError::Setup { pair });
         }
@@ -369,7 +378,6 @@ impl Camera {
         capture::dvp_setup_id39();
         self.arm_first();
         let orientation = sensor::orientation_id39(index);
-        jt5295::time::delay_ms(400);
         capture::enable();
         capture::disable();
         let effect = sensor::effect_none_id39();
@@ -388,7 +396,7 @@ impl Camera {
 
     /// The scaler at 320 x 240, filling live buffer 0.
     fn arm_first(&mut self) {
-        self.latest = None;
+        (self.latest, self.shrunk) = (None, false);
         hand_over(live(0));
         hand_over(live(1));
         unsafe { capture::scaled_start(&raw mut (*live(0)).luma as *mut u8, &raw mut (*live(0)).chroma as *mut u8, WIDTH as u32, HEIGHT as u32, WIDTH as u32) };
@@ -478,7 +486,7 @@ impl Camera {
                 if !sensor::printer_supply_high() {
                     sensor::reg_write(0x42, 0xfd, 0x00); // photo-print: the sensor's register page 0 first
                 }
-                let _ = self.start_sensor(self.lens);
+                let _ = self.start_sensor(self.lens, &mut || {});
             } else {
                 println!("apx: camera: no picture, restarts used");
                 self.capture_off();
@@ -526,6 +534,7 @@ impl Camera {
                 (self.armed, self.armed_since) = (Some(done ^ 1), Instant::now());
                 take_back(buffer(done));
                 self.pictures += 1;
+                self.shrunk = false;
                 (self.latest, self.given) = (Some(done), self.given.wrapping_add(1));
                 self.adapt(unsafe { &raw const (*buffer(done)).luma } as *const u8, PHOTO_WIDTH * PHOTO_HEIGHT);
                 // SAFETY: the capture fills the other buffer, and cannot be re-armed while the frame borrows the Camera.
@@ -742,7 +751,15 @@ impl Camera {
         let ((x, w), (y, h)) = window(zoom);
         shrink::<1>(&from.luma, PHOTO_WIDTH, x, y, w, h, &mut to.luma, WIDTH, HEIGHT);
         shrink::<2>(&from.chroma, PHOTO_WIDTH / 2, x / 2, y / 2, w / 2, h / 2, &mut to.chroma, WIDTH / 2, HEIGHT / 2);
+        self.shrunk = true;
         Some(LiveFrame { n: 0, camera: self })
+    }
+    /// The last picture [`poll_zoomed`](Self::poll_zoomed) gave, with what was drawn on it: brightness and colour. `None` once another one came
+    /// or the capture started again.
+    #[cfg(feature = "video")]
+    pub fn zoomed(&self) -> Option<(&[u8; WIDTH * HEIGHT], &[u8; WIDTH * HEIGHT / 2])> {
+        // SAFETY: the capture writes in the live buffers after `arm_first` only, which clears `shrunk`.
+        self.shrunk.then(|| unsafe { (&(*live(0)).luma, &(*live(0)).chroma) })
     }
     fn wait_photo(&mut self) -> bool {
         let from = Instant::now();

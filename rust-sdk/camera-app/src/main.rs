@@ -23,6 +23,7 @@ mod calibrate;
 mod font;
 mod horloge;
 mod icons;
+mod iris;
 mod lang;
 mod order;
 mod photo;
@@ -281,7 +282,7 @@ impl App {
                 self.photography.open(&mut self.board, &self.settings)
             }
             Page::Video => {
-                self.photography.open(&mut self.board, &self.settings);
+                self.photography.open_whole(&mut self.board, &self.settings);
                 self.video.open(self.photography.camera());
             }
             Page::Settings => self.setup = Setup::default(),
@@ -309,7 +310,7 @@ impl App {
                 }
             },
             Page::Webcam => {
-                self.photography.open(&mut self.board, &self.settings);
+                self.photography.open_whole(&mut self.board, &self.settings);
                 // the webcam is another device to the computer: the disk goes and comes back after
                 livedisk::stop();
                 usblink::busy_with(Some(Handover::Webcam));

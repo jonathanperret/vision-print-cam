@@ -120,27 +120,36 @@ fn pd1_write(high: bool) {
     if high { pin_set::<0x800c, 2>() } else { pin_clear::<0x800c, 2>() } // 0x0203324c
 }
 
+/// At least `ms`, with `between` called meanwhile.
+fn wait(ms: u32, between: &mut dyn FnMut()) {
+    let start = ticks();
+    while ticks().wrapping_sub(start) < jt5295::time::ms(ms) {
+        between();
+        delay_ms(1);
+    }
+}
+
 /// Stock 0x02049048: index 0 at 0x02049110, index 1 at 0x020490a0.
 #[inline(never)]
-pub fn select(index: u32) {
+pub fn select(index: u32, between: &mut dyn FnMut()) {
     jt5295::cold::sensors_ready(); // supply output 0, on since the stock boot (0x02027ae8) or our own start
     if index == 0 {
         supply1(true);
-        delay_ms(50);
+        wait(50, between);
         pd1_configure_output();
         pd1_write(false);
-        delay_ms(50);
+        wait(50, between);
         pd1_write(true);
-        delay_ms(20);
+        wait(20, between);
         pd1_write(false);
     } else {
         pd1_configure_output();
         pd1_write(true);
-        delay_ms(50);
+        wait(50, between);
         supply1(false);
-        delay_ms(50);
+        wait(50, between);
         supply1(true);
-        delay_ms(20);
+        wait(20, between);
         supply1(false);
     }
 }
@@ -215,8 +224,8 @@ pub fn mclk_id39() {
 
 /// Stock 0x0204917c..0x0204919c: 50 ms, DVP pins, MCLK 16 MHz, I2C 200 kHz, a STOP.
 #[inline(never)]
-pub fn bus_setup(first_stop: &mut Phase) {
-    delay_ms(50);
+pub fn bus_setup(first_stop: &mut Phase, between: &mut dyn FnMut()) {
+    wait(50, between);
     dvp_pins();
     mclk::<16_000_000>();
     mux_i2c(3); // 0x0202b5a4
@@ -232,7 +241,7 @@ pub fn bus_setup(first_stop: &mut Phase) {
     let _ = bus_stop(first_stop); // 0x020332f0
     // Not stock: page 0, where the ID is. A program that used the sensor before this one leaves page 1 (`effect_none_id39`); whether the
     // power-down pulse of `select` puts it back is unknown.
-    delay_ms(20);
+    wait(20, between);
     reg_write(0x42, 0xfd, 0x00);
 }
 
@@ -294,7 +303,7 @@ pub fn reg_read(write_address: u32, reg: u32) -> Option<u8> {
 
 /// Stock 0x020493f4..0x020494bc for ID 39. Returns (pairs written, result of the last one).
 #[inline(never)]
-pub fn program_id39() -> (u32, u8) {
+pub fn program_id39(between: &mut dyn FnMut()) -> (u32, u8) {
     delay_ms(1); // 0x020493f8
     supply0_on_id39(); // 0x0204940c
     delay_ms(1); // 0x02049414
@@ -313,6 +322,7 @@ pub fn program_id39() -> (u32, u8) {
             // not stock: watchdog and USB during the 0.1 s the table takes
             service::poll();
             service::waiting();
+            between();
         }
         n += 1;
     }

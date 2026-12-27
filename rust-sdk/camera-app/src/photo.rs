@@ -1,5 +1,6 @@
 //! The Photo page: the live picture of one of the two lenses with a status bar on it, and the shutter.
 use crate::font::{SMALL, TEXT};
+use crate::iris::{self, Iris};
 use crate::settings::Settings;
 use crate::store::{Refused, Store};
 use crate::ui::{self, Canvas, Icon, Live, Planes, Style};
@@ -20,6 +21,8 @@ use apx::{
 
 /// The lines at the top of a print's screen with its words; a multiple of 32 ([`apx::Display::uncover`]).
 const STRIP: usize = 32;
+/// The longest wait for a new lens's exposure to settle. Measured in a dim room: 0.7 s from the end of the start.
+const SETTLE_MS: u32 = 800;
 const SHUTTER: Tone = Tone::new(Wave::Noise, 5000, 70).volume(200);
 
 pub struct Photography {
@@ -90,18 +93,44 @@ impl Photography {
 
     /// The live picture, from off or from a pause.
     pub fn open(&mut self, board: &mut Board, s: &Settings) {
+        self.open_with(board, s, None, |c| c.poll_zoomed().is_some());
+    }
+    /// The same for a page that shows the pictures without the zoom.
+    pub fn open_whole(&mut self, board: &mut Board, s: &Settings) {
+        self.open_with(board, s, None, |c| c.poll_video().is_some());
+    }
+    /// `over`: the blades that close already; else they close over the page on the screen.
+    fn open_with(&mut self, board: &mut Board, s: &Settings, over: Option<Iris>, poll: fn(&mut Camera) -> bool) {
         (self.shoot, self.flash, self.watched, self.torn) = (0, 0, None, None);
         if self.camera.state() == State::Paused && self.camera.lens() == self.lens && self.camera.resume().is_ok() {
             return;
         }
-        notice(board, s.lang.text().starting);
-        match self.camera.start(self.lens) {
-            Ok(()) => println!("camera: lens {:?}", self.lens),
-            Err(e) => {
-                println!("camera: camera: {e:?}");
-                notice(board, s.lang.text().camera_error);
+        let from = Instant::now();
+        let Board { display, frame, .. } = board;
+        let mut iris = over.unwrap_or_else(|| Iris::over_page(display, frame));
+        if let Err(e) = self.camera.start_and(self.lens, &mut || iris.close(display)) {
+            println!("camera: camera: {e:?}");
+            return notice(board, s.lang.text().camera_error);
+        }
+        let started = from.ms_since();
+        // Closed until two pictures in a row are as bright: in a dim room the first ones are nearly black. In the dark, not for ever.
+        let (mut before, waiting) = (None, Instant::now());
+        while waiting.ms_since() < SETTLE_MS && !matches!(self.camera.state(), State::Failed(_)) {
+            apx::service();
+            iris.close(display);
+            if poll(&mut self.camera) {
+                let now = iris::brightness(&self.camera);
+                if let (Some(a), Some(b)) = (before, now)
+                    && b >= 8
+                    && b.abs_diff(a) <= 2
+                {
+                    break;
+                }
+                before = now;
             }
         }
+        println!("camera: lens {:?}: started in {started} ms, shown after {}", self.lens, from.ms_since());
+        iris.open(display, &mut self.camera, poll);
     }
     pub fn close(&mut self) {
         self.shoot = 0;
@@ -109,9 +138,12 @@ impl Photography {
         self.camera.pause();
     }
     pub fn other_lens(&mut self, board: &mut Board, s: &Settings) {
+        // the zoom of the page: the Video page shows the pictures whole
+        let poll: fn(&mut Camera) -> bool = if self.camera.zoomed().is_some() { |c| c.poll_zoomed().is_some() } else { |c| c.poll_video().is_some() };
+        let iris = Iris::over_picture(&mut board.display, &self.camera);
         self.camera.pause();
         self.lens = self.lens.other();
-        self.open(board, s);
+        self.open_with(board, s, Some(iris), poll);
     }
     /// UP and DOWN: the digital zoom, 1.0 to 4.0 in tenths.
     pub fn zoom(&mut self, up: bool) {
