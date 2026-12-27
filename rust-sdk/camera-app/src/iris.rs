@@ -1,12 +1,13 @@
-//! The diaphragm that covers the start of a lens: six blades close over the picture on the screen, turn a little while they wait, and open on
-//! the new lens's picture.
+//! The diaphragm that covers the start of a lens: six blades close over the picture on the screen, stay shut while they wait, and open on
+//! the new lens's picture. As in a real one, they turn as they close and turn back as they open.
 use apx::{Display, camera::Camera, time::Instant};
 
 const WIDTH: i32 = 320;
 const HEIGHT: i32 = 240;
-/// From the centre to a blade: nothing of the blades shows; as closed as they get.
+/// From the centre to a blade's edge when nothing of the blades shows.
 const OPEN: i32 = 202;
-const CLOSED: i32 = 12;
+/// How far the blades turn from open to shut, 1024 to the turn.
+const TURN: i32 = 200;
 const CLOSING_MS: u32 = 200;
 const OPENING_MS: u32 = 240;
 /// The least time between two pictures: what is left goes to the sensor's start.
@@ -24,8 +25,9 @@ fn sin(angle: i32) -> i32 {
     if a < 512 { y } else { -y }
 }
 
-/// Draws the blades around an opening of `radius`, turned by `angle`; what is in the opening stays, or is made black.
-fn draw(luma: &mut [u8], chroma: &mut [u8], radius: i32, angle: i32, black: bool) {
+/// Draws the blades around an opening of `radius`, 0 when shut; what is in the opening stays.
+fn draw(luma: &mut [u8], chroma: &mut [u8], radius: i32) {
+    let angle = TURN * (OPEN - radius) / OPEN;
     let normals: [(i32, i32); 6] = core::array::from_fn(|k| {
         let a = angle + k as i32 * 1024 / 6;
         (sin(a + 256), sin(a))
@@ -60,7 +62,6 @@ fn draw(luma: &mut [u8], chroma: &mut [u8], radius: i32, angle: i32, black: bool
             // each blade lies over the one before it: the first of those the point is behind
             let colour = match (0..6).find(|&k| out[k] > edge && out[(k + 5) % 6] <= edge) {
                 Some(k) => (shades[k][(out[k] < far) as usize], BLUE),
-                None if black => (0, [128, 128]),
                 None => continue,
             };
             let row = (y * WIDTH) as usize;
@@ -101,6 +102,10 @@ fn copy(display: &mut Display, camera: &Camera) -> bool {
 pub struct Iris {
     from: Instant,
     drawn: Option<Instant>,
+    shut: bool,
+    /// The pictures of the closing, and the longest time one took.
+    pub count: u32,
+    pub longest: u32,
 }
 
 impl Iris {
@@ -113,29 +118,28 @@ impl Iris {
             luma.fill(0);
             chroma.fill(128);
         }
-        Iris { from: Instant::now(), drawn: None }
+        Iris { from: Instant::now(), drawn: None, shut: false, count: 0, longest: 0 }
     }
     /// Closes over a page.
     pub fn over_page(display: &mut Display, page: &apx::Frame) -> Iris {
         display.open(page, (WIDTH / 2, HEIGHT / 2), OPEN);
-        Iris { from: Instant::now(), drawn: None }
+        Iris { from: Instant::now(), drawn: None, shut: false, count: 0, longest: 0 }
     }
 
-    fn angle(&self) -> i32 {
-        self.from.ms_since() as i32 / 4
-    }
-
-    /// The next picture of the closing blades, or of the closed ones, if it is time for it.
-    pub fn close(&mut self, display: &mut Display) {
-        if self.drawn.is_some_and(|t| t.ms_since() < STEP_MS) {
+    /// The next picture of the closing blades, if they are not shut, if it is time for it and it takes less than
+    /// the `left` milliseconds.
+    pub fn close(&mut self, display: &mut Display, left: u32) {
+        if self.shut || left < self.longest || self.drawn.is_some_and(|t| t.ms_since() < STEP_MS) {
             return;
         }
+        let begun = Instant::now();
         let t = self.from.ms_since().min(CLOSING_MS) as i32;
-        let radius = OPEN - (OPEN - CLOSED) * t / CLOSING_MS as i32;
-        let angle = self.angle();
+        let radius = OPEN - OPEN * t / CLOSING_MS as i32;
         let Some((luma, chroma)) = display.planes() else { return };
-        draw(luma, chroma, radius, angle, radius == CLOSED);
+        draw(luma, chroma, radius);
+        self.shut = radius == 0;
         display.present_drawn();
+        (self.count, self.longest) = (self.count + 1, self.longest.max(begun.ms_since()));
         self.drawn = Some(Instant::now());
     }
 
@@ -150,10 +154,9 @@ impl Iris {
                 return;
             }
             let part = t * 256 / OPENING_MS as i32;
-            let radius = CLOSED + ((OPEN - CLOSED) * part * part >> 16);
-            let angle = self.angle();
+            let radius = OPEN * part * part >> 16;
             let Some((luma, chroma)) = display.planes() else { return };
-            draw(luma, chroma, radius, angle, false);
+            draw(luma, chroma, radius);
             display.present_drawn();
         }
     }

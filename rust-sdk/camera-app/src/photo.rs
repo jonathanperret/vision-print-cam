@@ -108,7 +108,7 @@ impl Photography {
         let from = Instant::now();
         let Board { display, frame, .. } = board;
         let mut iris = over.unwrap_or_else(|| Iris::over_page(display, frame));
-        if let Err(e) = self.camera.start_and(self.lens, &mut || iris.close(display)) {
+        if let Err(e) = self.camera.start_and(self.lens, &mut |left| iris.close(display, left)) {
             println!("camera: camera: {e:?}");
             return notice(board, s.lang.text().camera_error);
         }
@@ -117,7 +117,7 @@ impl Photography {
         let (mut before, waiting) = (None, Instant::now());
         while waiting.ms_since() < SETTLE_MS && !matches!(self.camera.state(), State::Failed(_)) {
             apx::service();
-            iris.close(display);
+            iris.close(display, u32::MAX);
             if poll(&mut self.camera) {
                 let now = iris::brightness(&self.camera);
                 if let (Some(a), Some(b)) = (before, now)
@@ -129,7 +129,7 @@ impl Photography {
                 before = now;
             }
         }
-        println!("camera: lens {:?}: started in {started} ms, shown after {}", self.lens, from.ms_since());
+        println!("camera: lens {:?}: started in {started} ms, shown after {}; blades drawn {} times, {} ms at most", self.lens, from.ms_since(), iris.count, iris.longest);
         iris.open(display, &mut self.camera, poll);
     }
     pub fn close(&mut self) {

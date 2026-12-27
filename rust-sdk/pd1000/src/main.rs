@@ -350,8 +350,8 @@ impl Camera {
         let (mut probed, mut matched) = (0usize, -1i32);
         let (mut table_result, mut table_pairs, mut orientation, mut effect) = (SKIPPED, 0u32, SKIPPED, SKIPPED);
         unsafe {
-            sensor::select(index, &mut || {});
-            sensor::bus_setup(&mut first_stop, &mut || {});
+            sensor::select(index, &mut |_| {});
+            sensor::bus_setup(&mut first_stop, &mut |_| {});
             while probed < 4 && matched < 0 {
                 let p = &sensor::PROFILES[probed];
                 sensor::id_read(p, &mut reads[probed]);
@@ -367,7 +367,7 @@ impl Camera {
                 probed += 1;
             }
             if matched >= 0 && sensor::PROFILES[matched as usize].id == 0x39 {
-                (table_pairs, table_result) = sensor::program_id39(&mut || {});
+                (table_pairs, table_result) = sensor::program_id39();
                 if table_result == ACK {
                     sensor::mclk_id39();
                     sensor::dvp_pins();
