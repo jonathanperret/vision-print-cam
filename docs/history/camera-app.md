@@ -50,3 +50,6 @@ Later the same night, in a dark room, each with both lenses (programs not kept):
 - The gain given back after the start (build `3ae4669baeb1862d`): overwritten, in every order tried, also with the automatic exposure off.
 - A lens woken without its register table (build `8d11e3d46b146035`): 0 pictures in 8 starts out of 8.
 - The longest exposure held at 30 ms at first (same build): the highest gain 335 to 402 ms after the start's beginning, in place of about 900.
+
+The diaphragm closed in 180 ms and opened in 240 at first (build `628053d516467f15`): a switch showed the new lens after 425 to 484 ms. In 90 and 120 ms (build `e2da61cea587381d`):
+after 368 ms, with 4 pictures to close and 2 to open. The owner tried both in the hand and kept the second.

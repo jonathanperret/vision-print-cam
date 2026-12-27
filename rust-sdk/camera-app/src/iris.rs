@@ -8,8 +8,8 @@ const WIDTH: i32 = 320;
 const OPEN: i32 = 202;
 /// How far the blades turn from open to shut, 1024 to the turn.
 const TURN: i32 = 200;
-const CLOSING_MS: u32 = 180;
-const OPENING_MS: u32 = 240;
+const CLOSING_MS: u32 = 90;
+const OPENING_MS: u32 = 120;
 
 /// The blades' colour, V and U: one for all their shades, or rounding makes them change colour as they turn.
 const BLUE: [u8; 2] = [122, 140];
