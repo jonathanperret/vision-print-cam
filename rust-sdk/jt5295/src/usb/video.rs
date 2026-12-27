@@ -35,8 +35,8 @@ static DEVICE: [u8; 18] = [18, 1, 0, 2, 0xef, 2, 1, 64, 0x08, 0x19, 0x17, 0x33, 
 static HIGH: [u8; LENGTH] = configuration(512, 4);
 static FULL: [u8; LENGTH] = configuration(64, 1);
 
-const LENGTH: usize = 310;
-const fn configuration(packet: u16, audio_interval: u8) -> [u8; LENGTH] {
+pub(super) const LENGTH: usize = 310;
+pub(super) const fn configuration(packet: u16, audio_interval: u8) -> [u8; LENGTH] {
     const L: [u8; 2] = (LENGTH as u16).to_le_bytes();
     const R: [u8; 4] = AUDIO_RATE.to_le_bytes();
     let p = packet.to_le_bytes();
@@ -272,10 +272,11 @@ struct Video {
     moved: u32,
     sent: u32,
     dropped: u32,
+    opened: u32,
 }
 impl Video {
     const NEW: Video =
-        Video { probe: Probe([0; 48]), agreed: None, refused: 0, controls: USUAL_CONTROLS, frame: None, parity: 0, moved: 0, sent: 0, dropped: 0 };
+        Video { probe: Probe([0; 48]), agreed: None, refused: 0, controls: USUAL_CONTROLS, frame: None, parity: 0, moved: 0, sent: 0, dropped: 0, opened: 0 };
 
     fn drop_frame(&mut self) {
         if self.frame.take().is_some() {
@@ -364,6 +365,7 @@ impl Video {
                     // a new viewer: what is left of the last one's frame must not reach it
                     self.probe = Probe::asked(data);
                     self.agreed = Some(self.probe);
+                    self.opened += 1;
                     self.drop_frame();
                     super::flush(VIDEO);
                     self.moved = time::ticks();
@@ -570,8 +572,8 @@ impl Sound {
 
 static STATE: Global<(Video, Sound)> = Global::new((Video::NEW, Sound::NEW));
 
-struct Camera;
-static CAMERA: Camera = Camera;
+pub(super) struct Camera;
+pub(super) static CAMERA: Camera = Camera;
 
 impl Function for Camera {
     fn device(&self) -> &[u8; 18] {
@@ -641,11 +643,14 @@ impl Function for Camera {
 
 /// The camera becomes a webcam on the bus.
 pub fn start() {
+    prepare();
+    super::become_function(&CAMERA)
+}
+pub(super) fn prepare() {
     STATE.with(|(v, a)| {
         *v = Video::NEW;
         a.begin(false);
-    });
-    super::become_function(&CAMERA)
+    })
 }
 /// Back to the debug link. The last frame's memory is free.
 pub fn stop() {
@@ -685,6 +690,10 @@ pub fn cancel() {
 /// end of its own). The frame stays, and goes on if the computer looks again.
 pub fn watching() -> bool {
     super::connected() && STATE.with(|(v, _)| v.agreed.is_some() && (v.frame.is_none() || time::ticks().wrapping_sub(v.moved) < time::HZ))
+}
+/// How many times the computer has asked for video since [`start`].
+pub fn opened() -> u32 {
+    STATE.with(|(v, _)| v.opened)
 }
 /// The picture size the computer has chosen.
 pub fn size() -> (u16, u16) {

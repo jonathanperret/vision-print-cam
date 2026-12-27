@@ -138,8 +138,11 @@ static BUFFER: Global<Buffer> = Global::new(Buffer([0; BLOCKS * BLOCK]));
 
 /// The camera becomes a disk, 1908:3318, until [`super::start`] or another function.
 pub fn start(medium: &'static dyn Medium) {
-    STATE.with(|s| (s.medium, s.ejected, s.counts, s.sense) = (Some(medium), false, Counts::default(), Sense::NONE));
+    prepare(medium);
     super::become_function(&DISK)
+}
+pub(super) fn prepare(medium: &'static dyn Medium) {
+    STATE.with(|s| (s.medium, s.ejected, s.counts, s.sense) = (Some(medium), false, Counts::default(), Sense::NONE));
 }
 /// The computer ejected the disk: all it wrote is safe, and for it there is no medium any more.
 pub fn ejected() -> bool {
@@ -156,7 +159,7 @@ pub fn counts() -> Counts {
 pub struct Disk;
 pub static DISK: Disk = Disk;
 
-const fn configuration(packet: u16) -> [u8; 32] {
+pub(super) const fn configuration(packet: u16) -> [u8; 32] {
     let [low, high] = packet.to_le_bytes();
     [
         9, 2, 32, 0, 1, 1, 0, 0x80, 50, //

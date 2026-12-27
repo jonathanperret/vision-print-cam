@@ -174,6 +174,14 @@ pub fn running() -> bool {
 
 /// Makes the camera a disk, empty until [`serve`] finds the card ready. False if it could not.
 pub fn start() -> bool {
+    begin(disk::start)
+}
+/// The same beside a webcam: `apx::webcam::Webcam::start_beside_disk` then gives it its pictures.
+#[cfg(feature = "webcam")]
+pub fn start_with_webcam() -> bool {
+    begin(jt5295::usb::composite::start)
+}
+fn begin(start: fn(&'static dyn Medium)) -> bool {
     if usb::busy() {
         return false;
     }
@@ -181,7 +189,7 @@ pub fn start() -> bool {
         s.forget();
         (s.blocks, s.seen, s.reported, s.running) = (0, crate::card::changes(), (0, ticks()), true);
     });
-    disk::start(&LIVE);
+    start(&LIVE);
     println!("apx: live disk: on, read only");
     true
 }

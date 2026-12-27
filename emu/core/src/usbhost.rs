@@ -121,6 +121,8 @@ enum What {
     Vendor(u8),
     Left,
     Piped,
+    /// Eight blocks from the start of a disk that is beside a webcam, in the middle of a frame.
+    Beside,
 }
 
 pub(crate) struct UsbHost {
@@ -164,6 +166,8 @@ pub(crate) struct UsbHost {
     listening: bool,
     audio_next_ps: u64,
     wants_reader: bool,
+    /// The device has a disk beside its video.
+    beside: bool,
     /// It reads this many blocks from the start, over and over.
     reader_blocks: u32,
     keep: bool,
@@ -216,6 +220,7 @@ impl UsbHost {
             listening: false,
             audio_next_ps: 0,
             wants_reader: false,
+            beside: false,
             reader_blocks: u32::MAX,
             keep: false,
             piped: false,
@@ -773,6 +778,9 @@ impl<H: Host> Emu<H> {
                     }
                 }
             }
+            What::Beside => {
+                elog!(self, "usb host: read {} bytes of the disk in the middle of a frame, signature {:02x?}", got.len(), got.get(510..512));
+            }
             What::Piped => u.results.answers.push(got.to_vec()),
             What::Vendor(operation) => {
                 if got.len() >= 24 {
@@ -899,7 +907,7 @@ impl<H: Host> Emu<H> {
     /// The configuration descriptor: which interfaces there are, and what the host does with them.
     fn usb_configure(&mut self, u: &mut UsbHost, d: &[u8]) {
         let (mut at, mut class, mut subclass, mut number) = (0, 0u8, 0u8, 0u8);
-        let (mut vendor, mut disk, mut video, mut interfaces) = (false, false, false, 0);
+        let (mut vendor, mut disk, mut video, mut interfaces, mut disk_interface) = (false, false, false, 0, 0u8);
         while at + 2 <= d.len() && d[at] >= 2 && at + d[at] as usize <= d.len() {
             let x = &d[at..at + d[at] as usize];
             match x[1] {
@@ -908,6 +916,9 @@ impl<H: Host> Emu<H> {
                     interfaces += (x[3] == 0) as u32;
                     vendor |= class == 0xff;
                     disk |= class == 8;
+                    if class == 8 {
+                        disk_interface = number;
+                    }
                     video |= class == 0x0e;
                     if class == 0x0e && subclass == 2 {
                         u.vs_interface = number as u16;
@@ -925,6 +936,7 @@ impl<H: Host> Emu<H> {
         u.todo.push_back(Do::Control([0, 9], 1, 0, 0, Vec::new(), What::Nothing));
         u.class_debug = vendor;
         u.class_disk = disk && !video;
+        u.beside = disk && video;
         if vendor {
             let mut request = b"APXD".to_vec();
             request.extend_from_slice(&[1, 0, 0, 1]); // version, INFO, memory, width 1
@@ -933,7 +945,7 @@ impl<H: Host> Emu<H> {
             u.todo.push_back(Do::In(4120, What::Info));
         }
         if disk {
-            u.todo.push_back(Do::Control([0xa1, 0xfe], 0, number as u16, 1, Vec::new(), What::Nothing)); // maximum LUN
+            u.todo.push_back(Do::Control([0xa1, 0xfe], 0, disk_interface as u16, 1, Vec::new(), What::Nothing)); // maximum LUN
             let at = u.todo.len();
             let at = Self::usb_scsi(u, at, &[0x12, 0, 0, 0, 36, 0], 36, None, What::Inquiry);
             if u.wants_reader && !video {
@@ -995,6 +1007,10 @@ impl<H: Host> Emu<H> {
                     Self::usb_vendor(u, 3);
                 } else {
                     Self::usb_vendor(u, if u.asked_in % 4 == 1 { 0 } else { 4 });
+                    if u.beside {
+                        let at = u.todo.len();
+                        Self::usb_scsi(u, at, &command10(0x28, 0, 8), 4096, None, What::Beside);
+                    }
                 }
                 u.inject = u.todo.split_off(steps).into();
             }

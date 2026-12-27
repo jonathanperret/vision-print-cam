@@ -72,6 +72,7 @@ pub struct Webcam<'a> {
     failures: u32,
     /// The camera's picture number last sent.
     sent: u32,
+    beside: bool,
 }
 
 impl<'a> Webcam<'a> {
@@ -84,7 +85,16 @@ impl<'a> Webcam<'a> {
         }
         TAKEN.store(true, Relaxed);
         video::start();
-        Ok(Webcam { work, watch: Watch::new(), failures: 0, sent: 0 })
+        Ok(Webcam { work, watch: Watch::new(), failures: 0, sent: 0, beside: false })
+    }
+    /// The same while the camera is a webcam and a disk already ([`crate::livedisk::start_with_webcam`]): nothing changes on the bus, neither now
+    /// nor when it stops.
+    pub fn start_beside_disk(work: &'a mut [u8]) -> Result<Webcam<'a>, &'a mut [u8]> {
+        if work.len() < WORK_BYTES || work.as_ptr() as usize % 32 != 0 || TAKEN.load(Relaxed) || !jt5295::usb::composite::running() {
+            return Err(work);
+        }
+        TAKEN.store(true, Relaxed);
+        Ok(Webcam { work, watch: Watch::new(), failures: 0, sent: 0, beside: true })
     }
 
     /// The picture size the computer has chosen.
@@ -153,7 +163,7 @@ impl Drop for Webcam<'_> {
     fn drop(&mut self) {
         let (sent, dropped) = video::frames();
         println!("apx: webcam: over, {sent} frames sent, {dropped} given up, {} failed", self.failures);
-        video::stop();
+        if self.beside { video::cancel() } else { video::stop() }
         TAKEN.store(false, Relaxed);
     }
 }
