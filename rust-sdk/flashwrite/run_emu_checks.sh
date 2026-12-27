@@ -12,9 +12,9 @@ OLD=rust-sdk/demo/build/demo.elf NEW=rust-sdk/camera-app/build/camera.elf
 OUT=rust-sdk/flashwrite/emu-out BUILD=rust-sdk/flashwrite/build
 EMU=emu/target/release/vpcemu
 IMAGE="python3 tools/flash_image.py"
-# runs stopped at so many seconds: SHUTTER is at 10, a sector takes about a tenth of a second, 12 of the program, then the starter's 27.
+# runs stopped at so many seconds: SHUTTER is at 8.6, a sector takes about a tenth of a second, 12 of the program, then the starter's 27.
 # (`list` and `first` start from flashes whose program is only partly written: the second run after those)
-STOPPED="first-12.5 update-10.6"
+STOPPED="first-11.1 update-9.2"
 rm -rf $OUT; mkdir -p $OUT
 # what the installer and the restorer may change, and that every other place is refused: on this computer
 if mine guard 1; then
@@ -55,7 +55,7 @@ same() { if cmp -s "$1" "$2"; then echo "ok $3"; else echo "PROBLEM: $3: $1 and 
 write() {       # NAME PROGRAM FLASH SECONDS [ERASE,PAGE [AT]]: SHUTTER at AT, once it is asked for; the flash as it is after SECONDS in NAME.bin
     # a computer on the cable; the chip's usual times, or those given
     $EMU $BUILD/$2.elf --flash $3 --timer3 --te-ms 16.7 --usb $OUT/usb-$1 --allow-flash-writes --flash-skip --flash-out $OUT/$1.bin --flash-ms ${5:-60,0.7} \
-        --key ${6:-10}:SHUTTER:0.2 --seconds $4 --shot 9.5:$OUT/$1-asks.png --shot $4:$OUT/$1-end.png > $OUT/$1.log 2>&1 || true
+        --key ${6:-8.6}:SHUTTER:0.2 --seconds $4 --shot 8.4:$OUT/$1-asks.png --shot $4:$OUT/$1-end.png > $OUT/$1.log 2>&1 || true
 }
 start() {       # NAME FLASH [emulator options]: from the BootROM, with noise in the RAM
     local name=$1 flash=$2; shift 2
@@ -70,27 +70,27 @@ python3 emu/tools/mkfat32.py $OUT/card-list.img APPS/installer.elf=$BUILD/instal
 stopped() {     # first|update SECONDS FLASH
     write $1-$2 installer $3 $2
     start start-$1-$2 $OUT/$1-$2.bin --usb $OUT/usb-start-$1-$2 --seconds 3 &
-    [ $1 != first ] || write again-$1-$2 installer $OUT/$1-$2.bin 17
+    [ $1 != first ] || write again-$1-$2 installer $OUT/$1-$2.bin 12.4
     wait
 }
 # the installer started from the camera application's list, as on the camera: no loader needed. POWER then leaves it, for the new program.
 list() {
     $EMU $NEW --flash $OUT/nearly-update.bin --timer3 --te-ms 16.7 --restart --usb $OUT/usb-list --allow-flash-writes --flash-skip --flash-ms 60,0.7 --sd $OUT/card-list.img \
-        $down --key 19:SHUTTER:0.2 --key 24:POWER:2.5 --seconds 30 --flash-out $OUT/list.bin > $OUT/list.log 2>&1 || true
+        $down --key 17.4:SHUTTER:0.2 --key 20.8:POWER:2.5 --seconds 26.2 --flash-out $OUT/list.bin > $OUT/list.log 2>&1 || true
 }
 # (`mine`: about how many seconds are emulated in all)
 # whole, with the chip as slow as its datasheet allows or nearly; the second run; the way back
-if mine first 28; then write first installer $OUT/nearly-first.bin 28 300,3 & fi
-if mine second 12; then write second installer $OUT/jumped.bin 12 & fi
-if mine restore 25; then write restore restorer $OUT/nearly-restore.bin 25 60,0.7 14 & fi
+if mine first 26; then write first installer $OUT/nearly-first.bin 25.6 300,3 & fi
+if mine second 10; then write second installer $OUT/jumped.bin 9.4 & fi
+if mine restore 21; then write restore restorer $OUT/nearly-restore.bin 21 60,0.7 13 & fi
 # the camera application from the flash after the first run (programs started from there, and left: ../camera-app)
 if mine between 3; then start between $OUT/jumped.bin $on --seconds 3 & fi
 for name in $STOPPED; do
-    if mine $name 31; then stopped ${name%-*} ${name#*-} $OUT/nearly-${name%-*}.bin & fi
+    if mine $name 25; then stopped ${name%-*} ${name#*-} $OUT/nearly-${name%-*}.bin & fi
 done
-if mine list 30; then list & fi
-if mine stock 12; then write stock installer dumps/stock-flash.bin 12 & fi
-if mine other 12; then write other installer $OUT/another.bin 12 & fi
+if mine list 26; then list & fi
+if mine stock 9; then write stock installer dumps/stock-flash.bin 8.5 & fi
+if mine other 9; then write other installer $OUT/another.bin 8.5 & fi
 wait
 
 BUILD_ID=$(python3 -c 'import sys; sys.path.insert(0, "tools"); import program_file; print(program_file.load(sys.argv[1])[1])' $NEW)

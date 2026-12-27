@@ -34,15 +34,15 @@ run() {     # session, card, seconds, more arguments
 keys=(--key 3:SHUTTER:0.2); for t in 6 9 12 15; do keys+=(--key $t:SHUTTER:0.2); done
 # (5120 blocks: the FATs, the folders and all the files; what lies beyond would be missing from the copy)
 run full card.img 22 --usb-reader-blocks 5120 "${keys[@]}"
-run notice card.img 36 --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 8:BACK:0.2 --key 16:SHUTTER:0.2 --key 18:BACK:0.2 \
-    --key 20:SHUTTER:0.2 --key 22:SHUTTER:0.2 --key 24:BACK:0.2 --key 24.6:SHUTTER:0.2 --shot 2:$OUT/menu.png
-VPCEMU_HEAD=$OUT/print.head run print card-p.img 22 --paper-sensor present --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 12:BACK:0.3 \
+run notice card.img 25.5 --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 8:BACK:0.2 --key 13:SHUTTER:0.2 --key 14.8:BACK:0.2 \
+    --key 16.4:SHUTTER:0.2 --key 18.2:SHUTTER:0.2 --key 20:BACK:0.2 --key 20.6:SHUTTER:0.2 --shot 2:$OUT/menu.png
+VPCEMU_HEAD=$OUT/print.head run print card-p.img 17 --paper-sensor present --key 3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 12:BACK:0.3 \
     --dump "$PAGE:30000:$OUT/page.raw"
 run video card.img 47 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 32:SHUTTER:0.2 --key 35:BACK:0.2 --key 36:DOWN:0.2 \
     --key 37:SHUTTER:0.2 --key 40:SHUTTER:0.2 --key 45:BACK:0.2
 run scsi card.img 12 --usb-leave 6:scsi
 run off card.img 14 --key 4:POWER:2.5 --key 10:POWER:0.4
-run auto-on card-auto.img 8
+run auto-on card-auto.img 4
 film=(--key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2)
 run leave-record card.img 24 "${film[@]}" --usb-leave 11:vendor
 run leave-play card.img 34 "${film[@]}" --key 14:SHUTTER:0.2 --key 17:BACK:0.2 --key 18:DOWN:0.2 --key 19:SHUTTER:0.2 --key 21:SHUTTER:0.2 --usb-leave 24:vendor

@@ -59,7 +59,7 @@ run nocard $QUICK --key 3:DOWN:0.1 --key 3.2:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3
 cp emu-out/card.img emu-out/card-hold.img
 run hold $QUICK --sd emu-out/card-hold.img --key 3:SHUTTER:0.2 --key 5:UP:1.6 --key 8:UP:4 --key 13:DOWN:0.2 --key 15:BACK:0.2 \
     --key 15.3:DOWN:0.1 --key 15.7:DOWN:0.1 --key 16.1:DOWN:0.1 --key 16.5:DOWN:0.1 --key 16.75:DOWN:0.1 --key 17:SHUTTER:0.2 --key 17.6:UP:0.1 --key 18:UP:0.1 --key 18.5:UP:0.1 --key 19:UP:0.2 --key 20:SHUTTER:0.2 --key 21:UP:1.5 --key 23:SHUTTER:0.2 \
-    --key 24:DOWN:0.2 --key 25:SHUTTER:0.2 --key 26:SHUTTER:0.2 --key 27:SHUTTER:0.2 --key 28:SHUTTER:0.2 --key 29:SHUTTER:0.2 --seconds 31 \
+    --key 23.4:DOWN:0.2 --key 23.85:SHUTTER:0.2 --key 24.3:SHUTTER:0.2 --key 24.75:SHUTTER:0.2 --key 25.2:SHUTTER:0.2 --key 25.65:SHUTTER:0.2 --seconds 26.5 \
     --shot 5.7:emu-out/zoom-start.png --shot 6.3:emu-out/zooming.png --shot 11.9:emu-out/zoomed.png --shot 13.95:emu-out/zoom-fading.png --shot 14.6:emu-out/zoom-after.png --shot 22.8:emu-out/date.png
 cp emu-out/card.img emu-out/card-usb.img
 run usb $QUICK --sd emu-out/card-usb.img --usb emu-out/usb-disk --usb-reader --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.2:DOWN:0.1 --key 4.6:DOWN:0.1 --key 5:DOWN:0.1 --key 5.3:SHUTTER:0.2 --key 5.7:SHUTTER:0.2 --seconds 14 \
@@ -67,21 +67,21 @@ run usb $QUICK --sd emu-out/card-usb.img --usb emu-out/usb-disk --usb-reader --k
 cp emu-out/card.img emu-out/card-play.img
 run play $QUICK --paper-sensor present --sd emu-out/card-play.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 7.5:BACK:0.2 \
     --key 8.1:DOWN:0.1 --key 8.5:DOWN:0.1 --key 9:SHUTTER:0.2 --key 11:DOWN:0.2 --key 12:M:0.2 --key 13:UP:0.2 --key 14:SHUTTER:0.2 --key 15.3:SHUTTER:0.2 --key 16:PRINT:0.2 \
-    --key 18.5:BACK:0.3 --key 22:BACK:0.2 --seconds 24 --shot 10.5:emu-out/play.png --shot 12.7:emu-out/delete.png --shot 15.5:emu-out/deleted.png --shot 18:emu-out/play-printing.png
+    --key 18.5:BACK:0.3 --key 22:BACK:0.2 --seconds 22.5 --shot 10.5:emu-out/play.png --shot 12.7:emu-out/delete.png --shot 15.5:emu-out/deleted.png --shot 18:emu-out/play-printing.png
 cp emu-out/card.img emu-out/card-video.img
 run video $QUICK --dvp-ms 83 --sd emu-out/card-video.img --sd-out emu-out/card-video-after.img --key 3:DOWN:0.1 --key 3.5:SHUTTER:0.2 --key 6:UP:0.2 \
-    --key 9:SHUTTER:0.2 --key 13:SHUTTER:0.2 --key 15:BACK:0.2 --key 15.6:DOWN:0.2 --key 16.2:SHUTTER:0.2 --key 18:SHUTTER:0.2 \
-    --key 23:M:0.2 --key 24:UP:0.2 --key 25:SHUTTER:0.2 --key 26:BACK:0.2 --seconds 28 --shot 5.5:emu-out/video.png --shot 6.5:emu-out/exposure.png \
-    --shot 11.5:emu-out/recording.png --shot 17.5:emu-out/play-film.png --shot 19.5:emu-out/playing.png --shot 27.5:emu-out/menu4.png
+    --key 9:SHUTTER:0.2 --key 13:SHUTTER:0.2 --key 13.7:BACK:0.2 --key 14.3:DOWN:0.2 --key 14.9:SHUTTER:0.2 --key 16.7:SHUTTER:0.2 \
+    --key 21.3:M:0.2 --key 22:UP:0.2 --key 22.7:SHUTTER:0.2 --key 23.4:BACK:0.2 --seconds 24.6 --shot 5.5:emu-out/video.png --shot 6.5:emu-out/exposure.png \
+    --shot 11.5:emu-out/recording.png --shot 16.2:emu-out/play-film.png --shot 18.2:emu-out/playing.png --shot 24.2:emu-out/menu4.png
 cp emu-out/card.img emu-out/card-webcam.img
 run webcam $QUICK --sd emu-out/card-webcam.img --usb emu-out/webcam --usb-reader --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.2:DOWN:0.1 --key 4.6:DOWN:0.1 --key 5:DOWN:0.1 --key 5.3:SHUTTER:0.2 --key 5.5:DOWN:0.1 --key 5.8:SHUTTER:0.2 \
     --key 7.95:M:0.1 --key 8.7:BACK:0.2 --seconds 13 --shot 7.9:emu-out/webcam.png --shot 12.5:emu-out/webcam-over.png
 cp emu-out/card.img emu-out/card-thm.img
 # (five bad readings of 16 ms: a line takes about 30 ms, and one window alone is met or missed by chance)
 run thm $QUICK --dvp-ms 83 --paper-sensor present --sd emu-out/card-thm.img --sd-out emu-out/card-thm-after.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 \
-    --key 6.5:BACK:0.2 --key 7:DOWN:0.1 --key 7.5:SHUTTER:0.2 --key 9:SHUTTER:0.2 --key 12:SHUTTER:0.2 --key 14:BACK:0.2 --key 15:DOWN:0.1 --key 15.6:SHUTTER:0.2 \
-    --key 17:SHUTTER:0.2 --key 22:DOWN:0.2 --key 23:PRINT:0.2 --adc1-at 25:1023 --adc1-at 25.016:812 --adc1-at 25.321:1023 --adc1-at 25.337:812 --adc1-at 25.61:1023 --adc1-at 25.626:812 --adc1-at 25.907:1023 --adc1-at 25.923:812 --adc1-at 26.219:1023 --adc1-at 26.235:812 --key 26.8:BACK:0.3 --key 30:PRINT:0.2 --adc1-at 32.5:1023 --seconds 36 \
-    --shot 35:emu-out/thm.png
+    --key 6.5:BACK:0.2 --key 7:DOWN:0.1 --key 7.5:SHUTTER:0.2 --key 9:SHUTTER:0.2 --key 12:SHUTTER:0.2 --key 12.6:BACK:0.2 --key 13.4:DOWN:0.1 --key 14:SHUTTER:0.2 \
+    --key 15:SHUTTER:0.2 --key 18.6:DOWN:0.2 --key 19.4:PRINT:0.2 --adc1-at 21.4:1023 --adc1-at 21.416:812 --adc1-at 21.721:1023 --adc1-at 21.737:812 --adc1-at 22.01:1023 --adc1-at 22.026:812 --adc1-at 22.307:1023 --adc1-at 22.323:812 --adc1-at 22.619:1023 --adc1-at 22.635:812 --key 23.2:BACK:0.3 --key 25.2:PRINT:0.2 --adc1-at 27.7:1023 --seconds 31 \
+    --shot 30.2:emu-out/thm.png
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-format.img PHOTO/PHO00007.JPG=@old > /dev/null
 run format $QUICK --sd emu-out/card-format.img --sd-out emu-out/card-format-after.img --key 3:DOWN:0.1 --key 3.3:DOWN:0.1 --key 3.6:DOWN:0.1 --key 3.9:DOWN:0.1 --key 4.1:DOWN:0.1 --key 4.3:SHUTTER:0.2 \
     --key 5:UP:0.1 --key 5.5:UP:0.1 --key 6:SHUTTER:0.2 --key 7:UP:0.1 --key 8:SHUTTER:0.2 --key 10:BACK:0.2 --key 10.4:UP:0.1 --key 10.6:UP:0.1 --key 10.8:UP:0.1 --key 11.2:SHUTTER:0.2 --seconds 14 \
@@ -96,7 +96,7 @@ for film in seek cut; do
     python3 ../apx/tools/check_resume.py make emu-out/$film.avi 30 $([ $film = seek ] || echo cut)
     python3 $ROOT/emu/tools/mkfat32.py emu-out/card-$film.img VIDEO/MOV00001.AVI=emu-out/$film.avi > /dev/null
     run $film $QUICK --sd emu-out/card-$film.img --wav emu-out/$film.wav --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.9:SHUTTER:0.2 --key 5:SHUTTER:0.2 \
-        --key 7:UP:0.2 --key 9:UP:1.5 --key 12:DOWN:5 --key 19:SHUTTER:0.2 --key 20:UP:0.2 --key 23:SHUTTER:0.2 --key 25:UP:5 --seconds 33 \
+        --key 7:UP:0.2 --key 9:UP:1.5 --key 12:DOWN:5 --key 19:SHUTTER:0.2 --key 20:UP:0.2 --key 23:SHUTTER:0.2 --key 25:UP:5 --seconds 30.8 \
         --shot 22:emu-out/$film-paused.png --shot 6.5:emu-out/$film-playing.png
 done
 # Applications: a damaged program refused, one started, left with POWER held: the camera comes back. Without camera.elf on the card, the launcher does.
@@ -104,8 +104,8 @@ head -c 100000 ../demo/build/demo.elf > emu-out/broken.elf
 APPS="APPS/demo.elf=../demo/build/demo.elf APPS/broken.elf=emu-out/broken.elf APPS/launcher.elf=../launcher/build/launcher.elf"
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-home.img $APPS > /dev/null
 run home $QUICK --sd emu-out/card-home.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 8:DOWN:0.2 \
-    --key 9.5:SHUTTER:0.2 --key 15:POWER:4 --key 25:SHUTTER:0.2 --key 27:BACK:0.2 --key 28:POWER:3.8 --seconds 34 \
-    --shot 5.5:emu-out/home.png --shot 7:emu-out/home-broken.png --shot 23:emu-out/home-back.png
+    --key 9.5:SHUTTER:0.2 --key 12:POWER:4 --key 17.5:SHUTTER:0.2 --key 19.5:BACK:0.2 --key 20.3:POWER:3.8 --seconds 26 \
+    --shot 5.5:emu-out/home.png --shot 7:emu-out/home-broken.png --shot 17.2:emu-out/home-back.png
 printf 'no program\n' > emu-out/none.hidden
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-hidden.img APPS/camera.elf=build/camera.elf APPS/hello.elf=../example/build/hello.elf APPS/demo.hidden=../demo/build/demo.elf \
     APPS/none.hidden=emu-out/none.hidden > /dev/null
@@ -131,13 +131,13 @@ python3 ../apx/tools/check_resume.py make emu-out/whole.avi 2
 head -c "$(python3 -c "print(open('emu-out/whole.avi','rb').read().index(b'movi') + 4)")" emu-out/whole.avi > emu-out/empty.avi
 printf 'this is no film\n' > emu-out/junk.avi
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-films.img VIDEO/MOV00001.AVI=emu-out/junk.avi VIDEO/MOV00002.AVI=emu-out/empty.avi > /dev/null
-run films $QUICK --sd emu-out/card-films.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 4:SHUTTER:0.2 --key 6:UP:0.2 --seconds 9 \
+run films $QUICK --sd emu-out/card-films.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 4:SHUTTER:0.2 --key 6:UP:0.2 --seconds 7.2 \
     --shot 5:emu-out/film-empty.png --shot 7:emu-out/film-junk.png
 # APPS/autostart.elf starts with the application, once: left with POWER held, the menu comes. PRINT held: the menu. A damaged one: said.
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-auto.img APPS/camera.elf=build/camera.elf APPS/AutoStart.ELF=../demo/build/demo.elf > /dev/null
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-auto-broken.img APPS/autostart.elf=emu-out/broken.elf > /dev/null
-run auto $EMU --sd emu-out/card-auto.img --key 8:POWER:4 --seconds 20 --shot 7:emu-out/auto.png --shot 19:emu-out/auto-back.png
-run auto-skip $EMU --sd emu-out/card-auto.img --key 0:PRINT:5 --seconds 8 --shot 7:emu-out/auto-skip.png
+run auto $EMU --sd emu-out/card-auto.img --key 5:POWER:4 --seconds 12.5 --shot 4.8:emu-out/auto.png --shot 12:emu-out/auto-back.png
+run auto-skip $EMU --sd emu-out/card-auto.img --key 0:PRINT:2 --seconds 3 --shot 2.8:emu-out/auto-skip.png
 run auto-power $EMU --sd emu-out/card-auto.img --key 0.7:POWER:4 --seconds 7
 run auto-broken $EMU --sd emu-out/card-auto-broken.img --key 7:BACK:0.2 --seconds 9 --shot 6:emu-out/auto-broken.png
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-short.img > /dev/null
@@ -155,36 +155,36 @@ python3 $ROOT/emu/tools/mkfat32.py emu-out/card-unanswered.img CAMERA.CFG=emu-ou
 printf 'alarm=13:00\nalarm-on=1\nsaver=1\noff=1\n' > emu-out/armedoff.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-armedoff.img CAMERA.CFG=emu-out/armedoff.cfg > /dev/null
 run armedoff $EMU --skip 1.2:59 --sd emu-out/card-armedoff.img --seconds 66
-run ring $EMU --skip 1.2:59 --sd emu-out/card-ring.img --key 63:DOWN:0.2 --seconds 68 --shot 62:emu-out/ringing.png --shot 66:emu-out/snoozed.png
+run ring $EMU --skip 1.2:59 --sd emu-out/card-ring.img --key 63:DOWN:0.2 --seconds 65 --shot 62:emu-out/ringing.png --shot 64.8:emu-out/snoozed.png
 run stopalarm $EMU --skip 1.2:59 --paper-sensor present --sd emu-out/card-stopalarm.img --sd-out emu-out/card-stopalarm-after.img --key 63:SHUTTER:0.2 --seconds 67.5 \
     --shot 66:emu-out/ticket-printing.png --paper emu-out/ticket.png
 run unanswered $EMU --skip 1.2:119 --sd emu-out/card-unanswered.img --seconds 122.5
 printf 'alarm=11:58\nalarm-on=1\n' > emu-out/woken.cfg
 printf 'alarm=11:58\nalarm-on=1\nalarm-done=851428740\n' > emu-out/rebooted.cfg
 for s in woken rebooted; do python3 $ROOT/emu/tools/mkfat32.py emu-out/card-$s.img CAMERA.CFG=emu-out/$s.cfg > /dev/null; done
-run woken $QUICK --sd emu-out/card-woken.img --sd-out emu-out/card-woken-after.img --key 5:SHUTTER:0.2 --seconds 9 --shot 4:emu-out/woken.png
-run rebooted $QUICK --sd emu-out/card-rebooted.img --seconds 6
+run woken $QUICK --sd emu-out/card-woken.img --sd-out emu-out/card-woken-after.img --key 5:SHUTTER:0.2 --seconds 7 --shot 4:emu-out/woken.png
+run rebooted $QUICK --sd emu-out/card-rebooted.img --seconds 3
 printf 'alarm=11:55\nalarm-on=1\n' > emu-out/late.cfg
 for s in alarmwake stale; do python3 $ROOT/emu/tools/mkfat32.py emu-out/card-$s.img CAMERA.CFG=emu-out/late.cfg > /dev/null; done
 # switched on from off by the clock's alarm: from a flash image, as jt5295's cold checks start it
 python3 $ROOT/emu/tools/mkcoldboot.py build/camera.elf emu-out/camera.bin > /dev/null
 run alarmwake $ROOT/emu/target/release/vpcemu --flash emu-out/camera.bin --guard-boot --sram-noise --spr 8840=ffedffff,8844=fffffff7,8848=ffffffff --timer3 --te-ms 16.7 \
-    --sensors --dvp --scene emu-out/busy.pgm --adc1 812 -v --alarm-wake --sd emu-out/card-alarmwake.img --key 5:DOWN:0.2 --seconds 9 --shot 4:emu-out/alarm-wake.png
-run stale $QUICK --sd emu-out/card-stale.img --seconds 6
+    --sensors --dvp --scene emu-out/busy.pgm --adc1 812 -v --alarm-wake --sd emu-out/card-alarmwake.img --key 5:DOWN:0.2 --seconds 6 --shot 4:emu-out/alarm-wake.png
+run stale $QUICK --sd emu-out/card-stale.img --seconds 3
 printf 'alarm=13:00\nalarm-on=1\n' > emu-out/warn.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-warn.img CAMERA.CFG=emu-out/warn.cfg APPS/demo.elf=../demo/build/demo.elf > /dev/null
 run warn $QUICK --sd emu-out/card-warn.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 7.5:BACK:0.2 \
     --key 9:SHUTTER:0.2 --key 10.5:SHUTTER:0.2 --seconds 14 --shot 7:emu-out/warn.png --shot 8.5:emu-out/warn-back.png
 cp emu-out/card.img emu-out/card-hdr.img
 run hdr $QUICK --dvp-ms 83 --sd emu-out/card-hdr.img --sd-out emu-out/card-hdr-after.img --key 3:SHUTTER:0.2 --key 5:M:1 --key 6.8:SHUTTER:0.2 --key 7.2:SHUTTER:0.2 \
-    --key 15:UP:1 --key 16.5:SHUTTER:0.2 --key 21:M:0.2 --key 24:SHUTTER:0.2 --key 29:M:1 --key 31:SHUTTER:0.2 --key 33:M:1 --key 34.5:BACK:0.2 --key 35:UP:0.1 --key 35.5:SHUTTER:0.2 \
-    --key 36:DOWN:0.1 --key 36.4:DOWN:0.1 --key 36.8:DOWN:0.1 --key 37.2:DOWN:0.1 --seconds 38.5 \
-    --shot 6.4:emu-out/hdr-on.png --shot 7.5:emu-out/hdr-still.png --shot 9:emu-out/hdr-wait.png --shot 30.6:emu-out/hdr-off.png --shot 38:emu-out/hdr-setting.png
+    --key 13.9:UP:1 --key 15.1:SHUTTER:0.2 --key 18.9:M:0.2 --key 20.4:SHUTTER:0.2 --key 24.1:M:1 --key 25.9:SHUTTER:0.2 --key 26.6:M:1 --key 28.1:BACK:0.2 --key 28.6:UP:0.1 --key 29.1:SHUTTER:0.2 \
+    --key 29.6:DOWN:0.1 --key 30:DOWN:0.1 --key 30.4:DOWN:0.1 --key 30.8:DOWN:0.1 --seconds 32.4 \
+    --shot 6.4:emu-out/hdr-on.png --shot 7.5:emu-out/hdr-still.png --shot 9:emu-out/hdr-wait.png --shot 25.7:emu-out/hdr-off.png --shot 31.6:emu-out/hdr-setting.png
 printf 'print=1\nhdr=1\nstamp=1\n' > emu-out/hdr.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-hdr-print.img CAMERA.CFG=emu-out/hdr.cfg > /dev/null
 run hdr-print $QUICK --dvp-ms 83 --paper-sensor present --sd emu-out/card-hdr-print.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --key 11:BACK:0.3 --key 15:SHUTTER:0.2 --seconds 20 \
     --shot 10:emu-out/hdr-printing.png
-run plugged $EMU --skip 1.2:59 --sd emu-out/card-idle.img --usb emu-out/usb --seconds 66
+run plugged $EMU --skip 1.2:59 --sd emu-out/card-idle.img --usb emu-out/usb --seconds 63
 cp emu-out/card.img emu-out/card-keys.img
 if mine keys 30; then python3 tests/keys.py > emu-out/keys.txt 2>&1 || true & fi
 wait

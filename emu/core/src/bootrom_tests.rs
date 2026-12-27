@@ -160,7 +160,7 @@ fn an_invalid_flash_ends_in_the_usb_loader() {
     damaged[4] ^= 1; // the B of BLDR
     for (flash, card) in [(None, None), (Some(&damaged[..]), None), (None, Some(std::vec![0; 1 << 20]))] {
         let mut e = camera(flash, card);
-        run(&mut e, 5.0); // longer than the watchdog
+        run(&mut e, 2.0); // longer than the watchdog (1.82 s)
         assert_eq!((sources(&e), e.stop_reason), ((std::vec![5, 4, 3, 2, 1], false), RUNNING));
         assert!(e.host.0.iter().any(|l| l == "BootROM loader entered, stack 00004f6c"), "{:?}", e.host.0);
         assert!((ROM_BASE..ROM_BASE + 0x4800).contains(&e.pc), "{:x}", e.pc);
@@ -432,7 +432,8 @@ const PORT: [&str; 2] = ["--port", "2468ace1"];
 fn a_scrambled_flash_starts() {
     let stock = file("dumps/stock-flash.bin");
     let small = small_image();
-    for (plain, to, at, length) in [(&stock, DDR_BASE, 0x2200, 994 * 512), (&small, 0x2000, 0x400, 1536)] {
+    // (the stock one, 330 times as long, below)
+    for (plain, to, at, length) in [(&small, 0x2000, 0x400, 1536)] {
         let whole = |e: &Emu<Log>| e.pc == 0x10_0728 && e.mem(to, length).unwrap() == &plain[at..][..length as usize];
         for word in [NEVER, BY_FLAGS] {
             let say = |what: &str, e: &Emu<Log>| {

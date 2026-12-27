@@ -43,8 +43,8 @@ run tapped $on --seconds 3 --key 0:POWER:0.17 &
 run plugged $on $(cable plugged) --seconds 3 &
 run alarm $on --seconds 3 --alarm-wake &
 run back $on $(cable back) --seconds 2 --key 0:BACK:2 &
-run broken --flash $OUT/broken.bin $(cable broken) --seconds 3 &
-run none --flash $OUT/none.bin $(cable none) --seconds 3 &
+run broken --flash $OUT/broken.bin $(cable broken) --seconds 1.5 &
+run none --flash $OUT/none.bin $(cable none) --seconds 1.5 &
 wait
 # the program is the emulator's first argument
 emu/target/release/vpcemu $OUT/rehearsal.elf --sram-noise --seconds 3.5 > $OUT/rehearsal.log 2>&1 &

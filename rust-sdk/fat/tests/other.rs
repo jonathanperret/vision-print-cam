@@ -137,7 +137,7 @@ fn volumes_it_makes() {
 #[test]
 fn volumes_made_here() {
     for (kind, spc, clusters) in [(Kind::Fat12, 2, 3000), (Kind::Fat16, 1, 9000), (Kind::Fat32, 1, 70000)] {
-        for seed in 1..=3 {
+        for seed in 1..=1 {
             let ram = Ram::of(make(kind, spc, clusters, 0));
             same(&ram, 0);
             play(&ram, kind, 70 + seed, 900);

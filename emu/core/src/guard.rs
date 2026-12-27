@@ -105,7 +105,7 @@ mod tests {
         fn uart_line(&mut self, _: u64, _: &[u8]) {}
         fn audio(&mut self, _: &[i16], _: u32) {}
     }
-    /// Starts from `state`, makes the writes, then waits `ms`: whether it was refused, and the last register's value.
+    /// Starts from `state`, makes the writes, then waits `ms`, longer waits mostly left out: whether it was refused, and the last register's value.
     fn after(state: &[(u16, u32)], writes: &[(u32, u32)], ms: u32) -> (bool, u32) {
         let mut e = Emu::new(Silent);
         e.watchdog = false;
@@ -113,7 +113,13 @@ mod tests {
         e.enter(crate::DDR_BASE, 0);
         state.iter().for_each(|&(s, v)| e.spr_poke(s, v));
         writes.iter().for_each(|&(s, v)| e.spr_write(s, v));
-        (0..ms).for_each(|_| if e.stop_reason == RUNNING { e.step_slice() });
+        let end = e.now_ps() + ms as u64 * 1_000_000_000;
+        while e.stop_reason == RUNNING && e.now_ps() < end {
+            e.step_slice();
+            if end - e.now_ps().min(end) > 100_000_000_000 {
+                e.pass(20_000_000_000);
+            }
+        }
         (e.stop_reason == STOP_REFUSED, e.spr_peek(writes.last().unwrap().0 as u16))
     }
     #[test]

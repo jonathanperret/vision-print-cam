@@ -54,8 +54,8 @@ def cases():
     c['DGREY'] = (jpeg(tall, quality=90), tall, False)
     im = drawing(2048, 1536)
     c['E3MP'] = (jpeg(im, quality=80, subsampling=2), im, True)
-    im = drawing(4000, 3000)
-    c['F12MP'] = (jpeg(im, quality=75, subsampling=2), im, False)
+    im = drawing(4000, 1000)            # wider than the hardware takes
+    c['FWIDE'] = (jpeg(im, quality=75, subsampling=2), im, False)
     c['GPROG'] = (jpeg(big, quality=80, progressive=True), 'progressive JPEG', None)
     exif = Image.Exif()
     exif[0x112] = 6

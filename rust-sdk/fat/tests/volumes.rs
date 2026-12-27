@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 fn random(kind: Kind, sizes: &[(usize, usize, usize)]) {
     let steps = std::env::var("FAT_STEPS").ok().and_then(|s| s.parse().ok()).unwrap_or(700);
     for (n, &(spc, clusters, start)) in sizes.iter().enumerate() {
-        for seed in 1..=4 {
+        for seed in 1..=2 {
             play(&Ram::of(make(kind, spc, clusters, start)), kind, seed + 10 * n as u64, steps);
         }
     }

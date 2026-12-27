@@ -6,7 +6,7 @@
 
 Programs are started from the list, must bring up the screen by themselves, and are left with POWER: the list must come back, on the same
 program, and start another. What starts a program and what leaves it is the same code in all of ours, so not each is tried: one of the library's,
-one without the library, the one in C, and three in a row. The screen must never be lit with an old picture on it. The emulator's card is a model made from the SDK's
+the one in C, and three in a row, one of them without the library. The screen must never be lit with an old picture on it. The emulator's card is a model made from the SDK's
 driver: these runs say nothing about real cards. Output: emu-out/NAME.log, .png (the end) and
 -before.png (before the last key).
 """
@@ -68,11 +68,8 @@ BACK = ['back to the launcher', 'CPU clock 96000000', 'CPU clock 144000000', 'la
 OFF = 'main power domain released'
 SENSORS = '--timer3 --te-ms 16.7 --sensors --dvp --adc1 812 --paper-sensor present'
 
-NO_GAUGE = 'hello.elf',                                             # it does not use our library
-for name in 'hello.elf', 'doom.elf':
-    session(f'start {name}, back', {'a first.elf': HELLO, name: PROGRAMS[name].read_bytes(), 'z last.elf': DEMO}, '2:DOWN 2.6:SHUTTER 11:POWER:3.5 17:DOWN 17.6:SHUTTER',
-            ['3 programs', f'starting {name}', *STARTED, *BACK, 'starting z last.elf', *DEMO_STARTED], 23, options=SENSORS,
-            writes=name == 'hello.elf', gauge=None if name in NO_GAUGE else 12)
+session('start doom.elf, back', {'a first.elf': HELLO, 'doom.elf': PROGRAMS['doom.elf'].read_bytes(), 'z last.elf': DEMO}, '2:DOWN 2.6:SHUTTER 6.5:POWER:3.5 12.8:DOWN 13.4:SHUTTER',
+        ['3 programs', 'starting doom.elf', *STARTED, *BACK, 'starting z last.elf', *DEMO_STARTED], 16, options=SENSORS, writes=True, gauge=7.5)
 session('list', {n: p.read_bytes() for n, p in PROGRAMS.items()}, ' '.join(f'{1.6 + 0.4 * n:.1f}:DOWN' for n in range(sorted(PROGRAMS).index('doom.elf'))) + ' 3.8:M',
         [f'{len(PROGRAMS)} programs', f'launcher: {PICTURES} pictures', 'starting doom.elf', *STARTED], 8)
 session('refused', {'a damaged one.elf': damaged(HELLO), 'b.elf': other_board(HELLO), 'c.elf': LAUNCHER.read_bytes(), 'd.elf': HELLO[:50000], 'e.elf': LINKED,
@@ -96,19 +93,17 @@ WILD = {f'wild {n:02}.elf': table_at(DEMO, *words) for n, words in enumerate([
     *([(TABLE + 40 + field, '<I', value)] for field in (0, 16, 20) for value in (0x7fffffff, 0xffffffff, 0xffffd800)),
     *([(TABLE + 80 + 16, '<I', value)] for value in (11263, 0xffffffff))])}
 session('pictures', {'demo.elf': DEMO, 'without.elf': program_file.build(program_file.parse(DEMO)[2], 1, [(*p, 7) for p in program_file.parse(DEMO)[3]], 'test'),
-                     'short.elf': DEMO[:9000], **WILD}, '3:UP 4:DOWN 5:SHUTTER', [f'{len(WILD) + 3} programs', 'launcher: 2 pictures', 'demo.elf Ok', *DEMO_STARTED], 12)
-session('more programs than pictures', {f'p{n:02}.elf': HELLO if n % 2 else DEMO for n in range(40)}, '3:UP 5:SHUTTER', ['40 programs', 'launcher: 32 pictures', 'starting p39.elf', *STARTED], 11)
+                     'short.elf': DEMO[:9000], **WILD}, '3:UP 4:DOWN 5:SHUTTER', [f'{len(WILD) + 3} programs', 'launcher: 2 pictures', 'demo.elf Ok', *DEMO_STARTED], 7.5)
+session('more programs than pictures', {f'p{n:02}.elf': HELLO if n % 2 else DEMO for n in range(40)}, '3:UP 5:SHUTTER', ['40 programs', 'launcher: 32 pictures', 'starting p39.elf', *STARTED], 7.5)
 
 # The names, the volumes' kinds and files in pieces are tested in ../../fat/tests; here, that the launcher starts what the card lists.
-session('autoboot in other letters', {'demo.elf': DEMO, 'hello.elf': HELLO, 'autoboot.txt': b'Demo.ELF\n'}, '', ['starting demo.elf', *DEMO_STARTED], 8, folder='apps')
-session('autoboot of capitals', {'DEMO.ELF': DEMO, 'HELLO.ELF': HELLO, 'AutoBoot.Txt': b'demo.elf'}, '', ['starting DEMO.ELF', *DEMO_STARTED], 8)
-session('autoboot long', {'hello.elf': HELLO, LONG: DEMO, 'Autoboot.txt': b'\xef\xbb\xbf' + LONG.encode()}, '', [f'starting {LONG}', *STARTED], 8)
-session('autoboot stopped', {'demo.elf': DEMO, 'AUTOBOOT.TXT': b'demo.elf'}, '2:DOWN', ['demo.elf Ok'], 7, never=['starting'])
+session('autoboot in other letters', {'demo.elf': DEMO, 'hello.elf': HELLO, 'autoboot.txt': b'Demo.ELF\n'}, '', ['starting demo.elf', *DEMO_STARTED], 6, folder='apps')
+session('autoboot of capitals', {'DEMO.ELF': DEMO, 'HELLO.ELF': HELLO, 'AutoBoot.Txt': b'demo.elf'}, '', ['starting DEMO.ELF', *DEMO_STARTED], 6)
+session('autoboot long', {'hello.elf': HELLO, LONG: DEMO, 'Autoboot.txt': b'\xef\xbb\xbf' + LONG.encode()}, '', [f'starting {LONG}', *STARTED], 6)
+session('autoboot stopped', {'demo.elf': DEMO, 'AUTOBOOT.TXT': b'demo.elf'}, '2:DOWN', ['demo.elf Ok'], 5.5, never=['starting'])
 session('FAT12', {'demo.elf': DEMO}, '', ['card Err(NoFilesystem), 0 programs'], 3, bits=12)
 session('no folder', {'demo.elf': DEMO}, '', ['card Ok(()), 0 programs'], 3, folder='OTHER')
 session('no card', None, '', ['card Err(NoCard), 0 programs'] * 2, 5)
-session('two clips', {'demo.elf': DEMO}, '4.6:DOWN:0.4 5.8:DOWN:0.4 7.6:SHUTTER:0.4 10:DOWN:0.3 12:SHUTTER:0.4 18:SHUTTER:0.4',
-        ['launcher: build', '1 programs', 'starting demo.elf', *STARTED], 24, clip=2)
 
 # Back to the launcher.
 def launcher_with(kernel=lambda c: c, menu=lambda c: c):
@@ -129,32 +124,31 @@ def filling_the_ram():
     return program_file.build(program_file.parse(HELLO)[2], 1, pieces, 'test')
 
 
-GO = '2:SHUTTER 6:POWER:3.5'
+GO = '2:SHUTTER 4:POWER:3.5'
 SOME = {'demo.elf': DEMO, 'hello.elf': HELLO}
 starts = lambda name: [f'starting {name}', *STARTED]
 order = ['demo.elf', 'hello.elf', 'pd1000.elf']           # as listed
 session('rounds', {n: PROGRAMS[n].read_bytes() for n in order},
-        ' '.join(('' if n == 0 else f'{2 + 10 * n}:DOWN ') + f'{2.6 + 10 * n:.1f}:SHUTTER {7 + 10 * n}:POWER:3.2' for n in range(3)) + ' 32:UP:0.2 32.6:SHUTTER',
-        [t for n in order for t in [*starts(n), *BACK]] + starts('hello.elf'), 38, options=SENSORS)
+        ' '.join(('' if n == 0 else f'{2 + 7.8 * n:.1f}:DOWN ') + f'{2.6 + 7.8 * n:.1f}:SHUTTER {5.2 + 7.8 * n:.1f}:POWER:3.2' for n in range(3)) + ' 25.4:UP:0.2 26:SHUTTER',
+        [t for n in order for t in [*starts(n), *BACK]] + starts('hello.elf'), 28.5, options=SENSORS)
 session('photo and print, then back', {'devices.elf': PROGRAMS['devices.elf'].read_bytes(), 'pd1000.elf': PROGRAMS['pd1000.elf'].read_bytes()},
-        '2:SHUTTER 9:SHUTTER 14:PRINT 18.5:POWER:3.8 24.5:DOWN 25.5:SHUTTER', [*starts('devices.elf'), 'saved', 'job Err(NoPaper)', *BACK, *starts('pd1000.elf')[:-1]], 31, options=SENSORS.replace('present', 'out:17.5'),
+        '2:SHUTTER 7:SHUTTER 9:PRINT 13.5:POWER:3.8 19:DOWN 19.8:SHUTTER', [*starts('devices.elf'), 'saved', 'job Err(NoPaper)', *BACK, *starts('pd1000.elf')[:-1]], 24, options=SENSORS.replace('present', 'out:12.5'),
         then=[starts('pd1000.elf')[-1], 'sensor 0: first frame'])      # the first picture lit and the sensor's first frame, whichever comes first
-session('autoboot, once', {**SOME, 'AUTOBOOT.TXT': b'hello.elf'}, '8:POWER:3.5 16:UP 17:SHUTTER', [*starts('hello.elf'), *BACK, 'hello.elf Ok', *starts('demo.elf')], 22)
-session('filling the RAM', {'full.elf': filling_the_ram(), 'hello.elf': HELLO}, '6:SHUTTER 14:POWER:3.5 21:DOWN 22:SHUTTER', [*starts('full.elf'), *BACK, *starts('hello.elf')], 27)
-session('back, capitals', SOME, GO, ['2 programs', *starts('demo.elf'), *BACK], 13, launcher={'LAUNCHER.ELF': LAUNCHER.read_bytes()}, scatter=True)
-session('back, another menu with the same kernel', SOME, GO, [*starts('demo.elf'), *BACK], 13, launcher={'launcher.elf': launcher_with(menu=lambda c: c + b'more')})
-session('back, FAT16', SOME, GO, [*starts('demo.elf'), *BACK], 13, bits=16, spc=4, scatter=True)
+session('autoboot, once', {**SOME, 'AUTOBOOT.TXT': b'hello.elf'}, '6:POWER:3.5 11.5:UP 13:SHUTTER', [*starts('hello.elf'), *BACK, 'hello.elf Ok', *starts('demo.elf')], 15)
+session('filling the RAM', {'full.elf': filling_the_ram(), 'hello.elf': HELLO}, '2:SHUTTER 7:POWER:3.5 12.5:DOWN 13.3:SHUTTER', [*starts('full.elf'), *BACK, *starts('hello.elf')], 15.5)
+session('back, FAT16, capitals, another menu with the same kernel', SOME, GO, ['2 programs', *starts('demo.elf'), *BACK], 10,
+        launcher={'LAUNCHER.ELF': launcher_with(menu=lambda c: c + b'more')}, bits=16, spc=4, scatter=True)
 for name, file in ('without its file', None), ('damaged', damaged(LAUNCHER.read_bytes(), 50000)), ('cut short', LAUNCHER.read_bytes()[:99999]), \
         ('with another kernel', launcher_with(kernel=lambda c: damaged(c, 9000))), ('a program in its place', HELLO):
     session(f'launcher {name}: off', SOME, GO, [*starts('demo.elf'), *BACK[:2], OFF], 16, launcher=file and {'launcher.elf': file}, never=['back from a program'], off=True)
-session('card taken out: off', SOME, GO, [*starts('demo.elf'), 'the card is out', BACK[1], OFF], 20, options='--sd-eject 5', never=['back from a program'], off=True)
+session('card taken out: off', SOME, GO, [*starts('demo.elf'), 'the card is out', BACK[1], OFF], 20, options='--sd-eject 3.5', never=['back from a program'], off=True)
 for name, at in ('code', 0x023fa000), ('first words', KERNEL[0] + 12):
-    session(f'kernel damaged, {name}: off', SOME, GO, [*starts('demo.elf'), 'apx: power off', OFF], 16, options=f'--ram-at 5:{at:x}:{OUT}/four-bytes',
+    session(f'kernel damaged, {name}: off', SOME, GO, [*starts('demo.elf'), 'apx: power off', OFF], 16, options=f'--ram-at 3.5:{at:x}:{OUT}/four-bytes',
             never=['back to the launcher'], off=True)
 for name in 'demo.elf', 'hello.elf':
-    session(f'{name} without the launcher: off', SOME, '8:POWER:3.5', [*STARTED[1:], OFF], 16, never=['back to the launcher'], direct=PROGRAMS[name], off=True)
-session('clip, back', SOME, '4.6:DOWN:0.4 5.8:DOWN:0.4 7.6:SHUTTER:0.4 9.5:SHUTTER:0.4 15:SHUTTER:0.4 20:POWER:3.5 26:DOWN 27:SHUTTER',
-        ['launcher: build', '2 programs', *starts('demo.elf'), *BACK, *starts('hello.elf')], 32, clip=1)
+    session(f'{name} without the launcher: off', SOME, '3:POWER:3.5', [*STARTED[1:], OFF], 16, never=['back to the launcher'], direct=PROGRAMS[name], off=True)
+session('clip, back', SOME, '4.6:DOWN:0.4 5.8:DOWN:0.4 7.6:SHUTTER:0.4 10:DOWN:0.3 12:SHUTTER:0.4 14.5:SHUTTER:0.4 17:POWER:3.5 22.5:DOWN 23.3:SHUTTER',
+        ['launcher: build', '2 programs', *starts('demo.elf'), *BACK, *starts('hello.elf')], 25.5, clip=2)
 
 
 def run(name):

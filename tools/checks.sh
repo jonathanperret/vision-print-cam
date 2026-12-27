@@ -3,7 +3,7 @@
 # (.github/workflows/checks.yml). Host only, nothing talks to a camera.
 #   tools/checks.sh [--build] [NAME...]      demo devices camera-app camera-live drive windup pagaille launcher pd1000 cold flashboot flashwrite sdk-examples wasm browser examples
 # `sdk-examples`: the library's (rust-sdk/examples). `examples`: the assembler examples of docs/hardware (tools/examples.py); it needs no program of ours built.
-# `tests`: those that run on this computer, each crate a suite, `test:FOLDER` (`cargo vpc test`); `builds`: that every program builds. Both only if named.
+# `tests`: those that run on this computer, each crate a suite, `test:FOLDER` (`cargo vpc test`); `builds`: that the programs no suite runs build too. Both only if named.
 # With PASSED set (on GitHub) a suite that passed in an earlier run, given exactly the same, is not run again: `same` (tools/passed.py).
 # camera-app, camera-live, launcher and flashwrite can be shared between machines: camera-app:2/4 is the second of four shares (tools/share.sh).
 # All at once: the emulator waits for nothing, so more suites only take turns at the processor. (Not `browser`, which comes last.)
@@ -30,6 +30,11 @@ programs() {    # SUITE: what it runs
         wasm) echo launcher demo hello doom ;;
         browser) echo hello pagaille camera drive windup pd1000 ;;
     esac
+}
+unbuilt() {     # the programs that no suite builds, neither before it (`programs`) nor by itself
+    local name others=' media drivers installer restorer '
+    for name in demo devices camera-app camera-live drive windup pagaille launcher pd1000 cold flashboot flashwrite sdk-examples wasm browser; do others+="$(programs $name) "; done
+    for name in $(sed -n '/^\[\[bin\]\]/,/^name/s/^name *= *"\(.*\)"/\1/p' rust-sdk/*/Cargo.toml); do [[ $others = *" $name "* ]] || echo $name; done
 }
 built=' '
 build() {       # SUITE: what it runs and nothing has built yet. Each program once: a suite may be reading it
@@ -69,7 +74,7 @@ suite() {       # one, and its checksum or nothing; its result is the status
         camera-live) dir=rust-sdk/camera-app run=./run_live_checks.sh ;;
         wasm) dir=emu run="node tools/program-check.mjs" ;;
         test) dir=. run="cargo vpc test ${asked#*:}" ;;
-        builds) dir=. run="cargo vpc build" ;;
+        builds) dir=. run="cargo vpc build $(unbuilt)" ;;       # (none left would be all)
         examples) dir=emu run="python3 ../tools/examples.py" ;;
         browser) dir=emu run="node tools/browser-check.mjs $OUT/browser" ;;
         *) echo "no suite $name"; exit 2 ;;
