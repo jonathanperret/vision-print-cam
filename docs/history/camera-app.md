@@ -53,3 +53,12 @@ Later the same night, in a dark room, each with both lenses (programs not kept):
 
 The diaphragm closed in 180 ms and opened in 240 at first (build `628053d516467f15`): a switch showed the new lens after 425 to 484 ms. In 90 and 120 ms (build `e2da61cea587381d`):
 after 368 ms, with 4 pictures to close and 2 to open. The owner tried both in the hand and kept the second.
+
+## The torch, and the zoom of films (2026-12-27)
+
+Asked by the owner, who then asked what else of the stock firmware was missing. Seen by running the stock firmware in the emulator: POWER pressed short is the torch on its Photo and Video pages; it stays
+lit through a lens change, a shot and a film and goes out with the page. Also there and not here: photo frames (a short UP or DOWN on the Photo page), a Music page (MP3), four games.
+The owner found the exposure on the Video page of little use: the stock firmware's zoom took its keys.
+
+On the camera, build `24a4f821bee9d029`, from RAM, driven from the computer, the lens against a fabric: the torch lights and goes out with the page and during a film; at 1.8 and 4.0 the picture is the middle of the one at 1.0,
+within 2 dots of the screen (correlation 0.997 and 0.992). A film zoomed to 4.0 and back: 204 pictures in 12.6 s, the longest wait 96 ms; one without the zoom, in the dark: 67 in 5.4 s, 101 ms.

@@ -37,11 +37,11 @@ shots, the shutter's sound when they are done, "Please wait" for the merge, abou
 760 KB of the heap, so the queue's memory is given back for that time (`Store::without_queue`): an HDR photo waits until those before it are written.
 
 **Video** films 640 x 480 with sound into `/VIDEO/MOVnnnnn.AVI` (`apx::avi`, `apx::mic`); while it records, the program does
-nothing else. The zoom, 1.0 to 4.0, is the sensor input's own (`Camera::set_video_zoom`), as the stock firmware does it: it costs no time. It starts at 1.0 each time the page opens. Emulator only so far. The exposure is automatic, 60 ms at most but in the dark. With "loop recording" at 1, 5 or 10 minutes the film
+nothing else. The zoom, 1.0 to 4.0, is the sensor input's own (`Camera::set_video_zoom`), as the stock firmware does it: it costs no time. It starts at 1.0 each time the page opens. The exposure is automatic, 60 ms at most but in the dark. With "loop recording" at 1, 5 or 10 minutes the film
 goes on in pieces, and when the card is full the oldest film is deleted.
 
 **The torch** (`src/torch.rs`) is the stock firmware's: a short press of POWER, acting when it is released, on the Photo and Video pages; a lightning mark shows while it is lit. It stays lit
-through a lens change, a shot and a film, and goes out on leaving the page, with the screen saver and at power-off. Emulator only so far.
+through a lens change, a shot and a film, and goes out on leaving the page, with the screen saver and at power-off.
 
 **Play back** shows the card's photos and films, the newest first (any JPEG in `/PHOTO` and AVI in `/VIDEO`; our photos and
 films share their numbers, which give the order, as the card's files have no dates): DOWN older, UP newer, PRINT prints a photo,
