@@ -3,6 +3,7 @@ use crate::font::{SMALL, TEXT};
 use crate::iris::Iris;
 use crate::settings::Settings;
 use crate::store::{Refused, Store};
+use crate::torch::Torch;
 use crate::ui::{self, Canvas, Icon, Live, Planes, Style};
 use apx::keyicon::{Icon as KeyIcon, IconSize};
 use alloc::{format, string::String};
@@ -52,6 +53,7 @@ pub struct Photography {
     message: Option<(String, Style, Instant)>,
     /// A print has failed: the log is to be written soon.
     pub trouble: bool,
+    pub torch: Torch,
 }
 
 /// Shows a page with one line in the middle.
@@ -86,6 +88,7 @@ impl Photography {
             zooming: false,
             torn: None,
             trouble: false,
+            torch: Torch::new(),
         }
     }
 
@@ -110,13 +113,13 @@ impl Photography {
             return;
         }
         let from = Instant::now();
-        let lens = self.lens;
+        let (lens, lit) = (self.lens, self.torch.lit);
         let Board { display, frame, .. } = board;
         let label = whole.then_some(&*frame);
         let mut iris = over.unwrap_or_else(|| {
             Iris::shut(display, label, |luma, chroma| {
                 if !whole {
-                    overlay(&mut Planes(luma, chroma), s, card, lens, None);
+                    overlay(&mut Planes(luma, chroma), s, card, lens, lit, None);
                 }
             })
         });
@@ -131,7 +134,7 @@ impl Photography {
             }
             let Some(mut picture) = camera.poll_zoomed() else { return false };
             let (luma, chroma) = picture.planes_mut();
-            overlay(&mut Planes(luma, chroma), s, card, lens, None);
+            overlay(&mut Planes(luma, chroma), s, card, lens, lit, None);
             true
         };
         // Open on the first picture: in a dim room it is nearly black, and brightens in sight.
@@ -151,6 +154,7 @@ impl Photography {
     pub fn close(&mut self) {
         self.shoot = 0;
         self.message = None;
+        self.torch.off();
         self.camera.pause();
     }
     /// `whole`: for a page of [`open_whole`](Self::open_whole).
@@ -201,7 +205,7 @@ impl Photography {
         let message = if ready && s.hdr { Some((s.lang.text().hold_still, Style::Good)) } else { self.message.as_ref().map(|m| (m.0.as_str(), m.1)) };
 
         let (luma, chroma) = picture.planes_mut();
-        overlay(&mut Planes(luma, chroma), s, store.present(), self.lens, message);
+        overlay(&mut Planes(luma, chroma), s, store.present(), self.lens, self.torch.lit, message);
         // how many are still to be written
         if store.saving() {
             let d = &mut Live(&mut picture);
@@ -246,6 +250,10 @@ impl Photography {
     /// The one camera, for the Video page.
     pub fn camera(&mut self) -> &mut Camera {
         &mut self.camera
+    }
+    /// The same with the torch, whose key works while filming.
+    pub fn camera_and_torch(&mut self) -> (&mut Camera, &mut Torch) {
+        (&mut self.camera, &mut self.torch)
     }
     /// The printer's page, for a caller that fills it before [`Photography::print_picture`].
     pub fn page(&mut self) -> &mut Page {
@@ -494,7 +502,7 @@ fn stamp(photo: &mut Photo<'_>) {
 }
 
 /// The status bar, and a message in the lower part.
-fn overlay(d: &mut Planes<'_>, s: &Settings, card: bool, lens: Lens, message: Option<(&str, Style)>) {
+fn overlay(d: &mut Planes<'_>, s: &Settings, card: bool, lens: Lens, lit: bool, message: Option<(&str, Style)>) {
     d.shade(0, 0, WIDTH, BAR);
     if message.is_some() {
         d.shade(0, 190, WIDTH, 26);
@@ -505,6 +513,9 @@ fn overlay(d: &mut Planes<'_>, s: &Settings, card: bool, lens: Lens, message: Op
     ui::text(d, &SMALL, s.lang.text().photo, 28, 4, Style::Title);
     if s.hdr {
         ui::text(d, &SMALL, "HDR", 100, 4, Style::Good);
+    }
+    if lit {
+        ui::icon(d, Icon::Torch, 136, 4, 1, Style::Title);
     }
     if lens == Lens::Selfie {
         ui::icon(d, Icon::Face, 208, 4, 1, Style::Text);

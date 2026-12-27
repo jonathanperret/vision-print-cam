@@ -9,10 +9,10 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the flash, the
 | Clock | SHUTTER sets the alarm (in it: UP, DOWN the value, SHUTTER the next one, BACK or M saves); M the date and time; BACK menu |
 | Ringing | SHUTTER stops; UP, DOWN, BACK, M, PRINT: again in 9 minutes |
 | Applications | UP, DOWN choose a program; SHUTTER starts it; BACK or M menu |
-| Webcam | M the other lens; UP, DOWN the longest exposure; BACK menu |
+| Webcam | M the other lens; BACK menu |
 | Printing | BACK or POWER stops the print (the paper is still fed out) |
-| Video | SHUTTER start and stop (BACK stops too); M the other lens; UP, DOWN the longest exposure; BACK menu |
-| Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens (when released), held 0.7 s HDR on or off; UP, DOWN zoom (hold for more); BACK menu |
+| Video | SHUTTER start and stop (BACK stops too); M the other lens; UP, DOWN zoom (hold for more), while filming too; POWER the torch, while filming too; BACK menu |
+| Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens (when released), held 0.7 s HDR on or off; UP, DOWN zoom (hold for more); POWER the torch; BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
 | Anywhere | POWER held 1 s (the picture closes into the eye of the face, which then shuts; it stays awake if a menu comes next; let go once the eye is half shut, 0.74 s, it turns off all the same): back to the camera application if it started the program, else off (see below). In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
@@ -38,8 +38,11 @@ shots, the shutter's sound when they are done, "Please wait" for the merge, abou
 760 KB of the heap, so the queue's memory is given back for that time (`Store::without_queue`): an HDR photo waits until those before it are written.
 
 **Video** films 640 x 480 with sound into `/VIDEO/MOVnnnnn.AVI` (`apx::avi`, `apx::mic`); while it records, the program does
-nothing else. UP and DOWN choose the longest exposure (`apx::exposure`). With "loop recording" at 1, 5 or 10 minutes the film
+nothing else. The zoom, 1.0 to 4.0, is the sensor input's own (`Camera::set_video_zoom`), as the stock firmware does it: it costs no time. It starts at 1.0 each time the page opens. The exposure is automatic, 60 ms at most but in the dark. With "loop recording" at 1, 5 or 10 minutes the film
 goes on in pieces, and when the card is full the oldest film is deleted.
+
+**The torch** (`src/torch.rs`) is the stock firmware's: a short press of POWER, acting when it is released, on the Photo and Video pages; a lightning mark shows while it is lit. It stays lit
+through a lens change, a shot and a film, and goes out on leaving the page, with the screen saver and at power-off.
 
 **Play back** shows the card's photos and films, the newest first (any JPEG in `/PHOTO` and AVI in `/VIDEO`; our photos and
 films share their numbers, which give the order, as the card's files have no dates): DOWN older, UP newer, PRINT prints a photo,

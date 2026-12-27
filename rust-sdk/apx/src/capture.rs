@@ -73,12 +73,39 @@ pub fn dvp_setup_id39() {
 /// cache line boundaries, that nothing else uses until [`disable`].
 #[inline(never)]
 pub unsafe fn scaled_start(luma: *mut u8, chroma: *mut u8, width: u32, height: u32, pitch: u32) -> bool {
-    write(0xb030, STK39_WIDTH << 16);
-    write(0xb034, STK39_HEIGHT << 16);
+    // SAFETY: the caller's.
+    unsafe { scaled_start_part(luma, chroma, width, height, pitch, WHOLE) }
+}
+
+/// A part of the sensor's picture: the first column and the columns, the first line and the lines.
+pub type Part = ((u32, u32), (u32, u32));
+pub const WHOLE: Part = ((0, STK39_WIDTH), (0, STK39_HEIGHT));
+
+/// The part to scale and the factors that make `width` x `height` of it. The factors act at once, the part only once bit 19 of 0xb008 is set
+/// after it ([`set_part`]).
+fn write_part(((x, columns), (y, lines)): Part, width: u32, height: u32) {
+    write(0xb030, (x + columns) << 16 | x);
+    write(0xb034, (y + lines) << 16 | y);
     set(0xb004, 0x0002_0000);
     write(0xb180, (height << 16) | width);
-    write(0xb184, (STK39_WIDTH << 16) / (width >> 1));
-    write(0xb188, (STK39_HEIGHT << 16) / (height >> 1));
+    write(0xb184, (columns << 16) / (width >> 1));
+    write(0xb188, (lines << 16) / (height >> 1));
+}
+/// Another part of the sensor's picture from the next one on, the pictures' size staying as it is: the stock firmware's zoom (0x0202fa4c to
+/// 0x0202fb84). To be called between two pictures, before [`rearm`].
+#[inline(never)]
+pub fn set_part(part: Part, width: u32, height: u32) {
+    write_part(part, width, height);
+    set(0xb008, 0x0008_0000);
+}
+
+/// [`scaled_start`] with a part of the sensor's picture as the source.
+///
+/// # Safety
+/// As [`scaled_start`].
+#[inline(never)]
+pub unsafe fn scaled_start_part(luma: *mut u8, chroma: *mut u8, width: u32, height: u32, pitch: u32, part: Part) -> bool {
+    write_part(part, width, height);
     for (register, &value) in (0xb18c..).step_by(4).zip(&STK_SCALER_FILTER) {
         write(register, value);
     }

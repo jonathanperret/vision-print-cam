@@ -41,6 +41,9 @@ fe112011 ff141f0e 00171f0a 02191e07 051b1b05 071e1902 0a1f1700 0e1f14ff
 
 For each picture: wait for bit 1 of `DVP_PND` (`0xb00c`); write what was read back to `DVP_PND`; invalidate the picture's cache lines; set `DVP_YADR` (`0xb060`) and `DVP_UVADR` (`0xb064`) for the next one, then bit 18 of `DVP_XFER` (`0xb018`). If the bit is not set in time, that frame is lost and the next is taken.
 
+**Zoom**: another part of the sensor's picture, the size in RAM staying as it is (F: how the cameras as sold zoom; M: 640 x 480 pictures at 1.8 and 4.0 times, the middle of the sensor's picture where it should be). Between two pictures, before the next one's bit 18: `DVP_SCAX` = (x + columns) << 16 | x,
+`DVP_SCAY` = (y + lines) << 16 | y, `DVP_SCASIZE` as it was, `DVP_XSCALE` = (columns << 16) / (w / 2), `DVP_YSCALE` = (lines << 16) / (h / 2), then bit 19 of `DVP_UPD`. The two scales act at once and the part only when that bit is taken: without it the picture zooms on the top left corner (M).
+
 The CPU's cache does not see the peripheral's writes. Buffers are on multiples of 32, so are the lines' lengths.
 
 ## Example
