@@ -258,12 +258,12 @@ impl Lab {
                     ("c804=0", 0, Some((0xc804, 0))),
                     ("c808=1", 0, Some((0xc808, 1))),
                     ("c81c=0", 0, Some((0xc81c, 0))),
-                    ("bits 5 6", 3 << 5, None),
+                    ("no bit 7", 1 << 7, None), // the scaler: the one bit that is on as usual
                 ];
                 for (i, (name, bits, extra)) in tries.into_iter().enumerate() {
                     let (x, y) = grid(i);
                     let j = plain(&self.cell, x, y);
-                    jobs.push((name.into(), Job { parts: j.parts | bits, extra, ..j }));
+                    jobs.push((name.into(), Job { parts: j.parts ^ bits, extra, ..j }));
                 }
                 "5 unknown bits"
             }

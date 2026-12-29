@@ -1,0 +1,56 @@
+# every test of build/unchecked.elf, just started, but those that restart the camera: tools/camtest.py all.cam
+wait-log "unchecked: ready" 40
+key SHUTTER 0.2
+wait-log "done: speaker rates" 60
+sleep 0.5
+key DOWN 0.2
+sleep 0.4
+key SHUTTER 0.2
+wait-log "done: microphone rates" 60
+sleep 0.5
+key DOWN 0.2
+sleep 0.4
+key SHUTTER 0.2
+wait-log "done: watchdog: what it reads" 60
+sleep 0.5
+key DOWN 0.2
+sleep 0.4
+key DOWN 0.2
+sleep 0.4
+key DOWN 0.2
+sleep 0.4
+key DOWN 0.2
+sleep 0.4
+key DOWN 0.2
+sleep 0.4
+key DOWN 0.2
+sleep 0.4
+key SHUTTER 0.2
+wait-log "done: JPEG: plain, larger" 60
+sleep 0.5
+key DOWN 0.2
+sleep 0.4
+key SHUTTER 0.2
+wait-log "done: JPEG: smaller" 60
+sleep 0.5
+key DOWN 0.2
+sleep 0.4
+key SHUTTER 0.2
+wait-log "done: PA7 forced (blue LED)" 60
+sleep 0.5
+key DOWN 0.2
+sleep 0.4
+key SHUTTER 0.2
+wait-log "done: sensor controls" 60
+sleep 0.5
+key DOWN 0.2
+sleep 0.4
+key SHUTTER 0.2
+wait-log "done: sensor timing" 60
+sleep 0.5
+key DOWN 0.2
+sleep 0.4
+key SHUTTER 0.2
+wait-log "done: USB memory, endpoints" 60
+sleep 0.5
+log

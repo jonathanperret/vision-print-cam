@@ -280,29 +280,33 @@ fn encoder_tables(quality: u8) {
     }
 }
 
-/// Encodes NV21 (`width` x `height`, pitch `width` rounded up to 32) into `out`; returns the file's length.
+/// Encodes NV21 (`from`: width and height, pitch the width rounded up to 32) into `out`, as a file of `width` x `height`, the same or larger; returns the
+/// file's length.
 #[inline(never)]
-pub(super) fn encode(luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8, out: &mut [u8]) -> Result<usize, JpegError> {
-    let pitch = width.next_multiple_of(32);
+pub(super) fn encode(luma: &[u8], chroma: &[u8], from: (usize, usize), (width, height): (usize, usize), quality: u8, out: &mut [u8]) -> Result<usize, JpegError> {
+    let pitch = from.0.next_multiple_of(32);
+    let rows = from.1;
     let capacity = out.len() & !31;
     let aligned = |p: &[u8]| (p.as_ptr() as usize).is_multiple_of(32);
     if width < 16 || height < 16 || (width | height) & 1 != 0 || width > 2048 || height > 1536 || capacity < 4096
-        || luma.len() < pitch * height || chroma.len() < pitch * height / 2 || !aligned(luma) || !aligned(chroma) || !aligned(out)
+        || from.0 < 16 || rows < 16 || (from.0 | rows) & 1 != 0
+        || luma.len() < pitch * rows || chroma.len() < pitch * rows / 2 || !aligned(luma) || !aligned(chroma) || !aligned(out)
     {
         return Err(JpegError::TooBig);
     }
     start_engine();
     encoder_tables(quality);
     let to = out.as_mut_ptr();
-    cache::clean(luma.as_ptr() as u32, pitch * height);
-    cache::clean(chroma.as_ptr() as u32, pitch * height / 2);
+    cache::clean(luma.as_ptr() as u32, pitch * rows);
+    cache::clean(chroma.as_ptr() as u32, pitch * rows / 2);
     cache::invalidate(to as u32, capacity);
     let size = (width as u32) << 16 | height as u32;
     write(JD, 0x0040ec01 | 8 << 23);
     write(JD + 0xc, size);
-    write(JD + 0x78, size);
-    write(JD + 0x7c, 0x10000);
-    write(JD + 0x80, 0x10000);
+    write(JD + 0x78, (from.0 as u32) << 16 | rows as u32);
+    let ratio = |from: usize, to: usize| ((from as u32) << 16).div_ceil(to as u32); // 0x10000 for the same size
+    write(JD + 0x7c, ratio(from.0, width));
+    write(JD + 0x80, ratio(rows, height));
     write(JD + 0x3c, 0x80000055);
     write(JD + 0xb0, 0xffffffff);
     write(JD + 0x30, 0x03000258);

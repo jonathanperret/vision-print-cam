@@ -260,7 +260,12 @@ static TAKEN: AtomicBool = AtomicBool::new(false);
 /// [`Jpeg::encode`] into the caller's room, without the codec's buffers: for [`crate::webcam`]'s encoder. `out` starts on a 32-byte
 /// boundary and is at least 4 KB; returns the file's length.
 pub fn encode_into(luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8, out: &mut [u8]) -> Result<usize, JpegError> {
-    hw::encode(luma, chroma, width, height, quality, out)
+    hw::encode(luma, chroma, (width, height), (width, height), quality, out)
+}
+
+/// [`encode_into`] for a file larger than the picture (`from` and `to`: width, height), which the hardware enlarges. Not known to make one smaller.
+pub fn encode_scaled_into(luma: &[u8], chroma: &[u8], from: (usize, usize), to: (usize, usize), quality: u8, out: &mut [u8]) -> Result<usize, JpegError> {
+    hw::encode(luma, chroma, from, to, quality, out)
 }
 
 /// The codec.
@@ -293,13 +298,13 @@ impl Jpeg {
     /// NV21 planes (`width` x `height`, both even, multiples of 16 are safest, luma pitch `width` rounded up to 32) to a JFIF file.
     /// The planes must start on a 32-byte boundary, as the camera's do.
     pub fn encode(&mut self, luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8) -> Result<&[u8], JpegError> {
-        let n = hw::encode(luma, chroma, width, height, quality, &mut self.input[HEAD_ROOM..])?;
+        let n = hw::encode(luma, chroma, (width, height), (width, height), quality, &mut self.input[HEAD_ROOM..])?;
         Ok(&self.input[HEAD_ROOM..HEAD_ROOM + n])
     }
 
     /// [`encode`](Self::encode) with an Exif header: the size, the camera, and the date if given.
     pub fn encode_photo(&mut self, luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8, date: Option<&DateTime>) -> Result<&[u8], JpegError> {
-        let n = hw::encode(luma, chroma, width, height, quality, &mut self.input[HEAD_ROOM..])?;
+        let n = hw::encode(luma, chroma, (width, height), (width, height), quality, &mut self.input[HEAD_ROOM..])?;
         let mut app1 = [0u8; HEAD_ROOM - 8];
         let a = parse::exif_segment(&mut app1, width as u32, height as u32, date);
         // SOI, APP1, then what the encoder wrote after its SOI.
@@ -312,7 +317,7 @@ impl Jpeg {
     /// Encodes to where [`Self::input`] has `HEAD_ROOM` bytes before it: the video recorder writes chunk headers there.
     #[cfg(feature = "avi")]
     pub(crate) fn encode_at_head(&mut self, luma: &[u8], chroma: &[u8], width: usize, height: usize, quality: u8) -> Result<usize, JpegError> {
-        hw::encode(luma, chroma, width, height, quality, &mut self.input[HEAD_ROOM..])
+        hw::encode(luma, chroma, (width, height), (width, height), quality, &mut self.input[HEAD_ROOM..])
     }
 
     /// [`encode_photo`](Self::encode_photo) for a caller that writes the file out in pieces: returns where it is, for
