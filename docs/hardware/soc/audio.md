@@ -140,7 +140,11 @@ One second of sound: 16000 samples at `0x02100000`, at 16 kHz. It takes as given
     field   PWR_CON3, PWR_CON3_AMP, 0       #    the amplifier off
 ```
 
-Run in an emulator of this camera only: the sound it wrote to a file was the second of 500 Hz that had been stored as samples, at 16000 samples a second, and bit 2 of `SPK_STA` (`0x9150`) came 1.000 s after the start. **Not run on a camera.**
+Run in an emulator of this camera: the sound it wrote to a file was the second of 500 Hz that had
+been stored as samples, at 16000 samples a second, and bit 2 of `SPK_STA` (`0x9150`) came 1.000 s
+after the start.
+**Run on the camera**: one steady tone of a second was heard, quiet at this volume and with samples
+of 12000 at most.
 
 Blocks of 16 to 32768 samples, a multiple of 16, on a multiple of 32 bytes, work (M); what the block itself needs is not known.
 

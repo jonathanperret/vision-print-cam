@@ -29,7 +29,7 @@
 "soc/sd.md#Example" = { kind = "fragment", status = "run", camera = true }
 "soc/jpeg.md#Example" = { kind = "fragment", status = "run", camera = true }
 "soc/audio.md#Example: the start" = { kind = "fragment", status = "run", camera = true }
-"soc/audio.md#Example: a block played" = { kind = "fragment", status = "run" }
+"soc/audio.md#Example: a block played" = { kind = "fragment", status = "run", camera = true }
 "soc/audio.md#Example: a block recorded" = { kind = "fragment", status = "run", camera = true }
 "camera/printer.md#Example" = { kind = "fragment", status = "run", camera = true }
 "camera/screen.md#The program" = { kind = "program", status = "run", commands = "camera/screen.md#The program#2" }
