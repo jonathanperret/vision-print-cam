@@ -101,9 +101,10 @@ Pulse width modulation: a square wave of frequency f on a pin, high for duty per
     field   PMUX_CON1, PMUX_CON1_TMR0, PMUX_CON1_TMR0_PB0 #    pin mux 11, timer 0 (bits 3:0) = 3, PB0
 ```
 
-**Assembled, not run** to any effect: the emulator's timers have no PWM output, and it took the writes without a word. The steps are read in code and were not tried on a camera either.
+**Assembled, not run** to any effect in an emulator: its timers have no PWM output.
+**Run on the camera**: the lamp was lit, and clearly dimmer than with PB0 simply high.
 
-On this camera only **timer 0, choice 3** is of use: PB0, the lamp (torch), which could be dimmed this way. **Most of the others are pins of the printer, its motor, the card, the screen or the sensors**
+On this camera only **timer 0, choice 3** is of use: PB0, the lamp (torch), which is dimmed this way (M). **Most of the others are pins of the printer, its motor, the card, the screen or the sensors**
 ([../camera/board.md](../camera/board.md)): PA9 is the strobe that heats the head, PB6 its supply, PA3, PD0 and PE11 motor phases. Do not route a timer to them.
 
 ## Free-running counter

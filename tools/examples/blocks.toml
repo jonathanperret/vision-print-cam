@@ -2,7 +2,7 @@
 "soc/gpio.md#Example" = { kind = "fragment", status = "run", camera = true }
 "soc/uart.md#Example" = { kind = "fragment", status = "run", camera = true }
 "soc/timers.md#Example: a regular interrupt" = { kind = "fragment", status = "run", camera = true }
-"soc/timers.md#Example: PWM output" = { kind = "fragment", status = "assembled" }
+"soc/timers.md#Example: PWM output" = { kind = "fragment", status = "assembled", camera = true }
 "soc/timers.md#Example: the free-running counter" = { kind = "fragment", status = "run", camera = true }
 "soc/interrupts.md#Example" = { kind = "fragment", status = "run", camera = true }
 "soc/adc.md#Example" = { kind = "fragment", status = "run", camera = true }
