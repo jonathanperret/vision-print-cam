@@ -49,29 +49,24 @@ find a running image of ours (unexplained). USB trouble: end of [CAMERA-TESTS.md
 
 ## Installed in the flash
 
-Two 211646 (both with flash chip `5e4015`) start `rust-sdk/camera-app` by themselves at power-on. In both the settings sector and the album are the stock ones.
+Three 211646 (all with flash chip `5e4015`) start `rust-sdk/camera-app` by themselves at power-on. The layout, the installer, and what of them has run on a camera: [re/flash-replacement.md](../../re/flash-replacement.md).
+In each the settings sector and the album are its own stock ones.
 
-| | The camera at hand | The one given away |
-|---|---|---|
-| Layout (`re/flash-replacement.md`) | 3 | 1 |
-| Application's build | `dc9a14714a210133` | `23bc932089652388` |
-| Starter, in `rust-sdk/flashboot/installed` | `flashboot-layout3.elf` | `flashboot.elf` |
-| BACK held while the cable goes in | the BootROM's USB loader (camera) | very likely fails (`re/cold-start.md`: the loader's stack) |
-| M held at power-on | nothing: there is no way to the stock firmware | the stock firmware, if POWER is let go early (camera) |
-| `cargo vpc launch` from the application | works (camera) | does not reach the loader |
-
-- **A third 211646** (chip `5e4015`, BootROM and flash as the published ones but for 6 bytes of the settings and the album's index; its dump: `~/Backups/print-camera-211646/dump-20261229-191344`)
-  has layout 3 with application `dc9a14714a210133` (branch `check/new-year`) and the starter `flashboot-layout3.elf`: straight from stock by the first installer (layout 1, `~/Backups/print-camera-211646/installer.elf`),
-  then the layout 3 installer in its two runs, without layout 2 (camera: each run read back; BACK held while the cable went in gave the loader; then a start from the flash, keys over USB).
-- At hand, all seen on the camera: POWER held shows the face, then the menu opens out of its eye; a short tap shows nothing and it stays off; the cable alone shows
-  the same.
+- **The newest build installed** is `dc9a14714a210133`, with the starter kept as `rust-sdk/flashboot/installed/flashboot.elf`. Which one a camera has: `cargo vpc apxd info` on it.
+- All seen on a camera: POWER held shows the face, then the menu opens out of its eye; a short tap shows nothing and it stays off; the cable alone shows
+  the same; `cargo vpc launch` works from the application.
 - **When a program hangs or the application does not start**: unplug, hold BACK, plug in; the screen stays black and the loader (`BLDR v1.00`) waits for `cargo vpc launch`.
-- The installer is started from the application's own list (`APPS/installer.elf`, USB cable in) or over USB. It, the restorer (**emulator only**), the starter and the notes: `rust-sdk/flashwrite`,
-  `rust-sdk/flashboot`, `re/flash-replacement.md`. It writes layout 3, over the 2 too (camera), and replaces
-  the starter with it. The starter it finds must be one it knows: any in layout 3, or the one that the camera at hand had in layout 2.
+  There is no way to the stock firmware.
+- **The installer** (`rust-sdk/flashwrite`; how to build one: the page above, "An update") is started from the application's own list (`APPS/installer.elf`, USB cable in) or over USB. It says what it will write and
+  waits for SHUTTER. Over an install it updates the program and, when it differs, the starter; stopped in the program, the camera waits in the USB loader.
+- **Over the stock firmware** it installs in one run, with some seconds in which nothing starts: a camera that loses the cable and the battery then has to be opened. Check a new camera first: `cargo vpc camdump`
+  (read only) gives its chip, and its BootROM and flash to compare with `dumps/`.
+- **One camera has an earlier arrangement** and application `23bc932089652388`: there M held at power-on gives the stock firmware if POWER is let go early (camera), BACK while the cable goes in very likely fails
+  (`re/cold-start.md`: the loader's stack), and `cargo vpc launch` from its application does not reach the loader. The installer takes it for a first install (emulator).
 - The BootROM does not start from the card while the flash is valid (tried on the camera, by a restart and by a power-on).
 
 ## Not done
 
 - Putting the stock firmware back on a real camera.
+- The first install over the stock firmware in one run: the three cameras got there in more steps.
 - Seen once, unexplained: after an image was sent back to the loader, the loader stayed for more than 4 s instead of resetting.

@@ -2,11 +2,11 @@
 ENTRY(_start)
 MEMORY { PROGRAM (rwx) : ORIGIN = 0x02380000, LENGTH = 256K
          PICTURES (rw) : ORIGIN = 0x02340000, LENGTH = 256K
-         CHOOSER (rx) : ORIGIN = 0x020104e4, LENGTH = 0x51c
+         CHOOSER (rx) : ORIGIN = 0x02010418, LENGTH = 0x5e8
          REHEARSAL (rx) : ORIGIN = 0x02010c00, LENGTH = 0x200
          STACK (rw) : ORIGIN = 0x023c0000, LENGTH = 64K }
 SECTIONS {
- /* The chooser runs where the BootROM puts it: flash 0x126e4. This program is in two parts, flash 0x003000..0x012000 and 0x013000..0x01e000
+ /* The first instructions and the chooser run where the BootROM puts them: flash 0x12618. This program is in two parts, flash 0x003000..0x012000 and 0x013000..0x01e000
   * (tools/flash_image.py; the flash from 0x2200 on goes to 0x02000000). */
  .chooser : ALIGN(4) { KEEP(*(.chooser)) } > CHOOSER
  .rehearsal : ALIGN(4) { KEEP(*(.rehearsal)) } > REHEARSAL

@@ -1,6 +1,6 @@
-//! The chooser: which of the two starters in the flash runs. It follows the first instructions of the first starter of layout 2, which stay as they
-//! were but for one instruction that leads here (tools/flash_image.py, "layout 3"). **Once it is in a camera it is never written again**: the installer
-//! refuses a flash with another one.
+//! What the jump at the stock firmware's entry leads to (flash 0x12618), and the chooser: which of the two starters in the flash runs.
+//! **Once this is in a camera it is never written again**: its sector, 0x12000, is the one that starts the camera, and the installer refuses a flash
+//! where it is another one. So every word here stays as it is, those that do nothing too.
 //!
 //! The starter is in two parts, 0x003000..0x012000 and 0x013000..0x01e000, which the BootROM has loaded, and 27 sectors further once more. Its record, the
 //! last 16 bytes of the second part: `VPCS`, its length, and two sums of its words, the plain one and that of all the plain ones on the way.
@@ -8,6 +8,60 @@
 core::arch::global_asm!(
     ".nodelay",
     ".section .chooser, \"ax\"",
+    // Of no use, and kept (above): 74204 bytes of the first place copied to 0x02380000, which the chooser does again with the right length;
+    "l.movhi r4, 0x0200",
+    "l.ori r4, r4, 0x0e00",
+    "l.movhi r8, 0x0200",
+    "l.ori r8, r8, 0xfe00",
+    "l.movhi r5, 0x0238",
+    "l.ori r5, r5, 0",
+    "l.movhi r6, 0x0239",
+    "l.ori r6, r6, 0x21dc",
+    "1: l.lwz r7, 0(r4)",
+    "l.sw 0(r5), r7",
+    "l.addi r4, r4, 4",
+    "l.addi r5, r5, 4",
+    "l.sfeq r5, r6",
+    "l.bf 2f",
+    "l.nop",
+    "l.sfne r4, r8",
+    "l.bf 1b",
+    "l.nop",
+    "l.movhi r4, 0x0201",
+    "l.ori r4, r4, 0x0e00",
+    "l.j 1b",
+    "l.nop",
+    // the data cache written back and emptied, if it is on: at power-on it is not.
+    "2: l.ori r3, r0, 0x1800",
+    "l.mfspr r4, r3, 0",
+    "l.andi r4, r4, 1",
+    "l.sfeqi r4, 0",
+    "l.bf 4f",
+    "l.nop",
+    "l.movhi r5, 0x0200",
+    "l.movhi r6, 0x0240",
+    "l.addi r8, r0, 255",
+    "3: l.mtspr r0, r8, 0x181c",
+    "l.mtspr r0, r5, 0x180c",
+    "l.mtspr r0, r8, 0x181c",
+    "l.mtspr r0, r5, 0x1814",
+    "l.addi r5, r5, 4096",
+    "l.sfne r5, r6",
+    "l.bf 3b",
+    "l.nop",
+    "4: l.ori r3, r0, 0x2000",
+    "l.mfspr r4, r3, 0",
+    "l.jal 10f", // to the chooser
+    // Never run.
+    "l.mtspr r3, r4, 0",
+    "l.mtspr r3, r0, 8",
+    "l.nop",
+    "l.nop",
+    "l.movhi r3, 0x0238",
+    "l.ori r3, r3, 0",
+    "l.jr r3",
+    "l.nop",
+    ".word 0xffffffff",
     "10: l.movhi r3, 0x0201", // the record
     "l.ori r3, r3, 0xbdf0",
     "l.lwz r7, 0(r3)",
