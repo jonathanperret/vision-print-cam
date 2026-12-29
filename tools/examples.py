@@ -22,6 +22,9 @@ in tools/examples/blocks.toml, under "PAGE#Heading" ("...#2" for the second such
     kind = "text"        anything else: a list of register writes, a drawing, bytes. It may hold no instruction
 
     status = "run"       the text behind the block must say "run in an emulator", and a test must run the block and pass
+    camera = true        the text must also say "run on the camera": a test of
+                         tools/examples/camera.py passed there (tools/examples_camera.py, by hand: this check looks at the
+                         words only). Without it the text may not say so
     status = "assembled" the text must say "assembled, not run" and not that it was run; `with` lists what the block is assembled with
     status = "shown"     a few lines in the running text, with no status line: assembled like the last, and the text may say neither
 
@@ -58,6 +61,7 @@ KINDS = ('program', 'startup', 'fragment', 'template', 'commands', 'text')
 ASSEMBLER = ('program', 'startup', 'fragment', 'template')
 RUN = re.compile(r'\brun in an emulator', re.I)
 NOT_RUN = re.compile(r'\bassembled, not run', re.I)
+ON_CAMERA = re.compile(r'\*\*run on the camera\*\*', re.I)
 
 # What the tests add to the start-up: `out N, reg` keeps a word for the comparison; `done` writes the data cache back over those words,
 # stops the watchdog and stays there.
@@ -159,6 +163,9 @@ def load_entries(blocks):
             continue
         if kind == 'startup':
             continue
+        if bool(ON_CAMERA.search(after)) != e.get('camera', False):
+            problems.append(f'{b.where}: "{b.key}": the text says "**Run on the camera**" and '
+                            'its entry has no camera = true, or the other way round')
         if status == 'run':
             if not RUN.search(after):
                 problems.append(f'{b.where}: "{b.key}" is marked run, and the text behind it does not say "run in an emulator"')

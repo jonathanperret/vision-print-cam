@@ -90,7 +90,10 @@ i2c_stop:
 i2c_end:
 ```
 
-Run in an emulator of this camera only, with a model of the sensor on the bus: r5 was `0x39`, the sensor's ID, and the log had no complaint. The emulator does not look at the divider. **Not run on a camera.**
+Run in an emulator of this camera, with a model of the sensor on the bus: r5 was `0x39`, the
+sensor's ID, and the log had no complaint. The emulator does not look at the divider.
+**Run on the camera**, inside [the example of the sensors](../camera/sensors.md#example), with a
+sensor started: `0x39`. With no sensor started the reading is `0xff`.
 
 **Never use the second one on this camera**: PD0 is a phase of the paper motor and PD1 a sensor's power-down line.
 

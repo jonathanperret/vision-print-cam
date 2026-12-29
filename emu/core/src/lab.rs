@@ -994,14 +994,14 @@ impl<H: Host> Emu<H> {
             if !self.sensor_sends(lab, s) || !self.capture_wired() {
                 continue; // nothing comes in
             }
-            if self.sprv[0xb008] & 0x80000 != 0 {
-                // The window is taken at a frame's start, when 0xb008 bit 19 asks for it (stock 0x0202fb84). **Invented**: also while the
-                // peripheral is not yet running (bit 0 of 0xb000), which is when the documented start waits for the bit.
-                lab.dvp_window = (self.sprv[0xb030], self.sprv[0xb034]);
-                self.sprv[0xb008] &= !0x80000;
-            }
             if self.sprv[0xb000] & 1 == 0 {
                 continue;
+            }
+            if self.sprv[0xb008] & 0x80000 != 0 {
+                // The window is taken at a frame's start, when 0xb008 bit 19 asks for it (stock
+                // 0x0202fb84), and only while the peripheral runs (measured).
+                lab.dvp_window = (self.sprv[0xb030], self.sprv[0xb034]);
+                self.sprv[0xb008] &= !0x80000;
             }
             if lab.opt.dvp_stall != 0 && lab.dvp_frames >= lab.opt.dvp_stall {
                 continue;

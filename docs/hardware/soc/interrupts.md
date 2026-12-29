@@ -120,7 +120,11 @@ program:                            # the program's loop. Feed the watchdog on e
     l.j     program
 ```
 
-Run in an emulator of this camera only, with a loop of its own as the work: with the timer at 1000 a second, the word had grown by 1000 after 1.000 s, and the registers of the program between were kept. As written, it ran on past 5 s with the watchdog on. **Not run on a camera.** The stub's place, on-chip `0x50`, is not given back here:
+Run in an emulator of this camera, with a loop of its own as the work: with the timer at 1000 a
+second, the word had grown by 1000 after 1.000 s, and the registers of the program between were
+kept. As written, it ran on past 5 s with the watchdog on.
+**Run on the camera**, with the same loop: 1000 interrupts in the second, the registers kept.
+The stub's place, on-chip `0x50`, is not given back here:
 a program that returns to whoever started it keeps the word that was there and puts it back.
 
 ## Traps

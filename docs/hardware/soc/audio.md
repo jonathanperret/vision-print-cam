@@ -94,7 +94,9 @@ coefficients:
 sound_started:
 ```
 
-Run in an emulator of this camera only, before the example of playing below, which gave sound after it; the emulator checks of all this the clock gates and that the 27 coefficients are not all 0. **Not run on a camera.**
+Run in an emulator of this camera, before the example of playing below, which gave sound after it;
+the emulator checks of all this the clock gates and that the 27 coefficients are not all 0.
+**Run on the camera**, before the examples of playing and recording.
 
 ## Playing
 
@@ -197,7 +199,10 @@ Whether both can run at once was not tried.
 #   here: the block's cache lines invalidated again, before the CPU reads the samples
 ```
 
-Run in an emulator of this camera only, whose microphone gives a wave of its author's: the block was full 0.256 s after the start and held that wave, 4096 samples. **Not run on a camera.**
+Run in an emulator of this camera, whose microphone gives a wave of its author's: the block was full
+0.256 s after the start and held that wave, 4096 samples.
+**Run on the camera**: the block was full in time and held the sounds of the room, samples from
+-8019 to 7520.
 
 ## Interrupts
 

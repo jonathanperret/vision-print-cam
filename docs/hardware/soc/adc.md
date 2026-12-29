@@ -60,7 +60,8 @@ One reading of channel 3, the keys, to r5. It takes as given [the start-up of th
     l.andi  r5, r5, 0x3ff
 ```
 
-Run in an emulator of this camera only: r5 was 1023 with no key held and 705 with M held. **Not run on a camera.**
+Run in an emulator of this camera: r5 was 1023 with no key held and 705 with M held.
+**Run on the camera** with no key held: 1023.
 
 **No interrupt and no free running found** (M). Each unknown bit of `ADC_CON` (`0x9170`) (5, 8 to 31) and of `ADC_BAUD` (`0x9174`) (7 to 31) was set, alone and all at once, and a conversion done with every interrupt line looked at
 in turn: none followed it, and one start gave one conversion (for bits 5 and 8 only line 12 was looked at). An interrupt that needs a register outside this peripheral is not ruled out. The full scale is probably the supply of the keys' resistors, since no key reads 1023 (I).

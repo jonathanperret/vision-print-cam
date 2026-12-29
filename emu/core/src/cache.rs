@@ -63,7 +63,8 @@ impl Side {
 /// What an operation on a range of data lines does.
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Range {
-    /// 0x180c. **Inferred** that the lines stay, clean.
+    /// 0x180c: the RAM has the changes afterwards (measured). **Inferred**: the lines
+    /// stay, clean.
     WriteBack,
     /// 0x1814: written back, then invalidated. **Inferred**: the stock firmware draws its menu with the CPU and does only this before the screen's DMA
     /// reads it; without the writing back the emulated menu has stripes, which the camera's does not.
@@ -122,7 +123,15 @@ impl Contents {
     pub(crate) fn invalidate_code(&mut self) {
         self.code = Side::EMPTY;
     }
-    /// Lines from the one of `start` on. **Inferred** that it works with the cache off too.
+    /// 0x1808 written: every data line forgotten, changed ones too, the cache on or off (measured).
+    /// Returns how many changed lines were lost.
+    pub(crate) fn empty_data(&mut self) -> usize {
+        let lost = self.held().2;
+        self.data = Side::EMPTY;
+        lost
+    }
+    /// Lines from the one of `start` on. Not to be called with the cache off: the camera's does
+    /// nothing then (measured for 0x180c).
     pub(crate) fn range(&mut self, what: Range, start: u32, lines: u32, ddr: &mut [u8]) {
         for line in (start >> 4)..(start >> 4).saturating_add(lines) {
             if let Some(way) = self.data.find(line) {
@@ -181,6 +190,10 @@ fn as_on_the_camera() {
     assert_eq!(c.load(DDR_BASE, 1, &mut ddr)[0], 2);
     c.range(Range::Flush, DDR_BASE, 1, &mut ddr);
     assert_eq!(c.load(DDR_BASE, 1, &mut ddr)[0], 3);
+    // 0x1808 loses what was stored and not written back
+    c.store(DDR_BASE, &[9], &mut ddr);
+    assert_eq!(c.empty_data(), 1);
+    assert_eq!((ddr[0], c.load(DDR_BASE, 1, &mut ddr)[0]), (3, 3));
     // two more lines of the same set push a changed one out, to the RAM
     c.store(DDR_BASE, &[4], &mut ddr);
     c.load(DDR_BASE + 0x1000, 4, &mut ddr);

@@ -269,8 +269,12 @@ jpeg_filter:
 jpeg_end:
 ```
 
-Run in an emulator of this camera only, with the tables of the standard's annex K stored beforehand and a model of the encoder that writes a header of its author's: the file from `0x02200000` to the address in r6 opened in an ordinary JPEG
-reader as the picture given, 320 x 240. **Not run on a camera.**
+Run in an emulator of this camera, with the tables of the standard's annex K stored beforehand and a
+model of the encoder that writes a header of its author's: the file from `0x02200000` to the address
+in r6 opened in an ordinary JPEG
+reader as the picture given, 320 x 240.
+**Run on the camera**, with the same tables: the file opened as the picture given, no pixel off by
+more than 1.
 
 ## Second JPEG peripheral
 

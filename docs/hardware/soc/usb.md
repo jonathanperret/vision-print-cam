@@ -127,8 +127,15 @@ The 14 steps, for a program that polls. It takes as given [the start-up of the e
 #   from here on read USB0_INTRUSB, USB0_INTRTX and USB0_INTRRX again and again
 ```
 
-Run in an emulator of this camera only, with its model of a computer on the cable: the 14 steps went through without a complaint, bit 3 of `USB1_04` (`0xd804`) came at the first look, and after the last write the model's computer reset the bus (bit 2 of `USB0_INTRUSB` (`0xa028`)) and
-sent its first request to endpoint 0 (bit 0 of `USB0_INTRTX` (`0xa008`), bit 0 of `CSR0`, 8 in `USB0_RXCOUNT` (`0xa060`), and at `0x8000` the bytes `80 06 00 01 00 00 12 00`, which ask for the device's description). The emulator's controller is its author's guess. **Not run on a camera.**
+Run in an emulator of this camera, with its model of a computer on the cable: the 14 steps went
+through without a complaint, bit 3 of `USB1_04` (`0xd804`) came at the first look, and after the
+last write the model's computer reset the bus (bit 2 of `USB0_INTRUSB` (`0xa028`)) and
+sent its first request to endpoint 0 (bit 0 of `USB0_INTRTX` (`0xa008`), bit 0 of `CSR0`, 8 in
+`USB0_RXCOUNT` (`0xa060`), and at `0x8000` the bytes `80 06 00 01 00 00 12 00`, which ask for the
+device's description). The emulator's controller is its author's guess.
+**Run on the camera**, on a Mac: the 14 steps went through, bit 3 of `USB1_04` came at the first
+look, then the bus reset and a request of 8 bytes. That computer's first was `00 05 01 00 00 00 00
+00`, the device's new address, not the description: be ready for either.
 
 The ROM also sets bit 8 of `USBPHY_CON` (`0x9840`) after step 7 when bit 0 of the third [factory word](clocks-power.md#factory-words) (probably eFuse) is 1. What the bits of `USBPHY_CON` are is not known; another order with other values exists
 (F, from `0x21307400`) and was not tried. To let go of the bus: clear bit 6 of `USB0_POWER` (`0xa004`); for good, also bits 0, 2, 18, 19 of `USBPHY_CON`.

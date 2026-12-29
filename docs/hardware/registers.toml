@@ -338,8 +338,8 @@ known = "F, I"
 
 [[peripheral.register]]
 number = 0x1808
-description = "Written with 0x02000000 before the data cache is switched on"
-known = "F, ?"
+description = "Written with 0x02000000 before the data cache is switched on: empties it, changed lines are lost"
+known = "F, M"
 
 [[peripheral.register]]
 number = 0x180c

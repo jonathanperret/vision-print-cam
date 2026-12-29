@@ -228,8 +228,10 @@ A program hands the camera back to the loader. It takes as given [the start-up o
     l.jr    r3
 ```
 
-Run in an emulator of this camera only: its clock went back to 96 MHz and the CPU came to `0x10385c` with the registers as written; the emulator stops there, it has no loader behind that entry for a program started in RAM.
-**Not run on a camera.**
+Run in an emulator of this camera: its clock went back to 96 MHz and the CPU came to `0x10385c` with
+the registers as written; the emulator stops there, it has no loader behind that entry for a program
+started in RAM.
+**Run on the camera**: the loader answered on USB.
 
 ## Routines of the ROM
 

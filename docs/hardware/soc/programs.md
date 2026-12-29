@@ -310,7 +310,15 @@ main:
 ```
 
 Built as the first program is, with no `.bytes` section (`or1k-elf-ld -Ttext=0x02000000`). Run in an emulator of this camera with each example in turn: the clock went to 144 MHz, and `wait 100` took 100.0 ms.
-**Not run on a camera.** What the emulator does not show: it takes the change of clock at once, with the PSRAM answering all the while, so it does not tell whether the seven instructions of `set_clock` lie where they must.
+**Run on the camera**: the same, 100.0 ms by timer 0, so the change of clock holds with the PSRAM in
+use.
+
+**What "Run on the camera" means below an example**: assembled from the page as it stands, behind
+this
+start-up, loaded over USB and seen to do what is said there. Each was started after another program
+had
+run since the last reset, whose set-up may still have been in the registers: a step that only a chip
+just reset needs could be missing from an example without having shown.
 An example that ends is followed by nothing here: end a program with a loop that feeds the watchdog, or stop the watchdog (`wr 0x880c, 0x5500`).
 
 ## 1. Over USB, by the BootROM's loader

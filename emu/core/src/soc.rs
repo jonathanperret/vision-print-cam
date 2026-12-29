@@ -216,7 +216,11 @@ impl<H: Host> Emu<H> {
                     self.stop_reason = STOP_POWER_OFF;
                 }
             } else {
-                self.pmic_out = self.pmic[self.pmic_address as usize];
+                // 0x42 read 0x50 on the camera whatever was written to it
+                self.pmic_out = match self.pmic_address {
+                    0x42 => 0x50,
+                    n => self.pmic[n as usize],
+                };
             }
         } else if self.log_once(93, 0) {
             // What the camera's chip does with them is not known: only one command to a selection was ever sent there.
@@ -1289,9 +1293,22 @@ impl<H: Host> Emu<H> {
                 }
                 return;
             }
+            0x1808 => {
+                // empties the data cache, on or off: measured (docs/hardware/soc/cpu.md, "Caches")
+                self.sprv[i] = v;
+                self.dcache.invalidate_all();
+                let lost = self.contents.as_mut().map_or(0, |c| c.empty_data());
+                if lost != 0 && self.log_once(49, self.pc) {
+                    elog!(self, "data cache emptied (DCACHE_08): {} changed lines are lost", lost);
+                }
+                return;
+            }
             0x181c | 0x180c | 0x1814 | 0x1804 => {
                 // without the caches' contents the RAM is always up to date, and only the time of the next accesses changes
                 self.sprv[i] = v;
+                if s != 0x181c && self.sprv[0x1800] & 1 == 0 {
+                    return; // with the cache off a range command does nothing: measured for 0x180c
+                }
                 let lines = (self.sprv[0x181c] & 0xffff) + 1;
                 if s == 0x1814 {
                     self.dcache.invalidate_range(v, lines);

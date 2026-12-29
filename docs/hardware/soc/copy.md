@@ -36,7 +36,10 @@ and the longest length are unknown. There is no fill mode that we know of.
     wr      DCACHE_WBINVADR, 0x02200000
 ```
 
-Run in an emulator of this camera only, which keeps count of what the caches hold: the CPU then read at the destination the 4096 bytes it had stored at the source; without the first two lines the copy was of what the RAM held before. **Not run on a camera.**
+Run in an emulator of this camera, which keeps count of what the caches hold: the CPU then read at
+the destination the 4096 bytes it had stored at the source; without the first two lines the copy was
+of what the RAM held before.
+**Run on the camera**: the same, both ways.
 
 ## Rotation engine
 
@@ -90,7 +93,10 @@ An NV21 picture of 320 x 240 at `0x02100000`, 320 bytes a line, turned to 240 x 
 #   here: the result's lines invalidated again
 ```
 
-Run in an emulator of this camera only, whose engine does what was measured on the camera: the result held the picture turned a quarter to the left, the source's last column as its first line, every byte. **Not run on a camera.**
+Run in an emulator of this camera, whose engine does what was measured on the camera: the result
+held the picture turned a quarter to the left, the source's last column as its first line, every
+byte.
+**Run on the camera**: the same, every byte.
 
 ## Peripheral at `0x8980`
 
@@ -138,7 +144,9 @@ Runs were seen from 20 bytes on; a single word of four equal bytes stays as it i
 #   here: the destination's lines invalidated again
 ```
 
-Run in an emulator of this camera only, whose encoder does what was measured on the camera: 1024 bytes `f9` came out as one word, `ff 03 f9 ff`, with r6 = 1 and bit 0 in r5. **Not run on a camera.**
+Run in an emulator of this camera, whose encoder does what was measured on the camera: 1024 bytes
+`f9` came out as one word, `ff 03 f9 ff`, with r6 = 1 and bit 0 in r5.
+**Run on the camera**: the same.
 
 ## Second SPI
 

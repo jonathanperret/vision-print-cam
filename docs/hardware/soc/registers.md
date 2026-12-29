@@ -33,7 +33,7 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `0400`–`043f` | `CPU_400`–`CPU_43C` | In the manual: copies of the CPU's registers. Not here | 0 | M |
 | `1800` | `DCACHE_CON` | **Data cache control**: bit 0 on | – | F |
 | `1804` | `DCACHE_04` | Data cache range operation, in code that nothing calls. Probably: invalidate without writing back | – | F, I |
-| `1808` | `DCACHE_08` | Written with `0x02000000` before the data cache is switched on. Probably empties it or gives the start of the cached memory | – | F, ? |
+| `1808` | `DCACHE_08` | Written with `0x02000000` before the data cache is switched on: empties it, changed lines are lost | – | F, M |
 | `180c` | `DCACHE_WBADR` | Address of a range to **write back**; starts the operation | – | F, I |
 | `1810` | `DCACHE_10` | Data cache range operation, seen used once at a start. Unknown | – | F, ? |
 | `1814` | `DCACHE_WBINVADR` | Address of a range to **write back and invalidate**; starts the operation | – | F, I |

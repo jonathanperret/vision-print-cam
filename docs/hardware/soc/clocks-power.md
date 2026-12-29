@@ -74,7 +74,10 @@ to_144:
 at_144:                             # from here on every divider and period is the one for 144 MHz
 ```
 
-Run in an emulator of this camera only, entered at 96 MHz: its clock went to 144 MHz, and a wait counted for 144 MHz then took its time. **Not run on a camera.** The emulator takes the change at once, with the PSRAM answering all the while: it does not tell
+Run in an emulator of this camera, entered at 96 MHz: its clock went to 144 MHz, and a wait counted
+for 144 MHz then took its time.
+**Run on the camera**, entered at 96 MHz: a wait counted for 144 MHz took its time by timer 0.
+The emulator takes the change at once, with the PSRAM answering all the while: it does not tell
 whether the seven instructions lie where they must.
 
 **Peripherals count their dividers from the CPU's clock**, and the values given in these pages are for 144 MHz unless one for 96 MHz stands beside them: change the clock first, then set them up. A program started over USB runs at 96 MHz ([boot.md](boot.md#state-when-a-program-starts)): until it changes the clock, a divider or a period is two thirds of the 144 MHz one, 832 in place of 1249 for the UART at 115200. The UART's rate, the timers and the printer's delay loops are right only at the clock they were written for.
@@ -115,7 +118,11 @@ It takes as given [the start-up of the examples](programs.md#the-start-up-of-the
     clrb    CLK_GAT1, CLK_GAT1_ROT  # bit 2 of the other register, the rotation engine: open
 ```
 
-Run in an emulator of this camera only: the two registers held what was written, and the ADC, closed, gave no reading there. **Not run on a camera.**
+Run in an emulator of this camera: the two registers held what was written, and the ADC, closed,
+gave no reading there.
+**Run on the camera**: the same. With the gate closed bit 6 of `ADC_CON` (`0x9170`) never went up,
+and `ADC_DATA` kept the result of the conversion before, on two channels: bit 29 does stop the ADC
+(M).
 
 **After a reset some gates are open** (F, from what the code that runs first does without opening them; the two registers were never read then). The BootROM never writes `CLK_GAT0` (`0x8840`), and of `CLK_GAT1` (`0x8844`) only clears bit 0, for USB; yet it reads the flash (M) and has code to read the card. So bit 20 of `CLK_GAT0` and bit 3 of `CLK_GAT1` are open, and probably bit 22. The first code of the cameras as sold talks to the PMIC without opening bit 17, which is therefore open too, but opens bit 29 before it uses the ADC. **A program should still open each gate it needs**: whatever ran before it may have closed them.
 
@@ -154,7 +161,7 @@ Register `WDT_CON` (`0x880c`). If it is not fed in time the chip restarts. **It 
 |---|---|---|
 | `0x5500` | stops it | M |
 | `0x50000` + n | starts it, or feeds it, with time n (0–7) | M |
-| `0x39` | resets the chip at once, **if the page fault that comes first finds a handler that keeps still** (below) | M |
+| `0x39` | resets the chip, after 7 ms, **if the page fault that comes first finds a handler that keeps still** (below) | M |
 
 | n | 3 | 4 | 5 | 6 | 7 |
 |---|---|---|---|---|---|
@@ -176,10 +183,13 @@ It takes as given [the start-up of the examples](programs.md#the-start-up-of-the
     wr      WDT_CON, WDT_CON_FEED | 5 # feed it: 1.80 s more. In every loop that may last
     wr      WDT_CON, WDT_CON_FEED | 7 # or give it 28.7 s
     wr      WDT_CON, WDT_CON_STOP   # or stop it
-#   wr      WDT_CON, WDT_CON_RESET  # this one resets the chip at once
+#   wr      WDT_CON, WDT_CON_RESET  # this one resets the chip, 7 ms later
 ```
 
-Run in an emulator of this camera only: after the third line a program that fed nothing ran on past 30 s; with the first line alone it was ended 1.80 s later, and the last line, alone, ended it at once. **Not run on a camera.**
+Run in an emulator of this camera: after the third line a program that fed nothing ran on past 30 s;
+with the first line alone it was ended 1.80 s later, and the last line, alone, ended it at once.
+**Run on the camera**: stopped, the program ran on for the 20 s it was given; fed once, it was ended
+after 1.792 s; the last line ended it after 7.1 ms, with the BootROM's handlers in place.
 
 The watchdog goes on through a crash and through a long wait. It does not switch the camera off, and a program cannot tell afterwards that it was the cause.
 

@@ -27,7 +27,7 @@ Before it: the sensor powered and set, its clock running, its pins set up ([../c
 | 4 | scaler: `DVP_SCAX` (`0xb030`) = 640 << 16, `DVP_SCAY` (`0xb034`) = 480 << 16 (the part to scale: end, start); bit 17 of `DVP_PARTS` (`0xb004`); `DVP_SCASIZE` (`0xb180`) = h << 16, w, where **w and h are the width and height of the scaled picture** wanted in RAM (320 and 240 for a live view); `DVP_XSCALE` (`0xb184`) = (640 << 16) / (w / 2), `DVP_YSCALE` (`0xb188`) = (480 << 16) / (h / 2); 24 filter words from `DVP_COEF0` (`0xb18c`) |
 | 5 | `DVP_STRIDE` (`0xb068`) = bytes from line to line (the stride); bit 22 of `DVP_PARTS` |
 | 6 | bit 19 of `DVP_UPD` (`0xb008`): take the settings. Clear bit 17 and set bit 21 of `DVP_XFER` (`0xb018`) |
-| 7 | `DVP_YADR` (`0xb060`), `DVP_UVADR` (`0xb064`) = where to; wait until bit 19 of `DVP_UPD` is 0 (at most 60 ms) |
+| 7 | `DVP_YADR` (`0xb060`), `DVP_UVADR` (`0xb064`) = where to. The cameras as sold wait here until bit 19 of `DVP_UPD` is 0, at most 60 ms (F): **it stays 1 until step 9**, so at a first start that wait runs its 60 ms, and it can be left out (M) |
 | 8 | `DVP_PND` (`0xb00c`) = `5a` (acknowledges old events); OR `8008005a` into `DVP_IE`, keeping its other bits; set bit 18 of `DVP_XFER` |
 | 9 | bit 31 of `DVP_IE` and bit 0 of `DVP_CON`: it runs |
 
@@ -81,21 +81,16 @@ The start, and one picture of 320 x 240 to `0x02100000`. It takes as given [the 
 #   here: invalidate the picture's cache lines (cpu.md, "Caches and DMA")
     wr      DVP_YADR, LUMA                  # 7
     wr      DVP_UVADR, CHROMA
-2:  l.mfspr r3, r0, DVP_UPD                 #    until bit 19 is 0; give this wait an end, 60 ms
-    li      r4, 0x00080000
-    l.and   r3, r3, r4
-    l.sfnei r3, 0
-    l.bf    2b
     wr      DVP_PND, 0x5a                   # 8
     setb    DVP_IE, 0x8008005a
     setb    DVP_XFER, DVP_XFER_SCALED       #    bit 18
     setb    DVP_IE, DVP_IE_ALL              # 9
     setb    DVP_CON, DVP_CON_EN
 
-3:  l.mfspr r3, r0, DVP_PND                 # a picture: wait for bit 1; give this wait an end too
+2:  l.mfspr r3, r0, DVP_PND                 # a picture: wait for bit 1; give this wait an end too
     l.andi  r4, r3, DVP_PND_SCALED
     l.sfeqi r4, 0
-    l.bf    3b
+    l.bf    2b
     l.mtspr r0, r3, DVP_PND                 # acknowledge what was read
 #   here: invalidate the picture's cache lines again, then look at the picture.
 #   For the next one: DVP_YADR, DVP_UVADR, then setb DVP_XFER, 0x00040000
@@ -107,7 +102,11 @@ capture_filter:
 captured:
 ```
 
-Run in an emulator of this camera only, after the example of the sensors, with models of the sensor and of this peripheral that are its author's guess: the scene given to the model was in the RAM at 320 x 240, and the log had no complaint. **Not run on a camera.**
+Run in an emulator of this camera, after the example of the sensors, with models of the sensor and
+of this peripheral that are its author's guess: the scene given to the model was in the RAM at 320 x
+240, and the log had no complaint.
+**Run on the camera**, after the example of the sensors: a sharp and upright picture of the room at
+320 x 240.
 
 ## Events: `0xb00c`
 

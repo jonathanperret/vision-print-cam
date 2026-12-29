@@ -51,7 +51,7 @@
 .equ DCACHE_CON_EN,           0x00000001            # bit 0: on
 .equ DCACHE_CON_EN_POS,       0
 .equ DCACHE_04,               0x1804                # Data cache range operation, in code that nothing calls
-.equ DCACHE_08,               0x1808                # Written with 0x02000000 before the data cache is switched on
+.equ DCACHE_08,               0x1808                # Written with 0x02000000 before the data cache is switched on: empties it, changed lines are lost
 .equ DCACHE_WBADR,            0x180c                # Address of a range to write back; the write starts the operation
 .equ DCACHE_10,               0x1810                # Data cache range operation, seen used once at a start
 .equ DCACHE_WBINVADR,         0x1814                # Address of a range to write back and invalidate; the write starts the operation

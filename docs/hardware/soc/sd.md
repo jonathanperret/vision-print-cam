@@ -44,6 +44,14 @@ Which reply for which command (F): 2 for commands 0, 4 and 15; 3 for 2, 9 and 10
 
 Clear bit 22 of `CLK_GAT0` (`0x8840`); set bit 12 of `ARB_00` (`0x9280`), bit 16 of `PMUX_CON1` (`0x8344`); PA0–PA2: set in `GPIOA_FEN` (`0x8100`), pull-ups; PA2 output, PA1 input; `SD_CON` (`0x9880`) = 0, then `0x42`; `SD_BAUD` (`0x9888`) = the divider for identifying, for the clock the CPU runs at (table above: 255 or 239 at 144 MHz, 239 at 96 MHz); `SD_EVENT` (`0x9884`) = 0; bit 0 of `SD_CON`. PA2 as a low output works (M); the cameras as sold make it an output too and leave its level as it is (F).
 
+**Then 10 ms before the first command**, with the clock running: the SD specification asks for 74 of
+its
+periods at least. Without that wait the card sometimes answered no command at all (bit 19 each
+time),
+and went on so when started again with the wait, until the camera had been restarted; with it, it
+answered
+in the same circumstances (M).
+
 Then the card, as the SD specification has it (G, M): commands 0, 8 (`1aa`), 55 + 41 until bit 31 of the reply, 2, 3, 9, 7, 16 (512), and 6 for high speed; divider 255 or 239 until then, then 5 or 2 at 144 MHz.
 
 **The argument of command 41** (F, M): `40ff8000` when the card answered command 8 with the pattern it was sent, `00ff8000` when it did not (a card from before the second version of the specification; send command 0 again
@@ -111,6 +119,7 @@ Every wait here needs an end, and the loop of command 41 a feed of the watchdog:
     wr      SD_BAUD, 239                    # 600 kHz at 144 MHz, for identifying
     wr      SD_EVENT, 0
     setb    SD_CON, SD_CON_EN
+    wait    10                              # the card's clock runs; command 0 only then
 
     l.addi  r4, r0, 0
     cmd     0, 2
@@ -174,8 +183,11 @@ sd_command:                                 # number + 0x40 in r3, argument in r
 sd_end:
 ```
 
-Run in an emulator of this camera only, whose controller and card are its author's reading of these registers: the 512 bytes at `0x02100000` were the card image's first sector, after 10 commands, and the log had no complaint.
-The emulator does not look at the divider. **Not run on a camera.**
+Run in an emulator of this camera, whose controller and card are its author's reading of these
+registers: the 512 bytes at `0x02100000` were the card image's first sector, after 10 commands, and
+the log had no complaint.
+The emulator does not look at the divider.
+**Run on the camera**: sector 0 of its card, `55 aa` at its end.
 
 ## Rates
 

@@ -92,11 +92,11 @@ they are replaced. On-chip RAM is not cached: it is as fast. Which addresses are
 
 | Register | Data cache | Known |
 |---|---|---|
-| `DCACHE_CON` (`0x1800`) | bit 0 on | F |
+| `DCACHE_CON` (`0x1800`) | bit 0 on. Turned off it keeps its lines, the changed ones too: the CPU sees the RAM while it is off, and them again once it is on | F, M |
 | `DCACHE_LEN` (`0x181c`) | number of lines of 16 bytes, less one, at most 255; written before each command below | F |
 | `DCACHE_WBADR` (`0x180c`) | address: write changed lines back, keep them (clean) | F, I |
 | `DCACHE_WBINVADR` (`0x1814`) | address: write changed lines back, then invalidate them (clean and invalidate) | F, I |
-| `DCACHE_08` (`0x1808`) | `0x02000000`, the RAM's first address, before turning on | F, meaning ? |
+| `DCACHE_08` (`0x1808`) | `0x02000000`, the RAM's first address, before turning on: **empties the cache, and changed lines are lost**, whether the cache is on or off | F, M |
 | `DCACHE_04` (`0x1804`) | address: one more of the same form; it may invalidate without writing back | ? |
 | `DCACHE_10` (`0x1810`) | written `ffffffff` once at the start of the cameras as sold, after the data cache is on; what it does is not known | F, ? |
 
@@ -111,10 +111,18 @@ they are replaced. On-chip RAM is not cached: it is as fast. Which addresses are
 2. `DCACHE_08` (`0x1808`) = `0x02000000`;
 3. set bit 0 of `DCACHE_CON`.
 
+**Only when it is off since the reset.** Step 2 throws away what the program has stored and the RAM
+does
+not have yet: of 1024 words stored just before it, none was left, neither in the RAM nor for the CPU
+(M).
+A program that finds the cache on leaves it so, or writes its changed lines back first.
+
 **To turn the instruction cache on**: clear bit 0 of `ICACHE_CON` (`0x2000`), write 0 to `ICACHE_INV` (`0x2008`), set bit 0 of `ICACHE_CON` (F, M): the same as emptying it, below.
 
 **A range command** (`DCACHE_WBADR` (`0x180c`), `DCACHE_WBINVADR` (`0x1814`)): write the number of lines less one to `DCACHE_LEN` (`0x181c`), then the address to the command's register; at most 256 lines, 4096 bytes, for one command, so a longer range is
-done in pieces. For a range from a to a + n, not aligned: lines less one = ((a + n) − (a & ~`f`) − 1) >> 4. **Nothing is waited for**: the command is over when the next instruction runs, as far as anything shows (F: the
+done in pieces. **With the cache off it does nothing** (M, `DCACHE_WBADR`). For a range from a to
+a + n, not aligned: lines less one = ((a + n) − (a & ~`f`) − 1) >> 4. **Nothing is waited for**: the
+command is over when the next instruction runs, as far as anything shows (F: the
 cameras as sold write the next piece's command, or start the DMA, in the very next instructions, with no wait and no bit to look at; M: programs that do the same have their data right). No register is known that says a
 command is still going on. On-chip addresses need none: they are not cached.
 
@@ -137,7 +145,7 @@ Both caches on, and a range written back. It takes as given [the start-up of the
     clrb    ICACHE_CON, ICACHE_CON_EN # the instruction cache: off, emptied, on
     wr      ICACHE_INV, 0
     setb    ICACHE_CON, ICACHE_CON_EN
-    clrb    DCACHE_CON, DCACHE_CON_EN # the data cache: off, DCACHE_08, on
+    clrb    DCACHE_CON, DCACHE_CON_EN # the data cache: off, emptied (changed lines are lost), on
     wr      DCACHE_08, 0x02000000
     setb    DCACHE_CON, DCACHE_CON_EN
 
@@ -157,8 +165,11 @@ Both caches on, and a range written back. It takes as given [the start-up of the
     l.bf    1b
 ```
 
-Run in an emulator of this camera only, which keeps count of what the caches hold: the 2500 words stored from an address 8 past a line's start were all in the RAM afterwards; without the loop 2046 of them were not. With `DCACHE_WBINVADR` (`0x1814`) the same.
-**Not run on a camera.**
+Run in an emulator of this camera, which keeps count of what the caches hold: the 2500 words stored
+from an address 8 past a line's start were all in the RAM afterwards; without the loop 2046 of them
+were not. With `DCACHE_WBINVADR` (`0x1814`) the same.
+**Run on the camera**: all 2500 too, with either register; without the loop 2042 of them were
+missing.
 
 ### Caches and DMA
 

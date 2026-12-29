@@ -1,36 +1,36 @@
 "soc/programs.md#The start-up of the examples" = { kind = "startup" }
-"soc/gpio.md#Example" = { kind = "fragment", status = "run" }
-"soc/uart.md#Example" = { kind = "fragment", status = "run" }
-"soc/timers.md#Example: a regular interrupt" = { kind = "fragment", status = "run" }
+"soc/gpio.md#Example" = { kind = "fragment", status = "run", camera = true }
+"soc/uart.md#Example" = { kind = "fragment", status = "run", camera = true }
+"soc/timers.md#Example: a regular interrupt" = { kind = "fragment", status = "run", camera = true }
 "soc/timers.md#Example: PWM output" = { kind = "fragment", status = "assembled" }
-"soc/timers.md#Example: the free-running counter" = { kind = "fragment", status = "run" }
-"soc/interrupts.md#Example" = { kind = "fragment", status = "run" }
-"soc/adc.md#Example" = { kind = "fragment", status = "run" }
+"soc/timers.md#Example: the free-running counter" = { kind = "fragment", status = "run", camera = true }
+"soc/interrupts.md#Example" = { kind = "fragment", status = "run", camera = true }
+"soc/adc.md#Example" = { kind = "fragment", status = "run", camera = true }
 "camera/keys.md#Example" = { kind = "fragment", status = "run" }
-"soc/clocks-power.md#Example: to 144 MHz" = { kind = "fragment", status = "run" }
-"soc/clocks-power.md#Example: a clock gate" = { kind = "fragment", status = "run" }
-"soc/clocks-power.md#Example: the watchdog" = { kind = "fragment", status = "run" }
-"soc/cpu.md#Example" = { kind = "fragment", status = "run" }
-"soc/copy.md#Example: a DMA copy" = { kind = "fragment", status = "run" }
-"soc/copy.md#Example: a picture turned" = { kind = "fragment", status = "run" }
-"soc/copy.md#Example" = { kind = "fragment", status = "run" }
-"soc/spi-flash.md#Example" = { kind = "fragment", status = "run" }
-"camera/flash.md#Example" = { kind = "fragment", status = "run" }
-"camera/power.md#Example: a register read and written" = { kind = "fragment", status = "run" }
-"camera/power.md#Example: turning on" = { kind = "fragment", status = "run" }
+"soc/clocks-power.md#Example: to 144 MHz" = { kind = "fragment", status = "run", camera = true }
+"soc/clocks-power.md#Example: a clock gate" = { kind = "fragment", status = "run", camera = true }
+"soc/clocks-power.md#Example: the watchdog" = { kind = "fragment", status = "run", camera = true }
+"soc/cpu.md#Example" = { kind = "fragment", status = "run", camera = true }
+"soc/copy.md#Example: a DMA copy" = { kind = "fragment", status = "run", camera = true }
+"soc/copy.md#Example: a picture turned" = { kind = "fragment", status = "run", camera = true }
+"soc/copy.md#Example" = { kind = "fragment", status = "run", camera = true }
+"soc/spi-flash.md#Example" = { kind = "fragment", status = "run", camera = true }
+"camera/flash.md#Example" = { kind = "fragment", status = "run", camera = true }
+"camera/power.md#Example: a register read and written" = { kind = "fragment", status = "run", camera = true }
+"camera/power.md#Example: turning on" = { kind = "fragment", status = "run", camera = true }
 "camera/power.md#Example: turning off" = { kind = "fragment", status = "run" }
-"soc/i2c.md#Example" = { kind = "fragment", status = "run" }
-"camera/sensors.md#Example" = { kind = "fragment", status = "run" }
+"soc/i2c.md#Example" = { kind = "fragment", status = "run", camera = true }
+"camera/sensors.md#Example" = { kind = "fragment", status = "run", camera = true }
 "camera/sensors.md#The register table" = { kind = "text" }
-"soc/capture.md#Example" = { kind = "fragment", status = "run" }
+"soc/capture.md#Example" = { kind = "fragment", status = "run", camera = true }
 "soc/ram.md#Example" = { kind = "fragment", status = "run" }
-"soc/boot.md#Example" = { kind = "fragment", status = "run" }
-"soc/usb.md#Example" = { kind = "fragment", status = "run" }
-"soc/sd.md#Example" = { kind = "fragment", status = "run" }
-"soc/jpeg.md#Example" = { kind = "fragment", status = "run" }
-"soc/audio.md#Example: the start" = { kind = "fragment", status = "run" }
+"soc/boot.md#Example" = { kind = "fragment", status = "run", camera = true }
+"soc/usb.md#Example" = { kind = "fragment", status = "run", camera = true }
+"soc/sd.md#Example" = { kind = "fragment", status = "run", camera = true }
+"soc/jpeg.md#Example" = { kind = "fragment", status = "run", camera = true }
+"soc/audio.md#Example: the start" = { kind = "fragment", status = "run", camera = true }
 "soc/audio.md#Example: a block played" = { kind = "fragment", status = "run" }
-"soc/audio.md#Example: a block recorded" = { kind = "fragment", status = "run" }
+"soc/audio.md#Example: a block recorded" = { kind = "fragment", status = "run", camera = true }
 "camera/printer.md#Example" = { kind = "fragment", status = "run" }
 "camera/screen.md#The program" = { kind = "program", status = "run", commands = "camera/screen.md#The program#2" }
 "camera/screen.md#The program#2" = { kind = "commands" }

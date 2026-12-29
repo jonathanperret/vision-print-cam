@@ -33,7 +33,7 @@ To change bits of a register: read it, change, write. That is **two commands, ea
 | Register | Known |
 |---|---|
 | `0x40` | bits 1, 2, 4: keeps the camera on, supplies. `0x06`, then bit 4; `0x02` to turn off (F M) |
-| `0x42` | `e0` at start and end (F, ?) |
+| `0x42` | `e0` is written at start and end (F, ?); it reads `0x50` before and after (M) |
 | `0x44` | `0x00` on; `0x10` before turning off (F, ?) |
 | `0x54` | bit 0 set at the start; **bit 5** the divider that brings the battery to ADC channel 9; **bit 6 the backlight** (F M) |
 | `0x58` | bit 3 set at the start; bits 0 and 5 (`0x21`) arm the alarm (F). It reads `0c` when running (M); what bit 2 is, is not known (?) |
@@ -84,7 +84,9 @@ pmic_byte:                          # sends r3; the answer comes in r3
 pmic_end:
 ```
 
-Run in an emulator of this camera only: its PMIC's register `0x54` went from `0x21` to `0x61` and its backlight came on. **Not run on a camera.**
+Run in an emulator of this camera: its PMIC's register `0x54` went from `0x21` to `0x61` and its
+backlight came on.
+**Run on the camera**: bit 6 of register `0x54` read 1 afterwards.
 
 ## Turning on
 
@@ -162,8 +164,13 @@ It is for the program that runs first after power-on, whose code is then in on-c
     setb    PWR_CON1, 0x281f
 ```
 
-Run in an emulator of this camera only, in a program that the BootROM loaded from a flash image to on-chip RAM in a chip just reset: its PMIC then held `0x16` in register `0x40`, `e0` in `0x42`, `0x00` in `0x44`, `0x21` in `0x54`, `0c` in `0x58` (`0x04` before) and `0x08` in `5a`,
-and the emulator, which says so when a program from the flash has not secured the supplies after a second, said nothing. **Not run on a camera.**
+Run in an emulator of this camera, in a program that the BootROM loaded from a flash image to
+on-chip RAM in a chip just reset: its PMIC then held `0x16` in register `0x40`, `e0` in `0x42`,
+`0x00` in `0x44`, `0x21` in `0x54`, `0c` in `0x58` (`0x04` before) and `0x08` in `5a`,
+and the emulator, which says so when a program from the flash has not secured the supplies after a
+second, said nothing.
+**Run on the camera**, in a program loaded over USB, so with the supplies on already: the same six
+values. That a camera just switched on stays on with it is therefore not shown.
 
 Steps 3 to 5 are written through the bus before step 6 clears its clock gate bit: after a reset the gate is open already, so the bus answers (F M) and step 6 changes nothing there. This does not contradict [the bus](#the-bus) above. What `0x42`, `0x44`, `5a` and bit 0 of `0x54` do is not known; they are written as
 given. To see whether it was done already (a program loaded over USB after another one): bits 1, 2 and 4 of `0x40` and bit 3 of `0x58` are all set.

@@ -56,7 +56,9 @@ Each is one run from chip select low to chip select high: the command byte, then
     setb    SPI0_CON, SPI0_CON_DESEL # chip select high: the command ends
 ```
 
-Run in an emulator of this camera only, with the image of a camera's flash: the 16 bytes were the image's first, `BLDR` at offset 4 among them. **Not run on a camera.**
+Run in an emulator of this camera, with the image of a camera's flash: the 16 bytes were the image's
+first, `BLDR` at offset 4 among them.
+**Run on the camera**: the same, `BLDR` at offset 4 of the 16 bytes.
 
 **To change a sector**: `0x06`; check bit 1 of the status; `0x20` with its address; read the status until bit 0 is 0 (tens of milliseconds; give it a second at least). Then for each page: `0x06`, `0x02` with address and bytes, wait for bit 0.
 Read back and compare. 86 sectors erased, programmed and read back took 6.7 s (M). Bits can be cleared without an erase: four bytes were changed that way, and 16 test pages (M).

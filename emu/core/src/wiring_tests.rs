@@ -709,17 +709,17 @@ fn the_sensor_sends_pictures_once_its_timing_registers_are_set_and_the_latch_cle
     wait(&mut e);
     assert_ne!(e.spr_read(0xb008) & 0x8_0000, 0);
     assert!(said(&e, "timing registers"));
-    // the table's timing registers: the latch clears at the next frame's start, before the sensor input runs
+    // the table's timing registers: the latch clears at a frame's start, once the sensor input runs
     for (register, value) in [(0x09, 0x00), (0x0a, 0x80), (0x10, 0x07), (0x11, 0x04), (0x13, 0x37), (0x14, 0x01), (0x16, 0x01), (0x19, 0x22), (0x1c, 0x00), (0x1e, 0x58), (0x1f, 0x77), (0x20, 0x07), (0x24, 0x10), (0x25, 0x01), (0x27, 0x01), (0x29, 0x48)] {
         sensor_write(&mut e, register, value);
     }
     wait(&mut e);
-    assert_eq!((e.spr_read(0xb008) & 0x8_0000, e.spr_read(0xb00c) & 2), (0, 0));
+    assert_eq!((e.spr_read(0xb008) & 0x8_0000, e.spr_read(0xb00c) & 2), (0x8_0000, 0));
     // running, with a picture asked for: it comes
     e.spr_write(0xb018, 0x24_0000);
     e.spr_write(0xb000, 0x287);
     wait(&mut e);
-    assert_eq!(e.spr_read(0xb00c) & 2, 2);
+    assert_eq!((e.spr_read(0xb008) & 0x8_0000, e.spr_read(0xb00c) & 2), (0, 2));
     assert!(e.mem(DDR_BASE + 0x10_0000, 320).unwrap().iter().any(|&b| b != 0));
     // the data pins as outputs: nothing more comes in
     e.spr_write(0xb00c, 0xffff_ffff);

@@ -50,8 +50,12 @@ The set-up for PA7 at 115200, a byte sent, a byte received. It takes as given [t
     l.mtspr r0, r4, UART0_STA
 ```
 
-The set-up and the sending were run in an emulator of this camera only: the `A` left by PA7, and the emulator, which computes the rate from the clock and the divider, gave 115200 baud. The receiving was **assembled, not run**: the emulator's UART never receives, and on this camera
-no input pin is known ([below](#on-this-camera)), so that loop waits for ever there: give it an end. **Not run on a camera.**
+The set-up and the sending were run in an emulator of this camera: the `A` left by PA7, and the
+emulator, which computes the rate from the clock and the divider, gave 115200 baud. The receiving
+was **assembled, not run**: the emulator's UART never receives, and on this camera
+no input pin is known ([below](#on-this-camera)), so that loop waits for ever there: give it an end.
+**Run on the camera**, the sending: bit 1 of `UART0_STA` came 11966 cycles after the byte was
+written, about ten bits of 1250. Nobody has read the pin.
 
 ## On this camera
 

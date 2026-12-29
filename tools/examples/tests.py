@@ -179,8 +179,10 @@ def test_caches(t):
     t.check(blank and 'DCACHE_WBADR' in loop and 'DCACHE_WBADR' not in switch_on, 'the example is no longer the switching on, a blank line, the loop')
     other = loop.replace('l.mtspr r0, r5, DCACHE_WBADR', 'l.mtspr r0, r5, DCACHE_WBINVADR')
     t.check(other != loop, 'the line that writes DCACHE_WBADR is no longer what the test knows')
-    for what, parts, expected in (('the example', [store, example], 2500), ('the example without its loop', [store, switch_on], 2500 - 2046),
-                                  ('the example with DCACHE_WBINVADR', [store, switch_on, other], 2500)):
+    for what, parts, expected in (('the example', [switch_on, store, loop], 2500),
+                                  ('the example without its loop', [switch_on, store], 2500 - 2046),
+                                  ('the example with DCACHE_WBINVADR',
+                                   [switch_on, store, other], 2500)):
         r = t.run(parts, args=['--ram-zero', '--dump', '2280000:2800:ram.bin'], end=STAY)
         ram = r.file('ram.bin')
         t.eq(sum(ram[i:i + 4] == b'\xa5' * 4 for i in range(8, 10008, 4)), expected, f'{what}: words of the 2500 that are in the RAM')
@@ -217,12 +219,18 @@ def test_dma_copy(t):
         out     0, r8
     '''
     example = t.block('soc/copy.md#Example: a DMA copy')
-    r = t.run([store, example, compare])
+    # the RAM itself filled with zeros first, written back: on the camera it still holds the words
+    # of an earlier run
+    clear = store.replace('    1:  l.sw    0(r5), r7\n', '    1:  l.sw    0(r5), r0\n') + '''
+        wr      DCACHE_LEN, 255
+        wr      DCACHE_WBADR, 0x02100000
+    '''
+    r = t.run([clear, store, example, compare])
     t.eq(r.words[0], 0, 'words of the 1024 that the CPU reads wrong at the destination')
     t.quiet(r)
     lines = example.split('\n')
     t.check('DCACHE_WBADR, 0x02100000' in lines[1], 'the example\'s first two lines no longer write the source back')
-    r = t.run([store, '\n'.join(lines[2:]), compare])
+    r = t.run([clear, store, '\n'.join(lines[2:]), compare])
     t.eq(r.words[0], 1024, 'without the first two lines: words of the 1024 that the CPU reads wrong at the destination')
 
 
@@ -440,7 +448,8 @@ def test_turning_on(t):
     '''
     r = from_flash(t, source, 0x1000, 2.5, ['--dump', '3000:3c:end.bin'])
     got = struct.unpack('<15I', r.file('end.bin'))
-    for number, value in ((0x40, 0x16), (0x42, 0xe0), (0x44, 0x00), (0x54, 0x21), (0x58, 0x0c), (0x5a, 0x08)):
+    for number, value in ((0x40, 0x16), (0x42, 0x50), (0x44, 0x00), (0x54, 0x21), (0x58, 0x0c),
+                          (0x5a, 0x08)):
         t.eq(got[(number - 0x40) // 2], value, f'the PMIC\'s register {number:#x}')
     t.eq(got[14] & 2, 0, 'bit 1 of r7: started by the alarm')
     t.quiet(r, but=(r'^BootROM: start-up source 5, the flash$',))          # and so nothing about the supplies after a second

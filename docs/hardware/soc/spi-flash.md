@@ -114,7 +114,9 @@ flash_byte:
 flash_end:
 ```
 
-Run in an emulator of this camera only: r5 was `5e4015`, the identity the emulator's chip is given, and the log had no complaint. The emulator does not look at the divider. **Not run on a camera.**
+Run in an emulator of this camera: r5 was `5e4015`, the identity the emulator's chip is given, and
+the log had no complaint. The emulator does not look at the divider.
+**Run on the camera**: r5 was the identity of a chip these cameras have.
 
 The CPU cannot read the flash as memory: no such window (memory-mapped flash, XIP) is known. A program has to copy what it needs.
 

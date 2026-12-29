@@ -101,14 +101,15 @@ An output and an input, in assembler. It takes as given [the start-up of the exa
     clrb    GPIOB_FORCEL, 8
     setb    GPIOB_PU, 8             # pull-up on
     clrb    GPIOB_PD, 8             # pull-down off
+    wait    1                       # the pull-up takes a moment
     l.mfspr r5, r0, GPIOB           # the pins of bank B as they are
     l.srli  r5, r5, 3
     l.andi  r5, r5, 1               # 1: PB3 is high
 ```
 
-Run in an emulator of this camera only: PB0 read high afterwards, r5 was 1, and its log had no
-complaint. The example itself was **not run on a camera**; there PB3 does follow its pulls, set in
-this way (M).
+Run in an emulator of this camera: PB0 read high afterwards, r5 was 1, and its log had no complaint.
+**Run on the camera**: the same, and the lamp lit. Without the wait r5 was 0: a pin read in the next
+instruction does not follow its pull-up yet (M).
 
 ## Traps
 
