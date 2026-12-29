@@ -160,7 +160,7 @@ fn an_invalid_flash_ends_in_the_usb_loader() {
     damaged[4] ^= 1; // the B of BLDR
     for (flash, card) in [(None, None), (Some(&damaged[..]), None), (None, Some(std::vec![0; 1 << 20]))] {
         let mut e = camera(flash, card);
-        run(&mut e, 2.0); // longer than the watchdog (1.82 s)
+        run(&mut e, 2.0); // longer than the watchdog (1.80 s)
         assert_eq!((sources(&e), e.stop_reason), ((std::vec![5, 4, 3, 2, 1], false), RUNNING));
         assert!(e.host.0.iter().any(|l| l == "BootROM loader entered, stack 00004f6c"), "{:?}", e.host.0);
         assert!((ROM_BASE..ROM_BASE + 0x4800).contains(&e.pc), "{:x}", e.pc);

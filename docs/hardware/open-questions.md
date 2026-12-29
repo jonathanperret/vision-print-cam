@@ -29,7 +29,6 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | What does the camera draw, in any state? | nothing | A USB power meter, or an ammeter at the battery: idle, 96 MHz, backlight off, sensors off, printing |
 | What are the clock gates, resets and dividers without a name? | [clocks-power](soc/clocks-power.md) | Camera: close one clock gate at a time and look at which peripheral stops |
 | Are the bits of `CLK_GAT0` (`0x8840`) and `CLK_GAT1` (`0x8844`) clock gates, or plain enable bits? | taken to be clock gates, by how the code uses them and where they stand ([clocks-power](soc/clocks-power.md#clock-gates)); nothing measured | Camera, three tests. Set timer 1's bit while it counts, wait by timer 0, clear it: a timer whose clock was stopped has held its count and goes on from there. Write a register of the peripheral with the bit set, and read it back, then and after clearing the bit. Measure the current with the bits set and cleared |
-| How long are the watchdog's settings on this camera? | from other cameras | Camera: start it, read the clock of the PMIC before and after the reset |
 | Which of the ten steps of [turning on](camera/power.md#turning-on) does a program need that uses no sensor, no microphone and no screen? | steps 1 to 3, by what they do; 9 and 10 are for the sensors and the microphone, by what they supply; the ten were only done together | Camera with a flash that can be lost: a program in the flash that leaves out one step at a time, and stays on or does not |
 | What voltages do the levels of the supply outputs and of the PMIC give? What are PMIC registers `0x42`, `0x44`, `5a` and bit 0 of `0x54`? | the values that work | An open camera and a voltmeter |
 | Is the alarm still marked pending after it turned the camera on? | it turns the camera on; the bit is seen with the camera on | Camera: a program in the flash that shows bit 1 of `PMIC_CON` (`0x88e0`) as it finds it |
@@ -68,7 +67,7 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 
 | Question | What is known | Test |
 |---|---|---|
-| Do the sensor's gain, contrast and white balance registers work here as on the other camera? | same ID, same table; the exposure ones do | Camera: write each and look |
+| What does the sensor's contrast register (page 1, `0x12`) need to work, and which of its timing registers stop the pictures? | it keeps what is written and changes nothing ([sensors](camera/sensors.md)); three timing registers changed without harm | Camera: write each and look |
 | What do the error events of `DVP_PND` (`0xb00c`) mean each? | a mask | Camera: wrong clock, wrong size, one at a time |
 | How is the second JPEG peripheral driven? What do the JPEG overlays' registers take? | their registers' places; how it scales and where its tables are ([jpeg](soc/jpeg.md#second-jpeg-peripheral)) | Code, then camera: its start sequence, output looked at on the computer |
 | Which files does the JPEG decoder take: 4:4:4, greyscale, 4096 wide? | 4:2:0 and 4:2:2, up to 2048 x 1536, are what was given to it | Camera: a set of files, compared with a software decoder |
@@ -79,8 +78,8 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | How fast is the card on this camera, and does the change to high speed always work? | measured on others | Camera: read and write 10 MB on several cards |
 | Does a sector go to the card, or come from it, with bit 1 of `SD_CON` (`0x9880`) set? | the set-up leaves it set; every transfer seen came after something that cleared it ([sd](soc/sd.md#bit-1-of-0x9880-during-a-transfer)) | Camera, with a card that can be lost: after the set-up and the card's commands, read a sector, then write one, without clearing the bit; compare |
 | What does `SD_EVENT` (`0x9884`) of the card's controller read: the kind of reply last written, bits 4 and 5? | the BootROM writes it whole, never reads it ([sd](soc/sd.md#registers)); code that reads it, changes one bit and writes it back also works, so the kind of reply probably reads 0 | Camera: read it after a command and after a transfer is started |
-| Do the sound rates follow the CPU's clock on this camera as on the others, two thirds at 96 MHz? | measured on another camera at both clocks ([audio](soc/audio.md)) | Camera at 96 MHz: play a block of known length with code 6 and time it with timer 0 |
-| Do USB endpoints 5 and 6 work? What is the second controller? What are the bits of `USBPHY_CON` (`0x9840`)? | [usb](soc/usb.md) | Camera: a test descriptor; the ROM's code at `0x105c68` |
+| Do USB endpoints 5 and 6 carry packets? What is the second controller? What are the bits of `USBPHY_CON` (`0x9840`)? | [usb](soc/usb.md) | Camera: a test descriptor; the ROM's code at `0x105c68` |
+| What do the force registers (`0x81c0`, `0x8200`) do to an input? | nothing to an output ([gpio](soc/gpio.md)) | Camera: PA7 as an input; read it with each force set, beside each pull |
 | Does the flash key change what is **written**? | it changes what is read | Not on a camera's flash by accident: a changed command could erase. With a flash that can be lost only |
 | What are the peripheral at `0x8980`, the second SPI, the parallel output for? | registers | Code of other devices with this chip |
 

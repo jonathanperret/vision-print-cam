@@ -12,7 +12,7 @@ What the first one handles:
 | | |
 |---|---|
 | Format | baseline JPEG with 8 bits a sample; not progressive |
-| Colour sampling | decoding: 4:2:0 and 4:2:2 (M), others not tried; encoding: 4:2:0 (O) |
+| Colour sampling | decoding: 4:2:0 and 4:2:2 (M), others not tried; encoding: 4:2:0 (M) |
 | Quantizers (quantization tables) | 1 or 2 different ones in a file |
 | Picture in RAM | NV21 |
 | Sizes that work | encoding: 16 x 16 to 2048 x 1536; decoding: to the source's size or smaller (M). The true limits are unknown |
@@ -165,7 +165,7 @@ After the reset above, write the registers in this order:
 
 ### Enlarging while encoding
 
-The scaler comes before the encoder: a small picture in RAM gives a larger file, and the enlarged picture is never in RAM. As above, but for (F; O: 220 x 176 to seven sizes from 320 x 240 to 2048 x 1536; not tried on this camera):
+The scaler comes before the encoder: a small picture in RAM gives a larger file, and the enlarged picture is never in RAM. As above, but for (F M: 304 x 240 to 608 x 480):
 
 | Register | Value |
 |---|---|
@@ -174,7 +174,7 @@ The scaler comes before the encoder: a small picture in RAM gives a larger file,
 | `JPEG0_XSCALE` (`0xc07c`) | ((width in RAM << 16) + file's width − 1) / file's width |
 | `JPEG0_YSCALE` (`0xc080`) | the same with the heights |
 
-The lines in RAM are the width there, rounded up to 32 bytes, apart (O). **It does not reduce**: code that drives it never asks for a file smaller than the picture (F), and the one try gave spoilt blocks (O). The decoder is not known to enlarge: the
+The lines in RAM are the width there, rounded up to 32 bytes, apart (M). **It does not reduce**: code that drives it never asks for a file smaller than the picture (F), and 304 x 240 to 152 x 120 gave a file of that size with a garbled picture (M). The decoder is not known to enlarge: the
 original firmware encodes a picture larger, then decodes that file, to enlarge a picture in RAM (F).
 
 **Files larger than one job gives** (F; how it looks is not known). The original firmware cuts the picture in RAM into tiles, 2 across, or 4 when the file is to be more than 8000 pixels wide, so that no tile is wider than 4000; enlarges and encodes each with

@@ -156,13 +156,13 @@ Register `WDT_CON` (`0x880c`). If it is not fed in time the chip restarts. **It 
 | `0x50000` + n | starts it, or feeds it, with time n (0–7) | M |
 | `0x39` | resets the chip at once, **if the page fault that comes first finds a handler that keeps still** (below) | M |
 
-| n | 4 | 5 | 6 | 7 |
-|---|---|---|---|---|
-| Time, seconds | 0.46 | 1.82 | 7.31 | 29.1 |
+| n | 3 | 4 | 5 | 6 | 7 |
+|---|---|---|---|---|---|
+| Time, seconds | 0.112 | 0.449 | 1.80 | 7.19 | 28.7 |
 
-(O: measured on another camera; each step four times the one before. 0 to 3 are shorter, not timed.) The ROM uses 5 and writes `5001d`; the low bits beyond n are not understood, and `0x50005` feeds it as well (M).
+(M, by timer 0; each step four times the one before. 0 to 2 were not timed.) The ROM uses 5 and writes `5001d`; the low bits beyond n are not understood, and `0x50005` feeds it as well (M).
 
-Read: 2:0 the time n, bits 4 and 3 set while it runs: `0x18` + n. After `0x5500` it reads 0, after `0x50006` `1e`, after `5001d` `1d` (O). `1d` is also what a program started by the ROM's loader finds on this camera (M), the ROM having written `5001d`; the value after other writes was not read on this one.
+Read: 2:0 the time n, bits 4 and 3 set while it runs: `0x18` + n. After `0x5500` it reads 0, after `0x50006` `1e`, after `5001d` `1d` (M). `1d` is also what a program started by the ROM's loader finds (M), the ROM having written `5001d`.
 
 **Before the reset comes a page fault**, vector `0x30` (inferred, from what helps). With bit 14 of `CPU_SR` (`0x0018`) set, so that the vectors are in the on-chip RAM, and the word 0 (`l.j` to itself) at `0x30`, the camera
 was back on USB 1.9 s after `0x39`, every time (M). With the BootROM's handlers (bit 14 clear, as in a program started by the USB loader), or with what the bootstrap leaves at `0x30`, the same write took 2 to 5 s
@@ -173,13 +173,13 @@ longer, and once the camera hung until its reset button was pressed (M). So, bef
 It takes as given [the start-up of the examples](programs.md#the-start-up-of-the-examples): r0 = 0, a stack, its macros.
 
 ```
-    wr      WDT_CON, WDT_CON_FEED | 5 # feed it: 1.82 s more. In every loop that may last
-    wr      WDT_CON, WDT_CON_FEED | 7 # or give it 29.1 s
+    wr      WDT_CON, WDT_CON_FEED | 5 # feed it: 1.80 s more. In every loop that may last
+    wr      WDT_CON, WDT_CON_FEED | 7 # or give it 28.7 s
     wr      WDT_CON, WDT_CON_STOP   # or stop it
 #   wr      WDT_CON, WDT_CON_RESET  # this one resets the chip at once
 ```
 
-Run in an emulator of this camera only: after the third line a program that fed nothing ran on past 30 s; with the first line alone it was ended 1.82 s later, and the last line, alone, ended it at once. **Not run on a camera.**
+Run in an emulator of this camera only: after the third line a program that fed nothing ran on past 30 s; with the first line alone it was ended 1.80 s later, and the last line, alone, ended it at once. **Not run on a camera.**
 
 The watchdog goes on through a crash and through a long wait. It does not switch the camera off, and a program cannot tell afterwards that it was the cause.
 

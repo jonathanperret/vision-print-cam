@@ -23,11 +23,11 @@ Byte register n of the manual is at `0xa000` + 4 n; 16-bit ones are two bytes. T
 | `USB0_INTRTXE` (`0xa018`), `USB0_INTRRXE` (`0xa020`), `USB0_INTRUSBE` (`0xa02c`) | which events reach line 15 |
 | `USB0_RXCSRL` (`0xa058`) | 0 packet there, 2 overrun, 4 drop, 5 stall, 6 stall sent, 7 next is DATA0 |
 
-Endpoints 0 to 6 exist, each way (O).
+Endpoints 0 to 6 exist, each way (M: the packet size of 1 to 6 keeps what is written both ways, that of 7 reads 0; packets were not sent on 5 and 6).
 
 ## Packets
 
-**No DMA to the RAM**: packets are in a memory at `0x8000` that the CPU reads and writes in words (M); it ends at `0x8fff` (O). A layout that works (M):
+**No DMA to the RAM**: packets are in a memory at `0x8000` that the CPU reads and writes in words (M); it ends at `0x8fff` (M). A layout that works (M):
 
 | Addresses | Endpoint |
 |---|---|
@@ -135,7 +135,7 @@ The ROM also sets bit 8 of `USBPHY_CON` (`0x9840`) after step 7 when bit 0 of th
 
 ## Speed
 
-A loop that only sends was measured at 44 MB/s; what limits a program is the CPU's copy: 8 us for 512 bytes from the cache, much more from RAM (O).
+A loop that only sends was measured at 44 MB/s (O); what limits a program is the CPU's copy: 8 us for 512 bytes from the cache, 16 us from RAM (M).
 
 Three functions at once work: a disk on endpoint 1 (both ways), a webcam's pictures on endpoint 2 (bulk) and its sound on endpoint 4 (isochronous), in one configuration of five interfaces. Polled, with a Mac reading 2.0 MB/s from the disk (3.1 alone),
 640 x 480 pictures went on at 14 to 18 a second (16 to 20 without the disk), the bytes read all right (M).

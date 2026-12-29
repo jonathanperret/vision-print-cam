@@ -15,9 +15,9 @@ They are behind `CODEC_CMD` (`0x915c`): write number << 24, with bit 30 and the 
 | 10, 11, 12, 13, 14 | `a014`, `0x19814`, `0x19833`, `0x19833`, `0x33` | F, ? |
 | 15 | filter: `0x800000` + i << 18 + coefficient, i from 0 to 26; the 27 coefficients are below | F M |
 
-Rates, field 7:4 of register 0 (F): 0 48000, 1 44100, 2 32000, 4 24000, 5 22050, 6 16000, 8 12000, 9 11025, 10 8000. Those of 2, 6 and 10 were measured (O) with the CPU at 144 MHz.
+Rates, field 7:4 of register 0 (F): 0 48000, 1 44100, 2 32000, 4 24000, 5 22050, 6 16000, 8 12000, 9 11025, 10 8000. All nine measured (M) with the CPU at 144 MHz.
 
-**The rates follow the CPU's clock**: at 96 MHz, where a program started over USB runs, each code gives two thirds of its rate. Measured on another camera at 96 MHz (O): code 6 played about 10667 samples a second in place of 16000, and codes 8, 4 and 0 gave 8003, 16006 and 32012, so those three stand for 8, 16 and 32 kHz there. Rate = the table's x CPU clock / 144 MHz fits both clocks (I). At 192 MHz with `CLK_CON1` (`0x884c`) 27:24 = `f` in place of `b`, code 6 gave 16000 a second (M): the field divides twice the CPU's clock, by itself + 1. Not checked on this camera at 96 MHz.
+**The rates follow the CPU's clock**: at 96 MHz, where a program started over USB runs, each code gives two thirds of its rate. Measured there for all nine (M): code 6 gave 10670 samples a second in place of 16000, and codes 8, 4 and 0 gave 8002, 16006 and 32013, so those three stand for 8, 16 and 32 kHz. Rate = the table's x CPU clock / 144 MHz fits both clocks (M). At 192 MHz with `CLK_CON1` (`0x884c`) 27:24 = `f` in place of `b`, code 6 gave 16000 a second (M): the field divides twice the CPU's clock, by itself + 1.
 
 ## Start
 
@@ -147,7 +147,7 @@ Blocks of 16 to 32768 samples, a multiple of 16, on a multiple of 32 bytes, work
 
 ## Recording
 
-In `PWR_CON1` (`0x886c`) set `0x1000`, then `281f` (the cameras as sold set `2c1f`: its bit 10 is not the microphone's but [this camera's screen reset line](../camera/screen.md#set-up), which that puts high); `MIC_CON` (`0x9100`) = `0x174000` for 16 kHz, `0b4000` for 32 kHz (O: `5f4000` for 8 kHz), all three with the CPU at 144 MHz; at 96 MHz `0f4000`, `0x074000` and `1f4000` gave 16, 32 and 8 kHz on another camera (O); `MIC_04` (`0x9104`) = `007c0002`; `MIC_GAIN0` (`0x9110`) = `780a0005`; `MIC_GAIN1` (`0x9118`) = `0x55500000`; `MIC_STA` (`0x9114`) = `0x40000000`; `MIC_1C` (`0x911c`) = `0x40003000`; `MIC_20` (`0x9120`) = `0x01007800`; `MIC_GAIN1` = `5553330f`; bit 1 of `MIC_CON`.
+In `PWR_CON1` (`0x886c`) set `0x1000`, then `281f` (the cameras as sold set `2c1f`: its bit 10 is not the microphone's but [this camera's screen reset line](../camera/screen.md#set-up), which that puts high); `MIC_CON` (`0x9100`) = `0x174000` for 16 kHz, `0b4000` for 32 kHz and `5f4000` for 8 kHz, all three with the CPU at 144 MHz; at 96 MHz `0f4000`, `0x074000` and `1f4000` give 16, 32 and 8 kHz (M, all six); `MIC_04` (`0x9104`) = `007c0002`; `MIC_GAIN0` (`0x9110`) = `780a0005`; `MIC_GAIN1` (`0x9118`) = `0x55500000`; `MIC_STA` (`0x9114`) = `0x40000000`; `MIC_1C` (`0x911c`) = `0x40003000`; `MIC_20` (`0x9120`) = `0x01007800`; `MIC_GAIN1` = `5553330f`; bit 1 of `MIC_CON`.
 Give a block; set bit 31 of `MIC_STA`; wait for its bit 2, which says **the microphone is ready to start** (it says nothing of the block: nothing was recorded yet); acknowledge it, `MIC_STA` = `0x400`; bit 0 of `MIC_CON`; `MIC_STA` = `0x30000`.
 
 **Giving a block**: `MIC_ADR` (`0x9108`) = address, `MIC_LEN` (`0x910c`) = samples / 2 − 1; clear bit 3 of `MIC_CON` (`0x9100`), set bit 2, set bit 3.

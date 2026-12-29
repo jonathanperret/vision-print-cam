@@ -69,9 +69,9 @@ const FREE_PINS: [u32; 5] = [0xf030, 0xff9c, 0xe01f, 0, 0x73e1];
 /// What a read of registers 0 to 3 gives (measured on the camera), before the fault that follows.
 pub(crate) const NO_REGISTER: u32 = 0x6580_3200;
 
-/// Watchdog periods in microseconds by time (bits 2:0 of SPR 0x880c), timed over USB on another camera with this SoC
-/// (re/soc/watchdog-power.md), so a little long; the oscillator is approximate. 0: never timed, does not expire here.
-const WDT_US: [u64; 8] = [0, 0, 0, 0, 459_400, 1_816_600, 7_306_600, 29_103_000];
+/// Watchdog periods in microseconds by time (bits 2:0 of SPR 0x880c), timed on the camera by timer 0
+/// (rust-sdk/unchecked). 0: never timed, does not expire here.
+const WDT_US: [u64; 8] = [0, 0, 0, 112_400, 449_500, 1_796_800, 7_185_200, 28_740_900];
 
 /// One conversion, from the start to the result. Fitted to the camera's times (2026-12-25; dividers 71 and 127, which took the same): a reading by the
 /// driver 25.2 us, 13.9 of them its wait before the start.

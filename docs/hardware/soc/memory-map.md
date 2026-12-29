@@ -11,7 +11,7 @@ One address space of 32 bits for code and data. **The peripherals' registers are
 | `0x00064000`–`0x000648ff` | | tables of the second JPEG peripheral | F |
 | `0x00050800`–`0x00050dff` | 3 x 512 | gamma tables of the compositor (display layers) | F |
 | `0x00050000`–`0x000507ff` | 2 x 1024 | palettes of the two overlays, 256 words each: overlay 0 at `0x50000`, overlay 1 at `0x50400` ([display.md](display.md)) | M |
-| `0x00008000`–`0x00008fff` | 4 KiB | packets of the USB controller (M). `0x9000` and above reads 0 (O) | M, O |
+| `0x00008000`–`0x00008fff` | 4 KiB | packets of the USB controller. `0x9000` to `0x9fff` reads 0 | M |
 | `0x00000000`–`0x00004fff` | 20 KiB | **on-chip RAM** (SRAM), as fast as the cache, works without the PSRAM | M |
 
 The on-chip RAM ends at `0x4fff`: `0x5000` does not hold what is written, and no KB from `0x2000` repeats a lower one (M). Nothing above `0x4fff` is known to be used but the areas in the table.

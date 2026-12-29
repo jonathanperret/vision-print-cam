@@ -142,7 +142,7 @@ impl<H: Host> Emu<H> {
     fn compositor_unknown(&mut self, parts: u32) {
         let colours = self.sprv[0xc81c];
         let says = [
-            (parts & 0x80 == 0 && parts & 1 != 0, "without the scaler, bit 7 (scrambled rows on another camera): as with it"),
+            (parts & 0x80 == 0 && parts & 1 != 0, "without the scaler, bit 7 (scrambled rows on the camera): as with it"),
             (parts & 0x10 != 0, "the place in c860 on a background, bit 4: left out"),
             (parts & 0x1800 != 0, "bit 11 or 12 (light blue a little bluer on the camera): left out"),
             (parts & 0x2000 != 0 && self.sprv[0xc838] != 0x4000, "the colour adjustment, bit 13, with c838 other than the usual 4000: left out"),

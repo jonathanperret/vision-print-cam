@@ -88,13 +88,13 @@ known = "F, ?"
 [[type.register]]
 offset = 0x1c0
 name = "FORCEH"
-description = "Set: the pin is held high whatever the level says; cleared for a pin the program drives"
+description = "Cleared for a pin the program drives; set, it changes nothing for an output. Taken to force an input high"
 known = "F, I"
 
 [[type.register]]
 offset = 0x200
 name = "FORCEL"
-description = "Set: the pin is held low whatever the level says; cleared for a pin the program drives"
+description = "Cleared for a pin the program drives; set, it changes nothing for an output. Taken to force an input low"
 known = "F, I"
 
 [[type.register]]

@@ -292,7 +292,7 @@ impl<H: Host> Emu<H> {
             return None;
         }
         if w < sw || h < sh {
-            elog!(self, "JPEG encode: {}x{} to {}x{}: the encoder is not known to reduce", sw, sh, w, h);
+            elog!(self, "JPEG encode: {}x{} to {}x{}: the encoder does not reduce, the camera's file is garbled", sw, sh, w, h);
             return None;
         }
         let (across, down) = (self.sprv[0xc07c], self.sprv[0xc080]);

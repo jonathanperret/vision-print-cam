@@ -1310,7 +1310,7 @@ fn the_jpeg_encoder_enlarges_to_the_size_of_the_file() {
 #[test]
 fn the_jpeg_encoder_does_not_reduce_and_wrong_ratios_are_said() {
     let (e, file) = encoded((16, 16), (0x20000, 0x10000));
-    assert!(file.is_none() && said(&e, "not known to reduce"));
+    assert!(file.is_none() && said(&e, "does not reduce"));
     let (e, file) = encoded((64, 32), (0x10000, 0x10000));
     assert!(file.is_some() && said(&e, "are not those of the sizes"));
 }

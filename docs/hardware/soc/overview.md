@@ -19,7 +19,7 @@ CPU of that size could not do in time: scaling, JPEG, sending pictures to a scre
 | ADC | 10 bits, one converter for all channels | M · [adc.md](adc.md) |
 | Serial | one UART, two I2C, one SPI for the flash, a second SPI | F M |
 | Card | SD, 1 or 4 data lines | F M · [sd.md](sd.md) |
-| USB | 2.0 high speed device, 6 endpoints each way | M O · [usb.md](usb.md) |
+| USB | 2.0 high speed device, 6 endpoints each way | M · [usb.md](usb.md) |
 | Screen | 8-bit bus, compositor (display layers) with scaler and two overlays (OSD) | M F · [display.md](display.md) |
 | Sensor input | camera interface (DVP): parallel, 8 bits, with a scaler | M · [capture.md](capture.md) |
 | JPEG | one peripheral both ways, a second one that compresses the sensor's picture as it comes | M F · [jpeg.md](jpeg.md) |

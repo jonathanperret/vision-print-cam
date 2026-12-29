@@ -142,18 +142,18 @@ fd 00
 
 ## Registers of the sensor
 
-In pages chosen by register `fd`. The table leaves page 0 chosen (its last pair is `fd 00`); write `fd` before a register of another page. Meanings were found by trying, on another camera with the same ID (O); on this camera the ID, the table, the orientation and the exposure registers have run (M).
+In pages chosen by register `fd`. The table leaves page 0 chosen (its last pair is `fd 00`); write `fd` before a register of another page. The ID, the table, the orientation, the exposure, the gain, the brightness and the automatic white balance have been tried on this camera (M).
 
 | Page, register | Meaning |
 |---|---|
 | 0, `0x01` | ID |
 | 0, `0x03`, `0x04` | exposure in lines of 66.6 us, high byte first; keeps what is written only with the automatic off |
-| 0, `0x05`, `0x06` | extra lines in each picture, high byte first: slows the rate |
-| 0, `0x08`–`0x29` | timing; the table sets 17 of them, before the pictures start. **Writing any of them later, while pictures come, stops the pictures**, and putting the value back does not start them (O) |
+| 0, `0x05`, `0x06` | extra lines in each picture: slows the rate. Only the low byte, `0x06`, can be written: `0x05` reads 0 after 1 or 2 is written, and the rate stays (M) |
+| 0, `0x08`–`0x29` | timing; the table sets 17 of them, before the pictures start. While pictures come, `0x13`, `0x20` and `0x29` changed by one bit, and put back, did not stop them; `0x08` keeps `00` (M). The others were not tried |
 | 0, `0x31` | bits 0 and 1 mirror; this camera's values above |
 | 1, `0x02` | longest exposure of the automatic, in steps of 10 ms, 8 by the table. 3 or less gives 30 pictures a second, 4 25, 5 20, 8 12.4 |
-| 1, `0x04` | gain |
-| 1, `0x12` | contrast |
+| 1, `0x04` | gain, `f0` by the table; lower is darker (M) |
+| 1, `0x12` | contrast on another camera with this sensor (O). Here it keeps what is written, `0x00` to `a0`, and changed nothing in the picture, with the automatic exposure or without (M) |
 | 1, `0x18` | brightness, `0x40` by the table; **higher is darker** |
 | 1, `0x32` | bit 0 automatic exposure, bit 4 automatic white balance |
 | 1, `0x47`, `0x48`, `0x49` | colour effect: 0 for none |

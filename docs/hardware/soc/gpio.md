@@ -15,7 +15,7 @@ At the address + 0, 4, 8, `c`, `0x10` for A to E. Bit n is pin n. The table has 
 | `GPIOA_FEN` (`0x8100`) | peripheral | set for pins of a peripheral, cleared for the program's | F, role ? |
 | `GPIOA_140` (`0x8140`) | | cleared for the program's pins | F, ? |
 | `GPIOA_180` (`0x8180`) | | never seen written by code that runs | ? |
-| `GPIOA_FORCEH` (`0x81c0`), `GPIOA_FORCEL` (`0x8200`) | force high, force low | the pin is held so whatever the level register says; seen with an LED on another camera | O |
+| `GPIOA_FORCEH` (`0x81c0`), `GPIOA_FORCEL` (`0x8200`) | force high, force low | cleared for the program's pins. Set for an output (PA7, both ways), they change nothing: the level register decides (M). Their names are for what they are taken to do to an input, not tried | F M, ? |
 | `GPIOA_USE` (`0x8380`) | in use | set for the program's pins, and for the screen's and the I2C's; what it changes is not known (below) | F, role ? |
 
 The strength of the pulls and of the outputs is unknown.

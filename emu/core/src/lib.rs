@@ -925,7 +925,7 @@ mod watchdog_tests {
     }
     #[test]
     fn expires_after_the_measured_periods() {
-        for (control, period) in [(None, 1.8166), (Some(0x5_0004), 0.4594), (Some(0x5_001d), 1.8166), (Some(0x5_0006), 7.3066), (Some(0x5_0007), 29.103)] {
+        for (control, period) in [(None, 1.7968), (Some(0x5_0003), 0.1124), (Some(0x5_0004), 0.4495), (Some(0x5_001d), 1.7968), (Some(0x5_0006), 7.1852), (Some(0x5_0007), 28.7409)] {
             let at = spin(control, 40.0, period - 0.1, true).expect("expires");
             assert!((at - period).abs() < 0.003, "{control:x?}: {at}, expected {period}");
         }
@@ -933,7 +933,7 @@ mod watchdog_tests {
     #[test]
     fn stays_quiet_when_disabled_or_never_timed() {
         assert_eq!(spin(Some(0x5500), 10.0, 9.0, true), None);
-        assert_eq!(spin(Some(0x5_0003), 10.0, 9.0, true), None);
+        assert_eq!(spin(Some(0x5_0002), 10.0, 9.0, true), None);
         assert_eq!(spin(None, 10.0, 9.0, false), None);
     }
 }
