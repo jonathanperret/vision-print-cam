@@ -3,6 +3,7 @@
 //!
 //! No interrupts and no DMA: nothing moves unless the program's loop runs ([`crate::service::main`]) or waits ([`crate::time::delay_ms`]).
 //! A function that has to wait itself (for the card) may do so in `poll` and in the requests: the link does not enter it a second time.
+pub mod composite;
 mod core;
 pub mod debug;
 pub mod disk;

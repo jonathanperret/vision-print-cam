@@ -12,10 +12,10 @@
 //! the output is a quarter of the source) changes nothing.
 //!
 //! Encoding (re/soc/jpeg.md; stock 0x02032574..0x02032b24, the same writes): started by c000 bit 8 and then
-//! c0a4 = 800; c078 size, c020/c024 NV21 planes (pitch: width rounded up to 32), c010 output, c014 its end (low 28 bits),
+//! c0a4 = 800; c078 size in RAM, c00c size of the file's picture, no smaller, c07c/c080 their ratios, c020/c024 NV21 planes (pitch: width in RAM rounded up to 32), c010 output, c014 its end (low 28 bits),
 //! c01c the end of the file rounded up to eight bytes; on-chip memory 0x66000: two quantizers in zigzag order, +128 the code
 //! counts of DC0 DC1 AC0 AC1, +192 +220 +248 +426 their symbols, and at 66c00 66c20 66800 66a00 the codes by symbol,
-//! (length - 1) << 12 | low 12 bits. INVENTED: the layout of the headers it writes (the real one is only known to make a
+//! (length - 1) << 12 | low 12 bits. INVENTED: nearest-pixel enlarging (the chip filters), a failure when asked to reduce (the chip was seen to spoil blocks), the layout of the headers it writes (the real one is only known to make a
 //! complete baseline 4:2:0 JFIF file), that it takes no time, c040 bit 7 for an output that does not fit, and that c004,
 //! c030, c03c and the quality selector in c000 change nothing. The longer codes' upper bits are taken to be ones, as in
 //! the standard's tables.
@@ -279,26 +279,35 @@ impl<H: Host> Emu<H> {
         self.sprv[0xc040] |= status;
     }
     fn jpeg_encode_job(&mut self) -> Option<()> {
-        let size = self.sprv[0xc078];
-        let (w, h) = ((size >> 16) as usize, (size & 0xffff) as usize);
+        // (sw, sh) in RAM, (w, h) in the file
+        let pair = |v: u32| ((v >> 16) as usize, (v & 0xffff) as usize);
+        let ((sw, sh), (w, h)) = (pair(self.sprv[0xc078]), pair(self.sprv[0xc00c]));
         let (y_at, vu_at, out_at) = (self.sprv[0xc020], self.sprv[0xc024], self.sprv[0xc010]);
         let capacity = (self.sprv[0xc014] & 0x0fff_ffff).checked_sub(out_at & 0x0fff_ffff)?;
         if self.verbose > 0 {
-            elog!(self, "JPEG encode: {}x{} from {:08x}/{:08x} to {:08x}, at most {} bytes", w, h, y_at, vu_at, out_at, capacity);
+            elog!(self, "JPEG encode: {}x{} as {}x{} from {:08x}/{:08x} to {:08x}, at most {} bytes", sw, sh, w, h, y_at, vu_at, out_at, capacity);
         }
-        if w == 0 || h == 0 || w > 4096 || h > 4096 {
+        if sw < 2 || sh < 2 || w > 4096 || h > 4096 {
             elog!(self, "JPEG encode: size not understood");
             return None;
         }
-        let pitch = w.next_multiple_of(32);
+        if w < sw || h < sh {
+            elog!(self, "JPEG encode: {}x{} to {}x{}: the encoder is not known to reduce", sw, sh, w, h);
+            return None;
+        }
+        let (across, down) = (self.sprv[0xc07c], self.sprv[0xc080]);
+        if (across, down) != (((sw << 16).div_ceil(w)) as u32, ((sh << 16).div_ceil(h)) as u32) {
+            elog!(self, "JPEG encode: the ratios {:x} and {:x} are not those of the sizes, {}x{} to {}x{}; the sizes are used", across, down, sw, sh, w, h);
+        }
+        let pitch = sw.next_multiple_of(32);
         let t = self.mem(0x0006_6000, 0x1000)?.to_vec();
         self.dma_aligned("the JPEG encoder's plane of brightness", 0xc020, y_at, 32);
         self.dma_aligned("the JPEG encoder's plane of colour", 0xc024, vu_at, 32);
         self.dma_aligned("the JPEG encoder's output", 0xc010, out_at, 32);
-        self.dma_reads("JPEG encoder", y_at, (pitch * h) as u32);
-        self.dma_reads("JPEG encoder", vu_at, (pitch * (h / 2)) as u32);
-        let luma = self.mem(y_at, (pitch * h) as u32)?.to_vec();
-        let vu = self.mem(vu_at, (pitch * (h / 2)) as u32)?.to_vec();
+        self.dma_reads("JPEG encoder", y_at, (pitch * sh) as u32);
+        self.dma_reads("JPEG encoder", vu_at, (pitch * (sh / 2)) as u32);
+        let luma = self.mem(y_at, (pitch * sh) as u32)?.to_vec();
+        let vu = self.mem(vu_at, (pitch * (sh / 2)) as u32)?.to_vec();
         let mut out = Out { data: alloc::vec![0xff, 0xd8], hold: 0, held: 0 };
         out.segment(0xe0, b"JFIF\0\x01\x01\0\0\x01\0\x01\0\0");
         for n in 0..2 {
@@ -328,10 +337,11 @@ impl<H: Host> Emu<H> {
                         let (x, y) = (i % 8, i / 8);
                         if component == 0 {
                             let (x, y) = (mx * 16 + block % 2 * 8 + x, my * 16 + block / 2 * 8 + y);
-                            luma[y.min(h - 1) * pitch + x.min(w - 1)]
+                            luma[y.min(h - 1) * sh / h * pitch + x.min(w - 1) * sw / w]
                         } else {
                             let (x, y) = (mx * 8 + x, my * 8 + y);
-                            let cr_first = y.min(h / 2 - 1) * pitch + 2 * x.min(w / 2 - 1);
+                            let (cw, ch) = (w / 2, h / 2);
+                            let cr_first = y.min(ch - 1) * (sh / 2) / ch * pitch + 2 * (x.min(cw - 1) * (sw / 2) / cw);
                             vu[cr_first + if component == 1 { 1 } else { 0 }]
                         }
                     });

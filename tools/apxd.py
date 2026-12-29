@@ -33,7 +33,7 @@ from apxtool.errors import ApxError, TransferError
 DISK_PRODUCT = 'JT5295 SDK Mass Storage'
 CAMERA_PRODUCT = 'JT5295 SDK Camera'
 # where there is no debug link: the camera as a disk (3318; 3319, the loader's, in builds with the C SDK), and as a webcam
-CONTROL_LINKS = ((0x3318, DISK_PRODUCT), (0x3319, DISK_PRODUCT), (0x3317, CAMERA_PRODUCT))
+CONTROL_LINKS = ((0x3318, DISK_PRODUCT), (0x3319, DISK_PRODUCT), (0x3317, CAMERA_PRODUCT), (0x3316, 'JT5295 SDK Camera and Disk'))
 VENDOR_REQUEST = 0xa0
 
 

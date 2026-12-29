@@ -115,8 +115,14 @@ enum Side {
     Rust,
     Python,
 }
+/// The main checkout, which has the `.venv`, from any of its worktrees.
+fn main_folder() -> PathBuf {
+    let git = Command::new("git").args(["-C", HERE, "rev-parse", "--path-format=absolute", "--git-common-dir"]).output().unwrap();
+    assert!(git.status.success(), "{}", String::from_utf8_lossy(&git.stderr));
+    Path::new(String::from_utf8(git.stdout).unwrap().trim()).parent().unwrap().into()
+}
 fn python(camera: &Shared, folder: &Path, tool: &str, args: &[String]) -> Child {
-    let main = PathBuf::from(std::env::var("VPC_MAIN").unwrap_or(format!("{HERE}/../../../vision-print-cam")));
+    let main = std::env::var("VPC_MAIN").map_or_else(|_| main_folder(), PathBuf::from);
     let link = folder.join("cam");
     if !link.exists() {
         camera.serve(&link);

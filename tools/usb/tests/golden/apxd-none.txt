@@ -7,4 +7,5 @@ open
 control_in 128 6 768 0 254 bytes, 1000 ms
 control_in 128 6 770 1033 254 bytes, 1000 ms
 list
-exit 1, 9 calls, sha256 a4402248405378742107250ec0a5af0de5561df7b2d347eb36d75b16eee70791
+list
+exit 1, 10 calls, sha256 c28a768bd7f69dc60f083e701610101fb1a2006dea5e4294d88f44ae947b22dc

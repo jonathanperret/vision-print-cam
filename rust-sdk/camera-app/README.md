@@ -5,11 +5,12 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the flash, the
 
 | Where | Keys |
 |---|---|
-| Menu | UP, DOWN choose; SHUTTER opens. Photo, Video, Play back, Applications, Clock, Settings, Computer; the last can be chosen with a computer on USB: it leads to the card as a disk and the webcam |
+| Menu | UP, DOWN choose; SHUTTER opens. Photo, Video, Play back, Applications, Clock, Settings, Computer; the last can be chosen with a computer on USB: it leads to the card as a disk the computer can write, and to the webcam |
 | Clock | SHUTTER sets the alarm (in it: UP, DOWN the value, SHUTTER the next one, BACK or M saves); M the date and time; BACK menu |
 | Ringing | SHUTTER stops; UP, DOWN, BACK, M, PRINT: again in 9 minutes |
 | Applications | UP, DOWN choose a program; SHUTTER starts it; BACK or M menu |
-| Webcam | M the other lens; BACK menu |
+| Webcam | M the other lens; UP, DOWN zoom (hold for more), for the computer too; BACK menu |
+| USB disk | ejecting the disk on the computer ends it; BACK takes the card back at once |
 | Printing | BACK or POWER stops the print (the paper is still fed out) |
 | Video | SHUTTER start and stop (BACK stops too); M the other lens; UP, DOWN zoom (hold for more), while filming too; POWER the torch, while filming too; BACK menu |
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens (when released), held 0.7 s HDR on or off; UP, DOWN zoom (hold for more); POWER the torch; BACK menu |
@@ -38,7 +39,7 @@ shots, the shutter's sound when they are done, "Please wait" for the merge, abou
 760 KB of the heap, so the queue's memory is given back for that time (`Store::without_queue`): an HDR photo waits until those before it are written.
 
 **Video** films 640 x 480 with sound into `/VIDEO/MOVnnnnn.AVI` (`apx::avi`, `apx::mic`); while it records, the program does
-nothing else. The zoom, 1.0 to 4.0, is the sensor input's own (`Camera::set_video_zoom`), as the stock firmware does it: it costs no time. It starts at 1.0 each time the page opens. The exposure is automatic, 60 ms at most but in the dark. With "loop recording" at 1, 5 or 10 minutes the film
+nothing else. The zoom, 1.0 to 4.0, is the sensor input's own (`Camera::set_video_zoom`), as the stock firmware does it: it costs no time. It starts at 1.0 each time the page opens. Its reticle is the Photo page's (`src/zoom.rs`), on the screen only, not in the film. The exposure is automatic, 60 ms at most but in the dark. With "loop recording" at 1, 5 or 10 minutes the film
 goes on in pieces, and when the card is full the oldest film is deleted.
 
 **The torch** (`src/torch.rs`) is the stock firmware's: a short press of POWER, acting when it is released, on the Photo and Video pages; a lightning mark shows while it is lit. It stays lit
@@ -51,9 +52,17 @@ and held they run through it, silently, faster and faster), M deletes after aski
 recording cut off at its start) is shown as empty, a file that is no film as unreadable; "card error" is for a card that does not
 answer. A recording that ends before its first picture leaves no file.
 
-**Webcam** is `apx::webcam`, the camera and microphone for the computer, with the live picture on the screen too and a red dot
-while pictures arrive there. It borrows the photo queue's memory (written out first). Leaving the page, or unplugging, goes back
-to the menu.
+**Webcam** is `apx::webcam`, the camera and microphone for the computer, with the same zoom, with the live picture on the screen too and a red dot
+while pictures arrive there. It borrows the photo queue's memory (written out first).
+
+**On a computer's USB port** the camera is a webcam with a microphone and a disk of the card at once (`apx::livedisk`, `1908:3316`), whatever the page. The disk is read-only, but on the USB disk page.
+When a program on the computer opens the camera, the Webcam page opens by itself, and closes 3 s after nobody looks any more, back to the page before; a print, a film or a ringing alarm is finished first, and the computer
+waits for its pictures. Chosen in the menu, the page stays until BACK or the cable is out. The sensor is off as long as nobody looks.
+
+**USB disk** lends the card to the computer, which can then write it. The webcam works there too: the page then has a small mark, and the pictures are not on the screen. The card's writes are done in the program's loop, not in the USB driver, so that
+the pictures go on meanwhile (`livedisk::serve`). For it the camera leaves the bus and joins it again, writable, so that macOS says when the disk is ejected (it never does for
+one that was read-only before). An eject ends the page: the card is the camera's again, and somebody who is looking goes on seeing the pictures, on the Webcam page. BACK without an eject takes the card
+back at once: the camera leaves the bus once more, which ends the video too, and what the computer had not written yet is lost.
 
 **The log** has the time since the start on each line, and is also kept on the card, `/CAMERA.LOG`, so that it can be read
 on a computer after the fact: what is new is added a few seconds after the last key, after a print that failed, and before
@@ -139,7 +148,7 @@ out. Emulator only: from the RAM, and from a flash image through a restart.
   when the job is heading past 18.5 s. Pulses and their lengths are unchanged. The screen driver therefore writes, on its own
   pins only, while the head's supply is on. There is no live picture while printing: a frame's conversion costs most of a
   line's 28 ms, and the sensors' I2C is on the head's clock and data pins.
-- **Not tried on the camera**: formatting a card, the page "Calibrate keys", this program's webcam page, setting the clock.
+- **Not tried on the camera**: formatting a card, the page "Calibrate keys", setting the clock.
 - **Saving** while the sensors capture has not been tried on the camera.
 - **Battery**: plugged in, only the plug's mark shows: the reading then was 4802 mV on the camera, more than a lithium cell
   holds, and is not understood yet. The reading follows what is known of a sister board; the levels are stock's. Which bit says that power comes

@@ -9,12 +9,13 @@ use crate::store::{self, Store};
 use crate::torch::Torch;
 use crate::ui::{self, Icon, Style};
 use crate::webcam;
+use crate::zoom::{self, Marks};
 use alloc::{format, vec};
 use apx::{
-    Board, Key,
+    Board, Frame, Key,
     avi::{AviError, Recorder, Settings as Film, Status},
     Repeat,
-    camera::{Camera, PHOTO_HEIGHT, PHOTO_WIDTH, State, ZOOM_MAX},
+    camera::{Camera, PHOTO_HEIGHT, PHOTO_WIDTH, State},
     card::{Card, CardError},
     display::LABEL_ROWS,
     keyicon::{Icon as KeyIcon, IconSize},
@@ -30,11 +31,10 @@ const RATE: u32 = 16_000;
 const QUALITY: u8 = 60;
 /// The longest exposure of a film, in steps of 10 ms: what moves is less blurred than with the sensor's 80 ms. It grows in the dark.
 const LONGEST: u8 = 6;
-/// Between steps of the zoom while UP or DOWN is held.
-pub const ZOOM_PACE_MS: u32 = 80;
 
 pub struct Video {
     mic: Mic,
+    pub marks: Marks,
     message: Option<(&'static str, Instant)>,
 }
 
@@ -47,13 +47,13 @@ pub enum End {
 
 impl Video {
     pub fn new() -> Video {
-        Video { mic: Mic::take().unwrap(), message: None }
+        Video { mic: Mic::take().unwrap(), marks: Marks::new(), message: None }
     }
-    pub fn webcam(&mut self, board: &mut Board, s: &Settings, store: &mut Store, photography: &mut Photography) -> webcam::End {
-        webcam::run(board, s, store, photography, &mut self.mic)
+    pub fn webcam(&mut self, board: &mut Board, s: &Settings, store: &mut Store, photography: &mut Photography, why: webcam::Why) -> webcam::End {
+        webcam::run(board, s, store, photography, &mut self.mic, why)
     }
     pub fn open(&mut self, camera: &mut Camera) {
-        self.message = None;
+        (self.message, self.marks) = (None, Marks::new());
         camera.set_video_zoom(10);
         camera.set_longest_exposure(Some(LONGEST));
     }
@@ -61,16 +61,6 @@ impl Video {
         camera.set_video_zoom(10);
         camera.set_longest_exposure(None);
     }
-    /// UP and DOWN: a tenth more or less.
-    pub fn zoom(up: bool, camera: &mut Camera) {
-        let now = camera.video_zoom();
-        let to = if up { now + 1 } else { now - 1 }.clamp(10, ZOOM_MAX);
-        if to != now {
-            camera.set_video_zoom(to);
-            println!("camera: film zoom {}.{}", to / 10, to % 10);
-        }
-    }
-
     /// The band at the bottom: the key that starts or stops, the time, the zoom.
     fn label(&self, board: &mut Board, camera: &Camera, lit: bool, seconds: Option<u32>) {
         let frame = &mut board.frame;
@@ -86,9 +76,8 @@ impl Video {
         if camera.lens() == apx::camera::Lens::Selfie {
             ui::icon(frame, Icon::Face, 298, 5, 1, Style::Text);
         }
-        let zoom = camera.video_zoom();
-        if self.message.is_none() && zoom > 10 {
-            ui::text(frame, &SMALL, &format!("{}.{}x", zoom / 10, zoom % 10), 146, 4, Style::Title);
+        if self.message.is_none() {
+            draw_zoom(frame, camera);
         }
         if let Some((text, _)) = self.message {
             ui::text(frame, &SMALL, text, 290 - ui::width(&SMALL, text), 4, Style::Bad);
@@ -96,7 +85,7 @@ impl Video {
     }
 
     /// The next live picture, if one has come.
-    pub fn preview(&mut self, board: &mut Board, camera: &mut Camera, lit: bool) {
+    pub fn preview(&mut self, board: &mut Board, camera: &mut Camera, lit: bool, held: bool) {
         if self.message.is_some_and(|m| m.1.ms_since() > 2500) {
             self.message = None;
         }
@@ -104,7 +93,7 @@ impl Video {
         if got {
             self.label(board, camera, lit, None);
             if let Some(latest) = camera.latest() {
-                board.display.present_latest(&latest, false, Some(&board.frame));
+                board.display.present_latest_with(&latest, false, Some(&board.frame), |p| self.marks.show(p, camera.video_zoom(), held));
             }
         }
     }
@@ -182,15 +171,15 @@ impl Video {
                     torch.event(&e);
                     match e.key {
                         Key::Shutter | Key::Back if e.pressed => stop = true,
-                        Key::Up | Key::Down if e.pressed => Video::zoom(e.key == Key::Up, camera),
+                        Key::Up | Key::Down if e.pressed => self.marks.video(e.key == Key::Up, camera),
                         _ => {}
                     }
                 }
                 if board.quit_asked() {
                     (stop, off) = (true, true);
                 }
-                if let Some(key) = repeat.poll(|_| ZOOM_PACE_MS) {
-                    Video::zoom(key == Key::Up, camera);
+                if let Some(key) = repeat.poll(|_| zoom::PACE_MS) {
+                    self.marks.video(key == Key::Up, camera);
                 }
                 if let Some(frame) = camera.poll_video() {
                     longest = last.map_or(0, |t| t.ms_since()).max(longest);
@@ -204,7 +193,7 @@ impl Video {
                     self.label(board, camera, torch.lit, Some(from.ms_since() / 1000));
                 }
                 if let Some(latest) = camera.latest() {
-                    board.display.present_latest(&latest, true, Some(&board.frame));
+                    board.display.present_latest_with(&latest, true, Some(&board.frame), |p| self.marks.show(p, camera.video_zoom(), repeat.held()));
                 }
                 let n = self.mic.read(&mut samples);
                 match recorder.audio(&samples[..n]) {
@@ -251,6 +240,14 @@ impl Video {
             }
         }
         End::Stopped
+    }
+}
+
+/// The zoom in the band at the bottom, if there is one.
+pub fn draw_zoom(frame: &mut Frame, camera: &Camera) {
+    let zoom = camera.video_zoom();
+    if zoom > 10 {
+        ui::text(frame, &SMALL, &format!("{}.{}x", zoom / 10, zoom % 10), 146, 4, Style::Title);
     }
 }
 

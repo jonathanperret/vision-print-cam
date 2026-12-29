@@ -1227,3 +1227,90 @@ fn interrupts_and_exceptions_go_to_the_base_of_spr_50_plus_the_vector() {
     assert_eq!((e.r[7], e.r[8]), (0, 0));
     assert!(said(&e, "interrupt for vector 50, base 02008000 (SPR CPU_VBASE (0050)): the slot at 02008050 holds no code"), "{:?}", e.host.log);
 }
+
+/// Two halves of brightness, 32 x 16, encoded to `to`; the size in the file's header, and the file decoded again.
+fn encoded(to: (u32, u32), ratios: (u32, u32)) -> (Emu<Heard>, Option<(u32, u32, Vec<u8>)>) {
+    const TABLES: u32 = 0x66000;
+    let (luma, vu, out, back) = (0x0210_0000u32, 0x0210_1000u32, 0x0212_0000u32, 0x0218_0000u32);
+    let mut e = launched();
+    e.spr_write(0x8840, e.sprv[0x8840] & !(1 << 31));
+    e.spr_write(0x8880, e.sprv[0x8880] | 4);
+    for y in 0..16 {
+        for x in 0..32 {
+            e.mem_mut(luma + y * 32 + x, 1).unwrap()[0] = if x < 16 { 40 } else { 200 };
+        }
+    }
+    e.mem_mut(vu, 256).unwrap().fill(128);
+    // quantizers of 1; DC sizes 0 to 11 on 4 bits; AC: end of block and a run of 0 with sizes 1 to 10, on 4 bits
+    e.mem_mut(TABLES, 128).unwrap().fill(1);
+    for n in 0..4u32 {
+        let symbols = if n < 2 { 12u32 } else { 11 };
+        e.mem_mut(TABLES + 128 + 16 * n + 3, 1).unwrap()[0] = symbols as u8;
+        for s in 0..symbols {
+            e.mem_mut(TABLES + [192, 220, 248, 426][n as usize] + s, 1).unwrap()[0] = s as u8;
+            let entry = (3u16 << 12 | s as u16).to_le_bytes();
+            e.mem_mut([0x66c00, 0x66c20, 0x66800, 0x66a00][n as usize] + 2 * s, 2).unwrap().copy_from_slice(&entry);
+        }
+    }
+    for (register, value) in [
+        (0xc000, 0x0440_ec01), (0xc00c, to.0 << 16 | to.1), (0xc078, 32 << 16 | 16), (0xc07c, ratios.0), (0xc080, ratios.1), (0xc010, out),
+        (0xc014, (out + 0x20000) | 0x3000_0000), (0xc020, luma), (0xc024, vu), (0xc000, 0x0440_ed01), (0xc0a4, 8), (0xc0a4, 800),
+    ] {
+        e.spr_write(register, value);
+    }
+    if e.sprv[0xc040] & 0x40 == 0 {
+        return (e, None);
+    }
+    let file = e.mem(out, e.sprv[0xc01c] - out).unwrap().to_vec();
+    let find = |marker: u8| file.windows(2).position(|p| p == [0xff, marker]).unwrap();
+    let (frame, scan) = (find(0xc0), find(0xda));
+    let size = |at: usize| u16::from_be_bytes([file[at], file[at + 1]]) as u32;
+    let (w, h) = (size(frame + 7), size(frame + 5));
+    // the decoder's tables, for the same codes
+    let t = 0x66400;
+    e.mem_mut(t, 796).unwrap().fill(0);
+    e.mem_mut(t, 128).unwrap().fill(1);
+    for j in 0..4u32 {
+        let count = if j < 2 { 12u32 } else { 11 };
+        let mut code = 0u32;
+        for k in 0..16 {
+            e.mem_mut(t + 256 + 32 * j + 2 * k, 2).unwrap().copy_from_slice(&(code as u16).to_le_bytes());
+            e.mem_mut(t + 384 + 16 * j + k, 1).unwrap()[0] = if k > 3 { count as u8 } else { 0 };
+            code = (code + if k == 3 { count } else { 0 }) * 2;
+        }
+        for s in 0..count {
+            e.mem_mut(t + [448, 460, 472, 634][j as usize] + s, 1).unwrap()[0] = s as u8;
+        }
+    }
+    let data = out + scan as u32 + 14;
+    let pitch = w.next_multiple_of(32);
+    for (register, value) in [
+        (0xc000, 0), (0xc0b0, 0xffff_ffff), (0xc000, 0x6000_0023), (0xc00c, w << 16 | h), (0xc010, back), (0xc014, back + pitch * h), (0xc020, data & !3),
+        (0xc02c, (data & 3) * 8), (0xc034, 0), (0xc04c, 0x349d_2412), (0xc078, w << 16 | h), (0xc0c0, w << 16 | pitch), (0xc000, 0x6000_0063),
+    ] {
+        e.spr_write(register, value);
+    }
+    assert!(e.sprv[0xc040] & 0x40 != 0, "{:?}", e.host.log);
+    let picture = (0..w * h).map(|i| e.mem(back + i / w * pitch + i % w, 1).unwrap()[0]).collect();
+    (e, Some((w, h, picture)))
+}
+#[test]
+fn the_jpeg_encoder_enlarges_to_the_size_of_the_file() {
+    for (to, ratios) in [((32, 16), (0x10000, 0x10000)), ((96, 64), (0x5556, 0x4000))] {
+        let (e, file) = encoded(to, ratios);
+        let (w, h, picture) = file.expect("a file");
+        assert_eq!((w, h), to);
+        for (i, &p) in picture.iter().enumerate() {
+            let wanted = if (i as u32 % w) < w / 2 { 40 } else { 200 };
+            assert!((p as i32 - wanted).abs() <= 3, "{to:?}: pixel {i}: {p}, not {wanted}");
+        }
+        assert!(!said(&e, "are not those of the sizes"));
+    }
+}
+#[test]
+fn the_jpeg_encoder_does_not_reduce_and_wrong_ratios_are_said() {
+    let (e, file) = encoded((16, 16), (0x20000, 0x10000));
+    assert!(file.is_none() && said(&e, "not known to reduce"));
+    let (e, file) = encoded((64, 32), (0x10000, 0x10000));
+    assert!(file.is_some() && said(&e, "are not those of the sizes"));
+}

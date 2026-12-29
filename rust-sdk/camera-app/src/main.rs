@@ -9,7 +9,8 @@
 //!   Settings   UP, DOWN choose; SHUTTER opens and confirms; BACK or M goes back
 //!   USB disk   (in the menu while a computer is connected) BACK, or ejecting on the computer, ends it
 //!              A computer can ask for this page (tools/camput.py); the card then comes back by itself after 90 s without traffic
-//!   Webcam     (likewise) M the other lens; BACK, or unplugging, ends it
+//!   Webcam     (likewise) M the other lens, UP, DOWN zoom; BACK, or unplugging, ends it. It opens by itself on any page, but not while
+//!              filming, printing or ringing, when a program on the computer opens the camera, and goes back there when that is over
 //!   anywhere   POWER held 1 s (the picture closes into the eye of a face): back to the camera application if it started the program, else off (in a program started from
 //!              Applications, POWER held comes back here)
 #![no_std]
@@ -42,6 +43,7 @@ mod ui;
 mod usb;
 mod video;
 mod webcam;
+mod zoom;
 
 use alloc::vec::Vec;
 use apx::{
@@ -87,8 +89,10 @@ struct App {
     clock: horloge::Horloge,
     /// The card on the computer.
     disk: Option<usb::Disk>,
-    /// The computer asked for it: its traffic so far, and since when there has been none.
-    lent: Option<(u32, Instant)>,
+    /// How many times the computer had asked for the camera's video when that was last seen to.
+    opened: u32,
+    /// The page to go back to from the webcam's, when the computer opened that.
+    before: Option<Page>,
     /// Whether a computer is on the cable: the menu then has an entry for it.
     computer: bool,
     page: Page,
@@ -127,9 +131,6 @@ fn step(next: &str) {
 /// How long a computer, or PRINT, has to call off `APPS/autostart.elf`; and how long a computer has to be there at all.
 const CALL_OFF_MS: u32 = 1000;
 const COMPUTER_MS: u32 = 700;
-
-/// A card lent on the computer's asking comes back after this long without a block read or written.
-const LENT_IDLE_MS: u32 = 90_000;
 
 /// When the camera is switched on, as the menu opens out of the eye.
 /// The starter plays it earlier if it finds the settings in the flash.
@@ -180,7 +181,8 @@ impl App {
             apps: apps::Apps::new(origin),
             clock: Default::default(),
             disk: None,
-            lent: None,
+            opened: 0,
+            before: None,
             computer: false,
             page: Page::Menu,
             // the return from a program started on the Applications page: its tile is chosen
@@ -215,7 +217,7 @@ impl App {
     fn open_to_computer(&mut self) {
         if !livedisk::running() {
             step("the disk");
-            livedisk::start();
+            livedisk::start(true);
         }
         usblink::offer_handover();
     }
@@ -317,11 +319,7 @@ impl App {
             Page::Computer => self.other = 0,
             Page::Play => self.playback.open(&self.settings, &mut self.store),
             Page::Usb => match { self.store.save_log(); self.store.take() }.and_then(|card| {
-                // the page first: leaving the bus and joining it again takes a while
-                usb::page(&mut self.board.frame, self.settings.lang, false);
-                self.board.display.present(&self.board.frame);
-                // this page's disk is another one, which the computer may write
-                livedisk::stop();
+                // the computer sees the camera go and come back, with a card it may write
                 usb::Disk::start(card)
             }) {
                 Ok(disk) => {
@@ -332,28 +330,52 @@ impl App {
                     println!("camera: usb disk: {e:?}");
                     self.page = Page::Menu;
                     usblink::card_given(false);
-                    livedisk::start();
                 }
             },
             Page::Webcam => {
                 self.photography.open_whole(&mut self.board, &self.settings);
-                // the webcam is another device to the computer: the disk goes and comes back after
-                livedisk::stop();
+                let before = self.before.take();
                 usblink::busy_with(Some(Handover::Webcam));
-                let end = self.video.webcam(&mut self.board, &self.settings, &mut self.store, &mut self.photography);
+                let why = if before.is_some() { webcam::Why::Asked } else { webcam::Why::Chosen };
+                let end = self.video.webcam(&mut self.board, &self.settings, &mut self.store, &mut self.photography, why);
                 usblink::busy_with(None);
-                // (before turning off too: a computer keeps the card then)
-                livedisk::start();
-                if let webcam::End::Off = end {
-                    self.off(true);
-                }
-                self.repeat = Repeat::new();
-                self.used = Instant::now();
-                self.photography.close();
-                self.go(Page::Menu);
+                self.after_webcam(&end);
+                self.go(before.unwrap_or(Page::Menu));
             }
             Page::Menu => {}
         }
+    }
+
+    /// A program on the computer has opened the camera: it gets pictures and sound, on the webcam's page or beside its card.
+    fn stream(&mut self) {
+        println!("camera: the computer opens the camera");
+        if self.dark {
+            self.sleep(false);
+        }
+        let Some(disk) = &mut self.disk else {
+            self.before = Some(self.page);
+            return self.go(Page::Webcam);
+        };
+        let end = self.video.webcam(&mut self.board, &self.settings, &mut self.store, &mut self.photography, webcam::Why::Beside(disk));
+        self.after_webcam(&end);
+        self.stale = true;
+        // the card is back: a computer that looks goes on doing so, on the webcam's page; unless it had not ejected the card, and then
+        // it has seen the camera leave
+        if let webcam::End::Left | webcam::End::CardBack = end {
+            self.leave_disk();
+            if apx::computer_connected() {
+                self.stream();
+            }
+        }
+    }
+    fn after_webcam(&mut self, end: &webcam::End) {
+        if let webcam::End::Off = end {
+            self.off(true);
+        }
+        self.opened = apx::webcam::opened();
+        self.repeat = Repeat::new();
+        self.used = Instant::now();
+        self.photography.close();
     }
 
     /// Gives the card back: the computer may have changed the settings file and the photos.
@@ -363,9 +385,7 @@ impl App {
                 Ok(card) => self.store.give(card),
                 Err(e) => println!("camera: card after the usb disk: {e:?}"),
             }
-            self.lent = None;
             usblink::card_given(false);
-            livedisk::start();
             if let Some(found) = self.store.reread() {
                 self.settings = found;
                 self.apply_volume();
@@ -384,8 +404,8 @@ impl App {
         if self.page != Page::Usb {
             self.go(Page::Usb);
         }
-        match &self.disk {
-            Some(disk) => self.lent = Some((disk.traffic(), Instant::now())),
+        match &mut self.disk {
+            Some(disk) => disk.asked(),
             None => usblink::card_given(false),
         }
     }
@@ -444,7 +464,7 @@ impl App {
                 }
                 Key::M => self.photography.other_lens(&mut self.board, &self.settings, false, true),
                 Key::Back => self.go(Page::Menu),
-                Key::Up | Key::Down => Video::zoom(key == Key::Up, self.photography.camera()),
+                Key::Up | Key::Down => self.video.marks.video(key == Key::Up, self.photography.camera()),
                 _ => {}
             },
             Page::Play => {
@@ -586,7 +606,7 @@ impl App {
         self.store.release();
         self.apps.start(&mut self.board, self.settings.lang.text());
         self.look_for_card();
-        livedisk::start();
+        livedisk::start(true);
         self.repeat = Repeat::new();
     }
 
@@ -675,7 +695,14 @@ impl App {
         if usblink::handover_asked() {
             self.lend();
         }
-        // the computer's reads of the card; short turns while a live picture runs
+        if apx::webcam::opened() != self.opened && !self.clock.ringing() {
+            self.opened = apx::webcam::opened();
+            // (unless it was closed again meanwhile, during a print say)
+            if apx::webcam::watched() {
+                self.stream();
+            }
+        }
+        // what the computer reads and writes on the card; short turns while a live picture runs
         let turn = if self.page == Page::Photo { livedisk::TURN } else { 4 * livedisk::TURN };
         // new and deleted files are shown to the computer on the menu, once all are written
         livedisk::serve(turn, self.store.saving(), self.page == Page::Menu);
@@ -731,7 +758,7 @@ impl App {
         // zoom in small steps; lists and fields slower at first, then fast (the year and the minutes are long ways)
         let page = self.page;
         let pace = move |n| match page {
-            Page::Photo | Page::Video => video::ZOOM_PACE_MS,
+            Page::Photo | Page::Video => zoom::PACE_MS,
             _ if n < 8 => 160,
             _ => 60,
         };
@@ -753,7 +780,7 @@ impl App {
         // ticks wrap after 36 hours, far past the longest wait here
         let idle = self.used.ticks_since() / apx::time::TICK_HZ;
         // never while a computer is connected, or while an alarm is to ring (the screen may go dark)
-        // (two seconds of grace: the bus is left and joined again around the USB disk, which looks after the cable itself)
+        // (two seconds of grace: the bus is left and joined again around the USB disk, and after a program that could not be started)
         let computer = apx::computer_connected() || self.disk.is_some() || (self.computer && self.plugged.ms_since() < 2000);
         if computer != self.computer {
             self.computer = computer;
@@ -792,17 +819,7 @@ impl App {
         if let Some(disk) = &mut self.disk {
             let (changed, over) = disk.poll();
             self.stale |= changed;
-            let idle = self.lent.as_mut().is_some_and(|(traffic, since)| {
-                let now = disk.traffic();
-                if now != *traffic {
-                    (*traffic, *since) = (now, Instant::now());
-                }
-                since.ms_since() >= LENT_IDLE_MS
-            });
-            if idle {
-                println!("camera: the computer has not used the card for {} s: taken back", LENT_IDLE_MS / 1000);
-            }
-            if over || idle {
+            if over {
                 self.leave_disk();
             }
         }
@@ -816,7 +833,7 @@ impl App {
             Page::Photo => self.photography.run(&mut self.board, &self.settings, &mut self.store),
             Page::Video => {
                 let lit = self.photography.torch.lit;
-                self.video.preview(&mut self.board, self.photography.camera(), lit)
+                self.video.preview(&mut self.board, self.photography.camera(), lit, self.repeat.held())
             }
             Page::Play if self.stale => {
                 let picture = self.playback.draw(&self.settings, &mut self.store, &mut self.photography);
@@ -830,7 +847,7 @@ impl App {
             }
             _ => {
                 match (&self.disk, self.page) {
-                    (Some(disk), _) => disk.draw(&mut self.board.frame, self.settings.lang),
+                    (Some(disk), _) => disk.draw(&mut self.board.frame, self.settings.lang, false),
                     (None, Page::Menu) => self.draw_menu(),
                     (None, Page::Computer) => self.draw_computer(),
                     _ => self.setup.draw(&mut self.board.frame, &self.settings),

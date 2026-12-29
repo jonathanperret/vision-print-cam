@@ -64,3 +64,31 @@ On the camera, build `24a4f821bee9d029`, from RAM, driven from the computer, the
 within 2 dots of the screen (correlation 0.997 and 0.992). A film zoomed to 4.0 and back: 204 pictures in 12.6 s, the longest wait 96 ms; one without the zoom, in the dark: 67 in 5.4 s, 101 ms.
 
 The exposure control went from the Webcam page too (owner); `apx::exposure` stays, used by `rust-sdk/devices`. Photo frames: the owner does not want them.
+
+The Webcam page then got the zoom too, and both pages the reticle (owner). On the camera, build `27d66c22aec434db`, recorded by a Mac (ffmpeg): pictures at 640 x 480 and at 320 x 240, zoomed in both,
+130 and 160 of them in 8 s; build `ac729586b227e243`: the reticle on the Webcam page, up to 4.0. First recorded run of that page on the camera; its sound was not looked at.
+
+## Webcam and disk at once (2026-12-27, issue 8)
+
+One USB device with both, so that the owner has nothing to choose before plugging in. The former C SDK had done it on a sister camera. The owner agreed to: the Webcam page opening by itself, a print or a film finished first, the page kept in the menu,
+and the webcam also beside the disk the computer can write.
+
+Prototype on the camera with a Mac: disk alone 3.1 MB/s; 640 x 480 at 16 to 20 pictures a second, 14 to 18 with the disk read at 2.0 MB/s; 320 x 240 at 20 with 2.3 MB/s; every byte the same, no picture damaged. macOS does not open the video when the camera is
+plugged in or listed; the first picture comes 0.33 s after a program opens it. The gaps of 0.4 to 0.7 s in the sound are also in the plain webcam example (issue 9).
+
+**The card's writes moved out of the USB driver** to the program's loop (owner's idea). 10 MB written by the Mac while it films:
+
+| Writes | Longest wait between two pictures | Written | Written, nobody filming |
+|---|---|---|---|
+| in the driver (build `8370c3e74fe4b642`) | 346 ms | 2.44 MB/s | 3.01 MB/s |
+| in the loop (build `6adf07ba1e3b75b2`) | 84 ms | 1.48 MB/s | 2.36 MB/s |
+
+**macOS never says that the disk is ejected**: a disk that once refused to be locked in is one ejected by hand to it for good (`fKnownManualEject`, Apple's IOSCSIBlockCommandsDevice.cpp), and ours refuses while it is read-only. So the page asks to eject, then
+BACK; the tools send the camera a request of their own (`give-back` in `camtest.py`, used by `camput.py`).
+
+Build `f7b19c6c420a28b9`: `camput.py` during a recording of 30 s, which went on when the card was given back (373 pictures, none damaged, longest wait 156 ms). Opened by the Mac during a film: the film went on, and the pictures started 0.2 s after it was stopped (115 in 8 s), then back to the Video page. Not tried: Linux, Windows; opening during a print.
+
+**The eject, repaired** (2026-12-28): that macOS no longer said so was a regression, which the owner pointed out: before, the page's disk joined the bus afresh. It does again: the camera, webcam included, leaves the bus and comes back with
+the card writable, and lets it be locked in. After an eject it stays on the bus; after BACK alone it leaves once more. The emulator's computer had always sent the eject command, which hid this; it now does as macOS.
+On the camera with a Mac (2026-12-29, build `472bdf0ea67302df`, from RAM): writable 2.5 s after the page was opened; three ejects out of three by `diskutil eject` closed the page, and the read-only disk was back some 5 s later with the file written.
+The third while ffmpeg recorded: the video went on on the Webcam page after 0.8 s without a picture (153 in 14 s, none damaged). Not tried: BACK without an eject.

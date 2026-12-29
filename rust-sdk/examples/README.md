@@ -11,6 +11,7 @@ One short program for each thing [`apx`](../apx) does, written as an application
 | [print](src/print.rs) | a page of text and greys, printed | `printer` |
 | [files](src/files.rs) | the card: folders, adding to a file, reading, listing | `card` |
 | [webcam](src/webcam.rs) | a computer's webcam, with sound | `webcam`, `jpeg`, `mic` |
+| [webcam-disk](src/webcam-disk.rs) | a webcam and a read-only disk of the card at once; the sensor on only while the computer looks | `webcam`, `livedisk`, `card`, `jpeg`, `mic` |
 
 ```sh
 cargo vpc run screen --shot 3:screen.png      # in the emulator

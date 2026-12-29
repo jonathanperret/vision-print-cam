@@ -36,7 +36,11 @@ What was added to the reference the same day, and where it was read:
 | The traps of the assembler | tried with binutils 2.42 on 2026-12-26 |
 | The sensor table | flash `0x7f6bc`, 349 pairs, equal to `STK39_TABLE` in `rust-sdk/apx/src/stock_tables.rs` |
 | The sensor input's 24 filter words | flash `0x7e704` |
-| The JPEG block's 40 filter words, `0xc04c`, the ratios, 800 to `0xc0a4` | `rust-sdk/apx/src/jpeg/hw.rs`; stock immediates near `0x0203195c`, `0x02031fb4`, `0x0203264c`; `l.addi r4,r0,800` at `0x02032900` and `0x02032b10` |
+| The JPEG block's 40 filter words, `0xc04c`, the ratios, 800 to `0xc0a4` | `rust-sdk/apx/src/jpeg/hw.rs`; stock immediates near `0x0203195c`, `0x02031fb4`, `0x0203264c`; `l.addi r4,r0,800` at `0x02032900` and `0x02032b10`. The eighth word of the 8-tap filter's second half is `ff02fa3f` in all three (`0x020319f0`, `0x02032074`, `0x020326e0`) |
+| The JPEG encoder's tables written once | `0x0202c87c`, whose only caller is the encoder's set-up (`0x020325a8`), does nothing when its flag `0x02081328` is set, and no other code was found that names the flag |
+| The horizontal ratio's two steps | stock `0x02031bbc`: the power of two for 1920 at most, then that for a quarter |
+| The file sizes by the encoder's field 26:23 | [soc/jpeg.md](soc/jpeg.md), "Encode" |
+| Enlarging while encoding, and photos made of tiles | [jpeg-enlarging.md](jpeg-enlarging.md) |
 | The sound filter | stock `0x0206a32c`, read high byte first by `0x0202bef4` |
 | The flash SPI's fixed values, the chip's commands | `rust-sdk/jt5295/src/flash.rs`, `rust-sdk/flashwrite/src/spi.rs` |
 | The USB start and endpoint 0 | `rust-sdk/jt5295/src/usb/core.rs`; the ROM's `0x105d20` |

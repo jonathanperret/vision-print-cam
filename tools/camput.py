@@ -131,7 +131,10 @@ def put(test, files, folder):
         if time.monotonic() > end:
             raise Failed('no writable disk of the camera appeared (the program takes the card back by itself after 90 s)')
         time.sleep(0.5)
-    transfer(*found, paths, folder)
+    try:
+        transfer(*found, paths, folder)
+    finally:
+        test.give_back()            # the eject says so too, if it came to that
     print(f'  {len(paths)} file(s) copied and compared; the card is ejected', flush=True)
     test.wait_card(camtest.PROGRAM, 30, 'the program has not taken the card back')
 

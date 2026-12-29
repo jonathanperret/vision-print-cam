@@ -1146,11 +1146,13 @@
 .equ JPEG1_CON1_START_POS,    8
 .equ JPEG1_CON1_STOP,         0x00000200            # bit 9: stop
 .equ JPEG1_CON1_STOP_POS,     9
+.equ JPEG1_CON1_RAMIN,        0x00000400            # bit 10: picture from RAM, not from the sensor input
+.equ JPEG1_CON1_RAMIN_POS,    10
 .equ JPEG1_CON1_MODE,         0x00180000            # bits 20:19: mode
 .equ JPEG1_CON1_MODE_POS,     19
 .equ JPEG1_CON1_QT,           0x07800000            # bits 26:23: number of the quantizer
 .equ JPEG1_CON1_QT_POS,       23
-.equ JPEG1_SIZE0,             0xb80c                # Size of the picture: width << 16, height
+.equ JPEG1_SIZE0,             0xb80c                # Size of the file's picture: width << 16, height
 .equ JPEG1_OBAS,              0xb810                # Output: start
 .equ JPEG1_OEND,              0xb814                # Output: end, with bits 29:28 set
 .equ JPEG1_OPTR,              0xb818                # Output: where it is
@@ -1174,7 +1176,7 @@
 .equ JPEG1_T0BASE,            0xb86c                # Overlays burnt into the picture: addresses
 .equ JPEG1_T1BASE,            0xb870                # Overlays burnt into the picture: addresses
 .equ JPEG1_T2BASE,            0xb874                # Overlays burnt into the picture: addresses
-.equ JPEG1_SIZE1,             0xb878                # Size after scaling
+.equ JPEG1_SIZE1,             0xb878                # Size before scaling
 .equ JPEG1_XSCALE,            0xb87c                # Ratio, x
 .equ JPEG1_YSCALE,            0xb880                # Ratio, y
 .equ JPEG1_COEF0,             0xb884                # The scaler's 40 filter words: the first eight
@@ -1276,9 +1278,9 @@
 .equ JPEG0_T0BASE,            0xc06c                # JPT0BASE...: addresses of the three overlays
 .equ JPEG0_T1BASE,            0xc070                # JPT0BASE...: addresses of the three overlays
 .equ JPEG0_T2BASE,            0xc074                # JPT0BASE...: addresses of the three overlays
-.equ JPEG0_SIZE1,             0xc078                # JPSIZE1: size after scaling
-.equ JPEG0_XSCALE,            0xc07c                # JPXSCALE
-.equ JPEG0_YSCALE,            0xc080                # JPYSCALE
+.equ JPEG0_SIZE1,             0xc078                # JPSIZE1: size in RAM: decoding, after scaling; encoding, before
+.equ JPEG0_XSCALE,            0xc07c                # JPXSCALE: source / target, 0x10000 for 1
+.equ JPEG0_YSCALE,            0xc080                # JPYSCALE: source / target, 0x10000 for 1
 .equ JPEG0_COEF0,             0xc084                # The scaler's 40 filter words: the first eight
 .equ JPEG0_COEF1,             0xc088                # The scaler's 40 filter words: the first eight
 .equ JPEG0_COEF2,             0xc08c                # The scaler's 40 filter words: the first eight

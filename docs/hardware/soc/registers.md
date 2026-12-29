@@ -382,8 +382,8 @@ ROM only.
 
 | Register | Name | What | Seen | Known |
 |---|---|---|---|---|
-| `b800` | `JPEG1_CON1` | **Control**: 8 start, 9 stop, 20:19 mode, 26:23 number of the quantizer | – | F |
-| `b80c` | `JPEG1_SIZE0` | Size of the picture: width << 16, height | – | F |
+| `b800` | `JPEG1_CON1` | **Control**: 8 start, 9 stop, 10 picture from RAM, 20:19 mode, 26:23 number of the quantizer | – | F |
+| `b80c` | `JPEG1_SIZE0` | Size of the file's picture: width << 16, height | – | F |
 | `b810`, `b814` | `JPEG1_OBAS`, `JPEG1_OEND` | Output: start; end with bits 29:28 set | – | F |
 | `b818` | `JPEG1_OPTR` | Output: where it is | – | F, I |
 | `b81c` | `JPEG1_OLTA` | Output: end of the last picture | – | F, I |
@@ -392,8 +392,8 @@ ROM only.
 | `b83c` | `JPEG1_INTCON` | Interrupt choice (line 16) | – | F |
 | `b840` | `JPEG1_FLG` | **Flags**: 0 and 6 done, 3 and 7 errors, 4, 11:9 | – | F |
 | `b850`, `b854`, `b858`, `b85c`, `b860`, `b864`, `b868`, `b86c`, `b870`, `b874` | `JPEG1_TINF`, `JPEG1_T0SIZE`, `JPEG1_T1SIZE`, `JPEG1_T2SIZE`, `JPEG1_T0POS`, `JPEG1_T1POS`, `JPEG1_T2POS`, `JPEG1_T0BASE`, `JPEG1_T1BASE`, `JPEG1_T2BASE` | Overlays burnt into the picture: colours and on, sizes, places, addresses | – | F, I |
-| `b878` | `JPEG1_SIZE1` | Size after scaling | – | F |
-| `b87c`, `b880` | `JPEG1_XSCALE`, `JPEG1_YSCALE` | Ratios, x and y | – | F |
+| `b878` | `JPEG1_SIZE1` | Size before scaling | – | F |
+| `b87c`, `b880` | `JPEG1_XSCALE`, `JPEG1_YSCALE` | Ratios, x and y: source / target, `0x10000` for 1 | – | F |
 | `b884`–`b8a0`, `b8c4`–`b940` | `JPEG1_COEF0`–`JPEG1_COEF7`, `JPEG1_COEF8`–`JPEG1_COEF39` | The scaler's 40 filter words | – | F |
 | `b8a4` | `JPEG1_ELINECNT` | A count of lines, as `JPELINECNT` | – | F, I |
 | `b8b0` | `JPEG1_FLG_CLR` | Clears flags | – | F |
@@ -426,8 +426,8 @@ ROM only.
 | `c054`, `c058`, `c05c` | `JPEG0_T0SIZE`, `JPEG0_T1SIZE`, `JPEG0_T2SIZE` | `JPT0SIZE`…: sizes of the three overlays | – | F |
 | `c060`, `c064`, `c068` | `JPEG0_T0POS`, `JPEG0_T1POS`, `JPEG0_T2POS` | `JPT0POS`…: their places | – | F |
 | `c06c`, `c070`, `c074` | `JPEG0_T0BASE`, `JPEG0_T1BASE`, `JPEG0_T2BASE` | `JPT0BASE`…: their addresses | – | F |
-| `c078` | `JPEG0_SIZE1` | `JPSIZE1`: size after scaling | – | F, M |
-| `c07c`, `c080` | `JPEG0_XSCALE`, `JPEG0_YSCALE` | `JPXSCALE`, `JPYSCALE` | – | F, M |
+| `c078` | `JPEG0_SIZE1` | `JPSIZE1`: size in RAM: decoding, after scaling; encoding, before | – | F, M |
+| `c07c`, `c080` | `JPEG0_XSCALE`, `JPEG0_YSCALE` | `JPXSCALE`, `JPYSCALE`: source / target, `0x10000` for 1 | – | F, M |
 | `c084`–`c0a0`, `c0c4`–`c140` | `JPEG0_COEF0`–`JPEG0_COEF7`, `JPEG0_COEF8`–`JPEG0_COEF39` | The scaler's 40 filter words, the first eight apart | – | F, M |
 | `c0a4` | `JPEG0_ELINECNT` | `JPELINECNT`: lines ready to encode; written 8 then 800 | – | F, I |
 | `c0a8`, `c0ac` | `JPEG0_DCXCROP`, `JPEG0_DCYCROP` | `JPDCXCROP`, `JPDCYCROP`, only printed: a crop when decoding | – | F, I |

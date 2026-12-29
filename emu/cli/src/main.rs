@@ -197,6 +197,7 @@ fn usage() -> ! {
          \x20 --usb DIR             a USB host on the cable (core/src/usbhost.rs); what it receives is written to DIR\n\
          \x20 --usb-reader          ... which reads a write-protected disk again and again, and asks for the log by vendor requests\n\
          \x20 --usb-reader-blocks N ... only its first N blocks\n\
+         \x20 --usb-video T         ... and at T opens the video of a camera that is a disk and a webcam at once\n\
          \x20 --usb-keep            ... which does not eject the disk it may write\n\
          \x20 --usb-leave T:HOW     ... and at T sends the camera to its loader: vendor (request) or scsi (command 0xDA)\n\
          \x20 --scene FILE          the sensor input sends this 640 x 480 picture (binary PGM, raw luma, or colour PPM) instead of its test pattern\n\
@@ -446,6 +447,7 @@ fn main() {
     let mut usb_reader = false;
     let mut usb_reader_blocks = None;
     let mut usb_keep = false;
+    let mut usb_video = None;
     let mut usb_pipe = false;
     let (mut restart, mut from_flash) = (false, false);
     let mut usb_leave: Option<(u64, vpc_core::UsbLeave)> = None;
@@ -662,6 +664,7 @@ fn main() {
             "--usb-reader" => usb_reader = true,
             "--usb-reader-blocks" => usb_reader_blocks = Some(value().parse().unwrap_or_else(|_| usage())),
             "--usb-keep" => usb_keep = true,
+            "--usb-video" => usb_video = Some((value().parse::<f64>().unwrap_or_else(|_| usage()) * 1000.0) as u64),
             "--usb-pipe" => usb_pipe = true,
             "--usb-leave" => {
                 let v = value();
@@ -780,6 +783,9 @@ fn main() {
     }
     if usb_out.is_some() {
         emu.usb_attach();
+        if let Some(ms) = usb_video {
+            emu.usb_video_at(ms);
+        }
         if usb_keep {
             emu.usb_keep();
         }

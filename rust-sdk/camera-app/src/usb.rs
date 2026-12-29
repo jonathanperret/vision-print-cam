@@ -1,38 +1,65 @@
-//! The card as a disk of the computer (`apx::usbdisk`).
+//! The card lent to the computer, which may then write it (`apx::livedisk`).
 use crate::{font, lang::Lang, ui, ui::Style};
 use apx::{
     Frame,
     card::{Card, CardError},
-    usbdisk::{DiskState, UsbDisk},
+    livedisk::{self, Lent},
+    println,
+    time::Instant,
+    usbdisk::DiskState,
+    usblink,
 };
 
+/// A card lent on the computer's asking comes back after this long without a block read or written.
+const LENT_IDLE_MS: u32 = 90_000;
+
 pub struct Disk {
-    disk: UsbDisk,
+    disk: Lent,
     connected: bool,
+    /// The computer asked for it: its traffic so far, and since when there has been none.
+    asked: Option<(u32, Instant)>,
 }
 
 impl Disk {
     pub fn start(card: Card) -> Result<Disk, CardError> {
-        Ok(Disk { disk: UsbDisk::start(card)?, connected: false })
+        Ok(Disk { disk: livedisk::lend(card)?, connected: false, asked: None })
     }
-    /// Serves the computer. Says whether the page has to be drawn again, and whether the computer is done with the card.
+    /// The computer asked for the card.
+    pub fn asked(&mut self) {
+        self.asked = Some((self.traffic(), Instant::now()));
+    }
+    /// Says whether the page has to be drawn again, and whether the computer is done with the card.
     pub fn poll(&mut self) -> (bool, bool) {
-        let state = self.disk.poll();
+        let state = self.disk.state();
         let connected = state == DiskState::Connected;
         let changed = connected != self.connected;
         self.connected = connected;
-        (changed, matches!(state, DiskState::Ejected | DiskState::Unplugged))
+        let traffic = self.traffic();
+        let idle = self.asked.as_mut().is_some_and(|(before, since)| {
+            if traffic != *before {
+                (*before, *since) = (traffic, Instant::now());
+            }
+            since.ms_since() >= LENT_IDLE_MS
+        });
+        if idle {
+            println!("camera: the computer has not used the card for {} s: taken back", LENT_IDLE_MS / 1000);
+        }
+        (changed, idle || usblink::handed_back() || matches!(state, DiskState::Ejected | DiskState::Unplugged))
     }
     /// Blocks the computer has read and written: its traffic.
-    pub fn traffic(&self) -> u32 {
+    fn traffic(&self) -> u32 {
         let (read, written, _) = self.disk.counts();
         read.wrapping_add(written)
     }
     pub fn stop(self) -> Result<Card, CardError> {
         self.disk.stop()
     }
-    pub fn draw(&self, frame: &mut Frame, lang: Lang) {
+    /// `filmed`: the computer has the camera's picture too.
+    pub fn draw(&self, frame: &mut Frame, lang: Lang, filmed: bool) {
         page(frame, lang, self.connected);
+        if filmed {
+            ui::icon(frame, ui::Icon::Webcam, 288, 8, 1, Style::Bad);
+        }
     }
 }
 

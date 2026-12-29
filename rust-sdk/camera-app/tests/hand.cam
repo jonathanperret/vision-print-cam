@@ -23,7 +23,7 @@ handover
 wait-log "played to"
 wait-log "page usb disk"
 wait-card 60
-wait-log "apx: usb disk: over"
+wait-log "back from the computer"
 wait-log "page menu"
 # back on the menu: to Photo, printing on, a photo and its print
 sleep 2
