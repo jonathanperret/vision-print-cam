@@ -46,7 +46,6 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | Which pin mux field is what, for those without a name (0, 1, 4, 6, 12, 13)? | fields and widths | Code of other devices with this chip |
 | What do the registers `GPIOA_140` (`0x8140`), `GPIOA_180` (`0x8180`) of a bank set: strength, speed? | written at some pins | An oscilloscope on PB0's lamp (torch) |
 | Which pins can raise a pin interrupt, and on which edge? | registers `PINT_MODE0` (`0x83c4`), `PINT_MODE1` (`0x83c8`) ([gpio](soc/gpio.md#pin-interrupts)) | Camera: PA7 with paper moved in and out, once each bit is set |
-| Do the timers' PWM outputs work? | the steps and the pins, read in code ([timers](soc/timers.md#pwm-output)) | Camera: timer 0, choice 3: PB0, the lamp, dimmed |
 | What are the other ADC channels? | 1, 3, 9, 11 are known | Camera: read all 16 with and without the cable |
 | Does the UART receive on this camera, on any free pin? Does its output on PA7 read as described? | no input is known; nobody has read the output | An open camera, or a probe on the blue LED |
 | Does PE2 follow its level bit with its bit in `GPIOA_FEN` (`0x8100`) set on any chip, as it does here? | the screen works so ([display](soc/display.md#set-up)) | Camera: clear the bit and see that the screen still works |

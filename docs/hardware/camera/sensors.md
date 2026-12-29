@@ -102,8 +102,9 @@ the two sensors that sends pictures once the table's timing registers are writte
 `0x39`, the model took the 349 pairs and
 sent pictures, and the log had no complaint. The emulator's stop before any start ends like every
 other; whether it does on the camera's controller is read from the steps above, not seen.
-**Run on the camera**, with the whole table: the ID read was `0x39`, every byte sent was
-acknowledged, and the sensor sent pictures ([../soc/capture.md](../soc/capture.md#example)).
+**Run on the camera**, with the whole table: the ID read was `0x39`, the writing of the 349
+pairs came to its end, and the sensor sent pictures ([../soc/capture.md](../soc/capture.md#example)).
+The stop on the bus was not the first thing there: the example of the I2C had run just before.
 
 The result: 640 x 480, YUV, about 12 pictures a second in normal light (M). Sensors with other IDs (`3a`, `0x35`, `0x20`, all of 640 x 480) are provided for in the cameras' original firmware (F): another batch of this
 camera may have one, and would need another table, which is not given here.
