@@ -875,6 +875,7 @@ Control.
 |---|---|---|---|---|
 | `JPEG1_CON1_START` | 8 | `0x100` | Start |  |
 | `JPEG1_CON1_STOP` | 9 | `0x200` | Stop |  |
+| `JPEG1_CON1_RAMIN` | 10 | `0x400` | Picture from RAM, not from the sensor input |  |
 | `JPEG1_CON1_MODE` | 20:19 | `0x180000` | Mode |  |
 | `JPEG1_CON1_QT` | 26:23 | `0x7800000` | Number of the quantizer |  |
 

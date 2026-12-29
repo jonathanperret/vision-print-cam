@@ -70,8 +70,9 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 |---|---|---|
 | Do the sensor's gain, contrast and white balance registers work here as on the other camera? | same ID, same table; the exposure ones do | Camera: write each and look |
 | What do the error events of `DVP_PND` (`0xb00c`) mean each? | a mask | Camera: wrong clock, wrong size, one at a time |
-| How is the second JPEG peripheral driven? What do the JPEG overlays' registers take? | their registers' places | Code, then camera: its start sequence, output looked at on the computer |
+| How is the second JPEG peripheral driven? What do the JPEG overlays' registers take? | their registers' places; how it scales and where its tables are ([jpeg](soc/jpeg.md#second-jpeg-peripheral)) | Code, then camera: its start sequence, output looked at on the computer |
 | Which files does the JPEG decoder take: 4:4:4, greyscale, 4096 wide? | 4:2:0 and 4:2:2, up to 2048 x 1536, are what was given to it | Camera: a set of files, compared with a software decoder |
+| How large a file can one encoding give, and do the seams of a file made of tiles show? | the code never asks for a tile wider than 4000 ([jpeg](soc/jpeg.md#enlarging-while-encoding)) | Camera: enlarge a picture to several sizes, whole and in tiles; open the files on the computer |
 | What do the audio codec's registers 10 to 14 do? | values | Camera: play a tone, record it with a microphone, change one |
 | Can sound be played and recorded at once? | separate DMAs | Camera |
 | What are the smallest blocks and alignments of each DMA? | what works | Camera: smaller ones until it fails, for each |

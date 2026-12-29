@@ -2161,6 +2161,7 @@ known = "F"
 fields = [
     { name = "START", bits = "8", description = "start" },
     { name = "STOP", bits = "9", description = "stop" },
+    { name = "RAMIN", bits = "10", description = "picture from RAM, not from the sensor input" },
     { name = "MODE", bits = "20:19", description = "mode" },
     { name = "QT", bits = "26:23", description = "number of the quantizer" },
 ]
@@ -2168,7 +2169,7 @@ fields = [
 [[peripheral.register]]
 number = 0xb80c
 name = "SIZE0"
-description = "Size of the picture: width << 16, height"
+description = "Size of the file's picture: width << 16, height"
 known = "F"
 
 [[peripheral.register]]
@@ -2259,7 +2260,7 @@ known = "F, I"
 [[peripheral.register]]
 number = 0xb878
 name = "SIZE1"
-description = "Size after scaling"
+description = "Size before scaling"
 known = "F"
 
 [[peripheral.register]]
@@ -2478,19 +2479,19 @@ known = "F"
 [[peripheral.register]]
 number = 0xc078
 name = "SIZE1"
-description = "JPSIZE1: size after scaling"
+description = "JPSIZE1: size in RAM: decoding, after scaling; encoding, before"
 known = "F, M"
 
 [[peripheral.register]]
 number = 0xc07c
 name = "XSCALE"
-description = "JPXSCALE"
+description = "JPXSCALE: source / target, 0x10000 for 1"
 known = "F, M"
 
 [[peripheral.register]]
 number = 0xc080
 name = "YSCALE"
-description = "JPYSCALE"
+description = "JPYSCALE: source / target, 0x10000 for 1"
 known = "F, M"
 
 [[peripheral.register]]
