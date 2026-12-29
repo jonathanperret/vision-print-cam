@@ -119,3 +119,4 @@ Asked by the owner for New Year's Eve: menus, frame, printed footer and countdow
   was not read to its end; GitHub's checks found it on the next build. A film needs 132 KB in one piece. The frame was made before the camera takes its second picture's 450 KB, so that letting it go left a hole of 63 KB in the middle. It is
   now made after, and let go on leaving the page; and the photos' queue has 512 KB in place of 576 (about twelve photos, not thirteen), since main's own 6 KB more were enough to stop films without the theme too.
   Session `festive` of the checks: two HDR photos with the theme, then a film.
+  On the camera, build `dc9a14714a210133` from RAM, theme on: a photo, an HDR photo (merged in 1.7 s) and a film of 4 s, one after the other. Then installed in the flash.
