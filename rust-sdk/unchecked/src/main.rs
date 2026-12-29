@@ -211,24 +211,40 @@ fn encode(sizes: &[(usize, usize)]) {
 
 // ---- pins
 
-/// What the pin reads, and what the LED shows, with its level register one way and the force register the other.
+/// The LED with its level register one way, and the force register the other way set and cleared.
 fn forced() {
     const LED: Pin = Pin::new(Bank::A, 7);
     const HIGH: u32 = 0x81c0;
     const LOW: u32 = 0x8200;
     const MASK: u32 = 1 << 7;
     let before = [0x8000, 0x8040, 0x8080, 0x80c0, 0x8100, 0x8140, 0x8380].map(|r| (r, spr::read(r) & MASK));
-    for (level, force, expected) in [(false, 0, "dark"), (false, HIGH, "lit if forced"), (true, 0, "lit"), (true, LOW, "dark if forced")] {
-        LED.output(level);
-        if force != 0 {
-            spr::set(force, MASK);
+    // As an input, which is how the other cameras' firmware uses the forces: what the pin reads, beside what the pulls do.
+    let reads = |set: &[u32]| {
+        for r in [0x8080, 0x80c0, HIGH, LOW] {
+            spr::update(r, MASK, if set.contains(&r) { MASK } else { 0 });
         }
-        time::delay_ms(5);
-        println!("pin: PA7 level {level}, force register {force:04x}: reads {}, {expected}", LED.is_high());
-        time::delay_ms(3000);
-        spr::clear(HIGH, MASK);
-        spr::clear(LOW, MASK);
+        time::delay_ms(20);
+        LED.is_high()
+    };
+    LED.output(false);
+    spr::set(0x8040, MASK);
+    for set in [&[][..], &[0x8080], &[0x80c0], &[HIGH], &[LOW], &[HIGH, 0x80c0], &[LOW, 0x8080], &[]] {
+        println!("pin: PA7 input, set {set:04x?}: reads {}", reads(set));
     }
+    // Only the force register changes while the LED blinks: no blinking, no forcing.
+    for (level, force, times, ms, blinks) in [(false, HIGH, 5, 600, "5 slow blinks"), (true, LOW, 10, 150, "10 fast blinks")] {
+        LED.output(false);
+        time::delay_ms(2000);
+        LED.output(level);
+        println!("pin: PA7 level {level}, force register {force:04x} set and cleared: {blinks} if it forces");
+        for _ in 0..times {
+            spr::set(force, MASK);
+            time::delay_ms(ms);
+            spr::clear(force, MASK);
+            time::delay_ms(ms);
+        }
+    }
+    LED.output(false);
     for (register, was) in before {
         spr::update(register, MASK, was);
     }
@@ -272,7 +288,15 @@ fn sensor_controls(board: &mut Board, camera: &mut Camera) {
     let white = camera.set_automatic_white_balance(false);
     println!("sensor: exposure 300 lines, white balance fixed: {white}. Brightness, spread, V, U of a scene that must not change");
     watch(board, camera, 1500);
-    for (name, number, values) in [("gain", 0x04, [0x40, 0x80, 0xc0, 0xf0]), ("contrast", 0x12, [0x60, 0x80, 0xa0, 0xc0]), ("brightness", 0x18, [0x20, 0x40, 0x60, 0x80])] {
+    // contrast is tried with the automatic exposure on as well: elsewhere it does nothing without
+    for (name, number, values, automatic) in [
+        ("gain", 0x04, [0x40, 0x80, 0xc0, 0xf0], false),
+        ("contrast", 0x12, [0x00, 0x40, 0x70, 0xa0], false),
+        ("contrast, automatic exposure", 0x12, [0x00, 0x40, 0x70, 0xa0], true),
+        ("brightness", 0x18, [0x20, 0x40, 0x60, 0x80], false),
+    ] {
+        camera.set_fixed_exposure(if automatic { None } else { Some(300) });
+        watch(board, camera, if automatic { 2500 } else { 700 });
         let was = register(1, number, None);
         println!("sensor: {name}: page 1, {number:02x} is {was:02x?}: {:?}", watch(board, camera, 700).1);
         for value in values {
@@ -294,16 +318,23 @@ fn sensor_controls(board: &mut Board, camera: &mut Camera) {
 fn sensor_timing(board: &mut Board, camera: &mut Camera) {
     let rate = |b: &mut Board, c: &mut Camera, what: &str| println!("sensor: {what}: {} pictures in 2 s", watch(b, c, 2000).0);
     rate(board, camera, "as started");
-    let was = register(0, 0x05, None).unwrap_or(0) as u32;
-    register(0, 0x05, Some(was + 1));
-    rate(board, camera, "256 lines more in each picture");
-    register(0, 0x05, Some(was));
-    rate(board, camera, "without them again");
-    for number in [0x08, 0x10, 0x20, 0x29] {
-        // what it holds already: only the writing counts
+    let was = [0x05, 0x06].map(|n| register(0, n, None).unwrap_or(0) as u32);
+    for (high, low) in [(0, 0x40), (1, 0), (2, 0)] {
+        let kept = [register(0, 0x05, Some(high)), register(0, 0x06, Some(low))];
+        rate(board, camera, &format!("{} lines more in each picture, reads {kept:02x?}", high << 8 | low));
+    }
+    register(0, 0x05, Some(was[0]));
+    register(0, 0x06, Some(was[1]));
+    rate(board, camera, &format!("with the {was:02x?} there was"));
+    for number in [0x08, 0x13, 0x20, 0x29] {
         let Some(was) = register(0, number, None) else { continue };
-        register(0, number, Some(was as u32));
+        let was = was as u32;
+        register(0, number, Some(was));
         rate(board, camera, &format!("page 0, {number:02x} written with the {was:02x} it holds"));
+        let kept = register(0, number, Some(was ^ 1));
+        rate(board, camera, &format!("page 0, {number:02x} written with {:02x}, reads {kept:02x?}", was ^ 1));
+        register(0, number, Some(was));
+        rate(board, camera, "put back");
         println!("sensor: started again: {:?}", camera.start(Lens::Front));
         rate(board, camera, "after that");
     }

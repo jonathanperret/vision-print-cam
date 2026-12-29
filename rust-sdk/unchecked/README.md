@@ -13,7 +13,7 @@ POWER held 2 s leaves. Nothing is written to the flash or the card; the only pin
 | watchdog: time 3 to 7 | how long until the reset? | **the camera restarts**: launch the program again, its first line says how long it took |
 | JPEG: plain, larger | is the file 4:2:0? are lines a multiple of 32 bytes apart when enlarging? | fetch the files; upright lines lean if the lines are taken 304 apart |
 | JPEG: smaller | can the encoder reduce? | an error, or a file to look at |
-| PA7 forced | do the force registers win over the level? | what the pin reads, and the LED: dark, lit?, lit, dark?, 3 s each |
+| PA7 forced | do the force registers win over the level? | the LED: 5 slow blinks if force high works, 2 s dark, 10 fast blinks if force low works |
 | sensor controls | gain, contrast, brightness, white balance | brightness, spread, V and U of a scene that must not change |
 | sensor timing | does writing a timing register stop the pictures? do more lines slow them? | pictures in 2 s |
 | USB memory, endpoints | do endpoints 5 and 6 have registers? what is above `0x8fff`? how long does a packet take to copy? | the log; needs the cable |
