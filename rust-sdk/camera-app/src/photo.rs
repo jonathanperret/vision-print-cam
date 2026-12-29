@@ -1,7 +1,7 @@
 //! The Photo page: the live picture of one of the two lenses with a status bar on it, and the shutter.
 use crate::font::{SMALL, TEXT};
 use crate::iris::Iris;
-use crate::newyear::{self, Countdown};
+use crate::newyear::{self, Countdown, Hung};
 use crate::settings::Settings;
 use crate::store::{Refused, Store};
 use crate::torch::Torch;
@@ -54,6 +54,8 @@ pub struct Photography {
     pub trouble: bool,
     pub torch: Torch,
     countdown: Countdown,
+    /// The New Year theme's frame, while the theme is on.
+    hung: Option<Hung>,
 }
 
 /// Shows a page with one line in the middle.
@@ -89,6 +91,7 @@ impl Photography {
             trouble: false,
             torch: Torch::new(),
             countdown: Countdown::default(),
+            hung: None,
         }
     }
 
@@ -114,20 +117,32 @@ impl Photography {
         ui::clear(&mut board.frame, 0, 0, 320, LABEL_ROWS as i32, Style::Text);
         self.open_with(board, s, false, true, None);
     }
+    /// Has the theme's frame ready while the theme is on.
+    fn hang(&mut self, s: &Settings) {
+        if !s.new_year {
+            self.hung = None;
+        } else if self.hung.is_none() {
+            self.hung = Some(Hung::new());
+        }
+    }
     /// `over`: the blades that close over the other lens's picture; else they are shut from the start.
     fn open_with(&mut self, board: &mut Board, s: &Settings, card: bool, whole: bool, over: Option<Iris>) {
         (self.shoot, self.flash, self.watched, self.torn) = (0, 0, None, None);
+        if !whole {
+            self.hang(s);
+        }
         if self.camera.state() == State::Paused && self.camera.lens() == self.lens && self.camera.resume().is_ok() {
             return;
         }
         let from = Instant::now();
         let (lens, lit) = (self.lens, self.torch.lit);
+        let hung = self.hung.as_ref();
         let Board { display, frame, .. } = board;
         let label = whole.then_some(&*frame);
         let mut iris = over.unwrap_or_else(|| {
             Iris::shut(display, label, |luma, chroma| {
                 if !whole {
-                    overlay(&mut Planes(luma, chroma), s, card, lens, lit, None);
+                    overlay(&mut Planes(luma, chroma), hung, s, card, lens, lit, None);
                 }
             })
         });
@@ -142,7 +157,7 @@ impl Photography {
             }
             let Some(mut picture) = camera.poll_zoomed() else { return false };
             let (luma, chroma) = picture.planes_mut();
-            overlay(&mut Planes(luma, chroma), s, card, lens, lit, None);
+            overlay(&mut Planes(luma, chroma), hung, s, card, lens, lit, None);
             true
         };
         // Open on the first picture: in a dim room it is nearly black, and brightens in sight.
@@ -204,6 +219,7 @@ impl Photography {
         if matches!(self.camera.state(), State::Failed(_)) {
             return;
         }
+        self.hang(s);
         let zoom = self.camera.zoom();
         let Some(mut picture) = self.camera.poll_zoomed() else { return };
         if self.message.as_ref().is_some_and(|m| m.2.ms_since() > 2500) {
@@ -214,7 +230,7 @@ impl Photography {
         let message = if ready && s.hdr { Some((s.lang.text().hold_still, Style::Good)) } else { self.message.as_ref().map(|m| (m.0.as_str(), m.1)) };
 
         let (luma, chroma) = picture.planes_mut();
-        overlay(&mut Planes(luma, chroma), s, store.present(), self.lens, self.torch.lit, message);
+        overlay(&mut Planes(luma, chroma), self.hung.as_ref(), s, store.present(), self.lens, self.torch.lit, message);
         // how many are still to be written
         if store.saving() {
             let d = &mut Live(&mut picture);
@@ -331,6 +347,7 @@ impl Photography {
         let taken = if s.hdr {
             // the live picture stands still from here on, with the words to hold the camera still
             self.watched = None;
+            self.hung = None; // the merge needs the memory in one piece
             let camera = &mut self.camera;
             let taken = store.without_queue(|| camera.take_hdr(&mut || {
                 sound::play(0, SHUTTER);
@@ -521,9 +538,9 @@ fn stamp(photo: &mut Photo<'_>, framed: bool) {
 }
 
 /// The status bar, and a message in the lower part.
-fn overlay(d: &mut Planes<'_>, s: &Settings, card: bool, lens: Lens, lit: bool, message: Option<(&str, Style)>) {
-    if s.new_year {
-        newyear::frame(d, 1);
+fn overlay(d: &mut Planes<'_>, hung: Option<&Hung>, s: &Settings, card: bool, lens: Lens, lit: bool, message: Option<(&str, Style)>) {
+    if let Some(hung) = hung {
+        hung.draw(d);
     }
     d.shade(0, 0, WIDTH, BAR);
     if message.is_some() {

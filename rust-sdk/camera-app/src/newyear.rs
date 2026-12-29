@@ -4,7 +4,7 @@ use crate::font::{BIG, HUGE, SMALL, TEXT};
 use crate::horloge;
 use crate::settings::Settings;
 use crate::ui::{self, Canvas, Planes, Style};
-use alloc::{format, string::String};
+use alloc::{format, string::String, vec, vec::Vec};
 use apx::{
     clock::{self, DateTime},
     printer::Page,
@@ -37,11 +37,8 @@ pub fn burst(r: i32, mut put: impl FnMut(i32, i32)) {
 
 fn disc(d: &mut dyn Canvas, x: i32, y: i32, r: i32, style: Style) {
     for dy in -r..=r {
-        for dx in -r..=r {
-            if dx * dx + dy * dy <= r * r + r / 2 {
-                d.dot(x + dx, y + dy, style, 3);
-            }
-        }
+        let half = (0..=r).rev().find(|dx| dx * dx + dy * dy <= r * r + r / 2).unwrap_or(0);
+        d.rect(x - half, y + dy, 2 * half + 1, 1, style);
     }
 }
 
@@ -63,6 +60,89 @@ pub fn frame(d: &mut dyn Canvas, scale: i32) {
     for (x, y, colour) in [(19, 19, 1), (301, 19, 2), (19, 221, 2), (301, 221, 1)] {
         burst(16 * k, |dx, dy| d.rect(k * x + dx - k, k * y + dy - k, 2 * k + 1, 2 * k + 1, Style::Selected));
         burst(16 * k, |dx, dy| d.rect(k * x + dx, k * y + dy, k, k, COLOURS[colour]));
+    }
+}
+
+/// The live picture's [`frame`], worked out once: drawn afresh on every picture it takes longer than the time to spare between two.
+pub struct Hung {
+    /// Runs of one colour: where, how long, and which style, in [`Hung::run`]'s bits. For the brightness, then for the colour, in pairs of bytes.
+    luma: Vec<u32>,
+    chroma: Vec<u32>,
+}
+
+/// Some rows of the picture, from `top` on: at each dot, and at each pair of bytes of colour, the last style drawn there and one, or 0.
+struct Band {
+    top: i32,
+    luma: Vec<u8>,
+    chroma: Vec<u8>,
+}
+/// Rows in a [`Band`].
+const BAND: i32 = 48;
+
+impl Canvas for Band {
+    fn dot(&mut self, x: i32, y: i32, s: Style, _: u8) {
+        self.rect(x, y, 1, 1, s);
+    }
+    fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, s: Style) {
+        for y in (y - self.top).max(0)..(y - self.top + h).min(BAND) {
+            for x in x.max(0)..(x + w).min(320) {
+                self.luma[(y * 320 + x) as usize] = s as u8 + 1;
+                self.chroma[(y / 2 * 160 + x / 2) as usize] = s as u8 + 1;
+            }
+        }
+    }
+}
+
+impl Hung {
+    pub fn new() -> Hung {
+        let mut hung = Hung { luma: Vec::new(), chroma: Vec::new() };
+        let mut band = Band { top: 0, luma: vec![0; 320 * BAND as usize], chroma: vec![0; 80 * BAND as usize] };
+        while band.top < 240 {
+            apx::service();
+            band.luma.fill(0);
+            band.chroma.fill(0);
+            frame(&mut band, 1);
+            Self::runs(&band.luma, 320, band.top as usize * 320, &mut hung.luma);
+            Self::runs(&band.chroma, 160, band.top as usize * 80, &mut hung.chroma);
+            band.top += BAND;
+        }
+        hung.luma.shrink_to_fit();
+        hung.chroma.shrink_to_fit();
+        hung
+    }
+    /// Adds the runs of these rows, `width` long, the first of them `from` on in the picture.
+    fn runs(rows: &[u8], width: usize, from: usize, to: &mut Vec<u32>) {
+        for (n, row) in rows.chunks_exact(width).enumerate() {
+            let mut x = 0;
+            for run in row.chunk_by(|a, b| a == b) {
+                if run[0] != 0 {
+                    to.push(((from + n * width + x) as u32) << 12 | (run.len() as u32) << 3 | (run[0] - 1) as u32);
+                }
+                x += run.len();
+            }
+        }
+    }
+    /// Where a run starts, its length and its style's number.
+    fn run(run: u32) -> (usize, usize, usize) {
+        ((run >> 12) as usize, (run >> 3 & 511) as usize, (run & 7) as usize)
+    }
+    pub fn draw(&self, d: &mut Planes<'_>) {
+        let yuv = Style::ALL.map(|s| (s as usize, s.yuv()));
+        let mut colours = [(0, 0, 0); 8];
+        yuv.into_iter().for_each(|(n, c)| colours[n] = c);
+        for &run in &self.luma {
+            let (at, long, style) = Self::run(run);
+            for v in &mut d.0[at..at + long] {
+                *v = colours[style].0;
+            }
+        }
+        for &run in &self.chroma {
+            let (at, long, style) = Self::run(run);
+            let (_, u, v) = colours[style];
+            for pair in d.1[2 * at..2 * (at + long)].chunks_exact_mut(2) {
+                (pair[0], pair[1]) = (v, u);
+            }
+        }
     }
 }
 
