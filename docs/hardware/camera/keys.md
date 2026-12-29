@@ -41,7 +41,9 @@ take_as:
 decided:                            # act on it once 5 readings 5 ms apart have named the same key
 ```
 
-Run in an emulator of this camera only, after the reading of the ADC's example: 7 with no key held, 2 with M, 4 with SHUTTER, 6 with POWER. **Not run on a camera.**
+Run in an emulator of this camera, after the reading of the ADC's example: 7 with no key held, 2
+with M, 4 with SHUTTER, 6 with POWER.
+**Run on the camera** the same way, with M held: 2, five times in a row, from a reading of 704.
 
 ## Several at once
 

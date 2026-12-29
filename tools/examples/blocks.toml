@@ -6,7 +6,7 @@
 "soc/timers.md#Example: the free-running counter" = { kind = "fragment", status = "run", camera = true }
 "soc/interrupts.md#Example" = { kind = "fragment", status = "run", camera = true }
 "soc/adc.md#Example" = { kind = "fragment", status = "run", camera = true }
-"camera/keys.md#Example" = { kind = "fragment", status = "run" }
+"camera/keys.md#Example" = { kind = "fragment", status = "run", camera = true }
 "soc/clocks-power.md#Example: to 144 MHz" = { kind = "fragment", status = "run", camera = true }
 "soc/clocks-power.md#Example: a clock gate" = { kind = "fragment", status = "run", camera = true }
 "soc/clocks-power.md#Example: the watchdog" = { kind = "fragment", status = "run", camera = true }
@@ -34,8 +34,8 @@
 "camera/printer.md#Example" = { kind = "fragment", status = "run", camera = true }
 "camera/screen.md#The program" = { kind = "program", status = "run", camera = true, commands = "camera/screen.md#The program#2" }
 "camera/screen.md#The program#2" = { kind = "commands" }
-"soc/display.md#Example: the next frame, at the TE event" = { kind = "fragment", status = "run" }
-"soc/programs.md#A first program" = { kind = "program", status = "run", commands = "soc/programs.md#A first program#2" }
+"soc/display.md#Example: the next frame, at the TE event" = { kind = "fragment", status = "run", camera = true }
+"soc/programs.md#A first program" = { kind = "program", status = "run", camera = true, commands = "soc/programs.md#A first program#2" }
 "soc/programs.md#A first program#2" = { kind = "commands" }
 "soc/programs.md#Building code for this CPU" = { kind = "template", omit = "...", commands = "soc/programs.md#Building code for this CPU#2" }
 "soc/programs.md#Building code for this CPU#2" = { kind = "commands" }

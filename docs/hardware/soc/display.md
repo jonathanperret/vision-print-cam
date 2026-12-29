@@ -214,7 +214,11 @@ The picture in memory has changed and is sent again, from the moment the panel s
     wr      LCD_PND, LCD_PND_CLRFRAME | LCD_PND_B23
 ```
 
-Run in an emulator of this camera only, put before the last loop of that program, after a black band was drawn into its picture: the band was on the screen, the frame having started at the emulator's next TE event, a part of a period after the wait began (4.5 ms in one run, 13.1 ms in another), and the log had no complaint. **Not run on a camera.**
+Run in an emulator of this camera, put before the last loop of that program, after a black band was
+drawn into its picture: the band was on the screen, the frame having started at the emulator's next
+TE event, a part of a period after the wait began (4.5 ms in one run, 13.1 ms in another), and the
+log had no complaint.
+**Run on the camera** in the same place: the band was on the screen.
 
 ## Single bytes
 

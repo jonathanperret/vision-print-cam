@@ -220,8 +220,9 @@ def full(d):
 
 
 def stalled(d):
-    """A card that stops for a third of a second now and then: the second film, whose writes do not wait, must not show it. Except twice
-    at most: a piece of the card's table that has to be read waits for the card. This card's clusters are small, so a film of 3 s needs two or three."""
+    """A card that stops for a third of a second now and then: the second film, whose writes do not
+    wait, must not show it. Except twice at most: a piece of the card's table that has to be read
+    waits for the card. This card's clusters are small, so a film of 3 s needs two or three."""
     from check_cards import Fat32
     log, card = (d / 'stall.log').read_text(errors='replace'), Fat32(d / 'stall-after.img')
     data = card.files().get('/VIDEO/MOV00002.AVI', b'')
