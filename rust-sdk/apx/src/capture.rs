@@ -66,7 +66,8 @@ pub fn dvp_setup_id39() {
 }
 
 /// Stock 0x02033f40 -> scaler 0x0202f9d4, whole 640 x 480 picture as the source. Returns whether the parameter latch cleared
-/// within about 60 ms.
+/// within about 60 ms. It clears only while the sensor input runs: before [`enable`] nothing is
+/// waited for (docs/hardware/soc/capture.md, step 7), and the answer is false.
 ///
 /// # Safety
 /// Once [`enable`]d, the sensor input writes a picture at these addresses: `pitch * height` bytes of luma, half as many of chroma, on
@@ -118,7 +119,7 @@ pub unsafe fn scaled_start_part(luma: *mut u8, chroma: *mut u8, width: u32, heig
     write(0xb064, chroma as u32);
     let mut latched = false;
     let end = ticks().wrapping_add(1966);
-    while (ticks().wrapping_sub(end) as i32) < 0 {
+    while read(0xb000) & 1 != 0 && (ticks().wrapping_sub(end) as i32) < 0 {
         if read(0xb008) & 0x0008_0000 == 0 {
             latched = true;
             break;

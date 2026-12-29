@@ -43,7 +43,10 @@ Grey is made by passes. The dots are heated in two half-lines, the even ones, th
 
 1. at p = 0 and p = 16: the motor's next half-step, then wait 840 us;
 2. shift in 384 bits, **dot 383 first, dot 0 last**: for each, set PD15 (1 if the dot belongs to this half and its byte is at most 8 p; 0 is black, 255 white), then PD13 high, then PD13 low. The data does not change
-   around the clock pulse, so either edge may be the one the head takes; which it is is not known. No wait is needed between the writes (M, at 144 MHz);
+   around the clock pulse, so either edge may be the one the head takes; which it is is not known.
+   **PD13 must stay high for more than one instruction at 144 MHz**: with the two writes of PD13 one
+   behind the other the head shifts nothing in, and prints on every line what it held before; one
+   `l.nop` between them was enough (M). Nothing else needs a wait;
 3. latch: PB5 low, then high;
 4. strobe: PA9 high for the time of this pass (below), then low.
 
@@ -195,7 +198,11 @@ dot:
     l.ori   r5, r11, 0x8000                 # PD15 high: the dot will be heated
 4:  l.mtspr r0, r5, GPIOD                   # the data,
     l.ori   r3, r5, 0x2000
-    l.mtspr r0, r3, GPIOD                   # then PD13 high,
+    l.mtspr r0, r3, GPIOD                   # then PD13 high, not for one instruction only,
+    l.nop
+    l.nop
+    l.nop
+    l.nop
     l.mtspr r0, r5, GPIOD                   # then PD13 low
     l.addi  r22, r22, -1
     l.sfgesi r22, 0
@@ -300,7 +307,7 @@ printed:
 ```
 
 Run in an emulator of this camera only, whose head, motor and paper are its author's model: with paper and a thermistor reading of 812 the strip it draws showed the two rows of squares, 32 lines, and the feed after them; every one of the 2048 pulses on PA9 lasted 100 us (60 units);
-the supply was on for 1.51 s, a line taking 13.6 ms; with no paper, and with a reading of 400, PB6 went low again after 1 ms with no pulse on PA9 and no step of the motor; with the paper running out after 0.2 s the job ended at the next half-line; and the emulator, which refuses PA9 high for more than 1 ms, PA9 or a phase raised without PB6 and PB6 raised with PA9 high, refused nothing.
+the supply was on for 1.53 s, a line taking 14.3 ms; with no paper, and with a reading of 400, PB6 went low again after 1 ms with no pulse on PA9 and no step of the motor; with the paper running out after 0.2 s the job ended at the next half-line; and the emulator, which refuses PA9 high for more than 1 ms, PA9 or a phase raised without PB6 and PB6 raised with PA9 high, refused nothing.
 **Not run on a camera, and no paper was printed with it.** Before trying it on one: [what must not be done](board.md#what-must-not-be-done).
 
 ## Times

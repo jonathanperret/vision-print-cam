@@ -436,7 +436,7 @@ def test_printer(t):
                '    out 0, r12\n    out 1, r14\n    out 2, r20\n    out 3, r5\n'], seconds=3)
     t.note(f'{r.words[0] / 32768:.2f} s, r14 {r.words[1]} (0 after the feed), '
            f'the pulse {r.words[2]} units')
-    t.near(r.words[0] / 32768, 1.51, 0.03, 'seconds for the whole job')
+    t.near(r.words[0] / 32768, 1.53, 0.03, 'seconds for the whole job')
 
 
 def screen(t, edit=lambda s: s):

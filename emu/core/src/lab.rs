@@ -295,6 +295,9 @@ pub(crate) struct Lab {
     sr: [u8; DOTS],
     latched: [u8; DOTS],
     clocks: u32,
+    /// PD13's last rising edge, in cycles, and PD15 then.
+    clock_rose: u64,
+    clock_data: u8,
     pulse_clocks: u32,
     rise: Option<f64>,
     rise_ps: u64,
@@ -332,6 +335,8 @@ impl Lab {
             sr: [0; DOTS],
             latched: [0; DOTS],
             clocks: 0,
+            clock_rose: 0,
+            clock_data: 0,
             pulse_clocks: 0,
             rise: None,
             rise_ps: 0,
@@ -573,16 +578,26 @@ impl<H: Host> Emu<H> {
         let pb6 = (self.sprv[0x8004] >> 6) & 1;
         self.sprv[i] = v; // the caller stores it again: these are plain storage
         if s == 0x800c && v & 0x2000 != 0 && old & 0x2000 == 0 {
-            // PD13 rising edge: shift PD15 in
-            lab.sr.copy_within(0..DOTS - 1, 1);
-            lab.sr[0] = ((v >> 15) & 1) as u8;
-            lab.clocks += 1;
+            // PD13 rising edge
+            (lab.clock_rose, lab.clock_data) = (self.cycles, ((v >> 15) & 1) as u8);
             if pa9 != 0 {
                 lab.pulse_clocks += 1;
                 if log {
                     let _ = write!(lab.line, "X {:.6} clock edge while PA9 is high", t);
                     self.lab_trace(Trace::Head, lab);
                 }
+            }
+        }
+        if s == 0x800c && v & 0x2000 == 0 && old & 0x2000 != 0 {
+            // PD13 falling edge: PD15 is shifted in, unless the pulse was too short. Measured at
+            // 144 MHz: high and low in two instructions in a row, nothing was shifted; with one
+            // l.nop between them all was. Which edge the head takes is not known.
+            if self.cycles - lab.clock_rose > 1 {
+                lab.sr.copy_within(0..DOTS - 1, 1);
+                lab.sr[0] = lab.clock_data;
+                lab.clocks += 1;
+            } else if self.log_once(8, self.pc) {
+                elog!(self, "print head: a clock pulse on PD13 of one instruction: not seen");
             }
         }
         if s == 0x8004 && old & 0x20 != 0 && v & 0x20 == 0 {

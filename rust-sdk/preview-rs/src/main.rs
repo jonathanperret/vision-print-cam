@@ -456,7 +456,7 @@ impl Preview {
         say!(
             "S{index}: table {table_pairs} of {} pairs, last {}; latch {}; orientation {}; effect {}",
             sensor::TABLE_PAIRS, RESULT_NAMES[(table_result & 3) as usize],
-            match latched { None => "-", Some(true) => "cleared", Some(false) => "STILL SET after 60 ms (as expected with capture off)" },
+            match latched { None => "-", Some(true) => "cleared", Some(false) => "still set (as expected with capture off)" },
             RESULT_NAMES[(orientation & 3) as usize], RESULT_NAMES[(effect & 3) as usize]
         );
         if table_result != ACK {

@@ -624,10 +624,10 @@ def test_printer(t):
         rows.append(f'{dots:096x}')
     t.eq(rows, ['ffff0000' * 12] * 16 + ['0000ffff' * 12] * 16, 'the 32 lines of dots: two rows of squares of 16')
     if len(strobes) == 2048:
-        t.near((float(strobes[-64][1]) - float(strobes[0][1])) / 31, 0.0136, 0.0001, 'seconds a line')
+        t.near((float(strobes[-64][1]) - float(strobes[0][1])) / 31, 0.0143, 0.0001, 'seconds a line')
         t.eq(len([m for m in steps if float(m[1]) > float(strobes[-1][1])]), 80 * 4 + 1, 'the motor\'s steps after the last line: the feed, then off')
     t.check(len(supply) == 2 and supply[0][2] == '1' and supply[1][2] == '0', 'PB6 did not go high once and low once')
-    t.near(float(supply[-1][1]) - float(supply[0][1]), 1.51, 0.005, 'seconds PB6 was high')
+    t.near(float(supply[-1][1]) - float(supply[0][1]), 1.53, 0.005, 'seconds PB6 was high')
     t.check(not [l for l in head if l[0] == 'X'], 'the head\'s model complained (X lines of the head log)')
     t.quiet(r)
     for what, args in (('no paper', ('--paper-sensor', 'none', '--adc1', '812')), ('a reading of 400', ('--paper-sensor', 'present', '--adc1', '400'))):
