@@ -18,7 +18,7 @@
 "camera/flash.md#Example" = { kind = "fragment", status = "run", camera = true }
 "camera/power.md#Example: a register read and written" = { kind = "fragment", status = "run", camera = true }
 "camera/power.md#Example: turning on" = { kind = "fragment", status = "run", camera = true }
-"camera/power.md#Example: turning off" = { kind = "fragment", status = "run" }
+"camera/power.md#Example: turning off" = { kind = "fragment", status = "run", camera = true }
 "soc/i2c.md#Example" = { kind = "fragment", status = "run", camera = true }
 "camera/sensors.md#Example" = { kind = "fragment", status = "run", camera = true }
 "camera/sensors.md#The register table" = { kind = "text" }

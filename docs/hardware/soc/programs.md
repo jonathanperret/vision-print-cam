@@ -189,7 +189,7 @@ Built with these commands (binutils 2.42) and run in an emulator of this camera,
 program after 1.80 s.
 **Run on the camera**, ended after five lines: it sent them and the blue LED, on the same pin,
 flickered. Nobody has read the UART's output there: [uart.md](uart.md#on-this-camera).
- The emulator computes the UART's rate from the divider and the clock (115200 baud here) and says so when it is far from 115200, but shows the text all the same:
+The emulator computes the UART's rate from the divider and the clock (115200 baud here) and says so when it is far from 115200, but shows the text all the same:
 look for that line.
 
 **In an emulator, or after another program, do every step all the same.** A program put into RAM and started, by an emulator or by the loader on a camera that ran other code first, may find part of a set-up already done:

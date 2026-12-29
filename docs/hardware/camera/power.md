@@ -216,7 +216,8 @@ off:
     l.j     off                     # for ever: with the cable in, the CPU may go on
 ```
 
-Run in an emulator of this camera only: its PMIC took the four writes in this order and the camera went off at the last. **Not run on a camera.**
+Run in an emulator of this camera: its PMIC took the four writes in this order and the camera went off
+at the last. **Run on the camera**, the cable in: the screen went dark and the camera stayed off USB.
 
 ## The clock
 
