@@ -226,25 +226,25 @@
 
 .equ GPIOE_180,               0x8190                # Written by code that nothing calls
 
-.equ GPIOA_FORCEH,            0x81c0                # Cleared for a pin the program drives; set, it changes nothing for an output. Taken to force an input high
+.equ GPIOA_FORCEH,            0x81c0                # Taken to force a pin high; set, it changes nothing that was seen. Cleared for a pin the program drives
 
-.equ GPIOB_FORCEH,            0x81c4                # Cleared for a pin the program drives; set, it changes nothing for an output. Taken to force an input high
+.equ GPIOB_FORCEH,            0x81c4                # Taken to force a pin high; set, it changes nothing that was seen. Cleared for a pin the program drives
 
-.equ GPIOC_FORCEH,            0x81c8                # Cleared for a pin the program drives; set, it changes nothing for an output. Taken to force an input high
+.equ GPIOC_FORCEH,            0x81c8                # Taken to force a pin high; set, it changes nothing that was seen. Cleared for a pin the program drives
 
-.equ GPIOD_FORCEH,            0x81cc                # Cleared for a pin the program drives; set, it changes nothing for an output. Taken to force an input high
+.equ GPIOD_FORCEH,            0x81cc                # Taken to force a pin high; set, it changes nothing that was seen. Cleared for a pin the program drives
 
-.equ GPIOE_FORCEH,            0x81d0                # Cleared for a pin the program drives; set, it changes nothing for an output. Taken to force an input high
+.equ GPIOE_FORCEH,            0x81d0                # Taken to force a pin high; set, it changes nothing that was seen. Cleared for a pin the program drives
 
-.equ GPIOA_FORCEL,            0x8200                # Cleared for a pin the program drives; set, it changes nothing for an output. Taken to force an input low
+.equ GPIOA_FORCEL,            0x8200                # Taken to force a pin low; set, it changes nothing that was seen. Cleared for a pin the program drives
 
-.equ GPIOB_FORCEL,            0x8204                # Cleared for a pin the program drives; set, it changes nothing for an output. Taken to force an input low
+.equ GPIOB_FORCEL,            0x8204                # Taken to force a pin low; set, it changes nothing that was seen. Cleared for a pin the program drives
 
-.equ GPIOC_FORCEL,            0x8208                # Cleared for a pin the program drives; set, it changes nothing for an output. Taken to force an input low
+.equ GPIOC_FORCEL,            0x8208                # Taken to force a pin low; set, it changes nothing that was seen. Cleared for a pin the program drives
 
-.equ GPIOD_FORCEL,            0x820c                # Cleared for a pin the program drives; set, it changes nothing for an output. Taken to force an input low
+.equ GPIOD_FORCEL,            0x820c                # Taken to force a pin low; set, it changes nothing that was seen. Cleared for a pin the program drives
 
-.equ GPIOE_FORCEL,            0x8210                # Cleared for a pin the program drives; set, it changes nothing for an output. Taken to force an input low
+.equ GPIOE_FORCEL,            0x8210                # Taken to force a pin low; set, it changes nothing that was seen. Cleared for a pin the program drives
 
 .equ GPIO_280,                0x8280                # Bits 14–26 and 0–12 of 0x8288 and 14–26 of 0x8280 are set, one by one, before the PSRAM is started (ram.md): probably the 13 lines to that chip
 .equ GPIO_288,                0x8288                # Bits 14–26 and 0–12 of 0x8288 and 14–26 of 0x8280 are set, one by one, before the PSRAM is started (ram.md): probably the 13 lines to that chip

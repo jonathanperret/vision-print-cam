@@ -1,0 +1,4 @@
+# The width AGENTS.md asks for. Comments are wrapped by hand to the same width: rustfmt's
+# `comment_width` and `wrap_comments` need a nightly rustfmt, and the nightly that `rust-sdk`
+# builds with is installed without rustfmt.
+max_width = 100

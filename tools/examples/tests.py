@@ -24,7 +24,7 @@ def writes(t, r, register):
 
 def test_gpio(t):
     r = t.run([GPIO, '    out 0, r5\n    l.mfspr r3, r0, GPIOB\n    out 1, r3'])
-    t.eq(r.words[0], 1, 'r5, the level of PB2')
+    t.eq(r.words[0], 1, 'r5, the level of PB3')
     t.eq(r.words[1] & 1, 1, 'PB0 read back')
     t.quiet(r)
 

@@ -61,13 +61,13 @@ known = "M, F"
 offset = 0x80
 name = "PU"
 description = "Pull-up: 1 on"
-known = "F"
+known = "M, F"
 
 [[type.register]]
 offset = 0xc0
 name = "PD"
 description = "Pull-down: 1 on"
-known = "F"
+known = "M, F"
 
 [[type.register]]
 offset = 0x100
@@ -88,14 +88,14 @@ known = "F, ?"
 [[type.register]]
 offset = 0x1c0
 name = "FORCEH"
-description = "Cleared for a pin the program drives; set, it changes nothing for an output. Taken to force an input high"
-known = "F, I"
+description = "Taken to force a pin high; set, it changes nothing that was seen. Cleared for a pin the program drives"
+known = "M, F"
 
 [[type.register]]
 offset = 0x200
 name = "FORCEL"
-description = "Cleared for a pin the program drives; set, it changes nothing for an output. Taken to force an input low"
-known = "F, I"
+description = "Taken to force a pin low; set, it changes nothing that was seen. Cleared for a pin the program drives"
+known = "M, F"
 
 [[type.register]]
 offset = 0x380

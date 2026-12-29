@@ -24,6 +24,10 @@ Those go in [docs/history](docs/history/README.md), in the file named after the 
   folder. From the main folder: `git worktree add -b BRANCH .claude/worktrees/NAME main`. Remove it once its work is merged.
 - Do not delete the owner's forks `gcc`, `binutils-gdb`, `picolibc`, `rustc_codegen_gcc` or their `vpc-*` tags: the published Rust
   toolchain release points to them for its sources (GPL).
+- **Lines you write or change are at most 100 columns** (owner): code, comments and Markdown
+  prose, in every language. Exempt: Markdown tables, links, and data tables in code. For Rust
+  code `rustfmt.toml` says the same; comments are wrapped by hand. Older lines are longer: do not
+  copy their width, and do not reformat a file you are not otherwise changing.
 
 ## What are you here to do?
 

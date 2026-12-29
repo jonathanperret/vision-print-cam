@@ -49,7 +49,7 @@ No infrared part, no radio, no accelerometer and no second chip with a program a
 | PE4 | the screen's | screen: chip select | low | M · same |
 | PE10, PE11 | output | **printer motor** | | M |
 | PE15 | ? | **unknown: leave alone** | | F, ? |
-| all others | | no use known | | ? |
+| all others | | no use known; PA13 to PA15 and PB7 to PB15 are not there ([gpio](../soc/gpio.md#registers-of-a-bank)) | | ? |
 
 Not on pins of the banks: the reset of the screen (`PWR_CON1` (`0x886c`) bit 10 with `PWR_CON3` (`0x8874`) bit 8), the power-down of the selfie sensor (`PWR_CON0` (`0x8868`) bit 12), the keys (ADC channel 3), the loudspeaker's amplifier (`PWR_CON3` low byte), the PMIC's bus (`PMIC_CON`, `0x88e0`).
 
