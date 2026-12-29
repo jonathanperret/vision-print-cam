@@ -90,4 +90,5 @@ Build `f7b19c6c420a28b9`: `camput.py` during a recording of 30 s, which went on 
 
 **The eject, repaired** (2026-12-28): that macOS no longer said so was a regression, which the owner pointed out: before, the page's disk joined the bus afresh. It does again: the camera, webcam included, leaves the bus and comes back with
 the card writable, and lets it be locked in. After an eject it stays on the bus; after BACK alone it leaves once more. The emulator's computer had always sent the eject command, which hid this; it now does as macOS.
-Checked in the emulator only; on the camera with a Mac: still to do.
+On the camera with a Mac (2026-12-29, build `472bdf0ea67302df`, from RAM): writable 2.5 s after the page was opened; three ejects out of three by `diskutil eject` closed the page, and the read-only disk was back some 5 s later with the file written.
+The third while ffmpeg recorded: the video went on on the Webcam page after 0.8 s without a picture (153 in 14 s, none damaged). Not tried: BACK without an eject.
