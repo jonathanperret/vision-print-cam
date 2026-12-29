@@ -13,6 +13,10 @@
 //!
 //! Endpoint 0's setup packet is read at 0x8000, its data through SPR 0xa080. The stock firmware uses the same registers (0x0202c998 sends on
 //! endpoint 1, 0x0202cad4 receives, 0x0202cbe0 sends on 2 to 4).
+//!
+//! Written after `tusb/dcd_apx.c` and `research/usb-musb.md` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk) (MIT licence, ../../../LICENSE-appotech-sdk). That
+//! file is itself a port of TinyUSB's `dcd_musb.c`, Copyright (c) 2021 Koji Kitayama, 2024 Brent Kowal (Analog Devices, Inc), 2021 Ha Thach
+//! (MIT licence, ../../../LICENSE-tinyusb).
 use super::{Function, Setup, debug};
 use crate::{global::Global, service, spr, time};
 

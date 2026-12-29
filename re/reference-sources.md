@@ -7,7 +7,7 @@ where. It is the state of that day and is not kept in step with the pages. Paths
 
 Addresses from `0x02000000` to `0x0207c3ff` are places in the stock firmware's code, at its address in RAM; the place in the flash is that less
 `0x01ffde00`. `re/prepare.py` makes the disassembly. *Used by*: R the BootROM, B the bootstrap in the flash, S the stock application, P our
-programs; `r` reads, `w` writes. `python3 docs/hardware/check_registers.py where NUMBER` gives the places in the code for a register.
+programs; `r` reads, `w` writes. `python3 tools/check_registers.py where NUMBER` gives the places in the code for a register.
 
 The names below are older than the reference's, which now uses the usual terms (its glossary): *block* is a peripheral, *power chip* the PMIC, *RAM chip* the PSRAM, *selector* a pin mux field for the pins and a
 supply output for `0x8868` and `0x886c`, *packer* and *block at `0xd000`* the run-length encoder, *memory copy* the DMA copy, *free counter* the free-running counter, *pulse output* the PWM output, *tearing line* the TE line.
@@ -39,7 +39,6 @@ What was added to the reference the same day, and where it was read:
 | The JPEG block's 40 filter words, `0xc04c`, the ratios, 800 to `0xc0a4` | `rust-sdk/apx/src/jpeg/hw.rs`; stock immediates near `0x0203195c`, `0x02031fb4`, `0x0203264c`; `l.addi r4,r0,800` at `0x02032900` and `0x02032b10`. The eighth word of the 8-tap filter's second half is `ff02fa3f` in all three (`0x020319f0`, `0x02032074`, `0x020326e0`) |
 | The JPEG encoder's tables written once | `0x0202c87c`, whose only caller is the encoder's set-up (`0x020325a8`), does nothing when its flag `0x02081328` is set, and no other code was found that names the flag |
 | The horizontal ratio's two steps | stock `0x02031bbc`: the power of two for 1920 at most, then that for a quarter |
-| The file sizes by the encoder's field 26:23 | [soc/jpeg.md](soc/jpeg.md), "Encode" |
 | Enlarging while encoding, and photos made of tiles | [jpeg-enlarging.md](jpeg-enlarging.md) |
 | The sound filter | stock `0x0206a32c`, read high byte first by `0x0202bef4` |
 | The flash SPI's fixed values, the chip's commands | `rust-sdk/jt5295/src/flash.rs`, `rust-sdk/flashwrite/src/spi.rs` |

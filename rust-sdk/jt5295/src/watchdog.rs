@@ -1,5 +1,7 @@
 //! The watchdog, SPR 0x880c. Stock 0x020237dc: 0x5500 stops it; key 5 in bits 16..18 reloads and enables it, bits 0..2 are the time.
 //! Stock 0x02023858 resets the chip with 0x39.
+//!
+//! Written after `watchdog.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk), and this camera's firmware: MIT licence, ../../LICENSE-appotech-sdk.
 use crate::{exception, global::Global, spr::fixed::{read, write}};
 
 #[derive(Clone, Copy, PartialEq, Eq)]

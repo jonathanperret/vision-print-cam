@@ -1,5 +1,7 @@
 //! Talks to a running image of ours (USB 1908:3319 "JT5295 SDK Debug") with the debug protocol, APXD version 1. No root needed.
 //! Only what reads, and the two requests that end the image: its requests to write are not in here.
+//!
+//! Follows `debug.py` of matu6968's [apxtool](https://github.com/matu6968/apxtool): MIT licence, ../../apxtool/LICENSE.
 use crate::bus::{self, Bus, Handle};
 use crate::error::{Error, Result};
 use crate::{Host, Outcome, signal, time};

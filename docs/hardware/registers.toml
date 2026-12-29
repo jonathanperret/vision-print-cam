@@ -1493,7 +1493,7 @@ description = "USB: the endpoints' packets in the packet RAM"
 number = 0x9844
 name = "PKT"
 description = "Packet to send; read: which of the two buffers is next"
-known = "O, F"
+known = "M, F"
 fields = [
     { name = "LEN", bits = "12:0", description = "length of the packet to send" },
 ]
@@ -1502,37 +1502,37 @@ fields = [
 number = 0x984c
 name = "ADR0"
 description = "Endpoint 0: address of its packets"
-known = "F, O"
+known = "F, M"
 
 [[peripheral.register]]
 number = 0x9850
 name = "TXADR1"
 description = "Endpoint 1: address of the packets to the computer"
-known = "F, O"
+known = "F, M"
 
 [[peripheral.register]]
 number = 0x9854
 name = "RXADR1"
 description = "Endpoint 1: address of the packets from the computer"
-known = "F, O"
+known = "F, M"
 
 [[peripheral.register]]
 number = 0x9858
 name = "TXADR2"
 description = "Endpoint 2: address of the packets to the computer"
-known = "F, O"
+known = "F, M"
 
 [[peripheral.register]]
 number = 0x9860
 name = "TXADR3"
 description = "Endpoint 3: address of the packets to the computer"
-known = "F, O"
+known = "F, M"
 
 [[peripheral.register]]
 number = 0x9868
 name = "TXADR4"
 description = "Endpoint 4: address of the packets to the computer"
-known = "F, O"
+known = "F, M"
 
 [[peripheral]]
 name = "SD"
@@ -1666,7 +1666,7 @@ description = "USB controller, a Mentor MUSB: byte register n of its manual is a
 number = 0xa000
 name = "FADDR"
 description = "FADDR: the address the computer gave"
-known = "O, F"
+known = "M, F"
 
 [[peripheral.register]]
 number = 0xa004
@@ -1683,13 +1683,13 @@ fields = [
 number = 0xa008
 name = "INTRTX"
 description = "INTRTX: bit n, endpoint n has sent; bit 0 endpoint 0"
-known = "O, F"
+known = "F, G"
 
 [[peripheral.register]]
 number = 0xa010
 name = "INTRRX"
 description = "INTRRX: bit n, endpoint n has received"
-known = "O, F"
+known = "F, G"
 
 [[peripheral.register]]
 number = 0xa018
@@ -1736,7 +1736,7 @@ known = "F, G"
 number = 0xa038
 name = "INDEX"
 description = "INDEX: the endpoint chosen"
-known = "F, O"
+known = "F, M"
 
 [[peripheral.register]]
 number = 0xa03c
@@ -1748,25 +1748,25 @@ known = "F, G"
 number = 0xa040
 name = "TXMAXP"
 description = "TXMAXP, low byte: largest packet to send"
-known = "F, O"
+known = "F, M"
 
 [[peripheral.register]]
 number = 0xa044
 name = "TXMAXPH"
 description = "TXMAXP, high byte"
-known = "F, O"
+known = "F, M"
 
 [[peripheral.register]]
 number = 0xa048
 name = "TXCSRL"
 description = "TXCSRL, or CSR0 with endpoint 0"
-known = "F, O"
+known = "F, M"
 
 [[peripheral.register]]
 number = 0xa04c
 name = "TXCSRH"
 description = "TXCSRH"
-known = "F, O"
+known = "F, M"
 fields = [
     { name = "MODE", bits = "5", description = "send" },
     { name = "ISO", bits = "6", description = "isochronous" },
@@ -1776,19 +1776,19 @@ fields = [
 number = 0xa050
 name = "RXMAXP"
 description = "RXMAXP, low byte: largest packet to receive"
-known = "F, O"
+known = "F, M"
 
 [[peripheral.register]]
 number = 0xa054
 name = "RXMAXPH"
 description = "RXMAXP, high byte"
-known = "F, O"
+known = "F, M"
 
 [[peripheral.register]]
 number = 0xa058
 name = "RXCSRL"
 description = "RXCSRL"
-known = "F, O"
+known = "F, M"
 fields = [
     { name = "RXPKTRDY", bits = "0", description = "a packet is there" },
     { name = "FLUSHFIFO", bits = "4", description = "drop it" },
@@ -1806,19 +1806,19 @@ known = "F, G"
 number = 0xa060
 name = "RXCOUNT"
 description = "RXCOUNT, low byte: bytes received"
-known = "F, O"
+known = "F, M"
 
 [[peripheral.register]]
 number = 0xa064
 name = "RXCOUNTH"
 description = "RXCOUNT, high byte"
-known = "F, O"
+known = "F, M"
 
 [[peripheral.register]]
 number = 0xa080
 name = "FIFO0"
 description = "Endpoint 0's data, byte by byte"
-known = "O"
+known = "M"
 
 [[peripheral.register]]
 number = 0xa180

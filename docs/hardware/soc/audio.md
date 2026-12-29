@@ -1,6 +1,6 @@
 # Sound
 
-An audio codec (DAC and ADC) for one loudspeaker and one microphone, each with its DMA, 16 bits, one channel. **A sample, both ways, is 16 bits, signed (two's complement, silence is 0), low byte first**, one after the other with nothing between (M: sound computed so plays right, and the microphone's blocks saved as such are right). There is no sound generator: every sound is computed by the CPU into samples. Both work on the camera (M), the loudspeaker at 8, 16 and 32 kHz, the microphone at 16 and 32. They were first studied on other cameras (O).
+An audio codec (DAC and ADC) for one loudspeaker and one microphone, each with its DMA, 16 bits, one channel. **A sample, both ways, is 16 bits, signed (two's complement, silence is 0), low byte first**, one after the other with nothing between (M: sound computed so plays right, and the microphone's blocks saved as such are right). There is no sound generator: every sound is computed by the CPU into samples. Both work on the camera (M), the loudspeaker at 8, 16 and 32 kHz, the microphone at 16 and 32.
 
 ## Registers of the codec
 
@@ -203,4 +203,4 @@ Run in an emulator of this camera only, whose microphone gives a wave of its aut
 
 Line 6 loudspeaker, line 18 microphone. Both can be left masked if the state is looked at often enough: once per half block (M).
 
-**Sources.** [The loudspeaker](../../../re/soc/audio.md) and [the microphone](../../../re/soc/microphone.md) on the other cameras; [their rates at the two clocks](../../../re/soc/clock.md).
+**Sources.** [The loudspeaker](../../../re/soc/audio.md) and [the microphone](../../../re/soc/microphone.md) on the other cameras; [their rates at the two clocks](../../../re/soc/clock.md), all by [matu6968](https://github.com/matu6968/appotech-sdk).

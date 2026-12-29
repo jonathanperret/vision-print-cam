@@ -1,5 +1,7 @@
 //! The PMIC (power-management chip), on a serial bus of its own: control 0x88e0, data 0x88ec (stock 0x0202a668, 0x0202a6b8). A register is read at an even
 //! address and written at the next one; other commands reach its clock and its memory.
+//!
+//! Written after `power.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk), and this camera's firmware: MIT licence, ../../LICENSE-appotech-sdk.
 use crate::{
     spr::{self, fixed},
     time,

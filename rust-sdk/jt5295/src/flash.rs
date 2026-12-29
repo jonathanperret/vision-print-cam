@@ -2,6 +2,8 @@
 //! (set-up 0x02029e74 at 6 MHz, bytes 0x0202a094 and 0x0202a0e8, blocks 0x0202a1f4, chip select 0x0202a2ac).
 //!
 //! [`Flash::read`] waits for what it reads; [`Flash::ask`] does not. At 6 MHz as the stock firmware, or at 18 ([`Flash::fast`]).
+//!
+//! Written after `spi.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk), and this camera's firmware: MIT licence, ../../LICENSE-appotech-sdk.
 use crate::{cache, global::Global, service, spr, time};
 
 /// Bytes in the flash.

@@ -2,6 +2,8 @@
 //! internal reference.
 //!
 //! A reading waits for its conversion, as the stock firmware's does (0x02032c74), so nothing of it is left under way between two drivers.
+//!
+//! Written after `adc.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk), and this camera's firmware: MIT licence, ../../LICENSE-appotech-sdk.
 use crate::{global::Global, service, spr, time};
 
 /// Channel, on (bit 4), busy (bit 6), start (bit 7: a conversion starts when it goes up).

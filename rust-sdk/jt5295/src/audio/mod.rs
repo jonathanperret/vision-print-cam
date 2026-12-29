@@ -1,5 +1,7 @@
 //! Sound: the [`speaker`] and the [`microphone`], and what they share: a clock, the analog supplies, the codec's registers behind 0x915c.
 //! Both start it by themselves.
+//!
+//! Ported from `audio.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk): MIT licence, ../../../LICENSE-appotech-sdk.
 use crate::{cache, global::Global, service, spr, time};
 
 pub mod microphone;

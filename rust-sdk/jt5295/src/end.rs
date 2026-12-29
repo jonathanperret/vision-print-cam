@@ -1,4 +1,6 @@
 //! The ways out of a program: the BootROM's USB loader, a reset, power off. The kernel is a fourth (apx's exit.rs), which uses [`stop`].
+//!
+//! Ported from `runtime.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk) (the way back to the loader): MIT licence, ../../LICENSE-appotech-sdk.
 use crate::{clock, console, exception, pmic, service, spr, time, watchdog};
 
 /// Files closed, the last USB packets sent, every device put away. False, and nothing stopped, if the card could not be closed.

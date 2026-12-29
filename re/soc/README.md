@@ -1,8 +1,10 @@
 # What is known of the SoC (AppoTech JT5295)
 
-These notes come from the C SDK our programs were built on until 2026-12-24, [appotech-sdk](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (by matu6968, MIT licence, [LICENSE](LICENSE)); `rust-sdk/jt5295` took its
+These notes come from the C SDK our programs were built on until 2026-12-24, [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk) (by matu6968, MIT licence, [LICENSE](LICENSE); its folder `research/`, copied from [our fork](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646)); `rust-sdk/jt5295` took its
 place. **They are about two other cameras with this SoC** (the Action Vision, and in `silvergear/` the Silvergear), reverse engineered and in places guessed: the reference for ours is its stock firmware (`../stock-211646.dis`). File names
 of C sources, tools and Ghidra scripts in them are those of that repository. The text below is its author's.
+We changed eight lines of the notes: two each in `battery-spi.md` and `spi-boot-recovery.md`, one each in `display-dma.md`, `sd-write.md`, `watchdog-power.md` and
+`silvergear/printer-initialization-20261107.md`. The others are as matu6968 wrote them.
 
 # Research notes
 
