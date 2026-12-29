@@ -62,13 +62,13 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 |---|---|---|---|---|
 | `8000`, `8004`, `8008`, `800c`, `8010` | `GPIOA`, `GPIOB`, `GPIOC`, `GPIOD`, `GPIOE` | **Level**: read the pin, write the output | – | M, F |
 | `8040`, `8044`, `8048`, `804c`, `8050` | `GPIOA_DIR`, `GPIOB_DIR`, `GPIOC_DIR`, `GPIOD_DIR`, `GPIOE_DIR` | **Direction**: 1 input, 0 output | – | M, F |
-| `8080`, `8084`, `8088`, `808c`, `8090` | `GPIOA_PU`, `GPIOB_PU`, `GPIOC_PU`, `GPIOD_PU`, `GPIOE_PU` | **Pull-up**: 1 on | – | F |
-| `80c0`, `80c4`, `80c8`, `80cc`, `80d0` | `GPIOA_PD`, `GPIOB_PD`, `GPIOC_PD`, `GPIOD_PD`, `GPIOE_PD` | **Pull-down**: 1 on | – | F |
+| `8080`, `8084`, `8088`, `808c`, `8090` | `GPIOA_PU`, `GPIOB_PU`, `GPIOC_PU`, `GPIOD_PU`, `GPIOE_PU` | **Pull-up**: 1 on | – | M, F |
+| `80c0`, `80c4`, `80c8`, `80cc`, `80d0` | `GPIOA_PD`, `GPIOB_PD`, `GPIOC_PD`, `GPIOD_PD`, `GPIOE_PD` | **Pull-down**: 1 on | – | M, F |
 | `8100`, `8104`, `8108`, `810c`, `8110` | `GPIOA_FEN`, `GPIOB_FEN`, `GPIOC_FEN`, `GPIOD_FEN`, `GPIOE_FEN` | Set for a pin that a peripheral drives, cleared for a pin the program drives | – | F, ? |
 | `8140`, `8144`, `8148`, `814c`, `8150` | `GPIOA_140`, `GPIOB_140`, `GPIOC_140`, `GPIOD_140`, `GPIOE_140` | Cleared for a pin the program drives. Unknown | – | F, ? |
 | `8180`, `8184`, `8188`, `818c`, `8190` | `GPIOA_180`, `GPIOB_180`, `GPIOC_180`, `GPIOD_180`, `GPIOE_180` | Written by code that nothing calls. Unknown | – | F, ? |
-| `81c0`, `81c4`, `81c8`, `81cc`, `81d0` | `GPIOA_FORCEH`, `GPIOB_FORCEH`, `GPIOC_FORCEH`, `GPIOD_FORCEH`, `GPIOE_FORCEH` | Cleared for a pin the program drives. Set: nothing changes for an output (M) | – | F, I |
-| `8200`, `8204`, `8208`, `820c`, `8210` | `GPIOA_FORCEL`, `GPIOB_FORCEL`, `GPIOC_FORCEL`, `GPIOD_FORCEL`, `GPIOE_FORCEL` | The same | – | F, I |
+| `81c0`, `81c4`, `81c8`, `81cc`, `81d0` | `GPIOA_FORCEH`, `GPIOB_FORCEH`, `GPIOC_FORCEH`, `GPIOD_FORCEH`, `GPIOE_FORCEH` | Cleared for a pin the program drives. Set: nothing that was seen changes | – | M, F |
+| `8200`, `8204`, `8208`, `820c`, `8210` | `GPIOA_FORCEL`, `GPIOB_FORCEL`, `GPIOC_FORCEL`, `GPIOD_FORCEL`, `GPIOE_FORCEL` | The same | – | M, F |
 | `8280`, `8288` | `GPIO_280`, `GPIO_288` | Bits 14–26 and 0–12 of `GPIO_288` (`0x8288`) and 14–26 of `GPIO_280` (`0x8280`) are set, one by one, before the PSRAM is started ([ram.md](ram.md#the-pins)): probably the 13 lines to that chip | – | F, ? |
 | `8340` | `PMUX_CON0` | **Pin mux 0–3**: 19:15 pin mux 0, 14:10 pin mux 1, 9:5 UART output (6 = PA7, 0 = none), 4:0 UART input | – | F |
 | `8344` | `PMUX_CON1` | **Pin mux 4–11**: 24:22, 21:20 flash (1 = PA8, 10, 11; 2 = with PA9), 19:17, 16 SD card, 15:12 timer 3's output, 11:8 timer 2's, 7:4 timer 1's, 3:0 timer 0's. The second SPI writes 15:14 = 2 | – | F |

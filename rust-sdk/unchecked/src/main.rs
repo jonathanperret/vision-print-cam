@@ -211,6 +211,47 @@ fn encode(sizes: &[(usize, usize)]) {
 
 // ---- pins
 
+/// What a pin that floats reads as an input with each force and each pull, that being how the other cameras' firmware uses the forces. PA7 will not
+/// do: its LED holds it low against the pull-up. The forces are set only on pins of no known use that follow both pulls, two at most in each bank.
+fn forced_inputs() {
+    for (bank, name, unused) in [(0, 'A', 0xf030u32), (4, 'B', 0xff9c)] {
+        let [dir, up, down, peripheral, second, high, low, used] = [0x8040, 0x8080, 0x80c0, 0x8100, 0x8140, 0x81c0, 0x8200, 0x8380].map(|r| r + bank);
+        let mut floating = 0;
+        for pin in (0..16).filter(|p| unused >> p & 1 != 0) {
+            let mask = 1 << pin;
+            let before = [dir, up, down, peripheral, second, high, low, used].map(|r| (r, spr::read(r) & mask));
+            let reads = |set: &[u32]| {
+                for r in [up, down, high, low] {
+                    spr::update(r, mask, if set.contains(&r) { mask } else { 0 });
+                }
+                time::delay_ms(20);
+                spr::read(0x8000 + bank) & mask != 0
+            };
+            spr::set(dir, mask);
+            spr::clear(peripheral, mask);
+            spr::clear(second, mask);
+            spr::set(used, mask);
+            let pulls = [reads(&[up]), reads(&[down]), reads(&[up])];
+            spr::set(up, mask);
+            let kept = [dir, up, used].map(|r| spr::read(r) & mask != 0);
+            println!("pin: P{name}{pin} input, pulled up, down, up: {pulls:?}; was a peripheral's: {}; direction, pull-up, in use keep a 1: {kept:?}", before[3].1 != 0);
+            if pulls == [true, false, true] && floating < 2 {
+                floating += 1;
+                for (what, set) in [
+                    ("force high after a pull-down", [&[down][..], &[high]]), ("force low after a pull-up", [&[up], &[low]]),
+                    ("no pull after a pull-down", [&[down], &[]]), ("no pull after a pull-up", [&[up], &[]]),
+                    ("force high against a pull-down", [&[down], &[high, down]]), ("force low against a pull-up", [&[up], &[low, up]]),
+                ] {
+                    reads(set[0]);
+                    println!("pin: P{name}{pin} input, {what}: {}", reads(set[1]));
+                }
+            }
+            for (register, was) in before.into_iter().rev() {
+                spr::update(register, mask, was);
+            }
+        }
+    }
+}
 /// The LED with its level register one way, and the force register the other way set and cleared.
 fn forced() {
     const LED: Pin = Pin::new(Bank::A, 7);
@@ -218,19 +259,6 @@ fn forced() {
     const LOW: u32 = 0x8200;
     const MASK: u32 = 1 << 7;
     let before = [0x8000, 0x8040, 0x8080, 0x80c0, 0x8100, 0x8140, 0x8380].map(|r| (r, spr::read(r) & MASK));
-    // As an input, which is how the other cameras' firmware uses the forces: what the pin reads, beside what the pulls do.
-    let reads = |set: &[u32]| {
-        for r in [0x8080, 0x80c0, HIGH, LOW] {
-            spr::update(r, MASK, if set.contains(&r) { MASK } else { 0 });
-        }
-        time::delay_ms(20);
-        LED.is_high()
-    };
-    LED.output(false);
-    spr::set(0x8040, MASK);
-    for set in [&[][..], &[0x8080], &[0x80c0], &[HIGH], &[LOW], &[HIGH, 0x80c0], &[LOW, 0x8080], &[]] {
-        println!("pin: PA7 input, set {set:04x?}: reads {}", reads(set));
-    }
     // Only the force register changes while the LED blinks: no blinking, no forcing.
     for (level, force, times, ms, blinks) in [(false, HIGH, 5, 600, "5 slow blinks"), (true, LOW, 10, 150, "10 fast blinks")] {
         LED.output(false);
@@ -439,7 +467,10 @@ pub extern "C" fn main() -> i32 {
                         encode(&[(304, 240), (608, 480)]);
                     }
                     9 => encode(&[(152, 120)]),
-                    10 => forced(),
+                    10 => {
+                        forced_inputs();
+                        forced();
+                    }
                     11 | 12 => {
                         match camera.start(Lens::Front) {
                             Ok(()) => {

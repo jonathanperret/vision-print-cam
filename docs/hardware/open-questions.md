@@ -79,7 +79,6 @@ What this reference cannot answer, and the test that would settle it. *Camera*: 
 | Does a sector go to the card, or come from it, with bit 1 of `SD_CON` (`0x9880`) set? | the set-up leaves it set; every transfer seen came after something that cleared it ([sd](soc/sd.md#bit-1-of-0x9880-during-a-transfer)) | Camera, with a card that can be lost: after the set-up and the card's commands, read a sector, then write one, without clearing the bit; compare |
 | What does `SD_EVENT` (`0x9884`) of the card's controller read: the kind of reply last written, bits 4 and 5? | the BootROM writes it whole, never reads it ([sd](soc/sd.md#registers)); code that reads it, changes one bit and writes it back also works, so the kind of reply probably reads 0 | Camera: read it after a command and after a transfer is started |
 | Do USB endpoints 5 and 6 carry packets? What is the second controller? What are the bits of `USBPHY_CON` (`0x9840`)? | [usb](soc/usb.md) | Camera: a test descriptor; the ROM's code at `0x105c68` |
-| What do the force registers (`0x81c0`, `0x8200`) do to an input? | nothing to an output ([gpio](soc/gpio.md)) | Camera: PA7 as an input; read it with each force set, beside each pull |
 | Does the flash key change what is **written**? | it changes what is read | Not on a camera's flash by accident: a changed command could erase. With a flash that can be lost only |
 | What are the peripheral at `0x8980`, the second SPI, the parallel output for? | registers | Code of other devices with this chip |
 

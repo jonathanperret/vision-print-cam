@@ -1149,29 +1149,37 @@ fn the_copy_channels_the_rotation_engine_and_two_more_are_not_called_unmodelled(
 
 #[test]
 fn an_input_with_nothing_on_it_follows_its_pulls() {
-    // PB2: no use known on this camera. Its level register holds 0, then 1; bank B is at + 4
+    // PB3: no use known on this camera, and it follows its pulls there. Its level register holds 0, then 1; bank B is at + 4
     let (level, direction, up, down, peripheral) = (0x8004, 0x8044, 0x8084, 0x80c4, 0x8104);
-    let pb2 = |e: &mut Emu<Heard>| e.spr_read(level) >> 2 & 1;
+    let pb3 = |e: &mut Emu<Heard>| e.spr_read(level) >> 3 & 1;
     let peek = |e: &Emu<Heard>, register: u32| e.spr_peek(register as u16);
     let mut e = launched();
     for register in [level, direction, up, down, peripheral] {
-        e.spr_write(register, peek(&e, register) & !4);
+        e.spr_write(register, peek(&e, register) & !8);
     }
-    e.spr_write(direction, peek(&e, direction) | 4);
-    assert_eq!(pb2(&mut e), 0, "no pull: what the level holds");
-    e.spr_write(up, 4);
-    assert_eq!(pb2(&mut e), 1, "pull-up");
-    e.spr_write(direction, peek(&e, direction) & !4);
-    assert_eq!(pb2(&mut e), 0, "an output reads its level");
-    e.spr_write(direction, peek(&e, direction) | 4);
-    e.spr_write(peripheral, peek(&e, peripheral) | 4);
-    assert_eq!(pb2(&mut e), 0, "a peripheral's pin is not judged");
-    e.spr_write(peripheral, peek(&e, peripheral) & !4);
+    e.spr_write(direction, peek(&e, direction) | 8);
+    assert_eq!(pb3(&mut e), 0, "no pull: what the level holds");
+    e.spr_write(up, 8);
+    assert_eq!(pb3(&mut e), 1, "pull-up");
+    e.spr_write(direction, peek(&e, direction) & !8);
+    assert_eq!(pb3(&mut e), 0, "an output reads its level");
+    e.spr_write(direction, peek(&e, direction) | 8);
+    e.spr_write(peripheral, peek(&e, peripheral) | 8);
+    assert_eq!(pb3(&mut e), 0, "a peripheral's pin is not judged");
+    e.spr_write(peripheral, peek(&e, peripheral) & !8);
     e.spr_write(up, 0);
-    e.spr_write(level, peek(&e, level) | 4);
-    assert_eq!(pb2(&mut e), 1, "no pull: what the level holds");
-    e.spr_write(down, 4);
-    assert_eq!(pb2(&mut e), 0, "pull-down");
+    e.spr_write(level, peek(&e, level) | 8);
+    assert_eq!(pb3(&mut e), 1, "no pull: what the level holds");
+    e.spr_write(down, 8);
+    assert_eq!(pb3(&mut e), 0, "pull-down");
+    // PB2 reads 0 all the same, as on the camera, and so does PB9, which is not there
+    for pin in [4, 0x200] {
+        e.spr_write(direction, peek(&e, direction) | pin);
+        e.spr_write(peripheral, peek(&e, peripheral) & !pin);
+        e.spr_write(level, peek(&e, level) | pin);
+        e.spr_write(up, pin);
+        assert_eq!(e.spr_read(level) & pin, 0);
+    }
     // PB1 has a line in the board's table (an input, what is on it unknown): its pulls change nothing here
     e.spr_write(direction, peek(&e, direction) | 2);
     e.spr_write(up, 2);
