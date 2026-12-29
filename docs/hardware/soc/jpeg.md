@@ -285,4 +285,4 @@ each picture of the sensor (bits 19 and 20 of `DVP_XFER` (`0xb018`)); field 26:2
 - Input written by the CPU has to be cleaned from the cache, output invalidated in it.
 - JPEG files from other devices (telephones, computers, any camera) are often progressive or have sampling this peripheral does not take: those need a decoder in software.
 
-**Sources.** [The JPEG peripheral on another camera](../../../re/soc/jpeg.md), by [matu6968](https://github.com/matu6968/appotech-sdk); [where the routines are in the original firmware](../../../re/reference-sources.md).
+**Sources.** [The JPEG peripheral on another camera](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/jpeg.md), by [matu6968](https://github.com/matu6968/appotech-sdk); [where the routines are in the original firmware](../../../re/reference-sources.md).

@@ -830,7 +830,7 @@ impl<H: Host> Emu<H> {
     }
 
     /// Does the sensor send pictures? **Invented** rule, from the little that is known: of its registers only the timing ones of page 0
-    /// (08 to 29) are known to decide that, on another camera, where a write to any of them stopped the pictures (re/soc/camera-controls.md);
+    /// (08 to 29) are known to decide that, on another camera, where a write to any of them stopped the pictures (appotech-sdk's research/camera-controls.md);
     /// and a sensor that was not given the stock table sends nothing known. So: when the 17 of them that the stock table sets hold the
     /// table's values. They are 0 after the sensor wakes.
     fn sensor_sends(&mut self, lab: &Lab, s: usize) -> bool {

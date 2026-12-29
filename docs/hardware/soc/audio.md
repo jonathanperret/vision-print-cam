@@ -203,4 +203,4 @@ Run in an emulator of this camera only, whose microphone gives a wave of its aut
 
 Line 6 loudspeaker, line 18 microphone. Both can be left masked if the state is looked at often enough: once per half block (M).
 
-**Sources.** [The loudspeaker](../../../re/soc/audio.md) and [the microphone](../../../re/soc/microphone.md) on the other cameras; [their rates at the two clocks](../../../re/soc/clock.md), all by [matu6968](https://github.com/matu6968/appotech-sdk).
+**Sources.** [The loudspeaker](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/audio.md) and [the microphone](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/microphone.md) on the other cameras; [their rates at the two clocks](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/clock.md), all by [matu6968](https://github.com/matu6968/appotech-sdk).

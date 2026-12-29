@@ -24,7 +24,7 @@ What was added to the reference the same day, and where it was read:
 | A sector written to a card, the bit that makes a transfer a sending, the end of a transfer | stock `0x0205c814` (send: `0x9890`, bit 15, `0x9894`, bits 4 and 5 of `0x9884`), `0x0205c7c0` (receive: bit 4), `0x02036500` (write), `0x0203647c` (command 12, then `0x0205c84c`: bit 1 of `0x9880`, bit 20), `0x020363e0` (command 13 until `& 1e00` is `800`), `0x0205c96c` (bits 22:21, bit 16); kinds of reply `0x0205c5a8`; command 41's argument `0x020367b0`–`0x020367d8` |
 | The JPEG encoder's code entries | the table at stock `0x0206a364` (flash `0x6c564`), copied by `0x0202c87c`: all 348 entries are `(length − 1) << 12 \| code & fff` |
 | The I2C's four steps, no "done" after a start | stock `0x0202b68c` (start), `0x0202b734` (send), `0x0202b784` (receive), `0x0202b6a8` (stop), a read at `0x020333c0`; the set-up, PD15 an input, `0x0202b588` |
-| What the watchdog reads | [soc/watchdog-power.md](soc/watchdog-power.md), on another camera |
+| What the watchdog reads | [research/watchdog-power.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/watchdog-power.md), on another camera |
 | The scaler's two sizes | stock `0x0202eec8` |
 | The header's sector at `0x4f84`, the code that reads from it | the ROM's `0x1005a0` and `0x1006b0`; tried in the emulator only, from the flash and from a partition of a card (`emu/core/src/bootrom_tests.rs`) |
 | The data cache's start, the range commands with no wait | stock `0x0202733c` (data cache), `0x02027380` (instruction cache), `0x020273c4`, `0x02027440`, `0x020274bc` (ranges of `0x180c`, `0x1814`, `0x1804`); `0x1810` at `0x020275d4` |
@@ -67,14 +67,14 @@ What was added to the reference the same day, and where it was read:
 
 - **M** · **Measured** on this camera, or seen there: a program of ours that relies on it works
 - **F** · **Read in the firmware** of this camera or in its BootROM: what the code does. The meaning given to it is ours
-- **O** · From the [notes on two **other cameras**](soc/README.md) with this chip, and not checked on this one
+- **O** · From the [notes on two **other cameras**](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/README.md) with this chip, and not checked on this one
 - When a program of ours runs in the emulator only, that is said. **The emulator is not evidence**: some of what it does is invented
 - ([its README](../emu/README.md) says what).
 - This reference has one home for each fact; the notes in [re/](.) tell how it was found. If the two disagree, look at the date, then at the firmware, and correct the wrong
 
 **Credits**
 
-- The notes on the chip in [re/soc/](soc/README.md) are by matu6968, from their C SDK (MIT licence, [LICENSE](soc/LICENSE)); most of what is marked O comes from there. The time the sensors need after
+- The notes on the chip in [the SDK's `research/`](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/README.md) are by matu6968, from their C SDK (MIT licence, [LICENSE](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/LICENSE)); most of what is marked O comes from there. The time the sensors need after
 
 ### soc/overview.md
 
@@ -328,7 +328,7 @@ What was added to the reference the same day, and where it was read:
 
 **Watchdog**
 
-- (O: measured on another camera, [watchdog-power.md](soc/watchdog-power.md); each step four times the one before. 0 to 3 are shorter, not timed.) The stock firmware uses 6, the ROM 5 (`5001d`), our library 5, fed by `service::poll`.
+- (M, times 3 to 7, [unchecked](../rust-sdk/unchecked/README.md); first timed on another camera, [watchdog-power.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/watchdog-power.md). 0 to 2 were not timed.) The stock firmware uses 6, the ROM 5 (`5001d`), our library 5, fed by `service::poll`.
 - The watchdog goes on through a crash and through a long wait of ours. It does not switch the camera off, and a program cannot tell afterwards that it was the cause.
 
 **Analog supplies of the chip**
@@ -348,7 +348,7 @@ What was added to the reference the same day, and where it was read:
 **Pins**
 
 - Five banks, A to E, of 16 pins; which of the 80 leave the chip's package is not known. What each does on this camera: [../camera/board.md](../docs/hardware/camera/board.md). Sources: stock routines `0x020281dc`–`0x02028740` (F), our
-- [gpio.rs](../rust-sdk/jt5295/src/gpio.rs), which works on the camera (M), [soc/gpio.md](soc/gpio.md) (O).
+- [gpio.rs](../rust-sdk/jt5295/src/gpio.rs), which works on the camera (M), [research/gpio.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/gpio.md) (O).
 
 **Registers of a bank**
 
@@ -464,7 +464,7 @@ What was added to the reference the same day, and where it was read:
 
 **SD card controller**
 
-- Runs on the camera with one data line (M, [sd.rs](../rust-sdk/jt5295/src/sd.rs)); stock `0x0205c39c`–`0x0205cb78` and `0x0203670c` (F). Rates and cards were studied on other cameras: [soc/sd.md](soc/sd.md), [soc/sd-write.md](soc/sd-write.md) (O).
+- Runs on the camera with one data line (M, [sd.rs](../rust-sdk/jt5295/src/sd.rs)); stock `0x0205c39c`–`0x0205cb78` and `0x0203670c` (F). Rates and cards were studied on other cameras: [research/sd.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/sd.md), [research/sd-write.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/sd-write.md) (O).
 - **On this camera the other three data lines are on the motor's pins** (PA3, PE10, PE11): one line only. The stock firmware never uses four ([sd-pins.md](sd-pins.md)). No pin says whether a card is in or whether its lock is set.
 
 **Registers**
@@ -485,7 +485,7 @@ What was added to the reference the same day, and where it was read:
 
 **USB**
 
-- [usb-musb.md](soc/usb-musb.md)). Our driver [core.rs](../rust-sdk/jt5295/src/usb/core.rs) runs on the camera (M) as disk, webcam, microphone and debug link. As a host: not known to be possible.
+- [usb-musb.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/usb-musb.md)). Our driver [core.rs](../rust-sdk/jt5295/src/usb/core.rs) runs on the camera (M) as disk, webcam, microphone and debug link. As a host: not known to be possible.
 
 **Packets**
 
@@ -578,7 +578,7 @@ What was added to the reference the same day, and where it was read:
 **JPEG**
 
 - Two blocks, much alike: the first (`0xc000`, line 22) encodes and decodes pictures in RAM; the second (`0xb800`, line 16) encodes what the sensor input sends. Ours: [jpeg/hw.rs](../rust-sdk/apx/src/jpeg/hw.rs), run on the camera both ways (M). Stock: decoder `0x02031c80`–`0x02032570`, encoder
-- `0x02032574`–`0x02032b24` (F). Names such as `JPCON1` are the maker's: the stock firmware prints the registers with them. The study of another camera: [soc/jpeg.md](soc/jpeg.md) (O).
+- `0x02032574`–`0x02032b24` (F). Names such as `JPCON1` are the maker's: the stock firmware prints the registers with them. The study of another camera: [research/jpeg.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/jpeg.md) (O).
 
 **Encode**
 
@@ -600,7 +600,7 @@ What was added to the reference the same day, and where it was read:
 **Sound**
 
 - A converter for one loudspeaker and one microphone, each with its DMA, 16 bits, one channel. There is no sound generator: every sound is computed by the CPU into samples. Both work on the camera (M), the loudspeaker at 8, 16 and 32 kHz, the microphone at 16 and 32: [speaker.rs](../rust-sdk/jt5295/src/audio/speaker.rs),
-- [microphone.rs](../rust-sdk/jt5295/src/audio/microphone.rs), what they share in [mod.rs](../rust-sdk/jt5295/src/audio/mod.rs). Stock: `0x0202bab0`–`0x0202c6e0` (F). Studied on other cameras: [soc/audio.md](soc/audio.md), [soc/microphone.md](soc/microphone.md) (O).
+- [microphone.rs](../rust-sdk/jt5295/src/audio/microphone.rs), what they share in [mod.rs](../rust-sdk/jt5295/src/audio/mod.rs). Stock: `0x0202bab0`–`0x0202c6e0` (F). Studied on other cameras: [research/audio.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/audio.md), [research/microphone.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/microphone.md) (O).
 
 **Registers of the converter**
 
@@ -747,7 +747,7 @@ What was added to the reference the same day, and where it was read:
 
 **Registers of the sensor**
 
-- In pages chosen by register `fd`. The table and our code leave page 1. Meanings were found by trying, on another camera with the same ID (O, [camera-controls.md](soc/camera-controls.md)); **on this camera only the ID, the table and the orientation have run**.
+- In pages chosen by register `fd`. The table and our code leave page 1. Meanings were found by trying, on another camera with the same ID (O, [camera-controls.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/camera-controls.md)); **on this camera only the ID, the table and the orientation have run**.
 
 ### camera/printer.md
 
@@ -885,8 +885,8 @@ Checked when the emulator began to judge clocks and pins (`emu/core/src/wiring.r
 - **Gates at reset.** In the BootROM the only access to `0x8840`/`0x8844` is `0x105f1c`–`0x105f28` (clears bit 0 of `0x8844`, USB); none in the hidden first KiB (`bootrom-hidden/listing.txt`). The bootstrap writes `0x8840` twice:
   `0x1c8c`–`0x1ca8` clears bit 29 before the ADC, `0x1d68`–`0x1d84` sets `fff1fe00` on its way to switching off; it writes the power bus (`0x03d0`) with bit 17 untouched.
 - **Clock gates, an inference.** Why the bits of `0x8840` and `0x8844` are taken to be clock gates and not plain enable bits: the stock routine that opens one is `0x02027730`, called before a peripheral is set up; `0x02027ba8` closes
-  27, 26, 31, 25, 29, 24, 30, 7, 22, 20 before the camera goes off, as the bootstrap does (above); the resets are in `0x8880` (`0x0202778c`); the notes on the two other cameras call them so ([gpio.md](soc/gpio.md), [jpeg.md](soc/jpeg.md),
-  [display-dma.md](soc/display-dma.md)). No run on a camera tells the two apart.
+  27, 26, 31, 25, 29, 24, 30, 7, 22, 20 before the camera goes off, as the bootstrap does (above); the resets are in `0x8880` (`0x0202778c`); the notes on the two other cameras call them so ([gpio.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/gpio.md), [jpeg.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/jpeg.md),
+  [display-dma.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/display-dma.md)). No run on a camera tells the two apart.
 - **The PSRAM's type, an inference.** The bootstrap prints `PSRM:` and expects `0d` in bits 4:0 of `0xf844`, the maker's code of AP Memory's PSRAM ([bootstrap.md](bootstrap.md)). Nobody has read the part or the UART.
 - **Flash.** BootROM table, `0x10663c`: `8850` 31:28 = 1, `8040` &= ~`c00`, |= `100`. Stock set-up: 31:28 = 3, mask `d00` outputs.
 - **`0x8880` bit 3.** Stock `0x0202dc2c` clears and sets bit 3, and nothing calls it (no `l.jal`, no pointer in the flash); `0x0202dea8` (bit 4) is called from `0x0203d928`; `0x02031158` pulses bit 2; `0x0202778c` (any bits) is
@@ -941,17 +941,17 @@ Checked when the emulator began to judge clocks and pins (`emu/core/src/wiring.r
 
 | Register | Used by | Places in the stock firmware | Known, and where from |
 |---|---|---|---|
-| `8000`, `8004`, `8008`, `800c`, `8010` | R rw, B rw, S rw, P rw | `0x020283dc`, `0x020284e4` | M, F · [gpio.md](soc/gpio.md) |
-| `8040`, `8044`, `8048`, `804c`, `8050` | R rw, B rw, S rw, P rw | `0x020281dc` | M, F · [gpio.md](soc/gpio.md) |
-| `8080`, `8084`, `8088`, `808c`, `8090` | R rw, S rw, P rw | `0x02028280` | F · [gpio.md](soc/gpio.md) |
-| `80c0`, `80c4`, `80c8`, `80cc`, `80d0` | S rw, P rw | `0x02028280` | F · [gpio.md](soc/gpio.md) |
-| `8100`, `8104`, `8108`, `810c`, `8110` | R rw, B rw, S rw, P rw | `0x02028568` | F, ? · [gpio.md](soc/gpio.md) |
+| `8000`, `8004`, `8008`, `800c`, `8010` | R rw, B rw, S rw, P rw | `0x020283dc`, `0x020284e4` | M, F · [gpio.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/gpio.md) |
+| `8040`, `8044`, `8048`, `804c`, `8050` | R rw, B rw, S rw, P rw | `0x020281dc` | M, F · [gpio.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/gpio.md) |
+| `8080`, `8084`, `8088`, `808c`, `8090` | R rw, S rw, P rw | `0x02028280` | F · [gpio.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/gpio.md) |
+| `80c0`, `80c4`, `80c8`, `80cc`, `80d0` | S rw, P rw | `0x02028280` | F · [gpio.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/gpio.md) |
+| `8100`, `8104`, `8108`, `810c`, `8110` | R rw, B rw, S rw, P rw | `0x02028568` | F, ? · [gpio.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/gpio.md) |
 | `8140`, `8144`, `8148`, `814c`, `8150` | S rw, P rw | `0x0202834c` | F, ? |
 | `8180`, `8184`, `8188`, `818c`, `8190` | S rw | `0x02028684` | F, ? |
 | `81c0`, `81c4`, `81c8`, `81cc`, `81d0` | S rw, P rw | `0x02028718` | F, I · [gpio.rs](../rust-sdk/jt5295/src/gpio.rs) |
 | `8200`, `8204`, `8208`, `820c`, `8210` | S rw, P rw |  | F, I · [gpio.rs](../rust-sdk/jt5295/src/gpio.rs) |
 | `8280`, `8288` | B rw |  | F, ? |
-| `8340` | B rw, S rw, P rw | `0x0206a26c` | F · [gpio.md](soc/gpio.md) |
+| `8340` | B rw, S rw, P rw | `0x0206a26c` | F · [gpio.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/gpio.md) |
 | `8344` | R rw, S rw, P rw |  | F · [bootrom-hidden.md](bootrom-hidden.md) |
 | `8348` | S rw, P rw |  | F, M · [notes.md](sensor/notes.md) |
 | `834c`, `8350` | S rw | `0x020287e4`, `0x020332c4` | F, ? |
@@ -966,7 +966,7 @@ Checked when the emulator began to judge clocks and pins (`emu/core/src/wiring.r
 |---|---|---|---|
 | `8804` | R r |  | F, I · [bootrom-hidden.md](bootrom-hidden.md) |
 | `8808` | R r |  | M, F · [bootrom-hidden.md](bootrom-hidden.md) |
-| `880c` | R rw, B w, S rw, P w |  | M, F · [bootrom-hidden.md](bootrom-hidden.md), [watchdog-power.md](soc/watchdog-power.md) |
+| `880c` | R rw, B w, S rw, P w |  | M, F · [bootrom-hidden.md](bootrom-hidden.md), [watchdog-power.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/watchdog-power.md) |
 | `8814` | S rw | `0x02028a9c`, `0x02028c70`, `0x02028d1c` | F, ? |
 | `8838` | R rw |  | F, I |
 | `8840` | B rw, S rw, P rw | `0x02027730` | F · [cold.rs](../rust-sdk/jt5295/src/cold.rs) |
@@ -977,7 +977,7 @@ Checked when the emulator began to judge clocks and pins (`emu/core/src/wiring.r
 | `8854` | S rw | `0x0202f780`, `0x0203a5f4` | F, ? |
 | `8858` | R rw, B w, P rw |  | M, F · [interrupts.md](../docs/hardware/soc/interrupts.md) |
 | `885c` | R rw, B w, P rw |  | M, F · [interrupts.md](../docs/hardware/soc/interrupts.md) |
-| `8860`, `8864` | B w |  | F · [clock.md](soc/clock.md) |
+| `8860`, `8864` | B w |  | F · [clock.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/clock.md) |
 | `8868` | R rw, B rw, S rw, P rw |  | F, M · [cold-start.md](cold-start.md) |
 | `886c` | S rw, P rw |  | F, ? · [notes.md](sensor/notes.md) |
 | `8870` | S rw, P rw | `0x0202bfd4` | F, ? · [mod.rs](../rust-sdk/jt5295/src/audio/mod.rs) |
@@ -1127,10 +1127,10 @@ Checked when the emulator began to judge clocks and pins (`emu/core/src/wiring.r
 | Register | Used by | Places in the stock firmware | Known, and where from |
 |---|---|---|---|
 | `9840` | R rw, S rw, P rw | `0x0202cee8` | F, ? · [core.rs](../rust-sdk/jt5295/src/usb/core.rs) |
-| `9844` | S w, P rw |  | O, F · [usb-musb.md](soc/usb-musb.md) |
-| `984c` | R w, S w, P w |  | F, O · [usb-musb.md](soc/usb-musb.md) |
-| `9850`, `9858`, `9860`, `9868` | R w, S w |  | F, O · [usb-musb.md](soc/usb-musb.md) |
-| `9854` | R w, S w, P w |  | F, O · [usb-musb.md](soc/usb-musb.md) |
+| `9844` | S w, P rw |  | O, F · [usb-musb.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/usb-musb.md) |
+| `984c` | R w, S w, P w |  | F, O · [usb-musb.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/usb-musb.md) |
+| `9850`, `9858`, `9860`, `9868` | R w, S w |  | F, O · [usb-musb.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/usb-musb.md) |
+| `9854` | R w, S w, P w |  | F, O · [usb-musb.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/usb-musb.md) |
 | `9870` | R rw, P rw |  | F, ? · [core.rs](../rust-sdk/jt5295/src/usb/core.rs) |
 
 ### SD card (`0x9880`–`0x989c`)
@@ -1162,23 +1162,23 @@ Checked when the emulator began to judge clocks and pins (`emu/core/src/wiring.r
 
 | Register | Used by | Places in the stock firmware | Known, and where from |
 |---|---|---|---|
-| `a000` | S w, P w |  | O, F · [usb-musb.md](soc/usb-musb.md) |
-| `a004` | R rw, S w, P rw |  | M, F · [usb-musb.md](soc/usb-musb.md) |
-| `a008` | S r, P r |  | O, F · [usb-musb.md](soc/usb-musb.md) |
-| `a010` | P r |  | O, F · [usb-musb.md](soc/usb-musb.md) |
+| `a000` | S w, P w |  | O, F · [usb-musb.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/usb-musb.md) |
+| `a004` | R rw, S w, P rw |  | M, F · [usb-musb.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/usb-musb.md) |
+| `a008` | S r, P r |  | O, F · [usb-musb.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/usb-musb.md) |
+| `a010` | P r |  | O, F · [usb-musb.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/usb-musb.md) |
 | `a018`, `a01c` | S rw, P rw |  | F, G · [core.rs](../rust-sdk/jt5295/src/usb/core.rs) |
 | `a020`, `a024` | S w, P rw |  | F, G · [core.rs](../rust-sdk/jt5295/src/usb/core.rs) |
 | `a028` | S r, P r |  | F, G · [core.rs](../rust-sdk/jt5295/src/usb/core.rs) |
 | `a02c` | S rw, P w |  | F, G · [core.rs](../rust-sdk/jt5295/src/usb/core.rs) |
-| `a038` | S rw, P w |  | F, O · [usb-musb.md](soc/usb-musb.md) |
+| `a038` | S rw, P w |  | F, O · [usb-musb.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/usb-musb.md) |
 | `a03c` | S w |  | F, G |
-| `a040`, `a044` | S w, P w |  | F, O · [usb-musb.md](soc/usb-musb.md) |
+| `a040`, `a044` | S w, P w |  | F, O · [usb-musb.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/usb-musb.md) |
 | `a048` | S rw, P rw |  | F, O · [core.rs](../rust-sdk/jt5295/src/usb/core.rs) |
 | `a04c` | S w, P rw |  | F, O · [core.rs](../rust-sdk/jt5295/src/usb/core.rs) |
-| `a050`, `a054` | S w, P w |  | F, O · [usb-musb.md](soc/usb-musb.md) |
+| `a050`, `a054` | S w, P w |  | F, O · [usb-musb.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/usb-musb.md) |
 | `a058` | S rw, P rw |  | F, O · [core.rs](../rust-sdk/jt5295/src/usb/core.rs) |
 | `a05c` | S w, P w |  | F, G · [core.rs](../rust-sdk/jt5295/src/usb/core.rs) |
-| `a060`, `a064` | S r, P r |  | F, O · [usb-musb.md](soc/usb-musb.md) |
+| `a060`, `a064` | S r, P r |  | F, O · [usb-musb.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/usb-musb.md) |
 | `a080` | – |  | O · [core.rs](../rust-sdk/jt5295/src/usb/core.rs) |
 | `a180` | S w | `0x0202cec0` | F, G, ? |
 

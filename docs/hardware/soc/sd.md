@@ -187,4 +187,4 @@ Bus at 48 MHz on one line (divider 2 at 144 MHz): 6 MB/s. What a card reaches on
 - A card pulled out answers nothing: bit 19, or no end; every wait needs a limit.
 - A camera that still has its original firmware erases its flash when it finds a certain file on the card: [../camera/board.md](../camera/board.md#what-must-not-be-done).
 
-**Sources.** [The controller on the other cameras](../../../re/soc/sd.md), [writing](../../../re/soc/sd-write.md), both by [matu6968](https://github.com/matu6968/appotech-sdk); [the card's pins on this camera](../../../re/sd-pins.md).
+**Sources.** [The controller on the other cameras](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/sd.md), [writing](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/sd-write.md), both by [matu6968](https://github.com/matu6968/appotech-sdk); [the card's pins on this camera](../../../re/sd-pins.md).

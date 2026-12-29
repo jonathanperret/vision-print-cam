@@ -365,7 +365,7 @@ RAM and calls `0x02000418`.
 this camera's card slot (bank A 0..2, `0x8344` bit 16) and the same header; in the emulator it starts the stock image from a raw card.
 
 **A bad or blank flash.** On other cameras with this same ROM, shorting the flash's data lines while plugging USB in brought up the USB
-loader `1908:3319` by itself (`re/soc/spi-boot-recovery.md`, `re/soc/silvergear/`): **so an unreadable header ends in the loader** (proven on
+loader `1908:3319` by itself ([research/spi-boot-recovery.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/spi-boot-recovery.md), [research/silvergear/](https://github.com/matu6968/appotech-sdk/tree/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/silvergear)): **so an unreadable header ends in the loader** (proven on
 hardware, not on a 211646, and with a short, not a blank chip).
 
 ## The emulator, and what it does not show

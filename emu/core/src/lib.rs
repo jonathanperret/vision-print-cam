@@ -58,7 +58,7 @@ pub const DDR_SIZE: u32 = 0x0040_0000;
 pub const SRAM_SIZE: u32 = 0x0001_0000;
 /// On-chip RAM is 0..0x4fff, 20 KiB: measured on the camera (re/cpu.md), where 0x5000 does not hold what is written.
 pub const SRAM_END: u32 = 0x5000;
-/// The USB controller's packets, 4 KiB (re/soc, another camera with this chip): plain memory here.
+/// The USB controller's packets, 4 KiB (0x8000 to 0x8fff, measured): plain memory here.
 pub const USB_PACKETS: core::ops::Range<u32> = 0x8000..0x9000;
 pub const ROM_BASE: u32 = 0x0010_0000;
 pub const ROM_SIZE: u32 = 0x0001_0000;

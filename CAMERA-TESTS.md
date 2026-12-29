@@ -25,4 +25,4 @@ A power cycle or a new broker has not been shown to help. The cause is not prove
 
 If the camera leaves USB and its screen stays black, press the **reset button in its small hole** first. Replugging, holding POWER for 15 s and another cable did not help.
 Do the same if a camera with its card in shows up as `1908:3282` (no usable card) when it is switched on with the cable already in. Likely, not proven: the PMIC keeps a bad state for as
-long as the battery or USB feeds it (`re/soc/spi-boot-recovery.md`).
+long as the battery or USB feeds it ([research/spi-boot-recovery.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/spi-boot-recovery.md)).

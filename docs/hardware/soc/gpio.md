@@ -105,4 +105,4 @@ Run in an emulator of this camera only: PB0 read high afterwards, r5 was 1, and 
 - On this board **a wrong pin can heat the print head or drive the motor**: read [what must not be done](../camera/board.md#what-must-not-be-done) first.
 - Pins keep what the program before left.
 
-**Sources.** [The pins on the other cameras](../../../re/soc/gpio.md), by [matu6968](https://github.com/matu6968/appotech-sdk); [where the routines are in the original firmware](../../../re/reference-sources.md).
+**Sources.** [The pins on the other cameras](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/gpio.md), by [matu6968](https://github.com/matu6968/appotech-sdk); [where the routines are in the original firmware](../../../re/reference-sources.md).

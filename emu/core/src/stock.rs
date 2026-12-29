@@ -109,7 +109,7 @@ impl Stock {
 impl<H: Host> Emu<H> {
     /// Power-on: the CPU at its reset address, in the BootROM, which looks for something to start (the flash, the flash on other pins, the card)
     /// and ends in its USB loader. Registers zero (INVENTED: most reset values are unknown), on-chip RAM zero,
-    /// the PMIC as after a power-off (0x40 = 02, 0x44 = 10: re/soc/spi-boot-recovery.md; the bits the stock firmware sets
+    /// the PMIC as after a power-off (0x40 = 02, 0x44 = 10: appotech-sdk's research/spi-boot-recovery.md; the bits the stock firmware sets
     /// at its start, 0x54 bit 5, 0x58 bit 3 and 0x5a bit 3, clear: INFERRED). The CPU's clock then is INVENTED: 96 MHz, whatever the BootROM
     /// does to 0x8848 and 0x8850.
     pub fn stock_reset(&mut self) {
@@ -316,7 +316,7 @@ impl<H: Host> Emu<H> {
                 // (1..5) to 0x9884 and waits up to 200 ms (5 s the first time) for 0x9880 bit 17; 0x0205c96c then
                 // treats 0x9880 bit 16 as "no valid response". INVENTED: every command completes at once with
                 // bits 16 and 19 set, i.e. nothing answers; bit 19 is the command timeout / no-reply bit
-                // (re/soc/sd.md: "command timeout is bit 19, physically observed"; the SDK's
+                // (appotech-sdk's research/sd.md: "command timeout is bit 19, physically observed"; the SDK's
                 // src/sd.c tests it). Data transfers are not modelled.
                 self.sprv[0x9884] = v;
                 if let Some(st) = &mut self.stock {

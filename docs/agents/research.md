@@ -8,7 +8,7 @@ For a session that analyses the stock firmware or the hardware, or changes what 
   the emulator with a test of it; if it cannot be modelled, `emu/README.md` says so. **The reference is not a journal**: it holds only the latest state of the knowledge, so replace what was wrong or
   open instead of adding to it, with no dates, attempts or "before". How a fact was found goes in `re/`.
 - **The reference stands on its own** (owner): it names no program, driver or tool of ours and no place in the stock firmware, and assumes nothing of what is in the flash; the BootROM, which cannot change, is the one exception, and is described on its own. Nothing in `re/` is required reading: sources go in the "Sources" line at the foot of a page, and what each page was read from in `re/reference-sources.md`.
-- **The stock firmware is the reference** for how a peripheral is driven, before the notes in `re/soc/`, which are partly guesses (owner).
+- **The stock firmware is the reference** for how a peripheral is driven, before [matu6968's notes](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/README.md), which are partly guesses (owner).
 - `dumps/stock-flash.bin` is public on the owner's decision; its 38 JPEGs are firmware artwork. A dump taken after photos were
   stored on the flash may hold them: look before committing a new one.
 - Anything tried on the camera: [camera.md](camera.md) first.
@@ -25,7 +25,6 @@ For a session that analyses the stock firmware or the hardware, or changes what 
 | **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. |
 | `re/stock-flash.md`, `re/bootstrap.md`, `re/stock-routines.md` | The stock firmware: the map of its flash, its bootstrap read in full, the addresses of its routines |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
-| `re/soc/` | matu6968's notes on the SoC, from two other cameras |
 | `re/flash-id.md` | The stock firmware does not check the flash chip's ID |
 | `re/usb-entry.md`, `re/video-parser.md`, `re/video-codelaunch.md` | Ways into the stock firmware: USB commands; an AVI file that overruns the video player and runs our code in RAM, from the card alone (works on the camera). `tools/mkcodelaunch.py OUT.avi PROGRAM` makes one; `--on-play` starts the program when the clip is played, not when its page opens. Any program of ours fits: what the clip does not reach is copied into place by its stub (emulator). Ready for a card: `re/video/MOV00001.AVI` (on-play, starts `rust-sdk/camera-app`) |
 | `rust-sdk/compositor/`, `re/compositor.md` | Tries what the compositor, the rotation engine and the overlays can do, on the camera. What was found: `docs/hardware/soc/display.md` |

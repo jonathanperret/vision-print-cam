@@ -37,7 +37,7 @@ Not done yet: putting the original firmware back in the flash of a real camera, 
 It is a close relative of two cameras that others had already explored, which this work began from:
 
 - [matu6968/Action_Digital_Kids_Camera_DOOM](https://github.com/matu6968/Action_Digital_Kids_Camera_DOOM): the DOOM port;
-- [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk): a C SDK for this chip, and its author's notes, of which a copy is in [re/soc/](re/soc/README.md);
+- [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk): a C SDK for this chip, and its author's [research notes](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/README.md);
 - [tbelbek/luxorparts-kdc030d-re](https://github.com/tbelbek/luxorparts-kdc030d-re): USB dump tooling for another JT5295 print camera.
 
 Our programs are in Rust. Their drivers (`rust-sdk/jt5295/`) were written from matu6968's C SDK and from this camera's own firmware, and several are ports of the

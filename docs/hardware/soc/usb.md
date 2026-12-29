@@ -135,7 +135,7 @@ The ROM also sets bit 8 of `USBPHY_CON` (`0x9840`) after step 7 when bit 0 of th
 
 ## Speed
 
-A loop that only sends was measured at 44 MB/s (O); what limits a program is the CPU's copy: 8 us for 512 bytes from the cache, 16 us from RAM (M).
+What limits a program that sends is the CPU's copy: 8 us for 512 bytes from the cache, 16 us from RAM (M).
 
 Three functions at once work: a disk on endpoint 1 (both ways), a webcam's pictures on endpoint 2 (bulk) and its sound on endpoint 4 (isochronous), in one configuration of five interfaces. Polled, with a Mac reading 2.0 MB/s from the disk (3.1 alone),
 640 x 480 pictures went on at 14 to 18 a second (16 to 20 without the disk), the bytes read all right (M).
@@ -151,4 +151,4 @@ Three functions at once work: a disk on endpoint 1 (both ways), a webcam's pictu
 - Change of the CPU's clock with USB up: see [clocks-power.md](clocks-power.md#pll1-the-cpus-clock).
 - The answer to "set address" counts only after the status stage: write `USB0_FADDR` (`0xa000`) then (G, M).
 
-**Sources.** [The core compared with the MUSB's manual on another camera](../../../re/soc/usb-musb.md), by [matu6968](https://github.com/matu6968/appotech-sdk).
+**Sources.** [The core compared with the MUSB's manual on another camera](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/usb-musb.md), by [matu6968](https://github.com/matu6968/appotech-sdk).

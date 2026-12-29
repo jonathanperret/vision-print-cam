@@ -164,4 +164,4 @@ In pages chosen by register `fd`. The table leaves page 0 chosen (its last pair 
 - The other camera's sensor reset is PD0: here a motor phase.
 - Changing the lens takes about a quarter of a second plus the table.
 
-**Sources.** [The sensors in the original firmware](../../../re/sensor/notes.md); [the sensor's controls on another camera](../../../re/soc/camera-controls.md), by [matu6968](https://github.com/matu6968/appotech-sdk).
+**Sources.** [The sensors in the original firmware](../../../re/sensor/notes.md); [the sensor's controls on another camera](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/camera-controls.md), by [matu6968](https://github.com/matu6968/appotech-sdk).

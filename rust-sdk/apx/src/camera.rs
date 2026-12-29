@@ -210,7 +210,7 @@ impl Camera {
 
     /// The longest exposure the sensor may choose, in steps of 10 ms (1 to 8), or `None` for the sensor's own (80 ms). From 3
     /// down the sensor gives 30 pictures a second, 4: 25, 5: 20, 6: 16.6, 8: 12.4 (measured on a sister board with the same
-    /// sensor, re/soc/camera-controls.md). The gain is already at its most, so in the dark the cap is let grow
+    /// sensor, appotech-sdk's research/camera-controls.md). The gain is already at its most, so in the dark the cap is let grow
     /// a step at a time, up to the sensor's own, and comes back down with the light. Kept over changes of lens; give `None`
     /// back when the video ends. Not tried on this camera yet.
     pub fn set_longest_exposure(&mut self, steps: Option<u8>) {
@@ -226,7 +226,7 @@ impl Camera {
 
     /// An exposure of so many lines of 66.6 us, the sensor's automatic exposure off; `None`: automatic again, under the cap of
     /// [`set_longest_exposure`](Self::set_longest_exposure). Kept over changes of lens. Registers as measured on a sister board
-    /// with the same sensor (re/soc/camera-controls.md); they work on this camera, from 37 to 604 lines tried: the
+    /// with the same sensor (appotech-sdk's research/camera-controls.md); they work on this camera, from 37 to 604 lines tried: the
     /// pictures follow after about 100 ms (../bracket/README.md).
     pub fn set_fixed_exposure(&mut self, lines: Option<u16>) {
         if lines.is_none() && self.fixed.is_none() {
@@ -255,7 +255,7 @@ impl Camera {
     }
 
     /// The sensor's automatic white balance on or off, until the sensor is started again (which puts it on). Page 1, register 32,
-    /// bit 4, measured on the sister board only (re/soc/camera-controls.md): there the colours shifted when it was
+    /// bit 4, measured on the sister board only (appotech-sdk's research/camera-controls.md): there the colours shifted when it was
     /// put off, so it may go to fixed gains rather than keep those in use. Says whether the sensor took it.
     pub fn set_automatic_white_balance(&mut self, on: bool) -> bool {
         matches!(self.state, State::Live | State::Paused) && switch(4, on)

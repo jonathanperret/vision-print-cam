@@ -169,4 +169,4 @@ What is marked O comes from the notes of matu6968 on the chip, in their C SDK, [
 power-up was found by Julien Dorra. The questions this reference tries to answer are those of two references on another handheld, [Pan Docs](https://gbdev.io/pandocs/) and
 [Game Boy: Complete Technical Reference](https://gekkio.fi/files/gb-docs/gbctr.pdf); nothing in here is taken from them.
 
-**Sources.** [The notes on the other cameras](../../re/soc/README.md), by [matu6968](https://github.com/matu6968/appotech-sdk), and their [licence](../../re/soc/LICENSE); [where each fact of these pages was read in the original firmware](../../re/reference-sources.md).
+**Sources.** [The notes on the other cameras](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/README.md), by [matu6968](https://github.com/matu6968/appotech-sdk), and their [licence](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/LICENSE); [where each fact of these pages was read in the original firmware](../../re/reference-sources.md).

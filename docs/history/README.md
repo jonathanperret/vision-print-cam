@@ -24,7 +24,7 @@ A new entry goes in the file named after the folder it is about, with its date a
 ## From the top README and AGENTS.md
 
 Our programs were built on the SDK, in C, until 2026-12-24; Rust drivers written from it, several of them ports of its files, and from this camera's own firmware took its place (`rust-sdk/jt5295/`), and its research
-notes are in `re/soc/`. Two files of the third are copied in `tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule.
+notes were in `re/soc/` until 2026-12-29. Two files of the third are copied in `tools/flash-reader/`, and [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, is a submodule.
 Our board, `vision-211646`, lives on a branch of that name in forks of
 [the SDK](https://github.com/jonathanperret/appotech-sdk/tree/vision-211646) (no longer used) and of
 [the DOOM port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/doom1-wad) (there now branch `doom1-wad`, whose history has the earlier ones: the game in C, on our Rust drivers; not a submodule: `doom/image/` holds the built image and rebuilds it).
@@ -42,16 +42,15 @@ The lines as they were until 2026-12-26:
 
 - It is a close relative of two cameras that already have an SDK and a DOOM port, which this work began from:
 - [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk): the SDK with its research notes;
-- Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); what the SDK's author found out about the chip is in `re/soc/`. Two files of the third are copied in
+- Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); what the SDK's author found out about the chip is in [their notes](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/README.md). Two files of the third are copied in
 
 ## Where `AGENTS.md` spoke of the C SDK
 
 The lines as they were until 2026-12-26:
 
-- Submodule: `apxtool` (unmodified, for the Python host tools). The C SDK was one until 2026-12-24; nothing uses it any more. Its notes are in `re/soc/`.
+- Submodule: `apxtool` (unmodified, for the Python host tools). The C SDK was one until 2026-12-24; nothing uses it any more. Its notes were copied in `re/soc/` until 2026-12-29: every one is in [the author's repository](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/README.md), where links now go. Our copy had eight lines changed (dead links; a remark on which flash chips the SDK of our fork accepted).
 - **The stock firmware is the reference** for how a peripheral is driven; the C SDK our drivers were first written from was reverse engineered, and partly made up (owner, 2026-12-24).
 - Programs are **stripped ELF files, `build/NAME.elf`** (since 2026-12-24; before, `.APX`), made from the linker's output by
-- | `re/soc/` | What the C SDK's author found on the SoC, on two other cameras |
 
 ## The `apxtool` submodule
 
