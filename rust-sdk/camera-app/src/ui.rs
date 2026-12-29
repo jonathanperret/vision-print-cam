@@ -45,7 +45,7 @@ impl Style {
 }
 
 /// Four palette entries a style, from the background to the foreground.
-pub fn palette() -> Palette {
+pub fn palette(new_year: bool) -> Palette {
     let mut p = Palette::black();
     for s in Style::ALL {
         let (fg, bg) = s.colours();
@@ -53,7 +53,7 @@ pub fn palette() -> Palette {
             p.set(s as u8 * 4 + level, Rgb::mix(bg, fg, level as u32 * 256 / 3));
         }
     }
-    crate::theme::add_to(&mut p);
+    crate::theme::add_to(&mut p, new_year);
     p
 }
 
@@ -350,6 +350,25 @@ impl Canvas for Stamp<'_> {
             let at = &mut self.0[y * W + x];
             *at = ((*at as u32 * (3 - cover as u32) + to * cover as u32) / 3) as u8;
             self.1[y / 2 * W + (x & !1)..][..2].fill(128);
+        }
+    }
+}
+
+/// A photo to draw on in colour, in its own pixels.
+pub struct Large<'a>(pub &'a mut [u8], pub &'a mut [u8]);
+
+impl Canvas for Large<'_> {
+    fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8) {
+        use apx::camera::{PHOTO_HEIGHT as H, PHOTO_WIDTH as W};
+        if cover == 0 || x as u32 >= W as u32 || y as u32 >= H as u32 {
+            return;
+        }
+        let (fy, u, v) = s.colours().0.yuv();
+        let (x, y) = (x as usize, y as usize);
+        let at = &mut self.0[y * W + x];
+        *at = ((*at as u32 * (3 - cover as u32) + fy as u32 * cover as u32) / 3) as u8;
+        if cover >= 2 {
+            self.1[y / 2 * W + (x & !1)..][..2].copy_from_slice(&[v, u]);
         }
     }
 }

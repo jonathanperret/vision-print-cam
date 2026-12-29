@@ -90,6 +90,12 @@ impl Page {
         dither(data, lines);
     }
 
+    /// The page as it lies in memory, for work on many pixels: a row of [`lines`](Self::lines) bytes for each dot, the paper's right edge first.
+    /// Of a [`photo`](Self::photo) these are its rows, from the top.
+    pub fn rows_mut(&mut self) -> &mut [u8] {
+        self.data_mut()
+    }
+
     /// For [`crate::jpeg`]: the page as a photo of [`PHOTO_LINES`] lines, rows of that length, one for each dot (the stock layout).
     #[cfg(all(feature = "jpeg", feature = "camera"))]
     pub(crate) fn photo_buffer(&mut self) -> &mut [u8] {

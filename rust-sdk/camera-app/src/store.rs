@@ -495,6 +495,25 @@ impl Store {
         self.jpeg.decode_page(&mut file, page).map(|_| ()).map_err(|e| e.text())
     }
 
+    /// When a photo was taken, by its Exif: the first text there of the form `2026:12:31 23:59:00`.
+    pub fn taken(&self, name: &str) -> Option<clock::DateTime> {
+        let mut head = [0; 512];
+        let mut file = self.card.as_ref()?.open(&format!("/PHOTO/{name}")).ok()?;
+        let n = file.read(&mut head).ok()?;
+        head[..n].windows(19).find_map(|w| {
+            let shape = w.iter().enumerate().all(|(i, &b)| match i {
+                4 | 7 | 13 | 16 => b == b':',
+                10 => b == b' ',
+                _ => b.is_ascii_digit(),
+            });
+            let number = |at: usize, len: usize| w[at..at + len].iter().fold(0, |v, &b| 10 * v + (b - b'0') as u16);
+            (shape && (1..=12).contains(&number(5, 2)) && (1..=31).contains(&number(8, 2))).then(|| clock::DateTime {
+                year: number(0, 4), month: number(5, 2) as u8, day: number(8, 2) as u8,
+                hour: number(11, 2) as u8, minute: number(14, 2) as u8, second: number(17, 2) as u8,
+            })
+        })
+    }
+
     /// No half photo left behind.
     fn fail(&mut self, file: OwnedFile, name: &str) {
         let (card, _) = file.finish();

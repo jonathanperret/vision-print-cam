@@ -24,6 +24,7 @@
 #   again   the application in a flash image, started by the starter (POWER held): back from a program without a restart, the face on the screen meanwhile
 #   films, short  a film with no picture and a file that is none; a recording that ends before its first picture
 #   clock  the Horloge page: the alarm set for the next morning
+#   midnight  the New Year theme from the settings file: the countdown, a framed photo, the fireworks
 #   warn  a program chosen an hour before the alarm: asked first; BACK stays, SHUTTER twice starts it
 #   armedoff  unused for a minute with an alarm set: off all the same
 #   woken, rebooted  started just after the alarm's time: rings; after it was stopped: does not
@@ -176,6 +177,9 @@ python3 $ROOT/emu/tools/mkcoldboot.py build/camera.elf emu-out/camera.bin > /dev
 run alarmwake $ROOT/emu/target/release/vpcemu --flash emu-out/camera.bin --guard-boot --sram-noise --spr 8840=ffedffff,8844=fffffff7,8848=ffffffff --timer3 --te-ms 16.7 \
     --sensors --dvp --scene emu-out/busy.pgm --adc1 812 -v --alarm-wake --sd emu-out/card-alarmwake.img --key 5:DOWN:0.2 --seconds 6 --shot 4:emu-out/alarm-wake.png
 run stale $QUICK --sd emu-out/card-stale.img --seconds 3
+printf 'theme=1\n' > emu-out/midnight.cfg
+python3 $ROOT/emu/tools/mkfat32.py emu-out/card-midnight.img CAMERA.CFG=emu-out/midnight.cfg > /dev/null
+run midnight $QUICK --clock 2026-12-31T23:59:52 --sd emu-out/card-midnight.img --key 3:SHUTTER:0.2 --key 5:SHUTTER:0.2 --seconds 10 --shot 2.9:emu-out/new-year-menu.png --shot 6:emu-out/countdown.png --shot 9.5:emu-out/fireworks.png
 printf 'alarm=13:00\nalarm-on=1\n' > emu-out/warn.cfg
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-warn.img CAMERA.CFG=emu-out/warn.cfg APPS/demo.elf=../demo/build/demo.elf > /dev/null
 run warn $QUICK --sd emu-out/card-warn.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 7.5:BACK:0.2 \
@@ -261,6 +265,8 @@ expect stale 'alarm: next 2026-12-25 11:55' 'camera: build'
 if ours stale; then
     ! grep -q 'alarm: ringing' emu-out/stale.log || echo 'PROBLEM: stale: rings'
 fi
+expect midnight 'page photo' 'new year in 3' 'new year in 1' 'happy new year'
+expect midnight 'PHO00001.JPG written'
 expect warn 'alarm due' 'alarm due' 'camera: starting demo.elf'
 expect films 'play back: 2 files' 'MOV00002.AVI: Film vide' 'MOV00001.AVI: Film illisible'
 expect auto 'camera: build' 'autostart: APPS/autostart.elf' 'starting AutoStart.ELF' 'VPC-DEMO: MENU' 'back to the camera application' 'camera: build' 'autostart: not after a program'

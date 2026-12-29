@@ -137,7 +137,7 @@ fn hm(at: u32) -> String {
     format!("{:02}:{:02}", t.hour, t.minute)
 }
 
-fn date_line(lang: Lang, t: DateTime) -> String {
+pub fn date_line(lang: Lang, t: DateTime) -> String {
     let w = words(lang);
     let day = w.days[weekday(t.seconds() / 86_400)];
     let month = w.months[t.month as usize - 1];

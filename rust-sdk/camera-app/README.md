@@ -42,6 +42,12 @@ shots, the shutter's sound when they are done, "Please wait" for the merge, abou
 nothing else. The zoom, 1.0 to 4.0, is the sensor input's own (`Camera::set_video_zoom`), as the stock firmware does it: it costs no time. It starts at 1.0 each time the page opens. Its reticle is the Photo page's (`src/zoom.rs`), on the screen only, not in the film. The exposure is automatic, 60 ms at most but in the dark. With "loop recording" at 1, 5 or 10 minutes the film
 goes on in pieces, and when the card is full the oldest film is deleted.
 
+**The New Year theme** (`src/newyear.rs`; off by default; "Theme" in the settings, `theme=1` in their file) makes the menus midnight blue and gold, and
+puts a frame on photos, in the saved file too. A photo printed with it, from Play back too, is a little smaller, whole, with the wish, the year, and the day and time it was taken below.
+On 31 December the Photo page shows the time left until midnight, large and with a sound for the last ten seconds, then fireworks and "Auld Lang Syne" for the first minute of the year; none of
+that is on the photos, which can be taken all the while. From five minutes before midnight the Photo page keeps the camera on. All of it needs the clock set: the page says so when it is not. A print
+takes the camera for some 15 seconds, the countdown's too. Emulator only.
+
 **The torch** (`src/torch.rs`) is the stock firmware's: a short press of POWER, acting when it is released, on the Photo and Video pages; a lightning mark shows while it is lit. It stays lit
 through a lens change, a shot and a film, and goes out on leaving the page, with the screen saver and at power-off.
 

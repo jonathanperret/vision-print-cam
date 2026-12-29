@@ -1,6 +1,7 @@
 //! The Photo page: the live picture of one of the two lenses with a status bar on it, and the shutter.
 use crate::font::{SMALL, TEXT};
 use crate::iris::Iris;
+use crate::newyear::{self, Countdown};
 use crate::settings::Settings;
 use crate::store::{Refused, Store};
 use crate::torch::Torch;
@@ -52,6 +53,7 @@ pub struct Photography {
     /// A print has failed: the log is to be written soon.
     pub trouble: bool,
     pub torch: Torch,
+    countdown: Countdown,
 }
 
 /// Shows a page with one line in the middle.
@@ -86,6 +88,7 @@ impl Photography {
             torn: None,
             trouble: false,
             torch: Torch::new(),
+            countdown: Countdown::default(),
         }
     }
 
@@ -97,6 +100,14 @@ impl Photography {
     /// The live picture, from off or from a pause.
     pub fn open(&mut self, board: &mut Board, s: &Settings, card: bool) {
         self.open_with(board, s, card, false, None);
+        if s.new_year && clock::now().is_none() {
+            let t = s.lang.text();
+            self.say(&format!("{}: {}", t.clock, t.not_set), Style::Bad);
+        }
+    }
+    /// The New Year theme's countdown, on the Photo page: whether midnight is so near, or so fresh, that the camera is to stay on.
+    pub fn watch_midnight(&mut self, s: &Settings) -> bool {
+        s.new_year && self.countdown.watch()
     }
     /// The same for a page that shows the pictures whole, without the zoom, and has its bar at the bottom.
     pub fn open_whole(&mut self, board: &mut Board, s: &Settings) {
@@ -210,6 +221,10 @@ impl Photography {
             ui::icon(d, Icon::Save, 182, 4, 1, Style::Title);
             let count = format!("{}", store.pending());
             ui::text(d, &SMALL, &count, 179 - ui::width(&SMALL, &count), 4, Style::Title);
+        }
+        if s.new_year {
+            let (luma, chroma) = picture.planes_mut();
+            self.countdown.draw(&mut Planes(luma, chroma), s);
         }
         self.marks.show(&mut Live(&mut picture), zoom, self.zooming);
         if self.torn.is_some_and(|t| t.ms_since() < 3000) {
@@ -339,11 +354,20 @@ impl Photography {
             let _ = self.camera.resume();
             return self.say(t.camera_error, Style::Bad);
         };
+        if s.new_year {
+            let (luma, chroma) = photo.planes_mut();
+            newyear::frame(&mut ui::Large(luma, chroma), 2);
+            apx::service();
+        }
         if s.stamp {
-            stamp(&mut photo);
+            stamp(&mut photo, s.new_year);
         }
         if s.print {
             self.page.photo(&photo);
+            if s.new_year {
+                apx::service();
+                newyear::footer(&mut self.page, s, clock::now());
+            }
         }
         let mut failure: Option<String> = None;
         match store.start_photo(&photo) {
@@ -479,14 +503,15 @@ fn strip(d: &mut impl Canvas) {
     d.rect(292, 8, 16, 16, Style::Text);
 }
 
-/// The date and time at the bottom right of a photo, if the clock is set.
-fn stamp(photo: &mut Photo<'_>) {
+/// The date and time at the bottom right of a photo, if the clock is set; `framed`: clear of the theme's frame.
+fn stamp(photo: &mut Photo<'_>, framed: bool) {
     let Some(c) = clock::now() else {
         println!("camera: no date: the clock is not set");
         return;
     };
     let text = format!("{:04}-{:02}-{:02} {:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute);
-    let (x, y) = (PHOTO_WIDTH as i32 - 16 - ui::width(&crate::font::BIG, &text), PHOTO_HEIGHT as i32 - 36);
+    let (right, up) = if framed { (76, 56) } else { (16, 36) };
+    let (x, y) = (PHOTO_WIDTH as i32 - right - ui::width(&crate::font::BIG, &text), PHOTO_HEIGHT as i32 - up);
     let (luma, chroma) = photo.planes_mut();
     let d = &mut ui::Stamp(luma, chroma);
     for (dx, dy) in [(-2, 0), (2, 0), (0, -2), (0, 2), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
@@ -497,6 +522,9 @@ fn stamp(photo: &mut Photo<'_>) {
 
 /// The status bar, and a message in the lower part.
 fn overlay(d: &mut Planes<'_>, s: &Settings, card: bool, lens: Lens, lit: bool, message: Option<(&str, Style)>) {
+    if s.new_year {
+        newyear::frame(d, 1);
+    }
     d.shade(0, 0, WIDTH, BAR);
     if message.is_some() {
         d.shade(0, 190, WIDTH, 26);
