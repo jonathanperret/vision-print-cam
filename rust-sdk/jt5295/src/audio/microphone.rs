@@ -7,6 +7,8 @@
 //!
 //! The registers get what the stock firmware writes (0x0202c300 to 0x0202c6e0), but for the rate's setting: its 32000 (0x0015_4000) has
 //! another divider than the one measured to give 32 kHz at 144 MHz. No pin is involved.
+//!
+//! Ported from `microphone.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk) (the register sequence): MIT licence, ../../../LICENSE-appotech-sdk.
 use super::{NoAnswer, start};
 use crate::{
     cache,

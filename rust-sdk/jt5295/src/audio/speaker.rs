@@ -3,6 +3,8 @@
 //! The DMA plays one block and holds one more, to which it goes on without a gap (measured on the camera): the count of samples to play,
 //! 0x9158, adds up what it is given. So: [`play`] a block, [`queue`] the next one whenever the speaker is [`ready`]. Samples of a block may
 //! still be changed (and written back from the cache) before their turn comes: [`left`] says where the DMA is.
+//!
+//! Ported from `audio.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk): MIT licence, ../../../LICENSE-appotech-sdk.
 use super::{NoAnswer, codec_read, codec_write};
 use crate::{
     cache,

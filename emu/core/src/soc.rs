@@ -1,4 +1,5 @@
-//! JT5295 peripherals, all in the SPR space (port of the retired C emulator's emu/src/soc.c). Register meanings come from the SDK sources
+//! JT5295 peripherals, all in the SPR space (port of the retired C emulator's emu/src/soc.c). Register meanings come from the sources and notes of
+//! matu6968's appotech-sdk (https://github.com/matu6968/appotech-sdk, MIT licence, ../../../rust-sdk/LICENSE-appotech-sdk)
 //! and the values the first screen test (logs/lcdprobe-*.json) read from the real camera while the BootROM loader was running.
 use crate::wiring::{Peripheral, FLASH_PINS, SCREEN_PINS, UART_PA7};
 use crate::{elog, Emu, Host, Region, FLASH_SIZE, RUNNING, STOP_POWER_OFF, STOP_WDT_EXPIRED, STOP_WDT_RESET, TICK_PS};

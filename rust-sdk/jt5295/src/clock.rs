@@ -1,6 +1,8 @@
 //! The CPU's clock, PLL1: 96 MHz as the BootROM's USB loader leaves it, 144 MHz as the stock firmware runs. The change is made by one
 //! instruction cache line that waits in itself, since the RAM does not answer meanwhile. The checks of the built file look for those two
 //! blocks, `clock_up_critical` and `clock_down_critical`: 28 bytes, aligned to 32.
+//!
+//! Ported from `clock.c` and `clock_pair.S` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk): MIT licence, ../../LICENSE-appotech-sdk.
 use crate::spr;
 
 pub const CPU_HZ: u32 = 144_000_000;

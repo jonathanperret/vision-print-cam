@@ -13,6 +13,8 @@
 //! On endpoint 0 a request is 512 bytes at most, so a routine 464.
 //!
 //! What ends the program (loader, restart, power off) is done by the program's main loop, once the answer has gone.
+//!
+//! The protocol is that of `debug.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk), which this follows: MIT licence, ../../../LICENSE-appotech-sdk.
 use super::{Function, core};
 use crate::{cache, clock, console, end, exception, global::Global, keys, println, spr, time};
 use ::core::fmt::{self, Write};

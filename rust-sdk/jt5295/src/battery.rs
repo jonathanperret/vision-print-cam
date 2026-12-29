@@ -1,5 +1,7 @@
 //! The battery: its voltage, a level from it, and whether external power is there. As the stock firmware measures it (0x020026ec): channel 9
 //! against the reference on channel 11, means of 16 pairs, and a calibration word that the camera's boot code leaves in the on-chip RAM.
+//!
+//! Written after `battery.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk), and this camera's firmware: MIT licence, ../../LICENSE-appotech-sdk.
 use crate::{adc, global::Global, pmic, service, spr, time};
 
 const CALIBRATION: *const u32 = 0x1fec as _;

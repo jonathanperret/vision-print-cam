@@ -6,7 +6,8 @@ code on it, loaded into RAM over USB.
 
 **How to keep this file.** It is read at the start of every session, by sessions that only use the reference, the emulator or the library too:
 it holds only the rules that bind everyone and the way to the file for each task. What one kind of work needs goes in that task's file in `docs/agents/`, hardware facts in the reference.
-Those files and the READMEs say how things are now, each fact with how it was established: no dates, build numbers (but those of what is installed in a flash) or stories, and no mention of the former C SDK (owner).
+Those files and the READMEs say how things are now, each fact with how it was established: no dates, build numbers (but those of what is installed in a flash) or stories, and no mention of the former C SDK (owner),
+but for credits and licences: code or facts taken from someone else's work name the author and link it, where they are used.
 Those go in [docs/history](docs/history/README.md), in the file named after the folder (analysis of the hardware and the stock firmware: in `re/`).
 
 ## Rules for everyone

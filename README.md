@@ -37,10 +37,11 @@ Not done yet: putting the original firmware back in the flash of a real camera, 
 It is a close relative of two cameras that others had already explored, which this work began from:
 
 - [matu6968/Action_Digital_Kids_Camera_DOOM](https://github.com/matu6968/Action_Digital_Kids_Camera_DOOM): the DOOM port;
-- matu6968's notes on the chip, kept in [re/soc/](re/soc/README.md);
+- [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk): a C SDK for this chip, and its author's notes, of which a copy is in [re/soc/](re/soc/README.md);
 - [tbelbek/luxorparts-kdc030d-re](https://github.com/tbelbek/luxorparts-kdc030d-re): USB dump tooling for another JT5295 print camera.
 
-Our programs are in Rust, on drivers of our own (`rust-sdk/jt5295/`); two files of the third are copied in
+Our programs are in Rust. Their drivers (`rust-sdk/jt5295/`) were written from matu6968's C SDK and from this camera's own firmware, and several are ports of the
+SDK's: [rust-sdk/CREDITS.md](rust-sdk/CREDITS.md) says which. Two files of tbelbek's are copied in
 `tools/flash-reader/`, and three of [matu6968/apxtool](https://github.com/matu6968/apxtool), a USB host library, in `tools/apxtool/`. DOOM is built from
 [our fork of the port](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/tree/doom1-wad).
 
@@ -148,6 +149,8 @@ printer, the emulator draws the printed paper. See [emu/README.md](emu/README.md
 ## Licences
 
 - Our own code and notes: MIT, see [LICENSE](LICENSE).
+- What is ported from [matu6968/appotech-sdk](https://github.com/matu6968/appotech-sdk) and the copy of its notes: MIT, Copyright (c) 2026 matu6968, see [rust-sdk/LICENSE-appotech-sdk](rust-sdk/LICENSE-appotech-sdk) and
+  [rust-sdk/CREDITS.md](rust-sdk/CREDITS.md), which also has TinyUSB's.
 - The DOOM port is GPL v2, our changes to it too; so is the built image on the web page; the README of `doom/image/` points to the source.
 - The BootROM in `dumps/`, which the emulator has built in, and the stock flash image there are their makers': see [dumps/README.md](dumps/README.md).
 - `emu/web/camera.png` is a picture from Julien Dorra's Pocket Dimensional 1000 mock-up, not covered by our licence.

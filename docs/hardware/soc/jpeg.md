@@ -144,7 +144,7 @@ After the reset above, write the registers in this order:
 
 | Register | Value |
 |---|---|
-| `JPEG0_CON1` (`0xc000`) | `0440ec01`: `0040ec01` with field 26:23 = 8. The field changes the size of the file, in no regular way: one scene of 640 x 480 gave 85 KB with 0 and with 8, 128 KB with 5, 64 KB with 15, and more than 128 KB with 1 to 4 (O; only 8 was tried on this camera). Choose the quality with the quantizers, and leave 8 here |
+| `JPEG0_CON1` (`0xc000`) | `0440ec01`: `0040ec01` with field 26:23 = 8. What the field does is not known; only 8 was tried (M). Choose the quality with the quantizers |
 | `JPEG0_SIZE0` (`0xc00c`), `JPEG0_SIZE1` (`0xc078`) | width << 16, height |
 | `JPEG0_XSCALE` (`0xc07c`), `JPEG0_YSCALE` (`0xc080`) | `0x10000` |
 | `JPEG0_INTCON` (`0xc03c`) | `0x80000055` |
@@ -285,4 +285,4 @@ each picture of the sensor (bits 19 and 20 of `DVP_XFER` (`0xb018`)); field 26:2
 - Input written by the CPU has to be cleaned from the cache, output invalidated in it.
 - Files from other cameras are often progressive or have sampling this peripheral does not take: those need a decoder in software.
 
-**Sources.** [The JPEG peripheral on another camera](../../../re/soc/jpeg.md); [where the routines are in the original firmware](../../../re/reference-sources.md).
+**Sources.** [The JPEG peripheral on another camera](../../../re/soc/jpeg.md), by [matu6968](https://github.com/matu6968/appotech-sdk); [where the routines are in the original firmware](../../../re/reference-sources.md).

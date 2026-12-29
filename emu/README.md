@@ -472,4 +472,7 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   and 0xa0; the panel's state at a launch into RAM, but for the backlight (inferred, above); r4/r5 at entry; the watchdog's periods on this camera, and times 0 to 3,
   which were never timed and do not expire here; what survives a watchdog reset (the emulator stops, or restarts with `--restart`).
 
+**Credits.** What many registers do was first worked out by matu6968: their [appotech-sdk](https://github.com/matu6968/appotech-sdk) and its research notes ([re/soc/](../re/soc/README.md)), MIT licence. The models here
+are ours, written from those and from this camera's firmware.
+
 What was tried and measured, with dates and builds: [history](../docs/history/emu.md).

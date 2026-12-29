@@ -11,7 +11,7 @@ One address space of 32 bits for code and data. **The peripherals' registers are
 | `0x00064000`–`0x000648ff` | | tables of the second JPEG peripheral | F |
 | `0x00050800`–`0x00050dff` | 3 x 512 | gamma tables of the compositor (display layers) | F |
 | `0x00050000`–`0x000507ff` | 2 x 1024 | palettes of the two overlays, 256 words each: overlay 0 at `0x50000`, overlay 1 at `0x50400` ([display.md](display.md)) | M |
-| `0x00008000`–`0x00008fff` | 4 KiB | packets of the USB controller. `0x9000` and above reads 0 | O |
+| `0x00008000`–`0x00008fff` | 4 KiB | packets of the USB controller (M). `0x9000` and above reads 0 (O) | M, O |
 | `0x00000000`–`0x00004fff` | 20 KiB | **on-chip RAM** (SRAM), as fast as the cache, works without the PSRAM | M |
 
 The on-chip RAM ends at `0x4fff`: `0x5000` does not hold what is written, and no KB from `0x2000` repeats a lower one (M). Nothing above `0x4fff` is known to be used but the areas in the table.
@@ -93,4 +93,4 @@ l.mtspr r0, r5, WDT_CON    # or the whole number in the instruction, with r0
 **Not every number without a register faults.** A read of register 1 or of register 3 gives `0x65803200`, and the CPU takes vector `0x20` at the next instruction (M); registers 0 and 2 read the same number, so probably do the same (I). `0x0300`, `0x0400`, `0x1c00` and `0x1d00`, where no register is known either, were read with no exception, `0x0400` and `0x1c00` as 0 (M). What decides between the two is not known. A write to a number without a register does nothing (M). A write
 with one bit changed is read, change, write: there are no set or clear registers, so code that shares a register with an interrupt handler must keep it out.
 
-**Sources.** [Measurements of the memories](../../../re/cpu.md); [the registers that do not exist](../../../re/bootrom-hidden.md); [the dumps](../../../dumps/README.md).
+**Sources.** [The USB controller's memory on another camera](../../../re/soc/usb-musb.md), by [matu6968](https://github.com/matu6968/appotech-sdk); [Measurements of the memories](../../../re/cpu.md); [the registers that do not exist](../../../re/bootrom-hidden.md); [the dumps](../../../dumps/README.md).

@@ -1,5 +1,7 @@
 //! The seven keys, all on one resistor ladder (ADC channel 3), one at a time as the stock firmware reads them (0x02002cc4): a table of
 //! values, each good to 29 counts. For several keys at once, a program takes the readings themselves ([`read_ladder`]).
+//!
+//! Written after `buttons.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk), and this camera's firmware: MIT licence, ../../LICENSE-appotech-sdk.
 use crate::{
     adc,
     global::Global,

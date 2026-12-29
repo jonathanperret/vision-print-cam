@@ -1,5 +1,7 @@
 //! Routines the compiler calls: multiply and divide with the CPU's own instructions (`-mappotech` makes GCC call functions for them; the stock
 //! firmware uses the instructions throughout), and the byte swaps, which compiler_builtins as built here calls without end.
+//!
+//! Ported from `hwmuldiv.S` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk) (multiply and divide): MIT licence, ../../LICENSE-appotech-sdk.
 core::arch::global_asm!(
     ".nodelay",
     ".section .text.intrinsics, \"ax\"",

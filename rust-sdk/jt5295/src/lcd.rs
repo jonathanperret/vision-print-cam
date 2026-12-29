@@ -1,6 +1,8 @@
 //! The screen: an NV3030B panel of 240 x 320 on the LCD controller's 8-bit bus (SPRs 0xa800.., clock gate 0x8840 bit 25), fed with NV21 pictures
 //! by the compositor (0xc800.., clock gate bit 7), which reads them from RAM and turns them into RGB565. The stock firmware's set-up is at 0x02034b0c;
 //! it sends a frame at each tearing-effect (TE) event from its interrupts, here the same events are polled.
+//!
+//! Written after `display_st7789.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk), and this camera's firmware: MIT licence, ../../LICENSE-appotech-sdk.
 use crate::{cache, global::Global, pmic, println, service, spr, spr::fixed, time, time::Deadline};
 use core::arch::asm;
 

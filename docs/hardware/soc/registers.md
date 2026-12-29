@@ -269,10 +269,10 @@ That they decide who gets the RAM first (bus arbitration) is inferred from their
 | Register | Name | What | Seen | Known |
 |---|---|---|---|---|
 | `9840` | `USBPHY_CON` | **Transceiver control**: many bits, set in steps ([usb.md](usb.md#start); ROM `0x105d20`). Bit 8 set by the ROM if bit 0 of the third factory word is 1. 31:30 read 0 when the ROM may serve this controller (`0x1038cc`). Bits 0, 2, 18, 19 cleared to let go of the bus | – | F, ? |
-| `9844` | `USBEP_PKT` | **Packet to send**: 12:0 length, bit 13 + n endpoint n. Read: bit 19 + n which of the two buffers is next for sending on n; 26 for receiving on 1 | – | O, F |
-| `984c` | `USBEP_ADR0` | Endpoint 0: address of its packets, `0x8000` | – | F, O |
-| `9850`, `9858`, `9860`, `9868` | `USBEP_TXADR1`, `USBEP_TXADR2`, `USBEP_TXADR3`, `USBEP_TXADR4` | Endpoints 1–4: address of the packets **to** the computer | – | F, O |
-| `9854` | `USBEP_RXADR1` | Endpoint 1: address of the packets **from** the computer | – | F, O |
+| `9844` | `USBEP_PKT` | **Packet to send**: 12:0 length, bit 13 + n endpoint n. Read: bit 19 + n which of the two buffers is next for sending on n; 26 for receiving on 1 | – | M, F |
+| `984c` | `USBEP_ADR0` | Endpoint 0: address of its packets, `0x8000` | – | F, M |
+| `9850`, `9858`, `9860`, `9868` | `USBEP_TXADR1`, `USBEP_TXADR2`, `USBEP_TXADR3`, `USBEP_TXADR4` | Endpoints 1–4: address of the packets **to** the computer (that of 3 not tried) | – | F, M |
+| `9854` | `USBEP_RXADR1` | Endpoint 1: address of the packets **from** the computer | – | F, M |
 | `9870` | `USBPHY_30` | Transceiver: 31:30 = 2 (ROM `0x105ecc`) | – | F, ? |
 
 ## SD card (`0x9880`–`0x989c`)
@@ -310,24 +310,24 @@ ROM only.
 
 | Register | Name | What | Seen | Known |
 |---|---|---|---|---|
-| `a000` | `USB0_FADDR` | `FADDR`: the address the computer gave | – | O, F |
+| `a000` | `USB0_FADDR` | `FADDR`: the address the computer gave | – | M, F |
 | `a004` | `USB0_POWER` | `POWER`: 4 high speed is on, 5 high speed allowed, 6 connect | – | M, F |
-| `a008` | `USB0_INTRTX` | `INTRTX`: bit n, endpoint n has sent; bit 0 endpoint 0 | – | O, F |
-| `a010` | `USB0_INTRRX` | `INTRRX`: bit n, endpoint n has received | – | O, F |
+| `a008` | `USB0_INTRTX` | `INTRTX`: bit n, endpoint n has sent; bit 0 endpoint 0 | – | F, G |
+| `a010` | `USB0_INTRRX` | `INTRRX`: bit n, endpoint n has received | – | F, G |
 | `a018`, `a01c` | `USB0_INTRTXE`, `USB0_INTRTXEH` | `INTRTXE`: which of the first may interrupt, low and high byte | – | F, G |
 | `a020`, `a024` | `USB0_INTRRXE`, `USB0_INTRRXEH` | `INTRRXE`: which of the second, low and high byte | – | F, G |
 | `a028` | `USB0_INTRUSB` | `INTRUSB`: 0 suspend, 1 resume, 2 reset | – | F, G |
 | `a02c` | `USB0_INTRUSBE` | `INTRUSBE`: which of these may interrupt | – | F, G |
-| `a038` | `USB0_INDEX` | `INDEX`: the endpoint chosen | – | F, O |
+| `a038` | `USB0_INDEX` | `INDEX`: the endpoint chosen | – | F, M |
 | `a03c` | `USB0_TESTMODE` | `TESTMODE`: 0 | – | F, G |
-| `a040`, `a044` | `USB0_TXMAXP`, `USB0_TXMAXPH` | `TXMAXP`: largest packet to send, low and high byte | – | F, O |
-| `a048` | `USB0_TXCSRL` | `TXCSRL`, or `CSR0` with endpoint 0: see usb.md | – | F, O |
-| `a04c` | `USB0_TXCSRH` | `TXCSRH`: 5 send, 6 isochronous | – | F, O |
-| `a050`, `a054` | `USB0_RXMAXP`, `USB0_RXMAXPH` | `RXMAXP`: largest packet to receive | – | F, O |
-| `a058` | `USB0_RXCSRL` | `RXCSRL`: 0 a packet is there, 4 drop it, 5 stall, 7 count from DATA0 | – | F, O |
+| `a040`, `a044` | `USB0_TXMAXP`, `USB0_TXMAXPH` | `TXMAXP`: largest packet to send, low and high byte | – | F, M |
+| `a048` | `USB0_TXCSRL` | `TXCSRL`, or `CSR0` with endpoint 0: see usb.md | – | F, M |
+| `a04c` | `USB0_TXCSRH` | `TXCSRH`: 5 send, 6 isochronous | – | F, M |
+| `a050`, `a054` | `USB0_RXMAXP`, `USB0_RXMAXPH` | `RXMAXP`: largest packet to receive | – | F, M |
+| `a058` | `USB0_RXCSRL` | `RXCSRL`: 0 a packet is there, 4 drop it, 5 stall, 7 count from DATA0 | – | F, M |
 | `a05c` | `USB0_RXCSRH` | `RXCSRH` | – | F, G |
-| `a060`, `a064` | `USB0_RXCOUNT`, `USB0_RXCOUNTH` | `RXCOUNT`: bytes received | – | F, O |
-| `a080` | `USB0_FIFO0` | Endpoint 0's data, byte by byte | – | O |
+| `a060`, `a064` | `USB0_RXCOUNT`, `USB0_RXCOUNTH` | `RXCOUNT`: bytes received | – | F, M |
+| `a080` | `USB0_FIFO0` | Endpoint 0's data, byte by byte | – | M |
 | `a180` | `USB0_180` | 3 is written once at the start of the cameras as sold. Offset `0x60`: the soft reset in some versions of the manual | – | F, G, ? |
 
 ## Screen controller (`0xa800`–`0xa86c`)

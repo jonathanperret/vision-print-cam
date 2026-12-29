@@ -1,6 +1,8 @@
 //! The JPEG peripheral at 0xc000..0xc148, decoding and encoding, polled. The registers and their values are those this
 //! camera's firmware writes (decoder 0x02031c80..0x02032570; encoder 0x02032574..0x02032b24, called by its photo
 //! encode task 0x02049b14 and 0x0203f0c4; tables copied to 0x66000 by 0x0202c87c). Interrupt 22 stays masked. No pin is involved.
+//!
+//! Ported from `jpeg.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk): MIT licence, ../../../LICENSE-appotech-sdk.
 use super::{JpegError, WORK_BYTES, blit::Strip, parse::Header};
 use crate::spr::{clear, read, set, write};
 use crate::time::{Instant, TICK_HZ};

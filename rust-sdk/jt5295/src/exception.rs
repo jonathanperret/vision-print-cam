@@ -1,5 +1,7 @@
 //! CPU exceptions: a program that dies says where on the UART and leaves a record in the on-chip RAM, which the next start reports; then the
 //! chip is reset. The handlers are 16 bytes each in on-chip RAM, at the address that is the exception's number.
+//!
+//! Ported from `exception.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk): MIT licence, ../../LICENSE-appotech-sdk.
 use crate::{global::Global, spr, watchdog};
 
 const RECORD: *mut [u32; 17] = 0x3400 as _;

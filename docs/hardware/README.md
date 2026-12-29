@@ -155,7 +155,7 @@ Each table or statement that matters has one or more of these letters.
 |---|---|
 | **M** | **Measured** on this camera, or seen there: code that relies on it works there |
 | **F** | **Read in the code** of this camera's original firmware or of its BootROM: the values and the order are what that code writes. The meaning given to them is ours |
-| **O** | Measured on two **other cameras** with this chip, and not checked on this one |
+| **O** | Measured by [matu6968](https://github.com/matu6968/appotech-sdk) on two **other cameras** with this chip, the Action Vision and the Silvergear 3222882, and not checked on this one |
 | **I** | **Inferred**: it fits what is known, nobody has tried it |
 | **G** | From a public manual (OpenRISC, MUSB, SD cards, the screen's controller): general knowledge, not checked here |
 | **?** | **Unknown**, or the important part of it is |
@@ -167,8 +167,8 @@ research notes, which nobody needs to read to write a program; a page names its 
 
 ## Credits
 
-Most of what is marked O comes from matu6968's notes on the chip, from their C SDK (MIT licence). The time the sensors need after
+What is marked O comes from the notes of matu6968 on the chip, in their C SDK, [appotech-sdk](https://github.com/matu6968/appotech-sdk) (MIT licence), and much of what is marked otherwise was first found there too: the letter says how a fact was checked, not who found it. The time the sensors need after
 power-up was found by Julien Dorra. The questions this reference tries to answer are those of two references on another handheld, [Pan Docs](https://gbdev.io/pandocs/) and
 [Game Boy: Complete Technical Reference](https://gekkio.fi/files/gb-docs/gbctr.pdf); nothing in here is taken from them.
 
-**Sources.** [The notes on the other cameras](../../re/soc/README.md) and their [licence](../../re/soc/LICENSE); [where each fact of these pages was read in the original firmware](../../re/reference-sources.md).
+**Sources.** [The notes on the other cameras](../../re/soc/README.md), by [matu6968](https://github.com/matu6968/appotech-sdk), and their [licence](../../re/soc/LICENSE); [where each fact of these pages was read in the original firmware](../../re/reference-sources.md).

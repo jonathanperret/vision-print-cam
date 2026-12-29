@@ -1,6 +1,8 @@
 //! The start of a program. It is entered by the BootROM's loader or the launcher's kernel at 96 MHz, with their stack and return address;
 //! or by the flash's starter, with r7 = [`FROM_FLASH`] and r8 = SPR 0x88e0 as it was before the starter switched the supplies on, and
 //! [`SCREEN_LIT`]. It calls the program's `main`.
+//!
+//! Ported from `startup.S` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk) (the entry code): MIT licence, ../../LICENSE-appotech-sdk.
 use crate::{cache, clock, cold, exception, heap, println, service, time, watchdog};
 
 core::arch::global_asm!(

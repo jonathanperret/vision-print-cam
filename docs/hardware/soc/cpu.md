@@ -176,7 +176,7 @@ The vectors are 16 bytes each, from the base in register `CPU_VBASE` (`0x0050`) 
 |---|---|---|
 | `0x00`, `0x10` | reset | a reset starts the chip at `0x100010`, the BootROM's vector, whatever the base (F) |
 | `0x20` | bus error | after reading register 1 or 3, at the next instruction (M); not after every number without a register ([memory-map.md](memory-map.md)) |
-| `0x30`, `0x40` | page faults | `0x30` during a reset by the watchdog, on another camera (O) |
+| `0x30`, `0x40` | page faults | never |
 | `0x50` | timer | **interrupts**, see [interrupts.md](interrupts.md) (M) |
 | `0x60` | alignment | never: unaligned accesses are skipped (M) |
 | `0x70` | illegal instruction | `l.adrp` (M) |

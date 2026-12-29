@@ -1,6 +1,6 @@
 # USB
 
-A device controller for USB 2.0, high speed (480 Mbit/s) and full speed: a Mentor **MUSB**, whose byte registers follow the public manuals of that core (O: compared register by register on another camera).
+A device controller for USB 2.0, high speed (480 Mbit/s) and full speed: a Mentor **MUSB**, whose byte registers follow the public manuals of that core (G; M for those the device below uses).
 As described here it runs on the camera (M) as disk, webcam, microphone and a link of its own to a computer. As a host: not known to be possible.
 
 What the camera looks like to a computer: [../camera/board.md](../camera/board.md#usb).
@@ -12,7 +12,7 @@ Byte register n of the manual is at `0xa000` + 4 n; 16-bit ones are two bytes. T
 | Register | Bits that matter |
 |---|---|
 | `USB0_POWER` (`0xa004`) | 6 connect, 5 allow high speed, 4 high speed is on |
-| `USB0_INTRTX` (`0xa008`), `USB0_INTRRX` (`0xa010`), `USB0_INTRUSB` (`0xa028`) | what happened; **reading clears** (O); `USB0_INTRUSB`: 0 suspend, 1 resume, 2 reset |
+| `USB0_INTRTX` (`0xa008`), `USB0_INTRRX` (`0xa010`), `USB0_INTRUSB` (`0xa028`) | what happened; **reading clears** (G; M for `USB0_INTRUSB`); `USB0_INTRUSB`: 0 suspend, 1 resume, 2 reset |
 | `USB0_INDEX` (`0xa038`) | endpoint whose registers show from `USB0_TXMAXP` (`0xa040`) to `USB0_RXCOUNTH` (`0xa064`) |
 | `CSR0`: `USB0_TXCSRL` (`0xa048`) with endpoint 0 | read: 0 packet there, 2 stall sent, 4 setup ended early. Written: 1 packet to send, 3 last data, 5 stall, 6 packet taken, 7 "ended early" seen |
 | `USB0_TXCSRL` | 0 packet to send, 1 buffer not empty, 2 underrun, 3 drop, 4 stall, 5 stall sent, 6 next is DATA0 |
@@ -27,7 +27,7 @@ Endpoints 0 to 6 exist, each way (O).
 
 ## Packets
 
-**No DMA to the RAM**: packets are in a memory of 4 KiB at `0x8000`–`0x8fff` that the CPU reads and writes in words (O). A layout that works (M):
+**No DMA to the RAM**: packets are in a memory at `0x8000` that the CPU reads and writes in words (M); it ends at `0x8fff` (O). A layout that works (M):
 
 | Addresses | Endpoint |
 |---|---|
@@ -151,4 +151,4 @@ Three functions at once work: a disk on endpoint 1 (both ways), a webcam's pictu
 - Change of the CPU's clock with USB up: see [clocks-power.md](clocks-power.md#pll1-the-cpus-clock).
 - The answer to "set address" counts only after the status stage: write `USB0_FADDR` (`0xa000`) then (G, M).
 
-**Sources.** [The core compared with the MUSB's manual on another camera](../../../re/soc/usb-musb.md).
+**Sources.** [The core compared with the MUSB's manual on another camera](../../../re/soc/usb-musb.md), by [matu6968](https://github.com/matu6968/appotech-sdk).

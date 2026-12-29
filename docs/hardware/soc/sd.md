@@ -1,6 +1,6 @@
 # SD card controller
 
-Runs on the camera with one data line, reading and writing (M). Rates and cards were studied on other cameras (O).
+Runs on the camera with one data line, reading and writing (M).
 
 **On this camera the other three data lines are on the motor's pins** (PA3, PE10, PE11): **one line only**, and never set bit 2 of `SD_CON` (`0x9880`). No pin says whether a card is in or whether its lock is set.
 
@@ -42,7 +42,7 @@ Which reply for which command (F): 2 for commands 0, 4 and 15; 3 for 2, 9 and 10
 
 ## Set-up
 
-Clear bit 22 of `CLK_GAT0` (`0x8840`); set bit 12 of `ARB_00` (`0x9280`), bit 16 of `PMUX_CON1` (`0x8344`); PA0–PA2: set in `GPIOA_FEN` (`0x8100`), pull-ups; PA2 output, PA1 input; `SD_CON` (`0x9880`) = 0, then `0x42`; `SD_BAUD` (`0x9888`) = the divider for identifying, for the clock the CPU runs at (table above: 255 or 239 at 144 MHz, 239 at 96 MHz); `SD_EVENT` (`0x9884`) = 0; bit 0 of `SD_CON`. PA2 must be a low output (O).
+Clear bit 22 of `CLK_GAT0` (`0x8840`); set bit 12 of `ARB_00` (`0x9280`), bit 16 of `PMUX_CON1` (`0x8344`); PA0–PA2: set in `GPIOA_FEN` (`0x8100`), pull-ups; PA2 output, PA1 input; `SD_CON` (`0x9880`) = 0, then `0x42`; `SD_BAUD` (`0x9888`) = the divider for identifying, for the clock the CPU runs at (table above: 255 or 239 at 144 MHz, 239 at 96 MHz); `SD_EVENT` (`0x9884`) = 0; bit 0 of `SD_CON`. PA2 as a low output works (M); the cameras as sold make it an output too and leave its level as it is (F).
 
 Then the card, as the SD specification has it (G, M): commands 0, 8 (`1aa`), 55 + 41 until bit 31 of the reply, 2, 3, 9, 7, 16 (512), and 6 for high speed; divider 255 or 239 until then, then 5 or 2 at 144 MHz.
 
@@ -65,7 +65,7 @@ Divider 239 at 144 MHz, 600 kHz, over the 400 kHz of the specification, also wor
    The writes of `SD_EVENT` that follow are of the whole register with bit 4 clear (the kind of reply of step 2, the acknowledges), and **they do not take the receiving back**: it waits for its data (F: the BootROM's order, `0x10` alone, then the kind of reply alone, then the acknowledge; run so in an emulator built on that reading. **Not measured on a camera**: what the controller does with bit 4 written together with the kind of reply, or after the command, is not known. With no receiving set before a command 17 the emulator's card answers the command and no data comes).
 2. Then the command: 17 for one, 18 for many.
 3. Wait for bit 15 of `SD_CON`, acknowledge; bit 16: error.
-4. For each further sector of 18 do step 1 again **at once**: the card starts the next one a microsecond after the last, and one missed costs twice the time (O). At the end command 12.
+4. For each further sector of 18 do step 1 again **at once**: the card sends the next one without waiting (G; M: done so, it works). At the end command 12.
 
 ## Writing sectors
 
@@ -179,7 +179,7 @@ The emulator does not look at the divider. **Not run on a camera.**
 
 ## Rates
 
-Bus at 48 MHz on one line (divider 2 at 144 MHz): 6 MB/s. Seen on another camera with a 2 GB card: 5.3 MB/s reading many sectors, 0.8 MB/s single ones at random, 1.2 to 1.9 MB/s writing in one go, 0.26 MB/s with a command for each sector (O). On this camera: in use, not measured with care.
+Bus at 48 MHz on one line (divider 2 at 144 MHz): 6 MB/s. What a card reaches on this camera was not measured with care.
 
 ## Traps
 
@@ -187,4 +187,4 @@ Bus at 48 MHz on one line (divider 2 at 144 MHz): 6 MB/s. Seen on another camera
 - A card pulled out answers nothing: bit 19, or no end; every wait needs a limit.
 - A camera that still has its original firmware erases its flash when it finds a certain file on the card: [../camera/board.md](../camera/board.md#what-must-not-be-done).
 
-**Sources.** [The controller on the other cameras](../../../re/soc/sd.md), [writing](../../../re/soc/sd-write.md); [the card's pins on this camera](../../../re/sd-pins.md).
+**Sources.** [The controller on the other cameras](../../../re/soc/sd.md), [writing](../../../re/soc/sd-write.md), both by [matu6968](https://github.com/matu6968/appotech-sdk); [the card's pins on this camera](../../../re/sd-pins.md).

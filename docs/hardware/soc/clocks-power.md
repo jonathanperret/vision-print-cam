@@ -218,4 +218,4 @@ Nothing here was measured; no current is known for any state.
 - No sleep instruction is known ([cpu.md](cpu.md#waiting-and-using-less-power)).
 - To wait for hours: switch the camera off and let the clock's alarm turn it on ([../camera/power.md](../camera/power.md#the-clock)).
 
-**Sources.** [The watchdog and supplies on the other cameras](../../../re/soc/watchdog-power.md); [the clock and the cache, measured](../../../re/cpu.md); [the code that sets the clocks in the cameras as sold](../../../re/bootstrap.md).
+**Sources.** [The watchdog and supplies on the other cameras](../../../re/soc/watchdog-power.md), by [matu6968](https://github.com/matu6968/appotech-sdk); [the clock and the cache, measured](../../../re/cpu.md); [the code that sets the clocks in the cameras as sold](../../../re/bootstrap.md).

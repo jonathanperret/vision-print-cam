@@ -3,6 +3,8 @@
 //! for which the controller's 4 KB of packet memory leaves no room beside the rest.
 //!
 //! The program gives JPEG frames ([`send_frame`]) and samples ([`write_audio`]); [`crate::service::poll`] moves them.
+//!
+//! Written after `tusb/uac.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk) (the microphone's packets), and this camera's firmware: MIT licence, ../../../LICENSE-appotech-sdk.
 use super::{Function, Setup};
 use crate::{global::Global, time};
 
