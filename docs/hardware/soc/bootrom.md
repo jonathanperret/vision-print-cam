@@ -4,7 +4,7 @@ All of the ROM's code (`0x100000`–`0x1060cb`) and its tables (to `0x10690b`), 
 
 **How it is known.** F throughout: read in a dump of the ROM, which has no names: names of routines, variables and bits are ours. The first KiB reads as zeros and was worked out on the
 camera (M). What was also seen on a camera is said where it stands. Code for parts this camera does not have (NAND flash, clocked port, a RAM chip on
-`RAMSET_00` (`0x98c0`)) was only read. [check_bootrom.py](check_bootrom.py) checks that no routine of the ROM is missing here.
+`RAMSET_00` (`0x98c0`)) was only read.
 
 **How it is written.** C, shortened. `R[x]` is special register x; `m8`, `m16`, `m32` are memory; numbers in code are hexadecimal with `0x`, else decimal. `V` is the ROM's variables at `0x4f74`; `feed()` is `R[0x880c] = 0x5001d`, the watchdog.
 `delay(n)` counts n turns of a loop that feeds the watchdog. Left out: saving of registers, and `feed()` in loops that only wait, but where its absence matters. The address before a routine is its entry.

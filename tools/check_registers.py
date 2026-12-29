@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Lists the special registers (SPRs) that code reads and writes, and compares them with soc/registers.md.
+"""Lists the special registers (SPRs) that code reads and writes, and compares them with docs/hardware/soc/registers.md.
 
-    python3 docs/hardware/check_registers.py                 what soc/registers.md lacks; exit status 1 if anything
-    python3 docs/hardware/check_registers.py list            every register found, with who uses it
-    python3 docs/hardware/check_registers.py where 9268 ...  every access to these registers, with its address
-    python3 docs/hardware/check_registers.py unresolved      accesses whose register number could not be worked out
+    python3 tools/check_registers.py                 what soc/registers.md lacks; exit status 1 if anything
+    python3 tools/check_registers.py list            every register found, with who uses it
+    python3 tools/check_registers.py where 9268 ...  every access to these registers, with its address
+    python3 tools/check_registers.py unresolved      accesses whose register number could not be worked out
 
 It needs only Python and the files of this repository. Code read: the BootROM (dumps/bootrom.bin) with its hidden first KiB from
 re/bootrom-hidden/listing.txt, the stock firmware's bootstrap and application (dumps/stock-flash.bin), the committed programs that hold our drivers
@@ -21,9 +21,8 @@ import re, struct, sys
 from collections import defaultdict
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-ROOT = HERE.parent.parent
-REFERENCE = HERE / 'soc' / 'registers.md'
+ROOT = Path(__file__).resolve().parent.parent
+REFERENCE = ROOT / 'docs/hardware/soc/registers.md'
 # Numbers of our programs that look like a register and are not: constants, bounds of a range (833c, 83bc), values for the codec (a014, c19c), half of a
 # PLL value (8800), the start of a loop that never uses it (9848), and data of the camera application that reads like an instruction (0a02, 1082; 00f0 in the webcam's USB description).
 NOT_REGISTERS = {0x00f0, 0x0a02, 0x0c61, 0x1082, 0x76b0, 0x833c, 0x83bc, 0x8800, 0x9848, 0xa014, 0xc19c}

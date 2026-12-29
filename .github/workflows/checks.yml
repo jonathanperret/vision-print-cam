@@ -52,6 +52,11 @@ jobs:
 
       - run: python3 -m pip install -q --break-system-packages pillow
 
+      # The reference's examples are assembled with the distribution's binutils, not with our toolchain.
+      - name: binutils-or1k-elf
+        if: contains(env.SUITES, 'examples')
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends binutils-or1k-elf
+
       # A suite that passed with exactly the same programs, emulator and scripts is not run again: tools/passed.py. By hand, all are.
       - name: What passed already
         if: github.event_name != 'workflow_dispatch'

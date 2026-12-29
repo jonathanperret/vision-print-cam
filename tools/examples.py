@@ -8,7 +8,7 @@ were run are run in the emulator and compared with a result kept here.
     -v                                    each test's output as it runs;  --keep DIR: build there and leave the files
 
 It needs Python 3.11 with Pillow, the GNU binutils the reference builds with (or1k-elf-as, -ld, -objcopy: `apt-get install binutils-or1k-elf`;
-without them those of rust-sdk/toolchain are used) and
+where they are not installed, as on macOS, Docker must run: they are used from an image made once from tools/examples/binutils) and
 the emulator built (`cargo build --release -p vpcemu` in emu/; EMU=path names another).
 
 What a block is. Every fenced block of a page of docs/hardware that names no language (a line of three backquotes alone) must have an entry
@@ -31,6 +31,8 @@ A block that is in no entry, an entry with no block, a block marked run that no 
 The tests are the functions of tools/examples/tests.py, each given a Test (below): it builds a source from blocks and lines of its own,
 runs it and compares.
 """
+import atexit
+import functools
 import hashlib
 import importlib.util
 import os
@@ -172,16 +174,37 @@ def load_entries(blocks):
     return problems
 
 
-def tool(name):
-    """The binutils the reference names; where they are not installed (macOS has no package of them), those of our own toolchain,
-    which assemble the same text (rust-sdk/toolchain, from `cargo vpc setup`)."""
+TOP = None                                    # the folder all is built in, which the container sees
+
+
+@functools.cache
+def container():
+    """Starts the container with the binutils (tools/examples/binutils), one for the whole run; returns its number. The image is made the first time."""
+    def docker(*args, **more):
+        return subprocess.run(['docker', *args], stdout=subprocess.PIPE, text=True, **more)
+    missing = 'or1k-elf-as not found: apt-get update && apt-get install -y binutils-or1k-elf; or, where there is no such package, start Docker'
+    if not shutil.which('docker') or docker('info', stderr=subprocess.DEVNULL).returncode:
+        sys.exit(missing)
+    recipe = HERE / 'binutils'
+    image = 'vpc-or1k-binutils:' + hashlib.sha256((recipe / 'Dockerfile').read_bytes()).hexdigest()[:12]
+    if docker('image', 'inspect', image, stderr=subprocess.DEVNULL).returncode:
+        print(f'making the Docker image {image}, once', file=sys.stderr)
+        if docker('build', '-q', '-t', image, str(recipe)).returncode:
+            sys.exit('the Docker image with the binutils could not be made')
+    # it ends by itself after an hour, if this script is killed
+    r = docker('run', '-d', '--rm', '--init', '--network', 'none', '-u', f'{os.getuid()}:{os.getgid()}', '-v', f'{TOP}:{TOP}', '-v', f'{INCLUDES}:{INCLUDES}:ro',
+               image, 'sleep', '3600')
+    if r.returncode:
+        sys.exit('the container with the binutils did not start')
+    number = r.stdout.strip()
+    atexit.register(docker, 'kill', number, stderr=subprocess.DEVNULL)
+    return number
+
+
+def tool(name, cwd):
+    """The command that runs one of the binutils the reference names, in the folder `cwd`: the computer's own, else those of the container."""
     path = shutil.which(name)
-    if not path:
-        ours = ROOT / 'rust-sdk/toolchain/bin' / name.replace('or1k-elf-', 'or1k-appotech-elf-')
-        if not ours.exists():
-            sys.exit(f'{name} not found: apt-get update && apt-get install -y binutils-or1k-elf (or, for our own: cargo vpc setup)')
-        path = str(ours)
-    return path
+    return [path] if path else ['docker', 'exec', '-w', str(cwd), container(), name]
 
 
 def emulator():
@@ -289,7 +312,7 @@ class Test:
                 raise Failure(f'a build command that is not the assembler, the linker or objcopy: {line}')
             if words[0] == 'or1k-elf-as':
                 words = [w if w != '.' else str(INCLUDES) for w in words]      # -I .: the folder jt5295.inc is in
-            sh([tool(words[0])] + words[1:], self.folder)
+            sh(tool(words[0], self.folder) + words[1:], self.folder)
             if words[0] == 'or1k-elf-objcopy':
                 m = re.search(r'(?:(\d+) bytes, )?to `?(0x[0-9a-f]+)', comment)
                 if not m:
@@ -312,7 +335,7 @@ class Test:
         return self.build(commands, sizes=edit is None)          # the sizes the page gives are those of the source as it stands
 
     def symbol(self, name, elf='p.elf'):
-        for line in sh([tool('or1k-elf-nm'), elf], self.folder).splitlines():
+        for line in sh(tool('or1k-elf-nm', self.folder) + [elf], self.folder).splitlines():
             f = line.split()
             if len(f) == 3 and f[2] == name:
                 return int(f[0], 16)
@@ -400,7 +423,9 @@ def main():
         if n not in tests:
             sys.exit(f'no test {n}; there are: {" ".join(tests)}')
 
-    top = keep or Path(tempfile.mkdtemp(prefix='examples-'))
+    global TOP
+    top = TOP = keep or Path(tempfile.mkdtemp(prefix='examples-')).resolve()
+    top.mkdir(parents=True, exist_ok=True)
     failed = []
     try:
         for name, f in tests.items():
