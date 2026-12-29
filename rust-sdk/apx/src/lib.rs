@@ -153,8 +153,8 @@ impl Board {
         }
     }
 
-    /// Whether the user wants out: POWER held 2 s. Ask at every turn of the program's loop, and on `true` call [`exit`]. While
-    /// POWER is held a gauge fills up on the screen, also when the program sends no picture ([`hold`]).
+    /// Whether the user wants out: POWER held 1 s, or 0.74 s if the camera turns off next. Ask at every turn of the program's loop, and on `true` call [`exit`]. While
+    /// POWER is held the picture closes into the eye of a face, also when the program sends no picture ([`hold`]).
     pub fn quit_asked(&mut self) -> bool {
         self.quit_asked_by(self.keys.held(Key::Power))
     }
@@ -163,7 +163,7 @@ impl Board {
     /// `power` is whether it finds POWER down.
     pub fn quit_asked_by(&mut self, power: bool) -> bool {
         let asked = hold::quit_asked(power);
-        self.display.refresh_gauge();
+        self.display.refresh_closing();
         asked
     }
 }
@@ -186,18 +186,21 @@ pub fn backlight(on: bool) {
     jt5295::lcd::backlight(on)
 }
 
-/// The end of the program: back to the card launcher if that is what started it, or else [`power_off`]. For either, POWER must be let go
-/// first; the screen is dark meanwhile. If the launcher cannot be loaded again (no `APPS/launcher.elf` on the card), the camera turns off.
+/// The end of the program: back to the camera application if that is what started it, or else [`power_off`]. For either, POWER must be let go
+/// first; the screen is dark meanwhile. If the application cannot be loaded again (no `APPS/camera.elf` on the card), the camera restarts.
 pub fn exit() -> ! {
     if exit::possible() {
         // whoever runs next starts USB afresh: the computer must see the disk go
         #[cfg(feature = "livedisk")]
         livedisk::stop();
-        println!("apx: back to the launcher");
+        println!("apx: back to the camera application");
         console::flush();
-        exit::to_launcher();
+        exit::to_camera_app();
     }
-    power_off()
+    // (a camera that turns off by itself, `power_off`, says nothing)
+    #[cfg(feature = "sound")]
+    sound::goodbye();
+    turn_off(true)
 }
 
 /// Turns the camera off. While a computer is on the cable it only looks off ([`standby`]); otherwise, or once the computer is gone,
@@ -205,10 +208,17 @@ pub fn exit() -> ! {
 /// does, waits for the POWER key to be released (still held, it would start the camera again), stops the peripherals, cuts the supply.
 /// If the card could not be closed, the screen comes back and that is reported.
 pub fn power_off() -> ! {
+    turn_off(false)
+}
+fn turn_off(_sound: bool) -> ! {
     println!("apx: power off");
     console::flush();
     backlight(false);
     jt5295::keys::wait_for_release();
+    #[cfg(feature = "sound")]
+    if _sound {
+        sound::said_goodbye();
+    }
     standby::while_connected();
     #[cfg(feature = "livedisk")]
     livedisk::stop();

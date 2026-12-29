@@ -198,6 +198,17 @@ pub fn stop() {
     }
 }
 
+/// What plays goes on without this program.
+pub(super) fn forget() {
+    STATE.with(|s| (s.phase, s.waiting) = (Phase::Idle, 0));
+}
+/// What another program left playing, at 16 kHz.
+pub(super) fn take_over() {
+    let left = spr::read(0x9158);
+    service::on_poll(poll);
+    STATE.with(|s| (s.phase, s.rate, s.given, s.waiting) = (Phase::Playing { limit: limit(left.min(MOST as u32), 16_000) }, 16_000, left, 0));
+}
+
 fn poll() {
     let State { phase, rate, .. } = STATE.get();
     match phase {

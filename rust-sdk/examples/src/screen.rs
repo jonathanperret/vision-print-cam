@@ -1,4 +1,4 @@
-//! Text, shapes and colours on the screen, with a ball that moves. POWER held two seconds ends the program.
+//! Text, shapes and colours on the screen, with a ball that moves. POWER held one second ends the program.
 //! Features of `apx`: none.
 #![no_std]
 #![no_main]

@@ -19,7 +19,7 @@ It runs on the camera, cameras and printer included. On the web page: `?prog=win
 | BACK, M | turn left, right | steer left, right |
 | PRINT | into the nearest car (let go of UP first) | out, when slow enough |
 | SHUTTER | roll a marble | horn: people and cars hurry away |
-| POWER | pause; held 2 s: the end, back to the launcher if it started the game, or else off | the same |
+| POWER | pause; held 1 s: the end, back to the camera application if it started the game, or else off | the same |
 
 Nothing moves with no key held. Turning while UP is held is read as in `../drive`.
 
@@ -47,7 +47,7 @@ parcel, the row and 15 seconds. A marble leaves a vacuum dizzy for five seconds.
 | `src/lib.rs` | the image: keys, screen, sound, sensors, printer through `../apx` |
 | `run_emu_checks.sh` | a portrait and a walk, in the emulator |
 
-`cargo build` makes `build/windup.elf`, for the launcher or `cargo vpc run windup --camera`.
+`cargo build` makes `build/windup.elf`, for the card's `APPS` folder or `cargo vpc run windup --camera`.
 
 ## Speed
 

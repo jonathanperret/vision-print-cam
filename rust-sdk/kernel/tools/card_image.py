@@ -1,4 +1,4 @@
-"""Makes memory card images of every kind the launcher's checks need: FAT12, FAT16 or FAT32, large clusters, files in pieces, damage.
+"""Makes memory card images of every kind the kernel's checks need: FAT12, FAT16 or FAT32, large clusters, files in pieces, damage.
 emu/tools/mkfat32.py makes the usual one, and the folder entries used here."""
 import random
 import struct

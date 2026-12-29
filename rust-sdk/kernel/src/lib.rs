@@ -1,13 +1,13 @@
-//! The launcher's kernel: the only part of it that reads the card, and the part that is still there while a program takes the place of
-//! the rest. The menu lists, checks and starts programs with these functions, so it cannot show a file that is then read differently.
+//! The kernel: what the camera application starts programs with, and what is still there while a program takes the application's place.
+//! It reads the card by itself, so that nothing else has to be left in the RAM.
 //!
-//! Code, constants, variables and buffers are together at the top of the RAM, above the stack (../../launcher.ld). It is linked on its own
-//! first (../../Makefile), which fails if it needs anything from outside, a panic included. The card's driver and the rest of the hardware are those of
-//! ../../../jt5295, without its start: whatever is kept in variables starts from zero here.
+//! Code, constants, variables and buffers are together at the top of the RAM, above the stack (../kernel.ld). It is linked on its own
+//! (tools/vpc/src/kernel.rs), which fails if it needs anything from outside, a panic included. The card's driver and the rest of the hardware are those of
+//! ../../jt5295, without its start: whatever is kept in variables starts from zero here.
 //!
-//! While a program runs, the kernel stays in RAM. The program ends by going to `kernel_return`, which loads again whoever started it: the
-//! launcher, or the camera application, from the card (`home`) or from the flash (flash.rs). If its starter gave a message, the screen shows it meanwhile
-//! (screen.rs).
+//! While a program runs, the kernel stays in RAM. The program ends by going to `kernel_return`, which loads the camera application
+//! again, from the card (`home`) or from the flash (flash.rs). The program's last
+//! picture stays on the screen meanwhile.
 #![no_std]
 #![feature(asm_experimental_arch)]
 
@@ -17,7 +17,6 @@ mod elf;
 mod fat;
 mod flash;
 mod record;
-mod screen;
 
 use api::{Entry, Error, MORE};
 use app::Program;
@@ -26,11 +25,10 @@ use core::ptr::addr_of_mut;
 use elf::RAM_END;
 use fat::{Block, Disk, File, Folder, Volume};
 use jt5295::{clock, pmic, sd, sd::Card, spr::fixed, time, watchdog};
-use record::{Message, Record, SAYS};
+use record::{Record, SAYS};
 
 /// Free memory once a program has ended, above what is loaded from the flash and below the stack. What is loaded from the card may lie over it.
-///   +0x0000  the kernel's variables as the program left them: the message
-///   +0x2000  the message's picture (screen.rs)
+///   +0x0000  the kernel's variables as the program left them: the loader's checksum
 ///   +0x6000  the flash's data (flash.rs)
 const WORK: u32 = 0x0239_0000;
 
@@ -45,7 +43,7 @@ struct Kernel {
     size: u32,
     good: bool,
     returned: bool,
-    /// The message is on the screen, and its light on.
+    /// The program's last picture is on the screen, and its light on.
     shown: bool,
     found: Entry,
 }
@@ -77,7 +75,7 @@ impl Disk for Card {
     }
 }
 
-/// What the menu wants done while the card is waited for; nothing once the menu is overwritten.
+/// What the application wants done while the card is waited for; nothing once it is overwritten.
 static mut IDLE: Option<extern "C" fn()> = None;
 fn idle() {
     if let Some(idle) = unsafe { IDLE } {
@@ -91,7 +89,7 @@ fn kernel() -> &'static mut Kernel {
 }
 
 unsafe extern "C" {
-    /// The kernel's first byte (../../launcher.ld): the only name that comes from outside.
+    /// The kernel's first byte (../kernel.ld): the only name that comes from outside.
     static __kernel_start: u8;
     fn kernel_jump(stack: u32, entry: u32, r7: u32, r8: u32) -> !;
     fn kernel_return() -> !;
@@ -100,7 +98,7 @@ unsafe extern "C" {
     /// The loader (../kernel.ld).
     static __loader_start: u8;
     static __loader_end: u8;
-    /// The variables, a message in their place while a program runs.
+    /// The variables, two words in their place while a program runs (record.rs).
     static mut __kernel_variables: u8;
 }
 fn kernel_start_address() -> u32 {
@@ -188,7 +186,7 @@ pub unsafe extern "C" fn kernel_read(cluster: u32, size: u32, to: *mut u8, most:
 pub extern "C" fn kernel_check(cluster: u32, size: u32) -> u32 {
     let k = kernel();
     (k.cluster, k.size, k.good) = (cluster, size, false);
-    code(k.program.open(&mut k.volume, &mut k.card, cluster, size, kernel_start_address(), false))
+    code(k.program.open(&mut k.volume, &mut k.card, cluster, size, kernel_start_address()))
 }
 
 #[unsafe(no_mangle)]
@@ -219,14 +217,14 @@ pub extern "C" fn kernel_returned(cluster: &mut u32, size: &mut u32) -> u32 {
     0
 }
 
-/// Whether the message of the last start is on the screen: only after `kernel_returned` has said yes.
+/// Whether the last program's picture is still on the screen: only after `kernel_returned` has said yes.
 #[unsafe(no_mangle)]
 pub extern "C" fn kernel_shown() -> u32 {
     kernel().shown as u32
 }
 
 #[unsafe(no_mangle)]
-pub extern "C" fn kernel_start(stack: u32, home: u32, message: Option<&Message>) -> ! {
+pub extern "C" fn kernel_start(stack: u32, home: u32) -> ! {
     let k = kernel();
     if !k.good {
         restart();
@@ -238,27 +236,22 @@ pub extern "C" fn kernel_start(stack: u32, home: u32, message: Option<&Message>)
     }
     let unplugged = unplug();
     if load(k, k.cluster, k.size).is_err() {
-        restart() // the menu is gone
+        restart() // the application is gone
     }
     let (entry, cluster, size) = (k.program.header.entry, k.cluster, k.size);
     leave(k, unplugged);
-    // From here on the variables are of no use. (The message is on the caller's stack, which nothing was loaded over.)
-    let end = match message {
-        Some(message) => unsafe {
-            let there = &raw mut __kernel_variables as *mut Message;
-            memcpy(there as *mut c_void, message as *const Message as *const c_void, size_of::<Message>());
-            let words = there.add(1) as *mut u32;
-            words.write_volatile(loader_sum());
-            words.add(1).write_volatile(SAYS);
-            words.add(2) as u32
-        },
-        None => &raw const __kernel_fixed_end as u32,
-    };
+    // From here on the variables are of no use.
+    let words = &raw mut __kernel_variables as *mut u32;
+    unsafe {
+        words.write_volatile(loader_sum());
+        words.add(1).write_volatile(SAYS);
+    }
+    let end = words as u32 + 8;
     Record { end, back: kernel_return as *const () as u32, stack, cluster, size, home, ..Record::EMPTY }.put();
     unsafe { kernel_jump(stack, entry, 0, 0) }
 }
 
-/// The end of a program: loads the menu (or the camera application) below the kernel and starts it. `kernel_return` has cleared the kernel's variables.
+/// The end of a program: loads the camera application below the kernel and starts it. `kernel_return` has cleared the kernel's variables.
 #[unsafe(no_mangle)]
 extern "C" fn kernel_returned_to() -> ! {
     let record = unsafe { addr_of_mut!(RECORD).read_volatile() };
@@ -266,54 +259,38 @@ extern "C" fn kernel_returned_to() -> ! {
     watchdog::poll();
     let unplugged = unplug();
     let fixed_end = &raw const __kernel_fixed_end as u32;
-    let message = WORK as *const Message;
-    // A program made before the loader had its place has put its stack there: then as without a message.
-    let loader = record.end > fixed_end && unsafe { (message.add(1) as *const u32).read_volatile() } == loader_sum();
-    if loader {
-        k.shown = screen::show(unsafe { &*message });
-    }
+    // A program made before the loader had its place has put its stack there.
+    let loader = record.end > fixed_end && unsafe { (WORK as *const u32).read_volatile() } == loader_sum();
+    k.shown = loader && pmic::read(0x54).is_some_and(|supplies| supplies & 0x40 != 0);
     if record.home == record::HOME_FLASH {
-        // without the message, whose place is taken
+        // without the two words, whose place is taken
         Record { end: fixed_end, ..record }.put();
         if !loader || flash::load(&mut k.program).is_err() {
             restart();
         }
         (k.cluster, k.size, k.returned) = (record.cluster, record.size, true);
         leave(k, unplugged);
-        // as the starter does: `SPIB`, and the PMIC's control word, which says whether the clock's alarm has come
-        unsafe { kernel_jump(record.stack, k.program.header.entry, 0x5350_4942, fixed::read::<0x88e0>()) }
+        // as the starter does: `SPIB`, and the PMIC's control word, which says whether the clock's alarm has come;
+        // without the bits from 20 on, where the starter says that its face is on the screen (jt5295, rt.rs)
+        unsafe { kernel_jump(record.stack, k.program.header.entry, 0x5350_4942, fixed::read::<0x88e0>() & 0xf_ffff) }
     }
     // As in the file, which it is about to be compared with.
     unsafe { addr_of_mut!(RECORD).write_volatile(Record::EMPTY) };
-    if home(k, record.home).is_err() {
+    if home(k).is_err() {
         put_away(k);
-        if record.home == record::HOME_CAMERA {
-            restart();
-        }
-        match pmic::read(0x54) {
-            Some(supplies) => pmic::cut(supplies),
-            None => loop {},
-        }
+        restart();
     }
     (k.cluster, k.size, k.returned) = (record.cluster, record.size, true);
     leave(k, unplugged);
     unsafe { kernel_jump(record.stack, k.program.header.entry, 0, 0) }
 }
 
-/// Loads what comes after a program.
-fn home(k: &mut Kernel, which: u32) -> Result<(), Error> {
+/// Loads `APPS/camera.elf`, a program like the others.
+fn home(k: &mut Kernel) -> Result<(), Error> {
     k.card.start()?;
     k.volume.mount(&mut k.card)?;
-    if which == record::HOME_CAMERA && from_apps(k, b"camera.elf", false).is_ok() {
-        return Ok(());
-    }
-    from_apps(k, b"launcher.elf", true)
-}
-
-/// Loads `APPS/name`. The `launcher` has this kernel as one of its pieces; anything else is a program like the others.
-fn from_apps(k: &mut Kernel, name: &[u8], launcher: bool) -> Result<(), Error> {
     let mut folder = k.volume.root();
-    for (name, is_folder) in [(&b"APPS"[..], true), (name, false)] {
+    for (name, is_folder) in [(&b"APPS"[..], true), (b"camera.elf", false)] {
         k.list.find(&mut k.volume, &mut k.card, folder, name, &mut k.found)?;
         folder = k.found.cluster;
         if k.found.folder != is_folder || folder == 0 {
@@ -321,7 +298,7 @@ fn from_apps(k: &mut Kernel, name: &[u8], launcher: bool) -> Result<(), Error> {
         }
     }
     let (cluster, size) = (folder, k.found.size);
-    k.program.open(&mut k.volume, &mut k.card, cluster, size, kernel_start_address(), launcher)?;
+    k.program.open(&mut k.volume, &mut k.card, cluster, size, kernel_start_address())?;
     while !k.program.read(&mut k.volume, &mut k.card, 64, 0, false)? {}
     load(k, cluster, size)
 }
@@ -377,7 +354,7 @@ core::arch::global_asm!(
     "l.ori r3,r3,lo(__kernel_variables)",
     "l.movhi r4,hi(__kernel_end)",
     "l.ori r4,r4,lo(__kernel_end)",
-    // the message, if there is one, first goes to free memory
+    // what is there first goes to free memory
     "l.movhi r5,{work}",
     "1: l.lwz r6,0(r3)",
     "l.sw 0(r5),r6",

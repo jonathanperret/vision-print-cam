@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Tests of the kernel's code for FAT and programs (../kernel/src/fat.rs, app.rs, elf.rs) on this computer, over card images made here. Host only.
+"""Tests of the kernel's code for FAT and programs (../src/fat.rs, app.rs, elf.rs) on this computer, over card images made here. Host only.
 
     python3 tools/check_fat.py [FOLDER]      where to put the images (default: build/cards)
 """
@@ -185,7 +185,7 @@ def in_ram(data):
 
 def programs():
     found = [*HERE.parents[2].glob('rust-sdk/*/build/*.elf'), HERE.parents[2] / 'doom/image/build/doom.elf']
-    paths = [p for p in sorted(found) if p.name != 'launcher.elf' and not p.name.endswith('-linked.elf')]
+    paths = [p for p in sorted(found) if not p.name.endswith('-linked.elf')]
     for scatter in (False, True):
         card = Card(scatter=scatter)
         apps = card.add(card.root, 'APPS')
@@ -265,9 +265,7 @@ def programs():
     for field in OFFSET, ADDRESS, SIZE, MEMORY:
         bad += [(f'{value:#x} in field {field}', patched(low, (P + field, value)), 'Damaged') for value in (0, 0x7ffffe00, 0x80000000, 0xfffffe00, 0xffffffff)
                 if not (field == SIZE and value == 0)]
-    launcher = HERE.parent / 'build/launcher.elf'
-    bad += [('the launcher itself', launcher.read_bytes(), 'KernelMemory')] if launcher.exists() else []
-    bad += [('the launcher as linked, not stripped', p.read_bytes(), 'NotOurs') for p in HERE.parent.glob('build/launcher-linked.elf')]
+    bad += [('as linked, not stripped', p.read_bytes(), 'NotOurs') for p in HERE.parents[1].glob('example/build/hello-linked.elf')]
 
     def reader(data):
         try:
@@ -282,7 +280,7 @@ def programs():
     for n, (what, data, *error) in enumerate(good + bad):
         got = run(image, 'load', 'APPS', f'{n}.elf')
         expect(f'program: {what}', got if isinstance(got, str) else 'loaded' if got == in_ram(data) else 'wrong contents', *(error or ['loaded']))
-        # The other reader refuses the same files, but for the launcher's memory, which is not its business.
+        # The other reader refuses the same files, but for the kernel's memory, which is not its business.
         if error != ['KernelMemory']:
             expect(f'program_file.py: {what}', reader(data) == 'refused', bool(error))
 
@@ -305,55 +303,14 @@ def programs():
     expect('300 files with damaged headers: no crash', [n for n, got in files.items() if got.startswith('CRASH')], [])
 
 
-def way_back():
-    """The launcher's own file, loaded by the kernel that stayed in RAM: its piece for the kernel is compared, not loaded."""
-    launcher = HERE.parent / 'build/launcher.elf'
-    # The launcher's build.rs has it written in its own output folder, whose name changes (tools/vpc/src/kernel.rs): the last one built.
-    kernels = sorted((HERE.parents[1] / 'target').glob('*/*/build/vpc-launcher*/**/out/kernel.bin'), key=lambda p: p.stat().st_mtime)
-    if not kernels:
-        sys.exit('PROBLEM  no kernel.bin in rust-sdk/target: build the launcher first (vpc build launcher)')
-    kernel = kernels[-1]
-    good, running = launcher.read_bytes(), OUT / 'kernel.bin'
-    _, build, entry, pieces = program_file.parse(good)
-    menu, own = ([p for p in pieces if (p[0] >= 0x023f9000) == there] for there in (False, True))
-    expect('the launcher: one piece for the kernel, the one of this build', [(a, c) for a, c, _ in own], [(0x023f9000, kernel.read_bytes())])
-
-    def built(*pieces):
-        return program_file.build(entry, 1, [(*p, 7) for p in pieces], build)
-    other = bytearray(own[0][1])
-    other[5000] ^= 1
-    middle = len(good) // 2
-    cases = [('of this build', good, 'loaded'), ('another menu, the same kernel', built((menu[0][0], menu[0][1][:-4] + b'menu', menu[0][2]), *menu[1:], *own), 'loaded'),
-             ('another kernel', built(*menu, (own[0][0], bytes(other), own[0][2])), 'Damaged'),
-             ('no kernel', built(*menu), 'KernelMemory'), ('a kernel elsewhere', built(*menu, (own[0][0] + 512, *own[0][1:])), 'KernelMemory'),
-             ('a menu with a byte changed', good[:middle] + bytes([good[middle] ^ 1]) + good[middle + 1:], 'Damaged'),
-             ('cut short', good[:-3000], 'Damaged'), ('empty', b'', 'Format'), ('a program', (HERE.parents[2] / 'rust-sdk/example/build/hello.elf').read_bytes(), 'KernelMemory')]
-    for scatter in (False, True):
-        card = Card(scatter=scatter)
-        apps = card.add(card.root, 'APPS')
-        for n, (_, data, _) in enumerate(cases):
-            card.add(apps, f'{n}.elf', data)
-        image = card.save(OUT / 'programs.img')
-        for n, (what, data, wanted) in enumerate(cases):
-            # What is in RAM where the kernel is, its variables included, must stay as it is.
-            running.write_bytes(own[0][1] + b'\xa5' * (0x7000 - len(own[0][1])))
-            got = run(image, 'menu', 'APPS', f'{n}.elf', str(running))
-            if not isinstance(got, str):
-                ram = bytearray(in_ram(data))
-                ram[0x3f9000:] = running.read_bytes()
-                got = 'loaded' if got == ram else 'wrong contents'
-            expect(f'way back{", in pieces" * scatter}: {what}', got, wanted)
-
-
 OUT.mkdir(parents=True, exist_ok=True)
 subprocess.run(['rustc', '--edition', '2024', '-O', '-C', 'overflow-checks=on', '-A', 'dead_code', '-A', 'static_mut_refs', '--cfg', 'feature="kernel"',
-                '-o', HOST, HERE.parent / 'kernel/host.rs'], check=True)
+                '-o', HOST, HERE.parent / 'host.rs'], check=True)
 files()
 refused()
 chains()
 long_names()
 programs()
-way_back()
 for image in OUT.glob('*.img'):
     image.unlink()
 print('problems: ' + (str(problems) if problems else 'none'))

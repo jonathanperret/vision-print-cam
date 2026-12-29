@@ -23,15 +23,15 @@ ROOT = Path(__file__).resolve().parent.parent
 OUT = ROOT / 'checks-out'
 DAYS = 14       # an older result does not count: everything is run again now and then
 RUNS = 15       # how many runs back
-NOTES = re.compile(r'docs/(history|agents)/|\.github/|LICENSE$|(AGENTS|CLAUDE|README)\.md$|re/.*\.md$|rust-sdk/(?!launcher/)[^/]+/README\.md$')
+NOTES = re.compile(r'docs/(history|agents)/|\.github/|LICENSE$|(AGENTS|CLAUDE|README)\.md$|re/.*\.md$|rust-sdk/(?!kernel/)[^/]+/README\.md$')
 COMPILED = re.compile(r'\.(rs|S|ld|lock)$|/Cargo\.toml$|/(src|core|host)/')
-ALWAYS = 'rust-sdk/launcher/kernel/'        # part of it is in the emulator and in vpc
+ALWAYS = 'rust-sdk/kernel/'        # part of it is in the emulator and in vpc
 LIBRARIES = {'apx', 'jt5295', 'fat', 'splash'}
 OWN = {
     'devices': {'devices'} | LIBRARIES,             # compiles parts of apx for the computer, builds media and drivers
     'flashboot': {'flashboot'} | LIBRARIES,         # builds the starter in two ways
     'flashwrite': {'flashwrite'} | LIBRARIES,       # builds the installer and the restorer
-    'launcher': {'launcher'} | LIBRARIES,           # builds the launcher
+    'kernel': {'kernel'} | LIBRARIES,               # builds the kernel
     'camera-app': {'camera-app'}, 'camera-live': {'camera-app'}, 'cold': {'jt5295'}, 'sdk-examples': {'examples'},
     'demo': {'demo'}, 'drive': {'drive'}, 'windup': {'windup'}, 'pagaille': {'pagaille'}, 'pd1000': {'pd1000'},
     'wasm': {'fat'}, 'browser': {'fat'},            # the page's emulator holds it

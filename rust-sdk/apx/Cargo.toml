@@ -67,4 +67,8 @@ avi = ["card", "jpeg", "video"]
 [dependencies]
 jt5295 = { path = "../jt5295", default-features = false, features = ["rt"] }
 fat = { path = "../fat", optional = true }
+splash = { path = "../splash" }
 embedded-graphics = "0.8"
+
+[build-dependencies]
+splash = { path = "../splash" }

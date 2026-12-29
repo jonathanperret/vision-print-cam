@@ -10,7 +10,7 @@ An example program, and the checks, for four modules of [`apx`](../apx): `camera
 | DOWN | move the paper on, 80 lines |
 | M | the other lens |
 | BACK | what the flash and the card hold; on that page SHUTTER is the USB disk and PRINT the webcam |
-| POWER held 2 s | back to the launcher if it started the program, or else off: the screen goes dark at 2 s, the rest happens when the key is let go |
+| POWER held 1 s | back to the camera application if it started the program, or else off: the screen goes dark at 1 s, the rest happens when the key is let go |
 
 Only SHUTTER writes to the card: a new file, and the directory the first time. Nothing can write the flash.
 
@@ -42,7 +42,7 @@ It decodes the files of the card's `/IN` and writes what it made into `/OUT`.
 | SHUTTER | take a photo, save it in `/OUT` as JPEG at qualities 90, 60 and 30 |
 | PRINT | print the file shown |
 | M | record four seconds of sound, save them as `/OUT/MIC.WAV` |
-| POWER, short | film two pieces of three seconds, `/VIDEO/MOV00001.AVI` and `MOV00002.AVI`, then play the first (SHUTTER pauses, BACK stops). Held two seconds: back to the launcher, or off |
+| POWER, short | film two pieces of three seconds, `/VIDEO/MOV00001.AVI` and `MOV00002.AVI`, then play the first (SHUTTER pauses, BACK stops). Held one second: back to the camera application, or off |
 
 A file of `/IN` whose name ends in `.AVI` is played when UP or DOWN comes to it.
 

@@ -1,0 +1,87 @@
+//! The chooser: which of the two starters in the flash runs. It follows the first instructions of the first starter of layout 2, which stay as they
+//! were but for one instruction that leads here (tools/flash_image.py, "layout 3"). **Once it is in a camera it is never written again**: the installer
+//! refuses a flash with another one.
+//!
+//! The starter is in two parts, 0x003000..0x012000 and 0x013000..0x01e000, which the BootROM has loaded, and 27 sectors further once more. Its record, the
+//! last 16 bytes of the second part: `VPCS`, its length, and two sums of its words, the plain one and that of all the plain ones on the way.
+//! The starter is copied to 0x02380000 and entered if its sums are right; else the BootROM reads the other over it, and it starts again. Both caches are off.
+core::arch::global_asm!(
+    ".nodelay",
+    ".section .chooser, \"ax\"",
+    "10: l.movhi r3, 0x0201", // the record
+    "l.ori r3, r3, 0xbdf0",
+    "l.lwz r7, 0(r3)",
+    "l.movhi r6, 0x5650",
+    "l.ori r6, r6, 0x4353",
+    "l.sfne r7, r6",
+    "l.bf 40f",
+    "l.nop",
+    "l.lwz r8, 4(r3)",
+    "l.sfeqi r8, 0",
+    "l.bf 40f",
+    "l.nop",
+    "l.andi r6, r8, 3",
+    "l.sfnei r6, 0",
+    "l.bf 40f",
+    "l.nop",
+    "l.movhi r6, 0x0001",
+    "l.ori r6, r6, 0x9ff0",
+    "l.sfgtu r8, r6",
+    "l.bf 40f",
+    "l.nop",
+    "l.movhi r4, 0x0200", // from the first part
+    "l.ori r4, r4, 0x0e00",
+    "l.movhi r5, 0x0238",
+    "l.add r8, r8, r5",
+    "l.movhi r6, 0x0200", // its end
+    "l.ori r6, r6, 0xfe00",
+    "l.addi r11, r0, 0",
+    "l.addi r13, r0, 0",
+    "20: l.lwz r7, 0(r4)",
+    "l.sw 0(r5), r7",
+    "l.add r11, r11, r7",
+    "l.add r13, r13, r11",
+    "l.addi r4, r4, 4",
+    "l.addi r5, r5, 4",
+    "l.sfne r4, r6",
+    "l.bf 30f",
+    "l.nop",
+    "l.movhi r4, 0x0201", // the second
+    "l.ori r4, r4, 0x0e00",
+    "30: l.sfne r5, r8",
+    "l.bf 20b",
+    "l.nop",
+    "l.lwz r7, 8(r3)",
+    "l.sfne r7, r11",
+    "l.bf 40f",
+    "l.nop",
+    "l.lwz r7, 12(r3)",
+    "l.sfne r7, r13",
+    "l.bf 40f",
+    "l.nop",
+    "l.movhi r3, 0x0238",
+    "l.jr r3",
+    "l.nop",
+    // The BootROM's own reading of the flash, 0x101484 (to, sector, count, key), as it is left after it has loaded this.
+    "40: l.movhi r3, 0x0200",
+    "l.ori r3, r3, 0x0e00",
+    "l.addi r4, r0, 240", // 0x01e000
+    "l.addi r5, r0, 120",
+    "l.addi r6, r0, 0",
+    "l.movhi r7, 0x0010",
+    "l.ori r7, r7, 0x1484",
+    "l.jalr r7",
+    "l.nop",
+    "l.movhi r3, 0x0201",
+    "l.ori r3, r3, 0x0e00",
+    "l.addi r4, r0, 368", // 0x02e000
+    "l.addi r5, r0, 88",
+    "l.addi r6, r0, 0",
+    "l.movhi r7, 0x0010",
+    "l.ori r7, r7, 0x1484",
+    "l.jalr r7",
+    "l.nop",
+    "l.j 10b",
+    "l.nop",
+    ".text",
+);

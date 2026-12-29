@@ -19,12 +19,12 @@ The note: name "VPCAM", type 1, and 48 bytes: format version (1), board (16 byte
 The CRC-32 (zlib's) is of all the bytes before it, that is from the start of the file to the build ID, then of the p_filesz bytes of each
 piece in order. What is between the pieces is in no checksum, and what starts a program does not read it.
 
-A program can have a picture, which the launcher shows in its list: a section named ".thumbnail", 96 x 72 pixels in the screen's own NV21 (6912 bytes
+A program can have a picture, which the camera application shows in its list: a section named ".thumbnail", 96 x 72 pixels in the screen's own NV21 (6912 bytes
 of luma, then 3456 of chroma, V before U, full range BT.601), 10368 bytes. The table of sections, their names and the picture are between the note
 and the first piece, all in the first 11264 bytes. PICTURE is any file Pillow reads; it is needed for this only.
 
-Who reads it: the launcher's kernel and the emulator (both with rust-sdk/launcher/kernel/src/elf.rs), and load() below for tools/ramlaunch.py and
-tools/mkcodelaunch.py. A program may use all of the RAM; what else is running then may refuse it: the launcher if a piece covers its kernel
+Who reads it: the kernel and the emulator (both with rust-sdk/kernel/src/elf.rs), and load() below for tools/ramlaunch.py and
+tools/mkcodelaunch.py. A program may use all of the RAM; what else is running then may refuse it: the camera application if a piece covers its kernel
 or its stack, the video clip if a piece is outside the frame it is made of."""
 import argparse
 import struct
@@ -42,7 +42,7 @@ SECTOR, MOST_PIECES = 512, 8
 SHDR, SHT_PROGBITS, SHT_STRTAB = struct.Struct('<10I'), 1, 3
 THUMBNAIL_WIDTH, THUMBNAIL_HEIGHT = 96, 72
 THUMBNAIL_BYTES = THUMBNAIL_WIDTH * THUMBNAIL_HEIGHT * 3 // 2
-FRONT = 22 * SECTOR             # what the launcher reads to find the picture
+FRONT = 22 * SECTOR             # what the camera application reads to find the picture
 # Sections without contents that a program fills before it reads them, or does not mind finding anything in: not cleared for it.
 FREE = {'.heap', '.stack', '.noinit', '.screen_buffer', '.jpeg_buffer', '.large_buffer', '.display_dma'}
 

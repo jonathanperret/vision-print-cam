@@ -9,6 +9,7 @@ dependencies = [
  "embedded-graphics",
  "fat",
  "jt5295",
+ "splash",
 ]
 
 [[package]]
@@ -98,6 +99,10 @@ dependencies = [
  "drive-core",
  "embedded-graphics",
 ]
+
+[[package]]
+name = "splash"
+version = "0.1.0"
 
 [[package]]
 name = "vpc-pagaille"

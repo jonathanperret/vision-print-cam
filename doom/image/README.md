@@ -15,7 +15,7 @@ the page has both to download.
 Saved games (the level, weapons and ammunition, as on the GBA; not the place in the level) and the settings are in `APPS/doom.sav`, which the game writes.
 
 The game is C. All that is under it is Rust, from this repository: [rust-sdk/doom-platform](../../rust-sdk/doom-platform/platform.h), a static library on
-`apx` and `jt5295`, with the start-up code, clock, screen, sound, keys, USB link, heap and the way back to the launcher.
+`apx` and `jt5295`, with the start-up code, clock, screen, sound, keys, USB link, heap and the way back to the camera application.
 
 To build it, wherever `cargo vpc setup` has put the compiler, from the top folder; both files are then in `doom/image/build/`:
 

@@ -26,6 +26,8 @@ pub const VOICES: usize = 4;
 
 struct Synth {
     ready: bool,
+    /// The starter's sound still plays; ours come after it.
+    borrowed: bool,
     voices: [Voice; VOICES],
     /// The voices at the start of each piece in the blocks, or at the sample of it where they last changed.
     marks: [([Voice; VOICES], u32); PIECES],
@@ -39,7 +41,7 @@ struct Synth {
 }
 
 static SYNTH: Global<Synth> = Global::new(Synth {
-    ready: false, voices: [Voice::IDLE; VOICES], marks: [([Voice::IDLE; VOICES], 0); PIECES], mixed: 0, queued: 0,
+    ready: false, borrowed: false, voices: [Voice::IDLE; VOICES], marks: [([Voice::IDLE; VOICES], 0); PIECES], mixed: 0, queued: 0,
     changes: [(0, Change::Release(0)); 16], waiting: 0, blocks: 0, dry: 0,
 });
 
@@ -50,11 +52,15 @@ struct Blocks([[i16; PIECE]; PIECES]);
 static mut BLOCKS: Blocks = Blocks([[0; PIECE]; PIECES]);
 
 pub(crate) fn init() -> bool {
-    let ok = audio::start().is_ok();
+    let borrowed = jt5295::rt::starter_sounds();
+    if borrowed {
+        audio::take_over();
+    }
+    let ok = borrowed || audio::start().is_ok();
     if !ok {
         crate::println!("apx: speaker did not start");
     }
-    SYNTH.with(|s| s.ready = ok);
+    SYNTH.with(|s| (s.ready, s.borrowed) = (ok, borrowed));
     // also while a driver waits: a lens takes 0.6 s to start, the speaker has 0.13 s
     jt5295::service::on_waiting(pump);
     ok
@@ -110,6 +116,27 @@ pub fn busy(voice: usize) -> bool {
     })
 }
 
+/// The sound of the camera turning off, the start's (`splash::chime`) the other way, 0.38 s.
+const GOODBYE: &[Note] = &[note(1319, 90), note(1047, 90), note(784, 200)];
+
+/// Starts it, in place of what is heard, at the volume of the settings in the flash; without any, at the program's.
+pub(crate) fn goodbye() {
+    if let Some(volume) = jt5295::saved::Record::read().and_then(|r| r.volume()) {
+        set_volume(volume);
+    }
+    stop_all();
+    melody(0, GOODBYE, Wave::Triangle, 200);
+}
+/// Waits for its end, half a second at most.
+pub(crate) fn said_goodbye() {
+    let end = jt5295::time::Deadline::after_ms(500);
+    while busy(0) && !end.passed() {
+        crate::service();
+    }
+    // what is mixed but not played yet
+    crate::time::delay_ms(2 * BLOCK as u32 * 1000 / RATE);
+}
+
 /// Blocks given to the speaker, and how many times it ran out of them.
 pub fn stats() -> (u32, u32) {
     SYNTH.with(|s| (s.blocks, s.dry))
@@ -149,6 +176,10 @@ pub(crate) fn pump() {
         if !s.ready {
             return;
         }
+        if s.borrowed && speaker::busy() {
+            return;
+        }
+        s.borrowed = false;
         // SAFETY: the blocks belong to the synthesiser. The speaker's DMA only reads them, and only the part `mix` stays away from.
         let blocks = unsafe { &mut *&raw mut BLOCKS };
         let block = |n: u32| blocks_at(n as usize / BLOCK % 2 * (BLOCK / PIECE));

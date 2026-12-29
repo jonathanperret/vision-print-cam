@@ -18,10 +18,10 @@
 #   auto-power  POWER held from the second given to PRINT on: the program starts all the same, and that press does not end it
 #   thm     a photo, a film recorded and played, the photo printed: one bad reading of the head's temperature is read again; printed
 #           once more with the reading staying bad: stopped, said so, and the log on the card
-#   home    Applications: a damaged program refused, the demo started and left: back to the launcher, as camera.elf is not on the card (to the camera: hidden)
+#   home    Applications: a damaged program refused, the demo started and left: back to the camera application
 #   hidden  a program named .hidden: shown by its keys only, started, left; a file that is none stays out
 #   bare, flash  a card with only the demo: a restart when it is left; started as from the flash: camera.elf listed, the same restart
-#   again   the application in a flash image, started by the starter (POWER held): back from a program without a restart, the message on the screen meanwhile
+#   again   the application in a flash image, started by the starter (POWER held): back from a program without a restart, the face on the screen meanwhile
 #   films, short  a film with no picture and a file that is none; a recording that ends before its first picture
 #   clock  the Horloge page: the alarm set for the next morning
 #   warn  a program chosen an hour before the alarm: asked first; BACK stays, SHUTTER twice starts it
@@ -33,7 +33,7 @@
 #   hdr     M held on the Photo page: HDR on; two HDR photos in a row, one zoomed, M pressed still the other lens, HDR off again, a photo;
 #           the setting's row. hdr-print: one from the settings file, printed
 #   keys    Settings, Calibrate keys, all of it, then three keys at once (tests/keys.py; other cameras: ../ladder-test)
-#   nocard  no card: the menu, the settings, the language; a photo refused; a message; power off
+#   nocard  no card: the menu, the settings, the language; a photo refused; a message; POWER let go too early, then once the eye is half shut: off, with its sound
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/, screen pictures included.
 set -eu
 cd "$(dirname "$0")"
@@ -54,8 +54,8 @@ VPCEMU_HEAD=emu-out/photo.head run photo $QUICK --paper-sensor present --sd emu-
     --key 3:SHUTTER:0.2 --key 4:SHUTTER:0.2 --key 4.6:SHUTTER:0.2 --key 5:UP:0.2 --key 7.5:SHUTTER:0.2 --key 9:PRINT:0.2 --key 12:SHUTTER:0.2 --key 14.5:BACK:0.3 --key 17.2:POWER:0.2 --key 18:M:0.2 --key 21:BACK:0.2 --seconds 22 \
     --shot 2.5:emu-out/menu.png --shot 5.5:emu-out/photo.png --shot 4.9:emu-out/saving.png --shot 8.2:emu-out/held.png --shot 14:emu-out/printing.png \
     --shot 20.5:emu-out/selfie.png --dump "$PAGE:30000:emu-out/page.raw" --paper emu-out/paper.png
-run nocard $QUICK --key 3:DOWN:0.1 --key 3.2:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.6:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4:SHUTTER:0.2 --key 5:DOWN:0.2 --key 6:SHUTTER:0.2 --key 7:DOWN:0.2 --key 8:SHUTTER:0.2 --key 9:BACK:0.2 \
-    --key 9.4:UP:0.1 --key 9.8:UP:0.1 --key 10.2:UP:0.1 --key 10.6:UP:0.1 --key 10.8:UP:0.1 --key 11:SHUTTER:0.2 --key 14:SHUTTER:0.2 --key 17:POWER:3.8 --seconds 22 \
+run nocard $QUICK --wav emu-out/nocard.wav --key 3:DOWN:0.1 --key 3.2:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.6:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4:SHUTTER:0.2 --key 5:DOWN:0.2 --key 6:SHUTTER:0.2 --key 7:DOWN:0.2 --key 8:SHUTTER:0.2 --key 9:BACK:0.2 \
+    --key 9.4:UP:0.1 --key 9.8:UP:0.1 --key 10.2:UP:0.1 --key 10.6:UP:0.1 --key 10.8:UP:0.1 --key 11:SHUTTER:0.2 --key 14:SHUTTER:0.2 --key 16:POWER:0.65 --key 18:POWER:0.85 --seconds 22 \
     --shot 4.6:emu-out/settings.png --shot 6.6:emu-out/popup.png --shot 8.6:emu-out/settings-en.png --shot 15.5:emu-out/nocard.png
 cp emu-out/card.img emu-out/card-hold.img
 run hold $QUICK --sd emu-out/card-hold.img --key 3:SHUTTER:0.2 --key 5:UP:1.6 --key 8:UP:4 --key 13:DOWN:0.2 --key 15:BACK:0.2 \
@@ -104,9 +104,9 @@ for film in seek cut; do
         --key 7:UP:0.2 --key 9:UP:1.5 --key 12:DOWN:5 --key 19:SHUTTER:0.2 --key 20:UP:0.2 --key 23:SHUTTER:0.2 --key 25:UP:5 --seconds 30.8 \
         --shot 22:emu-out/$film-paused.png --shot 6.5:emu-out/$film-playing.png
 done
-# Applications: a damaged program refused, one started, left with POWER held: the camera comes back. Without camera.elf on the card, the launcher does.
+# Applications: a damaged program refused, one started, left with POWER held: the camera comes back.
 head -c 100000 ../demo/build/demo.elf > emu-out/broken.elf
-APPS="APPS/demo.elf=../demo/build/demo.elf APPS/broken.elf=emu-out/broken.elf APPS/launcher.elf=../launcher/build/launcher.elf"
+APPS="APPS/demo.elf=../demo/build/demo.elf APPS/broken.elf=emu-out/broken.elf APPS/camera.elf=build/camera.elf"
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-home.img $APPS > /dev/null
 run home $QUICK --sd emu-out/card-home.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 8:DOWN:0.2 \
     --key 9.5:SHUTTER:0.2 --key 12:POWER:4 --key 17.5:SHUTTER:0.2 --key 19.5:BACK:0.2 --key 20.3:POWER:3.8 --seconds 26 \
@@ -117,7 +117,7 @@ python3 $ROOT/emu/tools/mkfat32.py emu-out/card-hidden.img APPS/camera.elf=build
 run hidden $QUICK --sd emu-out/card-hidden.img --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:UP:0.1 --key 6.3:UP:0.1 --key 6.6:DOWN:0.1 --key 6.9:DOWN:0.1 \
     --key 7.2:UP:0.1 --key 7.5:DOWN:0.1 --key 7.8:UP:0.1 --key 8.1:DOWN:0.1 --key 9:SHUTTER:0.2 --key 14:POWER:3 --key 21:SHUTTER:0.2 --seconds 24 \
     --shot 5.5:emu-out/hidden-not.png --shot 8.8:emu-out/hidden-shown.png --shot 23:emu-out/hidden-again.png
-# Leaving a program restarts the camera with no camera.elf or launcher.elf on the card, and when the flash does not hold our application, which
+# Leaving a program restarts the camera with no camera.elf on the card, and when the flash does not hold our application, which
 # lists camera.elf too. (The emulator's flash holds the stock firmware: that is what comes up.)
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-bare.img APPS/demo.elf=../demo/build/demo.elf > /dev/null
 python3 $ROOT/emu/tools/mkfat32.py emu-out/card-flash.img APPS/camera.elf=build/camera.elf APPS/demo.elf=../demo/build/demo.elf > /dev/null
@@ -129,7 +129,7 @@ python3 $ROOT/tools/flash_image.py build build/camera.elf emu-out/flash.bin > em
 cp emu-out/card-bare.img emu-out/card-again.img
 run again $ROOT/emu/target/release/vpcemu --flash emu-out/flash.bin --sram-noise --guard-boot --restart --timer3 --te-ms 16.7 -v --sd emu-out/card-again.img \
     --key 0:POWER:1.8 --key 5:DOWN:0.1 --key 5.4:DOWN:0.1 --key 5.8:DOWN:0.1 --key 6.3:SHUTTER:0.2 --key 8:SHUTTER:0.2 --key 12:POWER:2.5 --seconds 17 \
-    --shot 13.9:emu-out/again-end.png --shot 14.9:emu-out/again-message.png --shot 16.5:emu-out/again.png
+    --shot 13.4:emu-out/again-end.png --shot 14.2:emu-out/again-face.png --shot 16.5:emu-out/again.png
 # a film with no picture (a recording cut off at its start) and a file that is no film; a recording stopped before its first picture
 python3 ../apx/tools/check_resume.py make emu-out/whole.avi 2
 # cut just after the start of the frames' list: a header and no picture
@@ -207,12 +207,28 @@ expect() {   # session, then what its log must say, in this order
 }
 expect photo 'page photo' 'lens Front' 'PHO00001.JPG written' 'PHO00002.JPG written' 'zoom 1.1' 'PHO00003.JPG written' 'settings saved' \
     'PHO00004.JPG written' 'Stopped after Report { lines: [1-9][0-9]*, fed: 80,' 'print Err(Stopped)' 'torch on' 'lens Selfie' 'page menu' 'torch off'
+if ours nocard; then
+    # held from 18.0 to 18.85, off at 19.0; the shorter one before must not
+    sed -n 's/^\[uart *\([0-9]*\)\..*apx: power off.*/\1/p' emu-out/nocard.log | grep -qx 19 || echo 'PROBLEM: nocard: not off at 19 s'
+python3 - <<'P' || echo 'PROBLEM: nocard: no falling notes at the end'
+# the last 0.3 s that sound: 1047 and 784 Hz, to be heard, one after the other
+import array, wave
+w = wave.open('emu-out/nocard.wav')
+rate, samples = w.getframerate(), array.array('h', w.readframes(w.getnframes()))
+while samples and abs(samples[-1]) < 60:
+    samples.pop()
+def pitch(end, length=0.06):      # from so many seconds before the end
+    part = samples[len(samples) - int(end * rate):][:int(length * rate)]
+    return max(part) > 1000 and sum(a < 0 <= b for a, b in zip(part, part[1:])) / length
+assert 940 < pitch(0.27) < 1150 and 700 < pitch(0.15) < 870, (pitch(0.27), pitch(0.15))
+P
+fi
 expect nocard 'card: NoCard' 'page settings' 'settings not saved' 'page photo' '1 photo(s) lost: NoCard' 'apx: power off' 'power-off sequence sent'
 
 expect play 'PHO00002.JPG written' 'page play back' 'play back: 2 files' 'PHO00001.JPG deleted' 'Stopped after Report { lines: [1-9]' 'page menu'
 expect video 'page video' 'video zoom 1.1' 'recording MOV00001.AVI' 'torch on' 'video zoom 1.9' 'MOV00001.AVI: [0-9]* frames' 'page play back' 'play back: 1 files' 'playing /VIDEO/MOV00001.AVI' 'played to' 'MOV00001.AVI deleted' 'page menu'
-expect home 'autostart: no APPS/autostart.elf' 'page applications' 'broken.elf not started: Damaged' 'starting demo.elf' 'back to the launcher' 'launcher: build'
-expect hidden 'page applications' ' 1 applications' '1 hidden applications shown' 'starting demo.hidden' 'VPC-DEMO: MENU' 'back to the launcher' 'camera: build' 'page applications' ' 1 applications'
+expect home 'autostart: no APPS/autostart.elf' 'page applications' 'broken.elf not started: Damaged' 'starting demo.elf' 'back to the camera application' 'camera: build' 'page applications'
+expect hidden 'page applications' ' 1 applications' '1 hidden applications shown' 'starting demo.hidden' 'VPC-DEMO: MENU' 'back to the camera application' 'camera: build' 'page applications' ' 1 applications'
 expect clock 'camera: page clock' 'camera: clock 2026-12-24 12:00' 'alarm: edit 07:00 on=0 days=0' 'alarm: next 2026-12-25 08:00, chip set: true'
 expect ring 'alarm: next 2026-12-24 12:01, chip set: true' 'alarm: ringing at 12:01, [01] s late, chip pending true' 'alarm: snoozed to 12:10, chip set: true'
 expect stopalarm 'alarm: ringing at 12:01' 'alarm: stopped, off' 'paper: [1-9][0-9][0-9]* dot rows'
@@ -223,16 +239,16 @@ fi
 expect armedoff 'alarm: next 2026-12-24 13:00, chip set: true' 'unused for 1 min' 'apx: power off'
 expect bare '1 applications' 'starting demo.elf' 'watchdog control = 0x39' 'restarting from the flash' 'PSRM:'
 expect flash '2 applications' 'starting demo.elf' 'watchdog control = 0x39' 'restarting from the flash' 'PSRM:'
-expect again 'FLASHBOOT: program loaded' 'camera: build' '1 applications' 'starting demo.elf' 'VPC-DEMO: MENU' 'back to the launcher' 'camera: build'
+expect again 'FLASHBOOT: program loaded' 'camera: build' '1 applications' 'starting demo.elf' 'VPC-DEMO: MENU' 'back to the camera application' 'camera: build'
 if ours again; then
     ! grep -q 'restarting from the flash' emu-out/again.log || echo 'PROBLEM: again: the return was a restart'
+    ! sed -n '/back to the camera application/,$p' emu-out/again.log | grep -q 'backlight off' || echo 'PROBLEM: again: the screen goes dark on the way back'
 fi
 if ours again; then
-python3 - <<'P' || echo 'PROBLEM: again: no message on the screen'
+python3 - <<'P' || echo 'PROBLEM: again: the face does not stay on the screen'
 from PIL import Image
-box, end = (Image.open(f'emu-out/again-{n}.png').convert('L').crop((48, 104, 272, 136)) for n in ('message', 'end'))
-# the box: its frame white, its ground dark, and not what the program or its gauge showed
-assert min(box.crop((0, 0, 224, 1)).getdata()) > 200 and box.getpixel((3, 3)) < 40 and box.tobytes() != end.tobytes()
+face, end = (Image.open(f'emu-out/again-{n}.png').convert('RGB') for n in ('face', 'end'))
+assert face.tobytes() == end.tobytes() and len(set(face.getdata())) > 8
 P
 fi
 expect woken 'alarm: ringing at 12:00, from the start' 'alarm: stopped, off'
@@ -247,7 +263,7 @@ if ours stale; then
 fi
 expect warn 'alarm due' 'alarm due' 'camera: starting demo.elf'
 expect films 'play back: 2 files' 'MOV00002.AVI: Film vide' 'MOV00001.AVI: Film illisible'
-expect auto 'camera: build' 'autostart: APPS/autostart.elf' 'starting AutoStart.ELF' 'VPC-DEMO: MENU' 'back to the launcher' 'camera: build' 'autostart: not after a program'
+expect auto 'camera: build' 'autostart: APPS/autostart.elf' 'starting AutoStart.ELF' 'VPC-DEMO: MENU' 'back to the camera application' 'camera: build' 'autostart: not after a program'
 if ours auto; then
     [ "$(grep -c 'starting AutoStart.ELF' emu-out/auto.log)" = 1 ] || echo 'PROBLEM: auto: the program was not started exactly once'
 fi
@@ -257,7 +273,7 @@ if ours auto-skip; then
 fi
 expect auto-power 'autostart: PRINT calls it off' 'autostart: APPS/autostart.elf' 'VPC-DEMO: MENU'
 if ours auto-power; then
-    ! grep -q 'back to the launcher' emu-out/auto-power.log || echo 'PROBLEM: auto-power: the press before the program ended it'
+    ! grep -q 'back to the camera application' emu-out/auto-power.log || echo 'PROBLEM: auto-power: the press before the program ended it'
 fi
 expect auto-broken 'autostart: APPS/autostart.elf' 'autostart.elf not started: Damaged' 'page menu'
 expect short 'recording MOV00001.AVI' 'MOV00001.AVI has no picture: removed'

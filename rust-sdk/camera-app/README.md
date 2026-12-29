@@ -1,6 +1,6 @@
 # camera-app: the camera's own application, in Rust
 
-The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher or over USB
+The stock firmware's functions on `apx`. `build/camera.elf`, from the flash, the card (the Applications page of another one, the video clip of `../../re/video-codelaunch.md`) or over USB
 ([`cargo vpc launch`](../../tools/vpc/README.md)).
 
 | Where | Keys |
@@ -16,7 +16,7 @@ The stock firmware's functions on `apx`. `build/camera.elf`, from the launcher o
 | Photo | SHUTTER take a photo; PRINT printing on or off; M the other lens (when released), held 0.7 s HDR on or off; UP, DOWN zoom (hold for more); POWER the torch; BACK menu |
 | Settings | UP, DOWN choose; SHUTTER opens a choice and confirms it; BACK or M goes back |
 | Anywhere | UP and DOWN held repeat (`apx::Repeat`): zoom, lists, date fields |
-| Anywhere | POWER held 2 s (a gauge fills up on the screen): back to the card launcher if it started the program, else off (see below). In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
+| Anywhere | POWER held 1 s (the picture closes into the eye of the face, which then shuts; it stays awake if a menu comes next; let go once the eye is half shut, 0.74 s, it turns off all the same): back to the camera application if it started the program, else off (see below). In a program started from Applications, POWER held comes back to this menu. With the screen saver on, the next key only wakes the screen |
 
 The Photo page has the sensor give 640 x 480 pictures all the time (`Camera::poll_zoomed`), and SHUTTER takes the one on the
 screen (`Camera::shoot`): a white frame says so, and the live picture goes on. Each press takes a photo: it is encoded at once
@@ -29,7 +29,8 @@ shot (a zoomed photo takes longer: it is enlarged by computation). With
 printing on, the file is written first, then the print starts: the photo shows dimmed, with BACK's picture and a stop sign
 above it, and is uncovered as the paper comes out; a picture of the paper being torn off follows. Nothing on the screen names a
 key in words: its symbol is shown (`apx::keyicon`; `ui::text` takes its markers).
-Settings are kept in `/CAMERA.CFG`, whose volume other programs can follow (`apx::volume`; DOOM does); without a card they last until the camera is off. The card is looked for at the start, on
+Settings and the keys' calibration are kept in the flash of a camera with our starter (`src/saved.rs`), in any other in `/CAMERA.CFG` and `/KEYS.CFG` on the card, where they need a card to last. Other programs follow the volume (`apx::volume`; DOOM does).
+The camera switched on with SHUTTER held, POWER let go first, opens on the Photo page. The card is looked for at the start, on
 changing page and when a photo is saved.
 
 **HDR** (off by default; `hdr=1` in the settings file, "HDR photos" in the settings, or M held on the Photo page; "HDR" then shows in the
@@ -75,7 +76,7 @@ the sensors still writing, `LCD` the screen's transfer stuck, `THM` the head's t
 **Settings** ends with "format card" (asked first, Cancel chosen): FAT or FAT32 by the card's size, the settings written back. The keys' calibration is written back too.
 
 **Calibrate keys** (settings) (`src/calibrate.rs`, on `apx::calibrator`) asks for the six keys, then four pairs with UP,
-and writes `/KEYS.CFG`, which the games read; then the keys can be tried. A pair not held properly within 30 seconds is left out, and computed from the single keys. A short press of POWER leaves it.
+and saves it with the settings (the flash, or `/KEYS.CFG`), where the games read it; then the keys can be tried. A pair not held properly within 30 seconds is left out, and computed from the single keys. A short press of POWER leaves it.
 
 ## Clock and alarm
 
@@ -99,29 +100,25 @@ It cannot ring while a program started from Applications runs: one chosen within
 
 ## Applications
 
-The list is every `.elf` of the card's `APPS` folder but `camera.elf` and `launcher.elf` (from the flash, `camera.elf` is in it), with the programs' own pictures (the
-ones the launcher shows), four to a screen (`src/apps.rs`). The start is the card launcher's: this program carries the
-launcher's kernel as data (`../launcher/build/kernel.bin`, about 21 KB), puts it at `0x023f9000` when a program is chosen, and
-starts the program with the same code as the launcher (`../launcher/src/kernel.rs`), after putting away what it had running
-(`jt5295`'s `end::stop`, as for every program that ends). So a program gets the camera in the same state from both. A file that fails the kernel's check is not
+The list is every `.elf` of the card's `APPS` folder but `camera.elf` (from the flash, `camera.elf` is in it), with the programs' own pictures,
+four to a screen (`src/apps.rs`). This program carries [the kernel](../kernel/README.md) as data (about 21 KB), puts it at `0x023f9000` when a program is chosen, and
+has it start the program (`src/kernel.rs`), after putting away what it had running (`jt5295`'s `end::stop`, as for every program that ends). A file that fails the kernel's check is not
 started and the page says so.
 
 **Hidden programs.** A program of `APPS` whose file ends in `.hidden` in place of `.elf` is not listed. UP UP DOWN DOWN UP DOWN UP
 DOWN on the page (the selection moves meanwhile) adds all of them to the list and chooses the first, until the page is left: after
-a program ends, the keys are asked for again. A file that is not a program for this camera is left out. The card launcher never lists them.
+a program ends, the keys are asked for again. A file that is not a program for this camera is left out.
 
 Where the end of the program leads depends on how this program was come by:
 
-- **From the card or over USB**: `APPS/camera.elf`, and if the card does not have it (or it is damaged), `APPS/launcher.elf`,
-  which must hold the same kernel; with neither, a restart, into what the flash holds. So for the return the card needs this
-  program as `APPS/camera.elf`. If it had been started by a launcher with another kernel and a start fails, POWER held turns the
-  camera off.
+- **From the card or over USB**: `APPS/camera.elf`, and if the card does not have it (or it is damaged) a restart, into what
+  the flash holds. So for the return the card needs this program as `APPS/camera.elf`.
 - **From the flash**: the starter enters it with r7 = `SPIB` (`jt5295`'s `rt::from_flash`). The starter's face is then on the screen, and the menu opens out of its eye.
-  At the end of a program the kernel reads the application from the flash again, whatever the card holds, without a restart (`../launcher/README.md`, "The loader"); if that fails, or after a program built before 2026-12-25, the camera restarts.
+  At the end of a program the kernel reads the application from the flash again, whatever the card holds, without a restart (`../kernel/README.md`, "The loader"); if that fails, or after a program built before 2026-12-25, the camera restarts.
   The list then shows `APPS/camera.elf` too, to try a newer one; that one, and what it starts, also end in the flash's.
 
-Meanwhile the screen says "Retour au menu..." over the program's last picture, in the application's language (from the card too): in the
-emulator 1.1 s from the end of POWER's two seconds to the menu, where the restart took 3.4 s of dark screen.
+Meanwhile the screen keeps the awake face that the program ended with, and the menu opens out of its eye: in the
+emulator 1.1 s from the end of POWER's one second to the menu, where the restart took 3.4 s of dark screen.
 
 Back from a program, the menu has Applications chosen. After a restart this rests on the kernel's note in the RAM living through
 it, which has not been seen on the camera; without it the menu is as at power-on. To be seen there too: that the camera stays on
@@ -157,7 +154,9 @@ out. Emulator only: from the RAM, and from a flash image through a restart.
   holds, and is not understood yet. The reading follows what is known of a sister board; the levels are stock's. Which bit says that power comes
   from outside is inferred. **Clock**: kept by the PMIC as stock does it; it was read on the camera (2026-12-24, never set: 13 June 2000, so the count had been running for months, through power-offs);
   setting it from here has not been tried.
-- **Off with a computer on the cable** (every program's, `apx::power_off`): the camera looks off (screen, lamp, sound, sensors) and stays the computer's: the card disk and the debug link go on, and a program can be launched. Other keys do nothing; POWER restarts the camera, from the flash; the cable out, the supply is cut at once (a computer gone while the cable still gives power, 3 s later). Seen in the emulator only.
+- **The sound of turning off** (every program's with sound, `apx::exit`): three falling notes, 0.38 s, from the moment the screen goes dark, at the volume of the settings; the supply is cut after them (emulator). None when
+  the camera turns off by itself, nor on the way back to the menu.
+- **Off with a computer on the cable** (every program's, `apx::power_off`): the camera looks off (screen, lamp, sound, sensors) and stays the computer's: the card disk and the debug link go on, and a program can be launched. Other keys do nothing; POWER restarts the camera as soon as it is pressed, from the flash, with the face and its sound as at any start; the cable out, the supply is cut at once (a computer gone while the cable still gives power, 3 s later). Seen on the camera: on USB again 1.8 s after the press. With a Mac (camera): turned off while it reads the card, the reading goes on without an error; while it films, the pictures stop and the camera stays on USB; on the USB disk page without an eject, the card leaves and comes back read-only, with what had been written.
 - **Auto power-off** does not run while a computer is connected. What stock does then is not established.
 - The menus go to the screen on its TE line (`Display::set_tear_free`), which the emulator cannot show: it does not model
   the panel's scan.
@@ -175,7 +174,7 @@ picture, with the queue at 640 KB). The list's pictures are given back on leavin
 One photo, one page: nothing is allocated twice for capture, saving and printing. The live picture goes to the screen through
 `present_live` with the status bar drawn into it, so it does not tear.
 
-The launcher's kernel is above the stack, outside all this.
+The kernel is above the stack, outside all this.
 
 The program's own code is built for size (`Cargo.toml`), `apx` for speed: 781,788 bytes of the 1,134,592 there are for it in the flash, and
 964 KB of RAM free below `0x02340000`, where the starter's pictures begin (the library's own sort is large, hence `src/order.rs`); the live picture's longest waits are within 5 ms of the build for speed (emulator).

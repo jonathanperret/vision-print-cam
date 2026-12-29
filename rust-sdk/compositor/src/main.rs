@@ -2,7 +2,7 @@
 //!
 //! What a program can check by itself comes first and goes to the log: times, errors, the rotation engine's result compared with the CPU's, what
 //! the run-length encoder at `0xd000` writes. Then pages of small windows, each sent with a setting of its own, for a person to look at: DOWN and UP go
-//! through them, SHUTTER sends the page again, BACK and PRINT do the measuring again, M measures what sending costs the CPU. POWER held 2 s ends the program. Nothing but the screen, the keys and the USB link is used.
+//! through them, SHUTTER sends the page again, BACK and PRINT do the measuring again, M measures what sending costs the CPU. POWER held 1 s ends the program. Nothing but the screen, the keys and the USB link is used.
 #![no_std]
 #![no_main]
 #![feature(asm_experimental_arch)]

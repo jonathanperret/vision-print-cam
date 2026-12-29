@@ -1,5 +1,5 @@
 //! The live picture on the screen; SHUTTER takes a photo and saves it on the card, `/PHOTO001.JPG` and up. M changes lens.
-//! POWER held two seconds ends the program. Features of `apx`: `camera`, `jpeg`, `card`.
+//! POWER held one second ends the program. Features of `apx`: `camera`, `jpeg`, `card`.
 #![no_std]
 #![no_main]
 extern crate alloc;

@@ -1,9 +1,9 @@
-//! The start of a program. It is entered by the BootROM's loader or the launcher's kernel at 96 MHz, with their stack and return address;
+//! The start of a program. It is entered by the BootROM's loader or the kernel at 96 MHz, with their stack and return address;
 //! or by the flash's starter, with r7 = [`FROM_FLASH`] and r8 = SPR 0x88e0 as it was before the starter switched the supplies on, and
 //! [`SCREEN_LIT`]. It calls the program's `main`.
 //!
 //! Ported from `startup.S` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk) (the entry code): MIT licence, ../../LICENSE-appotech-sdk.
-use crate::{cache, clock, cold, exception, heap, println, service, time, watchdog};
+use crate::{cache, clock, cold, exception, heap, println, service, spr, time, watchdog};
 
 core::arch::global_asm!(
     ".nodelay",
@@ -69,6 +69,11 @@ pub const FROM_FLASH: u32 = 0x5350_4942;
 /// With it, in r8, a bit that SPR 0x88e0 does not have: the starter has left the screen on, as [`crate::lcd::already_up`] wants it, showing
 /// `splash::AWAKE`.
 pub const SCREEN_LIT: u32 = 1 << 31;
+/// And a sound plays that the program is to take over ([`crate::audio::take_over`]).
+pub const SOUNDS: u32 = 1 << 30;
+/// And there too, the panel's period as the starter has measured it, in ticks (0: it has not): ten bits from here on.
+pub const PERIOD_AT: u32 = 20;
+pub const PERIOD_MOST: u32 = 0x3ff;
 
 /// The stack pointer, the return address, r7 and r8 at the entry. Not cleared with the other variables.
 #[unsafe(no_mangle)]
@@ -80,21 +85,38 @@ pub(crate) fn power_word_of_starter() -> Option<u32> {
     let [_, _, from, word] = unsafe { (&raw const entry_context).read_volatile() };
     (from == FROM_FLASH).then_some(word)
 }
+/// The panel's period, if the starter has measured it: for [`crate::lcd::period_known`].
+pub fn starter_period() -> Option<u32> {
+    power_word_of_starter().map(|word| word >> PERIOD_AT & PERIOD_MOST).filter(|&period| period != 0)
+}
 
-/// The stack pointer of whoever started the program: the loader wants it back, and the launcher gives it to the next one.
+/// The stack pointer of whoever started the program: the loader wants it back, and the camera application gives it to the next one.
 pub fn loader_stack() -> u32 {
     unsafe { (&raw const entry_context as *const u32).read_volatile() }
 }
 
 /// Whether code of the flash started the program (rust-sdk/flashboot): r7 was 'SPIB'. The loader, the stock firmware's ways in and the
-/// launcher's kernel leave something else there.
+/// kernel leave something else there.
 pub fn from_flash() -> bool {
     unsafe { (&raw const entry_context as *const u32).add(2).read_volatile() == FROM_FLASH }
 }
 
+/// Timer 0 as this program found it, control and count, before the clock was set up. For the starter: the stock bootstrap's check of the 32768 Hz
+/// oscillator (0x830) sets the count to 0 in each of its rounds and leaves it running, so it says how long ago the last round began.
+pub fn timer_at_entry() -> [u32; 2] {
+    unsafe { (&raw const TIMER_AT_ENTRY).read_volatile() }
+}
+#[unsafe(link_section = ".noinit")]
+static mut TIMER_AT_ENTRY: [u32; 2] = [0; 2];
+
 /// Whether the starter's face is on the screen ([`SCREEN_LIT`]).
 pub fn starter_shows() -> bool {
     power_word_of_starter().is_some_and(|word| word & SCREEN_LIT != 0)
+}
+
+/// Whether the starter's sound still plays ([`SOUNDS`]).
+pub fn starter_sounds() -> bool {
+    power_word_of_starter().is_some_and(|word| word & SOUNDS != 0)
 }
 
 unsafe extern "C" {
@@ -117,18 +139,22 @@ const PAINT: u32 = 0xa5a5_a5a5;
 
 #[unsafe(no_mangle)]
 extern "C" fn rt_start() -> ! {
+    // SAFETY: nothing else runs yet. Two registers, some cycles.
+    unsafe { (&raw mut TIMER_AT_ENTRY).write_volatile([spr::read(0x9800), spr::read(0x9804)]) };
     // Before all else, the variables included: a camera switched on by its clock's alarm has no finger on POWER to keep it on.
     let power = cold::power();
     unsafe {
+        // before the stack is painted: 50 ms without them
+        cache::enable();
         let here = 0u32;
         let (mut p, end) = (&raw mut __stack_bottom, &raw const here as usize - 512);
         while (p as usize) < end {
             p.write_volatile(PAINT);
             p = p.add(1);
         }
-        cache::enable();
         let mut p = &raw mut __bss_start;
-        while (p as usize) < &raw const __bss_end as usize {
+        // (the starter that leaves the screen on has cleared them, and written that back: 60 ms for the camera application's)
+        while !starter_shows() && (p as usize) < &raw const __bss_end as usize {
             p.write_volatile(0);
             p = p.add(1);
         }

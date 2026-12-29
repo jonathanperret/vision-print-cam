@@ -21,7 +21,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 import program_file
 
-STUBS = 0x023f8000                  # the launcher's kernel's place: nobody's in a program launched over USB
+STUBS = 0x023f8000                  # the kernel's place: nobody's in a program launched over USB
 COPIES = (0x3600, 0x7800)
 MAGIC = 0x4d41524b
 SAVE = 0x3700
