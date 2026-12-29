@@ -102,3 +102,5 @@ Asked by the owner for New Year's Eve: menus, frame, printed footer and countdow
   times hid it: the tick counter loses half a second when nothing reads it for that long. The starter, which runs after a reset, leaves no crash record to read, and the RAM did not keep marks through the reset.
   Now by slices, with `service()` between: a reprint from Play back with the footer went to its end on the camera (build `4ad8fbd70ae94cc8`, 512 lines).
 - **HDR ran out of memory** in the emulator, with the theme's 20 KB more of program: the heap had about 27 KB to spare on main at the merge. The merge now needs 38 KB less, its photo the same bytes.
+- **On the camera**, build `b55f940fe3d966df`, from RAM: a photo taken with printing on was saved and printed to its end (512 lines, 15.9 s of supply). Then installed in the flash. Not tried there: HDR with the theme,
+  the countdown and its tune (emulator only).
