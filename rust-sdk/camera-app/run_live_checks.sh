@@ -41,7 +41,8 @@ VPCEMU_HEAD=$OUT/print.head run print card-p.img 17 --paper-sensor present --key
 run video card.img 47 --key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2 --key 32:SHUTTER:0.2 --key 35:BACK:0.2 --key 36:DOWN:0.2 \
     --key 37:SHUTTER:0.2 --key 40:SHUTTER:0.2 --key 45:BACK:0.2
 run scsi card.img 12 --usb-leave 6:scsi
-run off card.img 14 --key 4:POWER:2.5 --key 10:POWER:0.4
+# (the disk is read to its end 3 to 4 s after the camera looks off: how fast depends on where the linker puts the code, 20 % between orders of the same functions)
+run off card.img 16 --key 4:POWER:2.5 --key 12:POWER:0.4
 run auto-on card-auto.img 4
 film=(--key 3:DOWN:0.2 --key 3.6:SHUTTER:0.2 --key 6:SHUTTER:0.2)
 run leave-record card.img 24 "${film[@]}" --usb-leave 11:vendor
