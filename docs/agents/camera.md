@@ -60,6 +60,9 @@ Two 211646 (both with flash chip `5e4015`) start `rust-sdk/camera-app` by themse
 | M held at power-on | nothing: there is no way to the stock firmware | the stock firmware, if POWER is let go early (camera) |
 | `cargo vpc launch` from the application | works (camera) | does not reach the loader |
 
+- **A third 211646** (chip `5e4015`, BootROM and flash as the published ones but for 6 bytes of the settings and the album's index; its dump: `~/Backups/print-camera-211646/dump-20261229-191344`)
+  has layout 3 with application `dc9a14714a210133` (branch `check/new-year`) and the starter `flashboot-layout3.elf`: straight from stock by the first installer (layout 1, `~/Backups/print-camera-211646/installer.elf`),
+  then the layout 3 installer in its two runs, without layout 2 (camera: each run read back; BACK held while the cable went in gave the loader; then a start from the flash, keys over USB).
 - At hand, all seen on the camera: POWER held shows the face, then the menu opens out of its eye; a short tap shows nothing and it stays off; the cable alone shows
   the same.
 - **When a program hangs or the application does not start**: unplug, hold BACK, plug in; the screen stays black and the loader (`BLDR v1.00`) waits for `cargo vpc launch`.
