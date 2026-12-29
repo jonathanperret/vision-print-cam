@@ -28,7 +28,7 @@ const PANEL: Rgb = Rgb::new(40, 54, 104);
 const DARK: Rgb = Rgb::new(20, 20, 32);
 
 impl Style {
-    const ALL: [Style; 8] = [Style::Text, Style::Dim, Style::Title, Style::Bar, Style::Selected, Style::Card, Style::Bad, Style::Good];
+    pub const ALL: [Style; 8] = [Style::Text, Style::Dim, Style::Title, Style::Bar, Style::Selected, Style::Card, Style::Bad, Style::Good];
     /// Foreground, background.
     const fn colours(self) -> (Rgb, Rgb) {
         match self {
@@ -42,10 +42,23 @@ impl Style {
             Style::Good => (Rgb::new(120, 230, 130), BACK),
         }
     }
+    /// The foreground as a picture has it. From a table: it is asked for at every dot.
+    pub fn yuv(self) -> (u8, u8, u8) {
+        const YUV: [(u8, u8, u8); 8] = {
+            let mut all = [(0, 0, 0); 8];
+            let mut n = 0;
+            while n < 8 {
+                all[Style::ALL[n] as usize] = Style::ALL[n].colours().0.yuv();
+                n += 1;
+            }
+            all
+        };
+        YUV[self as usize]
+    }
 }
 
 /// Four palette entries a style, from the background to the foreground.
-pub fn palette() -> Palette {
+pub fn palette(new_year: bool) -> Palette {
     let mut p = Palette::black();
     for s in Style::ALL {
         let (fg, bg) = s.colours();
@@ -53,7 +66,7 @@ pub fn palette() -> Palette {
             p.set(s as u8 * 4 + level, Rgb::mix(bg, fg, level as u32 * 256 / 3));
         }
     }
-    crate::theme::add_to(&mut p);
+    crate::theme::add_to(&mut p, new_year);
     p
 }
 
@@ -88,6 +101,24 @@ pub fn clear(frame: &mut Frame, x: i32, y: i32, w: i32, h: i32, s: Style) {
     }
 }
 
+/// A rectangle of one colour, by whole rows, on a picture `width` pixels wide: as [`Canvas::rect`]'s dots, many times faster.
+fn fill(luma: &mut [u8], chroma: &mut [u8], width: usize, height: usize, (x, y, w, h): (i32, i32, i32, i32), s: Style) {
+    let part = |from: i32, long: i32, most: usize| from.clamp(0, most as i32) as usize..(from + long).clamp(0, most as i32) as usize;
+    let (columns, rows) = (part(x, w, width), part(y, h, height));
+    if columns.is_empty() || rows.is_empty() {
+        return;
+    }
+    let (fy, u, v) = s.yuv();
+    for y in rows.clone() {
+        luma[y * width..][columns.clone()].fill(fy);
+    }
+    for y in rows.start / 2..rows.end.div_ceil(2) {
+        for pair in chroma[y * width..][columns.start & !1..columns.end.next_multiple_of(2)].chunks_exact_mut(2) {
+            pair.copy_from_slice(&[v, u]);
+        }
+    }
+}
+
 /// The planes of a 320 x 240 NV21 picture as a canvas.
 pub struct Planes<'a>(pub &'a mut [u8], pub &'a mut [u8]);
 
@@ -96,7 +127,7 @@ impl Canvas for Planes<'_> {
         if cover == 0 || x as u32 >= WIDTH as u32 || y as u32 >= 240 {
             return;
         }
-        let (fy, u, v) = s.colours().0.yuv();
+        let (fy, u, v) = s.yuv();
         let (x, y) = (x as usize, y as usize);
         let at = &mut self.0[y * WIDTH + x];
         *at = ((*at as u32 * (3 - cover as u32) + fy as u32 * cover as u32) / 3) as u8;
@@ -105,6 +136,9 @@ impl Canvas for Planes<'_> {
             self.1[c] = v;
             self.1[c + 1] = u;
         }
+    }
+    fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, s: Style) {
+        fill(self.0, self.1, WIDTH, 240, (x, y, w, h), s);
     }
     /// Over a picture: a white disc with the symbol dark on it, whatever the style.
     fn key(&mut self, key: Key, size: IconSize, x: i32, y: i32, _: Style) {
@@ -146,6 +180,10 @@ impl Canvas for Live<'_, '_> {
         let (luma, chroma) = self.0.planes_mut();
         Planes(luma, chroma).dot(x, y, s, cover);
     }
+    fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, s: Style) {
+        let (luma, chroma) = self.0.planes_mut();
+        Planes(luma, chroma).rect(x, y, w, h, s);
+    }
     fn key(&mut self, key: Key, size: IconSize, x: i32, y: i32, s: Style) {
         let (luma, chroma) = self.0.planes_mut();
         Planes(luma, chroma).key(key, size, x, y, s);
@@ -174,7 +212,7 @@ impl Canvas for Turned<'_> {
         if cover == 0 || x as u32 >= WIDTH as u32 || y as u32 >= 240 {
             return;
         }
-        let (fy, u, v) = s.colours().0.yuv();
+        let (fy, u, v) = s.yuv();
         let (x, y) = (x as usize, y as usize);
         let at = self.luma(x, y);
         *at = ((*at as u32 * (3 - cover as u32) + fy as u32 * cover as u32) / 3) as u8;
@@ -351,6 +389,29 @@ impl Canvas for Stamp<'_> {
             *at = ((*at as u32 * (3 - cover as u32) + to * cover as u32) / 3) as u8;
             self.1[y / 2 * W + (x & !1)..][..2].fill(128);
         }
+    }
+}
+
+/// A photo to draw on in colour, in its own pixels.
+pub struct Large<'a>(pub &'a mut [u8], pub &'a mut [u8]);
+
+impl Canvas for Large<'_> {
+    fn dot(&mut self, x: i32, y: i32, s: Style, cover: u8) {
+        use apx::camera::{PHOTO_HEIGHT as H, PHOTO_WIDTH as W};
+        if cover == 0 || x as u32 >= W as u32 || y as u32 >= H as u32 {
+            return;
+        }
+        let (fy, u, v) = s.yuv();
+        let (x, y) = (x as usize, y as usize);
+        let at = &mut self.0[y * W + x];
+        *at = ((*at as u32 * (3 - cover as u32) + fy as u32 * cover as u32) / 3) as u8;
+        if cover >= 2 {
+            self.1[y / 2 * W + (x & !1)..][..2].copy_from_slice(&[v, u]);
+        }
+    }
+    fn rect(&mut self, x: i32, y: i32, w: i32, h: i32, s: Style) {
+        use apx::camera::{PHOTO_HEIGHT as H, PHOTO_WIDTH as W};
+        fill(self.0, self.1, W, H, (x, y, w, h), s);
     }
 }
 

@@ -34,6 +34,8 @@ pub struct Settings {
     pub stamp: bool,
     /// Photos made of three exposures ([`apx::hdr`]).
     pub hdr: bool,
+    /// The New Year theme ([`crate::newyear`]).
+    pub new_year: bool,
     /// Minutes; 0 is never.
     pub saver: u8,
     pub off: u8,
@@ -49,14 +51,14 @@ pub struct Settings {
 }
 
 impl Settings {
-    pub const DEFAULT: Settings = Settings { print: false, lang: Lang::Francais, dots: false, density: 3, stamp: false, hdr: false, saver: 2, off: 5, volume: 5, looped: 0,
+    pub const DEFAULT: Settings = Settings { print: false, lang: Lang::Francais, dots: false, density: 3, stamp: false, hdr: false, new_year: false, saver: 2, off: 5, volume: 5, looped: 0,
         alarm: Alarm { on: false, hour: 7, minute: 0, days: 0 }, ticket: TICKET_SUN, alarm_done: 0, alarm_snooze: 0 };
 
     pub fn to_text(self) -> String {
         let Alarm { on, hour, minute, days } = self.alarm;
         format!(
-            "print={}\nlanguage={}\ndots={}\ndensity={}\nstamp={}\nhdr={}\nsaver={}\noff={}\nvolume={}\nloop={}\nalarm={hour:02}:{minute:02}\nalarm-on={}\nalarm-days={days}\nticket={}\nalarm-done={}\nalarm-snooze={}\n",
-            self.print as u8, self.lang.code(), self.dots as u8, self.density, self.stamp as u8, self.hdr as u8, self.saver, self.off, self.volume, self.looped, on as u8, self.ticket, self.alarm_done, self.alarm_snooze
+            "print={}\nlanguage={}\ndots={}\ndensity={}\nstamp={}\nhdr={}\ntheme={}\nsaver={}\noff={}\nvolume={}\nloop={}\nalarm={hour:02}:{minute:02}\nalarm-on={}\nalarm-days={days}\nticket={}\nalarm-done={}\nalarm-snooze={}\n",
+            self.print as u8, self.lang.code(), self.dots as u8, self.density, self.stamp as u8, self.hdr as u8, self.new_year as u8, self.saver, self.off, self.volume, self.looped, on as u8, self.ticket, self.alarm_done, self.alarm_snooze
         )
     }
     /// What it does not know or cannot read keeps the default.
@@ -71,6 +73,7 @@ impl Settings {
                 "density" => s.density = number.filter(|n| (1..=3).contains(n)).unwrap_or(s.density),
                 "stamp" => s.stamp = value == "1",
                 "hdr" => s.hdr = value == "1",
+                "theme" => s.new_year = value == "1",
                 "saver" => s.saver = number.filter(|n| SAVER_MINUTES.contains(n)).unwrap_or(s.saver),
                 "off" => s.off = number.filter(|n| OFF_MINUTES.contains(n)).unwrap_or(s.off),
                 "volume" => s.volume = number.filter(|&n| n <= VOLUME_MAX).unwrap_or(s.volume),

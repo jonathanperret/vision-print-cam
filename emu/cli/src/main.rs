@@ -177,6 +177,7 @@ fn usage() -> ! {
          \x20 --spr A=V,...         register start values, hex [VPCEMU_SPR]\n\
          \x20 --adc1 N              ADC channel 1 (head thermistor) reads N [VPCEMU_ADC1]\n\
          \x20 --adc1-at T:N         ... and N from emulated time T on; several steps may be given [VPCEMU_ADC1_AT]\n\
+         \x20 --clock DATE          the clock reads DATE at the start, 2026-12-31T23:59:00 (else 2026-12-24T12:00:00)\n\
          \x20 --alarm-wake          without a program: switched on by the clock's alarm instead of a key [VPCEMU_ALARM_WAKE=1]\n\
          \x20 --timer3              nothing any more: timers 1 to 3 always count [VPCEMU_TIMER3=1]\n\
          \x20 --paper-sensor MODE   paper sensor on PA7 powered by PB6: present, none, out:T [VPCEMU_PAPER]\n\
@@ -439,6 +440,7 @@ fn main() {
         _ => None,
     };
     let mut lab = LabOptions::default();
+    let mut clock = None;
     let mut lab_on = false;
     let mut trace_files: [Option<String>; 3] = [None, None, None];
     let mut paper_png: Option<String> = None;
@@ -692,6 +694,7 @@ fn main() {
                 }
                 lab_on = true;
             }
+            "--clock" => clock = Some(clock_seconds(&value()).unwrap_or_else(|| usage())),
             "--flash-out" => flash_out = Some(value()),
             "--flash-status" => {
                 let v = value();
@@ -883,6 +886,10 @@ fn main() {
         }
     }
 
+    if let Some(seconds) = clock {
+        emu.set_clock(seconds);
+    }
+
     let mut run = Run { emu, keys, loads, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone(), code_trace, restart, skip };
     if usb_pipe {
         pipe(&mut run);
@@ -893,6 +900,19 @@ fn main() {
         eprintln!("vpcemu: interrupts by line {:?}, enabled lines {:08x}", run.emu.stock_irq_counts(), run.emu.stock_irq_enabled());
     }
     end_of_run(&mut run, &dumps, paper_png.as_deref(), sd_out.as_deref(), flash_out.as_deref(), usb_out.as_deref());
+}
+
+/// The clock chip's count for `2026-12-31T23:59:00`: seconds since the start of 2000, good to 2099.
+fn clock_seconds(date: &str) -> Option<u32> {
+    let n: Vec<u32> = date.split(['-', 'T', ':']).map(|s| s.parse().ok()).collect::<Option<_>>()?;
+    let [year @ 2000..=2099, month @ 1..=12, day, hour @ 0..=23, minute @ 0..=59, second @ 0..=59] = n[..] else { return None };
+    let leap = year % 4 == 0;
+    let length = |m: u32| match m { 2 => 28 + leap as u32, 4 | 6 | 9 | 11 => 30, _ => 31 };
+    if day < 1 || day > length(month) {
+        return None;
+    }
+    let days = (year - 2000) * 365 + (year - 2000).div_ceil(4) + (1..month).map(length).sum::<u32>() + day - 1;
+    Some(days * 86_400 + hour * 3600 + minute * 60 + second)
 }
 
 /// After the run: the bench models' closing lines and files, memory dumps.

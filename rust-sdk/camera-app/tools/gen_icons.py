@@ -75,8 +75,14 @@ def games(d):
 def apps(d):
     for x,y in ((6,6),(54,6),(6,54)): rr(d,(x,y,x+40,y+40),11)
     el(d,(74,74),22)
+def firework(d):
+    for k in range(12):
+        a=k*math.pi/6; far=44 if k%2 else 36
+        line(d,[(50+16*math.cos(a),50+16*math.sin(a)),(50+far*math.cos(a),50+far*math.sin(a))],6)
+        if k%2: el(d,(50+far*math.cos(a),50+far*math.sin(a)),6)
+    el(d,(50,50),7)
 ICONS=[('Camera',camera),('Video',video),('Play',play),('Gear',gear),('Usb',usb),('Webcam',webcam),('Computer',computer),('Printer',printer),('Dots',dots),('Drop',drop),
-    ('Calendar',calendar),('Infinity',infinity),('Speech',speech),('Moon',moon),('Power',power),('Speaker',speaker),('Clock',clock),('Card',card),('Reset',reset),('Apps',apps),('Games',games),('Bell',bell),('Sun',sun)]
+    ('Calendar',calendar),('Infinity',infinity),('Speech',speech),('Moon',moon),('Power',power),('Speaker',speaker),('Clock',clock),('Card',card),('Reset',reset),('Apps',apps),('Games',games),('Bell',bell),('Sun',sun),('Firework',firework)]
 def pack(im,w):
     im=im.resize((w,w),Image.LANCZOS); bits=[]
     for y in range(w):

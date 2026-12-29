@@ -29,11 +29,11 @@ logs/*
 # the DOOM port, downloaded by doom/image/Makefile
 doom/image/build/
 
-# our images (rust-sdk/): emulator runs, and listings quoted from the stock firmware. What is built is in build/ (each program's
-# .gitignore); the programs kept are in images/ (images/README.md).
+# our images (rust-sdk/): what is built, emulator runs, and listings quoted from the stock firmware. A folder named build or emu-out
+# is ignored wherever it is, so a new program needs no .gitignore of its own; the programs kept are in images/ (images/README.md).
+build/
+emu-out/
 *-linked.elf
-*/emu-out/
-rust-sdk/jt5295/emu-out/
 */stock-listing.txt
 re/**/*stock-listing.txt
 .vscode/

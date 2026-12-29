@@ -26,6 +26,7 @@ mod horloge;
 mod icons;
 mod iris;
 mod lang;
+mod newyear;
 mod order;
 mod photo;
 mod playback;
@@ -199,7 +200,6 @@ impl App {
             logged_at: Instant::now(),
             dark: false,
         };
-        app.board.display.set_palette(&ui::palette());
         // every page is drawn on a change only: in step with the panel, as the live picture is
         app.board.display.set_tear_free(true);
         // (each step said and sent before it is tried: a computer following the log then has the last one of a start that fails)
@@ -208,7 +208,7 @@ impl App {
         if let Some(kept) = app.store.settings() {
             app.settings = kept;
         }
-        app.apply_volume();
+        app.apply_settings();
         app.clock.start(&app.settings, jt5295::cold::alarm_at_start());
         app
     }
@@ -225,10 +225,12 @@ impl App {
     fn look_for_card(&mut self) {
         if let Some(found) = self.store.look() {
             self.settings = found;
-            self.apply_volume();
+            self.apply_settings();
         }
     }
-    fn apply_volume(&self) {
+    /// The volume and the theme's colours.
+    fn apply_settings(&mut self) {
+        self.board.display.set_palette(&ui::palette(self.settings.new_year));
         sound::set_volume(self.settings.volume as u32 * 100 / VOLUME_MAX as u32);
     }
 
@@ -388,7 +390,7 @@ impl App {
             usblink::card_given(false);
             if let Some(found) = self.store.reread() {
                 self.settings = found;
-                self.apply_volume();
+                self.apply_settings();
             }
         }
         self.go(Page::Menu);
@@ -504,7 +506,7 @@ impl App {
                 let before = self.settings;
                 let stay = self.setup.key(key, &mut self.settings);
                 if self.settings != before {
-                    self.apply_volume();
+                    self.apply_settings();
                     self.store.save_settings(self.settings);
                 }
                 if core::mem::take(&mut self.setup.format) {
@@ -558,12 +560,12 @@ impl App {
                 self.settings.alarm_done = horloge::now().unwrap_or(0);
                 self.store.save_settings(self.settings);
                 if let horloge::End::Stop = end {
-                    self.apply_volume();
+                    self.apply_settings();
                     self.ticket();
                 }
             }
         }
-        self.apply_volume();
+        self.apply_settings();
         self.used = Instant::now();
         self.repeat = Repeat::new();
         self.stale = true;
@@ -776,6 +778,12 @@ impl App {
         }
         if self.board.quit_asked() {
             self.off(true);
+        }
+        if self.page == Page::Photo && !self.clock.ringing() && self.photography.watch_midnight(&self.settings) {
+            self.used = Instant::now();
+            if self.dark {
+                self.sleep(false);
+            }
         }
         // ticks wrap after 36 hours, far past the longest wait here
         let idle = self.used.ticks_since() / apx::time::TICK_HZ;

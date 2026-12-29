@@ -20,6 +20,7 @@ enum Item {
     Density,
     Stamp,
     Hdr,
+    Theme,
     Loop,
     Language,
     Saver,
@@ -32,8 +33,8 @@ enum Item {
     Keys,
 }
 
-const ITEMS: [Item; 15] = [
-    Item::Print, Item::Mode, Item::Density, Item::Stamp, Item::Hdr, Item::Loop, Item::Language, Item::Saver, Item::AutoOff, Item::Volume, Item::Ticket, Item::Clock, Item::Keys, Item::Format, Item::Defaults,
+const ITEMS: [Item; 16] = [
+    Item::Print, Item::Mode, Item::Density, Item::Stamp, Item::Hdr, Item::Theme, Item::Loop, Item::Language, Item::Saver, Item::AutoOff, Item::Volume, Item::Ticket, Item::Clock, Item::Keys, Item::Format, Item::Defaults,
 ];
 /// The fields of the date and time: the year, then as printed.
 const FIELDS: usize = 6;
@@ -59,6 +60,7 @@ impl Item {
             Item::Density => t.density,
             Item::Stamp => t.stamp,
             Item::Hdr => t.hdr,
+            Item::Theme => t.theme,
             Item::Loop => t.looped,
             Item::Clock => t.clock,
             Item::Language => t.language,
@@ -76,6 +78,7 @@ impl Item {
             Item::Density => Picture::Drop,
             Item::Stamp => Picture::Calendar,
             Item::Hdr => Picture::Sun,
+            Item::Theme => Picture::Firework,
             Item::Loop => Picture::Infinity,
             Item::Language => Picture::Speech,
             Item::Saver => Picture::Moon,
@@ -101,6 +104,7 @@ impl Item {
             Item::Density => (Vec::from([String::from(t.high), String::from(t.normal), String::from(t.low)]), 3 - s.density as usize),
             Item::Stamp => (Vec::from([String::from(t.off), String::from(t.on)]), s.stamp as usize),
             Item::Hdr => (Vec::from([String::from(t.off), String::from(t.on)]), s.hdr as usize),
+            Item::Theme => (Vec::from([String::from(horloge::words(s.lang).nothing), String::from(t.new_year)]), s.new_year as usize),
             Item::Clock | Item::Keys => (Vec::new(), 0),
             Item::Ticket => {
                 let w = horloge::words(s.lang);
@@ -122,6 +126,7 @@ impl Item {
             Item::Density => s.density = 3 - n as u8,
             Item::Stamp => s.stamp = n == 1,
             Item::Hdr => s.hdr = n == 1,
+            Item::Theme => s.new_year = n == 1,
             Item::Clock | Item::Keys => {}
             Item::Ticket => s.ticket = n as u8,
             Item::Language => s.lang = Lang::ALL[n],

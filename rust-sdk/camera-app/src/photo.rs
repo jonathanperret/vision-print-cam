@@ -1,6 +1,7 @@
 //! The Photo page: the live picture of one of the two lenses with a status bar on it, and the shutter.
 use crate::font::{SMALL, TEXT};
 use crate::iris::Iris;
+use crate::newyear::{self, Countdown, Hung};
 use crate::settings::Settings;
 use crate::store::{Refused, Store};
 use crate::torch::Torch;
@@ -52,6 +53,9 @@ pub struct Photography {
     /// A print has failed: the log is to be written soon.
     pub trouble: bool,
     pub torch: Torch,
+    countdown: Countdown,
+    /// The New Year theme's frame, while the theme is on.
+    hung: Option<Hung>,
 }
 
 /// Shows a page with one line in the middle.
@@ -86,6 +90,8 @@ impl Photography {
             torn: None,
             trouble: false,
             torch: Torch::new(),
+            countdown: Countdown::default(),
+            hung: None,
         }
     }
 
@@ -97,6 +103,14 @@ impl Photography {
     /// The live picture, from off or from a pause.
     pub fn open(&mut self, board: &mut Board, s: &Settings, card: bool) {
         self.open_with(board, s, card, false, None);
+        if s.new_year && clock::now().is_none() {
+            let t = s.lang.text();
+            self.say(&format!("{}: {}", t.clock, t.not_set), Style::Bad);
+        }
+    }
+    /// The New Year theme's countdown, on the Photo page: whether midnight is so near, or so fresh, that the camera is to stay on.
+    pub fn watch_midnight(&mut self, s: &Settings) -> bool {
+        s.new_year && self.countdown.watch()
     }
     /// The same for a page that shows the pictures whole, without the zoom, and has its bar at the bottom.
     pub fn open_whole(&mut self, board: &mut Board, s: &Settings) {
@@ -111,12 +125,13 @@ impl Photography {
         }
         let from = Instant::now();
         let (lens, lit) = (self.lens, self.torch.lit);
+        let hung = &mut self.hung;
         let Board { display, frame, .. } = board;
         let label = whole.then_some(&*frame);
         let mut iris = over.unwrap_or_else(|| {
             Iris::shut(display, label, |luma, chroma| {
                 if !whole {
-                    overlay(&mut Planes(luma, chroma), s, card, lens, lit, None);
+                    overlay(&mut Planes(luma, chroma), None, s, card, lens, lit, None);
                 }
             })
         });
@@ -130,8 +145,9 @@ impl Photography {
                 return camera.poll_video().is_some();
             }
             let Some(mut picture) = camera.poll_zoomed() else { return false };
+            hang(hung, s);
             let (luma, chroma) = picture.planes_mut();
-            overlay(&mut Planes(luma, chroma), s, card, lens, lit, None);
+            overlay(&mut Planes(luma, chroma), hung.as_ref(), s, card, lens, lit, None);
             true
         };
         // Open on the first picture: in a dim room it is nearly black, and brightens in sight.
@@ -159,6 +175,7 @@ impl Photography {
         }
     }
     pub fn close(&mut self) {
+        self.hung = None; // a film needs the memory in one piece
         self.shoot = 0;
         self.message = None;
         self.torch.off();
@@ -195,6 +212,7 @@ impl Photography {
         }
         let zoom = self.camera.zoom();
         let Some(mut picture) = self.camera.poll_zoomed() else { return };
+        hang(&mut self.hung, s);
         if self.message.as_ref().is_some_and(|m| m.2.ms_since() > 2500) {
             self.message = None;
         }
@@ -203,13 +221,17 @@ impl Photography {
         let message = if ready && s.hdr { Some((s.lang.text().hold_still, Style::Good)) } else { self.message.as_ref().map(|m| (m.0.as_str(), m.1)) };
 
         let (luma, chroma) = picture.planes_mut();
-        overlay(&mut Planes(luma, chroma), s, store.present(), self.lens, self.torch.lit, message);
+        overlay(&mut Planes(luma, chroma), self.hung.as_ref(), s, store.present(), self.lens, self.torch.lit, message);
         // how many are still to be written
         if store.saving() {
             let d = &mut Live(&mut picture);
             ui::icon(d, Icon::Save, 182, 4, 1, Style::Title);
             let count = format!("{}", store.pending());
             ui::text(d, &SMALL, &count, 179 - ui::width(&SMALL, &count), 4, Style::Title);
+        }
+        if s.new_year {
+            let (luma, chroma) = picture.planes_mut();
+            self.countdown.draw(&mut Planes(luma, chroma), s);
         }
         self.marks.show(&mut Live(&mut picture), zoom, self.zooming);
         if self.torn.is_some_and(|t| t.ms_since() < 3000) {
@@ -316,6 +338,7 @@ impl Photography {
         let taken = if s.hdr {
             // the live picture stands still from here on, with the words to hold the camera still
             self.watched = None;
+            self.hung = None; // the merge needs the memory in one piece
             let camera = &mut self.camera;
             let taken = store.without_queue(|| camera.take_hdr(&mut || {
                 sound::play(0, SHUTTER);
@@ -339,11 +362,20 @@ impl Photography {
             let _ = self.camera.resume();
             return self.say(t.camera_error, Style::Bad);
         };
+        if s.new_year {
+            let (luma, chroma) = photo.planes_mut();
+            newyear::frame(&mut ui::Large(luma, chroma), 2);
+            apx::service();
+        }
         if s.stamp {
-            stamp(&mut photo);
+            stamp(&mut photo, s.new_year);
         }
         if s.print {
             self.page.photo(&photo);
+            if s.new_year {
+                apx::service();
+                newyear::footer(&mut self.page, s, clock::now());
+            }
         }
         let mut failure: Option<String> = None;
         match store.start_photo(&photo) {
@@ -479,14 +511,15 @@ fn strip(d: &mut impl Canvas) {
     d.rect(292, 8, 16, 16, Style::Text);
 }
 
-/// The date and time at the bottom right of a photo, if the clock is set.
-fn stamp(photo: &mut Photo<'_>) {
+/// The date and time at the bottom right of a photo, if the clock is set; `framed`: clear of the theme's frame.
+fn stamp(photo: &mut Photo<'_>, framed: bool) {
     let Some(c) = clock::now() else {
         println!("camera: no date: the clock is not set");
         return;
     };
     let text = format!("{:04}-{:02}-{:02} {:02}:{:02}", c.year, c.month, c.day, c.hour, c.minute);
-    let (x, y) = (PHOTO_WIDTH as i32 - 16 - ui::width(&crate::font::BIG, &text), PHOTO_HEIGHT as i32 - 36);
+    let (right, up) = if framed { (76, 56) } else { (16, 36) };
+    let (x, y) = (PHOTO_WIDTH as i32 - right - ui::width(&crate::font::BIG, &text), PHOTO_HEIGHT as i32 - up);
     let (luma, chroma) = photo.planes_mut();
     let d = &mut ui::Stamp(luma, chroma);
     for (dx, dy) in [(-2, 0), (2, 0), (0, -2), (0, 2), (-1, -1), (1, 1), (-1, 1), (1, -1)] {
@@ -495,8 +528,21 @@ fn stamp(photo: &mut Photo<'_>) {
     ui::text(d, &crate::font::BIG, &text, x, y, Style::Text);
 }
 
+/// Has the theme's frame ready while the theme is on. For after a live picture has come: made before the camera has its own memory, it would
+/// leave a hole there once it is let go, and a film or an HDR photo would find no piece large enough.
+fn hang(hung: &mut Option<Hung>, s: &Settings) {
+    if !s.new_year {
+        *hung = None;
+    } else if hung.is_none() {
+        *hung = Some(Hung::new());
+    }
+}
+
 /// The status bar, and a message in the lower part.
-fn overlay(d: &mut Planes<'_>, s: &Settings, card: bool, lens: Lens, lit: bool, message: Option<(&str, Style)>) {
+fn overlay(d: &mut Planes<'_>, hung: Option<&Hung>, s: &Settings, card: bool, lens: Lens, lit: bool, message: Option<(&str, Style)>) {
+    if let Some(hung) = hung {
+        hung.draw(d);
+    }
     d.shade(0, 0, WIDTH, BAR);
     if message.is_some() {
         d.shade(0, 190, WIDTH, 26);

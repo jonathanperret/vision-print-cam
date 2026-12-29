@@ -151,13 +151,13 @@ fn moved_row<const N: usize>(plane: &[u8], width: usize, height: usize, y: usize
 }
 
 /// The sums over squares of [`SIDE`] pixels of a small picture, its edge repeated.
-fn sums<T: Copy + Into<u32>>(from: &[T], to: &mut [u32]) {
+fn sums<T: Copy>(from: &[T], to: &mut [u32], value: impl Fn(T) -> u32) {
     let row = |y: i32| &from[clamp(y, SH) * SW..][..SW];
     let r = RADIUS as i32;
     let mut columns = [0u32; SW];
     for y in -r..=r {
         for (c, v) in columns.iter_mut().zip(row(y)) {
-            *c += (*v).into();
+            *c += value(*v);
         }
     }
     for (y, out) in to.chunks_exact_mut(SW).enumerate() {
@@ -169,7 +169,7 @@ fn sums<T: Copy + Into<u32>>(from: &[T], to: &mut [u32]) {
             sum = sum + columns[clamp(x + r + 1, SW)] - columns[clamp(x - r, SW)];
         }
         for ((c, new), old) in columns.iter_mut().zip(row(y + r + 1)).zip(row(y - r)) {
-            *c = *c + (*new).into() - (*old).into();
+            *c = *c + value(*new) - value(*old);
         }
     }
 }
@@ -209,26 +209,26 @@ pub fn merge(luma: &mut [u8], chroma: &mut [u8], others: [Shot<'_>; 2], waiting:
     }
 
     // base = slope * sum + offset, both smooth: slope near 1 at edges, near 0 elsewhere
-    let mut work = vec![0u32; SMALL];
-    let (mut slope, mut offset) = (vec![0u32; SMALL], vec![0u32; SMALL]);
-    for (w, s) in work.iter_mut().zip(&small) {
-        *w = *s as u32 * *s as u32;
-    }
-    sums(&small, &mut slope);
-    sums(&work, &mut offset);
+    // (three buffers of 32 bits at a time would be 38 KB more than the heap can well spare)
+    let (mut wide, mut offset) = (vec![0u32; SMALL], vec![0u32; SMALL]);
+    sums(&small, &mut wide, |s| s as u32);
+    sums(&small, &mut offset, |s| s as u32 * s as u32);
     waiting();
     let count = SIDE * SIDE;
-    for (s, o) in slope.iter_mut().zip(offset.iter_mut()) {
+    for (s, o) in wide.iter_mut().zip(offset.iter_mut()) {
         let mean = (*s * 16 + count / 2) / count; // in sixteenths
         let variance = (*o / count).saturating_sub((mean * mean) >> 8);
         *s = variance * 4096 / (variance + EDGE); // in 4096ths
         *o = (mean * (4096 - *s)) >> 8; // in 256ths
     }
-    sums(&slope, &mut work);
+    // 4096 at the most
+    let mut slope: Vec<u16> = wide.iter().map(|&s| s as u16).collect();
+    let mut work = wide;
+    sums(&slope, &mut work, |s| s as u32);
     for (s, w) in slope.iter_mut().zip(&work) {
-        *s = w / count;
+        *s = (w / count) as u16;
     }
-    sums(&offset, &mut work);
+    sums(&offset, &mut work, |o| o);
     for (o, w) in offset.iter_mut().zip(&work) {
         *o = w / count;
     }
@@ -275,12 +275,14 @@ pub fn merge(luma: &mut [u8], chroma: &mut [u8], others: [Shot<'_>; 2], waiting:
         moved_row::<1>(first.luma, W, H, y, moved[0], &mut row_a);
         moved_row::<1>(last.luma, W, H, y, moved[1], &mut row_b);
         let (top, part) = between(y, SH);
-        for (out, plane) in [(&mut slopes, &slope), (&mut offsets, &offset)] {
+        fn row<T: Copy>(plane: &[T], top: usize, part: i32, out: &mut [i32; SW], value: impl Fn(T) -> i32) {
             let rows = plane[top * SW..][..2 * SW].split_at(SW);
             for ((o, &t), &b) in out.iter_mut().zip(rows.0).zip(rows.1) {
-                *o = (t as i32 * (8 - part) + b as i32 * part) >> 3;
+                *o = (value(t) * (8 - part) + value(b) * part) >> 3;
             }
         }
+        row(&slope, top, part, &mut slopes, |s| s as i32);
+        row(&offset, top, part, &mut offsets, |o| o as i32);
         for (x, out) in luma[y * W..][..W].iter_mut().enumerate() {
             let sum = *out as i32 + row_a[x] as i32 + row_b[x] as i32;
             let (left, part) = across[x];

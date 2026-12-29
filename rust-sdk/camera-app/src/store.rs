@@ -50,10 +50,10 @@ pub enum Refused {
     Failed(CardError),
 }
 
-/// Room for photos not yet written, on the heap: nine of 64 KB, about thirteen as they mostly are. The rest of the heap is for
+/// Room for photos not yet written, on the heap: eight of 64 KB, about twelve as they mostly are. The rest of the heap is for
 /// the camera's second 640 x 480 picture, the video recorder's buffers, the microphone, play back's picture (761 KB) and the
-/// debug link's copy of the screen (115 KB): all of them must fit.
-const QUEUE_BYTES: usize = 576 * 1024;
+/// debug link's copy of the screen (115 KB): all of them must fit, some in one piece, with some tens of KB to spare for the program to grow.
+const QUEUE_BYTES: usize = 512 * 1024;
 /// The card's transfers like their alignment.
 #[repr(C, align(32))]
 #[derive(Clone, Copy)]
@@ -493,6 +493,25 @@ impl Store {
         let card = self.card.as_ref().ok_or("no card")?;
         let mut file = card.open(&format!("/PHOTO/{name}")).map_err(|_| "not opened")?;
         self.jpeg.decode_page(&mut file, page).map(|_| ()).map_err(|e| e.text())
+    }
+
+    /// When a photo was taken, by its Exif: the first text there of the form `2026:12:31 23:59:00`.
+    pub fn taken(&self, name: &str) -> Option<clock::DateTime> {
+        let mut head = [0; 512];
+        let mut file = self.card.as_ref()?.open(&format!("/PHOTO/{name}")).ok()?;
+        let n = file.read(&mut head).ok()?;
+        head[..n].windows(19).find_map(|w| {
+            let shape = w.iter().enumerate().all(|(i, &b)| match i {
+                4 | 7 | 13 | 16 => b == b':',
+                10 => b == b' ',
+                _ => b.is_ascii_digit(),
+            });
+            let number = |at: usize, len: usize| w[at..at + len].iter().fold(0, |v, &b| 10 * v + (b - b'0') as u16);
+            (shape && (1..=12).contains(&number(5, 2)) && (1..=31).contains(&number(8, 2))).then(|| clock::DateTime {
+                year: number(0, 4), month: number(5, 2) as u8, day: number(8, 2) as u8,
+                hour: number(11, 2) as u8, minute: number(14, 2) as u8, second: number(17, 2) as u8,
+            })
+        })
     }
 
     /// No half photo left behind.

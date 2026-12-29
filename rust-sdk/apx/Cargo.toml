@@ -12,7 +12,7 @@ bench = false
 [features]
 # The time on each line of the log, and a copy of it for the program (console::unsaved).
 log-keep = []
-default = ["panic-handler", "global-allocator", "sound"]
+default = ["panic-handler", "global-allocator", "sound", "closing"]
 # A panic handler that reports on the UART and the USB log and shows the message on the screen.
 panic-handler = []
 # The heap: what the program leaves of the RAM (apx.ld).
@@ -20,6 +20,8 @@ global-allocator = ["jt5295/global-allocator"]
 # The synthesiser on the speaker. A program without sound
 # turns this off (default-features = false).
 sound = []
+# The picture closes into the eye of a face while POWER is held (hold.rs). About 30 KB: a program that is short of memory turns it off, and ends without it.
+closing = []
 # The devices. Off by default.
 # The SPI flash, read only.
 flash = []

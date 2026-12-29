@@ -121,6 +121,10 @@ impl Playback {
             println!("camera: not printed: {e}");
             return self.say(t.card_error);
         }
+        if s.new_year {
+            let taken = store.taken(&self.files[self.at].name);
+            crate::newyear::footer(photography.page(), s, taken);
+        }
         match photography.print_picture(board, s, &mut self.picture) {
             Some(failure) => self.say(failure),
             None => photography.printed(),

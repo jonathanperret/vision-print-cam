@@ -92,3 +92,31 @@ Build `f7b19c6c420a28b9`: `camput.py` during a recording of 30 s, which went on 
 the card writable, and lets it be locked in. After an eject it stays on the bus; after BACK alone it leaves once more. The emulator's computer had always sent the eject command, which hid this; it now does as macOS.
 On the camera with a Mac (2026-12-29, build `472bdf0ea67302df`, from RAM): writable 2.5 s after the page was opened; three ejects out of three by `diskutil eject` closed the page, and the read-only disk was back some 5 s later with the file written.
 The third while ffmpeg recorded: the video went on on the Webcam page after 0.8 s without a picture (153 in 14 s, none damaged). Not tried: BACK without an eject.
+
+## The New Year theme (2026-12-29)
+
+Asked by the owner for New Year's Eve: menus, frame, printed footer and countdown, all four, as a setting. The earlier "no photo frames" stands otherwise.
+
+- **The camera restarted at every photo with printing on** (build `e03807de42054049`): the footer shrank the photo a pixel at a time through `Page::get` and `Page::set`, with no
+  `service()` since the shutter, and the watchdog's time ran out before the photo was saved. The same build with nothing but the watchdog fed between the steps printed. The emulator, faster there, passed it. The log's
+  times hid it: the tick counter loses half a second when nothing reads it for that long. The starter, which runs after a reset, leaves no crash record to read, and the RAM did not keep marks through the reset.
+  Now by slices, with `service()` between: a reprint from Play back with the footer went to its end on the camera (build `4ad8fbd70ae94cc8`, 512 lines).
+- **HDR ran out of memory** in the emulator, with the theme's 20 KB more of program: the heap had about 27 KB to spare on main at the merge. The merge now needs 38 KB less, its photo the same bytes.
+- **On the camera**, build `b55f940fe3d966df`, from RAM: a photo taken with printing on was saved and printed to its end (512 lines, 15.9 s of supply). Then installed in the flash. Not tried there: HDR with the theme,
+  the countdown and its tune (emulator only).
+- **The Photo page was sluggish** (owner). Measured on the camera, in a dim room, 80 ms of exposure:
+
+  | Live picture | Drawing on it | Pictures a second |
+  |---|---|---|
+  | with the frame, a dot at a time | 81 ms | 8.2 |
+  | without the frame | 6 ms | 12.4, the sensor's own |
+  | with the frame, by rows | 33 ms | 12.4; 10 under the last ten seconds' digits |
+
+  With the exposure held to 60 ms, as Video does: 16.4 without the frame. The frame is now worked out once, as runs of one colour, and copied into each picture; its time on the camera was not measured. Kept in memory during an HDR photo it
+  left no piece large enough for the merge (panic in the emulator): it is let go before, and made again after. The screen's two hardware overlays are not used.
+- The countdown, its digits, the wish and the fireworks were seen on the camera's screen with a clock made to say 23:59:40, the frame drawn by rows. Its tune ran, but nobody said they heard it.
+- **Build `634d8a3342f1f005` does not film once the Photo page has been open with the theme on** ("Memory", "Erreur de caméra"; emulator). It was installed so: the emulator's log of a film after two HDR photos said it, and
+  was not read to its end; GitHub's checks found it on the next build. A film needs 132 KB in one piece. The frame was made before the camera takes its second picture's 450 KB, so that letting it go left a hole of 63 KB in the middle. It is
+  now made after, and let go on leaving the page; and the photos' queue has 512 KB in place of 576 (about twelve photos, not thirteen), since main's own 6 KB more were enough to stop films without the theme too.
+  Session `festive` of the checks: two HDR photos with the theme, then a film.
+  On the camera, build `dc9a14714a210133` from RAM, theme on: a photo, an HDR photo (merged in 1.7 s) and a film of 4 s, one after the other. Then installed in the flash.

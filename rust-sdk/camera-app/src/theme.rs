@@ -3,11 +3,19 @@ use crate::font::{self, Font};
 use crate::icons::{self, Picture};
 use crate::ui::{self, Canvas, Style};
 use apx::{Frame, display::{Idx, Palette, Rgb}};
+use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 
 const WHITE: Rgb = Rgb::new(255, 255, 255);
 const INK: Rgb = Rgb::new(38, 34, 60);
 const CREAM: Rgb = Rgb::new(255, 245, 224);
 const GREY: Rgb = Rgb::new(190, 182, 170);
+/// The New Year's: midnight blue in the place of cream, gold in the place of ink, and the white cards a lighter blue.
+const MIDNIGHT: Rgb = Rgb::new(12, 16, 50);
+const GOLD: Rgb = Rgb::new(255, 212, 104);
+const NIGHT_CARD: Rgb = Rgb::new(42, 48, 104);
+const NIGHT_GREY: Rgb = Rgb::new(92, 98, 140);
+/// Whether [`background`] has fireworks: as the palette was last made.
+static NEW_YEAR: AtomicBool = AtomicBool::new(false);
 const HUE: [Rgb; 6] = [
     Rgb::new(238, 92, 72), Rgb::new(150, 96, 214), Rgb::new(34, 164, 116), Rgb::new(56, 130, 220), Rgb::new(232, 148, 20), Rgb::new(214, 72, 148),
 ];
@@ -50,17 +58,19 @@ impl Pair {
     }
 }
 
-pub fn add_to(p: &mut Palette) {
-    let mut pairs = [(WHITE, INK); PAIRS];
+pub fn add_to(p: &mut Palette, new_year: bool) {
+    NEW_YEAR.store(new_year, Relaxed);
+    let (ink, cream, card, grey) = if new_year { (GOLD, MIDNIGHT, NIGHT_CARD, NIGHT_GREY) } else { (INK, CREAM, WHITE, GREY) };
+    let mut pairs = [(WHITE, ink); PAIRS];
     for (i, &hue) in HUE.iter().enumerate() {
         let i = i as u8;
         pairs[Pair::OnHue(i).number() as usize] = (WHITE, hue);
-        pairs[Pair::HueOnCream(i).number() as usize] = (hue, CREAM);
-        pairs[Pair::HueOnWhite(i).number() as usize] = (hue, WHITE);
+        pairs[Pair::HueOnCream(i).number() as usize] = (hue, cream);
+        pairs[Pair::HueOnWhite(i).number() as usize] = (hue, card);
     }
     for (pair, colours) in [
-        (Pair::InkOnCream, (INK, CREAM)), (Pair::InkOnWhite, (INK, WHITE)), (Pair::WhiteOnCream, (WHITE, CREAM)),
-        (Pair::WhiteOnGrey, (WHITE, GREY)), (Pair::GreyOnCream, (GREY, CREAM)),
+        (Pair::InkOnCream, (ink, cream)), (Pair::InkOnWhite, (ink, card)), (Pair::WhiteOnCream, (card, cream)),
+        (Pair::WhiteOnGrey, (WHITE, grey)), (Pair::GreyOnCream, (grey, cream)),
     ] {
         pairs[pair.number() as usize] = colours;
     }
@@ -82,6 +92,15 @@ impl Canvas for Ink<'_> {
 
 pub fn background(f: &mut Frame) {
     fill(f, Pair::InkOnCream, 0, 0, 320, 240);
+    if NEW_YEAR.load(Relaxed) {
+        // stars, and a firework on each side of the menu's second row
+        for i in 0..60 {
+            f.set(i * 97 % 320, i * 53 % 240, Pair::InkOnCream.entry(1 + (i % 3 == 0) as u8));
+        }
+        for (x, y, r, hue) in [(19, 160, 15, 4), (301, 152, 16, 5), (17, 210, 12, 2), (303, 206, 13, 3)] {
+            crate::newyear::burst(r, |dx, dy| f.set(x + dx, y + dy, Pair::HueOnCream(hue).entry(3)));
+        }
+    }
 }
 
 /// Part of a row, all on the screen's side of the edges. (Filled as a run: a pixel at a time, a page takes a third of a second.)
