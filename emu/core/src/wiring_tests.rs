@@ -1149,7 +1149,8 @@ fn the_copy_channels_the_rotation_engine_and_two_more_are_not_called_unmodelled(
 
 #[test]
 fn an_input_with_nothing_on_it_follows_its_pulls() {
-    // PB3: no use known on this camera, and it follows its pulls there. Its level register holds 0, then 1; bank B is at + 4
+    // PB3: no use known on this camera, and it follows its pulls there. Its level register holds 0,
+    // then 1; bank B is at + 4
     let (level, direction, up, down, peripheral) = (0x8004, 0x8044, 0x8084, 0x80c4, 0x8104);
     let pb3 = |e: &mut Emu<Heard>| e.spr_read(level) >> 3 & 1;
     let peek = |e: &Emu<Heard>, register: u32| e.spr_peek(register as u16);

@@ -66,7 +66,8 @@ fn known_storage(s: u32, lab: bool) -> bool {
 /// has nothing that drives them, so as inputs they follow their pulls. PC5 to PC12 do so in panel.rs.
 /// Measured on the camera for PA4 and PB3 (rust-sdk/unchecked); **inferred** for banks C and E.
 const FREE_PINS: [u32; 5] = [0x0010, 0x0008, 0xe01f, 0, 0x73e1];
-/// Pins that read 0 as the program's inputs whatever their pulls, as on the camera: PA13 to PA15 and PB7 to PB15 are not there, and
+/// Pins that read 0 as the program's inputs whatever their pulls, as on the camera: PA13 to PA15
+/// and PB7 to PB15 are not there, and
 /// what holds PA5, PA12, PB2 and PB4 is not known.
 const LOW_PINS: [u32; 5] = [0xf020, 0xff94, 0, 0, 0];
 
@@ -838,8 +839,10 @@ impl<H: Host> Emu<H> {
     }
 
     /// The levels of a bank as read, `level` being what the models give: a pin with nothing on it (FREE_PINS) that is the program's own
-    /// (0x8100 clear) and an input reads 1 with its pull-up on and 0 with its pull-down on. Measured on
-    /// the camera, as is that some read 0 all the same (LOW_PINS) and that the forces (0x81c0, 0x8200) change nothing. With neither, or both, it reads what was last
+    /// (0x8100 clear) and an input reads 1 with its pull-up on and 0 with its pull-down on.
+    /// Measured on
+    /// the camera, as is that some read 0 all the same (LOW_PINS) and that the forces (0x81c0,
+    /// 0x8200) change nothing. With neither, or both, it reads what was last
     /// written to its level, as before (**invented**: a floating pin reads anything).
     pub(crate) fn pulled(&self, s: u32, level: u32) -> u32 {
         let i = s as usize;

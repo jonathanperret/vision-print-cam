@@ -435,9 +435,19 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   **Pins**: the flash answers when pin mux 5 is 1 (0x8344 bits 21:20) and PA8, PA10, PA11 are the peripheral's in 0x8100, else transfers end and read `ff`; the card when pin mux 7 is
   set (bit 16) and PA0..PA2 are; the screen gets bytes and frames when pin mux 16 is 13 (0x8348 bits 9:6) and PC5..12, PE1, PE4 are (a frame still takes its time); the first I2C reaches the sensors when its pin mux is 3 (0x8348 bits 2:0) and PD13, PD15 are the peripheral's (0x810c), else no byte is acknowledged and `ff` is read; the UART and
   the sensor input as said above. The pin mux numbers are read from the stock firmware's table, the screen's tried on the camera; that a pin not marked in 0x8100 does not reach its peripheral
-  is **inferred** from every set-up that works marking it. **Pulls**: the pins that the board's table of the reference has no line for (PA4; PB3; PC0 to PC4, PC13 to PC15; PE0, PE5 to PE9, PE12 to PE14) have nothing on them here, and so have the
-  screen's data pins PC5 to PC12, which the panel never drives: one of them that is an input (and, but for the screen's, the program's own in 0x8100) reads 1 with its pull-up on and 0 with its pull-down on (measured on the camera for PA4 and PB3, **inferred** for the others); PA5, PA12 to PA15, PB2, PB4 and PB7 to PB15 read 0 as inputs, as there; with neither pull, or both, it reads what was last written to its level (**invented**). The forces (0x81c0, 0x8200) change nothing, as on the camera. Every other pin reads as before, whatever its pulls: the level written, or what its model gives (the paper sensor on PA7, the TE line on PE3). **Not judged**: a pin's direction, but for the sensor's data (the BootROM reads the flash with PA8 as an input, the
-  stock firmware with PA8 as an output);  the "in use" registers (0x8380); the fixed values of the flash's set-up other than these (0x8850 bits 31:28,
+  is **inferred** from every set-up that works marking it. **Pulls**: the pins that the board's
+  table of the reference has no line for (PA4; PB3; PC0 to PC4, PC13 to PC15; PE0, PE5 to PE9, PE12
+  to PE14) have nothing on them here, and so have the
+  screen's data pins PC5 to PC12, which the panel never drives: one of them that is an input (and,
+  but for the screen's, the program's own in 0x8100) reads 1 with its pull-up on and 0 with its
+  pull-down on (measured on the camera for PA4 and PB3, **inferred** for the others); PA5, PA12 to
+  PA15, PB2, PB4 and PB7 to PB15 read 0 as inputs, as there; with neither pull, or both, it reads
+  what was last written to its level (**invented**). The forces (0x81c0, 0x8200) change nothing, as
+  on the camera. Every other pin reads as before, whatever its pulls: the level written, or what its
+  model gives (the paper sensor on PA7, the TE line on PE3). **Not judged**: a pin's direction, but
+  for the sensor's data (the BootROM reads the flash with PA8 as an input, the
+  stock firmware with PA8 as an output); the "in use" registers (0x8380); the fixed values of the
+  flash's set-up other than these (0x8850 bits 31:28,
   which the BootROM has at 1 and the stock firmware at 3, the control word 0x9000, 0x924c..); 0x9280 bit 12 for the card.
 - **Said, not refused**, because what the camera does is not known and a refusal would be invented: a buffer off the multiple the reference gives for its peripheral (32 bytes for the
   compositor's planes, the JPEG encoder's planes and output and the loudspeaker's block, 16 for a sector of the card: only such multiples were tried on the camera; the rotation

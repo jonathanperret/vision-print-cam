@@ -1,10 +1,12 @@
 # unchecked: what the reference has from other cameras only
 
 A test program for the camera. It measured here what [the hardware reference](../../docs/hardware/README.md#how-far-to-trust-it) had from other cameras only: found by [matu6968](https://github.com/matu6968/appotech-sdk) on
-two other cameras with this chip. All of it has run on the camera and what it found is in the reference.
+two other cameras with this chip. All of it has run on the camera and what it found is in the
+reference.
 
 At the start, before USB and the screen, it measures the rates of sound at 96 MHz (15 s, black screen, silent). Then UP and DOWN choose a test, SHUTTER runs it, and the results go to the log.
-POWER held 2 s leaves. Nothing is written to the flash or the card; the only pin driven is PA7, the blue LED; the pins of banks A and B with no known use are read as inputs, with their pulls.
+POWER held 2 s leaves. Nothing is written to the flash or the card; the only pin driven is PA7, the
+blue LED; the pins of banks A and B with no known use are read as inputs, with their pulls.
 
 | Test | Question | How to read it |
 |---|---|---|

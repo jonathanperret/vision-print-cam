@@ -1,6 +1,8 @@
 # Pins
 
-Five banks, A to E, of up to 16 pins; which of them leave the chip's package is not known. What each does on this camera: [../camera/board.md](../camera/board.md). The pins as used below work on the camera (M).
+Five banks, A to E, of up to 16 pins; which of them leave the chip's package is not known. What each
+does on this camera: [../camera/board.md](../camera/board.md). The pins as used below work on the
+camera (M).
 
 ## Registers of a bank
 
@@ -18,9 +20,13 @@ At the address + 0, 4, 8, `c`, `0x10` for A to E. Bit n is pin n. The table has 
 | `GPIOA_FORCEH` (`0x81c0`), `GPIOA_FORCEL` (`0x8200`) | force high, force low, as other firmware uses them | **they change nothing that was seen** (M): an output (PA7) keeps the level written, and an input (PA4, PB3) reads as with no pull, or as its pull if one is on. Cleared for the program's pins | F M |
 | `GPIOA_USE` (`0x8380`) | in use | set for the program's pins, and for the screen's and the I2C's; what it changes is not known (below) | F, role ? |
 
-The strength of the pulls and of the outputs is unknown. With no pull an input that floats keeps its last level for a while (PA4) or falls to 0 (PB3), 20 ms after (M).
+The strength of the pulls and of the outputs is unknown. With no pull an input that floats keeps its
+last level for a while (PA4) or falls to 0 (PB3), 20 ms after (M).
 
-**Pins that are not there** (M): PA13 to PA15 and PB7 to PB15 read 0, and the bits of their direction, pull-up and in-use registers do not keep a 1. Banks C to E were not looked at. PA5, PA12, PB2 and PB4 are there, but read 0 even with the pull-up on: something holds them low, or they have no input (M, cause ?).
+**Pins that are not there** (M): PA13 to PA15 and PB7 to PB15 read 0, and the bits of their
+direction, pull-up and in-use registers do not keep a 1. Banks C to E were not looked at. PA5, PA12,
+PB2 and PB4 are there, but read 0 even with the pull-up on: something holds them low, or they have
+no input (M, cause ?).
 
 **A pin of the program's**, in this order (F M): set the bit in `GPIOA_USE` (`0x8380`); clear it in `GPIOA_FEN` (`0x8100`) and `GPIOA_140` (`0x8140`); write the direction; clear the two forces; set or clear the two pulls. For an output write the level first, so that it never shows the other one.
 
@@ -100,7 +106,9 @@ An output and an input, in assembler. It takes as given [the start-up of the exa
     l.andi  r5, r5, 1               # 1: PB3 is high
 ```
 
-Run in an emulator of this camera only: PB0 read high afterwards, r5 was 1, and its log had no complaint. The example itself was **not run on a camera**; there PB3 does follow its pulls, set in this way (M).
+Run in an emulator of this camera only: PB0 read high afterwards, r5 was 1, and its log had no
+complaint. The example itself was **not run on a camera**; there PB3 does follow its pulls, set in
+this way (M).
 
 ## Traps
 

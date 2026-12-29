@@ -211,15 +211,19 @@ fn encode(sizes: &[(usize, usize)]) {
 
 // ---- pins
 
-/// What a pin that floats reads as an input with each force and each pull, that being how the other cameras' firmware uses the forces. PA7 will not
-/// do: its LED holds it low against the pull-up. The forces are set only on pins of no known use that follow both pulls, two at most in each bank.
+/// What a pin that floats reads as an input with each force and each pull, that being how the other
+/// cameras' firmware uses the forces. PA7 will not
+/// do: its LED holds it low against the pull-up. The forces are set only on pins of no known use
+/// that follow both pulls, two at most in each bank.
 fn forced_inputs() {
     for (bank, name, unused) in [(0, 'A', 0xf030u32), (4, 'B', 0xff9c)] {
-        let [dir, up, down, peripheral, second, high, low, used] = [0x8040, 0x8080, 0x80c0, 0x8100, 0x8140, 0x81c0, 0x8200, 0x8380].map(|r| r + bank);
+        let registers = [0x8040, 0x8080, 0x80c0, 0x8100, 0x8140, 0x81c0, 0x8200, 0x8380];
+        let registers = registers.map(|r| r + bank);
+        let [dir, up, down, peripheral, second, high, low, used] = registers;
         let mut floating = 0;
         for pin in (0..16).filter(|p| unused >> p & 1 != 0) {
             let mask = 1 << pin;
-            let before = [dir, up, down, peripheral, second, high, low, used].map(|r| (r, spr::read(r) & mask));
+            let before = registers.map(|r| (r, spr::read(r) & mask));
             let reads = |set: &[u32]| {
                 for r in [up, down, high, low] {
                     spr::update(r, mask, if set.contains(&r) { mask } else { 0 });
@@ -234,13 +238,20 @@ fn forced_inputs() {
             let pulls = [reads(&[up]), reads(&[down]), reads(&[up])];
             spr::set(up, mask);
             let kept = [dir, up, used].map(|r| spr::read(r) & mask != 0);
-            println!("pin: P{name}{pin} input, pulled up, down, up: {pulls:?}; was a peripheral's: {}; direction, pull-up, in use keep a 1: {kept:?}", before[3].1 != 0);
+            let was = before[3].1 != 0;
+            println!(
+                "pin: P{name}{pin} input, pulled up, down, up: {pulls:?}; \
+                 was a peripheral's: {was}; direction, pull-up, in use keep a 1: {kept:?}"
+            );
             if pulls == [true, false, true] && floating < 2 {
                 floating += 1;
                 for (what, set) in [
-                    ("force high after a pull-down", [&[down][..], &[high]]), ("force low after a pull-up", [&[up], &[low]]),
-                    ("no pull after a pull-down", [&[down], &[]]), ("no pull after a pull-up", [&[up], &[]]),
-                    ("force high against a pull-down", [&[down], &[high, down]]), ("force low against a pull-up", [&[up], &[low, up]]),
+                    ("force high after a pull-down", [&[down][..], &[high]]),
+                    ("force low after a pull-up", [&[up], &[low]]),
+                    ("no pull after a pull-down", [&[down], &[]]),
+                    ("no pull after a pull-up", [&[up], &[]]),
+                    ("force high against a pull-down", [&[down], &[high, down]]),
+                    ("force low against a pull-up", [&[up], &[low, up]]),
                 ] {
                     reads(set[0]);
                     println!("pin: P{name}{pin} input, {what}: {}", reads(set[1]));
