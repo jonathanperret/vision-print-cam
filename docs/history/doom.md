@@ -159,3 +159,12 @@ detached first, right pictures up to 288 MHz, but no faster above 224. The RAM's
 Then `apx::cpu::faster()`, 192 MHz, chosen because sound comes out at exactly its rates: mean view of five places 83.4 ms at 144 MHz and 70.4 at 192, the speaker 47 blocks of 1024 samples in 3 s, no underruns
 (builds `6a4b6f6ad823763c`, `b743afe5ad8c6b43`). Started from the application's menu, the game ran at 192 MHz, and the application was at 144 again afterwards (`info`); the same after a small Rust program, by its
 normal end and by a hang that the watchdog ended (`rust-sdk/examples/src/faster.rs` is made from it, without the hang).
+
+## MYHOUSE.WAD
+
+2026-12-29. The fork's branch `myhouse` (`a629d30`) is public. It has `doom1-wad` (`b3dcf11`) merged into
+it: without options it builds the game of `doom/image`, with `make MYHOUSE=1` the program for
+MYHOUSE.WAD. Checked in the emulator: the nine levels of the first played by itself to the ending, and
+the second walked from the start to Underhalls with all eight artifacts (build `19b662b5b2349e0e`).
+On the camera, an earlier build of the branch: the same walk up to 8 steps before the exit, stopped by
+the owner; a median of 18 frames per second, 7.5 at least and 35 at most.

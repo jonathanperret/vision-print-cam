@@ -8,8 +8,8 @@ use jt5295::{flash::Flash, saved::{MARK, PLACE, PLACES, Record, SECTOR, SIZE}};
 #[path = "../../flashwrite/src/spi.rs"]
 mod spi;
 
-const ONLY: spi::Allowed = spi::Allowed { sectors: &[PLACE], words: &[], blank: &[] };
-/// The first instruction of the stock application, and what it is in a camera with our starter (tools/flash_image.py, layouts 2 and 3).
+const ONLY: spi::Allowed = spi::Allowed { sectors: &[PLACE], words: &[] };
+/// The first instruction of the stock application, and what it is in a camera with our starter (tools/flash_image.py).
 const JUMP_AT: u32 = 0x2618;
 const JUMP: [u8; 4] = [0x00, 0x40, 0x00, 0x00];
 const PLACES_A_SECTOR: u32 = SECTOR / SIZE as u32;

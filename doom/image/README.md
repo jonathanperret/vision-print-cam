@@ -53,4 +53,9 @@ palette in the hardware (`lcd::send_colours_untorn`).
 **Portals.** On a map of one's own, a line of type 244 (Boom's silent line teleporter) shows what is behind the other line of its tag; the nine levels have none. `make MAP=` in the
 fork puts such a map in the program instead of E1M1; its `wad/portals` is a small one.
 
+**MYHOUSE.WAD.** Steve Nelson's map for DOOM II plays from start to end on the camera, with a build of
+the fork's branch `myhouse` and a data file that you make from the map and your own `doom2.wad`:
+[how to build it](https://github.com/jonathanperret/Action_Digital_Kids_Camera_DOOM/blob/myhouse/docs/MYHOUSE.md).
+That branch builds the game of this page too.
+
 What was tried and measured, with dates and builds: [history](../../docs/history/doom.md).
