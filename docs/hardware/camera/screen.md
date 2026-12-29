@@ -584,7 +584,9 @@ or1k-elf-objcopy -O binary -j .bytes                   picture.elf bytes.bin    
 ```
 
 **What was verified, and what was not.** Built with these commands (binutils 2.42) and run in an emulator of this camera, started as the loader starts a program, from the two files and also packed as
-[a program file](../soc/programs.md#a-file-for-a-program): the clock went to 144 MHz, the picture described above came, 0.43 s after the entry, the reset line was high 50 ms, low 100 ms and high again as the emulator counts time, and its log had no complaint. Its panel was reset by the program's reset line, and stayed black when the command `0x11` was left out of the table. **Not run on a camera.** What a camera needs and the emulator does not check:
+[a program file](../soc/programs.md#a-file-for-a-program): the clock went to 144 MHz, the picture described above came, 0.43 s after the entry, the reset line was high 50 ms, low 100 ms and high again as the emulator counts time, and its log had no complaint. Its panel was reset by the program's reset line, and stayed black when the command `0x11` was left out of the table.
+**Run on the camera**, with its last loop ended after 3 s: the eight bars in their order and the black
+square at the top left. What a camera needs and the emulator does not check:
 
 - **The waits.** The emulator's panel takes commands at once. The delay loop counts 24000 turns of 6 cycles for a millisecond ([soc/cpu.md](../soc/cpu.md#timing)), which is right at 144 MHz only (16000 at 96 MHz), and was not compared with a clock.
 - **The maker's settings** (the commands from `fd` to the second `fd`): the emulator's panel shows the same picture without them.

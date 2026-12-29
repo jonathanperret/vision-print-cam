@@ -32,7 +32,7 @@
 "soc/audio.md#Example: a block played" = { kind = "fragment", status = "run", camera = true }
 "soc/audio.md#Example: a block recorded" = { kind = "fragment", status = "run", camera = true }
 "camera/printer.md#Example" = { kind = "fragment", status = "run", camera = true }
-"camera/screen.md#The program" = { kind = "program", status = "run", commands = "camera/screen.md#The program#2" }
+"camera/screen.md#The program" = { kind = "program", status = "run", camera = true, commands = "camera/screen.md#The program#2" }
 "camera/screen.md#The program#2" = { kind = "commands" }
 "soc/display.md#Example: the next frame, at the TE event" = { kind = "fragment", status = "run" }
 "soc/programs.md#A first program" = { kind = "program", status = "run", commands = "soc/programs.md#A first program#2" }
