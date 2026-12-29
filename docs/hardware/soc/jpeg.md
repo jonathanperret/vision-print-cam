@@ -114,7 +114,7 @@ ratio = e << 18 | ((r << 16) + t - 1) / t
 **The result** is an NV21 picture in rows, not in blocks: at `JPEG0_OBAS` (`0xc010`) the plane of brightness, one byte a pixel, each line starting the number of bytes given in the low half of `JPEG0_DMAOUTX32` (`0xc0c0`) after the one before; at
 `JPEG0_OEND` (`0xc014`) the plane of colour, half as many lines, the same distance apart, each a row of pairs V, U for two pixels across and two lines down. For a file of 4:2:2 the peripheral halves the colour's lines itself (M).
 
-(M: files of this camera and of others decode this way, to their own size and smaller.)
+(M: files made by this camera and by other devices decode this way, to their own size and smaller.)
 
 **The peripheral has no end of input**: check first that the data ends in `ff d9`, else it reads on; and leave 64 bytes of zeros after it.
 
@@ -149,7 +149,7 @@ After the reset above, write the registers in this order:
 | `JPEG0_XSCALE` (`0xc07c`), `JPEG0_YSCALE` (`0xc080`) | `0x10000` |
 | `JPEG0_INTCON` (`0xc03c`) | `0x80000055` |
 | `JPEG0_FLG_CLR` (`0xc0b0`) | `ffffffff` |
-| `JPEG0_HCNT` (`0xc030`) | `0x03000258` (F: the value the cameras as sold write; what it means is not known) |
+| `JPEG0_HCNT` (`0xc030`) | `0x03000258` (F: the value the original firmware writes; what it means is not known) |
 | `JPEG0_OBAS` (`0xc010`) | where the file goes |
 | `JPEG0_OEND` (`0xc014`) | its end (room in bytes, a multiple of 32, added to the start), with bits 29:28 set |
 | `JPEG0_IBAS` (`0xc020`), `JPEG0_IEND` (`0xc024`) | the picture: plane of brightness, plane of colour (NV21, lines a multiple of 32 bytes apart) |
@@ -175,10 +175,10 @@ The scaler comes before the encoder: a small picture in RAM gives a larger file,
 | `JPEG0_YSCALE` (`0xc080`) | the same with the heights |
 
 The lines in RAM are the width there, rounded up to 32 bytes, apart (O). **It does not reduce**: code that drives it never asks for a file smaller than the picture (F), and the one try gave spoilt blocks (O). The decoder is not known to enlarge: the
-cameras as sold encode a picture larger, then decode that file, to enlarge a picture in RAM (F).
+original firmware encodes a picture larger, then decodes that file, to enlarge a picture in RAM (F).
 
-**Files larger than one job gives** (F; how it looks is not known). The cameras as sold cut the picture in RAM into tiles, 2 across, or 4 when the file is to be more than 8000 pixels wide, so that no tile is wider than 4000; enlarge and encode each with
-the second peripheral; and make one file of them, which needs no decoding:
+**Files larger than one job gives** (F; how it looks is not known). The original firmware cuts the picture in RAM into tiles, 2 across, or 4 when the file is to be more than 8000 pixels wide, so that no tile is wider than 4000; enlarges and encodes each with
+the second peripheral; and makes one file of them, which needs no decoding:
 
 1. the header is the first tile's, with the height and width in its `SOF0` multiplied by the number of tiles down and across;
 2. the coded data has a restart marker between intervals (I: one interval for each row of 16 lines of a tile). For each such row, the interval of each tile of the row of tiles is taken in turn, from left to right;
@@ -281,8 +281,8 @@ each picture of the sensor (bits 19 and 20 of `DVP_XFER` (`0xb018`)); field 26:2
 
 ## Traps
 
-- The tables for encoding and those for decoding are laid out differently and lie apart (`0x66000`–`0x663ff` and `0x66800`–`0x66c3f`; `0x66400`–`0x6671b`): one does not overwrite the other. The encoder's need writing once, not before every job (F: the cameras as sold do so).
+- The tables for encoding and those for decoding are laid out differently and lie apart (`0x66000`–`0x663ff` and `0x66800`–`0x66c3f`; `0x66400`–`0x6671b`): one does not overwrite the other. The encoder's need writing once, not before every job (F: the original firmware does so).
 - Input written by the CPU has to be cleaned from the cache, output invalidated in it.
-- Files from other cameras are often progressive or have sampling this peripheral does not take: those need a decoder in software.
+- JPEG files from other devices (telephones, computers, any camera) are often progressive or have sampling this peripheral does not take: those need a decoder in software.
 
 **Sources.** [The JPEG peripheral on another camera](../../../re/soc/jpeg.md), by [matu6968](https://github.com/matu6968/appotech-sdk); [where the routines are in the original firmware](../../../re/reference-sources.md).
