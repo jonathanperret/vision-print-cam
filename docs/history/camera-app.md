@@ -104,3 +104,14 @@ Asked by the owner for New Year's Eve: menus, frame, printed footer and countdow
 - **HDR ran out of memory** in the emulator, with the theme's 20 KB more of program: the heap had about 27 KB to spare on main at the merge. The merge now needs 38 KB less, its photo the same bytes.
 - **On the camera**, build `b55f940fe3d966df`, from RAM: a photo taken with printing on was saved and printed to its end (512 lines, 15.9 s of supply). Then installed in the flash. Not tried there: HDR with the theme,
   the countdown and its tune (emulator only).
+- **The Photo page was sluggish** (owner). Measured on the camera, in a dim room, 80 ms of exposure:
+
+  | Live picture | Drawing on it | Pictures a second |
+  |---|---|---|
+  | with the frame, a dot at a time | 81 ms | 8.2 |
+  | without the frame | 6 ms | 12.4, the sensor's own |
+  | with the frame, by rows | 33 ms | 12.4; 10 under the last ten seconds' digits |
+
+  With the exposure held to 60 ms, as Video does: 16.4 without the frame. The frame is now worked out once, as runs of one colour, and copied into each picture; its time on the camera was not measured. Kept in memory during an HDR photo it
+  left no piece large enough for the merge (panic in the emulator): it is let go before, and made again after. The screen's two hardware overlays are not used.
+- The countdown, its digits, the wish and the fireworks were seen on the camera's screen with a clock made to say 23:59:40, the frame drawn by rows. Its tune ran, but nobody said they heard it.

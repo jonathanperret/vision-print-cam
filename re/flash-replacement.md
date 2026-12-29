@@ -178,6 +178,7 @@ power-on the starter found the control at `701`, bit 5 still 0, with the count a
 the starter was the same and was not written. On the camera, keys over USB: POWER held 0.65 s does not turn it off, 0.85 s does.
 **The same day**, on the owner's yes: application `b55f940fe3d966df` (the New Year theme), installer `38a150339066b011`, 207 sectors of the program alone in 19.0 s, all read back. Left with POWER, keys over USB, it started from the flash with
 the settings kept.
+**And once more**, on the owner's yes: application `634d8a3342f1f005` (the theme's frame drawn faster), installer `2e59740360ee2539`, 209 sectors of the program alone in 19.2 s, all read back; started from the flash.
 
 ### The settings in the flash
 

@@ -54,7 +54,7 @@ Two 211646 (both with flash chip `5e4015`) start `rust-sdk/camera-app` by themse
 | | The camera at hand | The one given away |
 |---|---|---|
 | Layout (`re/flash-replacement.md`) | 3 | 1 |
-| Application's build | `b55f940fe3d966df` | `23bc932089652388` |
+| Application's build | `634d8a3342f1f005` | `23bc932089652388` |
 | Starter, in `rust-sdk/flashboot/installed` | `flashboot-layout3.elf` | `flashboot.elf` |
 | BACK held while the cable goes in | the BootROM's USB loader (camera) | very likely fails (`re/cold-start.md`: the loader's stack) |
 | M held at power-on | nothing: there is no way to the stock firmware | the stock firmware, if POWER is let go early (camera) |
