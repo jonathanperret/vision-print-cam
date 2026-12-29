@@ -33,8 +33,8 @@ jobs:
         # shares (NAME:1/2); not flashboot with camera-app or flashwrite, which read the starter it builds in two ways. Six machines in all: 20 jobs run at once at most, and three pushes are not to wait for each other (owner).
         part: >-
           ${{ fromJSON(inputs.suites && '["asked"]' || '["tests builds examples devices",
-          "camera-app:1/2 camera-live:1/2 cold", "camera-app:2/2 camera-live:2/2", "flashwrite demo launcher:2/2",
-          "flashboot launcher:1/2 wasm", "windup drive pagaille pd1000 sdk-examples browser"]') }}
+          "camera-app:1/2 camera-live:1/2 cold", "camera-app:2/2 camera-live:2/2", "flashwrite demo kernel:2/2",
+          "flashboot kernel:1/2 wasm", "windup drive pagaille pd1000 sdk-examples browser"]') }}
     env:
       SUITES: ${{ inputs.suites || matrix.part }}
       PASSED: passed-${{ strategy.job-index }}
@@ -51,6 +51,11 @@ jobs:
           name: ${{ strategy.job-index }}
 
       - run: python3 -m pip install -q --break-system-packages pillow
+
+      # The reference's examples are assembled with the distribution's binutils, not with our toolchain.
+      - name: binutils-or1k-elf
+        if: contains(env.SUITES, 'examples')
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends binutils-or1k-elf
 
       # A suite that passed with exactly the same programs, emulator and scripts is not run again: tools/passed.py. By hand, all are.
       - name: What passed already

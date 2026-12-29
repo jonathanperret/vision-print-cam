@@ -69,6 +69,12 @@ expect handed 'cold start: .*alarm pending'
 python3 tools/pins.py emu-out/cold.writes || echo 'PROBLEM: pins: no check'
 python3 tools/alarm.py emu-out/alarm.writes || true
 python3 check_call.py "$EMU" ../example/build/hello.elf emu-out/call || true
-for shot in menu live; do
-    cmp -s emu-out/cold-$shot.png emu-out/ram-$shot.png || echo "PROBLEM: $shot: another picture from a cold start than from RAM"
-done
+cmp -s emu-out/cold-menu.png emu-out/ram-menu.png || echo "PROBLEM: menu: another picture from a cold start than from RAM"
+# the scene's bar goes 2 dots to the right with each of the sensor's pictures, and one more or less may have come: its strip is left out
+python3 - <<'P' || echo "PROBLEM: live: another picture from a cold start than from RAM"
+import sys
+from PIL import Image, ImageChops
+cold, ram = (Image.open(f'emu-out/{n}-live.png').convert('RGB') for n in ('cold', 'ram'))
+other = ImageChops.difference(cold, ram).getbbox()
+sys.exit(other is not None and other[2] > 48)
+P

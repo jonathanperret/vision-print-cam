@@ -1,8 +1,8 @@
-//! Reads a program's file, NAME.elf (format: tools/program_file.py), with the launcher's own reader of it.
+//! Reads a program's file, NAME.elf (format: tools/program_file.py), with the kernel's own reader of it.
 use elf::{Header, Refusal, crc_byte};
 use std::path::Path;
 
-#[path = "../../../rust-sdk/launcher/kernel/src/elf.rs"]
+#[path = "../../../rust-sdk/kernel/src/elf.rs"]
 #[allow(dead_code)]
 mod elf;
 

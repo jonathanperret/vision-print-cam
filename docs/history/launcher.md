@@ -1,6 +1,10 @@
 # The launcher: history
 
-Moved here from [its README](../../rust-sdk/launcher/README.md) on 2026-12-26, as it was written. Not instructions.
+The launcher was a program of its own, `rust-sdk/launcher`: a list of the card's `APPS` folder, small enough at the top of the RAM to stay below no program, and the only one that fitted in the
+video clip. Removed on 2026-12-27 (owner): the camera application's Applications page does the same, and the clip now starts that. Its kernel stayed: [rust-sdk/kernel](../../rust-sdk/kernel/README.md).
+`APPS/AUTOBOOT.TXT` went with it; the application has `APPS/autostart.elf`. The last version is in Git at commit `725ac885`.
+
+What follows was moved here from its README on 2026-12-26, as it was written. Not instructions.
 
 The launcher replaced the SDK's C example `sd-boot`.
 

@@ -17,7 +17,7 @@ embedded-graphics = "0.8"
 jt5295 = { path = "../jt5295" }
 splash = { path = "../splash" }
 
-# ../launcher/kernel/src/api.rs is shared with the kernel, which has this feature.
+# ../kernel/src/api.rs is shared with the kernel, which has this feature.
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(feature, values("kernel"))'] }
 

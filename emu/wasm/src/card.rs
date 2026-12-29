@@ -2,7 +2,7 @@
 use fat::{Disk, DiskError, Error, Mode, Volume};
 
 const MIB: usize = 1 << 20;
-/// Room left for what the programs write. From 65 MiB on `fat` makes a FAT16 volume; below that a FAT12 one, which the launcher does not read.
+/// Room left for what the programs write. From 65 MiB on `fat` makes a FAT16 volume; below that a FAT12 one, which the kernel does not read (rust-sdk/kernel).
 const ROOM: usize = 72 * MIB;
 
 struct Image(Vec<u8>);

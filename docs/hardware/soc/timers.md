@@ -16,7 +16,7 @@ Four timers of the same layout, a free-running counter, and the watchdog ([clock
 | 0 | with bit 3: counts and interrupts. Set and clear the two together; bit 0 alone also counts (F: the ROM's `0x701`) | F |
 | 1 | PWM output, in place of the two | F |
 | 3 | see 0 | F |
-| 5 | set in `0x721`, clear in `0x701`: unknown | ? |
+| 5 | read only: does not follow what is written; 1 on a camera that has been running (M), perhaps "the crystal has settled" (I) | M I |
 | 10:8 | 7 for timer 0: the 32768 Hz oscillator; 0: the CPU's clock | M for these two |
 | 13:11 | divider (prescaler): 2 to the power of n, up to 128 | M up to 8, F |
 
@@ -26,8 +26,8 @@ The counter goes from 0 up to the period, then starts again. The period register
 
 `TMR0_CNT` (`0x9804`), 14 bits (`& 3fff`), 32768 steps a second: it turns over **every half second**, so a program must look at it at least that often to count longer times. Subtract modulo 16384.
 
-**To start it**: clear bit 10 of `CLK_GAT0` (`0x8840`), set bit 24 of `CLK_CON0` (`0x8848`) (the oscillator), then control = `0x721` (or `0x700` then bit 0, as the ROM), period = `3fff`. After a power-on the control register takes a write only
-after a while: write it until it reads back (M). The oscillator runs when the count has moved; the ROM gives it 65535 looks to pass 32 (F).
+**To start it**: clear bit 10 of `CLK_GAT0` (`0x8840`), set bit 24 of `CLK_CON0` (`0x8848`) (the oscillator), then control = `0x721` (or `0x700` then bit 0, as the ROM), period = `3fff`. **Do not wait for `0x721` to read back**: after a power-on bit 5 stays 0 for
+a few tenths of a second (M: still 0 some 0.3 s after the counter was started), and the count is right without it (M). The oscillator runs when the count has moved; the ROM gives it 65535 looks to pass 32 (F).
 
 ## A regular interrupt, or a stop watch
 

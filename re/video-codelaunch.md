@@ -24,11 +24,12 @@ that lights the lamp (PB0) through the stock GPIO helpers instead of the screen 
 One script does everything (`mkcodelaunch.py`): give it a program (`NAME.elf`) and it launches that whole image instead of a small build
 (see **Launching one of our own images**), and `--on-play` fires on play instead of on page open (see **Triggering on play**).
 
-`video/MOV00001.AVI` is the committed sample (deterministic): it starts **the launcher** (`rust-sdk/launcher`), which lists the card's
-`APPS` folder. Built by `mkcodelaunch.py MOV00001.AVI rust-sdk/launcher/build/launcher.elf --on-play`. Copy it to `VIDEO/MOV00001.AVI`, open
+`video/MOV00001.AVI` is the committed sample (deterministic): it starts **the camera application** (`rust-sdk/camera-app`), whose
+Applications page starts the programs of the card's `APPS` folder; for these to come back to it, the card needs it as `APPS/camera.elf` too. Built by `mkcodelaunch.py MOV00001.AVI rust-sdk/camera-app/build/camera.elf --on-play`. Copy it to `VIDEO/MOV00001.AVI`, open
 Play Back, **play the clip**. This ran on the camera (owner, 2026-12-24), before the preview's chunk was aligned (below). With
-it aligned, the preview is clean and the launcher starts, both on the camera (owner, 2026-12-24). The first sample, which started the Rust `demo`, ran on the camera too.
-The present file holds the launcher with its own card reading (`rust-sdk/launcher/kernel`); this exact build has run in `emu` only.
+it aligned, the preview is clean and the program starts (then our launcher, since removed), both on the camera (owner, 2026-12-24). The first sample, which started the Rust `demo`, ran on the camera too.
+A program of ours starts at `0x02000000`, which the clip does not reach (it fills from `0x02151e08` on) and where the stock firmware still runs while it reads the clip. Such a
+program travels at `0x02160000`, and the stub, with the interrupts masked, copies it into place, clears its variables, writes the caches back and enters it with r7 = 0. This has run in `emu` only.
 
 ## The primitive
 
@@ -246,7 +247,7 @@ the silicon, control reaches our code before any decode, and the decoder never s
 
 ## Reading the camera's own stack (`--capture`)
 
-`mkcodelaunch.py OUT.avi rust-sdk/launcher/build/launcher.elf --capture` (add `--on-play` for the other trigger) starts the launcher as before,
+`mkcodelaunch.py OUT.avi rust-sdk/camera-app/build/camera.elf --capture` (add `--on-play` for the other trigger) starts the application as before,
 but the stub first saves, at `0x023e9000`:
 
 | Offset | What |
@@ -255,7 +256,7 @@ but the stub first saves, at `0x023e9000`:
 | `0x080` | `5354434b`, to tell a real capture from filler |
 | `0x100` | the top 512 bytes of RAM, `0x023ffe00..0x023fffff` |
 
-That is the low end of the launcher's stack, which it does not reach. With the launcher running and the cable plugged in:
+That is below the stack of our programs, where the kernel's loader goes once a program is started from the list. With the application running and the cable plugged in:
 `.venv/bin/python tools/apxd.py read 23e9000 300 stack.bin`.
 
 **On play, run on the camera (test V4, 2026-12-24)**, script of commit `ffe5244`, demo build `8d35606eac01d21c`. The demo started and the

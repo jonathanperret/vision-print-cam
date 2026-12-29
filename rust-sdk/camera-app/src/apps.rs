@@ -1,19 +1,19 @@
-//! The Applications page: the programs of the card's `APPS` folder with their pictures, and starting one. The start is the card launcher's:
-//! its kernel (../../launcher/kernel), which this program carries, reads the program into our place and, at its end, loads `APPS/camera.elf`
-//! again, or the launcher if the card does not have it. The application in the flash comes back from there, unpacked again by the kernel's
-//! loader, or by a restart if that fails; it lists `APPS/camera.elf` too, to try a newer one. The screen says so meanwhile.
+//! The Applications page: the programs of the card's `APPS` folder with their pictures, and starting one. The
+//! kernel (../../kernel), which this program carries, reads the program into our place and, at its end, loads `APPS/camera.elf`
+//! again, or restarts the camera if the card does not have it. The application in the flash comes back from there, unpacked again by the kernel's
+//! loader, or by a restart if that fails; it lists `APPS/camera.elf` too, to try a newer one. The screen keeps the program's last picture meanwhile: the face, its eye open.
 //!
 //! A program whose file ends in `.hidden` in place of `.elf` is not listed, until UP UP DOWN DOWN UP DOWN UP DOWN on this page shows all
 //! of them, until the page is left.
-#[path = "../../launcher/src/kernel.rs"]
+#[path = "kernel.rs"]
 #[allow(dead_code)]
 mod kernel;
-#[path = "../../launcher/src/thumbnail.rs"]
+#[path = "thumbnail.rs"]
 #[allow(dead_code)]
 mod thumbnail;
 
 use crate::font::{self, BIG, TEXT};
-use kernel::record::{self, Message};
+use kernel::record;
 use crate::icons::Picture as Drawing;
 use crate::lang::Texts;
 use crate::setup;
@@ -25,7 +25,7 @@ use apx::{Board, Frame, Key, display::Picture, keyicon::Icon as KeyIcon, println
 
 /// The kernel, as build.rs has it built.
 static KERNEL: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/kernel.bin"));
-/// And its loader (../../launcher/kernel/kernel.ld).
+/// And its loader (../../kernel/kernel.ld).
 static LOADER: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/loader.bin"));
 unsafe extern "C" {
     /// The loader's place.
@@ -92,10 +92,10 @@ pub enum Do {
 /// UP UP DOWN DOWN UP DOWN UP DOWN, as in [`Apps::keys`].
 const REVEAL: u8 = 0b1100_1010;
 
-/// The launcher is not in the list, nor the camera itself unless this one is in the flash, nor what macOS leaves beside the files it copies.
+/// The camera itself is not in the list unless this one is in the flash, nor what macOS leaves beside the files it copies.
 fn listed(name: &str, flash: bool) -> bool {
     let b = name.as_bytes();
-    b.len() > 4 && b[0] != b'.' && b[b.len() - 4..].eq_ignore_ascii_case(b".elf") && !name.eq_ignore_ascii_case("launcher.elf") && (flash || !name.eq_ignore_ascii_case("camera.elf"))
+    b.len() > 4 && b[0] != b'.' && b[b.len() - 4..].eq_ignore_ascii_case(b".elf") && (flash || !name.eq_ignore_ascii_case("camera.elf"))
 }
 
 fn hidden(name: &str) -> bool {
@@ -121,7 +121,7 @@ pub struct Origin {
     pub flash: bool,
     /// It is the return from a program.
     pub returned: bool,
-    /// The kernel's message is on the screen.
+    /// That program's last picture is on the screen.
     pub shown: bool,
 }
 
@@ -140,32 +140,12 @@ pub fn origin() -> Origin {
     }
 }
 
-/// The kernel's message: a box as the POWER gauge's, in its place, with a text.
-struct Sign(Message);
-impl ui::Canvas for Sign {
-    fn dot(&mut self, x: i32, y: i32, _: ui::Style, cover: u8) {
-        if (0..Message::WIDTH as i32).contains(&x) && (0..Message::HEIGHT as i32).contains(&y) {
-            let (byte, bit) = (y as usize * Message::WIDTH / 4 + x as usize / 4, x as usize % 4 * 2);
-            self.0.0[byte] = self.0.0[byte] & !(3 << bit) | (cover & 3) << bit;
-        }
-    }
-}
-fn message(text: &str) -> Message {
-    let mut to = Sign(Message::EMPTY);
-    let (w, h, style) = (Message::WIDTH as i32, Message::HEIGHT as i32, ui::Style::Text);
-    for (x, y, w, h) in [(0, 0, w, 1), (0, h - 1, w, 1), (0, 0, 1, h), (w - 1, 0, 1, h)] {
-        ui::Canvas::rect(&mut to, x, y, w, h, style);
-    }
-    ui::text(&mut to, &TEXT, text, (w - ui::width(&TEXT, text)) / 2, 6, style);
-    to.0
-}
-
 fn install() {
     let at = record::AT as *mut u8;
     let end = &raw const __kernel_end as *mut u8;
     unsafe {
         if resident() {
-            // only its variables: the launcher's note of where to go back to stays
+            // only its variables: the kernel's note of where to go back to stays
             core::ptr::write_bytes(at.add(KERNEL.len()), 0, end as usize - at as usize - KERNEL.len());
         } else {
             jt5295::cache::load(KERNEL, at, end);
@@ -373,8 +353,7 @@ impl Apps {
         let found = kernel::mount("APPS").and_then(|()| kernel::find(name.as_bytes()));
         match found.and_then(kernel::Check::begin).and_then(kernel::Check::finish) {
             Ok(good) => {
-                let message = message(t.returning);
-                kernel::start(good, if self.flash { record::HOME_FLASH } else { record::HOME_CAMERA }, Some(&message))
+                kernel::start(good, if self.flash { record::HOME_FLASH } else { record::HOME_CAMERA })
             }
             Err(e) => {
                 println!("camera: {name} not started: {e:?}");

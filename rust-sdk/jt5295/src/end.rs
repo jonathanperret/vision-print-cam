@@ -1,4 +1,4 @@
-//! The ways out of a program: the BootROM's USB loader, a reset, power off. The launcher's kernel is a fourth (apx's exit.rs), which uses [`stop`].
+//! The ways out of a program: the BootROM's USB loader, a reset, power off. The kernel is a fourth (apx's exit.rs), which uses [`stop`].
 //!
 //! Ported from `runtime.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk) (the way back to the loader): MIT licence, ../../LICENSE-appotech-sdk.
 use crate::{clock, console, exception, pmic, service, spr, time, watchdog};
@@ -122,7 +122,7 @@ core::arch::global_asm!(
     "l.nop",
 );
 
-/// Restarts the camera: the stock firmware, from the flash. Returns if the card could not be closed.
+/// Restarts the camera, from the flash. Returns if the card could not be closed.
 pub fn reboot() {
     if stop() {
         detach_usb();

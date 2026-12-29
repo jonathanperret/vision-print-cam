@@ -2,11 +2,11 @@
 //! Stock 0x02023858 resets the chip with 0x39.
 //!
 //! Written after `watchdog.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk), and this camera's firmware: MIT licence, ../../LICENSE-appotech-sdk.
-use crate::{exception, global::Global, spr::fixed::write};
+use crate::{exception, global::Global, spr::fixed::{read, write}};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
-    /// [`poll`] feeds it. Zero: the launcher's kernel has no variable that starts otherwise.
+    /// [`poll`] feeds it. Zero: the kernel has no variable that starts otherwise.
     Automatic = 0,
     Off,
     /// Only [`feed`] does.
@@ -43,9 +43,15 @@ pub fn stop() {
     write::<0x880c>(0x5500);
 }
 /// Resets the chip.
+///
+/// The CPU gets a page fault (0x30) before the reset comes. If its handler is not one that keeps still, the BootROM's or what [`exception::restore`]
+/// puts back, the reset comes seconds later or never (camera): so the faults go to the on-chip RAM, where that one is made to wait in itself.
 pub fn reset() -> ! {
     exception::expect_reset();
     MODE.set((Mode::Off, 0));
+    write::<0x18>(read::<0x18>() & !6 | 0x4000);
+    // SAFETY: the page fault's slot; nothing goes on after this. 0 is `l.j` to itself.
+    unsafe { core::ptr::without_provenance_mut::<u32>(0x30).write_volatile(0) };
     write::<0x880c>(0x39);
     loop {
         core::hint::spin_loop();

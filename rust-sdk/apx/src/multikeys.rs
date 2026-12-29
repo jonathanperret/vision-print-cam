@@ -15,10 +15,13 @@ impl KeySet {
     }
 }
 
-/// This camera's calibration: what the camera application's settings left on the card, or else the first camera's values. Takes the card for a moment, so call it before
-/// the program mounts it; or else [`calibration_on`].
+/// This camera's calibration: what the camera application's settings left in the flash, or on the card, or else the first camera's values. May take the card for a
+/// moment, so call it before the program mounts it; or else [`calibration_on`].
 #[cfg(feature = "card")]
 pub fn calibration() -> Calibration {
+    if let Some(cal) = in_flash() {
+        return cal;
+    }
     match crate::card::Card::mount() {
         Ok(card) => calibration_on(&card),
         Err(e) => {
@@ -27,10 +30,20 @@ pub fn calibration() -> Calibration {
         }
     }
 }
-/// [`calibration`] from a card that is mounted.
+#[cfg(feature = "card")]
+fn in_flash() -> Option<Calibration> {
+    let cal = Calibration::parse(jt5295::saved::Record::read()?.keys())?;
+    jt5295::println!("keys: calibration read from the flash");
+    crate::remote::calibrate(&cal);
+    Some(cal)
+}
+/// [`calibration`] with a card that is mounted.
 #[cfg(feature = "card")]
 pub fn calibration_on(card: &crate::card::Card) -> Calibration {
     use crate::ladder::PATH;
+    if let Some(cal) = in_flash() {
+        return cal;
+    }
     let read = card.read(PATH);
     let found = read.as_ref().ok().and_then(|d| Calibration::parse(core::str::from_utf8(d).ok()?));
     match (&read, &found) {

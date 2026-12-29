@@ -1,5 +1,5 @@
 //! Files on the memory card: SHUTTER adds a line to `/NOTES/LOG.TXT`, reads the file back, and lists the card in the log (`cargo vpc apxd`).
-//! POWER held two seconds ends the program. Features of `apx`: `card`.
+//! POWER held one second ends the program. Features of `apx`: `card`.
 #![no_std]
 #![no_main]
 extern crate alloc;

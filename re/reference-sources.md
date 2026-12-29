@@ -7,7 +7,7 @@ where. It is the state of that day and is not kept in step with the pages. Paths
 
 Addresses from `0x02000000` to `0x0207c3ff` are places in the stock firmware's code, at its address in RAM; the place in the flash is that less
 `0x01ffde00`. `re/prepare.py` makes the disassembly. *Used by*: R the BootROM, B the bootstrap in the flash, S the stock application, P our
-programs; `r` reads, `w` writes. `python3 docs/hardware/check_registers.py where NUMBER` gives the places in the code for a register.
+programs; `r` reads, `w` writes. `python3 tools/check_registers.py where NUMBER` gives the places in the code for a register.
 
 The names below are older than the reference's, which now uses the usual terms (its glossary): *block* is a peripheral, *power chip* the PMIC, *RAM chip* the PSRAM, *selector* a pin mux field for the pins and a
 supply output for `0x8868` and `0x886c`, *packer* and *block at `0xd000`* the run-length encoder, *memory copy* the DMA copy, *free counter* the free-running counter, *pulse output* the PWM output, *tearing line* the TE line.
@@ -198,7 +198,7 @@ What was added to the reference the same day, and where it was read:
 **The RAM chip**
 
 - Addresses · Stock firmware · Our programs
-- top · `0x023ffffc` bootstrap's stack, `0x023fec00` stock heap's end · `0x023f9000`–`0x023fffff` the launcher's kernel
+- top · `0x023ffffc` bootstrap's stack, `0x023fec00` stock heap's end · `0x023f9000`–`0x023fffff` the kernel (rust-sdk/kernel)
 - heap from `0x02094340` · heap
 - bottom · `0x02000000` code, 994 sectors of 512 bytes, then variables · `0x02000000` program, constants, variables
 - (F for the stock firmware, [apx.ld](../rust-sdk/apx/apx.ld) for ours.) The chip loses its contents at power-off. Everything a program may use without asking is the 4 MiB, less the kernel if it wants to return to the launcher.

@@ -251,8 +251,8 @@ whether it works so on the camera is not known ([sd.md](../docs/hardware/soc/sd.
 logged; the end-of-run line counts commands and blocks. [tools/mkfat32.py](tools/mkfat32.py) makes a FAT32 image, with long names where needed, without mkfs.fat
 (and lists one: `--list`). 
 
-    python3 tools/mkfat32.py card.img APPS/pd1000.elf=pd1000.elf            # APPS/AUTOBOOT.TXT=@pd1000.elf starts it hands-free
-    target/release/vpcemu ../rust-sdk/launcher/build/launcher.elf --sd card.img --seconds 12 --key 3:SHUTTER:0.2 --shot 11:pd1000.png -v
+    python3 tools/mkfat32.py card.img APPS/pd1000.elf=pd1000.elf            # as APPS/autostart.elf it starts hands-free
+    target/release/vpcemu ../rust-sdk/camera-app/build/camera.elf --sd card.img --seconds 14 --key 3:DOWN:0.1 --key 3.4:DOWN:0.1 --key 3.8:DOWN:0.1 --key 4.3:SHUTTER:0.2 --key 6:SHUTTER:0.2 --shot 13:pd1000.png -v
 
 (pd1000 itself also wants these bench models: `VPCEMU_SPR` as `PD1000_LAB` in [web/app.js](web/app.js), `VPCEMU_TIMER3=1
 VPCEMU_ADC1=812 VPCEMU_PAPER=present VPCEMU_SENSOR=1 VPCEMU_DVP=1 VPCEMU_TE_MS=16.7`.)
@@ -295,7 +295,7 @@ a link there that leads nowhere stops the publishing.
 | Right, D | M |
 | Space, Ctrl | SHUTTER |
 | Return, E | PRINT |
-| Esc, P, Tab | POWER (held 2 s: most programs switch off; the emulator stops, "Restart" starts again) |
+| Esc, P, Tab | POWER (held 1 s: most programs switch off; the emulator stops, "Restart" starts again) |
 
 A program can have its own mapping (`keyboard` in its entry of `PROGRAMS`) and its own notes on the page.
 
@@ -451,7 +451,7 @@ The rest is by hand, for work on the emulator that should change nothing, such a
 - **Refused writes** ([guard.rs](core/src/guard.rs)): a program that would damage the camera is stopped, and the write is not carried out: the
   strobe PA9 or a motor phase raised without the supply PB6, PB6 switched on while PA9 is high, any of them pulled up or forced high, PE15
   changed, PA9 high for more than 1 ms, PB6 on for more than 20 s, the SPI flash erased or programmed. Only changes are judged, and
-  switching off never is; the stock firmware is not judged. `--no-guard` turns this off, `--allow-flash-writes` the flash rule alone. It does
+  switching off never is; the stock firmware is not judged, and the settings of our camera application (`0x1fa000..0x1fc000`) may be written. `--no-guard` turns this off, `--allow-flash-writes` the flash rule alone. It does
   not know source files: which one may write which register stays with the programs' own checks. The limits are ours, not the hardware's.
 - **Stubbed**: without `--usb`, USB reads as "no host" (no bus reset, no interrupts; the PHY reports ready; no APXD). Without `--sd`, a card that
   never answers (our programs say that there is none); the card of `--sd` is described above. Pins that no model reads, cache control, compositor coefficients, the codec's registers but the

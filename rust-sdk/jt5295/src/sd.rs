@@ -11,7 +11,7 @@
 //! Every wait for the card calls [`service::poll`] and [`service::waiting`], some 40 microseconds apart: a program can work meanwhile, in a function given
 //! to `service::on_poll`. If that function uses the card, it gets [`Error::Busy`].
 //!
-//! [`Card`] is the driver, for a program that has only it (the launcher's kernel). The functions are for all others.
+//! [`Card`] is the driver, for a program that has only it (the kernel). The functions are for all others.
 //!
 //! Written after `sd.c` of matu6968's [appotech-sdk](https://github.com/matu6968/appotech-sdk), and this camera's firmware: MIT licence, ../../LICENSE-appotech-sdk.
 use crate::spr::fixed::{clear, read as get, set, write as put};

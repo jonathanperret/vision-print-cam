@@ -1,5 +1,5 @@
 //! The keys, in the two ways there are to read them: presses and releases one at a time, and all those held together.
-//! The screen shows both; POWER held two seconds ends the program. Features of `apx`: none (`card`: this camera's own calibration).
+//! The screen shows both; POWER held one second ends the program. Features of `apx`: none (`card`: this camera's own calibration).
 #![no_std]
 #![no_main]
 extern crate alloc;

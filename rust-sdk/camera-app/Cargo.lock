@@ -9,6 +9,7 @@ dependencies = [
  "embedded-graphics",
  "fat",
  "jt5295",
+ "splash",
 ]
 
 [[package]]

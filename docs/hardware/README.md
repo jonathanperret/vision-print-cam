@@ -52,8 +52,6 @@ Then the page of the part wanted, from the lists below, and [what must not be do
 | [flash](camera/flash.md) | The flash chip, and what a flash must hold for the camera to start |
 
 [open-questions](open-questions.md): what is not known, and the test that would settle it.
-For those who keep these pages: [check_bootrom.py](soc/check_bootrom.py) says which of the BootROM's routines and registers are missing from its page, and
-[check_registers.py](check_registers.py) which registers that code is seen to use are missing from the table.
 
 ## How things are written
 
@@ -70,7 +68,7 @@ For those who keep these pages: [check_bootrom.py](soc/check_bootrom.py) says wh
 - Bits are numbered from 0, the lowest; `14:10` is the field from bit 14 down to bit 10. "Word" is 32 bits; everything is little endian.
 - PA7 is pin 7 of bank A. "High" and 1 are the same.
 - Memory maps have the highest address on top.
-- *Loader*: the BootROM's USB mode. *Original firmware*: what the camera was sold with; it is named here only where a camera that still has it behaves in a way a programmer must know.
+- *Loader*: the BootROM's USB mode. *Original firmware*: what the camera was sold with; "the cameras as sold" do what it does. It is named here only where a camera that still has it behaves in a way a programmer must know.
 
 ## Names
 
@@ -155,7 +153,7 @@ Each table or statement that matters has one or more of these letters.
 |---|---|
 | **M** | **Measured** on this camera, or seen there: code that relies on it works there |
 | **F** | **Read in the code** of this camera's original firmware or of its BootROM: the values and the order are what that code writes. The meaning given to them is ours |
-| **O** | Measured by [matu6968](https://github.com/matu6968/appotech-sdk) on two **other cameras** with this chip, the Action Vision and the Silvergear 3222882, and not checked on this one |
+| **O** | Measured by [matu6968](https://github.com/matu6968/appotech-sdk) on one of two **other cameras** with this chip, and not checked on this one: the *Action Vision* (one sensor, a screen of 220 x 176, no printer; not this camera, in spite of its name) and the *Silvergear 3222882* (two sensors, a printer). What these pages call measured or seen on another camera was so on one of those two |
 | **I** | **Inferred**: it fits what is known, nobody has tried it |
 | **G** | From a public manual (OpenRISC, MUSB, SD cards, the screen's controller): general knowledge, not checked here |
 | **?** | **Unknown**, or the important part of it is |

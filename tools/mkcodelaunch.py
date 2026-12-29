@@ -13,8 +13,8 @@ Two modes, chosen by whether a program is given:
     0xdeadbeef to 0x023a0000 and spins (the minimal proof our code ran); --lamp lights the lamp (PB0)
     through the stock GPIO helpers.  All three mask interrupts (SPR 0x18) and feed the watchdog.
 
-  * with a program (rust-sdk/launcher/build/launcher.elf: our other programs start at 0x02000000, below what the clip fills) -- lay its contents into the overflow so the read
-    deposits it across RAM, then jump to its entry.  The stub normalises the SDK clock-init
+  * with a program (rust-sdk/camera-app/build/camera.elf, or another of ours) -- lay its contents into the overflow so the read
+    deposits it across RAM; the stub copies the pieces whose place the clip does not fill or the stock firmware still uses (STAGE), then jumps to its entry.  The stub normalises the SDK clock-init
     preconditions first (see launch_stub).  --clean-sp sets a fresh SP; --no-timer-retry uses the
     single (hardware-dropped) timer write instead of the write-poll retry loop.  --capture first saves
     the registers and the top of the stack at CAPTURE, for tools/apxd.py to read once the image runs.
@@ -47,11 +47,12 @@ CODE_ADDR = 0x02152000 # where we plant our code (low in the buffer, never a ret
 RETURN_SLOT    = 0x023ffeac # on PAGE OPEN (frame 0 preview); measured
 RETURN_SLOT_PLAY = 0x023fff14 # while PLAYING frame ON_PLAY_FRAME (measured; stable for the thumbnail filler)
 SP_OFFSET      = 0x20       # RETURN_SLOT minus the filler word memcpy reloads as its stack pointer (0x20 on both paths; measured)
-CAPTURE        = 0x023e9000 # the low end of the launcher's stack, which it does not reach. --capture: r0..r31 (r9 holds this address instead), CAPTURE_MAGIC at +0x80, the top 512 bytes of RAM at +0x100
+CAPTURE        = 0x023e9000 # the low end of what was the program's stack, which it does not reach. --capture: r0..r31 (r9 holds this address instead), CAPTURE_MAGIC at +0x80, the top 512 bytes of RAM at +0x100
 CAPTURE_MAGIC  = 0x5354434b # "STCK"
 CAPTURE_LEN    = 0x300
-# The stock firmware still uses its stack, at the end of the RAM, while it reads the clip. A piece that goes there (the launcher's kernel)
-# travels at STAGE instead, and the stub puts it in its place.
+# The stock firmware still uses its stack, at the end of the RAM, while it reads the clip, and its own code and data are below PAYLOAD_AT, which the
+# clip does not reach. A piece that goes to one of these (all of a program of ours, from 0x02000000 on) travels at STAGE instead, and the stub, once
+# nothing of the stock firmware runs any more, puts it in its place.
 STOCK_STACK    = 0x023f0000
 STAGE          = 0x02160000
 SECTOR         = 512
@@ -165,17 +166,18 @@ def _capture(s):
     s.addi(10, 10, 4); s.addi(9, 9, 4); s.sfltu(10, 11); s.bf('cap')
 
 
-def _put_in_place(s, moves):
-    """`moves`: (from, to, bytes, memory), whole words. Copies, clears the rest of `memory`, then writes the data cache back and empties it, 4 KB
-    at a time, as the launcher's kernel does before it starts a program (kernel_jump): what was copied is code."""
-    for n, (origin, to, size, memory) in enumerate(moves):
-        s.li(10, origin); s.li(11, to); s.li(13, to + size); s.li(14, to + memory)
+def _put_in_place(s, moves, clear):
+    """`moves`: (from, to, bytes), whole words, in the order they are made. Then clears `clear`, (start, end) each. Writes the data cache back and empties it, 4 KB at a time, as the kernel does before it starts a program (kernel_jump): what
+    was copied is code."""
+    for n, (origin, to, size) in enumerate(moves):
+        s.li(10, origin); s.li(11, to); s.li(13, to + size)
         s.label(f'copy{n}')
         s.lwz(12, 10, 0); s.sw(0, 11, 12)
         s.addi(10, 10, 4); s.addi(11, 11, 4); s.sfltu(11, 13); s.bf(f'copy{n}')
-        if memory > size:
-            s.label(f'clear{n}')
-            s.sw(0, 11, 0); s.addi(11, 11, 4); s.sfltu(11, 14); s.bf(f'clear{n}')
+    for n, (start, end) in enumerate(clear):
+        s.li(11, start); s.li(14, end)
+        s.label(f'clear{n}')
+        s.sw(0, 11, 0); s.addi(11, 11, 4); s.sfltu(11, 14); s.bf(f'clear{n}')
     if moves:
         s.li(10, 0x02000000); s.li(11, RAM_END); s.li(12, 255)
         s.label('cache')
@@ -184,7 +186,7 @@ def _put_in_place(s, moves):
         s.addi(10, 10, 4096); s.sfltu(10, 11); s.bf('cache')
 
 
-def launch_stub(entry, clean_sp=False, mask_ints=True, fix_timer=True, timer_retry=True, capture=False, moves=()):
+def launch_stub(entry, clean_sp=False, mask_ints=True, fix_timer=True, timer_retry=True, capture=False, moves=(), clear=()):
     """OpenRISC stub at CODE_ADDR that normalises the clock preconditions then jumps to the image.
 
     mask_ints: clear TEE|IEE (SPR 0x18 bits 1,2).  The stock firmware leaves external interrupts on
@@ -228,7 +230,8 @@ def launch_stub(entry, clean_sp=False, mask_ints=True, fix_timer=True, timer_ret
             s.label('tw_done')
         else:
             _spr(s, 0x9800, 0x721)                       # single write (dropped on hardware)
-    _put_in_place(s, moves)
+    _put_in_place(s, moves, clear)
+    s.li(7, 0); s.li(8, 0)                               # not the flash's starter (jt5295's rt.rs, FROM_FLASH)
     if clean_sp:
         s.li(1, 0x022f0000)
     s.jabs(entry)
@@ -322,17 +325,27 @@ def launch_frame(path, clean_sp=False, timer_retry=True, return_slot=None, captu
         taken.append((address, end, what))
         frame[address - PAYLOAD_AT:address - PAYLOAD_AT + len(contents)] = contents
 
-    placed, moves, stage = [], [], STAGE
+    placed, moves, clear, stage = [], [], [], STAGE
+    stub_end = CODE_ADDR + 1024
     for address, contents, memory in pieces:
-        if address + memory > STOCK_STACK:
-            if address % 4 or len(contents) % 4 or memory % 4 or not contents:
-                sys.exit(f'{path}: the piece at {address:#x} is not made of whole words: the stub cannot put it in place')
-            moves.append((stage, address, len(contents), memory))
-            placed.append((stage, contents, len(contents), f'the piece for {address:#x}'))
-            stage += len(contents)
+        if address < PAYLOAD_AT or address + memory > STOCK_STACK:
+            size, end = -(-len(contents) // 4) * 4, address + -(-memory // 4) * 4
+            if address % 4:
+                sys.exit(f'{path}: the piece at {address:#x} does not start at a whole word: the stub cannot put it in place')
+            if size:
+                moves.append((stage, address, size))
+                placed.append((stage, contents, size, f'the piece for {address:#x}'))
+            # What the program wants cleared may lie over the stub, which is still needed: that much stays (a program clears its variables itself too).
+            clear += [(a, b) for a, b in ((address + size, min(end, CODE_ADDR)), (max(address + size, stub_end), end)) if a < b]
+            stage += size
         else:
             placed.append((address, contents, memory, 'a piece'))
-    code = launch_stub(entry, clean_sp, timer_retry=timer_retry, capture=capture, moves=moves)
+    for _, to, size in moves:
+        for low, high, what in (CODE_ADDR, stub_end, 'the stub'), (STAGE, stage, 'what is not yet in its place'):
+            if to < high and low < to + size:
+                sys.exit(f'{path}: a piece at {to:#x}..{to + size:#x} covers {what}')
+    code = launch_stub(entry, clean_sp, timer_retry=timer_retry, capture=capture, moves=moves, clear=clear)
+    assert len(code) <= stub_end - CODE_ADDR
     put(CODE_ADDR, code, len(code), 'the stub')
     put(slot - SP_OFFSET, struct.pack('<I', slot - SP_OFFSET), 4, 'the stack-pointer word')   # what memcpy reloads: its own address
     put(slot, struct.pack('<I', CODE_ADDR), 4, 'the return slot')

@@ -2,7 +2,7 @@
 //! It lies in the flash as it is in a file (tools/vpc/src/program.rs), so the flash gives nothing but its bytes: no unpacking.
 use jt5295::{flash::Flash, global::Global, println, time};
 
-#[path = "../../launcher/kernel/src/elf.rs"]
+#[path = "../../kernel/src/elf.rs"]
 mod elf;
 
 /// Where the program's file is in the flash (tools/flash_image.py), and the end of its room: the settings and the album follow.

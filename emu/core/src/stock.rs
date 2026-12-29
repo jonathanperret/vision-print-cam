@@ -77,6 +77,8 @@ pub struct Stock {
     pub(crate) on_since: f64,
     pub(crate) supplies_said: bool,
     timers: [Timer; 4],
+    /// When timer 0 was first set going on the 32768 Hz crystal since the power-on: [`CRYSTAL_SETTLES_PS`].
+    crystal_since: Option<u64>,
     /// Interrupt handlers running, the innermost last: at most one of each vector.
     entries: Vec<Entry>,
     i2c: I2c,
@@ -92,6 +94,11 @@ pub struct Stock {
     pub programmed: u64,
     pub erased: u64,
 }
+
+/// From a power-on, bit 5 of timer 0's control reads 0 for this long after the crystal's count was first asked for, whatever is written to it.
+/// **Inferred**: on a camera that has been running the bit reads 1 right after 700 and 701 have been written (re/boot-timing), and after a real
+/// power-on the blue light stays on half a second whatever the size of the program loaded, which fits a wait for this bit. The length is from that film.
+const CRYSTAL_SETTLES_PS: u64 = 480_000_000_000;
 
 impl Stock {
     pub(crate) fn last_te_ps(&self) -> u64 {
@@ -225,6 +232,11 @@ impl<H: Host> Emu<H> {
             0x989c => 0,
             0x98a8..=0x98b4 => self.sprv[s as usize],
             0x90a4 | 0x9098 => self.sprv[s as usize],
+            0x9800 => {
+                let now = self.now_ps();
+                let settled = self.stock.as_ref().and_then(|st| st.crystal_since).is_some_and(|at| now - at >= CRYSTAL_SETTLES_PS);
+                self.sprv[0x9800] & !0x20 | if settled && self.sprv[0x9800] & 0x700 == 0x700 { 0x20 } else { 0 }
+            }
             0x9800..=0x983c if s & 0xc == 4 => {
                 let n = ((s - 0x9800) >> 4) as usize;
                 self.stock_timer_update(n);
@@ -243,6 +255,12 @@ impl<H: Host> Emu<H> {
                 let n = ((s - 0x9800) >> 4) as usize;
                 self.stock_timer_update(n);
                 self.sprv[s as usize] = v;
+                if s == 0x9800 && v & 0x701 == 0x701 {
+                    let now = self.now_ps();
+                    if let Some(st) = &mut self.stock {
+                        st.crystal_since.get_or_insert(now);
+                    }
+                }
                 if s & 0xc == 4 {
                     if let Some(st) = &mut self.stock {
                         st.timers[n].count = v;

@@ -2,7 +2,7 @@
 use crate::{Result, check, elf::Linked, paths, program, sha256};
 use std::path::{Path, PathBuf};
 
-/// The linker script of all the programs but the launcher.
+/// The linker script of all the programs.
 fn script() -> PathBuf {
     paths::sdk().join("apx/apx.ld")
 }
@@ -142,7 +142,7 @@ pub fn link(args: &[String]) -> Result {
     }
     // One object is rustc's own too, a list of names to keep. The entry point brings in all that is needed.
     let foreign = |arg: &str| arg.ends_with(".o") && std::fs::read(arg).is_ok_and(|o| o.starts_with(b"\x7fELF") && o.get(18..20) != Some(&OPENRISC));
-    // (the launcher's list of its kernel's functions is a linker script too)
+    // (the camera application's list of the kernel's functions is a linker script too)
     let (scripts, others): (Vec<_>, Vec<_>) = args.iter().filter(|a| !foreign(a)).partition(|a| a.ends_with(".ld"));
     ld.args(scripts).arg("--start-group").args(others).arg("--end-group");
     paths::succeed(&mut ld)?;

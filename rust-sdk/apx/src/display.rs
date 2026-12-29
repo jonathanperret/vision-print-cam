@@ -1,7 +1,7 @@
 //! The screen: a 320 x 240 picture of palette indices that the program draws in ([`Frame`], an embedded-graphics `DrawTarget`),
 //! a 256-colour [`Palette`], and [`Display::present`], which turns the picture into the NV21 planes the compositor takes,
 //! has the rotation engine turn them into the panel's order, and queues them for a moment without a tear. The next picture can be drawn meanwhile.
-use crate::hold::{self, Layout, Under};
+use crate::hold;
 use crate::nv21;
 use crate::time::Instant;
 use jt5295::{
@@ -254,12 +254,10 @@ impl Picture<'_> {
     }
 }
 
-/// What the POWER gauge covers in the last picture sent. The one Display uses it.
-static mut UNDER: Under = Under::new();
-/// A program that sent a picture within this time will send another with the gauge as it is by then; otherwise the last is sent again.
+/// A program that sent a picture within this time will send another, closed as far as it is by then; otherwise the last is sent again.
 const STILL_MS: u32 = 250;
 /// Between two of those.
-const GAUGE_MS: u32 = 33;
+const CLOSING_MS: u32 = 15;
 
 /// The picture the screen shows, if it is still whole in memory.
 #[derive(Clone, Copy)]
@@ -278,8 +276,8 @@ pub struct Display {
     last: Last,
     /// When the program sent it.
     sent: Instant,
-    /// When the POWER gauge was last drawn in it; `None`: it is not in it.
-    gauge: Option<Instant>,
+    /// When it was last drawn closing into the eye ([`hold`]); `None`: it is whole.
+    closing: Option<Instant>,
     ready: bool,
     cur: usize,
     /// The palette for [`nv21::convert`].
@@ -301,7 +299,7 @@ impl Display {
         let planes = unsafe { &mut *&raw mut PLANES };
         planes.y.fill(0);
         planes.vu.fill(128);
-        let mut d = Display { last: Last::None, sent: Instant::now(), gauge: None, ready, cur: 0, table: [nv21::entry(0, 128, 128); 256], stats: DisplayStats::default(), tear_free: false, te_measured: false };
+        let mut d = Display { last: Last::None, sent: Instant::now(), closing: None, ready, cur: 0, table: [nv21::entry(0, 128, 128); 256], stats: DisplayStats::default(), tear_free: false, te_measured: false };
         d.set_palette(&Palette::black());
         d
     }
@@ -502,8 +500,8 @@ impl Display {
 
     fn send_planes(&mut self) -> bool {
         // SAFETY: only the turned copy is ever being sent.
-        let planes = unsafe { &mut *&raw mut PLANES };
-        self.gauge = put_gauge(Layout::Plain, &mut planes.y, &mut planes.vu);
+        let planes = unsafe { &*&raw const PLANES };
+        let (before_closing, closing) = (self.closing, hold::shown());
         let before = core::mem::replace(&mut self.last, Last::None); // until this one is accepted
         let t1 = Instant::now();
         if lcd::state() == State::Error {
@@ -512,8 +510,9 @@ impl Display {
         self.measure_te();
         let sent = wait_idle() && {
             self.stats.wait_us = t1.us_since();
-            turn_and_send(!matches!(before, Last::Plain))
+            turn_and_send(!matches!(before, Last::Plain) || before_closing.is_some(), closing)
         };
+        self.closing = closing.map(|_| Instant::now());
         crate::remote::screen_linear(planes.y.as_ptr(), planes.vu.as_ptr(), WIDTH);
         if sent {
             self.stats.frames += 1;
@@ -654,7 +653,11 @@ impl Display {
         crate::remote::screen_writing();
         jt5295::keys::poll();
         fill(self, panel);
-        self.gauge = put_gauge(Layout::Turned, &mut panel.luma, &mut panel.chroma);
+        self.closing = hold::shown().map(|ms| {
+            keep(panel);
+            hold::draw(ms, PANEL_PITCH, &mut panel.luma, &mut panel.chroma);
+            Instant::now()
+        });
         self.last = Last::None;
         jt5295::keys::poll();
         self.stats.convert_us = t0.us_since();
@@ -697,48 +700,34 @@ impl Display {
         }
     }
 
-    /// For a program that sends no new picture while POWER is held: sends the last one again with the gauge as it is now, or without it
+        /// For a program that sends no new picture while POWER is held: sends the last one again, closed as far as it is now, or whole
     /// once POWER is up. Does not wait for the screen.
-    pub(crate) fn refresh_gauge(&mut self) {
+    pub(crate) fn refresh_closing(&mut self) {
         let ms = hold::shown();
-        let due = match (ms, self.gauge) {
+        let due = match (ms, self.closing) {
             (None, None) => false,
-            (Some(_), Some(drawn)) => drawn.ms_since() >= GAUGE_MS,
+            (Some(_), Some(drawn)) => drawn.ms_since() >= CLOSING_MS,
             _ => true,
         };
         if !due || self.sent.ms_since() < STILL_MS || lcd::state() != State::Ready {
             return;
         }
-        // SAFETY: the screen is READY, so no transfer reads the planes; Panel: see present_turned.
-        let (layout, luma, chroma): (_, &mut [u8], &mut [u8]) = unsafe {
-            match self.last {
-                Last::None | Last::TurnedRows => return,
-                Last::Plain => (Layout::Plain, &mut (*&raw mut PLANES).y, &mut (*&raw mut PLANES).vu),
-                Last::Turned => {
-                    let panel = &mut *(&raw mut PLANES).cast::<Panel>();
-                    (Layout::Turned, &mut panel.luma, &mut panel.chroma)
-                }
+        let before = core::mem::replace(&mut self.closing, ms.map(|_| Instant::now()));
+        match self.last {
+            Last::None | Last::TurnedRows => self.closing = before,
+            Last::Plain => {
+                turn_and_send(before.is_some(), ms);
             }
-        };
-        let under = unsafe { &mut *&raw mut UNDER };
-        match (ms, self.gauge) {
-            (Some(ms), drawn) => {
-                if drawn.is_none() {
-                    under.keep(layout, luma, chroma);
+            Last::Turned => {
+                // SAFETY: the screen is READY, so no transfer reads the planes; Panel: see present_turned. Every present waits for this transfer.
+                let panel = unsafe { &mut *(&raw mut PLANES).cast::<Panel>() };
+                if before.is_some() { put_back(panel) } else { keep(panel) }
+                if let Some(ms) = ms {
+                    hold::draw(ms, PANEL_PITCH, &mut panel.luma, &mut panel.chroma);
                 }
-                hold::draw(ms, layout, luma, chroma);
-                self.gauge = Some(Instant::now());
-            }
-            (None, _) => {
-                under.put_back(layout, luma, chroma);
-                self.gauge = None;
+                unsafe { lcd::send(0, 0, HEIGHT as u32, WIDTH as u32, panel.luma.as_ptr(), panel.chroma.as_ptr(), PANEL_PITCH as u32) };
             }
         }
-        match layout {
-            Layout::Plain => turn_and_send(false),
-            // SAFETY: the planes are static, and every present waits for this transfer before writing them.
-            Layout::Turned => unsafe { lcd::send(0, 0, HEIGHT as u32, WIDTH as u32, luma.as_ptr(), chroma.as_ptr(), PANEL_PITCH as u32) },
-        };
     }
 
     pub fn stats(&self) -> DisplayStats {
@@ -760,7 +749,8 @@ impl Display {
 }
 
 /// The picture in `y` and `vu` of [`PLANES`] to the screen, which must be at rest. `written`: the CPU has written where its turned copy goes.
-fn turn_and_send(written: bool) -> bool {
+/// `closing`: the turned copy is closed so far ([`hold`]), and `y` and `vu` stay whole.
+fn turn_and_send(written: bool, closing: Option<u32>) -> bool {
     let from = &raw const PLANES;
     // SAFETY: only addresses are made; the planes are static. No transfer runs, and the next is waited for before they are written.
     unsafe {
@@ -776,17 +766,34 @@ fn turn_and_send(written: bool) -> bool {
                 WIDTH as u32,
                 HEIGHT as u32,
             )
+            && {
+                if let Some(ms) = closing {
+                    let turned = &mut (*&raw mut PLANES).turned;
+                    hold::draw(ms, PANEL_PITCH, &mut turned.luma, &mut turned.chroma);
+                }
+                true
+            }
             && lcd::send_untorn(0, 0, HEIGHT as u32, WIDTH as u32, luma, chroma, PANEL_PITCH as u32)
     }
 }
 
-/// The POWER gauge over a picture about to be sent, if it is to be shown; says when, for [`Display::gauge`].
-fn put_gauge(layout: Layout, luma: &mut [u8], chroma: &mut [u8]) -> Option<Instant> {
-    let ms = hold::shown()?;
-    // SAFETY: only the one Display comes here.
-    unsafe { &mut *&raw mut UNDER }.keep(layout, luma, chroma);
-    hold::draw(ms, layout, luma, chroma);
-    Some(Instant::now())
+/// What [`PLANES`] has left beside a [`Panel`] at its start holds a picture without the bytes between its lines, exactly.
+const KEPT: usize = HEIGHT * (WIDTH + WIDTH / 2);
+const _: () = assert!(size_of::<Panel>() + KEPT <= size_of::<Planes>());
+/// The lines of `panel`, the whole of that place's.
+fn lines(panel: &mut Panel) -> impl Iterator<Item = (&mut [u8], &mut [u8])> {
+    // SAFETY: behind the panel, in the same static, whose other parts are of no use while a Panel lies over them.
+    let kept = unsafe { core::slice::from_raw_parts_mut((&raw mut PLANES).cast::<u8>().add(size_of::<Panel>()), KEPT) };
+    let shown = panel.luma.chunks_exact_mut(PANEL_PITCH).chain(panel.chroma.chunks_exact_mut(PANEL_PITCH));
+    shown.map(|line| &mut line[..HEIGHT]).zip(kept.chunks_exact_mut(HEIGHT))
+}
+/// Keeps a picture that is about to be closed.
+fn keep(panel: &mut Panel) {
+    lines(panel).for_each(|(shown, kept)| kept.copy_from_slice(shown));
+}
+/// The picture kept last, whole again.
+fn put_back(panel: &mut Panel) {
+    lines(panel).for_each(|(shown, kept)| shown.copy_from_slice(kept));
 }
 
 /// See [`Display::wait_idle`].

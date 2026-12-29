@@ -77,7 +77,7 @@ fn run(args: &[String]) -> Result<i32> {
         "pack" => program::pack_command(rest)?,
         "deflate" => deflate(file(0)?, file(1)?)?,
         "tables" => tables::tables(rest.iter().any(|a| a == "--write"))?,
-        // What Cargo and the launcher's build script call.
+        // What Cargo and the camera application's build script call.
         "link" => link::link(rest)?,
         "run-linked" => return build::run_linked(rest),
         "kernel" => kernel::build(file(0)?)?,

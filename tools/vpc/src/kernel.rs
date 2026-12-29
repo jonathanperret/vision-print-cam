@@ -1,9 +1,9 @@
-//! The launcher's kernel: a program of its own, linked first and by itself, then put in the launcher as it is (rust-sdk/launcher/README.md).
-//! rust-sdk/launcher/build.rs calls this.
+//! The kernel that starts programs: a program of its own, linked by itself, which the camera application carries as it is (rust-sdk/kernel/README.md).
+//! rust-sdk/camera-app/build.rs calls this.
 use crate::{Result, check, elf::Linked, paths};
 use std::path::Path;
 
-/// What the menu calls.
+/// What the camera application calls.
 const CALLS: [&str; 10] = [
     "kernel_mount",
     "kernel_open_folder",
@@ -17,14 +17,14 @@ const CALLS: [&str; 10] = [
     "kernel_card_off",
 ];
 
-/// Writes in `out`: kernel.o, its contents in a section .kernel, and kernel-names.ld, the addresses of its functions.
+/// Writes in `out`: kernel.bin, loader.bin and kernel-names.ld, the addresses of its functions.
 pub fn build(out: &Path) -> Result {
-    let folder = paths::sdk().join("launcher/kernel");
+    let folder = paths::sdk().join("kernel");
     let target = paths::sdk().join("target/kernel");
     // With the instructions that hold a small number, which the stock firmware uses throughout: a tenth less code.
     let flags = format!("target.{}.rustflags=[\"-Cllvm-args=-msfimm\",\"-Cllvm-args=-mshftimm\"]", paths::TARGET);
     paths::succeed(paths::cargo(&folder).args(["build", "--config", "profile.dev.opt-level=\"s\"", "--config", &flags, "--target-dir"]).arg(&target))?;
-    let library = target.join(paths::TARGET).join("debug/liblauncher_kernel.a");
+    let library = target.join(paths::TARGET).join("debug/libprogram_kernel.a");
 
     let linked = out.join("kernel-linked.elf");
     let mut ld = paths::binutil("ld")?;
@@ -33,7 +33,7 @@ pub fn build(out: &Path) -> Result {
     paths::succeed(ld.arg("-o").arg(&linked).arg(&library))?;
 
     let kernel = Linked::read(paths::read(&linked)?)?;
-    check::linked(&kernel, false).map_err(|why| format!("the launcher's kernel: {why}"))?;
+    check::linked(&kernel, false).map_err(|why| format!("the kernel: {why}"))?;
     let code = paths::binutil("objdump")?.args(["-d", "--no-show-raw-insn"]).arg(&linked).output().map_err(|e| e.to_string())?;
     check::kernel(&kernel, &String::from_utf8_lossy(&code.stdout))?;
 
@@ -47,8 +47,6 @@ pub fn build(out: &Path) -> Result {
         image.extend(kernel.data(s));
     }
     paths::write(&out.join("kernel.bin"), &image)?;
-    paths::write(&out.join("kernel.s"), format!(".nodelay\n.section .kernel,\"ax\"\n.incbin \"{}\"\n", out.join("kernel.bin").display()).as_bytes())?;
-    paths::succeed(paths::binutil("as")?.arg("-EL").arg("-o").arg(out.join("kernel.o")).arg(out.join("kernel.s")))?;
 
     let ours = |name: &str| matches!(name, "__kernel_start" | "__kernel_end" | "__loader_start") || name.strip_prefix("kernel_").is_some_and(|n| n.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'));
     let names: String = kernel.symbols.iter().filter(|s| !s.undefined && ours(&s.name)).map(|s| format!("{} = {:#010x};\n", s.name, s.address)).collect();

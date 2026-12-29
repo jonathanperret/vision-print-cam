@@ -18,7 +18,7 @@ int platform_faster(void);
 void platform_service(void);
 /* `f` is called by every platform_service(), also by those inside platform_screen_send(). It must not call platform_service() itself. */
 void platform_on_service(void (*f)(void));
-/* The end: back to the card launcher if it started the program, or else the camera turns off. The screen goes dark at once; waits until POWER
+/* The end: back to the camera application if it started the program, or else the camera turns off. The screen goes dark at once; waits until POWER
  * is let go. */
 void platform_exit(void) __attribute__((noreturn));
 /* 16 characters: a checksum of the program. */

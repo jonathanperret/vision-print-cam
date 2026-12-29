@@ -1,4 +1,4 @@
-//! PRINT prints a small page: a line of text and the greys the paper can show, 2.5 mm of it. POWER held two seconds ends the program.
+//! PRINT prints a small page: a line of text and the greys the paper can show, 2.5 mm of it. POWER held one second ends the program.
 //! Features of `apx`: `printer`.
 #![no_std]
 #![no_main]

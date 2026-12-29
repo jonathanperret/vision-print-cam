@@ -2,11 +2,12 @@
 //! checks it and enters it. It never writes the flash.
 //!
 //! How it gets here (tools/flash_image.py): the BootROM loads the 113 KB of the flash from 0x2200 on to 0x02000000, which were the start of the
-//! stock application and now hold this program, and the stock bootstrap enters 0x02000418, where a jump leads to the first instructions here.
-//! They copy the rest to 0x02380000 and enter it.
+//! stock application and now hold this program, and the stock bootstrap enters 0x02000418, where a jump leads to the chooser (chooser.rs).
+//! That copies this program to 0x02380000 and enters it.
 //!
 //! What happens then depends on how the camera was started:
-//!   POWER held       the eye opens and a ring fills while the key stays down; let go before the ring is full, the camera goes back to sleep
+//!   POWER held       the eye opens. Let go before this program looks, a tap: the camera goes off again and has shown nothing
+//!   a restart        the eye opens too: so it does for POWER when the camera only looked off, for the computer on its cable
 //!   the cable        the eye opens by itself. BACK held: the BootROM's USB loader, for a program that does not start
 //!   a reset          likewise
 //!   the alarm        nothing is shown, the program starts as soon as it is there
@@ -16,13 +17,15 @@
 #![feature(asm_experimental_arch)]
 #![forbid(unsafe_op_in_unsafe_fn)]
 
+mod chooser;
 mod load;
 
 use jt5295::{
+    audio::{self, speaker},
     battery, cold, console, end,
     global::Global,
     keys::{self, Key},
-    lcd, pmic, println, rt, service, spr, time,
+    lcd, pmic, println, rt, saved, service, spr, time,
 };
 use load::Loading;
 
@@ -32,7 +35,7 @@ use load::Loading;
 #[cfg(feature = "from-ram")]
 core::arch::global_asm!(
     ".nodelay",
-    ".section .prologue, \"ax\"",
+    ".section .rehearsal, \"ax\"",
     "l.andi r5, r1, 0xff00",
     "l.ori r6, r0, 0x1e6c",
     "l.addi r8, r0, 64",
@@ -48,64 +51,11 @@ core::arch::global_asm!(
     "l.sw 0x1e6c(r0), r7",
     "l.movhi r1, 0x023f",
     "l.ori r1, r1, 0xfffc",
-);
-
-// The first instructions: they copy the rest to where it is linked, from the two places where the BootROM has put it (flashboot.ld), and enter it.
-// No stack. The data cache is written back as in jt5295's `_start`, which does the rest.
-core::arch::global_asm!(
-    ".nodelay",
-    ".section .prologue, \"ax\"",
-    "l.movhi r4, hi(__first)",
-    "l.ori r4, r4, lo(__first)",
-    "l.movhi r8, hi(__first_end)",
-    "l.ori r8, r8, lo(__first_end)",
-    "l.movhi r5, hi(__blob)",
-    "l.ori r5, r5, lo(__blob)",
-    "l.movhi r6, hi(__blob_end)",
-    "l.ori r6, r6, lo(__blob_end)",
-    "1: l.lwz r7, 0(r4)",
-    "l.sw 0(r5), r7",
-    "l.addi r4, r4, 4",
-    "l.addi r5, r5, 4",
-    "l.sfeq r5, r6",
-    "l.bf 4f",
-    "l.nop",
-    "l.sfne r4, r8",
-    "l.bf 1b",
-    "l.nop",
-    "l.movhi r4, hi(__second)",
-    "l.ori r4, r4, lo(__second)",
-    "l.j 1b",
-    "l.nop",
-    "4: l.ori r3, r0, 0x1800",
-    "l.mfspr r4, r3, 0",
-    "l.andi r4, r4, 1",
-    "l.sfeqi r4, 0",
-    "l.bf 3f",
-    "l.nop",
-    "l.movhi r5, 0x0200",
-    "l.movhi r6, 0x0240",
-    "l.addi r8, r0, 255",
-    "2: l.mtspr r0, r8, 0x181c",
-    "l.mtspr r0, r5, 0x180c",
-    "l.mtspr r0, r8, 0x181c",
-    "l.mtspr r0, r5, 0x1814",
-    "l.addi r5, r5, 4096",
-    "l.sfne r5, r6",
-    "l.bf 2b",
-    "l.nop",
-    // the instruction cache off and emptied: what was just copied is code
-    "3: l.ori r3, r0, 0x2000",
-    "l.mfspr r4, r3, 0",
-    "l.andi r4, r4, 0xfffe",
-    "l.mtspr r3, r4, 0",
-    "l.mtspr r3, r0, 8",
-    "l.nop",
-    "l.nop",
-    "l.movhi r3, hi(_start)",
-    "l.ori r3, r3, lo(_start)",
+    "l.movhi r3, 0x0201", // where the jump at the stock entry leads
+    "l.ori r3, r3, 0x0418",
     "l.jr r3",
     "l.nop",
+    ".text",
 );
 
 // The way out of this program, to the program (r3 = entry, r4 = stack, r5 and r6 = what r7 and r8 get): all of the RAM
@@ -167,12 +117,8 @@ fn loader() -> ! {
     loop {}
 }
 
-/// How long POWER is held, from the start of this program; it has been down for a moment by then.
-const HOLD: u32 = time::ms(1000);
-/// Without a finger on POWER the eye opens in this time.
+/// The eye opens in this time, about what the program takes to come.
 const WAKE: u32 = time::ms(350);
-const JUMP: u32 = time::ms(160);
-const SLEEP: u32 = time::ms(300);
 
 /// Which key is down: three readings alike, 5 ms apart, since the ladder passes other keys' values while it changes.
 #[derive(Clone, Copy)]
@@ -181,12 +127,10 @@ struct Finger {
     last: Option<Key>,
     times: u32,
     down: Option<Key>,
-    /// POWER has been let go since the start.
-    let_go: bool,
     /// BACK has been seen.
     back: bool,
 }
-static FINGER: Global<Finger> = Global::new(Finger { next: 0, last: None, times: 0, down: None, let_go: false, back: false });
+static FINGER: Global<Finger> = Global::new(Finger { next: 0, last: None, times: 0, down: None, back: false });
 
 fn feel() {
     let now = time::ticks();
@@ -200,7 +144,6 @@ fn feel() {
         f.last = key;
         if f.times >= 3 {
             f.down = key;
-            f.let_go |= key != Some(Key::Power);
             f.back |= key == Some(Key::Back);
         }
     })
@@ -211,13 +154,14 @@ fn wait(ms: u32) {
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum Start {
-    /// A finger is on POWER.
+    /// A finger is on POWER, or on SHUTTER.
     Held,
     /// It was, and is gone already.
     Touched,
     /// The cable.
     Alone,
-    /// The camera was on: a reset, such as a program's end can be, with POWER perhaps still held. No face.
+    /// The camera was on: a reset, such as a program's end can be, with POWER perhaps still held, or POWER pressed when it only looked off
+    /// with a computer on the cable (`apx`'s standby.rs).
     Again,
     Alarm,
 }
@@ -234,7 +178,8 @@ fn how() -> Start {
     let ram = cfg!(feature = "from-ram");
     if !ram && !cold::switched_on() {
         Start::Again
-    } else if FINGER.with(|f| f.down) == Some(Key::Power) {
+    } else if matches!(FINGER.with(|f| f.down), Some(Key::Power | Key::Shutter)) {
+        // (SHUTTER: POWER, which hides it, has been let go first; the camera application opens on its Photo page)
         Start::Held
     } else if cold::alarm_at_start() && alarm_set() {
         // the chip's bit alone does not tell: it has been found set with no alarm (on the camera, started from the RAM)
@@ -270,15 +215,12 @@ struct Face {
     /// The face is drawn, and which of the two pictures have it in its usual size.
     ready: bool,
     usual: [bool; 2],
-    /// The time that drawing the last picture took.
-    drawing: u32,
 }
 impl Face {
     fn show(&mut self, look: &splash::Look) {
         const ORDER: splash::Order = splash::Order::Panel;
         // SAFETY: the picture before this one may still be on its way to the screen; this is the other.
         let [one, two, face] = unsafe { &mut (*&raw mut PICTURES).0 };
-        let start = time::ticks();
         if !self.ready {
             splash::draw_face(face, ORDER, 256);
             one.copy_from_slice(face);
@@ -292,7 +234,6 @@ impl Face {
             splash::draw(px, ORDER, look);
         }
         self.usual[self.next] = look.size == 256;
-        self.drawing = time::ticks().wrapping_sub(start);
         while lcd::state() == lcd::State::Busy {
             service::poll();
         }
@@ -306,9 +247,8 @@ impl Face {
         }
         self.next ^= 1;
     }
-    /// `look` of 0 to 256 in `ticks`. False, at once, when `on` says so.
-    fn play(&mut self, ticks: u32, look: impl Fn(i32) -> splash::Look, on: impl Fn() -> bool) -> bool {
-        let start = time::ticks();
+    /// `look` of 0 to 256 in `ticks` from `start` on. False, at once, when `on` says so.
+    fn play(&mut self, start: u32, ticks: u32, look: impl Fn(i32) -> splash::Look, on: impl Fn() -> bool) -> bool {
         loop {
             if !on() {
                 return false;
@@ -320,6 +260,19 @@ impl Face {
             }
         }
     }
+}
+
+/// The sound of the start, at `volume` percent: played by the DMA alone, on into the program's start.
+fn chime(volume: u32) {
+    // SAFETY: that place is for this; nothing plays yet.
+    let samples = unsafe { &mut *(audio::LEFT_SAMPLES as *mut [i16; splash::chime::SAMPLES]) };
+    splash::chime::render(samples);
+    speaker::set_volume(volume);
+    // SAFETY: nobody else uses it, in this program or at the start of the next.
+    if let Err(e) = unsafe { speaker::play(samples, splash::chime::RATE) } {
+        println!("FLASHBOOT: no sound: {e:?}");
+    }
+    println!("FLASHBOOT: sound, volume {volume}, ticks {}", time::ticks());
 }
 
 /// Off again, as if nothing had happened.
@@ -334,13 +287,16 @@ fn off() -> ! {
 pub extern "C" fn main() -> i32 {
     // jt5295's start has switched the supplies on already, before anything else, and noted whether the clock's alarm was pending, which that
     // clears: the program is told in r8, the PMIC's control word with that bit as it was.
-    let power = spr::read(0x88e0) & !(2 | rt::SCREEN_LIT) | if cold::alarm_at_start() { 2 } else { 0 };
+    let power = spr::read(0x88e0) & !(2 | rt::SCREEN_LIT | rt::SOUNDS | rt::PERIOD_MOST << rt::PERIOD_AT) | if cold::alarm_at_start() { 2 } else { 0 };
     let supplies = pmic::enable_supplies();
     console::init();
     if cfg!(feature = "from-ram") {
         println!("FLASHBOOT: rehearsal, the program is read from the RAM");
     }
     println!("FLASHBOOT: supplies {}, ticks {}", if supplies.is_some() { "on" } else { "NOT answering" }, time::ticks());
+    let timer = rt::timer_at_entry();
+    println!("FLASHBOOT: timer 0 at the entry: control {:x}, count {}", timer[0], timer[1]);
+    let volume = saved::Record::read().and_then(|r| r.volume());
     // From here on the program comes in and the keys are watched during every wait.
     Loading::start();
     service::on_poll(load::step);
@@ -350,32 +306,20 @@ pub extern "C" fn main() -> i32 {
     if start == Start::Touched {
         off()
     }
-    let mut face = Face { next: 0, shown: 0, ready: false, usual: [true; 2], drawing: 0 };
-    let lit = !matches!(start, Start::Alarm | Start::Again) && lcd::start_quickly();
-    let (held, let_go, back) = (start == Start::Held, || FINGER.with(|f| f.let_go), || FINGER.with(|f| f.back));
+    let mut face = Face { next: 0, shown: 0, ready: false, usual: [true; 2] };
+    let lit = start != Start::Alarm && lcd::start_quickly();
+    let back = || FINGER.with(|f| f.back);
     if lit {
         println!("FLASHBOOT: screen, ticks {}", time::ticks());
-        // the ring starts empty with the first picture and is full when the key has been down long enough
-        let ticks = if held { HOLD.saturating_sub(time::ticks()).max(WAKE) } else { WAKE };
-        let reached = core::cell::Cell::new(0);
-        let look = |t| {
-            reached.set(t);
-            splash::Look { ring: held.then_some(t), ..splash::waking(t) }
-        };
-        if !face.play(ticks, look, || if held { !let_go() } else { !back() }) && held {
-            let from = reached.get();
-            face.play(SLEEP, |t| splash::waking(from * (256 - t) >> 8), || true);
-            off()
+        let start = time::ticks();
+        face.show(&splash::Look { ring: None, ..splash::waking(0) });
+        // without settings in the flash the program plays it, once it has read the card
+        if let Some(volume) = volume.filter(|&v| v != 0) {
+            chime(volume);
         }
-    } else if held {
-        while time::ticks() < HOLD {
-            wait(1);
-            if let_go() {
-                off()
-            }
-        }
+        face.play(start, WAKE, |t| splash::Look { ring: None, ..splash::waking(t) }, || !back());
     }
-    println!("FLASHBOOT: awake, {} pictures, {} ticks to draw one, ticks {}", face.shown, face.drawing, time::ticks());
+    println!("FLASHBOOT: awake, {} pictures, ticks {}", face.shown, time::ticks());
     while !Loading::over() && !back() {
         wait(1);
     }
@@ -386,7 +330,6 @@ pub extern "C" fn main() -> i32 {
     match Loading::result() {
         Ok(entry) => {
             if lit {
-                face.play(JUMP, if held { splash::jump } else { |_| splash::AWAKE }, || true);
                 // the last picture has to be whole on the screen
                 while lcd::state() == lcd::State::Busy {
                     service::poll();
@@ -396,13 +339,20 @@ pub extern "C" fn main() -> i32 {
             // the sensors' supply has had its time when the program starts, however quickly it was loaded
             cold::sensors_ready();
             println!("FLASHBOOT: to the program, entry {entry:08x}, ticks {}", time::ticks());
-            let lit = lit && lcd::state() == lcd::State::Ready;
+            let shown = if lit && lcd::state() == lcd::State::Ready {
+                let period = lcd::te_info().period_ticks;
+                rt::SCREEN_LIT | if period <= rt::PERIOD_MOST { period << rt::PERIOD_AT } else { 0 }
+            } else {
+                0
+            } | if audio::leave_playing() { rt::SOUNDS } else { 0 };
+            // SAFETY: a place kept for this, before the sound's samples.
+            unsafe { (audio::LEFT_TIMER as *mut [u32; 2]).write(timer) };
             // The UART, the flash's pins, the ADC, the exception slots, the watchdog, as they were.
             end::stop_at_once();
             jt5295::watchdog::stop();
             // SAFETY: loaded and checked just now. r7 = 'SPIB': from the flash. r8: the PMIC's control word as it was before anything
-            // here wrote to it, and whether the face is on the screen.
-            unsafe { enter(entry, rt::loader_stack(), rt::FROM_FLASH, power | if lit { rt::SCREEN_LIT } else { 0 }) }
+            // here wrote to it, whether the face is on the screen, and the panel's period.
+            unsafe { enter(entry, rt::loader_stack(), rt::FROM_FLASH, power | shown) }
         }
         Err(why) => {
             println!("FLASHBOOT: {why}");

@@ -7,6 +7,8 @@ For a session that launches, tests or installs on the camera. Kept like [AGENTS.
 - **Nothing is written to the camera's flash without the owner's explicit go-ahead**, each time. What is there now: "Installed in the flash" below.
   A RAM launch disappears at power-off; a flash write does not.
   The stock firmware itself does write its settings sector, `0x1f8000`.
+  **Our camera application writes too** (owner's decision: settings and calibration belong in the flash), in a camera with our starter: `0x1fa000..0x1fc000` only, when a setting changes, also when it was
+  started from the RAM, and at its first start from the flash.
 - **Launching on the camera** (`cargo vpc launch`) and unmounting its card first: no need to ask while the owner's broker (`cargo vpc broker`) is
   running (owner). If it is not running, ask. This covers RAM launches only, never a flash write.
 - **One session at a time has the camera.** Before any USB contact with it, its card's disk included, take your turn with `tools/camqueue/camqueue.py`, and give it back after;
@@ -51,19 +53,19 @@ Two 211646 (both with flash chip `5e4015`) start `rust-sdk/camera-app` by themse
 
 | | The camera at hand | The one given away |
 |---|---|---|
-| Layout (`re/flash-replacement.md`) | 2 | 1 |
-| Application's build | `66b639891b2f18e4` | `23bc932089652388` |
-| Starter, in `rust-sdk/flashboot/installed` | `flashboot-layout2.elf` | `flashboot.elf` |
+| Layout (`re/flash-replacement.md`) | 3 | 1 |
+| Application's build | `df753bc97cbf31d8` | `23bc932089652388` |
+| Starter, in `rust-sdk/flashboot/installed` | `flashboot-layout3.elf` | `flashboot.elf` |
 | BACK held while the cable goes in | the BootROM's USB loader (camera) | very likely fails (`re/cold-start.md`: the loader's stack) |
 | M held at power-on | nothing: there is no way to the stock firmware | the stock firmware, if POWER is let go early (camera) |
 | `cargo vpc launch` from the application | works (camera) | does not reach the loader |
 
-- At hand, all seen on the camera: POWER held shows the face and the ring, then the menu opens out of its eye; a short tap shows nothing and it stays off; the cable alone shows
-  the face without a ring, then the menu.
+- At hand, all seen on the camera: POWER held shows the face, then the menu opens out of its eye; a short tap shows nothing and it stays off; the cable alone shows
+  the same.
 - **When a program hangs or the application does not start**: unplug, hold BACK, plug in; the screen stays black and the loader (`BLDR v1.00`) waits for `cargo vpc launch`.
 - The installer is started from the application's own list (`APPS/installer.elf`, USB cable in) or over USB. It, the restorer (**emulator only**), the starter and the notes: `rust-sdk/flashwrite`,
-  `rust-sdk/flashboot`, `re/flash-replacement.md`. **An update for the camera at hand is made with the starter it has**: `flash_image.py --starter rust-sdk/flashboot/installed/flashboot-layout2.elf`;
-  the installer refuses another one, and cannot replace it yet.
+  `rust-sdk/flashboot`, `re/flash-replacement.md`. It writes layout 3, over the 2 too (camera), and replaces
+  the starter with it. The starter it finds must be one it knows: any in layout 3, or the one that the camera at hand had in layout 2.
 - The BootROM does not start from the card while the flash is valid (tried on the camera, by a restart and by a power-on).
 
 ## Not done

@@ -16,10 +16,10 @@ const RUNS = [
     { name: "Rust example", file: "rust-sdk/example/build/hello.elf", keys: "3:SHUTTER:0.3", steps: [
         { at: 2.9, says: "HELLO-RUST: idle", lit: 20000, what: "runs and draws its picture" },
         { at: 5, says: "RUST PANIC: panicked at", lit: 0, what: "SHUTTER makes it panic (message on the console, panic screen)" }] },
-    { name: "Launcher, with a card", file: "rust-sdk/launcher/build/launcher.elf", keys: "4:SHUTTER:0.3",
+    { name: "Camera application, with a card", file: "rust-sdk/camera-app/build/camera.elf", keys: "3:DOWN:0.1 3.4:DOWN:0.1 3.8:DOWN:0.1 4.3:SHUTTER:0.2 6:SHUTTER:0.3",
         card: { "APPS/demo.elf": "rust-sdk/demo/build/demo.elf", "APPS/hello.elf": "rust-sdk/example/build/hello.elf" }, steps: [
-        { at: 3.9, says: "launcher: card Ok(()), 2 programs", lit: 5000, what: "lists the two programs of its card" },
-        { at: 9, says: "VPC-DEMO: MENU", lit: 20000, what: "SHUTTER starts the first of them" }] },
+        { at: 5.9, says: "camera: 2 applications", lit: 5000, what: "lists the two programs of its card" },
+        { at: 11, says: "VPC-DEMO: MENU", lit: 20000, what: "SHUTTER starts the first of them" }] },
     { name: "DOOM", file: "doom/image/build/doom.elf", keys: "4:SHUTTER:0.2 5:SHUTTER:0.2 6:SHUTTER:0.2 7:SHUTTER:0.2",
         card: { "APPS/doom1.wad": "doom/image/build/doom1.wad" }, steps: [
         { at: 3.9, says: "bytes always loaded", lit: 20000, what: "reads its data from the card and shows the title" },

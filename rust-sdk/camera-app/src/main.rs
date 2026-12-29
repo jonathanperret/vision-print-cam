@@ -11,7 +11,7 @@
 //!              A computer can ask for this page (tools/camput.py); the card then comes back by itself after 90 s without traffic
 //!   Webcam     (likewise) M the other lens, UP, DOWN zoom; BACK, or unplugging, ends it. It opens by itself on any page, but not while
 //!              filming, printing or ringing, when a program on the computer opens the camera, and goes back there when that is over
-//!   anywhere   POWER held 2 s (a gauge fills up): back to the card launcher if it started the program, else off (in a program started from
+//!   anywhere   POWER held 1 s (the picture closes into the eye of a face): back to the camera application if it started the program, else off (in a program started from
 //!              Applications, POWER held comes back here)
 #![no_std]
 #![no_main]
@@ -29,6 +29,11 @@ mod lang;
 mod order;
 mod photo;
 mod playback;
+/// For flashwrite's spi.rs (saved.rs): what may be changed.
+#[allow(dead_code)]
+#[path = "../../flashwrite/src/guard.rs"]
+mod guard;
+mod saved;
 mod settings;
 mod setup;
 mod store;
@@ -46,7 +51,7 @@ use apx::{
     livedisk,
     println,
     usblink::{self, Handover},
-    sound::{self, Tone, Wave},
+    sound::{self, Note, Tone, Wave, note},
     time::Instant,
 };
 use photo::Photography;
@@ -98,6 +103,8 @@ struct App {
     stale: bool,
     /// The starter's face is still on the screen: the menu opens out of its eye.
     opening: bool,
+    /// The kernel has brought us back from a program, whose last picture is still on the screen: the menu opens out of the eye then too.
+    back: bool,
     /// UP or DOWN held.
     repeat: Repeat,
     /// Since when M is down on the Photo page: released, it changes the lens; held, it switches HDR.
@@ -125,6 +132,17 @@ fn step(next: &str) {
 const CALL_OFF_MS: u32 = 1000;
 const COMPUTER_MS: u32 = 700;
 
+/// When the camera is switched on, as the menu opens out of the eye.
+/// The starter plays it earlier if it finds the settings in the flash.
+const CHIME: &[Note] = &{
+    let (from, mut notes, mut i) = (splash::chime::NOTES, [note(0, 0); 4], 0);
+    while i < notes.len() {
+        notes[i] = note(from[i].0, from[i].1);
+        i += 1;
+    }
+    notes
+};
+
 /// M held this long on the Photo page switches HDR.
 const HDR_HOLD_MS: u32 = 700;
 
@@ -143,6 +161,9 @@ impl App {
         let opening = jt5295::rt::starter_shows();
         if origin.shown || opening {
             jt5295::lcd::already_up();
+        }
+        if let Some(period) = jt5295::rt::starter_period().filter(|_| opening) {
+            jt5295::lcd::period_known(period);
         }
         let board = Board::init();
         let photography = Photography::new();
@@ -169,6 +190,7 @@ impl App {
             other: 0,
             stale: true,
             opening,
+            back: origin.shown,
             repeat: Repeat::new(),
             lens_key: None,
             used: Instant::now(),
@@ -183,6 +205,9 @@ impl App {
         // (each step said and sent before it is tried: a computer following the log then has the last one of a start that fails)
         step("the card");
         app.look_for_card();
+        if let Some(kept) = app.store.settings() {
+            app.settings = kept;
+        }
         app.apply_volume();
         app.clock.start(&app.settings, jt5295::cold::alarm_at_start());
         app
@@ -602,6 +627,26 @@ impl App {
         }
     }
 
+    /// The camera has just been switched on with SHUTTER held, POWER let go before: while it is down it hides every other key. (Let go only once the menu is
+    /// there, SHUTTER counts as pressed on the menu, whose first tile is the Photo page.)
+    fn shutter_held(&self) -> bool {
+        self.opening && (0..3).all(|_| {
+            jt5295::time::delay_ms(1);
+            jt5295::keys::read_ladder().and_then(Key::from_ladder) == Some(Key::Shutter)
+        })
+    }
+    fn straight_to_photo(&mut self) {
+        println!("camera: SHUTTER is held: the Photo page");
+        self.opening = false;
+        self.go(Page::Photo);
+        // it has done its work: not a photo
+        let start = Instant::now();
+        while !self.board.keys.held(Key::Shutter) && start.ms_since() < 60 {
+            apx::service();
+        }
+        while self.board.keys.next_event().is_some() {}
+    }
+
     /// Whether PRINT is held within the next second.
     fn called_off(&mut self) -> bool {
         let start = Instant::now();
@@ -620,7 +665,7 @@ impl App {
         }
     }
 
-    /// Turns the camera off; on a POWER key, back to the card launcher if that started the program.
+    /// Turns the camera off; on a POWER key, back to the camera application if that started the program.
     fn off(&mut self, asked: bool) -> ! {
         if self.disk.is_some() {
             self.leave_disk();
@@ -807,8 +852,17 @@ impl App {
                     (None, Page::Computer) => self.draw_computer(),
                     _ => self.setup.draw(&mut self.board.frame, &self.settings),
                 }
-                if core::mem::take(&mut self.opening) && self.page == Page::Menu && self.disk.is_none() {
+                let (opening, back) = (core::mem::take(&mut self.opening), core::mem::take(&mut self.back));
+                let menu = self.page == Page::Menu && self.disk.is_none();
+                if back && menu {
                     self.open_eye();
+                } else if opening && menu {
+                    // (at the volume of the settings, which are read by now; the speaker plays by itself while the eye opens)
+                    if !jt5295::rt::starter_sounds() {
+                        sound::melody(0, CHIME, Wave::Triangle, 200);
+                    }
+                    self.open_eye();
+                    self.store.move_in(self.settings);
                 }
                 self.stale = !self.board.display.present(&self.board.frame);
             }
@@ -819,7 +873,7 @@ impl App {
     fn open_eye(&mut self) {
         const TICKS: u32 = apx::time::TICK_HZ * 35 / 100;
         // to the corner farthest from the eye
-        const WHOLE: i32 = 206;
+        const WHOLE: i32 = splash::FARTHEST;
         let mut face: alloc::boxed::Box<splash::Pixels> = alloc::vec![0; splash::WIDTH * splash::HEIGHT].try_into().unwrap();
         splash::draw(&mut face, splash::Order::Rows, &splash::AWAKE);
         let display = &mut self.board.display;
@@ -842,9 +896,18 @@ impl App {
 pub extern "C" fn main() -> ! {
     let mut app = App::new();
     println!("camera: build {}, printing {}", apx::BUILD_ID, if app.settings.print { "on" } else { "off" });
+    if jt5295::rt::starter_shows() {
+        // SAFETY: written by the starter just before it entered this program, whose heap has not come there.
+        let [control, count] = unsafe { (jt5295::audio::LEFT_TIMER as *const [u32; 2]).read_volatile() };
+        println!("camera: the starter found timer 0 at {count} (control {control:x}): {} ms", (count * 1000) >> 15);
+    }
     // Before the disk: the camera goes off the bus and comes back as one, and a computer needs about a second to see it again. The debug link
     // has been there since the start.
-    app.autostart();
+    if app.shutter_held() {
+        app.straight_to_photo();
+    } else {
+        app.autostart();
+    }
     app.open_to_computer();
     loop {
         app.step();

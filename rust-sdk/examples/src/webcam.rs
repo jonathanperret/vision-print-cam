@@ -1,5 +1,5 @@
 //! The camera as a computer's webcam, with its microphone. The screen shows the picture too, with a red dot while the computer takes it.
-//! M changes lens; POWER held two seconds ends the program. Features of `apx`: `webcam`, `jpeg`, `mic`.
+//! M changes lens; POWER held one second ends the program. Features of `apx`: `webcam`, `jpeg`, `mic`.
 #![no_std]
 #![no_main]
 use apx::{

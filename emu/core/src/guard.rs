@@ -83,9 +83,9 @@ impl<H: Host> Emu<H> {
             self.refuse("PB6 (print head supply) on for more than 20 s");
         }
     }
-    /// Before a flash erase or program takes effect. True: refused.
+    /// Before a flash erase or program takes effect. True: refused. The camera application's settings are let through (rust-sdk/jt5295/src/saved.rs).
     pub(crate) fn guard_flash(&mut self) -> bool {
-        if !self.guard.on || self.guard.flash_writes || self.stock.is_some() && !self.guard.judge_boot {
+        if (0x1f_a000..0x1f_c000).contains(&self.flash_address) || !self.guard.on || self.guard.flash_writes || self.stock.is_some() && !self.guard.judge_boot {
             return false;
         }
         if self.stop_reason == RUNNING {

@@ -32,14 +32,14 @@ The back end, libgccjit, calls its GCC driver by name, and the driver looks for 
 invoking gcc driver" means that `gcc-install/bin` is not on the PATH; a complaint of the computer's own compiler about an option, that the assembler is not there.
 
 What is checked at each link: no undefined name, and the two clock changes whole in a line of the instruction
-cache with the instructions tried on the camera. The launcher's kernel has [its own checks](src/check.rs).
+cache with the instructions tried on the camera. The kernel has [its own checks](src/check.rs).
 
 A program can have two more files in its folder, for its speed: `code-inside.ld`, the functions it runs from on-chip RAM, and `code-order.ld`, the
 order of the others in memory. [order.sh](../../rust-sdk/order.sh) makes them; with an order, the CPU's multiply and divide are also put in the
 place of the calls to them. [drive](../../rust-sdk/drive/README.md) says what each step gives.
 
-The format of a program is described in [program.rs](src/program.rs). `thumbnail.png` (96 x 72) in the program's folder becomes its picture in
-the launcher. The build ID is a checksum of the program itself: the same sources and compiler give the same one in the same folder. Another folder may put a few things in another order, and so change it.
+The format of a program is described in [program.rs](src/program.rs). `thumbnail.png` (96 x 72) in the program's folder becomes its picture on
+the camera application's Applications page. The build ID is a checksum of the program itself: the same sources and compiler give the same one in the same folder. Another folder may put a few things in another order, and so change it.
 
 `rust-sdk/` builds for the camera, so tests for this computer are started from the repository's folder.
 

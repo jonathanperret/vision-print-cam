@@ -20,7 +20,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TARGET = ROOT / 'rust-sdk/target'
 LIST = TARGET / 'made-from.txt'
 # Cargo does not see a change of these: vpc is around the compiler and is the linker
-COMPILER = re.compile(r'tools/vpc/(Cargo\.|src/)|rust-sdk/(launcher/kernel/src/elf\.rs|rust-toolchain\.toml|or1k-appotech-none\.json|\.cargo/)')
+COMPILER = re.compile(r'tools/vpc/(Cargo\.|src/)|rust-sdk/(kernel/src/elf\.rs|rust-toolchain\.toml|or1k-appotech-none\.json|\.cargo/)')
 SOURCES = re.compile(r'(rust-sdk|doom)/(?!.*\.(md|sh|py)$)|tools/flash_image\.py$|dumps/stock-flash\.bin$')
 MOST = 800 << 20        # Cargo never removes what is out of date: over this many bytes nothing is kept, and the next build starts from nothing
 OLD = 1577836800        # 2020

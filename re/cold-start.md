@@ -67,7 +67,7 @@ restart from the flash; the loader never answered. From RAM the same hand-over w
 
 ## Switched on by the clock's alarm
 
-The alarm of the power chip's clock turns the camera on (seen on the camera, `rust-sdk/waketimer` on the branch `check/wake-timer`). No finger is on
+The alarm of the power chip's clock turns the camera on (seen on the camera, `rust-sdk/waketimer` at the tag `waketimer`). No finger is on
 POWER then, and the stock firmware secures the supplies as its very first act, 0.1 ms after it is entered. Ours did it after 72 ms (stack painted and
 variables cleared with the caches off); it is now the first thing `rt_start` does, 0.04 ms after the entry. How long the camera would wait is not known.
 

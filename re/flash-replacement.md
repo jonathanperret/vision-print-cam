@@ -5,7 +5,7 @@
 
 ## Where it stands
 
-**The code in the repository makes layout 2, below, which the camera at hand has since 2026-12-26**; the one given away has layout 1, which the rest of this page describes.
+**The code in the repository makes layout 3, below, which has only been run in the emulator.** The camera at hand has layout 2 since 2026-12-26; the one given away has layout 1, which the rest of this page describes.
 
 **Two cameras start our application from their flash**, each written on the owner's yes. First in layout 1 (`jump`, below): `23bc932089652388` on
 2026-12-24 and 25 (the first camera, given away, still has it), and on the one at hand `4441dd8260715fb6` since the evening of 2026-12-25, by an update (before it `532abc7204576650`, by another).
@@ -65,12 +65,14 @@ Dorra's own starter did start from the flash on another 211646.
   lies over code that the stock firmware runs.
 - **The starter** reads the program at 18 MHz while the screen starts, and once more at 6 MHz if the checksum is wrong. 18 MHz has been tried on
   the camera with chip `5e4015` only; blocks of 32 KB as the starter asks for, 20 readings of 327 KB without a wrong byte.
-- **How it starts** (`flashboot/src/main.rs`, `Start`): POWER held: the face, and a ring that is full one second after power-on; let go before, the eye closes and
-  the camera goes off. The cable: the face, no ring; **BACK held then leads to the USB loader**. The clock's alarm (the chip's bit, and an alarm that is set), or a restart of a camera that was on: no face, and no wait for POWER.
+- **How it starts** (`flashboot/src/main.rs`, `Start`): POWER still held when it looks: the face, and the camera is on; let go before, it goes off
+  and has shown nothing. The cable: the face too; **BACK held then leads to the USB loader**. The clock's alarm (the chip's bit, and an alarm that is set), or a restart of a camera that was on: no face, and no wait for POWER.
   A program that is damaged or missing: the USB loader. There is no way to the stock firmware any more.
-- **The program finds the screen on** (`rt::starter_shows`, r8 bit 31); the camera application's menu opens out of the eye.
+- **The starter in the camera is an older one**: a ring fills while POWER is held, for one second, and only then does the program start. The one above has only been run in the emulator: the menu
+  whole at 1.38 s there, 2.20 s with the older one and its application.
+- **The program finds the screen on, its variables cleared and the panel's period measured** (r8 bits 31 and 29:20, `rt::starter_shows`, `rt::starter_period`), and does none of that again; the camera application's menu opens out of the eye.
 - **The installer** goes from 1 to 2 in two runs: program, starter, the jump; then, once BACK while plugging in has been seen to work, the count. In layout 2
-  it writes the program only; stopped in the middle, the starter goes to the USB loader. It does not replace a starter of layout 2 by another.
+  it writes the program only; stopped in the middle, the starter goes to the USB loader. It does not replace a starter of layout 2 by another; the one of layout 3 does.
 - In the emulator, from power-on with POWER held: first picture at 0.5 s, the program entered at 1.5 s.
   Checked there (`flashboot/run_emu_checks.sh`, `flashwrite/run_emu_checks.sh`): each way to start; both runs, an update, each stopped at three points and run again;
   a start from the flash as it is in the middle of the first and the last sector of each part, and from every value between of the two words; stock put back byte for byte.
@@ -97,6 +99,96 @@ Dorra's own starter did start from the flash on another 211646.
   loaded and checked at about 0.8 s, but POWER has to be held until 1.30 s (`HOLD`); the eye's jump (`JUMP`) ends at 1.48 s; **nothing moves until 1.92 s**, while the application starts and
   looks at the card; the menu is whole at 2.20 s.
 
+## Layout 3
+
+Layout 2 with the starter in the flash twice, so that it can be replaced: one copy is always whole. **Emulator only.**
+
+| Flash | What |
+|---|---|
+| `0x003000..0x01e000` | The starter, as in layout 2. New in it: its record in the last 16 bytes (`VPCS`, length, the sum of its words, the sum of all the sums on the way), and the chooser at `0x126e4`, in what was the blank rest of sector `0x12000` |
+| `0x01e000..0x039000` | The same 27 sectors once more |
+| `0x1fa000..0x1fc000` | The settings and the keys' calibration, below. Blank in the stock flash |
+| the rest | As in layout 2 |
+
+- **The chooser** (`flashboot/src/chooser.rs`) copies the starter to `0x02380000` and enters it if its record is right. If not, it has the BootROM (`0x101484`) read the second copy over
+  the first in the RAM, and looks again. It takes about 10 ms. With both copies damaged it goes round for ever, and BACK does nothing then, since the starter is what looks at the keys.
+- **Sector `0x12000` is never erased**, and the chooser is never replaced: the installer refuses a flash that has another one. The way to it is one of the first instructions of layout 2's starter, at
+  `0x126bc`, which does nothing at power-on (`l.andi r4,r4,0xfffe`). It becomes `l.jal +40` by clearing bits, in four steps; at every value between, the starter that was there still runs.
+- **The installer** works out what is there and writes in this order, reading each sector back:
+  over layout 2: the program, the record of the starter that is there, the second place, the chooser, the four steps, the first place;
+  over layout 3: the program, the second place, the first (if it finds the first damaged, it first makes it whole from the second);
+  over layout 1: the program, the second place, the first, the jump, and in a second run the header's count.
+- In the emulator: the flash after each of the three is the image byte for byte; stopped at four points and run again, the same; and the flash as each of 68 points where the writing
+  can stop leaves it starts (`flashwrite/run_emu_checks.sh`, `flashboot/run_emu_checks.sh`).
+- **Not seen on a camera**: the chooser, the BootROM's reading of the second copy at that moment, and an unaligned load being skipped with the caches off (two of the four steps rely on it).
+  `flashboot/rehearsal.py` runs the first instructions, the chooser and the starter from the RAM, but not the reading of the second copy.
+
+### A start, beside the stock firmware's
+
+Emulator, from power-on with POWER held (its first half second is not the camera's; the films above say to add about 0.65 s to all of them):
+
+| | Stock | Layout 2, as installed | Layout 3 and its application |
+|---|---|---|---|
+| Something on the screen | 1.70 s | 0.48 s | 0.48 s |
+| Sound | 1.80 to 3.42 s | none | 0.48 to 1.02 s |
+| The menu is whole | 3.8 s | 2.20 s | 1.38 s |
+
+**The sound** (`splash::chime`) is started by the starter with the first picture, at the volume that the settings in the flash have. The speaker's DMA then plays it alone, from `0x023e0020`, while the
+application starts, which takes it over (`audio::leave_playing`, `take_over`; r8 bit 30). The menu is whole at 1.38 s with it and without it. No sound at volume 0, at a start by the alarm, or
+when a program is left. Without settings in the flash the application plays it, at 1.04 s. That the sound goes on without a click while the application sets its clocks is not known: the emulator does not tell.
+
+**SHUTTER held at the start opens the Photo page**, without a photo being taken. POWER hides every other key, so it has to be let go first: before the application looks (0.99 s), the
+face gives way to the Photo page; later, to the menu and then the page. The starter takes SHUTTER for a finger on POWER, else it would switch off.
+
+**What the half second with the blue light is made of** can be read at the next real start from the flash. The bootstrap's oscillator check sets timer 0's count (`0x9804`, 32768 a second) to 0 in each of its
+rounds and leaves it running; the starter reads it before anything else (`rt::timer_at_entry`), and the application logs it: "the starter found timer 0 at ...". That is the time from the start of the
+last round to the starter: the end of that round, the RAM chip's start, the load and the chooser. In the emulator 5529, 168.7 ms, as its trace of the registers has it. The count goes round after half a second. Not from the RAM:
+there the bootstrap has not just run. The emulator has this part wrong: its load of 113 KB takes 155 ms, but on the camera 384 KB less gained 0.02 s; and the check's rounds, at an invented 96 MHz, take 58 ms
+(20 rounds are at most 0.37 s at any clock, since a round of more than 600 counts is the last).
+
+**Measured on the camera, 2026-12-26**, from the RAM, one run each ([boot-timing](boot-timing/steps.s): the BootROM's own search and load, 0x100478, given a read routine that notes timers 1 and 2; it ends in the BootROM's
+reset). Off the PLL as the ROM's start does it (`0x8850` bit 0, then `0x8848` bits 1:0 cleared) the CPU runs at **2.39 MHz**: timer 2, on the CPU's clock / 128, against the 32768 Hz oscillator; the same
+timer gives 144.0 MHz on PLL1.
+
+| Step | Camera | Emulator |
+|---|---|---|
+| The header, 1 sector | 18 ms | 0.1 ms |
+| The bootstrap, 16 sectors, at the slow clock | **330 ms** | 11 ms |
+| The bootstrap: oscillator check (one round, 117 ms) and RAM chip | 122 ms | 40 to 60 ms |
+| The program, 226 sectors | 77 ms | 154 ms |
+| 994 sectors | 340 ms | 679 ms |
+
+The first two make the 0.36 s before the blue light. The ROM reads twice as fast as one line at 6 MHz would. The flash's divider, header byte `0x40` ([dividers.s](boot-timing/dividers.s)), CRC of what came:
+5 as now, 9 sectors slow 187 ms, 226 fast 77 ms; **1, 63 and 26 ms, the same CRCs**; 0, 32 and 13 ms, **wrong CRCs** both times. From 5 to 1 is one bit cleared.
+
+**Where the other quarter of a second with the blue light went: our own start waited for bit 5 of timer 0's control.** Filmed on 2026-12-27 beside a millisecond counter, seven power-ons from the flash: light on
+for 0.505 to 0.510 s, then 0.255 to 0.272 s to the screen. The steps above give some 0.25 s for the light, and the films before and after the change from 994 to 226 sectors have the same length, so something ends
+at a set time after the power-on, whatever was loaded. `clock::start` wrote `721` to `0x9800` until it read back. On a camera that is running ([control.s](boot-timing/control.s), from the RAM) the control reads
+`721` straight after the bootstrap's own writes of `700` and `701`: **bit 5 does not follow what is written, it is the chip's** (M). That it comes up late after a power-on is **inferred**: no program has looked at it
+then. The counter counts at the right rate without it (the ring of the installed starter fills in the 0.73 s it should). `clock::start` now takes `701` as well. The emulator holds the bit back for 0.48 s after a
+power-on, a length chosen to fit the film: the installed starter then lights the screen 0.25 s later than the new one. Clearing bit 24 of `0x8848` for a second does not stop the crystal, so a cold one
+cannot be had from the RAM.
+**Confirmed from the flash, 2026-12-27**, layout 3 installed (application `1a58fe3dc234309b`, installer `2ad3974ba6bfed9f`, written in 19.4 s, the starter kept as `installed/flashboot-layout3.elf`): at the first
+power-on the starter found the control at `701`, bit 5 still 0, with the count at 9860 (300 ms). Filmed, four starts: light on for 0.313 to 0.322 s, screen 0.242 to 0.250 s later; from the light to the screen
+0.564 s, where it was 0.76 to 0.78 s. POWER let go 0.08 to 0.32 s after the light came on, four times: the camera went off and showed nothing.
+**Updated the same day**, the first update of layout 3 by itself on a camera, on the owner's yes: application `07d81b40de254e7b`, installer `6690da683376757c`, 198 sectors of the program and both places of the starter in
+20.8 s, all read back; the starter is the new `installed/flashboot-layout3.elf`. POWER held 1.3 s in the installer with the cable in, then pressed again (keys over USB): the new application started from the flash.
+**And once more**, on the owner's yes: application `3eb1e5da41e09689` (the chip's reset at once, the sound of turning off, main's lens start), installer `c03a9b447f504ba3`, 201 sectors of the program and both places of the starter in 21.1 s, all read back.
+**2026-12-29**, on the owner's yes: application `df753bc97cbf31d8` (turning off is decided at 0.74 s; main's torch, zoom, webcam and disk at once), installer `9e28d26184d1cf34`, 201 sectors of the program alone in 18.5 s, all read back:
+the starter was the same and was not written. On the camera, keys over USB: POWER held 0.65 s does not turn it off, 0.85 s does.
+
+### The settings in the flash
+
+`jt5295/src/saved.rs` reads, `camera-app/src/saved.rs` writes, the only code in a program for daily use that can. A record of 1 KB holds the texts of `/CAMERA.CFG` and `/KEYS.CFG`, a number and a
+check; eight places are used in turn, and the newest that is whole counts. A sector is erased only when the last record is in the other. So a save that is cut short leaves the settings of before
+(emulator: a record cut short, a sector half erased).
+
+- **Only with our starter**: the application looks at the jump at `0x2618`, that of layouts 2 and 3. In any other camera the settings stay on the card and the flash is not written, since the stock firmware may keep
+  photos there (`0x1f9000` is its album's index).
+- What the flash has counts before what a card has. At the first start with a card, the application copies the card's two files into it; the files stay, unused.
+- The other programs find the volume and the calibration there too (`apx::volume`, `apx::multikeys`).
+- The stock firmware keeps its settings at `0x1f8000`. A calibration of the keys has not been found in it: it has a table with a tolerance of 29 (`0x02078894`).
+
 ## The installer and the restorer (layout 1)
 
 One body of writing code (`src/spi.rs`): what each may change is data, checked in the lowest function; no chip or block erase, no status
@@ -118,12 +210,12 @@ smaller than with zlib. The installer can be started from the camera application
 loader, but with the stack that the loader does not come up with (`cold-start.md`): **on a camera it very likely restarts every six seconds
 instead**, and BACK at power-on does the same. So while an update is written the first three sectors hold a small program (`rescue.rs`) that has
 the corrected hand-over; only while those three are written, about 0.1 s at the start and again at the end, is there no whole program. In every case
-**M at power-on** gives the stock firmware from its copy, and a card with `re/video/MOV00001.AVI` as `VIDEO/MOV00001.AVI`, `APPS/launcher.elf` and
+**M at power-on** gives the stock firmware from its copy, and a card with `re/video/MOV00001.AVI` as `VIDEO/MOV00001.AVI`, `APPS/camera.elf` and
 `APPS/installer.elf` then starts the installer again, with no USB loader (emulator, from both kinds of interruption). On the camera
-M and the launcher's list have been seen, with a whole program in the flash; an interrupted update has not.
+M and the list of the launcher that the clip then started have been seen, with a whole program in the flash; an interrupted update has not.
 
 **What the starter's time goes into** (2.1 s, emulator): about 1.5 s in its inflate, which goes bit by bit, 0.4 s waiting for the flash. The
-kernel's own loader (`rust-sdk/launcher/kernel/src/flash.rs`), with tables and reading ahead, does the same in 0.75 s. The starter was left alone.
+kernel's own loader (`rust-sdk/kernel/src/flash.rs`), with tables and reading ahead, does the same in 0.75 s. The starter was left alone.
  With the chip made busy 300 ms an erase and 3 ms a page, the
 writing takes 38 s. **Not done**: a sweep over every point where the writing can stop, for the programs as built. The emulator does not show
 the battery or USB power measurement as the chip gives it.
@@ -141,7 +233,7 @@ flash; with `APPS/autostart.elf` that program starts by itself, and `camtest.py 
    `cargo vpc build rescue`; `python3 tools/flash_image.py --starter rust-sdk/flashboot/installed/flashboot.elf build rust-sdk/camera-app/build/camera.elf new.bin`;
    `python3 tools/flash_image.py payload new.bin payload`; `FLASH_PAYLOAD=$PWD/payload cargo vpc build installer`: `rust-sdk/flashwrite/build/installer.elf`.
    The same with the `camera.elf` of commit `a6eef71` gives the way back to the installed build. Have both ready, and on the card.
-2. On the card: `APPS/installer.elf`, and for an interruption `APPS/launcher.elf` and `re/video/MOV00001.AVI` as `VIDEO/MOV00001.AVI`. No `APPS/autostart.elf`.
+2. On the card: `APPS/installer.elf`, and for an interruption `APPS/camera.elf` (then `launcher.elf`) and `re/video/MOV00001.AVI` as `VIDEO/MOV00001.AVI`. No `APPS/autostart.elf`.
 3. Cable in, camera on: Applications, `installer`, SHUTTER. It reads the flash twice and says what it will write: **"Our starter is in: an update of the
    program", 86 sectors in 083000..0d7000**. Anything else: BACK. SHUTTER writes, about 7 s. "DONE, all read back", then POWER held 2 s.
 
