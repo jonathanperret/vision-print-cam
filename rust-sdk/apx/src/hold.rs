@@ -7,9 +7,14 @@
 //! The face is drawn over the picture on its way to the screen ([`crate::display`]), never in the program's own: nothing to redraw or
 //! to put back. A program that does not ask has none. One that sends its own planes asks [`quit_asked`] and calls
 //! [`draw_turned`] on them.
+//!
+//! Without the feature `closing` nothing shows, and only a whole [`HOLD_MS`] counts.
+#[cfg(feature = "closing")]
 use crate::display::Rgb;
+#[cfg(feature = "closing")]
 use crate::nv21;
 use crate::time::Instant;
+#[cfg(feature = "closing")]
 use splash::{EYE, EYE_EDGE, EYE_RADIUS, HEIGHT, Look, Order, WIDTH};
 
 /// How long POWER is held.
@@ -46,7 +51,7 @@ static mut HOLD: Option<Hold> = None;
 impl Hold {
     /// Held for long enough to turn off, also if it has been let go since.
     fn committed(&self) -> bool {
-        !self.home && self.since.is_some_and(|since| since.ms_since().saturating_sub(self.down.ms_since()) >= COMMIT_MS)
+        cfg!(feature = "closing") && !self.home && self.since.is_some_and(|since| since.ms_since().saturating_sub(self.down.ms_since()) >= COMMIT_MS)
     }
 }
 
@@ -78,7 +83,11 @@ pub fn quit_asked(power: bool) -> bool {
 }
 
 /// How far the picture has closed, in milliseconds of a hold, when that is to be on the screen: also for a moment after POWER was let go.
+#[inline(always)]
 pub fn shown() -> Option<u32> {
+    if !cfg!(feature = "closing") {
+        return None;
+    }
     let hold = unsafe { *&raw const HOLD }?;
     let held = hold.since.map_or(0, |t| t.ms_since());
     let back = hold.let_go.map_or(0, |(t, from)| from.saturating_sub(t.ms_since().saturating_mul(BACK)));
@@ -86,6 +95,7 @@ pub fn shown() -> Option<u32> {
     (ms >= SHOW_MS && hold.asked.ms_since() <= AWAY_MS).then_some(ms)
 }
 
+#[cfg(feature = "closing")]
 /// The face, awake, as build.rs has drawn it: for each two lines, runs of equal blocks of 2 x 2 pixels, their number and the colours of the four; with
 /// bit 7 of the number, of all four at once.
 mod face {
@@ -107,8 +117,10 @@ mod face {
     }
 }
 /// Lines drawn at a time while the eye is shutting.
+#[cfg(feature = "closing")]
 const LINES: usize = 16;
 
+#[cfg(feature = "closing")]
 static TABLE: nv21::Table = {
     let (mut table, mut n) = ([0; 256], 0);
     while n < 256 {
@@ -120,8 +132,12 @@ static TABLE: nv21::Table = {
     table
 };
 
+#[cfg(not(feature = "closing"))]
+pub(crate) fn draw(_: u32, _: usize, _: &mut [u8], _: &mut [u8]) {}
+
 /// Closes a picture as far as it is after `ms`: 320 lines of `pitch` bytes, turned as the panel takes them (picture column x is line 319 - x), the
 /// V, U pairs of lines n and n + 1 (n even) in line n / 2 of theirs.
+#[cfg(feature = "closing")]
 pub(crate) fn draw(ms: u32, pitch: usize, luma: &mut [u8], chroma: &mut [u8]) {
     /// To the corner farthest from the eye.
     const WHOLE: i32 = splash::FARTHEST;

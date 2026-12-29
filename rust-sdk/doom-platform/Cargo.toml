@@ -11,5 +11,10 @@ crate-type = ["staticlib"]
 test = false
 bench = false
 
+[features]
+default = ["closing"]
+# The picture closes while POWER is held (apx::hold). A game that is short of memory builds without it: --no-default-features.
+closing = ["apx/closing"]
+
 [dependencies]
 apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "card"] }
