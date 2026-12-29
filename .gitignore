@@ -5,6 +5,9 @@ __pycache__/
 .DS_Store
 *.dSYM/
 
+# the sessions' worktrees (AGENTS.md)
+.claude/worktrees/
+
 # compiler sources for the toolchain (2 GB): see README, "Toolchain"
 compilers/
 

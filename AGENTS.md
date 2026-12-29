@@ -19,6 +19,8 @@ Those go in [docs/history](docs/history/README.md), in the file named after the 
 - **A push publishes** (public repository, and the web page is rebuilt from main). Push without asking (owner) unless
   something is in doubt, such as third-party content, a licence or personal data; then ask first. Before committing, check that
   nothing from `dumps/` is staged but the flash image, the BootROM (`bootrom.bin`, `bootrom-hidden.bin`) and the README.
+- **A new worktree goes inside the project's folder, in `.claude/worktrees/NAME`** (owner; Git ignores it), never beside the project nor in a temporary
+  folder. From the main folder: `git worktree add -b BRANCH .claude/worktrees/NAME main`. Remove it once its work is merged.
 - Do not delete the owner's forks `gcc`, `binutils-gdb`, `picolibc`, `rustc_codegen_gcc` or their `vpc-*` tags: the published Rust
   toolchain release points to them for its sources (GPL).
 
