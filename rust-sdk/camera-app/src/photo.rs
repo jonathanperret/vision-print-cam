@@ -117,32 +117,21 @@ impl Photography {
         ui::clear(&mut board.frame, 0, 0, 320, LABEL_ROWS as i32, Style::Text);
         self.open_with(board, s, false, true, None);
     }
-    /// Has the theme's frame ready while the theme is on.
-    fn hang(&mut self, s: &Settings) {
-        if !s.new_year {
-            self.hung = None;
-        } else if self.hung.is_none() {
-            self.hung = Some(Hung::new());
-        }
-    }
     /// `over`: the blades that close over the other lens's picture; else they are shut from the start.
     fn open_with(&mut self, board: &mut Board, s: &Settings, card: bool, whole: bool, over: Option<Iris>) {
         (self.shoot, self.flash, self.watched, self.torn) = (0, 0, None, None);
-        if !whole {
-            self.hang(s);
-        }
         if self.camera.state() == State::Paused && self.camera.lens() == self.lens && self.camera.resume().is_ok() {
             return;
         }
         let from = Instant::now();
         let (lens, lit) = (self.lens, self.torch.lit);
-        let hung = self.hung.as_ref();
+        let hung = &mut self.hung;
         let Board { display, frame, .. } = board;
         let label = whole.then_some(&*frame);
         let mut iris = over.unwrap_or_else(|| {
             Iris::shut(display, label, |luma, chroma| {
                 if !whole {
-                    overlay(&mut Planes(luma, chroma), hung, s, card, lens, lit, None);
+                    overlay(&mut Planes(luma, chroma), None, s, card, lens, lit, None);
                 }
             })
         });
@@ -156,8 +145,9 @@ impl Photography {
                 return camera.poll_video().is_some();
             }
             let Some(mut picture) = camera.poll_zoomed() else { return false };
+            hang(hung, s);
             let (luma, chroma) = picture.planes_mut();
-            overlay(&mut Planes(luma, chroma), hung, s, card, lens, lit, None);
+            overlay(&mut Planes(luma, chroma), hung.as_ref(), s, card, lens, lit, None);
             true
         };
         // Open on the first picture: in a dim room it is nearly black, and brightens in sight.
@@ -185,6 +175,7 @@ impl Photography {
         }
     }
     pub fn close(&mut self) {
+        self.hung = None; // a film needs the memory in one piece
         self.shoot = 0;
         self.message = None;
         self.torch.off();
@@ -219,9 +210,9 @@ impl Photography {
         if matches!(self.camera.state(), State::Failed(_)) {
             return;
         }
-        self.hang(s);
         let zoom = self.camera.zoom();
         let Some(mut picture) = self.camera.poll_zoomed() else { return };
+        hang(&mut self.hung, s);
         if self.message.as_ref().is_some_and(|m| m.2.ms_since() > 2500) {
             self.message = None;
         }
@@ -535,6 +526,16 @@ fn stamp(photo: &mut Photo<'_>, framed: bool) {
         ui::text(d, &crate::font::BIG, &text, x + dx, y + dy, Style::Dim);
     }
     ui::text(d, &crate::font::BIG, &text, x, y, Style::Text);
+}
+
+/// Has the theme's frame ready while the theme is on. For after a live picture has come: made before the camera has its own memory, it would
+/// leave a hole there once it is let go, and a film or an HDR photo would find no piece large enough.
+fn hang(hung: &mut Option<Hung>, s: &Settings) {
+    if !s.new_year {
+        *hung = None;
+    } else if hung.is_none() {
+        *hung = Some(Hung::new());
+    }
 }
 
 /// The status bar, and a message in the lower part.

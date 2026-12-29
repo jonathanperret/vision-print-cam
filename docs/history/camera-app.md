@@ -115,3 +115,7 @@ Asked by the owner for New Year's Eve: menus, frame, printed footer and countdow
   With the exposure held to 60 ms, as Video does: 16.4 without the frame. The frame is now worked out once, as runs of one colour, and copied into each picture; its time on the camera was not measured. Kept in memory during an HDR photo it
   left no piece large enough for the merge (panic in the emulator): it is let go before, and made again after. The screen's two hardware overlays are not used.
 - The countdown, its digits, the wish and the fireworks were seen on the camera's screen with a clock made to say 23:59:40, the frame drawn by rows. Its tune ran, but nobody said they heard it.
+- **Build `634d8a3342f1f005` does not film once the Photo page has been open with the theme on** ("Memory", "Erreur de caméra"; emulator). It was installed so: the emulator's log of a film after two HDR photos said it, and
+  was not read to its end; GitHub's checks found it on the next build. A film needs 132 KB in one piece. The frame was made before the camera takes its second picture's 450 KB, so that letting it go left a hole of 63 KB in the middle. It is
+  now made after, and let go on leaving the page; and the photos' queue has 512 KB in place of 576 (about twelve photos, not thirteen), since main's own 6 KB more were enough to stop films without the theme too.
+  Session `festive` of the checks: two HDR photos with the theme, then a film.

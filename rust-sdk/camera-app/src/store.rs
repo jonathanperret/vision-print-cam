@@ -50,10 +50,10 @@ pub enum Refused {
     Failed(CardError),
 }
 
-/// Room for photos not yet written, on the heap: nine of 64 KB, about thirteen as they mostly are. The rest of the heap is for
+/// Room for photos not yet written, on the heap: eight of 64 KB, about twelve as they mostly are. The rest of the heap is for
 /// the camera's second 640 x 480 picture, the video recorder's buffers, the microphone, play back's picture (761 KB) and the
-/// debug link's copy of the screen (115 KB): all of them must fit.
-const QUEUE_BYTES: usize = 576 * 1024;
+/// debug link's copy of the screen (115 KB): all of them must fit, some in one piece, with some tens of KB to spare for the program to grow.
+const QUEUE_BYTES: usize = 512 * 1024;
 /// The card's transfers like their alignment.
 #[repr(C, align(32))]
 #[derive(Clone, Copy)]
