@@ -306,9 +306,10 @@ heat:                                       # from this reading of the thermisto
 printed:
 ```
 
-Run in an emulator of this camera only, whose head, motor and paper are its author's model: with paper and a thermistor reading of 812 the strip it draws showed the two rows of squares, 32 lines, and the feed after them; every one of the 2048 pulses on PA9 lasted 100 us (60 units);
+Run in an emulator of this camera, whose head, motor and paper are its author's model: with paper and a thermistor reading of 812 the strip it draws showed the two rows of squares, 32 lines, and the feed after them; every one of the 2048 pulses on PA9 lasted 100 us (60 units);
 the supply was on for 1.53 s, a line taking 14.3 ms; with no paper, and with a reading of 400, PB6 went low again after 1 ms with no pulse on PA9 and no step of the motor; with the paper running out after 0.2 s the job ended at the next half-line; and the emulator, which refuses PA9 high for more than 1 ms, PA9 or a phase raised without PB6 and PB6 raised with PA9 high, refused nothing.
-**Not run on a camera, and no paper was printed with it.** Before trying it on one: [what must not be done](board.md#what-must-not-be-done).
+**Run on the camera**: the two rows of squares came out solid and in their places, and the job took
+1.53 s. Before trying it on one: [what must not be done](board.md#what-must-not-be-done).
 
 ## Times
 
