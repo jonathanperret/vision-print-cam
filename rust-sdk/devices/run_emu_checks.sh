@@ -38,11 +38,11 @@ $EMU --paper-sensor out:7 --key 4:UP:0.2 --key 7.5:UP:0.2 --seconds 9 --paper em
 cp emu-out/card.img emu-out/card-usb.img
 $EMU --sd emu-out/card-usb.img --usb emu-out/usb --key 4:BACK:0.2 --key 6:SHUTTER:0.2 --seconds 8 > emu-out/usb.log 2>&1 || true &
 cp emu-out/card.img emu-out/card-webcam.img
-$EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 4:BACK:0.2 --key 6:PRINT:0.2 --key 6.8:UP:1 --key 8.3:UP:0.1 \
+$EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 4:BACK:0.2 --key 6:PRINT:0.2 --key 6.55:UP:1 --key 7.65:UP:0.1 \
     --seconds 11 > emu-out/webcam.log 2>&1 || true &
 # the webcam with the way in over endpoint 0 asked in the middle of video frames (jt5295's usb/debug.rs)
 cp emu-out/card.img emu-out/card-webcam-leave.img
-$EMU --sd emu-out/card-webcam-leave.img --usb emu-out/webcam-leave --usb-reader --usb-leave 7:vendor \
+$EMU --sd emu-out/card-webcam-leave.img --usb emu-out/webcam-leave --usb-reader --usb-leave 6.9:vendor \
     --key 4:BACK:0.2 --key 6:PRINT:0.2 --seconds 11 > emu-out/webcam-leave.log 2>&1 || true &
 $ROOT/tools/vpc/target/release/vpc build media drivers > emu-out/media-make.txt 2>&1 || { echo "PROBLEM: media or drivers does not build"; tail -20 emu-out/media-make.txt; }
 DRIVERS_EMU="$ROOT/emu/target/release/vpcemu build/drivers.elf --te-ms 16.7 --seconds 20 --sd emu-out/card.img"
