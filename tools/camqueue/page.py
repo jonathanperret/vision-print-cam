@@ -15,8 +15,12 @@ import camqueue
 ME = Path(__file__).resolve()
 TURN = camqueue.turn_file()
 VERSION = str(ME.stat().st_mtime_ns)
-USB = (('BLDR', 'Connected: a program is being loaded'), ('SDK Mass Storage', 'Connected: our program, as a USB disk'),
-       ('Camera card', 'Connected: our program, as a USB disk'), ('SDK Camera', 'Connected: our program, as a webcam'),
+# the first name found in what USB shows is the one described: a longer name goes before a
+# shorter one that it holds
+USB = (('BLDR', 'Connected: a program is being loaded'),
+       ('SDK Camera and Disk', 'Connected: our program, as a webcam and a USB disk'),
+       ('SDK Mass Storage', 'Connected: our program, as a USB disk'),
+       ('SDK Camera', 'Connected: our program, as a webcam'),
        ('SDK Debug', 'Connected: our program'), ('GENERAL - AUDIO', 'Connected: stock firmware'))
 seen = [0, '']
 lock = threading.Lock()
