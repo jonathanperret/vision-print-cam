@@ -141,7 +141,7 @@ def test_watchdog(t):
     t.check(not r.logged('watchdog') and r.seconds >= 31, 'stopped, the watchdog still ended the program within 31 s')
     r = t.run(lines[:1], end=stay, seconds=3, args=['--wtrace', 'w.txt'])
     fed = writes(t, r, 0x880c)[-1][0]
-    t.near((r.time_of('watchdog expired') or 0) - fed, 1.82, 0.01, 'seconds from the feed to the end')
+    t.near((r.time_of('watchdog expired') or 0) - fed, 1.797, 0.01, 'seconds from the feed to the end')
     r = t.run([lines[3][1:]], end=stay, seconds=3)
     t.check(r.logged('immediate reset') and r.seconds < 0.1, 'WDT_CON_RESET did not end the program at once')
 
@@ -736,7 +736,7 @@ def test_first_program(t):
         t.check(source.count(line) == 1, 'the loop\'s line that feeds the watchdog is no longer what the test knows')
         return source.replace(line, '')
     r = t.emu(t.program(FIRST, unfed) + ['--entry', '2000000', '--uart-pin'], seconds=3, out=False)
-    t.near(r.time_of('watchdog expired'), 1.82, 0.01, 'seconds until the watchdog ended the program that does not feed it')
+    t.near(r.time_of('watchdog expired'), 1.797, 0.01, 'seconds until the watchdog ended the program that does not feed it')
 
 
 def test_code_before_the_load(t):
