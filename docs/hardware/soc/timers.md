@@ -63,7 +63,8 @@ it: its handler was entered 1000 times in 1.000 s.
 
 ## PWM output
 
-Pulse width modulation: a square wave of frequency f on a pin, high for duty per cent of the time. **Read in code and not tried** (F):
+Pulse width modulation: a square wave of frequency f on a pin, high for duty per cent of the time
+(F; M for timer 0 on PB0 at 2000 Hz and 144 MHz, the rest not tried):
 
 1. Clock gate: clear bit 10 + n of `CLK_GAT0` (`0x8840`).
 2. Period = CPU clock / f / 2 − 1, at most `ffff`; compare = duty x period / 100. At 144 MHz that is 144,000,000 / f / 2 − 1, f from 1099 up; at 96 MHz 96,000,000 / f / 2 − 1, f from 733 up (F for the formula, in code that runs at 144 MHz; I at 96).
@@ -103,6 +104,10 @@ Pulse width modulation: a square wave of frequency f on a pin, high for duty per
 
 **Assembled, not run** to any effect in an emulator: its timers have no PWM output.
 **Run on the camera**: the lamp was lit, and clearly dimmer than with PB0 simply high.
+
+**The compare can be written while the output runs** (M): `TMR0_CMP` changed every 4 ms, from 0 to
+nearly the period and back in 2 s, faded the lamp up and down smoothly. The compare went as the square
+of the step, for the eye.
 
 On this camera only **timer 0, choice 3** is of use: PB0, the lamp (torch), which is dimmed this way (M). **Most of the others are pins of the printer, its motor, the card, the screen or the sensors**
 ([../camera/board.md](../camera/board.md)): PA9 is the strobe that heats the head, PB6 its supply, PA3, PD0 and PE11 motor phases. Do not route a timer to them.
