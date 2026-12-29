@@ -45,13 +45,18 @@ def keys():
     in_order('keys', 'UP pressed', 'UP released', 'DOWN pressed', 'held: DOWN PRINT', 'held:\n')
 
 
-def sound():
-    raw = (OUT / 'sound.wav').read_bytes()[44:]
+def heard(name):
+    raw = (OUT / f'{name}.wav').read_bytes()[44:]
     samples = struct.unpack(f'<{len(raw) // 2}h', raw)
 
     def pitch(start, seconds):      # by the times it goes up through zero
         part = samples[int(16000 * start):int(16000 * (start + seconds))]
         return sum(a < 0 <= b for a, b in zip(part, part[1:])) / seconds
+    return samples, pitch
+
+
+def sound():
+    samples, pitch = heard('sound')
     assert not any(samples[:12000]), 'a sound before any key'
     for what, start, seconds, hz in ('the note', 1.1, .3, 440), ("the melody's first", 2.08, .1, 523), ("the melody's last", 2.95, .2, 1047), ('the held key', 4.1, .6, 880):
         assert abs(pitch(start, seconds) - hz) < 12, f'{what}: {pitch(start, seconds):.0f} Hz, not {hz}'
@@ -94,8 +99,14 @@ def webcam_disk():
              'read 4096 bytes of the disk in the middle of a frame', 'frame 640x480 of', 'frame 320x240 of', 'microphone: ', 'webcam-disk: over, 9 pictures')
 
 
+def faster():
+    in_order('faster', 'CPU clock 192000000 Hz', 'faster: true, 192 MHz, 133 %', 'CPU clock 144000000 Hz')
+    _, pitch = heard('faster')
+    assert abs(pitch(1.6, .3) - 440) < 12, f'the note: {pitch(1.6, .3):.0f} Hz, not 440'
+
+
 bad = 0
-for check in screen, keys, sound, photo, print_, files, webcam, webcam_disk:
+for check in screen, keys, sound, photo, print_, files, webcam, webcam_disk, faster:
     name = check.__name__.strip('_').replace('_', '-')
     try:
         assert 'PANIC' not in log(name), 'it panicked'

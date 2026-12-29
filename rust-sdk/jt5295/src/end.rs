@@ -9,6 +9,7 @@ pub fn stop() -> bool {
     console::flush();
     time::delay_ms(100);
     service::stop();
+    clock::normal();
     exception::restore();
     true
 }
@@ -17,6 +18,7 @@ pub fn stop() -> bool {
 pub fn stop_at_once() {
     console::flush();
     service::stop();
+    clock::normal();
     exception::restore();
 }
 

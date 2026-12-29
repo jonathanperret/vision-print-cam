@@ -50,6 +50,11 @@ extern "C" fn platform_start() {
 }
 
 #[unsafe(no_mangle)]
+extern "C" fn platform_faster() -> i32 {
+    apx::cpu::faster() as i32
+}
+
+#[unsafe(no_mangle)]
 extern "C" fn platform_service() {
     apx::service()
 }

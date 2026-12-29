@@ -40,7 +40,7 @@ fn stop() {
 
 fn convert(channel: u32) {
     spr::write(CONTROL, 0x10 | channel); // 0x0202c11c
-    spr::write(DIVIDER, 71); // 144 MHz / 2 / 72 = 1 MHz, 0x0202c184
+    spr::write(DIVIDER, crate::clock::hz() / 2_000_000 - 1); // 1 MHz: 71 at 144 MHz, 0x0202c184
     // some microseconds for the input to settle; the stock firmware leaves it the time of a few calls
     for _ in 0..200 {
         spr::read(CONTROL);

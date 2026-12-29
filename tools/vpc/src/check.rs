@@ -32,6 +32,9 @@ fn clock(linked: &Linked, name: &str, coefficient: u32, control: u32) -> Result 
 }
 
 pub fn linked(linked: &Linked, whole_program: bool) -> Result {
+    if linked.symbol("clock_faster_critical").is_some() {
+        clock(linked, "clock_faster_critical", 0x16e3_6000, 0x1123)?;
+    }
     for (name, coefficient, control) in CLOCKS {
         if whole_program || linked.symbol(name).is_some() {
             clock(linked, name, coefficient, control)?;

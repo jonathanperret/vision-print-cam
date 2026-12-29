@@ -4,6 +4,8 @@
 use crate::spr;
 
 pub const CPU_HZ: u32 = 144_000_000;
+/// After [`faster`].
+pub const FASTER_HZ: u32 = 192_000_000;
 
 core::arch::global_asm!(
     ".nodelay",
@@ -31,22 +33,29 @@ core::arch::global_asm!(
     "clock_change clock_apply_144, clock_up_critical, 0x112a, 0x8800, 0x1123",
     "clock_change clock_apply_96, clock_down_critical, 0x0b71, 0xb000, 0x1623",
     ".balignl 32, 0x15000000",
+    // by itself, so that only a program that asks for it has it
+    ".section .text.clock_faster, \"ax\"",
+    "clock_change clock_apply_192, clock_faster_critical, 0x16e3, 0x6000, 0x1123",
+    ".balignl 32, 0x15000000",
 );
 unsafe extern "C" {
     fn clock_apply_144();
     fn clock_apply_96();
+    fn clock_apply_192();
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Pll {
     Mhz96,
     Mhz144,
+    Mhz192,
     Other,
 }
 pub fn pll() -> Pll {
     match (spr::read(0x8858), spr::read(0x885c)) {
         (0x1623, 0x0b71_b000) => Pll::Mhz96,
         (0x1123, 0x112a_8800) => Pll::Mhz144,
+        (0x1123, 0x16e3_6000) => Pll::Mhz192,
         _ => Pll::Other,
     }
 }
@@ -58,6 +67,11 @@ pub(crate) fn start() -> bool {
     }
     match pll() {
         Pll::Mhz144 => true,
+        // a program that asked for it ended in a crash, and the register outlived the restart
+        Pll::Mhz192 => {
+            normal();
+            true
+        }
         Pll::Mhz96 => {
             // The loader's USB link is still up. Changing the PLL under it left the USB core unable to send in 9 starts of 100 (0 of 60 with this).
             spr::clear(0xa004, 0x40);
@@ -67,6 +81,26 @@ pub(crate) fn start() -> bool {
         Pll::Other => false,
     }
 }
+/// The CPU's clock now, which the peripherals' dividers count from.
+pub fn hz() -> u32 {
+    if pll() == Pll::Mhz192 { FASTER_HZ } else { CPU_HZ }
+}
+/// Goes to 192 MHz, beyond what the stock firmware uses, until the program ends: [`crate::end`] goes back. Before USB and every other device is started, since
+/// each takes its divider from [`hz`] then. False, and nothing changed, if USB runs or the clock is not at 144 MHz.
+/// Not with `apx`'s printer, whose delays are loops counted for 144 MHz.
+pub fn faster() -> bool {
+    if spr::read(0xa004) & 0x40 != 0 || pll() != Pll::Mhz144 {
+        return false;
+    }
+    unsafe { clock_apply_192() };
+    true
+}
+/// Back to 144 MHz after [`faster`], once every device is put away and USB is off the bus.
+pub(crate) fn normal() {
+    if pll() == Pll::Mhz192 {
+        unsafe { clock_apply_144() };
+    }
+}
 /// The 32768 Hz counter runs. Its control reads 0x701 as the flash's bootstrap wrote it and 0x721 later: bit 5 comes by itself, some half a second
 /// after a power-on, and does not follow what is written (re/flash-replacement.md). Not waited for: the bootstrap has seen the counter count.
 fn counter_on() -> bool {
@@ -74,7 +108,7 @@ fn counter_on() -> bool {
 }
 /// Back to 96 MHz, for the BootROM and for the kernel. False if the clock is not as we set it.
 pub fn restore() -> bool {
-    if spr::read(0x8858) == 0x1123 && spr::read(0x885c) == 0x112a_8800 {
+    if matches!(pll(), Pll::Mhz144 | Pll::Mhz192) {
         unsafe { clock_apply_96() };
     }
     spr::read(0x8858) == 0x1623

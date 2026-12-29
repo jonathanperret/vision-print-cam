@@ -53,8 +53,14 @@ path = "src/webcam-disk.rs"
 test = false
 bench = false
 
+[[bin]]
+name = "faster"
+path = "src/faster.rs"
+test = false
+bench = false
+
 [dependencies]
-# All that the eight use; each says in its first lines what it needs of it.
+# All that the nine use; each says in its first lines what it needs of it.
 apx = { path = "../apx", features = ["card", "camera", "jpeg", "mic", "printer", "webcam", "livedisk"] }
 embedded-graphics = "0.8"
 

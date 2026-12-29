@@ -1,6 +1,6 @@
 #!/bin/bash
 # Each example once in the emulator, a few seconds, to see that it does what its first lines say; check.py says so. The library itself is tested in ../devices.
-#   cargo vpc build screen keys sound photo print files webcam webcam-disk, then ./run_emu_checks.sh. Output in emu-out/. Host only.
+#   cargo vpc build screen keys sound photo print files webcam webcam-disk faster, then ./run_emu_checks.sh. Output in emu-out/. Host only.
 # A new example: a [[bin]] in Cargo.toml, a session here, what must come of it in check.py, a line in README.md.
 set -eu
 cd "$(dirname "$0")"
@@ -19,5 +19,6 @@ run print 2.9 --adc1 812 --paper-sensor present --key 1.2:PRINT:0.1 --paper emu-
 run files 2.5 --sd emu-out/card.img --sd-out emu-out/files-card.img --key 1:SHUTTER:0.1 --key 1.7:SHUTTER:0.1 &
 run webcam 3.5 --sensors --dvp --usb emu-out/usb &
 run webcam-disk 6 --sensors --dvp --sd emu-out/card.img --usb emu-out/usb-both --usb-reader --usb-reader-blocks 2048 --usb-video 1.5 &
+run faster 5 --key 1.5:SHUTTER:0.1 --key 2.3:POWER:2.4 --wav emu-out/faster.wav &
 wait
 python3 check.py

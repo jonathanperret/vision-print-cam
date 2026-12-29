@@ -149,3 +149,13 @@ On the camera, from RAM, volume at 1, with the small map of `wad/portals` (build
 | endless hallway, near its end | 16.5 ms | 30.3 ms |
 
 E1M1's start, the mean of four directions: view 14.6 ms with the portal code and 14.4 ms without, whole picture 24.3 and 24.5 ms (builds `96f0b5f863085821` and `b5495e7382016a73`).
+
+## A faster CPU
+
+2026-12-27, on the camera, from RAM, the start of the full MYHOUSE map (its first area). First by a test in the game's C code that wrote the PLL itself (since removed: C code does not touch the
+hardware, owner): view 106.5 ms at 144 MHz, 92.1 at 192, 88.9 at 208, the picture right each time. At 216 USB dropped out, since the clock was changed under a live link; the game ran on (owner). With USB
+detached first, right pictures up to 288 MHz, but no faster above 224. The RAM's PLL raised to 108 to 133 MHz: a crash.
+
+Then `apx::cpu::faster()`, 192 MHz, chosen because sound comes out at exactly its rates: mean view of five places 83.4 ms at 144 MHz and 70.4 at 192, the speaker 47 blocks of 1024 samples in 3 s, no underruns
+(builds `6a4b6f6ad823763c`, `b743afe5ad8c6b43`). Started from the application's menu, the game ran at 192 MHz, and the application was at 144 again afterwards (`info`); the same after a small Rust program, by its
+normal end and by a hang that the watchdog ended (`rust-sdk/examples/src/faster.rs` is made from it, without the hang).

@@ -462,10 +462,10 @@ impl Card {
         if fast {
             set::<CONTROL>(1 << 31);
             set::<CONTROL>(8);
-            put::<CLOCK>(2);
+            put::<CLOCK>(crate::clock::hz() / 48_000_000 - 1);
         } else {
             clear::<CONTROL>(8);
-            put::<CLOCK>(5);
+            put::<CLOCK>(crate::clock::hz() / 24_000_000 - 1);
         }
         self.settle()
     }
