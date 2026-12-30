@@ -762,6 +762,9 @@ impl<H: Host> Emu<H> {
         }
     }
     fn i2c_command(&mut self, lab: &mut Lab, v: u32) {
+        if !self.clocked(crate::wiring::Peripheral::I2c) {
+            return;
+        }
         let mut status = self.sprv[0x90a4];
         if v & 1 != 0 {
             status &= !1; // acknowledge "done"
@@ -1158,7 +1161,7 @@ impl Sd {
     fn read(&mut self, s: u32) -> u32 {
         match s {
             0x9880 => self.control | self.status,
-            0x9884 => self.event,
+            0x9884 => 0, // measured, after a command and with a transfer asked for
             0x9888 => 0,
             0x988c => self.long_address,
             0x9890 => self.dma_address,

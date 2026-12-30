@@ -368,9 +368,19 @@
 .equ SYS_14,                  0x8814                # Four units of 1 to 3 bits, in code that nothing calls
 .equ SYS_38,                  0x8838                # Set up by the ROM for a RAM chip (0x103eb4): bits 4, 5, 8, 11, 14–17, 18, 19 in steps with waits, 22:15 a value tried out one after the other
 
-.equ CLK_GAT0,                0x8840                # Clock gates 0-31 (inferred to be clock gates), 1 = clock off
+.equ CLK_GAT0,                0x8840                # Clock gates 0-31, 1 = clock off
+.equ CLK_GAT0_CPU,            0x00000003            # bits 1:0: either set, the CPU stops
+.equ CLK_GAT0_CPU_POS,        0
+.equ CLK_GAT0_PSRAM2,         0x00000004            # bit 2: set, code in the PSRAM stops
+.equ CLK_GAT0_PSRAM2_POS,     2
+.equ CLK_GAT0_DMA4,           0x00000010            # bit 4: DMA copy, with DMA8
+.equ CLK_GAT0_DMA4_POS,       4
+.equ CLK_GAT0_PSRAM5,         0x00000020            # bit 5: set, code in the PSRAM stops
+.equ CLK_GAT0_PSRAM5_POS,     5
 .equ CLK_GAT0_COMP,           0x00000080            # bit 7: compositor
 .equ CLK_GAT0_COMP_POS,       7
+.equ CLK_GAT0_DMA8,           0x00000100            # bit 8: DMA copy, with DMA4
+.equ CLK_GAT0_DMA8_POS,       8
 .equ CLK_GAT0_TMR0,           0x00000400            # bit 10: timer 0
 .equ CLK_GAT0_TMR0_POS,       10
 .equ CLK_GAT0_TMR1,           0x00000800            # bit 11: timer 1
@@ -379,8 +389,12 @@
 .equ CLK_GAT0_TMR2_POS,       12
 .equ CLK_GAT0_TMR3,           0x00002000            # bit 13: timer 3
 .equ CLK_GAT0_TMR3_POS,       13
+.equ CLK_GAT0_I2C,            0x00004000            # bit 14: the sensors' I2C
+.equ CLK_GAT0_I2C_POS,        14
 .equ CLK_GAT0_PMIC,           0x00020000            # bit 17: the PMIC's bus
 .equ CLK_GAT0_PMIC_POS,       17
+.equ CLK_GAT0_UART,           0x00080000            # bit 19: UART
+.equ CLK_GAT0_UART_POS,       19
 .equ CLK_GAT0_SPI0,           0x00100000            # bit 20: flash SPI
 .equ CLK_GAT0_SPI0_POS,       20
 .equ CLK_GAT0_SPI1,           0x00200000            # bit 21: second SPI and parallel output
@@ -395,13 +409,15 @@
 .equ CLK_GAT0_JPEG1_POS,      26
 .equ CLK_GAT0_DVP,            0x08000000            # bit 27: sensor input
 .equ CLK_GAT0_DVP_POS,        27
+.equ CLK_GAT0_USB0,           0x10000000            # bit 28: USB controller's registers
+.equ CLK_GAT0_USB0_POS,       28
 .equ CLK_GAT0_ADC,            0x20000000            # bit 29: ADC
 .equ CLK_GAT0_ADC_POS,        29
 .equ CLK_GAT0_AUD1,           0x40000000            # bit 30: sound, with AUD0
 .equ CLK_GAT0_AUD1_POS,       30
 .equ CLK_GAT0_JPEG0,          0x80000000            # bit 31: JPEG peripheral
 .equ CLK_GAT0_JPEG0_POS,      31
-.equ CLK_GAT1,                0x8844                # Clock gates 32- (inferred to be clock gates), 1 = clock off
+.equ CLK_GAT1,                0x8844                # Clock gates 32-, 1 = clock off
 .equ CLK_GAT1_USB,            0x00000001            # bit 0: USB
 .equ CLK_GAT1_USB_POS,        0
 .equ CLK_GAT1_RLE,            0x00000002            # bit 1: run-length encoder

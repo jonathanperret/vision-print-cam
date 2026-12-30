@@ -727,6 +727,9 @@ impl<H: Host> Emu<H> {
     /// pin: PA7 on this camera. Text that has no pin is shown all the same, since our programs send theirs that way for the emulator, unless
     /// `uart_pin_only`.
     fn uart_put(&mut self, c: u32) {
+        if !self.clocked(Peripheral::Uart) {
+            return;
+        }
         if self.sprv[0x9080] & 0x10 == 0 {
             if self.log_once(67, 0) {
                 elog!(self, "a byte is written to the UART while it is off (UART0_CON (9080) bit 4 clear), at pc={:08x}: not sent", self.pc);
@@ -822,6 +825,9 @@ impl<H: Host> Emu<H> {
             if self.log_once(69, base) {
                 elog!(self, "DMA copy channel {}: a length is written while the channel is off (bit 0 of its control): nothing is copied", crate::regnames::Label(base));
             }
+            return;
+        }
+        if !self.clocked(Peripheral::Copy) {
             return;
         }
         if self.verbose > 0 && self.log_once(39, to >> 12) {
@@ -951,7 +957,8 @@ impl<H: Host> Emu<H> {
             // PMIC transfer never busy; the alarm; bit 21, external power (stock 0x0202aef4), with a computer on the cable
             0x88e0 => return self.sprv[i] & !(1 << 21 | 0xa) | self.alarm_poll() | (self.usb.is_some() as u32) << 21,
             0x88ec => return self.pmic_out as u32,
-            0x908c => return 2, // UART: transmitter idle, nothing received
+            // UART: transmitter idle, nothing received; with its clock stopped a byte never ends
+            0x908c => return if self.clock_runs(Peripheral::Uart) { 2 } else { 0 },
             0x9088 => return 0,
             0x9084 => return 0,                     // write-only divider reads zero (board.h)
             0x9170 => {
@@ -1056,7 +1063,24 @@ impl<H: Host> Emu<H> {
                 return;
             }
             0x9908 => {
-                self.counter = (v, self.counter.1.map(|_| self.cycles));
+                // measured on the camera: while it runs, the write changes nothing
+                if self.counter.1.is_none() {
+                    self.counter = (v, None);
+                } else if self.log_once(84, 0) {
+                    elog!(self, "FRC_CNT (9908) is written while the counter runs: not taken");
+                }
+                return;
+            }
+            0x8840 => {
+                self.sprv[i] = v;
+                // measured: 0 and 1 stop the CPU wherever its code is, 2 and 5 code in the PSRAM
+                let psram = self.pc.wrapping_sub(crate::DDR_BASE) < crate::DDR_SIZE;
+                let fatal = v & !old & if psram { 0x27 } else { 3 };
+                if fatal != 0 {
+                    elog!(self, "CLK_GAT0 (8840) bit {} set at pc={:08x}: the CPU stops",
+                        fatal.trailing_zeros(), self.pc);
+                    self.stop_reason = crate::STOP_FAULT;
+                }
                 return;
             }
             0x8858 => {
@@ -1169,7 +1193,14 @@ impl<H: Host> Emu<H> {
                 // A port the BootROM's start-up reads three words from (0x1039d0): it writes 0 here, waits for bit 3 of 0x9944, then reads this
                 // register. The words are those of the one camera they were read on (its copies at on-chip 0x4fa4..0x4fac): 0, 0x43, 0xce000000,
                 // in that order, again and again; with `--spr 9940=V` all three are V. INVENTED: the word is there at once.
-                if !self.lab.as_ref().is_some_and(|l| l.opt.spr.iter().any(|&(a, _)| a == 0x9940)) {
+                // Once bit 9 of 0x9944 is set, as the ROM leaves it, they read 0 (measured).
+                if self.sprv[0x9944] & 0x200 != 0 {
+                    self.sprv[i] = 0;
+                } else if !self
+                    .lab
+                    .as_ref()
+                    .is_some_and(|l| l.opt.spr.iter().any(|&(a, _)| a == 0x9940))
+                {
                     self.sprv[i] = FACTORY_WORDS[self.factory_next as usize % 3];
                     self.factory_next = (self.factory_next + 1) % 3;
                 }

@@ -86,27 +86,42 @@ whether the seven instructions lie where they must.
 
 `CLK_GAT0` (`0x8840`) and `CLK_GAT1` (`0x8844`): **1 stops the peripheral's clock**, 0 lets it run. Open a peripheral's clock gate (clear the bit) before the first write to it.
 
-**These bits are taken to be clock gates** (I). What speaks for it: the cameras as sold clear a peripheral's bit before they use it, and set the bits before they switch the camera off (F); the two registers stand
-beside those that choose and divide the clocks; the resets are elsewhere, in `RST_CON0` (`0x8880`); and the notes on two other cameras with this chip call them so. Nothing measured tells a stopped clock from a plain enable bit.
-That a peripheral does not react while its bit is set is read from that code too, not measured. Either way a program clears the bit first. The tests that would tell: [open questions](../open-questions.md#clocks-power).
+**They are clock gates** (M): timer 1 with its bit set held its count for 10 ms and went on from
+there once the bit was cleared. **What is written to a peripheral's registers while its bit is set
+is lost** (M, for the registers that can be read back): a program clears the bit first.
 
-| Bit of `CLK_GAT0` (`0x8840`) | Peripheral | | Bit of `CLK_GAT0` | Peripheral |
-|---|---|---|---|---|
-| 7 | compositor (display layers) | | 25 | screen controller |
-| 10–13 | timers 0–3 | | 26 | second JPEG peripheral |
-| 17 | bus to the PMIC | | 27 | sensor input (camera interface, DVP) |
-| 20 | flash SPI | | 29 | ADC |
-| 21 | second SPI, parallel output | | 31 | JPEG peripheral |
-| 22 | SD card | | 24, 30 | sound, both |
+| Bit of `CLK_GAT0` (`0x8840`) | Peripheral | Known |
+|---|---|---|
+| 0, 1 | **set, the CPU stops**, wherever its code is; the watchdog then resets the chip | M |
+| 2, 5 | **set, code in the PSRAM stops**; code in on-chip RAM goes on, and the PSRAM works again once the bit is cleared | M |
+| 4, 8 | DMA copy channel 0: with either set a copy does not end. The other two channels were not tried | M |
+| 7 | compositor (display layers) | M F |
+| 10–13 | timers 0–3 | M F |
+| 14 | the sensors' I2C | M |
+| 17 | bus to the PMIC | F |
+| 19 | UART | M |
+| 20 | flash SPI | M F |
+| 21 | second SPI, parallel output | F |
+| 22 | SD card | M F |
+| 24, 30 | sound, both; 24 is the microphone's registers (M) | M F |
+| 25 | screen controller | M F |
+| 26 | second JPEG peripheral | M F |
+| 27 | sensor input (camera interface, DVP) | M F |
+| 28 | the USB controller: its registers read 0 | M |
+| 29 | ADC | M F |
+| 31 | JPEG peripheral | M F |
 
-| Bit of `CLK_GAT1` (`0x8844`) | Peripheral |
-|---|---|
-| 0 | USB |
-| 1 | the run-length encoder at `0xd000` |
-| 2 | rotation engine |
-| 3 | flash clock |
+| Bit of `CLK_GAT1` (`0x8844`) | Peripheral | Known |
+|---|---|---|
+| 0 | USB; the controller's registers still answer with it set (M), so perhaps its transceiver | F |
+| 1 | the run-length encoder at `0xd000` | M F |
+| 2 | rotation engine | M F |
+| 3 | flash clock | F |
 
-(F.) The other bits are unknown. **No gate is known for the UART, the I2C, the GPIO or the DMA copy channels**: they work with nothing opened (M), and no code opens one for them (F). Timer 0's gate must stay open: it is the clock.
+Every other bit of the two was set in turn (M): the registers of the peripherals marked M, the UART,
+a copy by channel 0, the pin interrupts, the interrupt controller and the free-running counter went
+on as before. What these bits do, if anything, is not known. Never set bits 0, 1, 2 and 5. Timer 0's
+gate must stay open: it is the clock.
 
 #### Example: a clock gate
 
@@ -217,10 +232,19 @@ Three words set for each chip, probably in fuses (eFuse, or another one-time pro
 | third | `0x4fac` | bits 28:24 = t: if t is not 0, write it to bits 20:16 of `PWR_CON0` (`0x8868`). Bit 0: one more bit to set in the USB transceiver ([usb.md](usb.md)). The rest trims the PMIC's oscillator, for a board without the 32768 Hz one |
 
 How the ROM reads them: `FACT_BAUD` (`0x9948`) = 10; clear bit 2, then bit 1, of `FACT_CON` (`0x9944`); set bit 0; three times: write 0 to `FACT_DATA` (`0x9940`), wait for bit 3 of `FACT_CON`, read `FACT_DATA`; clear bit 0. **Before it enters any program
-the ROM sets bit 9 of `FACT_CON`** (F), a lock by its look (I): whether the words can still be read through the registers afterwards was not tried. So take them from the ROM's copies, which stay until
-something writes over the top of the on-chip RAM: read them first thing, and keep them.
+the ROM sets bit 9 of `FACT_CON`** (F), a lock: **read again by
+a program, the three words are 0** (M; bit 3 of `FACT_CON` is up all the same). So take them from
+the ROM's copies, which stay until something writes over the top of the on-chip RAM: read them first
+thing, and keep them.
 
-On one camera (M, read from those copies): `0x00000000`, `0x00000043`, `ce000000`. So the first gives a key the plain constant `5e0651f1`, as if it was never set (I), the battery's reference is 737 + 67 = 804, and the trim is `e`. Another camera's were not read.
+They differ from camera to camera (M, read from those copies, on two):
+
+| | First | Second | Third |
+|---|---|---|---|
+| one camera | `0x00000000` | `0x00000043`: the battery's reference is 737 + 67 = 804 | `ce000000`: trim `e` |
+| another | `0x00000000` | `0x00000041`: 802 | `d1000000`: trim `11` |
+
+The first gives a key the plain constant `5e0651f1`, as if it was never set (I).
 
 ## Using less power
 

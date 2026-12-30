@@ -11,7 +11,9 @@ One UART, 8 bits, no parity, 1 stop bit; no register is known that changes that 
 | `PMUX_CON0` (`0x8340`) 9:5 | pin of the output; 6 PA7, 0 none |
 | `PMUX_CON0` 4:0 | pin of the input |
 
-Interrupt line 8, for received bytes (F, not tried).
+Interrupt line 8, for received bytes (F, not tried). Its clock gate is bit 19 of `CLK_GAT0`
+(`0x8840`) (M: with it set a byte is never sent); a program finds it open unless something closed
+it.
 
 **To set it up** for sending on PA7 at 115200 (F: the first writes of the cameras as sold): `PMUX_CON0` (`0x8340`) bits 9:5 = 6 and 4:0 = 0; set bit 7 of `GPIOA_FEN` (`0x8100`); clear bit 7 of `GPIOA_DIR` (`0x8040`); `UART0_BAUD` (`0x9084`) = 1249 with the CPU at 144 MHz, 832 at 96 MHz; set bits 5:4 of `UART0_STA` (`0x908c`); set bit 4 of `UART0_CON` (`0x9080`).
 **The divider counts from the CPU's clock** (F: the 1249 is written with the clock at 144 MHz; I for other clocks, by the formula). A program started over USB runs at 96 MHz ([boot.md](boot.md#state-when-a-program-starts)): 1249 there gives 76800, two thirds of the rate wanted. Write the divider again after each [change of the clock](clocks-power.md#pll1-the-cpus-clock). The pin's "in use" bit (bit 7 of `GPIOA_USE` (`0x8380`), [gpio.md](gpio.md#registers-of-a-bank)) is **not** part of this set-up: the cameras as sold leave it alone for the UART (F). Setting it is harmless as far as known, and not needed.

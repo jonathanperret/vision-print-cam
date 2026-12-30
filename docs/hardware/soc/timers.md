@@ -114,16 +114,16 @@ On this camera only **timer 0, choice 3** is of use: PB0, the lamp (torch), whic
 
 ## Free-running counter
 
-32 bits (F; not tried on a camera by a program written from this):
+32 bits (F M):
 
 | Register | |
 |---|---|
 | `FRC_CON` (`0x9900`) | control: `0x42` runs, `0x40` stops, 0 before the set-up |
 | `FRC_PR` (`0x9904`) | limit: `ffffffff` |
-| `FRC_CNT` (`0x9908`) | the count; can be written |
+| `FRC_CNT` (`0x9908`) | the count; can be written while it is stopped. **While it runs a write is lost** (M) |
 
-**To start it**: `FRC_CON` (`0x9900`) = 0; `FRC_PR` (`0x9904`) = `ffffffff`; `FRC_CNT` (`0x9908`) = 0; `FRC_CON` = `0x42`. **To stop it**: `FRC_CON` = `0x40`. **To read it**: `FRC_CNT`. Code that uses it gives up a wait at `2aea53ff`, which is 5 s at 144 MHz: so it
-probably counts the CPU's clock (I). It then turns over after 2^32 cycles: 30 s at 144 MHz, 45 s at 96 MHz.
+**To start it**: `FRC_CON` (`0x9900`) = 0; `FRC_PR` (`0x9904`) = `ffffffff`; `FRC_CNT` (`0x9908`) = 0; `FRC_CON` = `0x42`. **To stop it**: `FRC_CON` = `0x40`. **To read it**: `FRC_CNT`. It counts
+the CPU's clock (M). It then turns over after 2^32 cycles: 30 s at 144 MHz, 45 s at 96 MHz.
 
 ### Example: the free-running counter
 

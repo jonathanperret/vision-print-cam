@@ -11,7 +11,7 @@ Runs on the camera with one data line, reading and writing (M).
 | Bit | Written | Read |
 |---|---|---|
 | 0 | controller on | |
-| 1 | 1: watch whether the card is busy (bit 20 then says ready). Set by the set-up's `0x42`, cleared before each receiving, set and cleared around the wait after a writing (F). It does not choose between sending and receiving: bit 5 of `SD_EVENT` (`0x9884`) does. Whether a transfer cares for it is [not known](#bit-1-of-0x9880-during-a-transfer) | |
+| 1 | 1: watch whether the card is busy (bit 20 then says ready). Set by the set-up's `0x42`, cleared before each receiving, set and cleared around the wait after a writing (F). It does not choose between sending and receiving: bit 5 of `SD_EVENT` (`0x9884`) does. A transfer works [either way](#bit-1-of-0x9880-during-a-transfer) (M) | |
 | 2 | four data lines | |
 | 3, 31 | high speed | |
 | 6 | set at the set-up | |
@@ -27,6 +27,9 @@ Runs on the camera with one data line, reading and writing (M).
 `SD_EVENT` (`0x9884`), events: writing the low bits **sends the command**: 1 with a short reply, 2 without, 3 with a long one, 5 with a short one and a wait while the card is busy. **Bit 4 starts a transfer of data** by DMA; **bit 5, set with it,
 makes it a sending**, to the card: `0x10` receives, `0x30` sends (F). Bits 15 and 17, written 1, acknowledge "data done" and "command done".
 Clear only the one meant, by writing 0 for the other.
+
+**It reads 0** (M: after a command, and with a transfer asked for), so code that reads it, changes a
+bit and writes it back writes that bit alone.
 
 These are writes of the whole register: the BootROM writes the kind of reply, `0x20000`, `0x8000` and `0x10` to it as they stand ([bootrom.md](bootrom.md#card), F).
 
@@ -81,7 +84,7 @@ The other way round: the command first, then the data (F, M).
 
 1. Write the buffer's cache lines back ([cpu.md](cpu.md#caches-and-dma)). The buffer is at an address that is a multiple of 16 (F: data elsewhere is copied to such a buffer first).
 2. The command: 24 for one sector, 25 for many, with the sector as for reading; reply 1. Wait for bit 17 as for any command.
-3. Clear bit 1 of `SD_CON` (`0x9880`) when nothing has cleared it since the set-up, that is when no reading and no step 6 came before ([why](#bit-1-of-0x9880-during-a-transfer); the cameras as sold do not write `SD_CON` here, F, and never come here with it set). `SD_DMAADR` (`0x9890`) = address, acknowledge bit 15, `SD_DMALEN` (`0x9894`) = 512, then set **bits 4 and 5** of `SD_EVENT` (`0x9884`) (`0x30`): the sector goes.
+3. `SD_DMAADR` (`0x9890`) = address, acknowledge bit 15, `SD_DMALEN` (`0x9894`) = 512, then set **bits 4 and 5** of `SD_EVENT` (`0x9884`) (`0x30`): the sector goes.
 4. Wait for bit 15 of `SD_CON`, acknowledge. Bits 22:21 must read 2: the card took the sector. Anything else is an error.
 5. For each further sector of 25, steps 3 and 4 again. At the end command 12 (reply 5).
 6. Wait until the card has programmed: set bit 1 of `SD_CON`, wait for bit 20, clear bit 1. Then command 13, with the card's address, until bits 12:9 of its reply are 4 (`reply & 1e00` = `0x800`): the card takes commands again.
@@ -91,9 +94,9 @@ With bit 4 alone in step 3 the controller waits for data from the card and bit 1
 
 ### Bit 1 of `0x9880` during a transfer
 
-The set-up leaves bit 1 **set** (`0x42`). A reading clears it (step 1 there), and so does the end of step 6 here; the sending of step 3 does not touch it in the cameras as sold (F, all three). So a sector is sent with bit 1 clear when a reading or
-a wait came before it, as in every writing seen to work (M: in the code that writes on the camera, a reading or that wait always comes first), and with bit 1 still set when a program writes straight after the set-up. **Whether a sector goes
-with bit 1 set is not known** (?), nor whether a reading works with it set: to be on the known side, clear bit 1 before the first transfer: step 1 of a reading does it, and step 3 of a writing has it for the writing that comes first.
+A transfer does not care for it (M): with bit 1 still set from the set-up (`0x42`), a sector was
+read, and in another run one was sent; each ended at once with bit 15, and the sector sent read back
+the same. The cameras as sold clear it before a reading, and never send with it set (F).
 
 ## Example
 
@@ -191,7 +194,16 @@ The emulator does not look at the divider.
 
 ## Rates
 
-Bus at 48 MHz on one line (divider 2 at 144 MHz): 6 MB/s. What a card reaches on this camera was not measured with care.
+On one line, with one card (M; 512 bytes at a time, one command for the whole run, no error):
+
+| Bus | Written | Read |
+|---|---|---|
+| 24 MHz (divider 5 at 144 MHz) | 2.90 MB/s | 2.96 MB/s |
+| 48 MHz (divider 2), after the change to high speed | 5.81 MB/s | 5.92 MB/s |
+
+That is all but 3 % of what the line can carry. **The change to high speed**: command 6 with
+`00ffff01`, then `80ffff01`, each with 64 bytes to receive; bits 31 and 3 of `SD_CON` (`0x9880`);
+then the divider. Another card may write more slowly.
 
 ## Traps
 

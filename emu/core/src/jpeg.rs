@@ -187,8 +187,8 @@ impl<H: Host> Emu<H> {
         if select & 7 != 2 && self.log_once(82, select & 7) {
             elog!(self, "JPEG decode: the first component's horizontal sampling is given as {} (JPEG0_COM (c04c) bits 2:0), not 2: never tried on the camera, and decoded here as 2, so the picture is wrong for a 4:4:4 file", select & 7);
         }
-        if w == 0 || h == 0 || ow == 0 || oh == 0 || w > 4096 || h > 4096 || ow > 4096 || oh > 4096 || pitch < ow {
-            elog!(self, "JPEG decode: sizes not understood");
+        if [w, h, ow, oh].iter().any(|n| !(1..4096).contains(n)) || pitch < ow {
+            elog!(self, "JPEG decode: sizes not understood (the camera's takes less than 4096)");
             return None;
         }
         // the peripheral has no length: it is given everything up to the end of the RAM
@@ -287,8 +287,8 @@ impl<H: Host> Emu<H> {
         if self.verbose > 0 {
             elog!(self, "JPEG encode: {}x{} as {}x{} from {:08x}/{:08x} to {:08x}, at most {} bytes", sw, sh, w, h, y_at, vu_at, out_at, capacity);
         }
-        if sw < 2 || sh < 2 || w > 4096 || h > 4096 {
-            elog!(self, "JPEG encode: size not understood");
+        if sw < 2 || sh < 2 || w > 4095 || h > 4095 {
+            elog!(self, "JPEG encode: size not understood (the camera's counts it modulo 4096)");
             return None;
         }
         if w < sw || h < sh {

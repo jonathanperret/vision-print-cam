@@ -204,7 +204,10 @@ Interrupts ([interrupts.md](interrupts.md)) differ: there `CPU_EPC` is the next 
 
 ## Waiting, and using less power
 
-No instruction that puts the CPU to sleep (wait for interrupt) is known: this camera's original firmware has none (F), and the manual's power management register (`0x4000`) was not tried. Programs wait in loops. See
+**Nothing is known that stops the CPU until an interrupt.** The manual's power management register
+(`0x4000`) does nothing here: each of its 32 bits was written with an interrupt due 50 ms later, the
+CPU went on at once every time, and the register reads 0 (M). This camera's original firmware has no
+such instruction either (F). Programs wait in loops. See
 [clocks-power.md, "Using less power"](clocks-power.md#using-less-power).
 
 ## Traps for the unwary

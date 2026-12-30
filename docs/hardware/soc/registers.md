@@ -90,8 +90,8 @@ These are the CPU's own registers, in groups of `0x800`. Details: [cpu.md](cpu.m
 | `880c` | `WDT_CON` | **Watchdog**: `0x5500` stops it; `0005000n` feeds it with time n (0–7); `0x39` resets the chip. Bit 4 read as 1: it runs. The ROM feeds it with `5001d` | `0000001d` whatever is written | M, F |
 | `8814` | `SYS_14` | Four units of 1 to 3 bits, in code that nothing calls. Unknown | – | F, ? |
 | `8838` | `SYS_38` | Set up by the ROM for a RAM chip (`0x103eb4`): bits 4, 5, 8, 11, 14–17, 18, 19 in steps with waits, 22:15 a value tried out one after the other. Read back bit 0. Probably a delay line | – | F, I |
-| `8840` | `CLK_GAT0` | **Clock gates 0–31** (inferred: [clocks-power.md](clocks-power.md#clock-gates)), 1 = clock off: 7 compositor (display layers), 10–13 timers 0–3, 17 PMIC's bus, 20 flash SPI, 21 second SPI and parallel output, 22 SD card, 24 and 30 sound, 25 screen, 26 second JPEG peripheral, 27 sensor input (camera interface), 29 ADC, 31 JPEG peripheral. The rest unknown | – | F |
-| `8844` | `CLK_GAT1` | **Clock gates 32–**: bit 0 USB, 1 the run-length encoder at `0xd000`, 2 rotation engine, 3 flash clock | – | F |
+| `8840` | `CLK_GAT0` | **Clock gates 0–31** ([clocks-power.md](clocks-power.md#clock-gates)), 1 = clock off: 0, 1, 2, 5 stop the CPU or the PSRAM, 4 and 8 DMA copy, 7 compositor (display layers), 10–13 timers 0–3, 14 I2C, 17 PMIC's bus, 19 UART, 20 flash SPI, 21 second SPI and parallel output, 22 SD card, 24 and 30 sound, 25 screen controller, 26 second JPEG peripheral, 27 sensor input, 28 USB controller, 29 ADC, 31 JPEG peripheral | – | M, F |
+| `8844` | `CLK_GAT1` | **Clock gates 32–**: bit 0 USB, 1 the run-length encoder at `0xd000`, 2 rotation engine, 3 flash clock | – | M, F |
 | `8848` | `CLK_CON0` | **Clock selection**: 1:0 the CPU's (clearing both on PLL1 freezes the camera), 5 cleared for the sensor clock, 9:8 cleared for sound, 16:14 = 5 for USB, 24 set for the 32 kHz oscillator, 26 sensor input option | `0x01000003` | M, F |
 | `884c` | `CLK_CON1` | **Clock dividers**: 7:0 system, 12:8 sensor clock (288 MHz / (n + 1)), 27:24 = `b` for sound, 31 set for USB | `0x80000001` | M, F |
 | `8850` | `CLK_CON2` | **Clock dividers and resets**: 1:0 with the CPU's clock, 16 USB transceiver reset, 25:24 and 27 USB, 26 sensor clock restart, 31:28 flash (1 and 3 both read it) | `0x13000001` | M, F |
@@ -260,7 +260,7 @@ That they decide who gets the RAM first (bus arbitration) is inferred from their
 | `98a8`, `98ac`, `98b0`, `98b4` | `TMR0_STA`, `TMR1_STA`, `TMR2_STA`, `TMR3_STA` | **Status** of timers 0–3: writing it with bit 5 set acknowledges the interrupt; `0x30` written for the PWM output | – | F |
 | `9900` | `FRC_CON` | **Free-running counter**: `0x42` clears and starts, `0x40` stops | – | F |
 | `9904` | `FRC_PR` | Free-running counter: limit, `ffffffff` | – | F |
-| `9908` | `FRC_CNT` | Free-running counter: count, 32 bits, at the CPU's clock (inferred from a 5 s limit in code that uses it) | – | F, I |
+| `9908` | `FRC_CNT` | Free-running counter: count, 32 bits, at the CPU's clock; written only while it is stopped | – | M, F |
 
 ## USB transceiver and packets (`0x9840`–`0x9870`)
 
@@ -282,7 +282,7 @@ That they decide who gets the RAM first (bus arbitration) is inferred from their
 | Register | Name | What | Seen | Known |
 |---|---|---|---|---|
 | `9880` | `SD_CON` | **Control and state**: 0 on, 1 watch whether the card is busy (set at the set-up, cleared before a receiving; its part in a sending is not known), 2 four data lines; read: 11 and 16 transfer errors, 15 data done, 17 command done, 19 no reply, 20 card ready, 22:21 = 2 sector taken | – | F, M |
-| `9884` | `SD_EVENT` | **Event**: writing the low bits sends the command (1 short reply, 2 none, 3 long, 5 short and wait), 4 receives data; 15 and 17 written 1 acknowledge | – | F, M |
+| `9884` | `SD_EVENT` | **Event**: writing the low bits sends the command (1 short reply, 2 none, 3 long, 5 short and wait), 4 receives data; 15 and 17 written 1 acknowledge | 0 | F, M |
 | `9888` | `SD_BAUD` | **Divider**, 8 bits: CPU clock / f − 1; 239 to identify a card at 144 MHz (600 kHz) | – | F, M |
 | `988c` | `SD_REPLYADR` | Address of a long reply, `0x2000` | – | F, M |
 | `9890` | `SD_DMAADR` | DMA: address in RAM | – | F, M |
@@ -300,7 +300,7 @@ ROM only.
 | `98c4` | `RAMSET_04` | The same: commands `0x11`, `0x16`, `0x13`, `0x12` one after the other; bit 6 done | – | F, ? |
 | `98c8` | `RAMSET_08` | The same: from the caller's record | – | F, ? |
 | `98cc` | `RAMSET_0C` | The same: a word that goes with command `0x13` | – | F, ? |
-| `9940` | `FACT_DATA` | **Factory words**: write 0, wait for bit 3 of `FACT_CON` (`0x9944`), read a word; three times (`0x1039d0`). The first, XORed with `5e0651f1`, is the flash key the start-up passes on; the second and third hold trims for the battery's reference and for `PWR_CON0` (`0x8868`) | not read by a program on this camera; the ROM's copies were ([clocks-power](clocks-power.md)) | F, I |
+| `9940` | `FACT_DATA` | **Factory words**: write 0, wait for bit 3 of `FACT_CON` (`0x9944`), read a word; three times (`0x1039d0`). The first, XORed with `5e0651f1`, is the flash key the start-up passes on; the second and third hold trims for the battery's reference and for `PWR_CON0` (`0x8868`) | not read by a program on this camera; the ROM's copies were ([clocks-power](clocks-power.md)) | M, F, I |
 | `9944` | `FACT_CON` | Factory words: 0 on, 3 done, 1, 2 cleared before; 9 set at the end | – | F, I |
 | `9948` | `FACT_BAUD` | Factory words: divider, written `a` | – | F, I |
 

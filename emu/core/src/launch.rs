@@ -118,5 +118,7 @@ pub fn stock_leaves<H: Host>(emu: &mut Emu<H>) {
             copy.copy_from_slice(&word.to_le_bytes());
         }
     }
+    // and the port they come from locked (FACT_CON): read on the camera so
+    emu.sprv[0x9944] = 0x308;
     emu.set_clock(851_428_800);
 }

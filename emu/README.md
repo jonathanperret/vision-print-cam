@@ -160,7 +160,7 @@ viewfinder** in the photo and video pages, the Play Back, Settings, Game and Mus
 | Interrupts: line n on vector 0x50 when bit n of 0x4804 is 0, else on 0x80; 0x480c = 0 when nothing is pending | read on the camera (irqtests, 2026-12-23) |
 | Interrupt entry in stock mode: only the vector's own enable bit is cleared, 0x80 goes first and interrupts a handler of 0x50, not the reverse; 0x480c bits 24..26 show what is served | measured on the camera (irqtests, 2026-12-23); still delivered at millisecond boundaries only (**invented**) |
 | Panel TE period 624/32768 s (19.04 ms), for every program: the event (bit 4 of 0xa804) and the pulses on PE3 come at that period while the panel has them on and is awake; `--te-ms` gives another. An event acknowledged comes again at the next pulse, not for one gone by (**inferred**: it is an event of the line's rise), so a first wait lasts anything up to a period | measured on the real camera (preview-te); longer than the 11.8 ms of a frame transfer, as the stock driver needs |
-| The free-running counter (0x9900..0x9908): 42 clears and starts it, 40 or 0 stops it, 0x9908 is the count, up to the limit in 0x9904 | the writes are read from the stock routine (0x0202939c); that it counts the CPU's clock is **inferred** from the 5 s the stock firmware waits by it |
+| The free-running counter (0x9900..0x9908): 42 clears and starts it, 40 or 0 stops it, 0x9908 is the count, up to the limit in 0x9904 | the writes are read from the stock routine (0x0202939c); that it counts the CPU's clock, and that a write to the count is lost while it runs, was measured on the camera |
 | Sensor input interrupt (line 14: event bits of 0xb00c) | from the handler 0x0202efa8; the events themselves come from the bench's capture model |
 | Hardware JPEG decoder (0xc000..): baseline 4:2:0 / 4:2:2, tables from 0x66400, output NV21, done at once, interrupt line 22 | the notes on the peripheral ([jpeg.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/jpeg.md)) and this camera's driver (0x02031c80..0x02032570); nearest-pixel scaling and the timing are **invented** (core/src/jpeg.rs). Shows the boot logo |
 | Hardware JPEG encoder, first peripheral only: NV21 to a baseline 4:2:0 file, enlarged when the file's size is larger than the picture's; asked to reduce, it fails and says so; ratios that are not those of the sizes are said | the stock encoder (0x02032574..0x02032b24) and the notes ([jpeg.md](https://github.com/matu6968/appotech-sdk/blob/9d2445caa5373ccbdcdfd69f813b705e9a3f2b78/research/jpeg.md)); nearest-pixel enlarging, the failure and the timing are **invented** (core/src/jpeg.rs) |
@@ -425,12 +425,16 @@ The rest is by hand, for work on the emulator that should change nothing, such a
 - **Clocks and pins** ([wiring.rs](core/src/wiring.rs)): a peripheral does nothing while its clock gate is closed (0x8840, 0x8844; 1 stops its clock), and the log says once which peripheral and which bit:
   the flash SPI (0x8840 bit 20 and 0x8844 bit 3: no transfer ends), the bus to the PMIC (17), the ADC (29: no conversion), the card's controller (22), the sound (24 and 30:
   nothing plays, nothing is recorded), the screen controller (25) and the compositor (7: no byte, no frame), the JPEG peripheral (31), the sensor input (27), timers 1 to 3 (11 to 13),
-  the USB controller (0x8844 bit 0), the run-length encoder at 0xd000 (bit 1), the rotation engine (bit 2). The bits are read from the stock firmware; that they are clock gates, and that a peripheral does
-  nothing while its bit is set, is **inferred**, never tried on the camera ([why](../docs/hardware/soc/clocks-power.md#clock-gates), and [the tests that would tell](../docs/hardware/open-questions.md#clocks-power)):
-  all of this behaviour rests on it. The registers of a stopped peripheral still keep what is written, so a program that sets a peripheral up and opens its clock gate afterwards
-  passes here; the camera may not allow it. **Not judged**: timer 0, which is the time of every program (no code of ours or of the stock firmware opens its clock gate, 10, which is open
-  whenever they run); the DMA copy channels, whose clock gate is not known; the resets of 0x8880 (the stock firmware runs the rotation engine without ever setting its bit there, so either the
-  register is not 0 at power-on or a 0 does not hold the peripheral; the JPEG peripheral used with its bit, 2, clear works, and the log says so once); the second JPEG peripheral (not modelled).
+  the USB controller (0x8844 bit 0), the run-length encoder at 0xd000 (bit 1), the rotation engine
+  (bit 2), the UART (0x8840 bit 19: no byte), the first I2C (14: no "done") and the DMA copy
+  channels (4 and 8: no copy ends). Measured on the camera, each bit closed in turn, but for the
+  PMIC's bus, bit 30 and 0x8844 bits 0 and 3, which are the stock firmware's; that copy channels 1
+  and 2 have the gates of channel 0 is **inferred**. Setting bit 0 or 1 of 0x8840 ends the run, as
+  does bit 2 or 5 by code in the PSRAM: there the camera's CPU stops. **Unlike the camera**, a
+  stopped peripheral's registers still keep what is written: a program that sets a peripheral up and
+  opens its clock gate afterwards passes here and fails there. **Not judged**: timer 0, which is the time of every program (no code of ours or of the stock firmware opens its clock gate, 10, which is open
+  whenever they run); the resets of 0x8880 (the stock firmware runs the rotation engine without ever
+  setting its bit there, so either the register is not 0 at power-on or a 0 does not hold the peripheral; the JPEG peripheral used with its bit, 2, clear works, and the log says so once); the second JPEG peripheral (not modelled).
   The BootROM reads the flash, and the bootstrap talks to the PMIC, without opening a clock gate: started from the flash with those clocks stopped (`--spr 8840=...`), nothing starts.
   **Pins**: the flash answers when pin mux 5 is 1 (0x8344 bits 21:20) and PA8, PA10, PA11 are the peripheral's in 0x8100, else transfers end and read `ff`; the card when pin mux 7 is
   set (bit 16) and PA0..PA2 are; the screen gets bytes and frames when pin mux 16 is 13 (0x8348 bits 9:6) and PC5..12, PE1, PE4 are (a frame still takes its time); the first I2C reaches the sensors when its pin mux is 3 (0x8348 bits 2:0) and PD13, PD15 are the peripheral's (0x810c), else no byte is acknowledged and `ff` is read; the UART and
@@ -456,8 +460,10 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   after power-on, where a camera turns off once POWER is let go. Each gives one line of the log, and the run goes on.
 - **The UART's text** is shown a line at a time, when its end of line comes or 255 bytes are there; `vpcemu` shows an unfinished last line when the run ends.
 - **Without effect here**, their effect on the camera being unknown or not modelled: the bits of the microphone's analog stage (0x886c: the microphone gives its invented wave
-  without them); the set-up of PE3, the TE line's pin (the event comes whatever the pin's direction and pulls); a JPEG file of 4:4:4 is decoded wrongly (the peripheral is always
-  given 2 as the first component's horizontal sampling by the stock firmware; the log says when it is given something else).
+  without them); the set-up of PE3, the TE line's pin (the event comes whatever the pin's direction and pulls); a JPEG file of 4:4:4 is decoded wrongly, as
+  on the camera, though not into the same wrong picture (the log says when the first component's
+  horizontal sampling is not 2). A JPEG picture of 4096 or more each way fails here and says so; the
+  camera says "done" and gives a wrong one.
 - **Refused writes** ([guard.rs](core/src/guard.rs)): a program that would damage the camera is stopped, and the write is not carried out: the
   strobe PA9 or a motor phase raised without the supply PB6, PB6 switched on while PA9 is high, any of them pulled up or forced high, PE15
   changed, PA9 high for more than 1 ms, PB6 on for more than 20 s, the SPI flash erased or programmed. Only changes are judged, and
@@ -468,7 +474,8 @@ The rest is by hand, for work on the emulator that should change nothing, such a
   filter and the rate: plain storage (`-vv` logs the first access to each). Accepted without a check, because what the camera does without them is not known: the 40 filter words of
   the JPEG peripheral and the 24 of the sensor input's scaler (the log says when they are all 0), the steps of the USB transceiver's start (0x9840 and the rest are stored; two orders are
   known to work, the BootROM's and the stock firmware's). Not modelled at all: the timers' PWM outputs, the second JPEG peripheral (0xb800), the second I2C, the registers at 0x92a4..,
-  the reading of the chip's factory words by a program (the port answers the ROM, above). Battery ADC channels 9 and 11 return 600 and 246; every start in RAM (a program's file, or `--ram` with `--entry`) finds the BootROM's copies of the
+  the codec's volume at the start of a sound. The port of the factory words answers the ROM, and
+  reads 0 to a program started in RAM, as the ROM locks it (measured). Battery ADC channels 9 and 11 return 600 and 246; every start in RAM (a program's file, or `--ram` with `--entry`) finds the BootROM's copies of the
   factory words at on-chip 0x4fa4 to 0x4fac (`5e0651f1`, `43`, `ce000000`: those of the one camera read), 804 as the calibration word at 0x1fec, which is what the stock bootstrap writes for that factory word, and a clock set to 2026-12-24 12:00 (**invented**). Sensors, printer, capture: only the bench models
   above, when asked for. Any other register is logged once with the PC and behaves as storage.
 - **Compositor, logged once and left out**: the scaler off (bit 7 of c818; done as if on), a background with a place (bit 4), bits 11 and 12 (light blue a little

@@ -2,10 +2,12 @@
 //! lacks one does nothing here, and the log says once which and why.
 //!
 //! Where each rule comes from (docs/hardware/soc/clocks-power.md, gpio.md):
-//! - the clock gates (0x8840, 0x8844; 1 stops the clock): their bits are read from the stock firmware's code, which opens a clock gate before it
-//!   uses a peripheral and closes them before it switches off. That a peripheral whose clock gate is closed does nothing is **inferred** from that; it was
-//!   never tried on the camera. Here its registers still keep what is written to them, and only what the peripheral would do is left out: a
-//!   program that sets a peripheral up and then opens its clock gate passes, which the camera may not allow.
+//! - the clock gates (0x8840, 0x8844; 1 stops the clock): measured on the camera, each bit closed
+//!   in turn. A peripheral whose clock gate is closed does nothing, and loses what is written to
+//!   its registers. Here they still keep it, and only what the peripheral would do is left out: a
+//!   program that sets a peripheral up and then opens its clock gate passes here, and fails on the
+//!   camera. Read from the stock firmware only: the PMIC's bus (17), bit 30 of the sound, bit 3 of
+//!   0x8844.
 //! - the resets (0x8880) are not judged: the stock firmware runs the rotation engine without ever setting its bit there, so either the
 //!   register is not 0 at power-on (unknown; 0 here) or a 0 does not hold the peripheral.
 //! - the pins: a pin mux field per function (0x8340, 0x8344, 0x8348), read from the stock firmware's table; the screen's was tried on the
@@ -29,6 +31,9 @@ pub(crate) enum Peripheral {
     Usb,
     RunLength,
     Rotation,
+    Uart,
+    I2c,
+    Copy,
 }
 
 impl Peripheral {
@@ -50,6 +55,9 @@ impl Peripheral {
             Peripheral::Usb => "the USB controller",
             Peripheral::RunLength => "the run-length encoder",
             Peripheral::Rotation => "the rotation engine",
+            Peripheral::Uart => "the UART",
+            Peripheral::I2c => "the I2C controller",
+            Peripheral::Copy => "a DMA copy channel",
         }
     }
     /// The bits that stop its clock, in 0x8840 and in 0x8844.
@@ -68,6 +76,10 @@ impl Peripheral {
             Peripheral::Usb => (0, 1 << 0),
             Peripheral::RunLength => (0, 1 << 1),
             Peripheral::Rotation => (0, 1 << 2),
+            Peripheral::Uart => (1 << 19, 0),
+            Peripheral::I2c => (1 << 14, 0),
+            // channel 0 needs both; that the other two do is inferred
+            Peripheral::Copy => (1 << 4 | 1 << 8, 0),
         }
     }
     fn index(self) -> u32 {
@@ -85,6 +97,9 @@ impl Peripheral {
             Peripheral::Usb => 14,
             Peripheral::RunLength => 15,
             Peripheral::Rotation => 16,
+            Peripheral::Uart => 17,
+            Peripheral::I2c => 18,
+            Peripheral::Copy => 19,
         }
     }
 }

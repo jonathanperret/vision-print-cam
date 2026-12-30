@@ -376,6 +376,9 @@ impl<H: Host> Emu<H> {
     /// 2026-12-20). Its ID register is 0x01 (sensor table at flash 0x7ec54, re/sensor/notes.md); INVENTED: it
     /// otherwise keeps what is written to it, 8-bit register addresses, and nothing else answers.
     fn stock_i2c_command(&mut self, v: u32) {
+        if !self.clocked(crate::wiring::Peripheral::I2c) {
+            return;
+        }
         let mut status = self.sprv[0x90a4];
         let out = (self.sprv[0x909c] & 255) as u8;
         let st = match &mut self.stock {

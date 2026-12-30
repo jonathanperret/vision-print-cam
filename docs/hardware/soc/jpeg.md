@@ -12,10 +12,10 @@ What the first one handles:
 | | |
 |---|---|
 | Format | baseline JPEG with 8 bits a sample; not progressive |
-| Colour sampling | decoding: 4:2:0 and 4:2:2 (M), others not tried; encoding: 4:2:0 (M) |
+| Colour sampling | decoding: 4:2:0 and 4:2:2 (M), [no others](#what-does-not-decode); encoding: 4:2:0 (M) |
 | Quantizers (quantization tables) | 1 or 2 different ones in a file |
 | Picture in RAM | NV21 |
-| Sizes that work | encoding: 16 x 16 to 2048 x 1536; decoding: to the source's size or smaller (M). The true limits are unknown |
+| Sizes that work | encoding: 16 x 16 to 4000 x 3008; decoding: files up to 4080 wide, to the source's size or smaller (M). **Less than 4096 each way**: the encoder counts a size modulo 4096 (M) |
 
 To decode, the program parses the file's header itself: the peripheral wants the tables and the coded data, not the file. When encoding, the peripheral writes the header.
 
@@ -66,7 +66,7 @@ Then write the registers, in this order:
 
 | Register | Value |
 |---|---|
-| `JPEG0_CON1` (`0xc000`) | `0x60000023`; with bit 16 set when the first component's vertical sampling is 1 (4:2:2). A 4:4:4 file, whose first component has horizontal sampling 1, was never given to the peripheral: see `JPEG0_COM` (`0xc04c`) |
+| `JPEG0_CON1` (`0xc000`) | `0x60000023`; with bit 16 set when the first component's vertical sampling is 1 (4:2:2). For 4:4:4 see [below](#what-does-not-decode) |
 | `JPEG0_CON2` (`0xc004`) | 0 |
 | `JPEG0_SIZE0` (`0xc00c`) | width << 16, height, of the file's picture |
 | `JPEG0_OBAS` (`0xc010`), `JPEG0_OEND` (`0xc014`) | where the result goes: the plane of brightness (Y), the plane of colour (VU pairs), which may follow it |
@@ -85,7 +85,7 @@ Then write the registers, in this order:
 
 | Bits of the ten | Meaning | Known |
 |---|---|---|
-| 2:0 | horizontal sampling: 2 for the first component, 1 for the others | I: these are the values written; others not tried |
+| 2:0 | horizontal sampling: 2 for the first component, 1 for the others | I: these are the values written; 1 for the first gave no right picture (M) |
 | 4:3 | vertical sampling: the first component's own (1 or 2), 1 for the others | M for the first |
 | 6 | quantizer: 0 the one stored at +0, 1 the one at +64 | M |
 | 8 | DC table: 0 or 1 | M |
@@ -117,6 +117,19 @@ ratio = e << 18 | ((r << 16) + t - 1) / t
 (M: files made by this camera and by other devices decode this way, to their own size and smaller.)
 
 **The peripheral has no end of input**: check first that the data ends in `ff d9`, else it reads on; and leave 64 bytes of zeros after it.
+
+### What does not decode
+
+(M, small files compared with a software decoder's result; the same program decoded 4:2:0 and 4:2:2
+rightly.)
+
+- **4:4:4**: the peripheral says "done", and the picture is wrong. Tried with the first component's
+  horizontal sampling as 1 and as 2, and with bit 16 of `JPEG0_CON1` (`0xc000`) set and clear.
+- **Greyscale**, one component: it fails, bit 8 of `JPEG0_FLG` (`0xc040`), whether the other two
+  components are given in `JPEG0_COM` (`0xc04c`) or left 0.
+- **4096 pixels wide or more**: "done" with a wrong picture (4096, 8192), or no end at all (5120).
+
+So look at the file's header first: "done" does not say that the picture is right.
 
 ## Encode
 
@@ -176,6 +189,10 @@ The scaler comes before the encoder: a small picture in RAM gives a larger file,
 
 The lines in RAM are the width there, rounded up to 32 bytes, apart (M). **It does not reduce**: code that drives it never asks for a file smaller than the picture (F), and 304 x 240 to 152 x 120 gave a file of that size with a garbled picture (M). The decoder is not known to enlarge: the
 original firmware encodes a picture larger, then decodes that file, to enlarge a picture in RAM (F).
+
+**How large**: 320 x 240 gave right files of 640 x 480 to 4000 x 3008, the last of 560 KB in 176 ms
+(M). From 4096 on the size counts modulo 4096: 4096 x 3072 gives nothing, 4800 x 3600 a file 704
+wide (M).
 
 **Files larger than one job gives** (F; how it looks is not known). The original firmware cuts the picture in RAM into tiles, 2 across, or 4 when the file is to be more than 8000 pixels wide, so that no tile is wider than 4000; enlarges and encodes each with
 the second peripheral; and makes one file of them, which needs no decoding:

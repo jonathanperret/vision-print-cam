@@ -12,7 +12,7 @@ They are behind `CODEC_CMD` (`0x915c`): write number << 24, with bit 30 and the 
 | 2 | `0x80` at the set-up; `0x10` makes a new volume count | F I |
 | 3 | volume, 0 to `7fff` | F M |
 | 4 | 7 with each volume | F, ? |
-| 10, 11, 12, 13, 14 | `a014`, `0x19814`, `0x19833`, `0x19833`, `0x33` | F, ? |
+| 10, 11, 12, 13, 14 | `a014`, `0x19814`, `0x19833`, `0x19833`, `0x33`. Each set to 0 while a tone of 1 kHz played changed neither its loudness nor its harmonics (M); what they are for is not known | F, ? |
 | 15 | filter: `0x800000` + i << 18 + coefficient, i from 0 to 26; the 27 coefficients are below | F M |
 
 Rates, field 7:4 of register 0 (F): 0 48000, 1 44100, 2 32000, 4 24000, 5 22050, 6 16000, 8 12000, 9 11025, 10 8000. All nine measured (M) with the CPU at 144 MHz.
@@ -109,7 +109,13 @@ the emulator checks of all this the clock gates and that the 27 coefficients are
 
 **A volume** is four writes to the codec, in this order: register 2 = `0x10`, 3 = the level, 4 = 7, 2 = `0x10` again; then the amplifier byte (F).
 
-**The amplifier byte goes with the volume** (F): each time the cameras as sold set the level (codec register 3, 0 to `7fff`) they write the low byte of `PWR_CON3` (`0x8874`) after it, `bb` for a level above 0 and 0 for level 0; while the codec is set up the whole register is `2bb`. So they never play a level above 0 with the byte at 0, and never a sound with it on at level 0. **Whether the byte at 0 alone silences the loudspeaker was not tried**: it is probably what it is for (I), but no sound was ever played with a level above 0 and the byte at 0.
+**The amplifier byte goes with the volume** (F): each time the cameras as sold set the level (codec register 3, 0 to `7fff`) they write the low byte of `PWR_CON3` (`0x8874`) after it, `bb` for a level above 0 and 0 for level 0; while the codec is set up the whole register is `2bb`. So they never play a level above 0 with the byte at 0, and never a sound with it on at level 0. **The byte at 0
+alone silences the loudspeaker** (M: a tone at level `0x4000`, recorded by the camera's microphone,
+fell to the noise of the room).
+
+**The first half second is quieter** (M): tones of 200 ms, one every 250 ms, came out of the
+loudspeaker at about 0.6, 0.85 and 0.98 of the loudness that all the later ones had, with the level
+unchanged. Whether the loudspeaker's side or the microphone's rises so was not told apart.
 
 ### Example: a block played
 
@@ -162,7 +168,8 @@ While it records, bit 1 of `MIC_STA` (`0x9114`): the block is half full, give th
 
 Gains: the last digit of `MIC_GAIN0` (`0x9110`) and the digits of `MIC_GAIN1` (`0x9118`); four of them, all 5 above (I). The first milliseconds hold a step from the analog part.
 
-Whether both can run at once was not tried.
+**Both run at once** (M): the microphone recorded 5.8 s without a break while the loudspeaker played
+tones, and the tones are in the recording.
 
 ### Example: a block recorded
 

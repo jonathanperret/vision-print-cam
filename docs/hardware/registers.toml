@@ -664,15 +664,22 @@ description = "Clock gates, selection and dividers"
 [[peripheral.register]]
 number = 0x8840
 name = "GAT0"
-description = "Clock gates 0-31 (inferred to be clock gates), 1 = clock off"
-known = "F"
+description = "Clock gates 0-31, 1 = clock off"
+known = "M, F"
 fields = [
+    { name = "CPU", bits = "1:0", description = "either set, the CPU stops" },
+    { name = "PSRAM2", bits = "2", description = "set, code in the PSRAM stops" },
+    { name = "DMA4", bits = "4", description = "DMA copy, with DMA8" },
+    { name = "PSRAM5", bits = "5", description = "set, code in the PSRAM stops" },
     { name = "COMP", bits = "7", description = "compositor" },
+    { name = "DMA8", bits = "8", description = "DMA copy, with DMA4" },
     { name = "TMR0", bits = "10", description = "timer 0" },
     { name = "TMR1", bits = "11", description = "timer 1" },
     { name = "TMR2", bits = "12", description = "timer 2" },
     { name = "TMR3", bits = "13", description = "timer 3" },
+    { name = "I2C", bits = "14", description = "the sensors' I2C" },
     { name = "PMIC", bits = "17", description = "the PMIC's bus" },
+    { name = "UART", bits = "19", description = "UART" },
     { name = "SPI0", bits = "20", description = "flash SPI" },
     { name = "SPI1", bits = "21", description = "second SPI and parallel output" },
     { name = "SD", bits = "22", description = "SD card" },
@@ -680,6 +687,7 @@ fields = [
     { name = "LCD", bits = "25", description = "screen controller" },
     { name = "JPEG1", bits = "26", description = "second JPEG peripheral" },
     { name = "DVP", bits = "27", description = "sensor input" },
+    { name = "USB0", bits = "28", description = "USB controller's registers" },
     { name = "ADC", bits = "29", description = "ADC" },
     { name = "AUD1", bits = "30", description = "sound, with AUD0" },
     { name = "JPEG0", bits = "31", description = "JPEG peripheral" },
@@ -688,8 +696,8 @@ fields = [
 [[peripheral.register]]
 number = 0x8844
 name = "GAT1"
-description = "Clock gates 32- (inferred to be clock gates), 1 = clock off"
-known = "F"
+description = "Clock gates 32-, 1 = clock off"
+known = "M, F"
 fields = [
     { name = "USB", bits = "0", description = "USB" },
     { name = "RLE", bits = "1", description = "run-length encoder" },
@@ -1466,7 +1474,7 @@ known = "F"
 number = 0x9908
 name = "CNT"
 description = "Free-running counter: count, 32 bits"
-known = "F, I"
+known = "M, F"
 
 [[peripheral]]
 name = "USBPHY"
@@ -1639,7 +1647,7 @@ description = "Factory words (probably eFuse)"
 number = 0x9940
 name = "DATA"
 description = "Factory words: write 0, wait for DONE of FACT_CON, read a word"
-known = "F, I"
+known = "M, F, I"
 
 [[peripheral.register]]
 number = 0x9944

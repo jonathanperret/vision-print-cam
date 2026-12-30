@@ -11,6 +11,10 @@ Memory-to-memory DMA. Three equal channels, at `0x8900`, `DMA1_CON` (`0x8910`) a
 3. Control + `c` = bytes − 1: it goes.
 4. Wait for bit 1 of the control.
 
+Clock gates 4 and 8 of `CLK_GAT0` (`0x8840`) must both be open: with either closed a copy by channel
+0 does not end (M; the other two were not tried). A program finds them open unless something closed
+them.
+
 Clean the source from the data cache first and invalidate the destination after. **They cannot read the BootROM** (M). Speed against a loop of loads and stores, alignment
 and the longest length are unknown. There is no fill mode that we know of.
 

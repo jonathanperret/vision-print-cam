@@ -26,6 +26,7 @@ For a session that analyses the stock firmware or the hardware, or changes what 
 | **Analysis** `re/` | `prepare.py` regenerates the disassembly of this camera's firmware (`stock-211646.dis`); `calls.py`, `sensor/fn.py`, `sensor/sprs.py` search it. |
 | `re/stock-flash.md`, `re/bootstrap.md`, `re/stock-routines.md` | The stock firmware: the map of its flash, its bootstrap read in full, the addresses of its routines |
 | `re/interrupts.md`, `re/keys/`, `re/sensor/`, `re/printer/` | Interrupts and CPU; key ladder; sensors; printer driver |
+| `re/clock-gates.md` | How the clock gates, the vector base, the card's speed, the JPEG peripheral's limits and the codec's registers were measured on the camera |
 | `re/flash-id.md` | The stock firmware does not check the flash chip's ID |
 | `re/usb-entry.md`, `re/video-parser.md`, `re/video-codelaunch.md` | Ways into the stock firmware: USB commands; an AVI file that overruns the video player and runs our code in RAM, from the card alone (works on the camera). `tools/mkcodelaunch.py OUT.avi PROGRAM` makes one; `--on-play` starts the program when the clip is played, not when its page opens. Any program of ours fits: what the clip does not reach is copied into place by its stub (emulator). Ready for a card: `re/video/MOV00001.AVI` (on-play, starts `rust-sdk/camera-app`) |
 | `rust-sdk/compositor/`, `re/compositor.md` | Tries what the compositor, the rotation engine and the overlays can do, on the camera. What was found: `docs/hardware/soc/display.md` |

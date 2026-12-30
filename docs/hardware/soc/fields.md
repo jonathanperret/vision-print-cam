@@ -170,16 +170,23 @@ Watchdog.
 
 ## `CLK_GAT0` (`0x8840`)
 
-Clock gates 0-31 (inferred to be clock gates), 1 = clock off.
+Clock gates 0-31, 1 = clock off.
 
 | Field | Bits | Mask | Meaning | Values |
 |---|---|---|---|---|
+| `CLK_GAT0_CPU` | 1:0 | `3` | Either set, the CPU stops |  |
+| `CLK_GAT0_PSRAM2` | 2 | `4` | Set, code in the PSRAM stops |  |
+| `CLK_GAT0_DMA4` | 4 | `0x10` | DMA copy, with DMA8 |  |
+| `CLK_GAT0_PSRAM5` | 5 | `0x20` | Set, code in the PSRAM stops |  |
 | `CLK_GAT0_COMP` | 7 | `0x80` | Compositor |  |
+| `CLK_GAT0_DMA8` | 8 | `0x100` | DMA copy, with DMA4 |  |
 | `CLK_GAT0_TMR0` | 10 | `0x400` | Timer 0 |  |
 | `CLK_GAT0_TMR1` | 11 | `0x800` | Timer 1 |  |
 | `CLK_GAT0_TMR2` | 12 | `0x1000` | Timer 2 |  |
 | `CLK_GAT0_TMR3` | 13 | `0x2000` | Timer 3 |  |
+| `CLK_GAT0_I2C` | 14 | `0x4000` | The sensors' I2C |  |
 | `CLK_GAT0_PMIC` | 17 | `0x20000` | The PMIC's bus |  |
+| `CLK_GAT0_UART` | 19 | `0x80000` | UART |  |
 | `CLK_GAT0_SPI0` | 20 | `0x100000` | Flash SPI |  |
 | `CLK_GAT0_SPI1` | 21 | `0x200000` | Second SPI and parallel output |  |
 | `CLK_GAT0_SD` | 22 | `0x400000` | SD card |  |
@@ -187,13 +194,14 @@ Clock gates 0-31 (inferred to be clock gates), 1 = clock off.
 | `CLK_GAT0_LCD` | 25 | `0x2000000` | Screen controller |  |
 | `CLK_GAT0_JPEG1` | 26 | `0x4000000` | Second JPEG peripheral |  |
 | `CLK_GAT0_DVP` | 27 | `0x8000000` | Sensor input |  |
+| `CLK_GAT0_USB0` | 28 | `0x10000000` | USB controller's registers |  |
 | `CLK_GAT0_ADC` | 29 | `0x20000000` | ADC |  |
 | `CLK_GAT0_AUD1` | 30 | `0x40000000` | Sound, with AUD0 |  |
 | `CLK_GAT0_JPEG0` | 31 | `0x80000000` | JPEG peripheral |  |
 
 ## `CLK_GAT1` (`0x8844`)
 
-Clock gates 32- (inferred to be clock gates), 1 = clock off.
+Clock gates 32-, 1 = clock off.
 
 | Field | Bits | Mask | Meaning | Values |
 |---|---|---|---|---|

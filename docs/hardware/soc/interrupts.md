@@ -65,7 +65,9 @@ running, or through `0x80`: not measured.
 
 ## Taking an interrupt, step by step
 
-1. Write the handler's stub at base + `0x50`: 16 bytes, so four instructions, usually a jump. The on-chip RAM at 0 is the usual place (base 0, the stub at address `0x50`); keep what was there and put it back at the end. **Only base 0 was seen on a camera** (M, and F: the cameras as sold write 0): that another base moves the vectors is what the register is for (I), [not tried](../open-questions.md#cpu-memory-start).
+1. Write the handler's stub at base + `0x50`: 16 bytes, so four instructions, usually a jump. The on-chip RAM at 0 is the usual place (base 0, the stub at address `0x50`); keep what was there and put it back at the end. Another
+   base works too (M: `0x02002000` in `CPU_VBASE`, the stub at `0x02002050`, in the PSRAM); it was a
+   multiple of 8192, as the OpenRISC manual asks.
 2. Make the CPU see the new code ([cpu.md](cpu.md#caches)).
 3. **Write the base to register `CPU_VBASE` (`0x0050`)**, 0 included: what it holds at a program's start is not known. Then set bit 14 of `CPU_SR` (`0x0018`). **Without bit 14 the first interrupt goes to the BootROM and the camera stops** (seen).
 4. Clear bit n of `PIC_VEC` (`0x4804`); acknowledge the peripheral; set bit n of `PIC_IE` (`0x4800`); set bit 1 of `CPU_SR`.

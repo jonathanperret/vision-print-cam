@@ -630,6 +630,9 @@ fn the_free_running_counter_counts_the_cpus_clock() {
     e.spr_write(0x9900, 0x42);
     e.cycles += 96_000;
     assert_eq!(e.spr_read(0x9908), 96_000);
+    // while it runs a write to the count is lost
+    e.spr_write(0x9908, 5);
+    assert_eq!(e.spr_read(0x9908), 96_000);
     e.spr_write(0x9900, 0x40);
     e.cycles += 500;
     assert_eq!(e.spr_read(0x9908), 96_000);
@@ -1322,4 +1325,45 @@ fn the_jpeg_encoder_does_not_reduce_and_wrong_ratios_are_said() {
     assert!(file.is_none() && said(&e, "does not reduce"));
     let (e, file) = encoded((64, 32), (0x10000, 0x10000));
     assert!(file.is_some() && said(&e, "are not those of the sizes"));
+}
+
+// ---- what each clock gate stops, as measured on the camera
+
+#[test]
+fn the_uart_and_the_copy_channels_have_clock_gates() {
+    let mut e = launched();
+    assert_eq!(e.spr_read(0x908c) & 2, 2);
+    e.spr_write(0x8840, e.spr_peek(0x8840) | 1 << 19);
+    assert_eq!(e.spr_read(0x908c) & 2, 0);
+    for bit in [4, 8] {
+        let mut e = launched();
+        e.spr_write(0x8840, e.spr_peek(0x8840) | 1 << bit);
+        let copy = [(0, 8), (0, 1), (4, DDR_BASE + 0x1000), (8, DDR_BASE + 0x2000), (12, 7)];
+        for (register, value) in copy {
+            e.spr_write(0x8900 + register, value);
+        }
+        assert_eq!(e.spr_read(0x8900) & 2, 0);
+        assert!(said(&e, "with its clock stopped"));
+    }
+}
+#[test]
+fn four_clock_gates_stop_the_cpu() {
+    for (bit, pc, stops) in [
+        (0, 0x3800, true), (1, 0x3800, true), (2, 0x3800, false), (5, 0x3800, false),
+        (2, DDR_BASE, true), (5, DDR_BASE, true), (3, DDR_BASE, false),
+    ] {
+        let mut e = launched();
+        e.pc = pc;
+        e.spr_write(0x8840, e.spr_peek(0x8840) | 1 << bit);
+        assert_eq!(e.stop_reason == STOP_FAULT, stops, "bit {bit} at {pc:x}");
+    }
+}
+#[test]
+fn a_program_reads_the_factory_words_as_0() {
+    let mut e = launched();
+    crate::launch::stock_leaves(&mut e);
+    for _ in 0..3 {
+        e.spr_write(0x9940, 0);
+        assert_eq!((e.spr_read(0x9944) & 8, e.spr_read(0x9940)), (8, 0));
+    }
 }
