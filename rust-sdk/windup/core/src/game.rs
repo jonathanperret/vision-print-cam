@@ -514,6 +514,8 @@ impl Game {
                 if pressed.0 != 0 {
                     self.screen = Screen::Play;
                 }
+                // the view and the message wait too
+                return;
             }
             Screen::Play => {
                 if pressed.has(Held::POWER) {

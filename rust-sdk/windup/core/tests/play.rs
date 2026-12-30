@@ -172,6 +172,27 @@ fn borrowing_a_car() {
         assert_eq!(g.riding, None, "{kind}");
     }
 }
+/// A pause holds the view and the message too: the message is not shown during it.
+#[test]
+fn a_pause_holds_everything() {
+    let album = Box::leak(Box::new(windup_core::Album::new()));
+    let mut g = Box::new(Game::new(11, album));
+    press(&mut g, Held::SHUTTER);
+    // half a second down a road at speed: the view lags behind the car
+    let (x, y) = town::crossing(3, 0);
+    let c = &mut g.cars[1];
+    (c.kind, c.driver) = (1, Driver::Postman);
+    (c.x, c.y, c.heading) = ((x - 16) << 16, (y + 60) << 16, 0x8000);
+    (g.x, g.y, g.riding) = (c.x, c.y, Some(1));
+    (g.cam_x, g.cam_y) = (c.x, c.y);
+    (0..32).for_each(|_| g.step(Held(Held::UP)));
+    press(&mut g, Held::POWER);
+    assert_eq!(g.screen, Screen::Pause);
+    let before = (g.cam_x, g.cam_y, g.message_left);
+    assert!(before.2 > 0);
+    (0..300).for_each(|_| g.step(Held(0)));
+    assert_eq!((g.cam_x, g.cam_y, g.message_left), before);
+}
 /// A simple driver at the wheel gets parcels to their places in time.
 #[test]
 fn a_shift_at_the_wheel() {
