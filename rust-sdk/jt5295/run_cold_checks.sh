@@ -26,7 +26,8 @@ python3 $ROOT/emu/tools/mkcoldboot.py ../preview-rs/build/previewr.elf emu-out/p
 python3 $ROOT/emu/tools/mkcoldboot.py ../preview-rs/build/previewr.elf emu-out/handed.bin 2 > /dev/null
 # Every clock stopped at power-on but those the BootROM and the bootstrap use without opening them, so open on a real camera: the flash's
 # (0x8840 bit 20, 0x8844 bit 3) and the PMIC's bus (0x8840 bit 17). With them stopped the emulator starts nothing from the flash.
-COLD=(--guard-boot --sram-noise --spr 8840=ffedffff,8844=fffffff7,8848=ffffffff)
+# Nor bits 0, 1, 2 and 5 of 0x8840: with one of them closed the CPU stops (docs/hardware/soc/clocks-power.md).
+COLD=(--guard-boot --sram-noise --spr 8840=ffedffd8,8844=fffffff7,8848=ffffffff)
 BENCH=(--te-ms 19.04 --timer3 --sensors --dvp --dvp-ms 83 --adc1 812 --paper-sensor present)
 KEYS=(--key 2.6:SHUTTER:0.2 --key 4.2:PRINT:0.2 --key 4.8:SHUTTER:0.2 --key 6.6:BACK:0.3 --key 7.8:POWER:2.4 --seconds 13)
 for run in cold ram; do

@@ -154,7 +154,8 @@ out. Emulator only: from the RAM, and from a flash image through a restart.
   when the job is heading past 18.5 s. Pulses and their lengths are unchanged. The screen driver therefore writes, on its own
   pins only, while the head's supply is on. There is no live picture while printing: a frame's conversion costs most of a
   line's 28 ms, and the sensors' I2C is on the head's clock and data pins.
-- **Not tried on the camera**: formatting a card, the page "Calibrate keys", setting the clock.
+- **Not tried on the camera**: formatting a card, the page "Calibrate keys", the page that sets the
+  clock (`apx::clock::set_time`, which it calls, was).
 - **Saving** while the sensors capture has not been tried on the camera.
 - **Battery**: plugged in, only the plug's mark shows: the reading then was 4802 mV on the camera, more than a lithium cell
   holds, and is not understood yet. The reading follows what is known of a sister board; the levels are stock's. Which bit says that power comes
