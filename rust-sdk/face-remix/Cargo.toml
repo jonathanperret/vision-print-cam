@@ -1,0 +1,18 @@
+[package]
+name = "vpc-face-remix"
+version = "0.1.0"
+edition = "2024"
+description = "Printer Cam Face Remix (Julien Dorra) on the Vision Print Camera 211646"
+publish = false
+
+[[bin]]
+name = "face-remix"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+face-remix-core = { path = "core" }
+apx = { path = "../apx", default-features = false, features = [
+    "panic-handler", "global-allocator", "closing", "camera", "printer",
+] }

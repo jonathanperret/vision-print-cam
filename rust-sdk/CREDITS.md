@@ -20,4 +20,6 @@ Our drivers began from it and from this camera's own firmware. Each file named h
 **[TinyUSB](https://github.com/hathach/tinyusb)** (MIT licence, [LICENSE-tinyusb](LICENSE-tinyusb)): `dcd_apx.c` is a port of its `dcd_musb.c`, Copyright (c) 2021 Koji Kitayama,
 2024 Brent Kowal (Analog Devices, Inc), 2021 Ha Thach.
 
-Others are credited where their work is: Julien Dorra in [pd1000](pd1000/README.md), DejaVu's font in `camera-app/LICENSE-DejaVu`.
+Others are credited where their work is: Julien Dorra in [pd1000](pd1000/README.md),
+[panorama](panorama/README.md) and [face-remix](face-remix/README.md), the last with the detection
+models of Nenad Markuš (pico, MIT) and Endre Simo (Pigo, MIT); DejaVu's font in `camera-app/LICENSE-DejaVu`.

@@ -1,0 +1,10 @@
+[package]
+name = "face-remix-core"
+version = "0.1.0"
+edition = "2024"
+description = "Printer Cam Face Remix (Julien Dorra) in Rust: eyes, mixes, screens. No hardware"
+publish = false
+
+[lib]
+test = false
+bench = false

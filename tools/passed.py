@@ -35,6 +35,7 @@ OWN = {
     'camera-app': {'camera-app'}, 'camera-live': {'camera-app'}, 'cold': {'jt5295'}, 'sdk-examples': {'examples'},
     'demo': {'demo'}, 'drive': {'drive'}, 'windup': {'windup'}, 'pagaille': {'pagaille'}, 'pd1000': {'pd1000'},
     'panorama': {'panorama'},
+    'face-remix': {'face-remix'},
     'wasm': {'fat'}, 'browser': {'fat'},            # the page's emulator holds it
     'examples': set(),
 }

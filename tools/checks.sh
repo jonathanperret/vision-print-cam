@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs check suites of our programs in the emulator, by name or all, and says which failed. The whole lot is meant for GitHub
 # (.github/workflows/checks.yml). Host only, nothing talks to a camera.
-#   tools/checks.sh [--build] [NAME...]      demo devices camera-app camera-live drive windup pagaille kernel pd1000 panorama cold flashboot flashwrite sdk-examples wasm browser examples
+#   tools/checks.sh [--build] [NAME...]      demo devices camera-app camera-live drive windup pagaille kernel pd1000 panorama face-remix cold flashboot flashwrite sdk-examples wasm browser examples
 # `sdk-examples`: the library's (rust-sdk/examples). `examples`: the assembler examples of docs/hardware (tools/examples.py); it needs no program of ours built.
 # `tests`: those that run on this computer, each crate a suite, `test:FOLDER` (`cargo vpc test`); `builds`: that the programs no suite runs build too. Both only if named.
 # With PASSED set (on GitHub) a suite that passed in an earlier run, given exactly the same, is not run again: `same` (tools/passed.py).
@@ -16,7 +16,7 @@ EXPECTED='problems: none'
 # (Not the stock firmware's own start-up sound, which it does alone too: seen from its routine at 0x02035348, at 02113aa. to 02113c0.)
 bad=0
 build=; [ "${1:-}" != --build ] || { build=1; shift; }
-[ $# -gt 0 ] || set -- demo devices camera-app camera-live drive windup pagaille kernel pd1000 panorama cold flashboot flashwrite sdk-examples wasm browser examples
+[ $# -gt 0 ] || set -- demo devices camera-app camera-live drive windup pagaille kernel pd1000 panorama face-remix cold flashboot flashwrite sdk-examples wasm browser examples
 programs() {    # SUITE: what it runs
     case ${1%:*} in
         camera-app) echo camera demo hello flashboot ;;
@@ -25,7 +25,7 @@ programs() {    # SUITE: what it runs
         cold) echo camera previewr hello ;;
         sdk-examples) echo screen keys sound photo print files webcam webcam-disk faster ;;
         flashboot) echo flashboot demo ;;
-        demo|devices|drive|windup|pagaille|pd1000|panorama) echo "${1%:*}" ;;
+        demo|devices|drive|windup|pagaille|pd1000|panorama|face-remix) echo "${1%:*}" ;;
         kernel) echo camera demo hello pd1000 devices doom ;;
         wasm) echo camera demo hello doom ;;
         browser) echo hello pagaille camera drive windup pd1000 ;;
@@ -33,7 +33,7 @@ programs() {    # SUITE: what it runs
 }
 unbuilt() {     # the programs that no suite builds, neither before it (`programs`) nor by itself
     local name others=' media drivers rows installer restorer '
-    for name in demo devices camera-app camera-live drive windup pagaille kernel pd1000 panorama cold flashboot flashwrite sdk-examples wasm browser; do others+="$(programs $name) "; done
+    for name in demo devices camera-app camera-live drive windup pagaille kernel pd1000 panorama face-remix cold flashboot flashwrite sdk-examples wasm browser; do others+="$(programs $name) "; done
     for name in $(sed -n '/^\[\[bin\]\]/,/^name/s/^name *= *"\(.*\)"/\1/p' rust-sdk/*/Cargo.toml); do [[ $others = *" $name "* ]] || echo $name; done
 }
 built=' '
@@ -69,7 +69,7 @@ suite() {       # one, and its checksum or nothing; its result is the status
     case $name in
         demo) dir=rust-sdk/demo run="./run-emu.sh panic" ;;
         cold) dir=rust-sdk/jt5295 run=./run_cold_checks.sh ;;
-        devices|camera-app|drive|windup|pagaille|kernel|pd1000|panorama|flashboot|flashwrite) dir=rust-sdk/$name run=./run_emu_checks.sh ;;
+        devices|camera-app|drive|windup|pagaille|kernel|pd1000|panorama|face-remix|flashboot|flashwrite) dir=rust-sdk/$name run=./run_emu_checks.sh ;;
         sdk-examples) dir=rust-sdk/examples run=./run_emu_checks.sh ;;
         camera-live) dir=rust-sdk/camera-app run=./run_live_checks.sh ;;
         wasm) dir=emu run="node tools/program-check.mjs" ;;
