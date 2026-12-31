@@ -28,10 +28,10 @@ code, the 5 x 7 font included, and for `src/main.rs`, whose order of things is t
 | M | French or English | the same |
 | POWER held 1 s | back to the camera application if it started the program, or else off | the same |
 
-The left or top 40 % of the screen shows the end of the last shot. Move the camera as the arrows
-say; as soon as a picture fits, it freezes and waits for a yes. The twentieth shot opens the
-preview by itself. A long panorama is first shown shot by shot. After a print that stopped, the
-screen says why, and offers the lines that are left, or all of them on a new roll.
+On the side the sweep comes from, 40 % of the picture is the end of the last shot. Move the camera
+as the arrows say; as soon as a picture fits, it freezes and waits for a yes. The twentieth shot
+opens the preview by itself. A long panorama is first shown shot by shot. After a print that
+stopped, the screen says why, and offers the lines that are left, or all of them on a new roll.
 
 ## Differences from the original
 
