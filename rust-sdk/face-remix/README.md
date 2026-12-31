@@ -29,11 +29,18 @@ that stops says why, with the lines and the feed done. If the paper or the heat 
 does what is missing, once, 5 s later at the soonest: the lines left, the feed left, or the part
 again if the paper ran out in it. The other parts then follow.
 
+The rests between the parts are the original's pauses with the printer off, not moments to tear the
+paper: tear at the end, once the strip has been fed past the tear bar.
+
 Nothing is saved, as in the original: the portraits are in memory only, and are wiped after the
 strip, on a new start and at the end.
 
 ## Differences from Julien Dorra's version
 
+- Each pixel of the screen has the 16-bit colour that the original draws. The original then sends
+  its screens as NV21, one colour for 2 x 2 pixels, which alters the colours of letters 2 pixels
+  wide; here they go as colour numbers, looked up by the screen's hardware. Only while POWER closes
+  the picture into an eye are they sent as NV21, the one form `apx` draws the eye on.
 - The camera side is `apx`'s: the sensors with their exposure, the capture, the keys, the printer
   and the watchdog. A key pressed while a picture is searched is not lost; one pressed during longer
   work does not count, as in the original.
@@ -56,7 +63,7 @@ strip, on a new start and at the end.
 
 The program takes 2.9 MB of the 4 MB there are, of which 0.8 MB are the detection models; about 1.1
 MB of heap is left, which it does not use. The processor has no floating point: as in the original,
-everything is in integers. In the emulator a live picture takes about 0.12 s, search of the eyes and
+everything is in integers. In the emulator a live picture takes about 0.11 s, search of the eyes and
 drawing included, and the three prints are computed in 1.9 s before the head heats.
 
 ## Build and launch

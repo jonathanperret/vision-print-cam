@@ -23,7 +23,7 @@
 use apx::camera::{Camera, CameraError, Lens, State};
 use apx::printhead::{self, Refusal};
 use apx::time::{Instant, delay_ms};
-use apx::{Board, Key, println, service};
+use apx::{Board, Key, hold, println, service};
 use core::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use face_remix_core::compose::{self, Mode, PORTRAIT, Portrait, SIZE, Square};
 use face_remix_core::lcd::{self, Line, Screen};
@@ -41,6 +41,23 @@ const REST_MS: u32 = 5000;
 const FRESH_MS: u32 = 350;
 /// Bits of [`printhead::check`]: supply, strobe and motor. The other is the latch.
 const POWERED: u32 = 7;
+
+/// The core's palette, for the screen's hardware.
+static PALETTE: [u32; 256] = {
+    let (mut palette, mut n) = ([0; 256], 0);
+    while n < lcd::BYTES {
+        let c = lcd::PALETTE[n] as u32;
+        let (r, g, b) = (
+            (c >> 11) * 255 / 31,
+            (c >> 5 & 63) * 255 / 63,
+            (c & 31) * 255 / 31,
+        );
+        palette[n] = apx::hw::lcd::colour(r as u8, g as u8, b as u8);
+        assert!(palette[n] & 0xffff == c);
+        n += 1;
+    }
+    palette
+};
 
 struct Buffers {
     screen: Screen,
@@ -81,6 +98,8 @@ struct App {
     board: Board,
     camera: Camera,
     printer_ready: bool,
+    /// The picture sent last closes into the eye, or opens again: POWER is held or just let go.
+    closing: bool,
     view: View,
     /// 0: the partner, 1: the selfie.
     side: usize,
@@ -104,10 +123,19 @@ impl App {
     fn t(&self, french: &'static str, english: &'static str) -> &'static str {
         self.french.or(french, english)
     }
+    /// Sends the screen as colour numbers: each pixel has its own colour. `apx` draws the closing
+    /// eye on NV21 only, so while that shows, the picture is sent as NV21.
     fn present(&mut self) {
-        if let Some((luma, chroma)) = self.board.display.planes() {
-            lcd::planes(&self.buffers.screen, luma, chroma);
-            self.board.display.present_drawn();
+        let (screen, display) = (&self.buffers.screen, &mut self.board.display);
+        self.closing = hold::shown().is_some();
+        if self.closing {
+            if let Some((luma, chroma)) = display.planes() {
+                lcd::planes(screen, luma, chroma);
+                display.present_drawn();
+            }
+        } else if let Some(numbers) = display.colours_turned(0..lcd::HEIGHT) {
+            lcd::turned(screen, numbers);
+            display.present_colours_turned(0..lcd::HEIGHT, &PALETTE);
         }
     }
     fn notice(&mut self, text: &str) {
@@ -527,6 +555,12 @@ impl App {
             self.camera.pause();
             apx::exit()
         }
+        // the eye, closing or opening
+        if self.closing != hold::shown().is_some() {
+            self.present();
+        } else if self.closing && self.board.display.idle() {
+            self.board.display.present_drawn();
+        }
     }
     fn key(&mut self, key: Key) {
         if key == Key::M {
@@ -605,6 +639,7 @@ pub extern "C" fn main() -> i32 {
         board,
         camera: Camera::take().expect("one camera"),
         printer_ready: pins == 0,
+        closing: false,
         view: View::Live,
         side: 0,
         track: Track::default(),

@@ -14,18 +14,57 @@ pub const MINT: u16 = 257;
 pub const CYAN: u16 = 258;
 const COLOURS: usize = 259;
 
+/// The 16-bit colour (RGB565) that the original gives a colour number.
+pub const fn rgb565(colour: u16) -> u16 {
+    match colour {
+        INK => 0x0044,
+        MINT => 0xbfe9,
+        CYAN => 0x5fff,
+        grey => (grey >> 3) * 2049 + ((grey >> 2) << 5),
+    }
+}
+
+/// A byte for each of those 16-bit colours: 64 greys, then INK, MINT and CYAN.
+const fn byte(colour: u16) -> u8 {
+    (if colour < INK {
+        colour >> 2
+    } else {
+        64 + colour - INK
+    }) as u8
+}
+/// How many bytes [`byte`] gives. None is 255, which the screen's hardware takes for a run.
+pub const BYTES: usize = 67;
+/// The 16-bit colour of each.
+pub static PALETTE: [u16; BYTES] = {
+    let mut palette = [0; BYTES];
+    let mut n = 0;
+    while n < COLOURS as u16 {
+        palette[byte(n) as usize] = rgb565(n);
+        n += 1;
+    }
+    palette
+};
+
+/// The picture as the display takes colour numbers: a byte of [`PALETTE`] a pixel, turned, column x
+/// being the 240 bytes of line 319 - x. In blocks of 16 rows, for the cache.
+pub fn turned(from: &Screen, to: &mut [u8]) {
+    let lines = to.as_chunks_mut::<HEIGHT>().0;
+    for (n, rows) in from.as_chunks::<{ 16 * WIDTH }>().0.iter().enumerate() {
+        for (x, line) in lines.iter_mut().rev().enumerate() {
+            let line = &mut line.as_chunks_mut::<16>().0[n];
+            for (out, row) in line.iter_mut().zip(rows.as_chunks::<WIDTH>().0) {
+                *out = byte(row[x]);
+            }
+        }
+    }
+}
+
 /// Each colour's luma, red and blue, 10 bits each, so that four can be added at once.
 static COMPONENTS: [u32; COLOURS] = {
     let mut table = [0; COLOURS];
     let mut n = 0;
     while n < COLOURS {
-        // as the original has them, in 16-bit colour
-        let p: u32 = match n as u16 {
-            INK => 0x0044,
-            MINT => 0xbfe9,
-            CYAN => 0x5fff,
-            grey => (grey as u32 >> 3) * 2049 + ((grey as u32 >> 2) << 5),
-        };
+        let p = rgb565(n as u16) as u32;
         let (r, g, b) = (
             (p >> 11) * 255 / 31,
             ((p >> 5) & 63) * 255 / 63,
@@ -38,7 +77,7 @@ static COMPONENTS: [u32; COLOURS] = {
     table
 };
 
-/// The picture as the display takes it: a plane of luma, then V and U for each 2 x 2 pixels.
+/// The picture as NV21: a plane of luma, then V and U for each 2 x 2 pixels.
 pub fn planes(
     from: &Screen,
     luma: &mut [u8; WIDTH * HEIGHT],
