@@ -77,3 +77,6 @@ file of that name in Pigo. `pupils.bin` was made again from Pigo v1.4.5's `casca
 steps of the original's `web/models.py`: the same bytes. That `puploc` is byte for byte the
 `puploc.bin` that Nenad Markuš's picojs examples download, so the pupils' trees are theirs,
 passed on by Pigo.
+
+**The letters, with the screens as colour numbers** (2026-12-31): seen on the camera by the owner,
+"look great". The build put on the card for it: `f2a888b2373ba587`.
