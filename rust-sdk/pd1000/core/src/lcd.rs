@@ -1,7 +1,10 @@
 //! The screens, ported from `core/lcd.h`, the 211646's own `game.h` and `ticket.h`
 //! (camera/vision211646/landscape), its title (`recovery/permanent/splash.h`), and `lcd.h` and
 //! `panel.h` of printer-cam-lib: the title, the viewfinder with its two graphs, the banner of the
-//! processing, the analysis. All into a 320 x 240 RGB565 picture. None of them shows the being.
+//! processing, the analysis. None of them shows the being.
+//!
+//! The original draws RGB565 pixels; here a pixel is the number of its colour in [`COLOURS`], a
+//! byte, which the screen's hardware looks up.
 use crate::collection::{Discovery, SPECIES};
 use crate::glyphs::GLYPHS;
 use crate::hunt::palette;
@@ -10,17 +13,54 @@ use crate::receipt::{Line, Readings, property, reading};
 pub const LCD_W: usize = 320;
 pub const LCD_H: usize = 240;
 
-pub(crate) const DARK: u16 = 0x0044;
-pub(crate) const GREEN: u16 = 0xbfe9;
-pub(crate) const CYAN: u16 = 0x5fff;
-pub(crate) const WHITE: u16 = 0xffff;
+/// Every colour of every screen, RGB565, by its number: the inks, the title's from [`TITLE`] on,
+/// then the scene's from [`SCENE`] on. The numbers after them are not used, among them 255, which
+/// the screen's hardware does not take everywhere.
+pub static COLOURS: [u16; 256] = SCREEN.0;
+/// The number of the scene's colour for each luma. Neighbours with the same colour share it.
+static LUMA: [u8; 256] = SCREEN.1;
 
-pub fn rgb565(v: u32) -> u16 {
+pub(crate) const DARK: u8 = 0;
+pub(crate) const GREEN: u8 = 1;
+pub(crate) const CYAN: u8 = 2;
+pub(crate) const WHITE: u8 = 3;
+/// The analysis' rule and the unlit parts of its gauges.
+const UNLIT: u8 = 4;
+/// The viewfinder's line where it is not full.
+const EMPTY: u8 = 5;
+const LAMP: u8 = 6;
+const SHADOW: u8 = 7;
+const INKS: [u16; 8] = [0x0044, 0xbfe9, 0x5fff, 0xffff, 0x126b, 0x124b, 0xffe0, 0];
+const TITLE: usize = INKS.len();
+const SCENE: usize = TITLE + SPLASH_INKS.len();
+
+const SCREEN: ([u16; 256], [u8; 256]) = {
+    let (mut colours, mut luma) = ([0; 256], [0; 256]);
+    let mut n = 0;
+    while n < SCENE {
+        colours[n] = if n < TITLE { INKS[n] } else { SPLASH_INKS[n - TITLE] };
+        n += 1;
+    }
+    let mut v = 0;
+    while v < 256 {
+        let colour = rgb565(palette(v as u32));
+        if v == 0 || colours[n - 1] != colour {
+            colours[n] = colour;
+            n += 1;
+        }
+        luma[v] = (n - 1) as u8;
+        v += 1;
+    }
+    assert!(n <= 255);
+    (colours, luma)
+};
+
+const fn rgb565(v: u32) -> u16 {
     (((v >> 8) & 0xf800) | ((v >> 5) & 0x7e0) | ((v >> 3) & 31)) as u16
 }
 
 /// lcd.h's `box`.
-pub fn fill(d: &mut [u16], x: i32, y: i32, w: i32, h: i32, ink: u16) {
+pub fn fill(d: &mut [u8], x: i32, y: i32, w: i32, h: i32, ink: u8) {
     let (left, right) = (x.clamp(0, 320) as usize, (x + w).clamp(0, 320) as usize);
     if left >= right {
         return;
@@ -30,7 +70,7 @@ pub fn fill(d: &mut [u16], x: i32, y: i32, w: i32, h: i32, ink: u16) {
     }
 }
 
-fn letter(d: &mut [u16], x: i32, y: i32, g: &[u8; 5], ink: u16) {
+fn letter(d: &mut [u8], x: i32, y: i32, g: &[u8; 5], ink: u8) {
     for (i, column) in g.iter().enumerate() {
         for j in 0..7 {
             if (column >> j) & 1 != 0 {
@@ -39,17 +79,17 @@ fn letter(d: &mut [u16], x: i32, y: i32, g: &[u8; 5], ink: u16) {
         }
     }
 }
-fn acute(d: &mut [u16], x: i32, y: i32, ink: u16) {
+fn acute(d: &mut [u8], x: i32, y: i32, ink: u8) {
     fill(d, x + 4, y - 2, 4, 1, ink);
     fill(d, x + 6, y - 3, 4, 1, ink);
 }
 
 /// 5 x 7 glyphs at twice their size, 12 pixels per character; `@` is an E with an acute accent.
-pub fn label(d: &mut [u16], x: i32, y: i32, s: &str, ink: u16) {
+pub fn label(d: &mut [u8], x: i32, y: i32, s: &str, ink: u8) {
     label_step(d, x, y, s, ink, 12);
 }
 /// [`label`] with another distance between characters (`label_step`).
-fn label_step(d: &mut [u16], x: i32, y: i32, s: &str, ink: u16, step: i32) {
+fn label_step(d: &mut [u8], x: i32, y: i32, s: &str, ink: u8, step: i32) {
     for (n, mut c) in s.bytes().enumerate() {
         let x = x + step * n as i32;
         if c == b'\'' {
@@ -65,18 +105,18 @@ fn label_step(d: &mut [u16], x: i32, y: i32, s: &str, ink: u16, step: i32) {
     }
 }
 /// [`label`] in the middle of the screen (`center`).
-pub fn centered(d: &mut [u16], y: i32, s: &str, ink: u16) {
+pub fn centered(d: &mut [u8], y: i32, s: &str, ink: u8) {
     label(d, 160 - 6 * s.len() as i32, y, s, ink);
 }
 /// ticket.h's `write_line` on the screen: [`label`] with a comma and a plus sign.
-fn value(d: &mut [u16], x: i32, y: i32, s: &str, ink: u16) {
+fn value(d: &mut [u8], x: i32, y: i32, s: &str, ink: u8) {
     for (n, c) in s.bytes().enumerate() {
         letter(d, x + 12 * n as i32, y, crate::receipt::glyph(c), ink);
     }
 }
 
 /// `notice`: one line on an empty screen.
-pub fn notice(d: &mut [u16], s: &str) {
+pub fn notice(d: &mut [u8], s: &str) {
     d.fill(DARK);
     centered(d, 112, s, GREEN);
 }
@@ -88,7 +128,7 @@ pub(crate) enum Icon {
     Print,
 }
 /// An outline at twice its size (`icon`).
-fn icon(d: &mut [u16], x: i32, y: i32, key: Icon) {
+fn icon(d: &mut [u8], x: i32, y: i32, key: Icon) {
     let rows: [u16; 9] = match key {
         Icon::Back => [0x040, 0x0c0, 0x1fc, 0x0c6, 0x043, 0x003, 0x006, 0x18e, 0x0fc],
         Icon::Print => [0x0fc, 0x084, 0x0fc, 0x3ff, 0x303, 0x3ff, 0x084, 0x084, 0x0fc],
@@ -100,7 +140,7 @@ fn icon(d: &mut [u16], x: i32, y: i32, key: Icon) {
     }
 }
 /// What a key does, beside its outline and next to the key itself (`action_label`).
-pub(crate) fn action_label(d: &mut [u16], key: Icon, s: &str) {
+pub(crate) fn action_label(d: &mut [u8], key: Icon, s: &str) {
     let y = if key == Icon::Back { 198 } else { 219 };
     icon(d, 295, y, key);
     label(d, 290 - 12 * s.len() as i32, y + 2, s, WHITE);
@@ -109,23 +149,23 @@ pub(crate) fn action_label(d: &mut [u16], key: Icon, s: &str) {
 /// The title: runs of one ink, their length less one in the high four bits and the ink in the low
 /// four. Julien Dorra's picture, made by their `web/kit/splash.cjs`.
 static SPLASH: &[u8] = include_bytes!("splash.bin");
-static SPLASH_INKS: [u16; 16] = [
+const SPLASH_INKS: [u16; 16] = [
     68, 2440, 6861, 11314, 15734, 20155, 24575, 12745, 25423, 40180, 52858, 65535, 10789, 23590,
     36360, 49129,
 ];
 /// The title, shown while the sensor starts (`hunt_splash`).
-pub fn splash(d: &mut [u16]) {
+pub fn splash(d: &mut [u8]) {
     let mut left = &mut d[..];
     for &run in SPLASH {
         let (now, after) = left.split_at_mut((1 + (run >> 4) as usize).min(left.len()));
-        now.fill(SPLASH_INKS[run as usize & 15]);
+        now.fill(TITLE as u8 + (run & 15));
         left = after;
     }
-    reticle(d, 160, 174, 1, 0);
+    reticle(d, 160, 174, 1, SHADOW);
     reticle(d, 160, 174, 0, GREEN);
 }
 /// `processing`: over the last picture, while the photograph is developed; `dots` 1 to 3.
-pub fn processing(d: &mut [u16], dots: usize, fr: bool) {
+pub fn processing(d: &mut [u8], dots: usize, fr: bool) {
     let (a, b) = if fr { ("DISCR@TISATION", "DIMENSIONNELLE") } else { ("DIMENSION", "DISCRETIZATION") };
     let left = 160 - 6 * (b.len() as i32 + 3);
     fill(d, 0, 0, 320, 52, DARK);
@@ -134,7 +174,7 @@ pub fn processing(d: &mut [u16], dots: usize, fr: bool) {
     label(d, left + 12 * b.len() as i32, 30, &"..."[3 - dots.min(3)..], CYAN);
 }
 
-fn reticle(d: &mut [u16], x: i32, y: i32, pad: i32, ink: u16) {
+fn reticle(d: &mut [u8], x: i32, y: i32, pad: i32, ink: u8) {
     for a in [-1, 1] {
         for b in [-1, 1] {
             let u = x + if a < 0 { -32 } else { 29 };
@@ -160,33 +200,21 @@ pub struct Hud<'a> {
     pub fr: bool,
 }
 
-/// The viewfinder with its palette table.
-pub struct Lcd {
-    lut: [u16; 256],
-}
-
-impl Lcd {
-    pub fn new() -> Self {
-        let mut lut = [0u16; 256];
-        for (i, v) in lut.iter_mut().enumerate() {
-            *v = rgb565(palette(i as u32));
-        }
-        Lcd { lut }
-    }
-
-    /// game.h's `game_frame`, its drawing: `p` is the 320 x 240 luma. The reticle stays in the middle.
-    pub fn draw(&self, out: &mut [u16], p: &[u8], hud: &Hud) {
+impl Hud<'_> {
+    /// game.h's `game_frame`, its drawing: `p` is the 320 x 240 luma. The reticle stays in the
+    /// middle.
+    pub fn draw(&self, out: &mut [u8], p: &[u8]) {
         for j in 30..188 {
             let row = 320 * j..320 * j + 290;
             for (o, v) in out[row.clone()].iter_mut().zip(&p[row]) {
-                *o = self.lut[*v as usize];
+                *o = LUMA[*v as usize];
             }
         }
-        let (fr, n) = (hud.fr, hud.strength);
-        let bright = if hud.locked { GREEN } else { WHITE };
+        let (fr, n) = (self.fr, self.strength);
+        let bright = if self.locked { GREEN } else { WHITE };
         fill(out, 0, 0, 320, 30, DARK);
         fill(out, 0, 188, 320, 52, DARK);
-        let state = match (hud.locked, fr) {
+        let state = match (self.locked, fr) {
             (true, true) => "PR@SENCE D@TECT@E",
             (true, false) => "PRESENCE DETECTED",
             (false, true) => "RECHERCHE",
@@ -197,22 +225,22 @@ impl Lcd {
         let percent = [if n == 100 { b'1' } else { b' ' }, if n >= 10 { digit(n / 10) } else { b' ' }, digit(n), b'%'];
         label(out, 262, 8, core::str::from_utf8(&percent).unwrap_or(""), bright);
         label(out, if fr { 17 } else { 35 }, 219, if fr { "R@SONANCE DIMENSIONNELLE" } else { "DIMENSIONAL RESONANCE" }, WHITE);
-        reticle(out, 160, 120, 1, 0);
+        reticle(out, 160, 120, 1, SHADOW);
         reticle(out, 160, 120, 0, bright);
-        if hud.lamp {
+        if self.lamp {
             // a bolt beside the percentage
             for i in 0..8 {
-                fill(out, 243 - i / 2, 6 + i, 5, 1, 0xffe0);
-                fill(out, 244 - i / 2, 13 + i, 5, 1, 0xffe0);
+                fill(out, 243 - i / 2, 6 + i, 5, 1, LAMP);
+                fill(out, 244 - i / 2, 13 + i, 5, 1, LAMP);
             }
-            fill(out, 240, 12, 9, 3, 0xffe0);
+            fill(out, 240, 12, 9, 3, LAMP);
         }
-        self.graphs(out, hud, bright);
+        self.graphs(out, bright);
     }
 
     /// game.h's `graphs`: the columns below, the rows on the right, and the line that fills while the presence is held.
-    fn graphs(&self, out: &mut [u16], hud: &Hud, bright: u16) {
-        let pr = hud.profiles;
+    fn graphs(&self, out: &mut [u8], bright: u8) {
+        let pr = self.profiles;
         fill(out, 290, 30, 30, 158, DARK);
         for (i, &v) in pr.cols.iter().enumerate() {
             let (x, h) = (11 + 3 * i as i32, (1 + 10 * v / pr.top[0]) as i32);
@@ -230,14 +258,9 @@ impl Lcd {
                 fill(out, 316, y, 2, 3, bright);
             }
         }
-        fill(out, 12, 26, 296, 3, 0x124b);
-        fill(out, 12, 26, (296 * hud.charge / 1000) as i32, 3, if hud.locked { bright } else { CYAN });
-    }
-}
-
-impl Default for Lcd {
-    fn default() -> Self {
-        Self::new()
+        fill(out, 12, 26, 296, 3, EMPTY);
+        let full = (296 * self.charge / 1000) as i32;
+        fill(out, 12, 26, full, 3, if self.locked { bright } else { CYAN });
     }
 }
 
@@ -308,7 +331,7 @@ fn profile(scene: &[u8], vertical: bool, bins: &mut [u32], top: &mut u32) -> u32
 
 /// ticket.h's `analysis`: what was caught, before it is printed or dropped.
 pub fn analysis(
-    d: &mut [u16],
+    d: &mut [u8],
     r: &Readings,
     pr: &Profiles,
     species: i32,
@@ -327,7 +350,7 @@ pub fn analysis(
     s = Line::new();
     let _ = write!(s, "{strength}%");
     label(d, 317 - 12 * s.len() as i32, 8, &s, GREEN);
-    fill(d, 10, 26, 300, 2, 0x126b);
+    fill(d, 10, 26, 300, 2, UNLIT);
     let end = [44 * r.anchor as i32 / 1000, 44 * (r.drift + 120) / 240, 44 * r.pulse as i32 / 2550, 44 * r.planes as i32 / 32];
     for (i, &end) in end.iter().enumerate() {
         let y = 35 + 31 * i as i32;
@@ -336,7 +359,7 @@ pub fn analysis(
         let s = reading(r, i, fr);
         value(d, 310 - 12 * s.len() as i32, y, &s, CYAN);
         for j in 0..44 {
-            fill(d, 8 + j * 7, y + 18, 5, 4, if (j >= start) != (j >= end) { CYAN } else { 0x126b });
+            fill(d, 8 + j * 7, y + 18, 5, 4, if (j >= start) != (j >= end) { CYAN } else { UNLIT });
         }
         if i == 1 {
             fill(d, 160, y + 16, 2, 8, WHITE);

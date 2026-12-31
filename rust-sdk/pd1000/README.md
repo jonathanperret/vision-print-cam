@@ -60,6 +60,11 @@ the remaining feed, the whole receipt again (new roll), or a print that had not 
 
 - Theirs keeps the collection in the camera's flash, sixteen records in each of two sectors; here
   it is a file on the card, with one record in each of two sectors.
+- Theirs turns each picture into NV21 for the screen, which has one colour for 2 x 2 pixels: the
+  letters, with strokes 2 pixels wide, take some of the colour beside them. Here every pixel has
+  the colour their game draws: all its screens together have 143, so a pixel goes to the screen as
+  the number of its colour, a byte, and the screen's hardware looks it up. Only while POWER closes
+  the picture is it NV21, the only kind `apx` draws the eye on.
 - The camera side is ours: `apx`'s sensors, capture, keys and printer. So the end of the game
   (POWER held, the picture closing into an eye) is that of all our programs, in the place of their
   gauge of 1.5 s, and a sensor that does not start gives one line, ERREUR CAPTEUR.

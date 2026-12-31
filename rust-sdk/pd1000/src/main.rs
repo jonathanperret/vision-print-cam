@@ -21,12 +21,13 @@
 #![no_std]
 #![no_main]
 
-use apx::display::raw::{self as display, State};
+use apx::display::raw::{self as panel, State};
 use apx::sensor::{self, ACK, IdRead, Phase, RESULT_NAMES, SKIPPED, TIMEOUT};
 use apx::printhead::{self, Outcome};
-use apx::hw::{audio::{self, speaker}, cache, gpio::{Bank, Pin}, keys::{self, Key}, service, usb};
+use apx::hw::{audio::{self, speaker}, cache, gpio::{Bank, Pin}, lcd::colour, service};
+use apx::hw::keys::{self, Key};
 use apx::card::{Card, CardError, Mode};
-use apx::{capture, println};
+use apx::{Board, capture, println};
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
 use pd1000_core::alert::{self, Action, Issue, Job, Stop};
 use pd1000_core::collection::{self, Discovery, Failed};
@@ -38,10 +39,6 @@ const W: usize = 320;
 const H: usize = 240;
 const PITCH: usize = 320;
 const FRAME_BYTES: usize = PITCH * H * 3 / 2;
-const PANEL_W: usize = 240;
-const PANEL_H: usize = 320;
-const PANEL_PITCH: usize = 256;
-const PANEL_BYTES: usize = PANEL_PITCH * PANEL_H * 3 / 2;
 const PHOTO_W: usize = 640;
 const PHOTO_H: usize = 480;
 const PHOTO_BYTES: usize = PHOTO_W * PHOTO_H * 3 / 2;
@@ -62,10 +59,6 @@ const _: () = assert!(receipt::LINES <= printhead::MAX_LINES && receipt::DOTS ==
 #[repr(C, align(32))]
 struct Frames([[u8; FRAME_BYTES]; 2]);
 #[repr(C, align(32))]
-struct Panel([u8; PANEL_BYTES]);
-#[repr(C, align(32))]
-struct Rgb([u16; W * H]);
-#[repr(C, align(32))]
 struct Scene([u8; W * H]);
 #[repr(C, align(32))]
 struct Ticket([u8; TICKET_BYTES]);
@@ -74,11 +67,9 @@ struct Pcm([i16; sound::SAMPLES]);
 #[repr(C, align(32))]
 struct Photo([u8; PHOTO_BYTES]);
 
-// The two capture destinations and the frame sent to the panel, as photo-print.
+// The two capture destinations, as photo-print.
 static mut FRAMES: Frames = Frames([[0; FRAME_BYTES]; 2]);
-static mut PANEL: Panel = Panel([0; PANEL_BYTES]);
-// The viewfinder picture, the frozen scene, the receipt, the sound.
-static mut RGB: Rgb = Rgb([0; W * H]);
+// The frozen scene, the receipt, the sound.
 static mut SCENE: Scene = Scene([0; W * H]);
 static mut TICKET: Ticket = Ticket([0; TICKET_BYTES]);
 static mut PCM: Pcm = Pcm([0; sound::SAMPLES]);
@@ -86,12 +77,18 @@ static mut PCM: Pcm = Pcm([0; sound::SAMPLES]);
 static mut PHOTO: Photo = Photo([0; PHOTO_BYTES]);
 
 static mut ENGINE: Engine = Engine::new();
+static mut BOARD: Option<Board> = None;
 
 fn frame_ptr(n: usize) -> *mut u8 {
     unsafe { (*&raw mut FRAMES).0[n].as_mut_ptr() }
 }
-fn rgb() -> &'static mut [u16; W * H] {
-    unsafe { &mut (*&raw mut RGB).0 }
+/// Made first of all, by `main`.
+fn board() -> &'static mut Board {
+    unsafe { (*&raw mut BOARD).as_mut().unwrap() }
+}
+/// What the game draws in.
+fn picture() -> &'static mut [u8; W * H] {
+    board().frame.pixels_mut()
 }
 fn scene() -> &'static mut [u8; W * H] {
     unsafe { &mut (*&raw mut SCENE).0 }
@@ -128,117 +125,54 @@ fn flush_uart() {
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the screen
-// The 320 x 240 RGB565 picture (lcd.h's grid) into the panel's own order (MADCTL 00, 240 x 320, pitch 256) as the game's 211646 port
-// does it (survey.c `show`, and web/panel.js simulates it): picture (x, y) is panel line 319 - x, column y; one V,U pair per 2 x 2.
-const fn expand(i: usize, max: usize) -> i32 {
-    (i * 255 / max) as i32
+// The game draws numbers of `lcd::COLOURS`. They go to the screen as they are, in its own order
+// (picture (x, y) is line 319 - x, column y), and its hardware looks the colours up.
+static PALETTE: [u32; 256] = {
+    let (mut t, mut i) = ([0; 256], 0);
+    while i < 256 {
+        let [r, g, b] = rgb888(lcd::COLOURS[i]);
+        t[i] = colour(r, g, b);
+        i += 1;
+    }
+    t
+};
+/// Red, green and blue of an RGB565 colour; `colour` makes the same of them again.
+const fn rgb888(p: u16) -> [u8; 3] {
+    let p = p as u32;
+    [((p >> 11) * 255 / 31) as u8, ((p >> 5 & 63) * 255 / 63) as u8, ((p & 31) * 255 / 31) as u8]
 }
-// survey.c's arithmetic, tabulated (the CPU multiplies through a peripheral, one call per product): for each 5- or 6-bit field
-// its 8-bit value and its weighted share of the luma, 77 R + 150 G + 29 B.
-static R8: [i32; 32] = {
-    let mut t = [0; 32];
-    let mut i = 0;
-    while i < 32 {
-        t[i] = expand(i, 31);
-        i += 1;
-    }
-    t
-};
-static B8: [i32; 32] = R8;
-static LR: [i32; 32] = {
-    let mut t = [0; 32];
-    let mut i = 0;
-    while i < 32 {
-        t[i] = 77 * expand(i, 31);
-        i += 1;
-    }
-    t
-};
-static LG: [i32; 64] = {
-    let mut t = [0; 64];
-    let mut i = 0;
-    while i < 64 {
-        t[i] = 150 * expand(i, 63);
-        i += 1;
-    }
-    t
-};
-static LB: [i32; 32] = {
-    let mut t = [0; 32];
-    let mut i = 0;
-    while i < 32 {
-        t[i] = 29 * expand(i, 31);
-        i += 1;
-    }
-    t
-};
-/// The chroma bytes for a sum of four differences d = red - luma (or blue - luma), -1020..=1020: 128 + d * k / 1024, clamped.
-const fn chroma_table(k: i32) -> [u8; 2041] {
-    let mut t = [0u8; 2041];
-    let mut i = 0;
-    while i < 2041 {
-        let v = 128 + (i as i32 - 1020) * k / 1024;
-        t[i] = if v < 0 { 0 } else if v > 255 { 255 } else { v as u8 };
-        i += 1;
-    }
-    t
-}
-static CV: [u8; 2041] = chroma_table(182);
-static CU: [u8; 2041] = chroma_table(144);
 
 fn display_idle() {
     let end = ticks().wrapping_add(TICKS_PER_S / 2);
-    while display::status() == State::Busy && !expired(end) {
+    while !board().display.idle() && !expired(end) {
         poll();
     }
 }
 
-/// When a picture was last sent (ms).
-static PRESENTED: AtomicU32 = AtomicU32::new(0);
-
+/// The game's picture to the screen. While POWER closes it, `apx` takes NV21 only: one colour for
+/// 2 x 2 pixels for that second.
 fn present() -> bool {
-    display_idle();
-    if display::status() != State::Ready {
-        return false;
+    let display = &mut board().display;
+    if apx::hold::shown().is_some() {
+        return display.lay(picture(), |i| rgb888(lcd::COLOURS[i as usize]))
+            && display.present_drawn();
     }
-    let src = rgb();
-    let panel = unsafe { &mut (*&raw mut PANEL).0 };
-    let plane = PANEL_PITCH * PANEL_H;
-    let mut y = 0;
-    while y < H {
-        let mut x = 0;
-        while x < W {
-            let (mut red, mut blue, mut lum) = (0i32, 0i32, 0i32);
-            for j in 0..2 {
-                for i in 0..2 {
-                    let p = src[(y + j) * W + x + i] as usize;
-                    let (r, g, b) = (p >> 11, (p >> 5) & 63, p & 31);
-                    let v = (LR[r] + LG[g] + LB[b] + 128) >> 8;
-                    panel[(W - 1 - x - i) * PANEL_PITCH + y + j] = v as u8;
-                    red += R8[r];
-                    blue += B8[b];
-                    lum += v;
-                }
+    let Some(out) = display.colours_turned(0..H) else { return false };
+    // in bands of 16 rows, for the cache
+    for (n, band) in picture().as_chunks::<{ 16 * W }>().0.iter().enumerate() {
+        for (x, line) in out.as_chunks_mut::<H>().0.iter_mut().rev().enumerate() {
+            for (o, row) in line[16 * n..16 * n + 16].iter_mut().zip(band.as_chunks::<W>().0) {
+                *o = row[x];
             }
-            let k = plane + (W / 2 - 1 - x / 2) * PANEL_PITCH + y;
-            panel[k] = CV[(red - lum + 1020) as usize];
-            panel[k + 1] = CU[(blue - lum + 1020) as usize];
-            x += 2;
         }
-        y += 2;
-        if y % 16 == 0 {
-            poll(); // survey.c polls the keys while it converts
-        }
+        poll();
     }
-    let (luma, chroma) = panel.split_at_mut(plane);
-    apx::hold::draw_turned(luma, chroma);
-    PRESENTED.store(ms_now(), Relaxed);
-    unsafe { display::blit_nv21(0, 0, PANEL_W as u32, PANEL_H as u32, panel.as_ptr(), panel.as_ptr().add(plane), PANEL_PITCH as u32) }
+    display.present_colours_turned(0..H, &PALETTE)
 }
 
 /// One line on an empty screen.
 fn notice(text: &str) {
-    lcd::notice(rgb(), text);
+    lcd::notice(picture(), text);
     present();
     display_idle();
 }
@@ -257,7 +191,7 @@ fn t(fr: &'static str, en: &'static str) -> &'static str {
 fn processing(dots: u32) {
     DOTS.store(dots, Relaxed);
     DOTS_SINCE.store(ticks(), Relaxed);
-    lcd::processing(rgb(), dots as usize, french());
+    lcd::processing(picture(), dots as usize, french());
     present();
 }
 /// What the engine calls while it works.
@@ -606,7 +540,6 @@ impl collection::Files for Collection {
 
 // ------------------------------------------------------------------------------------------------------------------ the game
 struct Game {
-    lcd: lcd::Lcd,
     aim: Aim,
     profiles: lcd::Profiles,
     readings: receipt::Readings,
@@ -634,14 +567,21 @@ impl Game {
             self.next_log = now.wrapping_add(1000);
             println!("PD1000: resonance {}%, held {} ms, presence {}", aim.strength, aim.charge, aim.band);
         }
-        let hud = lcd::Hud { profiles: &self.profiles, strength: aim.strength, locked: aim.band != 0, charge: aim.charge, lamp: LAMP_ON.load(Relaxed), fr: french() };
-        self.lcd.draw(rgb(), scene(), &hud);
+        let hud = lcd::Hud {
+            profiles: &self.profiles,
+            strength: aim.strength,
+            locked: aim.band != 0,
+            charge: aim.charge,
+            lamp: LAMP_ON.load(Relaxed),
+            fr: french(),
+        };
+        hud.draw(picture(), scene());
         present();
     }
 
     fn analysis(&self) {
         lcd::analysis(
-            rgb(),
+            picture(),
             &self.readings,
             &self.profiles,
             engine().species(),
@@ -775,7 +715,7 @@ impl Game {
         display_idle();
         println!("PD1000: print {} now; UART silent until it ends", self.prints + 1);
         flush_uart();
-        if display::status() != State::Ready || printhead::check() & PIN_LEVELS != 0 {
+        if panel::status() != State::Ready || printhead::check() & PIN_LEVELS != 0 {
             printhead::strobe_low();
             println!("PD1000: the screen or the printer is not at rest: nothing printed");
             return Sent::Busy;
@@ -831,7 +771,7 @@ enum Sent {
 fn ask(power: &mut Power, job: &Job, action: Action) -> bool {
     println!("PD1000: alert {:?}, {:?}", job.issue, action);
     let show = |ready| {
-        alert::draw(rgb(), job, action, ready, french());
+        alert::draw(picture(), job, action, ready, french());
         present();
         display_idle();
     };
@@ -842,7 +782,7 @@ fn ask(power: &mut Power, job: &Job, action: Action) -> bool {
     loop {
         poll();
         let (key, now) = (keys_state(), ms_now());
-        power.follow(key & K_POWER != 0, now);
+        power.follow(key & K_POWER != 0, false);
         if key == K_POWER {
             released = false;
             continue;
@@ -882,14 +822,13 @@ struct Power {
     closing: bool,
 }
 impl Power {
-    fn follow(&mut self, down: bool, now: u32) {
-        let asked = apx::hold::quit_asked(down);
-        // without live pictures: the last one again, closing as the library draws it, or whole
+    /// `live`: new pictures come by themselves.
+    fn follow(&mut self, down: bool, live: bool) {
+        let asked = board().quit_asked_by(down);
         let shown = apx::hold::shown().is_some();
-        let last = PRESENTED.load(Relaxed);
-        if (shown || self.closing) && now.wrapping_sub(last) >= 250 {
+        // a still one is sent again: closing, then whole
+        if shown != self.closing || shown && !live {
             present();
-            PRESENTED.store(last, Relaxed); // it is not a new one
         }
         self.closing = shown;
         if asked {
@@ -932,29 +871,12 @@ const K_UP: u32 = 1 << Key::Up as u32;
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
     let supply_found_high = printhead::supply_high();
-    apx::hw::console::init();
+    unsafe { BOARD = Some(Board::init()) };
     println!("PD1000: Pocket Dimensional 1000, build {}", apx::BUILD_ID);
-    flush_uart();
-    usb::start();
-    keys::start();
-    display::init();
-    let end = ticks().wrapping_add(3 * TICKS_PER_S);
-    while display::status() != State::Ready {
-        poll();
-        if display::status() == State::Error || expired(end) {
-            println!("PD1000: display did not start");
-            break;
-        }
-    }
-    let order = display::set_panel_order();
-    let te = display::set_te_sync(true);
-    wait_ms(50);
-    println!("PD1000: screen panel order {}, TE sync {}", if order { "set" } else { "NOT SET" }, if te { "on" } else { "NOT ON" });
     engine().set_service(engine_service);
 
     let mut cam = Camera { state: CamState::Idle, lens: 0, armed: -1, pending: -1, armed_since: 0, started_at: 0, frames: 0, restarts: 0, errors: 0 };
     let mut game = Game {
-        lcd: lcd::Lcd::new(),
         aim: Aim::new(),
         profiles: lcd::Profiles::new(),
         readings: receipt::readings(0, 0, 0, 0),
@@ -987,7 +909,7 @@ pub extern "C" fn main() -> i32 {
             }
         }
         // the title, whole on the screen before the sensor's start, which serves no transfer
-        lcd::splash(rgb());
+        lcd::splash(picture());
         present();
         display_idle();
         start_sensor(&mut cam, 0);
@@ -1007,7 +929,7 @@ pub extern "C" fn main() -> i32 {
         let (pressed, released) = key_events();
         let state = keys_state();
         let now = ms_now();
-        power.follow(state & K_POWER != 0, now);
+        power.follow(state & K_POWER != 0, cam.state == CamState::Running);
         if cam.state == CamState::Aborted {
             continue;
         }

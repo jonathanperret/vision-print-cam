@@ -784,8 +784,8 @@ pub(crate) fn wave(t: i32) -> i32 {
 }
 
 /// False colour for the display only (input is visible-light luma). 0xRRGGBB.
-pub fn palette(value: u32) -> u32 {
-    static RGB: [[u32; 3]; 9] = [
+pub const fn palette(value: u32) -> u32 {
+    const RGB: [[u32; 3]; 9] = [
         [2, 3, 20],
         [10, 11, 57],
         [24, 23, 125],
@@ -799,9 +799,11 @@ pub fn palette(value: u32) -> u32 {
     let i = ((value & 255) >> 5) as usize;
     let f = value & 31;
     let mut color = 0u32;
-    for k in 0..3 {
+    let mut k = 0;
+    while k < 3 {
         let ch = RGB[i][k] * (32 - f) + RGB[i + 1][k] * f;
         color = (color << 8) | (ch >> 5);
+        k += 1;
     }
     color
 }

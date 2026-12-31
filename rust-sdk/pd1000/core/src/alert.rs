@@ -157,7 +157,7 @@ impl Job {
 }
 
 /// The alert (`print_status`). `ready`: PRINT does what is written beside it.
-pub fn draw(d: &mut [u16], job: &Job, action: Action, ready: bool, fr: bool) {
+pub fn draw(d: &mut [u8], job: &Job, action: Action, ready: bool, fr: bool) {
     let t = |french: &'static str, english: &'static str| if fr { french } else { english };
     let restart = t("RED@MARREZ LA CAM@RA", "RESTART THE CAMERA");
     let stop_printing = t("SUSPENDEZ LES TIRAGES", "STOP PRINTING");
