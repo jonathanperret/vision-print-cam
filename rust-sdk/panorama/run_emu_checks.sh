@@ -1,5 +1,5 @@
 #!/bin/bash
-# The program in the emulator, on invented scenes (tools/gen_scenes.py). Host only: no USB, no camera.
+# The program in the emulator, on invented scenes (tools/gen_scenes.py). Host only: no camera.
 #   (cd ../../emu && cargo build --release -p vpcemu) && ./run_emu_checks.sh
 #   shots   a sweep of 3 shots to the right, the preview, a style, a zoom, the other language
 #   print   2 shots downwards, printed whole
@@ -34,7 +34,8 @@ expect() {      # RUN TEXT...: each is in its log
         grep -aq -- "$text" "emu-out/$run.log" || echo "PROBLEM: $run: no \"$text\""
     done
 }
-expect shots 'held 2' 'held 3' 'kept 3' 'preview 3 views' 'preset 17 zoom 1' 'preset 18 zoom 1' 'fr 0'
+expect shots 'held 2' 'held 3' 'kept 3' 'preview 3 views' \
+    'preset 17 zoom 1' 'preset 18 zoom 1' 'fr 0'
 expect print 'kept 2' 'preview 2 views' 'print Ok' 'fed: 80'
 expect out 'print Err(NoPaper)' 'alert Driver NewRoll'
 ! grep -a "alert" emu-out/print.log || echo "PROBLEM: print: an alert"

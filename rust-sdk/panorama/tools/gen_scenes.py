@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""What the lens sees while the camera sweeps a street of boxes, for the emulator (vpcemu --scene FILE,
---scene-at T:FILE). Host only, deterministic.
+"""What the lens sees while the camera sweeps a street of boxes, for the emulator
+(vpcemu --scene FILE, --scene-at T:FILE). Host only, deterministic.
 
     python3 tools/gen_scenes.py DIR SHOTS [right|down] [STEP]
 
@@ -14,7 +14,8 @@ W, H = 640, 480
 def world(w, h):
     """Soft light, boxes, cables and noise."""
     rnd = random.Random(211646)
-    img = [bytearray(int(100 + 45 * math.sin(x / 700) + 30 * y / h) for x in range(w)) for y in range(h)]
+    light = [100 + 45 * math.sin(x / 700) for x in range(w)]
+    img = [bytearray(int(v + 30 * y / h) for v in light) for y in range(h)]
     for _ in range(w * h // 14000):
         x, y, v = rnd.randrange(-60, w), rnd.randrange(-40, h), rnd.randrange(25, 235)
         x1, y1 = min(w, x + rnd.randrange(24, 150)), min(h, y + rnd.randrange(16, 120))
