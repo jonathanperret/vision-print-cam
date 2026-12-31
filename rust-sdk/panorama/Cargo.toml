@@ -1,0 +1,21 @@
+[package]
+name = "vpc-panorama"
+version = "0.1.0"
+edition = "2024"
+description = "Panorama: overlapping shots joined into one long print, for the Vision Print Camera 211646"
+license = "MIT"
+publish = false
+
+[[bin]]
+name = "panorama"
+path = "src/main.rs"
+test = false
+bench = false
+
+[dependencies]
+# no sound, as in the original
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "closing", "camera", "print-rows"] }
+panorama-core = { path = "core" }
+
+[workspace]
+exclude = ["core"]

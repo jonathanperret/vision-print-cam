@@ -15,6 +15,7 @@ are in [AGENTS.md](../../AGENTS.md), and the hardware is described in [docs/hard
 | [emu.md](emu.md) | The emulator: its origin, and the comparisons with the C one |
 | [camera-app.md](camera-app.md), [launcher.md](launcher.md), [devices.md](devices.md), [demo.md](demo.md), [bracket.md](bracket.md), [compositor.md](compositor.md), [keymeasure.md](keymeasure.md) | Programs: runs on the camera and measurements |
 | [doom.md](doom.md), [drive.md](drive.md), [windup.md](windup.md), [pagaille.md](pagaille.md), [pd1000.md](pd1000.md) | Games: the same |
+| [panorama.md](panorama.md) | Panorama: the comparison with the C, and what the emulator measured |
 
 The analysis of the hardware and of the stock firmware is in `re/`, with its own dates.
 

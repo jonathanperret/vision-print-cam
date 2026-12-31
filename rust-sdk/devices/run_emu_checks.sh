@@ -10,6 +10,9 @@
 #   media     build/media.elf (src/media.rs): every test JPEG decoded to the screen and the page and compared with
 #             Pillow (tools/check_media.py), AVI files played, photos encoded, one printed, sound recorded, a film of two pieces recorded and
 #             played; in a session of its own a film on a nearly full card
+#   rows      build/rows.elf (src/rows.rs): lines made one by one (apx's print-rows). A print longer in time than a page may be, each
+#             line late: every pulse as it should be, none longer; a head that warms up, then gets too hot, in a job of
+#             more lines than a photo; a line that never ends: the watchdog (tools/check_rows.py)
 #   drivers   build/drivers.elf (src/drivers.rs): memory routines, screen, speaker, and the card's sectors read and written at random, on a card taken out at
 #             the end, and on one that is old, slow and fails a transfer in 50 (tools/check_drivers.py)
 # The sensors, the paper and the card are the emulator's invented models. Output in emu-out/. A new case goes into one of the sessions.
@@ -44,10 +47,14 @@ $EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 4:BACK:0.2 --key 6:
 cp emu-out/card.img emu-out/card-webcam-leave.img
 $EMU --sd emu-out/card-webcam-leave.img --usb emu-out/webcam-leave --usb-reader --usb-leave 6.9:vendor \
     --key 4:BACK:0.2 --key 6:PRINT:0.2 --seconds 11 > emu-out/webcam-leave.log 2>&1 || true &
-$ROOT/tools/vpc/target/release/vpc build media drivers > emu-out/media-make.txt 2>&1 || { echo "PROBLEM: media or drivers does not build"; tail -20 emu-out/media-make.txt; }
+$ROOT/tools/vpc/target/release/vpc build media drivers rows > emu-out/media-make.txt 2>&1 || { echo "PROBLEM: media, drivers or rows does not build"; tail -20 emu-out/media-make.txt; }
 DRIVERS_EMU="$ROOT/emu/target/release/vpcemu build/drivers.elf --te-ms 16.7 --seconds 20 --sd emu-out/card.img"
 $DRIVERS_EMU --sd-out emu-out/drivers-after.img --sd-eject 6.8 --wav emu-out/drivers.wav > emu-out/drivers.log 2>&1 || true &
 $DRIVERS_EMU --sd-out emu-out/drivers-bad-after.img --sd-old 1 --sd-busy 300 --sd-fail 50 > emu-out/drivers-bad.log 2>&1 || true &
+ROWS_EMU="$ROOT/emu/target/release/vpcemu build/rows.elf --adc1 812 --paper-sensor present"
+$ROWS_EMU --long-print --key 2:SHUTTER:0.2 --seconds 24 --head-log emu-out/rows.head > emu-out/rows.log 2>&1 || true &
+$ROWS_EMU --adc1-at 3:500 --adc1-at 3.5:812 --adc1-at 4:400 --adc1-at 4.5:812 --key 2:PRINT:0.2 --key 5:BACK:0.2 \
+    --seconds 7 --head-log emu-out/rows-hot.head > emu-out/rows-hot.log 2>&1 || true &
 MEDIA_EMU="$ROOT/emu/target/release/vpcemu build/media.elf --timer3 --te-ms 16.7 --sensors --dvp --scene emu-out/busy.pgm --adc1 812"
 python3 $ROOT/emu/tools/mkfat32.py emu-out/media.img $(python3 tools/check_media.py make emu-out) > /dev/null
 $MEDIA_EMU -v --dvp-ms 83 --paper-sensor out:26.7 --sd emu-out/media.img --sd-out emu-out/media-after.img --key 1.8:BACK:0.2 --key 22.6:SHUTTER:0.2 --key 23.4:UP:0.2 \
@@ -88,6 +95,14 @@ grep "^problems" emu-out/camera.head.txt || echo "PROBLEM: no head check"
 python3 ../apx/tools/photo_tools.py model emu-out/busy.pgm emu-out/photo-model.raw > /dev/null
 python3 ../apx/tools/photo_tools.py compare emu-out/photo-page.raw emu-out/photo-model.raw | sed 's/ 0 differ/ same/; s/^.* differ$/PROBLEMS: &/'
 python3 tools/check_cards.py
+expect rows 'Err(Empty), Err(TooManyLines)' 'rows: Ok(Report { lines: 54, fed: 80, .*pulses: 3456, .*heated: 324[0-9]*,'
+expect rows-hot 'Err(TooHot); made to heat' 'watchdog expired'
+python3 tools/check_rows.py buffer emu-out/rows.raw
+python3 ../apx/tools/check_head.py emu-out/rows.head --buffer emu-out/rows.raw --lines 54 --expect-lines 54 \
+    > emu-out/rows.head.txt || true
+grep "^problems" emu-out/rows.head.txt || echo "PROBLEM: no head check"
+python3 tools/check_rows.py warm emu-out/rows-hot.head 3 3.5
+! grep -m1 "^X" emu-out/rows-hot.head || echo "PROBLEM: rows-hot: the head model objects"
 expect drivers 'memory good' 'screen good: 6 pictures, 0 timeouts' 'speaker good' 'card good' 'taken out: Io, 0 sectors; then Err(NoCard), Err(NoCard), Err(NoCard)' \
     'file left open: Err(NoCard)' 'drivers: done' 'jumped to the BootROM loader'
 expect drivers-bad 'not written: ' 'ready again' 'card good' 'file left open: Ok' 'drivers: done' 'jumped to the BootROM loader'

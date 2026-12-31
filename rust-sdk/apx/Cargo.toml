@@ -41,6 +41,8 @@ print-modes = ["printer"]
 print-hook = ["printer"]
 # Pages of up to 736 lines instead of 512 (printhead::MAX_LINES).
 long-page = ["printer"]
+# Printing lines the program makes one by one, up to 8786 of them (Printer::print_rows). No buffer.
+print-rows = ["printer"]
 # The two image sensors, ready to use. Buffers: 230 KB, 450 KB.
 camera = ["sensor"]
 # JPEG: encoding camera frames, decoding files to the screen and the printer's page (see src/jpeg).

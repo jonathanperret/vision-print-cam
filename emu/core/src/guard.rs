@@ -14,6 +14,9 @@ const MOTOR: [u32; 5] = [0x008, 0, 0, 0x001, 0xc00];
 const STROBE_MAX_PS: u64 = 1_000_000_000;
 /// The programs switch the supply off after 18 s at most (PST_SUPPLY_CAP_MS).
 const SUPPLY_MAX_PS: u64 = 20_000_000_000_000;
+/// With `long_print` the supply may stay on as long as there are pulses, this far apart at most. The longest feed
+/// (200 lines) takes 2.7 s.
+const IDLE_MAX_PS: u64 = 3_000_000_000_000;
 
 #[derive(Clone, Copy)]
 pub struct Guard {
@@ -21,13 +24,17 @@ pub struct Guard {
     pub flash_writes: bool,
     /// Judge the writes of a start from the flash too (for an image of ours).
     pub judge_boot: bool,
+    /// The program prints for longer than any page takes: IDLE_MAX_PS in the place of SUPPLY_MAX_PS.
+    pub long_print: bool,
+    /// When the last pulse began, or the supply was raised.
+    pulse: u64,
     /// When the program itself raised the strobe and the supply; None: low, or high since before the program.
     strobe: Option<u64>,
     supply: Option<u64>,
 }
 impl Default for Guard {
     fn default() -> Self {
-        Guard { on: true, flash_writes: false, judge_boot: false, strobe: None, supply: None }
+        Guard { on: true, flash_writes: false, judge_boot: false, long_print: false, pulse: 0, strobe: None, supply: None }
     }
 }
 
@@ -60,9 +67,11 @@ impl<H: Host> Emu<H> {
                 let now = self.now_ps();
                 if level && bank == 0 && (old ^ v) & PA9 != 0 {
                     self.guard.strobe = (v & PA9 != 0).then_some(now);
+                    self.guard.pulse = now;
                 }
                 if level && bank == 1 && (old ^ v) & PB6 != 0 {
                     self.guard.supply = (v & PB6 != 0).then_some(now);
+                    self.guard.pulse = now;
                 }
                 return false;
             }
@@ -79,6 +88,10 @@ impl<H: Host> Emu<H> {
         let now = self.now_ps();
         if self.guard.strobe.is_some_and(|t| now - t > STROBE_MAX_PS) {
             self.refuse("PA9 (print head strobe) high for more than 1 ms: the head overheats");
+        } else if self.guard.long_print {
+            if self.guard.supply.is_some() && now - self.guard.pulse > IDLE_MAX_PS {
+                self.refuse("PB6 (print head supply) left on for more than 3 s without a pulse");
+            }
         } else if self.guard.supply.is_some_and(|t| now - t > SUPPLY_MAX_PS) {
             self.refuse("PB6 (print head supply) on for more than 20 s");
         }

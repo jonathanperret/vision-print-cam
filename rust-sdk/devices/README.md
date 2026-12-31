@@ -51,6 +51,12 @@ A file of `/IN` whose name ends in `.AVI` is played when UP or DOWN comes to it.
 `build/drivers.elf`, from [src/drivers.rs](src/drivers.rs), tries the drivers of `jt5295` harder than a program does, without a key: the memory routines, the screen, the speaker, and the card's
 sectors, read and written at random. It overwrites the card's last 512 sectors: it is for the emulator.
 
+## The printed lines' test program
+
+`build/rows.elf`, from [src/rows.rs](src/rows.rs), prints lines that it makes one by one (`Printer::print_rows`, feature
+`print-rows`), as a program should not: each a third of a second late, for a head that gets hot, one that never ends. For the
+emulator.
+
 ## Using the modules
 
 ```toml

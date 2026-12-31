@@ -34,7 +34,7 @@ jobs:
         part: >-
           ${{ fromJSON(inputs.suites && '["asked"]' || '["tests builds examples devices",
           "camera-app:1/2 camera-live:1/2 cold", "camera-app:2/2 camera-live:2/2", "flashwrite demo kernel:2/2",
-          "flashboot kernel:1/2 wasm", "windup drive pagaille pd1000 sdk-examples browser"]') }}
+          "flashboot kernel:1/2 wasm", "windup drive pagaille pd1000 panorama sdk-examples browser"]') }}
     env:
       SUITES: ${{ inputs.suites || matrix.part }}
       PASSED: passed-${{ strategy.job-index }}
