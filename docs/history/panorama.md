@@ -32,3 +32,9 @@ rest did the 330 lines left. The emulator does not warm the head.
 The original's figures, of its own emulated runs on other scenes (its `DEVLOG.md`): 1.09 s from
 PRINT to the first style for 3 shots, 3.64 s from the 20th to its first preview, with three masks.
 No frame rate.
+
+**On the camera** (2026-12-31, build `758798b67e19970a`, from RAM). A PHOTO strip printed by the
+owner, whole: 1742 lines and 80 of feed, the head's supply on for 29.0 s, longest pulse 120 units,
+thermistor 798 at the start, 546 at the lowest and 551 at the end, 122 us at most to make a line.
+The owner found the joins okay and the letters' colours good. Not tried there: a sweep of many
+shots.
