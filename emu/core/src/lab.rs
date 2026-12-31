@@ -381,7 +381,8 @@ impl<H: Host> Emu<H> {
         for &(a, b) in &opt.spr {
             self.sprv[a as usize] = b;
         }
-        self.guard.long_print = opt.long_print;
+        // a front end may have set it already (vpcemu's `--long-print`)
+        self.guard.long_print |= opt.long_print;
         self.irq = opt.irq.as_deref().and_then(|w| crate::irq::Irq::parse(w).ok()).map(Box::new);
         self.lab = Some(Box::new(Lab::new(opt)));
     }
