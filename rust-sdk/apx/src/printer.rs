@@ -16,7 +16,9 @@
 pub use crate::printhead::{DOTS, MAX_FEED, MAX_LINES, Report, TEAR_OFF_LINES};
 #[cfg(feature = "print-modes")]
 pub use crate::printhead::set_style;
-use crate::printhead::{self, Outcome};
+#[cfg(feature = "print-rows")]
+pub use crate::printhead::{MAX_ROWS, Rows};
+use crate::printhead::{self, Given, Outcome};
 use crate::println;
 use core::sync::atomic::{AtomicBool, Ordering};
 use embedded_graphics::{Pixel, draw_target::DrawTarget, geometry::{OriginDimensions, Size}, pixelcolor::{Gray8, GrayColor}};
@@ -179,6 +181,9 @@ pub enum PrintError {
     ScreenBusy,
     /// The page has no line.
     Empty,
+    /// More than [`MAX_ROWS`] lines: not started.
+    #[cfg(feature = "print-rows")]
+    TooManyLines,
     /// No paper: not started, or stopped where [`Report::lines`] says.
     NoPaper,
     /// The head is too hot: not started, or stopped.
@@ -225,7 +230,7 @@ impl Printer {
         if page.lines == 0 {
             return Err(PrintError::Empty);
         }
-        self.run(Some(page), TEAR_OFF_LINES, None)
+        self.run(Some(page), Given::default(), TEAR_OFF_LINES, None)
     }
     /// [`print`](Self::print) with a function of the program's called between the lines: see [`Hook`](printhead::Hook).
     #[cfg(feature = "print-hook")]
@@ -234,19 +239,31 @@ impl Printer {
         if page.lines == 0 {
             return Err(PrintError::Empty);
         }
-        self.run(Some(page), TEAR_OFF_LINES, Some(hook))
+        self.run(Some(page), Given::default(), TEAR_OFF_LINES, Some(hook))
+    }
+    /// Prints `lines` lines (at most [`MAX_ROWS`]) that `make` gives one by one, without a page: see
+    /// [`Rows`] for what it may do. Then moves the paper `feed` lines on. Dot 383 is the left edge of
+    /// the paper, read with the line that came out first at the top.
+    #[cfg(feature = "print-rows")]
+    pub fn print_rows(&mut self, lines: u32, feed: u32, make: Rows) -> Result<Report, PrintError> {
+        self.report = Report::default();
+        match lines {
+            0 => Err(PrintError::Empty),
+            1..=MAX_ROWS => self.run(None, Some((lines, make)), feed, None),
+            _ => Err(PrintError::TooManyLines),
+        }
     }
     /// Moves the paper `lines` on (at most [`MAX_FEED`]), without heating.
     pub fn feed(&mut self, lines: u32) -> Result<Report, PrintError> {
         self.report = Report::default();
-        self.run(None, lines, None)
+        self.run(None, Given::default(), lines, None)
     }
     /// What the last job did; also after an error.
     pub fn last_report(&self) -> Report {
         self.report
     }
 
-    fn run(&mut self, page: Option<&Page>, feed: u32, hook: Option<printhead::Hook>) -> Result<Report, PrintError> {
+    fn run(&mut self, page: Option<&Page>, _make: Given, feed: u32, hook: Option<printhead::Hook>) -> Result<Report, PrintError> {
         #[cfg(feature = "camera")]
         if crate::camera::capturing() {
             return Err(PrintError::CameraRunning);
@@ -263,12 +280,20 @@ impl Printer {
         crate::sound::halt();
         #[cfg(feature = "print-hook")]
         let (outcome, report) = match hook {
+            #[cfg(feature = "print-rows")]
+            None if let Some((lines, make)) = _make => printhead::job_rows(lines, make, feed),
             Some(hook) => printhead::job_with(page.map(Page::data), feed, hook),
             None => printhead::job(page.map(Page::data), feed),
         };
         #[cfg(not(feature = "print-hook"))]
         let (outcome, report) = {
             let _ = hook;
+            #[cfg(feature = "print-rows")]
+            match _make {
+                Some((lines, make)) => printhead::job_rows(lines, make, feed),
+                None => printhead::job(page.map(Page::data), feed),
+            }
+            #[cfg(not(feature = "print-rows"))]
             printhead::job(page.map(Page::data), feed)
         };
         self.report = report;

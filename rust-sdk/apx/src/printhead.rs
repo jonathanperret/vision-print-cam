@@ -21,6 +21,11 @@ pub const DOTS: usize = 384;
 pub const MAX_LINES: usize = if cfg!(feature = "long-page") { 736 } else { PHOTO_LINES };
 /// Lines of a photo.
 const PHOTO_LINES: usize = 512;
+/// Lines of the longest print whose lines are made one by one ([`job_rows`]), about 1.1 m of paper:
+/// that of Julien Dorra's Panorama, 20 shots 200 dots high enlarged to the head's 384. It takes three
+/// minutes or more: 20 to 22 ms a line.
+#[cfg(feature = "print-rows")]
+pub const MAX_ROWS: u32 = 8786;
 /// Lines of the longest feed.
 pub const MAX_FEED: u32 = 200;
 /// Lines the stock firmware feeds after a print.
@@ -417,7 +422,7 @@ pub enum Outcome {
     TooHot,
     /// The head's temperature could not be read.
     Thermistor,
-    /// Stopped after 18 s: 19.5 with the feature `print-modes`, 24 with `long-page`.
+    /// Stopped after 18 s: 19.5 with the feature `print-modes`, 24 with `long-page`. Not [`job_rows`].
     TooLong,
     /// The supply went off, or PA9 was no longer an output.
     Strobe,
@@ -441,6 +446,38 @@ pub type Hook<'a> = core::marker::PhantomData<&'a ()>;
 #[cfg(feature = "print-hook")]
 const DRAWING_TICKS: u64 = MAX_TICKS as u64 - 32768;
 
+/// What makes the lines of [`job_rows`]: called once for each, in order from 0, just before it is
+/// printed, with the [`DOTS`] bytes to fill (0 black to 255 white; they hold the line before).
+///
+/// - The head is cold then (strobe low) and stays so until it returns, however long it takes; the paper
+///   waits. A few milliseconds at most, or the lines show it. After 0.4 s the watchdog restarts the
+///   camera, which switches the head's supply off.
+/// - Interrupts stay off and [`crate::service`] must not be called: it serves USB and starts the
+///   speaker.
+#[cfg(feature = "print-rows")]
+pub type Rows<'a> = &'a mut dyn FnMut(u32, &mut [u8; DOTS]);
+#[cfg(feature = "print-rows")]
+type Maker<'a> = Option<Rows<'a>>;
+#[cfg(not(feature = "print-rows"))]
+type Maker<'a> = core::marker::PhantomData<&'a ()>;
+/// The same with the number of lines.
+#[cfg(feature = "print-rows")]
+pub(crate) type Given<'a> = Option<(u32, Rows<'a>)>;
+#[cfg(not(feature = "print-rows"))]
+pub(crate) type Given<'a> = Maker<'a>;
+
+/// Has the program make a line, the head cold.
+#[cfg(feature = "print-rows")]
+fn make_row(make: &mut Rows, line: usize, row: &mut [u8; DOTS], report: &mut Report) {
+    clear(A, PA9); // it is low already: whatever the program does now, nothing heats
+    watchdog::feed();
+    let from = ticks();
+    make(line as u32, row);
+    let us = (ticks().wrapping_sub(from) as u64 * 1_000_000 / 32768) as u32;
+    report.row_us = report.row_us.max(us);
+    watchdog::feed();
+}
+
 /// What a job did, whether it went to its end or not.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Report {
@@ -459,13 +496,24 @@ pub struct Report {
     /// Readings of it that were refused and taken again, and why the last of them was.
     pub refusals: u32,
     pub refusal: Option<Refusal>,
+    /// The same after the last line printed.
+    #[cfg(feature = "print-rows")]
+    pub thermistor_last: u16,
+    /// Dots heated, each counted once a pulse.
+    #[cfg(feature = "print-rows")]
+    pub heated: u32,
+    /// The longest a line took to be made by the program, in microseconds.
+    #[cfg(feature = "print-rows")]
+    pub row_us: u32,
     /// The longest the hook took, in microseconds.
     #[cfg(feature = "print-hook")]
     pub hook_us: u32,
 }
 
-/// Stock 0x0204ab68.
-fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &mut Report, hook: &mut Option<Hook>) -> Result<(), Outcome> {
+/// Stock 0x0204ab68. With a maker the buffer is not looked at.
+fn print_lines(buffer: &[u8], lines: usize, _make: &mut Maker, late: &impl Fn() -> bool, report: &mut Report, hook: &mut Option<Hook>) -> Result<(), Outcome> {
+    #[cfg(feature = "print-rows")]
+    let mut row = [255; DOTS];
     #[cfg(feature = "print-hook")]
     let from = ticks();
     #[cfg(not(feature = "print-hook"))]
@@ -474,19 +522,34 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
     let (mut base, binary) = heating(band(start)).ok_or(Outcome::TooHot)?;
     report.thermistor_lowest = start;
     for line in 0..lines {
+        // a line by itself is a buffer of one
+        #[cfg(feature = "print-rows")]
+        let (buffer, width, at) = match _make {
+            Some(make) => {
+                make_row(make, line, &mut row, report);
+                (&row[..], 1, 0)
+            }
+            None => (buffer, lines, line),
+        };
+        #[cfg(not(feature = "print-rows"))]
+        let (width, at) = (lines, line);
         for half in 0..2 {
             if late() {
                 return Err(Outcome::TooLong);
             }
             for pass in 0..PASSES {
                 print_step(pass, half);
-                let dots = head_shift_pass(buffer, lines, line, if binary { 128 } else { 8 * pass }, half as usize);
+                let dots = head_shift_pass(buffer, width, at, if binary { 128 } else { 8 * pass }, half as usize);
                 head_latch();
                 let units = (if binary { base } else { (dots >> 3) + base }).min(MAX_PULSE);
                 if !strobe_pulse(units) {
                     return Err(Outcome::Strobe);
                 }
                 report.pulses += 1;
+                #[cfg(feature = "print-rows")]
+                {
+                    report.heated += dots;
+                }
                 report.longest_pulse = report.longest_pulse.max(units);
             }
             watchdog::feed();
@@ -498,12 +561,16 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
         // not stock, which reads it once a print
         let now = thermistor(report).ok_or(Outcome::Thermistor)?;
         report.thermistor_lowest = report.thermistor_lowest.min(now);
+        #[cfg(feature = "print-rows")]
+        {
+            report.thermistor_last = now;
+        }
         if band(now) == 8 {
             return Err(Outcome::TooHot);
         }
         // Not stock, whose longest page is a photo: as the head warms up, a longer one is heated less, never more (Julien Dorra's way, in
         // Pocket Dimensional 1000).
-        if cfg!(feature = "long-page") && lines > PHOTO_LINES && let Some((cooler, _)) = heating(band(now)) {
+        if cfg!(any(feature = "long-page", feature = "print-rows")) && lines > PHOTO_LINES && let Some((cooler, _)) = heating(band(now)) {
             base = base.min(cooler);
         }
         #[cfg(feature = "print-hook")]
@@ -525,8 +592,14 @@ fn print_lines(buffer: &[u8], lines: usize, late: &impl Fn() -> bool, report: &m
 }
 
 /// The stock job from its first wait to the end of the feed, with the supply on.
-fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report, mut hook: Option<Hook>) -> Result<(), Outcome> {
+fn with_supply(page: Option<(&[u8], usize)>, mut make: Maker, feed: u32, report: &mut Report, mut hook: Option<Hook>) -> Result<(), Outcome> {
     let start = ticks();
+    // lines made one by one are limited in number, not in time
+    #[cfg(feature = "print-rows")]
+    let timed = make.is_none();
+    #[cfg(feature = "print-rows")]
+    let late = || timed && ticks().wrapping_sub(start) >= MAX_TICKS;
+    #[cfg(not(feature = "print-rows"))]
     let late = || ticks().wrapping_sub(start) >= MAX_TICKS;
     delay20(50);
     if page.is_some() {
@@ -545,7 +618,7 @@ fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report, mut
     #[allow(unused_mut)]
     let mut printed = Ok(());
     if let Some((buffer, lines)) = page {
-        printed = print_lines(buffer, lines, &late, report, &mut hook);
+        printed = print_lines(buffer, lines, &mut make, &late, report, &mut hook);
     }
     // a job the program stopped still feeds the paper out
     #[cfg(feature = "print-hook")]
@@ -574,21 +647,36 @@ fn with_supply(page: Option<(&[u8], usize)>, feed: u32, report: &mut Report, mut
 ///
 /// The caller has stopped the sensor input, the screen's DMA and the speaker, and let the UART finish. Blocks: 20 ms a line, 13 ms fed.
 pub fn job(buffer: Option<&[u8]>, feed: u32) -> (Outcome, Report) {
-    pst_job(buffer, feed, None)
+    pst_job(buffer, Given::default(), feed, None)
 }
 /// [`job`] with a [`Hook`] between the lines.
 #[cfg(feature = "print-hook")]
 pub fn job_with(buffer: Option<&[u8]>, feed: u32, hook: Hook) -> (Outcome, Report) {
-    pst_job(buffer, feed, Some(hook))
+    pst_job(buffer, Given::default(), feed, Some(hook))
+}
+/// [`job`] for `lines` lines that the program makes one by one, at most [`MAX_ROWS`]: a page needs no
+/// buffer, and may be much longer. Every limit of a job holds but the one on its whole time, whose
+/// place the number of lines takes. Longer than a photo, it is heated less as the head warms up.
+#[cfg(feature = "print-rows")]
+pub fn job_rows(lines: u32, make: Rows, feed: u32) -> (Outcome, Report) {
+    pst_job(None, Some((lines, make)), feed, None)
 }
 #[unsafe(no_mangle)]
 #[inline(never)]
-fn pst_job(buffer: Option<&[u8]>, feed: u32, hook: Option<Hook>) -> (Outcome, Report) {
+fn pst_job(buffer: Option<&[u8]>, make: Given, feed: u32, hook: Option<Hook>) -> (Outcome, Report) {
     let mut report = Report::default();
     let page = buffer.map(|b| (b, b.len() / DOTS)).filter(|&(_, lines)| lines > 0);
     if let Some((b, lines)) = page {
         assert!(b.len() == DOTS * lines && lines <= MAX_LINES);
     }
+    #[cfg(feature = "print-rows")]
+    let (page, make) = match make {
+        Some((lines, make)) => {
+            assert!(lines <= MAX_ROWS);
+            ((lines > 0).then_some((&[][..], lines as usize)), Some(make))
+        }
+        None => (page, None),
+    };
     let bad = check();
     if bad != 0 {
         return (Outcome::Pins(bad), report);
@@ -602,7 +690,7 @@ fn pst_job(buffer: Option<&[u8]>, feed: u32, hook: Option<Hook>) -> (Outcome, Re
     watchdog::manual(4); // about half a second: a program that hangs does not leave the supply on
     let on = ticks();
     set(B, PB6); // 0x0204aef4
-    let result = with_supply(page, feed, &mut report, hook);
+    let result = with_supply(page, make, feed, &mut report, hook);
     clear(A, PA9);
     motor_all_off(); // 0x0204afe8
     clear(B, PB6); // 0x0204a4d0

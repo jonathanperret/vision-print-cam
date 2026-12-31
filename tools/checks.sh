@@ -32,7 +32,7 @@ programs() {    # SUITE: what it runs
     esac
 }
 unbuilt() {     # the programs that no suite builds, neither before it (`programs`) nor by itself
-    local name others=' media drivers installer restorer '
+    local name others=' media drivers rows installer restorer '
     for name in demo devices camera-app camera-live drive windup pagaille kernel pd1000 cold flashboot flashwrite sdk-examples wasm browser; do others+="$(programs $name) "; done
     for name in $(sed -n '/^\[\[bin\]\]/,/^name/s/^name *= *"\(.*\)"/\1/p' rust-sdk/*/Cargo.toml); do [[ $others = *" $name "* ]] || echo $name; done
 }

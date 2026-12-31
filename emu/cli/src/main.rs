@@ -167,6 +167,7 @@ fn usage() -> ! {
          \x20 --no-watchdog         go on when the watchdog expires (default: stop there; the camera would restart)\n\
          \x20 --no-guard            carry out writes that could damage the camera (default: refuse them and stop; core/src/guard.rs)\n\
          \x20 --allow-flash-writes  let a program write the emulated SPI flash\n\
+         \x20 --long-print          let the print head's supply stay on for more than 20 s, as long as it prints\n\
          \x20 --profile             sample the PC (VPC_PROFILE_OUT=FILE writes \"pc count\" lines)\n\
          \x20 --code-trace FROM:TO:FILE  the code lines the CPU goes through between two times (s), in order: for ../tools/code_order.py\n\
          \x20 --dump ADDR:LEN:FILE  write LEN bytes of memory at ADDR (hex) to FILE, raw, at the end of the run\n\
@@ -202,6 +203,7 @@ fn usage() -> ! {
          \x20 --usb-keep            ... which does not eject the disk it may write\n\
          \x20 --usb-leave T:HOW     ... and at T sends the camera to its loader: vendor (request) or scsi (command 0xDA)\n\
          \x20 --scene FILE          the sensor input sends this 640 x 480 picture (binary PGM, raw luma, or colour PPM) instead of its test pattern\n\
+         \x20 --scene-at T:FILE     ... and this one (grey) from emulated time T on; several steps may be given\n\
          \x20 --selfie-scene FILE   the same for the selfie lens (sensor 1) alone; without it both lenses see --scene\n\
          \x20 (VPCEMU_DUMP=ADDR:LEN:FILE is --dump with LEN in decimal, as in the C copies)\n"
     );
@@ -314,6 +316,8 @@ struct Run {
     keys: Keys,
     /// Files to put in RAM: time, address, contents.
     loads: Vec<(f64, u32, Vec<u8>)>,
+    /// The sensor input's later pictures.
+    scenes: Vec<(f64, Vec<u8>)>,
     shots: Vec<Shot>,
     shot_every: f64,
     shot_prefix: String,
@@ -367,6 +371,12 @@ impl Run {
                 None => die(format!("--ram-at: {:08x} + {} is outside memory", address, data.len())),
             }
             false
+        });
+        self.scenes.retain(|(at, luma)| {
+            if t >= *at {
+                emu.set_scene(luma);
+            }
+            t < *at
         });
         for i in 0..self.shots.len() {
             if !self.shots[i].done && t >= self.shots[i].at {
@@ -486,7 +496,7 @@ fn main() {
     let (mut no_flash, mut no_bootrom, mut ram_zero, mut trace, mut profile, mut no_watchdog, mut no_guard, mut flash_writes) =
         (false, false, false, false, false, false, false, false);
     let (mut from_card, mut sram_noise, mut judge) = (false, false, false);
-    let (mut uart_pin, mut panel_reset) = (false, false);
+    let (mut uart_pin, mut panel_reset, mut long_print) = (false, false, false);
     let (mut cache_contents, mut after_stock) = (std::env::var_os("VPCEMU_CACHE_CONTENTS").is_some_and(|v| v != "0" && !v.is_empty()), None::<f64>);
     let (mut seconds, mut verbose, mut scale) = (0.0f64, 0u8, 1usize);
     let mut wav_path: Option<String> = None;
@@ -496,6 +506,7 @@ fn main() {
     let mut keys = Keys::default();
     let mut shots = Vec::new();
     let mut dumps: Vec<(u32, u32, String)> = Vec::new();
+    let mut scenes: Vec<(f64, Vec<u8>)> = Vec::new();
     let (mut ram, mut loads): (Vec<(u32, Vec<u8>)>, Vec<(f64, u32, Vec<u8>)>) = (Vec::new(), Vec::new());
     let mut entry_at: Option<u32> = None;
     let mut watch = (0u32, 0u32);
@@ -582,6 +593,7 @@ fn main() {
             "--ram-zero" => ram_zero = true,
             "--no-watchdog" => no_watchdog = true,
             "--no-guard" => no_guard = true,
+            "--long-print" => long_print = true,
             "--allow-flash-writes" => flash_writes = true,
             "--trace" => trace = true,
             "--profile" => profile = true,
@@ -694,6 +706,14 @@ fn main() {
                 }
                 lab_on = true;
             }
+            "--scene-at" => {
+                let v = value();
+                let (at, file) = v.split_once(':').unwrap_or_else(|| usage());
+                let data = fs::read(file).unwrap_or_else(|_| die(format!("cannot open {}", file)));
+                let luma = scene_luma(&data).unwrap_or_else(|e| die(format!("{}: {}", file, e)));
+                scenes.push((at.parse().unwrap_or_else(|_| usage()), luma));
+                lab_on = true;
+            }
             "--clock" => clock = Some(clock_seconds(&value()).unwrap_or_else(|| usage())),
             "--flash-out" => flash_out = Some(value()),
             "--flash-status" => {
@@ -767,6 +787,7 @@ fn main() {
     let mut emu = Emu::new(Cli::default());
     emu.watchdog = !no_watchdog;
     (emu.guard.on, emu.guard.flash_writes) = (!no_guard, flash_writes);
+    emu.guard.long_print = long_print;
     if let Some(id) = flash_id {
         emu.flash_id = id;
     }
@@ -890,7 +911,7 @@ fn main() {
         emu.set_clock(seconds);
     }
 
-    let mut run = Run { emu, keys, loads, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone(), code_trace, restart, skip };
+    let mut run = Run { emu, keys, loads, scenes, shots, shot_every, shot_prefix, shot_seq: 0, shot_next: shot_every, scale, trace, profile: if profile { Some(Default::default()) } else { None }, pc_trace: pc_trace.clone(), code_trace, restart, skip };
     if usb_pipe {
         pipe(&mut run);
     }

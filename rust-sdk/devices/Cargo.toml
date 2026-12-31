@@ -23,6 +23,12 @@ path = "src/drivers.rs"
 test = false
 bench = false
 
+[[bin]]
+name = "rows"
+path = "src/rows.rs"
+test = false
+bench = false
+
 [dependencies]
-apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "flash", "card", "camera", "printer", "usbdisk", "webcam", "jpeg", "mic", "avi", "closing"] }
+apx = { path = "../apx", default-features = false, features = ["panic-handler", "global-allocator", "flash", "card", "camera", "printer", "print-rows", "usbdisk", "webcam", "jpeg", "mic", "avi", "closing"] }
 embedded-graphics = "0.8"
