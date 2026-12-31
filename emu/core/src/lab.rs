@@ -106,6 +106,8 @@ pub struct LabOptions {
     pub sd_stall: f64,
     /// Every so many sectors, one transfer ends with an error (VPCEMU_SD_FAIL); 0: never.
     pub sd_fail: u64,
+    /// The program prints for longer than a page takes: `Guard::long_print` (LONG_PRINT).
+    pub long_print: bool,
 }
 impl Default for LabOptions {
     fn default() -> Self {
@@ -137,6 +139,7 @@ impl Default for LabOptions {
             sd_busy: 0.0,
             sd_stall: 0.0,
             sd_fail: 0,
+            long_print: false,
         }
     }
 }
@@ -151,7 +154,7 @@ fn num<T: core::str::FromStr>(s: &str) -> Result<T, String> {
 impl LabOptions {
     /// Set one option by the name of the C copies' environment variable without its `VPCEMU_` prefix (SPR, ADC1,
     /// ADC1_AT, TIMER3, PAPER, HEAD, I2C, SENSOR, SENSOR_LOG, DVP, DVP_MS, DVP_STALL, TE_MS, SD_EJECT, SD_OLD, SD_BUSY, SD_FAIL, WTRACE), plus
-    /// PAPER_STRIP (keep the printed strip). The values of HEAD, SENSOR_LOG and WTRACE (file names) are the front
+    /// PAPER_STRIP (keep the printed strip) and LONG_PRINT (vpcemu's `--long-print`). The values of HEAD, SENSOR_LOG and WTRACE (file names) are the front
     /// end's business: here they only switch the trace on.
     pub fn set(&mut self, name: &str, value: &str) -> Result<(), String> {
         match name {
@@ -186,6 +189,7 @@ impl LabOptions {
             }
             "HEAD" => self.head_log = true,
             "PAPER_STRIP" => self.paper = value != "0",
+            "LONG_PRINT" => self.long_print = value != "0",
             "I2C" => {
                 let p: Vec<&str> = value.split(':').collect();
                 if p.len() != 3 {
@@ -377,6 +381,7 @@ impl<H: Host> Emu<H> {
         for &(a, b) in &opt.spr {
             self.sprv[a as usize] = b;
         }
+        self.guard.long_print = opt.long_print;
         self.irq = opt.irq.as_deref().and_then(|w| crate::irq::Irq::parse(w).ok()).map(Box::new);
         self.lab = Some(Box::new(Lab::new(opt)));
     }

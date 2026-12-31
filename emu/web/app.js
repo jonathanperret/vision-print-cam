@@ -8,7 +8,8 @@ const image = context.createImageData(VIEW_W, VIEW_H);
  *  fetched for it from assets/ (copy-assets.sh): its .elf file, or the dumps the stock firmware boots from. `card`: the files on its
  *  memory card, { "path on the card": "file in assets/" }; without it there is no card, nor if one of them is missing. `lab`: the
  *  emulator's bench models for it (emu/core/src/lab.rs); every image gets the paper strip, so whatever drives the printer
- *  shows its paper. `keyboard`: computer keys that differ from KEYBOARD below. `ladder`: how
+ *  shows its paper. `scene`: it has a picture in front of its lenses. `test`: its own test scene, "street" (one that a sweep to the
+ *  right can follow) or two pictures in assets/, for the front and the selfie lens. `keyboard`: computer keys that differ from KEYBOARD below. `ladder`: how
  *  keys held together read, see README.md (default: the last one pressed). `hidden`: not in the menu, only reachable by ?prog= (and its files are only copied for the local page). */
 const PAPER = "PAPER_STRIP=1";
 /** The printer's bench: the camera's start state as the checks call it "stocklike", the thermistor at 812 as on the camera,
@@ -41,6 +42,21 @@ const PROGRAMS = {
               "which species it holds: Space or Return (PRINT) prints the receipt above the camera, Left arrow (BACK) drops it. Held 1 s: " +
               "Right arrow, the sound; Left arrow, the other lens. The camera's picture reaches the emulated " +
               "sensor in grey; the paper's darkness curve is invented." },
+    panorama: { label: "Panorama", files: ["panorama.elf"], lab: PD1000_LAB + ";LONG_PRINT=1", scene: true, test: "street",
+        note: "Panorama (Julien Dorra's), in French or English (Right arrow, M): 2 to 20 shots joined into one long print. The test " +
+              "scene is a street that the camera sweeps by itself, to the right and back. Space (SHUTTER) takes the first shot; when " +
+              "the picture freezes with two check marks, Space keeps the next one, Left arrow (BACK) drops it. While it moves, Space " +
+              "joins what is seen as it is, and Left arrow undoes the last shot. From two shots on, Return (PRINT) shows the " +
+              "panorama: Up and Down arrows change the style, Return prints it above the camera, which takes half a minute for " +
+              "three shots, Left arrow starts anew. The paper's darkness curve is invented." },
+    "face-remix": { label: "Face Remix", files: ["face-remix.elf"], lab: PD1000_LAB, scene: true,
+        test: ["hopper.png", "collins.png"],
+        note: "Face Remix, or Cadavre exquis (Julien Dorra's), in French or English (Right arrow, M): two portraits mixed three ways. " +
+              "When the oval is green, Space (SHUTTER) takes the partner's portrait with the front lens, then yours with the selfie " +
+              "lens. Then Space changes the kind of mix, Up and Down arrows enlarge one, Left arrow (BACK) takes the selfie again, " +
+              "and Return (PRINT) prints the three on one strip above the camera, with five seconds of rest between them. In the " +
+              "test scene the two lenses see Grace Hopper (US Navy) and Eileen Collins (NASA). What your camera sees stays in this " +
+              "page. The paper's darkness curve is invented." },
     drive: { label: "Sunday Drive", files: ["drive.elf"], lab: PRINTER_LAB, ladder: "own",
         note: "Sunday Drive, in French: any key, then ROULER with Space. Up arrow or W (UP) goes, and once more cruises faster; Down arrow " +
               "or S (DOWN) brakes, and pressed again backs up; Left and Right (BACK and M) steer, or choose the way before a " +
@@ -228,7 +244,61 @@ function sceneViewAt(t) {
     }
     return [SCENE_STOPS[0].x, SCENE_STOPS[0].y];
 }
+// Panorama's: a street 2000 wide, no two houses alike, swept to the right and back at a steady pace, so that a place gone past comes
+// again. Three shots with 40 % in common take 1410.
+const STREET_W = 2000, STREET_SPEED = 0.06;     // pixels a millisecond
+let sceneStreet = null;
+function sceneStreetDraw() {
+    const c = document.createElement("canvas"); c.width = STREET_W; c.height = 500;
+    const g = c.getContext("2d");
+    let seed = 7; const rnd = n => { seed = (seed * 1103515245 + 12345) >>> 0; return (seed >>> 8) % n; };
+    const box = (v, x, y, w, h) => { g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(x, y, w, h); };
+    const sky = g.createLinearGradient(0, 0, 0, 420); sky.addColorStop(0, "#9a9a9a"); sky.addColorStop(1, "#dcdcdc");
+    g.fillStyle = sky; g.fillRect(0, 0, STREET_W, 500);
+    for (let x = -20; x < STREET_W;) {
+        const w = 110 + rnd(120), h = 170 + rnd(190), top = 420 - h, wall = 95 + rnd(110);
+        box(wall, x, top, w, h);
+        g.fillStyle = "#3a3a3a"; g.beginPath(); g.moveTo(x - 8, top); g.lineTo(x + 20 + rnd(w - 40), top - 25 - rnd(45)); g.lineTo(x + w + 8, top); g.fill();
+        box(60, x + 12 + rnd(w - 40), top - 38, 16, 38);
+        const across = 2 + rnd(3), step = w / across;
+        for (let y = top + 18; y < 350; y += 48 + rnd(16)) for (let i = 0; i < across; ++i) {
+            const u = x + i * step + 8 + rnd(8), a = 18 + rnd(12), b = 24 + rnd(12), dark = 25 + rnd(60);
+            box(235, u - 3, y - 3, a + 6, b + 6); box(dark, u, y, a, b);
+            if (rnd(2)) box(235, u + a / 2 - 1, y, 2, b); else box(wall - 45, u - 9, y - 3, 6, b + 6);
+        }
+        box(30 + rnd(50), x + 14 + rnd(w - 60), 368, 28, 52);
+        x += w + rnd(3) * 14;
+    }
+    box(120, 0, 420, STREET_W, 80); box(190, 0, 420, STREET_W, 7);
+    for (let x = 30; x < STREET_W; x += 150 + rnd(120)) {        // trees and lamps in front
+        if (rnd(3)) {
+            box(45, x - 4, 330, 8, 95);
+            for (let i = 0; i < 60; ++i) { const v = 30 + rnd(90); g.fillStyle = `rgb(${v},${v},${v})`; g.beginPath(); g.arc(x + rnd(80) - 40, 300 + rnd(80) - 40, 4 + rnd(9), 0, 7); g.fill(); }
+        } else { box(20, x - 2, 250, 5, 175); box(245, x - 10, 238, 21, 14); }
+    }
+    return c;
+}
+function sceneStreetTest(now) {
+    sceneStreet ??= sceneStreetDraw();
+    const range = STREET_W - 640, t = now * STREET_SPEED % (2 * range), y = 8 + 4 * Math.sin(now / 900);
+    sceneContext.drawImage(sceneStreet, t < range ? t : 2 * range - t, y, 640, 480, 0, 0, 640, 480);
+}
+/** The pictures of `test`, by program: fetched once. */
+const sceneTests = {};
+function scenePortrait(which) {
+    const name = programName, all = sceneTests[name];
+    if (all === undefined) {
+        sceneTests[name] = null;
+        Promise.all(program().test.map(async file => createImageBitmap(new Blob([await fetchBytes("assets/" + file)]))))
+            .then(pictures => { sceneTests[name] = pictures; if (programName === name) sceneSelfieFeed(); })
+            .catch(error => log(`(scene: ${error.message})`));
+    }
+    if (all) sceneCover(all[which], all[which].width, all[which].height, false);
+    else { sceneContext.fillStyle = "#888"; sceneContext.fillRect(0, 0, 640, 480); }
+}
 function sceneTest(now) {
+    if (program().test === "street") return sceneStreetTest(now);
+    if (program().test) return scenePortrait(0);
     if (!sceneWorld) sceneWorld = sceneWorldDraw();
     const [cx, cy] = sceneViewAt(now);
     const sx = 3 * Math.sin(now / 370) + 2 * Math.sin(now / 157), sy = 3 * Math.sin(now / 410 + 1) + 2 * Math.sin(now / 193);   // the hand
@@ -248,7 +318,7 @@ function sceneFace() {
 }
 function sceneSelfieFeed() {
     if (!program().scene || !vpc) return;
-    if (sceneSource === "test") sceneFace();
+    if (sceneSource === "test") Array.isArray(program().test) ? scenePortrait(1) : sceneFace();
     else if (sceneSource === "picture" && sceneSelfie) sceneCover(sceneSelfie, sceneSelfie.width, sceneSelfie.height, false);
     else { vpc.setSelfie(null); return; }
     vpc.setSelfie(sceneLuma());

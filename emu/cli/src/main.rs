@@ -787,7 +787,7 @@ fn main() {
     let mut emu = Emu::new(Cli::default());
     emu.watchdog = !no_watchdog;
     (emu.guard.on, emu.guard.flash_writes) = (!no_guard, flash_writes);
-    emu.guard.long_print = long_print;
+    emu.guard.long_print |= long_print;
     if let Some(id) = flash_id {
         emu.flash_id = id;
     }
