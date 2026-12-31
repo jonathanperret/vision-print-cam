@@ -8,3 +8,10 @@ publish = false
 [lib]
 test = false
 bench = false
+
+# for tests/collection.rs
+[dev-dependencies]
+fat = { path = "../../fat" }
+
+[profile.dev]
+opt-level = 2

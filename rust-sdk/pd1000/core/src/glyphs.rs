@@ -1,5 +1,5 @@
-/// The 5 x 7 glyphs of Pocket Dimensional 1000 (core/glyphs.h): columns, bit 0 = top row, for ASCII 32..90; zeros where the
-/// original has none. Generated from the original header by the port's check tool, not typed.
+/// The 5 x 7 glyphs of Julien Dorra's programs (`include/glyphs.h` of printer-cam-lib): columns,
+/// bit 0 = top row, for ASCII 32..=90; zeros where the original has none.
 pub static GLYPHS: [[u8; 5]; 59] = [
     [0, 0, 0, 0, 0], // ' '
     [0, 0, 0, 0, 0], // '!'
@@ -12,11 +12,11 @@ pub static GLYPHS: [[u8; 5]; 59] = [
     [0, 0, 0, 0, 0], // '('
     [0, 0, 0, 0, 0], // ')'
     [0, 0, 0, 0, 0], // '*'
-    [0, 0, 0, 0, 0], // '+'
-    [0, 0, 0, 0, 0], // ','
+    [8, 8, 62, 8, 8], // '+'
+    [0, 80, 48, 0, 0], // ','
     [8, 8, 8, 8, 8], // '-'
     [0, 96, 96, 0, 0], // '.'
-    [0, 0, 0, 0, 0], // '/'
+    [64, 48, 8, 6, 1], // '/'
     [62, 81, 73, 69, 62], // '0'
     [0, 66, 127, 64, 0], // '1'
     [98, 81, 73, 73, 70], // '2'
@@ -27,7 +27,7 @@ pub static GLYPHS: [[u8; 5]; 59] = [
     [1, 97, 17, 9, 7], // '7'
     [54, 73, 73, 73, 54], // '8'
     [6, 73, 73, 73, 62], // '9'
-    [0, 0, 0, 0, 0], // ':'
+    [0, 54, 54, 0, 0], // ':'
     [0, 0, 0, 0, 0], // ';'
     [0, 0, 0, 0, 0], // '<'
     [0, 0, 0, 0, 0], // '='

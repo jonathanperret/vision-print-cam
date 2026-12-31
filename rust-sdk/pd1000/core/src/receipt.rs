@@ -4,6 +4,7 @@
 //!
 //! The buffer is the print loop's: a row of [`LINES`] bytes for each of the head's 384 dots, byte t being printed line t; 0 = black, 255 =
 //! white. So it is the picture as one looks at the paper, a quarter turn from the way it comes out.
+use crate::collection::Discovery;
 use crate::glyphs::GLYPHS;
 use crate::lcd::Profiles;
 use crate::species::NAMES;
@@ -227,6 +228,18 @@ impl Area {
         }
     }
 
+    /// `slip_badge`: a text, white on black if `fresh`.
+    fn badge(&self, out: &mut [u8], s: &str, fresh: bool) {
+        self.text(out, s, false);
+        if fresh {
+            for row in out.chunks_exact_mut(LINES).skip(self.y as usize).take(self.h as usize) {
+                for v in &mut row[self.x as usize..(self.x + self.w) as usize] {
+                    *v = if *v != 0 { 0 } else { 255 };
+                }
+            }
+        }
+    }
+
     /// `slip_rule`: dashes.
     fn rule(&self, out: &mut [u8]) {
         let (w, h) = self.size();
@@ -294,13 +307,23 @@ impl Area {
 }
 
 /// The whole receipt into `out` ([`DOTS`] x [`LINES`]). `photo` is the developed 640 x 480 luma; `poll` is called now and then.
-pub fn compose(out: &mut [u8], photo: &[u8], pr: &Profiles, r: &Readings, species: i32, fr: bool, poll: fn()) {
+#[allow(clippy::too_many_arguments)]
+pub fn compose(
+    out: &mut [u8],
+    photo: &[u8],
+    pr: &Profiles,
+    r: &Readings,
+    species: i32,
+    found: Discovery,
+    fr: bool,
+    poll: fn(),
+) {
     out.fill(255);
     area(56, 0, 560, 384, 0, 1, 0).photo(out, photo, poll);
     area(0, 0, 22, 384, 3, 2, 1).text(out, "POCKET DIMENSIONAL 1000", false);
     area(31, 0, 23, 384, 3, 2, 1).text(out, if fr { "RE[U DIMENSIONNEL" } else { "DIMENSIONAL RECEIPT" }, false);
     let mut id = Line::new();
-    let _ = write!(id, "ID {species}");
+    let _ = write!(id, "DID {species}");
     area(643, 0, 93, 22, 0, 2, 1).text(out, &id, false);
     area(643, 23, 93, 46, 0, 2, 1).text(out, name(species, fr), true);
     area(647, 98, 87, 3, 0, 1, 1).rule(out);
@@ -309,5 +332,6 @@ pub fn compose(out: &mut [u8], photo: &[u8], pr: &Profiles, r: &Readings, specie
         area(647, y, 89, 24, 0, 2, 0).text(out, property(i, fr), false);
         area(643, y + 26, 93, 24, 0, 2, 1).text(out, &reading(r, i, fr), false);
     }
+    area(643, 70, 93, 24, 0, 2, 1).badge(out, found.text(fr), found.is_new());
     area(619, 0, 21, 384, 0, 1, 1).profiles(out, pr);
 }

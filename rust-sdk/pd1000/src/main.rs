@@ -1,26 +1,36 @@
-//! Pocket Dimensional 1000 on the Vision Print Camera 211646: Julien Dorra's photographic hunt (github.com/juliendorra/
-//! pocket-dimensional-1000), as its own version for this camera plays it (`camera/vision211646/landscape`, commit `409d040`).
+//! Pocket Dimensional 1000 on the Vision Print Camera 211646: Julien Dorra's photographic hunt
+//! (github.com/juliendorra/pocket-dimensional-1000), as its own version for this camera plays it
+//! (`camera/vision211646/landscape` with the title and the collection of `recovery/permanent`,
+//! commit `456fe5a`, on printer-cam-lib `e409781`).
 //!
-//! The viewfinder shows the scene in false blue, the dimensional resonance of the square in the middle, and two graphs of the detail,
-//! by columns (bottom) and by rows (right); a pulse quickens as the resonance rises. A square that stands out from the rest for a second
-//! is a presence: SHUTTER takes a 640 x 480 photograph, and one of 237 species grows between its real edges. The analysis shows its
-//! name and four readings, never the being: that is on the receipt only.
+//! The viewfinder shows the scene in false blue, the dimensional resonance of the square in the
+//! middle, and two graphs of the detail, by columns (bottom) and by rows (right); a pulse quickens
+//! as the resonance rises. A square that stands out from the rest for a second is a presence:
+//! SHUTTER takes a 640 x 480 photograph, and one of 237 species grows between its real edges. The
+//! analysis shows its name and four readings, never the being: that is on the receipt only. The
+//! species met are kept in a file on the memory card. A receipt that stops is told, with what can
+//! still be done.
 //!
 //! Keys: SHUTTER or PRINT  the shot, then the receipt      BACK  drops the shot, held 1 s the other lens (front / selfie)
 //!       M  French / English, held 1 s sound on / off      UP  the lamp      POWER held 1 s  the end
 //!
-//! The game (`pd1000-core`) is the original C ported to Rust and compared with it output for output. The camera side is that of the C
-//! program photo-print (`re/printer/photo-print.md`): `apx`'s printer, sensor and capture code, in the order of its main.c. Nothing here
-//! touches the flash or the memory card: the original can keep the species met in the flash, this one does not.
+//! The game (`pd1000-core`) is the original C ported to Rust and compared with it output for
+//! output. The camera side is that of the C program photo-print (`re/printer/photo-print.md`):
+//! `apx`'s printer, sensor and capture code, in the order of its main.c. Nothing here touches the
+//! flash, where the original keeps the species met.
 #![no_std]
 #![no_main]
 
-use apx::display::raw::{self as display, State};
+use apx::display::raw::{self as panel, State};
 use apx::sensor::{self, ACK, IdRead, Phase, RESULT_NAMES, SKIPPED, TIMEOUT};
 use apx::printhead::{self, Outcome};
-use apx::hw::{audio::{self, speaker}, cache, gpio::{Bank, Pin}, keys::{self, Key}, service, usb};
-use apx::{capture, println};
+use apx::hw::{audio::{self, speaker}, cache, gpio::{Bank, Pin}, lcd::colour, service};
+use apx::hw::keys::{self, Key};
+use apx::card::{Card, CardError, Mode};
+use apx::{Board, capture, println};
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use pd1000_core::alert::{self, Action, Issue, Job, Stop};
+use pd1000_core::collection::{self, Discovery, Failed};
 use pd1000_core::{aim::Aim, hunt::Engine, lcd, receipt, sound, zone};
 
 // ------------------------------------------------------------------------------------------------------------------ constants
@@ -29,10 +39,6 @@ const W: usize = 320;
 const H: usize = 240;
 const PITCH: usize = 320;
 const FRAME_BYTES: usize = PITCH * H * 3 / 2;
-const PANEL_W: usize = 240;
-const PANEL_H: usize = 320;
-const PANEL_PITCH: usize = 256;
-const PANEL_BYTES: usize = PANEL_PITCH * PANEL_H * 3 / 2;
 const PHOTO_W: usize = 640;
 const PHOTO_H: usize = 480;
 const PHOTO_BYTES: usize = PHOTO_W * PHOTO_H * 3 / 2;
@@ -44,16 +50,14 @@ const HOLD_MS: u32 = 1000;
 const OFFER_MS: u32 = 60_000; // the analysis waits this long for a decision
 const LAMP_TICKS: u32 = 30 * TICKS_PER_S;
 const VOLUME: u32 = 70; // the DOOM port's speaker level
+const FEED: u32 = printhead::TEAR_OFF_LINES;
+const PIN_LEVELS: u32 = 7; // printhead::check's bits: the supply, the strobe, the motor
 
 const _: () = assert!(receipt::LINES <= printhead::MAX_LINES && receipt::DOTS == printhead::DOTS);
 
 // ------------------------------------------------------------------------------------------------------------------ buffers
 #[repr(C, align(32))]
 struct Frames([[u8; FRAME_BYTES]; 2]);
-#[repr(C, align(32))]
-struct Panel([u8; PANEL_BYTES]);
-#[repr(C, align(32))]
-struct Rgb([u16; W * H]);
 #[repr(C, align(32))]
 struct Scene([u8; W * H]);
 #[repr(C, align(32))]
@@ -63,11 +67,9 @@ struct Pcm([i16; sound::SAMPLES]);
 #[repr(C, align(32))]
 struct Photo([u8; PHOTO_BYTES]);
 
-// The two capture destinations and the frame sent to the panel, as photo-print.
+// The two capture destinations, as photo-print.
 static mut FRAMES: Frames = Frames([[0; FRAME_BYTES]; 2]);
-static mut PANEL: Panel = Panel([0; PANEL_BYTES]);
-// The viewfinder picture, the frozen scene, the receipt, the sound.
-static mut RGB: Rgb = Rgb([0; W * H]);
+// The frozen scene, the receipt, the sound.
 static mut SCENE: Scene = Scene([0; W * H]);
 static mut TICKET: Ticket = Ticket([0; TICKET_BYTES]);
 static mut PCM: Pcm = Pcm([0; sound::SAMPLES]);
@@ -75,12 +77,18 @@ static mut PCM: Pcm = Pcm([0; sound::SAMPLES]);
 static mut PHOTO: Photo = Photo([0; PHOTO_BYTES]);
 
 static mut ENGINE: Engine = Engine::new();
+static mut BOARD: Option<Board> = None;
 
 fn frame_ptr(n: usize) -> *mut u8 {
     unsafe { (*&raw mut FRAMES).0[n].as_mut_ptr() }
 }
-fn rgb() -> &'static mut [u16; W * H] {
-    unsafe { &mut (*&raw mut RGB).0 }
+/// Made first of all, by `main`.
+fn board() -> &'static mut Board {
+    unsafe { (*&raw mut BOARD).as_mut().unwrap() }
+}
+/// What the game draws in.
+fn picture() -> &'static mut [u8; W * H] {
+    board().frame.pixels_mut()
 }
 fn scene() -> &'static mut [u8; W * H] {
     unsafe { &mut (*&raw mut SCENE).0 }
@@ -117,117 +125,54 @@ fn flush_uart() {
 }
 
 // ------------------------------------------------------------------------------------------------------------------ the screen
-// The 320 x 240 RGB565 picture (lcd.h's grid) into the panel's own order (MADCTL 00, 240 x 320, pitch 256) as the game's 211646 port
-// does it (survey.c `show`, and web/panel.js simulates it): picture (x, y) is panel line 319 - x, column y; one V,U pair per 2 x 2.
-const fn expand(i: usize, max: usize) -> i32 {
-    (i * 255 / max) as i32
+// The game draws numbers of `lcd::COLOURS`. They go to the screen as they are, in its own order
+// (picture (x, y) is line 319 - x, column y), and its hardware looks the colours up.
+static PALETTE: [u32; 256] = {
+    let (mut t, mut i) = ([0; 256], 0);
+    while i < 256 {
+        let [r, g, b] = rgb888(lcd::COLOURS[i]);
+        t[i] = colour(r, g, b);
+        i += 1;
+    }
+    t
+};
+/// Red, green and blue of an RGB565 colour; `colour` makes the same of them again.
+const fn rgb888(p: u16) -> [u8; 3] {
+    let p = p as u32;
+    [((p >> 11) * 255 / 31) as u8, ((p >> 5 & 63) * 255 / 63) as u8, ((p & 31) * 255 / 31) as u8]
 }
-// survey.c's arithmetic, tabulated (the CPU multiplies through a peripheral, one call per product): for each 5- or 6-bit field
-// its 8-bit value and its weighted share of the luma, 77 R + 150 G + 29 B.
-static R8: [i32; 32] = {
-    let mut t = [0; 32];
-    let mut i = 0;
-    while i < 32 {
-        t[i] = expand(i, 31);
-        i += 1;
-    }
-    t
-};
-static B8: [i32; 32] = R8;
-static LR: [i32; 32] = {
-    let mut t = [0; 32];
-    let mut i = 0;
-    while i < 32 {
-        t[i] = 77 * expand(i, 31);
-        i += 1;
-    }
-    t
-};
-static LG: [i32; 64] = {
-    let mut t = [0; 64];
-    let mut i = 0;
-    while i < 64 {
-        t[i] = 150 * expand(i, 63);
-        i += 1;
-    }
-    t
-};
-static LB: [i32; 32] = {
-    let mut t = [0; 32];
-    let mut i = 0;
-    while i < 32 {
-        t[i] = 29 * expand(i, 31);
-        i += 1;
-    }
-    t
-};
-/// The chroma bytes for a sum of four differences d = red - luma (or blue - luma), -1020..=1020: 128 + d * k / 1024, clamped.
-const fn chroma_table(k: i32) -> [u8; 2041] {
-    let mut t = [0u8; 2041];
-    let mut i = 0;
-    while i < 2041 {
-        let v = 128 + (i as i32 - 1020) * k / 1024;
-        t[i] = if v < 0 { 0 } else if v > 255 { 255 } else { v as u8 };
-        i += 1;
-    }
-    t
-}
-static CV: [u8; 2041] = chroma_table(182);
-static CU: [u8; 2041] = chroma_table(144);
 
 fn display_idle() {
     let end = ticks().wrapping_add(TICKS_PER_S / 2);
-    while display::status() == State::Busy && !expired(end) {
+    while !board().display.idle() && !expired(end) {
         poll();
     }
 }
 
-/// When a picture was last sent (ms).
-static PRESENTED: AtomicU32 = AtomicU32::new(0);
-
+/// The game's picture to the screen. While POWER closes it, `apx` takes NV21 only: one colour for
+/// 2 x 2 pixels for that second.
 fn present() -> bool {
-    display_idle();
-    if display::status() != State::Ready {
-        return false;
+    let display = &mut board().display;
+    if apx::hold::shown().is_some() {
+        return display.lay(picture(), |i| rgb888(lcd::COLOURS[i as usize]))
+            && display.present_drawn();
     }
-    let src = rgb();
-    let panel = unsafe { &mut (*&raw mut PANEL).0 };
-    let plane = PANEL_PITCH * PANEL_H;
-    let mut y = 0;
-    while y < H {
-        let mut x = 0;
-        while x < W {
-            let (mut red, mut blue, mut lum) = (0i32, 0i32, 0i32);
-            for j in 0..2 {
-                for i in 0..2 {
-                    let p = src[(y + j) * W + x + i] as usize;
-                    let (r, g, b) = (p >> 11, (p >> 5) & 63, p & 31);
-                    let v = (LR[r] + LG[g] + LB[b] + 128) >> 8;
-                    panel[(W - 1 - x - i) * PANEL_PITCH + y + j] = v as u8;
-                    red += R8[r];
-                    blue += B8[b];
-                    lum += v;
-                }
+    let Some(out) = display.colours_turned(0..H) else { return false };
+    // in bands of 16 rows, for the cache
+    for (n, band) in picture().as_chunks::<{ 16 * W }>().0.iter().enumerate() {
+        for (x, line) in out.as_chunks_mut::<H>().0.iter_mut().rev().enumerate() {
+            for (o, row) in line[16 * n..16 * n + 16].iter_mut().zip(band.as_chunks::<W>().0) {
+                *o = row[x];
             }
-            let k = plane + (W / 2 - 1 - x / 2) * PANEL_PITCH + y;
-            panel[k] = CV[(red - lum + 1020) as usize];
-            panel[k + 1] = CU[(blue - lum + 1020) as usize];
-            x += 2;
         }
-        y += 2;
-        if y % 16 == 0 {
-            poll(); // survey.c polls the keys while it converts
-        }
+        poll();
     }
-    let (luma, chroma) = panel.split_at_mut(plane);
-    apx::hold::draw_turned(luma, chroma);
-    PRESENTED.store(ms_now(), Relaxed);
-    unsafe { display::blit_nv21(0, 0, PANEL_W as u32, PANEL_H as u32, panel.as_ptr(), panel.as_ptr().add(plane), PANEL_PITCH as u32) }
+    display.present_colours_turned(0..H, &PALETTE)
 }
 
 /// One line on an empty screen.
 fn notice(text: &str) {
-    lcd::notice(rgb(), text);
+    lcd::notice(picture(), text);
     present();
     display_idle();
 }
@@ -246,7 +191,7 @@ fn t(fr: &'static str, en: &'static str) -> &'static str {
 fn processing(dots: u32) {
     DOTS.store(dots, Relaxed);
     DOTS_SINCE.store(ticks(), Relaxed);
-    lcd::processing(rgb(), dots as usize, french());
+    lcd::processing(picture(), dots as usize, french());
     present();
 }
 /// What the engine calls while it works.
@@ -546,12 +491,59 @@ impl Camera {
     }
 }
 
+// ------------------------------------------------------------------------------ the collection
+/// The card, mounted for each analysis only: it may be changed between two.
+struct Collection(Card);
+
+impl Collection {
+    fn save(species: i32) -> Discovery {
+        match Card::mount() {
+            Ok(card) => collection::save(&mut Collection(card), species),
+            Err(e) => {
+                println!("PD1000: card: {:?}", e);
+                Discovery::Unsaved
+            }
+        }
+    }
+}
+fn failed(e: CardError) -> Failed {
+    println!("PD1000: card: {:?}", e);
+    Failed
+}
+impl collection::Files for Collection {
+    fn read(&mut self, path: &str, to: &mut [u8]) -> Result<Option<u64>, Failed> {
+        let mut file = match self.0.open(path) {
+            Err(CardError::NotFound) => return Ok(None),
+            file => file.map_err(failed)?,
+        };
+        file.read(to).map_err(failed)?;
+        Ok(Some(file.len()))
+    }
+    fn create(&mut self, path: &str, from: &[u8]) -> Result<(), Failed> {
+        let mut file = self.0.open_with(path, Mode::Replace).map_err(failed)?;
+        file.write(from).and_then(|()| file.close()).map_err(failed)
+    }
+    fn write(&mut self, path: &str, at: u64, from: &[u8]) -> Result<(), Failed> {
+        let mut file = self.0.open_with(path, Mode::Edit).map_err(failed)?;
+        file.seek(at).and_then(|()| file.write(from)).and_then(|()| file.close()).map_err(failed)
+    }
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), Failed> {
+        self.0.rename(from, to).and_then(|()| self.0.sync()).map_err(failed)
+    }
+    fn folder(&mut self, path: &str) -> Result<(), Failed> {
+        match self.0.create_dir(path) {
+            Err(CardError::Exists) => Ok(()),
+            made => made.map_err(failed),
+        }
+    }
+}
+
 // ------------------------------------------------------------------------------------------------------------------ the game
 struct Game {
-    lcd: lcd::Lcd,
     aim: Aim,
     profiles: lcd::Profiles,
     readings: receipt::Readings,
+    found: Discovery,
     /// When the analysis was shown.
     offered: u32,
     next_log: u32,
@@ -575,13 +567,28 @@ impl Game {
             self.next_log = now.wrapping_add(1000);
             println!("PD1000: resonance {}%, held {} ms, presence {}", aim.strength, aim.charge, aim.band);
         }
-        let hud = lcd::Hud { profiles: &self.profiles, strength: aim.strength, locked: aim.band != 0, charge: aim.charge, lamp: LAMP_ON.load(Relaxed), fr: french() };
-        self.lcd.draw(rgb(), scene(), &hud);
+        let hud = lcd::Hud {
+            profiles: &self.profiles,
+            strength: aim.strength,
+            locked: aim.band != 0,
+            charge: aim.charge,
+            lamp: LAMP_ON.load(Relaxed),
+            fr: french(),
+        };
+        hud.draw(picture(), scene());
         present();
     }
 
     fn analysis(&self) {
-        lcd::analysis(rgb(), &self.readings, &self.profiles, engine().species(), self.aim.strength, french());
+        lcd::analysis(
+            picture(),
+            &self.readings,
+            &self.profiles,
+            engine().species(),
+            self.found,
+            self.aim.strength,
+            french(),
+        );
         present();
         display_idle();
     }
@@ -632,39 +639,205 @@ impl Game {
             return self.resume(cam);
         }
         self.readings = receipt::readings(edges, sum, squares, links);
+        display_idle();
+        let start = ticks();
+        self.found = Collection::save(engine().species());
+        let ms = ticks().wrapping_sub(start) * 1000 / TICKS_PER_S;
+        println!("PD1000: collection: {:?}, in {} ms", self.found, ms);
         self.analysis();
         self.offered = ms_now();
     }
 
-    /// The receipt, then how it went.
-    fn print(&mut self) {
+    /// The receipt. Printed, nothing more is said; else the alert, and one further attempt if it
+    /// can be made and is asked for.
+    fn print(&mut self, cam: &mut Camera, power: &mut Power) {
         if !self.printer_ok {
             println!("PD1000: printer not ready: nothing printed");
-            notice(t("IMPRIMANTE INDISPONIBLE", "PRINTER NOT READY"));
-            return wait_ms(1500);
+            ask(power, &Job::rejected(Issue::Unavailable, FEED), Action::Close);
+            return;
         }
         notice(t("IMPRESSION...", "PRINTING..."));
         let (ticket, photo) = unsafe { (&mut (*&raw mut TICKET).0, &(*&raw const PHOTO).0) };
-        receipt::compose(ticket, &photo[..PHOTO_W * PHOTO_H], &self.profiles, &self.readings, engine().species(), french(), poll);
-        println!("PD1000: receipt {} lines, {}% of dot-passes heated", receipt::LINES, printhead::heat_percent(ticket));
+        receipt::compose(
+            ticket,
+            &photo[..PHOTO_W * PHOTO_H],
+            &self.profiles,
+            &self.readings,
+            engine().species(),
+            self.found,
+            french(),
+            poll,
+        );
+        if !alert::whole(ticket) {
+            println!("PD1000: the end of the receipt is missing: nothing printed");
+            ask(power, &Job::rejected(Issue::Layout, FEED), Action::Close);
+            return;
+        }
+        let heat = printhead::heat_percent(ticket);
+        println!("PD1000: receipt {} lines, {}% of dot-passes heated", receipt::LINES, heat);
         sound_quiet(); // nothing of the speaker or the screen runs while PB6 is on
+        let first = match self.send(cam, Some(ticket), FEED) {
+            Sent::Unsafe => return,
+            Sent::Busy => Job::rejected(Issue::Busy, FEED),
+            Sent::Did(job) => job,
+        };
+        if first.issue.is_none() {
+            return;
+        }
+        let action = first.action();
+        if !ask(power, &first, action) || action == Action::Close {
+            return;
+        }
+        let (skip, fed) = match action {
+            Action::FinishRows | Action::FinishFeed => (first.lines, first.fed),
+            _ => (0, 0),
+        };
+        let rows = skip < receipt::LINES as u32;
+        let page = rows.then(|| alert::remaining(ticket, skip as usize));
+        notice(if rows {
+            t("IMPRESSION...", "PRINTING...")
+        } else {
+            t("AVANCE...", "FEEDING...")
+        });
+        println!("PD1000: further attempt: {:?} from line {}, feed {}", action, skip, fed);
+        let second = match self.send(cam, page, FEED - fed) {
+            Sent::Unsafe => return,
+            Sent::Busy => first.busy(),
+            Sent::Did(job) => job.after(skip, fed, FEED),
+        };
+        if second.issue.is_some() {
+            ask(power, &second, Action::Close);
+        }
+    }
+
+    /// One job of the printer, and what it did.
+    fn send(&mut self, cam: &mut Camera, page: Option<&[u8]>, feed: u32) -> Sent {
         display_idle();
         println!("PD1000: print {} now; UART silent until it ends", self.prints + 1);
         flush_uart();
-        let (outcome, r) = printhead::job(Some(ticket), printhead::TEAR_OFF_LINES);
+        if panel::status() != State::Ready || printhead::check() & PIN_LEVELS != 0 {
+            printhead::strobe_low();
+            println!("PD1000: the screen or the printer is not at rest: nothing printed");
+            return Sent::Busy;
+        }
+        let asked = page.map_or(0, |p| p.len() / receipt::DOTS) as u32;
+        let (outcome, r) = printhead::job(page, feed);
         self.prints += 1;
         println!(
-            "PD1000: print {}: {:?}; printed {}/{}, fed {}; {} strobes, longest {} units; PB6 on {} ms; thermistor at start {}, lowest {}",
-            self.prints, outcome, r.lines, receipt::LINES, r.fed, r.pulses, r.longest_pulse, r.supply_ms, r.thermistor_start, r.thermistor_lowest
+            "PD1000: print {}: {:?}; printed {}/{}, fed {}; {} strobes, longest {} units; \
+             PB6 on {} ms; thermistor at start {}, lowest {}",
+            self.prints,
+            outcome,
+            r.lines,
+            asked,
+            r.fed,
+            r.pulses,
+            r.longest_pulse,
+            r.supply_ms,
+            r.thermistor_start,
+            r.thermistor_lowest
         );
-        notice(match outcome {
-            Outcome::Done => t("TIRAGE TERMIN@", "PRINT COMPLETE"),
-            Outcome::NoPaper => t("PAS DE PAPIER", "NO PAPER"),
-            Outcome::TooHot => t("TROP CHAUD", "TOO HOT"),
-            Outcome::Pins(_) => t("IMPRESSION REFUS@E", "PRINT REFUSED"),
-            _ => t("IMPRESSION ARR@T@E", "PRINT STOPPED"),
-        });
-        wait_ms(1500);
+        if printhead::check() & PIN_LEVELS != 0 {
+            printhead::strobe_low();
+            cam.state = CamState::Aborted;
+            notice(t("ERREUR MAT@RIELLE", "CHECK HARDWARE"));
+            return Sent::Unsafe;
+        }
+        let stop = match outcome {
+            Outcome::Done => None,
+            Outcome::Pins(_) => Some(Stop::Pins),
+            Outcome::NoPaper => Some(Stop::NoPaper),
+            Outcome::TooHot => Some(Stop::TooHot),
+            Outcome::Thermistor => Some(Stop::Thermistor),
+            Outcome::TooLong => Some(Stop::TooLong),
+            Outcome::Strobe => Some(Stop::Strobe),
+        };
+        let did = (r.lines, r.fed, r.pulses);
+        Sent::Did(Job::done((asked, feed), stop, did, r.thermistor_lowest))
+    }
+}
+
+/// How a job went.
+enum Sent {
+    /// Not started.
+    Busy,
+    Did(Job),
+    /// The printer is not at rest after it: the program does nothing more.
+    Unsafe,
+}
+
+/// The alert, until it is closed, a minute has passed, or PRINT asks for `action`: then true. The
+/// head's supply is off.
+fn ask(power: &mut Power, job: &Job, action: Action) -> bool {
+    println!("PD1000: alert {:?}, {:?}", job.issue, action);
+    let show = |ready| {
+        alert::draw(picture(), job, action, ready, french());
+        present();
+        display_idle();
+    };
+    let start = ms_now();
+    // a key counts once all were up, and PRINT only if pressed after the pause
+    let (mut released, mut ready) = (false, false);
+    show(ready);
+    loop {
+        poll();
+        let (key, now) = (keys_state(), ms_now());
+        power.follow(key & K_POWER != 0, false);
+        if key == K_POWER {
+            released = false;
+            continue;
+        }
+        if now.wrapping_sub(start) >= alert::EXPIRES_MS {
+            println!("PD1000: alert expired");
+            return false;
+        }
+        if action != Action::Close && !ready && now.wrapping_sub(start) >= alert::REST_MS {
+            (ready, released) = (true, false);
+            show(ready);
+        }
+        if key == 0 {
+            released = true;
+        }
+        if key == 0 || !released {
+            continue;
+        }
+        released = false;
+        match key {
+            K_BACK => {
+                println!("PD1000: alert closed");
+                return false;
+            }
+            K_M => {
+                FRENCH.store(!french(), Relaxed);
+                show(ready);
+            }
+            K_PRINT if ready => return true,
+            _ => {}
+        }
+    }
+}
+
+/// POWER, held: the picture closes, then the program ends.
+struct Power {
+    closing: bool,
+}
+impl Power {
+    /// `live`: new pictures come by themselves.
+    fn follow(&mut self, down: bool, live: bool) {
+        let asked = board().quit_asked_by(down);
+        let shown = apx::hold::shown().is_some();
+        // a still one is sent again: closing, then whole
+        if shown != self.closing || shown && !live {
+            present();
+        }
+        self.closing = shown;
+        if asked {
+            println!("PD1000: end");
+            lamp(false);
+            flush_uart();
+            sound_quiet();
+            apx::exit();
+        }
     }
 }
 
@@ -698,32 +871,16 @@ const K_UP: u32 = 1 << Key::Up as u32;
 #[unsafe(no_mangle)]
 pub extern "C" fn main() -> i32 {
     let supply_found_high = printhead::supply_high();
-    apx::hw::console::init();
+    unsafe { BOARD = Some(Board::init()) };
     println!("PD1000: Pocket Dimensional 1000, build {}", apx::BUILD_ID);
-    flush_uart();
-    usb::start();
-    keys::start();
-    display::init();
-    let end = ticks().wrapping_add(3 * TICKS_PER_S);
-    while display::status() != State::Ready {
-        poll();
-        if display::status() == State::Error || expired(end) {
-            println!("PD1000: display did not start");
-            break;
-        }
-    }
-    let order = display::set_panel_order();
-    let te = display::set_te_sync(true);
-    wait_ms(50);
-    println!("PD1000: screen panel order {}, TE sync {}", if order { "set" } else { "NOT SET" }, if te { "on" } else { "NOT ON" });
     engine().set_service(engine_service);
 
     let mut cam = Camera { state: CamState::Idle, lens: 0, armed: -1, pending: -1, armed_since: 0, started_at: 0, frames: 0, restarts: 0, errors: 0 };
     let mut game = Game {
-        lcd: lcd::Lcd::new(),
         aim: Aim::new(),
         profiles: lcd::Profiles::new(),
         readings: receipt::readings(0, 0, 0, 0),
+        found: Discovery::Unsaved,
         offered: 0,
         next_log: 0,
         prints: 0,
@@ -751,10 +908,14 @@ pub extern "C" fn main() -> i32 {
                 println!("PD1000: speaker did not start");
             }
         }
+        // the title, whole on the screen before the sensor's start, which serves no transfer
+        lcd::splash(picture());
+        present();
+        display_idle();
         start_sensor(&mut cam, 0);
     }
 
-    let mut closing = false;
+    let mut power = Power { closing: false };
     let (mut back, mut m) = (Hold::new(), Hold::new());
     loop {
         poll();
@@ -768,22 +929,7 @@ pub extern "C" fn main() -> i32 {
         let (pressed, released) = key_events();
         let state = keys_state();
         let now = ms_now();
-        let asked = apx::hold::quit_asked(state & K_POWER != 0);
-        // without live pictures: the last one again, closing as the library draws it, or once more whole
-        let shown = apx::hold::shown().is_some();
-        let last = PRESENTED.load(Relaxed);
-        if (shown || closing) && now.wrapping_sub(last) >= 250 {
-            present();
-            PRESENTED.store(last, Relaxed); // it is not a new one
-        }
-        closing = shown;
-        if asked {
-            println!("PD1000: end");
-            lamp(false);
-            flush_uart();
-            sound_quiet();
-            apx::exit();
-        }
+        power.follow(state & K_POWER != 0, cam.state == CamState::Running);
         if cam.state == CamState::Aborted {
             continue;
         }
@@ -820,7 +966,7 @@ pub extern "C" fn main() -> i32 {
                 let late = now.wrapping_sub(game.offered) >= OFFER_MS;
                 let accepted = !late && pressed & (K_PRINT | K_SHUTTER) != 0;
                 if accepted {
-                    game.print();
+                    game.print(&mut cam, &mut power);
                 }
                 if accepted || late || pressed & K_BACK != 0 {
                     println!("PD1000: back to the hunt");
