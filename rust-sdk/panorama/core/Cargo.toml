@@ -1,0 +1,10 @@
+[package]
+name = "panorama-core"
+version = "0.1.0"
+edition = "2024"
+description = "Julien Dorra's Panorama ported to Rust: registration, joins, contours, screens. no_std, no hardware"
+license = "MIT"
+publish = false
+
+[lib]
+bench = false
