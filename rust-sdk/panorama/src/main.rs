@@ -106,7 +106,10 @@ impl App {
             println!("PANORAMA end");
             apx::exit();
         }
-        if apx::hold::shown().is_some() != self.closing {
+        // the live view sends pictures by itself
+        let shown = apx::hold::shown().is_some();
+        let still = shown && self.mode != Mode::Live && self.board.display.idle();
+        if shown != self.closing || still {
             self.show();
         }
     }
