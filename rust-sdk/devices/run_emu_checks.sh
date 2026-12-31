@@ -45,7 +45,7 @@ $EMU --sd emu-out/card-webcam.img --usb emu-out/webcam --key 4:BACK:0.2 --key 6:
     --seconds 11 > emu-out/webcam.log 2>&1 || true &
 # the webcam with the way in over endpoint 0 asked in the middle of video frames (jt5295's usb/debug.rs)
 cp emu-out/card.img emu-out/card-webcam-leave.img
-$EMU --sd emu-out/card-webcam-leave.img --usb emu-out/webcam-leave --usb-reader --usb-leave 6.9:vendor \
+$EMU --sd emu-out/card-webcam-leave.img --usb emu-out/webcam-leave --usb-reader --usb-leave 6.75:vendor \
     --key 4:BACK:0.2 --key 6:PRINT:0.2 --seconds 11 > emu-out/webcam-leave.log 2>&1 || true &
 $ROOT/tools/vpc/target/release/vpc build media drivers rows > emu-out/media-make.txt 2>&1 || { echo "PROBLEM: media, drivers or rows does not build"; tail -20 emu-out/media-make.txt; }
 DRIVERS_EMU="$ROOT/emu/target/release/vpcemu build/drivers.elf --te-ms 16.7 --seconds 20 --sd emu-out/card.img"

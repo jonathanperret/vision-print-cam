@@ -178,6 +178,7 @@ pub fn test(args: &[String]) -> Result {
         "rust-sdk/windup/core",
         "rust-sdk/pagaille/core",
         "rust-sdk/pd1000/core",
+        "rust-sdk/panorama/core",
         "rust-sdk/fat",
         "rust-sdk/splash",
         "rust-sdk/jt5295/webcam-test",
