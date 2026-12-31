@@ -4,7 +4,9 @@
 #![no_std]
 
 pub mod aim;
+pub mod alert;
 mod anatomy;
+pub mod collection;
 pub mod glyphs;
 pub mod hunt;
 pub mod lcd;

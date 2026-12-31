@@ -1,17 +1,23 @@
-//! Pocket Dimensional 1000 on the Vision Print Camera 211646: Julien Dorra's photographic hunt (github.com/juliendorra/
-//! pocket-dimensional-1000), as its own version for this camera plays it (`camera/vision211646/landscape`, commit `409d040`).
+//! Pocket Dimensional 1000 on the Vision Print Camera 211646: Julien Dorra's photographic hunt
+//! (github.com/juliendorra/pocket-dimensional-1000), as its own version for this camera plays it
+//! (`camera/vision211646/landscape` with the title and the collection of `recovery/permanent`,
+//! commit `456fe5a`, on printer-cam-lib `e409781`).
 //!
-//! The viewfinder shows the scene in false blue, the dimensional resonance of the square in the middle, and two graphs of the detail,
-//! by columns (bottom) and by rows (right); a pulse quickens as the resonance rises. A square that stands out from the rest for a second
-//! is a presence: SHUTTER takes a 640 x 480 photograph, and one of 237 species grows between its real edges. The analysis shows its
-//! name and four readings, never the being: that is on the receipt only.
+//! The viewfinder shows the scene in false blue, the dimensional resonance of the square in the
+//! middle, and two graphs of the detail, by columns (bottom) and by rows (right); a pulse quickens
+//! as the resonance rises. A square that stands out from the rest for a second is a presence:
+//! SHUTTER takes a 640 x 480 photograph, and one of 237 species grows between its real edges. The
+//! analysis shows its name and four readings, never the being: that is on the receipt only. The
+//! species met are kept in a file on the memory card. A receipt that stops is told, with what can
+//! still be done.
 //!
 //! Keys: SHUTTER or PRINT  the shot, then the receipt      BACK  drops the shot, held 1 s the other lens (front / selfie)
 //!       M  French / English, held 1 s sound on / off      UP  the lamp      POWER held 1 s  the end
 //!
-//! The game (`pd1000-core`) is the original C ported to Rust and compared with it output for output. The camera side is that of the C
-//! program photo-print (`re/printer/photo-print.md`): `apx`'s printer, sensor and capture code, in the order of its main.c. Nothing here
-//! touches the flash or the memory card: the original can keep the species met in the flash, this one does not.
+//! The game (`pd1000-core`) is the original C ported to Rust and compared with it output for
+//! output. The camera side is that of the C program photo-print (`re/printer/photo-print.md`):
+//! `apx`'s printer, sensor and capture code, in the order of its main.c. Nothing here touches the
+//! flash, where the original keeps the species met.
 #![no_std]
 #![no_main]
 
@@ -19,8 +25,11 @@ use apx::display::raw::{self as display, State};
 use apx::sensor::{self, ACK, IdRead, Phase, RESULT_NAMES, SKIPPED, TIMEOUT};
 use apx::printhead::{self, Outcome};
 use apx::hw::{audio::{self, speaker}, cache, gpio::{Bank, Pin}, keys::{self, Key}, service, usb};
+use apx::card::{Card, CardError, Mode};
 use apx::{capture, println};
 use core::sync::atomic::{AtomicBool, AtomicU32, Ordering::Relaxed};
+use pd1000_core::alert::{self, Action, Issue, Job, Stop};
+use pd1000_core::collection::{self, Discovery, Failed};
 use pd1000_core::{aim::Aim, hunt::Engine, lcd, receipt, sound, zone};
 
 // ------------------------------------------------------------------------------------------------------------------ constants
@@ -44,6 +53,8 @@ const HOLD_MS: u32 = 1000;
 const OFFER_MS: u32 = 60_000; // the analysis waits this long for a decision
 const LAMP_TICKS: u32 = 30 * TICKS_PER_S;
 const VOLUME: u32 = 70; // the DOOM port's speaker level
+const FEED: u32 = printhead::TEAR_OFF_LINES;
+const PIN_LEVELS: u32 = 7; // printhead::check's bits: the supply, the strobe, the motor
 
 const _: () = assert!(receipt::LINES <= printhead::MAX_LINES && receipt::DOTS == printhead::DOTS);
 
@@ -546,12 +557,60 @@ impl Camera {
     }
 }
 
+// ------------------------------------------------------------------------------ the collection
+/// The card, mounted for each analysis only: it may be changed between two.
+struct Collection(Card);
+
+impl Collection {
+    fn save(species: i32) -> Discovery {
+        match Card::mount() {
+            Ok(card) => collection::save(&mut Collection(card), species),
+            Err(e) => {
+                println!("PD1000: card: {:?}", e);
+                Discovery::Unsaved
+            }
+        }
+    }
+}
+fn failed(e: CardError) -> Failed {
+    println!("PD1000: card: {:?}", e);
+    Failed
+}
+impl collection::Files for Collection {
+    fn read(&mut self, path: &str, to: &mut [u8]) -> Result<Option<u64>, Failed> {
+        let mut file = match self.0.open(path) {
+            Err(CardError::NotFound) => return Ok(None),
+            file => file.map_err(failed)?,
+        };
+        file.read(to).map_err(failed)?;
+        Ok(Some(file.len()))
+    }
+    fn create(&mut self, path: &str, from: &[u8]) -> Result<(), Failed> {
+        let mut file = self.0.open_with(path, Mode::Replace).map_err(failed)?;
+        file.write(from).and_then(|()| file.close()).map_err(failed)
+    }
+    fn write(&mut self, path: &str, at: u64, from: &[u8]) -> Result<(), Failed> {
+        let mut file = self.0.open_with(path, Mode::Edit).map_err(failed)?;
+        file.seek(at).and_then(|()| file.write(from)).and_then(|()| file.close()).map_err(failed)
+    }
+    fn rename(&mut self, from: &str, to: &str) -> Result<(), Failed> {
+        self.0.rename(from, to).and_then(|()| self.0.sync()).map_err(failed)
+    }
+    fn folder(&mut self, path: &str) -> Result<(), Failed> {
+        match self.0.create_dir(path) {
+            Err(CardError::Exists) => Ok(()),
+            made => made.map_err(failed),
+        }
+    }
+}
+
 // ------------------------------------------------------------------------------------------------------------------ the game
 struct Game {
     lcd: lcd::Lcd,
     aim: Aim,
     profiles: lcd::Profiles,
     readings: receipt::Readings,
+    found: Discovery,
     /// When the analysis was shown.
     offered: u32,
     next_log: u32,
@@ -581,7 +640,15 @@ impl Game {
     }
 
     fn analysis(&self) {
-        lcd::analysis(rgb(), &self.readings, &self.profiles, engine().species(), self.aim.strength, french());
+        lcd::analysis(
+            rgb(),
+            &self.readings,
+            &self.profiles,
+            engine().species(),
+            self.found,
+            self.aim.strength,
+            french(),
+        );
         present();
         display_idle();
     }
@@ -632,39 +699,206 @@ impl Game {
             return self.resume(cam);
         }
         self.readings = receipt::readings(edges, sum, squares, links);
+        display_idle();
+        let start = ticks();
+        self.found = Collection::save(engine().species());
+        let ms = ticks().wrapping_sub(start) * 1000 / TICKS_PER_S;
+        println!("PD1000: collection: {:?}, in {} ms", self.found, ms);
         self.analysis();
         self.offered = ms_now();
     }
 
-    /// The receipt, then how it went.
-    fn print(&mut self) {
+    /// The receipt. Printed, nothing more is said; else the alert, and one further attempt if it
+    /// can be made and is asked for.
+    fn print(&mut self, cam: &mut Camera, power: &mut Power) {
         if !self.printer_ok {
             println!("PD1000: printer not ready: nothing printed");
-            notice(t("IMPRIMANTE INDISPONIBLE", "PRINTER NOT READY"));
-            return wait_ms(1500);
+            ask(power, &Job::rejected(Issue::Unavailable, FEED), Action::Close);
+            return;
         }
         notice(t("IMPRESSION...", "PRINTING..."));
         let (ticket, photo) = unsafe { (&mut (*&raw mut TICKET).0, &(*&raw const PHOTO).0) };
-        receipt::compose(ticket, &photo[..PHOTO_W * PHOTO_H], &self.profiles, &self.readings, engine().species(), french(), poll);
-        println!("PD1000: receipt {} lines, {}% of dot-passes heated", receipt::LINES, printhead::heat_percent(ticket));
+        receipt::compose(
+            ticket,
+            &photo[..PHOTO_W * PHOTO_H],
+            &self.profiles,
+            &self.readings,
+            engine().species(),
+            self.found,
+            french(),
+            poll,
+        );
+        if !alert::whole(ticket) {
+            println!("PD1000: the end of the receipt is missing: nothing printed");
+            ask(power, &Job::rejected(Issue::Layout, FEED), Action::Close);
+            return;
+        }
+        let heat = printhead::heat_percent(ticket);
+        println!("PD1000: receipt {} lines, {}% of dot-passes heated", receipt::LINES, heat);
         sound_quiet(); // nothing of the speaker or the screen runs while PB6 is on
+        let first = match self.send(cam, Some(ticket), FEED) {
+            Sent::Unsafe => return,
+            Sent::Busy => Job::rejected(Issue::Busy, FEED),
+            Sent::Did(job) => job,
+        };
+        if first.issue.is_none() {
+            return;
+        }
+        let action = first.action();
+        if !ask(power, &first, action) || action == Action::Close {
+            return;
+        }
+        let (skip, fed) = match action {
+            Action::FinishRows | Action::FinishFeed => (first.lines, first.fed),
+            _ => (0, 0),
+        };
+        let rows = skip < receipt::LINES as u32;
+        let page = rows.then(|| alert::remaining(ticket, skip as usize));
+        notice(if rows {
+            t("IMPRESSION...", "PRINTING...")
+        } else {
+            t("AVANCE...", "FEEDING...")
+        });
+        println!("PD1000: further attempt: {:?} from line {}, feed {}", action, skip, fed);
+        let second = match self.send(cam, page, FEED - fed) {
+            Sent::Unsafe => return,
+            Sent::Busy => first.busy(),
+            Sent::Did(job) => job.after(skip, fed, FEED),
+        };
+        if second.issue.is_some() {
+            ask(power, &second, Action::Close);
+        }
+    }
+
+    /// One job of the printer, and what it did.
+    fn send(&mut self, cam: &mut Camera, page: Option<&[u8]>, feed: u32) -> Sent {
         display_idle();
         println!("PD1000: print {} now; UART silent until it ends", self.prints + 1);
         flush_uart();
-        let (outcome, r) = printhead::job(Some(ticket), printhead::TEAR_OFF_LINES);
+        if display::status() != State::Ready || printhead::check() & PIN_LEVELS != 0 {
+            printhead::strobe_low();
+            println!("PD1000: the screen or the printer is not at rest: nothing printed");
+            return Sent::Busy;
+        }
+        let asked = page.map_or(0, |p| p.len() / receipt::DOTS) as u32;
+        let (outcome, r) = printhead::job(page, feed);
         self.prints += 1;
         println!(
-            "PD1000: print {}: {:?}; printed {}/{}, fed {}; {} strobes, longest {} units; PB6 on {} ms; thermistor at start {}, lowest {}",
-            self.prints, outcome, r.lines, receipt::LINES, r.fed, r.pulses, r.longest_pulse, r.supply_ms, r.thermistor_start, r.thermistor_lowest
+            "PD1000: print {}: {:?}; printed {}/{}, fed {}; {} strobes, longest {} units; \
+             PB6 on {} ms; thermistor at start {}, lowest {}",
+            self.prints,
+            outcome,
+            r.lines,
+            asked,
+            r.fed,
+            r.pulses,
+            r.longest_pulse,
+            r.supply_ms,
+            r.thermistor_start,
+            r.thermistor_lowest
         );
-        notice(match outcome {
-            Outcome::Done => t("TIRAGE TERMIN@", "PRINT COMPLETE"),
-            Outcome::NoPaper => t("PAS DE PAPIER", "NO PAPER"),
-            Outcome::TooHot => t("TROP CHAUD", "TOO HOT"),
-            Outcome::Pins(_) => t("IMPRESSION REFUS@E", "PRINT REFUSED"),
-            _ => t("IMPRESSION ARR@T@E", "PRINT STOPPED"),
-        });
-        wait_ms(1500);
+        if printhead::check() & PIN_LEVELS != 0 {
+            printhead::strobe_low();
+            cam.state = CamState::Aborted;
+            notice(t("ERREUR MAT@RIELLE", "CHECK HARDWARE"));
+            return Sent::Unsafe;
+        }
+        let stop = match outcome {
+            Outcome::Done => None,
+            Outcome::Pins(_) => Some(Stop::Pins),
+            Outcome::NoPaper => Some(Stop::NoPaper),
+            Outcome::TooHot => Some(Stop::TooHot),
+            Outcome::Thermistor => Some(Stop::Thermistor),
+            Outcome::TooLong => Some(Stop::TooLong),
+            Outcome::Strobe => Some(Stop::Strobe),
+        };
+        let did = (r.lines, r.fed, r.pulses);
+        Sent::Did(Job::done((asked, feed), stop, did, r.thermistor_lowest))
+    }
+}
+
+/// How a job went.
+enum Sent {
+    /// Not started.
+    Busy,
+    Did(Job),
+    /// The printer is not at rest after it: the program does nothing more.
+    Unsafe,
+}
+
+/// The alert, until it is closed, a minute has passed, or PRINT asks for `action`: then true. The
+/// head's supply is off.
+fn ask(power: &mut Power, job: &Job, action: Action) -> bool {
+    println!("PD1000: alert {:?}, {:?}", job.issue, action);
+    let show = |ready| {
+        alert::draw(rgb(), job, action, ready, french());
+        present();
+        display_idle();
+    };
+    let start = ms_now();
+    // a key counts once all were up, and PRINT only if pressed after the pause
+    let (mut released, mut ready) = (false, false);
+    show(ready);
+    loop {
+        poll();
+        let (key, now) = (keys_state(), ms_now());
+        power.follow(key & K_POWER != 0, now);
+        if key == K_POWER {
+            released = false;
+            continue;
+        }
+        if now.wrapping_sub(start) >= alert::EXPIRES_MS {
+            println!("PD1000: alert expired");
+            return false;
+        }
+        if action != Action::Close && !ready && now.wrapping_sub(start) >= alert::REST_MS {
+            (ready, released) = (true, false);
+            show(ready);
+        }
+        if key == 0 {
+            released = true;
+        }
+        if key == 0 || !released {
+            continue;
+        }
+        released = false;
+        match key {
+            K_BACK => {
+                println!("PD1000: alert closed");
+                return false;
+            }
+            K_M => {
+                FRENCH.store(!french(), Relaxed);
+                show(ready);
+            }
+            K_PRINT if ready => return true,
+            _ => {}
+        }
+    }
+}
+
+/// POWER, held: the picture closes, then the program ends.
+struct Power {
+    closing: bool,
+}
+impl Power {
+    fn follow(&mut self, down: bool, now: u32) {
+        let asked = apx::hold::quit_asked(down);
+        // without live pictures: the last one again, closing as the library draws it, or whole
+        let shown = apx::hold::shown().is_some();
+        let last = PRESENTED.load(Relaxed);
+        if (shown || self.closing) && now.wrapping_sub(last) >= 250 {
+            present();
+            PRESENTED.store(last, Relaxed); // it is not a new one
+        }
+        self.closing = shown;
+        if asked {
+            println!("PD1000: end");
+            lamp(false);
+            flush_uart();
+            sound_quiet();
+            apx::exit();
+        }
     }
 }
 
@@ -724,6 +958,7 @@ pub extern "C" fn main() -> i32 {
         aim: Aim::new(),
         profiles: lcd::Profiles::new(),
         readings: receipt::readings(0, 0, 0, 0),
+        found: Discovery::Unsaved,
         offered: 0,
         next_log: 0,
         prints: 0,
@@ -751,10 +986,14 @@ pub extern "C" fn main() -> i32 {
                 println!("PD1000: speaker did not start");
             }
         }
+        // the title, whole on the screen before the sensor's start, which serves no transfer
+        lcd::splash(rgb());
+        present();
+        display_idle();
         start_sensor(&mut cam, 0);
     }
 
-    let mut closing = false;
+    let mut power = Power { closing: false };
     let (mut back, mut m) = (Hold::new(), Hold::new());
     loop {
         poll();
@@ -768,22 +1007,7 @@ pub extern "C" fn main() -> i32 {
         let (pressed, released) = key_events();
         let state = keys_state();
         let now = ms_now();
-        let asked = apx::hold::quit_asked(state & K_POWER != 0);
-        // without live pictures: the last one again, closing as the library draws it, or once more whole
-        let shown = apx::hold::shown().is_some();
-        let last = PRESENTED.load(Relaxed);
-        if (shown || closing) && now.wrapping_sub(last) >= 250 {
-            present();
-            PRESENTED.store(last, Relaxed); // it is not a new one
-        }
-        closing = shown;
-        if asked {
-            println!("PD1000: end");
-            lamp(false);
-            flush_uart();
-            sound_quiet();
-            apx::exit();
-        }
+        power.follow(state & K_POWER != 0, now);
         if cam.state == CamState::Aborted {
             continue;
         }
@@ -820,7 +1044,7 @@ pub extern "C" fn main() -> i32 {
                 let late = now.wrapping_sub(game.offered) >= OFFER_MS;
                 let accepted = !late && pressed & (K_PRINT | K_SHUTTER) != 0;
                 if accepted {
-                    game.print();
+                    game.print(&mut cam, &mut power);
                 }
                 if accepted || late || pressed & K_BACK != 0 {
                     println!("PD1000: back to the hunt");

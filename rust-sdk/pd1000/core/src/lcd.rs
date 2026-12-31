@@ -1,5 +1,8 @@
-//! The screens, ported from `core/lcd.h` and the 211646's own `game.h` and `ticket.h` (camera/vision211646/landscape): the viewfinder with
-//! its two graphs, the banner of the processing, the analysis. All into a 320 x 240 RGB565 picture. None of them shows the being.
+//! The screens, ported from `core/lcd.h`, the 211646's own `game.h` and `ticket.h`
+//! (camera/vision211646/landscape), its title (`recovery/permanent/splash.h`), and `lcd.h` and
+//! `panel.h` of printer-cam-lib: the title, the viewfinder with its two graphs, the banner of the
+//! processing, the analysis. All into a 320 x 240 RGB565 picture. None of them shows the being.
+use crate::collection::{Discovery, SPECIES};
 use crate::glyphs::GLYPHS;
 use crate::hunt::palette;
 use crate::receipt::{Line, Readings, property, reading};
@@ -7,10 +10,10 @@ use crate::receipt::{Line, Readings, property, reading};
 pub const LCD_W: usize = 320;
 pub const LCD_H: usize = 240;
 
-const DARK: u16 = 0x0044;
-const GREEN: u16 = 0xbfe9;
-const CYAN: u16 = 0x5fff;
-const WHITE: u16 = 0xffff;
+pub(crate) const DARK: u16 = 0x0044;
+pub(crate) const GREEN: u16 = 0xbfe9;
+pub(crate) const CYAN: u16 = 0x5fff;
+pub(crate) const WHITE: u16 = 0xffff;
 
 pub fn rgb565(v: u32) -> u16 {
     (((v >> 8) & 0xf800) | ((v >> 5) & 0x7e0) | ((v >> 3) & 31)) as u16
@@ -43,8 +46,15 @@ fn acute(d: &mut [u16], x: i32, y: i32, ink: u16) {
 
 /// 5 x 7 glyphs at twice their size, 12 pixels per character; `@` is an E with an acute accent.
 pub fn label(d: &mut [u16], x: i32, y: i32, s: &str, ink: u16) {
+    label_step(d, x, y, s, ink, 12);
+}
+/// [`label`] with another distance between characters (`label_step`).
+fn label_step(d: &mut [u16], x: i32, y: i32, s: &str, ink: u16, step: i32) {
     for (n, mut c) in s.bytes().enumerate() {
-        let x = x + 12 * n as i32;
+        let x = x + step * n as i32;
+        if c == b'\'' {
+            fill(d, x + 4, y, 2, 5, ink);
+        }
         if c == b'@' {
             acute(d, x, y, ink);
             c = b'E';
@@ -69,6 +79,50 @@ fn value(d: &mut [u16], x: i32, y: i32, s: &str, ink: u16) {
 pub fn notice(d: &mut [u16], s: &str) {
     d.fill(DARK);
     centered(d, 112, s, GREEN);
+}
+
+/// The outlines of the keys, 10 x 9, bit 9 on the left (`key_pixels`).
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Icon {
+    Back,
+    Print,
+}
+/// An outline at twice its size (`icon`).
+fn icon(d: &mut [u16], x: i32, y: i32, key: Icon) {
+    let rows: [u16; 9] = match key {
+        Icon::Back => [0x040, 0x0c0, 0x1fc, 0x0c6, 0x043, 0x003, 0x006, 0x18e, 0x0fc],
+        Icon::Print => [0x0fc, 0x084, 0x0fc, 0x3ff, 0x303, 0x3ff, 0x084, 0x084, 0x0fc],
+    };
+    for (j, row) in (0..).zip(rows) {
+        for i in (0..10).filter(|i| row & (512 >> i) != 0) {
+            fill(d, x + 2 * i, y + 2 * j, 2, 2, GREEN);
+        }
+    }
+}
+/// What a key does, beside its outline and next to the key itself (`action_label`).
+pub(crate) fn action_label(d: &mut [u16], key: Icon, s: &str) {
+    let y = if key == Icon::Back { 198 } else { 219 };
+    icon(d, 295, y, key);
+    label(d, 290 - 12 * s.len() as i32, y + 2, s, WHITE);
+}
+
+/// The title: runs of one ink, their length less one in the high four bits and the ink in the low
+/// four. Julien Dorra's picture, made by their `web/kit/splash.cjs`.
+static SPLASH: &[u8] = include_bytes!("splash.bin");
+static SPLASH_INKS: [u16; 16] = [
+    68, 2440, 6861, 11314, 15734, 20155, 24575, 12745, 25423, 40180, 52858, 65535, 10789, 23590,
+    36360, 49129,
+];
+/// The title, shown while the sensor starts (`hunt_splash`).
+pub fn splash(d: &mut [u16]) {
+    let mut left = &mut d[..];
+    for &run in SPLASH {
+        let (now, after) = left.split_at_mut((1 + (run >> 4) as usize).min(left.len()));
+        now.fill(SPLASH_INKS[run as usize & 15]);
+        left = after;
+    }
+    reticle(d, 160, 174, 1, 0);
+    reticle(d, 160, 174, 0, GREEN);
 }
 /// `processing`: over the last picture, while the photograph is developed; `dots` 1 to 3.
 pub fn processing(d: &mut [u16], dots: usize, fr: bool) {
@@ -253,17 +307,26 @@ fn profile(scene: &[u8], vertical: bool, bins: &mut [u32], top: &mut u32) -> u32
 }
 
 /// ticket.h's `analysis`: what was caught, before it is printed or dropped.
-pub fn analysis(d: &mut [u16], r: &Readings, pr: &Profiles, species: i32, strength: u32, fr: bool) {
+pub fn analysis(
+    d: &mut [u16],
+    r: &Readings,
+    pr: &Profiles,
+    species: i32,
+    found: Discovery,
+    strength: u32,
+    fr: bool,
+) {
     use core::fmt::Write;
     d.fill(DARK);
     let mut s = Line::new();
-    let _ = write!(s, "ID{species}");
-    label(d, 8, 8, &s, CYAN);
+    let _ = write!(s, "DID {species}");
+    label_step(d, 4, 8, &s, CYAN, 11);
     let name = crate::receipt::name(species, fr);
-    label(d, 166 - 6 * name.len() as i32, 8, name, GREEN);
+    let pitch = if name.len() > 14 { 11 } else { 12 };
+    label_step(d, 174 - name.len() as i32 * pitch / 2, 8, name, GREEN, pitch);
     s = Line::new();
     let _ = write!(s, "{strength}%");
-    label(d, 314 - 12 * s.len() as i32, 8, &s, GREEN);
+    label(d, 317 - 12 * s.len() as i32, 8, &s, GREEN);
     fill(d, 10, 26, 300, 2, 0x126b);
     let end = [44 * r.anchor as i32 / 1000, 44 * (r.drift + 120) / 240, 44 * r.pulse as i32 / 2550, 44 * r.planes as i32 / 32];
     for (i, &end) in end.iter().enumerate() {
@@ -290,11 +353,19 @@ pub fn analysis(d: &mut [u16], r: &Readings, pr: &Profiles, species: i32, streng
             fill(d, 30 + x, y - h, w, h * 2, if inside(vertical, i) { GREEN } else { CYAN });
         }
     }
-    // an arrow to PRINT, the lowest key on the right of the screen
-    let action = if fr { "IMPRIMER" } else { "PRINT" };
-    label(d, 278 - 12 * action.len() as i32, 216, action, GREEN);
-    fill(d, 284, 221, 26, 5, GREEN);
-    for i in 0..10 {
-        fill(d, 299 + i, 213 + i, 6, 21 - 2 * i, GREEN);
+    let status = found.text(fr);
+    if found.is_new() {
+        fill(d, 8, 211, 11 * status.len() as i32 + 8, 24, GREEN);
     }
+    label_step(d, 12, 216, status, if found.is_new() { DARK } else { CYAN }, 11);
+    if let Some(count) = found.count() {
+        s = Line::new();
+        let _ = write!(s, "{count}/{SPECIES}");
+        let middle = if fr { 147 } else { 160 };
+        label_step(d, middle - 11 * s.len() as i32 / 2, 216, &s, WHITE, 11);
+    }
+    // PRINT is the lowest key on the right of the screen
+    let action = if fr { "IMPRIMER" } else { "PRINT" };
+    label_step(d, 278 - 11 * action.len() as i32, 216, action, GREEN, 11);
+    icon(d, 292, 214, Icon::Print);
 }
