@@ -76,7 +76,7 @@ What ran on the real camera, when and with which build: [docs/history](../histor
 | `rust-sdk/camera-app/` | The camera's own application, the stock firmware's functions in Rust: photo, video, play back, applications, settings, USB disk, webcam. Meant to take the flash's place. What has not been tried on the camera: its README |
 | `rust-sdk/pd1000/` | Pocket Dimensional 1000, port of Julien Dorra's own version for this camera (their commit `456fe5a`), with nothing of ours added to the game (owner); the species met are kept in `APPS/pd1000.sav` on the card |
 | `rust-sdk/panorama/` | Panorama, port of Julien Dorra's program (their commit `50d67b6`): 2 to 20 shots joined and printed as one strip, with nothing of ours added. Its long prints use `apx`'s feature `print-rows`: lines made one by one, no page, up to 8786 |
-| `rust-sdk/face-remix/` | Printer Cam Face Remix (Cadavre exquis), port of Julien Dorra's program (their commit `ee97a3a`): two portraits mixed three ways and printed on one strip, with nothing of ours added |
+| `rust-sdk/face-remix/` | Printer Cam Face Remix (Cadavre exquis), port of Julien Dorra's program (his commit `99a223d`): two portraits mixed three ways and printed on one strip, with nothing of ours added |
 | `rust-sdk/drive/` | Sunday Drive, a 3D driving game, in French |
 | `rust-sdk/windup/` | Windup Post, a game of parcels in a toy town seen from above, with pictures taken by the player and a printed sheet, in French or English |
 | `rust-sdk/pagaille/` | La Grande Pagaille, races in odd vehicles on eight circuits, in French, in the spirit of Big Red Racing (1995). Not played on the camera yet |

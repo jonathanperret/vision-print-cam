@@ -54,7 +54,7 @@ const PROGRAMS = {
         note: "Face Remix, or Cadavre exquis (Julien Dorra's), in French or English (Right arrow, M): two portraits mixed three ways. " +
               "When the oval is green, Space (SHUTTER) takes the partner's portrait with the front lens, then yours with the selfie " +
               "lens. Then Space changes the kind of mix, Up and Down arrows enlarge one, Left arrow (BACK) takes the selfie again, " +
-              "and Return (PRINT) prints the three on one strip above the camera, with five seconds of rest between them. In the " +
+              "and Return (PRINT) prints the three on one strip above the camera. In the " +
               "test scene the two lenses see Grace Hopper (US Navy) and Eileen Collins (NASA). What your camera sees stays in this " +
               "page. The paper's darkness curve is invented." },
     drive: { label: "Sunday Drive", files: ["drive.elf"], lab: PRINTER_LAB, ladder: "own",

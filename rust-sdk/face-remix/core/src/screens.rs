@@ -166,25 +166,6 @@ pub fn printing(d: &mut Screen, number: u32, fr: French) {
     );
 }
 
-/// Between two prints: the next one, `number`, and the seconds until it starts.
-pub fn countdown(d: &mut Screen, mix: Mix, number: u32, seconds: u32, fr: French, poll: Poll) {
-    clear(d);
-    center(
-        d,
-        15,
-        &line!("PHOTO {number} {} 3", fr.or("SUR", "OF")),
-        MINT,
-    );
-    tile(d, mix, number - 1, 96, 39, 128, poll);
-    center(
-        d,
-        179,
-        &line!("{} {seconds} S", fr.or("SUITE DANS", "NEXT IN")),
-        WHITE,
-    );
-    center(d, 211, fr.or("RETOUR   ANNULER", "BACK   CANCEL"), CYAN);
-}
-
 /// A sensor that gives no picture.
 pub fn sensor_problem(d: &mut Screen, build: &str, side: usize, what: [&str; 2], fr: French) {
     clear(d);

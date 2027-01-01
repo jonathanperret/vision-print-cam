@@ -1,8 +1,8 @@
 # Printer Cam Face Remix (Cadavre exquis) on the camera
 
 Julien Dorra's [printer-cam-face-remix](https://github.com/juliendorra/printer-cam-face-remix)
-(commit [`ee97a3a`](https://github.com/juliendorra/printer-cam-face-remix/tree/ee97a3a), with their
-[printer-cam-lib](https://github.com/juliendorra/printer-cam-lib) at `e409781`), ported from C to
+(commit [`99a223d`](https://github.com/juliendorra/printer-cam-face-remix/tree/99a223d), with his
+[printer-cam-lib](https://github.com/juliendorra/printer-cam-lib) at `1f10e1b`), ported from C to
 Rust: the same screens, texts, detection of the eyes, mixes and printed strip.
 
 Take a portrait of someone with the lens on the front, then a selfie. The program finds the eyes in
@@ -19,8 +19,8 @@ the photo. The selfie comes next, then the review.
 |---|---|
 | SHUTTER | takes the photo; in the review, the next kind of mix: slices, mosaic, vertical halves |
 | UP, DOWN | in the review, the three variations together or one of them larger |
-| PRINT | in the review, prints the three, with 5 s of rest between them |
-| BACK | in the review, takes the selfie again; from the selfie, starts again from the first portrait; during a rest, the parts left are not printed |
+| PRINT | in the review, prints the three, one right after the other |
+| BACK | in the review, takes the selfie again; from the selfie, starts again from the first portrait |
 | M | French / English |
 | POWER held 1 s | back to the camera application if it started the program, or else off |
 
@@ -29,18 +29,16 @@ that stops says why, with the lines and the feed done. If the paper or the heat 
 does what is missing, once, 5 s later at the soonest: the lines left, the feed left, or the part
 again if the paper ran out in it. The other parts then follow.
 
-The rests between the parts are the original's pauses with the printer off, not moments to tear the
-paper: tear at the end, once the strip has been fed past the tear bar.
+Tear the paper at the end, once the strip has been fed past the tear bar, not between two parts.
 
 Nothing is saved, as in the original: the portraits are in memory only, and are wiped after the
 strip, on a new start and at the end.
 
 ## Differences from Julien Dorra's version
 
-- Each pixel of the screen has the 16-bit colour that the original draws. The original then sends
-  its screens as NV21, one colour for 2 x 2 pixels, which alters the colours of letters 2 pixels
-  wide; here they go as colour numbers, looked up by the screen's hardware. Only while POWER closes
-  the picture into an eye are they sent as NV21, the one form `apx` draws the eye on.
+- Each pixel of the screen has the 16-bit colour that the original draws, and goes to the screen as
+  a colour number, as in the original. Only while POWER closes the picture into an eye are the
+  screens sent as NV21, one colour for 2 x 2 pixels: the one form `apx` draws the eye on.
 - The camera side is `apx`'s: the sensors with their exposure, the capture, the keys, the printer
   and the watchdog. A key pressed while a picture is searched is not lost; one pressed during longer
   work does not count, as in the original.

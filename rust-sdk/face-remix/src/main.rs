@@ -35,7 +35,7 @@ const _: () = assert!(SIZE == printhead::DOTS && SIZE <= printhead::MAX_LINES);
 
 /// The selfie's live picture and the review each last this long without a key; so does an alert.
 const PATIENCE_MS: u32 = 60_000;
-/// The printer is off for this long between two prints, and before one is tried again.
+/// The printer is off for this long before a print is tried again.
 const REST_MS: u32 = 5000;
 /// A live picture older than this is not one to take a photo by.
 const FRESH_MS: u32 = 350;
@@ -361,9 +361,6 @@ impl App {
             if job.failed() && !self.recover(part, job) {
                 return;
             }
-            if part < 2 && !self.rest(part + 1) {
-                return;
-            }
         }
     }
     /// Prints what is left of a part after `skip` lines, then feeds what is left after `fed`.
@@ -512,39 +509,6 @@ impl App {
         screens::alert(&mut self.buffers.screen, job, retry, ready, self.french);
         self.present();
         self.board.display.wait_idle();
-    }
-    /// Five seconds with the printer off before part `next`. False: BACK or POWER, the rest is not
-    /// wanted.
-    fn rest(&mut self, next: u32) -> bool {
-        let from = Instant::now();
-        let mut said = 0;
-        self.forget_keys();
-        loop {
-            service();
-            let pressed = self.pressed();
-            if [Key::Back, Key::Power]
-                .iter()
-                .any(|&k| pressed == Some(k) || self.board.keys.held(k))
-            {
-                println!("FACE-REMIX: the rest is not printed");
-                self.notice(self.t("SUITE ANNUL@E", "REMAINDER CANCELLED"));
-                delay_ms(900);
-                return false;
-            }
-            let elapsed = from.ms_since();
-            if elapsed >= REST_MS {
-                return true;
-            }
-            let seconds = 5 - elapsed / 1000;
-            if seconds != said {
-                said = seconds;
-                let Buffers { screen, faces, .. } = &mut *self.buffers;
-                let mix = mix(faces, self.mode);
-                screens::countdown(screen, mix, next + 1, seconds, self.french, service);
-                self.present();
-                self.board.display.wait_idle();
-            }
-        }
     }
 
     // ------------------------------------------------------------------------------- the keys

@@ -80,3 +80,15 @@ passed on by Pigo.
 
 **The letters, with the screens as colour numbers** (2026-12-31): seen on the camera by the owner,
 "look great". The build put on the card for it: `f2a888b2373ba587`.
+
+## Without the rests (2027-01-01)
+
+Julien Dorra's commit `99a223d` (library `1f10e1b`): no more five seconds with the printer off
+between two portraits, and BACK no longer gives up the ones left. The port follows; the screen that
+counted the seconds is gone. His screens also go as colour numbers now, as ours did already; his
+limit of a pulse, one unit shorter (119), is in his printer driver and was not taken over.
+
+In the emulator, build `8c644274ead2fdc9`, its caches holding their contents: the three parts whole,
+1248 dot rows, 42 ms with the supply off between two parts, 8.8, 8.8 and 9.8 s of supply, longest
+pulse 120 units. Part 1 stopped by a hot head after 111 lines and finished with PRINT: the two
+others follow, and BACK pressed in the second changes nothing. Not run on the camera yet.
